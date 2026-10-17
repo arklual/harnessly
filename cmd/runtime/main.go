@@ -17,7 +17,6 @@ import (
 
 	"harnessly/internal/agent"
 	"harnessly/internal/gate"
-	"harnessly/internal/machine"
 	"harnessly/internal/terminal"
 	"harnessly/internal/tmux"
 )
@@ -192,46 +191,18 @@ func main() {
 		}
 		return http.StatusUnauthorized, map[string]string{"error": "Unauthorized"}, nil, true
 	}
-	// The read-only answers about this machine and its working trees (slice fsread).
-	f.Add(f.AsRoutes(
-		gate.JSONRoute{
-			Slice: "fsread",
-			Match: func(r *http.Request) bool { return pathIs(r, "/api/ticksly/peers") },
-			Compute: func(r *http.Request) (int, any, http.Header) {
-				if status, v, h, refused := apiRefusal(r); refused {
-					return status, v, h
-				}
-				if !sessionOK(r) { // a cli-token alone is not a person
-					return http.StatusForbidden, nil, nil
-				}
-				return 200, map[string]any{"peers": machine.Peers(home)}, http.Header{"Cache-Control": {"no-store"}}
-			},
-		},
-		gate.JSONRoute{
-			Slice: "fsread",
-			Match: func(r *http.Request) bool { return pathIs(r, "/api/layout/cwd") },
-			Compute: func(r *http.Request) (int, any, http.Header) {
-				if status, v, h, refused := apiRefusal(r); refused {
-					return status, v, h
-				}
-				if r.Method != http.MethodGet {
-					return 405, map[string]string{"error": "Method not allowed"}, http.Header{"Allow": {"GET"}}
-				}
-				s := r.URL.Query().Get("session")
-				if s == "" {
-					return 400, map[string]string{"error": "session parameter required"}, nil
-				}
-				if !tm.HasSession(s) {
-					return 404, map[string]string{"error": "Session not found"}, nil
-				}
-				cwd, last := machine.SessionCwd(tm, s)
-				if cwd == "" {
-					return 500, map[string]string{"error": "Failed to get CWD"}, nil
-				}
-				return 200, map[string]any{"cwd": cwd, "lastCommand": last}, nil
-			},
-		},
-	)...)
+	d := deps{
+		Home:          home,
+		DataDir:       cfg.DataDir,
+		WorkspaceRoot: env("RUNTIME_WORKSPACE_DIR", home),
+		Tmux:          tm,
+		Old:           old,
+		SessionOK:     sessionOK,
+		APIRefusal:    apiRefusal,
+	}
+	for _, group := range routeGroups {
+		f.Add(f.AsRoutes(group(d)...)...)
+	}
 	ln, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {
 		fail(err)
