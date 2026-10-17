@@ -34,54 +34,9 @@ var errToken = errors.New("invalid token")
 
 // VerifyHS256 accepts a compact HS256 token signed with secret, naming audience, not expired and already valid.
 func VerifyHS256(secret []byte, token, audience string, now time.Time) error {
-	parts := strings.Split(token, ".")
-	if len(parts) != 3 {
-		return errToken
-	}
-	rawHeader, err := b64.DecodeString(parts[0])
+	payload, err := verifyHS256(secret, token, now)
 	if err != nil {
-		return errToken
-	}
-	var header map[string]any
-	if json.Unmarshal(rawHeader, &header) != nil || header["alg"] != "HS256" {
-		return errToken
-	}
-	if _, ok := header["crit"]; ok {
-		return errToken
-	}
-	if b, ok := header["b64"]; ok && b != true {
-		return errToken
-	}
-	sig, err := b64.DecodeString(parts[2])
-	if err != nil {
-		return errToken
-	}
-	mac := hmac.New(sha256.New, secret)
-	mac.Write([]byte(parts[0] + "." + parts[1]))
-	if !hmac.Equal(sig, mac.Sum(nil)) {
-		return errToken
-	}
-	rawPayload, err := b64.DecodeString(parts[1])
-	if err != nil {
-		return errToken
-	}
-	var payload map[string]any
-	if json.Unmarshal(rawPayload, &payload) != nil {
-		return errToken
-	}
-	nowSec := float64(now.Unix())
-	for _, k := range []string{"iat", "exp", "nbf"} {
-		if v, ok := payload[k]; ok {
-			if _, isNum := v.(float64); !isNum {
-				return errToken
-			}
-		}
-	}
-	if exp, ok := payload["exp"].(float64); ok && exp <= nowSec {
-		return errors.New("token expired")
-	}
-	if nbf, ok := payload["nbf"].(float64); ok && nbf > nowSec {
-		return errors.New("token not yet valid")
+		return err
 	}
 	switch aud := payload["aud"].(type) {
 	case string:
@@ -96,4 +51,70 @@ func VerifyHS256(secret []byte, token, audience string, now time.Time) error {
 		}
 	}
 	return errors.New("wrong audience")
+}
+
+// VerifySession accepts a page session token: signed with the pair's secret, valid now, and naming no audience — a
+// token with one belongs to the agent's link, never to a page.
+func VerifySession(secret []byte, token string, now time.Time) error {
+	payload, err := verifyHS256(secret, token, now)
+	if err != nil {
+		return err
+	}
+	if _, ok := payload["aud"]; ok {
+		return errors.New("not a session token")
+	}
+	return nil
+}
+
+func verifyHS256(secret []byte, token string, now time.Time) (map[string]any, error) {
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return nil, errToken
+	}
+	rawHeader, err := b64.DecodeString(parts[0])
+	if err != nil {
+		return nil, errToken
+	}
+	var header map[string]any
+	if json.Unmarshal(rawHeader, &header) != nil || header["alg"] != "HS256" {
+		return nil, errToken
+	}
+	if _, ok := header["crit"]; ok {
+		return nil, errToken
+	}
+	if b, ok := header["b64"]; ok && b != true {
+		return nil, errToken
+	}
+	sig, err := b64.DecodeString(parts[2])
+	if err != nil {
+		return nil, errToken
+	}
+	mac := hmac.New(sha256.New, secret)
+	mac.Write([]byte(parts[0] + "." + parts[1]))
+	if !hmac.Equal(sig, mac.Sum(nil)) {
+		return nil, errToken
+	}
+	rawPayload, err := b64.DecodeString(parts[1])
+	if err != nil {
+		return nil, errToken
+	}
+	var payload map[string]any
+	if json.Unmarshal(rawPayload, &payload) != nil {
+		return nil, errToken
+	}
+	nowSec := float64(now.Unix())
+	for _, k := range []string{"iat", "exp", "nbf"} {
+		if v, ok := payload[k]; ok {
+			if _, isNum := v.(float64); !isNum {
+				return nil, errToken
+			}
+		}
+	}
+	if exp, ok := payload["exp"].(float64); ok && exp <= nowSec {
+		return nil, errors.New("token expired")
+	}
+	if nbf, ok := payload["nbf"].(float64); ok && nbf > nowSec {
+		return nil, errors.New("token not yet valid")
+	}
+	return payload, nil
 }

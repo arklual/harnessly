@@ -89,7 +89,7 @@ func (s *Slices) On(name string) bool {
 	return s.on[name]
 }
 
-// Route is one thing a slice answers itself.
+// Route is one thing a slice answers itself. A route without a slice is always the Go runtime's.
 type Route struct {
 	Slice   string
 	Match   func(*http.Request) bool
@@ -151,7 +151,7 @@ func isDial(err error) bool {
 
 func (f *Front) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	for _, route := range f.routes {
-		if route.Match(r) && f.slices.On(route.Slice) {
+		if route.Match(r) && (route.Slice == "" || f.slices.On(route.Slice)) {
 			route.Handler.ServeHTTP(w, r)
 			return
 		}
