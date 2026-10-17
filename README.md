@@ -77,6 +77,20 @@ binary protocol the page speaks. What it touches in the previous runtime (the pr
 the folder of a vanished session) goes through that runtime's internal routes, and the previous runtime's pane capture
 asks the gate (`/internal/terminal/*`) to pause and resize a terminal.
 
+`fsread` — read-only answers from the machine itself (GET only): the agents in a tab (`/api/check-agent` — is Claude
+Code or Codex running in the tab's pane, which conversation, can it be resumed), the conversations of a folder
+(`/api/timeline/sessions` from Claude Code's transcripts, `/api/codex/sessions` from Codex's), a folder chosen for a
+workspace (`/api/workspace/validate`), the tools on the machine (`/api/preflight/runtime`: tmux, git, Claude Code,
+Codex as the person's login shell finds them), live peers and a tab's working folder. They read `~/.claude` and
+`~/.codex` of `HOME`; Codex keeps sessions in local-day folders, so the gate needs the time zone the previous runtime
+had; the preflight builds the login shell's environment from the gate's own (`HOME`, `USER`, `SHELL`, `PATH`, `LANG`,
+`LC_*`, `KUBECONFIG`, `TELEPORT_*` and the like), so the gate should start with the environment the previous runtime
+started with.
+
+A read-only route can run in the shadow first: with `<slice>-shadow` on, the previous runtime still answers, the Go
+answer is computed next to it and every difference is logged ("shadow answer differs"), with the counts in the
+periodic log ("shadow answers compared").
+
 Every ten minutes the gate logs each path still handed to the previous runtime with its count and the average and
 longest time it took, the gate's own hop included.
 

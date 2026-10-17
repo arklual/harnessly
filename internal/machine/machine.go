@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"harnessly/internal/jscompat"
 	"harnessly/internal/tmux"
 )
 
@@ -85,7 +86,7 @@ func processArgs(pid int) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	return strings.TrimSpace(strings.Join(strings.Split(string(raw), "\x00"), " ")), true
+	return jscompat.Trim(strings.ReplaceAll(strings.ToValidUTF8(string(raw), "\uFFFD"), "\x00", " ")), true
 }
 
 // newestChild is what `pgrep -n -P pid` finds: the most recently started child, or 0.
@@ -97,25 +98,10 @@ func newestChild(parent int) int {
 		if err != nil {
 			continue
 		}
-		raw, err := os.ReadFile("/proc/" + e.Name() + "/stat")
-		if err != nil {
+		ppid, start, ok := statOf(pid)
+		if !ok || ppid != parent {
 			continue
 		}
-		// The command name may hold spaces and parentheses: the fields start after the last ')'.
-		s := string(raw)
-		end := strings.LastIndexByte(s, ')')
-		if end < 0 {
-			continue
-		}
-		fields := strings.Fields(s[end+1:])
-		if len(fields) < 20 {
-			continue
-		}
-		ppid, _ := strconv.Atoi(fields[1])
-		if ppid != parent {
-			continue
-		}
-		start, _ := strconv.ParseInt(fields[19], 10, 64)
 		if start > bestStart || (start == bestStart && pid > best) {
 			best, bestStart = pid, start
 		}

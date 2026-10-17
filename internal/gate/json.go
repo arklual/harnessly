@@ -21,6 +21,27 @@ type JSONRoute struct {
 	// Compute is the whole answer, a refusal to an unauthorized caller included: status, value (encoded as JSON; nil
 	// for an empty body) and extra headers.
 	Compute func(*http.Request) (int, any, http.Header)
+	// Volatile are top-level fields of the answer that differ between any two reads (a clock): the shadow compares
+	// only that both answers have them.
+	Volatile []string
+}
+
+// Raw is an answer that is not JSON: its bytes as they are, with their content type.
+type Raw struct {
+	ContentType string
+	Body        []byte
+}
+
+// encode is the body of an answer value: Raw as it is, anything else as JSON; nil for an empty body.
+func encode(v any) []byte {
+	switch x := v.(type) {
+	case nil:
+		return nil
+	case Raw:
+		return x.Body
+	}
+	raw, _ := json.Marshal(v)
+	return raw
 }
 
 // shadowStats counts the comparisons of each slice for the periodic log.
@@ -58,8 +79,12 @@ func writeJSON(w http.ResponseWriter, status int, v any, h http.Header) {
 		w.WriteHeader(status)
 		return
 	}
-	raw, _ := json.Marshal(v)
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	raw := encode(v)
+	if r, ok := v.(Raw); ok {
+		w.Header().Set("Content-Type", r.ContentType)
+	} else {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	}
 	w.WriteHeader(status)
 	_, _ = w.Write(raw)
 }
@@ -126,11 +151,8 @@ func (f *Gate) shadow(w http.ResponseWriter, r *http.Request, jr JSONRoute) {
 	oldStatus, oldBody := tee.status, tee.body.Bytes()
 	go func() {
 		status, v, _ := jr.Compute(r)
-		var newBody []byte
-		if v != nil {
-			newBody, _ = json.Marshal(v)
-		}
-		same, why := sameAnswer(oldStatus, oldBody, status, newBody)
+		newBody := encode(v)
+		same, why := sameAnswer(oldStatus, oldBody, status, newBody, jr.Volatile...)
 		f.shadows.note(jr.Slice, same)
 		if !same {
 			agent.Log("warn", "shadow answer differs", agent.F{K: "slice", V: jr.Slice}, agent.F{K: "path", V: r.URL.RequestURI()},
@@ -146,8 +168,8 @@ func clip(b []byte) string {
 	return string(b)
 }
 
-// sameAnswer compares as data: JSON without key order, numbers as numbers.
-func sameAnswer(oldStatus int, oldBody []byte, status int, body []byte) (bool, string) {
+// sameAnswer compares as data: JSON without key order, numbers as numbers; volatile top-level fields only by presence.
+func sameAnswer(oldStatus int, oldBody []byte, status int, body []byte, volatile ...string) (bool, string) {
 	if oldStatus != status {
 		return false, fmt.Sprintf("status %d vs %d", oldStatus, status)
 	}
@@ -159,6 +181,15 @@ func sameAnswer(oldStatus int, oldBody []byte, status int, body []byte) (bool, s
 			return true, ""
 		}
 		return false, "body"
+	}
+	for _, k := range volatile {
+		for _, v := range []any{a, b} {
+			if m, ok := v.(map[string]any); ok {
+				if _, has := m[k]; has {
+					m[k] = true
+				}
+			}
+		}
 	}
 	if !reflect.DeepEqual(a, b) {
 		return false, "json"

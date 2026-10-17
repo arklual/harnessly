@@ -9,4 +9,4 @@ require (
 	github.com/segmentio/asm v1.2.1
 )
 
-require golang.org/x/sys v0.49.0 // indirect
+require golang.org/x/sys v0.49.0
