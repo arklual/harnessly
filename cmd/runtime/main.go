@@ -189,7 +189,7 @@ func main() {
 		if sessionOK(r) || old.CLITokenOK(r) {
 			return 0, nil, nil, false
 		}
-		return http.StatusUnauthorized, map[string]string{"error": "Unauthorized"}, nil, true
+		return http.StatusUnauthorized, map[string]string{"error": "Unauthorized"}, http.Header{"Content-Type": {"application/json"}}, true
 	}
 	d := deps{
 		Home:          home,
@@ -202,6 +202,9 @@ func main() {
 	}
 	for _, group := range routeGroups {
 		f.Add(f.AsRoutes(group(d)...)...)
+	}
+	for _, group := range bodyRouteGroups {
+		f.Add(f.AsBodyRoutes(group(d)...)...)
 	}
 	ln, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {
