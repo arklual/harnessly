@@ -1,4 +1,4 @@
-package front
+package gate
 
 import (
 	"bufio"
@@ -17,7 +17,7 @@ import (
 	"github.com/coder/websocket"
 )
 
-func newFront(t *testing.T, upstream string, routes ...Route) (*Front, string) {
+func newGate(t *testing.T, upstream string, routes ...Route) (*Gate, string) {
 	t.Helper()
 	dir := t.TempDir()
 	f, err := New(Config{Listen: "127.0.0.1:0", Upstream: upstream, DataDir: dir, CountEvery: time.Hour}, routes...)
@@ -35,7 +35,7 @@ func TestProxiesRequestsKeepingTheHost(t *testing.T) {
 		fmt.Fprintf(w, "%s %s host=%s cookie=%s body=%s", r.Method, r.URL.RequestURI(), r.Host, r.Header.Get("Cookie"), body)
 	}))
 	defer old.Close()
-	f, _ := newFront(t, strings.TrimPrefix(old.URL, "http://"))
+	f, _ := newGate(t, strings.TrimPrefix(old.URL, "http://"))
 	srv := httptest.NewServer(f)
 	defer srv.Close()
 	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/agents/api/x?y=1", strings.NewReader("hi"))
@@ -63,7 +63,7 @@ func TestStreamsAsTheyAreWritten(t *testing.T) {
 	}))
 	defer old.Close()
 	defer close(release)
-	f, _ := newFront(t, strings.TrimPrefix(old.URL, "http://"))
+	f, _ := newGate(t, strings.TrimPrefix(old.URL, "http://"))
 	srv := httptest.NewServer(f)
 	defer srv.Close()
 	res, err := http.Get(srv.URL + "/events")
@@ -102,7 +102,7 @@ func TestCarriesWebSockets(t *testing.T) {
 		}
 	}))
 	defer old.Close()
-	f, _ := newFront(t, strings.TrimPrefix(old.URL, "http://"))
+	f, _ := newGate(t, strings.TrimPrefix(old.URL, "http://"))
 	srv := httptest.NewServer(f)
 	defer srv.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -127,7 +127,7 @@ func TestADownRuntimeLooksDown(t *testing.T) {
 	ln, _ := net.Listen("tcp", "127.0.0.1:0")
 	addr := ln.Addr().String()
 	ln.Close() // nothing listens there now
-	f, _ := newFront(t, addr)
+	f, _ := newGate(t, addr)
 	srv := httptest.NewServer(f)
 	defer srv.Close()
 	res, err := http.Get(srv.URL + "/agents/api/health")
@@ -144,7 +144,7 @@ func TestSliceAnswersOnlyWhileOn(t *testing.T) {
 		Match:   func(r *http.Request) bool { return r.URL.Path == "/agents/api/health" },
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "go") }),
 	}
-	f, dir := newFront(t, strings.TrimPrefix(old.URL, "http://"), route)
+	f, dir := newGate(t, strings.TrimPrefix(old.URL, "http://"), route)
 	srv := httptest.NewServer(f)
 	defer srv.Close()
 	get := func() string {

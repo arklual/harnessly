@@ -1,7 +1,7 @@
-// Package front is the process on the runtime's port. It answers what the Go runtime already does — slice by slice,
+// Package gate is the runtime gate: the process on the runtime's port. It answers what the Go runtime already does — slice by slice,
 // each switched per machine in state-mode.json — and hands everything else, sockets included, to the old runtime on an
 // inner port. Callers (the cluster through the machine agent's tunnels, the agent's relays, the CLIs) see one port.
-package front
+package gate
 
 import (
 	"encoding/json"
@@ -21,7 +21,7 @@ import (
 	"harnessly/internal/agent"
 )
 
-// Config is what the front takes from its environment.
+// Config is what the gate takes from its environment.
 type Config struct {
 	// Listen is the runtime's port, the one every caller knows.
 	Listen string
@@ -37,14 +37,14 @@ type Config struct {
 // LoadConfig reads the environment.
 func LoadConfig() (Config, error) {
 	c := Config{
-		Listen:     os.Getenv("RUNTIME_FRONT_LISTEN"),
-		Upstream:   os.Getenv("RUNTIME_FRONT_UPSTREAM"),
+		Listen:     os.Getenv("RUNTIME_GATE_LISTEN"),
+		Upstream:   os.Getenv("RUNTIME_GATE_UPSTREAM"),
 		DataDir:    os.Getenv("AGENT_DATA_DIR"),
 		Version:    os.Getenv("AGENT_VERSION"),
 		CountEvery: 10 * time.Minute,
 	}
 	if c.Listen == "" || c.Upstream == "" {
-		return c, errors.New("RUNTIME_FRONT_LISTEN and RUNTIME_FRONT_UPSTREAM are required")
+		return c, errors.New("RUNTIME_GATE_LISTEN and RUNTIME_GATE_UPSTREAM are required")
 	}
 	if c.DataDir == "" {
 		home, err := os.UserHomeDir()
@@ -96,24 +96,42 @@ type Route struct {
 	Handler http.Handler
 }
 
-// Front is the handler on the runtime's port.
-type Front struct {
+// Gate is the handler on the runtime's port.
+type Gate struct {
 	cfg    Config
 	proxy  *httputil.ReverseProxy
 	slices *Slices
 	routes []Route
 
 	countMu sync.Mutex
-	counts  map[string]int
+	counts  map[string]*pathCount
 }
 
-func New(cfg Config, routes ...Route) (*Front, error) {
+// pathCount is what went to the old runtime on one path: how often and how long it took, the gate's hop included.
+type pathCount struct {
+	n       int
+	totalMs float64
+	maxMs   float64
+}
+
+func New(cfg Config, routes ...Route) (*Gate, error) {
 	target, err := url.Parse("http://" + cfg.Upstream)
 	if err != nil {
 		return nil, err
 	}
-	f := &Front{cfg: cfg, slices: NewSlices(cfg.DataDir), routes: routes, counts: map[string]int{}}
+	f := &Gate{cfg: cfg, slices: NewSlices(cfg.DataDir), routes: routes, counts: map[string]*pathCount{}}
 	f.proxy = &httputil.ReverseProxy{
+		// A page opens a few dozen requests at once, all to the same old runtime on loopback: keep enough connections
+		// open that none waits for a new one, and pass bodies through as they are (no compression on this hop).
+		Transport: &http.Transport{
+			Proxy:                 nil,
+			DialContext:           (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+			MaxIdleConns:          256,
+			MaxIdleConnsPerHost:   256,
+			IdleConnTimeout:       90 * time.Second,
+			DisableCompression:    true,
+			ExpectContinueTimeout: time.Second,
+		},
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.SetURL(target)
 			// The old runtime tells preview slots and its own pages apart by the host the caller asked for.
@@ -127,8 +145,8 @@ func New(cfg Config, routes ...Route) (*Front, error) {
 }
 
 // upstreamFailed: an old runtime that is down must look down. A caller that met a refused connection before (the
-// cluster deciding a machine is unreachable) now gets its connection dropped, not an answer from a live front.
-func (f *Front) upstreamFailed(w http.ResponseWriter, r *http.Request, err error) {
+// cluster deciding a machine is unreachable) now gets its connection dropped, not an answer from a live gate.
+func (f *Gate) upstreamFailed(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, syscall.ECONNREFUSED) || isDial(err) {
 		if hj, ok := w.(http.Hijacker); ok {
 			if conn, _, herr := hj.Hijack(); herr == nil {
@@ -149,15 +167,17 @@ func isDial(err error) bool {
 	return errors.As(err, &op) && op.Op == "dial"
 }
 
-func (f *Front) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (f *Gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	for _, route := range f.routes {
 		if route.Match(r) && (route.Slice == "" || f.slices.On(route.Slice)) {
 			route.Handler.ServeHTTP(w, r)
 			return
 		}
 	}
-	f.count(r.URL.Path)
+	start := time.Now()
 	f.proxy.ServeHTTP(w, r)
+	// An upgraded socket lasts as long as the page keeps it: only its count says anything.
+	f.count(r.URL.Path, time.Since(start), strings.EqualFold(r.Header.Get("Upgrade"), "websocket"))
 }
 
 // pathKey groups paths for the count: the API path without ids.
@@ -176,35 +196,58 @@ func pathKey(p string) string {
 	return "/" + strings.Join(parts, "/")
 }
 
-func (f *Front) count(path string) {
+func (f *Gate) count(path string, took time.Duration, upgrade bool) {
+	key := pathKey(path)
 	f.countMu.Lock()
-	f.counts[pathKey(path)]++
-	f.countMu.Unlock()
+	defer f.countMu.Unlock()
+	c := f.counts[key]
+	if c == nil {
+		c = &pathCount{}
+		f.counts[key] = c
+	}
+	c.n++
+	if !upgrade {
+		ms := float64(took.Microseconds()) / 1000
+		c.totalMs += ms
+		c.maxMs = max(c.maxMs, ms)
+	}
 }
 
-// LogCounts writes, and resets, how many requests of each path went to the old runtime: the day it stays empty the
-// old runtime can go.
-func (f *Front) LogCounts() {
+// LogCounts writes, and resets, which paths went to the old runtime, how often and how long they took: the day it stays
+// empty the old runtime can go, and until then it shows what the hop costs.
+func (f *Gate) LogCounts() {
 	f.countMu.Lock()
 	counts := f.counts
-	f.counts = map[string]int{}
+	f.counts = map[string]*pathCount{}
 	f.countMu.Unlock()
 	if len(counts) == 0 {
 		return
 	}
 	keys := make([]string, 0, len(counts))
 	total := 0
-	for k, n := range counts {
+	for k, c := range counts {
 		keys = append(keys, k)
-		total += n
+		total += c.n
 	}
-	sort.Slice(keys, func(i, j int) bool { return counts[keys[i]] > counts[keys[j]] })
+	sort.Slice(keys, func(i, j int) bool { return counts[keys[i]].n > counts[keys[j]].n })
 	if len(keys) > 40 {
 		keys = keys[:40]
 	}
-	top := make(map[string]int, len(keys))
+	type entry struct {
+		N     int     `json:"n"`
+		AvgMs float64 `json:"avgMs,omitempty"`
+		MaxMs float64 `json:"maxMs,omitempty"`
+	}
+	top := make(map[string]entry, len(keys))
 	for _, k := range keys {
-		top[k] = counts[k]
+		c := counts[k]
+		e := entry{N: c.n, MaxMs: round1(c.maxMs)}
+		if c.totalMs > 0 {
+			e.AvgMs = round1(c.totalMs / float64(c.n))
+		}
+		top[k] = e
 	}
 	agent.Log("info", "handed to the old runtime", agent.F{K: "requests", V: total}, agent.F{K: "paths", V: len(counts)}, agent.F{K: "top", V: top})
 }
+
+func round1(v float64) float64 { return float64(int(v*10+0.5)) / 10 }

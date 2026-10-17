@@ -296,7 +296,7 @@ type stateMode struct {
 }
 
 // WriteMode records whether the runtime writes its layouts through the cluster, answers its API without its web
-// server, and which slices the Go runtime front answers itself; the runtimes read it before each request.
+// server, and which slices the Go runtime gate answers itself; the runtimes read it before each request.
 func (s *stateFiles) WriteMode(owned, headless bool, goSlices []string) (stateMode, error) {
 	file := filepath.Join(s.dir, "state-mode.json")
 	raw, _ := marshal(stateMode{Owned: owned, Headless: headless, GoSlices: goSlices, At: isoNow()})

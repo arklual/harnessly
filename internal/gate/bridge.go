@@ -1,4 +1,4 @@
-package front
+package gate
 
 import (
 	"bytes"
@@ -63,7 +63,7 @@ func (o *OldRuntime) Post(path string, body, out any) bool {
 	return true
 }
 
-// CLITokenOK checks a request to the front's internal routes: the runtime's cli-token in one of the headers.
+// CLITokenOK checks a request to the gate's internal routes: the runtime's cli-token in one of the headers.
 func (o *OldRuntime) CLITokenOK(r *http.Request) bool {
 	token := o.token()
 	if token == "" {

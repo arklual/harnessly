@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"harnessly/internal/agent"
-	"harnessly/internal/front"
+	"harnessly/internal/gate"
 	"harnessly/internal/terminal"
 	"harnessly/internal/tmux"
 )
@@ -48,7 +48,7 @@ func inheritedEnv() []string {
 }
 
 type terminalBridge struct {
-	old *front.OldRuntime
+	old *gate.OldRuntime
 	api string
 }
 
@@ -78,7 +78,7 @@ func pathIs(r *http.Request, p string) bool {
 }
 
 func main() {
-	cfg, err := front.LoadConfig()
+	cfg, err := gate.LoadConfig()
 	if err != nil {
 		fail(err)
 	}
@@ -87,7 +87,7 @@ func main() {
 		fail(err)
 	}
 	cookieName := env("RUNTIME_SESSION_COOKIE", "session-token")
-	old := &front.OldRuntime{Upstream: cfg.Upstream, DataDir: cfg.DataDir, TokenHeaders: strings.Split(env("RUNTIME_CLI_TOKEN_HEADERS", "x-cli-token"), ",")}
+	old := &gate.OldRuntime{Upstream: cfg.Upstream, DataDir: cfg.DataDir, TokenHeaders: strings.Split(env("RUNTIME_CLI_TOKEN_HEADERS", "x-cli-token"), ",")}
 	tm := tmux.New(tmux.Names{
 		Socket:       env("RUNTIME_TMUX_SOCKET", "harnessly"),
 		LegacySocket: os.Getenv("RUNTIME_TMUX_LEGACY_SOCKET"),
@@ -136,7 +136,7 @@ func main() {
 		return b.Session, b.Cols, b.Rows
 	}
 
-	routes := []front.Route{
+	routes := []gate.Route{
 		{
 			Slice: "terminal",
 			Match: func(r *http.Request) bool {
@@ -176,7 +176,7 @@ func main() {
 		},
 	}
 
-	f, err := front.New(cfg, routes...)
+	f, err := gate.New(cfg, routes...)
 	if err != nil {
 		fail(err)
 	}
@@ -199,7 +199,7 @@ func main() {
 			}
 		}
 	}()
-	agent.Log("info", "runtime front listening", agent.F{K: "listen", V: cfg.Listen}, agent.F{K: "upstream", V: cfg.Upstream}, agent.F{K: "version", V: cfg.Version})
+	agent.Log("info", "runtime gate listening", agent.F{K: "listen", V: cfg.Listen}, agent.F{K: "upstream", V: cfg.Upstream}, agent.F{K: "version", V: cfg.Version})
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
 	select {

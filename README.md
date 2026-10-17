@@ -52,19 +52,33 @@ AGENT_PORT=28052 AGENT_SECRET_FILE=/path/to/secret ./agent
 
 ## Runtime
 
-`cmd/runtime` is the per-person runtime, being rewritten here a slice at a time. Today it is the front on the
+`cmd/runtime` is the per-person runtime, being rewritten here a slice at a time. Today it is the gate on the
 runtime's port: a slice that is on for the machine is answered by Go, everything else — HTTP, streams and WebSocket
 upgrades — goes to the previous runtime on an inner port, so callers keep one port. Which slices are on is read from
 `state-mode.json` in the data directory (`goSlices`, written by the machine agent), re-read every second: a slice is
-switched on or off without a restart. A previous runtime that is down looks down: the front drops the connection
-instead of answering for it. Every ten minutes the front logs which paths still went to the previous runtime.
+switched on or off without a restart. A previous runtime that is down looks down: the gate drops the connection
+instead of answering for it. 
 
 | Variable | Meaning |
 | --- | --- |
-| `RUNTIME_FRONT_LISTEN` | the runtime's port, e.g. `127.0.0.1:8022` |
-| `RUNTIME_FRONT_UPSTREAM` | the previous runtime on its inner port |
+| `RUNTIME_GATE_LISTEN` | the runtime's port, e.g. `127.0.0.1:8022` |
+| `RUNTIME_GATE_UPSTREAM` | the previous runtime on its inner port |
 | `AGENT_DATA_DIR` | the data directory holding `state-mode.json` |
-| `AGENT_VERSION` | version the front reports |
+| `AGENT_VERSION` | version the gate reports |
+| `AGENT_CONFIG`, `AGENT_SECRET_FILE` | where the pair's secret is, to check page session cookies |
+| `RUNTIME_SESSION_COOKIE` | session cookie name (`session-token`) |
+| `RUNTIME_TMUX_SOCKET`, `RUNTIME_TMUX_LEGACY_SOCKET` | the runtime's tmux servers (`-L`) |
+| `RUNTIME_SESSION_PREFIX`, `RUNTIME_LEGACY_SESSION_PREFIX` | tab session name prefixes; a legacy one may live on either server |
+| `RUNTIME_CLI_TOKEN_HEADERS` | headers carrying the runtime's `cli-token` between the gate and the previous runtime |
+| `RUNTIME_OLD_INTERNAL_API` | prefix of the previous runtime's internal routes the slices call |
+
+Slices so far: `terminal` — the terminal socket (`/api/terminal?session=`): a pty running `tmux attach`, the same
+binary protocol the page speaks. What it touches in the previous runtime (the prompt dispatch claim, the Enter clock,
+the folder of a vanished session) goes through that runtime's internal routes, and the previous runtime's pane capture
+asks the gate (`/internal/terminal/*`) to pause and resize a terminal.
+
+Every ten minutes the gate logs each path still handed to the previous runtime with its count and the average and
+longest time it took, the gate's own hop included.
 
 ### Checking an agent
 
