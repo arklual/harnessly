@@ -58,10 +58,40 @@ func writeJSON(w http.ResponseWriter, status int, v any, h http.Header) {
 		w.WriteHeader(status)
 		return
 	}
-	raw, _ := json.Marshal(v)
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	raw := encodeJSON(v)
+	if w.Header().Get("Content-Type") == "" {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	}
 	w.WriteHeader(status)
 	_, _ = w.Write(raw)
+}
+
+// encodeJSON writes v as the old runtime did: "<", ">", "&" and the line separators U+2028/U+2029 as they are, not
+// escaped, so the bytes (and an ETag computed over them) are the old ones.
+func encodeJSON(v any) []byte {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(v)
+	raw := bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
+	if !bytes.Contains(raw, []byte(`\u202`)) {
+		return raw
+	}
+	out := make([]byte, 0, len(raw))
+	for i := 0; i < len(raw); i++ {
+		if raw[i] == '\\' && i+1 < len(raw) {
+			if raw[i+1] == 'u' && i+5 < len(raw) && string(raw[i+2:i+5]) == "202" && (raw[i+5] == '8' || raw[i+5] == '9') {
+				out = append(out, []byte(string(rune(0x2028+int(raw[i+5]-'8'))))...)
+				i += 5
+				continue
+			}
+			out = append(out, raw[i], raw[i+1])
+			i++
+			continue
+		}
+		out = append(out, raw[i])
+	}
+	return out
 }
 
 // AsRoutes turns JSON routes into gate routes: answered while the slice is on, shadowed while "<slice>-shadow" is.

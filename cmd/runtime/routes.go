@@ -25,6 +25,9 @@ type deps struct {
 // routeGroups are the JSON routes of the slices; each file adds its group in init.
 var routeGroups []func(deps) []gate.JSONRoute
 
+// bodyRouteGroups are the slices' read-only routes that answer more than JSON (files, pictures); added the same way.
+var bodyRouteGroups []func(deps) []gate.BodyRoute
+
 func init() { routeGroups = append(routeGroups, machineRoutes) }
 
 // machineRoutes: read-only answers about this machine and a tab's working folder (slice fsread).

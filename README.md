@@ -71,11 +71,19 @@ instead of answering for it.
 | `RUNTIME_SESSION_PREFIX`, `RUNTIME_LEGACY_SESSION_PREFIX` | tab session name prefixes; a legacy one may live on either server |
 | `RUNTIME_CLI_TOKEN_HEADERS` | headers carrying the runtime's `cli-token` between the gate and the previous runtime |
 | `RUNTIME_OLD_INTERNAL_API` | prefix of the previous runtime's internal routes the slices call |
+| `RUNTIME_WORKSPACE_DIR` | the workspace folder: a root the viewer and the «@»-context picker may open (default: home) |
+| `RUNTIME_UPLOADS_DIR` | uploaded attachments (default `$AGENT_DATA_DIR/uploads`) |
+| `RUNTIME_SESSION_MEMORY_DIRS` | folders whose `<entry>/memory` hold synced copies of memory notes, comma-separated (Claude Code's `projects` is always read) |
+| `RUNTIME_SECRET_CONFIG_DIRS` | home-relative folders holding credentials (`.config/<app>`), refused by the viewer like `.ssh`, comma-separated |
 
 Slices so far: `terminal` — the terminal socket (`/api/terminal?session=`): a pty running `tmux attach`, the same
 binary protocol the page speaks. What it touches in the previous runtime (the prompt dispatch claim, the Enter clock,
 the folder of a vanished session) goes through that runtime's internal routes, and the previous runtime's pane capture
-asks the gate (`/internal/terminal/*`) to pause and resize a terminal.
+asks the gate (`/internal/terminal/*`) to pause and resize a terminal. `fsread` — read-only answers (GET only) about
+this machine and its files: peers, a tab's working folder, the editor's listing and file, both sides of a changed file,
+the viewer (`file-preview`, downloads and video ranges), the «@»-context picker, a cited memory note and uploaded
+attachments, with the previous runtime's ETags and 304s. A slice can run as `<slice>-shadow` first: the previous runtime
+answers and the Go answer is compared next to it (JSON as data; files by status, headers and bytes).
 
 Every ten minutes the gate logs each path still handed to the previous runtime with its count and the average and
 longest time it took, the gate's own hop included.
