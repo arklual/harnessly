@@ -10,8 +10,10 @@ import (
 
 // deps is what a group of routes may use.
 type deps struct {
-	Home          string
-	DataDir       string
+	Home    string
+	DataDir string
+	// ConfigFile is the runtime's config (the pair's secret, the remembered launch choices).
+	ConfigFile    string
 	WorkspaceRoot string
 	Tmux          *tmux.Tmux
 	Old           *gate.OldRuntime

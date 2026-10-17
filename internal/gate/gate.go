@@ -140,6 +140,9 @@ func New(cfg Config, routes ...Route) (*Gate, error) {
 		},
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.SetURL(target)
+			// The query as the caller sent it: the proxy would drop what Go cannot parse (";", a broken escape), and
+			// the old runtime reads those the way it always has.
+			r.Out.URL.RawQuery = r.In.URL.RawQuery
 			// The old runtime tells preview slots and its own pages apart by the host the caller asked for.
 			r.Out.Host = r.In.Host
 		},

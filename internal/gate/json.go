@@ -21,6 +21,9 @@ type JSONRoute struct {
 	// Compute is the whole answer, a refusal to an unauthorized caller included: status, value (encoded as JSON; nil
 	// for an empty body) and extra headers.
 	Compute func(*http.Request) (int, any, http.Header)
+	// ShadowIgnore are top-level keys of the answer left out of the shadow comparison: values that depend on the moment
+	// they were made (a build timestamp) and so never match between the two runtimes.
+	ShadowIgnore []string
 }
 
 // shadowStats counts the comparisons of each slice for the periodic log.
@@ -48,6 +51,18 @@ func (s *shadowStats) take() (map[string]int, map[string]int) {
 	return m, d
 }
 
+// Encode is how an answer is written: like the previous runtime's JSON.stringify, no escaping of <, > and &, no
+// trailing newline. A route that hashes its body (an ETag) hashes these bytes.
+func Encode(v any) []byte {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return nil
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
+}
+
 func writeJSON(w http.ResponseWriter, status int, v any, h http.Header) {
 	for k, vs := range h {
 		for _, x := range vs {
@@ -58,7 +73,7 @@ func writeJSON(w http.ResponseWriter, status int, v any, h http.Header) {
 		w.WriteHeader(status)
 		return
 	}
-	raw, _ := json.Marshal(v)
+	raw := Encode(v)
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	_, _ = w.Write(raw)
@@ -128,9 +143,9 @@ func (f *Gate) shadow(w http.ResponseWriter, r *http.Request, jr JSONRoute) {
 		status, v, _ := jr.Compute(r)
 		var newBody []byte
 		if v != nil {
-			newBody, _ = json.Marshal(v)
+			newBody = Encode(v)
 		}
-		same, why := sameAnswer(oldStatus, oldBody, status, newBody)
+		same, why := sameAnswer(oldStatus, oldBody, status, newBody, jr.ShadowIgnore...)
 		f.shadows.note(jr.Slice, same)
 		if !same {
 			agent.Log("warn", "shadow answer differs", agent.F{K: "slice", V: jr.Slice}, agent.F{K: "path", V: r.URL.RequestURI()},
@@ -146,8 +161,8 @@ func clip(b []byte) string {
 	return string(b)
 }
 
-// sameAnswer compares as data: JSON without key order, numbers as numbers.
-func sameAnswer(oldStatus int, oldBody []byte, status int, body []byte) (bool, string) {
+// sameAnswer compares as data: JSON without key order, numbers as numbers, the ignored top-level keys left out.
+func sameAnswer(oldStatus int, oldBody []byte, status int, body []byte, ignore ...string) (bool, string) {
 	if oldStatus != status {
 		return false, fmt.Sprintf("status %d vs %d", oldStatus, status)
 	}
@@ -159,6 +174,14 @@ func sameAnswer(oldStatus int, oldBody []byte, status int, body []byte) (bool, s
 			return true, ""
 		}
 		return false, "body"
+	}
+	for _, k := range ignore {
+		if m, ok := a.(map[string]any); ok {
+			delete(m, k)
+		}
+		if m, ok := b.(map[string]any); ok {
+			delete(m, k)
+		}
 	}
 	if !reflect.DeepEqual(a, b) {
 		return false, "json"

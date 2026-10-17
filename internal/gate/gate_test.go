@@ -38,7 +38,7 @@ func TestProxiesRequestsKeepingTheHost(t *testing.T) {
 	f, _ := newGate(t, strings.TrimPrefix(old.URL, "http://"))
 	srv := httptest.NewServer(f)
 	defer srv.Close()
-	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/agents/api/x?y=1", strings.NewReader("hi"))
+	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/agents/api/x?y=1&c=/a;b&d=%zz", strings.NewReader("hi"))
 	req.Host = "slot-1.preview.example"
 	req.Header.Set("Cookie", "session-token=t")
 	res, err := http.DefaultClient.Do(req)
@@ -46,7 +46,7 @@ func TestProxiesRequestsKeepingTheHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	body, _ := io.ReadAll(res.Body)
-	want := "POST /agents/api/x?y=1 host=slot-1.preview.example cookie=session-token=t body=hi"
+	want := "POST /agents/api/x?y=1&c=/a;b&d=%zz host=slot-1.preview.example cookie=session-token=t body=hi"
 	if res.StatusCode != 201 || string(body) != want || res.Header.Get("Set-Cookie") != "a=b" {
 		t.Fatalf("%d %q %v", res.StatusCode, body, res.Header)
 	}

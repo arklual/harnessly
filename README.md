@@ -71,11 +71,20 @@ instead of answering for it.
 | `RUNTIME_SESSION_PREFIX`, `RUNTIME_LEGACY_SESSION_PREFIX` | tab session name prefixes; a legacy one may live on either server |
 | `RUNTIME_CLI_TOKEN_HEADERS` | headers carrying the runtime's `cli-token` between the gate and the previous runtime |
 | `RUNTIME_OLD_INTERNAL_API` | prefix of the previous runtime's internal routes the slices call |
+| `RUNTIME_WORKSPACE_DIR` | the workspace folder (home by default): folders a tab may look up commands from lie under it or a workspace's folder |
+| `RUNTIME_LAUNCH_DEFAULTS_KEY` | key of the runtime config (`AGENT_CONFIG`) holding the remembered model and effort per agent CLI |
+| `CLAUDE_CONFIG_DIR`, `CODEX_HOME` | the agent CLIs' own folders, `~/.claude` and `~/.codex` by default |
 
 Slices so far: `terminal` — the terminal socket (`/api/terminal?session=`): a pty running `tmux attach`, the same
 binary protocol the page speaks. What it touches in the previous runtime (the prompt dispatch claim, the Enter clock,
 the folder of a vanished session) goes through that runtime's internal routes, and the previous runtime's pane capture
 asks the gate (`/internal/terminal/*`) to pause and resize a terminal.
+
+`fsread` — read-only answers from the machine's files: the peers, a tab's working folder, the slash commands and skills
+of Claude Code or Codex for a folder (built-ins, quick prompts, project, user and plugin commands; cached for a minute
+and until a scanned folder changes, with an ETag), and the models and efforts each CLI can be started with. A JSON route
+can run in the shadow first (`<slice>-shadow`): the previous runtime answers, the Go answer is compared and the
+differences are logged.
 
 Every ten minutes the gate logs each path still handed to the previous runtime with its count and the average and
 longest time it took, the gate's own hop included.
