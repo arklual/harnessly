@@ -50,6 +50,22 @@ AGENT_PORT=28052 AGENT_SECRET_FILE=/path/to/secret ./agent
 | `AGENT_SCAN_MS` | `30000` | full transcript scan, the safety net under the file watcher |
 | `AGENT_VERSION` | build version | version the agent reports |
 
+## Runtime
+
+`cmd/runtime` is the per-person runtime, being rewritten here a slice at a time. Today it is the front on the
+runtime's port: a slice that is on for the machine is answered by Go, everything else — HTTP, streams and WebSocket
+upgrades — goes to the previous runtime on an inner port, so callers keep one port. Which slices are on is read from
+`state-mode.json` in the data directory (`goSlices`, written by the machine agent), re-read every second: a slice is
+switched on or off without a restart. A previous runtime that is down looks down: the front drops the connection
+instead of answering for it. Every ten minutes the front logs which paths still went to the previous runtime.
+
+| Variable | Meaning |
+| --- | --- |
+| `RUNTIME_FRONT_LISTEN` | the runtime's port, e.g. `127.0.0.1:8022` |
+| `RUNTIME_FRONT_UPSTREAM` | the previous runtime on its inner port |
+| `AGENT_DATA_DIR` | the data directory holding `state-mode.json` |
+| `AGENT_VERSION` | version the front reports |
+
 ### Checking an agent
 
 `cmd/agentprobe` talks to an agent the way the cluster does: `-mode compat` prints every answer of a fixed script so

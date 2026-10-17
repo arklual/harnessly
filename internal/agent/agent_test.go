@@ -304,3 +304,23 @@ func TestAppendedSince(t *testing.T) {
 		t.Fatalf("data %q", b)
 	}
 }
+
+func TestWriteModeCarriesGoSlices(t *testing.T) {
+	dir := t.TempDir()
+	s := newStateFiles(dir, nil, func(any) {}, func(string) {})
+	res, err := s.WriteMode(true, true, []string{"health", "terminal"})
+	if err != nil || !res.Owned || !res.Headless || res.GoSlices != nil {
+		t.Fatalf("answer %+v %v: the answer stays owned and headless only", res, err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(dir, "state-mode.json"))
+	if !strings.Contains(string(raw), `"goSlices":["health","terminal"]`) || !strings.HasPrefix(string(raw), `{"owned":true,"headless":true,`) {
+		t.Fatalf("file %s", raw)
+	}
+	if _, err := s.WriteMode(true, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ = os.ReadFile(filepath.Join(dir, "state-mode.json"))
+	if strings.Contains(string(raw), "goSlices") {
+		t.Fatalf("no slices left the field in: %s", raw)
+	}
+}

@@ -245,7 +245,8 @@ func (a *Agent) handle(l *link, req map[string]json.RawMessage) (any, func(), er
 	case "state.mode":
 		owned, _ := field[bool](req, "owned")
 		headless, _ := field[bool](req, "headless")
-		res, err := a.state.WriteMode(owned, headless)
+		goSlices, _ := field[[]string](req, "goSlices")
+		res, err := a.state.WriteMode(owned, headless, goSlices)
 		return res, nil, err
 	case "state.result":
 		requestID, _ := field[string](req, "requestId")

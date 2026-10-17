@@ -289,16 +289,17 @@ func (s *stateFiles) Put(name, content string, version *float64, replacesDirty s
 }
 
 type stateMode struct {
-	Owned    bool   `json:"owned"`
-	Headless bool   `json:"headless"`
-	At       string `json:"at,omitempty"`
+	Owned    bool     `json:"owned"`
+	Headless bool     `json:"headless"`
+	GoSlices []string `json:"goSlices,omitempty"`
+	At       string   `json:"at,omitempty"`
 }
 
-// WriteMode records whether the runtime writes its layouts through the cluster and answers its API without its web
-// server; the runtime reads it before each write.
-func (s *stateFiles) WriteMode(owned, headless bool) (stateMode, error) {
+// WriteMode records whether the runtime writes its layouts through the cluster, answers its API without its web
+// server, and which slices the Go runtime front answers itself; the runtimes read it before each request.
+func (s *stateFiles) WriteMode(owned, headless bool, goSlices []string) (stateMode, error) {
 	file := filepath.Join(s.dir, "state-mode.json")
-	raw, _ := marshal(stateMode{Owned: owned, Headless: headless, At: isoNow()})
+	raw, _ := marshal(stateMode{Owned: owned, Headless: headless, GoSlices: goSlices, At: isoNow()})
 	tmp := fmt.Sprintf("%s.%d.tmp", file, os.Getpid())
 	if err := os.WriteFile(tmp, append(raw, '\n'), 0o600); err != nil {
 		return stateMode{}, err
@@ -306,5 +307,5 @@ func (s *stateFiles) WriteMode(owned, headless bool) (stateMode, error) {
 	if err := os.Rename(tmp, file); err != nil {
 		return stateMode{}, err
 	}
-	return stateMode{Owned: owned, Headless: headless}, nil
+	return stateMode{Owned: owned, Headless: headless}, nil // the answer is what it always was
 }
