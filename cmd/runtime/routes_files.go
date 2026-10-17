@@ -162,7 +162,7 @@ func fileRoutes(d deps) []gate.JSONRoute {
 		},
 		{
 			Slice: "fsread",
-			Match: getRoute("/api/ticksly/context-files"),
+			Match: getRoute(platformAPI + "/context-files"),
 			Compute: func(r *http.Request) (int, any, http.Header) {
 				if status, v, h, refused := d.APIRefusal(r); refused {
 					return status, v, h
@@ -192,7 +192,7 @@ func fileRoutes(d deps) []gate.JSONRoute {
 		},
 		{
 			Slice: "fsread",
-			Match: getRoute("/api/ticksly/memory-note"),
+			Match: getRoute(platformAPI + "/memory-note"),
 			Compute: func(r *http.Request) (int, any, http.Header) {
 				if status, v, h, refused := d.APIRefusal(r); refused {
 					return status, v, h
@@ -240,7 +240,7 @@ func fileBodyRoutes(d deps) []gate.BodyRoute {
 	return []gate.BodyRoute{
 		{
 			Slice: "fsread",
-			Match: getRoute("/api/ticksly/file-preview"),
+			Match: getRoute(platformAPI + "/file-preview"),
 			Serve: func(w http.ResponseWriter, r *http.Request) {
 				if refused(w, r) {
 					return

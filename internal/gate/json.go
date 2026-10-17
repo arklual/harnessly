@@ -68,6 +68,10 @@ func (s *shadowStats) take() (map[string]int, map[string]int) {
 	return m, d
 }
 
+// Encode is how an answer is written: like the previous runtime's JSON.stringify, no escaping of <, > and &, no
+// trailing newline. A route that hashes its body (an ETag) hashes these bytes.
+func Encode(v any) []byte { return encodeJSON(v) }
+
 func writeJSON(w http.ResponseWriter, status int, v any, h http.Header) {
 	for k, vs := range h {
 		for _, x := range vs {

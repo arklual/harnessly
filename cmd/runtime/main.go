@@ -82,7 +82,8 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
-	secret, err := agent.Config{SecretFile: os.Getenv("AGENT_SECRET_FILE"), ConfigFile: env("AGENT_CONFIG", cfg.DataDir+"/config.json")}.LoadSecret()
+	configFile := env("AGENT_CONFIG", cfg.DataDir+"/config.json")
+	secret, err := agent.Config{SecretFile: os.Getenv("AGENT_SECRET_FILE"), ConfigFile: configFile}.LoadSecret()
 	if err != nil {
 		fail(err)
 	}
@@ -194,6 +195,7 @@ func main() {
 	d := deps{
 		Home:          home,
 		DataDir:       cfg.DataDir,
+		ConfigFile:    configFile,
 		WorkspaceRoot: env("RUNTIME_WORKSPACE_DIR", home),
 		Tmux:          tm,
 		Old:           old,

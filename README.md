@@ -71,10 +71,13 @@ instead of answering for it.
 | `RUNTIME_SESSION_PREFIX`, `RUNTIME_LEGACY_SESSION_PREFIX` | tab session name prefixes; a legacy one may live on either server |
 | `RUNTIME_CLI_TOKEN_HEADERS` | headers carrying the runtime's `cli-token` between the gate and the previous runtime |
 | `RUNTIME_OLD_INTERNAL_API` | prefix of the previous runtime's internal routes the slices call |
-| `RUNTIME_WORKSPACE_DIR` | the workspace folder: a root the viewer and the «@»-context picker may open (default: home) |
+| `RUNTIME_WORKSPACE_DIR` | the workspace folder (home by default): a root the viewer and the «@»-context picker may open, and under which (or a workspace's folder) a tab may look up commands |
 | `RUNTIME_UPLOADS_DIR` | uploaded attachments (default `$AGENT_DATA_DIR/uploads`) |
 | `RUNTIME_SESSION_MEMORY_DIRS` | folders whose `<entry>/memory` hold synced copies of memory notes, comma-separated (Claude Code's `projects` is always read) |
 | `RUNTIME_SECRET_CONFIG_DIRS` | home-relative folders holding credentials (`.config/<app>`), refused by the viewer like `.ssh`, comma-separated |
+| `RUNTIME_PLATFORM_API` | prefix of the routes the platform's own pages call (default `/api/platform`) |
+| `RUNTIME_LAUNCH_DEFAULTS_KEY` | key of the runtime config (`AGENT_CONFIG`) holding the remembered model and effort per agent CLI |
+| `CLAUDE_CONFIG_DIR`, `CODEX_HOME` | the agent CLIs' own folders, `~/.claude` and `~/.codex` by default |
 
 Slices so far: `terminal` — the terminal socket (`/api/terminal?session=`): a pty running `tmux attach`, the same
 binary protocol the page speaks. What it touches in the previous runtime (the prompt dispatch claim, the Enter clock,
@@ -98,6 +101,12 @@ started with.
 A read-only route can run in the shadow first: with `<slice>-shadow` on, the previous runtime still answers, the Go
 answer is computed next to it and every difference is logged ("shadow answer differs"), with the counts in the
 periodic log ("shadow answers compared").
+
+`fsread` — read-only answers from the machine's files: the peers, a tab's working folder, the slash commands and skills
+of Claude Code or Codex for a folder (built-ins, quick prompts, project, user and plugin commands; cached for a minute
+and until a scanned folder changes, with an ETag), and the models and efforts each CLI can be started with. A JSON route
+can run in the shadow first (`<slice>-shadow`): the previous runtime answers, the Go answer is compared and the
+differences are logged.
 
 Every ten minutes the gate logs each path still handed to the previous runtime with its count and the average and
 longest time it took, the gate's own hop included.

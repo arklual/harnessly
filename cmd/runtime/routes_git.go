@@ -61,7 +61,7 @@ func gitRoutes(d deps) []gate.JSONRoute {
 		{
 			Slice: "fsread",
 			Match: func(r *http.Request) bool {
-				if r.Method != http.MethodGet || !pathIs(r, "/api/ticksly/changes") {
+				if r.Method != http.MethodGet || !pathIs(r, platformAPI+"/changes") {
 					return false
 				}
 				_, ok := cleanQuery(r)

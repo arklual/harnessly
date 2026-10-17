@@ -38,7 +38,7 @@ func TestProxiesRequestsKeepingTheHost(t *testing.T) {
 	f, _ := newGate(t, strings.TrimPrefix(old.URL, "http://"))
 	srv := httptest.NewServer(f)
 	defer srv.Close()
-	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/agents/api/x?y=1", strings.NewReader("hi"))
+	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/agents/api/x?y=1&c=/a;b&d=%zz", strings.NewReader("hi"))
 	req.Host = "slot-1.preview.example"
 	req.Header.Set("Cookie", "session-token=t")
 	res, err := http.DefaultClient.Do(req)
@@ -46,7 +46,7 @@ func TestProxiesRequestsKeepingTheHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	body, _ := io.ReadAll(res.Body)
-	want := "POST /agents/api/x?y=1 host=slot-1.preview.example cookie=session-token=t body=hi"
+	want := "POST /agents/api/x?y=1&c=/a;b&d=%zz host=slot-1.preview.example cookie=session-token=t body=hi"
 	if res.StatusCode != 201 || string(body) != want || res.Header.Get("Set-Cookie") != "a=b" {
 		t.Fatalf("%d %q %v", res.StatusCode, body, res.Header)
 	}
@@ -178,7 +178,7 @@ func TestPathKey(t *testing.T) {
 	for in, want := range map[string]string{
 		"/agents/api/health":                             "/api/health",
 		"/agents/api/layout/pane/abc123def456/tabs":      "/api/layout/pane/*/tabs",
-		"/api/ticksly/subagents/0b1f7c9e-2a3d-4f5e-8a6b": "/api/ticksly/subagents/*",
+		"/api/platform/subagents/0b1f7c9e-2a3d-4f5e-8a6b": "/api/platform/subagents/*",
 		"/api/a/b/c/d/e/f":                               "/api/a/b/c/d/…",
 	} {
 		if got := pathKey(in); got != want {

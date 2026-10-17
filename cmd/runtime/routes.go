@@ -10,8 +10,10 @@ import (
 
 // deps is what a group of routes may use.
 type deps struct {
-	Home          string
-	DataDir       string
+	Home    string
+	DataDir string
+	// ConfigFile is the runtime's config (the pair's secret, the remembered launch choices).
+	ConfigFile    string
 	WorkspaceRoot string
 	Tmux          *tmux.Tmux
 	Old           *gate.OldRuntime
@@ -21,6 +23,10 @@ type deps struct {
 	// false for anyone else.
 	APIRefusal func(*http.Request) (status int, body any, h http.Header, refused bool)
 }
+
+// platformAPI is the prefix of the routes the platform's own pages call (peers, commands, file previews…); the
+// deployment names it, as its pages do.
+var platformAPI = env("RUNTIME_PLATFORM_API", "/api/platform")
 
 // routeGroups are the JSON routes of the slices; each file adds its group in init.
 var routeGroups []func(deps) []gate.JSONRoute
@@ -35,7 +41,7 @@ func machineRoutes(d deps) []gate.JSONRoute {
 	return []gate.JSONRoute{
 		{
 			Slice: "fsread",
-			Match: func(r *http.Request) bool { return pathIs(r, "/api/ticksly/peers") },
+			Match: func(r *http.Request) bool { return pathIs(r, platformAPI+"/peers") },
 			Compute: func(r *http.Request) (int, any, http.Header) {
 				if status, v, h, refused := d.APIRefusal(r); refused {
 					return status, v, h
