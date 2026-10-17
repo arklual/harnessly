@@ -176,10 +176,10 @@ func TestSliceAnswersOnlyWhileOn(t *testing.T) {
 
 func TestPathKey(t *testing.T) {
 	for in, want := range map[string]string{
-		"/agents/api/health":                             "/api/health",
-		"/agents/api/layout/pane/abc123def456/tabs":      "/api/layout/pane/*/tabs",
+		"/agents/api/health":                              "/api/health",
+		"/agents/api/layout/pane/abc123def456/tabs":       "/api/layout/pane/*/tabs",
 		"/api/platform/subagents/0b1f7c9e-2a3d-4f5e-8a6b": "/api/platform/subagents/*",
-		"/api/a/b/c/d/e/f":                               "/api/a/b/c/d/…",
+		"/api/a/b/c/d/e/f":                                "/api/a/b/c/d/…",
 	} {
 		if got := pathKey(in); got != want {
 			t.Errorf("%s: %s, want %s", in, got, want)
