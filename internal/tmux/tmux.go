@@ -112,6 +112,23 @@ func (t *Tmux) panePID(name string) int {
 	return pid
 }
 
+func (t *Tmux) display(name, format string) string {
+	out, err := run(t.SocketOf(name), "display-message", "-p", "-t", name, format)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(out)
+}
+
+// PanePID is the pid of the session's active pane (its shell), or 0.
+func (t *Tmux) PanePID(name string) int {
+	pid, _ := strconv.Atoi(t.display(name, "#{pane_pid}"))
+	return pid
+}
+
+// PanePath is tmux's idea of the active pane's folder, or "".
+func (t *Tmux) PanePath(name string) string { return t.display(name, "#{pane_current_path}") }
+
 // KillSession ends the session: SIGTERM to its pane's process group and kill-session, then SIGKILL if it survives.
 func (t *Tmux) KillSession(name string) {
 	if !t.HasSession(name) {

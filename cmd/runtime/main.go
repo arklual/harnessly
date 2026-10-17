@@ -17,6 +17,7 @@ import (
 
 	"harnessly/internal/agent"
 	"harnessly/internal/gate"
+	"harnessly/internal/machine"
 	"harnessly/internal/terminal"
 	"harnessly/internal/tmux"
 )
@@ -180,6 +181,57 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
+	sessionOK := func(r *http.Request) bool {
+		c, err := r.Cookie(cookieName)
+		return err == nil && agent.VerifySession(secret, c.Value, time.Now()) == nil
+	}
+	// The old runtime's API lets in a page session or the runtime's cli-token, and refuses anyone else like this.
+	apiRefusal := func(r *http.Request) (int, any, http.Header, bool) {
+		if sessionOK(r) || old.CLITokenOK(r) {
+			return 0, nil, nil, false
+		}
+		return http.StatusUnauthorized, map[string]string{"error": "Unauthorized"}, nil, true
+	}
+	// The read-only answers about this machine and its working trees (slice fsread).
+	f.Add(f.AsRoutes(
+		gate.JSONRoute{
+			Slice: "fsread",
+			Match: func(r *http.Request) bool { return pathIs(r, "/api/ticksly/peers") },
+			Compute: func(r *http.Request) (int, any, http.Header) {
+				if status, v, h, refused := apiRefusal(r); refused {
+					return status, v, h
+				}
+				if !sessionOK(r) { // a cli-token alone is not a person
+					return http.StatusForbidden, nil, nil
+				}
+				return 200, map[string]any{"peers": machine.Peers(home)}, http.Header{"Cache-Control": {"no-store"}}
+			},
+		},
+		gate.JSONRoute{
+			Slice: "fsread",
+			Match: func(r *http.Request) bool { return pathIs(r, "/api/layout/cwd") },
+			Compute: func(r *http.Request) (int, any, http.Header) {
+				if status, v, h, refused := apiRefusal(r); refused {
+					return status, v, h
+				}
+				if r.Method != http.MethodGet {
+					return 405, map[string]string{"error": "Method not allowed"}, http.Header{"Allow": {"GET"}}
+				}
+				s := r.URL.Query().Get("session")
+				if s == "" {
+					return 400, map[string]string{"error": "session parameter required"}, nil
+				}
+				if !tm.HasSession(s) {
+					return 404, map[string]string{"error": "Session not found"}, nil
+				}
+				cwd, last := machine.SessionCwd(tm, s)
+				if cwd == "" {
+					return 500, map[string]string{"error": "Failed to get CWD"}, nil
+				}
+				return 200, map[string]any{"cwd": cwd, "lastCommand": last}, nil
+			},
+		},
+	)...)
 	ln, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {
 		fail(err)

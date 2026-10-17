@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -42,6 +43,9 @@ func LoadConfig() (Config, error) {
 		DataDir:    os.Getenv("AGENT_DATA_DIR"),
 		Version:    os.Getenv("AGENT_VERSION"),
 		CountEvery: 10 * time.Minute,
+	}
+	if secs, err := strconv.Atoi(os.Getenv("RUNTIME_GATE_COUNT_SECONDS")); err == nil && secs > 0 {
+		c.CountEvery = time.Duration(secs) * time.Second
 	}
 	if c.Listen == "" || c.Upstream == "" {
 		return c, errors.New("RUNTIME_GATE_LISTEN and RUNTIME_GATE_UPSTREAM are required")
@@ -105,6 +109,7 @@ type Gate struct {
 
 	countMu sync.Mutex
 	counts  map[string]*pathCount
+	shadows shadowStats
 }
 
 // pathCount is what went to the old runtime on one path: how often and how long it took, the gate's hop included.
@@ -119,7 +124,8 @@ func New(cfg Config, routes ...Route) (*Gate, error) {
 	if err != nil {
 		return nil, err
 	}
-	f := &Gate{cfg: cfg, slices: NewSlices(cfg.DataDir), routes: routes, counts: map[string]*pathCount{}}
+	f := &Gate{cfg: cfg, slices: NewSlices(cfg.DataDir), routes: routes, counts: map[string]*pathCount{},
+		shadows: shadowStats{matched: map[string]int{}, differ: map[string]int{}}}
 	f.proxy = &httputil.ReverseProxy{
 		// A page opens a few dozen requests at once, all to the same old runtime on loopback: keep enough connections
 		// open that none waits for a new one, and pass bodies through as they are (no compression on this hop).
@@ -166,6 +172,9 @@ func isDial(err error) bool {
 	var op *net.OpError
 	return errors.As(err, &op) && op.Op == "dial"
 }
+
+// Add appends routes; call before serving.
+func (f *Gate) Add(routes ...Route) { f.routes = append(f.routes, routes...) }
 
 func (f *Gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	for _, route := range f.routes {
@@ -216,6 +225,9 @@ func (f *Gate) count(path string, took time.Duration, upgrade bool) {
 // LogCounts writes, and resets, which paths went to the old runtime, how often and how long they took: the day it stays
 // empty the old runtime can go, and until then it shows what the hop costs.
 func (f *Gate) LogCounts() {
+	if matched, differ := f.shadows.take(); len(matched)+len(differ) > 0 {
+		agent.Log("info", "shadow answers compared", agent.F{K: "matched", V: matched}, agent.F{K: "differ", V: differ})
+	}
 	f.countMu.Lock()
 	counts := f.counts
 	f.counts = map[string]*pathCount{}
