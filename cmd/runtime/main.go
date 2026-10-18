@@ -212,9 +212,13 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
-	srv := &http.Server{Handler: f, ReadHeaderTimeout: 10 * time.Second}
+	// The machine agent's status and sync relays move to the core slice whole: sockets the old runtime holds are closed
+	// when it switches on, and the agent dials again.
+	f.HandOverSockets("core", "/api/status", "/api/sync")
+	srv := &http.Server{Handler: f, ReadHeaderTimeout: 10 * time.Second, ConnContext: gate.ConnContext}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
+	go f.WatchSlices(ctx)
 	go func() {
 		t := time.NewTicker(cfg.CountEvery)
 		defer t.Stop()

@@ -33,6 +33,10 @@ type Config struct {
 	Version string
 	// CountEvery is how often the paths still handed to the old runtime are logged.
 	CountEvery time.Duration
+	// RecordFile, when set, gets every request through the gate as a JSON line (credentials left out), for replay.
+	RecordFile string
+	// TokenHeaders name the headers that carry a token; their values are never recorded.
+	TokenHeaders []string
 }
 
 // LoadConfig reads the environment.
@@ -43,6 +47,12 @@ func LoadConfig() (Config, error) {
 		DataDir:    os.Getenv("AGENT_DATA_DIR"),
 		Version:    os.Getenv("AGENT_VERSION"),
 		CountEvery: 10 * time.Minute,
+	}
+	c.RecordFile = os.Getenv("RUNTIME_GATE_RECORD")
+	for _, h := range strings.Split(os.Getenv("RUNTIME_CLI_TOKEN_HEADERS"), ",") {
+		if h = strings.TrimSpace(h); h != "" {
+			c.TokenHeaders = append(c.TokenHeaders, h)
+		}
 	}
 	if secs, err := strconv.Atoi(os.Getenv("RUNTIME_GATE_COUNT_SECONDS")); err == nil && secs > 0 {
 		c.CountEvery = time.Duration(secs) * time.Second
@@ -110,6 +120,10 @@ type Gate struct {
 	countMu sync.Mutex
 	counts  map[string]*pathCount
 	shadows shadowStats
+
+	handover *handover
+	recorder *recorder
+	tokens   map[string]bool
 }
 
 // pathCount is what went to the old runtime on one path: how often and how long it took, the gate's hop included.
@@ -125,7 +139,18 @@ func New(cfg Config, routes ...Route) (*Gate, error) {
 		return nil, err
 	}
 	f := &Gate{cfg: cfg, slices: NewSlices(cfg.DataDir), routes: routes, counts: map[string]*pathCount{},
-		shadows: shadowStats{matched: map[string]int{}, differ: map[string]int{}}}
+		shadows: shadowStats{matched: map[string]int{}, differ: map[string]int{}}, handover: newHandover(), tokens: map[string]bool{}}
+	for _, h := range cfg.TokenHeaders {
+		f.tokens[strings.ToLower(h)] = true
+	}
+	if cfg.RecordFile != "" {
+		rec, err := newRecorder(cfg.RecordFile)
+		if err != nil {
+			return nil, err
+		}
+		f.recorder = rec
+		agent.Log("info", "recording every request", agent.F{K: "file", V: cfg.RecordFile})
+	}
 	f.proxy = &httputil.ReverseProxy{
 		// A page opens a few dozen requests at once, all to the same old runtime on loopback: keep enough connections
 		// open that none waits for a new one, and pass bodies through as they are (no compression on this hop).
@@ -180,16 +205,28 @@ func isDial(err error) bool {
 func (f *Gate) Add(routes ...Route) { f.routes = append(f.routes, routes...) }
 
 func (f *Gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if f.recorder != nil {
+		f.recorder.wrap(w, r, f.tokens, f.serve)
+		return
+	}
+	f.serve(w, r)
+}
+
+// serve answers r; true when a Go route did.
+func (f *Gate) serve(w http.ResponseWriter, r *http.Request) bool {
 	for _, route := range f.routes {
 		if route.Match(r) && (route.Slice == "" || f.slices.On(route.Slice)) {
 			route.Handler.ServeHTTP(w, r)
-			return
+			return true
 		}
 	}
+	done := f.trackProxied(r)
+	defer done()
 	start := time.Now()
 	f.proxy.ServeHTTP(w, r)
 	// An upgraded socket lasts as long as the page keeps it: only its count says anything.
 	f.count(r.URL.Path, time.Since(start), strings.EqualFold(r.Header.Get("Upgrade"), "websocket"))
+	return false
 }
 
 // pathKey groups paths for the count: the API path without ids.
