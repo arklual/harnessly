@@ -362,6 +362,10 @@ func write(b *bytes.Buffer, v any, indent, cur string) {
 		}
 	case int:
 		b.WriteString(jscompat.Number(float64(x)))
+	case int64:
+		b.WriteString(jscompat.Number(float64(x)))
+	case []string:
+		write(b, StringArray(x), indent, cur)
 	case string:
 		quote(b, x)
 	case []any:

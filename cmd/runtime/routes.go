@@ -16,7 +16,9 @@ type deps struct {
 	ConfigFile    string
 	WorkspaceRoot string
 	Tmux          *tmux.Tmux
-	Old           *gate.OldRuntime
+	// TokenHeaders carry the runtime's cli-token, the current name first.
+	TokenHeaders []string
+	Old          *gate.OldRuntime
 	// SessionOK: the request carries a page session.
 	SessionOK func(*http.Request) bool
 	// APIRefusal is the old runtime API's answer to a caller with neither a page session nor the cli-token; refused is
@@ -33,6 +35,10 @@ var routeGroups []func(deps) []gate.JSONRoute
 
 // bodyRouteGroups are the slices' read-only routes that answer more than JSON (files, pictures); added the same way.
 var bodyRouteGroups []func(deps) []gate.BodyRoute
+
+// gateRouteGroups are slices' routes that answer writes as well as reads: plain gate routes, built with the gate so
+// their GETs can join the shadow.
+var gateRouteGroups []func(deps, *gate.Gate) []gate.Route
 
 func init() { routeGroups = append(routeGroups, machineRoutes) }
 

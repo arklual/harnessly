@@ -292,3 +292,45 @@ func metaSame(a, b any) bool {
 	}
 	return true
 }
+
+// SessionID is the conversation id a tab of this provider holds, nil when none.
+func (p Provider) SessionID(tab *jsvalue.Object) any {
+	v, _ := p.readField(tab, "sessionId")
+	return v
+}
+
+// ProviderOfPanel is the provider of a tab's panel type, "" for a panel that runs no agent.
+func ProviderOfPanel(panelType any) Provider {
+	switch panelType {
+	case "claude-code":
+		return Claude
+	case "codex-cli":
+		return Codex
+	}
+	return ""
+}
+
+// MetaKey is the tab field holding the platform's metadata.
+func (s *Store) MetaKey() string { return s.cfg.MetaKey }
+
+// WriteSessionID stores a conversation id in a tab object the caller holds (not on disk).
+func (p Provider) WriteSessionID(tab *jsvalue.Object, sessionID any) {
+	p.write(tab, "sessionId", sessionID)
+}
+
+// TabLaunch is the launch choice a tab's metadata remembers: an object of a nullable-string model and effort, nil
+// for none (or a malformed one).
+func (s *Store) TabLaunch(tab *jsvalue.Object) *jsvalue.Object {
+	l := tab.Object(s.cfg.MetaKey).Object("launch")
+	if l == nil {
+		return nil
+	}
+	m, _ := l.Get("model")
+	e, _ := l.Get("effort")
+	_, ms := m.(string)
+	_, es := e.(string)
+	if !l.Has("model") || !l.Has("effort") || (m != nil && !ms) || (e != nil && !es) {
+		return nil
+	}
+	return jsvalue.NewObject("model", m, "effort", e)
+}

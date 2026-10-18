@@ -239,6 +239,7 @@ func main() {
 		ConfigFile:    configFile,
 		WorkspaceRoot: env("RUNTIME_WORKSPACE_DIR", home),
 		Tmux:          tm,
+		TokenHeaders:  old.TokenHeaders,
 		Old:           old,
 		SessionOK:     sessionOK,
 		APIRefusal:    apiRefusal,
@@ -281,6 +282,9 @@ func main() {
 	}
 	for _, group := range bodyRouteGroups {
 		f.Add(f.AsBodyRoutes(group(d)...)...)
+	}
+	for _, group := range gateRouteGroups {
+		f.Add(group(d, f)...)
 	}
 	ln, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {
