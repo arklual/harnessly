@@ -112,8 +112,23 @@ func newCore(cfg coreConfig) *core {
 		bg:      &background.Reader{UID: os.Getuid()},
 		claude:  claude.NewDetector(cfg.Home)}
 	c.store = state.New(state.Config{DataDir: cfg.DataDir, Tmux: state.FromTmux(cfg.Tmux), Broadcast: syncBroadcaster{c.sync},
-		Reconciler: reconciler{c}, AgentTokenHeader: cfg.AgentHeader, MetaKey: cfg.MetaKey, Home: cfg.Home})
+		Reconciler: reconciler{c}, Prompts: oldPrompts{c}, AgentTokenHeader: cfg.AgentHeader, MetaKey: cfg.MetaKey, Home: cfg.Home})
 	return c
+}
+
+// oldPost asks the old runtime for what it still keeps (checkpoints, the workspace prompt text, telemetry).
+func (c *core) oldPost(path string, body any) {
+	if c.cfg.Old == nil {
+		return
+	}
+	go c.cfg.Old.Post(c.cfg.OldAPI+"/core/"+path, body, nil)
+}
+
+// oldPrompts has the old runtime write the agents' per-workspace prompt files: their text is the platform's own.
+type oldPrompts struct{ c *core }
+
+func (p oldPrompts) WriteWorkspacePrompts(ws *jsvalue.Object) {
+	p.c.oldPost("workspace-prompts", json.RawMessage(jsvalue.Stringify(ws, "")))
 }
 
 func (c *core) manager() *status.Manager {
@@ -144,7 +159,18 @@ func (c *core) start() {
 			agents.Claude: claudeProvider{det: c.claude, snaps: claude.NewSnapshotReader(), hooks: filepath.Join(c.cfg.DataDir, "hooks.json")},
 			agents.Codex:  codexProvider{det: codex.NewDetector(c.cfg.Home), snaps: codex.NewSnapshotReader()},
 		},
-		History:          c.history,
+		History: c.history,
+		TurnEnd: func(tabID, cwd string) { c.oldPost("turn-end", map[string]string{"tabId": tabID, "cwd": cwd}) },
+		Mismatch: func(x status.Mismatch) {
+			nullable := func(s string) any {
+				if s == "" {
+					return nil
+				}
+				return s
+			}
+			c.oldPost("mismatch", map[string]any{"kind": x.Kind, "shown": x.Shown, "actual": nullable(x.Actual), "provider": nullable(x.Provider),
+				"durationMs": x.DurationMs, "unhooked": x.Unhooked})
+		},
 		PromptEnter:      c.clock.take,
 		BackgroundTasks:  c.bg.Read,
 		ForgetTranscript: c.bg.Forget,
