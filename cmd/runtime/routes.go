@@ -36,10 +36,6 @@ var routeGroups []func(deps) []gate.JSONRoute
 // bodyRouteGroups are the slices' read-only routes that answer more than JSON (files, pictures); added the same way.
 var bodyRouteGroups []func(deps) []gate.BodyRoute
 
-// gateRouteGroups are slices' routes that answer writes as well as reads: plain gate routes, built with the gate so
-// their GETs can join the shadow.
-var gateRouteGroups []func(deps, *gate.Gate) []gate.Route
-
 func init() { routeGroups = append(routeGroups, machineRoutes) }
 
 // machineRoutes: read-only answers about this machine and a tab's working folder (slice fsread).

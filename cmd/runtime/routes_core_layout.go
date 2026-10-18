@@ -7,28 +7,18 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"harnessly/internal/agent"
 	"harnessly/internal/coreapi/layoutapi"
 	"harnessly/internal/gate"
 	"harnessly/internal/jsvalue"
-	"harnessly/internal/paneintents"
 	"harnessly/internal/panel"
-	"harnessly/internal/state"
-	"harnessly/internal/vault"
+	"harnessly/internal/status"
 )
 
-// The core slice's routes over layouts, workspaces, the CLIs' tabs and the pane's bridges. What they need from parts
-// not yet in Go comes through these hooks; until the sync socket is wired the routes stay with the previous runtime.
-var (
-	coreStatus layoutapi.Status
-	coreAgents layoutapi.Agents
-	coreSync   layoutapi.Sync
-	// coreStore is the one store of the data directory, for the status keeper when it moves here.
-	coreStore *state.Store
-)
-
-func init() { gateRouteGroups = append(gateRouteGroups, coreLayoutRoutes) }
+// The core's routes over layouts, workspaces, the CLIs' tabs and the pane's bridges (slice "core"; the GETs without
+// side effects also under "core-shadow"). They use the core's one store, sync socket and pane intents.
 
 // cliTokenFirst checks the cli-token the way the previous runtime's handlers did: the first token header present
 // decides, whatever the others carry.
@@ -66,34 +56,110 @@ func panelTargets() panel.Targets {
 	return t
 }
 
-func coreLayoutRoutes(d deps, f *gate.Gate) []gate.Route {
-	coreStore = state.New(state.Config{
-		DataDir:          d.DataDir,
-		Tmux:             state.FromTmux(d.Tmux),
-		AgentTokenHeader: env("AGENT_LOCAL_TOKEN_HEADER", "x-agent-local-token"),
-		MetaKey:          env("RUNTIME_TAB_META_KEY", "meta"),
-		Home:             d.Home,
-	})
-	if coreSync == nil {
-		return nil
+// coreSyncHook is the sync socket as the routes use it.
+type coreSyncHook struct{ c *core }
+
+func (s coreSyncHook) Broadcast(e *jsvalue.Object) { s.c.sync.Broadcast(e) }
+func (s coreSyncHook) ClientCount() int            { return s.c.sync.Hub.Count() }
+
+// coreStatusHook is the tab keeper as the routes use it; nothing happens while the core is off.
+type coreStatusHook struct{ c *core }
+
+func optString(v any) status.Opt[string] {
+	switch x := v.(type) {
+	case nil:
+		return status.Null[string]()
+	case string:
+		return status.Some(x)
 	}
-	publish := func(event *jsvalue.Object) { coreSync.Broadcast(event) }
+	return status.Null[string]()
+}
+
+func (s coreStatusHook) RegisterTab(tabID string, e layoutapi.TabEntry) {
+	m := s.c.manager()
+	if m == nil {
+		return
+	}
+	entry := status.Entry{CliState: e.CliState, WorkspaceID: e.WorkspaceID, TabName: e.TabName, TmuxSession: e.TmuxSession,
+		AgentSessionID: optString(e.AgentSessionID), LastEvent: status.Null[status.LastEvent]()}
+	if e.PanelType != nil {
+		entry.PanelType = optString(e.PanelType)
+	}
+	if e.AgentProviderID != "" {
+		entry.AgentProviderID = status.Some(e.AgentProviderID)
+	}
+	m.RegisterTab(tabID, entry)
+}
+
+func (s coreStatusHook) RemoveTab(tabID string) {
+	if m := s.c.manager(); m != nil {
+		m.RemoveTab(tabID)
+	}
+}
+
+func (s coreStatusHook) MarkAgentLaunch(tabID string, reset bool) {
+	if m := s.c.manager(); m != nil {
+		m.MarkAgentLaunch(tabID, reset)
+	}
+}
+
+func (s coreStatusHook) HooksMissing(tabID string) bool {
+	m := s.c.manager()
+	return m != nil && m.HooksMissing(tabID)
+}
+
+func (s coreStatusHook) AgentTab(session string) string {
+	if m := s.c.manager(); m != nil {
+		return m.TabOfSession(session)
+	}
+	return ""
+}
+
+func (s coreStatusHook) Rescan() {
+	if m := s.c.manager(); m != nil {
+		m.Rescan()
+	}
+}
+
+// layoutRoutes are the core's routes over layouts, workspaces and the CLIs' tabs.
+func (c *core) layoutRoutes(f *gate.Gate, d deps) []gate.Route {
 	deps := &layoutapi.Deps{
-		Store:       coreStore,
-		Tmux:        layoutapi.FromTmux(d.Tmux),
-		Status:      coreStatus,
-		Agents:      coreAgents,
-		Sync:        coreSync,
-		Intents:     paneintents.New(filepath.Join(d.DataDir, "pane-intents.json"), nil, true),
-		Panel:       panel.NewBridge(publish, coreSync.ClientCount),
-		Vault:       vault.NewBridge(publish, coreSync.ClientCount),
+		Store:       c.store,
+		Tmux:        layoutapi.FromTmux(c.cfg.Tmux),
+		Status:      coreStatusHook{c},
+		Agents:      c.agents,
+		Sync:        coreSyncHook{c},
+		Intents:     c.intents,
+		Panel:       c.panel,
+		Vault:       c.vault,
 		Targets:     panelTargets(),
 		Session:     d.SessionOK,
 		CLIToken:    cliTokenFirst(d.DataDir, d.TokenHeaders),
 		PlatformAPI: platformAPI,
 		Home:        d.Home,
 	}
+	if c.agents == nil {
+		deps.Agents = nil
+	}
 	main, shadow := layoutapi.Routes(deps)
 	routes := []gate.Route{{Slice: "core", Match: main.Match, Handler: main.Handler}}
 	return append(routes, f.AsBodyRoutes(gate.BodyRoute{Slice: "core", Match: shadow.Match, Serve: shadow.Handler.ServeHTTP})...)
+}
+
+// sessionMaxAge is the page session's lifetime, the previous runtime's MAX_AGE.
+const sessionMaxAge = 7 * 24 * time.Hour
+
+// openOrToken: the API paths the previous runtime let in without a session (its proxy's open paths), and a request
+// carrying the cli-token, are never asked for a session, so theirs is not refreshed either.
+func openOrToken(cliToken func(*http.Request) bool) func(*http.Request, string) bool {
+	open := []string{"/api/auth", "/api/install", "/api/cli/", "/api/status/hook", platformAPI + "/share-read/",
+		platformAPI + "/design/library/import", "/api/health", "/api/manifest"}
+	return func(r *http.Request, p string) bool {
+		for _, o := range open {
+			if strings.HasPrefix(p, o) {
+				return true
+			}
+		}
+		return cliToken(r)
+	}
 }
