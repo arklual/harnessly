@@ -220,6 +220,33 @@ type Sleeper struct {
 	// MarkGone tells the state machine the tab's agent is gone (it goes inactive silently, its launch ends).
 	MarkGone func(tabID string)
 	Now      func() time.Time
+
+	seenMu sync.Mutex
+	seen   map[string]string // tab → the transcript the sweep read for it
+}
+
+// remember notes the transcript read for a tab, so ForgetTab can drop it.
+func (s *Sleeper) remember(tabID, path string) {
+	s.seenMu.Lock()
+	defer s.seenMu.Unlock()
+	if s.seen == nil {
+		s.seen = map[string]string{}
+	}
+	if old, ok := s.seen[tabID]; ok && old != path {
+		s.Forget(old)
+	}
+	s.seen[tabID] = path
+}
+
+// ForgetTab drops what is cached of the transcript the sweep read for a tab that is gone.
+func (s *Sleeper) ForgetTab(tabID string) {
+	s.seenMu.Lock()
+	path, ok := s.seen[tabID]
+	delete(s.seen, tabID)
+	s.seenMu.Unlock()
+	if ok {
+		s.Forget(path)
+	}
 }
 
 func (s *Sleeper) now() float64 {
@@ -268,6 +295,7 @@ func (s *Sleeper) candidate(t Tab, pane tmux.PaneInfo, ok bool) *Candidate {
 	if path == "" {
 		return nil
 	}
+	s.remember(t.TabID, path)
 	conversationAt := s.Activity.At(path)
 	if conversationAt == nil {
 		return nil

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,10 +9,8 @@ import (
 
 	"harnessly/internal/agent"
 	"harnessly/internal/agents"
-	"harnessly/internal/agents/claude"
 	"harnessly/internal/catalog"
 	"harnessly/internal/files"
-	"harnessly/internal/hooksetup"
 	"harnessly/internal/jsvalue"
 	"harnessly/internal/proc"
 	"harnessly/internal/prompts"
@@ -32,14 +29,10 @@ type promptConfig struct {
 	// UploadsDir holds the pictures a message may carry.
 	UploadsDir string
 	Editor     prompts.EditorConfig
-	// ClaudeLauncher is the managed launcher a resume line runs instead of `claude` ("" runs `claude`).
-	ClaudeLauncher string
-	// ConfigFile is the runtime's config (dangerouslySkipPermissions).
-	ConfigFile string
 }
 
 // promptConfigFromEnv reads the prompt settings: see the README's runtime table.
-func promptConfigFromEnv(dataDir, configFile string) promptConfig {
+func promptConfigFromEnv(dataDir string) promptConfig {
 	script := os.Getenv("RUNTIME_PROMPT_EDITOR")
 	var markers []string
 	for _, p := range append([]string{script}, splitList(os.Getenv("RUNTIME_PROMPT_EDITOR_LEGACY"))...) {
@@ -57,8 +50,6 @@ func promptConfigFromEnv(dataDir, configFile string) promptConfig {
 			UnkeyedSocket:  env("RUNTIME_PROMPT_HANDOFF_UNKEYED_SOCKET", os.Getenv("RUNTIME_TMUX_LEGACY_SOCKET")),
 			HumanEditorVar: os.Getenv("RUNTIME_PROMPT_HUMAN_EDITOR_VAR"),
 		},
-		ClaudeLauncher: os.Getenv("RUNTIME_CLAUDE_LAUNCHER"),
-		ConfigFile:     configFile,
 	}
 }
 
@@ -257,96 +248,4 @@ func (c *core) tabLaunch(session string) agents.Launch {
 		return nil
 	}
 	return agents.Launch{Model: str("model"), Effort: str("effort")}
-}
-
-const shellReady = 500 * time.Millisecond
-
-// resumeAgent brings a gone agent back for a queued message, as the session-process resume does: the session id the
-// tab keeps (or recovers), a tmux session made again after a reboot, nothing typed into a busy shell, then the resume
-// line and the launch mark. Codex is not resumed here yet: its launcher needs the MCP and hook settings the launch
-// slice owns, so its message waits with the launch shown failed.
-func (c *core) resumeAgent(w *promptWiring, tabID string) string {
-	info, ok := w.m.Tab(tabID)
-	if !ok {
-		return prompts.ResumeNoSession
-	}
-	found, ok := c.findLayoutTab(info.TmuxSession)
-	if !ok || agents.ProviderOfPanel(found.tab.String("panelType")) != agents.Claude {
-		return prompts.ResumeNoSession
-	}
-	session := info.TmuxSession
-	sessionID := w.providers[agents.Claude].ReadSessionID(status.TabFromLayout(found.tab).Agent)
-	if sessionID == "" && w.m.RecoverSession(tabID) {
-		info, _ = w.m.Tab(tabID)
-		sessionID = info.AgentSessionID
-	}
-	if sessionID == "" {
-		return prompts.ResumeNoSession
-	}
-	tm := c.cfg.Tmux
-	if !tm.HasSession(session) {
-		cwd := found.tab.String("cwd")
-		if cwd == "" && len(found.workspace.Directories) > 0 {
-			cwd = found.workspace.Directories[0]
-		}
-		if err := tm.CreateSession(session, 80, 24, cwd); err != nil {
-			return "busy-shell"
-		}
-		time.Sleep(shellReady)
-	}
-	if pid := tm.PanePID(session); pid > 0 && w.providers[agents.Claude].Running(pid, proc.ChildPIDs(pid)) {
-		return prompts.ResumeRunning
-	}
-	if safe, _ := tm.CheckTerminalProcess(session); !safe {
-		return "busy-shell"
-	}
-	launch := c.tabLaunch(session)
-	line, err := c.claudeLaunch().ResumeCommand(sessionID, found.workspace.ID, &launch)
-	if err != nil {
-		agent.Log("warn", "core: resume line not built", agent.F{K: "tabId", V: tabID}, agent.F{K: "err", V: err.Error()})
-		return "busy-shell"
-	}
-	if err := tm.SendKeys(session, line); err != nil {
-		return "busy-shell"
-	}
-	w.m.MarkAgentLaunch(tabID, false)
-	return prompts.ResumeResumed
-}
-
-// claudeLaunch builds Claude launch and resume lines the way the previous runtime does.
-func (c *core) claudeLaunch() claude.LaunchConfig {
-	cfg, dataDir := c.cfg.Prompts, c.cfg.DataDir
-	return claude.LaunchConfig{
-		HooksPath:       filepath.Join(dataDir, hooksetup.HooksFile),
-		MCPConfigPath:   filepath.Join(dataDir, hooksetup.MCPConfigFile),
-		WorkspacePrompt: func(wsID string) string { return filepath.Join(dataDir, "workspaces", wsID, "claude-prompt.md") },
-		JoinDir:         filepath.Join(dataDir, "launch-prompts"),
-		Launcher:        cfg.ClaudeLauncher,
-		SkipPermissions: func() bool { return configFlag(cfg.ConfigFile, "dangerouslySkipPermissions") },
-		EditorScript: func() (string, error) {
-			// The previous runtime writes the script at its start; a line names it only while it is there.
-			if cfg.Editor.Script == "" {
-				return "", nil
-			}
-			if _, err := os.Stat(cfg.Editor.Script); err != nil {
-				return "", nil
-			}
-			return cfg.Editor.Script, nil
-		},
-		HumanEditorVar: cfg.Editor.HumanEditorVar,
-	}
-}
-
-// configFlag is a boolean of the runtime's config file (false when missing).
-func configFlag(file, key string) bool {
-	raw, err := os.ReadFile(file)
-	if err != nil {
-		return false
-	}
-	var data map[string]any
-	if json.Unmarshal(raw, &data) != nil {
-		return false
-	}
-	v, _ := data[key].(bool)
-	return v
 }

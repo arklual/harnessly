@@ -34,7 +34,7 @@ func TestCorePromptRoutes(t *testing.T) {
 	tmuxNames = tm
 	_ = os.WriteFile(filepath.Join(dir, "workspaces.json"), []byte(`{"workspaces":[{"id":"ws-a","name":"A","directories":["`+home+`"]}],"sidebarCollapsed":false,"sidebarWidth":240}`), 0o600)
 	c := newCore(coreConfig{DataDir: dir, Home: home, Tmux: tm, Term: terminal.New(terminal.Config{Tmux: tm, Home: home}), MetaKey: "meta",
-		Prompts: promptConfigFromEnv(dir, filepath.Join(dir, "config.json"))})
+		Prompts: promptConfigFromEnv(dir)})
 	// The core slice is on for this machine.
 	_ = os.WriteFile(filepath.Join(dir, "state-mode.json"), []byte(`{"goSlices":["core"]}`), 0o600)
 	f, err := gate.New(gate.Config{Listen: "127.0.0.1:0", Upstream: "127.0.0.1:1", DataDir: dir, CountEvery: time.Hour})
