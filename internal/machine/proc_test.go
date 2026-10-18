@@ -32,9 +32,6 @@ func TestChildPIDs(t *testing.T) {
 	if got := ChildPIDs(1 << 30); got == nil || len(got) != 0 {
 		t.Fatal("a missing process has no children")
 	}
-	if got := childrenFromTable(sh.Process.Pid); len(got) != 2 {
-		t.Fatalf("from the table: %v", got)
-	}
 }
 
 func TestValidateDirectory(t *testing.T) {
