@@ -284,6 +284,7 @@ func main() {
 		}
 	}
 	f.Add(ref.c.shadowTees(f, currentShadow)...)
+	ref.c.resumeAtStart.Store(f.SliceOn("core"))
 	f.OnSliceChange("core", func(bool) { settleCore() })
 	f.OnSliceChange("core-shadow", func(bool) { settleCore() })
 	settleCore()

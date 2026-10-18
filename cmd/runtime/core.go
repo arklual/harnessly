@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"harnessly/internal/agent"
@@ -84,6 +85,8 @@ type core struct {
 	panel   *panel.Bridge
 	vault   *vault.Bridge
 	agents  *coreAgents
+	// resumeAtStart: the core was on when the process started (set once in main).
+	resumeAtStart atomic.Bool
 
 	mu      sync.Mutex
 	m       *status.Manager
@@ -206,6 +209,11 @@ func (c *core) start() {
 	m.Start(ctx)
 	go c.runLimits(ctx, m)
 	agent.Log("info", "core started")
+	// The old runtime resumes the agents that ran before a restart only while the core is off; the core was on when
+	// this process started, so the restart is this one's to finish.
+	if c.resumeAtStart.CompareAndSwap(true, false) && c.agents != nil {
+		c.agents.AutoResume()
+	}
 }
 
 func (c *core) runLimits(ctx context.Context, m *status.Manager) {
