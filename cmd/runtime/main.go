@@ -89,13 +89,20 @@ func main() {
 	}
 	cookieName := env("RUNTIME_SESSION_COOKIE", "session-token")
 	old := &gate.OldRuntime{Upstream: cfg.Upstream, DataDir: cfg.DataDir, TokenHeaders: strings.Split(env("RUNTIME_CLI_TOKEN_HEADERS", "x-cli-token"), ",")}
-	tm := tmux.New(tmux.Names{
-		Socket:       env("RUNTIME_TMUX_SOCKET", "harnessly"),
-		LegacySocket: os.Getenv("RUNTIME_TMUX_LEGACY_SOCKET"),
-		Prefix:       env("RUNTIME_SESSION_PREFIX", "hs-"),
-		LegacyPrefix: os.Getenv("RUNTIME_LEGACY_SESSION_PREFIX"),
-	})
 	home, _ := os.UserHomeDir()
+	nice, niceSet := os.LookupEnv("RUNTIME_AGENT_NICE")
+	tm := tmux.NewConfig(tmux.Config{
+		Names: tmux.Names{
+			Socket:       env("RUNTIME_TMUX_SOCKET", "harnessly"),
+			LegacySocket: os.Getenv("RUNTIME_TMUX_LEGACY_SOCKET"),
+			Prefix:       env("RUNTIME_SESSION_PREFIX", "hs-"),
+			LegacyPrefix: os.Getenv("RUNTIME_LEGACY_SESSION_PREFIX"),
+		},
+		ConfigFile: os.Getenv("RUNTIME_TMUX_CONF"),
+		PaneBinDir: os.Getenv("RUNTIME_PANE_BIN_DIR"),
+		Nice:       tmux.ParseNiceness(nice, niceSet),
+		Home:       home,
+	})
 	terms := terminal.New(terminal.Config{
 		Tmux: tm, Bridge: terminalBridge{old: old, api: env("RUNTIME_OLD_INTERNAL_API", "/api/internal")}, Home: home, Env: inheritedEnv(),
 	})
