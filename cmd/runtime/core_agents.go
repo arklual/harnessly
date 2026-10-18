@@ -43,11 +43,11 @@ type coreAgentsConfig struct {
 	DefaultsKey               string
 	// Launcher is the managed Claude launcher ("" runs `claude`).
 	Launcher string
-	// EditorName is the prompt editor script's file name under the data folder's bin/, HumanEditorVar the variable
-	// it finds the person's editor in.
-	EditorName, HumanEditorVar string
-	Old                        *gate.OldRuntime
-	OldAPI                     string
+	// EditorScript is the prompt editor script Claude gets as its editor (the prompt service's RUNTIME_PROMPT_EDITOR),
+	// HumanEditorVar the variable it finds the person's editor in.
+	EditorScript, HumanEditorVar string
+	Old                          *gate.OldRuntime
+	OldAPI                       string
 }
 
 // skipPermissions: the runtime config's dangerouslySkipPermissions, read at every launch as the old runtime did.
@@ -69,10 +69,10 @@ func skipPermissions(configFile string) func() bool {
 
 func newCoreAgents(c coreAgentsConfig) *coreAgents {
 	editor := func() (string, error) {
-		if c.EditorName == "" {
+		script := c.EditorScript
+		if script == "" {
 			return "", errors.New("no prompt editor configured")
 		}
-		script := filepath.Join(c.DataDir, "bin", c.EditorName)
 		if _, err := os.Stat(script); err != nil {
 			return "", err
 		}

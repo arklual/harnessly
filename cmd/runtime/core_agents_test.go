@@ -40,7 +40,7 @@ func TestLaunchLinesMatchThePreviousRuntime(t *testing.T) {
 		skip, _ := json.Marshal(map[string]bool{"dangerouslySkipPermissions": c.Skip})
 		_ = os.WriteFile(cfg, skip, 0o600)
 		a := newCoreAgents(coreAgentsConfig{DataDir: data, Home: t.TempDir(), ConfigFile: cfg, Launcher: c.Input.Launcher,
-			EditorName: "my-editor", HumanEditorVar: "MY_EDITOR_VAR"})
+			EditorScript: filepath.Join(data, "bin", "my-editor"), HumanEditorVar: "MY_EDITOR_VAR"})
 		var launch *agents.Launch
 		if c.Input.Model != "" || c.Input.Effort != "" {
 			launch = &agents.Launch{}
@@ -72,7 +72,7 @@ func TestLaunchLinesMatchThePreviousRuntime(t *testing.T) {
 
 func TestLaunchLinesWithoutTheOldRuntimesFiles(t *testing.T) {
 	data := t.TempDir()
-	a := newCoreAgents(coreAgentsConfig{DataDir: data, Home: t.TempDir(), ConfigFile: filepath.Join(data, "none.json"), EditorName: "my-editor", HumanEditorVar: "V"})
+	a := newCoreAgents(coreAgentsConfig{DataDir: data, Home: t.TempDir(), ConfigFile: filepath.Join(data, "none.json"), EditorScript: filepath.Join(data, "bin", "my-editor"), HumanEditorVar: "V"})
 	line, err := a.LaunchLine(agents.Claude, "ws", nil)
 	if err != nil || strings.Contains(line, "VISUAL") {
 		t.Fatalf("without the editor script Claude starts without it: %q %v", line, err)

@@ -146,10 +146,10 @@ func configString(file, key string) string {
 	return str
 }
 
-// access is the previous runtime's access rule: an explicit HOST, else the config's networkAccess (localhost,
-// tailscale or all; all when unset).
+// access is the previous runtime's access rule: an explicit host (RUNTIME_ACCESS_HOST, the previous runtime's HOST;
+// HOST itself is still read), else the config's networkAccess (localhost, tailscale or all; all when unset).
 func (c *core) access() coreapi.Access {
-	if host := strings.TrimSpace(os.Getenv("HOST")); host != "" {
+	if host := strings.TrimSpace(env("RUNTIME_ACCESS_HOST", os.Getenv("HOST"))); host != "" {
 		return coreapi.ParseAccess(host)
 	}
 	return coreapi.AccessFor(configString(c.cfg.Hooks.ConfigFile, "networkAccess"))
