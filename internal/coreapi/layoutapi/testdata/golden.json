@@ -34,13 +34,13 @@
    "method": "GET",
    "url": "/api/cli/workspaces",
    "headers": {
-    "x-pmux-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    "x-cli-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
    },
    "body": null,
    "status": 200,
    "answerHeaders": {
     "content-type": "application/json; charset=utf-8",
-    "etag": "\"lE79fdg8Suzh2EKFO1AgwH2sVN4\"",
+    "etag": "\"DtF_AACNoK4QS1e7qL7pMUa_7Uc\"",
     "content-length": "169"
    },
    "answer": "{\"workspaces\":[{\"id\":\"ws-a\",\"name\":\"Alpha\",\"directories\":[\"$ROOT/proj-a\"]},{\"id\":\"ws-b\",\"name\":\"Beta\",\"directories\":[\"$ROOT/proj-b\"]}]}"
@@ -49,14 +49,14 @@
    "method": "GET",
    "url": "/api/cli/workspaces",
    "headers": {
-    "x-pmux-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "x-cli-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "if-none-match": "ETAG"
    },
    "body": null,
    "status": 304,
    "answerHeaders": {
     "content-type": "application/json; charset=utf-8",
-    "etag": "\"lE79fdg8Suzh2EKFO1AgwH2sVN4\""
+    "etag": "\"DtF_AACNoK4QS1e7qL7pMUa_7Uc\""
    },
    "answer": ""
   },
@@ -64,7 +64,7 @@
    "method": "POST",
    "url": "/api/cli/workspaces",
    "headers": {
-    "x-pmux-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    "x-cli-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
    },
    "body": null,
    "status": 405,
@@ -86,7 +86,7 @@
    "status": 200,
    "answerHeaders": {
     "content-type": "application/json; charset=utf-8",
-    "etag": "\"GbcpUostMt1ZlDje_q4hm30QAUo\"",
+    "etag": "\"frNuCmird0-7K57OrLvsFlhPs6w\"",
     "content-length": "225"
    },
    "answer": "{\"workspaces\":[{\"id\":\"ws-a\",\"name\":\"Alpha\",\"directories\":[\"$ROOT/proj-a\"]},{\"id\":\"ws-b\",\"name\":\"Beta\",\"directories\":[\"$ROOT/proj-b\"]}],\"groups\":[],\"sidebarCollapsed\":false,\"sidebarWidth\":240}"
@@ -95,13 +95,13 @@
    "method": "GET",
    "url": "/agents/api/workspace/",
    "headers": {
-    "x-pmux-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    "x-cli-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
    },
    "body": null,
    "status": 200,
    "answerHeaders": {
     "content-type": "application/json; charset=utf-8",
-    "etag": "\"GbcpUostMt1ZlDje_q4hm30QAUo\"",
+    "etag": "\"frNuCmird0-7K57OrLvsFlhPs6w\"",
     "content-length": "225"
    },
    "answer": "{\"workspaces\":[{\"id\":\"ws-a\",\"name\":\"Alpha\",\"directories\":[\"$ROOT/proj-a\"]},{\"id\":\"ws-b\",\"name\":\"Beta\",\"directories\":[\"$ROOT/proj-b\"]}],\"groups\":[],\"sidebarCollapsed\":false,\"sidebarWidth\":240}"
@@ -110,7 +110,7 @@
    "method": "GET",
    "url": "/api/cli/tabs?workspaceId=ws-a",
    "headers": {
-    "x-pmux-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    "x-cli-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
    },
    "body": null,
    "status": 200,
@@ -125,7 +125,7 @@
    "method": "GET",
    "url": "/api/cli/tabs",
    "headers": {
-    "x-pmux-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    "x-cli-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
    },
    "body": null,
    "status": 200,
@@ -140,7 +140,7 @@
    "method": "GET",
    "url": "/api/cli/tabs/tab-2?workspaceId=ws-a",
    "headers": {
-    "x-pmux-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    "x-cli-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
    },
    "body": null,
    "status": 200,
@@ -155,7 +155,7 @@
    "method": "GET",
    "url": "/api/cli/tabs/tab-x?workspaceId=ws-a",
    "headers": {
-    "x-pmux-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    "x-cli-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
    },
    "body": null,
    "status": 404,
@@ -170,7 +170,7 @@
    "method": "GET",
    "url": "/api/cli/tabs/tab-2",
    "headers": {
-    "x-pmux-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    "x-cli-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
    },
    "body": null,
    "status": 400,
@@ -185,7 +185,7 @@
    "method": "GET",
    "url": "/api/cli/tabs/tab-2/status?workspaceId=ws-a",
    "headers": {
-    "x-pmux-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    "x-cli-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
    },
    "body": null,
    "status": 200,
@@ -200,7 +200,7 @@
    "method": "GET",
    "url": "/api/cli/tabs/tab-1/status?workspaceId=ws-b",
    "headers": {
-    "x-pmux-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    "x-cli-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
    },
    "body": null,
    "status": 404,
@@ -215,7 +215,7 @@
    "method": "GET",
    "url": "/api/cli/tabs/tab-1/result?workspaceId=ws-a",
    "headers": {
-    "x-pmux-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    "x-cli-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
    },
    "body": null,
    "status": 200,
@@ -230,7 +230,7 @@
    "method": "GET",
    "url": "/api/cli/tabs/tab-1/send?workspaceId=ws-a",
    "headers": {
-    "x-pmux-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    "x-cli-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
    },
    "body": null,
    "status": 405,
@@ -246,7 +246,7 @@
    "method": "POST",
    "url": "/api/cli/tabs/tab-1/send?workspaceId=ws-a",
    "headers": {
-    "x-pmux-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "x-cli-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "content-type": "application/json"
    },
    "body": "{\"content\":\"\"}",
@@ -262,7 +262,7 @@
    "method": "POST",
    "url": "/api/cli/tabs/tab-1/send?workspaceId=ws-a",
    "headers": {
-    "x-pmux-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "x-cli-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "content-type": "application/json"
    },
    "body": "{\"content\":\"echo \\\"hi\\\"\"}",
@@ -278,7 +278,7 @@
    "method": "POST",
    "url": "/api/cli/tabs",
    "headers": {
-    "x-pmux-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "x-cli-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "content-type": "application/json"
    },
    "body": "{\"workspaceId\":\"ws-a\",\"panelType\":\"x\"}",
@@ -294,7 +294,7 @@
    "method": "POST",
    "url": "/api/cli/tabs",
    "headers": {
-    "x-pmux-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "x-cli-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "content-type": "application/json"
    },
    "body": "{\"workspaceId\":\"ws-a\",\"prompt\":\"go\"}",
@@ -310,7 +310,7 @@
    "method": "POST",
    "url": "/api/cli/tabs",
    "headers": {
-    "x-pmux-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "x-cli-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "content-type": "application/json"
    },
    "body": "{\"workspaceId\":\"ws-a\",\"name\":\" Shell \"}",
@@ -326,7 +326,7 @@
    "method": "DELETE",
    "url": "/api/cli/tabs/tab-1?workspaceId=ws-a",
    "headers": {
-    "x-pmux-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    "x-cli-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
    },
    "body": null,
    "status": 200,
@@ -341,7 +341,7 @@
    "method": "GET",
    "url": "/api/cli/tabs?workspaceId=ws-a",
    "headers": {
-    "x-pmux-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    "x-cli-token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
    },
    "body": null,
    "status": 200,
@@ -408,7 +408,7 @@
    "status": 200,
    "answerHeaders": {
     "content-type": "application/json; charset=utf-8",
-    "etag": "\"-Duua0KuwCeIl52Ya6rxIVJMXfI\"",
+    "etag": "\"sLSWb5Dld5_6bGBZdozRQJ3uZus\"",
     "content-length": "584"
    },
    "answer": "{\"root\":{\"type\":\"pane\",\"id\":\"pane-a\",\"activeTabId\":\"tab-id0003\",\"tabs\":[{\"id\":\"tab-2\",\"sessionName\":\"tk-ws-a-pane-a-tab-2\",\"name\":\"Claude\",\"order\":0,\"panelType\":\"claude-code\",\"cliState\":\"idle\",\"agentState\":{\"providerId\":\"claude\",\"sessionId\":\"425055ec-bbc8-4e3c-87d0-36fa74c1cccb\",\"jsonlPath\":null,\"summary\":null},\"claudeSessionId\":\"425055ec-bbc8-4e3c-87d0-36fa74c1cccb\"},{\"id\":\"tab-id0003\",\"sessionName\":\"tk-ws-a-pane-a-tab-id0003\",\"name\":\"Shell\",\"order\":1,\"cwd\":\"$ROOT/proj-a\",\"panelType\":\"terminal\"}]},\"activePaneId\":\"pane-a\",\"updatedAt\":\"2026-10-18T00:00:00.000Z\"}"
@@ -472,7 +472,7 @@
    "status": 200,
    "answerHeaders": {
     "content-type": "application/json; charset=utf-8",
-    "etag": "\"E-mYoKSzWnPjSXHSY-m7tNMD82Y\"",
+    "etag": "\"e3g73sqQeCpIANhPWOIrNTKTwTw\"",
     "content-length": "605"
    },
    "answer": "{\"root\":{\"type\":\"pane\",\"id\":\"pane-a\",\"activeTabId\":\"tab-id0003\",\"tabs\":[{\"id\":\"tab-2\",\"sessionName\":\"tk-ws-a-pane-a-tab-2\",\"name\":\"Renamed\",\"order\":0,\"panelType\":\"claude-code\",\"cliState\":\"idle\",\"agentState\":{\"providerId\":\"claude\",\"sessionId\":\"425055ec-bbc8-4e3c-87d0-36fa74c1cccb\",\"jsonlPath\":null,\"summary\":null},\"claudeSessionId\":\"425055ec-bbc8-4e3c-87d0-36fa74c1cccb\",\"terminalRatio\":100},{\"id\":\"tab-id0003\",\"sessionName\":\"tk-ws-a-pane-a-tab-id0003\",\"name\":\"Shell\",\"order\":1,\"cwd\":\"$ROOT/proj-a\",\"panelType\":\"terminal\"}]},\"activePaneId\":\"pane-a\",\"updatedAt\":\"2026-10-18T00:00:00.000Z\"}"
@@ -488,7 +488,7 @@
    "status": 200,
    "answerHeaders": {
     "content-type": "application/json; charset=utf-8",
-    "etag": "\"8v85ypfkR5zXEGmmTVrnd9Imkvg\"",
+    "etag": "\"_nZYY_h3Ga57YDV_YZqA2DkhiKk\"",
     "content-length": "78"
    },
    "answer": "{\"id\":\"ws-a\",\"name\":\"Alpha 2\",\"directories\":[\"$ROOT/proj-a\"]}"
@@ -519,7 +519,7 @@
    "status": 200,
    "answerHeaders": {
     "content-type": "application/json; charset=utf-8",
-    "etag": "\"-3C_gcI9wXXXHqEQBPyIQmgODZc\"",
+    "etag": "\"bphQnWks7gFwcdaNvF5vRhw3qnw\"",
     "content-length": "281"
    },
    "answer": "{\"workspaces\":[{\"id\":\"ws-a\",\"name\":\"Alpha 2\",\"directories\":[\"$ROOT/proj-a\"]},{\"id\":\"ws-b\",\"name\":\"Beta\",\"directories\":[\"$ROOT/proj-b\"]}],\"groups\":[{\"id\":\"grp-id0004\",\"name\":\"Group 1\",\"collapsed\":false}],\"sidebarCollapsed\":false,\"sidebarWidth\":300}"

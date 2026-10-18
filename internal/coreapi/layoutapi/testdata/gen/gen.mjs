@@ -2,7 +2,11 @@
 // writes what each answered (status, the headers a caller acts on, body) to ../golden.json. The Go test sends the same
 // requests to its routes on the same files and must answer byte for byte.
 //
-//   OLD_RUNTIME_SRC=<checkout of the previous runtime> node --no-warnings --experimental-transform-types --import ./register.mjs gen.mjs
+// The cli-token header the previous runtime reads is not spelled here: it comes from the caller, and golden.json names
+// it NEUTRAL_TOKEN_HEADER, the header the Go test checks.
+//
+//   OLD_RUNTIME_SRC=<checkout of the previous runtime> OLD_RUNTIME_TOKEN_HEADER=<its cli-token header> \
+//     node --no-warnings --experimental-transform-types --import ./register.mjs gen.mjs
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -69,7 +73,11 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
 
-const tok = { 'x-pmux-token': TOKEN };
+const OLD_HEADER = process.env.OLD_RUNTIME_TOKEN_HEADER;
+if (!OLD_HEADER) throw new Error('OLD_RUNTIME_TOKEN_HEADER is required');
+const NEUTRAL_TOKEN_HEADER = 'x-cli-token';
+const tok = { [OLD_HEADER]: TOKEN };
+const neutral = (headers) => Object.fromEntries(Object.entries(headers).map(([k, v]) => [k === OLD_HEADER ? NEUTRAL_TOKEN_HEADER : k, v]));
 const ses = { cookie: 'session-token=good' };
 const json = { 'content-type': 'application/json' };
 const requests = [
@@ -131,7 +139,7 @@ for (const [method, url, headers, body] of requests) {
   const kept = {};
   for (const k of KEEP) if (res.headers[k] !== undefined) kept[k] = scrub(String(res.headers[k]));
   out.push({
-    method, url, headers: headers['if-none-match'] ? { ...headers } : headers,
+    method, url, headers: neutral(headers),
     body: body && body.length > 100000 ? { repeat: body.length } : body ?? null,
     status: res.status, answerHeaders: kept, answer: scrub(text),
   });
