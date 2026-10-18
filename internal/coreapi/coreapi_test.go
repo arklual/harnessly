@@ -97,16 +97,13 @@ type fakeSink struct {
 	clear []string
 }
 
-func (s *fakeSink) SessionInfo(session string, info agents.SessionInfo) {
+func (s *fakeSink) CodexSession(session string, info agents.SessionInfo, clear bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.infos = append(s.infos, info)
-}
-
-func (s *fakeSink) SessionClear(session string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.clear = append(s.clear, session)
+	if clear {
+		s.clear = append(s.clear, session)
+	}
 }
 
 type fakePanes struct {

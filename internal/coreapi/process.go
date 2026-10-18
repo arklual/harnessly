@@ -1,12 +1,18 @@
 package coreapi
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
 	"harnessly/internal/agents"
 	"harnessly/internal/status"
 )
+
+// ErrResumeLine: the resume line could not be built (a stored id that is no session id, a launcher not written yet);
+// trying again does not help, unlike a tmux call that failed.
+var ErrResumeLine = errors.New("resume line not built")
 
 const (
 	resumeNoSession = "У разговора нет сессии, которую можно поднять"
@@ -105,7 +111,7 @@ func (c *Config) Resume(found FoundTab) (string, error) {
 	}
 	line, err := agent.ResumeCommand(sessionID, found.WorkspaceID, launch)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("%w: %w", ErrResumeLine, err)
 	}
 	if err := c.Panes.SendKeys(t.SessionName, line); err != nil {
 		return "", err

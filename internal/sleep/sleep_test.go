@@ -400,6 +400,12 @@ func TestForgetEvictsCaches(t *testing.T) {
 	if r.s.Activity.Len() != 0 {
 		t.Fatal("forgotten")
 	}
+	r.s.Candidates()
+	r.s.ForgetTab("t1")
+	if r.s.Activity.Len() != 0 {
+		t.Fatal("a removed tab's transcript is forgotten")
+	}
+	r.s.ForgetTab("unknown")
 }
 
 // --- the kill, on a private process tree

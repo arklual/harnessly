@@ -32,11 +32,10 @@ type Keeper interface {
 	SynthesizeEvent(session, event string)
 }
 
-// CodexSessionSink hears the session a Codex SessionStart hook names (and a /clear), for the session watchers of the
-// timeline; the deployment forwards it to the runtime that still holds the timeline.
+// CodexSessionSink hears the session a Codex SessionStart hook names (clear: it was a /clear), for the session
+// watchers of the timeline; the deployment forwards it to the runtime that still holds the timeline.
 type CodexSessionSink interface {
-	SessionInfo(tmuxSession string, info agents.SessionInfo)
-	SessionClear(tmuxSession string)
+	CodexSession(tmuxSession string, info agents.SessionInfo, clear bool)
 }
 
 // FoundTab is a layout tab with what resuming it needs.
@@ -283,10 +282,7 @@ func (c *Config) codexHook(r *http.Request, body any) (int, any, http.Header) {
 		return http.StatusNoContent, nil, nil
 	}
 	if t.SessionInfo != nil && c.CodexSessions != nil {
-		c.CodexSessions.SessionInfo(session, *t.SessionInfo)
-		if t.ClearSession {
-			c.CodexSessions.SessionClear(session)
-		}
+		c.CodexSessions.CodexSession(session, *t.SessionInfo, t.ClearSession)
 	}
 	if t.Event != nil && codex.ShouldEmit(payload, cliState) {
 		c.Keeper.HandleProviderEvent(codex.ProviderID, session, *t.Event, nil)

@@ -16,6 +16,7 @@ import (
 	"harnessly/internal/agents/claude"
 	"harnessly/internal/agents/codex"
 	"harnessly/internal/background"
+	"harnessly/internal/coreapi"
 	"harnessly/internal/gate"
 	"harnessly/internal/history"
 	"harnessly/internal/jsvalue"
@@ -24,6 +25,8 @@ import (
 	"harnessly/internal/paneintents"
 	"harnessly/internal/panel"
 	"harnessly/internal/prompts"
+	"harnessly/internal/push"
+	"harnessly/internal/sleep"
 	"harnessly/internal/sockets"
 	"harnessly/internal/state"
 	"harnessly/internal/status"
@@ -46,6 +49,7 @@ type coreConfig struct {
 	CodexbarBin   string
 	CodexHome     string
 	Prompts       promptConfig
+	Hooks         hookConfig
 	// Agents answers availability and launch lines and starts conversations through the old runtime; nil for none.
 	Agents *coreAgents
 }
@@ -85,12 +89,16 @@ type core struct {
 	panel   *panel.Bridge
 	vault   *vault.Bridge
 	agents  *coreAgents
+	// api answers the hook and agent routes; push sends the web push notifications (nil when off).
+	api  *coreapi.Config
+	push *push.Sender
 	// resumeAtStart: the core was on when the process started (set once in main).
 	resumeAtStart atomic.Bool
 
 	mu      sync.Mutex
 	m       *status.Manager
 	prompts *prompts.Service
+	sleeper *sleep.Sleeper
 	cancel  context.CancelFunc
 }
 
@@ -106,6 +114,8 @@ func newCore(cfg coreConfig) *core {
 	c.panel = panel.NewBridge(publish, c.sync.Hub.Count)
 	c.vault = vault.NewBridge(publish, c.sync.Hub.Count)
 	c.agents = cfg.Agents
+	c.push = newPusher(cfg.DataDir, cfg.Hooks)
+	c.api = c.newHookAPI()
 	c.intents = paneintents.New(filepath.Join(cfg.DataDir, "pane-intents.json"), nil, true)
 	// Every change of a conversation's pane intents goes to the status sockets too: the machine agent relays them into
 	// the cluster stream.
@@ -168,16 +178,23 @@ func (c *core) start() {
 		agents.Codex:  codexProvider{det: codex.NewDetector(c.cfg.Home), snaps: codex.NewSnapshotReader()},
 	}
 	wiring := &promptWiring{c: c, providers: providers}
-	wiring.resume = func(tabID string) string { return c.resumeAgent(wiring, tabID) }
+	wiring.resume = c.resumeForQueue
 	svc := c.newPrompts(wiring)
-	m := status.New(status.Deps{
+	var m *status.Manager
+	sleeper := c.newSleeper(func() *status.Manager { return m })
+	var pusher status.Pusher
+	if c.push != nil {
+		pusher = c.push
+	}
+	m = status.New(status.Deps{
 		Layouts:    coreLayouts{store: c.store, claude: c.claude, history: c.history},
 		Tmux:       coreTmux{Tmux: c.cfg.Tmux, term: c.cfg.Term},
 		Procs:      coreProcs{},
 		Providers:  providers,
 		Queue:      queueAdapter{svc},
-		TabRemoved: svc.TabRemoved,
+		TabRemoved: tabRemoved(svc.TabRemoved, sleeper.ForgetTab),
 		History:    c.history,
+		Push:       pusher,
 		PromptEnter: func(session string, _ float64) (float64, bool) {
 			ms, ok := svc.EnterClock().Take(session)
 			return float64(ms), ok
@@ -204,10 +221,11 @@ func (c *core) start() {
 	}, c.statusHub)
 	wiring.m = m
 	c.mu.Lock()
-	c.m, c.prompts = m, svc
+	c.m, c.prompts, c.sleeper = m, svc, sleeper
 	c.mu.Unlock()
 	m.Start(ctx)
 	go c.runLimits(ctx, m)
+	go sleeper.Run(ctx, 0, sleepReport)
 	agent.Log("info", "core started")
 	// The old runtime resumes the agents that ran before a restart only while the core is off; the core was on when
 	// this process started, so the restart is this one's to finish.
@@ -232,7 +250,7 @@ func (c *core) runLimits(ctx context.Context, m *status.Manager) {
 func (c *core) stop() {
 	c.mu.Lock()
 	cancel, svc := c.cancel, c.prompts
-	c.m, c.cancel, c.prompts = nil, nil, nil
+	c.m, c.cancel, c.prompts, c.sleeper = nil, nil, nil, nil
 	c.mu.Unlock()
 	if svc != nil {
 		svc.Stop()
