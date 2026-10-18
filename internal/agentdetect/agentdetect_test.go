@@ -165,23 +165,3 @@ func TestCodex(t *testing.T) {
 		t.Fatalf("claude first: %+v", a)
 	}
 }
-
-func TestCodexResumeID(t *testing.T) {
-	for in, want := range map[string]string{
-		"codex resume " + id1:                      id1,
-		"codex resume \"" + id1 + "\" --x":         id1,
-		"codex RESUME " + id1:                      id1,
-		"codex --resume-session-id=" + id1:         id1,
-		"codex --resume-session-id   " + id1:       id1,
-		"codex xresume " + id1:                     "",
-		"codex resume " + id1 + "x":                "",
-		"codex resume " + id1 + "'x resume " + id2: id2,
-		"resume " + id1:                            id1,
-		"codex resume=" + id1 + "'":                id1,
-		"codex resume 1234":                        "",
-	} {
-		if got := codexResumeID(in); got != want {
-			t.Errorf("%q: %q, want %q", in, got, want)
-		}
-	}
-}

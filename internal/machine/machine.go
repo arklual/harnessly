@@ -7,10 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 
-	"harnessly/internal/jscompat"
+	"harnessly/internal/proc"
 	"harnessly/internal/tmux"
 )
 
@@ -81,33 +80,10 @@ func Peers(home string) []Peer {
 }
 
 // processArgs is a process's command line as ps prints it: arguments joined by spaces.
-func processArgs(pid int) (string, bool) {
-	raw, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cmdline")
-	if err != nil {
-		return "", false
-	}
-	return jscompat.Trim(strings.ReplaceAll(strings.ToValidUTF8(string(raw), "\uFFFD"), "\x00", " ")), true
-}
+func processArgs(pid int) (string, bool) { return proc.Cmdline(pid) }
 
 // newestChild is what `pgrep -n -P pid` finds: the most recently started child, or 0.
-func newestChild(parent int) int {
-	entries, _ := os.ReadDir("/proc")
-	best, bestStart := 0, int64(-1)
-	for _, e := range entries {
-		pid, err := strconv.Atoi(e.Name())
-		if err != nil {
-			continue
-		}
-		ppid, start, ok := statOf(pid)
-		if !ok || ppid != parent {
-			continue
-		}
-		if start > bestStart || (start == bestStart && pid > best) {
-			best, bestStart = pid, start
-		}
-	}
-	return best
-}
+func newestChild(parent int) int { return proc.NewestChild(parent) }
 
 var interpreters = map[string]bool{"node": true, "python": true, "python3": true, "ruby": true, "perl": true, "deno": true, "bun": true}
 
@@ -141,9 +117,7 @@ func basename(p string) string {
 func SessionCwd(t *tmux.Tmux, session string) (cwd string, lastCommand *string) {
 	pid := t.PanePID(session)
 	if pid > 0 {
-		if c, err := os.Readlink("/proc/" + strconv.Itoa(pid) + "/cwd"); err == nil && c != "" {
-			cwd = c
-		}
+		cwd = proc.Cwd(pid)
 	}
 	if cwd == "" {
 		cwd = t.PanePath(session)
