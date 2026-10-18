@@ -373,3 +373,11 @@ func formatTabTitle(raw string, panelType any) string {
 	}
 	return processTitle(cmd, panelType)
 }
+
+// FormatTabTitle is a tab's display name from its "<command>|<cwd>" title; panelType "" when the tab has none.
+func FormatTabTitle(raw, panelType string) string {
+	if panelType == "" {
+		return formatTabTitle(raw, nil)
+	}
+	return formatTabTitle(raw, panelType)
+}
