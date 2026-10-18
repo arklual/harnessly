@@ -242,3 +242,15 @@ func mathRound(x float64) float64 {
 	}
 	return r
 }
+
+// AllTabs are a layout's tabs in tree order.
+func AllTabs(layout *jsvalue.Object) []*jsvalue.Object {
+	if layout == nil {
+		return nil
+	}
+	root := layout.Object("root")
+	if root == nil {
+		return nil
+	}
+	return allTabs(root)
+}

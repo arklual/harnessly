@@ -1,0 +1,458 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"harnessly/internal/agent"
+	"harnessly/internal/agents"
+	"harnessly/internal/agents/claude"
+	"harnessly/internal/agents/codex"
+	"harnessly/internal/background"
+	"harnessly/internal/gate"
+	"harnessly/internal/history"
+	"harnessly/internal/jsvalue"
+	"harnessly/internal/limits"
+	"harnessly/internal/nodejson"
+	"harnessly/internal/sockets"
+	"harnessly/internal/state"
+	"harnessly/internal/status"
+	"harnessly/internal/terminal"
+	"harnessly/internal/tmux"
+)
+
+// The runtime core (slice "core"): the tab keeper, the layout and workspace stores, the status and sync sockets and
+// what feeds them. It runs only while the slice is on: two keepers of one machine's tabs would fight over its files.
+
+type coreConfig struct {
+	DataDir, Home string
+	Tmux          *tmux.Tmux
+	Term          *terminal.Server
+	Old           *gate.OldRuntime
+	OldAPI        string
+	MetaKey       string
+	AgentHeader   string
+	CodexbarBin   string
+	CodexHome     string
+}
+
+type enterClock struct {
+	mu sync.Mutex
+	at map[string]float64
+}
+
+// note: the runtime pressed or passed on Enter in a pane; take: how long ago, once, within 30 s.
+func (c *enterClock) note(session string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.at == nil {
+		c.at = map[string]float64{}
+	}
+	c.at[session] = float64(time.Now().UnixMilli())
+}
+
+func (c *enterClock) take(session string, now float64) (float64, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	at, ok := c.at[session]
+	delete(c.at, session)
+	if !ok || now-at > 30_000 || now < at {
+		return 0, false
+	}
+	return now - at, true
+}
+
+type syncBroadcaster struct{ s *sockets.SyncServer }
+
+func (b syncBroadcaster) Layout(wsID string) {
+	b.s.Broadcast(map[string]any{"type": "layout", "workspaceId": wsID})
+}
+func (b syncBroadcaster) Workspaces() { b.s.Broadcast(map[string]any{"type": "workspace"}) }
+
+// reconciler hands layout changes to whichever keeper runs.
+type reconciler struct{ c *core }
+
+func (r reconciler) ReconcileWorkspaceTabs(wsID string, tabIDs []string) {
+	if m := r.c.manager(); m != nil {
+		m.ReconcileWorkspaceTabs(wsID, tabIDs)
+	}
+}
+func (r reconciler) RemoveWorkspaceTabs(wsID string) {
+	if m := r.c.manager(); m != nil {
+		m.RemoveWorkspaceTabs(wsID)
+	}
+}
+
+type core struct {
+	cfg       coreConfig
+	store     *state.Store
+	statusHub *sockets.Hub
+	sync      *sockets.SyncServer
+	clock     enterClock
+	history   *history.Store
+	limits    *limits.Cache
+	bg        *background.Reader
+	claude    *claude.Detector
+
+	mu     sync.Mutex
+	m      *status.Manager
+	cancel context.CancelFunc
+}
+
+func newCore(cfg coreConfig) *core {
+	c := &core{cfg: cfg, statusHub: sockets.NewHub(), sync: &sockets.SyncServer{Hub: sockets.NewHub()},
+		history: &history.Store{File: filepath.Join(cfg.DataDir, "session-history.json")},
+		limits:  &limits.Cache{File: filepath.Join(cfg.DataDir, "rate-limits.json")},
+		bg:      &background.Reader{UID: os.Getuid()},
+		claude:  claude.NewDetector(cfg.Home)}
+	c.store = state.New(state.Config{DataDir: cfg.DataDir, Tmux: state.FromTmux(cfg.Tmux), Broadcast: syncBroadcaster{c.sync},
+		Reconciler: reconciler{c}, AgentTokenHeader: cfg.AgentHeader, MetaKey: cfg.MetaKey, Home: cfg.Home})
+	return c
+}
+
+func (c *core) manager() *status.Manager {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.m
+}
+
+// start runs the core: the stores cross-check the layouts against tmux, the keeper scans every tab, and the limits,
+// background work and idle sleep start.
+func (c *core) start() {
+	c.mu.Lock()
+	if c.m != nil {
+		c.mu.Unlock()
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	c.cancel = cancel
+	c.mu.Unlock()
+	if err := c.store.Init(); err != nil {
+		agent.Log("warn", "core: layout init failed", agent.F{K: "err", V: err.Error()})
+	}
+	m := status.New(status.Deps{
+		Layouts: coreLayouts{store: c.store, claude: c.claude, history: c.history},
+		Tmux:    coreTmux{Tmux: c.cfg.Tmux, term: c.cfg.Term},
+		Procs:   coreProcs{},
+		Providers: map[string]status.Provider{
+			agents.Claude: claudeProvider{det: c.claude, snaps: claude.NewSnapshotReader(), hooks: filepath.Join(c.cfg.DataDir, "hooks.json")},
+			agents.Codex:  codexProvider{det: codex.NewDetector(c.cfg.Home), snaps: codex.NewSnapshotReader()},
+		},
+		History:          c.history,
+		PromptEnter:      c.clock.take,
+		BackgroundTasks:  c.bg.Read,
+		ForgetTranscript: c.bg.Forget,
+		CodexRateLimits: func(t string) {
+			if d := limits.CodexTranscriptLimits(t, float64(time.Now().UnixMicro())/1e6); d != nil {
+				_, _ = c.limits.Write("codex", d)
+			}
+		},
+		Log: func(level, msg string, kv ...any) {
+			fs := make([]agent.F, 0, len(kv)/2)
+			for i := 0; i+1 < len(kv); i += 2 {
+				k, _ := kv[i].(string)
+				fs = append(fs, agent.F{K: k, V: kv[i+1]})
+			}
+			agent.Log(level, "core: "+msg, fs...)
+		},
+	}, c.statusHub)
+	c.mu.Lock()
+	c.m = m
+	c.mu.Unlock()
+	m.Start(ctx)
+	go c.runLimits(ctx, m)
+	agent.Log("info", "core started")
+}
+
+func (c *core) runLimits(ctx context.Context, m *status.Manager) {
+	hist := &limits.History{File: filepath.Join(c.cfg.DataDir, "limits-history.jsonl")}
+	now := func() float64 { return float64(time.Now().UnixMicro()) / 1e6 }
+	_ = limits.RotateHistory(hist.File, now())
+	go limits.Watch(ctx, c.limits.File, func(data map[string]any) {
+		m.RateLimitsChanged(data)
+		_ = hist.Record(data, now())
+	})
+	(&limits.Pollers{Cache: c.limits, CodexbarBin: limits.CodexbarBin(c.cfg.CodexbarBin), CodexHome: c.cfg.CodexHome,
+		Warn: func(msg string, err error) { agent.Log("warn", "core: "+msg, agent.F{K: "err", V: err.Error()}) }}).Run(ctx)
+}
+
+// stop ends the core; its sockets close and the machine agent dials again, to the old runtime.
+func (c *core) stop() {
+	c.mu.Lock()
+	cancel := c.cancel
+	c.m, c.cancel = nil, nil
+	c.mu.Unlock()
+	if cancel != nil {
+		cancel()
+		c.sync.Hub.Shutdown()
+		agent.Log("info", "core stopped")
+	}
+}
+
+// statusSource is the status socket's view: the keeper, plus the pane intents.
+type statusSource struct{ c *core }
+
+func (s statusSource) m() *status.Manager { return s.c.manager() }
+func (s statusSource) RateLimits() any {
+	if m := s.m(); m != nil {
+		return m.RateLimits()
+	}
+	return nil
+}
+func (s statusSource) Tabs() any {
+	if m := s.m(); m != nil {
+		return m.Tabs()
+	}
+	return map[string]any{}
+}
+func (s statusSource) Background() any {
+	if m := s.m(); m != nil {
+		return m.Background()
+	}
+	return map[string]any{}
+}
+func (s statusSource) Queues() any {
+	if m := s.m(); m != nil {
+		return m.Queues()
+	}
+	return map[string]any{}
+}
+func (s statusSource) Intents() any { return map[string]any{} }
+func (s statusSource) History() any {
+	if m := s.m(); m != nil {
+		return m.History()
+	}
+	return []any{}
+}
+func (s statusSource) Dismiss(tabID string, exclude *sockets.Client) {
+	if m := s.m(); m != nil {
+		m.Dismiss(tabID, exclude)
+	}
+}
+func (s statusSource) Ack(tabID string, seq float64) {
+	if m := s.m(); m != nil {
+		m.Ack(tabID, seq)
+	}
+}
+func (s statusSource) IntentsApplied(string, []string, string) {}
+func (s statusSource) Warn(msg string)                         { agent.Log("warn", "status socket: "+msg) }
+
+// routes are the core's: the two sockets (slice "core") and the internal routes the old runtime calls while it still
+// runs the timeline, agent start and the rest.
+func (c *core) routes(socketAuth func(*http.Request) bool, cliToken func(*http.Request) bool) []gate.Route {
+	statusSrv := &sockets.StatusServer{Hub: c.statusHub, Source: statusSource{c}}
+	upgrade := func(path string) func(*http.Request) bool {
+		return func(r *http.Request) bool { return isUpgrade(r) && pathIs(r, path) }
+	}
+	guard := func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !socketAuth(r) {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			h.ServeHTTP(w, r)
+		})
+	}
+	internal := func(path string, h func(w http.ResponseWriter, r *http.Request, m *status.Manager)) gate.Route {
+		return gate.Route{Match: func(r *http.Request) bool { return r.URL.Path == "/api/internal/core/"+path },
+			Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if !cliToken(r) {
+					writeCoreJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden"})
+					return
+				}
+				m := c.manager()
+				if m == nil {
+					writeCoreJSON(w, http.StatusConflict, map[string]string{"error": "the Go core is off"})
+					return
+				}
+				h(w, r, m)
+			})}
+	}
+	return []gate.Route{
+		{Slice: "core", Match: upgrade("/api/status"), Handler: guard(statusSrv)},
+		{Slice: "core", Match: upgrade("/api/sync"), Handler: guard(c.sync)},
+		internal("tabs", c.handleTabs),
+		internal("layout", c.handleLayoutOp),
+		internal("agent-launch", func(w http.ResponseWriter, r *http.Request, m *status.Manager) {
+			b := readCoreBody(r)
+			m.MarkAgentLaunch(b.String("tabId"), boolField(b, "resetAgentSession"))
+			w.WriteHeader(http.StatusNoContent)
+		}),
+		internal("agent-gone", func(w http.ResponseWriter, r *http.Request, m *status.Manager) {
+			b := readCoreBody(r)
+			m.MarkAgentGone(b.String("tabId"), boolField(b, "endLaunch"))
+			w.WriteHeader(http.StatusNoContent)
+		}),
+		internal("last-user-message", func(w http.ResponseWriter, r *http.Request, m *status.Manager) {
+			b := readCoreBody(r)
+			m.NotifyLastUserMessage(b.String("session"), b.String("message"))
+			w.WriteHeader(http.StatusNoContent)
+		}),
+		internal("register-tab", func(w http.ResponseWriter, r *http.Request, m *status.Manager) {
+			b := readCoreBody(r)
+			if e := b.Object("entry"); e != nil {
+				m.RegisterTab(b.String("tabId"), entryFromJSON(e))
+			}
+			w.WriteHeader(http.StatusNoContent)
+		}),
+	}
+}
+
+func writeCoreJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_, _ = w.Write(nodejson.Marshal(v))
+}
+
+func readCoreBody(r *http.Request) *jsvalue.Object {
+	raw, _ := io.ReadAll(io.LimitReader(r.Body, 4<<20))
+	v, err := jsvalue.Parse(raw)
+	if o, ok := v.(*jsvalue.Object); err == nil && ok {
+		return o
+	}
+	return jsvalue.NewObject()
+}
+
+// handleTabs answers the old runtime's synchronous reads: every tab with what the page sees and what the agent
+// side keeps.
+func (c *core) handleTabs(w http.ResponseWriter, _ *http.Request, m *status.Manager) {
+	sources := map[string]status.AgentSource{}
+	for _, s := range m.AgentSources() {
+		sources[s.TabID] = s
+	}
+	var clients map[string]json.RawMessage
+	raw, _ := json.Marshal(m.Tabs())
+	_ = json.Unmarshal(raw, &clients)
+	var order []string
+	if v, err := jsvalue.Parse(raw); err == nil {
+		if o, ok := v.(*jsvalue.Object); ok {
+			order = o.Keys()
+		}
+	}
+	tabs := []any{}
+	for _, id := range order {
+		var client map[string]any
+		_ = json.Unmarshal(clients[id], &client)
+		info, _ := m.Tab(id)
+		s := sources[id]
+		nullable := func(v string) any {
+			if v == "" {
+				return nil
+			}
+			return v
+		}
+		tabs = append(tabs, map[string]any{"tabId": id, "tmuxSession": info.TmuxSession, "jsonlPath": nullable(info.Transcript),
+			"provider": nullable(info.Provider), "panelType": nullable(info.PanelType), "cliState": info.CliState, "eventSeq": s.EventSeq,
+			"lastEventAt": s.LastEventAt, "lastEventName": nullable(s.LastEventName), "lastStartedAt": s.LastStartedAt,
+			"agentSessionId": nullable(info.AgentSessionID), "client": client})
+	}
+	writeCoreJSON(w, http.StatusOK, map[string]any{"tabs": tabs})
+}
+
+// handleLayoutOp is one layout or workspace operation of the old runtime, so the layout files keep one writer.
+func (c *core) handleLayoutOp(w http.ResponseWriter, r *http.Request, _ *status.Manager) {
+	b := readCoreBody(r)
+	session := b.String("session")
+	field := func(k string) *any {
+		v, has := b.Get(k)
+		if !has {
+			return nil
+		}
+		return &v
+	}
+	var result any
+	var err error
+	switch b.String("op") {
+	case "agentState":
+		err = c.store.UpdateTabAgentState(session, state.Provider(b.String("provider")),
+			state.AgentState{SessionID: field("sessionId"), JsonlPath: field("jsonlPath"), Summary: field("summary"), LastUserMessage: field("lastUserMessage")})
+	case "recoveredSession":
+		err = c.store.StoreRecoveredAgentSession(session, state.Provider(b.String("provider")), b.String("sessionId"), b.String("jsonlPath"))
+	case "lastUserMessage":
+		v, _ := b.Get("message")
+		err = c.store.UpdateTabLastUserMessage(session, v)
+	case "cliStatus":
+		event, _ := b.Get("lastEventName")
+		err = c.store.UpdateTabCliStatus(session, b.String("cliState"), field("dismissedAt"), event)
+	case "meta":
+		patch := b.Object("patch")
+		if patch == nil {
+			patch = jsvalue.NewObject()
+		}
+		var meta *jsvalue.Object
+		if meta, err = c.store.UpdateTabMeta(session, patch); err == nil && meta != nil {
+			result = meta
+		}
+	case "reconcileCwd":
+		err = c.store.ReconcileTabCwd(session)
+	case "getLayout":
+		result, err = c.store.GetLayout(b.String("workspaceId"), b.String("defaultCwd"))
+	case "addTab":
+		var tab *jsvalue.Object
+		tab, err = c.store.AddTab(b.String("workspaceId"), b.String("paneId"), state.TabOptions{Name: b.String("name"), Cwd: b.String("cwd"),
+			PanelType: b.String("panelType"), Command: b.String("command")})
+		if err == nil && tab != nil {
+			result = tab
+		}
+	case "createWorkspace":
+		result, err = c.store.CreateWorkspace(b.String("directory"), b.String("name"), b.String("panelType"))
+	default:
+		writeCoreJSON(w, http.StatusBadRequest, map[string]string{"error": "unknown operation"})
+		return
+	}
+	if err != nil {
+		status := http.StatusInternalServerError
+		if se, ok := err.(*state.Error); ok {
+			status = se.Status
+		}
+		writeCoreJSON(w, status, map[string]string{"error": err.Error()})
+		return
+	}
+	writeCoreJSON(w, http.StatusOK, map[string]any{"result": jsonValue(result)})
+}
+
+// jsonValue writes a jsvalue document as JavaScript would.
+func jsonValue(v any) any {
+	if o, ok := v.(*jsvalue.Object); ok {
+		return json.RawMessage(jsvalue.Stringify(o, ""))
+	}
+	return v
+}
+
+// entryFromJSON reads an entry a route of the old runtime built (its client fields plus the tmux session).
+func entryFromJSON(o *jsvalue.Object) status.Entry {
+	str := func(k string) status.Opt[string] {
+		v, has := o.Get(k)
+		if !has {
+			return status.Opt[string]{}
+		}
+		if s, ok := v.(string); ok {
+			return status.Some(s)
+		}
+		return status.Null[string]()
+	}
+	e := status.Entry{CliState: o.String("cliState"), WorkspaceID: o.String("workspaceId"), TabName: o.String("tabName"),
+		TmuxSession: o.String("tmuxSession"), PanelType: str("panelType"), AgentProviderID: str("agentProviderId"),
+		AgentSessionID: str("agentSessionId"), LastUserMessage: str("lastUserMessage"), JSONLPath: o.String("jsonlPath")}
+	if v, has := o.Get("eventSeq"); has {
+		if f, ok := v.(float64); ok {
+			e.EventSeq = int(f)
+		}
+	}
+	if e.CliState == "" {
+		e.CliState = status.Inactive
+	}
+	return e
+}
+
+func boolField(o *jsvalue.Object, k string) bool {
+	v, _ := o.Get(k)
+	b, _ := v.(bool)
+	return b
+}
