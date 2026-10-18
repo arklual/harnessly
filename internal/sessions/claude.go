@@ -13,10 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 	"unicode/utf16"
-
-	"golang.org/x/sys/unix"
 
 	"harnessly/internal/jscompat"
 )
@@ -159,14 +156,14 @@ func (l *ClaudeLister) meta(path string) *ClaudeMeta {
 	l.mu.Unlock()
 	lock.Lock()
 	defer lock.Unlock()
-	var st unix.Statx_t
-	if err := unix.Statx(unix.AT_FDCWD, path, 0, unix.STATX_BASIC_STATS|unix.STATX_BTIME, &st); err != nil {
+	size, mtime, birth, _, ok := fileTimes(path)
+	if !ok {
 		return nil
 	}
 	l.mu.Lock()
 	prev, ok := l.scans[path]
 	l.mu.Unlock()
-	if !ok || prev.offset > int64(st.Size) {
+	if !ok || prev.offset > size {
 		prev = scan{}
 	}
 	res, err := scanTranscript(path, prev)
@@ -177,13 +174,11 @@ func (l *ClaudeLister) meta(path string) *ClaudeMeta {
 	l.scans[path] = res.done
 	l.mu.Unlock()
 	whole := res.whole
-	mtime := time.Unix(st.Mtime.Sec, int64(st.Mtime.Nsec))
 	lastMs := int64(jscompat.DateMs(jscompat.TimeMs(mtime)))
 	last, _ := jscompat.ISOString(float64(lastMs))
 	started := whole.startedAt
 	if !whole.hasStarted {
 		// Node's birthtime: statx's, zero where the file system keeps none.
-		birth := time.Unix(st.Btime.Sec, int64(st.Btime.Nsec))
 		started, _ = jscompat.ISOString(jscompat.DateMs(jscompat.TimeMs(birth)))
 	}
 	return &ClaudeMeta{

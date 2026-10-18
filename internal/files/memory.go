@@ -6,7 +6,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"syscall"
 	"unicode/utf8"
 )
 
@@ -48,10 +47,9 @@ func ReadMemoryNote(name string, parents []string) (Object, bool) {
 		if err != nil || !st.Mode().IsRegular() {
 			continue
 		}
-		mtime := float64(st.ModTime().UnixNano()) / 1e6
-		if sys, ok := st.Sys().(*syscall.Stat_t); ok {
-			mtime = float64(sys.Mtim.Sec)*1e3 + float64(sys.Mtim.Nsec)/1e6
-		}
+		t := st.ModTime()
+		// As Node computes mtimeMs: seconds and nanoseconds apart, so the sum is the same double.
+		mtime := float64(t.Unix())*1e3 + float64(t.Nanosecond())/1e6
 		found = append(found, candidate{file, mtime})
 	}
 	if len(found) == 0 {
