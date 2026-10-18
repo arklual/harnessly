@@ -48,6 +48,14 @@ func (readonlyLayouts) UpdateTabAgentState(string, string, status.Opt[string], s
 }
 func (readonlyLayouts) RecoverSession(string) (string, bool) { return "", false }
 
+// shadowTmux never pauses or resizes the terminal a person is looking at, and never types.
+type shadowTmux struct{ coreTmux }
+
+func (t shadowTmux) CaptureAtWidth(session string, _, _ int) (string, bool) {
+	return t.Capture(session)
+}
+func (shadowTmux) SendRawKeys(string, string) error { return nil }
+
 type nullHub struct{}
 
 func (nullHub) Broadcast(any, *sockets.Client) {}
@@ -100,7 +108,7 @@ func (c *core) startShadow(secret []byte, cookie, upstream string) *coreShadow {
 	ctx, cancel := context.WithCancel(context.Background())
 	m := status.New(status.Deps{
 		Layouts: readonlyLayouts{coreLayouts{store: c.store, claude: c.claude, history: c.history}},
-		Tmux:    coreTmux{Tmux: c.cfg.Tmux, term: c.cfg.Term},
+		Tmux:    shadowTmux{coreTmux{Tmux: c.cfg.Tmux, term: c.cfg.Term}},
 		Procs:   coreProcs{},
 		Providers: map[string]status.Provider{
 			agents.Claude: claudeProvider{det: readonlyClaude(c.cfg.Home), snaps: claude.NewSnapshotReader(), hooks: filepath.Join(c.cfg.DataDir, "hooks.json")},
