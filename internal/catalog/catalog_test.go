@@ -309,3 +309,34 @@ func TestLaunch(t *testing.T) {
 		t.Errorf("shape %s", raw)
 	}
 }
+
+func TestBuiltinLookup(t *testing.T) {
+	if it, ok := Builtin("claude", "COST"); !ok || it.Name != "usage" || it.Execution != "menu" {
+		t.Errorf("alias in another case: %+v %v", it, ok)
+	}
+	if it, ok := Builtin("claude", "logout"); !ok || it.Execution != "blocked" || it.Note == nil {
+		t.Errorf("blocked: %+v", it)
+	}
+	if it, ok := Builtin("codex", "model"); !ok || it.Execution != "menu" {
+		t.Errorf("codex model: %+v", it)
+	}
+	if _, ok := Builtin("claude", "tracker:task"); ok {
+		t.Error("a plugin command is a built-in")
+	}
+	if _, ok := Builtin("gpt", "model"); ok {
+		t.Error("an unknown CLI has built-ins")
+	}
+	if !IsCommandName("tracker:task") || IsCommandName("-x") || IsCommandName("") {
+		t.Error("command names")
+	}
+}
+
+func TestInvalidate(t *testing.T) {
+	c := New(Config{}, func(v any) []byte { return []byte("{}") })
+	c.cache["claude\x00/a"] = cached{}
+	c.cache["codex\x00/a"] = cached{}
+	c.Invalidate("claude")
+	if _, ok := c.cache["claude\x00/a"]; ok || len(c.cache) != 1 {
+		t.Errorf("cache %v", c.cache)
+	}
+}

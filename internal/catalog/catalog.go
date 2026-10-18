@@ -144,3 +144,15 @@ func (c *Commands) Get(provider, cwd, root string) Result {
 	c.mu.Unlock()
 	return res
 }
+
+// Invalidate drops the provider's cached catalogs: the CLI reloaded its plugins or skills, which may live outside the
+// scanned folders.
+func (c *Commands) Invalidate(provider string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for key := range c.cache {
+		if strings.HasPrefix(key, provider+"\x00") {
+			delete(c.cache, key)
+		}
+	}
+}
