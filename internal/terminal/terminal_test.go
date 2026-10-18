@@ -9,6 +9,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -63,7 +65,15 @@ func newRig(t *testing.T) *rig {
 		t.Skip("no tmux")
 	}
 	socket := fmt.Sprintf("hs-test-%d", rand.IntN(1_000_000))
-	t.Cleanup(func() { _ = exec.Command("tmux", "-L", socket, "kill-server").Run() })
+	t.Cleanup(func() {
+		_ = exec.Command("tmux", "-L", socket, "kill-server").Run()
+		// tmux leaves the socket file of a private server behind.
+		dir := os.Getenv("TMUX_TMPDIR")
+		if dir == "" {
+			dir = "/tmp"
+		}
+		_ = os.Remove(filepath.Join(dir, "tmux-"+strconv.Itoa(os.Getuid()), socket))
+	})
 	tm := tmux.New(tmux.Names{Socket: socket, Prefix: "hs-"})
 	bridge := &fakeBridge{claimed: map[string]bool{}}
 	env := []string{"TERM=xterm-256color", "HOME=" + os.Getenv("HOME"), "PATH=" + os.Getenv("PATH")}

@@ -315,3 +315,7 @@ func (r *SnapshotReader) Read(path string, force bool) agents.Snapshot {
 	r.cache.Put(path, cached{mtime: st.ModTime(), scan: scan})
 	return scan.Snapshot
 }
+
+// SummarizeFunctionCall is the one-line description of a tool call (its arguments as the rollout holds them: a JSON
+// string or a value), as the current action and the timeline show it.
+func SummarizeFunctionCall(name string, raw any) string { return functionCallAction(name, raw).Summary }

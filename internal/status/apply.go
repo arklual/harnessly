@@ -359,6 +359,10 @@ func (m *Manager) HandleProviderEvent(providerID, session string, ev agents.Even
 	return true
 }
 
+// SynthesizeEvent applies an event the runtime inferred itself (a resumed agent whose SessionStart hook never came) the
+// way a hook's event is applied, without what only a real hook proves (the hook order, the hooks being there).
+func (m *Manager) SynthesizeEvent(session, event string) { m.updateFromHook(session, event, "") }
+
 // HookMeta is what a Codex hook says about the conversation; a nil field is not mentioned.
 type HookMeta struct {
 	SessionID, JSONLPath, LastUserMessage, AgentSummary *Opt[string]
