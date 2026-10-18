@@ -29,8 +29,9 @@ import (
 // layouts and tmux and fed copies of the same hooks, writing nothing and typing nothing. It compares its tab states with
 // the old runtime's status stream and logs what stays different, so the core is switched on only after they agree.
 
-// shadowGrace: a difference younger than this is the two keepers' timing, not a disagreement.
-var shadowGrace = 15 * time.Second
+// shadowGrace: a difference younger than this is the two keepers' timing, not a disagreement. Each keeper polls every
+// 30-60 s on its own phase, so what a poll notices (an agent gone) can reach one of them a whole interval later.
+var shadowGrace = 90 * time.Second
 
 const (
 	shadowCheckEvery  = 5 * time.Second
