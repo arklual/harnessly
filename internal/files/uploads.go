@@ -72,5 +72,8 @@ func UploadRange(header string, size int64) (start, end int64, present, satisfia
 // openByExtension: paths the old runtime let through without a session because they look like a static asset.
 var openByExtension = regexp.MustCompile(`^/` + jsDotClass + `*\.(?:svg|png|ico|jpg|jpeg|webp|webmanifest|ttf|woff|woff2)`)
 
-// OpenWithoutSession: the old runtime's API served this path (as it was sent, "/agents" taken off) to anyone.
-func OpenWithoutSession(apiPath string) bool { return openByExtension.MatchString(apiPath) }
+// OpenWithoutSession: a path served to anyone. An extension opens only a page asset, never an API path: the old
+// rule let /api/uploads/<anything>.png through without a session (closed in both runtimes).
+func OpenWithoutSession(apiPath string) bool {
+	return !strings.HasPrefix(apiPath, "/api/") && openByExtension.MatchString(apiPath)
+}

@@ -280,7 +280,7 @@ func TestUploadPaths(t *testing.T) {
 			t.Errorf("UploadType(%q) = %q", p, got)
 		}
 	}
-	for p, open := range map[string]bool{"/api/uploads/w/t/a.png": true, "/api/uploads/w/t/a.mp4": false, "/api/uploads/x.pngx": true, "/api/uploads/a.pdf": false} {
+	for p, open := range map[string]bool{"/api/uploads/w/t/a.png": false, "/api/uploads/w/t/a.mp4": false, "/api/uploads/x.pngx": false, "/api/uploads/a.pdf": false, "/icon.png": true} {
 		if OpenWithoutSession(p) != open {
 			t.Errorf("OpenWithoutSession(%q)", p)
 		}
