@@ -66,6 +66,11 @@ func (r *coreRef) running() *core {
 }
 
 func (b terminalBridge) ClaimPrompt(id, session, text string) bool {
+	if c := b.core.running(); c != nil {
+		if svc := c.promptService(); svc != nil {
+			return svc.ClaimPrompt(id, session, text)
+		}
+	}
 	var res struct {
 		Claimed bool `json:"claimed"`
 	}
@@ -78,8 +83,10 @@ func (b terminalBridge) ClaimPrompt(id, session, text string) bool {
 
 func (b terminalBridge) PromptEnter(session string) {
 	if c := b.core.running(); c != nil {
-		c.clock.note(session)
-		return
+		if svc := c.promptService(); svc != nil {
+			svc.PromptEnter(session)
+			return
+		}
 	}
 	go b.old.Post(b.api+"/terminal/enter", map[string]string{"session": session}, nil)
 }
@@ -131,7 +138,8 @@ func main() {
 	tmuxNames = tm
 	ref.c = newCore(coreConfig{DataDir: cfg.DataDir, Home: home, Tmux: tm, Term: terms, Old: old, OldAPI: env("RUNTIME_OLD_INTERNAL_API", "/api/internal"),
 		MetaKey: os.Getenv("RUNTIME_TAB_META_KEY"), AgentHeader: os.Getenv("RUNTIME_AGENT_TOKEN_HEADER"),
-		CodexbarBin: os.Getenv("RUNTIME_CODEXBAR_BIN"), CodexHome: limits.CodexHome(os.Getenv("CODEX_HOME"), home)})
+		CodexbarBin: os.Getenv("RUNTIME_CODEXBAR_BIN"), CodexHome: limits.CodexHome(os.Getenv("CODEX_HOME"), home),
+		Prompts: promptConfigFromEnv(cfg.DataDir, configFile)})
 
 	// A page session: the cookie the cluster gateway (or the machine agent) signs with the pair's secret.
 	session := func(next http.HandlerFunc) http.HandlerFunc {
@@ -236,6 +244,7 @@ func main() {
 		APIRefusal:    apiRefusal,
 	}
 	f.Add(ref.c.routes(func(r *http.Request) bool { return sessionOK(r) || old.CLITokenOK(r) }, old.CLITokenOK)...)
+	f.Add(ref.c.promptRoutes(sessionOK, apiRefusal)...)
 	// The core runs while its slice is on; its shadow runs while only "core-shadow" is, and gives way to the core.
 	var shadowMu sync.Mutex
 	var shadow *coreShadow

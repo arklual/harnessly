@@ -516,6 +516,9 @@ func (m *Manager) RemoveTab(tabID string) {
 	m.del(tabID)
 	m.broadcastRemove(tabID)
 	m.mu.Unlock()
+	if m.d.TabRemoved != nil {
+		m.d.TabRemoved(tabID)
+	}
 }
 
 // ReconcileWorkspaceTabs forgets the tabs of a workspace its layout no longer has.
@@ -604,9 +607,13 @@ func (m *Manager) Interrupt(tabID string) bool {
 		return false
 	}
 	_ = m.d.Tmux.SendRawKeys(session, "Escape")
-	m.updateFromHook(session, EventInterrupt, "")
+	m.Interrupted(session)
 	return true
 }
+
+// Interrupted settles the state of a Stop whose Escape was already sent (by the prompt routes): an interrupt hook, so
+// the tab goes idle and its queue goes out 700 ms later.
+func (m *Manager) Interrupted(session string) { m.updateFromHook(session, EventInterrupt, "") }
 
 // recoverEntrySession gives a Claude tab that lost its session id the one from its transcript or history.
 func (m *Manager) recoverEntrySession(tabID string) bool {

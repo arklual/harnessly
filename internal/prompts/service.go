@@ -209,6 +209,14 @@ func (s *Service) Schedule(tabID string, delay time.Duration) {
 	s.timers[tabID] = t
 }
 
+// PendingDelivery says whether a delivery of the tab's queue is scheduled (the watchdog leaves such a tab alone).
+func (s *Service) PendingDelivery(tabID string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, pending := s.timers[tabID]
+	return pending
+}
+
 // TabSettled: the tab's agent went idle or ready-for-review; its queue goes out 700 ms later.
 func (s *Service) TabSettled(tabID string) { s.Schedule(tabID, settleDelay) }
 

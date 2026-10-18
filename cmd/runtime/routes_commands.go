@@ -112,6 +112,7 @@ func commandRoutes(d deps) []gate.JSONRoute {
 		QuickPromptsFile: filepath.Join(d.DataDir, "quick-prompts.json"),
 		WorkspacesFile:   filepath.Join(d.DataDir, "workspaces.json"),
 	}, gate.Encode)
+	commandCatalog.Store(commands)
 	launch := catalog.LaunchConfig{
 		ClaudeDir:     claudeDir,
 		CodexDir:      codexDir,
