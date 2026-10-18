@@ -20,6 +20,7 @@ import (
 	"harnessly/internal/jsvalue"
 	"harnessly/internal/limits"
 	"harnessly/internal/nodejson"
+	"harnessly/internal/prompts"
 	"harnessly/internal/sockets"
 	"harnessly/internal/state"
 	"harnessly/internal/status"
@@ -40,32 +41,7 @@ type coreConfig struct {
 	AgentHeader   string
 	CodexbarBin   string
 	CodexHome     string
-}
-
-type enterClock struct {
-	mu sync.Mutex
-	at map[string]float64
-}
-
-// note: the runtime pressed or passed on Enter in a pane; take: how long ago, once, within 30 s.
-func (c *enterClock) note(session string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.at == nil {
-		c.at = map[string]float64{}
-	}
-	c.at[session] = float64(time.Now().UnixMilli())
-}
-
-func (c *enterClock) take(session string, now float64) (float64, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	at, ok := c.at[session]
-	delete(c.at, session)
-	if !ok || now-at > 30_000 || now < at {
-		return 0, false
-	}
-	return now - at, true
+	Prompts       promptConfig
 }
 
 type syncBroadcaster struct{ s *sockets.SyncServer }
@@ -94,15 +70,15 @@ type core struct {
 	store     *state.Store
 	statusHub *sockets.Hub
 	sync      *sockets.SyncServer
-	clock     enterClock
 	history   *history.Store
 	limits    *limits.Cache
 	bg        *background.Reader
 	claude    *claude.Detector
 
-	mu     sync.Mutex
-	m      *status.Manager
-	cancel context.CancelFunc
+	mu      sync.Mutex
+	m       *status.Manager
+	prompts *prompts.Service
+	cancel  context.CancelFunc
 }
 
 func newCore(cfg coreConfig) *core {
@@ -137,6 +113,13 @@ func (c *core) manager() *status.Manager {
 	return c.m
 }
 
+// promptService is the prompt queue and delivery while the core runs, else nil.
+func (c *core) promptService() *prompts.Service {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.prompts
+}
+
 // start runs the core: the stores cross-check the layouts against tmux, the keeper scans every tab, and the limits,
 // background work and idle sleep start.
 func (c *core) start() {
@@ -151,15 +134,25 @@ func (c *core) start() {
 	if err := c.store.Init(); err != nil {
 		agent.Log("warn", "core: layout init failed", agent.F{K: "err", V: err.Error()})
 	}
+	providers := map[string]status.Provider{
+		agents.Claude: claudeProvider{det: c.claude, snaps: claude.NewSnapshotReader(), hooks: filepath.Join(c.cfg.DataDir, "hooks.json")},
+		agents.Codex:  codexProvider{det: codex.NewDetector(c.cfg.Home), snaps: codex.NewSnapshotReader()},
+	}
+	wiring := &promptWiring{c: c, providers: providers}
+	wiring.resume = func(tabID string) string { return c.resumeAgent(wiring, tabID) }
+	svc := c.newPrompts(wiring)
 	m := status.New(status.Deps{
-		Layouts: coreLayouts{store: c.store, claude: c.claude, history: c.history},
-		Tmux:    coreTmux{Tmux: c.cfg.Tmux, term: c.cfg.Term},
-		Procs:   coreProcs{},
-		Providers: map[string]status.Provider{
-			agents.Claude: claudeProvider{det: c.claude, snaps: claude.NewSnapshotReader(), hooks: filepath.Join(c.cfg.DataDir, "hooks.json")},
-			agents.Codex:  codexProvider{det: codex.NewDetector(c.cfg.Home), snaps: codex.NewSnapshotReader()},
+		Layouts:    coreLayouts{store: c.store, claude: c.claude, history: c.history},
+		Tmux:       coreTmux{Tmux: c.cfg.Tmux, term: c.cfg.Term},
+		Procs:      coreProcs{},
+		Providers:  providers,
+		Queue:      queueAdapter{svc},
+		TabRemoved: svc.TabRemoved,
+		History:    c.history,
+		PromptEnter: func(session string, _ float64) (float64, bool) {
+			ms, ok := svc.EnterClock().Take(session)
+			return float64(ms), ok
 		},
-		History: c.history,
 		TurnEnd: func(tabID, cwd string) { c.oldPost("turn-end", map[string]string{"tabId": tabID, "cwd": cwd}) },
 		Mismatch: func(x status.Mismatch) {
 			nullable := func(s string) any {
@@ -171,7 +164,6 @@ func (c *core) start() {
 			c.oldPost("mismatch", map[string]any{"kind": x.Kind, "shown": x.Shown, "actual": nullable(x.Actual), "provider": nullable(x.Provider),
 				"durationMs": x.DurationMs, "unhooked": x.Unhooked})
 		},
-		PromptEnter:      c.clock.take,
 		BackgroundTasks:  c.bg.Read,
 		ForgetTranscript: c.bg.Forget,
 		CodexRateLimits: func(t string) {
@@ -179,17 +171,11 @@ func (c *core) start() {
 				_, _ = c.limits.Write("codex", d)
 			}
 		},
-		Log: func(level, msg string, kv ...any) {
-			fs := make([]agent.F, 0, len(kv)/2)
-			for i := 0; i+1 < len(kv); i += 2 {
-				k, _ := kv[i].(string)
-				fs = append(fs, agent.F{K: k, V: kv[i+1]})
-			}
-			agent.Log(level, "core: "+msg, fs...)
-		},
+		Log: coreLog,
 	}, c.statusHub)
+	wiring.m = m
 	c.mu.Lock()
-	c.m = m
+	c.m, c.prompts = m, svc
 	c.mu.Unlock()
 	m.Start(ctx)
 	go c.runLimits(ctx, m)
@@ -211,9 +197,12 @@ func (c *core) runLimits(ctx context.Context, m *status.Manager) {
 // stop ends the core; its sockets close and the machine agent dials again, to the old runtime.
 func (c *core) stop() {
 	c.mu.Lock()
-	cancel := c.cancel
-	c.m, c.cancel = nil, nil
+	cancel, svc := c.cancel, c.prompts
+	c.m, c.cancel, c.prompts = nil, nil, nil
 	c.mu.Unlock()
+	if svc != nil {
+		svc.Stop()
+	}
 	if cancel != nil {
 		cancel()
 		c.sync.Hub.Shutdown()

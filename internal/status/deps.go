@@ -160,6 +160,8 @@ type Deps struct {
 	TurnEnd func(tabID, cwd string)
 	// Mismatch reports a corrected state.
 	Mismatch func(Mismatch)
+	// TabRemoved: the keeper forgot a closed tab (its prompt queue goes with it).
+	TabRemoved func(tabID string)
 	// PromptEnter takes the time since the runtime's last Enter in a pane (ms), once.
 	PromptEnter func(session string, now float64) (float64, bool)
 	// CodexRateLimits caches the limits a Codex transcript carries.
