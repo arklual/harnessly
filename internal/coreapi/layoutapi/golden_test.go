@@ -85,7 +85,7 @@ func TestGoldenAgainstPreviousRuntime(t *testing.T) {
 			c, err := r.Cookie("session-token")
 			return err == nil && c.Value == "good"
 		},
-		CLIToken: func(r *http.Request) bool { return r.Header.Get("X-Pmux-Token") == golden.Token },
+		CLIToken: func(r *http.Request) bool { return r.Header.Get("X-Cli-Token") == golden.Token },
 		Home:     home,
 	}
 	main, _ := Routes(d)
