@@ -33,7 +33,7 @@ func TestRecordsRequestsWithoutCredentials(t *testing.T) {
 	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/agents/api/x?a=1", strings.NewReader("hello"))
 	req.Header.Set("Cookie", "session-token=secret")
 	req.Header.Set("X-Cli-Secret", "secret")
-	req.Header.Set("X-Ticksly-Token", "secret")
+	req.Header.Set("X-App-Token", "secret")
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
