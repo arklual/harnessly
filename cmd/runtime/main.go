@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -139,7 +140,12 @@ func main() {
 	ref.c = newCore(coreConfig{DataDir: cfg.DataDir, Home: home, Tmux: tm, Term: terms, Old: old, OldAPI: env("RUNTIME_OLD_INTERNAL_API", "/api/internal"),
 		MetaKey: os.Getenv("RUNTIME_TAB_META_KEY"), AgentHeader: os.Getenv("RUNTIME_AGENT_TOKEN_HEADER"),
 		CodexbarBin: os.Getenv("RUNTIME_CODEXBAR_BIN"), CodexHome: limits.CodexHome(os.Getenv("CODEX_HOME"), home),
-		Prompts: promptConfigFromEnv(cfg.DataDir, configFile)})
+		Prompts: promptConfigFromEnv(cfg.DataDir, configFile),
+		Agents: newCoreAgents(coreAgentsConfig{DataDir: cfg.DataDir, Home: home, ConfigFile: configFile,
+			ClaudeDir: env("CLAUDE_CONFIG_DIR", filepath.Join(home, ".claude")), CodexDir: env("CODEX_HOME", filepath.Join(home, ".codex")),
+			DefaultsKey: env("RUNTIME_LAUNCH_DEFAULTS_KEY", "launchDefaults"), Launcher: os.Getenv("RUNTIME_CLAUDE_LAUNCHER"),
+			EditorName: os.Getenv("RUNTIME_PROMPT_EDITOR_NAME"), HumanEditorVar: os.Getenv("RUNTIME_HUMAN_EDITOR_VAR"),
+			Old: old, OldAPI: env("RUNTIME_OLD_INTERNAL_API", "/api/internal")})})
 
 	// A page session: the cookie the cluster gateway (or the machine agent) signs with the pair's secret.
 	session := func(next http.HandlerFunc) http.HandlerFunc {
@@ -222,6 +228,9 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
+	// Like the previous runtime's API, every request a Go route answers re-signs a session past half its age.
+	f.RefreshSessions(gate.SessionRefresh{Secret: secret, Cookie: cookieName, MaxAge: sessionMaxAge,
+		Skip: openOrToken(cliTokenFirst(cfg.DataDir, old.TokenHeaders))})
 	sessionOK := func(r *http.Request) bool {
 		c, err := r.Cookie(cookieName)
 		return err == nil && agent.VerifySession(secret, c.Value, time.Now()) == nil
@@ -239,12 +248,14 @@ func main() {
 		ConfigFile:    configFile,
 		WorkspaceRoot: env("RUNTIME_WORKSPACE_DIR", home),
 		Tmux:          tm,
+		TokenHeaders:  old.TokenHeaders,
 		Old:           old,
 		SessionOK:     sessionOK,
 		APIRefusal:    apiRefusal,
 	}
 	f.Add(ref.c.routes(func(r *http.Request) bool { return sessionOK(r) || old.CLITokenOK(r) }, old.CLITokenOK)...)
 	f.Add(ref.c.promptRoutes(sessionOK, apiRefusal)...)
+	f.Add(ref.c.layoutRoutes(f, d)...)
 	// The core runs while its slice is on; its shadow runs while only "core-shadow" is, and gives way to the core.
 	var shadowMu sync.Mutex
 	var shadow *coreShadow

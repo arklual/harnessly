@@ -16,7 +16,9 @@ type deps struct {
 	ConfigFile    string
 	WorkspaceRoot string
 	Tmux          *tmux.Tmux
-	Old           *gate.OldRuntime
+	// TokenHeaders carry the runtime's cli-token, the current name first.
+	TokenHeaders []string
+	Old          *gate.OldRuntime
 	// SessionOK: the request carries a page session.
 	SessionOK func(*http.Request) bool
 	// APIRefusal is the old runtime API's answer to a caller with neither a page session nor the cli-token; refused is

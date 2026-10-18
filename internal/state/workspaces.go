@@ -573,3 +573,31 @@ func (s *Store) ReorderGroups(ids []string) error {
 		return s.writeWorkspaces(data)
 	})
 }
+
+// WorkspaceTab is a tab with the workspace it belongs to.
+type WorkspaceTab struct {
+	Workspace *jsvalue.Object
+	Tab       *jsvalue.Object
+}
+
+// WorkspaceTabs is every tab of every workspace, in list and tree order (read without locks, as a lookup).
+func (s *Store) WorkspaceTabs() []WorkspaceTab {
+	var out []WorkspaceTab
+	for _, ws := range workspacesOf(s.readWorkspaces()) {
+		id := ws.String("id")
+		if !ValidWorkspaceID(id) {
+			continue
+		}
+		l := s.readLayout(id)
+		for _, t := range allTabs(root(l)) {
+			out = append(out, WorkspaceTab{Workspace: ws, Tab: t})
+		}
+	}
+	return out
+}
+
+// Panes are the panes of a layout in tree order.
+func Panes(layout *jsvalue.Object) []*jsvalue.Object { return panes(root(layout)) }
+
+// Tabs are a pane's tabs.
+func Tabs(pane *jsvalue.Object) []*jsvalue.Object { return tabsOf(pane) }

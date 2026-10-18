@@ -123,6 +123,7 @@ type Gate struct {
 
 	handover *handover
 	recorder *recorder
+	refresh  *SessionRefresh
 	tokens   map[string]bool
 }
 
@@ -216,6 +217,10 @@ func (f *Gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (f *Gate) serve(w http.ResponseWriter, r *http.Request) bool {
 	for _, route := range f.routes {
 		if route.Match(r) && (route.Slice == "" || f.slices.On(route.Slice)) {
+			// A shadow's answer is the old runtime's, which refreshes the session itself.
+			if f.refresh != nil && !strings.HasSuffix(route.Slice, "-shadow") {
+				f.refresh.apply(w, r)
+			}
 			route.Handler.ServeHTTP(w, r)
 			return true
 		}

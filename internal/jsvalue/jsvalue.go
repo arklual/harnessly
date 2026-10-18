@@ -362,6 +362,10 @@ func write(b *bytes.Buffer, v any, indent, cur string) {
 		}
 	case int:
 		b.WriteString(jscompat.Number(float64(x)))
+	case int64:
+		b.WriteString(jscompat.Number(float64(x)))
+	case []string:
+		write(b, StringArray(x), indent, cur)
 	case string:
 		quote(b, x)
 	case []any:
@@ -483,3 +487,11 @@ func Truthy(v any) bool {
 
 // TrimJS trims as String.prototype.trim.
 func TrimJS(s string) string { return strings.TrimFunc(s, jscompat.IsSpace) }
+
+// MarshalJSON lets encoding/json write an object in its own key order.
+func (o *Object) MarshalJSON() ([]byte, error) {
+	if o == nil {
+		return []byte("null"), nil
+	}
+	return Stringify(o, ""), nil
+}

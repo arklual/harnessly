@@ -20,12 +20,15 @@ import (
 	"harnessly/internal/jsvalue"
 	"harnessly/internal/limits"
 	"harnessly/internal/nodejson"
+	"harnessly/internal/paneintents"
+	"harnessly/internal/panel"
 	"harnessly/internal/prompts"
 	"harnessly/internal/sockets"
 	"harnessly/internal/state"
 	"harnessly/internal/status"
 	"harnessly/internal/terminal"
 	"harnessly/internal/tmux"
+	"harnessly/internal/vault"
 )
 
 // The runtime core (slice "core"): the tab keeper, the layout and workspace stores, the status and sync sockets and
@@ -42,6 +45,8 @@ type coreConfig struct {
 	CodexbarBin   string
 	CodexHome     string
 	Prompts       promptConfig
+	// Agents answers availability and launch lines and starts conversations through the old runtime; nil for none.
+	Agents *coreAgents
 }
 
 type syncBroadcaster struct{ s *sockets.SyncServer }
@@ -74,6 +79,11 @@ type core struct {
 	limits    *limits.Cache
 	bg        *background.Reader
 	claude    *claude.Detector
+	// intents are what agents asked their right panes; panel and vault carry commands to the person's pages.
+	intents *paneintents.Store
+	panel   *panel.Bridge
+	vault   *vault.Bridge
+	agents  *coreAgents
 
 	mu      sync.Mutex
 	m       *status.Manager
@@ -89,6 +99,22 @@ func newCore(cfg coreConfig) *core {
 		claude:  claude.NewDetector(cfg.Home)}
 	c.store = state.New(state.Config{DataDir: cfg.DataDir, Tmux: state.FromTmux(cfg.Tmux), Broadcast: syncBroadcaster{c.sync},
 		Reconciler: reconciler{c}, Prompts: oldPrompts{c}, AgentTokenHeader: cfg.AgentHeader, MetaKey: cfg.MetaKey, Home: cfg.Home})
+	publish := func(e *jsvalue.Object) { c.sync.Broadcast(e) }
+	c.panel = panel.NewBridge(publish, c.sync.Hub.Count)
+	c.vault = vault.NewBridge(publish, c.sync.Hub.Count)
+	c.agents = cfg.Agents
+	c.intents = paneintents.New(filepath.Join(cfg.DataDir, "pane-intents.json"), nil, true)
+	// Every change of a conversation's pane intents goes to the status sockets too: the machine agent relays them into
+	// the cluster stream.
+	c.intents.Subscribe(func(tabID string, intents []*jsvalue.Object) {
+		if m := c.manager(); m != nil {
+			list := make([]any, len(intents))
+			for i, it := range intents {
+				list[i] = it
+			}
+			m.Broadcast(jsvalue.NewObject("type", "pane-intents:update", "tabId", tabID, "intents", list))
+		}
+	})
 	return c
 }
 
@@ -238,7 +264,7 @@ func (s statusSource) Queues() any {
 	}
 	return map[string]any{}
 }
-func (s statusSource) Intents() any { return map[string]any{} }
+func (s statusSource) Intents() any { return s.c.intents.Snapshot() }
 func (s statusSource) History() any {
 	if m := s.m(); m != nil {
 		return m.History()
@@ -255,8 +281,10 @@ func (s statusSource) Ack(tabID string, seq float64) {
 		m.Ack(tabID, seq)
 	}
 }
-func (s statusSource) IntentsApplied(string, []string, string) {}
-func (s statusSource) Warn(msg string)                         { agent.Log("warn", "status socket: "+msg) }
+func (s statusSource) IntentsApplied(tabID string, ids []string, device string) {
+	s.c.intents.MarkApplied(tabID, ids, device)
+}
+func (s statusSource) Warn(msg string) { agent.Log("warn", "status socket: "+msg) }
 
 // routes are the core's: the two sockets (slice "core") and the internal routes the old runtime calls while it still
 // runs the timeline, agent start and the rest.

@@ -118,3 +118,17 @@ func verifyHS256(secret []byte, token string, now time.Time) (map[string]any, er
 	}
 	return payload, nil
 }
+
+// SessionExpiry is the expiry (epoch seconds) of a valid page session token; false for any other token or one without
+// an expiry.
+func SessionExpiry(secret []byte, token string, now time.Time) (float64, bool) {
+	payload, err := verifyHS256(secret, token, now)
+	if err != nil {
+		return 0, false
+	}
+	if _, ok := payload["aud"]; ok {
+		return 0, false
+	}
+	exp, ok := payload["exp"].(float64)
+	return exp, ok
+}
