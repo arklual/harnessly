@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -235,16 +236,37 @@ func main() {
 		APIRefusal:    apiRefusal,
 	}
 	f.Add(ref.c.routes(func(r *http.Request) bool { return sessionOK(r) || old.CLITokenOK(r) }, old.CLITokenOK)...)
-	f.OnSliceChange("core", func(on bool) {
-		if on {
+	// The core runs while its slice is on; its shadow runs while only "core-shadow" is, and gives way to the core.
+	var shadowMu sync.Mutex
+	var shadow *coreShadow
+	currentShadow := func() *coreShadow {
+		shadowMu.Lock()
+		defer shadowMu.Unlock()
+		return shadow
+	}
+	settleCore := func() {
+		shadowMu.Lock()
+		defer shadowMu.Unlock()
+		coreOn, shadowOn := f.SliceOn("core"), f.SliceOn("core-shadow")
+		if coreOn || !shadowOn {
+			if shadow != nil {
+				shadow.stop()
+				shadow = nil
+			}
+		}
+		if coreOn {
 			go ref.c.start()
 		} else {
 			ref.c.stop()
+			if shadowOn && shadow == nil {
+				shadow = ref.c.startShadow(secret, cookieName, cfg.Upstream)
+			}
 		}
-	})
-	if f.SliceOn("core") {
-		go ref.c.start()
 	}
+	f.Add(ref.c.shadowTees(f, currentShadow)...)
+	f.OnSliceChange("core", func(bool) { settleCore() })
+	f.OnSliceChange("core-shadow", func(bool) { settleCore() })
+	settleCore()
 	for _, group := range routeGroups {
 		f.Add(f.AsRoutes(group(d)...)...)
 	}
