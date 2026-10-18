@@ -176,8 +176,8 @@ func (f *Gate) shadow(w http.ResponseWriter, r *http.Request, jr JSONRoute) {
 	start := time.Now()
 	f.proxy.ServeHTTP(tee, r)
 	f.count(r.URL.Path, time.Since(start), false)
-	if tee.status == http.StatusNotModified {
-		return
+	if tee.status == http.StatusNotModified || tee.status == 0 {
+		return // 0: the old runtime wrote nothing (the page gave up waiting, or the runtime dropped the connection)
 	}
 	oldStatus, oldBody := tee.status, tee.body.Bytes()
 	go func() {
