@@ -145,7 +145,7 @@ func main() {
 		Agents: newCoreAgents(coreAgentsConfig{DataDir: cfg.DataDir, Home: home, ConfigFile: configFile,
 			ClaudeDir: env("CLAUDE_CONFIG_DIR", filepath.Join(home, ".claude")), CodexDir: env("CODEX_HOME", filepath.Join(home, ".codex")),
 			DefaultsKey: env("RUNTIME_LAUNCH_DEFAULTS_KEY", "launchDefaults"), Launcher: os.Getenv("RUNTIME_CLAUDE_LAUNCHER"),
-			EditorName: os.Getenv("RUNTIME_PROMPT_EDITOR_NAME"), HumanEditorVar: os.Getenv("RUNTIME_HUMAN_EDITOR_VAR"),
+			EditorScript: promptEditorScript(cfg.DataDir), HumanEditorVar: promptHumanEditorVar(),
 			Old: old, OldAPI: env("RUNTIME_OLD_INTERNAL_API", "/api/internal")})})
 
 	// A page session: the cookie the cluster gateway (or the machine agent) signs with the pair's secret.

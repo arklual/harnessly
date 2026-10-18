@@ -31,9 +31,26 @@ type promptConfig struct {
 	Editor     prompts.EditorConfig
 }
 
+// promptEditorScript is the prompt editor script (RUNTIME_PROMPT_EDITOR); the earlier name-only setting
+// (RUNTIME_PROMPT_EDITOR_NAME, under the data folder's bin/) is still read.
+func promptEditorScript(dataDir string) string {
+	if p := os.Getenv("RUNTIME_PROMPT_EDITOR"); p != "" {
+		return p
+	}
+	if n := os.Getenv("RUNTIME_PROMPT_EDITOR_NAME"); n != "" {
+		return filepath.Join(dataDir, "bin", n)
+	}
+	return ""
+}
+
+// promptHumanEditorVar is RUNTIME_PROMPT_HUMAN_EDITOR_VAR, or the earlier RUNTIME_HUMAN_EDITOR_VAR.
+func promptHumanEditorVar() string {
+	return env("RUNTIME_PROMPT_HUMAN_EDITOR_VAR", os.Getenv("RUNTIME_HUMAN_EDITOR_VAR"))
+}
+
 // promptConfigFromEnv reads the prompt settings: see the README's runtime table.
 func promptConfigFromEnv(dataDir string) promptConfig {
-	script := os.Getenv("RUNTIME_PROMPT_EDITOR")
+	script := promptEditorScript(dataDir)
 	var markers []string
 	for _, p := range append([]string{script}, splitList(os.Getenv("RUNTIME_PROMPT_EDITOR_LEGACY"))...) {
 		if p != "" {
@@ -48,7 +65,7 @@ func promptConfigFromEnv(dataDir string) promptConfig {
 			Script:         script,
 			Markers:        markers,
 			UnkeyedSocket:  env("RUNTIME_PROMPT_HANDOFF_UNKEYED_SOCKET", os.Getenv("RUNTIME_TMUX_LEGACY_SOCKET")),
-			HumanEditorVar: os.Getenv("RUNTIME_PROMPT_HUMAN_EDITOR_VAR"),
+			HumanEditorVar: promptHumanEditorVar(),
 		},
 	}
 }
