@@ -142,6 +142,21 @@ type activity struct {
 	at    *float64
 }
 
+// Forget drops what is remembered of a transcript (its tab is gone), so the cache does not grow with every path ever
+// seen.
+func (r *ActivityReader) Forget(path string) {
+	r.mu.Lock()
+	delete(r.cache, path)
+	r.mu.Unlock()
+}
+
+// Len is the number of transcripts remembered.
+func (r *ActivityReader) Len() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.cache)
+}
+
 // At is the transcript's last conversation time, nil when it has none in its tail or cannot be read.
 func (r *ActivityReader) At(path string) *float64 {
 	if path == "" {
