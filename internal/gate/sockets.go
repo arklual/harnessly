@@ -127,3 +127,6 @@ func (f *Gate) checkSlices() {
 		}
 	}
 }
+
+// SliceOn is whether a slice is switched on now.
+func (f *Gate) SliceOn(slice string) bool { return f.slices.On(slice) }

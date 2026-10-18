@@ -12,11 +12,13 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
 	"harnessly/internal/agent"
 	"harnessly/internal/gate"
+	"harnessly/internal/limits"
 	"harnessly/internal/terminal"
 	"harnessly/internal/tmux"
 )
@@ -48,8 +50,19 @@ func inheritedEnv() []string {
 }
 
 type terminalBridge struct {
-	old *gate.OldRuntime
-	api string
+	old  *gate.OldRuntime
+	api  string
+	core *coreRef // with the core slice on, the Enter clock and the layouts are this process's
+}
+
+// coreRef is set once the core exists (it needs the terminal, which needs this bridge).
+type coreRef struct{ c *core }
+
+func (r *coreRef) running() *core {
+	if r == nil || r.c == nil || r.c.manager() == nil {
+		return nil
+	}
+	return r.c
 }
 
 func (b terminalBridge) ClaimPrompt(id, session, text string) bool {
@@ -64,10 +77,18 @@ func (b terminalBridge) ClaimPrompt(id, session, text string) bool {
 }
 
 func (b terminalBridge) PromptEnter(session string) {
+	if c := b.core.running(); c != nil {
+		c.clock.note(session)
+		return
+	}
 	go b.old.Post(b.api+"/terminal/enter", map[string]string{"session": session}, nil)
 }
 
 func (b terminalBridge) ReconcileCwd(session string) {
+	if c := b.core.running(); c != nil {
+		_ = c.store.ReconcileTabCwd(session)
+		return
+	}
 	b.old.Post(b.api+"/terminal/reconcile-cwd", map[string]string{"session": session}, nil)
 }
 
@@ -103,9 +124,14 @@ func main() {
 		Nice:       tmux.ParseNiceness(nice, niceSet),
 		Home:       home,
 	})
+	ref := &coreRef{}
 	terms := terminal.New(terminal.Config{
-		Tmux: tm, Bridge: terminalBridge{old: old, api: env("RUNTIME_OLD_INTERNAL_API", "/api/internal")}, Home: home, Env: inheritedEnv(),
+		Tmux: tm, Bridge: terminalBridge{old: old, api: env("RUNTIME_OLD_INTERNAL_API", "/api/internal"), core: ref}, Home: home, Env: inheritedEnv(),
 	})
+	tmuxNames = tm
+	ref.c = newCore(coreConfig{DataDir: cfg.DataDir, Home: home, Tmux: tm, Term: terms, Old: old, OldAPI: env("RUNTIME_OLD_INTERNAL_API", "/api/internal"),
+		MetaKey: os.Getenv("RUNTIME_TAB_META_KEY"), AgentHeader: os.Getenv("RUNTIME_AGENT_TOKEN_HEADER"),
+		CodexbarBin: os.Getenv("RUNTIME_CODEXBAR_BIN"), CodexHome: limits.CodexHome(os.Getenv("CODEX_HOME"), home)})
 
 	// A page session: the cookie the cluster gateway (or the machine agent) signs with the pair's secret.
 	session := func(next http.HandlerFunc) http.HandlerFunc {
@@ -209,6 +235,38 @@ func main() {
 		SessionOK:     sessionOK,
 		APIRefusal:    apiRefusal,
 	}
+	f.Add(ref.c.routes(func(r *http.Request) bool { return sessionOK(r) || old.CLITokenOK(r) }, old.CLITokenOK)...)
+	// The core runs while its slice is on; its shadow runs while only "core-shadow" is, and gives way to the core.
+	var shadowMu sync.Mutex
+	var shadow *coreShadow
+	currentShadow := func() *coreShadow {
+		shadowMu.Lock()
+		defer shadowMu.Unlock()
+		return shadow
+	}
+	settleCore := func() {
+		shadowMu.Lock()
+		defer shadowMu.Unlock()
+		coreOn, shadowOn := f.SliceOn("core"), f.SliceOn("core-shadow")
+		if coreOn || !shadowOn {
+			if shadow != nil {
+				shadow.stop()
+				shadow = nil
+			}
+		}
+		if coreOn {
+			go ref.c.start()
+		} else {
+			ref.c.stop()
+			if shadowOn && shadow == nil {
+				shadow = ref.c.startShadow(secret, cookieName, cfg.Upstream)
+			}
+		}
+	}
+	f.Add(ref.c.shadowTees(f, currentShadow)...)
+	f.OnSliceChange("core", func(bool) { settleCore() })
+	f.OnSliceChange("core-shadow", func(bool) { settleCore() })
+	settleCore()
 	for _, group := range routeGroups {
 		f.Add(f.AsRoutes(group(d)...)...)
 	}

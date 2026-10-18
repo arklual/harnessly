@@ -401,7 +401,7 @@ func (m *Manager) ApplyHookMeta(providerID, session string, meta HookMeta) (tabI
 	if meta.AgentSummary != nil && !optEq(e.AgentSummary, *meta.AgentSummary) {
 		e.AgentSummary, changed = *meta.AgentSummary, true
 	}
-	if meta.PermissionRequest != nil {
+	if meta.PermissionRequest != nil && (!e.PermissionRequest.Has() || string(*e.PermissionRequest.Val) != string(*meta.PermissionRequest)) {
 		e.PermissionRequest, changed = Some(*meta.PermissionRequest), true
 	}
 	if changed {
@@ -627,3 +627,15 @@ func (m *Manager) recoverEntrySession(tabID string) bool {
 
 // RecoverSession is recoverEntrySession for the queue.
 func (m *Manager) RecoverSession(tabID string) bool { return m.recoverEntrySession(tabID) }
+
+// AckCurrent acknowledges the tab's current question, whatever its number (the shadow mirrors the person's answer).
+func (m *Manager) AckCurrent(tabID string) {
+	m.mu.Lock()
+	e := m.tabs[tabID]
+	seq := 0
+	if e != nil {
+		seq = e.lastEventSeq()
+	}
+	m.mu.Unlock()
+	m.Ack(tabID, float64(seq))
+}

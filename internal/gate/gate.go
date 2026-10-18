@@ -303,3 +303,10 @@ func (f *Gate) LogCounts() {
 }
 
 func round1(v float64) float64 { return float64(int(v*10+0.5)) / 10 }
+
+// Proxy hands a request to the old runtime as the gate does for paths it does not answer.
+func (f *Gate) Proxy(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+	f.proxy.ServeHTTP(w, r)
+	f.count(r.URL.Path, time.Since(start), false)
+}
