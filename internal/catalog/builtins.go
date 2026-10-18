@@ -1,5 +1,10 @@
 package catalog
 
+import (
+	"slices"
+	"strings"
+)
+
 const terminalOnly = "Работает только в терминале: интерфейс команды не переносится в веб"
 
 const (
@@ -125,3 +130,26 @@ var codexBuiltins = append([]builtin{
 	{"setup-default-sandbox", "Настроить песочницу"},
 	{"sandbox-add-read-dir", "Разрешить песочнице читать папку"},
 })...)
+
+// IsCommandName says whether a slash command may have this name.
+func IsCommandName(name string) bool { return commandName.MatchString(name) }
+
+// Builtin is the curated built-in of an agent CLI ("claude" or "codex") behind a name or one of its aliases, compared in
+// lower case. False for anything else — skills, plugins, typos — which the CLI gets typed as is.
+func Builtin(provider, name string) (Item, bool) {
+	rows := claudeBuiltins
+	switch provider {
+	case "claude":
+	case "codex":
+		rows = codexBuiltins
+	default:
+		return Item{}, false
+	}
+	wanted := strings.ToLower(name)
+	for _, row := range rows {
+		if row.name == wanted || slices.Contains(row.aliases, wanted) {
+			return builtinItem(row), true
+		}
+	}
+	return Item{}, false
+}
