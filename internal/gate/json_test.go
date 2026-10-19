@@ -29,6 +29,15 @@ func TestSameAnswer(t *testing.T) {
 		"machines.*.limits.*.fiveHour.forecast"); ok {
 		t.Fatal("the rest is compared")
 	}
+	if ok, _ := sameAnswer(200, []byte(`{"c":{"at":1,"n":2},"l":null}`), 200, []byte(`{"c":{"at":5,"n":2},"l":null}`), "c.at"); !ok {
+		t.Fatal("a nested volatile field is compared by presence")
+	}
+	if ok, _ := sameAnswer(200, []byte(`{"c":{"at":1,"n":2}}`), 200, []byte(`{"c":{"at":1,"n":3}}`), "c.at"); ok {
+		t.Fatal("the rest of a nested object is compared")
+	}
+	if ok, _ := sameAnswer(200, []byte(`{"c":null}`), 200, []byte(`{"c":null}`), "c.at"); !ok {
+		t.Fatal("a nested volatile field under null")
+	}
 	if ok, _ := sameAnswer(500, []byte("Internal Server Error"), 500, encode(Raw{ContentType: "text/plain", Body: []byte("Internal Server Error")})); !ok {
 		t.Fatal("raw bodies compare as bytes")
 	}

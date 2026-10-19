@@ -67,6 +67,17 @@ func machineSliceRoutes(d deps, listen, upstream string, sender *push.Sender, ho
 		ReleaseFile: releaseFile,
 		Activity:    usage.Activity,
 	})
+	// The economics of a conversation shows its provider's limits as the snapshot has them.
+	providerLimits = func(provider string) any {
+		l := snapshot.Limits(float64(time.Now().UnixMilli()) / 1000)
+		switch provider {
+		case "claude":
+			return l.Claude
+		case "codex":
+			return l.Codex
+		}
+		return nil
+	}
 	hidden := map[int]bool{}
 	for _, p := range splitList(os.Getenv("RUNTIME_RESERVED_PORTS")) {
 		if n, err := strconv.Atoi(p); err == nil && n > 0 {

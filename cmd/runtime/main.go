@@ -154,7 +154,8 @@ func main() {
 			Port: listenPort(cfg.Listen), MCP: codex.MCP{Server: env("RUNTIME_MCP_SERVER", "harnessly"), TokenEnv: os.Getenv("RUNTIME_MCP_TOKEN_ENV")},
 			MCPPath: env("RUNTIME_MCP_PATH", "/api/cli/preview/mcp"), ScriptDataDirs: splitList(os.Getenv("RUNTIME_SCRIPT_DATA_DIRS")),
 			TokenHeaders: old.TokenHeaders}),
-		Launch: launchConfigFromEnv(home, cfg.DataDir)})
+		Launch:   launchConfigFromEnv(home, cfg.DataDir),
+		Timeline: timelineConfigFromEnv(cfg.DataDir)})
 
 	// A page session: the cookie the cluster gateway (or the machine agent) signs with the pair's secret.
 	session := func(next http.HandlerFunc) http.HandlerFunc {
@@ -239,6 +240,7 @@ func main() {
 	}
 	// With the launch slice on the core starts and resumes agents itself; off, the old runtime still does.
 	ref.c.agents.launchOn = func() bool { return f.SliceOn("launch") }
+	ref.c.sliceOn = f.SliceOn
 	// Like the previous runtime's API, every request a Go route answers re-signs a session past half its age.
 	f.RefreshSessions(gate.SessionRefresh{Secret: secret, Cookie: cookieName, MaxAge: sessionMaxAge,
 		Skip: openOrToken(cliTokenFirst(cfg.DataDir, old.TokenHeaders))})
@@ -268,7 +270,16 @@ func main() {
 	f.Add(ref.c.promptRoutes(sessionOK, apiRefusal)...)
 	f.Add(ref.c.launchRoutes(f, d, machineAgent(secret, cookieName))...)
 	f.Add(ref.c.layoutRoutes(f, d)...)
+	f.Add(ref.c.checkpointRoutes(f, d)...)
 	f.Add(ref.c.hookRoutes(cliTokenFirst(cfg.DataDir, old.TokenHeaders), apiRefusal)...)
+	f.Add(ref.c.timelineSocketRoutes(sessionOK)...)
+	f.Add(ref.c.timelineRoutes(f, d)...)
+	// The timeline's sockets close when its slice switches off; the cluster's proxy opens them again, on the old runtime.
+	f.OnSliceChange("timeline", func(on bool) {
+		if !on {
+			ref.c.timeline.Shutdown()
+		}
+	})
 	// The core runs while its slice is on; its shadow runs while only "core-shadow" is, and gives way to the core.
 	var shadowMu sync.Mutex
 	var shadow *coreShadow
@@ -288,7 +299,13 @@ func main() {
 			}
 		}
 		if coreOn {
-			go ref.c.start()
+			go func() {
+				ref.c.start()
+				// The timeline was switched on before the core it needs: the old runtime's sockets move here now.
+				if f.SliceOn("timeline") {
+					f.CloseProxied("timeline")
+				}
+			}()
 		} else {
 			ref.c.stop()
 			if shadowOn && shadow == nil {
@@ -315,6 +332,7 @@ func main() {
 	// The machine agent's status and sync relays move to the core slice whole: sockets the old runtime holds are closed
 	// when it switches on, and the agent dials again.
 	f.HandOverSockets("core", "/api/status", "/api/sync")
+	f.HandOverSockets("timeline", "/api/timeline")
 	srv := &http.Server{Handler: f, ReadHeaderTimeout: 10 * time.Second, ConnContext: gate.ConnContext}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()

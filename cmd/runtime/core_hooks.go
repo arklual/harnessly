@@ -106,10 +106,14 @@ func (k keeperRef) SynthesizeEvent(session, event string) {
 	}
 }
 
-// oldCodexSink hands the session a Codex SessionStart names to the old runtime's timeline.
-type oldCodexSink struct{ c *core }
+// codexSink hands the session a Codex SessionStart names to whichever runtime holds the timeline.
+type codexSink struct{ c *core }
 
-func (s oldCodexSink) CodexSession(session string, info agents.SessionInfo, clear bool) {
+func (s codexSink) CodexSession(session string, info agents.SessionInfo, clear bool) {
+	if s.c.timelineOn() {
+		s.c.timeline.CodexSessionInfo(session, info)
+		return
+	}
 	s.c.oldPost("codex-session", map[string]any{"tmuxSession": session, "sessionInfo": info, "clearSession": clear})
 }
 
@@ -178,7 +182,7 @@ func (c *core) newHookAPI() *coreapi.Config {
 	return &coreapi.Config{
 		Keeper:        keeperRef{c},
 		Access:        c.access,
-		CodexSessions: oldCodexSink{c},
+		CodexSessions: codexSink{c},
 		Tabs:          c,
 		Panes:         c.cfg.Tmux,
 		Agents:        c.resumeAgents(),

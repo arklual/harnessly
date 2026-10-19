@@ -32,6 +32,7 @@ import (
 	"harnessly/internal/state"
 	"harnessly/internal/status"
 	"harnessly/internal/terminal"
+	"harnessly/internal/timeline"
 	"harnessly/internal/tmux"
 	"harnessly/internal/vault"
 )
@@ -55,7 +56,8 @@ type coreConfig struct {
 	Agents *coreAgents
 	Launch launchConfig
 	// Push is the process's web push sender and subscription store, shared with the machines slice's push routes.
-	Push *push.Sender
+	Push     *push.Sender
+	Timeline timelineConfig
 }
 
 type syncBroadcaster struct{ s *sockets.SyncServer }
@@ -101,6 +103,10 @@ type core struct {
 	push *push.Sender
 	// resumeAtStart: the core was on when the process started (set once in main).
 	resumeAtStart atomic.Bool
+	// sliceOn tells whether a slice is switched on (the gate's; set once in main).
+	sliceOn func(slice string) bool
+	// timeline holds the conversation sockets of the timeline slice.
+	timeline *timeline.Server
 
 	mu      sync.Mutex
 	m       *status.Manager
@@ -122,6 +128,7 @@ func newCore(cfg coreConfig) *core {
 	c.vault = vault.NewBridge(publish, c.sync.Hub.Count)
 	c.agents = cfg.Agents
 	c.newLauncher()
+	c.timeline = c.newTimeline(cfg.Timeline)
 	c.push = newPusher(cfg.DataDir, cfg.Push, cfg.Hooks)
 	c.api = c.newHookAPI()
 	c.intents = paneintents.New(filepath.Join(cfg.DataDir, "pane-intents.json"), nil, true)
@@ -207,7 +214,7 @@ func (c *core) start() {
 			ms, ok := svc.EnterClock().Take(session)
 			return float64(ms), ok
 		},
-		TurnEnd: func(tabID, cwd string) { c.oldPost("turn-end", map[string]string{"tabId": tabID, "cwd": cwd}) },
+		TurnEnd: c.turnEnd,
 		Mismatch: func(x status.Mismatch) {
 			nullable := func(s string) any {
 				if s == "" {
@@ -266,6 +273,7 @@ func (c *core) stop() {
 	if cancel != nil {
 		cancel()
 		c.sync.Hub.Shutdown()
+		c.timeline.Shutdown()
 		agent.Log("info", "core stopped")
 	}
 }
