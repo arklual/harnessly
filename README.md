@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.svg" width="160" alt="harnessly"></p>
+
 # harnessly
 
 The open core of a workspace where people and coding agents (Claude Code, Codex) work side by side: terminals,
