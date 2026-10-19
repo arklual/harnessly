@@ -205,3 +205,14 @@ These apply when `RUNTIME_GATE_UPSTREAM` is empty and the runtime does the start
 | `RUNTIME_TELEMETRY_URL`, `RUNTIME_TELEMETRY_KEY` | a PostHog-compatible batch endpoint and project key a released runtime reports corrected tab states to (unset: logged only) |
 | `RUNTIME_TELEMETRY_PROPERTIES`, `RUNTIME_TELEMETRY_ANONYMOUS_ID`, `RUNTIME_TELEMETRY_MISMATCH_EVENT` | the properties every event starts with (a JSON object), who the events are about without an owner e-mail (default `runtime`), the event's name (default `platform_status_mismatch`) |
 | `RUNTIME_PLUGIN_RELOAD_MARK` | the plugin reconciler's mark file (`{"plugins": ms, "skills": ms}`); unset: no reloads |
+
+### Web page
+
+The browser page in `web/` (see the [README](../README.md#the-web-page)). A standalone runtime serves it at
+`RUNTIME_APP_BASE_PATH` (default `/agents`; `/` redirects there) and fills that base and the API prefixes into the page;
+in front of the previous runtime the pages are someone else's and the gate leaves those paths alone.
+
+| Variable | Meaning |
+| --- | --- |
+| `RUNTIME_WEB` | `on` serves the page in front of the previous runtime too, `off` never; unset: standalone only |
+| `RUNTIME_WEB_DIR` | a built page (`web/dist`) to serve instead of the one compiled in (`-tags webui`); without either there is no page |

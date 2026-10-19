@@ -377,6 +377,9 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	f.Add(f.AsRoutes(stateRoutes(d, settingsStore, ref.c.agents.ValidateLaunch)...)...)
 	f.Add(f.AsRoutes(ref.c.stateCoreRoutes(d)...)...)
 	f.Add(unshadowed(f, append(automationRoutes(d, settingsStore), ref.c.browserTabRoutes(d)...))...)
+	if w := webConfigFromEnv(cfg.Standalone()); w != nil {
+		f.Add(gate.Route{Match: w.matches, Handler: w.handler()})
+	}
 	// Last: what no route above took and the previous runtime had no route for either.
 	f.Add(fallbackRoute(d))
 	// The machine agent's status and sync relays move to the core slice whole: sockets the old runtime holds are closed
