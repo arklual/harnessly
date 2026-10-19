@@ -114,6 +114,14 @@ func designRoutes(d deps) []gate.JSONRoute {
 // runtime ran it from its start.
 func startDesign(f *gate.Gate, d deps) {
 	a := designAPI(d)
+	// The preview's component lookup leaves the library server alone: this process's once it runs, else the port the
+	// old runtime's takes.
+	designLibraryPort = func() int {
+		if p := a.L.ServerPort(); p > 0 {
+			return p
+		}
+		return a.L.Config().Port
+	}
 	settle := func(on bool) {
 		if on {
 			a.L.StartBackground()
