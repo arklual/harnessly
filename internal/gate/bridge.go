@@ -29,8 +29,12 @@ func (o *OldRuntime) token() string {
 	return strings.TrimSpace(string(raw))
 }
 
-// Post sends body to path and decodes a JSON answer into out (if given). False when the call did not succeed.
+// Post sends body to path and decodes a JSON answer into out (if given). False when the call did not succeed, and at
+// once without an old runtime (a standalone gate).
 func (o *OldRuntime) Post(path string, body, out any) bool {
+	if o == nil || o.Upstream == "" {
+		return false
+	}
 	raw, _ := json.Marshal(body)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
