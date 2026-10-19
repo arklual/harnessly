@@ -119,6 +119,13 @@ func verifyHS256(secret []byte, token string, now time.Time) (map[string]any, er
 	return payload, nil
 }
 
+// VerifiedPayload is the payload of any token signed with the pair's secret and valid now, audience or not (what the
+// previous runtime's verifySessionToken returned); false otherwise.
+func VerifiedPayload(secret []byte, token string, now time.Time) (map[string]any, bool) {
+	payload, err := verifyHS256(secret, token, now)
+	return payload, err == nil
+}
+
 // SessionExpiry is the expiry (epoch seconds) of a valid page session token; false for any other token or one without
 // an expiry.
 func SessionExpiry(secret []byte, token string, now time.Time) (float64, bool) {

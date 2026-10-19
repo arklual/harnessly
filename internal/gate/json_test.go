@@ -43,6 +43,27 @@ func TestSameAnswer(t *testing.T) {
 	}
 }
 
+func TestSameShapeAnswer(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		same bool
+	}{
+		{`{"state":"running","n":1,"list":[{"x":1}]}`, `{"n":2,"state":"success","list":[{"x":3},{"x":4}]}`, true},
+		{`{"assignee":null,"title":"a"}`, `{"assignee":{"name":"b"},"title":"c"}`, true},
+		{`{"title":"a"}`, `{"title":"a","extra":1}`, false},
+		{`{"title":"a"}`, `{"title":1}`, false},
+		{`{"list":[{"x":1}]}`, `{"list":[{"y":1}]}`, false},
+		{`{"list":[]}`, `{"list":{}}`, false},
+	} {
+		if ok, why := sameShapeAnswer(200, []byte(c.a), 200, []byte(c.b)); ok != c.same {
+			t.Errorf("%s vs %s: %v %s", c.a, c.b, ok, why)
+		}
+	}
+	if ok, _ := sameShapeAnswer(200, []byte(`{}`), 404, []byte(`{}`)); ok {
+		t.Error("the status is compared")
+	}
+}
+
 func TestWriteRaw(t *testing.T) {
 	w := httptest.NewRecorder()
 	writeJSON(w, 500, Raw{ContentType: "text/plain", Body: []byte("Internal Server Error")}, nil)

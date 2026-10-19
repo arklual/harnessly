@@ -27,6 +27,9 @@ type JSONRoute struct {
 	// answers have them. A name is a top-level field, or a dotted path into the answer where "*" stands for every key
 	// of an object or every element of an array ("machines.*.uptimeSec").
 	Volatile []string
+	// Shape: the answer carries data of an external service that may change between the two reads (a pipeline that
+	// finished, an issue moved on); the shadow compares the status and the answer's structure, not its values.
+	Shape bool
 }
 
 // Raw is an answer that is not JSON: its bytes as they are, with their content type.
@@ -187,6 +190,9 @@ func (f *Gate) shadow(w http.ResponseWriter, r *http.Request, jr JSONRoute) {
 		status, v, _ := jr.Compute(r)
 		newBody := encode(v)
 		same, why := sameAnswer(oldStatus, oldBody, status, newBody, jr.Volatile...)
+		if jr.Shape {
+			same, why = sameShapeAnswer(oldStatus, oldBody, status, newBody)
+		}
 		f.shadows.note(jr.Slice, same)
 		if !same {
 			agent.Log("warn", "shadow answer differs", agent.F{K: "slice", V: jr.Slice}, agent.F{K: "path", V: r.URL.RequestURI()},
@@ -232,6 +238,57 @@ func clip(b []byte) string {
 		return string(b[:600]) + "…"
 	}
 	return string(b)
+}
+
+// sameShapeAnswer compares the status and the structure: the same keys in every object, values of the same kind; a
+// null stands for any value, and arrays may differ in length (their common elements are compared).
+func sameShapeAnswer(oldStatus int, oldBody []byte, status int, body []byte) (bool, string) {
+	if oldStatus != status {
+		return false, fmt.Sprintf("status %d vs %d", oldStatus, status)
+	}
+	var a, b any
+	if json.Unmarshal(oldBody, &a) != nil || json.Unmarshal(body, &b) != nil {
+		if bytes.Equal(bytes.TrimSpace(oldBody), bytes.TrimSpace(body)) {
+			return true, ""
+		}
+		return false, "body"
+	}
+	if !sameShape(a, b) {
+		return false, "shape"
+	}
+	return true, ""
+}
+
+func sameShape(a, b any) bool {
+	if a == nil || b == nil {
+		return true
+	}
+	switch x := a.(type) {
+	case map[string]any:
+		y, ok := b.(map[string]any)
+		if !ok || len(x) != len(y) {
+			return false
+		}
+		for k, v := range x {
+			w, ok := y[k]
+			if !ok || !sameShape(v, w) {
+				return false
+			}
+		}
+		return true
+	case []any:
+		y, ok := b.([]any)
+		if !ok {
+			return false
+		}
+		for i := 0; i < len(x) && i < len(y); i++ {
+			if !sameShape(x[i], y[i]) {
+				return false
+			}
+		}
+		return true
+	}
+	return reflect.TypeOf(a) == reflect.TypeOf(b)
 }
 
 // sameAnswer compares as data: JSON without key order, numbers as numbers; volatile top-level fields only by presence.
