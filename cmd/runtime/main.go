@@ -327,6 +327,7 @@ func main() {
 	f.OnSliceChange("core-shadow", func(bool) { settleCore() })
 	settleCore()
 	f.Add(f.AsRoutes(machineSliceRoutes(d, cfg.Listen, cfg.Upstream, pusher, hooks)...)...)
+	f.Add(voiceRoutes(d)...)
 	for _, group := range routeGroups {
 		f.Add(f.AsRoutes(group(d)...)...)
 	}
@@ -341,6 +342,7 @@ func main() {
 	// when it switches on, and the agent dials again.
 	f.HandOverSockets("core", "/api/status", "/api/sync")
 	f.HandOverSockets("timeline", "/api/timeline")
+	f.HandOverSockets("voice", "/api/voice")
 	srv := &http.Server{Handler: f, ReadHeaderTimeout: 10 * time.Second, ConnContext: gate.ConnContext}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()

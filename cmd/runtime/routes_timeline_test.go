@@ -65,13 +65,18 @@ func TestTimelineRoutesAnswerWhileTheCoreRuns(t *testing.T) {
 		}
 		return false
 	}
-	if matched("POST", "/api/status/statusline") || matched("GET", platformAPI+"/subagents") {
+	if matched("POST", "/api/status/statusline") || matched("GET", platformAPI+"/subagents") || matched("GET", platformAPI+"/subagents/a1") ||
+		matched("GET", "/api/timeline/entries?jsonlPath=x&beforeByte=1") {
 		t.Fatal("a timeline route matched with the core off")
 	}
 	c.start()
 	defer c.stop()
-	if !matched("POST", "/agents/api/status/statusline/") || !matched("GET", platformAPI+"/subagents") {
+	if !matched("POST", "/agents/api/status/statusline/") || !matched("GET", platformAPI+"/subagents") || !matched("GET", "/agents"+platformAPI+"/subagents/a1/") ||
+		!matched("GET", "/api/timeline/entries?jsonlPath=x&beforeByte=1") {
 		t.Fatal("the timeline routes do not match with the core running")
+	}
+	if matched("GET", platformAPI+"/subagents/a1/more") || matched("GET", "/api/timeline/entries?beforeByte=1&beforeByte=2") {
+		t.Fatal("a timeline route matched what the old runtime answers")
 	}
 	savedLimits := providerLimits // set by the machines routes when another test built them
 	providerLimits = nil
@@ -117,5 +122,15 @@ func TestTimelineRoutesAnswerWhileTheCoreRuns(t *testing.T) {
 	_ = os.MkdirAll(projects, 0o755)
 	if code, body := get(platformAPI + "/subagents?jsonlPath=" + filepath.Join(projects, sid+".jsonl")); code != 200 || body != `{"subagents":[],"supported":true}` {
 		t.Fatalf("subagents %d %s", code, body)
+	}
+	session := filepath.Join(projects, sid+".jsonl")
+	_ = os.MkdirAll(filepath.Join(projects, sid, "subagents"), 0o755)
+	_ = os.WriteFile(filepath.Join(projects, sid, "subagents", "agent-a1.jsonl"), []byte(`{"type":"summary","summary":"S"}`+"\n"), 0o644)
+	if code, body := get(platformAPI + "/subagents/a1?jsonlPath=" + session); code != 200 || body != `{"entries":[]}` {
+		t.Fatalf("subagent %d %s", code, body)
+	}
+	_ = os.WriteFile(session, []byte(`{"type":"summary","summary":"S"}`+"\n"), 0o644)
+	if code, body := get("/api/timeline/entries?beforeByte=33&jsonlPath=" + session); code != 200 || body != `{"entries":[],"startByteOffset":0,"hasMore":false,"replaceEntries":false}` {
+		t.Fatalf("entries %d %s", code, body)
 	}
 }

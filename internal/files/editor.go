@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"unicode/utf8"
 
@@ -178,12 +179,28 @@ func ReadProjectFile(root, relative string) (Object, *EditorError) {
 	if err != nil {
 		return nil, editorFail(err)
 	}
-	fd, err := syscall.Open(target, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
+	f, err := openNoFollow(target, syscall.O_RDONLY)
 	if err != nil {
-		return nil, editorFail(&os.PathError{Op: "open", Path: target, Err: err})
+		return nil, editorFail(err)
 	}
-	f := os.NewFile(uintptr(fd), target)
 	defer f.Close()
+	data, ee := readBounded(f)
+	if ee != nil {
+		return nil, ee
+	}
+	return Object{{"path", relative}, {"content", string(data)}, {"revision", revisionOf(realRoot, target, data)}, {"bytes", len(data)}}, nil
+}
+
+func openNoFollow(target string, mode int) (*os.File, error) {
+	fd, err := syscall.Open(target, mode|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, &os.PathError{Op: "open", Path: target, Err: err}
+	}
+	return os.NewFile(uintptr(fd), target), nil
+}
+
+// readBounded is an open file's text: a regular file of at most 1 MB, without NUL bytes, in UTF-8.
+func readBounded(f *os.File) ([]byte, *EditorError) {
 	st, err := f.Stat()
 	if err != nil {
 		return nil, editorFail(err)
@@ -207,19 +224,108 @@ func ReadProjectFile(root, relative string) (Object, *EditorError) {
 		}
 	}
 	data := buf[:n]
+	if ee := checkText(data); ee != nil {
+		return nil, ee
+	}
+	return data, nil
+}
+
+func checkText(data []byte) *EditorError {
 	switch {
 	case len(data) > editorMaxBytes:
-		return nil, errTooLarge
+		return errTooLarge
 	case bytes.IndexByte(data, 0) >= 0:
-		return nil, errNotText
+		return errNotText
 	case !utf8.Valid(data):
-		return nil, errNotUTF8
+		return errNotUTF8
 	}
+	return nil
+}
+
+func revisionOf(realRoot, target string, data []byte) string {
 	h := sha256.New()
 	h.Write([]byte(realRoot))
 	h.Write([]byte{0})
 	h.Write([]byte(target))
 	h.Write([]byte{0})
 	h.Write(data)
-	return Object{{"path", relative}, {"content", string(data)}, {"revision", hex.EncodeToString(h.Sum(nil))}, {"bytes", len(data)}}, nil
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+var (
+	errChanged     = &EditorError{409, "Файл изменился после открытия. Скопируйте свои правки и загрузите актуальную версию."}
+	errUnsupported = &EditorError{415, "Текст содержит неподдерживаемые символы."}
+	writeLocks     = keyedLocks{held: map[string]*keyedLock{}}
+)
+
+// keyedLocks serialize saves of one file, so two pages cannot both save over the same revision; a file's lock is
+// dropped once nobody holds or waits for it.
+type keyedLocks struct {
+	mu   sync.Mutex
+	held map[string]*keyedLock
+}
+
+type keyedLock struct {
+	sync.Mutex
+	users int
+}
+
+func (k *keyedLocks) lock(key string) func() {
+	k.mu.Lock()
+	l := k.held[key]
+	if l == nil {
+		l = &keyedLock{}
+		k.held[key] = l
+	}
+	l.users++
+	k.mu.Unlock()
+	l.Lock()
+	return func() {
+		l.Unlock()
+		k.mu.Lock()
+		if l.users--; l.users == 0 {
+			delete(k.held, key)
+		}
+		k.mu.Unlock()
+	}
+}
+
+// WriteProjectFile saves a file of a tab's project over the revision the page opened, through the descriptor it
+// checked: no truncation on open, no final link followed. loneSurrogate says the text held a lone UTF-16 surrogate,
+// which the previous runtime could not write back as it came.
+func WriteProjectFile(root, relative, content, revision string, loneSurrogate bool) (Object, *EditorError) {
+	realRoot, target, err := resolveInProject(root, relative)
+	if err != nil {
+		return nil, editorFail(err)
+	}
+	data := []byte(content)
+	if ee := checkText(data); ee != nil {
+		return nil, ee
+	}
+	if loneSurrogate {
+		return nil, errUnsupported
+	}
+	defer writeLocks.lock(target)()
+	f, err := openNoFollow(target, syscall.O_RDWR)
+	if err != nil {
+		return nil, editorFail(err)
+	}
+	defer f.Close()
+	current, ee := readBounded(f)
+	if ee != nil {
+		return nil, ee
+	}
+	if revisionOf(realRoot, target, current) != revision {
+		return nil, errChanged
+	}
+	if _, err := f.WriteAt(data, 0); err != nil {
+		return nil, editorFail(err)
+	}
+	if err := f.Truncate(int64(len(data))); err != nil {
+		return nil, editorFail(err)
+	}
+	if err := f.Sync(); err != nil {
+		return nil, editorFail(err)
+	}
+	return Object{{"path", relative}, {"content", content}, {"revision", revisionOf(realRoot, target, data)}, {"bytes", len(data)}}, nil
 }

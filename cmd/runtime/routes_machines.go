@@ -93,6 +93,22 @@ func machineSliceRoutes(d deps, listen, upstream string, sender *push.Sender, ho
 	uid := os.Getuid()
 	ports := &machines.OwnedPorts{UID: uid, Hidden: hidden, Probe: machines.ProbeHTTP, OwnerOf: procOwner}
 	self := os.Getpid()
+	panePIDs := func() []int {
+		var pids []int
+		for _, p := range d.Tmux.AllPanes() {
+			if p.PID > 0 {
+				pids = append(pids, p.PID)
+			}
+		}
+		return pids
+	}
+	// The previous runtime (whoever listens on its port) and this process: theirs are the platform's processes.
+	runtimePIDs := func() []int {
+		if pid := ports.ListenerPID(upstreamPort); pid > 0 && pid != self {
+			return []int{pid, self}
+		}
+		return []int{self}
+	}
 	load := machines.NewLoadMonitor(machines.LoadDeps{
 		UID:         uid,
 		Cores:       runtime.NumCPU(),
@@ -100,25 +116,11 @@ func machineSliceRoutes(d deps, listen, upstream string, sender *push.Sender, ho
 		ReleaseRoot: os.Getenv("RUNTIME_RELEASE_ROOT"),
 		OwnerOf:     procOwner,
 		ListPorts:   ports.List,
-		PanePIDs: func() []int {
-			var pids []int
-			for _, p := range d.Tmux.AllPanes() {
-				if p.PID > 0 {
-					pids = append(pids, p.PID)
-				}
-			}
-			return pids
-		},
-		// The previous runtime (whoever listens on its port) and this process: theirs are the platform's processes.
-		RuntimePIDs: func() []int {
-			if pid := ports.ListenerPID(upstreamPort); pid > 0 && pid != self {
-				return []int{pid, self}
-			}
-			return []int{self}
-		},
+		PanePIDs:    panePIDs,
+		RuntimePIDs: runtimePIDs,
 	})
 	appName := os.Getenv("RUNTIME_APP_NAME")
-	return machines.Routes(machines.Config{
+	return append(machines.Routes(machines.Config{
 		PlatformAPI: platformAPI,
 		DataDir:     d.DataDir,
 		SessionOK:   d.SessionOK,
@@ -137,7 +139,7 @@ func machineSliceRoutes(d deps, listen, upstream string, sender *push.Sender, ho
 		},
 		ManifestFile: os.Getenv("RUNTIME_MANIFEST_FILE"),
 		Log:          machinesLog,
-	})
+	}), stopRoute(d, newStopper(load, runtimePIDs, panePIDs)))
 }
 
 func machinesLog(level, msg string, kv ...any) {

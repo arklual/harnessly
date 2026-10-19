@@ -446,6 +446,19 @@ func TestServeUploadAndPreviewBodies(t *testing.T) {
 	if w := get(up("w", "t"), ""); w.Code != 415 {
 		t.Fatal(w.Code)
 	}
+	outside := t.TempDir()
+	write(t, filepath.Join(outside, "secret.mp3"), "secret")
+	_ = os.Symlink(filepath.Join(outside, "secret.mp3"), filepath.Join(dir, "w", "t", "out.mp3"))
+	_ = os.Symlink(outside, filepath.Join(dir, "w", "linked"))
+	_ = os.Symlink("a.mp3", filepath.Join(dir, "w", "t", "in.mp3"))
+	for _, segs := range [][]string{{"w", "t", "out.mp3"}, {"w", "linked", "secret.mp3"}} {
+		if w := get(up(segs...), ""); w.Code != 403 || w.Body.String() != `{"error":"Path not allowed"}` {
+			t.Fatalf("%v: %d %s", segs, w.Code, w.Body)
+		}
+	}
+	if w := get(up("w", "t", "in.mp3"), ""); w.Code != 200 || w.Body.String() != "0123456789" {
+		t.Fatalf("a link inside: %d", w.Code)
+	}
 
 	tmp, _ := filepath.EvalSymlinks(t.TempDir())
 	write(t, filepath.Join(tmp, "p.html"), "<b>x</b>")

@@ -144,6 +144,21 @@ const files = [
     { type: 'user', timestamp: '2026-10-17T20:00:00.000Z', message: { content: 'same start as h8' } },
   ]) },
   { path: `${SUB}/agent-i9.meta.json`, mtime: sec - 30, content: JSON.stringify({ description: 42, agentType: ['x', null], toolUseId: { id: 1 } }) },
+  { path: `${SUB}/agent-j10.jsonl`, mtime: sec - 30, content: j([
+    { type: 'user', isSidechain: true, uuid: 'u1', parentUuid: null, sessionId: 's', timestamp: '2026-10-17T20:00:00.000Z', message: { role: 'user', content: 'Count the files' } },
+    { type: 'assistant', isSidechain: true, uuid: 'u2', parentUuid: 'u1', timestamp: '2026-10-17T20:00:01.000Z', message: { id: 'm1', role: 'assistant', model: 'claude-x', content: [{ type: 'thinking', thinking: 'hm' }, { type: 'text', text: 'Counting' }, { type: 'tool_use', id: 'toolu_1', name: 'Bash', input: { command: 'ls | wc -l', description: 'count' } }], stop_reason: 'tool_use', usage: { input_tokens: 3, output_tokens: 5 } } },
+    { type: 'user', isSidechain: true, uuid: 'u3', parentUuid: 'u2', timestamp: '2026-10-17T20:00:02.000Z', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: '12', is_error: false }] }, toolUseResult: { stdout: '12', stderr: '' } },
+    { type: 'assistant', isSidechain: true, uuid: 'u4', parentUuid: 'u3', timestamp: '2026-10-17T20:00:03.000Z', message: { id: 'm2', role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_2', name: 'Read', input: { file_path: '/srv/app/a.go' } }], stop_reason: 'tool_use' } },
+    { type: 'user', isSidechain: true, uuid: 'u5', parentUuid: 'u4', timestamp: '2026-10-17T20:00:04.000Z', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_2', content: [{ type: 'text', text: 'package a' }] }] } },
+    { type: 'assistant', isSidechain: true, uuid: 'u6', parentUuid: 'u5', timestamp: '2026-10-17T20:00:05.000Z', message: { id: 'm3', role: 'assistant', content: [{ type: 'text', text: 'There are 12 files.' }], stop_reason: 'end_turn' } },
+  ]) },
+  { path: `${SUB}/agent-k11.jsonl`, mtime: sec - 30, content: j([
+    { type: 'user', uuid: 'v1', timestamp: '2026-10-17T20:00:00.000Z', message: { role: 'user', content: 'not a sidechain' } },
+    { type: 'assistant', uuid: 'v2', timestamp: '2026-10-17T20:00:01.000Z', message: { role: 'assistant', content: [{ type: 'text', text: 'plain' }] } },
+    { type: 'user', isSidechain: true, uuid: 'v3', timestamp: '2026-10-17T20:00:02.000Z', message: { role: 'user', content: 'then a sidechain' } },
+    'broken {',
+    { type: 'summary', summary: 'A summary' },
+  ]) },
   { path: `${SUB}/not-an-agent.jsonl`, mtime: sec - 30, content: j([{ type: 'user', message: { content: 'ignored' } }]) },
   { path: `${SUB}/agent-bad name.jsonl`, mtime: sec - 30, content: j([{ type: 'user', message: { content: 'ignored' } }]) },
 ];
@@ -154,7 +169,10 @@ for (const f of files) {
   fs.utimesSync(file, f.mtime, f.mtime);
 }
 
-const dispatch = createApiDispatcher([{ route: `${OLD_API}/subagents`, load: () => import(`@/pages${OLD_API}/subagents/index`) }]);
+const dispatch = createApiDispatcher([
+  { route: `${OLD_API}/subagents`, load: () => import(`@/pages${OLD_API}/subagents/index`) },
+  { route: `${OLD_API}/subagents/[id]`, load: () => import(`@/pages${OLD_API}/subagents/[id]`) },
+]);
 const server = http.createServer((req, res) => {
   dispatch(req, res).then((handled) => { if (!handled) { res.statusCode = 404; res.end(); } });
 });
@@ -184,6 +202,25 @@ const requests = [
   ['GET', '/api/platform/subagents', [['jsonlPath', P(`${SESSION}.jsonl`)]], ses],
   ['GET', '/api/platform/subagents', [['jsonlPath', P(`${SESSION}.jsonl`)]], { ...ses, 'if-none-match': 'ETAG' }],
   ['GET', '/agents/api/platform/subagents/', [['jsonlPath', P(`home/.claude/projects/../projects/-srv-app/3f0c9a52-6d1e-4b7a-9c2d-0e1f2a3b4c5d.jsonl`)]], ses],
+  // One subagent's transcript.
+  ['GET', '/api/platform/subagents/a1', [['jsonlPath', P(`${SESSION}.jsonl`)]], {}],
+  ['GET', '/api/platform/subagents/a1', [['jsonlPath', P(`${SESSION}.jsonl`)]], tok],
+  ['GET', '/api/platform/subagents/a1', [['jsonlPath', P(`${SESSION}.jsonl`)]], { ...tok, ...ses }],
+  ['POST', '/api/platform/subagents/a1', [['jsonlPath', P(`${SESSION}.jsonl`)]], ses],
+  ['GET', '/api/platform/subagents/a1', [], ses],
+  ['GET', '/api/platform/subagents/a1', [['jsonlPath', P(`${SESSION}.jsonl`)], ['jsonlPath', P(`${SESSION}.jsonl`)]], ses],
+  ['GET', '/api/platform/subagents/a1', [['jsonlPath', P('home/elsewhere/s.jsonl')]], ses],
+  ['GET', '/api/platform/subagents/a1', [['jsonlPath', P('home/.codex/sessions/2026/10/17/rollout-1.jsonl')]], ses],
+  ['GET', '/api/platform/subagents/bad%20name', [['jsonlPath', P(`${SESSION}.jsonl`)]], ses],
+  ['GET', '/api/platform/subagents/a1.meta', [['jsonlPath', P(`${SESSION}.jsonl`)]], ses],
+  ['GET', '/api/platform/subagents/..%2Fx', [['jsonlPath', P(`${SESSION}.jsonl`)]], ses],
+  ['GET', '/api/platform/subagents/missing', [['jsonlPath', P(`${SESSION}.jsonl`)]], ses],
+  ['GET', '/api/platform/subagents/b2', [['jsonlPath', P('home/.claude/projects/-srv-app/missing.jsonl')]], ses],
+  ...['a1', 'b2', 'c3', 'd4', 'e5', 'f6', 'g7', 'h8', 'i9', 'j10', 'k11'].map((id) => ['GET', `/api/platform/subagents/${id}`, [['jsonlPath', P(`${SESSION}.jsonl`)]], ses]),
+  ['GET', '/api/platform/subagents/j10', [['jsonlPath', P(`${SESSION}.jsonl`)]], { ...ses, 'if-none-match': 'ETAG' }],
+  ['GET', '/api/platform/subagents/a1', [['jsonlPath', P(`${SESSION}.jsonl`)], ['id', 'b2']], ses],
+  ['GET', '/agents/api/platform/subagents/j10/', [['jsonlPath', P(`${SESSION}.jsonl`)]], ses],
+  ['GET', '/api/platform//subagents//a1', [['jsonlPath', P(`${SESSION}.jsonl`)]], ses],
 ];
 
 const KEEP = ['content-type', 'etag', 'allow', 'cache-control', 'content-length'];

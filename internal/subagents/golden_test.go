@@ -2,20 +2,24 @@ package subagents
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"harnessly/internal/agents"
+	"harnessly/internal/files"
 	"harnessly/internal/gate"
 	"harnessly/internal/jscompat"
 	"harnessly/internal/nodejson"
+	"harnessly/internal/transcript"
 )
 
 // testdata/golden.json: what the previous runtime's dispatcher and handler answered (testdata/gen, under node) on the
@@ -87,7 +91,17 @@ func TestRouteAnswersAsTheOldRuntime(t *testing.T) {
 	}
 	rt := &Route{Lister: &Lister{Now: func() time.Time { return now }}, Authorized: func(r *http.Request) bool { return token(r) || session(r) },
 		SessionOK: session, Paths: Paths{ClaudeProjects: filepath.Join(home, ".claude", "projects"), CodexSessions: filepath.Join(home, ".codex", "sessions")}}
-	srv := serve(t, rt.Answer)
+	ids := 0
+	prevID, prevNow := transcript.NewID, transcript.Now
+	transcript.NewID = func() string { ids++; return "id" + fmt.Sprintf("%04s", strconv.FormatInt(int64(ids), 36)) }
+	transcript.Now = func() float64 { return float64(golden.Now) }
+	t.Cleanup(func() { transcript.NewID, transcript.Now = prevID, prevNow })
+	srv := serve(t, func(r *http.Request) (int, any, http.Header) {
+		if parts, _, _ := files.APIParts(r); len(parts) == 4 && parts[2] == "subagents" {
+			return rt.AnswerTranscript(r, parts[3])
+		}
+		return rt.Answer(r)
+	})
 	scrub := func(s string) string { return strings.ReplaceAll(s, root, "$ROOT") }
 	lastEtag := ""
 	for i, g := range golden.Requests {
