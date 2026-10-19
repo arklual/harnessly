@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 
 	"harnessly/internal/jscompat"
 )
@@ -43,14 +44,29 @@ var (
 	claudeModelKey = regexp.MustCompile(`claude-(\w+-\d{1,2}(?:-\d{1,2})*)(?:-\d{8}|-v\d)?(?::\d)?$`)
 )
 
-// ClaudeKey is the price table key of a Claude model id ("opus-4-6"), "" when the id names none.
+var (
+	keysMu sync.Mutex
+	keys   = map[string]string{}
+)
+
+// ClaudeKey is the price table key of a Claude model id ("opus-4-6"), "" when the id names none. Keys are remembered:
+// a transcript names a handful of models a thousand times.
 func ClaudeKey(model string) string {
-	cleaned := bracketSuffix.ReplaceAllLiteralString(model, "")
-	m := claudeModelKey.FindStringSubmatch(cleaned)
-	if m == nil {
-		return ""
+	keysMu.Lock()
+	k, ok := keys[model]
+	keysMu.Unlock()
+	if ok {
+		return k
 	}
-	return m[1]
+	if m := claudeModelKey.FindStringSubmatch(bracketSuffix.ReplaceAllLiteralString(model, "")); m != nil {
+		k = m[1]
+	}
+	keysMu.Lock()
+	if len(keys) < 1024 {
+		keys[model] = k
+	}
+	keysMu.Unlock()
+	return k
 }
 
 // ClaudeCost is the list price of a Claude model's tokens; false for a model the table does not know.
@@ -59,10 +75,30 @@ func ClaudeCost(model string, input, output, cacheWrite5m, cacheWrite1h, cacheRe
 	if !ok {
 		return 0, false
 	}
+	return claudeCost(p, input, output, cacheWrite5m, cacheWrite1h, cacheRead), true
+}
+
+// ClaudeCostByFullID is ClaudeCost, with a model the table does not know priced by the family its id mentions (Sonnet
+// when none).
+func ClaudeCostByFullID(model string, input, output, cacheWrite5m, cacheWrite1h, cacheRead float64) float64 {
+	if c, ok := ClaudeCost(model, input, output, cacheWrite5m, cacheWrite1h, cacheRead); ok {
+		return c
+	}
+	lower := strings.ToLower(model)
+	p := claudePrices["sonnet-4-6"]
+	if strings.Contains(lower, "opus") {
+		p = claudePrices["opus-4-6"]
+	} else if strings.Contains(lower, "haiku") {
+		p = claudePrices["haiku-4-5"]
+	}
+	return claudeCost(p, input, output, cacheWrite5m, cacheWrite1h, cacheRead)
+}
+
+func claudeCost(p claudePrice, input, output, cacheWrite5m, cacheWrite1h, cacheRead float64) float64 {
 	const mtok = 1_000_000
 	// Each product is rounded on its own (no fused multiply-add), as JavaScript computes it.
 	return float64(input/mtok*p.input) + float64(cacheWrite5m/mtok*p.cacheWrite5m) + float64(cacheWrite1h/mtok*p.cacheWrite1h) +
-		float64(cacheRead/mtok*p.cacheRead) + float64(output/mtok*p.output), true
+		float64(cacheRead/mtok*p.cacheRead) + float64(output/mtok*p.output)
 }
 
 // OpenAI prices, USD per million tokens; a cached input without its own price costs as input.

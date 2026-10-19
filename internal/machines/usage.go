@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"harnessly/internal/jscompat"
+	"harnessly/internal/pricing"
 )
 
 // The spend history of the limits forecast, from the person's Claude Code and Codex transcripts: every model call's
@@ -433,9 +434,9 @@ func (u *Usage) Build() map[string]*Activity {
 
 func rowCost(provider string, r msgRow) float64 {
 	if provider == "claude" {
-		return claudeCostByModel(r.model, r.input, r.output, r.write5m, r.write1h, r.cacheRead)
+		return pricing.ClaudeCostByFullID(r.model, r.input, r.output, r.write5m, r.write1h, r.cacheRead)
 	}
-	c, _ := openAICost(r.model, r.input+r.cacheRead, r.cacheRead, r.output)
+	c, _ := pricing.OpenAICost(r.model, r.input+r.cacheRead, r.cacheRead, r.output)
 	return c
 }
 
