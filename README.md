@@ -132,7 +132,8 @@ while a runtime answering on the lock's port holds it), makes the config and the
 makes the `cli-token`, writes the `port` file, the hook, status line and Codex hook scripts, the `--settings` and MCP
 files, the prompt editor and the Codex launcher, re-reads the tmux config, writes each workspace's agent prompts, and
 cleans up old uploads and the status line figures of gone conversations; at stop the port file and the lock go. What
-the core told the previous runtime (the workspace prompts, a corrected tab state) it then does itself.
+the core told the previous runtime (the workspace prompts, a corrected tab state) it then does itself, and it carries a
+change of the person's Claude plugins into idle Claude tabs.
 
 | Variable | Meaning |
 | --- | --- |
@@ -143,6 +144,7 @@ the core told the previous runtime (the workspace prompts, a corrected tab state
 | `RUNTIME_CODEX_LAUNCHER_FILE` | the Codex launcher script as the platform ships it (default the release's `runtime-static/codex-launcher.js`; none: a neutral one) |
 | `RUNTIME_TELEMETRY_URL`, `RUNTIME_TELEMETRY_KEY` | a PostHog-compatible batch endpoint and project key a released runtime reports corrected tab states to (unset: logged only) |
 | `RUNTIME_TELEMETRY_PROPERTIES`, `RUNTIME_TELEMETRY_ANONYMOUS_ID`, `RUNTIME_TELEMETRY_MISMATCH_EVENT` | the properties every event starts with (a JSON object), who the events are about without an owner e-mail (default `runtime`), the event's name (default `platform_status_mismatch`) |
+| `RUNTIME_PLUGIN_RELOAD_MARK` | the plugin reconciler's mark file (`{"plugins": ms, "skills": ms}`); unset: no reloads |
 
 `machines` — what the runtime says about its machine, read from files, `/proc` and tmux, with the core on or off: the
 machine snapshot the machine agent polls (`$RUNTIME_PLATFORM_API/machines`: load, memory, uptime, the provider limits of

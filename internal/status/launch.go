@@ -11,6 +11,9 @@ import (
 
 // MarkAgentLaunch: a launch or resume line was typed into the tab. reset clears the conversation the tab showed.
 func (m *Manager) MarkAgentLaunch(tabID string, reset bool) {
+	if m.d.AgentLaunched != nil {
+		m.d.AgentLaunched(tabID)
+	}
 	m.mu.Lock()
 	e := m.tabs[tabID]
 	if e == nil {

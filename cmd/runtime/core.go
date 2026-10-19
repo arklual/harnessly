@@ -115,6 +115,8 @@ type core struct {
 	sliceOn func(slice string) bool
 	// timeline holds the conversation sockets of the timeline slice.
 	timeline *timeline.Server
+	// reload types plugin and skill reloads into idle Claude tabs (standalone only; nil otherwise).
+	reload *pluginReloader
 
 	mu      sync.Mutex
 	m       *status.Manager
@@ -138,6 +140,9 @@ func newCore(cfg coreConfig) *core {
 	c.newLauncher()
 	c.timeline = c.newTimeline(cfg.Timeline)
 	c.push = newPusher(cfg.DataDir, cfg.Push, cfg.Hooks)
+	if cfg.Standalone {
+		c.reload = newPluginReloader(c)
+	}
 	c.api = c.newHookAPI()
 	c.intents = paneintents.New(filepath.Join(cfg.DataDir, "pane-intents.json"), nil, true)
 	// Every change of a conversation's pane intents goes to the status sockets too: the machine agent relays them into
@@ -280,6 +285,7 @@ func (c *core) start() {
 			return float64(ms), ok
 		},
 		TurnEnd:          c.turnEnd,
+		AgentLaunched:    c.reload.launched,
 		Mismatch:         c.reportMismatch,
 		BackgroundTasks:  c.bg.Read,
 		ForgetTranscript: c.bg.Forget,
@@ -297,6 +303,9 @@ func (c *core) start() {
 	m.Start(ctx)
 	go c.runLimits(ctx, m)
 	go sleeper.Run(ctx, 0, sleepReport)
+	if c.reload != nil {
+		go c.reload.run(ctx, m, svc)
+	}
 	agent.Log("info", "core started")
 	// The old runtime resumes the agents that ran before a restart only while the core is off; the core was on when
 	// this process started, so the restart is this one's to finish.

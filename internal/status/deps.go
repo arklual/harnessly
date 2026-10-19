@@ -158,6 +158,8 @@ type Deps struct {
 	Push      Pusher
 	// TurnEnd snapshots the session folder for rewinding once a turn ended.
 	TurnEnd func(tabID, cwd string)
+	// AgentLaunched hears of every agent the platform starts or resumes in a tab, before the keeper marks it.
+	AgentLaunched func(tabID string)
 	// Mismatch reports a corrected state.
 	Mismatch func(Mismatch)
 	// TabRemoved: the keeper forgot a closed tab (its prompt queue goes with it).
