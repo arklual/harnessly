@@ -78,6 +78,12 @@ instead of answering for it.
 | `RUNTIME_AGENT_TOKEN_HEADER` | header of the machine agent's loopback routes, for committing state to the cluster |
 | `RUNTIME_STAND_DOMAIN`, `RUNTIME_DOCS_HOST`, `RUNTIME_PLATFORM_HOST`, `RUNTIME_DOCS_READER_PATH` | what an agent may open in its right pane: feature stands, published documents and boards, the platform's reader |
 | `RUNTIME_GITLAB_HOSTS`, `RUNTIME_TASK_KEY_RE`, `RUNTIME_TASK_EXAMPLES` | GitLab servers (comma-separated) and the tracker's task keys a pane tab may show |
+| `RUNTIME_TRACKER_URL`, `RUNTIME_TRACKER_HOSTS`, `RUNTIME_TRACKER_KEYS` | the issue tracker's origin, the hosts its issue links use (comma-separated) and its project keys (comma-separated; unset: the alternatives of `RUNTIME_TASK_KEY_RE` when it is the plain `^(KEY\|KEY)-…` form), by which the conversation sources tell issues apart |
+| `RUNTIME_USAGE_CACHE_FILE`, `RUNTIME_USAGE_TIMEZONE`, `RUNTIME_USAGE_OWNER` | the usage report's facts file under `$AGENT_DATA_DIR/stats` (default `usage-v2.json`; the previous runtime's name to share its file), the zone name the report gives its days (default `UTC`; the days themselves follow `RUNTIME_USAGE_TZ_OFFSET_MINUTES`) and the person a session without an e-mail `sub` stands for (default `user@host`) |
+| `RUNTIME_PROJECTS_ROOT` | the folder name under which the usage report names projects by their repository (unset: by folder) |
+| `RUNTIME_STATS_CWD_REWRITES` | more home-relative project folder prefixes the statistics pages shorten, `prefix=to` comma-separated |
+| `RUNTIME_SHARE_BASE_HEADER`, `RUNTIME_SHARE_TOKEN_HEADER`, `RUNTIME_SHARE_TOKEN_SALT`, `RUNTIME_SHARE_TOKEN_AUDIENCE`, `RUNTIME_SHARE_FILE_PREFIX` | snapshot links: the header the platform gives the links' address in, the header of the share gateway's read token, the token key's HKDF salt (keyed by the pair's secret) and audience, and the start of a downloaded file's name; with `RUNTIME_APP_NAME` (the page's brand) all set, the snapshot routes are the slice's, else the previous runtime's |
+| `RUNTIME_SHARE_DROP_HOST`, `RUNTIME_PROFILE_HOMES` | links to the platform itself (this host suffix under `RUNTIME_APP_BASE_PATH`) a snapshot page drops, and the folder of per-person profiles whose homes a snapshot shortens to `~` |
 | `RUNTIME_CLAUDE_LAUNCHER` | the managed Claude launcher (an absolute path) typed instead of `claude`; unset types `claude` |
 | `RUNTIME_CLI_TOKEN_HEADERS` | headers carrying the runtime's `cli-token` between the gate and the previous runtime |
 | `RUNTIME_OLD_INTERNAL_API` | prefix of the previous runtime's internal routes the slices call |
@@ -159,6 +165,17 @@ differences are logged.
 publishing pane belongs to (`docs/deliver`, `docs/resolve-pane`), eval runs, side chats (a never-saved fork of a tab's
 Claude session, streamed), the Codex lines (`/api/codex/launch-args`, `launch-command`), an agent tab of the CLI, and
 the resume of the working agents at startup and after a tmux reset. With the slice off they are the previous runtime's.
+
+`transcripts` — answers computed from the agents' conversation files, with the core on or off: the links (documents,
+boards, merge requests, tracker issues, the rest of the web) and work paths of a whole conversation
+(`$RUNTIME_PLATFORM_API/sources`, indexed per file and read on only as far as the file grew) and its message counts
+(`/api/timeline/message-counts`, counted on from where the last read stopped), this runtime's usage report
+(`$RUNTIME_PLATFORM_API/stats`, per-file facts kept in a cache file the previous runtime shares) and the statistics pages
+(`/api/stats/*`: overview, projects, sessions, aggregated, uptime, facets, prompt history, the daily reports, a report
+written by `claude -p` or `codex exec`), and conversation snapshots with their read-only links
+(`$RUNTIME_PLATFORM_API/snapshots`, `snapshots/<id>/download|preview`, `shares`, `shares/<id>`, and `share-read/<id>`
+for the share gateway, checked by its token alone). A snapshot is taken from a tab of the layouts, so only while the
+core runs. Its GETs run as `transcripts-shadow` first, except the read of a published link, which counts a view.
 
 Every ten minutes the gate logs each path still handed to the previous runtime with its count and the average and
 longest time it took, the gate's own hop included.

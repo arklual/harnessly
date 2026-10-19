@@ -14,7 +14,9 @@ type deps struct {
 	Home    string
 	DataDir string
 	// ConfigFile is the runtime's config (the pair's secret, the remembered launch choices).
-	ConfigFile    string
+	ConfigFile string
+	// Secret is the pair's secret, which signs page sessions and the tokens derived from it.
+	Secret        []byte
 	WorkspaceRoot string
 	Tmux          *tmux.Tmux
 	// TokenHeaders carry the runtime's cli-token, the current name first.
