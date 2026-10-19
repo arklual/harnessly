@@ -77,6 +77,9 @@ func newLiveGate(t *testing.T) *liveGate {
 		"RUNTIME_PUSH_TAG_PREFIX": "app:", "RUNTIME_APP_NAME": "Acme", "RUNTIME_OWNER_EMAIL": "owner@example.org",
 		"RUNTIME_MANIFEST_FILE": filepath.Join(data, "manifest.json"), "RUNTIME_LAUNCH_DEFAULTS_KEY": "acmeLaunchDefaults",
 		"RUNTIME_LAYOUT_KEY": "acmeLayout", "RUNTIME_API_GUIDE_FILE": filepath.Join(data, "api-guide.md"),
+		"RUNTIME_SHARE_BASE_HEADER": "x-acme-share-base", "RUNTIME_SHARE_TOKEN_HEADER": "x-acme-share-token",
+		"RUNTIME_SHARE_TOKEN_SALT": "acme", "RUNTIME_SHARE_TOKEN_AUDIENCE": "acme-share-read", "RUNTIME_SHARE_FILE_PREFIX": "acme",
+		"RUNTIME_SHARE_DROP_HOST": "example.org",
 	} {
 		t.Setenv(k, v)
 	}
@@ -187,9 +190,8 @@ func proxiedRequests(t *testing.T) []string {
 }
 
 // stillProxied are the paths the previous runtime may still be asked for with every slice on: its own internal API,
-// which only this gate calls (and only while a slice is off), and the transcript routes, ported in their own slice.
-var stillProxied = regexp.MustCompile(`^(/agents)?/api/(internal/(core|terminal)/|timeline/message-counts|stats/|` +
-	`platform/(sources|stats|shares|share-read/|snapshots))`)
+// which only this gate calls (and only while a slice is off).
+var stillProxied = regexp.MustCompile(`^(/agents)?/api/internal/(core|terminal)/`)
 
 func TestEveryOldRouteIsAnsweredHere(t *testing.T) {
 	if os.Getenv("RUNTIME_COVERAGE") == "" {
