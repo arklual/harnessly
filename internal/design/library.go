@@ -80,6 +80,7 @@ type Library struct {
 	modes    modesState
 	sources  sourcesState
 	texts    sync.Map
+	osUser   func() string
 }
 
 func New(cfg Config) *Library {

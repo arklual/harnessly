@@ -97,10 +97,16 @@ func (l *Library) Identity() (Identity, error) {
 	if !c.at.IsZero() && time.Since(c.at) < time.Minute {
 		return c.v, nil
 	}
-	u, err := user.Current()
-	if err != nil || u.Username == "" {
+	name0 := ""
+	if l.osUser != nil {
+		name0 = l.osUser()
+	} else if u, err := user.Current(); err == nil {
+		name0 = u.Username
+	}
+	if name0 == "" {
 		return Identity{}, claimErr("Не удалось узнать, от какого пользователя работает эта машина")
 	}
+	u := struct{ Username string }{name0}
 	local, _, _ := strings.Cut(l.ownerEmail(), "@")
 	local = strings.TrimSpace(local)
 	name := l.cfg.Texts.People[local]
