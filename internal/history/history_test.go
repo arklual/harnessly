@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"harnessly/internal/jsvalue"
 	"harnessly/internal/nodejson"
 )
 
@@ -100,19 +101,22 @@ func TestStatsMergeAndCleanup(t *testing.T) {
 	dir := t.TempDir()
 	s := &Stats{Dir: filepath.Join(dir, "session-stats")}
 	id := "0b8f5c2e-1d2a-4e6f-9a7b-3c4d5e6f7a8b"
-	if got, _ := s.Update("../escape", map[string]any{"x": 1.0}); got != nil {
+	if got, _ := s.Update("../escape", jsvalue.NewObject("x", 1.0)); got != nil {
 		t.Fatal("a non-UUID id was written")
 	}
-	s.Update(id, map[string]any{"inputTokens": 5.0, "model": "Opus"})
-	got, _ := s.Update(id, map[string]any{"model": nil, "sessionId": "other"})
-	if got["inputTokens"] != 5.0 || got["model"] != nil || got["sessionId"] != id {
-		t.Fatalf("%v", got)
+	s.Update(id, jsvalue.NewObject("sessionId", id, "inputTokens", 5.0, "model", "Opus", "transcriptPath", "/t.jsonl"))
+	got, _ := s.Update(id, jsvalue.NewObject("model", nil, "cost", 1.5), "transcriptPath")
+	if want := `{"sessionId":"` + id + `","inputTokens":5,"model":null,"cost":1.5}`; string(jsvalue.Stringify(got, "")) != want {
+		t.Fatalf("%s", jsvalue.Stringify(got, ""))
+	}
+	if raw, _ := os.ReadFile(filepath.Join(dir, "session-stats", id+".json")); string(raw) != string(jsvalue.Stringify(got, "")) {
+		t.Fatalf("stored %s", raw)
 	}
 	projects := filepath.Join(dir, "projects")
 	_ = os.MkdirAll(filepath.Join(projects, "-srv-app"), 0o755)
 	keep := "1b8f5c2e-1d2a-4e6f-9a7b-3c4d5e6f7a8b"
 	_ = os.WriteFile(filepath.Join(projects, "-srv-app", keep+".jsonl"), nil, 0o600)
-	s.Update(keep, map[string]any{})
+	s.Update(keep, jsvalue.NewObject())
 	if n := s.CleanupOrphans(projects); n != 1 || s.Read(id) != nil || s.Read(keep) == nil {
 		t.Fatalf("removed %d", n)
 	}

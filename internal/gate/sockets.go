@@ -130,3 +130,19 @@ func (f *Gate) checkSlices() {
 
 // SliceOn is whether a slice is switched on now.
 func (f *Gate) SliceOn(slice string) bool { return f.slices.On(slice) }
+
+// CloseProxied closes the proxied sockets of the paths a slice takes over, for a switch the gate does not see itself
+// (a slice that also needs another one running).
+func (f *Gate) CloseProxied(slice string) int {
+	f.handover.mu.Lock()
+	var closing []net.Conn
+	for c := range f.handover.open[slice] {
+		closing = append(closing, c)
+	}
+	f.handover.open[slice] = nil
+	f.handover.mu.Unlock()
+	for _, c := range closing {
+		_ = c.Close()
+	}
+	return len(closing)
+}

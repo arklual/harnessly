@@ -1,7 +1,6 @@
 package history
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -9,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	"harnessly/internal/nodejson"
+	"harnessly/internal/jsvalue"
 )
 
 var sessionID = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -50,8 +49,8 @@ func (s *Stats) lock(id string) func() {
 
 func (s *Stats) file(id string) string { return filepath.Join(s.Dir, id+".json") }
 
-// Read is a session's stats, or nil.
-func (s *Stats) Read(id string) map[string]any {
+// Read is a session's stats as stored (keys in their order), or nil.
+func (s *Stats) Read(id string) *jsvalue.Object {
 	if !ValidSessionID(id) {
 		return nil
 	}
@@ -59,33 +58,41 @@ func (s *Stats) Read(id string) map[string]any {
 	if err != nil {
 		return nil
 	}
-	var m map[string]any
-	if json.Unmarshal(raw, &m) != nil {
+	v, err := jsvalue.Parse(raw)
+	o, _ := v.(*jsvalue.Object)
+	if err != nil {
 		return nil
 	}
-	return m
+	return o
 }
 
-// Update merges patch over the stored stats (the session id always stays) and returns what was stored.
-func (s *Stats) Update(id string, patch map[string]any) (map[string]any, error) {
+// Update merges patch over the stored stats as {...stored, ...patch, sessionId} and returns what was stored: keys
+// keep their first place, the session id (patch's own value when it has one) stays. drop are keys the patch sets to
+// undefined: JSON leaves them out.
+func (s *Stats) Update(id string, patch *jsvalue.Object, drop ...string) (*jsvalue.Object, error) {
 	if !ValidSessionID(id) {
 		return nil, nil
 	}
 	defer s.lock(id)()
+	var sid any = id
+	if v, ok := patch.Get("sessionId"); ok {
+		sid = v
+	}
 	merged := s.Read(id)
 	if merged == nil {
-		merged = map[string]any{}
+		merged = jsvalue.NewObject("sessionId", sid)
 	}
-	for k, v := range patch {
-		merged[k] = v
+	merged.Assign(patch)
+	for _, k := range drop {
+		merged.Delete(k)
 	}
-	merged["sessionId"] = id
+	merged.Set("sessionId", sid)
 	if err := os.MkdirAll(s.Dir, 0o755); err != nil {
 		return nil, err
 	}
 	target := s.file(id)
 	tmp := target + "." + strconv.Itoa(os.Getpid()) + ".tmp"
-	if err := os.WriteFile(tmp, nodejson.Marshal(merged), 0o600); err != nil {
+	if err := os.WriteFile(tmp, jsvalue.Stringify(merged, ""), 0o600); err != nil {
 		_ = os.Remove(tmp)
 		return nil, err
 	}
