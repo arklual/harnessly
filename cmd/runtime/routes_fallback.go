@@ -44,6 +44,9 @@ var slicedSockets = map[string]bool{"/api/terminal": true, "/api/timeline": true
 // for anyone during setup) is not served: it is refused like an unknown socket.
 func fallbackRoute(d deps) gate.Route {
 	headless := headlessMode(d.DataDir)
+	if d.Standalone { // no pages of the old runtime to serve
+		headless = func() bool { return true }
+	}
 	preview := previewOf(d).proxy
 	socketPath := func(r *http.Request) string {
 		p := r.URL.Path

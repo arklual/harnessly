@@ -717,7 +717,10 @@ func runTool(timeout time.Duration, name string, args ...string) (string, string
 }
 
 func tailscaleRoutes(d deps, guarded func(settings.Handler) func(*http.Request) (int, any, http.Header)) []gate.JSONRoute {
-	port := portOf(d.Upstream)
+	port := d.RuntimePort
+	if port == 0 {
+		port = portOf(d.Upstream)
+	}
 	status := func(r *http.Request, _ any) (int, any, http.Header) {
 		if r.Method != http.MethodGet {
 			return stateAnswer(r, http.StatusMethodNotAllowed, errBody("Method not allowed"), http.Header{"Allow": {"GET"}})

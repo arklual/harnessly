@@ -37,8 +37,13 @@ type deps struct {
 	SignSession func() string
 	// Tools is the machine's tool check (tmux, git, the agent CLIs), one cache for every route that shows it.
 	Tools *preflight.Checker
-	// Upstream is the previous runtime's inner address.
-	Upstream string
+	// Upstream is the previous runtime's inner address; Standalone: there is none (RUNTIME_GATE_UPSTREAM empty).
+	Upstream   string
+	Standalone bool
+	// SliceOn says whether a slice is on now (all but the shadows on a standalone gate).
+	SliceOn func(string) bool
+	// RuntimePort is the port the previous runtime reported as its own.
+	RuntimePort int
 	// CoreRunning says whether the core (the layout store's keeper) runs in this process; FirstWorkspace makes a
 	// machine's first workspace there.
 	CoreRunning    func() bool
