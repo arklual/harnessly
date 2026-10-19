@@ -21,6 +21,35 @@ const (
 	CodexPanel  = "codex-cli"
 )
 
+// DisplayName is how the platform names an agent CLI.
+func DisplayName(provider string) string {
+	switch provider {
+	case Claude:
+		return "Claude Code"
+	case Codex:
+		return "Codex"
+	}
+	return ""
+}
+
+// PanelOf is the panel type of an agent CLI's tabs.
+func PanelOf(provider string) string {
+	switch provider {
+	case Claude:
+		return ClaudePanel
+	case Codex:
+		return CodexPanel
+	}
+	return ""
+}
+
+// Unavailable is why an agent CLI cannot start (answered with 409).
+type Unavailable struct {
+	Code                                       string // agent-not-installed or agent-path-missing
+	ProviderID, ProviderDisplayName, PanelType string
+	SuggestedCommand                           any // "claude", "claude-path" or nil
+}
+
 // ProviderOfPanel is the agent a tab's panel type runs, "" for a panel that runs none (a terminal).
 func ProviderOfPanel(panelType string) string {
 	switch panelType {

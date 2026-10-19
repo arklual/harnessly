@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"harnessly/internal/agent"
+	"harnessly/internal/agents/codex"
 	"harnessly/internal/gate"
 	"harnessly/internal/limits"
 	"harnessly/internal/terminal"
@@ -146,7 +147,11 @@ func main() {
 			ClaudeDir: env("CLAUDE_CONFIG_DIR", filepath.Join(home, ".claude")), CodexDir: env("CODEX_HOME", filepath.Join(home, ".codex")),
 			DefaultsKey: env("RUNTIME_LAUNCH_DEFAULTS_KEY", "launchDefaults"), Launcher: os.Getenv("RUNTIME_CLAUDE_LAUNCHER"),
 			EditorScript: promptEditorScript(cfg.DataDir), HumanEditorVar: promptHumanEditorVar(),
-			Old: old, OldAPI: env("RUNTIME_OLD_INTERNAL_API", "/api/internal")})})
+			Old: old, OldAPI: env("RUNTIME_OLD_INTERNAL_API", "/api/internal"),
+			Port: listenPort(cfg.Listen), MCP: codex.MCP{Server: env("RUNTIME_MCP_SERVER", "harnessly"), TokenEnv: os.Getenv("RUNTIME_MCP_TOKEN_ENV")},
+			MCPPath: env("RUNTIME_MCP_PATH", "/api/cli/preview/mcp"), ScriptDataDirs: splitList(os.Getenv("RUNTIME_SCRIPT_DATA_DIRS")),
+			TokenHeaders: old.TokenHeaders}),
+		Launch: launchConfigFromEnv(home, cfg.DataDir)})
 
 	// A page session: the cookie the cluster gateway (or the machine agent) signs with the pair's secret.
 	session := func(next http.HandlerFunc) http.HandlerFunc {
@@ -229,6 +234,8 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
+	// With the launch slice on the core starts and resumes agents itself; off, the old runtime still does.
+	ref.c.agents.launchOn = func() bool { return f.SliceOn("launch") }
 	// Like the previous runtime's API, every request a Go route answers re-signs a session past half its age.
 	f.RefreshSessions(gate.SessionRefresh{Secret: secret, Cookie: cookieName, MaxAge: sessionMaxAge,
 		Skip: openOrToken(cliTokenFirst(cfg.DataDir, old.TokenHeaders))})
@@ -256,6 +263,7 @@ func main() {
 	}
 	f.Add(ref.c.routes(func(r *http.Request) bool { return sessionOK(r) || old.CLITokenOK(r) }, old.CLITokenOK)...)
 	f.Add(ref.c.promptRoutes(sessionOK, apiRefusal)...)
+	f.Add(ref.c.launchRoutes(f, d, machineAgent(secret, cookieName))...)
 	f.Add(ref.c.layoutRoutes(f, d)...)
 	f.Add(ref.c.hookRoutes(cliTokenFirst(cfg.DataDir, old.TokenHeaders), apiRefusal)...)
 	// The core runs while its slice is on; its shadow runs while only "core-shadow" is, and gives way to the core.

@@ -7,8 +7,14 @@ import { builtinModules } from 'node:module';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 
 const SRC = path.join(process.env.OLD_RUNTIME_SRC ?? '', 'src');
-const here = path.dirname(fileURLToPath(import.meta.url));
-const STUBS = {
+// GOLDEN_STUB_DIR names another folder of stubs, with its stubs.json mapping modules to them (another golden's set).
+const here = process.env.GOLDEN_STUB_DIR || path.dirname(fileURLToPath(import.meta.url));
+// A ${NAME} in a module name of stubs.json is that environment variable (the module names a product).
+const OWN_STUBS = fs.existsSync(path.join(here, 'stubs.json'))
+  ? Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.join(here, 'stubs.json'), 'utf8')))
+    .map(([k, v]) => [k.replace(/\$\{(\w+)\}/g, (_, n) => process.env[n] ?? ''), v]))
+  : null;
+const STUBS = OWN_STUBS ?? {
   'lib/tmux': 'stub-tmux.mjs',
   'lib/sync-server': 'stub-sync.mjs',
   'lib/status-manager': 'stub-status.mjs',

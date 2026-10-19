@@ -20,6 +20,7 @@ import (
 	"harnessly/internal/gate"
 	"harnessly/internal/history"
 	"harnessly/internal/jsvalue"
+	"harnessly/internal/launch"
 	"harnessly/internal/limits"
 	"harnessly/internal/nodejson"
 	"harnessly/internal/paneintents"
@@ -50,8 +51,9 @@ type coreConfig struct {
 	CodexHome     string
 	Prompts       promptConfig
 	Hooks         hookConfig
-	// Agents answers availability and launch lines and starts conversations through the old runtime; nil for none.
+	// Agents answers availability and launch lines and starts conversations; nil for none.
 	Agents *coreAgents
+	Launch launchConfig
 }
 
 type syncBroadcaster struct{ s *sockets.SyncServer }
@@ -89,6 +91,9 @@ type core struct {
 	panel   *panel.Bridge
 	vault   *vault.Bridge
 	agents  *coreAgents
+	// launcher starts and resumes conversations, inbox delivers document comments (slice "launch").
+	launcher *launch.Starter
+	inbox    *launch.Inbox
 	// api answers the hook and agent routes; push sends the web push notifications (nil when off).
 	api  *coreapi.Config
 	push *push.Sender
@@ -114,6 +119,7 @@ func newCore(cfg coreConfig) *core {
 	c.panel = panel.NewBridge(publish, c.sync.Hub.Count)
 	c.vault = vault.NewBridge(publish, c.sync.Hub.Count)
 	c.agents = cfg.Agents
+	c.newLauncher()
 	c.push = newPusher(cfg.DataDir, cfg.Hooks)
 	c.api = c.newHookAPI()
 	c.intents = paneintents.New(filepath.Join(cfg.DataDir, "pane-intents.json"), nil, true)
