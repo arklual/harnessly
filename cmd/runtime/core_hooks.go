@@ -223,12 +223,21 @@ func (c *core) visibility() coreapi.Visibility {
 	return c.push.Store
 }
 
-// newPusher is the web push sender, nil when the deployment named no subject or tag prefix.
-func newPusher(dataDir string, h hookConfig) *push.Sender {
+// newPusher is the core's web push sender (the process's shared one when given), nil when the deployment named no
+// subject or tag prefix.
+func newPusher(dataDir string, shared *push.Sender, h hookConfig) *push.Sender {
 	if h.PushSubject == "" || h.PushTagPrefix == "" {
 		agent.Log("info", "core: web push is off (RUNTIME_PUSH_SUBJECT or RUNTIME_PUSH_TAG_PREFIX unset)")
 		return nil
 	}
+	if shared != nil {
+		return shared
+	}
+	return newSharedPusher(dataDir, h)
+}
+
+// newSharedPusher is the process's one web push sender: one subscription store with one lock for every writer.
+func newSharedPusher(dataDir string, h hookConfig) *push.Sender {
 	return push.New(push.Config{Dir: dataDir, Subject: h.PushSubject, TagPrefix: h.PushTagPrefix, Log: coreLog})
 }
 

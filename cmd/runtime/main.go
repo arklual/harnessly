@@ -138,11 +138,14 @@ func main() {
 		Tmux: tm, Bridge: terminalBridge{old: old, api: env("RUNTIME_OLD_INTERNAL_API", "/api/internal"), core: ref}, Home: home, Env: inheritedEnv(),
 	})
 	tmuxNames = tm
+	hooks := hookConfigFromEnv(configFile)
+	pusher := newSharedPusher(cfg.DataDir, hooks)
 	ref.c = newCore(coreConfig{DataDir: cfg.DataDir, Home: home, Tmux: tm, Term: terms, Old: old, OldAPI: env("RUNTIME_OLD_INTERNAL_API", "/api/internal"),
 		MetaKey: os.Getenv("RUNTIME_TAB_META_KEY"), AgentHeader: os.Getenv("RUNTIME_AGENT_TOKEN_HEADER"),
 		CodexbarBin: os.Getenv("RUNTIME_CODEXBAR_BIN"), CodexHome: limits.CodexHome(os.Getenv("CODEX_HOME"), home),
 		Prompts: promptConfigFromEnv(cfg.DataDir),
-		Hooks:   hookConfigFromEnv(configFile),
+		Hooks:   hooks,
+		Push:    pusher,
 		Agents: newCoreAgents(coreAgentsConfig{DataDir: cfg.DataDir, Home: home, ConfigFile: configFile,
 			ClaudeDir: env("CLAUDE_CONFIG_DIR", filepath.Join(home, ".claude")), CodexDir: env("CODEX_HOME", filepath.Join(home, ".codex")),
 			DefaultsKey: env("RUNTIME_LAUNCH_DEFAULTS_KEY", "launchDefaults"), Launcher: os.Getenv("RUNTIME_CLAUDE_LAUNCHER"),
@@ -298,6 +301,7 @@ func main() {
 	f.OnSliceChange("core", func(bool) { settleCore() })
 	f.OnSliceChange("core-shadow", func(bool) { settleCore() })
 	settleCore()
+	f.Add(f.AsRoutes(machineSliceRoutes(d, cfg.Listen, cfg.Upstream, pusher, hooks)...)...)
 	for _, group := range routeGroups {
 		f.Add(f.AsRoutes(group(d)...)...)
 	}
