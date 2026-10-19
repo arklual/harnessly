@@ -31,7 +31,8 @@ func (l *Library) keeperMissing() map[string]int64 {
 
 // StartBackground starts the claim keeper and the history; again while running it only retries the history (the
 // library folder may have appeared since).
-func (l *Library) StartBackground(warn func(msg string, err error)) {
+func (l *Library) StartBackground() {
+	warn := l.warn
 	b := &l.bg
 	b.mu.Lock()
 	if b.stop == nil {

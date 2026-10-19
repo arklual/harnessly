@@ -25,13 +25,18 @@ const (
 
 // text is an embedded text with the deployment's words put in.
 func (l *Library) text(name string) string {
+	if v, ok := l.texts.Load(name); ok {
+		return v.(string)
+	}
 	b, err := textFiles.ReadFile("texts/" + name)
 	if err != nil {
 		panic(err)
 	}
 	t := l.cfg.Texts
-	return strings.NewReplacer("{{tag}}", t.Tag, "{{cli}}", t.CLI, "{{host}}", t.Host, "{{shared}}", t.SharedDir,
+	out := strings.NewReplacer("{{tag}}", t.Tag, "{{cli}}", t.CLI, "{{host}}", t.Host, "{{shared}}", t.SharedDir,
 		"{{kit}}", t.KitGlobal, "{{pages}}", t.PagesGlobal, "{{args}}", t.ArgsGlobal, "{{app}}", t.AppName).Replace(string(b))
+	l.texts.Store(name, out)
+	return out
 }
 
 func (l *Library) GuidePath() string { return filepath.Join(l.Root(), GuideFile) }

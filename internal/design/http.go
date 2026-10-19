@@ -24,11 +24,13 @@ type API struct {
 	PlatformAPI string
 	// Launch starts an agent conversation (nil while the core does not run).
 	Launch func(LaunchRequest) LaunchResult
-	// Type delivers a message into a running agent's terminal (nil while the core does not run).
-	Type func(tabID, text string, paste bool) TypeResult
-	// Push sends a board to the person's phones.
-	Push func(PushRequest) PushResult
-	Log  func(level, msg string, err error)
+	// Terminal reaches an agent's terminal (nil while the core does not run).
+	Terminal Terminal
+	// Push sends a board to the person's phones: the statuses of the push services, nothing when there was no device.
+	Push func(PushRequest) []int
+	// AppBase is the platform pages' mount point (a pushed board's link).
+	AppBase string
+	Log     func(level, msg string, err error)
 }
 
 // Answer is a route's answer: status, value (JSON, gate.Raw, or nil for no body) and headers.

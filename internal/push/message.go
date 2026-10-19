@@ -36,6 +36,8 @@ type Message struct {
 	AgentSessionID    *string `json:"agentSessionId"`
 	Tag               string  `json:"tag"`
 	At                int64   `json:"at"`
+	// URL is where a tap leads (a pushed design board); absent for the others.
+	URL string `json:"url,omitempty"`
 }
 
 // Clip flattens whitespace and cuts text to max UTF-16 units with an ellipsis.

@@ -93,3 +93,30 @@ func designRoute(path string, compute func(*http.Request) design.Answer) gate.JS
 	return gate.JSONRoute{Slice: "design", Match: func(r *http.Request) bool { return files.RouteIs(r, path) },
 		Compute: func(r *http.Request) (int, any, http.Header) { return compute(r).Split() }}
 }
+
+func init() { routeGroups = append(routeGroups, designRoutes) }
+
+// designRoutes are the library's routes that need neither the tab keeper nor the library server's memory.
+func designRoutes(d deps) []gate.JSONRoute {
+	a := designAPI(d)
+	return []gate.JSONRoute{
+		designRoute(platformAPI+"/design/library/boards", a.Boards),
+		designRoute(platformAPI+"/design/library/locate", a.Locate),
+		designRoute(platformAPI+"/design/library/send", a.Send),
+	}
+}
+
+// startDesign keeps the library's background (claim keeper, history) running while the slice is on, as the previous
+// runtime ran it from its start.
+func startDesign(f *gate.Gate, d deps) {
+	a := designAPI(d)
+	settle := func(on bool) {
+		if on {
+			a.L.StartBackground()
+		} else {
+			a.L.StopBackground()
+		}
+	}
+	f.OnSliceChange("design", settle)
+	settle(f.SliceOn("design"))
+}

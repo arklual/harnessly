@@ -282,6 +282,8 @@ func main() {
 	f.Add(ref.c.hookRoutes(cliTokenFirst(cfg.DataDir, old.TokenHeaders), apiRefusal)...)
 	f.Add(ref.c.timelineSocketRoutes(sessionOK)...)
 	f.Add(ref.c.timelineRoutes(f, d)...)
+	f.Add(ref.c.designRoutes(f, d, pusher)...)
+	startDesign(f, d)
 	// The timeline's sockets close when its slice switches off; the cluster's proxy opens them again, on the old runtime.
 	f.OnSliceChange("timeline", func(on bool) {
 		if !on {

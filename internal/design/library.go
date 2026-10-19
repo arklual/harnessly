@@ -55,9 +55,13 @@ type Config struct {
 	Chrome string
 	// PlatformAPI prefixes the platform's routes (a check's screenshot address).
 	PlatformAPI string
+	// ClaudeProjects and CodexSessions are the folders whose transcripts may be read.
+	ClaudeProjects, CodexSessions string
 	// OwnerEmail is the owner when the runtime's config names none.
 	OwnerEmail string
 	Texts      Texts
+	// Log hears what goes wrong in the background.
+	Log func(level, msg string, err error)
 }
 
 // Library is one runtime's view of its library: its caches, its server and its background work.
@@ -73,6 +77,9 @@ type Library struct {
 	tabs     func() ([]Chat, bool)
 	identity identityCache
 	hist     historyState
+	modes    modesState
+	sources  sourcesState
+	texts    sync.Map
 }
 
 func New(cfg Config) *Library {
@@ -224,4 +231,10 @@ func (l *Library) ResolveProjectFile(ref string, segments []string) string {
 		return ""
 	}
 	return real
+}
+
+func (l *Library) warn(msg string, err error) {
+	if l.cfg.Log != nil {
+		l.cfg.Log("warn", msg, err)
+	}
 }
