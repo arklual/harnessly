@@ -15,7 +15,7 @@ import (
 
 // Bootstrap answers the page's start data from this machine's files: the person, whether tmux and git are usable,
 // the workspaces, the settings without their secrets, the quick prompts and the sidebar items. Creating the first
-// workspace of an empty machine is the layout store's work, so that request stays with whoever holds the store.
+// workspace of an empty machine is the layout store's work (CreateFirst).
 type Bootstrap struct {
 	DataDir string
 	// ConfigFile is the runtime's settings file.
@@ -28,7 +28,10 @@ type Bootstrap struct {
 	Owner func(*http.Request) any
 	// Tools reports whether tmux (a compatible one) and git are installed; it may be slow.
 	Tools func() bool
-	Now   func() time.Time
+	// CreateFirst makes the machine's first workspace when it has none, before the answer is read; nil leaves an empty
+	// machine empty.
+	CreateFirst func() error
+	Now         func() time.Time
 
 	mu      sync.Mutex
 	toolsOK *bool
@@ -317,6 +320,12 @@ func (b *Bootstrap) Serve(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Allow", "GET")
 		writeEmpty(w, 405)
 		return
+	}
+	if !b.HasWorkspaces() && b.CreateFirst != nil {
+		if err := b.CreateFirst(); err != nil {
+			writeText(w, 500, "Internal Server Error")
+			return
+		}
 	}
 	var owner any = "Workspace"
 	if o := b.Owner(r); truthy(o) {

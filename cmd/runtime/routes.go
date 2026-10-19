@@ -5,6 +5,7 @@ import (
 
 	"harnessly/internal/gate"
 	"harnessly/internal/machine"
+	"harnessly/internal/preflight"
 	"harnessly/internal/tmux"
 )
 
@@ -27,6 +28,19 @@ type deps struct {
 	// APIRefusal is the old runtime API's answer to a caller with neither a page session nor the cli-token; refused is
 	// false for anyone else.
 	APIRefusal func(*http.Request) (status int, body any, h http.Header, refused bool)
+	// MachineAgent: the request is the machine agent's own (loopback, a session it signed with its name).
+	MachineAgent func(*http.Request) bool
+	// Cookie is the page session's cookie name; SignSession a new page session signed with the pair's secret.
+	Cookie      string
+	SignSession func() string
+	// Tools is the machine's tool check (tmux, git, the agent CLIs), one cache for every route that shows it.
+	Tools *preflight.Checker
+	// Upstream is the previous runtime's inner address.
+	Upstream string
+	// CoreRunning says whether the core (the layout store's keeper) runs in this process; FirstWorkspace makes a
+	// machine's first workspace there.
+	CoreRunning    func() bool
+	FirstWorkspace func() error
 }
 
 // platformAPI is the prefix of the routes the platform's own pages call (peers, commands, file previews…); the

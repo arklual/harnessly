@@ -21,6 +21,7 @@ import (
 	"harnessly/internal/agents/codex"
 	"harnessly/internal/gate"
 	"harnessly/internal/limits"
+	"harnessly/internal/preflight"
 	"harnessly/internal/terminal"
 	"harnessly/internal/tmux"
 )
@@ -107,15 +108,19 @@ func pathIs(r *http.Request, p string) bool {
 	return r.URL.Path == p || r.URL.Path == "/agents"+p
 }
 
-func main() {
-	cfg, err := gate.LoadConfig()
-	if err != nil {
-		fail(err)
-	}
+// runtimeGate is the assembled gate and what main must stop with it.
+type runtimeGate struct {
+	*gate.Gate
+	terms *terminal.Server
+	core  *coreRef
+}
+
+// build assembles the gate with every slice's routes; the environment names the product's values.
+func build(cfg gate.Config) (*runtimeGate, error) {
 	configFile := env("AGENT_CONFIG", cfg.DataDir+"/config.json")
 	secret, err := agent.Config{SecretFile: os.Getenv("AGENT_SECRET_FILE"), ConfigFile: configFile}.LoadSecret()
 	if err != nil {
-		fail(err)
+		return nil, err
 	}
 	cookieName := env("RUNTIME_SESSION_COOKIE", "session-token")
 	old := &gate.OldRuntime{Upstream: cfg.Upstream, DataDir: cfg.DataDir, TokenHeaders: strings.Split(env("RUNTIME_CLI_TOKEN_HEADERS", "x-cli-token"), ",")}
@@ -198,7 +203,7 @@ func main() {
 		{
 			Slice: "terminal",
 			Match: func(r *http.Request) bool {
-				return pathIs(r, "/api/terminal") && isUpgrade(r) && r.URL.Query().Get("session") != ""
+				return pathIs(r, "/api/terminal") && isUpgrade(r)
 			},
 			Handler: session(terms.Handle),
 		},
@@ -236,14 +241,17 @@ func main() {
 
 	f, err := gate.New(cfg, routes...)
 	if err != nil {
-		fail(err)
+		return nil, err
 	}
 	// With the launch slice on the core starts and resumes agents itself; off, the old runtime still does.
 	ref.c.agents.launchOn = func() bool { return f.SliceOn("launch") }
 	ref.c.sliceOn = f.SliceOn
 	// Like the previous runtime's API, every request a Go route answers re-signs a session past half its age.
 	f.RefreshSessions(gate.SessionRefresh{Secret: secret, Cookie: cookieName, MaxAge: sessionMaxAge,
-		Skip: openOrToken(cliTokenFirst(cfg.DataDir, old.TokenHeaders))})
+		Skip: func(r *http.Request, p string) bool {
+			// The old router answered a path it had no route for before asking for a session.
+			return openOrToken(cliTokenFirst(cfg.DataDir, old.TokenHeaders))(r, p) || !oldRouteMatches(r)
+		}})
 	sessionOK := func(r *http.Request) bool {
 		c, err := r.Cookie(cookieName)
 		return err == nil && agent.VerifySession(secret, c.Value, time.Now()) == nil
@@ -265,6 +273,20 @@ func main() {
 		Old:           old,
 		SessionOK:     sessionOK,
 		APIRefusal:    apiRefusal,
+		MachineAgent:  machineAgent(secret, cookieName),
+		Cookie:        cookieName,
+		SignSession:   func() string { return agent.SignHS256(secret, "user", "", sessionMaxAge) },
+		Tools:         preflight.New(home),
+		Upstream:      cfg.Upstream,
+		CoreRunning:   func() bool { return ref.running() != nil },
+		FirstWorkspace: func() error {
+			c := ref.running()
+			if c == nil {
+				return errors.New("the core is not running")
+			}
+			_, err := c.store.CreateWorkspace(env("RUNTIME_WORKSPACE_DIR", home), env("RUNTIME_FIRST_WORKSPACE_NAME", "Workspace"), "")
+			return err
+		},
 		Claims: func(r *http.Request) map[string]any {
 			c, err := r.Cookie(cookieName)
 			if err != nil {
@@ -276,7 +298,7 @@ func main() {
 	}
 	f.Add(ref.c.routes(func(r *http.Request) bool { return sessionOK(r) || old.CLITokenOK(r) }, old.CLITokenOK)...)
 	f.Add(ref.c.promptRoutes(sessionOK, apiRefusal)...)
-	f.Add(ref.c.launchRoutes(f, d, machineAgent(secret, cookieName))...)
+	f.Add(ref.c.launchRoutes(f, d, d.MachineAgent)...)
 	f.Add(ref.c.layoutRoutes(f, d)...)
 	f.Add(ref.c.checkpointRoutes(f, d)...)
 	f.Add(ref.c.hookRoutes(cliTokenFirst(cfg.DataDir, old.TokenHeaders), apiRefusal)...)
@@ -336,15 +358,34 @@ func main() {
 	for _, group := range bodyRouteGroups {
 		f.Add(f.AsBodyRoutes(group(d)...)...)
 	}
-	ln, err := net.Listen("tcp", cfg.Listen)
-	if err != nil {
-		fail(err)
-	}
+	settingsStore := stateSettings(d) // the one writer of the settings files in this process
+	f.Add(f.AsRoutes(stateRoutes(d, settingsStore, ref.c.agents.ValidateLaunch)...)...)
+	f.Add(f.AsRoutes(ref.c.stateCoreRoutes(d)...)...)
+	f.Add(unshadowed(f, append(automationRoutes(d, settingsStore), ref.c.browserTabRoutes(d)...))...)
+	// Last: what no route above took and the previous runtime had no route for either.
+	f.Add(fallbackRoute(d))
 	// The machine agent's status and sync relays move to the core slice whole: sockets the old runtime holds are closed
 	// when it switches on, and the agent dials again.
 	f.HandOverSockets("core", "/api/status", "/api/sync")
 	f.HandOverSockets("timeline", "/api/timeline")
 	f.HandOverSockets("voice", "/api/voice")
+	return &runtimeGate{Gate: f, terms: terms, core: ref}, nil
+}
+
+func main() {
+	cfg, err := gate.LoadConfig()
+	if err != nil {
+		fail(err)
+	}
+	f, err := build(cfg)
+	if err != nil {
+		fail(err)
+	}
+	terms := f.terms
+	ln, err := net.Listen("tcp", cfg.Listen)
+	if err != nil {
+		fail(err)
+	}
 	srv := &http.Server{Handler: f, ReadHeaderTimeout: 10 * time.Second, ConnContext: gate.ConnContext}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()

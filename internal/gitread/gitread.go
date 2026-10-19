@@ -107,7 +107,7 @@ func (s *Service) tabFolder(session string) (string, int, any) {
 	return cwd, 0, nil
 }
 
-// Diff answers /api/layout/diff?session=&hashOnly= (without fetch=true, which writes and stays with the caller).
+// Diff answers /api/layout/diff?session=&hashOnly=&fetch=; with fetch=true the remote is fetched first.
 func (s *Service) Diff(q url.Values) (int, any) {
 	session := q.Get("session")
 	if session == "" {
@@ -117,7 +117,7 @@ func (s *Service) Diff(q url.Values) (int, any) {
 	if refusal != nil {
 		return status, refusal
 	}
-	return diff(cwd, q.Get("hashOnly") == "true")
+	return diff(cwd, q.Get("hashOnly") == "true", q.Get("fetch") == "true")
 }
 
 // CommitDiff answers /api/layout/commit-diff?session=&hash=.

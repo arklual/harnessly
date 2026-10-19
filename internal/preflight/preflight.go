@@ -109,6 +109,16 @@ func (c *Checker) Runtime() Result {
 	}
 }
 
+// Invalidate drops the cached answer and the Codex probe: the next Runtime checks again, even while a check runs.
+func (c *Checker) Invalidate() {
+	c.mu.Lock()
+	c.result, c.inflight = nil, nil
+	c.mu.Unlock()
+	c.codexMu.Lock()
+	c.codex = nil
+	c.codexMu.Unlock()
+}
+
 func (c *Checker) check() Result {
 	path := c.shellPath()
 	var wg sync.WaitGroup

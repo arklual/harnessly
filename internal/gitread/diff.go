@@ -4,12 +4,16 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"errors"
+	"harnessly/internal/agent"
 	"strings"
 	"sync"
 	"time"
 )
 
-const diffTimeout = 10 * time.Second
+const (
+	diffTimeout  = 10 * time.Second
+	fetchTimeout = 20 * time.Second
+)
 
 // HeadCommit is the commit HEAD points at.
 type HeadCommit struct {
@@ -118,10 +122,20 @@ func jsSliceFrom(s string, n int) string {
 }
 
 // diff answers the diff panel of a folder; hashOnly leaves out everything but the fingerprint.
-func diff(cwd string, hashOnly bool) (int, any) {
+func diff(cwd string, hashOnly, fetch bool) (int, any) {
 	r := run{dir: cwd, timeout: diffTimeout}
 	if _, err := r.git("rev-parse", "--is-inside-work-tree"); err != nil {
 		return 200, DiffNotRepo{}
+	}
+	fetched := false
+	if fetch {
+		f := r
+		f.timeout = fetchTimeout
+		if _, err := f.git("fetch", "--prune"); err != nil {
+			agent.Log("warn", "silent fetch failed", agent.F{K: "error", V: err.Error()})
+		} else {
+			fetched = true
+		}
 	}
 	if hashOnly {
 		var hash string
@@ -134,10 +148,10 @@ func diff(cwd string, hashOnly bool) (int, any) {
 			logError("diff", err)
 			return 500, errBody{Error: "Failed to get diff"}
 		}
-		return 200, DiffHash{IsGitRepo: true, Hash: hash, Ahead: ahead, Behind: behind}
+		return 200, DiffHash{IsGitRepo: true, Hash: hash, Ahead: ahead, Behind: behind, Fetched: fetched}
 	}
 
-	d := Diff{IsGitRepo: true}
+	d := Diff{IsGitRepo: true, Fetched: fetched}
 	var status string
 	big := r
 	big.maxBuffer = 5 * mib
