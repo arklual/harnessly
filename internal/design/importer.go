@@ -507,4 +507,3 @@ func (l *Library) TakenArtifactIDs() map[string]bool {
 // (Armenian, in alphabet order with its own cases), so letters of each script keep their order among themselves and
 // marks stay secondary differences.
 func compareRuScripts(a, b string) int { return compareRu(a, b) }
-
