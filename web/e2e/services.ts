@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, openSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
@@ -15,11 +16,13 @@ export interface Services {
   stop: () => Promise<void>;
 }
 
+// Fresh for every run, so nothing that looks like a credential is committed.
+const secret = () => randomBytes(24).toString('hex');
 const tokens = {
-  boardsRuntime: 'e2e-boards-runtime-token',
-  boardsAgent: 'e2e-boards-agent-token-0',
-  artifactsEditor: 'e2e-artifacts-editor-token',
-  artifactsViewer: 'e2e-artifacts-viewer-token',
+  boardsRuntime: secret(),
+  boardsAgent: secret(),
+  artifactsEditor: secret(),
+  artifactsViewer: secret(),
 };
 
 export function servicesWanted(): { boardsDir: string; artifactsDir: string } | null {
@@ -78,7 +81,7 @@ export async function startServices(opts: {
     BOARDS_DATA_DIR: join(opts.root, 'boards'),
     BOARDS_AUTH: 'token',
     BOARDS_API_TOKENS: `${tokens.boardsRuntime},${tokens.boardsAgent}`,
-    BOARDS_SESSION_SECRET: 'e2e-boards-session-secret-0123456789',
+    BOARDS_SESSION_SECRET: secret(),
     BOARDS_METRICS_PORT: '0',
     BOARDS_FRAME_ANCESTORS: `'self' ${opts.embedder}`,
     BOARDS_CORS_ORIGINS: opts.embedder,
@@ -92,7 +95,7 @@ export async function startServices(opts: {
     ARTIFACTS_AUTH: 'token',
     ARTIFACTS_TOKEN: tokens.artifactsEditor,
     ARTIFACTS_READ_TOKEN: tokens.artifactsViewer,
-    ARTIFACTS_SECRET: 'e2e-artifacts-secret-0123456789abcdef',
+    ARTIFACTS_SECRET: secret(),
     ARTIFACTS_FRAME_ANCESTORS: opts.embedder,
     ARTIFACTS_LOG_FORMAT: 'text',
   });
