@@ -7,7 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"harnessly/internal/agents"
 	"harnessly/internal/coreapi/layoutapi"
@@ -174,5 +176,31 @@ func TestAgentStartGoesToTheOldRuntime(t *testing.T) {
 	old.Close()
 	if r := a.Start(layoutapi.StartRequest{Provider: "claude"}); r.Status != 502 {
 		t.Fatalf("%+v", r)
+	}
+}
+
+func TestAutoResumeWaitsForTheOldRuntime(t *testing.T) {
+	var calls atomic.Int32
+	done := make(chan struct{})
+	old := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) < 3 {
+			w.WriteHeader(http.StatusServiceUnavailable) // still starting
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		close(done)
+	}))
+	defer old.Close()
+	saved := autoResumeRetry
+	autoResumeRetry = 10 * time.Millisecond
+	defer func() { autoResumeRetry = saved }()
+	data := t.TempDir()
+	a := newCoreAgents(coreAgentsConfig{DataDir: data, Home: t.TempDir(),
+		Old: &gate.OldRuntime{Upstream: strings.TrimPrefix(old.URL, "http://"), DataDir: data, TokenHeaders: []string{"x-tok"}}, OldAPI: "/api/internal"})
+	a.AutoResume()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("gave up after %d calls", calls.Load())
 	}
 }

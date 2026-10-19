@@ -286,11 +286,27 @@ func (a *coreAgents) Start(r layoutapi.StartRequest) layoutapi.StartResult {
 	return layoutapi.StartResult{Status: answer.Status, Body: answer.Body}
 }
 
-// AutoResume has the old runtime resume the agents that ran before a tmux reset.
+// AutoResume has the old runtime resume the agents that ran before a restart. On a release the gate is up before the
+// old runtime has started, so the call is repeated until that runtime answers.
 func (a *coreAgents) AutoResume() {
 	go func() {
-		if status, _, err := a.post("/core/auto-resume", map[string]any{}); err != nil || status/100 != 2 {
-			agent.Log("warn", "core: the old runtime did not resume the agents", agent.F{K: "status", V: status})
+		status := 0
+		for deadline := time.Now().Add(autoResumeWait); ; time.Sleep(autoResumeRetry) {
+			var err error
+			status, _, err = a.post("/core/auto-resume", map[string]any{})
+			if err == nil && status/100 == 2 {
+				return
+			}
+			starting := err != nil || status == http.StatusNotFound || status/100 == 5
+			if !starting || time.Now().After(deadline) {
+				break
+			}
 		}
+		agent.Log("warn", "core: the old runtime did not resume the agents", agent.F{K: "status", V: status})
 	}()
 }
+
+var (
+	autoResumeWait  = 3 * time.Minute
+	autoResumeRetry = 3 * time.Second
+)
