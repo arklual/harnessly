@@ -101,3 +101,47 @@ func TestJSONIsWrittenAsTheOldRuntimeWroteIt(t *testing.T) {
 		t.Fatalf("%v %q", w.Header(), w.Body)
 	}
 }
+
+func TestShadowOutlivesTheAnswer(t *testing.T) {
+	old := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		w.WriteHeader(200)
+		io.WriteString(w, "png")
+	}))
+	defer old.Close()
+	f, dir := newGate(t, strings.TrimPrefix(old.URL, "http://"))
+	f.Add(f.AsBodyRoutes(BodyRoute{Slice: "files", Match: func(r *http.Request) bool { return true }, Serve: func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(50 * time.Millisecond) // a read of the network, after the old answer went out
+		if r.Context().Err() != nil {
+			w.WriteHeader(504)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.WriteHeader(200)
+		io.WriteString(w, "png")
+	}})...)
+	if err := os.WriteFile(filepath.Join(dir, "state-mode.json"), []byte(`{"goSlices":["files-shadow"]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	res, err := http.Get(srv.URL + "/x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	for deadline := time.Now().Add(2 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		f.shadows.mu.Lock()
+		m, d := f.shadows.matched["files"], f.shadows.differ["files"]
+		f.shadows.mu.Unlock()
+		if m+d == 1 {
+			if d != 0 {
+				t.Fatal("the shadow ran on the finished request's context")
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("no comparison")
+		}
+	}
+}

@@ -193,7 +193,8 @@ func Routes(cfg Config) []gate.JSONRoute {
 	// The snapshot carries the load figures, the uptime and forecasts made from a moment's spend: the shadow compares
 	// the rest.
 	machines.Volatile = []string{"machines.*.cpuPct", "machines.*.memUsedPct", "machines.*.uptimeSec",
-		"machines.*.limits.*.fiveHour.forecast", "machines.*.limits.*.sevenDay.forecast", "machines.*.limits.*.extra.*.forecast"}
+		"machines.*.limits.*.fiveHour.forecast", "machines.*.limits.*.sevenDay.forecast", "machines.*.limits.*.extra.*.forecast",
+		"machines.*.limits.*.fiveHour.sampledAt", "machines.*.limits.*.sevenDay.sampledAt", "machines.*.limits.*.extra.*.sampledAt"}
 	load := route(cfg.PlatformAPI+"/machine/load", false, s.machineLoad)
 	load.Volatile = []string{"at", "cpu", "mem", "top", "level", "reason", "disk.usedPct"}
 	health := route("/api/health", true, s.health)

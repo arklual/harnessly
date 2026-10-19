@@ -133,7 +133,9 @@ func (f *Gate) shadowBody(w http.ResponseWriter, r *http.Request, br BodyRoute) 
 	if old.status == 0 {
 		return // the old runtime dropped the connection
 	}
+	r, cancel := detached(r)
 	go func() {
+		defer cancel()
 		rec := &bodyRecorder{h: http.Header{}, d: newDigest()}
 		func() {
 			defer func() {

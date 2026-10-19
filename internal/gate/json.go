@@ -2,6 +2,7 @@ package gate
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -187,7 +188,9 @@ func (f *Gate) shadow(w http.ResponseWriter, r *http.Request, jr JSONRoute) {
 		return // 0: the old runtime wrote nothing (the page gave up waiting, or the runtime dropped the connection)
 	}
 	oldStatus, oldBody := tee.status, tee.body.Bytes()
+	r, cancel := detached(r)
 	go func() {
+		defer cancel()
 		status, v, _ := jr.Compute(r)
 		newBody := encode(v)
 		same, why := sameAnswer(oldStatus, oldBody, status, newBody, jr.Volatile...)
@@ -368,3 +371,12 @@ func clipTo(b []byte, n int) string {
 	}
 	return string(b)
 }
+
+// detached is the request for a shadow computed after the answer went out: the request's own context ends with the
+// answer, and a shadow that reads the network would fail on it.
+func detached(r *http.Request) (*http.Request, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), shadowTimeout)
+	return r.WithContext(ctx), cancel
+}
+
+const shadowTimeout = time.Minute
