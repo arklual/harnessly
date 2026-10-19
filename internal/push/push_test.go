@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
+	"harnessly/internal/jsvalue"
 	"io"
 	"math/big"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -435,5 +437,38 @@ func TestRemoveKeepsTheOtherRecordsAsWritten(t *testing.T) {
 	}
 	if st, _ := os.Stat(filepath.Join(dir, SubscriptionsFile)); st.Mode().Perm() != 0o600 {
 		t.Fatal("mode")
+	}
+}
+
+// Add and Remove from many goroutines go through one lock: no subscription is lost to a concurrent write.
+func TestAddReplacesTheDeviceAndKeepsEveryWrite(t *testing.T) {
+	dir := t.TempDir()
+	st := &Store{Dir: dir}
+	keys := jsvalue.NewObject("p256dh", "P", "auth", "A")
+	yes := true
+	if err := st.Add("https://push.example/1", keys, "laptop", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Add("https://push.example/2", keys, "laptop", &yes); err != nil {
+		t.Fatal(err)
+	}
+	want := "[\n  {\n    \"endpoint\": \"https://push.example/2\",\n    \"keys\": {\n      \"p256dh\": \"P\",\n      \"auth\": \"A\"\n    },\n    \"deviceId\": \"laptop\",\n    \"mobile\": true\n  }\n]"
+	if got, _ := os.ReadFile(filepath.Join(dir, SubscriptionsFile)); string(got) != want {
+		t.Fatalf("%s", got)
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			_ = st.Add("https://push.example/n"+strconv.Itoa(i), keys, "", nil)
+		}(i)
+	}
+	wg.Wait()
+	if got := st.DeviceEndpoints(); len(got) != 21 {
+		t.Fatalf("%d subscriptions", len(got))
+	}
+	if subs := st.Subscriptions(); len(subs) != 21 || subs[0].DeviceID != "laptop" {
+		t.Fatalf("%+v", subs[0])
 	}
 }

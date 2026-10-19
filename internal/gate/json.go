@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -21,8 +23,9 @@ type JSONRoute struct {
 	// Compute is the whole answer, a refusal to an unauthorized caller included: status, value (encoded as JSON; nil
 	// for an empty body) and extra headers.
 	Compute func(*http.Request) (int, any, http.Header)
-	// Volatile are top-level fields of the answer that differ between any two reads (a clock): the shadow compares
-	// only that both answers have them.
+	// Volatile are fields of the answer that differ between any two reads (a clock): the shadow compares only that both
+	// answers have them. A name is a top-level field, or a dotted path into the answer where "*" stands for every key
+	// of an object or every element of an array ("machines.*.uptimeSec").
 	Volatile []string
 }
 
@@ -192,6 +195,38 @@ func (f *Gate) shadow(w http.ResponseWriter, r *http.Request, jr JSONRoute) {
 	}()
 }
 
+// markVolatile replaces the value at path with true wherever it is present.
+func markVolatile(v any, path []string) {
+	if len(path) == 0 {
+		return
+	}
+	last := len(path) == 1
+	switch x := v.(type) {
+	case map[string]any:
+		for key, child := range x {
+			if path[0] != "*" && path[0] != key {
+				continue
+			}
+			if last {
+				x[key] = true
+			} else {
+				markVolatile(child, path[1:])
+			}
+		}
+	case []any:
+		for i, child := range x {
+			if path[0] != "*" && path[0] != strconv.Itoa(i) {
+				continue
+			}
+			if last {
+				x[i] = true
+			} else {
+				markVolatile(child, path[1:])
+			}
+		}
+	}
+}
+
 func clip(b []byte) string {
 	if len(b) > 600 {
 		return string(b[:600]) + "…"
@@ -214,13 +249,9 @@ func sameAnswer(oldStatus int, oldBody []byte, status int, body []byte, volatile
 		return false, "body"
 	}
 	for _, k := range volatile {
-		for _, v := range []any{a, b} {
-			if m, ok := v.(map[string]any); ok {
-				if _, has := m[k]; has {
-					m[k] = true
-				}
-			}
-		}
+		path := strings.Split(k, ".")
+		markVolatile(a, path)
+		markVolatile(b, path)
 	}
 	if !reflect.DeepEqual(a, b) {
 		return false, "json"
