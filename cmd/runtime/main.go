@@ -17,13 +17,13 @@ import (
 	"syscall"
 	"time"
 
-	"harnessly/internal/agent"
-	"harnessly/internal/agents/codex"
-	"harnessly/internal/gate"
-	"harnessly/internal/limits"
-	"harnessly/internal/preflight"
-	"harnessly/internal/terminal"
-	"harnessly/internal/tmux"
+	"github.com/ly-solutions/harnessly/internal/agent"
+	"github.com/ly-solutions/harnessly/internal/agents/codex"
+	"github.com/ly-solutions/harnessly/internal/gate"
+	"github.com/ly-solutions/harnessly/internal/limits"
+	"github.com/ly-solutions/harnessly/internal/preflight"
+	"github.com/ly-solutions/harnessly/internal/terminal"
+	"github.com/ly-solutions/harnessly/internal/tmux"
 )
 
 func env(name, fallback string) string {

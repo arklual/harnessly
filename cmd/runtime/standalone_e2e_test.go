@@ -20,7 +20,7 @@ import (
 
 	"github.com/coder/websocket"
 
-	"harnessly/internal/agent"
+	"github.com/ly-solutions/harnessly/internal/agent"
 )
 
 // fakeClaude stands in for Claude Code: it answers --version, notes its arguments, writes its pid file and transcript

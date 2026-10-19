@@ -4,7 +4,7 @@ GO            ?= go
 GOLANGCI_LINT ?= golangci-lint
 BIN           ?= bin
 VERSION       ?= $(shell git describe --tags --always --dirty 2>/dev/null | sed 's/^v//' || echo dev)
-LDFLAGS       := -s -w -X harnessly/internal/agent.BuildVersion=$(or $(VERSION),dev)
+LDFLAGS       := -s -w -X github.com/ly-solutions/harnessly/internal/agent.BuildVersion=$(or $(VERSION),dev)
 CROSS         := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
 
 .DEFAULT_GOAL := help
