@@ -46,8 +46,8 @@ test('a board and a document open beside the conversation', async ({ page }) => 
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto(process.env.E2E_URL!);
   await signIn(page);
-  const nav = page.getByRole('navigation', { name: 'Workspaces' });
-  await nav.getByRole('button', { name: /^Demo/ }).first().click();
+  // Whichever workspace is open: a fresh machine's first one, or the last one used.
+  await expect(page.getByRole('button', { name: 'New tab' }).first()).toBeVisible();
   await setTheme(page, 'dark');
 
   // --- the pane is there, empty, until something opens in it ---

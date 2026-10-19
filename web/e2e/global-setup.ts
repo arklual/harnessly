@@ -6,6 +6,9 @@ import { freePort, startRuntime } from './runtime';
 import { type Services, servicesWanted, startServices } from './services';
 
 export default async function globalSetup() {
+  // A page that already runs (the compose workspace, say) is tested as it is: E2E_URL and, for the side pane,
+  // E2E_BOARDS_URL, E2E_ARTIFACTS_URL and E2E_ARTIFACTS_READ_TOKEN name it.
+  if (process.env.E2E_URL) return async () => undefined;
   const root = mkdtempSync(join(tmpdir(), 'hs-web-e2e-'));
   const port = await freePort();
   const wanted = servicesWanted();
