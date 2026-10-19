@@ -29,7 +29,8 @@ import (
 
 // The golden test plays testdata/scenario.json against this server and compares what every socket received, and what
 // the layout store and the keeper were told, with what the previous runtime's own timeline did on the same scenario
-// (testdata/golden.json, written by testdata/gen/run.mjs).
+// (testdata/golden.json, written by testdata/gen/run.mjs). A wait step sleeps as the generator did, then holds until
+// what its "until" names has arrived, so a slow machine only makes the run longer.
 
 type world struct {
 	mu      sync.Mutex
@@ -226,6 +227,8 @@ func newTestServer(t *testing.T, w *world, home string) *Server {
 type socketLog struct {
 	mu   sync.Mutex
 	msgs []any
+	// done is closed when the socket's reader has stopped.
+	done chan struct{}
 }
 
 func (l *socketLog) add(v any) {
@@ -281,9 +284,9 @@ func playScenario(t *testing.T) string {
 
 	root := t.TempDir()
 	home := filepath.Join(root, "home")
-	if err := os.MkdirAll(home, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	stage := filepath.Join(root, "stage")
+	must(t, os.MkdirAll(home, 0o755))
+	must(t, os.MkdirAll(stage, 0o755))
 	vars := map[string]string{"home": home, "claude": filepath.Join(home, ".claude"), "codex": filepath.Join(home, ".codex"),
 		"data": filepath.Join(home, ".data")}
 	w := &world{panes: map[string]*jsvalue.Object{}, procs: map[int]*jsvalue.Object{}, busy: map[string]bool{}, recover: map[string]*jsvalue.Object{}}
@@ -303,8 +306,8 @@ func playScenario(t *testing.T) string {
 	steps := doc.(*jsvalue.Object).Array("steps")
 	conns := map[string]*websocket.Conn{}
 	logs := map[string]*socketLog{}
-	var readers sync.WaitGroup
-	for _, v := range steps {
+	seen := map[string]int{}
+	for i, v := range steps {
 		st := v.(*jsvalue.Object)
 		path := st.String("path")
 		switch op := st.String("op"); op {
@@ -313,7 +316,7 @@ func playScenario(t *testing.T) string {
 		case "copy":
 			b, err := os.ReadFile(filepath.Join("testdata/fixtures", st.String("from")))
 			must(t, err)
-			must(t, os.WriteFile(path, b, 0o644))
+			place(t, stage, path, b)
 		case "append":
 			b, err := os.ReadFile(filepath.Join("testdata/fixtures", st.String("from")))
 			must(t, err)
@@ -322,7 +325,7 @@ func playScenario(t *testing.T) string {
 			appendFile(t, path, []byte(st.String("text")))
 		case "write":
 			d, _ := st.Get("data")
-			must(t, os.WriteFile(path, jsvalue.Stringify(d, ""), 0o644))
+			place(t, stage, path, jsvalue.Stringify(d, ""))
 		case "rm":
 			_ = os.Remove(path)
 		case "pane":
@@ -355,16 +358,15 @@ func playScenario(t *testing.T) string {
 			w.mu.Unlock()
 		case "open":
 			name := st.String("socket")
-			l := &socketLog{}
+			l := &socketLog{done: make(chan struct{})}
 			logs[name] = l
 			c, _, err := websocket.Dial(context.Background(), "ws"+strings.TrimPrefix(srv.URL, "http")+"/api/timeline?"+st.String("query"),
 				&websocket.DialOptions{CompressionMode: websocket.CompressionContextTakeover})
 			must(t, err)
 			c.SetReadLimit(100 << 20)
 			conns[name] = c
-			readers.Add(1)
 			go func() {
-				defer readers.Done()
+				defer close(l.done)
 				for {
 					_, data, err := c.Read(context.Background())
 					if err != nil {
@@ -393,7 +395,7 @@ func playScenario(t *testing.T) string {
 			must(t, conns[st.String("socket")].Write(context.Background(), websocket.MessageText, data))
 		case "close":
 			name := st.String("socket")
-			closeClient(conns[name], logs[name])
+			closeClient(t, s, conns[name], logs[name])
 			delete(conns, name)
 		case "stats":
 			s.BroadcastSessionStats(st.Object("data"))
@@ -405,31 +407,147 @@ func playScenario(t *testing.T) string {
 		case "wait":
 			ms, _ := st.Number("ms")
 			time.Sleep(time.Duration(ms) * time.Millisecond)
+			if until := st.Object("until"); until != nil {
+				awaitEvents(t, i, until, logs, w, seen)
+			}
 		default:
 			t.Fatalf("unknown step %s", op)
 		}
 	}
 	for name, c := range conns {
-		closeClient(c, logs[name])
+		closeClient(t, s, c, logs[name])
 	}
-	time.Sleep(300 * time.Millisecond)
-	readers.Wait()
-	return normalize(logs, w.effects, home)
-}
-
-// closeClient is the page closing its socket: the old runtime's client saw its own close as 1005.
-func closeClient(c *websocket.Conn, l *socketLog) {
-	_ = c.Close(websocket.StatusNoStatusRcvd, "")
-	_ = c.CloseNow()
-	time.Sleep(50 * time.Millisecond)
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if n := len(l.msgs); n > 0 {
-		if o, ok := l.msgs[n-1].(*jsvalue.Object); ok && o.Has("close") {
-			return
+	for name, l := range logs {
+		select {
+		case <-l.done:
+		case <-time.After(eventWait):
+			t.Fatalf("socket %s: the reader never stopped", name)
 		}
 	}
-	l.msgs = append(l.msgs, jsvalue.NewObject("close", 1005.0, "reason", ""))
+	s.Shutdown()
+	w.mu.Lock()
+	effects := append([]any(nil), w.effects...)
+	w.mu.Unlock()
+	return normalize(logs, effects, home)
+}
+
+// eventWait bounds the wait for what a step causes; a loaded machine is slow, a missing event fails the comparison.
+const eventWait = 30 * time.Second
+
+// place writes a file whole, as the previous runtime's harness did: its watchers ran only after the synchronous write,
+// so they never saw a file created and not yet written. Here they run alongside, hence a rename from outside the
+// watched folders.
+func place(t *testing.T, stage, path string, b []byte) {
+	f, err := os.CreateTemp(stage, "file")
+	must(t, err)
+	_, err = f.Write(b)
+	must(t, err)
+	must(t, f.Close())
+	must(t, os.Rename(f.Name(), path))
+}
+
+func eventName(m any) string {
+	if o, ok := m.(*jsvalue.Object); ok {
+		if o.Has("close") {
+			return "close"
+		}
+		return o.String("type")
+	}
+	return ""
+}
+
+// awaitEvents holds the scenario until what a step waits for has happened: messages per socket and calls to the layout
+// store and the keeper ("effects"), each list matched past what the earlier steps already took.
+func awaitEvents(t *testing.T, step int, until *jsvalue.Object, logs map[string]*socketLog, w *world, seen map[string]int) {
+	t.Helper()
+	deadline := time.Now().Add(eventWait)
+	for _, key := range until.Keys() {
+		v, _ := until.Get(key)
+		var want []string
+		for _, x := range v.([]any) {
+			want = append(want, x.(string))
+		}
+		items := func() []any {
+			if key == "effects" {
+				w.mu.Lock()
+				defer w.mu.Unlock()
+				return append([]any(nil), w.effects...)
+			}
+			l := logs[key]
+			if l == nil {
+				return nil
+			}
+			l.mu.Lock()
+			defer l.mu.Unlock()
+			return append([]any(nil), l.msgs...)
+		}
+		name := eventName
+		if key == "effects" {
+			name = func(e any) string { return jscompat.String(e.([]any)[0]) }
+		}
+		for {
+			if end, ok := matchFrom(items(), seen[key], want, name); ok {
+				seen[key] = end
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Errorf("step %d: %s never got %v", step, key, want)
+				break
+			}
+			time.Sleep(2 * time.Millisecond)
+		}
+	}
+}
+
+// matchFrom finds every wanted name among the items from start on, each item used once; end is past the last one used.
+func matchFrom(items []any, start int, want []string, name func(any) string) (end int, ok bool) {
+	used := map[int]bool{}
+	end = start
+	for _, n := range want {
+		found := false
+		for i := start; i < len(items); i++ {
+			if !used[i] && name(items[i]) == n {
+				used[i], found = true, true
+				end = max(end, i+1)
+				break
+			}
+		}
+		if !found {
+			return 0, false
+		}
+	}
+	return end, true
+}
+
+// closeClient is the page closing its socket: the old runtime's client saw its own close as 1005. It returns once the
+// socket's reader has stopped and the server has let the socket go.
+func closeClient(t *testing.T, s *Server, c *websocket.Conn, l *socketLog) {
+	closed := func() bool {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		n := len(l.msgs)
+		return n > 0 && eventName(l.msgs[n-1]) == "close"
+	}
+	byServer := closed()
+	before := s.Count()
+	_ = c.Close(websocket.StatusNoStatusRcvd, "")
+	_ = c.CloseNow()
+	deadline := time.After(eventWait)
+	select {
+	case <-l.done:
+	case <-deadline:
+		t.Fatal("a closed socket's reader never stopped")
+	}
+	for !byServer && s.Count() >= before {
+		select {
+		case <-deadline:
+			t.Fatal("the server never let a closed socket go")
+		case <-time.After(2 * time.Millisecond):
+		}
+	}
+	if !closed() {
+		l.add(jsvalue.NewObject("close", 1005.0, "reason", ""))
+	}
 }
 
 func leftPad(s string, n int) string {

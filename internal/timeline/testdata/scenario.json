@@ -66,7 +66,19 @@
   },
   {
    "op": "wait",
-   "ms": 800
+   "ms": 800,
+   "until": {
+    "a": [
+     "timeline:session-changed",
+     "timeline:init"
+    ],
+    "effects": [
+     "agentSessionId",
+     "lastUserMessage",
+     "notifyLastUserMessage",
+     "agentState"
+    ]
+   }
   },
   {
    "op": "append",
@@ -75,7 +87,12 @@
   },
   {
    "op": "wait",
-   "ms": 600
+   "ms": 600,
+   "until": {
+    "a": [
+     "timeline:append"
+    ]
+   }
   },
   {
    "op": "appendText",
@@ -93,7 +110,16 @@
   },
   {
    "op": "wait",
-   "ms": 600
+   "ms": 600,
+   "until": {
+    "a": [
+     "timeline:append"
+    ],
+    "effects": [
+     "lastUserMessage",
+     "notifyLastUserMessage"
+    ]
+   }
   },
   {
    "op": "stats",
@@ -114,7 +140,12 @@
   },
   {
    "op": "wait",
-   "ms": 300
+   "ms": 300,
+   "until": {
+    "a": [
+     "timeline:stats-update"
+    ]
+   }
   },
   {
    "op": "stats",
@@ -134,7 +165,19 @@
   },
   {
    "op": "wait",
-   "ms": 800
+   "ms": 800,
+   "until": {
+    "a2": [
+     "timeline:session-changed",
+     "timeline:init"
+    ],
+    "effects": [
+     "agentSessionId",
+     "lastUserMessage",
+     "notifyLastUserMessage",
+     "agentState"
+    ]
+   }
   },
   {
    "op": "append",
@@ -143,7 +186,19 @@
   },
   {
    "op": "wait",
-   "ms": 600
+   "ms": 600,
+   "until": {
+    "a": [
+     "timeline:append"
+    ],
+    "a2": [
+     "timeline:append"
+    ],
+    "effects": [
+     "lastUserMessage",
+     "notifyLastUserMessage"
+    ]
+   }
   },
   {
    "op": "copy",
@@ -166,7 +221,27 @@
   },
   {
    "op": "wait",
-   "ms": 1000
+   "ms": 1000,
+   "until": {
+    "a": [
+     "timeline:session-changed",
+     "timeline:init"
+    ],
+    "a2": [
+     "timeline:session-changed",
+     "timeline:init"
+    ],
+    "effects": [
+     "agentSessionId",
+     "lastUserMessage",
+     "notifyLastUserMessage",
+     "agentState",
+     "agentSessionId",
+     "lastUserMessage",
+     "notifyLastUserMessage",
+     "agentState"
+    ]
+   }
   },
   {
    "op": "proc",
@@ -185,7 +260,19 @@
   },
   {
    "op": "wait",
-   "ms": 1000
+   "ms": 1000,
+   "until": {
+    "a": [
+     "timeline:session-changed"
+    ],
+    "a2": [
+     "timeline:session-changed"
+    ],
+    "effects": [
+     "markAgentGone",
+     "markAgentGone"
+    ]
+   }
   },
   {
    "op": "send",
@@ -197,7 +284,16 @@
   },
   {
    "op": "wait",
-   "ms": 600
+   "ms": 600,
+   "until": {
+    "a": [
+     "timeline:init"
+    ],
+    "effects": [
+     "lastUserMessage",
+     "notifyLastUserMessage"
+    ]
+   }
   },
   {
    "op": "send",
@@ -209,7 +305,12 @@
   },
   {
    "op": "wait",
-   "ms": 300
+   "ms": 300,
+   "until": {
+    "a": [
+     "timeline:error"
+    ]
+   }
   },
   {
    "op": "send",
@@ -221,7 +322,12 @@
   },
   {
    "op": "wait",
-   "ms": 300
+   "ms": 300,
+   "until": {
+    "a": [
+     "timeline:error"
+    ]
+   }
   },
   {
    "op": "send",
@@ -245,7 +351,12 @@
   },
   {
    "op": "wait",
-   "ms": 300
+   "ms": 300,
+   "until": {
+    "a": [
+     "timeline:resume-error"
+    ]
+   }
   },
   {
    "op": "pane",
@@ -265,7 +376,12 @@
   },
   {
    "op": "wait",
-   "ms": 300
+   "ms": 300,
+   "until": {
+    "a": [
+     "timeline:resume-blocked"
+    ]
+   }
   },
   {
    "op": "pane",
@@ -285,7 +401,21 @@
   },
   {
    "op": "wait",
-   "ms": 800
+   "ms": 800,
+   "until": {
+    "a": [
+     "timeline:resume-started",
+     "timeline:init"
+    ],
+    "effects": [
+     "sendKeys",
+     "markAgentLaunch",
+     "agentSessionId",
+     "lastUserMessage",
+     "notifyLastUserMessage",
+     "agentState"
+    ]
+   }
   },
   {
    "op": "send",
@@ -298,7 +428,18 @@
   },
   {
    "op": "wait",
-   "ms": 800
+   "ms": 800,
+   "until": {
+    "a": [
+     "timeline:resume-started",
+     "timeline:init"
+    ],
+    "effects": [
+     "sendKeys",
+     "markAgentLaunch",
+     "agentSessionId"
+    ]
+   }
   },
   {
    "op": "send",
@@ -312,7 +453,12 @@
   },
   {
    "op": "wait",
-   "ms": 300
+   "ms": 300,
+   "until": {
+    "a": [
+     "pong"
+    ]
+   }
   },
   {
    "op": "pane",
@@ -328,7 +474,15 @@
   },
   {
    "op": "wait",
-   "ms": 1600
+   "ms": 1600,
+   "until": {
+    "a": [
+     "timeline:live-text"
+    ],
+    "a2": [
+     "timeline:live-text"
+    ]
+   }
   },
   {
    "op": "busy",
@@ -337,7 +491,15 @@
   },
   {
    "op": "wait",
-   "ms": 1600
+   "ms": 1600,
+   "until": {
+    "a": [
+     "timeline:live-text"
+    ],
+    "a2": [
+     "timeline:live-text"
+    ]
+   }
   },
   {
    "op": "close",
@@ -387,7 +549,19 @@
   },
   {
    "op": "wait",
-   "ms": 800
+   "ms": 800,
+   "until": {
+    "c": [
+     "timeline:session-changed",
+     "timeline:init"
+    ],
+    "effects": [
+     "agentSessionId",
+     "lastUserMessage",
+     "notifyLastUserMessage",
+     "agentState"
+    ]
+   }
   },
   {
    "op": "append",
@@ -396,7 +570,17 @@
   },
   {
    "op": "wait",
-   "ms": 800
+   "ms": 800,
+   "until": {
+    "c": [
+     "timeline:append",
+     "timeline:stats-update"
+    ],
+    "effects": [
+     "lastUserMessage",
+     "notifyLastUserMessage"
+    ]
+   }
   },
   {
    "op": "copy",
@@ -417,7 +601,19 @@
   },
   {
    "op": "wait",
-   "ms": 800
+   "ms": 800,
+   "until": {
+    "c": [
+     "timeline:session-changed",
+     "timeline:init"
+    ],
+    "effects": [
+     "agentSessionId",
+     "lastUserMessage",
+     "notifyLastUserMessage",
+     "agentState"
+    ]
+   }
   },
   {
    "op": "codexHook",
@@ -478,7 +674,13 @@
   },
   {
    "op": "wait",
-   "ms": 800
+   "ms": 800,
+   "until": {
+    "s": [
+     "timeline:session-changed",
+     "timeline:init"
+    ]
+   }
   },
   {
    "op": "write",
@@ -492,7 +694,19 @@
   },
   {
    "op": "wait",
-   "ms": 1000
+   "ms": 1000,
+   "until": {
+    "a": [
+     "timeline:session-changed"
+    ],
+    "s": [
+     "timeline:session-changed"
+    ],
+    "effects": [
+     "agentSessionId",
+     "markAgentGone"
+    ]
+   }
   },
   {
    "op": "copy",
@@ -501,7 +715,18 @@
   },
   {
    "op": "wait",
-   "ms": 1000
+   "ms": 1000,
+   "until": {
+    "s": [
+     "timeline:init"
+    ],
+    "effects": [
+     "agentSessionId",
+     "lastUserMessage",
+     "notifyLastUserMessage",
+     "agentState"
+    ]
+   }
   },
   {
    "op": "copy",
@@ -540,7 +765,18 @@
   },
   {
    "op": "wait",
-   "ms": 800
+   "ms": 800,
+   "until": {
+    "r": [
+     "timeline:init"
+    ],
+    "effects": [
+     "recover",
+     "lastUserMessage",
+     "notifyLastUserMessage",
+     "agentState"
+    ]
+   }
   },
   {
    "op": "pane",
@@ -566,7 +802,17 @@
   },
   {
    "op": "wait",
-   "ms": 800
+   "ms": 800,
+   "until": {
+    "h": [
+     "timeline:init"
+    ],
+    "effects": [
+     "lastUserMessage",
+     "notifyLastUserMessage",
+     "agentState"
+    ]
+   }
   },
   {
    "op": "open",
@@ -575,7 +821,12 @@
   },
   {
    "op": "wait",
-   "ms": 800
+   "ms": 800,
+   "until": {
+    "h2": [
+     "timeline:init"
+    ]
+   }
   },
   {
    "op": "open",
@@ -584,7 +835,15 @@
   },
   {
    "op": "wait",
-   "ms": 800
+   "ms": 800,
+   "until": {
+    "h3": [
+     "timeline:init"
+    ],
+    "effects": [
+     "recover"
+    ]
+   }
   },
   {
    "op": "open",
@@ -593,7 +852,13 @@
   },
   {
    "op": "wait",
-   "ms": 500
+   "ms": 500,
+   "until": {
+    "n": [
+     "timeline:init",
+     "close"
+    ]
+   }
   },
   {
    "op": "open",
@@ -602,7 +867,12 @@
   },
   {
    "op": "wait",
-   "ms": 500
+   "ms": 500,
+   "until": {
+    "m": [
+     "close"
+    ]
+   }
   },
   {
    "op": "open",
@@ -611,7 +881,12 @@
   },
   {
    "op": "wait",
-   "ms": 500
+   "ms": 500,
+   "until": {
+    "u": [
+     "close"
+    ]
+   }
   }
  ]
 }
