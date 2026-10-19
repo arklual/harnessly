@@ -48,10 +48,11 @@ func (c *core) timelineRoutes(f *gate.Gate, d deps) []gate.Route {
 		Handler: sink,
 	}}, f.AsRoutes(
 		gate.JSONRoute{
-			Slice:    "timeline",
-			Match:    func(r *http.Request) bool { return providerLimits != nil && at(r, platformAPI+"/economics") },
-			Compute:  econ.Answer,
-			Volatile: []string{"conversation.computedAt", "limits.fiveHour.forecast", "limits.sevenDay.forecast", "limits.extra.*.forecast"},
+			Slice:   "timeline",
+			Match:   func(r *http.Request) bool { return providerLimits != nil && at(r, platformAPI+"/economics") },
+			Compute: econ.Answer,
+			Volatile: []string{"conversation.computedAt", "limits.fiveHour.forecast", "limits.sevenDay.forecast", "limits.extra.*.forecast",
+				"limits.fiveHour.sampledAt", "limits.sevenDay.sampledAt", "limits.extra.*.sampledAt"},
 		},
 		gate.JSONRoute{
 			Slice:   "timeline",
