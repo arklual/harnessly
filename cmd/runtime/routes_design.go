@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -48,6 +49,9 @@ func designConfig(d deps) design.Config {
 		Chrome:          os.Getenv("RUNTIME_DESIGN_CHROME"),
 		PlatformAPI:     platformAPI,
 		OwnerEmail:      os.Getenv("RUNTIME_OWNER_EMAIL"),
+		// The transcripts the listing reads to see who works on what: the agents' own folders under the home.
+		ClaudeProjects: filepath.Join(d.Home, ".claude", "projects"),
+		CodexSessions:  filepath.Join(d.Home, ".codex", "sessions"),
 		Texts: design.Texts{
 			CLI:          env("RUNTIME_CLI_NAME", "harnessly"),
 			Host:         env("RUNTIME_PLATFORM_HOST", "localhost"),
