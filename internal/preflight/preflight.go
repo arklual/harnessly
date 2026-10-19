@@ -192,6 +192,9 @@ func accountShell(uid int) string {
 	return ""
 }
 
+// ShellPath is the PATH the person's interactive login shell builds, else the runtime's own (getShellPath).
+func (c *Checker) ShellPath() string { return c.shellPath() }
+
 // shellPath is the PATH the person's interactive login shell builds, else the runtime's own.
 func (c *Checker) shellPath() string {
 	shell := c.loginShell()
