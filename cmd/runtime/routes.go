@@ -21,6 +21,9 @@ type deps struct {
 	Old          *gate.OldRuntime
 	// SessionOK: the request carries a page session.
 	SessionOK func(*http.Request) bool
+	// Claims are those of the request's session cookie when its token is signed with the pair's secret (any token,
+	// audience or not); nil otherwise.
+	Claims func(*http.Request) map[string]any
 	// APIRefusal is the old runtime API's answer to a caller with neither a page session nor the cli-token; refused is
 	// false for anyone else.
 	APIRefusal func(*http.Request) (status int, body any, h http.Header, refused bool)

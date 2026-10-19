@@ -265,6 +265,14 @@ func main() {
 		Old:           old,
 		SessionOK:     sessionOK,
 		APIRefusal:    apiRefusal,
+		Claims: func(r *http.Request) map[string]any {
+			c, err := r.Cookie(cookieName)
+			if err != nil {
+				return nil
+			}
+			claims, _ := agent.VerifiedPayload(secret, c.Value, time.Now())
+			return claims
+		},
 	}
 	f.Add(ref.c.routes(func(r *http.Request) bool { return sessionOK(r) || old.CLITokenOK(r) }, old.CLITokenOK)...)
 	f.Add(ref.c.promptRoutes(sessionOK, apiRefusal)...)
