@@ -61,6 +61,9 @@ func (s *Sender) log(level, msg string, kv ...any) {
 	}
 }
 
+// TagPrefix starts the tags of this deployment's notifications.
+func (s *Sender) TagPrefix() string { return s.cfg.TagPrefix }
+
 // PublicKey is the VAPID public key the page subscribes with (created with the pair when missing).
 func (s *Sender) PublicKey() (string, error) {
 	sg, err := s.keys()

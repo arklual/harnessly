@@ -27,6 +27,7 @@ stages: [verify, build]
 verify:
   stage: verify
   script:
+    - command -v unzip >/dev/null || (apt-get update -qq && apt-get install -y -qq unzip >/dev/null) || true
     - go mod download
     - test -z "$(gofmt -l cmd internal)"
     - go vet ./...
