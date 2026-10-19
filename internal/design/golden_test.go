@@ -180,7 +180,23 @@ func goldenLibrary(t *testing.T, g goldenFile, root string) (lib, data, home, tr
 	return
 }
 
-func TestGoldenRoutes(t *testing.T) {
+type goldenRig struct {
+	g        goldenFile
+	root     string
+	lib      string
+	l        *Library
+	a        *API
+	term     *fakeTerminal
+	now      *int64
+	subs     *[]push.Subscription
+	statuses *map[string]int
+	pushed   *[]pushedMessage
+	removed  *[]string
+	routes   map[string]func(*http.Request) Answer
+}
+
+// newGoldenRig lays out the fixture and wires an API to it the way golden.json was answered.
+func newGoldenRig(t *testing.T) *goldenRig {
 	raw, err := os.ReadFile("testdata/golden.json")
 	if err != nil {
 		t.Fatal(err)
@@ -201,14 +217,14 @@ func TestGoldenRoutes(t *testing.T) {
 	now := g.Now
 	prevNow := nowMs
 	nowMs = func() int64 { return now }
-	defer func() { nowMs = prevNow }()
+	t.Cleanup(func() { nowMs = prevNow })
 
 	l := New(Config{DataDir: data, WorkspaceDir: filepath.Join(root, "ws"), Port: 0, PlatformAPI: "/api/platform", OwnerEmail: "ann@example.com",
 		ClaudeProjects: filepath.Join(home, ".claude", "projects"), Texts: neutralTexts})
 	l.cfg.Port = freePort(t)
 	l.osUser = func() string { return "agent" }
-	defer l.StopServer()
-	defer l.StopWatching()
+	t.Cleanup(l.StopServer)
+	t.Cleanup(l.StopWatching)
 	sessions := map[string]string{}
 	transcripts := map[string]string{}
 	for _, s := range g.Sources {
@@ -270,16 +286,23 @@ func TestGoldenRoutes(t *testing.T) {
 		"/api/platform/design/library/send": a.Send, "/api/platform/design/library/message": a.Message, "/api/cli/design": a.CLIDesign,
 		"/api/cli/design/claims": a.CLIClaims,
 	}
+	routes["/api/cli/design/history"] = a.CLIHistory
+	return &goldenRig{g: g, root: root, lib: lib, l: l, a: a, term: term, now: &now, subs: &subs, statuses: &statuses, pushed: &pushed, removed: &removed, routes: routes}
+}
+
+func TestGoldenRoutes(t *testing.T) {
+	rig := newGoldenRig(t)
+	g, root, lib, l, term, routes := rig.g, rig.root, rig.lib, rig.l, rig.term, rig.routes
 	scrub := func(s string) string { return strings.ReplaceAll(s, root, "$ROOT") }
 	portRe := regexp.MustCompile(`"port":\d+`)
 	var lastEtag, supportVersion string
 	for i, req := range g.Requests {
 		if req.SetSubs != nil || req.Statuses != nil {
-			subs, statuses = req.SetSubs, req.Statuses
+			*rig.subs, *rig.statuses = req.SetSubs, req.Statuses
 			continue
 		}
 		if req.At != nil {
-			now = *req.At
+			*rig.now = *req.At
 		}
 		url := strings.Replace(req.URL, "VERSION", supportVersion, 1)
 		var body io.Reader
@@ -390,10 +413,10 @@ func TestGoldenRoutes(t *testing.T) {
 	if b1, b2 := mustJSON(term.typed), mustJSON(g.Typed); b1 != b2 {
 		t.Errorf("typed %s\nwant %s", b1, b2)
 	}
-	if b1, b2 := mustJSON(pushed), mustJSON(g.Pushed); b1 != b2 {
+	if b1, b2 := mustJSON(*rig.pushed), mustJSON(g.Pushed); b1 != b2 {
 		t.Errorf("pushed %s\nwant %s", b1, b2)
 	}
-	if b1, b2 := mustJSON(removed), mustJSON(g.Removed); b1 != b2 {
+	if b1, b2 := mustJSON(*rig.removed), mustJSON(g.Removed); b1 != b2 {
 		t.Errorf("removed %s\nwant %s", b1, b2)
 	}
 }

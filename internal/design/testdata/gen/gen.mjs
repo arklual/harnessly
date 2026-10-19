@@ -177,6 +177,7 @@ const { createApiDispatcher } = await import('@/lib/runtime-api/dispatch');
 const routes = [
   `/api/${P}/design/library`, `/api/${P}/design/library/boards`, `/api/${P}/design/library/locate`, `/api/${P}/design/library/send`,
   `/api/${P}/design/library/message`, `/api/${P}/design/library/continue`, '/api/cli/design', '/api/cli/design/claims',
+  '/api/cli/design/history',
 ].map((route) => ({ route, load: () => import(`@/pages${route}`) }));
 const dispatch = createApiDispatcher(routes);
 const api = http.createServer((req, res) => { dispatch(req, res).then((handled) => { if (!handled) { res.statusCode = 404; res.end(); } }); });
@@ -185,6 +186,13 @@ const { handleLibraryRequest } = await M('server');
 const LIB_PORT = 18470;
 const lib = http.createServer((req, res) => { handleLibraryRequest(req, res, LIB_PORT).catch(() => { res.statusCode = 500; res.end(); }); });
 await new Promise((r) => lib.listen(0, '127.0.0.1', r));
+
+// GEN_SERVE=<file>: the API stays up on the fixture for a CLI to talk to; its port goes to the file.
+if (process.env.GEN_SERVE) {
+  fs.writeFileSync(process.env.GEN_SERVE, String(api.address().port));
+  await new Promise((r) => process.on('SIGTERM', r));
+  process.exit(0);
+}
 
 const tok = { [OLD_HEADER]: TOKEN };
 const ses = { cookie: 'session-token=good' };
