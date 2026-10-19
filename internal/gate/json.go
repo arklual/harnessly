@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -311,7 +312,59 @@ func sameAnswer(oldStatus int, oldBody []byte, status int, body []byte, volatile
 		markVolatile(b, path)
 	}
 	if !reflect.DeepEqual(a, b) {
-		return false, "json"
+		return false, "json at " + firstDiff(a, b, "$")
 	}
 	return true, ""
+}
+
+// firstDiff names where two decoded JSON values first part, with both sides there, for the log of a differing shadow.
+func firstDiff(a, b any, at string) string {
+	switch x := a.(type) {
+	case map[string]any:
+		if y, ok := b.(map[string]any); ok {
+			keys := make([]string, 0, len(x)+len(y))
+			for k := range x {
+				keys = append(keys, k)
+			}
+			for k := range y {
+				if _, ok := x[k]; !ok {
+					keys = append(keys, k)
+				}
+			}
+			sort.Strings(keys)
+			for _, k := range keys {
+				v, okA := x[k]
+				w, okB := y[k]
+				switch {
+				case !okA:
+					return at + "." + k + ": only go"
+				case !okB:
+					return at + "." + k + ": only old"
+				case !reflect.DeepEqual(v, w):
+					return firstDiff(v, w, at+"."+k)
+				}
+			}
+		}
+	case []any:
+		if y, ok := b.([]any); ok {
+			if len(x) != len(y) {
+				return fmt.Sprintf("%s: %d vs %d elements", at, len(x), len(y))
+			}
+			for i := range x {
+				if !reflect.DeepEqual(x[i], y[i]) {
+					return firstDiff(x[i], y[i], fmt.Sprintf("%s[%d]", at, i))
+				}
+			}
+		}
+	}
+	old, _ := json.Marshal(a)
+	got, _ := json.Marshal(b)
+	return fmt.Sprintf("%s: %s vs %s", at, clipTo(old, 120), clipTo(got, 120))
+}
+
+func clipTo(b []byte, n int) string {
+	if len(b) > n {
+		return string(b[:n]) + "…"
+	}
+	return string(b)
 }
