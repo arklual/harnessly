@@ -508,19 +508,3 @@ func (l *Library) TakenArtifactIDs() map[string]bool {
 // marks stay secondary differences.
 func compareRuScripts(a, b string) int { return compareRu(a, b) }
 
-func latinAfterCyrillic(s string) string {
-	var out strings.Builder
-	for _, r := range norm.NFD.String(s) {
-		switch {
-		case r >= 'a' && r <= 'z':
-			out.WriteRune(0x0561 + (r - 'a'))
-		case r >= 'A' && r <= 'Z':
-			out.WriteRune(0x0531 + (r - 'A'))
-		case r == 'ß':
-			out.WriteString("\u057d\u057d")
-		default:
-			out.WriteRune(r)
-		}
-	}
-	return out.String()
-}

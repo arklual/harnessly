@@ -4,10 +4,12 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/text/collate"
 	"golang.org/x/text/language"
+	"golang.org/x/text/unicode/norm"
 
 	"harnessly/internal/jscompat"
 )
@@ -64,4 +66,24 @@ func compareRuPlain(a, b string) int {
 	ruMu.Lock()
 	defer ruMu.Unlock()
 	return ruCollator.CompareString(x, y)
+}
+
+// latinAfterCyrillic spells Latin letters (and their compatibility forms) with the letters of a script the collator
+// sorts after Cyrillic, case kept, and drops format characters, which the Russian collation ignores.
+func latinAfterCyrillic(s string) string {
+	var out strings.Builder
+	for _, r := range norm.NFKD.String(s) {
+		switch {
+		case r >= 'a' && r <= 'z':
+			out.WriteRune(0x0561 + (r - 'a'))
+		case r >= 'A' && r <= 'Z':
+			out.WriteRune(0x0531 + (r - 'A'))
+		case r == 'ß':
+			out.WriteString(strings.Repeat(string(rune(0x0561+('s'-'a'))), 2))
+		case unicode.Is(unicode.Cf, r):
+		default:
+			out.WriteRune(r)
+		}
+	}
+	return out.String()
 }

@@ -132,7 +132,8 @@ func BoardHref(id, boardPath string) string {
 	return "/a/" + id + "/p/" + encodeSegments(pathname) + query
 }
 
-var pagePathRe = regexp.MustCompile(`^/a/([^/]+)/p/(.+)$`)
+// JavaScript's . stops at every line terminator, not only \n.
+var pagePathRe = regexp.MustCompile(`^/a/([^/]+)/p/([^\n\r\x{2028}\x{2029}]+)$`)
 
 // ParsePagePath is the artifact and the file a page of the library server shows: /a/<ref>/p/<path>.
 func ParsePagePath(pagePath string) (ref, file string, ok bool) {
