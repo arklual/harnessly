@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -121,16 +120,15 @@ func routeAt(route string) func(*http.Request) bool {
 
 // bootstrapFor is the page's start data from this machine's files.
 func bootstrapFor(d deps) *services.Bootstrap {
-	tools := preflight.New(d.Home)
-	upstreamHost := ""
-	if d.Old != nil {
-		upstreamHost, _, _ = net.SplitHostPort(d.Old.Upstream)
+	tools := d.Tools
+	if tools == nil {
+		tools = preflight.New(d.Home)
 	}
 	return &services.Bootstrap{
 		DataDir:    d.DataDir,
 		ConfigFile: d.ConfigFile,
 		HostLocked: strings.TrimSpace(env("RUNTIME_ACCESS_HOST", os.Getenv("HOST"))) != "",
-		BindLocal:  upstreamHost == "127.0.0.1",
+		BindLocal:  bindsLoopback(stateSettings(d)),
 		Owner: func(r *http.Request) any {
 			if d.Claims == nil {
 				return nil
@@ -146,6 +144,7 @@ func bootstrapFor(d deps) *services.Bootstrap {
 			}
 			return v
 		},
+		CreateFirst: d.FirstWorkspace,
 		Tools: func() bool {
 			r := tools.Runtime()
 			return r.Tmux.Installed && r.Tmux.Compatible && r.Git.Installed
@@ -158,9 +157,11 @@ func serviceRoutes(d deps) []gate.JSONRoute {
 	boot := bootstrapFor(d)
 	out := []gate.JSONRoute{{
 		Slice: "services",
-		// An empty machine gets its first workspace from the layout store, so that page load stays where the store is.
+		// An empty machine gets its first workspace from the layout store: while the core does not run here, that page
+		// load stays where the store is.
 		Match: func(r *http.Request) bool {
-			return files.RouteIs(r, platformAPI+"/bootstrap") && (r.Method != http.MethodGet || boot.HasWorkspaces())
+			return files.RouteIs(r, platformAPI+"/bootstrap") && (r.Method != http.MethodGet || boot.HasWorkspaces() ||
+				d.CoreRunning != nil && d.CoreRunning())
 		},
 		Compute: viaMemory(d, boot.Serve),
 	}}

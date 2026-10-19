@@ -10,13 +10,15 @@ import (
 
 	"harnessly/internal/files"
 	"harnessly/internal/gate"
+	"harnessly/internal/jsvalue"
 	"harnessly/internal/machine"
+	"harnessly/internal/nodejson"
 	"harnessly/internal/tmux"
 )
 
 // Read-only file routes (slice fsread): the editor's folder listing and file, both sides of a changed file, the
-// viewer, the «@»-context picker, a cited memory note and uploaded attachments. Only GET is answered here; the routes'
-// other methods (saves, checks) stay with the old runtime.
+// viewer (and its check of which files can be opened), the «@»-context picker, a cited memory note and uploaded
+// attachments. The editor's save is the fswrite slice's; the other methods' refusals are in routes_methods.go.
 
 func init() {
 	routeGroups = append(routeGroups, fileRoutes)
@@ -192,10 +194,14 @@ func fileRoutes(d deps) []gate.JSONRoute {
 		},
 		{
 			Slice: "fsread",
-			Match: getRoute(platformAPI + "/memory-note"),
+			// Any method reads the note, as the old handler never looked at it.
+			Match: func(r *http.Request) bool { return files.RouteIs(r, platformAPI+"/memory-note") },
 			Compute: func(r *http.Request) (int, any, http.Header) {
 				if status, v, h, refused := d.APIRefusal(r); refused {
 					return status, v, h
+				}
+				if _, _, status, text := nodejson.ParseBody(r, 1<<20, "1mb"); status != 0 {
+					return status, gate.Raw{ContentType: "text/plain", Body: []byte(text)}, nil
 				}
 				if !d.SessionOK(r) {
 					return http.StatusForbidden, nil, nil
@@ -240,13 +246,26 @@ func fileBodyRoutes(d deps) []gate.BodyRoute {
 	return []gate.BodyRoute{
 		{
 			Slice: "fsread",
-			Match: getRoute(platformAPI + "/file-preview"),
+			// POST says which files can be opened or saved; any other method serves one, as the old handler did.
+			Match: func(r *http.Request) bool { return files.RouteIs(r, platformAPI+"/file-preview") },
 			Serve: func(w http.ResponseWriter, r *http.Request) {
 				if refused(w, r) {
 					return
 				}
+				body, _, status, text := nodejson.ParseBody(r, 1<<20, "1mb")
+				if status != 0 {
+					w.Header().Set("Content-Type", "text/plain")
+					w.WriteHeader(status)
+					_, _ = w.Write([]byte(text))
+					return
+				}
 				if !d.SessionOK(r) {
 					w.WriteHeader(http.StatusForbidden)
+					return
+				}
+				if r.Method == http.MethodPost {
+					w.Header().Set("Cache-Control", "no-store")
+					files.WriteJSON(w, r, http.StatusOK, previewChecks(access, body))
 					return
 				}
 				access.ServePreview(w, r, files.RequestQuery(r))
@@ -264,4 +283,35 @@ func fileBodyRoutes(d deps) []gate.BodyRoute {
 			},
 		},
 	}
+}
+
+// previewChecks answers POST file-preview {paths[, details]}: which of the paths can be opened, or with details each
+// one's size and whether it can be opened and saved.
+func previewChecks(access *files.Access, body any) files.Object {
+	o, _ := body.(*jsvalue.Object)
+	var paths []string
+	for _, p := range o.Array("paths") {
+		if s, ok := p.(string); ok && len(paths) < 200 {
+			paths = append(paths, s)
+		}
+	}
+	if details, _ := o.Get("details"); details == true {
+		list := make([]any, 0, len(paths))
+		for _, p := range paths {
+			dl, pv := access.Download(p), access.Preview(p)
+			if dl.OK {
+				list = append(list, files.Object{{K: "path", V: p}, {K: "size", V: dl.Size}, {K: "preview", V: pv.OK}, {K: "download", V: true}})
+			} else {
+				list = append(list, files.Object{{K: "path", V: p}, {K: "preview", V: false}, {K: "download", V: false}, {K: "error", V: dl.Text}})
+			}
+		}
+		return files.Object{{K: "files", V: list}}
+	}
+	available := []any{}
+	for _, p := range paths {
+		if access.Preview(p).OK {
+			available = append(available, p)
+		}
+	}
+	return files.Object{{K: "available", V: available}}
 }

@@ -11,6 +11,7 @@ import (
 	"harnessly/internal/machine"
 	"harnessly/internal/preflight"
 	"harnessly/internal/sessions"
+	"harnessly/internal/settings"
 )
 
 func init() { routeGroups = append(routeGroups, sessionRoutes) }
@@ -21,27 +22,40 @@ var handlerFailed = gate.Raw{ContentType: "text/plain", Body: []byte("Internal S
 func getAt(r *http.Request, p string) bool { return r.Method == http.MethodGet && pathIs(r, p) }
 
 // sessionRoutes: read-only answers about the agents in a tab, the conversations of a folder, a folder chosen for a
-// workspace and the tools on the machine (slice fsread). Other methods stay with the old runtime.
+// workspace and the tools on the machine, checked again on POST (slice fsread). The other methods' refusals are in
+// routes_methods.go.
 func sessionRoutes(d deps) []gate.JSONRoute {
 	detector := agentdetect.New(d.Home, d.Tmux)
 	claude := sessions.NewClaudeLister(d.Home)
 	codex := sessions.NewCodexLister(d.Home)
-	tools := preflight.New(d.Home)
+	tools := d.Tools
+	if tools == nil {
+		tools = preflight.New(d.Home)
+	}
 	query := func(r *http.Request, name string) jscompat.Param {
 		return jscompat.Param{Values: jscompat.Query(r.URL.RawQuery)[name]}
 	}
+	// Each answer carries the ETag the old dispatcher gave a JSON answer.
 	guard := func(compute func(*http.Request) (int, any, http.Header)) func(*http.Request) (int, any, http.Header) {
 		return func(r *http.Request) (int, any, http.Header) {
 			if status, v, h, refused := d.APIRefusal(r); refused {
 				return status, v, h
 			}
-			return compute(r)
+			if status, v, refused := bodyRefusal(r); refused {
+				return status, v, nil
+			}
+			status, v, h := compute(r)
+			if _, raw := v.(gate.Raw); raw || v == nil {
+				return status, v, h
+			}
+			return settings.Answer(r, status, v, h)
 		}
 	}
 	return []gate.JSONRoute{
 		{
-			Slice:    "fsread",
-			Match:    func(r *http.Request) bool { return getAt(r, "/api/check-agent") },
+			Slice: "fsread",
+			// The old runtime's check-claude was the same handler under its first name.
+			Match:    func(r *http.Request) bool { return getAt(r, "/api/check-agent") || getAt(r, "/api/check-claude") },
 			Volatile: []string{"checkedAt"},
 			Compute: guard(func(r *http.Request) (int, any, http.Header) {
 				s := query(r, "session")
@@ -138,6 +152,15 @@ func sessionRoutes(d deps) []gate.JSONRoute {
 			Slice: "fsread",
 			Match: func(r *http.Request) bool { return getAt(r, "/api/preflight/runtime") },
 			Compute: guard(func(r *http.Request) (int, any, http.Header) {
+				return 200, tools.Runtime(), nil
+			}),
+		},
+		{
+			// POST checks again now: the cached answer and the Codex probe are dropped first.
+			Slice: "fsread",
+			Match: func(r *http.Request) bool { return r.Method == http.MethodPost && pathIs(r, "/api/preflight/runtime") },
+			Compute: guard(func(r *http.Request) (int, any, http.Header) {
+				tools.Invalidate()
 				return 200, tools.Runtime(), nil
 			}),
 		},

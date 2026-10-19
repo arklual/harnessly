@@ -137,18 +137,26 @@ func (s *Server) Handle(w http.ResponseWriter, r *http.Request) {
 		_ = ws.Close(websocket.StatusTryAgainLater, "Max connections exceeded")
 		return
 	}
-	if !s.cfg.Tmux.HasSession(session) {
-		agent.Log("warn", "terminal: session not found", agent.F{K: "session", V: session})
-		s.cfg.Bridge.ReconcileCwd(session)
-		_ = ws.Close(websocket.StatusInternalError, "Session not found")
-		return
-	}
 	cols, rows := queryInt(r, "cols"), queryInt(r, "rows")
 	if cols == 0 {
 		cols = 80
 	}
 	if rows == 0 {
 		rows = 24
+	}
+	if session == "" {
+		// A socket that names no session gets a new one, as the previous runtime's plain terminal page did.
+		session = s.cfg.Tmux.NewSessionName()
+		if err := s.cfg.Tmux.CreateSession(session, cols, rows, ""); err != nil {
+			agent.Log("error", "terminal: tmux session creation failed", agent.F{K: "error", V: err.Error()})
+			_ = ws.Close(websocket.StatusInternalError, "Session create failed")
+			return
+		}
+	} else if !s.cfg.Tmux.HasSession(session) {
+		agent.Log("warn", "terminal: session not found", agent.F{K: "session", V: session})
+		s.cfg.Bridge.ReconcileCwd(session)
+		_ = ws.Close(websocket.StatusInternalError, "Session not found")
+		return
 	}
 	cmd := exec.Command("tmux", "-u", "-L", s.cfg.Tmux.SocketOf(session), "attach-session", "-t", session)
 	cmd.Dir = s.cfg.Home

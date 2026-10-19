@@ -137,8 +137,10 @@ func machineSliceRoutes(d deps, listen, upstream string, sender *push.Sender, ho
 			ReleaseFile:     releaseFile,
 			Alive:           upstreamAlive(upstream),
 		},
-		ManifestFile: os.Getenv("RUNTIME_MANIFEST_FILE"),
-		Log:          machinesLog,
+		ManifestFile:   releaseStatic("RUNTIME_MANIFEST_FILE", "manifest.json"),
+		MachineAgent:   d.MachineAgent,
+		DocsReaderPath: env("RUNTIME_DOCS_READER_PATH", "/agents/docs/"),
+		Log:            machinesLog,
 	}), stopRoute(d, newStopper(load, runtimePIDs, panePIDs)))
 }
 
@@ -162,4 +164,16 @@ func procOwner(pid int) (int, bool) {
 		return 0, false
 	}
 	return int(sys.Uid), true
+}
+
+// releaseStatic is a payload the release ships for the runtime to serve as it is (the app manifest, the CLI's API
+// guide): the file the variable names, else <release>/runtime-static/<name> beside the release file.
+func releaseStatic(variable, name string) string {
+	if v := os.Getenv(variable); v != "" {
+		return v
+	}
+	if rel := os.Getenv("RUNTIME_RELEASE_FILE"); rel != "" {
+		return filepath.Join(filepath.Dir(rel), "runtime-static", name)
+	}
+	return ""
 }

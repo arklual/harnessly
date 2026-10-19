@@ -41,10 +41,15 @@ type Config struct {
 	AppName   string
 	TagPrefix string
 	Health    Health
-	// ManifestFile holds the app manifest (RUNTIME_MANIFEST_FILE); without one the manifest is the previous runtime's.
+	// ManifestFile holds the app manifest (RUNTIME_MANIFEST_FILE, else the release's copy); without one the manifest is
+	// the previous runtime's.
 	ManifestFile string
-	Log          func(level, msg string, kv ...any)
-	Now          func() time.Time
+	// MachineAgent: the request is the machine agent's own (loopback, a session it signed with its name).
+	MachineAgent func(*http.Request) bool
+	// DocsReaderPath is where the platform's document reader lives: a document notification must lead there.
+	DocsReaderPath string
+	Log            func(level, msg string, kv ...any)
+	Now            func() time.Time
 }
 
 // Health is the probe's answer: the app's name, and the release's version and commit.
@@ -213,6 +218,9 @@ func Routes(cfg Config) []gate.JSONRoute {
 		route("/api/push/viewport", false, s.viewport),
 		sending("/api/push/test", s.pushTest),
 		sending(cfg.PlatformAPI+"/release-notice", s.releaseNotice),
+	}
+	if cfg.MachineAgent != nil && cfg.DocsReaderPath != "" {
+		routes = append(routes, sending(cfg.PlatformAPI+"/docs/notify", s.docsNotify))
 	}
 	return routes
 }

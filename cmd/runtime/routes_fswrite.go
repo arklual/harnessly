@@ -289,11 +289,7 @@ func fswriteRoutes(d deps) []gate.JSONRoute {
 		{
 			Slice: "fswrite",
 			Match: func(r *http.Request) bool {
-				if r.Method != http.MethodPost || !files.RouteIs(r, "/api/git/sync") || !nodejson.BodyUTF8(r) {
-					return false
-				}
-				_, clean := cleanQuery(r, "session")
-				return clean
+				return r.Method == http.MethodPost && files.RouteIs(r, "/api/git/sync") && nodejson.BodyUTF8(r)
 			},
 			Compute: func(r *http.Request) (int, any, http.Header) {
 				if status, v, h, refused := d.APIRefusal(r); refused {
@@ -303,8 +299,11 @@ func fswriteRoutes(d deps) []gate.JSONRoute {
 					return textRefusal(status, text)
 				}
 				session := files.RequestQuery(r)["session"]
-				if len(session) == 0 || session[0] == "" {
+				if len(session) == 0 || len(session) == 1 && session[0] == "" {
 					return errorAnswer(r, 400, "session parameter required", nil)
+				}
+				if len(session) > 1 {
+					return http.StatusInternalServerError, handlerFailed, nil // tmux asked about an array threw
 				}
 				if !d.Tmux.HasSession(session[0]) {
 					return errorAnswer(r, 404, "Session not found", nil)

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"harnessly/internal/jscompat"
 	"harnessly/internal/jsvalue"
@@ -252,4 +253,51 @@ func (s *service) releaseNotice(r *http.Request, body any) (int, any, http.Heade
 	}
 	s.log("info", "release announced", "build", build, "version", version, "sent", sent)
 	return answer(r, 200, jsvalue.NewObject("sent", float64(sent), "repeated", false), nil)
+}
+
+// docsNotify: the machine agent passes on a new comment or answer in a document of this runtime's person; it is
+// pushed to the devices the person watches from, or to all of them.
+func (s *service) docsNotify(r *http.Request, body any) (int, any, http.Header) {
+	if !s.cfg.MachineAgent(r) {
+		return answer(r, http.StatusForbidden, errorBody("Forbidden"), nil)
+	}
+	if r.Method != http.MethodPost {
+		return http.StatusMethodNotAllowed, nil, http.Header{"Allow": {"POST"}}
+	}
+	text := func(k string, max int) string {
+		v, _ := getOr(body, k).(string)
+		if v == "" {
+			return ""
+		}
+		return push.Clip(v, max)
+	}
+	url, _ := getOr(body, "url").(string)
+	if !strings.HasPrefix(url, s.cfg.DocsReaderPath) {
+		url = ""
+	}
+	title, detail := text("title", 120), text("body", 240)
+	if url == "" || title == "" {
+		return answer(r, 400, errorBody("Нужны title и url документа"), nil)
+	}
+	tag := text("tag", 120)
+	if tag == "" {
+		tag = url
+	}
+	msg := push.Message{Kind: "doc", Title: title, Body: detail, ConversationTitle: title, Detail: detail, Provider: "claude",
+		Tag: s.cfg.TagPrefix + tag, At: s.now().UnixMilli(), URL: url}
+	sent := 0
+	for _, sub := range push.SelectTargets(s.cfg.Push.Store.Subscriptions(), s.cfg.Push.Store.Visible()) {
+		status, err := s.cfg.Push.Send(sub, msg)
+		if err != nil {
+			s.log("warn", "web push failed", "err", err.Error())
+		}
+		if status == http.StatusNotFound || status == http.StatusGone {
+			if err := s.cfg.Push.Store.Remove(sub.Endpoint); err != nil {
+				s.log("warn", "push subscription not removed", "err", err.Error())
+			}
+			continue
+		}
+		sent++
+	}
+	return answer(r, 200, jsvalue.NewObject("sent", float64(sent)), nil)
 }
