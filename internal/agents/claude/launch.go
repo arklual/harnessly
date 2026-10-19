@@ -35,15 +35,19 @@ type LaunchConfig struct {
 	HumanEditorVar string
 }
 
-// LauncherCommand is what runs Claude: `claude`, or the managed launcher single-quoted.
+// LaunchEnv keeps a Claude the runtime starts from updating itself mid-session: the machine installs new versions
+// ahead of time, and the next session starts on them.
+const LaunchEnv = "DISABLE_AUTOUPDATER=1"
+
+// LauncherCommand is what runs Claude: `claude`, or the managed launcher single-quoted, after LaunchEnv.
 func LauncherCommand(launcher string) (string, error) {
 	if launcher == "" {
-		return Binary, nil
+		return LaunchEnv + " " + Binary, nil
 	}
 	if !filepath.IsAbs(launcher) || strings.ContainsFunc(launcher, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
 		return "", ErrLauncher
 	}
-	return agents.ShellQuote(launcher), nil
+	return LaunchEnv + " " + agents.ShellQuote(launcher), nil
 }
 
 // LaunchFlags are `--model '<m>'` and `--effort <e>` of a choice, checked again first.

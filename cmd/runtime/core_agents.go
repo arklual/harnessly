@@ -20,21 +20,32 @@ import (
 	"harnessly/internal/coreapi/layoutapi"
 	"harnessly/internal/gate"
 	"harnessly/internal/jsvalue"
+	"harnessly/internal/launch"
 	"harnessly/internal/nodejson"
 	"harnessly/internal/preflight"
 )
 
 // coreAgents is what the core's routes need of the agent CLIs: whether they can run, the lines that start and resume
-// them, and starting a conversation the platform's way, which the old runtime still does (slice 8).
+// them, and starting a conversation the platform's way: here with the launch slice on, else by the old runtime.
 type coreAgents struct {
 	checker *preflight.Checker
 	options catalog.LaunchConfig
 	claude  claude.LaunchConfig
 	// codexLauncher is the Codex launcher script; the old runtime writes it, the line only names it.
 	codexLauncher string
-	old           *gate.OldRuntime
-	oldAPI        string
-	client        *http.Client
+	// launcherScript writes the launcher when it is missing; nil leaves it to the old runtime.
+	launcherScript *codex.LauncherScriptConfig
+	codexArgs      codex.LaunchConfig
+	old            *gate.OldRuntime
+	oldAPI         string
+	client         *http.Client
+	// launchOn: the launch slice is on, so conversations start and resume here (set by main); starter and resume are
+	// the core's, set once it exists.
+	launchOn func() bool
+	starter  *launch.Starter
+	resume   func() int
+	// preflight answers which CLIs run; the checker's by default.
+	preflight func() preflight.Result
 }
 
 type coreAgentsConfig struct {
@@ -48,6 +59,14 @@ type coreAgentsConfig struct {
 	EditorScript, HumanEditorVar string
 	Old                          *gate.OldRuntime
 	OldAPI                       string
+	// Port is the runtime's port (the gate's), for the MCP address Codex is given.
+	Port int
+	// MCP names the runtime's MCP server for Codex; ScriptDataDirs are the home-relative data folders the Codex launcher
+	// looks for (the launcher is written here only with both).
+	MCP            codex.MCP
+	MCPPath        string
+	ScriptDataDirs []string
+	TokenHeaders   []string
 }
 
 // skipPermissions: the runtime config's dangerouslySkipPermissions, read at every launch as the old runtime did.
@@ -91,11 +110,41 @@ func newCoreAgents(c coreAgentsConfig) *coreAgents {
 			EditorScript:    editor,
 			HumanEditorVar:  c.HumanEditorVar,
 		},
-		codexLauncher: filepath.Join(c.DataDir, "codex-launcher.js"),
-		old:           c.Old,
-		oldAPI:        c.OldAPI,
-		client:        &http.Client{Timeout: 60 * time.Second},
+		codexLauncher:  filepath.Join(c.DataDir, "codex-launcher.js"),
+		launcherScript: launcherScriptConfig(c),
+		codexArgs: codex.LaunchConfig{
+			Hooks:           &codex.HookConfig{Script: filepath.Join(c.DataDir, "codex-hook.sh"), UserConfig: filepath.Join(c.Home, ".codex", "config.toml")},
+			MCP:             codexMCP(c),
+			WorkspacePrompt: func(ws string) string { return filepath.Join(c.DataDir, "workspaces", ws, "codex-prompt.md") },
+			SkipPermissions: skipPermissions(c.ConfigFile),
+		},
+		old:    c.Old,
+		oldAPI: c.OldAPI,
+		client: &http.Client{Timeout: 60 * time.Second},
 	}
+}
+
+func codexMCP(c coreAgentsConfig) codex.MCP {
+	m := c.MCP
+	m.URL = codex.MCPURL(c.Port, c.MCPPath)
+	if m.TokenHeader == "" && len(c.TokenHeaders) > 0 {
+		m.TokenHeader = c.TokenHeaders[0]
+	}
+	return m
+}
+
+func launcherScriptConfig(c coreAgentsConfig) *codex.LauncherScriptConfig {
+	if len(c.ScriptDataDirs) == 0 || c.MCP.TokenEnv == "" {
+		return nil
+	}
+	return &codex.LauncherScriptConfig{DataDirs: c.ScriptDataDirs, PortFile: "port", TokenFile: "cli-token",
+		LaunchArgsPath: "/api/codex/launch-args", TokenHeaders: c.TokenHeaders, TokenEnv: c.MCP.TokenEnv}
+}
+
+// CodexArgs are codex's own arguments, for the launcher script in a pane.
+func (a *coreAgents) CodexArgs(workspaceID, resumeID string, launch *agents.Launch) ([]string, error) {
+	args, _, err := a.codexArgs.RuntimeArgs(workspaceID, resumeID, launch)
+	return args, err
 }
 
 // Availability is the previous runtime's agent-availability over the preflight's answer.
@@ -103,7 +152,14 @@ func (a *coreAgents) Availability(panelType string) *layoutapi.Unavailable {
 	if agents.ProviderOfPanel(panelType) == "" {
 		return nil
 	}
-	return availability(a.checker.Runtime(), panelType)
+	return availability(a.runtime(), panelType)
+}
+
+func (a *coreAgents) runtime() preflight.Result {
+	if a.preflight != nil {
+		return a.preflight()
+	}
+	return a.checker.Runtime()
 }
 
 func availability(r preflight.Result, panelType string) *layoutapi.Unavailable {
@@ -212,6 +268,9 @@ func (a *coreAgents) ValidateLaunch(provider string, model, effort any) (*agents
 
 func (a *coreAgents) codexLine(workspaceID, resumeID string, launch *agents.Launch) (string, error) {
 	content, err := os.ReadFile(a.codexLauncher)
+	if err != nil && a.launcherScript != nil {
+		content, err = codex.LauncherScript(*a.launcherScript), nil
+	}
 	if err != nil {
 		return "", errors.New("the Codex launcher is not written yet")
 	}
@@ -258,8 +317,47 @@ func (a *coreAgents) post(path string, body any) (int, []byte, error) {
 	return res.StatusCode, out, nil
 }
 
-// Start has the old runtime start a conversation (its agent start is slice 8) and answers what it did.
+func (a *coreAgents) launching() bool { return a.launchOn != nil && a.launchOn() && a.starter != nil }
+
+// lines are the launch lines as the starter asks for them.
+type lines struct{ a *coreAgents }
+
+func (l lines) Launch(provider, workspaceID string, launch *agents.Launch, promptFiles []string) (string, error) {
+	if provider == agents.Codex {
+		return l.a.codexLine(workspaceID, "", launch)
+	}
+	return l.a.claude.LaunchCommand(workspaceID, launch, promptFiles)
+}
+
+func (l lines) Resume(provider, sessionID, workspaceID string, launch *agents.Launch) (string, error) {
+	return l.a.ResumeLine(provider, sessionID, workspaceID, launch)
+}
+
+func optionalText(v any) *string {
+	if s, ok := v.(string); ok {
+		return &s
+	}
+	return nil
+}
+
+// Start starts a conversation: here with the launch slice on, else through the old runtime. A failure the old runtime
+// answered with a bare 500 panics, for the route's own 500.
 func (a *coreAgents) Start(r layoutapi.StartRequest) layoutapi.StartResult {
+	if a.launching() {
+		res, err := a.starter.Start(launch.Options{Provider: r.Provider, WorkspaceID: r.WorkspaceID, Prompt: optionalText(r.Prompt),
+			Launch: r.Launch, TabName: optionalText(r.TabName)})
+		if err != nil {
+			panic(err)
+		}
+		if res.OK {
+			return layoutapi.StartResult{ConversationID: res.ConversationID()}
+		}
+		return layoutapi.StartResult{Status: res.Status, Body: jsvalue.Stringify(res.Body, "")}
+	}
+	return a.startOld(r)
+}
+
+func (a *coreAgents) startOld(r layoutapi.StartRequest) layoutapi.StartResult {
 	body := map[string]any{"provider": r.Provider, "workspaceId": r.WorkspaceID, "prompt": r.Prompt, "tabName": r.TabName, "launch": nil}
 	if r.Launch != nil {
 		body["launch"] = r.Launch
@@ -286,9 +384,13 @@ func (a *coreAgents) Start(r layoutapi.StartRequest) layoutapi.StartResult {
 	return layoutapi.StartResult{Status: answer.Status, Body: answer.Body}
 }
 
-// AutoResume has the old runtime resume the agents that ran before a restart. On a release the gate is up before the
-// old runtime has started, so the call is repeated until that runtime answers.
+// AutoResume resumes the agents that ran before a restart: here with the launch slice on, else through the old runtime.
+// On a release the gate is up before the old runtime has started, so that call is repeated until it answers.
 func (a *coreAgents) AutoResume() {
+	if a.launching() && a.resume != nil {
+		a.resume()
+		return
+	}
 	go func() {
 		status := 0
 		for deadline := time.Now().Add(autoResumeWait); ; time.Sleep(autoResumeRetry) {

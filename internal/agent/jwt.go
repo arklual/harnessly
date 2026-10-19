@@ -132,3 +132,17 @@ func SessionExpiry(secret []byte, token string, now time.Time) (float64, bool) {
 	exp, ok := payload["exp"].(float64)
 	return exp, ok
 }
+
+// SessionSubject is the `sub` of a valid page session token (the machine agent signs its own with its name); false for
+// any other token.
+func SessionSubject(secret []byte, token string, now time.Time) (string, bool) {
+	payload, err := verifyHS256(secret, token, now)
+	if err != nil {
+		return "", false
+	}
+	if _, ok := payload["aud"]; ok {
+		return "", false
+	}
+	sub, ok := payload["sub"].(string)
+	return sub, ok
+}

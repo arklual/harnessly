@@ -493,6 +493,12 @@ func (s *Service) TypePrompt(tabID, text string, submit bool, messageID string, 
 	return via, nil
 }
 
+// SubmitText types a text into a Claude pane the composer's way (its editor, or a paste) and submits it.
+func (s *Service) SubmitText(session, text string) error {
+	_, err := s.editor.submitPromptText(session, text, nil)
+	return err
+}
+
 // Interrupt presses Escape in the tab and reports the interrupt (the status machine moves the tab to idle); false
 // for an unknown tab, a tab without a session, or a key tmux did not take.
 func (s *Service) Interrupt(tabID string) bool {

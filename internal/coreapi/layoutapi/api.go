@@ -81,11 +81,7 @@ type Status interface {
 }
 
 // Unavailable is why an agent CLI cannot start: the 409 answer.
-type Unavailable struct {
-	Code                                       string // agent-not-installed or agent-path-missing
-	ProviderID, ProviderDisplayName, PanelType string
-	SuggestedCommand                           any // "claude", "claude-path" or nil
-}
+type Unavailable = agents.Unavailable
 
 // StartRequest starts an agent conversation the platform's way (launch line, hooks, prompt).
 type StartRequest struct {
@@ -170,7 +166,10 @@ func Routes(d *Deps) (main, shadow Route) {
 		d.PanelWait = 1500 * time.Millisecond
 	}
 	a := &api{d: d}
-	table := a.table()
+	return a.routesFor(a.table())
+}
+
+func (a *api) routesFor(table []entry) (main, shadow Route) {
 	sort.SliceStable(table, func(i, j int) bool { return precedes(table[i].segments, table[j].segments) })
 	find := func(r *http.Request) (*entry, map[string]string) {
 		p, ok := apiPath(r)
@@ -260,7 +259,10 @@ func splitPath(p string) []string {
 
 func segs(pattern string) []string { return splitPath(pattern) }
 
-type api struct{ d *Deps }
+type api struct {
+	d *Deps
+	l *Launch
+}
 
 // call is one request and the answer being built.
 type call struct {
@@ -274,6 +276,8 @@ type call struct {
 	out    []byte
 	json   bool
 	sent   bool
+	// stream, when set, writes the answer itself after the headers (a server-sent stream).
+	stream func(w http.ResponseWriter)
 }
 
 func (c *call) param(name string) string { return c.params[name] }
@@ -383,6 +387,10 @@ func (a *api) serve(w http.ResponseWriter, r *http.Request, e *entry, params map
 	e.handle(c)
 	for k, vs := range c.header {
 		w.Header()[k] = vs
+	}
+	if c.stream != nil {
+		c.stream(w)
+		return
 	}
 	if !c.json || c.status == 204 || c.status == 304 {
 		w.WriteHeader(c.status)
