@@ -46,10 +46,15 @@ func (w *world) record(call ...any) {
 	w.effects = append(w.effects, call)
 }
 
-func (w *world) pane(s string) *jsvalue.Object {
+// pane reads a pane's fields under the lock: the scenario assigns to the same object while the server reads it.
+func (w *world) pane(s string, read func(*jsvalue.Object)) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.panes[s]
+	p := w.panes[s]
+	if p != nil {
+		read(p)
+	}
+	return p != nil
 }
 
 func (w *world) proc(pid int) *jsvalue.Object {
@@ -60,27 +65,21 @@ func (w *world) proc(pid int) *jsvalue.Object {
 
 type fakeTmux struct{ w *world }
 
-func (t fakeTmux) str(s, k string) string {
-	if p := t.w.pane(s); p != nil {
-		return p.String(k)
-	}
-	return ""
+func (t fakeTmux) str(s, k string) (v string) {
+	t.w.pane(s, func(p *jsvalue.Object) { v = p.String(k) })
+	return v
 }
-func (t fakeTmux) PanePID(s string) int {
-	if p := t.w.pane(s); p != nil {
-		n, _ := p.Number("pid")
-		return int(n)
-	}
-	return 0
+func (t fakeTmux) PanePID(s string) (pid int) {
+	t.w.pane(s, func(p *jsvalue.Object) { n, _ := p.Number("pid"); pid = int(n) })
+	return pid
 }
 func (t fakeTmux) PaneTitle(s string) string  { return t.str(s, "title") }
 func (t fakeTmux) SessionCwd(s string) string { return t.str(s, "cwd") }
 func (t fakeTmux) Capture(s string) (string, bool) {
-	p := t.w.pane(s)
-	if p == nil || !p.Has("screen") {
-		return "", false
-	}
-	return p.String("screen"), true
+	var screen string
+	var ok bool
+	t.w.pane(s, func(p *jsvalue.Object) { screen, ok = p.String("screen"), p.Has("screen") })
+	return screen, ok
 }
 func (t fakeTmux) CheckTerminalProcess(s string) (bool, string) {
 	cmd := t.str(s, "command")

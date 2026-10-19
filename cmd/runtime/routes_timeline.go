@@ -3,8 +3,10 @@ package main
 import (
 	"net/http"
 	"path/filepath"
+	"strings"
 
 	"harnessly/internal/economics"
+	"harnessly/internal/files"
 	"harnessly/internal/gate"
 	"harnessly/internal/history"
 	"harnessly/internal/hooksetup"
@@ -12,6 +14,8 @@ import (
 	"harnessly/internal/state"
 	"harnessly/internal/statusline"
 	"harnessly/internal/subagents"
+	"harnessly/internal/timeline"
+	"harnessly/internal/transcript"
 )
 
 // providerLimits is a provider's subscription limits on this machine with their forecasts, as the machine snapshot
@@ -19,8 +23,8 @@ import (
 // answer without the forecasts would not be the one the page knows.
 var providerLimits func(provider string) any
 
-// timelineRoutes are the timeline slice's HTTP routes: the statusline sink and the economics and subagents of a
-// conversation. They answer only while the core runs: the sink looks tabs up in its layouts and tells its timeline
+// timelineRoutes are the timeline slice's HTTP routes: the statusline sink, the economics and subagents of a
+// conversation, and the page of a transcript the cluster's copy lacks. They answer only while the core runs: the sink looks tabs up in its layouts and tells its timeline
 // sockets.
 func (c *core) timelineRoutes(f *gate.Gate, d deps) []gate.Route {
 	claudeDir := env("CLAUDE_CONFIG_DIR", filepath.Join(d.Home, ".claude"))
@@ -35,6 +39,8 @@ func (c *core) timelineRoutes(f *gate.Gate, d deps) []gate.Route {
 		SessionOK: d.SessionOK, FindTab: c.layoutTabByID, Limits: func(p string) any { return providerLimits(p) }}
 	subs := &subagents.Route{Lister: &subagents.Lister{}, Authorized: authorized, SessionOK: d.SessionOK,
 		Paths: subagents.Paths{ClaudeProjects: filepath.Join(claudeDir, "projects"), CodexSessions: filepath.Join(codexDir, "sessions")}}
+	entries := &timeline.EntriesRoute{Paths: subs.Paths, Authorized: authorized,
+		Codex: transcript.CodexOptions{ImageURL: transcript.NewCodexImageURL(c.cfg.Timeline.UploadsDir, c.cfg.Timeline.AppBase)}}
 	at := func(r *http.Request, p string) bool { return c.manager() != nil && (pathIs(r, p) || pathIs(r, p+"/")) }
 	return append([]gate.Route{{
 		Slice:   "timeline",
@@ -52,7 +58,35 @@ func (c *core) timelineRoutes(f *gate.Gate, d deps) []gate.Route {
 			Match:   func(r *http.Request) bool { return at(r, platformAPI+"/subagents") },
 			Compute: subs.Answer,
 		},
+		gate.JSONRoute{
+			Slice: "timeline",
+			Match: func(r *http.Request) bool { _, ok := subagentOf(r); return ok && c.manager() != nil },
+			Compute: func(r *http.Request) (int, any, http.Header) {
+				id, _ := subagentOf(r)
+				return subs.AnswerTranscript(r, id)
+			},
+		},
+		gate.JSONRoute{
+			Slice:   "timeline",
+			Match:   func(r *http.Request) bool { return at(r, "/api/timeline/entries") && entries.Takes(r) },
+			Compute: entries.Answer,
+		},
 	)...)
+}
+
+// subagentOf is the id in <platform API>/subagents/<id>, decoded as the previous runtime's route table did.
+func subagentOf(r *http.Request) (string, bool) {
+	parts, _, ok := files.APIParts(r)
+	want := strings.Split(strings.Trim(platformAPI, "/"), "/")
+	if !ok || len(parts) != len(want)+2 || parts[len(want)] != "subagents" {
+		return "", false
+	}
+	for i, p := range want {
+		if parts[i] != p {
+			return "", false
+		}
+	}
+	return parts[len(parts)-1], true
 }
 
 // layoutTabByID is a tab of the layouts by its id, as stored, in workspace order.
