@@ -374,6 +374,7 @@ func isoNow() string { return time.Now().UTC().Format("2006-01-02T15:04:05.000Z"
 
 // ImportProject puts an export of the design tool into the library under id.
 func (l *Library) ImportProject(o ImportOptions) (ImportResult, error) {
+	defer l.listing.invalidateAll()
 	if !IsLibraryID(o.ID) {
 		return ImportResult{}, importErr("Имя макета: латинские буквы в нижнем регистре, цифры и дефисы")
 	}
@@ -505,9 +506,7 @@ func (l *Library) TakenArtifactIDs() map[string]bool {
 // here lacks: Cyrillic letters before Latin ones. Latin base letters are moved to a script that sorts after Cyrillic
 // (Armenian, in alphabet order with its own cases), so letters of each script keep their order among themselves and
 // marks stay secondary differences.
-func compareRuScripts(a, b string) int {
-	return compareRu(latinAfterCyrillic(a), latinAfterCyrillic(b))
-}
+func compareRuScripts(a, b string) int { return compareRu(a, b) }
 
 func latinAfterCyrillic(s string) string {
 	var out strings.Builder

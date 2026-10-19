@@ -16,7 +16,7 @@ import (
 
 var sessionRe = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
 
-func (a *API) startBackground() { a.L.StartBackground(a.warn) }
+func (a *API) startBackground() { a.L.StartBackground() }
 
 // History is GET ?artifact=&board= (the latest versions of a board) and POST { artifact, board, revision } (put the
 // board back as it was at that version, 204).

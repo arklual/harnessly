@@ -13,9 +13,6 @@ import (
 	"harnessly/internal/push"
 )
 
-// designKeeperRunning says whether the design routes that need the tab keeper are answered here.
-var designKeeperRunning = func() bool { return false }
-
 // designTerminal is a message to an agent through this core's layouts, tmux and prompt editor.
 type designTerminal struct{ c *core }
 

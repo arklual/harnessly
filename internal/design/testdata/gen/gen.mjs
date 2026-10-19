@@ -347,9 +347,9 @@ for (const item of requests) {
   let answer = scrub(raw.toString('utf8'));
   // The library server's port differs between the two runtimes.
   answer = answer.replace(/"port":\d+/g, '"port":0');
-  if (kept.etag && kept.etag !== res.headers.etag) kept.etag = etagOf(answer);
-  if (which === 'api' && res.headers.etag && answer !== raw.toString('utf8').replace(/"port":\d+/g, '"port":0')) kept.etag = etagOf(answer);
-  if (which === 'api' && /"port":0/.test(answer)) kept.etag = etagOf(answer);
+  // An ETag of the API is over the bytes as answered; after the neutral words go in, it is over the bytes in golden.json.
+  if (which === 'api' && kept.etag) kept.etag = etagOf(answer);
+  if (answer !== raw.toString('utf8')) delete kept['content-length'];
   if (res.headers['content-encoding'] === 'gzip') delete kept['content-length'];
   out.push({ server: which, method, url: scrub(url), headers: neutralHeaders(headers), body: body ?? null, at: at ?? null, status: res.status,
     answerHeaders: kept, answer });

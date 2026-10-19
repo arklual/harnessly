@@ -266,6 +266,7 @@ func (l *Library) copyInto(id, title string, meta *jsvalue.Object) (CreatedProje
 
 // CreateProject makes a new project from the template under an id made from the title (the next free one).
 func (l *Library) CreateProject(title string) (CreatedProject, error) {
+	defer l.listing.invalidateAll()
 	shown, err := cleanProjectTitle(title)
 	if err != nil {
 		return CreatedProject{}, err

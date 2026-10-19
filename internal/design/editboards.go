@@ -36,13 +36,13 @@ type BoardEdit struct {
 }
 
 var (
-	titleControls = regexp.MustCompile("[\x00-\x1f\x7f]+")
+	boardTitleControls = regexp.MustCompile("[\x00-\x1f\x7f]+")
 )
 
 func cleanBoardTitle(v *string) (string, error) {
 	t := ""
 	if v != nil {
-		t = jscompat.Trim(spaceRun.ReplaceAllString(titleControls.ReplaceAllString(*v, " "), " "))
+		t = jscompat.Trim(spaceRun.ReplaceAllString(boardTitleControls.ReplaceAllString(*v, " "), " "))
 	}
 	if t == "" {
 		return "", editErr("Название не может быть пустым")
@@ -151,6 +151,8 @@ func (l *Library) EditBoards(id string, e BoardEdit) ([]Board, error) {
 	m := l.lockOf("boards\x00" + id)
 	m.Lock()
 	defer m.Unlock()
+	// What this edit wrote is read back at once, not when the watcher hears of it.
+	defer l.listing.invalidatePath(id)
 	if !IsLibraryID(id) {
 		return nil, editErr("Доски можно менять только у макетов библиотеки")
 	}

@@ -1,6 +1,7 @@
 package design
 
 import (
+	"errors"
 	"net/http"
 	"regexp"
 	"strings"
@@ -375,8 +376,6 @@ func (a *API) CLIDesign(r *http.Request) Answer {
 // cliBody is req.body ?? {}: a string body has no fields.
 func cliBody(raw any) *jsvalue.Object { return Fields(raw) }
 
-var sessionRe = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
-
 type claimHolder struct {
 	Person    string `json:"person"`
 	Runtime   string `json:"runtime"`
@@ -504,4 +503,42 @@ func PushMessage(req PushRequest, tagPrefix string) push.Message {
 	body := "Посмотрите мобильную версию: " + push.Clip(req.Title, 90)
 	return push.Message{Kind: "design", Title: "Claude Design", Body: body, ConversationTitle: "Claude Design", Detail: body,
 		Provider: "claude", Tag: tagPrefix + req.Tag, At: nowMs(), URL: req.URL}
+}
+
+// Create is POST {title, brief}: the library's template copied to a new project and an agent conversation started in
+// it with the brief; a project made whose conversation did not start is an error that still names the project.
+func (a *API) Create(r *http.Request, resolveCwd func(string, []string) (string, error)) Answer {
+	body, no := a.Guard(r, http.MethodPost)
+	if no != nil {
+		return *no
+	}
+	h := noStore()
+	brief, err := CleanBrief(Field(body, "brief"))
+	var project CreatedProject
+	if err == nil {
+		title, _ := strField(body, "title")
+		project, err = a.L.CreateProject(title)
+	}
+	if err != nil {
+		var ce *CreateError
+		if errors.As(err, &ce) {
+			if ce.Conflict {
+				return JSON(r, 409, errorBody(ce.Msg), h)
+			}
+			return JSON(r, 422, errorBody(ce.Msg), h)
+		}
+		return JSON(r, 500, errorBody("Не удалось создать проект"), h)
+	}
+	res := a.StartProjectDialog(project.ID, a.L.NewProjectPrompt(project.Title, brief), resolveCwd)
+	if res.TabID == "" {
+		return JSON(r, res.Status, struct {
+			Error string `json:"error"`
+			ID    string `json:"id"`
+		}{"Проект «" + project.Title + "» создан, но диалог не запустился: " + res.Error, project.ID}, h)
+	}
+	return JSON(r, 201, struct {
+		ID    string `json:"id"`
+		Title string `json:"title"`
+		TabID string `json:"tabId"`
+	}{project.ID, project.Title, res.TabID}, h)
 }

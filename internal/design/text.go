@@ -49,16 +49,19 @@ var (
 	ruCollator = collate.New(language.Russian)
 )
 
-// compareRu is localeCompare(b, 'ru', { numeric: true }).
+// compareRu is localeCompare(b, 'ru', { numeric: true }): the Russian collation puts Cyrillic before Latin, which the
+// collator here does not, so Latin letters are compared as letters of a script that sorts after Cyrillic.
 func compareRu(a, b string) int {
+	x, y := latinAfterCyrillic(a), latinAfterCyrillic(b)
 	ruMu.Lock()
 	defer ruMu.Unlock()
-	return ruNumeric.CompareString(a, b)
+	return ruNumeric.CompareString(x, y)
 }
 
 // compareRuPlain is localeCompare(b, 'ru').
 func compareRuPlain(a, b string) int {
+	x, y := latinAfterCyrillic(a), latinAfterCyrillic(b)
 	ruMu.Lock()
 	defer ruMu.Unlock()
-	return ruCollator.CompareString(a, b)
+	return ruCollator.CompareString(x, y)
 }

@@ -158,8 +158,8 @@ func searchPtr(q url.Values, k string) *string {
 	return nil
 }
 
-// jsNumber is Number() of a query value: null and "" are 0, NaN when it is not a number.
-func jsNumber(s string, present bool) float64 {
+// queryNumber is Number() of a query value: null and "" are 0, NaN when it is not a number.
+func queryNumber(s string, present bool) float64 {
 	if !present {
 		return 0
 	}
@@ -258,7 +258,7 @@ func (l *Library) serveLibrary(w http.ResponseWriter, r *http.Request, port int)
 		return
 	case changesPath:
 		sinceRaw, present := search(q, "since")
-		since := jsNumber(sinceRaw, present)
+		since := queryNumber(sinceRaw, present)
 		if !IsLibraryID(id) || !finite(since) {
 			send(w, 400, "application/json", []byte(`{"error":"bad request"}`), head)
 			return
