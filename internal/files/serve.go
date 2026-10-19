@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -147,6 +148,13 @@ func ServeUpload(w http.ResponseWriter, r *http.Request, dir string, segments []
 	if mime == "" {
 		WriteJSON(w, r, http.StatusUnsupportedMediaType, Error("Unsupported file type"))
 		return
+	}
+	// Unlike the previous runtime, a link is followed only as far as the uploads folder.
+	if real, err := filepath.EvalSymlinks(file); err == nil {
+		if root, err := filepath.EvalSymlinks(dir); err != nil || real == root || !within(root, real) {
+			WriteJSON(w, r, http.StatusForbidden, Error("Path not allowed"))
+			return
+		}
 	}
 	st, err := os.Stat(file)
 	if err != nil {

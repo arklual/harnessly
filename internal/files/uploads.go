@@ -20,8 +20,8 @@ var servedTypes = map[string]string{
 func UploadType(p string) string { return servedTypes[strings.ToLower(ExtName(p))] }
 
 // UploadPath is the file the segments name inside dir, or ok false: no segments, an empty, ".", ".." or NUL segment,
-// a segment with a slash or backslash, or a path that is the folder itself or outside it. Links inside are followed
-// when the file is read, as before.
+// a segment with a slash or backslash, or a path that is the folder itself or outside it. A link inside is followed
+// when the file is read only while it stays inside the folder (ServeUpload).
 func UploadPath(dir string, segments []string) (string, bool) {
 	if len(segments) == 0 {
 		return "", false
