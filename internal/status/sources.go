@@ -66,3 +66,23 @@ func (m *Manager) TabOfSession(session string) string {
 	}
 	return ""
 }
+
+// ClientView is what a page reads of a tab: its kind, state, names and workspace.
+type ClientView struct {
+	TabID, PanelType, CliState, AgentSummary, TabName, WorkspaceID, TmuxSession, Transcript string
+	// LastEventAt is 0 when the tab has seen no event.
+	LastEventAt float64
+}
+
+// ClientViews are all tabs, in the keeper's order.
+func (m *Manager) ClientViews() []ClientView {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]ClientView, 0, len(m.order))
+	for _, id := range m.order {
+		e := m.tabs[id]
+		out = append(out, ClientView{TabID: id, PanelType: e.PanelType.Value(), CliState: e.CliState, AgentSummary: e.AgentSummary.Value(),
+			TabName: e.TabName, WorkspaceID: e.WorkspaceID, TmuxSession: e.TmuxSession, Transcript: e.JSONLPath, LastEventAt: e.lastEventAt()})
+	}
+	return out
+}
