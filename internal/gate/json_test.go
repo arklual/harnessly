@@ -17,6 +17,15 @@ func TestSameAnswer(t *testing.T) {
 	if ok, _ := sameAnswer(200, []byte(`{"t":1,"x":true}`), 200, []byte(`{"t":2,"x":true}`), "t"); !ok {
 		t.Fatal("a volatile field is compared by presence")
 	}
+	if _, why := sameAnswer(200, []byte(`{"a":{"b":[1,{"c":"x"}]},"z":1}`), 200, []byte(`{"z":1,"a":{"b":[1,{"c":"y"}]}}`)); why != `json at $.a.b[1].c: "x" vs "y"` {
+		t.Fatal(why)
+	}
+	if _, why := sameAnswer(200, []byte(`{"a":[1],"b":1}`), 200, []byte(`{"a":[1,2]}`)); why != "json at $.a: 1 vs 2 elements" {
+		t.Fatal(why)
+	}
+	if _, why := sameAnswer(200, []byte(`{"a":1}`), 200, []byte(`{"a":1,"b":2}`)); why != "json at $.b: only go" {
+		t.Fatal(why)
+	}
 	if ok, _ := sameAnswer(200, []byte(`{"t":1}`), 200, []byte(`{"u":1}`), "t"); ok {
 		t.Fatal("a volatile field must be in both")
 	}

@@ -51,7 +51,7 @@ func (c *core) timelineRoutes(f *gate.Gate, d deps) []gate.Route {
 			Slice:    "timeline",
 			Match:    func(r *http.Request) bool { return providerLimits != nil && at(r, platformAPI+"/economics") },
 			Compute:  econ.Answer,
-			Volatile: []string{"conversation.computedAt"},
+			Volatile: []string{"conversation.computedAt", "limits.fiveHour.forecast", "limits.sevenDay.forecast", "limits.extra.*.forecast"},
 		},
 		gate.JSONRoute{
 			Slice:   "timeline",
