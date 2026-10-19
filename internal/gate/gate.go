@@ -215,6 +215,7 @@ func (f *Gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // serve answers r; true when a Go route did.
 func (f *Gate) serve(w http.ResponseWriter, r *http.Request) bool {
+	r = canonical(r)
 	for _, route := range f.routes {
 		if route.Match(r) && (route.Slice == "" || f.slices.On(route.Slice)) {
 			// A shadow's answer is the old runtime's, which refreshes the session itself.
