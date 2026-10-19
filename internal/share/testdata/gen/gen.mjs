@@ -117,10 +117,12 @@ const line = (type, ts, message, extra = {}) => ({ type, timestamp: ts, sessionI
 const text = (s) => ({ type: 'text', text: s });
 const tool = (id, name, input) => ({ type: 'tool_use', id, name, input });
 const result = (id, content, isError = false) => ({ type: 'tool_result', tool_use_id: id, content, is_error: isError });
+// Provider-shaped fake credentials; the golden stores them as these placeholders and the Go test expands them back.
+const FAKE = { '@FAKE_ANTHROPIC_KEY@': `sk-ant-api03-${'A'.repeat(30)}`, '@FAKE_GITHUB_TOKEN@': `ghp_${'b'.repeat(36)}` };
 const md = [
   '# Итоги\n\nГотово: поправил **парсер** и `config.json`. Ссылки: [docs](https://example.com/docs?a=1&b=2), <https://example.org/x>, www.example.net/path.',
   '\n\n| файл | строк |\n|:--|--:|\n| a.go | 12 |\n| b.go | 3 |\n\n```go\nfunc main() {\n\tfmt.Println("<hi>")\n}\n```\n\n- [x] тесты\n- [ ] релиз\n\n> цитата\n\n',
-  `Ключ sk-ant-api03-${'A'.repeat(30)} и токен ghp_${'b'.repeat(36)} лежат в ${home}/work/acme/.env и /root/.ssh, а ${workspace}/src/main.go — код.`,
+  `Ключ ${FAKE['@FAKE_ANTHROPIC_KEY@']} и токен ${FAKE['@FAKE_GITHUB_TOKEN@']} лежат в ${home}/work/acme/.env и /root/.ssh, а ${workspace}/src/main.go — код.`,
 ].join('');
 const claudeRich = j([
   line('user', T(0), { role: 'user', content: '<system-reminder>internal</system-reminder>Почини парсер в acme, ключ API_TOKEN=tok-golden-value-123' }),
@@ -445,8 +447,9 @@ const golden = {
   tabs: JSON.parse(neutral(JSON.stringify(globalThis.__golden.tabs))),
   steps: out,
 };
-// Token shapes a secret scanner looks for are written with one letter escaped (the JSON reads the same).
-const unscannable = (json) => json.replace(/gh([pousr])_/g, (_, c) => `gh\\u00${c.charCodeAt(0).toString(16)}_`).replace(/sk-ant-/g, 's\\u006b-ant-').replace(/eyJ/g, 'e\\u0079J');
+// Nothing a secret scanner looks for is committed: the fake credentials become their placeholders (their characters
+// never need JSON escaping, so the raw text holds them as they are) and other token shapes get one letter escaped.
+const unscannable = (json) => Object.entries(FAKE).reduce((s, [ph, v]) => s.split(v).join(ph), json).replace(/gh([pousr])_/g, (_, c) => `gh\\u00${c.charCodeAt(0).toString(16)}_`).replace(/sk-ant-/g, 's\\u006b-ant-').replace(/eyJ/g, 'e\\u0079J');
 fs.writeFileSync(path.join(here, '..', 'golden.json'), unscannable(JSON.stringify(golden, null, 1)) + '\n');
 fs.rmSync(root, { recursive: true, force: true });
 console.log(`wrote ${out.length} steps`);
