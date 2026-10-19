@@ -70,5 +70,5 @@ test-webui: web ## Check the page-carrying runtime keeps the page off in front o
 release-snapshot: ## Build the release archives locally into dist/ with GoReleaser (needs goreleaser, Node.js, pnpm)
 	goreleaser release --snapshot --clean
 
-web-browser-test: web ## Drive the web page in headless Chrome against a standalone runtime with stand-in agents
+web-browser-test: web ## Drive the page in headless Chrome against a standalone runtime (E2E_BOARDS_DIR, E2E_ARTIFACTS_DIR: also the side pane)
 	cd web && $(PNPM) e2e
