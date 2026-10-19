@@ -82,7 +82,8 @@ func TestCLIPanelKeepsOpenWithTheConversation(t *testing.T) {
 	if o.String("message") != "Вкладка «artifacts» (/agents/docs/plan): записано за разговором, откроется, когда человек придёт в разговор" {
 		t.Fatal(o.String("message"))
 	}
-	// The page of the conversation applies it at once.
+	// The page of the conversation applies it at once; the wait is a real one, long enough for a loaded runner.
+	r.deps.PanelWait = 2 * time.Second
 	r.sync.clients = 1
 	r.sync.onEvent = func(e *jsvalue.Object) {
 		if e.String("type") == "pane-intents" {
