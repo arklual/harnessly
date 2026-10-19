@@ -476,3 +476,32 @@ func (a *API) CLIClaims(r *http.Request) Answer {
 	}
 	return JSON(r, 400, errorBody("Неизвестное действие: claim или release"), h)
 }
+
+// PhoneTargets are the sender's other devices that said they are phones, else those that said nothing.
+func PhoneTargets(subs []push.Subscription, sender string) []push.Subscription {
+	var others, phones, unknown []push.Subscription
+	for _, s := range subs {
+		if sender == "" || s.DeviceID != sender {
+			others = append(others, s)
+		}
+	}
+	for _, s := range others {
+		if s.Mobile != nil && *s.Mobile {
+			phones = append(phones, s)
+		}
+		if s.Mobile == nil {
+			unknown = append(unknown, s)
+		}
+	}
+	if len(phones) > 0 {
+		return phones
+	}
+	return unknown
+}
+
+// PushMessage is the notification of a board sent to a phone.
+func PushMessage(req PushRequest, tagPrefix string) push.Message {
+	body := "Посмотрите мобильную версию: " + push.Clip(req.Title, 90)
+	return push.Message{Kind: "design", Title: "Claude Design", Body: body, ConversationTitle: "Claude Design", Detail: body,
+		Provider: "claude", Tag: tagPrefix + req.Tag, At: nowMs(), URL: req.URL}
+}

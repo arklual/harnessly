@@ -135,6 +135,8 @@ writeClaim({ project: 'main-site', board: 'Main', owner: { user: 'Bob', runtime:
 writeClaim({ project: 'main-site', board: 'Extra', owner: { user: 'Old', runtime: 'other', tabId: 'tab-y', chatTitle: 'Старый' }, since: FIXED - 900_000, heartbeatAt: FIXED - 600_000 });
 writeClaim({ project: 'main-site', board: 'Untitled', owner: { user: 'ann', runtime: 'agent', tabId: 'tab-2', chatTitle: 'Мой чат' }, since: FIXED - 30_000, heartbeatAt: FIXED - 5_000 });
 
+const claimFiles = Object.fromEntries(fs.readdirSync(claimsDir).map((n) => [n, fs.readFileSync(path.join(claimsDir, n), 'utf8')]));
+
 // A transcript of the agent in tab-2 that read the library and edited a board.
 const projects = path.join(home, '.claude', 'projects', '-ws');
 fs.mkdirSync(projects, { recursive: true });
@@ -376,7 +378,7 @@ const scrubbedFiles = Object.fromEntries(Object.entries(files).map(([k, v]) => [
 const g = globalThis.__golden;
 const target = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'golden.json');
 fs.writeFileSync(target, JSON.stringify({
-  now: FIXED, token: TOKEN, files: scrubbedFiles, dates, claims: fs.readdirSync(claimsDir),
+  now: FIXED, token: TOKEN, files: scrubbedFiles, dates, claimFiles,
   clients: g.clients, sources: g.sources.map((s) => ({ ...s, jsonlPath: s.jsonlPath ? scrub(s.jsonlPath) : null })),
   transcript: scrub(fs.readFileSync(transcript, 'utf8')),
   requests: out, tree, dataFiles,

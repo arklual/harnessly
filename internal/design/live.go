@@ -59,7 +59,8 @@ func clipLive(v *string) string {
 	return jscompat.Slice(liveControls.ReplaceAllString(*v, " "), 600)
 }
 
-func nowMs() int64 { return time.Now().UnixMilli() }
+// nowMs is the clock of the library's records; tests set it.
+var nowMs = func() int64 { return time.Now().UnixMilli() }
 
 // RecordLiveLog keeps a page's report: the newest 200 of each design.
 func (l *Library) RecordLiveLog(artifact string, kind, page, message *string) bool {

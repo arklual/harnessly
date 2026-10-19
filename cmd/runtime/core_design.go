@@ -3,7 +3,6 @@ package main
 import (
 	"net/http"
 	"os"
-	"time"
 
 	"harnessly/internal/design"
 	"harnessly/internal/files"
@@ -87,10 +86,9 @@ func (c *core) designRoutes(f *gate.Gate, d deps, sender *push.Sender) []gate.Ro
 	if sender != nil {
 		a.Push = func(req design.PushRequest) []int {
 			var statuses []int
-			for _, sub := range phoneTargets(sender.Store.Subscriptions(), req.DeviceID) {
-				st, _ := sender.Send(sub, push.Message{Kind: "design", Title: "Claude Design", Body: "Посмотрите мобильную версию: " + push.Clip(req.Title, 90),
-					ConversationTitle: "Claude Design", Detail: "Посмотрите мобильную версию: " + push.Clip(req.Title, 90), Provider: "claude",
-					Tag: sender.TagPrefix() + req.Tag, At: time.Now().UnixMilli(), URL: req.URL})
+			msg := design.PushMessage(req, sender.TagPrefix())
+			for _, sub := range design.PhoneTargets(sender.Store.Subscriptions(), req.DeviceID) {
+				st, _ := sender.Send(sub, msg)
 				if st == 404 || st == 410 {
 					_ = sender.Store.Remove(sub.Endpoint)
 				}
@@ -116,26 +114,4 @@ func (c *core) designRoutes(f *gate.Gate, d deps, sender *push.Sender) []gate.Ro
 		at("/api/cli/design", a.CLIDesign),
 		at("/api/cli/design/claims", a.CLIClaims),
 	)
-}
-
-// phoneTargets: the sender's other devices that said they are phones, else those that said nothing.
-func phoneTargets(subs []push.Subscription, sender string) []push.Subscription {
-	var others, phones, unknown []push.Subscription
-	for _, s := range subs {
-		if sender == "" || s.DeviceID != sender {
-			others = append(others, s)
-		}
-	}
-	for _, s := range others {
-		if s.Mobile != nil && *s.Mobile {
-			phones = append(phones, s)
-		}
-		if s.Mobile == nil {
-			unknown = append(unknown, s)
-		}
-	}
-	if len(phones) > 0 {
-		return phones
-	}
-	return unknown
 }
