@@ -64,9 +64,9 @@ type Config struct {
 type Library struct {
 	cfg Config
 
-	mu      sync.Mutex
-	locks   map[string]*sync.Mutex
-	listing listingCache
+	mu       sync.Mutex
+	locks    map[string]*sync.Mutex
+	listing  listingCache
 	srv      *server
 	bg       background
 	live     liveState
@@ -143,7 +143,9 @@ func (l *Library) Root() string {
 }
 
 func (l *Library) ArtifactDir(id string) string { return filepath.Join(l.Root(), id) }
-func (l *Library) ProjectDir(id string) string  { return filepath.Join(l.ArtifactDir(id), ProjectDirname) }
+func (l *Library) ProjectDir(id string) string {
+	return filepath.Join(l.ArtifactDir(id), ProjectDirname)
+}
 
 // ProjectDirOf is the folder an artifact's pages are served from; "" when the ref is not one.
 func (l *Library) ProjectDirOf(ref string) string {

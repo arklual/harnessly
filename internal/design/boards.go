@@ -36,7 +36,9 @@ func InnerPageBoard(title, source string) *Board {
 
 func BoardTitleOf(file string) string { return strings.TrimSuffix(file, dcSuffix) }
 
-func IsBoardFile(file string) bool { return strings.HasSuffix(file, dcSuffix) && !strings.Contains(file, "/") }
+func IsBoardFile(file string) bool {
+	return strings.HasSuffix(file, dcSuffix) && !strings.Contains(file, "/")
+}
 
 // BoardKeyOf is what a board is called in a claim: its file without the suffix, or the title of a wrapper's page.
 func BoardKeyOf(b Board) string {

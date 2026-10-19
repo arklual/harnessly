@@ -28,9 +28,9 @@ type DesignState struct {
 
 // Control is a command for the open pages of a design.
 type Control struct {
-	Board string         `json:"board,omitempty"`
-	View  string         `json:"view,omitempty"`
-	Panel string         `json:"panel,omitempty"`
+	Board string          `json:"board,omitempty"`
+	View  string          `json:"view,omitempty"`
+	Panel string          `json:"panel,omitempty"`
 	Props *jsvalue.Object `json:"props,omitempty"`
 }
 
@@ -205,4 +205,3 @@ func controlJSON(c Control) []byte {
 	}
 	return jsvalue.Stringify(o, "")
 }
-
