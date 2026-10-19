@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"harnessly/internal/gate"
 )
 
 const testIndex = `<!doctype html><html><head><base href="/" /><meta name="api-base" content="" />` +
@@ -118,11 +120,61 @@ func TestWebPageBasePaths(t *testing.T) {
 
 	t.Setenv("RUNTIME_APP_BASE_PATH", "ui/")
 	c = webConfigFromEnv(true)
-	if c.base != "/ui" || c.api != "" {
+	if c.base != "/ui" || c.api != "/ui" {
 		t.Fatalf("ui: base %q api %q", c.base, c.api)
 	}
-	if w := serveWeb(c, "GET", "/ui/", nil); !strings.Contains(w.Body.String(), `<meta name="api-base" content="" />`) {
+	if w := serveWeb(c, "GET", "/ui/", nil); !strings.Contains(w.Body.String(), `<meta name="api-base" content="/ui" />`) {
 		t.Fatalf("ui page: %s", w.Body)
+	}
+	if w := serveWeb(c, "GET", "/ui/api/health", nil); w.Code != -1 {
+		t.Fatal("the API under the page's base is not the page's")
+	}
+}
+
+func TestAPIAliasUnderAppBase(t *testing.T) {
+	var seen []string
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.URL.Path+" "+r.RequestURI)
+	})
+	h := apiAlias("/ui", next)
+	for _, target := range []string{"/ui/api/health?x=1", "/ui/api", "/ui/apix", "/ui/", "/api/health", "/agents/api/workspace"} {
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", target, nil))
+	}
+	want := []string{
+		"/agents/api/health /agents/api/health?x=1", "/agents/api /agents/api", "/ui/apix /ui/apix", "/ui/ /ui/",
+		"/api/health /api/health", "/agents/api/workspace /agents/api/workspace",
+	}
+	if strings.Join(seen, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("got\n%s", strings.Join(seen, "\n"))
+	}
+	if apiAlias("/agents", next) == nil || apiAlias("", next) == nil {
+		t.Fatal("no handler")
+	}
+}
+
+func TestStandaloneTmuxConf(t *testing.T) {
+	data := t.TempDir()
+	cfg := gate.Config{DataDir: data}
+	t.Setenv("RUNTIME_TMUX_CONF", "")
+	os.Unsetenv("RUNTIME_TMUX_CONF")
+	f := tmuxConfigFile(cfg)
+	if raw, _ := os.ReadFile(f); f != filepath.Join(data, "tmux.conf") || !strings.Contains(string(raw), "set -g status off") {
+		t.Fatalf("standalone default: %q %q", f, raw)
+	}
+	_ = os.WriteFile(f, []byte("set -g status on\n"), 0o644)
+	if tmuxConfigFile(cfg); func() string { raw, _ := os.ReadFile(f); return string(raw) }() != "set -g status on\n" {
+		t.Fatal("an edited tmux.conf is overwritten")
+	}
+	if got := tmuxConfigFile(gate.Config{DataDir: data, Upstream: "127.0.0.1:1"}); got != "" {
+		t.Fatalf("in front of the previous runtime: %q", got)
+	}
+	t.Setenv("RUNTIME_TMUX_CONF", "")
+	if got := tmuxConfigFile(cfg); got != "" {
+		t.Fatalf("set but empty: %q", got)
+	}
+	t.Setenv("RUNTIME_TMUX_CONF", "/etc/acme/tmux.conf")
+	if got := tmuxConfigFile(cfg); got != "/etc/acme/tmux.conf" {
+		t.Fatalf("named: %q", got)
 	}
 }
 

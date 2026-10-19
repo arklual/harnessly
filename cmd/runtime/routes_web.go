@@ -46,16 +46,46 @@ func webConfigFromEnv(standalone bool) *webConfig {
 		agent.Log("warn", "web: no index.html to serve; the page is off", agent.F{K: "err", V: err.Error()})
 		return nil
 	}
+	// The API answers under the page's base too (apiAlias), so one proxy prefix covers both.
+	base := appBase()
+	return &webConfig{files: files, base: base, api: base}
+}
+
+// appBase is RUNTIME_APP_BASE_PATH as a path prefix: "/agents" by default, "" for the root.
+func appBase() string {
 	base := strings.TrimRight(env("RUNTIME_APP_BASE_PATH", "/agents"), "/")
 	if base != "" && !strings.HasPrefix(base, "/") {
 		base = "/" + base
 	}
-	// The API answers on /api and on /agents/api; a page under /agents calls the second so one proxy prefix covers both.
-	api := ""
-	if base == "/agents" {
-		api = base
+	return base
+}
+
+// apiAlias lets a standalone runtime answer its API under its app base path as well: <base>/api/… is served as the
+// /agents/api/… form every route already knows. Nothing changes for the default base, the root or other paths.
+func apiAlias(base string, next http.Handler) http.Handler {
+	if base == "" || base == "/agents" {
+		return next
 	}
-	return &webConfig{files: files, base: base, api: api}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rest, ok := strings.CutPrefix(r.URL.Path, base)
+		if ok && (rest == "/api" || strings.HasPrefix(rest, "/api/")) {
+			r2 := new(http.Request)
+			*r2 = *r
+			u := *r.URL
+			u.Path = "/agents" + rest
+			if u.RawPath != "" {
+				if raw, ok := strings.CutPrefix(u.RawPath, base); ok {
+					u.RawPath = "/agents" + raw
+				} else {
+					u.RawPath = ""
+				}
+			}
+			r2.URL = &u
+			r2.RequestURI = u.RequestURI()
+			r = r2
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (c *webConfig) matches(r *http.Request) bool {

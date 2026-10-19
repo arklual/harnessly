@@ -74,7 +74,7 @@ it stays with the previous runtime.
 | --- | --- |
 | `RUNTIME_TMUX_SOCKET`, `RUNTIME_TMUX_LEGACY_SOCKET` | the runtime's tmux servers (`-L`; default `harnessly`, no legacy one) |
 | `RUNTIME_SESSION_PREFIX`, `RUNTIME_LEGACY_SESSION_PREFIX` | tab session name prefixes (default `hs-`); a legacy one may live on either server |
-| `RUNTIME_TMUX_CONF` | the tmux.conf a new tmux server reads and is re-read after each new session (none: tmux defaults) |
+| `RUNTIME_TMUX_CONF` | the tmux.conf a new tmux server reads and is re-read after each new session (set but empty: tmux defaults; unset: none in front of the previous runtime, and standalone `tmux.conf` in the data directory, written with the status bar off when missing) |
 | `RUNTIME_PANE_BIN_DIR` | folder put first on a new pane shell's `PATH` (pane-side wrappers) |
 | `RUNTIME_AGENT_NICE` | niceness of a tmux server the runtime starts, 0–19, `0` = off (default 10) |
 | `RUNTIME_TAB_META_KEY` | the layout tab field holding the platform's own metadata (launch choice, mode) |
@@ -209,8 +209,9 @@ These apply when `RUNTIME_GATE_UPSTREAM` is empty and the runtime does the start
 ### Web page
 
 The browser page in `web/` (see the [README](../README.md#the-web-page)). A standalone runtime serves it at
-`RUNTIME_APP_BASE_PATH` (default `/agents`; `/` redirects there) and fills that base and the API prefixes into the page;
-in front of the previous runtime the pages are someone else's and the gate leaves those paths alone.
+`RUNTIME_APP_BASE_PATH` (default `/agents`; `/` redirects there) and fills that base and the API prefixes into the page.
+It answers its API under that base too (`<base>/api/…` besides `/api/…`), so one proxy prefix covers both. In front of
+the previous runtime the pages are someone else's and the gate leaves those paths alone.
 
 | Variable | Meaning |
 | --- | --- |
