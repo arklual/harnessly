@@ -2,7 +2,7 @@
 // gave to ../golden.json; the Go tests run the same cases and must give the same.
 //
 // The previous runtime spells its environment and its words with its product's name; they come from the caller:
-//   OLD_RUNTIME_SRC=<checkout> OLD_ENV_PREFIX=<its env prefix> OLD_CLI=<its CLI name> OLD_KIT=<its UI kit global> \
+//   OLD_RUNTIME_SRC=<checkout> OLD_RUNTIME_MODULE_PREFIX=<its module word> OLD_ENV_PREFIX=<its env prefix> OLD_CLI=<its CLI name> OLD_KIT=<its UI kit global> \
 //   OLD_TAG=<its history tag> OLD_EMAIL=<its history address> GOLDEN_STUB_DIR=$PWD \
 //     node --no-warnings --experimental-transform-types --import ../../../../coreapi/layoutapi/testdata/gen/register.mjs gen.mjs
 import { execFileSync } from 'node:child_process';
@@ -26,10 +26,10 @@ fs.mkdirSync(library);
 process.env[`${P}_DESIGN_LIBRARY_DIR`] = library;
 process.env[`${P}_DESIGN_HISTORY_DIR`] = path.join(tmp, 'history');
 
-const history = await import('@/lib/ticksly-design-library/history');
-const importer = await import('@/lib/ticksly-design-library/import');
-const create = await import('@/lib/ticksly-design-library/create');
-const claims = await import('@/lib/ticksly-design-library/claims');
+const history = await import(`@/lib/${process.env.OLD_RUNTIME_MODULE_PREFIX}-design-library/history`);
+const importer = await import(`@/lib/${process.env.OLD_RUNTIME_MODULE_PREFIX}-design-library/import`);
+const create = await import(`@/lib/${process.env.OLD_RUNTIME_MODULE_PREFIX}-design-library/create`);
+const claims = await import(`@/lib/${process.env.OLD_RUNTIME_MODULE_PREFIX}-design-library/claims`);
 
 const out = {};
 out.snapshotMessage = [

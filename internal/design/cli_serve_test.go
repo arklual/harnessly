@@ -11,7 +11,7 @@ import (
 )
 
 // TestServeForCLI serves the golden fixture's API for a CLI parity run: DESIGN_SERVE=<file> gets the port, <file>.stop
-// ends it. The same CLI commands then run against testdata/gen's GEN_SERVE and against this, and their output is diffed.
+// ends it; DESIGN_SERVE_TOKEN_HEADER names the header the CLI sends its token in. The same CLI commands then run against testdata/gen's GEN_SERVE and against this, and their output is diffed.
 func TestServeForCLI(t *testing.T) {
 	out := os.Getenv("DESIGN_SERVE")
 	if out == "" {
@@ -24,7 +24,9 @@ func TestServeForCLI(t *testing.T) {
 		if strings.HasPrefix(path, "/agents") {
 			path = path[len("/agents"):]
 		}
-		r.Header.Set("X-Cli-Token", r.Header.Get("X-Pmux-Token"))
+		if h := os.Getenv("DESIGN_SERVE_TOKEN_HEADER"); h != "" {
+			r.Header.Set("X-Cli-Token", r.Header.Get(h))
+		}
 		h := rig.routes[strings.TrimSuffix(path, "/")]
 		if h == nil {
 			w.WriteHeader(404)
