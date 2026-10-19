@@ -267,6 +267,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 		Home:          home,
 		DataDir:       cfg.DataDir,
 		ConfigFile:    configFile,
+		Secret:        secret,
 		WorkspaceRoot: env("RUNTIME_WORKSPACE_DIR", home),
 		Tmux:          tm,
 		TokenHeaders:  old.TokenHeaders,
@@ -304,6 +305,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	f.Add(ref.c.hookRoutes(cliTokenFirst(cfg.DataDir, old.TokenHeaders), apiRefusal)...)
 	f.Add(ref.c.timelineSocketRoutes(sessionOK)...)
 	f.Add(ref.c.timelineRoutes(f, d)...)
+	f.Add(ref.c.transcriptRoutes(f, d)...)
 	f.Add(ref.c.designRoutes(f, d, pusher)...)
 	startDesign(f, d)
 	// The timeline's sockets close when its slice switches off; the cluster's proxy opens them again, on the old runtime.
