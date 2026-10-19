@@ -20,6 +20,15 @@ func TestSameAnswer(t *testing.T) {
 	if ok, _ := sameAnswer(200, []byte(`{"t":1}`), 200, []byte(`{"u":1}`), "t"); ok {
 		t.Fatal("a volatile field must be in both")
 	}
+	old := []byte(`{"machines":[{"id":"a","uptimeSec":5,"limits":{"claude":{"fiveHour":{"forecast":{"x":1},"usedPct":3}},"codex":null}}]}`)
+	cur := []byte(`{"machines":[{"id":"a","uptimeSec":9,"limits":{"claude":{"fiveHour":{"forecast":{"x":2},"usedPct":3}},"codex":null}}]}`)
+	if ok, why := sameAnswer(200, old, 200, cur, "machines.*.uptimeSec", "machines.*.limits.*.fiveHour.forecast"); !ok {
+		t.Fatal("paths into the answer are volatile too: " + why)
+	}
+	if ok, _ := sameAnswer(200, old, 200, []byte(strings.Replace(string(cur), `"usedPct":3`, `"usedPct":4`, 1)), "machines.*.uptimeSec",
+		"machines.*.limits.*.fiveHour.forecast"); ok {
+		t.Fatal("the rest is compared")
+	}
 	if ok, _ := sameAnswer(500, []byte("Internal Server Error"), 500, encode(Raw{ContentType: "text/plain", Body: []byte("Internal Server Error")})); !ok {
 		t.Fatal("raw bodies compare as bytes")
 	}

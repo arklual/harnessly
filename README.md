@@ -95,6 +95,14 @@ instead of answering for it.
 | `RUNTIME_ACCESS_HOST` | the previous runtime's `HOST`: who may call the hook and agent routes (unset: the config's `networkAccess`; `HOST` itself is still read) |
 | `RUNTIME_CODEXBAR_BIN` | the codexbar binary the core polls for Claude's usage limits (unset: none) |
 | `RUNTIME_PUSH_SUBJECT`, `RUNTIME_PUSH_TAG_PREFIX` | the web push VAPID subject (a reachable `https:` or `mailto:` URL) and the start of a notification's tag (`<prefix><tab id>`); the core sends no push without both |
+| `RUNTIME_APP_NAME` | the app's name in the notifications the `machines` slice sends (a test push, a new release); without it, the push subject and the tag prefix those two routes stay with the previous runtime |
+| `RUNTIME_MACHINE_NAME_PREFIX` | cut from the start of the host name to name the machine in its snapshot |
+| `RUNTIME_RELEASE_FILE` | the release file (`{"version", "commit"}`) the snapshot and `/api/health` report (unset: none; health then says `0.0.0-development`) |
+| `RUNTIME_HEALTH_APP` | the app name `/api/health` reports (default `harnessly`) |
+| `RUNTIME_MANIFEST_FILE` | the installable app's manifest served at `/api/manifest` (unset: the previous runtime's) |
+| `RUNTIME_RELEASE_ROOT` | where the platform is installed: the machine load counts anything run from there as the platform's |
+| `RUNTIME_RESERVED_PORTS` | the platform's own ports, comma-separated, never listed in the machine load (the gate's and the previous runtime's are added) |
+| `RUNTIME_USAGE_TZ_OFFSET_MINUTES` | the zone (minutes east of UTC) whose weekend the limits forecast learns the person's usual hours by (default 0) |
 | `RUNTIME_AGENT_SLEEP_IDLE_MIN`, `RUNTIME_AGENT_SLEEP_PRESSURE_MIN` | minutes an idle Claude may stay before it is put to sleep (default 360) and the shorter limit under memory pressure (default 20); `0` turns a rule off |
 | `HOST` | the hook route's network access rule, as the previous runtime read it (`localhost`, `tailscale`, `lan`, `all` or CIDRs, comma-separated); unset takes `networkAccess` of the runtime config (`localhost`, `tailscale` or `all`, default `all`) |
 | `RUNTIME_AGENT_RESUME_RECENT_MIN` | at startup, resume conversations active this recently too (default 0, only those mid-turn); the startup resume is the core's with the `launch` slice on, the previous runtime's otherwise |
@@ -106,6 +114,16 @@ instead of answering for it.
 | `RUNTIME_MCP_SERVER`, `RUNTIME_MCP_PATH`, `RUNTIME_MCP_TOKEN_ENV` | the runtime's MCP server as Codex is told about it: its name, its route (default `/api/cli/preview/mcp`, on the gate's port) and the variable the Codex launcher puts the CLI token in |
 | `RUNTIME_SCRIPT_DATA_DIRS` | home-relative data folders the Codex launcher looks for, comma-separated; with it and `RUNTIME_MCP_TOKEN_ENV` the core writes a missing launcher itself |
 | `CLAUDE_CONFIG_DIR`, `CODEX_HOME` | the agent CLIs' own folders, `~/.claude` and `~/.codex` by default |
+
+`machines` — what the runtime says about its machine, read from files, `/proc` and tmux, with the core on or off: the
+machine snapshot the machine agent polls (`$RUNTIME_PLATFORM_API/machines`: load, memory, uptime, the provider limits of
+`rate-limits.json` with a forecast per window from `limits-history.jsonl` and the person's spend in the agents'
+transcripts, features, release), the machine load panel (`$RUNTIME_PLATFORM_API/machine/load`: CPU, memory, swap-in,
+disk and the heaviest processes of the user with their kind; one scan per two seconds, a result up to ten seconds old
+answered at once), `/api/health` (only while the previous runtime is up, so a runtime that is down still looks down),
+`/api/manifest`, and the web push subscription routes (`/api/push/vapid-key`, `subscribe`, `register-session`,
+`diagnostic`, `viewport`, `test`) and the release notice, through the one sender and subscription store the core
+sends with. `/api/push/visibility` stays with the core. Its GETs run as `machines-shadow` first.
 
 Slices so far: `terminal` — the terminal socket (`/api/terminal?session=`): a pty running `tmux attach`, the same
 binary protocol the page speaks. What it touches in the previous runtime (the prompt dispatch claim, the Enter clock,

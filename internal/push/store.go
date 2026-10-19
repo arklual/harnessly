@@ -1,12 +1,13 @@
 package push
 
 import (
-	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
+
+	"harnessly/internal/jsvalue"
 )
 
 // SubscriptionsFile is the browsers' push subscriptions in the data folder.
@@ -24,12 +25,11 @@ type Subscription struct {
 	} `json:"keys"`
 	DeviceID string `json:"deviceId,omitempty"`
 	Mobile   *bool  `json:"mobile,omitempty"`
-
-	raw json.RawMessage
 }
 
-// Store reads and edits the subscriptions file and remembers which devices are on screen. The file is also written by
-// the page's subscribe route; writes replace it whole.
+// Store reads and edits the subscriptions file and remembers which devices are on screen. Every writer of this process
+// goes through one Store and its lock (the sender dropping a gone subscription, the page's subscribe route); a writer
+// in another process (the previous runtime's routes, while their slice is off) replaces the file whole, as these do.
 type Store struct {
 	Dir string
 	Now func() time.Time
@@ -62,7 +62,6 @@ func (s *Store) read() []Subscription {
 		if json.Unmarshal(it, &sub) != nil {
 			continue
 		}
-		sub.raw = it
 		out = append(out, sub)
 	}
 	return out
@@ -75,33 +74,56 @@ func (s *Store) Subscriptions() []Subscription {
 	return s.read()
 }
 
-// Remove drops the subscriptions of an endpoint (one the push service said is gone); the others are written back as
-// they were, two-space indented like the page's writer.
+// Remove drops the subscriptions of an endpoint (one the push service said is gone, or the page unsubscribed); the
+// others are written back as they were.
 func (s *Store) Remove(endpoint string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	subs := s.read()
-	kept := make([]json.RawMessage, 0, len(subs))
-	for _, sub := range subs {
-		if sub.Endpoint != endpoint {
-			kept = append(kept, sub.raw)
+	items := s.items()
+	kept := make([]any, 0, len(items))
+	for _, it := range items {
+		if e, ok := endpointOf(it); !ok || e != endpoint {
+			kept = append(kept, it)
 		}
 	}
-	if len(kept) == len(subs) {
+	if len(kept) == len(items) {
 		return nil
 	}
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(kept); err != nil {
-		return err
+	return s.write(kept)
+}
+
+// items is the file as the page's writer left it, every record with its keys in their order.
+func (s *Store) items() []any {
+	raw, err := os.ReadFile(s.path())
+	if err != nil {
+		return nil
 	}
+	v, err := jsvalue.Parse(raw)
+	if err != nil {
+		return nil
+	}
+	items, _ := v.([]any)
+	return items
+}
+
+func endpointOf(item any) (any, bool) {
+	o, ok := item.(*jsvalue.Object)
+	if !ok {
+		return nil, false
+	}
+	return o.Get("endpoint")
+}
+
+// write replaces the file, two-space indented like the page's writer (0600, through a temporary file).
+func (s *Store) write(items []any) error {
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 		return err
 	}
+	if items == nil {
+		items = []any{}
+	}
 	tmp := s.path() + ".tmp"
-	if err := os.WriteFile(tmp, bytes.TrimSuffix(b.Bytes(), []byte("\n")), 0o600); err != nil {
+	if err := os.WriteFile(tmp, jsvalue.Stringify(items, "  "), 0o600); err != nil {
 		_ = os.Remove(tmp)
 		return err
 	}
@@ -110,6 +132,57 @@ func (s *Store) Remove(endpoint string) error {
 		return err
 	}
 	return nil
+}
+
+// Add stores a browser's subscription ({endpoint, keys} as the browser gave them) with the device that made it. A
+// device subscribing again replaces its earlier subscription; an unchanged record is not written again (every page
+// load registers).
+func (s *Store) Add(endpoint string, keys any, deviceID string, mobile *bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	stored := jsvalue.NewObject("endpoint", endpoint, "keys", keys)
+	if deviceID != "" {
+		stored.Set("deviceId", deviceID)
+	}
+	if mobile != nil {
+		stored.Set("mobile", *mobile)
+	}
+	current := s.items()
+	for _, it := range current {
+		if jsvalue.Equal(it, stored) {
+			return nil
+		}
+	}
+	subs := make([]any, 0, len(current)+1)
+	for _, it := range current {
+		o, _ := it.(*jsvalue.Object)
+		if e, ok := endpointOf(it); ok && e == endpoint {
+			continue
+		}
+		if deviceID != "" && o != nil {
+			if d, ok := o.Get("deviceId"); ok && d == deviceID {
+				continue
+			}
+		}
+		subs = append(subs, it)
+	}
+	return s.write(append(subs, stored))
+}
+
+// DeviceEndpoints is {endpoint} of every stored subscription, in the file's order.
+func (s *Store) DeviceEndpoints() []any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	items := s.items()
+	out := make([]any, 0, len(items))
+	for _, it := range items {
+		o := jsvalue.NewObject()
+		if e, ok := endpointOf(it); ok {
+			o.Set("endpoint", e)
+		}
+		out = append(out, o)
+	}
+	return out
 }
 
 // MarkVisible: the device shows the app now.

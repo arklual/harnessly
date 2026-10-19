@@ -54,6 +54,8 @@ type coreConfig struct {
 	// Agents answers availability and launch lines and starts conversations; nil for none.
 	Agents *coreAgents
 	Launch launchConfig
+	// Push is the process's web push sender and subscription store, shared with the machines slice's push routes.
+	Push *push.Sender
 }
 
 type syncBroadcaster struct{ s *sockets.SyncServer }
@@ -120,7 +122,7 @@ func newCore(cfg coreConfig) *core {
 	c.vault = vault.NewBridge(publish, c.sync.Hub.Count)
 	c.agents = cfg.Agents
 	c.newLauncher()
-	c.push = newPusher(cfg.DataDir, cfg.Hooks)
+	c.push = newPusher(cfg.DataDir, cfg.Push, cfg.Hooks)
 	c.api = c.newHookAPI()
 	c.intents = paneintents.New(filepath.Join(cfg.DataDir, "pane-intents.json"), nil, true)
 	// Every change of a conversation's pane intents goes to the status sockets too: the machine agent relays them into
