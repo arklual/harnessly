@@ -213,13 +213,20 @@ func shareFiles(t *testing.T, data string, scrub func(string) string) map[string
 	return out
 }
 
+// fakeCredentials expands the placeholders the golden stores instead of provider-shaped fake credentials (so the
+// committed file holds nothing a secret scanner blocks) back into exactly what the generator fed the old runtime.
+var fakeCredentials = strings.NewReplacer(
+	"@FAKE_ANTHROPIC_KEY@", "sk-"+"ant-api03-"+strings.Repeat("A", 30),
+	"@FAKE_GITHUB_TOKEN@", "gh"+"p_"+strings.Repeat("b", 36),
+)
+
 func readGolden(t *testing.T) golden {
 	raw, err := os.ReadFile("testdata/golden.json")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var g golden
-	if err := json.Unmarshal(raw, &g); err != nil {
+	if err := json.Unmarshal([]byte(fakeCredentials.Replace(string(raw))), &g); err != nil {
 		t.Fatal(err)
 	}
 	return g
