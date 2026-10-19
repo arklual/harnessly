@@ -324,6 +324,13 @@ func ParseCodexContent(content string, opts CodexOptions) (out []*jsvalue.Object
 	return parseCodexLines(strings.Split(content, "\n"), newCodexState(opts.ImageURL), nil).entries
 }
 
+// ParseCodexContentChecked is ParseCodexContent that tells a throw of the previous runtime's parser from an empty
+// result.
+func ParseCodexContentChecked(content string, opts CodexOptions) (entries []*jsvalue.Object, threw bool) {
+	defer recoverCodex(func() { entries, threw = nil, true })
+	return parseCodexLines(strings.Split(content, "\n"), newCodexState(opts.ImageURL), nil).entries, false
+}
+
 // ReadCodexTail is readTailCodexEntries.
 func ReadCodexTail(path string, maxEntries int, opts CodexOptions) Chunk {
 	return NewCodexParser(path, opts).ParseTail(maxEntries)

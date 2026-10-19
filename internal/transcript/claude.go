@@ -59,6 +59,12 @@ func ParseContent(content string) []*jsvalue.Object {
 	return out
 }
 
+// ParseContentChecked is ParseContent that tells a throw of the previous runtime's parser from an empty result.
+func ParseContentChecked(content string) (entries []*jsvalue.Object, threw bool) {
+	threw = claudeCatch(func() { entries = parseClaude(content).entries })
+	return entries, threw
+}
+
 // ParseFile is the entries of a whole file, its last 512 000 bytes when it is over 1 MiB (parseJsonlFile). Where the
 // previous runtime threw (a malformed line its parser trips on) this is empty.
 func ParseFile(path string) []*jsvalue.Object {
