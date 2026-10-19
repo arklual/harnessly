@@ -62,7 +62,7 @@ instead of answering for it.
 | Variable | Meaning |
 | --- | --- |
 | `RUNTIME_GATE_LISTEN` | the runtime's port, e.g. `127.0.0.1:8022` |
-| `RUNTIME_GATE_UPSTREAM` | the previous runtime on its inner port |
+| `RUNTIME_GATE_UPSTREAM` | the previous runtime on its inner port; empty runs the runtime standalone (below) |
 | `RUNTIME_GATE_RECORD` | a file that gets every request through the gate as a JSON line, credentials left out (unset: none) |
 | `RUNTIME_GATE_COUNT_SECONDS` | how often the paths still handed to the previous runtime are logged (default 600) |
 | `AGENT_DATA_DIR` | the data directory holding `state-mode.json` |
@@ -120,6 +120,31 @@ instead of answering for it.
 | `RUNTIME_MCP_SERVER`, `RUNTIME_MCP_PATH`, `RUNTIME_MCP_TOKEN_ENV` | the runtime's MCP server as Codex is told about it: its name, its route (default `/api/cli/preview/mcp`, on the gate's port) and the variable the Codex launcher puts the CLI token in |
 | `RUNTIME_SCRIPT_DATA_DIRS` | home-relative data folders the Codex launcher looks for, comma-separated; with it and `RUNTIME_MCP_TOKEN_ENV` the core writes a missing launcher itself |
 | `CLAUDE_CONFIG_DIR`, `CODEX_HOME` | the agent CLIs' own folders, `~/.claude` and `~/.codex` by default |
+
+### Standalone
+
+With `RUNTIME_GATE_UPSTREAM` empty there is no previous runtime: every slice is on whatever `state-mode.json` says (no
+shadow runs), and a request no route takes gets the previous runtime's answer to a route it did not have (404
+`{"error":"Not found"}`), or 503 `{"error":"Service unavailable"}` for one of its routes not answered here (or not yet:
+the core still starting), as a machine that is down; `/api/health` reports this process. What the previous runtime did
+on start and stop is then the gate's, byte for byte, one writer per file: it takes the single-instance lock (and gives up
+while a runtime answering on the lock's port holds it), makes the config and the pair's secret when missing, keeps or
+makes the `cli-token`, writes the `port` file, the hook, status line and Codex hook scripts, the `--settings` and MCP
+files, the prompt editor and the Codex launcher, re-reads the tmux config, writes each workspace's agent prompts, and
+cleans up old uploads and the status line figures of gone conversations; at stop the port file and the lock go. What
+the core told the previous runtime (the workspace prompts, a corrected tab state) it then does itself, and it carries a
+change of the person's Claude plugins into idle Claude tabs.
+
+| Variable | Meaning |
+| --- | --- |
+| `RUNTIME_LOCK_FILE` | the single-instance lock, a path or a name in the data directory (default `runtime.lock`) |
+| `RUNTIME_MCP_ALLOW` | the permissions the hook settings grant, comma-separated (default `mcp__$RUNTIME_MCP_SERVER`) |
+| `RUNTIME_PROMPT_EDITOR_TITLE` | the name the prompt editor script's comment gives it |
+| `RUNTIME_WORKSPACE_PROMPTS_FILE` | the agents' per-workspace prompts, `{"claude": …, "codex": …}` with `{{workspaceId}}` (default the release's `runtime-static/workspace-prompts.json`; none: no prompts) |
+| `RUNTIME_CODEX_LAUNCHER_FILE` | the Codex launcher script as the platform ships it (default the release's `runtime-static/codex-launcher.js`; none: a neutral one) |
+| `RUNTIME_TELEMETRY_URL`, `RUNTIME_TELEMETRY_KEY` | a PostHog-compatible batch endpoint and project key a released runtime reports corrected tab states to (unset: logged only) |
+| `RUNTIME_TELEMETRY_PROPERTIES`, `RUNTIME_TELEMETRY_ANONYMOUS_ID`, `RUNTIME_TELEMETRY_MISMATCH_EVENT` | the properties every event starts with (a JSON object), who the events are about without an owner e-mail (default `runtime`), the event's name (default `platform_status_mismatch`) |
+| `RUNTIME_PLUGIN_RELOAD_MARK` | the plugin reconciler's mark file (`{"plugins": ms, "skills": ms}`); unset: no reloads |
 
 `machines` — what the runtime says about its machine, read from files, `/proc` and tmux, with the core on or off: the
 machine snapshot the machine agent polls (`$RUNTIME_PLATFORM_API/machines`: load, memory, uptime, the provider limits of

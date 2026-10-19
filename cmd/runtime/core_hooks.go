@@ -210,7 +210,7 @@ func (c *core) newHookAPI() *coreapi.Config {
 		KillTree:   func(pid int) int { return proc.KillTree(pid, 3*time.Second, 150*time.Millisecond, nil) },
 		Visibility: c.visibility(),
 		MirrorVisibility: func(id string, visible bool) {
-			if c.cfg.Old != nil {
+			if c.cfg.Old != nil && !c.cfg.Standalone {
 				c.cfg.Old.Post("/api/push/visibility", map[string]any{"deviceId": id, "visible": visible}, nil)
 			}
 		},

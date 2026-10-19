@@ -163,12 +163,15 @@ func previewOf(d deps) *previewSet {
 
 func previewBodyRoutes(d deps) []gate.BodyRoute {
 	s := previewOf(d)
-	slices := gate.NewSlices(d.DataDir)
+	sliceOn := d.SliceOn
+	if sliceOn == nil {
+		sliceOn = gate.NewSlices(d.DataDir).On
+	}
 	return []gate.BodyRoute{{
 		Slice: "preview",
 		// The proxy has no shadow: a second run would ask the dev server twice, and a shadowed upgrade would not upgrade.
 		// Matching only while the slice is on keeps "preview-shadow" off it.
-		Match: func(r *http.Request) bool { return s.proxy.Matches(r) && slices.On("preview") },
+		Match: func(r *http.Request) bool { return s.proxy.Matches(r) && sliceOn("preview") },
 		Serve: s.proxy.ServeHTTP,
 	}}
 }

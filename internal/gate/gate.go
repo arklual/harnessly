@@ -26,7 +26,7 @@ import (
 type Config struct {
 	// Listen is the runtime's port, the one every caller knows.
 	Listen string
-	// Upstream is the old runtime on its inner port.
+	// Upstream is the old runtime on its inner port; empty runs the gate standalone (see Standalone).
 	Upstream string
 	// DataDir holds state-mode.json, where the machine agent writes which slices are on.
 	DataDir string
@@ -57,8 +57,8 @@ func LoadConfig() (Config, error) {
 	if secs, err := strconv.Atoi(os.Getenv("RUNTIME_GATE_COUNT_SECONDS")); err == nil && secs > 0 {
 		c.CountEvery = time.Duration(secs) * time.Second
 	}
-	if c.Listen == "" || c.Upstream == "" {
-		return c, errors.New("RUNTIME_GATE_LISTEN and RUNTIME_GATE_UPSTREAM are required")
+	if c.Listen == "" {
+		return c, errors.New("RUNTIME_GATE_LISTEN is required")
 	}
 	if c.DataDir == "" {
 		home, err := os.UserHomeDir()
@@ -73,12 +73,18 @@ func LoadConfig() (Config, error) {
 	return c, nil
 }
 
+// Standalone: no old runtime behind the gate. Every slice is on, whatever state-mode.json says (there is nobody else to
+// answer), no shadow runs (there is nothing to compare with), and what no route takes gets the fallback's answer.
+func (c Config) Standalone() bool { return c.Upstream == "" }
+
 // Slices says which slices are on, re-reading state-mode.json at most once a second.
 type Slices struct {
 	file string
-	mu   sync.Mutex
-	at   time.Time
-	on   map[string]bool
+	// all: every slice is on but the shadows (a standalone gate).
+	all bool
+	mu  sync.Mutex
+	at  time.Time
+	on  map[string]bool
 }
 
 func NewSlices(dataDir string) *Slices {
@@ -86,6 +92,9 @@ func NewSlices(dataDir string) *Slices {
 }
 
 func (s *Slices) On(name string) bool {
+	if s.all {
+		return !strings.HasSuffix(name, "-shadow")
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if time.Since(s.at) > time.Second {
@@ -125,6 +134,8 @@ type Gate struct {
 	recorder *recorder
 	refresh  *SessionRefresh
 	tokens   map[string]bool
+	// fallback answers, on a standalone gate, what no route took.
+	fallback http.Handler
 }
 
 // pathCount is what went to the old runtime on one path: how often and how long it took, the gate's hop included.
@@ -140,7 +151,9 @@ func New(cfg Config, routes ...Route) (*Gate, error) {
 		return nil, err
 	}
 	f := &Gate{cfg: cfg, slices: NewSlices(cfg.DataDir), routes: routes, counts: map[string]*pathCount{},
-		shadows: shadowStats{matched: map[string]int{}, differ: map[string]int{}}, handover: newHandover(), tokens: map[string]bool{}}
+		shadows: shadowStats{matched: map[string]int{}, differ: map[string]int{}}, handover: newHandover(), tokens: map[string]bool{},
+		fallback: http.HandlerFunc(notFound)}
+	f.slices.all = cfg.Standalone()
 	for _, h := range cfg.TokenHeaders {
 		f.tokens[strings.ToLower(h)] = true
 	}
@@ -202,6 +215,29 @@ func isDial(err error) bool {
 	return errors.As(err, &op) && op.Op == "dial"
 }
 
+// notFound is the old runtime's answer to a path it had no route for.
+func notFound(w http.ResponseWriter, r *http.Request) {
+	if strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+		if hj, ok := w.(http.Hijacker); ok {
+			if conn, _, err := hj.Hijack(); err == nil {
+				_, _ = conn.Write([]byte("HTTP/1.1 404 Not Found\r\n\r\n"))
+				_ = conn.Close()
+				return
+			}
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusNotFound)
+	_, _ = w.Write([]byte(`{"error":"Not found"}`))
+}
+
+// Standalone says whether the gate runs without an old runtime behind it.
+func (f *Gate) Standalone() bool { return f.cfg.Standalone() }
+
+// SetFallback names what answers, on a standalone gate, a request no route took (by default the old runtime's "Not
+// found"); call before serving.
+func (f *Gate) SetFallback(h http.Handler) { f.fallback = h }
+
 // Add appends routes; call before serving.
 func (f *Gate) Add(routes ...Route) { f.routes = append(f.routes, routes...) }
 
@@ -225,6 +261,11 @@ func (f *Gate) serve(w http.ResponseWriter, r *http.Request) bool {
 			route.Handler.ServeHTTP(w, r)
 			return true
 		}
+	}
+	if f.cfg.Standalone() {
+		f.fallback.ServeHTTP(w, r)
+		f.count(r.URL.Path, 0, true)
+		return false
 	}
 	done := f.trackProxied(r)
 	defer done()
@@ -305,13 +346,22 @@ func (f *Gate) LogCounts() {
 		}
 		top[k] = e
 	}
-	agent.Log("info", "handed to the old runtime", agent.F{K: "requests", V: total}, agent.F{K: "paths", V: len(counts)}, agent.F{K: "top", V: top})
+	msg := "handed to the old runtime"
+	if f.cfg.Standalone() {
+		msg = "answered by no route"
+	}
+	agent.Log("info", msg, agent.F{K: "requests", V: total}, agent.F{K: "paths", V: len(counts)}, agent.F{K: "top", V: top})
 }
 
 func round1(v float64) float64 { return float64(int(v*10+0.5)) / 10 }
 
-// Proxy hands a request to the old runtime as the gate does for paths it does not answer.
+// Proxy hands a request to the old runtime as the gate does for paths it does not answer (to the fallback on a
+// standalone gate).
 func (f *Gate) Proxy(w http.ResponseWriter, r *http.Request) {
+	if f.cfg.Standalone() {
+		f.fallback.ServeHTTP(w, r)
+		return
+	}
 	start := time.Now()
 	f.proxy.ServeHTTP(w, r)
 	f.count(r.URL.Path, time.Since(start), false)

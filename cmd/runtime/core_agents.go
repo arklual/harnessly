@@ -294,7 +294,7 @@ func (a *coreAgents) ResumeLine(provider, sessionID, workspaceID string, launch 
 }
 
 func (a *coreAgents) post(path string, body any) (int, []byte, error) {
-	if a.old == nil {
+	if a.old == nil || a.old.Upstream == "" {
 		return 0, nil, errors.New("no old runtime")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), a.client.Timeout)

@@ -104,6 +104,9 @@ func machineSliceRoutes(d deps, listen, upstream string, sender *push.Sender, ho
 	}
 	// The previous runtime (whoever listens on its port) and this process: theirs are the platform's processes.
 	runtimePIDs := func() []int {
+		if upstreamPort == 0 {
+			return []int{self}
+		}
 		if pid := ports.ListenerPID(upstreamPort); pid > 0 && pid != self {
 			return []int{pid, self}
 		}
@@ -120,6 +123,11 @@ func machineSliceRoutes(d deps, listen, upstream string, sender *push.Sender, ho
 		RuntimePIDs: runtimePIDs,
 	})
 	appName := os.Getenv("RUNTIME_APP_NAME")
+	// In front of the old runtime the machine is up while the old runtime is; alone, while this process answers.
+	var alive func() bool
+	if upstream != "" {
+		alive = upstreamAlive(upstream)
+	}
 	return append(machines.Routes(machines.Config{
 		PlatformAPI: platformAPI,
 		DataDir:     d.DataDir,
@@ -135,7 +143,7 @@ func machineSliceRoutes(d deps, listen, upstream string, sender *push.Sender, ho
 			App:             env("RUNTIME_HEALTH_APP", "harnessly"),
 			FallbackVersion: "0.0.0-development",
 			ReleaseFile:     releaseFile,
-			Alive:           upstreamAlive(upstream),
+			Alive:           alive,
 		},
 		ManifestFile:   releaseStatic("RUNTIME_MANIFEST_FILE", "manifest.json"),
 		MachineAgent:   d.MachineAgent,

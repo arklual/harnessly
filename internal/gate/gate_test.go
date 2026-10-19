@@ -186,3 +186,51 @@ func TestPathKey(t *testing.T) {
 		}
 	}
 }
+
+// Standalone: every slice on but the shadows, whatever state-mode.json says, and what no route takes is the fallback's.
+func TestStandaloneGate(t *testing.T) {
+	dir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dir, "state-mode.json"), []byte(`{"goSlices":[]}`), 0o600)
+	t.Setenv("RUNTIME_GATE_LISTEN", "127.0.0.1:0")
+	t.Setenv("RUNTIME_GATE_UPSTREAM", "")
+	cfg, err := LoadConfig()
+	if err != nil || !cfg.Standalone() {
+		t.Fatalf("%+v %v", cfg, err)
+	}
+	cfg.DataDir = dir
+	answer := func(body string) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(body)) })
+	}
+	f, err := New(cfg,
+		Route{Slice: "x", Match: func(r *http.Request) bool { return r.URL.Path == "/x" }, Handler: answer("x")},
+		Route{Slice: "x-shadow", Match: func(r *http.Request) bool { return r.URL.Path == "/s" }, Handler: answer("shadow")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !f.Standalone() || !f.SliceOn("anything") || f.SliceOn("x-shadow") {
+		t.Fatal("slices")
+	}
+	get := func(p string) (int, string) {
+		rec := httptest.NewRecorder()
+		f.ServeHTTP(rec, httptest.NewRequest("GET", p, nil))
+		return rec.Code, rec.Body.String()
+	}
+	if code, body := get("/x"); code != 200 || body != "x" {
+		t.Fatalf("%d %s", code, body)
+	}
+	if code, body := get("/s"); code != 404 || body != `{"error":"Not found"}` {
+		t.Fatalf("a shadow does not run alone: %d %s", code, body)
+	}
+	f.SetFallback(answer("fallback"))
+	if code, body := get("/elsewhere"); code != 200 || body != "fallback" {
+		t.Fatalf("%d %s", code, body)
+	}
+	rec := httptest.NewRecorder()
+	f.Proxy(rec, httptest.NewRequest("GET", "/y", nil))
+	if rec.Body.String() != "fallback" {
+		t.Fatal("Proxy goes to the fallback")
+	}
+	if (&OldRuntime{DataDir: dir}).Post("/a", nil, nil) {
+		t.Fatal("no old runtime to call")
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -19,6 +20,7 @@ import (
 	"harnessly/internal/coreapi"
 	"harnessly/internal/gate"
 	"harnessly/internal/history"
+	"harnessly/internal/hooksetup"
 	"harnessly/internal/jsvalue"
 	"harnessly/internal/launch"
 	"harnessly/internal/limits"
@@ -31,6 +33,7 @@ import (
 	"harnessly/internal/sockets"
 	"harnessly/internal/state"
 	"harnessly/internal/status"
+	"harnessly/internal/telemetry"
 	"harnessly/internal/terminal"
 	"harnessly/internal/timeline"
 	"harnessly/internal/tmux"
@@ -58,6 +61,11 @@ type coreConfig struct {
 	// Push is the process's web push sender and subscription store, shared with the machines slice's push routes.
 	Push     *push.Sender
 	Timeline timelineConfig
+	// Standalone: no old runtime runs beside the core. What it was told (the workspace prompts, the corrected states)
+	// is the core's own then: WorkspacePrompts writes the prompt files, Telemetry reports the states.
+	Standalone       bool
+	WorkspacePrompts hooksetup.Prompts
+	Telemetry        *telemetry.Queue
 }
 
 type syncBroadcaster struct{ s *sockets.SyncServer }
@@ -107,6 +115,8 @@ type core struct {
 	sliceOn func(slice string) bool
 	// timeline holds the conversation sockets of the timeline slice.
 	timeline *timeline.Server
+	// reload types plugin and skill reloads into idle Claude tabs (standalone only; nil otherwise).
+	reload *pluginReloader
 
 	mu      sync.Mutex
 	m       *status.Manager
@@ -130,6 +140,9 @@ func newCore(cfg coreConfig) *core {
 	c.newLauncher()
 	c.timeline = c.newTimeline(cfg.Timeline)
 	c.push = newPusher(cfg.DataDir, cfg.Push, cfg.Hooks)
+	if cfg.Standalone {
+		c.reload = newPluginReloader(c)
+	}
 	c.api = c.newHookAPI()
 	c.intents = paneintents.New(filepath.Join(cfg.DataDir, "pane-intents.json"), nil, true)
 	// Every change of a conversation's pane intents goes to the status sockets too: the machine agent relays them into
@@ -146,19 +159,69 @@ func newCore(cfg coreConfig) *core {
 	return c
 }
 
-// oldPost asks the old runtime for what it still keeps (checkpoints, the workspace prompt text, telemetry).
+// oldPost asks the old runtime for what it still keeps (checkpoints, the workspace prompt text, telemetry); nothing
+// without one.
 func (c *core) oldPost(path string, body any) {
-	if c.cfg.Old == nil {
+	if c.cfg.Old == nil || c.cfg.Standalone {
 		return
 	}
 	go c.cfg.Old.Post(c.cfg.OldAPI+"/core/"+path, body, nil)
 }
 
-// oldPrompts has the old runtime write the agents' per-workspace prompt files: their text is the platform's own.
+// oldPrompts has the old runtime write the agents' per-workspace prompt files: their text is the platform's own. A
+// standalone core writes them itself, from the deployment's templates.
 type oldPrompts struct{ c *core }
 
 func (p oldPrompts) WriteWorkspacePrompts(ws *jsvalue.Object) {
+	if p.c.cfg.Standalone {
+		p.c.writeWorkspacePrompts(ws.String("id"))
+		return
+	}
 	p.c.oldPost("workspace-prompts", json.RawMessage(jsvalue.Stringify(ws, "")))
+}
+
+func (c *core) writeWorkspacePrompts(ids ...string) {
+	if c.cfg.WorkspacePrompts == nil {
+		return
+	}
+	for _, id := range ids {
+		if err := c.cfg.WorkspacePrompts.Write(c.cfg.DataDir, id); err != nil {
+			agent.Log("warn", "core: workspace prompts not written", agent.F{K: "workspace", V: id}, agent.F{K: "err", V: err.Error()})
+		}
+	}
+}
+
+// reportMismatch is a tab state the keeper corrected: to the old runtime, which reports it, or, standalone, logged
+// and reported here.
+func (c *core) reportMismatch(x status.Mismatch) {
+	nullable := func(s string) any {
+		if s == "" {
+			return nil
+		}
+		return s
+	}
+	if !c.cfg.Standalone {
+		c.oldPost("mismatch", map[string]any{"kind": x.Kind, "shown": x.Shown, "actual": nullable(x.Actual), "provider": nullable(x.Provider),
+			"durationMs": x.DurationMs, "unhooked": x.Unhooked})
+		return
+	}
+	actual := x.Actual
+	if actual == "" {
+		actual = "?"
+	}
+	agent.Log("info", "status mismatch: "+x.Kind+" "+x.Shown+"→"+actual, agent.F{K: "kind", V: x.Kind}, agent.F{K: "shown", V: x.Shown},
+		agent.F{K: "actual", V: nullable(x.Actual)}, agent.F{K: "provider", V: nullable(x.Provider)}, agent.F{K: "durationMs", V: x.DurationMs},
+		agent.F{K: "unhooked", V: x.Unhooked})
+	if !c.cfg.Telemetry.Enabled() {
+		return
+	}
+	var duration any
+	if x.DurationMs != nil {
+		duration = math.Max(0, math.Round(*x.DurationMs))
+	}
+	c.cfg.Telemetry.Push(telemetry.Event{Name: env("RUNTIME_TELEMETRY_MISMATCH_EVENT", "platform_status_mismatch"), At: time.Now(),
+		Properties: jsvalue.NewObject("kind", x.Kind, "shown", x.Shown, "actual", nullable(x.Actual), "provider", nullable(x.Provider),
+			"duration_ms", duration, "unhooked", x.Unhooked)})
 }
 
 func (c *core) manager() *status.Manager {
@@ -188,6 +251,13 @@ func (c *core) start() {
 	if err := c.store.Init(); err != nil {
 		agent.Log("warn", "core: layout init failed", agent.F{K: "err", V: err.Error()})
 	}
+	if c.cfg.Standalone {
+		var ids []string
+		for _, ws := range (coreLayouts{store: c.store}).Workspaces() {
+			ids = append(ids, ws.ID)
+		}
+		c.writeWorkspacePrompts(ids...)
+	}
 	providers := map[string]status.Provider{
 		agents.Claude: claudeProvider{det: c.claude, snaps: claude.NewSnapshotReader(), hooks: filepath.Join(c.cfg.DataDir, "hooks.json")},
 		agents.Codex:  codexProvider{det: codex.NewDetector(c.cfg.Home), snaps: codex.NewSnapshotReader()},
@@ -214,17 +284,9 @@ func (c *core) start() {
 			ms, ok := svc.EnterClock().Take(session)
 			return float64(ms), ok
 		},
-		TurnEnd: c.turnEnd,
-		Mismatch: func(x status.Mismatch) {
-			nullable := func(s string) any {
-				if s == "" {
-					return nil
-				}
-				return s
-			}
-			c.oldPost("mismatch", map[string]any{"kind": x.Kind, "shown": x.Shown, "actual": nullable(x.Actual), "provider": nullable(x.Provider),
-				"durationMs": x.DurationMs, "unhooked": x.Unhooked})
-		},
+		TurnEnd:          c.turnEnd,
+		AgentLaunched:    c.reload.launched,
+		Mismatch:         c.reportMismatch,
 		BackgroundTasks:  c.bg.Read,
 		ForgetTranscript: c.bg.Forget,
 		CodexRateLimits: func(t string) {
@@ -241,6 +303,9 @@ func (c *core) start() {
 	m.Start(ctx)
 	go c.runLimits(ctx, m)
 	go sleeper.Run(ctx, 0, sleepReport)
+	if c.reload != nil {
+		go c.reload.run(ctx, m, svc)
+	}
 	agent.Log("info", "core started")
 	// The old runtime resumes the agents that ran before a restart only while the core is off; the core was on when
 	// this process started, so the restart is this one's to finish.

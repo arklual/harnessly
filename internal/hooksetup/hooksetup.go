@@ -52,6 +52,9 @@ type Config struct {
 	// EditorName is the prompt editor script's file name under bin/, EditorTitle the name its comment gives it.
 	EditorName  string
 	EditorTitle string
+	// Editor and Handoff, when set, are the editor script's path and its hand-off folder instead of the data folder's
+	// bin/<EditorName> and prompt-handoff.
+	Editor, Handoff string
 	// HumanEditorVar is the variable the editor finds the person's own editor in.
 	HumanEditorVar string
 	// LegacyTmuxSocket: a pane on this server keys its hand-off file by pane id alone, on any other by socket and id.
@@ -86,8 +89,18 @@ func (w *Writer) CodexHookPath() string  { return w.path(CodexHookFile) }
 func (w *Writer) HooksPath() string      { return w.path(HooksFile) }
 func (w *Writer) MCPConfigPath() string  { return w.path(MCPConfigFile) }
 func (w *Writer) LauncherPath() string   { return w.path(LauncherFile) }
-func (w *Writer) HandoffDir() string     { return w.path(HandoffDir) }
-func (w *Writer) EditorPath() string     { return w.path(BinDir, w.cfg.EditorName) }
+func (w *Writer) HandoffDir() string {
+	if w.cfg.Handoff != "" {
+		return w.cfg.Handoff
+	}
+	return w.path(HandoffDir)
+}
+func (w *Writer) EditorPath() string {
+	if w.cfg.Editor != "" {
+		return w.cfg.Editor
+	}
+	return w.path(BinDir, w.cfg.EditorName)
+}
 
 func (c Config) headerArgs(indent string, quote func(string) string) string {
 	var b strings.Builder
@@ -178,6 +191,9 @@ exit 0
 // appended to Claude's buffer, so the text counts as typed; without one the person's own editor opens.
 func (c Config) EditorScript(handoffDir string) []byte {
 	legacy := c.LegacyTmuxSocket
+	if legacy == "" {
+		legacy = "''"
+	}
 	return []byte(`#!/bin/sh
 # ` + c.EditorTitle + `: Claude Code runs it for Ctrl+G. A hand-off file the runtime left for this pane is
 # appended to the prompt, so the text arrives as typed and not as a paste; without one the person's editor opens.

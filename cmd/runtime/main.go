@@ -113,11 +113,16 @@ type runtimeGate struct {
 	*gate.Gate
 	terms *terminal.Server
 	core  *coreRef
+	tmux  *tmux.Tmux
+	home  string
 }
+
+// configFileOf is the runtime's config (the pair's secret, the person's settings).
+func configFileOf(cfg gate.Config) string { return env("AGENT_CONFIG", cfg.DataDir+"/config.json") }
 
 // build assembles the gate with every slice's routes; the environment names the product's values.
 func build(cfg gate.Config) (*runtimeGate, error) {
-	configFile := env("AGENT_CONFIG", cfg.DataDir+"/config.json")
+	configFile := configFileOf(cfg)
 	secret, err := agent.Config{SecretFile: os.Getenv("AGENT_SECRET_FILE"), ConfigFile: configFile}.LoadSecret()
 	if err != nil {
 		return nil, err
@@ -159,8 +164,13 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 			Port: listenPort(cfg.Listen), MCP: codex.MCP{Server: env("RUNTIME_MCP_SERVER", "harnessly"), TokenEnv: os.Getenv("RUNTIME_MCP_TOKEN_ENV")},
 			MCPPath: env("RUNTIME_MCP_PATH", "/api/cli/preview/mcp"), ScriptDataDirs: splitList(os.Getenv("RUNTIME_SCRIPT_DATA_DIRS")),
 			TokenHeaders: old.TokenHeaders}),
-		Launch:   launchConfigFromEnv(home, cfg.DataDir),
-		Timeline: timelineConfigFromEnv(cfg.DataDir)})
+		Launch:     launchConfigFromEnv(home, cfg.DataDir),
+		Timeline:   timelineConfigFromEnv(cfg.DataDir),
+		Standalone: cfg.Standalone()})
+	if cfg.Standalone() {
+		ref.c.cfg.WorkspacePrompts = workspacePrompts()
+		ref.c.cfg.Telemetry = mismatchTelemetry(configFile)
+	}
 
 	// A page session: the cookie the cluster gateway (or the machine agent) signs with the pair's secret.
 	session := func(next http.HandlerFunc) http.HandlerFunc {
@@ -279,6 +289,9 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 		SignSession:   func() string { return agent.SignHS256(secret, "user", "", sessionMaxAge) },
 		Tools:         preflight.New(home),
 		Upstream:      cfg.Upstream,
+		Standalone:    cfg.Standalone(),
+		SliceOn:       f.SliceOn,
+		RuntimePort:   runtimePort(cfg),
 		CoreRunning:   func() bool { return ref.running() != nil },
 		FirstWorkspace: func() error {
 			c := ref.running()
@@ -371,7 +384,18 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	f.HandOverSockets("core", "/api/status", "/api/sync")
 	f.HandOverSockets("timeline", "/api/timeline")
 	f.HandOverSockets("voice", "/api/voice")
-	return &runtimeGate{Gate: f, terms: terms, core: ref}, nil
+	if cfg.Standalone() {
+		f.SetFallback(standaloneFallback())
+	}
+	return &runtimeGate{Gate: f, terms: terms, core: ref, tmux: tm, home: home}, nil
+}
+
+// runtimePort is the port the previous runtime reported as its own: its inner one in front of it, the gate's alone.
+func runtimePort(cfg gate.Config) int {
+	if cfg.Standalone() {
+		return portOf(cfg.Listen)
+	}
+	return portOf(cfg.Upstream)
 }
 
 func main() {
@@ -379,18 +403,44 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
-	f, err := build(cfg)
-	if err != nil {
-		fail(err)
-	}
-	terms := f.terms
-	ln, err := net.Listen("tcp", cfg.Listen)
-	if err != nil {
-		fail(err)
-	}
-	srv := &http.Server{Handler: f, ReadHeaderTimeout: 10 * time.Second, ConnContext: gate.ConnContext}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
+	if err := run(ctx, cfg); err != nil {
+		fail(err)
+	}
+}
+
+// run serves the gate until ctx ends. Standalone, it first does what the old runtime did on start (the lock, the config
+// and the agents' files) and undoes it on the way out.
+func run(ctx context.Context, cfg gate.Config) error {
+	ln, err := net.Listen("tcp", cfg.Listen)
+	if err != nil {
+		return err
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	var alone *standalone
+	if cfg.Standalone() {
+		if portOf(cfg.Listen) == 0 {
+			cfg.Listen = ln.Addr().String()
+		}
+		if alone, err = standaloneStart(cfg, configFileOf(cfg), port); err != nil {
+			_ = ln.Close()
+			return err
+		}
+		defer alone.stop()
+		alone.files(port, nil)
+	}
+	f, err := build(cfg)
+	if err != nil {
+		_ = ln.Close()
+		return err
+	}
+	if alone != nil {
+		f.tmux.ApplyConfig("")
+		go alone.cleanUp(f.home, env("RUNTIME_UPLOADS_DIR", filepath.Join(cfg.DataDir, "uploads")))
+	}
+	terms := f.terms
+	srv := &http.Server{Handler: f, ReadHeaderTimeout: 10 * time.Second, ConnContext: gate.ConnContext}
 	go f.WatchSlices(ctx)
 	go func() {
 		t := time.NewTicker(cfg.CountEvery)
@@ -404,13 +454,14 @@ func main() {
 			}
 		}
 	}()
-	agent.Log("info", "runtime gate listening", agent.F{K: "listen", V: cfg.Listen}, agent.F{K: "upstream", V: cfg.Upstream}, agent.F{K: "version", V: cfg.Version})
+	agent.Log("info", "runtime gate listening", agent.F{K: "listen", V: ln.Addr().String()}, agent.F{K: "upstream", V: cfg.Upstream},
+		agent.F{K: "standalone", V: cfg.Standalone()}, agent.F{K: "version", V: cfg.Version})
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
 	select {
 	case err := <-errc:
 		if !errors.Is(err, http.ErrServerClosed) {
-			fail(err)
+			return err
 		}
 	case <-ctx.Done():
 		agent.Log("info", "shutting down")
@@ -419,5 +470,7 @@ func main() {
 		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		_ = srv.Shutdown(shutdown)
+		f.core.c.stop()
 	}
+	return nil
 }
