@@ -1,8 +1,9 @@
 import type { ITimelineEntry, TToolStatus } from '@/types/timeline';
 import type { IRedactionReport, IRedactor } from '@/lib/hl-share-redact';
+import { t } from '@/lib/i18n';
 
 /**
- * Conversation snapshot (TCK-2181, spec §7.1): a whitelist projection of the timeline. Tool results, images,
+ * Conversation snapshot (spec §7.1): a whitelist projection of the timeline. Tool results, images,
  * attachments, approval prompts and command output never get in; thinking and diffs only when asked for.
  */
 
@@ -187,24 +188,26 @@ export const projectTimeline = (
         break;
       case 'ask-user-question': {
         const questions = entry.questions.map((item) => item.question).join(' · ');
-        // The note texts below mirror internal/share/snapshot.go byte for byte: the runtime builds the stored
-        // snapshot, this projection must produce the same entries, so they are protocol values, not page copy.
+        // The note texts below mirror internal/share/snapshot.go byte for byte in the runtime's language: the
+        // runtime builds the stored snapshot, this projection must produce the same entries, so they are
+        // protocol values, not page copy.
         note(
           at,
           entry.answer
-            ? `Вопрос агента: ${questions} — ответ: ${entry.answer}`
-            : `Вопрос агента: ${questions}`,
+            ? t('lib.hlShareSnapshot.noteQuestionAnswer', { questions, answer: entry.answer })
+            : t('lib.hlShareSnapshot.noteQuestion', { questions }),
         );
         break;
       }
       case 'interrupt':
-        note(at, 'Ход прерван');
+        note(at, t('lib.hlShareSnapshot.noteInterrupt'));
         break;
       case 'context-compacted':
-        note(at, 'Контекст диалога сжат');
+        note(at, t('lib.hlShareSnapshot.noteCompacted'));
         break;
       case 'error-notice':
-        if (entry.severity === 'error') note(at, `Ошибка: ${entry.message}`);
+        if (entry.severity === 'error')
+          note(at, t('lib.hlShareSnapshot.noteError', { message: entry.message }));
         break;
       case 'slash-command':
         if (!entry.pending) note(at, `/${entry.name}${entry.args ? ` ${entry.args}` : ''}`);
@@ -253,14 +256,14 @@ export const redactSnapshot = (snapshot: IShareSnapshot, redactor: IRedactor): I
 });
 
 /** Same mark as internal/share/snapshot.go (truncatedMark): a protocol value shared with the runtime. */
-const TRUNCATED_MARK = '\n\n…[обрезано: запись длиннее 20 000 символов]';
+const truncatedMark = () => t('lib.hlShareSnapshot.truncatedMark');
 
 const truncateEntries = (entries: readonly TShareEntry[]) => {
   let truncated = false;
   const cut = (value: string) => {
     if (value.length <= SHARE_LIMITS.entryChars) return value;
     truncated = true;
-    return `${value.slice(0, SHARE_LIMITS.entryChars)}${TRUNCATED_MARK}`;
+    return `${value.slice(0, SHARE_LIMITS.entryChars)}${truncatedMark()}`;
   };
   return { entries: entries.map((entry) => mapEntryStrings(entry, cut)), truncated: () => truncated };
 };

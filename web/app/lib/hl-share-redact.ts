@@ -1,5 +1,5 @@
 /**
- * Secret and path redaction for conversation snapshots (TCK-2181, spec §7.5).
+ * Secret and path redaction for conversation snapshots (spec §7.5).
  *
  * Runs over every string of a snapshot when it is built and again on every render, so the output of
  * one pass must pass through the next unchanged: placeholders never match a rule, and rules that
@@ -56,14 +56,16 @@ export const REDACTION_RULE_LABELS: Record<TRedactionRule, string> = {
 };
 
 /**
- * Protocol value, not page copy: the same placeholder is written by the runtime's redactor
- * (internal/share/redact.go) into stored snapshots, and NOT_PLACEHOLDER below must recognise it there,
- * so it stays byte-identical in every page language.
+ * Protocol value, not page copy: the runtime's redactor (internal/share/redact.go) writes the same placeholder into
+ * stored snapshots, in the runtime's language (RUNTIME_LOCALE), so the two stay byte-identical per language.
  */
-export const redactionPlaceholder = (rule: TRedactionRule) => `[скрыто: ${rule}]`;
+export const redactionPlaceholder = (rule: TRedactionRule) => t('lib.hlShareRedact.placeholder', { rule });
 
-/** A value that an earlier pass already hid: rules that keep a key and hide its value leave it alone. */
-const NOT_PLACEHOLDER = '(?![\\s"\']*\\[скрыто)';
+/**
+ * A value that an earlier pass already hid: rules that keep a key and hide its value leave it alone. Both languages'
+ * placeholders are recognised, so a snapshot stored with the old Russian one (`[скрыто: …]`) is not redacted twice.
+ */
+const NOT_PLACEHOLDER = '(?![\\s"\']*\\[(?:скрыто|hidden: ))';
 
 export interface IRedactionContext {
   /** Exact secret values of this runtime (auth secret, CLI token, secret env values). */
