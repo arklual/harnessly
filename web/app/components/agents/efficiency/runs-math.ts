@@ -1,17 +1,18 @@
 import type { IEvalAlert, IEvalRuns, IEvalSchedule, TEvalRunState } from '@/types/efficiency';
 import type { TTone } from '@/components/agents/efficiency/families-math';
+import { t } from '@/lib/i18n';
 
 export const RUN_STATE_LABEL: Record<TEvalRunState, string> = {
-  queued: 'в очереди',
-  claimed: 'взят',
-  preparing: 'готовится',
-  running: 'идёт',
-  grading: 'проверка',
-  done: 'готово',
-  failed: 'упал',
-  timeout: 'не уложился',
-  stopped: 'остановлен',
-  skipped: 'пропущен',
+  queued: t('efficiency.runsMath.stateQueued'),
+  claimed: t('efficiency.runsMath.stateClaimed'),
+  preparing: t('efficiency.runsMath.statePreparing'),
+  running: t('efficiency.runsMath.stateRunning'),
+  grading: t('efficiency.runsMath.stateGrading'),
+  done: t('efficiency.runsMath.stateDone'),
+  failed: t('efficiency.runsMath.stateFailed'),
+  timeout: t('efficiency.runsMath.stateTimeout'),
+  stopped: t('efficiency.runsMath.stateStopped'),
+  skipped: t('efficiency.runsMath.stateSkipped'),
 };
 
 export const runTone = (state: string): TTone => {
@@ -22,9 +23,9 @@ export const runTone = (state: string): TTone => {
 };
 
 export const ALERT_STATES = [
-  { value: 'explained', label: 'Объяснено' },
-  { value: 'fixed', label: 'Исправлено' },
-  { value: 'false_alarm', label: 'Ложная тревога' },
+  { value: 'explained', label: t('efficiency.runsMath.alertExplained') },
+  { value: 'fixed', label: t('efficiency.runsMath.alertFixed') },
+  { value: 'false_alarm', label: t('efficiency.runsMath.alertFalseAlarm') },
 ] as const;
 
 export const isOpenAlert = (a: Pick<IEvalAlert, 'state'>): boolean => a.state === 'open';

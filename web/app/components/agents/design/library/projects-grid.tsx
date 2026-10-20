@@ -12,13 +12,14 @@ import { mainBoard } from '@/lib/hl-design-library/group';
 import { projectCaption, titleInitials } from '@/lib/hl-design-library/home-model';
 import { libraryThumbPath } from '@/lib/hl-design-library/types';
 import { openConversation } from '@/lib/hl-open-conversation';
+import { plural, t } from '@/lib/i18n';
 
 const UPLOAD_LABEL = {
-  [UPLOAD_STATUS.waiting]: 'в очереди',
-  [UPLOAD_STATUS.sending]: 'загружается',
-  [UPLOAD_STATUS.unpacking]: 'распаковывается',
-  [UPLOAD_STATUS.done]: 'готово',
-  [UPLOAD_STATUS.error]: 'не загружен',
+  [UPLOAD_STATUS.waiting]: t('design.projectsGrid.statusWaiting'),
+  [UPLOAD_STATUS.sending]: t('design.projectsGrid.statusSending'),
+  [UPLOAD_STATUS.unpacking]: t('design.projectsGrid.statusUnpacking'),
+  [UPLOAD_STATUS.done]: t('design.projectsGrid.statusDone'),
+  [UPLOAD_STATUS.error]: t('design.projectsGrid.statusError'),
 } as const;
 
 interface IUploadListProps {
@@ -28,7 +29,7 @@ interface IUploadListProps {
 }
 
 const UploadList = ({ items, busy, onDismiss }: IUploadListProps) => (
-  <section className="tw-dhome-uploads" aria-label="Загрузка архивов">
+  <section className="tw-dhome-uploads" aria-label={t('design.projectsGrid.uploads')}>
     <ul>
       {items.map((item) => (
         <li key={item.id} className="tw-dhome-upload" data-status={item.status}>
@@ -49,7 +50,7 @@ const UploadList = ({ items, busy, onDismiss }: IUploadListProps) => (
     </ul>
     {!busy && (
       <button type="button" className="tw-dhome-quiet" onClick={onDismiss}>
-        Скрыть
+        {t('design.projectsGrid.hide')}
       </button>
     )}
   </section>
@@ -120,13 +121,13 @@ export const ProjectsGrid = ({
         <header className="tw-dhome-head tw-dhome-head-inline">
           <h1 className="tw-dhome-title">Claude Design</h1>
           <div className="tw-dhome-actions">
-            <TwTooltip content="Загрузить zip">
+            <TwTooltip content={t('design.projectsGrid.uploadZip')}>
               <TwButton
                 size={BUTTON_SIZE.md}
                 variant={BUTTON_VARIANT.ghost}
                 icon={<Upload />}
                 pending={uploads.busy}
-                aria-label="Загрузить zip"
+                aria-label={t('design.projectsGrid.uploadZip')}
                 onClick={() => input.current?.click()}
               />
             </TwTooltip>
@@ -136,7 +137,7 @@ export const ProjectsGrid = ({
               icon={<Plus />}
               onClick={() => setCreating(true)}
             >
-              Новый проект
+              {t('design.projectsGrid.newProject')}
             </TwButton>
           </div>
           <input
@@ -161,21 +162,21 @@ export const ProjectsGrid = ({
 
         {unreachable.length > 0 && (
           <Note>
-            {unreachable.length === 1
-              ? `Не отвечает машина ${unreachable[0]}: её макетов может не быть в списке.`
-              : `Не отвечают машины ${unreachable.join(', ')}: их макетов может не быть в списке.`}
+            {plural(unreachable.length, 'design.projectsGrid.unreachable', {
+              machines: unreachable.join(', '),
+            })}
           </Note>
         )}
-        {projects === null && <GalleryGrid label="Загружаю проекты" loading />}
+        {projects === null && <GalleryGrid label={t('design.projectsGrid.loading')} loading />}
         {projects !== null && projects.length === 0 && (
           <div className="tw-dhome-empty">
             <FolderOpen aria-hidden="true" />
-            <strong>Проектов пока нет</strong>
-            <p>Создайте первый или перетащите сюда zip из Claude Design.</p>
+            <strong>{t('design.projectsGrid.empty')}</strong>
+            <p>{t('design.projectsGrid.emptyHint')}</p>
           </div>
         )}
         {projects !== null && projects.length > 0 && (
-          <GalleryGrid label="Проекты">
+          <GalleryGrid label={t('design.projectsGrid.projects')}>
             {projects.map((project) => (
               <li key={`${project.machineId ?? ''}:${project.id}`}>
                 <GalleryCard
@@ -192,7 +193,7 @@ export const ProjectsGrid = ({
                     {
                       kind: TW_MENU_KIND.action,
                       id: 'share',
-                      label: 'Поделиться ссылкой',
+                      label: t('design.projectsGrid.share'),
                       icon: <Share2 />,
                       onSelect: () =>
                         void share(
@@ -229,7 +230,7 @@ export const ProjectsGrid = ({
       </div>
       {dragging && (
         <div className="tw-dhome-drop" aria-hidden="true">
-          Отпустите zip — проекты появятся в библиотеке
+          {t('design.projectsGrid.drop')}
         </div>
       )}
     </div>

@@ -14,11 +14,12 @@ import { ConsolePanel } from '@/components/agents/devtools/console-panel';
 import { ServerPanel } from '@/components/agents/devtools/server-panel';
 import { DEVTOOLS_TAB, type TDevtoolsTab, type TPreviewDevtools } from '@/hooks/use-preview-devtools';
 import { THROTTLE_LABELS, conditionsChanged } from '@/lib/hl-preview-devtools-view';
+import { t } from '@/lib/i18n';
 
 const TABS: { value: TDevtoolsTab; label: string }[] = [
-  { value: DEVTOOLS_TAB.network, label: 'Сеть' },
-  { value: DEVTOOLS_TAB.console, label: 'Консоль' },
-  { value: DEVTOOLS_TAB.server, label: 'Сервер' },
+  { value: DEVTOOLS_TAB.network, label: t('devtools.devtoolsDrawer.tabNetwork') },
+  { value: DEVTOOLS_TAB.console, label: t('devtools.devtoolsDrawer.tabConsole') },
+  { value: DEVTOOLS_TAB.server, label: t('devtools.devtoolsDrawer.tabServer') },
 ];
 
 const HEIGHT_KEY = 'tw-devtools-height';
@@ -123,8 +124,12 @@ export const DevtoolsDrawer = ({ devtools, slot, machineId, tab, onTab, onClose 
         type="search"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
-        placeholder="Фильтр"
-        aria-label={tab === DEVTOOLS_TAB.network ? 'Фильтр по адресу; -слово исключает' : 'Фильтр по тексту'}
+        placeholder={t('devtools.devtoolsDrawer.filter')}
+        aria-label={
+          tab === DEVTOOLS_TAB.network
+            ? t('devtools.devtoolsDrawer.filterAddress')
+            : t('devtools.devtoolsDrawer.filterText')
+        }
       />
     </label>
   );
@@ -138,12 +143,12 @@ export const DevtoolsDrawer = ({ devtools, slot, machineId, tab, onTab, onClose 
   };
 
   return (
-    <section ref={ref} className="tw-devtools" aria-label="Инструменты разработчика">
+    <section ref={ref} className="tw-devtools" aria-label={t('devtools.devtoolsDrawer.title')}>
       <div
         className="tw-devtools-resize"
         role="separator"
         aria-orientation="horizontal"
-        aria-label="Высота инструментов разработчика"
+        aria-label={t('devtools.devtoolsDrawer.height')}
         tabIndex={0}
         onPointerDown={onPointerDown}
         onKeyDown={onKeyDown}
@@ -152,7 +157,7 @@ export const DevtoolsDrawer = ({ devtools, slot, machineId, tab, onTab, onClose 
         <div
           className="tw-devtools-tabs"
           role="tablist"
-          aria-label="Разделы инструментов"
+          aria-label={t('devtools.devtoolsDrawer.sections')}
           onKeyDown={onTabKey}
         >
           {TABS.map((item) => (
@@ -172,13 +177,13 @@ export const DevtoolsDrawer = ({ devtools, slot, machineId, tab, onTab, onClose 
         </div>
         <span className="tw-devtools-head-gap" />
         {tab !== DEVTOOLS_TAB.server && (
-          <TwTooltip content="Очистить журнал">
+          <TwTooltip content={t('devtools.devtoolsDrawer.clear')}>
             <TwButton
               type="button"
               size={BUTTON_SIZE.sm}
               variant={BUTTON_VARIANT.ghost}
               className="tw-devtools-icon"
-              aria-label="Очистить журнал"
+              aria-label={t('devtools.devtoolsDrawer.clear')}
               pending={clearing}
               onClick={() => void clear()}
             >
@@ -191,8 +196,8 @@ export const DevtoolsDrawer = ({ devtools, slot, machineId, tab, onTab, onClose 
           size={BUTTON_SIZE.sm}
           variant={BUTTON_VARIANT.ghost}
           className="tw-devtools-icon"
-          aria-label="Закрыть инструменты разработчика"
-          title="Закрыть"
+          aria-label={t('devtools.devtoolsDrawer.close')}
+          title={t('devtools.devtoolsDrawer.closeShort')}
           onClick={onClose}
         >
           <X />
@@ -212,7 +217,7 @@ export const DevtoolsDrawer = ({ devtools, slot, machineId, tab, onTab, onClose 
             size={BUTTON_SIZE.sm}
             variant={BUTTON_VARIANT.ghost}
             className="tw-devtools-icon"
-            aria-label="Скрыть ошибку"
+            aria-label={t('devtools.devtoolsDrawer.hideError')}
             onClick={dismissSaveError}
           >
             <X />
@@ -239,14 +244,14 @@ export const DevtoolsDrawer = ({ devtools, slot, machineId, tab, onTab, onClose 
   );
 };
 
-const TOGGLE_LABEL = 'Инструменты разработчика';
+const TOGGLE_LABEL = t('devtools.devtoolsDrawer.title');
 
 /** What the tooltip adds when the page does not run under the person's own network. */
 const toggleTip = (devtools: TPreviewDevtools): string => {
   const { throttle, blocked } = devtools.log.settings;
   const notes = [
     throttle.preset !== 'none' ? THROTTLE_LABELS[throttle.preset] : null,
-    blocked.length > 0 ? 'есть блокировки' : null,
+    blocked.length > 0 ? t('devtools.devtoolsDrawer.blockingOn') : null,
   ].filter(Boolean);
   return notes.length > 0 ? `${TOGGLE_LABEL} · ${notes.join(', ')}` : TOGGLE_LABEL;
 };
@@ -279,7 +284,7 @@ export const DevtoolsToggle = ({
   );
 };
 
-/** The same switch in the «Ещё» menu. */
+/** The same switch in the "More" menu. */
 export const devtoolsMenuEntry = (open: boolean, onToggle: () => void): TTwMenuEntry => ({
   kind: TW_MENU_KIND.checkbox,
   id: 'devtools',

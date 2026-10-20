@@ -3,6 +3,7 @@ import { postEfficiency, useEfficiency } from '@/hooks/use-efficiency';
 import type { IEffPulse } from '@/types/efficiency';
 import { shortDay } from '@/components/agents/efficiency/format';
 import { Card, Segmented } from '@/components/agents/efficiency/primitives';
+import { t } from '@/lib/i18n';
 
 type TScore = '1' | '2' | '3' | '4' | '5';
 const SCALE: { value: TScore; label: string }[] = ['1', '2', '3', '4', '5'].map((v) => ({
@@ -11,19 +12,29 @@ const SCALE: { value: TScore; label: string }[] = ['1', '2', '3', '4', '5'].map(
 }));
 
 const QUESTIONS = [
-  { key: 'speed', text: 'Насколько быстро шла работа с агентами', low: 'медленно', high: 'быстро' },
+  {
+    key: 'speed',
+    text: t('efficiency.pulseCard.speedText'),
+    low: t('efficiency.pulseCard.speedLow'),
+    high: t('efficiency.pulseCard.speedHigh'),
+  },
   {
     key: 'quality',
-    text: 'Насколько можно было доверять результату',
-    low: 'всё перепроверял',
-    high: 'доверял',
+    text: t('efficiency.pulseCard.qualityText'),
+    low: t('efficiency.pulseCard.qualityLow'),
+    high: t('efficiency.pulseCard.qualityHigh'),
   },
-  { key: 'friction', text: 'Сколько трения было с харнесом', low: 'мешал постоянно', high: 'не замечал' },
+  {
+    key: 'friction',
+    text: t('efficiency.pulseCard.frictionText'),
+    low: t('efficiency.pulseCard.frictionLow'),
+    high: t('efficiency.pulseCard.frictionHigh'),
+  },
 ] as const;
 
 type TAnswer = Record<(typeof QUESTIONS)[number]['key'], TScore | null>;
 
-/** Г19: three questions a week, seen only by the person who answers; compared with telemetry in aggregate. */
+/** H19: three questions a week, seen only by the person who answers; compared with telemetry in aggregate. */
 const PulseCard = () => {
   const pulse = useEfficiency<IEffPulse>('/pulse');
   const [answer, setAnswer] = useState<TAnswer>({ speed: null, quality: null, friction: null });
@@ -36,10 +47,14 @@ const PulseCard = () => {
   if (data.answered && !editing) {
     return (
       <p className="mb-4 text-[13px] text-(--t-text-secondary)">
-        Пульс недели с {shortDay(data.week)} сохранён: скорость {current?.speed}, доверие {current?.quality},
-        трение {current?.friction}.{' '}
+        {t('efficiency.pulseCard.saved', {
+          week: shortDay(data.week),
+          speed: current?.speed ?? '',
+          quality: current?.quality ?? '',
+          friction: current?.friction ?? '',
+        })}{' '}
         <button type="button" className="underline hover:text-(--t-text)" onClick={() => setEditing(true)}>
-          Изменить
+          {t('efficiency.pulseCard.edit')}
         </button>
       </p>
     );
@@ -61,8 +76,8 @@ const PulseCard = () => {
   };
   return (
     <Card
-      title="Как прошла неделя"
-      sub={`Три оценки от 1 до 5 за неделю с ${shortDay(data.week)}. Видите только вы; с цифрами сверяется ощущение всей команды, без имён (Г19).`}
+      title={t('efficiency.pulseCard.title')}
+      sub={t('efficiency.pulseCard.sub', { week: shortDay(data.week) })}
     >
       <div className="flex flex-col gap-3">
         {QUESTIONS.map((q) => (
@@ -88,7 +103,7 @@ const PulseCard = () => {
             disabled={!ready || busy}
             onClick={() => void save()}
           >
-            Сохранить
+            {t('efficiency.pulseCard.save')}
           </button>
           {message && (
             <span className="text-[13px] text-(--t-status-danger)" role="status">

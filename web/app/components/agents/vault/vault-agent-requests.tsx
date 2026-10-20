@@ -19,6 +19,7 @@ import {
 } from '@/lib/hl-vault-request';
 import { sameVaultOrigin } from '@/lib/vault/vault-origin';
 import { VAULT_GRANT_HOURS, type IVaultEntry } from '@/types/vault';
+import { plural, t } from '@/lib/i18n';
 
 const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** The runtime stops waiting at 120 s; the question goes away a little earlier, unanswered. */
@@ -64,35 +65,39 @@ const Question = ({ question }: { question: IQuestion }) => {
       open
       role="alertdialog"
       onClose={() => question.answer(null)}
-      title="Агент просит войти"
+      title={t('vault.vaultAgentRequests.title')}
       description={
         <>
-          На <strong className="tw-vault-ask-origin">{question.origin}</strong>
+          {t('vault.vaultAgentRequests.on')}{' '}
+          <strong className="tw-vault-ask-origin">{question.origin}</strong>
           {single && (
             <>
               {' '}
-              как <strong>{entry.login}</strong>
+              {t('vault.vaultAgentRequests.as')} <strong>{entry.login}</strong>
             </>
           )}
-          . Браузер подставит пароль из сейфа в форму этого сайта; агент пароля не увидит. Разрешение
-          действует {VAULT_GRANT_HOURS} часов для этой вкладки агента.
+          {t('vault.vaultAgentRequests.explain', {
+            hours: plural(VAULT_GRANT_HOURS, 'vault.vaultAgentRequests.hours'),
+          })}
         </>
       }
       className="tw-vault-ask"
       footer={
         <>
           <TwButton variant={BUTTON_VARIANT.ghost} onClick={() => question.answer(null)}>
-            Отклонить
+            {t('vault.vaultAgentRequests.deny')}
           </TwButton>
           <TwButton variant={BUTTON_VARIANT.primary} onClick={() => question.answer(entry)}>
-            {single ? 'Разрешить' : `Войти как ${entry.login}`}
+            {single
+              ? t('vault.vaultAgentRequests.allow')
+              : t('vault.vaultAgentRequests.logInAs', { login: entry.login })}
           </TwButton>
         </>
       }
     >
       {!single && (
         <fieldset className="tw-vault-ask-logins">
-          <legend className="tw-sform-label">Каким логином</legend>
+          <legend className="tw-sform-label">{t('vault.vaultAgentRequests.whichLogin')}</legend>
           {question.entries.map((item) => (
             <label key={item.id} className="tw-vault-ask-login">
               <input
@@ -122,7 +127,8 @@ const VaultAgentRequests = ({ tabId }: { tabId: string | null }) => {
   const handle = useEffectEvent(async (event: IVaultRequestEvent) => {
     if (!tabId || event.tabId !== tabId || !ID_RE.test(event.id)) return;
     const origin = vaultLoginOrigin(event.origin);
-    if (!origin) return report(event.id, { status: 'failed', message: 'Некорректный адрес сайта' });
+    if (!origin)
+      return report(event.id, { status: 'failed', message: t('vault.vaultAgentRequests.badOrigin') });
     const agent = `${currentMachineId() ?? 'local'}/${tabId}`;
     const result = await runAgentLogin(origin, {
       agent,

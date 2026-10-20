@@ -28,25 +28,32 @@ import {
   Skeleton,
 } from '@/components/agents/efficiency/primitives';
 import { CHANNEL_LABEL } from '@/components/agents/efficiency/changes-tab';
+import { plural, t } from '@/lib/i18n';
 
 const SORTS: { value: TSessionSort; label: string }[] = [
-  { value: 'cost', label: 'Дорогие' },
-  { value: 'mrs', label: 'Больше MR' },
-  { value: 'date', label: 'Новые' },
+  { value: 'cost', label: t('efficiency.sessionsTab.sortCost') },
+  { value: 'mrs', label: t('efficiency.sessionsTab.sortMrs') },
+  { value: 'date', label: t('efficiency.sessionsTab.sortDate') },
 ];
 const CARDIO_W = 600;
 const CARDIO_H = 44;
 
 const Cardiogram = ({ session }: { session: IEffSession }) => {
   const path = cardioPath(session.cardio, CARDIO_W, CARDIO_H);
-  if (!path) return <span className="text-[12px] text-(--t-text-muted)">мало вызовов для кардиограммы</span>;
+  if (!path)
+    return (
+      <span className="text-[12px] text-(--t-text-muted)">{t('efficiency.sessionsTab.tooFewCalls')}</span>
+    );
   return (
     <svg
       viewBox={`0 0 ${CARDIO_W} ${CARDIO_H}`}
       preserveAspectRatio="none"
       className="h-11 w-full"
       role="img"
-      aria-label={`Контекст по ходу сессии: пик ${compact(session.peakCtx)}, выше 250K — ${pct(session.over250kShare)} перечитанного`}
+      aria-label={t('efficiency.sessionsTab.cardioLabel', {
+        peak: compact(session.peakCtx),
+        share: pct(session.over250kShare),
+      })}
     >
       <path className="fill-(--t-status-danger) opacity-30" d={path.over} />
       <line
@@ -75,20 +82,22 @@ const SessionRow = ({ s }: { s: IEffSession }) => {
     <li className="grid gap-x-4 gap-y-1 border-t border-(--t-border-subtle) py-3 first:border-t-0 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_150px] md:items-center">
       <div className="min-w-0">
         <span className="block truncate text-[13px] font-medium" title={s.title ?? undefined}>
-          {s.title ?? 'Сессия без названия'}
+          {s.title ?? t('efficiency.sessionsTab.untitled')}
         </span>
         <small className="block text-[11px] text-(--t-text-secondary)">
           {dateTime(s.endedAt ?? s.startedAt)} · {CHANNEL_LABEL[s.channel]}
-          {hours !== null && ` · ${decimal(hours)} ч`}
+          {hours !== null && ` · ${t('efficiency.sessionsTab.hours', { value: decimal(hours) })}`}
         </small>
       </div>
       <Cardiogram session={s} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] tabular-nums md:justify-end">
         <b className="text-[14px]">{money(s.costUsd)}</b>
         <span className="text-(--t-text-secondary)">{n0(s.mrs)} MR</span>
-        <span className="text-(--t-text-secondary)">{n0(s.modelCalls)} вызовов</span>
+        <span className="text-(--t-text-secondary)">
+          {plural(s.modelCalls, 'efficiency.sessionsTab.calls', { count: n0(s.modelCalls) })}
+        </span>
         {s.over250kShare !== null && s.over250kShare >= 0.2 && (
-          <Chip tone="bad">{pct(s.over250kShare)} выше 250K</Chip>
+          <Chip tone="bad">{t('efficiency.sessionsTab.over250k', { share: pct(s.over250kShare) })}</Chip>
         )}
       </div>
     </li>
@@ -103,56 +112,65 @@ const Body = ({ me }: { me: IEffMe }) => {
   return (
     <>
       <Card
-        title="Моё внимание"
-        sub={`С ${shortDay(me.from)} по ${shortDay(me.to)}. Только ваши цифры: никто другой их не видит, рейтинга людей нет.`}
+        title={t('efficiency.sessionsTab.attentionTitle')}
+        sub={t('efficiency.sessionsTab.attentionSub', { from: shortDay(me.from), to: shortDay(me.to) })}
       >
         <KpiRow>
           <Kpi
-            label="Ответ человека, медиана"
+            label={t('efficiency.sessionsTab.replyLabel')}
             value={minutes(a.replyP50Min)}
-            sub={`p90 — ${minutes(a.replyP90Min)}`}
-            hint="Сколько проходит от конца ответа агента до вашего сообщения."
+            sub={t('efficiency.sessionsTab.replySub', { value: minutes(a.replyP90Min) })}
+            hint={t('efficiency.sessionsTab.replyHint')}
           />
           <Kpi
-            label="Автономная работа, p90"
+            label={t('efficiency.sessionsTab.autonomyLabel')}
             value={minutes(a.autonomyP90Min)}
-            sub="без вас"
-            hint="Как долго агент работал, не требуя вас, в 9 случаях из 10."
+            sub={t('efficiency.sessionsTab.autonomySub')}
+            hint={t('efficiency.sessionsTab.autonomyHint')}
           />
           <Kpi
-            label="Ожидание вашего ответа, p90"
+            label={t('efficiency.sessionsTab.waitLabel')}
             value={minutes(a.askWaitP90Min)}
-            sub={`${n0(a.questions)} вопросов агента`}
-            hint="Сколько агент простаивал в ожидании ответа на свой вопрос."
+            sub={plural(a.questions, 'efficiency.sessionsTab.questions', { count: n0(a.questions) })}
+            hint={t('efficiency.sessionsTab.waitHint')}
           />
           <Kpi
-            label="Параллельных сессий, p90"
+            label={t('efficiency.sessionsTab.parallelLabel')}
             value={decimal(a.parallelP90, 0)}
-            sub={`${n0(a.interrupts)} прерываний`}
-            hint="Сколько сессий одновременно были у вас в работе."
+            sub={plural(a.interrupts, 'efficiency.sessionsTab.interrupts', { count: n0(a.interrupts) })}
+            hint={t('efficiency.sessionsTab.parallelHint')}
           />
         </KpiRow>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-[13px] text-(--t-text-secondary)">
           <span>
-            Недельный лимит подписки:{' '}
+            {t('efficiency.sessionsTab.weekLimit')}{' '}
             <b className="tabular-nums text-(--t-text)">
-              {limit.weekUsedPct === null ? 'нет данных' : `${n0(limit.weekUsedPct)}%`}
+              {limit.weekUsedPct === null ? t('efficiency.sessionsTab.noData') : `${n0(limit.weekUsedPct)}%`}
             </b>
           </span>
           <span>
-            из них прогоны харнеса:{' '}
+            {t('efficiency.sessionsTab.evalShare')}{' '}
             <b className="tabular-nums text-(--t-text)">{decimal(limit.evalWeekPct)}%</b>
           </span>
-          {limit.resetsAt && <span>сброс {dateTime(limit.resetsAt)}</span>}
+          {limit.resetsAt && (
+            <span>{t('efficiency.sessionsTab.resets', { at: dateTime(limit.resetsAt) })}</span>
+          )}
         </div>
       </Card>
       <Card
-        title="Мои сессии"
-        sub="Кардиограмма — сколько контекста перечитывает каждый вызов по ходу сессии. Красное — выше линии 250K: эту часть сэкономила бы передача работы свежей сессии. Список видит только владелец."
-        actions={<Segmented label="Сортировка" value={sort} options={SORTS} onChange={setSort} />}
+        title={t('efficiency.sessionsTab.sessionsTitle')}
+        sub={t('efficiency.sessionsTab.sessionsSub')}
+        actions={
+          <Segmented
+            label={t('efficiency.sessionsTab.sort')}
+            value={sort}
+            options={SORTS}
+            onChange={setSort}
+          />
+        }
       >
         {sessions.length === 0 ? (
-          <Empty text="За период у вас нет сессий" />
+          <Empty text={t('efficiency.sessionsTab.empty')} />
         ) : (
           <ul>
             {sessions.map((s) => (

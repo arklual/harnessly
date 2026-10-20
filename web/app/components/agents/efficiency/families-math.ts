@@ -1,13 +1,14 @@
 import type { IEffFamily } from '@/types/efficiency';
+import { locale, t } from '@/lib/i18n';
 
 export type TFamilySort = 'carry' | 'calls' | 'errors';
 
 export type TTone = 'bad' | 'warn' | 'ok' | 'flat';
 
 export const FAMILY_SORTS: { value: TFamilySort; label: string }[] = [
-  { value: 'carry', label: 'По перечитанному' },
-  { value: 'calls', label: 'По вызовам' },
-  { value: 'errors', label: 'По ошибкам' },
+  { value: 'carry', label: t('efficiency.familiesMath.byCarry') },
+  { value: 'calls', label: t('efficiency.familiesMath.byCalls') },
+  { value: 'errors', label: t('efficiency.familiesMath.byErrors') },
 ];
 
 /** Families too small to judge an error rate by: one failed call out of five is not a trend. */
@@ -20,7 +21,7 @@ export const sortFamilies = (families: IEffFamily[], by: TFamilySort): IEffFamil
     errors: (f: IEffFamily) => (f.calls >= MIN_CALLS_FOR_RATE ? f.errRate : -1),
   }[by];
   return [...families].sort(
-    (a, b) => key(b) - key(a) || b.calls - a.calls || a.name.localeCompare(b.name, 'ru'),
+    (a, b) => key(b) - key(a) || b.calls - a.calls || a.name.localeCompare(b.name, locale()),
   );
 };
 

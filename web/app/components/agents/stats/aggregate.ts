@@ -1,4 +1,5 @@
 import { appConfig } from '@/platform/config';
+import { t } from '@/lib/i18n';
 // Pure calculations behind the statistics tab: merge the per-runtime reports
 // into people, cut them by period and filters, and derive every figure the
 // charts show. Kept free of React so the numbers can be tested directly.
@@ -342,9 +343,9 @@ export interface ISeries {
   values: number[];
 }
 
-const OTHER = 'Остальное';
+const OTHER = t('stats.aggregate.other');
 
-/** Group a numeric measure by key per day, keeping the top `limit` keys and folding the tail into «Остальное». */
+/** Group a numeric measure by key per day, keeping the top `limit` keys and folding the tail into "Other". */
 export const seriesByKey = (
   facts: IUsageFact[],
   w: IWindow,

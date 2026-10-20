@@ -1,7 +1,8 @@
-import { useEffect, type ReactNode } from 'react';
+import { Fragment, useEffect, type ReactNode } from 'react';
 import { CircleHelp, TriangleAlert, X } from 'lucide-react';
 import { cx } from '@/components/agents/ui';
 import type { TTone } from '@/components/agents/efficiency/families-math';
+import { t } from '@/lib/i18n';
 
 export type TChipTone = TTone | 'accent';
 
@@ -52,6 +53,15 @@ export const Chip = ({
   >
     {children}
   </span>
+);
+
+/** A dictionary text whose `{name}` placeholders are filled with elements: a bold number, a link. */
+export const Rich = ({ text, parts }: { text: string; parts: Record<string, ReactNode> }) => (
+  <>
+    {text
+      .split(/\{(\w+)\}/g)
+      .map((piece, i) => (i % 2 ? <Fragment key={i}>{parts[piece] ?? `{${piece}}`}</Fragment> : piece))}
+  </>
 );
 
 export const Hint = ({ text }: { text: string }) => (
@@ -109,7 +119,7 @@ export const Segmented = <T extends string>({ label, value, options, onChange }:
           <span
             className="absolute right-1 top-1 size-2 rounded-full bg-(--t-status-danger)"
             role="img"
-            aria-label="Есть тревога для вас"
+            aria-label={t('efficiency.primitives.alertForYou')}
           />
         )}
       </button>
@@ -156,7 +166,7 @@ export const LoadFailed = ({ text, onRetry }: { text: string; onRetry: () => voi
   <div className="ts-state">
     <TriangleAlert /> {text}
     <button type="button" className="ts-btn" onClick={onRetry}>
-      Повторить
+      {t('efficiency.primitives.retry')}
     </button>
   </div>
 );
@@ -215,14 +225,19 @@ export const Pane = ({ chip, title, onClose, children }: IPaneProps) => {
   return (
     <aside
       className="fixed inset-y-0 right-0 z-40 flex w-full max-w-[440px] flex-col overflow-y-auto border-l border-(--t-border-default) bg-(--t-surface) p-5 text-[13px] text-(--t-text) shadow-(--t-shadow-popover)"
-      aria-label="Подробности"
+      aria-label={t('efficiency.primitives.details')}
     >
       <div className="mb-3 flex items-start justify-between gap-3">
         <div className="min-w-0">
           {chip}
           <h3 className="mt-2 text-lg font-bold leading-tight">{title}</h3>
         </div>
-        <button type="button" className="ts-icon-btn" aria-label="Закрыть" onClick={onClose}>
+        <button
+          type="button"
+          className="ts-icon-btn"
+          aria-label={t('efficiency.primitives.close')}
+          onClick={onClose}
+        >
           <X />
         </button>
       </div>

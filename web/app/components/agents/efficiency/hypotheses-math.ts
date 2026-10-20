@@ -35,7 +35,7 @@ export interface IBullet {
   reached: boolean | null;
 }
 
-/** null when the hypothesis has no base or target yet: the row says «замер позже» instead of drawing a made-up line. */
+/** null when the hypothesis has no base or target yet: the row says "measured later" instead of drawing a made-up line. */
 export const bullet = (h: Pick<IEffHypothesis, 'base' | 'target' | 'current' | 'better'>): IBullet | null => {
   if (h.base === null || h.target === null) return null;
   const values = [h.base, h.target, ...(h.current === null ? [] : [h.current])];

@@ -7,16 +7,20 @@ import { collectViewableFiles } from '@/lib/hl-artifacts';
 import { collectConversationImages, type IGalleryImage } from '@/lib/hl-gallery';
 import { cn } from '@/lib/utils';
 import type { ITimelineEntry } from '@/types/timeline';
+import { t } from '@/lib/i18n';
 
 type TGalleryFilter = 'all' | IGalleryImage['source'];
 
 const FILTERS: readonly { id: TGalleryFilter; label: string }[] = [
-  { id: 'all', label: 'Все' },
-  { id: 'user', label: 'Мои' },
-  { id: 'agent', label: 'От агента' },
+  { id: 'all', label: t('gallery.galleryView.filterAll') },
+  { id: 'user', label: t('gallery.galleryView.filterMine') },
+  { id: 'agent', label: t('gallery.galleryView.filterAgent') },
 ];
 
-const SOURCE_LABEL: Record<IGalleryImage['source'], string> = { user: 'вы', agent: 'агент' };
+const SOURCE_LABEL: Record<IGalleryImage['source'], string> = {
+  user: t('gallery.galleryView.sourceYou'),
+  agent: t('gallery.galleryView.sourceAgent'),
+};
 
 interface IGalleryViewProps {
   entries: readonly ITimelineEntry[];
@@ -44,8 +48,8 @@ const GalleryBody = ({ entries }: { entries: readonly ITimelineEntry[] }) => {
     return (
       <div className="tw-gallery tw-gallery-empty">
         <ImageIcon aria-hidden="true" />
-        <strong>В этом разговоре пока нет картинок</strong>
-        <span>Здесь соберутся изображения, которые вы прикрепили, и те, что агент создал или открыл.</span>
+        <strong>{t('gallery.galleryView.emptyTitle')}</strong>
+        <span>{t('gallery.galleryView.emptyHint')}</span>
       </div>
     );
   }
@@ -53,9 +57,9 @@ const GalleryBody = ({ entries }: { entries: readonly ITimelineEntry[] }) => {
   return (
     <div className="tw-gallery">
       <div className="tw-gallery-head">
-        <h3>Галерея</h3>
+        <h3>{t('gallery.galleryView.title')}</h3>
         <span className="tw-gallery-count">{images.length}</span>
-        <div className="tw-gallery-tabs" role="tablist" aria-label="Источник картинок">
+        <div className="tw-gallery-tabs" role="tablist" aria-label={t('gallery.galleryView.sourceTabs')}>
           {FILTERS.map((item) => (
             <button
               key={item.id}
@@ -70,7 +74,7 @@ const GalleryBody = ({ entries }: { entries: readonly ITimelineEntry[] }) => {
           ))}
         </div>
       </div>
-      {shown.length === 0 && <p className="tw-gallery-none">Нет картинок из этого источника</p>}
+      {shown.length === 0 && <p className="tw-gallery-none">{t('gallery.galleryView.noneFromSource')}</p>}
       <ul className="tw-gallery-grid">
         {shown.map((image) => (
           <li key={image.key}>

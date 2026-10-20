@@ -10,6 +10,7 @@ import SessionsTab from '@/components/agents/efficiency/sessions-tab';
 import RunsTab from '@/components/agents/efficiency/runs-tab';
 import { Segmented } from '@/components/agents/efficiency/primitives';
 import { mineOpenAlerts } from '@/components/agents/efficiency/runs-math';
+import { t } from '@/lib/i18n';
 
 const TAB = {
   summary: 'summary',
@@ -23,21 +24,21 @@ const TAB = {
 type TTab = (typeof TAB)[keyof typeof TAB];
 
 const TAB_LABELS: Record<TTab, string> = {
-  summary: 'Сводка',
-  skills: 'Скиллы',
-  changes: 'Изменения',
-  components: 'Компоненты',
-  hypotheses: 'Гипотезы',
-  sessions: 'Сессии',
-  runs: 'Прогоны',
+  summary: t('efficiency.efficiencyView.tabSummary'),
+  skills: t('efficiency.efficiencyView.tabSkills'),
+  changes: t('efficiency.efficiencyView.tabChanges'),
+  components: t('efficiency.efficiencyView.tabComponents'),
+  hypotheses: t('efficiency.efficiencyView.tabHypotheses'),
+  sessions: t('efficiency.efficiencyView.tabSessions'),
+  runs: t('efficiency.efficiencyView.tabRuns'),
 };
 
 const SCOPES: { value: TEffScope; label: string }[] = [
-  { value: 'me', label: 'Моё' },
-  { value: 'team', label: 'Команда' },
+  { value: 'me', label: t('efficiency.efficiencyView.scopeMe') },
+  { value: 'team', label: t('efficiency.efficiencyView.scopeTeam') },
 ];
 
-/** Tabs that read aggregate data and so can be switched between «my» and the whole team. */
+/** Tabs that read aggregate data and so can be switched between "mine" and the whole team. */
 const SCOPED_TABS: TTab[] = [TAB.summary, TAB.skills, TAB.changes, TAB.components];
 
 const EfficiencyView = () => {
@@ -61,16 +62,13 @@ const EfficiencyView = () => {
     <div className="ts-root">
       <div className="ts-head">
         <div>
-          <h1 className="ts-title">Эффективность</h1>
-          <p className="ts-sub">
-            В каком состоянии харнес агентов, что чинить и что сдвинули изменения · дни по Москве · личные
-            цифры видит только их владелец
-          </p>
+          <h1 className="ts-title">{t('efficiency.efficiencyView.title')}</h1>
+          <p className="ts-sub">{t('efficiency.efficiencyView.sub')}</p>
         </div>
       </div>
       <div className="ts-filters">
         <Segmented
-          label="Экран"
+          label={t('efficiency.efficiencyView.screen')}
           value={tab}
           options={(Object.keys(TAB_LABELS) as TTab[]).map((value) => ({
             value,
@@ -80,7 +78,12 @@ const EfficiencyView = () => {
           onChange={setTab}
         />
         {SCOPED_TABS.includes(tab) && (
-          <Segmented label="Чьи данные" value={scope} options={SCOPES} onChange={setScope} />
+          <Segmented
+            label={t('efficiency.efficiencyView.whoseData')}
+            value={scope}
+            options={SCOPES}
+            onChange={setScope}
+          />
         )}
       </div>
       {tab === TAB.summary && <SummaryTab scope={scope} onOpen={openFromSummary} />}

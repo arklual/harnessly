@@ -38,6 +38,7 @@ import {
 } from '@/lib/hl-preview-devtools-view';
 import type { TPreviewDevtools } from '@/hooks/use-preview-devtools';
 import { useStickToBottom } from '@/components/agents/devtools/use-stick-to-bottom';
+import { t } from '@/lib/i18n';
 
 const rowState = (entry: INetworkEntry): string | undefined => {
   if (entry.blocked) return 'blocked';
@@ -67,42 +68,50 @@ const WaterfallBar = ({ entry, scale, now }: { entry: INetworkEntry; scale: IWat
   );
 };
 
-const SOURCE_LABELS = { proxy: 'прокси рантайма', page: 'страница (мост)' } as const;
+const SOURCE_LABELS = {
+  proxy: t('devtools.networkPanel.sourceProxy'),
+  page: t('devtools.networkPanel.sourcePage'),
+} as const;
 
 const Details = ({ entry, pattern }: { entry: INetworkEntry; pattern: string | null }) => (
   <dl className="tw-devtools-details">
-    <dt>Адрес</dt>
+    <dt>{t('devtools.networkPanel.address')}</dt>
     <dd className="tw-devtools-mono tw-devtools-details-url">{entry.url}</dd>
-    <dt>Метод</dt>
+    <dt>{t('devtools.networkPanel.method')}</dt>
     <dd>{entry.method}</dd>
-    <dt>Статус</dt>
-    <dd>{entry.status ?? (isPending(entry) ? 'ждёт ответа' : 'без ответа')}</dd>
-    <dt>Тип</dt>
+    <dt>{t('devtools.networkPanel.status')}</dt>
+    <dd>
+      {entry.status ??
+        (isPending(entry) ? t('devtools.networkPanel.waiting') : t('devtools.networkPanel.noAnswer'))}
+    </dd>
+    <dt>{t('devtools.networkPanel.type')}</dt>
     <dd>
       {TYPE_LABELS[entry.type]}
       {entry.mime ? ` · ${entry.mime}` : ''}
     </dd>
-    <dt>Размер</dt>
+    <dt>{t('devtools.networkPanel.size')}</dt>
     <dd>{formatBytes(entry.size)}</dd>
-    <dt>Время</dt>
+    <dt>{t('devtools.networkPanel.time')}</dt>
     <dd>
-      {timeLabel(entry)} · начат в {formatClock(entry.at)}
-      {entry.throttled ? ' · с замедлением' : ''}
+      {timeLabel(entry)} · {t('devtools.networkPanel.startedAt', { time: formatClock(entry.at) })}
+      {entry.throttled ? ` · ${t('devtools.networkPanel.throttled')}` : ''}
     </dd>
-    <dt>Кто видел</dt>
+    <dt>{t('devtools.networkPanel.seenBy')}</dt>
     <dd>
       {SOURCE_LABELS[entry.source]}
-      {entry.thirdParty ? ' · сторонний сайт' : ''}
+      {entry.thirdParty ? ` · ${t('devtools.networkPanel.thirdPartySite')}` : ''}
     </dd>
     {entry.blocked && (
       <>
-        <dt>Блокировка</dt>
-        <dd>{pattern ? `правило «${pattern}»` : 'правило уже снято'}</dd>
+        <dt>{t('devtools.networkPanel.block')}</dt>
+        <dd>
+          {pattern ? t('devtools.networkPanel.rule', { pattern }) : t('devtools.networkPanel.ruleRemoved')}
+        </dd>
       </>
     )}
     {entry.error && (
       <>
-        <dt>Ошибка</dt>
+        <dt>{t('devtools.networkPanel.error')}</dt>
         <dd className="tw-devtools-danger">{entry.error}</dd>
       </>
     )}
@@ -121,7 +130,10 @@ interface IRowProps {
 
 const Row = ({ entry, expanded, scale, now, pattern, menu, onToggle }: IRowProps) => {
   const name = requestName(entry);
-  const tip = entry.blocked && pattern ? `Заблокировано правилом «${pattern}»\n${entry.url}` : entry.url;
+  const tip =
+    entry.blocked && pattern
+      ? `${t('devtools.networkPanel.blockedBy', { pattern })}\n${entry.url}`
+      : entry.url;
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
     event.preventDefault();
@@ -162,11 +174,11 @@ const Row = ({ entry, expanded, scale, now, pattern, menu, onToggle }: IRowProps
         <span className="tw-devtools-row-actions">
           <TwMenuButton
             items={menu}
-            menuLabel="Действия с запросом"
+            menuLabel={t('devtools.networkPanel.requestActions')}
             align={LAYER_ALIGN.end}
             className="tw-icon-button tw-devtools-row-more"
-            aria-label="Действия с запросом"
-            title="Действия"
+            aria-label={t('devtools.networkPanel.requestActions')}
+            title={t('devtools.networkPanel.actions')}
           >
             <MoreHorizontal />
           </TwMenuButton>
@@ -211,14 +223,14 @@ export const NetworkPanel = ({ devtools, query }: INetworkPanelProps) => {
         ? {
             kind: TW_MENU_KIND.action,
             id: 'unblock-url',
-            label: 'Разблокировать адрес',
+            label: t('devtools.networkPanel.unblockAddress'),
             disabled: busy,
             onSelect: () => unblock(address),
           }
         : {
             kind: TW_MENU_KIND.action,
             id: 'block-url',
-            label: 'Заблокировать адрес',
+            label: t('devtools.networkPanel.blockAddress'),
             hint: address,
             disabled: busy,
             onSelect: () => block(address),
@@ -227,25 +239,30 @@ export const NetworkPanel = ({ devtools, query }: INetworkPanelProps) => {
         ? {
             kind: TW_MENU_KIND.action,
             id: 'unblock-host',
-            label: 'Разблокировать домен',
+            label: t('devtools.networkPanel.unblockDomain'),
             disabled: busy,
             onSelect: () => unblock(domain),
           }
         : {
             kind: TW_MENU_KIND.action,
             id: 'block-host',
-            label: 'Заблокировать домен',
+            label: t('devtools.networkPanel.blockDomain'),
             hint: entry.host,
             disabled: busy,
             onSelect: () => block(domain),
           },
       { kind: TW_MENU_KIND.separator, id: 'copy-separator' },
-      { kind: TW_MENU_KIND.action, id: 'copy', label: 'Копировать адрес', onSelect: () => copy(entry.url) },
+      {
+        kind: TW_MENU_KIND.action,
+        id: 'copy',
+        label: t('devtools.networkPanel.copyAddress'),
+        onSelect: () => copy(entry.url),
+      },
     ];
   };
   const context = useTwContextMenu({
     items: menuEntry ? entryMenu(menuEntry) : [],
-    'aria-label': 'Действия с запросом',
+    'aria-label': t('devtools.networkPanel.requestActions'),
   });
   const pickMenuEntry = (event: MouseEvent<HTMLElement>) => {
     const id = Number(
@@ -259,14 +276,14 @@ export const NetworkPanel = ({ devtools, query }: INetworkPanelProps) => {
 
   return (
     <div className="tw-devtools-network">
-      <div className="tw-devtools-filters" role="group" aria-label="Тип запросов">
+      <div className="tw-devtools-filters" role="group" aria-label={t('devtools.networkPanel.requestType')}>
         <button
           type="button"
           className="tw-devtools-filter"
           aria-pressed={byDomain}
           onClick={() => setByDomain(!byDomain)}
         >
-          По доменам
+          {t('devtools.networkPanel.byDomain')}
         </button>
         <span className="tw-devtools-filters-divider" aria-hidden />
         {filters.map((filter) => (
@@ -282,24 +299,28 @@ export const NetworkPanel = ({ devtools, query }: INetworkPanelProps) => {
         ))}
       </div>
       <div ref={scrollRef} className="tw-devtools-scroll">
-        {empty && <p className="tw-devtools-empty">Запросов пока нет — обновите страницу.</p>}
+        {empty && <p className="tw-devtools-empty">{t('devtools.networkPanel.empty')}</p>}
         {!empty && filtered.length === 0 && (
-          <p className="tw-devtools-empty">Под фильтр ничего не подходит.</p>
+          <p className="tw-devtools-empty">{t('devtools.networkPanel.noMatch')}</p>
         )}
         {!empty && filtered.length > 0 && byDomain && (
-          <div role="table" aria-label="Домены страницы" className="tw-devtools-table tw-devtools-domains">
+          <div
+            role="table"
+            aria-label={t('devtools.networkPanel.domains')}
+            className="tw-devtools-table tw-devtools-domains"
+          >
             <div role="row" className="tw-devtools-row tw-devtools-head-row">
               <span role="columnheader" className="tw-devtools-cell tw-devtools-cell-name">
-                Домен
+                {t('devtools.networkPanel.domain')}
               </span>
               <span role="columnheader" className="tw-devtools-cell tw-devtools-cell-count">
-                Запросы
+                {t('devtools.networkPanel.requests')}
               </span>
               <span role="columnheader" className="tw-devtools-cell tw-devtools-cell-size">
-                Размер
+                {t('devtools.networkPanel.size')}
               </span>
               <span role="columnheader" className="tw-devtools-cell tw-devtools-cell-count">
-                Ошибки
+                {t('devtools.networkPanel.errors')}
               </span>
             </div>
             {domains.map((row) => {
@@ -310,21 +331,21 @@ export const NetworkPanel = ({ devtools, query }: INetworkPanelProps) => {
                   ? {
                       kind: TW_MENU_KIND.action,
                       id: 'unblock',
-                      label: 'Разблокировать домен',
+                      label: t('devtools.networkPanel.unblockDomain'),
                       disabled: saving !== null,
                       onSelect: () => unblock(pattern),
                     }
                   : {
                       kind: TW_MENU_KIND.action,
                       id: 'block',
-                      label: 'Заблокировать домен',
+                      label: t('devtools.networkPanel.blockDomain'),
                       disabled: saving !== null,
                       onSelect: () => block(pattern),
                     },
                 {
                   kind: TW_MENU_KIND.action,
                   id: 'copy',
-                  label: 'Копировать домен',
+                  label: t('devtools.networkPanel.copyDomain'),
                   onSelect: () => copy(row.host),
                 },
               ];
@@ -337,7 +358,9 @@ export const NetworkPanel = ({ devtools, query }: INetworkPanelProps) => {
                 >
                   <span role="cell" className="tw-devtools-cell tw-devtools-cell-name" title={row.host}>
                     <span className="tw-devtools-name">{row.host}</span>
-                    {row.thirdParty && <span className="tw-devtools-host">сторонний</span>}
+                    {row.thirdParty && (
+                      <span className="tw-devtools-host">{t('devtools.networkPanel.thirdParty')}</span>
+                    )}
                   </span>
                   <span role="cell" className="tw-devtools-cell tw-devtools-cell-count">
                     {row.requests}
@@ -357,11 +380,11 @@ export const NetworkPanel = ({ devtools, query }: INetworkPanelProps) => {
                   <span className="tw-devtools-row-actions">
                     <TwMenuButton
                       items={menu}
-                      menuLabel="Действия с доменом"
+                      menuLabel={t('devtools.networkPanel.domainActions')}
                       align={LAYER_ALIGN.end}
                       className="tw-icon-button tw-devtools-row-more"
-                      aria-label={`Действия с доменом ${row.host}`}
-                      title="Действия"
+                      aria-label={t('devtools.networkPanel.domainActionsFor', { host: row.host })}
+                      title={t('devtools.networkPanel.actions')}
                     >
                       <MoreHorizontal />
                     </TwMenuButton>
@@ -372,30 +395,34 @@ export const NetworkPanel = ({ devtools, query }: INetworkPanelProps) => {
           </div>
         )}
         {!empty && filtered.length > 0 && !byDomain && (
-          <div role="table" aria-label="Запросы страницы" className="tw-devtools-table tw-devtools-requests">
+          <div
+            role="table"
+            aria-label={t('devtools.networkPanel.pageRequests')}
+            className="tw-devtools-table tw-devtools-requests"
+          >
             <div role="row" className="tw-devtools-row tw-devtools-head-row">
               <span role="columnheader" className="tw-devtools-cell tw-devtools-cell-name">
-                Имя
+                {t('devtools.networkPanel.name')}
               </span>
               <span role="columnheader" className="tw-devtools-cell tw-devtools-cell-status">
-                Статус
+                {t('devtools.networkPanel.status')}
               </span>
               <span role="columnheader" className="tw-devtools-cell tw-devtools-cell-type">
-                Тип
+                {t('devtools.networkPanel.type')}
               </span>
               <span role="columnheader" className="tw-devtools-cell tw-devtools-cell-size">
-                Размер
+                {t('devtools.networkPanel.size')}
               </span>
               <span role="columnheader" className="tw-devtools-cell tw-devtools-cell-time">
-                Время
+                {t('devtools.networkPanel.time')}
               </span>
               <span role="columnheader" className="tw-devtools-cell tw-devtools-cell-waterfall">
-                Шкала
+                {t('devtools.networkPanel.waterfall')}
               </span>
             </div>
             {hidden > 0 && (
               <p className="tw-devtools-capped">
-                Показаны последние {shown.length} — ещё {pluralRequests(hidden)} выше скрыто.
+                {t('devtools.networkPanel.capped', { shown: shown.length, hidden: pluralRequests(hidden) })}
               </p>
             )}
             <div role="rowgroup" onContextMenuCapture={pickMenuEntry} {...context.bind}>
@@ -420,9 +447,12 @@ export const NetworkPanel = ({ devtools, query }: INetworkPanelProps) => {
         <footer className="tw-devtools-footer">
           {filtered.length === log.network.length
             ? pluralRequests(totals.requests)
-            : `${filtered.length} из ${pluralRequests(log.network.length)}`}
+            : t('devtools.networkPanel.filteredOf', {
+                shown: filtered.length,
+                total: pluralRequests(log.network.length),
+              })}
           {' · '}
-          {formatBytes(totals.bytes)} передано
+          {t('devtools.networkPanel.transferred', { size: formatBytes(totals.bytes) })}
           {totals.spanMs > 0 && ` · ${formatDuration(totals.spanMs)}`}
         </footer>
       )}

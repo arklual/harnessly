@@ -14,6 +14,7 @@ import { DesignRequestError, fetchBoardHistory, restoreBoardVersion } from '@/li
 import { relativeWhen } from '@/lib/hl-design-library/home-model';
 import type { ILibraryProject } from '@/lib/hl-design-library/fleet';
 import type { IBoardSnapshot, ILibraryBoard } from '@/lib/hl-design-library/types';
+import { t } from '@/lib/i18n';
 
 /** `null` while the first answer is on its way, `[]` for a board nobody has saved a version of yet. */
 type TSnapshots = IBoardSnapshot[] | null;
@@ -31,7 +32,7 @@ interface IBoardHistoryProps {
 }
 
 /**
- * TCK-2946. «История» of the board page: the latest saved versions of the board file and the way back to one of them.
+ * TCK-2946. "History" of the board page: the latest saved versions of the board file and the way back to one of them.
  * Pessimistic: the board is reloaded only after the runtime has put the old version in place, and the version it had
  * stays in the history. Keyed by the board: another board starts from nothing.
  */
@@ -64,7 +65,7 @@ export const BoardHistory = ({ project, board, onRestored }: IBoardHistoryProps)
         {
           kind: TW_MENU_KIND.action,
           id: 'loading',
-          label: 'Загружаю…',
+          label: t('design.boardHistory.loading'),
           disabled: true,
           onSelect: () => undefined,
         },
@@ -74,7 +75,7 @@ export const BoardHistory = ({ project, board, onRestored }: IBoardHistoryProps)
         {
           kind: TW_MENU_KIND.action,
           id: 'failed',
-          label: 'История сейчас недоступна',
+          label: t('design.boardHistory.unavailable'),
           disabled: true,
           onSelect: () => undefined,
         },
@@ -84,19 +85,19 @@ export const BoardHistory = ({ project, board, onRestored }: IBoardHistoryProps)
         {
           kind: TW_MENU_KIND.action,
           id: 'empty',
-          label: 'Версий пока нет',
-          hint: 'Они появятся через несколько секунд после правок',
+          label: t('design.boardHistory.noVersions'),
+          hint: t('design.boardHistory.noVersionsHint'),
           disabled: true,
           onSelect: () => undefined,
         },
       ];
     return [
-      { kind: TW_MENU_KIND.label, id: 'title', label: 'Вернуть эту версию' },
+      { kind: TW_MENU_KIND.label, id: 'title', label: t('design.boardHistory.restore') },
       ...snapshots.map((snapshot): TTwMenuEntry => ({
         kind: TW_MENU_KIND.action,
         id: snapshot.id,
         label: snapshot.current
-          ? `${relativeWhen(snapshot.at, now)} · сейчас`
+          ? t('design.boardHistory.currentVersion', { when: relativeWhen(snapshot.at, now) })
           : relativeWhen(snapshot.at, now),
         hint: snapshot.who,
         disabled: snapshot.current,
@@ -118,7 +119,9 @@ export const BoardHistory = ({ project, board, onRestored }: IBoardHistoryProps)
       onRestored();
       void refresh();
     } catch (failure) {
-      setError(failure instanceof DesignRequestError ? failure.message : 'Не удалось вернуть версию');
+      setError(
+        failure instanceof DesignRequestError ? failure.message : t('design.boardHistory.restoreFailed'),
+      );
     } finally {
       setPending(false);
     }
@@ -126,13 +129,13 @@ export const BoardHistory = ({ project, board, onRestored }: IBoardHistoryProps)
 
   return (
     <>
-      <TwTooltip content="История доски">
+      <TwTooltip content={t('design.boardHistory.title')}>
         <TwMenuButton
           items={items}
-          menuLabel="История доски"
+          menuLabel={t('design.boardHistory.title')}
           align={LAYER_ALIGN.end}
           className="tw-icon-button"
-          aria-label="История доски"
+          aria-label={t('design.boardHistory.title')}
           onPointerDown={() => poke()}
           onFocus={() => poke()}
         >
@@ -141,13 +144,13 @@ export const BoardHistory = ({ project, board, onRestored }: IBoardHistoryProps)
       </TwTooltip>
       <TwConfirm
         open={chosen !== null}
-        title="Вернуть эту версию?"
+        title={t('design.boardHistory.restoreConfirm')}
         description={
           chosen
-            ? `Доска станет такой, какой была ${relativeWhen(chosen.at, now)} (${chosen.who}). Нынешняя версия останется в истории.`
+            ? t('design.boardHistory.restoreNote', { when: relativeWhen(chosen.at, now), who: chosen.who })
             : undefined
         }
-        confirmLabel="Вернуть эту версию"
+        confirmLabel={t('design.boardHistory.restore')}
         pending={pending}
         error={error}
         onConfirm={() => void restore()}

@@ -35,18 +35,23 @@ import {
   type IVaultAuditEvent,
   type IVaultEntry,
 } from '@/types/vault';
+import { t } from '@/lib/i18n';
 
 type TForm = { kind: 'create'; canShare: boolean } | { kind: 'edit'; entry: IVaultEntry };
 type TConfirm = { kind: 'delete' | 'revoke'; entry: IVaultEntry };
 
-const failure = (error: unknown): string => (error instanceof Error ? error.message : 'Сейф не ответил');
+const failure = (error: unknown): string =>
+  error instanceof Error ? error.message : t('vault.vaultTab.noAnswer');
 
 const hostOf = (origin: string): string => origin.replace(/^https:\/\//, '');
 
 const usedText = (entry: IVaultEntry, now: number): string => {
-  if (!entry.lastUsedAt) return `добавлена ${dayjs(entry.createdAt).format('DD.MM.YYYY')}`;
-  const age = compactAge(Date.parse(entry.lastUsedAt), now);
-  return age === 'сейчас' ? 'подставлена только что' : `подставлена ${age} назад`;
+  if (!entry.lastUsedAt)
+    return t('vault.vaultTab.addedOn', { date: dayjs(entry.createdAt).format('DD.MM.YYYY') });
+  const at = Date.parse(entry.lastUsedAt);
+  return now - at < 60_000
+    ? t('vault.vaultTab.usedJustNow')
+    : t('vault.vaultTab.usedAgo', { age: compactAge(at, now) });
 };
 
 interface IEntryFormProps {
@@ -73,7 +78,7 @@ const EntryForm = ({ form, onClose }: IEntryFormProps) => {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!valid || pending || !canonical) {
-      if (!canonical && origin) setError('Адрес сайта: https://хост[:порт], без пути');
+      if (!canonical && origin) setError(t('vault.vaultTab.originHint'));
       return;
     }
     setPending(true);
@@ -103,14 +108,14 @@ const EntryForm = ({ form, onClose }: IEntryFormProps) => {
       open
       onClose={onClose}
       dismissible={!pending}
-      title={editing ? 'Изменить запись' : 'Новая запись в сейфе'}
-      description="Пароль уходит в сейф на шлюзе и больше не показывается: ни здесь, ни агенту."
+      title={editing ? t('vault.vaultTab.editTitle') : t('vault.vaultTab.newTitle')}
+      description={t('vault.vaultTab.formNote')}
       initialFocusRef={firstRef}
       className="tw-vault-form-dialog"
       footer={
         <>
           <TwButton variant={BUTTON_VARIANT.ghost} onClick={onClose} aria-disabled={pending || undefined}>
-            Отмена
+            {t('vault.vaultTab.cancel')}
           </TwButton>
           <TwButton
             variant={BUTTON_VARIANT.primary}
@@ -119,7 +124,7 @@ const EntryForm = ({ form, onClose }: IEntryFormProps) => {
             pending={pending}
             disabled={!valid}
           >
-            Сохранить
+            {t('vault.vaultTab.save')}
           </TwButton>
         </>
       }
@@ -131,7 +136,7 @@ const EntryForm = ({ form, onClose }: IEntryFormProps) => {
         onSubmit={(event) => void submit(event)}
       >
         <label htmlFor={ids.origin} className="tw-sform-label">
-          Сайт
+          {t('vault.vaultTab.site')}
         </label>
         <input
           ref={editing ? undefined : firstRef}
@@ -147,7 +152,7 @@ const EntryForm = ({ form, onClose }: IEntryFormProps) => {
           onChange={(event) => setOrigin(event.target.value)}
         />
         <label htmlFor={ids.login} className="tw-sform-label">
-          Логин
+          {t('vault.vaultTab.login')}
         </label>
         <input
           ref={editing ? firstRef : undefined}
@@ -160,7 +165,7 @@ const EntryForm = ({ form, onClose }: IEntryFormProps) => {
           onChange={(event) => setLogin(event.target.value)}
         />
         <label htmlFor={ids.password} className="tw-sform-label">
-          {editing ? 'Новый пароль (пусто — оставить прежний)' : 'Пароль'}
+          {editing ? t('vault.vaultTab.newPassword') : t('vault.vaultTab.password')}
         </label>
         <input
           id={ids.password}
@@ -172,14 +177,14 @@ const EntryForm = ({ form, onClose }: IEntryFormProps) => {
           onChange={(event) => setPassword(event.target.value)}
         />
         <label htmlFor={ids.label} className="tw-sform-label">
-          Подпись
+          {t('vault.vaultTab.label')}
         </label>
         <input
           id={ids.label}
           className="tw-sform-input"
           value={label}
           maxLength={VAULT_MAX_LABEL}
-          placeholder="Например, стенд Афродиты, роль админа"
+          placeholder={t('vault.vaultTab.labelPlaceholder')}
           autoComplete="off"
           onChange={(event) => setLabel(event.target.value)}
         />
@@ -191,7 +196,7 @@ const EntryForm = ({ form, onClose }: IEntryFormProps) => {
               checked={shared}
               onChange={(event) => setShared(event.target.checked)}
             />
-            <span>Общая запись: видят все участники сейфа</span>
+            <span>{t('vault.vaultTab.sharedCheck')}</span>
           </label>
         )}
         {error && (
@@ -205,22 +210,22 @@ const EntryForm = ({ form, onClose }: IEntryFormProps) => {
 };
 
 const ACTION_TEXT: Record<string, string> = {
-  create: 'добавлена',
-  update: 'изменена',
-  'update-password': 'сменён пароль',
-  delete: 'удалена',
-  reveal: 'подстановка',
-  approve: 'разрешено агенту',
-  deny: 'отказ агенту',
-  revoke: 'разрешения отозваны',
+  create: t('vault.vaultTab.actionCreate'),
+  update: t('vault.vaultTab.actionUpdate'),
+  'update-password': t('vault.vaultTab.actionUpdatePassword'),
+  delete: t('vault.vaultTab.actionDelete'),
+  reveal: t('vault.vaultTab.actionReveal'),
+  approve: t('vault.vaultTab.actionApprove'),
+  deny: t('vault.vaultTab.actionDeny'),
+  revoke: t('vault.vaultTab.actionRevoke'),
 };
 
 const OUTCOME_TEXT: Record<string, string> = {
   ok: '',
-  'origin-mismatch': 'не тот сайт',
-  'rate-limited': 'слишком часто',
-  'needs-approval': 'ждал подтверждения',
-  'decrypt-failed': 'не расшифровалась',
+  'origin-mismatch': t('vault.vaultTab.outcomeOriginMismatch'),
+  'rate-limited': t('vault.vaultTab.outcomeRateLimited'),
+  'needs-approval': t('vault.vaultTab.outcomeNeedsApproval'),
+  'decrypt-failed': t('vault.vaultTab.outcomeDecryptFailed'),
   denied: '',
 };
 
@@ -234,9 +239,9 @@ const AuditList = () => {
     if (next) fetchVaultAudit().then(setEvents, (err: unknown) => setError(failure(err)));
   };
   return (
-    <section className="tw-vault-audit" aria-label="Журнал сейфа">
+    <section className="tw-vault-audit" aria-label={t('vault.vaultTab.auditLabel')}>
       <button type="button" className="tw-vault-audit-toggle" aria-expanded={open} onClick={toggle}>
-        Журнал
+        {t('vault.vaultTab.audit')}
       </button>
       {open && error && (
         <p className="tw-rpane-muted" role="alert">
@@ -244,13 +249,15 @@ const AuditList = () => {
         </p>
       )}
       {open && !error && events === null && <TwSpinner />}
-      {open && events?.length === 0 && <p className="tw-rpane-muted">Пока пусто.</p>}
+      {open && events?.length === 0 && <p className="tw-rpane-muted">{t('vault.vaultTab.auditEmpty')}</p>}
       {open && !!events?.length && (
         <ol className="tw-vault-audit-list">
           {events.map((event, index) => (
             <li key={`${event.at}-${index}`} className="tw-vault-audit-row">
               <time dateTime={event.at}>{dayjs(event.at).format('DD.MM HH:mm')}</time>
-              <span>{event.actor === 'agent' ? 'агент' : 'вы'}</span>
+              <span>
+                {event.actor === 'agent' ? t('vault.vaultTab.actorAgent') : t('vault.vaultTab.actorYou')}
+              </span>
               <span>
                 {ACTION_TEXT[event.action] ?? event.action}
                 {OUTCOME_TEXT[event.outcome] ? ` · ${OUTCOME_TEXT[event.outcome]}` : ''}
@@ -265,8 +272,8 @@ const AuditList = () => {
 };
 
 /**
- * TCK-2708. «Сейф» in the right panel: the person's passwords for our sites, listed without values. There is no way to
- * show or copy a password; it is used only by «Войти как …» in the browser tab and by an agent the person allowed.
+ * TCK-2708. The vault in the right panel: the person's passwords for our sites, listed without values. There is no way to
+ * show or copy a password; it is used only by "Log in as …" in the browser tab and by an agent the person allowed.
  */
 const VaultTab = () => {
   const { view, refresh } = useVaultEntries();
@@ -302,11 +309,11 @@ const VaultTab = () => {
     return (
       <div className="tw-rpane-empty tw-vault-off">
         <KeyRound />
-        <strong>{view.kind === 'off' ? 'Сейф выключен' : 'Сейф не ответил'}</strong>
+        <strong>{view.kind === 'off' ? t('vault.vaultTab.off') : t('vault.vaultTab.noAnswer')}</strong>
         <p>{view.kind === 'off' ? view.reason : view.message}</p>
         {view.kind === 'failed' && (
           <TwButton size={BUTTON_SIZE.sm} onClick={refresh}>
-            Повторить
+            {t('vault.vaultTab.retry')}
           </TwButton>
         )}
       </div>
@@ -319,7 +326,7 @@ const VaultTab = () => {
           {
             kind: TW_MENU_KIND.action,
             id: 'edit',
-            label: 'Изменить',
+            label: t('vault.vaultTab.edit'),
             onSelect: () => setForm({ kind: 'edit', entry }),
           },
         ]
@@ -327,7 +334,7 @@ const VaultTab = () => {
     {
       kind: TW_MENU_KIND.action,
       id: 'revoke',
-      label: 'Отозвать разрешения агентов',
+      label: t('vault.vaultTab.revokeGrants'),
       onSelect: () => setConfirm({ kind: 'revoke', entry }),
     },
     ...(entry.mine
@@ -335,7 +342,7 @@ const VaultTab = () => {
           {
             kind: TW_MENU_KIND.action,
             id: 'delete',
-            label: 'Удалить',
+            label: t('vault.vaultTab.delete'),
             onSelect: () => setConfirm({ kind: 'delete', entry }),
           },
         ]
@@ -345,21 +352,18 @@ const VaultTab = () => {
   return (
     <div className="tw-vault">
       <header className="tw-vault-head">
-        <p className="tw-vault-intro">
-          Пароли наших сайтов. Браузер подставляет их сам: кнопкой «Войти как …» во вкладке «Браузер» или по
-          просьбе агента, которую вы подтвердили.
-        </p>
+        <p className="tw-vault-intro">{t('vault.vaultTab.intro')}</p>
         <TwButton
           size={BUTTON_SIZE.sm}
           variant={BUTTON_VARIANT.primary}
           icon={<Plus />}
           onClick={() => setForm({ kind: 'create', canShare: view.status.canShare })}
         >
-          Добавить
+          {t('vault.vaultTab.add')}
         </TwButton>
       </header>
       {view.entries.length === 0 ? (
-        <p className="tw-rpane-muted">В сейфе пока ничего нет.</p>
+        <p className="tw-rpane-muted">{t('vault.vaultTab.empty')}</p>
       ) : (
         <ul className="tw-vault-list">
           {view.entries.map((entry) => (
@@ -374,7 +378,7 @@ const VaultTab = () => {
                 </span>
                 <span className="tw-vault-meta">
                   <TwBadge tone={entry.shared ? CHIP_TONE.accent : CHIP_TONE.neutral}>
-                    {entry.shared ? 'Общая' : 'Личная'}
+                    {entry.shared ? t('vault.vaultTab.shared') : t('vault.vaultTab.personal')}
                   </TwBadge>
                   <span className="tw-vault-muted">{usedText(entry, now)}</span>
                 </span>
@@ -384,8 +388,11 @@ const VaultTab = () => {
                 menuLabel={`${hostOf(entry.origin)} · ${entry.login}`}
                 align={LAYER_ALIGN.end}
                 className="tw-icon-button"
-                aria-label={`Действия: ${entry.login} на ${hostOf(entry.origin)}`}
-                title="Действия"
+                aria-label={t('vault.vaultTab.actionsFor', {
+                  login: entry.login,
+                  host: hostOf(entry.origin),
+                })}
+                title={t('vault.vaultTab.actions')}
               >
                 <MoreHorizontal />
               </TwMenuButton>
@@ -400,15 +407,16 @@ const VaultTab = () => {
         tone={CONFIRM_TONE.danger}
         title={
           confirm?.kind === 'delete'
-            ? `Удалить ${confirm.entry.login} на ${hostOf(confirm.entry.origin)}?`
-            : 'Отозвать разрешения агентов?'
+            ? t('vault.vaultTab.deleteConfirm', {
+                login: confirm.entry.login,
+                host: hostOf(confirm.entry.origin),
+              })
+            : t('vault.vaultTab.revokeConfirm')
         }
         description={
-          confirm?.kind === 'delete'
-            ? 'Запись и все разрешения агентам пропадут.'
-            : 'Агенты снова будут спрашивать вас перед входом с этой записью.'
+          confirm?.kind === 'delete' ? t('vault.vaultTab.deleteNote') : t('vault.vaultTab.revokeNote')
         }
-        confirmLabel={confirm?.kind === 'delete' ? 'Удалить' : 'Отозвать'}
+        confirmLabel={confirm?.kind === 'delete' ? t('vault.vaultTab.delete') : t('vault.vaultTab.revoke')}
         pending={pending}
         error={confirmError}
         onConfirm={() => void runConfirm()}

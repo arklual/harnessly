@@ -10,9 +10,10 @@ import type {
   TEffSummaryTab,
 } from '@/types/efficiency';
 import { compact, dateTime, decimal, minutes, money, n0, pct } from '@/components/agents/efficiency/format';
-import { Card, Chip, Empty, Skeleton } from '@/components/agents/efficiency/primitives';
+import { Card, Chip, Empty, Rich, Skeleton } from '@/components/agents/efficiency/primitives';
 import Gate from '@/components/agents/efficiency/gate';
 import PulseCard from '@/components/agents/efficiency/pulse-card';
+import { plural, t } from '@/lib/i18n';
 
 interface ISummaryProps {
   scope: TEffScope;
@@ -28,26 +29,29 @@ const value = (v: number | null, unit: IEffSummaryMetric['unit']) => {
 };
 
 const targetText = (metric: IEffSummaryMetric) => {
-  if (metric.target === null) return 'цели нет';
-  if (metric.unit === 'count') return 'цель — все';
-  return `цель ${metric.better === 'down' ? '≤' : '≥'} ${value(metric.target, metric.unit)}`;
+  if (metric.target === null) return t('efficiency.summaryTab.noTarget');
+  if (metric.unit === 'count') return t('efficiency.summaryTab.targetAll');
+  return t('efficiency.summaryTab.target', {
+    sign: metric.better === 'down' ? '≤' : '≥',
+    value: value(metric.target, metric.unit),
+  });
 };
 
 const VERDICT: Record<IEffSummaryMetric['verdict'], { label: string; tone: 'ok' | 'bad' | 'flat' }> = {
-  good: { label: 'в норме', tone: 'ok' },
-  bad: { label: 'хуже цели', tone: 'bad' },
-  flat: { label: 'без цели', tone: 'flat' },
-  nodata: { label: 'нет данных', tone: 'flat' },
+  good: { label: t('efficiency.summaryTab.verdictGood'), tone: 'ok' },
+  bad: { label: t('efficiency.summaryTab.verdictBad'), tone: 'bad' },
+  flat: { label: t('efficiency.summaryTab.verdictFlat'), tone: 'flat' },
+  nodata: { label: t('efficiency.summaryTab.verdictNoData'), tone: 'flat' },
 };
 
 const Trend = ({ metric }: { metric: IEffSummaryMetric }) => {
   if (metric.trendPct === null)
-    return <span className="text-(--t-text-muted)">неделю назад не с чем сравнить</span>;
+    return <span className="text-(--t-text-muted)">{t('efficiency.summaryTab.noTrend')}</span>;
   if (Math.abs(metric.trendPct) < 5)
     return (
       <span className="inline-flex items-center gap-1 text-(--t-text-secondary)">
         <Minus className="size-3.5" aria-hidden="true" />
-        как неделю назад
+        {t('efficiency.summaryTab.sameAsWeekAgo')}
       </span>
     );
   const up = metric.trendPct > 0;
@@ -62,7 +66,8 @@ const Trend = ({ metric }: { metric: IEffSummaryMetric }) => {
     >
       <Icon className="size-3.5" aria-hidden="true" />
       {up ? '+' : ''}
-      {decimal(metric.trendPct, 0)}% за неделю · {good ? 'лучше' : 'хуже'}
+      {t('efficiency.summaryTab.weekTrend', { value: decimal(metric.trendPct, 0) })} ·{' '}
+      {good ? t('efficiency.summaryTab.better') : t('efficiency.summaryTab.worse')}
     </span>
   );
 };
@@ -88,7 +93,7 @@ const MetricRow = ({ metric, onOpen }: { metric: IEffSummaryMetric; onOpen: ISum
             aria-expanded={open}
             onClick={() => setOpen(!open)}
           >
-            {open ? 'Скрыть, как считается' : 'Как считается'}
+            {open ? t('efficiency.summaryTab.hideHow') : t('efficiency.summaryTab.showHow')}
           </button>
           {open && <p className="mt-1 text-[12px] text-(--t-text-muted)">{metric.how}</p>}
         </div>
@@ -96,7 +101,10 @@ const MetricRow = ({ metric, onOpen }: { metric: IEffSummaryMetric; onOpen: ISum
           <div className="flex items-center gap-2">
             <span className="text-[22px] font-semibold tabular-nums leading-none">
               {metric.unit === 'count' && metric.target !== null && metric.value !== null
-                ? `${n0(metric.value)} из ${n0(metric.target)}`
+                ? t('efficiency.summaryTab.valueOfTarget', {
+                    value: n0(metric.value),
+                    target: n0(metric.target),
+                  })
                 : value(metric.value, metric.unit)}
             </span>
             <Chip tone={verdict.tone}>{verdict.label}</Chip>
@@ -111,7 +119,12 @@ const MetricRow = ({ metric, onOpen }: { metric: IEffSummaryMetric; onOpen: ISum
   );
 };
 
-const EFFECT_LABEL = { better: 'лучше', worse: 'хуже', noise: 'шум', early: 'рано судить' } as const;
+const EFFECT_LABEL = {
+  better: t('efficiency.summaryTab.better'),
+  worse: t('efficiency.summaryTab.worse'),
+  noise: t('efficiency.summaryTab.noise'),
+  early: t('efficiency.summaryTab.early'),
+};
 const EFFECT_TONE = { better: 'ok', worse: 'bad', noise: 'flat', early: 'flat' } as const;
 
 const ChangeRow = ({ change }: { change: IEffSummaryChange }) => (
@@ -145,33 +158,46 @@ const Body = ({
     <>
       <section className="ts-panel mb-4">
         <p className="text-[15px] leading-relaxed">
-          За {n0(Math.round((Date.parse(data.to) - Date.parse(data.from)) / 86_400_000) + 1)} дней —{' '}
-          <b className="tabular-nums">{money(data.totals.costUsd)}</b> в ценах API,{' '}
-          <b className="tabular-nums">{n0(data.totals.sessions)}</b> сессий,{' '}
-          <b className="tabular-nums">{n0(data.totals.mrs)}</b> смёрженных MR:{' '}
-          <b className="tabular-nums">{money(data.totals.usdPerMr)}</b> за MR.
+          <Rich
+            text={t('efficiency.summaryTab.lead', {
+              days: plural(
+                Math.round((Date.parse(data.to) - Date.parse(data.from)) / 86_400_000) + 1,
+                'efficiency.summaryTab.days',
+              ),
+              sessions: plural(data.totals.sessions, 'efficiency.summaryTab.sessions'),
+              mrs: plural(data.totals.mrs, 'efficiency.summaryTab.mergedMrs'),
+            })}
+            parts={{
+              cost: <b className="tabular-nums">{money(data.totals.costUsd)}</b>,
+              sessionCount: <b className="tabular-nums">{n0(data.totals.sessions)}</b>,
+              mrCount: <b className="tabular-nums">{n0(data.totals.mrs)}</b>,
+              perMr: <b className="tabular-nums">{money(data.totals.usdPerMr)}</b>,
+            }}
+          />
           {data.totals.readingShare !== null && (
             <>
               {' '}
-              Больше всего контекста съедает чтение кода —{' '}
-              <b className="tabular-nums">{pct(data.totals.readingShare)}</b> всего перечитанного.
+              <Rich
+                text={t('efficiency.summaryTab.readingShare')}
+                parts={{ share: <b className="tabular-nums">{pct(data.totals.readingShare)}</b> }}
+              />
             </>
           )}
         </p>
         <p className="mt-1.5 text-[13px] text-(--t-text-secondary)">
-          {bad ? `${bad} из ${data.metrics.length} метрик хуже цели` : 'Все метрики с целью в норме'} ·
-          последние 7 дней против предыдущих 7 · обновлено {dateTime(data.scannedAt)}
+          {bad
+            ? t('efficiency.summaryTab.badMetrics', { bad, total: data.metrics.length })
+            : t('efficiency.summaryTab.allMetricsOk')}
+          {' · '}
+          {t('efficiency.summaryTab.periodNote', { at: dateTime(data.scannedAt) })}
         </p>
       </section>
 
       {scope === 'me' && <PulseCard />}
 
-      <Card
-        title="Что чинить первым"
-        sub="Сначала то, что стоит денег и контекста, потом надёжность, потом процесс. У каждой проблемы — доказательство и один шаг."
-      >
+      <Card title={t('efficiency.summaryTab.fixesTitle')} sub={t('efficiency.summaryTab.fixesSub')}>
         {data.fixes.length === 0 ? (
-          <Empty text="Всё, что меряется, в пределах целей" />
+          <Empty text={t('efficiency.summaryTab.fixesEmpty')} />
         ) : (
           <ol className="flex flex-col">
             {data.fixes.map((f, i) => (
@@ -183,14 +209,14 @@ const Body = ({
                   <p className="text-[14px] font-semibold">{f.title}</p>
                   <p className="mt-0.5 text-[13px] text-(--t-text-secondary)">{f.evidence}</p>
                   <p className="mt-1 text-[13px]">
-                    <span className="text-(--t-text-secondary)">Сделать: </span>
+                    <span className="text-(--t-text-secondary)">{t('efficiency.summaryTab.doThis')} </span>
                     {f.action}
                   </p>
                 </div>
                 <button
                   type="button"
                   className="flex-none self-center text-(--t-text-muted) hover:text-(--t-text)"
-                  aria-label={`Подробнее: ${f.title}`}
+                  aria-label={t('efficiency.summaryTab.fixDetails', { title: f.title })}
                   onClick={() => onOpen(f.link.tab, f.link.id)}
                 >
                   <ChevronRight className="size-4" aria-hidden="true" />
@@ -201,10 +227,7 @@ const Body = ({
         )}
       </Card>
 
-      <Card
-        title="Состояние"
-        sub="Восемь чисел, по которым видно, хорошо ли работает харнес. Название открывает подробный экран."
-      >
+      <Card title={t('efficiency.summaryTab.stateTitle')} sub={t('efficiency.summaryTab.stateSub')}>
         <ul>
           {data.metrics.map((m) => (
             <MetricRow key={m.id} metric={m} onOpen={onOpen} />
@@ -212,12 +235,9 @@ const Body = ({
         </ul>
       </Card>
 
-      <Card
-        title="Что поменяли → что сдвинулось"
-        sub="Неделя до изменения против недели после. Меньше трёх рабочих дней после — рано судить; разница до 10% — шум."
-      >
+      <Card title={t('efficiency.summaryTab.changesTitle')} sub={t('efficiency.summaryTab.changesSub')}>
         {data.changes.length === 0 ? (
-          <Empty text="Изменений харнеса за период нет" />
+          <Empty text={t('efficiency.summaryTab.changesEmpty')} />
         ) : (
           <ul>
             {data.changes.map((c) => (

@@ -10,6 +10,7 @@ import {
   useTwContextMenu,
   type TTwMenuEntry,
 } from '@/components/agents/ui';
+import { t } from '@/lib/i18n';
 
 interface IBackLinkProps {
   label: string;
@@ -97,7 +98,7 @@ export const GalleryCard = ({ title, caption, src, fallback, onOpen, menu }: ICa
           menuLabel={title}
           align={LAYER_ALIGN.end}
           className="tw-icon-button tw-dhome-card-more"
-          aria-label={`Действия: ${title}`}
+          aria-label={t('design.libraryParts.actions', { title })}
         >
           <MoreHorizontal />
         </TwMenuButton>
@@ -146,7 +147,7 @@ export const Note = ({ error = false, children, className }: INoteProps) => (
 );
 
 interface ILibraryNotFoundProps {
-  /** What is gone: the line reads «Не нашлось — возможно, <what>». */
+  /** What is gone: the line reads "Not found: perhaps <what>". */
   what: string;
   /** The way back to the projects. */
   onProjects: () => void;
@@ -157,15 +158,15 @@ interface ILibraryNotFoundProps {
 /** A link into the library that leads nowhere: calm, with a way back to the gallery. */
 export const LibraryNotFound = ({ what, onProjects, onProject }: ILibraryNotFoundProps) => (
   <div className="tw-dhome-empty" role="alert">
-    <strong>Не нашлось — возможно, {what}</strong>
+    <strong>{t('design.libraryParts.notFound', { what })}</strong>
     <div className="tw-dhome-empty-actions">
       {onProject && (
         <TwButton size={BUTTON_SIZE.md} variant={BUTTON_VARIANT.secondary} onClick={onProject}>
-          К доскам проекта
+          {t('design.libraryParts.toProjectBoards')}
         </TwButton>
       )}
       <TwButton size={BUTTON_SIZE.md} variant={BUTTON_VARIANT.secondary} onClick={onProjects}>
-        Ко всем проектам
+        {t('design.libraryParts.toAllProjects')}
       </TwButton>
     </div>
   </div>

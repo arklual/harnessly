@@ -20,6 +20,7 @@ import {
 } from '@/components/agents/efficiency/monitor-math';
 import { Chip } from '@/components/agents/efficiency/primitives';
 import useWidth from '@/components/agents/efficiency/use-width';
+import { t } from '@/lib/i18n';
 
 export const MARKER_FILL: Record<TEffMarkerKind, string> = {
   model: 'fill-(--t-accent-purple)',
@@ -99,9 +100,9 @@ const MetricRow = ({ metric, days, marks, width, hover, setHover }: IRowProps) =
           <span className="text-xl font-bold tabular-nums">{metric.format(shown)}</span>
           {hover === null && hasEffect && (
             <Chip tone={VERDICT_TONE[effect.verdict]}>
-              <span title="Последние 7 дней против первых 14 дней периода">
+              <span title={t('efficiency.monitor.deltaTitle')}>
                 {deltaText(metric, legend.baseline, legend.current)}
-                {effect.verdict === 'flat' && ' · шум'}
+                {effect.verdict === 'flat' && ` · ${t('efficiency.monitor.noise')}`}
               </span>
             </Chip>
           )}
@@ -112,7 +113,7 @@ const MetricRow = ({ metric, days, marks, width, hover, setHover }: IRowProps) =
         className="block w-full touch-pan-y"
         height={ROW_HEIGHT}
         role="img"
-        aria-label={`${metric.name} по дням`}
+        aria-label={t('efficiency.monitor.metricByDay', { metric: metric.name })}
         onPointerMove={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
           setHover(indexAtX(e.clientX - r.left, r.width, days.length));
@@ -225,7 +226,7 @@ const Monitor = ({ days, marks, onOpenDay }: IMonitorProps) => {
       <MarkerLegend />
       <p className="mb-1 min-h-5 text-[12px] text-(--t-text-secondary)" aria-live="polite">
         {hover === null ? (
-          'Наведите на график — значения за день. Нажмите на метку — что изменилось и что сдвинулось за 7 дней.'
+          t('efficiency.monitor.hoverHint')
         ) : (
           <>
             <b className="text-(--t-text)">{shortDay(days[hover].day)}</b>
@@ -235,7 +236,9 @@ const Monitor = ({ days, marks, onOpenDay }: IMonitorProps) => {
       </p>
       <div className="grid gap-x-4 gap-y-1 py-2.5 md:grid-cols-[190px_minmax(0,1fr)]">
         <div>
-          <span className="block text-[12px] text-(--t-text-secondary)">Изменения харнеса</span>
+          <span className="block text-[12px] text-(--t-text-secondary)">
+            {t('efficiency.monitor.harnessChanges')}
+          </span>
           <span className="text-xl font-bold tabular-nums">
             {marks.reduce((a, m) => a + m.markers.length, 0)}
           </span>
@@ -246,7 +249,7 @@ const Monitor = ({ days, marks, onOpenDay }: IMonitorProps) => {
             className="block w-full"
             height={LANE_HEIGHT}
             role="group"
-            aria-label="Изменения харнеса по дням"
+            aria-label={t('efficiency.monitor.harnessChangesByDay')}
           >
             <line
               className="stroke-(--t-border-strong)"

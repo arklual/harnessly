@@ -14,6 +14,7 @@ import { mintFillToken } from '@/lib/hl-vault-client';
 import { loginInPreview, REFUSAL_TEXT, type TVaultFillOutcome } from '@/lib/hl-vault-fill';
 import { sameVaultOrigin } from '@/lib/vault/vault-origin';
 import type { IVaultEntry } from '@/types/vault';
+import { t } from '@/lib/i18n';
 
 interface IVaultLoginButtonProps {
   /** The tab whose preview frame the login goes into. */
@@ -23,23 +24,23 @@ interface IVaultLoginButtonProps {
 }
 
 const tell = (outcome: TVaultFillOutcome | null, entry: IVaultEntry) => {
-  if (!outcome) return toast.error('Не вошли: окно превью закрыто');
+  if (!outcome) return toast.error(t('vault.vaultLoginButton.previewClosed'));
   switch (outcome.kind) {
     case 'logged-in':
-      return toast.success(`Вошли как ${entry.login}`);
+      return toast.success(t('vault.vaultLoginButton.loggedIn', { login: entry.login }));
     case 'still-login':
-      return toast.warning('Форма входа осталась на странице: проверьте пароль в сейфе');
+      return toast.warning(t('vault.vaultLoginButton.stillLogin'));
     case 'unverified':
-      return toast.info('Форма отправлена, но страница не подтвердила вход');
+      return toast.info(t('vault.vaultLoginButton.unverified'));
     case 'filled':
-      return toast.info('Форма заполнена: отправьте её на странице');
+      return toast.info(t('vault.vaultLoginButton.filled'));
     case 'refused':
-      return toast.error(`Не вошли: ${REFUSAL_TEXT[outcome.reason]}`);
+      return toast.error(t('vault.vaultLoginButton.refused', { reason: REFUSAL_TEXT[outcome.reason] }));
   }
 };
 
 /**
- * TCK-2708. «Войти как …» in the browser of the right panel, for a site the safe has a password for. The press is the
+ * TCK-2708. "Log in as …" in the browser of the right panel, for a site the safe has a password for. The press is the
  * person's consent: a one-time token is minted after the frame proved it shows that very site, and only the bridge of
  * that slot and document can trade it for the value. This page never holds the password.
  */
@@ -61,7 +62,7 @@ const VaultLoginButton = ({ previewKey, origin }: IVaultLoginButtonProps) => {
         entry,
       );
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Сейф не ответил');
+      toast.error(error instanceof Error ? error.message : t('vault.vaultLoginButton.noAnswer'));
     } finally {
       setBusy(false);
     }
@@ -77,11 +78,13 @@ const VaultLoginButton = ({ previewKey, origin }: IVaultLoginButtonProps) => {
         icon={<KeyRound />}
         pending={busy}
         className="tw-vault-login"
-        aria-label={`Войти как ${entry.login}`}
-        title={`Войти на ${origin} паролем из сейфа`}
+        aria-label={t('vault.vaultLoginButton.logInAs', { login: entry.login })}
+        title={t('vault.vaultLoginButton.logInTitle', { origin })}
         onClick={() => void login(entry)}
       >
-        <span className="tw-vault-login-text">Войти как {entry.login}</span>
+        <span className="tw-vault-login-text">
+          {t('vault.vaultLoginButton.logInAs', { login: entry.login })}
+        </span>
       </TwButton>
     );
   }
@@ -93,17 +96,19 @@ const VaultLoginButton = ({ previewKey, origin }: IVaultLoginButtonProps) => {
         label: entry.label ? `${entry.login} · ${entry.label}` : entry.login,
         onSelect: () => void login(entry),
       }))}
-      menuLabel="Войти как"
+      menuLabel={t('vault.vaultLoginButton.menuLabel')}
       align={LAYER_ALIGN.end}
       className="tw-ui-button tw-vault-login"
       data-variant={BUTTON_VARIANT.ghost}
       data-size={BUTTON_SIZE.sm}
       disabled={busy}
-      aria-label="Войти как…"
-      title={`Войти на ${origin} паролем из сейфа`}
+      aria-label={t('vault.vaultLoginButton.logInAsMenu')}
+      title={t('vault.vaultLoginButton.logInTitle', { origin })}
     >
       <KeyRound />
-      <span className="tw-ui-button-label tw-vault-login-text">Войти как…</span>
+      <span className="tw-ui-button-label tw-vault-login-text">
+        {t('vault.vaultLoginButton.logInAsMenu')}
+      </span>
     </TwMenuButton>
   );
 };
