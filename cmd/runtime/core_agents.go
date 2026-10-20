@@ -306,7 +306,8 @@ func (a *coreAgents) codexLine(workspaceID, resumeID string, launch *agents.Laun
 		content, err = codex.LauncherScript(*a.launcherScript), nil
 	}
 	if err != nil {
-		return "", errors.New("the Codex launcher is not written yet")
+		return "", errors.New("the Codex launcher " + a.codexLauncher + " is not written yet (a runtime in front of a previous one leaves it to that one, " +
+			"or needs RUNTIME_SCRIPT_DATA_DIRS and RUNTIME_MCP_TOKEN_ENV to write it)")
 	}
 	return codex.LaunchConfig{LauncherScript: a.codexLauncher, LauncherContent: content}.LauncherLine(workspaceID, resumeID, launch)
 }
@@ -374,14 +375,16 @@ func optionalText(v any) *string {
 	return nil
 }
 
-// Start starts a conversation: here with the launch slice on, else through the old runtime. A failure the old runtime
-// answered with a bare 500 panics, for the route's own 500.
+// Start starts a conversation: here with the launch slice on, else through the old runtime. A start that fails here
+// (the Codex launcher cannot be written, say) is a 500 whose body says why.
 func (a *coreAgents) Start(r layoutapi.StartRequest) layoutapi.StartResult {
 	if a.launching() {
 		res, err := a.starter.Start(launch.Options{Provider: r.Provider, WorkspaceID: r.WorkspaceID, Prompt: optionalText(r.Prompt),
 			Launch: r.Launch, TabName: optionalText(r.TabName)})
 		if err != nil {
-			panic(err)
+			agent.Log("error", "core: the conversation did not start", agent.F{K: "provider", V: r.Provider}, agent.F{K: "error", V: err.Error()})
+			return layoutapi.StartResult{Status: http.StatusInternalServerError,
+				Body: errorJSON(locale.Pick("Could not start the agent: "+err.Error(), "Не удалось запустить агента: "+err.Error()))}
 		}
 		if res.OK {
 			return layoutapi.StartResult{ConversationID: res.ConversationID()}

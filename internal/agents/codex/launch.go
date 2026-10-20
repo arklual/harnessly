@@ -177,7 +177,7 @@ func EnsureLauncher(path string, content []byte) error {
 
 // LauncherScriptConfig is what the launcher script needs to find the runtime.
 type LauncherScriptConfig struct {
-	// DataDirs are home-relative data folders, the first that exists is used (the last when none does).
+	// DataDirs are data folders, relative to the home or absolute; the first that exists is used (the last when none does).
 	DataDirs []string
 	// PortFile and TokenFile are file names in the data folder.
 	PortFile, TokenFile string
@@ -196,7 +196,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 
-const dataDirs = [{{range $i, $d := .DataDirs}}{{if $i}}, {{end}}{{js $d}}{{end}}].map((dir) => path.join(os.homedir(), dir));
+const dataDirs = [{{range $i, $d := .DataDirs}}{{if $i}}, {{end}}{{js $d}}{{end}}].map((dir) => path.resolve(os.homedir(), dir));
 const baseDir = dataDirs.find((dir) => fs.existsSync(dir)) || dataDirs[dataDirs.length - 1];
 
 const readTrim = (filePath) => {
