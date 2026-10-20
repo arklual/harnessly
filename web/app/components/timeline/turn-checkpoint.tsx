@@ -15,13 +15,12 @@ import {
   type IRewindNotice,
   type TCheckpointView,
 } from '@/lib/hl-checkpoint-match';
-import { pluralRu } from '@/lib/turn-format';
+import { plural, t } from '@/lib/i18n';
 
 const CheckpointRewindDialog = dynamic(() => import('@/components/timeline/checkpoint-rewind-dialog'), {
   ssr: false,
 });
 
-const FILE_FORMS = ['файл', 'файла', 'файлов'] as const;
 /** A turn older than this has either got its snapshot already or never will; it is not worth asking again. */
 const WATCH_WINDOW_MS = 60_000;
 
@@ -37,13 +36,15 @@ const Notice = ({ notice, onUndo }: { notice: IRewindNotice; onUndo: () => void 
     <div className="tw-checkpoint-notice" role="status" data-undone={notice.undone || undefined}>
       <History size={13} aria-hidden="true" />
       <span>
-        {notice.undone ? `Откат в ${time} отменён` : `Рабочая копия возвращена сюда в ${time}`}
-        {!notice.undone && ` · ${pluralRu(changed, FILE_FORMS)}`}
-        {!notice.undone && skipped > 0 && ` · ${skipped} пропущено`}
+        {notice.undone
+          ? t('timeline.turnCheckpoint.undoneAt', { time })
+          : t('timeline.turnCheckpoint.restoredAt', { time })}
+        {!notice.undone && ` · ${plural(changed, 'timeline.turnCheckpoint.files')}`}
+        {!notice.undone && skipped > 0 && ` · ${t('timeline.turnCheckpoint.skipped', { count: skipped })}`}
       </span>
       {notice.canUndo && (
         <button type="button" onClick={onUndo}>
-          Отменить откат
+          {t('timeline.turnCheckpoint.undo')}
         </button>
       )}
     </div>
@@ -58,7 +59,7 @@ interface ITurnCheckpointProps {
   settled: boolean;
 }
 
-/** The end of a finished turn: «Откатить к этому месту» and the messages about rewinds made to it. */
+/** The end of a finished turn: «Rewind to this point» and the messages about rewinds made to it. */
 const TurnCheckpoint = memo(({ tabId, sessionName, endedAt, settled }: ITurnCheckpointProps) => {
   const state = useSyncExternalStore(
     subscribeCheckpoints,
@@ -100,7 +101,7 @@ const TurnCheckpoint = memo(({ tabId, sessionName, endedAt, settled }: ITurnChec
         onClick={() => open({ checkpoint, mode: 'rewind' })}
       >
         <Undo2 size={13} aria-hidden="true" />
-        Откатить к этому месту
+        {t('timeline.turnCheckpoint.rewindHere')}
       </button>
       {notices.map((notice) => (
         <Notice

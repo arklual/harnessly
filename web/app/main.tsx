@@ -38,6 +38,7 @@ import 'dayjs/locale/ru';
 import { ThemeProvider, useTheme } from '@/platform/theme';
 import { useRouter } from '@/platform/router';
 import { appFetch } from '@/lib/app-path';
+import { locale } from '@/lib/i18n';
 import { auth } from '@/runtime/endpoints';
 import SignIn from '@/components/auth/sign-in';
 import useWorkspaceStore, { type IWorkspaceInitialData } from '@/hooks/use-workspace-store';
@@ -49,7 +50,7 @@ const Docs = DocViewerPage as unknown as ComponentType<Record<string, unknown>>;
 const Shell = Workspace as unknown as ComponentType<Record<string, unknown>>;
 
 dayjs.extend(relativeTime);
-dayjs.locale('ru');
+dayjs.locale(locale());
 
 type TBootstrap = Record<string, unknown>;
 

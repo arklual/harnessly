@@ -51,6 +51,7 @@ import { attachmentKindOf } from '@/lib/attachment-media';
 import { appFetch } from '@/lib/app-path';
 import { appConfig } from '@/platform/config';
 import { agents } from '@/runtime/endpoints';
+import { t } from '@/lib/i18n';
 
 const MAX_ATTACHMENTS = 20;
 
@@ -177,7 +178,7 @@ export default function AgentComposer({
     (files: File[]) => {
       const room = MAX_ATTACHMENTS - attachments.length;
       if (room <= 0) {
-        toast.error(`Не больше ${MAX_ATTACHMENTS} вложений в одном сообщении`);
+        toast.error(t('workspace.agentComposer.tooManyAttachments', { max: MAX_ATTACHMENTS }));
         return;
       }
       const added = files.slice(0, room).map((file): IAttachment => {
@@ -190,7 +191,7 @@ export default function AgentComposer({
             setAttachments((list) => list.map((a) => (a.id === id ? { ...a, path, uploading: false } : a))),
           (error: unknown) => {
             setAttachments((list) => list.filter((a) => a.id !== id));
-            toast.error(`${file.name} не загрузился`, {
+            toast.error(t('workspace.agentComposer.uploadFailed', { name: file.name }), {
               description: error instanceof Error ? error.message : undefined,
             });
           },
@@ -274,7 +275,7 @@ export default function AgentComposer({
       setValue('');
       clearInputDraft(tabId);
     } catch (failure) {
-      toast.error('Сообщение не отправилось', {
+      toast.error(t('workspace.agentComposer.sendFailed'), {
         description: failure instanceof Error ? failure.message : undefined,
       });
     } finally {
@@ -296,7 +297,7 @@ export default function AgentComposer({
     {
       kind: TW_MENU_KIND.action,
       id: 'files',
-      label: 'Файлы и картинки',
+      label: t('workspace.agentComposer.filesAndImages'),
       icon: <Paperclip />,
       onSelect: () => fileInput.current?.click(),
     },
@@ -304,7 +305,8 @@ export default function AgentComposer({
     ...voiceMenu.entries,
   ];
 
-  const stop = () => void agents.interrupt(tabId).catch(() => toast.error('Агент не остановился'));
+  const stop = () =>
+    void agents.interrupt(tabId).catch(() => toast.error(t('workspace.agentComposer.stopFailed')));
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (slash.handleKeyDown(event)) return;
@@ -349,9 +351,9 @@ export default function AgentComposer({
     value.trim().length > 0 || attachments.length > 0 || annotations.length > 0 || diffComments.length > 0;
   const showStop = working && !hasContent;
   const placeholder = stopped
-    ? 'Агент остановлен — продолжите сессию выше'
+    ? t('workspace.agentComposer.stoppedPlaceholder')
     : (commentPlaceholder(annotations) ??
-      (working ? 'Сообщение уйдёт после текущего шага' : 'Напишите агенту'));
+      (working ? t('workspace.agentComposer.queuedPlaceholder') : t('workspace.agentComposer.placeholder')));
 
   return (
     <div className="tw-agent-composer relative">
@@ -381,7 +383,7 @@ export default function AgentComposer({
               <AttachmentChip
                 key={a.id}
                 attachment={a}
-                removeLabel={`Убрать ${a.filename}`}
+                removeLabel={t('workspace.agentComposer.removeAttachment', { name: a.filename })}
                 onOpen={setViewing}
                 onRemove={removeAttachment}
               />
@@ -395,7 +397,7 @@ export default function AgentComposer({
           onKeyDown={onKeyDown}
           onFiles={addFiles}
           placeholder={placeholder}
-          aria-label="Сообщение агенту"
+          aria-label={t('workspace.agentComposer.messageLabel')}
           aria-expanded={slash.open || contextPicker.open}
           aria-controls={slash.open ? slash.listId : contextPicker.open ? contextPicker.listId : undefined}
           aria-activedescendant={slash.open ? slash.activeDescendant : contextPicker.activeDescendant}
@@ -423,13 +425,17 @@ export default function AgentComposer({
               <span className="tw-cplus-anchor" onPointerDown={voiceMenu.refresh}>
                 <TwMenuButton
                   items={plusItems}
-                  menuLabel="Добавить в сообщение"
+                  menuLabel={t('workspace.agentComposer.addMenu')}
                   side="top"
                   align="start"
                   className="tw-cbtn tw-cplus"
                   data-busy={uploading || undefined}
-                  aria-label={uploading ? 'Загружаем файлы…' : 'Добавить: файлы, микрофон'}
-                  title={uploading ? 'Загружаем файлы…' : 'Файлы, микрофон'}
+                  aria-label={
+                    uploading ? t('workspace.agentComposer.uploading') : t('workspace.agentComposer.addLabel')
+                  }
+                  title={
+                    uploading ? t('workspace.agentComposer.uploading') : t('workspace.agentComposer.addTitle')
+                  }
                 >
                   <Plus aria-hidden="true" />
                 </TwMenuButton>
@@ -462,9 +468,13 @@ export default function AgentComposer({
       {executor.confirm && (
         <TwConfirm
           open
-          title={`Выполнить /${executor.confirm.item.name}?`}
+          title={t('workspace.agentComposer.runCommand', { name: executor.confirm.item.name })}
           description={executor.confirm.item.note ?? undefined}
-          confirmLabel={executor.confirm.item.danger ? 'Удалить навсегда' : 'Выполнить'}
+          confirmLabel={
+            executor.confirm.item.danger
+              ? t('workspace.agentComposer.deleteForever')
+              : t('workspace.agentComposer.run')
+          }
           tone={executor.confirm.item.danger ? CONFIRM_TONE.danger : CONFIRM_TONE.default}
           pending={executor.confirmPending}
           error={executor.confirmError}

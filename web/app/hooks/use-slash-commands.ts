@@ -25,6 +25,7 @@ import {
 } from '@/lib/hl-launch-options';
 import { PENDING_SLASH_COMMAND_EVENT, type IPendingSlashCommandDetail } from '@/types/timeline';
 import type { TAgentProvider } from '@/types/hl-launch';
+import { t } from '@/lib/i18n';
 
 const COARSE_QUERY = '(pointer: coarse)';
 const subscribeCoarse = (listener: () => void) => {
@@ -70,7 +71,7 @@ export interface IUseSlashCommands {
   catalog: IUseCommandCatalog;
   showHidden: boolean;
   setShowHidden: (value: boolean) => void;
-  /** «/compact [инструкция]» under the field while arguments are typed. */
+  /** "/compact [instructions]" under the field while arguments are typed. */
   argumentHint: string | null;
   /** Called first on the editor's keydown; true when the list consumed the key. */
   handleKeyDown: (event: KeyboardEvent<HTMLElement>) => boolean;
@@ -263,9 +264,11 @@ const LINE_RE = /^\/(\S+)(?:\s+([\s\S]*))?$/;
 const appliedMessage = (applied: IApplied): string => {
   if (applied.model) {
     const label = CLAUDE_LAUNCH_MODELS.find((model) => model.id === applied.model)?.label ?? applied.model;
-    return `Дальше отвечает ${label}. Claude запомнил её и для новых сессий на этой машине`;
+    return t('hooks.useSlashCommands.modelApplied', { label });
   }
-  return `Глубина рассуждения: ${effortLabel(applied.effort ?? '')}. Claude запомнил её и для новых сессий на этой машине`;
+  return t('hooks.useSlashCommands.effortApplied', {
+    effort: effortLabel(applied.effort ?? ''),
+  });
 };
 
 const TERMINAL_HINT_ERRORS: readonly TRunError[] = ['menu-open', 'input-not-empty'];
@@ -291,7 +294,7 @@ export const useSlashExecutor = ({
   const [confirmError, setConfirmError] = useState<string | null>(null);
 
   const terminalAction = useMemo(
-    () => ({ label: 'Открыть терминал', onClick: onOpenTerminal }),
+    () => ({ label: t('hooks.useSlashCommands.openTerminal'), onClick: onOpenTerminal }),
     [onOpenTerminal],
   );
 
@@ -300,7 +303,7 @@ export const useSlashExecutor = ({
       line: string,
       item: ICommandItem | null,
     ): Promise<{ ok: boolean; message?: string; notified?: boolean }> => {
-      if (!sessionName) return { ok: false, message: 'Диалог ещё не запущен' };
+      if (!sessionName) return { ok: false, message: t('hooks.useSlashCommands.notStarted') };
       let response: Response;
       try {
         response = await appFetch('/api/platform/commands/run', {
@@ -309,12 +312,15 @@ export const useSlashExecutor = ({
           body: JSON.stringify({ session: sessionName, provider, line }),
         });
       } catch {
-        return { ok: false, message: 'Машина не ответила — команда не отправлена' };
+        return { ok: false, message: t('hooks.useSlashCommands.machineNoAnswer') };
       }
       const body = (await response.json().catch(() => null)) as
         (TRunBody & { error?: TRunError; message?: string }) | null;
       if (!response.ok || !body || !('outcome' in body)) {
-        const message = body?.message ?? body?.error ?? `Команда не выполнилась (HTTP ${response.status})`;
+        const message =
+          body?.message ??
+          body?.error ??
+          t('hooks.useSlashCommands.failedStatus', { status: response.status });
         // Errors about the terminal's own state come with a way to go and fix it there.
         if (body?.error && TERMINAL_HINT_ERRORS.includes(body.error)) {
           toast.error(message, { action: terminalAction });
@@ -331,7 +337,7 @@ export const useSlashExecutor = ({
       const terminalOnly = item?.execution === 'terminal';
       if (terminalOnly) {
         onOpenTerminal();
-        toast.info(`${body.command} открыта в терминале`);
+        toast.info(t('hooks.useSlashCommands.openedInTerminal', { command: body.command }));
         return { ok: true };
       }
       if (body.outcome === 'menu') setMirror({ kind: 'menu', command: body.command, menu: body.menu });
@@ -343,7 +349,9 @@ export const useSlashExecutor = ({
         );
         if (body.outcome === 'confirmed') toast.success(appliedMessage(body.applied));
         else if (body.expect === 'screen')
-          toast.info(`${body.command}: результат — в терминале`, { action: terminalAction });
+          toast.info(t('hooks.useSlashCommands.resultInTerminal', { command: body.command }), {
+            action: terminalAction,
+          });
         if (/^\/reload-(plugins|skills)$/i.test(body.command)) refreshCommandCatalogs(provider);
       }
       return { ok: true };
@@ -360,7 +368,11 @@ export const useSlashExecutor = ({
       const item = resolve(name);
       const execution = item?.execution ?? 'send';
       if (execution === 'blocked') {
-        toast.error(`/${item?.name ?? name} недоступна в вебе${item?.note ? `: ${item.note}` : ''}`);
+        toast.error(
+          item?.note
+            ? t('hooks.useSlashCommands.blockedWithNote', { name: item?.name ?? name, note: item.note })
+            : t('hooks.useSlashCommands.blocked', { name: item?.name ?? name }),
+        );
         return false;
       }
       if ((execution === 'model' || execution === 'effort') && !args.trim()) {
@@ -405,7 +417,7 @@ export const useSlashExecutor = ({
     void run(confirm.line, confirm.item)
       .then((result) => {
         if (!result.ok) {
-          setConfirmError(result.message ?? 'Команда не выполнилась');
+          setConfirmError(result.message ?? t('hooks.useSlashCommands.failed'));
           return;
         }
         setConfirm(null);

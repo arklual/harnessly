@@ -34,6 +34,7 @@ import {
   type IOwuiSocketEvent,
   type TOwuiParams,
 } from '@/lib/hl-openwebui';
+import { t } from '@/lib/i18n';
 
 export interface IHlChatCallbacks {
   onChatCreated?: (chat: { id: string; title: string }) => void;
@@ -170,7 +171,9 @@ const useHlChat = (chatId: string | null, { onChatCreated, onTitleChange }: IHlC
       } catch (error) {
         if (!cancelled)
           setLoadError(
-            chatId ? `Не удалось открыть диалог. ${describeChatError(error)}` : describeChatError(error),
+            chatId
+              ? t('hooks.useHlChat.openFailed', { reason: describeChatError(error) })
+              : describeChatError(error),
           );
       } finally {
         if (!cancelled) setLoading(false);
@@ -312,7 +315,7 @@ const useHlChat = (chatId: string | null, { onChatCreated, onTitleChange }: IHlC
           onTitleChange?.(meta.id, title);
         }
       } catch (error) {
-        toast.error(`Не удалось создать диалог. ${describeChatError(error)}`);
+        toast.error(t('hooks.useHlChat.createFailed', { reason: describeChatError(error) }));
         return false;
       }
       const turn = appendUserTurn(history, {
@@ -352,7 +355,7 @@ const useHlChat = (chatId: string | null, { onChatCreated, onTitleChange }: IHlC
     try {
       await stopChat(target.chatId);
     } catch (error) {
-      toast.error(`Не удалось остановить ответ. ${describeChatError(error)}`);
+      toast.error(t('hooks.useHlChat.stopFailed', { reason: describeChatError(error) }));
       return;
     }
     setTimeout(() => void finishStream(target), 600);
@@ -363,7 +366,7 @@ const useHlChat = (chatId: string | null, { onChatCreated, onTitleChange }: IHlC
       setModelId(id);
       if (!chat) return;
       updateChat(chat.id, { models: [id] }).catch((error) =>
-        toast.error(`Не удалось сохранить модель. ${describeChatError(error)}`),
+        toast.error(t('hooks.useHlChat.modelSaveFailed', { reason: describeChatError(error) })),
       );
     },
     [chat],
@@ -378,7 +381,7 @@ const useHlChat = (chatId: string | null, { onChatCreated, onTitleChange }: IHlC
       try {
         await updateChat(chat.id, { params: next });
       } catch {
-        toast.error('Не удалось сохранить глубину рассуждения. Выбор применится к следующему ответу.');
+        toast.error(t('hooks.useHlChat.effortSaveFailed'));
       } finally {
         setSavingParams(false);
       }

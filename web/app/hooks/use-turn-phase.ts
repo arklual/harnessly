@@ -54,7 +54,7 @@ export const useTurnPhase = ({
     lastEntryAt,
     now,
   });
-  // «Тихо N мин» shows whole minutes; a per-second quietMs would re-render the live turn every tick for nothing.
+  // "Quiet N min" shows whole minutes; a per-second quietMs would re-render the live turn every tick for nothing.
   const next =
     derived.quietMs === null
       ? derived

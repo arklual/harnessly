@@ -5,6 +5,7 @@ import { currentMachineId } from '@/lib/app-path';
 import { fetchDesignLibrary } from '@/lib/hl-design-library-client';
 import { mergeLibraries, type ILibraryProject, type IMachineLibrary } from '@/lib/hl-design-library/fleet';
 import { parseLibraryPagePath, type ILibraryResponse } from '@/lib/hl-design-library/types';
+import { t } from '@/lib/i18n';
 
 /** TCK-2815. The library while its tab or the overview is in front, and rarely otherwise: the counts stay close. */
 const POLL = { frontMs: 5_000, behindMs: 30_000, maxBackoffMs: 60_000 } as const;
@@ -70,7 +71,7 @@ const rememberTitles = (data: ILibraryResponse) => {
 
 const stem = (file: string): string => (file.split('/').pop() ?? file).replace(/\.dc\.html$|\.html?$/, '');
 
-/** «Макет · доска» for a page of the library server (`/a/<id>/p/<file>?…`); null for any other page. */
+/** "Design · board" for a page of the library server (`/a/<id>/p/<file>?…`); null for any other page. */
 export const libraryPageLabel = (pagePath: string): string | null => {
   const page = parseLibraryPagePath(pagePath);
   if (!page) return null;
@@ -103,11 +104,11 @@ const useDesignLibrary = (tabId: string | null, enabled: boolean, front: boolean
         const data = await fetchDesignLibrary(machine, tabId, { signal });
         rememberPort(data.port);
         rememberTitles(data);
-        // A reply for the previous conversation can land after the switch: its «этот агент» marks are someone else's.
+        // A reply for the previous conversation can land after the switch: its "this agent" marks are someone else's.
         if (!signal.aborted && data.selfTabId === tabId) setState({ kind: 'ready', data });
       } catch (error) {
         if (signal.aborted) return;
-        const message = error instanceof Error ? error.message : 'Не удалось открыть библиотеку';
+        const message = error instanceof Error ? error.message : t('hooks.useDesignLibrary.openFailed');
         setState((prev) => (prev.kind === 'ready' ? prev : { kind: 'error', message }));
         throw error;
       }
@@ -196,13 +197,13 @@ export const useFleetDesignLibrary = () => {
           libraryPorts.add(data.port);
           if (target.machineId === pageMachine) rememberPort(data.port);
         } else {
-          unreachable.push(target.machineName ?? target.machineId ?? 'машина');
+          unreachable.push(target.machineName ?? target.machineId ?? t('hooks.useDesignLibrary.machine'));
           const last = kept.current.get(slot);
           if (last) libraries.push(last);
         }
       }
       if (libraries.length === 0) {
-        setState({ kind: 'error', message: 'Машины не ответили' });
+        setState({ kind: 'error', message: t('hooks.useDesignLibrary.noMachineAnswered') });
         throw new Error('design library: no machine answered');
       }
       setState({ kind: 'ready', projects: mergeLibraries(libraries, pageMachine), unreachable });

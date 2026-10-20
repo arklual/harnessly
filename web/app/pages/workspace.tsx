@@ -120,6 +120,7 @@ import {
 import { OPEN_DESIGN_EVENT } from '@/lib/hl-open-design';
 import type { CSSProperties } from 'react';
 import { CloudOff, ListTodo, PanelRight } from 'lucide-react';
+import { locale, t } from '@/lib/i18n';
 
 const FLEET_ERROR_AFTER_MS = 6_000;
 const TerminalPage = dynamic(() => import('@/components/workspace/terminal-page'), { ssr: false });
@@ -559,7 +560,7 @@ const WorkspaceShell = ({
       return;
     }
     if (Date.now() >= pending.until) {
-      toast.error('Диалог не найден: возможно, он закрыт или на другой машине.');
+      toast.error(t('pages.workspace.conversationNotFound'));
       setPending(null);
       return;
     }
@@ -612,7 +613,7 @@ const WorkspaceShell = ({
     setSelected({
       key: 'shared',
       id: 'shared',
-      title: 'Общий диалог',
+      title: t('pages.workspace.sharedConversation'),
       updatedAt: 0,
       provider: 'chat',
       kind: 'chat',
@@ -669,9 +670,7 @@ const WorkspaceShell = ({
       if (kind === 'chat') {
         if (!chatReady) {
           setError(
-            data.chatsAbsent
-              ? 'Чаты открываются через общий вход платформы: у этого адреса машины их нет.'
-              : 'Чаты ещё подключаются. Попробуй через несколько секунд.',
+            data.chatsAbsent ? t('pages.workspace.chatsAbsent') : t('pages.workspace.chatsConnecting'),
           );
           return null;
         }
@@ -679,7 +678,7 @@ const WorkspaceShell = ({
         setSelected({
           key: 'chat:new',
           id: 'new',
-          title: prompt || 'Новый чат',
+          title: prompt || t('pages.workspace.newChat'),
           provider: 'chat',
           kind: 'chat',
           updatedAt: Date.now(),
@@ -708,7 +707,7 @@ const WorkspaceShell = ({
           setSelected({
             key: `agent:launching:${startedAt}`,
             id: UNASSIGNED_TAB,
-            title: prompt.trim() || 'Новый диалог',
+            title: prompt.trim() || t('pages.workspace.newConversation'),
             provider: kind,
             kind: 'agent',
             machineId: machineId || undefined,
@@ -730,11 +729,11 @@ const WorkspaceShell = ({
         select(conversation);
         if (options.projectId && isConversationRef(conversation.key)) {
           const assigned = await organizerActions.assign([conversation.key], options.projectId);
-          if (!assigned) toast.error('Диалог создан, но не добавлен в проект: он в «Диалогах».');
+          if (!assigned) toast.error(t('pages.workspace.conversationNotAssigned'));
         }
         return conversation;
       } catch (e) {
-        setError(e instanceof Error ? e.message : 'Не удалось открыть агента');
+        setError(e instanceof Error ? e.message : t('pages.workspace.agentOpenFailed'));
         // The welcome page comes back with the message in its field, so nothing typed is lost.
         setSelected((current) => (current?.id === UNASSIGNED_TAB ? null : current));
         setComposeRequest((current) => ({ kind, seq: (current?.seq ?? 0) + 1, text: prompt }));
@@ -747,7 +746,7 @@ const WorkspaceShell = ({
   );
 
   /**
-   * «Продолжить на машине». The agent of the conversation writes a handoff note on its own machine, and a new
+   * "Continue on machine". The agent of the conversation writes a handoff note on its own machine, and a new
    * conversation starts on the chosen one from that note alone: the history stays where it is.
    */
   const continueOn = useCallback(
@@ -757,13 +756,13 @@ const WorkspaceShell = ({
         source.machineName ??
         source.machineId ??
         '';
-      const progress = toast.loading(`Агент пишет передачу дел для ${target.name}…`, {
-        description: 'Обычно до минуты. Сам разговор не меняется.',
+      const progress = toast.loading(t('pages.workspace.handoffWriting', { machine: target.name }), {
+        description: t('pages.workspace.handoffWritingHint'),
       });
       try {
         const answer = await requestHandoffNote(source.id, source.machineId, new AbortController().signal);
         if (!answer.ok) {
-          toast.error('Не получилось продолжить на другой машине', {
+          toast.error(t('pages.workspace.handoffFailed'), {
             id: progress,
             description: answer.message,
           });
@@ -784,19 +783,19 @@ const WorkspaceShell = ({
         const conversation = await data.createAgent('claude', workspaceId, brief, target.id);
         setPendingLaunch(conversation.machineId, conversation.id, brief, startedAt);
         select(conversation);
-        toast.success(`Разговор продолжается на ${target.name}`, {
+        toast.success(t('pages.workspace.handoffContinues', { machine: target.name }), {
           id: progress,
-          description: 'Первое сообщение там — передача дел.',
+          description: t('pages.workspace.handoffFirstMessage'),
         });
         const projectId = sidebar.organizer?.assignments[source.key];
         if (projectId && isConversationRef(conversation.key)) {
           const assigned = await organizerActions.assign([conversation.key], projectId);
-          if (!assigned) toast.error('Диалог создан, но не добавлен в проект: он в «Диалогах».');
+          if (!assigned) toast.error(t('pages.workspace.conversationNotAssigned'));
         }
       } catch (e) {
         // A start that timed out may still have made the conversation: the list says whether it did.
         void data.refresh();
-        toast.error('Не получилось продолжить на другой машине', {
+        toast.error(t('pages.workspace.handoffFailed'), {
           id: progress,
           description: e instanceof Error ? e.message : undefined,
         });
@@ -827,22 +826,22 @@ const WorkspaceShell = ({
   const openRow = useCallback(
     (row: IRowModel) => {
       if (row.state === ROW_STATE.machineUnavailable) {
-        toast.error(`Машина ${row.machineName ?? ''} недоступна. Диалог откроется, когда она ответит.`);
+        toast.error(t('pages.workspace.machineUnavailable', { machine: row.machineName ?? '' }));
         return;
       }
       if (row.state === ROW_STATE.machineRemoved) {
-        toast.error(`Машины ${row.machineName ?? ''} больше нет во флоте. Убери строку через «⋯».`);
+        toast.error(t('pages.workspace.machineRemoved', { machine: row.machineName ?? '' }));
         return;
       }
       if (row.state === ROW_STATE.chatMissing) {
-        toast.error('Чат удалён. Убери строку через «⋯».');
+        toast.error(t('pages.workspace.chatDeleted'));
         return;
       }
       if (row.conversation) {
         select(row.conversation);
         return;
       }
-      toast('Диалог ещё загружается');
+      toast(t('pages.workspace.conversationLoading'));
     },
     [select],
   );
@@ -936,7 +935,7 @@ const WorkspaceShell = ({
       setSelected(item);
       if (pendingChatProject && isConversationRef(item.key)) {
         void organizerActions.assign([item.key], pendingChatProject).then((ok) => {
-          if (!ok) toast.error('Чат создан, но не добавлен в проект: он в «Диалогах».');
+          if (!ok) toast.error(t('pages.workspace.chatNotAssigned'));
         });
       }
     },
@@ -1212,7 +1211,10 @@ const WorkspaceShell = ({
       const visible = (event as CustomEvent<{ visible?: unknown } | null>).detail?.visible;
       if (typeof visible !== 'boolean') return;
       setInspectorOpen(visible);
-      answer(event, { ok: true, message: visible ? 'Показал панель' : 'Скрыл панель' });
+      answer(event, {
+        ok: true,
+        message: visible ? t('pages.workspace.panelShown') : t('pages.workspace.panelHidden'),
+      });
     };
     const state = (event: Event) => {
       const pane = readPane(localAgentTabId);
@@ -1346,9 +1348,9 @@ const WorkspaceShell = ({
               {selected
                 ? `${selected.title.slice(0, 60)} · ${appConfig().productName}`
                 : statsOpen
-                  ? `Статистика · ${appConfig().productName}`
+                  ? `${t('pages.workspace.stats')} · ${appConfig().productName}`
                   : efficiencyOpen
-                    ? `Эффективность · ${appConfig().productName}`
+                    ? `${t('pages.workspace.efficiency')} · ${appConfig().productName}`
                     : designOpen
                       ? `Claude Design · ${appConfig().productName}`
                       : appConfig().productName}
@@ -1424,7 +1426,7 @@ const WorkspaceShell = ({
               <button
                 type="button"
                 className="tw-scrim"
-                aria-label="Закрыть панель"
+                aria-label={t('pages.workspace.closePanel')}
                 onClick={() => setSidebarOpen(false)}
               />
             )}
@@ -1438,9 +1440,9 @@ const WorkspaceShell = ({
                     liveSelected
                       ? undefined
                       : statsOpen
-                        ? 'Статистика'
+                        ? t('pages.workspace.stats')
                         : efficiencyOpen
-                          ? 'Эффективность'
+                          ? t('pages.workspace.efficiency')
                           : designOpen
                             ? 'Claude Design'
                             : undefined
@@ -1458,9 +1460,9 @@ const WorkspaceShell = ({
                           ref={summaryAnchor}
                           type="button"
                           className={`tw-icon-button tw-rpane-summary-toggle${summaryOpen ? ' tw-icon-button-on' : ''}`}
-                          aria-label="Сводка: результаты, боковые чаты, источники"
+                          aria-label={t('pages.workspace.summaryLabel')}
                           aria-expanded={showRemoteAgent ? undefined : summaryOpen}
-                          title="Сводка"
+                          title={t('pages.workspace.summary')}
                           onClick={toggleSummary}
                         >
                           <ListTodo />
@@ -1469,8 +1471,8 @@ const WorkspaceShell = ({
                           <button
                             type="button"
                             className="tw-icon-button tw-inspector-toggle"
-                            aria-label="Показать правую панель"
-                            title="Показать правую панель · ⌘."
+                            aria-label={t('pages.workspace.showRightPanel')}
+                            title={`${t('pages.workspace.showRightPanel')} · ⌘.`}
                             onClick={() => setInspectorOpen(true)}
                           >
                             <PanelRight />
@@ -1490,14 +1492,14 @@ const WorkspaceShell = ({
                         void refresh();
                       }}
                     >
-                      Повторить
+                      {t('pages.workspace.retry')}
                     </button>
                   </div>
                 )}
                 <AppUpdateBanner />
                 {lastingFleetErrors.length > 0 && !machineDown && (
                   <div className="tw-error tw-error-floating" role="status">
-                    Часть машин недоступна. Остальные диалоги доступны.
+                    {t('pages.workspace.someMachinesDown')}
                     <span title={lastingFleetErrors.join('; ')}> {lastingFleetErrors.length}</span>
                   </div>
                 )}
@@ -1553,11 +1555,14 @@ const WorkspaceShell = ({
                               {fleetMachines?.find((m) => m.id === selectedMachineId)?.name ??
                                 selectedMachineId}
                             </b>{' '}
-                            недоступна
                             {machineReach.since
-                              ? ` с ${new Date(machineReach.since).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`
-                              : ''}{' '}
-                            — разговор на месте, новые сообщения уйдут, когда она вернётся.
+                              ? t('pages.workspace.machineOfflineSince', {
+                                  time: new Date(machineReach.since).toLocaleTimeString(locale(), {
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  }),
+                                })
+                              : t('pages.workspace.machineOffline')}
                           </span>
                         </div>
                       )}
@@ -1578,7 +1583,7 @@ const WorkspaceShell = ({
                         fleetMachines?.find((m) => m.id === selectedMachineId)?.name ??
                         liveSelected.machineName ??
                         selectedMachineId ??
-                        'Машина'
+                        t('pages.workspace.machine')
                       }
                       since={machineReach.since}
                     />
@@ -1611,7 +1616,7 @@ const WorkspaceShell = ({
                   )}
                   {sharedPath && selected?.key === 'shared' && (
                     <iframe
-                      title="Общий диалог"
+                      title={t('pages.workspace.sharedConversation')}
                       src={sharedPath}
                       className="tw-pane tw-frame"
                       allow="clipboard-read; clipboard-write"
@@ -1623,7 +1628,7 @@ const WorkspaceShell = ({
                 <button
                   type="button"
                   className="tw-scrim tw-inspector-scrim"
-                  aria-label="Закрыть правую панель"
+                  aria-label={t('pages.workspace.closeRightPanel')}
                   onClick={() => setInspectorOpen(false)}
                 />
               )}

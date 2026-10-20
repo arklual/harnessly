@@ -3,8 +3,12 @@ import { TextQuote } from 'lucide-react';
 import { useHoldTimelinePosition } from '@/components/timeline/timeline-scroll-context';
 import type { TUserSegment } from '@/lib/message-wrappers';
 import { INTENT_LABELS } from '@/lib/hl-text-annotation';
+import { t } from '@/lib/i18n';
 
-const FROM_LABELS = { agent: 'из ответа агента', user: 'из вашего сообщения' } as const;
+const FROM_LABELS = {
+  agent: t('timeline.textAnnotationSegment.fromAgent'),
+  user: t('timeline.textAnnotationSegment.fromUser'),
+} as const;
 
 /** TCK-2636. A fragment of the timeline sent with the message: the label as the composer's chip had it, the quote, the comment; the block the agent got on demand. */
 const TextAnnotationSegment = ({ segment }: { segment: Extract<TUserSegment, { kind: 'annotation' }> }) => {
@@ -29,7 +33,9 @@ const TextAnnotationSegment = ({ segment }: { segment: Extract<TUserSegment, { k
             setOpen((v) => !v);
           }}
         >
-          {open ? 'Скрыть блок' : 'Как видит агент'}
+          {open
+            ? t('timeline.textAnnotationSegment.hideBlock')
+            : t('timeline.textAnnotationSegment.asAgentSees')}
         </button>
       </div>
       <blockquote className="tw-quote-text">

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { currentMachineId } from '@/lib/app-path';
 import { uploadDesignProjectWithProgress } from '@/lib/hl-design-library-client';
 import { boardsLabel } from '@/lib/hl-design-library/home-model';
+import { t } from '@/lib/i18n';
 
 export const UPLOAD_STATUS = {
   waiting: 'waiting',
@@ -25,7 +26,7 @@ export interface IUploadItem {
 const isZip = (file: File): boolean => /\.zip$/i.test(file.name) || file.type === 'application/zip';
 
 /**
- * TCK-2946. Archives dropped on the library or chosen with «Загрузить zip», sent one after another. Each file shows
+ * TCK-2946. Archives dropped on the library or chosen with "Upload zip", sent one after another. Each file shows
  * its own progress and result; an item changes only when the runtime has answered. `onUploaded` runs after every
  * project that joined the library.
  */
@@ -62,7 +63,7 @@ const useDesignUploads = (onUploaded: () => Promise<void> | void) => {
       } catch (error) {
         patch(id, {
           status: UPLOAD_STATUS.error,
-          message: error instanceof Error ? error.message : 'Не удалось загрузить проект',
+          message: error instanceof Error ? error.message : t('hooks.useDesignUploads.uploadFailed'),
         });
       }
     },
@@ -89,7 +90,7 @@ const useDesignUploads = (onUploaded: () => Promise<void> | void) => {
             ? {
                 ...item,
                 status: UPLOAD_STATUS.error,
-                message: 'Нужен zip-архив проекта Claude Design (Export → ZIP)',
+                message: t('hooks.useDesignUploads.needZip'),
               }
             : item,
         ),

@@ -2,6 +2,7 @@ import { homeFetch } from '@/lib/app-path';
 import { createSharedResource } from '@/lib/shared-resource';
 import type { IMachine, IMachineFeatures } from '@/types/server/hl-machines';
 import useSharedResource from '@/hooks/use-shared-resource';
+import { t } from '@/lib/i18n';
 
 /** `noFrame` (TCK-3031): the shell draws this machine's conversations itself, without its frame. */
 export interface IFleetMachine extends IMachine {
@@ -22,7 +23,9 @@ export const machinesSource = createSharedResource<{
     return response.json();
   },
   describeError: (error) =>
-    `Данные машин не обновляются: ${error instanceof Error ? error.message : 'нет ответа'}`,
+    t('hooks.useHlMachines.stale', {
+      reason: error instanceof Error ? error.message : t('hooks.useHlMachines.noAnswer'),
+    }),
   intervalMs: 60_000,
   maxBackoffMs: 5 * 60_000,
 });

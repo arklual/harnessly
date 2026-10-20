@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { homeFetch as appFetch } from '@/lib/app-path';
 import type { IEvalRuns } from '@/types/efficiency';
 import { mineOpenAlerts } from '@/components/agents/efficiency/runs-math';
+import { t } from '@/lib/i18n';
 
 export type TEfficiencyStatus = 'loading' | 'ready' | 'pending' | 'error';
 
@@ -46,13 +47,14 @@ export const useEfficiency = <T>(path: string | null): IEfficiencyResource<T> =>
           return done({
             data: null,
             status: 'error',
-            error: res.status === 403 ? 'Нет доступа к этим данным' : 'Данные не загрузились',
+            error:
+              res.status === 403 ? t('hooks.useEfficiency.noAccess') : t('hooks.useEfficiency.loadFailed'),
           });
         return done({ data: (await res.json()) as T, status: 'ready', error: '' });
       })
       .catch(() => {
         if (controller.signal.aborted) return;
-        done({ data: null, status: 'error', error: 'Данные не загрузились' });
+        done({ data: null, status: 'error', error: t('hooks.useEfficiency.loadFailed') });
       });
     return () => controller.abort();
   }, [path, round]);
@@ -77,10 +79,10 @@ export const postEfficiency = async (path: string, body: unknown): Promise<strin
       body: JSON.stringify(body),
     });
     if (res.ok) return null;
-    if (NOT_DEPLOYED.has(res.status)) return 'Прогонщик ещё не подключён';
-    return res.status === 403 ? 'Нет прав на это действие' : 'Не удалось сохранить';
+    if (NOT_DEPLOYED.has(res.status)) return t('hooks.useEfficiency.runnerNotDeployed');
+    return res.status === 403 ? t('hooks.useEfficiency.forbidden') : t('hooks.useEfficiency.saveFailed');
   } catch {
-    return 'Не удалось сохранить';
+    return t('hooks.useEfficiency.saveFailed');
   }
 };
 

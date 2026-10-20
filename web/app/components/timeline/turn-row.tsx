@@ -16,6 +16,7 @@ import { actionsLabel, turnWorkMs, type ITurn } from '@/lib/timeline-turns';
 import type { ITurnStatus } from '@/lib/turn-phase';
 import type { TGroupedItem } from '@/lib/timeline-grouping';
 import { cn } from '@/lib/utils';
+import { t } from '@/lib/i18n';
 import type { ITimelineAssistantMessage, ITimelineThinking } from '@/types/timeline';
 
 type TProvider = 'claude' | 'codex';
@@ -82,7 +83,7 @@ export const ThoughtRow = memo(({ entry, ms }: { entry: ITimelineThinking; ms: n
           setOpen((v) => !v);
         }}
       >
-        <span>Думал {formatSpan(ms)}</span>
+        <span>{t('timeline.turnRow.thoughtFor', { span: formatSpan(ms) })}</span>
         <ChevronRight size={13} className="tw-turn-chevron" />
       </button>
       <Fold open={open} enter>
@@ -169,7 +170,7 @@ interface IActionsLineProps {
   sessionName?: string;
 }
 
-/** The work between two messages as one quiet line, «Правка в timeline-turns.ts · 1 команда ›»; opens to its rows. */
+/** The work between two messages as one quiet line, «Edit in timeline-turns.ts · 1 command ›»; opens to its rows. */
 const ActionsLine = ({
   turn,
   items,
@@ -272,7 +273,7 @@ interface ITurnSummaryProps {
   provider: TProvider;
 }
 
-/** One line for the whole turn, the same element while it runs and after: live verb and timer, then «Поработал …». */
+/** One line for the whole turn, the same element while it runs and after: live verb and timer, then «Worked …». */
 export const TurnSummary = ({ turn, live, expanded, onToggle, provider }: ITurnSummaryProps) => {
   const step = useMemo(
     () => (live?.phase === 'acting' ? runningStepOfTurn(turn) : null),
@@ -294,20 +295,22 @@ export const TurnSummary = ({ turn, live, expanded, onToggle, provider }: ITurnS
         {!live && <ChevronRight size={14} className="tw-turn-chevron" />}
       </span>
       {live ? (
-        <LiveLabel text={live.label ?? 'Думает…'} />
+        <LiveLabel text={live.label ?? t('timeline.turnRow.thinking')} />
       ) : (
         <span className="tw-turn-label">{workedLabel(turnWorkMs(turn), turn.actions, turn.interrupted)}</span>
       )}
       {step && <StepTime since={step.startedAt} />}
       {live && (
         <span className="sr-only" role="status" aria-live="polite">
-          {live.label ?? 'Думает…'}
+          {live.label ?? t('timeline.turnRow.thinking')}
         </span>
       )}
       {live && live.since !== null && (
         <span className="tw-turn-time" aria-hidden="true">
           <ElapsedTime since={live.since} />
-          {live.phase === 'stale' && live.quietMs !== null && ` · Тихо ${formatSpan(live.quietMs)}`}
+          {live.phase === 'stale' &&
+            live.quietMs !== null &&
+            ` · ${t('timeline.turnRow.quietFor', { span: formatSpan(live.quietMs) })}`}
         </span>
       )}
     </button>
@@ -404,7 +407,9 @@ export const TurnRow = memo(
             />
           ),
         )}
-        {turn.interrupted && !working && <div className="tw-turn-stopped">прервано</div>}
+        {turn.interrupted && !working && (
+          <div className="tw-turn-stopped">{t('timeline.turnRow.interrupted')}</div>
+        )}
         <TurnCheckpoint tabId={tabId} sessionName={sessionName} endedAt={turn.endedAt} settled={!working} />
       </div>
     );

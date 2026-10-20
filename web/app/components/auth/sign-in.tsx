@@ -5,6 +5,7 @@ import HlMark from '@/components/agents/hl-mark';
 import { auth } from '@/runtime/endpoints';
 import { appConfig } from '@/platform/config';
 import './sign-in.css';
+import { t } from '@/lib/i18n';
 
 export default function SignIn({ needsSetup, onSignedIn }: { needsSetup: boolean; onSignedIn: () => void }) {
   const [password, setPassword] = useState('');
@@ -16,8 +17,8 @@ export default function SignIn({ needsSetup, onSignedIn }: { needsSetup: boolean
     event.preventDefault();
     setError(null);
     if (needsSetup) {
-      if (password.length < 4) return setError('Не короче четырёх символов.');
-      if (password !== confirm) return setError('Пароли не совпадают.');
+      if (password.length < 4) return setError(t('auth.signIn.passwordTooShort'));
+      if (password !== confirm) return setError(t('auth.signIn.passwordsDontMatch'));
     }
     setBusy(true);
     try {
@@ -35,14 +36,14 @@ export default function SignIn({ needsSetup, onSignedIn }: { needsSetup: boolean
     <div className="hl-signin">
       <form className="hl-signin-card" onSubmit={submit}>
         <HlMark className="hl-signin-mark" />
-        <h1>{needsSetup ? 'Настройка машины' : `Вход в ${appConfig().productName}`}</h1>
-        <p>
+        <h1>
           {needsSetup
-            ? 'Задайте пароль, который защищает терминалы и агентов этой машины.'
-            : 'Введите пароль этой машины.'}
-        </p>
+            ? t('auth.signIn.setupTitle')
+            : t('auth.signIn.signInTitle', { product: appConfig().productName })}
+        </h1>
+        <p>{needsSetup ? t('auth.signIn.setupHint') : t('auth.signIn.signInHint')}</p>
         <label>
-          <span>Пароль</span>
+          <span>{t('auth.signIn.password')}</span>
           <input
             type="password"
             name="password"
@@ -54,7 +55,7 @@ export default function SignIn({ needsSetup, onSignedIn }: { needsSetup: boolean
         </label>
         {needsSetup && (
           <label>
-            <span>Пароль ещё раз</span>
+            <span>{t('auth.signIn.passwordAgain')}</span>
             <input
               type="password"
               name="confirm"
@@ -70,7 +71,11 @@ export default function SignIn({ needsSetup, onSignedIn }: { needsSetup: boolean
           </p>
         )}
         <button type="submit" className="hl-btn" disabled={!password || busy}>
-          {busy ? 'Проверяю…' : needsSetup ? 'Сохранить и войти' : 'Войти'}
+          {busy
+            ? t('auth.signIn.checking')
+            : needsSetup
+              ? t('auth.signIn.saveAndSignIn')
+              : t('auth.signIn.signIn')}
         </button>
       </form>
     </div>

@@ -3,16 +3,11 @@ import { BUTTON_SIZE, BUTTON_VARIANT, TwButton, TwSpinner } from '@/components/a
 import type { ITimelineCommandOutput, ITimelineSlashCommand } from '@/types/timeline';
 import { useHoldTimelinePosition } from '@/components/timeline/timeline-scroll-context';
 import { isShellCommand } from '@/lib/hl-command-output';
+import { plural, t } from '@/lib/i18n';
 
 const COLLAPSED_LINES = 12;
 
-const pluralLines = (n: number): string => {
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  if (mod10 === 1 && mod100 !== 11) return `${n} строка`;
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${n} строки`;
-  return `${n} строк`;
-};
+const pluralLines = (n: number): string => plural(n, 'timeline.slashCommandItem.lines');
 
 const CommandOutput = ({ output, isError }: { output: string; isError: boolean }) => {
   const holdPosition = useHoldTimelinePosition();
@@ -44,7 +39,9 @@ const CommandOutput = ({ output, isError }: { output: string; isError: boolean }
             setExpanded((v) => !v);
           }}
         >
-          {expanded ? 'Свернуть' : `Показать всё · ${pluralLines(lines.length)}`}
+          {expanded
+            ? t('timeline.slashCommandItem.collapse')
+            : t('timeline.slashCommandItem.showAll', { lines: pluralLines(lines.length) })}
         </TwButton>
       )}
     </div>
@@ -72,17 +69,21 @@ const ShellCommandItem = ({ entry }: { entry: ITimelineSlashCommand }) => {
         <code className="tw-shell-command">{entry.args}</code>
         {state === 'running' && (
           <span className="tw-shell-status" role="status">
-            выполняется
+            {t('timeline.slashCommandItem.running')}
           </span>
         )}
-        {state === 'error' && <span className="tw-shell-status">ошибка</span>}
+        {state === 'error' && (
+          <span className="tw-shell-status">{t('timeline.slashCommandItem.failed')}</span>
+        )}
       </div>
       {entry.output !== undefined && entry.output !== '' && (
         <div className="tw-shell-out">
           <CommandOutput output={entry.output} isError={entry.isError === true} />
         </div>
       )}
-      {entry.output === '' && <div className="tw-shell-empty">Готово, без вывода</div>}
+      {entry.output === '' && (
+        <div className="tw-shell-empty">{t('timeline.slashCommandItem.doneNoOutput')}</div>
+      )}
     </div>
   );
 };
@@ -96,7 +97,7 @@ const SlashCommandItem = ({ entry }: ISlashCommandItemProps) => {
           <span className="tw-cmd-glyph" aria-hidden="true">
             /
           </span>
-          <span className="tw-cmd-caption">Вывод команды</span>
+          <span className="tw-cmd-caption">{t('timeline.slashCommandItem.commandOutput')}</span>
         </div>
         <CommandOutput output={entry.output ?? ''} isError={entry.isError ?? false} />
       </div>
@@ -119,10 +120,10 @@ const SlashCommandItem = ({ entry }: ISlashCommandItemProps) => {
         {entry.pending && (
           <span className="tw-cmd-status" role="status">
             <TwSpinner />
-            выполняется
+            {t('timeline.slashCommandItem.running')}
           </span>
         )}
-        {isError && <span className="tw-cmd-status">ошибка</span>}
+        {isError && <span className="tw-cmd-status">{t('timeline.slashCommandItem.failed')}</span>}
       </div>
       {entry.output && <CommandOutput output={entry.output} isError={isError} />}
     </div>

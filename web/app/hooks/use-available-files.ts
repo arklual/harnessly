@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { appFetch } from '@/lib/app-path';
 import type { IViewableFile } from '@/lib/hl-artifacts';
 
-/** Keeps only files the viewer can actually open, so a card never leads to «файл не найден». */
+/** Keeps only files the viewer can actually open, so a card never leads to "file not found". */
 const useAvailableFiles = (files: IViewableFile[]): IViewableFile[] => {
   const key = files.map((file) => file.path).join('\n');
   const [available, setAvailable] = useState<{ key: string; paths: Set<string> } | null>(null);

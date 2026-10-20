@@ -18,6 +18,7 @@ import Spinner from '@/components/ui/spinner';
 import { appFetch } from '@/lib/app-path';
 import { cn } from '@/lib/utils';
 import type { WorkspaceFile, WorkspaceFileEntry } from '@/types/server/workspace-files';
+import { locale, plural, t } from '@/lib/i18n';
 
 interface Listing {
   name: string;
@@ -54,7 +55,8 @@ const readStoredDraft = (session: string): { file: WorkspaceFile; draft: string 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await appFetch(url, init);
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || `Не удалось выполнить запрос (${response.status}).`);
+  if (!response.ok)
+    throw new Error(data.error || t('workspace.fileEditorDialog.requestFailed', { status: response.status }));
   return data as T;
 }
 function FileIcon({ name, className }: { name: string; className?: string }) {
@@ -160,7 +162,7 @@ export default function FileEditorDialog({ sessionName, onClose, initialPath }: 
       })
       .catch((cause) => {
         if (!controller.signal.aborted)
-          setError(cause instanceof Error ? cause.message : 'Не удалось открыть файл.');
+          setError(cause instanceof Error ? cause.message : t('workspace.fileEditorDialog.openFailed'));
       })
       .finally(() => {
         if (!controller.signal.aborted) setFileBusy(false);
@@ -207,7 +209,7 @@ export default function FileEditorDialog({ sessionName, onClose, initialPath }: 
       setDraft(normalized(next.content));
       setSaved(true);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Не удалось сохранить файл.');
+      setError(cause instanceof Error ? cause.message : t('workspace.fileEditorDialog.saveFailed'));
     } finally {
       setSaving(false);
     }
@@ -247,15 +249,15 @@ export default function FileEditorDialog({ sessionName, onClose, initialPath }: 
             <FolderCode className="size-4" />
           </span>
           <div className="min-w-0 flex-1">
-            <DialogTitle>Файлы проекта</DialogTitle>
+            <DialogTitle>{t('workspace.fileEditorDialog.title')}</DialogTitle>
             <DialogDescription className="mt-1 truncate text-xs">
-              {listing?.name || 'Рабочая папка текущего агента'}
+              {listing?.name || t('workspace.fileEditorDialog.agentFolder')}
             </DialogDescription>
           </div>
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Закрыть редактор"
+            aria-label={t('workspace.fileEditorDialog.closeEditor')}
             onClick={() => guarded(close)}
             disabled={saving || fileBusy}
           >
@@ -267,9 +269,9 @@ export default function FileEditorDialog({ sessionName, onClose, initialPath }: 
             className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-amber-50 px-4 py-3 text-xs text-amber-950 dark:bg-amber-950 dark:text-amber-100"
             role="alert"
           >
-            <span className="mr-auto">Есть несохранённые изменения. Отбросить их?</span>
+            <span className="mr-auto">{t('workspace.fileEditorDialog.discardPrompt')}</span>
             <Button size="sm" variant="outline" onClick={() => setPending(null)}>
-              Продолжить правки
+              {t('workspace.fileEditorDialog.keepEditing')}
             </Button>
             <Button
               size="sm"
@@ -280,7 +282,7 @@ export default function FileEditorDialog({ sessionName, onClose, initialPath }: 
                 action();
               }}
             >
-              Отбросить
+              {t('workspace.fileEditorDialog.discard')}
             </Button>
           </div>
         )}
@@ -291,25 +293,28 @@ export default function FileEditorDialog({ sessionName, onClose, initialPath }: 
                 size="icon-xs"
                 variant="ghost"
                 disabled={!directory || listBusy}
-                aria-label="На папку выше"
+                aria-label={t('workspace.fileEditorDialog.up')}
                 onClick={() => setDirectory(parentDirectory(directory))}
               >
                 <ArrowLeft />
               </Button>
               <span className="min-w-0 flex-1 truncate px-1 text-xs text-muted-foreground" title={directory}>
-                {directory || 'Корень проекта'}
+                {directory || t('workspace.fileEditorDialog.root')}
               </span>
               <Button
                 size="icon-xs"
                 variant="ghost"
-                aria-label="Обновить файлы"
+                aria-label={t('workspace.fileEditorDialog.refresh')}
                 disabled={listBusy}
                 onClick={() => setRefresh((n) => n + 1)}
               >
                 <RefreshCw />
               </Button>
             </div>
-            <nav className="min-h-0 flex-1 overflow-auto p-2" aria-label="Файлы проекта">
+            <nav
+              className="min-h-0 flex-1 overflow-auto p-2"
+              aria-label={t('workspace.fileEditorDialog.title')}
+            >
               {listBusy ? (
                 <div className="flex justify-center p-5">
                   <Spinner className="size-4" />
@@ -318,7 +323,7 @@ export default function FileEditorDialog({ sessionName, onClose, initialPath }: 
                 <div className="p-2 text-xs text-destructive" role="alert">
                   {listError}
                   <button className="mt-2 block underline" onClick={() => setRefresh((n) => n + 1)}>
-                    Повторить
+                    {t('workspace.fileEditorDialog.retry')}
                   </button>
                 </div>
               ) : (
@@ -350,31 +355,38 @@ export default function FileEditorDialog({ sessionName, onClose, initialPath }: 
                     </button>
                   ))}
                   {listing?.entries.length === 0 && (
-                    <p className="p-3 text-xs text-muted-foreground">В этой папке нет файлов.</p>
+                    <p className="p-3 text-xs text-muted-foreground">
+                      {t('workspace.fileEditorDialog.emptyFolder')}
+                    </p>
                   )}
                   {listing?.truncated && (
-                    <p className="p-3 text-xs text-muted-foreground">Показаны первые 2000 записей.</p>
+                    <p className="p-3 text-xs text-muted-foreground">
+                      {t('workspace.fileEditorDialog.truncated', { count: 2000 })}
+                    </p>
                   )}
                 </>
               )}
             </nav>
           </aside>
-          <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Редактор файла">
+          <section
+            className="flex min-h-0 min-w-0 flex-1 flex-col"
+            aria-label={t('workspace.fileEditorDialog.editorLabel')}
+          >
             <div className="flex h-11 shrink-0 items-center gap-2 border-b px-3">
               {file && <FileIcon name={file.path} className="size-3.5 shrink-0 text-muted-foreground" />}
               <span className="min-w-0 flex-1 truncate text-xs" title={file?.path}>
-                {file?.path || 'Выберите файл'}
+                {file?.path || t('workspace.fileEditorDialog.pickFile')}
               </span>
               {dirty && (
                 <span
-                  title="Несохранённые изменения"
+                  title={t('workspace.fileEditorDialog.unsaved')}
                   className="size-1.5 shrink-0 rounded-full bg-amber-500"
                 />
               )}
               <Button
                 variant="ghost"
                 size="icon-xs"
-                aria-label="Загрузить файл заново"
+                aria-label={t('workspace.fileEditorDialog.reload')}
                 disabled={!file || saving || fileBusy}
                 onClick={() => file && guarded(() => void openFile(file.path))}
               >
@@ -382,7 +394,11 @@ export default function FileEditorDialog({ sessionName, onClose, initialPath }: 
               </Button>
               <Button size="sm" disabled={!dirty || saving || fileBusy} onClick={() => void save()}>
                 {saving ? <Spinner className="size-3.5" /> : <Save className="size-3.5" />}
-                <span>{saving ? 'Сохраняем…' : 'Сохранить'}</span>
+                <span>
+                  {saving
+                    ? t('workspace.fileEditorDialog.savingButton')
+                    : t('workspace.fileEditorDialog.save')}
+                </span>
               </Button>
             </div>
             {error && (
@@ -408,7 +424,7 @@ export default function FileEditorDialog({ sessionName, onClose, initialPath }: 
                 </pre>
                 <textarea
                   ref={textarea}
-                  aria-label={`Содержимое ${file.path}`}
+                  aria-label={t('workspace.fileEditorDialog.contentOf', { path: file.path })}
                   value={draft}
                   disabled={saving}
                   onChange={(event) => {
@@ -432,10 +448,11 @@ export default function FileEditorDialog({ sessionName, onClose, initialPath }: 
               <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-muted-foreground">
                 <FileCode2 className="size-8 opacity-40" />
                 <p className="text-sm">
-                  Откройте файл, чтобы посмотреть
-                  <br />и отредактировать его здесь.
+                  {t('workspace.fileEditorDialog.emptyLine1')}
+                  <br />
+                  {t('workspace.fileEditorDialog.emptyLine2')}
                 </p>
-                <p className="text-xs opacity-60">Текстовые файлы до 1 МБ</p>
+                <p className="text-xs opacity-60">{t('workspace.fileEditorDialog.sizeLimit')}</p>
               </div>
             )}
             <footer
@@ -444,23 +461,25 @@ export default function FileEditorDialog({ sessionName, onClose, initialPath }: 
             >
               <span className="mr-auto flex items-center gap-1">
                 {saving ? (
-                  'Сохранение…'
+                  t('workspace.fileEditorDialog.saving')
                 ) : dirty ? (
-                  'Не сохранено'
+                  t('workspace.fileEditorDialog.notSaved')
                 ) : saved ? (
                   <>
                     <Check className="size-3" />
-                    Сохранено
+                    {t('workspace.fileEditorDialog.saved')}
                   </>
                 ) : file ? (
-                  'Все изменения сохранены'
+                  t('workspace.fileEditorDialog.allSaved')
                 ) : (
-                  'Готово'
+                  t('workspace.fileEditorDialog.ready')
                 )}
               </span>
               {file && (
                 <>
-                  <span>{lines.toLocaleString('ru-RU')} строк</span>
+                  <span>
+                    {plural(lines, 'workspace.fileEditorDialog.lines', { n: lines.toLocaleString(locale()) })}
+                  </span>
                   <span>UTF-8</span>
                 </>
               )}

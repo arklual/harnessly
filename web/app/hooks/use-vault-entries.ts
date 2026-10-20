@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { VAULT_CHANGED_EVENT, fetchVaultEntries, fetchVaultStatus } from '@/lib/hl-vault-client';
 import type { IVaultEntry, TVaultStatus } from '@/types/vault';
+import { t } from '@/lib/i18n';
 
 export type TVaultView =
   | { kind: 'loading' }
@@ -27,7 +28,10 @@ const useVaultEntries = (enabled = true) => {
         if (alive) setView({ kind: 'ready', status, entries });
       } catch (error) {
         if (alive)
-          setView({ kind: 'failed', message: error instanceof Error ? error.message : 'Сейф не ответил' });
+          setView({
+            kind: 'failed',
+            message: error instanceof Error ? error.message : t('hooks.useVaultEntries.noAnswer'),
+          });
       }
     };
     void load();

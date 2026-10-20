@@ -31,6 +31,7 @@ import {
   type IVoiceTranscript,
   type TVoiceState,
 } from '@/lib/voice-transcript';
+import { t } from '@/lib/i18n';
 
 /** Which engine actually ran, once known — for the mic button's tooltip/label. */
 export type { TVoiceEngineKind };
@@ -40,7 +41,7 @@ export interface IUseVoiceInputOptions {
   onValueChange: (value: string) => void;
   /**
    * Called with the composed text and the recording's id once the final transcript has been applied; the caller
-   * decides whether to send (the «отправлять после записи» setting, an Enter pressed mid-dictation). Takes the
+   * decides whether to send (the "send after recording" setting, an Enter pressed mid-dictation). Takes the
    * text as an argument rather than reading it back from `value`: React state updates are batched, so a caller
    * that closed over `value` at render time would still see the old string.
    */
@@ -75,7 +76,7 @@ export interface IUseVoiceInputResult {
   toggle: () => void;
 }
 
-const NO_ENGINE_MESSAGE = 'Голосовой ввод недоступен в этом браузере';
+const NO_ENGINE_MESSAGE = t('hooks.useVoiceInput.noEngine');
 
 const voiceEnvironment = (): IVoiceEngineEnvironment => ({
   local: isLocalVoiceEngineSupported(),
@@ -93,7 +94,7 @@ const FAILED_ENGINE_TTL_MS = 60_000;
 
 /**
  * Push-to-talk / toggle dictation into the composer (TCK-2313): wraps the in-tab, browser and server engines
- * behind one API. Under «Авто» an engine that turns out unavailable here (no recognition service on the machine,
+ * behind one API. Under "Auto" an engine that turns out unavailable here (no recognition service on the machine,
  * a model that cannot load, an unreachable vendor service) is skipped for a minute and the same press carries on
  * with the next one (@/lib/voice-engine-choice); the person only sees an error, with its real reason, once
  * nothing is left to try.
@@ -122,7 +123,7 @@ const useVoiceInput = ({
   const [recognitionReady, setRecognitionReady] = useState(true);
 
   const engineRef = useRef<IVoiceEngine | null>(null);
-  /** When each engine last proved unavailable, and why; «Авто» skips it for a while. */
+  /** When each engine last proved unavailable, and why; "Auto" skips it for a while. */
   const failedRef = useRef<Map<TVoiceEngineKind, { at: number; reason: string }>>(new Map());
   const pressedAtRef = useRef<number | null>(null);
   /** A stop was asked for during this recording: an engine that fails afterwards must not restart it on another engine. */
@@ -185,7 +186,7 @@ const useVoiceInput = ({
       let heard = false;
       const current = () => engine !== null && engineRef.current === engine;
 
-      /** «Авто» moves on to the next engine as long as this one has not produced any text yet. */
+      /** "Auto" moves on to the next engine as long as this one has not produced any text yet. */
       const fallBack = (message: string): boolean => {
         if (!auto || heard || stopRequestedRef.current) return false;
         failedRef.current.delete(kind);

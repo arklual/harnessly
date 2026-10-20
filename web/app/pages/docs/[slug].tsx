@@ -4,6 +4,7 @@ import { useRouter } from 'next/router';
 import DocViewer from '@/components/agents/docs/doc-viewer';
 import useBrowserTitle from '@/hooks/use-browser-title';
 import { parseVersionParam } from '@/lib/doc-versions';
+import { t } from '@/lib/i18n';
 
 /** `/docs/<slug>`: the viewer as a page of its own. The version lives in the address (`?v=<sha>`), a push opens `?thread=<id>`. */
 const DocViewerPage = () => {
@@ -11,7 +12,7 @@ const DocViewerPage = () => {
   const slug = typeof router.query.slug === 'string' ? router.query.slug : null;
   // `?focus=<id>` is accepted as the same thing as `?thread=<id>`.
   const focusQuery = router.query.thread ?? router.query.focus;
-  const [title, setTitle] = useState('Документ');
+  const [title, setTitle] = useState(t('pages.docSlug.document'));
   useBrowserTitle(title);
 
   const changeVersion = useCallback(

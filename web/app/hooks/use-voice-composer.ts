@@ -25,11 +25,11 @@ export interface IVoiceComposer {
   voice: IUseVoiceInputResult;
   /** Dictation in progress: the composer shows the recorder instead of its buttons. */
   phase: TVoicePhase | null;
-  /** Pointer down on the mic button: push-to-talk in «удерживать», a click otherwise. */
+  /** Pointer down on the mic button: push-to-talk in "hold" mode, a click otherwise. */
   pressMic: () => void;
   /** Stop recording and keep what was said. */
   finish: () => void;
-  /** Stop recording and send what was said once, whether or not «отправлять после записи» is on. */
+  /** Stop recording and send what was said once, whether or not "send after recording" is on. */
   finishAndSend: () => void;
   /** The draft of the dictation in progress; empty outside it. */
   preview: string;
@@ -44,7 +44,7 @@ interface IUseVoiceComposerOptions extends Omit<IUseVoiceInputOptions, 'onAutoSe
 
 /**
  * The composer's side of dictation (TCK-2433): what the recorder bar needs on top of `useVoiceInput` — a phase,
- * a start time, «готово» and «отмена» that work the same in both mic modes, and a push-to-talk release that
+ * a start time, "done" and "cancel" that work the same in both mic modes, and a push-to-talk release that
  * still lands when the button under the finger has been replaced by the recorder.
  */
 const useVoiceComposer = ({

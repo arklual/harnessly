@@ -12,13 +12,16 @@ import {
   readDeviceEnv,
 } from '@/lib/hl-design-link';
 import { openDesignLocation } from '@/lib/hl-open-design';
+import { t } from '@/lib/i18n';
 
 const SHARED_MS = 1_500;
-const COPIED_MESSAGE = `Ссылка скопирована — откроется у тех, кто входит в ${appHost()}`;
+const copiedMessage = (): string => t('hooks.useDesignLink.copied', { host: appHost() });
 
 /** What the button that takes a board out of the page is called: a tab where there are tabs, the whole screen where the window is all there is. */
 export const openFullLabel = (): string =>
-  chooseOpenMode(readDeviceEnv()) === OPEN_MODE.window ? 'Открыть в новой вкладке' : 'Открыть во весь экран';
+  chooseOpenMode(readDeviceEnv()) === OPEN_MODE.window
+    ? t('hooks.useDesignLink.openInNewTab')
+    : t('hooks.useDesignLink.openFullScreen');
 
 const dismissed = (error: unknown): boolean => error instanceof DOMException && error.name === 'AbortError';
 
@@ -47,9 +50,9 @@ const useDesignLink = () => {
     }
     if (await copyToClipboard(url)) {
       setShared(true);
-      toast.success(COPIED_MESSAGE);
+      toast.success(copiedMessage());
     } else {
-      toast.error('Не удалось скопировать ссылку');
+      toast.error(t('hooks.useDesignLink.copyFailed'));
     }
   }, []);
 

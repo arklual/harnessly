@@ -4,6 +4,7 @@ import { createSharedResource, type ISharedResource } from '@/lib/shared-resourc
 import { APP_BASE_PATH } from '@/lib/app-path';
 import type { IOrganizer, TOrganizerOp } from '@/lib/hl-organizer';
 import useSharedResource from '@/hooks/use-shared-resource';
+import { t } from '@/lib/i18n';
 
 /**
  * TCK-2182. The organizer of the signed-in user. A plain fetch without `?machine=` on purpose (C11):
@@ -15,22 +16,20 @@ const ORGANIZER_URL = `${APP_BASE_PATH}/api/platform/organizer`;
 const POLL = { intervalMs: 10_000, maxBackoffMs: 2 * 60_000 } as const;
 
 /** What the sidebar is told when the default machine does not answer; it says so in its own words around it. */
-export const ORGANIZER_MACHINE_DOWN =
-  'Основная машина не отвечает — закрепы и проекты поменяются, когда она вернётся.';
+export const ORGANIZER_MACHINE_DOWN = t('hooks.useHlOrganizer.machineDown');
 
 const ERROR_TEXT: Record<string, string> = {
-  'organizer-unreadable':
-    'Файл проектов и закрепов на основной машине повреждён. Его не трогаем — нужна ручная проверка.',
-  'project-not-found': 'Проект уже удалён.',
-  'project-exists': 'Проект с таким идентификатором уже есть. Обнови страницу.',
-  'invalid-op': 'Сервер не принял изменение.',
-  Forbidden: 'Сессия истекла. Обнови страницу.',
+  'organizer-unreadable': t('hooks.useHlOrganizer.unreadable'),
+  'project-not-found': t('hooks.useHlOrganizer.projectNotFound'),
+  'project-exists': t('hooks.useHlOrganizer.projectExists'),
+  'invalid-op': t('hooks.useHlOrganizer.invalidOp'),
+  Forbidden: t('hooks.useHlOrganizer.forbidden'),
 };
 
 const LIMIT_TEXT: Record<string, string> = {
-  pins: 'Не больше 20 закреплённых.',
-  projects: 'Не больше 100 проектов.',
-  assignments: 'Слишком много диалогов в проектах.',
+  pins: t('hooks.useHlOrganizer.limitPins'),
+  projects: t('hooks.useHlOrganizer.limitProjects'),
+  assignments: t('hooks.useHlOrganizer.limitAssignments'),
 };
 
 class OrganizerRequestError extends Error {
@@ -70,7 +69,8 @@ const organizerSource: ISharedResource<IOrganizer> = createSharedResource<IOrgan
     const current = organizerSource.getSnapshot().data;
     return current && current.revision > loaded.revision ? current : loaded;
   },
-  describeError: (error) => (error instanceof Error ? error.message : 'Основная машина не отвечает.'),
+  describeError: (error) =>
+    error instanceof Error ? error.message : t('hooks.useHlOrganizer.machineNoAnswer'),
   intervalMs: POLL.intervalMs,
   maxBackoffMs: POLL.maxBackoffMs,
 });
@@ -111,7 +111,10 @@ export const applyOrganizerOps = async (
     );
     return { ok: true, organizer };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : 'Не удалось сохранить.' };
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : t('hooks.useHlOrganizer.saveFailed'),
+    };
   } finally {
     usePendingStore.getState().remove(keys);
   }

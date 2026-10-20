@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { appFetch } from '@/lib/app-path';
 import type { IMemoryNote } from '@/types/server/memory-notes';
+import { t } from '@/lib/i18n';
 
 const notes = new Map<string, Promise<IMemoryNote | null>>();
 
@@ -41,7 +42,7 @@ const MemoryNoteRow = ({ name, onRead }: { name: string; onRead: (note: IMemoryN
     return (
       <div className="tw-memory-row">
         <strong>{name}</strong>
-        <p>Файла нет на этой машине — его могли удалить или переименовать.</p>
+        <p>{t('timeline.memoryCitation.fileMissing')}</p>
       </div>
     );
   return (
@@ -66,7 +67,10 @@ const MemoryCitation = ({ files, children }: { files?: string; children?: ReactN
     setViewerMounted(true);
     setReading(note);
   };
-  const label = names.length === 1 ? 'Из памяти' : `Из памяти · ${names.length}`;
+  const label =
+    names.length === 1
+      ? t('timeline.memoryCitation.fromMemory')
+      : t('timeline.memoryCitation.fromMemoryCount', { count: names.length });
   return (
     <span className="tw-memory">
       {children}

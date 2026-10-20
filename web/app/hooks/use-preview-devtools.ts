@@ -8,6 +8,7 @@ import {
 } from '@/lib/hl-preview-devtools-client';
 import { applySnapshot, emptyLog, type IDevtoolsLog } from '@/lib/hl-preview-devtools-view';
 import type { IDevtoolsSettings, IServerLog } from '@/lib/hl-preview/devtools/types';
+import { t } from '@/lib/i18n';
 
 export const DEVTOOLS_TAB = { network: 'network', console: 'console', server: 'server' } as const;
 export type TDevtoolsTab = (typeof DEVTOOLS_TAB)[keyof typeof DEVTOOLS_TAB];
@@ -90,7 +91,7 @@ export const usePreviewDevtools = ({ slot, machineId, open }: IUsePreviewDevtool
         }
       } catch (failure) {
         if (signal.aborted) return;
-        setError(message(failure, 'Не удалось получить запросы страницы'));
+        setError(message(failure, t('hooks.usePreviewDevtools.requestsFailed')));
         throw failure;
       }
       setError(null);
@@ -119,7 +120,7 @@ export const usePreviewDevtools = ({ slot, machineId, open }: IUsePreviewDevtool
       );
       return true;
     } catch (failure) {
-      setSaveError(message(failure, 'Не удалось изменить настройки'));
+      setSaveError(message(failure, t('hooks.usePreviewDevtools.settingsFailed')));
       return false;
     } finally {
       setSaving(null);
@@ -136,7 +137,7 @@ export const usePreviewDevtools = ({ slot, machineId, open }: IUsePreviewDevtool
         current.slot === slot ? { ...current, network: [], console: [] } : emptyLog(slot),
       );
     } catch (failure) {
-      setSaveError(message(failure, 'Не удалось очистить журнал'));
+      setSaveError(message(failure, t('hooks.usePreviewDevtools.clearFailed')));
     } finally {
       setClearing(false);
     }
@@ -160,7 +161,7 @@ export type TPreviewDevtools = ReturnType<typeof usePreviewDevtools>;
 interface IUseServerLogOptions {
   slot: string | null;
   machineId?: string;
-  /** The «Сервер» tab is on screen. */
+  /** The "Server" tab is on screen. */
   active: boolean;
   all: boolean;
 }
@@ -181,7 +182,7 @@ export const useServerLog = ({ slot, machineId, active, all }: IUseServerLogOpti
         setError(null);
       } catch (failure) {
         if (signal.aborted) return;
-        setError(message(failure, 'Не удалось прочитать вывод dev-сервера'));
+        setError(message(failure, t('hooks.usePreviewDevtools.serverOutputFailed')));
         throw failure;
       }
     },

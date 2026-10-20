@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import { fetchDocList } from '@/lib/doc-threads-client';
 import { isPageHidden, subscribeFrameVisibility } from '@/lib/frame-visibility';
 import type { IDocSummary } from '@/types/doc-threads';
+import { t } from '@/lib/i18n';
 
 const POLL_MS = 30_000;
 
-/** TCK-2491. Bound documents for the sidebar's «Документы» section; null while the first answer is in flight. */
+/** TCK-2491. Bound documents for the sidebar's "Documents" section; null while the first answer is in flight. */
 const useDocList = (): { docs: IDocSummary[] | null; error: string | null } => {
   const [docs, setDocs] = useState<IDocSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -26,7 +27,7 @@ const useDocList = (): { docs: IDocSummary[] | null; error: string | null } => {
           setError(null);
         }
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Не удалось загрузить документы');
+        if (!cancelled) setError(err instanceof Error ? err.message : t('hooks.useDocList.loadFailed'));
       } finally {
         if (!cancelled) timer = setTimeout(poll, POLL_MS);
       }

@@ -15,6 +15,7 @@ import {
 import { conversationUrl } from '@/lib/hl-conversation-url';
 import type { IGitLabMr } from '@/types/server/hl-gitlab';
 import useTranscriptSearch, { type ITranscriptSearchHit } from '@/hooks/use-transcript-search';
+import { t } from '@/lib/i18n';
 
 const DEBOUNCE_MS = 200;
 const TASK_KEY_RE = /^[A-Za-z][A-Za-z0-9]{0,9}-\d{1,7}$/;
@@ -173,7 +174,7 @@ const useContextPicker = ({
     q.length >= SEARCH_MIN_LENGTH
       ? search.hits.slice(0, GROUP_LIMIT).map((hit) => ({
           value: `conv-hit:${hit.fileId}:${hit.byteOffset}`,
-          label: hit.aiTitle || hit.path.split('/').pop() || 'Разговор',
+          label: hit.aiTitle || hit.path.split('/').pop() || t('hooks.useContextPicker.conversation'),
           description: stripSnippetMarkers(hit.snippet),
           icon: <MessageSquare size={14} />,
         }))
@@ -213,10 +214,10 @@ const useContextPicker = ({
   }));
 
   const groups: { label: string; items: ITwOption[] }[] = [
-    { label: 'Разговоры', items: conversationItems },
-    { label: 'Задачи', items: taskItems },
+    { label: t('hooks.useContextPicker.conversations'), items: conversationItems },
+    { label: t('hooks.useContextPicker.tasks'), items: taskItems },
     { label: 'MR', items: mrItems },
-    { label: 'Файлы', items: fileItems },
+    { label: t('hooks.useContextPicker.files'), items: fileItems },
   ];
   const options: ITwOption[] | null = open
     ? groups.flatMap((group) =>
@@ -288,7 +289,7 @@ const buildChip = (
   if (kind === 'conv-hit') {
     const hit = ctx.search.hits.find((h) => `${h.fileId}:${h.byteOffset}` === rest);
     if (!hit) return null;
-    const title = hit.aiTitle || hit.path.split('/').pop() || 'Разговор';
+    const title = hit.aiTitle || hit.path.split('/').pop() || t('hooks.useContextPicker.conversation');
     const matched = ctx.conversationList.find(
       (c) => c.machineId === hit.machineId && c.jsonlPath === hit.path,
     );

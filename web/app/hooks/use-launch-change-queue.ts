@@ -21,6 +21,7 @@ import {
   type TLaunchQueue,
 } from '@/lib/launch-change-queue';
 import type { TCliState } from '@/types/timeline';
+import { t } from '@/lib/i18n';
 
 interface ILaunchChangeStore {
   queue: TLaunchQueue;
@@ -97,12 +98,14 @@ const applyLaunchChange = async (
   if (response?.ok && (change.kind === 'model' || body?.outcome === 'sent' || body?.outcome === 'confirmed'))
     return 'applied';
   if (response?.status === 409 && (body?.code === 'busy' || body?.error === 'busy')) return 'busy';
-  if (response?.ok) toast.error('Claude не принял смену глубины — проверьте терминал');
+  if (response?.ok) toast.error(t('hooks.useLaunchChangeQueue.effortRejected'));
   else
     toast.error(
       body?.message ??
         body?.error ??
-        (response ? 'Агент не принял переключение' : 'Машина не ответила — ничего не поменялось'),
+        (response
+          ? t('hooks.useLaunchChangeQueue.rejected')
+          : t('hooks.useLaunchChangeQueue.machineNoAnswer')),
     );
   return 'failed';
 };
@@ -125,7 +128,7 @@ const send = async (session: string, change: ILaunchChange) => {
   try {
     result = await applyLaunchChange(session, change);
   } catch {
-    toast.error('Не получилось переключить — ничего не поменялось');
+    toast.error(t('hooks.useLaunchChangeQueue.failed'));
   } finally {
     const store = useLaunchChangeStore.getState();
     if (result === 'busy') store.requeue(session, change.kind, change.value);
