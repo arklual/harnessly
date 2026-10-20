@@ -1,6 +1,7 @@
 import './terminal.css';
 import { Button } from '@/components/ui/button';
 import Spinner from '@/components/ui/spinner';
+import { t } from '@/lib/i18n';
 import { useTheme } from '@/platform/theme';
 import { FitAddon } from '@xterm/addon-fit';
 import { type ITheme, Terminal } from '@xterm/xterm';
@@ -135,12 +136,12 @@ export function TerminalView({ session, focus, className, onRestart }: TerminalV
       <div ref={host} className="terminal__screen" />
       {state === 'connecting' && (
         <div className="terminal__overlay terminal__overlay--soft">
-          <Spinner /> Подключаюсь…
+          <Spinner /> {t('workspace.terminalView.connecting')}
         </div>
       )}
       {state === 'ended' && (
         <div className="terminal__overlay">
-          <span>Сессия завершилась.</span>
+          <span>{t('workspace.terminalView.ended')}</span>
           <Button
             size="sm"
             onClick={async () => {
@@ -148,7 +149,7 @@ export function TerminalView({ session, focus, className, onRestart }: TerminalV
               setGeneration((g) => g + 1);
             }}
           >
-            {onRestart ? 'Запустить снова' : 'Переподключиться'}
+            {onRestart ? t('workspace.terminalView.restart') : t('workspace.terminalView.reconnect')}
           </Button>
         </div>
       )}

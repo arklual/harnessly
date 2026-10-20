@@ -5,7 +5,7 @@ import { WHISPER_LANGUAGE, WHISPER_SAMPLE_RATE, cleanWhisperText } from '@/lib/v
 import type { TVoiceLang } from '@/lib/voice-settings';
 
 /**
- * In-tab Whisper (TCK-2313): the model runs in this worker on WebGPU where the GPU supports fp16, otherwise on
+ * In-tab Whisper: the model runs in this worker on WebGPU where the GPU supports fp16, otherwise on
  * WASM; audio never leaves the browser. Files come from our own /api/voice/assets and are kept in the browser's
  * Cache API after the first download.
  */
@@ -97,7 +97,7 @@ const load = (assetsBase: string): Promise<AutomaticSpeechRecognitionPipeline> =
     loading = null;
     post({
       type: 'error',
-      message: `Не удалось загрузить модель распознавания: ${err instanceof Error ? err.message : String(err)}`,
+      message: err instanceof Error ? err.message : String(err),
     });
   });
   return loading;
@@ -128,7 +128,7 @@ ctx.onmessage = async (event: MessageEvent<TWhisperWorkerRequest>) => {
     post({
       type: 'error',
       id: msg.id,
-      message: `Ошибка распознавания: ${err instanceof Error ? err.message : String(err)}`,
+      message: err instanceof Error ? err.message : String(err),
     });
   }
 };

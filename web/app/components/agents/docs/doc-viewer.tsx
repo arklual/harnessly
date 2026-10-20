@@ -231,7 +231,7 @@ export interface IDocViewerProps {
   onTitle?: (title: string) => void;
   /** «To conversations» of the page; a document inside the right panel has nowhere to go back to. */
   onBack?: () => void;
-  /** Inside the right panel (TCK-2666): the panel's tab names the document, so the bar is one slim row and the comments open over the document instead of beside it. */
+  /** Inside the right panel: the panel's tab names the document, so the bar is one slim row and the comments open over the document instead of beside it. */
   embedded?: boolean;
   /** False while the viewer is behind another tab of the panel: it keeps what it has and asks for nothing. */
   visible?: boolean;
@@ -844,6 +844,7 @@ const DocViewer = ({
                     <div
                       key={thread.id}
                       className={cx('td-row-wrap', i === placed.length && lost.length > 0 && 'starts-lost')}
+                      data-lost-label={t('docs.docViewer.lostPlace')}
                     >
                       <button
                         type="button"

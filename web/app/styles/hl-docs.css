@@ -1,4 +1,4 @@
-/* TCK-2491: document and board viewer with FigJam-style comments, and the sidebar's «Документы». */
+/* Document and board viewer with FigJam-style comments, and the sidebar's "Documents". */
 
 :root,
 [data-theme='light'] {
@@ -1066,7 +1066,7 @@
   border-bottom: 1px solid var(--td-line);
 }
 .td-row-wrap.starts-lost::before {
-  content: 'Потеряли место в документе';
+  content: attr(data-lost-label);
   display: block;
   padding: 14px 16px 6px;
   color: var(--td-muted);
@@ -1197,7 +1197,7 @@
   }
 }
 
-/* TCK-2666. Inside a tab of the right panel: the tab names the document, the viewer fills it, and the comments and the
+/* Inside a tab of the right panel: the tab names the document, the viewer fills it, and the comments and the
    diff come up over the document, as on a phone, because the tab is as narrow as one. */
 .td-app[data-embedded] {
   position: relative;

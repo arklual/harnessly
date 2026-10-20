@@ -2,7 +2,7 @@
 import { createMuxHub, type IMuxHub } from '@/lib/mux-hub';
 
 /**
- * TCK-3049. One mux socket for every tab of the browser: tabs open their channels through this shared worker, so ten
+ * One mux socket for every tab of the browser: tabs open their channels through this shared worker, so ten
  * tabs cost one WebSocket and none of the six HTTP/1.1 connections the host allows.
  */
 

@@ -1,4 +1,5 @@
 import { prefixAppPath } from '@/lib/app-path';
+import { t } from '@/lib/i18n';
 import { openMicrophone, type IVoiceEngine, type IVoiceEngineHandlers } from '@/lib/voice-engine';
 import type { TVoiceLang } from '@/lib/voice-settings';
 import {
@@ -12,7 +13,7 @@ import {
 import type { TWhisperWorkerRequest, TWhisperWorkerResponse } from '@/workers/voice-whisper.worker';
 
 /**
- * In-tab Whisper engine (TCK-2313): the microphone is read with Web Audio and recognized by a Web Worker in this
+ * In-tab Whisper engine: the microphone is read with Web Audio and recognized by a Web Worker in this
  * tab, so audio goes neither to our server nor to a browser vendor. One worker (and one loaded model) is shared
  * by every composer on the page.
  */
@@ -118,7 +119,13 @@ export const createLocalVoiceEngine = (
         pending.delete(message.id!);
       }
       // A model that cannot load here is the engine being unavailable; «Auto» moves on to the next one.
-      if (active) handlers.onError(message.message, loading);
+      if (active) {
+        const reason = message.message;
+        handlers.onError(
+          t(loading ? 'lib.voiceEngineLocal.loadFailed' : 'lib.voiceEngineLocal.recognizeFailed', { reason }),
+          loading,
+        );
+      }
       finish();
     }
   };
