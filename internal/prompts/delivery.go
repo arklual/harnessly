@@ -29,6 +29,12 @@ type DeliveryDriver interface {
 	Sleep(d time.Duration)
 }
 
+// QuestionCloser is a driver that can close the agent's question dialog by «Chat about this»: a message typed while
+// the agent asks a question is the person's answer in words, not something to hold behind the dialog.
+type QuestionCloser interface {
+	ChatAboutQuestion() bool
+}
+
 // LineTyper is a driver that can type a short line with its Enter right behind it, skipping a paste's settle.
 type LineTyper interface {
 	TypeLine(text string) error
@@ -55,6 +61,17 @@ func Deliver(item Item, d DeliveryDriver, reg *Registry, steer bool, target stri
 	if styled, ok := d.Capture(); ok {
 		st := screen.Read(styled)
 		view, plain = deliveryScreen(st), st.Plain
+	}
+	// The agent asks a question (its dialog, not a permission prompt) and the person wrote instead of picking: the
+	// dialog is closed by «Chat about this» and the message goes in as the reply.
+	if view != nil && view.Menu && !blank(item.Text) && screen.IsQuestionOnScreen(plain) {
+		if closer, ok := d.(QuestionCloser); ok && closer.ChatAboutQuestion() {
+			view, plain = nil, ""
+			if styled, ok := d.Capture(); ok {
+				st := screen.Read(styled)
+				view, plain = deliveryScreen(st), st.Plain
+			}
+		}
 	}
 	submitter, submits := d.(Submitter)
 	// An earlier try may have left this message's pictures in the box ([Image #1]) before the agent confirmed them, or

@@ -272,7 +272,8 @@ func (s *Service) deliverHead(tabID string) {
 	// is plainly there: a program other than a bare shell runs in the pane's foreground (fail-closed: tmux not saying
 	// counts as no), and the screen then decides — a prompt box with no spinner, no menu and an empty input takes the
 	// message. A shell never gets it: its prompt may look like the agent's and the text would run as a command.
-	ready := MayDeliverQueue(tab.CliState, false) || (tab.CliState == StateUnknown && s.agentInForeground(tab.Session))
+	ready := MayDeliverQueue(tab.CliState, false) || (tab.CliState == StateUnknown && s.agentInForeground(tab.Session)) ||
+		(tab.CliState == StateNeedsInput && s.questionOnScreen(tab.Session))
 	outcome := s.Pump(tabID, ready, s.deliveryDriver(tab))
 	switch outcome {
 	case PumpSent:
@@ -559,6 +560,17 @@ func (s *Service) RunCommand(in RunInput) RunResult {
 		s.cfg.Events.CommandsReloaded(in.Provider)
 	}
 	return r
+}
+
+// questionOnScreen: the agent waits on its AskUserQuestion dialog (not a permission prompt): a message for it is the
+// person's answer in words, delivered through «Chat about this».
+func (s *Service) questionOnScreen(session string) bool {
+	plain, ok := s.cfg.Panes.Capture(session)
+	if !ok {
+		return false
+	}
+	present, _ := screen.ChatAboutRow(plain)
+	return present
 }
 
 // agentInForeground: a program other than a bare shell runs in the foreground of the session's pane; false when tmux

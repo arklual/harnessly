@@ -99,3 +99,72 @@ func TestAnAgentOfUnknownStateTakesTheQueueWhenItsScreenIsReady(t *testing.T) {
 		}
 	}
 }
+
+// questionScreen is Claude's AskUserQuestion dialog with three options, the cursor on row `at` (3 = «Type something.»,
+// 4 = «Chat about this»).
+func questionScreen(at int) string {
+	rows := []string{"1. Red", "2. Green", "3. Blue", "4. Type something."}
+	s := "☐ Color\nPick a color\n"
+	for i, r := range rows {
+		mark := "  "
+		if i == at {
+			mark = "❯ "
+		}
+		s += mark + r + "\n"
+	}
+	chat := "  5. Chat about this"
+	if at == 4 {
+		chat = "❯ 5. Chat about this"
+	}
+	return s + "────────\n" + chat + "\nEnter to select · ↑/↓ to navigate · Esc to cancel\n"
+}
+
+// A message written while the agent asks a question is the person's answer in words: the dialog is closed by «Chat
+// about this» (the cursor walked to it) and the message goes in, instead of waiting behind the dialog for ever.
+func TestAMessageWrittenDuringAQuestionClosesItAndGoesIn(t *testing.T) {
+	r := newRig(t, questionScreen(0), Tab{CliState: StateNeedsInput})
+	idle := tui(t, "claude-idle-placeholder.ansi.txt")
+	at := 0
+	r.panes.mu.Lock()
+	r.panes.onSend = func(call string) {
+		switch {
+		case call == "keys:Down" && at < 4:
+			at++
+			r.panes.setScreen(questionScreen(at))
+		case call == "keys:Enter" && at == 4:
+			at = -1
+			r.panes.setScreen(idle)
+		}
+	}
+	r.panes.mu.Unlock()
+	it, _ := r.svc.Queue().Add("tab-1", "иконки надо", nil)
+	r.svc.TakeNewPrompt("tab-1", it.ID)
+	r.clock.Advance(0)
+	want := []string{"keys:Down", "keys:Down", "keys:Down", "keys:Down", "keys:Enter", "line:иконки надо"}
+	if got := r.panes.sent(); !reflect.DeepEqual(got, want) || len(queueTexts(r, "tab-1")) != 0 {
+		t.Fatalf("sent %v, queue %v", got, queueTexts(r, "tab-1"))
+	}
+}
+
+// «Обсудить в чате» on the question card: the same walk, nothing typed.
+func TestChatAboutThisFromTheCard(t *testing.T) {
+	r := newRig(t, questionScreen(2), Tab{CliState: StateNeedsInput})
+	at := 2
+	r.panes.mu.Lock()
+	r.panes.onSend = func(call string) {
+		if call == "keys:Down" && at < 4 {
+			at++
+			r.panes.setScreen(questionScreen(at))
+		}
+		if call == "keys:Enter" && at == 4 {
+			r.panes.setScreen(tui(t, "claude-idle-placeholder.ansi.txt"))
+		}
+	}
+	r.panes.mu.Unlock()
+	if res := r.svc.AnswerQuestion([]byte(`{"session":"` + testSession + `","chat":true}`)); res.Status != 200 {
+		t.Fatalf("answer: %+v", res)
+	}
+	if got := r.panes.sent(); !reflect.DeepEqual(got, []string{"keys:Down", "keys:Down", "keys:Enter"}) {
+		t.Fatalf("sent %v", got)
+	}
+}
