@@ -1,5 +1,5 @@
 import { appConfig } from '@/platform/config';
-import { artifactsHost, boardsHost } from '@/lib/site';
+import { boardsOrigin, isArtifactsUrl, isBoardsUrl } from '@/lib/site';
 
 /** `/a/<slug>` is a document of the documents service, `/b/<slug>` a board of the boards service; `/b/api` is not a board. */
 const DOC_PATH = /^\/a\/([\w-]+)\/?$/;
@@ -25,11 +25,15 @@ const readerHosts = (): string[] => {
 /** The slug of a document or a board, from its portal address or from the reader's address on the platform. */
 export const docSlugOf = (url: string): string | null => {
   try {
-    const { protocol, hostname, pathname } = new URL(url);
-    if (protocol !== 'https:') return null;
-    if (hostname === artifactsHost()) return pathname.match(DOC_PATH)?.[1] ?? null;
-    if (hostname === boardsHost()) return pathname.match(BOARD_SLUG_PATH)?.[1] ?? null;
-    return readerHosts().includes(hostname) ? (pathname.match(readerPath())?.[1] ?? null) : null;
+    const parsed = new URL(url);
+    const { protocol, hostname, pathname } = parsed;
+    if (protocol !== 'https:' && protocol !== 'http:') return null;
+    if (isArtifactsUrl(parsed) && DOC_PATH.test(pathname)) return pathname.match(DOC_PATH)?.[1] ?? null;
+    if (isBoardsUrl(parsed) && BOARD_SLUG_PATH.test(pathname))
+      return pathname.match(BOARD_SLUG_PATH)?.[1] ?? null;
+    return protocol === 'https:' && readerHosts().includes(hostname)
+      ? (pathname.match(readerPath())?.[1] ?? null)
+      : null;
   } catch {
     return null;
   }
@@ -63,16 +67,17 @@ const BOARD_KEY = /^[\w-]{1,64}$/;
  */
 export const boardFrameUrlOf = (url: string): string | null => {
   try {
-    const { protocol, hostname, pathname, searchParams } = new URL(url);
-    const host = boardsHost();
-    if (protocol !== 'https:' || !host || hostname !== host) return null;
+    const parsed = new URL(url);
+    const { pathname, searchParams } = parsed;
+    const origin = boardsOrigin();
+    if (!origin || !isBoardsUrl(parsed)) return null;
     const slug = pathname.match(BOARD_PATH)?.[1];
     const key = searchParams.get('k');
     if (!slug || !key || !BOARD_KEY.test(key)) return null;
     // `at` is a snapshot of the board, read-only (boards 0.12.0): without it the board as it is now would open in
     // its place. An id the board does not know shows the current scene there too, so a malformed one is dropped.
     const at = searchParams.get('at');
-    return `https://${host}/b/${slug}?k=${key}${at && BOARD_KEY.test(at) ? `&at=${at}` : ''}`;
+    return `${origin}/b/${slug}?k=${key}${at && BOARD_KEY.test(at) ? `&at=${at}` : ''}`;
   } catch {
     return null;
   }

@@ -30,10 +30,24 @@ export const gitlabHosts = (): string[] => appConfig().gitlabHosts;
 /** The documents service (ly-solutions/artifacts) and the boards service (ly-solutions/boards). */
 export const artifactsHost = (): string | null => hostOf(appConfig().artifactsUrl);
 export const boardsHost = (): string | null => hostOf(appConfig().boardsUrl);
-export const boardsOrigin = (): string | null => {
-  const url = appConfig().boardsUrl;
-  return url ? new URL(url).origin : null;
+const originOf = (url: string | null): string | null => {
+  if (!url) return null;
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
 };
+export const artifactsOrigin = (): string | null => originOf(appConfig().artifactsUrl);
+export const boardsOrigin = (): string | null => originOf(appConfig().boardsUrl);
+
+/**
+ * Whether an address is on the documents service / the boards service, by origin: the scheme and the port count,
+ * so a workspace on http://localhost with the two services on other ports (the compose file) works as well as one
+ * with a host each.
+ */
+export const isArtifactsUrl = (url: URL): boolean => url.origin === artifactsOrigin();
+export const isBoardsUrl = (url: URL): boolean => url.origin === boardsOrigin();
 
 /** This page's host, as people know it ("open it on …"). */
 export const appHost = (): string =>

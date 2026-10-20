@@ -181,6 +181,7 @@ const BoardTab = ({ url, title, onTitle }: IBoardTabProps) => {
           {src && (
             <iframe
               className="td-board"
+              data-testid="board-frame"
               src={src}
               title={shown}
               allow="clipboard-read; clipboard-write; fullscreen"
@@ -578,6 +579,7 @@ const ConversationPane = ({
     <section
       ref={paneRef}
       className="tw-rpane"
+      data-testid="right-pane"
       data-maximised={maximised || undefined}
       aria-label={t('pane.conversationPane.panel')}
     >
@@ -667,6 +669,7 @@ const ConversationPane = ({
           <button
             type="button"
             className="tw-icon-button"
+            data-testid="right-pane-hide"
             aria-label={t('pane.conversationPane.hide')}
             title={t('pane.conversationPane.hideHint')}
             onClick={onHide}

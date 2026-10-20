@@ -1,4 +1,11 @@
-import { artifactsHost, boardsHost, githubKeyOf, githubRefOf, gitlabHosts, isTrackerHost } from '@/lib/site';
+import {
+  githubKeyOf,
+  githubRefOf,
+  gitlabHosts,
+  isArtifactsUrl,
+  isBoardsUrl,
+  isTrackerHost,
+} from '@/lib/site';
 import { appConfig } from '@/platform/config';
 import { isDocReaderUrl } from '@/lib/hl-doc-path';
 import { t } from '@/lib/i18n';
@@ -54,9 +61,9 @@ export const presentLink = (href: string): IPresentedLink => {
     }
     return { kind: 'gitlab', label: detail, detail };
   }
-  if (host === boardsHost() && BOARD_PATH.test(url.pathname))
+  if (isBoardsUrl(url) && BOARD_PATH.test(url.pathname))
     return { kind: 'artifact', label: t('lib.presentedLink.board'), detail, board: true };
-  if (host === artifactsHost())
+  if (isArtifactsUrl(url))
     return {
       kind: ARTIFACT_PATH.test(url.pathname) ? 'artifact' : 'web',
       label: t('lib.presentedLink.document'),

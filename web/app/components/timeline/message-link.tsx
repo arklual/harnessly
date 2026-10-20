@@ -107,6 +107,7 @@ const MessageLink = ({ href = '', children }: AnchorHTMLAttributes<HTMLAnchorEle
     <a
       href={href}
       className={cn('message-link', `message-link-${link.kind}`)}
+      data-testid={link.kind === 'artifact' ? (link.board ? 'board-chip' : 'document-chip') : undefined}
       target="_blank"
       rel="noopener noreferrer"
       title={link.detail}

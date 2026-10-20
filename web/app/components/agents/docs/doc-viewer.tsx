@@ -662,13 +662,15 @@ const DocViewer = ({
               />
             ) : (
               <>
+                {/* No sandbox attribute: the runtime redirects to the catalog's read link, which sandboxes the document
+                    itself; a sandboxed parent gives that page an opaque origin and its document frame is refused. */}
                 <iframe
                   key={contentVersion ?? 'current'}
                   ref={iframeRef}
                   src={docContentSrc(slug, contentVersion)}
-                  sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-downloads"
                   allow="fullscreen"
                   className="td-frame"
+                  data-testid="document-frame"
                   title={detail ? detail.doc.title : t('docs.docViewer.document')}
                   onLoad={() => {
                     frameReadyRef.current = true;
