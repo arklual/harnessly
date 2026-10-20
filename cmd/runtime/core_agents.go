@@ -73,6 +73,8 @@ type coreAgentsConfig struct {
 	// environment of its commands.
 	SkillsPluginDir string
 	PassServiceEnv  bool
+	// CodexContainerSandbox: RUNTIME_CODEX_SANDBOX=container, Codex runs without its own sandbox (the container is one).
+	CodexContainerSandbox bool
 }
 
 // skipPermissions: the runtime config's dangerouslySkipPermissions, read at every launch as the old runtime did.
@@ -120,12 +122,13 @@ func newCoreAgents(c coreAgentsConfig) *coreAgents {
 		codexLauncher:  filepath.Join(c.DataDir, "codex-launcher.js"),
 		launcherScript: launcherScriptConfig(c),
 		codexArgs: codex.LaunchConfig{
-			Hooks:           &codex.HookConfig{Script: filepath.Join(c.DataDir, "codex-hook.sh"), UserConfig: filepath.Join(c.Home, ".codex", "config.toml")},
-			MCP:             codexMCP(c),
-			WorkspacePrompt: func(ws string) string { return filepath.Join(c.DataDir, "workspaces", ws, "codex-prompt.md") },
-			SkipPermissions: skipPermissions(c.ConfigFile),
-			PassServiceEnv:  c.PassServiceEnv,
-			ShellEnvExclude: []string{c.MCP.TokenEnv},
+			Hooks:            &codex.HookConfig{Script: filepath.Join(c.DataDir, "codex-hook.sh"), UserConfig: filepath.Join(c.Home, ".codex", "config.toml")},
+			MCP:              codexMCP(c),
+			WorkspacePrompt:  func(ws string) string { return filepath.Join(c.DataDir, "workspaces", ws, "codex-prompt.md") },
+			SkipPermissions:  skipPermissions(c.ConfigFile),
+			PassServiceEnv:   c.PassServiceEnv,
+			ContainerSandbox: c.CodexContainerSandbox,
+			ShellEnvExclude:  []string{c.MCP.TokenEnv},
 		},
 		old:    c.Old,
 		oldAPI: c.OldAPI,

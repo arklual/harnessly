@@ -103,3 +103,20 @@ func TestCodexLineWithoutALauncherSaysWhy(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+// RUNTIME_CODEX_SANDBOX=container (the Docker image's default) starts Codex without its own sandbox.
+func TestCodexArgsFollowTheSandboxSetting(t *testing.T) {
+	root := t.TempDir()
+	bareEnv(t, root)
+	for _, container := range []bool{false, true} {
+		a := newCoreAgents(coreAgentsConfig{DataDir: filepath.Join(root, "data"), Home: root, ConfigFile: filepath.Join(root, "config.json"), Port: 8022,
+			CodexContainerSandbox: container})
+		args, err := a.CodexArgs("", "", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if has := strings.Contains(strings.Join(args, " "), `sandbox_mode="danger-full-access" -c approval_policy="never"`); has != container {
+			t.Errorf("container=%v: %q", container, args)
+		}
+	}
+}

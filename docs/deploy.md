@@ -42,7 +42,8 @@ panel shows which tools the runtime found.
 
 Codex conversations start through a small Node.js script the runtime writes into its data folder, so `node` (20 or
 newer) must be on the account's `PATH`. The `with-agents` image has it, as does anything that installed Codex from npm;
-with a standalone Codex binary and no Node.js, install Node.js too. Claude Code needs nothing besides itself. Neither
+with a standalone Codex binary and no Node.js, install Node.js too. In the Docker image Codex runs without its own sandbox, which cannot start in a container (`RUNTIME_CODEX_SANDBOX`,
+[integrations](integrations.md#agent-skills)). Claude Code needs nothing besides itself. Neither
 needs any environment variable besides the ones above: the runtime picks the data folder, the launcher's location and
 the variable that carries the token to Codex's MCP server on its own (`RUNTIME_SCRIPT_DATA_DIRS`,
 `RUNTIME_MCP_TOKEN_ENV` and `RUNTIME_MCP_SERVER` in [configuration](configuration.md) only rename them).

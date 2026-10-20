@@ -64,6 +64,10 @@ func RuntimeLaunchArgs(l *agents.Launch) ([]string, error) {
 	return args, nil
 }
 
+// ContainerSandboxArgs let Codex run commands without its own sandbox, which needs user namespaces a container does not
+// give; the container is the boundary.
+var ContainerSandboxArgs = []string{"-c", `sandbox_mode="danger-full-access"`, "-c", `approval_policy="never"`}
+
 // LaunchConfig is what a Codex launch is built from; the deployment fills it.
 type LaunchConfig struct {
 	// LauncherScript is where the launcher script lives (written by EnsureLauncher), LauncherContent its text.
@@ -76,6 +80,9 @@ type LaunchConfig struct {
 	WorkspacePrompt func(workspaceID string) string
 	// SkipPermissions adds --yolo when it says so.
 	SkipPermissions func() bool
+	// ContainerSandbox: the runtime runs in a container that is the sandbox, where Codex's own (bubblewrap) cannot start.
+	// Codex then runs with sandbox_mode "danger-full-access" and approval_policy "never" instead.
+	ContainerSandbox bool
 	// PassServiceEnv lets the commands Codex runs see the variables the workspace's services need (BOARDS_TOKEN,
 	// ARTIFACTS_TOKEN): by default Codex drops every variable whose name has KEY, SECRET or TOKEN in it. ShellEnvExclude
 	// are variables that still stay out (the runtime's own CLI token).
@@ -117,6 +124,8 @@ func (c LaunchConfig) RuntimeArgs(workspaceID, resumeID string, launch *agents.L
 	args = append(args, c.shellEnvArgs()...)
 	if c.SkipPermissions != nil && c.SkipPermissions() {
 		args = append(args, "--yolo")
+	} else if c.ContainerSandbox {
+		args = append(args, ContainerSandboxArgs...)
 	}
 	launchArgs, err := RuntimeLaunchArgs(launch)
 	if err != nil {

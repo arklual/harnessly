@@ -90,6 +90,7 @@ it stays with the previous runtime.
 | `RUNTIME_SIDE_CHAT_CONFIG` | the machine's runtime config naming the Claude binary (`claude_binary`) and login folder (`auth_directory`) a side chat runs (unset: `claude`, the default login) |
 | `RUNTIME_MCP_SERVER`, `RUNTIME_MCP_PATH`, `RUNTIME_MCP_TOKEN_ENV` | the runtime's MCP server as Codex is told about it: its name, its route (default `/api/cli/preview/mcp`, on the gate's port) and the variable the Codex launcher puts the CLI token in (the server is called `harnessly` and the variable `HARNESSLY_CLI_TOKEN` unless set) |
 | `RUNTIME_SCRIPT_DATA_DIRS` | data folders the Codex launcher looks for the runtime in, home-relative or absolute, comma-separated; default the runtime's own data folder (`.harnessly`). A standalone runtime writes the launcher itself with the defaults, so Codex needs neither this nor `RUNTIME_MCP_TOKEN_ENV`; in front of a previous runtime, with both set, the core writes a missing launcher |
+| `RUNTIME_CODEX_SANDBOX` | `container`: start Codex with `sandbox_mode="danger-full-access"` and `approval_policy="never"` because the container is the sandbox (Codex's own cannot start without user namespaces); `codex` (default; `container` in the Docker image): leave them to Codex ([integrations](integrations.md#agent-skills)) |
 | `RUNTIME_CODEXBAR_BIN` | the codexbar binary the core polls for Claude's usage limits (unset: none) |
 | `CLAUDE_CONFIG_DIR`, `CODEX_HOME` | the agent CLIs' own folders, `~/.claude` and `~/.codex` by default |
 

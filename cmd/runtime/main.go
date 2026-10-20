@@ -181,7 +181,8 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 			Old: old, OldAPI: env("RUNTIME_OLD_INTERNAL_API", "/api/internal"),
 			Port: listenPort(cfg.Listen), MCP: codex.MCP{Server: env("RUNTIME_MCP_SERVER", "harnessly"), TokenEnv: tokenEnv},
 			MCPPath: env("RUNTIME_MCP_PATH", "/api/cli/preview/mcp"), ScriptDataDirs: scriptDirs,
-			TokenHeaders: old.TokenHeaders, SkillsPluginDir: skillsPluginDir(cfg.DataDir), PassServiceEnv: integ.Enabled()}),
+			TokenHeaders: old.TokenHeaders, SkillsPluginDir: skillsPluginDir(cfg.DataDir), PassServiceEnv: integ.Enabled(),
+			CodexContainerSandbox: env("RUNTIME_CODEX_SANDBOX", "codex") == "container"}),
 		Launch:     launchConfigFromEnv(home, cfg.DataDir),
 		Timeline:   timelineConfigFromEnv(cfg.DataDir),
 		Standalone: cfg.Standalone()})
