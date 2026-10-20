@@ -5,7 +5,7 @@ export type TMessageDeliveryState = 'sending' | 'queued' | 'taken' | 'read' | 'f
 export const READ_SHOWN_MS = 2000;
 export const DELIVERY_FAILED_AFTER_MS = 60_000;
 /**
- * TCK-3049. The runtime typed the text and pressed Enter, but neither Claude's hook nor the transcript followed: past
+ * The runtime typed the text and pressed Enter, but neither Claude's hook nor the transcript followed: past
  * this the row says it may not have gone in. Claude's own hook settles it for good, the transcript only lags behind it.
  */
 export const TAKEN_UNCONFIRMED_AFTER_MS = 15_000;
@@ -13,7 +13,7 @@ export const TAKEN_UNCONFIRMED_AFTER_MS = 15_000;
 /**
  * Where a message the person sent stands. A queued message may wait for the whole turn, so only one that is
  * neither queued nor taken by the transcript for a long time counts as lost. A launch prompt shows no state.
- * TCK-3049: the agent having it (the runtime typed it in, or Claude's hook fired) shows as delivered at once,
+ * The agent having it (the runtime typed it in, or Claude's hook fired) shows as delivered at once,
  * without waiting about a second more for the transcript to record it.
  */
 export const messageDeliveryState = (entry: ITimelineUserMessage, now: number): TMessageDeliveryState => {

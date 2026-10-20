@@ -113,7 +113,7 @@ const SummaryContent = ({ mode, tab, chatId, onDone, onViewFile }: ISummaryConte
     }),
     ...made.map((file) => {
       const name = file.path.split('/').at(-1) ?? file.path;
-      // A click on a file is the window, as on a file card; the tab of the panel is the second way in (TCK-2668).
+      // A click on a file is the window, as on a file card; the tab of the panel is the second way in.
       return {
         key: file.path,
         icon: <FileText />,
@@ -215,7 +215,7 @@ interface IPaneSummaryProps extends Omit<ISummaryContentProps, 'onDone' | 'onVie
   anchorRef: RefObject<HTMLElement | null>;
 }
 
-/** TCK-2657. Codex's summary of a conversation from the header button: outputs, side chats and sources; a row opens its tab. */
+/** Codex's summary of a conversation from the header button: outputs, side chats and sources; a row opens its tab. */
 const PaneSummary = ({ open, onClose, anchorRef, ...conversation }: IPaneSummaryProps) => {
   // The window outlives the popover it was opened from, so it is kept here with the files it pages through.
   const [viewing, setViewing] = useState<{ file: IViewableFile; files: IViewableFile[] } | null>(null);

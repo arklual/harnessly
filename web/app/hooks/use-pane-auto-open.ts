@@ -103,7 +103,7 @@ interface IPaneAutoOpenOptions {
 }
 
 /**
- * TCK-2663. A document or a board the agent has just published and the dev server it has just started open as tabs of
+ * A document or a board the agent has just published and the dev server it has just started open as tabs of
  * the right panel by themselves, and the panel shows up for them. A person busy in another tab gets the new one behind,
  * marked unread; what opened once never opens by itself again.
  */

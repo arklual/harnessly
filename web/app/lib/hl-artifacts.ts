@@ -26,7 +26,7 @@ const matchCache = new WeakMap<RegExp, WeakMap<object, string[][]>>();
 
 /**
  * `text.matchAll(re)` as plain arrays, remembered per timeline entry: the panels re-read the whole timeline on every
- * message, and only the new entries need their text scanned (TCK-2394).
+ * message, and only the new entries need their text scanned.
  */
 const matchesOf = (entry: object, re: RegExp, text: string): string[][] => {
   let byEntry = matchCache.get(re);
@@ -114,7 +114,7 @@ const linksOf = (entry: ITimelineEntry & { type: 'assistant-message' }, issueKey
 };
 
 /**
- * Accumulates links over entries fed in order, so a server can index a transcript chunk by chunk (TCK-2296) with
+ * Accumulates links over entries fed in order, so a server can index a transcript chunk by chunk with
  * exactly the rules the timeline uses.
  */
 export const createArtifactCollector = (): IArtifactCollector => {

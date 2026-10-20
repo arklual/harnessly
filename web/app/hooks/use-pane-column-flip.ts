@@ -59,7 +59,7 @@ const movedNodes = (before: Map<Element, IBox>, after: Map<Element, IBox>): Arra
 };
 
 /**
- * TCK-3014. The panel comes in without the conversation being laid out again every frame, and without anything in it
+ * The panel comes in without the conversation being laid out again every frame, and without anything in it
  * counting as a shift: the panel stands out of the flow over the right of the conversation, what the narrower
  * conversation will move (the header's buttons, the column of messages, the right ends of rows) glides there on
  * transforms, and once the panel stops the layout is committed in the same frame the transforms are dropped.

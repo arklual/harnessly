@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { isAssignableVoiceKey } from '@/lib/voice-key';
 
 /**
- * TCK-2676. The dictation key is assigned by pressing it. While capturing, the next key press is taken in the capture
+ * The dictation key is assigned by pressing it. While capturing, the next key press is taken in the capture
  * phase and goes nowhere else: Escape leaves the capture instead of closing the dialog around it, and a key that
  * types text is refused with a word why.
  */

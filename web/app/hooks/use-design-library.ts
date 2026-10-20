@@ -7,7 +7,7 @@ import { mergeLibraries, type ILibraryProject, type IMachineLibrary } from '@/li
 import { parseLibraryPagePath, type ILibraryResponse } from '@/lib/hl-design-library/types';
 import { t } from '@/lib/i18n';
 
-/** TCK-2815. The library while its tab or the overview is in front, and rarely otherwise: the counts stay close. */
+/** The library while its tab or the overview is in front, and rarely otherwise: the counts stay close. */
 const POLL = { frontMs: 5_000, behindMs: 30_000, maxBackoffMs: 60_000 } as const;
 
 export type TDesignLibraryState =
@@ -17,7 +17,7 @@ const portListeners = new Set<() => void>();
 let knownPort: number | null = null;
 let portRequest: Promise<number | null> | null = null;
 
-// TCK-3002. Ports of the library servers any machine named: a board of another machine in the preview is a library page too.
+// Ports of the library servers any machine named: a board of another machine in the preview is a library page too.
 const libraryPorts = new Set<number>();
 
 const rememberPort = (port: number) => {
@@ -60,7 +60,7 @@ const subscribePort = (listener: () => void) => {
 export const useLibraryPort = (): number | null =>
   useSyncExternalStore(subscribePort, knownLibraryPort, () => null);
 
-// TCK-2839. Titles of the designs and boards the last list named, for the address bar to show a board by its name.
+// Titles of the designs and boards the last list named, for the address bar to show a board by its name.
 const titles = new Map<string, string>();
 const rememberTitles = (data: ILibraryResponse) => {
   for (const artifact of data.artifacts) {
@@ -140,7 +140,7 @@ export type TFleetLibraryState =
   | { kind: 'ready'; projects: ILibraryProject[]; unreachable: string[] };
 
 /**
- * TCK-3002. The design library of every machine of the person, as the centre section shows it: each machine has its
+ * The design library of every machine of the person, as the centre section shows it: each machine has its
  * own library folder, and a person works on several. Machines are asked side by side; one that is slow or down does not
  * hold the others, keeps its last list on screen and is named. Without a fleet (a runtime opened directly) it is the
  * one library of that runtime.

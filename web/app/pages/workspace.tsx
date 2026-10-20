@@ -126,7 +126,7 @@ const FLEET_ERROR_AFTER_MS = 6_000;
 const TerminalPage = dynamic(() => import('@/components/workspace/terminal-page'), { ssr: false });
 const ChatView = dynamic(() => import('@/components/agents/chat/chat-view'), { ssr: false });
 // The island stands at its width while its code loads: an empty host let the conversation fill the column and then
-// narrow, reflowing every reply (TCK-3001).
+// narrow, reflowing every reply.
 const ConversationPane = dynamic(() => import('@/components/agents/pane/conversation-pane'), {
   ssr: false,
   loading: () => <section className="tw-rpane" aria-hidden />,
@@ -208,7 +208,7 @@ const HOTKEY_IDS = [
 const LEFT_DEFAULT = 272;
 const RIGHT_DEFAULT = 480;
 const RIGHT_MIN = 360;
-/** Widths saved for the island column (TCK-2631, 320 by default) are too narrow for a panel of tabs: they start over at the default. */
+/** Widths saved for the island column (320 by default) are too narrow for a panel of tabs: they start over at the default. */
 const paneWidthOf = (saved: number | undefined): number =>
   saved !== undefined && saved >= RIGHT_MIN ? saved : RIGHT_DEFAULT;
 /** Narrowest the chat column gets when the right panel is dragged wide on a big monitor. */
@@ -242,9 +242,9 @@ const WorkspaceShell = ({
   const features = useMachineFeatures(machineId);
   const [remoteAgents, setRemoteAgents] = useState<TMachineFrames>({});
   const [frameEpochs, setFrameEpochs] = useState<Record<string, number>>({});
-  // TCK-2899. A machine late for the first fleet answer is not down: the banner and the rows wait for a lasting outage.
+  // A machine late for the first fleet answer is not down: the banner and the rows wait for a lasting outage.
   const lastingFleetErrors = useLastingErrors(data.fleetErrors, FLEET_ERROR_AFTER_MS);
-  // TCK-3031. The machine whose conversation the shell draws itself instead of its frame (`no-frame`): its statuses,
+  // The machine whose conversation the shell draws itself instead of its frame (`no-frame`): its statuses,
   // layout and tabs are the ones in the shell's stores while it is on screen, and the home machine is watched like
   // any other then.
   const [viewMachine, setViewMachineState] = useState<string | undefined>(viewMachineId);
@@ -290,14 +290,14 @@ const WorkspaceShell = ({
   const summaryAnchor = useRef<HTMLButtonElement>(null);
   const activeTab = useActiveAgentTab();
   const [busy, setBusy] = useState(false);
-  /** Puts a kind and a text into the welcome composer: a failed start brings its message back (TCK-2954). */
+  /** Puts a kind and a text into the welcome composer: a failed start brings its message back. */
   const [composeRequest, setComposeRequest] = useState<{
     kind: TNewConversationKind;
     seq: number;
     text?: string;
   } | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(() => !savedLayout?.collapsed);
-  // TCK-2899: on a phone the drawer stays mounted once built, so opening it is a CSS slide, not hundreds of rows
+  // On a phone the drawer stays mounted once built, so opening it is a CSS slide, not hundreds of rows
   // mounting mid-animation. It is built when the page has settled, or at once if it is opened before that.
   const [drawerMounted, setDrawerMounted] = useState(false);
   if (isMobile && sidebarOpen && !drawerMounted) setDrawerMounted(true);
@@ -418,7 +418,7 @@ const WorkspaceShell = ({
       trace('nav', 'select', { key: item.key, kind: item.kind, machine: item.machineId ?? null });
       const targetMachine = item.machineId || defaultMachineId;
       const remote = Boolean(targetMachine && defaultMachineId && targetMachine !== defaultMachineId);
-      // TCK-3031: a machine on `no-frame` gets its conversation drawn by the shell, like the home machine's.
+      // A machine on `no-frame` gets its conversation drawn by the shell, like the home machine's.
       const drawn = remote && !!targetMachine && noFrameMachines.has(targetMachine);
       markConversationOpen({
         key: item.key,
@@ -441,7 +441,7 @@ const WorkspaceShell = ({
           // Before the tab is opened: its workspace list, layout and statuses are asked of this machine.
           setViewMachine(drawn ? targetMachine : undefined);
           setAgentMounted(true);
-          // TCK-2939. The click paints its row and header first; the pane turns to the tab in the next task, so the
+          // The click paints its row and header first; the pane turns to the tab in the next task, so the
           // conversation's own render does not hold the frame that answers the click.
           const { workspaceId, id } = item;
           const turn = () =>
@@ -461,7 +461,7 @@ const WorkspaceShell = ({
     [setError, defaultMachineId, noFrameMachines],
   );
 
-  // TCK-2312: a search result names a moment, not just a conversation; once its timeline snapshot
+  // A search result names a moment, not just a conversation; once its timeline snapshot
   // is mounted (agent tab opened, or the chat's own timeline loaded), scroll to and flash it.
   const [pendingJumpAt, setPendingJumpAt] = useState<number | null>(null);
   const jumpSnapshotKey =
@@ -520,7 +520,7 @@ const WorkspaceShell = ({
     window.addEventListener(OPEN_CONVERSATION_EVENT, open);
     return () => window.removeEventListener(OPEN_CONVERSATION_EVENT, open);
   }, [openTab]);
-  // TCK-2840: a board sent to the phone names the conversation to open and the page to show in its panel.
+  // A board sent to the phone names the conversation to open and the page to show in its panel.
   const [pendingBoard, setPendingBoardRaw] = useState<IBoardOpenRequest | null>(null);
   // A link can come from anywhere: it opens only a page of this machine's design library, never another local port.
   const setPendingBoard = (request: IBoardOpenRequest) => {
@@ -545,7 +545,7 @@ const WorkspaceShell = ({
   useEffect(() => {
     if (router.isReady) takeBoardRequest();
   }, [router.isReady]);
-  // TCK-2302: a link from Telegram (/prompt) names a tab the runtime started a second ago, and the list may not
+  // A link from Telegram (/prompt) names a tab the runtime started a second ago, and the list may not
   // have it yet. It keeps asking for a short while instead of dropping the request on the first list.
   const { refreshAgents } = data;
   const [openRetry, setOpenRetry] = useState(0);
@@ -585,7 +585,7 @@ const WorkspaceShell = ({
     setDesignLocation(DESIGN_HOME);
     openView(CENTRE_VIEW.design);
   }, [openView]);
-  // TCK-2963. A place of the library asked for from outside the centre: the right panel's board, a push shown in the page.
+  // A place of the library asked for from outside the centre: the right panel's board, a push shown in the page.
   useEffect(() => {
     const open = (event: Event) => {
       setDesignLocation((event as CustomEvent<IDesignLocation>).detail);
@@ -700,7 +700,7 @@ const WorkspaceShell = ({
         const startedAt = Date.now();
         setPendingLaunch(machineId, UNASSIGNED_TAB, launchPrompt ?? '', startedAt);
         let conversation: Conversation;
-        // TCK-2954. The conversation is on screen from the press: its header, right panel and first message stand where
+        // The conversation is on screen from the press: its header, right panel and first message stand where
         // they will stay while the machine creates the tab, instead of the welcome page turning into it in steps.
         // Another machine's conversation lives in its own frame, which appears with the tab: its launch stays on the welcome page.
         if (!machineId || machineId === defaultMachineId) {
@@ -951,7 +951,7 @@ const WorkspaceShell = ({
   );
 
   // Stable elements: sidebar polling and header state must not re-render the agent and chat trees.
-  // TCK-3015: bumped when the default machine comes back, so the agent view starts over instead of waiting on what failed.
+  // Bumped when the default machine comes back, so the agent view starts over instead of waiting on what failed.
   const [agentEpoch, setAgentEpoch] = useState(0);
   const agentView = useMemo(() => <TerminalPage key={agentEpoch} />, [agentEpoch]);
   const chatView = useMemo(
@@ -968,7 +968,7 @@ const WorkspaceShell = ({
     [chatInstance, onChatCreated, onChatTitle],
   );
 
-  // TCK-3001. A page opened on an agent conversation starts its pane and the workspace list with its first requests:
+  // A page opened on an agent conversation starts its pane and the workspace list with its first requests:
   // waiting for the conversation list first put two round trips and the pane's code in front of every first open.
   useEffect(() => {
     if (parseAppLocation(window.location.search).ref?.kind !== 'agent') return;
@@ -1001,7 +1001,7 @@ const WorkspaceShell = ({
       ? selected.machineId
       : undefined;
   useEffect(() => setViewMachine(shellDraws), [shellDraws]);
-  // TCK-3015: a conversation whose machine is down is drawn from the cluster instead of the machine's own view.
+  // A conversation whose machine is down is drawn from the cluster instead of the machine's own view.
   const selectedMachineId = showAgent ? selected.machineId || defaultMachineId || null : null;
   const listedAvailable = fleetMachines?.find((m) => m.id === selectedMachineId)?.available;
   const machineReach = useMachineReach(selectedMachineId, listedAvailable);
@@ -1010,7 +1010,7 @@ const WorkspaceShell = ({
     useNetworkHealthStore.getState().setMachineDown(machineDown);
     return () => useNetworkHealthStore.getState().setMachineDown(false);
   }, [machineDown]);
-  // TCK-3021. A view that came up keeps its place through an outage of its machine: the conversation, the sidebar and the
+  // A view that came up keeps its place through an outage of its machine: the conversation, the sidebar and the
   // composer with its draft stay on screen, the timeline and status come from the cluster, and what is written waits for
   // the machine. Only a view that never came up — the page opened while the machine was already down — is stood in for
   // by the stored conversation, and only that view is started once the machine answers.
@@ -1040,7 +1040,7 @@ const WorkspaceShell = ({
     } else if (!framesReady[back])
       setFrameEpochs((current) => ({ ...current, [back]: (current[back] ?? 0) + 1 }));
   }
-  // TCK-2939. A tab the layout has not loaded yet (a conversation just created, or one from another workspace) leaves the
+  // A tab the layout has not loaded yet (a conversation just created, or one from another workspace) leaves the
   // pane on the tab it showed before: an old conversation or its session list flashed in between. Until the pane
   // turns to the selected tab, its place shows the launch or a skeleton.
   const agentTabPending = showAgent && !showRemoteAgent && activeTab?.id !== selected.id;
@@ -1062,7 +1062,7 @@ const WorkspaceShell = ({
   if (shownPaneTab !== null && shownPaneTab !== paneTab) setPaneTab(shownPaneTab);
   if ((!showAgent || showRemoteAgent) && paneTab !== null) setPaneTab(null);
   const launchProvider = selected?.provider === 'codex' ? 'codex' : 'claude';
-  // TCK-3031. A conversation the shell draws for another machine waits for that machine's first statuses too: without them
+  // A conversation the shell draws for another machine waits for that machine's first statuses too: without them
   // the pane would show its session list for a moment.
   const viewTabUnknown = useTabStore(
     (s) => !!viewMachine && selected?.kind === 'agent' && !s.tabs[selected.id],
@@ -1137,7 +1137,7 @@ const WorkspaceShell = ({
   usePinnedViewport(isMobile);
   useViewportReport(isMobile);
 
-  // TCK-2657: `openPaneTab` shows the panel with that tab; a machine's conversation gets it in its frame (MachineRuntimeFrame).
+  // `openPaneTab` shows the panel with that tab; a machine's conversation gets it in its frame (MachineRuntimeFrame).
   const paneMode = showChat ? 'chat' : 'agent';
   const paneKey = paneKeyOf(
     paneMode,
@@ -1190,7 +1190,7 @@ const WorkspaceShell = ({
     onShow: () => setInspectorOpen(true),
   });
 
-  // TCK-3004. What the agent of this machine's conversation asked its pane for, and its live `panel hide|status`; a
+  // What the agent of this machine's conversation asked its pane for, and its live `panel hide|status`; a
   // conversation of another machine gets both in its frame (RuntimeWorkspace).
   const localAgentTabId = showAgent && !showRemoteAgent ? (activeTab?.id ?? null) : null;
   usePaneIntents({
@@ -1247,7 +1247,7 @@ const WorkspaceShell = ({
 
   const paneShown = canInspect && !showRemoteAgent && inspectorOpen;
   usePaneColumnFlip(paneShown && !paneMaximised, surface, paneHost, !inspectorOverlay);
-  // TCK-2899: an overlay pane stays mounted once opened, so the next open is a slide with its tab and scroll kept,
+  // An overlay pane stays mounted once opened, so the next open is a slide with its tab and scroll kept,
   // not a thousand components mounting mid-animation.
   const [paneMounted, setPaneMounted] = useState(false);
   if (inspectorOverlay && paneShown && !paneMounted) setPaneMounted(true);
@@ -1315,7 +1315,7 @@ const WorkspaceShell = ({
     />
   );
 
-  // TCK-2963. A board alone in the window: none of the shell around it, so it is the whole screen on a phone as well.
+  // A board alone in the window: none of the shell around it, so it is the whole screen on a phone as well.
   if (designOpen && !selected && designLocation.full) {
     return (
       <RuntimeMachineContext.Provider value={defaultMachineId}>

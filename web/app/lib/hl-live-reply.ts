@@ -1,7 +1,7 @@
 import { stripAnsi } from '@/lib/hl-command-run';
 
 /**
- * TCK-2899. The reply Claude has already printed in its terminal but not yet written to the transcript: Claude Code
+ * The reply Claude has already printed in its terminal but not yet written to the transcript: Claude Code
  * records a message only once the whole API message is done, so a long tool call after a paragraph keeps that paragraph
  * off the timeline for a minute while the person reads it in the terminal. Read from the screen:
  *

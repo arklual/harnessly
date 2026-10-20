@@ -13,7 +13,7 @@ import {
   type TThrottlePreset,
 } from '@/lib/hl-preview/devtools/types';
 
-/** TCK-3008. What the panel's DevTools drawer keeps of a slot between polls, and how it shows it. No React here. */
+/** What the panel's DevTools drawer keeps of a slot between polls, and how it shows it. No React here. */
 
 /** The runtime keeps the same rings; the panel never holds more than it could be sent. */
 export const NETWORK_KEEP = 1000;

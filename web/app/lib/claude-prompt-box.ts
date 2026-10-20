@@ -14,7 +14,7 @@ export const isPromptBoxReady = (pane: string): boolean =>
   PROMPT_BOX_FOOTER_RE.test(tailLines(pane).join(' '));
 
 /**
- * TCK-2950. The prompt box of the agent that was just launched. A pane keeps the screen of the Claude that ran there
+ * The prompt box of the agent that was just launched. A pane keeps the screen of the Claude that ran there
  * before: its footer stays above the shell and the new launch line, and `isPromptBoxReady` takes it for the new agent.
  * The new agent draws below the line that launched it, so the footer counts only when it comes after that line.
  */

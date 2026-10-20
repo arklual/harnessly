@@ -62,7 +62,7 @@ export interface IUseContextPicker {
 }
 
 /**
- * TCK-2312. The «@»-context popover: typing `@word` (same end-of-text convention as `/` and `$skill`,
+ * The «@»-context popover: typing `@word` (same end-of-text convention as `/` and `$skill`,
  * see parseCommandQuery) opens a list of conversations, tasks, merge requests and files; picking one
  * removes the typed text and attaches a chip instead. Chips expand into a compact block appended to the
  * prompt on send (see buildContextBlock) — the caller owns that step, this hook only owns the picker.

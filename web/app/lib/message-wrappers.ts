@@ -18,14 +18,14 @@ export type TUserSegment =
       summary?: string;
       markdown?: boolean;
     }
-  /** An element picked in the preview (TCK-2574); `text` is the block as the agent got it. */
+  /** An element picked in the preview; `text` is the block as the agent got it. */
   | ({ kind: 'annotation'; text: string } & IParsedAnnotation)
-  /** A comment on lines of the diff (TCK-2311); `text` is the block as the agent got it. */
+  /** A comment on lines of the diff; `text` is the block as the agent got it. */
   | ({ kind: 'diff-comment'; text: string } & IParsedDiffComment);
 
 const CC_MEMORY_TAG = /<\/?cc-memory\b[^>]*>/g;
 // An unterminated wrapper runs to the end of the prompt: Claude Code truncates long pastes without closing them.
-// `<agent-message>` is what a background agent of this session sends it with SendMessage (TCK-3049).
+// `<agent-message>` is what a background agent of this session sends it with SendMessage.
 const WRAPPER_RE =
   /<pasted_content\b[^>]*>([\s\S]*?)(?:<\/pasted_content\b[^>]*>|$)|<cross-session-message\b([^>]*)>([\s\S]*?)(?:<\/cross-session-message>|$)|<teammate-message\b((?:"[^"]*"|[^>"])*)>([\s\S]*?)(?:<\/teammate-message>|$)|<agent-message\b([^>]*)>([\s\S]*?)(?:<\/agent-message>|$)/g;
 

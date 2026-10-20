@@ -3,7 +3,7 @@ import { appHost } from '@/lib/site';
 import { appFetch, scopedAppPath } from '@/lib/app-path';
 import type { IDevtoolsSettings, IDevtoolsSnapshot, IServerLog } from '@/lib/hl-preview/devtools/types';
 
-/** TCK-3008. The runtime's DevTools record of a preview slot, read and changed from the panel. */
+/** The runtime's DevTools record of a preview slot, read and changed from the panel. */
 
 /** The slot's record lives on the machine that opened the preview: a board of another machine's library is there. */
 const devtoolsPath = (

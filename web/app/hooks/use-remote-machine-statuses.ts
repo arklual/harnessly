@@ -86,7 +86,7 @@ const watchMachine = (machineId: string) => {
 };
 
 /**
- * TCK-2243. Status sockets of the person's other machines through the gateway, so the sidebar shows
+ * Status sockets of the person's other machines through the gateway, so the sidebar shows
  * their conversations working, waiting or finished without opening a machine frame.
  */
 const useRemoteMachineStatuses = (machineIds: readonly string[]) => {

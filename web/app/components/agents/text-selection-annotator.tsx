@@ -10,7 +10,7 @@ const isCoarsePointer = (): boolean => window.matchMedia('(pointer: coarse)').ma
 const PICKED_HIGHLIGHT = 'annotation-picked';
 
 /**
- * TCK-2636. Mounted inside a timeline: a fragment selected in one of its messages gets a panel that puts it into the
+ * Mounted inside a timeline: a fragment selected in one of its messages gets a panel that puts it into the
  * tab's composer as an annotation. Works within the timeline it sits in only, a pane next to it has its own.
  */
 const TextSelectionAnnotator = ({ tabId }: { tabId: string }) => {

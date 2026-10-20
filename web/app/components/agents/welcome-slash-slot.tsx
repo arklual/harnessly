@@ -34,7 +34,7 @@ const COMMAND_PROVIDER = {
 const LINE_RE = /^\/(\S+)(?:\s+[\s\S]*)?$/;
 
 /**
- * C5/L2. The slash-command list of the welcome composer (TCK-2180 C2): only commands that may start a
+ * C5/L2. The slash-command list of the welcome composer: only commands that may start a
  * conversation are offered; `/model` and `/effort` open the composer's chip; Enter on a command line starts
  * the conversation with it as the first command, sent by the conversation's composer once the agent is ready.
  */

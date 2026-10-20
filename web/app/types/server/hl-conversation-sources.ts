@@ -2,7 +2,7 @@
 import type { IArtifactLink } from '@/lib/hl-artifacts';
 
 /**
- * TCK-2296. Links, artifacts, boards, merge requests and work paths of a whole conversation, read from its transcript
+ * Links, artifacts, boards, merge requests and work paths of a whole conversation, read from its transcript
  * on the runtime instead of from the part of the timeline a browser happened to load. The index is kept per file and
  * grows with the file: a request reads only the bytes appended since the previous one.
  */

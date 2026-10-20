@@ -9,7 +9,7 @@ import {
 import { locale, t } from '@/lib/i18n';
 
 /**
- * TCK-3004. What an agent asked its right pane to show, kept with the conversation instead of sent to a page that may not
+ * What an agent asked its right pane to show, kept with the conversation instead of sent to a page that may not
  * be there: the page that shows the conversation applies it when it does, now or hours later, on any device. Pure: the
  * runtime keeps the intents behind `IPaneIntentStore`, the page decides here which of them to apply.
  */
@@ -27,7 +27,7 @@ export interface IPaneIntent {
 
 export type TPaneIntentDevice = 'desktop' | 'phone';
 
-/** Where the intents of a conversation live. The runtime keeps them in a file today; the cluster will (TCK-3003). */
+/** Where the intents of a conversation live. The runtime keeps them in a file today; the cluster will. */
 export interface IPaneIntentStore {
   add: (tabId: string, command: TPaneIntentCommand) => Promise<IPaneIntent>;
   list: (tabId: string) => Promise<IPaneIntent[]>;

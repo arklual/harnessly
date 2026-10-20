@@ -3,7 +3,7 @@ import { openEventStream, STREAM_CLOSED, type IEventStream } from '@/lib/event-s
 import { watchSocket } from '@/lib/ws-heartbeat';
 
 /**
- * TCK-3003, stage 4. A conversation's timeline from the cluster as an SSE stream: after a break the browser resumes it
+ * A conversation's timeline from the cluster as an SSE stream: after a break the browser resumes it
  * itself from its last event and gets only what it missed. A machine whose `timeline-stream` switch is off (or a
  * gateway without the stream) answers 204, and the page opens its timeline socket as before.
  */

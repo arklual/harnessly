@@ -73,7 +73,7 @@ interface ISharePopoverProps {
   machineId: string | undefined;
 }
 
-/** «Share»: owner-side snapshot with redaction report, preview, HTML download and Markdown copy (TCK-2181). */
+/** «Share»: owner-side snapshot with redaction report, preview, HTML download and Markdown copy. */
 const SharePopover = ({ open, onClose, anchorRef, id, tabId, machineId }: ISharePopoverProps) => {
   const [options, setOptions] = useState<IShareOptions>(DEFAULT_SHARE_OPTIONS);
   const [draftState, setDraftState] = useState<TDraftState>({ status: 'idle' });

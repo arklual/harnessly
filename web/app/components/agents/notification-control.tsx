@@ -21,7 +21,7 @@ const isAppleDevice = () =>
 
 const isTouchApple = () => typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent);
 
-/** TCK-2857. Opened from the Home Screen or as an installed app window: nothing to install. */
+/** Opened from the Home Screen or as an installed app window: nothing to install. */
 const runsInstalled = () =>
   window.matchMedia('(display-mode: standalone)').matches ||
   (navigator as Navigator & { standalone?: boolean }).standalone === true;
@@ -65,7 +65,7 @@ interface IInstallSectionProps {
 }
 
 /**
- * TCK-2857. How to get the app on this device: the browser's own offer when it makes one, the Home Screen steps on an
+ * How to get the app on this device: the browser's own offer when it makes one, the Home Screen steps on an
  * iPhone, and otherwise the menu item every Chromium browser has, which installs any page.
  */
 const InstallSection = ({ installed, canInstall, iosStepsShown }: IInstallSectionProps) => {

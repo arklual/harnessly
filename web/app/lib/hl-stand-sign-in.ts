@@ -1,5 +1,5 @@
 /**
- * TCK-2964. A feature stand is behind the team's sign-in (oauth2-proxy and Keycloak). The slot never follows that chain:
+ * A feature stand is behind the team's sign-in (oauth2-proxy and Keycloak). The slot never follows that chain:
  * the session must land in the person's own browser, on the stands' cookie domain, where every slot request picks it up.
  * So the sign-in is a real top-level visit to the stand's own start address, and the preview opens again once the
  * person is back.

@@ -53,7 +53,7 @@ interface ISlashCommandItemProps {
 }
 
 /**
- * TCK-2967. A `!` line run in the agent's shell, drawn like Claude Code's bash mode: the command in a terminal card,
+ * A `!` line run in the agent's shell, drawn like Claude Code's bash mode: the command in a terminal card,
  * a sweeping line while it runs, its output sliding in once the transcript has it.
  */
 const ShellCommandItem = ({ entry }: { entry: ITimelineSlashCommand }) => {

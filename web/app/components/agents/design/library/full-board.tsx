@@ -49,7 +49,7 @@ interface IFullBoardProps {
 }
 
 /**
- * TCK-2963. The board alone in the window, the same preview with the element picker, under a small floating bar: the way
+ * The board alone in the window, the same preview with the element picker, under a small floating bar: the way
  * back, the name, the link to share, the screen of the browser. The address of this place is a link of its own, so it
  * opens in a new tab, on a phone, and for a teammate who is sent it.
  */

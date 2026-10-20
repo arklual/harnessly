@@ -1,5 +1,5 @@
 /**
- * TCK-2963. Links to the design library: a project or a board of the shared library has one address in the app, the
+ * Links to the design library: a project or a board of the shared library has one address in the app, the
  * same for everyone who may open this page, and this is where it is made, read and where the choice between a new
  * window and the current one is made. Nothing here imports node modules.
  */

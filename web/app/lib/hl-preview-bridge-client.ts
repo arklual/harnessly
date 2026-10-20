@@ -6,7 +6,7 @@ import {
   type TParentMessage,
 } from '@/lib/hl-preview/bridge-core';
 
-/** TCK-2574. What the in-page bridge of a preview slot tells the island (see bridge-core `installBridge`). */
+/** What the in-page bridge of a preview slot tells the island (see bridge-core `installBridge`). */
 export interface IPickedElement {
   selector: string;
   tag: string;
@@ -20,20 +20,20 @@ export interface IPickedElement {
 }
 
 export type TBridgeMessage =
-  /** `nonce` names this document of the frame (TCK-2708): a fill token is minted for it and dies with it. */
+  /** `nonce` names this document of the frame: a fill token is minted for it and dies with it. */
   | { type: 'tk:hello'; url: string; title: string; framework: TFramework; nonce: string | null }
   | { type: 'tk:nav'; url: string; title: string }
   /** The bridge left pick mode by itself: a pick, Escape or a navigation. */
   | { type: 'tk:pick'; on: boolean }
   /** The offer page of a cross-origin redirect asks to open that site. Only a proposal: the person confirms. */
   | { type: 'tk:open'; url: string }
-  /** TCK-2964. The page is a stand's sign-in wall, answered by the runtime (not a bridge): the island offers «Sign in». */
+  /** The page is a stand's sign-in wall, answered by the runtime (not a bridge): the island offers «Sign in». */
   | { type: 'tk:sign-in' }
   | ({ type: 'tk:picked' } & IPickedElement)
-  /** TCK-2708. What the bridge did with a fill: a result and a reason, never a value. */
+  /** What the bridge did with a fill: a result and a reason, never a value. */
   | { type: 'tk:filled'; ok: boolean; submitted: boolean; reason?: TFillReason }
   | { type: 'tk:login-probe'; passwordField: boolean; fit: 'ok' | TFillReason }
-  /** TCK-2845. A board of the design library failed: the panel puts the error in the composer by itself. */
+  /** A board of the design library failed: the panel puts the error in the composer by itself. */
   | { type: 'tk:board-error'; url: string; message: string; stack: string };
 
 /** Only the frame of this preview, from its slot origin: another frame or tab of the page must not drive the island. */

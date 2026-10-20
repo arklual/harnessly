@@ -1,5 +1,5 @@
 /**
- * TCK-2967. The word «ultracode» typed in a prompt opts that turn into Claude Code's dynamic workflows; like Claude Code
+ * The word «ultracode» typed in a prompt opts that turn into Claude Code's dynamic workflows; like Claude Code
  * itself, the field shows it in shifting rainbow letters. The letters are coloured with the CSS Custom Highlight API —
  * nothing is inserted into the editable text, so the caret, undo and IME stay the browser's.
  */

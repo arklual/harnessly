@@ -91,7 +91,7 @@ export interface ISettleWait {
 }
 
 /**
- * TCK-3001. The Stop hook lands a few hundred milliseconds before Claude Code writes the reply into the transcript,
+ * The Stop hook lands a few hundred milliseconds before Claude Code writes the reply into the transcript,
  * so a turn dropped "Thinking…" and showed «worked N s» with no reply for a moment. A turn that was live keeps its live
  * line until a new entry arrives or the wait runs out; a turn that was not live settles at once.
  */

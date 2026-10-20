@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { tabLaunchOf, type ITabLaunch } from '@/lib/hl-launch-phase';
 
 /**
- * TCK-2950. Which tabs have an agent launch under way, from the status socket: kept apart from the tab store because
+ * Which tabs have an agent launch under way, from the status socket: kept apart from the tab store because
  * a launch is not a state of the agent but of the moment — the composer waits on it, the queue note shows it.
  */
 interface IAgentLaunchStore {

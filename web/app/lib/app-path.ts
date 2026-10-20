@@ -43,7 +43,7 @@ export const stripAppPath = (value: string, basePath = APP_BASE_PATH): string =>
 };
 
 /**
- * TCK-3031. The machine whose conversation the shell draws itself, without a frame: the shell's page has no `machine`
+ * The machine whose conversation the shell draws itself, without a frame: the shell's page has no `machine`
  * in its address, so its runtime calls — the conversation, its terminal, panel, statuses — go to this machine instead
  * of the home one, as they would inside that machine's frame. The shell's own lists, pins and settings ask the home
  * machine explicitly (`homeAppPath`, `homeFetch`). Unset means the home machine.

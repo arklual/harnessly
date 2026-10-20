@@ -4,7 +4,7 @@ import { t } from '@/lib/i18n';
 const TERMINAL_ONLY = t('lib.builtinsClaude.terminalOnly');
 
 /**
- * TCK-2180 §6.1. Curated built-ins of Claude Code 2.1.282 (names from the binary, screens in tests/fixtures/tui).
+ * Curated built-ins of Claude Code 2.1.282 (names from the binary, screens in tests/fixtures/tui).
  * Claude updates itself on launch: a command missing here still runs as typed and the CLI answers for it.
  */
 export const CLAUDE_BUILTINS = [

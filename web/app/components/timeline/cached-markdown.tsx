@@ -11,7 +11,7 @@ interface ICachedMarkdownProps extends Omit<Options, 'children'> {
 }
 
 /**
- * Markdown parsed once per text (TCK-2939). Opening a conversation ran remark and rehype over every message again, and
+ * Markdown parsed once per text. Opening a conversation ran remark and rehype over every message again, and
  * that was most of the time between the click and the conversation on screen. The same element also lets React skip
  * an unchanged message when the timeline re-renders.
  */

@@ -1,4 +1,4 @@
-/** TCK-2708. What the gateway's safe API answers; none of it ever carries a password. */
+/** What the gateway's safe API answers; none of it ever carries a password. */
 
 export type TVaultActor = 'person' | 'agent';
 

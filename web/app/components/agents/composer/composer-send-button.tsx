@@ -20,7 +20,7 @@ interface IComposerSendButtonProps {
   onClick: () => void;
 }
 
-/** The round send button of every composer (TCK-2433): an arrow up, or a square while an answer can be stopped. */
+/** The round send button of every composer: an arrow up, or a square while an answer can be stopped. */
 const ComposerSendButton = ({
   kind = SEND_KIND.send,
   disabled,

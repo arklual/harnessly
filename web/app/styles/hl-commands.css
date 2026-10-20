@@ -1,4 +1,4 @@
-/* Slash command list, TUI menu mirror. Owner: L2 (TCK-2180). Tokens --t-*, classes tw-*; see docs/hl/features-2180-2183-contracts.md (C12). */
+/* Slash command list, TUI menu mirror. Owner: L2. Tokens --t-*, classes tw-*; see docs/hl/features-2180-2183-contracts.md (C12). */
 
 /* Slash-command list above a composer (§3.3). In flow, inside the composer column: no portal, no clipping. */
 .tw-slash-popover {
@@ -263,7 +263,7 @@
   }
 }
 
-/* TCK-2312. «@»-context popover: in flow above the composer on desktop, a bottom sheet on phones. */
+/* «@»-context popover: in flow above the composer on desktop, a bottom sheet on phones. */
 .tw-at-popover {
   display: contents;
 }

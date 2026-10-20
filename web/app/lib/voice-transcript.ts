@@ -1,4 +1,4 @@
-/** Merges speech-recognition partial/final segments into composer text (TCK-2313). Pure, engine-agnostic. */
+/** Merges speech-recognition partial/final segments into composer text. Pure, engine-agnostic. */
 
 export const VOICE_STATE = {
   idle: 'idle',

@@ -93,7 +93,7 @@ const playBehind = (chip: HTMLElement, delay: number): void => {
 };
 
 /**
- * TCK-3014. Plays the arrival of the tabs the panel did not show before: in front — born out of a point with a pass of
+ * Plays the arrival of the tabs the panel did not show before: in front — born out of a point with a pass of
  * light and its content rising, behind — a soft glow twice. Neighbours slide over to make room instead of jumping.
  * Everything runs on the compositor (transform, opacity, a clip of one chip) and only for what changed.
  */

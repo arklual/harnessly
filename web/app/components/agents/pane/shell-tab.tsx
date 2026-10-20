@@ -24,7 +24,7 @@ const startShell = async (tabId: string): Promise<string> => {
 };
 
 /**
- * TCK-2657. The terminal tab of the right panel: a shell of its own in the conversation's folder (like Codex), not the
+ * The terminal tab of the right panel: a shell of its own in the conversation's folder (like Codex), not the
  * agent's session, drawn by the page's terminal view.
  */
 const ShellTab = ({ tabId, active }: { tabId: string; active: boolean }) => {

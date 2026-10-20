@@ -1,7 +1,7 @@
 import { isPaneIntent, PANE_INTENTS_EVENT, type IPaneIntent } from '@/lib/hl-pane-intents';
 
 /**
- * TCK-3003. The pane intents this page has heard over its status connection, by conversation. A page reading statuses
+ * The pane intents this page has heard over its status connection, by conversation. A page reading statuses
  * from the cluster stream learns of an agent's `hl open` here, without a request to the runtime.
  */
 const feed = new Map<string, IPaneIntent[]>();

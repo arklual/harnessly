@@ -6,7 +6,7 @@ import { t } from '@/lib/i18n';
 
 const POLL_MS = 30_000;
 
-/** TCK-2491. Bound documents for the sidebar's "Documents" section; null while the first answer is in flight. */
+/** Bound documents for the sidebar's "Documents" section; null while the first answer is in flight. */
 const useDocList = (): { docs: IDocSummary[] | null; error: string | null } => {
   const [docs, setDocs] = useState<IDocSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);

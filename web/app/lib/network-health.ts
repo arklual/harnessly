@@ -8,7 +8,7 @@ import { recordSocketState } from '@/lib/net-telemetry';
  * still open far too long (a stalled link completes nothing), plus which sockets are reconnecting.
  * Heavy endpoints (git, link previews) stay out: their time is the server's work, not the network's.
  *
- * TCK-2947. Most of those requests are answered by the machine the agents run on, so a loaded machine looked exactly
+ * Most of those requests are answered by the machine the agents run on, so a loaded machine looked exactly
  * like a slow network. Samples now say who answered them: the machine, or the gateway itself. When the machine is
  * slow, a request the gateway answers on its own tells the two apart.
  */
@@ -91,7 +91,7 @@ interface INetworkHealthState {
   /** Verdicts of other frames of this page (a remote machine's runtime iframe) about their own sockets and requests. */
   remote: Record<string, TNetworkQuality>;
   /**
-   * TCK-3015. The machine of the conversation on screen is down and the page says so in its own banner: its sockets
+   * The machine of the conversation on screen is down and the page says so in its own banner: its sockets
    * failing to come back is that, not the network, and «Reconnecting…» beside the banner read as a second fault.
    */
   machineDown: boolean;
@@ -261,7 +261,7 @@ export const startLatencySample = ({
 
 const reconnectShownAfter = new Map<string, ReturnType<typeof setTimeout>>();
 
-/** TCK-3001. The telemetry counts every drop at once; the page shows only one that lasts past the grace period. */
+/** The telemetry counts every drop at once; the page shows only one that lasts past the grace period. */
 export const reportReconnecting = (key: string, reconnecting: boolean) => {
   recordSocketState(key, reconnecting);
   const pending = reconnectShownAfter.get(key);

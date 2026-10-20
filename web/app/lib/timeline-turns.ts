@@ -125,7 +125,7 @@ const buildTurn = (id: string, startedAt: number, body: readonly TGroupedItem[])
   for (const item of body) {
     const end = endOf(item);
     endedAt = Math.max(endedAt, end);
-    // Every message of the agent is read where it was written, however short (TCK-2707), and never moves when the next arrives.
+    // Every message of the agent is read where it was written, however short, and never moves when the next arrives.
     if (isText(item)) {
       show(item);
       previousAt = end;
@@ -330,7 +330,7 @@ const sameRow = (a: TTurnRow, b: TTurnRow) => {
 
 /**
  * Derives turns and hands back the previous row objects whose items did not change, so a memoized turn row
- * re-renders only when its own content moved (TCK-2394), like `createTimelineGrouper`.
+ * re-renders only when its own content moved, like `createTimelineGrouper`.
  */
 export const createTurnDeriver = () => {
   let previous = new Map<string, TTurnRow>();

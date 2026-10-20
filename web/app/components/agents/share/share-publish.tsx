@@ -165,7 +165,7 @@ interface ISharePublishProps {
   onDraftUsed: () => void;
 }
 
-/** «Link for colleagues» (TCK-2181, E3): publish a draft as a frozen read-only link, copy, views, replace, revoke. */
+/** «Link for colleagues» (E3): publish a draft as a frozen read-only link, copy, views, replace, revoke. */
 const SharePublish = ({ tabId, machineId, draft, onDraftUsed }: ISharePublishProps) => {
   const [links, setLinks] = useState<TLinksState>({ status: 'loading' });
   const [expiry, setExpiry] = useState<TExpiryValue>('30');

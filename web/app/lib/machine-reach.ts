@@ -1,5 +1,5 @@
 /**
- * TCK-3015. When the page treats a machine as down and shows its conversations from the cluster instead: the gateway
+ * When the page treats a machine as down and shows its conversations from the cluster instead: the gateway
  * found it not answering (its probe already waits out a slow second), or the stored list says it missed its heartbeats
  * and it has not answered since. A gateway that could not be asked changes nothing. One answer brings it back.
  *

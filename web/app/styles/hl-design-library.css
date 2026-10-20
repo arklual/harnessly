@@ -1,4 +1,4 @@
-/* «Claude Design» tab and island of the right panel (TCK-2815): pane/design-library-tab.tsx. Only --t-* tokens. */
+/* «Claude Design» tab and island of the right panel: pane/design-library-tab.tsx. Only --t-* tokens. */
 
 .tw-dlib {
   container: tw-dlib / inline-size;
@@ -393,7 +393,7 @@
   cursor: progress;
 }
 
-/* TCK-2831: compact cards, faces of the agents, board menus. */
+/* Compact cards, faces of the agents, board menus. */
 .tw-dlib-card-head {
   align-items: center;
 }
@@ -508,7 +508,7 @@
   }
 }
 
-/* TCK-2832: проверка досок */
+/* Board check */
 .tw-dlib-flag-error {
   color: var(--t-danger);
   border: 0;
@@ -632,7 +632,7 @@
   color: var(--t-text);
 }
 
-/* A narrow panel (a phone): the title gets the row, agents and «Открыть» go under it. */
+/* A narrow panel (a phone): the title gets the row, agents and "Open" go under it. */
 @container tw-dlib (max-width: 520px) {
   .tw-dlib-card-head {
     flex-wrap: wrap;
@@ -657,7 +657,7 @@
   }
 }
 
-/* Fields of the «Новый проект» dialog. */
+/* Fields of the "New project" dialog. */
 .tw-design-input {
   width: 100%;
   min-width: 0;

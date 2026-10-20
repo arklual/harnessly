@@ -1,7 +1,7 @@
 import type { IFleetMachine } from '@/hooks/use-hl-machines';
 
 /**
- * TCK-3031. Machines whose conversations the shell draws itself, without their frame. The list comes with the gateway's
+ * Machines whose conversations the shell draws itself, without their frame. The list comes with the gateway's
  * list of machines; the last one is kept on the device so a page opened on such a conversation knows it before that list.
  */
 const STORAGE_KEY = 'hl-no-frame';

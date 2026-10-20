@@ -1,7 +1,7 @@
 import { useHotkeys } from 'react-hotkeys-hook';
 import { useResolvedKey } from '@/hooks/use-keybindings-store';
 
-/** Push-to-talk (TCK-2313): held key starts recording, releasing it stops — `app.voice_hold` in the shortcuts UI. */
+/** Push-to-talk: held key starts recording, releasing it stops — `app.voice_hold` in the shortcuts UI. */
 const useVoiceHoldHotkey = (onPress: () => void, onRelease: () => void, enabled: boolean) => {
   const key = useResolvedKey('app.voice_hold');
   useHotkeys(

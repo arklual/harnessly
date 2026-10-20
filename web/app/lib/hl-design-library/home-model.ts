@@ -10,7 +10,7 @@ import type {
 } from '@/lib/hl-design-library/types';
 
 /**
- * The library as a section of its own (TCK-2946): what the project grid, the project page and the board page show,
+ * The library as a section of its own: what the project grid, the project page and the board page show,
  * worked out from the library list. Pure, shared by the components and the tests.
  */
 export const BOARD_STATUS_LABEL = {

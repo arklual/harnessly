@@ -46,7 +46,7 @@ interface IGitLabViewProps {
 }
 
 /**
- * TCK-2663. A merge request or a commit as a tab of the right panel: GitLab refuses frames, so the title, the state,
+ * A merge request or a commit as a tab of the right panel: GitLab refuses frames, so the title, the state,
  * the pipeline and the diff come through the API, and a comment on a line goes to the agent with the next message.
  */
 const GitLabView = ({ url, sessionName, tabId }: IGitLabViewProps) => {

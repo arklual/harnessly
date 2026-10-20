@@ -35,7 +35,7 @@
   --claude-active: var(--t-accent-purple-soft);
   --tw-glass: color-mix(in oklab, var(--t-surface) 74%, transparent);
   --tw-glass-strong: color-mix(in oklab, var(--t-surface) 88%, transparent);
-  /* Anything that floats over the conversation is frosted glass, not a flat slab or a see-through tint (TCK-2899). */
+  /* Anything that floats over the conversation is frosted glass, not a flat slab or a see-through tint. */
   --tw-glass-blur: blur(20px) saturate(1.4);
   --tw-hairline: var(--t-border-subtle);
   --tw-ease: cubic-bezier(0.32, 0.72, 0, 1);
@@ -1316,7 +1316,7 @@ img.message-link-icon {
   text-decoration: underline;
   white-space: nowrap;
 }
-/* TCK-2899: a lasting outage floats over the conversation instead of pushing it down and back up */
+/* A lasting outage floats over the conversation instead of pushing it down and back up */
 .tw-error-floating {
   position: absolute;
   top: 60px;
@@ -1340,7 +1340,7 @@ img.message-link-icon {
     transform: translate(-50%, -4px);
   }
 }
-/* TCK-2899: a newer build is served; the installed app keeps its page until it is reloaded. */
+/* A newer build is served; the installed app keeps its page until it is reloaded. */
 .tw-update-banner {
   position: absolute;
   top: 60px;
@@ -1546,7 +1546,7 @@ html[data-frame-hidden] *::after {
   justify-content: space-between;
   gap: 12px;
 }
-/* Phone (TCK-2899): the agents above the field as one full-width row with their names. */
+/* Phone: the agents above the field as one full-width row with their names. */
 .tw-ui-segmented.tw-welcome-kinds {
   display: grid;
   grid-auto-flow: column;
@@ -1791,7 +1791,7 @@ html[data-frame-hidden] *::after {
     inset: 0 auto 0 0;
     z-index: 50;
   }
-  /* TCK-2899: the drawer is always there and slides; closed, it is off screen and out of the paint. */
+  /* The drawer is always there and slides; closed, it is off screen and out of the paint. */
   .tw-sidebar-drawer {
     transform: translateX(-100%);
     visibility: hidden;
@@ -2407,7 +2407,7 @@ img.tw-artifact-icon {
     inset: 0 0 0 auto;
     z-index: 55;
   }
-  /* TCK-2899: kept mounted once opened; it slides, and closed it is off screen and out of the paint. */
+  /* Kept mounted once opened; it slides, and closed it is off screen and out of the paint. */
   .tw-inspector-drawer {
     transform: translateX(100%);
     visibility: hidden;
@@ -2792,7 +2792,7 @@ img.tw-artifact-icon {
   --tw-out: cubic-bezier(0.19, 1, 0.22, 1);
 }
 /* Rays are boxes in the spark's own units (1% = 1/100 of its side, as the old 100-unit viewBox); claude-spark.tsx
-   animates the beams' transform, so the compositor runs them (TCK-2393). */
+   animates the beams' transform, so the compositor runs them. */
 .tw-spark {
   position: relative;
   display: inline-block;
@@ -2859,7 +2859,7 @@ img.tw-artifact-icon {
 }
 
 /* claude.ai shimmer band: 3 s, holds at both ends. A lighter copy of the text seen through a window sliding one way while
-   the copy slides the other: both transforms, so the compositor runs it (TCK-2394). The window's edge keeps the
+   the copy slides the other: both transforms, so the compositor runs it. The window's edge keeps the
    old 120deg tilt; the band is as wide as the text, as the old 400% background made it. */
 .tw-shimmer {
   position: relative;
@@ -2928,7 +2928,7 @@ img.tw-artifact-icon {
   }
 }
 
-/* Only rows that arrive after the conversation opened enter; reopening it plays nothing (TCK-2591). */
+/* Only rows that arrive after the conversation opened enter; reopening it plays nothing. */
 [data-fresh] {
   animation: tw-row-enter 180ms var(--tw-out) both;
 }
@@ -4907,7 +4907,7 @@ body.tw-resizing .xterm {
   line-height: 1.2;
   font-weight: 400;
 }
-/* One window tall, like the shell's root: grown by a long right panel, it made the frame's page scroll (TCK-2635). */
+/* One window tall, like the shell's root: grown by a long right panel, it made the frame's page scroll. */
 .tw-runtime-root {
   height: 100dvh;
   padding: 0;
@@ -4926,7 +4926,7 @@ body.tw-resizing .xterm {
 
 /* A machine's conversation with its right panel open on a wide screen (workspace.tsx, remoteSplit): the shell
    island narrows to the conversation and its frame spills right into the panel column and up under the
-   header, so the frame's panel stands as its own island top to bottom, like the shell's own panel (TCK-2668). */
+   header, so the frame's panel stands as its own island top to bottom, like the shell's own panel. */
 .tw-root[data-remote-split] > .tw-main > .tw-surface {
   overflow: visible;
   margin-right: calc(var(--tw-right-w) + 10px);
@@ -5030,7 +5030,7 @@ html[data-runtime-split] body {
   }
 }
 /* The owner's iPhone (iOS 26+, Home Screen app, translucent status bar) gives the page a web view of 812
-   on an 874 screen and draws nothing of ours under it (phone reports and screenshots, TCK-2258). A layout
+   on an 874 screen and draws nothing of ours under it (phone reports and screenshots). A layout
    taller than the view is cut, so it follows the dynamic viewport. The document keeps its rubber band:
    dragging it is what makes iOS hand the app the whole screen. */
 @media (max-width: 767px) and (display-mode: standalone) {
@@ -5085,7 +5085,7 @@ html[data-runtime-split] body {
   }
 }
 
-/* TCK-2579: machine load next to the machine in the header, details and heavy processes in a popover. */
+/* Machine load next to the machine in the header, details and heavy processes in a popover. */
 .tw-mload {
   display: inline-flex;
   align-items: center;
@@ -5294,7 +5294,7 @@ html[data-runtime-split] body {
 .tw-mload-gate {
   border-color: var(--t-danger-border);
 }
-/* TCK-2704: work the agent keeps running after its turn ended; the line sits under the last message like the turn's live line. */
+/* Work the agent keeps running after its turn ended; the line sits under the last message like the turn's live line. */
 .tw-bgwork {
   padding-top: 0;
   padding-bottom: 6px;
@@ -5352,7 +5352,7 @@ html[data-runtime-split] body {
   }
 }
 
-/* TCK-2899: the reply as the agent's screen shows it, until the transcript has it */
+/* The reply as the agent's screen shows it, until the transcript has it */
 .tw-live-reply {
   position: relative;
   padding: 0 16px 4px 16px;
@@ -5379,14 +5379,14 @@ html[data-runtime-split] body {
   }
 }
 
-/* TCK-2899: statistics, efficiency and Claude Design are desk tools; a phone gets the conversations. */
+/* Statistics, efficiency and Claude Design are desk tools; a phone gets the conversations. */
 @media (max-width: 767px) {
   .tw-nav-desktop {
     display: none;
   }
 }
 
-/* TCK-3015: a conversation whose machine is down, drawn by the shell from what the cluster stored. */
+/* A conversation whose machine is down, drawn by the shell from what the cluster stored. */
 .tw-offline {
   position: absolute;
   inset: 0;
@@ -5408,7 +5408,7 @@ html[data-runtime-split] body {
   font-size: 13px;
   line-height: 1.45;
 }
-/* TCK-3021: over a conversation that stays on screen while its machine is down — floats, so nothing below moves. */
+/* Over a conversation that stays on screen while its machine is down — floats, so nothing below moves. */
 .tw-offline-banner-live {
   position: absolute;
   top: 0;

@@ -1,4 +1,4 @@
-/** TCK-2715. What was dropped on the list or picked with `webkitdirectory`: files with the folder each one sits in. */
+/** What was dropped on the list or picked with `webkitdirectory`: files with the folder each one sits in. */
 import { t } from '@/lib/i18n';
 
 export interface IDiskPick {

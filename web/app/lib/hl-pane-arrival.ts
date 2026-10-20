@@ -1,7 +1,7 @@
 import { paneTabId, type TPaneTabKind } from '@/lib/hl-pane-tabs';
 
 /**
- * TCK-3014. Tabs the agent opened by itself (`hl open`, an artifact, a board, a dev server), waiting for their panel
+ * Tabs the agent opened by itself (`hl open`, an artifact, a board, a dev server), waiting for their panel
  * to play their arrival once. A panel that was hidden mounts with the tab already in its state, so a diff of its tabs
  * would not see it as new: the mark carries the news across the mount.
  */

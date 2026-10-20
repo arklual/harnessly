@@ -647,7 +647,7 @@ interface IDesignLibraryTabProps {
 }
 
 /**
- * TCK-2815. «Claude Design» in the right panel: the designs this conversation's agent works on, those other agents
+ * «Claude Design» in the right panel: the designs this conversation's agent works on, those other agents
  * work on (open their conversation or write to them from here), and the rest of the library. A board opens in the
  * panel's browser with the element picker; the page reloads by itself when an agent edits the files. A Claude Design
  * export dropped on the tab joins the library.

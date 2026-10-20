@@ -10,7 +10,7 @@ const WORK_TYPES: ReadonlySet<ITimelineEntry['type']> = new Set([
 ]);
 
 /**
- * TCK-2629. The first message of a conversation the shell just launched. It is the command Claude starts with, not
+ * The first message of a conversation the shell just launched. It is the command Claude starts with, not
  * a message waiting behind a running turn, so it never wears the «queued» or «not yet delivered» look.
  */
 export const launchPendingEntry = (prompt: string, now = Date.now()): ITimelineUserMessage => ({

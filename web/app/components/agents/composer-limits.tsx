@@ -189,8 +189,8 @@ export const ComposerLimitsDetail = ({ data }: { data: IComposerLimits }) => (
 );
 
 /**
- * What is left of the subscription on this machine, beside the prompt (TCK-2295): every window the plan has, «5 h 94%
- * wk 81%» (TCK-2307), with resets and forecasts in the popover. Hidden until the machine reports any window.
+ * What is left of the subscription on this machine, beside the prompt: every window the plan has, «5 h 94%
+ * wk 81%», with resets and forecasts in the popover. Hidden until the machine reports any window.
  */
 const ComposerLimits = ({ provider }: { provider: TProvider }) => {
   const [open, setOpen] = useState(false);

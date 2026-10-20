@@ -47,7 +47,7 @@ interface IFilesTabProps {
   files: IViewableFile[];
   /** A plain click: the file in a window over the conversation. */
   onOpen: (file: IViewableFile) => void;
-  /** The middle button, a click with Ctrl or ⌘, or the button on the card: the file as a tab of the right panel (TCK-2668). */
+  /** The middle button, a click with Ctrl or ⌘, or the button on the card: the file as a tab of the right panel. */
   onOpenInPane?: (file: IViewableFile) => void;
 }
 

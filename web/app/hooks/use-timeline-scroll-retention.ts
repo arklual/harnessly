@@ -3,7 +3,7 @@ import { isAtEnd } from '@/lib/timeline-scroll-anchor';
 
 export const createTimelineScrollMemory = () => {
   let savedTop: number | null = null;
-  // TCK-3035. A reader at the end comes back to the end: replies that arrived while the tab was hidden made the old
+  // A reader at the end comes back to the end: replies that arrived while the tab was hidden made the old
   // position a place above it, and the timeline seemed to scroll up by itself.
   let savedAtEnd = false;
   return {

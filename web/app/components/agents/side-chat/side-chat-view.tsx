@@ -26,7 +26,7 @@ const NOTE_SHORT = t('sideChat.sideChatView.noteShort');
 const UNSUPPORTED = t('sideChat.sideChatView.unsupported');
 
 /**
- * TCK-2658. A quick question about the session of a conversation tab: the answer comes from a fork that sees the whole
+ * A quick question about the session of a conversation tab: the answer comes from a fork that sees the whole
  * context and is never saved, so the main conversation does not change. Lives in memory only and goes with the page.
  */
 const SideChatView = ({ tabId, sessionName, provider }: ISideChatViewProps) => {

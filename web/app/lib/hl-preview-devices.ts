@@ -1,7 +1,7 @@
 import { t } from '@/lib/i18n';
 
 /**
- * TCK-2574, TCK-2833. Device frames of the preview. A fixed device is drawn as a body around its screen, the browser
+ * Device frames of the preview. A fixed device is drawn as a body around its screen, the browser
  * chrome takes its share of the screen, and the page frame gets exactly the viewport the real browser leaves visible.
  * The whole device is scaled down to fit the stage, never up.
  */

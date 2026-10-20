@@ -272,7 +272,7 @@ const AuditList = () => {
 };
 
 /**
- * TCK-2708. The vault in the right panel: the person's passwords for our sites, listed without values. There is no way to
+ * The vault in the right panel: the person's passwords for our sites, listed without values. There is no way to
  * show or copy a password; it is used only by "Log in as …" in the browser tab and by an agent the person allowed.
  */
 const VaultTab = () => {

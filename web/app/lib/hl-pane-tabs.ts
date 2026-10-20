@@ -1,4 +1,4 @@
-/** TCK-2657. Tabs of the right panel of a conversation, as in Codex desktop: pure transitions and their storage. */
+/** Tabs of the right panel of a conversation, as in Codex desktop: pure transitions and their storage. */
 
 export const PANE_TAB_KINDS = [
   'overview',
@@ -25,7 +25,7 @@ export type TPaneTabKind = (typeof PANE_TAB_KINDS)[number];
 /** One of these per conversation: the target of a browser is where it goes, not which browser it is. */
 const SINGLE_KINDS: readonly TPaneTabKind[] = ['overview', 'tools', 'browser', 'terminal', 'vault'];
 
-/** TCK-2663. The islands of the conversation: the first tab of every panel, it cannot be closed. */
+/** The islands of the conversation: the first tab of every panel, it cannot be closed. */
 export const OVERVIEW_TAB_ID = 'overview' as const;
 
 export interface IPaneTab {
@@ -36,7 +36,7 @@ export interface IPaneTab {
   title: string | null;
   /** Opened by itself behind the tab the person was on, and not looked at yet. */
   unread?: boolean;
-  /** Bumped by every request to open a target here: asking again for the same page shows it again (TCK-2899). */
+  /** Bumped by every request to open a target here: asking again for the same page shows it again. */
   asked?: number;
 }
 

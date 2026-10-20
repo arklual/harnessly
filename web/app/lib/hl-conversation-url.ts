@@ -33,13 +33,13 @@ const OWNED_PARAMS: readonly string[] = Object.values(PARAM);
 
 /**
  * Where the design library view is: nothing (the projects), a project, or one of its boards (a path under `project/`,
- * query included). `full` shows that board alone in the window (TCK-2963); it needs a board.
+ * query included). `full` shows that board alone in the window; it needs a board.
  */
 export interface IDesignLocation {
   project: string | null;
   board: string | null;
   full: boolean;
-  /** TCK-3002. The machine the project lives on; absent, the project is looked up by id on every machine. */
+  /** The machine the project lives on; absent, the project is looked up by id on every machine. */
   machine?: string;
 }
 

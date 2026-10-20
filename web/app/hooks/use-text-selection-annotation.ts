@@ -26,7 +26,7 @@ const sameTarget = (a: ISelectionTarget | null, b: ISelectionTarget | null): boo
     a.rect.lastBottom === b.rect.lastBottom);
 
 /**
- * TCK-2636. The fragment selected inside the quotable messages of `scope`, for the panel next to it. A mouse selection
+ * The fragment selected inside the quotable messages of `scope`, for the panel next to it. A mouse selection
  * is read when the button is released, a touch or keyboard one after it settles; the panel goes away with the selection
  * unless focus is inside it (a click on its buttons must not collapse the fragment it was opened for).
  */

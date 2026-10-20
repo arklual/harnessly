@@ -1,4 +1,4 @@
-/* Side chat: a quick question about the session of a tab, answered by a fork that is never saved (TCK-2658). */
+/* Side chat: a quick question about the session of a tab, answered by a fork that is never saved. */
 .tw-sidechat {
   display: flex;
   flex-direction: column;

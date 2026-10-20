@@ -76,8 +76,8 @@ interface IBrowserTabProps {
 }
 
 /**
- * TCK-2657. The browser of the right panel, as in Codex: back, forward, reload and the address on top, the page below.
- * It drives the conversation's preview (slots, tickets, overload gate, TCK-2574); without a page it lists the dev servers.
+ * The browser of the right panel, as in Codex: back, forward, reload and the address on top, the page below.
+ * It drives the conversation's preview (slots, tickets, overload gate); without a page it lists the dev servers.
  */
 const BrowserTab = ({ tab, entries, workPaths, cwd, target, onTarget, request = 0 }: IBrowserTabProps) => {
   const key = tab.id;
@@ -148,12 +148,12 @@ const BrowserTab = ({ tab, entries, workPaths, cwd, target, onTarget, request = 
     void open(to, neighbours);
   };
 
-  // TCK-2815. A page of the design library: the bar names the board and marks it as Claude Design.
+  // A page of the design library: the bar names the board and marks it as Claude Design.
   const libraryPort = useLibraryPort();
   const showsPort = state.kind === 'open' && state.target.kind === 'port';
   const onLibrary =
     state.kind === 'open' && state.target.kind === 'port' && state.target.port === libraryPort;
-  // TCK-2963. A board of the library opens in a window of its own by its link, not through a one-time slot ticket.
+  // A board of the library opens in a window of its own by its link, not through a one-time slot ticket.
   const { openFull } = useDesignLink();
   const board = onLibrary && state.kind === 'open' ? parseLibraryBoardPath(state.path) : null;
   const shown = state.kind === 'open' || state.kind === 'opening' || state.kind === 'taken';
@@ -180,7 +180,7 @@ const BrowserTab = ({ tab, entries, workPaths, cwd, target, onTarget, request = 
     return [];
   };
   const framed = shown && !floating;
-  // TCK-3008. DevTools of the page in the frame; the floating window has its own while the page is there.
+  // DevTools of the page in the frame; the floating window has its own while the page is there.
   const [drawer, patchDrawer] = useDevtoolsDrawer(key);
   const openPage = framed && state.kind === 'open' ? state : null;
   const devtools = usePreviewDevtools({
@@ -255,7 +255,7 @@ const BrowserTab = ({ tab, entries, workPaths, cwd, target, onTarget, request = 
       Claude Design
     </TwBadge>
   ) : null;
-  // TCK-2840. The board on screen can be sent to the phone; any other page has nothing to send.
+  // The board on screen can be sent to the phone; any other page has nothing to send.
   const { send: sendToPhone, sending } = useSendBoardToPhone();
   // On the phone itself there is nowhere to send the board.
   const isMobileDevice = useIsMobileDevice();

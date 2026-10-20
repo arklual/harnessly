@@ -333,7 +333,7 @@ const EntryRow = ({
 };
 
 /**
- * TCK-2715. The «Disk» tab: the folders of the machine the conversation runs on, upload of files and whole folders
+ * The «Disk» tab: the folders of the machine the conversation runs on, upload of files and whole folders
  * (resumable, one file at a time) and download. The bytes go through the files service of that machine, not the runtime.
  */
 const UPLOAD_UNAVAILABLE = t('inspector.diskTab.uploadUnavailable');

@@ -1,5 +1,5 @@
 /**
- * TCK-2182. The organizer: projects, which project a conversation belongs to, and the ordered pins.
+ * The organizer: projects, which project a conversation belongs to, and the ordered pins.
  * One small JSON per user on the fleet's default machine; the shell reads and writes it through
  * GET/PATCH /agents/api/platform/organizer. Everything here is pure so the route and the tests share it.
  */

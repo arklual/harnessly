@@ -44,10 +44,10 @@
   --t-radius-2xl: 1rem;
   --t-radius-3xl: 1.25rem;
 
-  /* Радиус «поверхностей-окон» шелла: карточка контента, панель ассистента,
-       сайдбар и шапка. Один токен — чтобы плавающие поверхности на экране
-       читались как один набор. Тема на него не влияет, поэтому объявляем
-       только в :root. */
+  /* Radius of the shell's window-like surfaces: the content card, the assistant panel,
+       the sidebar and the header. One token, so the floating surfaces on the screen
+       read as one set. The theme does not change it, so it is declared
+       in :root only. */
   --shell-surface-radius: var(--t-radius-3xl);
 
   --t-gap-xs: 0.5rem;
@@ -78,12 +78,12 @@
   --t-text-faint: oklch(0.62 0.014 255 / 0.55);
   --t-surface-raised: oklch(0.98 0 0);
   --t-surface-input-hover: oklch(0.96 0 0);
-  /* Поверхность и рамка полей ввода. Отдельно от --t-surface-raised:
-       в тёмной теме поле темнее приподнятой поверхности. */
+  /* Surface and border of input fields. Separate from --t-surface-raised:
+       in the dark theme a field is darker than a raised surface. */
   --t-surface-input: oklch(0.98 0 0);
   --t-border-input: oklch(0.145 0 0 / 0.14);
 
-  /* skeleton (loading shimmer) — контрастнее поверхности карточки */
+  /* skeleton (loading shimmer): more contrast than the card surface */
   --t-skeleton-base: oklch(0.91 0.006 255);
   --t-skeleton-shine: oklch(0.965 0.004 255);
 
@@ -114,10 +114,10 @@
   --t-focus-ring: oklch(0.68 0.24 295 / 0.65);
 
   /* ── @libs/ui/date-picker (--dp-*) → --t-* mapping ──
-       Дает SegmentedInput, Calendar, TimeSelector админский вид:
-       same surface/border/accent/radius как у .form-input. */
-  /* Акцент пикера — фирменный фиолетовый админки, а не дефолтный indigo либы:
-       иначе выбранный день и кнопка «Выбрать» выпадают из палитры. */
+       Gives SegmentedInput, Calendar and TimeSelector the look of the app:
+       the same surface/border/accent/radius as .form-input. */
+  /* The picker's accent is the app's violet, not the library's default indigo:
+       otherwise the selected day and the "Select" button fall out of the palette. */
   --dp-bg: var(--t-surface-raised);
   --dp-bg-elevated: var(--t-surface);
   --dp-bg-hover: var(--t-surface-input-hover);
@@ -215,13 +215,13 @@
        The bottom-sheet ships its own tokens.scss, but the admin app never
        imports it, so every --bs-* var was undefined: the mobile date-picker
        sheet rendered with z-index:auto (the fixed mobile nav, z-index 59,
-       painted over the "Применить" button) plus a transparent background and
+       painted over the "Apply" button) plus a transparent background and
        no radius/shadow. Wire them here, mirroring the --dp-* mapping. z-index
        sits above the mobile nav (59) and follows the overlay stacking block.
 
-       Внешний вид — «стекло»: полупрозрачная поверхность + backdrop-blur,
-       hairline-разделители вместо сплошных бордеров. Фолбэк для браузеров без
-       backdrop-filter — в bottom-sheet.module.scss (@supports). */
+       The look is "glass": a translucent surface plus backdrop-blur,
+       hairline dividers instead of solid borders. The fallback for browsers without
+       backdrop-filter is in bottom-sheet.module.scss (@supports). */
   --bs-bg: oklch(1 0 0 / 0.82);
   --bs-bar-bg: oklch(1 0 0 / 0.6);
   --bs-blur: 1.25rem;
@@ -239,10 +239,10 @@
   --bs-overlay-z-index: 1000;
   --bs-z-index: 1001;
 
-  /* Онбординг. Тур сознательно выше оверлеев (база 1000 + 10 на каждый
-       вложенный слой): шаг может указывать на элемент внутри открытой
-       модалки, шита или поповера. Бичон, наоборот, ниже мобильной навигации
-       продукта (59), чтобы не наезжать на её капсулу. */
+  /* Onboarding. The tour sits above the overlays on purpose (base 1000 + 10 for each
+       nested layer): a step may point at an element inside an open
+       modal, sheet or popover. The beacon, on the contrary, sits below the product's
+       mobile navigation (59), so it does not run onto its capsule. */
   --onb-scrim: oklch(0.145 0 0 / 0.42);
   --onb-scrim-blur: 3px;
   --onb-scrim-z: 2000;
@@ -307,8 +307,8 @@
 
 [data-theme='dark'],
 .dark {
-  /* В тёмной теме чистый чёрный поверх тёмной подложки читается грязью:
-       затемнение уходит в холодный тон и становится плотнее. */
+  /* In the dark theme pure black over a dark backdrop reads as dirt:
+       the scrim goes to a cold tone and gets denser. */
   --onb-scrim: oklch(0.12 0.012 265 / 0.58);
 
   /* ── Hl Design Tokens ── */
@@ -371,7 +371,7 @@
   --t-surface-input: oklch(0.19 0 0);
   --t-border-input: oklch(1 0 0 / 0.18);
 
-  /* skeleton (loading shimmer) — заметно светлее карточки (0.17) */
+  /* skeleton (loading shimmer): clearly lighter than the card (0.17) */
   --t-skeleton-base: oklch(0.26 0 0);
   --t-skeleton-shine: oklch(0.34 0 0);
 
@@ -397,14 +397,14 @@
     0 0 0 0.375rem oklch(0.55 0.24 285 / 0.15), 0 0 1.5rem 0.125rem oklch(0.55 0.24 285 / 0.35);
   --t-focus-ring: oklch(0.68 0.24 295 / 0.65);
 
-  /* date-picker overlays/shadows на dark — переопределяем для контраста.
-       Surface/border/accent уже подтянутся через переменные --t-*. */
+  /* date-picker overlays/shadows on dark: overridden for contrast.
+       Surface/border/accent follow through the --t-* variables already. */
   --dp-overlay-bg: oklch(0 0 0 / 0.6);
   --dp-shadow-popover: 0 0.25rem 1rem oklch(0 0 0 / 0.4), 0 0 0 0.0625rem var(--t-border);
   --dp-shadow-modal: 0 1.5rem 3rem oklch(0 0 0 / 0.6);
 
-  /* bottom-sheet «стекло» на тёмной: поверхность светлее фона, чтобы шит
-       читался как приподнятый слой, а не как дырка в странице. */
+  /* bottom-sheet "glass" on dark: the surface is lighter than the background, so the sheet
+       reads as a raised layer, not as a hole in the page. */
   --bs-bg: oklch(0.24 0 0 / 0.72);
   --bs-bar-bg: oklch(0.24 0 0 / 0.55);
   --bs-bg-opaque: var(--t-surface-raised);

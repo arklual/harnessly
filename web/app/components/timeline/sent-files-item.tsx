@@ -154,7 +154,7 @@ const SentFile = ({ path, info, unreachable, inline, onOpen, timestamp }: ISentF
   );
 };
 
-/** TCK-3019. Files the agent sent with SendUserFile: pictures and videos in place, everything else as a card to open or save. */
+/** Files the agent sent with SendUserFile: pictures and videos in place, everything else as a card to open or save. */
 const SentFilesItem = ({ call }: { call: ITimelineToolCall & { sentFiles: ISentFiles } }) => {
   const { paths, caption, display } = call.sentFiles;
   const info = useFileInfo(paths);

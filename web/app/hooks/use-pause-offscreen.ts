@@ -23,7 +23,7 @@ const OFFSCREEN = 'data-offscreen';
 
 /**
  * Marks the element `data-offscreen` while it is scrolled out of view or hidden, so CSS can hold its animations there:
- * a working row below the fold of the sidebar or a stale tool call far up the timeline costs nothing (TCK-2393).
+ * a working row below the fold of the sidebar or a stale tool call far up the timeline costs nothing.
  * The attribute is flipped in place; nothing re-renders.
  */
 const usePauseOffscreen = (ref: RefObject<HTMLElement | null>, active: boolean) => {

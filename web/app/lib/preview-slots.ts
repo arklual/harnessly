@@ -1,4 +1,4 @@
-// TCK-2574. Slot numbers of a person's preview hosts: dev servers and external sites never share a slot, so a popup of an
+// Slot numbers of a person's preview hosts: dev servers and external sites never share a slot, so a popup of an
 // external site opens on its own slot origin, never one that served a dev server (its cookies, storage, service worker).
 export const SLOT_COUNT = 8;
 /** First and last slot of each target kind. */

@@ -1,6 +1,6 @@
 import { parsePreviewTarget, targetAddress, type IUrlTarget } from '@/lib/hl-preview-client';
 
-/** TCK-2574. The last addresses typed into the preview, per machine: a site is opened again in one click. */
+/** The last addresses typed into the preview, per machine: a site is opened again in one click. */
 export const URL_HISTORY_LIMIT = 5;
 
 const storageKey = (machine: string): string => `hl-preview-urls:${machine}`;

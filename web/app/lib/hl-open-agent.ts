@@ -7,7 +7,7 @@ import type { ILayoutData, IWorkspace } from '@/types/terminal';
 
 let sequence = 0;
 let workspacesLoad: Promise<void> | null = null;
-// TCK-3031: a list on its way from the machine the shell no longer draws is not the list of the one it draws now.
+// A list on its way from the machine the shell no longer draws is not the list of the one it draws now.
 // The layout in the store belongs to the machine it was loaded from; a workspace id can repeat across machines.
 let layoutMachine: string | undefined | null = undefined;
 // The last layout of each machine the shell drew: going back to one shows its conversation at once, then refreshes it.
@@ -50,7 +50,7 @@ const knowsWorkspace = (workspaceId: string) =>
   useWorkspaceStore.getState().workspaces.some((w) => w.id === workspaceId);
 
 /**
- * TCK-3001. The workspace list, asked once for everyone waiting on it. A page opened on a conversation asks for it
+ * The workspace list, asked once for everyone waiting on it. A page opened on a conversation asks for it
  * with the first requests instead of after the list of conversations, which put a round trip into every first open.
  */
 export const loadWorkspaces = (): Promise<void> => {

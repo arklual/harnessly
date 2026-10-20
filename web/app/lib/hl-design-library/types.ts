@@ -1,5 +1,5 @@
 /**
- * TCK-2815. Library of design artifacts: Claude Design projects kept as plain folders on the machine and shown
+ * Library of design artifacts: Claude Design projects kept as plain folders on the machine and shown
  * in the right panel's browser, so a design is looked at, picked and commented on without publishing it anywhere.
  * Nothing here imports node modules.
  */
@@ -42,7 +42,7 @@ export interface IArtifactAgent {
 }
 
 /**
- * A chat that holds a board of the shared library (TCK-2946): until its turn ends the board is its to edit. Held by a
+ * A chat that holds a board of the shared library: until its turn ends the board is its to edit. Held by a
  * chat of either teammate's runtime; the other runtime's chats are only text here.
  */
 export interface ILibraryClaim {
@@ -70,9 +70,9 @@ export interface ILibraryArtifact {
   hasSupport: boolean;
   /** Absolute path of `project/`: what the agent edits. */
   projectPath: string;
-  /** Screenshot of the main board from the last check, as an address the panel can load (TCK-2832); null before. */
+  /** Screenshot of the main board from the last check, as an address the panel can load; null before. */
   cover: string | null;
-  /** The last check of the design (TCK-2832), or null when it was never checked. */
+  /** The last check of the design, or null when it was never checked. */
   check: ILibraryCheckSummary | null;
   agents: IArtifactAgent[];
   /** Who holds or is editing which board right now. */

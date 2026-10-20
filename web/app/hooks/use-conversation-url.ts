@@ -80,7 +80,7 @@ const useConversationUrl = ({ wanted, onLocation }: IUseConversationUrlOptions) 
 
   useEffect(() => {
     if (!armed) return;
-    // TCK-2956. A step back over a closed drawer's entry is not a move of the address: following it took the screen
+    // A step back over a closed drawer's entry is not a move of the address: following it took the screen
     // back to where it was before the tap that closed the drawer, so a conversation chosen on a phone never opened.
     const onPopState = (event: PopStateEvent) =>
       window.setTimeout(() => {

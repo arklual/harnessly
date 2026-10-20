@@ -1,4 +1,4 @@
-/* TCK-2657. The right panel as in Codex desktop: a row of tabs, the new tab with the address and the tools, a tab per tool. */
+/* The right panel as in Codex desktop: a row of tabs, the new tab with the address and the tools, a tab per tool. */
 .tw-rpane {
   display: flex;
   flex-direction: column;
@@ -322,7 +322,7 @@
   display: none;
 }
 
-/* The new tab: «Инструменты» as tiles. */
+/* The new tab: "Tools" as tiles. */
 .tw-rpane-tools-page {
   display: flex;
   flex-direction: column;
@@ -457,7 +457,7 @@
 
 /* A file or a document opened from a list. */
 /* For the window too, not only a tab of the panel: scoped to the panel, it left the window's content as tall as the
-   file, so the window had nothing to scroll and cut the file off (TCK-2668). */
+   file, so the window had nothing to scroll and cut the file off. */
 .tw-viewer-content {
   display: flex;
   flex: 1;
@@ -502,7 +502,7 @@
   background: var(--t-surface-raised);
 }
 
-/* «Развернуть»: the panel covers the conversation until it is put back. */
+/* "Expand": the panel covers the conversation until it is put back. */
 .tw-main {
   position: relative;
 }
@@ -609,7 +609,7 @@
   pointer-events: none;
 }
 
-/* TCK-2668. The panel is an island of its own beside the conversation: a gap, its own border and corners. Its strip
+/* The panel is an island of its own beside the conversation: a gap, its own border and corners. Its strip
    of tabs is as tall as the header (52px), so the two islands line up. In a machine frame the shell keeps the column. */
 .tw-runtime-root[data-split] .tw-rpane {
   width: var(--tw-right-w);
@@ -673,7 +673,7 @@
   }
 }
 
-/* TCK-3014. A tab the agent opened arrives: a pass of light along its edge in front, a soft glow behind. Both layers
+/* A tab the agent opened arrives: a pass of light along its edge in front, a soft glow behind. Both layers
    sit under the buttons and cost nothing until use-pane-arrivals plays them. */
 .tw-rpane-tab {
   isolation: isolate;
@@ -752,7 +752,7 @@
   }
 }
 
-/* TCK-2663. The overview: the islands of the conversation, folded to their headers until opened. */
+/* The overview: the islands of the conversation, folded to their headers until opened. */
 .tw-rpane-tab[data-pinned] {
   flex: 0 0 auto;
   min-width: 0;
@@ -917,7 +917,7 @@
   border-top: 1px solid var(--t-border-subtle);
 }
 
-/* TCK-2668. A file card: the click is the window, this button (or the middle button) is the tab of the panel. */
+/* A file card: the click is the window, this button (or the middle button) is the tab of the panel. */
 .tw-file-item {
   position: relative;
   min-width: 0;
@@ -1067,7 +1067,7 @@
 }
 
 /* A machine's frame shows the panel without the shell's column motion: it comes in from the right by itself, on the
-   same spring as the shell's view transition (TCK-3014). */
+   same spring as the shell's view transition. */
 .tw-runtime-root .tw-inspector-host:not([data-maximised]) > .tw-rpane {
   animation: tw-rpane-arrive 560ms var(--tw-pane-spring) both;
 }
@@ -1090,7 +1090,7 @@
   }
 }
 
-/* TCK-2703. A task of the tracker as a tab: the card of the task without leaving the conversation. */
+/* A task of the tracker as a tab: the card of the task without leaving the conversation. */
 .tw-task {
   display: flex;
   flex-direction: column;
@@ -1429,7 +1429,7 @@
   width: 55%;
 }
 
-/* TCK-2715. The «Диск» tab: folders of the machine, upload queue. */
+/* The "Disk" tab: folders of the machine, upload queue. */
 .tw-rpane-panel-disk {
   padding: 0;
   overflow: hidden;
@@ -1790,7 +1790,7 @@ div.tw-disk-note {
   }
 }
 
-/* TCK-2723. Pinned folders of the «Диск» tab. */
+/* Pinned folders of the "Disk" tab. */
 .tw-disk-favorites {
   display: flex;
   flex-wrap: wrap;
@@ -1904,7 +1904,7 @@ div.tw-disk-note {
   scrollbar-width: none;
 }
 
-/* TCK-2725. Actions of the «Диск» tab: one height, one radius, no glow; the path of the folder above the list. */
+/* Actions of the "Disk" tab: one height, one radius, no glow; the path of the folder above the list. */
 .tw-disk-actions {
   align-items: center;
 }
@@ -1991,7 +1991,7 @@ div.tw-disk-note {
   display: none;
 }
 
-/* TCK-3014. The spring of the panel's arrival, sampled for CSS (stiffness 260, damping 26: a 1% settle, no bounce). */
+/* The spring of the panel's arrival, sampled for CSS (stiffness 260, damping 26: a 1% settle, no bounce). */
 :root {
   --tw-pane-spring: linear(
     0,
@@ -2108,7 +2108,7 @@ div.tw-disk-note {
   padding-bottom: 40px;
 }
 
-/* TCK-3014. While the panel slides in it stands over the right of the conversation, out of the flow (use-pane-column-flip). */
+/* While the panel slides in it stands over the right of the conversation, out of the flow (use-pane-column-flip). */
 @media (min-width: 1100px) {
   .tw-main > .tw-inspector-host[data-entering] {
     position: absolute;

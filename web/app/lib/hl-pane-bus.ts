@@ -9,7 +9,7 @@ import type { IPanelBus } from '@/lib/hl-panel-run';
 import { t } from '@/lib/i18n';
 
 /**
- * TCK-2654. The page's side of the agent → pane channel: three window events the pane's tab registry listens to.
+ * The page's side of the agent → pane channel: three window events the pane's tab registry listens to.
  * A listener may answer through `detail.respond(result)` (also later, within the wait) and/or call `event.preventDefault()`
  * to say it handled the event. Nobody answering is not an error the agent can be blamed with, so it is said as it is.
  */

@@ -15,7 +15,7 @@ const messageOf = (err: unknown): string =>
   err instanceof Error && err.message ? err.message : t('docs.docShare.errorUnreachable');
 
 /**
- * «Share» (TCK-2712). A document is closed by default and a person opens it behind the login; this button is the one place
+ * «Share». A document is closed by default and a person opens it behind the login; this button is the one place
  * where somebody decides to give it out without a login. The link is read-only and carries no comments, and closing it revokes
  * the old address for good, so the menu says both before it asks for anything.
  */

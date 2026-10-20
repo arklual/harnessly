@@ -23,7 +23,7 @@ const request = async (key: string, signal: AbortSignal): Promise<TTaskLoad> => 
   }
 };
 
-/** TCK-2703. A task of the tracker for the tab: loaded when the key changes, again on `reload`. */
+/** A task of the tracker for the tab: loaded when the key changes, again on `reload`. */
 const useTask = (key: string | null): [TTaskLoad, () => void] => {
   const [attempt, setAttempt] = useState(0);
   const [load, setLoad] = useState<{ key: string; attempt: number; state: TTaskLoad } | null>(null);

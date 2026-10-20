@@ -1,7 +1,7 @@
 import type { IPanelResult, IPanelState, TPaneTabKind, TPanelCommand } from '@/lib/hl-panel-command';
 import { t } from '@/lib/i18n';
 
-/** TCK-2654. What a command of the agent does to the pane, over the four things the page lets it ask the pane. */
+/** What a command of the agent does to the pane, over the four things the page lets it ask the pane. */
 
 export interface IPanelBus {
   open: (tab: TPaneTabKind, target?: string) => Promise<IPanelResult>;

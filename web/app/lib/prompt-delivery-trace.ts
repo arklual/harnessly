@@ -1,8 +1,8 @@
 /**
- * TCK-3035. The steps of one sent message on the browser's clock, so `prompt_delivery` says where its seconds went:
+ * The steps of one sent message on the browser's clock, so `prompt_delivery` says where its seconds went:
  * which way it left, when it left, when the runtime said it was typed, when Claude's prompt-submit hook reached the page,
  * when the transcript brought it back. Kept by the text the person typed, which the transcript entry starts with, and
- * by its id, which the composer's pending row carries (TCK-3049: the text of a picture message or a Codex record differs).
+ * by its id, which the composer's pending row carries (the text of a picture message or a Codex record differs).
  */
 export type TDeliveryRoute = 'terminal' | 'runtime' | 'queue' | 'send-now' | 'attachments';
 
@@ -14,7 +14,7 @@ export interface IDeliveryTrace {
   dispatchAt?: number;
   ackAt?: number;
   acceptAt?: number;
-  /** TCK-3049. When the agent first had it: the runtime typed it in, or Claude's prompt-submit hook said so. */
+  /** When the agent first had it: the runtime typed it in, or Claude's prompt-submit hook said so. */
   takenAt?: number;
   /** A message with pictures: when they were uploaded and it could go out. */
   uploadAt?: number;
@@ -30,7 +30,7 @@ const listeners = new Set<(trace: IDeliveryTrace) => void>();
 let seq = 0;
 
 /**
- * TCK-3049. Called when a trace learns the agent has the message, so its pending row stops saying «sending»: once when
+ * Called when a trace learns the agent has the message, so its pending row stops saying «sending»: once when
  * it is first taken, and again when Claude's hook confirms a message the runtime said it typed.
  */
 export const onDeliveryTaken = (listener: (trace: IDeliveryTrace) => void): (() => void) => {

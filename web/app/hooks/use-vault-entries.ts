@@ -9,7 +9,7 @@ export type TVaultView =
   | { kind: 'failed'; message: string }
   | { kind: 'ready'; status: Extract<TVaultStatus, { enabled: true }>; entries: IVaultEntry[] };
 
-/** TCK-2708. The person's safe as the gateway lists it (never a value), reloaded after any change made on this page. */
+/** The person's safe as the gateway lists it (never a value), reloaded after any change made on this page. */
 const useVaultEntries = (enabled = true) => {
   const [view, setView] = useState<TVaultView>({ kind: 'loading' });
   const [version, setVersion] = useState(0);

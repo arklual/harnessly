@@ -118,7 +118,7 @@ const Question = ({ question }: { question: IQuestion }) => {
 };
 
 /**
- * TCK-2708. Answers `vault login` of the agent CLI of the agent of the tab on screen: asks the person unless they already allowed
+ * Answers `vault login` of the agent CLI of the agent of the tab on screen: asks the person unless they already allowed
  * this agent tab, logs in through the tab's browser and tells the runtime only how it went.
  */
 const VaultAgentRequests = ({ tabId }: { tabId: string | null }) => {

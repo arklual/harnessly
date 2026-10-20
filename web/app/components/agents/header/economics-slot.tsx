@@ -101,7 +101,7 @@ export const openEconomicsIsland = () => openPaneTab('economics');
 
 /**
  * C5. The header keeps economics quiet: the full numbers live in the conversation menu and the island;
- * only a sure limit forecast «⚠ Claude until 16:50» earns a chip of its own (TCK-2191).
+ * only a sure limit forecast «⚠ Claude until 16:50» earns a chip of its own.
  */
 const EconomicsSlot = (props: IHeaderSlotProps) => {
   const summary = useEconomicsSummary(props);

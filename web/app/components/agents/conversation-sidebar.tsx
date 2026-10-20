@@ -109,7 +109,7 @@ const ConversationSidebar = ({
     : t('agents.conversationSidebar.organizerDownMain');
   const [machinesOpen, toggleMachines] = useMachinesOpen();
   const machinesId = useId();
-  // TCK-2939. Projects and pins sit above the conversations: shown as they came, they pushed the list down a moment
+  // Projects and pins sit above the conversations: shown as they came, they pushed the list down a moment
   // after it appeared. The list waits for them briefly and the whole column appears at once.
   const [organizerLate, setOrganizerLate] = useState(false);
   const organizerSettled = organizerReady || !!organizerError || organizerLate;

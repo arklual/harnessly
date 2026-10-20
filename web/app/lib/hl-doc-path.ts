@@ -57,7 +57,7 @@ const BOARD_PATH = /^\/b\/(?!api\/?$)([\w-]+)\/?$/;
 const BOARD_KEY = /^[\w-]{1,64}$/;
 
 /**
- * TCK-2675. The address a board tab frames: the board itself with its key and, for a snapshot, its `at`; nothing else of the link. A board
+ * The address a board tab frames: the board itself with its key and, for a snapshot, its `at`; nothing else of the link. A board
  * opens to whoever holds its key and allows this platform to frame it; the reader knows only boards bound to a
  * conversation, so a link that carries the key does not go through the reader.
  */

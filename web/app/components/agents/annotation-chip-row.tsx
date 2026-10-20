@@ -19,7 +19,7 @@ const fileHint = ({ resolve }: IAnnotation): string => {
   return file ? `${file.file}:${file.line}` : t('agents.annotationChipRow.fileNotFound');
 };
 
-/** TCK-2574. Elements picked in the tab's preview, above the editor: a click shows the element there, × drops it. */
+/** Elements picked in the tab's preview, above the editor: a click shows the element there, × drops it. */
 const PickedChipRow = ({ tabId }: { tabId: string }) => {
   const picked = useAnnotations(tabId).filter(
     (annotation): annotation is IAnnotation => !isTextAnnotation(annotation),
@@ -66,7 +66,7 @@ const PickedChipRow = ({ tabId }: { tabId: string }) => {
   );
 };
 
-/** TCK-2636. Everything attached to the next message from the preview and from the timeline. */
+/** Everything attached to the next message from the preview and from the timeline. */
 const AnnotationChipRow = ({ tabId }: { tabId: string }) => (
   <>
     <PickedChipRow tabId={tabId} />

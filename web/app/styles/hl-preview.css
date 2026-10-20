@@ -294,7 +294,7 @@ iframe.tw-preview-frame {
   color: var(--t-text-muted);
   font-variant-numeric: tabular-nums;
 }
-/* A narrow island moves the process figures and «Остановить» to a line of their own under the port. */
+/* A narrow island moves the process figures and "Stop" to a line of their own under the port. */
 @container tw-preview (max-width: 440px) {
   .tw-preview-port {
     flex-wrap: wrap;
@@ -490,7 +490,7 @@ iframe.tw-preview-frame {
   cursor: nwse-resize;
 }
 
-/* A phone's panel (TCK-2899): the address keeps room to be read, «Выделить» is its icon, the Claude Design badge
+/* A phone's panel: the address keeps room to be read, "Select" is its icon, the Claude Design badge
    gives way to the board name in the address, and nothing is pushed past the edge. */
 @container tw-preview-view (max-width: 520px) {
   .tw-preview-toolbar {

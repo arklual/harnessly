@@ -18,11 +18,11 @@ interface IUseSidebarModelInput {
   chatReady: boolean;
   /** The shell's own machine; the shell calls this hook above the RuntimeMachineContext it provides. */
   defaultMachineId?: string;
-  /** TCK-3031: the machine whose tabs the tab store holds now — the one whose conversation the shell draws itself. */
+  /** The machine whose tabs the tab store holds now — the one whose conversation the shell draws itself. */
   statusMachineId?: string;
 }
 
-/** TCK-2182. Organizer + lists + this device's folding → the model every left-panel surface renders. */
+/** Organizer + lists + this device's folding → the model every left-panel surface renders. */
 const useSidebarModel = ({
   conversations,
   fleetErrors,

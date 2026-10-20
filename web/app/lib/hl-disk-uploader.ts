@@ -1,5 +1,5 @@
 /**
- * TCK-2715. The upload queue of the Disk tab, no React and no browser objects but `File`/`Blob` slices: one file at a time,
+ * The upload queue of the Disk tab, no React and no browser objects but `File`/`Blob` slices: one file at a time,
  * chunks of the size the server gave, `Upload-Offset` taken from the server after any break. The network is `IDiskDeps`.
  */
 import { joinDiskPath } from '@/lib/hl-disk-format';

@@ -23,7 +23,7 @@ const readLaunch = (machineId: string | undefined, tabId: string, fresh: boolean
 };
 
 /**
- * TCK-2629. The prompt to seed the timeline with, read once on mount: the first frame of the panel already carries
+ * The prompt to seed the timeline with, read once on mount: the first frame of the panel already carries
  * the message, instead of a skeleton until an effect adds it.
  */
 export const useLaunchSeed = (tabId: string): string | null => {
@@ -34,7 +34,7 @@ export const useLaunchSeed = (tabId: string): string | null => {
 };
 
 /**
- * TCK-2295. The launch of a conversation the shell just created: its first message goes into the timeline as a
+ * The launch of a conversation the shell just created: its first message goes into the timeline as a
  * pending one at once, so the start reads as «message, then Claude starting under it». The launch ends when Claude
  * takes the message (or, without one, reports its first hook event), when the transcript records a real message,
  * or when it expires; an ended launch does not come back for that tab.

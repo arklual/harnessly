@@ -1,4 +1,4 @@
-/** TCK-2715. Calls of the Disk tab other than the upload: roots, listing, new folder, download. */
+/** Calls of the Disk tab other than the upload: roots, listing, new folder, download. */
 import { appFetch, scopedAppPath } from '@/lib/app-path';
 import { t } from '@/lib/i18n';
 

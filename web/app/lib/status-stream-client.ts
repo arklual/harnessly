@@ -3,7 +3,7 @@ import { openEventStream, STREAM_CLOSED, type IEventStream } from '@/lib/event-s
 import { watchSocket } from '@/lib/ws-heartbeat';
 
 /**
- * TCK-3003. Statuses (and the sync socket, `sync:` keys) read from the cluster instead of a socket into the machine: one EventSource per page for every
+ * Statuses (and the sync socket, `sync:` keys) read from the cluster instead of a socket into the machine: one EventSource per page for every
  * machine it shows, resumed by the browser itself from its last event after any break. A machine whose switch is off,
  * or a gateway without the stream, answers `off` / 204, and that machine keeps its status socket as before.
  */
@@ -26,7 +26,7 @@ type TMode = 'stream' | 'socket';
 
 const listeners = new Map<string, Set<IStreamListener>>();
 const live = new Set<string>();
-// TCK-3031: what a live machine brought since its last full status, for a listener that joins it later (the shell
+// What a live machine brought since its last full status, for a listener that joins it later (the shell
 // starting to draw a machine whose statuses the sidebar already reads): the stream is not reopened for a known key.
 const SINCE_SYNC_MAX = 2_000;
 const sinceSync = new Map<string, string[]>();
@@ -74,7 +74,7 @@ const reopen = () => {
   if (!keys.length) return;
   const params = new URLSearchParams({ machines: joined });
   if (cursor) params.set('last', cursor);
-  // TCK-3031: the page's stream, so `@` stays the page's own machine while the shell draws another one's conversation.
+  // The page's stream, so `@` stays the page's own machine while the shell draws another one's conversation.
   const opened = openEventStream(homeAppPath(`${STREAM_PATH}?${params}`));
   source = opened;
   const goLive = (key: string) => {
@@ -252,6 +252,6 @@ export const openStatusSocket = (
   watchName: string,
 ): IStatusSocket => new StatusSocket(socketUrl, machineId ?? DEFAULT_MACHINE_KEY, machineId, watchName);
 
-/** TCK-3003, `sync-stream`: the runtime's sync socket the same way; a page never sends it anything but pings. */
+/** `sync-stream`: the runtime's sync socket the same way; a page never sends it anything but pings. */
 export const openSyncSocket = (socketUrl: string, machineId: string | undefined): IStatusSocket =>
   new StatusSocket(socketUrl, `sync:${machineId ?? DEFAULT_MACHINE_KEY}`, machineId, 'sync');

@@ -7,7 +7,7 @@ interface IServeStaleOptions {
 }
 
 /**
- * Stale-while-revalidate for a slow source (TCK-2899): callers within `serveStaleMs` of the last value get it at once
+ * Stale-while-revalidate for a slow source: callers within `serveStaleMs` of the last value get it at once
  * and one refresh runs for all of them, so a poll through a slow link never also waits for the work behind it.
  */
 export const serveStale = <T>(

@@ -65,7 +65,7 @@ export interface IConversationSourcesView {
 }
 
 /**
- * TCK-2296. Links, artifacts, boards, merge requests and work paths of the whole conversation from its runtime, merged
+ * Links, artifacts, boards, merge requests and work paths of the whole conversation from its runtime, merged
  * with the loaded timeline so a fresh reply shows before the next refresh. Without a transcript (a chat) the timeline
  * is all there is.
  */

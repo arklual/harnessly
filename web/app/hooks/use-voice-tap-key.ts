@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent } from 'react';
 import { createVoiceTap } from '@/lib/voice-key';
 
 /**
- * TCK-2676. The dictation key of the settings: a single tap calls `onTap`. Listened to in the capture phase, so the
+ * The dictation key of the settings: a single tap calls `onTap`. Listened to in the capture phase, so the
  * editor in focus does not have to pass the key on.
  */
 const useVoiceTapKey = (key: string | null, onTap: () => void, enabled: boolean) => {

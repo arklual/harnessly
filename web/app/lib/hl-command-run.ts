@@ -6,7 +6,7 @@ import type { TCliState } from '@/types/timeline';
 import { t } from '@/lib/i18n';
 
 /**
- * TCK-2180 §5.6. Runs a slash line in an agent's tmux pane and reads what the TUI did with it.
+ * Runs a slash line in an agent's tmux pane and reads what the TUI did with it.
  * The screen classifiers are pure (covered by tests/fixtures/tui); `runCommandLine` gets tmux through a driver.
  */
 
@@ -193,7 +193,7 @@ export const readInputLine = (styled: string): string | null => {
 const CONFIRM_RE = /Switch model\?|Change effort level\?/;
 const MODEL_SET_RE = /Set model to\b/g;
 // `/effort ultracode` answers «Ultracode on (this session only): dynamic workflows on every task. Effort stays xhigh.»
-// (Claude Code 2.1.296, TCK-2967).
+// (Claude Code 2.1.296).
 const EFFORT_SET_RE = /Set effort level to\b|Ultracode on\b/g;
 const KEPT_RE = /Kept (?:model|effort)\b/g;
 const countMatches = (text: string, re: RegExp) => text.match(re)?.length ?? 0;

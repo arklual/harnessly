@@ -2,7 +2,7 @@ import { t } from '@/lib/i18n';
 import { CLAUDE_EFFORTS, MODEL_ID_RE, type ILaunchChoice, type TAgentProvider } from '@/types/hl-launch';
 
 /**
- * TCK-2180. Model and reasoning effort of an agent launch: catalog shapes, labels and the
+ * Model and reasoning effort of an agent launch: catalog shapes, labels and the
  * CLI flags built from a choice. Isomorphic: the welcome composer, the context bar and the server
  * launch builders share it, so a choice is typed into a shell only through the formatters below.
  */

@@ -17,7 +17,7 @@ export interface IPushMessage {
   agentSessionId: string | null;
   tag: string;
   at: number;
-  /** TCK-2491: where a click leads when it is not a conversation tab (a document thread, a board sent to the phone). */
+  /** Where a click leads when it is not a conversation tab (a document thread, a board sent to the phone). */
   url?: string;
 }
 
@@ -60,7 +60,7 @@ export interface IDesignPushInput {
 
 const DESIGN_TITLE_MAX = 90;
 
-/** TCK-2840. A board of the design library sent to the phone: a plain push with a target `url`, like a doc thread's. */
+/** A board of the design library sent to the phone: a plain push with a target `url`, like a doc thread's. */
 export const buildDesignPushMessage = ({ title, url, tag }: IDesignPushInput): IPushMessage => {
   const body = t('lib.pushMessage.designBody', { title: clip(title, DESIGN_TITLE_MAX) });
   return {
@@ -79,7 +79,7 @@ export const buildDesignPushMessage = ({ title, url, tag }: IDesignPushInput): I
   };
 };
 
-/** TCK-2899. A new release of the pages reached the gateway: a tap reloads the app onto it. */
+/** A new release of the pages reached the gateway: a tap reloads the app onto it. */
 export const buildReleasePushMessage = (version: string | null): IPushMessage => {
   const body = version
     ? t('lib.pushMessage.releaseBodyVersion', { version })

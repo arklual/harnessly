@@ -10,7 +10,7 @@ const FROM_LABELS = {
   user: t('timeline.textAnnotationSegment.fromUser'),
 } as const;
 
-/** TCK-2636. A fragment of the timeline sent with the message: the label as the composer's chip had it, the quote, the comment; the block the agent got on demand. */
+/** A fragment of the timeline sent with the message: the label as the composer's chip had it, the quote, the comment; the block the agent got on demand. */
 const TextAnnotationSegment = ({ segment }: { segment: Extract<TUserSegment, { kind: 'annotation' }> }) => {
   const holdPosition = useHoldTimelinePosition();
   const [open, setOpen] = useState(false);

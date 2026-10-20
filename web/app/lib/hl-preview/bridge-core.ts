@@ -1,5 +1,5 @@
 /**
- * TCK-2574. The in-page bridge of a preview slot. The served script (bridge-script.ts) is assembled from these
+ * The in-page bridge of a preview slot. The served script (bridge-script.ts) is assembled from these
  * functions' source, so each one must stand alone: no imports, no module-level names, only its arguments and
  * browser globals. Functions that need others take them as `core`.
  */
@@ -27,7 +27,7 @@ export type TParentMessage =
   /** A chip in the composer was clicked: scroll to the element and outline it for a moment. */
   | { type: 'tk:highlight'; selector: string }
   /**
-   * TCK-2708. The safe asks to fill the login form of this document. The message carries only a one-time token; the bridge
+   * The safe asks to fill the login form of this document. The message carries only a one-time token; the bridge
    * trades it at its own slot origin for the value, which the parent never holds. The answer is `tk:filled`.
    */
   | { type: 'tk:fill'; token: string }
@@ -229,7 +229,7 @@ export const pickedMessage = (el: any, win: any, doc: any, core: any) => {
 };
 
 /**
- * TCK-2708. The DOM accessors the safe relies on, taken from the prototypes before any script of the page runs. A page
+ * The DOM accessors the safe relies on, taken from the prototypes before any script of the page runs. A page
  * controls the names and ids of its elements: `<input name="action">` shadows `form.action`, `name="querySelectorAll"`
  * shadows the method, `id`s turn into `document.x`. Everything the bridge reads of a form goes through these instead.
  * A missing one (a very old engine) leaves `ready` false, and nothing is filled.
@@ -308,7 +308,7 @@ export const loginFields = (win: any, root: any, bound: any, core: any): any[] =
 };
 
 /**
- * TCK-2708. The login form of this document, or why there is none fit to fill. The password field must be a real
+ * The login form of this document, or why there is none fit to fill. The password field must be a real
  * `type=password` input taking an existing password, alone in its form, with a login field before it in the same form;
  * the document must not be controlled by a service worker; the form must submit to this very origin in this very frame, by its own `action` and by every submit button's
  * `formaction`/`formtarget`, with no `<base>` pointing away; and no control of the form may carry a name or id that
@@ -388,7 +388,7 @@ export const findLoginForm = (win: any, doc: any, bound: any, core: any) => {
 };
 
 /**
- * TCK-2708. One synchronous step after the value arrived: this is still the document and the frame the token was for (same
+ * One synchronous step after the value arrived: this is still the document and the frame the token was for (same
  * origin over https, same parent, still framed), the form still passes `findLoginForm`, then the fields are set as typing
  * would set them (the native setter, plain `input` and `change` events that carry no data), the form is submitted, and the
  * password field is emptied whatever happens, again on the next tick and a moment later (a page re-rendering it from its
@@ -426,7 +426,7 @@ export const applyLogin = (win: any, doc: any, answer: any, bound: any, core: an
 };
 
 /**
- * TCK-2708. Trades the token for the value and fills, all in one synchronous call: a synchronous request through the
+ * Trades the token for the value and fills, all in one synchronous call: a synchronous request through the
  * `XMLHttpRequest` taken before the page ran, so no promise, `then`, `fetch`, `Response` or `JSON` the page may have
  * replaced ever sees the token, the nonce or the value. The absolute URL of the slot itself, never the page's `<base>`.
  */
@@ -679,7 +679,7 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
   else win.addEventListener('load', hello);
 };
 
-/** TCK-3008. What the bridge applies to the page's requests, from the proxy (`data-devtools`, `/__tk/devtools/config`). */
+/** What the bridge applies to the page's requests, from the proxy (`data-devtools`, `/__tk/devtools/config`). */
 export interface IDevtoolsConfig {
   blocked: string[];
   offline: boolean;
@@ -832,7 +832,7 @@ export const resourceTypeOfInitiator = (initiator: string, url: string): string 
 };
 
 /**
- * TCK-3008. DevTools of the right panel's browser, inside the page: console errors and warnings, uncaught errors and
+ * DevTools of the right panel's browser, inside the page: console errors and warnings, uncaught errors and
  * rejections, failed loads, and requests to other sites (the proxy sees only the target's), sent in batches to the
  * slot's `/__tk/devtools/report`. Blocking, offline and latency apply here to fetch, XHR and sendBeacon, and blocking
  * and offline to scripts and images given a `src` by code. The slot's own requests stay with the proxy, which logs and

@@ -1,5 +1,5 @@
 /**
- * TCK-2832. What the person's preview saw: script errors, rejected promises, long tasks and slow loads, reported by
+ * What the person's preview saw: script errors, rejected promises, long tasks and slow loads, reported by
  * the library's page script while the board is open in the panel. An agent asked "it doesn't work" reads it with
  * `harnessly design logs <id>` instead of guessing; it lives in memory, the newest entries of each design.
  */

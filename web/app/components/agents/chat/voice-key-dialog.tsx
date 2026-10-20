@@ -18,7 +18,7 @@ interface IVoiceKeyDialogProps {
 }
 
 /**
- * TCK-2676. «Dictation key»: press «Assign», press the key. A tap of that key then starts dictation in the
+ * «Dictation key»: press «Assign», press the key. A tap of that key then starts dictation in the
  * composer and the next tap ends it, without holding.
  */
 const VoiceKeyDialog = ({ open, onClose }: IVoiceKeyDialogProps) => {

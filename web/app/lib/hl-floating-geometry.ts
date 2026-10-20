@@ -1,4 +1,4 @@
-/** TCK-2574. Geometry of the floating preview window: pure, so dragging, resizing and restoring are testable. */
+/** Geometry of the floating preview window: pure, so dragging, resizing and restoring are testable. */
 
 export interface IRect {
   x: number;

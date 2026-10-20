@@ -46,7 +46,7 @@ const INTERRUPTED = t('lib.hlSideChatStore.interrupted');
 const toExcerpt = ({ quote, source }: ISideChatExcerptChip): ISideChatExcerpt => ({ quote, source });
 
 /**
- * TCK-2658. What a side chat shows for a conversation tab, outside React and only in memory: it goes with the page, like
+ * What a side chat shows for a conversation tab, outside React and only in memory: it goes with the page, like
  * the chats «that disappear when you close the app». The excerpts wait above the field until a question takes them along.
  */
 export const createSideChatStore = (stream: TSideChatStreamer = streamSideChat) => {

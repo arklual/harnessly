@@ -11,7 +11,7 @@ import {
 import type { IOrganizer, IOrganizerProject, TConversationRef } from '@/lib/hl-organizer';
 
 /**
- * TCK-2182. What the left panel shows, as a pure function of the lists, the organizer and the device's view.
+ * What the left panel shows, as a pure function of the lists, the organizer and the device's view.
  * Rendered by the sidebar, the rail, the palette and the ⌘1…⌘9 handler, so every surface numbers rows the same way.
  */
 

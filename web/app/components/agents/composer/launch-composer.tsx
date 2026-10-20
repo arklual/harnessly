@@ -23,7 +23,7 @@ interface ILaunchComposerProps {
 }
 
 /**
- * TCK-2954. The composer of a conversation that is being created, in its place from the press: what is typed here is
+ * The composer of a conversation that is being created, in its place from the press: what is typed here is
  * the tab's draft, so the real composer picks it up when the tab arrives, and a message sent here goes to the
  * machine's queue, which hands it to Claude once it has started. Before the tab exists, a sent message waits here.
  */

@@ -92,7 +92,7 @@ export const shownGateKey = (state: TPreviewState): string | null =>
 
 /**
  * The same port, another page: the design library serves every board from one port, and a board asked for by its
- * path has to replace the one on screen (TCK-2899). A bare port keeps whatever page is open there.
+ * path has to replace the one on screen. A bare port keeps whatever page is open there.
  */
 export const asksForAnotherPage = (to: TPreviewTarget, state: TPreviewState): boolean =>
   state.kind === 'open' &&
@@ -136,7 +136,7 @@ export const usePreviewOpener = (key: string, machineId?: string) => {
   const [openingTab, setOpeningTab] = useState(false);
   const [tabGate] = useState(createLatestGate);
 
-  // TCK-3002. `machineId` opens the target on that machine; slots are the person's hosts, so they are leased per page.
+  // `machineId` opens the target on that machine; slots are the person's hosts, so they are leased per page.
   const requestPreview = (target: TPreviewTarget, neighbours: readonly number[]): Promise<IOpenedPreview> =>
     openPreview(
       target,
@@ -415,7 +415,7 @@ interface IPreviewIslandProps extends IInspectorIslandProps {
   bare?: boolean;
 }
 
-/** The dev servers of the conversation: found by themselves, the newest one opens without asking (TCK-2574). */
+/** The dev servers of the conversation: found by themselves, the newest one opens without asking. */
 export const Island = ({
   tab,
   expanded,

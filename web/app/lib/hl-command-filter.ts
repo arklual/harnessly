@@ -3,7 +3,7 @@ import type { TAgentProvider } from '@/types/hl-launch';
 import { t } from '@/lib/i18n';
 
 /**
- * TCK-2180 §3.3. Which command the composer text is asking for, and the ranked list for it.
+ * Which command the composer text is asking for, and the ranked list for it.
  * Pure: shared by the conversation composer and the welcome composer.
  */
 

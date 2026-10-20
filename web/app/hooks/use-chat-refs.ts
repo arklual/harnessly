@@ -5,7 +5,7 @@ import type { TResolvedChat } from '@/lib/hl-sidebar-model';
 import { t } from '@/lib/i18n';
 
 /**
- * TCK-2182. Pinned and project chats that are not on the loaded pages of Open WebUI, fetched one by one.
+ * Pinned and project chats that are not on the loaded pages of Open WebUI, fetched one by one.
  * Only rows on screen ask, at most three requests at a time, answers kept for the session.
  * 404 means the chat was deleted; any other failure is an error, never "deleted".
  */

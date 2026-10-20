@@ -27,7 +27,7 @@ const ask = async (machineId: string, signal: AbortSignal): Promise<IReachAnswer
 };
 
 /**
- * TCK-3015. Whether the machine of the conversation on screen answers, asked of the gateway every few seconds while
+ * Whether the machine of the conversation on screen answers, asked of the gateway every few seconds while
  * the page is visible; `listedAvailable` is what the stored list says from the machine's heartbeats.
  */
 const useMachineReach = (

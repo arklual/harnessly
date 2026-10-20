@@ -25,7 +25,7 @@ export const mrRefOf = (raw: string): IMrRef | null => {
   return url && match ? { host: url.hostname, project: match[1], iid: Number(match[2]) } : null;
 };
 
-/** TCK-2663. A merge request or a commit of GitLab, read through the API to show it as a tab: GitLab itself refuses frames. */
+/** A merge request or a commit of GitLab, read through the API to show it as a tab: GitLab itself refuses frames. */
 export type TGitLabRef =
   | { kind: 'mr'; host: TGitlabHost; project: string; iid: number }
   | { kind: 'commit'; host: TGitlabHost; project: string; sha: string };

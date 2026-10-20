@@ -20,7 +20,7 @@ export interface IPresentedLink {
 const ISSUE_PATH = /^\/(?:youtrack\/)?issue\/([A-Z][A-Z0-9]*-\d+)(?:\/|$)/;
 const MR_PATH = /^\/((?:[\w.-]+\/)+[\w.-]+)\/-\/merge_requests\/(\d+)(?:\/|$)/;
 const ARTIFACT_PATH = /^\/a\/[\w-]+\/?$/;
-/** A board of the boards service (TCK-2296); `api` is its documentation, not a board. */
+/** A board of the boards service; `api` is its documentation, not a board. */
 const BOARD_PATH = /^\/b\/(?!api\/?$)[\w-]+\/?$/;
 const CLAUDE_ARTIFACT_PATH = /^\/(?:public\/artifacts|artifact|code\/artifact)\/[\w-]+\/?$/;
 
@@ -62,7 +62,7 @@ export const presentLink = (href: string): IPresentedLink => {
       label: t('lib.presentedLink.document'),
       detail,
     };
-  // The address the publishing tool gives people is the reader on the platform, not the portal (TCK-2663).
+  // The address the publishing tool gives people is the reader on the platform, not the portal.
   if (isDocReaderUrl(href)) return { kind: 'artifact', label: t('lib.presentedLink.document'), detail };
   if (host === 'claude.ai' && CLAUDE_ARTIFACT_PATH.test(url.pathname))
     return { kind: 'claude-artifact', label: t('lib.presentedLink.claudeArtifact'), detail };

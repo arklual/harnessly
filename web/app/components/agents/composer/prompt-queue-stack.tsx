@@ -34,7 +34,7 @@ const failed = (what: string) => (error: unknown) =>
   toast.error(what, { description: error instanceof Error ? error.message : undefined });
 
 /**
- * TCK-2899. Messages waiting for the agent, stacked on the composer the way Codex shows its queue: each one can be
+ * Messages waiting for the agent, stacked on the composer the way Codex shows its queue: each one can be
  * steered in now, dropped, or taken back to edit. The server sends the first one when the agent stops.
  */
 const PromptQueueStack = ({ tabId, onEdit, launch = null }: IPromptQueueStackProps) => {

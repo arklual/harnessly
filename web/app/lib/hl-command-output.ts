@@ -3,7 +3,7 @@ import { effortLabel, isKnownEffort } from '@/lib/hl-launch-options';
 import { modelSwitchOf } from '@/lib/hl-models';
 
 export const COMMAND_OUTPUT_LIMIT = 20_000;
-/** The name a `!` line (Claude Code's bash mode) takes among the timeline's commands (TCK-2967). */
+/** The name a `!` line (Claude Code's bash mode) takes among the timeline's commands. */
 export const SHELL_COMMAND_NAME = '!';
 
 export const isShellCommand = (entry: Pick<ITimelineSlashCommand, 'name'>): boolean =>

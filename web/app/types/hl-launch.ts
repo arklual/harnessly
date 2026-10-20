@@ -12,7 +12,7 @@ export const isAgentProvider = (value: unknown): value is TAgentProvider =>
 /**
  * Levels accepted by `claude --effort` (claude 2.1.282 --help). `ultracode` (Claude Code 2.1.29x, `--effort ultracode`,
  * `/effort ultracode`) is xhigh with standing dynamic workflows: the agent may orchestrate subagents on its own. Claude
- * offers it on models with xhigh (Fable, Opus, Sonnet 5.x) and reports such a session's effort as `xhigh` (TCK-2967).
+ * offers it on models with xhigh (Fable, Opus, Sonnet 5.x) and reports such a session's effort as `xhigh`.
  */
 export const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultracode'] as const;
 export const ULTRACODE_EFFORT = 'ultracode' as const;

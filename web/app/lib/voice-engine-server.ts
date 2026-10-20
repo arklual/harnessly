@@ -9,7 +9,7 @@ import {
 import { t } from '@/lib/i18n';
 
 /**
- * Server-side ASR engine (TCK-2313, TCK-2432): records with MediaRecorder, streams the chunks to /api/voice as
+ * Server-side ASR engine: records with MediaRecorder, streams the chunks to /api/voice as
  * they arrive, and applies partial/final text as the machine's recognition service (@/lib/voice-server)
  * recognizes it. The default engine on phones and wherever in-tab Whisper has not proven fast.
  */

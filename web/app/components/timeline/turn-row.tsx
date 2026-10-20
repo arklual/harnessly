@@ -195,7 +195,7 @@ const ActionsLine = ({
     : undefined;
   const thoughtText =
     thought?.type === 'entry' && thought.entry.type === 'thinking' ? thought.entry.thinking : '';
-  // TCK-3049. The thought folds away as the turn ends instead of vanishing, with its last text while it folds.
+  // The thought folds away as the turn ends instead of vanishing, with its last text while it folds.
   const [shownThought, setShownThought] = useState(thoughtText);
   if (thoughtText && thoughtText !== shownThought) setShownThought(thoughtText);
   return (

@@ -1,4 +1,4 @@
-/* Rich links (TCK-2158): inline chips, hover cards, artifacts and session changes. */
+/* Rich links: inline chips, hover cards, artifacts and session changes. */
 
 .tw-glyph {
   display: inline-block;
@@ -389,7 +389,7 @@
   color: var(--t-text-secondary);
 }
 
-/* Comments on diff lines (TCK-2311): the number cell selects, the popover under the last selected line takes the text. */
+/* Comments on diff lines: the number cell selects, the popover under the last selected line takes the text. */
 .tw-dc td.diff-line-num[role='button'] {
   cursor: pointer;
 }
@@ -703,7 +703,7 @@
   font-weight: 500;
 }
 
-/* Memory citations (TCK-2178): the sentence stays plain text, the chip opens what it was based on. */
+/* Memory citations: the sentence stays plain text, the chip opens what it was based on. */
 .tw-memory {
   border-radius: 5px;
   transition:
@@ -997,7 +997,7 @@ button.tw-sent-media {
   max-width: min(85%, 640px);
 }
 
-/* Subagent calls in the timeline (TCK-2187): the island card, live steps included. */
+/* Subagent calls in the timeline: the island card, live steps included. */
 .tw-agent-inline {
   margin-block: 6px;
   max-width: 640px;
@@ -1006,7 +1006,7 @@ button.tw-sent-media {
   max-width: min(85%, 640px);
 }
 
-/* Peer sessions (TCK-2193): a link to the conversation, not a bare name */
+/* Peer sessions: a link to the conversation, not a bare name */
 .tw-peer-chip {
   display: inline-flex;
   align-items: center;
@@ -1164,7 +1164,7 @@ button.tw-peer-chip:hover {
   color: var(--t-text-secondary);
 }
 
-/* Tasks grouped under their epic (TCK-2193) */
+/* Tasks grouped under their epic */
 .tw-epic {
   list-style: none;
 }
@@ -1188,7 +1188,7 @@ button.tw-peer-chip:hover {
   background: color-mix(in oklab, var(--t-accent-purple) 30%, var(--t-border-subtle));
 }
 
-/* File viewer paging (TCK-2193) */
+/* File viewer paging */
 .tw-viewer-stage {
   position: relative;
   flex: 1;
@@ -1272,7 +1272,7 @@ button.tw-peer-chip:hover {
   }
 }
 
-/* Task key left of the title (TCK-2196) */
+/* Task key left of the title */
 .tw-artifact-key {
   margin-right: 7px;
   font-family: 'JetBrains Mono', var(--font-mono);
@@ -1281,7 +1281,7 @@ button.tw-peer-chip:hover {
   color: var(--t-text-secondary);
 }
 
-/* GitLab island: merge requests and pushes with live CI (TCK-2196, TCK-2200) */
+/* GitLab island: merge requests and pushes with live CI */
 .tw-side-gitlab .tw-side-icon {
   background: color-mix(in oklab, #fc6d26 12%, transparent);
 }
@@ -1443,7 +1443,7 @@ a.tw-ci:hover {
   cursor: pointer;
 }
 
-/* Service lines in the timeline (TCK-2197): centred between rules, not hanging left of the text */
+/* Service lines in the timeline: centred between rules, not hanging left of the text */
 .tw-event {
   display: flex;
   flex-direction: column;
@@ -1550,13 +1550,13 @@ a.tw-ci:hover {
   }
 }
 
-/* Artifacts are the main result, they are not squeezed (TCK-2200) */
+/* Artifacts are the main result, they are not squeezed */
 .tw-side-stack .tw-side-artifacts {
   flex: 0 0 auto;
   max-height: none;
 }
 
-/* Task chips inside MR and commit titles (TCK-2200) and in the text of a task (TCK-2703) */
+/* Task chips inside MR and commit titles and in the text of a task */
 :where(.tw-gl-title, .tw-commit-text, .tw-rpane-commit-title, .tw-task-md) a.message-link {
   display: inline-flex;
   align-items: center;
@@ -1623,12 +1623,12 @@ a.tw-ci:hover {
   background: var(--t-danger);
 }
 
-/* Background activity like Claude Code's footer (TCK-2197) */
+/* Background activity like Claude Code's footer */
 .tw-bg-chip-wrap {
   display: inline-flex;
   flex-shrink: 0;
 }
-/* TCK-2899: quiet like the context ring next to it; the kind's icon carries the colour, not a purple pill. */
+/* Quiet like the context ring next to it; the kind's icon carries the colour, not a purple pill. */
 .tw-bg-chip {
   display: inline-flex;
   align-items: center;
@@ -1719,7 +1719,7 @@ a.tw-ci:hover {
   font-variant-numeric: tabular-nums;
 }
 
-/* Conversation status (TCK-2284): Claude Desktop's session tile in miniature.
+/* Conversation status: Claude Desktop's session tile in miniature.
    Colours are claude.ai's --cds-* values: icon, tile and tile border per state, light and dark. */
 :root {
   --tw-st-warn: #fab219;
@@ -1845,7 +1845,7 @@ a.tw-ci:hover {
 /* A working conversation's title shimmers, as in Claude Desktop, instead of a blinking dot.
    The dim band is a strip in the row's own fill sliding over the text: over the background it is invisible, over the
    letters it fades them to 35%, as the old background-clip gradient did. A transform runs on the compositor; the
-   gradient's background-position repainted the title every frame (TCK-2393). */
+   gradient's background-position repainted the title every frame. */
 .tw-srow {
   --tw-row-fill: var(--t-surface);
 }
@@ -1896,7 +1896,7 @@ a.tw-ci:hover {
   }
 }
 
-/* Image zoom in the file viewer (TCK-2227) */
+/* Image zoom in the file viewer */
 .tw-zoom {
   position: relative;
   flex: 1;
@@ -1965,7 +1965,7 @@ a.tw-ci:hover {
   color: var(--t-text-secondary);
 }
 
-/* New conversation while Claude boots (TCK-2229) */
+/* New conversation while Claude boots */
 .tw-launch {
   display: flex;
   flex-direction: column;

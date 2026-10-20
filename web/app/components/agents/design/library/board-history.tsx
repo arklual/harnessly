@@ -32,7 +32,7 @@ interface IBoardHistoryProps {
 }
 
 /**
- * TCK-2946. "History" of the board page: the latest saved versions of the board file and the way back to one of them.
+ * "History" of the board page: the latest saved versions of the board file and the way back to one of them.
  * Pessimistic: the board is reloaded only after the runtime has put the old version in place, and the version it had
  * stays in the history. Keyed by the board: another board starts from nothing.
  */

@@ -5,7 +5,7 @@ import { TwBadge } from '@/components/agents/ui';
 import useDocList from '@/hooks/use-doc-list';
 import { t } from '@/lib/i18n';
 
-/** TCK-2491. Documents and boards the person owns or wrote in; hidden when there are none. */
+/** Documents and boards the person owns or wrote in; hidden when there are none. */
 const DocsSection = () => {
   const router = useRouter();
   const { docs } = useDocList();

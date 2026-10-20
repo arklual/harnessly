@@ -50,7 +50,7 @@ const machineBusy = (): boolean =>
   !autoOpenAllowed(effectiveLevel(readMachineLoad(currentMachineId() ?? '')));
 
 /**
- * TCK-3004. Applies what the agent asked its pane to show (`hl open`), kept with the conversation on the runtime:
+ * Applies what the agent asked its pane to show (`hl open`), kept with the conversation on the runtime:
  * when the conversation comes on screen, when the agent asks while it is there, and after the page or the socket comes
  * back. Each intent acts once on this device; a person busy in another tab gets the new one behind, marked unread.
  */

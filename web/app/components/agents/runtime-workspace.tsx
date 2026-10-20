@@ -48,7 +48,7 @@ import { t } from '@/lib/i18n';
 
 const TerminalPage = dynamic(() => import('@/components/workspace/terminal-page'), { ssr: false });
 // The island stands at its width while its code loads: an empty host let the conversation fill the column and then
-// narrow, reflowing every reply (TCK-3001).
+// narrow, reflowing every reply.
 const ConversationPane = dynamic(() => import('@/components/agents/pane/conversation-pane'), {
   ssr: false,
   loading: () => <section className="tw-rpane" aria-hidden />,
@@ -227,7 +227,7 @@ const RuntimeWorkspace = ({
       if (event.data?.type === PANE_SUMMARY_MESSAGE) setSummaryOpen((open) => !open);
     };
     window.addEventListener('message', handle);
-    // TCK-3001. The workspace list is on its way while the shell answers with the conversation to open.
+    // The workspace list is on its way while the shell answers with the conversation to open.
     void loadWorkspaces();
     window.parent.postMessage({ type: 'hl:agents-ready' }, location.origin);
     return () => {
@@ -264,7 +264,7 @@ const RuntimeWorkspace = ({
     window.parent.postMessage({ type: NETWORK_MESSAGE_TYPE, quality: networkQuality }, location.origin);
   }, [networkQuality]);
 
-  // TCK-2654: an agent's command arrives as these events and waits for `respond`; the buttons fire them without one.
+  // An agent's command arrives as these events and waits for `respond`; the buttons fire them without one.
   useEffect(() => {
     const answer = (event: Event, value: unknown) => {
       event.preventDefault();

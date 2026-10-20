@@ -53,7 +53,7 @@
       window.addEventListener('load', function () { window.scrollTo(0, Number(saved) || 0); });
     }
   } catch (e) {}
-  // TCK-2844. A change is applied in place, the way Claude Design streams edits into an open board: the board's own
+  // A change is applied in place, the way Claude Design streams edits into an open board: the board's own
   // template and logic go to the runtime (__dcUpdate), a stylesheet is swapped, a page script of a wrapper board is
   // run again and the page drawn anew. Only what cannot be applied reloads the page. Changes come as a stream;
   // a slow poll catches what a stream that a proxy holds back would miss.
@@ -307,7 +307,7 @@
   root.appendChild(card);
   var boards = [];
   var paint = function () {};
-  // TCK-2845. The panel puts the error in the composer by itself: the person presses send, the agent fixes the board.
+  // The panel puts the error in the composer by itself: the person presses send, the agent fixes the board.
   var sentErrors = {};
   function sendToChat(error) {
     if (window.parent === window) return false;
@@ -377,7 +377,7 @@
     .then(function (response) { return response.ok ? response.json() : null; })
     .then(function (data) { if (data && data.boards && data.boards.length) mount(data.boards); }, function () {});
 
-  // TCK-2839. «Состояния»: a floating panel with the board's settings — screen state, theme, desktop or phone, and
+  // "States": a floating panel with the board's settings — screen state, theme, desktop or phone, and
   // every prop the board declares (data-props: flags like a skeleton, enums, text). It moves, folds and closes;
   // an agent drives it too ({{cli}} design panel), and the page tells the server what it shows.
   var PANEL_POS = 'tk-lib-tweaks-pos';

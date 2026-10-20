@@ -15,7 +15,7 @@ export const ansiCQuote = (value: string): string => {
 
 /**
  * Longer prompts are not typed into the shell at all: tmux feeding a 16 KB command line into zsh
- * stalled mid-string and the agent never started (TCK-2314, automation run 29.09). The caller
+ * stalled mid-string and the agent never started (automation run 29.09). The caller
  * writes them to a file and the command line only reads it back.
  */
 export const INLINE_PROMPT_MAX = 2_000;

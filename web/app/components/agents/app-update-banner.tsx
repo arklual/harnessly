@@ -2,7 +2,7 @@ import { RefreshCw, X } from 'lucide-react';
 import useAppUpdate from '@/hooks/use-app-update';
 import { t } from '@/lib/i18n';
 
-/** «A new version is out · Refresh» over the conversation once the server serves a newer build (TCK-2899). */
+/** «A new version is out · Refresh» over the conversation once the server serves a newer build. */
 const AppUpdateBanner = () => {
   const update = useAppUpdate();
   if (!update.available) return null;

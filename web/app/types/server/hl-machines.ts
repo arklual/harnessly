@@ -13,7 +13,7 @@ export interface ILimitWindow {
   /** Epoch seconds. */
   resetsAt: number;
   /**
-   * TCK-2181 fields; optional because the fleet gateway passes older runtimes' machines through as they are.
+   * Fields that are optional because the fleet gateway passes older runtimes' machines through as they are.
    * `sampledAt` is when the value was measured (epoch seconds), `pace` is codexbar's own window average.
    */
   sampledAt?: number | null;
@@ -40,7 +40,7 @@ export interface IProviderLimits {
 
 /** C4. What a runtime can do beyond plain conversations; the fleet gateway passes the field through as is. */
 export interface IMachineFeatures {
-  /** Subscription usage from codexbar (TCK-2181), enabled by an absolute HL_CODEXBAR_BIN. */
+  /** Subscription usage from codexbar, enabled by an absolute HL_CODEXBAR_BIN. */
   codexbar: boolean;
 }
 
@@ -57,6 +57,6 @@ export interface IMachine {
   uptimeSec: number;
   limits: { claude: IProviderLimits | null; codex: IProviderLimits | null };
   features: IMachineFeatures;
-  /** Runtime release of this machine; absent on runtimes older than TCK-2240 and null on a dev checkout. */
+  /** Runtime release of this machine; absent on runtimes older runtimes and null on a dev checkout. */
   release?: IRuntimeRelease | null;
 }

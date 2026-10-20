@@ -107,7 +107,7 @@ export interface IParsedAnnotation {
   comment: string;
   /** The first `file:` line, null until the file was found. */
   file: string | null;
-  /** Only for a fragment selected in the timeline (TCK-2636). */
+  /** Only for a fragment selected in the timeline. */
   quote?: IParsedTextQuote;
 }
 

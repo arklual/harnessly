@@ -1,5 +1,5 @@
 /**
- * @-mentions in doc comments (TCK-2512). A comment body stores a mention as `@[Name](person:<email>)`;
+ * @-mentions in doc comments. A comment body stores a mention as `@[Name](person:<email>)`;
  * the composer shows it as `@Name`, the comment as a chip, and the agent reads `@Name`.
  * Shared by the gateway (validation) and the browser (composer and rendering).
  */

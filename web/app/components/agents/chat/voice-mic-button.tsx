@@ -91,7 +91,7 @@ interface IVoiceMicButtonProps {
 }
 
 /**
- * Mic button in the composer row (TCK-2313, TCK-2433). «Hold to record» records while the button is held (a quick
+ * Mic button in the composer row. «Hold to record» records while the button is held (a quick
  * click keeps recording until «Done»); the toggle mode is a plain click. While dictating the row turns into
  * the recorder, so this button only starts recording and shows errors.
  */

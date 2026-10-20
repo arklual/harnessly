@@ -93,7 +93,7 @@ const CLICK_MAX_MS = 350;
 const FAILED_ENGINE_TTL_MS = 60_000;
 
 /**
- * Push-to-talk / toggle dictation into the composer (TCK-2313): wraps the in-tab, browser and server engines
+ * Push-to-talk / toggle dictation into the composer: wraps the in-tab, browser and server engines
  * behind one API. Under "Auto" an engine that turns out unavailable here (no recognition service on the machine,
  * a model that cannot load, an unreachable vendor service) is skipped for a minute and the same press carries on
  * with the next one (@/lib/voice-engine-choice); the person only sees an error, with its real reason, once
@@ -356,7 +356,7 @@ const useVoiceInput = ({
     !disabled && hotkey,
   );
 
-  // The dictation key (TCK-2676) is a switch whatever the mic button's mode is: a tap starts, the next tap ends.
+  // The dictation key is a switch whatever the mic button's mode is: a tap starts, the next tap ends.
   const tapKey = useCallback(() => {
     if (state === VOICE_STATE.idle || state === VOICE_STATE.error) start();
     else if (state === VOICE_STATE.recording || state === VOICE_STATE.requesting) stop(true);

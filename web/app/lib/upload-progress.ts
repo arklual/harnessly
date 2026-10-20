@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 /**
- * TCK-2899. Files still on their way to the machine, by the local preview URL the composer made for them: the chip in
+ * Files still on their way to the machine, by the local preview URL the composer made for them: the chip in
  * the composer and the picture in the sent message read the same mark, so a message goes out at once and its pictures
  * show a loader until the upload is done.
  */

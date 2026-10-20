@@ -53,7 +53,7 @@ export const TwLayer = (props: ITwLayerProps) =>
 
 /**
  * The layer while it is open. A closed layer renders nothing and runs no hooks: a screen keeps hundreds of closed
- * menus and popovers mounted (TCK-2899), and every one of them used to set up its listeners on each render.
+ * menus and popovers mounted, and every one of them used to set up its listeners on each render.
  */
 const OpenLayer = ({
   open,

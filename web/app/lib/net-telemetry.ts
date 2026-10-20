@@ -1,7 +1,7 @@
 import { prefixAppPath } from '@/lib/app-path';
 
 /**
- * TCK-2899. How the sockets fare on the real road (Teleport, the tunnel, a phone's network), counted on the page and
+ * How the sockets fare on the real road (Teleport, the tunnel, a phone's network), counted on the page and
  * sent to the runtime's log once a minute: drops, sockets found dead by the heartbeat, and how long each outage lasted.
  * The server never sees most of it: a dead socket on a phone does not reach it as a close.
  */

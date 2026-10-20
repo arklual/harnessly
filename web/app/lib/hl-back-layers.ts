@@ -68,7 +68,7 @@ export const pushBackLayer = (close: () => void): (() => void) => {
 /**
  * True for a step back that closed a layer or took a closed layer's entry off: the page's own address did not move.
  * Ask after the event's listeners have all run (a task later): the layers' listener is added when the first layer
- * opens, which on a phone is after the address listener (TCK-2956).
+ * opens, which on a phone is after the address listener.
  */
 export const isBackLayerPop = (event: Event): boolean => ownPops.has(event);
 

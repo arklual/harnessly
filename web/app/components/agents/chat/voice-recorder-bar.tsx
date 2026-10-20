@@ -141,7 +141,7 @@ interface IVoiceRecorderBarProps {
 }
 
 /**
- * Recording in the composer, the way Claude shows it (TCK-2433): the buttons row turns into «Cancel», a live
+ * Recording in the composer, the way Claude shows it: the buttons row turns into «Cancel», a live
  * waveform with a timer, and «Done». The recognized text shows in the field as it is heard (VoiceLiveDraft) and lands there for good on «Done».
  */
 const VoiceRecorderBar = ({ dictation, sendsOnFinish = false }: IVoiceRecorderBarProps) => {
@@ -236,7 +236,7 @@ interface IVoiceLiveDraftProps {
 }
 
 /**
- * The words being dictated, written into the field as they come (TCK-2899), the way ChatGPT and Claude do it: the
+ * The words being dictated, written into the field as they come, the way ChatGPT and Claude do it: the
  * field shows its text and the draft after it, muted until «Done» makes it real text.
  */
 export const VoiceLiveDraft = ({ value, preview, className }: IVoiceLiveDraftProps) => {

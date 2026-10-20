@@ -81,7 +81,7 @@ const COPIED_MS = 1_500;
 /** A bridge answers the ping after a load well within this; silence means the new document has none. */
 const BRIDGE_WAIT_MS = 1_500;
 
-/** TCK-2964. A stand behind the team's sign-in: the runtime showed its wall (`asked`), and the person is signing in elsewhere (`waiting`). */
+/** A stand behind the team's sign-in: the runtime showed its wall (`asked`), and the person is signing in elsewhere (`waiting`). */
 const SIGN_IN = { none: 'none', asked: 'asked', waiting: 'waiting' } as const;
 type TSignIn = (typeof SIGN_IN)[keyof typeof SIGN_IN];
 
@@ -121,7 +121,7 @@ const pickHint = (bridged: boolean, loaded: boolean, whenBridged: string): strin
   return loaded ? NO_BRIDGE : t('inspector.previewFrame.pageLoading');
 };
 
-/** TCK-2845. Errors of a board that land in the composer by themselves, per frame. */
+/** Errors of a board that land in the composer by themselves, per frame. */
 const AUTO_ERROR_CHIPS = 3;
 
 const pickedTitle = (picked: IPickedElement): string =>
@@ -225,7 +225,7 @@ export const PreviewFrame = ({
   const bridgeListeners = useRef(new Set<(message: TBridgeMessage) => void>());
   const [loaded, setLoaded] = useState(false);
   const [bridged, setBridged] = useState(false);
-  /** TCK-2708. The nonce of the document whose bridge said hello last; a fill token is minted for it. */
+  /** The nonce of the document whose bridge said hello last; a fill token is minted for it. */
   const [bridgeNonce, setBridgeNonce] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<IPickedElement | null>(null);
@@ -257,7 +257,7 @@ export const PreviewFrame = ({
       patchPreview(previewKey, { state: { ...current, path: next } });
   });
 
-  // TCK-2845. A board that failed sends its error here: it waits in the composer as a chip, once per error and page,
+  // A board that failed sends its error here: it waits in the composer as a chip, once per error and page,
   // so the person only presses send and the agent gets the message, the stack and the board's file.
   const attachedErrors = useRef(new Set<string>());
   const attachBoardError = (error: { url: string; message: string; stack: string }) => {
@@ -387,7 +387,7 @@ export const PreviewFrame = ({
       bridgeListeners.current.add(listener);
     });
 
-  /** TCK-2708. A login with the safe lands here only while this frame shows the tab's preview. */
+  /** A login with the safe lands here only while this frame shows the tab's preview. */
   const vaultLogin = useEffectEvent((site: string, mint: IVaultFillDeps['mint']) =>
     performVaultLogin(site, {
       target: state.target,
@@ -473,7 +473,7 @@ export const PreviewFrame = ({
       element,
     });
     closePicked();
-    // TCK-2815. A board of the design library: the agent gets the board's file on disk (and the line with the text).
+    // A board of the design library: the agent gets the board's file on disk (and the line with the text).
     if (target.kind === 'port' && isLibraryPort(target.port)) {
       locateDesignElement(state.preview.machineId, element.path, element.text).then(
         (matches) => annotationResolved(previewKey, added.id, matches),

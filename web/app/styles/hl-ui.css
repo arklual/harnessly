@@ -960,7 +960,7 @@ html.tw-ui-scroll-lock {
     inset: 0;
     z-index: calc(var(--pp-z-index) - 1 + var(--tw-ui-depth, 0) * var(--t-overlay-z-step));
     display: block;
-    /* TCK-2899: a dim, not a blur: the sheet above is already frosted glass, and a second full-screen blur under it
+    /* A dim, not a blur: the sheet above is already frosted glass, and a second full-screen blur under it
        costs a phone its frames while the sheet slides in. */
     background: var(--bs-overlay-bg);
     touch-action: none;

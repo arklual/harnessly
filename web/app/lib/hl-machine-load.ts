@@ -1,4 +1,4 @@
-/** Pure parts of the machine load monitor (TCK-2579): /proc parsers, CPU delta, level hysteresis, process kinds. */
+/** Pure parts of the machine load monitor: /proc parsers, CPU delta, level hysteresis, process kinds. */
 
 export type TLoadLevel = 'ok' | 'warn' | 'over';
 export type TProcessKind = 'dev' | 'agent' | 'service' | 'other';

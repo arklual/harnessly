@@ -1,4 +1,4 @@
-/** TCK-2491. Shared by the gateway API and the browser; see docs/hl/doc-threads.md. */
+/** Shared by the gateway API and the browser; see docs/hl/doc-threads.md. */
 
 export const DOC_THREAD_STATUS = { open: 'open', resolved: 'resolved' } as const;
 export type TDocThreadStatus = (typeof DOC_THREAD_STATUS)[keyof typeof DOC_THREAD_STATUS];
@@ -83,7 +83,7 @@ export interface IDocListResponse {
   docs: IDocSummary[];
 }
 
-/** A document's public link (TCK-2712): `publicUrl` opens it without login, read-only and without comments, while `public` is true. */
+/** A document's public link: `publicUrl` opens it without login, read-only and without comments, while `public` is true. */
 export interface IDocAccess {
   public: boolean;
   publicUrl: string | null;

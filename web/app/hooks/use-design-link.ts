@@ -26,7 +26,7 @@ export const openFullLabel = (): string =>
 const dismissed = (error: unknown): boolean => error instanceof DOMException && error.name === 'AbortError';
 
 /**
- * TCK-2963. What a person does with a place of the design library besides looking at it: send its link to a teammate
+ * What a person does with a place of the design library besides looking at it: send its link to a teammate
  * and take it out of the page into a window of its own.
  */
 const useDesignLink = () => {

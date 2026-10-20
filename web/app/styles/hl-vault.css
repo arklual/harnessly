@@ -1,4 +1,4 @@
-/* TCK-2708. «Сейф» in the right panel, «Войти как …» in the browser toolbar and the agent's request. */
+/* "Vault" in the right panel, "Log in as …" in the browser toolbar and the agent's request. */
 .tw-vault {
   display: flex;
   flex-direction: column;

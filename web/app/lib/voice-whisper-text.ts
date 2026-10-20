@@ -1,6 +1,6 @@
 import type { TVoiceLang } from '@/lib/voice-settings';
 
-/** Pure helpers for the in-tab Whisper engine (TCK-2313): audio prep before the model, text cleanup after it. */
+/** Pure helpers for the in-tab Whisper engine: audio prep before the model, text cleanup after it. */
 
 export const WHISPER_SAMPLE_RATE = 16000;
 

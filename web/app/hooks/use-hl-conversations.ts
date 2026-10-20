@@ -21,7 +21,7 @@ import { t, locale } from '@/lib/i18n';
 const SIGN_IN_RETRY_MS = [3_000, 10_000, 30_000, 60_000];
 const SIGN_IN_FAILURES_SHOWN = 3;
 
-/** A runtime workspace (a directory) on one runtime; not an organizer project (TCK-2182). */
+/** A runtime workspace (a directory) on one runtime; not an organizer project. */
 export interface IRuntimeWorkspace {
   id: string;
   name: string;
@@ -168,7 +168,7 @@ const useHlConversations = () => {
     chatsSource.getServerSnapshot,
   );
 
-  // TCK-3021. A gateway restarting under the page (a release) makes one sign-in fail: it is tried again on its own, and
+  // A gateway restarting under the page (a release) makes one sign-in fail: it is tried again on its own, and
   // the red strip shows only when chats stay unreachable, not for a blink nobody can act on.
   const signInFailures = useRef(0);
   const signInRetry = useRef<ReturnType<typeof setTimeout> | null>(null);

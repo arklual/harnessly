@@ -1,5 +1,5 @@
 /**
- * TCK-2899. A journal of what the page shows and why, to take apart a jerky load: which screen the timeline drew,
+ * A journal of what the page shows and why, to take apart a jerky load: which screen the timeline drew,
  * when each socket connected, what the first answers carried. Off by default; `?trace=1` turns it on for this browser
  * (`?trace=0` off), and `__tkTraceDump()` in the console copies the journal.
  */

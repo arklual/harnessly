@@ -8,7 +8,7 @@ import {
 import { stripControlChars } from '@/lib/terminal-safe-text';
 import { t } from '@/lib/i18n';
 
-/** TCK-2703. A task of the tracker as a tab of the right panel: the key it is named by and what the tab shows of it. */
+/** A task of the tracker as a tab of the right panel: the key it is named by and what the tab shows of it. */
 
 /** A task key of the configured tracker (RUNTIME_TASK_KEY_RE). */
 export const taskKeyRe = (): RegExp => siteTaskKeyRe();

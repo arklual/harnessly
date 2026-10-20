@@ -17,7 +17,7 @@ const listInputs = async (): Promise<IMicrophoneDevice[]> => {
     }));
 };
 
-/** Mic list for the composer's device dropdown (TCK-2313); labels stay generic until mic permission is granted once. */
+/** Mic list for the composer's device dropdown; labels stay generic until mic permission is granted once. */
 const useMicrophoneDevices = (): { devices: IMicrophoneDevice[]; refresh: () => void } => {
   const [devices, setDevices] = useState<IMicrophoneDevice[]>([]);
 

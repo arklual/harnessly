@@ -7,7 +7,7 @@ interface IContextPickerPopoverProps {
 }
 
 /**
- * TCK-2312 §composer. The «@»-context list: reuses TwListbox exactly as the slash-command popover does
+ * The «@»-context list: reuses TwListbox exactly as the slash-command popover does
  * (see slash-command-popover.tsx), with a group name as a disabled, unselectable row above its items.
  */
 const ContextPickerPopover = ({ picker }: IContextPickerPopoverProps) => {

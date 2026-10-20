@@ -17,9 +17,9 @@ interface ILibraryHomeProps {
 }
 
 /**
- * TCK-2946. «Claude Design» of the left menu: the shared library of the team in the centre, in three levels — the
+ * «Claude Design» of the left menu: the shared library of the team in the centre, in three levels — the
  * projects, one project's boards, one board full size. The place is in the address, so reload and Back work.
- * It reads the libraries of all the person's machines (TCK-3002); no conversation is needed.
+ * It reads the libraries of all the person's machines; no conversation is needed.
  */
 const LibraryHome = ({ location, onNavigate }: ILibraryHomeProps) => {
   const { state, refresh } = useFleetDesignLibrary();

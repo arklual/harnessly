@@ -1,7 +1,7 @@
-/* Projects, pins and the left panel. Owner: P1 (TCK-2182). Tokens --t-*, classes tw-*; see docs/hl/features-2180-2183-contracts.md (C12). */
+/* Projects, pins and the left panel. Owner: P1. Tokens --t-*, classes tw-*; see docs/hl/features-2180-2183-contracts.md (C12). */
 
 /*
- * One grid for every row of the panel (TCK-2182 polish): 8px inset, a 20px icon slot, 8px gap, the title,
+ * One grid for every row of the panel: 8px inset, a 20px icon slot, 8px gap, the title,
  * a right column for the compact time. Rows are 32px on a pointer, 44px on touch; spacing steps are 4/8/16.
  */
 .tw-left {
@@ -171,7 +171,7 @@
   color: var(--t-text-secondary);
 }
 
-/* «Новый диалог» [▾] and the nav rows under it (Статистика, Claude Design). */
+/* "New conversation" [▾] and the nav rows under it (Stats, Claude Design). */
 .tw-snew {
   display: flex;
   align-items: center;

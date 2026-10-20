@@ -1,4 +1,4 @@
-/* TCK-2659. Pictures of a message as small tiles, and the conversation gallery. */
+/* Pictures of a message as small tiles, and the conversation gallery. */
 .tw-msg-thumbs {
   --tw-thumb: 88px;
   display: flex;

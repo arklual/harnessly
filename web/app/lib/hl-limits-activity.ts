@@ -1,5 +1,5 @@
 /**
- * How much a person's agents usually spend at a given hour (TCK-2386). Pure: transcript costs in, rates out.
+ * How much a person's agents usually spend at a given hour. Pure: transcript costs in, rates out.
  *
  * The spend is the API-equivalent cost of every model call from the person's own Claude or Codex transcripts. The
  * usual rate at a future hour is taken from analogs: the same hour one to six weeks back, and the same hour of the

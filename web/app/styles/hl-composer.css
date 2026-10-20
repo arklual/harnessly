@@ -1,4 +1,4 @@
-/* Prompt composers (TCK-2433): the Claude/Codex tab, the chat and the welcome screen share one card, the way
+/* Prompt composers: the Claude/Codex tab, the chat and the welcome screen share one card, the way
    claude.ai draws it — text on top, one row of controls under it that never wraps, and a recorder in place of
    that row while dictating. Tokens --t-*, classes tw-*. */
 
@@ -164,7 +164,7 @@
   flex-shrink: 0;
 }
 
-/* Send: a filled circle with an arrow; «стоп» while the agent works and the field is empty. */
+/* Send: a filled circle with an arrow; "stop" while the agent works and the field is empty. */
 .tw-csend {
   position: relative;
   display: inline-grid;
@@ -304,7 +304,7 @@
   gap: 14px;
 }
 
-/* The session sheet (TCK-2899): sections with a quiet heading, model as segments, effort as a track of stops. */
+/* The session sheet: sections with a quiet heading, model as segments, effort as a track of stops. */
 .tw-csheet-section {
   display: flex;
   flex-direction: column;
@@ -504,7 +504,7 @@
   height: 24px;
   mask-image: linear-gradient(to right, transparent, #000 24px);
 }
-/* Dictation (TCK-2899): the words being heard are written into the field, after its text, muted until «готово». */
+/* Dictation: the words being heard are written into the field, after its text, muted until "done". */
 .tw-voice-live {
   white-space: pre-wrap;
   overflow-y: auto;
@@ -697,7 +697,7 @@
   opacity: 1;
 }
 
-/* Elements picked in the preview (TCK-2574): the label shows the element there, × drops it. */
+/* Elements picked in the preview: the label shows the element there, × drops it. */
 .tw-annot-chips {
   display: flex;
   flex-wrap: wrap;
@@ -770,7 +770,7 @@
   height: 12px;
 }
 
-/* Status lines above the card: «подключаемся», a prompt waiting for Claude to come up. */
+/* Status lines above the card: "connecting", a prompt waiting for Claude to come up. */
 .tw-composer-above {
   position: absolute;
   bottom: calc(100% + 6px);
@@ -844,7 +844,7 @@
   }
 }
 
-/* An empty composer on a phone is one line, like ChatGPT's: «+», the field, the microphone, send (TCK-2899). */
+/* An empty composer on a phone is one line, like ChatGPT's: «+», the field, the microphone, send. */
 .agent-composer[data-collapsed] {
   flex-direction: row;
   align-items: center;
@@ -963,7 +963,7 @@
   }
 }
 
-/* TCK-2676. «Клавиша диктовки»: the key in the middle, large enough to read at a glance. */
+/* "Dictation key": the key in the middle, large enough to read at a glance. */
 .tw-voice-key {
   display: flex;
   flex-direction: column;
@@ -1004,7 +1004,7 @@
   color: var(--t-accent-rose-soft);
 }
 
-/* TCK-2899: a file still uploading — the chip is there at once, with a loader over it */
+/* A file still uploading — the chip is there at once, with a loader over it */
 .tw-cattach-item {
   position: relative;
 }
@@ -1036,7 +1036,7 @@
   }
 }
 
-/* TCK-2899: the prompt queue, stacked on the composer like Codex */
+/* The prompt queue, stacked on the composer like Codex */
 .tw-pqueue {
   list-style: none;
   margin: 0 14px -1px;
@@ -1160,7 +1160,7 @@
   cursor: default;
 }
 
-/* TCK-2899: an answered question folds into one line */
+/* An answered question folds into one line */
 .tw-askq-done {
   display: flex;
   align-items: flex-start;
@@ -1228,7 +1228,7 @@
   color: var(--t-text);
 }
 
-/* TCK-2955. A survey of several questions, one at a time: count, progress dots, arrows; the next question slides in. */
+/* A survey of several questions, one at a time: count, progress dots, arrows; the next question slides in. */
 .tw-askq-survey {
   overflow: hidden;
 }
@@ -1325,7 +1325,7 @@
   }
 }
 
-/* TCK-2967. «ultracode» in a prompt: rainbow letters moving one step at a time (src/lib/keyword-shimmer.ts). */
+/* «ultracode» in a prompt: rainbow letters moving one step at a time (src/lib/keyword-shimmer.ts). */
 ::highlight(tw-ultra-0) {
   color: #ff6b6b;
 }

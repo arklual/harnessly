@@ -1,5 +1,5 @@
 /**
- * TCK-2676. The dictation key: one key of the person's choice, a single tap of which starts dictation and the next
+ * The dictation key: one key of the person's choice, a single tap of which starts dictation and the next
  * ends it. No holding and no chord, so a lone modifier with its side (the right Option) can be the key. Pure: no
  * browser or React here.
  */

@@ -1,5 +1,5 @@
 /**
- * TCK-2839. An agent drives the open preview of a design: which board, desktop or phone, the "States" panel and
+ * An agent drives the open preview of a design: which board, desktop or phone, the "States" panel and
  * the board's props. Commands go to the pages of the design listening on the library's event stream; each page
  * reports what it shows, which the agent reads back. In memory: it is about the preview open right now.
  */

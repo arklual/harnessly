@@ -43,7 +43,7 @@ interface IUseVoiceComposerOptions extends Omit<IUseVoiceInputOptions, 'onAutoSe
 }
 
 /**
- * The composer's side of dictation (TCK-2433): what the recorder bar needs on top of `useVoiceInput` — a phase,
+ * The composer's side of dictation: what the recorder bar needs on top of `useVoiceInput` — a phase,
  * a start time, "done" and "cancel" that work the same in both mic modes, and a push-to-talk release that
  * still lands when the button under the finger has been replaced by the recorder.
  */

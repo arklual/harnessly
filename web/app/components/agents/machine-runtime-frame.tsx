@@ -40,7 +40,7 @@ interface IMachineRuntimeFrameProps {
   onSwipe: (direction: TSwipeDirection) => void;
   /** Wide screen with the right panel open: where the conversation starts under the shell header and how wide the panel is. */
   split: IFrameSplit | null;
-  /** The frame's page came up and reported its agents: from then on it rides out an outage of its machine (TCK-3021). */
+  /** The frame's page came up and reported its agents: from then on it rides out an outage of its machine. */
   onReady?: (machineId: string) => void;
 }
 

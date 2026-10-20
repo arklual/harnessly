@@ -4,7 +4,7 @@ import { scopedAppPath } from '@/lib/app-path';
 import { t } from '@/lib/i18n';
 
 /**
- * TCK-3015 / TCK-3021. Messages written while the conversation's machine is down: they wait in the cluster and go to the
+ * Messages written while the conversation's machine is down: they wait in the cluster and go to the
  * machine once it answers. Shared by the live composer, which stays on screen through an outage, and the stored view
  * of a conversation opened while its machine was already down.
  */

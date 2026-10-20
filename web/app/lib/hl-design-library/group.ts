@@ -4,7 +4,7 @@ import type { TCliState } from '@/types/timeline';
 import type { ILibraryArtifact, ILibraryBoard } from '@/lib/hl-design-library/types';
 
 /**
- * TCK-2815. How the "Claude Design" tab lays the library out for one conversation: what its own agent works on,
+ * How the "Claude Design" tab lays the library out for one conversation: what its own agent works on,
  * what other agents work on, and the rest. Pure, shared by the tab, the overview island and the tests.
  */
 export interface IArtifactGroups {

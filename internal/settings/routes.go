@@ -26,7 +26,7 @@ type Config struct {
 	AccessHost string
 	// BindsLoopback: the previous runtime would have listened on the loopback address only.
 	BindsLoopback bool
-	// ValidateLaunch checks a launch choice against this machine's catalog (nil when the shape is "Авто").
+	// ValidateLaunch checks a launch choice against this machine's catalog (nil when the shape is "Auto").
 	ValidateLaunch func(provider string, model, effort any) (*agents.Launch, string)
 	APIRefusal     func(*http.Request) (status int, body any, h http.Header, refused bool)
 }

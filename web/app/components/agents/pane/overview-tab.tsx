@@ -39,7 +39,7 @@ interface IOverviewTabProps {
 }
 
 /**
- * TCK-2663. The first tab of the panel: the conversation at a glance, an island per tool that has something to show.
+ * The first tab of the panel: the conversation at a glance, an island per tool that has something to show.
  * Islands start folded to their headers; a row inside opens its own tab.
  */
 const OverviewTab = ({ islands, onOpenTab, withServers }: IOverviewTabProps) => {

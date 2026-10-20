@@ -136,7 +136,7 @@ interface ISessionSheetProps {
 const LIMIT_ALERT = { low: 'low', out: 'out' } as const;
 
 /**
- * Everything about the session behind one button for a narrow composer (TCK-2433, TCK-2899), like ChatGPT's
+ * Everything about the session behind one button for a narrow composer, like ChatGPT's
  * «Configure»: model and effort to change, context, limits and background work to glance at. A dot on the button
  * says a limit runs low.
  */
@@ -233,7 +233,7 @@ const useSessionMeta = (tabId: string | undefined, sessionName: string | undefin
 };
 
 /**
- * The session's state in the composer row of the Hl workspace (TCK-2191, TCK-2433): background tasks, context
+ * The session's state in the composer row of the Hl workspace: background tasks, context
  * and limits as chips where the composer is wide, one settings button where it is not.
  */
 export const ComposerSessionStatus = ({ tabId, sessionName, provider }: IComposerSessionMetaProps) => {

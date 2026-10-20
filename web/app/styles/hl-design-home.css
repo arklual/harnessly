@@ -1,4 +1,4 @@
-/* «Claude Design» of the left menu (TCK-2946): design/library/*. A gallery in the spirit of a project list: a large title,
+/* «Claude Design» of the left menu: design/library/*. A gallery in the spirit of a project list: a large title,
    covers without boxes, names under them. Only --t-* tokens and the tw-ui primitives; both themes follow from the tokens.
    Spacing is on an 8px grid. */
 
@@ -537,7 +537,7 @@
   background: var(--t-bg);
 }
 
-/* TCK-2963. The bar of the board that fills the window: a small pill over the page's top edge, folded to its last button. */
+/* The bar of the board that fills the window: a small pill over the page's top edge, folded to its last button. */
 .tw-dhome-full .tw-dhome-board-stage .tw-preview-toolbar {
   position: absolute;
   top: calc(8px + env(safe-area-inset-top));

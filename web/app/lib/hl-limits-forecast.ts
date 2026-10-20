@@ -1,5 +1,5 @@
 /**
- * When a subscription window runs out (TCK-2181, spec §5.2; TCK-2386). Pure: samples and spend history in, verdict out.
+ * When a subscription window runs out (spec §5.2). Pure: samples and spend history in, verdict out.
  *
  * With the person's transcript history the forecast follows their usual hours: the current pace fades within about an
  * hour into what they usually spend at those hours, nights and weekends included. Percent per dollar is calibrated on
@@ -61,7 +61,7 @@ export interface IForecast {
   lastAt: number | null;
   resetsAt: number | null;
   /**
-   * TCK-2386, absent on older runtimes: `profile` follows the person's usual hours, `pace` extends the last samples.
+   * Absent on older runtimes: `profile` follows the person's usual hours, `pace` extends the last samples.
    */
   method?: TForecastMethod;
   /** Days of transcript history behind a `profile` forecast. */

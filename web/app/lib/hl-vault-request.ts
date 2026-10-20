@@ -3,7 +3,7 @@ import { canonicalVaultOrigin } from '@/lib/vault/vault-origin';
 import { t } from '@/lib/i18n';
 
 /**
- * TCK-2708. `vault login <origin>` of the agent CLI: the agent asks the page of the person to log in on a site with the safe.
+ * `vault login <origin>` of the agent CLI: the agent asks the page of the person to log in on a site with the safe.
  * The runtime carries the origin there and a status back; a value of the safe never passes through it.
  */
 

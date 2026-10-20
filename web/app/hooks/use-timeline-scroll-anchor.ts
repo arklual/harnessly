@@ -33,7 +33,7 @@ const entriesAround = (content: HTMLElement, scrollerTop: number): IEntryBox[] =
 };
 
 /**
- * TCK-3035. Keeps the reader where they are while the timeline changes under them: at the end stays at the end, an
+ * Keeps the reader where they are while the timeline changes under them: at the end stays at the end, an
  * entry being read stays at the same height on screen. Only the person moves the position — a scroll that comes with
  * a change of the content's height is the layout's, and the anchor taken before it is put back.
  */

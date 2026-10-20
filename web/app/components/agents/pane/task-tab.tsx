@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils';
 import { t } from '@/lib/i18n';
 
 interface ITaskTabProps {
-  /** The key of the task, `TCK-2147`; anything else is not a task of the tracker. */
+  /** The key of the task, `PROJ-123`; anything else is not a task of the tracker. */
   taskKey: string | null;
   onOpenTask: (key: string, title: string | null) => void;
 }
@@ -190,7 +190,7 @@ const TaskView = ({ task, onOpenTask }: { task: ITask; onOpenTask: ITaskTabProps
   );
 };
 
-/** TCK-2703. A task of the tracker as a tab of the right panel, so a click on its chip does not leave the conversation. */
+/** A task of the tracker as a tab of the right panel, so a click on its chip does not leave the conversation. */
 const TaskTab = ({ taskKey, onOpenTask }: ITaskTabProps) => {
   const valid = isTaskKey(taskKey) ? taskKey : null;
   const [load, reload] = useTask(valid);

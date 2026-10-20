@@ -1,4 +1,4 @@
-/* Slash command entries in the timeline. Owner: L3 (TCK-2180). Tokens --t-*, classes tw-*; see docs/hl/features-2180-2183-contracts.md (C12). */
+/* Slash command entries in the timeline. Owner: L3. Tokens --t-*, classes tw-*; see docs/hl/features-2180-2183-contracts.md (C12). */
 
 .tw-cmd {
   margin: 4px 0;
@@ -89,7 +89,7 @@
   margin: 0 6px 6px;
 }
 
-/* TCK-2967. A `!` line of the prompt, run in the agent's shell: Claude Code's bash mode as a terminal card. */
+/* A `!` line of the prompt, run in the agent's shell: Claude Code's bash mode as a terminal card. */
 .tw-shell {
   --tw-shell-accent: #fd5db1;
   position: relative;

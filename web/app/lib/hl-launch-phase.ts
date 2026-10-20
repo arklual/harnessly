@@ -1,5 +1,5 @@
 /**
- * TCK-2950. Where an agent's launch stands: from `claude` (or `claude --resume`) typed into the pane until its prompt
+ * Where an agent's launch stands: from `claude` (or `claude --resume`) typed into the pane until its prompt
  * box takes input. A message sent meanwhile must wait in the server's queue: typed into the pane it lands in the
  * shell or in a Claude that is still drawing its screen, and its Enter is lost.
  */

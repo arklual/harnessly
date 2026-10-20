@@ -26,7 +26,7 @@ export interface IUploadItem {
 const isZip = (file: File): boolean => /\.zip$/i.test(file.name) || file.type === 'application/zip';
 
 /**
- * TCK-2946. Archives dropped on the library or chosen with "Upload zip", sent one after another. Each file shows
+ * Archives dropped on the library or chosen with "Upload zip", sent one after another. Each file shows
  * its own progress and result; an item changes only when the runtime has answered. `onUploaded` runs after every
  * project that joined the library.
  */

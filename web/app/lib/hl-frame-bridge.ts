@@ -105,7 +105,7 @@ export interface IFrameView {
 }
 
 /**
- * TCK-3001. The view a machine frame opens with, in its address. `hl:runtime-view` arrives only after the
+ * The view a machine frame opens with, in its address. `hl:runtime-view` arrives only after the
  * frame has painted, and until then the conversation stood full width and under the shell header: the right panel
  * opening and the split moving it down shifted every reply of a reloaded page (CLS 0.2–0.3 on `tw-turn`).
  */

@@ -146,7 +146,7 @@ const FloatingWindow = ({ previewKey, onDock }: { previewKey: string; onDock: ()
     forgetAutoOpen(previewKey);
     void open(target, neighbours);
   };
-  // TCK-2963. A board of the design library opens in a window of its own by its link, not through a one-time slot ticket.
+  // A board of the design library opens in a window of its own by its link, not through a one-time slot ticket.
   const board =
     state.kind === 'open' && state.target.kind === 'port' && state.target.port === libraryPort
       ? parseLibraryBoardPath(state.path)
@@ -264,7 +264,7 @@ const FloatingWindow = ({ previewKey, onDock }: { previewKey: string; onDock: ()
 };
 
 /**
- * TCK-2574. The preview of the active tab floating above the chat, moved by its header and resized by its edges.
+ * The preview of the active tab floating above the chat, moved by its header and resized by its edges.
  * Below the inspector breakpoint there is no room for it and the preview stays in the right panel.
  */
 const FloatingPreview = ({ tab, onDock }: { tab: ITab | null; onDock: () => void }) => {

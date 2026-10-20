@@ -1,4 +1,4 @@
-/* A fragment selected in the timeline gets a pill next to it (TCK-2636); the browser's own selection stays, a fragment
+/* A fragment selected in the timeline gets a pill next to it; the browser's own selection stays, a fragment
    waiting in the composer is only tinted, a sent one is drawn as a quote. */
 ::highlight(annotation-picked) {
   background-color: color-mix(in oklab, var(--t-accent-purple) 14%, transparent);

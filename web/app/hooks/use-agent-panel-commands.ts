@@ -41,7 +41,7 @@ const report = async (id: string, result: IPanelResult): Promise<void> => {
 };
 
 /**
- * TCK-2654. Runs the commands an agent sends to the right pane of its tab. Only the page that shows the tab answers: another
+ * Runs the commands an agent sends to the right pane of its tab. Only the page that shows the tab answers: another
  * tab's commands are not its business, and the agent's wait ends in a timeout if no page shows it. The pane itself is
  * driven through window events (`hl-pane-bus`), so this hook knows nothing of how the pane is built.
  */

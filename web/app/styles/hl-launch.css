@@ -1,4 +1,4 @@
-/* Model and effort chip and picker. Owner: L1 (TCK-2180). Tokens --t-*, classes tw-*; see docs/hl/features-2180-2183-contracts.md (C12). */
+/* Model and effort chip and picker. Owner: L1. Tokens --t-*, classes tw-*; see docs/hl/features-2180-2183-contracts.md (C12). */
 
 /* The welcome composer is the container the segmented control and the chip collapse against (≤ 480px). */
 .tw-welcome-composer {
@@ -217,7 +217,7 @@
   }
 }
 
-/* TCK-2967. Ultracode: the effort's name and bars flow in rainbow colours, like the keyword in Claude Code. */
+/* Ultracode: the effort's name and bars flow in rainbow colours, like the keyword in Claude Code. */
 [data-ultra].tw-launch-effort,
 .tw-csheet-value[data-ultra],
 span[data-ultra]:not(.tw-effort-bars) {

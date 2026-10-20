@@ -24,14 +24,14 @@ const dropDead = (ws: WebSocket) => {
 };
 
 /**
- * TCK-2899. Keeps a socket honest: a ping every 20 s while the page is shown, and one at once when the page comes back
+ * Keeps a socket honest: a ping every 20 s while the page is shown, and one at once when the page comes back
  * or the network returns (a phone waking up holds a socket that looks open and leads nowhere). Any message counts as
  * an answer. A socket that stays silent is dropped through its own close handler, which reconnects as usual.
  * The first ping goes out as soon as the socket opens, to learn whether its runtime answers. Returns the stop function;
  * it also stops by itself when the socket closes. A socket with its own protocol (the terminal's binary frames, which
  * every runtime echoes) passes its own `ping`.
  *
- * TCK-3001. Only a socket that has itself answered a ping is held to answer the next ones. A pong on one socket used to
+ * Only a socket that has itself answered a ping is held to answer the next ones. A pong on one socket used to
  * hold every socket of the same key, so a route that never carried the pong (the timeline through the database gateway
  * forwarded it as a binary frame) had its quiet socket dropped and reopened two or three times a minute.
  */

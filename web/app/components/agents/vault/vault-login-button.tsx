@@ -40,7 +40,7 @@ const tell = (outcome: TVaultFillOutcome | null, entry: IVaultEntry) => {
 };
 
 /**
- * TCK-2708. "Log in as …" in the browser of the right panel, for a site the safe has a password for. The press is the
+ * "Log in as …" in the browser of the right panel, for a site the safe has a password for. The press is the
  * person's consent: a one-time token is minted after the frame proved it shows that very site, and only the bridge of
  * that slot and document can trade it for the value. This page never holds the password.
  */

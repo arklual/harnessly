@@ -12,7 +12,7 @@ import {
 
 type TPaneStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
-/** TCK-2657. Tabs of the right panel by conversation; loaded from storage on first use, saved on every change. */
+/** Tabs of the right panel by conversation; loaded from storage on first use, saved on every change. */
 export const createPaneStore = (storage: () => TPaneStorage | null) => {
   const states = new Map<string, IPaneState>();
   const listeners = new Set<() => void>();
@@ -90,7 +90,7 @@ export const paneKeyOf = (
 
 /**
  * Opens (or brings forward) a tab in the right panel of the conversation on screen and shows the panel. The entry point
- * for the side chat (TCK-2658), the gallery (TCK-2659) and agent commands (TCK-2654).
+ * for the side chat, the gallery and agent commands.
  */
 export const openPaneTab = (
   kind: TPaneTabKind,

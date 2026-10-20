@@ -3,7 +3,7 @@ import { isTextAnnotation, removeAnnotation, useAnnotations } from '@/lib/hl-ann
 import { INTENT_CARD_LABELS, textAnnotationLabel } from '@/lib/hl-text-annotation';
 import { t } from '@/lib/i18n';
 
-/** TCK-2636. Fragments selected in the timeline, above the editor: a card each, the editor's text is their comment, × drops one. */
+/** Fragments selected in the timeline, above the editor: a card each, the editor's text is their comment, × drops one. */
 const TextAnnotationChipRow = ({ tabId }: { tabId: string }) => {
   const quotes = useAnnotations(tabId).filter(isTextAnnotation);
   if (!quotes.length) return null;

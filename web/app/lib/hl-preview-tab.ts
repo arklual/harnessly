@@ -11,7 +11,7 @@ export interface ILocalServer {
 }
 
 /**
- * TCK-2964. A dev-server link of the chat in a tab of its own (⌘/Ctrl/Shift or middle click). The person's own `localhost`
+ * A dev-server link of the chat in a tab of its own (⌘/Ctrl/Shift or middle click). The person's own `localhost`
  * is not the machine the server runs on, so the tab is a slot of the preview, as with "Open in new tab" of the
  * panel: the blank tab is opened inside the click (or the browser would block it) and sent to the one-time enter address.
  */

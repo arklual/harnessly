@@ -31,7 +31,7 @@ import { isAutoLaunch, type TAgentProvider } from '@/types/hl-launch';
 import type { IPendingLaunch } from '@/lib/hl-pending-launch';
 import { t } from '@/lib/i18n';
 
-// The timeline carries markdown and syntax highlighting: it loads after the first screen, not with it (TCK-2404).
+// The timeline carries markdown and syntax highlighting: it loads after the first screen, not with it.
 const loadTimeline = () => import('@/components/timeline/timeline-view');
 const LaunchPreview = dynamic(() => loadTimeline().then((m) => m.LaunchPreview), { ssr: false });
 
@@ -114,7 +114,7 @@ const WorkspaceWelcome = ({
   const [chosen, setChosen] = useState<TNewConversationKind>(composeRequest?.kind ?? 'claude');
   const [value, setValue] = useState(composeRequest?.text ?? '');
   const [chosenWorkspace, setChosenWorkspace] = useState<string>(DEFAULT_WORKSPACE);
-  // TCK-2295: while the conversation is being created its first message is already on screen, as it will be there.
+  // While the conversation is being created its first message is already on screen, as it will be there.
   const [launching, setLaunching] = useState<(IPendingLaunch & { provider: 'claude' | 'codex' }) | null>(
     null,
   );
@@ -227,7 +227,7 @@ const WorkspaceWelcome = ({
     );
   }
 
-  // A phone has no room for four agents beside the model in the row: they sit above the field, with their names (TCK-2899).
+  // A phone has no room for four agents beside the model in the row: they sit above the field, with their names.
   const kindPicker = (
     <TwSegmented
       aria-label={t('agents.workspaceWelcome.kindAria')}

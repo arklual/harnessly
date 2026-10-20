@@ -220,7 +220,7 @@ const inline = (node: IHtmlNode, context: IContext): string => {
 };
 
 /**
- * A rich paste as the Markdown a person would have typed (TCK-2899), the way ChatGPT keeps it: links, bold, lists,
+ * A rich paste as the Markdown a person would have typed, the way ChatGPT keeps it: links, bold, lists,
  * headings, quotes, code and tables survive, the field stays plain text. Null when the copy carries no formatting:
  * the source's own plain text is then more faithful (a code editor's spans, a terminal's colours).
  */

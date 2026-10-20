@@ -48,7 +48,7 @@ const jsonInit = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
-/** TCK-2815. The design library with the agents working on each artifact; `tabId` marks this conversation's own. */
+/** The design library with the agents working on each artifact; `tabId` marks this conversation's own. */
 export const fetchDesignLibrary = (
   machineId: string | undefined,
   tabId: string | null,
@@ -128,7 +128,7 @@ export const locateDesignElement = async (
     )
   ).matches;
 
-/** TCK-2831. Rename, reorder, duplicate or remove a board of a library design, or rename the design itself. */
+/** Rename, reorder, duplicate or remove a board of a library design, or rename the design itself. */
 export const editDesignBoards = (
   machineId: string | undefined,
   artifact: string,
@@ -145,7 +145,7 @@ export const editDesignBoards = (
     jsonInit('POST', { artifact, ...edit }),
   );
 
-/** TCK-2946. The saved versions of a board file, the latest first. */
+/** The saved versions of a board file, the latest first. */
 export const fetchBoardHistory = (
   machineId: string | undefined,
   artifact: string,
@@ -171,7 +171,7 @@ export const restoreBoardVersion = (
     jsonInit('POST', { artifact, board, revision }),
   );
 
-/** The last check of a design, filling while it runs (TCK-2832). */
+/** The last check of a design, filling while it runs. */
 export const fetchDesignCheck = (machineId: string | undefined, artifact: string, signal?: AbortSignal) =>
   designRequest<{ report: ICheckReport | null }>(
     machineId,
@@ -220,7 +220,7 @@ export const createDesignProject = (
     jsonInit('POST', request),
   );
 
-/** "Send to phone": a push to the person's other devices that opens the board alone in the window (TCK-2840, TCK-2963). */
+/** "Send to phone": a push to the person's other devices that opens the board alone in the window. */
 export const sendBoardToPhone = (
   machineId: string | undefined,
   request: { artifact: string; board: string; title?: string },

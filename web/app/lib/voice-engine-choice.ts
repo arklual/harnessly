@@ -2,7 +2,7 @@ import type { TVoiceEngineKind } from '@/lib/voice-engine';
 import type { TVoiceEngine } from '@/lib/voice-settings';
 
 /**
- * Which dictation engine runs (TCK-2432). «Auto» goes for the server engine: the machine's recognition service
+ * Which dictation engine runs. «Auto» goes for the server engine: the machine's recognition service
  * answers partials in under a second on any device. In-tab Whisper (`local`) processes a 30-second window per
  * pass, which takes seconds without a fast GPU and hundreds of megabytes of memory a phone does not have, so
  * «Auto» only picks it on a computer where it has already proven fast, and otherwise keeps it as a fallback

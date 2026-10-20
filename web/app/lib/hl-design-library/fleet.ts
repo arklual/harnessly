@@ -1,7 +1,7 @@
 import type { ILibraryArtifact, ILibraryResponse } from '@/lib/hl-design-library/types';
 
 /**
- * TCK-3002. A project of the design library together with the machine it lives on. The library is a folder on a
+ * A project of the design library together with the machine it lives on. The library is a folder on a
  * machine, so its boards, pictures, history and chats are all asked of that machine, not of the page's own.
  */
 export interface ILibraryProject extends ILibraryArtifact {
@@ -34,7 +34,7 @@ const preferred = (
 };
 
 /**
- * Projects of every machine in one list, the newest first. TCK-3069: the library is synced between machines
+ * Projects of every machine in one list, the newest first. The library is synced between machines
  * (design-sync), so a project with the same id on two machines is one project, shown once.
  */
 export const mergeLibraries = (

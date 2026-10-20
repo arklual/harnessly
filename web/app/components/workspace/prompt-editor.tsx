@@ -41,7 +41,7 @@ const pastedText = (data: DataTransfer): string => {
 const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /**
- * TCK-3049. Puts text at the caret as one editing step, so the browser's undo takes it back. Chrome types a multiline
+ * Puts text at the caret as one editing step, so the browser's undo takes it back. Chrome types a multiline
  * `insertText` line by line, each break a paragraph command of its own: a thousand pasted lines held the page for 4 s,
  * three thousand for 50. In a field that keeps its line breaks the same text goes in as one escaped `insertHTML`, a single
  * text node with the breaks inside, in 30 ms.
@@ -71,7 +71,7 @@ const imageFileOf = async (image: HTMLImageElement, index: number): Promise<File
 // A message is editable document text, not a credential/form field. Keep the DOM
 // browser-owned while typing so React cannot reset the caret, undo stack or IME.
 /**
- * TCK-2939. On a desktop the field is always in view, and scrolling it into view laid the whole page out once more
+ * On a desktop the field is always in view, and scrolling it into view laid the whole page out once more
  * in the frame of a conversation switch or of the first paint. A phone keeps the browser's scroll to the keyboard.
  */
 const focusInPlace = (element: HTMLElement) =>
@@ -224,7 +224,7 @@ export default function PromptEditor({
   }));
 
   // Text typed before hydration reaches the DOM without an input event we could report:
-  // TCK-2967. «ultracode» in the prompt shimmers like in Claude Code: coloured by the Highlight API, the text untouched.
+  // «ultracode» in the prompt shimmers like in Claude Code: coloured by the Highlight API, the text untouched.
   useEffect(() => {
     const element = elementRef.current;
     return element ? startKeywordShimmer(element) : undefined;

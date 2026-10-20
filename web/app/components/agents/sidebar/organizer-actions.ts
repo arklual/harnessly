@@ -12,7 +12,7 @@ import {
 import { t } from '@/lib/i18n';
 
 /**
- * TCK-2182. Every organizer change the panel, the rail, the palette and the header make. Pessimistic:
+ * Every organizer change the panel, the rail, the palette and the header make. Pessimistic:
  * resolves to true once the server has the change; on failure a toast says what did not happen.
  */
 const run = async (ops: TOrganizerOp[], keys: readonly string[], failure: string): Promise<boolean> => {

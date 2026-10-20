@@ -2,7 +2,7 @@ const MAX_ORIGIN = 255;
 const HOST = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*|\[[0-9a-f:.]+\])$/;
 
 /**
- * TCK-2708. The one spelling of a site a password belongs to: `https://host[:port]` as the URL parser prints it
+ * The one spelling of a site a password belongs to: `https://host[:port]` as the URL parser prints it
  * (lowercase, punycode, no default port). Anything else — another scheme, a path, a query, `user@`, a trailing dot —
  * is not an origin of the safe, so it can never match one.
  */

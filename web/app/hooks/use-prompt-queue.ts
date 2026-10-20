@@ -3,7 +3,7 @@ import { appFetch, scopedAppPath } from '@/lib/app-path';
 import type { IQueuedPrompt } from '@/types/server/hl-prompt-queue';
 
 /**
- * TCK-2899. The server's prompt queue as the page sees it: every tab's waiting messages, from the status socket. A
+ * The server's prompt queue as the page sees it: every tab's waiting messages, from the status socket. A
  * message added here shows at once with a local id; the server's update that follows replaces the tab's list.
  */
 interface IPromptQueueStore {

@@ -10,9 +10,9 @@ import type { Conversation } from '@/lib/hl-conversations';
 import { t } from '@/lib/i18n';
 
 /**
- * TCK-3015. A conversation opened while its machine was already down, drawn by the shell from what the cluster stored:
+ * A conversation opened while its machine was already down, drawn by the shell from what the cluster stored:
  * the timeline from the database, a composer whose messages wait in the cluster and go to the machine once it answers.
- * A conversation already on screen when the machine goes keeps its own view instead (TCK-3021); the draft is the same
+ * A conversation already on screen when the machine goes keeps its own view instead; the draft is the same
  * one the live composer keeps, so text carries over either way.
  */
 

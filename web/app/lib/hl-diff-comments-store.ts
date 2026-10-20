@@ -6,7 +6,7 @@ export type TNewDiffComment = Omit<IDiffComment, 'id' | 'n'>;
 const EMPTY: readonly IDiffComment[] = [];
 
 /**
- * TCK-2311. Comments on diff lines waiting in the composer of a conversation tab, outside React: the changes panel
+ * Comments on diff lines waiting in the composer of a conversation tab, outside React: the changes panel
  * adds them, the composer shows them as chips and drops them after a successful send.
  */
 export const createDiffCommentsStore = () => {

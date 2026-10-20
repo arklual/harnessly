@@ -116,7 +116,7 @@ const holdsLease = (state: TPreviewState, lease: ISlotLease): boolean =>
   state.kind === 'open' && leaseKey(state.target) === lease.target && state.preview.slot === lease.slot;
 
 /**
- * TCK-2574. Preview state per conversation tab, outside React: the small island and the expanded dialog share it.
+ * Preview state per conversation tab, outside React: the small island and the expanded dialog share it.
  * Slot leases are per machine — slot origins and their cookies belong to the person on that machine, not to a tab.
  */
 export const createPreviewStore = () => {

@@ -1,5 +1,5 @@
 /**
- * TCK-2949. What a queued message's bubble shows between the click on «Send now» and the transcript taking the
+ * What a queued message's bubble shows between the click on «Send now» and the transcript taking the
  * message: sending, handed over (the server is done, the transcript is not yet), or told to wait for the next step.
  */
 import { t } from '@/lib/i18n';

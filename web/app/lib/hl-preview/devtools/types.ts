@@ -1,5 +1,5 @@
 /**
- * TCK-3008. DevTools of the right panel's browser: what a preview slot's page did on the network and in its console,
+ * DevTools of the right panel's browser: what a preview slot's page did on the network and in its console,
  * and the conditions it runs under (throttling, blocked addresses). One record per slot origin, kept by the runtime;
  * the panel, the CLI and the MCP server all read and change the same record.
  */

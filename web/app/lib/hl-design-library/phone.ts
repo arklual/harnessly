@@ -1,5 +1,5 @@
 /**
- * TCK-2840. "Send to phone": a board of the design library goes to the person's phone as a push, and a tap on it
+ * "Send to phone": a board of the design library goes to the person's phone as a push, and a tap on it
  * opens the app on that board. The request travels as query parameters of the push's `url`, so the same link works from
  * a cold start (the service worker opens the window) and from a window that is already open. Nothing here imports node modules.
  */

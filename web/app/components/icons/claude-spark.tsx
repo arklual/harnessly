@@ -59,7 +59,7 @@ const MOTION: Record<
 
 /**
  * Claude spark with each ray breathing on its own phase; smooth, so it never reads as a dropped frame.
- * Rays are boxes animated through the Web Animations API (TCK-2393): a transform of an HTML box runs on the
+ * Rays are boxes animated through the Web Animations API: a transform of an HTML box runs on the
  * compositor, where an SVG child's ran on the main thread; and unlike CSS animations these fire no
  * `animationiteration` event, which React listens for at the root, so twelve rays do not wake the page 13 times a
  * second. The spark holds still while it is scrolled out of view, in a machine frame the shell hides, and for reduced

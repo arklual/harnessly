@@ -39,7 +39,7 @@ export interface IAnnotation extends INewAnnotation {
   resolve: TAnnotationResolve;
 }
 
-/** What waits in the composer: an element picked in the preview or a fragment selected in the timeline (TCK-2636). */
+/** What waits in the composer: an element picked in the preview or a fragment selected in the timeline. */
 export type TComposerAnnotation = IAnnotation | ITextAnnotation;
 
 export const isTextAnnotation = (annotation: TComposerAnnotation): annotation is ITextAnnotation =>
@@ -48,7 +48,7 @@ export const isTextAnnotation = (annotation: TComposerAnnotation): annotation is
 const EMPTY: readonly TComposerAnnotation[] = [];
 
 /**
- * TCK-2574. Annotations waiting in the composer of a conversation tab, outside React: the preview adds them, the
+ * Annotations waiting in the composer of a conversation tab, outside React: the preview adds them, the
  * composer shows them as chips and clears them after a successful send.
  */
 export const createAnnotationsStore = () => {

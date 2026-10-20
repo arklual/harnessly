@@ -12,7 +12,7 @@ interface IShimmerTextProps {
  * claude.ai's travelling highlight over a line of text. The highlight is a lighter copy of the text seen through a
  * window: the window slides one way and the copy the other way, both by transform, so the compositor draws every
  * frame. The old background-position gradient repainted the text on the main thread, and a long timeline full of
- * never-finished tool calls kept it at 100% (TCK-2394).
+ * never-finished tool calls kept it at 100%.
  */
 const ShimmerText = ({ children, active = true, className }: IShimmerTextProps) => {
   const ref = useRef<HTMLSpanElement>(null);

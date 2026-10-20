@@ -1,5 +1,5 @@
 /**
- * TCK-2403. Speed of the platform as the person's own browser sees it, reported to a PostHog project when the
+ * Speed of the platform as the person's own browser sees it, reported to a PostHog project when the
  * runtime names one (RUNTIME_SPEED_POSTHOG_HOST and _KEY); nothing is sent otherwise.
  * Pure parts only: what counts as a long task, when the page became interactive, how events are batched and
  * what device they came from. The browser side lives in `hl-speed-client.ts`.
@@ -24,7 +24,7 @@ export type TSpeedMetric =
   | 'interactive'
   /** Selecting a conversation to the first paint of one of its timeline entries. */
   | 'conversation_open'
-  /** TCK-3035. Pressing send to the message showing up in the agent's transcript. */
+  /** Pressing send to the message showing up in the agent's transcript. */
   | 'prompt_delivery';
 
 export type TSpeedProperties = Record<string, string | number | boolean | null>;
@@ -63,7 +63,7 @@ export interface ILongTaskSummary {
   lt_over_200: number;
   /** The script that ran longest in the longest task: where the next look starts. */
   lt_max_script: string | null;
-  /** TCK-3001. What the longest task spent its time on: scripts, the frame's style and layout, layout forced by scripts. */
+  /** What the longest task spent its time on: scripts, the frame's style and layout, layout forced by scripts. */
   lt_max_script_ms: number | null;
   lt_max_layout_ms: number | null;
   lt_max_forced_ms: number | null;

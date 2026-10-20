@@ -25,7 +25,7 @@ const DiffFileList = dynamic(() => import('@/components/workspace/diff-file-list
 interface IChangesTabProps {
   paths: string[];
   sessionName: string;
-  /** The conversation tab whose composer takes comments on diff lines (TCK-2311); without it the diff is read-only. */
+  /** The conversation tab whose composer takes comments on diff lines; without it the diff is read-only. */
   tabId?: string | null;
   /** Session transcript; its first timestamp bounds which commits count as this session's. */
   jsonlPath?: string | null;
@@ -54,7 +54,7 @@ const Stat = ({ add, del }: { add: number; del: number }) => (
   </span>
 );
 
-/** Comments on diff lines go to the conversation's composer as chips (TCK-2311). */
+/** Comments on diff lines go to the conversation's composer as chips. */
 export const useDiffCommenting = (
   tabId: string | null | undefined,
   repo: string | null,
@@ -110,7 +110,7 @@ interface ICommitViewProps {
   tabId?: string | null;
 }
 
-/** TCK-2663. One commit as a tab of the right panel: its diff with comments on lines. */
+/** One commit as a tab of the right panel: its diff with comments on lines. */
 export const CommitView = ({ target, title, sessionName, tabId }: ICommitViewProps) => {
   const parsed = useMemo(() => parseCommitTarget(target), [target]);
   const repoName = parsed?.root.replace(/\/+$/, '').split('/').at(-1) ?? null;

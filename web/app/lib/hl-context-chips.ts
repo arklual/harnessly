@@ -26,7 +26,7 @@ export interface ITaskChipData {
 }
 
 export interface IMrChipData {
-  /** Absent on a chip saved before OPS-228, when every merge request lived on gitlab.com. */
+  /** Absent on a chip saved before merge requests of other hosts were supported, when every one lived on gitlab.com. */
   host?: TGitlabHost;
   project: string;
   iid: number;

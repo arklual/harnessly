@@ -12,7 +12,7 @@ import { readPreview, usePreviewState } from '@/lib/hl-preview-store';
 export const PREVIEW_KEY = 'design-library';
 
 /**
- * The preview of the centre section shows the board at `address` of `machine` (TCK-3002: the machine the project lives
+ * The preview of the centre section shows the board at `address` of `machine` (the machine the project lives
  * on): it opens when the board on screen is another one, or the same address of another machine.
  */
 export const useBoardFrame = (address: string | null, machine: string | undefined) => {

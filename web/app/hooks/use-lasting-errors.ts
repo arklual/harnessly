@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 /**
- * TCK-2899. A machine missing from one fleet answer is usually late, not down: the gateway's first list on a cold start
+ * A machine missing from one fleet answer is usually late, not down: the gateway's first list on a cold start
  * leaves out whoever answers after 2.5 s, and the follow-up 4 s later has it. Only a machine still missing after
  * `afterMs` is worth a banner. Errors are `"<machine>: <reason>"`; the reason may change between answers.
  */

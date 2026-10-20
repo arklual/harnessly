@@ -62,7 +62,7 @@ interface IUsePreviewDevtoolsOptions {
 }
 
 /**
- * TCK-3008. The slot's requests, console and conditions, polled from the runtime while the page is visible. Settings
+ * The slot's requests, console and conditions, polled from the runtime while the page is visible. Settings
  * are pessimistic: the field being saved is reported, and what the runtime answers is what is shown.
  */
 export const usePreviewDevtools = ({ slot, machineId, open }: IUsePreviewDevtoolsOptions) => {

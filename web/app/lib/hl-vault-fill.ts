@@ -4,7 +4,7 @@ import type { TFillReason, TParentMessage } from '@/lib/hl-preview/bridge-core';
 import { sameVaultOrigin } from '@/lib/vault/vault-origin';
 import { t } from '@/lib/i18n';
 
-/** TCK-2708. A login with the safe in the preview frame of a tab: the checks before the value exists, then fill and verify. */
+/** A login with the safe in the preview frame of a tab: the checks before the value exists, then fill and verify. */
 
 export type TVaultRefusal = 'other-site' | 'no-bridge' | 'slot-switched' | 'no-answer' | TFillReason;
 

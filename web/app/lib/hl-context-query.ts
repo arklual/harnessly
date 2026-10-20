@@ -1,5 +1,5 @@
 /**
- * TCK-2312. Where an «@»-context popover opens in composer text: the same "caret is the end of the
+ * Where an «@»-context popover opens in composer text: the same "caret is the end of the
  * text" convention the slash and `$skill` queries already use (see parseCommandQuery), so no caret
  * position needs to be read out of the contentEditable.
  */

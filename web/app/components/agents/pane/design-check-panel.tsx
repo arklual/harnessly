@@ -81,7 +81,7 @@ interface IDesignCheckPanelProps {
 }
 
 /**
- * TCK-2832. The check of a design: every board opened in a headless Chrome of the machine as a desktop and as a
+ * The check of a design: every board opened in a headless Chrome of the machine as a desktop and as a
  * phone, with screenshots, console errors, failed requests and blank screens. Broken boards come first; a thumbnail
  * opens the board in the panel's browser.
  */

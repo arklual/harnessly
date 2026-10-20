@@ -1,4 +1,4 @@
-/** TCK-2715. The browser side of `IDiskDeps`: XHR, because only it reports how much of a chunk has left. */
+/** The browser side of `IDiskDeps`: XHR, because only it reports how much of a chunk has left. */
 import { scopedAppPath } from '@/lib/app-path';
 import type { IDiskDeps, IDiskRequest, IDiskResponse } from '@/lib/hl-disk-uploader';
 

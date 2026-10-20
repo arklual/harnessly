@@ -27,7 +27,7 @@ import {
 } from '@/lib/hl-speed';
 
 /**
- * TCK-2403. Timings from the person's own browser, sent to the team's self-hosted PostHog in batches: no SDK,
+ * Timings from the person's own browser, sent to the team's self-hosted PostHog in batches: no SDK,
  * no autocapture, no replay. Only the workspace shell reports; a machine's runtime frame is a part of its page.
  */
 
@@ -59,7 +59,7 @@ export interface IConversationOpenMeta {
   provider: string;
   machineId: string | null;
   remote: boolean;
-  /** TCK-3031: drawn in a machine's frame; a machine on `no-frame` is drawn by the shell itself. */
+  /** Drawn in a machine's frame; a machine on `no-frame` is drawn by the shell itself. */
   framed: boolean;
 }
 
@@ -71,7 +71,7 @@ interface IOpenProbe {
   /** The page was hidden since the selection when this moves on: the time says nothing about opening. */
   hiddenSeq: number;
   stop: () => void;
-  /** TCK-3001. Milliseconds from the selection to each step of the opening, so a slow one names the step that waited. */
+  /** Milliseconds from the selection to each step of the opening, so a slow one names the step that waited. */
   phases: Partial<Record<TOpenPhase, number>>;
   /** What the timeline showed last: what a timeout looked like. */
   screen: string | null;
@@ -299,7 +299,7 @@ const onVisibility = () => {
   visibleSince ??= now;
 };
 
-/** TCK-2939. What moved, what was hit and which script held the thread: the number alone said only how bad. */
+/** What moved, what was hit and which script held the thread: the number alone said only how bad. */
 const vitalAttribution = (metric: MetricWithAttribution): TSpeedProperties => {
   if (metric.name === 'CLS') {
     const { attribution } = metric as CLSMetricWithAttribution;
@@ -474,7 +474,7 @@ export const noteOpenScreen = (screen: string) => {
 };
 
 /**
- * TCK-2939. Waits for the first entry of the opened conversation through observers: polling rectangles every frame
+ * Waits for the first entry of the opened conversation through observers: polling rectangles every frame
  * forced a layout in each frame of the opening, the very frames it measured.
  */
 const watchEntries = (current: IOpenProbe) => {
@@ -578,7 +578,7 @@ export const markConversationOpen = (meta: IConversationOpenMeta) => {
 };
 
 /**
- * TCK-3035. How long a sent message took to reach the agent: the press is the pending row's time, the arrival is when
+ * How long a sent message took to reach the agent: the press is the pending row's time, the arrival is when
  * its transcript entry was matched to it. `queued` tells a message held for the end of a turn from one that went in.
  */
 export const reportPromptDelivery = (
@@ -589,7 +589,7 @@ export const reportPromptDelivery = (
 ) => {
   const value = deliveredAt - sentAt;
   if (!(value >= 0) || value > 30 * 60_000) return;
-  // TCK-3031: whose agent got it, and whether it was sent from a machine's frame or by the shell itself.
+  // Whose agent got it, and whether it was sent from a machine's frame or by the shell itself.
   // `at` is on the page's performance clock; the delivery times are wall-clock ones.
   pushMetric('prompt_delivery', value, deliveredAt - performance.timeOrigin, {
     conv_provider: meta.provider,

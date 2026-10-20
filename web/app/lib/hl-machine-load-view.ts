@@ -3,7 +3,7 @@ import { scopedAppPath } from '@/lib/app-path';
 import { THRESHOLDS, type TLoadLevel, type TMetric } from '@/lib/hl-machine-load';
 import type { IMachineLoad, IMachineProcess } from '@/types/server/hl-machine-load-scan';
 
-/** What the browser shows of the machine load (TCK-2579): wording, tones, the overload gate and stop outcomes. Pure. */
+/** What the browser shows of the machine load: wording, tones, the overload gate and stop outcomes. Pure. */
 
 export type TLoadTone = 'success' | 'warning' | 'danger';
 

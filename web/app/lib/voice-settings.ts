@@ -1,4 +1,4 @@
-/** Voice input preferences (TCK-2313): Settings → «Voice input» and the composer's mic dropdown share these. */
+/** Voice input preferences: Settings → «Voice input» and the composer's mic dropdown share these. */
 
 import { isAssignableVoiceKey } from '@/lib/voice-key';
 
@@ -15,7 +15,7 @@ export interface IVoiceSettings {
   /** Server engine only: Whisper in the tab and the browser's own recognizer already punctuate. */
   punctuation: boolean;
   deviceId: string | null;
-  /** TCK-2676. `KeyboardEvent.code` of the dictation key: a tap starts dictation, the next ends it. Null: no such key. */
+  /** `KeyboardEvent.code` of the dictation key: a tap starts dictation, the next ends it. Null: no such key. */
   key: string | null;
 }
 

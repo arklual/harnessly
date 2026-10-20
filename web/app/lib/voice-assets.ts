@@ -1,4 +1,4 @@
-/** Allow-list for /api/voice/assets (TCK-2313): exactly the Whisper model and ONNX Runtime files, nothing else. */
+/** Allow-list for /api/voice/assets: exactly the Whisper model and ONNX Runtime files, nothing else. */
 
 export const VOICE_WHISPER_MODEL = 'onnx-community/whisper-small';
 

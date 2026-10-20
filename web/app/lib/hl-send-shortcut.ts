@@ -6,7 +6,7 @@ export interface ISendKeyInput {
   altKey: boolean;
 }
 
-/** TCK-2949. ⌘↵ / Ctrl+↵ in the composer of a working agent: the message goes to the agent now, plain Enter queues it. */
+/** ⌘↵ / Ctrl+↵ in the composer of a working agent: the message goes to the agent now, plain Enter queues it. */
 export const isSendNowKey = (event: ISendKeyInput): boolean =>
   event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey;
 

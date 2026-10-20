@@ -26,7 +26,7 @@ export const boardTitleOf = (file: string): string => file.replace(/\.dc\.html$/
 export const isBoardFile = (file: string): boolean => file.endsWith(DC_SUFFIX) && !file.includes('/');
 
 /**
- * What a board is called in a claim (TCK-2946): the file name without `.dc.html`, which a rename of its title does not
+ * What a board is called in a claim: the file name without `.dc.html`, which a rename of its title does not
  * change. A board shown as the page of its wrapper (`lib/page.html?…`) is named by its title: the wrapper is `<title>.dc.html`.
  */
 export const boardKeyOf = (board: Pick<ILibraryBoard, 'title' | 'path'>): string =>

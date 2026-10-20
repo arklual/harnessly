@@ -3,7 +3,7 @@ import type { TSlotTarget } from '@/lib/hl-preview-client';
 import type { IVaultAuditEvent, IVaultEntry, TVaultStatus } from '@/types/vault';
 import { t } from '@/lib/i18n';
 
-/** TCK-2708. Calls of the page to the safe; the gateway answers them itself, with the person's Teleport identity. */
+/** Calls of the page to the safe; the gateway answers them itself, with the person's Teleport identity. */
 
 const BASE = '/api/platform/vault';
 /** Window event after the person changed the safe: «Sign in as …» buttons reload their entries. */

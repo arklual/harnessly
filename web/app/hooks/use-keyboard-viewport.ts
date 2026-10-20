@@ -41,7 +41,7 @@ const attach = () => {
 /**
  * On a phone the on-screen keyboard only shrinks the visual viewport: the page keeps its height. The composer
  * reads `--tw-visual-height` and `html[data-keyboard-open]` so its text grows into what is left above the keys
- * instead of pushing the conversation off screen (TCK-2433). Shared by every composer on the page.
+ * instead of pushing the conversation off screen. Shared by every composer on the page.
  */
 const useKeyboardViewport = (enabled: boolean) => {
   useEffect(() => {

@@ -638,7 +638,7 @@ interface ISessionLaunchControlsProps extends ISessionChipProps {
 }
 
 /**
- * Model and effort of a running conversation as sections of the composer's settings sheet on a phone (TCK-2899):
+ * Model and effort of a running conversation as sections of the composer's settings sheet on a phone:
  * the same changes the chips make, laid out to be read and tapped instead of squeezed into the row.
  */
 export const SessionLaunchControls = ({

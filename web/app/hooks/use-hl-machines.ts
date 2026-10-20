@@ -4,7 +4,7 @@ import type { IMachine, IMachineFeatures } from '@/types/server/hl-machines';
 import useSharedResource from '@/hooks/use-shared-resource';
 import { t } from '@/lib/i18n';
 
-/** `noFrame` (TCK-3031): the shell draws this machine's conversations itself, without its frame. */
+/** `noFrame`: the shell draws this machine's conversations itself, without its frame. */
 export interface IFleetMachine extends IMachine {
   available?: boolean;
   noFrame?: boolean;
@@ -17,7 +17,7 @@ export const machinesSource = createSharedResource<{
   defaultMachineId?: string | null;
 }>({
   load: async (signal) => {
-    // The gateway's list of all machines: never the machine whose conversation is on screen (TCK-3031).
+    // The gateway's list of all machines: never the machine whose conversation is on screen.
     const response = await homeFetch('/api/platform/machines', { signal });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return response.json();

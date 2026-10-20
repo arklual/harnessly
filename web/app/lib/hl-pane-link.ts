@@ -10,7 +10,7 @@ import { standUrlOf } from '@/lib/hl-stand-url';
 const SHORT_SHA = 8;
 const LOCAL_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '0.0.0.0', '[::1]']);
 
-/** TCK-2964. `http://localhost:4200/admin?x=1` in a message: a dev server of the machine, with its port written out. */
+/** `http://localhost:4200/admin?x=1` in a message: a dev server of the machine, with its port written out. */
 export const localServerOf = (href: string): ILocalServer | null => {
   let url: URL;
   try {
@@ -35,8 +35,8 @@ export const localServerOf = (href: string): ILocalServer | null => {
 };
 
 /**
- * TCK-2663. Where a link opens inside the right panel: a document or a board of the documents and boards services in the reader, a merge
- * request or a commit of GitLab as its diff, a task of the tracker (TCK-2703) as its card, a feature stand (TCK-2964) or
+ * Where a link opens inside the right panel: a document or a board of the documents and boards services in the reader, a merge
+ * request or a commit of GitLab as its diff, a task of the tracker as its card, a feature stand or
  * a dev server of the machine in the browser tab. Null for everything else: it stays a link to a new browser tab.
  */
 export const paneRequestOf = (href: string, label: string | null = null): IPaneTabRequest | null => {

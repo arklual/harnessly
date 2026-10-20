@@ -1,4 +1,4 @@
-/* TCK-2833. Device bodies and browser chrome drawn around the preview's page frame. Sizes are CSS pixels of the device. */
+/* Device bodies and browser chrome drawn around the preview's page frame. Sizes are CSS pixels of the device. */
 .tw-device-body {
   --tw-device-ink: #000;
   --tw-device-bar: #f2f2f7;

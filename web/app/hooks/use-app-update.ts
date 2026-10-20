@@ -14,7 +14,7 @@ const runningBuild = (): string | null =>
     : ((window as Window & { __NEXT_DATA__?: { buildId?: string } }).__NEXT_DATA__?.buildId ?? null);
 
 /**
- * TCK-2899. Whether the server has a newer build than the page running here. An installed app keeps its page for
+ * Whether the server has a newer build than the page running here. An installed app keeps its page for
  * days: it never sees a release unless it asks. It asks when it comes back to the screen, every ten minutes while
  * shown, and at once when a release push arrives. The page is the gateway's own copy, so «new» means really served.
  */

@@ -63,7 +63,7 @@ import type { ITab } from '@/types/terminal';
 import { t } from '@/lib/i18n';
 
 /**
- * TCK-2939. Tabs whose state cannot be rebuilt cheaply (a page, a shell, a chat) stay mounted while hidden;
+ * Tabs whose state cannot be rebuilt cheaply (a page, a shell, a chat) stay mounted while hidden;
  * the rest render only in front. A hidden diff or merge-request list re-rendered with every conversation switch.
  */
 const KEEP_ALIVE: ReadonlySet<TPaneTabKind> = new Set<TPaneTabKind>([
@@ -103,7 +103,7 @@ interface IConversationPaneProps {
   onToggleMaximised: () => void;
   onHide: () => void;
   /**
-   * TCK-2954. The agent conversation is being created and has no tab yet: the panel shows the islands a fresh
+   * The agent conversation is being created and has no tab yet: the panel shows the islands a fresh
    * conversation starts with, so it does not flash an empty overview for the second before the tab arrives.
    */
   launching?: boolean;
@@ -118,7 +118,7 @@ interface IDocTabProps {
 }
 
 /**
- * TCK-2666. A document or a board as a tab: the viewer itself, drawn by the panel, with its comments and versions.
+ * A document or a board as a tab: the viewer itself, drawn by the panel, with its comments and versions.
  * Not a frame with the reader's page in it, which brought the platform's own bar and its back-to-conversations link into the panel.
  */
 const DocTab = ({ path, active, onTitle }: IDocTabProps) => {
@@ -143,7 +143,7 @@ interface IBoardTabProps {
 }
 
 /**
- * TCK-2675. A board as a tab: the board itself by the address the conversation gave, key and all. It does not go
+ * A board as a tab: the board itself by the address the conversation gave, key and all. It does not go
  * through the reader, which knows only boards bound to a conversation; the board lets this platform frame it.
  */
 const BoardTab = ({ url, title, onTitle }: IBoardTabProps) => {
@@ -217,9 +217,9 @@ const TabTitle = ({ paneTab, tab, cwd }: ITabTitleProps) => {
 };
 
 /**
- * TCK-2657. The right panel of a conversation as in Codex desktop: a row of tabs with «+», «expand» and «hide»,
+ * The right panel of a conversation as in Codex desktop: a row of tabs with «+», «expand» and «hide»,
  * the new tab with the address field and the tools, and each former island as a tab of its own. The first tab is the
- * overview with the islands themselves (TCK-2663); it stays mounted, so their counts keep up behind any other tab.
+ * overview with the islands themselves; it stays mounted, so their counts keep up behind any other tab.
  */
 const ConversationPane = ({
   mode,
@@ -238,7 +238,7 @@ const ConversationPane = ({
   const { sessionName, jsonlPath, cwd, entries, tasks, links, workPaths, peerMessages, files } = data;
   const tabId = tab?.id ?? null;
   const idBase = useId();
-  // TCK-3014. A panel mounted for a tab the agent brought shows its skeleton while it slides in: mounting a viewer in
+  // A panel mounted for a tab the agent brought shows its skeleton while it slides in: mounting a viewer in
   // the frames of the movement stalled it for a tenth of a second.
   const [arriving] = useState(() => paneKey !== null && hasArrivals(paneKey));
   const [contentsReady, setContentsReady] = useState(!arriving);
@@ -353,7 +353,7 @@ const ConversationPane = ({
     if (paneTab.kind === 'terminal' && tabId) closePaneShell(tabId);
     update((state) => closeTab(state, paneTab.id));
   };
-  // A click on a file is the window over the conversation, as before the tabs; the tab is the second way in (TCK-2668).
+  // A click on a file is the window over the conversation, as before the tabs; the tab is the second way in.
   const [viewing, setViewing] = useState<IViewableFile | null>(null);
   const openFileTab = (file: IViewableFile) => open('files', file.path, baseName(file.path));
   const openDoc = (path: string, title: string) => open('artifacts', path, title);

@@ -7,7 +7,7 @@ import { standUrlOf } from '@/lib/hl-stand-url';
 import { t } from '@/lib/i18n';
 
 /**
- * TCK-2654. What an agent may ask of the right pane of its own tab, and what the interface answers. The pane is a set of
+ * What an agent may ask of the right pane of its own tab, and what the interface answers. The pane is a set of
  * tabs (kinds below); no browser or node imports.
  */
 
@@ -81,7 +81,7 @@ const textArg = (value: unknown): string | null =>
   typeof value === 'string' && value.length <= PANEL_MAX_ARG ? value : null;
 
 /**
- * A port of this machine as one canonical text, `localhost:4400/path`, or a feature stand (TCK-2849); any other
+ * A port of this machine as one canonical text, `localhost:4400/path`, or a feature stand; any other
  * external address is refused.
  */
 const portTarget = (text: string): string | null => {

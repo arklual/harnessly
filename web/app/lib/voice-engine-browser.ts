@@ -2,7 +2,7 @@ import type { IVoiceEngine, IVoiceEngineHandlers } from '@/lib/voice-engine';
 import { t } from '@/lib/i18n';
 
 /**
- * Browser Web Speech API (TCK-2313): streams audio straight to the browser vendor's own recognition service —
+ * Browser Web Speech API: streams audio straight to the browser vendor's own recognition service —
  * free and fast where it exists (Chrome desktop today), but the settings UI must say so, since that audio never
  * touches our server. Not in the DOM TS lib, so the shape used here is declared locally.
  */

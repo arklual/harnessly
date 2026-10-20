@@ -18,7 +18,7 @@ import {
 } from '@/lib/hl-machine-load-view';
 
 /**
- * TCK-2579. One poller per machine for the whole page: the header indicator, its popover, the "Window" island and the
+ * One poller per machine for the whole page: the header indicator, its popover, the "Window" island and the
  * preview gates read the same snapshot. It polls every 5 s while anything subscribes and the tab is visible.
  */
 

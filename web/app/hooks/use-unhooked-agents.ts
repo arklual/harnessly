@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 /**
- * TCK-3049. Tabs whose Claude was started without the platform's hooks (a bare `claude`), from the status socket:
+ * Tabs whose Claude was started without the platform's hooks (a bare `claude`), from the status socket:
  * their status is read from the screen and the transcript, so it lags, and the composer says why.
  */
 interface IUnhookedStore {

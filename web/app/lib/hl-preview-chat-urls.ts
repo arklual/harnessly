@@ -3,7 +3,7 @@ import type { IPreviewPort, TPortGroup } from '@/lib/hl-preview/ports-shared';
 import { standUrlPattern, standUrlOf } from '@/lib/hl-stand-url';
 import type { ITimelineEntry } from '@/types/timeline';
 
-/** TCK-2574. A dev-server address the agent printed or wrote in the conversation. */
+/** A dev-server address the agent printed or wrote in the conversation. */
 export interface IChatUrl {
   port: number;
   path: string;
@@ -71,7 +71,7 @@ export const extractLocalUrls = (entries: readonly ITimelineEntry[]): IChatUrl[]
   return [...byPort.values()].sort((a, b) => b.at - a.at);
 };
 
-/** TCK-2849. A feature stand the agent named: its address with the last mention. */
+/** A feature stand the agent named: its address with the last mention. */
 export interface IChatStand {
   url: string;
   host: string;

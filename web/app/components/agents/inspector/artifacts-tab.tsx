@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 import { openLinkInPane } from '@/lib/hl-pane-link';
 
 interface IArtifactsTabProps {
-  /** The conversation's links from its runtime, merged with the loaded timeline (TCK-2296). */
+  /** The conversation's links from its runtime, merged with the loaded timeline. */
   links: IArtifactLink[];
   /** Opens a published document in a tab of the right panel; without it links open in a new browser tab. */
   onOpenDoc?: (path: string, title: string) => void;

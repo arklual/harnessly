@@ -14,7 +14,7 @@ interface ISpeedMarksOptions {
   defaultMachineId: string | null | undefined;
 }
 
-/** TCK-2403. Load timings of the workspace shell and the context every speed event carries. */
+/** Load timings of the workspace shell and the context every speed event carries. */
 const useSpeedMarks = ({ owner, listReady, defaultMachineId }: ISpeedMarksOptions) => {
   const machines = useHlMachines().data?.machines;
   const release =

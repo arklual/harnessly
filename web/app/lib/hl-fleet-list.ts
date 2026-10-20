@@ -6,7 +6,7 @@ interface IFleetList {
 }
 
 /**
- * TCK-2899. A machine that did not answer one round (a NetBird reconnect, a slow scan) keeps its conversations from
+ * A machine that did not answer one round (a NetBird reconnect, a slow scan) keeps its conversations from
  * the previous answer: a list that loses them blinks rows away and back. A machine that stays silent is marked
  * unavailable by the sidebar once its error lasts; a machine gone from the fleet stops being listed as an error.
  */

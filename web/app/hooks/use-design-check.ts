@@ -7,7 +7,7 @@ import { t } from '@/lib/i18n';
 const POLL_MS = 1_500;
 
 /**
- * TCK-2832. The last check of one design, filling while it runs. `report` is null until the first answer, then the
+ * The last check of one design, filling while it runs. `report` is null until the first answer, then the
  * report, or `false` when the design was never checked. Mount it with `key={artifactId}`: another design starts over.
  * `autoStart` starts a check as soon as the last report is known, unless one is running.
  */

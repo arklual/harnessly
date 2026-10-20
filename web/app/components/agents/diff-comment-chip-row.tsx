@@ -3,7 +3,7 @@ import { diffCommentLabel } from '@/lib/hl-diff-comment';
 import { removeDiffComment, useDiffComments } from '@/lib/hl-diff-comments-store';
 import { t } from '@/lib/i18n';
 
-/** TCK-2311. Comments on diff lines, above the editor: they go out with the next message, × drops one. */
+/** Comments on diff lines, above the editor: they go out with the next message, × drops one. */
 const DiffCommentChipRow = ({ tabId }: { tabId: string }) => {
   const comments = useDiffComments(tabId);
   if (!comments.length) return null;

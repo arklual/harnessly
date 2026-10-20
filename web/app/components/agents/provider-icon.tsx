@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import { t } from '@/lib/i18n';
 
 /**
- * The sidebar model of Claude Desktop (`sidebarShownState` and the claude.ai session tile), TCK-2284:
+ * The sidebar model of Claude Desktop (`sidebarShownState` and the claude.ai session tile):
  * `ready` is a finished turn nobody opened yet, `done` one that was seen, `failed` a turn that ended on an error.
  * `gone` is ours: the agent process exited or was killed, the conversation stays.
  */

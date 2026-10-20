@@ -1,4 +1,4 @@
-/** TCK-2574. The part of the port list the browser needs too: no node imports here. */
+/** The part of the port list the browser needs too: no node imports here. */
 export type TPortGroup = 'chat' | 'agent' | 'other';
 export type TPortKind = 'site' | 'api' | 'unknown';
 

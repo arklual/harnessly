@@ -19,7 +19,7 @@ interface ITextAnnotationPopoverProps {
   onClose: () => void;
 }
 
-/** TCK-2636. The pill next to a selected fragment: what to do with it; the comment is typed into the composer afterwards. */
+/** The pill next to a selected fragment: what to do with it; the comment is typed into the composer afterwards. */
 const TextAnnotationPopover = ({
   target,
   compact,

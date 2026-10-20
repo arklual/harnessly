@@ -1,5 +1,5 @@
 /**
- * TCK-2295. A conversation the shell has just created: its first message and the moment of the start. The shell
+ * A conversation the shell has just created: its first message and the moment of the start. The shell
  * writes it right after «New conversation», the conversation's panel reads it to show that message at once with the
  * launch under it, instead of a blank frame, a spinner and an empty timeline in turn. sessionStorage is shared by
  * the shell and its same-origin runtime iframes; the key carries the machine because tab ids repeat across machines.

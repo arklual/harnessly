@@ -1,7 +1,7 @@
 /** A frame of the tab's preview: true when its bridge was asked to show the element. */
 type THighlightListener = (selector: string) => boolean;
 
-/** TCK-2574. A composer chip asks the open preview of the same tab to show its element. */
+/** A composer chip asks the open preview of the same tab to show its element. */
 export const createHighlightChannel = () => {
   const byTab = new Map<string, Set<THighlightListener>>();
   return {

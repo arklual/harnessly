@@ -108,7 +108,7 @@ interface IDevtoolsDrawerProps {
 }
 
 /**
- * TCK-3008. Chrome-like DevTools under the page of the right panel's browser: the page's requests and console as the
+ * Chrome-like DevTools under the page of the right panel's browser: the page's requests and console as the
  * runtime saw them, the dev server's terminal problems, and the network conditions the page runs under.
  */
 export const DevtoolsDrawer = ({ devtools, slot, machineId, tab, onTab, onClose }: IDevtoolsDrawerProps) => {

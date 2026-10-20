@@ -14,7 +14,7 @@ export interface IPinState {
   toggle: () => void;
 }
 
-/** Pin toggle of the conversation on screen (TCK-2182); null when it cannot be pinned. */
+/** Pin toggle of the conversation on screen; null when it cannot be pinned. */
 export const usePinState = ({ conversation }: IHeaderSlotProps): IPinState | null => {
   const { organizer, pendingKeys } = useHlOrganizer();
   const ref = conversation && isConversationRef(conversation.key) ? conversation.key : null;
@@ -33,7 +33,7 @@ export const usePinState = ({ conversation }: IHeaderSlotProps): IPinState | nul
   };
 };
 
-/** C5. Project crumb of the conversation on screen: opens the project in the panel (TCK-2182). */
+/** C5. Project crumb of the conversation on screen: opens the project in the panel. */
 const ProjectSlot = ({ conversation }: IHeaderSlotProps) => {
   const { organizer } = useHlOrganizer();
   const revealProject = useSidebarView((s) => s.revealProject);

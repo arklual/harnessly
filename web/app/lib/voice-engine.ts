@@ -1,4 +1,4 @@
-/** Shared shape of the dictation engines (TCK-2313): in-tab Whisper, browser Web Speech API and server ASR. */
+/** Shared shape of the dictation engines: in-tab Whisper, browser Web Speech API and server ASR. */
 import { t } from '@/lib/i18n';
 
 export type TVoiceEngineKind = 'local' | 'browser' | 'server';

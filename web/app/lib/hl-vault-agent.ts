@@ -5,7 +5,7 @@ import { sameVaultOrigin } from '@/lib/vault/vault-origin';
 import type { IVaultEntry, TVaultStatus } from '@/types/vault';
 import { t } from '@/lib/i18n';
 
-/** TCK-2708. What the page of the person does when the agent of its tab asks to log in somewhere. */
+/** What the page of the person does when the agent of its tab asks to log in somewhere. */
 
 export interface IAgentLoginDeps {
   /** `<machine>/<tab>`: the grant the person gives is for this agent tab only. */

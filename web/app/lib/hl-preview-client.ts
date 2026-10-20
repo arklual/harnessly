@@ -5,7 +5,7 @@ import type { IPickedComponent } from '@/lib/hl-preview/bridge-core';
 import type { IPreviewPort } from '@/lib/hl-preview/ports-shared';
 import type { IResolvedMatch } from '@/types/server/resolve';
 
-/** TCK-2574. Only the fleet gateway issues slots; a runtime opened directly answers 404. */
+/** Only the fleet gateway issues slots; a runtime opened directly answers 404. */
 export class PreviewUnavailableError extends Error {
   constructor() {
     super(t('lib.hlPreviewClient.gatewayOnly'));
@@ -18,7 +18,7 @@ export interface IOpenedPreview {
   enterUrl: string;
   /** Neighbour ports (MFE remotes) served under `/__tk/p/<port>` of this slot: a reload opens them again. */
   neighbours: number[];
-  /** TCK-3002. The machine the preview was opened on when it is not the page's own (a board of another machine's library). */
+  /** The machine the preview was opened on when it is not the page's own (a board of another machine's library). */
   machineId?: string;
 }
 

@@ -4,7 +4,7 @@ import { createSseParser, type ISseParser } from '@/lib/sse-parser';
 import type { TMuxPortReply, TMuxPortRequest } from '@/workers/mux.worker';
 
 /**
- * TCK-3049. What the status and timeline clients hold instead of an `EventSource`: the same events, ids, reconnects and
+ * What the status and timeline clients hold instead of an `EventSource`: the same events, ids, reconnects and
  * failures, carried over the mux (`mux-hub.ts`) — shared by every tab through a SharedWorker where the browser has one,
  * one socket per page where it does not — and a plain EventSource where the mux is refused or missing.
  */
@@ -32,7 +32,7 @@ const OFF_KEY = 'hl-mux-off-until';
 const DEFAULT_RETRY_MS = 3_000;
 const BEAT_MS = 20_000;
 
-/** How the page's last stream went: the speed telemetry tells mux opens from SSE ones by it (TCK-3049). */
+/** How the page's last stream went: the speed telemetry tells mux opens from SSE ones by it. */
 let lastVia: 'mux' | 'sse' | null = null;
 export const streamVia = (): 'mux' | 'sse' | null => lastVia;
 

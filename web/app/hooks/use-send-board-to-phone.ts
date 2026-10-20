@@ -12,7 +12,7 @@ export interface IBoardToSend {
   title?: string;
 }
 
-/** TCK-2840. "Send to phone": one request at a time, answered with a short toast either way. */
+/** "Send to phone": one request at a time, answered with a short toast either way. */
 const useSendBoardToPhone = () => {
   const [sending, setSending] = useState(false);
   const send = useCallback(async (board: IBoardToSend) => {

@@ -1,5 +1,5 @@
 /**
- * TCK-3049. The page's long streams (statuses, sync, every open timeline) over one WebSocket instead of one HTTP
+ * The page's long streams (statuses, sync, every open timeline) over one WebSocket instead of one HTTP
  * connection each: the page's origin may speak HTTP/1.1 only, where a browser keeps at most six connections to a host for all
  * its tabs, and three tabs with two streams each left every other request of every tab waiting. A WebSocket is not
  * counted against those six. The gateway serves each channel exactly as it serves the SSE request it names

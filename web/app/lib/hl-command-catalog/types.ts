@@ -1,5 +1,5 @@
 /**
- * TCK-2180 §4. Slash commands a composer can offer for one agent on one machine.
+ * Slash commands a composer can offer for one agent on one machine.
  * Isomorphic: the catalog route builds it, the composer ranks and executes it.
  */
 import type { TAgentProvider } from '@/types/hl-launch';

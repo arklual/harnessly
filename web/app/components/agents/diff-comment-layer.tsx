@@ -177,7 +177,7 @@ interface ILayerProps {
 }
 
 /**
- * TCK-2311. Line selection over a unified diff of one file: a click on a line number selects it, Shift+click extends
+ * Line selection over a unified diff of one file: a click on a line number selects it, Shift+click extends
  * the range, the popover under the last selected line takes the comment. The diff view draws everything; the rows are
  * marked in place and the popover is the view's own widget row.
  */

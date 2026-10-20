@@ -1,5 +1,5 @@
 /**
- * The Efficiency section (TCK-2526): what the cluster answers under /agents/api/platform/efficiency/*.
+ * The Efficiency section: what the cluster answers under /agents/api/platform/efficiency/*.
  * Every number is computed by the ingest efficiency scanner from transcripts in Postgres; the
  * person's own figures are answered only to that person, team figures are aggregates.
  */
@@ -25,7 +25,7 @@ export interface IEffDay {
   avgCtx: number | null;
   firstCtxP50: number | null;
   carryShare: number | null;
-  /** Failed tool calls, without guard refusals, Claude Code's blocks and red tests, lint and builds (TCK-3076). */
+  /** Failed tool calls, without guard refusals, Claude Code's blocks and red tests, lint and builds. */
   toolErrorRate: number | null;
   /** Calls a hook refused or Claude Code blocked. */
   guardStopRate: number | null;
@@ -285,7 +285,7 @@ export interface IEvalCompareArm {
   firstCtx: number | null;
 }
 
-/** One arm of the arms suite against its baseline arm, on the tasks both finished (TCK-2566). */
+/** One arm of the arms suite against its baseline arm, on the tasks both finished. */
 export interface IEvalArmRow {
   arm: string;
   title: string;
@@ -337,7 +337,7 @@ export interface IEvalRuns {
   alerts: IEvalAlert[];
 }
 
-/** TCK-2568: the first screen — where we stand and what to fix first. */
+/** The first screen — where we stand and what to fix first. */
 export type TEffSummaryTab = 'changes' | 'components' | 'hypotheses' | 'sessions' | 'runs' | 'skills';
 
 export interface IEffSummaryMetric {
@@ -407,7 +407,7 @@ export interface IEffSummary {
   scannedAt: string | null;
 }
 
-/** Hypothesis H19 (TCK-2567): a person's own weekly pulse; nobody else sees the answers. */
+/** Hypothesis H19: a person's own weekly pulse; nobody else sees the answers. */
 export interface IEffPulse {
   /** Monday of the current Moscow week. */
   week: string;

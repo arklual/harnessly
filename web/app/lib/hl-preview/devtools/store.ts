@@ -13,7 +13,7 @@ import {
 } from '@/lib/hl-preview/devtools/types';
 
 /**
- * TCK-3008. The runtime's DevTools record per preview slot, in memory: the proxy and the page's bridge write, the
+ * The runtime's DevTools record per preview slot, in memory: the proxy and the page's bridge write, the
  * panel, the CLI and the MCP server read. Rings, not logs: the newest NETWORK_LIMIT requests and CONSOLE_LIMIT
  * console entries per slot. The custom server (tsup) and Next's API routes are separate bundles of one process, so
  * the record lives on `globalThis`.

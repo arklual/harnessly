@@ -22,7 +22,7 @@ type Chat struct {
 	LastEventAt                                                                      float64
 }
 
-// Title is what a chat is called: its summary, its tab's name, or «Агент».
+// Title is what a chat is called: its summary, its tab's name, or "Agent".
 func (c Chat) Title() string {
 	if c.AgentSummary != "" {
 		return c.AgentSummary

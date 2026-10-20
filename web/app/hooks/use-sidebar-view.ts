@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { ISidebarView, TSidebarSection } from '@/lib/hl-sidebar-model';
 
 /**
- * TCK-2182. What is folded in the left panel of this device. Kept in localStorage: a phone and a laptop
+ * What is folded in the left panel of this device. Kept in localStorage: a phone and a laptop
  * fold different things, and nothing here has to follow the user across devices.
  * "Show more" inside a project is not saved at all.
  */

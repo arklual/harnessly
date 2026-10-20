@@ -1,5 +1,5 @@
 /**
- * TCK-3035. Where a reader of the timeline is, kept as «at the end» or as the first entry on screen and its distance
+ * Where a reader of the timeline is, kept as «at the end» or as the first entry on screen and its distance
  * from the top of the scroller, never as a raw scrollTop: content above can be replaced, collapse while a socket
  * comes back, or grow while the tab is hidden, and a raw position then lands somewhere else — the timeline jumped up.
  */
@@ -65,7 +65,7 @@ export const MAX_HELD_GAP = 240;
 export const HOLD_MS = 2_000;
 
 /**
- * TCK-3049. The height the content keeps while its end is on screen, so the end getting shorter (the live thought
+ * The height the content keeps while its end is on screen, so the end getting shorter (the live thought
  * folding as the answer comes) leaves empty space for a moment instead of pulling everything down; the next rows fill
  * it. At most MAX_HELD_GAP of empty space, for at most HOLD_MS, and none once the end is off screen. A hold without a
  * limit kept up to a screen of blank space under the last message for as long as the reader stayed at the end, so a

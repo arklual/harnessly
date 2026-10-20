@@ -1,5 +1,5 @@
 /**
- * TCK-2404. The last bootstrap answer of each machine, so a repeat visit draws the working
+ * The last bootstrap answer of each machine, so a repeat visit draws the working
  * screen at once while the fresh answer loads in the background. An entry belongs to one
  * person: the gateway names them in the `hl-who` cookie on every page it serves, and an
  * entry written for anyone else is dropped unread. Pages the runtime serves itself (one

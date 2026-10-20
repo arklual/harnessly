@@ -5,7 +5,7 @@ import { PANE_SEEN_LIMIT, paneTabId, type IPaneTabRequest } from '@/lib/hl-pane-
 import type { IChatStand, IChatUrl } from '@/lib/hl-preview-chat-urls';
 
 /**
- * TCK-2663. What the right panel opens by itself: a document or a board the agent has just published and the dev server
+ * What the right panel opens by itself: a document or a board the agent has just published and the dev server
  * it has just started. Everything else waits for a click. Pure decisions; the hook around them is `use-pane-auto-open`.
  */
 
@@ -17,7 +17,7 @@ export interface IAutoCandidate {
   at: number;
   /** A dev server: it opens once this port answers as a site. */
   port?: number;
-  /** A feature stand (TCK-2849): like a server, it does not replace a page the person has in the browser. */
+  /** A feature stand: like a server, it does not replace a page the person has in the browser. */
   stand?: true;
 }
 
