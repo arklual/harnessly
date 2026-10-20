@@ -83,7 +83,7 @@ interface IWorkspaceWelcomeProps {
   recent: Conversation[];
   /** The list is still loading: «Continue» keeps its place, so the screen does not jump up when it arrives. */
   recentLoading?: boolean;
-  /** Machine new conversations go to, and its features (C4); `null` while unknown hides gated options. */
+  /** Machine new conversations go to, and its features; `null` while unknown hides gated options. */
   machineId?: string;
   features: IMachineFeatures | null;
   /** Workspaces (directories) of that machine; a choice appears when there are several. */

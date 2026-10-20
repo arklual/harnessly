@@ -86,7 +86,7 @@ export interface ICommandCatalog {
   truncated: boolean;
 }
 
-/** One row of a curated built-in table (§6). */
+/** One row of a curated built-in table. */
 export interface IBuiltinCommand {
   name: string;
   aliases?: string[];

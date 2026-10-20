@@ -6,7 +6,7 @@ export interface ChatConversation {
   title: string;
   updated_at: number;
 }
-/** C1: agent entries carry the tab's Hl metadata (launch, mode) as GET conversations returns it. */
+/** Agent entries carry the tab's Hl metadata (launch, mode) as GET conversations returns it. */
 export interface AgentConversation extends IConversationMeta {
   id: string;
   title: string;
@@ -35,7 +35,7 @@ export const agentConversationKey = (id: string, machineId?: string): string =>
   machineId ? `agent:${machineId}:${id}` : `agent:${id}`;
 export const chatConversationKey = (id: string): string => `chat:${id}`;
 
-/** C9. What a conversation key points at; tab ids repeat across machines, so an agent ref keeps its machine. */
+/** What a conversation key points at; tab ids repeat across machines, so an agent ref keeps its machine. */
 export type TConversationRef =
   { kind: 'chat'; id: string } | { kind: 'agent'; id: string; machineId?: string };
 

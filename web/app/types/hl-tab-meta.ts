@@ -1,7 +1,7 @@
 import type { ILaunchChoice } from '@/types/hl-launch';
 
 /**
- * C1. Hl metadata of a layout tab, stored under the runtime's tab metadata key (RUNTIME_TAB_META_KEY) in the layout file on disk.
+ * Hl metadata of a layout tab, stored under the runtime's tab metadata key (RUNTIME_TAB_META_KEY) in the layout file on disk.
  * Written only on the server through `updateTabHl`; the client reads it from the layout and GET conversations.
  */
 
@@ -15,7 +15,7 @@ export interface ITabHl {
 
 export const TAB_HL_KEYS = ['launch', 'mode'] as const satisfies readonly (keyof ITabHl)[];
 
-/** Fields GET /api/platform/conversations returns for every agent conversation (C1). */
+/** Fields GET /api/platform/conversations returns for every agent conversation. */
 export type IConversationMeta = Pick<ITabHl, (typeof TAB_HL_KEYS)[number]>;
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>

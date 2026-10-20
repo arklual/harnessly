@@ -657,7 +657,7 @@ const WorkspaceShell = ({
   const addressNav = useConversationUrl({ wanted, onLocation: applyLocation });
 
   /**
-   * C2. Resolves to the new agent conversation, or null: a chat is created by its first message in the chat view,
+   * Resolves to the new agent conversation, or null: a chat is created by its first message in the chat view,
    * and a failed start shows its error in the page.
    */
   const start = useCallback(
@@ -695,7 +695,7 @@ const WorkspaceShell = ({
       }
       setBusy(true);
       try {
-        // A first line that is a slash command waits for the composer (C14) instead of riding on the launch line.
+        // A first line that is a slash command waits for the composer instead of riding on the launch line.
         const launchPrompt = options.firstLine ? undefined : prompt;
         const startedAt = Date.now();
         setPendingLaunch(machineId, UNASSIGNED_TAB, launchPrompt ?? '', startedAt);
@@ -846,7 +846,7 @@ const WorkspaceShell = ({
     [select],
   );
 
-  /** C7. Shell shortcuts from this page and from runtime iframes; true when handled, otherwise the browser keeps the key. */
+  /** Shell shortcuts from this page and from runtime iframes; true when handled, otherwise the browser keeps the key. */
   const handleShellShortcut = useCallback(
     (shortcut: IShellShortcut): boolean => {
       if (shortcut.key === 'o') {

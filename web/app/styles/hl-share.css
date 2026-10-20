@@ -1,4 +1,4 @@
-/* Conversation snapshot and share popover. Owner: E2, E3. Tokens --t-*, classes tw-*; see docs/hl/features-2180-2183-contracts.md (C12). */
+/* Conversation snapshot and share popover. Tokens --t-*, classes tw-*. */
 
 .tw-share-pop.tw-ui-popover {
   width: min(420px, var(--tw-ui-layer-max-w));

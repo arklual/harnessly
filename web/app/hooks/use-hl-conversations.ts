@@ -147,7 +147,7 @@ export const pokeAgentList = () => agentsSource.poke(POLL.signalDelayMs);
 const subscribeNothing = () => () => undefined;
 
 export interface ICreateAgentOptions {
-  /** C3. Sent as `model` and `effort`; omitted means "Auto" for both. */
+  /** Sent as `model` and `effort`; omitted means "Auto" for both. */
   launch?: ILaunchChoice | null;
 }
 

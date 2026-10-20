@@ -55,8 +55,7 @@ export interface IUseLaunchOptions {
 }
 
 /**
- * Launch catalog and remembered choice of one agent on one machine (C11: the shell addresses the machine
- * explicitly). Saving is pessimistic: `pending` until the PATCH answers, then the resource takes the new value.
+ * Launch catalog and remembered choice of one agent on one machine. Saving is pessimistic: `pending` until the PATCH answers, then the resource takes the new value.
  */
 const useLaunchOptions = (
   provider: TAgentProvider | null,

@@ -1210,7 +1210,7 @@ img.message-link-icon {
 .tw-header-spacer {
   flex: 1;
 }
-/* C5: header slots show icon and label; below 640px of header width only the icon stays. */
+/* Header slots show icon and label; below 640px of header width only the icon stays. */
 .tw-header {
   container: tw-header / inline-size;
 }

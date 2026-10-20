@@ -61,7 +61,7 @@ it stays with the previous runtime.
 | `HOST` | the hook route's network access rule, as the previous runtime read it (`localhost`, `tailscale`, `lan`, `all` or CIDRs, comma-separated); unset takes `networkAccess` of the runtime config (`localhost`, `tailscale` or `all`, default `all`) |
 | `RUNTIME_AGENT_TOKEN_HEADER` | header of the machine agent's loopback routes, for committing state to the cluster |
 | `RUNTIME_RELEASE_FILE` | the release file (`{"version", "commit"}`) the snapshot and `/api/health` report (unset: none; health then says `0.0.0-development`) |
-| `RUNTIME_LOCALE` | the language of the texts the routes answer people with: `en` (default) or `ru`, the previous runtime's texts byte for byte (set it where pages show those texts as they were) |
+| `RUNTIME_LOCALE` | the language of every text the runtime shows people (error bodies, notifications, the shared snapshot page, the command catalog, the design library pages and the agent prompts it writes): `en` (default) or `ru`, the previous runtime's texts byte for byte |
 | `RUNTIME_HEALTH_APP` | the app name `/api/health` reports (default `harnessly`) |
 | `RUNTIME_MANIFEST_FILE` | the installable app's manifest served at `/api/manifest` (unset: the previous runtime's) |
 | `RUNTIME_API_GUIDE_FILE` | the CLI's API guide served at `/api/cli/api-guide` (default `runtime-static/api-guide.md` beside `RUNTIME_RELEASE_FILE`; no file: the previous runtime's) |

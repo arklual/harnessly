@@ -33,7 +33,7 @@ export const usePinState = ({ conversation }: IHeaderSlotProps): IPinState | nul
   };
 };
 
-/** C5. Project crumb of the conversation on screen: opens the project in the panel. */
+/** Project crumb of the conversation on screen: opens the project in the panel. */
 const ProjectSlot = ({ conversation }: IHeaderSlotProps) => {
   const { organizer } = useHlOrganizer();
   const revealProject = useSidebarView((s) => s.revealProject);

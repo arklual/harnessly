@@ -1,5 +1,5 @@
 /**
- * Secret and path redaction for conversation snapshots (spec §7.5).
+ * Secret and path redaction for conversation snapshots.
  *
  * Runs over every string of a snapshot when it is built and again on every render, so the output of
  * one pass must pass through the next unchanged: placeholders never match a rule, and rules that

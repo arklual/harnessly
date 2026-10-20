@@ -20,7 +20,7 @@ import { t } from '@/lib/i18n';
 export { STATUS_LABEL } from '@/components/agents/sidebar/conversation-row';
 export { THEME_LABELS, type TThemeMode };
 
-/** @deprecated C10 moved the options to `@/lib/hl-new-conversation`; pick them with `newConversationOptions(features)`. */
+/** @deprecated The options moved to `@/lib/hl-new-conversation`; pick them with `newConversationOptions(features)`. */
 export { NEW_CONVERSATION_OPTIONS } from '@/lib/hl-new-conversation';
 
 export const initials = (owner: string) => {

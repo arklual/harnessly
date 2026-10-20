@@ -65,6 +65,7 @@ export const mergeDictation = (base: string, current: string, state: IVoiceTrans
 
 /** Optional lightweight punctuation cleanup for engines (server ASR) that emit none of their own. */
 export const applyAutoPunctuation = (text: string): string => {
+  // Both alphabets: the dictation language is the person's, whatever the page language is.
   const withCapital = text.replace(
     /(^\s*|[.!?]\s+)([a-zа-яё])/gu,
     (_m, sep: string, ch: string) => sep + ch.toUpperCase(),

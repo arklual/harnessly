@@ -250,7 +250,7 @@ const StepTime = ({ since }: { since: number }) => {
   return ms > STEP_AGE_AFTER_MS ? <span className="tw-turn-step">· {formatSpan(ms)}</span> : null;
 };
 
-/** The live verb changes in place, a short fade instead of a remount (spec §4.2 F3). */
+/** The live verb changes in place, a short fade instead of a remount. */
 const LiveLabel = ({ text }: { text: string }) => {
   // No fade until the first change: opening a conversation must not play it.
   const [swap, setSwap] = useState<0 | 1 | null>(null);

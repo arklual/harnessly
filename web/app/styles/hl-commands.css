@@ -1,6 +1,6 @@
-/* Slash command list, TUI menu mirror. Owner: L2. Tokens --t-*, classes tw-*; see docs/hl/features-2180-2183-contracts.md (C12). */
+/* Slash command list, TUI menu mirror. Tokens --t-*, classes tw-*. */
 
-/* Slash-command list above a composer (§3.3). In flow, inside the composer column: no portal, no clipping. */
+/* Slash-command list above a composer. In flow, inside the composer column: no portal, no clipping. */
 .tw-slash-popover {
   --tw-ui-listbox-max-h: min(320px, 42vh);
   display: flex;
@@ -164,7 +164,7 @@
   }
 }
 
-/* Mirror of a TUI menu or panel above the composer (§3.4). */
+/* Mirror of a TUI menu or panel above the composer. */
 .tw-tui-mirror {
   display: flex;
   flex-direction: column;

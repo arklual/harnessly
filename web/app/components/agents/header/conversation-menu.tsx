@@ -37,7 +37,7 @@ interface IConversationMenuProps extends IHeaderSlotProps {
 }
 
 /**
- * C5. «⋯» of the conversation on screen: everything the header used to show in a row —
+ * «⋯» of the conversation on screen: everything the header used to show in a row —
  * economics, search, pin, share — behind one calm button.
  */
 const ConversationMenu = (props: IConversationMenuProps) => {

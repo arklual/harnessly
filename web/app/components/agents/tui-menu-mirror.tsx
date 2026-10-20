@@ -46,7 +46,7 @@ interface ITuiMenuMirrorProps {
 }
 
 /**
- * §3.4. A menu or panel the CLI opened in the (hidden) terminal, shown above the composer: numbered options become
+ * A menu or panel the CLI opened in the (hidden) terminal, shown above the composer: numbered options become
  * buttons, a panel becomes a snapshot with its navigation keys. The screen is re-read while it is open; when the
  * TUI closes it (here or in the terminal) the mirror goes away.
  */

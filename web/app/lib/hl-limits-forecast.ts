@@ -1,5 +1,5 @@
 /**
- * When a subscription window runs out (spec §5.2). Pure: samples and spend history in, verdict out.
+ * When a subscription window runs out. Pure: samples and spend history in, verdict out.
  *
  * With the person's transcript history the forecast follows their usual hours: the current pace fades within about an
  * hour into what they usually spend at those hours, nights and weekends included. Percent per dollar is calibrated on

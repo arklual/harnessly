@@ -33,7 +33,7 @@ export const machinesSource = createSharedResource<{
 export const useHlMachines = () => useSharedResource(machinesSource);
 
 /**
- * C4. Features of one machine; `null` while the list loads, when the machine is missing from it
+ * Features of one machine; `null` while the list loads, when the machine is missing from it
  * or when its runtime predates the field. Without a fleet (no machine id) the only machine is the local one.
  */
 export const useMachineFeatures = (machineId: string | undefined): IMachineFeatures | null => {

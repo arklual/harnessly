@@ -3,7 +3,7 @@ import type { IRedactionReport, IRedactor } from '@/lib/hl-share-redact';
 import { t } from '@/lib/i18n';
 
 /**
- * Conversation snapshot (spec §7.1): a whitelist projection of the timeline. Tool results, images,
+ * Conversation snapshot: a whitelist projection of the timeline. Tool results, images,
  * attachments, approval prompts and command output never get in; thinking and diffs only when asked for.
  */
 

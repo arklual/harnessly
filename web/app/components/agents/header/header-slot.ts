@@ -1,7 +1,7 @@
 import type { Conversation } from '@/lib/hl-conversations';
 
 /**
- * C5. Props of every header slot. Slots render nothing when they have nothing to show;
+ * Props of every header slot. Slots render nothing when they have nothing to show;
  * text next to an icon goes into `.tw-header-slot-label`, which the header hides below 1100px.
  */
 export interface IHeaderSlotProps {

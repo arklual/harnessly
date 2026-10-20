@@ -2,7 +2,7 @@ import type { IMachineFeatures, TMachineFeature } from '@/types/server/hl-machin
 import type { ILaunchChoice } from '@/types/hl-launch';
 import { t } from '@/lib/i18n';
 
-/** C10. What "New conversation" can start. */
+/** What "New conversation" can start. */
 export const NEW_CONVERSATION_KINDS = ['claude', 'codex', 'chat'] as const;
 export type TNewConversationKind = (typeof NEW_CONVERSATION_KINDS)[number];
 
@@ -13,7 +13,7 @@ export interface INewConversationOption {
   kind: TNewConversationKind;
   title: string;
   hint: string;
-  /** Shown only on a machine whose `features` has this flag (C4). */
+  /** Shown only on a machine whose `features` has this flag. */
   requires?: TMachineFeature;
 }
 
@@ -31,13 +31,13 @@ export const newConversationOptions = (
     (option: INewConversationOption) => !option.requires || features?.[option.requires] === true,
   );
 
-/** C2. How the shell starts a conversation: `start(kind, prompt, options)` in workspace.tsx. */
+/** How the shell starts a conversation: `start(kind, prompt, options)` in workspace.tsx. */
 export interface IStartOptions {
-  /** Model and effort from the welcome chip (L1); absent means "Auto". */
+  /** Model and effort from the welcome chip; absent means "Auto". */
   launch?: ILaunchChoice;
-  /** A slash command sent by the composer once the agent is ready instead of a positional prompt (C14, L2). */
+  /** A slash command sent by the composer once the agent is ready instead of a positional prompt. */
   firstLine?: string;
-  /** Organizer project the new conversation joins after it is created (P1). */
+  /** Organizer project the new conversation joins after it is created. */
   projectId?: string;
   /** Runtime workspace (directory) the agent starts in; absent means the machine's default one. */
   workspaceId?: string;

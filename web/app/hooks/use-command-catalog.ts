@@ -65,7 +65,7 @@ export interface IUseCommandCatalog {
 }
 
 /**
- * The slash-command catalog of one agent on one machine (C11: the shell names the machine; inside a runtime frame
+ * The slash-command catalog of one agent on one machine (the shell names the machine; inside a runtime frame
  * `appFetch` adds its own). Loads lazily: nothing is requested until `wanted` turns true once (the composer got
  * focus or a `/` was typed); from then on the catalog stays subscribed.
  */

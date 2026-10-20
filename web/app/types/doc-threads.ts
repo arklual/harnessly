@@ -1,4 +1,4 @@
-/** Shared by the gateway API and the browser; see docs/hl/doc-threads.md. */
+/** Shared by the gateway API and the browser. */
 
 export const DOC_THREAD_STATUS = { open: 'open', resolved: 'resolved' } as const;
 export type TDocThreadStatus = (typeof DOC_THREAD_STATUS)[keyof typeof DOC_THREAD_STATUS];

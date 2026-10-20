@@ -38,7 +38,7 @@ export interface IProviderLimits {
   extra?: IExtraLimitWindow[];
 }
 
-/** C4. What a runtime can do beyond plain conversations; the fleet gateway passes the field through as is. */
+/** What a runtime can do beyond plain conversations; the fleet gateway passes the field through as is. */
 export interface IMachineFeatures {
   /** Subscription usage from codexbar, enabled by an absolute HL_CODEXBAR_BIN. */
   codexbar: boolean;

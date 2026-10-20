@@ -1,6 +1,6 @@
 /**
- * C14. The first line of a new conversation that is a slash command: the shell stores it right after the
- * conversation is created, the composer of that conversation takes it once the agent is ready (L2).
+ * The first line of a new conversation that is a slash command: the shell stores it right after the
+ * conversation is created, the composer of that conversation takes it once the agent is ready.
  * sessionStorage is shared by the shell and the same-origin runtime iframes of one browser tab.
  * Tab ids repeat across machines, so the key carries the machine: the shell passes `conversation.machineId`,
  * the composer reads its own with `useContext(RuntimeMachineContext)` (the shell's default machine, or the

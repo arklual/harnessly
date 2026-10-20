@@ -78,7 +78,10 @@ export const findSegmentCut = (samples: Float32Array, limit: number, rate: numbe
   return best;
 };
 
-/** Phrases Whisper emits on silence or noise — caption credits and outros from its training subtitles. */
+/**
+ * Phrases Whisper emits on silence or noise: caption credits and outros from its training subtitles. The Russian ones
+ * are what it says on Russian speech, so they are data to match, not page text.
+ */
 const HALLUCINATIONS = [
   /^продолжение следует/i,
   /^субтитры (сделал|создавал|подготовил|делал)/i,

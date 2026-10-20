@@ -21,7 +21,7 @@ export class DesignRequestError extends Error {
   }
 }
 
-/** Every design request names its machine explicitly (C11); without one it goes to the page's own runtime. */
+/** Every design request names its machine explicitly; without one it goes to the page's own runtime. */
 const designRequest = async <T>(
   machineId: string | undefined,
   path: string,

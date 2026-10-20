@@ -1,7 +1,7 @@
 import { OPEN_PANE_TAB_EVENT, isPaneTabRequest, type IPaneTabRequest } from '@/lib/hl-pane-tabs';
 
 /**
- * C6, C7. Messages between the shell page and the runtime iframes of remote machines. Both sides check
+ * Messages between the shell page and the runtime iframes of remote machines. Both sides check
  * `event.origin === location.origin` and the expected `event.source`.
  */
 
@@ -23,7 +23,7 @@ export type TShellShortcutId = TShellShortcutKey | `shift+${TShellShortcutKey}`;
 export const shortcutId = ({ key, shift }: IShellShortcut): TShellShortcutId =>
   shift ? `shift+${key}` : key;
 
-/** Shortcuts the shell handles on every page; P1 adds pinned ⌘1…⌘9 and ⌘⇧O. */
+/** Shortcuts the shell handles on every page, pinned ⌘1…⌘9 and ⌘⇧O among them. */
 export const BASE_SHELL_SHORTCUTS = ['k', 'b'] as const satisfies readonly TShellShortcutId[];
 
 const isValidShortcut = (key: TShellShortcutKey, shift: boolean): boolean => (key === 'o' ? shift : !shift);

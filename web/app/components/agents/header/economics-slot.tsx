@@ -100,7 +100,7 @@ export const useEconomicsSummary = ({ conversation, sessionName }: IHeaderSlotPr
 export const openEconomicsIsland = () => openPaneTab('economics');
 
 /**
- * C5. The header keeps economics quiet: the full numbers live in the conversation menu and the island;
+ * The header keeps economics quiet: the full numbers live in the conversation menu and the island;
  * only a sure limit forecast «⚠ Claude until 16:50» earns a chip of its own.
  */
 const EconomicsSlot = (props: IHeaderSlotProps) => {

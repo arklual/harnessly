@@ -45,7 +45,7 @@ const chipLabel = (n: number, name: string | null, selector: string, text: strin
   return short ? `#${n} ${title} · «${short}»` : `#${n} ${title}`;
 };
 
-/** One annotation as the agent reads it (spec 4.8): lines without a value are left out, the page's html is escaped. */
+/** One annotation as the agent reads it: lines without a value are left out, the page's html is escaped. */
 const formatElementAnnotation = ({ n, comment, target, element, resolve }: IAnnotation): string => {
   const attributes = [
     ['n', String(n)],

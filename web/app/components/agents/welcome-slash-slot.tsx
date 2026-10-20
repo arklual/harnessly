@@ -20,7 +20,7 @@ export interface IWelcomeSlashSlotProps {
   editorRef: RefObject<PromptEditorHandle | null>;
   /** The slot installs its key handler here (menu navigation, Tab to complete). */
   keyHandlerRef: RefObject<TWelcomeKeyHandler | null>;
-  /** Starts the conversation with this line as its first command (C14). */
+  /** Starts the conversation with this line as its first command. */
   onRunCommand: (line: string) => void;
 }
 
@@ -34,7 +34,7 @@ const COMMAND_PROVIDER = {
 const LINE_RE = /^\/(\S+)(?:\s+[\s\S]*)?$/;
 
 /**
- * C5/L2. The slash-command list of the welcome composer: only commands that may start a
+ * The slash-command list of the welcome composer: only commands that may start a
  * conversation are offered; `/model` and `/effort` open the composer's chip; Enter on a command line starts
  * the conversation with it as the first command, sent by the conversation's composer once the agent is ready.
  */

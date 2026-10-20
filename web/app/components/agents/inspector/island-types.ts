@@ -1,6 +1,6 @@
 import type { ITab } from '@/types/terminal';
 
-/** C6. Props every pluggable island view receives from the right panel (conversation-pane). */
+/** Props every pluggable island view receives from the right panel (conversation-pane). */
 export interface IInspectorIslandProps {
   tab: ITab | null;
   provider: string;

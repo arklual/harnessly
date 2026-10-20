@@ -323,6 +323,7 @@ export const buildNewChatBody = ({
   timestamp: Date.now(),
 });
 
+// Model names from older versions of this page end in a Russian "subscription" suffix; both spellings are dropped.
 export const shortModelName = (model: IOwuiModel | undefined, fallback = 'ChatGPT') =>
   (model?.name ?? model?.id ?? fallback).replace(/\s*·\s*(подписка|subscription)$/i, '');
 

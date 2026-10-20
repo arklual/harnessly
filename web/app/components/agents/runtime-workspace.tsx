@@ -76,7 +76,7 @@ const initialPaneWidth = (configured: number | undefined): number => {
 };
 
 interface IRuntimeWorkspaceProps {
-  /** Provided as RuntimeMachineContext, like the shell does for its default machine (C14 keys, fleet status). */
+  /** Provided as RuntimeMachineContext, like the shell does for its default machine (pending commands keys, fleet status). */
   runtimeMachineId?: string | null;
   /** The shell's view when it created this frame (`?pane=&split=`), so the first paint already has the panel's column. */
   initialView?: IFrameView;
@@ -318,7 +318,7 @@ const RuntimeWorkspace = ({
 
   useEffect(() => {
     const handle = (event: KeyboardEvent) => {
-      // C7: the palette, the sidebar and pinned conversations live in the shell; keys pressed in the frame go there.
+      // The palette, the sidebar and pinned conversations live in the shell; keys pressed in the frame go there.
       const shortcut = shellShortcutFromEvent(event);
       if (shortcut && shellShortcuts.includes(shortcutId(shortcut))) {
         window.parent.postMessage(

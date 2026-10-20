@@ -49,7 +49,7 @@ interface ISlashCommandPopoverProps {
 }
 
 /**
- * §3.3. The list above a composer, inside its container (no portal): a listbox driven by the editor through
+ * The list above a composer, inside its container (no portal): a listbox driven by the editor through
  * aria-activedescendant, so focus never leaves the text.
  */
 const SlashCommandPopover = ({ slash, provider, welcome = false }: ISlashCommandPopoverProps) => {

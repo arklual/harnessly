@@ -31,7 +31,7 @@ const economicsProvider = (tab: ITab | null): 'claude' | 'codex' | null => {
   return provider === 'claude' || provider === 'codex' ? provider : null;
 };
 
-/** C6. Visible for Claude and Codex conversations. */
+/** Visible for Claude and Codex conversations. */
 export const useIslandVisible = (tab: ITab | null, _provider: string): boolean =>
   economicsProvider(tab) !== null;
 
@@ -170,7 +170,7 @@ const Limits = ({ limits, provider }: { limits: IProviderLimits | null; provider
 type TSwitchState =
   { kind: 'idle' } | { kind: 'pending' } | { kind: 'done'; text: string } | { kind: 'error'; text: string };
 
-/** Pessimistic: the button waits for switch-model (C13); a busy agent answers 409 and the reason is shown. */
+/** Pessimistic: the button waits for switch-model; a busy agent answers 409 and the reason is shown. */
 const SwitchToSonnet = ({ sessionName }: { sessionName: string }) => {
   const [state, setState] = useState<TSwitchState>({ kind: 'idle' });
   const run = async () => {
@@ -218,7 +218,7 @@ const SwitchToSonnet = ({ sessionName }: { sessionName: string }) => {
   );
 };
 
-/** C6. Tokens, time, API-equivalent cost and the subscription limits with their forecast. */
+/** Tokens, time, API-equivalent cost and the subscription limits with their forecast. */
 export const Island = ({ tab, expanded }: IInspectorIslandProps) => {
   const provider = economicsProvider(tab);
   const sessionName = tab?.sessionName ?? null;

@@ -1,4 +1,4 @@
-/* Model and effort chip and picker. Owner: L1. Tokens --t-*, classes tw-*; see docs/hl/features-2180-2183-contracts.md (C12). */
+/* Model and effort chip and picker. Tokens --t-*, classes tw-*. */
 
 /* The welcome composer is the container the segmented control and the chip collapse against (≤ 480px). */
 .tw-welcome-composer {

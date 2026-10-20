@@ -34,7 +34,7 @@ interface IMachineRuntimeFrameProps {
   onInspectorChange: (open: boolean) => void;
   /** The frame's right panel was dragged to this width: the shell keeps its column for it. */
   onPaneWidth: (width: number) => void;
-  /** C7. Shortcuts the shell handles; the frame forwards exactly these while it has focus. */
+  /** Shortcuts the shell handles; the frame forwards exactly these while it has focus. */
   shellShortcuts: readonly TShellShortcutId[];
   onShortcut: (shortcut: IShellShortcut) => void;
   onSwipe: (direction: TSwipeDirection) => void;

@@ -22,12 +22,15 @@ const RUNTIME_ERRORS: Record<string, string> = {
   'invalid slot': t('lib.hlPreviewDevtoolsClient.invalidSlot', { host: appHost() }),
 };
 
-/** The runtime's own words when they are meant for a person (the settings checks answer in Russian, recognised by the Cyrillic test below), ours otherwise. */
-const failure = async (response: Response, fallback: string): Promise<Error> => {
+/**
+ * The runtime's own words when they are meant for a person, ours otherwise. Only the settings checks (a 400 on the
+ * PATCH) are: the runtime writes them in the page's language. Its other answers are short machine tokens.
+ */
+const failure = async (response: Response, fallback: string, readable = false): Promise<Error> => {
   if (response.status === 404) return new Error(t('lib.hlPreviewDevtoolsClient.unavailable'));
   const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
   const said = typeof body?.error === 'string' ? body.error : '';
-  const known = RUNTIME_ERRORS[said] ?? (/[а-яё]/i.test(said) ? said : null);
+  const known = RUNTIME_ERRORS[said] ?? (readable && response.status === 400 && said ? said : null);
   return new Error(known ?? `${fallback} (${response.status})`);
 };
 
@@ -52,7 +55,7 @@ export const patchDevtoolsSettings = async (
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(patch),
   });
-  if (!response.ok) throw await failure(response, t('lib.hlPreviewDevtoolsClient.settingsFailed'));
+  if (!response.ok) throw await failure(response, t('lib.hlPreviewDevtoolsClient.settingsFailed'), true);
   return ((await response.json()) as { settings: IDevtoolsSettings }).settings;
 };
 

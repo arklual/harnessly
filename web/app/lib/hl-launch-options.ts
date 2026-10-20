@@ -88,7 +88,7 @@ export interface ILaunchOptions {
 
 export type TLaunchDefaults = Partial<Record<TAgentProvider, ILaunchChoice>>;
 
-/** Aliases from `claude --help` and the 2.1.282 binary; Haiku takes `--effort` silently and ignores it (A4). */
+/** Aliases from `claude --help` and the 2.1.282 binary; Haiku takes `--effort` silently and ignores it. */
 export const CLAUDE_LAUNCH_MODELS = [
   {
     id: 'fable',
@@ -125,7 +125,7 @@ export const PROVIDER_TITLES = { claude: 'Claude', codex: 'Codex' } as const sat
   string
 >;
 
-/** C8. Opens the model and effort chip: the welcome composer (no sessionName) or a session's context bar. */
+/** Opens the model and effort chip: the welcome composer (no sessionName) or a session's context bar. */
 export const OPEN_LAUNCH_PICKER_EVENT = 'hl:open-launch-picker';
 export interface IOpenLaunchPickerDetail {
   sessionName?: string | null;

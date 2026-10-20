@@ -315,7 +315,7 @@ export const launchChangeOf = (provider: TAgentProvider, line: IRunLine): IAppli
 };
 
 /**
- * §5.6: check the line, refuse blocked commands and panes where the agent is not running, refuse when the TUI
+ * Check the line, refuse blocked commands and panes where the agent is not running, refuse when the TUI
  * shows a menu, is busy (prompt-like commands are queued by the CLI) or has typed text; type the line literally,
  * then poll the screen: confirm «Switch model?»/«Change effort level?» for `/model x`/`/effort x`, report a new
  * menu or panel, otherwise «sent».

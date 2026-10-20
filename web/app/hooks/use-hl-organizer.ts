@@ -7,7 +7,7 @@ import useSharedResource from '@/hooks/use-shared-resource';
 import { t } from '@/lib/i18n';
 
 /**
- * The organizer of the signed-in user. A plain fetch without `?machine=` on purpose (C11):
+ * The organizer of the signed-in user. A plain fetch without `?machine=` on purpose:
  * the fleet gateway sends it to the default machine, while appFetch inside a runtime iframe would pin
  * it to that iframe's machine.
  */

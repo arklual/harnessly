@@ -84,7 +84,7 @@ export interface IUseSlashCommands {
 }
 
 /**
- * §3.3 / §7: the slash-command list of a composer — when it opens, ranking, keyboard (↑↓, PgUp/PgDn, Tab, Enter,
+ * The slash-command list of a composer — when it opens, ranking, keyboard (↑↓, PgUp/PgDn, Tab, Enter,
  * Esc closes the list before anything else), pointer and touch behaviour. Shared by WebInputBar and the welcome slot.
  */
 const useSlashCommands = ({
@@ -274,8 +274,8 @@ const appliedMessage = (applied: IApplied): string => {
 const TERMINAL_HINT_ERRORS: readonly TRunError[] = ['menu-open', 'input-not-empty'];
 
 /**
- * §7 for a running conversation: web analogues first (model/effort chips, restart, help, `$` skills, confirmation),
- * then POST /api/platform/commands/run and its outcome: a pending timeline card (C8), a mirrored menu or panel,
+ * For a running conversation: web analogues first (model/effort chips, restart, help, `$` skills, confirmation),
+ * then POST /api/platform/commands/run and its outcome: a pending timeline card, a mirrored menu or panel,
  * or an error toast with the text left in the field.
  */
 export const useSlashExecutor = ({

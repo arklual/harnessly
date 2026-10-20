@@ -108,7 +108,7 @@ export interface IRankedCommands {
 const welcomeUsable = (item: ICommandItem) =>
   item.welcome || item.execution === 'model' || item.execution === 'effort';
 
-/** §3.3: tier, then usage, then built-ins, then source order and name. At most `limit` rows. */
+/** Tier, then usage, then built-ins, then source order and name. At most `limit` rows. */
 export const rankCommands = (
   catalog: readonly ICommandItem[],
   query: string,
@@ -143,7 +143,7 @@ export const rankCommands = (
   };
 };
 
-/** Execution badge (§3.3) shown next to the source; null for a plain command. */
+/** Execution badge shown next to the source; null for a plain command. */
 export const executionBadge = (item: ICommandItem): string | null => {
   if (item.execution === 'model' || item.execution === 'effort')
     return t('lib.hlCommandFilter.badgeWebPicker');

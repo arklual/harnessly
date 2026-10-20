@@ -17,7 +17,7 @@ interface IWorkspaceHeaderProps {
   onToggleSidebar: () => void;
   onHome: () => void;
   onNew: () => void;
-  /** C5. What every header slot knows about the conversation on screen. */
+  /** What every header slot knows about the conversation on screen. */
   slot: IHeaderSlotProps;
   /** Panel toggles at the right edge, after the conversation menu. */
   actions?: ReactNode;

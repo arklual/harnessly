@@ -1,5 +1,5 @@
 /**
- * C3. Model and reasoning effort chosen before a conversation starts.
+ * Model and reasoning effort chosen before a conversation starts.
  * Isomorphic: imported by API routes, launch builders and the welcome composer.
  */
 
@@ -37,7 +37,7 @@ export const AUTO_LAUNCH = { model: null, effort: null } as const satisfies ILau
 export const isAutoLaunch = (choice: ILaunchChoice | null | undefined): boolean =>
   !choice || (choice.model === null && choice.effort === null);
 
-/** C13. Frozen answer of `POST /api/platform/switch-model {session, model}`: 200 with this body, or 400 | 404 | 409 with `{error}`. */
+/** Frozen answer of `POST /api/platform/switch-model {session, model}`: 200 with this body, or 400 | 404 | 409 with `{error}`. */
 export interface ISwitchModelResponse {
   ok: true;
   /** Claude asked «Switch model?» and the web accepted it. */

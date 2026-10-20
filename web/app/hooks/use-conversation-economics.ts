@@ -16,7 +16,7 @@ const sources = new Map<string, ISharedResource<IEconomicsResponse>>();
 
 /**
  * One shared stream per conversation: the header chip and the inspector island of the same conversation reuse it.
- * `machineId` addresses a remote runtime from the shell (C11); inside a runtime frame appFetch adds the frame's own.
+ * `machineId` addresses a remote runtime from the shell; inside a runtime frame appFetch adds the frame's own.
  */
 export const economicsSource = (tabId: string, machineId?: string): ISharedResource<IEconomicsResponse> => {
   const key = `${machineId ?? ''}:${tabId}`;
