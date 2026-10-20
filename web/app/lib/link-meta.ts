@@ -1,4 +1,4 @@
-import { artifactsHost, isTrackerHost } from '@/lib/site';
+import { artifactsOrigin, isArtifactsUrl, isBoardsUrl, isTrackerHost } from '@/lib/site';
 import { isGitlabHost, type TGitlabHost } from '@/lib/gitlab-hosts';
 import { docSlugOf, isDocReaderUrl } from '@/lib/hl-doc-path';
 import { t } from '@/lib/i18n';
@@ -71,7 +71,11 @@ export type TLinkTarget =
   | { kind: 'mr'; host: TGitlabHost; project: string; iid: number }
   | { kind: 'artifact'; url: string };
 
-/** Strict allowlist of URLs the server may fetch metadata for; everything else is rejected. */
+/**
+ * Strict allowlist of URLs the server may fetch metadata for; everything else is rejected. The tracker and the GitLab
+ * hosts are plain https addresses. The documents and boards services are recognised by origin, the scheme and the port
+ * included, so the compose workspace (http://localhost with a port per service) gets titles as well as a host each.
+ */
 export const parseLinkTarget = (raw: string): TLinkTarget | null => {
   let url: URL;
   try {
@@ -79,25 +83,26 @@ export const parseLinkTarget = (raw: string): TLinkTarget | null => {
   } catch {
     return null;
   }
-  if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
-  if (isTrackerHost(url.hostname)) {
+  if (url.username || url.password) return null;
+  const plainHttps = url.protocol === 'https:' && !url.port;
+  if (plainHttps && isTrackerHost(url.hostname)) {
     const key = url.pathname.match(ISSUE_URL)?.[1];
     return key ? { kind: 'issue', key } : null;
   }
-  if (isGitlabHost(url.hostname)) {
+  if (plainHttps && isGitlabHost(url.hostname)) {
     const mr = url.pathname.match(MR_URL);
     if (!mr || mr[1].split('/').some((part) => part === '..' || part === '.')) return null;
     return { kind: 'mr', host: url.hostname, project: mr[1], iid: Number(mr[2]) };
   }
   // The reader's address on the platform names the same document as its portal address; a board read this way has
   // no page under /a/ and simply gets no title.
-  const docs = artifactsHost();
-  if (docs && isDocReaderUrl(url.href))
-    return { kind: 'artifact', url: `https://${docs}/a/${docSlugOf(url.href)}` };
-  if (docs && url.hostname === docs && ARTIFACT_URL.test(url.pathname)) {
+  const docs = artifactsOrigin();
+  if (docs && plainHttps && isDocReaderUrl(url.href))
+    return { kind: 'artifact', url: `${docs}/a/${docSlugOf(url.href)}` };
+  if ((isArtifactsUrl(url) || isBoardsUrl(url)) && ARTIFACT_URL.test(url.pathname)) {
     const k = url.searchParams.get('k');
     if (k !== null && !/^[\w-]{1,64}$/.test(k)) return null;
-    return { kind: 'artifact', url: `https://${docs}${url.pathname}${k ? `?k=${k}` : ''}` };
+    return { kind: 'artifact', url: `${url.origin}${url.pathname}${k ? `?k=${k}` : ''}` };
   }
   return null;
 };
