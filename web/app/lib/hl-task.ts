@@ -1,4 +1,10 @@
-import { isTrackerHost, taskKeyRe as siteTaskKeyRe } from '@/lib/site';
+import {
+  GITHUB_KEY_RE,
+  githubKeyOf,
+  githubRefOf,
+  isTrackerHost,
+  taskKeyRe as siteTaskKeyRe,
+} from '@/lib/site';
 import { stripControlChars } from '@/lib/terminal-safe-text';
 
 /** TCK-2703. A task of the tracker as a tab of the right panel: the key it is named by and what the tab shows of it. */
@@ -12,12 +18,14 @@ export const TASK_CHILDREN_LIMIT = 50;
 const TASK_TEXT_MAX = 300;
 
 export const isTaskKey = (value: unknown): value is string =>
-  typeof value === 'string' && siteTaskKeyRe().test(value);
+  typeof value === 'string' && (siteTaskKeyRe().test(value) || GITHUB_KEY_RE.test(value));
 
 const ISSUE_PATH = /^\/(?:youtrack\/)?issue\/([A-Z][A-Z0-9]*-\d+)(?:\/|$)/;
 
 /** The key of a link to a task of the tracker; a task of another space stays a link to the tracker. */
 export const taskKeyOf = (href: string): string | null => {
+  const github = githubRefOf(href);
+  if (github && !github.pull) return githubKeyOf(github);
   let url: URL;
   try {
     url = new URL(href);

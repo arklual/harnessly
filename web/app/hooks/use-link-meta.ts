@@ -1,3 +1,4 @@
+import { githubRefOf } from '@/lib/site';
 import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
 import { appFetch } from '@/lib/app-path';
 import { linkTargetKey, parseLinkTarget, type TLinkMeta } from '@/lib/link-meta';
@@ -19,7 +20,9 @@ const pump = () => {
   while (active < MAX_CONCURRENT && queue.length) {
     const { key, url } = queue.shift()!;
     active += 1;
-    appFetch(`/api/platform/link-meta?url=${encodeURIComponent(url)}`)
+    appFetch(
+      `${githubRefOf(url) ? '/api/platform/github/link-meta' : '/api/platform/link-meta'}?url=${encodeURIComponent(url)}`,
+    )
       .then((response) => (response.ok ? (response.json() as Promise<TLinkMeta>) : null))
       .catch(() => null)
       .then((meta) => publish(key, meta))

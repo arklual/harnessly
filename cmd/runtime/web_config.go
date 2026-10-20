@@ -31,6 +31,7 @@ type pageConfig struct {
 	SpeedPosthogKey    *string           `json:"speedPosthogKey"`
 	Features           map[string]bool   `json:"features"`
 	UploadHeaderPrefix string            `json:"uploadHeaderPrefix"`
+	GithubHost         string            `json:"githubHost"`
 	Copy               map[string]any    `json:"copy,omitempty"`
 }
 
@@ -84,6 +85,7 @@ func pageConfigFromEnv() pageConfig {
 		SpeedPosthogKey:   optional(os.Getenv("RUNTIME_SPEED_POSTHOG_KEY")),
 		Features:          pageFeatures(os.Getenv("RUNTIME_WEB_FEATURES")),
 	}
+	c.GithubHost = githubFromEnv().Web
 	if prefixes := splitList(env("RUNTIME_UPLOAD_HEADER_PREFIXES", "x-harnessly-")); len(prefixes) > 0 {
 		c.UploadHeaderPrefix = prefixes[0]
 	}

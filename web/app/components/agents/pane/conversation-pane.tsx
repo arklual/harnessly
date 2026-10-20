@@ -1,3 +1,4 @@
+import useBoardFrame from '@/hooks/use-board-frame';
 import { gitlabHosts } from '@/lib/site';
 import {
   useCallback,
@@ -151,6 +152,7 @@ const BoardTab = ({ url, title, onTitle }: IBoardTabProps) => {
     if (known) onTitle(known);
   }, [known, onTitle]);
   const shown = known ?? title;
+  const src = useBoardFrame(url);
   return (
     <div className="td-app" data-embedded>
       <header className="td-bar">
@@ -175,12 +177,15 @@ const BoardTab = ({ url, title, onTitle }: IBoardTabProps) => {
       </header>
       <div className="td-body">
         <main className="td-canvas">
-          <iframe
-            className="td-board"
-            src={url}
-            title={shown}
-            allow="clipboard-read; clipboard-write; fullscreen"
-          />
+          {src && (
+            <iframe
+              className="td-board"
+              src={src}
+              title={shown}
+              allow="clipboard-read; clipboard-write; fullscreen"
+              referrerPolicy="no-referrer"
+            />
+          )}
         </main>
       </div>
     </div>

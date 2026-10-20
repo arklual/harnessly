@@ -34,6 +34,8 @@ export interface IAppConfig {
   locale: 'en' | 'ru';
   /** Product copy the installation overrides (RUNTIME_WEB_COPY_FILE), by key; see lib/copy.ts. */
   copy: Record<string, unknown>;
+  /** The GitHub whose issues and pull requests the page shows (RUNTIME_GITHUB_HOST). */
+  githubHost: string;
   /** Header prefix of the runtime's upload routes (RUNTIME_UPLOAD_HEADER_PREFIXES). */
   uploadHeaderPrefix: string;
   /** Product name in titles. */
@@ -61,6 +63,7 @@ const DEFAULTS: IAppConfig = {
   locale: 'en',
   copy: {},
   uploadHeaderPrefix: 'x-harnessly-',
+  githubHost: 'github.com',
   trackerIssueUrl: null,
   trackerHosts: [],
   taskKeyPattern: '[A-Z][A-Z0-9]{1,9}-\\d{1,6}',

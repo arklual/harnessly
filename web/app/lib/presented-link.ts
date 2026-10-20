@@ -1,4 +1,5 @@
-import { artifactsHost, boardsHost, gitlabHosts, isTrackerHost } from '@/lib/site';
+import { artifactsHost, boardsHost, githubKeyOf, githubRefOf, gitlabHosts, isTrackerHost } from '@/lib/site';
+import { appConfig } from '@/platform/config';
 import { isDocReaderUrl } from '@/lib/hl-doc-path';
 
 export type LinkKind =
@@ -60,7 +61,18 @@ export const presentLink = (href: string): IPresentedLink => {
   if (isDocReaderUrl(href)) return { kind: 'artifact', label: 'Документ', detail };
   if (host === 'claude.ai' && CLAUDE_ARTIFACT_PATH.test(url.pathname))
     return { kind: 'claude-artifact', label: 'Артефакт Claude', detail };
-  if (host === 'github.com') return { kind: 'github', label: detail, detail };
+  const github = githubRefOf(href);
+  if (github?.pull)
+    return {
+      kind: 'mr',
+      label: `${github.repo} #${github.number}`,
+      detail,
+      iid: github.number,
+      project: `${github.owner}/${github.repo}`,
+    };
+  if (github) return { kind: 'issue', label: githubKeyOf(github), detail, key: githubKeyOf(github) };
+  if (host === 'github.com' || host === appConfig().githubHost)
+    return { kind: 'github', label: detail, detail };
   return { kind: 'web', label: detail, detail };
 };
 

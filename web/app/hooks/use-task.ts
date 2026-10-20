@@ -1,3 +1,4 @@
+import { GITHUB_KEY_RE } from '@/lib/site';
 import { useCallback, useEffect, useState } from 'react';
 import { appFetch } from '@/lib/app-path';
 import type { ITask, TTaskError } from '@/lib/hl-task';
@@ -9,7 +10,8 @@ const ERRORS: readonly TTaskError[] = ['not-found', 'no-token', 'tracker'];
 
 const request = async (key: string, signal: AbortSignal): Promise<TTaskLoad> => {
   try {
-    const response = await appFetch(`/api/platform/task?${new URLSearchParams({ key })}`, { signal });
+    const route = GITHUB_KEY_RE.test(key) ? '/api/platform/github/task' : '/api/platform/task';
+    const response = await appFetch(`${route}?${new URLSearchParams({ key })}`, { signal });
     if (response.ok) return { status: 'ready', task: (await response.json()) as ITask };
     const said = await response
       .json()
