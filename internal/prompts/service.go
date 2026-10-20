@@ -268,7 +268,10 @@ func (s *Service) deliverHead(tabID string) {
 	if fresh, ok := s.cfg.Tabs.Tab(tabID); ok {
 		tab = fresh
 	}
-	outcome := s.Pump(tabID, MayDeliverQueue(tab.CliState, false), s.deliveryDriver(tab))
+	// A state not known yet (no hook seen since the page or the runtime came up) does not hold the queue: the screen
+	// decides — a prompt box with no spinner, no menu and an empty input takes the message, anything else waits.
+	ready := MayDeliverQueue(tab.CliState, false) || tab.CliState == StateUnknown
+	outcome := s.Pump(tabID, ready, s.deliveryDriver(tab))
 	switch outcome {
 	case PumpSent:
 		steps.Mark("enter")
