@@ -107,7 +107,9 @@ func (s *Service) PromptQueue(body []byte) Response {
 		if err != nil {
 			return fail(409, err.Error())
 		}
-		return ok(QueueAdded{Item: item, Delivery: s.TakeNewPrompt(tabID, item.ID)})
+		// "now": true is ⌘↵ — into the running turn; without it the message waits for the turn to end (Enter queues).
+		now := string(f["now"]) == "true"
+		return ok(QueueAdded{Item: item, Delivery: s.TakeNewPrompt(tabID, item.ID, now)})
 	}
 	id := f.text("id")
 	if id == "" {

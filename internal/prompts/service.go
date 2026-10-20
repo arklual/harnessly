@@ -341,10 +341,11 @@ const (
 	DeliveryQueued  = "queued"
 )
 
-// TakeNewPrompt hands a message just queued to the agent: a working agent gets it in its running turn now (steer), one
-// that is not working from the queue at once. A message the screen refuses stays queued.
-func (s *Service) TakeNewPrompt(tabID, id string) string {
-	if tab, ok := s.cfg.Tabs.Tab(tabID); !ok || tab.CliState != StateBusy {
+// TakeNewPrompt hands a message just queued to the agent, as Codex does: Enter queues — an agent that is not working
+// takes it from the queue at once, a working one when its turn ends; only "now" (⌘↵) puts it into the running turn
+// (steer). A message the screen refuses stays queued.
+func (s *Service) TakeNewPrompt(tabID, id string, now bool) string {
+	if tab, ok := s.cfg.Tabs.Tab(tabID); !ok || tab.CliState != StateBusy || !now {
 		s.Schedule(tabID, 0)
 		return DeliveryQueued
 	}

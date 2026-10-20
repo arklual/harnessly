@@ -81,7 +81,7 @@ func TestAnAgentOfUnknownStateTakesTheQueueWhenItsScreenIsReady(t *testing.T) {
 		r.panes.current = foreground
 		r.panes.mu.Unlock()
 		it, _ := r.svc.Queue().Add("tab-1", "сразу", nil)
-		r.svc.TakeNewPrompt("tab-1", it.ID)
+		r.svc.TakeNewPrompt("tab-1", it.ID, false)
 		r.clock.Advance(0)
 		return r.panes.sent(), len(queueTexts(r, "tab-1"))
 	}
@@ -138,7 +138,7 @@ func TestAMessageWrittenDuringAQuestionClosesItAndGoesIn(t *testing.T) {
 	}
 	r.panes.mu.Unlock()
 	it, _ := r.svc.Queue().Add("tab-1", "иконки надо", nil)
-	r.svc.TakeNewPrompt("tab-1", it.ID)
+	r.svc.TakeNewPrompt("tab-1", it.ID, false)
 	r.clock.Advance(0)
 	want := []string{"keys:Down", "keys:Down", "keys:Down", "keys:Down", "keys:Enter", "line:иконки надо"}
 	if got := r.panes.sent(); !reflect.DeepEqual(got, want) || len(queueTexts(r, "tab-1")) != 0 {
