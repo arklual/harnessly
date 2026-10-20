@@ -8,7 +8,7 @@ export type TDocAuthorKind = (typeof DOC_AUTHOR_KIND)[keyof typeof DOC_AUTHOR_KI
 
 /** W3C TextQuoteSelector plus the nearest heading, so a thread survives edits around its words. */
 export interface IDocAnchor {
-  /** For a board thread: the label of the anchored element, or «Холст». */
+  /** For a board thread: the label of the anchored element, or «Canvas». */
   quote: string;
   prefix: string;
   suffix: string;

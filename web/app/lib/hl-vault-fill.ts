@@ -2,6 +2,7 @@ import type { TBridgeMessage } from '@/lib/hl-preview-bridge-client';
 import type { TSlotTarget } from '@/lib/hl-preview-client';
 import type { TFillReason, TParentMessage } from '@/lib/hl-preview/bridge-core';
 import { sameVaultOrigin } from '@/lib/vault/vault-origin';
+import { t } from '@/lib/i18n';
 
 /** TCK-2708. A login with the safe in the preview frame of a tab: the checks before the value exists, then fill and verify. */
 
@@ -102,15 +103,15 @@ export const onVaultLogin = (tab: string, listener: TVaultLoginListener): (() =>
   channel.listen(tab, listener);
 
 export const REFUSAL_TEXT: Record<TVaultRefusal, string> = {
-  'other-site': 'во вкладке «Браузер» открыт другой сайт',
-  'no-bridge': 'страница не дала подключить мост превью',
-  'slot-switched': 'окно превью уже показывает другой сайт',
-  'no-answer': 'страница не ответила',
-  'no-form': 'на странице нет формы входа с полем пароля',
-  'not-login-form': 'это не форма входа: регистрация, смена пароля или нет поля логина',
-  'foreign-action': 'форма отправляет данные на другой сайт или в другое окно',
-  'service-worker': 'у сайта в окне превью работает service worker, он видел бы пароль',
-  expired: 'разрешение на подстановку истекло или страница сменилась, попробуйте ещё раз',
-  moved: 'страница ушла на другой адрес до подстановки',
-  failed: 'мост превью не смог заполнить форму',
+  'other-site': t('lib.hlVaultFill.otherSite'),
+  'no-bridge': t('lib.hlVaultFill.noBridge'),
+  'slot-switched': t('lib.hlVaultFill.slotSwitched'),
+  'no-answer': t('lib.hlVaultFill.noAnswer'),
+  'no-form': t('lib.hlVaultFill.noForm'),
+  'not-login-form': t('lib.hlVaultFill.notLoginForm'),
+  'foreign-action': t('lib.hlVaultFill.foreignAction'),
+  'service-worker': t('lib.hlVaultFill.serviceWorker'),
+  expired: t('lib.hlVaultFill.expired'),
+  moved: t('lib.hlVaultFill.moved'),
+  failed: t('lib.hlVaultFill.failed'),
 };

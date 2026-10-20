@@ -1,7 +1,8 @@
+import { t } from '@/lib/i18n';
 import { CLAUDE_EFFORTS, MODEL_ID_RE, type ILaunchChoice, type TAgentProvider } from '@/types/hl-launch';
 
 /**
- * TCK-2180. Model and reasoning effort of an agent launch: catalog shapes, Russian labels and the
+ * TCK-2180. Model and reasoning effort of an agent launch: catalog shapes, labels and the
  * CLI flags built from a choice. Isomorphic: the welcome composer, the context bar and the server
  * launch builders share it, so a choice is typed into a shell only through the formatters below.
  */
@@ -24,7 +25,7 @@ export const isKnownEffort = (value: unknown): value is TEffort =>
   typeof value === 'string' && (EFFORT_ORDER as readonly string[]).includes(value);
 
 export const EFFORT_LABELS = {
-  none: 'Без рассуждения',
+  none: t('lib.hlLaunchOptions.effortNone'),
   minimal: 'Minimal',
   low: 'Low',
   medium: 'Medium',
@@ -36,15 +37,15 @@ export const EFFORT_LABELS = {
 } as const satisfies Record<TEffort, string>;
 
 export const EFFORT_DESCRIPTIONS = {
-  none: 'Прямой ответ без дополнительного обдумывания',
-  minimal: 'Минимальное время на обдумывание',
-  low: 'Быстрые ответы на простые вопросы',
-  medium: 'Баланс скорости и глубины',
-  high: 'Вдумчивый разбор сложных задач',
-  xhigh: 'Больше времени на детали и проверку',
-  max: 'Максимальная глубина разбора',
-  ultra: 'Наиболее интенсивный режим модели',
-  ultracode: 'Extra high и многоагентная оркестровка: агент сам раскладывает работу на воркфлоу',
+  none: t('lib.hlLaunchOptions.effortNoneDescription'),
+  minimal: t('lib.hlLaunchOptions.effortMinimalDescription'),
+  low: t('lib.hlLaunchOptions.effortLowDescription'),
+  medium: t('lib.hlLaunchOptions.effortMediumDescription'),
+  high: t('lib.hlLaunchOptions.effortHighDescription'),
+  xhigh: t('lib.hlLaunchOptions.effortXhighDescription'),
+  max: t('lib.hlLaunchOptions.effortMaxDescription'),
+  ultra: t('lib.hlLaunchOptions.effortUltraDescription'),
+  ultracode: t('lib.hlLaunchOptions.effortUltracodeDescription'),
 } as const satisfies Record<TEffort, string>;
 
 /** Filled bars (of four) in the effort icon. */
@@ -92,25 +93,31 @@ export const CLAUDE_LAUNCH_MODELS = [
   {
     id: 'fable',
     label: 'Fable',
-    hint: 'псевдоним: последняя модель Fable',
+    hint: t('lib.hlLaunchOptions.aliasHint', { model: 'Fable' }),
     efforts: [...CLAUDE_EFFORTS],
     defaultEffort: null,
   },
   {
     id: 'opus',
     label: 'Opus',
-    hint: 'псевдоним: последняя модель Opus',
+    hint: t('lib.hlLaunchOptions.aliasHint', { model: 'Opus' }),
     efforts: [...CLAUDE_EFFORTS],
     defaultEffort: null,
   },
   {
     id: 'sonnet',
     label: 'Sonnet',
-    hint: 'псевдоним: последняя модель Sonnet',
+    hint: t('lib.hlLaunchOptions.aliasHint', { model: 'Sonnet' }),
     efforts: [...CLAUDE_EFFORTS],
     defaultEffort: null,
   },
-  { id: 'haiku', label: 'Haiku', hint: 'без выбора глубины', efforts: [], defaultEffort: null },
+  {
+    id: 'haiku',
+    label: 'Haiku',
+    hint: t('lib.hlLaunchOptions.noEffortHint'),
+    efforts: [],
+    defaultEffort: null,
+  },
 ] as const satisfies readonly ILaunchModel[];
 
 export const PROVIDER_TITLES = { claude: 'Claude', codex: 'Codex' } as const satisfies Record<
@@ -131,7 +138,7 @@ export const findLaunchModel = (
 ): ILaunchModel | null => (id ? options.models.find((model) => model.id === id) : undefined) ?? null;
 
 /**
- * Levels offered for a model choice. «Авто» model means the CLI default model: its levels when the
+ * Levels offered for a model choice. The "Auto" model means the CLI default model: its levels when the
  * catalog knows it, Claude's own list otherwise (every Claude alias but Haiku takes all of them).
  */
 export const effortsFor = (
@@ -153,18 +160,27 @@ export const checkChoiceAgainst = (
 ): TChoiceCheck => {
   const title = PROVIDER_TITLES[options.provider];
   if (choice.model !== null && !findLaunchModel(options, choice.model)) {
-    return { ok: false, error: `Модель «${choice.model}» недоступна для ${title} на этой машине` };
+    return {
+      ok: false,
+      error: t('lib.hlLaunchOptions.modelUnavailable', { model: choice.model, provider: title }),
+    };
   }
   if (choice.effort !== null && !effortsFor(options, choice.model).includes(choice.effort)) {
-    const who = choice.model ?? options.cliDefault.model ?? 'по умолчанию';
-    return { ok: false, error: `Модель ${who} не поддерживает глубину «${effortLabel(choice.effort)}»` };
+    const model = choice.model ?? options.cliDefault.model;
+    const effort = effortLabel(choice.effort);
+    return {
+      ok: false,
+      error: model
+        ? t('lib.hlLaunchOptions.effortUnsupported', { model, effort })
+        : t('lib.hlLaunchOptions.effortUnsupportedDefault', { effort }),
+    };
   }
   return { ok: true, launch: choice };
 };
 
 /**
  * Picking another model keeps the effort only when the new model supports it; otherwise the effort
- * returns to «Авто» and `dropped` names what was lost, so the UI can say so instead of changing it silently.
+ * returns to "Auto" and `dropped` names what was lost, so the UI can say so instead of changing it silently.
  */
 export const chooseModel = (
   options: ILaunchOptions,
@@ -175,15 +191,16 @@ export const chooseModel = (
   return { choice: { model, effort: keep ? current.effort : null }, dropped: keep ? null : current.effort };
 };
 
-/** «Opus · High», «GPT-5.4 · Авто», «Haiku», «Авто». */
+/** "Opus · High", "GPT-5.4 · Auto", "Haiku", "Auto". */
 export const launchChipLabel = (options: ILaunchOptions | null, choice: ILaunchChoice): string => {
   const model = choice.model
     ? (findLaunchModel(options ?? { models: [] }, choice.model)?.label ?? choice.model)
     : null;
   const effort = choice.effort ? effortLabel(choice.effort) : null;
-  if (!model) return effort ? `Авто · ${effort}` : 'Авто';
+  const auto = t('lib.hlLaunchOptions.auto');
+  if (!model) return effort ? `${auto} · ${effort}` : auto;
   const offersEffort = options ? effortsFor(options, choice.model).length > 0 : true;
-  return offersEffort ? `${model} · ${effort ?? 'Авто'}` : model;
+  return offersEffort ? `${model} · ${effort ?? auto}` : model;
 };
 
 const shellSingleQuote = (value: string): string => `'${value.replace(/'/g, `'\\''`)}'`;

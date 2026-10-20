@@ -1,6 +1,7 @@
 import { artifactsHost, boardsHost, githubKeyOf, githubRefOf, gitlabHosts, isTrackerHost } from '@/lib/site';
 import { appConfig } from '@/platform/config';
 import { isDocReaderUrl } from '@/lib/hl-doc-path';
+import { t } from '@/lib/i18n';
 
 export type LinkKind =
   'artifact' | 'claude-artifact' | 'mr' | 'issue' | 'gitlab' | 'github' | 'web' | 'file' | 'mail';
@@ -54,13 +55,17 @@ export const presentLink = (href: string): IPresentedLink => {
     return { kind: 'gitlab', label: detail, detail };
   }
   if (host === boardsHost() && BOARD_PATH.test(url.pathname))
-    return { kind: 'artifact', label: 'Доска', detail, board: true };
+    return { kind: 'artifact', label: t('lib.presentedLink.board'), detail, board: true };
   if (host === artifactsHost())
-    return { kind: ARTIFACT_PATH.test(url.pathname) ? 'artifact' : 'web', label: 'Документ', detail };
+    return {
+      kind: ARTIFACT_PATH.test(url.pathname) ? 'artifact' : 'web',
+      label: t('lib.presentedLink.document'),
+      detail,
+    };
   // The address the publishing tool gives people is the reader on the platform, not the portal (TCK-2663).
-  if (isDocReaderUrl(href)) return { kind: 'artifact', label: 'Документ', detail };
+  if (isDocReaderUrl(href)) return { kind: 'artifact', label: t('lib.presentedLink.document'), detail };
   if (host === 'claude.ai' && CLAUDE_ARTIFACT_PATH.test(url.pathname))
-    return { kind: 'claude-artifact', label: 'Артефакт Claude', detail };
+    return { kind: 'claude-artifact', label: t('lib.presentedLink.claudeArtifact'), detail };
   const github = githubRefOf(href);
   if (github?.pull)
     return {

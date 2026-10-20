@@ -6,6 +6,7 @@ import {
   taskKeyRe as siteTaskKeyRe,
 } from '@/lib/site';
 import { stripControlChars } from '@/lib/terminal-safe-text';
+import { t } from '@/lib/i18n';
 
 /** TCK-2703. A task of the tracker as a tab of the right panel: the key it is named by and what the tab shows of it. */
 
@@ -159,7 +160,7 @@ export const parseTaskIssue = (
         author:
           (isRecord(comment.author)
             ? (short(comment.author.fullName) ?? short(comment.author.login))
-            : null) ?? 'Без имени',
+            : null) ?? t('lib.hlTask.noName'),
         at: timestamp(comment.created),
         text: cleanTaskText(comment.text, TASK_COMMENT_MAX),
       })),

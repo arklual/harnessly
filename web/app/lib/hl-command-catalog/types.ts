@@ -3,17 +3,18 @@
  * Isomorphic: the catalog route builds it, the composer ranks and executes it.
  */
 import type { TAgentProvider } from '@/types/hl-launch';
+import { t } from '@/lib/i18n';
 
 export const COMMAND_SOURCES = ['quick', 'builtin', 'project', 'user', 'skill', 'plugin'] as const;
 export type TCommandSource = (typeof COMMAND_SOURCES)[number];
 
 export const COMMAND_SOURCE_LABELS = {
-  quick: 'быстрая',
-  builtin: 'встроенная',
-  project: 'проект',
-  user: 'моя',
-  skill: 'навык',
-  plugin: 'плагин',
+  quick: t('lib.commandCatalogTypes.sourceQuick'),
+  builtin: t('lib.commandCatalogTypes.sourceBuiltin'),
+  project: t('lib.commandCatalogTypes.sourceProject'),
+  user: t('lib.commandCatalogTypes.sourceUser'),
+  skill: t('lib.commandCatalogTypes.sourceSkill'),
+  plugin: t('lib.commandCatalogTypes.sourcePlugin'),
 } as const satisfies Record<TCommandSource, string>;
 
 export const COMMAND_EXECUTIONS = [
@@ -51,22 +52,22 @@ export interface ICommandItem {
   name: string;
   trigger: TCommandTrigger;
   aliases: string[];
-  /** Up to 240 characters; Russian for built-ins. */
+  /** Up to 240 characters; in the page's language for built-ins. */
   description: string;
   argumentHint: string | null;
   source: TCommandSource;
-  /** 'встроенная' | 'моя' | 'проект' | 'навык' | 'плагин · tracker' | 'быстрая'. */
+  /** 'built-in' | 'mine' | 'project' | 'skill' | 'plugin · tracker' | 'quick', in the page's language. */
   sourceLabel: string;
   plugin: string | null;
   execution: TCommandExecution;
   output: TCommandOutput;
   /** Allowed as the first message of a new conversation. */
   welcome: boolean;
-  /** Listed only under «Все команды». */
+  /** Listed only under «All commands». */
   hidden: boolean;
   /** Why a command is blocked, or the question a confirm command asks. */
   note: string | null;
-  /** A confirm command that destroys something: red button, «навсегда». */
+  /** A confirm command that destroys something: red button, «for good». */
   danger: boolean;
   usage?: { count: number; lastAt: number };
 }

@@ -3,6 +3,7 @@
  * ends it. No holding and no chord, so a lone modifier with its side (the right Option) can be the key. Pure: no
  * browser or React here.
  */
+import { t } from '@/lib/i18n';
 
 const MODIFIER = /^(Alt|Control|Shift|Meta)(Left|Right)$/;
 const FUNCTION = /^F([1-9]|1[0-9]|2[0-4])$/;
@@ -18,7 +19,7 @@ export const isModifierCode = (code: string): boolean => MODIFIER.test(code);
 export const isAssignableVoiceKey = (code: unknown): code is string =>
   typeof code === 'string' && (MODIFIER.test(code) || FUNCTION.test(code) || OTHER.includes(code));
 
-const SIDE: Record<string, string> = { Left: 'Левый', Right: 'Правый' };
+const SIDE: Record<string, string> = { Left: t('lib.voiceKey.left'), Right: t('lib.voiceKey.right') };
 const MODIFIER_NAME: Record<string, { mac: string; other: string }> = {
   Alt: { mac: '⌥ Option', other: 'Alt' },
   Control: { mac: '⌃ Control', other: 'Ctrl' },
@@ -26,12 +27,12 @@ const MODIFIER_NAME: Record<string, { mac: string; other: string }> = {
   Meta: { mac: '⌘ Command', other: 'Win' },
 };
 
-/** The key as the person knows it: «Правый ⌥ Option» on a Mac, «Правый Alt» elsewhere. */
+/** The key as the person knows it: «Right ⌥ Option» on a Mac, «Right Alt» elsewhere. */
 export const voiceKeyLabel = (code: string, mac: boolean): string => {
   const modifier = code.match(MODIFIER);
   if (!modifier) return code;
   const name = MODIFIER_NAME[modifier[1]];
-  return `${SIDE[modifier[2]]} ${mac ? name.mac : name.other}`;
+  return t('lib.voiceKey.label', { side: SIDE[modifier[2]], key: mac ? name.mac : name.other });
 };
 
 /** A modifier held longer than this was held for something else (a chord that never came, a change of mind). */

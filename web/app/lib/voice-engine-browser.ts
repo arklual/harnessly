@@ -1,4 +1,5 @@
 import type { IVoiceEngine, IVoiceEngineHandlers } from '@/lib/voice-engine';
+import { t } from '@/lib/i18n';
 
 /**
  * Browser Web Speech API (TCK-2313): streams audio straight to the browser vendor's own recognition service —
@@ -53,7 +54,7 @@ export const isBrowserVoiceEngineSupported = (): boolean => speechRecognitionCto
 
 const BCP47: Record<string, string> = { ru: 'ru-RU', en: 'en-US' };
 
-/** The vendor's recognition service is unreachable or refuses this language: «Авто» tries another engine. */
+/** The vendor's recognition service is unreachable or refuses this language: «Auto» tries another engine. */
 const UNAVAILABLE_ERRORS = new Set(['network', 'service-not-allowed', 'language-not-supported']);
 
 export const createBrowserVoiceEngine = (
@@ -86,9 +87,12 @@ export const createBrowserVoiceEngine = (
   recognition.onerror = (event) => {
     if (event.error === 'no-speech' || event.error === 'aborted') return;
     failed = true;
-    if (event.error === 'not-allowed')
-      handlers.onError('Нет доступа к микрофону — разрешите его в настройках браузера для этого сайта');
-    else handlers.onError(`Ошибка распознавания: ${event.error}`, UNAVAILABLE_ERRORS.has(event.error));
+    if (event.error === 'not-allowed') handlers.onError(t('lib.voiceEngineBrowser.micDenied'));
+    else
+      handlers.onError(
+        t('lib.voiceEngineBrowser.recognitionError', { error: event.error }),
+        UNAVAILABLE_ERRORS.has(event.error),
+      );
   };
 
   recognition.onend = () => {

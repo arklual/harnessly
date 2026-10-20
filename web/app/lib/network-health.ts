@@ -92,7 +92,7 @@ interface INetworkHealthState {
   remote: Record<string, TNetworkQuality>;
   /**
    * TCK-3015. The machine of the conversation on screen is down and the page says so in its own banner: its sockets
-   * failing to come back is that, not the network, and «Переподключаемся…» beside the banner read as a second fault.
+   * failing to come back is that, not the network, and «Reconnecting…» beside the banner read as a second fault.
    */
   machineDown: boolean;
   setMachineDown: (down: boolean) => void;

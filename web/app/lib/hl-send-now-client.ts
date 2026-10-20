@@ -1,7 +1,8 @@
 /**
- * TCK-2949. What a queued message's bubble shows between the click on «Отправить сейчас» and the transcript taking the
+ * TCK-2949. What a queued message's bubble shows between the click on «Send now» and the transcript taking the
  * message: sending, handed over (the server is done, the transcript is not yet), or told to wait for the next step.
  */
+import { t } from '@/lib/i18n';
 export type TSendNowPhase = 'sending' | 'handed' | 'waits';
 
 export interface ISendNowPhaseEntry {
@@ -28,7 +29,7 @@ export type TSendNowVerdict =
 
 export const interpretSendNow = ({ status, body }: ISendNowReply): TSendNowVerdict => {
   if (status >= 200 && status < 300) return { kind: 'handed', outcome: body?.outcome ?? null };
-  const message = body?.error ?? `Не удалось отправить (HTTP ${status})`;
+  const message = body?.error ?? t('lib.hlSendNowClient.failed', { status });
   return body?.waits ? { kind: 'waits', message } : { kind: 'failed', message };
 };
 

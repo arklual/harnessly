@@ -32,7 +32,7 @@ type TKeyInput = Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'a
 
 /**
  * Digits are read from `code` so ⌘1 works whatever the layout; letters from `key`, falling back to `code`
- * only when the layout types a non-Latin letter (⌘K on the Russian layout reports «л»).
+ * only when the layout types a non-Latin letter (⌘K on the Russian layout reports a Cyrillic letter).
  */
 export const shellShortcutFromEvent = (event: TKeyInput): IShellShortcut | null => {
   if (!(event.metaKey || event.ctrlKey) || event.altKey) return null;

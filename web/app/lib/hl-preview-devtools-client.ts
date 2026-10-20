@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { appHost } from '@/lib/site';
 import { appFetch, scopedAppPath } from '@/lib/app-path';
 import type { IDevtoolsSettings, IDevtoolsSnapshot, IServerLog } from '@/lib/hl-preview/devtools/types';
@@ -17,14 +18,13 @@ const devtoolsPath = (
   );
 
 const RUNTIME_ERRORS: Record<string, string> = {
-  Forbidden: `Сессия ${appHost()} истекла — обновите страницу`,
-  'invalid slot': `Превью открыто не через ${appHost()}: инструментам не к чему подключиться`,
+  Forbidden: t('lib.hlPreviewDevtoolsClient.sessionExpired', { host: appHost() }),
+  'invalid slot': t('lib.hlPreviewDevtoolsClient.invalidSlot', { host: appHost() }),
 };
 
-/** The runtime's own words when they are meant for a person (the settings checks answer in Russian), ours otherwise. */
+/** The runtime's own words when they are meant for a person (the settings checks answer in Russian, recognised by the Cyrillic test below), ours otherwise. */
 const failure = async (response: Response, fallback: string): Promise<Error> => {
-  if (response.status === 404)
-    return new Error('Инструменты разработчика недоступны на этой машине — нужен свежий рантайм');
+  if (response.status === 404) return new Error(t('lib.hlPreviewDevtoolsClient.unavailable'));
   const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
   const said = typeof body?.error === 'string' ? body.error : '';
   const known = RUNTIME_ERRORS[said] ?? (/[а-яё]/i.test(said) ? said : null);
@@ -38,7 +38,7 @@ export const fetchDevtools = async (
   signal?: AbortSignal,
 ): Promise<IDevtoolsSnapshot> => {
   const response = await appFetch(devtoolsPath('', slot, machineId, { since: String(since) }), { signal });
-  if (!response.ok) throw await failure(response, 'Не удалось получить запросы страницы');
+  if (!response.ok) throw await failure(response, t('lib.hlPreviewDevtoolsClient.fetchFailed'));
   return (await response.json()) as IDevtoolsSnapshot;
 };
 
@@ -52,13 +52,13 @@ export const patchDevtoolsSettings = async (
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(patch),
   });
-  if (!response.ok) throw await failure(response, 'Не удалось изменить настройки');
+  if (!response.ok) throw await failure(response, t('lib.hlPreviewDevtoolsClient.settingsFailed'));
   return ((await response.json()) as { settings: IDevtoolsSettings }).settings;
 };
 
 export const clearDevtools = async (slot: string, machineId: string | undefined): Promise<void> => {
   const response = await appFetch(devtoolsPath('', slot, machineId), { method: 'DELETE' });
-  if (!response.ok) throw await failure(response, 'Не удалось очистить журнал');
+  if (!response.ok) throw await failure(response, t('lib.hlPreviewDevtoolsClient.clearFailed'));
 };
 
 export const fetchServerLog = async (
@@ -70,6 +70,6 @@ export const fetchServerLog = async (
   const response = await appFetch(devtoolsPath('/server-log', slot, machineId, all ? { all: '1' } : {}), {
     signal,
   });
-  if (!response.ok) throw await failure(response, 'Не удалось прочитать вывод dev-сервера');
+  if (!response.ok) throw await failure(response, t('lib.hlPreviewDevtoolsClient.serverLogFailed'));
   return (await response.json()) as IServerLog;
 };

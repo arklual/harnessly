@@ -1,11 +1,12 @@
 import { appFetch } from '@/lib/app-path';
 import type { TSlotTarget } from '@/lib/hl-preview-client';
 import type { IVaultAuditEvent, IVaultEntry, TVaultStatus } from '@/types/vault';
+import { t } from '@/lib/i18n';
 
 /** TCK-2708. Calls of the page to the safe; the gateway answers them itself, with the person's Teleport identity. */
 
 const BASE = '/api/platform/vault';
-/** Window event after the person changed the safe: «Войти как …» buttons reload their entries. */
+/** Window event after the person changed the safe: «Sign in as …» buttons reload their entries. */
 export const VAULT_CHANGED_EVENT = 'hl:vault-changed' as const;
 
 export class VaultError extends Error {
@@ -33,10 +34,14 @@ const call = async <T>(path: string, init: { method?: string; body?: unknown } =
   const body = (await response.json().catch(() => null)) as
     (T & { error?: unknown; needsApproval?: unknown }) | null;
   if (!response.ok) {
-    const said = typeof body?.error === 'string' && body.error ? body.error : `Ошибка ${response.status}`;
+    const said =
+      typeof body?.error === 'string' && body.error
+        ? body.error
+        : t('lib.hlVaultClient.error', { status: response.status });
     throw new VaultError(said, response.status, body?.needsApproval === true);
   }
-  if (!body || typeof body !== 'object') throw new VaultError('Сейф ответил не по договору', response.status);
+  if (!body || typeof body !== 'object')
+    throw new VaultError(t('lib.hlVaultClient.badReply'), response.status);
   return body as T;
 };
 
@@ -49,15 +54,18 @@ export const fetchVaultStatus = async (): Promise<TVaultStatus> => {
     const status = await call<TVaultStatus>('/status');
     if (status.enabled === true || (status.enabled === false && typeof status.reason === 'string'))
       return status;
-    return { enabled: false, reason: 'Сейф ответил не по договору' };
+    return { enabled: false, reason: t('lib.hlVaultClient.badReply') };
   } catch (error) {
-    return { enabled: false, reason: error instanceof Error ? error.message : 'Сейф недоступен' };
+    return {
+      enabled: false,
+      reason: error instanceof Error ? error.message : t('lib.hlVaultClient.unavailable'),
+    };
   }
 };
 
 export const fetchVaultEntries = async (): Promise<IVaultEntry[]> => {
   const { entries } = await call<{ entries?: unknown }>('/entries');
-  if (!Array.isArray(entries)) throw new VaultError('Сейф ответил не по договору', 200);
+  if (!Array.isArray(entries)) throw new VaultError(t('lib.hlVaultClient.badReply'), 200);
   return entries as IVaultEntry[];
 };
 
@@ -110,17 +118,17 @@ export const mintFillToken = async (
     method: 'POST',
     body: { ...purpose, origin, ...fill },
   });
-  if (typeof token !== 'string') throw new VaultError('Сейф ответил не по договору', 200);
+  if (typeof token !== 'string') throw new VaultError(t('lib.hlVaultClient.badReply'), 200);
   return token;
 };
 
-/** The person pressed «Разрешить»: a one-time approval for this entry, site and agent tab. */
+/** The person pressed «Allow»: a one-time approval for this entry, site and agent tab. */
 export const approveVaultEntry = async (id: string, origin: string, agent: string): Promise<string> => {
   const { approval } = await call<{ approval?: unknown }>(`/entries/${encodeURIComponent(id)}/approve`, {
     method: 'POST',
     body: { origin, agent },
   });
-  if (typeof approval !== 'string') throw new VaultError('Сейф ответил не по договору', 200);
+  if (typeof approval !== 'string') throw new VaultError(t('lib.hlVaultClient.badReply'), 200);
   return approval;
 };
 

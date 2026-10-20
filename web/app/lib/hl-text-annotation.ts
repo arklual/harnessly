@@ -1,4 +1,5 @@
 import { clip } from '@/lib/hl-preview/bridge-core';
+import { t } from '@/lib/i18n';
 
 export const MAX_QUOTE = 1200;
 export const MAX_CONTEXT = 120;
@@ -11,21 +12,21 @@ export const TEXT_ROLES = ['agent', 'user'] as const;
 export type TTextRole = (typeof TEXT_ROLES)[number];
 
 export const INTENT_LABELS: Record<TTextIntent, string> = {
-  ask: 'Спросить',
-  add: 'Дополнить',
-  fix: 'Исправить',
+  ask: t('lib.hlTextAnnotation.ask'),
+  add: t('lib.hlTextAnnotation.add'),
+  fix: t('lib.hlTextAnnotation.fix'),
 };
 
 export const INTENT_CARD_LABELS: Record<TTextIntent, string> = {
-  ask: 'Вопрос',
-  add: 'Дополнение',
-  fix: 'Исправление',
+  ask: t('lib.hlTextAnnotation.askCard'),
+  add: t('lib.hlTextAnnotation.addCard'),
+  fix: t('lib.hlTextAnnotation.fixCard'),
 };
 
 export const INTENT_PLACEHOLDERS: Record<TTextIntent, string> = {
-  ask: 'Что спросить про этот фрагмент…',
-  add: 'Что добавить…',
-  fix: 'Что исправить…',
+  ask: t('lib.hlTextAnnotation.askPlaceholder'),
+  add: t('lib.hlTextAnnotation.addPlaceholder'),
+  fix: t('lib.hlTextAnnotation.fixPlaceholder'),
 };
 
 const INTENT_DESCRIPTIONS: Record<TTextIntent, string> = {
@@ -165,7 +166,7 @@ export const formatTextAnnotation = ({ n, intent, comment, quote, source }: ITex
   return stripControlChars(lines.join('\n'));
 };
 
-/** The chip text, the same in the composer and in the sent message: `#1 Спросить · «кэш живёт пять минут»`. */
+/** The chip text, the same in the composer and in the sent message: `#1 Ask · «the cache lives five minutes»`. */
 export const textAnnotationLabel = ({
   n,
   intent,

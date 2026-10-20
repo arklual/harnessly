@@ -124,7 +124,7 @@ export const parseBlocked = (value: unknown): string[] | null => {
 export const parseSettingsPatch = (
   value: unknown,
 ): { ok: true; patch: Partial<IDevtoolsSettings> } | { ok: false; error: string } => {
-  if (!value || typeof value !== 'object') return { ok: false, error: 'Нужен объект настроек' };
+  if (!value || typeof value !== 'object') return { ok: false, error: 'A settings object is required' };
   const raw = value as Record<string, unknown>;
   const patch: Partial<IDevtoolsSettings> = {};
   if (raw.throttle !== undefined) {
@@ -133,17 +133,17 @@ export const parseSettingsPatch = (
       return {
         ok: false,
         error:
-          'throttle: preset — none, fast-4g, slow-4g, 3g, offline или custom с latencyMs, downKbps, upKbps',
+          'throttle: preset is none, fast-4g, slow-4g, 3g, offline, or custom with latencyMs, downKbps, upKbps',
       };
     patch.throttle = throttle;
   }
   if (raw.blocked !== undefined) {
     const blocked = parseBlocked(raw.blocked);
-    if (!blocked) return { ok: false, error: `blocked: список шаблонов адреса, не больше ${MAX_BLOCKED}` };
+    if (!blocked) return { ok: false, error: `blocked: a list of address patterns, at most ${MAX_BLOCKED}` };
     patch.blocked = blocked;
   }
   if (raw.disableCache !== undefined) {
-    if (typeof raw.disableCache !== 'boolean') return { ok: false, error: 'disableCache: true или false' };
+    if (typeof raw.disableCache !== 'boolean') return { ok: false, error: 'disableCache: true or false' };
     patch.disableCache = raw.disableCache;
   }
   return { ok: true, patch };

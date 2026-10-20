@@ -21,7 +21,7 @@ const POPOVER_RAISE = 34;
 const MIN_POPOVER_ROOM = 120;
 
 /**
- * The «Комментировать» button: by the end of the selection, just under its last line, so it never covers
+ * The «Comment» button: by the end of the selection, just under its last line, so it never covers
  * the selected words; above the first line when there is no room below. Clamped inside the frame.
  */
 export const placeCommentButton = (

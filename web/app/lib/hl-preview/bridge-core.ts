@@ -1048,12 +1048,12 @@ export const installDevtools = (win: any, doc: any, core: any, initial: string |
     const tag = String(el.tagName).toLowerCase();
     const refusals = refusedOn.get(el);
     if (refusals && refusals.length) {
-      log('error', 'network', `Заблокировано в DevTools ${tag}: ${refusals.shift()}`, null);
+      log('error', 'network', `Blocked in DevTools ${tag}: ${refusals.shift()}`, null);
       return;
     }
     const info = classifySafely(el.currentSrc || el.src || el.href);
     if (!info) return;
-    log('error', 'network', `Не удалось загрузить ${tag}: ${info.url}`, null);
+    log('error', 'network', `Failed to load ${tag}: ${info.url}`, null);
     if (!info.same)
       broken.push({ url: info.url, type: core.resourceTypeOfInitiator(tag, info.url), at: now() });
   };

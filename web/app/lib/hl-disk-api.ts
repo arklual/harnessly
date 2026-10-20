@@ -1,5 +1,6 @@
-/** TCK-2715. Calls of the «Диск» tab other than the upload: roots, listing, new folder, download. */
+/** TCK-2715. Calls of the Disk tab other than the upload: roots, listing, new folder, download. */
 import { appFetch, scopedAppPath } from '@/lib/app-path';
+import { t } from '@/lib/i18n';
 
 export const DISK_ENTRY_KIND = { dir: 'dir', file: 'file', link: 'link' } as const;
 export type TDiskEntryKind = (typeof DISK_ENTRY_KIND)[keyof typeof DISK_ENTRY_KIND];
@@ -46,15 +47,15 @@ const asRecord = (value: unknown): Record<string, unknown> =>
 export const diskFailureOf = (status: number, json: unknown): DiskFailure => {
   const { error, message } = asRecord(json);
   if (status === 404 && error === 'files-unavailable')
-    return new DiskFailure('Диск на этой машине не подключён.', false);
+    return new DiskFailure(t('lib.hlDiskApi.unavailable'), false);
   if (typeof message === 'string' && message) return new DiskFailure(message, status >= 500);
-  if (status === 403) return new DiskFailure('Нет доступа к этой папке.', false);
-  if (status === 404) return new DiskFailure('Такой папки уже нет.', false);
-  if (status >= 500) return new DiskFailure(`Машина ответила ошибкой (${status}).`, true);
-  return new DiskFailure(`Запрос не удался (${status}).`, false);
+  if (status === 403) return new DiskFailure(t('lib.hlDiskApi.forbidden'), false);
+  if (status === 404) return new DiskFailure(t('lib.hlDiskApi.folderGone'), false);
+  if (status >= 500) return new DiskFailure(t('lib.hlDiskApi.machineError', { status }), true);
+  return new DiskFailure(t('lib.hlDiskApi.requestFailed', { status }), false);
 };
 
-const networkFailure = (): DiskFailure => new DiskFailure('Нет связи с машиной. Проверьте соединение.', true);
+const networkFailure = (): DiskFailure => new DiskFailure(t('lib.hlDiskApi.offline'), true);
 
 const call = async (path: string, init: RequestInit): Promise<unknown> => {
   let response: Response;

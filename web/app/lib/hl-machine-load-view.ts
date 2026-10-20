@@ -1,3 +1,4 @@
+import { locale, t } from '@/lib/i18n';
 import { scopedAppPath } from '@/lib/app-path';
 import { THRESHOLDS, type TLoadLevel, type TMetric } from '@/lib/hl-machine-load';
 import type { IMachineLoad, IMachineProcess } from '@/types/server/hl-machine-load-scan';
@@ -9,22 +10,25 @@ export type TLoadTone = 'success' | 'warning' | 'danger';
 export const LEVEL_TONE: Record<TLoadLevel, TLoadTone> = { ok: 'success', warn: 'warning', over: 'danger' };
 
 export const LEVEL_LABEL: Record<TLoadLevel, string> = {
-  ok: 'Нагрузка в норме',
-  warn: 'Машина под нагрузкой',
-  over: 'Машина перегружена',
+  ok: t('lib.hlMachineLoadView.levelOk'),
+  warn: t('lib.hlMachineLoadView.levelWarn'),
+  over: t('lib.hlMachineLoadView.levelOver'),
 };
 
-const decimal = (value: number): string => value.toFixed(1).replace('.', ',');
+/** One decimal with the separator of the page's language. */
+const decimal = (value: number): string =>
+  value.toFixed(1).replace('.', (1.5).toLocaleString(locale()).charAt(1));
 
-export const formatPct = (value: number): string => `${Math.round(value)} %`;
+export const formatPct = (value: number): string =>
+  t('lib.hlMachineLoadView.percent', { value: Math.round(value) });
 
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
 
 export const formatBytes = (bytes: number): string => {
-  if (bytes >= GB) return `${decimal(bytes / GB)} ГБ`;
-  if (bytes >= MB) return `${Math.round(bytes / MB)} МБ`;
-  return `${Math.round(bytes / 1024)} КБ`;
+  if (bytes >= GB) return t('lib.hlMachineLoadView.gigabytes', { value: decimal(bytes / GB) });
+  if (bytes >= MB) return t('lib.hlMachineLoadView.megabytes', { value: Math.round(bytes / MB) });
+  return t('lib.hlMachineLoadView.kilobytes', { value: Math.round(bytes / 1024) });
 };
 
 /** load1 per core, the figure the thresholds compare. */
@@ -35,9 +39,10 @@ export const loadRatioText = (load: Pick<IMachineLoad, 'cpu'>): string => `${dec
 
 export const metricText = (metric: TMetric, load: IMachineLoad): string => {
   if (metric === 'ram') return `RAM ${formatPct(load.mem.usedPct)}`;
-  if (metric === 'load') return `нагрузка CPU ${loadRatioText(load)}`;
-  if (metric === 'disk') return `диск ${formatPct(load.disk.usedPct)}`;
-  return 'подкачка из свопа';
+  if (metric === 'load') return t('lib.hlMachineLoadView.metricLoad', { ratio: loadRatioText(load) });
+  if (metric === 'disk')
+    return t('lib.hlMachineLoadView.metricDisk', { percent: formatPct(load.disk.usedPct) });
+  return t('lib.hlMachineLoadView.metricSwap');
 };
 
 /** The short figure next to the indicator: the metric behind the level, RAM when all is well. */
@@ -60,10 +65,12 @@ export const metricTone = (metric: TMetric, load: IMachineLoad): TLoadTone => {
 };
 
 export const swapInText = (perSec: number | null): string =>
-  perSec === null ? 'подкачка: считаю' : `подкачка ${Math.round(perSec)} стр/с`;
+  perSec === null
+    ? t('lib.hlMachineLoadView.swapInCounting')
+    : t('lib.hlMachineLoadView.swapInRate', { rate: Math.round(perSec) });
 
 export const overloadQuestion = (load: IMachineLoad): string =>
-  `Машина перегружена (${metricText(load.reason ?? 'ram', load)}) — открыть всё равно?`;
+  t('lib.hlMachineLoadView.overloadQuestion', { metric: metricText(load.reason ?? 'ram', load) });
 
 export type TGateDecision = 'open' | 'confirm';
 
@@ -81,17 +88,17 @@ export const autoOpenAllowed = (level: TLoadLevel | null): boolean => level !== 
 export const enteredOverload = (previous: TLoadLevel | null, next: TLoadLevel): boolean =>
   next === 'over' && previous !== 'over';
 
-export const LIST_CHANGED = 'Список процессов изменился — обновил';
+export const LIST_CHANGED = t('lib.hlMachineLoadView.listChanged');
 
 export type TStopOutcome =
   { kind: 'stopped' } | { kind: 'refresh'; message: string } | { kind: 'error'; message: string };
 
 const STOP_ERRORS: Record<string, string> = {
-  protected: 'Этот процесс защищён — его нельзя остановить',
-  foreign: 'Процесс другого пользователя — его нельзя остановить',
-  'not-stoppable': 'Этот процесс нельзя остановить отсюда',
-  unauthorized: 'Сессия истекла — войдите снова',
-  'cross-site': 'Запрос отклонён: остановить можно только со страницы рантайма',
+  protected: t('lib.hlMachineLoadView.stopProtected'),
+  foreign: t('lib.hlMachineLoadView.stopForeign'),
+  'not-stoppable': t('lib.hlMachineLoadView.stopNotStoppable'),
+  unauthorized: t('lib.hlMachineLoadView.stopUnauthorized'),
+  'cross-site': t('lib.hlMachineLoadView.stopCrossSite'),
 };
 
 const REFRESH_ERRORS = new Set(['not-listed', 'gone', 'changed']);
@@ -105,7 +112,7 @@ export const stopOutcome = (status: number, body: unknown): TStopOutcome => {
   if (error !== null && REFRESH_ERRORS.has(error)) return { kind: 'refresh', message: LIST_CHANGED };
   return {
     kind: 'error',
-    message: (error !== null && STOP_ERRORS[error]) || `Не удалось остановить процесс (${status})`,
+    message: (error !== null && STOP_ERRORS[error]) || t('lib.hlMachineLoadView.stopFailed', { status }),
   };
 };
 

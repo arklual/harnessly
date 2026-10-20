@@ -3,6 +3,7 @@ import {
   parseAnnotationBlock,
   type IParsedAnnotation,
 } from '@/lib/hl-annotation-format';
+import { t } from '@/lib/i18n';
 import { DIFF_COMMENT_BLOCK_RE, parseDiffCommentBlock, type IParsedDiffComment } from '@/lib/hl-diff-comment';
 
 export type TUserSegment =
@@ -129,7 +130,7 @@ export const parseUserSegments = (input: string): TUserSegment[] => {
       const from = attr(match[6], 'from');
       segments.push({
         kind: 'peer',
-        name: 'фоновый агент',
+        name: t('lib.messageWrappers.backgroundAgent'),
         ...(from ? { from } : {}),
         text: clean(match[7] ?? ''),
         markdown: true,
@@ -138,7 +139,7 @@ export const parseUserSegments = (input: string): TUserSegment[] => {
       const summary = attr(match[4], 'summary');
       segments.push({
         kind: 'peer',
-        name: attr(match[4], 'teammate_id') ?? 'другая сессия',
+        name: attr(match[4], 'teammate_id') ?? t('lib.messageWrappers.otherSession'),
         ...(summary ? { summary } : {}),
         ...teammateBody(match[5] ?? ''),
       });
@@ -147,7 +148,7 @@ export const parseUserSegments = (input: string): TUserSegment[] => {
       const from = attr(attrs, 'from');
       segments.push({
         kind: 'peer',
-        name: attr(attrs, 'from-name') ?? from ?? 'другая сессия',
+        name: attr(attrs, 'from-name') ?? from ?? t('lib.messageWrappers.otherSession'),
         ...(from ? { from } : {}),
         text: clean(match[3] ?? ''),
       });

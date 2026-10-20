@@ -1,6 +1,7 @@
 import { artifactsHost, isTrackerHost } from '@/lib/site';
 import { isGitlabHost, type TGitlabHost } from '@/lib/gitlab-hosts';
 import { docSlugOf, isDocReaderUrl } from '@/lib/hl-doc-path';
+import { t } from '@/lib/i18n';
 export interface IIssueMeta {
   kind: 'issue';
   key: string;
@@ -35,6 +36,7 @@ export type TLinkMeta = IIssueMeta | IMrMeta | IArtifactMeta;
 
 export type TIssueTone = 'done' | 'progress' | 'review' | 'open';
 
+// Tracker state names as the tracker spells them, in English or Russian: data, not page text.
 const REVIEW_STATES = /test|review|verif|провер|ревью|тест/i;
 const PROGRESS_STATES = /progress|work|develop|работ/i;
 
@@ -47,17 +49,17 @@ export const issueTone = (state: string | null, resolved: boolean): TIssueTone =
 };
 
 export const MR_STATE_LABEL: Record<TMrState, string> = {
-  opened: 'открыт',
-  merged: 'влит',
-  closed: 'закрыт',
-  locked: 'закрыт',
+  opened: t('lib.linkMeta.mrOpened'),
+  merged: t('lib.linkMeta.mrMerged'),
+  closed: t('lib.linkMeta.mrClosed'),
+  locked: t('lib.linkMeta.mrClosed'),
 };
 
 export const ISSUE_TONE_LABEL: Record<TIssueTone, string> = {
-  done: 'решена',
-  progress: 'в работе',
-  review: 'на проверке',
-  open: 'открыта',
+  done: t('lib.linkMeta.issueDone'),
+  progress: t('lib.linkMeta.issueProgress'),
+  review: t('lib.linkMeta.issueReview'),
+  open: t('lib.linkMeta.issueOpen'),
 };
 
 const ARTIFACT_URL = /^\/(?:a|b)\/(?!api\/?$)[\w-]{1,160}\/?$/;

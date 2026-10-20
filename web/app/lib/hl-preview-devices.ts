@@ -1,3 +1,5 @@
+import { t } from '@/lib/i18n';
+
 /**
  * TCK-2574, TCK-2833. Device frames of the preview. A fixed device is drawn as a body around its screen, the browser
  * chrome takes its share of the screen, and the page frame gets exactly the viewport the real browser leaves visible.
@@ -23,10 +25,10 @@ export const PREVIEW_BROWSER = { none: 'none', safari: 'safari', chrome: 'chrome
 export type TPreviewBrowserId = (typeof PREVIEW_BROWSER)[keyof typeof PREVIEW_BROWSER];
 
 export const PREVIEW_BROWSER_LABELS = {
-  none: 'Без панелей',
+  none: t('lib.hlPreviewDevices.noBrowserBars'),
   safari: 'Safari iOS',
   chrome: 'Chrome Android',
-} as const satisfies Record<TPreviewBrowserId, string>;
+} satisfies Record<TPreviewBrowserId, string>;
 
 export interface IDeviceSpec {
   id: string;
@@ -56,7 +58,7 @@ export interface IDeviceSpec {
 export const PREVIEW_DEVICES = [
   {
     id: 'fluid',
-    label: 'Резина',
+    label: t('lib.hlPreviewDevices.fluid'),
     platform: DEVICE_PLATFORM.desktop,
     screen: null,
     frame: DEVICE_FRAME.none,
@@ -69,7 +71,7 @@ export const PREVIEW_DEVICES = [
   },
   {
     id: 'plain-phone',
-    label: 'Телефон без рамки',
+    label: t('lib.hlPreviewDevices.plainPhone'),
     platform: DEVICE_PLATFORM.desktop,
     screen: { width: 393, height: 852 },
     frame: DEVICE_FRAME.none,
@@ -82,7 +84,7 @@ export const PREVIEW_DEVICES = [
   },
   {
     id: 'iphone-14',
-    label: 'iPhone 14 · вырез',
+    label: t('lib.hlPreviewDevices.iphone14'),
     platform: DEVICE_PLATFORM.ios,
     screen: { width: 390, height: 844 },
     frame: DEVICE_FRAME.notch,
@@ -95,7 +97,7 @@ export const PREVIEW_DEVICES = [
   },
   {
     id: 'iphone-15-pro',
-    label: 'iPhone 15 Pro · остров',
+    label: t('lib.hlPreviewDevices.iphone15Pro'),
     platform: DEVICE_PLATFORM.ios,
     screen: { width: 393, height: 852 },
     frame: DEVICE_FRAME.island,
@@ -108,7 +110,7 @@ export const PREVIEW_DEVICES = [
   },
   {
     id: 'iphone-16-pro',
-    label: 'iPhone 16 Pro · остров',
+    label: t('lib.hlPreviewDevices.iphone16Pro'),
     platform: DEVICE_PLATFORM.ios,
     screen: { width: 402, height: 874 },
     frame: DEVICE_FRAME.island,
@@ -121,7 +123,7 @@ export const PREVIEW_DEVICES = [
   },
   {
     id: 'galaxy-s24',
-    label: 'Galaxy S24 · камера в экране',
+    label: t('lib.hlPreviewDevices.galaxyS24'),
     platform: DEVICE_PLATFORM.android,
     screen: { width: 360, height: 780 },
     frame: DEVICE_FRAME.punch,

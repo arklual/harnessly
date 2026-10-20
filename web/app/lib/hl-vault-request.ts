@@ -1,5 +1,6 @@
 import { oneLineSafe } from '@/lib/terminal-safe-text';
 import { canonicalVaultOrigin } from '@/lib/vault/vault-origin';
+import { t } from '@/lib/i18n';
 
 /**
  * TCK-2708. `vault login <origin>` of the agent CLI: the agent asks the page of the person to log in on a site with the safe.
@@ -66,17 +67,17 @@ export const vaultCliReply = (
         http: 200,
         body: {
           status: 'needs-approval',
-          message: 'Человек не ответил на просьбу войти: попросите его подтвердить в окне и повторите',
+          message: t('lib.hlVaultRequest.timeout'),
         },
       };
     case 'no-ui':
       return {
         http: 503,
-        body: { error: 'Интерфейс не подключён: сейчас никто не смотрит эту машину (страница закрыта)' },
+        body: { error: t('lib.hlVaultRequest.noUi') },
       };
     case 'busy':
-      return { http: 409, body: { error: 'Предыдущая просьба войти ещё ждёт ответа человека' } };
+      return { http: 409, body: { error: t('lib.hlVaultRequest.busy') } };
     case 'rate-limited':
-      return { http: 429, body: { error: 'Слишком часто: не больше 6 просьб войти за 10 минут' } };
+      return { http: 429, body: { error: t('lib.hlVaultRequest.rateLimited') } };
   }
 };

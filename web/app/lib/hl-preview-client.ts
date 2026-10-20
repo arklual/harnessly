@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { appHost } from '@/lib/site';
 import { appFetch, scopedAppPath } from '@/lib/app-path';
 import type { IPickedComponent } from '@/lib/hl-preview/bridge-core';
@@ -7,7 +8,7 @@ import type { IResolvedMatch } from '@/types/server/resolve';
 /** TCK-2574. Only the fleet gateway issues slots; a runtime opened directly answers 404. */
 export class PreviewUnavailableError extends Error {
   constructor() {
-    super('Превью открывается только через общий вход платформы');
+    super(t('lib.hlPreviewClient.gatewayOnly'));
   }
 }
 
@@ -45,7 +46,7 @@ export type TPreviewTarget = IPortTarget | IUrlTarget;
 /** The slot lease key of a target, without the path. */
 export type TSlotTarget = { kind: 'port'; port: number } | { kind: 'url'; origin: string };
 
-export const PATH_ERROR = 'Некорректный путь';
+export const PATH_ERROR = t('lib.hlPreviewClient.invalidPath');
 
 /** The path leaves as ASCII: the gateway refuses anything else, and an unencoded Cyrillic Location would be invalid. */
 export const encodePath = (path: string): string => {
@@ -104,16 +105,16 @@ export const targetAddress = (target: IUrlTarget): string =>
   `${target.origin}${target.path === '/' ? '' : target.path}`;
 
 const GATEWAY_ERRORS: Record<string, string> = {
-  'invalid neighbours': 'Некорректные соседние порты',
-  'invalid target': 'Некорректная цель превью',
-  'invalid slot': 'Некорректный слот',
+  'invalid neighbours': t('lib.hlPreviewClient.invalidNeighbours'),
+  'invalid target': t('lib.hlPreviewClient.invalidTarget'),
+  'invalid slot': t('lib.hlPreviewClient.invalidSlot'),
   'invalid path': PATH_ERROR,
 };
 
 const failureText = async (response: Response): Promise<string> => {
   const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
   const known = typeof body?.error === 'string' ? GATEWAY_ERRORS[body.error] : undefined;
-  return known ?? `Не удалось открыть превью (${response.status})`;
+  return known ?? t('lib.hlPreviewClient.openFailed', { status: response.status });
 };
 
 export const openRequestBody = (
@@ -144,7 +145,7 @@ export const openPreview = async (
   } catch (error) {
     // A lapsed Teleport session answers with a cross-origin redirect, which fetch reports as a TypeError.
     if (error instanceof TypeError)
-      throw new Error(`Сессия ${appHost()} истекла — обновите страницу`, { cause: error });
+      throw new Error(t('lib.hlPreviewClient.sessionExpired', { host: appHost() }), { cause: error });
     throw error;
   }
   if (response.status === 404) throw new PreviewUnavailableError();
@@ -166,7 +167,7 @@ export const fetchPreviewPorts = async (
     `/api/platform/preview/ports?paths=${encodeURIComponent(JSON.stringify(paths))}`,
     { signal },
   );
-  if (!response.ok) throw new Error(`Не удалось получить список портов (${response.status})`);
+  if (!response.ok) throw new Error(t('lib.hlPreviewClient.portsFailed', { status: response.status }));
   return ((await response.json()) as { ports: IPreviewPort[] }).ports;
 };
 
@@ -180,7 +181,7 @@ export const resolvePickedComponent = async (
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ port, component }),
   });
-  if (!response.ok) throw new Error(`Не удалось найти файл компонента (${response.status})`);
+  if (!response.ok) throw new Error(t('lib.hlPreviewClient.resolveFailed', { status: response.status }));
   return ((await response.json()) as { matches: IResolvedMatch[] }).matches;
 };
 

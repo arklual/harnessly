@@ -1,8 +1,9 @@
 /**
- * TCK-2715. The upload queue of the «Диск» tab, no React and no browser objects but `File`/`Blob` slices: one file at a time,
+ * TCK-2715. The upload queue of the Disk tab, no React and no browser objects but `File`/`Blob` slices: one file at a time,
  * chunks of the size the server gave, `Upload-Offset` taken from the server after any break. The network is `IDiskDeps`.
  */
 import { joinDiskPath } from '@/lib/hl-disk-format';
+import { t } from '@/lib/i18n';
 
 export const UPLOAD_STATE = {
   queued: 'queued',
@@ -119,15 +120,15 @@ const asRecord = (value: unknown): Record<string, unknown> =>
 const numberOf = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) ? value : null;
 
-/** The server's own Russian `message` wins; the rest is by status. */
+/** The server's own `message` wins; the rest is by status. */
 export const uploadFailureText = (status: number, json: unknown): string => {
   const { message, error } = asRecord(json);
   if (typeof message === 'string' && message) return message;
-  if (status === STATUS_NO_SPACE || error === 'no-space') return 'На виртуальной машине нет места.';
-  if (status === 403) return 'Нет доступа к этой папке.';
-  if (status === 404) return 'Загрузка не найдена на машине, начните заново.';
-  if (status === 413) return 'Часть файла слишком большая.';
-  return `Машина ответила ошибкой (${status}).`;
+  if (status === STATUS_NO_SPACE || error === 'no-space') return t('lib.hlDiskUploader.noSpace');
+  if (status === 403) return t('lib.hlDiskUploader.forbidden');
+  if (status === 404) return t('lib.hlDiskUploader.uploadNotFound');
+  if (status === 413) return t('lib.hlDiskUploader.chunkTooLarge');
+  return t('lib.hlDiskUploader.machineError', { status });
 };
 
 export class DiskUploadQueue {
@@ -241,7 +242,7 @@ export class DiskUploadQueue {
       rt.wake?.();
       rt.choose?.(null);
       if (item.state === UPLOAD_STATE.queued)
-        this.patch(item.id, { state: UPLOAD_STATE.failed, note: 'Остановлено: вкладка закрыта.' });
+        this.patch(item.id, { state: UPLOAD_STATE.failed, note: t('lib.hlDiskUploader.stoppedTabClosed') });
     }
   }
 
@@ -299,14 +300,14 @@ export class DiskUploadQueue {
           this.patch(item.id, {
             state: UPLOAD_STATE.failed,
             speed: 0,
-            note: 'Остановлено: вкладка закрыта.',
+            note: t('lib.hlDiskUploader.stoppedTabClosed'),
           });
         else this.patch(item.id, { state: UPLOAD_STATE.canceled, speed: 0, note: null });
       } else {
         this.patch(item.id, {
           state: UPLOAD_STATE.failed,
           speed: 0,
-          note: error instanceof Error ? error.message : 'Загрузка не удалась.',
+          note: error instanceof Error ? error.message : t('lib.hlDiskUploader.failed'),
         });
       }
     }
@@ -348,10 +349,9 @@ export class DiskUploadQueue {
 
   private async backoff(id: number, rt: IRuntime): Promise<void> {
     rt.attempt += 1;
-    if (rt.attempt > RETRY_LIMIT)
-      throw new UploadFailure('Нет связи с машиной. Загрузка остановлена, попробуйте ещё раз.');
+    if (rt.attempt > RETRY_LIMIT) throw new UploadFailure(t('lib.hlDiskUploader.offlineStopped'));
     const ms = retryDelay(rt.attempt);
-    await this.wait(id, rt, ms, `Нет связи, повтор через ${Math.ceil(ms / 1000)} с`);
+    await this.wait(id, rt, ms, t('lib.hlDiskUploader.offlineRetry', { seconds: Math.ceil(ms / 1000) }));
   }
 
   /** A request that is repeated as it is on a network break, a 5xx and a 429; anything else is the answer. */
@@ -378,7 +378,7 @@ export class DiskUploadQueue {
   private async rateLimited(id: number, rt: IRuntime, response: IDiskResponse): Promise<void> {
     const seconds = Number(response.header('Retry-After'));
     const wait = Number.isFinite(seconds) && seconds > 0 ? seconds : DEFAULT_RETRY_AFTER_S;
-    await this.wait(id, rt, wait * 1000, 'Машина занята другими загрузками, ждём');
+    await this.wait(id, rt, wait * 1000, t('lib.hlDiskUploader.machineBusy'));
   }
 
   private progress(id: number, rt: IRuntime, sent: number): void {
@@ -415,7 +415,7 @@ export class DiskUploadQueue {
         const uploadId = body.uploadId;
         const chunkSize = numberOf(body.chunkSize);
         if (typeof uploadId !== 'string' || !chunkSize || chunkSize <= 0)
-          throw new UploadFailure('Машина вернула неполный ответ на создание загрузки.');
+          throw new UploadFailure(t('lib.hlDiskUploader.incompleteCreate'));
         rt.attempt = 0;
         if (typeof body.name === 'string' && body.name !== name) this.patch(id, { name: body.name });
         return { uploadId, offset: numberOf(body.offset) ?? 0, chunkSize };
@@ -450,7 +450,7 @@ export class DiskUploadQueue {
         const head = await this.call(id, rt, { method: 'HEAD', path: base });
         if (head.status !== 200) throw new UploadFailure(uploadFailureText(head.status, head.json));
         const known = Number(head.header('Upload-Offset'));
-        if (!Number.isFinite(known)) throw new UploadFailure('Машина не назвала, сколько файла уже принято.');
+        if (!Number.isFinite(known)) throw new UploadFailure(t('lib.hlDiskUploader.missingOffset'));
         offset = known;
         resync = false;
       }

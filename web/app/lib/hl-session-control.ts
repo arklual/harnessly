@@ -1,4 +1,5 @@
 import { appFetch, scopedAppPath } from '@/lib/app-path';
+import { t } from '@/lib/i18n';
 
 type TSessionAction = 'kill' | 'resume';
 
@@ -14,6 +15,7 @@ export const controlSession = async <T>(
     body: JSON.stringify({ tabId, action, machineId }),
   });
   const body = (await response.json().catch(() => null)) as (T & { error?: string }) | null;
-  if (!response.ok || !body) throw new Error(body?.error ?? `Ошибка ${response.status}`);
+  if (!response.ok || !body)
+    throw new Error(body?.error ?? t('lib.hlSessionControl.error', { status: response.status }));
   return body;
 };

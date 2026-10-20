@@ -1,3 +1,4 @@
+import { plural as pluralOf, t } from '@/lib/i18n';
 import type { ITimelineToolCall } from '@/types/timeline';
 
 export type TToolKind =
@@ -21,6 +22,7 @@ export interface IToolLabel {
   mono: boolean;
 }
 
+/** @deprecated use plural() from '@/lib/i18n' */
 export const plural = (n: number, one: string, few: string, many: string) => {
   const mod10 = n % 10;
   const mod100 = n % 100;
@@ -46,7 +48,13 @@ export const describeToolCall = (
   const summary = call.summary ?? '';
   if (name === 'Read') {
     const { name: file, dir } = splitPath(call.filePath ?? afterFirstWord(summary));
-    return { kind: 'read', verb: pending ? 'Читает' : 'Прочитал', target: file, detail: dir, mono: true };
+    return {
+      kind: 'read',
+      verb: t(pending ? 'lib.hlToolLabel.readPending' : 'lib.hlToolLabel.readDone'),
+      target: file,
+      detail: dir,
+      mono: true,
+    };
   }
   if (name === 'Edit' || name === 'MultiEdit' || name === 'NotebookEdit') {
     const creating = /^Create /.test(summary);
@@ -54,7 +62,15 @@ export const describeToolCall = (
     const stat = summary.match(/\(\+(\d+), -(\d+)\)$/);
     return {
       kind: creating ? 'create' : 'edit',
-      verb: creating ? (pending ? 'Создаёт' : 'Создал') : pending ? 'Правит' : 'Поправил',
+      verb: t(
+        creating
+          ? pending
+            ? 'lib.hlToolLabel.createPending'
+            : 'lib.hlToolLabel.createDone'
+          : pending
+            ? 'lib.hlToolLabel.editPending'
+            : 'lib.hlToolLabel.editDone',
+      ),
       target: file,
       detail: stat ? `+${stat[1]} −${stat[2]}` : dir,
       mono: true,
@@ -62,55 +78,67 @@ export const describeToolCall = (
   }
   if (name === 'Write') {
     const { name: file, dir } = splitPath(call.filePath ?? afterFirstWord(summary));
-    return { kind: 'create', verb: pending ? 'Пишет' : 'Записал', target: file, detail: dir, mono: true };
+    return {
+      kind: 'create',
+      verb: t(pending ? 'lib.hlToolLabel.writePending' : 'lib.hlToolLabel.writeDone'),
+      target: file,
+      detail: dir,
+      mono: true,
+    };
   }
   if (name === 'Bash')
     return {
       kind: 'command',
-      verb: pending ? 'Выполняет' : 'Выполнил',
+      verb: t(pending ? 'lib.hlToolLabel.runPending' : 'lib.hlToolLabel.runDone'),
       target: summary.replace(/^\$\s*/, ''),
       mono: true,
     };
   if (name === 'Grep')
     return {
       kind: 'search',
-      verb: pending ? 'Ищет в коде' : 'Искал в коде',
+      verb: t(pending ? 'lib.hlToolLabel.grepPending' : 'lib.hlToolLabel.grepDone'),
       target: afterFirstWord(summary).replace(/^"|"$/g, ''),
       mono: true,
     };
   if (name === 'Glob')
     return {
       kind: 'search',
-      verb: pending ? 'Ищет файлы' : 'Искал файлы',
+      verb: t(pending ? 'lib.hlToolLabel.globPending' : 'lib.hlToolLabel.globDone'),
       target: afterFirstWord(summary).replace(/^"|"$/g, ''),
       mono: true,
     };
   if (name === 'Agent' || name === 'Task')
     return {
       kind: 'agent',
-      verb: pending ? 'Субагент работает' : 'Субагент',
+      verb: t(pending ? 'lib.hlToolLabel.agentPending' : 'lib.hlToolLabel.agentDone'),
       target: afterFirstWord(summary),
       mono: false,
     };
   if (name === 'WebSearch')
     return {
       kind: 'web',
-      verb: pending ? 'Ищет в сети' : 'Искал в сети',
+      verb: t(pending ? 'lib.hlToolLabel.webSearchPending' : 'lib.hlToolLabel.webSearchDone'),
       target: afterFirstWord(summary),
       mono: false,
     };
   if (name === 'WebFetch')
     return {
       kind: 'web',
-      verb: pending ? 'Открывает' : 'Открыл',
+      verb: t(pending ? 'lib.hlToolLabel.webFetchPending' : 'lib.hlToolLabel.webFetchDone'),
       target: afterFirstWord(summary),
       mono: false,
     };
   if (name === 'TodoWrite' || name === 'TaskCreate' || name === 'TaskUpdate')
-    return { kind: 'plan', verb: 'Обновил план', target: '', mono: false };
+    return { kind: 'plan', verb: t('lib.hlToolLabel.planUpdated'), target: '', mono: false };
   if (name === 'Skill')
-    return { kind: 'skill', verb: 'Подключил скилл', target: afterFirstWord(summary), mono: false };
-  if (name === 'ToolSearch') return { kind: 'skill', verb: 'Подгрузил инструменты', target: '', mono: false };
+    return {
+      kind: 'skill',
+      verb: t('lib.hlToolLabel.skillLoaded'),
+      target: afterFirstWord(summary),
+      mono: false,
+    };
+  if (name === 'ToolSearch')
+    return { kind: 'skill', verb: t('lib.hlToolLabel.toolsLoaded'), target: '', mono: false };
   if (name.startsWith('mcp__')) {
     const [, server = '', tool = ''] = name.split('__');
     return {
@@ -123,7 +151,7 @@ export const describeToolCall = (
   return { kind: 'other', verb: name, target: afterFirstWord(summary), mono: false };
 };
 
-/** One-line summary of a burst of tool calls: «Прочитал 3 файла · выполнил 2 команды». */
+/** One-line summary of a burst of tool calls: "Read 3 files · 2 commands". */
 export const summarizeToolGroup = (
   calls: Pick<ITimelineToolCall, 'toolName' | 'summary' | 'filePath' | 'status'>[],
 ) => {
@@ -140,25 +168,25 @@ export const summarizeToolGroup = (
   }
   const parts: string[] = [];
   const n = (k: TToolKind) => counts.get(k) ?? 0;
-  if (n('read')) parts.push(`прочитал ${n('read')} ${plural(n('read'), 'файл', 'файла', 'файлов')}`);
+  if (n('read')) parts.push(pluralOf(n('read'), 'lib.hlToolLabel.filesRead'));
   if (edited.size)
     parts.push(
       edited.size === 1
-        ? `правка в ${[...edited][0]}`
-        : `правки в ${edited.size} ${plural(edited.size, 'файле', 'файлах', 'файлах')}`,
+        ? t('lib.hlToolLabel.editIn', { file: [...edited][0] })
+        : pluralOf(edited.size, 'lib.hlToolLabel.editsInFiles'),
     );
-  if (n('command')) parts.push(`${n('command')} ${plural(n('command'), 'команда', 'команды', 'команд')}`);
-  if (n('search')) parts.push(`${n('search')} ${plural(n('search'), 'поиск', 'поиска', 'поисков')}`);
-  if (n('agent')) parts.push(`${n('agent')} ${plural(n('agent'), 'субагент', 'субагента', 'субагентов')}`);
-  if (n('web')) parts.push('веб');
-  if (n('integration'))
-    parts.push(`${n('integration')} ${plural(n('integration'), 'интеграция', 'интеграции', 'интеграций')}`);
+  if (n('command')) parts.push(pluralOf(n('command'), 'lib.hlToolLabel.commands'));
+  if (n('search')) parts.push(pluralOf(n('search'), 'lib.hlToolLabel.searches'));
+  if (n('agent')) parts.push(pluralOf(n('agent'), 'lib.hlToolLabel.subagents'));
+  if (n('web')) parts.push(t('lib.hlToolLabel.web'));
+  if (n('integration')) parts.push(pluralOf(n('integration'), 'lib.hlToolLabel.integrations'));
   const rest = n('plan') + n('skill') + n('other');
-  // The group header already shows the total, so a group of only these names what was done instead of «ещё N».
+  // The group header already shows the total, so a group of only these names what was done instead of "N more".
   if (rest && !parts.length) {
     const verbs = [...restVerbs];
-    parts.push(verbs.slice(0, 2).join(' · ') + (verbs.length > 2 ? ' и др.' : ''));
-  } else if (rest) parts.push(`ещё ${rest}`);
+    const shown = verbs.slice(0, 2).join(' · ');
+    parts.push(verbs.length > 2 ? t('lib.hlToolLabel.verbsAndMore', { verbs: shown }) : shown);
+  } else if (rest) parts.push(t('lib.hlToolLabel.more', { n: rest }));
   const text = parts.join(' · ');
   return text.charAt(0).toUpperCase() + text.slice(1);
 };

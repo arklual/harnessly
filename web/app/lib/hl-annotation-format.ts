@@ -8,6 +8,7 @@ import {
   type IParsedTextQuote,
 } from '@/lib/hl-text-annotation';
 import { clip } from '@/lib/hl-preview/bridge-core';
+import { t } from '@/lib/i18n';
 
 const MAX_HTML = 1000;
 const MAX_TEXT = 120;
@@ -37,9 +38,9 @@ const selectorTag = (selector: string): string | null =>
     .at(-1)
     ?.match(/^[a-z][\w-]*/i)?.[0] ?? null;
 
-/** The chip text, the same in the composer and in the sent message: `#1 BuyButtonComponent · «Купить билет»`. */
+/** The chip text, the same in the composer and in the sent message: `#1 BuyButtonComponent · «Buy ticket»`. */
 const chipLabel = (n: number, name: string | null, selector: string, text: string): string => {
-  const title = name ?? selectorTag(selector) ?? 'элемент';
+  const title = name ?? selectorTag(selector) ?? t('lib.hlAnnotationFormat.element');
   const short = clip(text, MAX_LABEL_TEXT);
   return short ? `#${n} ${title} · «${short}»` : `#${n} ${title}`;
 };
@@ -72,7 +73,7 @@ const formatElementAnnotation = ({ n, comment, target, element, resolve }: IAnno
       .map((match) => `template: ${match.file}:${match.line}`),
     ...matches
       .filter((match) => match.kind === 'rules')
-      .map((match) => `rules: ${match.file} (перед правкой доски: harnessly design claim <проект> <доска>)`),
+      .map((match) => `rules: ${match.file} (${t('lib.hlAnnotationFormat.rulesHint')})`),
     ...(element.outerHTML ? [`html: ${escapeMarkup(clip(cleanLine(element.outerHTML), MAX_HTML))}`] : []),
     ...(typed ? [`comment: ${keepInside(typed)}`] : []),
     '</annotation>',

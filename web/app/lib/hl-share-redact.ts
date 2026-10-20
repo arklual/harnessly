@@ -6,6 +6,7 @@
  * keep a key and hide its value skip values that are already placeholders.
  * Regexes do not catch everything: the owner previews the snapshot before it leaves the machine.
  */
+import { t } from '@/lib/i18n';
 
 export const REDACTION_RULE = {
   knownSecret: 'known-secret',
@@ -31,29 +32,34 @@ export const REDACTION_RULE = {
 
 export type TRedactionRule = (typeof REDACTION_RULE)[keyof typeof REDACTION_RULE];
 
-/** Russian names for the report; the popover prints «Скрыто: токен GitHub × 2». */
+/** Names for the report; the popover prints "Hidden: GitHub token × 2". */
 export const REDACTION_RULE_LABELS: Record<TRedactionRule, string> = {
-  'known-secret': 'секрет этой машины',
-  'private-key': 'приватный ключ',
+  'known-secret': t('lib.hlShareRedact.knownSecret'),
+  'private-key': t('lib.hlShareRedact.privateKey'),
   jwt: 'JWT',
-  anthropic: 'ключ Anthropic',
-  openai: 'ключ OpenAI',
-  github: 'токен GitHub',
-  gitlab: 'токен GitLab',
-  slack: 'токен Slack',
-  telegram: 'токен Telegram',
-  aws: 'ключ AWS',
-  google: 'ключ Google',
-  yandex: 'ключ Яндекса',
-  bearer: 'заголовок авторизации',
+  anthropic: t('lib.hlShareRedact.anthropic'),
+  openai: t('lib.hlShareRedact.openai'),
+  github: t('lib.hlShareRedact.github'),
+  gitlab: t('lib.hlShareRedact.gitlab'),
+  slack: t('lib.hlShareRedact.slack'),
+  telegram: t('lib.hlShareRedact.telegram'),
+  aws: t('lib.hlShareRedact.aws'),
+  google: t('lib.hlShareRedact.google'),
+  yandex: t('lib.hlShareRedact.yandex'),
+  bearer: t('lib.hlShareRedact.bearer'),
   cookie: 'cookie',
-  'url-credentials': 'пароль в ссылке',
-  'conn-string': 'пароль в строке подключения',
-  'env-assignment': 'переменная окружения',
-  'kv-secret': 'пароль или токен',
-  'high-entropy': 'похоже на ключ',
+  'url-credentials': t('lib.hlShareRedact.urlCredentials'),
+  'conn-string': t('lib.hlShareRedact.connString'),
+  'env-assignment': t('lib.hlShareRedact.envAssignment'),
+  'kv-secret': t('lib.hlShareRedact.kvSecret'),
+  'high-entropy': t('lib.hlShareRedact.highEntropy'),
 };
 
+/**
+ * Protocol value, not page copy: the same placeholder is written by the runtime's redactor
+ * (internal/share/redact.go) into stored snapshots, and NOT_PLACEHOLDER below must recognise it there,
+ * so it stays byte-identical in every page language.
+ */
 export const redactionPlaceholder = (rule: TRedactionRule) => `[скрыто: ${rule}]`;
 
 /** A value that an earlier pass already hid: rules that keep a key and hide its value leave it alone. */

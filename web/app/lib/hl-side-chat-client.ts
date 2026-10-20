@@ -6,6 +6,7 @@ import {
   type TSideChatErrorCode,
   type TSideChatEvent,
 } from '@/lib/hl-side-chat';
+import { t } from '@/lib/i18n';
 
 export type TSideChatBody = Omit<ISideChatRequest, 'model'> & { model?: string };
 
@@ -21,7 +22,7 @@ const refusal = async (response: Response): Promise<TSideChatEvent> => {
     const { error, code } = body as { error: string; code?: TSideChatErrorCode };
     return failure(error, code);
   }
-  return failure(`Сервер не ответил (${response.status})`);
+  return failure(t('lib.hlSideChatClient.serverError', { status: response.status }));
 };
 
 /**
@@ -44,7 +45,7 @@ export const streamSideChat = async (
       signal,
     });
   } catch {
-    if (!signal.aborted) onEvent(failure('Нет связи с сервером'));
+    if (!signal.aborted) onEvent(failure(t('lib.hlSideChatClient.offline')));
     return;
   }
   if (!response.ok || !response.body) {
@@ -63,6 +64,6 @@ export const streamSideChat = async (
       for (const event of parsed.events) onEvent(event);
     }
   } catch {
-    if (!signal.aborted) onEvent(failure('Связь прервалась до конца ответа'));
+    if (!signal.aborted) onEvent(failure(t('lib.hlSideChatClient.interrupted')));
   }
 };

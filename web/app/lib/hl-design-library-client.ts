@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { appFetch, scopedAppPath } from '@/lib/app-path';
 import { getDeviceId } from '@/lib/push-device';
 import type { ICheckReport } from '@/types/server/check';
@@ -33,7 +34,10 @@ const designRequest = async <T>(
       typeof body === 'object' && body !== null && 'error' in body && typeof body.error === 'string'
         ? body.error
         : '';
-    throw new DesignRequestError(error || `Сервис недоступен (${response.status})`, body);
+    throw new DesignRequestError(
+      error || t('lib.hlDesignLibraryClient.serviceUnavailable', { status: response.status }),
+      body,
+    );
   }
   return body as T;
 };
@@ -87,7 +91,7 @@ export const uploadDesignProjectWithProgress = (
     request.upload.onprogress = (event) => {
       if (event.lengthComputable && event.total > 0) onProgress(event.loaded / event.total);
     };
-    request.onerror = () => reject(new Error('Нет связи с сервером: архив не загрузился'));
+    request.onerror = () => reject(new Error(t('lib.hlDesignLibraryClient.uploadOffline')));
     request.onload = () => {
       let body: unknown = null;
       try {
@@ -100,7 +104,12 @@ export const uploadDesignProjectWithProgress = (
         typeof body === 'object' && body !== null && 'error' in body && typeof body.error === 'string'
           ? body.error
           : '';
-      reject(new DesignRequestError(error || `Сервис недоступен (${request.status})`, body));
+      reject(
+        new DesignRequestError(
+          error || t('lib.hlDesignLibraryClient.serviceUnavailable', { status: request.status }),
+          body,
+        ),
+      );
     };
     request.send(file);
   });
@@ -149,7 +158,7 @@ export const fetchBoardHistory = (
     { signal },
   );
 
-/** «Вернуть эту версию»: answers when the board is back as it was; the version it had is kept in the history. */
+/** "Restore this version": answers when the board is back as it was; the version it had is kept in the history. */
 export const restoreBoardVersion = (
   machineId: string | undefined,
   artifact: string,
@@ -170,7 +179,7 @@ export const fetchDesignCheck = (machineId: string | undefined, artifact: string
     { signal },
   );
 
-/** «Проверить»: every board opened as a desktop and a phone, with screenshots and console errors. */
+/** "Check": every board opened as a desktop and a phone, with screenshots and console errors. */
 export const startDesignCheck = (machineId: string | undefined, artifact: string) =>
   designRequest<{ report: ICheckReport }>(
     machineId,
@@ -178,7 +187,7 @@ export const startDesignCheck = (machineId: string | undefined, artifact: string
     jsonInit('POST', { artifact }),
   );
 
-/** «Продолжить в дизайн-диалоге»: a new agent conversation on the design, working the way Claude Design does; `prompt` is what it does first. */
+/** "Continue in a design conversation": a new agent conversation on the design, working the way Claude Design does; `prompt` is what it does first. */
 export const continueDesignDialog = (machineId: string | undefined, artifact: string, prompt?: string) =>
   designRequest<{ tabId: string }>(
     machineId,
@@ -186,7 +195,7 @@ export const continueDesignDialog = (machineId: string | undefined, artifact: st
     jsonInit('POST', { artifact, ...(prompt ? { prompt } : {}) }),
   );
 
-/** «Написать агенту»: the text goes into that agent's conversation with the design named; `blocks` pastes several lines (picked-element comments). */
+/** "Message the agent": the text goes into that agent's conversation with the design named; `blocks` pastes several lines (picked-element comments). */
 export const messageDesignAgent = (
   machineId: string | undefined,
   tabId: string,
@@ -200,7 +209,7 @@ export const messageDesignAgent = (
     jsonInit('POST', { tabId, artifact, text, ...(options.blocks ? { blocks: true } : {}) }),
   );
 
-/** «Новый проект»: the template copied to a project of its own and a conversation started in it with the brief. */
+/** "New project": the template copied to a project of its own and a conversation started in it with the brief. */
 export const createDesignProject = (
   machineId: string | undefined,
   request: { title: string; brief: string },
@@ -211,7 +220,7 @@ export const createDesignProject = (
     jsonInit('POST', request),
   );
 
-/** «Отправить на телефон»: a push to the person's other devices that opens the board alone in the window (TCK-2840, TCK-2963). */
+/** "Send to phone": a push to the person's other devices that opens the board alone in the window (TCK-2840, TCK-2963). */
 export const sendBoardToPhone = (
   machineId: string | undefined,
   request: { artifact: string; board: string; title?: string },

@@ -1,3 +1,4 @@
+import { locale, plural, t } from '@/lib/i18n';
 import {
   DEFAULT_SETTINGS,
   MAX_PATTERN,
@@ -115,43 +116,46 @@ export const conditionsChanged = (settings: IDevtoolsSettings): boolean =>
   settings.throttle.preset !== 'none' || settings.blocked.length > 0;
 
 export const THROTTLE_LABELS: Record<TThrottlePreset, string> = {
-  none: 'Без ограничений',
-  'fast-4g': 'Быстрый 4G',
-  'slow-4g': 'Медленный 4G',
+  none: t('lib.hlPreviewDevtoolsView.throttleNone'),
+  'fast-4g': t('lib.hlPreviewDevtoolsView.throttleFast4g'),
+  'slow-4g': t('lib.hlPreviewDevtoolsView.throttleSlow4g'),
   '3g': '3G',
-  offline: 'Офлайн',
-  custom: 'Свои',
+  offline: t('lib.hlPreviewDevtoolsView.throttleOffline'),
+  custom: t('lib.hlPreviewDevtoolsView.throttleCustom'),
 };
 
+/** The decimal separator of the page's language: `1,5` in Russian, `1.5` in English. */
 const decimal = (value: number, digits = 1): string =>
-  value.toFixed(digits).replace(/\.0+$/, '').replace('.', ',');
+  value.toFixed(digits).replace(/\.0+$/, '').replace('.', (1.5).toLocaleString(locale()).charAt(1));
 
 export const formatKbps = (kbps: number): string => {
-  if (kbps === 0) return 'без предела';
-  return kbps >= 1000 ? `${decimal(kbps / 1000)} Мбит/с` : `${kbps} кбит/с`;
+  if (kbps === 0) return t('lib.hlPreviewDevtoolsView.unlimited');
+  return kbps >= 1000
+    ? t('lib.hlPreviewDevtoolsView.mbps', { value: decimal(kbps / 1000) })
+    : t('lib.hlPreviewDevtoolsView.kbps', { value: kbps });
 };
 
-/** «165 мс · ↓ 9 Мбит/с · ↑ 1,5 Мбит/с». */
+/** "165 ms · ↓ 9 Mbit/s · ↑ 1.5 Mbit/s". */
 export const describeThrottle = (throttle: IThrottle): string => {
-  if (throttle.preset === 'offline') return 'Сеть недоступна';
-  if (throttle.preset === 'none') return 'Как у вашего соединения';
-  return `${throttle.latencyMs} мс · ↓ ${formatKbps(throttle.downKbps)} · ↑ ${formatKbps(throttle.upKbps)}`;
+  if (throttle.preset === 'offline') return t('lib.hlPreviewDevtoolsView.networkOffline');
+  if (throttle.preset === 'none') return t('lib.hlPreviewDevtoolsView.ownConnection');
+  return `${t('lib.hlPreviewDevtoolsView.ms', { value: throttle.latencyMs })} · ↓ ${formatKbps(throttle.downKbps)} · ↑ ${formatKbps(throttle.upKbps)}`;
 };
 
 export const throttlePresetOptions = (): IThrottle[] => Object.values(THROTTLE_PRESETS);
 
 export const formatBytes = (bytes: number | null): string => {
   if (bytes === null) return '—';
-  if (bytes < 1024) return `${bytes} Б`;
-  if (bytes < 1024 * 1024) return `${decimal(bytes / 1024)} КБ`;
-  return `${decimal(bytes / (1024 * 1024))} МБ`;
+  if (bytes < 1024) return t('lib.hlPreviewDevtoolsView.bytes', { value: bytes });
+  if (bytes < 1024 * 1024) return t('lib.hlPreviewDevtoolsView.kilobytes', { value: decimal(bytes / 1024) });
+  return t('lib.hlPreviewDevtoolsView.megabytes', { value: decimal(bytes / (1024 * 1024)) });
 };
 
 export const formatDuration = (ms: number | null): string => {
   if (ms === null) return '—';
-  if (ms < 1) return '<1 мс';
-  if (ms < 1000) return `${Math.round(ms)} мс`;
-  return `${decimal(ms / 1000, 2)} с`;
+  if (ms < 1) return t('lib.hlPreviewDevtoolsView.underOneMs');
+  if (ms < 1000) return t('lib.hlPreviewDevtoolsView.ms', { value: Math.round(ms) });
+  return t('lib.hlPreviewDevtoolsView.seconds', { value: decimal(ms / 1000, 2) });
 };
 
 const pad = (value: number, size = 2) => String(value).padStart(size, '0');
@@ -163,25 +167,25 @@ export const formatClock = (at: number): string => {
 };
 
 export const TYPE_LABELS: Record<TResourceType, string> = {
-  document: 'документ',
+  document: t('lib.hlPreviewDevtoolsView.typeDocument'),
   script: 'js',
   style: 'css',
-  image: 'картинка',
-  font: 'шрифт',
-  media: 'медиа',
+  image: t('lib.hlPreviewDevtoolsView.typeImage'),
+  font: t('lib.hlPreviewDevtoolsView.typeFont'),
+  media: t('lib.hlPreviewDevtoolsView.typeMedia'),
   fetch: 'fetch',
   xhr: 'xhr',
   beacon: 'beacon',
   websocket: 'ws',
   manifest: 'manifest',
-  other: 'другое',
+  other: t('lib.hlPreviewDevtoolsView.typeOther'),
 };
 
 /** What the status column says: the code, or why there is none. */
 export const statusLabel = (entry: INetworkEntry): string => {
-  if (entry.blocked) return 'блок';
+  if (entry.blocked) return t('lib.hlPreviewDevtoolsView.statusBlocked');
   if (entry.status !== null) return String(entry.status);
-  if (entry.error !== null) return 'сбой';
+  if (entry.error !== null) return t('lib.hlPreviewDevtoolsView.statusFailed');
   return '…';
 };
 
@@ -219,16 +223,16 @@ export const NETWORK_FILTER = {
 export type TNetworkFilter = (typeof NETWORK_FILTER)[keyof typeof NETWORK_FILTER];
 
 export const NETWORK_FILTER_LABELS: Record<TNetworkFilter, string> = {
-  all: 'Все',
+  all: t('lib.hlPreviewDevtoolsView.filterAll'),
   fetch: 'Fetch/XHR',
-  document: 'Документ',
+  document: t('lib.hlPreviewDevtoolsView.filterDocument'),
   script: 'JS',
   style: 'CSS',
-  image: 'Картинки',
-  font: 'Шрифты',
-  'third-party': 'Сторонние',
-  blocked: 'Заблокированные',
-  failed: 'Ошибки',
+  image: t('lib.hlPreviewDevtoolsView.filterImage'),
+  font: t('lib.hlPreviewDevtoolsView.filterFont'),
+  'third-party': t('lib.hlPreviewDevtoolsView.filterThirdParty'),
+  blocked: t('lib.hlPreviewDevtoolsView.filterBlocked'),
+  failed: t('lib.hlPreviewDevtoolsView.filterFailed'),
 };
 
 const byKind: Record<TNetworkFilter, (entry: INetworkEntry) => boolean> = {
@@ -384,7 +388,7 @@ export const groupByDomain = (entries: readonly INetworkEntry[]): IDomainRow[] =
   );
 };
 
-/** «Заблокировать адрес»: the address without its query, so the same call with other parameters is blocked too. */
+/** "Block address": the address without its query, so the same call with other parameters is blocked too. */
 export const addressPattern = (url: string): string => {
   let pattern = url;
   try {
@@ -396,7 +400,7 @@ export const addressPattern = (url: string): string => {
   return pattern.slice(0, MAX_PATTERN);
 };
 
-/** «Заблокировать домен»: every request to the host, and only to it. */
+/** "Block domain": every request to the host, and only to it. */
 export const domainPattern = (host: string): string => `*://${host}/*`.slice(0, MAX_PATTERN);
 
 /** Adds a pattern once; the runtime trims and dedupes again. */
@@ -408,11 +412,5 @@ export const withPattern = (blocked: readonly string[], pattern: string): string
 export const withoutPattern = (blocked: readonly string[], pattern: string): string[] =>
   blocked.filter((item) => item !== pattern);
 
-/** Requests counted in Russian: 1 запрос, 3 запроса, 5 запросов. */
-export const pluralRequests = (count: number): string => {
-  const ten = count % 10;
-  const hundred = count % 100;
-  if (ten === 1 && hundred !== 11) return `${count} запрос`;
-  if (ten >= 2 && ten <= 4 && (hundred < 12 || hundred > 14)) return `${count} запроса`;
-  return `${count} запросов`;
-};
+/** Requests counted in the page's language: "1 request", "5 requests". */
+export const pluralRequests = (count: number): string => plural(count, 'lib.hlPreviewDevtoolsView.requests');

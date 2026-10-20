@@ -1,5 +1,6 @@
 import { stripControlChars } from '@/lib/terminal-safe-text';
 import { MODEL_ID_RE } from '@/types/hl-launch';
+import { t } from '@/lib/i18n';
 
 export const MAX_QUESTION_CHARS = 4000;
 export const MAX_EXCERPT_CHARS = 2000;
@@ -48,10 +49,10 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const fail = (error: string): TSideChatParse => ({ ok: false, error });
 
 const parseExcerpt = (raw: unknown): ISideChatExcerpt | string => {
-  if (!isRecord(raw) || typeof raw.quote !== 'string') return 'Неверный фрагмент';
+  if (!isRecord(raw) || typeof raw.quote !== 'string') return t('lib.hlSideChat.badExcerpt');
   const quote = stripControlChars(raw.quote).trim();
-  if (!quote) return 'Фрагмент пустой';
-  if (quote.length > MAX_EXCERPT_CHARS) return `Фрагмент длиннее ${MAX_EXCERPT_CHARS} символов`;
+  if (!quote) return t('lib.hlSideChat.emptyExcerpt');
+  if (quote.length > MAX_EXCERPT_CHARS) return t('lib.hlSideChat.excerptTooLong', { max: MAX_EXCERPT_CHARS });
   const source = raw.source;
   if (source === undefined) return { quote, source: undefined };
   if (
@@ -59,7 +60,7 @@ const parseExcerpt = (raw: unknown): ISideChatExcerpt | string => {
     typeof source.entryId !== 'string' ||
     (source.role !== 'agent' && source.role !== 'user')
   )
-    return 'Неверный источник фрагмента';
+    return t('lib.hlSideChat.badExcerptSource');
   return { quote, source: { entryId: stripControlChars(source.entryId).slice(0, 200), role: source.role } };
 };
 
@@ -74,17 +75,18 @@ const parseTurn = (raw: unknown): ISideChatTurn | null => {
 
 /** A body from the browser, checked and cleaned. The session is not part of it: the server finds it from the tab. */
 export const parseSideChatRequest = (body: unknown): TSideChatParse => {
-  if (!isRecord(body)) return fail('Нужен JSON');
+  if (!isRecord(body)) return fail(t('lib.hlSideChat.needJson'));
   const { tabId, question: rawQuestion, excerpts: rawExcerpts, history: rawHistory, model } = body;
-  if (typeof tabId !== 'string' || !TAB_ID_RE.test(tabId)) return fail('Нужен tabId');
+  if (typeof tabId !== 'string' || !TAB_ID_RE.test(tabId)) return fail(t('lib.hlSideChat.needTabId'));
   const question = typeof rawQuestion === 'string' ? stripControlChars(rawQuestion).trim() : '';
-  if (!question) return fail('Вопрос пустой');
-  if (question.length > MAX_QUESTION_CHARS) return fail(`Вопрос длиннее ${MAX_QUESTION_CHARS} символов`);
+  if (!question) return fail(t('lib.hlSideChat.emptyQuestion'));
+  if (question.length > MAX_QUESTION_CHARS)
+    return fail(t('lib.hlSideChat.questionTooLong', { max: MAX_QUESTION_CHARS }));
   if (model !== undefined && (typeof model !== 'string' || !MODEL_ID_RE.test(model)))
-    return fail('Неизвестная модель');
+    return fail(t('lib.hlSideChat.unknownModel'));
 
   if (rawExcerpts !== undefined && (!Array.isArray(rawExcerpts) || rawExcerpts.length > MAX_EXCERPTS))
-    return fail(`Не больше ${MAX_EXCERPTS} фрагментов`);
+    return fail(t('lib.hlSideChat.tooManyExcerpts', { max: MAX_EXCERPTS }));
   const excerpts: ISideChatExcerpt[] = [];
   for (const raw of rawExcerpts ?? []) {
     const excerpt = parseExcerpt(raw);
@@ -92,11 +94,11 @@ export const parseSideChatRequest = (body: unknown): TSideChatParse => {
     excerpts.push(excerpt);
   }
 
-  if (rawHistory !== undefined && !Array.isArray(rawHistory)) return fail('Неверная история');
+  if (rawHistory !== undefined && !Array.isArray(rawHistory)) return fail(t('lib.hlSideChat.badHistory'));
   const history: ISideChatTurn[] = [];
   for (const raw of (rawHistory ?? []).slice(-MAX_HISTORY_TURNS)) {
     const turn = parseTurn(raw);
-    if (!turn) return fail('Неверная история');
+    if (!turn) return fail(t('lib.hlSideChat.badHistory'));
     history.push(turn);
   }
 

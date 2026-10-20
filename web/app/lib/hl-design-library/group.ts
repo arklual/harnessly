@@ -1,9 +1,10 @@
+import { t } from '@/lib/i18n';
 import { stripControlChars } from '@/lib/terminal-safe-text';
 import type { TCliState } from '@/types/timeline';
 import type { ILibraryArtifact, ILibraryBoard } from '@/lib/hl-design-library/types';
 
 /**
- * TCK-2815. How the «Claude Design» tab lays the library out for one conversation: what its own agent works on,
+ * TCK-2815. How the "Claude Design" tab lays the library out for one conversation: what its own agent works on,
  * what other agents work on, and the rest. Pure, shared by the tab, the overview island and the tests.
  */
 export interface IArtifactGroups {
@@ -22,21 +23,22 @@ export const groupArtifacts = (artifacts: readonly ILibraryArtifact[]): IArtifac
   return groups;
 };
 
-/** States in which the agent reads its conversation: «Написать» is offered only then. */
+/** States in which the agent reads its conversation: "Message" is offered only then. */
 export const isAgentRunning = (state: TCliState): boolean =>
   state !== 'inactive' && state !== 'cancelled' && state !== 'unknown';
 
 export const AGENT_STATE_LABEL: Record<TCliState, string> = {
-  busy: 'работает',
-  'needs-input': 'ждёт ответа',
-  'ready-for-review': 'закончил',
-  idle: 'свободен',
-  inactive: 'не запущен',
-  cancelled: 'остановлен',
-  unknown: 'нет данных',
+  busy: t('lib.designLibraryGroup.stateBusy'),
+  'needs-input': t('lib.designLibraryGroup.stateNeedsInput'),
+  'ready-for-review': t('lib.designLibraryGroup.stateReadyForReview'),
+  idle: t('lib.designLibraryGroup.stateIdle'),
+  inactive: t('lib.designLibraryGroup.stateInactive'),
+  cancelled: t('lib.designLibraryGroup.stateCancelled'),
+  unknown: t('lib.designLibraryGroup.stateUnknown'),
 };
 
-/** The board a card opens first: the overview board when the project has one, else the first. */
+/** The board a card opens first: the overview board when the project has one, else the first. The pattern matches
+ * overview board titles as Claude Design projects name them (English or Russian): data, not interface text. */
 export const mainBoard = (artifact: ILibraryArtifact): ILibraryBoard | null =>
   artifact.boards.find(
     (board) => /^(все страницы|main|главная)$/i.test(board.title) || board.path === 'Main.dc.html',
@@ -61,7 +63,11 @@ export const buildAgentMessage = (
   artifact: Pick<ILibraryArtifact, 'title' | 'projectPath'>,
   text: string,
 ): string =>
-  `По макету «${flatten(artifact.title)}» (файлы: ${flatten(artifact.projectPath)}): ${flatten(text)}`;
+  t('lib.designLibraryGroup.agentMessage', {
+    title: flatten(artifact.title),
+    files: flatten(artifact.projectPath),
+    text: flatten(text),
+  });
 
 const MAX_BLOCK_LINES = 400;
 
@@ -74,4 +80,4 @@ export const buildAgentBlockMessage = (
   artifact: Pick<ILibraryArtifact, 'title' | 'projectPath'>,
   blocks: string,
 ): string =>
-  `По макету «${flatten(artifact.title)}» (файлы: ${flatten(artifact.projectPath)}):\n${stripControlChars(blocks).trim().split('\n').slice(0, MAX_BLOCK_LINES).join('\n')}`;
+  `${t('lib.designLibraryGroup.agentBlockHead', { title: flatten(artifact.title), files: flatten(artifact.projectPath) })}\n${stripControlChars(blocks).trim().split('\n').slice(0, MAX_BLOCK_LINES).join('\n')}`;

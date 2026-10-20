@@ -1,4 +1,4 @@
-/** Voice input preferences (TCK-2313): Settings → «Голосовой ввод» and the composer's mic dropdown share these. */
+/** Voice input preferences (TCK-2313): Settings → «Voice input» and the composer's mic dropdown share these. */
 
 import { isAssignableVoiceKey } from '@/lib/voice-key';
 

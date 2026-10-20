@@ -1,3 +1,5 @@
+import { t } from '@/lib/i18n';
+
 const READ_TIMEOUT_MS = 20_000;
 const MUTATION_TIMEOUT_MS = 120_000;
 
@@ -22,8 +24,8 @@ export const jsonRequest = async <T>(url: string, init?: RequestInit): Promise<T
       controller.abort(
         new Error(
           isRead
-            ? 'Превышено время ожидания сервиса. Попробуем снова.'
-            : 'Сервис не подтвердил результат. Проверьте список перед повторной отправкой.',
+            ? t('lib.conversationLoading.readTimeout')
+            : t('lib.conversationLoading.mutationUnconfirmed'),
         ),
       ),
     isRead ? READ_TIMEOUT_MS : MUTATION_TIMEOUT_MS,
@@ -42,7 +44,9 @@ export const jsonRequest = async <T>(url: string, init?: RequestInit): Promise<T
         if (!response.ok) {
           const body = await response.json().catch(() => ({}));
           throw new HttpStatusError(
-            body.error || body.detail || `Сервис недоступен (${response.status})`,
+            body.error ||
+              body.detail ||
+              t('lib.conversationLoading.unavailable', { status: response.status }),
             response.status,
           );
         }

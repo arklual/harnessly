@@ -27,7 +27,7 @@ export type TBridgeMessage =
   | { type: 'tk:pick'; on: boolean }
   /** The offer page of a cross-origin redirect asks to open that site. Only a proposal: the person confirms. */
   | { type: 'tk:open'; url: string }
-  /** TCK-2964. The page is a stand's sign-in wall, answered by the runtime (not a bridge): the island offers «Войти». */
+  /** TCK-2964. The page is a stand's sign-in wall, answered by the runtime (not a bridge): the island offers «Sign in». */
   | { type: 'tk:sign-in' }
   | ({ type: 'tk:picked' } & IPickedElement)
   /** TCK-2708. What the bridge did with a fill: a result and a reason, never a value. */

@@ -7,6 +7,7 @@ import {
   type TConversationRef,
 } from '@/lib/hl-conversations';
 import { LIBRARY_LIMITS, isLibraryId } from '@/lib/hl-design-library/types';
+import { t } from '@/lib/i18n';
 
 export const CENTRE_VIEW = { stats: 'stats', efficiency: 'efficiency', design: 'design' } as const;
 export type TCentreView = (typeof CENTRE_VIEW)[keyof typeof CENTRE_VIEW];
@@ -213,7 +214,7 @@ export const findConversationByRef = (
 export const placeholderChat = (id: string): Conversation => ({
   key: chatConversationKey(id),
   id,
-  title: 'Диалог',
+  title: t('lib.hlConversationUrl.placeholderTitle'),
   updatedAt: 0,
   provider: 'chat',
   kind: 'chat',

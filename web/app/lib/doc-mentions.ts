@@ -76,7 +76,7 @@ export const applyMention = (
 /** The text of the composer to the stored body: each `@Name` that was picked from the list becomes markup. */
 export const encodeMentions = (text: string, picked: IMentionedPerson[]): string => {
   let body = text;
-  // Longest names first, so «@Анна Петрова» is not eaten by «@Анна».
+  // Longest names first, so «@Anna Petrova» is not eaten by «@Anna».
   for (const person of [...picked].sort((a, b) => b.name.length - a.name.length)) {
     const token = `@${person.name}`;
     const re = new RegExp(`(^|\\s)${token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|[\\s.,;:!?)])`, 'g');

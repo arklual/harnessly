@@ -1,5 +1,6 @@
 import type { ICommandItem, TCommandSource, TCommandTrigger } from '@/lib/hl-command-catalog/types';
 import type { TAgentProvider } from '@/types/hl-launch';
+import { t } from '@/lib/i18n';
 
 /**
  * TCK-2180 §3.3. Which command the composer text is asking for, and the ranked list for it.
@@ -89,7 +90,7 @@ export const matchTier = (item: ICommandItem, query: string): number | null => {
 
 export interface IRankOptions {
   trigger: TCommandTrigger;
-  /** «Все команды»: terminal-only commands are listed too. An exact name always is. */
+  /** «All commands»: terminal-only commands are listed too. An exact name always is. */
   showHidden?: boolean;
   /** The welcome composer lists only what may start a conversation (and the model and effort chips). */
   welcome?: boolean;
@@ -98,9 +99,9 @@ export interface IRankOptions {
 
 export interface IRankedCommands {
   items: ICommandItem[];
-  /** Matches beyond the limit: «ещё N — уточните запрос». */
+  /** Matches beyond the limit: «N more: refine the query». */
   more: number;
-  /** Hidden terminal-only matches, for the «Все команды» switch. */
+  /** Hidden terminal-only matches, for the «All commands» switch. */
   hiddenMatches: number;
 }
 
@@ -144,11 +145,12 @@ export const rankCommands = (
 
 /** Execution badge (§3.3) shown next to the source; null for a plain command. */
 export const executionBadge = (item: ICommandItem): string | null => {
-  if (item.execution === 'model' || item.execution === 'effort') return '↗ выбор в вебе';
-  if (item.execution === 'menu') return '☰ меню в вебе';
-  if (item.execution === 'terminal') return '⌂ в терминале';
-  if (item.execution === 'restart') return '⟳ перезапустит диалог';
-  if (item.execution === 'confirm') return '! спросит подтверждение';
-  if (item.execution === 'blocked') return '⊘ недоступна в вебе';
+  if (item.execution === 'model' || item.execution === 'effort')
+    return t('lib.hlCommandFilter.badgeWebPicker');
+  if (item.execution === 'menu') return t('lib.hlCommandFilter.badgeWebMenu');
+  if (item.execution === 'terminal') return t('lib.hlCommandFilter.badgeTerminal');
+  if (item.execution === 'restart') return t('lib.hlCommandFilter.badgeRestart');
+  if (item.execution === 'confirm') return t('lib.hlCommandFilter.badgeConfirm');
+  if (item.execution === 'blocked') return t('lib.hlCommandFilter.badgeBlocked');
   return null;
 };

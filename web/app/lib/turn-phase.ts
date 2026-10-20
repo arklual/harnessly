@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import type { TCliState } from '@/types/timeline';
 
 export type TTurnPhase =
@@ -45,11 +46,11 @@ export const deriveTurnPhase = (input: ITurnPhaseInput): ITurnStatus => {
     input;
   if (cliState === 'needs-input') return status('awaiting-input');
   if (compactingSince != null && now - compactingSince < COMPACTING_MAX_MS)
-    return status('compacting', 'Сжимаю контекст…');
+    return status('compacting', t('lib.turnPhase.compacting'));
   if (launchingSince) return status('launching', action);
   if (cliState === 'unknown') {
     if (unknownSince == null || now - unknownSince < UNKNOWN_GRACE_MS)
-      return status('checking', 'Сверяю состояние…');
+      return status('checking', t('lib.turnPhase.checking'));
     return status('settled');
   }
   if (cliState === 'busy') {
@@ -91,7 +92,7 @@ export interface ISettleWait {
 
 /**
  * TCK-3001. The Stop hook lands a few hundred milliseconds before Claude Code writes the reply into the transcript,
- * so a turn dropped «Думает…» and showed «worked N s» with no reply for a moment. A turn that was live keeps its live
+ * so a turn dropped "Thinking…" and showed «worked N s» with no reply for a moment. A turn that was live keeps its live
  * line until a new entry arrives or the wait runs out; a turn that was not live settles at once.
  */
 export const settleDecision = ({
