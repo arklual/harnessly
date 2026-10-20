@@ -1,0 +1,109 @@
+import { artifactsHost, isTrackerHost } from '@/lib/site';
+import { isGitlabHost, type TGitlabHost } from '@/lib/gitlab-hosts';
+import { docSlugOf, isDocReaderUrl } from '@/lib/hl-doc-path';
+export interface IIssueMeta {
+  kind: 'issue';
+  key: string;
+  title: string;
+  state: string | null;
+  resolved: boolean;
+  assignee: { name: string; avatar: string | null } | null;
+  /** Epic, Idea, Feature, Bug… */
+  type?: string | null;
+  /** The epic (or idea) this issue is a subtask of. */
+  parent?: { key: string; title: string } | null;
+}
+
+export type TMrState = 'opened' | 'merged' | 'closed' | 'locked';
+
+export interface IMrMeta {
+  kind: 'mr';
+  iid: number;
+  title: string;
+  state: TMrState;
+  project: string;
+  draft: boolean;
+}
+
+export interface IArtifactMeta {
+  kind: 'artifact';
+  title: string;
+  description: string | null;
+}
+
+export type TLinkMeta = IIssueMeta | IMrMeta | IArtifactMeta;
+
+export type TIssueTone = 'done' | 'progress' | 'review' | 'open';
+
+const REVIEW_STATES = /test|review|verif|провер|ревью|тест/i;
+const PROGRESS_STATES = /progress|work|develop|работ/i;
+
+export const issueTone = (state: string | null, resolved: boolean): TIssueTone => {
+  if (resolved) return 'done';
+  if (!state) return 'open';
+  if (REVIEW_STATES.test(state)) return 'review';
+  if (PROGRESS_STATES.test(state)) return 'progress';
+  return 'open';
+};
+
+export const MR_STATE_LABEL: Record<TMrState, string> = {
+  opened: 'открыт',
+  merged: 'влит',
+  closed: 'закрыт',
+  locked: 'закрыт',
+};
+
+export const ISSUE_TONE_LABEL: Record<TIssueTone, string> = {
+  done: 'решена',
+  progress: 'в работе',
+  review: 'на проверке',
+  open: 'открыта',
+};
+
+const ARTIFACT_URL = /^\/(?:a|b)\/(?!api\/?$)[\w-]{1,160}\/?$/;
+const ISSUE_URL = /^\/(?:youtrack\/)?issue\/([A-Z][A-Z0-9]{0,15}-\d{1,7})(?:\/[^?#]*)?$/;
+const MR_URL = /^\/((?:[\w.-]{1,100}\/){1,6}[\w.-]{1,100})\/-\/merge_requests\/(\d{1,9})(?:\/[\w-]*)?$/;
+
+export type TLinkTarget =
+  | { kind: 'issue'; key: string }
+  | { kind: 'mr'; host: TGitlabHost; project: string; iid: number }
+  | { kind: 'artifact'; url: string };
+
+/** Strict allowlist of URLs the server may fetch metadata for; everything else is rejected. */
+export const parseLinkTarget = (raw: string): TLinkTarget | null => {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
+  if (isTrackerHost(url.hostname)) {
+    const key = url.pathname.match(ISSUE_URL)?.[1];
+    return key ? { kind: 'issue', key } : null;
+  }
+  if (isGitlabHost(url.hostname)) {
+    const mr = url.pathname.match(MR_URL);
+    if (!mr || mr[1].split('/').some((part) => part === '..' || part === '.')) return null;
+    return { kind: 'mr', host: url.hostname, project: mr[1], iid: Number(mr[2]) };
+  }
+  // The reader's address on the platform names the same document as its portal address; a board read this way has
+  // no page under /a/ and simply gets no title.
+  const docs = artifactsHost();
+  if (docs && isDocReaderUrl(url.href))
+    return { kind: 'artifact', url: `https://${docs}/a/${docSlugOf(url.href)}` };
+  if (docs && url.hostname === docs && ARTIFACT_URL.test(url.pathname)) {
+    const k = url.searchParams.get('k');
+    if (k !== null && !/^[\w-]{1,64}$/.test(k)) return null;
+    return { kind: 'artifact', url: `https://${docs}${url.pathname}${k ? `?k=${k}` : ''}` };
+  }
+  return null;
+};
+
+/** Cache key that ignores fragments and irrelevant query parameters. */
+export const linkTargetKey = (target: TLinkTarget) =>
+  target.kind === 'issue'
+    ? `issue:${target.key}`
+    : target.kind === 'mr'
+      ? `mr:${target.host}/${target.project}!${target.iid}`
+      : `artifact:${target.url}`;

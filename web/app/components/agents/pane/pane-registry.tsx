@@ -1,0 +1,93 @@
+import type { ComponentType } from 'react';
+import {
+  AppWindow,
+  Bot,
+  FileCode2,
+  Gauge,
+  GitCompareArrows,
+  GitMerge,
+  HardDrive,
+  Images,
+  ClipboardList,
+  KeyRound,
+  LayoutList,
+  LayoutTemplate,
+  ListChecks,
+  MessageCirclePlus,
+  MessagesSquare,
+  Plus,
+  Sparkles,
+  SquareTerminal,
+} from 'lucide-react';
+import type { TPaneTabKind } from '@/lib/hl-pane-tabs';
+
+export { openPaneTab } from '@/lib/hl-pane-store';
+
+interface IPaneKindSpec {
+  title: string;
+  icon: ComponentType<{ className?: string }>;
+  /** Needs a conversation with a session on a machine: a plain chat has no terminal, no dev servers, no diff. */
+  agentOnly: boolean;
+}
+
+export const PANE_KINDS: Record<TPaneTabKind, IPaneKindSpec> = {
+  overview: { title: 'Обзор', icon: LayoutList, agentOnly: false },
+  tools: { title: 'Новая вкладка', icon: Plus, agentOnly: false },
+  browser: { title: 'Браузер', icon: AppWindow, agentOnly: true },
+  terminal: { title: 'Терминал', icon: SquareTerminal, agentOnly: true },
+  'side-chat': { title: 'Боковой чат', icon: MessageCirclePlus, agentOnly: false },
+  files: { title: 'Файлы', icon: FileCode2, agentOnly: true },
+  disk: { title: 'Диск', icon: HardDrive, agentOnly: true },
+  changes: { title: 'Изменения', icon: GitCompareArrows, agentOnly: true },
+  artifacts: { title: 'Артефакты', icon: Sparkles, agentOnly: false },
+  gitlab: { title: 'GitLab', icon: GitMerge, agentOnly: true },
+  subagents: { title: 'Субагенты', icon: Bot, agentOnly: true },
+  plan: { title: 'План', icon: ListChecks, agentOnly: false },
+  peers: { title: 'Переписка', icon: MessagesSquare, agentOnly: true },
+  economics: { title: 'Экономика', icon: Gauge, agentOnly: false },
+  design: { title: 'Claude Design', icon: LayoutTemplate, agentOnly: true },
+  gallery: { title: 'Галерея', icon: Images, agentOnly: false },
+  task: { title: 'Задача', icon: ClipboardList, agentOnly: false },
+  vault: { title: 'Сейф', icon: KeyRound, agentOnly: false },
+};
+
+/** The «Инструменты» page in this order: Codex's own tools first, then ours. */
+export const TOOL_ORDER: readonly TPaneTabKind[] = [
+  'side-chat',
+  'terminal',
+  'browser',
+  'files',
+  'disk',
+  'changes',
+  'artifacts',
+  'gitlab',
+  'subagents',
+  'plan',
+  'peers',
+  'economics',
+  'design',
+  'gallery',
+  'vault',
+];
+
+/** `aria-keyshortcuts` of the tools with a chord: both spellings, the page cannot know which keyboard is used. */
+export const PANE_ARIA_SHORTCUTS: Partial<Record<TPaneTabKind, string>> = {
+  'side-chat': 'Alt+Meta+S Control+Alt+S',
+  terminal: 'Control+`',
+};
+
+/** `userAgentData` where the browser has it (Chromium), `platform` elsewhere (Safari, Firefox). */
+const isMacPlatform = (): boolean => {
+  if (typeof navigator === 'undefined') return false;
+  const platform =
+    (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform ||
+    navigator.platform;
+  return /mac|iphone|ipad/i.test(platform);
+};
+
+/** The chord as the person types it here: ⌥⌘S on a Mac, Ctrl+Alt+S elsewhere (see `paneShortcutFromEvent`). */
+export const paneShortcutLabel = (kind: TPaneTabKind): string | null => {
+  if (kind === 'side-chat') return isMacPlatform() ? '⌥⌘S' : 'Ctrl+Alt+S';
+  if (kind === 'terminal') return isMacPlatform() ? '⌃`' : 'Ctrl+`';
+  return null;
+};
