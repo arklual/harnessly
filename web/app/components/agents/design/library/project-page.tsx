@@ -17,6 +17,7 @@ import { boardClaimCaption, claimOfBoard } from '@/lib/hl-design-library/home-mo
 import { libraryThumbPath, type ILibraryBoard } from '@/lib/hl-design-library/types';
 import { OPEN_MODE, chooseOpenMode, readDeviceEnv } from '@/lib/hl-design-link';
 import { openConversation } from '@/lib/hl-open-conversation';
+import { t } from '@/lib/i18n';
 
 interface IProjectPageProps {
   project: ILibraryProject;
@@ -37,7 +38,7 @@ export const ProjectPage = ({ project, onBack, onOpenBoard }: IProjectPageProps)
       {
         kind: TW_MENU_KIND.action,
         id: 'share',
-        label: 'Поделиться ссылкой',
+        label: t('design.projectPage.share'),
         icon: <Share2 />,
         onSelect: () => void share(location, board.title),
       },
@@ -46,7 +47,7 @@ export const ProjectPage = ({ project, onBack, onOpenBoard }: IProjectPageProps)
             {
               kind: TW_MENU_KIND.action,
               id: 'tab',
-              label: 'Открыть в новой вкладке',
+              label: t('design.projectPage.openNewTab'),
               icon: <ExternalLink />,
               onSelect: () => openFull(location),
             },
@@ -62,7 +63,7 @@ export const ProjectPage = ({ project, onBack, onOpenBoard }: IProjectPageProps)
       const { tabId } = await continueDesignDialog(project.machineId, project.id);
       openConversation(tabId);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Не удалось начать диалог');
+      setError(failure instanceof Error ? failure.message : t('design.projectPage.chatFailed'));
     } finally {
       setOpening(false);
     }
@@ -88,7 +89,7 @@ export const ProjectPage = ({ project, onBack, onOpenBoard }: IProjectPageProps)
             pending={opening}
             onClick={() => void openChat()}
           >
-            Открыть в чате
+            {t('design.projectPage.openInChat')}
           </TwButton>
         </div>
       </header>
@@ -96,13 +97,11 @@ export const ProjectPage = ({ project, onBack, onOpenBoard }: IProjectPageProps)
       {error && <Note error>{error}</Note>}
       {project.boards.length === 0 ? (
         <div className="tw-dhome-empty">
-          <strong>В проекте пока нет досок</strong>
-          <p>
-            Откройте проект в чате и попросите агента нарисовать их: каждая новая доска появится здесь сама.
-          </p>
+          <strong>{t('design.projectPage.noBoards')}</strong>
+          <p>{t('design.projectPage.noBoardsHint')}</p>
         </div>
       ) : (
-        <GalleryGrid label="Доски">
+        <GalleryGrid label={t('design.projectPage.boards')}>
           {project.boards.map((board) => (
             <li key={board.path}>
               <GalleryCard

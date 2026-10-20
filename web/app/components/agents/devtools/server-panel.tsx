@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import type { IServerLog } from '@/lib/hl-preview/devtools/types';
 import { useServerLog } from '@/hooks/use-preview-devtools';
 import { useStickToBottom } from '@/components/agents/devtools/use-stick-to-bottom';
+import { t } from '@/lib/i18n';
 
 const sourceText = (source: NonNullable<IServerLog['source']>): string =>
   source.kind === 'tmux'
@@ -9,8 +10,8 @@ const sourceText = (source: NonNullable<IServerLog['source']>): string =>
     : `${source.path} · ${source.command}`;
 
 const emptyText = (filtered: boolean, all: boolean): string => {
-  if (filtered) return 'Под фильтр ничего не подходит.';
-  return all ? 'Сервер пока ничего не вывел.' : 'Ошибок и предупреждений в выводе нет.';
+  if (filtered) return t('devtools.serverPanel.noMatch');
+  return all ? t('devtools.serverPanel.nothingYet') : t('devtools.serverPanel.noProblems');
 };
 
 interface IServerPanelProps {
@@ -37,10 +38,10 @@ export const ServerPanel = ({ slot, machineId, query, search }: IServerPanelProp
           aria-pressed={!all}
           onClick={() => setAll(false)}
         >
-          Проблемы
+          {t('devtools.serverPanel.problems')}
         </button>
         <button type="button" className="tw-devtools-filter" aria-pressed={all} onClick={() => setAll(true)}>
-          Показать весь вывод
+          {t('devtools.serverPanel.showAll')}
         </button>
         {search}
       </div>
@@ -55,15 +56,15 @@ export const ServerPanel = ({ slot, machineId, query, search }: IServerPanelProp
             {error}
           </p>
         )}
-        {!error && log === null && <p className="tw-devtools-empty">Читаю вывод dev-сервера…</p>}
+        {!error && log === null && <p className="tw-devtools-empty">{t('devtools.serverPanel.reading')}</p>}
         {!error && log && !log.source && (
-          <p className="tw-devtools-empty">{log.reason ?? 'Не нашёл, куда пишет dev-сервер.'}</p>
+          <p className="tw-devtools-empty">{log.reason ?? t('devtools.serverPanel.notFound')}</p>
         )}
         {!error && log?.source && lines.length === 0 && (
           <p className="tw-devtools-empty">{emptyText(needle !== '', all)}</p>
         )}
         {lines.length > 0 && (
-          <pre className="tw-devtools-terminal" aria-label="Вывод dev-сервера">
+          <pre className="tw-devtools-terminal" aria-label={t('devtools.serverPanel.output')}>
             {lines.map((line, index) => (
               <span key={index} className="tw-devtools-terminal-line" data-level={line.level}>
                 {line.text}

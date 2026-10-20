@@ -1,5 +1,6 @@
 import type { IEffDay, IEffMarker, TEffMarkerKind } from '@/types/efficiency';
 import { compact, decimal, minutes, money, pct } from '@/components/agents/efficiency/format';
+import { t } from '@/lib/i18n';
 
 export const BASE_DAYS = 14;
 export const EFFECT_DAYS = 7;
@@ -23,26 +24,26 @@ export interface IMetric {
 export const METRICS: IMetric[] = [
   {
     key: 'avgCtx',
-    name: 'Контекст на вызов',
-    hint: 'Сколько контекста в среднем перечитывает один вызов модели.',
+    name: t('efficiency.monitorMath.avgCtxName'),
+    hint: t('efficiency.monitorMath.avgCtxHint'),
     better: 'down',
     format: compact,
     kind: 'line',
-    line: { value: 250_000, label: 'порог 250K' },
+    line: { value: 250_000, label: t('efficiency.monitorMath.avgCtxLine') },
   },
   {
     key: 'firstCtxP50',
-    name: 'Старт сессии',
-    hint: 'Медианный размер контекста на первом вызове сессии: сколько стоит один «пустой» старт.',
+    name: t('efficiency.monitorMath.firstCtxP50Name'),
+    hint: t('efficiency.monitorMath.firstCtxP50Hint'),
     better: 'down',
     format: compact,
     kind: 'line',
-    line: { value: 40_000, label: 'цель 40K' },
+    line: { value: 40_000, label: t('efficiency.monitorMath.firstCtxP50Line') },
   },
   {
     key: 'carryShare',
-    name: 'Перечитано из ответов',
-    hint: 'Доля входа модели, которую занимают перечитанные ответы инструментов (Г26).',
+    name: t('efficiency.monitorMath.carryShareName'),
+    hint: t('efficiency.monitorMath.carryShareHint'),
     better: 'down',
     format: (v) => pct(v),
     kind: 'line',
@@ -50,18 +51,18 @@ export const METRICS: IMetric[] = [
   },
   {
     key: 'toolErrorRate',
-    name: 'Ошибки инструментов',
-    hint: 'Доля вызовов инструментов, которые сломались. Отказы стражей, блокировки Claude Code и красные тесты сюда не входят, они ниже отдельными строками.',
+    name: t('efficiency.monitorMath.toolErrorRateName'),
+    hint: t('efficiency.monitorMath.toolErrorRateHint'),
     better: 'down',
     format: (v) => pct(v, 1),
     kind: 'line',
     share: true,
-    line: { value: 0.02, label: 'цель 2%' },
+    line: { value: 0.02, label: t('efficiency.monitorMath.toolErrorRateLine') },
   },
   {
     key: 'guardStopRate',
-    name: 'Отказы стражей',
-    hint: 'Доля вызовов, которые остановил хук харнеса или сам Claude Code: коммит без номера задачи, убийство процессов по шаблону, psql в проде без пределов, sleep перед командой.',
+    name: t('efficiency.monitorMath.guardStopRateName'),
+    hint: t('efficiency.monitorMath.guardStopRateHint'),
     better: 'down',
     format: (v) => pct(v, 1),
     kind: 'line',
@@ -69,8 +70,8 @@ export const METRICS: IMetric[] = [
   },
   {
     key: 'redGateRate',
-    name: 'Красные тесты и линт',
-    hint: 'Доля вызовов, где тесты, линт или сборка честно упали на правке. Растёт, когда агент видит настоящий код возврата.',
+    name: t('efficiency.monitorMath.redGateRateName'),
+    hint: t('efficiency.monitorMath.redGateRateHint'),
     better: 'down',
     format: (v) => pct(v, 1),
     kind: 'line',
@@ -78,18 +79,18 @@ export const METRICS: IMetric[] = [
   },
   {
     key: 'subagentSonnetShare',
-    name: 'Sonnet у субагентов',
-    hint: 'Доля вызовов субагентов, сделанных на Sonnet.',
+    name: t('efficiency.monitorMath.subagentSonnetShareName'),
+    hint: t('efficiency.monitorMath.subagentSonnetShareHint'),
     better: 'up',
     format: (v) => pct(v),
     kind: 'line',
     share: true,
-    line: { value: 0.8, label: 'цель 80%' },
+    line: { value: 0.8, label: t('efficiency.monitorMath.subagentSonnetShareLine') },
   },
   {
     key: 'gateVisibleShare',
-    name: 'Код возврата виден',
-    hint: 'Доля прогонов тестов, линта и сборки, где агент видит их код возврата, а не код пайпа (Г29).',
+    name: t('efficiency.monitorMath.gateVisibleShareName'),
+    hint: t('efficiency.monitorMath.gateVisibleShareHint'),
     better: 'up',
     format: (v) => pct(v),
     kind: 'line',
@@ -97,24 +98,24 @@ export const METRICS: IMetric[] = [
   },
   {
     key: 'humanReplyP90Min',
-    name: 'Ответ человека, p90',
-    hint: 'За сколько минут человек отвечает агенту в 9 случаях из 10.',
+    name: t('efficiency.monitorMath.humanReplyP90MinName'),
+    hint: t('efficiency.monitorMath.humanReplyP90MinHint'),
     better: 'down',
     format: minutes,
     kind: 'line',
   },
   {
     key: 'ciPollsPerMr',
-    name: 'Опросов CI на MR',
-    hint: 'Сколько раз агент спрашивает статус CI на один merge request.',
+    name: t('efficiency.monitorMath.ciPollsPerMrName'),
+    hint: t('efficiency.monitorMath.ciPollsPerMrHint'),
     better: 'down',
     format: (v) => decimal(v),
     kind: 'line',
   },
   {
     key: 'costUsd',
-    name: 'Стоимость за день',
-    hint: 'Токены по публичным ценам API: мера нагрузки, а не счёт.',
+    name: t('efficiency.monitorMath.costUsdName'),
+    hint: t('efficiency.monitorMath.costUsdHint'),
     better: 'down',
     format: money,
     kind: 'bar',
@@ -122,12 +123,12 @@ export const METRICS: IMetric[] = [
 ];
 
 export const MARKER_LABEL: Record<TEffMarkerKind, string> = {
-  model: 'модель',
+  model: t('efficiency.monitorMath.markerModel'),
   claude: 'Claude Code',
-  plugins: 'плагины',
-  memory: 'память',
-  rule: 'правило',
-  eval: 'прогон',
+  plugins: t('efficiency.monitorMath.markerPlugins'),
+  memory: t('efficiency.monitorMath.markerMemory'),
+  rule: t('efficiency.monitorMath.markerRule'),
+  eval: t('efficiency.monitorMath.markerEval'),
 };
 
 /** When several changes land on one day the lane shows the one that most likely moved the numbers. */
@@ -207,7 +208,7 @@ export interface IEffect {
   verdict: TVerdict;
 }
 
-/** «Что сдвинулось»: median of the week before against the week after. A shift inside 1.5× the A/A spread is noise. */
+/** "What moved": median of the week before against the week after. A shift inside 1.5× the A/A spread is noise. */
 export const judge = (
   metric: IMetric,
   before: (number | null)[],
@@ -230,17 +231,21 @@ export const effectAt = (metric: IMetric, days: IEffDay[], index: number): IEffe
 };
 
 export const VERDICT_LABEL: Record<TVerdict, string> = {
-  good: 'лучше',
-  bad: 'хуже',
-  flat: 'в пределах шума',
-  wait: 'мало данных',
+  good: t('efficiency.monitorMath.verdictGood'),
+  bad: t('efficiency.monitorMath.verdictBad'),
+  flat: t('efficiency.monitorMath.verdictFlat'),
+  wait: t('efficiency.monitorMath.verdictWait'),
 };
 
-/** «+89 п.п.» for shares, «−21%» for the rest. */
+/** +89 pp for shares, −21% for the rest. */
 export const deltaText = (metric: IMetric, before: number | null, after: number | null): string => {
   if (before === null || after === null) return '—';
   const sign = (v: number) => (v >= 0 ? '+' : '−');
-  if (metric.share) return `${sign(after - before)}${Math.abs(Math.round((after - before) * 100))} п.п.`;
+  if (metric.share)
+    return t('efficiency.monitorMath.points', {
+      sign: sign(after - before),
+      value: Math.abs(Math.round((after - before) * 100)),
+    });
   if (before === 0) return after === 0 ? '0' : `+${decimal(after)}`;
   return `${sign(after - before)}${Math.abs(Math.round(((after - before) / Math.abs(before)) * 100))}%`;
 };

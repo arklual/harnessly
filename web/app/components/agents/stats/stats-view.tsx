@@ -1,4 +1,5 @@
 import { issueUrlOf } from '@/lib/site';
+import { locale, plural, t } from '@/lib/i18n';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CircleHelp, RefreshCw, TriangleAlert } from 'lucide-react';
 import { appFetch } from '@/lib/app-path';
@@ -50,35 +51,34 @@ import {
 
 // --- formatting ---
 
-const nf = new Intl.NumberFormat('ru-RU');
+const RU = locale() === 'ru';
+const LOCALE_TAG = RU ? 'ru-RU' : 'en-US';
+const nf = new Intl.NumberFormat(LOCALE_TAG);
 const n0 = (v: number) => nf.format(Math.round(v));
-const money = (v: number) => (v >= 100 ? `$${n0(v)}` : `$${v.toFixed(v >= 10 ? 1 : 2).replace('.', ',')}`);
+/** A fixed-point number with the page language's decimal mark. */
+const fixed = (v: number, digits: number) => (RU ? v.toFixed(digits).replace('.', ',') : v.toFixed(digits));
+const money = (v: number) => (v >= 100 ? `$${n0(v)}` : `$${fixed(v, v >= 10 ? 1 : 2)}`);
 const tokens = (v: number) => {
-  if (v >= 1e9) return `${(v / 1e9).toFixed(1).replace('.', ',')} млрд`;
-  if (v >= 1e6) return `${(v / 1e6).toFixed(1).replace('.', ',')} млн`;
-  if (v >= 1e3) return `${(v / 1e3).toFixed(1).replace('.', ',')} тыс.`;
+  if (v >= 1e9) return t('stats.statsView.billions', { n: fixed(v / 1e9, 1) });
+  if (v >= 1e6) return t('stats.statsView.millions', { n: fixed(v / 1e6, 1) });
+  if (v >= 1e3) return t('stats.statsView.thousands', { n: fixed(v / 1e3, 1) });
   return n0(v);
 };
-const pct = (v: number | null, digits = 0) =>
-  v === null ? '—' : `${(v * 100).toFixed(digits).replace('.', ',')}%`;
-const hours = (v: number) => (v >= 10 ? `${n0(v)} ч` : `${v.toFixed(1).replace('.', ',')} ч`);
-const MONTHS = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+const pct = (v: number | null, digits = 0) => (v === null ? '—' : `${fixed(v * 100, digits)}%`);
+const hours = (v: number) => t('stats.statsView.hours', { n: v >= 10 ? n0(v) : fixed(v, 1) });
+const MONTHS = t('stats.statsView.months').split(',');
 const shortDay = (day: string) => `${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
-const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+const WEEKDAYS = t('stats.statsView.weekdays').split(',');
 const modelName = (model: string) => (model.startsWith('claude') ? formatModelDisplayName(model) : model);
-const genitive = (person: string) =>
-  (({ Роман: 'Романа', Сергей: 'Сергея', Кирилл: 'Кирилла' }) as Record<string, string>)[
-    personName(person)
-  ] ?? personName(person);
 
 const PERIODS: { value: TPeriod; label: string }[] = [
-  { value: 7, label: '7 дней' },
-  { value: 30, label: '30 дней' },
-  { value: 90, label: '90 дней' },
-  { value: 365, label: 'Год' },
+  { value: 7, label: t('stats.statsView.period7') },
+  { value: 30, label: t('stats.statsView.period30') },
+  { value: 90, label: t('stats.statsView.period90') },
+  { value: 365, label: t('stats.statsView.periodYear') },
 ];
 const PROVIDERS: { value: TProviderFilter; label: string }[] = [
-  { value: 'all', label: 'Все агенты' },
+  { value: 'all', label: t('stats.statsView.allAgents') },
   { value: 'claude', label: 'Claude' },
   { value: 'codex', label: 'Codex' },
 ];
@@ -97,13 +97,15 @@ const useTeamUsage = () => {
       try {
         const res = await appFetch('/api/platform/stats');
         if (!res.ok)
-          throw new Error(res.status === 403 ? 'Нет доступа к статистике' : 'Статистика не загрузилась');
+          throw new Error(
+            res.status === 403 ? t('stats.statsView.errorNoAccess') : t('stats.statsView.errorLoad'),
+          );
         const data = (await res.json()) as ITeamUsage;
         if (cancelled) return;
         setTeam(data);
         setError('');
       } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'Статистика не загрузилась');
+        if (!cancelled) setError(e instanceof Error ? e.message : t('stats.statsView.errorLoad'));
       } finally {
         if (!cancelled) setSettled(requested);
       }
@@ -157,7 +159,7 @@ const Panel = ({ title, sub, span, hint, children }: IPanelProps) => (
   </section>
 );
 
-const Empty = ({ height, text = 'Нет данных за этот период' }: { height: number; text?: string }) => (
+const Empty = ({ height, text = t('stats.statsView.emptyPeriod') }: { height: number; text?: string }) => (
   <div className="ts-empty" style={{ height }}>
     {text}
   </div>
@@ -230,17 +232,17 @@ const tooltipRows = (rows: { color?: string; label: string; value: string }[], h
     .join('');
 
 const stackedBars = (
-  t: IChartTheme,
+  th: IChartTheme,
   days: string[],
   series: { name: string; color: string; values: number[] }[],
   format: (v: number) => string,
 ) => ({
   ...baseAnimation(),
   grid: { left: 8, right: 8, top: 36, bottom: 4, containLabel: true },
-  legend: clickableLegend(t, { data: series.map((s) => s.name) }),
-  tooltip: baseTooltip(t, {
+  legend: clickableLegend(th, { data: series.map((s) => s.name) }),
+  tooltip: baseTooltip(th, {
     trigger: 'axis',
-    axisPointer: { type: 'shadow', shadowStyle: { color: withAlpha(t.axis, 0.06) } },
+    axisPointer: { type: 'shadow', shadowStyle: { color: withAlpha(th.axis, 0.06) } },
     formatter: (params: { dataIndex: number }[]) => {
       const at = params[0]?.dataIndex ?? 0;
       const rows = series
@@ -248,14 +250,19 @@ const stackedBars = (
         .map((s) => ({ color: s.color, label: s.name, value: format(s.values[at]) }));
       const sum = series.reduce((acc, s) => acc + s.values[at], 0);
       return tooltipRows(
-        series.length > 1 ? [...rows, { label: 'Всего', value: format(sum) }] : rows,
+        series.length > 1 ? [...rows, { label: t('stats.statsView.total'), value: format(sum) }] : rows,
         shortDay(days[at]),
       );
     },
   }),
-  xAxis: categoryAxis(t, days.map(shortDay)),
-  yAxis: valueAxis(t, {
-    axisLabel: { color: t.axis, fontFamily: t.fontFamily, fontSize: 11, formatter: (v: number) => format(v) },
+  xAxis: categoryAxis(th, days.map(shortDay)),
+  yAxis: valueAxis(th, {
+    axisLabel: {
+      color: th.axis,
+      fontFamily: th.fontFamily,
+      fontSize: 11,
+      formatter: (v: number) => format(v),
+    },
   }),
   series: series.map((s, i) => ({
     name: s.name,
@@ -267,14 +274,14 @@ const stackedBars = (
       color: s.color,
       // Only the top segment of the stack gets the rounded 4px data-end.
       borderRadius: i === series.length - 1 ? [4, 4, 0, 0] : 0,
-      borderColor: t.surface,
+      borderColor: th.surface,
       borderWidth: series.length > 1 ? 1 : 0,
     },
     ...itemHoverState(undefined, 0.35),
   })),
 });
 
-const calendarOption = (t: IChartTheme, values: Map<string, number>, end: string, days: number) => {
+const calendarOption = (th: IChartTheme, values: Map<string, number>, end: string, days: number) => {
   const start = shiftDay(end, -(days - 1));
   const data: [string, number][] = [];
   for (let d = start; d <= end; d = shiftDay(d, 1)) data.push([d, values.get(d) ?? 0]);
@@ -288,10 +295,10 @@ const calendarOption = (t: IChartTheme, values: Map<string, number>, end: string
   const steps = [1, q(0.25), q(0.5), q(0.75)].map((v, i, all) => Math.max(v, (all[i - 1] ?? 0) + 1));
   return {
     ...baseAnimation(),
-    tooltip: baseTooltip(t, {
+    tooltip: baseTooltip(th, {
       formatter: (p: { value: [string, number] }) =>
         tooltipRows(
-          [{ label: 'Промптов', value: n0(p.value[1]) }],
+          [{ label: t('stats.statsView.promptsLabel'), value: n0(p.value[1]) }],
           `${shortDay(p.value[0])} ${p.value[0].slice(0, 4)}`,
         ),
     }),
@@ -299,11 +306,11 @@ const calendarOption = (t: IChartTheme, values: Map<string, number>, end: string
       type: 'piecewise',
       show: false,
       pieces: [
-        { max: 0, color: t.ramp[0] },
-        { min: steps[0], max: steps[1] - 1, color: t.ramp[1] },
-        { min: steps[1], max: steps[2] - 1, color: t.ramp[2] },
-        { min: steps[2], max: steps[3] - 1, color: t.ramp[3] },
-        { min: steps[3], color: t.ramp[4] },
+        { max: 0, color: th.ramp[0] },
+        { min: steps[0], max: steps[1] - 1, color: th.ramp[1] },
+        { min: steps[1], max: steps[2] - 1, color: th.ramp[2] },
+        { min: steps[2], max: steps[3] - 1, color: th.ramp[3] },
+        { min: steps[3], color: th.ramp[4] },
       ],
     },
     calendar: {
@@ -315,30 +322,30 @@ const calendarOption = (t: IChartTheme, values: Map<string, number>, end: string
       cellSize: ['auto', 14],
       orient: 'horizontal',
       splitLine: { show: false },
-      itemStyle: { color: t.ramp[0], borderColor: t.surface, borderWidth: 3, borderRadius: 3 },
+      itemStyle: { color: th.ramp[0], borderColor: th.surface, borderWidth: 3, borderRadius: 3 },
       yearLabel: { show: false },
       dayLabel: {
         firstDay: 1,
-        nameMap: ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'],
-        color: t.axis,
+        nameMap: [WEEKDAYS[6], ...WEEKDAYS.slice(0, 6)],
+        color: th.axis,
         fontSize: 10,
-        fontFamily: t.fontFamily,
+        fontFamily: th.fontFamily,
       },
-      monthLabel: { nameMap: MONTHS, color: t.axis, fontSize: 11, fontFamily: t.fontFamily },
+      monthLabel: { nameMap: MONTHS, color: th.axis, fontSize: 11, fontFamily: th.fontFamily },
     },
     series: [
       {
         type: 'heatmap',
         coordinateSystem: 'calendar',
         data,
-        itemStyle: { borderRadius: 3, borderColor: t.surface, borderWidth: 3 },
-        emphasis: { itemStyle: { borderColor: t.text, borderWidth: 1 } },
+        itemStyle: { borderRadius: 3, borderColor: th.surface, borderWidth: 3 },
+        emphasis: { itemStyle: { borderColor: th.text, borderWidth: 1 } },
       },
     ],
   };
 };
 
-const punchcardOption = (t: IChartTheme, grid: number[][]) => {
+const punchcardOption = (th: IChartTheme, grid: number[][]) => {
   const data: [number, number, number][] = [];
   let max = 1;
   grid.forEach((row, weekday) =>
@@ -350,10 +357,10 @@ const punchcardOption = (t: IChartTheme, grid: number[][]) => {
   return {
     ...baseAnimation(),
     grid: { left: 30, right: 6, top: 6, bottom: 22 },
-    tooltip: baseTooltip(t, {
+    tooltip: baseTooltip(th, {
       formatter: (p: { value: [number, number, number] }) =>
         tooltipRows(
-          [{ label: 'Промптов', value: n0(p.value[2]) }],
+          [{ label: t('stats.statsView.promptsLabel'), value: n0(p.value[2]) }],
           `${WEEKDAYS[p.value[1]]}, ${p.value[0]}:00–${p.value[0] + 1}:00`,
         ),
     }),
@@ -363,7 +370,7 @@ const punchcardOption = (t: IChartTheme, grid: number[][]) => {
       splitArea: { show: false },
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: t.axis, fontSize: 10, interval: 2, fontFamily: t.fontFamily },
+      axisLabel: { color: th.axis, fontSize: 10, interval: 2, fontFamily: th.fontFamily },
     },
     yAxis: {
       type: 'category',
@@ -371,35 +378,35 @@ const punchcardOption = (t: IChartTheme, grid: number[][]) => {
       inverse: true,
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: t.axis, fontSize: 11, fontFamily: t.fontFamily },
+      axisLabel: { color: th.axis, fontSize: 11, fontFamily: th.fontFamily },
     },
-    visualMap: { show: false, min: 0, max, inRange: { color: t.ramp } },
+    visualMap: { show: false, min: 0, max, inRange: { color: th.ramp } },
     series: [
       {
         type: 'heatmap',
         data,
-        itemStyle: { borderColor: t.surface, borderWidth: 2, borderRadius: 3 },
-        emphasis: { itemStyle: { borderColor: t.text, borderWidth: 1 } },
+        itemStyle: { borderColor: th.surface, borderWidth: 2, borderRadius: 3 },
+        emphasis: { itemStyle: { borderColor: th.text, borderWidth: 1 } },
       },
     ],
   };
 };
 
 const horizontalBars = (
-  t: IChartTheme,
+  th: IChartTheme,
   bars: { name: string; value: number; extra: Record<string, number> }[],
 ) => ({
   ...baseAnimation(),
   grid: { left: 8, right: 56, top: 4, bottom: 4, containLabel: true },
-  tooltip: baseTooltip(t, {
+  tooltip: baseTooltip(th, {
     trigger: 'item',
     formatter: (p: { dataIndex: number }) => {
       const b = bars[p.dataIndex];
       return tooltipRows(
         [
-          { label: 'Стоимость', value: money(b.value) },
-          { label: 'Ответов модели', value: n0(b.extra.calls) },
-          { label: 'Выходных токенов', value: tokens(b.extra.output) },
+          { label: t('stats.statsView.cost'), value: money(b.value) },
+          { label: t('stats.statsView.modelReplies'), value: n0(b.extra.calls) },
+          { label: t('stats.statsView.outputTokens'), value: tokens(b.extra.output) },
         ],
         b.name,
       );
@@ -412,23 +419,23 @@ const horizontalBars = (
     inverse: true,
     axisLine: { show: false },
     axisTick: { show: false },
-    axisLabel: { color: t.text, fontSize: 12, fontFamily: t.fontFamily, width: 130, overflow: 'truncate' },
+    axisLabel: { color: th.text, fontSize: 12, fontFamily: th.fontFamily, width: 130, overflow: 'truncate' },
   },
   series: [
     {
       type: 'bar',
       data: bars.map((b, i) => ({
         value: b.value,
-        itemStyle: { color: i === 0 ? colorAt(t, 0) : withAlpha(colorAt(t, 0), 0.55) },
+        itemStyle: { color: i === 0 ? colorAt(th, 0) : withAlpha(colorAt(th, 0), 0.55) },
       })),
       barMaxWidth: 16,
       itemStyle: { borderRadius: [0, 4, 4, 0] },
       label: {
         show: true,
         position: 'right',
-        color: t.axis,
+        color: th.axis,
         fontSize: 11,
-        fontFamily: t.fontFamily,
+        fontFamily: th.fontFamily,
         formatter: (p: { value: number }) => money(p.value),
       },
       ...itemHoverState(undefined, 0.5),
@@ -437,7 +444,7 @@ const horizontalBars = (
 });
 
 const rateLine = (
-  t: IChartTheme,
+  th: IChartTheme,
   days: string[],
   name: string,
   values: (number | null)[],
@@ -445,17 +452,17 @@ const rateLine = (
 ) => ({
   ...baseAnimation(),
   grid: { left: 8, right: 12, top: 12, bottom: 4, containLabel: true },
-  tooltip: baseTooltip(t, {
+  tooltip: baseTooltip(th, {
     trigger: 'axis',
-    axisPointer: dashedAxisPointer(t),
+    axisPointer: dashedAxisPointer(th),
     formatter: (params: { dataIndex: number }[]) => {
       const at = params[0]?.dataIndex ?? 0;
       return tooltipRows([{ color, label: name, value: pct(values[at], 1) }], shortDay(days[at]));
     },
   }),
-  xAxis: categoryAxis(t, days.map(shortDay), { boundaryGap: false }),
-  yAxis: valueAxis(t, {
-    axisLabel: { color: t.axis, fontSize: 11, fontFamily: t.fontFamily, formatter: (v: number) => pct(v) },
+  xAxis: categoryAxis(th, days.map(shortDay), { boundaryGap: false }),
+  yAxis: valueAxis(th, {
+    axisLabel: { color: th.axis, fontSize: 11, fontFamily: th.fontFamily, formatter: (v: number) => pct(v) },
   }),
   series: [
     {
@@ -468,7 +475,7 @@ const rateLine = (
       symbolSize: 6,
       showSymbol: false,
       lineStyle: { width: 2, color },
-      itemStyle: { color, borderColor: t.surface, borderWidth: 2 },
+      itemStyle: { color, borderColor: th.surface, borderWidth: 2 },
       areaStyle: { color: verticalGradient(color, 0.22, 0.01) },
     },
   ],
@@ -508,7 +515,7 @@ const StatsView = () => {
         <div className="ts-state">
           <TriangleAlert /> {error}
           <button type="button" className="ts-btn" onClick={() => void reload()}>
-            Повторить
+            {t('stats.statsView.retry')}
           </button>
         </div>
       </div>
@@ -519,16 +526,11 @@ const StatsView = () => {
       <div className="ts-root" aria-busy="true">
         <div className="ts-head">
           <div>
-            <h1 className="ts-title">Статистика</h1>
-            <p className="ts-sub">Собираем данные со всех машин…</p>
+            <h1 className="ts-title">{t('stats.statsView.title')}</h1>
+            <p className="ts-sub">{t('stats.statsView.collecting')}</p>
           </div>
         </div>
-        {!comparable && (
-          <p className="ts-note">
-            Сравнение с прошлым периодом появится, когда истории станет больше выбранного периода: сейчас она
-            начинается позже, чем прошлый период.
-          </p>
-        )}
+        {!comparable && <p className="ts-note">{t('stats.statsView.noComparison')}</p>}
         <div className="ts-tiles">
           {Array.from({ length: 6 }, (_, i) => (
             <div key={i} className="ts-tile ts-skeleton" />
@@ -590,7 +592,7 @@ interface IBodyProps {
 
 const StatsBody = ({
   data,
-  theme: t,
+  theme: th,
   filters,
   w,
   cur,
@@ -609,8 +611,8 @@ const StatsBody = ({
   generatedAt,
 }: IBodyProps) => {
   const personColor = useCallback(
-    (person: string) => colorAt(t, personColorIndex(person, data.people.indexOf(person))),
-    [t, data.people],
+    (person: string) => colorAt(th, personColorIndex(person, data.people.indexOf(person))),
+    [th, data.people],
   );
   const picked = filters.people.length ? data.people.filter((p) => filters.people.includes(p)) : data.people;
 
@@ -639,8 +641,8 @@ const StatsBody = ({
         (f) => modelName(f.model),
         (f) => f.cost,
         5,
-      ).map((s) => ({ name: s.name, color: colorAt(t, s.colorIndex), values: s.values })),
-    [facts, w, t],
+      ).map((s) => ({ name: s.name, color: colorAt(th, s.colorIndex), values: s.values })),
+    [facts, w, th],
   );
 
   const hoursByPerson = useMemo(
@@ -727,7 +729,7 @@ const StatsBody = ({
     [sessions, sessionSort],
   );
 
-  const promptsOption = useMemo(() => stackedBars(t, w.days, promptsByPerson, n0), [t, w, promptsByPerson]);
+  const promptsOption = useMemo(() => stackedBars(th, w.days, promptsByPerson, n0), [th, w, promptsByPerson]);
   const [costBy, setCostBy] = useState<'model' | 'person'>('model');
   const costByPerson = useMemo(
     () =>
@@ -744,23 +746,23 @@ const StatsBody = ({
     [facts, w, picked, personColor],
   );
   const costSeries = costBy === 'model' ? costByModel : costByPerson;
-  const costOption = useMemo(() => stackedBars(t, w.days, costSeries, money), [t, w, costSeries]);
-  const hoursOption = useMemo(() => stackedBars(t, w.days, hoursByPerson, hours), [t, w, hoursByPerson]);
+  const costOption = useMemo(() => stackedBars(th, w.days, costSeries, money), [th, w, costSeries]);
+  const hoursOption = useMemo(() => stackedBars(th, w.days, hoursByPerson, hours), [th, w, hoursByPerson]);
   const isMobile = useIsMobile();
   const calendarDays = isMobile ? 120 : 365;
   const calendarOpt = useMemo(
-    () => calendarOption(t, calendarValues, todayKey(), calendarDays),
-    [t, calendarValues, calendarDays],
+    () => calendarOption(th, calendarValues, todayKey(), calendarDays),
+    [th, calendarValues, calendarDays],
   );
-  const punchOption = useMemo(() => punchcardOption(t, punch), [t, punch]);
-  const projectsOption = useMemo(() => horizontalBars(t, projects), [t, projects]);
+  const punchOption = useMemo(() => punchcardOption(th, punch), [th, punch]);
+  const projectsOption = useMemo(() => horizontalBars(th, projects), [th, projects]);
   const errorsOption = useMemo(
-    () => rateLine(t, w.days, 'Ошибки инструментов', quality.errors, colorAt(t, 5)),
-    [t, w, quality],
+    () => rateLine(th, w.days, t('stats.statsView.errorsSeries'), quality.errors, colorAt(th, 5)),
+    [th, w, quality],
   );
   const cacheOption = useMemo(
-    () => rateLine(t, w.days, 'Попадание в кэш', cacheByDay, colorAt(t, 2)),
-    [t, w, cacheByDay],
+    () => rateLine(th, w.days, t('stats.statsView.cacheHit'), cacheByDay, colorAt(th, 2)),
+    [th, w, cacheByDay],
   );
 
   const hit = cacheHitRate(cur);
@@ -774,11 +776,16 @@ const StatsBody = ({
     <div className="ts-root">
       <div className="ts-head">
         <div>
-          <h1 className="ts-title">Статистика</h1>
+          <h1 className="ts-title">{t('stats.statsView.title')}</h1>
           <p className="ts-sub">
-            Claude Code и Codex на всех машинах команды · дни по Москве
+            {t('stats.statsView.subtitle')}
             {generatedAt &&
-              ` · обновлено в ${new Date(generatedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`}
+              t('stats.statsView.updatedAt', {
+                time: new Date(generatedAt).toLocaleTimeString(LOCALE_TAG, {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                }),
+              })}
           </p>
         </div>
         <button
@@ -786,22 +793,27 @@ const StatsBody = ({
           className="ts-icon-btn"
           onClick={reload}
           disabled={loading}
-          title="Обновить"
-          aria-label="Обновить статистику"
+          title={t('stats.statsView.refresh')}
+          aria-label={t('stats.statsView.refreshStats')}
         >
           <RefreshCw className={loading ? 'ts-spin' : ''} />
         </button>
       </div>
 
       <div className="ts-filters">
-        <Segmented label="Период" value={period} options={PERIODS} onChange={setPeriod} />
-        <div className="ts-people" role="group" aria-label="Люди">
+        <Segmented
+          label={t('stats.statsView.period')}
+          value={period}
+          options={PERIODS}
+          onChange={setPeriod}
+        />
+        <div className="ts-people" role="group" aria-label={t('stats.statsView.people')}>
           <button
             type="button"
             className={`ts-chip${filters.people.length === 0 ? ' ts-chip-on' : ''}`}
             onClick={clearPeople}
           >
-            Вся команда
+            {t('stats.statsView.wholeTeam')}
           </button>
           {data.people.map((person) => (
             <button
@@ -816,108 +828,123 @@ const StatsBody = ({
             </button>
           ))}
         </div>
-        <Segmented label="Агент" value={provider} options={PROVIDERS} onChange={setProvider} />
+        <Segmented
+          label={t('stats.statsView.agent')}
+          value={provider}
+          options={PROVIDERS}
+          onChange={setProvider}
+        />
       </div>
 
       {data.collecting.length > 0 && (
         <div className="ts-banner" role="status">
-          Первый проход по истории ещё идёт:{' '}
-          {data.collecting.map((c) => `${c.machine} — ${c.done} из ${c.total} файлов`).join(', ')}. Цифры
-          дополнятся сами.
+          {t('stats.statsView.firstPass', {
+            machines: data.collecting
+              .map((c) =>
+                plural(c.total, 'stats.statsView.machineFiles', { machine: c.machine, done: c.done }),
+              )
+              .join(', '),
+          })}
         </div>
       )}
       {data.unavailable.length > 0 && (
         <div className="ts-banner ts-banner-warn" role="status">
-          Не ответили: {data.unavailable.join(', ')}. Их данных здесь нет.
+          {t('stats.statsView.unavailable', { machines: data.unavailable.join(', ') })}
         </div>
       )}
 
-      {!comparable && (
-        <p className="ts-note">
-          Сравнение с прошлым периодом появится, когда истории станет больше выбранного периода: сейчас она
-          начинается позже, чем прошлый период.
-        </p>
-      )}
+      {!comparable && <p className="ts-note">{t('stats.statsView.noComparison')}</p>}
       <div className="ts-tiles">
         <Tile
-          label="Промпты"
+          label={t('stats.statsView.prompts')}
           value={n0(cur.prompts)}
           delta={comparable ? change(cur.prompts, before.prompts) : null}
-          sub={`${n0(cur.activeDays)} активных дн.`}
-          hint="Сообщения, которые человек сам написал агенту. Служебные сообщения, уведомления и ответы субагентов не считаются. Сравнение — с предыдущими такими же днями."
+          sub={plural(cur.activeDays, 'stats.statsView.activeDaysShort', { n: n0(cur.activeDays) })}
+          hint={t('stats.statsView.promptsHint')}
         />
         <Tile
-          label="Работа агентов"
+          label={t('stats.statsView.agentWork')}
           value={hours(cur.turnHours)}
           delta={comparable ? change(cur.turnHours, before.turnHours) : null}
           sub={
             cur.prompts
-              ? `${((cur.turnHours * 60) / cur.prompts).toFixed(1).replace('.', ',')} мин на промпт`
+              ? t('stats.statsView.minPerPrompt', { n: fixed((cur.turnHours * 60) / cur.prompts, 1) })
               : undefined
           }
-          hint="Сколько времени агенты работали над ответами: сумма длительностей ходов. Параллельные сессии складываются, поэтому часов может быть больше, чем в сутках."
+          hint={t('stats.statsView.agentWorkHint')}
         />
         <Tile
-          label="Сессии"
+          label={t('stats.statsView.sessions')}
           value={n0(sessionsIn(data, filters, w).length)}
           delta={null}
-          sub={cur.prs ? `${n0(cur.prs)} MR привязано` : undefined}
-          hint="Разговоры с агентом, в которых за период был промпт или ответ. Resume продолжает ту же сессию. MR — ссылки на merge request, которые Claude Code привязал к сессиям."
+          sub={cur.prs ? plural(cur.prs, 'stats.statsView.mrsLinked', { n: n0(cur.prs) }) : undefined}
+          hint={t('stats.statsView.sessionsHint')}
         />
         <Tile
-          label="Стоимость по API"
+          label={t('stats.statsView.apiCost')}
           value={money(cur.cost)}
           delta={comparable ? change(cur.cost, before.cost) : null}
           inverse
-          sub={cur.prompts ? `${money(cur.cost / cur.prompts)} на промпт` : undefined}
-          hint="Сколько стоили бы эти токены по публичным ценам API Anthropic и OpenAI. Мы работаем по подписке и столько не платим: это мера нагрузки, а не счёт."
+          sub={
+            cur.prompts ? t('stats.statsView.perPrompt', { value: money(cur.cost / cur.prompts) }) : undefined
+          }
+          hint={t('stats.statsView.apiCostHint')}
         />
         <Tile
-          label="Попадание в кэш"
+          label={t('stats.statsView.cacheHit')}
           value={pct(hit, 1)}
           delta={comparable ? (hit !== null && hitBefore !== null ? hit - hitBefore : null) : null}
-          sub={`${tokens(cur.cacheRead)} из кэша`}
-          hint="Доля входа, прочитанная из кэша промптов: чтение кэша / (новый вход + запись в кэш + чтение кэша). Проседает, когда контекст сбрасывается: смена модели, паузы дольше жизни кэша, компакция. Изменение — в процентных пунктах."
+          sub={t('stats.statsView.fromCache', { value: tokens(cur.cacheRead) })}
+          hint={t('stats.statsView.cacheHitHint')}
         />
         <Tile
-          label="Ошибки инструментов"
+          label={t('stats.statsView.errorsSeries')}
           value={pct(errRate, 1)}
           delta={comparable ? (errRate !== null && errBefore !== null ? errRate - errBefore : null) : null}
           inverse
-          sub={`${n0(cur.interrupts)} прерываний · ${n0(cur.denials)} отказов`}
-          hint="Доля вызовов инструментов, вернувшихся с ошибкой. Прерывания — сколько раз человек остановил агента, отказы — сколько раз не разрешил действие. Изменение — в процентных пунктах."
+          sub={`${plural(cur.interrupts, 'stats.statsView.interrupts', { n: n0(cur.interrupts) })} · ${plural(cur.denials, 'stats.statsView.denials', { n: n0(cur.denials) })}`}
+          hint={t('stats.statsView.errorsHint')}
         />
       </div>
 
       <div className="ts-grid">
         <Panel
           span={12}
-          title="Календарь активности"
-          sub={`${n0(yearPrompts)} промптов за год · ${yearActiveDays} активных дней · серия ${streak.current} дн., лучшая ${streak.best} дн.`}
-          hint="Промпты по дням за последний год, независимо от выбранного периода. Оттенок — квартили: чем темнее, тем больше промптов в этот день относительно остальных дней."
+          title={t('stats.statsView.activityCalendar')}
+          sub={t('stats.statsView.calendarSub', {
+            prompts: plural(yearPrompts, 'stats.statsView.promptsThisYear', { n: n0(yearPrompts) }),
+            days: plural(yearActiveDays, 'stats.statsView.activeDays'),
+            current: plural(streak.current, 'stats.statsView.daysShort'),
+            best: plural(streak.best, 'stats.statsView.daysShort'),
+          })}
+          hint={t('stats.statsView.calendarHint')}
         >
-          <EChart option={calendarOpt} height={150} ariaLabel="Календарь активности за год" />
+          <EChart option={calendarOpt} height={150} ariaLabel={t('stats.statsView.calendarAria')} />
           <div className="ts-legend-ramp" aria-hidden="true">
-            <span>Меньше</span>
-            {t.ramp.map((c) => (
+            <span>{t('stats.statsView.less')}</span>
+            {th.ramp.map((c) => (
               <i key={c} style={{ background: c }} />
             ))}
-            <span>Больше</span>
+            <span>{t('stats.statsView.more')}</span>
           </div>
         </Panel>
 
-        <Panel span={8} title="Кто сколько промптит" sub={`Промпты по дням, ${periodLabel}`}>
+        <Panel
+          span={8}
+          title={t('stats.statsView.whoPrompts')}
+          sub={t('stats.statsView.promptsByDay', { period: periodLabel })}
+        >
           {noPrompts ? (
             <Empty height={300} />
           ) : (
-            <EChart option={promptsOption} height={300} ariaLabel="Промпты по дням по людям" />
+            <EChart option={promptsOption} height={300} ariaLabel={t('stats.statsView.promptsByDayAria')} />
           )}
         </Panel>
         <Panel
           span={4}
-          title="Команда"
+          title={t('stats.statsView.team')}
           sub={periodLabel}
-          hint="Сравнение за выбранный период. Стоимость — по ценам API, см. подсказку у плитки."
+          hint={t('stats.statsView.teamHint')}
         >
           <ol className="ts-board">
             {board.map((row) => (
@@ -938,34 +965,34 @@ const StatsBody = ({
                   />
                 </div>
                 <div className="ts-board-meta">
-                  <span>{row.activeDays} дн.</span>
-                  <span>{hours(row.turnHours)} агентов</span>
-                  <span>{row.sessions} сессий</span>
+                  <span>{plural(row.activeDays, 'stats.statsView.daysShort')}</span>
+                  <span>{t('stats.statsView.agentHours', { hours: hours(row.turnHours) })}</span>
+                  <span>{plural(row.sessions, 'stats.statsView.sessionsCount')}</span>
                 </div>
                 <div className="ts-board-meta">
                   <span>{money(row.cost)}</span>
-                  <span>выход {tokens(row.output)}</span>
-                  <span>кэш {pct(cacheHitRate(row), 1)}</span>
+                  <span>{t('stats.statsView.output', { value: tokens(row.output) })}</span>
+                  <span>{t('stats.statsView.cache', { value: pct(cacheHitRate(row), 1) })}</span>
                 </div>
               </li>
             ))}
-            {board.length === 0 && <li className="ts-muted">Нет данных</li>}
+            {board.length === 0 && <li className="ts-muted">{t('stats.statsView.noData')}</li>}
           </ol>
         </Panel>
 
         <Panel
           span={8}
-          title={costBy === 'model' ? 'Стоимость по моделям' : 'Стоимость по людям'}
-          sub={`По ценам API, ${periodLabel}`}
-          hint="Токены, умноженные на публичные цены моделей, с учётом цен записи и чтения кэша. По моделям: пять самых дорогих показаны отдельно, остальные сложены в «Остальное»."
+          title={costBy === 'model' ? t('stats.statsView.costByModel') : t('stats.statsView.costByPerson')}
+          sub={t('stats.statsView.atApiPrices', { period: periodLabel })}
+          hint={t('stats.statsView.costHint')}
         >
           <div className="ts-table-actions">
             <Segmented
-              label="Разбивка стоимости"
+              label={t('stats.statsView.costSplit')}
               value={costBy}
               options={[
-                { value: 'model', label: 'По моделям' },
-                { value: 'person', label: 'По людям' },
+                { value: 'model', label: t('stats.statsView.byModel') },
+                { value: 'person', label: t('stats.statsView.byPerson') },
               ]}
               onChange={setCostBy}
             />
@@ -976,39 +1003,43 @@ const StatsBody = ({
             <EChart
               option={costOption}
               height={300}
-              ariaLabel={costBy === 'model' ? 'Стоимость по моделям по дням' : 'Стоимость по людям по дням'}
+              ariaLabel={
+                costBy === 'model'
+                  ? t('stats.statsView.costByModelAria')
+                  : t('stats.statsView.costByPersonAria')
+              }
             />
           )}
         </Panel>
         <Panel
           span={4}
-          title="Токены"
+          title={t('stats.statsView.tokens')}
           sub={periodLabel}
-          hint="Вход — новые токены, которых не было в кэше. Запись и чтение кэша — контекст, который модель переиспользует между ответами; из-за него чтение кэша на порядки больше остального."
+          hint={t('stats.statsView.tokensHint')}
         >
           <dl className="ts-kv">
             <div>
-              <dt>Ответов модели</dt>
+              <dt>{t('stats.statsView.modelReplies')}</dt>
               <dd>{n0(cur.calls)}</dd>
             </div>
             <div>
-              <dt>Вход</dt>
+              <dt>{t('stats.statsView.input')}</dt>
               <dd>{tokens(cur.input)}</dd>
             </div>
             <div>
-              <dt>Выход</dt>
+              <dt>{t('stats.statsView.outputLabel')}</dt>
               <dd>{tokens(cur.output)}</dd>
             </div>
             <div>
-              <dt>Запись в кэш</dt>
+              <dt>{t('stats.statsView.cacheWrite')}</dt>
               <dd>{tokens(cur.cacheWrite)}</dd>
             </div>
             <div>
-              <dt>Чтение кэша</dt>
+              <dt>{t('stats.statsView.cacheRead')}</dt>
               <dd>{tokens(cur.cacheRead)}</dd>
             </div>
             <div>
-              <dt>Выход на промпт</dt>
+              <dt>{t('stats.statsView.outputPerPrompt')}</dt>
               <dd>{cur.prompts ? tokens(cur.output / cur.prompts) : '—'}</dd>
             </div>
           </dl>
@@ -1016,10 +1047,10 @@ const StatsBody = ({
             <table className="ts-table ts-mini">
               <thead>
                 <tr>
-                  <th>По людям</th>
-                  <th className="ts-num">Выход</th>
-                  <th className="ts-num">Из кэша</th>
-                  <th className="ts-num">Стоимость</th>
+                  <th>{t('stats.statsView.byPerson')}</th>
+                  <th className="ts-num">{t('stats.statsView.outputLabel')}</th>
+                  <th className="ts-num">{t('stats.statsView.fromCacheCol')}</th>
+                  <th className="ts-num">{t('stats.statsView.cost')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1041,18 +1072,18 @@ const StatsBody = ({
           )}
         </Panel>
 
-        <Panel span={6} title="Когда работаем" sub="Промпты по часам и дням недели, Москва">
+        <Panel span={6} title={t('stats.statsView.whenWeWork')} sub={t('stats.statsView.punchSub')}>
           {noPrompts ? (
             <Empty height={230} />
           ) : (
-            <EChart option={punchOption} height={230} ariaLabel="Промпты по часам и дням недели" />
+            <EChart option={punchOption} height={230} ariaLabel={t('stats.statsView.punchAria')} />
           )}
         </Panel>
         <Panel
           span={6}
-          title="Проекты"
-          sub={`Стоимость по репозиториям, ${periodLabel}`}
-          hint="Проект определяется по рабочему каталогу сессии: основная копия, worktree и каталог на другой машине сводятся к одному репозиторию."
+          title={t('stats.statsView.projects')}
+          sub={t('stats.statsView.costByRepo', { period: periodLabel })}
+          hint={t('stats.statsView.projectsHint')}
         >
           {projects.length === 0 ? (
             <Empty height={230} />
@@ -1060,68 +1091,68 @@ const StatsBody = ({
             <EChart
               option={projectsOption}
               height={Math.max(160, projects.length * 26)}
-              ariaLabel="Стоимость по проектам"
+              ariaLabel={t('stats.statsView.costByProjectAria')}
             />
           )}
         </Panel>
 
         <Panel
           span={12}
-          title="Работа агентов"
-          sub={`Часы работы над ответами по дням, ${periodLabel}`}
-          hint="Сумма длительностей ходов агентов. Параллельные сессии складываются."
+          title={t('stats.statsView.agentWork')}
+          sub={t('stats.statsView.hoursByDay', { period: periodLabel })}
+          hint={t('stats.statsView.hoursHint')}
         >
           {cur.turnHours === 0 ? (
             <Empty height={240} />
           ) : (
-            <EChart option={hoursOption} height={240} ariaLabel="Часы работы агентов по дням" />
+            <EChart option={hoursOption} height={240} ariaLabel={t('stats.statsView.hoursAria')} />
           )}
         </Panel>
 
         <Panel
           span={6}
-          title="Попадание в кэш"
-          sub="По дням"
-          hint="Чем выше, тем меньше контекста модель перечитывает заново."
+          title={t('stats.statsView.cacheHit')}
+          sub={t('stats.statsView.perDay')}
+          hint={t('stats.statsView.cacheHint')}
         >
           {cacheByDay.every((v) => v === null) ? (
             <Empty height={200} />
           ) : (
-            <EChart option={cacheOption} height={200} ariaLabel="Попадание в кэш по дням" />
+            <EChart option={cacheOption} height={200} ariaLabel={t('stats.statsView.cacheAria')} />
           )}
         </Panel>
         <Panel
           span={6}
-          title="Ошибки инструментов"
-          sub="Доля вызовов с ошибкой по дням"
-          hint="Всплеск обычно значит сломанное окружение: нет доступа, упал сервис, не тот каталог."
+          title={t('stats.statsView.errorsSeries')}
+          sub={t('stats.statsView.errorsSub')}
+          hint={t('stats.statsView.errorsPanelHint')}
         >
           {quality.errors.every((v) => v === null) ? (
             <Empty height={200} />
           ) : (
-            <EChart option={errorsOption} height={200} ariaLabel="Ошибки инструментов по дням" />
+            <EChart option={errorsOption} height={200} ariaLabel={t('stats.statsView.errorsAria')} />
           )}
         </Panel>
 
         <Panel
           span={12}
-          title="Задачи"
-          sub="Номера TCK, EXP и OPS из веток и промптов сессий"
-          hint="Сессия, в которой встречается несколько задач, засчитывается каждой из них, поэтому сумма по задачам может быть больше общей."
+          title={t('stats.statsView.tasks')}
+          sub={t('stats.statsView.tasksSub')}
+          hint={t('stats.statsView.tasksHint')}
         >
           {tasks.length === 0 ? (
-            <Empty height={80} text="За период в сессиях не встретилось номеров задач" />
+            <Empty height={80} text={t('stats.statsView.noTasks')} />
           ) : (
             <div className="ts-table-wrap">
               <table className="ts-table">
                 <thead>
                   <tr>
-                    <th>Задача</th>
-                    <th>Кто</th>
-                    <th className="ts-num">Сессий</th>
-                    <th className="ts-num">Промптов</th>
-                    <th className="ts-num">Работа агентов</th>
-                    <th className="ts-num">Стоимость</th>
+                    <th>{t('stats.statsView.task')}</th>
+                    <th>{t('stats.statsView.who')}</th>
+                    <th className="ts-num">{t('stats.statsView.sessionsCol')}</th>
+                    <th className="ts-num">{t('stats.statsView.promptsCol')}</th>
+                    <th className="ts-num">{t('stats.statsView.agentWorkCol')}</th>
+                    <th className="ts-num">{t('stats.statsView.cost')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1159,18 +1190,18 @@ const StatsBody = ({
 
         <Panel
           span={12}
-          title="Сессии"
-          sub="Самые нагруженные за период"
-          hint="Заголовки чужих сессий скрыты: видны только цифры."
+          title={t('stats.statsView.sessions')}
+          sub={t('stats.statsView.sessionsSub')}
+          hint={t('stats.statsView.sessionsPanelHint')}
         >
           <div className="ts-table-actions">
             <Segmented
-              label="Сортировка"
+              label={t('stats.statsView.sorting')}
               value={sessionSort}
               options={[
-                { value: 'cost', label: 'По стоимости' },
-                { value: 'prompts', label: 'По промптам' },
-                { value: 'end', label: 'Свежие' },
+                { value: 'cost', label: t('stats.statsView.byCost') },
+                { value: 'prompts', label: t('stats.statsView.byPrompts') },
+                { value: 'end', label: t('stats.statsView.recent') },
               ]}
               onChange={setSessionSort}
             />
@@ -1182,13 +1213,13 @@ const StatsBody = ({
               <table className="ts-table">
                 <thead>
                   <tr>
-                    <th>Сессия</th>
-                    <th>Кто</th>
-                    <th>Проект</th>
-                    <th>Модель</th>
-                    <th className="ts-num">Промптов</th>
-                    <th className="ts-num">Работа агента</th>
-                    <th className="ts-num">Стоимость</th>
+                    <th>{t('stats.statsView.session')}</th>
+                    <th>{t('stats.statsView.who')}</th>
+                    <th>{t('stats.statsView.project')}</th>
+                    <th>{t('stats.statsView.model')}</th>
+                    <th className="ts-num">{t('stats.statsView.promptsCol')}</th>
+                    <th className="ts-num">{t('stats.statsView.agentWorkOne')}</th>
+                    <th className="ts-num">{t('stats.statsView.cost')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1198,10 +1229,12 @@ const StatsBody = ({
                         {s.title ? (
                           <span title={s.title}>{s.title}</span>
                         ) : (
-                          <span className="ts-muted">Сессия {genitive(s.person)}</span>
+                          <span className="ts-muted">
+                            {t('stats.statsView.sessionOf', { person: personName(s.person) })}
+                          </span>
                         )}
                         <small>
-                          {new Date(s.end * 1000).toLocaleString('ru-RU', {
+                          {new Date(s.end * 1000).toLocaleString(LOCALE_TAG, {
                             day: 'numeric',
                             month: 'short',
                             hour: '2-digit',
@@ -1209,7 +1242,9 @@ const StatsBody = ({
                           })}{' '}
                           · {s.machineName}
                           {s.tasks.length ? ` · ${s.tasks.slice(0, 3).join(', ')}` : ''}
-                          {s.subagentCost > 0 ? ` · субагенты ${pct(s.subagentCost / s.cost)}` : ''}
+                          {s.subagentCost > 0
+                            ? t('stats.statsView.subagentsShare', { value: pct(s.subagentCost / s.cost) })
+                            : ''}
                         </small>
                       </td>
                       <td>

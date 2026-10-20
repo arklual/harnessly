@@ -4,25 +4,46 @@ import { toast } from 'sonner';
 import { useEfficiency } from '@/hooks/use-efficiency';
 import type { IEffListedSkill, IEffSkillInventory, TEffScope } from '@/types/efficiency';
 import { compact, n0, pct, shortDay } from '@/components/agents/efficiency/format';
-import { Card, Chip, Empty, Skeleton } from '@/components/agents/efficiency/primitives';
+import { Card, Chip, Empty, Rich, Skeleton } from '@/components/agents/efficiency/primitives';
 import Gate from '@/components/agents/efficiency/gate';
+import { plural, t } from '@/lib/i18n';
 
-const OWN = 'свои и встроенные';
+const OWN = t('efficiency.skillsTab.own');
 
 type TVerdict = 'off' | 'trim' | 'hidden' | 'works' | 'gone';
 
 const VERDICT: Record<TVerdict, { label: string; tone: 'bad' | 'warn' | 'ok'; hint: string; order: number }> =
   {
-    off: { label: 'выключить', tone: 'bad', hint: 'ни один скилл не загружался за 30 дней', order: 0 },
-    trim: { label: 'почистить', tone: 'warn', hint: 'большая часть скиллов не нужна', order: 1 },
-    hidden: {
-      label: 'описание не доходит',
+    off: {
+      label: t('efficiency.skillsTab.offLabel'),
+      tone: 'bad',
+      hint: t('efficiency.skillsTab.offHint'),
+      order: 0,
+    },
+    trim: {
+      label: t('efficiency.skillsTab.trimLabel'),
       tone: 'warn',
-      hint: 'в листинге у скиллов нет описания — модель не знает, когда их звать',
+      hint: t('efficiency.skillsTab.trimHint'),
+      order: 1,
+    },
+    hidden: {
+      label: t('efficiency.skillsTab.hiddenLabel'),
+      tone: 'warn',
+      hint: t('efficiency.skillsTab.hiddenHint'),
       order: 2,
     },
-    works: { label: 'работает', tone: 'ok', hint: 'скиллы загружаются', order: 3 },
-    gone: { label: 'уже выключен', tone: 'ok', hint: 'в последние дни сессии его не видят', order: 4 },
+    works: {
+      label: t('efficiency.skillsTab.worksLabel'),
+      tone: 'ok',
+      hint: t('efficiency.skillsTab.worksHint'),
+      order: 3,
+    },
+    gone: {
+      label: t('efficiency.skillsTab.goneLabel'),
+      tone: 'ok',
+      hint: t('efficiency.skillsTab.goneHint'),
+      order: 4,
+    },
   };
 
 interface IPluginRow {
@@ -52,7 +73,7 @@ const groupByPlugin = (inv: IEffSkillInventory): IPluginRow[] => {
   return [...map.entries()]
     .map(([plugin, skills]) => {
       const used = skills.filter((s) => s.loads > 0).length;
-      const described = skills.reduce((t, s) => t + s.descriptionShare, 0) / skills.length;
+      const described = skills.reduce((sum, s) => sum + s.descriptionShare, 0) / skills.length;
       const lastShown = skills.reduce((m, s) => (s.lastShownDay > m ? s.lastShownDay : m), '');
       let verdict: TVerdict = 'works';
       if (lastShown < cutoff) verdict = 'gone';
@@ -63,8 +84,8 @@ const groupByPlugin = (inv: IEffSkillInventory): IPluginRow[] => {
         plugin,
         skills,
         used,
-        loads: skills.reduce((t, s) => t + s.loads, 0),
-        chars: skills.reduce((t, s) => t + s.avgListingChars, 0),
+        loads: skills.reduce((sum, s) => sum + s.loads, 0),
+        chars: skills.reduce((sum, s) => sum + s.avgListingChars, 0),
         described,
         verdict,
         lastShown,
@@ -80,11 +101,11 @@ const SkillRows = ({ skills }: { skills: IEffListedSkill[] }) => (
         <table className="ts-table">
           <thead>
             <tr>
-              <th>Скилл</th>
-              <th className="ts-num">Показан в сессиях</th>
-              <th className="ts-num">Загружен</th>
-              <th>Последний раз</th>
-              <th className="ts-num">Описание</th>
+              <th>{t('efficiency.skillsTab.colSkill')}</th>
+              <th className="ts-num">{t('efficiency.skillsTab.colShown')}</th>
+              <th className="ts-num">{t('efficiency.skillsTab.colLoaded')}</th>
+              <th>{t('efficiency.skillsTab.colLastTime')}</th>
+              <th className="ts-num">{t('efficiency.skillsTab.colDescription')}</th>
             </tr>
           </thead>
           <tbody>
@@ -93,7 +114,11 @@ const SkillRows = ({ skills }: { skills: IEffListedSkill[] }) => (
                 <td className="font-mono text-[12px]">{s.skill}</td>
                 <td className="ts-num">{n0(s.sessionsShown)}</td>
                 <td className="ts-num">
-                  {s.loads ? n0(s.loads) : <span className="text-(--t-status-danger)">ни разу</span>}
+                  {s.loads ? (
+                    n0(s.loads)
+                  ) : (
+                    <span className="text-(--t-status-danger)">{t('efficiency.skillsTab.never')}</span>
+                  )}
                 </td>
                 <td>{s.lastLoadedDay ? shortDay(s.lastLoadedDay) : '—'}</td>
                 <td className="ts-num">{pct(s.descriptionShare)}</td>
@@ -110,41 +135,55 @@ const Body = ({ inv }: { inv: IEffSkillInventory }) => {
   const rows = useMemo(() => groupByPlugin(inv), [inv]);
   const [open, setOpen] = useState<string | null>(null);
   const off = rows.filter((r) => r.verdict === 'off' && r.plugin !== OWN);
-  const offTokens = tokensOf(off.reduce((t, r) => t + r.chars, 0));
+  const offTokens = tokensOf(off.reduce((sum, r) => sum + r.chars, 0));
   const never = inv.totals.listed - inv.totals.loaded;
   const gone = rows.filter((r) => r.verdict === 'gone');
   const latest = inv.skills.reduce((m, sk) => (sk.lastShownDay > m ? sk.lastShownDay : m), '');
-  if (inv.totals.listed === 0)
-    return <Empty text="Листингов скиллов за период нет: сканер ещё не прошёл историю" />;
+  if (inv.totals.listed === 0) return <Empty text={t('efficiency.skillsTab.empty')} />;
   const copy = async () => {
     const text = off.map((r) => r.plugin).join('\n');
     try {
       await navigator.clipboard.writeText(text);
-      toast.success('Список плагинов скопирован');
+      toast.success(t('efficiency.skillsTab.copied'));
     } catch {
-      toast.error('Не удалось скопировать — выделите список вручную');
+      toast.error(t('efficiency.skillsTab.copyFailed'));
     }
   };
   return (
     <>
       <section className="ts-panel mb-4">
         <p className="text-[15px] leading-relaxed">
-          За 30 дней агент видел в листинге <b className="tabular-nums">{n0(inv.totals.listed)}</b> скиллов,
-          загружал — <b className="tabular-nums">{n0(inv.totals.loaded)}</b> (
-          {pct(inv.totals.listed ? inv.totals.loaded / inv.totals.listed : null, 1)}).{' '}
-          <b className="tabular-nums">{n0(never)}</b> не загружались ни разу; их строки — около{' '}
-          <b className="tabular-nums">{compact(tokensOf(inv.totals.neverLoadedCharsPerSession))}</b> токенов в
-          старте каждой сессии.
+          <Rich
+            text={t('efficiency.skillsTab.lead', {
+              listed: plural(inv.totals.listed, 'efficiency.skillsTab.listedSkills'),
+              share: pct(inv.totals.listed ? inv.totals.loaded / inv.totals.listed : null, 1),
+            })}
+            parts={{
+              listedCount: <b className="tabular-nums">{n0(inv.totals.listed)}</b>,
+              loaded: <b className="tabular-nums">{n0(inv.totals.loaded)}</b>,
+              never: <b className="tabular-nums">{n0(never)}</b>,
+              tokens: (
+                <b className="tabular-nums">{compact(tokensOf(inv.totals.neverLoadedCharsPerSession))}</b>
+              ),
+            }}
+          />
         </p>
         <p className="mt-1.5 text-[13px] text-(--t-text-secondary)">
-          Сессии людей (Remote Control и вкладки), {n0(inv.totals.sessions)} за период. Загрузка — вызов
-          скилла агентом; скилл, который только лежит в листинге, работы не делает, но занимает контекст.
+          {t('efficiency.skillsTab.leadNote', { sessions: n0(inv.totals.sessions) })}
         </p>
       </section>
 
       <Card
-        title={`Что выключить: ${off.length} ${off.length === 1 ? 'плагин' : 'плагинов'}`}
-        sub={`${off.length ? `Ещё приходят в сессии, но ни один их скилл не загружался за 30 дней. Вместе — около ${compact(offTokens)} токенов в листинге каждой сессии. Выключить — в ~/.claude/settings.json, enabledPlugins; плагин может приносить ещё хуки или MCP — проверьте, что они не нужны. Командные hl-* сюда не попадают: они держат хуки.` : 'Неиспользуемых плагинов, которые ещё приходят в сессии, нет.'}${gone.length ? ` Уже выключены: ${gone.length} — сессии последних ${GONE_DAYS} дней их не видят.` : ''} Состав — по сессиям до ${latest ? shortDay(latest) : '—'}: что выключено позже, уйдёт из списка с первой новой сессией.`}
+        title={plural(off.length, 'efficiency.skillsTab.offTitle')}
+        sub={[
+          off.length
+            ? t('efficiency.skillsTab.offSub', { tokens: compact(offTokens) })
+            : t('efficiency.skillsTab.offNone'),
+          gone.length ? t('efficiency.skillsTab.goneNote', { count: gone.length, days: GONE_DAYS }) : '',
+          t('efficiency.skillsTab.snapshotNote', { day: latest ? shortDay(latest) : '—' }),
+        ]
+          .filter(Boolean)
+          .join(' ')}
         actions={
           off.length ? (
             <button
@@ -153,7 +192,7 @@ const Body = ({ inv }: { inv: IEffSkillInventory }) => {
               onClick={() => void copy()}
             >
               <Copy className="size-3.5" aria-hidden="true" />
-              Скопировать список
+              {t('efficiency.skillsTab.copyList')}
             </button>
           ) : undefined
         }
@@ -171,20 +210,17 @@ const Body = ({ inv }: { inv: IEffSkillInventory }) => {
         )}
       </Card>
 
-      <Card
-        title="Все плагины"
-        sub="Строка раскрывает скиллы плагина: где показан, сколько раз загружен и когда последний раз. Токены — сколько строки плагина занимают в листинге одной сессии."
-      >
+      <Card title={t('efficiency.skillsTab.allTitle')} sub={t('efficiency.skillsTab.allSub')}>
         <div className="ts-table-wrap">
           <table className="ts-table">
             <thead>
               <tr>
-                <th>Плагин</th>
-                <th className="ts-num">Скиллов</th>
-                <th className="ts-num">Используются</th>
-                <th className="ts-num">Загрузок</th>
-                <th className="ts-num">Токенов в листинге</th>
-                <th>Вердикт</th>
+                <th>{t('efficiency.skillsTab.colPlugin')}</th>
+                <th className="ts-num">{t('efficiency.skillsTab.colSkills')}</th>
+                <th className="ts-num">{t('efficiency.skillsTab.colUsed')}</th>
+                <th className="ts-num">{t('efficiency.skillsTab.colLoads')}</th>
+                <th className="ts-num">{t('efficiency.skillsTab.colListingTokens')}</th>
+                <th>{t('efficiency.skillsTab.colVerdict')}</th>
               </tr>
             </thead>
             <tbody>

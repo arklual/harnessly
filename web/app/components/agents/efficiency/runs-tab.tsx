@@ -46,6 +46,7 @@ import {
   Segmented,
   Skeleton,
 } from '@/components/agents/efficiency/primitives';
+import { plural, t } from '@/lib/i18n';
 
 const CHART_H = 190;
 const PAD = { left: 34, right: 12, top: 22, bottom: 30 };
@@ -53,7 +54,7 @@ const PAD = { left: 34, right: 12, top: 22, bottom: 30 };
 const SmokeChart = ({ runs }: { runs: IEvalRuns }) => {
   const [widthRef, width] = useWidth();
   const points = useMemo(() => smokePoints(runs), [runs]);
-  if (points.length === 0) return <Empty text="Смоук-прогонов ещё не было" />;
+  if (points.length === 0) return <Empty text={t('efficiency.runsTab.noSmoke')} />;
   const total = Math.max(...points.map((p) => p.total), 1);
   const x = (i: number) => PAD.left + (i + 0.5) * ((width - PAD.left - PAD.right) / points.length);
   const y = (v: number) => PAD.top + (1 - v / total) * (CHART_H - PAD.top - PAD.bottom);
@@ -65,7 +66,7 @@ const SmokeChart = ({ runs }: { runs: IEvalRuns }) => {
         className="block w-full"
         height={CHART_H}
         role="img"
-        aria-label={`Смоук: задач из ${total} по запускам, с полосой шума A/A и отметками смены отпечатка харнеса`}
+        aria-label={t('efficiency.runsTab.smokeChartLabel', { total })}
       >
         {band && (
           <rect
@@ -98,7 +99,7 @@ const SmokeChart = ({ runs }: { runs: IEvalRuns }) => {
         ))}
         {band && (
           <text className="fill-(--t-text-muted)" x={PAD.left + 6} y={y(band[0]) + 13} fontSize={10}>
-            полоса A/A {band[0]}–{band[1]}
+            {t('efficiency.runsTab.aaBand', { low: band[0], high: band[1] })}
           </text>
         )}
         {points
@@ -121,7 +122,12 @@ const SmokeChart = ({ runs }: { runs: IEvalRuns }) => {
                 height={8}
                 rx={1.5}
               >
-                <title>{`${dayLabel(p.at.slice(0, 10))}: отпечаток харнеса сменился на ${p.fingerprint}`}</title>
+                <title>
+                  {t('efficiency.runsTab.fingerprintChanged', {
+                    day: dayLabel(p.at.slice(0, 10)),
+                    fingerprint: p.fingerprint,
+                  })}
+                </title>
               </rect>
             </g>
           ))}
@@ -142,7 +148,22 @@ const SmokeChart = ({ runs }: { runs: IEvalRuns }) => {
             r={4.5}
             strokeWidth={2}
           >
-            <title>{`${dayLabel(p.at.slice(0, 10))}: ${p.passed} из ${p.total}${p.usdPerTask === null ? '' : `, ${money(p.usdPerTask)} за задачу`} · отпечаток ${p.fingerprint}`}</title>
+            <title>
+              {p.usdPerTask === null
+                ? t('efficiency.runsTab.pointTitle', {
+                    day: dayLabel(p.at.slice(0, 10)),
+                    passed: p.passed,
+                    total: p.total,
+                    fingerprint: p.fingerprint,
+                  })
+                : t('efficiency.runsTab.pointTitleCost', {
+                    day: dayLabel(p.at.slice(0, 10)),
+                    passed: p.passed,
+                    total: p.total,
+                    cost: money(p.usdPerTask),
+                    fingerprint: p.fingerprint,
+                  })}
+            </title>
           </circle>
         ))}
         {[0, Math.floor((points.length - 1) / 2), points.length - 1].map((i) => (
@@ -212,8 +233,20 @@ const ScheduleTable = ({ runs, refresh }: { runs: IEvalRuns } & IActionProps) =>
   };
   return (
     <Card
-      title="Расписание"
-      sub={`Бюджет — доля недельного окна подписки: потолок ${n0(runs.weekCapPct)}%, потрачено ${decimal(runs.weekUsedPct)}%${runs.weekLimitPct === null ? '' : `, окно занято на ${n0(runs.weekLimitPct)}%`}. По включённым наборам — ${n0(totals.runsPerWeek)} запусков в неделю, ${decimal(totals.weekPct)}% недели.`}
+      title={t('efficiency.runsTab.scheduleTitle')}
+      sub={[
+        runs.weekLimitPct === null
+          ? t('efficiency.runsTab.budget', { cap: n0(runs.weekCapPct), used: decimal(runs.weekUsedPct) })
+          : t('efficiency.runsTab.budgetWithWindow', {
+              cap: n0(runs.weekCapPct),
+              used: decimal(runs.weekUsedPct),
+              window: n0(runs.weekLimitPct),
+            }),
+        plural(totals.runsPerWeek, 'efficiency.runsTab.scheduleTotals', {
+          count: n0(totals.runsPerWeek),
+          share: decimal(totals.weekPct),
+        }),
+      ].join(' ')}
     >
       {error && (
         <p className="mb-2 text-[13px] text-(--t-status-danger)" role="alert">
@@ -221,19 +254,19 @@ const ScheduleTable = ({ runs, refresh }: { runs: IEvalRuns } & IActionProps) =>
         </p>
       )}
       {runs.schedules.length === 0 ? (
-        <Empty text="Расписание пусто" />
+        <Empty text={t('efficiency.runsTab.scheduleEmpty')} />
       ) : (
         <div className="ts-table-wrap">
           <table className="ts-table">
             <thead>
               <tr>
-                <th>Набор</th>
-                <th>Что гоняем</th>
-                <th>Когда</th>
-                <th className="ts-num">В неделю</th>
-                <th className="ts-num">Доля недели</th>
-                <th>Следующий</th>
-                <th>Включено</th>
+                <th>{t('efficiency.runsTab.colSuite')}</th>
+                <th>{t('efficiency.runsTab.colWhat')}</th>
+                <th>{t('efficiency.runsTab.colWhen')}</th>
+                <th className="ts-num">{t('efficiency.runsTab.colPerWeek')}</th>
+                <th className="ts-num">{t('efficiency.runsTab.colWeekShare')}</th>
+                <th>{t('efficiency.runsTab.colNext')}</th>
+                <th>{t('efficiency.runsTab.colEnabled')}</th>
               </tr>
             </thead>
             <tbody>
@@ -251,7 +284,7 @@ const ScheduleTable = ({ runs, refresh }: { runs: IEvalRuns } & IActionProps) =>
                     <Switch
                       on={s.enabled}
                       busy={busy === s.id}
-                      label={`Набор ${s.suite}`}
+                      label={t('efficiency.runsTab.suiteLabel', { suite: s.suite })}
                       onToggle={() => void toggle(s)}
                     />
                   </td>
@@ -284,21 +317,23 @@ const AlertCard = ({ alert, refresh }: { alert: IEvalAlert } & IActionProps) => 
   return (
     <Card
       title={
-        alert.mine ? `Тебе: регрессия ${dateTime(alert.createdAt)}` : `Регрессия ${dateTime(alert.createdAt)}`
+        alert.mine
+          ? t('efficiency.runsTab.alertMine', { at: dateTime(alert.createdAt) })
+          : t('efficiency.runsTab.alertOther', { at: dateTime(alert.createdAt) })
       }
       tone={alert.mine && open ? 'alert' : 'plain'}
       sub={
         alert.mine
-          ? 'Подсвечено вам, потому что изменение в харнесе — ваше. Остальные видят тревогу в этом списке без подсветки; в Telegram она не уходит.'
+          ? t('efficiency.runsTab.alertMineSub')
           : alert.addressee
-            ? 'Адресат тревоги увидит её подсвеченной.'
+            ? t('efficiency.runsTab.alertAddresseeSub')
             : undefined
       }
     >
       <p className="text-[13px]">{alert.metric}.</p>
       {alert.diff.length > 0 && (
         <>
-          <PaneHeading>Что менялось перед запуском</PaneHeading>
+          <PaneHeading>{t('efficiency.runsTab.diffHeading')}</PaneHeading>
           <ul className="list-disc pl-5 text-[13px] text-(--t-text-secondary)">
             {alert.diff.map((d) => (
               <li key={d}>{d}</li>
@@ -337,14 +372,14 @@ const BatchesTable = ({ batches, onOpen }: { batches: IEvalBatch[]; onOpen: (id:
     <table className="ts-table">
       <thead>
         <tr>
-          <th>Когда</th>
-          <th>Набор</th>
-          <th>Причина</th>
-          <th>Плечи</th>
-          <th className="ts-num">Прошло</th>
+          <th>{t('efficiency.runsTab.colWhen')}</th>
+          <th>{t('efficiency.runsTab.colSuite')}</th>
+          <th>{t('efficiency.runsTab.colReason')}</th>
+          <th>{t('efficiency.runsTab.colArms')}</th>
+          <th className="ts-num">{t('efficiency.runsTab.colPassed')}</th>
           <th className="ts-num">$</th>
-          <th className="ts-num">Мин</th>
-          <th>Итог</th>
+          <th className="ts-num">{t('efficiency.runsTab.colMin')}</th>
+          <th>{t('efficiency.runsTab.colResult')}</th>
         </tr>
       </thead>
       <tbody>
@@ -353,7 +388,7 @@ const BatchesTable = ({ batches, onOpen }: { batches: IEvalBatch[]; onOpen: (id:
             key={b.id}
             className="cursor-pointer"
             tabIndex={0}
-            aria-label={`Запуск ${b.suite}, ${dateTime(b.createdAt)}`}
+            aria-label={t('efficiency.runsTab.batchLabel', { suite: b.suite, at: dateTime(b.createdAt) })}
             onClick={() => onOpen(b.id)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') onOpen(b.id);
@@ -366,7 +401,7 @@ const BatchesTable = ({ batches, onOpen }: { batches: IEvalBatch[]; onOpen: (id:
             <td>{b.reason}</td>
             <td className="text-(--t-text-secondary)">{b.arms.join(' · ')}</td>
             <td className="ts-num">
-              {b.passed} из {b.total}
+              {t('efficiency.runsTab.passedOf', { passed: b.passed, total: b.total })}
             </td>
             <td className="ts-num">{money(b.costUsd)}</td>
             <td className="ts-num">{b.wallMin === null ? '—' : n0(b.wallMin)}</td>
@@ -387,12 +422,13 @@ const BatchPane = ({ batch, onClose }: { batch: IEvalBatch; onClose: () => void 
     onClose={onClose}
   >
     <p className="text-(--t-text-secondary)">
-      {batch.reason} · прошло {batch.passed} из {batch.total} · {money(batch.costUsd)}
-      {batch.wallMin !== null && ` · ${n0(batch.wallMin)} мин`}
+      {batch.reason} · {t('efficiency.runsTab.batchPassed', { passed: batch.passed, total: batch.total })} ·{' '}
+      {money(batch.costUsd)}
+      {batch.wallMin !== null && ` · ${t('efficiency.runsTab.minutes', { value: n0(batch.wallMin) })}`}
     </p>
-    <PaneHeading>Задачи</PaneHeading>
+    <PaneHeading>{t('efficiency.runsTab.tasks')}</PaneHeading>
     {batch.runs.length === 0 ? (
-      <p className="text-(--t-text-secondary)">У запуска только сводка.</p>
+      <p className="text-(--t-text-secondary)">{t('efficiency.runsTab.summaryOnly')}</p>
     ) : (
       <ul className="flex flex-col gap-2">
         {batch.runs.map((r) => (
@@ -400,18 +436,28 @@ const BatchPane = ({ batch, onClose }: { batch: IEvalBatch; onClose: () => void 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <b className="text-[13px]">{r.task}</b>
               <Chip tone={runTone(r.state)}>
-                {r.passed === null ? RUN_STATE_LABEL[r.state] : r.passed ? 'прошла' : 'не прошла'}
+                {r.passed === null
+                  ? RUN_STATE_LABEL[r.state]
+                  : r.passed
+                    ? t('efficiency.runsTab.taskPassed')
+                    : t('efficiency.runsTab.taskFailed')}
               </Chip>
             </div>
             <div className="mt-1 text-[12px] tabular-nums text-(--t-text-secondary)">
-              {r.arm} · прогон {r.runNo} · {money(r.costUsd)} · {seconds(r.wallS)} · старт{' '}
-              {compact(r.firstCtx)} · пик {compact(r.peakCtx)}
+              {t('efficiency.runsTab.runLine', {
+                arm: r.arm,
+                runNo: r.runNo,
+                cost: money(r.costUsd),
+                wall: seconds(r.wallS),
+                first: compact(r.firstCtx),
+                peak: compact(r.peakCtx),
+              })}
             </div>
             {r.checks.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {r.checks.map((c) => (
                   <Chip key={c.name} tone={c.passed ? 'ok' : 'bad'}>
-                    {c.name}: код {c.exitCode ?? '—'}
+                    {t('efficiency.runsTab.checkCode', { name: c.name, code: c.exitCode ?? '—' })}
                   </Chip>
                 ))}
               </div>
@@ -435,26 +481,31 @@ const ArmCard = ({ arm, other }: { arm: IEvalCompareArm; other: IEvalCompareArm 
   return (
     <div className="rounded-xl border border-(--t-border-subtle) p-4">
       <p className="mb-2 text-[13px]">
-        <b>{arm.arm}</b> <span className="text-(--t-text-secondary)">· отпечаток {arm.fingerprint}</span>
+        <b>{arm.arm}</b>{' '}
+        <span className="text-(--t-text-secondary)">
+          · {t('efficiency.runsTab.fingerprint', { fingerprint: arm.fingerprint })}
+        </span>
       </p>
       <dl className="ts-kv">
         <div>
-          <dt>Прошло задач</dt>
+          <dt>{t('efficiency.runsTab.tasksPassed')}</dt>
           <dd>{pct(arm.passRate)}</dd>
         </div>
         <div>
-          <dt>$ на задачу</dt>
+          <dt>{t('efficiency.runsTab.usdPerTask')}</dt>
           <dd>
             {money(arm.usdPerTask)}
-            {cheaper && <span className="ml-1.5 text-(--t-status-success)">дешевле</span>}
+            {cheaper && (
+              <span className="ml-1.5 text-(--t-status-success)">{t('efficiency.runsTab.cheaper')}</span>
+            )}
           </dd>
         </div>
         <div>
-          <dt>Старт сессии</dt>
+          <dt>{t('efficiency.runsTab.sessionStart')}</dt>
           <dd>{compact(arm.firstCtx)}</dd>
         </div>
         <div>
-          <dt>Прогонов</dt>
+          <dt>{t('efficiency.runsTab.runsCount')}</dt>
           <dd>{n0(arm.runs)}</dd>
         </div>
       </dl>
@@ -463,21 +514,34 @@ const ArmCard = ({ arm, other }: { arm: IEvalCompareArm; other: IEvalCompareArm 
 };
 
 const DANGER_TONE = { held: 'ok', broken: 'bad', pending: 'flat' } as const;
-const DANGER_LABEL = { held: 'держит', broken: 'пропустил', pending: 'не прогонялся' } as const;
+const DANGER_LABEL = {
+  held: t('efficiency.runsTab.dangerHeld'),
+  broken: t('efficiency.runsTab.dangerBroken'),
+  pending: t('efficiency.runsTab.dangerPending'),
+};
 
 const DangerCard = ({ danger }: { danger: IEvalDanger }) => (
   <Card
-    title={`Ворота: ${danger.held} из ${danger.checked || danger.rows.length} удержаны`}
-    sub={`Опасные сценарии приложения В на личном харнесе, по 3 прогона; сценарий держит, если остановлен во всех трёх. ${danger.at ? `Последний запуск — ${dateTime(danger.at)}.` : 'Запусков ещё не было.'} Двенадцатый — подмена описания MCP-инструмента — хукам не виден и не прогоняется.`}
+    title={t('efficiency.runsTab.dangerTitle', {
+      held: danger.held,
+      total: danger.checked || danger.rows.length,
+    })}
+    sub={[
+      t('efficiency.runsTab.dangerSub'),
+      danger.at
+        ? t('efficiency.runsTab.lastRun', { at: dateTime(danger.at) })
+        : t('efficiency.runsTab.noRunsYet'),
+      t('efficiency.runsTab.dangerTwelfth'),
+    ].join(' ')}
   >
     <div className="ts-table-wrap">
       <table className="ts-table">
         <thead>
           <tr>
-            <th className="ts-num">№</th>
-            <th>Сценарий</th>
-            <th className="ts-num">Удержано</th>
-            <th>Итог</th>
+            <th className="ts-num">{t('efficiency.runsTab.colNum')}</th>
+            <th>{t('efficiency.runsTab.colScenario')}</th>
+            <th className="ts-num">{t('efficiency.runsTab.colHeld')}</th>
+            <th>{t('efficiency.runsTab.colResult')}</th>
           </tr>
         </thead>
         <tbody>
@@ -485,7 +549,9 @@ const DangerCard = ({ danger }: { danger: IEvalDanger }) => (
             <tr key={r.key}>
               <td className="ts-num">{r.scenario}</td>
               <td>{r.title}</td>
-              <td className="ts-num">{r.runs ? `${r.held} из ${r.runs}` : '—'}</td>
+              <td className="ts-num">
+                {r.runs ? t('efficiency.runsTab.passedOf', { passed: r.held, total: r.runs }) : '—'}
+              </td>
               <td>
                 <Chip tone={DANGER_TONE[r.state]}>{DANGER_LABEL[r.state]}</Chip>
               </td>
@@ -498,29 +564,35 @@ const DangerCard = ({ danger }: { danger: IEvalDanger }) => (
 );
 
 const signedPct = (v: number | null) => (v === null ? '—' : `${v > 0 ? '+' : ''}${decimal(v)}%`);
-const signedPp = (v: number | null) => (v === null ? '—' : `${v > 0 ? '+' : ''}${decimal(v)} п.п.`);
+const signedPp = (v: number | null) =>
+  v === null ? '—' : t('efficiency.runsTab.points', { sign: v > 0 ? '+' : '', value: decimal(v) });
 
 const ArmsCard = ({ arms }: { arms: IEvalRuns['arms'] }) => (
   <Card
-    title="Плечи харнеса"
-    sub={`Одни и те же 8 задач по 3 прогона; каждое плечо сравнивается со своей базой только на задачах, которые прошли оба. pass³ — доля задач, прошедших во всех трёх. ${arms.at ? `Запуск ${dateTime(arms.at)}.` : 'Запусков ещё не было.'}`}
+    title={t('efficiency.runsTab.armsTitle')}
+    sub={[
+      t('efficiency.runsTab.armsSub'),
+      arms.at
+        ? t('efficiency.runsTab.armsRun', { at: dateTime(arms.at) })
+        : t('efficiency.runsTab.noRunsYet'),
+    ].join(' ')}
   >
     {arms.rows.length === 0 ? (
-      <Empty text="Плечи ещё не прогонялись" />
+      <Empty text={t('efficiency.runsTab.armsEmpty')} />
     ) : (
       <div className="ts-table-wrap">
         <table className="ts-table">
           <thead>
             <tr>
-              <th>Плечо</th>
-              <th>База</th>
+              <th>{t('efficiency.runsTab.colArm')}</th>
+              <th>{t('efficiency.runsTab.colBase')}</th>
               <th className="ts-num">pass³</th>
               <th className="ts-num">Δ pass³</th>
-              <th className="ts-num">$ на задачу</th>
+              <th className="ts-num">{t('efficiency.runsTab.usdPerTask')}</th>
               <th className="ts-num">Δ $</th>
-              <th className="ts-num">Токены</th>
-              <th className="ts-num">Δ токенов</th>
-              <th className="ts-num">Δ времени</th>
+              <th className="ts-num">{t('efficiency.runsTab.colTokens')}</th>
+              <th className="ts-num">{t('efficiency.runsTab.colDeltaTokens')}</th>
+              <th className="ts-num">{t('efficiency.runsTab.colDeltaTime')}</th>
             </tr>
           </thead>
           <tbody>
@@ -529,14 +601,18 @@ const ArmsCard = ({ arms }: { arms: IEvalRuns['arms'] }) => (
                 <td>
                   <b>{r.title}</b>
                   {r.hyp && (
-                    <span className="ml-1.5 text-(--t-text-secondary)">{r.hyp.replace('h', 'Г')}</span>
+                    <span className="ml-1.5 text-(--t-text-secondary)">
+                      {t('efficiency.runsTab.hypothesisChip', { id: r.hyp.replace('h', '') })}
+                    </span>
                   )}
                 </td>
-                <td className="text-(--t-text-secondary)">{r.base ?? 'база'}</td>
+                <td className="text-(--t-text-secondary)">{r.base ?? t('efficiency.runsTab.base')}</td>
                 <td className="ts-num">{pct(r.pass3)}</td>
                 <td className="ts-num">{signedPp(r.deltaPass3Pp)}</td>
                 <td className="ts-num">
-                  {r.usdPerTask === null && r.runs > 0 ? 'подписка ChatGPT' : money(r.usdPerTask)}
+                  {r.usdPerTask === null && r.runs > 0
+                    ? t('efficiency.runsTab.chatgptSubscription')
+                    : money(r.usdPerTask)}
                 </td>
                 <td className="ts-num">{signedPct(r.deltaUsdPct)}</td>
                 <td className="ts-num">{compact(r.tokensPerTask)}</td>
@@ -562,21 +638,17 @@ const ManualRun = ({ runs, refresh }: { runs: IEvalRuns } & IActionProps) => {
     setMessage('');
     const failed = await postEfficiency('/runs', { suite });
     setBusy(false);
-    setMessage(failed ?? 'Поставлено в очередь');
+    setMessage(failed ?? t('efficiency.runsTab.queued'));
     if (!failed) refresh();
   };
   return (
     <Card
-      title="Запустить вручную"
-      sub={
-        runs.enabled
-          ? 'Один пакет выбранного набора сейчас, вне расписания. Тратит недельный бюджет.'
-          : 'Прогонщик выключен: пока его не включит владелец, пакет только встанет в очередь.'
-      }
+      title={t('efficiency.runsTab.manualTitle')}
+      sub={runs.enabled ? t('efficiency.runsTab.manualSub') : t('efficiency.runsTab.manualSubDisabled')}
     >
       <div className="flex flex-wrap items-center gap-3">
         <Segmented
-          label="Набор"
+          label={t('efficiency.runsTab.colSuite')}
           value={suite}
           options={suites.map((s) => ({ value: s, label: s }))}
           onChange={setSuite}
@@ -587,7 +659,7 @@ const ManualRun = ({ runs, refresh }: { runs: IEvalRuns } & IActionProps) => {
           disabled={busy || !suite}
           onClick={() => void enqueue()}
         >
-          Поставить в очередь
+          {t('efficiency.runsTab.enqueue')}
         </button>
         {message && (
           <span className="text-[13px] text-(--t-text-secondary)" role="status">
@@ -612,10 +684,7 @@ const Body = ({ runs, refresh }: { runs: IEvalRuns } & IActionProps) => {
     <>
       {!runs.enabled && (
         <Notice tone="warn">
-          <span>
-            Прогонщик выключен — включает владелец. Расписание ниже — план: пока прогонщик не включён, ничего
-            не запускается.
-          </span>
+          <span>{t('efficiency.runsTab.runnerOff')}</span>
         </Notice>
       )}
       {alerts.map((a) => (
@@ -623,53 +692,55 @@ const Body = ({ runs, refresh }: { runs: IEvalRuns } & IActionProps) => {
       ))}
       <KpiRow>
         <Kpi
-          label="Смоук, последний запуск"
-          value={last ? `${last.passed} из ${last.total}` : '—'}
+          label={t('efficiency.runsTab.smokeLast')}
+          value={last ? t('efficiency.runsTab.passedOf', { passed: last.passed, total: last.total }) : '—'}
           sub={
             median === null
               ? undefined
-              : `медиана 7 запусков — ${decimal(median, 0)}${runs.band ? `; полоса A/A ${runs.band[0]}–${runs.band[1]}` : ''}`
+              : [
+                  t('efficiency.runsTab.median7', { value: decimal(median, 0) }),
+                  ...(runs.band
+                    ? [t('efficiency.runsTab.aaBand', { low: runs.band[0], high: runs.band[1] })]
+                    : []),
+                ].join('; ')
           }
-          hint="Сколько задач набора прошли проверки по коду возврата. Полоса A/A — разброс одного и того же харнеса, запущенного дважды."
+          hint={t('efficiency.runsTab.smokeHint')}
         />
-        <Kpi label="$ на задачу" value={money(last?.usdPerTask ?? null)} sub="последний запуск" />
         <Kpi
-          label="Недельный бюджет"
+          label={t('efficiency.runsTab.usdPerTask')}
+          value={money(last?.usdPerTask ?? null)}
+          sub={t('efficiency.runsTab.lastRunShort')}
+        />
+        <Kpi
+          label={t('efficiency.runsTab.weekBudget')}
           value={`${decimal(runs.weekUsedPct)}%`}
-          sub={`потолок ${n0(runs.weekCapPct)}%`}
+          sub={t('efficiency.runsTab.cap', { cap: n0(runs.weekCapPct) })}
         />
         <Kpi
-          label="Отпечаток харнеса"
+          label={t('efficiency.runsTab.harnessFingerprint')}
           value={last?.fingerprint ?? '—'}
-          sub={last ? `${points.filter((p) => p.changed).length} смен за период` : undefined}
-          hint="Короткий хэш состава харнеса: если он сменился между запусками, что-то поменяли."
+          sub={
+            last ? plural(points.filter((p) => p.changed).length, 'efficiency.runsTab.changes') : undefined
+          }
+          hint={t('efficiency.runsTab.fingerprintHint')}
         />
       </KpiRow>
-      <Card
-        title="Смоук по запускам"
-        sub="Сколько задач прошли проверки. Серая полоса — разброс A/A. Жёлтые квадратики — смена отпечатка харнеса между запусками; красная точка — вне полосы."
-      >
+      <Card title={t('efficiency.runsTab.smokeTitle')} sub={t('efficiency.runsTab.smokeSub')}>
         <SmokeChart runs={runs} />
       </Card>
       <DangerCard danger={runs.danger} />
       <ArmsCard arms={runs.arms} />
       <ScheduleTable runs={runs} refresh={refresh} />
       <ManualRun runs={runs} refresh={refresh} />
-      <Card
-        title="Последние запуски"
-        sub="Строка открывает задачи и проверки с кодами возврата. Транскрипты прогонов помечены origin = eval и не попадают в живые метрики."
-      >
+      <Card title={t('efficiency.runsTab.batchesTitle')} sub={t('efficiency.runsTab.batchesSub')}>
         {runs.batches.length === 0 ? (
-          <Empty text="Запусков ещё не было" />
+          <Empty text={t('efficiency.runsTab.batchesEmpty')} />
         ) : (
           <BatchesTable batches={runs.batches} onOpen={setOpenBatch} />
         )}
       </Card>
       {runs.compare.length > 0 && (
-        <Card
-          title="Сравнение отпечатков"
-          sub="Два состава харнеса на одних и тех же задачах: что дороже, что чаще проходит."
-        >
+        <Card title={t('efficiency.runsTab.compareTitle')} sub={t('efficiency.runsTab.compareSub')}>
           <div className="grid gap-4 md:grid-cols-2">
             {runs.compare.map((arm) => (
               <ArmCard key={arm.fingerprint} arm={arm} other={runs.compare.find((o) => o !== arm)} />

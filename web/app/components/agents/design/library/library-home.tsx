@@ -9,6 +9,7 @@ import { useFleetDesignLibrary } from '@/hooks/use-design-library';
 import useDesignUploads from '@/hooks/use-design-uploads';
 import { DESIGN_HOME, type IDesignLocation } from '@/lib/hl-conversation-url';
 import { findProject } from '@/lib/hl-design-library/fleet';
+import { t } from '@/lib/i18n';
 
 interface ILibraryHomeProps {
   location: IDesignLocation;
@@ -29,9 +30,9 @@ const LibraryHome = ({ location, onNavigate }: ILibraryHomeProps) => {
       <div className="tw-dhome">
         <div className="tw-dhome-empty" role="alert">
           <LayoutTemplate aria-hidden="true" />
-          <strong>Не удалось загрузить макеты</strong>
+          <strong>{t('design.libraryHome.loadFailed')}</strong>
           <TwButton size={BUTTON_SIZE.md} variant={BUTTON_VARIANT.secondary} onClick={() => void refresh()}>
-            Повторить
+            {t('design.libraryHome.retry')}
           </TwButton>
         </div>
       </div>
@@ -62,7 +63,11 @@ const LibraryHome = ({ location, onNavigate }: ILibraryHomeProps) => {
       return (
         <div className="tw-dhome tw-dhome-full">
           <div className="tw-dhome-board-stage">
-            <div className="tw-preview-frame tw-skeleton" role="status" aria-label="Открываю доску" />
+            <div
+              className="tw-preview-frame tw-skeleton"
+              role="status"
+              aria-label={t('design.libraryHome.openingBoard')}
+            />
           </div>
         </div>
       );
@@ -73,7 +78,7 @@ const LibraryHome = ({ location, onNavigate }: ILibraryHomeProps) => {
           <header className="tw-dhome-head">
             <BackLink label="Claude Design" onClick={toProjects} />
           </header>
-          <GalleryGrid label="Загружаю доски" loading />
+          <GalleryGrid label={t('design.libraryHome.loadingBoards')} loading />
         </div>
       </div>
     );
@@ -87,7 +92,7 @@ const LibraryHome = ({ location, onNavigate }: ILibraryHomeProps) => {
           <header className="tw-dhome-head">
             <BackLink label="Claude Design" onClick={toProjects} />
           </header>
-          <LibraryNotFound what="проект удалили" onProjects={toProjects} />
+          <LibraryNotFound what={t('design.libraryHome.projectDeleted')} onProjects={toProjects} />
         </div>
       </div>
     );

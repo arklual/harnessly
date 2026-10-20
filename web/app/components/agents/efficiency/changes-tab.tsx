@@ -23,15 +23,17 @@ import {
   Notice,
   Pane,
   PaneHeading,
+  Rich,
   Skeleton,
 } from '@/components/agents/efficiency/primitives';
+import { plural, t } from '@/lib/i18n';
 
 export const CHANNEL_LABEL: Record<IEffChannel['channel'], string> = {
-  'remote-control': 'Remote Control из claude.ai/code',
-  tab: 'Вкладки и терминал',
-  sdk: 'Автоматика SDK',
-  eval: 'Прогоны харнеса',
-  automation: 'Автоматизации',
+  'remote-control': t('efficiency.changesTab.channelRemote'),
+  tab: t('efficiency.changesTab.channelTab'),
+  sdk: t('efficiency.changesTab.channelSdk'),
+  eval: t('efficiency.changesTab.channelEval'),
+  automation: t('efficiency.changesTab.channelAutomation'),
 };
 
 const MAX_MOVES_IN_FEED = 3;
@@ -73,15 +75,23 @@ const Move = ({ metric, effect }: { metric: IMetric; effect: IEffect }) => (
 );
 
 const ChannelStrip = ({ overview }: { overview: IEffOverview }) => (
-  <div className="mb-4 flex flex-wrap gap-2" aria-label="Каналы работы">
+  <div className="mb-4 flex flex-wrap gap-2" aria-label={t('efficiency.changesTab.channels')}>
     {overview.channels.map((c) => (
       <span
         key={c.channel}
         className="inline-flex flex-wrap items-center gap-x-1.5 rounded-full border border-(--t-border-subtle) bg-(--t-surface) px-3 py-1.5 text-[12px] text-(--t-text-secondary)"
       >
-        {CHANNEL_LABEL[c.channel]} · <b className="tabular-nums text-(--t-text)">{n0(c.sessions)}</b> сессий ·{' '}
-        <b className="tabular-nums text-(--t-text)">{money(c.costUsd)}</b> ·{' '}
-        <b className="tabular-nums text-(--t-text)">{n0(c.mrs)}</b> MR
+        <Rich
+          text={t('efficiency.changesTab.channelLine', {
+            label: CHANNEL_LABEL[c.channel],
+            sessions: plural(c.sessions, 'efficiency.changesTab.channelSessions'),
+          })}
+          parts={{
+            sessionCount: <b className="tabular-nums text-(--t-text)">{n0(c.sessions)}</b>,
+            cost: <b className="tabular-nums text-(--t-text)">{money(c.costUsd)}</b>,
+            mrs: <b className="tabular-nums text-(--t-text)">{n0(c.mrs)}</b>,
+          }}
+        />
       </span>
     ))}
   </div>
@@ -91,9 +101,9 @@ const AlertBanner = ({ alerts, onOpenRuns }: { alerts: IEvalAlert[]; onOpenRuns:
   <Notice tone="alert">
     <TriangleAlert className="mt-0.5 size-4 flex-none text-(--t-status-danger)" aria-hidden="true" />
     <span className="min-w-0 flex-1">
-      <b>Тебе: регрессия в смоук-прогоне.</b> {alerts[0].metric}.{' '}
+      <b>{t('efficiency.changesTab.alertTitle')}</b> {alerts[0].metric}.{' '}
       <button type="button" className="ts-link" onClick={onOpenRuns}>
-        Открыть прогоны
+        {t('efficiency.changesTab.openRuns')}
       </button>
     </span>
   </Notice>
@@ -119,10 +129,7 @@ const DayPane = ({ day, all, overview, onClose }: IDayPaneProps) => {
       title={day.markers.map((m) => m.title).join('; ')}
       onClose={onClose}
     >
-      <p className="text-(--t-text-secondary)">
-        Медиана 7 дней до против 7 дней после. Цвет учитывает смысл метрики: зелёное — лучше, красное — хуже,
-        серое — сдвиг меньше разброса первых двух недель.
-      </p>
+      <p className="text-(--t-text-secondary)">{t('efficiency.changesTab.dayPaneIntro')}</p>
       <ul className="mt-3 flex flex-col gap-2">
         {effects.map(({ metric, effect }) => (
           <li key={metric.key} className="rounded-xl border border-(--t-border-subtle) px-3 py-2.5">
@@ -141,7 +148,7 @@ const DayPane = ({ day, all, overview, onClose }: IDayPaneProps) => {
           </li>
         ))}
       </ul>
-      <PaneHeading>Что ещё менялось рядом, ±3 дня</PaneHeading>
+      <PaneHeading>{t('efficiency.changesTab.nearby')}</PaneHeading>
       {near.length > 0 ? (
         <ul className="flex flex-col gap-2">
           {near.map((m) => (
@@ -154,9 +161,9 @@ const DayPane = ({ day, all, overview, onClose }: IDayPaneProps) => {
           ))}
         </ul>
       ) : (
-        <p className="text-(--t-text-secondary)">Ничего: сдвиг легче отнести к этому изменению.</p>
+        <p className="text-(--t-text-secondary)">{t('efficiency.changesTab.nearbyNone')}</p>
       )}
-      <Note>Естественное изменение — не эксперимент: причину подтверждает только A/B или golden-прогон.</Note>
+      <Note>{t('efficiency.changesTab.notExperiment')}</Note>
     </Pane>
   );
 };
@@ -250,12 +257,12 @@ const ChangesBody = ({ overview, alerts, onOpenRuns, openDay, setOpenDay }: IBod
   const days = useMemo(() => overview.days.map((d) => d.day), [overview.days]);
   const marks = useMemo(() => markerDays(days, overview.markers), [days, overview.markers]);
   const opened = marks.find((m) => m.day === openDay) ?? null;
-  const t = overview.totals;
+  const totals = overview.totals;
 
   if (overview.days.length === 0)
     return (
-      <Card title="Монитор">
-        <p className="ts-muted">За период нет ни одной сессии.</p>
+      <Card title={t('efficiency.changesTab.monitor')}>
+        <p className="ts-muted">{t('efficiency.changesTab.noSessions')}</p>
       </Card>
     );
 
@@ -264,20 +271,34 @@ const ChangesBody = ({ overview, alerts, onOpenRuns, openDay, setOpenDay }: IBod
       {alerts.length > 0 && <AlertBanner alerts={alerts} onOpenRuns={onOpenRuns} />}
       <ChannelStrip overview={overview} />
       <Card
-        title="Монитор"
-        sub={`С ${shortDay(overview.from)} по ${shortDay(overview.to)}: ${money(t.costUsd)}, ${n0(t.sessions)} сессий, ${n0(t.mrs)} MR · ${t.readingShare === null ? 'доля чтения кода неизвестна' : `чтение кода — ${pct(t.readingShare)} перечитанного`} · перечитано ${tokens(t.carryTokens)} токенов${overview.scannedAt ? ` · обновлено в ${clock(overview.scannedAt)}` : ''}`}
-        hint="Все метрики на одной оси времени. Серая полоса — разброс первых 14 дней периода (до изменений), пунктир — цель или порог."
+        title={t('efficiency.changesTab.monitor')}
+        sub={[
+          t('efficiency.changesTab.monitorSub', {
+            from: shortDay(overview.from),
+            to: shortDay(overview.to),
+            cost: money(totals.costUsd),
+            sessions: plural(totals.sessions, 'efficiency.changesTab.sessions', {
+              count: n0(totals.sessions),
+            }),
+            mrs: n0(totals.mrs),
+          }),
+          totals.readingShare === null
+            ? t('efficiency.changesTab.readingUnknown')
+            : t('efficiency.changesTab.readingShare', { share: pct(totals.readingShare) }),
+          t('efficiency.changesTab.carried', { tokens: tokens(totals.carryTokens) }),
+          ...(overview.scannedAt
+            ? [t('efficiency.changesTab.updatedAt', { time: clock(overview.scannedAt) })]
+            : []),
+        ].join(' · ')}
+        hint={t('efficiency.changesTab.monitorHint')}
       >
         <Monitor days={overview.days} marks={marks} onOpenDay={(m) => setOpenDay(m.day)} />
       </Card>
-      <Card
-        title="Журнал изменений"
-        sub="Каждое изменение и что сдвинулось за 7 дней после него. Оценка автоматическая: естественное изменение — не эксперимент, поэтому в карточке видно, что ещё менялось рядом."
-      >
+      <Card title={t('efficiency.changesTab.feedTitle')} sub={t('efficiency.changesTab.feedSub')}>
         {marks.length > 0 ? (
           <Feed marks={marks} overview={overview} onOpenDay={(m) => setOpenDay(m.day)} />
         ) : (
-          <p className="ts-muted">За период в харнесе ничего не менялось.</p>
+          <p className="ts-muted">{t('efficiency.changesTab.feedEmpty')}</p>
         )}
       </Card>
       {opened && <DayPane day={opened} all={marks} overview={overview} onClose={() => setOpenDay(null)} />}

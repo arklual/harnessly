@@ -31,6 +31,7 @@ import {
   Segmented,
   Skeleton,
 } from '@/components/agents/efficiency/primitives';
+import { plural, t } from '@/lib/i18n';
 
 const ROW_GRID = 'md:grid-cols-[minmax(0,2.2fr)_130px_minmax(70px,0.7fr)_minmax(90px,0.9fr)_72px]';
 
@@ -99,12 +100,19 @@ const FamilyList = ({ data, onOpen }: { data: IEffComponents; onOpen: (id: strin
   const families = useMemo(() => sortFamilies(data.families, sort), [data.families, sort]);
   return (
     <Card
-      title="Компоненты"
-      sub={`Скиллы, MCP, CLI и хуки семействами, с ${shortDay(data.from)} по ${shortDay(data.to)}. Строка открывает страницу: вызовы по дням, действия, состав и эксперименты.`}
-      actions={<Segmented label="Сортировка" value={sort} options={FAMILY_SORTS} onChange={setSort} />}
+      title={t('efficiency.componentsTab.title')}
+      sub={t('efficiency.componentsTab.sub', { from: shortDay(data.from), to: shortDay(data.to) })}
+      actions={
+        <Segmented
+          label={t('efficiency.componentsTab.sort')}
+          value={sort}
+          options={FAMILY_SORTS}
+          onChange={setSort}
+        />
+      }
     >
       {families.length === 0 ? (
-        <Empty text="За период компоненты не вызывались" />
+        <Empty text={t('efficiency.componentsTab.empty')} />
       ) : (
         <div role="list">
           <div
@@ -113,11 +121,11 @@ const FamilyList = ({ data, onOpen }: { data: IEffComponents; onOpen: (id: strin
               ROW_GRID,
             )}
           >
-            <span>Семейство</span>
-            <span>Вызовы по дням</span>
-            <span className="text-right">Вызовов</span>
-            <span className="text-right">Перечитано</span>
-            <span className="text-right">Ошибки</span>
+            <span>{t('efficiency.componentsTab.colFamily')}</span>
+            <span>{t('efficiency.componentsTab.callsPerDay')}</span>
+            <span className="text-right">{t('efficiency.componentsTab.colCalls')}</span>
+            <span className="text-right">{t('efficiency.componentsTab.colCarry')}</span>
+            <span className="text-right">{t('efficiency.componentsTab.colErrors')}</span>
           </div>
           {families.map((f) => (
             <button
@@ -139,14 +147,14 @@ const FamilyList = ({ data, onOpen }: { data: IEffComponents; onOpen: (id: strin
                 {n0(f.calls)}
                 {f.loads > 0 && (
                   <small className="block text-[11px] text-(--t-text-secondary)">
-                    {n0(f.loads)} загрузок тел
+                    {plural(f.loads, 'efficiency.componentsTab.bodyLoads', { count: n0(f.loads) })}
                   </small>
                 )}
               </span>
               <span className="text-[13px] tabular-nums md:text-right">
                 {tokens(f.carryTokens)}
                 <small className="block text-[11px] text-(--t-text-secondary)">
-                  {pct(f.carryShare)} от всего
+                  {t('efficiency.componentsTab.ofTotal', { share: pct(f.carryShare) })}
                 </small>
               </span>
               <span className="md:text-right">
@@ -157,8 +165,7 @@ const FamilyList = ({ data, onOpen }: { data: IEffComponents; onOpen: (id: strin
         </div>
       )}
       <p className="mt-3 text-[12px] text-(--t-text-secondary)">
-        Перечитано — токены ответов и тел скиллов, умноженные на число вызовов модели, которые их перечитали
-        до сжатия контекста. Итого по всем семействам — {tokens(data.totalCarry)}.
+        {t('efficiency.componentsTab.carryNote', { total: tokens(data.totalCarry) })}
       </p>
     </Card>
   );
@@ -177,7 +184,7 @@ const CallsPerDay = ({ days, series }: { days: string[]; series: number[] }) => 
         className="block w-full"
         height={H}
         role="img"
-        aria-label="Вызовы по дням"
+        aria-label={t('efficiency.componentsTab.callsPerDay')}
       >
         {[0, 0.5, 1].map((f) => {
           const y = H - 18 - f * (H - 30);
@@ -228,14 +235,14 @@ const VerbsTable = ({ verbs }: { verbs: IEffVerb[] }) => (
     <table className="ts-table">
       <thead>
         <tr>
-          <th>Подкомпонент</th>
-          <th className="ts-num">Вызовов</th>
-          <th className="ts-num">Ответ</th>
-          <th className="ts-num">Перечитано</th>
-          <th className="ts-num">Ошибки</th>
-          <th className="ts-num">Повторы</th>
-          <th className="ts-num">Задержка</th>
-          <th className="ts-num">Сессий</th>
+          <th>{t('efficiency.componentsTab.colSubcomponent')}</th>
+          <th className="ts-num">{t('efficiency.componentsTab.colCalls')}</th>
+          <th className="ts-num">{t('efficiency.componentsTab.colResult')}</th>
+          <th className="ts-num">{t('efficiency.componentsTab.colCarry')}</th>
+          <th className="ts-num">{t('efficiency.componentsTab.colErrors')}</th>
+          <th className="ts-num">{t('efficiency.componentsTab.colRetries')}</th>
+          <th className="ts-num">{t('efficiency.componentsTab.colLatency')}</th>
+          <th className="ts-num">{t('efficiency.componentsTab.colSessions')}</th>
         </tr>
       </thead>
       <tbody>
@@ -255,7 +262,7 @@ const VerbsTable = ({ verbs }: { verbs: IEffVerb[] }) => (
                 {millis(v.latAvgMs)}
                 {v.slowShare !== null && v.slowShare >= 0.05 && (
                   <small className="block text-[11px] text-(--t-text-secondary)">
-                    {pct(v.slowShare)} медленных
+                    {t('efficiency.componentsTab.slow', { share: pct(v.slowShare) })}
                   </small>
                 )}
               </td>
@@ -273,12 +280,12 @@ const SkillsTable = ({ skills }: { skills: IEffSkill[] }) => (
     <table className="ts-table">
       <thead>
         <tr>
-          <th>Скилл</th>
-          <th className="ts-num">Загрузок</th>
-          <th className="ts-num">Тело</th>
-          <th className="ts-num">Перечитано</th>
-          <th>Что агент делал в 30 вызовах после загрузки</th>
-          <th>Ошибки после и в среднем</th>
+          <th>{t('efficiency.componentsTab.colSkill')}</th>
+          <th className="ts-num">{t('efficiency.componentsTab.colLoads')}</th>
+          <th className="ts-num">{t('efficiency.componentsTab.colBody')}</th>
+          <th className="ts-num">{t('efficiency.componentsTab.colCarry')}</th>
+          <th>{t('efficiency.componentsTab.colFollowups')}</th>
+          <th>{t('efficiency.componentsTab.colErrVsBase')}</th>
         </tr>
       </thead>
       <tbody>
@@ -313,7 +320,7 @@ const SkillsTable = ({ skills }: { skills: IEffSkill[] }) => (
                       >
                         {pct(after, 1)}
                       </b>{' '}
-                      против {pct(elsewhere, 1)}{' '}
+                      {t('efficiency.componentsTab.versus', { value: pct(elsewhere, 1) })}{' '}
                       <span className="text-(--t-text-secondary)">({n0(calls)})</span>
                     </span>
                   ))}
@@ -340,10 +347,11 @@ const FamilyPage = ({ id, scope, onBack, onOpenHyp }: IFamilyPageProps) => {
     <>
       <div className="mb-4 flex items-center gap-3 text-[13px] text-(--t-text-secondary)">
         <button type="button" className="ts-btn inline-flex items-center gap-1.5" onClick={onBack}>
-          <ArrowLeft className="size-4" aria-hidden="true" /> Все компоненты
+          <ArrowLeft className="size-4" aria-hidden="true" /> {t('efficiency.componentsTab.allComponents')}
         </button>
         <span>
-          Компоненты / <b className="text-(--t-text)">{resource.data?.family.name ?? id}</b>
+          {t('efficiency.componentsTab.title')} /{' '}
+          <b className="text-(--t-text)">{resource.data?.family.name ?? id}</b>
         </span>
       </div>
       <Gate
@@ -369,20 +377,32 @@ const FamilyBody = ({ detail, onOpenHyp }: { detail: IEffFamilyDetail; onOpenHyp
       <p className="mb-3 text-[13px] text-(--t-text-secondary)">{f.desc}</p>
       <KpiRow>
         <Kpi
-          label="Вызовов за период"
+          label={t('efficiency.componentsTab.callsInPeriod')}
           value={n0(f.calls)}
-          sub={f.loads > 0 ? `${n0(f.loads)} загрузок тел скиллов` : `сессий: ${n0(f.sessions)}`}
+          sub={
+            f.loads > 0
+              ? plural(f.loads, 'efficiency.componentsTab.skillBodyLoads', { count: n0(f.loads) })
+              : t('efficiency.componentsTab.sessionsCount', { count: n0(f.sessions) })
+          }
         />
         <Kpi
-          label="Перечитано"
+          label={t('efficiency.componentsTab.colCarry')}
           value={tokens(f.carryTokens)}
-          sub={`${pct(f.carryShare)} от всего перечитанного`}
-          hint="Токены ответов и тел скиллов, умноженные на число вызовов модели, которые их перечитали."
+          sub={t('efficiency.componentsTab.ofAllCarry', { share: pct(f.carryShare) })}
+          hint={t('efficiency.componentsTab.carryHint')}
         />
-        <Kpi label="Ошибки" value={pct(f.errRate, 1)} sub={`${n0(f.errors)} вызовов с ошибкой`} />
-        <Kpi label="Ответы инструментов" value={tokens(f.resultTokens)} sub={`в ${n0(f.sessions)} сессиях`} />
+        <Kpi
+          label={t('efficiency.componentsTab.colErrors')}
+          value={pct(f.errRate, 1)}
+          sub={plural(f.errors, 'efficiency.componentsTab.failedCalls', { count: n0(f.errors) })}
+        />
+        <Kpi
+          label={t('efficiency.componentsTab.toolResults')}
+          value={tokens(f.resultTokens)}
+          sub={plural(f.sessions, 'efficiency.componentsTab.inSessions', { count: n0(f.sessions) })}
+        />
       </KpiRow>
-      <Card title="Вызовы по дням">
+      <Card title={t('efficiency.componentsTab.callsPerDay')}>
         <CallsPerDay days={detail.days} series={f.perDay} />
       </Card>
       {detail.panels.length > 0 && (
@@ -396,25 +416,26 @@ const FamilyBody = ({ detail, onOpenHyp }: { detail: IEffFamilyDetail; onOpenHyp
         </div>
       )}
       <Card
-        title="Состав"
-        sub="Подкомпоненты семейства: что именно вызывали, сколько это стоило в контексте и как часто падало."
+        title={t('efficiency.componentsTab.compositionTitle')}
+        sub={t('efficiency.componentsTab.compositionSub')}
       >
-        {detail.verbs.length > 0 ? <VerbsTable verbs={detail.verbs} /> : <Empty text="Нет подкомпонентов" />}
+        {detail.verbs.length > 0 ? (
+          <VerbsTable verbs={detail.verbs} />
+        ) : (
+          <Empty text={t('efficiency.componentsTab.noSubcomponents')} />
+        )}
       </Card>
       {detail.skills.length > 0 && (
-        <Card
-          title="Скиллы и что за ними следует"
-          sub="После загрузки скилла агент действует по его телу: видно, в какие вызовы это превращается и растут ли после него ошибки."
-        >
+        <Card title={t('efficiency.componentsTab.skillsTitle')} sub={t('efficiency.componentsTab.skillsSub')}>
           <SkillsTable skills={detail.skills} />
         </Card>
       )}
       {f.hyps.length > 0 && (
-        <Card title="Эксперименты по компоненту">
+        <Card title={t('efficiency.componentsTab.experimentsTitle')}>
           <div className="flex flex-wrap gap-2">
             {f.hyps.map((h) => (
               <button key={h} type="button" className="ts-chip" onClick={() => onOpenHyp(h)}>
-                {h.replace('h', 'Г')}
+                {t('efficiency.componentsTab.hypothesisChip', { id: h.replace('h', '') })}
               </button>
             ))}
           </div>

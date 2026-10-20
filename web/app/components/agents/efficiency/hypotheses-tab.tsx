@@ -19,13 +19,20 @@ import {
   PaneHeading,
   Skeleton,
 } from '@/components/agents/efficiency/primitives';
+import { t } from '@/lib/i18n';
+
+/** The tracker's own state name, as the backend sends it: data to compare with, not page text. */
+const RUNNING_STATE = 'Идёт';
 
 const W = 170;
 const px = (p: number) => 4 + (p / 100) * (W - 8);
 
 const Bullet = ({ h }: { h: IEffHypothesis }) => {
   const b = bullet(h);
-  if (!b) return <span className="text-[12px] text-(--t-text-muted)">замер позже</span>;
+  if (!b)
+    return (
+      <span className="text-[12px] text-(--t-text-muted)">{t('efficiency.hypothesesTab.measuredLater')}</span>
+    );
   const currentColor = b.reached
     ? 'stroke-(--t-status-success) fill-(--t-status-success)'
     : 'stroke-(--t-accent-purple) fill-(--t-accent-purple)';
@@ -34,7 +41,12 @@ const Bullet = ({ h }: { h: IEffHypothesis }) => {
       viewBox={`0 0 ${W} 26`}
       className="h-[26px] w-[170px]"
       role="img"
-      aria-label={`${h.name}: сентябрь ${plainValue(h.base)}, цель ${plainValue(h.target)}, сейчас ${plainValue(h.current)}`}
+      aria-label={t('efficiency.hypothesesTab.bulletLabel', {
+        name: h.name,
+        base: plainValue(h.base),
+        target: plainValue(h.target),
+        current: plainValue(h.current),
+      })}
     >
       <rect className="fill-(--t-surface-input)" x={4} y={11} width={W - 8} height={4} rx={2} />
       <rect
@@ -65,7 +77,7 @@ const Bullet = ({ h }: { h: IEffHypothesis }) => {
 };
 
 const StateChip = ({ state }: { state: string }) => (
-  <Chip tone={state === 'Идёт' ? 'warn' : 'flat'}>{state}</Chip>
+  <Chip tone={state === RUNNING_STATE ? 'warn' : 'flat'}>{state}</Chip>
 );
 
 const HypPane = ({ h, onClose }: { h: IEffHypothesis; onClose: () => void }) => {
@@ -82,33 +94,41 @@ const HypPane = ({ h, onClose }: { h: IEffHypothesis; onClose: () => void }) => 
       onClose={onClose}
     >
       <p className="text-(--t-text-secondary)">{h.group}</p>
-      <PaneHeading>Метрика и цель</PaneHeading>
+      <PaneHeading>{t('efficiency.hypothesesTab.metricAndTarget')}</PaneHeading>
       <p className="mb-3">{h.metric}</p>
       <KeyValuesRow
         rows={[
-          { label: 'Сентябрь', value: plainValue(h.base) },
-          { label: 'Цель', value: plainValue(h.target) },
-          { label: 'Сейчас', value: h.current === null ? 'нет данных' : plainValue(h.current) },
-          { label: 'Лучше', value: h.better === 'down' ? 'ниже' : 'выше' },
+          { label: t('efficiency.hypothesesTab.september'), value: plainValue(h.base) },
+          { label: t('efficiency.hypothesesTab.target'), value: plainValue(h.target) },
+          {
+            label: t('efficiency.hypothesesTab.now'),
+            value: h.current === null ? t('efficiency.hypothesesTab.noData') : plainValue(h.current),
+          },
+          {
+            label: t('efficiency.hypothesesTab.better'),
+            value:
+              h.better === 'down'
+                ? t('efficiency.hypothesesTab.lower')
+                : t('efficiency.hypothesesTab.higher'),
+          },
         ]}
       />
       {reached !== null && (
         <p className="mt-3">
-          <Chip tone={reached ? 'ok' : 'warn'}>{reached ? 'цель достигнута' : 'цель впереди'}</Chip>
+          <Chip tone={reached ? 'ok' : 'warn'}>
+            {reached ? t('efficiency.hypothesesTab.reached') : t('efficiency.hypothesesTab.ahead')}
+          </Chip>
         </p>
       )}
-      <PaneHeading>Эксперимент</PaneHeading>
+      <PaneHeading>{t('efficiency.hypothesesTab.experiment')}</PaneHeading>
       {h.exp ? (
         <a className="ts-link" href={issueUrlOf(h.exp) ?? undefined} target="_blank" rel="noreferrer">
           {h.exp}
         </a>
       ) : (
-        <p className="text-(--t-text-secondary)">Карточка EXP не заведена.</p>
+        <p className="text-(--t-text-secondary)">{t('efficiency.hypothesesTab.noExperiment')}</p>
       )}
-      <Note>
-        Черта на табло — сентябрь, зелёная зона — цель, точка — сейчас. Пока замера нет, точки нет: пустое
-        значение не рисуется как ноль.
-      </Note>
+      <Note>{t('efficiency.hypothesesTab.legend')}</Note>
     </Pane>
   );
 };
@@ -140,29 +160,26 @@ const Board = ({
   const counts = useMemo(() => stateCounts(list), [list]);
   const opened = list.find((h) => h.id === openId) ?? null;
   return (
-    <Card
-      title="Гипотезы"
-      sub="Табло как в CI: где мы были в сентябре, где цель и что видно сейчас. Строка открывает метрику и ссылку на эксперимент."
-    >
+    <Card title={t('efficiency.hypothesesTab.title')} sub={t('efficiency.hypothesesTab.sub')}>
       <div className="mb-3 flex flex-wrap gap-2">
         {counts.map((c) => (
-          <Chip key={c.state} tone={c.state === 'Идёт' ? 'warn' : 'flat'}>
+          <Chip key={c.state} tone={c.state === RUNNING_STATE ? 'warn' : 'flat'}>
             {c.state} · {c.count}
           </Chip>
         ))}
       </div>
       {list.length === 0 ? (
-        <p className="ts-muted">Гипотез пока нет.</p>
+        <p className="ts-muted">{t('efficiency.hypothesesTab.empty')}</p>
       ) : (
         <div className="ts-table-wrap">
           <table className="ts-table">
             <thead>
               <tr>
-                <th>№</th>
-                <th>Гипотеза</th>
-                <th>Метрика и цель</th>
-                <th>Сентябрь → сейчас</th>
-                <th>Состояние</th>
+                <th>{t('efficiency.hypothesesTab.colNum')}</th>
+                <th>{t('efficiency.hypothesesTab.colHypothesis')}</th>
+                <th>{t('efficiency.hypothesesTab.metricAndTarget')}</th>
+                <th>{t('efficiency.hypothesesTab.colProgress')}</th>
+                <th>{t('efficiency.hypothesesTab.colState')}</th>
               </tr>
             </thead>
             <tbody>
@@ -198,7 +215,7 @@ const Board = ({
                         <StateChip state={h.state} />
                         {done !== null && (
                           <small className="ml-2 tabular-nums text-(--t-text-secondary)">
-                            {pct(done)} пути
+                            {t('efficiency.hypothesesTab.ofTheWay', { share: pct(done) })}
                           </small>
                         )}
                       </td>

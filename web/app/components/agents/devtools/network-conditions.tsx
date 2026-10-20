@@ -23,6 +23,7 @@ import {
   withoutPattern,
 } from '@/lib/hl-preview-devtools-view';
 import type { TPreviewDevtools } from '@/hooks/use-preview-devtools';
+import { plural, t } from '@/lib/i18n';
 
 interface ICustomThrottleProps {
   throttle: IThrottle;
@@ -37,7 +38,7 @@ const asNumber = (value: string): number | null => {
   return value.trim() !== '' && Number.isFinite(number) && number >= 0 ? Math.round(number) : null;
 };
 
-/** «Свои…»: latency and speeds by hand, starting from what is on now (or Fast 4G when nothing is). */
+/** "Custom…": latency and speeds by hand, starting from what is on now (or Fast 4G when nothing is). */
 const CustomThrottle = ({ throttle, saving, anchorRef, onApply, onClose }: ICustomThrottleProps) => {
   const start =
     throttle.preset === 'none' || throttle.preset === 'offline' ? THROTTLE_PRESETS['fast-4g'] : throttle;
@@ -85,18 +86,30 @@ const CustomThrottle = ({ throttle, saving, anchorRef, onApply, onClose }: ICust
       open
       onClose={onClose}
       anchorRef={anchorRef}
-      title="Свои условия сети"
+      title={t('devtools.networkConditions.customTitle')}
       align={LAYER_ALIGN.start}
       className="tw-devtools-popover"
     >
       <form className="tw-devtools-form" onSubmit={(event) => void submit(event)}>
-        {field('latency', 'Задержка', 'мс', latency, setLatency)}
-        {field('down', 'Загрузка', 'кбит/с', down, setDown)}
-        {field('up', 'Отдача', 'кбит/с', up, setUp)}
-        <p className="tw-devtools-hint">0 кбит/с — без предела.</p>
+        {field(
+          'latency',
+          t('devtools.networkConditions.latency'),
+          t('devtools.networkConditions.ms'),
+          latency,
+          setLatency,
+        )}
+        {field(
+          'down',
+          t('devtools.networkConditions.download'),
+          t('devtools.networkConditions.kbps'),
+          down,
+          setDown,
+        )}
+        {field('up', t('devtools.networkConditions.upload'), t('devtools.networkConditions.kbps'), up, setUp)}
+        <p className="tw-devtools-hint">{t('devtools.networkConditions.noLimit')}</p>
         <div className="tw-devtools-form-actions">
           <TwButton type="button" size={BUTTON_SIZE.sm} variant={BUTTON_VARIANT.ghost} onClick={onClose}>
-            Отмена
+            {t('devtools.networkConditions.cancel')}
           </TwButton>
           <TwButton
             type="submit"
@@ -105,7 +118,7 @@ const CustomThrottle = ({ throttle, saving, anchorRef, onApply, onClose }: ICust
             disabled={!valid}
             pending={saving}
           >
-            Применить
+            {t('devtools.networkConditions.apply')}
           </TwButton>
         </div>
       </form>
@@ -137,14 +150,13 @@ const BlockList = ({ blocked, saving, anchorRef, id, onChange, onClose }: IBlock
       onClose={onClose}
       anchorRef={anchorRef}
       id={id}
-      title="Блокировки"
+      title={t('devtools.networkConditions.blocks')}
       align={LAYER_ALIGN.start}
       className="tw-devtools-popover tw-devtools-blocks"
     >
       {blocked.length === 0 ? (
         <p className="tw-devtools-hint">
-          Запросы, в адресе которых есть этот текст, не уйдут. «*» — любые символы: <code>posthog</code>,{' '}
-          <code>*/collect*</code>.
+          {t('devtools.networkConditions.blockHint')} <code>posthog</code>, <code>*/collect*</code>.
         </p>
       ) : (
         <ul className="tw-devtools-block-list">
@@ -158,8 +170,8 @@ const BlockList = ({ blocked, saving, anchorRef, id, onChange, onClose }: IBlock
                 size={BUTTON_SIZE.sm}
                 variant={BUTTON_VARIANT.ghost}
                 className="tw-devtools-icon"
-                aria-label={`Снять блокировку ${pattern}`}
-                title="Снять блокировку"
+                aria-label={t('devtools.networkConditions.unblockPattern', { pattern })}
+                title={t('devtools.networkConditions.unblock')}
                 disabled={saving}
                 onClick={() => void onChange(withoutPattern(blocked, pattern))}
               >
@@ -175,8 +187,12 @@ const BlockList = ({ blocked, saving, anchorRef, id, onChange, onClose }: IBlock
           value={draft}
           maxLength={MAX_PATTERN}
           onChange={(event) => setDraft(event.target.value)}
-          placeholder={full ? `Не больше ${MAX_BLOCKED} правил` : 'Адрес или его часть'}
-          aria-label="Новая блокировка"
+          placeholder={
+            full
+              ? plural(MAX_BLOCKED, 'devtools.networkConditions.maxRules')
+              : t('devtools.networkConditions.patternPlaceholder')
+          }
+          aria-label={t('devtools.networkConditions.newBlock')}
           disabled={full}
         />
         <TwButton
@@ -186,14 +202,14 @@ const BlockList = ({ blocked, saving, anchorRef, id, onChange, onClose }: IBlock
           disabled={!draft.trim() || full}
           pending={saving}
         >
-          Добавить
+          {t('devtools.networkConditions.add')}
         </TwButton>
       </form>
     </TwPopover>
   );
 };
 
-/** Chrome's throttling menu, «Отключить кэш» and the request blocking list, all saved on the runtime. */
+/** Chrome's throttling menu, "Disable cache" and the request blocking list, all saved on the runtime. */
 export const NetworkConditions = ({ devtools }: { devtools: TPreviewDevtools }) => {
   const { log, saving, update } = devtools;
   const { throttle, blocked, disableCache } = log.settings;
@@ -216,7 +232,7 @@ export const NetworkConditions = ({ devtools }: { devtools: TPreviewDevtools }) 
     {
       kind: TW_MENU_KIND.radio,
       id: 'custom',
-      label: 'Свои…',
+      label: t('devtools.networkConditions.custom'),
       hint: throttle.preset === 'custom' ? describeThrottle(throttle) : undefined,
       checked: throttle.preset === 'custom',
       onSelect: () => setCustom(true),
@@ -230,12 +246,14 @@ export const NetworkConditions = ({ devtools }: { devtools: TPreviewDevtools }) 
       <span ref={throttleRef} className="tw-devtools-anchor">
         <TwMenuButton
           items={menu}
-          menuLabel="Условия сети"
+          menuLabel={t('devtools.networkConditions.conditions')}
           align={LAYER_ALIGN.start}
           className="tw-ui-chip tw-devtools-chip"
           data-tone={slowed ? CHIP_TONE.warning : CHIP_TONE.neutral}
           aria-busy={savingThrottle || undefined}
-          aria-label={`Условия сети: ${THROTTLE_LABELS[throttle.preset]}`}
+          aria-label={t('devtools.networkConditions.conditionsValue', {
+            preset: THROTTLE_LABELS[throttle.preset],
+          })}
           title={describeThrottle(throttle)}
         >
           {savingThrottle ? <TwSpinner /> : <Gauge />}
@@ -254,12 +272,12 @@ export const NetworkConditions = ({ devtools }: { devtools: TPreviewDevtools }) 
       <TwChip
         className="tw-devtools-chip"
         icon={<DatabaseZap />}
-        aria-label="Отключить кэш"
+        aria-label={t('devtools.networkConditions.disableCache')}
         aria-pressed={disableCache}
         pending={saving === 'disableCache'}
         onClick={() => void update('disableCache', { disableCache: !disableCache })}
       >
-        <span className="tw-devtools-chip-word">Отключить кэш</span>
+        <span className="tw-devtools-chip-word">{t('devtools.networkConditions.disableCache')}</span>
       </TwChip>
       <TwChip
         ref={blocksRef}
@@ -267,11 +285,15 @@ export const NetworkConditions = ({ devtools }: { devtools: TPreviewDevtools }) 
         tone={blocked.length > 0 ? CHIP_TONE.warning : CHIP_TONE.neutral}
         icon={<ShieldOff />}
         pending={saving === 'blocked' && !blocksOpen}
-        aria-label={blocked.length > 0 ? `Блокировки: ${blocked.length}` : 'Блокировки'}
+        aria-label={
+          blocked.length > 0
+            ? t('devtools.networkConditions.blocksCount', { count: blocked.length })
+            : t('devtools.networkConditions.blocks')
+        }
         {...twPopoverTriggerProps(blocksOpen, blocksId)}
         onClick={() => setBlocksOpen(!blocksOpen)}
       >
-        <span className="tw-devtools-chip-word">Блокировки</span>
+        <span className="tw-devtools-chip-word">{t('devtools.networkConditions.blocks')}</span>
         {blocked.length > 0 && <span className="tw-devtools-chip-count">{blocked.length}</span>}
       </TwChip>
       {blocksOpen && (

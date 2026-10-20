@@ -11,20 +11,21 @@ import {
 } from '@/lib/hl-preview-devtools-view';
 import type { TPreviewDevtools } from '@/hooks/use-preview-devtools';
 import { useStickToBottom } from '@/components/agents/devtools/use-stick-to-bottom';
+import { plural, t } from '@/lib/i18n';
 
 const LEVEL_ICONS = { error: CircleX, warn: TriangleAlert, info: Info, log: null } as const;
 
 const SOURCE_LABELS: Record<TConsoleSource, string | null> = {
   console: null,
-  exception: 'Необработанная ошибка',
-  rejection: 'Необработанный промис',
-  network: 'Сеть',
+  exception: t('devtools.consolePanel.exception'),
+  rejection: t('devtools.consolePanel.rejection'),
+  network: t('devtools.consolePanel.network'),
 };
 
 const FILTER_LABELS: Record<TConsoleFilter, string> = {
-  errors: 'Ошибки',
-  warnings: 'Предупреждения',
-  all: 'Все',
+  errors: t('devtools.consolePanel.errors'),
+  warnings: t('devtools.consolePanel.warnings'),
+  all: t('devtools.consolePanel.all'),
 };
 
 /** The page's address without the slot's origin noise: path and query. */
@@ -63,7 +64,7 @@ const Entry = ({ entry }: { entry: IConsoleEntry }) => {
           <TwBadge
             tone={entry.level === 'error' ? CHIP_TONE.danger : CHIP_TONE.neutral}
             className="tw-devtools-log-count"
-            aria-label={`Повторилось ${entry.count} раз`}
+            aria-label={plural(entry.count, 'devtools.consolePanel.repeated')}
           >
             {entry.count}
           </TwBadge>
@@ -100,7 +101,7 @@ export const ConsolePanel = ({ devtools, query, search }: IConsolePanelProps) =>
 
   return (
     <div className="tw-devtools-console">
-      <div className="tw-devtools-filters" role="group" aria-label="Уровень сообщений">
+      <div className="tw-devtools-filters" role="group" aria-label={t('devtools.consolePanel.levels')}>
         {([CONSOLE_FILTER.errors, CONSOLE_FILTER.warnings, CONSOLE_FILTER.all] as const).map((value) => (
           <button
             key={value}
@@ -115,15 +116,15 @@ export const ConsolePanel = ({ devtools, query, search }: IConsolePanelProps) =>
         {search}
       </div>
       <div ref={scrollRef} className="tw-devtools-scroll">
-        {entries.length === 0 && (
-          <p className="tw-devtools-empty">Консоль пуста — ошибки и сообщения страницы появятся здесь.</p>
-        )}
+        {entries.length === 0 && <p className="tw-devtools-empty">{t('devtools.consolePanel.empty')}</p>}
         {entries.length > 0 && filtered.length === 0 && (
-          <p className="tw-devtools-empty">Под фильтр ничего не подходит.</p>
+          <p className="tw-devtools-empty">{t('devtools.consolePanel.noMatch')}</p>
         )}
-        {hidden > 0 && <p className="tw-devtools-capped">Показаны последние {shown.length} сообщений.</p>}
+        {hidden > 0 && (
+          <p className="tw-devtools-capped">{plural(shown.length, 'devtools.consolePanel.capped')}</p>
+        )}
         {shown.length > 0 && (
-          <ul className="tw-devtools-logs" aria-label="Сообщения консоли">
+          <ul className="tw-devtools-logs" aria-label={t('devtools.consolePanel.messages')}>
             {shown.map((entry) => (
               <Entry key={entry.id} entry={entry} />
             ))}

@@ -4,6 +4,7 @@ import { Note } from '@/components/agents/design/library/library-parts';
 import { currentMachineId } from '@/lib/app-path';
 import { DesignRequestError, createDesignProject } from '@/lib/hl-design-library-client';
 import { LIBRARY_LIMITS } from '@/lib/hl-design-library/types';
+import { t } from '@/lib/i18n';
 
 const BRIEF_MAX = 4_000;
 
@@ -23,7 +24,7 @@ const createdId = (error: unknown): string | null => {
     : null;
 };
 
-/** «Новый проект»: a name and what to draw; the runtime copies the template and opens a chat that starts on the brief. */
+/** "New project": a name and what to draw; the runtime copies the template and opens a chat that starts on the brief. */
 export const NewProjectDialog = ({
   open,
   onClose,
@@ -49,7 +50,7 @@ export const NewProjectDialog = ({
       onCreated(created);
     } catch (failure) {
       setError({
-        message: failure instanceof Error ? failure.message : 'Не удалось создать проект',
+        message: failure instanceof Error ? failure.message : t('design.newProjectDialog.createFailed'),
         id: createdId(failure),
       });
     } finally {
@@ -61,8 +62,8 @@ export const NewProjectDialog = ({
     <TwDialog
       open={open}
       onClose={onClose}
-      title="Новый проект"
-      description="Проект появится в общей библиотеке, а агент начнёт с вашего описания."
+      title={t('design.newProjectDialog.title')}
+      description={t('design.newProjectDialog.description')}
       size={DIALOG_SIZE.md}
       dismissible={!pending}
       footer={
@@ -73,11 +74,11 @@ export const NewProjectDialog = ({
               variant={BUTTON_VARIANT.ghost}
               onClick={() => onCreatedWithoutChat(error.id as string)}
             >
-              Открыть проект
+              {t('design.newProjectDialog.openProject')}
             </TwButton>
           )}
           <TwButton size={BUTTON_SIZE.md} variant={BUTTON_VARIANT.ghost} disabled={pending} onClick={onClose}>
-            Отмена
+            {t('design.newProjectDialog.cancel')}
           </TwButton>
           <TwButton
             size={BUTTON_SIZE.md}
@@ -86,34 +87,34 @@ export const NewProjectDialog = ({
             disabled={!ready}
             onClick={() => void submit()}
           >
-            Создать
+            {t('design.newProjectDialog.create')}
           </TwButton>
         </>
       }
     >
       <form className="tw-dhome-form" onSubmit={(event) => void submit(event)}>
         <label className="tw-dhome-field" htmlFor={ids.title}>
-          <span>Название</span>
+          <span>{t('design.newProjectDialog.name')}</span>
           <input
             id={ids.title}
             className="tw-design-input"
             value={title}
             maxLength={LIBRARY_LIMITS.title}
-            placeholder="Лендинг фестиваля"
+            placeholder={t('design.newProjectDialog.namePlaceholder')}
             autoComplete="off"
             disabled={pending}
             onChange={(event) => setTitle(event.target.value)}
           />
         </label>
         <label className="tw-dhome-field" htmlFor={ids.brief}>
-          <span>Что нарисовать</span>
+          <span>{t('design.newProjectDialog.brief')}</span>
           <textarea
             id={ids.brief}
             className="tw-design-input tw-design-textarea"
             rows={5}
             value={brief}
             maxLength={BRIEF_MAX}
-            placeholder="Главная страница и афиша: шапка, три карточки мероприятий, подвал. Тёмная тема, мобильная версия в первую очередь."
+            placeholder={t('design.newProjectDialog.briefPlaceholder')}
             disabled={pending}
             onChange={(event) => setBrief(event.target.value)}
           />

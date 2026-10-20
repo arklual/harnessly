@@ -9,6 +9,7 @@ import { PREVIEW_KEY, useBoardFrame } from '@/components/agents/design/library/u
 import { PreviewBody, reopenTarget } from '@/components/agents/inspector/preview-island';
 import type { ILibraryProject } from '@/lib/hl-design-library/fleet';
 import { libraryBoardAddress } from '@/lib/hl-design-library/types';
+import { t } from '@/lib/i18n';
 
 const noSubscription = () => () => {};
 
@@ -34,7 +35,7 @@ const useFullscreen = (container: HTMLElement | null) => {
       if (active) await document.exitFullscreen();
       else await container?.requestFullscreen();
     } catch {
-      toast.error('Браузер не дал открыть доску на весь экран');
+      toast.error(t('design.fullBoard.fullscreenDenied'));
     }
   };
   return { available, active, toggle };
@@ -66,7 +67,7 @@ export const FullBoard = ({ project, boardPath, onClose, onOpenProjects }: IFull
     return (
       <div className="tw-dhome tw-dhome-window">
         <LibraryNotFound
-          what="доску удалили или переименовали"
+          what={t('design.fullBoard.boardGone')}
           onProjects={onOpenProjects}
           onProject={onClose}
         />
@@ -78,12 +79,12 @@ export const FullBoard = ({ project, boardPath, onClose, onOpenProjects }: IFull
   const framed = frameOpen || state.kind === 'opening' || state.kind === 'taken' || state.kind === 'error';
   const leading = (
     <>
-      <TwTooltip content="К доске">
+      <TwTooltip content={t('design.fullBoard.backToBoard')}>
         <TwButton
           size={BUTTON_SIZE.sm}
           variant={BUTTON_VARIANT.ghost}
           icon={<ChevronLeft />}
-          aria-label="К доске"
+          aria-label={t('design.fullBoard.backToBoard')}
           onClick={onClose}
         />
       </TwTooltip>
@@ -104,23 +105,29 @@ export const FullBoard = ({ project, boardPath, onClose, onOpenProjects }: IFull
         title={board.title}
       />
       {fullscreen.available && (
-        <TwTooltip content={fullscreen.active ? 'Выйти из полного экрана' : 'Во весь экран'}>
+        <TwTooltip
+          content={
+            fullscreen.active ? t('design.fullBoard.exitFullscreen') : t('design.fullBoard.fullscreen')
+          }
+        >
           <TwButton
             size={BUTTON_SIZE.sm}
             variant={BUTTON_VARIANT.ghost}
             icon={fullscreen.active ? <Minimize /> : <Maximize />}
-            aria-label={fullscreen.active ? 'Выйти из полного экрана' : 'Во весь экран'}
+            aria-label={
+              fullscreen.active ? t('design.fullBoard.exitFullscreen') : t('design.fullBoard.fullscreen')
+            }
             onClick={() => void fullscreen.toggle()}
           />
         </TwTooltip>
       )}
-      <TwTooltip content={folded ? 'Показать панель' : 'Свернуть панель'}>
+      <TwTooltip content={folded ? t('design.fullBoard.showPanel') : t('design.fullBoard.foldPanel')}>
         <TwButton
           size={BUTTON_SIZE.sm}
           variant={BUTTON_VARIANT.ghost}
           className="tw-dhome-full-fold"
           icon={folded ? <ChevronDown /> : <ChevronUp />}
-          aria-label={folded ? 'Показать панель' : 'Свернуть панель'}
+          aria-label={folded ? t('design.fullBoard.showPanel') : t('design.fullBoard.foldPanel')}
           aria-expanded={!folded}
           onClick={() => setFolded((value) => !value)}
         />
@@ -136,13 +143,17 @@ export const FullBoard = ({ project, boardPath, onClose, onOpenProjects }: IFull
         </Head>
         <div className="tw-dhome-board-stage">
           {!frameOpen && (
-            <div className="tw-preview-toolbar" role="toolbar" aria-label="Доска">
+            <div className="tw-preview-toolbar" role="toolbar" aria-label={t('design.fullBoard.board')}>
               {leading}
               {actions}
             </div>
           )}
           {!framed && (
-            <div className="tw-preview-frame tw-skeleton" role="status" aria-label="Открываю доску" />
+            <div
+              className="tw-preview-frame tw-skeleton"
+              role="status"
+              aria-label={t('design.fullBoard.openingBoard')}
+            />
           )}
           <PreviewBody
             previewKey={PREVIEW_KEY}
@@ -154,7 +165,7 @@ export const FullBoard = ({ project, boardPath, onClose, onOpenProjects }: IFull
             onOpenUrl={(to) => void open(to, [])}
             leading={leading}
             hideHistory
-            pickTip="Выделить элемент и написать, что поменять · Esc — выйти"
+            pickTip={t('design.fullBoard.pickTip')}
             address={() => null}
             actions={actions}
           />

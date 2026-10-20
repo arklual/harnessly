@@ -24,6 +24,7 @@ import type { ILibraryProject } from '@/lib/hl-design-library/fleet';
 import { libraryBoardAddress, type IArtifactAgent } from '@/lib/hl-design-library/types';
 import { OPEN_MODE, chooseOpenMode, readDeviceEnv } from '@/lib/hl-design-link';
 import { openConversation } from '@/lib/hl-open-conversation';
+import { t } from '@/lib/i18n';
 
 type TDelivery =
   | { kind: 'sent'; tabId: string; title: string }
@@ -94,7 +95,7 @@ export const BoardPage = ({
         meta: AGENT_STATE_LABEL[agent.state],
         disabled: !isAgentRunning(agent.state),
       })),
-      { value: NEW_CHAT, label: 'Новый чат' },
+      { value: NEW_CHAT, label: t('design.boardPage.newChat') },
     ],
     [agents],
   );
@@ -110,7 +111,7 @@ export const BoardPage = ({
           <BackLink label={project.title} onClick={onOpenProject} />
         </header>
         <LibraryNotFound
-          what="доску удалили или переименовали"
+          what={t('design.boardPage.boardGone')}
           onProjects={onOpenProjects}
           onProject={onOpenProject}
         />
@@ -118,7 +119,7 @@ export const BoardPage = ({
     );
   }
 
-  const targetTitle = agents.find((agent) => agent.tabId === target)?.title ?? 'чат';
+  const targetTitle = agents.find((agent) => agent.tabId === target)?.title ?? t('design.boardPage.chat');
   const machine = project.machineId;
 
   /** Pessimistic: the comments stay until the runtime has taken them. */
@@ -131,9 +132,12 @@ export const BoardPage = ({
         const { tabId } = await continueDesignDialog(
           machine,
           project.id,
-          `Правки по доске «${board.title}» (${board.path}):\n\n${blocks}`,
+          t('design.boardPage.editsPrompt', { title: board.title, path: board.path, blocks }),
         );
-        setStarted((chats) => [...chats, { tabId, title: `Чат по доске «${board.title}»`, at: Date.now() }]);
+        setStarted((chats) => [
+          ...chats,
+          { tabId, title: t('design.boardPage.chatTitle', { title: board.title }), at: Date.now() },
+        ]);
         setChosen(tabId);
         setDelivery({ kind: 'started', tabId });
       } else {
@@ -144,7 +148,7 @@ export const BoardPage = ({
     } catch (failure) {
       setDelivery({
         kind: 'error',
-        message: failure instanceof Error ? failure.message : 'Не удалось отправить',
+        message: failure instanceof Error ? failure.message : t('design.boardPage.sendFailed'),
       });
     } finally {
       setSending(false);
@@ -158,12 +162,12 @@ export const BoardPage = ({
           size={BUTTON_SIZE.sm}
           variant={BUTTON_VARIANT.ghost}
           icon={<ChevronLeft />}
-          aria-label={`К проекту «${project.title}»`}
+          aria-label={t('design.boardPage.toProject', { title: project.title })}
           onClick={onOpenProject}
         />
       </TwTooltip>
       <TwSelect
-        aria-label="Доска"
+        aria-label={t('design.boardPage.board')}
         className="tw-dhome-board-select"
         options={boardOptions}
         value={board.path}
@@ -173,9 +177,9 @@ export const BoardPage = ({
   );
   const commentsTo = (
     <div className="tw-dhome-target">
-      <span className="tw-dhome-target-label">Комментарии →</span>
+      <span className="tw-dhome-target-label">{t('design.boardPage.commentsTo')}</span>
       <TwSelect
-        aria-label="Чат для комментариев"
+        aria-label={t('design.boardPage.commentsChat')}
         className="tw-dhome-target-select"
         options={targetOptions}
         value={target}
@@ -200,22 +204,22 @@ export const BoardPage = ({
         />
       )}
       <ShareButton location={here} title={board.title} />
-      <TwTooltip content="Во весь экран">
+      <TwTooltip content={t('design.boardPage.fullscreen')}>
         <TwButton
           size={BUTTON_SIZE.sm}
           variant={BUTTON_VARIANT.ghost}
           icon={<Maximize2 />}
-          aria-label="Во весь экран"
+          aria-label={t('design.boardPage.fullscreen')}
           onClick={onOpenFull}
         />
       </TwTooltip>
       {newWindow && (
-        <TwTooltip content="Открыть в новой вкладке браузера">
+        <TwTooltip content={t('design.boardPage.openNewBrowserTab')}>
           <TwButton
             size={BUTTON_SIZE.sm}
             variant={BUTTON_VARIANT.ghost}
             icon={<ExternalLink />}
-            aria-label="Открыть в новой вкладке"
+            aria-label={t('design.boardPage.openNewTab')}
             onClick={() => openFull(here)}
           />
         </TwTooltip>
@@ -230,7 +234,7 @@ export const BoardPage = ({
   return (
     <div className="tw-dhome-board-page">
       {!frameOpen && (
-        <div className="tw-preview-toolbar" role="toolbar" aria-label="Доска">
+        <div className="tw-preview-toolbar" role="toolbar" aria-label={t('design.boardPage.board')}>
           {leading}
           <span className="tw-dhome-frame-spacer" />
           {trailing}
@@ -238,19 +242,21 @@ export const BoardPage = ({
       )}
       {claim && (
         <p className="tw-dhome-claim" role="status">
-          <span>
-            {claim.person} правит эту доску · чат «{claim.chatTitle}»
-          </span>
+          <span>{t('design.boardPage.claim', { person: claim.person, chat: claim.chatTitle })}</span>
           {claim.local && (
             <button type="button" className="tw-dlib-link" onClick={() => openConversation(claim.tabId)}>
-              Открыть чат
+              {t('design.boardPage.openChat')}
             </button>
           )}
         </p>
       )}
       <div className="tw-dhome-board-stage">
         {!framed && (
-          <div className="tw-preview-frame tw-skeleton" role="status" aria-label="Открываю доску" />
+          <div
+            className="tw-preview-frame tw-skeleton"
+            role="status"
+            aria-label={t('design.boardPage.openingBoard')}
+          />
         )}
         <PreviewBody
           previewKey={PREVIEW_KEY}
@@ -262,13 +268,13 @@ export const BoardPage = ({
           onOpenUrl={(to) => void open(to, [])}
           leading={leading}
           hideHistory
-          pickTip="Выделить элемент и написать, что поменять · Esc — выйти"
+          pickTip={t('design.boardPage.pickTip')}
           address={() => <span className="tw-dhome-frame-spacer" />}
           actions={trailing}
         />
       </div>
       {(annotations.length > 0 || delivery !== null) && (
-        <section className="tw-dhome-tray" aria-label="Комментарии к доске">
+        <section className="tw-dhome-tray" aria-label={t('design.boardPage.comments')}>
           {annotations.length > 0 && (
             <>
               <ul className="tw-dhome-annotations">
@@ -282,7 +288,7 @@ export const BoardPage = ({
                       size={BUTTON_SIZE.sm}
                       variant={BUTTON_VARIANT.ghost}
                       icon={<X />}
-                      aria-label={`Убрать комментарий ${annotationLabel(annotation)}`}
+                      aria-label={t('design.boardPage.removeComment', { label: annotationLabel(annotation) })}
                       disabled={sending}
                       onClick={() => removeAnnotation(PREVIEW_KEY, annotation.id)}
                     />
@@ -296,23 +302,23 @@ export const BoardPage = ({
                 pending={sending}
                 onClick={() => void sendComments()}
               >
-                {target === NEW_CHAT ? 'Начать чат' : 'Отправить'}
+                {target === NEW_CHAT ? t('design.boardPage.startChat') : t('design.boardPage.send')}
               </TwButton>
             </>
           )}
           {delivery?.kind === 'sent' && (
             <Note>
-              Отправлено в «{delivery.title}».{' '}
+              {t('design.boardPage.sentTo', { title: delivery.title })}{' '}
               <button type="button" className="tw-dlib-link" onClick={() => openConversation(delivery.tabId)}>
-                Открыть чат
+                {t('design.boardPage.openChat')}
               </button>
             </Note>
           )}
           {delivery?.kind === 'started' && (
             <Note>
-              Чат запущен.{' '}
+              {t('design.boardPage.chatStarted')}{' '}
               <button type="button" className="tw-dlib-link" onClick={() => openConversation(delivery.tabId)}>
-                Открыть чат
+                {t('design.boardPage.openChat')}
               </button>
             </Note>
           )}
