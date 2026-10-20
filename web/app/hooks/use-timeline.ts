@@ -5,6 +5,7 @@ import { ReconnectingSocket } from '@/runtime/socket';
 import { socketUrl } from '@/runtime/base';
 import { appFetch } from '@/lib/app-path';
 import type { ITaskItem, ITimelineEntry } from '@/types/timeline';
+import { t } from '@/lib/i18n';
 
 export type TTimelineSocketStatus = 'connecting' | 'connected' | 'disconnected';
 
@@ -113,14 +114,14 @@ const reducer = (state: IState, a: TAction): IState => {
             ...state,
             resume: {
               state: 'error',
-              message: typeof m.message === 'string' ? m.message : 'Сессия не продолжилась',
+              message: typeof m.message === 'string' ? m.message : t('hooks.useTimeline.resumeFailed'),
             },
           };
         case 'timeline:error':
           return {
             ...state,
             isLoading: false,
-            error: typeof m.message === 'string' ? m.message : 'Разговор не прочитался',
+            error: typeof m.message === 'string' ? m.message : t('hooks.useTimeline.readFailed'),
           };
         default:
           return state;

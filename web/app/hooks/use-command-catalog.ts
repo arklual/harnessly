@@ -4,6 +4,7 @@ import { createSharedResource, type ISharedResource } from '@/lib/shared-resourc
 import type { ICommandCatalog } from '@/lib/hl-command-catalog/types';
 import type { TAgentProvider } from '@/types/hl-launch';
 import useSharedResource from '@/hooks/use-shared-resource';
+import { t } from '@/lib/i18n';
 
 /** One catalog stream per machine, agent and folder; kept across composers so reopening the list is instant. */
 const g = globalThis as unknown as {
@@ -37,7 +38,9 @@ const catalogSource = (
       if (!response.ok) {
         const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
         throw new Error(
-          typeof body?.error === 'string' ? body.error : `Команды не загрузились (HTTP ${response.status})`,
+          typeof body?.error === 'string'
+            ? body.error
+            : t('hooks.useCommandCatalog.loadFailedStatus', { status: response.status }),
         );
       }
       last = (await response.json()) as ICommandCatalog;
@@ -45,7 +48,8 @@ const catalogSource = (
       lastCatalogs.set(`${machineId ?? ''}\0${provider}`, last);
       return last;
     },
-    describeError: (error) => (error instanceof Error ? error.message : 'Команды не загрузились'),
+    describeError: (error) =>
+      error instanceof Error ? error.message : t('hooks.useCommandCatalog.loadFailed'),
     intervalMs: 5 * 60_000,
     maxBackoffMs: 5 * 60_000,
   });

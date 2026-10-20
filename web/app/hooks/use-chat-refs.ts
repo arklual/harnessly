@@ -2,11 +2,12 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { chatHeaders } from '@/hooks/use-hl-conversations';
 import { chatConversationKey, type Conversation } from '@/lib/hl-conversations';
 import type { TResolvedChat } from '@/lib/hl-sidebar-model';
+import { t } from '@/lib/i18n';
 
 /**
  * TCK-2182. Pinned and project chats that are not on the loaded pages of Open WebUI, fetched one by one.
  * Only rows on screen ask, at most three requests at a time, answers kept for the session.
- * 404 means the chat was deleted; any other failure is an error, never «удалён».
+ * 404 means the chat was deleted; any other failure is an error, never "deleted".
  */
 const MAX_PARALLEL = 3;
 const RETRY_ERROR_MS = 60_000;
@@ -38,7 +39,7 @@ const fetchChat = async (id: string): Promise<TResolvedChat> => {
   return {
     key: chatConversationKey(body.id),
     id: body.id,
-    title: body.title || 'Без названия',
+    title: body.title || t('hooks.useChatRefs.untitled'),
     updatedAt: (body.updated_at ?? 0) * 1000,
     provider: 'chat',
     kind: 'chat',

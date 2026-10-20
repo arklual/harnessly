@@ -1,5 +1,6 @@
 import { ArrowDown } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import { t } from '@/lib/i18n';
 
 export default function ScrollToBottomButton({
   visible,
@@ -14,7 +15,7 @@ export default function ScrollToBottomButton({
         <motion.button
           type="button"
           className="tw-scroll-bottom"
-          aria-label="К последнему сообщению"
+          aria-label={t('timeline.scrollToBottomButton.toLatest')}
           onClick={onClick}
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}

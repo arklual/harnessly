@@ -4,6 +4,7 @@ import { Search } from 'lucide-react';
 import type { ComponentProps, HTMLAttributes, ReactNode } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
+import { t } from '@/lib/i18n';
 
 export const Command = ({ className, ...rest }: ComponentProps<typeof Cmdk>) => (
   <Cmdk className={cn('hl-command', className)} {...rest} />
@@ -12,7 +13,7 @@ export const Command = ({ className, ...rest }: ComponentProps<typeof Cmdk>) => 
 export function CommandDialog({
   open,
   onOpenChange,
-  title = 'Команды',
+  title = t('primitives.command.title'),
   description = '',
   className,
   showCloseButton = false,

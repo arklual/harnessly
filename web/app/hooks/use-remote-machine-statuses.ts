@@ -17,7 +17,7 @@ const RECONNECT_MAX = 8_000;
 /** Open status sockets by machine, so the bell can mark a remote turn as read the way opening it does. */
 const sockets = new Map<string, IStatusSocket>();
 
-/** «Прочитать» for a conversation of another machine; false when its socket is not open right now. */
+/** "Mark read" for a conversation of another machine; false when its socket is not open right now. */
 export const dismissRemoteTab = (machineId: string, tabId: string): boolean => {
   const ws = sockets.get(machineId);
   if (ws?.readyState !== WebSocket.OPEN) return false;

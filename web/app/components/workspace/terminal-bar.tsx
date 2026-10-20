@@ -4,6 +4,7 @@ import { ChevronUp, SquareTerminal } from 'lucide-react';
 import { TerminalView } from '@/terminal/terminal-view';
 import { cn } from '@/lib/utils';
 import './terminal-bar.css';
+import { t } from '@/lib/i18n';
 
 interface ITerminalBarProps {
   sessionName: string;
@@ -22,7 +23,7 @@ export default function TerminalBar({ sessionName, cwd, open, onToggle }: ITermi
       )}
       <button type="button" className="hl-termbar-row" aria-expanded={open} onClick={onToggle}>
         <SquareTerminal size={12} aria-hidden />
-        <span className="hl-termbar-label">Терминал</span>
+        <span className="hl-termbar-label">{t('workspace.terminalBar.terminal')}</span>
         {cwd && <span className="hl-termbar-cwd">{cwd}</span>}
         <ChevronUp size={13} className="hl-termbar-chevron" aria-hidden />
       </button>

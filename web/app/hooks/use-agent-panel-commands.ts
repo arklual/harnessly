@@ -10,6 +10,7 @@ import {
   type IPanelResult,
 } from '@/lib/hl-panel-command';
 import { runPanelCommand } from '@/lib/hl-panel-run';
+import { t } from '@/lib/i18n';
 
 const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -22,7 +23,9 @@ const isCommandEvent = (value: unknown): value is IPanelCommandEvent =>
 const overloadReason = (): string | null => {
   const snapshot = readMachineLoad(currentMachineId() ?? '');
   if (autoOpenAllowed(effectiveLevel(snapshot))) return null;
-  return snapshot.load?.reason ? metricText(snapshot.load.reason, snapshot.load) : 'высокая нагрузка';
+  return snapshot.load?.reason
+    ? metricText(snapshot.load.reason, snapshot.load)
+    : t('hooks.useAgentPanelCommands.highLoad');
 };
 
 const report = async (id: string, result: IPanelResult): Promise<void> => {
@@ -54,7 +57,7 @@ const useAgentPanelCommands = (tabId: string | null): void => {
     try {
       result = await runPanelCommand(parsed.command, createPaneBus(window, { overload: overloadReason }));
     } catch {
-      result = { ok: false, message: 'Команда панели не выполнилась: ошибка интерфейса' };
+      result = { ok: false, message: t('hooks.useAgentPanelCommands.uiError') };
     }
     await report(event.id, result);
   });

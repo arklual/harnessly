@@ -3,6 +3,7 @@ import { appFetch, scopedAppPath } from '@/lib/app-path';
 import { createSharedResource, type ISharedResource } from '@/lib/shared-resource';
 import type { IEconomicsData, IEconomicsResponse } from '@/types/server/economics';
 import useSharedResource from '@/hooks/use-shared-resource';
+import { t } from '@/lib/i18n';
 
 export type { IEconomicsData, IEconomicsResponse };
 
@@ -37,7 +38,8 @@ export const economicsSource = (tabId: string, machineId?: string): ISharedResou
       computing = data.conversation?.status === 'computing';
       return data;
     },
-    describeError: (error) => (error instanceof Error ? error.message : 'Экономика не загрузилась'),
+    describeError: (error) =>
+      error instanceof Error ? error.message : t('hooks.useConversationEconomics.loadFailed'),
     intervalMs: () => (computing ? INTERVAL.computing : INTERVAL.ready),
     maxBackoffMs: 5 * 60_000,
   });

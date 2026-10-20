@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import useSWR from 'swr';
 import { scopedAppPath } from '@/lib/app-path';
+import { t } from '@/lib/i18n';
 
 /**
  * TCK-3015 / TCK-3021. Messages written while the conversation's machine is down: they wait in the cluster and go to the
@@ -23,10 +24,10 @@ const QUEUE_POLL_MS = 4_000;
 const PROMPTS_PATH = '/api/platform/offline-prompts';
 
 export const OFFLINE_STATE_LABELS: Record<TOfflineState, string> = {
-  queued: 'Машина недоступна — отправлю, как только вернётся',
-  sending: 'Машина вернулась, отправляю…',
-  delivered: 'Отправлено',
-  failed: 'Не отправлено',
+  queued: t('hooks.useOfflineQueue.queued'),
+  sending: t('hooks.useOfflineQueue.sending'),
+  delivered: t('hooks.useOfflineQueue.delivered'),
+  failed: t('hooks.useOfflineQueue.failed'),
 };
 
 const fetchQueue = async (url: string): Promise<IOfflinePrompt[]> => {
@@ -65,14 +66,14 @@ const useOfflineQueue = (
 
   const queue = useCallback(
     async (message: string) => {
-      if (!tabId) throw new Error('Разговор ещё не создан');
+      if (!tabId) throw new Error(t('hooks.useOfflineQueue.noConversation'));
       const res = await fetch(url(''), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tabId, text: message }),
       });
       const body = (await res.json().catch(() => ({}))) as { item?: IOfflinePrompt; error?: string };
-      if (!res.ok || !body.item) throw new Error(body.error ?? 'Не удалось поставить сообщение в очередь');
+      if (!res.ok || !body.item) throw new Error(body.error ?? t('hooks.useOfflineQueue.enqueueFailed'));
       const item = body.item;
       setItems((current) => [...current.filter((existing) => existing.id !== item.id), item]);
     },

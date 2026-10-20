@@ -1,6 +1,7 @@
 // The agent of this conversation is not running (it exited, or the machine restarted): its session can go on.
 import { Play } from 'lucide-react';
 import { BUTTON_SIZE, BUTTON_VARIANT, TwButton } from '@/components/agents/ui';
+import { t } from '@/lib/i18n';
 
 interface ISessionEndedProps {
   provider: 'claude' | 'codex';
@@ -15,9 +16,9 @@ export default function SessionEnded({ provider, starting, error, canResume, onR
   return (
     <div className="tw-tui-mirror" role="status">
       <div className="tw-tui-mirror-head">
-        <span className="tw-tui-mirror-eyebrow">{name} не запущен</span>
+        <span className="tw-tui-mirror-eyebrow">{t('workspace.sessionEnded.notRunning', { name })}</span>
         <span className="tw-tui-mirror-title">
-          {canResume ? 'Продолжите разговор с того же места' : 'У этого разговора ещё нет сессии'}
+          {canResume ? t('workspace.sessionEnded.resumeHint') : t('workspace.sessionEnded.noSession')}
         </span>
       </div>
       {error && <p className="tw-tui-mirror-error">{error}</p>}
@@ -30,7 +31,7 @@ export default function SessionEnded({ provider, starting, error, canResume, onR
             pending={starting}
             onClick={onResume}
           >
-            Продолжить
+            {t('workspace.sessionEnded.resume')}
           </TwButton>
         </div>
       )}

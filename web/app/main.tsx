@@ -50,7 +50,7 @@ const Docs = DocViewerPage as unknown as ComponentType<Record<string, unknown>>;
 const Shell = Workspace as unknown as ComponentType<Record<string, unknown>>;
 
 dayjs.extend(relativeTime);
-if (locale() === 'ru') dayjs.locale('ru');
+dayjs.locale(locale());
 document.documentElement.lang = locale();
 
 type TBootstrap = Record<string, unknown>;

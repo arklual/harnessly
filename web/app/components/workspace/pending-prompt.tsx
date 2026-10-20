@@ -17,6 +17,7 @@ import { appFetch } from '@/lib/app-path';
 import type { TMirrorState } from '@/hooks/use-slash-commands';
 import type { IMirrorScreen } from '@/lib/hl-command-run';
 import type { ITimelineAskUserQuestion, ITimelineEntry } from '@/types/timeline';
+import { t } from '@/lib/i18n';
 
 /** The question the agent asked last and has no answer yet. */
 export const pendingQuestionOf = (entries: readonly ITimelineEntry[]): ITimelineAskUserQuestion | null => {
@@ -81,7 +82,7 @@ const AskQuestionCard = ({
         throw new Error(body?.error ?? `HTTP ${response.status}`);
       }
     } catch (failure) {
-      toast.error('Ответ не дошёл до агента', {
+      toast.error(t('workspace.pendingPrompt.answerFailed'), {
         description: failure instanceof Error ? failure.message : undefined,
       });
     } finally {
@@ -90,11 +91,13 @@ const AskQuestionCard = ({
   };
 
   return (
-    <div className="tw-tui-mirror" role="group" aria-label="Вопрос агента">
+    <div className="tw-tui-mirror" role="group" aria-label={t('workspace.pendingPrompt.agentQuestion')}>
       <div className="tw-tui-mirror-head">
         <span className="tw-tui-mirror-eyebrow">
-          <MessageCircleQuestion size={13} /> {question.header || 'Вопрос агента'}
-          {entry.questions.length > 1 ? ` · ${step + 1} из ${entry.questions.length}` : ''}
+          <MessageCircleQuestion size={13} /> {question.header || t('workspace.pendingPrompt.agentQuestion')}
+          {entry.questions.length > 1
+            ? ` · ${t('workspace.pendingPrompt.stepOf', { step: step + 1, total: entry.questions.length })}`
+            : ''}
         </span>
         <span className="tw-tui-mirror-title">{question.question}</span>
       </div>
@@ -119,7 +122,7 @@ const AskQuestionCard = ({
         {takesFreeText(shape) && (
           <input
             className="tw-askq-other"
-            placeholder="Свой ответ"
+            placeholder={t('workspace.pendingPrompt.ownAnswer')}
             value={otherOn[step] ? choice.other : ''}
             onChange={(event) => {
               const text = event.target.value;
@@ -139,7 +142,7 @@ const AskQuestionCard = ({
       <div className="tw-tui-mirror-foot">
         {step > 0 && (
           <TwButton size={BUTTON_SIZE.sm} variant={BUTTON_VARIANT.ghost} onClick={() => setStep(step - 1)}>
-            Назад
+            {t('workspace.pendingPrompt.back')}
           </TwButton>
         )}
         {!last ? (
@@ -149,7 +152,7 @@ const AskQuestionCard = ({
             disabled={!isChoiceComplete(choice, otherOn[step]!)}
             onClick={() => setStep(step + 1)}
           >
-            Дальше
+            {t('workspace.pendingPrompt.next')}
           </TwButton>
         ) : (
           <TwButton
@@ -159,7 +162,7 @@ const AskQuestionCard = ({
             pending={sending}
             onClick={() => void send()}
           >
-            Ответить
+            {t('workspace.pendingPrompt.answer')}
           </TwButton>
         )}
       </div>
@@ -184,7 +187,11 @@ const useScreenMenu = (
       .then((response) => (response.ok ? (response.json() as Promise<IMirrorScreen>) : null))
       .then((screen) => {
         if (screen?.menu)
-          setMirror({ kind: 'menu', command: screen.menu.title ?? 'Агент ждёт ответа', menu: screen.menu });
+          setMirror({
+            kind: 'menu',
+            command: screen.menu.title ?? t('workspace.pendingPrompt.agentWaiting'),
+            menu: screen.menu,
+          });
       })
       .catch(() => {});
     return () => controller.abort();

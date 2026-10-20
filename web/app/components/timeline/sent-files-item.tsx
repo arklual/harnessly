@@ -5,6 +5,7 @@ import { appFetch } from '@/lib/app-path';
 import { fileDownloadUrl, filePreviewUrl } from '@/lib/file-preview-url';
 import { fileKindOf, type IViewableFile } from '@/lib/hl-artifacts';
 import type { ISentFiles, ITimelineToolCall } from '@/types/timeline';
+import { t } from '@/lib/i18n';
 
 const FileViewer = dynamic(() => import('@/components/agents/inspector/file-viewer'), { ssr: false });
 
@@ -19,12 +20,14 @@ interface IFileInfo {
 type TInfoState =
   { status: 'loading' } | { status: 'ready'; files: Map<string, IFileInfo> } | { status: 'unreachable' };
 
-const UNREACHABLE = 'Файл на машине агента, покажу, когда она вернётся';
+const UNREACHABLE = t('timeline.sentFilesItem.unreachable');
 
 const formatSize = (bytes: number) => {
-  if (bytes < 1024) return `${bytes} Б`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} КБ`;
-  return `${(bytes / 1024 / 1024).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} МБ`;
+  if (bytes < 1024) return t('timeline.sentFilesItem.sizeBytes', { size: bytes });
+  if (bytes < 1024 * 1024) return t('timeline.sentFilesItem.sizeKb', { size: Math.round(bytes / 1024) });
+  return t('timeline.sentFilesItem.sizeMb', {
+    size: (bytes / 1024 / 1024).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0),
+  });
 };
 
 const useFileInfo = (paths: string[]): TInfoState => {
@@ -72,13 +75,22 @@ const SentFile = ({ path, info, unreachable, inline, onOpen, timestamp }: ISentF
   const kind = fileKindOf(path);
   const name = nameOf(path);
   const missing =
-    unreachable || broken ? UNREACHABLE : info && !info.download ? (info.error ?? 'Файл не найден') : null;
+    unreachable || broken
+      ? UNREACHABLE
+      : info && !info.download
+        ? (info.error ?? t('timeline.sentFilesItem.notFound'))
+        : null;
   const viewable = !missing && info?.preview && kind !== 'text';
   const open = () => onOpen({ path, kind, origin: 'created', timestamp });
 
   if (inline && !missing && kind === 'image') {
     return (
-      <button type="button" className="tw-sent-media" title={`${name} · открыть`} onClick={open}>
+      <button
+        type="button"
+        className="tw-sent-media"
+        title={t('timeline.sentFilesItem.openNamed', { name })}
+        onClick={open}
+      >
         <img src={filePreviewUrl(path)} alt={name} loading="lazy" onError={() => setBroken(true)} />
       </button>
     );
@@ -100,8 +112,8 @@ const SentFile = ({ path, info, unreachable, inline, onOpen, timestamp }: ISentF
             className="tw-icon-btn"
             href={fileDownloadUrl(path)}
             download={name}
-            title="Скачать"
-            aria-label="Скачать"
+            title={t('timeline.sentFilesItem.download')}
+            aria-label={t('timeline.sentFilesItem.download')}
           >
             <Download />
           </a>
@@ -117,7 +129,13 @@ const SentFile = ({ path, info, unreachable, inline, onOpen, timestamp }: ISentF
         <small>{missing ?? (info?.size !== undefined ? formatSize(info.size) : ' ')}</small>
       </div>
       {viewable && (
-        <button type="button" className="tw-icon-btn" title="Открыть" aria-label="Открыть" onClick={open}>
+        <button
+          type="button"
+          className="tw-icon-btn"
+          title={t('timeline.sentFilesItem.open')}
+          aria-label={t('timeline.sentFilesItem.open')}
+          onClick={open}
+        >
           <ExternalLink />
         </button>
       )}
@@ -126,8 +144,8 @@ const SentFile = ({ path, info, unreachable, inline, onOpen, timestamp }: ISentF
           className="tw-icon-btn"
           href={fileDownloadUrl(path)}
           download={name}
-          title="Скачать"
-          aria-label="Скачать"
+          title={t('timeline.sentFilesItem.download')}
+          aria-label={t('timeline.sentFilesItem.download')}
         >
           <Download />
         </a>
@@ -148,7 +166,11 @@ const SentFilesItem = ({ call }: { call: ITimelineToolCall & { sentFiles: ISentF
     <div className="tw-wrapped tw-wrapped-files">
       <div className="tw-wrapped-head">
         <Paperclip />
-        <span>{paths.length === 1 ? 'Агент прислал файл' : `Агент прислал файлы · ${paths.length}`}</span>
+        <span>
+          {paths.length === 1
+            ? t('timeline.sentFilesItem.sentOne')
+            : t('timeline.sentFilesItem.sentMany', { count: paths.length })}
+        </span>
       </div>
       {caption && <p className="tw-sent-caption">{caption}</p>}
       <div className="tw-sent-list">

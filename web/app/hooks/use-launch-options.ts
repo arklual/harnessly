@@ -5,6 +5,7 @@ import { createSharedResource, type ISharedResource } from '@/lib/shared-resourc
 import type { ILaunchOptions } from '@/lib/hl-launch-options';
 import type { ILaunchChoice, TAgentProvider } from '@/types/hl-launch';
 import useSharedResource from '@/hooks/use-shared-resource';
+import { t } from '@/lib/i18n';
 
 const errorOf = async (response: Response, fallback: string): Promise<string> => {
   const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
@@ -31,10 +32,11 @@ const launchOptionsSource = (
         scopedAppPath(`/api/platform/launch-options?provider=${provider}`, machineId),
         { signal, cache: 'no-store' },
       );
-      if (!response.ok) throw new Error(await errorOf(response, 'Варианты моделей не загрузились'));
+      if (!response.ok) throw new Error(await errorOf(response, t('hooks.useLaunchOptions.loadFailed')));
       return (await response.json()) as ILaunchOptions;
     },
-    describeError: (error) => (error instanceof Error ? error.message : 'Варианты моделей не загрузились'),
+    describeError: (error) =>
+      error instanceof Error ? error.message : t('hooks.useLaunchOptions.loadFailed'),
     intervalMs: 5 * 60_000,
     maxBackoffMs: 5 * 60_000,
   });
@@ -78,13 +80,13 @@ const useLaunchOptions = (
           body: JSON.stringify({ hlLaunchDefaults: { [provider]: choice } }),
         });
         if (!response.ok) {
-          toast.error(await errorOf(response, 'Выбор не сохранился'));
+          toast.error(await errorOf(response, t('hooks.useLaunchOptions.saveFailed')));
           return false;
         }
         source.update((current) => (current ? { ...current, saved: choice } : current));
         return true;
       } catch {
-        toast.error('Машина не ответила — выбор не сохранился');
+        toast.error(t('hooks.useLaunchOptions.machineNoAnswer'));
         return false;
       } finally {
         setPending(null);

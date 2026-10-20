@@ -16,6 +16,7 @@ import useTabStore from '@/hooks/use-tab-store';
 import type { ILaunchChoice } from '@/types/hl-launch';
 import { keepUnansweredMachines } from '@/lib/hl-fleet-list';
 import useSharedResource from '@/hooks/use-shared-resource';
+import { t, locale } from '@/lib/i18n';
 
 const SIGN_IN_RETRY_MS = [3_000, 10_000, 30_000, 60_000];
 const SIGN_IN_FAILURES_SHOWN = 3;
@@ -112,7 +113,7 @@ const agentsSource: ISharedResource<IAgentsResponse> = createSharedResource<IAge
       sample.cancel();
     }
   },
-  describeError: (error) => `Не удалось загрузить сессии агентов. ${errorText(error)}`,
+  describeError: (error) => t('hooks.useHlConversations.sessionsFailed', { reason: errorText(error) }),
   intervalMs: () => (followUpSoon ? POLL.partialFollowUpMs : POLL.agentsMs),
   maxBackoffMs: POLL.maxBackoffMs,
 });
@@ -135,7 +136,7 @@ const chatsSource = createSharedResource<ChatConversation[]>({
       sample.cancel();
     }
   },
-  describeError: (error) => `Не удалось загрузить чаты. ${errorText(error)}`,
+  describeError: (error) => t('hooks.useHlConversations.chatsFailed', { reason: errorText(error) }),
   intervalMs: POLL.chatsMs,
   maxBackoffMs: POLL.maxBackoffMs,
 });
@@ -146,7 +147,7 @@ export const pokeAgentList = () => agentsSource.poke(POLL.signalDelayMs);
 const subscribeNothing = () => () => undefined;
 
 export interface ICreateAgentOptions {
-  /** C3. Sent as `model` and `effort`; omitted means «Авто» for both. */
+  /** C3. Sent as `model` and `effort`; omitted means "Auto" for both. */
   launch?: ILaunchChoice | null;
 }
 
@@ -191,7 +192,11 @@ const useHlConversations = () => {
         }
         signInFailures.current += 1;
         if (signInFailures.current >= SIGN_IN_FAILURES_SHOWN)
-          setSignInError(`Вход в чаты: ${e instanceof Error ? e.message : 'сервис пока недоступен'}`);
+          setSignInError(
+            t('hooks.useHlConversations.signInFailed', {
+              reason: e instanceof Error ? e.message : t('hooks.useHlConversations.serviceUnavailable'),
+            }),
+          );
         const delay = SIGN_IN_RETRY_MS[Math.min(signInFailures.current - 1, SIGN_IN_RETRY_MS.length - 1)];
         signInRetry.current = setTimeout(() => setSignInAttempt((n) => n + 1), delay);
       });
@@ -204,7 +209,7 @@ const useHlConversations = () => {
   );
 
   useEffect(() => {
-    localStorage.setItem('locale', 'ru-RU');
+    localStorage.setItem('locale', locale() === 'ru' ? 'ru-RU' : 'en-US');
     signIn();
   }, [signIn, signInAttempt]);
 
@@ -235,7 +240,7 @@ const useHlConversations = () => {
       setPage(page + 1);
       setOlderHasMore(next.length >= CHAT_PAGE_SIZE);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Не удалось загрузить историю');
+      setError(e instanceof Error ? e.message : t('hooks.useHlConversations.historyFailed'));
     }
   }, [page]);
 

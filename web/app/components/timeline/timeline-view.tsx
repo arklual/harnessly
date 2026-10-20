@@ -15,6 +15,7 @@ import { isLivePhase, type ITurnStatus } from '@/lib/turn-phase';
 import { useTurnPhase } from '@/hooks/use-turn-phase';
 import type { IPendingLaunch } from '@/lib/hl-pending-launch';
 import type { ITaskItem, ITimelineEntry, TCliState } from '@/types/timeline';
+import { t } from '@/lib/i18n';
 
 type TProvider = 'claude' | 'codex';
 
@@ -122,7 +123,7 @@ export default function TimelineView({
     launchingSince,
     compactingSince,
     lastEntryAt,
-    launchLabel: 'Запускается',
+    launchLabel: t('timeline.timelineView.launching'),
   });
   const working = isLivePhase(status.phase);
   const [deriveRows] = useState(createTurnDeriver);
@@ -173,12 +174,12 @@ export default function TimelineView({
       <div className="flex h-full flex-col items-center justify-center gap-3 text-muted-foreground">
         <MessageSquareDashed className="opacity-40" size={28} />
         <div className="text-center">
-          <p className="text-sm font-medium">Разговор не открылся</p>
+          <p className="text-sm font-medium">{t('timeline.timelineView.loadFailed')}</p>
           <p className="mt-1 text-xs">{error}</p>
         </div>
         {onRetry && (
           <button type="button" className="hl-btn" data-variant="outline" data-size="sm" onClick={onRetry}>
-            Повторить
+            {t('timeline.timelineView.retry')}
           </button>
         )}
       </div>
@@ -199,7 +200,7 @@ export default function TimelineView({
                   disabled={loadingMore}
                 >
                   <ChevronUp className="mr-1" size={14} />
-                  {loadingMore ? 'Загружаю…' : 'Раньше'}
+                  {loadingMore ? t('timeline.timelineView.loading') : t('timeline.timelineView.earlier')}
                 </button>
               </div>
             )}
@@ -267,7 +268,7 @@ export const LaunchPreview = ({
   );
   const live: ITurnStatus = {
     phase: 'launching',
-    label: 'Запускается',
+    label: t('timeline.timelineView.launching'),
     since: launch.at,
     quietMs: null,
   } as ITurnStatus;

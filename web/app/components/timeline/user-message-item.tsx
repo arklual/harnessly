@@ -5,6 +5,7 @@ import MessageImageGrid from '@/components/timeline/message-image-grid';
 import AttachmentViewer, { type IAttachmentView } from '@/components/agents/inspector/attachment-viewer';
 import type { IGalleryImage } from '@/lib/hl-gallery';
 import { cn } from '@/lib/utils';
+import { t } from '@/lib/i18n';
 
 /** Text folded to a few lines with a "show all" switch when it is longer. */
 export function ClampedText({
@@ -40,7 +41,7 @@ export function ClampedText({
           className="text-xs mt-1.5 text-muted-foreground hover:underline"
           onClick={() => setExpanded((v) => !v)}
         >
-          {expanded ? 'Свернуть' : 'Показать полностью'}
+          {expanded ? t('timeline.userMessageItem.collapse') : t('timeline.userMessageItem.showFull')}
         </button>
       )}
     </div>
@@ -55,7 +56,7 @@ export default function UserMessageItem({ entry }: IUserMessageItemProps) {
   const text = (entry.text ?? '').trim();
   const [viewing, setViewing] = useState<IAttachmentView | null>(null);
   const images: IGalleryImage[] = (entry.images ?? [])
-    .map((src, i) => ({ url: src, name: `Изображение ${i + 1}` }))
+    .map((src, i) => ({ url: src, name: t('timeline.userMessageItem.imageN', { n: i + 1 }) }))
     .filter((img) => img.url)
     .map((img) => ({
       kind: 'image' as const,
@@ -70,7 +71,7 @@ export default function UserMessageItem({ entry }: IUserMessageItemProps) {
     <div className="flex flex-col items-end">
       {entry.queued && (
         <span className="tw-queued-label">
-          <Clock3 size={12} /> В очереди
+          <Clock3 size={12} /> {t('timeline.userMessageItem.queued')}
         </span>
       )}
       <div

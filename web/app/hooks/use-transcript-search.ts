@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { jsonRequest } from '@/lib/conversation-loading';
+import { t } from '@/lib/i18n';
 
 export interface ITranscriptSearchHit {
   fileId: string;
@@ -23,7 +24,7 @@ const MIN_QUERY_LENGTH = 2;
 const DEBOUNCE_MS = 250;
 const PAGE_SIZE = 20;
 
-/** «Поиск по разговорам»: a debounced, cancellable query against /agents/api/platform/search, empty below two characters. */
+/** "Search conversations": a debounced, cancellable query against /agents/api/platform/search, empty below two characters. */
 const useTranscriptSearch = (query: string) => {
   const [hits, setHits] = useState<ITranscriptSearchHit[]>([]);
   const [hasMore, setHasMore] = useState(false);
@@ -59,7 +60,7 @@ const useTranscriptSearch = (query: string) => {
         setHasMore(body.hasMore);
       } catch {
         if (cancelled || requestId.current !== id) return;
-        setError('Поиск недоступен');
+        setError(t('hooks.useTranscriptSearch.unavailable'));
         setHits([]);
         setHasMore(false);
       } finally {

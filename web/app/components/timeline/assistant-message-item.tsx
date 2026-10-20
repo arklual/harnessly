@@ -5,6 +5,7 @@ import CachedMarkdown from '@/components/timeline/cached-markdown';
 import { MESSAGE_COMPONENTS, MESSAGE_PLUGINS, PROSE } from '@/components/timeline/markdown-parts';
 import { copyToClipboard } from '@/lib/clipboard';
 import { cn } from '@/lib/utils';
+import { t } from '@/lib/i18n';
 
 interface IAssistantMessageItemProps {
   entry: { id: string; markdown?: string; type?: string; timestamp?: number; model?: string };
@@ -47,9 +48,15 @@ export default function AssistantMessageItem({
       ) : null}
       {showActions && text.trim() && (
         <div className="agent-message-actions">
-          <button type="button" onClick={() => void copy()} aria-label="Скопировать ответ">
+          <button
+            type="button"
+            onClick={() => void copy()}
+            aria-label={t('timeline.assistantMessageItem.copyAnswer')}
+          >
             {copied ? <Check size={13} /> : <Copy size={13} />}
-            <span>{copied ? 'Скопировано' : 'Копировать'}</span>
+            <span>
+              {copied ? t('timeline.assistantMessageItem.copied') : t('timeline.assistantMessageItem.copy')}
+            </span>
           </button>
           {actions}
           {label && <span className="agent-message-model">{label}</span>}

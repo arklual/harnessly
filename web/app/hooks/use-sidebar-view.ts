@@ -4,7 +4,7 @@ import type { ISidebarView, TSidebarSection } from '@/lib/hl-sidebar-model';
 /**
  * TCK-2182. What is folded in the left panel of this device. Kept in localStorage: a phone and a laptop
  * fold different things, and nothing here has to follow the user across devices.
- * «Показать ещё» inside a project is not saved at all.
+ * "Show more" inside a project is not saved at all.
  */
 const STORAGE_KEY = 'hl:sidebar-view';
 
@@ -51,7 +51,7 @@ const toggle = <T>(list: readonly T[], item: T): T[] =>
 interface ISidebarViewStore {
   view: ISidebarView;
   hydrated: boolean;
-  /** Projects where «Показать ещё» is open; component state shared with the ⌘ numbering. */
+  /** Projects where "Show more" is open; component state shared with the ⌘ numbering. */
   expandedLists: ReadonlySet<string>;
   /** A request to open and scroll to a project (crumb in the header, palette); the nonce repeats the same request. */
   reveal: { projectId: string; nonce: number } | null;

@@ -12,6 +12,7 @@ import {
   shouldShowBackgroundWork,
 } from '@/lib/background-work';
 import { PHASE_HOLD_MS, type TTurnPhase } from '@/lib/turn-phase';
+import { t } from '@/lib/i18n';
 
 const currentTime = () => Date.now();
 
@@ -74,7 +75,10 @@ const BackgroundWorkLine = ({ tabId, phase }: IBackgroundWorkLineProps) => {
             <li key={item.id}>
               {item.kind === 'command' && <SquareTerminal size={13} aria-hidden="true" />}
               <span className="tw-bgwork-name">
-                {item.label || (item.kind === 'command' ? 'Команда' : 'Субагент')}
+                {item.label ||
+                  (item.kind === 'command'
+                    ? t('timeline.backgroundWorkLine.command')
+                    : t('timeline.backgroundWorkLine.subagent'))}
               </span>
               {item.startedAt !== null && (
                 <small>

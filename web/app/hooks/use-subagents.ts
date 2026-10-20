@@ -3,6 +3,7 @@ import { appFetch } from '@/lib/app-path';
 import { startLatencySample } from '@/lib/network-health';
 import { createSharedResource, type IResourceState, type ISharedResource } from '@/lib/shared-resource';
 import type { ISubagentSummary } from '@/types/server/hl-subagents';
+import { t } from '@/lib/i18n';
 
 /**
  * While a subagent works its card shows live progress; otherwise the main transcript's activity key (see `poke`)
@@ -62,7 +63,7 @@ const entryFor = (jsonlPath: string): IEntry => {
         sample.cancel();
       }
     },
-    describeError: () => 'Не удалось загрузить субагентов — повторим автоматически',
+    describeError: () => t('hooks.useSubagents.loadFailed'),
     intervalMs: () => nextInterval(resource.getSnapshot().data),
     maxBackoffMs: POLL.maxBackoffMs,
   });

@@ -15,17 +15,17 @@ import {
 import { loadCheckpointDiff, rewindTo } from '@/lib/checkpoint-client';
 import { summarizeFiles, type TCheckpointView } from '@/lib/hl-checkpoint-match';
 import type { ICheckpointDiff, ICheckpointFile } from '@/types/server/hl-checkpoints';
-import { pluralRu } from '@/lib/turn-format';
+import { plural, t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 const DiffFileList = dynamic(() => import('@/components/workspace/diff-file-list'), { ssr: false });
 
-const FILE_FORMS = ['файл', 'файла', 'файлов'] as const;
+const FILES = 'timeline.checkpointRewindDialog.files';
 const STATUS_LABEL: Record<ICheckpointFile['status'], string> = {
-  A: 'вернётся',
-  D: 'удалится',
-  M: 'изменится',
-  T: 'изменится',
+  A: t('timeline.checkpointRewindDialog.statusRestored'),
+  D: t('timeline.checkpointRewindDialog.statusRemoved'),
+  M: t('timeline.checkpointRewindDialog.statusChanged'),
+  T: t('timeline.checkpointRewindDialog.statusChanged'),
 };
 
 interface IRewindDialogProps {
@@ -44,13 +44,13 @@ type TPreview =
 const Summary = ({ files }: { files: readonly ICheckpointFile[] }) => {
   const sum = summarizeFiles(files);
   const parts = [
-    sum.changed > 0 && `изменится ${sum.changed}`,
-    sum.restored > 0 && `вернётся ${sum.restored}`,
-    sum.removed > 0 && `удалится ${sum.removed}`,
+    sum.changed > 0 && t('timeline.checkpointRewindDialog.changedCount', { count: sum.changed }),
+    sum.restored > 0 && t('timeline.checkpointRewindDialog.restoredCount', { count: sum.restored }),
+    sum.removed > 0 && t('timeline.checkpointRewindDialog.removedCount', { count: sum.removed }),
   ].filter(Boolean);
   return (
     <p className="tw-checkpoint-summary">
-      <strong>{pluralRu(files.length, FILE_FORMS)}</strong>
+      <strong>{plural(files.length, FILES)}</strong>
       <span>{parts.join(' · ')}</span>
       <span className="tw-repo-stat">
         <span className="tw-diff-add">+{sum.additions}</span>
@@ -105,10 +105,17 @@ const CheckpointRewindDialog = ({
     onOpenChange(false);
     const { changed, skipped } = result.done;
     toast.success(
-      `${mode === 'undo' ? 'Откат отменён' : 'Рабочая копия возвращена'}: ${pluralRu(changed.length, FILE_FORMS)}`,
+      t(
+        mode === 'undo'
+          ? 'timeline.checkpointRewindDialog.toastUndone'
+          : 'timeline.checkpointRewindDialog.toastRestored',
+        { files: plural(changed.length, FILES) },
+      ),
     );
     if (skipped.length > 0)
-      toast.warning(`${pluralRu(skipped.length, FILE_FORMS)} пропущено: их изменили во время отката`);
+      toast.warning(
+        t('timeline.checkpointRewindDialog.toastSkipped', { files: plural(skipped.length, FILES) }),
+      );
   };
 
   return (
@@ -120,32 +127,34 @@ const CheckpointRewindDialog = ({
     >
       <DialogContent className="tw-checkpoint-dialog">
         <DialogHeader>
-          <DialogTitle>{mode === 'undo' ? 'Отменить откат?' : 'Откатить к этому месту?'}</DialogTitle>
+          <DialogTitle>
+            {mode === 'undo'
+              ? t('timeline.checkpointRewindDialog.titleUndo')
+              : t('timeline.checkpointRewindDialog.titleRewind')}
+          </DialogTitle>
           <DialogDescription>
             {mode === 'undo'
-              ? `Файлы вернутся к состоянию до отката, на ${time}.`
-              : `Файлы вернутся к состоянию на конец хода, ${time}. Текущее состояние сначала сохранится, откат можно будет отменить.`}
+              ? t('timeline.checkpointRewindDialog.descriptionUndo', { time })
+              : t('timeline.checkpointRewindDialog.descriptionRewind', { time })}
           </DialogDescription>
         </DialogHeader>
 
         <div className="tw-checkpoint-body">
           {preview.state === 'loading' && (
             <p className="tw-inspector-muted">
-              <Loader2 className="tw-inline-spin" /> Сравниваем с текущим состоянием…
+              <Loader2 className="tw-inline-spin" /> {t('timeline.checkpointRewindDialog.comparing')}
             </p>
           )}
           {preview.state === 'failed' && (
             <p className="tw-checkpoint-error" role="alert">
               {preview.error}{' '}
               <button type="button" onClick={retry}>
-                Повторить
+                {t('timeline.checkpointRewindDialog.retry')}
               </button>
             </p>
           )}
           {preview.state === 'ready' && files.length === 0 && (
-            <p className="tw-inspector-muted">
-              Рабочая копия уже совпадает с этой точкой, откатывать нечего.
-            </p>
+            <p className="tw-inspector-muted">{t('timeline.checkpointRewindDialog.nothingToRewind')}</p>
           )}
           {preview.state === 'ready' && files.length > 0 && (
             <>
@@ -165,9 +174,7 @@ const CheckpointRewindDialog = ({
                 ))}
               </ul>
               {preview.diff.truncated && (
-                <p className="tw-inspector-muted">
-                  Изменений много, дифф показан не весь. Откатятся все файлы из списка.
-                </p>
+                <p className="tw-inspector-muted">{t('timeline.checkpointRewindDialog.diffTruncated')}</p>
               )}
               <button
                 type="button"
@@ -179,7 +186,11 @@ const CheckpointRewindDialog = ({
                   size={13}
                   className={cn('tw-turn-chevron', showDiff && 'tw-checkpoint-chevron-open')}
                 />
-                <span>{showDiff ? 'Скрыть изменения' : 'Показать изменения'}</span>
+                <span>
+                  {showDiff
+                    ? t('timeline.checkpointRewindDialog.hideChanges')
+                    : t('timeline.checkpointRewindDialog.showChanges')}
+                </span>
               </button>
               {showDiff && (
                 <div className="tw-repo-diff">
@@ -194,22 +205,23 @@ const CheckpointRewindDialog = ({
             </>
           )}
           <p className="tw-checkpoint-note-text">
-            Откатываются только файлы папки чата. Коммиты и ветки, базы данных, запущенные процессы и
-            отправленные запросы остаются как есть.
-            {mode === 'rewind' && ' Агент про откат не узнает сам: напишите ему.'}
+            {t('timeline.checkpointRewindDialog.scopeNote')}
+            {mode === 'rewind' && ` ${t('timeline.checkpointRewindDialog.tellAgent')}`}
           </p>
         </div>
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
-            Отмена
+            {t('timeline.checkpointRewindDialog.cancel')}
           </Button>
           <Button
             onClick={() => void confirm()}
             disabled={preview.state !== 'ready' || files.length === 0 || submitting}
           >
             {submitting && <Loader2 className="tw-inline-spin" />}
-            {mode === 'undo' ? 'Отменить откат' : 'Откатить'}
+            {mode === 'undo'
+              ? t('timeline.checkpointRewindDialog.undo')
+              : t('timeline.checkpointRewindDialog.rewind')}
           </Button>
         </DialogFooter>
       </DialogContent>

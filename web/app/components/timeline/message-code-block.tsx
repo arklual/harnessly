@@ -1,6 +1,7 @@
 import { isValidElement, useRef, useState, type HTMLAttributes, type ReactElement } from 'react';
 import { Check, Copy, Code2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { t } from '@/lib/i18n';
 
 export default function MessageCodeBlock({ children }: HTMLAttributes<HTMLPreElement>) {
   const ref = useRef<HTMLPreElement>(null);
@@ -11,7 +12,7 @@ export default function MessageCodeBlock({ children }: HTMLAttributes<HTMLPreEle
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      toast.error('Не удалось скопировать код');
+      toast.error(t('timeline.messageCodeBlock.copyFailed'));
     }
   }
   const language = isValidElement(children)
@@ -24,11 +25,17 @@ export default function MessageCodeBlock({ children }: HTMLAttributes<HTMLPreEle
       <div className="message-code-toolbar">
         <span>
           <Code2 size={13} />
-          {language ?? 'Код'}
+          {language ?? t('timeline.messageCodeBlock.code')}
         </span>
-        <button type="button" onClick={copy} aria-label={copied ? 'Код скопирован' : 'Скопировать код'}>
+        <button
+          type="button"
+          onClick={copy}
+          aria-label={
+            copied ? t('timeline.messageCodeBlock.codeCopied') : t('timeline.messageCodeBlock.copyCode')
+          }
+        >
           {copied ? <Check size={13} /> : <Copy size={13} />}
-          {copied ? 'Скопировано' : 'Копировать'}
+          {copied ? t('timeline.messageCodeBlock.copied') : t('timeline.messageCodeBlock.copy')}
         </button>
       </div>
       <pre ref={ref}>{children}</pre>

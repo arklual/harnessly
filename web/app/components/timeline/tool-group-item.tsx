@@ -18,6 +18,7 @@ import { toolStatusOf } from '@/lib/timeline-grouping';
 import { toolDisplayName, toolKindOf, toolVerbOf, type TToolKind } from '@/lib/tool-kind';
 import Spinner from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
+import { plural, t } from '@/lib/i18n';
 import type { ITimelineToolCall, ITimelineToolResult } from '@/types/timeline';
 
 const ICON: Record<TToolKind, LucideIcon> = {
@@ -31,11 +32,7 @@ const ICON: Record<TToolKind, LucideIcon> = {
   other: Wrench,
 };
 
-const countLabel = (n: number) => {
-  const last = n % 10;
-  const teen = n % 100 >= 11 && n % 100 <= 14;
-  return `${n} ${!teen && last === 1 ? 'действие' : !teen && last >= 2 && last <= 4 ? 'действия' : 'действий'}`;
-};
+const countLabel = (n: number) => plural(n, 'timeline.toolGroupItem.actions');
 
 interface IToolGroupItemProps {
   toolCalls: ITimelineToolCall[];
@@ -77,7 +74,9 @@ export default function ToolGroupItem({
           })}
         </span>
         <span className="tw-tools-summary">{summary}</span>
-        {errors > 0 && <span className="tw-tools-error">{errors} с ошибкой</span>}
+        {errors > 0 && (
+          <span className="tw-tools-error">{t('timeline.toolGroupItem.errors', { n: errors })}</span>
+        )}
         {toolCalls.length > 1 && <span className="tw-tools-count">{countLabel(toolCalls.length)}</span>}
         <ChevronRight size={14} className="tw-tools-chevron" />
       </button>
@@ -110,7 +109,11 @@ export default function ToolGroupItem({
                   <span
                     className="tw-tool-state"
                     aria-label={
-                      status === 'pending' ? 'выполняется' : status === 'error' ? 'ошибка' : 'готово'
+                      status === 'pending'
+                        ? t('timeline.toolGroupItem.running')
+                        : status === 'error'
+                          ? t('timeline.toolGroupItem.failed')
+                          : t('timeline.toolGroupItem.done')
                     }
                   >
                     {status === 'pending' ? <Spinner /> : status === 'error' ? <X /> : <Check />}

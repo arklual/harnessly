@@ -11,6 +11,7 @@ import {
   type ISendNowPhaseEntry,
   type TSendNowPhase,
 } from '@/lib/hl-send-now-client';
+import { t } from '@/lib/i18n';
 
 interface ISendNowStore {
   phases: Record<string, ISendNowPhaseEntry>;
@@ -32,8 +33,8 @@ export const clearSendNowPhase = (tabId: string, text: string) => {
 };
 
 /**
- * POST /api/platform/send-now for a queued message. The bubble shows «Отправляется…» from the click on, and goes back
- * to «В очереди» with a toast when the server could not hand the message over.
+ * POST /api/platform/send-now for a queued message. The bubble shows "Sending…" from the click on, and goes back
+ * to "Queued" with a toast when the server could not hand the message over.
  */
 export const requestSendNow = async (tabId: string, text: string): Promise<void> => {
   const key = sendNowKey(tabId, text);
@@ -49,8 +50,7 @@ export const requestSendNow = async (tabId: string, text: string): Promise<void>
     const verdict = interpretSendNow({ status: response.status, body });
     if (verdict.kind === 'handed') {
       setPhase(key, { phase: 'handed', until: Date.now() + HANDED_SHOWN_MS });
-      if (verdict.outcome === 'sent')
-        toast.success('Сообщение у агента. Его текущий шаг не прерван — он продолжает работать в фоне');
+      if (verdict.outcome === 'sent') toast.success(t('hooks.useSendNow.delivered'));
     } else if (verdict.kind === 'waits') {
       setPhase(key, { phase: 'waits', until: Date.now() + WAITS_SHOWN_MS });
     } else {
@@ -59,11 +59,11 @@ export const requestSendNow = async (tabId: string, text: string): Promise<void>
     }
   } catch {
     setPhase(key, null);
-    toast.error('Нет связи с машиной');
+    toast.error(t('hooks.useSendNow.noConnection'));
   }
 };
 
-/** The phase of this message's «Отправить сейчас», null when none runs. It ends by itself when its time is up. */
+/** The phase of this message's "Send now", null when none runs. It ends by itself when its time is up. */
 export const useSendNowPhase = (tabId: string | undefined, text: string): TSendNowPhase | null => {
   const key = tabId ? sendNowKey(tabId, text) : null;
   const phase = useSendNowStore((state) => (key ? livePhase(state.phases[key], Date.now()) : null));
@@ -73,8 +73,7 @@ export const useSendNowPhase = (tabId: string | undefined, text: string): TSendN
     const timer = setTimeout(
       () => {
         setPhase(key, null);
-        if (entry.phase === 'handed')
-          toast.error('Агент ещё не прочитал сообщение — нажмите «Отправить сейчас» ещё раз');
+        if (entry.phase === 'handed') toast.error(t('hooks.useSendNow.notRead'));
       },
       Math.max(0, entry.until - Date.now()),
     );

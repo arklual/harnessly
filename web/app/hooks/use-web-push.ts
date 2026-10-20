@@ -2,6 +2,7 @@
 // (the runtime keeps subscriptions: /api/push/*), and the events the page raises when a push is clicked.
 import { create } from 'zustand';
 import { appFetch, prefixAppPath } from '@/lib/app-path';
+import { t } from '@/lib/i18n';
 
 export type TPushState = 'unknown' | 'unsupported' | 'needs-install' | 'denied' | 'off' | 'on';
 
@@ -56,7 +57,7 @@ export const enablePush = async (): Promise<{ state: TPushState; error?: string 
   try {
     if ((await Notification.requestPermission()) !== 'granted') return { state: await refreshPushState() };
     const keyRes = await appFetch('/api/push/vapid-key');
-    if (!keyRes.ok) throw new Error(`ключ не получен (${keyRes.status})`);
+    if (!keyRes.ok) throw new Error(t('hooks.useWebPush.keyFailed', { status: keyRes.status }));
     const { publicKey } = (await keyRes.json()) as { publicKey: string };
     const reg = await registration();
     const sub =
@@ -67,7 +68,7 @@ export const enablePush = async (): Promise<{ state: TPushState; error?: string 
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(sub.toJSON()),
     });
-    if (!saved.ok) throw new Error(`подписка не сохранилась (${saved.status})`);
+    if (!saved.ok) throw new Error(t('hooks.useWebPush.subscribeFailed', { status: saved.status }));
     return { state: await refreshPushState() };
   } catch (error) {
     return { state: await refreshPushState(), error: error instanceof Error ? error.message : String(error) };

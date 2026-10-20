@@ -22,6 +22,7 @@ import AssistantMessageItem from '@/components/timeline/assistant-message-item';
 import ToolGroupItem from '@/components/timeline/tool-group-item';
 import type { TGroupedItem } from '@/lib/timeline-grouping';
 import { cn } from '@/lib/utils';
+import { t } from '@/lib/i18n';
 import type { ITimelineEntry } from '@/types/timeline';
 
 interface ITimelineItemBodyProps {
@@ -87,7 +88,7 @@ const EntryBody = ({ entry, provider }: { entry: ITimelineEntry; provider?: stri
       return (
         <div className="tw-plan-card" data-status={entry.status}>
           <div className="tw-plan-card-head">
-            <ListChecks size={14} /> План
+            <ListChecks size={14} /> {t('timeline.timelineEntry.plan')}
           </div>
           <Markdown text={entry.markdown} />
         </div>
@@ -98,7 +99,7 @@ const EntryBody = ({ entry, provider }: { entry: ITimelineEntry; provider?: stri
           {entry.questions.map((q, i) => (
             <div key={i} className="tw-question">
               <div className="tw-question-head">
-                <MessageCircleQuestion size={14} /> {q.header ?? 'Вопрос'}
+                <MessageCircleQuestion size={14} /> {q.header ?? t('timeline.timelineEntry.question')}
               </div>
               <p>{q.question}</p>
               <ul>
@@ -130,15 +131,19 @@ const EntryBody = ({ entry, provider }: { entry: ITimelineEntry; provider?: stri
         </Notice>
       );
     case 'context-compacted':
-      return <Notice icon={<Minimize2 size={14} />}>Контекст сжат</Notice>;
+      return <Notice icon={<Minimize2 size={14} />}>{t('timeline.timelineEntry.contextCompacted')}</Notice>;
     case 'interrupt':
-      return <Notice icon={<Ban size={14} />}>Остановлено</Notice>;
+      return <Notice icon={<Ban size={14} />}>{t('timeline.timelineEntry.interrupted')}</Notice>;
     case 'session-exit':
-      return <Notice icon={<LogOut size={14} />}>Сессия завершена</Notice>;
+      return <Notice icon={<LogOut size={14} />}>{t('timeline.timelineEntry.sessionEnded')}</Notice>;
     case 'reasoning-summary':
       return <Markdown text={entry.summary.join('\n\n')} />;
     case 'web-search':
-      return <Notice icon={<Search size={14} />}>Поиск: {entry.query ?? ''}</Notice>;
+      return (
+        <Notice icon={<Search size={14} />}>
+          {t('timeline.timelineEntry.search', { query: entry.query ?? '' })}
+        </Notice>
+      );
     case 'mcp-tool-call':
       return (
         <Notice icon={<Wrench size={14} />}>
@@ -147,12 +152,14 @@ const EntryBody = ({ entry, provider }: { entry: ITimelineEntry; provider?: stri
       );
     case 'patch-apply':
       return (
-        <Notice icon={<Wrench size={14} />}>Изменения: {entry.files.map((f) => f.path).join(', ')}</Notice>
+        <Notice icon={<Wrench size={14} />}>
+          {t('timeline.timelineEntry.changes', { files: entry.files.map((f) => f.path).join(', ') })}
+        </Notice>
       );
     case 'approval-request':
       return (
         <Notice icon={<MessageCircleQuestion size={14} />} tone="warn">
-          {entry.command ?? 'Агент ждёт разрешения'}
+          {entry.command ?? t('timeline.timelineEntry.awaitingApproval')}
         </Notice>
       );
     default:

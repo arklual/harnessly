@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { currentMachineId } from '@/lib/app-path';
 import { fetchDesignCheck, startDesignCheck } from '@/lib/hl-design-library-client';
 import type { ICheckReport } from '@/types/server/check';
+import { t } from '@/lib/i18n';
 
 const POLL_MS = 1_500;
 
@@ -20,7 +21,7 @@ const useDesignCheck = (artifactId: string, autoStart = false) => {
     try {
       setReport((await startDesignCheck(currentMachineId(), artifactId)).report);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Не удалось запустить проверку');
+      setError(failure instanceof Error ? failure.message : t('hooks.useDesignCheck.startFailed'));
     }
   }, [artifactId]);
 
@@ -33,7 +34,7 @@ const useDesignCheck = (artifactId: string, autoStart = false) => {
       })
       .catch((failure: unknown) => {
         if (!controller.signal.aborted)
-          setError(failure instanceof Error ? failure.message : 'Не удалось прочитать проверку');
+          setError(failure instanceof Error ? failure.message : t('hooks.useDesignCheck.readFailed'));
       });
     return () => controller.abort();
   }, [artifactId, autoStart, start]);

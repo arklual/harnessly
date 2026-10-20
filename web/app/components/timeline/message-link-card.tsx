@@ -6,15 +6,17 @@ import useLinkMeta from '@/hooks/use-link-meta';
 import { hasLinkMeta, presentLink } from '@/lib/presented-link';
 import { openLinkInPane } from '@/lib/hl-pane-link';
 import { cn } from '@/lib/utils';
+import { t } from '@/lib/i18n';
+import { appConfig } from '@/platform/config';
 
 const KIND_CAPTION: Record<string, string> = {
-  artifact: 'Артефакт Hl',
-  issue: 'Задача в YouTrack',
+  artifact: t('timeline.messageLinkCard.artifact', { product: appConfig().productName }),
+  issue: t('timeline.messageLinkCard.issue'),
   gitlab: 'GitLab',
   github: 'GitHub',
-  web: 'Ссылка',
-  file: 'Файл',
-  mail: 'Почта',
+  web: t('timeline.messageLinkCard.link'),
+  file: t('timeline.messageLinkCard.file'),
+  mail: t('timeline.messageLinkCard.mail'),
 };
 
 const textOf = (node: ReactNode): string =>
@@ -51,7 +53,7 @@ export const LinkCard = ({ href, label }: { href: string; label: string }) => {
       ? meta.key
       : meta?.kind === 'mr'
         ? `${meta.project} · !${meta.iid}`
-        : (KIND_CAPTION[link.kind] ?? 'Ссылка');
+        : (KIND_CAPTION[link.kind] ?? t('timeline.messageLinkCard.link'));
   return (
     <a
       className={cn('tw-link-block', `tw-link-block-${meta?.kind ?? link.kind}`)}

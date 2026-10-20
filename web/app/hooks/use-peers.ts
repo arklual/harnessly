@@ -3,6 +3,7 @@ import { startLatencySample } from '@/lib/network-health';
 import { createSharedResource } from '@/lib/shared-resource';
 import type { IPeerSession } from '@/types/server/hl-peers';
 import useSharedResource from '@/hooks/use-shared-resource';
+import { t } from '@/lib/i18n';
 
 const POLL = { intervalMs: 15_000, maxBackoffMs: 5 * 60_000 } as const;
 
@@ -37,7 +38,9 @@ const peersSource = createSharedResource<IPeerView[]>({
     }
   },
   describeError: (error) =>
-    `Не удалось обновить собеседников: ${error instanceof Error ? error.message : 'нет ответа'}`,
+    t('hooks.usePeers.refreshFailed', {
+      reason: error instanceof Error ? error.message : t('hooks.usePeers.noAnswer'),
+    }),
   intervalMs: POLL.intervalMs,
   maxBackoffMs: POLL.maxBackoffMs,
 });

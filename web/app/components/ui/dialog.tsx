@@ -3,6 +3,7 @@ import { Dialog as Base } from '@base-ui/react/dialog';
 import { X } from 'lucide-react';
 import type { ComponentProps, HTMLAttributes, ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import { t } from '@/lib/i18n';
 
 export function Dialog({
   open,
@@ -32,7 +33,7 @@ export function DialogContent({ className, children, showCloseButton = true, ...
       <Base.Popup className={cn('hl-dialog', className)} {...rest}>
         {children}
         {showCloseButton && (
-          <Base.Close className="hl-dialog-close" aria-label="Закрыть">
+          <Base.Close className="hl-dialog-close" aria-label={t('primitives.dialog.close')}>
             <X size={16} />
           </Base.Close>
         )}

@@ -5,6 +5,7 @@ import { DiffModeEnum, DiffView } from '@git-diff-view/react';
 import '@git-diff-view/react/styles/diff-view.css';
 import { parseMultiFileDiff } from '@/lib/parse-git-diff';
 import { useTheme } from '@/platform/theme';
+import { t } from '@/lib/i18n';
 
 interface IDiffFileListProps {
   diff: string;
@@ -18,7 +19,8 @@ export default function DiffFileList({ diff, viewMode = 'unified' }: IDiffFileLi
   const files = useMemo(() => parseMultiFileDiff(diff), [diff]);
   const [closed, setClosed] = useState<Set<string>>(() => new Set());
   const { resolvedTheme } = useTheme();
-  if (files.length === 0) return <p className="text-xs text-muted-foreground">Изменений нет</p>;
+  if (files.length === 0)
+    return <p className="text-xs text-muted-foreground">{t('workspace.diffFileList.noChanges')}</p>;
   return (
     <div className="tw-diff-files">
       {files.map((file) => {
