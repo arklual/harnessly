@@ -268,9 +268,11 @@ func (s *Service) deliverHead(tabID string) {
 	if fresh, ok := s.cfg.Tabs.Tab(tabID); ok {
 		tab = fresh
 	}
-	// A state not known yet (no hook seen since the page or the runtime came up) does not hold the queue: the screen
-	// decides — a prompt box with no spinner, no menu and an empty input takes the message, anything else waits.
-	ready := MayDeliverQueue(tab.CliState, false) || tab.CliState == StateUnknown
+	// A state not known yet (no hook seen since the page or the runtime came up) does not hold the queue when the agent
+	// is plainly there: a program other than a bare shell runs in the pane's foreground (fail-closed: tmux not saying
+	// counts as no), and the screen then decides — a prompt box with no spinner, no menu and an empty input takes the
+	// message. A shell never gets it: its prompt may look like the agent's and the text would run as a command.
+	ready := MayDeliverQueue(tab.CliState, false) || (tab.CliState == StateUnknown && s.agentInForeground(tab.Session))
 	outcome := s.Pump(tabID, ready, s.deliveryDriver(tab))
 	switch outcome {
 	case PumpSent:
@@ -557,4 +559,11 @@ func (s *Service) RunCommand(in RunInput) RunResult {
 		s.cfg.Events.CommandsReloaded(in.Provider)
 	}
 	return r
+}
+
+// agentInForeground: a program other than a bare shell runs in the foreground of the session's pane; false when tmux
+// does not say.
+func (s *Service) agentInForeground(session string) bool {
+	command := s.cfg.Panes.PaneCurrentCommand(session)
+	return command != "" && !tmux.SafeShells[command]
 }

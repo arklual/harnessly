@@ -75,19 +75,27 @@ func TestSomeoneElsesDraftStillBlocks(t *testing.T) {
 }
 
 func TestAnAgentOfUnknownStateTakesTheQueueWhenItsScreenIsReady(t *testing.T) {
-	r := newRig(t, tui(t, "claude-idle-placeholder.ansi.txt"), Tab{CliState: StateUnknown})
-	it, _ := r.svc.Queue().Add("tab-1", "сразу", nil)
-	r.svc.TakeNewPrompt("tab-1", it.ID)
-	r.clock.Advance(0)
-	if got := r.panes.sent(); !reflect.DeepEqual(got, []string{"line:сразу"}) || len(queueTexts(r, "tab-1")) != 0 {
-		t.Fatalf("sent %v, queue %v", got, queueTexts(r, "tab-1"))
+	deliver := func(screen, foreground string) ([]string, int) {
+		r := newRig(t, tui(t, screen), Tab{CliState: StateUnknown})
+		r.panes.mu.Lock()
+		r.panes.current = foreground
+		r.panes.mu.Unlock()
+		it, _ := r.svc.Queue().Add("tab-1", "сразу", nil)
+		r.svc.TakeNewPrompt("tab-1", it.ID)
+		r.clock.Advance(0)
+		return r.panes.sent(), len(queueTexts(r, "tab-1"))
+	}
+	if sent, left := deliver("claude-idle-placeholder.ansi.txt", "claude"); !reflect.DeepEqual(sent, []string{"line:сразу"}) || left != 0 {
+		t.Fatalf("agent ready: sent %v, left %d", sent, left)
 	}
 	// A working screen still waits, whatever the state says.
-	r2 := newRig(t, tui(t, "claude-busy-spinner.ansi.txt"), Tab{CliState: StateUnknown})
-	it, _ = r2.svc.Queue().Add("tab-1", "потом", nil)
-	r2.svc.TakeNewPrompt("tab-1", it.ID)
-	r2.clock.Advance(0)
-	if got := r2.panes.sent(); len(got) != 0 || len(queueTexts(r2, "tab-1")) != 1 {
-		t.Fatalf("busy screen: sent %v", got)
+	if sent, left := deliver("claude-busy-spinner.ansi.txt", "claude"); len(sent) != 0 || left != 1 {
+		t.Fatalf("busy screen: sent %v", sent)
+	}
+	// A bare shell, or a pane tmux says nothing about, never gets the text: it would run as a command.
+	for _, shell := range []string{"zsh", "bash", ""} {
+		if sent, left := deliver("claude-idle-placeholder.ansi.txt", shell); len(sent) != 0 || left != 1 {
+			t.Fatalf("foreground %q: sent %v", shell, sent)
+		}
 	}
 }
