@@ -1306,7 +1306,7 @@ const WorkspaceShell = ({
       onOpenStats={() => openStats(true)}
       efficiencyOpen={efficiencyOpen}
       efficiencyAlert={efficiencyAlert}
-      onOpenEfficiency={openEfficiency}
+      onOpenEfficiency={appConfig().features.efficiency ? openEfficiency : undefined}
       designOpen={designOpen}
       onOpenDesign={openDesign}
       onCollapse={() => setSidebarOpen(false)}
@@ -1414,7 +1414,7 @@ const WorkspaceShell = ({
                 onOpenStats={() => openStats(true)}
                 efficiencyOpen={efficiencyOpen}
                 efficiencyAlert={efficiencyAlert}
-                onOpenEfficiency={openEfficiency}
+                onOpenEfficiency={appConfig().features.efficiency ? openEfficiency : undefined}
                 designOpen={designOpen}
                 onOpenDesign={openDesign}
                 onExpand={() => setSidebarOpen(true)}
@@ -1700,7 +1700,7 @@ const WorkspaceShell = ({
             onToggleSidebar={() => setSidebarOpen((v) => !v)}
             onToggleInspector={() => setInspectorOpen((v) => !v)}
             onOpenStats={() => openStats(true)}
-            onOpenEfficiency={openEfficiency}
+            onOpenEfficiency={appConfig().features.efficiency ? openEfficiency : undefined}
             efficiencyAlert={efficiencyAlert}
             onOpenDesign={openDesign}
           />

@@ -73,7 +73,12 @@ export default function UserMessageItem({ entry }: IUserMessageItemProps) {
           <Clock3 size={12} /> В очереди
         </span>
       )}
-      <div className="tw-user-bubble" data-pending={entry.pending || undefined}>
+      <div
+        className={cn(
+          'agent-user-bubble px-4 py-2.5 max-w-[85%] transition-opacity duration-200',
+          entry.pending && 'opacity-70',
+        )}
+      >
         {images.length > 0 && (
           <div className={cn('flex flex-col items-start gap-2', text && 'mb-2')}>
             <MessageImageGrid images={images} onOpen={setViewing} />

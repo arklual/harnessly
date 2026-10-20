@@ -1,6 +1,7 @@
 // The prompt box under an agent conversation: a growing text area, Enter sends, Shift+Enter breaks the line,
 // and the round button sends or, while the agent works, stops it.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import PromptEditor, { type PromptEditorHandle } from '@/components/workspace/prompt-editor';
 import ComposerSendButton, { SEND_KIND } from '@/components/agents/composer/composer-send-button';
 import { agents } from '@/runtime/endpoints';
 import { clearInputDraft, loadInputDraft, saveInputDraft } from '@/hooks/use-web-input';
@@ -18,15 +19,9 @@ export default function AgentComposer({ tabId, provider, working }: IAgentCompos
   const [text, setText] = useState(() => loadInputDraft(tabId));
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
-  const area = useRef<HTMLTextAreaElement | null>(null);
+  const editor = useRef<PromptEditorHandle | null>(null);
 
   useEffect(() => saveInputDraft(tabId, text), [tabId, text]);
-  useEffect(() => {
-    const el = area.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 320)}px`;
-  }, [text]);
 
   const send = async () => {
     const message = text.trim();
@@ -41,13 +36,13 @@ export default function AgentComposer({ tabId, provider, working }: IAgentCompos
       setError(failure instanceof Error ? failure.message : 'Не отправилось');
     } finally {
       setSending(false);
-      area.current?.focus();
+      editor.current?.focus();
     }
   };
 
   const stop = () => void agents.interrupt(tabId).catch(() => {});
 
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       void send();
@@ -57,14 +52,14 @@ export default function AgentComposer({ tabId, provider, working }: IAgentCompos
   const showStop = working && !text.trim();
   return (
     <div className="agent-composer">
-      <textarea
-        ref={area}
-        className="agent-prompt-editor tw-composer-editor"
+      <PromptEditor
+        editorRef={editor}
         value={text}
-        placeholder={working ? 'Сообщение уйдёт после текущего шага' : 'Напишите агенту'}
-        rows={1}
-        onChange={(e) => setText(e.target.value)}
+        onValueChange={setText}
         onKeyDown={onKeyDown}
+        placeholder={working ? 'Сообщение уйдёт после текущего шага' : 'Напишите агенту'}
+        aria-label="Сообщение агенту"
+        className="agent-prompt-editor tw-ui-editor-rows tw-composer-editor"
       />
       <div className="tw-cbar">
         <div className="tw-cbar-start">

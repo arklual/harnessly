@@ -27,6 +27,8 @@ export interface IAppConfig {
   gitlabHosts: string[];
   /** Display names of the people of this installation by login (the part of the e-mail before @), in display order. */
   people: Record<string, string>;
+  /** Optional parts of the page: plain chats through an OpenWebUI, the team efficiency report. */
+  features: { chats: boolean; efficiency: boolean };
   /** Product name in titles. */
   productName: string;
   /** Key of the page layout in the runtime's config (RUNTIME_LAYOUT_KEY). */
@@ -48,6 +50,7 @@ const DEFAULTS: IAppConfig = {
   standSignInHosts: [],
   paneHosts: [],
   people: {},
+  features: { chats: false, efficiency: false },
   trackerIssueUrl: null,
   trackerHosts: [],
   taskKeyPattern: '[A-Z][A-Z0-9]{1,9}-\\d{1,6}',

@@ -132,8 +132,7 @@ const SidebarHeader = ({
           aria-label={`Меню ${appConfig().productName}`}
         >
           <HlMark className="tw-mark" />
-          <span className="tw-brand-name">Hl</span>
-          <span className="tw-brand-chip">AI</span>
+          <span className="tw-brand-name">{appConfig().productName}</span>
           <ChevronDown className="tw-shead-brand-chevron" aria-hidden="true" />
         </TwMenuButton>
         <span className="tw-shead-spacer" />

@@ -1,3 +1,4 @@
+import { appConfig } from '@/platform/config';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { HttpStatusError, jsonRequest } from '@/lib/conversation-loading';
 export { jsonRequest } from '@/lib/conversation-loading';
@@ -68,6 +69,7 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
 let signInFlight: Promise<void> | null = null;
 
 const signInToChats = (): Promise<void> => {
+  if (!appConfig().features.chats) return Promise.resolve();
   signInFlight ??= (async () => {
     const sample = startLatencySample({ via: 'gateway' });
     try {
@@ -118,6 +120,8 @@ const agentsSource: ISharedResource<IAgentsResponse> = createSharedResource<IAge
 /** First page only; older pages are fetched on demand and merged under it. */
 const chatsSource = createSharedResource<ChatConversation[]>({
   load: async (signal) => {
+    // Plain chats exist only where an OpenWebUI is configured (features.chats).
+    if (!appConfig().features.chats) return [];
     // Chats live in the cluster next to the gateway: their time is the network's, not a machine's.
     const sample = startLatencySample({ via: 'gateway' });
     try {

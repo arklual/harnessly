@@ -38,6 +38,10 @@ import 'dayjs/locale/ru';
 import { ThemeProvider, useTheme } from '@/platform/theme';
 import { useRouter } from '@/platform/router';
 import { appFetch } from '@/lib/app-path';
+import { auth } from '@/runtime/endpoints';
+import SignIn from '@/components/auth/sign-in';
+import useWorkspaceStore, { type IWorkspaceInitialData } from '@/hooks/use-workspace-store';
+import useConfigStore, { type IConfigInitialData } from '@/hooks/use-config-store';
 import Workspace from '@/pages/workspace';
 import DocViewerPage from '@/pages/docs/[slug]';
 
@@ -49,21 +53,40 @@ dayjs.locale('ru');
 
 type TBootstrap = Record<string, unknown>;
 
-const useBootstrap = (): TBootstrap | null => {
-  const [data, setData] = useState<TBootstrap | null>(null);
+type TPhase =
+  { kind: 'checking' } | { kind: 'signed-out'; needsSetup: boolean } | { kind: 'ready'; boot: TBootstrap };
+
+/** Signs in when the runtime asks for it, then loads the page's start data (it answers 503 while the core starts). */
+const useBootstrap = (): [TPhase, () => void] => {
+  const [phase, setPhase] = useState<TPhase>({ kind: 'checking' });
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
-    void appFetch('/api/platform/bootstrap')
-      .then((r) => (r.ok ? (r.json() as Promise<TBootstrap>) : {}))
-      .catch(() => ({}))
-      .then((body) => {
-        if (alive) setData(body);
-      });
+    let retry: number | undefined;
+    const load = async () => {
+      const res = await appFetch('/api/platform/bootstrap').catch(() => null);
+      if (!alive) return;
+      if (res?.status === 401) {
+        const state = await auth.state().catch(() => ({ needsSetup: false }));
+        if (alive) setPhase({ kind: 'signed-out', needsSetup: state.needsSetup });
+        return;
+      }
+      if (!res || res.status === 503) {
+        retry = window.setTimeout(() => void load(), 1000);
+        return;
+      }
+      const body = res.ok ? ((await res.json()) as TBootstrap) : {};
+      useWorkspaceStore.getState().hydrate(body.initialWorkspace as IWorkspaceInitialData | undefined);
+      useConfigStore.getState().hydrate(body.initialConfig as IConfigInitialData | undefined);
+      if (alive) setPhase({ kind: 'ready', boot: body });
+    };
+    void load();
     return () => {
       alive = false;
+      window.clearTimeout(retry);
     };
-  }, []);
-  return data;
+  }, [attempt]);
+  return [phase, () => setAttempt((n) => n + 1)];
 };
 
 const ThemedToaster = () => {
@@ -83,8 +106,10 @@ const ThemedToaster = () => {
 
 const App = () => {
   const { pathname } = useRouter();
-  const boot = useBootstrap();
-  if (!boot) return null;
+  const [phase, reload] = useBootstrap();
+  if (phase.kind === 'checking') return null;
+  if (phase.kind === 'signed-out') return <SignIn needsSetup={phase.needsSetup} onSignedIn={reload} />;
+  const boot = phase.boot;
   const props = ((boot.props as Record<string, unknown> | undefined) ?? boot) as Record<string, unknown>;
   return (
     <>

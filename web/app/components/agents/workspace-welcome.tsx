@@ -1,3 +1,4 @@
+import { appConfig } from '@/platform/config';
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import dynamic from 'next/dynamic';
 import { FolderOpen } from 'lucide-react';
@@ -35,9 +36,9 @@ const LaunchPreview = dynamic(() => loadTimeline().then((m) => m.LaunchPreview),
 
 const STARTERS: Record<TNewConversationKind, readonly string[]> = {
   claude: [
-    'Разбери алерты за ночь и почини',
-    'Что сейчас в работе на доске?',
-    'Проверь, всё ли зелёное в проде',
+    'Разберись, почему падает сборка, и почини',
+    'Что изменилось в проекте за неделю?',
+    'Напиши тесты к последней фиче',
   ],
   codex: ['Найди и исправь падающие тесты', 'Сделай ревью последнего MR', 'Объясни, как устроен этот сервис'],
   chat: ['Помоги сформулировать письмо', 'Сравни два подхода к задаче', 'Объясни простыми словами'],
@@ -129,11 +130,13 @@ const WorkspaceWelcome = ({
   const launchReady =
     !launchProvider || ((launch.options !== null || launch.error !== null) && launch.pending === null);
   const saved = launch.options?.saved ?? null;
-  const kindChoices: ITwChoice<TNewConversationKind>[] = options.map((option) => ({
-    value: option.kind,
-    label: option.title,
-    icon: <ProviderIcon provider={option.kind} size="sm" />,
-  }));
+  const kindChoices: ITwChoice<TNewConversationKind>[] = options
+    .filter((option) => option.kind !== 'chat' || appConfig().features.chats)
+    .map((option) => ({
+      value: option.kind,
+      label: option.title,
+      icon: <ProviderIcon provider={option.kind} size="sm" />,
+    }));
 
   useEffect(() => {
     editorRef.current?.focus();
@@ -238,9 +241,7 @@ const WorkspaceWelcome = ({
           {hour === null ? 'Привет' : greeting(hour)}
           {name ? `, ${name}` : ''}
         </h1>
-        <p className="tw-welcome-sub">
-          Чем займёмся? Claude и Codex работают прямо в Dev Department, чат — через подписку.
-        </p>
+        <p className="tw-welcome-sub">Чем займёмся? Claude и Codex работают прямо на этой машине.</p>
 
         {isMobileDevice && kindPicker}
         <div className="tw-welcome-composer agent-composer" data-recording={dictation.phase ? '' : undefined}>
