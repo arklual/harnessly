@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
 import { appFetch, currentMachineId } from '@/lib/app-path';
@@ -17,13 +18,13 @@ import {
 } from '@/lib/hl-machine-load-view';
 
 /**
- * TCK-2579. One poller per machine for the whole page: the header indicator, its popover, the «Окно» island and the
+ * TCK-2579. One poller per machine for the whole page: the header indicator, its popover, the "Window" island and the
  * preview gates read the same snapshot. It polls every 5 s while anything subscribes and the tab is visible.
  */
 
 const POLL = { intervalMs: 5_000, maxBackoffMs: 30_000, staleMs: 5_000 } as const;
 const NOTICE_MS = 6_000;
-/** How long a stopped process may still be listed (SIGKILL comes after 5 s) before its row offers «Остановить» again. */
+/** How long a stopped process may still be listed (SIGKILL comes after 5 s) before its row offers "Stop" again. */
 const STOPPED_MS = 10_000;
 
 export interface IMachineLoadNotice {
@@ -39,7 +40,7 @@ export interface IMachineLoadSnapshot {
   stale: boolean;
   /** `pid:starttime` of the processes a stop request is in flight for. */
   stopping: ReadonlySet<string>;
-  /** `pid:starttime` → until when a stopped process is shown as «Остановлено». */
+  /** `pid:starttime` → until when a stopped process is shown as "Stopped". */
   stopped: ReadonlyMap<string, number>;
   notice: IMachineLoadNotice | null;
 }
@@ -75,7 +76,8 @@ const emit = () => {
 
 const keyOf = (machine: string) => machineKey(machine, currentMachineId());
 
-const failure = (error: unknown) => (error instanceof Error ? error.message : 'Нет связи с машиной');
+const failure = (error: unknown) =>
+  error instanceof Error ? error.message : t('lib.hlMachineLoadStore.noConnection');
 
 const patch = (key: string, next: Partial<IMachineLoadSnapshot>) => {
   const entry = entries.get(key);
@@ -89,7 +91,7 @@ const fetchLoad = async (key: string, signal: AbortSignal): Promise<IMachineLoad
     signal,
     cache: 'no-store',
   });
-  if (!response.ok) throw new Error(`Нагрузка машины недоступна (${response.status})`);
+  if (!response.ok) throw new Error(t('lib.hlMachineLoadStore.loadUnavailable', { status: response.status }));
   return (await response.json()) as IMachineLoad;
 };
 
@@ -125,9 +127,12 @@ const entryOf = (key: string): IEntry => {
         const previous = entry.lastLevel;
         entry.lastLevel = load.level;
         if (entry.notifiers > 0 && enteredOverload(previous, load.level)) {
-          toast.warning(`Машина перегружена: ${metricText(load.reason ?? 'ram', load)}`, {
-            description: 'Новые превью откроются только после подтверждения.',
-          });
+          toast.warning(
+            t('lib.hlMachineLoadStore.overloaded', { metric: metricText(load.reason ?? 'ram', load) }),
+            {
+              description: t('lib.hlMachineLoadStore.overloadedHint'),
+            },
+          );
         }
         entry.receivedAt = Date.now();
         markStaleLater(key, entry);
@@ -202,7 +207,7 @@ const markStopped = (key: string, proc: string) => {
   }, STOPPED_MS + 50);
 };
 
-/** Pessimistic: the row says «Останавливаю…» until the runtime answers, then «Остановлено» until the process is gone. */
+/** Pessimistic: the row says "Stopping…" until the runtime answers, then "Stopped" until the process is gone. */
 export const stopMachineProcess = async (
   machine: string,
   proc: Pick<IMachineProcess, 'pid' | 'starttime'>,

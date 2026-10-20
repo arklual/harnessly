@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { scopedAppPath, stripAppPath } from '@/lib/app-path';
 import { uploadedFilesInText, uploadUrlOfPath } from '@/lib/attachment-media';
 import { filePreviewUrl } from '@/lib/file-preview-url';
@@ -33,7 +34,9 @@ export const userMessageImages = (entry: ITimelineUserMessage): IGalleryImage[] 
   const add = (image: IGalleryImage) => {
     if (!found.has(image.key)) found.set(image.key, image);
   };
-  (entry.images ?? []).forEach((src, i) => add(userImage(entry, src, `Изображение ${i + 1}`)));
+  (entry.images ?? []).forEach((src, i) =>
+    add(userImage(entry, src, t('lib.hlGallery.imageNumber', { number: i + 1 }))),
+  );
   for (const file of uploadedFilesInText(entry.text)) {
     if (file.kind === 'image') add(userImage(entry, file.url, file.name));
   }
@@ -56,7 +59,7 @@ const embeddedImages = (entry: ITimelineEntry & { type: 'assistant-message' }): 
       entry,
       match[2],
       match[2],
-      match[1].trim() || match[2].split('/').at(-1)?.split('?')[0] || 'Изображение',
+      match[1].trim() || match[2].split('/').at(-1)?.split('?')[0] || t('lib.hlGallery.image'),
     ),
   );
 

@@ -6,6 +6,7 @@ import {
   type IVoiceEngine,
   type IVoiceEngineHandlers,
 } from '@/lib/voice-engine';
+import { t } from '@/lib/i18n';
 
 /**
  * Server-side ASR engine (TCK-2313, TCK-2432): records with MediaRecorder, streams the chunks to /api/voice as
@@ -177,7 +178,7 @@ export const createServerVoiceEngine = (
       const socket = takeVoiceSocket();
       ws = socket;
       const connectTimer = setTimeout(() => {
-        reject(new VoiceEngineUnavailableError('Сервер распознавания не ответил'));
+        reject(new VoiceEngineUnavailableError(t('lib.voiceEngineServer.noAnswer')));
         settle();
       }, CONNECT_TIMEOUT_MS);
 
@@ -210,7 +211,7 @@ export const createServerVoiceEngine = (
           settle();
           handlers.onFinal(msg.text);
         } else if (msg.type === 'error') {
-          const message = msg.message ?? 'Ошибка распознавания';
+          const message = msg.message ?? t('lib.voiceEngineServer.recognitionError');
           if (!started) {
             beforeStart(
               msg.code === 'unavailable' ? new VoiceEngineUnavailableError(message) : new Error(message),
@@ -222,26 +223,24 @@ export const createServerVoiceEngine = (
         }
       };
       socket.onerror = () => {
-        if (!started)
-          beforeStart(new VoiceEngineUnavailableError('Не удалось соединиться с сервером распознавания'));
+        if (!started) beforeStart(new VoiceEngineUnavailableError(t('lib.voiceEngineServer.connectFailed')));
       };
       socket.onclose = () => {
         if (!started) {
-          beforeStart(new VoiceEngineUnavailableError('Сервер распознавания закрыл соединение'));
+          beforeStart(new VoiceEngineUnavailableError(t('lib.voiceEngineServer.closed')));
           return;
         }
         if (settled) return;
         settle();
         // The runtime restarted mid-dictation: what was already recognized stays in the composer.
         if (lastPartial) handlers.onFinal(lastPartial);
-        else handlers.onError('Соединение с сервером распознавания прервалось');
+        else handlers.onError(t('lib.voiceEngineServer.dropped'));
       };
     });
 
   const start = async (): Promise<void> => {
     const mimeType = pickVoiceMimeType((mime) => MediaRecorder.isTypeSupported(mime));
-    if (!mimeType)
-      throw new VoiceEngineUnavailableError('Браузер не умеет записывать звук для распознавания');
+    if (!mimeType) throw new VoiceEngineUnavailableError(t('lib.voiceEngineServer.cannotRecord'));
     const ready = connect();
     // A failure before the microphone is up is reported by the microphone branch below, not as an unhandled rejection.
     ready.catch(() => {});
@@ -285,7 +284,7 @@ export const createServerVoiceEngine = (
         if (settled) return;
         settle();
         if (lastPartial) handlers.onFinal(lastPartial);
-        else handlers.onError('Сервер распознавания не ответил вовремя');
+        else handlers.onError(t('lib.voiceEngineServer.timeout'));
       }, STOP_TIMEOUT_MS);
     },
     abort: () => {

@@ -1,8 +1,9 @@
 /**
- * TCK-2840. «Отправить на телефон»: a board of the design library goes to the person's phone as a push, and a tap on it
+ * TCK-2840. "Send to phone": a board of the design library goes to the person's phone as a push, and a tap on it
  * opens the app on that board. The request travels as query parameters of the push's `url`, so the same link works from
  * a cold start (the service worker opens the window) and from a window that is already open. Nothing here imports node modules.
  */
+import { plural, t } from '@/lib/i18n';
 import { APP_BASE_PATH } from '@/lib/app-path';
 import { LIBRARY_LIMITS, parseLibraryPagePath } from '@/lib/hl-design-library/types';
 
@@ -15,8 +16,7 @@ const TAB_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const BOARD_ADDRESS_RE = /^localhost:\d{1,5}(\/a\/.+)$/;
 const ADDRESS_MAX = 1200;
 
-export const NO_PHONE_ERROR =
-  'Нет телефона с уведомлениями: откройте эту страницу на телефоне, установите как приложение и включите уведомления';
+export const NO_PHONE_ERROR = t('lib.designLibraryPhone.noPhone');
 
 export interface IBoardOpenRequest {
   /** The conversation whose right panel shows the board: the one the person sent it from. */
@@ -84,12 +84,4 @@ export const withoutBoardOpenQuery = (query: TQuery): TQuery => {
   return rest;
 };
 
-const plural = (n: number, one: string, few: string, many: string): string => {
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  if (mod10 === 1 && mod100 !== 11) return one;
-  return mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? few : many;
-};
-
-export const sentLabel = (n: number): string =>
-  `Отправлено на ${n} ${plural(n, 'устройство', 'устройства', 'устройств')}`;
+export const sentLabel = (n: number): string => plural(n, 'lib.designLibraryPhone.sent');

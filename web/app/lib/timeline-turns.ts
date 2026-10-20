@@ -9,6 +9,7 @@ import {
 import { describeToolCall, summarizeToolGroup } from '@/lib/hl-tool-label';
 import { isInterruptedResult } from '@/lib/running-step';
 import { formatSpan } from '@/lib/turn-format';
+import { t } from '@/lib/i18n';
 import type { ITimelineToolCall } from '@/types/timeline';
 
 export interface ITurn {
@@ -184,7 +185,7 @@ const callsOf = (item: TGroupedItem): ITimelineToolCall[] => {
 };
 
 /**
- * One line for a group of actions between two messages: what was done («Правка в timeline-turns.ts · 1 команда»),
+ * One line for a group of actions between two messages: what was done ("Edit in timeline-turns.ts · 1 command"),
  * or on the live line what runs right now. A group of thoughts only says how long the agent thought.
  */
 export const actionsLabel = (
@@ -203,7 +204,9 @@ export const actionsLabel = (
     }
   }
   if (calls.length) return summarizeToolGroup(calls);
-  return options.thinkingMs ? `Думал ${formatSpan(options.thinkingMs)}` : 'Думал';
+  return options.thinkingMs
+    ? t('lib.timelineTurns.thoughtFor', { span: formatSpan(options.thinkingMs) })
+    : t('lib.timelineTurns.thought');
 };
 
 /** Splits grouped timeline items into user messages, agent turns and divider rows (model switch, session exit). */

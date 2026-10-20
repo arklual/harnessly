@@ -2,10 +2,10 @@ import type { TVoiceEngineKind } from '@/lib/voice-engine';
 import type { TVoiceEngine } from '@/lib/voice-settings';
 
 /**
- * Which dictation engine runs (TCK-2432). «Авто» goes for the server engine: the machine's recognition service
+ * Which dictation engine runs (TCK-2432). «Auto» goes for the server engine: the machine's recognition service
  * answers partials in under a second on any device. In-tab Whisper (`local`) processes a 30-second window per
  * pass, which takes seconds without a fast GPU and hundreds of megabytes of memory a phone does not have, so
- * «Авто» only picks it on a computer where it has already proven fast, and otherwise keeps it as a fallback
+ * «Auto» only picks it on a computer where it has already proven fast, and otherwise keeps it as a fallback
  * for when the server engine cannot run. The browser's own recognizer goes to its vendor, often unreachable
  * from here, and comes last.
  */
@@ -50,7 +50,7 @@ export const recordLocalVoiceSpeed = (medianPassMs: number): void => {
   try {
     localStorage.setItem(LOCAL_SPEED_KEY, String(Math.round(medianPassMs)));
   } catch {
-    // storage unavailable: «Авто» keeps preferring the server engine
+    // storage unavailable: «Auto» keeps preferring the server engine
   }
 };
 

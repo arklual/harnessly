@@ -1,4 +1,5 @@
 /** Shared shape of the dictation engines (TCK-2313): in-tab Whisper, browser Web Speech API and server ASR. */
+import { t } from '@/lib/i18n';
 
 export type TVoiceEngineKind = 'local' | 'browser' | 'server';
 
@@ -9,7 +10,7 @@ export interface IVoiceEngineHandlers {
   onFinal: (text: string) => void;
   /**
    * `unavailable`: the engine cannot work here at all (no recognition service on the machine, model download
-   * failed, the browser vendor's service is unreachable) and «Авто» should try the next one.
+   * failed, the browser vendor's service is unreachable) and «Auto» should try the next one.
    */
   onError: (message: string, unavailable?: boolean) => void;
   /** The engine stopped itself (socket closed, recognition service died) without start()/stop() asking for it. */
@@ -19,7 +20,7 @@ export interface IVoiceEngineHandlers {
 }
 
 export interface IVoiceEngine {
-  /** Resolves once audio is flowing; rejects with {@link VoiceEngineUnavailableError} when «Авто» should move on. */
+  /** Resolves once audio is flowing; rejects with {@link VoiceEngineUnavailableError} when «Auto» should move on. */
   start: () => Promise<void>;
   /** Graceful stop: asks for one last final transcription before ending. */
   stop: () => void;
@@ -41,11 +42,11 @@ export const pickVoiceMimeType = (isSupported: (mime: string) => boolean): strin
   VOICE_MIME_CANDIDATES.find((mime) => isSupported(mime)) ?? null;
 
 const MIC_ERRORS: Record<string, string> = {
-  NotAllowedError: 'Нет доступа к микрофону — разрешите его в настройках браузера для этого сайта',
-  SecurityError: 'Нет доступа к микрофону — разрешите его в настройках браузера для этого сайта',
-  NotFoundError: 'Микрофон не найден',
-  NotReadableError: 'Микрофон занят другим приложением или недоступен',
-  AbortError: 'Микрофон недоступен, попробуйте ещё раз',
+  NotAllowedError: t('lib.voiceEngine.micDenied'),
+  SecurityError: t('lib.voiceEngine.micDenied'),
+  NotFoundError: t('lib.voiceEngine.micNotFound'),
+  NotReadableError: t('lib.voiceEngine.micBusy'),
+  AbortError: t('lib.voiceEngine.micAborted'),
 };
 
 /** A getUserMedia failure as the person should read it. */
@@ -55,7 +56,7 @@ export const describeMicError = (error: unknown): string => {
       ? (error as { name: string }).name
       : '';
   if (MIC_ERRORS[name]) return MIC_ERRORS[name];
-  return error instanceof Error && error.message ? error.message : 'Не удалось получить доступ к микрофону';
+  return error instanceof Error && error.message ? error.message : t('lib.voiceEngine.micFailed');
 };
 
 const MIC_CONSTRAINTS = { channelCount: 1, echoCancellation: true, noiseSuppression: true } as const;
@@ -65,8 +66,7 @@ const MIC_CONSTRAINTS = { channelCount: 1, echoCancellation: true, noiseSuppress
  * on a phone it names the laptop's microphone: a device that is not here falls back to the default one.
  */
 export const openMicrophone = async (deviceId: string | null): Promise<MediaStream> => {
-  if (!navigator.mediaDevices?.getUserMedia)
-    throw new Error('Браузер не даёт доступа к микрофону на этой странице');
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error(t('lib.voiceEngine.noMediaDevices'));
   if (deviceId) {
     try {
       return await navigator.mediaDevices.getUserMedia({

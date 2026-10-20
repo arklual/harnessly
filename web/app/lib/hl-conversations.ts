@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import type { IConversationMeta } from '@/types/hl-tab-meta';
 
 export interface ChatConversation {
@@ -79,7 +80,8 @@ export const selectionFromChatPath = (
   const match = path.match(/^\/c\/([a-zA-Z0-9-]+)$/);
   if (match) {
     const chat = chats.find((c) => c.id === match[1]);
-    const title = chat?.title || (current.id === match[1] ? current.title : 'Новый диалог');
+    const title =
+      chat?.title || (current.id === match[1] ? current.title : t('lib.hlConversations.newConversation'));
     if (current.id === match[1] && current.title === title) return current;
     return {
       key: chatConversationKey(match[1]),
@@ -94,7 +96,7 @@ export const selectionFromChatPath = (
     return {
       key: chatConversationKey('new'),
       id: 'new',
-      title: 'Новый диалог',
+      title: t('lib.hlConversations.newConversation'),
       kind: 'chat',
       provider: 'chat',
       updatedAt: Date.now(),
@@ -108,16 +110,16 @@ const WRAPPER_TAG =
 /** Agent titles come from raw prompts: strip transport wrappers and collapse whitespace. */
 export const cleanConversationTitle = (title: string): string => {
   const text = title.replace(WRAPPER_TAG, ' ').replace(/\s+/g, ' ').trim();
-  return text || 'Без названия';
+  return text || t('lib.hlConversations.untitled');
 };
 
 export type TConversationGroup = 'today' | 'yesterday' | 'week' | 'older';
 
 export const CONVERSATION_GROUP_LABELS: Record<TConversationGroup, string> = {
-  today: 'Сегодня',
-  yesterday: 'Вчера',
-  week: 'Последние 7 дней',
-  older: 'Раньше',
+  today: t('lib.hlConversations.groupToday'),
+  yesterday: t('lib.hlConversations.groupYesterday'),
+  week: t('lib.hlConversations.groupWeek'),
+  older: t('lib.hlConversations.groupOlder'),
 };
 
 export const conversationGroup = (updatedAt: number, now = Date.now()): TConversationGroup => {

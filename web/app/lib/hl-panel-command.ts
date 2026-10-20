@@ -4,6 +4,7 @@ import { isPaneDocTarget, paneDocTargetOf } from '@/lib/hl-doc-path';
 import { gitlabRefOf } from '@/lib/hl-gitlab-ref';
 import { isTaskKey } from '@/lib/hl-task';
 import { standUrlOf } from '@/lib/hl-stand-url';
+import { t } from '@/lib/i18n';
 
 /**
  * TCK-2654. What an agent may ask of the right pane of its own tab, and what the interface answers. The pane is a set of
@@ -137,26 +138,27 @@ const TARGET_PARSER: Record<TTargetKind, (text: string) => string | null> = {
 const targetHint = (tab: TPaneTabKind, wants: TTargetKind): string => {
   switch (wants) {
     case 'port':
-      return 'open browser: открывается порт этой машины (4400, localhost:4400/путь) или фича-стенд по адресу стендов; другие внешние адреса агент не открывает';
+      return t('lib.hlPanelCommand.hintPort');
     case 'doc':
-      return 'open artifacts: нужна ссылка на документ (…/a/…) или доску (…/b/…)';
+      return t('lib.hlPanelCommand.hintDoc');
     case 'gitlab':
-      return 'open gitlab: нужна ссылка на merge request или коммит GitLab';
+      return t('lib.hlPanelCommand.hintGitlab');
     case 'task':
-      return 'open task: нужен ключ задачи трекера (TCK-2147, EXP-14, OPS-9)';
+      return t('lib.hlPanelCommand.hintTask');
     default:
-      return `open ${tab}: нужен путь без «..» и управляющих символов`;
+      return t('lib.hlPanelCommand.hintPath', { tab });
   }
 };
 
 const parseOpen = (tab: unknown, target: unknown): TPanelCommandParse => {
-  if (!isPaneTabKind(tab)) return fail(`open: неизвестная вкладка, доступны ${PANE_TAB_KINDS.join(', ')}`);
+  if (!isPaneTabKind(tab))
+    return fail(t('lib.hlPanelCommand.unknownTab', { tabs: PANE_TAB_KINDS.join(', ') }));
   if (target === undefined || target === null || (typeof target === 'string' && target.trim() === ''))
     return { ok: true, command: { kind: 'open', tab } };
   const wants = TARGET_KIND[tab];
-  if (!wants) return fail(`open ${tab}: этой вкладке цель не нужна`);
+  if (!wants) return fail(t('lib.hlPanelCommand.noTarget', { tab }));
   const text = textArg(target);
-  if (text === null) return fail(`open ${tab}: цель слишком длинная или не строка`);
+  if (text === null) return fail(t('lib.hlPanelCommand.badTarget', { tab }));
   const clean = TARGET_PARSER[wants](text);
   if (clean === null) return fail(targetHint(tab, wants));
   return { ok: true, command: { kind: 'open', tab, target: clean } };
@@ -164,7 +166,7 @@ const parseOpen = (tab: unknown, target: unknown): TPanelCommandParse => {
 
 /** The body of a request, reduced to a command the pane knows. Unknown keys, kinds and values are refused, never passed on. */
 export const parsePanelCommand = (input: unknown): TPanelCommandParse => {
-  if (!isRecord(input)) return fail('Нужен объект команды');
+  if (!isRecord(input)) return fail(t('lib.hlPanelCommand.needObject'));
   switch (input.kind) {
     case 'open':
       return parseOpen(input.tab, input.target);
@@ -173,7 +175,7 @@ export const parsePanelCommand = (input: unknown): TPanelCommandParse => {
     case 'status':
       return { ok: true, command: { kind: input.kind } };
     default:
-      return fail('Неизвестная команда: open, show, hide, status');
+      return fail(t('lib.hlPanelCommand.unknownCommand'));
   }
 };
 

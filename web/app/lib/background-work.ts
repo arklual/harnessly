@@ -1,3 +1,4 @@
+import { plural, t } from '@/lib/i18n';
 import { PHASE_HOLD_MS, type TTurnPhase } from '@/lib/turn-phase';
 import type { IBackgroundTask } from '@/types/server/hl-background';
 
@@ -37,34 +38,24 @@ export const deriveBackgroundWork = (tasks: IBackgroundTask[]): IBackgroundWork 
   };
 };
 
-const pluralize = (n: number, one: string, few: string, many: string) =>
-  n % 10 === 1 && n % 100 !== 11
-    ? one
-    : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)
-      ? few
-      : many;
-
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export const backgroundWorkLine = ({ subagents, commands, items }: IBackgroundWork): string => {
   const commandLabels = items
     .filter((item) => item.kind === 'command' && item.label)
     .map((item) => item.label);
-  const commandsPart =
-    commands === 1 && commandLabels.length === 1
-      ? `выполняется ${commandLabels[0]}`
-      : commands > 0
-        ? `${commands} ${pluralize(commands, 'команда', 'команды', 'команд')} в фоне`
-        : null;
-  const subagentsPart =
-    subagents > 0
-      ? `${pluralize(subagents, 'Работает', 'Работают', 'Работают')} ${subagents} ${pluralize(subagents, 'субагент', 'субагента', 'субагентов')}`
+  const single = commands === 1 && commandLabels.length === 1;
+  const commandsPart = single
+    ? t('lib.backgroundWork.runningCommand', { command: commandLabels[0] })
+    : commands > 0
+      ? plural(commands, 'lib.backgroundWork.commandsInBackground')
       : null;
+  const subagentsPart = subagents > 0 ? plural(subagents, 'lib.backgroundWork.subagentsWorking') : null;
   if (subagentsPart && commandsPart) return `${subagentsPart} · ${commandsPart}`;
   if (subagentsPart) return subagentsPart;
   if (!commandsPart) return '';
-  if (commandsPart.startsWith('выполняется')) return capitalize(commandsPart);
-  return `${pluralize(commands, 'Работает', 'Работают', 'Работают')} ${commandsPart}`;
+  if (single) return capitalize(commandsPart);
+  return plural(commands, 'lib.backgroundWork.commandsWorking');
 };
 
 /** While the main turn runs its own live line says so; the background line only fills the gap after it. */

@@ -8,6 +8,7 @@ import {
   type TSideChatRole,
 } from '@/lib/hl-side-chat';
 import { streamSideChat, type TSideChatBody } from '@/lib/hl-side-chat-client';
+import { t } from '@/lib/i18n';
 
 export type TSideChatStreamer = (
   body: TSideChatBody,
@@ -40,7 +41,7 @@ export interface ISideChatState {
 export const OPEN_PANE_TAB_EVENT = 'hl:open-pane-tab';
 
 const EMPTY: ISideChatState = { messages: [], excerpts: [] };
-const INTERRUPTED = 'Связь прервалась до конца ответа';
+const INTERRUPTED = t('lib.hlSideChatStore.interrupted');
 
 const toExcerpt = ({ quote, source }: ISideChatExcerptChip): ISideChatExcerpt => ({ quote, source });
 

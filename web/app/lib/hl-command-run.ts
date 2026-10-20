@@ -3,6 +3,7 @@ import type { ICommandItem, TCommandOutput } from '@/lib/hl-command-catalog/type
 import { parseChoiceOptions } from '@/lib/permission-prompt';
 import { CLAUDE_EFFORTS, MODEL_ID_RE, type TAgentProvider } from '@/types/hl-launch';
 import type { TCliState } from '@/types/timeline';
+import { t } from '@/lib/i18n';
 
 /**
  * TCK-2180 §5.6. Runs a slash line in an agent's tmux pane and reads what the TUI did with it.
@@ -32,13 +33,12 @@ export type TLineCheck = ({ ok: true } & IRunLine) | { ok: false; error: string 
 
 /** One line, 2–2000 characters, no control characters, `/name` and optional arguments. */
 export const parseRunLine = (line: unknown): TLineCheck => {
-  if (typeof line !== 'string') return { ok: false, error: 'Нужна строка команды' };
+  if (typeof line !== 'string') return { ok: false, error: t('lib.hlCommandRun.needLine') };
   if (line.length < 2 || line.length > COMMAND_LINE_MAX)
-    return { ok: false, error: 'Команда должна быть от 2 до 2000 символов' };
-  if (FORBIDDEN_CHARS_RE.test(line))
-    return { ok: false, error: 'Команда должна быть одной строкой без управляющих символов' };
+    return { ok: false, error: t('lib.hlCommandRun.lineLength') };
+  if (FORBIDDEN_CHARS_RE.test(line)) return { ok: false, error: t('lib.hlCommandRun.oneLine') };
   const match = line.match(LINE_RE);
-  if (!match || !isCommandName(match[1])) return { ok: false, error: 'Команда начинается с «/» и имени' };
+  if (!match || !isCommandName(match[1])) return { ok: false, error: t('lib.hlCommandRun.startsWithSlash') };
   return { ok: true, name: match[1], args: (match[2] ?? '').trim() };
 };
 
@@ -324,42 +324,41 @@ export const runCommandLine = async (input: IRunInput, driver: ICommandRunDriver
   const parsed = parseRunLine(input.line);
   if (!parsed.ok) return fail(400, RUN_ERRORS.invalid, parsed.error);
   const command = `/${parsed.name}`;
-  if (!SESSION_NAME_RE.test(input.session)) return fail(400, RUN_ERRORS.invalid, 'Неверная сессия');
+  if (!SESSION_NAME_RE.test(input.session))
+    return fail(400, RUN_ERRORS.invalid, t('lib.hlCommandRun.badSession'));
 
   const item = classifyCommand(input.provider, parsed.name);
   if (item?.execution === 'blocked') {
     return fail(
       422,
       RUN_ERRORS.blocked,
-      `${command} недоступна в вебе: ${item.note ?? 'команда заблокирована'}`,
+      t('lib.hlCommandRun.blocked', { command, reason: item.note ?? t('lib.hlCommandRun.blockedReason') }),
     );
   }
   const change = launchChangeOf(input.provider, parsed);
-  if (input.expect === 'model' && !change?.model) return fail(400, RUN_ERRORS.invalid, 'Неизвестная модель');
+  if (input.expect === 'model' && !change?.model)
+    return fail(400, RUN_ERRORS.invalid, t('lib.hlCommandRun.unknownModel'));
 
-  if (!(await driver.hasSession(input.session))) return fail(404, RUN_ERRORS.notFound, 'Сессия не найдена');
+  if (!(await driver.hasSession(input.session)))
+    return fail(404, RUN_ERRORS.notFound, t('lib.hlCommandRun.sessionNotFound'));
   const process = await driver.currentCommand(input.session);
   if (!process || driver.isShell(process)) {
-    return fail(409, RUN_ERRORS.notRunning, 'Агент в этом диалоге не запущен — перезапустите диалог');
+    return fail(409, RUN_ERRORS.notRunning, t('lib.hlCommandRun.notRunning'));
   }
 
   const before = await driver.capture(input.session);
-  if (before === null) return fail(500, RUN_ERRORS.noScreen, 'Не получилось прочитать экран агента');
+  if (before === null) return fail(500, RUN_ERRORS.noScreen, t('lib.hlCommandRun.noScreen'));
   const start = readScreen(before);
   if (start.menu) {
-    return fail(409, RUN_ERRORS.menuOpen, 'В терминале открыто меню — ответьте на него или закройте');
+    return fail(409, RUN_ERRORS.menuOpen, t('lib.hlCommandRun.menuOpen'));
   }
   const queueable = item === null || (item.execution === 'send' && item.output === 'reply');
   const busy = start.busy || (await driver.cliState(input.session)) === 'busy';
   if (busy && !queueable) {
-    return fail(409, RUN_ERRORS.busy, 'Агент сейчас работает — дождитесь конца шага или остановите его');
+    return fail(409, RUN_ERRORS.busy, t('lib.hlCommandRun.busy'));
   }
   if (start.input) {
-    return fail(
-      409,
-      RUN_ERRORS.inputNotEmpty,
-      'В поле ввода терминала уже есть текст — отправьте или сотрите его',
-    );
+    return fail(409, RUN_ERRORS.inputNotEmpty, t('lib.hlCommandRun.inputNotEmpty'));
   }
 
   const line = parsed.args ? `${command} ${parsed.args}` : command;
@@ -404,7 +403,7 @@ export const runCommandLine = async (input: IRunInput, driver: ICommandRunDriver
       confirmedAt !== null &&
       countMatches(screen.plain, KEPT_RE) > countMatches(start.plain, KEPT_RE)
     ) {
-      return fail(409, RUN_ERRORS.declined, 'Агент оставил прежнее значение');
+      return fail(409, RUN_ERRORS.declined, t('lib.hlCommandRun.declined'));
     }
     if (confirmedAt !== null) continue;
     if (screen.menu) return { status: 200, body: { outcome: 'menu', menu: screen.menu, command } };

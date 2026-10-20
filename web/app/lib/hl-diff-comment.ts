@@ -1,5 +1,6 @@
 import { oneLineSafe, stripControlChars } from '@/lib/terminal-safe-text';
 import { clip } from '@/lib/hl-preview/bridge-core';
+import { plural, t } from '@/lib/i18n';
 
 const MAX_LINES = 80;
 const MAX_LINE = 400;
@@ -92,12 +93,7 @@ const fenceFor = (fragment: string): string => {
 
 const labelOf = (file: string, range: string | null, old: boolean): string => {
   const name = file.split('/').at(-1) ?? file;
-  return range ? `${name}:${range}${old ? ' (было)' : ''}` : name;
-};
-
-const linesWord = (n: number): string => {
-  if (n % 10 === 1 && n % 100 !== 11) return 'строка';
-  return n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'строки' : 'строк';
+  return range ? (old ? t('lib.hlDiffComment.oldRange', { name, range }) : `${name}:${range}`) : name;
 };
 
 /** The chip text, the same in the composer and in the sent message: `changes-tab.tsx:12-15`. */
@@ -134,7 +130,7 @@ export const formatDiffComment = ({ n, file, repo, commit, lines, comment }: IDi
     `${fence}diff`,
     ...shown,
     fence,
-    ...(hidden > 0 ? [`… ещё ${hidden} ${linesWord(hidden)}`] : []),
+    ...(hidden > 0 ? [`… ${plural(hidden, 'lib.hlDiffComment.moreLines')}`] : []),
     ...(clean.trim() ? [`comment: ${keepInside(clean.trim())}`] : []),
     '</diff-comment>',
   ].join('\n');

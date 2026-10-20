@@ -117,7 +117,7 @@ export const createLocalVoiceEngine = (
         pending.get(message.id!)?.(null);
         pending.delete(message.id!);
       }
-      // A model that cannot load here is the engine being unavailable; «Авто» moves on to the next one.
+      // A model that cannot load here is the engine being unavailable; «Auto» moves on to the next one.
       if (active) handlers.onError(message.message, loading);
       finish();
     }

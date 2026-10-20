@@ -95,7 +95,7 @@ export interface IComposeSidebarInput {
   resolvedChats: Readonly<Record<string, TResolvedChat>>;
   /** Last entries seen on this device, keyed by ref: titles of rows whose machine is away. */
   known: Readonly<Record<string, Conversation>>;
-  /** Projects where «Показать ещё» is open. */
+  /** Projects where «Show more» is open. */
   expandedLists: ReadonlySet<string>;
   statuses: Readonly<Record<string, TProviderStatus>>;
   now?: number;

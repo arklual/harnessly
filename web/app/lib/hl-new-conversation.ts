@@ -1,7 +1,8 @@
 import type { IMachineFeatures, TMachineFeature } from '@/types/server/hl-machines';
 import type { ILaunchChoice } from '@/types/hl-launch';
+import { t } from '@/lib/i18n';
 
-/** C10. What «Новый диалог» can start. */
+/** C10. What "New conversation" can start. */
 export const NEW_CONVERSATION_KINDS = ['claude', 'codex', 'chat'] as const;
 export type TNewConversationKind = (typeof NEW_CONVERSATION_KINDS)[number];
 
@@ -17,9 +18,9 @@ export interface INewConversationOption {
 }
 
 export const NEW_CONVERSATION_OPTIONS = [
-  { kind: 'claude', title: 'Claude', hint: 'Код, файлы, инфраструктура' },
-  { kind: 'codex', title: 'Codex', hint: 'Разработка в проекте' },
-  { kind: 'chat', title: 'Чат', hint: 'ChatGPT по подписке' },
+  { kind: 'claude', title: 'Claude', hint: t('lib.hlNewConversation.claudeHint') },
+  { kind: 'codex', title: 'Codex', hint: t('lib.hlNewConversation.codexHint') },
+  { kind: 'chat', title: t('lib.hlNewConversation.chatTitle'), hint: t('lib.hlNewConversation.chatHint') },
 ] as const satisfies readonly INewConversationOption[];
 
 /** Options for the machine new conversations go to; `null` features (loading, unknown machine) hide every gated option. */
@@ -32,7 +33,7 @@ export const newConversationOptions = (
 
 /** C2. How the shell starts a conversation: `start(kind, prompt, options)` in workspace.tsx. */
 export interface IStartOptions {
-  /** Model and effort from the welcome chip (L1); absent means «Авто». */
+  /** Model and effort from the welcome chip (L1); absent means "Auto". */
   launch?: ILaunchChoice;
   /** A slash command sent by the composer once the agent is ready instead of a positional prompt (C14, L2). */
   firstLine?: string;

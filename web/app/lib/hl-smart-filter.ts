@@ -1,8 +1,8 @@
 import { defaultFilter } from 'cmdk';
 
 /**
- * TCK-2296. Search for the palettes: every word of the query in any order, «е» for «ё», and the same keys typed in the
- * other keyboard layout («ljcrf» finds «доска», «вщсл» finds «dock»). cmdk's fuzzy score stays as the last resort.
+ * TCK-2296. Search for the palettes: every word of the query in any order, the Cyrillic e for yo, and the same keys typed in
+ * the other keyboard layout (typing on the wrong one still finds the word). The layout tables below are data. cmdk's fuzzy score stays as the last resort.
  */
 
 const EN = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`";

@@ -1,5 +1,6 @@
 import { HANDOFF_QUESTION } from '@/lib/hl-handoff';
 import { streamSideChat } from '@/lib/hl-side-chat-client';
+import { t } from '@/lib/i18n';
 
 export type THandoffNote = { ok: true; note: string } | { ok: false; message: string };
 
@@ -9,7 +10,7 @@ export const requestHandoffNote = async (
   machineId: string | undefined,
   signal: AbortSignal,
 ): Promise<THandoffNote> => {
-  let result: THandoffNote = { ok: false, message: 'Агент не ответил' };
+  let result: THandoffNote = { ok: false, message: t('lib.hlHandoffClient.noAnswer') };
   await streamSideChat(
     { tabId, question: HANDOFF_QUESTION, excerpts: [], history: [] },
     signal,
@@ -17,7 +18,7 @@ export const requestHandoffNote = async (
       if (event.type === 'done')
         result = event.text.trim()
           ? { ok: true, note: event.text }
-          : { ok: false, message: 'Агент ответил пустой передачей дел' };
+          : { ok: false, message: t('lib.hlHandoffClient.emptyNote') };
       else if (event.type === 'error') result = { ok: false, message: event.message };
     },
     machineId,

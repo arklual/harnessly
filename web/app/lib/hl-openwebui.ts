@@ -1,6 +1,7 @@
 import { io, type Socket } from 'socket.io-client';
 import type { ITimelineAssistantMessage, ITimelineUserMessage } from '@/types/timeline';
 import { reportReconnecting } from '@/lib/network-health';
+import { t } from '@/lib/i18n';
 
 export type TOwuiRole = 'user' | 'assistant' | 'system';
 
@@ -85,8 +86,15 @@ export interface IChatAssistantEntry extends ITimelineAssistantMessage {
 export type TChatTimelineEntry = ITimelineUserMessage | IChatAssistantEntry;
 
 export const SUBSCRIPTION_OWNER = 'chatgpt-subscription';
-export const DEFAULT_CHAT_TITLE = 'Новый диалог';
-const OWUI_DEFAULT_TITLES = new Set(['New Chat', 'Новый чат', DEFAULT_CHAT_TITLE]);
+export const DEFAULT_CHAT_TITLE = t('lib.hlOpenwebui.defaultChatTitle');
+// Titles Open WebUI and earlier versions of this page gave new chats, in either language: still «no title yet».
+const OWUI_DEFAULT_TITLES = new Set([
+  'New Chat',
+  'Новый чат',
+  'Новый диалог',
+  'New conversation',
+  DEFAULT_CHAT_TITLE,
+]);
 const KNOWN_EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
 const TITLE_MAX_LENGTH = 60;
 
@@ -152,21 +160,19 @@ export const errorText = (error: unknown): string => {
 export const describeChatError = (error: unknown): string => {
   const raw = errorText(error).trim();
   const text = raw.toLowerCase();
-  if (!raw) return 'Модель не ответила. Попробуй ещё раз.';
+  if (!raw) return t('lib.hlOpenwebui.errorNoAnswer');
   if (
     /failed to fetch|networkerror|network error|load failed|econnrefused|bad gateway|502|503|504/.test(text)
   )
-    return 'Нет связи с сервером чатов. Проверь подключение и попробуй ещё раз.';
+    return t('lib.hlOpenwebui.errorOffline');
   if (/401|unauthorized|not authenticated|invalid token|could not validate/.test(text))
-    return 'Сессия чатов истекла. Обнови страницу.';
-  if (/usage limit|rate limit|quota|429|too many requests/.test(text))
-    return 'Лимит подписки ChatGPT исчерпан. Попробуй позже.';
-  if (/tools are not supported/.test(text))
-    return 'Эта модель не поддерживает инструменты. Отключи их и отправь сообщение снова.';
-  if (/model not found/.test(text)) return 'Модель недоступна. Выбери другую модель.';
-  if (/timed? ?out|timeout/.test(text)) return 'Модель слишком долго отвечала. Попробуй ещё раз.';
-  if (/busy|concurren/.test(text)) return 'Модель сейчас занята другим ответом. Попробуй через минуту.';
-  return `Не удалось получить ответ: ${raw}`;
+    return t('lib.hlOpenwebui.errorSessionExpired');
+  if (/usage limit|rate limit|quota|429|too many requests/.test(text)) return t('lib.hlOpenwebui.errorQuota');
+  if (/tools are not supported/.test(text)) return t('lib.hlOpenwebui.errorNoTools');
+  if (/model not found/.test(text)) return t('lib.hlOpenwebui.errorModelNotFound');
+  if (/timed? ?out|timeout/.test(text)) return t('lib.hlOpenwebui.errorTimeout');
+  if (/busy|concurren/.test(text)) return t('lib.hlOpenwebui.errorBusy');
+  return t('lib.hlOpenwebui.errorOther', { reason: raw });
 };
 
 export const chatToTimeline = (history: IOwuiHistory, models: IOwuiModel[] = []): TChatTimelineEntry[] =>
@@ -318,7 +324,7 @@ export const buildNewChatBody = ({
 });
 
 export const shortModelName = (model: IOwuiModel | undefined, fallback = 'ChatGPT') =>
-  (model?.name ?? model?.id ?? fallback).replace(/\s*·\s*подписка$/i, '');
+  (model?.name ?? model?.id ?? fallback).replace(/\s*·\s*(подписка|subscription)$/i, '');
 
 export const isSubscriptionModel = (model: IOwuiModel | undefined) =>
   model?.openai?.owned_by === SUBSCRIPTION_OWNER;
@@ -462,7 +468,7 @@ export const signIn = (): Promise<string> => {
       const body = await response.json().catch(() => ({}));
       if (!response.ok || typeof body.token !== 'string')
         throw new OwuiHttpError(
-          errorText(body) || `Вход в чаты не удался (${response.status})`,
+          errorText(body) || t('lib.hlOpenwebui.signInFailed', { status: response.status }),
           response.status,
         );
       try {
@@ -498,7 +504,10 @@ const request = async <T>(path: string, init: RequestInit = {}, retry = true): P
   }
   const body = await response.json().catch(() => null);
   if (!response.ok)
-    throw new OwuiHttpError(errorText(body) || `Сервис чатов ответил ${response.status}`, response.status);
+    throw new OwuiHttpError(
+      errorText(body) || t('lib.hlOpenwebui.serviceError', { status: response.status }),
+      response.status,
+    );
   return body as T;
 };
 

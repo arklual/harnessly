@@ -2,6 +2,7 @@ import type { TProviderStatus } from '@/components/agents/provider-icon';
 import type { Conversation } from '@/lib/hl-conversations';
 import type { ICurrentAction, ILastEvent } from '@/types/status';
 import type { IPermissionRequest } from '@/types/codex-permission';
+import { t } from '@/lib/i18n';
 
 /** The parts of a tab's status the notifications list reads; the local tab store and a machine's status socket both have them. */
 export interface INoticeSource {
@@ -18,7 +19,7 @@ export interface INoticeDetail {
   question: string | null;
   answer: string | null;
   at: number | null;
-  /** The finished turn was opened (or «Прочитать все»); cleared by the next prompt. */
+  /** The finished turn was opened (or «Mark all read»); cleared by the next prompt. */
   seen: boolean;
 }
 
@@ -31,9 +32,9 @@ export const NOTICE_GROUP = {
 export type TNoticeGroup = (typeof NOTICE_GROUP)[keyof typeof NOTICE_GROUP];
 
 export const NOTICE_GROUP_LABELS: Record<TNoticeGroup, string> = {
-  waiting: 'Ждут тебя',
-  finished: 'Завершено',
-  failed: 'Ошибки',
+  waiting: t('lib.hlNotices.groupWaiting'),
+  finished: t('lib.hlNotices.groupFinished'),
+  failed: t('lib.hlNotices.groupFailed'),
 };
 
 export interface INotice {
@@ -48,22 +49,27 @@ export interface INotice {
 
 export type TNoticeGroups = Record<TNoticeGroup, INotice[]>;
 
-/** A seen finished turn stays in «Завершено» this long, so the list is not empty right after reading it. */
+/** A seen finished turn stays in Finished this long, so the list is not empty right after reading it. */
 export const SEEN_WINDOW_MS = 24 * 60 * 60 * 1000;
 const GROUP_LIMIT = 20;
 
 export const permissionText = (request: IPermissionRequest | null | undefined): string | null => {
   if (!request) return null;
-  if (request.type === 'ExecApprovalRequest') return `Разрешить команду: ${request.command}`;
+  if (request.type === 'ExecApprovalRequest')
+    return t('lib.hlNotices.allowCommand', { command: request.command });
   if (request.type === 'ApplyPatchApprovalRequest')
-    return `Разрешить правку: ${request.patches.map((p) => p.path.split('/').pop()).join(', ')}`;
-  return 'Просит разрешение';
+    return t('lib.hlNotices.allowEdit', {
+      files: request.patches.map((p) => p.path.split('/').pop()).join(', '),
+    });
+  return t('lib.hlNotices.asksPermission');
 };
 
 export const noticeDetailOf = (tab: INoticeSource): INoticeDetail => ({
   question:
     permissionText(tab.permissionRequest) ??
-    (tab.currentAction?.summary ? `Разрешить: ${tab.currentAction.summary}` : null),
+    (tab.currentAction?.summary
+      ? t('lib.hlNotices.allowAction', { action: tab.currentAction.summary })
+      : null),
   answer: tab.lastAssistantMessage?.replace(/\s+/g, ' ').trim() || null,
   at: tab.readyForReviewAt ?? tab.lastEvent?.at ?? null,
   seen: Boolean(tab.dismissedAt),

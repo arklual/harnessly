@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 const IMAGE_PATH = /\.(?:png|jpe?g|gif|webp|avif|bmp)$/i;
 
 export const isImageHref = (href: string): boolean => {
@@ -26,8 +27,8 @@ export const linkImageName = (href: string, text: string): string => {
   if (label && label !== href) return label;
   const file = new URL(href, 'http://local').pathname.split('/').at(-1) ?? '';
   try {
-    return decodeURIComponent(file) || 'Изображение';
+    return decodeURIComponent(file) || t('lib.imageLink.image');
   } catch {
-    return file || 'Изображение';
+    return file || t('lib.imageLink.image');
   }
 };

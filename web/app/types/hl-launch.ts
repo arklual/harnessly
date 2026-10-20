@@ -26,7 +26,7 @@ export type TClaudeEffort = (typeof CLAUDE_EFFORTS)[number];
  */
 export const MODEL_ID_RE = /^[a-z0-9][a-z0-9._-]{0,63}(\[1m\])?$/;
 
-/** `null` means «Авто»: the flag is not passed and the CLI keeps its own default. */
+/** `null` means «Auto»: the flag is not passed and the CLI keeps its own default. */
 export interface ILaunchChoice {
   model: string | null;
   effort: string | null;

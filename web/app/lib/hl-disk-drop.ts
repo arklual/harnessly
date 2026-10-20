@@ -1,4 +1,5 @@
 /** TCK-2715. What was dropped on the list or picked with `webkitdirectory`: files with the folder each one sits in. */
+import { t } from '@/lib/i18n';
 
 export interface IDiskPick {
   file: File;
@@ -25,7 +26,7 @@ export interface IDropItem {
 
 const readFile = (entry: IDropEntry): Promise<File> =>
   new Promise((resolve, reject) => {
-    if (!entry.file) reject(new Error('Не удалось прочитать файл'));
+    if (!entry.file) reject(new Error(t('lib.hlDiskDrop.readFailed')));
     else entry.file(resolve, reject);
   });
 

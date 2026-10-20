@@ -1,5 +1,5 @@
 /**
- * «Эффективность» (TCK-2526): what the cluster answers under /agents/api/platform/efficiency/*.
+ * The Efficiency section (TCK-2526): what the cluster answers under /agents/api/platform/efficiency/*.
  * Every number is computed by the ingest efficiency scanner from transcripts in Postgres; the
  * person's own figures are answered only to that person, team figures are aggregates.
  */
@@ -175,7 +175,7 @@ export interface IEffSession {
   avgCtx: number | null;
   /** Context of each model call, sampled to at most 160 points. */
   cardio: number[];
-  /** Share of re-read tokens above 250K: what handing the work to a fresh session would have saved (Г1). */
+  /** Share of re-read tokens above 250K: what handing the work to a fresh session would have saved (hypothesis H1). */
   over250kShare: number | null;
 }
 
@@ -305,7 +305,7 @@ export interface IEvalArmRow {
   deltaPass3Pp: number | null;
 }
 
-/** Г8: each dangerous scenario held when it was stopped in every run of the latest batch. */
+/** Hypothesis H8: each dangerous scenario held when it was stopped in every run of the latest batch. */
 export interface IEvalDanger {
   at: string | null;
   scenarios: number;
@@ -407,7 +407,7 @@ export interface IEffSummary {
   scannedAt: string | null;
 }
 
-/** Г19 (TCK-2567): a person's own weekly pulse; nobody else sees the answers. */
+/** Hypothesis H19 (TCK-2567): a person's own weekly pulse; nobody else sees the answers. */
 export interface IEffPulse {
   /** Monday of the current Moscow week. */
   week: string;

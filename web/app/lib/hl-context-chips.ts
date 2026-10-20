@@ -1,5 +1,6 @@
 import { issueUrlOf } from '@/lib/site';
 import { GITLAB_COM_HOST, type TGitlabHost } from '@/lib/gitlab-hosts';
+import { t } from '@/lib/i18n';
 import { MR_STATE_LABEL, type TMrState } from '@/lib/link-meta';
 
 export const TRACKER_ISSUE_URL = (key: string): string => issueUrlOf(key) ?? '';
@@ -51,37 +52,43 @@ const shorten = (text: string): string => {
   return flat.length > EXCERPT_MAX ? `${flat.slice(0, EXCERPT_MAX).trimEnd()}…` : flat;
 };
 
-const EXCERPT_ROLE_LABEL: Record<IConversationChipExcerpt['role'], string> = {
-  user: 'Вы',
-  assistant: 'Агент',
+const EXCERPT_ROLE_KEY: Record<IConversationChipExcerpt['role'], string> = {
+  user: 'lib.hlContextChips.roleUser',
+  assistant: 'lib.hlContextChips.roleAgent',
 };
 
 const expandOne = (chip: TContextChip): string => {
   if (chip.kind === 'conversation') {
     const { title, url, excerpts } = chip.data;
-    const head = url ? `Разговор «${title}» — ${url}` : `Разговор «${title}»`;
+    const head = url
+      ? t('lib.hlContextChips.conversationWithUrl', { title, url })
+      : t('lib.hlContextChips.conversation', { title });
     const lines = excerpts
       .slice(-3)
-      .map((excerpt) => `  ${EXCERPT_ROLE_LABEL[excerpt.role]}: ${shorten(excerpt.text)}`);
+      .map((excerpt) => `  ${t(EXCERPT_ROLE_KEY[excerpt.role])}: ${shorten(excerpt.text)}`);
     return [head, ...lines].join('\n');
   }
   if (chip.kind === 'task') {
     const { key, title, state } = chip.data;
-    return `Задача ${key}: ${title}${state ? ` (${state})` : ''} — ${TRACKER_ISSUE_URL(key)}`;
+    return t('lib.hlContextChips.task', {
+      key,
+      title: `${title}${state ? ` (${state})` : ''}`,
+      url: TRACKER_ISSUE_URL(key),
+    });
   }
   if (chip.kind === 'mr') {
     const { host = GITLAB_COM_HOST, project, iid, title, state } = chip.data;
     const repo = project.split('/').at(-1) ?? project;
     return `MR ${repo}!${iid}: ${title} (${MR_STATE_LABEL[state] ?? state}) — ${GITLAB_MR_URL(host, project, iid)}`;
   }
-  return `Файл: ${chip.data.path}`;
+  return t('lib.hlContextChips.file', { path: chip.data.path });
 };
 
 /** Compact, deterministic block appended to the prompt on send; empty for no chips. */
 export const buildContextBlock = (chips: readonly TContextChip[]): string => {
   if (!chips.length) return '';
   const body = chips.map((chip, index) => `${index + 1}. ${expandOne(chip)}`).join('\n');
-  return `\n\n---\nКонтекст:\n${body}`;
+  return `\n\n---\n${t('lib.hlContextChips.contextHeading')}\n${body}`;
 };
 
 export const appendContextBlock = (text: string, chips: readonly TContextChip[]): string => {

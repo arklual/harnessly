@@ -1,3 +1,5 @@
+import { plural, t } from '@/lib/i18n';
+
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
 export const formatClock = (ms: number): string => {
@@ -10,14 +12,15 @@ export const formatClock = (ms: number): string => {
 
 export const formatSpan = (ms: number): string => {
   const total = Math.max(1, Math.round(ms / 1000));
-  if (total < 60) return `${total} с`;
+  if (total < 60) return t('lib.turnFormat.seconds', { n: total });
   const minutes = Math.floor(total / 60);
-  if (minutes < 60) return `${minutes} мин`;
+  if (minutes < 60) return t('lib.turnFormat.minutes', { n: minutes });
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
-  return m > 0 ? `${h} ч ${m} мин` : `${h} ч`;
+  return m > 0 ? t('lib.turnFormat.hoursMinutes', { h, m }) : t('lib.turnFormat.hours', { h });
 };
 
+/** @deprecated use plural() from '@/lib/i18n' */
 export const pluralRu = (n: number, forms: readonly [string, string, string]): string => {
   const abs = Math.abs(n);
   const last = abs % 10;
@@ -33,10 +36,10 @@ export const pluralRu = (n: number, forms: readonly [string, string, string]): s
   return `${n} ${form}`;
 };
 
-const ACTION_FORMS = ['действие', 'действия', 'действий'] as const;
-
-/** The folded turn's one line: «Поработал 2 мин · 14 действий», or «Остановлено через …» for a stopped one. */
+/** The folded turn's one line: "Worked 2m · 14 actions", or "Stopped after …" for a stopped one. */
 export const workedLabel = (ms: number, actions: number, interrupted: boolean): string => {
-  const head = `${interrupted ? 'Остановлено через' : 'Поработал'} ${formatSpan(ms)}`;
-  return actions > 0 ? `${head} · ${pluralRu(actions, ACTION_FORMS)}` : head;
+  const head = t(interrupted ? 'lib.turnFormat.stoppedAfter' : 'lib.turnFormat.worked', {
+    span: formatSpan(ms),
+  });
+  return actions > 0 ? `${head} · ${plural(actions, 'lib.turnFormat.actions')}` : head;
 };

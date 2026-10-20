@@ -1,4 +1,5 @@
 import { appFetch } from '@/lib/app-path';
+import { t } from '@/lib/i18n';
 import type { TCheckpointView } from '@/lib/hl-checkpoint-match';
 import type { ICheckpointDiff, IRewindRecord, ISkippedFile } from '@/types/server/hl-checkpoints';
 
@@ -75,7 +76,7 @@ export const stopWatchingCheckpoint = (tabId: string) => {
 
 const errorOf = async (response: Response) => {
   const body = (await response.json().catch(() => null)) as { error?: string } | null;
-  return body?.error ?? `Ошибка ${response.status}`;
+  return body?.error ?? t('lib.checkpointClient.errorStatus', { status: response.status });
 };
 
 export const loadCheckpointDiff = async (
@@ -88,7 +89,7 @@ export const loadCheckpointDiff = async (
       ? { ok: true, diff: (await response.json()) as ICheckpointDiff }
       : { ok: false, error: await errorOf(response) };
   } catch {
-    return { ok: false, error: 'Нет связи с сервером' };
+    return { ok: false, error: t('lib.checkpointClient.noConnection') };
   }
 };
 
@@ -108,6 +109,6 @@ export const rewindTo = async (
     await refreshCheckpoints(tabId);
     return { ok: true, done };
   } catch {
-    return { ok: false, error: 'Нет связи с сервером' };
+    return { ok: false, error: t('lib.checkpointClient.noConnection') };
   }
 };

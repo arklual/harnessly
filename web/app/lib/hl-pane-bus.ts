@@ -6,6 +6,7 @@ import {
   type TPaneTabKind,
 } from '@/lib/hl-panel-command';
 import type { IPanelBus } from '@/lib/hl-panel-run';
+import { t } from '@/lib/i18n';
 
 /**
  * TCK-2654. The page's side of the agent → pane channel: three window events the pane's tab registry listens to.
@@ -48,7 +49,7 @@ const ask = (
 
 const unconfirmed = (what: string): IPanelResult => ({
   ok: true,
-  message: `${what}: панель не подтвердила — проверьте \`hl status\``,
+  message: t('lib.hlPaneBus.unconfirmed', { what }),
 });
 
 const outcome = (answer: TAnswer, done: string, what: string): IPanelResult => {
@@ -72,16 +73,16 @@ export const createPaneBus = (
       );
       return outcome(
         answer,
-        `Открыл вкладку «${tab}»${path ? ` (${path})` : ''}`,
-        `Команда открыть «${tab}» отправлена`,
+        path ? t('lib.hlPaneBus.openedTabAt', { tab, path }) : t('lib.hlPaneBus.openedTab', { tab }),
+        t('lib.hlPaneBus.openSent', { tab }),
       );
     },
     setVisible: async (visible: boolean) => {
       const answer = await ask(target, SET_PANE_VISIBLE_EVENT, { visible }, waitMs);
       return outcome(
         answer,
-        visible ? 'Показал панель' : 'Скрыл панель',
-        `Команда ${visible ? 'показать' : 'скрыть'} панель отправлена`,
+        visible ? t('lib.hlPaneBus.shown') : t('lib.hlPaneBus.hidden'),
+        visible ? t('lib.hlPaneBus.showSent') : t('lib.hlPaneBus.hideSent'),
       );
     },
     state: async (): Promise<IPanelState | null> => {

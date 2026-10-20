@@ -187,6 +187,8 @@ export const projectTimeline = (
         break;
       case 'ask-user-question': {
         const questions = entry.questions.map((item) => item.question).join(' · ');
+        // The note texts below mirror internal/share/snapshot.go byte for byte: the runtime builds the stored
+        // snapshot, this projection must produce the same entries, so they are protocol values, not page copy.
         note(
           at,
           entry.answer
@@ -250,6 +252,7 @@ export const redactSnapshot = (snapshot: IShareSnapshot, redactor: IRedactor): I
   entries: snapshot.entries.map((entry) => mapEntryStrings(entry, redactor.redact)),
 });
 
+/** Same mark as internal/share/snapshot.go (truncatedMark): a protocol value shared with the runtime. */
 const TRUNCATED_MARK = '\n\n…[обрезано: запись длиннее 20 000 символов]';
 
 const truncateEntries = (entries: readonly TShareEntry[]) => {

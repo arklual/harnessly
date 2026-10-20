@@ -12,6 +12,7 @@
  * Everything the samples cannot support is reported as `insufficient_data`, never guessed.
  */
 
+import { t } from '@/lib/i18n';
 import {
   averageRate,
   costBetween,
@@ -126,14 +127,14 @@ const EMPTY: Omit<IForecast, 'status'> = {
   resetsAt: null,
 };
 
-/** «20 мин», «6 ч», «1 ч 30 мин». */
+/** "20 min", "6 h", "1 h 30 min". */
 export const formatSpan = (seconds: number): string => {
   const minutes = Math.round(seconds / 60);
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
-  if (!hours) return `${minutes} мин`;
-  if (!rest) return `${hours} ч`;
-  return `${hours} ч ${rest} мин`;
+  if (!hours) return t('lib.hlLimitsForecast.minutes', { minutes });
+  if (!rest) return t('lib.hlLimitsForecast.hours', { hours });
+  return t('lib.hlLimitsForecast.hoursMinutes', { hours, minutes: rest });
 };
 
 const quantile = (sorted: readonly number[], q: number): number => {
@@ -392,17 +393,22 @@ export const forecastWindow = (
   activity: IActivity | null = null,
 ): IForecast => {
   const last = all.at(-1);
-  if (!last) return { ...EMPTY, status: FORECAST_STATUS.insufficientData, reason: 'нет замеров' };
+  if (!last)
+    return {
+      ...EMPTY,
+      status: FORECAST_STATUS.insufficientData,
+      reason: t('lib.hlLimitsForecast.reasonNoSamples'),
+    };
   const base = { ...EMPTY, lastAt: last.t, resetsAt: last.r };
   if (last.r <= now)
     return {
       ...base,
       status: FORECAST_STATUS.insufficientData,
-      reason: 'окно сбросилось, ждём новых замеров',
+      reason: t('lib.hlLimitsForecast.reasonWindowReset'),
     };
   if (last.u >= 100) return { ...base, status: FORECAST_STATUS.exhausted, usedAtReset: 100 };
   if (now - last.t > spec.fresh)
-    return { ...base, status: FORECAST_STATUS.stale, reason: 'нет свежих замеров' };
+    return { ...base, status: FORECAST_STATUS.stale, reason: t('lib.hlLimitsForecast.reasonNoFresh') };
 
   const pace = measurePace(all, last, now, spec);
   const measured = { ...base, samples: pace.series.length, spanSec: pace.span };
@@ -415,7 +421,7 @@ export const forecastWindow = (
     return {
       ...byPace,
       status: FORECAST_STATUS.insufficientData,
-      reason: `нужно ≥ ${formatSpan(spec.minSpan)} замеров`,
+      reason: t('lib.hlLimitsForecast.reasonNeedSpan', { span: formatSpan(spec.minSpan) }),
     };
   }
   const lasts = (rate: number, confidence: TForecastConfidence): IForecast => ({
@@ -430,14 +436,14 @@ export const forecastWindow = (
     return {
       ...byPace,
       status: FORECAST_STATUS.insufficientData,
-      reason: 'расход меньше шага измерения (1%)',
+      reason: t('lib.hlLimitsForecast.reasonFlat'),
     };
   }
   if (!pace.rates) {
     return {
       ...byPace,
       status: FORECAST_STATUS.insufficientData,
-      reason: `нужно ≥ ${formatSpan(spec.minSpan)} замеров`,
+      reason: t('lib.hlLimitsForecast.reasonNeedSpan', { span: formatSpan(spec.minSpan) }),
     };
   }
   const { r25, r50, r75 } = pace.rates;
@@ -462,7 +468,7 @@ export const forecastWindow = (
 
 export type TForecastWindowKind = 'five_hour' | 'seven_day';
 
-/** Formats epoch seconds in the viewer's time zone; `withDay` adds a short weekday («сб 13:30»). */
+/** Formats epoch seconds in the viewer's time zone; `withDay` adds a short weekday ("Sat 13:30"). */
 export type TFormatClock = (epochSec: number, withDay: boolean) => string;
 
 const ROUND_SEC: Record<TForecastWindowKind, number> = { five_hour: 5 * 60, seven_day: 3600 };
@@ -470,9 +476,9 @@ const ROUND_SEC: Record<TForecastWindowKind, number> = { five_hour: 5 * 60, seve
 const WARN_WITHIN_SEC: Record<TForecastWindowKind, number> = { five_hour: 3 * 3600, seven_day: 24 * 3600 };
 
 const CONFIDENCE_TEXT: Record<TForecastConfidence, string> = {
-  high: 'высокая',
-  medium: 'средняя',
-  low: 'низкая',
+  high: t('lib.hlLimitsForecast.confidenceHigh'),
+  medium: t('lib.hlLimitsForecast.confidenceMedium'),
+  low: t('lib.hlLimitsForecast.confidenceLow'),
 };
 
 export const FORECAST_TONE = { neutral: 'neutral', warning: 'warning', danger: 'danger' } as const;
@@ -501,7 +507,7 @@ export const isForecastWarning = (
   return forecast.exhaustAt - now <= WARN_WITHIN_SEC[kind];
 };
 
-/** Russian forecast line for one window, e.g. «Лимит Claude (5 ч) кончится ≈ к 16:50». */
+/** The forecast line for one window, e.g. "Claude limit (5 h) runs out ≈ by 16:50". */
 export const describeForecast = (
   forecast: IForecast,
   kind: TForecastWindowKind,
@@ -511,17 +517,24 @@ export const describeForecast = (
   const weekly = kind === 'seven_day';
   const at = (epochSec: number) => clock(roundTo(epochSec, ROUND_SEC[kind]), weekly);
   const reset = forecast.resetsAt === null ? null : clock(forecast.resetsAt, weekly);
-  const confidence = forecast.confidence ? `уверенность ${CONFIDENCE_TEXT[forecast.confidence]}` : null;
-  const basis = forecast.method === FORECAST_METHOD.profile ? 'с учётом ваших часов' : null;
+  const confidence = forecast.confidence
+    ? t('lib.hlLimitsForecast.confidence', { level: CONFIDENCE_TEXT[forecast.confidence] })
+    : null;
+  const basis = forecast.method === FORECAST_METHOD.profile ? t('lib.hlLimitsForecast.basisProfile') : null;
   switch (forecast.status) {
     case FORECAST_STATUS.exhaustsBeforeReset: {
       const exhaustAt = forecast.exhaustAt ?? 0;
       const range = forecast.exhaustRange;
       const rangeText = range ? `${at(range[0])}–${range[1] === null ? '…' : at(range[1])}` : null;
-      const shortOfReset = reset ? ` — до сброса в ${reset} не хватит` : '';
       const text = weekly
-        ? `Недельный лимит ${providerName} кончится ≈ в ${at(exhaustAt)}${shortOfReset}`
-        : `Лимит ${providerName} (5 ч) кончится ≈ к ${at(exhaustAt)}`;
+        ? reset
+          ? t('lib.hlLimitsForecast.weeklyRunsOutBeforeReset', {
+              provider: providerName,
+              at: at(exhaustAt),
+              reset,
+            })
+          : t('lib.hlLimitsForecast.weeklyRunsOut', { provider: providerName, at: at(exhaustAt) })
+        : t('lib.hlLimitsForecast.fiveHourRunsOut', { provider: providerName, at: at(exhaustAt) });
       return {
         tone: FORECAST_TONE.warning,
         text,
@@ -529,54 +542,67 @@ export const describeForecast = (
       };
     }
     case FORECAST_STATUS.lastsUntilReset: {
-      const used = forecast.usedAtReset === null ? '' : ` · к сбросу ≈ ${Math.round(forecast.usedAtReset)}%`;
+      const used =
+        forecast.usedAtReset === null
+          ? ''
+          : ` · ${t('lib.hlLimitsForecast.usedAtReset', { percent: Math.round(forecast.usedAtReset) })}`;
       return {
         tone: FORECAST_TONE.neutral,
-        text: `Хватит до сброса${reset ? ` в ${reset}` : ''}${used}`,
+        text: `${reset ? t('lib.hlLimitsForecast.lastsUntilResetAt', { reset }) : t('lib.hlLimitsForecast.lastsUntilReset')}${used}`,
         detail: [confidence, basis].filter(Boolean).join(' · ') || null,
       };
     }
     case FORECAST_STATUS.exhausted:
       return {
         tone: FORECAST_TONE.danger,
-        text: `Лимит исчерпан${reset ? `, сброс в ${reset}` : ''}`,
+        text: reset
+          ? t('lib.hlLimitsForecast.exhaustedResetAt', { reset })
+          : t('lib.hlLimitsForecast.exhausted'),
         detail: null,
       };
     case FORECAST_STATUS.stale:
       return {
         tone: FORECAST_TONE.neutral,
-        text: `Нет свежих данных${forecast.lastAt === null ? '' : ` (последние в ${clock(forecast.lastAt, weekly)})`}`,
+        text:
+          forecast.lastAt === null
+            ? t('lib.hlLimitsForecast.stale')
+            : t('lib.hlLimitsForecast.staleSince', { at: clock(forecast.lastAt, weekly) }),
         detail: null,
       };
     default:
       return {
         tone: FORECAST_TONE.neutral,
-        text: `Недостаточно данных: ${forecast.reason ?? 'мало замеров'}`,
+        text: t('lib.hlLimitsForecast.insufficient', {
+          reason: forecast.reason ?? t('lib.hlLimitsForecast.reasonFewSamples'),
+        }),
         detail: null,
       };
   }
 };
 
-/** «2 ч 5 мин», «14 ч 44 мин», «3 д 4 ч». */
+/** "2 h 5 min", "14 h 44 min", "3 d 4 h". */
 export const formatDuration = (seconds: number): string => {
   const total = Math.max(0, Math.round(seconds / 60));
   const days = Math.floor(total / 1440);
   const hours = Math.floor((total % 1440) / 60);
   const minutes = total % 60;
-  if (days) return `${days} д ${hours} ч`;
-  if (hours) return `${hours} ч ${minutes} мин`;
-  return `${minutes} мин`;
+  if (days) return t('lib.hlLimitsForecast.daysHours', { days, hours });
+  if (hours) return t('lib.hlLimitsForecast.hoursMinutes', { hours, minutes });
+  return t('lib.hlLimitsForecast.minutes', { minutes });
 };
 
-/** codexbar's window average in Russian: «В среднем за окно: 44% дефицит, кончится через 14 ч 44 мин». */
+/** codexbar's window average: "Window average: 44% over pace, runs out in 14 h 44 min". */
 export const describePace = (pace: {
   deltaPercent: number;
   willLastToReset: boolean;
   etaSeconds: number | null;
 }): string => {
   const delta = Math.round(Math.abs(pace.deltaPercent));
-  const balance = pace.deltaPercent > 0 ? `${delta}% дефицит` : `${delta}% в запасе`;
+  const balance =
+    pace.deltaPercent > 0
+      ? t('lib.hlLimitsForecast.paceDeficit', { delta })
+      : t('lib.hlLimitsForecast.paceReserve', { delta });
   if (pace.willLastToReset || pace.etaSeconds === null)
-    return `В среднем за окно: ${balance}, хватит до сброса`;
-  return `В среднем за окно: ${balance}, кончится через ${formatDuration(pace.etaSeconds)}`;
+    return t('lib.hlLimitsForecast.paceLasts', { balance });
+  return t('lib.hlLimitsForecast.paceRunsOut', { balance, eta: formatDuration(pace.etaSeconds) });
 };

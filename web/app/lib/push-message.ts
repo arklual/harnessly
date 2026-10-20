@@ -1,4 +1,5 @@
 import { appConfig } from '@/platform/config';
+import { t } from '@/lib/i18n';
 export type TPushKind = 'done' | 'question' | 'test' | 'doc' | 'design' | 'release';
 
 /** What the service worker and the in-app toast both render; one shape for every channel. */
@@ -21,12 +22,12 @@ export interface IPushMessage {
 }
 
 export const PUSH_KIND_LABELS: Record<TPushKind, string> = {
-  done: 'Готово',
-  question: 'Ждёт ответа',
-  test: 'Проверка',
-  doc: 'Документ',
-  design: 'Макет',
-  release: 'Обновление',
+  done: t('lib.pushMessage.kindDone'),
+  question: t('lib.pushMessage.kindQuestion'),
+  test: t('lib.pushMessage.kindTest'),
+  doc: t('lib.pushMessage.kindDoc'),
+  design: t('lib.pushMessage.kindDesign'),
+  release: t('lib.pushMessage.kindRelease'),
 };
 
 export const clip = (text: string, max: number): string => {
@@ -36,10 +37,10 @@ export const clip = (text: string, max: number): string => {
 
 export const buildTestPushMessage = (): IPushMessage => ({
   kind: 'test',
-  title: 'Уведомления включены',
-  body: 'Так будет выглядеть сообщение, когда агент закончит работу или задаст вопрос.',
+  title: t('lib.pushMessage.testTitle'),
+  body: t('lib.pushMessage.testBody'),
   conversationTitle: appConfig().productName,
-  detail: 'Так будет выглядеть сообщение, когда агент закончит работу или задаст вопрос.',
+  detail: t('lib.pushMessage.testBody'),
   provider: 'claude',
   tabId: '',
   workspaceId: '',
@@ -49,7 +50,7 @@ export const buildTestPushMessage = (): IPushMessage => ({
 });
 
 export interface IDesignPushInput {
-  /** Name of the board: the push reads «Посмотрите мобильную версию: <название>». */
+  /** Name of the board: the push reads «Check the mobile version: <name>». */
   title: string;
   /** Where a tap leads (`designLinkPath`). */
   url: string;
@@ -61,7 +62,7 @@ const DESIGN_TITLE_MAX = 90;
 
 /** TCK-2840. A board of the design library sent to the phone: a plain push with a target `url`, like a doc thread's. */
 export const buildDesignPushMessage = ({ title, url, tag }: IDesignPushInput): IPushMessage => {
-  const body = `Посмотрите мобильную версию: ${clip(title, DESIGN_TITLE_MAX)}`;
+  const body = t('lib.pushMessage.designBody', { title: clip(title, DESIGN_TITLE_MAX) });
   return {
     kind: 'design',
     title: 'Claude Design',
@@ -80,10 +81,12 @@ export const buildDesignPushMessage = ({ title, url, tag }: IDesignPushInput): I
 
 /** TCK-2899. A new release of the pages reached the gateway: a tap reloads the app onto it. */
 export const buildReleasePushMessage = (version: string | null): IPushMessage => {
-  const body = version ? `Версия ${version} — нажмите, чтобы обновить` : 'Нажмите, чтобы обновить';
+  const body = version
+    ? t('lib.pushMessage.releaseBodyVersion', { version })
+    : t('lib.pushMessage.releaseBody');
   return {
     kind: 'release',
-    title: `Вышла новая версия ${appConfig().productName}`,
+    title: t('lib.pushMessage.releaseTitle', { product: appConfig().productName }),
     body,
     conversationTitle: appConfig().productName,
     detail: body,

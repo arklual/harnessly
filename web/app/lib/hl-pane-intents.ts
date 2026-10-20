@@ -6,6 +6,7 @@ import {
   type IPaneState,
   type TPaneTabKind as TAnyPaneTabKind,
 } from '@/lib/hl-pane-tabs';
+import { locale, t } from '@/lib/i18n';
 
 /**
  * TCK-3004. What an agent asked its right pane to show, kept with the conversation instead of sent to a page that may not
@@ -137,11 +138,17 @@ export const applyIntentPlan = (
 
 const describeCommand = (command: TPaneIntentCommand): string =>
   command.kind === 'show'
-    ? 'показать панель'
-    : `открыть «${command.tab}»${command.target ? ` (${command.target})` : ''}`;
+    ? t('lib.hlPaneIntents.show')
+    : command.target
+      ? t('lib.hlPaneIntents.openAt', { tab: command.tab, target: command.target })
+      : t('lib.hlPaneIntents.open', { tab: command.tab });
 
 const clock = (at: number): string =>
-  new Date(at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow' });
+  new Date(at).toLocaleTimeString(locale(), {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Europe/Moscow',
+  });
 
 /** One line per intent for the agent's `hl status`. */
 export const describeIntents = (intents: readonly IPaneIntent[]): string[] =>
@@ -149,6 +156,10 @@ export const describeIntents = (intents: readonly IPaneIntent[]): string[] =>
     const what = describeCommand(intent.command);
     const when = clock(intent.createdAt);
     return intent.appliedAt === null
-      ? `${when} ${what} — ждёт, откроется, когда человек придёт в разговор`
-      : `${when} ${what} — открыто ${clock(intent.appliedAt)}${intent.appliedOn === 'phone' ? ' на телефоне' : ''}`;
+      ? t('lib.hlPaneIntents.waiting', { when, what })
+      : t(intent.appliedOn === 'phone' ? 'lib.hlPaneIntents.appliedOnPhone' : 'lib.hlPaneIntents.applied', {
+          when,
+          what,
+          at: clock(intent.appliedAt),
+        });
   });

@@ -1,3 +1,4 @@
+import { locale } from '@/lib/i18n';
 import type { ILibraryBoard } from '@/lib/hl-design-library/types';
 
 const DC_SUFFIX = '.dc.html';
@@ -31,6 +32,7 @@ export const isBoardFile = (file: string): boolean => file.endsWith(DC_SUFFIX) &
 export const boardKeyOf = (board: Pick<ILibraryBoard, 'title' | 'path'>): string =>
   isBoardFile(board.path) ? boardTitleOf(board.path) : board.title;
 
+/** The overview board's title as Claude Design projects name it: data compared with board titles, not interface text. */
 const FIRST = 'Все страницы';
 
 /** Wrapper boards become their pages, the rest stay as they are; the overview board goes first, the rest by name. */
@@ -43,7 +45,7 @@ export const detectBoards = (sources: ReadonlyMap<string, string>): ILibraryBoar
   return boards.sort(
     (a, b) =>
       Number(b.title === FIRST) - Number(a.title === FIRST) ||
-      a.title.localeCompare(b.title, 'ru', { numeric: true }),
+      a.title.localeCompare(b.title, locale(), { numeric: true }),
   );
 };
 

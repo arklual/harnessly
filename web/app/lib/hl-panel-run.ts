@@ -1,4 +1,5 @@
 import type { IPanelResult, IPanelState, TPaneTabKind, TPanelCommand } from '@/lib/hl-panel-command';
+import { t } from '@/lib/i18n';
 
 /** TCK-2654. What a command of the agent does to the pane, over the four things the page lets it ask the pane. */
 
@@ -12,9 +13,10 @@ export interface IPanelBus {
 }
 
 const describeState = ({ visible, open, active }: IPanelState): string => {
-  const shown = visible === false ? 'скрыта' : 'показана';
-  const tabs = open.length ? `вкладки: ${open.join(', ')}` : 'вкладок нет';
-  return `Панель ${shown}; ${tabs}${active ? `; активная: ${active}` : ''}`;
+  const shown = visible === false ? t('lib.hlPanelRun.hidden') : t('lib.hlPanelRun.shown');
+  const tabs = open.length ? t('lib.hlPanelRun.tabs', { tabs: open.join(', ') }) : t('lib.hlPanelRun.noTabs');
+  const head = t('lib.hlPanelRun.state', { shown, tabs });
+  return active ? t('lib.hlPanelRun.stateActive', { state: head, active }) : head;
 };
 
 const runOpen = async (
@@ -26,7 +28,7 @@ const runOpen = async (
   if (overload)
     return {
       ok: false,
-      message: `Машина перегружена (${overload}): dev-сервер не открываю, остановите тяжёлые процессы`,
+      message: t('lib.hlPanelRun.overloaded', { overload }),
     };
   return bus.open(tab, target);
 };
@@ -43,7 +45,7 @@ export const runPanelCommand = async (command: TPanelCommand, bus: IPanelBus): P
       const state = await bus.state();
       return state
         ? { ok: true, message: describeState(state), state }
-        : { ok: true, message: 'Панель не сообщила состояние: реестр вкладок не ответил' };
+        : { ok: true, message: t('lib.hlPanelRun.noState') };
     }
   }
 };

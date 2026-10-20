@@ -37,7 +37,7 @@ export interface IArtifactAgent {
   workspace: string | null;
   state: TCliState;
   lastEventAt: number | null;
-  /** The conversation that asked: «этот агент». */
+  /** The conversation that asked: "this agent". */
   self: boolean;
 }
 
@@ -105,7 +105,7 @@ export interface IBoardSnapshot {
   /** Full revision; `restore` takes it back. */
   id: string;
   at: number;
-  /** Who made the change, worded for the person: «Роман · чат „Выплаты“». */
+  /** Who made the change, worded for the person: "Alex · chat “Payouts”". */
   who: string;
   /** The version the board has now. */
   current: boolean;
