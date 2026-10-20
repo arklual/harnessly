@@ -21,6 +21,7 @@ import {
   SquareTerminal,
 } from 'lucide-react';
 import type { TPaneTabKind } from '@/lib/hl-pane-tabs';
+import { t } from '@/lib/i18n';
 
 export { openPaneTab } from '@/lib/hl-pane-store';
 
@@ -32,27 +33,27 @@ interface IPaneKindSpec {
 }
 
 export const PANE_KINDS: Record<TPaneTabKind, IPaneKindSpec> = {
-  overview: { title: 'Обзор', icon: LayoutList, agentOnly: false },
-  tools: { title: 'Новая вкладка', icon: Plus, agentOnly: false },
-  browser: { title: 'Браузер', icon: AppWindow, agentOnly: true },
-  terminal: { title: 'Терминал', icon: SquareTerminal, agentOnly: true },
-  'side-chat': { title: 'Боковой чат', icon: MessageCirclePlus, agentOnly: false },
-  files: { title: 'Файлы', icon: FileCode2, agentOnly: true },
-  disk: { title: 'Диск', icon: HardDrive, agentOnly: true },
-  changes: { title: 'Изменения', icon: GitCompareArrows, agentOnly: true },
-  artifacts: { title: 'Артефакты', icon: Sparkles, agentOnly: false },
+  overview: { title: t('pane.paneRegistry.overview'), icon: LayoutList, agentOnly: false },
+  tools: { title: t('pane.paneRegistry.tools'), icon: Plus, agentOnly: false },
+  browser: { title: t('pane.paneRegistry.browser'), icon: AppWindow, agentOnly: true },
+  terminal: { title: t('pane.paneRegistry.terminal'), icon: SquareTerminal, agentOnly: true },
+  'side-chat': { title: t('pane.paneRegistry.sideChat'), icon: MessageCirclePlus, agentOnly: false },
+  files: { title: t('pane.paneRegistry.files'), icon: FileCode2, agentOnly: true },
+  disk: { title: t('pane.paneRegistry.disk'), icon: HardDrive, agentOnly: true },
+  changes: { title: t('pane.paneRegistry.changes'), icon: GitCompareArrows, agentOnly: true },
+  artifacts: { title: t('pane.paneRegistry.artifacts'), icon: Sparkles, agentOnly: false },
   gitlab: { title: 'GitLab', icon: GitMerge, agentOnly: true },
-  subagents: { title: 'Субагенты', icon: Bot, agentOnly: true },
-  plan: { title: 'План', icon: ListChecks, agentOnly: false },
-  peers: { title: 'Переписка', icon: MessagesSquare, agentOnly: true },
-  economics: { title: 'Экономика', icon: Gauge, agentOnly: false },
+  subagents: { title: t('pane.paneRegistry.subagents'), icon: Bot, agentOnly: true },
+  plan: { title: t('pane.paneRegistry.plan'), icon: ListChecks, agentOnly: false },
+  peers: { title: t('pane.paneRegistry.peers'), icon: MessagesSquare, agentOnly: true },
+  economics: { title: t('pane.paneRegistry.economics'), icon: Gauge, agentOnly: false },
   design: { title: 'Claude Design', icon: LayoutTemplate, agentOnly: true },
-  gallery: { title: 'Галерея', icon: Images, agentOnly: false },
-  task: { title: 'Задача', icon: ClipboardList, agentOnly: false },
-  vault: { title: 'Сейф', icon: KeyRound, agentOnly: false },
+  gallery: { title: t('pane.paneRegistry.gallery'), icon: Images, agentOnly: false },
+  task: { title: t('pane.paneRegistry.task'), icon: ClipboardList, agentOnly: false },
+  vault: { title: t('pane.paneRegistry.vault'), icon: KeyRound, agentOnly: false },
 };
 
-/** The «Инструменты» page in this order: Codex's own tools first, then ours. */
+/** The «Tools» page in this order: Codex's own tools first, then ours. */
 const ALL_TOOLS: readonly TPaneTabKind[] = [
   'side-chat',
   'terminal',

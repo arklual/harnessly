@@ -1,5 +1,6 @@
 import { RotateCcw, X } from 'lucide-react';
 import { OFFLINE_STATE_LABELS, type IOfflinePrompt } from '@/hooks/use-offline-queue';
+import { t } from '@/lib/i18n';
 
 interface IOfflineQueueListProps {
   items: IOfflinePrompt[];
@@ -12,7 +13,7 @@ const OfflineQueueList = ({ items, onRetry, onDrop }: IOfflineQueueListProps) =>
   const shown = items.filter((item) => item.state !== 'delivered');
   if (!shown.length) return null;
   return (
-    <ul className="tw-offline-queue" aria-label="Сообщения в очереди">
+    <ul className="tw-offline-queue" aria-label={t('agents.offlineQueueList.label')}>
       {shown.map((item) => (
         <li key={item.id} className="tw-offline-item" data-state={item.state}>
           <p className="tw-offline-text">{item.text}</p>
@@ -23,11 +24,15 @@ const OfflineQueueList = ({ items, onRetry, onDrop }: IOfflineQueueListProps) =>
             {item.state === 'failed' && (
               <button type="button" onClick={() => onRetry(item)}>
                 <RotateCcw aria-hidden />
-                Отправить ещё раз
+                {t('agents.offlineQueueList.resend')}
               </button>
             )}
             {(item.state === 'queued' || item.state === 'failed') && (
-              <button type="button" aria-label="Убрать из очереди" onClick={() => onDrop(item)}>
+              <button
+                type="button"
+                aria-label={t('agents.offlineQueueList.drop')}
+                onClick={() => onDrop(item)}
+              >
                 <X aria-hidden />
               </button>
             )}

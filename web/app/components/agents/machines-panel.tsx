@@ -9,6 +9,7 @@ import { limitWarning } from '@/hooks/use-machine-limits';
 import { cn } from '@/lib/utils';
 import type { TForecastWindowKind } from '@/lib/hl-limits-forecast';
 import type { ILimitWindow, IMachine, IProviderLimits } from '@/types/server/hl-machines';
+import { t } from '@/lib/i18n';
 
 export type { IFleetMachine } from '@/hooks/use-hl-machines';
 
@@ -19,9 +20,9 @@ const untilReset = (resetsAt: number) => {
   const d = Math.floor(secs / 86400);
   const h = Math.floor((secs % 86400) / 3600);
   const m = Math.floor((secs % 3600) / 60);
-  if (d) return `${d} д ${h} ч`;
-  if (h) return `${h} ч ${m} мин`;
-  return `${m} мин`;
+  if (d) return t('agents.machinesPanel.daysHours', { d, h });
+  if (h) return t('agents.machinesPanel.hoursMinutes', { h, m });
+  return t('agents.machinesPanel.minutes', { m });
 };
 
 const level = (pct: number) => {
@@ -48,14 +49,14 @@ const LimitRow = ({
     <>
       <div
         className={cn('tw-limit', `tw-limit-${level(window.usedPct)}`)}
-        title={`Использовано ${used}%, сброс через ${untilReset(window.resetsAt)}`}
+        title={t('agents.machinesPanel.usedTitle', { used, resetIn: untilReset(window.resetsAt) })}
       >
         <span className="tw-limit-label">{label}</span>
         <TwMeter
           value={Math.min(100, window.usedPct)}
           max={100}
-          label={`${providerName}, окно ${label}`}
-          valueText={`Осталось ${left}%, сброс через ${untilReset(window.resetsAt)}`}
+          label={t('agents.machinesPanel.meterLabel', { provider: providerName, window: label })}
+          valueText={t('agents.machinesPanel.meterValue', { left, resetIn: untilReset(window.resetsAt) })}
           tone={METER_TONE.auto}
           warnAt={0.6}
           dangerAt={0.85}
@@ -91,10 +92,20 @@ const ProviderLimits = ({
       <div className="tw-limits-head">
         {icon}
         <span>{limits.plan ?? name}</span>
-        <small>осталось · до сброса</small>
+        <small>{t('agents.machinesPanel.columns')}</small>
       </div>
-      <LimitRow label="5 ч" kind="five_hour" providerName={name} window={limits.fiveHour} />
-      <LimitRow label="7 д" kind="seven_day" providerName={name} window={limits.sevenDay} />
+      <LimitRow
+        label={t('agents.machinesPanel.fiveHours')}
+        kind="five_hour"
+        providerName={name}
+        window={limits.fiveHour}
+      />
+      <LimitRow
+        label={t('agents.machinesPanel.sevenDays')}
+        kind="seven_day"
+        providerName={name}
+        window={limits.sevenDay}
+      />
       {limits.error && (
         <p className="tw-limit-error" title={limits.error}>
           {limits.error}
@@ -107,16 +118,22 @@ const ProviderLimits = ({
 const machineTitle = (m: IMachine) => {
   const who = `${m.user}@${m.host}`;
   if (!m.release) return who;
-  return `${who}\nРантайм ${m.release.version}${m.release.commit ? ` (${m.release.commit.slice(0, 8)})` : ''}`;
+  return m.release.commit
+    ? t('agents.machinesPanel.titleWithCommit', {
+        who,
+        version: m.release.version,
+        commit: m.release.commit.slice(0, 8),
+      })
+    : t('agents.machinesPanel.titleWithRuntime', { who, version: m.release.version });
 };
 
 const worst = (m: IMachine) =>
   Math.max(m.limits.claude?.fiveHour?.usedPct ?? 0, m.limits.claude?.sevenDay?.usedPct ?? 0);
 
 const selectLabel = (machine: IFleetMachine, selected: boolean) => {
-  if (machine.available === false) return 'Сейчас недоступна';
-  if (selected) return 'Новые задачи здесь';
-  return 'Выбрать для новых задач';
+  if (machine.available === false) return t('agents.machinesPanel.unavailable');
+  if (selected) return t('agents.machinesPanel.selected');
+  return t('agents.machinesPanel.select');
 };
 
 /** Folded by default: the footer chip shows the count and the tightest limit, the list opens above it. */
@@ -161,10 +178,13 @@ export const MachinesChip = ({ open, onToggle, controls }: IMachinesChipProps) =
       .sort((a, b) => a.at - b.at)[0] ?? null;
   const claude = machines[0]?.limits.claude?.fiveHour ? machines[0].limits.claude : null;
   const hint = [
-    `Машины: ${machines.length}`,
-    error && `не обновляется: ${error}`,
+    t('agents.machinesPanel.count', { count: machines.length }),
+    error && t('agents.machinesPanel.staleError', { error }),
     warning &&
-      `${warning.machineName}: лимит ${warning.provider === 'codex' ? 'Codex' : 'Claude'} кончится по прогнозу`,
+      t('agents.machinesPanel.limitWarning', {
+        machine: warning.machineName,
+        provider: warning.provider === 'codex' ? 'Codex' : 'Claude',
+      }),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -175,7 +195,7 @@ export const MachinesChip = ({ open, onToggle, controls }: IMachinesChipProps) =
       aria-expanded={open}
       aria-controls={controls}
       title={hint}
-      aria-label={`Машины и лимиты. ${hint}`}
+      aria-label={t('agents.machinesPanel.chipLabel', { hint })}
       onClick={onToggle}
     >
       <Server aria-hidden="true" />
@@ -205,12 +225,12 @@ const MachinesPanel = ({ id, selectedMachineId, onSelectMachine }: IMachinesPane
   const machines = data?.machines ?? null;
   if (!machines) return null;
   return (
-    <section id={id} className="tw-machines" aria-label="Машины">
+    <section id={id} className="tw-machines" aria-label={t('agents.machinesPanel.title')}>
       <header className="tw-machines-head">
-        <span>Машины</span>
+        <span>{t('agents.machinesPanel.title')}</span>
         {error && (
           <span className="tw-machines-stale" title={error}>
-            не обновляется
+            {t('agents.machinesPanel.stale')}
           </span>
         )}
       </header>
@@ -231,9 +251,13 @@ const MachinesPanel = ({ id, selectedMachineId, onSelectMachine }: IMachinesPane
                 </small>
               </span>
               <span className="tw-machine-stats">
-                <span title="Загрузка CPU">CPU {m.cpuPct}%</span>
-                <span title={`Память из ${m.memTotalGb} ГБ`}>RAM {m.memUsedPct}%</span>
-                {m.release && <span title="Версия рантайма на машине">{m.release.version}</span>}
+                <span title={t('agents.machinesPanel.cpu')}>CPU {m.cpuPct}%</span>
+                <span title={t('agents.machinesPanel.memory', { total: m.memTotalGb })}>
+                  RAM {m.memUsedPct}%
+                </span>
+                {m.release && (
+                  <span title={t('agents.machinesPanel.runtimeVersion')}>{m.release.version}</span>
+                )}
               </span>
             </header>
             <button
@@ -258,7 +282,7 @@ const MachinesPanel = ({ id, selectedMachineId, onSelectMachine }: IMachinesPane
             />
           </article>
         ))}
-        <p className="tw-machine-note">Подписки Claude и Codex привязаны к машине</p>
+        <p className="tw-machine-note">{t('agents.machinesPanel.note')}</p>
       </div>
     </section>
   );

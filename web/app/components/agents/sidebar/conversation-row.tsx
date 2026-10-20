@@ -17,28 +17,33 @@ import { compactAge, machineTag } from '@/lib/hl-compact-time';
 import { conversationHref } from '@/lib/hl-conversation-url';
 import { ROW_STATE, type IRowModel } from '@/lib/hl-sidebar-model';
 import type { TConversationRef } from '@/lib/hl-organizer';
+import { t } from '@/lib/i18n';
 
 export const STATUS_LABEL = {
   idle: '',
-  working: 'Работает',
-  'needs-input': 'Ждёт тебя',
-  ready: 'Готово к просмотру',
-  done: 'Готово',
-  failed: 'Ошибка',
-  gone: 'Процесс остановлен',
+  working: t('sidebar.conversationRow.statusWorking'),
+  'needs-input': t('sidebar.conversationRow.statusNeedsInput'),
+  ready: t('sidebar.conversationRow.statusReady'),
+  done: t('sidebar.conversationRow.statusDone'),
+  failed: t('sidebar.conversationRow.statusFailed'),
+  gone: t('sidebar.conversationRow.statusGone'),
 } as const;
 
 const placeholderTitle = (row: IRowModel) => {
   if (row.conversation) return cleanConversationTitle(row.conversation.title);
-  if (parseConversationRef(row.ref)?.kind === 'chat') return 'Чат';
-  return row.machineName ? `Диалог на ${row.machineName}` : 'Диалог';
+  if (parseConversationRef(row.ref)?.kind === 'chat') return t('sidebar.conversationRow.chat');
+  return row.machineName
+    ? t('sidebar.conversationRow.conversationOn', { machine: row.machineName })
+    : t('sidebar.conversationRow.conversation');
 };
 
 export const STATE_NOTE: Partial<Record<IRowModel['state'], (row: IRowModel) => string>> = {
-  [ROW_STATE.machineUnavailable]: (row) => `Машина ${row.machineName ?? ''} недоступна`,
-  [ROW_STATE.machineRemoved]: (row) => `Машины ${row.machineName ?? ''} больше нет во флоте`,
-  [ROW_STATE.chatMissing]: () => 'Чат удалён',
-  [ROW_STATE.chatError]: () => 'Не удалось загрузить чат',
+  [ROW_STATE.machineUnavailable]: (row) =>
+    t('sidebar.conversationRow.machineUnavailable', { machine: row.machineName ?? '' }),
+  [ROW_STATE.machineRemoved]: (row) =>
+    t('sidebar.conversationRow.machineRemoved', { machine: row.machineName ?? '' }),
+  [ROW_STATE.chatMissing]: () => t('sidebar.conversationRow.chatMissing'),
+  [ROW_STATE.chatError]: () => t('sidebar.conversationRow.chatError'),
 };
 
 /** States drawn as Claude Desktop's tile in place of the agent mark; working turns the mark itself (no spinner, no orbit). */
@@ -86,7 +91,7 @@ const RowAge = ({ at }: { at: number }) => {
 };
 
 interface IConversationRowProps {
-  /** A row of the model (pins, projects) or a plain list entry (Диалоги). */
+  /** A row of the model (pins, projects) or a plain list entry (Conversations). */
   row?: IRowModel;
   item?: Conversation;
   /** Pinned rows show which project they belong to. */
@@ -107,7 +112,10 @@ const ConversationRow = ({ row, item, showProject = false, nested = false }: ICo
   const note = STATE_NOTE[state]?.(row!);
   const inactive = state !== ROW_STATE.ok && state !== ROW_STATE.loading;
   const menuItems = conversationMenuItems(ref, actions, live.status, row, conversation);
-  const contextMenu = useTwContextMenu({ items: menuItems, 'aria-label': `Действия: ${title}` });
+  const contextMenu = useTwContextMenu({
+    items: menuItems,
+    'aria-label': t('sidebar.conversationRow.actionsFor', { title }),
+  });
   const provider = conversation ? conversation.provider : null;
   const machineName = conversation?.machineName ?? row?.machineName ?? null;
   const hotkey = row?.hotkey ?? null;
@@ -120,7 +128,11 @@ const ConversationRow = ({ row, item, showProject = false, nested = false }: ICo
     homeMachineId && conversation?.machineId && conversation.machineId !== homeMachineId && machineName,
   );
   const leadLabel =
-    [STATUS_LABEL[status], background.length > 0 && `в фоне ${backgroundSummary(background)}`]
+    [
+      STATUS_LABEL[status],
+      background.length > 0 &&
+        t('sidebar.conversationRow.inBackground', { summary: backgroundSummary(background) }),
+    ]
       .filter(Boolean)
       .join(' · ') || undefined;
 
@@ -164,7 +176,10 @@ const ConversationRow = ({ row, item, showProject = false, nested = false }: ICo
         <RowLead provider={provider} status={status} label={leadLabel} />
         <span className="tw-row-title">{title}</span>
         {elsewhere && (
-          <span className="tw-srow-machine" title={`Машина ${machineName}`}>
+          <span
+            className="tw-srow-machine"
+            title={t('sidebar.conversationRow.machine', { machine: machineName ?? '' })}
+          >
             {machineTag(machineName!)}
           </span>
         )}
@@ -189,16 +204,16 @@ const ConversationRow = ({ row, item, showProject = false, nested = false }: ICo
       <span className="tw-srow-actions">
         {pending ? (
           <span className="tw-srow-spinner">
-            <TwSpinner label="Сохраняем" />
+            <TwSpinner label={t('sidebar.conversationRow.saving')} />
           </span>
         ) : (
           <TwMenuButton
             items={menuItems}
-            menuLabel={`Действия: ${title}`}
+            menuLabel={t('sidebar.conversationRow.actionsFor', { title })}
             align={LAYER_ALIGN.end}
             className="tw-srow-more"
-            aria-label={`Действия: ${title}`}
-            title="Действия"
+            aria-label={t('sidebar.conversationRow.actionsFor', { title })}
+            title={t('sidebar.conversationRow.actions')}
           >
             <MoreHorizontal />
           </TwMenuButton>

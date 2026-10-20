@@ -53,8 +53,9 @@ import {
   type TAgentProvider,
   type TClaudeEffort,
 } from '@/types/hl-launch';
+import { locale, t } from '@/lib/i18n';
 
-/** Radio value of «Авто»: `·` never passes MODEL_ID_RE, so no model or level can collide with it. */
+/** Radio value of «Auto»: `·` never passes MODEL_ID_RE, so no model or level can collide with it. */
 const AUTO_VALUE = '·auto';
 const toValue = (id: string | null) => id ?? AUTO_VALUE;
 const fromValue = (value: string) => (value === AUTO_VALUE ? null : value);
@@ -94,18 +95,26 @@ const autoModelHint = (options: ILaunchOptions) => {
   const title = PROVIDER_TITLES[options.provider];
   const model = options.cliDefault.model;
   return model
-    ? `как в настройках ${title}: ${findLaunchModel(options, model)?.label ?? model}`
-    : `на усмотрение ${title}`;
+    ? t('agents.launchOptionsPicker.autoModelFromSettings', {
+        title,
+        model: findLaunchModel(options, model)?.label ?? model,
+      })
+    : t('agents.launchOptionsPicker.autoModelUpTo', { title });
 };
 
 const autoEffortHint = (options: ILaunchOptions, model: string | null) => {
-  if (options.cliDefault.effort) return `как в настройках: ${effortLabel(options.cliDefault.effort)}`;
+  if (options.cliDefault.effort)
+    return t('agents.launchOptionsPicker.autoEffortFromSettings', {
+      effort: effortLabel(options.cliDefault.effort),
+    });
   const own = findLaunchModel(options, model ?? options.cliDefault.model)?.defaultEffort;
-  return own ? `по умолчанию у модели: ${effortLabel(own)}` : 'на усмотрение модели';
+  return own
+    ? t('agents.launchOptionsPicker.autoEffortModelDefault', { effort: effortLabel(own) })
+    : t('agents.launchOptionsPicker.autoEffortUpToModel');
 };
 
 const modelChoices = (options: ILaunchOptions): ITwChoice[] => [
-  { value: AUTO_VALUE, label: 'Авто', description: autoModelHint(options) },
+  { value: AUTO_VALUE, label: t('agents.launchOptionsPicker.auto'), description: autoModelHint(options) },
   ...options.models.map((model) => ({
     value: model.id,
     label: model.label,
@@ -114,7 +123,12 @@ const modelChoices = (options: ILaunchOptions): ITwChoice[] => [
 ];
 
 const effortChoices = (options: ILaunchOptions, model: string | null): ITwChoice[] => [
-  { value: AUTO_VALUE, label: 'Авто', description: autoEffortHint(options, model), icon: <Sparkles /> },
+  {
+    value: AUTO_VALUE,
+    label: t('agents.launchOptionsPicker.auto'),
+    description: autoEffortHint(options, model),
+    icon: <Sparkles />,
+  },
   ...effortsFor(options, model).map((effort) => ({
     value: effort,
     label: effortLabel(effort),
@@ -127,7 +141,11 @@ const fetchedAtLabel = (value: string) => {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
     ? value
-    : date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+    : date.toLocaleDateString(locale() === 'ru' ? 'ru-RU' : 'en-US', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      });
 };
 
 interface ILaunchChoicePanelProps {
@@ -158,7 +176,9 @@ const LaunchChoicePanel = ({ options, value, pending, onChange }: ILaunchChoiceP
       result.dropped
         ? {
             effort: result.dropped,
-            model: findLaunchModel(options, result.choice.model)?.label ?? 'Эта модель',
+            model:
+              findLaunchModel(options, result.choice.model)?.label ??
+              t('agents.launchOptionsPicker.thisModel'),
           }
         : null,
     );
@@ -169,15 +189,15 @@ const LaunchChoicePanel = ({ options, value, pending, onChange }: ILaunchChoiceP
     <div className="tw-launch-panel">
       {!invalid.ok && (
         <p className="tw-launch-alert" role="alert">
-          Сохранённый выбор не подходит этой машине: {invalid.error}. Выберите другой вариант.
+          {t('agents.launchOptionsPicker.savedInvalid', { error: invalid.error })}
         </p>
       )}
       <section className="tw-launch-section">
         <h3 id={modelHeadingId} className="tw-launch-heading">
-          Модель
+          {t('agents.launchOptionsPicker.model')}
         </h3>
         {options.models.length === 0 && (
-          <p className="tw-launch-note">Список моделей недоступен — останется «Авто».</p>
+          <p className="tw-launch-note">{t('agents.launchOptionsPicker.modelsUnavailable')}</p>
         )}
         <TwRadioList
           aria-labelledby={modelHeadingId}
@@ -190,10 +210,10 @@ const LaunchChoicePanel = ({ options, value, pending, onChange }: ILaunchChoiceP
       </section>
       <section className="tw-launch-section">
         <h3 id={effortHeadingId} className="tw-launch-heading">
-          Глубина рассуждения
+          {t('agents.launchOptionsPicker.effort')}
         </h3>
         {efforts.length === 0 ? (
-          <p className="tw-launch-note">У этой модели глубина не выбирается.</p>
+          <p className="tw-launch-note">{t('agents.launchOptionsPicker.effortNotSelectable')}</p>
         ) : (
           <TwRadioList
             aria-labelledby={effortHeadingId}
@@ -209,13 +229,20 @@ const LaunchChoicePanel = ({ options, value, pending, onChange }: ILaunchChoiceP
         )}
         {dropped && (
           <p className="tw-launch-note" role="status">
-            {dropped.model} не поддерживает {effortLabel(dropped.effort)} — глубина вернулась к «Авто».
+            {t('agents.launchOptionsPicker.effortDropped', {
+              model: dropped.model,
+              effort: effortLabel(dropped.effort),
+            })}
           </p>
         )}
       </section>
       <footer className="tw-launch-footer">
-        <p>Запомним для новых диалогов {title} на этой машине.</p>
-        {options.fetchedAt && <p>Список моделей Codex обновлён {fetchedAtLabel(options.fetchedAt)}.</p>}
+        <p>{t('agents.launchOptionsPicker.rememberNote', { title })}</p>
+        {options.fetchedAt && (
+          <p>
+            {t('agents.launchOptionsPicker.codexModelsUpdated', { when: fetchedAtLabel(options.fetchedAt) })}
+          </p>
+        )}
         {options.warnings.map((warning) => (
           <p key={warning} className="tw-launch-warning">
             {warning}
@@ -249,8 +276,8 @@ export const LaunchOptionsPicker = ({ provider, launch }: ILaunchOptionsPickerPr
   );
 
   let label = launchChipLabel(options, pending ?? value);
-  if (loading) label = 'Модель…';
-  else if (!options) label = 'Авто';
+  if (loading) label = t('agents.launchOptionsPicker.modelLoading');
+  else if (!options) label = t('agents.launchOptionsPicker.auto');
 
   return (
     <>
@@ -260,7 +287,7 @@ export const LaunchOptionsPicker = ({ provider, launch }: ILaunchOptionsPickerPr
         expandable
         pending={loading || pending !== null}
         tone={warn ? CHIP_TONE.warning : CHIP_TONE.neutral}
-        aria-label={`Модель и глубина рассуждения ${title}: ${label}`}
+        aria-label={t('agents.launchOptionsPicker.chipAria', { title, label })}
         title={error ?? undefined}
         className="tw-launch-chip"
         {...twPopoverTriggerProps(open, popoverId)}
@@ -274,7 +301,7 @@ export const LaunchOptionsPicker = ({ provider, launch }: ILaunchOptionsPickerPr
         onClose={() => setOpen(false)}
         anchorRef={chipRef}
         side={POPOVER_SIDE.top}
-        aria-label={`Модель и глубина рассуждения ${title}`}
+        aria-label={t('agents.launchOptionsPicker.popoverAria', { title })}
         className="tw-launch-popover"
       >
         {options && (
@@ -287,17 +314,15 @@ export const LaunchOptionsPicker = ({ provider, launch }: ILaunchOptionsPickerPr
         )}
         {!options && error && (
           <div className="tw-launch-error" role="alert">
-            <p>
-              {error}. Новый диалог запустится с настройками {title} по умолчанию.
-            </p>
+            <p>{t('agents.launchOptionsPicker.loadError', { error, title })}</p>
             <TwButton size={BUTTON_SIZE.sm} variant={BUTTON_VARIANT.secondary} onClick={retry}>
-              Повторить
+              {t('agents.launchOptionsPicker.retry')}
             </TwButton>
           </div>
         )}
         {loading && (
           <p className="tw-launch-loading">
-            <TwSpinner /> Загружаем модели машины…
+            <TwSpinner /> {t('agents.launchOptionsPicker.loadingModels')}
           </p>
         )}
       </TwPopover>
@@ -320,7 +345,10 @@ const SESSION_EFFORT_OPTIONS: ITwChoice[] = CLAUDE_EFFORTS.map((effort) => ({
   icon: <EffortBars effort={effort} />,
 }));
 
-const PENDING_LABEL = { applying: 'применяю…', queued: 'после ответа' } as const;
+const PENDING_LABEL = {
+  applying: t('agents.launchOptionsPicker.pendingApplying'),
+  queued: t('agents.launchOptionsPicker.pendingQueued'),
+} as const;
 
 const PendingMark = ({ pending }: { pending: 'applying' | 'queued' | null }) =>
   pending ? <span className="tw-launch-pending">{PENDING_LABEL[pending]}</span> : null;
@@ -369,12 +397,12 @@ export const SessionModelPicker = ({ sessionName, model, side = POPOVER_SIDE.bot
         expandable
         data-pending={shown.pending ?? undefined}
         aria-busy={shown.pending ? true : undefined}
-        aria-label={`Модель: ${text ?? 'не определена'}${shown.pending ? `, ${PENDING_LABEL[shown.pending]}` : ''}`}
+        aria-label={`${t('agents.launchOptionsPicker.modelAria', { value: text ?? t('agents.launchOptionsPicker.unknown') })}${shown.pending ? `, ${PENDING_LABEL[shown.pending]}` : ''}`}
         className="tw-launch-chip tw-launch-chip-session"
         {...twPopoverTriggerProps(open, popoverId)}
         onClick={() => setOpen((current) => !current)}
       >
-        <span className="tw-launch-model">{text ?? 'Модель'}</span>
+        <span className="tw-launch-model">{text ?? t('agents.launchOptionsPicker.model')}</span>
         <PendingMark pending={shown.pending} />
       </TwChip>
       <TwPopover
@@ -383,13 +411,13 @@ export const SessionModelPicker = ({ sessionName, model, side = POPOVER_SIDE.bot
         onClose={() => setOpen(false)}
         anchorRef={chipRef}
         side={side}
-        aria-label="Модель"
+        aria-label={t('agents.launchOptionsPicker.model')}
         className="tw-launch-popover"
       >
         <div className="tw-launch-panel">
           <section className="tw-launch-section">
             <h3 id={headingId} className="tw-launch-heading">
-              Модель
+              {t('agents.launchOptionsPicker.model')}
             </h3>
             <TwRadioList
               aria-labelledby={headingId}
@@ -403,13 +431,8 @@ export const SessionModelPicker = ({ sessionName, model, side = POPOVER_SIDE.bot
             />
           </section>
           <footer className="tw-launch-footer">
-            <p>
-              Посреди диалога следующий ответ перечитает историю без кеша — выйдет дольше и съест больше
-              лимита.
-            </p>
-            <p>
-              Claude запомнит выбор и как умолчание для новых сессий на этой машине (~/.claude/settings.json).
-            </p>
+            <p>{t('agents.launchOptionsPicker.midConversationNote')}</p>
+            <p>{t('agents.launchOptionsPicker.claudeRemembersNote')}</p>
           </footer>
         </div>
       </TwPopover>
@@ -449,14 +472,14 @@ export const SessionEffortPicker = ({
         expandable
         data-pending={shown.pending ?? undefined}
         aria-busy={shown.pending ? true : undefined}
-        aria-label={`Глубина рассуждения: ${text ?? 'не определена'}${shown.pending ? `, ${PENDING_LABEL[shown.pending]}` : ''}`}
+        aria-label={`${t('agents.launchOptionsPicker.effortAria', { value: text ?? t('agents.launchOptionsPicker.unknown') })}${shown.pending ? `, ${PENDING_LABEL[shown.pending]}` : ''}`}
         className="tw-launch-chip tw-launch-chip-session tw-launch-chip-effort"
         {...twPopoverTriggerProps(open, popoverId)}
         onClick={() => setOpen((current) => !current)}
       >
         {shown.value && isKnownEffort(shown.value) && <EffortBars effort={shown.value} />}
         <span className="tw-launch-effort" data-ultra={shown.value === ULTRACODE_EFFORT || undefined}>
-          {text ?? 'Глубина'}
+          {text ?? t('agents.launchOptionsPicker.effortShort')}
         </span>
         <PendingMark pending={shown.pending} />
       </TwChip>
@@ -466,13 +489,13 @@ export const SessionEffortPicker = ({
         onClose={() => setOpen(false)}
         anchorRef={chipRef}
         side={side}
-        aria-label="Глубина рассуждения"
+        aria-label={t('agents.launchOptionsPicker.effort')}
         className="tw-launch-popover"
       >
         <div className="tw-launch-panel">
           <section className="tw-launch-section">
             <h3 id={headingId} className="tw-launch-heading">
-              Глубина рассуждения
+              {t('agents.launchOptionsPicker.effort')}
             </h3>
             <TwRadioList
               aria-labelledby={headingId}
@@ -484,7 +507,9 @@ export const SessionEffortPicker = ({
               }}
               activation={CHOICE_ACTIVATION.manual}
             />
-            {!shown.value && <p className="tw-launch-note">Модель пока не сообщила текущую глубину.</p>}
+            {!shown.value && (
+              <p className="tw-launch-note">{t('agents.launchOptionsPicker.effortNotReported')}</p>
+            )}
           </section>
         </div>
       </TwPopover>
@@ -518,8 +543,10 @@ export const SessionLaunchPicker = ({
     <span className="tw-launch-session" onClick={stopBubbling} onKeyDown={stopBubbling}>
       <TwChip
         expandable
-        aria-label={`Модель и глубина Codex: ${effortText ? `${model} · ${effortText}` : model}. Сменить через меню Codex`}
-        title="Откроет меню /model Codex над полем ввода"
+        aria-label={t('agents.launchOptionsPicker.codexChipAria', {
+          value: effortText ? `${model} · ${effortText}` : model,
+        })}
+        title={t('agents.launchOptionsPicker.codexChipTitle')}
         className="tw-launch-chip tw-launch-chip-session"
         onClick={() => {
           const detail: IRunSlashCommandDetail = { sessionName, line: '/model' };
@@ -569,11 +596,13 @@ const EffortSlider = ({ value, onChange }: IEffortSliderProps) => {
     <div
       role="slider"
       tabIndex={0}
-      aria-label="Глубина рассуждения"
+      aria-label={t('agents.launchOptionsPicker.effort')}
       aria-valuemin={0}
       aria-valuemax={last}
       aria-valuenow={index < 0 ? undefined : index}
-      aria-valuetext={index < 0 ? 'не определена' : effortLabel(CLAUDE_EFFORTS[index])}
+      aria-valuetext={
+        index < 0 ? t('agents.launchOptionsPicker.unknown') : effortLabel(CLAUDE_EFFORTS[index])
+      }
       className="tw-effort-slider"
       data-level={index < 0 ? undefined : index}
       onKeyDown={onKeyDown}
@@ -627,7 +656,7 @@ export const SessionLaunchControls = ({
     const effortText = effort ? effortLabel(effort) : null;
     return (
       <section className="tw-csheet-section">
-        <h3 className="tw-csheet-heading">Модель и глубина</h3>
+        <h3 className="tw-csheet-heading">{t('agents.launchOptionsPicker.modelAndEffort')}</h3>
         <button
           type="button"
           className="tw-csheet-row"
@@ -637,8 +666,12 @@ export const SessionLaunchControls = ({
             window.dispatchEvent(new CustomEvent(RUN_SLASH_COMMAND_EVENT, { detail }));
           }}
         >
-          <span>{model ? [model, effortText].filter(Boolean).join(' · ') : 'Модель ещё не известна'}</span>
-          <span className="tw-csheet-row-hint">Сменить в меню Codex</span>
+          <span>
+            {model
+              ? [model, effortText].filter(Boolean).join(' · ')
+              : t('agents.launchOptionsPicker.modelUnknown')}
+          </span>
+          <span className="tw-csheet-row-hint">{t('agents.launchOptionsPicker.changeInCodex')}</span>
         </button>
       </section>
     );
@@ -650,11 +683,11 @@ export const SessionLaunchControls = ({
     <>
       <section className="tw-csheet-section">
         <div className="tw-csheet-title">
-          <h3 className="tw-csheet-heading">Модель</h3>
+          <h3 className="tw-csheet-heading">{t('agents.launchOptionsPicker.model')}</h3>
           <PendingMark pending={shownModel.pending} />
         </div>
         <TwSegmented
-          aria-label="Модель"
+          aria-label={t('agents.launchOptionsPicker.model')}
           options={MODEL_SEGMENTS}
           value={shownModel.value}
           activation={CHOICE_ACTIVATION.manual}
@@ -667,7 +700,7 @@ export const SessionLaunchControls = ({
       {!effortless && (
         <section className="tw-csheet-section">
           <div className="tw-csheet-title">
-            <h3 className="tw-csheet-heading">Глубина рассуждения</h3>
+            <h3 className="tw-csheet-heading">{t('agents.launchOptionsPicker.effort')}</h3>
             <span className="tw-csheet-value" data-ultra={effortValue === ULTRACODE_EFFORT || undefined}>
               {effortValue ? effortLabel(effortValue) : '—'}
             </span>
@@ -680,7 +713,9 @@ export const SessionLaunchControls = ({
             }
           />
           <p className="tw-csheet-note">
-            {effortValue ? EFFORT_DESCRIPTIONS[effortValue] : 'Модель пока не сообщила текущую глубину.'}
+            {effortValue
+              ? EFFORT_DESCRIPTIONS[effortValue]
+              : t('agents.launchOptionsPicker.effortNotReported')}
           </p>
         </section>
       )}

@@ -12,6 +12,7 @@ import UserMessageItem from '@/components/timeline/user-message-item';
 import useHlChat from '@/hooks/use-hl-chat';
 import { shortModelName, type IChatAssistantEntry } from '@/lib/hl-openwebui';
 import ChatComposer from './chat-composer';
+import { t } from '@/lib/i18n';
 
 export interface IChatViewProps {
   chatId: string | null;
@@ -35,7 +36,7 @@ const ChatErrorNotice = ({ message, onRetry }: { message: string; onRetry?: () =
         className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 font-medium text-foreground/80 hover:bg-muted hover:text-foreground"
       >
         <RotateCcw size={12} />
-        Повторить
+        {t('chat.chatView.retry')}
       </button>
     )}
   </div>
@@ -86,7 +87,7 @@ const ChatView = ({ chatId, onChatCreated, onTitleChange, initialPrompt }: IChat
         <p className="max-w-sm text-sm text-muted-foreground">{chat.loadError}</p>
         <Button variant="outline" size="sm" onClick={chat.reload}>
           <RefreshCw size={13} className="mr-1.5" />
-          Повторить
+          {t('chat.chatView.retry')}
         </Button>
       </div>
     );
@@ -99,7 +100,7 @@ const ChatView = ({ chatId, onChatCreated, onTitleChange, initialPrompt }: IChat
           ref={scrollRef}
           className="relative min-h-0 flex-1 overflow-y-auto"
           role="log"
-          aria-label="Сообщения диалога"
+          aria-label={t('chat.chatView.messages')}
           aria-busy={chat.streaming}
           tabIndex={0}
         >
@@ -107,7 +108,7 @@ const ChatView = ({ chatId, onChatCreated, onTitleChange, initialPrompt }: IChat
             {chat.loading && (
               <div className="flex items-center justify-center gap-2 py-16 text-xs text-muted-foreground">
                 <Spinner size={14} />
-                Загружаем диалог…
+                {t('chat.chatView.loading')}
               </div>
             )}
             {isEmpty && (
@@ -115,9 +116,11 @@ const ChatView = ({ chatId, onChatCreated, onTitleChange, initialPrompt }: IChat
                 <span className="mb-5 inline-grid h-12 w-12 place-items-center rounded-2xl border border-border bg-muted/60 text-brand/70">
                   <MessageSquare size={22} />
                 </span>
-                <h1 className="mb-2 text-2xl font-medium tracking-tight text-foreground">Чем помочь?</h1>
+                <h1 className="mb-2 text-2xl font-medium tracking-tight text-foreground">
+                  {t('chat.chatView.emptyTitle')}
+                </h1>
                 <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">
-                  Задай вопрос, попроси текст или разбор идеи. Ответит {modelLabel} через твою подписку.
+                  {t('chat.chatView.emptyHint', { model: modelLabel })}
                 </p>
               </div>
             )}
@@ -136,16 +139,16 @@ const ChatView = ({ chatId, onChatCreated, onTitleChange, initialPrompt }: IChat
                           entry.modelName,
                         )}
                         showActions={entry.done && entry.id !== chat.streamingId}
-                        emptyText="Ответ остановлен до того, как модель начала писать."
+                        emptyText={t('chat.chatView.stoppedEmpty')}
                         actions={
                           entry.id === lastAssistantId && !chat.streaming ? (
                             <button
                               type="button"
                               onClick={chat.regenerate}
-                              aria-label="Сгенерировать ответ заново"
+                              aria-label={t('chat.chatView.regenerate')}
                             >
                               <RotateCcw size={13} />
-                              <span>Заново</span>
+                              <span>{t('chat.chatView.again')}</span>
                             </button>
                           ) : null
                         }
@@ -165,10 +168,14 @@ const ChatView = ({ chatId, onChatCreated, onTitleChange, initialPrompt }: IChat
                 <AgentAvatar provider="chat" working />
                 <span>
                   <span className="agent-working-title">
-                    {modelLabel} {streamingEntry?.markdown ? 'пишет' : 'думает'}
+                    {streamingEntry?.markdown
+                      ? t('chat.chatView.writing', { model: modelLabel })
+                      : t('chat.chatView.thinking', { model: modelLabel })}
                   </span>
                   <span className="agent-working-hint animate-shimmer">
-                    {streamingEntry?.markdown ? 'Ответ появляется по мере готовности' : 'Готовит ответ'}
+                    {streamingEntry?.markdown
+                      ? t('chat.chatView.writingHint')
+                      : t('chat.chatView.thinkingHint')}
                   </span>
                 </span>
                 {streamingEntry && (

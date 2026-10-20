@@ -7,6 +7,7 @@ import {
   type IOrganizerProject,
   type TConversationRef,
 } from '@/lib/hl-organizer';
+import { t } from '@/lib/i18n';
 
 export type TProjectDialog =
   | { kind: 'create'; refs: TConversationRef[] }
@@ -53,13 +54,13 @@ const NameForm = ({
       open
       onClose={onClose}
       dismissible={!pending}
-      title={creating ? 'Новый проект' : 'Переименовать проект'}
-      description={creating && dialog.refs.length ? 'Диалог сразу переедет в новый проект.' : undefined}
+      title={creating ? t('sidebar.projectDialogs.newProject') : t('sidebar.projectDialogs.renameProject')}
+      description={creating && dialog.refs.length ? t('sidebar.projectDialogs.movesIntoProject') : undefined}
       initialFocusRef={inputRef}
       footer={
         <>
           <TwButton variant={BUTTON_VARIANT.ghost} onClick={onClose} aria-disabled={pending || undefined}>
-            Отмена
+            {t('sidebar.projectDialogs.cancel')}
           </TwButton>
           <TwButton
             variant={BUTTON_VARIANT.primary}
@@ -68,14 +69,14 @@ const NameForm = ({
             pending={pending}
             disabled={!valid}
           >
-            {creating ? 'Создать' : 'Сохранить'}
+            {creating ? t('sidebar.projectDialogs.create') : t('sidebar.projectDialogs.save')}
           </TwButton>
         </>
       }
     >
       <form id={formId} className="tw-sform" onSubmit={(event) => void submit(event)}>
         <label htmlFor={inputId} className="tw-sform-label">
-          Название
+          {t('sidebar.projectDialogs.name')}
         </label>
         <input
           ref={inputRef}
@@ -83,7 +84,7 @@ const NameForm = ({
           className="tw-sform-input"
           value={name}
           maxLength={ORGANIZER_LIMITS.nameLength}
-          placeholder="Например, Афродита"
+          placeholder={t('sidebar.projectDialogs.namePlaceholder')}
           autoComplete="off"
           disabled={pending}
           onChange={(event) => setName(event.target.value)}
@@ -99,9 +100,9 @@ const DeleteConfirm = ({ project, onClose }: { project: IOrganizerProject; onClo
     <TwConfirm
       open
       tone={CONFIRM_TONE.danger}
-      title={`Удалить проект «${project.name}»?`}
-      description="Диалоги останутся в ленте, закрепы не изменятся."
-      confirmLabel="Удалить"
+      title={t('sidebar.projectDialogs.deleteTitle', { name: project.name })}
+      description={t('sidebar.projectDialogs.deleteDescription')}
+      confirmLabel={t('sidebar.projectDialogs.delete')}
       pending={pending}
       onCancel={onClose}
       onConfirm={async () => {

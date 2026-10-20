@@ -3,6 +3,7 @@ import { LAYER_ALIGN, TW_MENU_KIND, TwKbd, TwMenuButton, cx } from '@/components
 import { AddressField, BrowserBar } from '@/components/agents/pane/address-bar';
 import { PANE_ARIA_SHORTCUTS, PANE_KINDS, paneShortcutLabel } from '@/components/agents/pane/pane-registry';
 import type { TPaneTabKind } from '@/lib/hl-pane-tabs';
+import { t } from '@/lib/i18n';
 
 export interface IToolCount {
   value: number;
@@ -29,7 +30,7 @@ const ToolsPage = ({ tools, counts, onAddress, onOpen }: IToolsPageProps) => (
     )}
     <section className="tw-rpane-tools" aria-labelledby="tw-rpane-tools-title">
       <h3 id="tw-rpane-tools-title" className="tw-rpane-tools-title">
-        Инструменты
+        {t('pane.toolsPage.title')}
       </h3>
       <ul className="tw-rpane-tool-grid">
         {tools.map((kind) => {
@@ -58,21 +59,21 @@ const ToolsPage = ({ tools, counts, onAddress, onOpen }: IToolsPageProps) => (
                   {
                     kind: TW_MENU_KIND.action,
                     id: 'here',
-                    label: 'Открыть здесь',
+                    label: t('pane.toolsPage.openHere'),
                     onSelect: () => onOpen(kind, false),
                   },
                   {
                     kind: TW_MENU_KIND.action,
                     id: 'beside',
-                    label: 'Открыть в новой вкладке',
+                    label: t('pane.toolsPage.openNewTab'),
                     onSelect: () => onOpen(kind, true),
                   },
                 ]}
                 menuLabel={title}
                 align={LAYER_ALIGN.end}
                 className="tw-icon-button tw-rpane-tool-more"
-                aria-label={`Ещё: ${title}`}
-                title="Ещё"
+                aria-label={t('pane.toolsPage.moreFor', { title })}
+                title={t('pane.toolsPage.more')}
               >
                 <MoreHorizontal />
               </TwMenuButton>

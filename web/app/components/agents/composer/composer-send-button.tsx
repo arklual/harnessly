@@ -1,4 +1,5 @@
 import { ArrowUp, Square } from 'lucide-react';
+import { t } from '@/lib/i18n';
 
 export const SEND_KIND = {
   send: 'send',
@@ -30,7 +31,8 @@ const ComposerSendButton = ({
   onClick,
 }: IComposerSendButtonProps) => {
   const stop = kind === SEND_KIND.stop;
-  const name = label ?? (stop ? 'Остановить' : 'Отправить сообщение');
+  const name =
+    label ?? (stop ? t('composer.composerSendButton.stop') : t('composer.composerSendButton.send'));
   return (
     <button
       type="button"

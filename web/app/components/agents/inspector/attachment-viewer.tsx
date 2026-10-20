@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { useEffect, type KeyboardEvent } from 'react';
 import { ChevronLeft, ChevronRight, Download, FileText, Music, Play } from 'lucide-react';
 import ZoomableImage from '@/components/agents/inspector/zoomable-image';
@@ -79,7 +80,9 @@ const AttachmentViewer = ({ item, onClose, items = [], onSelect }: IAttachmentVi
         onKeyDown={onKeyDown}
       >
         <div className="tw-viewer-head">
-          <DialogTitle className="tw-island-dialog-title">{item?.name ?? 'Вложение'}</DialogTitle>
+          <DialogTitle className="tw-island-dialog-title">
+            {item?.name ?? t('inspector.attachmentViewer.attachment')}
+          </DialogTitle>
           {canPage && (
             <span className="tw-viewer-count">
               {index + 1} / {items.length}
@@ -90,8 +93,8 @@ const AttachmentViewer = ({ item, onClose, items = [], onSelect }: IAttachmentVi
               className="tw-icon-btn"
               href={item.url}
               download={downloadNameOf(item.name, item.url)}
-              title="Скачать"
-              aria-label="Скачать"
+              title={t('inspector.attachmentViewer.download')}
+              aria-label={t('inspector.attachmentViewer.download')}
             >
               <Download />
             </a>
@@ -104,8 +107,8 @@ const AttachmentViewer = ({ item, onClose, items = [], onSelect }: IAttachmentVi
                 <button
                   type="button"
                   className="tw-viewer-nav tw-viewer-prev"
-                  aria-label="Предыдущее"
-                  title="Предыдущее · ←"
+                  aria-label={t('inspector.attachmentViewer.previous')}
+                  title={t('inspector.attachmentViewer.previousHint')}
                   onClick={() => page(-1)}
                 >
                   <ChevronLeft />
@@ -113,8 +116,8 @@ const AttachmentViewer = ({ item, onClose, items = [], onSelect }: IAttachmentVi
                 <button
                   type="button"
                   className="tw-viewer-nav tw-viewer-next"
-                  aria-label="Следующее"
-                  title="Следующее · →"
+                  aria-label={t('inspector.attachmentViewer.next')}
+                  title={t('inspector.attachmentViewer.nextHint')}
                   onClick={() => page(1)}
                 >
                   <ChevronRight />

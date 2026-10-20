@@ -9,18 +9,19 @@ import type { IVoiceComposer } from '@/hooks/use-voice-composer';
 import { preconnectVoiceSocket } from '@/lib/voice-engine-server';
 import { VOICE_STATE } from '@/lib/voice-transcript';
 import { cn } from '@/lib/utils';
+import { t } from '@/lib/i18n';
 
 const STATE_LABEL: Record<string, string> = {
-  [VOICE_STATE.idle]: 'Голосовой ввод',
-  [VOICE_STATE.requesting]: 'Запрашиваем доступ к микрофону…',
-  [VOICE_STATE.recording]: 'Идёт запись',
-  [VOICE_STATE.transcribing]: 'Распознаём…',
-  [VOICE_STATE.error]: 'Ошибка голосового ввода',
+  [VOICE_STATE.idle]: t('chat.voiceMicButton.idle'),
+  [VOICE_STATE.requesting]: t('chat.voiceMicButton.requesting'),
+  [VOICE_STATE.recording]: t('chat.voiceMicButton.recording'),
+  [VOICE_STATE.transcribing]: t('chat.voiceMicButton.transcribing'),
+  [VOICE_STATE.error]: t('chat.voiceMicButton.error'),
 };
 
-const UNSUPPORTED = 'Голосовой ввод недоступен в этом браузере';
+const UNSUPPORTED = t('chat.voiceMicButton.unsupported');
 
-/** Microphone choice and «Удерживать для записи» as menu rows: the tab composer keeps them in its «+» menu. */
+/** Microphone choice and «Hold to record» as menu rows: the tab composer keeps them in its «+» menu. */
 export const useVoiceMenu = (): { entries: TTwMenuEntry[]; refresh: () => void; dialog: ReactNode } => {
   const settings = useConfigStore((s) => s.voiceSettings);
   const keyLabel = useVoiceKeyLabel();
@@ -31,13 +32,15 @@ export const useVoiceMenu = (): { entries: TTwMenuEntry[]; refresh: () => void; 
     {
       kind: TW_MENU_KIND.submenu,
       id: 'voice',
-      label: 'Микрофон',
+      label: t('chat.voiceMicButton.microphone'),
       icon: <Mic />,
       items: [
         {
           kind: TW_MENU_KIND.radio,
           id: 'voice-default',
-          label: devices[0] ? `По умолчанию – ${devices[0].label}` : 'По умолчанию',
+          label: devices[0]
+            ? t('chat.voiceMicButton.defaultDevice', { device: devices[0].label })
+            : t('chat.voiceMicButton.default'),
           checked: !settings.deviceId,
           onSelect: () => setVoiceSettings({ deviceId: null }),
         },
@@ -52,11 +55,11 @@ export const useVoiceMenu = (): { entries: TTwMenuEntry[]; refresh: () => void; 
         {
           kind: TW_MENU_KIND.checkbox,
           id: 'voice-hold',
-          label: 'Удерживать для записи',
+          label: t('chat.voiceMicButton.hold'),
           hint:
             settings.mode === 'hold'
-              ? 'Запись идёт, пока кнопка нажата'
-              : 'Нажали — запись, нажали ещё раз — готово',
+              ? t('chat.voiceMicButton.holdHint')
+              : t('chat.voiceMicButton.toggleHint'),
           checked: settings.mode === 'hold',
           keepOpen: true,
           onSelect: () => setVoiceSettings({ mode: settings.mode === 'hold' ? 'toggle' : 'hold' }),
@@ -64,10 +67,10 @@ export const useVoiceMenu = (): { entries: TTwMenuEntry[]; refresh: () => void; 
         {
           kind: TW_MENU_KIND.action,
           id: 'voice-key',
-          label: 'Клавиша диктовки',
+          label: t('chat.voiceMicButton.dictationKey'),
           hint: keyLabel
-            ? `${keyLabel}: нажали — запись, нажали ещё раз — готово`
-            : 'Не задана: назначьте клавишу, чтобы включать диктовку одним нажатием',
+            ? t('chat.voiceMicButton.keyHint', { key: keyLabel })
+            : t('chat.voiceMicButton.keyNotSetHint'),
           onSelect: () => setKeyDialogOpen(true),
         },
       ],
@@ -88,8 +91,8 @@ interface IVoiceMicButtonProps {
 }
 
 /**
- * Mic button in the composer row (TCK-2313, TCK-2433). «Удерживать» records while the button is held (a quick
- * click keeps recording until «готово»); «переключатель» is a plain click. While dictating the row turns into
+ * Mic button in the composer row (TCK-2313, TCK-2433). «Hold to record» records while the button is held (a quick
+ * click keeps recording until «Done»); the toggle mode is a plain click. While dictating the row turns into
  * the recorder, so this button only starts recording and shows errors.
  */
 const VoiceMicButton = ({ dictation, disabled, withSettings = true }: IVoiceMicButtonProps) => {
@@ -125,7 +128,7 @@ const VoiceMicButton = ({ dictation, disabled, withSettings = true }: IVoiceMicB
         aria-pressed={active}
         onPointerEnter={warmUp}
         onFocus={warmUp}
-        title={hold && !failed ? `${label} — удерживайте или нажмите` : label}
+        title={hold && !failed ? t('chat.voiceMicButton.holdOrPress', { label }) : label}
         onPointerDown={(event) => {
           if (!hold || event.button !== 0) return;
           // Keeps the caret, and the phone keyboard, in the field.
@@ -133,7 +136,7 @@ const VoiceMicButton = ({ dictation, disabled, withSettings = true }: IVoiceMicB
           dictation.pressMic();
         }}
         onClick={(event) => {
-          // A pointer press already started it in «удерживать»; the keyboard has no press, so its click does.
+          // A pointer press already started it in hold mode; the keyboard has no press, so its click does.
           if (hold && event.detail !== 0) return;
           dictation.pressMic();
         }}
@@ -151,8 +154,8 @@ const VoiceMicButton = ({ dictation, disabled, withSettings = true }: IVoiceMicB
         >
           <PopoverTrigger
             disabled={disabled}
-            aria-label="Настройки голосового ввода"
-            title="Настройки голосового ввода"
+            aria-label={t('chat.voiceMicButton.settings')}
+            title={t('chat.voiceMicButton.settings')}
             className="tw-mic-chevron"
           >
             <ChevronDown aria-hidden="true" />
@@ -163,8 +166,10 @@ const VoiceMicButton = ({ dictation, disabled, withSettings = true }: IVoiceMicB
             sideOffset={10}
             className="w-[260px] max-w-[calc(100vw-24px)] gap-0 rounded-2xl p-2"
           >
-            <div role="group" aria-label="Микрофон" className="pb-1">
-              <div className="px-2.5 pb-2 pt-2 text-xs font-semibold">Микрофон</div>
+            <div role="group" aria-label={t('chat.voiceMicButton.microphone')} className="pb-1">
+              <div className="px-2.5 pb-2 pt-2 text-xs font-semibold">
+                {t('chat.voiceMicButton.microphone')}
+              </div>
               <button
                 type="button"
                 role="menuitemradio"
@@ -173,7 +178,9 @@ const VoiceMicButton = ({ dictation, disabled, withSettings = true }: IVoiceMicB
                 className="flex min-h-10 w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm transition-colors hover:bg-muted"
               >
                 <span className="flex-1 truncate">
-                  По умолчанию{devices[0] ? ` – ${devices[0].label}` : ''}
+                  {devices[0]
+                    ? t('chat.voiceMicButton.defaultDevice', { device: devices[0].label })
+                    : t('chat.voiceMicButton.default')}
                 </span>
                 {!settings.deviceId && <Check size={14} className="text-brand" />}
               </button>
@@ -201,8 +208,10 @@ const VoiceMicButton = ({ dictation, disabled, withSettings = true }: IVoiceMicB
                 }}
                 className="flex min-h-10 w-full items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm transition-colors hover:bg-muted"
               >
-                <span>Клавиша диктовки</span>
-                <span className="truncate text-xs text-muted-foreground">{keyLabel ?? 'Не задана'}</span>
+                <span>{t('chat.voiceMicButton.dictationKey')}</span>
+                <span className="truncate text-xs text-muted-foreground">
+                  {keyLabel ?? t('chat.voiceMicButton.notSet')}
+                </span>
               </button>
               <button
                 type="button"
@@ -211,7 +220,7 @@ const VoiceMicButton = ({ dictation, disabled, withSettings = true }: IVoiceMicB
                 onClick={() => setVoiceSettings({ mode: hold ? 'toggle' : 'hold' })}
                 className="flex min-h-10 w-full items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm transition-colors hover:bg-muted"
               >
-                <span>Удерживать для записи</span>
+                <span>{t('chat.voiceMicButton.hold')}</span>
                 <span
                   className={cn(
                     'flex h-5 w-9 shrink-0 items-center rounded-full px-0.5 transition-colors',

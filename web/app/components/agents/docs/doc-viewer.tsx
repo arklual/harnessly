@@ -46,12 +46,17 @@ import type {
   TDocFrameMessage,
   TDocParentMessage,
 } from '@/types/doc-threads';
+import { locale, plural, t } from '@/lib/i18n';
 
 const POLL_MS = 10_000;
 
 type TFilter = 'open' | 'resolved' | 'all';
 const FILTER_CYCLE: readonly TFilter[] = [DOC_THREAD_STATUS.open, DOC_THREAD_STATUS.resolved, 'all'];
-const FILTER_LABEL: Record<TFilter, string> = { open: 'Открытые', resolved: 'Решённые', all: 'Все' };
+const FILTER_LABEL: Record<TFilter, string> = {
+  open: t('docs.docViewer.filterOpen'),
+  resolved: t('docs.docViewer.filterResolved'),
+  all: t('docs.docViewer.filterAll'),
+};
 
 const PIN_HUES = [262, 199, 162, 32, 350, 210, 88] as const;
 
@@ -66,15 +71,9 @@ const colorVar = (color: string): CSSProperties => ({ ['--td-person' as string]:
 
 const initial = (name: string): string => (name.trim()[0] || '?').toUpperCase();
 
-const ago = (iso: string): string => dayjs(iso).locale('ru').fromNow();
+const ago = (iso: string): string => dayjs(iso).locale(locale()).fromNow();
 
-const replies = (n: number): string => {
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  if (mod10 === 1 && mod100 !== 11) return `${n} ответ`;
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${n} ответа`;
-  return `${n} ответов`;
-};
+const replies = (n: number): string => plural(n, 'docs.docViewer.replies');
 
 type TComment = IDocThread['comments'][number];
 
@@ -83,8 +82,8 @@ const deliveryLabel = (
 ): { state: 'delivered' | 'pending' | 'error'; label: string } | null => {
   if (comment.author.kind !== 'person') return null;
   if (comment.deliveryError) return { state: 'error', label: comment.deliveryError };
-  if (comment.deliveredAt) return { state: 'delivered', label: 'агент получил' };
-  return { state: 'pending', label: 'ждёт агента' };
+  if (comment.deliveredAt) return { state: 'delivered', label: t('docs.docViewer.delivered') };
+  return { state: 'pending', label: t('docs.docViewer.pending') };
 };
 
 const Avatar = ({ comment }: { comment: TComment }) =>
@@ -107,7 +106,7 @@ const Message = ({ comment, withDelivery }: { comment: TComment; withDelivery: b
       <div className="td-message-body">
         <div className="td-message-head">
           <span className="td-message-name">
-            {isAgent ? `Агент · ${comment.author.name}` : comment.author.name}
+            {isAgent ? t('docs.docViewer.agentAuthor', { name: comment.author.name }) : comment.author.name}
           </span>
           <span className="td-message-time">{ago(comment.createdAt)}</span>
         </div>
@@ -145,7 +144,7 @@ const Thread = ({ thread, number, lockedNote, delivers, onClose, onReply, onSetS
             type="button"
             className="td-icon"
             data-on={resolved || undefined}
-            title={resolved ? 'Вернуть в работу' : 'Решить'}
+            title={resolved ? t('docs.docViewer.reopen') : t('docs.docViewer.resolve')}
             onClick={() =>
               void onSetStatus(thread.id, resolved ? DOC_THREAD_STATUS.open : DOC_THREAD_STATUS.resolved)
             }
@@ -154,7 +153,7 @@ const Thread = ({ thread, number, lockedNote, delivers, onClose, onReply, onSetS
           </button>
         )}
         {onClose && (
-          <button type="button" className="td-icon" title="Закрыть" onClick={onClose}>
+          <button type="button" className="td-icon" title={t('docs.docViewer.close')} onClick={onClose}>
             <X />
           </button>
         )}
@@ -168,19 +167,26 @@ const Thread = ({ thread, number, lockedNote, delivers, onClose, onReply, onSetS
       {lockedNote ? (
         <p className="td-thread-note">{lockedNote}</p>
       ) : (
-        <Pill placeholder="Ответить" label="Ответ в тред" onSubmit={(body) => onReply(thread.id, body)} />
+        <Pill
+          placeholder={t('docs.docViewer.reply')}
+          label={t('docs.docViewer.replyInThread')}
+          onSubmit={(body) => onReply(thread.id, body)}
+        />
       )}
     </div>
   );
 };
 
 const placeOf = (thread: IDocThread, lost: boolean, isBoard: boolean): string => {
-  if (isBoard && !lost) return thread.anchor.elementId ? `у «${thread.anchor.quote}»` : 'на холсте';
-  return thread.anchor.headingText || 'документ';
+  if (isBoard && !lost)
+    return thread.anchor.elementId
+      ? t('docs.docViewer.atElement', { quote: thread.anchor.quote })
+      : t('docs.docViewer.onCanvas');
+  return thread.anchor.headingText || t('docs.docViewer.documentPlace');
 };
 
-const BOARD_NOTE = 'Ответить можно на самой доске';
-const OLD_VERSION_NOTE = 'Это старая версия: отвечать можно в актуальной';
+const BOARD_NOTE = t('docs.docViewer.boardNote');
+const OLD_VERSION_NOTE = t('docs.docViewer.oldVersionNote');
 const VERSIONS_POLL_MS = 60_000;
 /** Keep in step with the exit animation of `.td-card` in hl-docs.css. */
 const CARD_EXIT_MS = 120;
@@ -223,7 +229,7 @@ export interface IDocViewerProps {
   onVersionChange: (sha: string | null) => void;
   /** The document told its title; the page names the browser tab with it, the panel its own tab. */
   onTitle?: (title: string) => void;
-  /** «К разговорам» of the page; a document inside the right panel has nowhere to go back to. */
+  /** «To conversations» of the page; a document inside the right panel has nowhere to go back to. */
   onBack?: () => void;
   /** Inside the right panel (TCK-2666): the panel's tab names the document, so the bar is one slim row and the comments open over the document instead of beside it. */
   embedded?: boolean;
@@ -320,7 +326,7 @@ const DocViewer = ({
       setDetail(next);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось загрузить документ');
+      setError(err instanceof Error ? err.message : t('docs.docViewer.errorLoad'));
     }
   }, [slug]);
 
@@ -361,7 +367,7 @@ const DocViewer = ({
           setVersionsError(null);
         } catch (err) {
           if (cancelled) return;
-          setVersionsError(err instanceof Error ? err.message : 'Не удалось загрузить версии');
+          setVersionsError(err instanceof Error ? err.message : t('docs.docViewer.errorVersions'));
         }
       }
       if (!cancelled) timer = setTimeout(load, VERSIONS_POLL_MS);
@@ -483,7 +489,7 @@ const DocViewer = ({
         token === diffTokenRef.current &&
         setDiffState({
           status: 'error',
-          message: err instanceof Error ? err.message : 'Не удалось сравнить версии',
+          message: err instanceof Error ? err.message : t('docs.docViewer.errorCompare'),
         }),
     );
   };
@@ -509,7 +515,7 @@ const DocViewer = ({
       // The new thread opens in the popover by its pin; the comments panel stays as the person left it.
       if (created.thread?.id) setOpenThreadId(created.thread.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось отправить комментарий');
+      setError(err instanceof Error ? err.message : t('docs.docViewer.errorSend'));
     }
   };
 
@@ -553,7 +559,12 @@ const DocViewer = ({
       <div className="td-app" data-embedded={embedded || undefined}>
         <header className="td-bar">
           {onBack && (
-            <button type="button" className="td-icon td-back" title="К разговорам" onClick={onBack}>
+            <button
+              type="button"
+              className="td-icon td-back"
+              title={t('docs.docViewer.back')}
+              onClick={onBack}
+            >
               <ArrowLeft />
             </button>
           )}
@@ -561,7 +572,7 @@ const DocViewer = ({
             {isBoard ? <Shapes /> : <FileText />}
           </span>
           <div className="td-bar-title">
-            <h1>{detail ? detail.doc.title : 'Загрузка…'}</h1>
+            <h1>{detail ? detail.doc.title : t('docs.docViewer.loading')}</h1>
             {detail && (
               <span className="td-bar-meta">
                 {[detail.doc.owner?.name, detail.doc.machineId, detail.doc.sourcePath]
@@ -587,7 +598,7 @@ const DocViewer = ({
                   href={detail.doc.url}
                   target="_blank"
                   rel="noreferrer"
-                  title="Открыть в каталоге документов"
+                  title={t('docs.docViewer.openInCatalog')}
                 >
                   <ExternalLink />
                 </a>
@@ -599,7 +610,7 @@ const DocViewer = ({
               className="td-comments-toggle"
               data-on={(railOpen && !diff) || undefined}
               aria-pressed={railOpen && !diff}
-              title={railOpen && !diff ? 'Скрыть комментарии' : 'Показать комментарии'}
+              title={railOpen && !diff ? t('docs.docViewer.hideComments') : t('docs.docViewer.showComments')}
               onClick={() => {
                 if (diff) {
                   setDiff(null);
@@ -631,12 +642,12 @@ const DocViewer = ({
         )}
         {versionMissing && (
           <p className="td-error" role="status">
-            Версия {viewedSha} не найдена в истории документа, показана актуальная.
+            {t('docs.docViewer.versionMissing', { sha: viewedSha ?? '' })}
           </p>
         )}
         {detail && !detail.doc.bound && (
           <p className="td-unbound" role="note">
-            Документ не привязан к разговору — комментарии сохранятся, но агент их не получит.
+            {t('docs.docViewer.unbound')}
           </p>
         )}
 
@@ -658,7 +669,7 @@ const DocViewer = ({
                   sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-downloads"
                   allow="fullscreen"
                   className="td-frame"
-                  title={detail ? detail.doc.title : 'Документ'}
+                  title={detail ? detail.doc.title : t('docs.docViewer.document')}
                   onLoad={() => {
                     frameReadyRef.current = true;
                     setSelection(null);
@@ -685,7 +696,10 @@ const DocViewer = ({
                           ...colorVar(personColor(opener?.author.email ?? thread.id)),
                         }}
                         onClick={() => focusThread(thread)}
-                        aria-label={`Тред #${numbers.get(thread.id)}: ${thread.anchor.quote}`}
+                        aria-label={t('docs.docViewer.threadLabel', {
+                          n: numbers.get(thread.id) ?? '',
+                          quote: thread.anchor.quote,
+                        })}
                       >
                         {opener ? initial(opener.author.name) : '?'}
                       </button>
@@ -724,19 +738,24 @@ const DocViewer = ({
                     <div
                       className={cx('td-card', 'td-composer', leaving && 'is-leaving')}
                       role="dialog"
-                      aria-label="Новый комментарий"
+                      aria-label={t('docs.docViewer.newComment')}
                     >
                       <div className="td-composer-head">
                         <span className="td-composer-quote" title={draft.anchor.quote}>
                           {draft.anchor.quote}
                         </span>
-                        <button type="button" className="td-icon" title="Отмена (Esc)" onClick={cancelDraft}>
+                        <button
+                          type="button"
+                          className="td-icon"
+                          title={t('docs.docViewer.cancelEsc')}
+                          onClick={cancelDraft}
+                        >
                           <X />
                         </button>
                       </div>
                       <Pill
-                        placeholder="Добавить комментарий"
-                        label="Новый комментарий"
+                        placeholder={t('docs.docViewer.addComment')}
+                        label={t('docs.docViewer.newComment')}
                         autoFocus
                         onSubmit={onCreate}
                         onCancel={cancelDraft}
@@ -749,11 +768,11 @@ const DocViewer = ({
                       type="button"
                       className="td-selbtn"
                       style={coords(placeCommentButton(selection, box))}
-                      title="Комментировать (Ctrl/⌘+Alt+M)"
+                      title={t('docs.docViewer.commentShortcut')}
                       onClick={startDraft}
                     >
                       <MessageSquarePlus aria-hidden="true" />
-                      <span>Комментировать</span>
+                      <span>{t('docs.docViewer.comment')}</span>
                     </button>
                   )}
                 </div>
@@ -772,22 +791,22 @@ const DocViewer = ({
             />
           )}
           {!diff && railOpen && (
-            <aside className="td-rail" aria-label="Комментарии">
+            <aside className="td-rail" aria-label={t('docs.docViewer.comments')}>
               <div className="td-rail-head">
                 <label className="td-search">
                   <Search aria-hidden="true" />
                   <input
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Поиск"
-                    aria-label="Поиск по комментариям"
+                    placeholder={t('docs.docViewer.search')}
+                    aria-label={t('docs.docViewer.searchComments')}
                   />
                 </label>
                 <button
                   type="button"
                   className="td-icon"
                   data-on={filter !== DOC_THREAD_STATUS.open || undefined}
-                  title={`Показаны: ${FILTER_LABEL[filter].toLowerCase()}`}
+                  title={t('docs.docViewer.shownFilter', { filter: FILTER_LABEL[filter].toLowerCase() })}
                   onClick={cycleFilter}
                 >
                   <SlidersHorizontal />
@@ -795,7 +814,7 @@ const DocViewer = ({
                 <button
                   type="button"
                   className="td-icon"
-                  title="Скрыть комментарии"
+                  title={t('docs.docViewer.hideComments')}
                   onClick={() => chooseRail(false)}
                 >
                   <X />
@@ -804,16 +823,16 @@ const DocViewer = ({
               {filter !== DOC_THREAD_STATUS.open && <p className="td-rail-filter">{FILTER_LABEL[filter]}</p>}
 
               <div className="td-rail-list">
-                {visible === null && <p className="td-rail-empty">Загружаем…</p>}
+                {visible === null && <p className="td-rail-empty">{t('docs.docViewer.loadingThreads')}</p>}
                 {visible?.length === 0 && (
                   <div className="td-rail-empty">
                     <MessageSquare aria-hidden="true" />
                     <span>
                       {search
-                        ? 'Ничего не нашлось'
+                        ? t('docs.docViewer.nothingFound')
                         : isBoard
-                          ? 'Комментарии на доске появятся здесь'
-                          : 'Выделите текст, чтобы оставить комментарий'}
+                          ? t('docs.docViewer.emptyBoard')
+                          : t('docs.docViewer.emptyDocument')}
                     </span>
                   </div>
                 )}
@@ -842,7 +861,12 @@ const DocViewer = ({
                           </span>
                           {opener && (
                             <span className="td-row-by">
-                              <b>{opener.author.kind === 'agent' ? 'Агент' : opener.author.name}</b> ·{' '}
+                              <b>
+                                {opener.author.kind === 'agent'
+                                  ? t('docs.docViewer.agent')
+                                  : opener.author.name}
+                              </b>{' '}
+                              ·{' '}
                               {ago(
                                 thread.comments[thread.comments.length - 1]?.createdAt ?? opener.createdAt,
                               )}

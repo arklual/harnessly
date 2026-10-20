@@ -11,14 +11,14 @@ import {
 import { appFetch, scopedAppPath } from '@/lib/app-path';
 import type { IShareDraftView } from '@/types/server/hl-share-drafts';
 import type { IShareView, TShareExpiryDays } from '@/types/server/hl-share-store';
-import { plural } from '@/lib/hl-tool-label';
+import { locale, plural, t } from '@/lib/i18n';
 
 type TExpiryValue = '7' | '30' | '90';
 
 const EXPIRY_CHOICES: readonly ITwChoice<TExpiryValue>[] = [
-  { value: '7', label: '7 дней' },
-  { value: '30', label: '30 дней' },
-  { value: '90', label: '90 дней' },
+  { value: '7', label: plural(7, 'share.sharePublish.days') },
+  { value: '30', label: plural(30, 'share.sharePublish.days') },
+  { value: '90', label: plural(90, 'share.sharePublish.days') },
 ] as const;
 
 const VIEWERS_SHOWN = 3;
@@ -34,20 +34,28 @@ type TAction =
 
 const PUBLISH_KEY = 'publish';
 
-const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit' });
+const dateFormat = new Intl.DateTimeFormat(locale() === 'ru' ? 'ru-RU' : 'en-GB', {
+  day: '2-digit',
+  month: '2-digit',
+});
 
 const errorMessage = async (response: Response) => {
   const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
-  return typeof body?.error === 'string' ? body.error : `Не удалось: ошибка ${response.status}`;
+  return typeof body?.error === 'string'
+    ? body.error
+    : t('share.sharePublish.failedStatus', { status: response.status });
 };
 
 const shortUser = (sub: string) => sub.replace(/@.*$/, '');
 
 const viewsLine = (share: IShareView) => {
-  if (share.views === 0) return 'Ещё не открывали';
+  if (share.views === 0) return t('share.sharePublish.notOpened');
   const names = share.viewers.slice(0, VIEWERS_SHOWN).map((viewer) => shortUser(viewer.sub));
-  const more = share.viewers.length > VIEWERS_SHOWN ? ` и ещё ${share.viewers.length - VIEWERS_SHOWN}` : '';
-  return `${share.views} ${plural(share.views, 'просмотр', 'просмотра', 'просмотров')} · ${names.join(', ')}${more}`;
+  const more =
+    share.viewers.length > VIEWERS_SHOWN
+      ? ` ${t('share.sharePublish.andMore', { count: share.viewers.length - VIEWERS_SHOWN })}`
+      : '';
+  return `${plural(share.views, 'share.sharePublish.views')} · ${names.join(', ')}${more}`;
 };
 
 const displayUrl = (url: string) => url.replace(/^https:\/\//, '');
@@ -91,14 +99,14 @@ const ShareLinkRow = ({ share, draft, action, onReplace, onRevoke }: IShareLinkR
           size={BUTTON_SIZE.sm}
           icon={copy === 'done' ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
           onClick={copyUrl}
-          aria-label="Копировать ссылку"
+          aria-label={t('share.sharePublish.copyLink')}
         >
-          {copy === 'done' ? 'Скопировано' : 'Копировать'}
+          {copy === 'done' ? t('share.sharePublish.copied') : t('share.sharePublish.copy')}
         </TwButton>
       </div>
       <p className="tw-share-link-meta">
-        {viewsLine(share)} · до {dateFormat.format(share.expiresAt)}
-        {share.version > 1 && ` · версия ${share.version}`}
+        {viewsLine(share)} · {t('share.sharePublish.until', { date: dateFormat.format(share.expiresAt) })}
+        {share.version > 1 && ` · ${t('share.sharePublish.version', { version: share.version })}`}
       </p>
       <div className="tw-share-link-actions">
         {draft && (
@@ -107,7 +115,7 @@ const ShareLinkRow = ({ share, draft, action, onReplace, onRevoke }: IShareLinkR
             pending={action.status === 'pending' && action.key === replaceKey}
             onClick={() => onReplace(share)}
           >
-            Заменить снимок
+            {t('share.sharePublish.replace')}
           </TwButton>
         )}
         {confirming ? (
@@ -118,25 +126,25 @@ const ShareLinkRow = ({ share, draft, action, onReplace, onRevoke }: IShareLinkR
               pending={action.status === 'pending' && action.key === revokeKey}
               onClick={() => onRevoke(share)}
             >
-              Да, отозвать
+              {t('share.sharePublish.confirmRevoke')}
             </TwButton>
             <TwButton
               size={BUTTON_SIZE.sm}
               variant={BUTTON_VARIANT.ghost}
               onClick={() => setConfirming(false)}
             >
-              Отмена
+              {t('share.sharePublish.cancel')}
             </TwButton>
           </>
         ) : (
           <TwButton size={BUTTON_SIZE.sm} variant={BUTTON_VARIANT.ghost} onClick={() => setConfirming(true)}>
-            Отозвать
+            {t('share.sharePublish.revoke')}
           </TwButton>
         )}
       </div>
       {copy === 'error' && (
         <p className="tw-share-pop-error" role="alert">
-          Буфер обмена недоступен: скопируйте ссылку вручную
+          {t('share.sharePublish.clipboardUnavailable')}
         </p>
       )}
       {rowError && (
@@ -157,7 +165,7 @@ interface ISharePublishProps {
   onDraftUsed: () => void;
 }
 
-/** «Ссылка для коллег» (TCK-2181, E3): publish a draft as a frozen read-only link, copy, views, replace, revoke. */
+/** «Link for colleagues» (TCK-2181, E3): publish a draft as a frozen read-only link, copy, views, replace, revoke. */
 const SharePublish = ({ tabId, machineId, draft, onDraftUsed }: ISharePublishProps) => {
   const [links, setLinks] = useState<TLinksState>({ status: 'loading' });
   const [expiry, setExpiry] = useState<TExpiryValue>('30');
@@ -174,7 +182,7 @@ const SharePublish = ({ tabId, machineId, draft, onDraftUsed }: ISharePublishPro
       const body = (await response.json()) as { enabled: boolean; shares: IShareView[] };
       return { status: 'ready', enabled: body.enabled, shares: body.shares };
     } catch {
-      return { status: 'error', message: 'Машина диалога не ответила' };
+      return { status: 'error', message: t('share.sharePublish.machineNoAnswer') };
     }
   }, [machineId, tabId]);
 
@@ -202,7 +210,7 @@ const SharePublish = ({ tabId, machineId, draft, onDraftUsed }: ISharePublishPro
       setAction({ status: 'idle' });
       await load();
     } catch {
-      setAction({ status: 'error', key, message: 'Машина диалога не ответила. Попробуйте ещё раз' });
+      setAction({ status: 'error', key, message: t('share.sharePublish.machineNoAnswerRetry') });
     }
   };
 
@@ -230,29 +238,27 @@ const SharePublish = ({ tabId, machineId, draft, onDraftUsed }: ISharePublishPro
 
   if (links.status === 'loading') {
     return (
-      <section className="tw-share-publish" aria-busy="true" aria-label="Ссылки для коллег">
+      <section className="tw-share-publish" aria-busy="true" aria-label={t('share.sharePublish.links')}>
         <div className="tw-share-publish-skeleton tw-skeleton" />
       </section>
     );
   }
   if (links.status === 'error') {
     return (
-      <section className="tw-share-publish" aria-label="Ссылки для коллег">
+      <section className="tw-share-publish" aria-label={t('share.sharePublish.links')}>
         <p className="tw-share-pop-error" role="alert">
-          Ссылки не загрузились: {links.message}
+          {t('share.sharePublish.linksFailed', { message: links.message })}
         </p>
         <TwButton size={BUTTON_SIZE.sm} onClick={() => void load()}>
-          Повторить
+          {t('share.sharePublish.retry')}
         </TwButton>
       </section>
     );
   }
   if (!links.enabled) {
     return (
-      <section className="tw-share-publish" aria-label="Ссылки для коллег">
-        <p className="tw-share-pop-caption">
-          Ссылки для коллег на этой машине ещё не включены. Снимок можно скачать или скопировать.
-        </p>
+      <section className="tw-share-publish" aria-label={t('share.sharePublish.links')}>
+        <p className="tw-share-pop-caption">{t('share.sharePublish.linksDisabled')}</p>
       </section>
     );
   }
@@ -261,17 +267,17 @@ const SharePublish = ({ tabId, machineId, draft, onDraftUsed }: ISharePublishPro
   const publishError = action.status === 'error' && action.key === PUBLISH_KEY ? action.message : null;
 
   return (
-    <section className="tw-share-publish" aria-label="Ссылки для коллег">
-      <h3 className="tw-share-publish-title">Ссылка для коллег</h3>
+    <section className="tw-share-publish" aria-label={t('share.sharePublish.links')}>
+      <h3 className="tw-share-publish-title">{t('share.sharePublish.title')}</h3>
       {draft && (
         <>
           <div className="tw-share-pop-field">
-            <span className="tw-share-pop-label">Срок</span>
+            <span className="tw-share-pop-label">{t('share.sharePublish.expiry')}</span>
             <TwSegmented
               options={EXPIRY_CHOICES}
               value={expiry}
               onChange={setExpiry}
-              aria-label="Срок действия ссылки"
+              aria-label={t('share.sharePublish.expiryLabel')}
               activation={CHOICE_ACTIVATION.auto}
             />
           </div>
@@ -281,7 +287,7 @@ const SharePublish = ({ tabId, machineId, draft, onDraftUsed }: ISharePublishPro
             onClick={() => publish(null)}
             className="tw-share-pop-primary"
           >
-            {live.length > 0 ? 'Опубликовать новой ссылкой' : 'Опубликовать ссылку'}
+            {live.length > 0 ? t('share.sharePublish.publishNew') : t('share.sharePublish.publish')}
           </TwButton>
           {publishError && (
             <p className="tw-share-pop-error" role="alert">
@@ -305,12 +311,9 @@ const SharePublish = ({ tabId, machineId, draft, onDraftUsed }: ISharePublishPro
         </ul>
       )}
       {!draft && live.length === 0 && (
-        <p className="tw-share-pop-caption">Подготовьте снимок, чтобы опубликовать его ссылкой.</p>
+        <p className="tw-share-pop-caption">{t('share.sharePublish.prepareFirst')}</p>
       )}
-      <p className="tw-share-pop-caption">
-        Ссылку откроют после входа через общий вход те, кому открыт доступ к просмотру. Вы увидите, кто её
-        открывал.
-      </p>
+      <p className="tw-share-pop-caption">{t('share.sharePublish.accessNote')}</p>
     </section>
   );
 };

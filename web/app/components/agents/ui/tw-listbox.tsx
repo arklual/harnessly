@@ -21,6 +21,7 @@ import {
   typeaheadStep,
 } from './roving-focus';
 import { LAYER_KIND, TwLayer } from './tw-layer';
+import { t } from '@/lib/i18n';
 
 export interface ITwOption<V extends string = string> {
   value: V;
@@ -144,8 +145,8 @@ export const TwListbox = <V extends string>({
   id,
   'aria-label': ariaLabel,
   'aria-labelledby': ariaLabelledby,
-  emptyText = 'Ничего не найдено',
-  loadingText = 'Загрузка…',
+  emptyText = t('ui.twListbox.empty'),
+  loadingText = t('ui.twListbox.loading'),
   activeValue: controlledActive,
   onActiveValueChange,
   focusable = true,
@@ -310,7 +311,7 @@ export const TwSelect = <V extends string>({
   value,
   onChange,
   'aria-label': ariaLabel,
-  placeholder = 'Выберите',
+  placeholder = t('ui.twListbox.choose'),
   disabled = false,
   pending = false,
   side = LAYER_SIDE.bottom,

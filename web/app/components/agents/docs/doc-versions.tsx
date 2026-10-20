@@ -6,9 +6,10 @@ import { cx } from '@/components/agents/ui';
 import { blockQuote, foldDiff } from '@/lib/doc-versions';
 import { DOC_DIFF_KIND } from '@/types/doc-threads';
 import type { IDocDiffResponse, IDocVersion } from '@/types/doc-threads';
+import { locale, t } from '@/lib/i18n';
 
-const when = (iso: string): string => dayjs(iso).locale('ru').format('D MMM, HH:mm');
-const ago = (iso: string): string => dayjs(iso).locale('ru').fromNow();
+const when = (iso: string): string => dayjs(iso).locale(locale()).format('D MMM, HH:mm');
+const ago = (iso: string): string => dayjs(iso).locale(locale()).fromNow();
 
 interface IVersionMenuProps {
   versions: IDocVersion[] | null;
@@ -19,7 +20,7 @@ interface IVersionMenuProps {
   onCompare: (version: IDocVersion) => void;
 }
 
-/** «Версия N · время» in the bar, and the list of every publish of the document under it (no native select). */
+/** «Version N · time» in the bar, and the list of every publish of the document under it (no native select). */
 export const VersionMenu = ({ versions, error, shown, onPick, onCompare }: IVersionMenuProps) => {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -53,11 +54,11 @@ export const VersionMenu = ({ versions, error, shown, onPick, onCompare }: IVers
         onClick={() => setOpen((v) => !v)}
       >
         <History aria-hidden="true" />
-        <span>{shown ? `Версия ${shown.n}` : 'Версии'}</span>
+        <span>{shown ? t('docs.docVersions.version', { n: shown.n }) : t('docs.docVersions.versions')}</span>
         {shown && <span className="td-version-ago">· {ago(shown.createdAt)}</span>}
       </button>
       {open && (
-        <div className="td-version-list" role="menu" aria-label="Версии документа">
+        <div className="td-version-list" role="menu" aria-label={t('docs.docVersions.documentVersions')}>
           {error && (
             <p className="td-version-error" role="alert">
               {error}
@@ -80,19 +81,21 @@ export const VersionMenu = ({ versions, error, shown, onPick, onCompare }: IVers
                   <span className="td-version-body">
                     <span className="td-version-head">
                       <b>{when(version.createdAt)}</b>
-                      {version.current && <em>актуальная</em>}
+                      {version.current && <em>{t('docs.docVersions.current')}</em>}
                     </span>
-                    <span className="td-version-meta">{version.author ?? 'автор не указан'}</span>
+                    <span className="td-version-meta">
+                      {version.author ?? t('docs.docVersions.noAuthor')}
+                    </span>
                     {version.note && <span className="td-version-note">{version.note}</span>}
                   </span>
-                  {isShown && <Check className="td-version-check" aria-label="Открыта" />}
+                  {isShown && <Check className="td-version-check" aria-label={t('docs.docVersions.shown')} />}
                 </button>
                 {!isShown && shown && (
                   <button
                     type="button"
                     className="td-icon"
-                    title={`Сравнить с версией ${shown.n}`}
-                    aria-label={`Сравнить с версией ${shown.n}`}
+                    title={t('docs.docVersions.compareWith', { n: shown.n })}
+                    aria-label={t('docs.docVersions.compareWith', { n: shown.n })}
                     onClick={() => {
                       setOpen(false);
                       onCompare(version);
@@ -120,17 +123,16 @@ interface IVersionNoticeProps {
 /** A thin bar over an old version: what it is, the way back and what changed. */
 export const VersionNotice = ({ version, hasPrevious, onBack, onDiff }: IVersionNoticeProps) => (
   <div className="td-version-notice" role="note">
-    <span>
-      Старая версия {version.n} от {when(version.createdAt)} — только чтение
-    </span>
+    <span>{t('docs.docVersions.oldVersion', { n: version.n, date: when(version.createdAt) })}</span>
     <div className="td-version-notice-actions">
       <button type="button" onClick={onBack}>
-        <ArrowLeft aria-hidden="true" />К актуальной
+        <ArrowLeft aria-hidden="true" />
+        {t('docs.docVersions.toCurrent')}
       </button>
       {hasPrevious && (
         <button type="button" onClick={onDiff}>
           <GitCompareArrows aria-hidden="true" />
-          Что изменилось
+          {t('docs.docVersions.whatChanged')}
         </button>
       )}
     </div>
@@ -154,40 +156,41 @@ interface IDiffPanelProps {
 export const DiffPanel = ({ from, to, state, shown, onFind, onClose }: IDiffPanelProps) => {
   const view = state.status === 'ok' ? foldDiff(state.diff.blocks) : null;
   return (
-    <aside className="td-rail td-diff" aria-label="Что изменилось">
+    <aside className="td-rail td-diff" aria-label={t('docs.docVersions.whatChanged')}>
       <div className="td-diff-head">
         <div className="td-diff-title">
-          <b>Что изменилось</b>
-          <span>
-            Версия {from.n} → версия {to.n}
-          </span>
+          <b>{t('docs.docVersions.whatChanged')}</b>
+          <span>{t('docs.docVersions.fromTo', { from: from.n, to: to.n })}</span>
         </div>
         {state.status === 'ok' && (
           <span
             className="td-diff-stats"
-            aria-label={`Добавлено ${state.diff.stats.added}, удалено ${state.diff.stats.removed}`}
+            aria-label={t('docs.docVersions.stats', {
+              added: state.diff.stats.added,
+              removed: state.diff.stats.removed,
+            })}
           >
             <i className="is-added">+{state.diff.stats.added}</i>
             <i className="is-removed">−{state.diff.stats.removed}</i>
           </span>
         )}
-        <button type="button" className="td-icon" title="Закрыть" onClick={onClose}>
+        <button type="button" className="td-icon" title={t('docs.docVersions.close')} onClick={onClose}>
           <X />
         </button>
       </div>
       <div className="td-diff-list">
-        {state.status === 'loading' && <p className="td-rail-empty">Сравниваем…</p>}
+        {state.status === 'loading' && <p className="td-rail-empty">{t('docs.docVersions.comparing')}</p>}
         {state.status === 'error' && (
           <p className="td-rail-empty" role="alert">
             {state.message}
           </p>
         )}
-        {view?.empty && <p className="td-rail-empty">Видимый текст в этих версиях совпадает</p>}
+        {view?.empty && <p className="td-rail-empty">{t('docs.docVersions.same')}</p>}
         {view?.rows.map((row, i) => {
           if (row.kind === DOC_DIFF_KIND.same)
             return (
               <p key={i} className="td-diff-fold">
-                … без изменений: {row.hidden}
+                {t('docs.docVersions.unchanged', { count: row.hidden })}
               </p>
             );
           const findable = row.kind === DOC_DIFF_KIND.added ? shown?.sha === to.sha : shown?.sha === from.sha;
@@ -197,7 +200,7 @@ export const DiffPanel = ({ from, to, state, shown, onFind, onClose }: IDiffPane
               type="button"
               className={cx('td-diff-block', row.kind === DOC_DIFF_KIND.added ? 'is-added' : 'is-removed')}
               disabled={!findable}
-              title={findable ? 'Показать в документе' : 'Этого текста нет в открытой версии'}
+              title={findable ? t('docs.docVersions.showInDocument') : t('docs.docVersions.notInShown')}
               onClick={() => onFind(blockQuote(row.text))}
             >
               <span className="td-diff-mark" aria-hidden="true">

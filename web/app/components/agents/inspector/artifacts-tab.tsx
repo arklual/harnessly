@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { memo, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
 import { ArrowUpRight, ChevronRight, Sparkles } from 'lucide-react';
 import SiteIcon from '@/components/agents/site-icon';
@@ -19,8 +20,8 @@ interface IArtifactsTabProps {
 }
 
 const GROUPS: { id: Exclude<TArtifactGroup, 'other'>; title: string }[] = [
-  { id: 'artifact', title: 'Артефакты' },
-  { id: 'issue', title: 'Задачи' },
+  { id: 'artifact', title: t('inspector.artifactsTab.artifacts') },
+  { id: 'issue', title: t('inspector.artifactsTab.issues') },
 ];
 
 const ArtifactRow = ({
@@ -199,10 +200,7 @@ const ArtifactsTab = ({ links, onOpenDoc }: IArtifactsTabProps) => {
       {products === 0 && (
         <div className="tw-inspector-empty tw-artifacts-empty">
           <Sparkles />
-          <p>
-            Здесь появятся результаты работы: документы и доски, merge requests и задачи трекера, которые
-            агент упомянет в ответах.
-          </p>
+          <p>{t('inspector.artifactsTab.empty')}</p>
         </div>
       )}
       {GROUPS.map(
@@ -226,7 +224,7 @@ const ArtifactsTab = ({ links, onOpenDoc }: IArtifactsTabProps) => {
         <details className="tw-artifact-more">
           <summary className="tw-inspector-heading">
             <ChevronRight className="tw-artifact-more-chevron" />
-            Прочие ссылки <span>{grouped.other.length}</span>
+            {t('inspector.artifactsTab.otherLinks')} <span>{grouped.other.length}</span>
           </summary>
           <ul className="tw-artifact-list">
             {grouped.other.map((link) => (

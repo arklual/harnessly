@@ -21,9 +21,9 @@ export interface ITwMeterProps {
   value: number;
   max: number;
   min?: number;
-  /** Accessible name, e.g. "Лимит на 5 часов". */
+  /** Accessible name, e.g. "5-hour limit". */
   label: string;
-  /** Spoken value, e.g. "Выполнено 3 из 7". Defaults to a rounded percentage. */
+  /** Spoken value, e.g. "3 of 7 done". Defaults to a rounded percentage. */
   valueText?: string;
   tone?: TMeterTone;
   warnAt?: number;

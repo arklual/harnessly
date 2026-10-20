@@ -16,19 +16,20 @@ import { TW_MENU_KIND, TwMenuButton, type TTwMenuEntry } from '@/components/agen
 import ShortcutsDialog from '@/components/agents/sidebar/shortcuts-dialog';
 import NotificationCenter from '@/components/agents/sidebar/notification-center';
 import type { Conversation } from '@/lib/hl-conversations';
+import { t } from '@/lib/i18n';
 
 export type TThemeMode = 'system' | 'light' | 'dark';
 
 export const THEME_LABELS: Record<TThemeMode, string> = {
-  system: 'Тема: как в системе',
-  light: 'Тема: светлая',
-  dark: 'Тема: тёмная',
+  system: t('sidebar.sidebarHeader.themeSystemLabel'),
+  light: t('sidebar.sidebarHeader.themeLightLabel'),
+  dark: t('sidebar.sidebarHeader.themeDarkLabel'),
 };
 
 const THEME_OPTIONS = [
-  { mode: 'system', label: 'Как в системе', icon: <Monitor /> },
-  { mode: 'light', label: 'Светлая', icon: <Sun /> },
-  { mode: 'dark', label: 'Тёмная', icon: <Moon /> },
+  { mode: 'system', label: t('sidebar.sidebarHeader.themeSystem'), icon: <Monitor /> },
+  { mode: 'light', label: t('sidebar.sidebarHeader.themeLight'), icon: <Sun /> },
+  { mode: 'dark', label: t('sidebar.sidebarHeader.themeDark'), icon: <Moon /> },
 ] as const;
 
 export interface ISidebarHistory {
@@ -63,7 +64,7 @@ const SidebarHeader = ({
     {
       kind: TW_MENU_KIND.submenu,
       id: 'theme',
-      label: 'Тема',
+      label: t('sidebar.sidebarHeader.theme'),
       icon: <Monitor />,
       items: THEME_OPTIONS.map((option) => ({
         kind: TW_MENU_KIND.radio,
@@ -77,14 +78,14 @@ const SidebarHeader = ({
     {
       kind: TW_MENU_KIND.action,
       id: 'shortcuts',
-      label: 'Сочетания клавиш',
+      label: t('sidebar.sidebarHeader.shortcuts'),
       icon: <Keyboard />,
       onSelect: () => setShortcutsOpen(true),
     },
     {
       kind: TW_MENU_KIND.action,
       id: 'collapse',
-      label: 'Свернуть панель',
+      label: t('sidebar.sidebarHeader.collapse'),
       icon: <PanelLeftClose />,
       shortcut: '⌘B',
       onSelect: onCollapse,
@@ -97,8 +98,8 @@ const SidebarHeader = ({
         <button
           type="button"
           className="tw-icon-button"
-          aria-label="Скрыть панель"
-          title="Скрыть панель · ⌘B"
+          aria-label={t('sidebar.sidebarHeader.hide')}
+          title={t('sidebar.sidebarHeader.hideHint')}
           onClick={onCollapse}
         >
           <PanelLeftClose />
@@ -106,8 +107,8 @@ const SidebarHeader = ({
         <button
           type="button"
           className="tw-icon-button"
-          aria-label="Назад"
-          title="Назад"
+          aria-label={t('sidebar.sidebarHeader.back')}
+          title={t('sidebar.sidebarHeader.back')}
           disabled={!history.canBack}
           onClick={history.onBack}
         >
@@ -116,8 +117,8 @@ const SidebarHeader = ({
         <button
           type="button"
           className="tw-icon-button"
-          aria-label="Вперёд"
-          title="Вперёд"
+          aria-label={t('sidebar.sidebarHeader.forward')}
+          title={t('sidebar.sidebarHeader.forward')}
           disabled={!history.canForward}
           onClick={history.onForward}
         >
@@ -129,7 +130,7 @@ const SidebarHeader = ({
           items={appMenu}
           menuLabel={appConfig().productName}
           className="tw-shead-brand"
-          aria-label={`Меню ${appConfig().productName}`}
+          aria-label={t('sidebar.sidebarHeader.appMenu', { product: appConfig().productName })}
         >
           <HlMark className="tw-mark" />
           <span className="tw-brand-name">{appConfig().productName}</span>
@@ -139,8 +140,8 @@ const SidebarHeader = ({
         <button
           type="button"
           className="tw-icon-button"
-          aria-label="Поиск и команды"
-          title="Поиск и команды · ⌘K"
+          aria-label={t('sidebar.sidebarHeader.search')}
+          title={t('sidebar.sidebarHeader.searchHint')}
           onClick={onOpenPalette}
         >
           <Search />
@@ -149,7 +150,7 @@ const SidebarHeader = ({
       </div>
       <button type="button" className="tw-shead-search" onClick={onOpenSearch} aria-haspopup="dialog">
         <Search aria-hidden="true" />
-        <span>Поиск по разговорам…</span>
+        <span>{t('sidebar.sidebarHeader.searchConversations')}</span>
       </button>
       <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     </div>

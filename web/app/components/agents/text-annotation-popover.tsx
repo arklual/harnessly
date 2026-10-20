@@ -5,6 +5,7 @@ import { POPOVER_ATTRIBUTE } from '@/hooks/use-text-selection-annotation';
 import { placePopover, type IPopoverPlacement } from '@/lib/hl-popover-placement';
 import type { ISelectionTarget } from '@/lib/hl-selection-target';
 import { INTENT_LABELS, TEXT_INTENTS, type TTextIntent } from '@/lib/hl-text-annotation';
+import { t } from '@/lib/i18n';
 
 const INTENT_ICONS: Record<TTextIntent, typeof Plus> = { ask: CircleHelp, add: Plus, fix: Pencil };
 
@@ -61,7 +62,7 @@ const TextAnnotationPopover = ({
       {...{ [POPOVER_ATTRIBUTE]: '' }}
       className="tw-textsel"
       role="dialog"
-      aria-label="Аннотация к фрагменту"
+      aria-label={t('agents.textAnnotationPopover.label')}
       data-side={placement?.side}
       data-compact={compact || undefined}
       style={{
@@ -70,7 +71,7 @@ const TextAnnotationPopover = ({
         visibility: placement ? 'visible' : 'hidden',
       }}
     >
-      <div className="tw-textsel-actions" role="group" aria-label="Что сделать с фрагментом">
+      <div className="tw-textsel-actions" role="group" aria-label={t('agents.textAnnotationPopover.actions')}>
         {TEXT_INTENTS.map((intent, index) => {
           const Icon = INTENT_ICONS[intent];
           return (
@@ -93,8 +94,8 @@ const TextAnnotationPopover = ({
           type="button"
           className="tw-textsel-action"
           data-icon-only
-          title="В side chat"
-          aria-label="В side chat"
+          title={t('agents.textAnnotationPopover.sideChat')}
+          aria-label={t('agents.textAnnotationPopover.sideChat')}
           onMouseDown={(event) => event.preventDefault()}
           onClick={onSideChat}
         >

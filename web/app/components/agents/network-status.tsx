@@ -1,19 +1,20 @@
 import { Loader2, WifiLow } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { selectNetworkQuality, useNetworkHealthStore } from '@/lib/network-health';
+import { t } from '@/lib/i18n';
 
 const COPY = {
   machine: {
-    label: 'Машина отвечает медленно',
-    hint: 'Сеть в порядке: медленно отвечает машина, на которой работают агенты, — данные с неё обновляются с задержкой',
+    label: t('agents.networkStatus.machineLabel'),
+    hint: t('agents.networkStatus.machineHint'),
   },
   slow: {
-    label: 'Медленная сеть',
-    hint: 'Ответы сервера идут дольше обычного — данные обновляются с задержкой',
+    label: t('agents.networkStatus.slowLabel'),
+    hint: t('agents.networkStatus.slowHint'),
   },
   reconnecting: {
-    label: 'Переподключаемся…',
-    hint: 'Связь с сервером прервалась — восстанавливаем, данные догрузятся сами',
+    label: t('agents.networkStatus.reconnectingLabel'),
+    hint: t('agents.networkStatus.reconnectingHint'),
   },
 } as const;
 

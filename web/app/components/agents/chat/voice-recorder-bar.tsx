@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { ArrowUp, Check, X } from 'lucide-react';
 import { VOICE_PHASE, type IVoiceComposer } from '@/hooks/use-voice-composer';
 import { WAVE_BAR_STEP, pushWaveLevel, waveBarCount, waveBarHeight } from '@/lib/voice-wave';
+import { t } from '@/lib/i18n';
 
 const WAVE_TICK_MS = 70;
 const WAVE_TICK_REDUCED_MS = 250;
@@ -135,13 +136,13 @@ const useElapsed = (running: boolean) => {
 
 interface IVoiceRecorderBarProps {
   dictation: IVoiceComposer;
-  /** «Отправлять автоматически» is on: «готово» sends, so it shows the send arrow. */
+  /** «Send automatically» is on: «Done» sends, so it shows the send arrow. */
   sendsOnFinish?: boolean;
 }
 
 /**
- * Recording in the composer, the way Claude shows it (TCK-2433): the buttons row turns into «отмена», a live
- * waveform with a timer, and «готово». The recognized text shows in the field as it is heard (VoiceLiveDraft) and lands there for good on «готово».
+ * Recording in the composer, the way Claude shows it (TCK-2433): the buttons row turns into «Cancel», a live
+ * waveform with a timer, and «Done». The recognized text shows in the field as it is heard (VoiceLiveDraft) and lands there for good on «Done».
  */
 const VoiceRecorderBar = ({ dictation, sendsOnFinish = false }: IVoiceRecorderBarProps) => {
   const { voice, phase, finish, cancel } = dictation;
@@ -155,21 +156,26 @@ const VoiceRecorderBar = ({ dictation, sendsOnFinish = false }: IVoiceRecorderBa
 
   const preparing = downloading && percent >= 100;
   const status = askingPermission
-    ? 'Разрешите доступ к микрофону'
+    ? t('chat.voiceRecorderBar.allowMic')
     : phase === VOICE_PHASE.transcribing
       ? downloading
-        ? 'Готовим распознавание…'
-        : 'Распознаём…'
+        ? t('chat.voiceRecorderBar.preparingRecognition')
+        : t('chat.voiceRecorderBar.recognizing')
       : null;
 
   return (
-    <div className="tw-voice-bar" role="group" aria-label="Запись голоса" data-phase={phase ?? undefined}>
+    <div
+      className="tw-voice-bar"
+      role="group"
+      aria-label={t('chat.voiceRecorderBar.voiceRecording')}
+      data-phase={phase ?? undefined}
+    >
       <button
         type="button"
         className="tw-cbtn"
         onClick={cancel}
-        aria-label="Отменить запись"
-        title="Отменить запись"
+        aria-label={t('chat.voiceRecorderBar.cancel')}
+        title={t('chat.voiceRecorderBar.cancel')}
       >
         <X aria-hidden="true" />
       </button>
@@ -187,15 +193,20 @@ const VoiceRecorderBar = ({ dictation, sendsOnFinish = false }: IVoiceRecorderBa
             <canvas className="tw-voice-wave" aria-hidden="true" ref={canvasRef} />
             {recording && !voice.recognitionReady && (
               <span className="tw-voice-prep" aria-live="polite">
-                готовлю распознавание
+                {t('chat.voiceRecorderBar.preparingShort')}
               </span>
             )}
             {downloading && (
-              <span className="tw-voice-model" title="Модель распознавания загружается в браузер один раз">
-                {preparing ? 'модель готовится' : `модель ${percent}%`}
+              <span className="tw-voice-model" title={t('chat.voiceRecorderBar.modelHint')}>
+                {preparing
+                  ? t('chat.voiceRecorderBar.modelPreparing')
+                  : t('chat.voiceRecorderBar.modelProgress', { percent })}
               </span>
             )}
-            <span className="tw-voice-time" aria-label={`Идёт запись, ${formatElapsed(elapsed)}`}>
+            <span
+              className="tw-voice-time"
+              aria-label={t('chat.voiceRecorderBar.recordingFor', { elapsed: formatElapsed(elapsed) })}
+            >
               <span className="tw-voice-dot" aria-hidden="true" />
               {formatElapsed(elapsed)}
             </span>
@@ -207,8 +218,8 @@ const VoiceRecorderBar = ({ dictation, sendsOnFinish = false }: IVoiceRecorderBa
         className="tw-cbtn tw-cbtn-primary"
         onClick={finish}
         disabled={phase === VOICE_PHASE.transcribing}
-        aria-label={sendsOnFinish ? 'Готово — отправить' : 'Готово'}
-        title={sendsOnFinish ? 'Готово — распознать и отправить' : 'Готово'}
+        aria-label={sendsOnFinish ? t('chat.voiceRecorderBar.doneSend') : t('chat.voiceRecorderBar.done')}
+        title={sendsOnFinish ? t('chat.voiceRecorderBar.doneRecognizeSend') : t('chat.voiceRecorderBar.done')}
       >
         {sendsOnFinish ? <ArrowUp aria-hidden="true" /> : <Check aria-hidden="true" />}
       </button>
@@ -226,7 +237,7 @@ interface IVoiceLiveDraftProps {
 
 /**
  * The words being dictated, written into the field as they come (TCK-2899), the way ChatGPT and Claude do it: the
- * field shows its text and the draft after it, muted until «готово» makes it real text.
+ * field shows its text and the draft after it, muted until «Done» makes it real text.
  */
 export const VoiceLiveDraft = ({ value, preview, className }: IVoiceLiveDraftProps) => {
   const ref = useRef<HTMLDivElement>(null);

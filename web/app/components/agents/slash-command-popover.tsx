@@ -14,6 +14,7 @@ import type { ICommandItem } from '@/lib/hl-command-catalog/types';
 import { executionBadge } from '@/lib/hl-command-filter';
 import { PROVIDER_TITLES } from '@/lib/hl-launch-options';
 import type { TAgentProvider } from '@/types/hl-launch';
+import { t } from '@/lib/i18n';
 
 const SOURCE_TONE = {
   quick: CHIP_TONE.accent,
@@ -67,10 +68,12 @@ const SlashCommandPopover = ({ slash, provider, welcome = false }: ISlashCommand
   if (!slash.open) return null;
   const skills = query?.kind === 'list' && query.trigger === '$';
   const total = catalog.catalog?.items.filter((item) => item.trigger === (skills ? '$' : '/')).length ?? null;
-  const title = skills ? `Навыки ${PROVIDER_TITLES[provider]}` : `Команды ${PROVIDER_TITLES[provider]}`;
+  const title = skills
+    ? t('agents.slashCommandPopover.skills', { provider: PROVIDER_TITLES[provider] })
+    : t('agents.slashCommandPopover.commands', { provider: PROVIDER_TITLES[provider] });
   const empty = welcome
-    ? 'Такой команды нет или её можно выполнить только в запущенном диалоге. Enter отправит текст как есть.'
-    : 'Нет такой команды. Enter отправит текст как есть.';
+    ? t('agents.slashCommandPopover.emptyWelcome')
+    : t('agents.slashCommandPopover.empty');
 
   return (
     <div className="tw-slash-popover" onMouseDown={(event) => event.preventDefault()}>
@@ -80,14 +83,14 @@ const SlashCommandPopover = ({ slash, provider, welcome = false }: ISlashCommand
           {total !== null && <span className="tw-slash-count"> · {total}</span>}
         </span>
         <span className="tw-slash-keys" aria-hidden="true">
-          <TwKbd>Tab</TwKbd> дописать
+          <TwKbd>Tab</TwKbd> {t('agents.slashCommandPopover.complete')}
         </span>
         {!skills && !welcome && (
           <TwSwitch
             className="tw-slash-all"
             checked={slash.showHidden}
             onCheckedChange={slash.setShowHidden}
-            label="Все команды"
+            label={t('agents.slashCommandPopover.all')}
           />
         )}
       </div>
@@ -95,7 +98,7 @@ const SlashCommandPopover = ({ slash, provider, welcome = false }: ISlashCommand
         <div className="tw-slash-error" role="alert">
           <span>{catalog.error}</span>
           <TwButton size={BUTTON_SIZE.sm} variant={BUTTON_VARIANT.secondary} onClick={catalog.retry}>
-            Повторить
+            {t('agents.slashCommandPopover.retry')}
           </TwButton>
         </div>
       ) : (
@@ -108,7 +111,7 @@ const SlashCommandPopover = ({ slash, provider, welcome = false }: ISlashCommand
           onActiveValueChange={slash.setActiveValue}
           focusable={false}
           emptyText={empty}
-          loadingText="Загружаем команды машины…"
+          loadingText={t('agents.slashCommandPopover.loading')}
           className="tw-slash-list"
           onChange={(value) => {
             const item = slash.itemByValue(value);
@@ -118,11 +121,11 @@ const SlashCommandPopover = ({ slash, provider, welcome = false }: ISlashCommand
       )}
       {ranked && (ranked.more > 0 || (ranked.hiddenMatches > 0 && !slash.showHidden)) && (
         <p className="tw-slash-foot">
-          {ranked.more > 0 && `ещё ${ranked.more} — уточните запрос`}
+          {ranked.more > 0 && t('agents.slashCommandPopover.more', { count: ranked.more })}
           {ranked.more > 0 && ranked.hiddenMatches > 0 && !slash.showHidden && ' · '}
           {ranked.hiddenMatches > 0 &&
             !slash.showHidden &&
-            `${ranked.hiddenMatches} только для терминала — в «Все команды»`}
+            t('agents.slashCommandPopover.hidden', { count: ranked.hiddenMatches })}
         </p>
       )}
       {catalog.catalog?.warnings.map((warning) => (

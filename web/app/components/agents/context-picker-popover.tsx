@@ -1,5 +1,6 @@
 import { TwKbd, TwListbox } from '@/components/agents/ui';
 import type { IUseContextPicker } from '@/hooks/use-context-picker';
+import { t } from '@/lib/i18n';
 
 interface IContextPickerPopoverProps {
   picker: IUseContextPicker;
@@ -17,10 +18,11 @@ const ContextPickerPopover = ({ picker }: IContextPickerPopoverProps) => {
       <div className="tw-at-sheet">
         <div className="tw-at-head">
           <span className="tw-at-title" id={`${picker.listId}-title`}>
-            Контекст
+            {t('agents.contextPickerPopover.title')}
           </span>
           <span className="tw-at-keys" aria-hidden="true">
-            <TwKbd>↑↓</TwKbd> выбрать · <TwKbd>Enter</TwKbd> · <TwKbd>Esc</TwKbd>
+            <TwKbd>↑↓</TwKbd> {t('agents.contextPickerPopover.pick')} · <TwKbd>Enter</TwKbd> ·{' '}
+            <TwKbd>Esc</TwKbd>
           </span>
         </div>
         <TwListbox
@@ -31,8 +33,8 @@ const ContextPickerPopover = ({ picker }: IContextPickerPopoverProps) => {
           activeValue={picker.activeValue}
           onActiveValueChange={picker.setActiveValue}
           focusable={false}
-          emptyText="Ничего не нашлось"
-          loadingText="Ищем…"
+          emptyText={t('agents.contextPickerPopover.empty')}
+          loadingText={t('agents.contextPickerPopover.loading')}
           className="tw-at-list"
           onChange={(value) => picker.pick(value)}
         />

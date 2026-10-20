@@ -10,6 +10,7 @@ import { taskKeyOf } from '@/lib/hl-task';
 import { paneDocTargetOf } from '@/lib/hl-doc-path';
 import type { IViewableFile } from '@/lib/hl-artifacts';
 import type { ITab } from '@/types/terminal';
+import { t } from '@/lib/i18n';
 
 const OUTPUTS_SHOWN = 6;
 const SOURCES_SHOWN = 4;
@@ -131,9 +132,9 @@ const SummaryContent = ({ mode, tab, chatId, onDone, onViewFile }: ISummaryConte
 
   return (
     <div className="tw-rpane-summary">
-      <Section title="Результаты">
+      <Section title={t('pane.paneSummary.results')}>
         {outputs.length === 0 ? (
-          <p className="tw-rpane-summary-empty">Документы и файлы появятся по ходу работы</p>
+          <p className="tw-rpane-summary-empty">{t('pane.paneSummary.resultsEmpty')}</p>
         ) : (
           <ul>
             {outputs.slice(0, OUTPUTS_SHOWN).map((item) => (
@@ -152,33 +153,35 @@ const SummaryContent = ({ mode, tab, chatId, onDone, onViewFile }: ISummaryConte
           <ul>
             <Row
               icon={<Link2 />}
-              label={`Ещё ${outputs.length - OUTPUTS_SHOWN}`}
+              label={t('pane.paneSummary.more', { n: outputs.length - OUTPUTS_SHOWN })}
               onOpen={() => go(made.length > documents.length ? 'files' : 'artifacts')}
             />
           </ul>
         )}
       </Section>
       <Section
-        title="Боковые чаты"
-        action={{ label: 'Новый боковой чат', icon: Plus, onClick: () => go('side-chat') }}
+        title={t('pane.paneSummary.sideChats')}
+        action={{ label: t('pane.paneSummary.newSideChat'), icon: Plus, onClick: () => go('side-chat') }}
       >
         {sideChats.length === 0 ? (
-          <p className="tw-rpane-summary-empty">Вопрос в сторону, не сбивая агента</p>
+          <p className="tw-rpane-summary-empty">{t('pane.paneSummary.sideChatsEmpty')}</p>
         ) : (
           <ul>
             {sideChats.map((paneTab) => (
               <Row
                 key={paneTab.id}
                 icon={<MessageCircle />}
-                label={paneTab.title ?? 'Боковой чат'}
+                label={paneTab.title ?? t('pane.paneSummary.sideChat')}
                 onOpen={() => go('side-chat', paneTab.target, paneTab.title)}
               />
             ))}
           </ul>
         )}
       </Section>
-      <Section title="Источники">
-        {sources.length === 0 && <p className="tw-rpane-summary-empty">Ссылок пока нет</p>}
+      <Section title={t('pane.paneSummary.sources')}>
+        {sources.length === 0 && (
+          <p className="tw-rpane-summary-empty">{t('pane.paneSummary.sourcesEmpty')}</p>
+        )}
         <ul>
           {sources.slice(0, SOURCES_SHOWN).map((link) => {
             const label = link.label ?? presentLink(link.url).label;
@@ -198,7 +201,7 @@ const SummaryContent = ({ mode, tab, chatId, onDone, onViewFile }: ISummaryConte
             );
           })}
           {sources.length > 0 && (
-            <Row icon={<Link2 />} label="Все источники" onOpen={() => go('artifacts')} />
+            <Row icon={<Link2 />} label={t('pane.paneSummary.allSources')} onOpen={() => go('artifacts')} />
           )}
         </ul>
       </Section>
@@ -223,7 +226,7 @@ const PaneSummary = ({ open, onClose, anchorRef, ...conversation }: IPaneSummary
         onClose={onClose}
         anchorRef={anchorRef}
         align={LAYER_ALIGN.end}
-        aria-label="Сводка разговора"
+        aria-label={t('pane.paneSummary.summary')}
         className="tw-rpane-summary-popover"
       >
         {open && (

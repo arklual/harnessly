@@ -8,7 +8,7 @@ import { composeSidebar, machineIdsFromFleetErrors, type ISidebarMachine } from 
 import useConversationStatuses from '@/components/agents/sidebar/use-conversation-statuses';
 import useKnownConversations from '@/components/agents/sidebar/use-known-conversations';
 
-/** Chats fetched one by one per page view at most; the rest wait for «Показать ещё» or a scroll of the pages. */
+/** Chats fetched one by one per page view at most; the rest wait for «Show more» or a scroll of the pages. */
 const MAX_CHAT_LOOKUPS = 30;
 
 interface IUseSidebarModelInput {

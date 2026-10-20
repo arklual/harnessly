@@ -1,5 +1,6 @@
 import { ChartColumnBig, Palette, TrendingUp } from 'lucide-react';
 import { cx } from '@/components/agents/ui';
+import { t } from '@/lib/i18n';
 
 interface ICentreNavProps {
   statsOpen?: boolean;
@@ -12,7 +13,7 @@ interface ICentreNavProps {
   onOpenDesign?: () => void;
 }
 
-/** The views of the centre column the left menu leads to, under «Новый диалог». */
+/** The views of the centre column the left menu leads to, under «New conversation». */
 const CentreNav = ({
   statsOpen = false,
   onOpenStats,
@@ -33,7 +34,7 @@ const CentreNav = ({
         <span className="tw-srow-lead">
           <ChartColumnBig aria-hidden="true" />
         </span>
-        <span className="tw-row-title">Статистика</span>
+        <span className="tw-row-title">{t('sidebar.centreNav.stats')}</span>
       </button>
     )}
     {onOpenEfficiency && (
@@ -46,13 +47,13 @@ const CentreNav = ({
         <span className="tw-srow-lead">
           <TrendingUp aria-hidden="true" />
         </span>
-        <span className="tw-row-title">Эффективность</span>
+        <span className="tw-row-title">{t('sidebar.centreNav.efficiency')}</span>
         {efficiencyAlert && (
           <span
             className="size-2 flex-none rounded-full bg-(--t-status-danger)"
             role="img"
-            aria-label="Есть тревога для вас"
-            title="Тревога в прогонах для вас"
+            aria-label={t('sidebar.centreNav.alert')}
+            title={t('sidebar.centreNav.alertTitle')}
           />
         )}
       </button>

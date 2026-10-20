@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { useCallback, useEffect, useState } from 'react';
 import {
   DiskFailure,
@@ -31,7 +32,7 @@ const keyOf = (location: IDiskLocation | null): string =>
   location ? `${location.root}:${location.path}` : '';
 
 const failureOf = (error: unknown): DiskFailure =>
-  error instanceof DiskFailure ? error : new DiskFailure('Не удалось загрузить список.', true);
+  error instanceof DiskFailure ? error : new DiskFailure(t('inspector.useDiskListing.failed'), true);
 
 /** The roots at the top, otherwise one folder with its pages; a state of another folder is never shown for this one. */
 const useDiskListing = (location: IDiskLocation | null) => {

@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils';
+import { t } from '@/lib/i18n';
 
 interface IColumnResizerProps {
   side: 'left' | 'right';
@@ -41,12 +42,12 @@ const ColumnResizer = ({ side, width, min, max, defaultWidth, cssVar, onCommit }
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label={side === 'left' ? 'Ширина списка диалогов' : 'Ширина правой панели'}
+      aria-label={side === 'left' ? t('agents.columnResizer.listWidth') : t('agents.columnResizer.paneWidth')}
       aria-valuenow={width}
       aria-valuemin={min}
       aria-valuemax={typeof max === 'number' ? max : undefined}
       tabIndex={0}
-      title="Потяни, чтобы изменить ширину. Двойной клик — по умолчанию"
+      title={t('agents.columnResizer.hint')}
       className={cn('tw-resizer', `tw-resizer-${side}`)}
       onPointerDown={(event) => {
         event.preventDefault();

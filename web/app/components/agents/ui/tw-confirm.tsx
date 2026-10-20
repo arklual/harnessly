@@ -10,6 +10,7 @@ import { createPortal } from 'react-dom';
 import { cx, focusElement, focusFirst, STOP_REACT_BUBBLING, trapTab } from './dom';
 import { BUTTON_VARIANT, TwButton } from './tw-button';
 import { useDismissable, type TDismissReason } from './use-dismissable';
+import { t } from '@/lib/i18n';
 
 export const DIALOG_SIZE = {
   sm: 'sm',
@@ -157,14 +158,14 @@ export interface ITwConfirmProps {
 
 /**
  * Confirmation before an action (role="alertdialog"). A dangerous action starts with focus on
- * "Отмена", so a reflexive Enter never deletes anything.
+ * "Cancel", so a reflexive Enter never deletes anything.
  */
 export const TwConfirm = ({
   open,
   title,
   description,
   confirmLabel,
-  cancelLabel = 'Отмена',
+  cancelLabel = t('ui.twConfirm.cancel'),
   tone = CONFIRM_TONE.default,
   pending = false,
   error = null,

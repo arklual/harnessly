@@ -33,6 +33,7 @@ import {
   type INoticeDetail,
   type TNoticeGroup,
 } from '@/lib/hl-notices';
+import { t } from '@/lib/i18n';
 
 const READ_KEY = 'hl:notices-read';
 const GROUP_ORDER: readonly TNoticeGroup[] = [
@@ -43,9 +44,9 @@ const GROUP_ORDER: readonly TNoticeGroup[] = [
 const VIEW = { list: 'list', push: 'push' } as const;
 
 const EMPTY_TEXT: Record<TNoticeGroup, string> = {
-  waiting: 'Агент остановился и ждёт твоего решения',
-  finished: 'Закончил ход',
-  failed: 'Ход закончился ошибкой',
+  waiting: t('sidebar.notificationCenter.emptyWaiting'),
+  finished: t('sidebar.notificationCenter.emptyFinished'),
+  failed: t('sidebar.notificationCenter.emptyFailed'),
 };
 
 /** Read marks of this device for turns the runtime cannot dismiss (a failure already idle): ref → time of the turn read. */
@@ -111,14 +112,16 @@ const NoticeItem = ({ notice, now, showMachine, onOpen, onRead, mainRef }: INoti
         className="tw-notice-main"
         data-notice-item
         onClick={() => onOpen(notice)}
-        aria-label={[title, STATUS_LABEL[status], unread && 'не прочитано'].filter(Boolean).join(', ')}
+        aria-label={[title, STATUS_LABEL[status], unread && t('sidebar.notificationCenter.unread')]
+          .filter(Boolean)
+          .join(', ')}
       >
         <RowLead provider={conversation.provider} status={status} label={undefined} />
         <span className="tw-notice-body">
           <span className="tw-notice-top">
             <span className="tw-notice-title">{title}</span>
             {machine && (
-              <span className="tw-srow-machine" title={`Машина ${machine}`}>
+              <span className="tw-srow-machine" title={t('sidebar.notificationCenter.machine', { machine })}>
                 {machineTag(machine)}
               </span>
             )}
@@ -133,15 +136,15 @@ const NoticeItem = ({ notice, now, showMachine, onOpen, onRead, mainRef }: INoti
       <span className="tw-notice-actions">
         {group === NOTICE_GROUP.waiting && (
           <TwButton size={BUTTON_SIZE.sm} variant={BUTTON_VARIANT.primary} onClick={() => onOpen(notice)}>
-            Ответить
+            {t('sidebar.notificationCenter.reply')}
           </TwButton>
         )}
         {group !== NOTICE_GROUP.waiting && unread && (
           <button
             type="button"
             className="tw-icon-button tw-notice-read"
-            aria-label={`Прочитано: ${title}`}
-            title="Отметить прочитанным"
+            aria-label={t('sidebar.notificationCenter.readLabel', { title })}
+            title={t('sidebar.notificationCenter.markRead')}
             onClick={() => onRead(notice)}
           >
             <Check />
@@ -171,7 +174,7 @@ interface INotificationCenterProps {
 }
 
 /**
- * The bell: one place for what agents want from the person. The count is only «Ждут тебя»; the list also keeps
+ * The bell: one place for what agents want from the person. The count is only «Waiting for you»; the list also keeps
  * finished and failed turns, unread first. Opening an item opens the conversation and marks it read.
  */
 const NotificationCenter = ({ conversations }: INotificationCenterProps) => {
@@ -223,7 +226,7 @@ const NotificationCenter = ({ conversations }: INotificationCenterProps) => {
     setReadMarks(marks);
     saveReadMarks(marks);
     if (away.length)
-      toast.error(`Не удалось отметить на машине ${[...new Set(away)].join(', ')}: она сейчас не отвечает`);
+      toast.error(t('sidebar.notificationCenter.markFailed', { machines: [...new Set(away)].join(', ') }));
   };
 
   const openNotice = (notice: INotice) => {
@@ -250,9 +253,15 @@ const NotificationCenter = ({ conversations }: INotificationCenterProps) => {
           waiting > 0 && 'tw-shead-bell-waiting',
         )}
         aria-label={
-          waiting ? `Уведомления: ждут тебя ${waiting}` : `Уведомления. ${PUSH_STATE_LABEL[pushState]}`
+          waiting
+            ? t('sidebar.notificationCenter.triggerWaiting', { count: waiting })
+            : t('sidebar.notificationCenter.triggerIdle', { push: PUSH_STATE_LABEL[pushState] })
         }
-        title={waiting ? `Ждут тебя: ${waiting}` : 'Уведомления'}
+        title={
+          waiting
+            ? t('sidebar.notificationCenter.waitingTitle', { count: waiting })
+            : t('sidebar.notificationCenter.title')
+        }
         {...twPopoverTriggerProps(open, popoverId)}
         onClick={() => (open ? close() : setOpen(true))}
       >
@@ -265,7 +274,7 @@ const NotificationCenter = ({ conversations }: INotificationCenterProps) => {
         onClose={close}
         anchorRef={triggerRef}
         align={LAYER_ALIGN.end}
-        aria-label="Уведомления"
+        aria-label={t('sidebar.notificationCenter.title')}
         className="tw-notices"
         initialFocusRef={view === VIEW.list && first ? firstItemRef : undefined}
       >
@@ -273,7 +282,7 @@ const NotificationCenter = ({ conversations }: INotificationCenterProps) => {
         {view === VIEW.list && (
           <div className="tw-notices-view" onKeyDown={walkItems}>
             <header className="tw-notices-head">
-              <strong>Уведомления</strong>
+              <strong>{t('sidebar.notificationCenter.title')}</strong>
               <span className="tw-notices-spacer" />
               <button
                 type="button"
@@ -281,13 +290,13 @@ const NotificationCenter = ({ conversations }: INotificationCenterProps) => {
                 disabled={!unreadRest.length}
                 onClick={() => markRead(unreadRest)}
               >
-                <CheckCheck aria-hidden="true" /> Прочитать все
+                <CheckCheck aria-hidden="true" /> {t('sidebar.notificationCenter.readAll')}
               </button>
               <button
                 type="button"
                 className="tw-icon-button tw-notices-settings"
-                aria-label={`Push на этом устройстве: ${PUSH_STATE_LABEL[pushState]}`}
-                title="Push на этом устройстве"
+                aria-label={t('sidebar.notificationCenter.pushLabel', { state: PUSH_STATE_LABEL[pushState] })}
+                title={t('sidebar.notificationCenter.pushTitle')}
                 onClick={() => setView(VIEW.push)}
               >
                 <Settings2 />
@@ -299,8 +308,8 @@ const NotificationCenter = ({ conversations }: INotificationCenterProps) => {
                 <span className="tw-notices-empty-icon">
                   <Bell aria-hidden="true" />
                 </span>
-                <strong>Тишина</strong>
-                <p>Здесь появятся вопросы агентов, законченные задачи и ошибки</p>
+                <strong>{t('sidebar.notificationCenter.quiet')}</strong>
+                <p>{t('sidebar.notificationCenter.emptyList')}</p>
               </div>
             )}
             {total > 0 && (

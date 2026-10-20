@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { memo, useState, type MouseEvent } from 'react';
 import dayjs from 'dayjs';
 import { FileText, Film, Globe2, ImageIcon, FileType2, PanelRight } from 'lucide-react';
@@ -5,10 +6,10 @@ import { filePreviewUrl } from '@/components/agents/inspector/file-viewer';
 import type { IViewableFile } from '@/lib/hl-artifacts';
 
 const ORIGIN_LABEL: Record<IViewableFile['origin'], string> = {
-  created: 'создан',
-  edited: 'изменён',
-  viewed: 'открыт',
-  mentioned: 'из команды',
+  created: t('inspector.filesTab.originCreated'),
+  edited: t('inspector.filesTab.originEdited'),
+  viewed: t('inspector.filesTab.originViewed'),
+  mentioned: t('inspector.filesTab.originMentioned'),
 };
 const KIND_ICON = {
   image: ImageIcon,
@@ -19,12 +20,12 @@ const KIND_ICON = {
   text: FileText,
 };
 const KIND_LABEL = {
-  image: 'картинка',
-  video: 'видео',
+  image: t('inspector.filesTab.kindImage'),
+  video: t('inspector.filesTab.kindVideo'),
   markdown: 'md',
   html: 'html',
   pdf: 'pdf',
-  text: 'текст',
+  text: t('inspector.filesTab.kindText'),
 };
 
 const Thumb = ({ file }: { file: IViewableFile }) => {
@@ -74,7 +75,7 @@ const FilesTab = ({ files, onOpen, onOpenInPane }: IFilesTabProps) => {
             <button
               type="button"
               className="tw-file-card"
-              title={`${file.path} · ${dayjs(file.timestamp).format('HH:mm')}${onOpenInPane ? '\nСредняя кнопка — открыть вкладкой' : ''}`}
+              title={`${file.path} · ${dayjs(file.timestamp).format('HH:mm')}${onOpenInPane ? `\n${t('inspector.filesTab.middleClickHint')}` : ''}`}
               onClick={(event) => click(event, file)}
               onAuxClick={(event) => auxClick(event, file)}
               onMouseDown={press}
@@ -91,8 +92,8 @@ const FilesTab = ({ files, onOpen, onOpenInPane }: IFilesTabProps) => {
               <button
                 type="button"
                 className="tw-icon-button tw-file-pane"
-                aria-label={`Открыть вкладкой: ${name}`}
-                title="Открыть вкладкой · средняя кнопка"
+                aria-label={t('inspector.filesTab.openAsTabNamed', { name: name ?? '' })}
+                title={t('inspector.filesTab.openAsTabHint')}
                 onClick={() => onOpenInPane(file)}
               >
                 <PanelRight />

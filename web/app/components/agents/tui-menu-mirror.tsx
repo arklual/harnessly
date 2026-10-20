@@ -8,16 +8,17 @@ import type { IMirrorScreen, TMirrorKey } from '@/lib/hl-command-run';
 import { optionNumber, stripNumberPrefix } from '@/lib/permission-prompt';
 import { PROVIDER_TITLES } from '@/lib/hl-launch-options';
 import type { TAgentProvider } from '@/types/hl-launch';
+import { t } from '@/lib/i18n';
 
 const POLL_MS = 700;
 
 const PANEL_KEYS = [
-  { key: 'Up', label: '↑', name: 'Вверх' },
-  { key: 'Down', label: '↓', name: 'Вниз' },
-  { key: 'Left', label: '←', name: 'Влево' },
-  { key: 'Right', label: '→', name: 'Вправо' },
-  { key: 'Tab', label: 'Tab', name: 'Следующая вкладка' },
-  { key: 'Space', label: 'Пробел', name: 'Пробел' },
+  { key: 'Up', label: '↑', name: t('agents.tuiMenuMirror.up') },
+  { key: 'Down', label: '↓', name: t('agents.tuiMenuMirror.down') },
+  { key: 'Left', label: '←', name: t('agents.tuiMenuMirror.left') },
+  { key: 'Right', label: '→', name: t('agents.tuiMenuMirror.right') },
+  { key: 'Tab', label: 'Tab', name: t('agents.tuiMenuMirror.nextTab') },
+  { key: 'Space', label: t('agents.tuiMenuMirror.space'), name: t('agents.tuiMenuMirror.space') },
   { key: 'Enter', label: 'Enter', name: 'Enter' },
 ] as const satisfies readonly { key: TMirrorKey; label: string; name: string }[];
 
@@ -63,7 +64,8 @@ const TuiMenuMirror = ({ mirror, sessionName, provider, onClose, onOpenTerminal 
         setView(next);
         return;
       }
-      if (afterKey && afterKey !== 'Escape') toast.success(`${mirror.command}: готово`);
+      if (afterKey && afterKey !== 'Escape')
+        toast.success(t('agents.tuiMenuMirror.done', { command: mirror.command }));
       onClose();
     },
     [mirror.command, onClose],
@@ -94,12 +96,14 @@ const TuiMenuMirror = ({ mirror, sessionName, provider, onClose, onOpenTerminal 
       });
       const body = (await response.json().catch(() => null)) as (IMirrorScreen & { error?: string }) | null;
       if (!response.ok || !body) {
-        setError(body?.error ?? `Клавиша не дошла до ${title} (HTTP ${response.status})`);
+        setError(
+          body?.error ?? t('agents.tuiMenuMirror.keyFailed', { provider: title, status: response.status }),
+        );
         return;
       }
       apply(body, key);
     } catch {
-      setError('Машина не ответила — нажатие не отправлено');
+      setError(t('agents.tuiMenuMirror.noAnswer'));
     } finally {
       setSending(null);
     }
@@ -124,7 +128,15 @@ const TuiMenuMirror = ({ mirror, sessionName, provider, onClose, onOpenTerminal 
       ref={rootRef}
       className="tw-tui-mirror"
       role="group"
-      aria-label={`${title} открыл ${view.kind === 'menu' ? 'меню' : 'панель'}: ${heading}`}
+      aria-label={t(
+        view.kind === 'menu'
+          ? 'agents.tuiMenuMirror.openedMenuLabel'
+          : 'agents.tuiMenuMirror.openedPanelLabel',
+        {
+          provider: title,
+          heading,
+        },
+      )}
       data-kind={view.kind}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return;
@@ -135,7 +147,9 @@ const TuiMenuMirror = ({ mirror, sessionName, provider, onClose, onOpenTerminal 
     >
       <div className="tw-tui-mirror-head">
         <span className="tw-tui-mirror-eyebrow">
-          {view.kind === 'menu' ? `${title} открыл меню` : `${mirror.command} · снимок терминала`}
+          {view.kind === 'menu'
+            ? t('agents.tuiMenuMirror.openedMenu', { provider: title })
+            : t('agents.tuiMenuMirror.snapshot', { command: mirror.command })}
         </span>
         {view.kind === 'menu' && <span className="tw-tui-mirror-title">{heading}</span>}
       </div>
@@ -170,7 +184,7 @@ const TuiMenuMirror = ({ mirror, sessionName, provider, onClose, onOpenTerminal 
           <pre className="tw-tui-mirror-screen" aria-live="polite">
             {view.screen.screen}
           </pre>
-          <div className="tw-tui-mirror-keys" role="toolbar" aria-label="Клавиши панели">
+          <div className="tw-tui-mirror-keys" role="toolbar" aria-label={t('agents.tuiMenuMirror.keys')}>
             {PANEL_KEYS.map(({ key, label, name }, index) => (
               <TwButton
                 key={key}
@@ -199,10 +213,11 @@ const TuiMenuMirror = ({ mirror, sessionName, provider, onClose, onOpenTerminal 
           pending={sending === 'Escape'}
           onClick={() => void press('Escape')}
         >
-          {view.kind === 'menu' ? 'Отмена' : 'Закрыть'} <TwKbd>Esc</TwKbd>
+          {view.kind === 'menu' ? t('agents.tuiMenuMirror.cancel') : t('agents.tuiMenuMirror.close')}{' '}
+          <TwKbd>Esc</TwKbd>
         </TwButton>
         <TwButton size={BUTTON_SIZE.sm} variant={BUTTON_VARIANT.ghost} onClick={onOpenTerminal}>
-          Открыть терминал
+          {t('agents.tuiMenuMirror.openTerminal')}
         </TwButton>
       </div>
     </div>

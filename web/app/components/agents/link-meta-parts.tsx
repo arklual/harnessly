@@ -13,6 +13,7 @@ import {
 } from '@/lib/link-meta';
 import type { IPresentedLink } from '@/lib/presented-link';
 import { cn } from '@/lib/utils';
+import { t } from '@/lib/i18n';
 
 const initials = (name: string) =>
   name
@@ -76,7 +77,7 @@ export const MrState = ({ meta }: { meta: IMrMeta }) => {
   return (
     <span className={cn('tw-link-pill', `tw-mr-${meta.state}`)}>
       <Icon aria-hidden="true" />
-      {meta.draft && meta.state === 'opened' ? 'черновик' : MR_STATE_LABEL[meta.state]}
+      {meta.draft && meta.state === 'opened' ? t('agents.linkMetaParts.draft') : MR_STATE_LABEL[meta.state]}
     </span>
   );
 };
@@ -88,7 +89,7 @@ const PreviewBody = ({ href, meta, link }: { href: string; meta: TLinkMeta; link
       <span>
         {meta.kind === 'issue' && meta.key}
         {meta.kind === 'mr' && `${meta.project} !${meta.iid}`}
-        {meta.kind === 'artifact' && 'Артефакт Hl'}
+        {meta.kind === 'artifact' && t('agents.linkMetaParts.artifact')}
       </span>
     </div>
     <strong className="tw-link-card-title">{meta.title}</strong>
@@ -101,7 +102,9 @@ const PreviewBody = ({ href, meta, link }: { href: string; meta: TLinkMeta; link
           {meta.assignee.name}
         </span>
       )}
-      {meta.kind === 'issue' && !meta.assignee && <span className="tw-link-card-muted">без исполнителя</span>}
+      {meta.kind === 'issue' && !meta.assignee && (
+        <span className="tw-link-card-muted">{t('agents.linkMetaParts.unassigned')}</span>
+      )}
       {meta.kind === 'mr' && <MrState meta={meta} />}
       {meta.kind === 'artifact' && <span className="tw-link-card-muted">{link.detail}</span>}
     </div>

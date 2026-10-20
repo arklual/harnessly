@@ -62,7 +62,7 @@ export interface ITwBadgeProps extends HTMLAttributes<HTMLSpanElement> {
   icon?: ReactNode;
 }
 
-/** Static pill for statuses and sources ("встроенная", "плагин · имя"). */
+/** Static pill for statuses and sources ("built-in", "plugin · name"). */
 export const TwBadge = ({ tone = CHIP_TONE.neutral, icon, className, children, ...rest }: ITwBadgeProps) => (
   <span {...rest} data-tone={tone} className={cx('tw-ui-badge', className)}>
     {icon}

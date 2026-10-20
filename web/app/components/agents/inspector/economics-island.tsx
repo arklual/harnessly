@@ -1,3 +1,4 @@
+import { t, plural } from '@/lib/i18n';
 import { useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { BUTTON_SIZE, BUTTON_VARIANT, TwButton } from '@/components/agents/ui';
@@ -21,8 +22,8 @@ const PROVIDER_NAME: Record<string, string> = { claude: 'Claude', codex: 'Codex'
 
 const SOURCE_NAME: Record<string, string> = {
   codexbar: 'codexbar',
-  statusline: 'статус Claude Code',
-  'codex-jsonl': 'журнал Codex',
+  statusline: t('inspector.economicsIsland.sourceStatusline'),
+  'codex-jsonl': t('inspector.economicsIsland.sourceCodexLog'),
 };
 
 const economicsProvider = (tab: ITab | null): 'claude' | 'codex' | null => {
@@ -43,7 +44,7 @@ const Row = ({ label, value, sub }: { label: string; value: string; sub?: string
 );
 
 const Skeleton = () => (
-  <div className="tw-econ-skeleton" role="status" aria-label="Экономика считается">
+  <div className="tw-econ-skeleton" role="status" aria-label={t('inspector.economicsIsland.computing')}>
     <span className="tw-skeleton" />
     <span className="tw-skeleton" />
     <span className="tw-skeleton" />
@@ -54,26 +55,43 @@ const Usage = ({ data }: { data: IEconomicsData }) => {
   const { tokens, subagents, time, apiEquivalentUsd, unpricedModels, models } = data.conversation;
   if (!tokens) return null;
   const tokenLines = [
-    `вход ${formatExactTokens(tokens.input)} · выход ${formatExactTokens(tokens.output)}`,
-    tokens.reasoning ? `в т.ч. рассуждения ${formatExactTokens(tokens.reasoning)}` : null,
-    `кеш: чтение ${formatExactTokens(tokens.cacheRead)} · запись ${formatExactTokens(tokens.cacheWrite)}`,
+    t('inspector.economicsIsland.tokensInOut', {
+      input: formatExactTokens(tokens.input),
+      output: formatExactTokens(tokens.output),
+    }),
+    tokens.reasoning
+      ? t('inspector.economicsIsland.tokensReasoning', { reasoning: formatExactTokens(tokens.reasoning) })
+      : null,
+    t('inspector.economicsIsland.tokensCache', {
+      read: formatExactTokens(tokens.cacheRead),
+      write: formatExactTokens(tokens.cacheWrite),
+    }),
   ]
     .filter(Boolean)
     .join('\n');
-  let cost = 'нет данных';
+  let cost = t('inspector.economicsIsland.noData');
   if (apiEquivalentUsd)
-    cost = `≈ ${formatUsd(apiEquivalentUsd.value)} · ${apiEquivalentUsd.source === 'claude-code' ? 'по данным Claude Code' : 'по прайсу API'}`;
+    cost = `≈ ${formatUsd(apiEquivalentUsd.value)} · ${apiEquivalentUsd.source === 'claude-code' ? t('inspector.economicsIsland.byClaudeCode') : t('inspector.economicsIsland.byApiPrice')}`;
   else if (unpricedModels.length)
-    cost = `нет цены для ${unpricedModels.map((model) => prettyModelName(model)).join(', ')}`;
+    cost = t('inspector.economicsIsland.noPrice', {
+      models: unpricedModels.map((model) => prettyModelName(model)).join(', '),
+    });
   return (
     <div className="tw-econ-group">
-      <Row label="Токены" value={formatExactTokens(tokens.total)} sub={tokenLines} />
+      <Row
+        label={t('inspector.economicsIsland.tokens')}
+        value={formatExactTokens(tokens.total)}
+        sub={tokenLines}
+      />
       {subagents && subagents.count > 0 && (
-        <Row label={`Субагенты (${subagents.count})`} value={formatExactTokens(subagents.tokens.total)} />
+        <Row
+          label={t('inspector.economicsIsland.subagents', { count: subagents.count })}
+          value={formatExactTokens(subagents.tokens.total)}
+        />
       )}
       {models && models.length > 1 && (
         <Row
-          label="По моделям"
+          label={t('inspector.economicsIsland.byModel')}
           value=""
           sub={models
             .map((item) => `${prettyModelName(item.model)} ${formatShortTokens(item.tokens.total)}`)
@@ -82,13 +100,13 @@ const Usage = ({ data }: { data: IEconomicsData }) => {
       )}
       {time && (
         <Row
-          label="Время"
-          value={`активно ${formatMs(time.activeMs)}`}
-          sub={`всего ${formatMs(time.wallMs)} · ${time.turns} ${time.turns === 1 ? 'ход' : 'ходов'}`}
+          label={t('inspector.economicsIsland.time')}
+          value={t('inspector.economicsIsland.active', { duration: formatMs(time.activeMs) })}
+          sub={`${t('inspector.economicsIsland.total', { duration: formatMs(time.wallMs) })} · ${plural(time.turns, 'inspector.economicsIsland.turns')}`}
         />
       )}
-      <Row label="Эквивалент API" value={cost} />
-      <p className="tw-econ-note">Текущая сессия агента</p>
+      <Row label={t('inspector.economicsIsland.apiEquivalent')} value={cost} />
+      <p className="tw-econ-note">{t('inspector.economicsIsland.currentSession')}</p>
     </div>
   );
 };
@@ -98,8 +116,10 @@ const Limits = ({ limits, provider }: { limits: IProviderLimits | null; provider
   if (!limits || (!limits.fiveHour && !limits.sevenDay)) {
     return (
       <div className="tw-econ-group">
-        <p className="tw-econ-heading">Подписка {providerName}</p>
-        <p className="tw-econ-note">Нет данных о лимитах на этой машине</p>
+        <p className="tw-econ-heading">
+          {t('inspector.economicsIsland.subscription', { plan: providerName })}
+        </p>
+        <p className="tw-econ-note">{t('inspector.economicsIsland.noLimits')}</p>
       </div>
     );
   }
@@ -107,13 +127,25 @@ const Limits = ({ limits, provider }: { limits: IProviderLimits | null; provider
   const source = limits.fiveHour?.source ?? limits.sevenDay?.source ?? null;
   return (
     <div className="tw-econ-group">
-      <p className="tw-econ-heading">Подписка {limits.plan ?? providerName}</p>
-      <LimitWindowRow label="5 ч" window={limits.fiveHour} kind="five_hour" providerName={providerName} />
-      <LimitWindowRow label="7 д" window={limits.sevenDay} kind="seven_day" providerName={providerName} />
+      <p className="tw-econ-heading">
+        {t('inspector.economicsIsland.subscription', { plan: limits.plan ?? providerName })}
+      </p>
+      <LimitWindowRow
+        label={t('inspector.economicsIsland.window5h')}
+        window={limits.fiveHour}
+        kind="five_hour"
+        providerName={providerName}
+      />
+      <LimitWindowRow
+        label={t('inspector.economicsIsland.window7d')}
+        window={limits.sevenDay}
+        kind="seven_day"
+        providerName={providerName}
+      />
       {(limits.extra ?? []).map((item) => (
         <LimitWindowRow
           key={item.id}
-          label={`7 д · ${item.title}`}
+          label={`${t('inspector.economicsIsland.window7d')} · ${item.title}`}
           window={item}
           kind="seven_day"
           providerName={providerName}
@@ -151,12 +183,15 @@ const SwitchToSonnet = ({ sessionName }: { sessionName: string }) => {
       });
       const body = (await response.json().catch(() => null)) as { error?: string } | null;
       if (!response.ok) {
-        setState({ kind: 'error', text: body?.error ?? `Не удалось переключить (HTTP ${response.status})` });
+        setState({
+          kind: 'error',
+          text: body?.error ?? t('inspector.economicsIsland.switchFailed', { status: response.status }),
+        });
         return;
       }
-      setState({ kind: 'done', text: 'Модель переключена на Sonnet' });
+      setState({ kind: 'done', text: t('inspector.economicsIsland.switched') });
     } catch {
-      setState({ kind: 'error', text: 'Нет связи с машиной' });
+      setState({ kind: 'error', text: t('inspector.economicsIsland.unreachable') });
     }
   };
   return (
@@ -167,7 +202,7 @@ const SwitchToSonnet = ({ sessionName }: { sessionName: string }) => {
         pending={state.kind === 'pending'}
         onClick={() => void run()}
       >
-        Переключить на Sonnet
+        {t('inspector.economicsIsland.switchToSonnet')}
       </TwButton>
       {state.kind === 'done' && (
         <p className="tw-econ-note" role="status">
@@ -206,9 +241,7 @@ export const Island = ({ tab, expanded }: IInspectorIslandProps) => {
   if (!data.conversation) {
     return (
       <div className="tw-econ" data-expanded={expanded || undefined}>
-        <p className="tw-inspector-muted">
-          Для этого диалога экономики пока нет: он не открыт на этой машине.
-        </p>
+        <p className="tw-inspector-muted">{t('inspector.economicsIsland.notOpenHere')}</p>
       </div>
     );
   }
@@ -219,11 +252,13 @@ export const Island = ({ tab, expanded }: IInspectorIslandProps) => {
     <div className="tw-econ" data-expanded={expanded || undefined}>
       {error && (
         <p className="tw-econ-error" role="alert">
-          <RefreshCw aria-hidden="true" /> Данные не обновляются: {error}
+          <RefreshCw aria-hidden="true" /> {t('inspector.economicsIsland.stale', { error })}
         </p>
       )}
       {status === 'computing' && <Skeleton />}
-      {status === 'no-transcript' && <p className="tw-econ-note">Транскрипт диалога ещё не появился</p>}
+      {status === 'no-transcript' && (
+        <p className="tw-econ-note">{t('inspector.economicsIsland.noTranscript')}</p>
+      )}
       {status === 'ready' && <Usage data={data} />}
       <Limits limits={data.limits} provider={provider} />
       {provider === 'claude' && sessionName && !onSonnet && <SwitchToSonnet sessionName={sessionName} />}

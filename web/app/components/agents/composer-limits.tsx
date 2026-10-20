@@ -16,6 +16,7 @@ import { useHlMachines, type IFleetMachine } from '@/hooks/use-hl-machines';
 import { currentMachineId } from '@/lib/app-path';
 import { formatDuration, type TForecastWindowKind } from '@/lib/hl-limits-forecast';
 import type { ILimitWindow, IProviderLimits } from '@/types/server/hl-machines';
+import { t } from '@/lib/i18n';
 
 const PROVIDER_NAME = { claude: 'Claude', codex: 'Codex' } as const;
 
@@ -27,8 +28,18 @@ const WINDOWS: readonly {
   label: string;
   short: string;
 }[] = [
-  { kind: 'five_hour', key: 'fiveHour', label: 'Сессия, 5 часов', short: '5 ч' },
-  { kind: 'seven_day', key: 'sevenDay', label: 'Неделя', short: 'нед' },
+  {
+    kind: 'five_hour',
+    key: 'fiveHour',
+    label: t('agents.composerLimits.session'),
+    short: t('agents.composerLimits.sessionShort'),
+  },
+  {
+    kind: 'seven_day',
+    key: 'sevenDay',
+    label: t('agents.composerLimits.week'),
+    short: t('agents.composerLimits.weekShort'),
+  },
 ];
 
 const LEVEL = { ok: 'ok', low: 'low', out: 'out' } as const;
@@ -80,20 +91,23 @@ const WindowRow = ({ label, kind, window, provider, now }: IWindowRowProps) => {
     <div className="tw-climits-window" data-level={levelOf(left)}>
       <div className="tw-climits-head">
         <span>{label}</span>
-        <strong>осталось {left}%</strong>
+        <strong>{t('agents.composerLimits.left', { left })}</strong>
       </div>
       <TwMeter
         value={Math.min(100, window.usedPct)}
         max={100}
         label={`${PROVIDER_NAME[provider]}, ${label}`}
-        valueText={`Осталось ${left}%, сброс через ${resetIn}`}
+        valueText={t('agents.composerLimits.meterValue', { left, resetIn })}
         tone={METER_TONE.auto}
         warnAt={0.75}
         dangerAt={0.95}
         projected={window.forecast?.usedAtReset ?? undefined}
       />
       <span className="tw-climits-reset">
-        Обновится через {resetIn} · {clock(window.resetsAt, kind === 'seven_day')}
+        {t('agents.composerLimits.resetsIn', {
+          resetIn,
+          clock: clock(window.resetsAt, kind === 'seven_day'),
+        })}
       </span>
       <LimitForecast window={window} kind={kind} providerName={PROVIDER_NAME[provider]} withPace={false} />
     </div>
@@ -129,16 +143,21 @@ export const useComposerLimits = (provider: TProvider): IComposerLimits => {
   );
   const level = windows.length ? levelOf(Math.min(...windows.map((item) => leftOf(item.window)))) : null;
   const summary = `${PROVIDER_NAME[provider]}: ${windows
-    .map(
-      (item) =>
-        `${item.short} — осталось ${leftOf(item.window)}%, сброс через ${formatDuration(item.window.resetsAt - now / 1000)}`,
+    .map((item) =>
+      t('agents.composerLimits.summaryItem', {
+        window: item.short,
+        left: leftOf(item.window),
+        resetIn: formatDuration(item.window.resetsAt - now / 1000),
+      }),
     )
     .join('; ')}`;
   return { provider, windows, limits, machineName, now, level, summary };
 };
 
 export const limitsTitle = ({ provider, machineName }: IComposerLimits) =>
-  `Лимиты ${PROVIDER_NAME[provider]}${machineName ? ` · ${machineName}` : ''}`;
+  machineName
+    ? t('agents.composerLimits.titleOnMachine', { provider: PROVIDER_NAME[provider], machine: machineName })
+    : t('agents.composerLimits.title', { provider: PROVIDER_NAME[provider] });
 
 /** The windows with their resets and forecasts, as the limits popover shows them. */
 export const ComposerLimitsDetail = ({ data }: { data: IComposerLimits }) => (
@@ -157,7 +176,9 @@ export const ComposerLimitsDetail = ({ data }: { data: IComposerLimits }) => (
       {[
         data.limits?.plan,
         data.limits?.updatedAt
-          ? `обновлено ${formatAgo(data.limits.updatedAt / 1000, data.now / 1000)}`
+          ? t('agents.composerLimits.updated', {
+              ago: formatAgo(data.limits.updatedAt / 1000, data.now / 1000),
+            })
           : null,
       ]
         .filter(Boolean)
@@ -168,8 +189,8 @@ export const ComposerLimitsDetail = ({ data }: { data: IComposerLimits }) => (
 );
 
 /**
- * What is left of the subscription on this machine, beside the prompt (TCK-2295): every window the plan has, «5 ч 94%
- * нед 81%» (TCK-2307), with resets and forecasts in the popover. Hidden until the machine reports any window.
+ * What is left of the subscription on this machine, beside the prompt (TCK-2295): every window the plan has, «5 h 94%
+ * wk 81%» (TCK-2307), with resets and forecasts in the popover. Hidden until the machine reports any window.
  */
 const ComposerLimits = ({ provider }: { provider: TProvider }) => {
   const [open, setOpen] = useState(false);
@@ -186,7 +207,7 @@ const ComposerLimits = ({ provider }: { provider: TProvider }) => {
           type="button"
           className="tw-climits"
           data-level={data.level}
-          aria-label={`${data.summary}. Лимиты машины`}
+          aria-label={t('agents.composerLimits.ariaLabel', { summary: data.summary })}
           {...twPopoverTriggerProps(open, popoverId)}
           onClick={() => setOpen((value) => !value)}
         >

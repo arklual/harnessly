@@ -15,6 +15,7 @@ import { PUSH_KIND_LABELS, clip, type IPushMessage, type TPushKind } from '@/lib
 import { APP_BASE_PATH, stripAppPath } from '@/lib/app-path';
 import type { TProviderStatus } from '@/components/agents/provider-icon';
 import type { ITabState } from '@/hooks/use-tab-store';
+import { t } from '@/lib/i18n';
 
 /**
  * A doc-thread push carries `url` instead of a tab to open; only trust one that is our own
@@ -57,12 +58,12 @@ const DURATION: Record<TPushKind, number> = {
 };
 
 const OPEN_LABEL: Record<TPushKind, string> = {
-  done: 'Открыть разговор',
-  question: 'Ответить',
-  test: 'Открыть разговор',
-  doc: 'Открыть разговор',
-  design: 'Открыть макет',
-  release: 'Обновить',
+  done: t('agents.agentNotifier.openConversation'),
+  question: t('agents.agentNotifier.reply'),
+  test: t('agents.agentNotifier.openConversation'),
+  doc: t('agents.agentNotifier.openConversation'),
+  design: t('agents.agentNotifier.openDesign'),
+  release: t('agents.agentNotifier.refresh'),
 };
 
 const kindOf = (status: TProviderStatus | undefined): TNotifyKind | null =>
@@ -74,8 +75,11 @@ const cliKind = (tab: ITabState): TNotifyKind | null =>
 const localDetail = (tab: ITabState, kind: TNotifyKind): string | undefined => {
   if (kind === 'done') return tab.lastAssistantMessage ?? undefined;
   const request = tab.permissionRequest;
-  if (request?.type === 'ExecApprovalRequest') return `Разрешить команду: ${request.command}`;
-  return tab.currentAction?.summary ? `Разрешить: ${tab.currentAction.summary}` : undefined;
+  if (request?.type === 'ExecApprovalRequest')
+    return t('agents.agentNotifier.allowCommand', { command: request.command });
+  return tab.currentAction?.summary
+    ? t('agents.agentNotifier.allow', { action: tab.currentAction.summary })
+    : undefined;
 };
 
 interface IAgentToastProps {
@@ -107,7 +111,12 @@ const AgentToast = ({ kind, provider, title, detail, machine, onOpen, onClose }:
         </button>
       )}
     </div>
-    <button type="button" className="tw-toast-close" aria-label="Закрыть" onClick={onClose}>
+    <button
+      type="button"
+      className="tw-toast-close"
+      aria-label={t('agents.agentNotifier.close')}
+      onClick={onClose}
+    >
       <X />
     </button>
   </div>

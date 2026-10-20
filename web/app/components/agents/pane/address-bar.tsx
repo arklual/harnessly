@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, RefreshCw } from 'lucide-react';
 import { BUTTON_SIZE, BUTTON_VARIANT, TwButton } from '@/components/agents/ui';
+import { t } from '@/lib/i18n';
 
 interface IAddressFieldProps {
   /** What the browser shows; the field returns to it when the person leaves without opening anything. */
@@ -29,8 +30,8 @@ export const AddressField = ({ value, label, onSubmit, disabled }: IAddressField
         value={draft ?? label ?? value}
         title={label ? value : undefined}
         disabled={disabled}
-        placeholder="Порт или адрес"
-        aria-label="Порт или адрес"
+        placeholder={t('pane.addressBar.address')}
+        aria-label={t('pane.addressBar.address')}
         spellCheck={false}
         autoComplete="off"
         onFocus={(event) => {
@@ -61,14 +62,14 @@ interface IBrowserBarProps {
 
 /** Back, forward and reload before the address; without a page to drive they stay disabled, as on Codex's new tab. */
 export const BrowserBar = ({ onBack, onForward, onReload, children }: IBrowserBarProps) => (
-  <div className="tw-rpane-browser-bar" role="toolbar" aria-label="Навигация браузера">
+  <div className="tw-rpane-browser-bar" role="toolbar" aria-label={t('pane.addressBar.navigation')}>
     <span className="tw-rpane-nav">
       <TwButton
         type="button"
         size={BUTTON_SIZE.sm}
         variant={BUTTON_VARIANT.ghost}
-        aria-label="Назад"
-        title="Назад"
+        aria-label={t('pane.addressBar.back')}
+        title={t('pane.addressBar.back')}
         disabled={!onBack}
         onClick={onBack}
       >
@@ -78,8 +79,8 @@ export const BrowserBar = ({ onBack, onForward, onReload, children }: IBrowserBa
         type="button"
         size={BUTTON_SIZE.sm}
         variant={BUTTON_VARIANT.ghost}
-        aria-label="Вперёд"
-        title="Вперёд"
+        aria-label={t('pane.addressBar.forward')}
+        title={t('pane.addressBar.forward')}
         disabled={!onForward}
         onClick={onForward}
       >
@@ -89,8 +90,8 @@ export const BrowserBar = ({ onBack, onForward, onReload, children }: IBrowserBa
         type="button"
         size={BUTTON_SIZE.sm}
         variant={BUTTON_VARIANT.ghost}
-        aria-label="Перезагрузить"
-        title="Перезагрузить"
+        aria-label={t('pane.addressBar.reload')}
+        title={t('pane.addressBar.reload')}
         disabled={!onReload}
         onClick={onReload}
       >

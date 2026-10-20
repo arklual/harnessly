@@ -4,38 +4,42 @@ import { useId, useRef, useState } from 'react';
 import { POPOVER_SIDE, TwPopover, twPopoverTriggerProps } from '@/components/agents/ui';
 import useBackgroundTasks from '@/hooks/use-background-tasks';
 import type { IBackgroundTask, TBackgroundKind } from '@/types/server/hl-background';
+import { t, plural } from '@/lib/i18n';
 
-const KIND: Record<TBackgroundKind, { icon: typeof Bot; one: string; few: string; many: string }> = {
-  shell: { icon: SquareTerminal, one: 'шелл', few: 'шелла', many: 'шеллов' },
-  monitor: { icon: Activity, one: 'монитор', few: 'монитора', many: 'мониторов' },
-  agent: { icon: Bot, one: 'агент', few: 'агента', many: 'агентов' },
-  wakeup: { icon: AlarmClock, one: 'будильник', few: 'будильника', many: 'будильников' },
+const KIND: Record<TBackgroundKind, { icon: typeof Bot; one: string; count: string }> = {
+  shell: {
+    icon: SquareTerminal,
+    one: t('agents.backgroundChip.shell'),
+    count: 'agents.backgroundChip.shells',
+  },
+  monitor: {
+    icon: Activity,
+    one: t('agents.backgroundChip.monitor'),
+    count: 'agents.backgroundChip.monitors',
+  },
+  agent: { icon: Bot, one: t('agents.backgroundChip.agent'), count: 'agents.backgroundChip.agents' },
+  wakeup: {
+    icon: AlarmClock,
+    one: t('agents.backgroundChip.wakeup'),
+    count: 'agents.backgroundChip.wakeups',
+  },
 };
 
 const KIND_ORDER = ['shell', 'monitor', 'agent', 'wakeup'] as const;
 
-const plural = (n: number, kind: TBackgroundKind) => {
-  const k = KIND[kind];
-  const word =
-    n % 10 === 1 && n % 100 !== 11
-      ? k.one
-      : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)
-        ? k.few
-        : k.many;
-  return `${n} ${word}`;
-};
+const countOf = (n: number, kind: TBackgroundKind) => plural(n, KIND[kind].count);
 
 export const backgroundSummary = (tasks: IBackgroundTask[]) =>
-  KIND_ORDER.map((kind) => [kind, tasks.filter((t) => t.kind === kind).length] as const)
+  KIND_ORDER.map((kind) => [kind, tasks.filter((task) => task.kind === kind).length] as const)
     .filter(([, n]) => n > 0)
-    .map(([kind, n]) => plural(n, kind))
+    .map(([kind, n]) => countOf(n, kind))
     .join(' · ');
 
 const TaskRow = ({ task }: { task: IBackgroundTask }) => {
   const Icon = KIND[task.kind].icon;
   const when =
     task.kind === 'wakeup' && task.until
-      ? `в ${dayjs(task.until).format('HH:mm')}`
+      ? t('agents.backgroundChip.at', { time: dayjs(task.until).format('HH:mm') })
       : task.startedAt
         ? dayjs(task.startedAt).fromNow()
         : '';
@@ -73,8 +77,8 @@ const BackgroundChip = ({ tabId }: { tabId: string | null }) => {
         ref={triggerRef}
         type="button"
         className="tw-bg-chip"
-        title={`В фоне: ${summary}`}
-        aria-label={`В фоне: ${summary}`}
+        title={t('agents.backgroundChip.running', { summary })}
+        aria-label={t('agents.backgroundChip.running', { summary })}
         {...twPopoverTriggerProps(open, popoverId)}
         onClick={() => setOpen((value) => !value)}
       >
@@ -91,7 +95,7 @@ const BackgroundChip = ({ tabId }: { tabId: string | null }) => {
         anchorRef={triggerRef}
         side={POPOVER_SIDE.top}
         align="start"
-        title={`В фоне · ${summary}`}
+        title={t('agents.backgroundChip.heading', { summary })}
         className="tw-bg-pop"
       >
         <ul className="tw-bg-list">
@@ -110,7 +114,9 @@ export const BackgroundTasksSection = ({ tabId }: { tabId: string | null }) => {
   if (tasks.length === 0) return null;
   return (
     <section className="tw-csheet-section">
-      <h3 className="tw-csheet-heading">В фоне · {backgroundSummary(tasks)}</h3>
+      <h3 className="tw-csheet-heading">
+        {t('agents.backgroundChip.heading', { summary: backgroundSummary(tasks) })}
+      </h3>
       <ul className="tw-bg-list">
         {tasks.map((task) => (
           <TaskRow key={task.id} task={task} />

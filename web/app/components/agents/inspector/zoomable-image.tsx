@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import {
   useCallback,
   useRef,
@@ -132,8 +133,8 @@ const ZoomableImage = ({
       >
         <button
           type="button"
-          aria-label="Отдалить"
-          title="Отдалить"
+          aria-label={t('inspector.zoomableImage.zoomOut')}
+          title={t('inspector.zoomableImage.zoomOut')}
           onClick={() => zoomAt(view.scale / 1.5)}
           disabled={view.scale <= MIN}
         >
@@ -142,8 +143,8 @@ const ZoomableImage = ({
         <span>{Math.round(view.scale * 100)}%</span>
         <button
           type="button"
-          aria-label="Приблизить"
-          title="Приблизить"
+          aria-label={t('inspector.zoomableImage.zoomIn')}
+          title={t('inspector.zoomableImage.zoomIn')}
           onClick={() => zoomAt(view.scale * 1.5)}
           disabled={view.scale >= MAX}
         >
@@ -151,8 +152,8 @@ const ZoomableImage = ({
         </button>
         <button
           type="button"
-          aria-label="Вписать"
-          title="Вписать · двойной клик"
+          aria-label={t('inspector.zoomableImage.fit')}
+          title={t('inspector.zoomableImage.fitHint')}
           onClick={() => setView(FIT)}
           disabled={view.scale <= MIN}
         >

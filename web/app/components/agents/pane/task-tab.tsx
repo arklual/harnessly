@@ -11,6 +11,7 @@ import remarkIssueKeys from '@/lib/remark-issue-keys';
 import { isTaskKey, type ITask, type ITaskComment, type TTaskError } from '@/lib/hl-task';
 import { issueUrl } from '@/lib/tracker-keys';
 import { cn } from '@/lib/utils';
+import { t } from '@/lib/i18n';
 
 interface ITaskTabProps {
   /** The key of the task, `TCK-2147`; anything else is not a task of the tracker. */
@@ -23,9 +24,9 @@ const REMARK_PLUGINS = [remarkGfm, remarkIssueKeys];
 const MARKDOWN_COMPONENTS = { a: MessageLink, img: () => null } as Components;
 
 const ERROR_TEXT: Record<TTaskError, string> = {
-  'not-found': 'Такой задачи в трекере нет или она закрыта для вас.',
-  'no-token': 'На этой машине нет доступа к трекеру, карточку показать нечем.',
-  tracker: 'Трекер не ответил.',
+  'not-found': t('pane.taskTab.errorNotFound'),
+  'no-token': t('pane.taskTab.errorNoToken'),
+  tracker: t('pane.taskTab.errorTracker'),
 };
 
 const Markdown = ({ text }: { text: string }) => (
@@ -54,7 +55,7 @@ const Comment = ({ comment }: { comment: ITaskComment }) => (
 );
 
 const Skeleton = () => (
-  <div className="tw-task" aria-busy="true" aria-label="Загружаем задачу">
+  <div className="tw-task" aria-busy="true" aria-label={t('pane.taskTab.loading')}>
     <span className="tw-skeleton tw-task-skeleton-key" />
     <span className="tw-skeleton tw-task-skeleton-title" />
     <span className="tw-skeleton tw-task-skeleton-chips" />
@@ -74,21 +75,21 @@ const TaskView = ({ task, onOpenTask }: { task: ITask; onOpenTask: ITaskTabProps
           href={issueUrl(task.key)}
           target="_blank"
           rel="noopener noreferrer"
-          title="Открыть в трекере в новой вкладке браузера"
+          title={t('pane.taskTab.openInTrackerHint')}
         >
-          <ExternalLink /> Открыть в трекере
+          <ExternalLink /> {t('pane.taskTab.openInTracker')}
         </a>
       </header>
       <h3 className="tw-task-title">{task.title}</h3>
-      <ul className="tw-task-chips" aria-label="Свойства задачи">
+      <ul className="tw-task-chips" aria-label={t('pane.taskTab.properties')}>
         {task.type && (
           <li>
-            <small>Тип</small>
+            <small>{t('pane.taskTab.type')}</small>
             {task.type}
           </li>
         )}
         <li>
-          <small>Состояние</small>
+          <small>{t('pane.taskTab.state')}</small>
           <IssueState
             meta={{
               kind: 'issue',
@@ -103,7 +104,7 @@ const TaskView = ({ task, onOpenTask }: { task: ITask; onOpenTask: ITaskTabProps
         </li>
         {task.priority && (
           <li>
-            <small>Приоритет</small>
+            <small>{t('pane.taskTab.priority')}</small>
             {task.priority}
           </li>
         )}
@@ -115,11 +116,11 @@ const TaskView = ({ task, onOpenTask }: { task: ITask; onOpenTask: ITaskTabProps
             {task.assignee.name}
           </span>
         ) : (
-          <span className="tw-task-muted">Без исполнителя</span>
+          <span className="tw-task-muted">{t('pane.taskTab.unassigned')}</span>
         )}
         {task.updated !== null && (
           <span className="tw-task-muted" title={dayjs(task.updated).format('DD.MM.YYYY HH:mm')}>
-            обновлена {dayjs(task.updated).fromNow()}
+            {t('pane.taskTab.updated', { time: dayjs(task.updated).fromNow() })}
           </span>
         )}
       </p>
@@ -128,7 +129,7 @@ const TaskView = ({ task, onOpenTask }: { task: ITask; onOpenTask: ITaskTabProps
           type="button"
           className="tw-task-parent"
           onClick={() => onOpenTask(task.parent!.key, task.parent!.key)}
-          title={`Открыть ${task.parent.key}`}
+          title={t('pane.taskTab.open', { key: task.parent.key })}
         >
           <CornerLeftUp />
           <b>{task.parent.key}</b>
@@ -136,9 +137,9 @@ const TaskView = ({ task, onOpenTask }: { task: ITask; onOpenTask: ITaskTabProps
         </button>
       )}
       {task.children.length > 0 && (
-        <section className="tw-task-section" aria-label="Подзадачи">
+        <section className="tw-task-section" aria-label={t('pane.taskTab.subtasks')}>
           <h4 className="tw-inspector-heading">
-            Подзадачи <span>{task.children.length}</span>
+            {t('pane.taskTab.subtasks')} <span>{task.children.length}</span>
           </h4>
           <ul className="tw-task-children">
             {task.children.map((child) => (
@@ -147,7 +148,7 @@ const TaskView = ({ task, onOpenTask }: { task: ITask; onOpenTask: ITaskTabProps
                   type="button"
                   className="tw-task-child"
                   onClick={() => onOpenTask(child.key, child.key)}
-                  title={`Открыть ${child.key}`}
+                  title={t('pane.taskTab.open', { key: child.key })}
                 >
                   <span
                     className={cn('tw-link-state', `tw-issue-${issueTone(child.state, child.resolved)}`)}
@@ -165,18 +166,18 @@ const TaskView = ({ task, onOpenTask }: { task: ITask; onOpenTask: ITaskTabProps
           </ul>
         </section>
       )}
-      <section className="tw-task-section" aria-label="Описание">
-        <h4 className="tw-inspector-heading">Описание</h4>
+      <section className="tw-task-section" aria-label={t('pane.taskTab.description')}>
+        <h4 className="tw-inspector-heading">{t('pane.taskTab.description')}</h4>
         {task.description ? (
           <Markdown text={task.description} />
         ) : (
-          <p className="tw-task-muted">Описания нет.</p>
+          <p className="tw-task-muted">{t('pane.taskTab.noDescription')}</p>
         )}
       </section>
       {task.comments.length > 0 && (
-        <section className="tw-task-section" aria-label="Комментарии">
+        <section className="tw-task-section" aria-label={t('pane.taskTab.comments')}>
           <h4 className="tw-inspector-heading">
-            Комментарии <span>{task.comments.length}</span>
+            {t('pane.taskTab.comments')} <span>{task.comments.length}</span>
           </h4>
           <ul className="tw-task-comments">
             {task.comments.map((comment, index) => (
@@ -193,7 +194,7 @@ const TaskView = ({ task, onOpenTask }: { task: ITask; onOpenTask: ITaskTabProps
 const TaskTab = ({ taskKey, onOpenTask }: ITaskTabProps) => {
   const valid = isTaskKey(taskKey) ? taskKey : null;
   const [load, reload] = useTask(valid);
-  if (!valid) return <p className="tw-rpane-muted">Это не ключ задачи трекера.</p>;
+  if (!valid) return <p className="tw-rpane-muted">{t('pane.taskTab.notTaskKey')}</p>;
   if (load.status === 'loading') return <Skeleton />;
   if (load.status === 'error') {
     return (
@@ -203,11 +204,11 @@ const TaskTab = ({ taskKey, onOpenTask }: ITaskTabProps) => {
         <div className="tw-task-error-actions">
           {load.error !== 'not-found' && (
             <button type="button" className="tw-task-retry" onClick={reload}>
-              Повторить
+              {t('pane.taskTab.retry')}
             </button>
           )}
           <a className="tw-task-tracker" href={issueUrl(valid)} target="_blank" rel="noopener noreferrer">
-            <ExternalLink /> Открыть в трекере
+            <ExternalLink /> {t('pane.taskTab.openInTracker')}
           </a>
         </div>
       </div>

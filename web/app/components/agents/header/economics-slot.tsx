@@ -12,6 +12,7 @@ import { useConversationEconomics, type IEconomicsData } from '@/hooks/use-conve
 import { limitWarning } from '@/hooks/use-machine-limits';
 import useTimelineSnapshotStore from '@/hooks/use-timeline-snapshot-store';
 import { openPaneTab } from '@/lib/hl-pane-store';
+import { t } from '@/lib/i18n';
 
 const PROVIDER_NAME: Record<string, string> = { claude: 'Claude', codex: 'Codex' };
 
@@ -30,18 +31,30 @@ export type TEconomicsSummary =
 
 const detailText = (data: IEconomicsData): string => {
   const { tokens, subagents, apiEquivalentUsd } = data.conversation;
-  if (!tokens) return 'Экономика диалога';
+  if (!tokens) return t('header.economicsSlot.title');
   const parts = [
-    `вход ${formatExactTokens(tokens.input)} · выход ${formatExactTokens(tokens.output)}`,
-    `кеш: чтение ${formatShortTokens(tokens.cacheRead)}, запись ${formatShortTokens(tokens.cacheWrite)}`,
+    t('header.economicsSlot.inputOutput', {
+      input: formatExactTokens(tokens.input),
+      output: formatExactTokens(tokens.output),
+    }),
+    t('header.economicsSlot.cache', {
+      read: formatShortTokens(tokens.cacheRead),
+      write: formatShortTokens(tokens.cacheWrite),
+    }),
   ];
   if (subagents && subagents.count > 0)
-    parts.push(`субагенты (${subagents.count}): ${formatShortTokens(subagents.tokens.total)}`);
-  if (apiEquivalentUsd) parts.push(`эквивалент API ≈ ${formatUsd(apiEquivalentUsd.value)}`);
+    parts.push(
+      t('header.economicsSlot.subagents', {
+        count: subagents.count,
+        tokens: formatShortTokens(subagents.tokens.total),
+      }),
+    );
+  if (apiEquivalentUsd)
+    parts.push(t('header.economicsSlot.apiEquivalent', { usd: formatUsd(apiEquivalentUsd.value) }));
   return parts.join(' · ');
 };
 
-/** «1,8 млн ток · 42 мин · 5 ч 46%» of the agent conversation on screen, and a sure limit forecast «Claude до 16:50». */
+/** «1.8M tok · 42 min · 5h 46%» of the agent conversation on screen, and a sure limit forecast «Claude until 16:50». */
 export const useEconomicsSummary = ({ conversation, sessionName }: IHeaderSlotProps): TEconomicsSummary => {
   const agent =
     conversation?.kind === 'agent' &&
@@ -65,9 +78,9 @@ export const useEconomicsSummary = ({ conversation, sessionName }: IHeaderSlotPr
   const fiveHour = data.limits?.fiveHour ?? null;
   const warning = limitWarning(data.limits, conversation.provider === 'codex' ? 'codex' : 'claude');
   const label = [
-    `${formatShortTokens(tokens.total)} ток`,
+    t('header.economicsSlot.tokens', { tokens: formatShortTokens(tokens.total) }),
     time ? formatMs(time.activeMs) : null,
-    fiveHour ? `5 ч ${Math.round(fiveHour.usedPct)}%` : null,
+    fiveHour ? t('header.economicsSlot.fiveHour', { pct: Math.round(fiveHour.usedPct) }) : null,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -76,7 +89,10 @@ export const useEconomicsSummary = ({ conversation, sessionName }: IHeaderSlotPr
     label,
     detail: detailText(data),
     warning: warning
-      ? `${PROVIDER_NAME[conversation.provider]} до ${clock(warning.at, warning.kind === 'seven_day')}`
+      ? t('header.economicsSlot.until', {
+          provider: PROVIDER_NAME[conversation.provider],
+          time: clock(warning.at, warning.kind === 'seven_day'),
+        })
       : null,
   };
 };
@@ -85,7 +101,7 @@ export const openEconomicsIsland = () => openPaneTab('economics');
 
 /**
  * C5. The header keeps economics quiet: the full numbers live in the conversation menu and the island;
- * only a sure limit forecast «⚠ Claude до 16:50» earns a chip of its own (TCK-2191).
+ * only a sure limit forecast «⚠ Claude until 16:50» earns a chip of its own (TCK-2191).
  */
 const EconomicsSlot = (props: IHeaderSlotProps) => {
   const summary = useEconomicsSummary(props);
@@ -96,7 +112,7 @@ const EconomicsSlot = (props: IHeaderSlotProps) => {
         tone={CHIP_TONE.warning}
         icon={<TriangleAlert />}
         onClick={openEconomicsIsland}
-        aria-label={`Лимит закончится: ${summary.warning}. Экономика диалога: ${summary.label}`}
+        aria-label={t('header.economicsSlot.chipLabel', { warning: summary.warning, label: summary.label })}
         className="tw-econ-chip"
       >
         <span className="tw-header-slot-label">{summary.warning}</span>

@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import { AttachmentIcon, type IAttachmentView } from '@/components/agents/inspector/attachment-viewer';
 import type { TAttachmentKind } from '@/lib/attachment-media';
+import { t } from '@/lib/i18n';
 
 export interface IAttachmentChip {
   id: string;
@@ -42,7 +43,7 @@ const AttachmentChip = ({ attachment, removeLabel, onOpen, onRemove }: IAttachme
           type="button"
           className="tw-cattach-open"
           onClick={() => onOpen({ kind, url: thumbnail, name: filename })}
-          aria-label={`Открыть ${filename}`}
+          aria-label={t('composer.attachmentChip.open', { filename })}
         >
           {kind === 'image' ? <img src={thumbnail} alt="" /> : label}
         </button>

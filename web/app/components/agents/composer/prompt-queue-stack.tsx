@@ -18,12 +18,13 @@ import {
   usePromptQueue,
 } from '@/hooks/use-prompt-queue';
 import type { IQueuedPrompt } from '@/types/server/hl-prompt-queue';
+import { t } from '@/lib/i18n';
 
 export type TQueueLaunch = 'starting' | 'failed';
 
 interface IPromptQueueStackProps {
   tabId: string;
-  /** «Изменить»: the message leaves the queue and its text goes back into the composer. */
+  /** «Edit»: the message leaves the queue and its text goes back into the composer. */
   onEdit: (item: IQueuedPrompt) => void;
   /** Why the queue waits when the agent is not working: it is still starting (calm), or its launch gave up. */
   launch?: TQueueLaunch | null;
@@ -54,7 +55,7 @@ const PromptQueueStack = ({ tabId, onEdit, launch = null }: IPromptQueueStackPro
         const taken = await takeQueuedPromptBack(machineId, tabId, item.id);
         if (taken) onEdit(taken);
       },
-      'Не удалось вернуть сообщение в поле',
+      t('composer.promptQueueStack.errorTakeBack'),
     );
   const restoreAll = async () => {
     for (const item of items) await edit(item);
@@ -62,40 +63,48 @@ const PromptQueueStack = ({ tabId, onEdit, launch = null }: IPromptQueueStackPro
   const starting = launch === 'starting';
 
   return (
-    <ul className="tw-pqueue" aria-label="Очередь сообщений">
+    <ul className="tw-pqueue" aria-label={t('composer.promptQueueStack.queue')}>
       {starting && (
         <li className="tw-pqueue-note" role="status">
           <Loader2 className="tw-delivery-spin" aria-hidden="true" />
-          Запускаем агента…
+          {t('composer.promptQueueStack.startingAgent')}
         </li>
       )}
       {launch === 'failed' && (
         <li className="tw-pqueue-note" data-tone="error" role="alert">
           <TriangleAlert aria-hidden="true" />
-          <span>Агент не запустился — сообщение осталось в очереди</span>
+          <span>{t('composer.promptQueueStack.agentFailed')}</span>
           <button
             type="button"
             className="tw-pqueue-restore"
             disabled={busyId !== null}
             onClick={() => void restoreAll()}
           >
-            Вернуть в поле
+            {t('composer.promptQueueStack.restore')}
           </button>
         </li>
       )}
       {items.map((item) => {
         const local = item.id.startsWith('local-');
         const menu: TTwMenuEntry[] = [
-          { kind: TW_MENU_KIND.action, id: 'edit', label: 'Изменить', onSelect: () => void edit(item) },
+          {
+            kind: TW_MENU_KIND.action,
+            id: 'edit',
+            label: t('composer.promptQueueStack.edit'),
+            onSelect: () => void edit(item),
+          },
         ];
         return (
           <li key={item.id} className="tw-pqueue-row" aria-busy={busyId === item.id || local || undefined}>
             <ListEnd className="tw-pqueue-icon" aria-hidden="true" />
             <span className="tw-pqueue-text" title={item.text}>
-              {item.text.trim() || 'Картинки'}
+              {item.text.trim() || t('composer.promptQueueStack.images')}
             </span>
             {item.images.length > 0 && (
-              <span className="tw-pqueue-files" title={`Картинок: ${item.images.length}`}>
+              <span
+                className="tw-pqueue-files"
+                title={t('composer.promptQueueStack.imageCount', { count: item.images.length })}
+              >
                 <Paperclip aria-hidden="true" />
                 {item.images.length}
               </span>
@@ -104,12 +113,16 @@ const PromptQueueStack = ({ tabId, onEdit, launch = null }: IPromptQueueStackPro
               type="button"
               className="tw-pqueue-steer"
               disabled={local || busyId !== null || launch !== null}
-              title={launch ? 'Агент ещё запускается' : 'Отправить сейчас: агент прочитает на ближайшем шаге'}
+              title={
+                launch
+                  ? t('composer.promptQueueStack.agentStillStarting')
+                  : t('composer.promptQueueStack.steerHint')
+              }
               onClick={() =>
                 void run(
                   item.id,
                   () => steerQueuedPrompt(machineId, tabId, item.id),
-                  'Не удалось отправить сейчас',
+                  t('composer.promptQueueStack.errorSteer'),
                 )
               }
             >
@@ -120,13 +133,13 @@ const PromptQueueStack = ({ tabId, onEdit, launch = null }: IPromptQueueStackPro
               type="button"
               className="tw-icon-button tw-pqueue-icon-button"
               disabled={local || busyId !== null}
-              aria-label="Убрать из очереди"
-              title="Убрать из очереди"
+              aria-label={t('composer.promptQueueStack.remove')}
+              title={t('composer.promptQueueStack.remove')}
               onClick={() =>
                 void run(
                   item.id,
                   () => removeQueuedPrompt(machineId, tabId, item.id),
-                  'Не удалось убрать сообщение',
+                  t('composer.promptQueueStack.errorRemove'),
                 )
               }
             >
@@ -134,11 +147,11 @@ const PromptQueueStack = ({ tabId, onEdit, launch = null }: IPromptQueueStackPro
             </button>
             <TwMenuButton
               items={menu}
-              menuLabel="Сообщение в очереди"
+              menuLabel={t('composer.promptQueueStack.queuedMessage')}
               align={LAYER_ALIGN.end}
               className="tw-icon-button tw-pqueue-icon-button"
-              aria-label="Ещё"
-              title="Ещё"
+              aria-label={t('composer.promptQueueStack.more')}
+              title={t('composer.promptQueueStack.more')}
               disabled={local || busyId !== null}
             >
               <MoreHorizontal aria-hidden="true" />

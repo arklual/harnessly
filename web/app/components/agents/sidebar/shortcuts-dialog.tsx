@@ -1,19 +1,20 @@
 import { TwDialog, TwKbd } from '@/components/agents/ui';
 import { useModKey } from '@/components/agents/sidebar/organizer-actions';
+import { t } from '@/lib/i18n';
 
 const SHORTCUTS = [
-  { keys: ['K'], label: 'Поиск и команды' },
-  { keys: ['⇧', 'O'], label: 'Новый диалог' },
-  { keys: ['1…9'], label: 'Открыть закреплённый или диалог из открытого проекта' },
-  { keys: ['B'], label: 'Показать или скрыть панель' },
-  { keys: ['.'], label: 'Правая панель' },
-  { keys: ['J'], label: 'Поиск по диалогу' },
+  { keys: ['K'], label: t('sidebar.shortcutsDialog.search') },
+  { keys: ['⇧', 'O'], label: t('sidebar.shortcutsDialog.newConversation') },
+  { keys: ['1…9'], label: t('sidebar.shortcutsDialog.openPinned') },
+  { keys: ['B'], label: t('sidebar.shortcutsDialog.togglePanel') },
+  { keys: ['.'], label: t('sidebar.shortcutsDialog.rightPanel') },
+  { keys: ['J'], label: t('sidebar.shortcutsDialog.findInConversation') },
 ] as const;
 
 const ShortcutsDialog = ({ open, onClose }: { open: boolean; onClose: () => void }) => {
   const modKey = useModKey();
   return (
-    <TwDialog open={open} onClose={onClose} title="Сочетания клавиш">
+    <TwDialog open={open} onClose={onClose} title={t('sidebar.shortcutsDialog.title')}>
       <dl className="tw-shortcuts">
         {SHORTCUTS.map((shortcut) => (
           <div key={shortcut.label} className="tw-shortcuts-row">

@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { ChevronDown, ExternalLink, MoreHorizontal } from 'lucide-react';
 import {
@@ -63,7 +64,7 @@ const PORTS_POLL = { intervalMs: 2_000, maxBackoffMs: 30_000 } as const;
 export const FLOATING_BREAKPOINT = 1100;
 
 const failureMessage = (error: unknown): string =>
-  error instanceof Error ? error.message : 'Не удалось открыть превью';
+  error instanceof Error ? error.message : t('inspector.previewIsland.openFailed');
 
 /** One gate per tab: the right panel and the floating window open previews of the same tab, the newest one wins. */
 const gates = new Map<string, ReturnType<typeof createLatestGate>>();
@@ -200,15 +201,15 @@ export const usePreviewOpener = (key: string, machineId?: string) => {
 };
 
 const GROUP_TITLES: Record<TPortGroup, string> = {
-  chat: 'Этот чат',
-  agent: 'Другие агенты',
-  other: 'Остальное',
+  chat: t('inspector.previewIsland.groupChat'),
+  agent: t('inspector.previewIsland.groupAgents'),
+  other: t('inspector.previewIsland.groupOther'),
 };
 
 const rowNote = (row: IPortRow): string => {
-  if (!row.listening) return 'из чата · не отвечает';
+  if (!row.listening) return t('inspector.previewIsland.fromChatNotResponding');
   if (row.owner) return `${row.owner.repo} · ${row.owner.task}`;
-  return row.command ?? 'процесс другого пользователя';
+  return row.command ?? t('inspector.previewIsland.otherUserProcess');
 };
 
 interface IPortProcesses extends IStopState {
@@ -241,9 +242,9 @@ const PortRow = ({ row, current, onOpen, top, ...stop }: IPortRowProps) => {
         <span className="tw-preview-port-proc">
           <span
             className="tw-preview-port-usage"
-            title={proc.stuck ? 'Слушает порт, но не отвечает' : undefined}
+            title={proc.stuck ? t('inspector.previewIsland.stuckHint') : undefined}
           >
-            {proc.stuck ? 'не отвечает · ' : ''}
+            {proc.stuck ? `${t('inspector.previewIsland.notResponding')} · ` : ''}
             {processUsage(proc)}
           </span>
           {proc.stoppable && <ProcessStopControl proc={proc} {...stop} />}
@@ -253,10 +254,10 @@ const PortRow = ({ row, current, onOpen, top, ...stop }: IPortRowProps) => {
         type="button"
         size={BUTTON_SIZE.sm}
         variant={BUTTON_VARIANT.ghost}
-        aria-label={`Открыть порт ${row.port}`}
+        aria-label={t('inspector.previewIsland.openPort', { port: row.port })}
         onClick={() => onOpen(row)}
       >
-        Открыть
+        {t('inspector.previewIsland.open')}
       </TwButton>
     </li>
   );
@@ -357,15 +358,19 @@ export const PreviewBody = ({
       <div
         className="tw-preview-frame tw-skeleton"
         role="status"
-        aria-label={`Открываю ${targetLabel(state.target)}`}
+        aria-label={t('inspector.previewIsland.opening', { target: targetLabel(state.target) })}
       />
     );
   if (state.kind === 'taken') {
     return (
       <div className="tw-preview-taken" role="status">
         <span>
-          Это окно заняли — {state.target.kind === 'port' ? `порт ${state.target.port}` : state.target.origin}{' '}
-          открыт в другом месте.
+          {t('inspector.previewIsland.taken', {
+            target:
+              state.target.kind === 'port'
+                ? t('inspector.previewIsland.port', { port: state.target.port })
+                : state.target.origin,
+          })}
         </span>
         <TwButton
           type="button"
@@ -373,7 +378,7 @@ export const PreviewBody = ({
           variant={BUTTON_VARIANT.primary}
           onClick={() => onReopenTaken(state)}
         >
-          Открыть снова
+          {t('inspector.previewIsland.openAgain')}
         </TwButton>
       </div>
     );
@@ -518,7 +523,7 @@ export const Island = ({
       return;
     }
     if (target === null) {
-      setState({ kind: 'error', message: 'Укажите порт или адрес: 4200, localhost:4200 или example.com' });
+      setState({ kind: 'error', message: t('inspector.previewIsland.badTarget') });
       return;
     }
     openByHand(target);
@@ -532,7 +537,7 @@ export const Island = ({
     {
       kind: TW_MENU_KIND.action,
       id: 'manual',
-      label: manual ? 'Скрыть ввод порта или адреса' : 'Ввести порт или адрес',
+      label: manual ? t('inspector.previewIsland.hideManual') : t('inspector.previewIsland.showManual'),
       onSelect: () => setManual(!manual),
     },
     ...history.map((target) => ({
@@ -548,15 +553,15 @@ export const Island = ({
       {!bare && (
         <div className="tw-preview-bar">
           <span className="tw-preview-address">
-            {state.kind === 'open' ? targetLabel(state.target) : 'Dev-серверы этой машины'}
+            {state.kind === 'open' ? targetLabel(state.target) : t('inspector.previewIsland.devServers')}
           </span>
           {state.kind === 'open' && !floating && (
             <TwButton
               type="button"
               size={BUTTON_SIZE.sm}
               variant={BUTTON_VARIANT.ghost}
-              aria-label="Открыть в новой вкладке"
-              title="Открыть в новой вкладке"
+              aria-label={t('inspector.previewIsland.openInNewTab')}
+              title={t('inspector.previewIsland.openInNewTab')}
               disabled={openingTab}
               onClick={() =>
                 void openInTab(
@@ -570,11 +575,11 @@ export const Island = ({
           )}
           <TwMenuButton
             items={menu}
-            menuLabel="Ещё"
+            menuLabel={t('inspector.previewIsland.more')}
             align={LAYER_ALIGN.end}
             className="tw-icon-button tw-preview-more"
-            aria-label="Ещё"
-            title="Ещё"
+            aria-label={t('inspector.previewIsland.more')}
+            title={t('inspector.previewIsland.more')}
           >
             <MoreHorizontal />
           </TwMenuButton>
@@ -586,8 +591,8 @@ export const Island = ({
             className="tw-preview-input"
             value={input}
             onChange={(event) => setInput(event.target.value)}
-            placeholder="Порт или адрес: 4200, example.com"
-            aria-label="Порт или адрес"
+            placeholder={t('inspector.previewIsland.inputPlaceholder')}
+            aria-label={t('inspector.previewIsland.inputLabel')}
           />
           <TwButton
             type="submit"
@@ -595,12 +600,12 @@ export const Island = ({
             variant={BUTTON_VARIANT.primary}
             disabled={state.kind === 'opening'}
           >
-            Открыть
+            {t('inspector.previewIsland.open')}
           </TwButton>
         </form>
       )}
       {manual && history.length > 0 && (
-        <ul className="tw-preview-history" aria-label="Недавние адреса">
+        <ul className="tw-preview-history" aria-label={t('inspector.previewIsland.recent')}>
           {history.map((target) => (
             <li key={targetAddress(target)} className="tw-preview-history-item">
               <TwButton
@@ -626,10 +631,10 @@ export const Island = ({
         <div className="tw-preview-detached" role="status">
           <span>
             {floating
-              ? 'Открыто в плавающем окне'
+              ? t('inspector.previewIsland.openFloating')
               : state.kind === 'opening'
-                ? `Открываю ${targetLabel(state.target)}…`
-                : `Открыто: ${targetLabel(state.target)}`}
+                ? t('inspector.previewIsland.openingDots', { target: targetLabel(state.target) })
+                : t('inspector.previewIsland.opened', { target: targetLabel(state.target) })}
           </span>
           <TwButton
             type="button"
@@ -640,7 +645,7 @@ export const Island = ({
               openPaneTab('browser');
             }}
           >
-            {floating ? 'Прицепить' : 'Показать'}
+            {floating ? t('inspector.previewIsland.dock') : t('inspector.previewIsland.show')}
           </TwButton>
         </div>
       )}
@@ -666,12 +671,14 @@ export const Island = ({
         </p>
       )}
       {rows === null && !portsError && (
-        <div className="tw-preview-ports-loading tw-skeleton" role="status" aria-label="Ищу dev-серверы" />
+        <div
+          className="tw-preview-ports-loading tw-skeleton"
+          role="status"
+          aria-label={t('inspector.previewIsland.searching')}
+        />
       )}
       {rows !== null && rows.length === 0 && (
-        <p className="tw-inspector-muted">
-          Dev-серверов не видно. Когда агент поднимет сервер, он появится здесь и откроется сам.
-        </p>
+        <p className="tw-inspector-muted">{t('inspector.previewIsland.noServers')}</p>
       )}
       <MachineLoadNotice notice={notice} />
       {rows !== null && rows.length > 0 && (

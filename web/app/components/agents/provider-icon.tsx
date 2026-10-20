@@ -3,6 +3,7 @@ import ClaudeLogo from '@/components/icons/claude-logo';
 import ClaudeSpark from '@/components/icons/claude-spark';
 import OpenAIIcon from '@/components/icons/openai-icon';
 import { cn } from '@/lib/utils';
+import { t } from '@/lib/i18n';
 
 /**
  * The sidebar model of Claude Desktop (`sidebarShownState` and the claude.ai session tile), TCK-2284:
@@ -22,20 +23,20 @@ export const PROVIDER_STATUSES: readonly TProviderStatus[] = [
 ];
 
 export const PROVIDER_LABELS: Record<string, string> = {
-  chat: 'Чат',
+  chat: t('agents.providerIcon.chat'),
   claude: 'Claude',
   codex: 'Codex',
   grok: 'Grok',
-  terminal: 'Терминал',
+  terminal: t('agents.providerIcon.terminal'),
 };
 
 const STATUS_LABELS: Record<TProviderStatus, string> = {
   idle: '',
-  working: 'Работает',
-  'needs-input': 'Ждёт ответа',
-  ready: 'Готово к просмотру',
+  working: t('agents.providerIcon.working'),
+  'needs-input': t('agents.providerIcon.needsInput'),
+  ready: t('agents.providerIcon.ready'),
   done: '',
-  failed: 'Ошибка',
+  failed: t('agents.providerIcon.failed'),
   gone: '',
 };
 

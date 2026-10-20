@@ -15,6 +15,7 @@ import DocsSection from '@/components/agents/sidebar/docs-section';
 import type { Conversation } from '@/lib/hl-conversations';
 import { ORGANIZER_MACHINE_DOWN } from '@/hooks/use-hl-organizer';
 import type { ISidebarModel } from '@/lib/hl-sidebar-model';
+import { t } from '@/lib/i18n';
 
 export { STATUS_LABEL } from '@/components/agents/sidebar/conversation-row';
 export { THEME_LABELS, type TThemeMode };
@@ -103,7 +104,9 @@ const ConversationSidebar = ({
   const hydrated = useSyncExternalStore(subscribeNever, isClient, isServer);
   const mode = hydrated ? themeMode : 'system';
   const ThemeIcon = THEME_ICONS[mode];
-  const machineLabel = organizerMachineName ? `«${organizerMachineName}»` : 'основной машине';
+  const machineDownNote = organizerMachineName
+    ? t('agents.conversationSidebar.organizerDownNamed', { machine: organizerMachineName })
+    : t('agents.conversationSidebar.organizerDownMain');
   const [machinesOpen, toggleMachines] = useMachinesOpen();
   const machinesId = useId();
   // TCK-2939. Projects and pins sit above the conversations: shown as they came, they pushed the list down a moment
@@ -118,7 +121,7 @@ const ConversationSidebar = ({
   const listReady = !loading && organizerSettled;
 
   return (
-    <div className="tw-left" aria-label="Диалоги">
+    <div className="tw-left" aria-label={t('agents.conversationSidebar.label')}>
       <section className="tw-island tw-brand-island">
         <SidebarHeader
           history={history}
@@ -142,9 +145,16 @@ const ConversationSidebar = ({
       </section>
 
       <section className="tw-island tw-list-island">
-        <nav className="tw-list tw-slist" data-ready={listReady || undefined} aria-label="Чаты и агенты">
+        <nav
+          className="tw-list tw-slist"
+          data-ready={listReady || undefined}
+          aria-label={t('agents.conversationSidebar.listLabel')}
+        >
           {!listReady && (
-            <div className="tw-skeleton-list" aria-label="Загружаем диалоги">
+            <div
+              className="tw-skeleton-list"
+              aria-label={t('agents.conversationSidebar.loadingConversations')}
+            >
               {Array.from({ length: SKELETON_ROWS }, (_, i) => (
                 <div key={i} className="tw-skeleton-row">
                   <span className="tw-skeleton tw-skeleton-icon" />
@@ -154,7 +164,7 @@ const ConversationSidebar = ({
             </div>
           )}
           {listReady && !organizerReady && !organizerError && (
-            <div className="tw-skeleton-list" aria-label="Загружаем проекты и закрепы">
+            <div className="tw-skeleton-list" aria-label={t('agents.conversationSidebar.loadingOrganizer')}>
               {Array.from({ length: ORGANIZER_SKELETON_ROWS }, (_, i) => (
                 <div key={i} className="tw-skeleton-row">
                   <span className="tw-skeleton tw-skeleton-icon" />
@@ -165,19 +175,16 @@ const ConversationSidebar = ({
           )}
           {listReady && !organizerReady && organizerError && (
             <div className="tw-sbanner" role="status">
-              <p>
-                Закрепы и проекты хранятся на машине {machineLabel}. Сейчас она не отвечает — покажу их, как
-                только она вернётся.
-              </p>
+              <p>{machineDownNote}</p>
               {organizerError !== ORGANIZER_MACHINE_DOWN && <small>{organizerError}</small>}
               <button type="button" className="tw-sbanner-retry" onClick={onRetryOrganizer}>
-                <RotateCw aria-hidden="true" /> Повторить
+                <RotateCw aria-hidden="true" /> {t('agents.conversationSidebar.retry')}
               </button>
             </div>
           )}
           {listReady && organizerReady && organizerError && (
             <p className="tw-snote" role="status" title={organizerError}>
-              Проекты и закрепы не обновляются: {organizerError}
+              {t('agents.conversationSidebar.organizerStale', { error: organizerError })}
             </p>
           )}
           {listReady && organizerReady && <PinnedSection model={model} />}
@@ -207,8 +214,8 @@ const ConversationSidebar = ({
           <button
             type="button"
             className="tw-icon-button tw-profile-theme"
-            aria-label={`${THEME_LABELS[mode]}. Переключить`}
-            title={`${THEME_LABELS[mode]} — нажми, чтобы переключить`}
+            aria-label={t('agents.conversationSidebar.themeLabel', { theme: THEME_LABELS[mode] })}
+            title={t('agents.conversationSidebar.themeTitle', { theme: THEME_LABELS[mode] })}
             onClick={onToggleTheme}
           >
             <ThemeIcon />

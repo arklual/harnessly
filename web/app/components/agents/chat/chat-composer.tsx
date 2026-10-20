@@ -11,6 +11,7 @@ import VoiceRecorderBar from './voice-recorder-bar';
 import ComposerSendButton, { SEND_KIND } from '@/components/agents/composer/composer-send-button';
 import useVoiceComposer from '@/hooks/use-voice-composer';
 import { dictationKeyAction } from '@/lib/dictation-intent';
+import { t } from '@/lib/i18n';
 
 interface IChatComposerProps {
   models: IOwuiModel[];
@@ -97,8 +98,8 @@ const ChatComposer = ({
           value={value}
           onValueChange={setValue}
           onKeyDown={handleKeyDown}
-          placeholder="Спроси что угодно"
-          aria-label="Сообщение для чата"
+          placeholder={t('chat.chatComposer.placeholder')}
+          aria-label={t('chat.chatComposer.input')}
           className="agent-prompt-editor tw-ui-editor-rows tw-composer-editor bg-transparent"
         />
         {dictation.voice.state === 'error' && dictation.voice.error && (
@@ -128,7 +129,11 @@ const ChatComposer = ({
             <div className="tw-cbar-end">
               <VoiceMicButton dictation={dictation} disabled={disabled || streaming} />
               {streaming ? (
-                <ComposerSendButton kind={SEND_KIND.stop} label="Остановить ответ" onClick={onStop} />
+                <ComposerSendButton
+                  kind={SEND_KIND.stop}
+                  label={t('chat.chatComposer.stop')}
+                  onClick={onStop}
+                />
               ) : (
                 <ComposerSendButton disabled={!canSend} busy={sending} onClick={() => void submit()} />
               )}
@@ -137,7 +142,7 @@ const ChatComposer = ({
         )}
       </div>
       <p className="mt-2 hidden text-center text-[10px] text-muted-foreground sm:block">
-        Enter — отправить, Shift+Enter — новая строка
+        {t('chat.chatComposer.keysHint')}
       </p>
     </div>
   );

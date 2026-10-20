@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { useCallback, useEffect, useState } from 'react';
 import {
   DiskFailure,
@@ -16,7 +17,7 @@ interface IFavoriteError {
 }
 
 const failureOf = (error: unknown): DiskFailure =>
-  error instanceof DiskFailure ? error : new DiskFailure('Не удалось изменить избранное.', true);
+  error instanceof DiskFailure ? error : new DiskFailure(t('inspector.useDiskFavorites.failed'), true);
 
 /** Pinned folders of the machine. A failed load leaves `favorites` null: the list of folders does not depend on it. */
 const useDiskFavorites = () => {

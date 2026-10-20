@@ -7,6 +7,7 @@ import { OPEN_LAUNCH_PICKER_EVENT, type IOpenLaunchPickerDetail } from '@/lib/hl
 import type { ICommandItem } from '@/lib/hl-command-catalog/types';
 import type { TNewConversationKind } from '@/lib/hl-new-conversation';
 import type { TAgentProvider } from '@/types/hl-launch';
+import { t } from '@/lib/i18n';
 
 /** Handles a key in the welcome editor before the composer does; returns true when it consumed the key. */
 export type TWelcomeKeyHandler = (event: KeyboardEvent<HTMLDivElement>) => boolean;
@@ -33,7 +34,7 @@ const COMMAND_PROVIDER = {
 const LINE_RE = /^\/(\S+)(?:\s+[\s\S]*)?$/;
 
 /**
- * C5/L2. The slash-command list of the welcome composer (TCK-2180 С2): only commands that may start a
+ * C5/L2. The slash-command list of the welcome composer (TCK-2180 C2): only commands that may start a
  * conversation are offered; `/model` and `/effort` open the composer's chip; Enter on a command line starts
  * the conversation with it as the first command, sent by the conversation's composer once the agent is ready.
  */
@@ -62,11 +63,11 @@ const WelcomeSlashSlot = ({
         openChip(item.execution);
         return;
       }
-      toast.error('Модель и глубину нового диалога выберите на чипе рядом с полем');
+      toast.error(t('agents.welcomeSlashSlot.useChip'));
       return;
     }
     if (item && !item.welcome) {
-      toast.error('Эту команду можно выполнить только в запущенном диалоге');
+      toast.error(t('agents.welcomeSlashSlot.startedOnly'));
       return;
     }
     onRunCommand(line);
