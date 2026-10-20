@@ -11,6 +11,7 @@ import {
   retrySideChat,
   useSideChat,
 } from '@/lib/hl-side-chat-store';
+import { t } from '@/lib/i18n';
 
 interface ISideChatViewProps {
   tabId: string | null;
@@ -20,10 +21,9 @@ interface ISideChatViewProps {
 
 const SUPPORTED_PROVIDER = 'claude';
 const MAX_FIELD_HEIGHT = 160;
-const NOTE =
-  'Спросите про эту сессию, не трогая основной разговор. Агент видит весь контекст, сюда ничего не добавляется в сессию.';
-const NOTE_SHORT = 'Основной разговор не меняется.';
-const UNSUPPORTED = 'Side chat пока только для Claude: в этой вкладке работает другой агент.';
+const NOTE = t('sideChat.sideChatView.note');
+const NOTE_SHORT = t('sideChat.sideChatView.noteShort');
+const UNSUPPORTED = t('sideChat.sideChatView.unsupported');
 
 /**
  * TCK-2658. A quick question about the session of a conversation tab: the answer comes from a fork that sees the whole
@@ -72,7 +72,9 @@ const SideChatView = ({ tabId, sessionName, provider }: ISideChatViewProps) => {
         <p className="tw-sidechat-note" data-compact={messages.length > 0 || undefined} title={NOTE}>
           {!supported ? UNSUPPORTED : messages.length > 0 ? NOTE_SHORT : NOTE}
           {supported && sessionName && messages.length === 0 && (
-            <span className="tw-sidechat-session">Сессия: {sessionName}</span>
+            <span className="tw-sidechat-session">
+              {t('sideChat.sideChatView.session', { name: sessionName })}
+            </span>
           )}
         </p>
         {messages.length > 0 && tabId && (
@@ -80,11 +82,11 @@ const SideChatView = ({ tabId, sessionName, provider }: ISideChatViewProps) => {
             type="button"
             className="tw-sidechat-clear"
             onClick={() => clearSideChat(tabId)}
-            title="Очистить side chat"
-            aria-label="Очистить side chat"
+            title={t('sideChat.sideChatView.clearLabel')}
+            aria-label={t('sideChat.sideChatView.clearLabel')}
           >
             <Eraser aria-hidden="true" />
-            <span>Очистить</span>
+            <span>{t('sideChat.sideChatView.clear')}</span>
           </button>
         )}
       </header>
@@ -93,7 +95,7 @@ const SideChatView = ({ tabId, sessionName, provider }: ISideChatViewProps) => {
         <div className="tw-sidechat-empty">
           <MessageCirclePlus aria-hidden="true" />
           <h3>Side chat</h3>
-          <p>Разговор временный и пропадает, когда вы закрываете страницу.</p>
+          <p>{t('sideChat.sideChatView.ephemeral')}</p>
         </div>
       ) : (
         <ol
@@ -101,7 +103,7 @@ const SideChatView = ({ tabId, sessionName, provider }: ISideChatViewProps) => {
           className="tw-sidechat-list"
           role="log"
           aria-live="polite"
-          aria-label="Вопросы и ответы"
+          aria-label={t('sideChat.sideChatView.log')}
         >
           {messages.map((message) => (
             <SideChatMessage
@@ -120,7 +122,7 @@ const SideChatView = ({ tabId, sessionName, provider }: ISideChatViewProps) => {
         )}
         <div className="tw-sidechat-field">
           <label htmlFor={fieldId} className="sr-only">
-            Быстрый вопрос по сессии
+            {t('sideChat.sideChatView.fieldLabel')}
           </label>
           <textarea
             id={fieldId}
@@ -130,7 +132,7 @@ const SideChatView = ({ tabId, sessionName, provider }: ISideChatViewProps) => {
             value={draft}
             maxLength={MAX_QUESTION_CHARS}
             disabled={!enabled}
-            placeholder="Быстрый вопрос…"
+            placeholder={t('sideChat.sideChatView.placeholder')}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={onKeyDown}
           />
@@ -140,8 +142,8 @@ const SideChatView = ({ tabId, sessionName, provider }: ISideChatViewProps) => {
               className="tw-sidechat-send"
               data-stop=""
               onClick={() => cancelSideChat(tabId)}
-              aria-label="Остановить ответ"
-              title="Остановить"
+              aria-label={t('sideChat.sideChatView.stopLabel')}
+              title={t('sideChat.sideChatView.stop')}
             >
               <Square aria-hidden="true" />
             </button>
@@ -151,8 +153,8 @@ const SideChatView = ({ tabId, sessionName, provider }: ISideChatViewProps) => {
               className="tw-sidechat-send"
               onClick={send}
               disabled={!enabled || !draft.trim()}
-              aria-label="Отправить вопрос"
-              title="Отправить (Enter)"
+              aria-label={t('sideChat.sideChatView.sendLabel')}
+              title={t('sideChat.sideChatView.send')}
             >
               <CornerDownLeft aria-hidden="true" />
             </button>

@@ -14,6 +14,7 @@ import {
 } from '@/lib/doc-mentions';
 import type { IMentionedPerson } from '@/lib/doc-mentions';
 import type { IDocPerson } from '@/types/doc-threads';
+import { t } from '@/lib/i18n';
 
 const SEARCH_DEBOUNCE_MS = 120;
 const LIST_ROOM = 220;
@@ -214,7 +215,7 @@ export const Pill = ({ placeholder, label, autoFocus, onSubmit, onCancel }: IPil
         data-ready={ready}
         disabled={!ready}
         onClick={() => void submit()}
-        aria-label="Отправить"
+        aria-label={t('docs.mentionField.send')}
       >
         <ArrowUp />
       </button>
@@ -223,7 +224,7 @@ export const Pill = ({ placeholder, label, autoFocus, onSubmit, onCancel }: IPil
           id="td-mention-list"
           className="td-mention-list"
           role="listbox"
-          aria-label="Люди"
+          aria-label={t('docs.mentionField.people')}
           style={listStyle}
         >
           {list.map((person, i) => (

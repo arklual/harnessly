@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { memo } from 'react';
 import { ArrowDownLeft, ArrowUpRight, ChevronRight, MessagesSquare } from 'lucide-react';
 import PeerChip from '@/components/agents/peer-chip';
@@ -10,7 +11,12 @@ const PeerRow = ({ message }: { message: IPeerMessage }) => {
     <li>
       <details className={cn('tw-peer-row', `tw-peer-row-${message.direction}`)}>
         <summary>
-          <span className="tw-peer-row-dir" title={message.direction === 'out' ? 'Отправлено' : 'Получено'}>
+          <span
+            className="tw-peer-row-dir"
+            title={
+              message.direction === 'out' ? t('inspector.peersTab.sent') : t('inspector.peersTab.received')
+            }
+          >
             <Arrow />
           </span>
           <span className="tw-peer-row-main">
@@ -44,7 +50,7 @@ const PeersTab = ({ messages }: { messages: IPeerMessage[] }) => {
     return (
       <div className="tw-inspector-empty">
         <MessagesSquare />
-        <p>Переписки с другими сессиями пока не было.</p>
+        <p>{t('inspector.peersTab.empty')}</p>
       </div>
     );
   return (

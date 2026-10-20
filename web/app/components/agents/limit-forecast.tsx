@@ -12,49 +12,59 @@ import {
   type TForecastWindowKind,
 } from '@/lib/hl-limits-forecast';
 import type { ILimitWindow } from '@/types/server/hl-machines';
+import { locale, t } from '@/lib/i18n';
 
-/** Clock in the viewer's time zone: «16:50», with a day «сб 13:30». */
+/** Number and weekday formats of the page's language. */
+const LOCALE_TAG = locale() === 'ru' ? 'ru-RU' : 'en-US';
+
+/** Clock in the viewer's time zone: «16:50», with a day «Sat 13:30». */
 export const useClock = (): TFormatClock =>
   useMemo(() => {
-    const time = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' });
-    const day = new Intl.DateTimeFormat('ru-RU', { weekday: 'short' });
+    const time = new Intl.DateTimeFormat(LOCALE_TAG, {
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
+    const day = new Intl.DateTimeFormat(LOCALE_TAG, { weekday: 'short' });
     return (epochSec: number, withDay: boolean) => {
       const date = new Date(epochSec * 1000);
       return withDay ? `${day.format(date)} ${time.format(date)}` : time.format(date);
     };
   }, []);
 
-const RU_NUMBER = new Intl.NumberFormat('ru-RU');
+const NUMBER = new Intl.NumberFormat(LOCALE_TAG);
 
 /** «1 842 311». */
-export const formatExactTokens = (value: number): string => RU_NUMBER.format(value);
+export const formatExactTokens = (value: number): string => NUMBER.format(value);
 
-/** «1,8 млн», «412 тыс», «950». */
+/** «1.8M», «412K», «950». */
 export const formatShortTokens = (value: number): string => {
   if (value >= 1_000_000)
-    return `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(value / 1_000_000)} млн`;
-  if (value >= 1_000) return `${Math.round(value / 1_000)} тыс`;
+    return t('agents.limitForecast.millions', {
+      value: new Intl.NumberFormat(LOCALE_TAG, { maximumFractionDigits: 1 }).format(value / 1_000_000),
+    });
+  if (value >= 1_000) return t('agents.limitForecast.thousands', { value: Math.round(value / 1_000) });
   return String(value);
 };
 
 /** «≈ $4,20». */
 export const formatUsd = (value: number): string =>
-  `$${new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)}`;
+  `$${new Intl.NumberFormat(LOCALE_TAG, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)}`;
 
-/** «42 мин», «3 ч 10 мин». */
+/** «42 min», «3 h 10 min». */
 export const formatMs = (ms: number): string => formatDuration(ms / 1000);
 
-/** «40 с назад», «3 мин назад». */
+/** «40 s ago», «3 min ago». */
 export const formatAgo = (epochSec: number, now = Date.now() / 1000): string => {
   const seconds = Math.max(0, Math.round(now - epochSec));
-  if (seconds < 60) return `${seconds} с назад`;
-  return `${formatDuration(seconds)} назад`;
+  if (seconds < 60) return t('agents.limitForecast.secondsAgo', { seconds });
+  return t('agents.limitForecast.ago', { duration: formatDuration(seconds) });
 };
 
 const forecastBasis = (forecast: IForecast): string =>
   forecast.method === FORECAST_METHOD.profile
-    ? `Прогноз по вашему обычному расходу в эти часы и дни недели за ${forecast.historyDays ?? 0} дн. и по текущему темпу`
-    : 'Прогноз по темпу последних замеров: если темп сохранится';
+    ? t('agents.limitForecast.basisProfile', { days: forecast.historyDays ?? 0 })
+    : t('agents.limitForecast.basisPace');
 
 const CURVE_WIDTH = 240;
 const CURVE_HEIGHT = 40;
@@ -95,11 +105,14 @@ export const ForecastCurve = ({ forecast, kind }: IForecastCurveProps) => {
     );
     setHover(point);
   };
-  const summary = `Ожидаемый расход: сейчас ${Math.round(path[0][1])}%, ${
+  const summary =
     forecast.exhaustAt === null
-      ? `к сбросу в ${at(end)} ≈ ${Math.round(last[1])}%`
-      : `100% ≈ в ${at(last[0])}`
-  }`;
+      ? t('agents.limitForecast.summaryAtReset', {
+          now: Math.round(path[0][1]),
+          reset: at(end),
+          used: Math.round(last[1]),
+        })
+      : t('agents.limitForecast.summaryExhaust', { now: Math.round(path[0][1]), at: at(last[0]) });
   return (
     <div className="tw-forecast-curve" onPointerMove={onMove} onPointerLeave={() => setHover(null)}>
       <svg
@@ -142,9 +155,11 @@ export const ForecastCurve = ({ forecast, kind }: IForecastCurveProps) => {
       </svg>
       <div className="tw-forecast-curve-axis">
         <span>
-          {hover ? `${at(hover[0])} · ≈ ${Math.round(hover[1])}%` : `сейчас ${Math.round(path[0][1])}%`}
+          {hover
+            ? `${at(hover[0])} · ≈ ${Math.round(hover[1])}%`
+            : t('agents.limitForecast.now', { used: Math.round(path[0][1]) })}
         </span>
-        <span>сброс {at(end)}</span>
+        <span>{t('agents.limitForecast.reset', { at: at(end) })}</span>
       </div>
     </div>
   );
@@ -198,7 +213,7 @@ interface ILimitWindowRowProps {
   withForecast?: boolean;
 }
 
-/** «5 ч ▓▓▓░░ 46% · сброс в 01:20» and the forecast under it. */
+/** «5 h ▓▓▓░░ 46% · resets at 01:20» and the forecast under it. */
 export const LimitWindowRow = ({
   label,
   window,
@@ -217,8 +232,8 @@ export const LimitWindowRow = ({
         <TwMeter
           value={Math.min(100, window.usedPct)}
           max={100}
-          label={`${providerName}, окно ${label}`}
-          valueText={`Использовано ${used}%, сброс в ${reset}`}
+          label={t('agents.limitForecast.meterLabel', { provider: providerName, window: label })}
+          valueText={t('agents.limitForecast.meterValue', { used, reset })}
           tone={METER_TONE.auto}
           warnAt={0.6}
           dangerAt={0.85}
@@ -226,7 +241,7 @@ export const LimitWindowRow = ({
           className="tw-econ-limit-meter"
         />
         <span className="tw-econ-limit-value">{used}%</span>
-        <span className="tw-econ-limit-reset">сброс {reset}</span>
+        <span className="tw-econ-limit-reset">{t('agents.limitForecast.reset', { at: reset })}</span>
       </div>
       {withForecast && <LimitForecast window={window} kind={kind} providerName={providerName} />}
     </div>

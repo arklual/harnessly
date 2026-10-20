@@ -3,7 +3,7 @@ import type { Conversation } from '@/lib/hl-conversations';
 
 /**
  * Last seen entry of every pinned or project conversation on this device, so a row whose machine is away
- * keeps its title instead of turning into «Диалог на машине». Display only: state never comes from here.
+ * keeps its title instead of turning into «Conversation on machine». Display only: state never comes from here.
  */
 const STORAGE_KEY = 'hl:sidebar-known';
 const MAX_ENTRIES = 300;

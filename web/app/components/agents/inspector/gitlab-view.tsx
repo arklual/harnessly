@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import dayjs from 'dayjs';
@@ -26,9 +27,13 @@ const load = async (url: string): Promise<TLoad> => {
       .json()
       .then((body: { error?: unknown }) => (typeof body?.error === 'string' ? body.error : null))
       .catch(() => null);
-    return { url, view: null, error: said ?? `GitLab ответил ${response.status}` };
+    return {
+      url,
+      view: null,
+      error: said ?? t('inspector.gitlabView.httpError', { status: response.status }),
+    };
   } catch {
-    return { url, view: null, error: 'Не удалось связаться с машиной' };
+    return { url, view: null, error: t('inspector.gitlabView.unreachable') };
   }
 };
 
@@ -70,8 +75,8 @@ const GitLabView = ({ url, sessionName, tabId }: IGitLabViewProps) => {
       href={view?.url ?? url}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label="Открыть в GitLab"
-      title="Открыть в GitLab"
+      aria-label={t('inspector.gitlabView.openInGitlab')}
+      title={t('inspector.gitlabView.openInGitlab')}
     >
       <ExternalLink />
     </a>
@@ -80,7 +85,7 @@ const GitLabView = ({ url, sessionName, tabId }: IGitLabViewProps) => {
   if (!current)
     return (
       <p className="tw-inspector-muted">
-        <Loader2 className="tw-inline-spin" /> Смотрим GitLab…
+        <Loader2 className="tw-inline-spin" /> {t('inspector.gitlabView.loading')}
       </p>
     );
   if (!view) {
@@ -90,7 +95,7 @@ const GitLabView = ({ url, sessionName, tabId }: IGitLabViewProps) => {
           <h3 className="tw-rpane-commit-title">{current.error}</h3>
           {outside}
         </header>
-        <p className="tw-rpane-muted">Ссылка откроется в GitLab в новой вкладке браузера.</p>
+        <p className="tw-rpane-muted">{t('inspector.gitlabView.opensInGitlab')}</p>
       </div>
     );
   }
@@ -129,7 +134,7 @@ const GitLabView = ({ url, sessionName, tabId }: IGitLabViewProps) => {
       </p>
       {view.description && (
         <details className="tw-rpane-commit-description">
-          <summary>Описание</summary>
+          <summary>{t('inspector.gitlabView.description')}</summary>
           <article className="tw-viewer-md">
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{view.description}</ReactMarkdown>
           </article>
@@ -144,12 +149,10 @@ const GitLabView = ({ url, sessionName, tabId }: IGitLabViewProps) => {
           commenting={commenting}
         />
       ) : (
-        <p className="tw-rpane-muted">Изменений в файлах нет.</p>
+        <p className="tw-rpane-muted">{t('inspector.gitlabView.noChanges')}</p>
       )}
       {view.truncated && (
-        <p className="tw-inspector-muted tw-repo-note">
-          Изменений много — показана только часть, остальное в GitLab.
-        </p>
+        <p className="tw-inspector-muted tw-repo-note">{t('inspector.gitlabView.truncated')}</p>
       )}
     </div>
   );

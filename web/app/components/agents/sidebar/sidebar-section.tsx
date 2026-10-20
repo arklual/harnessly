@@ -12,7 +12,7 @@ interface ISidebarSectionProps {
   children: ReactNode;
 }
 
-/** A foldable block of the panel: «Закреплённые», «Проекты», «Диалоги». Folding is per device. */
+/** A foldable block of the panel: «Pinned», «Projects», «Conversations». Folding is per device. */
 const SidebarSection = ({ section, title, actions, children }: ISidebarSectionProps) => {
   const collapsed = useSidebarView((s) => s.view.collapsedSections.includes(section));
   const toggleSection = useSidebarView((s) => s.toggleSection);

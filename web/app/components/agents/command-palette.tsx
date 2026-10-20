@@ -35,6 +35,7 @@ import { cleanConversationTitle, type Conversation } from '@/lib/hl-conversation
 import type { TConversationRef } from '@/lib/hl-organizer';
 import type { ISidebarModel } from '@/lib/hl-sidebar-model';
 import useTranscriptSearch, { type ITranscriptSearchHit } from '@/hooks/use-transcript-search';
+import { locale, plural, t } from '@/lib/i18n';
 
 /** \u0001/\u0002 wrap the matched words in a ts_headline snippet; never HTML from the stored text itself. */
 const renderSnippet = (snippet: string) => {
@@ -42,14 +43,17 @@ const renderSnippet = (snippet: string) => {
   return parts.map((part, i) => (i % 2 === 1 ? <mark key={i}>{part}</mark> : <span key={i}>{part}</span>));
 };
 
-const roleLabel: Record<ITranscriptSearchHit['role'], string> = { user: 'Вы', assistant: 'Агент' };
+const roleLabel: Record<ITranscriptSearchHit['role'], string> = {
+  user: t('agents.commandPalette.roleYou'),
+  assistant: t('agents.commandPalette.roleAgent'),
+};
 
 interface ICommandPaletteProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   conversations: Conversation[];
   model: ISidebarModel;
-  /** The conversation on screen: «Действия с текущим» act on it. */
+  /** The conversation on screen: «Actions on the current one» act on it. */
   current: Conversation | null;
   theme: 'light' | 'dark';
   onCreate: (kind: TNewConversationKind) => void;
@@ -61,7 +65,7 @@ interface ICommandPaletteProps {
   onOpenEfficiency?: () => void;
   efficiencyAlert?: boolean;
   onOpenDesign?: () => void;
-  /** Opened already switched to «Поиск по разговорам» (the sidebar's search field). */
+  /** Opened already switched to «Search conversations» (the sidebar's search field). */
   initialMode?: 'default' | 'search';
   /** A search hit was picked: open the conversation it belongs to (when the tab is still tracked) and jump to that moment. */
   onOpenSearchHit?: (item: Conversation, atIso: string | null) => void;
@@ -123,8 +127,8 @@ const CommandPalette = ({
       <CommandDialog
         open={open}
         onOpenChange={onOpenChange}
-        title="Поиск по разговорам"
-        description="Ищет по вашим прошлым сообщениям и ответам агента"
+        title={t('agents.commandPalette.searchTitle')}
+        description={t('agents.commandPalette.searchDescription')}
         className="tw-palette"
       >
         <Command shouldFilter={false} loop>
@@ -132,32 +136,34 @@ const CommandPalette = ({
             <button
               type="button"
               className="tw-icon-button"
-              aria-label="Назад к командам"
+              aria-label={t('agents.commandPalette.backToCommands')}
               onClick={() => setMode('default')}
             >
               <ArrowLeft />
             </button>
-            <span className="tw-palette-search-title">Поиск по разговорам</span>
+            <span className="tw-palette-search-title">{t('agents.commandPalette.searchTitle')}</span>
           </div>
           <CommandInput
             autoFocus
             value={searchQuery}
             onValueChange={setSearchQuery}
-            placeholder="Слово или фраза из переписки…"
+            placeholder={t('agents.commandPalette.searchPlaceholder')}
           />
           <CommandList className="tw-palette-list">
-            {searchQuery.trim().length < 2 && <CommandEmpty>Введите хотя бы два символа</CommandEmpty>}
+            {searchQuery.trim().length < 2 && (
+              <CommandEmpty>{t('agents.commandPalette.typeTwoChars')}</CommandEmpty>
+            )}
             {searchQuery.trim().length >= 2 && search.loading && !search.hits.length && (
               <div className="tw-palette-search-status">
-                <TwSpinner /> Ищем…
+                <TwSpinner /> {t('agents.commandPalette.searching')}
               </div>
             )}
             {search.error && <div className="tw-palette-search-status">{search.error}</div>}
             {!search.loading && !search.error && searchQuery.trim().length >= 2 && !search.hits.length && (
-              <CommandEmpty>Ничего не нашлось</CommandEmpty>
+              <CommandEmpty>{t('agents.commandPalette.nothingFound')}</CommandEmpty>
             )}
             {search.hits.length > 0 && (
-              <CommandGroup heading="Найдено">
+              <CommandGroup heading={t('agents.commandPalette.found')}>
                 {search.hits.map((hit) => (
                   <CommandItem
                     key={`${hit.fileId}:${hit.byteOffset}`}
@@ -176,7 +182,7 @@ const CommandPalette = ({
                     <span className="tw-palette-hint">
                       {hit.machineName}
                       {hit.recordedAt
-                        ? ` · ${new Date(hit.recordedAt).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`
+                        ? ` · ${new Date(hit.recordedAt).toLocaleString(locale() === 'ru' ? 'ru-RU' : 'en-US', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`
                         : ''}
                     </span>
                   </CommandItem>
@@ -193,47 +199,52 @@ const CommandPalette = ({
     <CommandDialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Поиск и команды"
-      description="Найди диалог или выполни действие"
+      title={t('agents.commandPalette.title')}
+      description={t('agents.commandPalette.description')}
       className="tw-palette"
     >
       <Command loop>
-        <CommandInput placeholder="Найти диалог, проект или команду…" />
+        <CommandInput placeholder={t('agents.commandPalette.placeholder')} />
         <CommandList className="tw-palette-list">
-          <CommandEmpty>Ничего не нашлось</CommandEmpty>
-          <CommandGroup heading="Поиск">
-            <CommandItem value="поиск по разговорам сообщениям истории" onSelect={() => setMode('search')}>
+          <CommandEmpty>{t('agents.commandPalette.nothingFound')}</CommandEmpty>
+          <CommandGroup heading={t('agents.commandPalette.groupSearch')}>
+            <CommandItem value={t('agents.commandPalette.valueSearch')} onSelect={() => setMode('search')}>
               <Search />
-              <span>Поиск по разговорам</span>
+              <span>{t('agents.commandPalette.searchTitle')}</span>
             </CommandItem>
           </CommandGroup>
-          <CommandGroup heading="Начать">
+          <CommandGroup heading={t('agents.commandPalette.groupStart')}>
             {newConversationOptions(context.features).map((option) => (
               <CommandItem
                 key={option.kind}
-                value={`новый ${option.title} ${option.hint}`}
+                value={t('agents.commandPalette.valueNew', { title: option.title, hint: option.hint })}
                 onSelect={() => run(() => onCreate(option.kind))}
               >
                 <ProviderIcon provider={option.kind} size="sm" />
-                <span>Новый: {option.title}</span>
+                <span>{t('agents.commandPalette.newKind', { title: option.title })}</span>
                 <span className="tw-palette-hint">{option.hint}</span>
               </CommandItem>
             ))}
             {organizer && (
-              <CommandItem value="новый проект папка" onSelect={() => run(() => context.onNewProject())}>
+              <CommandItem
+                value={t('agents.commandPalette.valueNewProject')}
+                onSelect={() => run(() => context.onNewProject())}
+              >
                 <FolderPlus />
-                <span>Новый проект</span>
+                <span>{t('agents.commandPalette.newProject')}</span>
               </CommandItem>
             )}
           </CommandGroup>
           {model.pinned.length > 0 && (
-            <CommandGroup heading="Закреплённые">
+            <CommandGroup heading={t('agents.commandPalette.groupPinned')}>
               {model.pinned.map((row) => {
-                const title = row.conversation ? cleanConversationTitle(row.conversation.title) : 'Диалог';
+                const title = row.conversation
+                  ? cleanConversationTitle(row.conversation.title)
+                  : t('agents.commandPalette.conversationFallback');
                 return (
                   <CommandItem
                     key={row.ref}
-                    value={`закреп ${title} ${row.ref}`}
+                    value={t('agents.commandPalette.valuePinned', { title, ref: row.ref })}
                     onSelect={() => run(() => context.onOpenRow(row))}
                   >
                     <ProviderIcon
@@ -253,24 +264,26 @@ const CommandPalette = ({
             </CommandGroup>
           )}
           {model.projects.length > 0 && (
-            <CommandGroup heading="Проекты">
+            <CommandGroup heading={t('agents.commandPalette.groupProjects')}>
               {model.projects.map(({ project, rows }) => (
                 <CommandItem
                   key={project.id}
-                  value={`проект ${project.name} ${project.id}`}
+                  value={t('agents.commandPalette.valueProject', { name: project.name, id: project.id })}
                   onSelect={() => run(() => onRevealProject(project.id))}
                 >
                   <ProjectTile project={project} size="sm" />
                   <span className="tw-palette-title">{project.name}</span>
                   <span className="tw-palette-hint">
-                    {rows.length ? `${rows.length} в проекте` : 'пусто'}
+                    {rows.length
+                      ? plural(rows.length, 'agents.commandPalette.inProject')
+                      : t('agents.commandPalette.empty')}
                   </span>
                 </CommandItem>
               ))}
             </CommandGroup>
           )}
           {conversations.length > 0 && (
-            <CommandGroup heading="Диалоги">
+            <CommandGroup heading={t('agents.commandPalette.groupConversations')}>
               {conversations.slice(0, 60).map((item) => {
                 const title = cleanConversationTitle(item.title);
                 const project = model.projectOf(item.key);
@@ -296,9 +309,13 @@ const CommandPalette = ({
             </CommandGroup>
           )}
           {currentRef && organizer && (
-            <CommandGroup heading="Действия с текущим">
+            <CommandGroup heading={t('agents.commandPalette.groupCurrent')}>
               <CommandItem
-                value={currentPinned ? 'открепить текущий' : 'закрепить текущий'}
+                value={
+                  currentPinned
+                    ? t('agents.commandPalette.valueUnpinCurrent')
+                    : t('agents.commandPalette.valuePinCurrent')
+                }
                 onSelect={() =>
                   run(
                     () =>
@@ -309,87 +326,90 @@ const CommandPalette = ({
                 }
               >
                 {currentPinned ? <PinOff /> : <Pin />}
-                <span>{currentPinned ? 'Открепить' : 'Закрепить'}</span>
+                <span>
+                  {currentPinned ? t('agents.commandPalette.unpin') : t('agents.commandPalette.pin')}
+                </span>
               </CommandItem>
               {organizer.projects
                 .filter((project) => project.id !== currentProjectId)
                 .map((project) => (
                   <CommandItem
                     key={project.id}
-                    value={`переместить в проект ${project.name}`}
+                    value={t('agents.commandPalette.valueMoveTo', { name: project.name })}
                     onSelect={() => run(() => void organizerActions.assign([currentRef], project.id))}
                   >
                     <FolderInput />
-                    <span>Переместить в «{project.name}»</span>
+                    <span>{t('agents.commandPalette.moveTo', { name: project.name })}</span>
                   </CommandItem>
                 ))}
               <CommandItem
-                value="переместить в новый проект"
+                value={t('agents.commandPalette.valueMoveToNew')}
                 onSelect={() => run(() => context.onNewProject([currentRef]))}
               >
                 <FolderPlus />
-                <span>Переместить в новый проект…</span>
+                <span>{t('agents.commandPalette.moveToNew')}</span>
               </CommandItem>
               {currentProjectId && (
                 <CommandItem
-                  value="убрать из проекта"
+                  value={t('agents.commandPalette.valueRemoveFromProject')}
                   onSelect={() => run(() => void organizerActions.assign([currentRef], null))}
                 >
                   <FolderMinus />
-                  <span>Убрать из проекта</span>
+                  <span>{t('agents.commandPalette.removeFromProject')}</span>
                 </CommandItem>
               )}
             </CommandGroup>
           )}
-          <CommandGroup heading="Вид">
-            <CommandItem
-              value="статистика токены промпты графики использование"
-              onSelect={() => run(onOpenStats)}
-            >
+          <CommandGroup heading={t('agents.commandPalette.groupView')}>
+            <CommandItem value={t('agents.commandPalette.valueStats')} onSelect={() => run(onOpenStats)}>
               <ChartColumnBig />
-              <span>Статистика</span>
+              <span>{t('agents.commandPalette.stats')}</span>
             </CommandItem>
             {onOpenEfficiency && (
               <CommandItem
-                value="эффективность харнес изменения компоненты гипотезы прогоны контекст"
+                value={t('agents.commandPalette.valueEfficiency')}
                 onSelect={() => run(onOpenEfficiency)}
               >
                 <TrendingUp />
-                <span>Эффективность</span>
+                <span>{t('agents.commandPalette.efficiency')}</span>
                 {efficiencyAlert && (
                   <span
                     className="ml-auto size-2 rounded-full bg-(--t-status-danger)"
                     role="img"
-                    aria-label="Есть тревога для вас"
+                    aria-label={t('agents.commandPalette.alertForYou')}
                   />
                 )}
               </CommandItem>
             )}
             {onOpenDesign && (
-              <CommandItem
-                value="claude design дизайн холст проекты макеты доски библиотека"
-                onSelect={() => run(onOpenDesign)}
-              >
+              <CommandItem value={t('agents.commandPalette.valueDesign')} onSelect={() => run(onOpenDesign)}>
                 <Palette />
                 <span>Claude Design</span>
               </CommandItem>
             )}
-            <CommandItem value="боковая панель диалоги" onSelect={() => run(onToggleSidebar)}>
+            <CommandItem
+              value={t('agents.commandPalette.valueSidebar')}
+              onSelect={() => run(onToggleSidebar)}
+            >
               <PanelLeft />
-              <span>Показать или скрыть диалоги</span>
+              <span>{t('agents.commandPalette.toggleSidebar')}</span>
               <CommandShortcut>⌘B</CommandShortcut>
             </CommandItem>
             <CommandItem
-              value="правая панель субагенты артефакты изменения"
+              value={t('agents.commandPalette.valueInspector')}
               onSelect={() => run(onToggleInspector)}
             >
               <PanelRight />
-              <span>Показать или скрыть правую панель</span>
+              <span>{t('agents.commandPalette.toggleInspector')}</span>
               <CommandShortcut>⌘.</CommandShortcut>
             </CommandItem>
-            <CommandItem value="тема светлая тёмная" onSelect={() => run(onToggleTheme)}>
+            <CommandItem value={t('agents.commandPalette.valueTheme')} onSelect={() => run(onToggleTheme)}>
               {theme === 'dark' ? <Sun /> : <Moon />}
-              <span>{theme === 'dark' ? 'Светлая тема' : 'Тёмная тема'}</span>
+              <span>
+                {theme === 'dark'
+                  ? t('agents.commandPalette.lightTheme')
+                  : t('agents.commandPalette.darkTheme')}
+              </span>
             </CommandItem>
           </CommandGroup>
         </CommandList>

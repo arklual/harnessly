@@ -152,7 +152,7 @@ export const typeaheadStep = (state: ITypeaheadState, char: string, now: number)
 const normalize = (value: string) => value.trim().toLocaleLowerCase('ru');
 
 /**
- * Row matching the typed query, or -1. A repeated single letter ("ааа") cycles through rows
+ * Row matching the typed query, or -1. A repeated single letter ("aaa") cycles through rows
  * starting with that letter; a longer query keeps the current row while it still matches.
  */
 export const typeaheadIndex = (

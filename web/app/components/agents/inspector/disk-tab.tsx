@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import {
   useEffect,
   useId,
@@ -78,22 +79,22 @@ const DATE_FORMAT = 'DD.MM.YYYY HH:mm';
 const ROW_SELECTOR = '[data-disk-row]';
 
 const STATE_LABEL: Record<IDiskUpload['state'], string> = {
-  queued: 'В очереди',
+  queued: t('inspector.diskTab.stateQueued'),
   uploading: '',
   retrying: '',
-  paused: 'Пауза',
-  conflict: 'Такой файл уже есть',
-  done: 'Готово',
+  paused: t('inspector.diskTab.statePaused'),
+  conflict: t('inspector.diskTab.stateConflict'),
+  done: t('inspector.diskTab.stateDone'),
   failed: '',
-  canceled: 'Отменено',
-  skipped: 'Пропущено',
+  canceled: t('inspector.diskTab.stateCanceled'),
+  skipped: t('inspector.diskTab.stateSkipped'),
 };
 
 const segmentsOf = (path: string): string[] => path.split('/').filter(Boolean);
 
 const uploadStatus = (upload: IDiskUpload): string => {
   if (upload.state === UPLOAD_STATE.uploading)
-    return upload.speed > 0 ? formatSpeed(upload.speed) : 'Загружается';
+    return upload.speed > 0 ? formatSpeed(upload.speed) : t('inspector.diskTab.uploading');
   if (upload.note) return upload.note;
   return STATE_LABEL[upload.state];
 };
@@ -121,8 +122,8 @@ const UploadRow = ({ upload, queue }: IUploadRowProps) => {
             <button
               type="button"
               className="tw-icon-button"
-              aria-label={`Пауза: ${upload.name}`}
-              title="Пауза"
+              aria-label={t('inspector.diskTab.pauseNamed', { name: upload.name })}
+              title={t('inspector.diskTab.pause')}
               onClick={() => queue.pause(upload.id)}
             >
               <Pause />
@@ -132,8 +133,8 @@ const UploadRow = ({ upload, queue }: IUploadRowProps) => {
             <button
               type="button"
               className="tw-icon-button"
-              aria-label={`Продолжить: ${upload.name}`}
-              title="Продолжить"
+              aria-label={t('inspector.diskTab.resumeNamed', { name: upload.name })}
+              title={t('inspector.diskTab.resume')}
               onClick={() => queue.resume(upload.id)}
             >
               <Play />
@@ -143,8 +144,8 @@ const UploadRow = ({ upload, queue }: IUploadRowProps) => {
             <button
               type="button"
               className="tw-icon-button"
-              aria-label={`Отменить: ${upload.name}`}
-              title="Отменить"
+              aria-label={t('inspector.diskTab.cancelNamed', { name: upload.name })}
+              title={t('inspector.diskTab.cancelUpload')}
               onClick={() => queue.cancel(upload.id)}
             >
               <X />
@@ -153,33 +154,37 @@ const UploadRow = ({ upload, queue }: IUploadRowProps) => {
         </span>
       </div>
       {upload.state === UPLOAD_STATE.conflict ? (
-        <div className="tw-disk-conflict" role="group" aria-label={`Файл уже есть: ${upload.name}`}>
+        <div
+          className="tw-disk-conflict"
+          role="group"
+          aria-label={t('inspector.diskTab.conflictNamed', { name: upload.name })}
+        >
           <div className="tw-disk-conflict-buttons">
             <TwButton
               size={BUTTON_SIZE.sm}
               variant={BUTTON_VARIANT.secondary}
               onClick={() => choose(CONFLICT_CHOICE.replace)}
             >
-              Заменить
+              {t('inspector.diskTab.replace')}
             </TwButton>
             <TwButton
               size={BUTTON_SIZE.sm}
               variant={BUTTON_VARIANT.secondary}
               onClick={() => choose(CONFLICT_CHOICE.keepBoth)}
             >
-              Оставить оба
+              {t('inspector.diskTab.keepBoth')}
             </TwButton>
             <TwButton
               size={BUTTON_SIZE.sm}
               variant={BUTTON_VARIANT.ghost}
               onClick={() => choose(CONFLICT_CHOICE.skip)}
             >
-              Пропустить
+              {t('inspector.diskTab.skip')}
             </TwButton>
           </div>
           <label className="tw-disk-check">
             <input type="checkbox" checked={forAll} onChange={(event) => setForAll(event.target.checked)} />
-            <span>Для всех следующих</span>
+            <span>{t('inspector.diskTab.forAll')}</span>
           </label>
         </div>
       ) : (
@@ -189,13 +194,16 @@ const UploadRow = ({ upload, queue }: IUploadRowProps) => {
               className="tw-disk-progress"
               value={upload.sent}
               max={Math.max(upload.size, 1)}
-              aria-label={`Загружено: ${upload.name}`}
+              aria-label={t('inspector.diskTab.uploadedNamed', { name: upload.name })}
             />
           )}
           <div className="tw-disk-upload-meta">
             <span>
               {active
-                ? `${formatBytes(upload.sent)} из ${formatBytes(upload.size)}`
+                ? t('inspector.diskTab.sentOf', {
+                    sent: formatBytes(upload.sent),
+                    size: formatBytes(upload.size),
+                  })
                 : formatBytes(upload.size)}
             </span>
             <span
@@ -223,7 +231,7 @@ interface IStarProps {
 const FavoriteStar = ({ state, busy, inList, onToggle }: IStarProps) => {
   const pinned = state === FAVORITE_STATE.pinned;
   const unknown = state === FAVORITE_STATE.unknown;
-  const label = pinned ? 'Открепить папку' : 'Закрепить папку';
+  const label = pinned ? t('inspector.diskTab.unpinFolder') : t('inspector.diskTab.pinFolder');
   return (
     <button
       type="button"
@@ -235,7 +243,7 @@ const FavoriteStar = ({ state, busy, inList, onToggle }: IStarProps) => {
       aria-label={label}
       aria-pressed={pinned}
       aria-disabled={busy || unknown || undefined}
-      title={unknown ? 'Избранное недоступно' : label}
+      title={unknown ? t('inspector.diskTab.favoritesUnavailable') : label}
       onClick={() => {
         if (!busy && !unknown) onToggle();
       }}
@@ -295,10 +303,10 @@ const EntryRow = ({
   if (entry.kind === DISK_ENTRY_KIND.link) {
     return (
       <li>
-        <div className="tw-disk-row" data-muted title="Символьная ссылка: открыть нельзя">
+        <div className="tw-disk-row" data-muted title={t('inspector.diskTab.symlinkHint')}>
           <Link2 className="tw-disk-row-icon" />
           <span className="tw-disk-row-name">{entry.name}</span>
-          <span className="tw-disk-row-size">ссылка</span>
+          <span className="tw-disk-row-size">{t('inspector.diskTab.symlink')}</span>
           <span className="tw-disk-row-date">{date}</span>
         </div>
       </li>
@@ -312,7 +320,7 @@ const EntryRow = ({
         tabIndex={tabbable ? 0 : -1}
         href={diskDownloadUrl(place, entry.name)}
         download={entry.name}
-        title={`Скачать: ${entry.name}`}
+        title={t('inspector.diskTab.downloadNamed', { name: entry.name })}
       >
         <FileIcon className="tw-disk-row-icon" />
         <span className="tw-disk-row-name">{entry.name}</span>
@@ -325,10 +333,10 @@ const EntryRow = ({
 };
 
 /**
- * TCK-2715. The «Диск» tab: the folders of the machine the conversation runs on, upload of files and whole folders
+ * TCK-2715. The «Disk» tab: the folders of the machine the conversation runs on, upload of files and whole folders
  * (resumable, one file at a time) and download. The bytes go through the files service of that machine, not the runtime.
  */
-const UPLOAD_UNAVAILABLE = 'Откройте папку, чтобы загрузить сюда файлы.';
+const UPLOAD_UNAVAILABLE = t('inspector.diskTab.uploadUnavailable');
 const COPIED_MS = 2000;
 
 const DiskTab = ({ cwd }: { cwd: string | null }) => {
@@ -443,11 +451,11 @@ const DiskTab = ({ cwd }: { cwd: string | null }) => {
     event.preventDefault();
     setDragging(false);
     if (!place) {
-      toast.error('Откройте папку, в которую нужно загрузить.');
+      toast.error(t('inspector.diskTab.dropNoFolder'));
       return;
     }
     collectDropped(event.dataTransfer.items as unknown as ArrayLike<IDropItem>).then(add, () =>
-      toast.error('Не удалось прочитать перетащенное.'),
+      toast.error(t('inspector.diskTab.dropReadFailed')),
     );
   };
 
@@ -467,7 +475,9 @@ const DiskTab = ({ cwd }: { cwd: string | null }) => {
       closeForm();
       reload();
     } catch (error) {
-      setFolderError(error instanceof DiskFailure ? error.message : 'Не удалось создать папку.');
+      setFolderError(
+        error instanceof DiskFailure ? error.message : t('inspector.diskTab.createFolderFailed'),
+      );
     } finally {
       setFolderPending(false);
     }
@@ -517,21 +527,21 @@ const DiskTab = ({ cwd }: { cwd: string | null }) => {
     if (absolutePath === null) return;
     navigator.clipboard.writeText(absolutePath).then(
       () => setCopied(true),
-      () => toast.error('Не удалось скопировать путь.'),
+      () => toast.error(t('inspector.diskTab.copyPathFailed')),
     );
   };
   const uploadMenu: TTwMenuEntry[] = [
     {
       kind: TW_MENU_KIND.action,
       id: 'files',
-      label: 'Файлы…',
+      label: t('inspector.diskTab.uploadFiles'),
       icon: <Upload />,
       onSelect: () => filesInput.current?.click(),
     },
     {
       kind: TW_MENU_KIND.action,
       id: 'folder',
-      label: 'Папку…',
+      label: t('inspector.diskTab.uploadFolder'),
       icon: <FolderUp />,
       onSelect: () => folderInput.current?.click(),
     },
@@ -555,7 +565,7 @@ const DiskTab = ({ cwd }: { cwd: string | null }) => {
       onDrop={onDrop}
     >
       <header className="tw-disk-bar">
-        <nav className="tw-disk-crumbs" aria-label="Путь">
+        <nav className="tw-disk-crumbs" aria-label={t('inspector.diskTab.path')}>
           <ol>
             <li>
               <button
@@ -565,7 +575,7 @@ const DiskTab = ({ cwd }: { cwd: string | null }) => {
                 onClick={() => setPlace(null)}
               >
                 <HardDrive />
-                <span>Диск</span>
+                <span>{t('inspector.diskTab.disk')}</span>
               </button>
             </li>
             {place && (
@@ -616,19 +626,19 @@ const DiskTab = ({ cwd }: { cwd: string | null }) => {
               if (canUpload) setCreating(true);
             }}
           >
-            Новая папка
+            {t('inspector.diskTab.newFolder')}
           </TwButton>
           {canUpload ? (
             <TwMenuButton
               items={uploadMenu}
-              menuLabel="Загрузить"
+              menuLabel={t('inspector.diskTab.upload')}
               align={LAYER_ALIGN.end}
               className="tw-ui-button tw-disk-upload"
               data-variant="primary"
               data-size="sm"
             >
               <Upload />
-              <span className="tw-ui-button-label">Загрузить</span>
+              <span className="tw-ui-button-label">{t('inspector.diskTab.upload')}</span>
               <ChevronDown className="tw-disk-upload-caret" />
             </TwMenuButton>
           ) : (
@@ -641,7 +651,7 @@ const DiskTab = ({ cwd }: { cwd: string | null }) => {
               aria-describedby={hintId}
               title={UPLOAD_UNAVAILABLE}
             >
-              Загрузить
+              {t('inspector.diskTab.upload')}
             </TwButton>
           )}
         </div>
@@ -657,7 +667,7 @@ const DiskTab = ({ cwd }: { cwd: string | null }) => {
         <button
           type="button"
           className="tw-disk-path"
-          title={`${absolutePath} · нажмите, чтобы скопировать`}
+          title={t('inspector.diskTab.pathCopyHint', { path: absolutePath })}
           onClick={copyPath}
         >
           <span className="tw-disk-path-text" dir="rtl">
@@ -665,13 +675,13 @@ const DiskTab = ({ cwd }: { cwd: string | null }) => {
           </span>
           {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
           <span className="tw-disk-path-state" role="status">
-            {copied ? 'Скопировано' : ''}
+            {copied ? t('inspector.diskTab.copied') : ''}
           </span>
         </button>
       )}
 
       {favorites !== null && favorites.length > 0 && roots !== null && (
-        <nav className="tw-disk-favorites" aria-label="Избранное">
+        <nav className="tw-disk-favorites" aria-label={t('inspector.diskTab.favorites')}>
           {favorites.map((favorite) => (
             <span
               key={`${favorite.root}:${favorite.path}`}
@@ -682,7 +692,7 @@ const DiskTab = ({ cwd }: { cwd: string | null }) => {
                 type="button"
                 className="tw-disk-chip-open"
                 aria-disabled={favorite.missing || undefined}
-                title={favorite.missing ? 'Папки больше нет' : favorite.path}
+                title={favorite.missing ? t('inspector.diskTab.folderGone') : favorite.path}
                 onClick={() => openFavorite(favorite)}
               >
                 <Folder />
@@ -692,8 +702,8 @@ const DiskTab = ({ cwd }: { cwd: string | null }) => {
                 <button
                   type="button"
                   className="tw-disk-chip-remove"
-                  aria-label={`Открепить: ${favorite.name}`}
-                  title="Открепить"
+                  aria-label={t('inspector.diskTab.unpinNamed', { name: favorite.name })}
+                  title={t('inspector.diskTab.unpin')}
                   disabled={favoritesBusy}
                   onClick={() => void toggleFavorite(favorite)}
                 >
@@ -714,8 +724,8 @@ const DiskTab = ({ cwd }: { cwd: string | null }) => {
             onKeyDown={(event) => {
               if (event.key === 'Escape') closeForm();
             }}
-            placeholder="Название папки"
-            aria-label="Название новой папки"
+            placeholder={t('inspector.diskTab.folderName')}
+            aria-label={t('inspector.diskTab.newFolderName')}
             autoFocus
             maxLength={255}
           />
@@ -726,10 +736,10 @@ const DiskTab = ({ cwd }: { cwd: string | null }) => {
             pending={folderPending}
             disabled={!folderName.trim()}
           >
-            Создать
+            {t('inspector.diskTab.create')}
           </TwButton>
           <TwButton size={BUTTON_SIZE.sm} variant={BUTTON_VARIANT.ghost} onClick={closeForm}>
-            Отмена
+            {t('inspector.diskTab.cancel')}
           </TwButton>
           {folderError && (
             <p className="tw-disk-error" role="alert">
@@ -749,11 +759,11 @@ const DiskTab = ({ cwd }: { cwd: string | null }) => {
                 className="tw-disk-link"
                 onClick={() => void toggleFavorite(favoriteError.place)}
               >
-                Повторить
+                {t('inspector.diskTab.retry')}
               </button>
             )}
             <button type="button" className="tw-disk-link" onClick={dismissError}>
-              Закрыть
+              {t('inspector.diskTab.close')}
             </button>
           </p>
         )}
@@ -762,7 +772,7 @@ const DiskTab = ({ cwd }: { cwd: string | null }) => {
             {failure.message}
             {failure.retryable && (
               <button type="button" className="tw-disk-link" onClick={nextCursor ? loadMore : reload}>
-                Повторить
+                {t('inspector.diskTab.retry')}
               </button>
             )}
           </p>
@@ -777,7 +787,7 @@ const DiskTab = ({ cwd }: { cwd: string | null }) => {
                 icon={<RotateCw />}
                 onClick={reload}
               >
-                Повторить
+                {t('inspector.diskTab.retry')}
               </TwButton>
             )}
           </div>
@@ -785,7 +795,7 @@ const DiskTab = ({ cwd }: { cwd: string | null }) => {
         {!failure && !showEntries && !showRoots && (
           <div className="tw-disk-note" role="status">
             <TwSpinner />
-            <span>Загружаем список…</span>
+            <span>{t('inspector.diskTab.loading')}</span>
           </div>
         )}
         {showRoots && (
@@ -810,7 +820,7 @@ const DiskTab = ({ cwd }: { cwd: string | null }) => {
           </ul>
         )}
         {showEntries && entries.length === 0 && (
-          <p className="tw-disk-note">Папка пуста. Перетащите сюда файлы или папки.</p>
+          <p className="tw-disk-note">{t('inspector.diskTab.emptyFolder')}</p>
         )}
         {showEntries && entries.length > 0 && (
           <ul className="tw-disk-list" ref={listRef} onKeyDown={onListKey}>
@@ -839,22 +849,22 @@ const DiskTab = ({ cwd }: { cwd: string | null }) => {
               pending={loadingMore}
               onClick={loadMore}
             >
-              Показать ещё
+              {t('inspector.diskTab.showMore')}
             </TwButton>
           </div>
         )}
         {showEntries && truncated && !nextCursor && (
-          <p className="tw-disk-note">В папке очень много имён: показаны первые 20 000.</p>
+          <p className="tw-disk-note">{t('inspector.diskTab.truncated')}</p>
         )}
       </div>
 
       {uploads.length > 0 && (
-        <section className="tw-disk-queue" aria-label="Загрузки">
+        <section className="tw-disk-queue" aria-label={t('inspector.diskTab.uploads')}>
           <header className="tw-disk-queue-head">
-            <span>Загрузки · {uploads.length}</span>
+            <span>{t('inspector.diskTab.uploadsCount', { count: uploads.length })}</span>
             {finishedCount > 0 && (
               <button type="button" className="tw-disk-link" onClick={() => queue.clearFinished()}>
-                Убрать завершённые
+                {t('inspector.diskTab.clearFinished')}
               </button>
             )}
           </header>
@@ -867,7 +877,7 @@ const DiskTab = ({ cwd }: { cwd: string | null }) => {
       )}
       {dragging && (
         <div className="tw-disk-drop" aria-hidden>
-          {canUpload ? 'Отпустите, чтобы загрузить сюда' : 'Откройте папку, чтобы загрузить'}
+          {canUpload ? t('inspector.diskTab.dropHere') : t('inspector.diskTab.dropNeedsFolder')}
         </div>
       )}
     </div>

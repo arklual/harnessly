@@ -50,9 +50,10 @@ import { relatedPorts } from '@/lib/hl-preview/ports-shared';
 import { readPreview, usePreviewState, type TPreviewState } from '@/lib/hl-preview-store';
 import type { ITab } from '@/types/terminal';
 import type { ITimelineEntry } from '@/types/timeline';
+import { t } from '@/lib/i18n';
 
 const failureMessage = (error: unknown): string =>
-  error instanceof Error ? error.message : 'Не удалось открыть превью';
+  error instanceof Error ? error.message : t('pane.browserTab.openFailed');
 
 /** The address the field shows: host (or port) and the page path. */
 export const shownAddress = (state: TPreviewState): string => {
@@ -111,7 +112,7 @@ const BrowserTab = ({ tab, entries, workPaths, cwd, target, onTarget, request = 
       const parsed = parsePreviewTarget(address);
       if (parsed) return parsed;
       patch({
-        state: { kind: 'error', message: 'Укажите порт или адрес: 4200, localhost:4200 или example.com' },
+        state: { kind: 'error', message: t('pane.browserTab.addressHint') },
       });
     } catch (error) {
       patch({ state: { kind: 'error', message: failureMessage(error) } });
@@ -171,7 +172,7 @@ const BrowserTab = ({ tab, entries, workPaths, cwd, target, onTarget, request = 
         {
           kind: TW_MENU_KIND.action,
           id: 'tab',
-          label: 'Открыть в новой вкладке браузера',
+          label: t('pane.browserTab.openInBrowser'),
           disabled: openingTab,
           onSelect: () => void openInTab(reopenTarget(state), openedNeighbours(state)),
         },
@@ -196,12 +197,21 @@ const BrowserTab = ({ tab, entries, workPaths, cwd, target, onTarget, request = 
           {
             kind: TW_MENU_KIND.action,
             id: 'float',
-            label: 'Отцепить в плавающее окно',
+            label: t('pane.browserTab.detach'),
             onSelect: () => patch({ detached: true }),
           },
         ]
       : []),
-    ...(shown ? [{ kind: TW_MENU_KIND.action, id: 'servers', label: 'Dev-серверы', onSelect: close }] : []),
+    ...(shown
+      ? [
+          {
+            kind: TW_MENU_KIND.action,
+            id: 'servers',
+            label: t('pane.browserTab.devServers'),
+            onSelect: close,
+          },
+        ]
+      : []),
     ...history.map((to) => ({
       kind: TW_MENU_KIND.action,
       id: `url:${targetAddress(to)}`,
@@ -212,11 +222,11 @@ const BrowserTab = ({ tab, entries, workPaths, cwd, target, onTarget, request = 
   const more = menu.length > 0 && (
     <TwMenuButton
       items={menu}
-      menuLabel="Ещё"
+      menuLabel={t('pane.browserTab.more')}
       align={LAYER_ALIGN.end}
       className="tw-icon-button tw-rpane-browser-more"
-      aria-label="Ещё"
-      title="Ещё"
+      aria-label={t('pane.browserTab.more')}
+      title={t('pane.browserTab.more')}
     >
       <MoreHorizontal />
     </TwMenuButton>
@@ -251,13 +261,13 @@ const BrowserTab = ({ tab, entries, workPaths, cwd, target, onTarget, request = 
   const isMobileDevice = useIsMobileDevice();
   const toPhone =
     board && !isMobileDevice ? (
-      <TwTooltip content="Отправить на телефон">
+      <TwTooltip content={t('pane.browserTab.sendToPhone')}>
         <TwButton
           type="button"
           size={BUTTON_SIZE.sm}
           variant={BUTTON_VARIANT.ghost}
           pending={sending}
-          aria-label="Отправить на телефон"
+          aria-label={t('pane.browserTab.sendToPhone')}
           onClick={() => void sendToPhone(board)}
         >
           <Smartphone />

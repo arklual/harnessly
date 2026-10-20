@@ -7,10 +7,14 @@ import { currentMachineId, scopedAppPath } from '@/lib/app-path';
 import type { ICheckBoard, ICheckReport, TCheckStatus } from '@/types/server/check';
 import { BOARD_STATUS_LABEL } from '@/lib/hl-design-library/home-model';
 import { libraryBoardAddress, type ILibraryArtifact } from '@/lib/hl-design-library/types';
+import { t } from '@/lib/i18n';
 
 const STATUS_RANK = { error: 0, blank: 1, warning: 2, ok: 3 } as const satisfies Record<TCheckStatus, number>;
 
-const VIEW_LABEL = { desktop: 'десктоп', phone: 'телефон' } as const;
+const VIEW_LABEL = {
+  desktop: t('pane.designCheckPanel.desktop'),
+  phone: t('pane.designCheckPanel.phone'),
+} as const;
 
 const shotUrl = (report: ICheckReport, file: string) =>
   scopedAppPath(
@@ -32,7 +36,7 @@ const BoardResult = ({ report, board, onOpen }: IBoardResultProps) => {
         type="button"
         className="tw-dcheck-shots"
         onClick={onOpen}
-        aria-label={`Открыть «${board.title}»`}
+        aria-label={t('pane.designCheckPanel.open', { title: board.title })}
       >
         {board.shots.map((shot) => (
           <span key={shot.view} className="tw-dcheck-shot" data-view={shot.view}>
@@ -43,7 +47,7 @@ const BoardResult = ({ report, board, onOpen }: IBoardResultProps) => {
                 loading="lazy"
               />
             ) : (
-              <span>нет снимка</span>
+              <span>{t('pane.designCheckPanel.noShot')}</span>
             )}
           </span>
         ))}
@@ -58,7 +62,11 @@ const BoardResult = ({ report, board, onOpen }: IBoardResultProps) => {
             {problem}
           </code>
         ))}
-        {problems.length > 3 && <span className="tw-dcheck-more">и ещё {problems.length - 3}</span>}
+        {problems.length > 3 && (
+          <span className="tw-dcheck-more">
+            {t('pane.designCheckPanel.moreProblems', { n: problems.length - 3 })}
+          </span>
+        )}
       </div>
     </li>
   );
@@ -68,7 +76,7 @@ interface IDesignCheckPanelProps {
   artifact: ILibraryArtifact;
   port: number;
   onOpenBoard: (address: string, title: string) => void;
-  /** Starts a check as soon as the panel opens: the card's «Проверить доски». */
+  /** Starts a check as soon as the panel opens: the card's «Check boards». */
   autoStart: boolean;
 }
 
@@ -95,7 +103,7 @@ export const DesignCheckPanel = ({ artifact, port, onOpenBoard, autoStart }: IDe
   const shown = showAll ? boards : broken;
 
   return (
-    <section className="tw-dcheck" aria-label="Проверка досок">
+    <section className="tw-dcheck" aria-label={t('pane.designCheckPanel.check')}>
       <header className="tw-dcheck-head">
         <TwButton
           size={BUTTON_SIZE.sm}
@@ -105,22 +113,21 @@ export const DesignCheckPanel = ({ artifact, port, onOpenBoard, autoStart }: IDe
           onClick={() => void start()}
         >
           {running
-            ? `Проверяю ${report ? report.done : 0} из ${report ? report.total : 0}`
-            : 'Проверить доски'}
+            ? t('pane.designCheckPanel.checking', {
+                done: report ? report.done : 0,
+                total: report ? report.total : 0,
+              })
+            : t('pane.designCheckPanel.checkBoards')}
         </TwButton>
         {report && report.finishedAt !== null && (
           <span className="tw-dcheck-summary">
             {broken.length > 0
-              ? `С проблемами ${broken.length} из ${boards.length}`
-              : `Все ${boards.length} в порядке`}{' '}
+              ? t('pane.designCheckPanel.broken', { broken: broken.length, total: boards.length })
+              : t('pane.designCheckPanel.allFine', { n: boards.length })}{' '}
             · {dayjs(report.finishedAt).format('DD.MM HH:mm')}
           </span>
         )}
-        {!report && (
-          <span className="tw-dcheck-summary">
-            Откроет каждую доску как десктоп и как телефон, снимет экран и соберёт ошибки консоли
-          </span>
-        )}
+        {!report && <span className="tw-dcheck-summary">{t('pane.designCheckPanel.explain')}</span>}
       </header>
       {running && report && (
         <progress className="tw-dcheck-progress" max={report.total} value={report.done} />
@@ -149,7 +156,9 @@ export const DesignCheckPanel = ({ artifact, port, onOpenBoard, autoStart }: IDe
       )}
       {boards.length > broken.length && (
         <button type="button" className="tw-dcheck-toggle" onClick={() => setShowAll((all) => !all)}>
-          {showAll ? 'Только с проблемами' : `Показать все снимки (${boards.length})`}
+          {showAll
+            ? t('pane.designCheckPanel.onlyBroken')
+            : t('pane.designCheckPanel.showAll', { n: boards.length })}
         </button>
       )}
     </section>

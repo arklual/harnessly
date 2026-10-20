@@ -4,6 +4,7 @@ import { organizerActions } from '@/components/agents/sidebar/organizer-actions'
 import useHlOrganizer from '@/hooks/use-hl-organizer';
 import useSidebarView from '@/hooks/use-sidebar-view';
 import { ORGANIZER_LIMITS, isConversationRef } from '@/lib/hl-organizer';
+import { t } from '@/lib/i18n';
 
 export interface IPinState {
   pinned: boolean;
@@ -24,7 +25,7 @@ export const usePinState = ({ conversation }: IHeaderSlotProps): IPinState | nul
   return {
     pinned,
     pending,
-    blockedReason: full ? `Не больше ${ORGANIZER_LIMITS.pins} закреплённых` : null,
+    blockedReason: full ? t('header.projectSlot.pinLimit', { n: ORGANIZER_LIMITS.pins }) : null,
     toggle: () => {
       if (pending || full) return;
       void (pinned ? organizerActions.unpin(ref) : organizerActions.pin(ref));
@@ -48,7 +49,7 @@ const ProjectSlot = ({ conversation }: IHeaderSlotProps) => {
       <button
         type="button"
         className="tw-crumb tw-crumb-project"
-        title={`Открыть проект «${project.name}» в панели`}
+        title={t('header.projectSlot.openProject', { name: project.name })}
         onClick={() => revealProject(project.id)}
       >
         <ProjectTile project={project} size="sm" />

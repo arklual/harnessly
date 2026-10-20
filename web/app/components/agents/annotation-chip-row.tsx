@@ -9,13 +9,14 @@ import {
   type IAnnotation,
 } from '@/lib/hl-annotations-store';
 import { highlightInPreview } from '@/lib/hl-preview-highlight';
+import { t } from '@/lib/i18n';
 
 const fileHint = ({ resolve }: IAnnotation): string => {
-  if (resolve.status === 'pending') return 'Ищу файл…';
-  if (resolve.status === 'failed') return 'Файл не нашёлся';
-  if (resolve.status === 'none') return 'Компонент не определён';
+  if (resolve.status === 'pending') return t('agents.annotationChipRow.findingFile');
+  if (resolve.status === 'failed') return t('agents.annotationChipRow.fileNotFound');
+  if (resolve.status === 'none') return t('agents.annotationChipRow.componentUnknown');
   const file = resolve.matches.find((match) => match.kind === 'component') ?? resolve.matches[0];
-  return file ? `${file.file}:${file.line}` : 'Файл не нашёлся';
+  return file ? `${file.file}:${file.line}` : t('agents.annotationChipRow.fileNotFound');
 };
 
 /** TCK-2574. Elements picked in the tab's preview, above the editor: a click shows the element there, × drops it. */
@@ -26,10 +27,10 @@ const PickedChipRow = ({ tabId }: { tabId: string }) => {
   if (!picked.length) return null;
   const show = (annotation: IAnnotation) => {
     if (!highlightInPreview(tabId, annotation.element.selector))
-      toast.info('Откройте превью вкладки, чтобы увидеть элемент');
+      toast.info(t('agents.annotationChipRow.openPreviewHint'));
   };
   return (
-    <div className="tw-annot-chips" role="list" aria-label="Элементы из превью">
+    <div className="tw-annot-chips" role="list" aria-label={t('agents.annotationChipRow.listLabel')}>
       {picked.map((annotation) => {
         const label = annotationLabel(annotation);
         return (
@@ -44,7 +45,7 @@ const PickedChipRow = ({ tabId }: { tabId: string }) => {
               className="tw-annot-chip-show"
               onClick={() => show(annotation)}
               title={[fileHint(annotation), annotation.comment].filter(Boolean).join('\n')}
-              aria-label={`Показать в превью: ${label}`}
+              aria-label={t('agents.annotationChipRow.showInPreview', { label })}
             >
               <MousePointerClick aria-hidden="true" />
               <span className="tw-annot-chip-label">{label}</span>
@@ -53,8 +54,8 @@ const PickedChipRow = ({ tabId }: { tabId: string }) => {
               type="button"
               className="tw-annot-chip-remove"
               onClick={() => removeAnnotation(tabId, annotation.id)}
-              title="Убрать из сообщения"
-              aria-label={`Убрать ${label} из сообщения`}
+              title={t('agents.annotationChipRow.remove')}
+              aria-label={t('agents.annotationChipRow.removeLabel', { label })}
             >
               <X aria-hidden="true" />
             </button>

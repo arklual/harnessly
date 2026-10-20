@@ -1,13 +1,14 @@
 import { MessageSquareText, X } from 'lucide-react';
 import { diffCommentLabel } from '@/lib/hl-diff-comment';
 import { removeDiffComment, useDiffComments } from '@/lib/hl-diff-comments-store';
+import { t } from '@/lib/i18n';
 
 /** TCK-2311. Comments on diff lines, above the editor: they go out with the next message, × drops one. */
 const DiffCommentChipRow = ({ tabId }: { tabId: string }) => {
   const comments = useDiffComments(tabId);
   if (!comments.length) return null;
   return (
-    <div className="tw-annot-chips" role="list" aria-label="Комментарии к диффу">
+    <div className="tw-annot-chips" role="list" aria-label={t('agents.diffCommentChipRow.listLabel')}>
       {comments.map((comment) => {
         const label = diffCommentLabel(comment);
         return (
@@ -20,8 +21,8 @@ const DiffCommentChipRow = ({ tabId }: { tabId: string }) => {
               type="button"
               className="tw-annot-chip-remove"
               onClick={() => removeDiffComment(tabId, comment.id)}
-              title="Убрать из сообщения"
-              aria-label={`Убрать комментарий ${label} из сообщения`}
+              title={t('agents.diffCommentChipRow.remove')}
+              aria-label={t('agents.diffCommentChipRow.removeLabel', { label })}
             >
               <X aria-hidden="true" />
             </button>

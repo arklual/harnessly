@@ -3,6 +3,7 @@ import { RotateCw } from 'lucide-react';
 import { BUTTON_SIZE, BUTTON_VARIANT, TwButton } from '@/components/agents/ui';
 import { TerminalView } from '@/terminal/terminal-view';
 import { appFetch } from '@/lib/app-path';
+import { t } from '@/lib/i18n';
 
 export const closePaneShell = (tabId: string): void => {
   void appFetch(`/api/platform/pane-shell?tabId=${encodeURIComponent(tabId)}`, { method: 'DELETE' }).catch(
@@ -18,7 +19,7 @@ const startShell = async (tabId: string): Promise<string> => {
   });
   const body = (await response.json().catch(() => null)) as { sessionName?: string; error?: string } | null;
   if (!response.ok || !body?.sessionName)
-    throw new Error(body?.error ?? `Терминал не запустился (${response.status})`);
+    throw new Error(body?.error ?? t('pane.shellTab.failedStatus', { status: response.status }));
   return body.sessionName;
 };
 
@@ -38,7 +39,7 @@ const ShellTab = ({ tabId, active }: { tabId: string; active: boolean }) => {
         if (alive) setSessionName(name);
       },
       (failure: unknown) => {
-        if (alive) setError(failure instanceof Error ? failure.message : 'Терминал не запустился');
+        if (alive) setError(failure instanceof Error ? failure.message : t('pane.shellTab.failed'));
       },
     );
     return () => {
@@ -72,7 +73,7 @@ const ShellTab = ({ tabId, active }: { tabId: string; active: boolean }) => {
             icon={<RotateCw />}
             onClick={retry}
           >
-            Запустить снова
+            {t('pane.shellTab.restart')}
           </TwButton>
         </div>
       )}

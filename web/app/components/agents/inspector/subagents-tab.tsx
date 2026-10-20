@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { memo, useEffect, useRef, useState } from 'react';
 import dayjs from 'dayjs';
 import ReactMarkdown from 'react-markdown';
@@ -35,13 +36,19 @@ const AGENT_ICONS: Record<string, typeof Bot> = {
   claude: Compass,
 };
 
-const STATUS_LABEL = { running: 'работает', done: 'готов', stalled: 'молчит' } as const;
+const STATUS_LABEL = {
+  running: t('inspector.subagentsTab.statusRunning'),
+  done: t('inspector.subagentsTab.statusDone'),
+  stalled: t('inspector.subagentsTab.statusStalled'),
+} as const;
 
 const formatDuration = (ms: number) => {
   const total = Math.max(0, Math.round(ms / 1000));
   const m = Math.floor(total / 60);
   const s = total % 60;
-  return m ? `${m} мин ${s.toString().padStart(2, '0')} с` : `${s} с`;
+  return m
+    ? t('inspector.subagentsTab.durationMinSec', { m, s: s.toString().padStart(2, '0') })
+    : t('inspector.subagentsTab.durationSec', { s });
 };
 
 const useNow = (active: boolean) => {
@@ -78,7 +85,7 @@ const SubagentSteps = ({
         }
       })
       .catch(() => {
-        if (!cancelled && !live) setError('Не удалось загрузить шаги');
+        if (!cancelled && !live) setError(t('inspector.subagentsTab.stepsFailed'));
       });
     return () => {
       cancelled = true;
@@ -88,7 +95,7 @@ const SubagentSteps = ({
   if (!entries)
     return (
       <p className="tw-inspector-muted">
-        <Loader2 className="tw-inline-spin" /> Загружаем шаги…
+        <Loader2 className="tw-inline-spin" /> {t('inspector.subagentsTab.stepsLoading')}
       </p>
     );
   const steps = entries.filter((e) => e.type === 'tool-call' || e.type === 'assistant-message');
@@ -149,8 +156,8 @@ export const SubagentCard = memo(
             <span className="tw-agent-title">{agent.description}</span>
             <span className="tw-agent-meta">
               <span className="tw-agent-type">{agent.agentType}</span>
-              {agent.background && <span>фон</span>}
-              <span>{agent.toolUses} шаг.</span>
+              {agent.background && <span>{t('inspector.subagentsTab.background')}</span>}
+              <span>{t('inspector.subagentsTab.stepsShort', { count: agent.toolUses })}</span>
               {elapsed !== null && <span className="tabular-nums">{formatDuration(elapsed)}</span>}
             </span>
           </span>
@@ -181,7 +188,7 @@ export const SubagentCard = memo(
               </div>
             )}
             <details className="tw-agent-prompt">
-              <summary>Задача</summary>
+              <summary>{t('inspector.subagentsTab.task')}</summary>
               <p>{agent.prompt}</p>
             </details>
             <button
@@ -192,13 +199,17 @@ export const SubagentCard = memo(
                 setShowSteps((v) => !v);
               }}
             >
-              {showSteps ? 'Скрыть шаги' : `Показать шаги (${agent.toolUses})`}
+              {showSteps
+                ? t('inspector.subagentsTab.hideSteps')
+                : t('inspector.subagentsTab.showSteps', { count: agent.toolUses })}
             </button>
             {showSteps && (
               <SubagentSteps jsonlPath={jsonlPath} id={agent.id} live={running} revision={agent.updatedAt} />
             )}
             <p className="tw-inspector-muted">
-              Запущен {agent.startedAt ? dayjs(agent.startedAt).format('HH:mm:ss') : '—'}
+              {t('inspector.subagentsTab.startedAt', {
+                time: agent.startedAt ? dayjs(agent.startedAt).format('HH:mm:ss') : '—',
+              })}
             </p>
           </div>
         )}
@@ -235,14 +246,14 @@ const SubagentsTab = ({ jsonlPath, provider, activity, onCount }: ISubagentsTabP
     return (
       <div className="tw-inspector-empty">
         <Bot />
-        <p>Codex не запускает субагентов — вся работа видна в ленте.</p>
+        <p>{t('inspector.subagentsTab.codexNone')}</p>
       </div>
     );
   if (!jsonlPath)
     return (
       <div className="tw-inspector-empty">
         <Bot />
-        <p>Сессия ещё не началась.</p>
+        <p>{t('inspector.subagentsTab.notStarted')}</p>
       </div>
     );
   if (!agents && error)
@@ -256,17 +267,14 @@ const SubagentsTab = ({ jsonlPath, provider, activity, onCount }: ISubagentsTabP
     return (
       <div className="tw-inspector-empty">
         <Loader2 className="tw-inline-spin" />
-        <p>Смотрим, кого запускал агент…</p>
+        <p>{t('inspector.subagentsTab.loading')}</p>
       </div>
     );
   if (agents.length === 0)
     return (
       <div className="tw-inspector-empty">
         <Bot />
-        <p>
-          Субагентов пока не было. Когда Claude отдаст часть работы помощнику, он появится здесь — со статусом
-          и результатом.
-        </p>
+        <p>{t('inspector.subagentsTab.empty')}</p>
       </div>
     );
 
@@ -277,11 +285,13 @@ const SubagentsTab = ({ jsonlPath, provider, activity, onCount }: ISubagentsTabP
       {active.map((agent) => (
         <SubagentCard key={agent.id} agent={agent} jsonlPath={jsonlPath} />
       ))}
-      {active.length === 0 && <p className="tw-inspector-summary">Сейчас никто не работает</p>}
+      {active.length === 0 && (
+        <p className="tw-inspector-summary">{t('inspector.subagentsTab.noneActive')}</p>
+      )}
       {finished.length > 0 && (
         <details className="tw-agent-finished">
           <summary>
-            <Check /> Завершено: {finished.length}
+            <Check /> {t('inspector.subagentsTab.finished', { count: finished.length })}
           </summary>
           <div className="tw-agent-list">
             {finished.map((agent) => (

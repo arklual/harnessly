@@ -44,6 +44,7 @@ import useTouchGestures from '@/hooks/use-touch-gestures';
 import usePinnedViewport from '@/hooks/use-pinned-viewport';
 import { TerminalSurfaceVisibleContext } from '@/hooks/use-terminal-surface-visible';
 import { setFrameHidden } from '@/lib/frame-visibility';
+import { t } from '@/lib/i18n';
 
 const TerminalPage = dynamic(() => import('@/components/workspace/terminal-page'), { ssr: false });
 // The island stands at its width while its code loads: an empty host let the conversation fill the column and then
@@ -203,12 +204,10 @@ const RuntimeWorkspace = ({
         const sequence = ++selectionSequence;
         void openAgentTab(workspaceId, tabId)
           .then((opened) => {
-            if (sequence === selectionSequence && !opened)
-              setError('Не удалось открыть задачу на этой машине. Выбери её ещё раз.');
+            if (sequence === selectionSequence && !opened) setError(t('agents.runtimeWorkspace.openFailed'));
           })
           .catch(() => {
-            if (sequence === selectionSequence)
-              setError('Машина пока недоступна. Попробуй открыть задачу ещё раз.');
+            if (sequence === selectionSequence) setError(t('agents.runtimeWorkspace.machineUnavailable'));
           });
       }
       if (event.data?.type === 'hl:runtime-view') {
@@ -278,21 +277,26 @@ const RuntimeWorkspace = ({
         // Not prevented: a link that asked for a tab opens as a link, an agent hears the reason.
         (event as CustomEvent<{ respond?: (value: unknown) => void } | null>).detail?.respond?.({
           ok: false,
-          message: 'Нет открытого разговора, панели некуда открыться',
+          message: t('agents.runtimeWorkspace.noConversation'),
         });
         return;
       }
       openTabHere(request);
       answer(event, {
         ok: true,
-        message: `Открыл вкладку «${request.kind}»${request.target ? ` (${request.target})` : ''}`,
+        message: request.target
+          ? t('agents.runtimeWorkspace.openedTabTarget', { kind: request.kind, target: request.target })
+          : t('agents.runtimeWorkspace.openedTab', { kind: request.kind }),
       });
     };
     const setVisible = (event: Event) => {
       const visible = (event as CustomEvent<{ visible?: unknown } | null>).detail?.visible;
       if (typeof visible !== 'boolean') return;
       changeInspector(visible);
-      answer(event, { ok: true, message: visible ? 'Показал панель' : 'Скрыл панель' });
+      answer(event, {
+        ok: true,
+        message: visible ? t('agents.runtimeWorkspace.shownPane') : t('agents.runtimeWorkspace.hiddenPane'),
+      });
     };
     const state = (event: Event) => {
       const pane = tabId ? readPane(tabId) : null;
@@ -381,7 +385,7 @@ const RuntimeWorkspace = ({
                 <button
                   type="button"
                   className="tw-scrim tw-inspector-scrim"
-                  aria-label="Закрыть правую панель"
+                  aria-label={t('agents.runtimeWorkspace.closePane')}
                   onClick={() => changeInspector(false)}
                 />
                 <div className="tw-inspector-host" data-maximised={maximised || undefined}>

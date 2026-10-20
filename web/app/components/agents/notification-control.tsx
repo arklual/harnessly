@@ -5,14 +5,15 @@ import { toast } from 'sonner';
 import { BUTTON_SIZE, BUTTON_VARIANT, TwButton } from '@/components/agents/ui';
 import { installApp, useInstallStore } from '@/hooks/use-install-prompt';
 import { disablePush, enablePush, sendTestPush, usePushStore, type TPushState } from '@/hooks/use-web-push';
+import { t } from '@/lib/i18n';
 
 export const PUSH_STATE_LABEL: Record<TPushState, string> = {
-  unknown: 'Уведомления',
-  unsupported: 'Уведомления недоступны в этом браузере',
-  'needs-install': 'Уведомления: добавь приложение на экран «Домой»',
-  denied: 'Уведомления запрещены в браузере',
-  off: 'Уведомления выключены — нажми, чтобы включить',
-  on: 'Уведомления включены',
+  unknown: t('agents.notificationControl.stateUnknown'),
+  unsupported: t('agents.notificationControl.stateUnsupported'),
+  'needs-install': t('agents.notificationControl.stateNeedsInstall'),
+  denied: t('agents.notificationControl.stateDenied'),
+  off: t('agents.notificationControl.stateOff'),
+  on: t('agents.notificationControl.stateOn'),
 };
 
 const isAppleDevice = () =>
@@ -38,15 +39,15 @@ const InstallSteps = () => (
   <ol className="tw-notify-steps">
     <li>
       <Share />
-      <span>Нажми «Поделиться» внизу Safari</span>
+      <span>{t('agents.notificationControl.stepShare')}</span>
     </li>
     <li>
       <SquarePlus />
-      <span>Выбери «На экран „Домой“»</span>
+      <span>{t('agents.notificationControl.stepAddToHome')}</span>
     </li>
     <li>
       <Smartphone />
-      <span>Открой приложение с рабочего стола и включи уведомления здесь</span>
+      <span>{t('agents.notificationControl.stepOpenApp')}</span>
     </li>
   </ol>
 );
@@ -71,31 +72,23 @@ const InstallSection = ({ installed, canInstall, iosStepsShown }: IInstallSectio
   if (installed)
     return (
       <p className="tw-notify-status" data-tone="ok">
-        Открыто как приложение
+        {t('agents.notificationControl.installed')}
       </p>
     );
   if (canInstall) {
     return (
       <>
-        <p className="tw-notify-note">
-          Приложение открывается отдельным окном без адресной строки; уведомления о готовых задачах приходят
-          даже когда вкладка закрыта.
-        </p>
+        <p className="tw-notify-note">{t('agents.notificationControl.installNote')}</p>
         <div className="tw-notify-actions">
           <TwButton size={BUTTON_SIZE.sm} icon={<Smartphone />} onClick={() => void installApp()}>
-            Установить приложение
+            {t('agents.notificationControl.installApp')}
           </TwButton>
         </div>
       </>
     );
   }
   if (isTouchApple()) return iosStepsShown ? null : <InstallSteps />;
-  return (
-    <p className="tw-notify-note">
-      Установить как приложение: значок установки справа в адресной строке или меню ⋮ → «Трансляция,
-      сохранение и отправка» → «Установить страницу как приложение» (Chrome, Edge, Яндекс Браузер).
-    </p>
-  );
+  return <p className="tw-notify-note">{t('agents.notificationControl.installHint')}</p>;
 };
 
 /** Per-device switch: permission and subscription belong to this browser, not to the account. A view of the bell's popover. */
@@ -110,14 +103,15 @@ const PushSettings = ({ onBack }: { onBack: () => void }) => {
     setTesting(true);
     const ok = await sendTestPush().catch(() => false);
     setTesting(false);
-    if (!ok) toast.error('Не получилось отправить проверочное уведомление');
+    if (!ok) toast.error(t('agents.notificationControl.testFailed'));
   };
 
   const enable = async () => {
     const result = await enablePush();
     if (result.state === 'on') void test();
-    else if (result.state === 'denied') toast.error(`Уведомления для ${appHost()} запрещены в настройках`);
-    else if (result.error) toast.error(`Не получилось включить: ${result.error}`);
+    else if (result.state === 'denied')
+      toast.error(t('agents.notificationControl.deniedToast', { host: appHost() }));
+    else if (result.error) toast.error(t('agents.notificationControl.enableFailed', { error: result.error }));
   };
 
   return (
@@ -126,8 +120,8 @@ const PushSettings = ({ onBack }: { onBack: () => void }) => {
         <button
           type="button"
           className="tw-icon-button tw-notify-back"
-          aria-label="Назад к уведомлениям"
-          title="Назад"
+          aria-label={t('agents.notificationControl.backToNotifications')}
+          title={t('agents.notificationControl.back')}
           onClick={onBack}
         >
           <ArrowLeft />
@@ -136,25 +130,23 @@ const PushSettings = ({ onBack }: { onBack: () => void }) => {
           <PushStateIcon state={state} />
         </span>
         <div>
-          <strong>Push на этом устройстве</strong>
-          <small>Когда агент закончил работу или ждёт твоего ответа</small>
+          <strong>{t('agents.notificationControl.pushTitle')}</strong>
+          <small>{t('agents.notificationControl.pushSubtitle')}</small>
         </div>
       </div>
 
       {state === 'on' && (
         <>
           <p className="tw-notify-status" data-tone="ok">
-            Включены на этом устройстве
+            {t('agents.notificationControl.onHere')}
           </p>
-          <p className="tw-notify-note">
-            Пока ты смотришь в приложение, они приходят карточкой здесь, а телефон молчит.
-          </p>
+          <p className="tw-notify-note">{t('agents.notificationControl.onNote')}</p>
           <div className="tw-notify-actions">
             <TwButton size={BUTTON_SIZE.sm} variant={BUTTON_VARIANT.primary} pending={testing} onClick={test}>
-              Прислать проверочное
+              {t('agents.notificationControl.sendTest')}
             </TwButton>
             <TwButton size={BUTTON_SIZE.sm} pending={busy} onClick={() => void disablePush()}>
-              Выключить
+              {t('agents.notificationControl.turnOff')}
             </TwButton>
           </div>
         </>
@@ -162,10 +154,10 @@ const PushSettings = ({ onBack }: { onBack: () => void }) => {
 
       {state === 'off' && (
         <>
-          <p className="tw-notify-status">Выключены на этом устройстве</p>
+          <p className="tw-notify-status">{t('agents.notificationControl.offHere')}</p>
           <div className="tw-notify-actions">
             <TwButton size={BUTTON_SIZE.sm} variant={BUTTON_VARIANT.primary} pending={busy} onClick={enable}>
-              Включить
+              {t('agents.notificationControl.turnOn')}
             </TwButton>
           </div>
         </>
@@ -179,9 +171,7 @@ const PushSettings = ({ onBack }: { onBack: () => void }) => {
 
       {state === 'needs-install' && (
         <>
-          <p className="tw-notify-status">
-            На iPhone уведомления приходят только в приложение с экрана «Домой»
-          </p>
+          <p className="tw-notify-status">{t('agents.notificationControl.iphoneNote')}</p>
           <InstallSteps />
         </>
       )}
@@ -189,21 +179,18 @@ const PushSettings = ({ onBack }: { onBack: () => void }) => {
       {state === 'denied' && (
         <>
           <p className="tw-notify-status" data-tone="warn">
-            Запрещены в настройках
+            {t('agents.notificationControl.deniedStatus')}
           </p>
           <p className="tw-notify-note">
             {isAppleDevice()
-              ? 'Открой Настройки → Уведомления → это приложение и разреши их, потом вернись сюда.'
-              : `Разреши уведомления для ${appHost()} в настройках сайта (значок слева от адреса) и обнови страницу.`}
+              ? t('agents.notificationControl.deniedApple')
+              : t('agents.notificationControl.deniedOther', { host: appHost() })}
           </p>
         </>
       )}
 
       {(state === 'unsupported' || state === 'unknown') && (
-        <p className="tw-notify-note">
-          Этот браузер не поддерживает web push. Подойдут Chrome, Edge, Firefox, Safari на Mac и приложение с
-          экрана «Домой» на iPhone.
-        </p>
+        <p className="tw-notify-note">{t('agents.notificationControl.unsupportedNote')}</p>
       )}
     </div>
   );

@@ -7,6 +7,7 @@ import useTimeline from '@/hooks/use-timeline';
 import { clearInputDraft, loadInputDraft, saveInputDraft } from '@/hooks/use-web-input';
 import { sessionOfTranscript } from '@/lib/machine-reach';
 import type { Conversation } from '@/lib/hl-conversations';
+import { t } from '@/lib/i18n';
 
 /**
  * TCK-3015. A conversation opened while its machine was already down, drawn by the shell from what the cluster stored:
@@ -55,7 +56,7 @@ const OfflineConversation = ({ conversation, machineName, since }: IOfflineConve
       setText('');
       clearInputDraft(conversation.id);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Не удалось поставить сообщение в очередь');
+      setError(failure instanceof Error ? failure.message : t('agents.offlineConversation.queueFailed'));
     } finally {
       setSending(false);
       input.current?.focus();
@@ -65,7 +66,7 @@ const OfflineConversation = ({ conversation, machineName, since }: IOfflineConve
   const retryItem = useCallback(
     (item: Parameters<typeof retry>[0]) => {
       retry(item).catch((failure: unknown) =>
-        setError(failure instanceof Error ? failure.message : 'Не удалось поставить сообщение в очередь'),
+        setError(failure instanceof Error ? failure.message : t('agents.offlineConversation.queueFailed')),
       );
     },
     [retry],
@@ -83,8 +84,10 @@ const OfflineConversation = ({ conversation, machineName, since }: IOfflineConve
       <div className="tw-offline-banner" role="status">
         <CloudOff aria-hidden />
         <span>
-          <b>{machineName}</b> недоступна{since ? ` с ${clock(since)}` : ''} — показываю сохранённое. Терминал
-          и действия на машине вернутся вместе с ней.
+          <b>{machineName}</b>{' '}
+          {since
+            ? t('agents.offlineConversation.unavailableSince', { time: clock(since) })
+            : t('agents.offlineConversation.unavailable')}
         </span>
       </div>
       <div className="tw-offline-timeline">
@@ -106,9 +109,7 @@ const OfflineConversation = ({ conversation, machineName, since }: IOfflineConve
             jsonlPath={timeline.jsonlPath}
           />
         ) : (
-          <p className="tw-offline-empty">
-            История этого разговора ещё не сохранена в кластере — она появится, когда машина вернётся.
-          </p>
+          <p className="tw-offline-empty">{t('agents.offlineConversation.noHistory')}</p>
         )}
       </div>
       <div className="tw-offline-bottom">
@@ -119,7 +120,7 @@ const OfflineConversation = ({ conversation, machineName, since }: IOfflineConve
             className="agent-prompt-editor tw-offline-editor"
             value={text}
             rows={2}
-            placeholder={`Написать — уйдёт на ${machineName}, когда она вернётся`}
+            placeholder={t('agents.offlineConversation.placeholder', { machine: machineName })}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={onKeyDown}
           />
@@ -135,7 +136,7 @@ const OfflineConversation = ({ conversation, machineName, since }: IOfflineConve
               <button
                 type="button"
                 className="tw-csend"
-                aria-label="Поставить в очередь"
+                aria-label={t('agents.offlineConversation.queue')}
                 disabled={!text.trim() || sending}
                 onClick={() => void send()}
               >

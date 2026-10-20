@@ -22,6 +22,7 @@ import {
 import { OPEN_PANE_TAB_EVENT, isPaneTabRequest } from '@/lib/hl-pane-tabs';
 import type { IFrameSplit } from '@/lib/hl-frame-bridge';
 import { markOpenPhase } from '@/lib/hl-speed-client';
+import { t } from '@/lib/i18n';
 
 interface IMachineRuntimeFrameProps {
   machineId: string;
@@ -166,7 +167,7 @@ const MachineRuntimeFrame = ({
   return (
     <iframe
       ref={frame}
-      title={`Агенты · ${conversation.machineName || machineId}`}
+      title={t('agents.machineRuntimeFrame.title', { machine: conversation.machineName || machineId })}
       src={src}
       className={`tw-pane tw-frame${visible ? '' : ' tw-pane-off'}`}
       aria-hidden={!visible}

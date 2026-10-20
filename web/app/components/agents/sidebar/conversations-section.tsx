@@ -2,6 +2,7 @@ import ConversationRow from '@/components/agents/sidebar/conversation-row';
 import SidebarSection from '@/components/agents/sidebar/sidebar-section';
 import { CONVERSATION_GROUP_LABELS } from '@/lib/hl-conversations';
 import type { ISidebarModel } from '@/lib/hl-sidebar-model';
+import { t } from '@/lib/i18n';
 
 interface IConversationsSectionProps {
   model: ISidebarModel;
@@ -9,11 +10,11 @@ interface IConversationsSectionProps {
   onLoadMore: () => void;
 }
 
-/** «Диалоги»: the feed by day, without what is pinned or sits in a project. */
+/** «Conversations»: the feed by day, without what is pinned or sits in a project. */
 const ConversationsSection = ({ model, hasMore, onLoadMore }: IConversationsSectionProps) => (
-  <SidebarSection section="conversations" title="Диалоги">
+  <SidebarSection section="conversations" title={t('sidebar.conversationsSection.title')}>
     {model.conversations.length === 0 && (
-      <p className="tw-empty-list">Здесь появятся твои чаты и задачи агентов</p>
+      <p className="tw-empty-list">{t('sidebar.conversationsSection.empty')}</p>
     )}
     {model.conversations.map(({ group, items }) => (
       <section key={group} className="tw-group">
@@ -25,7 +26,7 @@ const ConversationsSection = ({ model, hasMore, onLoadMore }: IConversationsSect
     ))}
     {hasMore && (
       <button type="button" className="tw-more" onClick={onLoadMore}>
-        Показать ещё
+        {t('sidebar.conversationsSection.showMore')}
       </button>
     )}
   </SidebarSection>

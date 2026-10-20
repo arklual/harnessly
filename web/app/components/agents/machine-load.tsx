@@ -31,12 +31,13 @@ import {
   processUsage,
   swapInText,
 } from '@/lib/hl-machine-load-view';
+import { t } from '@/lib/i18n';
 
 const KIND_NOTE: Record<IMachineProcess['kind'], string> = {
-  dev: 'dev-сервер',
-  agent: 'агент',
-  service: 'служебный',
-  other: 'процесс',
+  dev: t('agents.machineLoad.kindDev'),
+  agent: t('agents.machineLoad.kindAgent'),
+  service: t('agents.machineLoad.kindService'),
+  other: t('agents.machineLoad.kindOther'),
 };
 
 export interface IStopState {
@@ -50,7 +51,7 @@ interface IStopControlProps extends IStopState {
 }
 
 /**
- * «Остановить» asks once in place; while the request runs the row says so and nothing else can be pressed, and a
+ * «Stop» asks once in place; while the request runs the row says so and nothing else can be pressed, and a
  * stopped process that is still listed (SIGKILL follows after 5 s) cannot be asked about again.
  */
 export const ProcessStopControl = ({ proc, stopping, stopped, onStop }: IStopControlProps) => {
@@ -58,13 +59,13 @@ export const ProcessStopControl = ({ proc, stopping, stopped, onStop }: IStopCon
   if (stopping.has(processKey(proc)))
     return (
       <span className="tw-mload-stopping" role="status">
-        Останавливаю…
+        {t('agents.machineLoad.stopping')}
       </span>
     );
   if (stopped.has(processKey(proc)))
     return (
       <TwButton type="button" size={BUTTON_SIZE.sm} variant={BUTTON_VARIANT.ghost} disabled>
-        Остановлено
+        {t('agents.machineLoad.stopped')}
       </TwButton>
     );
   if (!asking) {
@@ -73,23 +74,27 @@ export const ProcessStopControl = ({ proc, stopping, stopped, onStop }: IStopCon
         type="button"
         size={BUTTON_SIZE.sm}
         variant={BUTTON_VARIANT.ghost}
-        aria-label={`Остановить процесс ${proc.pid}`}
+        aria-label={t('agents.machineLoad.stopProcess', { pid: proc.pid })}
         onClick={() => setAsking(true)}
       >
-        Остановить
+        {t('agents.machineLoad.stop')}
       </TwButton>
     );
   }
   return (
-    <span className="tw-mload-ask" role="group" aria-label={`Остановить процесс ${proc.pid}?`}>
-      <span className="tw-mload-ask-text">Остановить?</span>
+    <span
+      className="tw-mload-ask"
+      role="group"
+      aria-label={t('agents.machineLoad.stopProcessAsk', { pid: proc.pid })}
+    >
+      <span className="tw-mload-ask-text">{t('agents.machineLoad.stopAsk')}</span>
       <TwButton
         type="button"
         size={BUTTON_SIZE.sm}
         variant={BUTTON_VARIANT.ghost}
         onClick={() => setAsking(false)}
       >
-        Отмена
+        {t('agents.machineLoad.cancel')}
       </TwButton>
       <TwButton
         type="button"
@@ -100,7 +105,7 @@ export const ProcessStopControl = ({ proc, stopping, stopped, onStop }: IStopCon
           onStop(proc);
         }}
       >
-        Да
+        {t('agents.machineLoad.yes')}
       </TwButton>
     </span>
   );
@@ -127,13 +132,17 @@ interface IOverloadGateProps {
 
 /** The inline «are you sure» before a new preview on an overloaded machine. */
 const OverloadGate = ({ load, onOpen, onCancel }: IOverloadGateProps) => (
-  <div className="tw-preview-offer tw-mload-gate" role="group" aria-label="Машина перегружена">
+  <div
+    className="tw-preview-offer tw-mload-gate"
+    role="group"
+    aria-label={t('agents.machineLoad.overloaded')}
+  >
     <span className="tw-preview-offer-text">{overloadQuestion(load)}</span>
     <TwButton type="button" size={BUTTON_SIZE.sm} variant={BUTTON_VARIANT.ghost} onClick={onCancel}>
-      Отмена
+      {t('agents.machineLoad.cancel')}
     </TwButton>
     <TwButton type="button" size={BUTTON_SIZE.sm} variant={BUTTON_VARIANT.primary} onClick={onOpen}>
-      Открыть
+      {t('agents.machineLoad.open')}
     </TwButton>
   </div>
 );
@@ -216,16 +225,16 @@ const ProcessRow = ({ proc, ...stop }: IStopControlProps) => (
       </span>
       <span className="tw-mload-proc-meta">
         <span>{processUsage(proc)}</span>
-        {proc.port !== undefined && <span>порт {proc.port}</span>}
+        {proc.port !== undefined && <span>{t('agents.machineLoad.port', { port: proc.port })}</span>}
         <span>{KIND_NOTE[proc.kind]}</span>
-        {proc.stuck && <TwBadge tone={CHIP_TONE.warning}>не отвечает</TwBadge>}
+        {proc.stuck && <TwBadge tone={CHIP_TONE.warning}>{t('agents.machineLoad.stuck')}</TwBadge>}
       </span>
     </div>
     {proc.stoppable ? (
       <ProcessStopControl proc={proc} {...stop} />
     ) : (
-      <span className="tw-mload-proc-locked" title="Служебные процессы и агенты отсюда не останавливаются">
-        защищён
+      <span className="tw-mload-proc-locked" title={t('agents.machineLoad.protectedTitle')}>
+        {t('agents.machineLoad.protected')}
       </span>
     )}
   </li>
@@ -249,19 +258,22 @@ const LoadDetail = ({
         value={load.cpu.pct}
         max={100}
         figure={formatPct(load.cpu.pct)}
-        note={`нагрузка ${loadRatioText(load)} · ядер: ${load.cpu.cores}`}
+        note={t('agents.machineLoad.cpuNote', { ratio: loadRatioText(load), cores: load.cpu.cores })}
       />
       <MetricRow
-        label="Память"
+        label={t('agents.machineLoad.memory')}
         metric="ram"
         load={load}
         value={load.mem.usedPct}
         max={100}
         figure={formatPct(load.mem.usedPct)}
-        note={`своп занят ${formatBytes(load.mem.swapUsedBytes)} · ${swapInText(load.mem.swapInPerSec)}`}
+        note={t('agents.machineLoad.memNote', {
+          used: formatBytes(load.mem.swapUsedBytes),
+          swapIn: swapInText(load.mem.swapInPerSec),
+        })}
       />
       <MetricRow
-        label="Диск"
+        label={t('agents.machineLoad.disk')}
         metric="disk"
         load={load}
         value={load.disk.usedPct}
@@ -270,10 +282,10 @@ const LoadDetail = ({
         note={load.disk.path}
       />
     </div>
-    <h3 className="tw-mload-heading">Тяжёлые процессы</h3>
+    <h3 className="tw-mload-heading">{t('agents.machineLoad.heavyProcesses')}</h3>
     <MachineLoadNotice notice={notice} />
     {load.top.length === 0 ? (
-      <p className="tw-inspector-muted">Тяжёлых процессов нет.</p>
+      <p className="tw-inspector-muted">{t('agents.machineLoad.noHeavyProcesses')}</p>
     ) : (
       <ul className="tw-mload-procs">
         {load.top.map((proc) => (
@@ -286,7 +298,7 @@ const LoadDetail = ({
 
 /**
  * The machine's load next to its name in the header: a dot and the figure that matters, the details in a popover.
- * A skeleton until the machine's first answer, a muted «нет данных» once the load is stale.
+ * A skeleton until the machine's first answer, a muted «no data» once the load is stale.
  */
 export const MachineLoadIndicator = ({ machine }: { machine: string }) => {
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -302,13 +314,13 @@ export const MachineLoadIndicator = ({ machine }: { machine: string }) => {
       <span
         className="tw-mload tw-mload-skeleton tw-skeleton"
         role="status"
-        aria-label="Загружаю нагрузку машины"
+        aria-label={t('agents.machineLoad.loading')}
       />
     );
   const fresh = load && !stale ? load : null;
   const label = fresh
     ? `${LEVEL_LABEL[fresh.level]}, ${indicatorText(fresh)}`
-    : `Нет данных о нагрузке машины${error ? `: ${error}` : ''}`;
+    : `${t('agents.machineLoad.noLoadData')}${error ? `: ${error}` : ''}`;
   return (
     <>
       <button
@@ -316,14 +328,14 @@ export const MachineLoadIndicator = ({ machine }: { machine: string }) => {
         type="button"
         className="tw-mload"
         data-tone={fresh ? LEVEL_TONE[fresh.level] : 'unknown'}
-        aria-label={`${label}. Нагрузка машины`}
+        aria-label={t('agents.machineLoad.indicatorAria', { label })}
         title={label}
         {...twPopoverTriggerProps(open, popoverId)}
         onClick={() => setOpenFor(open ? null : key)}
       >
         <span className="tw-mload-dot" aria-hidden="true" />
         <Activity aria-hidden="true" />
-        <span className="tw-mload-text">{fresh ? indicatorText(fresh) : 'нет данных'}</span>
+        <span className="tw-mload-text">{fresh ? indicatorText(fresh) : t('agents.machineLoad.noData')}</span>
       </button>
       <TwPopover
         id={popoverId}
@@ -331,13 +343,13 @@ export const MachineLoadIndicator = ({ machine }: { machine: string }) => {
         onClose={() => setOpenFor(null)}
         anchorRef={triggerRef}
         align={LAYER_ALIGN.start}
-        title="Нагрузка машины"
+        title={t('agents.machineLoad.popoverTitle')}
         className="tw-mload-pop"
       >
         {!fresh && (
           <p className="tw-mload-notice tw-mload-notice-error" role="alert">
-            {error ?? 'Данные о нагрузке устарели'}
-            {load && ' — ниже последние известные'}
+            {error ?? t('agents.machineLoad.stale')}
+            {load && t('agents.machineLoad.lastKnownBelow')}
           </p>
         )}
         {load && (

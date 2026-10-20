@@ -3,6 +3,7 @@ import { FileText, Shapes } from 'lucide-react';
 import SidebarSection from '@/components/agents/sidebar/sidebar-section';
 import { TwBadge } from '@/components/agents/ui';
 import useDocList from '@/hooks/use-doc-list';
+import { t } from '@/lib/i18n';
 
 /** TCK-2491. Documents and boards the person owns or wrote in; hidden when there are none. */
 const DocsSection = () => {
@@ -12,7 +13,7 @@ const DocsSection = () => {
   if (!docs || docs.length === 0) return null;
 
   return (
-    <SidebarSection section="docs" title="Документы">
+    <SidebarSection section="docs" title={t('sidebar.docsSection.title')}>
       {docs.map((doc) => (
         <button
           key={doc.slug}
@@ -30,7 +31,9 @@ const DocsSection = () => {
             <TwBadge
               className="td-sidebar-row-unread"
               tone={doc.unread > 0 ? 'accent' : 'neutral'}
-              title={doc.unread > 0 ? 'Новые комментарии' : 'Открытые треды'}
+              title={
+                doc.unread > 0 ? t('sidebar.docsSection.newComments') : t('sidebar.docsSection.openThreads')
+              }
             >
               {doc.unread > 0 ? doc.unread : doc.openThreads}
             </TwBadge>

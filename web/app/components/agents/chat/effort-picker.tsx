@@ -5,6 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { EffortBars } from '@/components/agents/launch-options-picker';
 import { EFFORT_DESCRIPTIONS, effortLabel, isKnownEffort } from '@/lib/hl-launch-options';
 import { cn } from '@/lib/utils';
+import { t } from '@/lib/i18n';
 
 interface IEffortPickerProps {
   efforts: string[];
@@ -51,7 +52,7 @@ const EffortOption = ({
 const EffortPicker = ({ efforts, defaultEffort, value, disabled, onChange }: IEffortPickerProps) => {
   const [open, setOpen] = useState(false);
   if (efforts.length === 0) return null;
-  const label = value ? effortLabel(value) : 'Авто';
+  const label = value ? effortLabel(value) : t('chat.effortPicker.auto');
   const choose = (effort: string | null) => {
     onChange(effort);
     setOpen(false);
@@ -61,8 +62,8 @@ const EffortPicker = ({ efforts, defaultEffort, value, disabled, onChange }: IEf
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         disabled={disabled}
-        aria-label={`Глубина рассуждения: ${label}`}
-        title="Глубина рассуждения"
+        aria-label={t('chat.effortPicker.triggerLabel', { label })}
+        title={t('chat.effortPicker.title')}
         className="flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-45 data-[popup-open]:bg-muted data-[popup-open]:text-foreground"
       >
         <BarChart3 size={14} />
@@ -75,9 +76,10 @@ const EffortPicker = ({ efforts, defaultEffort, value, disabled, onChange }: IEf
         sideOffset={10}
         className="w-[310px] max-w-[calc(100vw-24px)] gap-0 rounded-2xl p-2"
       >
-        <div role="group" aria-label="Глубина рассуждения">
+        <div role="group" aria-label={t('chat.effortPicker.title')}>
           <div className="flex items-center justify-between px-2.5 pb-2.5 pt-2 text-xs font-semibold">
-            Глубина рассуждения<span className="text-[10px] font-normal text-muted-foreground">Effort</span>
+            {t('chat.effortPicker.title')}
+            <span className="text-[10px] font-normal text-muted-foreground">Effort</span>
           </div>
           <EffortOption
             selected={value === null}
@@ -86,8 +88,12 @@ const EffortPicker = ({ efforts, defaultEffort, value, disabled, onChange }: IEf
                 <Sparkles size={16} />
               </span>
             }
-            title="Автоматически"
-            hint={`По умолчанию${defaultEffort ? ` · ${effortLabel(defaultEffort)}` : ''}`}
+            title={t('chat.effortPicker.automatic')}
+            hint={
+              defaultEffort
+                ? t('chat.effortPicker.defaultWith', { effort: effortLabel(defaultEffort) })
+                : t('chat.effortPicker.default')
+            }
             onSelect={() => choose(null)}
           />
           <div className="mx-2.5 my-1.5 h-px bg-border" />
@@ -102,7 +108,7 @@ const EffortPicker = ({ efforts, defaultEffort, value, disabled, onChange }: IEf
             />
           ))}
           <div className="px-2.5 pb-1 pt-2.5 text-[10px] text-muted-foreground">
-            Выше effort — обычно дольше ответ.
+            {t('chat.effortPicker.footer')}
           </div>
         </div>
       </PopoverContent>

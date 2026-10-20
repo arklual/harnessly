@@ -19,6 +19,7 @@ import {
   type IDiffLine,
 } from '@/lib/hl-diff-comment';
 import type { TNewDiffComment } from '@/lib/hl-diff-comments-store';
+import { t, plural } from '@/lib/i18n';
 
 export interface IDiffCommenting {
   repo: string | null;
@@ -62,11 +63,6 @@ const rowKey = (row: Element): string =>
 const numberCells = (root: Element): HTMLElement[] => [
   ...root.querySelectorAll<HTMLElement>(`tr.diff-line ${NUMBER_CELL}[role="button"]`),
 ];
-
-const linesWord = (n: number): string => {
-  if (n % 10 === 1 && n % 100 !== 11) return 'строка';
-  return n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'строки' : 'строк';
-};
 
 interface IPopoverProps {
   file: string;
@@ -117,7 +113,7 @@ const DiffCommentPopover = ({ file, lines, initial, onDraft, onStep, onSubmit, o
       ref={formRef}
       className="tw-dc-pop"
       role="dialog"
-      aria-label={`Комментарий к ${label}`}
+      aria-label={t('agents.diffCommentLayer.commentOn', { label })}
       onSubmit={(event) => {
         event.preventDefault();
         submit();
@@ -127,15 +123,13 @@ const DiffCommentPopover = ({ file, lines, initial, onDraft, onStep, onSubmit, o
         <span className="tw-dc-pop-title" title={file}>
           {label}
         </span>
-        <small>
-          {lines.length} {linesWord(lines.length)}
-        </small>
+        <small>{plural(lines.length, 'agents.diffCommentLayer.lines')}</small>
         <button
           type="button"
           className="tw-dc-pop-step"
           onClick={() => onStep(-1)}
-          aria-label="Сдвинуть границу выделения выше"
-          title="Граница выше"
+          aria-label={t('agents.diffCommentLayer.edgeUpLabel')}
+          title={t('agents.diffCommentLayer.edgeUp')}
         >
           <ChevronUp aria-hidden="true" />
         </button>
@@ -143,8 +137,8 @@ const DiffCommentPopover = ({ file, lines, initial, onDraft, onStep, onSubmit, o
           type="button"
           className="tw-dc-pop-step"
           onClick={() => onStep(1)}
-          aria-label="Сдвинуть границу выделения ниже"
-          title="Граница ниже"
+          aria-label={t('agents.diffCommentLayer.edgeDownLabel')}
+          title={t('agents.diffCommentLayer.edgeDown')}
         >
           <ChevronDown aria-hidden="true" />
         </button>
@@ -159,16 +153,16 @@ const DiffCommentPopover = ({ file, lines, initial, onDraft, onStep, onSubmit, o
           onDraft(event.target.value);
         }}
         onKeyDown={onFieldKey}
-        aria-label="Комментарий для агента"
-        placeholder="Что поправить в этих строках?"
+        aria-label={t('agents.diffCommentLayer.fieldLabel')}
+        placeholder={t('agents.diffCommentLayer.placeholder')}
       />
       <div className="tw-dc-pop-actions">
         <button type="button" className="tw-dc-pop-cancel" onClick={onCancel}>
-          Отмена
+          {t('agents.diffCommentLayer.cancel')}
         </button>
         <button type="submit" className="tw-dc-pop-submit" disabled={!ready} title="Ctrl+Enter">
           <MessageSquarePlus aria-hidden="true" />
-          Добавить к сообщению
+          {t('agents.diffCommentLayer.add')}
         </button>
       </div>
     </form>
@@ -214,7 +208,12 @@ const DiffCommentLayer = ({ file, hunks, commenting, children }: ILayerProps) =>
         cell.setAttribute('role', 'button');
         cell.setAttribute(
           'aria-label',
-          `Комментировать строку ${line.newNo ?? line.oldNo}${line.kind === 'del' ? ' (удалена)' : ''}`,
+          t(
+            line.kind === 'del'
+              ? 'agents.diffCommentLayer.commentDeletedLine'
+              : 'agents.diffCommentLayer.commentLine',
+            { line: String(line.newNo ?? line.oldNo) },
+          ),
         );
         cell.setAttribute('aria-pressed', String(selectedKeys.has(key)));
         cell.tabIndex = first ? 0 : -1;

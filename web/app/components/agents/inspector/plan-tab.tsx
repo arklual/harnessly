@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { memo } from 'react';
 import { CheckCircle2, Circle, CircleDot, CircleSlash } from 'lucide-react';
 import { METER_TONE, TwMeter } from '@/components/agents/ui';
@@ -12,14 +13,14 @@ const ICONS = {
 } as const;
 
 const PlanTab = ({ tasks }: { tasks: ITaskItem[] }) => {
-  const done = tasks.filter((t) => t.status === 'completed').length;
+  const done = tasks.filter((task) => task.status === 'completed').length;
   return (
     <div className="tw-plan">
       <TwMeter
         value={done}
         max={tasks.length}
-        label="Прогресс плана"
-        valueText={`Выполнено ${done} из ${tasks.length}`}
+        label={t('inspector.planTab.progress')}
+        valueText={t('inspector.planTab.doneOf', { done, total: tasks.length })}
         tone={METER_TONE.success}
       />
       <ol className="tw-plan-list">

@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { useEffect, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
 import { ExternalLink, PanelRight, X } from 'lucide-react';
 import { BUTTON_SIZE, BUTTON_VARIANT, TwButton, cx } from '@/components/agents/ui';
@@ -137,7 +138,10 @@ const FloatingWindow = ({ previewKey, onDock }: { previewKey: string; onDock: ()
     '--tw-float-w': `${rect.width}px`,
     '--tw-float-h': `${rect.height}px`,
   } as CSSProperties;
-  const address = state.kind === 'open' || state.kind === 'taken' ? targetLabel(state.target) : 'Превью';
+  const address =
+    state.kind === 'open' || state.kind === 'taken'
+      ? targetLabel(state.target)
+      : t('inspector.floatingPreview.preview');
   const reload = (target: TPreviewTarget, neighbours: readonly number[]) => {
     forgetAutoOpen(previewKey);
     void open(target, neighbours);
@@ -158,11 +162,11 @@ const FloatingWindow = ({ previewKey, onDock }: { previewKey: string; onDock: ()
       style={geometry}
       role="dialog"
       aria-modal="false"
-      aria-label={`Плавающее окно превью: ${address}`}
+      aria-label={t('inspector.floatingPreview.windowLabel', { address })}
     >
       <header
         className="tw-floating-preview-header"
-        title="Перетащите, чтобы подвинуть; двойной клик — развернуть или вернуть"
+        title={t('inspector.floatingPreview.dragHint')}
         onPointerDown={begin('drag')}
         onDoubleClick={toggleSize}
         {...gestureHandlers}
@@ -173,8 +177,8 @@ const FloatingWindow = ({ previewKey, onDock }: { previewKey: string; onDock: ()
             type="button"
             size={BUTTON_SIZE.sm}
             variant={BUTTON_VARIANT.ghost}
-            aria-label="Открыть в новой вкладке"
-            title="Открыть в новой вкладке"
+            aria-label={t('inspector.floatingPreview.openInNewTab')}
+            title={t('inspector.floatingPreview.openInNewTab')}
             disabled={openingTab}
             onClick={openInWindow}
           >
@@ -185,8 +189,8 @@ const FloatingWindow = ({ previewKey, onDock }: { previewKey: string; onDock: ()
           type="button"
           size={BUTTON_SIZE.sm}
           variant={BUTTON_VARIANT.ghost}
-          aria-label="Прицепить к правой панели"
-          title="Прицепить к правой панели"
+          aria-label={t('inspector.floatingPreview.dock')}
+          title={t('inspector.floatingPreview.dock')}
           onClick={() => {
             patch({ detached: false });
             onDock();
@@ -198,8 +202,8 @@ const FloatingWindow = ({ previewKey, onDock }: { previewKey: string; onDock: ()
           type="button"
           size={BUTTON_SIZE.sm}
           variant={BUTTON_VARIANT.ghost}
-          aria-label="Закрыть превью"
-          title="Закрыть превью"
+          aria-label={t('inspector.floatingPreview.close')}
+          title={t('inspector.floatingPreview.close')}
           onClick={close}
         >
           <X />

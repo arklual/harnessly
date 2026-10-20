@@ -2,6 +2,7 @@ import { RotateCcw } from 'lucide-react';
 import AssistantMessageItem from '@/components/timeline/assistant-message-item';
 import SideChatExcerptChips from '@/components/agents/side-chat/side-chat-excerpt-chips';
 import type { ISideChatMessage } from '@/lib/hl-side-chat-store';
+import { t } from '@/lib/i18n';
 
 interface ISideChatMessageProps {
   message: ISideChatMessage;
@@ -31,12 +32,12 @@ const SideChatMessage = ({ message, canRetry, onRetry }: ISideChatMessageProps) 
             <i />
             <i />
           </span>
-          Отвечает…
+          {t('sideChat.sideChatMessage.answering')}
         </p>
       )}
       {status === 'stopped' && (
         <p className="tw-sidechat-status" data-tone="muted">
-          Остановлено
+          {t('sideChat.sideChatMessage.stopped')}
         </p>
       )}
       {status === 'error' && (
@@ -45,7 +46,7 @@ const SideChatMessage = ({ message, canRetry, onRetry }: ISideChatMessageProps) 
           {canRetry && (
             <button type="button" className="tw-sidechat-retry" onClick={() => onRetry(id)}>
               <RotateCcw aria-hidden="true" />
-              Повторить
+              {t('sideChat.sideChatMessage.retry')}
             </button>
           )}
         </p>

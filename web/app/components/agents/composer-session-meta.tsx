@@ -20,6 +20,7 @@ import { SessionMetaDetail } from '@/components/workspace/session-meta-bar';
 import { tabIdOfSession } from '@/hooks/use-background-tasks';
 import useTabStore, { type ISessionMetaCache } from '@/hooks/use-tab-store';
 import useHlEmbedded from '@/hooks/use-hl-embedded';
+import { t } from '@/lib/i18n';
 
 const RING_RADIUS = 6;
 
@@ -41,9 +42,14 @@ const formatTokens = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : St
 
 const contextText = (cache: ISessionMetaCache, pct: number | null) => {
   const { currentContextTokens, contextWindowSize } = cache.meta;
-  const share = pct === null ? 'ещё неизвестен' : `${pct}%`;
-  if (currentContextTokens == null || !contextWindowSize) return `Контекст: ${share}`;
-  return `Контекст: ${share} · ${formatTokens(currentContextTokens)} из ${formatTokens(contextWindowSize)} токенов`;
+  const share = pct === null ? t('agents.composerSessionMeta.unknown') : `${pct}%`;
+  if (currentContextTokens == null || !contextWindowSize)
+    return t('agents.composerSessionMeta.context', { share });
+  return t('agents.composerSessionMeta.contextTokens', {
+    share,
+    used: formatTokens(currentContextTokens),
+    total: formatTokens(contextWindowSize),
+  });
 };
 
 interface IContextRingProps {
@@ -68,7 +74,7 @@ const ContextRing = ({ cache, sessionName }: IContextRingProps) => {
           type="button"
           className="tw-context-ring"
           data-level={contextLevel(pct)}
-          aria-label={`${summary}. Подробности сессии`}
+          aria-label={t('agents.composerSessionMeta.ringLabel', { summary })}
           {...twPopoverTriggerProps(open, popoverId)}
           onClick={() => setOpen((value) => !value)}
         >
@@ -94,14 +100,14 @@ const ContextRing = ({ cache, sessionName }: IContextRingProps) => {
         anchorRef={triggerRef}
         side={POPOVER_SIDE.top}
         align="end"
-        title="Сессия"
+        title={t('agents.composerSessionMeta.session')}
         className="tw-context-pop"
       >
         <div className="tw-context-pop-meter">
           <TwMeter
             value={pct ?? 0}
             max={100}
-            label="Заполненность контекста"
+            label={t('agents.composerSessionMeta.contextFill')}
             tone={METER_TONE.auto}
             warnAt={0.55}
             dangerAt={0.8}
@@ -154,7 +160,7 @@ const SessionSheet = ({ cache, sessionName, provider }: ISessionSheetProps) => {
         className="tw-cbtn tw-csettings"
         data-level={contextLevel(pct)}
         data-alert={alert}
-        aria-label={`Настройки сессии: модель, глубина, контекст. ${label}`}
+        aria-label={t('agents.composerSessionMeta.settingsLabel', { label })}
         title={label}
         {...twPopoverTriggerProps(open, popoverId)}
         onClick={() => setOpen((value) => !value)}
@@ -168,7 +174,7 @@ const SessionSheet = ({ cache, sessionName, provider }: ISessionSheetProps) => {
         anchorRef={triggerRef}
         side={POPOVER_SIDE.top}
         align="start"
-        title="Сессия"
+        title={t('agents.composerSessionMeta.session')}
         className="tw-cgauge-pop tw-csheet"
       >
         <SessionLaunchControls
@@ -183,7 +189,7 @@ const SessionSheet = ({ cache, sessionName, provider }: ISessionSheetProps) => {
             <TwMeter
               value={pct ?? 0}
               max={100}
-              label="Заполненность контекста"
+              label={t('agents.composerSessionMeta.contextFill')}
               tone={METER_TONE.auto}
               warnAt={0.55}
               dangerAt={0.8}
@@ -200,7 +206,7 @@ const SessionSheet = ({ cache, sessionName, provider }: ISessionSheetProps) => {
         )}
         {open && (
           <details className="tw-csheet-section tw-csheet-details">
-            <summary>Подробности сессии</summary>
+            <summary>{t('agents.composerSessionMeta.details')}</summary>
             <SessionMetaDetail
               meta={cache.meta}
               sessionName={sessionName}

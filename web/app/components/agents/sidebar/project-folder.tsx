@@ -7,8 +7,9 @@ import { newConversationMenuItems, projectMenuItems } from '@/components/agents/
 import { useSidebarContext } from '@/components/agents/sidebar/sidebar-context';
 import useSidebarView from '@/hooks/use-sidebar-view';
 import { PROJECT_PAGE, type IProjectModel } from '@/lib/hl-sidebar-model';
+import { t } from '@/lib/i18n';
 
-/** One project: a folder that opens in place, its newest five conversations and «Показать ещё». */
+/** One project: a folder that opens in place, its newest five conversations and «Show more». */
 const ProjectFolder = ({ model }: { model: IProjectModel }) => {
   const context = useSidebarContext();
   const { project, rows, shown, collapsed, summary } = model;
@@ -18,7 +19,10 @@ const ProjectFolder = ({ model }: { model: IProjectModel }) => {
   const folderRef = useRef<HTMLDivElement>(null);
   const bodyId = useId();
   const menuItems = projectMenuItems(model, context);
-  const contextMenu = useTwContextMenu({ items: menuItems, 'aria-label': `Проект ${project.name}` });
+  const contextMenu = useTwContextMenu({
+    items: menuItems,
+    'aria-label': t('sidebar.projectFolder.project', { name: project.name }),
+  });
   const pending = context.pendingKeys.has(project.id);
   const hidden = rows.length - shown;
 
@@ -63,28 +67,28 @@ const ProjectFolder = ({ model }: { model: IProjectModel }) => {
         <span className="tw-srow-actions">
           {pending ? (
             <span className="tw-srow-spinner">
-              <TwSpinner label="Сохраняем" />
+              <TwSpinner label={t('sidebar.projectFolder.saving')} />
             </span>
           ) : (
             <>
               <TwMenuButton
                 items={newConversationMenuItems(context, project.id)}
-                menuLabel={`Новый диалог в проекте ${project.name}`}
+                menuLabel={t('sidebar.projectFolder.newInProjectNamed', { name: project.name })}
                 align={LAYER_ALIGN.end}
                 className="tw-srow-more"
-                aria-label={`Новый диалог в проекте ${project.name}`}
-                title="Новый диалог в проекте"
+                aria-label={t('sidebar.projectFolder.newInProjectNamed', { name: project.name })}
+                title={t('sidebar.projectFolder.newInProject')}
                 disabled={context.busy}
               >
                 <Plus />
               </TwMenuButton>
               <TwMenuButton
                 items={menuItems}
-                menuLabel={`Проект ${project.name}`}
+                menuLabel={t('sidebar.projectFolder.project', { name: project.name })}
                 align={LAYER_ALIGN.end}
                 className="tw-srow-more"
-                aria-label={`Действия с проектом ${project.name}`}
-                title="Действия с проектом"
+                aria-label={t('sidebar.projectFolder.projectActionsNamed', { name: project.name })}
+                title={t('sidebar.projectFolder.projectActions')}
               >
                 <MoreHorizontal />
               </TwMenuButton>
@@ -99,18 +103,18 @@ const ProjectFolder = ({ model }: { model: IProjectModel }) => {
             <ConversationRow key={row.ref} row={row} nested />
           ))}
           {rows.length === 0 && (
-            <p className="tw-sfolder-empty" title="Перенеси сюда диалог через «⋯» или начни новый через «+»">
-              Пока пусто
+            <p className="tw-sfolder-empty" title={t('sidebar.projectFolder.emptyHint')}>
+              {t('sidebar.projectFolder.empty')}
             </p>
           )}
           {hidden > 0 && (
             <button type="button" className="tw-more tw-sfolder-more" onClick={() => toggleList(project.id)}>
-              Показать ещё {hidden}
+              {t('sidebar.projectFolder.showMore', { count: hidden })}
             </button>
           )}
           {hidden === 0 && shown > PROJECT_PAGE && (
             <button type="button" className="tw-more tw-sfolder-more" onClick={() => toggleList(project.id)}>
-              Свернуть список
+              {t('sidebar.projectFolder.collapse')}
             </button>
           )}
         </div>

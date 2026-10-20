@@ -47,6 +47,7 @@ import {
   type ILibraryArtifact,
   type ILibraryBoard,
 } from '@/lib/hl-design-library/types';
+import { t } from '@/lib/i18n';
 
 /** A list this long gets a filter: the admin project alone has 57 boards. */
 const FILTER_FROM = 12;
@@ -86,7 +87,7 @@ const BoardList = ({ artifact, port, onOpenBoard, onChanged }: IBoardListProps) 
       onChanged();
       return true;
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Не удалось изменить доски');
+      setError(failure instanceof Error ? failure.message : t('pane.designLibraryTab.editFailed'));
       return false;
     } finally {
       setBusy(false);
@@ -104,8 +105,8 @@ const BoardList = ({ artifact, port, onOpenBoard, onChanged }: IBoardListProps) 
           type="search"
           className="tw-dlib-filter"
           value={query}
-          placeholder="Найти доску"
-          aria-label={`Найти доску в «${artifact.title}»`}
+          placeholder={t('pane.designLibraryTab.findBoard')}
+          aria-label={t('pane.designLibraryTab.findBoardIn', { title: artifact.title })}
           autoComplete="off"
           onChange={(event) => setQuery(event.target.value)}
         />
@@ -117,7 +118,9 @@ const BoardList = ({ artifact, port, onOpenBoard, onChanged }: IBoardListProps) 
       )}
       {shown.length === 0 ? (
         <p className="tw-rpane-muted">
-          {artifact.boards.length === 0 ? 'В проекте нет досок: ждём первые *.dc.html.' : 'Такой доски нет.'}
+          {artifact.boards.length === 0
+            ? t('pane.designLibraryTab.noBoards')
+            : t('pane.designLibraryTab.boardNotFound')}
         </p>
       ) : (
         <ul className="tw-dlib-board-list">
@@ -131,7 +134,7 @@ const BoardList = ({ artifact, port, onOpenBoard, onChanged }: IBoardListProps) 
                     className="tw-dlib-filter"
                     value={draft}
                     autoFocus
-                    aria-label="Новое название доски"
+                    aria-label={t('pane.designLibraryTab.newBoardName')}
                     maxLength={120}
                     disabled={busy}
                     onChange={(event) => setDraft(event.target.value)}
@@ -160,7 +163,7 @@ const BoardList = ({ artifact, port, onOpenBoard, onChanged }: IBoardListProps) 
                         {
                           kind: TW_MENU_KIND.action,
                           id: 'share',
-                          label: 'Поделиться ссылкой',
+                          label: t('pane.designLibraryTab.shareLink'),
                           onSelect: () =>
                             void share({ project: artifact.id, board: board.path, full: false }, board.title),
                         },
@@ -174,7 +177,7 @@ const BoardList = ({ artifact, port, onOpenBoard, onChanged }: IBoardListProps) 
                         {
                           kind: TW_MENU_KIND.action,
                           id: 'rename',
-                          label: 'Переименовать',
+                          label: t('pane.designLibraryTab.rename'),
                           onSelect: () => {
                             setDraft(board.title);
                             setRenaming(board.path);
@@ -185,7 +188,7 @@ const BoardList = ({ artifact, port, onOpenBoard, onChanged }: IBoardListProps) 
                               {
                                 kind: TW_MENU_KIND.action,
                                 id: 'copy',
-                                label: 'Дублировать',
+                                label: t('pane.designLibraryTab.duplicate'),
                                 onSelect: () => void edit({ action: 'duplicate', path: board.path }),
                               },
                             ]
@@ -195,7 +198,7 @@ const BoardList = ({ artifact, port, onOpenBoard, onChanged }: IBoardListProps) 
                               {
                                 kind: TW_MENU_KIND.action,
                                 id: 'up',
-                                label: 'Выше',
+                                label: t('pane.designLibraryTab.moveUp'),
                                 onSelect: () => void edit({ action: 'move', path: board.path, delta: -1 }),
                               },
                             ]
@@ -205,7 +208,7 @@ const BoardList = ({ artifact, port, onOpenBoard, onChanged }: IBoardListProps) 
                               {
                                 kind: TW_MENU_KIND.action,
                                 id: 'down',
-                                label: 'Ниже',
+                                label: t('pane.designLibraryTab.moveDown'),
                                 onSelect: () => void edit({ action: 'move', path: board.path, delta: 1 }),
                               },
                             ]
@@ -214,17 +217,17 @@ const BoardList = ({ artifact, port, onOpenBoard, onChanged }: IBoardListProps) 
                         {
                           kind: TW_MENU_KIND.action,
                           id: 'remove',
-                          label: 'Удалить',
+                          label: t('pane.designLibraryTab.delete'),
                           danger: true,
                           onSelect: () => setRemoving(board),
                         },
                       ] as TTwMenuEntry[]
                     }
-                    menuLabel={`Доска «${board.title}»`}
+                    menuLabel={t('pane.designLibraryTab.boardMenu', { title: board.title })}
                     align={LAYER_ALIGN.end}
                     className="tw-icon-button tw-dlib-board-more"
-                    aria-label={`Действия с доской «${board.title}»`}
-                    title="Действия"
+                    aria-label={t('pane.designLibraryTab.boardActions', { title: board.title })}
+                    title={t('pane.designLibraryTab.actions')}
                   >
                     <MoreHorizontal />
                   </TwMenuButton>
@@ -236,9 +239,9 @@ const BoardList = ({ artifact, port, onOpenBoard, onChanged }: IBoardListProps) 
       )}
       <TwConfirm
         open={removing !== null}
-        title={`Удалить доску «${removing?.title ?? ''}»?`}
-        description="Доска пропадёт из макета; её файл уйдёт в корзину библиотеки (.trash), его можно вернуть руками."
-        confirmLabel="Удалить"
+        title={t('pane.designLibraryTab.deleteBoardTitle', { title: removing?.title ?? '' })}
+        description={t('pane.designLibraryTab.deleteBoardDescription')}
+        confirmLabel={t('pane.designLibraryTab.delete')}
         tone={CONFIRM_TONE.danger}
         pending={busy}
         error={error}
@@ -276,9 +279,12 @@ const AgentRow = ({ agent, artifact }: IAgentRowProps) => {
       await messageDesignAgent(currentMachineId(), agent.tabId, artifact.id, text);
       setText('');
       setComposing(false);
-      setResult({ ok: true, message: 'Отправлено агенту' });
+      setResult({ ok: true, message: t('pane.designLibraryTab.sentToAgent') });
     } catch (error) {
-      setResult({ ok: false, message: error instanceof Error ? error.message : 'Не удалось отправить' });
+      setResult({
+        ok: false,
+        message: error instanceof Error ? error.message : t('pane.designLibraryTab.sendFailed'),
+      });
     } finally {
       setSending(false);
     }
@@ -297,7 +303,7 @@ const AgentRow = ({ agent, artifact }: IAgentRowProps) => {
       <div className="tw-dlib-agent-line">
         <span className="tw-dlib-agent-dot" data-state={agent.state} aria-hidden="true" />
         <span className="tw-dlib-agent-name" title={agent.title}>
-          {agent.self ? 'Этот агент' : agent.title}
+          {agent.self ? t('pane.designLibraryTab.thisAgent') : agent.title}
         </span>
         <span className="tw-dlib-agent-state">
           {AGENT_STATE_LABEL[agent.state]}
@@ -311,7 +317,7 @@ const AgentRow = ({ agent, artifact }: IAgentRowProps) => {
               icon={<SquareArrowOutUpRight />}
               onClick={() => openConversation(agent.tabId)}
             >
-              Открыть разговор
+              {t('pane.designLibraryTab.openConversation')}
             </TwButton>
             {isAgentRunning(agent.state) && (
               <TwButton
@@ -321,7 +327,7 @@ const AgentRow = ({ agent, artifact }: IAgentRowProps) => {
                 aria-expanded={composing}
                 onClick={() => setComposing((open) => !open)}
               >
-                Написать
+                {t('pane.designLibraryTab.write')}
               </TwButton>
             )}
           </span>
@@ -333,8 +339,8 @@ const AgentRow = ({ agent, artifact }: IAgentRowProps) => {
             className="tw-dlib-filter"
             value={text}
             maxLength={2000}
-            placeholder="Что сделать с макетом — уйдёт в разговор этого агента"
-            aria-label={`Сообщение агенту «${agent.title}»`}
+            placeholder={t('pane.designLibraryTab.messagePlaceholder')}
+            aria-label={t('pane.designLibraryTab.messageTo', { title: agent.title })}
             autoFocus
             onChange={(event) => setText(event.target.value)}
             onKeyDown={onKey}
@@ -346,7 +352,7 @@ const AgentRow = ({ agent, artifact }: IAgentRowProps) => {
             disabled={!text.trim()}
             onClick={() => void send()}
           >
-            Отправить
+            {t('pane.designLibraryTab.send')}
           </TwButton>
         </div>
       )}
@@ -401,7 +407,7 @@ const ArtifactCard = ({ artifact, port, onOpenBoard, onChanged }: IArtifactCardP
     } catch (error) {
       setNote({
         ok: false,
-        text: error instanceof Error ? error.message : 'Не удалось начать дизайн-диалог',
+        text: error instanceof Error ? error.message : t('pane.designLibraryTab.dialogFailed'),
       });
     } finally {
       setStarting(false);
@@ -423,7 +429,10 @@ const ArtifactCard = ({ artifact, port, onOpenBoard, onChanged }: IArtifactCardP
       await editDesignBoards(currentMachineId(), artifact.id, { action: 'title', title: draft });
       onChanged();
     } catch (error) {
-      setNote({ ok: false, text: error instanceof Error ? error.message : 'Не удалось переименовать' });
+      setNote({
+        ok: false,
+        text: error instanceof Error ? error.message : t('pane.designLibraryTab.renameFailed'),
+      });
     }
   };
 
@@ -431,13 +440,13 @@ const ArtifactCard = ({ artifact, port, onOpenBoard, onChanged }: IArtifactCardP
     {
       kind: TW_MENU_KIND.action,
       id: 'boards',
-      label: expanded ? 'Скрыть доски и агентов' : 'Доски и агенты',
+      label: expanded ? t('pane.designLibraryTab.hideBoards') : t('pane.designLibraryTab.showBoards'),
       onSelect: () => setExpanded((open) => !open),
     },
     {
       kind: TW_MENU_KIND.action,
       id: 'check',
-      label: 'Проверить доски',
+      label: t('pane.designLibraryTab.checkBoards'),
       onSelect: () => {
         setCheckNow(true);
         setExpanded(true);
@@ -446,7 +455,7 @@ const ArtifactCard = ({ artifact, port, onOpenBoard, onChanged }: IArtifactCardP
     {
       kind: TW_MENU_KIND.action,
       id: 'rename',
-      label: 'Переименовать макет',
+      label: t('pane.designLibraryTab.renameDesign'),
       onSelect: () => {
         setDraft(artifact.title);
         setRenaming(true);
@@ -455,13 +464,13 @@ const ArtifactCard = ({ artifact, port, onOpenBoard, onChanged }: IArtifactCardP
     {
       kind: TW_MENU_KIND.action,
       id: 'dialog',
-      label: 'Продолжить в дизайн-диалоге',
+      label: t('pane.designLibraryTab.continueDialog'),
       onSelect: () => void startDialog(),
     },
     {
       kind: TW_MENU_KIND.action,
       id: 'share',
-      label: 'Поделиться ссылкой',
+      label: t('pane.designLibraryTab.shareLink'),
       icon: <Share2 />,
       onSelect: () => void share({ project: artifact.id, board: null, full: false }, artifact.title),
     },
@@ -470,7 +479,7 @@ const ArtifactCard = ({ artifact, port, onOpenBoard, onChanged }: IArtifactCardP
           {
             kind: TW_MENU_KIND.action,
             id: 'phone',
-            label: 'Отправить на телефон',
+            label: t('pane.designLibraryTab.sendToPhone'),
             onSelect: () =>
               void sendToPhone({ artifact: artifact.id, board: first.path, title: first.title }),
           },
@@ -479,7 +488,7 @@ const ArtifactCard = ({ artifact, port, onOpenBoard, onChanged }: IArtifactCardP
     {
       kind: TW_MENU_KIND.action,
       id: 'path',
-      label: copied ? 'Путь скопирован' : 'Скопировать путь к файлам',
+      label: copied ? t('pane.designLibraryTab.pathCopied') : t('pane.designLibraryTab.copyPath'),
       onSelect: () => void copyPath(),
     },
   ];
@@ -490,7 +499,7 @@ const ArtifactCard = ({ artifact, port, onOpenBoard, onChanged }: IArtifactCardP
         <button
           type="button"
           className="tw-dlib-cover"
-          aria-label={`Открыть «${artifact.title}»`}
+          aria-label={t('pane.designLibraryTab.open', { title: artifact.title })}
           disabled={!first}
           onClick={() =>
             first && onOpenBoard(libraryBoardAddress(port, artifact.id, first.path), first.title)
@@ -509,7 +518,7 @@ const ArtifactCard = ({ artifact, port, onOpenBoard, onChanged }: IArtifactCardP
               value={draft}
               autoFocus
               maxLength={120}
-              aria-label="Новое название макета"
+              aria-label={t('pane.designLibraryTab.newDesignName')}
               onChange={(event) => setDraft(event.target.value)}
               onBlur={() => void saveTitle()}
               onKeyDown={(event) => {
@@ -532,7 +541,7 @@ const ArtifactCard = ({ artifact, port, onOpenBoard, onChanged }: IArtifactCardP
                 className="tw-dlib-flag tw-dlib-flag-error"
                 onClick={() => setExpanded(true)}
               >
-                {artifact.check.broken} с ошибками
+                {t('pane.designLibraryTab.withErrors', { n: artifact.check.broken })}
               </button>
             )}
           </p>
@@ -542,7 +551,7 @@ const ArtifactCard = ({ artifact, port, onOpenBoard, onChanged }: IArtifactCardP
             type="button"
             className="tw-dlib-faces"
             aria-expanded={expanded}
-            title="Кто работает с макетом"
+            title={t('pane.designLibraryTab.whoWorks')}
             onClick={() => setExpanded((open) => !open)}
           >
             {(me ? [me, ...others] : others).slice(0, 3).map((agent) => (
@@ -552,7 +561,7 @@ const ArtifactCard = ({ artifact, port, onOpenBoard, onChanged }: IArtifactCardP
                 data-state={agent.state}
                 data-self={agent.self || undefined}
               >
-                {agent.self ? 'я' : initials(agent.title)}
+                {agent.self ? t('pane.designLibraryTab.me') : initials(agent.title)}
               </span>
             ))}
             {artifact.agents.length > 3 && (
@@ -569,15 +578,15 @@ const ArtifactCard = ({ artifact, port, onOpenBoard, onChanged }: IArtifactCardP
             first && onOpenBoard(libraryBoardAddress(port, artifact.id, first.path), first.title)
           }
         >
-          Открыть
+          {t('pane.designLibraryTab.openButton')}
         </TwButton>
         <TwMenuButton
           items={menu}
           menuLabel={artifact.title}
           align={LAYER_ALIGN.end}
           className="tw-icon-button"
-          aria-label={`Ещё: ${artifact.title}`}
-          title="Ещё"
+          aria-label={t('pane.designLibraryTab.moreFor', { title: artifact.title })}
+          title={t('pane.designLibraryTab.more')}
         >
           <MoreHorizontal />
         </TwMenuButton>
@@ -593,7 +602,7 @@ const ArtifactCard = ({ artifact, port, onOpenBoard, onChanged }: IArtifactCardP
       {expanded && (
         <div className="tw-dlib-details">
           {artifact.agents.length > 0 && (
-            <ul className="tw-dlib-agents" aria-label="Кто работает с макетом">
+            <ul className="tw-dlib-agents" aria-label={t('pane.designLibraryTab.whoWorks')}>
               {artifact.agents.map((agent) => (
                 <AgentRow key={agent.tabId} agent={agent} artifact={artifact} />
               ))}
@@ -653,18 +662,24 @@ const DesignLibraryTab = ({ library, onOpenBoard }: IDesignLibraryTabProps) => {
   const send = async (file: File) => {
     if (upload.kind === 'sending') return;
     if (!isZip(file)) {
-      setUpload({ kind: 'error', message: 'Нужен zip-архив проекта Claude Design (Export → ZIP)' });
+      setUpload({ kind: 'error', message: t('pane.designLibraryTab.needZip') });
       return;
     }
     setUpload({ kind: 'sending', name: file.name });
     try {
       const result = await uploadDesignProject(currentMachineId(), file);
-      setUpload({ kind: 'done', message: `Готово: «${result.title}», ${boardsLabel(result.boards)}` });
+      setUpload({
+        kind: 'done',
+        message: t('pane.designLibraryTab.uploaded', {
+          title: result.title,
+          boards: boardsLabel(result.boards),
+        }),
+      });
       await refresh();
     } catch (error) {
       setUpload({
         kind: 'error',
-        message: error instanceof Error ? error.message : 'Не удалось загрузить проект',
+        message: error instanceof Error ? error.message : t('pane.designLibraryTab.uploadFailed'),
       });
     }
   };
@@ -693,7 +708,7 @@ const DesignLibraryTab = ({ library, onOpenBoard }: IDesignLibraryTabProps) => {
     return (
       <div className="tw-rpane-empty" role="alert">
         <LayoutTemplate />
-        <strong>Claude Design недоступен</strong>
+        <strong>{t('pane.designLibraryTab.unavailable')}</strong>
         <p>{state.message}</p>
       </div>
     );
@@ -722,22 +737,22 @@ const DesignLibraryTab = ({ library, onOpenBoard }: IDesignLibraryTabProps) => {
           <h3 className="tw-dlib-title">Claude Design</h3>
         </div>
         <div className="tw-dlib-head-actions">
-          <TwTooltip content="Загрузить экспорт Claude Design (.zip) — или перетащите файл сюда">
+          <TwTooltip content={t('pane.designLibraryTab.uploadHint')}>
             <TwButton
               size={BUTTON_SIZE.sm}
               variant={BUTTON_VARIANT.ghost}
               icon={<Upload />}
               pending={upload.kind === 'sending'}
-              aria-label="Загрузить .zip"
+              aria-label={t('pane.designLibraryTab.uploadZip')}
               onClick={() => input.current?.click()}
             />
           </TwTooltip>
-          <TwTooltip content="Вся папка макетов в браузере панели">
+          <TwTooltip content={t('pane.designLibraryTab.wholeFolderHint')}>
             <TwButton
               size={BUTTON_SIZE.sm}
               variant={BUTTON_VARIANT.ghost}
               icon={<FolderOpen />}
-              aria-label="Вся папка"
+              aria-label={t('pane.designLibraryTab.wholeFolder')}
               onClick={() => onOpenBoard(`localhost:${port}/`, 'Claude Design')}
             />
           </TwTooltip>
@@ -756,12 +771,10 @@ const DesignLibraryTab = ({ library, onOpenBoard }: IDesignLibraryTabProps) => {
           }}
         />
       </header>
-      <p className="tw-rpane-muted">
-        Выберите элемент на доске и напишите, что поменять: агент получит файл и правила.
-      </p>
+      <p className="tw-rpane-muted">{t('pane.designLibraryTab.intro')}</p>
       {upload.kind === 'sending' && (
         <p className="tw-dlib-note" role="status">
-          Загружаю «{upload.name}»…
+          {t('pane.designLibraryTab.uploading', { name: upload.name })}
         </p>
       )}
       {upload.kind === 'done' && (
@@ -775,36 +788,31 @@ const DesignLibraryTab = ({ library, onOpenBoard }: IDesignLibraryTabProps) => {
         </p>
       )}
 
-      <Section title="Этот агент" count={groups.mine.length}>
+      <Section title={t('pane.designLibraryTab.thisAgent')} count={groups.mine.length}>
         {groups.mine.length > 0 ? (
           groups.mine.map(card)
         ) : (
-          <p className="tw-rpane-muted">
-            Агент этого разговора пока не работал с макетами. Откройте любой ниже и прокомментируйте элемент:
-            агент получит путь к файлу и возьмётся.
-          </p>
+          <p className="tw-rpane-muted">{t('pane.designLibraryTab.mineEmpty')}</p>
         )}
       </Section>
       {groups.others.length > 0 && (
-        <Section title="Другие агенты" count={groups.others.length}>
+        <Section title={t('pane.designLibraryTab.otherAgents')} count={groups.others.length}>
           {groups.others.map(card)}
         </Section>
       )}
-      <Section title="Все макеты" count={groups.rest.length}>
+      <Section title={t('pane.designLibraryTab.allDesigns')} count={groups.rest.length}>
         {groups.rest.length > 0 ? (
           groups.rest.map(card)
         ) : (
-          <p className="tw-rpane-muted">
-            Остальных нет. Перетащите сюда zip из Claude Design (Export → ZIP) или положите проект в папку.
-          </p>
+          <p className="tw-rpane-muted">{t('pane.designLibraryTab.restEmpty')}</p>
         )}
       </Section>
       <p className="tw-rpane-muted tw-dlib-root">
-        Папка: <code>{root}</code>
+        {t('pane.designLibraryTab.folder')} <code>{root}</code>
       </p>
       {dragging && (
         <div className="tw-dlib-drop" aria-hidden="true">
-          Отпустите zip — проект появится в библиотеке
+          {t('pane.designLibraryTab.dropHint')}
         </div>
       )}
     </div>
@@ -830,7 +838,7 @@ export const DesignIsland = ({ library, onOpenBoard, onOpenTab }: IDesignIslandP
   return (
     <div className="tw-dlib-island">
       {mine.length === 0 && (
-        <p className="tw-rpane-muted">Этот агент пока без макетов · в библиотеке {artifacts.length}</p>
+        <p className="tw-rpane-muted">{t('pane.designLibraryTab.islandEmpty', { n: artifacts.length })}</p>
       )}
       {mine.slice(0, 3).map((artifact) => {
         const first = mainBoard(artifact);
@@ -851,7 +859,7 @@ export const DesignIsland = ({ library, onOpenBoard, onOpenTab }: IDesignIslandP
                 first && onOpenBoard(libraryBoardAddress(port, artifact.id, first.path), first.title)
               }
             >
-              Открыть
+              {t('pane.designLibraryTab.openButton')}
             </TwButton>
           </div>
         );
@@ -859,8 +867,9 @@ export const DesignIsland = ({ library, onOpenBoard, onOpenTab }: IDesignIslandP
       <div className="tw-dlib-island-foot">
         <button type="button" className="tw-dlib-link" onClick={onOpenTab}>
           {others.length > 0
-            ? `У других агентов: ${others.length}${busyElsewhere ? `, работают ${busyElsewhere}` : ''}`
-            : 'Все макеты'}
+            ? t('pane.designLibraryTab.others', { n: others.length }) +
+              (busyElsewhere ? t('pane.designLibraryTab.othersBusy', { n: busyElsewhere }) : '')
+            : t('pane.designLibraryTab.allDesigns')}
           <ChevronRight className="tw-dlib-chevron" />
         </button>
       </div>
@@ -870,7 +879,7 @@ export const DesignIsland = ({ library, onOpenBoard, onOpenTab }: IDesignIslandP
           className="tw-dlib-link"
           onClick={() => onOpenBoard(libraryArtifactAddress(port, artifacts[0].id), artifacts[0].title)}
         >
-          Открыть последний: {artifacts[0].title}
+          {t('pane.designLibraryTab.openLatest', { title: artifacts[0].title })}
         </button>
       )}
     </div>

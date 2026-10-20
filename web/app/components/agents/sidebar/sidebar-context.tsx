@@ -26,9 +26,9 @@ export interface ISidebarContext extends ISidebarLive {
   onCreate: (kind: TNewConversationKind, projectId?: string) => void;
   /** The machines of the person's fleet; null until they are known or without a fleet. */
   machines: readonly ISidebarMachine[] | null;
-  /** «Продолжить на машине»: a new conversation there, started from the handoff note of this one's agent. */
+  /** «Continue on machine»: a new conversation there, started from the handoff note of this one's agent. */
   onContinueOn: (conversation: Conversation, machine: ISidebarMachine) => void;
-  /** «Новый проект…»: asks for a name, then creates it with `refs` inside. */
+  /** «New project…»: asks for a name, then creates it with `refs` inside. */
   onNewProject: (refs?: TConversationRef[]) => void;
   onRenameProject: (project: IOrganizerProject) => void;
   onDeleteProject: (project: IOrganizerProject) => void;

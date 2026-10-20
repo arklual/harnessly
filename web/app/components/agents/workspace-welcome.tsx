@@ -29,6 +29,7 @@ import type { IMachineFeatures } from '@/types/server/hl-machines';
 import type { IRuntimeWorkspace } from '@/hooks/use-hl-conversations';
 import { isAutoLaunch, type TAgentProvider } from '@/types/hl-launch';
 import type { IPendingLaunch } from '@/lib/hl-pending-launch';
+import { t } from '@/lib/i18n';
 
 // The timeline carries markdown and syntax highlighting: it loads after the first screen, not with it (TCK-2404).
 const loadTimeline = () => import('@/components/timeline/timeline-view');
@@ -36,18 +37,26 @@ const LaunchPreview = dynamic(() => loadTimeline().then((m) => m.LaunchPreview),
 
 const STARTERS: Record<TNewConversationKind, readonly string[]> = {
   claude: [
-    'Разберись, почему падает сборка, и почини',
-    'Что изменилось в проекте за неделю?',
-    'Напиши тесты к последней фиче',
+    t('agents.workspaceWelcome.starterClaudeBuild'),
+    t('agents.workspaceWelcome.starterClaudeWeek'),
+    t('agents.workspaceWelcome.starterClaudeTests'),
   ],
-  codex: ['Найди и исправь падающие тесты', 'Сделай ревью последнего MR', 'Объясни, как устроен этот сервис'],
-  chat: ['Помоги сформулировать письмо', 'Сравни два подхода к задаче', 'Объясни простыми словами'],
+  codex: [
+    t('agents.workspaceWelcome.starterCodexTests'),
+    t('agents.workspaceWelcome.starterCodexReview'),
+    t('agents.workspaceWelcome.starterCodexExplain'),
+  ],
+  chat: [
+    t('agents.workspaceWelcome.starterChatLetter'),
+    t('agents.workspaceWelcome.starterChatCompare'),
+    t('agents.workspaceWelcome.starterChatSimple'),
+  ],
 };
 
 const PLACEHOLDERS: Record<TNewConversationKind, string> = {
-  claude: 'Опиши задачу для агента…',
-  codex: 'Опиши задачу для агента…',
-  chat: 'Спроси что угодно…',
+  claude: t('agents.workspaceWelcome.placeholderAgent'),
+  codex: t('agents.workspaceWelcome.placeholderAgent'),
+  chat: t('agents.workspaceWelcome.placeholderChat'),
 };
 
 /** The chat picks its model inside, the agents start with their own. */
@@ -62,17 +71,17 @@ const currentHour = () => new Date().getHours();
 const noHourOnServer = () => null;
 
 const greeting = (hour: number) => {
-  if (hour < 5) return 'Доброй ночи';
-  if (hour < 12) return 'Доброе утро';
-  if (hour < 18) return 'Добрый день';
-  return 'Добрый вечер';
+  if (hour < 5) return t('agents.workspaceWelcome.greetingNight');
+  if (hour < 12) return t('agents.workspaceWelcome.greetingMorning');
+  if (hour < 18) return t('agents.workspaceWelcome.greetingDay');
+  return t('agents.workspaceWelcome.greetingEvening');
 };
 
 interface IWorkspaceWelcomeProps {
   name: string;
   busy: boolean;
   recent: Conversation[];
-  /** The list is still loading: «Продолжить» keeps its place, so the screen does not jump up when it arrives. */
+  /** The list is still loading: «Continue» keeps its place, so the screen does not jump up when it arrives. */
   recentLoading?: boolean;
   /** Machine new conversations go to, and its features (C4); `null` while unknown hides gated options. */
   machineId?: string;
@@ -126,7 +135,7 @@ const WorkspaceWelcome = ({
   const kind = options.some((option) => option.kind === chosen) ? chosen : options[0].kind;
   const launchProvider = LAUNCH_PROVIDER[kind];
   const launch = useLaunchOptions(launchProvider, machineId);
-  // The saved choice has to be known before starting, or «Авто» would stand in for it unnoticed; a failed load says so on the chip.
+  // The saved choice has to be known before starting, or «Auto» would stand in for it unnoticed; a failed load says so on the chip.
   const launchReady =
     !launchProvider || ((launch.options !== null || launch.error !== null) && launch.pending === null);
   const saved = launch.options?.saved ?? null;
@@ -155,7 +164,7 @@ const WorkspaceWelcome = ({
     ? chosenWorkspace
     : DEFAULT_WORKSPACE;
   const workspaceOptions: ITwOption[] = [
-    { value: DEFAULT_WORKSPACE, label: 'Папка по умолчанию', icon: <FolderOpen /> },
+    { value: DEFAULT_WORKSPACE, label: t('agents.workspaceWelcome.defaultFolder'), icon: <FolderOpen /> },
     ...workspaces.map((workspace) => ({ value: workspace.id, label: workspace.name, icon: <FolderOpen /> })),
   ];
   const startOptions = (): IStartOptions => ({
@@ -221,7 +230,7 @@ const WorkspaceWelcome = ({
   // A phone has no room for four agents beside the model in the row: they sit above the field, with their names (TCK-2899).
   const kindPicker = (
     <TwSegmented
-      aria-label="Кому пишем"
+      aria-label={t('agents.workspaceWelcome.kindAria')}
       options={kindChoices}
       value={kind}
       onChange={setChosen}
@@ -238,10 +247,10 @@ const WorkspaceWelcome = ({
           <ProviderIcon provider={kind} size="lg" />
         </span>
         <h1 className="tw-welcome-title">
-          {hour === null ? 'Привет' : greeting(hour)}
+          {hour === null ? t('agents.workspaceWelcome.hello') : greeting(hour)}
           {name ? `, ${name}` : ''}
         </h1>
-        <p className="tw-welcome-sub">Чем займёмся? Claude и Codex работают прямо на этой машине.</p>
+        <p className="tw-welcome-sub">{t('agents.workspaceWelcome.subtitle')}</p>
 
         {isMobileDevice && kindPicker}
         <div className="tw-welcome-composer agent-composer" data-recording={dictation.phase ? '' : undefined}>
@@ -262,7 +271,7 @@ const WorkspaceWelcome = ({
             onValueChange={setValue}
             onKeyDown={onKeyDown}
             placeholder={PLACEHOLDERS[kind]}
-            aria-label="Первое сообщение"
+            aria-label={t('agents.workspaceWelcome.firstMessage')}
             aria-expanded={contextPicker.open}
             aria-controls={contextPicker.open ? contextPicker.listId : undefined}
             aria-activedescendant={contextPicker.activeDescendant}
@@ -290,13 +299,13 @@ const WorkspaceWelcome = ({
                   {launchProvider && <LaunchOptionsPicker provider={launchProvider} launch={launch} />}
                   {workspaceChoice && (
                     <TwSelect
-                      aria-label="Папка на машине"
+                      aria-label={t('agents.workspaceWelcome.folderAria')}
                       options={workspaceOptions}
                       value={workspaceId}
                       onChange={setChosenWorkspace}
                       side="top"
                       className="tw-welcome-workspace"
-                      title="Папка, в которой агент начнёт работу"
+                      title={t('agents.workspaceWelcome.folderTitle')}
                     />
                   )}
                 </div>
@@ -331,7 +340,7 @@ const WorkspaceWelcome = ({
 
         {recent.length === 0 && recentLoading && (
           <div className="tw-recent" aria-hidden="true">
-            <h2>Продолжить</h2>
+            <h2>{t('agents.workspaceWelcome.continue')}</h2>
             <div className="tw-recent-grid">
               {RECENT_SLOTS.map((slot) => (
                 <span key={slot} className="tw-recent-card tw-recent-card-skeleton">
@@ -343,7 +352,7 @@ const WorkspaceWelcome = ({
         )}
         {recent.length > 0 && (
           <div className="tw-recent tw-recent-ready">
-            <h2>Продолжить</h2>
+            <h2>{t('agents.workspaceWelcome.continue')}</h2>
             <div className="tw-recent-grid">
               {recent.map((item) => (
                 <button

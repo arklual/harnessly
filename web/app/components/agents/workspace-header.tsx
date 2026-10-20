@@ -9,6 +9,7 @@ import ConversationMenu from '@/components/agents/header/conversation-menu';
 import type { IHeaderSlotProps } from '@/components/agents/header/header-slot';
 import { cleanConversationTitle, type Conversation } from '@/lib/hl-conversations';
 import type { ReactNode } from 'react';
+import { t } from '@/lib/i18n';
 
 interface IWorkspaceHeaderProps {
   selected: Conversation | null;
@@ -22,7 +23,7 @@ interface IWorkspaceHeaderProps {
   actions?: ReactNode;
   /** Search over the conversation on screen (⌘J), offered in its menu. */
   onSearch?: () => void;
-  /** Crumb for a view that is not a conversation, e.g. «Статистика». */
+  /** Crumb for a view that is not a conversation, e.g. «Statistics». */
   heading?: string;
   /** A link names a conversation the list does not have yet: its title is a skeleton. */
   opening?: boolean;
@@ -30,7 +31,7 @@ interface IWorkspaceHeaderProps {
 
 const agentLabel = (conversation: Conversation) =>
   conversation.kind === 'chat'
-    ? 'ChatGPT · подписка'
+    ? t('agents.workspaceHeader.chatgpt')
     : [PROVIDER_LABELS[conversation.provider] ?? conversation.provider, conversation.machineName]
         .filter(Boolean)
         .join(' · ');
@@ -54,8 +55,8 @@ const WorkspaceHeader = ({
           <button
             type="button"
             className="tw-icon-button"
-            aria-label="Показать диалоги"
-            title="Показать диалоги · ⌘B"
+            aria-label={t('agents.workspaceHeader.showConversations')}
+            title={t('agents.workspaceHeader.showConversationsHint')}
             onClick={onToggleSidebar}
           >
             <PanelLeftOpen />
@@ -63,8 +64,8 @@ const WorkspaceHeader = ({
           <button
             type="button"
             className="tw-icon-button"
-            aria-label="Новый диалог"
-            title="Новый диалог · ⌘⇧O"
+            aria-label={t('agents.workspaceHeader.newConversation')}
+            title={t('agents.workspaceHeader.newConversationHint')}
             onClick={onNew}
           >
             <SquarePen />
@@ -90,7 +91,7 @@ const WorkspaceHeader = ({
           <span
             className="tw-skeleton tw-header-title-skeleton"
             role="status"
-            aria-label="Открываем диалог"
+            aria-label={t('agents.workspaceHeader.opening')}
           />
         </>
       )}
@@ -107,7 +108,7 @@ const WorkspaceHeader = ({
             <ProviderIcon provider={selected.provider} size="sm" />
             <span className="tw-header-agent">
               {selected.kind === 'chat'
-                ? 'ChatGPT · подписка'
+                ? t('agents.workspaceHeader.chatgpt')
                 : selected.machineName || PROVIDER_LABELS[selected.provider] || selected.provider}
             </span>
           </span>

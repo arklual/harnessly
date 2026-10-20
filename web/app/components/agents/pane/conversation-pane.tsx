@@ -60,6 +60,7 @@ import {
 } from '@/lib/hl-pane-tabs';
 import { usePreviewState } from '@/lib/hl-preview-store';
 import type { ITab } from '@/types/terminal';
+import { t } from '@/lib/i18n';
 
 /**
  * TCK-2939. Tabs whose state cannot be rebuilt cheaply (a page, a shell, a chat) stay mounted while hidden;
@@ -118,7 +119,7 @@ interface IDocTabProps {
 
 /**
  * TCK-2666. A document or a board as a tab: the viewer itself, drawn by the panel, with its comments and versions.
- * Not a frame with the reader's page in it, which brought the platform's own bar and «К разговорам» into the panel.
+ * Not a frame with the reader's page in it, which brought the platform's own bar and its back-to-conversations link into the panel.
  */
 const DocTab = ({ path, active, onTitle }: IDocTabProps) => {
   const [version, setVersion] = useState<string | null>(null);
@@ -168,8 +169,8 @@ const BoardTab = ({ url, title, onTitle }: IBoardTabProps) => {
             href={url}
             target="_blank"
             rel="noreferrer"
-            title="Открыть в отдельной вкладке браузера"
-            aria-label="Открыть в отдельной вкладке браузера"
+            title={t('pane.conversationPane.openInBrowser')}
+            aria-label={t('pane.conversationPane.openInBrowser')}
           >
             <ExternalLink />
           </a>
@@ -208,7 +209,7 @@ const TabTitle = ({ paneTab, tab, cwd }: ITabTitleProps) => {
   if (paneTab.kind === 'terminal' && cwd) return <>{baseName(cwd)}</>;
   // A board's target is its address with the key in it: never a name to show.
   if (paneTab.kind === 'artifacts' && paneTab.target && boardFrameUrlOf(paneTab.target))
-    return <>{paneTab.title ?? 'Доска Hl'}</>;
+    return <>{paneTab.title ?? t('pane.conversationPane.board')}</>;
   // A tab an agent asked for comes without a name: a merge request or a commit is named after what its address says.
   if (paneTab.target)
     return <>{paneTab.title ?? paneRequestOf(paneTab.target)?.title ?? baseName(paneTab.target)}</>;
@@ -216,7 +217,7 @@ const TabTitle = ({ paneTab, tab, cwd }: ITabTitleProps) => {
 };
 
 /**
- * TCK-2657. The right panel of a conversation as in Codex desktop: a row of tabs with «+», «развернуть» and «скрыть»,
+ * TCK-2657. The right panel of a conversation as in Codex desktop: a row of tabs with «+», «expand» and «hide»,
  * the new tab with the address field and the tools, and each former island as a tab of its own. The first tab is the
  * overview with the islands themselves (TCK-2663); it stays mounted, so their counts keep up behind any other tab.
  */
@@ -393,7 +394,7 @@ const ConversationPane = ({
       return (
         <DesignIsland library={designLibrary} onOpenBoard={openBoard} onOpenTab={() => open('design')} />
       );
-    if (kind === 'disk') return <p className="tw-rpane-muted">Файлы машины: загрузка и скачивание.</p>;
+    if (kind === 'disk') return <p className="tw-rpane-muted">{t('pane.conversationPane.diskHint')}</p>;
     return listOf(kind);
   };
   const linkCount = links.filter((link) => link.group !== 'mr').length;
@@ -421,7 +422,7 @@ const ConversationPane = ({
 
   const content = (paneTab: IPaneTab): ReactNode => {
     if (!available(paneTab.kind) && paneTab.kind !== 'tools' && paneTab.kind !== 'overview')
-      return <p className="tw-rpane-muted">Недоступно в этом разговоре.</p>;
+      return <p className="tw-rpane-muted">{t('pane.conversationPane.unavailable')}</p>;
     switch (paneTab.kind) {
       case 'overview':
         return (
@@ -490,7 +491,7 @@ const ConversationPane = ({
             <BoardTab
               key={paneTab.target}
               url={paneTab.target}
-              title={paneTab.title ?? 'Доска Hl'}
+              title={paneTab.title ?? t('pane.conversationPane.board')}
               onTitle={(title) => update((state) => retitleTab(state, paneTab.id, title))}
             />
           );
@@ -503,7 +504,7 @@ const ConversationPane = ({
             onTitle={(title) => update((state) => retitleTab(state, paneTab.id, title))}
           />
         ) : (
-          <p className="tw-rpane-muted">Этот адрес панель не открывает.</p>
+          <p className="tw-rpane-muted">{t('pane.conversationPane.unsupportedAddress')}</p>
         );
       case 'changes':
         if (!sessionName) return null;
@@ -545,7 +546,7 @@ const ConversationPane = ({
         return tasks.length > 0 ? (
           <PlanTab tasks={tasks} />
         ) : (
-          <p className="tw-rpane-muted">Плана пока нет: он появится, когда агент разобьёт работу на шаги.</p>
+          <p className="tw-rpane-muted">{t('pane.conversationPane.noPlan')}</p>
         );
       case 'peers':
         return <PeersTab messages={peerMessages} />;
@@ -578,11 +579,16 @@ const ConversationPane = ({
       ref={paneRef}
       className="tw-rpane"
       data-maximised={maximised || undefined}
-      aria-label="Правая панель"
+      aria-label={t('pane.conversationPane.panel')}
     >
       <header className="tw-rpane-strip">
         <span className="tw-rpane-edge" aria-hidden />
-        <div ref={stripRef} className="tw-rpane-tabs" role="tablist" aria-label="Вкладки панели">
+        <div
+          ref={stripRef}
+          className="tw-rpane-tabs"
+          role="tablist"
+          aria-label={t('pane.conversationPane.tabs')}
+        >
           {pane.tabs.map((paneTab) => {
             const { icon: Icon } = PANE_KINDS[paneTab.kind];
             const selected = paneTab.id === pane.activeId;
@@ -618,7 +624,7 @@ const ConversationPane = ({
                     <span
                       className="tw-rpane-tab-unread"
                       role="img"
-                      aria-label="Открылась сама, ещё не смотрели"
+                      aria-label={t('pane.conversationPane.unread')}
                     />
                   )}
                 </button>
@@ -627,8 +633,8 @@ const ConversationPane = ({
                     type="button"
                     className="tw-rpane-tab-close"
                     tabIndex={-1}
-                    aria-label="Закрыть вкладку"
-                    title="Закрыть вкладку · Delete"
+                    aria-label={t('pane.conversationPane.closeTab')}
+                    title={t('pane.conversationPane.closeTabHint')}
                     onClick={() => close(paneTab)}
                   >
                     <X />
@@ -641,8 +647,8 @@ const ConversationPane = ({
         <button
           type="button"
           className="tw-icon-button tw-rpane-new"
-          aria-label="Новая вкладка"
-          title="Новая вкладка"
+          aria-label={t('pane.conversationPane.newTab')}
+          title={t('pane.conversationPane.newTab')}
           onClick={() => open('tools')}
         >
           <Plus />
@@ -651,9 +657,9 @@ const ConversationPane = ({
           <button
             type="button"
             className="tw-icon-button tw-rpane-maximise"
-            aria-label={maximised ? 'Вернуть панель' : 'Развернуть панель'}
+            aria-label={maximised ? t('pane.conversationPane.restore') : t('pane.conversationPane.maximise')}
             aria-pressed={maximised}
-            title={maximised ? 'Вернуть панель · Esc' : 'Развернуть панель'}
+            title={maximised ? t('pane.conversationPane.restoreHint') : t('pane.conversationPane.maximise')}
             onClick={onToggleMaximised}
           >
             {maximised ? <Minimize2 /> : <Maximize2 />}
@@ -661,8 +667,8 @@ const ConversationPane = ({
           <button
             type="button"
             className="tw-icon-button"
-            aria-label="Скрыть панель"
-            title="Скрыть панель · ⌘."
+            aria-label={t('pane.conversationPane.hide')}
+            title={t('pane.conversationPane.hideHint')}
             onClick={onHide}
           >
             <PanelRightClose />

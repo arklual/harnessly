@@ -43,6 +43,7 @@ interface IConversationNavigatorProps {
 
 import AttachmentViewer, { type IAttachmentView } from '@/components/agents/inspector/attachment-viewer';
 import { isImageHref, linkImageName } from '@/lib/image-link';
+import { t } from '@/lib/i18n';
 
 const FileViewer = dynamic(() => import('@/components/agents/inspector/file-viewer'), { ssr: false });
 
@@ -130,36 +131,36 @@ const ConversationNavigator = ({ open, onOpenChange, snapshotKey }: IConversatio
       <CommandDialog
         open={open}
         onOpenChange={onOpenChange}
-        title="Навигатор по диалогу"
-        description="Промпты, артефакты, субагенты и изменения"
+        title={t('agents.conversationNavigator.title')}
+        description={t('agents.conversationNavigator.description')}
         className="tw-palette tw-navigator"
       >
         <Command loop filter={smartFilter}>
           <CommandInput
-            placeholder="Найти промпт, ссылку, доску, задачу, файл…"
+            placeholder={t('agents.conversationNavigator.placeholder')}
             value={query}
             onValueChange={setQuery}
           />
           <CommandList className="tw-palette-list">
-            <CommandEmpty>В этом диалоге такого нет</CommandEmpty>
+            <CommandEmpty>{t('agents.conversationNavigator.empty')}</CommandEmpty>
             {shownLinks.length > 0 && (
-              <CommandGroup heading="Артефакты и ссылки">
+              <CommandGroup heading={t('agents.conversationNavigator.links')}>
                 {shownLinks.map((link) => {
                   const presented = presentLink(link.url);
                   const meta = metas.get(link.url);
                   const kindWords = presented.board
-                    ? 'доска board схема'
+                    ? t('agents.conversationNavigator.boardWords')
                     : presented.kind === 'artifact'
-                      ? 'артефакт документ страница'
+                      ? t('agents.conversationNavigator.artifactWords')
                       : presented.kind === 'mr'
-                        ? 'merge request мр'
+                        ? t('agents.conversationNavigator.mrWords')
                         : presented.kind === 'issue'
-                          ? 'задача карточка'
+                          ? t('agents.conversationNavigator.issueWords')
                           : '';
                   return (
                     <CommandItem
                       key={link.url}
-                      value={`ссылка ${link.url}`}
+                      value={t('agents.conversationNavigator.linkValue', { url: link.url })}
                       keywords={[
                         link.label ?? '',
                         presented.label,
@@ -190,11 +191,14 @@ const ConversationNavigator = ({ open, onOpenChange, snapshotKey }: IConversatio
               </CommandGroup>
             )}
             {prompts.length > 0 && (
-              <CommandGroup heading="Мои промпты">
+              <CommandGroup heading={t('agents.conversationNavigator.prompts')}>
                 {prompts.slice(0, 40).map((entry) => (
                   <CommandItem
                     key={entry.id}
-                    value={`промпт ${entry.text.slice(0, 300)} ${entry.id}`}
+                    value={t('agents.conversationNavigator.promptValue', {
+                      text: entry.text.slice(0, 300),
+                      id: entry.id,
+                    })}
                     onSelect={() => run(() => jumpTo(entry.id))}
                   >
                     <MessageSquareText />
@@ -210,13 +214,13 @@ const ConversationNavigator = ({ open, onOpenChange, snapshotKey }: IConversatio
               </CommandGroup>
             )}
             {agents.length > 0 && (
-              <CommandGroup heading="Субагенты">
+              <CommandGroup heading={t('agents.conversationNavigator.subagents')}>
                 {agents.slice(0, 20).map(
                   (entry) =>
                     entry.type === 'tool-call' && (
                       <CommandItem
                         key={entry.id}
-                        value={`субагент ${entry.summary}`}
+                        value={t('agents.conversationNavigator.subagentValue', { summary: entry.summary })}
                         onSelect={() => run(() => openPaneTab('subagents'))}
                       >
                         <Bot />
@@ -229,13 +233,13 @@ const ConversationNavigator = ({ open, onOpenChange, snapshotKey }: IConversatio
               </CommandGroup>
             )}
             {viewable.length > 0 && (
-              <CommandGroup heading="Файлы">
+              <CommandGroup heading={t('agents.conversationNavigator.files')}>
                 {viewable.slice(0, 30).map((file) => {
                   const Icon = FILE_ICON[file.kind];
                   return (
                     <CommandItem
                       key={file.path}
-                      value={`файл картинка документ ${file.path}`}
+                      value={t('agents.conversationNavigator.viewableValue', { path: file.path })}
                       onSelect={() => run(() => setViewing(file))}
                     >
                       <Icon />
@@ -246,18 +250,18 @@ const ConversationNavigator = ({ open, onOpenChange, snapshotKey }: IConversatio
                 })}
               </CommandGroup>
             )}
-            <CommandGroup heading="Изменения">
+            <CommandGroup heading={t('agents.conversationNavigator.changes')}>
               <CommandItem
-                value="изменения диффы коммиты сессии"
+                value={t('agents.conversationNavigator.changesValue')}
                 onSelect={() => run(() => openPaneTab('changes'))}
               >
                 <GitCompareArrows />
-                <span className="tw-palette-title">Открыть изменения и коммиты сессии</span>
+                <span className="tw-palette-title">{t('agents.conversationNavigator.openChanges')}</span>
               </CommandItem>
               {files.slice(0, 20).map((file) => (
                 <CommandItem
                   key={file.path}
-                  value={`файл ${file.path}`}
+                  value={t('agents.conversationNavigator.fileValue', { path: file.path })}
                   onSelect={() => run(() => openPaneTab('changes'))}
                 >
                   <FileCode2 />

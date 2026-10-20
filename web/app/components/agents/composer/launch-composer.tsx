@@ -5,6 +5,7 @@ import PromptQueueStack from '@/components/agents/composer/prompt-queue-stack';
 import { enqueuePrompt } from '@/hooks/use-prompt-queue';
 import { loadInputDraft, saveInputDraft } from '@/hooks/use-web-input';
 import { UNASSIGNED_TAB } from '@/lib/hl-pending-launch';
+import { t } from '@/lib/i18n';
 
 // The tab's composer takes over the focus in the commit that removes this one: a letter typed in between lands in it.
 let focusHandover = false;
@@ -97,9 +98,9 @@ const LaunchComposer = ({ tabId, machineId, provider }: ILaunchComposerProps) =>
         />
       )}
       {held.length > 0 && (
-        <ul className="tw-pqueue" aria-label="Очередь сообщений">
+        <ul className="tw-pqueue" aria-label={t('composer.launchComposer.queue')}>
           <li className="tw-pqueue-note" role="status">
-            Диалог создаётся — отправлю следом
+            {t('composer.launchComposer.creating')}
           </li>
           {held.map((text, index) => (
             <li key={index} className="tw-pqueue-row" aria-busy>
@@ -116,8 +117,8 @@ const LaunchComposer = ({ tabId, machineId, provider }: ILaunchComposerProps) =>
           value={value}
           onValueChange={change}
           onKeyDown={onKeyDown}
-          placeholder="Введите сообщение..."
-          aria-label="Поле ввода сообщения"
+          placeholder={t('composer.launchComposer.placeholder')}
+          aria-label={t('composer.launchComposer.input')}
           className="agent-prompt-editor tw-ui-editor-rows tw-composer-editor w-full bg-transparent"
         />
         <div className="tw-cbar">
@@ -126,7 +127,7 @@ const LaunchComposer = ({ tabId, machineId, provider }: ILaunchComposerProps) =>
             <ComposerSendButton
               disabled={!value.trim() || !queues}
               codex={provider === 'codex'}
-              label="Отправить сообщение"
+              label={t('composer.launchComposer.send')}
               onClick={send}
             />
           </div>

@@ -5,6 +5,7 @@ import { PANE_KINDS } from '@/components/agents/pane/pane-registry';
 import { usePaneAutoSetting } from '@/hooks/use-pane-auto-open';
 import usePaneSurfaceShown, { PaneSurfaceShownContext } from '@/hooks/use-pane-surface-shown';
 import type { TPaneTabKind } from '@/lib/hl-pane-tabs';
+import { t } from '@/lib/i18n';
 
 export interface IOverviewIsland {
   kind: TPaneTabKind;
@@ -59,10 +60,7 @@ const OverviewTab = ({ islands, onOpenTab, withServers }: IOverviewTabProps) => 
       {!anyVisible && (
         <div className="tw-rpane-overview-empty">
           <Sparkles />
-          <p>
-            Здесь по ходу работы появятся план, субагенты, артефакты, GitLab, файлы и изменения — каждый своим
-            островком.
-          </p>
+          <p>{t('pane.overviewTab.empty')}</p>
         </div>
       )}
       {islands.map(({ kind, visible, count, live, icon, body }) => {
@@ -99,8 +97,8 @@ const OverviewTab = ({ islands, onOpenTab, withServers }: IOverviewTabProps) => 
               <button
                 type="button"
                 className="tw-icon-button tw-rpane-isle-open"
-                aria-label={`Открыть вкладкой: ${title}`}
-                title="Открыть вкладкой"
+                aria-label={t('pane.overviewTab.openAsTabFor', { title })}
+                title={t('pane.overviewTab.openAsTab')}
                 onClick={() => onOpenTab(kind)}
               >
                 <ArrowUpRight />
@@ -118,11 +116,9 @@ const OverviewTab = ({ islands, onOpenTab, withServers }: IOverviewTabProps) => 
         className="tw-rpane-overview-auto"
         checked={auto}
         onCheckedChange={setAuto}
-        label="Открывать новое само"
+        label={t('pane.overviewTab.autoOpen')}
         description={
-          withServers
-            ? 'Артефакт, доска и дев-сервер агента — сразу вкладкой'
-            : 'Артефакт и доска — сразу вкладкой'
+          withServers ? t('pane.overviewTab.autoOpenWithServers') : t('pane.overviewTab.autoOpenDescription')
         }
       />
     </div>

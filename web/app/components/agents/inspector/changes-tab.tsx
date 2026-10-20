@@ -1,3 +1,4 @@
+import { t, plural } from '@/lib/i18n';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import dayjs from 'dayjs';
 import {
@@ -46,14 +47,6 @@ const diffTotals = (diff: string): IDiffTotals =>
     { add: 0, del: 0, files: 0 },
   );
 
-const plural = (n: number, one: string, few: string, many: string) => {
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  if (mod10 === 1 && mod100 !== 11) return one;
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
-  return many;
-};
-
 const Stat = ({ add, del }: { add: number; del: number }) => (
   <span className="tw-repo-stat">
     <span className="tw-diff-add">+{add}</span>
@@ -75,7 +68,7 @@ export const useDiffCommenting = (
             commit,
             onSubmit: (comment) => {
               addDiffComment(tabId, comment);
-              toast.success('Комментарий добавлен к сообщению');
+              toast.success(t('inspector.changesTab.commentAdded'));
             },
           }
         : undefined,
@@ -91,7 +84,7 @@ const SHORT_SHA = 8;
 const SHA = /^[0-9a-f]{7,40}$/;
 const TARGET_SEPARATOR = '@';
 
-/** A commit as the target of a «Изменения» tab: its repository root and sha. */
+/** A commit as the target of a «Changes» tab: its repository root and sha. */
 export const commitTarget = (root: string, sha: string): string => `${root}${TARGET_SEPARATOR}${sha}`;
 
 const parseCommitTarget = (target: string): { root: string; sha: string } | null => {
@@ -140,7 +133,7 @@ export const CommitView = ({ target, title, sessionName, tabId }: ICommitViewPro
     };
   }, [parsed, target]);
 
-  if (!parsed) return <p className="tw-rpane-muted">Не удалось прочитать адрес коммита.</p>;
+  if (!parsed) return <p className="tw-rpane-muted">{t('inspector.changesTab.badCommitAddress')}</p>;
   const current = loaded?.target === target ? loaded : null;
   return (
     <div className="tw-rpane-commit">
@@ -154,13 +147,11 @@ export const CommitView = ({ target, title, sessionName, tabId }: ICommitViewPro
       </header>
       {!current && (
         <p className="tw-inspector-muted tw-repo-note">
-          <Loader2 className="tw-inline-spin" /> Загружаем дифф…
+          <Loader2 className="tw-inline-spin" /> {t('inspector.changesTab.diffLoading')}
         </p>
       )}
       {current && !current.diff && (
-        <p className="tw-inspector-muted tw-repo-note">
-          Не удалось загрузить дифф коммита: его нет в этом репозитории.
-        </p>
+        <p className="tw-inspector-muted tw-repo-note">{t('inspector.changesTab.commitNotInRepo')}</p>
       )}
       {current?.diff && (
         <>
@@ -172,7 +163,7 @@ export const CommitView = ({ target, title, sessionName, tabId }: ICommitViewPro
             commenting={commenting}
           />
           {current.diff.truncated && (
-            <p className="tw-inspector-muted tw-repo-note">Коммит большой — показана только часть.</p>
+            <p className="tw-inspector-muted tw-repo-note">{t('inspector.changesTab.commitTruncated')}</p>
           )}
         </>
       )}
@@ -231,8 +222,7 @@ const CommitRow = ({ commit, repo, sessionName, tabId, onOpenCommit }: ICommitRo
             </strong>
             <small>
               <code>{commit.short}</code>
-              {dayjs(commit.date).format('HH:mm')} · {commit.files}{' '}
-              {plural(commit.files, 'файл', 'файла', 'файлов')}
+              {dayjs(commit.date).format('HH:mm')} · {plural(commit.files, 'inspector.changesTab.files')}
             </small>
           </span>
           <Stat add={commit.additions} del={commit.deletions} />
@@ -241,8 +231,8 @@ const CommitRow = ({ commit, repo, sessionName, tabId, onOpenCommit }: ICommitRo
           <button
             type="button"
             className="tw-icon-button tw-commit-open"
-            aria-label={`Открыть коммит ${commit.short} вкладкой`}
-            title="Открыть вкладкой"
+            aria-label={t('inspector.changesTab.openCommitAsTab', { sha: commit.short })}
+            title={t('inspector.changesTab.openAsTab')}
             onClick={() => onOpenCommit(commitTarget(root, commit.sha), commit.subject)}
           >
             <ArrowUpRight />
@@ -261,14 +251,14 @@ const CommitRow = ({ commit, repo, sessionName, tabId, onOpenCommit }: ICommitRo
                 commenting={commenting}
               />
               {diff.truncated && (
-                <p className="tw-inspector-muted tw-repo-note">Коммит большой — показана только часть.</p>
+                <p className="tw-inspector-muted tw-repo-note">{t('inspector.changesTab.commitTruncated')}</p>
               )}
             </>
           ) : failed ? (
-            <p className="tw-inspector-muted tw-repo-note">Не удалось загрузить дифф коммита.</p>
+            <p className="tw-inspector-muted tw-repo-note">{t('inspector.changesTab.diffFailed')}</p>
           ) : (
             <p className="tw-inspector-muted tw-repo-note">
-              <Loader2 className="tw-inline-spin" /> Загружаем дифф…
+              <Loader2 className="tw-inline-spin" /> {t('inspector.changesTab.diffLoading')}
             </p>
           )}
         </div>
@@ -306,7 +296,7 @@ const RepoChanges = ({ repo, sessionName, tabId, onOpenCommit }: IRepoChangesPro
         <div className="tw-repo-block">
           <h4 className="tw-repo-subhead">
             <GitCommitHorizontal />
-            Коммиты сессии{' '}
+            {t('inspector.changesTab.sessionCommits')}{' '}
             <span>
               {repo.commits.length}
               {repo.commitsTruncated ? '+' : ''}
@@ -330,10 +320,8 @@ const RepoChanges = ({ repo, sessionName, tabId, onOpenCommit }: IRepoChangesPro
         <div className="tw-repo-block">
           <h4 className="tw-repo-subhead">
             <GitCompareArrows />
-            Не закоммичено{' '}
-            <span>
-              {pending.files} {plural(pending.files, 'файл', 'файла', 'файлов')}
-            </span>
+            {t('inspector.changesTab.uncommitted')}{' '}
+            <span>{plural(pending.files, 'inspector.changesTab.files')}</span>
           </h4>
           <div className="tw-repo-diff">
             <DiffFileList
@@ -345,7 +333,7 @@ const RepoChanges = ({ repo, sessionName, tabId, onOpenCommit }: IRepoChangesPro
             />
           </div>
           {repo.truncated && (
-            <p className="tw-inspector-muted tw-repo-note">Изменений много — показана только часть.</p>
+            <p className="tw-inspector-muted tw-repo-note">{t('inspector.changesTab.repoTruncated')}</p>
           )}
         </div>
       )}
@@ -353,8 +341,7 @@ const RepoChanges = ({ repo, sessionName, tabId, onOpenCommit }: IRepoChangesPro
   );
 };
 
-const EMPTY_TEXT =
-  'Агент пока не работал ни в одном git-репозитории. Как только он возьмётся за код, здесь появятся его коммиты и правки по каждому репо.';
+const EMPTY_TEXT = t('inspector.changesTab.empty');
 
 const ChangesTab = ({ paths, sessionName, tabId, jsonlPath, onCount, onOpenCommit }: IChangesTabProps) => {
   const [repos, setRepos] = useState<IRepoChanges[] | null>(null);
@@ -406,7 +393,7 @@ const ChangesTab = ({ paths, sessionName, tabId, jsonlPath, onCount, onOpenCommi
     return (
       <div className="tw-inspector-empty">
         <Loader2 className="tw-inline-spin" />
-        <p>Собираем коммиты и диффы…</p>
+        <p>{t('inspector.changesTab.loading')}</p>
       </div>
     );
   if (!repos.length)
@@ -421,13 +408,13 @@ const ChangesTab = ({ paths, sessionName, tabId, jsonlPath, onCount, onOpenCommi
     <div className="tw-changes">
       <div className="tw-inspector-summary">
         <span>
-          {active.length ? 'Коммиты и правки агента за эту сессию' : 'За эту сессию агент ничего не менял'}
+          {active.length ? t('inspector.changesTab.headActive') : t('inspector.changesTab.headIdle')}
         </span>
         <button
           type="button"
           className="tw-icon-button"
-          aria-label="Обновить"
-          title="Обновить"
+          aria-label={t('inspector.changesTab.refresh')}
+          title={t('inspector.changesTab.refresh')}
           onClick={() => void load()}
           disabled={loading}
         >
@@ -445,7 +432,7 @@ const ChangesTab = ({ paths, sessionName, tabId, jsonlPath, onCount, onOpenCommi
       ))}
       {idle.length > 0 && (
         <p className="tw-changes-idle" title={idle.map((repo) => repo.root).join('\n')}>
-          <span>Без изменений</span>
+          <span>{t('inspector.changesTab.noChanges')}</span>
           {idle.map((repo) => (
             <code key={repo.root}>{repo.name}</code>
           ))}

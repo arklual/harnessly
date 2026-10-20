@@ -14,7 +14,7 @@ import { appFetch, scopedAppPath } from '@/lib/app-path';
 import SharePublish from '@/components/agents/share/share-publish';
 import type { IShareDraftView } from '@/types/server/hl-share-drafts';
 import { REDACTION_RULE_LABELS, type TRedactionRule } from '@/lib/hl-share-redact';
-import { plural } from '@/lib/hl-tool-label';
+import { plural, t } from '@/lib/i18n';
 import {
   DEFAULT_SHARE_OPTIONS,
   SHARE_TOOLS,
@@ -24,8 +24,8 @@ import {
 } from '@/lib/hl-share-snapshot';
 
 const TOOLS_CHOICES: readonly ITwChoice<TShareTools>[] = [
-  { value: SHARE_TOOLS.summary, label: 'Кратко' },
-  { value: SHARE_TOOLS.none, label: 'Не включать' },
+  { value: SHARE_TOOLS.summary, label: t('share.sharePopover.toolsSummary') },
+  { value: SHARE_TOOLS.none, label: t('share.sharePopover.toolsNone') },
 ] as const;
 
 type TDraftState =
@@ -39,21 +39,26 @@ type TCopyState =
 
 const errorMessage = async (response: Response) => {
   const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
-  return typeof body?.error === 'string' ? body.error : `Не удалось: ошибка ${response.status}`;
+  return typeof body?.error === 'string'
+    ? body.error
+    : t('share.sharePopover.failedStatus', { status: response.status });
 };
 
 const redactionSummary = (report: IShareReport) => {
   const found = (Object.entries(report.redactions) as [TRedactionRule, number][]).filter(
     ([, count]) => count > 0,
   );
-  if (found.length === 0) return 'Автоматика секретов не нашла';
-  return `Скрыто: ${found.map(([rule, count]) => `${REDACTION_RULE_LABELS[rule]} × ${count}`).join(', ')}`;
+  if (found.length === 0) return t('share.sharePopover.noSecrets');
+  return t('share.sharePopover.hidden', {
+    list: found.map(([rule, count]) => `${REDACTION_RULE_LABELS[rule]} × ${count}`).join(', '),
+  });
 };
 
 const reportDetails = (report: IShareReport) => {
-  const parts = [`${report.entries} ${plural(report.entries, 'запись', 'записи', 'записей')}`];
-  if (report.pathsShortened > 0) parts.push(`пути сокращены: ${report.pathsShortened}`);
-  if (report.truncated) parts.push('длинные записи обрезаны');
+  const parts = [plural(report.entries, 'share.sharePopover.entries')];
+  if (report.pathsShortened > 0)
+    parts.push(t('share.sharePopover.pathsShortened', { count: report.pathsShortened }));
+  if (report.truncated) parts.push(t('share.sharePopover.truncated'));
   return parts.join(' · ');
 };
 
@@ -68,7 +73,7 @@ interface ISharePopoverProps {
   machineId: string | undefined;
 }
 
-/** «Поделиться»: owner-side snapshot with redaction report, preview, HTML download and Markdown copy (TCK-2181). */
+/** «Share»: owner-side snapshot with redaction report, preview, HTML download and Markdown copy (TCK-2181). */
 const SharePopover = ({ open, onClose, anchorRef, id, tabId, machineId }: ISharePopoverProps) => {
   const [options, setOptions] = useState<IShareOptions>(DEFAULT_SHARE_OPTIONS);
   const [draftState, setDraftState] = useState<TDraftState>({ status: 'idle' });
@@ -102,7 +107,7 @@ const SharePopover = ({ open, onClose, anchorRef, id, tabId, machineId }: IShare
     } catch {
       setDraftState({
         status: 'error',
-        message: 'Машина диалога не ответила. Проверьте сеть и попробуйте ещё раз',
+        message: t('share.sharePopover.machineNoAnswer'),
       });
     }
   };
@@ -127,7 +132,7 @@ const SharePopover = ({ open, onClose, anchorRef, id, tabId, machineId }: IShare
     } catch (error) {
       setCopyState({
         status: 'error',
-        message: error instanceof Error && error.message ? error.message : 'Не удалось скопировать',
+        message: error instanceof Error && error.message ? error.message : t('share.sharePopover.copyFailed'),
       });
     }
   };
@@ -139,20 +144,17 @@ const SharePopover = ({ open, onClose, anchorRef, id, tabId, machineId }: IShare
       anchorRef={anchorRef}
       id={id}
       align="end"
-      title="Поделиться диалогом"
+      title={t('share.sharePopover.title')}
       className="tw-share-pop"
     >
-      <p className="tw-share-pop-lead">
-        Снимок диалога на текущий момент: новые сообщения в него не попадут. Секреты и пути скрываются
-        автоматически.
-      </p>
+      <p className="tw-share-pop-lead">{t('share.sharePopover.lead')}</p>
       <div className="tw-share-pop-field">
-        <span className="tw-share-pop-label">Действия агента</span>
+        <span className="tw-share-pop-label">{t('share.sharePopover.agentActions')}</span>
         <TwSegmented
           options={TOOLS_CHOICES}
           value={options.tools}
           onChange={(tools) => changeOptions({ tools })}
-          aria-label="Действия агента"
+          aria-label={t('share.sharePopover.agentActions')}
           activation={CHOICE_ACTIVATION.auto}
         />
       </div>
@@ -160,18 +162,18 @@ const SharePopover = ({ open, onClose, anchorRef, id, tabId, machineId }: IShare
         <TwSwitch
           checked={options.thinking}
           onCheckedChange={(thinking) => changeOptions({ thinking })}
-          label="Размышления модели"
+          label={t('share.sharePopover.thinking')}
         />
         <TwSwitch
           checked={options.diffs}
           onCheckedChange={(diffs) => changeOptions({ diffs })}
-          label="Диффы правок"
-          description="Могут содержать код и конфиги"
+          label={t('share.sharePopover.diffs')}
+          description={t('share.sharePopover.diffsNote')}
         />
         <TwSwitch
           checked={options.economics}
           onCheckedChange={(economics) => changeOptions({ economics })}
-          label="Токены и время"
+          label={t('share.sharePopover.economics')}
         />
       </div>
       {draftState.status !== 'ready' && (
@@ -181,7 +183,7 @@ const SharePopover = ({ open, onClose, anchorRef, id, tabId, machineId }: IShare
           onClick={prepare}
           className="tw-share-pop-primary"
         >
-          Подготовить снимок
+          {t('share.sharePopover.prepare')}
         </TwButton>
       )}
       {draftState.status === 'error' && (
@@ -207,7 +209,7 @@ const SharePopover = ({ open, onClose, anchorRef, id, tabId, machineId }: IShare
               rel="noopener noreferrer"
             >
               <ExternalLink aria-hidden="true" />
-              <span className="tw-ui-button-label">Посмотреть</span>
+              <span className="tw-ui-button-label">{t('share.sharePopover.preview')}</span>
             </a>
             <a
               className="tw-ui-button tw-share-pop-link"
@@ -217,7 +219,7 @@ const SharePopover = ({ open, onClose, anchorRef, id, tabId, machineId }: IShare
               download
             >
               <Download aria-hidden="true" />
-              <span className="tw-ui-button-label">Скачать HTML</span>
+              <span className="tw-ui-button-label">{t('share.sharePopover.downloadHtml')}</span>
             </a>
             <TwButton
               size={BUTTON_SIZE.sm}
@@ -225,7 +227,9 @@ const SharePopover = ({ open, onClose, anchorRef, id, tabId, machineId }: IShare
               icon={copyState.status === 'done' ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
               onClick={() => copyMarkdown(draftState.draft.id)}
             >
-              {copyState.status === 'done' ? 'Скопировано' : 'Копировать Markdown'}
+              {copyState.status === 'done'
+                ? t('share.sharePopover.copied')
+                : t('share.sharePopover.copyMarkdown')}
             </TwButton>
           </div>
           {copyState.status === 'error' && (
@@ -239,7 +243,7 @@ const SharePopover = ({ open, onClose, anchorRef, id, tabId, machineId }: IShare
             onClick={prepare}
             className="tw-share-pop-again"
           >
-            Собрать заново
+            {t('share.sharePopover.rebuild')}
           </TwButton>
         </section>
       )}
@@ -249,10 +253,7 @@ const SharePopover = ({ open, onClose, anchorRef, id, tabId, machineId }: IShare
         draft={draftState.status === 'ready' ? draftState.draft : null}
         onDraftUsed={() => setDraftState({ status: 'idle' })}
       />
-      <p className="tw-share-pop-caption">
-        Проверьте снимок перед отправкой: автоматическое скрытие не гарантирует полноты. Черновик хранится
-        час.
-      </p>
+      <p className="tw-share-pop-caption">{t('share.sharePopover.checkNote')}</p>
     </TwPopover>
   );
 };

@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { useEffect, useState, type MouseEvent } from 'react';
 import dayjs from 'dayjs';
 import { CheckCircle2, CircleDashed, Clock, Loader2, MinusCircle, PlayCircle, XCircle } from 'lucide-react';
@@ -14,21 +15,21 @@ const IDLE_POLL_MS = 60_000;
 const LIVE: TPipelineStatus[] = ['running', 'pending', 'created'];
 
 const PIPELINE: Record<TPipelineStatus, { icon: typeof CheckCircle2; label: string }> = {
-  running: { icon: Loader2, label: 'CI идёт' },
-  pending: { icon: Clock, label: 'CI в очереди' },
-  created: { icon: Clock, label: 'CI создан' },
-  success: { icon: CheckCircle2, label: 'CI зелёный' },
-  failed: { icon: XCircle, label: 'CI упал' },
-  canceled: { icon: MinusCircle, label: 'CI отменён' },
-  skipped: { icon: MinusCircle, label: 'CI пропущен' },
-  manual: { icon: PlayCircle, label: 'ждёт ручного шага' },
+  running: { icon: Loader2, label: t('inspector.gitlabTab.ciRunning') },
+  pending: { icon: Clock, label: t('inspector.gitlabTab.ciPending') },
+  created: { icon: Clock, label: t('inspector.gitlabTab.ciCreated') },
+  success: { icon: CheckCircle2, label: t('inspector.gitlabTab.ciSuccess') },
+  failed: { icon: XCircle, label: t('inspector.gitlabTab.ciFailed') },
+  canceled: { icon: MinusCircle, label: t('inspector.gitlabTab.ciCanceled') },
+  skipped: { icon: MinusCircle, label: t('inspector.gitlabTab.ciSkipped') },
+  manual: { icon: PlayCircle, label: t('inspector.gitlabTab.ciManual') },
   other: { icon: CircleDashed, label: 'CI' },
 };
 
 export const PipelineBadge = ({ pipeline }: { pipeline: IPipeline | null }) => {
   if (!pipeline)
     return (
-      <span className="tw-ci tw-ci-none" title="Пайплайна нет">
+      <span className="tw-ci tw-ci-none" title={t('inspector.gitlabTab.noPipeline')}>
         <CircleDashed />
       </span>
     );
@@ -39,7 +40,7 @@ export const PipelineBadge = ({ pipeline }: { pipeline: IPipeline | null }) => {
       href={pipeline.url}
       target="_blank"
       rel="noopener noreferrer"
-      title={`${label} — открыть пайплайн`}
+      title={t('inspector.gitlabTab.openPipeline', { label })}
       aria-label={label}
     >
       <Icon className={cn(pipeline.status === 'running' && 'tw-inline-spin')} />
@@ -49,10 +50,10 @@ export const PipelineBadge = ({ pipeline }: { pipeline: IPipeline | null }) => {
 
 const repoName = (project: string) => project.split('/').at(-1);
 const MR_STATE_LABEL: Record<string, string> = {
-  opened: 'открыт',
-  merged: 'влит',
-  closed: 'закрыт',
-  locked: 'заблокирован',
+  opened: t('inspector.gitlabTab.mrOpened'),
+  merged: t('inspector.gitlabTab.mrMerged'),
+  closed: t('inspector.gitlabTab.mrClosed'),
+  locked: t('inspector.gitlabTab.mrLocked'),
 };
 
 const MrRow = ({ mr, onOpen }: { mr: IGitLabMr; onOpen?: (url: string, title: string) => void }) => {
@@ -77,7 +78,7 @@ const MrRow = ({ mr, onOpen }: { mr: IGitLabMr; onOpen?: (url: string, title: st
           onClick={openHere}
         >
           {repoName(mr.project)} !{mr.iid}
-          {mr.draft && <small>черновик</small>}
+          {mr.draft && <small>{t('inspector.gitlabTab.draft')}</small>}
         </a>
         <span className="tw-gl-title">
           <IssueKeyText text={mr.title} />
@@ -90,7 +91,7 @@ const MrRow = ({ mr, onOpen }: { mr: IGitLabMr; onOpen?: (url: string, title: st
 
 const PushRow = ({ push }: { push: IGitLabPush }) => (
   <li className="tw-gl-row">
-    <span className="tw-gl-icon" title="Ветка в GitLab">
+    <span className="tw-gl-icon" title={t('inspector.gitlabTab.branchInGitlab')}>
       <SiteIcon href={`https://${push.host}/${push.project}`} />
     </span>
     <span className="tw-gl-text">
@@ -105,13 +106,15 @@ const PushRow = ({ push }: { push: IGitLabPush }) => (
       </a>
       <span className="tw-gl-meta">
         {push.pushedAt ? (
-          <span title={push.commitTitle ?? ''}>запушено {dayjs(push.pushedAt).fromNow()}</span>
+          <span title={push.commitTitle ?? ''}>
+            {t('inspector.gitlabTab.pushedAgo', { ago: dayjs(push.pushedAt).fromNow() })}
+          </span>
         ) : (
-          <span>в GitLab ветки нет</span>
+          <span>{t('inspector.gitlabTab.noBranch')}</span>
         )}
         {push.unpushed > 0 && (
-          <span className="tw-gl-unpushed" title="Локальные коммиты, которых нет в GitLab">
-            +{push.unpushed} не запушено
+          <span className="tw-gl-unpushed" title={t('inspector.gitlabTab.unpushedHint')}>
+            {t('inspector.gitlabTab.unpushed', { count: push.unpushed })}
           </span>
         )}
       </span>
@@ -173,11 +176,10 @@ const GitLabTab = ({ paths, jsonlPath, mentioned, onCount, onOpenMr }: IGitLabTa
   if (!data)
     return (
       <p className="tw-inspector-muted">
-        <Loader2 className="tw-inline-spin" /> Смотрим GitLab…
+        <Loader2 className="tw-inline-spin" /> {t('inspector.gitlabTab.loading')}
       </p>
     );
-  if (count === 0)
-    return <p className="tw-inspector-muted">Пушей и merge requests в этой сессии пока нет.</p>;
+  if (count === 0) return <p className="tw-inspector-muted">{t('inspector.gitlabTab.empty')}</p>;
   return (
     <div className="tw-gl">
       {data.mrs.length > 0 && (
@@ -195,7 +197,7 @@ const GitLabTab = ({ paths, jsonlPath, mentioned, onCount, onOpenMr }: IGitLabTa
       {data.pushes.length > 0 && (
         <section>
           <h3 className="tw-inspector-heading">
-            Пуши <span>{data.pushes.length}</span>
+            {t('inspector.gitlabTab.pushes')} <span>{data.pushes.length}</span>
           </h3>
           <ul className="tw-gl-list">
             {data.pushes.map((push) => (

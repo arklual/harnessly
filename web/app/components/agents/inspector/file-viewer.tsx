@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -23,20 +24,21 @@ const MarkdownBody = ({ url }: { url: string }) => {
               url,
               error:
                 ((await res.json().catch(() => null)) as { error?: string } | null)?.error ??
-                'Не удалось открыть файл',
+                t('inspector.fileViewer.openFailed'),
             },
       )
       .then((next) => {
         if (alive) setState(next);
       })
       .catch(() => {
-        if (alive) setState({ url, error: 'Не удалось открыть файл' });
+        if (alive) setState({ url, error: t('inspector.fileViewer.openFailed') });
       });
     return () => {
       alive = false;
     };
   }, [url]);
-  if (!state || state.url !== url) return <div className="tw-viewer-empty">Открываю…</div>;
+  if (!state || state.url !== url)
+    return <div className="tw-viewer-empty">{t('inspector.fileViewer.opening')}</div>;
   if (state.error) return <div className="tw-viewer-empty">{state.error}</div>;
   return (
     <article className="tw-viewer-md">
@@ -102,9 +104,11 @@ export const FileViewerContent = ({
         <button
           type="button"
           className="tw-icon-btn"
-          title="Скопировать путь"
+          title={t('inspector.fileViewer.copyPath')}
           onClick={() =>
-            void navigator.clipboard.writeText(file.path).then(() => toast.success('Путь скопирован'))
+            void navigator.clipboard
+              .writeText(file.path)
+              .then(() => toast.success(t('inspector.fileViewer.pathCopied')))
           }
         >
           <Copy />
@@ -114,8 +118,8 @@ export const FileViewerContent = ({
             className="tw-icon-btn"
             href={file.kind === 'video' ? fileDownloadUrl(file.path) : url}
             download={name}
-            title="Скачать"
-            aria-label="Скачать"
+            title={t('inspector.fileViewer.download')}
+            aria-label={t('inspector.fileViewer.download')}
           >
             <Download />
           </a>
@@ -125,7 +129,7 @@ export const FileViewerContent = ({
             href={url}
             target="_blank"
             rel="noreferrer"
-            title="Открыть в новой вкладке"
+            title={t('inspector.fileViewer.openInNewTab')}
           >
             <ExternalLink />
           </a>
@@ -138,8 +142,8 @@ export const FileViewerContent = ({
             <button
               type="button"
               className="tw-viewer-nav tw-viewer-prev"
-              aria-label="Предыдущий файл"
-              title="Предыдущий · ←"
+              aria-label={t('inspector.fileViewer.previousFile')}
+              title={t('inspector.fileViewer.previousHint')}
               onClick={() => page(-1)}
             >
               <ChevronLeft />
@@ -147,8 +151,8 @@ export const FileViewerContent = ({
             <button
               type="button"
               className="tw-viewer-nav tw-viewer-next"
-              aria-label="Следующий файл"
-              title="Следующий · →"
+              aria-label={t('inspector.fileViewer.nextFile')}
+              title={t('inspector.fileViewer.nextHint')}
               onClick={() => page(1)}
             >
               <ChevronRight />
@@ -200,8 +204,8 @@ const FileViewer = ({ file, files = [], onNavigate, onClose, onOpenInPane }: IFi
               <button
                 type="button"
                 className="tw-icon-btn"
-                title="Открыть вкладкой справа"
-                aria-label="Открыть вкладкой справа"
+                title={t('inspector.fileViewer.openAsTab')}
+                aria-label={t('inspector.fileViewer.openAsTab')}
                 onClick={() => {
                   onOpenInPane(file);
                   onClose();

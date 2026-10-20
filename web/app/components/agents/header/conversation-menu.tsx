@@ -17,14 +17,16 @@ import {
 import { usePinState } from '@/components/agents/header/project-slot';
 import SharePopover from '@/components/agents/share/share-popover';
 import { copyConversationLink } from '@/lib/hl-conversation-link';
+import { t } from '@/lib/i18n';
 
 type TMenuInitialFocus = (typeof MENU_INITIAL_FOCUS)[keyof typeof MENU_INITIAL_FOCUS];
 
 const SHAREABLE_PROVIDERS = ['claude', 'codex'] as const;
 
 const economicsHint = (summary: TEconomicsSummary): string | null => {
-  if (summary.state === ECONOMICS_STATE.loading) return 'Считаем…';
-  if (summary.state === ECONOMICS_STATE.error) return `Ошибка: ${summary.error}`;
+  if (summary.state === ECONOMICS_STATE.loading) return t('header.conversationMenu.computing');
+  if (summary.state === ECONOMICS_STATE.error)
+    return t('header.conversationMenu.error', { error: summary.error });
   if (summary.state === ECONOMICS_STATE.ready) return summary.label;
   return null;
 };
@@ -58,7 +60,7 @@ const ConversationMenu = (props: IConversationMenuProps) => {
     items.push({
       kind: TW_MENU_KIND.action,
       id: 'economics',
-      label: 'Экономика диалога',
+      label: t('header.conversationMenu.economics'),
       hint: economicsLine,
       icon: <Gauge />,
       onSelect: openEconomicsIsland,
@@ -68,8 +70,8 @@ const ConversationMenu = (props: IConversationMenuProps) => {
     items.push({
       kind: TW_MENU_KIND.action,
       id: 'search',
-      label: 'Поиск по диалогу',
-      hint: 'Промпты, ссылки, файлы',
+      label: t('header.conversationMenu.search'),
+      hint: t('header.conversationMenu.searchHint'),
       icon: <Search />,
       shortcut: '⌘J',
       onSelect: onSearch,
@@ -80,10 +82,10 @@ const ConversationMenu = (props: IConversationMenuProps) => {
     actions.push({
       kind: TW_MENU_KIND.action,
       id: 'pin',
-      label: pin.pinned ? 'Открепить' : 'Закрепить',
+      label: pin.pinned ? t('header.conversationMenu.unpin') : t('header.conversationMenu.pin'),
       icon: pin.pinned ? <PinOff /> : <Pin />,
       disabled: pin.pending || pin.blockedReason !== null,
-      disabledReason: pin.pending ? 'Сохраняем…' : (pin.blockedReason ?? undefined),
+      disabledReason: pin.pending ? t('header.conversationMenu.saving') : (pin.blockedReason ?? undefined),
       onSelect: pin.toggle,
     });
   }
@@ -91,8 +93,8 @@ const ConversationMenu = (props: IConversationMenuProps) => {
     actions.push({
       kind: TW_MENU_KIND.action,
       id: 'copy-link',
-      label: 'Скопировать ссылку',
-      hint: 'Адрес этого диалога',
+      label: t('header.conversationMenu.copyLink'),
+      hint: t('header.conversationMenu.copyLinkHint'),
       icon: <Link2 />,
       onSelect: () => void copyConversationLink(conversation.key),
     });
@@ -101,8 +103,8 @@ const ConversationMenu = (props: IConversationMenuProps) => {
     actions.push({
       kind: TW_MENU_KIND.action,
       id: 'share',
-      label: 'Поделиться…',
-      hint: 'Снимок диалога, ссылка или Markdown',
+      label: t('header.conversationMenu.share'),
+      hint: t('header.conversationMenu.shareHint'),
       icon: <Share />,
       onSelect: () => setShareOpen(true),
     });
@@ -119,8 +121,8 @@ const ConversationMenu = (props: IConversationMenuProps) => {
         type="button"
         className="tw-icon-button tw-header-more"
         data-open={open || shareOpen ? '' : undefined}
-        aria-label="Действия с диалогом"
-        title="Действия с диалогом"
+        aria-label={t('header.conversationMenu.actions')}
+        title={t('header.conversationMenu.actions')}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -144,7 +146,7 @@ const ConversationMenu = (props: IConversationMenuProps) => {
         anchor={triggerRef}
         triggerRef={triggerRef}
         items={items}
-        aria-label="Действия с диалогом"
+        aria-label={t('header.conversationMenu.actions')}
         align={LAYER_ALIGN.end}
         initialFocus={focus ?? MENU_INITIAL_FOCUS.first}
         id={menuId}
