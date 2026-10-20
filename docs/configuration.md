@@ -79,6 +79,7 @@ it stays with the previous runtime.
 | `RUNTIME_TMUX_CONF` | the tmux.conf a new tmux server reads and is re-read after each new session (set but empty: tmux defaults; unset: none in front of the previous runtime, and standalone `tmux.conf` in the data directory, written with the status bar off when missing) |
 | `RUNTIME_PANE_BIN_DIR` | folder put first on a new pane shell's `PATH` (pane-side wrappers; default `RUNTIME_AGENT_BIN_DIR` while the [agent skills](integrations.md#agent-skills) are on). Debian-style login shells rebuild `PATH` from `/etc/profile`, which keeps `~/.local/bin` when it exists but drops this folder |
 | `RUNTIME_AGENT_NICE` | niceness of a tmux server the runtime starts, 0–19, `0` = off (default 10) |
+| `RUNTIME_FOLDER_TRUST` | `ask` leaves Claude's and Codex's "trust this folder?" dialog to the person in the terminal; unset, the runtime answers yes for the folder the conversation was started in (the dialog is not shown on the page, and the agent would wait at it unseen) |
 | `RUNTIME_TAB_META_KEY` | the layout tab field holding the platform's own metadata (launch choice, mode) |
 | `RUNTIME_CLAUDE_LAUNCHER` | the managed Claude launcher (an absolute path) typed instead of `claude`; unset types `claude` |
 | `RUNTIME_LAUNCH_DEFAULTS_KEY` | key of the runtime config (`AGENT_CONFIG`) holding the remembered model and effort per agent CLI |
