@@ -36,6 +36,7 @@ import relativeTime from 'dayjs/plugin/relativeTime';
 import 'dayjs/locale/ru';
 
 import { ThemeProvider, useTheme } from '@/platform/theme';
+import { locale } from '@/lib/i18n';
 import { useRouter } from '@/platform/router';
 import { appFetch } from '@/lib/app-path';
 import { auth } from '@/runtime/endpoints';
@@ -49,7 +50,8 @@ const Docs = DocViewerPage as unknown as ComponentType<Record<string, unknown>>;
 const Shell = Workspace as unknown as ComponentType<Record<string, unknown>>;
 
 dayjs.extend(relativeTime);
-dayjs.locale('ru');
+if (locale() === 'ru') dayjs.locale('ru');
+document.documentElement.lang = locale();
 
 type TBootstrap = Record<string, unknown>;
 

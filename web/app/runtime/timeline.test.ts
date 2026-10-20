@@ -8,7 +8,7 @@ import {
   reduceTimeline,
   type TimelineEntry,
   workSummary,
-} from './timeline';
+} from '@/runtime/timeline';
 
 const e = (id: string, type: string, extra: Record<string, unknown> = {}): TimelineEntry => ({
   id,

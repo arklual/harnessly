@@ -8,11 +8,20 @@ const CYR = /[А-Яа-яЁё]/;
 const walk = (dir) => {
   for (const name of fs.readdirSync(dir)) {
     const p = path.join(dir, name);
-    if (fs.statSync(p).isDirectory()) { if (name !== 'test') walk(p); continue; }
+    if (fs.statSync(p).isDirectory()) {
+      if (name !== 'test') walk(p);
+      continue;
+    }
     if (!/\.(ts|tsx)$/.test(name)) continue;
     const text = fs.readFileSync(p, 'utf8');
     if (!CYR.test(text)) continue;
-    const sf = ts.createSourceFile(p, text, ts.ScriptTarget.Latest, true, name.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+    const sf = ts.createSourceFile(
+      p,
+      text,
+      ts.ScriptTarget.Latest,
+      true,
+      name.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+    );
     const visit = (node) => {
       const rel = path.relative(root, p);
       const add = (kind, extra) => {
@@ -30,7 +39,10 @@ const walk = (dir) => {
       } else if (ts.isTemplateExpression(node) && CYR.test(node.getText(sf))) {
         const parts = [node.head.text];
         const exprs = [];
-        for (const span of node.templateSpans) { exprs.push(span.expression.getText(sf)); parts.push(span.literal.text); }
+        for (const span of node.templateSpans) {
+          exprs.push(span.expression.getText(sf));
+          parts.push(span.literal.text);
+        }
         add('template', { parts, exprs });
         return; // nested templates inside expressions are rare; handled by hand
       } else if (ts.isJsxText(node) && CYR.test(node.text)) {

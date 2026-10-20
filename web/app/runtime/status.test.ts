@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { activityOf, emptyStatus, reduceStatus } from './status';
-import type { StatusEntry } from './types';
+import { activityOf, emptyStatus, reduceStatus } from '@/runtime/status';
+import type { StatusEntry } from '@/runtime/types';
 
 const entry = (over: Partial<StatusEntry> = {}): StatusEntry => ({
   cliState: 'idle',

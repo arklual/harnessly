@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ReconnectingSocket, type SocketLike } from './socket';
+import { ReconnectingSocket, type SocketLike } from '@/runtime/socket';
 
 class FakeSocket implements SocketLike {
   static made: FakeSocket[] = [];

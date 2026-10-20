@@ -6,7 +6,7 @@ import {
   encodeInput,
   encodeResize,
   terminalClosedForGood,
-} from './terminal-protocol';
+} from '@/runtime/terminal-protocol';
 
 describe('terminal frames', () => {
   it('prefixes keystrokes with 0x00 and sends UTF-8', () => {

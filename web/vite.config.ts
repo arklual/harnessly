@@ -25,12 +25,6 @@ export default defineConfig({
     outDir: 'dist',
     sourcemap: false,
     chunkSizeWarningLimit: 900,
-    rollupOptions: {
-      input: {
-        index: fileURLToPath(new URL('./index.html', import.meta.url)),
-        agents: fileURLToPath(new URL('./agents.html', import.meta.url)),
-      },
-    },
   },
   server: {
     proxy: {
@@ -40,7 +34,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['src/**/*.test.{ts,tsx}', 'kit/**/*.test.{ts,tsx}', 'app/**/*.test.{ts,tsx}'],
+    include: ['app/**/*.test.{ts,tsx}', 'kit/**/*.test.{ts,tsx}'],
     css: false,
   },
 });
