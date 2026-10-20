@@ -124,3 +124,31 @@ func TestEnglishLibraryErrorsAndSnapshotSubjects(t *testing.T) {
 		t.Errorf("owner line: %q", got)
 	}
 }
+
+func TestEmbeddedTextsFollowTheLocale(t *testing.T) {
+	l := New(Config{Texts: Texts{CLI: "acme-cli", Host: "acme.example", Tag: "acme", KitGlobal: "AcmeKit", SharedDir: "/srv/shared"}})
+	t.Setenv("RUNTIME_LOCALE", "en")
+	guide, script, css := l.Guide(), l.clientScript(), l.text("library.css")
+	mustContain(t, "English guide", guide, "<!-- acme-library-guide v5 -->", "# Claude Design projects: how to edit them",
+		"`acme-cli design claim <id>", "`window.AcmeKit`", "(on acme.example it is `/srv/shared`)")
+	if cyrillic.MatchString(guide) {
+		t.Errorf("the English guide has Russian text: %s", cyrillic.FindString(guide))
+	}
+	mustContain(t, "English client script", script, "'Script error'", "'Find a board'", "'Copied'")
+	// The suffix of a phone board's title is compared with the titles of existing boards, so it stays Russian.
+	if without := strings.ReplaceAll(script, " · Мобильная", ""); cyrillic.MatchString(without) {
+		t.Errorf("the English client script has Russian text: %s", cyrillic.FindString(without))
+	}
+	t.Setenv("RUNTIME_LOCALE", "ru")
+	ruGuide, ruScript := l.Guide(), l.clientScript()
+	mustContain(t, "Russian guide", ruGuide, "<!-- acme-library-guide v5 -->", "# Макеты Claude Design: как их править")
+	mustContain(t, "Russian client script", ruScript, "'Ошибка скрипта'", "'Найти доску'")
+	if l.text("library.css") != css {
+		t.Error("the stylesheet differs between languages")
+	}
+	// The same library answers in either language as the setting changes.
+	t.Setenv("RUNTIME_LOCALE", "en")
+	if l.Guide() != guide {
+		t.Error("the English guide changed after the language was switched back")
+	}
+}
