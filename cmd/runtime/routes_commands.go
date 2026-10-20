@@ -166,7 +166,7 @@ func commandRoutes(d deps) []gate.JSONRoute {
 				case 1:
 					cwd = vals[0]
 				default:
-					return tagged(r, http.StatusBadRequest, errorBody(catalog.ErrOutside), h)
+					return tagged(r, http.StatusBadRequest, errorBody(catalog.ErrOutside.String()), h)
 				}
 				dir, root, errText := commands.ResolveCwd(cwd)
 				if errText != "" {
