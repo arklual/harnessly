@@ -334,6 +334,13 @@ func (l *Library) serveLibrary(w http.ResponseWriter, r *http.Request, port int)
 		return
 	}
 	if kind == "p" {
+		if to, ok := l.goneBoardRedirect(ref, segments[3:]); ok {
+			h := w.Header()
+			h.Set("Location", to)
+			h.Set("Cache-Control", "no-store")
+			w.WriteHeader(http.StatusFound)
+			return
+		}
 		l.serveFile(w, r, q, ref, segments[3:], head)
 		return
 	}
@@ -634,4 +641,24 @@ func (c *gzipCache) get(file string, st os.FileInfo) ([]byte, error) {
 		c.bytes -= len(e.data)
 	}
 	return packed, nil
+}
+
+// goneBoardRedirect: a board page that is no longer there (an agent renamed or removed it) leads to the project's first
+// board, or to the project's page when it has none — a reload of an open board never ends on «no such design». Only
+// board pages of a project that exists are led on; any other missing file stays a 404.
+func (l *Library) goneBoardRedirect(ref string, segments []string) (string, bool) {
+	if len(segments) == 0 || !IsBoardFile(segments[len(segments)-1]) {
+		return "", false
+	}
+	if l.ResolveProjectFile(ref, segments) != "" {
+		return "", false
+	}
+	a := l.ReadArtifact(ref)
+	if a == nil {
+		return "", false
+	}
+	if len(a.Boards) == 0 {
+		return "/a/" + EncodeURIComponent(ref) + "/", true
+	}
+	return BoardHref(ref, a.Boards[0].Path), true
 }
