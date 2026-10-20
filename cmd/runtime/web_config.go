@@ -12,25 +12,26 @@ import (
 // pageConfig is what the page needs to know about this installation, written into <meta name="hl-config"> when the
 // runtime serves index.html (web/app/platform/config.ts reads it). It names services and copy only; no token is in it.
 type pageConfig struct {
-	ProductName       string            `json:"productName"`
-	Locale            string            `json:"locale"`
-	ArtifactsURL      *string           `json:"artifactsUrl"`
-	BoardsURL         *string           `json:"boardsUrl"`
-	ReaderURL         *string           `json:"readerUrl"`
-	StandDomain       *string           `json:"standDomain"`
-	StandSignInHosts  []string          `json:"standSignInHosts"`
-	PaneHosts         []string          `json:"paneHosts"`
-	People            map[string]string `json:"people"`
-	TrackerIssueURL   *string           `json:"trackerIssueUrl"`
-	TrackerHosts      []string          `json:"trackerHosts"`
-	TaskKeyPattern    string            `json:"taskKeyPattern,omitempty"`
-	GitlabHosts       []string          `json:"gitlabHosts"`
-	LayoutKey         string            `json:"layoutKey"`
-	LaunchDefaultsKey string            `json:"launchDefaultsKey"`
-	SpeedPosthogHost  *string           `json:"speedPosthogHost"`
-	SpeedPosthogKey   *string           `json:"speedPosthogKey"`
-	Features          map[string]bool   `json:"features"`
-	Copy              map[string]any    `json:"copy,omitempty"`
+	ProductName        string            `json:"productName"`
+	Locale             string            `json:"locale"`
+	ArtifactsURL       *string           `json:"artifactsUrl"`
+	BoardsURL          *string           `json:"boardsUrl"`
+	ReaderURL          *string           `json:"readerUrl"`
+	StandDomain        *string           `json:"standDomain"`
+	StandSignInHosts   []string          `json:"standSignInHosts"`
+	PaneHosts          []string          `json:"paneHosts"`
+	People             map[string]string `json:"people"`
+	TrackerIssueURL    *string           `json:"trackerIssueUrl"`
+	TrackerHosts       []string          `json:"trackerHosts"`
+	TaskKeyPattern     string            `json:"taskKeyPattern,omitempty"`
+	GitlabHosts        []string          `json:"gitlabHosts"`
+	LayoutKey          string            `json:"layoutKey"`
+	LaunchDefaultsKey  string            `json:"launchDefaultsKey"`
+	SpeedPosthogHost   *string           `json:"speedPosthogHost"`
+	SpeedPosthogKey    *string           `json:"speedPosthogKey"`
+	Features           map[string]bool   `json:"features"`
+	UploadHeaderPrefix string            `json:"uploadHeaderPrefix"`
+	Copy               map[string]any    `json:"copy,omitempty"`
 }
 
 // list is never null in the JSON: the page reads these as arrays.
@@ -82,6 +83,9 @@ func pageConfigFromEnv() pageConfig {
 		SpeedPosthogHost:  optional(os.Getenv("RUNTIME_SPEED_POSTHOG_HOST")),
 		SpeedPosthogKey:   optional(os.Getenv("RUNTIME_SPEED_POSTHOG_KEY")),
 		Features:          pageFeatures(os.Getenv("RUNTIME_WEB_FEATURES")),
+	}
+	if prefixes := splitList(env("RUNTIME_UPLOAD_HEADER_PREFIXES", "x-harnessly-")); len(prefixes) > 0 {
+		c.UploadHeaderPrefix = prefixes[0]
 	}
 	if host := strings.TrimSpace(os.Getenv("RUNTIME_PLATFORM_HOST")); host != "" {
 		c.ReaderURL = optional("https://" + host + env("RUNTIME_DOCS_READER_PATH", "/agents/docs/") + "{slug}")

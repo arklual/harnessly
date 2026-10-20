@@ -34,6 +34,8 @@ export interface IAppConfig {
   locale: 'en' | 'ru';
   /** Product copy the installation overrides (RUNTIME_WEB_COPY_FILE), by key; see lib/copy.ts. */
   copy: Record<string, unknown>;
+  /** Header prefix of the runtime's upload routes (RUNTIME_UPLOAD_HEADER_PREFIXES). */
+  uploadHeaderPrefix: string;
   /** Product name in titles. */
   productName: string;
   /** Key of the page layout in the runtime's config (RUNTIME_LAYOUT_KEY). */
@@ -58,6 +60,7 @@ const DEFAULTS: IAppConfig = {
   features: { chats: false, efficiency: false, vault: false, design: false },
   locale: 'en',
   copy: {},
+  uploadHeaderPrefix: 'x-harnessly-',
   trackerIssueUrl: null,
   trackerHosts: [],
   taskKeyPattern: '[A-Z][A-Z0-9]{1,9}-\\d{1,6}',

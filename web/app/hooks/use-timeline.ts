@@ -21,6 +21,8 @@ interface IState {
   error: string | null;
   wsStatus: TTimelineSocketStatus;
   starting: boolean;
+  /** Bringing a stopped session back: asked, refused (why) or idle. */
+  resume: { state: 'idle' | 'starting' | 'error'; message: string | null };
 }
 
 const initial: IState = {
@@ -36,6 +38,7 @@ const initial: IState = {
   error: null,
   wsStatus: 'connecting',
   starting: false,
+  resume: { state: 'idle', message: null },
 };
 
 type TAction =
@@ -102,6 +105,17 @@ const reducer = (state: IState, a: TAction): IState => {
             sessionId: typeof m.newSessionId === 'string' && m.newSessionId ? m.newSessionId : null,
             liveText: '',
           };
+        case 'timeline:resume-started':
+          return { ...state, resume: { state: 'starting', message: null } };
+        case 'timeline:resume-error':
+        case 'timeline:resume-blocked':
+          return {
+            ...state,
+            resume: {
+              state: 'error',
+              message: typeof m.message === 'string' ? m.message : 'Сессия не продолжилась',
+            },
+          };
         case 'timeline:error':
           return {
             ...state,
@@ -155,6 +169,7 @@ export default function useTimeline({
     sessionRef.current = agentSessionId;
   }, [agentSessionId]);
   const [epoch, bump] = useReducer((n: number) => n + 1, 0);
+  const socketRef = useRef<ReconnectingSocket | null>(null);
 
   useEffect(() => {
     if (!enabled) return;
@@ -183,10 +198,12 @@ export default function useTimeline({
       shouldRetry: (ev) => ev.code !== 1008,
       minDelay: 1000,
     });
+    socketRef.current = sock;
     const beat = window.setInterval(() => sock.send('{"type":"ping"}'), 25_000);
     return () => {
       window.clearInterval(beat);
       sock.close();
+      if (socketRef.current === sock) socketRef.current = null;
     };
   }, [sessionName, panelType, enabled, epoch]);
 
@@ -216,6 +233,17 @@ export default function useTimeline({
 
   const tasks = useMemo(() => foldTasks(state.entries), [state.entries]);
 
+  /** Starts the agent again on its stopped session, in the tab's terminal. */
+  const resumeSession = useCallback(() => {
+    const sessionId = state.sessionId ?? sessionRef.current;
+    if (!sessionId) return false;
+    return (
+      socketRef.current?.send(
+        JSON.stringify({ type: 'timeline:resume', sessionId, tmuxSession: sessionName }),
+      ) ?? false
+    );
+  }, [state.sessionId, sessionName]);
+
   return {
     entries: state.entries,
     tasks,
@@ -229,6 +257,8 @@ export default function useTimeline({
     error: state.error,
     wsStatus: state.wsStatus,
     starting: state.starting,
+    resume: state.resume,
+    resumeSession,
     loadMore,
     retrySession: bump,
   };
