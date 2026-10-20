@@ -20,22 +20,6 @@ export const formatSpan = (ms: number): string => {
   return m > 0 ? t('lib.turnFormat.hoursMinutes', { h, m }) : t('lib.turnFormat.hours', { h });
 };
 
-/** @deprecated use plural() from '@/lib/i18n' */
-export const pluralRu = (n: number, forms: readonly [string, string, string]): string => {
-  const abs = Math.abs(n);
-  const last = abs % 10;
-  const lastTwo = abs % 100;
-  const form =
-    lastTwo >= 11 && lastTwo <= 14
-      ? forms[2]
-      : last === 1
-        ? forms[0]
-        : last >= 2 && last <= 4
-          ? forms[1]
-          : forms[2];
-  return `${n} ${form}`;
-};
-
 /** The folded turn's one line: "Worked 2m · 14 actions", or "Stopped after …" for a stopped one. */
 export const workedLabel = (ms: number, actions: number, interrupted: boolean): string => {
   const head = t(interrupted ? 'lib.turnFormat.stoppedAfter' : 'lib.turnFormat.worked', {
