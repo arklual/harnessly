@@ -54,6 +54,10 @@ func serviceConfig(d deps) services.Config {
 			agent.Log("warn", "RUNTIME_TASK_KEY_RE does not compile", agent.F{K: "error", V: err.Error()})
 		}
 	}
+	// A standalone runtime has nobody behind it to keep the person's pins and projects: it keeps them itself.
+	if cfg.OrganizerFile == "" && d.Standalone {
+		cfg.OrganizerFile = "organizer.json"
+	}
 	if cfg.OrganizerFile != "" && !filepath.IsAbs(cfg.OrganizerFile) {
 		cfg.OrganizerFile = filepath.Join(d.DataDir, cfg.OrganizerFile)
 	}

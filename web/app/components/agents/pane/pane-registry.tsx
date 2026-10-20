@@ -1,3 +1,4 @@
+import { appConfig } from '@/platform/config';
 import type { ComponentType } from 'react';
 import {
   AppWindow,
@@ -52,7 +53,7 @@ export const PANE_KINDS: Record<TPaneTabKind, IPaneKindSpec> = {
 };
 
 /** The «Инструменты» page in this order: Codex's own tools first, then ours. */
-export const TOOL_ORDER: readonly TPaneTabKind[] = [
+const ALL_TOOLS: readonly TPaneTabKind[] = [
   'side-chat',
   'terminal',
   'browser',
@@ -69,6 +70,12 @@ export const TOOL_ORDER: readonly TPaneTabKind[] = [
   'gallery',
   'vault',
 ];
+
+/** The tools this installation offers: Claude Design and the safe only where the page config turns them on. */
+export const TOOL_ORDER: readonly TPaneTabKind[] = ALL_TOOLS.filter(
+  (kind) =>
+    (kind !== 'design' || appConfig().features.design) && (kind !== 'vault' || appConfig().features.vault),
+);
 
 /** `aria-keyshortcuts` of the tools with a chord: both spellings, the page cannot know which keyboard is used. */
 export const PANE_ARIA_SHORTCUTS: Partial<Record<TPaneTabKind, string>> = {

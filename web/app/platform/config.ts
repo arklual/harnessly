@@ -27,8 +27,13 @@ export interface IAppConfig {
   gitlabHosts: string[];
   /** Display names of the people of this installation by login (the part of the e-mail before @), in display order. */
   people: Record<string, string>;
-  /** Optional parts of the page: plain chats through an OpenWebUI, the team efficiency report. */
-  features: { chats: boolean; efficiency: boolean };
+  /** Optional parts of the page (RUNTIME_WEB_FEATURES): plain chats through an OpenWebUI, the team efficiency report,
+   *  the password safe, Claude Design boards. */
+  features: { chats: boolean; efficiency: boolean; vault: boolean; design: boolean };
+  /** The language of the page (RUNTIME_LOCALE): `en` or `ru`. */
+  locale: 'en' | 'ru';
+  /** Product copy the installation overrides (RUNTIME_WEB_COPY_FILE), by key; see lib/copy.ts. */
+  copy: Record<string, unknown>;
   /** Product name in titles. */
   productName: string;
   /** Key of the page layout in the runtime's config (RUNTIME_LAYOUT_KEY). */
@@ -50,7 +55,9 @@ const DEFAULTS: IAppConfig = {
   standSignInHosts: [],
   paneHosts: [],
   people: {},
-  features: { chats: false, efficiency: false },
+  features: { chats: false, efficiency: false, vault: false, design: false },
+  locale: 'en',
+  copy: {},
   trackerIssueUrl: null,
   trackerHosts: [],
   taskKeyPattern: '[A-Z][A-Z0-9]{1,9}-\\d{1,6}',
@@ -84,9 +91,19 @@ export const appConfig = (): IAppConfig => {
     typeof document !== 'undefined'
       ? document.querySelector('meta[name="platform-api"]')?.getAttribute('content')
       : null;
+  // A null or a wrong type from the runtime falls back to the default, so the page can read every field as typed.
+  for (const key of Object.keys(read) as (keyof IAppConfig)[]) {
+    const fallback = DEFAULTS[key];
+    const value = read[key];
+    if (value === null && fallback !== null) delete read[key];
+    else if (Array.isArray(fallback) && !Array.isArray(value)) delete read[key];
+  }
   cached = {
     ...DEFAULTS,
     ...read,
+    features: { ...DEFAULTS.features, ...(read.features ?? {}) },
+    locale: read.locale === 'ru' ? 'ru' : 'en',
+    copy: read.copy ?? {},
     basePath: (read.basePath ?? baseHref ?? DEFAULTS.basePath).replace(/\/+$/, ''),
     platformApi: (read.platformApi ?? platformMeta ?? DEFAULTS.platformApi).replace(/\/+$/, ''),
   };

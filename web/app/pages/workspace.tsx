@@ -1308,7 +1308,7 @@ const WorkspaceShell = ({
       efficiencyAlert={efficiencyAlert}
       onOpenEfficiency={appConfig().features.efficiency ? openEfficiency : undefined}
       designOpen={designOpen}
-      onOpenDesign={openDesign}
+      onOpenDesign={appConfig().features.design ? openDesign : undefined}
       onCollapse={() => setSidebarOpen(false)}
     />
   );
@@ -1416,7 +1416,7 @@ const WorkspaceShell = ({
                 efficiencyAlert={efficiencyAlert}
                 onOpenEfficiency={appConfig().features.efficiency ? openEfficiency : undefined}
                 designOpen={designOpen}
-                onOpenDesign={openDesign}
+                onOpenDesign={appConfig().features.design ? openDesign : undefined}
                 onExpand={() => setSidebarOpen(true)}
               />
             )}
@@ -1702,7 +1702,7 @@ const WorkspaceShell = ({
             onOpenStats={() => openStats(true)}
             onOpenEfficiency={appConfig().features.efficiency ? openEfficiency : undefined}
             efficiencyAlert={efficiencyAlert}
-            onOpenDesign={openDesign}
+            onOpenDesign={appConfig().features.design ? openDesign : undefined}
           />
           {selected && !showRemoteAgent && (
             <ConversationNavigator

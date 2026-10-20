@@ -1,3 +1,4 @@
+import { appConfig } from '@/platform/config';
 import { useCallback, useEffect, useState } from 'react';
 import { homeFetch as appFetch } from '@/lib/app-path';
 import type { IEvalRuns } from '@/types/efficiency';
@@ -89,6 +90,7 @@ export const useMineAlert = (): boolean => {
   const [round, setRound] = useState(0);
 
   useEffect(() => {
+    if (!appConfig().features.efficiency) return;
     const controller = new AbortController();
     appFetch(`${BASE}/runs`, { signal: controller.signal })
       .then(async (res) => setMine(res.ok && mineOpenAlerts((await res.json()) as IEvalRuns).length > 0))
