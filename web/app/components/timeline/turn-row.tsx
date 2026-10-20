@@ -208,6 +208,7 @@ const ActionsLine = ({
       <button
         type="button"
         className="tw-turn-actions-head"
+        data-testid="turn-actions-toggle"
         aria-expanded={open}
         onClick={() => {
           holdPosition();
@@ -375,7 +376,7 @@ export const TurnRow = memo(
     };
     const lastActions = turn.flow.findLastIndex((row) => row.kind === 'actions');
     return (
-      <div className="tw-turn" data-fresh={fresh || undefined}>
+      <div className="tw-turn" data-testid="turn" data-fresh={fresh || undefined}>
         {!awaiting && (
           <TurnSummary
             turn={turn}

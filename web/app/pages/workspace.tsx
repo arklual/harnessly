@@ -1471,6 +1471,7 @@ const WorkspaceShell = ({
                           <button
                             type="button"
                             className="tw-icon-button tw-inspector-toggle"
+                            data-testid="pane-toggle"
                             aria-label={t('pages.workspace.showRightPanel')}
                             title={`${t('pages.workspace.showRightPanel')} · ⌘.`}
                             onClick={() => setInspectorOpen(true)}

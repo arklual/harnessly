@@ -356,7 +356,7 @@ export default function AgentComposer({
       (working ? t('workspace.agentComposer.queuedPlaceholder') : t('workspace.agentComposer.placeholder')));
 
   return (
-    <div className="tw-agent-composer relative">
+    <div className="tw-agent-composer relative" data-testid="composer">
       <SlashCommandPopover slash={slash} provider={provider} />
       <ContextPickerPopover picker={contextPicker} />
       <PromptQueueStack tabId={tabId} onEdit={(item) => setValueAndFocus(item.text)} />
@@ -391,6 +391,7 @@ export default function AgentComposer({
           </div>
         )}
         <PromptEditor
+          data-testid="composer-input"
           editorRef={editor}
           value={value}
           onValueChange={setValue}
@@ -446,6 +447,7 @@ export default function AgentComposer({
               <ComposerSessionModel tabId={tabId} sessionName={sessionName} provider={provider} />
               <VoiceMicButton dictation={dictation} disabled={sending} withSettings={false} />
               <ComposerSendButton
+                testId="composer-send"
                 kind={showStop ? SEND_KIND.stop : SEND_KIND.send}
                 disabled={!showStop && (!hasContent || stopped)}
                 busy={sending}

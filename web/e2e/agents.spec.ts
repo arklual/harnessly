@@ -7,33 +7,36 @@ import { type Browser, expect, type Locator, type Page, test } from '@playwright
 // a conversation with the fake Claude, talk to it through the composer and its terminal, stop it and resume it, and
 // open the right pane. The steps share one page and run in order.
 //
-// The copy moves to en/ru dictionaries, so the page is found by roles, structure and the agents' own words, not its
-// labels. The selectors live in `ui` below; once the page carries test ids they change there only.
+// The copy comes from the en/ru dictionaries, so the page is found by test ids and the agents' own words, not its
+// labels. The selectors live in `ui` below.
 
 const PASSWORD = 'correct horse';
 
 const ui = (page: Page) => {
   const main = page.locator('main');
-  const composer = main.locator('.tw-agent-composer');
-  const termbar = main.locator('.hl-termbar');
+  const composer = main.getByTestId('composer');
+  const termbar = main.getByTestId('terminal-bar');
+  const pane = page.getByTestId('right-pane');
   return {
     main,
-    setupForm: page.locator('form:has(input[name=confirm])'),
-    signInForm: page.locator('form:has(input[name=password]):not(:has(input[name=confirm]))'),
+    setupForm: page.getByTestId('setup-form'),
+    signInForm: page.getByTestId('signin-form'),
     sidebar: page.getByRole('navigation').first(),
-    home: main.locator('.tw-welcome'),
-    homeComposer: main.locator('.tw-welcome-composer'),
-    homeCrumb: main.locator('.tw-crumb').first(),
-    timeline: main.getByRole('log'),
+    home: main.getByTestId('home'),
+    homeComposer: main.getByTestId('home-composer'),
+    homeSend: main.getByTestId('home-send'),
+    homeCrumb: main.getByTestId('home-crumb'),
+    timeline: main.getByTestId('timeline'),
     composer,
-    composerInput: composer.getByRole('textbox'),
-    composerSend: composer.locator('.tw-csend'),
+    composerInput: composer.getByTestId('composer-input'),
+    composerSend: composer.getByTestId('composer-send'),
     termbar,
-    termbarToggle: termbar.locator('.hl-termbar-row'),
+    termbarToggle: termbar.getByTestId('terminal-bar-toggle'),
     terminal: termbar.getByTestId('terminal'),
-    sessionEnded: main.locator('.tw-tui-mirror[role=status]'),
-    paneToggle: main.locator('.tw-inspector-toggle'),
-    pane: page.locator('section.tw-rpane'),
+    sessionEnded: main.getByTestId('session-ended'),
+    paneToggle: main.getByTestId('pane-toggle'),
+    pane,
+    paneHide: pane.getByTestId('right-pane-hide'),
   };
 };
 
@@ -117,7 +120,7 @@ test('1. first-run setup sets the password and signs in; a new browser signs in 
 });
 
 test('2. the home screen renders', async () => {
-  const { home, homeComposer, sidebar } = ui(page);
+  const { home, homeComposer, homeSend, sidebar } = ui(page);
   if (process.env.E2E_SIGNED_UP) {
     await openPage(page);
     await signIn(page);
@@ -130,16 +133,15 @@ test('2. the home screen renders', async () => {
   await expect(kinds).toHaveCount(2);
   await expect(kinds.first()).toBeChecked();
   // Nothing typed, nothing to send.
-  await expect(homeComposer.locator('.tw-csend')).toBeDisabled();
+  await expect(homeSend).toBeDisabled();
   await expect(sidebar).toBeVisible();
 });
 
 test('3. a first message on the home screen starts a conversation', async () => {
-  const { home, homeComposer, timeline, composerInput, sidebar } = ui(page);
+  const { home, homeComposer, homeSend, timeline, composerInput, sidebar } = ui(page);
   await homeComposer.getByRole('textbox').fill('hello agent');
-  const sendButton = homeComposer.locator('.tw-csend');
-  await expect(sendButton).toBeEnabled();
-  await sendButton.click();
+  await expect(homeSend).toBeEnabled();
+  await homeSend.click();
 
   // The page addresses the new conversation and shows it in place of the home screen.
   await expect(page).toHaveURL(/[?&]c=agent/);
@@ -163,11 +165,11 @@ test("5. the turn renders with the agent's answer and its steps", async () => {
   await expect(agentMessage(timeline, 'second message')).toBeVisible();
   // The turn that carries the answer folds its work under a line; unfolded, the command shows what ran.
   const turn = timeline
-    .locator('.tw-turn')
+    .getByTestId('turn')
     .filter({ has: page.locator('.agent-message', { hasText: reply('second message') }) });
-  await expand(turn.locator('.tw-turn-actions-head'));
-  await expand(turn.locator('.tw-tools-head'));
-  await expect(turn.locator('.tw-tool-target')).toContainText('ls -la');
+  await expand(turn.getByTestId('turn-actions-toggle'));
+  await expand(turn.getByTestId('tool-group-toggle'));
+  await expect(turn.getByTestId('tool-target')).toContainText('ls -la');
   // The answer is in, so the composer is back to sending.
   await expect(composerSend).toHaveAttribute('data-kind', 'send');
   // Both turns stay in order.
@@ -226,7 +228,7 @@ test('7. a stopped session resumes where it was', async () => {
 });
 
 test('8. the right pane opens beside the conversation and hides again', async () => {
-  const { paneToggle, pane } = ui(page);
+  const { paneToggle, pane, paneHide } = ui(page);
   await expect(pane).toHaveCount(0);
   await paneToggle.click();
   await expect(pane).toBeVisible();
@@ -238,11 +240,7 @@ test('8. the right pane opens beside the conversation and hides again', async ()
   const panelId = await selected.getAttribute('aria-controls');
   await expect(pane.locator(`[role=tabpanel][id="${panelId}"]`)).toBeVisible();
 
-  // The pane's own hide button (its icon is the only language-free handle it has).
-  await pane
-    .getByRole('button')
-    .filter({ has: page.locator('svg.lucide-panel-right-close') })
-    .click();
+  await paneHide.click();
   await expect(pane).toHaveCount(0);
   await expect(paneToggle).toBeVisible();
 });

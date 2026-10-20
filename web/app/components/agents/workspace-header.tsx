@@ -72,7 +72,7 @@ const WorkspaceHeader = ({
           </button>
         </div>
       )}
-      <button type="button" className="tw-crumb" onClick={onHome}>
+      <button type="button" className="tw-crumb" data-testid="home-crumb" onClick={onHome}>
         {appConfig().productName}
       </button>
       {!selected && heading && (

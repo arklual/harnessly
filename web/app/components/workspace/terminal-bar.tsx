@@ -15,13 +15,19 @@ interface ITerminalBarProps {
 
 export default function TerminalBar({ sessionName, cwd, open, onToggle }: ITerminalBarProps) {
   return (
-    <div className={cn('hl-termbar', open && 'hl-termbar-open')}>
+    <div className={cn('hl-termbar', open && 'hl-termbar-open')} data-testid="terminal-bar">
       {open && (
         <div className="hl-termbar-screen">
           <TerminalView session={sessionName} focus />
         </div>
       )}
-      <button type="button" className="hl-termbar-row" aria-expanded={open} onClick={onToggle}>
+      <button
+        type="button"
+        className="hl-termbar-row"
+        data-testid="terminal-bar-toggle"
+        aria-expanded={open}
+        onClick={onToggle}
+      >
         <SquareTerminal size={12} aria-hidden />
         <span className="hl-termbar-label">{t('workspace.terminalBar.terminal')}</span>
         {cwd && <span className="hl-termbar-cwd">{cwd}</span>}

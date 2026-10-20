@@ -14,7 +14,7 @@ interface ISessionEndedProps {
 export default function SessionEnded({ provider, starting, error, canResume, onResume }: ISessionEndedProps) {
   const name = provider === 'codex' ? 'Codex' : 'Claude';
   return (
-    <div className="tw-tui-mirror" role="status">
+    <div className="tw-tui-mirror" role="status" data-testid="session-ended">
       <div className="tw-tui-mirror-head">
         <span className="tw-tui-mirror-eyebrow">{t('workspace.sessionEnded.notRunning', { name })}</span>
         <span className="tw-tui-mirror-title">

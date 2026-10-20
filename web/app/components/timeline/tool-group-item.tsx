@@ -62,7 +62,13 @@ export default function ToolGroupItem({
         open && 'tw-tools-open',
       )}
     >
-      <button type="button" className="tw-tools-head" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+      <button
+        type="button"
+        className="tw-tools-head"
+        data-testid="tool-group-toggle"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
         <span className="tw-tools-stack" aria-hidden>
           {kinds.map((kind) => {
             const Icon = ICON[kind];
@@ -101,6 +107,7 @@ export default function ToolGroupItem({
                     <span className="tw-tool-verb">{toolVerbOf(call)}</span>
                     <span
                       className={cn('tw-tool-target', kind === 'command' && 'tw-tool-mono')}
+                      data-testid="tool-target"
                       title={call.summary}
                     >
                       {call.summary || toolDisplayName(call.toolName)}

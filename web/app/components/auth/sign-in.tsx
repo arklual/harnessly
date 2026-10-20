@@ -34,7 +34,11 @@ export default function SignIn({ needsSetup, onSignedIn }: { needsSetup: boolean
 
   return (
     <div className="hl-signin">
-      <form className="hl-signin-card" onSubmit={submit}>
+      <form
+        className="hl-signin-card"
+        data-testid={needsSetup ? 'setup-form' : 'signin-form'}
+        onSubmit={submit}
+      >
         <HlMark className="hl-signin-mark" />
         <h1>
           {needsSetup

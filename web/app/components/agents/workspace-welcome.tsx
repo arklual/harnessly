@@ -240,7 +240,7 @@ const WorkspaceWelcome = ({
   );
 
   return (
-    <div className="tw-welcome">
+    <div className="tw-welcome" data-testid="home">
       <div className="tw-welcome-glow" aria-hidden="true" />
       <div className="tw-welcome-inner">
         <span className="tw-welcome-mark" aria-hidden="true">
@@ -253,7 +253,11 @@ const WorkspaceWelcome = ({
         <p className="tw-welcome-sub">{t('agents.workspaceWelcome.subtitle')}</p>
 
         {isMobileDevice && kindPicker}
-        <div className="tw-welcome-composer agent-composer" data-recording={dictation.phase ? '' : undefined}>
+        <div
+          className="tw-welcome-composer agent-composer"
+          data-testid="home-composer"
+          data-recording={dictation.phase ? '' : undefined}
+        >
           <WelcomeSlashSlot
             kind={kind}
             machineId={machineId}
@@ -316,7 +320,12 @@ const WorkspaceWelcome = ({
                   disabled={busy || !launchReady}
                   withSettings={!isMobileDevice}
                 />
-                <ComposerSendButton disabled={!canSend} busy={busy} onClick={() => submit()} />
+                <ComposerSendButton
+                  testId="home-send"
+                  disabled={!canSend}
+                  busy={busy}
+                  onClick={() => submit()}
+                />
               </div>
             </div>
           )}

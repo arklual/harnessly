@@ -190,7 +190,13 @@ export default function TimelineView({
     <TimelineScrollContext.Provider value={scrollContext}>
       <div className="agent-timeline relative flex h-full flex-col">
         <div ref={scrollRef} className="agent-timeline-scroller flex-1 overflow-y-auto py-2">
-          <div ref={contentRef} className="mx-auto max-w-content" role="log" aria-live="polite">
+          <div
+            ref={contentRef}
+            className="mx-auto max-w-content"
+            role="log"
+            aria-live="polite"
+            data-testid="timeline"
+          >
             {hasMore && (
               <div className="flex justify-center py-2">
                 <button

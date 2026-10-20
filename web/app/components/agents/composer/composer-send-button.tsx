@@ -17,6 +17,8 @@ interface IComposerSendButtonProps {
   codex?: boolean;
   label?: string;
   title?: string;
+  /** A stable handle for the browser tests. */
+  testId?: string;
   onClick: () => void;
 }
 
@@ -28,6 +30,7 @@ const ComposerSendButton = ({
   codex,
   label,
   title,
+  testId,
   onClick,
 }: IComposerSendButtonProps) => {
   const stop = kind === SEND_KIND.stop;
@@ -37,6 +40,7 @@ const ComposerSendButton = ({
     <button
       type="button"
       className="tw-csend"
+      data-testid={testId}
       data-kind={kind}
       data-busy={busy || undefined}
       data-codex={codex || undefined}
