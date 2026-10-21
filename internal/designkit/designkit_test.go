@@ -61,7 +61,7 @@ func kitFiles(extra ...entry) []entry {
 		{name: "./bundle.js", body: "window.Kit={}"},
 		{name: "./fonts/", typ: tar.TypeDir},
 		{name: "./fonts/a.woff2", body: "font"},
-		{name: "./design-system.json", body: `{"ticksly":{"id":"ticksly-ds","version":"0.16.0"}}`},
+		{name: "./design-system.json", body: `{"acme":{"id":"acme-ds","version":"0.16.0"}}`},
 	}, extra...)
 }
 
@@ -71,24 +71,24 @@ func fixedClock() func() time.Time {
 
 func TestInstallUnpacksAKitByVersion(t *testing.T) {
 	dir := t.TempDir()
-	res, err := Install(dir, "ticksly-ds", "0.16.0", bytes.NewReader(tarball(t, true, kitFiles()...)), Options{Now: fixedClock()})
+	res, err := Install(dir, "acme-ds", "0.16.0", bytes.NewReader(tarball(t, true, kitFiles()...)), Options{Now: fixedClock()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if res.Files != 3 || res.Unchanged || res.Replaced || res.InstalledAt != 1_700_000_000 || len(res.SHA256) != 64 {
 		t.Fatalf("result: %+v", res)
 	}
-	if got := Resolve(dir, "ticksly-ds", "0.16.0", []string{"fonts", "a.woff2"}); got == "" {
+	if got := Resolve(dir, "acme-ds", "0.16.0", []string{"fonts", "a.woff2"}); got == "" {
 		t.Fatal("an installed file is not found")
 	}
-	if got := Files(dir, "ticksly-ds", "0.16.0"); !reflect.DeepEqual(got, []string{"bundle.js", "design-system.json", "fonts/a.woff2"}) {
+	if got := Files(dir, "acme-ds", "0.16.0"); !reflect.DeepEqual(got, []string{"bundle.js", "design-system.json", "fonts/a.woff2"}) {
 		t.Fatalf("files: %v", got)
 	}
 	kits := List(dir)
-	if len(kits) != 1 || kits[0].ID != "ticksly-ds" || kits[0].Versions[0].Version != "0.16.0" || kits[0].Versions[0].SHA256 != res.SHA256 {
+	if len(kits) != 1 || kits[0].ID != "acme-ds" || kits[0].Versions[0].Version != "0.16.0" || kits[0].Versions[0].SHA256 != res.SHA256 {
 		t.Fatalf("list: %+v", kits)
 	}
-	entries, _ := os.ReadDir(filepath.Join(dir, "ticksly-ds"))
+	entries, _ := os.ReadDir(filepath.Join(dir, "acme-ds"))
 	for _, e := range entries {
 		if strings.HasPrefix(e.Name(), ".unpack-") || strings.HasPrefix(e.Name(), ".replaced-") {
 			t.Fatalf("a temporary folder is left behind: %s", e.Name())
@@ -113,22 +113,22 @@ func TestInstallTakesAPlainTarAndAWrappingFolder(t *testing.T) {
 func TestInstallAgainIsANoOpAndOtherContentNeedsForce(t *testing.T) {
 	dir := t.TempDir()
 	first := tarball(t, true, kitFiles()...)
-	if _, err := Install(dir, "ticksly-ds", "0.16.0", bytes.NewReader(first), Options{Now: fixedClock()}); err != nil {
+	if _, err := Install(dir, "acme-ds", "0.16.0", bytes.NewReader(first), Options{Now: fixedClock()}); err != nil {
 		t.Fatal(err)
 	}
-	again, err := Install(dir, "ticksly-ds", "0.16.0", bytes.NewReader(first), Options{})
+	again, err := Install(dir, "acme-ds", "0.16.0", bytes.NewReader(first), Options{})
 	if err != nil || !again.Unchanged {
 		t.Fatalf("the same tarball: %+v %v", again, err)
 	}
 	other := tarball(t, true, kitFiles(entry{name: "./extra.txt", body: "y"})...)
-	if _, err := Install(dir, "ticksly-ds", "0.16.0", bytes.NewReader(other), Options{}); !errors.Is(err, ErrExists) {
+	if _, err := Install(dir, "acme-ds", "0.16.0", bytes.NewReader(other), Options{}); !errors.Is(err, ErrExists) {
 		t.Fatalf("other content under the same version: %v", err)
 	}
-	if Resolve(dir, "ticksly-ds", "0.16.0", []string{"extra.txt"}) != "" {
+	if Resolve(dir, "acme-ds", "0.16.0", []string{"extra.txt"}) != "" {
 		t.Fatal("a refused install changed the installed version")
 	}
-	forced, err := Install(dir, "ticksly-ds", "0.16.0", bytes.NewReader(other), Options{Force: true})
-	if err != nil || !forced.Replaced || Resolve(dir, "ticksly-ds", "0.16.0", []string{"extra.txt"}) == "" {
+	forced, err := Install(dir, "acme-ds", "0.16.0", bytes.NewReader(other), Options{Force: true})
+	if err != nil || !forced.Replaced || Resolve(dir, "acme-ds", "0.16.0", []string{"extra.txt"}) == "" {
 		t.Fatalf("force: %+v %v", forced, err)
 	}
 }
@@ -167,10 +167,10 @@ func TestInstallRefusesWhatCouldEscapeTheKit(t *testing.T) {
 func TestInstallChecksWhichKitAndVersionTheArchiveIs(t *testing.T) {
 	dir := t.TempDir()
 	data := tarball(t, true, kitFiles()...)
-	if _, err := Install(dir, "other-kit", "0.16.0", bytes.NewReader(data), Options{}); err == nil || !strings.Contains(err.Error(), "ticksly-ds") {
+	if _, err := Install(dir, "other-kit", "0.16.0", bytes.NewReader(data), Options{}); err == nil || !strings.Contains(err.Error(), "acme-ds") {
 		t.Fatalf("wrong id: %v", err)
 	}
-	if _, err := Install(dir, "ticksly-ds", "0.15.0", bytes.NewReader(data), Options{}); err == nil || !strings.Contains(err.Error(), "0.16.0") {
+	if _, err := Install(dir, "acme-ds", "0.15.0", bytes.NewReader(data), Options{}); err == nil || !strings.Contains(err.Error(), "0.16.0") {
 		t.Fatalf("wrong version: %v", err)
 	}
 	if len(List(dir)) != 0 {

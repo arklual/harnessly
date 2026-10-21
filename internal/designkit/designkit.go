@@ -394,9 +394,6 @@ func contentRoot(staging string) (string, error) {
 	return staging, nil
 }
 
-// manifestKeys are the members of design-system.json that may hold the kit's own id and version.
-var manifestKeys = []string{"kit", "ticksly"}
-
 func checkManifest(root, id, version string) error {
 	raw, err := os.ReadFile(filepath.Join(root, ManifestFile))
 	if err != nil {
@@ -406,12 +403,13 @@ func checkManifest(root, id, version string) error {
 	if json.Unmarshal(raw, &m) != nil {
 		return fmt.Errorf("%s is not valid JSON", ManifestFile)
 	}
-	for _, key := range manifestKeys {
+	// Any top-level member naming both an id and a version is the kit's own record ("kit", or the kit's brand).
+	for _, member := range m {
 		var own struct {
 			ID      string `json:"id"`
 			Version string `json:"version"`
 		}
-		if json.Unmarshal(m[key], &own) != nil {
+		if json.Unmarshal(member, &own) != nil || own.ID == "" || own.Version == "" {
 			continue
 		}
 		if own.ID != "" && own.ID != id {

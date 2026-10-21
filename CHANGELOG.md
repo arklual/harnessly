@@ -17,10 +17,10 @@ All notable changes to this project are documented here. The format follows
   `project/canvas.json`. The library rules file is v6.
 - A new design project no longer needs `<library>/.template/`: the runtime ships a board template and the board engine
   (`RUNTIME_DESIGN_ENGINE_FILE` overrides it), and every new project starts with `meta/`.
-- UI kits by version for the design library (TCK-3126). A project's boards no longer carry their own 6 MB copy of the kit:
+- UI kits by version for the design library. A project's boards no longer carry their own 6 MB copy of the kit:
   a kit is installed once as `<kits>/<id>/<version>/` and the library server answers `/kit/<id>/<version>/<file>` with
   immutable cache headers (the same path rules as project files: no `..`, no links out of the version's folder), so a
-  board loads `/kit/ticksly-ds/0.16.0/bundle.r18.js` and a new kit version is a new address. `GET /__lib/kits` lists the
+  board loads `/kit/acme-ds/0.16.0/bundle.r18.js` and a new kit version is a new address. `GET /__lib/kits` lists the
   installed kits and versions (`?kit=<id>&version=<v>` the files of one). `RUNTIME_DESIGN_KITS_DIR` names the folder
   (default `design-kits` in the data folder). `harnessly design kit install <id> <version> <tarball-or-url>` unpacks a
   tarball all or nothing (links, devices and paths outside the kit are refused; the same tarball again does nothing,
@@ -29,7 +29,7 @@ All notable changes to this project are documented here. The format follows
   library server's own loopback origins and the hosts in `RUNTIME_DESIGN_KIT_ORIGINS` (the origin is echoed back with
   `Vary: Origin`; any other origin gets no CORS header).
 
-- Releases of the board format (TCK-3124). With `RUNTIME_DESIGN_RELEASES_DIR` (a checkout of a design-upstream
+- Releases of the board format. With `RUNTIME_DESIGN_RELEASES_DIR` (a checkout of a design-upstream
   mirror of Claude Design releases), a project with `meta/` is served the engine of its release (`"release"` in
   `meta/project.json`, `legacy` when it names none) as `project/support.js`, checked against the mirror's sha256; the
   boards and the project's own copy are never changed, and the engine's version goes into the board's address so a

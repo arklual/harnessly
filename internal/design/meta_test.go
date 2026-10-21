@@ -18,8 +18,8 @@ import (
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
 )
 
-// The page model (TCK-3123): meta/ as the truth of a project, the files built from it, the page commands, claims by
-// page id, the migration of a library, the canvas.json guard and the shipped new-project template (TCK-3125).
+// The page model: meta/ as the truth of a project, the files built from it, the page commands, claims by
+// page id, the migration of a library, the canvas.json guard and the shipped new-project template.
 
 func writeFile(t *testing.T, file, content string) {
 	t.Helper()
