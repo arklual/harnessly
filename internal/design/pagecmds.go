@@ -316,17 +316,16 @@ func (l *Library) RenamePage(id, ref string, title, file *string) (Page, error) 
 			if err != nil {
 				return Page{}, pageErr(404, err.Error())
 			}
-			target := filepath.Join(l.ProjectDir(id), name)
 			// A file that appeared at the new name in between is never replaced.
-			if err := renameNoReplace(src, target); err != nil {
-				if errors.Is(err, os.ErrExist) {
+			if err := renameInDir(filepath.Dir(src), filepath.Base(src), name); err != nil {
+				if isExist(err) {
 					return Page{}, pageErr(409, locale.Pick("The file "+name+" is already there", "Файл "+name+" уже есть"))
 				}
 				return Page{}, err
 			}
 			p.File = name
 			if _, err := l.writePage(id, p); err != nil {
-				_ = renameNoReplace(target, src)
+				_ = renameInDir(filepath.Dir(src), name, filepath.Base(src))
 				return Page{}, err
 			}
 			l.afterPageChange(id)
@@ -555,4 +554,26 @@ func (l *Library) editPages(id string, e BoardEdit) ([]Board, error) {
 	}
 	l.afterPageChange(id)
 	return modelBoards(project, l.ReadModel(id)), nil
+}
+
+var releaseRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$`)
+
+// SetRelease sets the engine release a project with meta/ is built on, and rebuilds the files built from meta/.
+func (l *Library) SetRelease(id, release string) error {
+	mu := l.lockOf("boards\x00" + id)
+	mu.Lock()
+	defer mu.Unlock()
+	m, err := l.requireModel(id)
+	if err != nil {
+		return err
+	}
+	if !releaseRe.MatchString(release) {
+		return pageErr(400, locale.Pick("A release is a name like 1792547779-0491 or legacy", "Выпуск — имя вроде 1792547779-0491 или legacy"))
+	}
+	m.Meta.Release = release
+	if _, err := l.writeProjectMeta(id, m.Meta); err != nil {
+		return err
+	}
+	l.afterPageChange(id)
+	return nil
 }

@@ -4,7 +4,7 @@ package design
 
 import "golang.org/x/sys/unix"
 
-// renameNoReplace moves from to to, and fails with an "exists" error instead of replacing a file that is there.
-func renameNoReplace(from, to string) error {
-	return unix.Renameat2(unix.AT_FDCWD, from, unix.AT_FDCWD, to, unix.RENAME_NOREPLACE)
+// renameAt is renameat2 with RENAME_NOREPLACE: atomic, never replaces, never follows a link.
+func renameAt(fd int, from, to string, _ unix.Stat_t) error {
+	return unix.Renameat2(fd, from, fd, to, unix.RENAME_NOREPLACE)
 }
