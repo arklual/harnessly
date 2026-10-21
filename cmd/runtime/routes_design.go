@@ -47,6 +47,7 @@ func designConfig(d deps) design.Config {
 		HistoryDir:      os.Getenv("RUNTIME_DESIGN_HISTORY_DIR"),
 		KitsDir:         os.Getenv("RUNTIME_DESIGN_KITS_DIR"),
 		KitOrigins:      splitList(os.Getenv("RUNTIME_DESIGN_KIT_ORIGINS")),
+		ReleasesDir:     os.Getenv("RUNTIME_DESIGN_RELEASES_DIR"),
 		Port:            port,
 		Chrome:          os.Getenv("RUNTIME_DESIGN_CHROME"),
 		PlatformAPI:     platformAPI,
@@ -112,6 +113,7 @@ func designRoutes(d deps) []gate.JSONRoute {
 		designRoute(platformAPI+"/design/library/locate", a.Locate),
 		designRoute(platformAPI+"/design/library/send", a.Send),
 		designRoute("/api/cli/design/pages", a.CLIPages),
+		designRoute(platformAPI+"/design/library/releases", a.Releases),
 	}
 }
 

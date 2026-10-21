@@ -452,8 +452,9 @@ func assetMatches(src string) []assetMatch {
 }
 
 // withAssetVersions puts each asset's version into its address (styles.css?tkv=…): such a file is kept for good by
-// the browser, so opening a board again asks only for the page; an edited file gets a new address.
-func withAssetVersions(source, dir, projectRoot string) string {
+// the browser, so opening a board again asks only for the page; an edited file gets a new address. served maps a
+// file to the one actually answered for it (the release's engine for the project's support.js).
+func withAssetVersions(source, dir, projectRoot string, served func(real string) string) string {
 	matches := assetMatches(source)
 	if len(matches) == 0 {
 		return source
@@ -479,6 +480,9 @@ func withAssetVersions(source, dir, projectRoot string) string {
 		real, err := filepath.EvalSymlinks(target)
 		if err != nil || !strings.HasPrefix(real, projectRoot+string(filepath.Separator)) {
 			continue
+		}
+		if served != nil {
+			real = served(real)
 		}
 		if st, err := os.Stat(real); err == nil && st.Mode().IsRegular() {
 			versions[m.url] = FileVersion(st)
@@ -535,8 +539,32 @@ func takesGzip(r *http.Request) bool {
 
 var gzipWord = regexp.MustCompile(`(?i)\bgzip\b`)
 
+// engineSwap maps the project's own support.js to the engine of its release; nil when the project is on its own.
+func (l *Library) engineSwap(id string) func(string) string {
+	engine := l.EngineFor(id)
+	if engine == "" {
+		return nil
+	}
+	own := filepath.Join(l.ProjectDir(id), EngineFile)
+	if real, err := filepath.EvalSymlinks(l.ProjectDir(id)); err == nil {
+		own = filepath.Join(real, EngineFile)
+	}
+	return func(real string) string {
+		if real == own {
+			return engine
+		}
+		return real
+	}
+}
+
 func (l *Library) serveFile(w http.ResponseWriter, r *http.Request, q url.Values, id string, segments []string, head bool) {
 	file := l.ResolveProjectFile(id, segments)
+	// A project on a release gets the release's engine as its support.js, whether or not it keeps a copy of its own.
+	if len(segments) == 1 && segments[0] == EngineFile {
+		if engine := l.EngineFor(id); engine != "" {
+			file = engine
+		}
+	}
 	ext := strings.ToLower(extname(file))
 	typ := ""
 	if file != "" {
@@ -553,7 +581,7 @@ func (l *Library) serveFile(w http.ResponseWriter, r *http.Request, q url.Values
 			sendHTML(w, 404, l.notFoundPage(), head)
 			return
 		}
-		send(w, 200, typ, []byte(withClient(withAssetVersions(jscompat.DecodeUTF8(src), filepath.Dir(file), root), id)), head)
+		send(w, 200, typ, []byte(withClient(withAssetVersions(jscompat.DecodeUTF8(src), filepath.Dir(file), root, l.engineSwap(id)), id)), head)
 		return
 	}
 	st, err := os.Stat(file)

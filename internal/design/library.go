@@ -56,6 +56,9 @@ type Config struct {
 	// (fonts and stylesheets are CORS requests): the platform hosts that show boards, as `https://host[:port]`.
 	// Empty: only the loopback origins.
 	KitOrigins []string
+	// ReleasesDir is a design-upstream mirror: the releases of the board format a project can be pinned to (none when
+	// empty).
+	ReleasesDir string
 	// Port is the library server's preferred loopback port.
 	Port int
 	// Chrome is the headless browser a check drives; the usual places are looked at when empty.
@@ -92,6 +95,7 @@ type Library struct {
 	modes    modesState
 	sources  sourcesState
 	texts    sync.Map
+	releases releasesState
 	osUser   func() string
 }
 

@@ -29,6 +29,17 @@ All notable changes to this project are documented here. The format follows
   library server's own loopback origins and the hosts in `RUNTIME_DESIGN_KIT_ORIGINS` (the origin is echoed back with
   `Vary: Origin`; any other origin gets no CORS header).
 
+- Releases of the board format (TCK-3124). With `RUNTIME_DESIGN_RELEASES_DIR` (a checkout of a design-upstream
+  mirror of Claude Design releases), a project with `meta/` is served the engine of its release (`"release"` in
+  `meta/project.json`, `legacy` when it names none) as `project/support.js`, checked against the mirror's sha256; the
+  boards and the project's own copy are never changed, and the engine's version goes into the board's address so a
+  browser drops the old one. A project without `meta/`, or on a release the mirror lacks, is served its own copy. A new
+  project starts on the newest stable release (or the library's choice). `GET /design/library/releases[?artifact=]`
+  lists the releases and the project's, `POST {artifact, release}` moves a project to a stable release (through the
+  page model's `SetRelease`; a project without `meta/` is asked to migrate first), `POST {newProjects}` sets the
+  release new projects start on; the library listing carries each project's `release` with the `upgrade` on offer.
+  Without the variable nothing changes.
+
 - Agents get the workspace out of the box. A standalone runtime installs agent skills for both Claude Code and Codex
   when it starts: `harnessly` always, `boards` with `RUNTIME_BOARDS_URL`, `artifacts` with `RUNTIME_ARTIFACTS_URL`.
   Claude loads them as a plugin with `--plugin-dir`, Codex from `~/.codex/skills/harnessly`, and the `artifacts`,

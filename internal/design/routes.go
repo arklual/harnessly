@@ -45,6 +45,7 @@ func (a *API) Library(r *http.Request) Answer {
 	}
 	arts := a.L.ListArtifacts()
 	a.L.AttachChecks(arts)
+	a.L.AttachReleases(arts)
 	if a.L.AttachAgents(arts, deref(self)) != nil || a.L.AttachClaims(arts) != nil {
 		return fail()
 	}

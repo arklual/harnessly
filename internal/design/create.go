@@ -258,7 +258,7 @@ func (l *Library) copyInto(id, title string, meta *jsvalue.Object, own bool) (Cr
 		if err := writeCreatedMeta(into, m); err != nil {
 			return err
 		}
-		return writeNewMeta(viaFd(into, ""), title, created, l.canvasKey())
+		return writeNewMeta(viaFd(into, ""), title, created, l.canvasKey(), l.NewProjectsRelease())
 	}()
 	if err != nil {
 		return CreatedProject{}, err
