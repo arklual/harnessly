@@ -49,6 +49,13 @@ type Config struct {
 	LibraryDir, WorkspaceDir, AltWorkspaceDir, WorkspaceConfig string
 	// HistoryDir holds the private history repositories (the data dir when empty).
 	HistoryDir string
+	// KitsDir holds the UI kits installed by version, served at /kit/<id>/<version>/ (design-kits in the data dir
+	// when empty).
+	KitsDir string
+	// KitOrigins are the origins, besides the library server's own loopback ones, that may read kit files from a page
+	// (fonts and stylesheets are CORS requests): the platform hosts that show boards, as `https://host[:port]`.
+	// Empty: only the loopback origins.
+	KitOrigins []string
 	// Port is the library server's preferred loopback port.
 	Port int
 	// Chrome is the headless browser a check drives; the usual places are looked at when empty.

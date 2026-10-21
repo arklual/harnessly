@@ -35,6 +35,7 @@ const (
 	eventsPath   = "/__lib/events"
 	changesPath  = "/__lib/changes"
 	statePath    = "/__lib/state"
+	kitsPath     = "/__lib/kits"
 	heartbeat    = 20 * time.Second
 	versionParam = "tkv"
 	immutable    = "public, max-age=31536000, immutable"
@@ -298,6 +299,9 @@ func (l *Library) serveLibrary(w http.ResponseWriter, r *http.Request, port int)
 			Boards []barBoard `json:"boards"`
 		}{a.Title, l.boardsForBar(a)}), head)
 		return
+	case kitsPath:
+		l.serveKitList(w, q, head)
+		return
 	case "/":
 		sendHTML(w, 200, l.indexPage(l.ListArtifacts(), l.Root()), head)
 		return
@@ -320,6 +324,10 @@ func (l *Library) serveLibrary(w http.ResponseWriter, r *http.Request, port int)
 	}
 	area, _ := at(0)
 	ref, _ := at(1)
+	if area == "kit" {
+		l.serveKit(w, r, segments[1:], port, head)
+		return
+	}
 	if area != "a" || !IsLibraryID(ref) {
 		sendHTML(w, 404, l.notFoundPage(), head)
 		return
@@ -553,14 +561,20 @@ func (l *Library) serveFile(w http.ResponseWriter, r *http.Request, q url.Values
 		sendHTML(w, 404, l.notFoundPage(), head)
 		return
 	}
+	l.serveStatic(w, r, file, st, typ, ext, cachePolicy(q, ext, FileVersion(st)), head)
+}
+
+// serveStatic sends a file with its version as the ETag and the given Cache-Control, gzipped when it is text a browser
+// takes compressed.
+func (l *Library) serveStatic(w http.ResponseWriter, r *http.Request, file string, st os.FileInfo, typ, ext, cacheControl string, head bool) {
 	version := FileVersion(st)
 	etag := `W/"` + version + `"`
 	h := w.Header()
 	h.Set("ETag", etag)
 	h.Set("Last-Modified", st.ModTime().UTC().Format(http.TimeFormat))
-	h.Set("Cache-Control", cachePolicy(q, ext, version))
+	h.Set("Cache-Control", cacheControl)
 	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Vary", "Accept-Encoding")
+	h.Add("Vary", "Accept-Encoding")
 	if inm, ok := r.Header["If-None-Match"]; ok && strings.Join(inm, ", ") == etag {
 		w.WriteHeader(304)
 		return
