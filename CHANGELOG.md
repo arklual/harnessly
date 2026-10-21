@@ -8,6 +8,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Design projects get a page model (`docs/design-pages.md`): `meta/project.json` and one `meta/pages/<ULID>.json` per
+  page, with a permanent id. When `meta/` is there it is the truth; `project/canvas.json` (the design tool's v3 index)
+  and `artifact.json` are built from it, and a project without it is read as before. `harnessly design page
+  list|create|rename|remove` (`/api/cli/design/pages`), board claims keyed by the page id (a claim under the old key
+  still holds), `harnessly design migrate [--dry-run]` for a whole library (same listing, no board or asset touched, the
+  same ids on every run), and `harnessly hook design-guard`, a Claude Code hook that refuses hand edits of
+  `project/canvas.json`. The library rules file is v6.
+- A new design project no longer needs `<library>/.template/`: the runtime ships a board template and the board engine
+  (`RUNTIME_DESIGN_ENGINE_FILE` overrides it), and every new project starts with `meta/`.
 - Agents get the workspace out of the box. A standalone runtime installs agent skills for both Claude Code and Codex
   when it starts: `harnessly` always, `boards` with `RUNTIME_BOARDS_URL`, `artifacts` with `RUNTIME_ARTIFACTS_URL`.
   Claude loads them as a plugin with `--plugin-dir`, Codex from `~/.codex/skills/harnessly`, and the `artifacts`,

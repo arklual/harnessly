@@ -59,6 +59,10 @@ type Config struct {
 	ClaudeProjects, CodexSessions string
 	// OwnerEmail is the owner when the runtime's config names none.
 	OwnerEmail string
+	// CanvasKey is the key of project/canvas.json under which the runtime keeps its own data (DefaultCanvasKey when empty).
+	CanvasKey string
+	// EngineFile is the board engine (support.js) a new project gets; the copy shipped with the runtime when empty.
+	EngineFile string
 	Texts      Texts
 	// Log hears what goes wrong in the background.
 	Log func(level, msg string, err error)
