@@ -25,7 +25,9 @@ All notable changes to this project are documented here. The format follows
   (default `design-kits` in the data folder). `harnessly design kit install <id> <version> <tarball-or-url>` unpacks a
   tarball all or nothing (links, devices and paths outside the kit are refused; the same tarball again does nothing,
   other content under an installed version needs `--force`) and `harnessly design kit list` shows what is installed.
-  Both work on the folder, the runtime does not have to be up.
+  Both work on the folder, the runtime does not have to be up. Kit files are readable across origins only from the
+  library server's own loopback origins and the hosts in `RUNTIME_DESIGN_KIT_ORIGINS` (the origin is echoed back with
+  `Vary: Origin`; any other origin gets no CORS header).
 
 - Agents get the workspace out of the box. A standalone runtime installs agent skills for both Claude Code and Codex
   when it starts: `harnessly` always, `boards` with `RUNTIME_BOARDS_URL`, `artifacts` with `RUNTIME_ARTIFACTS_URL`.

@@ -59,7 +59,7 @@ func TestAKitFileIsServedForGoodFromItsVersionAddress(t *testing.T) {
 	}
 	h := w.Header()
 	if h.Get("Cache-Control") != "public, max-age=31536000, immutable" || h.Get("Content-Type") != "text/css; charset=utf-8" ||
-		h.Get("Access-Control-Allow-Origin") != "*" || h.Get("X-Content-Type-Options") != "nosniff" || h.Get("ETag") == "" {
+		h.Get("X-Content-Type-Options") != "nosniff" || h.Get("ETag") == "" {
 		t.Fatalf("headers: %v", h)
 	}
 	if w := get("/kit/ticksly-ds/0.16.0/fonts/inter.woff2"); w.Code != 200 || w.Header().Get("Content-Type") != "font/woff2" {
@@ -162,5 +162,49 @@ func TestKitServingFollowsTheHostRuleAndTheDefaultFolder(t *testing.T) {
 	}
 	if got := New(Config{DataDir: "/data"}).KitsDir(); got != "/data/design-kits" {
 		t.Fatalf("default folder: %s", got)
+	}
+}
+
+func TestKitFilesAreReadableAcrossOriginsOnlyFromAllowedOrigins(t *testing.T) {
+	l, get := kitRig(t)
+	l.cfg.KitOrigins = []string{"https://design.example.com/", "not an origin", "*"}
+	path := "/kit/ticksly-ds/0.16.0/fonts/inter.woff2"
+	acao := func(origin string) (string, string) {
+		var w *httptest.ResponseRecorder
+		if origin == "" {
+			w = get(path)
+		} else {
+			w = get(path, "Origin", origin)
+		}
+		if w.Code != 200 {
+			t.Fatalf("%q: %d", origin, w.Code)
+		}
+		return w.Header().Get("Access-Control-Allow-Origin"), strings.Join(w.Header().Values("Vary"), ",")
+	}
+	for _, allowed := range []string{"http://127.0.0.1:18470", "http://localhost:18470", "http://[::1]:18470", "https://design.example.com"} {
+		if got, vary := acao(allowed); got != allowed || !strings.Contains(vary, "Origin") {
+			t.Errorf("allowed %s: ACAO %q, Vary %q", allowed, got, vary)
+		}
+	}
+	for _, foreign := range []string{"https://evil.example", "http://127.0.0.1:9999", "http://localhost", "https://design.example.com.evil.example", "http://design.example.com", "null", "*"} {
+		if got, vary := acao(foreign); got != "" || !strings.Contains(vary, "Origin") {
+			t.Errorf("foreign %s: ACAO %q, Vary %q", foreign, got, vary)
+		}
+	}
+	if got, vary := acao(""); got != "" || !strings.Contains(vary, "Origin") {
+		t.Errorf("no origin: ACAO %q, Vary %q", got, vary)
+	}
+	// A 304 and a compressed answer carry the same rule.
+	w := get("/kit/ticksly-ds/0.16.0/bundle.r18.js", "Origin", "https://evil.example", "Accept-Encoding", "gzip")
+	if w.Header().Get("Access-Control-Allow-Origin") != "" || !strings.Contains(strings.Join(w.Header().Values("Vary"), ","), "Accept-Encoding") {
+		t.Errorf("foreign origin on a gzip answer: %v", w.Header())
+	}
+}
+
+func TestNormalizeOrigin(t *testing.T) {
+	for in, want := range map[string]string{"https://A.example:8443/": "https://a.example:8443", "http://x.test": "http://x.test", "https://x.test/path": "", "ftp://x.test": "", "x.test": "", "https://u@x.test": "", "": "", "*": ""} {
+		if got := NormalizeOrigin(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
 	}
 }

@@ -325,7 +325,7 @@ func (l *Library) serveLibrary(w http.ResponseWriter, r *http.Request, port int)
 	area, _ := at(0)
 	ref, _ := at(1)
 	if area == "kit" {
-		l.serveKit(w, r, segments[1:], head)
+		l.serveKit(w, r, segments[1:], port, head)
 		return
 	}
 	if area != "a" || !IsLibraryID(ref) {
@@ -574,7 +574,7 @@ func (l *Library) serveStatic(w http.ResponseWriter, r *http.Request, file strin
 	h.Set("Last-Modified", st.ModTime().UTC().Format(http.TimeFormat))
 	h.Set("Cache-Control", cacheControl)
 	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Vary", "Accept-Encoding")
+	h.Add("Vary", "Accept-Encoding")
 	if inm, ok := r.Header["If-None-Match"]; ok && strings.Join(inm, ", ") == etag {
 		w.WriteHeader(304)
 		return

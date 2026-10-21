@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/designkit"
@@ -41,8 +42,39 @@ func (l *Library) KitsDir() string {
 	return designkit.DefaultDir(l.cfg.DataDir)
 }
 
+// kitOriginAllowed: a page of the library server itself or of a configured platform host may read kit files across
+// origins. Anything else, "null" and "*" included, may not.
+func (l *Library) kitOriginAllowed(origin string, port int) bool {
+	if origin == "" {
+		return false
+	}
+	p := strconv.Itoa(port)
+	for _, own := range []string{"http://127.0.0.1:" + p, "http://localhost:" + p, "http://[::1]:" + p} {
+		if origin == own {
+			return true
+		}
+	}
+	for _, o := range l.cfg.KitOrigins {
+		if o = NormalizeOrigin(o); o != "" && o == origin {
+			return true
+		}
+	}
+	return false
+}
+
+// NormalizeOrigin is an origin as a browser sends it (scheme://host[:port], lower case, no path or trailing slash);
+// "" for anything that is not one.
+func NormalizeOrigin(v string) string {
+	u, err := url.Parse(strings.TrimSpace(v))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil ||
+		(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
+		return ""
+	}
+	return u.Scheme + "://" + strings.ToLower(u.Host)
+}
+
 // serveKit answers /kit/<id>/<version>/<path>; segments are ["<id>", "<version>", path...] decoded.
-func (l *Library) serveKit(w http.ResponseWriter, r *http.Request, segments []string, head bool) {
+func (l *Library) serveKit(w http.ResponseWriter, r *http.Request, segments []string, port int, head bool) {
 	if len(segments) < 3 {
 		sendHTML(w, 404, l.notFoundPage(), head)
 		return
@@ -58,8 +90,12 @@ func (l *Library) serveKit(w http.ResponseWriter, r *http.Request, segments []st
 		sendHTML(w, 404, l.notFoundPage(), head)
 		return
 	}
-	// Fonts and stylesheets of a kit are read from other origins too (a board shown from another address).
-	w.Header().Set("Access-Control-Allow-Origin", "*")
+	// Fonts and stylesheets are CORS requests when a board is shown from another address: the origin is echoed back
+	// only for the library's own loopback origins and the configured platform hosts, any other gets no header.
+	w.Header().Add("Vary", "Origin")
+	if origin := r.Header.Get("Origin"); l.kitOriginAllowed(origin, port) {
+		w.Header().Set("Access-Control-Allow-Origin", origin)
+	}
 	l.serveStatic(w, r, file, st, typ, ext, kitImmutable, head)
 }
 
