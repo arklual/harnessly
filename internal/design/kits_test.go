@@ -25,12 +25,12 @@ func kitRig(t *testing.T) (*Library, func(path string, headers ...string) *httpt
 			t.Fatal(err)
 		}
 	}
-	write("ticksly-ds/0.16.0/bundle.r18.js", strings.Repeat("window.TickslyDS={};", 200))
-	write("ticksly-ds/0.16.0/bundle.css", ".t-button{color:red}")
-	write("ticksly-ds/0.16.0/README.md", "# kit")
-	write("ticksly-ds/0.16.0/fonts/inter.woff2", "font")
-	write("ticksly-ds/0.16.0/SHA256SUMS", "sums")
-	write("ticksly-ds/0.6.1/bundle.js", "old")
+	write("acme-ds/0.16.0/bundle.r18.js", strings.Repeat("window.AcmeDS={};", 200))
+	write("acme-ds/0.16.0/bundle.css", ".t-button{color:red}")
+	write("acme-ds/0.16.0/README.md", "# kit")
+	write("acme-ds/0.16.0/fonts/inter.woff2", "font")
+	write("acme-ds/0.16.0/SHA256SUMS", "sums")
+	write("acme-ds/0.6.1/bundle.js", "old")
 	write("secret.txt", "do not serve")
 	if err := os.MkdirAll(filepath.Join(root, "lib", "x", "project"), 0o755); err != nil {
 		t.Fatal(err)
@@ -53,7 +53,7 @@ func kitRig(t *testing.T) (*Library, func(path string, headers ...string) *httpt
 
 func TestAKitFileIsServedForGoodFromItsVersionAddress(t *testing.T) {
 	_, get := kitRig(t)
-	w := get("/kit/ticksly-ds/0.16.0/bundle.css")
+	w := get("/kit/acme-ds/0.16.0/bundle.css")
 	if w.Code != 200 || w.Body.String() != ".t-button{color:red}" {
 		t.Fatalf("css: %d %q", w.Code, w.Body.String())
 	}
@@ -62,24 +62,24 @@ func TestAKitFileIsServedForGoodFromItsVersionAddress(t *testing.T) {
 		h.Get("X-Content-Type-Options") != "nosniff" || h.Get("ETag") == "" {
 		t.Fatalf("headers: %v", h)
 	}
-	if w := get("/kit/ticksly-ds/0.16.0/fonts/inter.woff2"); w.Code != 200 || w.Header().Get("Content-Type") != "font/woff2" {
+	if w := get("/kit/acme-ds/0.16.0/fonts/inter.woff2"); w.Code != 200 || w.Header().Get("Content-Type") != "font/woff2" {
 		t.Fatalf("font: %d %v", w.Code, w.Header())
 	}
-	if w := get("/kit/ticksly-ds/0.16.0/README.md"); w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/markdown") {
+	if w := get("/kit/acme-ds/0.16.0/README.md"); w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/markdown") {
 		t.Fatalf("readme: %d %v", w.Code, w.Header())
 	}
-	if w := get("/kit/ticksly-ds/0.6.1/bundle.js"); w.Code != 200 || w.Body.String() != "old" {
+	if w := get("/kit/acme-ds/0.6.1/bundle.js"); w.Code != 200 || w.Body.String() != "old" {
 		t.Fatalf("another version: %d %q", w.Code, w.Body.String())
 	}
-	etag := get("/kit/ticksly-ds/0.16.0/bundle.css").Header().Get("ETag")
-	if w := get("/kit/ticksly-ds/0.16.0/bundle.css", "If-None-Match", etag); w.Code != 304 {
+	etag := get("/kit/acme-ds/0.16.0/bundle.css").Header().Get("ETag")
+	if w := get("/kit/acme-ds/0.16.0/bundle.css", "If-None-Match", etag); w.Code != 304 {
 		t.Fatalf("revalidation: %d", w.Code)
 	}
 }
 
 func TestALargeKitScriptIsSentCompressed(t *testing.T) {
 	_, get := kitRig(t)
-	w := get("/kit/ticksly-ds/0.16.0/bundle.r18.js", "Accept-Encoding", "gzip")
+	w := get("/kit/acme-ds/0.16.0/bundle.r18.js", "Accept-Encoding", "gzip")
 	if w.Code != 200 || w.Header().Get("Content-Encoding") != "gzip" {
 		t.Fatalf("%d %v", w.Code, w.Header())
 	}
@@ -88,30 +88,30 @@ func TestALargeKitScriptIsSentCompressed(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, _ := io.ReadAll(zr)
-	if !strings.HasPrefix(string(raw), "window.TickslyDS") {
+	if !strings.HasPrefix(string(raw), "window.AcmeDS") {
 		t.Fatalf("body: %.40q", raw)
 	}
 }
 
 func TestKitPathsCannotLeaveTheVersionFolder(t *testing.T) {
 	root, get := kitRig(t)
-	if err := os.Symlink(filepath.Join(root.KitsDir(), "secret.txt"), filepath.Join(root.KitsDir(), "ticksly-ds", "0.16.0", "link.txt")); err != nil {
+	if err := os.Symlink(filepath.Join(root.KitsDir(), "secret.txt"), filepath.Join(root.KitsDir(), "acme-ds", "0.16.0", "link.txt")); err != nil {
 		t.Fatal(err)
 	}
 	for _, path := range []string{
-		"/kit/ticksly-ds/0.16.0/../../secret.txt",
-		"/kit/ticksly-ds/0.16.0/%2e%2e/%2e%2e/secret.txt",
-		"/kit/ticksly-ds/0.16.0/..%2f..%2fsecret.txt",
-		"/kit/ticksly-ds/0.16.0/link.txt",
-		"/kit/ticksly-ds/0.16.0/SHA256SUMS", // an extension the library does not serve
-		"/kit/ticksly-ds/0.16.0/",
-		"/kit/ticksly-ds/0.16.0",
-		"/kit/ticksly-ds",
+		"/kit/acme-ds/0.16.0/../../secret.txt",
+		"/kit/acme-ds/0.16.0/%2e%2e/%2e%2e/secret.txt",
+		"/kit/acme-ds/0.16.0/..%2f..%2fsecret.txt",
+		"/kit/acme-ds/0.16.0/link.txt",
+		"/kit/acme-ds/0.16.0/SHA256SUMS", // an extension the library does not serve
+		"/kit/acme-ds/0.16.0/",
+		"/kit/acme-ds/0.16.0",
+		"/kit/acme-ds",
 		"/kit/",
-		"/kit/ticksly-ds/9.9.9/bundle.css",
+		"/kit/acme-ds/9.9.9/bundle.css",
 		"/kit/nope/0.16.0/bundle.css",
-		"/kit/Ticksly-DS/0.16.0/bundle.css",
-		"/kit/ticksly-ds/latest/bundle.css",
+		"/kit/Acme-DS/0.16.0/bundle.css",
+		"/kit/acme-ds/latest/bundle.css",
 		"/kit/..%2f/0.16.0/bundle.css",
 	} {
 		w := get(path)
@@ -135,18 +135,18 @@ func TestKitsAreListedForBoardsAndAgents(t *testing.T) {
 			} `json:"versions"`
 		} `json:"kits"`
 	}
-	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &all) != nil || len(all.Kits) != 1 || all.Kits[0].ID != "ticksly-ds" ||
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &all) != nil || len(all.Kits) != 1 || all.Kits[0].ID != "acme-ds" ||
 		len(all.Kits[0].Versions) != 2 || all.Kits[0].Versions[0].Version != "0.16.0" {
 		t.Fatalf("list: %d %s", w.Code, w.Body.String())
 	}
-	w = get("/__lib/kits?kit=ticksly-ds&version=0.16.0")
+	w = get("/__lib/kits?kit=acme-ds&version=0.16.0")
 	var one struct {
 		Files []string `json:"files"`
 	}
 	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &one) != nil || len(one.Files) != 5 || one.Files[0] != "README.md" {
 		t.Fatalf("files: %d %s", w.Code, w.Body.String())
 	}
-	if w := get("/__lib/kits?kit=ticksly-ds&version=1.2.3"); w.Code != 404 {
+	if w := get("/__lib/kits?kit=acme-ds&version=1.2.3"); w.Code != 404 {
 		t.Fatalf("a version that is not installed: %d", w.Code)
 	}
 }
@@ -154,7 +154,7 @@ func TestKitsAreListedForBoardsAndAgents(t *testing.T) {
 func TestKitServingFollowsTheHostRuleAndTheDefaultFolder(t *testing.T) {
 	l, _ := kitRig(t)
 	w := httptest.NewRecorder()
-	r := httptest.NewRequest("GET", "/kit/ticksly-ds/0.16.0/bundle.css", nil)
+	r := httptest.NewRequest("GET", "/kit/acme-ds/0.16.0/bundle.css", nil)
 	r.Host = "evil.example"
 	l.serveLibrary(w, r, 18470)
 	if w.Code != 403 {
@@ -168,7 +168,7 @@ func TestKitServingFollowsTheHostRuleAndTheDefaultFolder(t *testing.T) {
 func TestKitFilesAreReadableAcrossOriginsOnlyFromAllowedOrigins(t *testing.T) {
 	l, get := kitRig(t)
 	l.cfg.KitOrigins = []string{"https://design.example.com/", "not an origin", "*"}
-	path := "/kit/ticksly-ds/0.16.0/fonts/inter.woff2"
+	path := "/kit/acme-ds/0.16.0/fonts/inter.woff2"
 	acao := func(origin string) (string, string) {
 		var w *httptest.ResponseRecorder
 		if origin == "" {
@@ -195,7 +195,7 @@ func TestKitFilesAreReadableAcrossOriginsOnlyFromAllowedOrigins(t *testing.T) {
 		t.Errorf("no origin: ACAO %q, Vary %q", got, vary)
 	}
 	// A 304 and a compressed answer carry the same rule.
-	w := get("/kit/ticksly-ds/0.16.0/bundle.r18.js", "Origin", "https://evil.example", "Accept-Encoding", "gzip")
+	w := get("/kit/acme-ds/0.16.0/bundle.r18.js", "Origin", "https://evil.example", "Accept-Encoding", "gzip")
 	if w.Header().Get("Access-Control-Allow-Origin") != "" || !strings.Contains(strings.Join(w.Header().Values("Vary"), ","), "Accept-Encoding") {
 		t.Errorf("foreign origin on a gzip answer: %v", w.Header())
 	}

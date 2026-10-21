@@ -109,11 +109,11 @@ tabs the pane has and which is in front.
 A design project with meta/ keeps one file per page, meta/pages/<id>.json, under a permanent id (a ULID); its
 project/canvas.json and artifact.json are built from meta/ by the runtime. Change the pages with these commands:
 
-  harnessly design page list ticksly-admin
-  harnessly design page create ticksly-admin --title "Payouts" --route /payouts
-  harnessly design page create ticksly-admin --title "Payouts, dark" --variant-of "Payouts"
-  harnessly design page rename ticksly-admin 01JB8Z6E7XQ4M2N3P5R6S7T8V9 --title "Payouts list"
-  harnessly design page remove ticksly-admin "Payouts, dark"
+  harnessly design page list shop-admin
+  harnessly design page create shop-admin --title "Payouts" --route /payouts
+  harnessly design page create shop-admin --title "Payouts, dark" --variant-of "Payouts"
+  harnessly design page rename shop-admin 01JB8Z6E7XQ4M2N3P5R6S7T8V9 --title "Payouts list"
+  harnessly design page remove shop-admin "Payouts, dark"
 
 design migrate works on the library folder itself, without the runtime: every project without meta/ gets one built
 from what the library shows now (same boards, order, titles, sizes). It writes only meta/, project/canvas.json and

@@ -19,8 +19,8 @@ func kitTarball(t *testing.T, version string) []byte {
 	zw := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(zw)
 	files := map[string]string{
-		"bundle.r18.js":      "window.TickslyDS={};",
-		"design-system.json": `{"ticksly":{"id":"ticksly-ds","version":"` + version + `"}}`,
+		"bundle.r18.js":      "window.AcmeDS={};",
+		"design-system.json": `{"acme":{"id":"acme-ds","version":"` + version + `"}}`,
 	}
 	for name, body := range files {
 		_ = tw.WriteHeader(&tar.Header{Name: "./" + name, Typeflag: tar.TypeReg, Mode: 0o644, Size: int64(len(body))})
@@ -45,19 +45,19 @@ func TestDesignKitInstallFromAFileThenList(t *testing.T) {
 		t.Fatal(err)
 	}
 	env := map[string]string{"RUNTIME_DESIGN_KITS_DIR": kits}
-	r := kitRun(t, env, work, "design", "kit", "install", "ticksly-ds", "0.16.0", "kit.tar.gz")
-	if r.code != 0 || !strings.Contains(r.out, "installed ticksly-ds 0.16.0") || !strings.Contains(r.out, "/kit/ticksly-ds/0.16.0/") {
+	r := kitRun(t, env, work, "design", "kit", "install", "acme-ds", "0.16.0", "kit.tar.gz")
+	if r.code != 0 || !strings.Contains(r.out, "installed acme-ds 0.16.0") || !strings.Contains(r.out, "/kit/acme-ds/0.16.0/") {
 		t.Fatalf("install: %+v", r)
 	}
-	if _, err := os.Stat(filepath.Join(kits, "ticksly-ds", "0.16.0", "bundle.r18.js")); err != nil {
+	if _, err := os.Stat(filepath.Join(kits, "acme-ds", "0.16.0", "bundle.r18.js")); err != nil {
 		t.Fatal(err)
 	}
-	r = kitRun(t, env, work, "design", "kit", "install", "ticksly-ds", "0.16.0", "kit.tar.gz")
+	r = kitRun(t, env, work, "design", "kit", "install", "acme-ds", "0.16.0", "kit.tar.gz")
 	if r.code != 0 || !strings.Contains(r.out, "already installed with this content") {
 		t.Fatalf("again: %+v", r)
 	}
 	r = kitRun(t, env, work, "design", "kit", "list")
-	if r.code != 0 || r.out != "ticksly-ds\t0.16.0\n" {
+	if r.code != 0 || r.out != "acme-ds\t0.16.0\n" {
 		t.Fatalf("list: %+v", r)
 	}
 	r = kitRun(t, env, work, "--json", "design", "kit", "list")
@@ -85,16 +85,16 @@ func TestDesignKitInstallFromAnAddressSendsTheGivenHeader(t *testing.T) {
 	defer srv.Close()
 	kits := t.TempDir()
 	env := map[string]string{"RUNTIME_DESIGN_KITS_DIR": kits}
-	r := kitRun(t, env, t.TempDir(), "design", "kit", "install", "ticksly-ds", "0.16.0", srv.URL+"/kit.tar.gz")
+	r := kitRun(t, env, t.TempDir(), "design", "kit", "install", "acme-ds", "0.16.0", srv.URL+"/kit.tar.gz")
 	if r.code != 1 || !strings.Contains(r.errs, "401") {
 		t.Fatalf("no token: %+v", r)
 	}
-	r = kitRun(t, env, t.TempDir(), "design", "kit", "install", "ticksly-ds", "0.16.0", srv.URL+"/kit.tar.gz", "--header", "PRIVATE-TOKEN: glpat-x")
+	r = kitRun(t, env, t.TempDir(), "design", "kit", "install", "acme-ds", "0.16.0", srv.URL+"/kit.tar.gz", "--header", "PRIVATE-TOKEN: glpat-x")
 	if r.code != 0 {
 		t.Fatalf("with header: %+v", r)
 	}
 	env["HARNESSLY_KIT_TOKEN"] = "glpat-x"
-	if r = kitRun(t, env, t.TempDir(), "design", "kit", "install", "ticksly-ds", "0.16.0", srv.URL+"/kit.tar.gz", "--force"); r.code != 0 {
+	if r = kitRun(t, env, t.TempDir(), "design", "kit", "install", "acme-ds", "0.16.0", srv.URL+"/kit.tar.gz", "--force"); r.code != 0 {
 		t.Fatalf("token from the environment: %+v", r)
 	}
 }
@@ -109,12 +109,12 @@ func TestDesignKitInstallRefusesBadInputWithAReason(t *testing.T) {
 		msg  string
 	}{
 		{[]string{"design", "kit"}, 2, "design kit takes"},
-		{[]string{"design", "kit", "install", "ticksly-ds"}, 2, "needs <id>"},
+		{[]string{"design", "kit", "install", "acme-ds"}, 2, "needs <id>"},
 		{[]string{"design", "kit", "install", "Bad_ID", "0.16.0", "kit.tar.gz"}, 2, "not a kit id"},
-		{[]string{"design", "kit", "install", "ticksly-ds", "latest", "kit.tar.gz"}, 2, "not a version"},
-		{[]string{"design", "kit", "install", "ticksly-ds", "0.15.0", "kit.tar.gz"}, 1, "version 0.16.0, not 0.15.0"},
-		{[]string{"design", "kit", "install", "ticksly-ds", "0.16.0", "missing.tar.gz"}, 1, "cannot read"},
-		{[]string{"design", "kit", "install", "ticksly-ds", "0.16.0", "kit.tar.gz", "--nope"}, 2, "unknown option"},
+		{[]string{"design", "kit", "install", "acme-ds", "latest", "kit.tar.gz"}, 2, "not a version"},
+		{[]string{"design", "kit", "install", "acme-ds", "0.15.0", "kit.tar.gz"}, 1, "version 0.16.0, not 0.15.0"},
+		{[]string{"design", "kit", "install", "acme-ds", "0.16.0", "missing.tar.gz"}, 1, "cannot read"},
+		{[]string{"design", "kit", "install", "acme-ds", "0.16.0", "kit.tar.gz", "--nope"}, 2, "unknown option"},
 	}
 	for _, c := range cases {
 		r := kitRun(t, env, work, c.args...)
@@ -127,11 +127,11 @@ func TestDesignKitInstallRefusesBadInputWithAReason(t *testing.T) {
 func TestDesignKitDirectoryDefaultsToTheRuntimesDataFolder(t *testing.T) {
 	work, data := t.TempDir(), t.TempDir()
 	_ = os.WriteFile(filepath.Join(work, "kit.tar.gz"), kitTarball(t, "0.16.0"), 0o644)
-	r := kitRun(t, map[string]string{"HARNESSLY_DATA_DIR": data}, work, "design", "kit", "install", "ticksly-ds", "0.16.0", "kit.tar.gz")
+	r := kitRun(t, map[string]string{"HARNESSLY_DATA_DIR": data}, work, "design", "kit", "install", "acme-ds", "0.16.0", "kit.tar.gz")
 	if r.code != 0 {
 		t.Fatalf("%+v", r)
 	}
-	if _, err := os.Stat(filepath.Join(data, "design-kits", "ticksly-ds", "0.16.0", "bundle.r18.js")); err != nil {
+	if _, err := os.Stat(filepath.Join(data, "design-kits", "acme-ds", "0.16.0", "bundle.r18.js")); err != nil {
 		t.Fatal(err)
 	}
 }

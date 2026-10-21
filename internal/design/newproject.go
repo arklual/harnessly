@@ -80,7 +80,7 @@ func (l *Library) writeShippedTemplate(into *os.File) error {
 
 // writeNewMeta gives the staged project its meta/: the template's own project.json settings (release, kits,
 // tailwind) are kept, its pages never are, so two projects never share a page id. A release named here (the one new
-// projects start on, TCK-3124) wins over the template's.
+// projects start on) wins over the template's.
 func writeNewMeta(stage, title, createdAt, canvasKey, release string) error {
 	metaDir := filepath.Join(stage, MetaDirname)
 	m := ProjectMeta{Title: title, CreatedAt: createdAt, Release: LegacyRelease, Kits: []any{}, CanvasKey: canvasKey}

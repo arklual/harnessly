@@ -306,7 +306,7 @@ func TestImportCreateAndHistoryMatchGolden(t *testing.T) {
 	}
 
 	// The golden data is the old runtime's, which refused to create a project without .template/ (g.CreateMissing);
-	// this runtime uses the template it ships instead (TCK-3125), so that case is checked by TestCreateWithShippedTemplate.
+	// this runtime uses the template it ships instead, so that case is checked by TestCreateWithShippedTemplate.
 	shipped, err := l.CreateProject("Новый")
 	if err != nil {
 		t.Fatalf("create with the shipped template: %v", err)
@@ -325,7 +325,7 @@ func TestImportCreateAndHistoryMatchGolden(t *testing.T) {
 	if created.ID != g.Create.ID || created.Title != g.Create.Title {
 		t.Errorf("create: %+v", created)
 	}
-	// Every new project also gets meta/ and the canvas.json built from it (TCK-3123), which the old runtime's golden tree
+	// Every new project also gets meta/ and the canvas.json built from it, which the old runtime's golden tree
 	// does not have: those lines are checked apart.
 	var tree, model []string
 	for _, line := range treeOf(t, filepath.Join(library, created.ID)) {
