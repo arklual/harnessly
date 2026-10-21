@@ -45,6 +45,7 @@ func designConfig(d deps) design.Config {
 		AltWorkspaceDir: os.Getenv("RUNTIME_WORKSPACE"),
 		WorkspaceConfig: env("RUNTIME_WORKSPACE_CONFIG", os.Getenv("RUNTIME_SIDE_CHAT_CONFIG")),
 		HistoryDir:      os.Getenv("RUNTIME_DESIGN_HISTORY_DIR"),
+		KitsDir:         os.Getenv("RUNTIME_DESIGN_KITS_DIR"),
 		Port:            port,
 		Chrome:          os.Getenv("RUNTIME_DESIGN_CHROME"),
 		PlatformAPI:     platformAPI,

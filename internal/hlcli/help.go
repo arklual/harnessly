@@ -45,8 +45,12 @@ DESIGN PROJECTS
                                     a new title (and file name); the id, and the page's claims, stay
   harnessly design page remove <project> <page>
                                     the board file and the page go to the library's .trash/
+  harnessly design kit install ID VERSION TARBALL|URL    install a UI kit version for boards ("help design kit")
+  harnessly design kit list                              the installed kits
   harnessly design migrate [--dry-run] [--library DIR] [<project>]
                                     give every project of a library its meta/ (pages with ids); board files untouched
+  harnessly design kit install ID VERSION TARBALL|URL    install a UI kit version for boards ("design kit --help")
+  harnessly design kit list                              the installed kits
   <page> is a page's id, its file or its title. project/canvas.json is built from meta/: do not edit it by hand.
 
 HTTP API

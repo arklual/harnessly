@@ -20,13 +20,15 @@ const designPagesPath = "/api/cli/design/pages"
 
 func (c *cli) design(args []string) error {
 	if len(args) == 0 {
-		return usageErr("design needs a subcommand: page, migrate")
+		return usageErr("design needs a subcommand: page, migrate, kit")
 	}
 	switch args[0] {
 	case "page", "pages":
 		return c.designPage(args[1:])
 	case "migrate":
 		return c.designMigrate(args[1:])
+	case "kit":
+		return c.designKit(args[1:])
 	}
 	return usageErr("unknown design command %q", args[0])
 }
