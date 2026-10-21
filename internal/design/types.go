@@ -75,6 +75,8 @@ type Artifact struct {
 	Check       *CheckSummary `json:"check"`
 	Agents      []Agent       `json:"agents"`
 	Claims      []ClaimView   `json:"claims"`
+	// Release is the board format's release the project is on; absent when releases are not used.
+	Release *ProjectRelease `json:"release,omitempty"`
 }
 
 // clone is a copy whose slices can be changed without touching a cached artifact.
