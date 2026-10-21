@@ -10,8 +10,6 @@ import (
 	"strings"
 	"syscall"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/ly-solutions/harnessly/internal/jscompat"
 	"github.com/ly-solutions/harnessly/internal/locale"
 )
@@ -320,7 +318,7 @@ func (l *Library) RenamePage(id, ref string, title, file *string) (Page, error) 
 			}
 			target := filepath.Join(l.ProjectDir(id), name)
 			// A file that appeared at the new name in between is never replaced.
-			if err := unix.Renameat2(unix.AT_FDCWD, src, unix.AT_FDCWD, target, unix.RENAME_NOREPLACE); err != nil {
+			if err := renameNoReplace(src, target); err != nil {
 				if errors.Is(err, os.ErrExist) {
 					return Page{}, pageErr(409, locale.Pick("The file "+name+" is already there", "Файл "+name+" уже есть"))
 				}
@@ -328,7 +326,7 @@ func (l *Library) RenamePage(id, ref string, title, file *string) (Page, error) 
 			}
 			p.File = name
 			if _, err := l.writePage(id, p); err != nil {
-				_ = unix.Renameat2(unix.AT_FDCWD, target, unix.AT_FDCWD, src, unix.RENAME_NOREPLACE)
+				_ = renameNoReplace(target, src)
 				return Page{}, err
 			}
 			l.afterPageChange(id)
