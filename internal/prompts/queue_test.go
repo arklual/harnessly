@@ -347,3 +347,44 @@ func TestAFailedKeystrokeLetsTheRetryTypeTheMessage(t *testing.T) {
 		}
 	}
 }
+
+func wrappedPictureBox(first, second string) string {
+	return strings.Join([]string{"● Готово.", "", strings.Repeat("─", 60), "❯ " + first, "  " + second, strings.Repeat("─", 60), "  ⏵⏵ bypass permissions on"}, "\n")
+}
+
+func TestATryThatLeftSomeOfItsPicturesFinishesThem(t *testing.T) {
+	paths := []string{"/u/a.png", "/u/b.png", "/u/c.png", "/u/d.png", "/u/e.png"}
+	long := "длинный текст\n" + strings.Repeat("x", 2300)
+	cases := []struct {
+		name, screen string
+		calls        []string
+		want         Outcome
+	}{
+		// All five went in on a wrapped box: only the text and its Enter are left.
+		{"all", wrappedPictureBox("[Image #100] [Image #101] [Image #102] [Image #103]", "[Image #104]"),
+			[]string{"text: " + long, "enter"}, OutcomeSent},
+		// Three of five: the last two follow, then the text.
+		{"some", pictureBox("[Image #100] [Image #101] [Image #102]"),
+			[]string{"images:/u/d.png,/u/e.png", "text: " + long, "enter"}, OutcomeSent},
+		// More pictures than the message has are not its own.
+		{"foreign", wrappedPictureBox("[Image #1] [Image #2] [Image #3] [Image #4]", "[Image #5] [Image #6]"), nil, OutcomeBlocked},
+		// Text after the pictures that is not the message is someone else's.
+		{"draft", wrappedPictureBox("[Image #100] [Image #101]", "чужой черновик"), nil, OutcomeBlocked},
+	}
+	for _, c := range cases {
+		d := newDriver(c.screen)
+		d.confirmed = true
+		got := Deliver(item(func(i *Item) { i.Images = paths; i.Text = long }), d, NewRegistry(newFakeClock(), nil), false, "")
+		if got != c.want || !reflect.DeepEqual(d.calls, c.calls) {
+			t.Errorf("%s: %v %q", c.name, got, d.calls)
+		}
+	}
+}
+
+func TestItsOwnTextBehindItsPicturesIsOnlySubmitted(t *testing.T) {
+	d := newDriver(wrappedPictureBox("[Image #100] [Image #101] [Image #102] [Image #103] [Image #104]", "[Pasted text #1 +40 lines]"))
+	got := Deliver(item(func(i *Item) { i.Images = []string{"/u/a.png", "/u/b.png", "/u/c.png", "/u/d.png", "/u/e.png"} }), d, NewRegistry(newFakeClock(), nil), false, "")
+	if got != OutcomeFailed || !reflect.DeepEqual(d.calls, []string{"enter", "enter", "enter"}) {
+		t.Fatalf("%v %q", got, d.calls)
+	}
+}
