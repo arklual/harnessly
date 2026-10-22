@@ -45,6 +45,10 @@ const (
 	ReasonNoTab = "no-tab"
 	// ReasonExpired: the message waited longer than QueuedLifetime.
 	ReasonExpired = "expired"
+	// ReasonNotDelivered: typing the message failed maxDeliveryTries times in a row.
+	ReasonNotDelivered = "not-delivered"
+	// ReasonInputOccupied: the agent's input box held someone else's text for occupiedLimit.
+	ReasonInputOccupied = "input-occupied"
 )
 
 // Waiting: the message is still to be delivered.

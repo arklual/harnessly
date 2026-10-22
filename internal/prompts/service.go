@@ -22,6 +22,13 @@ const (
 	steerHandOver = 300 * time.Millisecond
 	// noTabGrace: a tab the keeper does not know, or one without its tmux session, this long has its queue given up.
 	noTabGrace = 30 * time.Second
+	// maxDeliveryTries: a message whose typing failed this many times in a row is given up; the tries back off from
+	// retryDelay, doubling up to maxRetryDelay.
+	maxDeliveryTries = 6
+	maxRetryDelay    = 30 * time.Second
+	// occupiedLimit: an agent input box that holds someone else's text this long gives the queue up, so the person sees
+	// why nothing goes out instead of a queue that waits without a word.
+	occupiedLimit = 10 * time.Minute
 	// mirrorKeySettle: the TUI redraws after a mirrored key within this long.
 	mirrorKeySettle = 250 * time.Millisecond
 	// composerIDMax is the longest composer message id kept.
@@ -68,6 +75,11 @@ type Service struct {
 	// asked to try again.
 	missing  map[string]time.Time
 	relaunch map[string]bool
+	// tries counts the failed tries of each message in a row; occupied is since when a tab's box held foreign text;
+	// waits is what each tab's queue last waited on, logged when it changes.
+	tries    map[string]int
+	occupied map[string]time.Time
+	waits    map[string]string
 }
 
 // New builds a Service and loads the queue. The keeper schedules its deliveries and runs the watchdog over them.
@@ -98,7 +110,7 @@ func New(cfg Config) *Service {
 		procs.Environ = cfg.Procs.Environ
 	}
 	s := &Service{cfg: cfg, clock: cfg.Clock, timers: map[string]Timer{}, flights: newFlights(), missing: map[string]time.Time{},
-		relaunch: map[string]bool{}}
+		relaunch: map[string]bool{}, tries: map[string]int{}, occupied: map[string]time.Time{}, waits: map[string]string{}}
 	s.queue = NewQueue(cfg.QueueFile, cfg.Clock)
 	s.queue.warn = s.warn
 	s.reg = NewRegistry(cfg.Clock, cfg.Log)
@@ -199,6 +211,8 @@ func (s *Service) TabRemoved(tabID string) {
 	}
 	delete(s.missing, tabID)
 	delete(s.relaunch, tabID)
+	delete(s.occupied, tabID)
+	delete(s.waits, tabID)
 	s.mu.Unlock()
 	s.queue.Drop(tabID)
 }
@@ -212,9 +226,52 @@ func (s *Service) Retry(tabID, id string) (Item, bool) {
 	}
 	s.mu.Lock()
 	s.relaunch[tabID] = true
+	delete(s.tries, id)
+	delete(s.occupied, tabID)
 	s.mu.Unlock()
 	s.Schedule(tabID, 0)
 	return item, true
+}
+
+// waiting logs what the tab's queue waits on when that changed since the last look: a queue that does not move says
+// why once, not on every retry. "" (sent, emptied) starts over.
+func (s *Service) waiting(tabID, on string, kv ...any) {
+	s.mu.Lock()
+	changed := s.waits[tabID] != on
+	if on == "" {
+		delete(s.waits, tabID)
+	} else {
+		s.waits[tabID] = on
+	}
+	s.mu.Unlock()
+	if changed && on != "" {
+		s.info("queued prompt waits", append([]any{"tabId", tabID, "on", on}, kv...)...)
+	}
+}
+
+// failedTry counts a failed try of the message and says how long to wait before the next one; give up: it was the
+// last.
+func (s *Service) failedTry(id string) (next time.Duration, try int, giveUp bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.tries[id]++
+	try = s.tries[id]
+	if try >= maxDeliveryTries {
+		delete(s.tries, id)
+		return 0, try, true
+	}
+	return min(retryDelay<<(try-1), maxRetryDelay), try, false
+}
+
+// boxOccupied: the agent's input box holds text (no menu is open): whose it is the delivery decided, this only says
+// whether waiting can end without the person.
+func (s *Service) boxOccupied(session string) bool {
+	styled, ok := s.cfg.Panes.CaptureStyled(session)
+	if !ok {
+		return false
+	}
+	st := screen.Read(styled)
+	return st.Menu == nil && st.InputLine && !blank(st.Input)
 }
 
 // giveUp fails every message of the tab still waiting: nothing would deliver them, so they stop being retried and the
@@ -274,6 +331,7 @@ func (s *Service) deliverHead(tabID string) {
 	hasSession := tab.HasAgentSession || s.cfg.Agents.RecoverSession(tab)
 	switch QueueAgentAction(tab.Launching, tab.LaunchFailed && !relaunch, running, hasSession) {
 	case ActionLaunching:
+		s.waiting(tabID, "launching")
 		return
 	case ActionGaveUp:
 		s.giveUp(tabID, ReasonLaunchFailed)
@@ -288,6 +346,7 @@ func (s *Service) deliverHead(tabID string) {
 			s.cfg.Agents.GiveUpLaunch(tabID)
 			s.giveUp(tabID, ReasonNoSession)
 		case ResumeResumed, ResumeRunning:
+			s.waiting(tabID, "resume", "result", r)
 			s.Schedule(tabID, retryDelay)
 		default:
 			// A shell still starting (a session the machine recreated after a reboot) is busy only for a moment.
@@ -307,22 +366,71 @@ func (s *Service) deliverHead(tabID string) {
 	// message. A shell never gets it: its prompt may look like the agent's and the text would run as a command.
 	ready := MayDeliverQueue(tab.CliState, false) || (tab.CliState == StateUnknown && s.agentInForeground(tab.Session)) ||
 		(tab.CliState == StateNeedsInput && s.questionOnScreen(tab.Session))
+	head := ""
+	if items := s.queue.List(tabID); len(items) > 0 {
+		if i := slices.IndexFunc(items, Item.Waiting); i >= 0 {
+			head = items[i].ID
+		}
+	}
 	outcome := s.Pump(tabID, ready, s.deliveryDriver(tab))
+	if outcome != PumpBlocked {
+		s.mu.Lock()
+		delete(s.occupied, tabID)
+		s.mu.Unlock()
+	}
 	switch outcome {
 	case PumpSent:
 		steps.Mark("enter")
+		s.mu.Lock()
+		delete(s.tries, head)
+		s.mu.Unlock()
+		s.waiting(tabID, "")
 		s.info("queued prompt sent", "tabId", tabID, "steps", steps)
 		return
-	case PumpEmpty, PumpNotReady:
+	case PumpEmpty:
+		s.waiting(tabID, "")
+		return
+	case PumpNotReady:
+		s.waiting(tabID, string(outcome), "cliState", tab.CliState)
 		return
 	case PumpFailed:
-		s.warn("queued prompt did not reach the agent; it stays in the queue", "tabId", tabID)
-	}
-	if outcome == PumpBlocked {
+		next, try, last := s.failedTry(head)
+		if last {
+			s.warn("queued prompt did not reach the agent; given up", "tabId", tabID, "promptId", head, "tries", try)
+			s.queue.Fail(tabID, ReasonNotDelivered, func(it Item) bool { return it.ID == head })
+			s.Schedule(tabID, retryDelay)
+			return
+		}
+		s.warn("queued prompt did not reach the agent; it stays in the queue", "tabId", tabID, "promptId", head, "try", try, "nextMs", next.Milliseconds())
+		s.Schedule(tabID, next)
+		return
+	case PumpBlocked:
+		s.waiting(tabID, string(outcome))
+		if s.boxOccupied(tab.Session) {
+			now := s.clock.Now()
+			s.mu.Lock()
+			since, seen := s.occupied[tabID]
+			if !seen {
+				s.occupied[tabID], since = now, now
+			}
+			s.mu.Unlock()
+			if now.Sub(since) >= occupiedLimit {
+				s.mu.Lock()
+				delete(s.occupied, tabID)
+				s.mu.Unlock()
+				s.giveUp(tabID, ReasonInputOccupied)
+				return
+			}
+		} else {
+			s.mu.Lock()
+			delete(s.occupied, tabID)
+			s.mu.Unlock()
+		}
 		s.Schedule(tabID, blockedRetry)
-	} else {
-		s.Schedule(tabID, retryDelay)
+		return
 	}
+	s.waiting(tabID, string(outcome))
+	s.Schedule(tabID, retryDelay)
 }
 
 // PumpOutcome is one step of sending a tab's queue.
