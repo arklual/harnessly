@@ -1077,6 +1077,21 @@
   font-size: 14px;
   color: var(--t-text);
 }
+.tw-pqueue-row[data-state='failed'] .tw-pqueue-icon,
+.tw-pqueue-reason {
+  color: color-mix(in oklab, var(--t-danger) 70%, var(--t-text));
+}
+.tw-pqueue-row[data-state='failed'] .tw-pqueue-text {
+  color: var(--t-text-muted);
+}
+.tw-pqueue-reason {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
 .tw-pqueue-files {
   display: inline-flex;
   align-items: center;

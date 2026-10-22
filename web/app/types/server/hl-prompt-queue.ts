@@ -11,4 +11,14 @@ export interface IQueuedPrompt {
   /** Uploaded pictures, pasted before the text. */
   images: string[];
   createdAt: number;
+  /** The page's own key of the message: the runtime answers a repeated add with the message it already queued. */
+  clientId?: string;
+  /** Delivery gave up on the message: it stays here, and only the person sends it again or drops it. */
+  status?: 'failed';
+  reason?: TQueueFailReason;
+  /** When the person last asked for the failed message again. */
+  retriedAt?: number;
 }
+
+/** Why the runtime gave up: the launch failed, nothing to resume, the tab is gone, or it waited a day. */
+export type TQueueFailReason = 'launch-failed' | 'no-session' | 'no-tab' | 'expired' | (string & {});
