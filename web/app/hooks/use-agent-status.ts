@@ -1,7 +1,7 @@
 // The runtime's status socket (/api/status): every tab's state into the tab store, and the page's answers back.
 import { useEffect } from 'react';
 import { ReconnectingSocket } from '@/runtime/socket';
-import { socketUrl } from '@/runtime/base';
+import { homeSocketUrl } from '@/runtime/base';
 import useTabStore from '@/hooks/use-tab-store';
 import { setPromptQueue, syncPromptQueues } from '@/hooks/use-prompt-queue';
 import { setBackgroundTasks, syncBackgroundTasks } from '@/hooks/use-background-tasks';
@@ -59,7 +59,7 @@ export const onStatusMessage = (raw: string) => {
 const ensureSocket = () => {
   if (socket) return;
   socket = new ReconnectingSocket({
-    url: () => socketUrl('/api/status'),
+    url: () => homeSocketUrl('/api/status'),
     onMessage: (data) => onStatusMessage(String(data)),
   });
 };

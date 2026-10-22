@@ -1,3 +1,5 @@
+import { addressMachineId, currentMachineId } from './machine';
+
 /** The prefix every API call and socket of the page takes: what the runtime put in <meta name="api-base">. */
 export function apiBase(): string {
   if (typeof document === 'undefined') return '';
@@ -6,12 +8,11 @@ export function apiBase(): string {
 }
 
 /**
- * A page opened for one machine of a fleet (`?machine=` in its address, as a machine's frame is) keeps every call
- * on that machine: a front that routes by the parameter would otherwise send them to the default one.
+ * A page opened for one machine of a fleet (`?machine=` in its address, as a machine's frame is), or drawing one
+ * machine's conversation without a frame, keeps every call on that machine: a front that routes by the parameter
+ * would otherwise send them to the default one. A call that names its machine keeps it.
  */
-function withPageMachine(path: string): string {
-  if (typeof window === 'undefined') return path;
-  const machine = new URLSearchParams(window.location.search).get('machine');
+function withMachine(path: string, machine: string | undefined): string {
   if (!machine) return path;
   const hashAt = path.indexOf('#');
   const hash = hashAt < 0 ? '' : path.slice(hashAt);
@@ -24,13 +25,26 @@ function withPageMachine(path: string): string {
 }
 
 export function apiUrl(path: string): string {
-  return apiBase() + withPageMachine(path);
+  return apiBase() + withMachine(path, currentMachineId());
 }
+
+const socketOf = (url: string, loc: Pick<Location, 'protocol' | 'host'>) =>
+  `${loc.protocol === 'https:' ? 'wss:' : 'ws:'}//${loc.host}${url}`;
 
 /** The socket URL of an API path on this page's host. */
 export function socketUrl(path: string, loc: Pick<Location, 'protocol' | 'host'> = window.location): string {
-  const scheme = loc.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${scheme}//${loc.host}${apiUrl(path)}`;
+  return socketOf(apiUrl(path), loc);
+}
+
+/**
+ * The socket of the page's own machine (its address's, the home one without), whichever conversation is drawn:
+ * for a socket that lives across conversations and feeds the shell's own stores (statuses, sync).
+ */
+export function homeSocketUrl(
+  path: string,
+  loc: Pick<Location, 'protocol' | 'host'> = window.location,
+): string {
+  return socketOf(apiBase() + withMachine(path, addressMachineId()), loc);
 }
 
 /** The prefix of the platform's own routes (RUNTIME_PLATFORM_API on the runtime). */
