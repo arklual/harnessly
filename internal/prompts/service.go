@@ -2,6 +2,7 @@ package prompts
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -21,6 +22,8 @@ const (
 	watchdogEvery = 4 * time.Second
 	// steerHandOver: Claude writes a steered message to its transcript and screen within this long after Enter.
 	steerHandOver = 300 * time.Millisecond
+	// noTabGrace: a tab the keeper does not know, or one without its tmux session, this long has its queue given up.
+	noTabGrace = 30 * time.Second
 	// mirrorKeySettle: the TUI redraws after a mirrored key within this long.
 	mirrorKeySettle = 250 * time.Millisecond
 	// composerIDMax is the longest composer message id kept.
@@ -65,6 +68,10 @@ type Service struct {
 	timers   map[string]Timer
 	watchdog Timer
 	running  bool
+	// missing is since when each tab with a queue was not found; relaunch holds the tabs whose failed launch a retry
+	// asked to try again.
+	missing  map[string]time.Time
+	relaunch map[string]bool
 }
 
 // New builds a Service and loads the queue. Start begins delivering.
@@ -94,7 +101,8 @@ func New(cfg Config) *Service {
 	if cfg.Procs.Environ != nil {
 		procs.Environ = cfg.Procs.Environ
 	}
-	s := &Service{cfg: cfg, clock: cfg.Clock, timers: map[string]Timer{}, flights: newFlights()}
+	s := &Service{cfg: cfg, clock: cfg.Clock, timers: map[string]Timer{}, flights: newFlights(), missing: map[string]time.Time{},
+		relaunch: map[string]bool{}}
 	s.queue = NewQueue(cfg.QueueFile, cfg.Clock)
 	s.queue.warn = s.warn
 	s.reg = NewRegistry(cfg.Clock, cfg.Log)
@@ -184,9 +192,10 @@ func (s *Service) Stop() {
 	s.queue.Flush()
 }
 
-// Schedule delivers the head of a tab's queue after delay, replacing a pending delivery; nothing when the queue is empty.
+// Schedule delivers the head of a tab's queue after delay, replacing a pending delivery; nothing when no message of the
+// queue waits (failed ones wait for the person).
 func (s *Service) Schedule(tabID string, delay time.Duration) {
-	if len(s.queue.List(tabID)) == 0 {
+	if !s.queue.Waiting(tabID) {
 		return
 	}
 	s.mu.Lock()
@@ -230,30 +239,96 @@ func (s *Service) TabRemoved(tabID string) {
 		t.Stop()
 		delete(s.timers, tabID)
 	}
+	delete(s.missing, tabID)
+	delete(s.relaunch, tabID)
 	s.mu.Unlock()
 	s.queue.Drop(tabID)
+}
+
+// Retry asks again for a message delivery gave up on: it waits in its place and goes out now, and a launch that had
+// failed is tried again. False when the tab has no message with that id.
+func (s *Service) Retry(tabID, id string) (Item, bool) {
+	item, ok := s.queue.Retry(tabID, id)
+	if !ok {
+		return Item{}, false
+	}
+	s.mu.Lock()
+	s.relaunch[tabID] = true
+	s.mu.Unlock()
+	s.Schedule(tabID, 0)
+	return item, true
+}
+
+// giveUp fails every message of the tab still waiting: nothing would deliver them, so they stop being retried and the
+// pages show why.
+func (s *Service) giveUp(tabID, reason string) {
+	if n := s.queue.Fail(tabID, reason, nil); n > 0 {
+		s.warn("queued prompts given up", "tabId", tabID, "reason", reason, "count", n)
+	}
+}
+
+// expire fails the tab's messages that waited longer than QueuedLifetime (since they were queued or last retried).
+func (s *Service) expire(tabID string) {
+	limit := s.clock.Now().Add(-QueuedLifetime).UnixMilli()
+	if n := s.queue.Fail(tabID, ReasonExpired, func(it Item) bool { return max(it.CreatedAt, it.RetriedAt) < limit }); n > 0 {
+		s.warn("queued prompts given up", "tabId", tabID, "reason", ReasonExpired, "count", n)
+	}
+}
+
+// tabMissing: a tab with a queue is not found; past noTabGrace its queue is given up, until then it is looked at again.
+func (s *Service) tabMissing(tabID string) {
+	now := s.clock.Now()
+	s.mu.Lock()
+	since, seen := s.missing[tabID]
+	if !seen {
+		s.missing[tabID] = now
+	}
+	s.mu.Unlock()
+	if seen && now.Sub(since) >= noTabGrace {
+		s.mu.Lock()
+		delete(s.missing, tabID)
+		s.mu.Unlock()
+		s.giveUp(tabID, ReasonNoTab)
+		return
+	}
+	s.Schedule(tabID, noTabGrace)
 }
 
 // deliverHead brings the tab's agent to take the queue head: a launch under way is waited for, a gone agent resumed (or
 // its launch given up when it has no session), a running one gets the message when it waits for a prompt. Retries
 // continue while the queue holds messages; the watchdog restarts any chain that stopped.
 func (s *Service) deliverHead(tabID string) {
-	tab, ok := s.cfg.Tabs.Tab(tabID)
-	if !ok || tab.Session == "" {
+	s.expire(tabID)
+	if !s.queue.Waiting(tabID) {
 		return
 	}
+	tab, ok := s.cfg.Tabs.Tab(tabID)
+	if !ok || tab.Session == "" {
+		s.tabMissing(tabID)
+		return
+	}
+	s.mu.Lock()
+	delete(s.missing, tabID)
+	relaunch := s.relaunch[tabID]
+	delete(s.relaunch, tabID)
+	s.mu.Unlock()
 	running := s.cfg.Agents.Running(tab)
 	hasSession := tab.HasAgentSession || s.cfg.Agents.RecoverSession(tab)
-	switch QueueAgentAction(tab.Launching, tab.LaunchFailed, running, hasSession) {
+	switch QueueAgentAction(tab.Launching, tab.LaunchFailed && !relaunch, running, hasSession) {
 	case ActionLaunching:
+		return
+	case ActionGaveUp:
+		s.giveUp(tabID, ReasonLaunchFailed)
 		return
 	case ActionUnrecoverable:
 		s.cfg.Agents.GiveUpLaunch(tabID)
+		s.giveUp(tabID, ReasonNoSession)
 		return
 	case ActionResume:
 		switch r := s.cfg.Agents.Resume(tab); r {
 		case ResumeNoSession:
 			s.cfg.Agents.GiveUpLaunch(tabID)
+			s.giveUp(tabID, ReasonNoSession)
 		case ResumeResumed, ResumeRunning:
 			s.Schedule(tabID, retryDelay)
 		default:
@@ -306,16 +381,18 @@ const (
 )
 
 // Pump sends the head of the tab's queue when ready: under the tab's single flight the head leaves the queue before it
-// is typed and comes back to the head unless it went in, so it is never lost or sent twice. One message per call.
+// is typed and comes back to the head unless it went in, so it is never lost or sent twice. One message per call; the
+// head is the first message still waiting, failed ones are passed over.
 func (s *Service) Pump(tabID string, ready bool, d DeliveryDriver) PumpOutcome {
 	items := s.queue.List(tabID)
-	if len(items) == 0 {
+	i := slices.IndexFunc(items, Item.Waiting)
+	if i < 0 {
 		return PumpEmpty
 	}
 	if !ready {
 		return PumpNotReady
 	}
-	head := items[0]
+	head := items[i]
 	out := PumpEmpty
 	if !s.flights.run(tabID, func() {
 		item, ok := s.queue.Take(tabID, head.ID)
@@ -360,6 +437,8 @@ type SteerResult struct {
 	OK      bool
 	Status  int
 	Message string
+	// Code names the refusal for programs (CodeNotQueued), the message being for people.
+	Code string
 }
 
 // Steer sends a queued message now, into the running turn if there is one; a menu or foreign text still stops it and the
@@ -374,7 +453,7 @@ func (s *Service) Steer(tabID, id string) SteerResult {
 	if !s.flights.run(tabID, func() {
 		item, ok := s.queue.Take(tabID, id)
 		if !ok {
-			res = SteerResult{Status: 409, Message: msgNotQueued.String()}
+			res = SteerResult{Status: 409, Message: msgNotQueued.String(), Code: CodeNotQueued}
 			return
 		}
 		steeredAt := s.clock.Now()

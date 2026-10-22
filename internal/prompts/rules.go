@@ -90,17 +90,21 @@ type AgentAction string
 
 const (
 	ActionLaunching     AgentAction = "launching"
+	ActionGaveUp        AgentAction = "gave-up"
 	ActionDeliver       AgentAction = "deliver"
 	ActionResume        AgentAction = "resume"
 	ActionUnrecoverable AgentAction = "unrecoverable"
 )
 
-// QueueAgentAction: a launch under way or one that gave up is left alone; a running agent takes the message; a gone one
-// is resumed with its session, and without a session the message cannot go anywhere.
+// QueueAgentAction: a launch under way is waited for; one that gave up will not come up by itself, so its messages are
+// given up too; a running agent takes the message; a gone one is resumed with its session, and without a session the
+// message cannot go anywhere.
 func QueueAgentAction(launching, launchGaveUp, agentRunning, hasSession bool) AgentAction {
 	switch {
-	case launching || launchGaveUp:
+	case launching:
 		return ActionLaunching
+	case launchGaveUp:
+		return ActionGaveUp
 	case agentRunning:
 		return ActionDeliver
 	case hasSession:
