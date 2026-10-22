@@ -296,3 +296,54 @@ func TestDeliverPasteErrorFails(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+// failingDriver fails one keystroke step the way a tmux that went away does.
+type failingDriver struct {
+	*recordingDriver
+	lineErr, enterErr error
+}
+
+func (d failingDriver) TypeLine(text string) error {
+	if d.lineErr != nil {
+		return d.lineErr
+	}
+	d.calls = append(d.calls, "line:"+text)
+	return nil
+}
+
+func (d failingDriver) Enter() error {
+	if d.enterErr != nil {
+		return d.enterErr
+	}
+	return d.recordingDriver.Enter()
+}
+
+func TestAFailedKeystrokeLetsTheRetryTypeTheMessage(t *testing.T) {
+	idle := tui(t, "claude-idle-placeholder.ansi.txt")
+	gone := errors.New("tmux gone")
+	cases := []struct {
+		name  string
+		text  string
+		fail  func(*failingDriver)
+		calls []string
+	}{
+		{"line", "Как дела", func(d *failingDriver) { d.lineErr = gone }, []string{"line:Как дела"}},
+		{"paste", "a\nb", func(d *failingDriver) { d.pasteErr = gone }, []string{"text:a\nb", "enter"}},
+		{"enter", "a\nb", func(d *failingDriver) { d.enterErr = gone }, []string{"text:a\nb", "enter"}},
+	}
+	for _, c := range cases {
+		reg := NewRegistry(newFakeClock(), nil)
+		it := item(func(i *Item) { i.Text = c.text })
+		broken := failingDriver{recordingDriver: newDriver(idle)}
+		c.fail(&broken)
+		if got := Deliver(it, broken, reg, false, ""); got != OutcomeFailed {
+			t.Errorf("%s: broken %v", c.name, got)
+			continue
+		}
+		// Nothing reached the agent, so the retry is not a duplicate: it types the message rather than calling it sent.
+		retry := failingDriver{recordingDriver: newDriver(idle)}
+		if got := Deliver(it, retry, reg, false, ""); got != OutcomeSent || !reflect.DeepEqual(retry.calls, c.calls) {
+			t.Errorf("%s: retry %v %v", c.name, got, retry.calls)
+		}
+	}
+}

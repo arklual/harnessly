@@ -73,7 +73,7 @@ func Deliver(item Item, d DeliveryDriver, reg *Registry, steer bool, target stri
 			}
 		}
 	}
-	submitter, submits := d.(Submitter)
+	_, submits := d.(Submitter)
 	// An earlier try may have left this message's pictures in the box ([Image #1]) before the agent confirmed them, or
 	// (Codex) its text: they are ours, so the box counts as empty and nothing is pasted twice.
 	ownPictures := view != nil && len(item.Images) > 0 && view.Input != "" && imageTokensOnly.MatchString(view.Input)
@@ -99,32 +99,39 @@ func Deliver(item Item, d DeliveryDriver, reg *Registry, steer bool, target stri
 	if !reg.Claim(item.ID, route, target, item.Text) {
 		return OutcomeSent
 	}
+	// A try that failed let nothing reach the agent for sure: its claim is let go on every such branch, so the retry
+	// types the message (or finds it in the box as its own) instead of taking the claim for a send.
+	out := typeClaimed(item, d, ownPictures, ownText)
+	if out == OutcomeFailed {
+		reg.Release(item.ID)
+	}
+	return out
+}
+
+func typeClaimed(item Item, d DeliveryDriver, ownPictures, ownText bool) Outcome {
 	if len(item.Images) > 0 && !ownPictures && !ownText {
 		if !d.PasteImages(item.Images) {
-			reg.Release(item.ID)
 			return OutcomeFailed
 		}
 	}
-	if submits {
+	if submitter, ok := d.(Submitter); ok {
+		// Nothing reached the agent on a failure: a retry finds the text in the box as its own and only submits it.
 		if !submitter.Submit(item.Text, ownText) {
-			// Nothing reached the agent: a retry finds the text in the box as its own and only submits it.
-			reg.Release(item.ID)
 			return OutcomeFailed
 		}
 		return OutcomeSent
 	}
 	if ownText {
 		if d.Enter() != nil {
-			reg.Release(item.ID)
 			return OutcomeFailed
 		}
-		return confirmLeftBox(item, d, reg)
+		return confirmLeftBox(item, d)
 	}
 	if typer, ok := d.(LineTyper); ok && len(item.Images) == 0 && SubmitsAsTypedLine(item.Text) {
 		if typer.TypeLine(item.Text) != nil {
 			return OutcomeFailed
 		}
-		return confirmLeftBox(item, d, reg)
+		return confirmLeftBox(item, d)
 	}
 	if !blank(item.Text) {
 		text := item.Text
@@ -139,7 +146,7 @@ func Deliver(item Item, d DeliveryDriver, reg *Registry, steer bool, target stri
 	if d.Enter() != nil {
 		return OutcomeFailed
 	}
-	return confirmLeftBox(item, d, reg)
+	return confirmLeftBox(item, d)
 }
 
 const (
@@ -151,9 +158,9 @@ const (
 
 // confirmLeftBox: a message counts as sent only once it has left Claude Code's input line. The line is read every
 // 150 ms for up to 4 s; while the message is still on it, Enter is pressed again 700 ms after the last one, three
-// Enters in all. Still there after that: not sent — the duplicate claim is let go, so the next try finds the text as
-// its own and presses only its Enter. A screen that cannot be read is not held against the send.
-func confirmLeftBox(item Item, d DeliveryDriver, reg *Registry) Outcome {
+// Enters in all. Still there after that: not sent — Deliver lets the duplicate claim go, so the next try finds the text
+// as its own and presses only its Enter. A screen that cannot be read is not held against the send.
+func confirmLeftBox(item Item, d DeliveryDriver) Outcome {
 	if blank(item.Text) {
 		return OutcomeSent
 	}
@@ -180,6 +187,5 @@ func confirmLeftBox(item Item, d DeliveryDriver, reg *Registry) Outcome {
 	if !read {
 		return OutcomeSent
 	}
-	reg.Release(item.ID)
 	return OutcomeFailed
 }
