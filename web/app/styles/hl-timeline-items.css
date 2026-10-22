@@ -1,0 +1,4 @@
+/* Feed rows beyond text and tool lines: checklist, questions, plans, notices, command streams, patches. */
+.tw-tool-interrupted .tw-tool-state {
+  color: var(--t-text-muted);
+}

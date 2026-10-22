@@ -106,9 +106,12 @@
     "many": "{n} действий",
     "other": "{n} действия"
   },
+  "timeline.toolGroupItem.diffHide": "Скрыть изменения",
+  "timeline.toolGroupItem.diffShow": "Показать изменения",
   "timeline.toolGroupItem.done": "готово",
   "timeline.toolGroupItem.errors": "{n} с ошибкой",
   "timeline.toolGroupItem.failed": "ошибка",
+  "timeline.toolGroupItem.interrupted": "остановлено",
   "timeline.toolGroupItem.running": "выполняется",
   "timeline.turnCheckpoint.files": {
     "one": "{n} файл",

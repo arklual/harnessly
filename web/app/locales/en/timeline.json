@@ -100,9 +100,12 @@
     "one": "{n} action",
     "other": "{n} actions"
   },
+  "timeline.toolGroupItem.diffHide": "Hide changes",
+  "timeline.toolGroupItem.diffShow": "Show changes",
   "timeline.toolGroupItem.done": "done",
   "timeline.toolGroupItem.errors": "{n} with an error",
   "timeline.toolGroupItem.failed": "error",
+  "timeline.toolGroupItem.interrupted": "stopped",
   "timeline.toolGroupItem.running": "running",
   "timeline.turnCheckpoint.files": {
     "one": "{n} file",
