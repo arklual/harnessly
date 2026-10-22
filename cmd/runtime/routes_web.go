@@ -125,19 +125,28 @@ func (c *webConfig) handler() http.HandlerFunc {
 			}
 		}
 		// Any other path is the page's own route.
-		raw, err := fs.ReadFile(c.files, "index.html")
+		raw, err := c.page()
 		if err != nil {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
-		raw = bytes.Replace(raw, []byte(`<base href="/" />`), []byte(`<base href="`+html.EscapeString(c.base)+`/" />`), 1)
-		raw = bytes.Replace(raw, []byte(`<meta name="api-base" content="" />`),
-			[]byte(`<meta name="api-base" content="`+html.EscapeString(c.api)+`" />`), 1)
-		raw = bytes.Replace(raw, []byte(`<meta name="platform-api" content="/api/platform" />`),
-			[]byte(`<meta name="platform-api" content="`+html.EscapeString(platformAPI)+`" />`), 1)
-		if c.meta != "" {
-			raw = bytes.Replace(raw, []byte(`<meta name="hl-config" content="{}" />`), []byte(`<meta name="hl-config" content="`+c.meta+`" />`), 1)
-		}
 		serveHTML(w, r, raw)
 	}
+}
+
+// page is index.html with the base, the API prefixes and the page's settings of this installation filled in.
+func (c *webConfig) page() ([]byte, error) {
+	raw, err := fs.ReadFile(c.files, "index.html")
+	if err != nil {
+		return nil, err
+	}
+	raw = bytes.Replace(raw, []byte(`<base href="/" />`), []byte(`<base href="`+html.EscapeString(c.base)+`/" />`), 1)
+	raw = bytes.Replace(raw, []byte(`<meta name="api-base" content="" />`),
+		[]byte(`<meta name="api-base" content="`+html.EscapeString(c.api)+`" />`), 1)
+	raw = bytes.Replace(raw, []byte(`<meta name="platform-api" content="/api/platform" />`),
+		[]byte(`<meta name="platform-api" content="`+html.EscapeString(platformAPI)+`" />`), 1)
+	if c.meta != "" {
+		raw = bytes.Replace(raw, []byte(`<meta name="hl-config" content="{}" />`), []byte(`<meta name="hl-config" content="`+c.meta+`" />`), 1)
+	}
+	return raw, nil
 }

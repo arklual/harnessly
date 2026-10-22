@@ -446,6 +446,12 @@ func runtimePort(cfg gate.Config) int {
 }
 
 func main() {
+	if ran, err := subcommand(os.Args[1:]); ran {
+		if err != nil {
+			fail(err)
+		}
+		return
+	}
 	cfg, err := gate.LoadConfig()
 	if err != nil {
 		fail(err)

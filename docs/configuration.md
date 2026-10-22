@@ -226,6 +226,12 @@ the previous runtime the pages are someone else's and the gate leaves those path
 | --- | --- |
 | `RUNTIME_WEB` | `on` serves the page in front of the previous runtime too, `off` never; unset: standalone only |
 | `RUNTIME_WEB_DIR` | a built page (`web/dist`) to serve instead of the one compiled in (`-tags webui`); without either there is no page; its files go out gzipped to browsers that accept it |
+Every page variable below is read the same way by `runtime web export <dir>`: it writes the page this runtime would serve
+into `<dir>` (its files and `index.html` with the base and the settings filled in), so a proxy in front of the runtimes
+can serve the same build while the machine behind it is down.
+
+| Variable | Meaning |
+| --- | --- |
 | `RUNTIME_APP_NAME` | the product name the page shows in its titles and brand (default `harnessly`) |
 | `RUNTIME_LOCALE` | the page's and the API's language: `en` (default) or `ru` |
 | `RUNTIME_WEB_FEATURES` | optional parts of the page, comma separated: `chats` (plain chats through an OpenWebUI next to the runtime), `efficiency` (the team report), `vault` (the password safe), `design` (Claude Design boards); none by default |
