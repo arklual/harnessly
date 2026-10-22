@@ -49,7 +49,8 @@ type Submitter interface {
 // pasteSettle: Claude Code reads a paste as one block; an Enter right on its heels can land before the block is in.
 const pasteSettle = 250 * time.Millisecond
 
-var imageTokensOnly = regexp.MustCompile(`^` + sp + `*(?:\[Image #\d+\]` + sp + `*)+$`)
+// imageTokensOnly: a box of picture references alone, one wrapped midway included (see imageRef).
+var imageTokensOnly = regexp.MustCompile(`^` + sp + `*(?:\[Image` + sp + `+#\d+\]` + sp + `*)+$`)
 
 // Deliver types one queued message: pictures first (each must show up), then the text and its Enter. The screen decides
 // whether it may happen now; steer ignores a working agent (its turn takes the text) but not a menu or foreign text.
