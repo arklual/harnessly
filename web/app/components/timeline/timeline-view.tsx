@@ -5,6 +5,7 @@ import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronUp, MessageSquareDashed } from 'lucide-react';
 import { useStickToBottom } from 'use-stick-to-bottom';
 import { TurnRow } from '@/components/timeline/turn-row';
+import TaskChecklist from '@/components/timeline/task-checklist';
 import UserMessageItem from '@/components/timeline/user-message-item';
 import { TimelineItemBody } from '@/components/timeline/timeline-entry';
 import ScrollToBottomButton from '@/components/timeline/scroll-to-bottom-button';
@@ -102,6 +103,7 @@ interface ITimelineViewProps {
 export default function TimelineView({
   provider,
   entries,
+  tasks,
   sessionName,
   tabId,
   initMeta,
@@ -210,6 +212,7 @@ export default function TimelineView({
                 </button>
               </div>
             )}
+            {tasks && tasks.length > 0 && <TaskChecklist tasks={tasks} cliState={cliState} />}
             <Rows
               rows={rows}
               provider={provider}
