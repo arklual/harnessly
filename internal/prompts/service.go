@@ -18,8 +18,6 @@ const (
 	retryDelay  = 1500 * time.Millisecond
 	// blockedRetry: a menu or foreign text in the box, or an agent not resumed yet, is looked at again this late.
 	blockedRetry = 5 * time.Second
-	// watchdogEvery: a queued message never waits on a missed transition; tabs with a queue are looked at this often.
-	watchdogEvery = 4 * time.Second
 	// steerHandOver: Claude writes a steered message to its transcript and screen within this long after Enter.
 	steerHandOver = 300 * time.Millisecond
 	// noTabGrace: a tab the keeper does not know, or one without its tmux session, this long has its queue given up.
@@ -64,17 +62,15 @@ type Service struct {
 	flights *flights
 	editor  *editor
 
-	mu       sync.Mutex
-	timers   map[string]Timer
-	watchdog Timer
-	running  bool
+	mu     sync.Mutex
+	timers map[string]Timer
 	// missing is since when each tab with a queue was not found; relaunch holds the tabs whose failed launch a retry
 	// asked to try again.
 	missing  map[string]time.Time
 	relaunch map[string]bool
 }
 
-// New builds a Service and loads the queue. Start begins delivering.
+// New builds a Service and loads the queue. The keeper schedules its deliveries and runs the watchdog over them.
 func New(cfg Config) *Service {
 	if cfg.Clock == nil {
 		cfg.Clock = SystemClock{}
@@ -143,50 +139,12 @@ func (s *Service) QueueSync() QueueSync {
 
 // --- scheduling -------------------------------------------------------------------------------------------------
 
-// Start delivers what waited through a restart (700 ms on) and starts the 4 s watchdog.
-func (s *Service) Start() {
-	s.mu.Lock()
-	if s.running {
-		s.mu.Unlock()
-		return
-	}
-	s.running = true
-	s.mu.Unlock()
-	for tabID := range s.queue.All() {
-		s.Schedule(tabID, settleDelay)
-	}
-	s.armWatchdog()
-}
-
-func (s *Service) armWatchdog() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !s.running {
-		return
-	}
-	s.watchdog = s.clock.AfterFunc(watchdogEvery, func() {
-		for tabID := range s.queue.All() {
-			s.mu.Lock()
-			_, pending := s.timers[tabID]
-			s.mu.Unlock()
-			if !pending {
-				s.Schedule(tabID, 0)
-			}
-		}
-		s.armWatchdog()
-	})
-}
-
-// Stop cancels every pending delivery and the watchdog, and writes the queue file.
+// Stop cancels every pending delivery and writes the queue file.
 func (s *Service) Stop() {
 	s.mu.Lock()
-	s.running = false
 	for id, t := range s.timers {
 		t.Stop()
 		delete(s.timers, id)
-	}
-	if s.watchdog != nil {
-		s.watchdog.Stop()
 	}
 	s.mu.Unlock()
 	s.queue.Flush()
@@ -296,7 +254,7 @@ func (s *Service) tabMissing(tabID string) {
 
 // deliverHead brings the tab's agent to take the queue head: a launch under way is waited for, a gone agent resumed (or
 // its launch given up when it has no session), a running one gets the message when it waits for a prompt. Retries
-// continue while the queue holds messages; the watchdog restarts any chain that stopped.
+// continue while the queue holds messages; the keeper's watchdog restarts any chain that stopped.
 func (s *Service) deliverHead(tabID string) {
 	s.expire(tabID)
 	if !s.queue.Waiting(tabID) {
