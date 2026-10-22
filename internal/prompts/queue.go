@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"sync"
@@ -78,6 +79,7 @@ type Queue struct {
 	mu       sync.Mutex
 	queues   map[string][]Item
 	added    map[clientKey]addedItem
+	quiet    map[string]bool
 	saveT    Timer
 	onChange func(tabID string, items []Item)
 }
@@ -85,7 +87,7 @@ type Queue struct {
 // NewQueue loads the queue file; "" keeps the queue in memory only. A missing or unreadable file starts empty, and
 // entries of the wrong shape are dropped.
 func NewQueue(file string, clock Clock) *Queue {
-	q := &Queue{file: file, clock: clock, queues: map[string][]Item{}, added: map[clientKey]addedItem{}, warn: func(string, ...any) {}}
+	q := &Queue{file: file, clock: clock, queues: map[string][]Item{}, added: map[clientKey]addedItem{}, quiet: map[string]bool{}, warn: func(string, ...any) {}}
 	q.load()
 	return q
 }
@@ -204,11 +206,35 @@ func (q *Queue) change(tabID string, mutate func(items []Item) ([]Item, bool)) b
 	}
 	q.scheduleSave()
 	listener, items := q.onChange, copyItems(next)
+	quiet := q.quiet[tabID]
 	q.mu.Unlock()
-	if listener != nil {
+	if listener != nil && !quiet {
 		listener(tabID, items)
 	}
 	return true
+}
+
+// Quietly runs f, a delivery attempt that takes the tab's head out and puts it back unless it went in, telling the
+// listener once afterwards and only when the queue ended up different: the pages do not see a message the screen
+// refused leave and come back on every try. A change made meanwhile (an add from a page) is told then too. Attempts on
+// one tab do not overlap (the tab's single flight).
+func (q *Queue) Quietly(tabID string, f func()) {
+	before := q.List(tabID)
+	q.mu.Lock()
+	q.quiet[tabID] = true
+	q.mu.Unlock()
+	defer func() {
+		q.notify.Lock()
+		defer q.notify.Unlock()
+		q.mu.Lock()
+		delete(q.quiet, tabID)
+		listener, after := q.onChange, copyItems(q.queues[tabID])
+		q.mu.Unlock()
+		if listener != nil && !reflect.DeepEqual(before, after) && (len(before) > 0 || len(after) > 0) {
+			listener(tabID, after)
+		}
+	}()
+	f()
 }
 
 // Waiting says whether the tab holds a message still to be delivered.

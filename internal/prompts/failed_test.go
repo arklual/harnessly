@@ -256,3 +256,35 @@ func TestFailedMessagesSurviveARestart(t *testing.T) {
 		}
 	}
 }
+
+func queueUpdates(r *rig) []QueueUpdate {
+	r.bc.mu.Lock()
+	defer r.bc.mu.Unlock()
+	var out []QueueUpdate
+	for _, m := range r.bc.msgs {
+		if u, ok := m.(QueueUpdate); ok {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+func TestARefusedTryDoesNotTellThePagesTheMessageLeft(t *testing.T) {
+	r := newRig(t, tui(t, "claude-input-draft.ansi.txt"), Tab{})
+	_, _ = r.svc.Queue().Add("tab-1", "моё", nil)
+	before := len(queueUpdates(r))
+	for i := 0; i < 3; i++ {
+		r.svc.Schedule("tab-1", 0)
+		r.clock.Advance(0)
+	}
+	if got := queueUpdates(r)[before:]; len(got) != 0 {
+		t.Fatalf("pages told %+v", got)
+	}
+	// The one that goes in is told once, gone.
+	r.panes.setScreen(tui(t, "claude-idle-placeholder.ansi.txt"))
+	r.svc.Schedule("tab-1", 0)
+	r.clock.Advance(0)
+	if got := queueUpdates(r)[before:]; len(got) != 1 || len(got[0].Items) != 0 {
+		t.Fatalf("pages told %+v", got)
+	}
+}

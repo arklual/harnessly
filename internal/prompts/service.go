@@ -353,15 +353,17 @@ func (s *Service) Pump(tabID string, ready bool, d DeliveryDriver) PumpOutcome {
 	head := items[i]
 	out := PumpEmpty
 	if !s.flights.run(tabID, func() {
-		item, ok := s.queue.Take(tabID, head.ID)
-		if !ok {
-			return
-		}
-		res := Deliver(item, d, s.reg, false, tabID)
-		if res != OutcomeSent {
-			s.queue.Restore(tabID, item)
-		}
-		out = PumpOutcome(res)
+		s.queue.Quietly(tabID, func() {
+			item, ok := s.queue.Take(tabID, head.ID)
+			if !ok {
+				return
+			}
+			res := Deliver(item, d, s.reg, false, tabID)
+			if res != OutcomeSent {
+				s.queue.Restore(tabID, item)
+			}
+			out = PumpOutcome(res)
+		})
 	}) {
 		return PumpInFlight
 	}
