@@ -5,8 +5,26 @@ export function apiBase(): string {
   return v.replace(/\/+$/, '');
 }
 
+/**
+ * A page opened for one machine of a fleet (`?machine=` in its address, as a machine's frame is) keeps every call
+ * on that machine: a front that routes by the parameter would otherwise send them to the default one.
+ */
+function withPageMachine(path: string): string {
+  if (typeof window === 'undefined') return path;
+  const machine = new URLSearchParams(window.location.search).get('machine');
+  if (!machine) return path;
+  const hashAt = path.indexOf('#');
+  const hash = hashAt < 0 ? '' : path.slice(hashAt);
+  const rest = hashAt < 0 ? path : path.slice(0, hashAt);
+  const queryAt = rest.indexOf('?');
+  const params = new URLSearchParams(queryAt < 0 ? '' : rest.slice(queryAt + 1));
+  if (params.has('machine')) return path;
+  params.set('machine', machine);
+  return `${queryAt < 0 ? rest : rest.slice(0, queryAt)}?${params}${hash}`;
+}
+
 export function apiUrl(path: string): string {
-  return apiBase() + path;
+  return apiBase() + withPageMachine(path);
 }
 
 /** The socket URL of an API path on this page's host. */
