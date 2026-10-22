@@ -524,3 +524,22 @@
     animation: none;
   }
 }
+
+/* Connection pills pinned under the feed while the stream reconnects or is gone. */
+.tw-timeline-banner {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border: 1px solid var(--t-border-default);
+  border-radius: 999px;
+  background: var(--t-surface);
+  color: var(--t-text-muted);
+  font-size: 12px;
+  box-shadow: var(--t-shadow-sm, 0 1px 4px rgb(0 0 0 / 0.12));
+  z-index: 2;
+}

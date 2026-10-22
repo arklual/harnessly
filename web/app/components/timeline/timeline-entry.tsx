@@ -19,6 +19,8 @@ import WebSearchItem from '@/components/timeline/web-search-item';
 import PlanItem from '@/components/timeline/plan-item';
 import AskQuestionItem from '@/components/timeline/ask-question-item';
 import ToolGroupItem from '@/components/timeline/tool-group-item';
+import { isSwitchOutput, slashCommandEffort, slashCommandModel } from '@/lib/hl-command-output';
+import { modelSwitchOf } from '@/lib/hl-models';
 import type { TGroupedItem } from '@/lib/timeline-grouping';
 import { cn } from '@/lib/utils';
 import { t } from '@/lib/i18n';
@@ -48,20 +50,36 @@ const Notice = ({
   </div>
 );
 
+/** A quiet rule across the feed where the model or the depth of thinking changed. */
+const SwitchLine = ({ children }: { children: React.ReactNode }) => (
+  <div className="tw-model-switch" role="status">
+    <span aria-hidden />
+    {children}
+    <span aria-hidden />
+  </div>
+);
+
 const EntryBody = ({ entry, provider }: { entry: ITimelineEntry; provider?: string }) => {
   switch (entry.type) {
-    case 'user-message':
+    case 'user-message': {
+      const model = modelSwitchOf(entry.text);
+      if (model) return <SwitchLine>{t('timeline.switchLine.model', { model })}</SwitchLine>;
       return <UserMessageItem entry={entry} />;
+    }
     case 'assistant-message':
       return <AssistantMessageItem entry={entry} provider={provider} showActions={false} />;
-    case 'slash-command':
+    case 'slash-command': {
+      const model = slashCommandModel(entry);
+      if (model?.switched)
+        return <SwitchLine>{t('timeline.switchLine.model', { model: model.label })}</SwitchLine>;
+      const effort = slashCommandEffort(entry);
+      if (effort) return <SwitchLine>{t('timeline.switchLine.effort', { effort: effort.label })}</SwitchLine>;
       return <SlashCommandItem entry={entry} />;
+    }
     case 'command-output':
-      return (
-        <pre className="tw-command-output" data-error={entry.isError || undefined}>
-          {entry.output}
-        </pre>
-      );
+      // Output of `/model` or `/effort` that lost its command: the quiet line already says it.
+      if (isSwitchOutput(entry.output ?? '')) return null;
+      return <SlashCommandItem entry={entry} />;
     case 'tool-call':
       if (entry.toolName === 'Task' || entry.toolName === 'Agent') return <SubagentCallItem call={entry} />;
       if (entry.peerMessage && typeof entry.peerMessage.text === 'string')
