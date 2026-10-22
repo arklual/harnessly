@@ -183,6 +183,7 @@
   "lib.hlActionLabel.startingSubagent": "Starting a subagent",
   "lib.hlActionLabel.updatingPlan": "Updating the plan",
   "lib.hlActionLabel.writing": "Writing",
+  "lib.hlAnnotationComposer.messagePlaceholder": "A note for the whole message (optional)…",
   "lib.hlAnnotationFormat.element": "element",
   "lib.hlAnnotationFormat.rulesHint": "before editing the board: harnessly design claim <project> <board>",
   "lib.hlCommandFilter.badgeBlocked": "⊘ not available in the web",
@@ -530,6 +531,9 @@
   "lib.hlTextAnnotation.fix": "Fix",
   "lib.hlTextAnnotation.fixCard": "Correction",
   "lib.hlTextAnnotation.fixPlaceholder": "What to fix…",
+  "lib.hlTextAnnotation.note": "Annotate",
+  "lib.hlTextAnnotation.noteCard": "Annotation",
+  "lib.hlTextAnnotation.notePlaceholder": "Comment on this fragment…",
   "lib.hlToolLabel.agentDone": "Subagent",
   "lib.hlToolLabel.agentPending": "Subagent working",
   "lib.hlToolLabel.commands": {
