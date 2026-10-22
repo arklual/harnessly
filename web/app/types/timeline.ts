@@ -311,6 +311,8 @@ export interface IPendingMessageOptions {
   queued?: boolean;
   launch?: boolean;
   attachmentPlaceholder?: string;
+  /** Skip the row when the transcript already holds this message stamped at or after this time. */
+  recordedSince?: number;
 }
 
 /** A slash command typed on the page, shown at once and replaced by the transcript's entry later. */
