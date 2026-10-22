@@ -25,6 +25,8 @@
   "composer.promptQueueStack.failedNoSession": "Not sent: the agent has no session to resume",
   "composer.promptQueueStack.failedNoTab": "Not sent: the tab is gone",
   "composer.promptQueueStack.failedExpired": "Not sent: it waited over a day",
+  "composer.promptQueueStack.failedNotDelivered": "Not sent: typing it into the agent kept failing",
+  "composer.promptQueueStack.failedInputOccupied": "Not sent: the agent input has someone else’s text",
   "composer.promptQueueStack.failed": "Not sent",
   "composer.launchComposer.queue": "Message queue",
   "composer.launchComposer.creating": "The conversation is being created: I will send it right after",

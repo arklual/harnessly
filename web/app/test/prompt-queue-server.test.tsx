@@ -177,4 +177,19 @@ describe('a message the runtime gave up on', () => {
     const [, removal] = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
     expect(JSON.parse(String(removal.body))).toEqual({ tabId: 't1', action: 'remove', id: 'q1' });
   });
+
+  it('says a message that never got typed or found the box taken', () => {
+    status({
+      type: 'prompt-queue:sync',
+      queues: {
+        t1: [
+          item('q1', 'a', { status: 'failed', reason: 'not-delivered' }),
+          item('q2', 'b', { status: 'failed', reason: 'input-occupied' }),
+        ],
+      },
+    });
+    render(<PromptQueueStack tabId="t1" onEdit={() => {}} />);
+    expect(screen.getByText('Not sent: typing it into the agent kept failing')).toBeTruthy();
+    expect(screen.getByText('Not sent: the agent input has someone else’s text')).toBeTruthy();
+  });
 });

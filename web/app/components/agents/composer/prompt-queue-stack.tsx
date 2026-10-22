@@ -41,6 +41,8 @@ const FAILED_REASON_KEYS: Partial<Record<TQueueFailReason, string>> = {
   'no-session': 'composer.promptQueueStack.failedNoSession',
   'no-tab': 'composer.promptQueueStack.failedNoTab',
   expired: 'composer.promptQueueStack.failedExpired',
+  'not-delivered': 'composer.promptQueueStack.failedNotDelivered',
+  'input-occupied': 'composer.promptQueueStack.failedInputOccupied',
 };
 
 const failedReason = (item: IQueuedPrompt) =>

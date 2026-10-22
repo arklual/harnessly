@@ -20,5 +20,7 @@ export interface IQueuedPrompt {
   retriedAt?: number;
 }
 
-/** Why the runtime gave up: the launch failed, nothing to resume, the tab is gone, or it waited a day. */
-export type TQueueFailReason = 'launch-failed' | 'no-session' | 'no-tab' | 'expired' | (string & {});
+/** Why the runtime gave up: the launch failed, nothing to resume, the tab is gone, it waited a day, typing it kept
+ * failing, or the agent input held someone else’s text. */
+export type TQueueFailReason =
+  'launch-failed' | 'no-session' | 'no-tab' | 'expired' | 'not-delivered' | 'input-occupied' | (string & {});
