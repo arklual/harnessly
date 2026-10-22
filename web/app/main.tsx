@@ -26,6 +26,7 @@ import '@/styles/hl-side-chat.css';
 import '@/styles/hl-docs.css';
 import '@/styles/hl-checkpoints.css';
 import '@/styles/hl-gallery.css';
+import '@/styles/hl-timeline-items.css';
 import '@xterm/xterm/css/xterm.css';
 
 import { StrictMode, useEffect, useState, type ComponentType } from 'react';
