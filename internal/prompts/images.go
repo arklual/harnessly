@@ -15,7 +15,9 @@ const (
 )
 
 var (
-	imageRef        = regexp.MustCompile(`\[Image #\d+\]`)
+	// imageRef: the box wraps a long line anywhere, a reference too ("[Image" at a line's end, "#104]" next).
+	imageRef        = regexp.MustCompile(`\[Image` + sp + `+#\d+\]`)
+	imageRefSpace   = regexp.MustCompile(sp + `+`)
 	pathSpecialChar = regexp.MustCompile("[ \t\\\\'\"(){}\\[\\]!#$&;`|*?<>~^%]")
 )
 
@@ -27,11 +29,11 @@ func CountImageRefs(screen string) int { return len(imageRef.FindAllStringIndex(
 func NewImageRefs(before, now string) int {
 	seen := map[string]int{}
 	for _, r := range imageRef.FindAllString(before, -1) {
-		seen[r]++
+		seen[imageRefSpace.ReplaceAllString(r, " ")]++
 	}
 	n := 0
 	for _, r := range imageRef.FindAllString(now, -1) {
-		if seen[r] > 0 {
+		if r = imageRefSpace.ReplaceAllString(r, " "); seen[r] > 0 {
 			seen[r]--
 			continue
 		}
