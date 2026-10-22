@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The right pane's browser works without a gateway: a standalone runtime opens the preview itself
+  (`POST /api/preview/open`) in 8 slot listeners next to its port, each an origin of its own, and proxies a dev server or
+  a site there; the page refuses requests coming from a slot. `RUNTIME_PREVIEW_LISTEN` moves or turns off the slots,
+  `RUNTIME_PREVIEW_PUBLIC_ORIGINS` names them behind an https proxy; compose and the image publish `8023`–`8030`. A dev
+  server that is down now says so instead of "preview not supported".
 - `runtime web export <dir>` writes the page this runtime would serve, with this installation's settings filled in, into
   a folder: a gateway in front of the machines can serve the page itself, also while a machine is down.
 - `RUNTIME_APP_MARK_URL`: an installation's own product mark. The page draws it in place of the harnessly mark, and the
