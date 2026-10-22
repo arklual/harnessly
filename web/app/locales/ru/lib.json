@@ -193,6 +193,7 @@
   "lib.hlActionLabel.startingSubagent": "Запускает субагента",
   "lib.hlActionLabel.updatingPlan": "Обновляет план",
   "lib.hlActionLabel.writing": "Пишет",
+  "lib.hlAnnotationComposer.messagePlaceholder": "Общий текст к сообщению (необязательно)…",
   "lib.hlAnnotationFormat.element": "элемент",
   "lib.hlAnnotationFormat.rulesHint": "перед правкой доски: harnessly design claim <проект> <доска>",
   "lib.hlCommandFilter.badgeBlocked": "⊘ недоступна в вебе",
@@ -544,6 +545,9 @@
   "lib.hlTextAnnotation.fix": "Исправить",
   "lib.hlTextAnnotation.fixCard": "Исправление",
   "lib.hlTextAnnotation.fixPlaceholder": "Что исправить…",
+  "lib.hlTextAnnotation.note": "Аннотировать",
+  "lib.hlTextAnnotation.noteCard": "Аннотация",
+  "lib.hlTextAnnotation.notePlaceholder": "Комментарий к этому фрагменту…",
   "lib.hlToolLabel.agentDone": "Субагент",
   "lib.hlToolLabel.agentPending": "Субагент работает",
   "lib.hlToolLabel.commands": {
