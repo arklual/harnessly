@@ -151,6 +151,10 @@ const AgentConversation = ({ tab, workspaceId }: { tab: ITab; workspaceId: strin
           provider={provider}
           working={working}
           stopped={cliState === 'inactive' && !launch}
+          ready={
+            !status?.launchingSince &&
+            (status?.cliState === 'idle' || status?.cliState === 'ready-for-review')
+          }
           cwd={tab.cwd ?? null}
           onSent={(text) => {
             if (!working) addPending(text);
