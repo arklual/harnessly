@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The frame of a fleet machine (`?machine=<id>` in its address) sends its API calls and sockets to that machine too;
+  behind a gateway that routes by the parameter they went to the default machine, and a conversation of another machine
+  did not open.
+
 ### Added
 
 - `runtime web export <dir>` writes the page this runtime would serve, with this installation's settings filled in, into
