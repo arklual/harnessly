@@ -64,9 +64,12 @@ const ensureSocket = () => {
   });
 };
 
-/** Tells the runtime a finished agent tab has been looked at. */
-export const dismissTab = (tabId: string): void => {
-  socket?.send(JSON.stringify({ type: 'status:tab-dismissed', tabId }));
+/** Tells the runtime a finished agent tab has been looked at; false when the socket is not open (nothing changes). */
+export const dismissTab = (tabId: string): boolean => {
+  if (socket?.send(JSON.stringify({ type: 'status:tab-dismissed', tabId })) !== true) return false;
+  // The runtime answers every page but the one that said it, so this page marks the tab itself.
+  useTabStore.getState().markSeen(tabId, Date.now());
+  return true;
 };
 
 /** Confirms the page applied the runtime's pane intents; false when the socket is not open (the caller posts instead). */
