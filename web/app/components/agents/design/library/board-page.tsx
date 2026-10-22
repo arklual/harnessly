@@ -16,7 +16,8 @@ import { PreviewBody, reopenTarget } from '@/components/agents/inspector/preview
 import useDesignLink from '@/hooks/use-design-link';
 import { annotationLabel, appendAnnotations } from '@/lib/hl-annotation-format';
 import { clearAnnotations, removeAnnotation, useAnnotations } from '@/lib/hl-annotations-store';
-import { continueDesignDialog, messageDesignAgent } from '@/lib/hl-design-library-client';
+import { enqueuePrompt } from '@/hooks/use-prompt-queue';
+import { continueDesignDialog } from '@/lib/hl-design-library-client';
 import { designChatMachine } from '@/lib/new-task-machine';
 import { isBoardFile } from '@/lib/hl-design-library/board-detect';
 import { AGENT_STATE_LABEL, isAgentRunning } from '@/lib/hl-design-library/group';
@@ -151,7 +152,15 @@ export const BoardPage = ({
         setChosen(tabId);
         setDelivery({ kind: 'started', tabId });
       } else {
-        await messageDesignAgent(machineOfTab(target), target, project.id, blocks, { blocks: true });
+        // Like the composer's Enter: the comments wait in the chat's queue for the end of its turn.
+        await enqueuePrompt(machineOfTab(target), target, blocks, [], async () => ({
+          text: t('design.boardPage.editsPrompt', {
+            title: board.title,
+            path: `${project.projectPath}/${board.path}`,
+            blocks,
+          }),
+          images: [],
+        }));
         setDelivery({ kind: 'sent', tabId: target, title: targetTitle });
       }
       clearAnnotations(PREVIEW_KEY);
@@ -322,7 +331,7 @@ export const BoardPage = ({
           )}
           {delivery?.kind === 'sent' && (
             <Note>
-              {t('design.boardPage.sentTo', { title: delivery.title })}{' '}
+              {t('design.boardPage.queuedIn', { title: delivery.title })}{' '}
               <button
                 type="button"
                 className="tw-dlib-link"

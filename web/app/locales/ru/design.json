@@ -92,6 +92,6 @@
   "design.boardPage.removeComment": "Убрать комментарий {label}",
   "design.boardPage.startChat": "Начать чат",
   "design.boardPage.send": "Отправить",
-  "design.boardPage.sentTo": "Отправлено в «{title}».",
+  "design.boardPage.queuedIn": "Комментарии в очереди «{title}»: агент возьмёт их, когда закончит текущий шаг.",
   "design.boardPage.chatStarted": "Чат запущен."
 }

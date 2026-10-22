@@ -90,6 +90,6 @@
   "design.boardPage.removeComment": "Remove comment {label}",
   "design.boardPage.startChat": "Start a chat",
   "design.boardPage.send": "Send",
-  "design.boardPage.sentTo": "Sent to \"{title}\".",
+  "design.boardPage.queuedIn": "Comments are in the queue of \"{title}\": the agent takes them when it finishes the current step.",
   "design.boardPage.chatStarted": "Chat started."
 }
