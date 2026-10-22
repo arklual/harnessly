@@ -13,12 +13,14 @@ import {
   type DragEvent,
   type KeyboardEvent,
 } from 'react';
-import { Paperclip, Plus } from 'lucide-react';
+import { History, Paperclip, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import PromptEditor, { type PromptEditorHandle } from '@/components/workspace/prompt-editor';
 import ComposerSendButton, { SEND_KIND } from '@/components/agents/composer/composer-send-button';
 import AttachmentChip, { type IAttachmentChip } from '@/components/agents/composer/attachment-chip';
 import PromptQueueStack from '@/components/agents/composer/prompt-queue-stack';
+import MessageHistoryPopover from '@/components/agents/composer/message-history-popover';
+import QuickPromptBar from '@/components/agents/composer/quick-prompt-bar';
 import { ComposerSessionModel, ComposerSessionStatus } from '@/components/agents/composer-session-meta';
 import SlashCommandPopover from '@/components/agents/slash-command-popover';
 import TuiMenuMirror from '@/components/agents/tui-menu-mirror';
@@ -43,11 +45,14 @@ import useConfigStore from '@/hooks/use-config-store';
 import { RuntimeMachineContext } from '@/hooks/use-fleet-status';
 import { enqueuePrompt, isGoneFromQueue, steerQueuedPrompt } from '@/hooks/use-prompt-queue';
 import useIsMobileDevice from '@/hooks/use-is-mobile-device';
+import useMessageHistory from '@/hooks/use-message-history';
+import useQuickPrompts from '@/hooks/use-quick-prompts';
 import { clearInputDraft, loadInputDraft, saveInputDraft } from '@/hooks/use-web-input';
 import { dictationKeyAction } from '@/lib/dictation-intent';
 import { isMac } from '@/lib/keyboard-shortcuts';
 import { composerRoute, isSendNowKey, sendNowShortcut } from '@/lib/hl-send-shortcut';
 import { takePendingFirstCommand } from '@/lib/hl-pending-command';
+import { historyText, NOT_RECALLING, stepRecall, type IRecall } from '@/lib/hl-message-history';
 import { appendContextBlock } from '@/lib/hl-context-chips';
 import { appendAnnotations } from '@/lib/hl-annotation-format';
 import { commentPlaceholder, composeAnnotationComment } from '@/lib/hl-annotation-composer';
@@ -136,6 +141,11 @@ export default function AgentComposer({
   const [attachments, setAttachments] = useState<IAttachment[]>([]);
   const [viewing, setViewing] = useState<IAttachmentView | null>(null);
   const editor = useRef<PromptEditorHandle | null>(null);
+  const plusAnchor = useRef<HTMLSpanElement | null>(null);
+  const recall = useRef<IRecall>(NOT_RECALLING);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const history = useMessageHistory(workspaceId);
+  const quickPrompts = useQuickPrompts();
   const fileInput = useRef<HTMLInputElement | null>(null);
   const uploads = useRef(new Map<string, Promise<string>>());
   const annotations = useAnnotations(tabId);
@@ -333,6 +343,8 @@ export default function AgentComposer({
         await agents.send(tabId, text, newId());
       }
       forgetSent(composed.annotations, diffComments);
+      void history.addHistory(historyText(typed));
+      recall.current = NOT_RECALLING;
       if (contextPicker.chips.length) contextPicker.clearChips();
       setAttachments([]);
       setValue('');
@@ -364,6 +376,18 @@ export default function AgentComposer({
       icon: <Paperclip />,
       onSelect: () => fileInput.current?.click(),
     },
+    ...(workspaceId
+      ? [
+          {
+            kind: TW_MENU_KIND.action,
+            id: 'history',
+            label: t('workspace.agentComposer.history'),
+            icon: <History />,
+            // The menu hands focus back to its button as it closes; the popover takes it after that.
+            onSelect: () => setTimeout(() => setHistoryOpen(true), 0),
+          } satisfies TTwMenuEntry,
+        ]
+      : []),
     { kind: TW_MENU_KIND.separator, id: 'sep-voice' },
     ...voiceMenu.entries,
   ];
@@ -384,6 +408,27 @@ export default function AgentComposer({
       if (action === 'finish') {
         event.preventDefault();
         dictation.finish();
+        return;
+      }
+    }
+    if (
+      (event.key === 'ArrowUp' || event.key === 'ArrowDown') &&
+      !event.nativeEvent.isComposing &&
+      !event.shiftKey &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey
+    ) {
+      const step = stepRecall(
+        history.entries,
+        recall.current,
+        event.key === 'ArrowUp' ? 'up' : 'down',
+        value,
+      );
+      recall.current = step.recall;
+      if (step.value !== null) {
+        event.preventDefault();
+        setValueAndFocus(step.value);
         return;
       }
     }
@@ -493,7 +538,7 @@ export default function AgentComposer({
           <div className="tw-cbar">
             <div className="tw-cbar-start">
               {voiceMenu.dialog}
-              <span className="tw-cplus-anchor" onPointerDown={voiceMenu.refresh}>
+              <span className="tw-cplus-anchor" ref={plusAnchor} onPointerDown={voiceMenu.refresh}>
                 <TwMenuButton
                   items={plusItems}
                   menuLabel={t('workspace.agentComposer.addMenu')}
@@ -533,6 +578,21 @@ export default function AgentComposer({
           </div>
         )}
       </div>
+      {!stopped && !dictation.phase && <QuickPromptBar prompts={quickPrompts} onSelect={setValueAndFocus} />}
+      <MessageHistoryPopover
+        open={historyOpen}
+        onClose={() => {
+          setHistoryOpen(false);
+          editor.current?.focus();
+        }}
+        anchorRef={plusAnchor}
+        entries={history.entries}
+        isLoading={history.isLoading}
+        isError={history.isError}
+        onFetch={history.fetchHistory}
+        onSelect={setValueAndFocus}
+        onDelete={(id) => void history.deleteHistory(id)}
+      />
       {executor.mirror && (
         <TuiMenuMirror
           mirror={executor.mirror}
