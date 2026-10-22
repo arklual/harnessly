@@ -21,8 +21,7 @@ func webExport(dir string) error {
 	if files == nil {
 		return errors.New("this runtime carries no page (build with -tags webui or set RUNTIME_WEB_DIR)")
 	}
-	base := appBase()
-	c := &webConfig{files: files, base: base, api: base, meta: pageConfigMeta(pageConfigFromEnv())}
+	c := newWebConfig(files)
 	page, err := c.page()
 	if err != nil {
 		return fmt.Errorf("index.html: %w", err)
