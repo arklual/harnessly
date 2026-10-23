@@ -1,0 +1,596 @@
+/* The small primitives of the new interface (next/ui), after the design's components.css, mobile.css and motion.css:
+   icon, buttons, hint, spinner, skeleton, segmented choice, switch, bottom sheet and toasts. */
+
+/* A ring that turns while a control waits; it shows only inside [data-busy]. */
+.hx-spin {
+  display: none;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-top-color: currentColor;
+  animation: hx-spin 900ms linear infinite;
+}
+[data-busy='true'] > .hx-spin {
+  display: inline-block;
+}
+
+/* ── Buttons ─────────────────────────────────────────── */
+.hx-btn {
+  --h: var(--hx-control-md);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--hx-space-2);
+  height: var(--h);
+  padding: 0 var(--hx-space-4);
+  border-radius: var(--hx-radius-full);
+  border: 1px solid var(--hx-border-strong);
+  background: var(--hx-bg-raised);
+  color: var(--hx-fg-1);
+  font: inherit;
+  font-size: var(--hx-text-md);
+  font-weight: var(--hx-weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform var(--hx-dur-xs) var(--hx-ease-out),
+    background var(--hx-dur-sm),
+    box-shadow var(--hx-dur-sm),
+    border-color var(--hx-dur-sm),
+    opacity var(--hx-dur-sm);
+}
+.hx-btn:hover {
+  background: var(--hx-bg-hover);
+  border-color: var(--hx-p-gray-300);
+}
+.hx-btn:active {
+  transform: scale(0.97);
+}
+.hx-btn:focus-visible,
+.hx-round:focus-visible {
+  outline: 2px solid var(--hx-focus);
+  outline-offset: 2px;
+}
+.hx-btn[data-variant='primary'] {
+  background: var(--hx-primary);
+  color: var(--hx-primary-fg);
+  border-color: transparent;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.12) inset,
+    var(--hx-shadow-sm);
+}
+.hx-btn[data-variant='primary']:hover {
+  box-shadow: 0 6px 18px rgba(12, 14, 34, 0.22);
+  transform: translateY(-1px);
+}
+.hx-btn[data-variant='primary']:active {
+  transform: scale(0.97);
+}
+.hx-btn[data-variant='ghost'] {
+  background: transparent;
+  border-color: transparent;
+  color: var(--hx-fg-2);
+}
+.hx-btn[data-variant='ghost']:hover {
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-1);
+}
+.hx-btn[data-variant='danger'] {
+  background: var(--hx-danger);
+  border-color: transparent;
+  color: #fff;
+}
+.hx-btn[data-size='sm'] {
+  --h: var(--hx-control-sm);
+  padding: 0 var(--hx-space-3);
+  font-size: var(--hx-text-sm);
+}
+.hx-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+  transform: none;
+  box-shadow: none;
+}
+/* Waiting: the text stays (the width holds), the ring shows beside it and the button takes no second click. */
+.hx-btn[data-busy='true'] {
+  cursor: progress;
+  opacity: 1;
+}
+.hx-btn[data-busy='true'] > .hx-btn__text {
+  opacity: 0.7;
+}
+
+.hx-round {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--hx-border-strong);
+  background: var(--hx-bg-raised);
+  color: var(--hx-fg-2);
+  cursor: pointer;
+  transition:
+    transform var(--hx-dur-sm) var(--hx-ease-spring),
+    background var(--hx-dur-sm),
+    color var(--hx-dur-sm),
+    box-shadow var(--hx-dur-sm),
+    opacity var(--hx-dur-sm);
+}
+.hx-round > * {
+  grid-area: 1 / 1;
+}
+.hx-round:hover {
+  color: var(--hx-fg-1);
+  transform: scale(1.06);
+}
+.hx-round:active {
+  transform: scale(0.94);
+}
+.hx-round[data-variant='accent'] {
+  background: var(--hx-accent);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--hx-accent) 40%, transparent);
+}
+.hx-round[data-variant='ghost'] {
+  border-color: transparent;
+  background: transparent;
+}
+.hx-round[data-variant='ghost']:hover {
+  background: var(--hx-bg-hover);
+}
+.hx-round[data-size='sm'] {
+  width: 32px;
+  height: 32px;
+}
+.hx-round:disabled {
+  opacity: 0.4;
+  transform: none;
+  cursor: default;
+  box-shadow: none;
+}
+.hx-round[data-busy='true'] {
+  cursor: progress;
+  opacity: 1;
+}
+.hx-round[data-busy='true'] > .hx-icon {
+  opacity: 0;
+}
+
+/* ── Hint (Base UI Tooltip) ──────────────────────────── */
+.hx-tip-pos {
+  z-index: 60;
+}
+.hx-tip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  background: var(--hx-primary);
+  color: var(--hx-primary-fg);
+  box-shadow: 0 8px 24px rgba(12, 14, 34, 0.18);
+  font-size: 12px;
+  font-weight: var(--hx-weight-medium);
+  line-height: 18px;
+  white-space: nowrap;
+  transform-origin: var(--transform-origin);
+  transition:
+    opacity 180ms var(--hx-ease-out),
+    transform 260ms var(--hx-ease-out);
+}
+.hx-tip:has(kbd) {
+  padding-right: 6px;
+}
+.hx-tip[data-starting-style],
+.hx-tip[data-ending-style] {
+  opacity: 0;
+  transform: translateY(4px) scale(0.98);
+}
+.hx-tip[data-side='bottom'][data-starting-style],
+.hx-tip[data-side='bottom'][data-ending-style] {
+  transform: translateY(-4px) scale(0.98);
+}
+.hx-tip[data-ending-style] {
+  transition-duration: 140ms;
+}
+.hx-tip kbd {
+  min-width: 20px;
+  height: 20px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--hx-primary-fg) 16%, transparent);
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--hx-primary-fg) 10%, transparent);
+  font-family: var(--hx-font-ui);
+  font-size: 11px;
+  font-weight: var(--hx-weight-medium);
+}
+.hx-tip kbd:first-of-type {
+  margin-left: 4px;
+}
+@media (hover: none) {
+  .hx-tip-pos {
+    display: none;
+  }
+}
+
+/* ── Popover (Base UI): the popup's own class draws it; the entry and the exit are shared ── */
+.hx-pop-pos {
+  z-index: 50;
+}
+.hx-pop-pos > * {
+  transform-origin: var(--transform-origin);
+  transition:
+    opacity 180ms var(--hx-ease-out),
+    transform 180ms var(--hx-ease-out);
+}
+.hx-pop-pos > [data-starting-style],
+.hx-pop-pos > [data-ending-style] {
+  opacity: 0;
+  transform: translateY(4px) scale(0.97);
+}
+.hx-pop-pos > [data-ending-style] {
+  transition-duration: 160ms;
+  transition-timing-function: ease-in;
+}
+
+/* A hint that shows on hover of its own parent (.hx-tipped), no portal: sidebar and header buttons. */
+.hx-tipped {
+  position: relative;
+}
+.hx-tipped > .hx-tip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 10px);
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 6px 5px 10px;
+  border-radius: 9px;
+  background: var(--hx-primary);
+  color: var(--hx-primary-fg);
+  box-shadow: 0 8px 24px rgba(12, 14, 34, 0.18);
+  font-size: 12px;
+  font-weight: var(--hx-weight-medium);
+  line-height: 18px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 4px) scale(0.98);
+  transition:
+    opacity 140ms var(--hx-ease-out),
+    transform 200ms var(--hx-ease-out);
+}
+.hx-tipped > .hx-tip:not(:has(kbd)) {
+  padding-right: 10px;
+}
+.hx-tipped > .hx-tip[data-align='start'] {
+  left: 0;
+  transform: translate(0, 4px) scale(0.98);
+}
+.hx-tipped > .hx-tip[data-align='end'] {
+  left: auto;
+  right: 0;
+  transform: translate(0, 4px) scale(0.98);
+}
+.hx-tipped > .hx-tip kbd {
+  min-width: 20px;
+  height: 20px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--hx-primary-fg) 16%, transparent);
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--hx-primary-fg) 10%, transparent);
+  font-family: var(--hx-font-ui);
+  font-size: 11px;
+  font-weight: var(--hx-weight-medium);
+}
+.hx-tipped > .hx-tip kbd:first-of-type {
+  margin-left: 4px;
+}
+.hx-tipped > .hx-tip em {
+  margin: 0 2px 0 6px;
+  font-style: normal;
+  font-weight: var(--hx-weight-regular);
+  color: color-mix(in srgb, var(--hx-primary-fg) 60%, transparent);
+}
+.hx-tipped:hover > .hx-tip,
+.hx-tipped:focus-visible > .hx-tip {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+  transition:
+    opacity 180ms var(--hx-ease-out) 450ms,
+    transform 260ms var(--hx-ease-out) 450ms;
+}
+.hx-tipped:hover > .hx-tip[data-align],
+.hx-tipped:focus-visible > .hx-tip[data-align] {
+  transform: none;
+}
+.hx-tipped[aria-expanded='true'] > .hx-tip {
+  display: none;
+}
+.hx-tipped > .hx-tip[data-pos='below'] {
+  bottom: auto;
+  top: calc(100% + 10px);
+}
+
+/* ── Skeleton ────────────────────────────────────────── */
+.hx-sk {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--hx-bg-active);
+  animation: hx-sk-in 320ms ease backwards;
+}
+.hx-sk::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 260%;
+  background: linear-gradient(
+    100deg,
+    transparent 35%,
+    color-mix(in srgb, var(--hx-bg-raised) 60%, transparent) 50%,
+    transparent 65%
+  );
+  transform: translateX(-80%);
+  animation: hx-sk-sweep 1.7s linear infinite;
+}
+
+/* ── Segmented choice ────────────────────────────────── */
+.hx-segmented {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: var(--hx-radius-sm);
+  background: var(--hx-bg-active);
+}
+.hx-segmented > button {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--hx-fg-2);
+  font: inherit;
+  font-size: var(--hx-text-xs);
+  font-weight: var(--hx-weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 280ms var(--hx-ease-out),
+    color 280ms var(--hx-ease-out),
+    box-shadow 280ms var(--hx-ease-out);
+}
+.hx-segmented > button[aria-checked='true'] {
+  background: var(--hx-bg-raised);
+  color: var(--hx-fg-1);
+  box-shadow: var(--hx-shadow-sm);
+}
+.hx-segmented > button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* ── Switch ──────────────────────────────────────────── */
+.hx-switch {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--hx-radius-full);
+  background: var(--hx-bg-active);
+  cursor: pointer;
+  transition: background 220ms ease;
+}
+.hx-switch i {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: transform 280ms var(--hx-m-ease);
+}
+.hx-switch[aria-checked='true'] {
+  background: var(--hx-accent);
+}
+.hx-switch[aria-checked='true'] i {
+  transform: translateX(14px);
+}
+
+/* ── Bottom sheet (phone) ────────────────────────────── */
+.hx-sheet-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 94;
+  background: var(--hx-scrim);
+  animation: hx-fade-in 280ms var(--hx-m-ease) backwards;
+  transition: opacity 280ms var(--hx-m-ease);
+}
+.hx-sheet-scrim[data-state='closing'] {
+  opacity: 0;
+  pointer-events: none;
+}
+.hx-sheet {
+  --hx-sheet-dy: 0px;
+  position: fixed;
+  left: calc(8px + env(safe-area-inset-left));
+  right: calc(8px + env(safe-area-inset-right));
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  z-index: 95;
+  max-height: 82dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px 8px 8px;
+  border-radius: 26px;
+  border: 1px solid var(--hx-border-strong);
+  background: var(--hx-bg-raised);
+  box-shadow: var(--hx-shadow-overlay);
+  transform: translate3d(0, var(--hx-sheet-dy), 0);
+  animation: hx-msheet-in 420ms var(--hx-m-ease) backwards;
+  transition: transform 280ms var(--hx-m-ease);
+}
+.hx-sheet[data-drag='true'] {
+  transition: none;
+}
+.hx-sheet[data-state='closing'] {
+  animation: hx-msheet-out 280ms var(--hx-m-ease) forwards;
+  pointer-events: none;
+}
+.hx-sheet__grip {
+  display: block;
+  width: 36px;
+  height: 5px;
+  margin: 2px auto 10px;
+  border-radius: 3px;
+  background: var(--hx-border-strong);
+}
+
+/* ── Toasts ──────────────────────────────────────────── */
+.hx-toasts {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  z-index: 200;
+  width: min(380px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.hx-toast {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 14px;
+  border: 1px solid var(--hx-border-strong);
+  border-radius: 14px;
+  background: var(--hx-bg-raised);
+  box-shadow: var(--hx-shadow-overlay);
+  color: var(--hx-fg-1);
+  font-size: var(--hx-text-md);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+  animation: hx-toast-in 360ms var(--hx-ease-out) backwards;
+  transition:
+    opacity 220ms ease-in,
+    transform 220ms ease-in;
+}
+.hx-toast[data-leaving='true'] {
+  opacity: 0;
+  transform: translateY(-8px) scale(0.98);
+}
+.hx-toast__icon {
+  color: var(--hx-fg-3);
+}
+.hx-toast[data-tone='error'] .hx-toast__icon {
+  color: var(--hx-danger);
+}
+.hx-toast[data-tone='success'] .hx-toast__icon {
+  color: var(--hx-success);
+}
+.hx-toast__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.hx-toast__desc {
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-sm);
+}
+.hx-toast__action {
+  flex: none;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--hx-fg-1);
+  color: var(--hx-bg-app);
+  font: inherit;
+  font-size: var(--hx-text-xs);
+  font-weight: var(--hx-weight-medium);
+  line-height: 16px;
+  cursor: pointer;
+}
+.hx-toast__action:focus-visible {
+  outline: 2px solid var(--hx-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hx-sk::after {
+    animation: none;
+  }
+}
+
+@keyframes hx-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes hx-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes hx-sk-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes hx-sk-sweep {
+  from {
+    transform: translateX(-80%);
+  }
+  to {
+    transform: translateX(18.46%);
+  }
+}
+@keyframes hx-check {
+  0% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+}
+@keyframes hx-msheet-in {
+  from {
+    transform: translate3d(0, 110%, 0);
+  }
+}
+@keyframes hx-msheet-out {
+  to {
+    transform: translate3d(0, 110%, 0);
+  }
+}
+@keyframes hx-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.98);
+  }
+}

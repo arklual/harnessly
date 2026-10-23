@@ -1,0 +1,974 @@
+// The conversation's states on mock data, for the eye and for screenshots (TCK-3142): ?dev=chat with the installation's
+// next-ui feature. Each scene is one state of the feed, the questions, the queue and the field, including the eight of the
+// design's «chat state» tweak. ?scene=<id>&theme=light|dark&lang=en|ru pick one; &chrome=0 hides the toolbar. Answers
+// come after 700 ms, a scene that shows a failure makes its action fail. Never part of a production path.
+import '@/next/styles/tokens.css';
+import '@/next/styles/base.css';
+import '@/next/styles/shell.css';
+import '@/next/styles/ui.css';
+import '@/next/styles/chat.css';
+import '@/next/styles/composer.css';
+import '@/next/styles/questions.css';
+
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useRouter } from '@/platform/router';
+import { pinLocale } from '@/next/i18n';
+import Feed from '@/next/features/chat/feed';
+import type {
+  Entry,
+  FeedDensity,
+  FeedItem,
+  Message,
+  Ms,
+  Now,
+  RefInfo,
+  SayEntry,
+  ToolEntry,
+  Turn,
+  TurnItem,
+  UserEntry,
+} from '@/next/features/chat/types';
+import Composer from '@/next/features/composer/composer';
+import DockBar from '@/next/features/composer/dock-bar';
+import Queue from '@/next/features/composer/queue';
+import type {
+  ComposerAttachment,
+  ComposerMode,
+  DockNotice,
+  QueuePause,
+  QueueRow,
+  Recording,
+} from '@/next/features/composer/types';
+import GateCard from '@/next/features/questions/gate-card';
+import QuestionCard from '@/next/features/questions/question-card';
+import type { Permission, PermissionScope, Question } from '@/next/features/questions/types';
+import { PortalContext } from '@/next/ui/portal';
+import Segmented from '@/next/ui/segmented';
+import { ToastHost } from '@/next/ui/toast';
+
+const DEVICE = 'this-browser';
+const ANSWER_MS = 700;
+
+const later = (ok = true, ms = ANSWER_MS): Promise<void> =>
+  new Promise((resolve, reject) => setTimeout(() => (ok ? resolve() : reject(new Error('mock'))), ms));
+
+// ---- mock builders
+
+let seq = 0;
+const nextId = (prefix: string) => `${prefix}${++seq}`;
+const MIN = 60_000;
+
+const userEntry = (text: string, at: Ms, attachments: UserEntry['attachments'] = []): UserEntry => ({
+  id: nextId('u'),
+  turnId: null,
+  at,
+  rev: 1,
+  t: 'user',
+  text,
+  attachments,
+  clientId: null,
+});
+const say = (md: string, at: Ms): SayEntry => ({ id: nextId('s'), turnId: null, at, rev: 1, t: 'say', md });
+const think = (text: string, at: Ms): Entry => ({
+  id: nextId('k'),
+  turnId: null,
+  at,
+  rev: 1,
+  t: 'think',
+  text,
+});
+const tool = (
+  name: string,
+  summary: string,
+  at: Ms,
+  ok: boolean | null = true,
+  out: string | null = null,
+): ToolEntry => ({
+  id: nextId('t'),
+  turnId: null,
+  at,
+  rev: 1,
+  t: 'tool',
+  toolUseId: nextId('tu'),
+  tool: name,
+  summary,
+  ok,
+  output: out === null ? null : { text: out, truncated: null },
+});
+
+interface ITurnSpec {
+  prompt: string | null;
+  at: Ms;
+  minutes?: number;
+  steps?: Entry[] | null;
+  answer?: string | null;
+  status?: Turn['status'];
+  failure?: Turn['failure'];
+  files?: Turn['files'];
+  now?: Omit<Now, 'turnId'> | null;
+  wait?: TurnItem['wait'];
+  endNote?: string | null;
+  role?: string | null;
+  attachments?: UserEntry['attachments'];
+}
+
+const turnOf = (spec: ITurnSpec): TurnItem => {
+  const prompt = spec.prompt === null ? null : userEntry(spec.prompt, spec.at, spec.attachments);
+  const id = prompt?.id ?? nextId('turn');
+  const steps = spec.steps === undefined ? [] : spec.steps;
+  const status = spec.status ?? 'done';
+  const live = status === 'live';
+  const durationMs = live ? null : (spec.minutes ?? 2) * MIN;
+  const answer = spec.answer ? say(spec.answer, spec.at + (durationMs ?? 0)) : null;
+  const tools = (steps ?? []).filter((entry) => entry.t === 'tool').length;
+  return {
+    kind: 'turn',
+    key: id,
+    turn: {
+      id,
+      author: { provider: 'claude', role: spec.role ?? null },
+      startedAt: spec.at,
+      endedAt: durationMs === null ? null : spec.at + durationMs,
+      durationMs,
+      toolCount: steps === null ? 7 : tools,
+      stepCount: steps === null ? 9 : steps.length,
+      status,
+      failure: spec.failure ?? null,
+      answerEntryId: answer?.id ?? null,
+      files: spec.files ?? [],
+    },
+    prompt,
+    steps,
+    answer,
+    now: spec.now ? { ...spec.now, turnId: id } : null,
+    wait: spec.wait ?? null,
+    endNote: spec.endNote ?? null,
+  };
+};
+
+const outgoing = (text: string, state: Message['state'], createdAt: Ms, stateSince = createdAt): FeedItem => {
+  const clientId = nextId('c');
+  return {
+    kind: 'outgoing',
+    key: clientId,
+    message: { clientId, text, attachments: [], mode: 'queue', createdAt, stateSince, state },
+  };
+};
+
+const queued = (
+  text: string,
+  state: QueueRow['state'] = { k: 'queued', position: 1, reason: 'agent-busy' },
+) => ({
+  clientId: nextId('q'),
+  text,
+  attachments: [],
+  state,
+});
+
+const ANSWER_MD = `Нашёл: после вчерашнего выката TCK-3101 форма оплаты ждёт \`orderId\`, а виджет Т-Банка шлёт \`order_id\`. Поправил маппинг в web/app/pay/form.ts и добавил тест, MR !214.
+
+Что сделал:
+
+1. Переименовал поле в адаптере ответа.
+2. Добавил тест на оба варианта имени.
+3. Прогнал e2e на телефоне — **зелёные**.
+
+\`\`\`ts
+export const toOrder = (raw: TbankAnswer): Order => ({
+  id: raw.order_id ?? raw.orderId,
+  amount: raw.amount / 100,
+});
+\`\`\`
+
+| Проверка | Было | Стало |
+| --- | --- | --- |
+| Оплата с телефона | падает | проходит |
+| Возврат | проходит | проходит |`;
+
+const LONG_CODE = `Вот весь адаптер:
+
+\`\`\`ts
+${Array.from({ length: 22 }, (_, index) => `const field${index + 1} = read(raw, 'field_${index + 1}');`).join('\n')}
+\`\`\``;
+
+const REFS: Record<string, RefInfo> = {
+  'TCK-3101': {
+    kind: 'task',
+    label: 'TCK-3101',
+    title: 'Новая форма оплаты заказа',
+    status: 'Testing',
+    tone: 'accent',
+    meta: 'Роман',
+  },
+  '!214': {
+    kind: 'mr',
+    label: '!214',
+    title: 'fix(pay): order_id из виджета',
+    status: 'Open',
+    tone: 'warn',
+    meta: null,
+  },
+};
+
+const workSteps = (at: Ms): Entry[] => [
+  think('Сначала посмотрю, что пишет форма в консоль, потом — что изменилось во вчерашнем выкате.', at),
+  tool(
+    'Bash',
+    'git log --oneline -5 web/app/pay',
+    at,
+    true,
+    'a1f3c2e fix: price rounding\n9be12d0 feat(pay): new widget',
+  ),
+  tool('Read', 'web/app/pay/form.ts', at),
+  tool('Grep', 'orderId', at),
+  tool('Read', 'web/app/pay/tbank.ts', at),
+  {
+    id: nextId('sub'),
+    turnId: null,
+    at,
+    rev: 1,
+    t: 'subagent',
+    agentId: 'a1',
+    agentType: 'Explore',
+    description: 'Ищет все места, где читается ответ виджета',
+    status: 'done',
+  },
+  tool('Edit', 'web/app/pay/form.ts', at),
+  tool(
+    'Bash',
+    'npx vitest run tests/pay',
+    at,
+    false,
+    'FAIL tests/pay/form.test.ts\n  expected 1200 to be 12',
+  ),
+  tool('Edit', 'web/app/pay/form.ts', at),
+  tool('Bash', 'npx vitest run tests/pay', at, true, '✓ 14 tests passed'),
+  {
+    id: nextId('n'),
+    turnId: null,
+    at,
+    rev: 1,
+    t: 'notice',
+    level: 'warn',
+    code: 'slow-tests',
+    detail: 'Тесты шли 4 минуты — дольше обычного',
+  },
+  {
+    id: nextId('cp'),
+    turnId: null,
+    at,
+    rev: 1,
+    t: 'compaction',
+    tokensBefore: 182_000,
+    tokensAfter: 41_000,
+    keep: [
+      'Задача: оплата падает после выката',
+      'Причина: order_id против orderId',
+      'Сделано: маппинг и тест',
+    ],
+  },
+];
+
+const history = (now: Ms): FeedItem[] => [
+  turnOf({
+    prompt: 'Найди, почему после вчерашнего выката падает оплата заказа',
+    at: now - 42 * MIN,
+    minutes: 6,
+    steps: workSteps(now - 42 * MIN),
+    answer: ANSWER_MD,
+    files: [
+      { path: 'web/app/pay/form.ts', op: 'edited' },
+      { path: 'tests/pay/form.test.ts', op: 'created' },
+    ],
+  }),
+  turnOf({
+    prompt: 'Покажи весь адаптер',
+    at: now - 30 * MIN,
+    minutes: 1,
+    steps: [tool('Read', 'web/app/pay/tbank.ts', now - 30 * MIN)],
+    answer: LONG_CODE,
+  }),
+];
+
+const LIVE_NOW: Omit<Now, 'turnId'> = {
+  thought: 'Тесты отправки зелёные, осталось проверить свёртку на длинном чате.',
+  action: { tool: 'Bash', summary: 'Запускаю тесты', command: 'npx vitest run tests/unit/delivery' },
+  word: 'Проверяю',
+  at: Date.now(),
+};
+
+const liveTurn = (now: Ms, extra: Partial<ITurnSpec> = {}): TurnItem =>
+  turnOf({
+    prompt: 'Свёртку хода — как в Codex, и проверь на чате из 300 сообщений',
+    at: now - 3 * MIN - 12_000,
+    status: 'live',
+    steps: [
+      think('Свёртка уже есть в ленте, проверю её на длинном чате.', now - 3 * MIN),
+      tool('Read', 'web/app/next/features/chat/turn.tsx', now - 3 * MIN),
+      tool('Edit', 'web/app/next/features/chat/turn.tsx', now - 2 * MIN),
+      tool('Bash', 'npx vitest run tests/unit/delivery', now - MIN, null),
+    ],
+    now: LIVE_NOW,
+    ...extra,
+  });
+
+const QUESTION = (now: Ms): Question => ({
+  id: 'q1',
+  turnId: 't1',
+  askedAt: now,
+  state: { k: 'open' },
+  items: [
+    {
+      header: 'Раскладка',
+      question: 'Как показывать шаги оплаты?',
+      multi: false,
+      options: [
+        {
+          label: 'По шагам',
+          description: 'Каждый шаг — отдельный экран',
+          preview: '[1] Данные\n[2] Карта\n[3] Готово',
+        },
+        {
+          label: 'Одним экраном',
+          description: 'Всё сразу, прокруткой',
+          preview: '[Данные · Карта · Готово]',
+        },
+      ],
+    },
+    {
+      header: 'Устройство',
+      question: 'С чего начать?',
+      multi: false,
+      options: [
+        { label: 'Сначала телефон', description: '87% покупок — с iPhone', preview: null },
+        { label: 'Сначала десктоп', description: null, preview: null },
+        { label: 'Оба сразу', description: null, preview: null },
+      ],
+    },
+    {
+      header: 'Отказ',
+      question: 'Что показать при отказе банка?',
+      multi: true,
+      options: [
+        { label: 'Причину от банка', description: null, preview: null },
+        { label: 'Причину от организатора', description: null, preview: null },
+        { label: 'Кнопку «Другая карта»', description: null, preview: null },
+      ],
+    },
+  ],
+});
+
+const PERMISSION = (now: Ms): Permission => ({
+  id: 'p1',
+  kind: 'tool',
+  askedAt: now,
+  tool: 'Bash',
+  command: 'kubectl rollout restart deploy/pay -n prod',
+  cwd: '~/projects/pay',
+  planMd: null,
+  options: [
+    { id: 'o1', label: 'Разрешить', scope: 'once' },
+    { id: 'o2', label: 'Всегда для kubectl', scope: 'always' },
+    { id: 'o3', label: 'Отказать', scope: 'deny' },
+  ],
+  state: { k: 'open' },
+});
+
+const PLAN = (now: Ms): Permission => ({
+  id: 'p2',
+  kind: 'plan',
+  askedAt: now,
+  tool: null,
+  command: null,
+  cwd: null,
+  planMd: '1. Переименовать поле в адаптере.\n2. Добавить тест на оба имени.\n3. Прогнать e2e на телефоне.',
+  options: [
+    { id: 'r', label: 'Доработать', scope: 'revise' },
+    { id: 'a', label: 'Спрашивать', scope: 'plan-ask' },
+    { id: 'b', label: 'Без вопросов', scope: 'plan-auto' },
+  ],
+  state: { k: 'open' },
+});
+
+// ---- scenes
+
+interface IScene {
+  items: FeedItem[] | null;
+  failed?: boolean;
+  hasOlder?: boolean;
+  density?: FeedDensity;
+  offline?: boolean;
+  machine?: string;
+  question?: Question | null;
+  gates?: Permission[];
+  queue?: QueueRow[];
+  paused?: QueuePause | null;
+  waitingLimit?: boolean;
+  notice?: DockNotice | null;
+  mode?: ComposerMode;
+  draft?: string;
+  attachments?: ComposerAttachment[];
+  recording?: Recording | null;
+  /** Answers to the question and the gates fail. */
+  answerFails?: boolean;
+  /** Changes over time: the scene's own script, run once it is on screen. */
+  script?: (set: (patch: Partial<IScene>) => void, now: Ms) => () => void;
+}
+
+const machineNotice: DockNotice = { kind: 'machine', machine: 'runner-2', onStop: () => later() };
+const limitNotice = (now: Ms, waiting: boolean): DockNotice => ({
+  kind: 'limit',
+  provider: 'claude',
+  until: now + 74 * MIN,
+  waiting,
+  switchTo: 'Sonnet 5.5',
+  onSwitch: () => later(),
+  onUseKey: () => later(),
+  onWait: () => {},
+});
+
+const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
+  normal: { title: 'Обычное', build: (now) => ({ items: history(now), hasOlder: true }) },
+  full: { title: 'Полный вид', build: (now) => ({ items: history(now), density: 'full' }) },
+  loading: { title: 'Загрузка', build: () => ({ items: null }) },
+  'load-failed': { title: 'Не загрузилась', build: () => ({ items: null, failed: true }) },
+  live: {
+    title: 'Агент работает',
+    build: (now) => ({
+      items: [...history(now), liveTurn(now)],
+      mode: 'working',
+      queue: [queued('И проверь свёртку на чате из 300 сообщений'), queued('Потом обнови README')],
+    }),
+  },
+  questions: {
+    title: 'Вопросы',
+    build: (now) => ({
+      items: [...history(now), liveTurn(now, { now: null })],
+      question: QUESTION(now),
+      mode: 'answer',
+    }),
+  },
+  permission: {
+    title: 'Разрешение и план',
+    build: (now) => {
+      const turn = liveTurn(now, { now: null });
+      turn.steps = [
+        ...(turn.steps ?? []),
+        { id: 'g1', turnId: null, at: now, rev: 1, t: 'gate', permissionId: 'p1' },
+        { id: 'g2', turnId: null, at: now, rev: 1, t: 'gate', permissionId: 'p2' },
+      ];
+      return {
+        items: [...history(now).slice(0, 1), turn],
+        gates: [PERMISSION(now), PLAN(now)],
+        mode: 'working',
+      };
+    },
+  },
+  sending: {
+    title: 'Отправка',
+    build: (now) => ({
+      items: [
+        ...history(now),
+        outgoing('Отправляется только что', { k: 'submitting' }, now),
+        outgoing('Отправляется дольше обычного', { k: 'typing' }, now - 5000),
+        outgoing('Не подтвердилось за 15 секунд', { k: 'in-input' }, now - 20_000),
+        outgoing(
+          'Не отправилось: машина отказала',
+          { k: 'failed', code: 'refused', retryable: true, at: now },
+          now - MIN,
+        ),
+      ],
+    }),
+  },
+  offline: {
+    title: 'Нет связи',
+    build: (now) => ({
+      items: [...history(now), outgoing('Уйдёт, когда вернётся связь', { k: 'submitting' }, now)],
+      offline: true,
+    }),
+  },
+  composer: {
+    title: 'Поле: вложения',
+    build: (now) => ({
+      items: history(now),
+      draft: 'Посмотри скриншот и лог',
+      attachments: [
+        { id: 'a1', name: 'скриншот-оплаты.png', kind: 'image', status: 'ready', error: null },
+        { id: 'a2', name: 'лог-оплаты.txt', kind: 'file', status: 'uploading', error: null },
+        { id: 'a3', name: 'запись-экрана.mov', kind: 'file', status: 'error', error: 'больше 50 МБ' },
+      ],
+    }),
+  },
+  recording: {
+    title: 'Запись голоса',
+    build: (now) => ({ items: history(now), recording: { startedAt: now - 7000, busy: false } }),
+  },
+  // The eight states of the design's «chat state» tweak.
+  'agent-crashed': {
+    title: 'Агент упал',
+    build: (now) => ({
+      items: [
+        ...history(now),
+        turnOf({
+          prompt: 'Свёртку хода — как в Codex',
+          at: now - 4 * MIN,
+          minutes: 3,
+          steps: [
+            tool('Read', 'web/app/next/features/chat/turn.tsx', now),
+            tool('Bash', 'npx vitest run', now, false),
+          ],
+          status: 'failed',
+          failure: {
+            code: 'agent-exited',
+            detail: 'Claude Code упал: на машине кончилась память',
+            retryAt: null,
+          },
+        }),
+      ],
+    }),
+  },
+  stopped: {
+    title: 'Остановлено вами',
+    build: (now) => ({
+      items: [
+        ...history(now),
+        turnOf({
+          prompt: 'Свёртку хода — как в Codex',
+          at: now - 4 * MIN,
+          minutes: 3,
+          steps: [
+            tool('Read', 'web/app/next/features/chat/turn.tsx', now),
+            tool('Edit', 'web/app/next/features/chat/turn.tsx', now),
+          ],
+          status: 'interrupted',
+          endNote: 'вопрос снят',
+        }),
+      ],
+      queue: [queued('И проверь свёртку на чате из 300 сообщений'), queued('Потом обнови README')],
+      paused: { reason: 'user', at: now },
+    }),
+  },
+  'machine-silent': {
+    title: 'Машина не отвечает',
+    build: (now) => ({
+      items: [...history(now), liveTurn(now, { wait: 'machine' })],
+      notice: machineNotice,
+      mode: 'working',
+    }),
+  },
+  'answer-failed': {
+    title: 'Ответ не прошёл',
+    build: (now) => ({
+      items: [...history(now), liveTurn(now, { now: null })],
+      question: QUESTION(now),
+      mode: 'answer',
+      answerFails: true,
+    }),
+  },
+  'answered-elsewhere': {
+    title: 'Ответ с другого устройства',
+    build: (now) => ({
+      items: [...history(now), liveTurn(now, { now: null })],
+      question: QUESTION(now),
+      mode: 'answer',
+      draft: 'Сначала телефон, а таблицу для организаторов — потом',
+      script: (set) => {
+        const timer = setTimeout(() => {
+          const answered: Question = {
+            ...QUESTION(now),
+            state: { k: 'answered', at: Date.now(), byDevice: 'MacBook' },
+          };
+          const turn = liveTurn(now, { now: null });
+          turn.steps = [
+            ...(turn.steps ?? []),
+            {
+              id: 'ans1',
+              turnId: null,
+              at: Date.now(),
+              rev: 1,
+              t: 'answers',
+              questionId: 'q1',
+              pairs: [
+                { q: 'Раскладка', a: 'По шагам' },
+                { q: 'Устройство', a: 'Сначала телефон' },
+                { q: 'Отказ', a: 'Причину от организатора' },
+              ],
+            },
+          ];
+          set({ question: answered, items: [...history(now), turn], mode: 'working' });
+        }, 1500);
+        return () => clearTimeout(timer);
+      },
+    }),
+  },
+  limit: {
+    title: 'Лимит исчерпан',
+    build: (now) => ({
+      items: [
+        ...history(now),
+        turnOf({
+          prompt: 'Собери сверку ещё и за сентябрь',
+          at: now - 2 * MIN,
+          minutes: 1,
+          steps: [tool('Read', 'reports/august.csv', now)],
+          status: 'failed',
+          failure: { code: 'rate-limit', detail: null, retryAt: now + 74 * MIN },
+        }),
+      ],
+      notice: limitNotice(now, false),
+      queue: [queued('И добавь разбивку по банкам')],
+      waitingLimit: true,
+    }),
+  },
+  'after-reload': {
+    title: 'После перезагрузки',
+    build: (now) => {
+      const items = history(now).map((item) => (item.kind === 'turn' ? { ...item, steps: null } : item));
+      return {
+        items: [
+          ...items,
+          outgoing(
+            'Собери сверку ещё и за сентябрь',
+            { k: 'failed', code: 'unconfirmed', retryable: true, at: now },
+            now - 10 * MIN,
+          ),
+        ],
+        draft: 'И добавь разбивку по банкам',
+        hasOlder: true,
+      };
+    },
+  },
+  'queue-failed': {
+    title: 'Очередь не ушла',
+    build: (now) => ({
+      items: [...history(now), liveTurn(now)],
+      mode: 'working',
+      queue: [queued('Прогони ещё e2e на телефоне'), queued('И обнови скриншоты в MR')],
+      script: (set) => {
+        const first = setTimeout(() => {
+          set({
+            items: [
+              ...history(now),
+              liveTurn(now, { status: 'done', minutes: 4, answer: 'Свёртка работает и на 300 ходах.' }),
+            ],
+            mode: 'idle',
+            queue: [
+              queued('Прогони ещё e2e на телефоне', { k: 'submitting' }),
+              queued('И обнови скриншоты в MR'),
+            ],
+          });
+        }, 900);
+        const second = setTimeout(() => {
+          set({
+            queue: [
+              queued('Прогони ещё e2e на телефоне', {
+                k: 'failed',
+                code: 'launch-failed',
+                retryable: true,
+                at: Date.now(),
+              }),
+              queued('И обнови скриншоты в MR'),
+            ],
+            paused: { reason: 'launch-failed', at: Date.now() },
+          });
+        }, 2000);
+        return () => {
+          clearTimeout(first);
+          clearTimeout(second);
+        };
+      },
+    }),
+  },
+  long: {
+    title: 'Лента на 5000 ходов',
+    build: (now) => ({
+      items: Array.from({ length: 5000 }, (_, index) =>
+        turnOf({
+          prompt: `Сообщение ${index + 1}: проверь шаг ${index + 1} сверки`,
+          at: now - (5000 - index) * MIN,
+          minutes: 1 + (index % 4),
+          steps: null,
+          answer:
+            index % 3 === 0
+              ? `Готово, шаг ${index + 1} сходится с TCK-${3000 + (index % 90)}.`
+              : `Шаг ${index + 1} проверен.`,
+        }),
+      ),
+      hasOlder: true,
+    }),
+  },
+};
+
+// ---- the scene on screen
+
+const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
+  const [startedAt] = useState(() => Date.now());
+  const [scene, setScene] = useState<IScene>(() => build(startedAt));
+  const [draft, setDraft] = useState(scene.draft ?? '');
+  const [decided, setDecided] = useState<Record<string, PermissionScope>>({});
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const script = useRef(scene.script);
+
+  useEffect(() => {
+    const run = script.current;
+    if (!run) return;
+    return run((patch) => setScene((current) => ({ ...current, ...patch })), startedAt);
+  }, [startedAt]);
+
+  const fails = scene.answerFails === true;
+  const dropQueued = (clientId: string) =>
+    later().then(() =>
+      setScene((current) => ({
+        ...current,
+        queue: (current.queue ?? []).filter((row) => row.clientId !== clientId),
+      })),
+    );
+
+  const gates = scene.gates ?? [];
+  const renderGate = (permissionId: string): ReactNode => {
+    const permission = gates.find((gate) => gate.id === permissionId);
+    if (!permission) return null;
+    return (
+      <GateCard
+        permission={permission}
+        device={DEVICE}
+        decided={decided[permissionId] ?? null}
+        onDecide={(id, optionId) =>
+          later(!fails).then(() => {
+            const scope = permission.options.find((option) => option.id === optionId)?.scope ?? 'once';
+            setDecided((current) => ({ ...current, [id]: scope }));
+            setScene((current) => ({
+              ...current,
+              gates: (current.gates ?? []).map((gate) =>
+                gate.id === id
+                  ? { ...gate, state: { k: 'answered', at: Date.now(), byDevice: DEVICE } }
+                  : gate,
+              ),
+            }));
+          })
+        }
+      />
+    );
+  };
+
+  const working = (scene.mode ?? 'idle') === 'working';
+  const dock = (
+    <>
+      <QuestionCard
+        question={scene.question ?? null}
+        device={DEVICE}
+        ownAnswer={draft}
+        onAnswer={() =>
+          later(!fails).then(() =>
+            setScene((current) => ({
+              ...current,
+              question: current.question
+                ? { ...current.question, state: { k: 'answered', at: Date.now(), byDevice: DEVICE } }
+                : null,
+            })),
+          )
+        }
+      />
+      <DockBar notice={scene.notice ?? null} />
+      <Queue
+        rows={scene.queue ?? []}
+        paused={scene.paused ?? null}
+        waitingLimit={scene.waitingLimit ?? false}
+        working={working}
+        onSendNow={dropQueued}
+        onRemove={dropQueued}
+        onResume={() => later().then(() => setScene((current) => ({ ...current, paused: null })))}
+        onRetry={dropQueued}
+      />
+      <Composer
+        value={draft}
+        onChange={setDraft}
+        onSubmit={() => setDraft('')}
+        mode={scene.mode ?? 'idle'}
+        onStop={() => later()}
+        picker={{
+          value: { provider: 'claude', model: 'opus', effort: 'high' },
+          agents: [
+            {
+              provider: 'claude',
+              name: 'Claude Code',
+              short: 'Claude',
+              canSwitch: true,
+              available: true,
+              status: 'ready',
+              models: [
+                {
+                  id: 'opus',
+                  label: 'Opus',
+                  hint: 'Самая сильная',
+                  efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+                  defaultEffort: 'high',
+                },
+              ],
+            },
+          ],
+          locked: true,
+          onChange: () => {},
+        }}
+        attachments={scene.attachments ?? []}
+        onAttach={() => {}}
+        onRemoveAttachment={(id) =>
+          setScene((current) => ({
+            ...current,
+            attachments: (current.attachments ?? []).filter((file) => file.id !== id),
+          }))
+        }
+        contexts={[
+          { id: 'project', label: 'Проект', icon: 'folder' },
+          { id: 'task', label: 'Задача', icon: 'list-checks' },
+        ]}
+        onContext={() => {}}
+        recording={scene.recording ?? null}
+        onMic={() =>
+          setScene((current) => ({ ...current, recording: { startedAt: Date.now(), busy: false } }))
+        }
+        onCancelRecording={() => setScene((current) => ({ ...current, recording: null }))}
+        onFinishRecording={() => setScene((current) => ({ ...current, recording: null }))}
+        maxText={20_000}
+      />
+    </>
+  );
+
+  return (
+    <Feed
+      items={scene.items}
+      failed={scene.failed}
+      onRetryLoad={() => setScene((current) => ({ ...current, failed: false }))}
+      hasOlder={scene.hasOlder ?? false}
+      loadingOlder={loadingOlder}
+      onLoadOlder={() => {
+        setLoadingOlder(true);
+        setTimeout(() => {
+          setLoadingOlder(false);
+          setScene((current) => ({
+            ...current,
+            hasOlder: false,
+            items: current.items && [...history(startedAt - 300 * MIN), ...current.items],
+          }));
+        }, ANSWER_MS);
+      }}
+      density={scene.density ?? 'compact'}
+      offline={scene.offline ?? false}
+      enterAfter={startedAt}
+      machineName={scene.machine ?? 'runner-2'}
+      refs={REFS}
+      onOpenRef={() => {}}
+      onOpenFile={() => {}}
+      onLoadSteps={(turnId) =>
+        new Promise<boolean>((done) =>
+          setTimeout(() => {
+            setScene((current) => ({
+              ...current,
+              items:
+                current.items?.map((item) =>
+                  item.kind === 'turn' && item.key === turnId
+                    ? { ...item, steps: workSteps(item.turn.startedAt) }
+                    : item,
+                ) ?? null,
+            }));
+            done(true);
+          }, ANSWER_MS),
+        )
+      }
+      onContinueTurn={() => later()}
+      onRetryTurn={() => later()}
+      onRetryMessage={() => later(false)}
+      onDeleteMessage={(clientId) =>
+        later().then(() =>
+          setScene((current) => ({
+            ...current,
+            items: current.items?.filter((item) => item.key !== clientId) ?? null,
+          })),
+        )
+      }
+      renderGate={renderGate}
+      dock={dock}
+    />
+  );
+};
+
+// ---- the page
+
+type TTheme = 'light' | 'dark';
+type TLang = 'en' | 'ru';
+
+const ChatGallery = () => {
+  const router = useRouter();
+  const { query } = router;
+  const portalRef = useRef<HTMLDivElement>(null);
+  const sceneId = typeof query.scene === 'string' && query.scene in SCENES ? query.scene : 'normal';
+  const theme: TTheme = query.theme === 'dark' ? 'dark' : 'light';
+  const lang: TLang = query.lang === 'en' ? 'en' : 'ru';
+  const chrome = query.chrome !== '0';
+
+  // The language is read when a text is drawn: it is pinned before the scene renders, and the scene remounts on a change.
+  pinLocale(lang);
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = theme;
+    root.classList.toggle('dark', theme === 'dark');
+    root.style.colorScheme = theme;
+  }, [theme]);
+
+  const go = (patch: Record<string, string>) => {
+    const params = new URLSearchParams(window.location.search);
+    Object.entries(patch).forEach(([key, value]) => params.set(key, value));
+    void router.replace(`${window.location.pathname}?${params.toString()}`);
+  };
+
+  const scenes = useMemo(() => Object.entries(SCENES), []);
+
+  return (
+    <PortalContext value={portalRef}>
+      <div className="hx-root hx-gallery" data-chrome={chrome || undefined}>
+        {chrome && (
+          <nav className="hx-gallery__bar">
+            <div className="hx-gallery__scenes">
+              {scenes.map(([id, scene]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className="hx-gallery__scene"
+                  aria-pressed={id === sceneId}
+                  onClick={() => go({ scene: id })}
+                >
+                  {scene.title}
+                </button>
+              ))}
+            </div>
+            <Segmented
+              label="Theme"
+              value={theme}
+              options={[
+                { value: 'light', label: 'Light' },
+                { value: 'dark', label: 'Dark' },
+              ]}
+              onChange={(value) => go({ theme: value })}
+            />
+            <Segmented
+              label="Language"
+              value={lang}
+              options={[
+                { value: 'ru', label: 'RU' },
+                { value: 'en', label: 'EN' },
+              ]}
+              onChange={(value) => go({ lang: value })}
+            />
+          </nav>
+        )}
+        <main className="hx-main hx-gallery__frame">
+          <SceneView key={`${sceneId}-${lang}`} build={SCENES[sceneId].build} />
+        </main>
+        <ToastHost />
+        <div ref={portalRef} className="hx-portal" />
+      </div>
+    </PortalContext>
+  );
+};
+
+export default ChatGallery;

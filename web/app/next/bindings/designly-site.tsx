@@ -1,0 +1,200 @@
+// An open design over the machine: the project from the library, its boards as the pages, tabs with their own
+// history, and the page on screen opened in a preview slot — every load asks the runtime for a fresh entry, so the
+// slot's own login never stands between the person and the board.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import SiteView, { type ISitePage, type ISiteTab } from '@/next/features/designly/site-view';
+import { boardHref, fetchLibrary, type IDesign } from '@/next/features/designly/api';
+import { openPreview } from '@/next/core/net/preview';
+import { useSiteStage } from '@/next/bindings/site-stage';
+import type { MachineId } from '@/next/protocol/v2';
+import { toast } from '@/next/ui/toast';
+import { t } from '@/next/i18n';
+
+/** The slot the open design's page lives in; «open outside» takes the next one so the two do not fight. */
+const PAGE_SLOT = 1;
+const OUTSIDE_SLOT = 2;
+
+interface IProject {
+  design: IDesign;
+  port: number;
+  /** Where the project's conversations work (the runtime lists the ones in it as the design's). */
+  dir: string;
+}
+
+const pagesOf = (design: IDesign): ISitePage[] =>
+  design.boards.map((b) => ({ path: b.path, name: b.title || b.path }));
+
+let tabSeq = 0;
+const newTab = (path: string): ISiteTab => ({ id: `t${++tabSeq}`, hist: [path], hi: 0 });
+
+export interface IDesignlySiteProps {
+  machine: MachineId;
+  id: string;
+  maxed: boolean;
+  onToggleMax: () => void;
+  onOpenDrawer: () => void;
+  /** The project is not in the library (deleted, wrong address). */
+  onMissing: () => void;
+}
+
+const DesignlySite = ({ machine, id, maxed, onToggleMax, onOpenDrawer, onMissing }: IDesignlySiteProps) => {
+  const [project, setProject] = useState<IProject | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [tabs, setTabs] = useState<ISiteTab[]>([]);
+  const [tab, setTab] = useState('');
+  /** The slot's answer for the page it was asked for; a stale one (another page, a reload) does not count. */
+  const [slot, setSlot] = useState<{ key: string; src: string | null; error: string | null } | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [attempt, setAttempt] = useState(0);
+  const seeded = useRef(false);
+
+  useEffect(() => {
+    const abort = new AbortController();
+    fetchLibrary(machine, abort.signal).then(
+      (library) => {
+        const design = library.designs.find((d) => d.id === id);
+        if (!design) {
+          onMissing();
+          return;
+        }
+        setProject({ design, port: library.port, dir: `${library.root.replace(/\/+$/, '')}/${design.id}` });
+        const board = design.boards[0];
+        if (!seeded.current && board) {
+          seeded.current = true;
+          const first = newTab(board.path);
+          setTabs([first]);
+          setTab(first.id);
+        }
+      },
+      (failure: Error) => {
+        if (!abort.signal.aborted) setLoadError(failure.message);
+      },
+    );
+    return () => abort.abort();
+    // onMissing is the shell's; a new one each render must not load the library again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [machine, id, attempt]);
+
+  const shownTab = tabs.find((x) => x.id === tab) ?? tabs[0];
+  const shownPath = shownTab?.hist[shownTab.hi] ?? '';
+  const stage = useSiteStage({
+    machine,
+    dir: project?.dir ?? null,
+    title: project?.design.title ?? '',
+    pageUrl: boardHref(id, shownPath),
+    port: project?.port ?? null,
+    onOpenDrawer,
+  });
+
+  const current = tabs.find((x) => x.id === tab) ?? tabs[0];
+  const path = current?.hist[current.hi] ?? null;
+  const port = project?.port ?? null;
+
+  const slotKey = `${port}|${path}|${reloadKey}`;
+  const src = slot?.key === slotKey ? slot.src : null;
+  const slotError = slot?.key === slotKey ? slot.error : null;
+
+  useEffect(() => {
+    if (port === null || path === null) return;
+    let live = true;
+    const key = `${port}|${path}|${reloadKey}`;
+    openPreview(machine, { kind: 'port', port }, PAGE_SLOT, boardHref(id, path)).then(
+      (opened) => live && setSlot({ key, src: opened.enterUrl, error: null }),
+      (failure: Error) => live && setSlot({ key, src: null, error: failure.message }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [machine, port, id, path, reloadKey]);
+
+  const updateTab = useCallback(
+    (change: (x: ISiteTab) => ISiteTab) =>
+      setTabs((list) => list.map((x) => (x.id === (current?.id ?? '') ? change(x) : x))),
+    [current?.id],
+  );
+
+  if (loadError !== null && project === null) {
+    return (
+      <SiteView
+        title=""
+        pages={[]}
+        tabs={[]}
+        tab=""
+        src={null}
+        error={loadError}
+        reloadKey={0}
+        onPickTab={() => undefined}
+        onCloseTab={() => undefined}
+        onNewTab={() => undefined}
+        onNavigate={() => undefined}
+        onHistory={() => undefined}
+        onReload={() => undefined}
+        onOpenOutside={() => undefined}
+        onCopyLink={() => undefined}
+        onRetry={() => {
+          setLoadError(null);
+          setAttempt((n) => n + 1);
+        }}
+        onOpenDrawer={onOpenDrawer}
+        onToggleMax={onToggleMax}
+        maxed={maxed}
+      />
+    );
+  }
+
+  return (
+    <SiteView
+      title={project?.design.title ?? ''}
+      pages={project ? pagesOf(project.design) : []}
+      tabs={tabs}
+      tab={current?.id ?? ''}
+      src={src}
+      error={slotError}
+      reloadKey={reloadKey}
+      onPickTab={setTab}
+      onCloseTab={(closing) => {
+        const at = tabs.findIndex((x) => x.id === closing);
+        const next = tabs.filter((x) => x.id !== closing);
+        setTabs(next);
+        if (closing === current?.id && next.length > 0) setTab(next[Math.max(0, at - 1)].id);
+      }}
+      onNewTab={(page) => {
+        const added = newTab(page);
+        setTabs((list) => [...list, added]);
+        setTab(added.id);
+      }}
+      onNavigate={(page) =>
+        updateTab((x) =>
+          x.hist[x.hi] === page ? x : { ...x, hist: [...x.hist.slice(0, x.hi + 1), page], hi: x.hi + 1 },
+        )
+      }
+      onHistory={(step) =>
+        updateTab((x) => ({ ...x, hi: Math.max(0, Math.min(x.hist.length - 1, x.hi + step)) }))
+      }
+      onReload={() => setReloadKey((n) => n + 1)}
+      onOpenOutside={() => {
+        if (port === null || path === null) return;
+        openPreview(machine, { kind: 'port', port }, OUTSIDE_SLOT, boardHref(id, path)).then(
+          (slot) => window.open(slot.enterUrl, '_blank', 'noopener'),
+          (failure: Error) =>
+            toast(t('next.site.openFailed'), { tone: 'error', description: failure.message }),
+        );
+      }}
+      onCopyLink={() => {
+        navigator.clipboard
+          ?.writeText(window.location.href)
+          .then(() => toast(t('next.site.linkCopied')))
+          .catch((failure: Error) =>
+            toast(t('next.site.copyFailed'), { tone: 'error', description: failure.message }),
+          );
+      }}
+      onRetry={() => setReloadKey((n) => n + 1)}
+      onOpenDrawer={onOpenDrawer}
+      onToggleMax={onToggleMax}
+      maxed={maxed}
+      stage={stage}
+    />
+  );
+};
+
+export default DesignlySite;

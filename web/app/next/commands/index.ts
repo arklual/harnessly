@@ -1,0 +1,141 @@
+// The commands of the new interface (spec §3). Each returns an OpHandle at once: opsStore has the op pending in the
+// same frame, and useOp(handle.opId) follows it to done or failed{retryable}. Nothing here changes a store
+// optimistically: what the person sees change comes from the socket.
+
+import { pageClock } from '@/next/core/clock';
+import { uuidv7 } from '@/next/core/ids';
+import { hub } from '@/next/core/realtime/hub';
+import { newView, settleSubmit } from '@/next/commands/messages';
+import { runCommand, type Body, type OpHandle } from '@/next/commands/run';
+import { machinesStore } from '@/next/stores/machines';
+import { putLocal, setConversationOf } from '@/next/stores/messages';
+import type { AttachmentRef, ConvId, Effort, MachineId, Model, Ms, Provider } from '@/next/protocol/v2';
+
+export { retryCommand, runCommand, type OpHandle } from '@/next/commands/run';
+export {
+  cancelMessage,
+  flushOutbox,
+  promoteMessage,
+  retryMessage,
+  sendMessage,
+  startOutbox,
+  type Outgoing,
+} from '@/next/commands/messages';
+export { uploadFile, type UploadOutcome } from '@/next/commands/uploads';
+export { loadEntries, loadOlderTurns, loadOutput } from '@/next/commands/pages';
+
+/** Per item the chosen options, or the person's own text with choices [] — never both. */
+export type Answers = { i: number; choices: number[]; text?: string }[];
+
+export const answerQuestion = (
+  m: MachineId,
+  conversationId: ConvId,
+  questionId: string,
+  answers: Answers,
+): OpHandle => runCommand(m, 'answer', { conversationId, questionId, answers });
+
+/** «Обсудить в чате»: the question closes, the agent waits for words. */
+export const chatAboutQuestion = (m: MachineId, conversationId: ConvId, questionId: string): OpHandle =>
+  runCommand(m, 'answer', { conversationId, questionId, chatAbout: true });
+
+export const decidePermission = (
+  m: MachineId,
+  conversationId: ConvId,
+  permissionId: string,
+  optionId: string,
+) => runCommand(m, 'decide', { conversationId, permissionId, optionId });
+
+/** Stop: one Escape; the queue pauses unless pauseQueue is false. */
+export const interrupt = (m: MachineId, conversationId: ConvId, pauseQueue = true) =>
+  runCommand(m, 'interrupt', { conversationId, pauseQueue });
+
+export const resumeQueue = (m: MachineId, conversationId: ConvId) =>
+  runCommand(m, 'queue.resume', { conversationId });
+
+export const markSeen = (m: MachineId, conversationId: ConvId | 'all', upTo: Ms) =>
+  runCommand(m, 'seen', { conversationId, upTo });
+
+export const renameConversation = (m: MachineId, id: ConvId, title: string) =>
+  runCommand(m, 'conversation.rename', { id, title });
+export const pinConversation = (m: MachineId, id: ConvId, pinned: boolean) =>
+  runCommand(m, 'conversation.pin', { id, pinned });
+export const moveConversation = (m: MachineId, id: ConvId, projectId: string | null) =>
+  runCommand(m, 'conversation.move', { id, projectId });
+export const deleteConversation = (m: MachineId, id: ConvId, force = false) =>
+  runCommand(m, 'conversation.delete', force ? { id, force } : { id });
+export const restoreConversation = (m: MachineId, id: ConvId) =>
+  runCommand(m, 'conversation.restore', { id });
+export const resumeConversation = (m: MachineId, id: ConvId) => runCommand(m, 'conversation.resume', { id });
+export const setModel = (m: MachineId, id: ConvId, model: string, effort: Effort | null) =>
+  runCommand(m, 'model', { id, model, effort });
+export const stopBackground = (m: MachineId, conversationId: ConvId, taskId: string) =>
+  runCommand(m, 'bg.stop', { conversationId, taskId });
+export const createProject = (m: MachineId, path: string, name?: string) =>
+  runCommand(m, 'project.create', name ? { path, name } : { path });
+
+/** A session a terminal agent kept on the machine, opened as a new conversation; resolves with its id. */
+export function resumeSession(
+  m: MachineId,
+  session: { provider: Provider; sessionId: string; cwd: string },
+): OpHandle & { conversation: Promise<ConvId | null> } {
+  const handle = runCommand(m, 'conversation.resume', session);
+  const conversation = handle.done.then((st) => {
+    if (st.k !== 'done' || !st.result.id) return null;
+    const id = st.result.id as ConvId;
+    const epoch = machinesStore.get(m)?.epoch;
+    if (epoch) {
+      const release = hub.openNewConversation(m, id, epoch);
+      pageClock().setTimeout(release, HOLD_NEW_MS);
+    }
+    return id;
+  });
+  return { ...handle, conversation };
+}
+
+export interface NewConversation {
+  where: { projectId: string } | { cwd: string };
+  provider: Provider;
+  model: Model | null;
+  first?: { text: string; attachments?: AttachmentRef[] };
+}
+
+/** How long the create flow itself holds the new chat's channel, for the page to open it in the meantime. */
+export const HOLD_NEW_MS = 60000;
+
+/** conversation.create, with the first message submitting at once. The new chat's channel is subscribed from its
+ *  first event (afterSeq 0), so the first message's queued{launching} and what follows are not lost. */
+export function createConversation(
+  m: MachineId,
+  req: NewConversation,
+): OpHandle & { firstClientId: string | null; conversation: Promise<ConvId | null> } {
+  const firstClientId = req.first ? uuidv7() : null;
+  if (req.first && firstClientId) putLocal(newView(m, firstClientId, null, req.first));
+  const body: Body<'conversation.create'> = {
+    ...req.where,
+    provider: req.provider,
+    model: req.model,
+    ...(req.first && firstClientId
+      ? {
+          first: {
+            clientId: firstClientId,
+            text: req.first.text,
+            attachmentIds: (req.first.attachments ?? []).map((a) => a.id),
+          },
+        }
+      : {}),
+  };
+  const handle = runCommand(m, 'conversation.create', body);
+  const conversation = handle.done.then((st) => {
+    if (firstClientId) settleSubmit(firstClientId, st);
+    if (st.k !== 'done' || !st.result.id) return null;
+    const id = st.result.id as ConvId;
+    if (firstClientId) setConversationOf(firstClientId, id);
+    const epoch = machinesStore.get(m)?.epoch;
+    if (epoch) {
+      const release = hub.openNewConversation(m, id, epoch);
+      pageClock().setTimeout(release, HOLD_NEW_MS);
+    }
+    return id;
+  });
+  return { ...handle, firstClientId, conversation };
+}

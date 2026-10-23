@@ -10,6 +10,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/jscompat"
 	"github.com/ly-solutions/harnessly/internal/screen"
 	"github.com/ly-solutions/harnessly/internal/tmux"
+	"github.com/ly-solutions/harnessly/internal/typist"
 )
 
 const (
@@ -446,6 +447,24 @@ const (
 	PumpInFlight PumpOutcome = "in-flight"
 )
 
+// hold takes the pane's lock — the one v2's typist takes before it types into the same box — and returns what lets it
+// go. Every Legacy writer of an agent's pane holds it for the whole of what it does there: a paste, a wait and its
+// Enter must not be cut by another writer's keys. A session of "" has no pane: nothing is held.
+func hold(session string) func() {
+	if session == "" {
+		return func() {}
+	}
+	return typist.Lock(session)
+}
+
+// holdTab is hold for the pane of a tab.
+func (s *Service) holdTab(tabID string) func() {
+	if tab, ok := s.cfg.Tabs.Tab(tabID); ok {
+		return hold(tab.Session)
+	}
+	return func() {}
+}
+
 // Pump sends the head of the tab's queue when ready: under the tab's single flight the head leaves the queue before it
 // is typed and comes back to the head unless it went in, so it is never lost or sent twice. One message per call; the
 // head is the first message still waiting, failed ones are passed over.
@@ -466,7 +485,9 @@ func (s *Service) Pump(tabID string, ready bool, d DeliveryDriver) PumpOutcome {
 			if !ok {
 				return
 			}
+			unlock := s.holdTab(tabID)
 			res := Deliver(item, d, s.reg, false, tabID)
+			unlock()
 			if res != OutcomeSent {
 				s.queue.Restore(tabID, item)
 			}
@@ -525,6 +546,8 @@ func (s *Service) Steer(tabID, id string) SteerResult {
 			return
 		}
 		steeredAt := s.clock.Now()
+		unlock := hold(tab.Session)
+		defer unlock()
 		out := Deliver(item, s.deliveryDriver(tab), s.reg, true, tabID)
 		if out == OutcomeSent {
 			s.info("steered prompt sent", "tabId", tabID, "enterMs", s.clock.Now().Sub(steeredAt).Milliseconds())
@@ -572,7 +595,9 @@ func (s *Service) SendNow(tabID, text string) (SendNowResult, bool) {
 			res = SendNowResult{OK: true, Outcome: "delivered"}
 			return
 		}
+		unlock := hold(tab.Session)
 		res = SendQueuedNow(text, s.sendNowDriver(tabID, tab.Session), s.clock, 0)
+		unlock()
 		if !(res.OK && res.Outcome == "sent") {
 			s.reg.Release(id)
 		}
@@ -616,6 +641,7 @@ func (s *Service) TypePrompt(tabID, text string, submit bool, messageID string, 
 	if !s.reg.Claim(messageID, RoutePromptText, tabID, text) {
 		return ViaDuplicate, nil
 	}
+	defer hold(tab.Session)()
 	if codex {
 		sent := SubmitCodex(text, false, s.codexDriver(tab.Session), s.clock)
 		steps.Mark("enter")
@@ -641,6 +667,7 @@ func (s *Service) TypePrompt(tabID, text string, submit bool, messageID string, 
 
 // SubmitText types a text into a Claude pane the composer's way (its editor, or a paste) and submits it.
 func (s *Service) SubmitText(session, text string) error {
+	defer hold(session)()
 	_, err := s.editor.submitPromptText(session, text, nil)
 	return err
 }
@@ -652,7 +679,10 @@ func (s *Service) Interrupt(tabID string) bool {
 	if !ok || tab.Session == "" {
 		return false
 	}
-	if s.cfg.Panes.SendRawKeys(tab.Session, "Escape") != nil {
+	unlock := hold(tab.Session)
+	sent := s.cfg.Panes.SendRawKeys(tab.Session, "Escape") == nil
+	unlock()
+	if !sent {
 		return false
 	}
 	s.cfg.Events.Interrupted(tabID, tab.Session)
@@ -696,7 +726,9 @@ func (s *Service) RunCommand(in RunInput) RunResult {
 			go s.cfg.Events.RecheckStuck(tab.ID)
 		}
 	}()
+	unlock := hold(in.Session)
 	r := RunCommandLine(in, commandDriver{s}, s.clock)
+	unlock()
 	body, ok := r.Body.(*RunBody)
 	if r.Status != 200 || !ok {
 		return r

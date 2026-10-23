@@ -1,0 +1,236 @@
+import { memo, useState, type KeyboardEvent } from 'react';
+import Icon from '@/next/ui/icon';
+import { t } from '@/next/i18n';
+import { PENDING, type TPending } from '@/next/ui/use-pending-list';
+import ChatMenu, { type IChatMenuProps } from '@/next/features/sidebar/chat-menu';
+import { STATUS_LOOK } from '@/next/features/sidebar/status';
+import { CHAT_STATUS, type ISidebarChat } from '@/next/features/sidebar/types';
+
+export const ROW_VARIANT = { item: 'item', kid: 'kid', pinned: 'pinned' } as const;
+export type TRowVariant = (typeof ROW_VARIANT)[keyof typeof ROW_VARIANT];
+
+const ROW_CLASS: Record<TRowVariant, string> = {
+  item: 'hx-item',
+  kid: 'hx-item hx-nav__kid',
+  pinned: 'hx-item hx-pinned',
+};
+
+/** The rename field: its own text while it is open, saved on Enter or when it loses focus, dropped on Escape. */
+const RenameField = ({
+  title,
+  saving,
+  onDone,
+}: {
+  title: string;
+  saving: boolean;
+  onDone: (title: string | null) => void;
+}) => {
+  const [value, setValue] = useState(title);
+  const commit = () => {
+    const next = value.trim();
+    onDone(next && next !== title ? next : null);
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      commit();
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      onDone(null);
+    }
+  };
+  return (
+    <input
+      className="hx-item__rename"
+      type="text"
+      autoComplete="off"
+      aria-label={t('next.chatRow.renameLabel')}
+      // The field opens on a click of «Переименовать»: focus goes to it as the menu goes away.
+      autoFocus
+      value={value}
+      disabled={saving}
+      onFocus={(event) => event.currentTarget.select()}
+      onChange={(event) => setValue(event.target.value)}
+      onKeyDown={onKeyDown}
+      onBlur={() => {
+        if (!saving) commit();
+      }}
+    />
+  );
+};
+
+/** What a row does with its chat; one stable object for the whole list, so a row redraws only when its chat does. */
+export interface IRowHandlers {
+  open: (id: string) => void;
+  renameStart: (id: string) => void;
+  renameEnd: (chat: ISidebarChat, title: string | null) => void;
+  pin: (chat: ISidebarChat) => void;
+  move: (id: string, projectId: string | null) => void;
+  remove: (id: string) => void;
+  copyLink: ((id: string) => void) | undefined;
+  terminal: ((id: string) => void) | undefined;
+}
+
+export const RENAME = { off: 'off', editing: 'editing', saving: 'saving' } as const;
+export type TRename = (typeof RENAME)[keyof typeof RENAME];
+
+/**
+ * The row's menu is mounted on demand: a list of a hundred chats does not carry a hundred menus. A mouse arms it on
+ * hover, so the click lands on the real trigger; a tap or a key presses a plain «…» that mounts the menu open.
+ */
+const MENU_MOUNT = { none: 'none', ready: 'ready', open: 'open' } as const;
+type TMenuMount = (typeof MENU_MOUNT)[keyof typeof MENU_MOUNT];
+
+export interface IChatRowProps {
+  chat: ISidebarChat;
+  variant: TRowVariant;
+  current: boolean;
+  /** An action of this row waits for the server. */
+  pending: TPending | undefined;
+  /** It came in after the list was drawn: it slides in. */
+  fresh: boolean;
+  rename: TRename;
+  projects: IChatMenuProps['projects'];
+  actions: IChatMenuProps['actions'];
+  handlers: IRowHandlers;
+  /** Its place in the sidebar's entrance: the group's delay and the index in its cascade. */
+  enter?: IRowEnter;
+}
+
+export interface IRowEnter {
+  base: string;
+  index: number;
+}
+
+/**
+ * One chat of the sidebar: the title opens it; the end cell holds the agent's status and, on hover, «…» in its
+ * place. On a touch screen a tap on the status opens the menu. A busy row dims and spins until the server answers.
+ */
+const ChatRow = ({
+  chat,
+  variant,
+  current,
+  pending,
+  fresh,
+  rename,
+  projects,
+  actions,
+  handlers,
+  enter,
+}: IChatRowProps) => {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuMount, setMenuMount] = useState<TMenuMount>(MENU_MOUNT.none);
+  const look = chat.status === CHAT_STATUS.none ? null : STATUS_LOOK[chat.status];
+  const busy = pending !== undefined;
+  const label = pending === PENDING.slow ? t('next.chatRow.slow') : look?.label;
+  const { copyLink, terminal } = handlers;
+  const showMenu = !busy && rename === RENAME.off;
+  const rowClass = enter ? `${ROW_CLASS[variant]} hx-enter` : ROW_CLASS[variant];
+
+  return (
+    <div
+      className={fresh ? `${ROW_CLASS[variant]} hx-slot-in` : rowClass}
+      data-enter={enter && !fresh ? 'up' : undefined}
+      data-eb={enter && !fresh ? enter.base : undefined}
+      data-i={enter && !fresh ? Math.min(enter.index, 24) : undefined}
+      data-status={chat.status}
+      data-busy={busy || undefined}
+      data-slow={pending === PENDING.slow || undefined}
+      data-menu={menuOpen || undefined}
+      aria-current={current ? 'page' : undefined}
+      aria-busy={busy || undefined}
+      onPointerEnter={(event) => {
+        if (event.pointerType === 'mouse' && menuMount === MENU_MOUNT.none) setMenuMount(MENU_MOUNT.ready);
+      }}
+    >
+      {variant === ROW_VARIANT.pinned && (
+        <span className="hx-mono" aria-hidden="true">
+          {chat.title.slice(0, 1).toUpperCase()}
+        </span>
+      )}
+      {rename === RENAME.off ? (
+        <button
+          type="button"
+          className="hx-item__open"
+          title={chat.title}
+          onClick={() => handlers.open(chat.id)}
+        >
+          <span className="hx-item__title">{chat.title}</span>
+        </button>
+      ) : (
+        <RenameField
+          title={chat.title}
+          saving={rename === RENAME.saving}
+          onDone={(title) => handlers.renameEnd(chat, title)}
+        />
+      )}
+      <span className="hx-item__end">
+        {busy && (
+          <i
+            className="hx-icon hx-chat-status"
+            data-i="loader-circle"
+            data-size="sm"
+            data-status="busy"
+            role="img"
+            aria-label={label ?? t('next.chatRow.busy')}
+            title={label ?? t('next.chatRow.busy')}
+          />
+        )}
+        {!busy && look && (
+          <i
+            className="hx-icon hx-chat-status"
+            data-i={look.icon}
+            data-size="sm"
+            data-status={chat.status}
+            role="img"
+            aria-label={look.label}
+            title={look.label}
+          />
+        )}
+        {showMenu && menuMount === MENU_MOUNT.none && (
+          <button
+            type="button"
+            className="hx-item__more hx-item__menu"
+            aria-label={t('next.rowMenu.label')}
+            aria-haspopup="menu"
+            onClick={() => {
+              setMenuMount(MENU_MOUNT.open);
+              setMenuOpen(true);
+            }}
+          >
+            <Icon name="ellipsis" size="sm" />
+          </button>
+        )}
+        {showMenu && menuMount !== MENU_MOUNT.none && (
+          <ChatMenu
+            defaultOpen={menuMount === MENU_MOUNT.open}
+            title={chat.title}
+            pinned={chat.pinned}
+            projectId={chat.projectId}
+            projects={projects}
+            actions={actions}
+            onStartRename={() => handlers.renameStart(chat.id)}
+            onPin={() => handlers.pin(chat)}
+            onMove={(projectId) => handlers.move(chat.id, projectId)}
+            onDelete={() => handlers.remove(chat.id)}
+            onCopyLink={copyLink ? () => copyLink(chat.id) : undefined}
+            onTerminal={terminal ? () => terminal(chat.id) : undefined}
+            onOpenChange={setMenuOpen}
+            trigger={
+              <button
+                type="button"
+                className="hx-item__more hx-item__menu"
+                aria-label={t('next.rowMenu.label')}
+              >
+                <Icon name="ellipsis" size="sm" />
+              </button>
+            }
+          />
+        )}
+      </span>
+    </div>
+  );
+};
+
+export default memo(ChatRow);

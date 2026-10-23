@@ -1,0 +1,317 @@
+// Designly's start (the design's .hx-dl): «Что нарисуем?» with the field on top, what to make under it, and the
+// library below — the machine's designs as cards with their pictures. Scrolled, the field goes up and the library's
+// row sticks. A card opens the design; a brief sent starts a project and its agent, and its card draws while it works.
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import Icon from '@/next/ui/icon';
+import DsPicker from '@/next/features/designly/ds-picker';
+import type { IDesignSystem } from '@/next/features/designly/api';
+import { plural, t } from '@/next/i18n';
+import { formatAgo } from '@/next/i18n/format';
+import '@/next/styles/designly.css';
+
+export const DESIGN_KIND = { site: 'site', slides: 'slides', ds: 'ds' } as const;
+export type TDesignKind = (typeof DESIGN_KIND)[keyof typeof DESIGN_KIND];
+
+const KIND_ICON: Record<TDesignKind, string> = {
+  [DESIGN_KIND.site]: 'app-window',
+  [DESIGN_KIND.slides]: 'presentation',
+  [DESIGN_KIND.ds]: 'palette',
+};
+const KINDS = [DESIGN_KIND.site, DESIGN_KIND.slides, DESIGN_KIND.ds] as const;
+
+export interface IDesignCard {
+  id: string;
+  title: string;
+  boards: number;
+  updatedAt: number;
+  /** The picture of its main board; null while there is none. */
+  image: string | null;
+  kind: TDesignKind;
+  pinned: boolean;
+  /** An agent is drawing it right now. */
+  drawing: boolean;
+}
+
+export interface IDesignlyHomeProps {
+  /** null while the library loads; an error string when it did not. */
+  cards: readonly IDesignCard[] | null;
+  error: string | null;
+  now: number;
+  /** The design systems a new project can take; null while they load. */
+  systems: readonly IDesignSystem[] | null;
+  /** Sending a brief: resolves once the project and its agent exist (the card is in the list then). */
+  onCreate: (brief: string, kind: TDesignKind, designSystem: string | null) => Promise<void>;
+  /** Pins or unpins a card; resolves once the machine kept it. */
+  onPin: (id: string, pinned: boolean) => Promise<void>;
+  onOpen: (id: string) => void;
+  onRetry: () => void;
+}
+
+/** The card's picture through a custom property set on the element, not an inline style attribute. */
+const CardShot = ({ image }: { image: string | null }) => {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (image) el.style.setProperty('--img', `url("${image}")`);
+    else el.style.removeProperty('--img');
+  }, [image]);
+  return <span ref={ref} className="hx-dl-card__img" />;
+};
+
+const DesignlyHome = ({
+  cards,
+  error,
+  now,
+  systems,
+  onCreate,
+  onPin,
+  onOpen,
+  onRetry,
+}: IDesignlyHomeProps) => {
+  const [kind, setKind] = useState<TDesignKind>(DESIGN_KIND.site);
+  const [ds, setDs] = useState<string | null>(null);
+  const [pinning, setPinning] = useState<string | null>(null);
+  const [brief, setBrief] = useState('');
+  const [sending, setSending] = useState(false);
+  const [query, setQuery] = useState('');
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const rootRef = useRef<HTMLElement>(null);
+
+  // Scrolled: --p is how far the field went (0…1), data-stuck says the library's row is at the top. Once a frame,
+  // reads first, then writes; --p goes on the hero only, so the cards are not recomputed.
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    let frame = 0;
+    let last = '';
+    const measure = () => {
+      frame = 0;
+      const hero = el.querySelector<HTMLElement>('.hx-dl__hero');
+      const bar = el.querySelector<HTMLElement>('.hx-dl__toolbar');
+      if (!hero || !bar) return;
+      const top = el.scrollTop;
+      const stuck = top > 0 && bar.getBoundingClientRect().top - el.getBoundingClientRect().top <= 0.5;
+      const p = Math.min(1, Math.max(0, top / Math.max(1, hero.offsetHeight))).toFixed(3);
+      if (p !== last) {
+        last = p;
+        hero.style.setProperty('--p', p);
+      }
+      if (el.dataset.stuck !== String(stuck)) el.dataset.stuck = String(stuck);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(measure);
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    measure();
+    return () => {
+      el.removeEventListener('scroll', onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  const toTop = () => {
+    rootRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    window.setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 420);
+  };
+
+  const send = () => {
+    const text = brief.trim();
+    if (!text || sending) return;
+    setSending(true);
+    void onCreate(text, kind, kind === DESIGN_KIND.ds ? null : ds)
+      // A refusal is said by the caller; the brief stays in the field to send again.
+      .then(
+        () => setBrief(''),
+        () => undefined,
+      )
+      .finally(() => setSending(false));
+  };
+  const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      send();
+    }
+  };
+
+  const q = query.trim().toLowerCase();
+  // Pinned first, then the latest change.
+  const shown =
+    cards
+      ?.filter((c) => !q || c.title.toLowerCase().includes(q))
+      .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt) ?? null;
+
+  return (
+    <section className="hx-dl" ref={rootRef}>
+      <div className="hx-dl__hero">
+        <div className="hx-dl__title">{t('next.designly.title')}</div>
+        <div className="hx-dl__sub">{t('next.designly.sub')}</div>
+        <div className="hx-dl__composer">
+          <textarea
+            ref={inputRef}
+            className="hx-dl__input"
+            rows={2}
+            value={brief}
+            placeholder={t(`next.designly.hint.${kind}`)}
+            disabled={sending}
+            onChange={(event) => setBrief(event.target.value)}
+            onKeyDown={onKey}
+          />
+          <div className="hx-dl__bar">
+            <span className="hx-spacer" />
+            {systems && systems.length > 0 && (
+              <DsPicker systems={systems} value={ds} shown={kind !== DESIGN_KIND.ds} onChange={setDs} />
+            )}
+            <button
+              type="button"
+              className="hx-round"
+              data-variant="accent"
+              aria-label={t('next.designly.send')}
+              aria-busy={sending || undefined}
+              disabled={!brief.trim() || sending}
+              onClick={send}
+            >
+              <Icon name={sending ? 'loader-circle' : 'arrow-up'} />
+            </button>
+          </div>
+        </div>
+        <div className="hx-hs">
+          <div className="hx-dl__starts hx-hs__track" role="radiogroup" aria-label={t('next.designly.kind')}>
+            {KINDS.map((k) => (
+              <button
+                key={k}
+                type="button"
+                className="hx-dl-start"
+                role="radio"
+                aria-checked={k === kind}
+                onClick={() => {
+                  setKind(k);
+                  inputRef.current?.focus();
+                }}
+              >
+                <span className="hx-dl-start__ic">
+                  <Icon name={KIND_ICON[k]} />
+                </span>
+                <span className="hx-dl-start__text">
+                  <span className="hx-dl-start__name">{t(`next.designly.kinds.${k}`)}</span>
+                  <span className="hx-dl-start__desc">{t(`next.designly.kindsDesc.${k}`)}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="hx-dl__body">
+        <div className="hx-dl__toolbar">
+          <div className="hx-dl__heading">{t('next.designly.library')}</div>
+          <span className="hx-spacer" />
+          <label className="hx-dl__search">
+            <Icon name="search" size="sm" />
+            <input
+              type="search"
+              placeholder={t('next.designly.search')}
+              autoComplete="off"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </label>
+          <button type="button" className="hx-dl__new" tabIndex={-1} onClick={toTop}>
+            <Icon name="plus" size="sm" />
+            {t('next.designly.new')}
+          </button>
+        </div>
+
+        {cards === null && error === null && (
+          <div className="hx-dl__grid hx-dl__grid--sk" role="status" aria-label={t('next.designly.loading')}>
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <div key={i} className="hx-dl-sk" data-i={i}>
+                <span className="hx-sk hx-dl-sk__shot" />
+                <span className="hx-sk hx-dl-sk__title" />
+                <span className="hx-sk hx-dl-sk__sub" />
+              </div>
+            ))}
+          </div>
+        )}
+        {cards === null && error !== null && (
+          <div className="hx-dl__fail" role="alert">
+            <span className="hx-dl__fail-icon">
+              <Icon name="wifi-off" />
+            </span>
+            <div className="hx-dl__fail-title">{t('next.designly.failed')}</div>
+            <div className="hx-dl__fail-text">{error}</div>
+            <button type="button" className="hx-btn" data-size="sm" onClick={onRetry}>
+              <Icon name="rotate-ccw" size="sm" />
+              {t('next.designly.retry')}
+            </button>
+          </div>
+        )}
+        {shown && shown.length > 0 && (
+          <div className="hx-dl__grid">
+            {shown.map((card, i) => (
+              <div
+                key={card.id}
+                className="hx-dl-card"
+                data-state={card.drawing ? 'gen' : 'ready'}
+                data-pinned={card.pinned}
+                data-i={Math.min(i, 8)}
+                tabIndex={0}
+                role="button"
+                aria-label={card.title}
+                onClick={() => onOpen(card.id)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && event.target === event.currentTarget) onOpen(card.id);
+                }}
+              >
+                <div className="hx-dl-card__shot">
+                  <CardShot image={card.image} />
+                  <span className="hx-dl-card__alt" />
+                  <button
+                    type="button"
+                    className="hx-dl-card__pin hx-tipped"
+                    aria-pressed={card.pinned}
+                    aria-busy={pinning === card.id || undefined}
+                    aria-label={card.pinned ? t('next.designly.unpin') : t('next.designly.pin')}
+                    disabled={pinning === card.id}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setPinning(card.id);
+                      void onPin(card.id, !card.pinned)
+                        .catch(() => undefined)
+                        .finally(() => setPinning(null));
+                    }}
+                  >
+                    <Icon name="pin" size="sm" />
+                    <span className="hx-tip" data-pos="below" data-align="end">
+                      {card.pinned ? t('next.designly.unpin') : t('next.designly.pin')}
+                    </span>
+                  </button>
+                  <span className="hx-dl-card__gen">
+                    <Icon name="loader-circle" size="sm" />
+                    {t('next.designly.drawing')}
+                  </span>
+                </div>
+                <div className="hx-dl-card__meta">
+                  <span className="hx-dl-card__text">
+                    <span className="hx-dl-card__title">{card.title}</span>
+                    <span className="hx-dl-card__sub">
+                      <Icon name={KIND_ICON[card.kind]} size="sm" />
+                      {card.drawing
+                        ? t('next.designly.drawingShort')
+                        : `${plural(card.boards, 'next.designly.boards')} · ${formatAgo(card.updatedAt, now)}`}
+                    </span>
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        {shown && shown.length === 0 && (
+          <div className="hx-dl__empty">{q ? t('next.designly.notFound') : t('next.designly.empty')}</div>
+        )}
+      </div>
+    </section>
+  );
+};
+
+export default DesignlyHome;

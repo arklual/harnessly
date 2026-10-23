@@ -1,0 +1,161 @@
+// Designly over the machine's library: loads it with the design systems, asks again while a card is drawing (a
+// conversation in its folder works), starts a new project from a brief and waits for the runtime before the field
+// clears — the card comes from the library itself. A pin waits for the machine too.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import DesignlyHome, { type IDesignCard, type TDesignKind } from '@/next/features/designly/designly-home';
+import {
+  createDesign,
+  fetchLibrary,
+  fetchSystems,
+  pinDesign,
+  thumbPath,
+  type IDesign,
+  type IDesignSystem,
+} from '@/next/features/designly/api';
+import { useConversationList } from '@/next/stores/conversations';
+import type { Conversation, MachineId } from '@/next/protocol/v2';
+import { goTo, ROUTE } from '@/next/routes/routes';
+import { toast } from '@/next/ui/toast';
+import { t } from '@/next/i18n';
+
+/** How often the library is asked again while an agent draws. */
+const DRAWING_POLL_MS = 5000;
+const TITLE_MAX = 42;
+
+/** A conversation of the project is starting or in a turn. */
+const isDrawing = (design: IDesign, working: ReadonlySet<string>) =>
+  design.convs.some((id) => working.has(id));
+
+const workingOf = (list: Conversation[] | null) =>
+  new Set((list ?? []).filter((c) => c.state.k === 'starting' || c.state.k === 'working').map((c) => c.id));
+
+const titleOf = (brief: string) => (brief.length > TITLE_MAX ? `${brief.slice(0, TITLE_MAX)}…` : brief);
+
+const cardOf = (m: MachineId, design: IDesign, working: ReadonlySet<string>): IDesignCard => {
+  const board = design.boards[0];
+  return {
+    id: design.id,
+    title: design.title,
+    boards: design.boards.length,
+    updatedAt: design.updatedAt,
+    image: board ? thumbPath(m, design.id, board.path, design.updatedAt) : null,
+    kind: design.kind,
+    pinned: design.pinned,
+    drawing: isDrawing(design, working),
+  };
+};
+
+const useNow = (ms: number) => {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(timer);
+  }, [ms]);
+  return now;
+};
+
+const DesignlyView = ({ machine }: { machine: MachineId }) => {
+  const [designs, setDesigns] = useState<IDesign[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [systems, setSystems] = useState<IDesignSystem[] | null>(null);
+  const convs = useConversationList(machine);
+  const [attempt, setAttempt] = useState(0);
+  const now = useNow(60_000);
+  const loaded = useRef(false);
+
+  const load = useCallback(
+    (signal?: AbortSignal) =>
+      fetchLibrary(machine, signal).then(
+        (library) => {
+          loaded.current = true;
+          setDesigns(library.designs);
+          setError(null);
+        },
+        (failure: Error) => {
+          if (signal?.aborted) return;
+          // A failed refresh keeps the cards on screen; only the first load turns into the error.
+          if (!loaded.current) setError(failure.message);
+        },
+      ),
+    [machine],
+  );
+
+  useEffect(() => {
+    const abort = new AbortController();
+    void load(abort.signal);
+    return () => abort.abort();
+  }, [load, attempt]);
+
+  // The systems are only an offer: without them the field has no chip, nothing else changes.
+  useEffect(() => {
+    const abort = new AbortController();
+    fetchSystems(machine, abort.signal).then(setSystems, () => {
+      if (!abort.signal.aborted) setSystems([]);
+    });
+    return () => abort.abort();
+  }, [machine]);
+
+  const working = useMemo(() => workingOf(convs), [convs]);
+
+  const drawing = designs?.some((d) => isDrawing(d, working)) ?? false;
+  useEffect(() => {
+    if (!drawing) return;
+    const timer = setInterval(() => void load(), DRAWING_POLL_MS);
+    return () => clearInterval(timer);
+  }, [drawing, load]);
+
+  const cards = useMemo(
+    () => designs?.map((design) => cardOf(machine, design, working)) ?? null,
+    [designs, machine, working],
+  );
+
+  const onCreate = async (brief: string, kind: TDesignKind, designSystem: string | null) => {
+    const title = titleOf(brief);
+    try {
+      await createDesign(machine, {
+        title,
+        brief,
+        kind,
+        provider: 'claude',
+        model: null,
+        effort: null,
+        designSystem,
+      });
+    } catch (failure) {
+      toast(t('next.designly.createFailed'), { tone: 'error', description: (failure as Error).message });
+      throw failure;
+    }
+    toast(t('next.designly.started', { title }));
+    await load();
+  };
+
+  const onPin = async (id: string, pinned: boolean) => {
+    try {
+      await pinDesign(machine, id, pinned);
+    } catch (failure) {
+      toast(t('next.designly.pinFailed'), { tone: 'error', description: (failure as Error).message });
+      throw failure;
+    }
+    setDesigns((list) => list?.map((d) => (d.id === id ? { ...d, pinned } : d)) ?? null);
+  };
+
+  return (
+    <DesignlyHome
+      cards={cards}
+      error={error}
+      now={now}
+      systems={systems}
+      onCreate={onCreate}
+      onPin={onPin}
+      onOpen={(id) => goTo({ kind: ROUTE.site, id })}
+      onRetry={() => {
+        loaded.current = false;
+        setDesigns(null);
+        setError(null);
+        setAttempt((n) => n + 1);
+      }}
+    />
+  );
+};
+
+export default DesignlyView;

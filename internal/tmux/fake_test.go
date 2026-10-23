@@ -535,6 +535,26 @@ func TestSessionNames(t *testing.T) {
 	}
 }
 
+func TestOwnShellNames(t *testing.T) {
+	tm := New(fakeNames)
+	name := tm.OwnShellName("tab-k3Jx9QmZ", "mh3k9x2a1bc")
+	if name != "nw-v2t-tab-k3Jx9QmZ-mh3k9x2a1bc" {
+		t.Fatal(name)
+	}
+	if id, ok := tm.OwnShellID("tab-k3Jx9QmZ", name); !ok || id != "mh3k9x2a1bc" {
+		t.Fatalf("%s %v", id, ok)
+	}
+	for _, other := range []string{"nw-v2t-tab-other-mh3k9x2a1bc", "nw-v2t-tab-k3Jx9QmZ-", "nw-v2t-tab-k3Jx9QmZ-a-b", "nw-shell-tab-k3Jx9QmZ"} {
+		if id, ok := tm.OwnShellID("tab-k3Jx9QmZ", other); ok {
+			t.Errorf("%s read as terminal %s", other, id)
+		}
+	}
+	// It is not a tab of the layout, nor a conversation's pane shell.
+	if _, _, _, ok := tm.ParseSessionName(name); ok || tm.TabOf(name) != "" {
+		t.Fatal("an own terminal looks like a tab")
+	}
+}
+
 func TestResolveExistingDir(t *testing.T) {
 	home := t.TempDir()
 	tm := NewConfig(Config{Names: fakeNames, Home: home})

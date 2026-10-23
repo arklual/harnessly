@@ -1,0 +1,4 @@
+{
+  "http": "file",
+  "response": {"path": "src/main.go", "content": "package main\n\nfunc main() {}\n", "bytes": 28}
+}

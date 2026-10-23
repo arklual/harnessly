@@ -53,9 +53,10 @@ func optional(v string) *string {
 }
 
 // pageFeatures are the optional parts of the page (RUNTIME_WEB_FEATURES, comma separated): chats (an OpenWebUI next to
-// the runtime), efficiency (the team report), vault (the password safe), design (Claude Design boards).
+// the runtime), efficiency (the team report), vault (the password safe), design (Claude Design boards), next-ui (the
+// new interface a person can switch to from the profile menu).
 func pageFeatures(list string) map[string]bool {
-	out := map[string]bool{"chats": false, "efficiency": false, "vault": false, "design": false}
+	out := map[string]bool{"chats": false, "efficiency": false, "vault": false, "design": false, "next-ui": false}
 	for _, name := range splitList(list) {
 		if _, known := out[name]; known {
 			out[name] = true

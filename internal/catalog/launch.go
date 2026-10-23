@@ -24,6 +24,9 @@ type Model struct {
 	ID    string `json:"id"`
 	Label string `json:"label"`
 	Hint  string `json:"hint"`
+	// Description is what the CLI itself says the model is for (Codex's models_cache.json), "" when it says nothing;
+	// it is not in the Legacy answer.
+	Description string `json:"-"`
 	// Efforts the model accepts; empty means the effort flag is not offered.
 	Efforts       []string `json:"efforts"`
 	DefaultEffort *string  `json:"defaultEffort"`
@@ -68,6 +71,14 @@ func claudeModels() []Model {
 		{ID: "sonnet", Label: "Sonnet", Hint: locale.Pick("alias: the latest Sonnet model", "псевдоним: последняя модель Sonnet"), Efforts: all()},
 		{ID: "haiku", Label: "Haiku", Hint: locale.Pick("no reasoning depth to choose", "без выбора глубины"), Efforts: []string{}},
 	}
+}
+
+// stringOrEmpty: a string, trimmed, "" otherwise.
+func stringOrEmpty(v any) string {
+	if p := stringOrNil(v); p != nil {
+		return *p
+	}
+	return ""
 }
 
 // stringOrNil: a non-blank string, trimmed.
@@ -166,7 +177,8 @@ func parseCodexModels(raw string) (codexModels, error) {
 		if def != nil {
 			hint = slug + locale.Pick(" · default ", " · по умолчанию ") + *def
 		}
-		out.models = append(out.models, Model{ID: slug, Label: label, Hint: hint, Efforts: efforts, DefaultEffort: def})
+		out.models = append(out.models, Model{ID: slug, Label: label, Hint: hint, Description: stringOrEmpty(m["description"]),
+			Efforts: efforts, DefaultEffort: def})
 	}
 	if f, ok := data["fetched_at"].(string); ok {
 		out.fetchedAt = &f

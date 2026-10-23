@@ -1,0 +1,400 @@
+package convo
+
+import (
+	"errors"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/ly-solutions/harnessly/internal/agentstate"
+	"github.com/ly-solutions/harnessly/internal/outbox"
+	"github.com/ly-solutions/harnessly/internal/screen"
+	"github.com/ly-solutions/harnessly/internal/typist"
+	"github.com/ly-solutions/harnessly/internal/wire"
+)
+
+// interruptHold: a second Stop within this of the first does not press Escape again.
+const interruptHold = 5 * time.Second
+
+// do runs a command of this conversation on its actor. The result names the first seq its effect shows from.
+func (c *conv) do(device string, cmd wire.Command, now time.Time) wire.CmdResult {
+	c.mark, c.markConvs = 0, 0
+	if c.deletedAt != 0 {
+		if r, ok := cmd.(wire.ConversationRestoreCmd); ok {
+			return c.restore(r, now)
+		}
+		return wire.Refused(wire.RefuseNotFound)
+	}
+	switch m := cmd.(type) {
+	case wire.SendCmd:
+		return c.send(m, now)
+	case wire.CancelCmd:
+		ch, code := c.box.Cancel(m.ClientID, now)
+		return c.result(ch, code, wire.ResultAccepted, now)
+	case wire.RetryCmd:
+		ch, code := c.box.Retry(m.ClientID, c.fd.FindUser, now)
+		r := c.result(ch, code, wire.ResultQueued, now)
+		c.pump(now)
+		return r
+	case wire.PromoteCmd:
+		ch, code := c.box.Promote(m.ClientID, m.To, c.rec.State, now)
+		r := c.result(ch, code, wire.ResultAccepted, now)
+		c.pump(now)
+		return r
+	case wire.QueueResumeCmd:
+		ch, ok := c.box.Resume(now)
+		if !ok {
+			return wire.Refused(wire.RefuseNotFound)
+		}
+		r := c.result(ch, "", wire.ResultAccepted, now)
+		c.pump(now)
+		return r
+	case wire.AnswerCmd:
+		return c.answer(device, m, now)
+	case wire.DecideCmd:
+		return c.decide(device, m, now)
+	case wire.InterruptCmd:
+		return c.interrupt(m, now)
+	case wire.SeenCmd:
+		return c.seen(m.UpTo, now)
+	case wire.ConversationRenameCmd:
+		c.rec.Title, c.rec.TitleSource = strings.TrimSpace(m.Title), wire.TitleFromUser
+		return c.recResult(now)
+	case wire.ConversationPinCmd:
+		c.rec.Pinned = m.Pinned
+		return c.recResult(now)
+	case wire.ConversationMoveCmd:
+		c.rec.ProjectID = m.ProjectID
+		return c.recResult(now)
+	case wire.ConversationDeleteCmd:
+		if c.rec.State.K == wire.StateWorking && (m.Force == nil || !*m.Force) {
+			return wire.Refused(wire.RefuseAgentWorking)
+		}
+		c.deletedAt, c.dirty = ms(now), true
+		seq := c.emitConvs(wire.ConversationRemovedEv{ID: c.rec.ID})
+		c.closePane()
+		return wire.Accepted(wire.ChannelConvs, seq)
+	case wire.ConversationRestoreCmd:
+		return wire.Refused(wire.RefuseNotFound)
+	case wire.ConversationResumeCmd:
+		if c.rec.State.K != wire.StateStopped || !c.rec.State.Resumable || c.d.Launcher == nil {
+			return wire.Refused(wire.RefuseAgentGone)
+		}
+		c.resume(now)
+		c.flush(now, true)
+		return wire.Accepted(wire.ChannelConvs, c.convsSeq())
+	case wire.ModelCmd, wire.BgStopCmd:
+		// The runtime routes these to model and bgStop, which answer when the work is done.
+		return wire.Refused(wire.RefuseUnsupported)
+	}
+	return wire.Refused(wire.RefuseUnsupported)
+}
+
+// result is a box command's answer: its refusal, or kind on the conv channel from the first event it made.
+func (c *conv) result(ch outbox.Change, code wire.RefuseCode, kind wire.ResultKind, now time.Time) wire.CmdResult {
+	if code != "" {
+		return wire.Refused(code)
+	}
+	c.change(ch, now)
+	r := wire.CmdResult{R: kind, Ch: wire.ConvChannel(c.rec.ID), Seq: c.convSeq()}
+	return r
+}
+
+func (c *conv) convSeq() int64 {
+	if c.mark != 0 {
+		return c.mark
+	}
+	return c.seq
+}
+
+func (c *conv) convsSeq() int64 {
+	if c.markConvs != 0 {
+		return c.markConvs
+	}
+	return c.seqConvs
+}
+
+// recResult answers a change of the record: its upsert goes now, the page waits for it on convs.
+func (c *conv) recResult(now time.Time) wire.CmdResult {
+	c.touch()
+	c.flush(now, true)
+	rev := c.rec.Rev
+	r := wire.Accepted(wire.ChannelConvs, c.convsSeq())
+	r.Rev = &rev
+	return r
+}
+
+func (c *conv) restore(_ wire.ConversationRestoreCmd, now time.Time) wire.CmdResult {
+	if c.deletedAt == 0 || now.Sub(time.UnixMilli(c.deletedAt)) > DeletedKept {
+		return wire.Refused(wire.RefuseNotFound)
+	}
+	c.deletedAt = 0
+	return c.recResult(now)
+}
+
+func (c *conv) seen(upTo wire.Ms, now time.Time) wire.CmdResult {
+	if upTo > c.rec.SeenAt {
+		c.rec.SeenAt = upTo
+		c.rec.Rev++
+		c.dirty = true
+		c.emitConvs(wire.ConversationSeenEv{ID: c.rec.ID, SeenAt: c.rec.SeenAt, Rev: c.rec.Rev})
+	}
+	return wire.Accepted(wire.ChannelConvs, c.convsSeq())
+}
+
+func (c *conv) send(m wire.SendCmd, now time.Time) wire.CmdResult {
+	d := outbox.Draft{ClientID: m.ClientID, Text: m.Text, Mode: m.Mode, Kind: m.Kind, Attachments: []wire.AttachmentRef{}}
+	if len(m.AttachmentIDs) > 0 {
+		if c.d.Uploads == nil {
+			return wire.Refused(wire.RefuseAttachmentMissing)
+		}
+		refs, images, code := c.d.Uploads.Resolve(m.AttachmentIDs)
+		if code != "" {
+			return wire.Refused(code)
+		}
+		d.Attachments, d.Images = refs, images
+	}
+	ch, code := c.box.Send(d, c.rec.State, now)
+	r := c.result(ch, code, wire.ResultQueued, now)
+	if code == "" {
+		c.pump(now)
+	}
+	return r
+}
+
+// --- gates ---
+
+func (c *conv) gateFor(id string) (*gate, wire.RefuseCode) {
+	g := c.gates[id]
+	if g == nil {
+		return nil, wire.RefuseGateClosed
+	}
+	switch g.state().K {
+	case wire.GateStateClosed:
+		return nil, wire.RefuseGateClosed
+	case wire.GateStateAnswering, wire.GateStateAnswered:
+		return nil, wire.RefuseGateAnswered
+	}
+	return g, ""
+}
+
+func (c *conv) answering(g *gate, opID, device string, now time.Time) {
+	at := ms(now)
+	c.setGateState(g, wire.GateState{K: wire.GateStateAnswering, OpID: opID, ByDevice: device, At: at,
+		Wait: &wire.Wait{SlowAt: at + wire.WaitSlowMs, DeadlineAt: at + wire.AnswerDeadline}}, now)
+}
+
+// keys runs a dialog's keys off the actor under the pane lock; a failure opens the gate again.
+func (c *conv) keys(g *gate, work func(p typist.Pane) error, ok func(now time.Time)) {
+	pane := c.d.Machine.Pane(c.rec.Session)
+	if pane == nil {
+		c.setGateState(g, wire.GateState{K: wire.GateStateOpen}, c.d.Clock.Now())
+		return
+	}
+	c.busyGate = true
+	session := c.rec.Session
+	c.spawn(func() any {
+		unlock := typist.Lock(session)
+		defer unlock()
+		return work(pane)
+	}, func(r any) {
+		c.busyGate = false
+		now := c.d.Clock.Now()
+		if err, _ := r.(error); err != nil {
+			c.d.Log.Warn("gate keys failed", "conv", c.rec.ID, "gate", g.id(), "err", err)
+			switch {
+			case errors.Is(err, typist.ErrMenuChanged):
+				// The menu on the screen is not the one decided on: no key went in. When the agent asks about another
+				// call now, this gate is stale and the look that follows opens the screen's own; when it is the same
+				// call, the gate opens again for the page to decide anew.
+				c.read(now)
+				if e, ok := c.fd.PendingTool(); ok && wire.PermissionID(e.ToolUseID) != g.p.ID {
+					c.closeGate(g.id(), wire.ClosedAgentMovedOn, now)
+					c.input(agentstate.Input{K: agentstate.GateResolved}, now)
+					c.observe(now)
+				} else if g.state().K == wire.GateStateAnswering {
+					c.setGateState(g, wire.GateState{K: wire.GateStateOpen}, now)
+				}
+			case g.state().K == wire.GateStateAnswering:
+				c.setGateState(g, wire.GateState{K: wire.GateStateOpen}, now)
+			}
+		} else if ok != nil {
+			ok(now)
+		}
+		c.read(now)
+		c.pump(now)
+	})
+}
+
+func (c *conv) answer(device string, m wire.AnswerCmd, now time.Time) wire.CmdResult {
+	g, code := c.gateFor(m.QuestionID)
+	if code != "" {
+		return wire.Refused(code)
+	}
+	if g.q == nil {
+		return wire.Refused(wire.RefuseGateClosed)
+	}
+	if m.ChatAbout {
+		c.answering(g, m.OpID, device, now)
+		clock := c.d.Clock
+		c.keys(g, func(p typist.Pane) error {
+			if !typist.ChatAbout(p, clock) {
+				return typist.ErrDialogStayed
+			}
+			return nil
+		}, func(now time.Time) {
+			c.setGateState(g, wire.GateState{K: wire.GateStateClosed, At: ms(now), Reason: wire.ClosedChatAbout}, now)
+		})
+		return wire.Accepted(wire.ConvChannel(c.rec.ID), c.convSeq())
+	}
+	shapes, choices, code := answerKeys(g.q.Items, m.Answers)
+	if code != "" {
+		return wire.Refused(code)
+	}
+	c.answering(g, m.OpID, device, now)
+	clock := c.d.Clock
+	c.keys(g, func(p typist.Pane) error { return typist.Answer(p, clock, shapes, choices) }, nil)
+	return wire.Accepted(wire.ConvChannel(c.rec.ID), c.convSeq())
+}
+
+// answerKeys turns the page's answers into the dialog's shapes and choices; option-unknown for a choice or an item
+// the question does not have.
+func answerKeys(items []wire.QuestionItem, answers []wire.QuestionAnswer) ([]screen.QuestionShape, []screen.QuestionChoice, wire.RefuseCode) {
+	if len(answers) != len(items) {
+		return nil, nil, wire.RefuseBadRequest
+	}
+	shapes := make([]screen.QuestionShape, len(items))
+	choices := make([]screen.QuestionChoice, len(items))
+	seen := map[int]bool{}
+	for _, a := range answers {
+		if a.I < 0 || a.I >= len(items) || seen[a.I] {
+			return nil, nil, wire.RefuseOptionUnknown
+		}
+		seen[a.I] = true
+		item := items[a.I]
+		for _, ch := range a.Choices {
+			if ch < 0 || ch >= len(item.Options) {
+				return nil, nil, wire.RefuseOptionUnknown
+			}
+		}
+		choice := screen.QuestionChoice{Picked: append([]int{}, a.Choices...)}
+		if a.Text != nil {
+			choice.Other = *a.Text
+		}
+		choices[a.I] = choice
+	}
+	for i, item := range items {
+		s := screen.QuestionShape{OptionCount: len(item.Options), MultiSelect: item.Multi}
+		for _, o := range item.Options {
+			if o.Preview != nil {
+				s.Preview = true
+			}
+		}
+		shapes[i] = s
+	}
+	if screen.ValidateAnswerRequest(shapes, choices) != nil {
+		return nil, nil, wire.RefuseOptionUnknown
+	}
+	return shapes, choices, ""
+}
+
+func (c *conv) decide(device string, m wire.DecideCmd, now time.Time) wire.CmdResult {
+	g, code := c.gateFor(m.PermissionID)
+	if code != "" {
+		return wire.Refused(code)
+	}
+	if g.p == nil {
+		return wire.Refused(wire.RefuseGateClosed)
+	}
+	want := typist.PickWant{Plan: g.p.Kind == wire.PermPlan}
+	if g.p.Command != nil {
+		want.Command = *g.p.Command
+	}
+	for i, o := range g.p.Options {
+		if o.ID == m.OptionID {
+			want.N, want.Label = i+1, o.Label
+			if k, err := strconv.Atoi(o.ID); err == nil {
+				want.N = k
+			}
+		}
+	}
+	if want.N == 0 {
+		return wire.Refused(wire.RefuseOptionUnknown)
+	}
+	c.answering(g, m.OpID, device, now)
+	clock, provider := c.d.Clock, c.rec.Provider
+	c.keys(g, func(p typist.Pane) error { return typist.Pick(p, clock, provider, want) }, nil)
+	return wire.Accepted(wire.ConvChannel(c.rec.ID), c.convSeq())
+}
+
+// permissionOptions reads a menu's options ("1. Yes", "2. Yes, and don't ask again …", "3. No …") into the
+// permission's, the scope by their words.
+func permissionOptions(lines []string, plan bool) []wire.PermissionOption {
+	out := []wire.PermissionOption{}
+	for i, line := range lines {
+		id, label := strconv.Itoa(i+1), typist.OptionLabel(line)
+		if num, _, ok := strings.Cut(strings.TrimSpace(line), ". "); ok {
+			if _, err := strconv.Atoi(num); err == nil {
+				id = num
+			}
+		}
+		out = append(out, wire.PermissionOption{ID: id, Label: label, Scope: scopeOf(label, plan)})
+	}
+	return out
+}
+
+func scopeOf(label string, plan bool) wire.PermissionScope {
+	l := strings.ToLower(label)
+	switch {
+	case plan && strings.HasPrefix(l, "yes") && (strings.Contains(l, "auto") || strings.Contains(l, "bypass")):
+		return wire.ScopePlanAuto
+	case plan && strings.HasPrefix(l, "yes"):
+		return wire.ScopePlanAsk
+	case plan:
+		return wire.ScopeRevise
+	case strings.HasPrefix(l, "no"):
+		return wire.ScopeDeny
+	case strings.Contains(l, "don't ask again") || strings.Contains(l, "always") || strings.Contains(l, "all "):
+		return wire.ScopeAlways
+	}
+	return wire.ScopeOnce
+}
+
+// --- stop ---
+
+func (c *conv) interrupt(m wire.InterruptCmd, now time.Time) wire.CmdResult {
+	switch c.rec.State.K {
+	case wire.StateWorking, wire.StateWaitingQuestion, wire.StateWaitingPermission:
+	default:
+		return wire.Refused(wire.RefuseNotWorking)
+	}
+	if !c.interruptAt.IsZero() && now.Sub(c.interruptAt) < interruptHold {
+		return wire.Refused(wire.RefuseNotWorking)
+	}
+	pane := c.d.Machine.Pane(c.rec.Session)
+	if pane == nil {
+		return wire.Refused(wire.RefuseAgentGone)
+	}
+	c.interruptAt = now
+	if m.Pauses() {
+		c.interrupting = true
+		c.change(c.box.Pause(wire.PausedInterrupted, now), now)
+	}
+	session := c.rec.Session
+	c.spawn(func() any {
+		unlock := typist.Lock(session)
+		defer unlock()
+		return typist.Interrupt(pane)
+	}, func(r any) {
+		if err, _ := r.(error); err != nil {
+			c.d.Log.Warn("interrupt failed", "conv", c.rec.ID, "err", err)
+			c.interruptAt = time.Time{}
+		}
+		c.read(c.d.Clock.Now())
+	})
+	if c.mark == 0 {
+		// Nothing to show yet: the effect is the turn's end, seen from the next event on.
+		return wire.Accepted(wire.ConvChannel(c.rec.ID), c.seq+1)
+	}
+	return wire.Accepted(wire.ConvChannel(c.rec.ID), c.mark)
+}

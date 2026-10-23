@@ -1,6 +1,7 @@
 package design
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -228,3 +229,23 @@ func AgentBlockMessage(a *Artifact, blocks string) string {
 	}
 	return locale.Pick("About the design \""+flatten(a.Title)+"\" (files: "+flatten(a.ProjectPath)+"):\n", "По макету «"+flatten(a.Title)+"» (файлы: "+flatten(a.ProjectPath)+"):\n") + strings.Join(lines, "\n")
 }
+
+// PrepareDialog readies a conversation about a project of the library started by the caller: the library's guide, and
+// the project's instructions as a file under the data dir (the one place the launcher takes system-prompt files
+// from). It gives the project, the instructions' file and their text. ErrGone: the project is not in the library.
+func (l *Library) PrepareDialog(id string) (art *Artifact, file, text string, err error) {
+	if !IsLibraryID(id) {
+		return nil, "", "", ErrGone
+	}
+	if art = l.ReadArtifact(id); art == nil {
+		return nil, "", "", ErrGone
+	}
+	_ = l.EnsureGuide()
+	if file, err = l.writeContinueInstructions(art); err != nil {
+		return nil, "", "", err
+	}
+	return art, file, l.ContinueInstructions(art), nil
+}
+
+// ErrGone: the project of the library is not there.
+var ErrGone = errors.New("design: the project is gone")

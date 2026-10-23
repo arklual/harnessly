@@ -1,0 +1,59 @@
+// The new interface's addresses over @/platform/router: `/` is the greeting, `/c/:id` a chat (its id readable, the
+// colons of a key kept as they are). The development galleries (`?dev=<name>`) are opened by main.tsx.
+import Router, { useRouter } from '@/platform/router';
+
+export const ROUTE = { home: 'home', chat: 'chat', designly: 'designly', site: 'site' } as const;
+
+export type TRoute =
+  | { kind: typeof ROUTE.home }
+  | { kind: typeof ROUTE.chat; id: string }
+  | { kind: typeof ROUTE.designly }
+  /** A design of the library opened: `/designly/:id`. */
+  | { kind: typeof ROUTE.site; id: string };
+
+export const HOME: TRoute = { kind: ROUTE.home };
+
+const CHAT_RE = /^\/c\/([^/]+)\/?$/;
+const DESIGNLY_RE = /^\/designly\/?$/;
+const SITE_RE = /^\/designly\/([a-z0-9][a-z0-9-]{0,62})\/?$/;
+
+/** The route of an address inside the app (`/c/tab-1`, `/`); anything unknown is the greeting. */
+export const parseRoute = (path: string): TRoute => {
+  const pathname = path.split(/[?#]/)[0] ?? '/';
+  if (DESIGNLY_RE.test(pathname)) return { kind: ROUTE.designly };
+  const site = SITE_RE.exec(pathname);
+  if (site?.[1]) return { kind: ROUTE.site, id: site[1] };
+  const match = CHAT_RE.exec(pathname);
+  if (!match?.[1]) return HOME;
+  try {
+    return { kind: ROUTE.chat, id: decodeURIComponent(match[1]) };
+  } catch {
+    return HOME;
+  }
+};
+
+/** The address of a route inside the app, without the base path. */
+export const routePath = (route: TRoute): string => {
+  switch (route.kind) {
+    case ROUTE.chat:
+      return `/c/${encodeURIComponent(route.id).replace(/%3A/gi, ':')}`;
+    case ROUTE.designly:
+      return '/designly';
+    case ROUTE.site:
+      return `/designly/${route.id}`;
+    default:
+      return '/';
+  }
+};
+
+export const sameRoute = (a: TRoute, b: TRoute) => routePath(a) === routePath(b);
+
+/** Moves the screen: a push per chat (Back and Forward go between chats), replace on request. */
+export const goTo = (next: TRoute, options: { replace?: boolean } = {}) => {
+  if (sameRoute(next, parseRoute(Router.asPath))) return;
+  const href = routePath(next);
+  void (options.replace ? Router.replace(href) : Router.push(href));
+};
+
+/** The route on screen; it follows Back, Forward and links. */
+export const useRoute = (): TRoute => parseRoute(useRouter().asPath);

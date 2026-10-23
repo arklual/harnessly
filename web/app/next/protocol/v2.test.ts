@@ -1,0 +1,259 @@
+import { describe, expect, it } from 'vitest';
+import * as v2 from './v2';
+import {
+  parseClientFrame,
+  parseCmdResult,
+  parseCommand,
+  parsePage,
+  parseRefusal,
+  parseServerFrame,
+  ProtocolError,
+  CLIENT_FRAME_KINDS,
+} from './v2';
+
+// The fixtures and the schema are the ones go test reads in internal/wire.
+const fixtures = import.meta.glob<unknown>('../../../../internal/wire/testdata/*.json', {
+  eager: true,
+  import: 'default',
+});
+const [schema] = Object.values(
+  import.meta.glob<{ $defs: Record<string, { enum?: string[]; oneOf?: { properties?: object }[] }> }>(
+    '../../../../internal/wire/schema/frames.json',
+    { eager: true, import: 'default' },
+  ),
+);
+
+const name = (path: string) =>
+  path
+    .split('/')
+    .pop()!
+    .replace(/\.json$/, '');
+
+/** Reads a fixture the way its side of the wire would. */
+function parseFixture(doc: unknown): unknown {
+  const o = doc as Record<string, unknown>;
+  if (typeof o.f === 'string') {
+    return (CLIENT_FRAME_KINDS as readonly string[]).includes(o.f)
+      ? parseClientFrame(o)
+      : parseServerFrame(o);
+  }
+  if (typeof o.op === 'string') {
+    const cmd = parseCommand(o.op, o.body);
+    return { op: cmd.op, body: cmd.body, result: parseCmdResult(o.result) };
+  }
+  const http = o.http as keyof typeof parsePage;
+  if (!Object.hasOwn(parsePage, http)) throw new Error(`unknown fixture kind ${JSON.stringify(http)}`);
+  const response = o.response as Record<string, unknown>;
+  return { http, response: 'r' in response ? parseRefusal(response) : parsePage[http](response) };
+}
+
+describe('v2 fixtures', () => {
+  const entries = Object.entries(fixtures);
+
+  it('are at least 30', () => {
+    expect(entries.length).toBeGreaterThanOrEqual(30);
+  });
+
+  it.each(entries.map(([path, doc]) => [name(path), doc]))('%s parses without loss', (_, doc) => {
+    expect(parseFixture(doc)).toStrictEqual(doc);
+  });
+});
+
+describe('v2 closed lists', () => {
+  // Every closed list of the schema and the TS array that mirrors it; the decoder tables are tied to the arrays by
+  // `satisfies Record<…>` in v2.ts, so a kind missing from either side fails typecheck.
+  const lists: Record<string, readonly string[]> = {
+    Provider: v2.PROVIDERS,
+    Feature: v2.FEATURES,
+    Reach: v2.REACHES,
+    AgentInstallStatus: v2.AGENT_INSTALL_STATUSES,
+    Effort: v2.EFFORTS,
+    TitleSource: v2.TITLE_SOURCES,
+    AgentStateKind: v2.AGENT_STATE_KINDS,
+    LaunchStep: v2.LAUNCH_STEPS,
+    LaunchFailure: v2.LAUNCH_FAILURES,
+    GoneReason: v2.GONE_REASONS,
+    TurnStatus: v2.TURN_STATUSES,
+    TurnFailureCode: v2.TURN_FAILURE_CODES,
+    FileOp: v2.FILE_OPS,
+    EntryKind: v2.ENTRY_KINDS,
+    SubagentStatus: v2.SUBAGENT_STATUSES,
+    NoticeLevel: v2.NOTICE_LEVELS,
+    AttachmentKind: v2.ATTACHMENT_KINDS,
+    MessageMode: v2.MESSAGE_MODES,
+    MessageKind: v2.MESSAGE_KINDS,
+    MessageStateKind: v2.MESSAGE_STATE_KINDS,
+    QueueReason: v2.QUEUE_REASONS,
+    MessageFailure: v2.MESSAGE_FAILURES,
+    PauseReason: v2.PAUSE_REASONS,
+    GateKind: v2.GATE_KINDS,
+    PermissionKind: v2.PERMISSION_KINDS,
+    PermissionScope: v2.PERMISSION_SCOPES,
+    GateStateKind: v2.GATE_STATE_KINDS,
+    GateCloseReason: v2.GATE_CLOSE_REASONS,
+    BackgroundKind: v2.BACKGROUND_KINDS,
+    BackgroundStatus: v2.BACKGROUND_STATUSES,
+    SnapshotMode: v2.SNAPSHOT_MODES,
+    FrameErrorCode: v2.FRAME_ERROR_CODES,
+    ClientFrameKind: v2.CLIENT_FRAME_KINDS,
+    ServerFrameKind: v2.SERVER_FRAME_KINDS,
+    MachineEventType: v2.MACHINE_EVENT_TYPES,
+    ConvsEventType: v2.CONVS_EVENT_TYPES,
+    ConvEventType: v2.CONV_EVENT_TYPES,
+    CompactionPhase: v2.COMPACTION_PHASES,
+    Op: v2.OPS,
+    PromoteTo: v2.PROMOTE_TOS,
+    ResultKind: v2.RESULT_KINDS,
+    RefuseCode: v2.REFUSE_CODES,
+    RetryableRefuseCode: v2.RETRYABLE_REFUSE_CODES,
+    DesignKind: v2.DESIGN_KINDS,
+    FileKind: v2.FILE_KINDS,
+    TaskStatus: v2.TASK_STATUSES,
+    HttpKind: Object.keys(parsePage),
+  };
+
+  it('cover every list of the schema', () => {
+    const schemaLists = Object.entries(schema.$defs)
+      .filter(([, def]) => def.enum)
+      .map(([n]) => n)
+      .sort();
+    expect(Object.keys(lists).sort()).toEqual(schemaLists);
+  });
+
+  it.each(Object.entries(lists))('%s is the schema list', (list, values) => {
+    expect([...values]).toEqual(schema.$defs[list].enum);
+  });
+});
+
+describe('v2 parser', () => {
+  const welcome = Object.entries(fixtures).find(([p]) => name(p) === 'frame.server.welcome')![1];
+  const refused = (frame: unknown) => expect(() => parseServerFrame(frame)).toThrow(ProtocolError);
+
+  it('refuses an unknown frame', () => refused({ f: 'evt', t: 1 }));
+  it('refuses a page frame from the runtime', () => refused({ f: 'ping', t: 1 }));
+  it('refuses an unknown event', () =>
+    refused({ f: 'ev', ch: 'convs', seq: 1, e: { type: 'conversation_moved', id: 'tab-a' } }));
+  it('refuses an event on the wrong channel', () =>
+    refused({ f: 'ev', ch: 'machine', seq: 1, e: { type: 'conversation_removed', id: 'tab-a' } }));
+  it('refuses an unknown field', () => refused({ ...(welcome as object), extra: 1 }));
+  it('refuses a missing field', () => {
+    const { limits: _, ...rest } = welcome as Record<string, unknown>;
+    refused(rest);
+  });
+  it('refuses a field of another kind', () =>
+    refused({
+      f: 'ev',
+      ch: 'convs',
+      seq: 1,
+      e: { type: 'conversation_state', id: 'tab-a', rev: 1, state: { k: 'ready', since: 1, turnId: null } },
+    }));
+  it('refuses a state that lives only on the page', () =>
+    refused({
+      f: 'ev',
+      ch: 'conv:tab-a',
+      seq: 1,
+      e: { type: 'prompt_state', clientId: 'c', rev: 1, state: { k: 'submitting' } },
+    }));
+  it('refuses a channel that is not a conversation', () =>
+    refused({ f: 'error', ch: 'conv:pane-1', code: 'proto' }));
+  it('refuses seq 0 on an event', () =>
+    refused({ f: 'ev', ch: 'convs', seq: 0, e: { type: 'conversation_removed', id: 'tab-a' } }));
+  it('refuses an unknown refuse code', () =>
+    expect(() => parseCmdResult({ r: 'refused', code: 'busy' })).toThrow(ProtocolError));
+  it('refuses an unknown op', () =>
+    expect(() => parseCommand('send-now', { opId: 'a' })).toThrow(ProtocolError));
+  it('refuses a send whose opId is not its clientId', () =>
+    expect(() =>
+      parseCommand('send', {
+        opId: 'a',
+        clientId: 'b',
+        conversationId: 'tab-a',
+        text: '',
+        attachmentIds: [],
+        mode: 'queue',
+        kind: 'prompt',
+      }),
+    ).toThrow(ProtocolError));
+  it('refuses afterSeq without an epoch', () =>
+    expect(() => parseClientFrame({ f: 'sub', ch: 'convs', afterSeq: 3 })).toThrow(ProtocolError));
+  it('refuses a live turn that ended', () => {
+    const started = Object.entries(fixtures).find(([p]) => name(p) === 'ev.turn_started')![1] as {
+      e: { turn: object };
+    };
+    refused({ ...started, e: { ...started.e, turn: { ...started.e.turn, endedAt: 1 } } });
+  });
+  it('refuses a waiting state without its term', () =>
+    refused({
+      f: 'ev',
+      ch: 'conv:tab-a',
+      seq: 1,
+      e: { type: 'prompt_state', clientId: 'c', rev: 1, state: { k: 'in-input', wait: null } },
+    }));
+  it('refuses a random entry id', () =>
+    refused({
+      f: 'ev',
+      ch: 'conv:tab-a',
+      seq: 1,
+      e: {
+        type: 'entry_replace',
+        oldId: '9f2c',
+        entry: { t: 'interrupt', id: 'x:1#0', turnId: null, at: 1, rev: 1 },
+      },
+    }));
+  it('refuses a live entry as a turn', () =>
+    refused({
+      f: 'ev',
+      ch: 'convs',
+      seq: 1,
+      e: {
+        type: 'conversation_state',
+        id: 'tab-a',
+        rev: 1,
+        state: { k: 'working', since: 1, turnId: 'live:x:1#0', compacting: false },
+      },
+    }));
+  it('tells a wait that is slow from one that is overdue', () => {
+    const w = { slowAt: 3000, deadlineAt: 12000 };
+    expect([0, 3000, 11999, 12000].map((at) => v2.waitPhase(w, at))).toEqual([
+      'normal',
+      'slow',
+      'slow',
+      'overdue',
+    ]);
+  });
+  const answer = (answers: unknown) => () =>
+    parseCommand('answer', { opId: 'a', conversationId: 'tab-a', questionId: 'q:1', answers });
+  it('refuses an answer with both choices and text', () =>
+    expect(answer([{ i: 0, choices: [1], text: 'x' }])).toThrow(ProtocolError));
+  it('refuses an answer with neither', () => expect(answer([{ i: 0, choices: [] }])).toThrow(ProtocolError));
+  it('takes text instead of choices', () => expect(answer([{ i: 0, choices: [], text: 'x' }])).not.toThrow());
+  it('refuses a permission id for a question', () =>
+    expect(() =>
+      parseCommand('answer', { opId: 'a', conversationId: 'tab-a', questionId: 'p:1', chatAbout: true }),
+    ).toThrow(ProtocolError));
+  it('names where it failed', () => {
+    try {
+      parseServerFrame({ f: 'pong', t: -1 });
+    } catch (e) {
+      expect(e).toBeInstanceOf(ProtocolError);
+      expect((e as ProtocolError).path).toBe('$.t');
+      return;
+    }
+    throw new Error('parsed');
+  });
+});
+
+describe('v2 files pages', () => {
+  it('read the refusal with its message', () =>
+    expect(v2.parseFileRefusal({ r: 'refused', code: 'unsupported', message: 'Not text.' })).toEqual({
+      r: 'refused',
+      code: 'unsupported',
+      message: 'Not text.',
+    }));
+  it('refuse a refusal without a message', () =>
+    expect(() => v2.parseFileRefusal({ r: 'refused', code: 'forbidden' })).toThrow(ProtocolError));
+  it('refuse an entry of a kind they do not know', () =>
+    expect(() =>
+      parsePage.files({ path: '', entries: [{ name: 'a', path: 'a', kind: 'link' }], truncated: false }),
+    ).toThrow(ProtocolError));
+});

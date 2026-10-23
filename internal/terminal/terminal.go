@@ -26,6 +26,7 @@ import (
 	"github.com/creack/pty"
 
 	"github.com/ly-solutions/harnessly/internal/agent"
+	"github.com/ly-solutions/harnessly/internal/sameorigin"
 	"github.com/ly-solutions/harnessly/internal/tmux"
 )
 
@@ -124,6 +125,9 @@ func queryInt(r *http.Request, name string) int {
 
 // Handle upgrades an already authenticated request for `?session=` and serves it until either side closes.
 func (s *Server) Handle(w http.ResponseWriter, r *http.Request) {
+	if sameorigin.Refuse(w, r) {
+		return
+	}
 	session := r.URL.Query().Get("session")
 	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true, CompressionMode: websocket.CompressionDisabled})
 	if err != nil {

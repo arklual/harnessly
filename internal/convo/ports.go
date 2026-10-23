@@ -1,0 +1,131 @@
+package convo
+
+import (
+	"time"
+
+	"github.com/ly-solutions/harnessly/internal/feed"
+	"github.com/ly-solutions/harnessly/internal/typist"
+	"github.com/ly-solutions/harnessly/internal/wire"
+)
+
+// The runtime reaches the machine only through these, so a test plays tmux, the process table, the launcher and the
+// clock without them.
+
+// Machine is the conversations' panes and processes.
+type Machine interface {
+	// Pane is the agent pane of a tmux session, nil when the session has none.
+	Pane(session string) typist.Pane
+	// Probe is what runs in the session now.
+	Probe(session string) Probe
+}
+
+// Probe is the process under a session's pane.
+type Probe struct {
+	// Session: the tmux session exists.
+	Session bool
+	// Foreground: the agent CLI, not a shell, is in the pane's foreground.
+	Foreground bool
+	// Shell: a bare shell is in the foreground (the agent exited).
+	Shell bool
+	// Resumable: the agent has a session to start again on.
+	Resumable bool
+	// HandOver: the running tool can be handed to the background (Claude: Bash, an MCP call).
+	HandOver bool
+}
+
+// Launcher starts agents. Its calls return at once; the steps, the ready and the failure come back through
+// Runtime.Launch*.
+type Launcher interface {
+	Launch(req LaunchRequest) error
+	// Resume starts a stopped agent again on its session.
+	Resume(conv wire.Conversation) error
+}
+
+// LaunchRequest is a conversation to start.
+type LaunchRequest struct {
+	ID       string
+	Cwd      string
+	Provider wire.Provider
+	Model    *wire.Model
+	// ResumeSessionID starts the agent on a session it kept (the model stays the session's own); TranscriptPath is that
+	// session's transcript, which the conversation already shows.
+	ResumeSessionID string
+	TranscriptPath  string
+	// First is the text the agent starts with as its first prompt (a message the conversation carries by the launch,
+	// never typed); "" for none.
+	First string
+}
+
+// AgentSession is a session an agent CLI kept on the machine.
+type AgentSession struct {
+	Title          string
+	Cwd            string
+	TranscriptPath string
+}
+
+// Background reads and ends the work an agent runs beside its turn: shells, monitors, subagents.
+type Background interface {
+	// Tasks are the tasks running now. pane is the agent's screen as the last look saw it ("" when there was none):
+	// the footer of an agent that counts its shells is the authority on how many run.
+	Tasks(c wire.Conversation, pane string) []wire.BackgroundTask
+	// Stop ends a task the agent can no longer be asked about, and returns once it is over; an error when it cannot be
+	// found or does not end.
+	Stop(c wire.Conversation, taskID string) error
+}
+
+// Closer ends a conversation's pane and its tab: what a deleted conversation leaves behind.
+type Closer interface {
+	// Close kills the tmux session of the conversation and removes its tab from the layout; it returns once both are done.
+	Close(c wire.Conversation) error
+}
+
+// Uploads finds the files the page uploaded before it sent.
+type Uploads interface {
+	// Resolve is the attachments of ids and the paths of their pictures; a refuse code when one is missing or wrong.
+	Resolve(ids []string) ([]wire.AttachmentRef, []string, wire.RefuseCode)
+}
+
+// Clock is the actors' time: now, and a timer the runner waits on. Tests move it by hand.
+type Clock interface {
+	typist.Clock
+	// After fires once at d from now.
+	After(d time.Duration) <-chan time.Time
+}
+
+// SystemClock is the wall clock.
+type SystemClock struct{ typist.SystemClock }
+
+func (SystemClock) After(d time.Duration) <-chan time.Time { return time.After(d) }
+
+// Logger is where the actors write what a person reading the journal needs.
+type Logger interface {
+	Info(msg string, kv ...any)
+	Warn(msg string, kv ...any)
+}
+
+// Deps is what a Runtime is built on.
+type Deps struct {
+	MachineID string
+	Publisher Publisher
+	Machine   Machine
+	Launcher  Launcher
+	Uploads   Uploads
+	Clock     Clock
+	Log       Logger
+	// Store keeps the conversations and the op answers; nil keeps nothing (tests).
+	Store *Store
+	// Source opens a conversation's transcript; nil reads the files of internal/transcript.
+	Source func(c wire.Conversation) feed.Source
+	// Closer closes the pane and tab of a deleted conversation; nil leaves them.
+	Closer Closer
+	// Background is where the background tasks come from; nil knows none.
+	Background Background
+	// Models are the models an agent CLI takes; nil knows none, and the model command then trusts the id's shape.
+	Models func(p wire.Provider) []wire.AgentModel
+	// AgentSession finds a session the agent CLI kept; nil knows none, and a conversation cannot then be opened on one.
+	AgentSession func(p wire.Provider, sessionID string) (AgentSession, bool)
+	// DefaultCwd is the folder a new conversation starts in when the person names none: it goes to the page with the
+	// projects. Empty offers none.
+	DefaultCwd string
+	Limits     wire.Limits
+}

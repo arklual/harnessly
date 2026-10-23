@@ -1,0 +1,210 @@
+// What the conversation view draws, as plain props. The wire types are a copy of the shapes in protocol/v2.ts (the v2
+// contract, internal/wire on the Go side) that this view reads; once protocol/v2.ts is on this branch they become
+// re-exports from it and nothing here changes shape. The view types below them are what the stores hand the feed.
+
+export type Ms = number;
+export type EntryId = string;
+export type ClientId = string;
+export type Provider = 'claude' | 'codex';
+
+// ---- wire: turns and entries
+
+export type TurnStatus = 'live' | 'done' | 'interrupted' | 'failed';
+export type TurnFailureCode = 'api-error' | 'rate-limit' | 'context-overflow' | 'agent-exited' | 'unknown';
+export type FileOp = 'created' | 'edited' | 'read';
+
+export interface TurnFailure {
+  code: TurnFailureCode;
+  detail: string | null; // the agent's raw text: data, not a translation
+  retryAt: Ms | null;
+}
+
+export interface Turn {
+  id: EntryId; // the id of the user entry that opened the turn
+  author: { provider: Provider; role: string | null };
+  startedAt: Ms;
+  endedAt: Ms | null;
+  durationMs: number | null;
+  toolCount: number;
+  stepCount: number;
+  status: TurnStatus;
+  failure: TurnFailure | null;
+  answerEntryId: EntryId | null;
+  files: { path: string; op: FileOp }[];
+}
+
+export interface AttachmentRef {
+  id: string;
+  name: string;
+  kind: 'image' | 'file';
+  mime: string;
+}
+
+export interface ToolOutput {
+  text: string;
+  truncated: { shown: number; total: number } | null;
+}
+
+interface EntryBase {
+  id: EntryId;
+  turnId: EntryId | null;
+  at: Ms;
+  rev: number;
+}
+
+export type UserEntry = EntryBase & {
+  t: 'user';
+  text: string;
+  attachments: AttachmentRef[];
+  clientId: ClientId | null;
+};
+export type SayEntry = EntryBase & { t: 'say'; md: string };
+export type ThinkEntry = EntryBase & { t: 'think'; text: string };
+export type ToolEntry = EntryBase & {
+  t: 'tool';
+  toolUseId: string;
+  tool: string;
+  summary: string;
+  ok: boolean | null; // null: still running
+  output: ToolOutput | null;
+};
+export type SubagentEntry = EntryBase & {
+  t: 'subagent';
+  agentId: string;
+  agentType: string;
+  description: string;
+  status: 'running' | 'done' | 'failed';
+};
+export type AnswersEntry = EntryBase & {
+  t: 'answers';
+  questionId: string;
+  pairs: { q: string; a: string }[];
+};
+export type GateEntry = EntryBase & { t: 'gate'; permissionId: string };
+export type CompactionEntry = EntryBase & {
+  t: 'compaction';
+  tokensBefore: number | null;
+  tokensAfter: number | null;
+  keep: string[];
+};
+export type NoticeEntry = EntryBase & {
+  t: 'notice';
+  level: 'info' | 'warn' | 'error';
+  code: string;
+  detail: string | null;
+};
+export type InterruptEntry = EntryBase & { t: 'interrupt' };
+
+export type Entry =
+  | UserEntry
+  | SayEntry
+  | ThinkEntry
+  | ToolEntry
+  | SubagentEntry
+  | AnswersEntry
+  | GateEntry
+  | CompactionEntry
+  | NoticeEntry
+  | InterruptEntry;
+
+/** What the agent is doing this moment, off its screen (2 Hz at most). */
+export interface Now {
+  turnId: EntryId;
+  thought: string | null;
+  action: { tool: string; summary: string; command: string | null } | null;
+  word: string | null;
+  at: Ms;
+}
+
+// ---- wire: messages
+
+export type MessageMode = 'queue' | 'now' | 'steer';
+export type QueueReason =
+  'behind' | 'agent-busy' | 'launching' | 'resuming' | 'paused' | 'blocked-menu' | 'blocked-text';
+export type MessageFailure =
+  | 'upload-failed'
+  | 'refused'
+  | 'launch-failed'
+  | 'agent-gone'
+  | 'type-failed'
+  | 'stuck-in-input'
+  | 'unconfirmed'
+  | 'expired';
+
+export type MessageState =
+  | { k: 'queued'; position: number; reason: QueueReason }
+  | { k: 'typing' }
+  | { k: 'in-input' }
+  | { k: 'accepted'; entryId: EntryId | null }
+  | { k: 'in-turn'; turnId: EntryId }
+  | { k: 'done'; turnId: EntryId }
+  | { k: 'failed'; code: MessageFailure; retryable: boolean; at: Ms }
+  | { k: 'cancelled'; by: 'user' };
+
+/** A message on the page: the wire states and the ones before the runtime has it. */
+export type LocalMessageState =
+  { k: 'draft' } | { k: 'uploading'; done: number; total: number } | { k: 'submitting' } | MessageState;
+
+export interface Message {
+  clientId: ClientId;
+  text: string;
+  attachments: AttachmentRef[];
+  mode: MessageMode;
+  createdAt: Ms;
+  /** When the message entered its current state, by the page's clock: the «takes longer» timer counts from it. */
+  stateSince: Ms;
+  state: LocalMessageState;
+}
+
+export type PauseReason = 'interrupted' | 'user' | 'launch-failed' | 'agent-gone';
+
+export interface QueuePause {
+  reason: PauseReason;
+  at: Ms;
+}
+
+// ---- view: what the feed lists
+
+/** Why a live turn stands still: the machine stopped answering, it waits for it rather than failing. */
+export type TurnWait = 'machine' | null;
+
+export interface TurnItem {
+  kind: 'turn';
+  key: EntryId;
+  turn: Turn;
+  /** The person's message that opened the turn (null for a turn the agent started itself). */
+  prompt: UserEntry | null;
+  /** The steps without the answer; null: not loaded yet (older turns arrive with their answer only). */
+  steps: Entry[] | null;
+  /** The agent's last reply, shown under the folded work (turn.answerEntryId). */
+  answer: SayEntry | null;
+  now: Now | null;
+  wait: TurnWait;
+  /** What went with a stop or a failure, e.g. «the question was withdrawn». */
+  endNote: string | null;
+}
+
+/** A message of the person that has no turn yet: going out, refused, or waiting for the network. */
+export interface OutgoingItem {
+  kind: 'outgoing';
+  key: ClientId;
+  message: Message;
+}
+
+export type FeedItem = TurnItem | OutgoingItem;
+
+/** A reference the agent's text mentions: a task, a merge request, a file or a link. */
+export type RefKind = 'task' | 'mr' | 'file' | 'link';
+
+export interface RefInfo {
+  kind: RefKind;
+  /** What the chip shows. */
+  label: string;
+  /** The card on hover; null: only the label is known. */
+  title: string | null;
+  status: string | null;
+  tone: 'accent' | 'warn' | 'bad' | null;
+  meta: string | null;
+}
+
+export type FeedDensity = 'compact' | 'full';

@@ -1,0 +1,141 @@
+package convo
+
+import (
+	"reflect"
+	"slices"
+	"time"
+
+	"github.com/ly-solutions/harnessly/internal/typist"
+	"github.com/ly-solutions/harnessly/internal/wire"
+)
+
+// bgEvery is how often an agent's background tasks are read: the read is a stat of the transcript, and the lines
+// it gained when it grew.
+const bgEvery = 3 * time.Second
+
+// watchBackground reads the agent's background tasks off the actor, now and then, and gives them back on it. The tasks
+// of an agent that is not running are gone with it.
+func (c *conv) watchBackground(now time.Time) {
+	if c.d.Background == nil || c.deletedAt != 0 {
+		return
+	}
+	switch c.rec.State.K {
+	case wire.StateStopped, wire.StateGone, wire.StateLaunchFailed:
+		c.bgApply(nil, now)
+		return
+	case wire.StateStarting, wire.StateUnknown:
+		return
+	}
+	if c.bgReading || now.Sub(c.bgAt) < bgEvery {
+		return
+	}
+	c.bgReading, c.bgAt = true, now
+	pane := ""
+	if c.look != nil {
+		pane = c.look.Plain
+	}
+	rec, bg := c.rec, c.d.Background
+	c.spawn(func() any { return bg.Tasks(rec, pane) }, func(r any) {
+		c.bgReading = false
+		list, _ := r.([]wire.BackgroundTask)
+		c.bgApply(list, c.d.Clock.Now())
+	})
+}
+
+// bgApply makes the page's list the agent's: a task new or changed goes out whole, one gone is removed. A task we
+// ended stays as stopped for as long as the agent still lists it.
+func (c *conv) bgApply(list []wire.BackgroundTask, now time.Time) {
+	listed := map[string]bool{}
+	for _, t := range list {
+		listed[t.ID] = true
+		i := slices.IndexFunc(c.bg, func(x wire.BackgroundTask) bool { return x.ID == t.ID })
+		if t.StartedAt == 0 {
+			// A task only the footer knows has no start; it started no later than it was first seen.
+			t.StartedAt = ms(now)
+			if i >= 0 {
+				t.StartedAt = c.bg[i].StartedAt
+			}
+		}
+		if c.bgStopped[t.ID] && i >= 0 {
+			continue
+		}
+		if i < 0 {
+			c.bg = append(c.bg, t)
+		} else if reflect.DeepEqual(c.bg[i], t) {
+			continue
+		} else {
+			c.bg[i] = t
+		}
+		c.dirty = true
+		c.emit(wire.BackgroundUpsertEv{Task: t})
+	}
+	for _, t := range slices.Clone(c.bg) {
+		if listed[t.ID] {
+			continue
+		}
+		c.bg = slices.DeleteFunc(c.bg, func(x wire.BackgroundTask) bool { return x.ID == t.ID })
+		delete(c.bgStopped, t.ID)
+		c.dirty = true
+		c.emit(wire.BackgroundRemovedEv{ID: t.ID})
+	}
+	slices.SortStableFunc(c.bg, func(a, b wire.BackgroundTask) int {
+		switch {
+		case a.StartedAt != b.StartedAt:
+			return int(a.StartedAt - b.StartedAt)
+		case a.ID < b.ID:
+			return -1
+		case a.ID > b.ID:
+			return 1
+		}
+		return 0
+	})
+}
+
+func (c *conv) background() []wire.BackgroundTask {
+	return slices.Clone(c.bg)
+}
+
+// bgStop ends a background task of the agent. The answer is accepted on the conversation's channel from the event
+// that shows the task stopped, once the task is over.
+func (c *conv) bgStop(m wire.BgStopCmd, finish func(wire.CmdResult), now time.Time) {
+	c.mark, c.markConvs = 0, 0
+	i := slices.IndexFunc(c.bg, func(x wire.BackgroundTask) bool { return x.ID == m.TaskID })
+	switch {
+	case c.deletedAt != 0 || i < 0:
+		finish(wire.Refused(wire.RefuseNotFound))
+		return
+	case c.bg[i].Status != wire.BgStatusRunning:
+		finish(wire.Accepted(wire.ConvChannel(c.rec.ID), c.seq)) // already over
+		return
+	case c.d.Background == nil || !c.bg[i].Stoppable:
+		finish(wire.Refused(wire.RefuseUnsupported))
+		return
+	}
+	rec, bg, session := c.rec, c.d.Background, c.rec.Session
+	c.spawn(func() any {
+		// Under the pane's lock: nobody types into the box while the process under it goes.
+		unlock := typist.Lock(session)
+		defer unlock()
+		return bg.Stop(rec, m.TaskID)
+	}, func(r any) {
+		c.mark = 0
+		err, _ := r.(error)
+		if err != nil {
+			c.d.Log.Warn("background task not stopped", "conv", c.rec.ID, "task", m.TaskID, "err", err)
+			finish(wire.Refused(wire.RefuseInternal))
+			return
+		}
+		i := slices.IndexFunc(c.bg, func(x wire.BackgroundTask) bool { return x.ID == m.TaskID })
+		if i >= 0 {
+			ended := ms(c.d.Clock.Now())
+			c.bg[i].Status, c.bg[i].EndedAt, c.bg[i].Stoppable = wire.BgStatusStopped, &ended, false
+			if c.bgStopped == nil {
+				c.bgStopped = map[string]bool{}
+			}
+			c.bgStopped[m.TaskID] = true
+			c.dirty = true
+			c.emit(wire.BackgroundUpsertEv{Task: c.bg[i]})
+		}
+		finish(wire.Accepted(wire.ConvChannel(c.rec.ID), c.convSeq()))
+	})
+}

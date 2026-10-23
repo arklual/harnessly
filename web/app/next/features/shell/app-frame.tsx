@@ -1,0 +1,73 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { PortalContext } from '@/next/ui/portal';
+import useDrawerSwipe from '@/next/features/shell/use-drawer-swipe';
+
+export interface IAppFrameProps {
+  /** The desktop sidebar is folded to its rail. */
+  rail: boolean;
+  /** The phone drawer is out. */
+  drawerOpen: boolean;
+  onDrawerChange: (open: boolean) => void;
+  sidebar: ReactNode;
+  /** The main window: header, stage, pane. */
+  children: ReactNode;
+  /** Layers over everything: dialogs, the search, toasts. */
+  overlays?: ReactNode;
+}
+
+const PLAY = { wait: '0', on: '1', done: 'done' } as const;
+type TPlay = (typeof PLAY)[keyof typeof PLAY];
+/** The longest cascade of the entrance: the last day-group row starts at 560 + 24 × 45 ms and runs 560 ms. */
+const ENTRANCE_MS = 2400;
+
+/**
+ * The page of the new interface: the sidebar beside a rounded window on desktop; on the phone the sidebar is a drawer
+ * over a full-screen window, pulled by a finger and dimmed behind. Popups mount into its own portal, inside `.hx-root`.
+ */
+const AppFrame = ({ rail, drawerOpen, onDrawerChange, sidebar, children, overlays }: IAppFrameProps) => {
+  const appRef = useRef<HTMLDivElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
+  const portalRef = useRef<HTMLDivElement>(null);
+  useDrawerSwipe({ app: appRef, scrim: scrimRef }, drawerOpen, onDrawerChange);
+  // The entrance plays once the first frame is painted: sidebar from the left, the window, then the cascade inside.
+  // Once it has played, what mounts later (another chat, a new row) has its own motion and does not replay it.
+  const [play, setPlay] = useState<TPlay>(PLAY.wait);
+  const [hidden, setHidden] = useState(() => document.hidden);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setPlay(PLAY.on));
+    const onVis = () => setHidden(document.hidden);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      cancelAnimationFrame(id);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, []);
+  useEffect(() => {
+    if (play !== PLAY.on || hidden) return;
+    const timer = setTimeout(() => setPlay(PLAY.done), ENTRANCE_MS);
+    return () => clearTimeout(timer);
+  }, [play, hidden]);
+
+  return (
+    <PortalContext value={portalRef}>
+      <div
+        ref={appRef}
+        className="hx-root hx-app"
+        data-drawer={drawerOpen ? 'open' : 'closed'}
+        data-side={rail ? 'closed' : 'open'}
+        data-play={play}
+        data-hidden={hidden || undefined}
+      >
+        <div ref={scrimRef} className="hx-scrim" aria-hidden="true" onClick={() => onDrawerChange(false)} />
+        {sidebar}
+        <main className="hx-main hx-enter" data-eb="120" data-ed="700" inert={drawerOpen || undefined}>
+          {children}
+        </main>
+        {overlays}
+        <div ref={portalRef} className="hx-portal" />
+      </div>
+    </PortalContext>
+  );
+};
+
+export default AppFrame;

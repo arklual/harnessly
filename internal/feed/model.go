@@ -1,0 +1,615 @@
+package feed
+
+import (
+	"path"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/ly-solutions/harnessly/internal/jsvalue"
+	"github.com/ly-solutions/harnessly/internal/wire"
+)
+
+// SignalKind is what an entry tells the conversation's actor beyond the feed: the agent asks, a gate resolved, a
+// user entry the outbox may own.
+type SignalKind string
+
+const (
+	SignalUser         SignalKind = "user"          // a user entry: maybe the message on its way
+	SignalTurnOpened   SignalKind = "turn-opened"   // a user entry opened a turn
+	SignalTurnEnded    SignalKind = "turn-ended"    // the transcript's end of a turn
+	SignalQuestion     SignalKind = "question"      // an AskUserQuestion without its answer
+	SignalPlan         SignalKind = "plan"          // ExitPlanMode waiting for approval
+	SignalPermission   SignalKind = "permission"    // Codex asks to approve a command or a patch
+	SignalGateResolved SignalKind = "gate-resolved" // the tool result of a question, a plan or an approval
+	SignalInterrupt    SignalKind = "interrupt"     // the transcript shows the turn interrupted
+)
+
+// Signal is one such thing; Offset is a lower bound of where its line starts (-1 unknown).
+type Signal struct {
+	K          SignalKind
+	EntryID    string
+	TurnID     string
+	GateID     string
+	Offset     int64
+	At         wire.Ms
+	Question   *wire.Question
+	Permission *wire.Permission
+}
+
+// turn is a turn being built: its record, and where its entries are.
+type turn struct {
+	rec     wire.Turn
+	entries []string
+}
+
+// builder turns the transcript's timeline entries (the shape the Legacy view draws) into the feed: wire entries with
+// their stable ids, cut into turns. It is fed one entry at a time, so a whole read and an incremental one go the same
+// way; what an entry changes of an earlier one (a tool's result) is an update of it with rev+1.
+type builder struct {
+	conv     string
+	provider wire.Provider
+
+	entries []wire.Entry
+	offsets []int64
+	byID    map[string]int
+	tools   map[string]string // tool use id → entry id
+	gates   map[string]string // tool use id → gate id of a question, a plan or an approval
+	turns   []*turn
+	byTurn  map[string]int
+	open    *turn
+	// late is a turn the runtime ended (a stop hook ahead of its transcript lines) that the transcript has not ended
+	// itself: lines read now are still its own, until the transcript's turn-end or the next user message.
+	late *turn
+	// outputs is the whole output of each tool entry, by its id.
+	outputs map[string]string
+	// tasks is the agent's task list, from the task-progress entries.
+	tasks taskList
+}
+
+func newBuilder(conv string, provider wire.Provider) *builder {
+	return &builder{conv: conv, provider: provider, byID: map[string]int{}, tools: map[string]string{},
+		gates: map[string]string{}, byTurn: map[string]int{}, outputs: map[string]string{}}
+}
+
+// step is what one source entry did.
+type step struct {
+	added   []int // indexes of new entries
+	updated []int // indexes of entries changed
+	started []string
+	ended   []string
+	// regrown are the turns that took an entry after they ended: their records have changed.
+	regrown []string
+	signals []Signal
+}
+
+func str(o *jsvalue.Object, k string) string { return o.String(k) }
+
+func num(o *jsvalue.Object, k string) (float64, bool) {
+	v, ok := o.Get(k)
+	f, isNum := v.(float64)
+	return f, ok && isNum
+}
+
+func ptrNum(o *jsvalue.Object, k string) *int64 {
+	if f, ok := num(o, k); ok {
+		n := int64(f)
+		return &n
+	}
+	return nil
+}
+
+func truthy(o *jsvalue.Object, k string) bool {
+	v, _ := o.Get(k)
+	b, ok := v.(bool)
+	return ok && b
+}
+
+func sptr(s string) *string { return &s }
+
+// add takes one source entry read at offset (a lower bound of its line, -1 unknown).
+func (b *builder) add(o *jsvalue.Object, offset int64) step {
+	var s step
+	id := str(o, "id")
+	if !wire.ValidEntryID(id) {
+		return s
+	}
+	at := wire.Ms(0)
+	if f, ok := num(o, "timestamp"); ok {
+		at = wire.Ms(f)
+	}
+	switch typ := str(o, "type"); typ {
+	case "turn-end":
+		b.endTurn(&s, at, wire.TurnDone)
+		b.late = nil
+		return s
+	case "tool-result":
+		b.result(&s, o, id, at, offset)
+		return s
+	case "task-progress":
+		b.tasks.progress(o)
+		return s
+	case "user-message":
+		if truthy(o, "pending") {
+			return s // Claude's own queue: the message is ours to show, the agent's copy would double it
+		}
+		e := wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryUser, Text: str(o, "text"), Attachments: images(o)}
+		if truthy(o, "queued") && b.open != nil {
+			// A message delivered into the running turn (steered) is part of it.
+			b.push(&s, e, offset)
+		} else {
+			b.endTurn(&s, at, wire.TurnDone)
+			b.late = nil
+			b.openTurn(&s, id, at)
+			b.push(&s, e, offset)
+			s.signals = append(s.signals, Signal{K: SignalTurnOpened, EntryID: id, TurnID: id, Offset: offset, At: at})
+		}
+		s.signals = append(s.signals, Signal{K: SignalUser, EntryID: id, TurnID: b.openID(), Offset: offset, At: at})
+		return s
+	case "interrupt":
+		b.push(&s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryInterrupt}, offset)
+		if b.open != nil {
+			s.signals = append(s.signals, Signal{K: SignalInterrupt, EntryID: id, TurnID: b.openID(), Offset: offset, At: at})
+			b.endTurn(&s, at, wire.TurnInterrupted)
+		}
+		b.late = nil
+		return s
+	case "assistant-message":
+		b.push(&s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntrySay, MD: str(o, "markdown")}, offset)
+	case "thinking":
+		b.push(&s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryThink, Text: str(o, "thinking")}, offset)
+	case "reasoning-summary":
+		b.push(&s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryThink, Text: summaryText(o)}, offset)
+	case "error-notice":
+		level := wire.NoticeInfo
+		switch str(o, "severity") {
+		case "error":
+			level = wire.NoticeError
+		case "warning", "warn":
+			level = wire.NoticeWarn
+		}
+		b.push(&s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryNotice, Level: level, Code: "agent-notice",
+			Detail: sptr(str(o, "message"))}, offset)
+	case "session-exit":
+		b.push(&s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryNotice, Level: wire.NoticeInfo, Code: "session-exit"}, offset)
+	case "task-notification":
+		b.push(&s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryNotice, Level: wire.NoticeInfo, Code: "task-notification",
+			Detail: sptr(str(o, "summary"))}, offset)
+	case "context-compacted":
+		b.push(&s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryCompaction, TokensBefore: ptrNum(o, "beforeTokens"),
+			TokensAfter: ptrNum(o, "afterTokens"), Keep: []string{}}, offset)
+	case "agent-group":
+		if n := len(b.entries) - 1; n >= 0 && b.entries[n].T == wire.EntrySubagent && offset >= 0 && b.offsets[n] >= 0 &&
+			b.offsets[n] < offset {
+			// A read that began inside a subagent's run: its lines go on the same group, as a whole read makes one.
+			e := b.entries[n]
+			e.Rev++
+			b.entries[n] = e
+			s.updated = append(s.updated, n)
+			return s
+		}
+		b.push(&s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntrySubagent, AgentID: id, AgentType: str(o, "agentType"),
+			Description: str(o, "description"), Status: wire.SubagentDone}, offset)
+	case "ask-user-question":
+		b.question(&s, o, id, at, offset)
+	case "plan":
+		b.plan(&s, o, id, at, offset)
+	case "approval-request":
+		b.approval(&s, o, id, at, offset)
+	case "slash-command":
+		summary := strings.TrimSpace("/" + str(o, "name") + " " + str(o, "args"))
+		e := wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryTool, ToolUseID: id, Tool: "command", Summary: summary}
+		if out, ok := o.Get("output"); ok {
+			text, _ := out.(string)
+			e.Output, e.OK = b.output(id, text), okOf(!truthy(o, "isError"))
+		}
+		b.push(&s, e, offset)
+	case "command-output":
+		text := str(o, "output")
+		if i := b.commandForOutput(); i >= 0 {
+			// A read that began between a command and its output: the output joins the command, as a whole read does.
+			e := b.entries[i]
+			e.Output, e.OK, e.Rev = b.output(e.ID, text), okOf(!truthy(o, "isError")), e.Rev+1
+			b.entries[i] = e
+			s.updated = append(s.updated, i)
+			return s
+		}
+		e := wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryTool, ToolUseID: id, Tool: "command", Summary: firstLine(text),
+			Output: b.output(id, text), OK: okOf(!truthy(o, "isError"))}
+		b.push(&s, e, offset)
+	default:
+		b.tool(&s, o, typ, id, at, offset)
+	}
+	return s
+}
+
+func okOf(ok bool) *bool { return &ok }
+
+func summaryText(o *jsvalue.Object) string {
+	v, _ := o.Get("summary")
+	switch x := v.(type) {
+	case string:
+		return x
+	case []any:
+		parts := make([]string, 0, len(x))
+		for _, p := range x {
+			if s, ok := p.(string); ok {
+				parts = append(parts, s)
+			}
+		}
+		return strings.Join(parts, "\n")
+	}
+	return ""
+}
+
+func firstLine(s string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
+	return clip(line, 200)
+}
+
+func clip(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n])
+}
+
+func images(o *jsvalue.Object) []wire.AttachmentRef {
+	out := []wire.AttachmentRef{}
+	v, _ := o.Get("images")
+	list, _ := v.([]any)
+	for _, it := range list {
+		p, ok := it.(string)
+		if !ok {
+			if obj, isObj := it.(*jsvalue.Object); isObj {
+				p = obj.String("path")
+			}
+		}
+		if p == "" {
+			continue
+		}
+		out = append(out, wire.AttachmentRef{ID: p, Name: path.Base(p), Kind: wire.AttachmentImage, Mime: mimeOf(p)})
+	}
+	return out
+}
+
+func mimeOf(p string) string {
+	switch strings.ToLower(path.Ext(p)) {
+	case ".png":
+		return "image/png"
+	case ".jpg", ".jpeg":
+		return "image/jpeg"
+	case ".gif":
+		return "image/gif"
+	case ".webp":
+		return "image/webp"
+	}
+	return "application/octet-stream"
+}
+
+// output keeps a tool's whole output and gives what an event carries: the first wire.ToolOutputMax bytes.
+func (b *builder) output(id, text string) *wire.ToolOutput {
+	b.outputs[id] = text
+	return trimmed(text)
+}
+
+func trimmed(text string) *wire.ToolOutput {
+	if len(text) <= wire.ToolOutputMax {
+		return &wire.ToolOutput{Text: text}
+	}
+	cut := wire.ToolOutputMax
+	for cut > 0 && !utf8.RuneStart(text[cut]) {
+		cut--
+	}
+	return &wire.ToolOutput{Text: text[:cut], Truncated: &wire.OutputTrimmed{Shown: int64(cut), Total: int64(len(text))}}
+}
+
+// tool is a tool call of any kind the source has: Claude's tool-call, Codex's commands, searches, MCP calls and
+// patches. A kind the feed does not know and that names no call is left out.
+func (b *builder) tool(s *step, o *jsvalue.Object, typ, id string, at wire.Ms, offset int64) {
+	use := str(o, "toolUseId")
+	if use == "" {
+		use = str(o, "callId")
+	}
+	name, summary := str(o, "toolName"), str(o, "summary")
+	switch typ {
+	case "tool-call":
+	case "exec-command-stream":
+		name, summary = "exec", str(o, "command")
+	case "web-search":
+		name, summary = "web_search", str(o, "query")
+	case "mcp-tool-call":
+		name = "mcp__" + str(o, "server") + "__" + str(o, "tool")
+	case "patch-apply":
+		name = "apply_patch"
+	default:
+		if use == "" {
+			return
+		}
+		name = typ
+	}
+	if use == "" {
+		use = id
+	}
+	e := wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryTool, ToolUseID: use, Tool: name, Summary: summary, OK: status(o)}
+	if out := str(o, "stdout"); out != "" {
+		e.Output = b.output(id, out)
+	}
+	b.tools[use] = id
+	b.push(s, e, offset)
+	if typ == "tool-call" {
+		b.touch(o, name)
+	}
+}
+
+func status(o *jsvalue.Object) *bool {
+	switch str(o, "status") {
+	case "success", "completed":
+		return okOf(true)
+	case "error", "failed":
+		return okOf(false)
+	}
+	return nil
+}
+
+// touch adds the file of a Write, an Edit or a Read to the open turn's files.
+func (b *builder) touch(o *jsvalue.Object, tool string) {
+	p := str(o, "filePath")
+	cur := b.cur()
+	if p == "" || cur == nil {
+		return
+	}
+	op := wire.FileOp("")
+	switch tool {
+	case "Write":
+		op = wire.FileCreated
+	case "Edit", "MultiEdit", "NotebookEdit":
+		op = wire.FileEdited
+	case "Read":
+		op = wire.FileRead
+	default:
+		return
+	}
+	files := cur.rec.Files
+	for i, f := range files {
+		if f.Path == p {
+			if f.Op == wire.FileRead || op == wire.FileCreated {
+				files[i].Op = op
+			}
+			return
+		}
+	}
+	cur.rec.Files = append(files, wire.TurnFile{Path: p, Op: op})
+}
+
+func (b *builder) question(s *step, o *jsvalue.Object, id string, at wire.Ms, offset int64) {
+	use := str(o, "toolUseId")
+	q := wire.Question{ID: wire.QuestionID(use), ConversationID: b.conv, TurnID: b.openID(), AskedAt: at,
+		Items: questionItems(o), State: wire.GateState{K: wire.GateStateOpen}}
+	summary := ""
+	if len(q.Items) > 0 {
+		summary = q.Items[0].Question
+	}
+	b.tools[use], b.gates[use] = id, q.ID
+	b.push(s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryTool, ToolUseID: use, Tool: "AskUserQuestion", Summary: summary}, offset)
+	if str(o, "status") == "pending" && use != "" && q.TurnID != "" {
+		s.signals = append(s.signals, Signal{K: SignalQuestion, EntryID: id, GateID: q.ID, Offset: offset, At: at, Question: &q})
+	}
+}
+
+func questionItems(o *jsvalue.Object) []wire.QuestionItem {
+	v, _ := o.Get("questions")
+	list, _ := v.([]any)
+	items := []wire.QuestionItem{}
+	for _, it := range list {
+		q, ok := it.(*jsvalue.Object)
+		if !ok {
+			continue
+		}
+		item := wire.QuestionItem{Header: q.String("header"), Question: q.String("question"), Multi: truthy(q, "multiSelect"),
+			Options: []wire.QuestionOption{}}
+		ov, _ := q.Get("options")
+		opts, _ := ov.([]any)
+		for _, op := range opts {
+			oo, ok := op.(*jsvalue.Object)
+			if !ok {
+				continue
+			}
+			opt := wire.QuestionOption{Label: oo.String("label")}
+			if d := oo.String("description"); d != "" {
+				opt.Description = sptr(d)
+			}
+			if p := oo.String("preview"); p != "" {
+				opt.Preview = sptr(p)
+			}
+			item.Options = append(item.Options, opt)
+		}
+		items = append(items, item)
+	}
+	return items
+}
+
+func (b *builder) plan(s *step, o *jsvalue.Object, id string, at wire.Ms, offset int64) {
+	use := str(o, "toolUseId")
+	if use == "" {
+		// A plan read from its file has no call to approve: it is what the agent wrote.
+		b.push(s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntrySay, MD: str(o, "markdown")}, offset)
+		return
+	}
+	pid := wire.PermissionID(use)
+	b.tools[use], b.gates[use] = id, pid
+	b.push(s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryGate, PermissionID: pid}, offset)
+	if str(o, "status") == "pending" {
+		md := str(o, "markdown")
+		p := wire.Permission{ID: pid, ConversationID: b.conv, TurnID: b.openPtr(), Kind: wire.PermPlan, AskedAt: at,
+			PlanMD: &md, Options: []wire.PermissionOption{}, State: wire.GateState{K: wire.GateStateOpen}}
+		s.signals = append(s.signals, Signal{K: SignalPlan, EntryID: id, GateID: pid, Offset: offset, At: at, Permission: &p})
+	}
+}
+
+func (b *builder) approval(s *step, o *jsvalue.Object, id string, at wire.Ms, offset int64) {
+	call := str(o, "callId")
+	pid := wire.PermissionID(call)
+	b.tools[call], b.gates[call] = id, pid
+	b.push(s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryGate, PermissionID: pid}, offset)
+	if str(o, "status") == "pending" {
+		p := wire.Permission{ID: pid, ConversationID: b.conv, TurnID: b.openPtr(), Kind: wire.PermTool, AskedAt: at,
+			Options: []wire.PermissionOption{}, State: wire.GateState{K: wire.GateStateOpen}}
+		tool := str(o, "approvalKind")
+		p.Tool = &tool
+		if c := str(o, "command"); c != "" {
+			p.Command = &c
+		}
+		if c := str(o, "cwd"); c != "" {
+			p.Cwd = &c
+		}
+		s.signals = append(s.signals, Signal{K: SignalPermission, EntryID: id, GateID: pid, Offset: offset, At: at, Permission: &p})
+	}
+}
+
+// result is a tool's result: it settles the tool's entry (an update), answers a question (an answers entry of its
+// own) and resolves a gate.
+func (b *builder) result(s *step, o *jsvalue.Object, id string, at wire.Ms, offset int64) {
+	use := str(o, "toolUseId")
+	b.tasks.result(use, str(o, "summary"))
+	target, ok := b.tools[use]
+	if !ok {
+		return
+	}
+	i := b.byID[target]
+	e := b.entries[i]
+	ok2 := !truthy(o, "isError")
+	changed := e.OK == nil || *e.OK != ok2
+	if e.T == wire.EntryTool {
+		if sum := str(o, "summary"); sum != "" && e.Tool != "AskUserQuestion" && e.Output == nil {
+			e.Output = b.output(target, sum)
+			changed = true
+		}
+		e.OK = &ok2
+	}
+	if changed {
+		e.Rev++
+		b.entries[i] = e
+		s.updated = append(s.updated, i)
+	}
+	gate, isGate := b.gates[use]
+	if !isGate {
+		return
+	}
+	delete(b.gates, use)
+	if wire.ValidQuestionID(gate) {
+		pairs := []wire.AnswerPair{}
+		if av, has := o.Get("answers"); has {
+			if ans, isObj := av.(*jsvalue.Object); isObj {
+				for _, k := range ans.Keys() {
+					pairs = append(pairs, wire.AnswerPair{Q: k, A: ans.String(k)})
+				}
+			}
+		}
+		if len(pairs) > 0 {
+			b.push(s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryAnswers, QuestionID: gate, Pairs: pairs}, offset)
+		}
+	}
+	s.signals = append(s.signals, Signal{K: SignalGateResolved, EntryID: id, GateID: gate, Offset: offset, At: at})
+}
+
+// cur is the turn a new entry belongs to: the open one, else the one the runtime ended ahead of the transcript.
+func (b *builder) cur() *turn {
+	if b.open != nil {
+		return b.open
+	}
+	return b.late
+}
+
+func (b *builder) openID() string {
+	if b.open == nil {
+		return ""
+	}
+	return b.open.rec.ID
+}
+
+func (b *builder) openPtr() *string {
+	if b.open == nil {
+		return nil
+	}
+	return sptr(b.open.rec.ID)
+}
+
+func (b *builder) openTurn(s *step, id string, at wire.Ms) {
+	t := &turn{rec: wire.Turn{ID: id, Author: wire.TurnAuthor{Provider: b.provider}, StartedAt: at, Status: wire.TurnLive,
+		Files: []wire.TurnFile{}}}
+	b.turns = append(b.turns, t)
+	b.byTurn[id] = len(b.turns) - 1
+	b.open = t
+	s.started = append(s.started, id)
+}
+
+func (b *builder) endTurn(s *step, at wire.Ms, st wire.TurnStatus) {
+	if b.open == nil {
+		return
+	}
+	t := b.open
+	b.open = nil
+	end := at
+	if end < t.rec.StartedAt {
+		end = t.rec.StartedAt
+	}
+	d := end - t.rec.StartedAt
+	t.rec.EndedAt, t.rec.DurationMs, t.rec.Status = &end, &d, st
+	s.ended = append(s.ended, t.rec.ID)
+	s.signals = append(s.signals, Signal{K: SignalTurnEnded, TurnID: t.rec.ID, At: at})
+}
+
+func (b *builder) push(s *step, e wire.Entry, offset int64) {
+	if _, ok := b.byID[e.ID]; ok {
+		// The same line read again (a page that overlaps): the entry is the one there is.
+		return
+	}
+	if t := b.cur(); t != nil {
+		id := t.rec.ID
+		e.TurnID = &id
+		t.entries = append(t.entries, e.ID)
+		if e.T != wire.EntryUser {
+			t.rec.StepCount++
+		}
+		if e.T == wire.EntryTool || e.T == wire.EntrySubagent {
+			t.rec.ToolCount++
+		}
+		if e.T == wire.EntrySay {
+			t.rec.AnswerEntryID = sptr(e.ID)
+		}
+		if t == b.late && !slices.Contains(s.regrown, id) {
+			s.regrown = append(s.regrown, id)
+		}
+	}
+	b.entries = append(b.entries, e)
+	b.offsets = append(b.offsets, offset)
+	b.byID[e.ID] = len(b.entries) - 1
+	s.added = append(s.added, len(b.entries)-1)
+}
+
+// commandLookback is how far back a command's output finds its command (claudeCommandLookback).
+const commandLookback = 5
+
+// commandForOutput is the last command still without its output among the last entries, -1 none.
+func (b *builder) commandForOutput() int {
+	for i := len(b.entries) - 1; i >= max(0, len(b.entries)-commandLookback); i-- {
+		if e := b.entries[i]; e.T == wire.EntryTool && e.Tool == "command" && e.Output == nil && e.ToolUseID == e.ID {
+			return i
+		}
+	}
+	return -1
+}
+
+// counts are the turn's counters of an entry, nil outside a turn.
+func (b *builder) counts(e wire.Entry) *wire.TurnCounts {
+	if e.TurnID == nil {
+		return nil
+	}
+	i, ok := b.byTurn[*e.TurnID]
+	if !ok {
+		return nil
+	}
+	t := b.turns[i].rec
+	return &wire.TurnCounts{ToolCount: t.ToolCount, StepCount: t.StepCount}
+}

@@ -1,0 +1,296 @@
+// The agent's work inside a turn, compact (Sergey's decision: not a log): a thought, one line per tool with its output
+// on a click, a run of tools folded into «K actions», subagents, a compaction divider and notices.
+import { memo, useState, type ReactNode } from 'react';
+import Md from '@/next/features/chat/md';
+import type {
+  AnswersEntry,
+  CompactionEntry,
+  Entry,
+  NoticeEntry,
+  SubagentEntry,
+  ThinkEntry,
+  ToolEntry,
+} from '@/next/features/chat/types';
+import Icon, { type TIconName } from '@/next/ui/icon';
+import { useSeen } from '@/next/ui/presence';
+import { plural, t } from '@/next/i18n';
+
+/** How a tool reads in the feed: an icon and a verb, by the tool's name in the agent (Claude and Codex). */
+const TOOL_KINDS = [
+  { re: /^(bash|shell|exec|local_shell|run)/i, icon: 'terminal', key: 'next.tool.run' },
+  { re: /^(read|view|cat|notebookread)/i, icon: 'eye', key: 'next.tool.read' },
+  {
+    re: /^(edit|write|multiedit|apply_patch|notebookedit|str_replace)/i,
+    icon: 'file-pen',
+    key: 'next.tool.edit',
+  },
+  { re: /^(grep|glob|search|ls|find)/i, icon: 'search', key: 'next.tool.search' },
+  { re: /^(web|fetch)/i, icon: 'globe', key: 'next.tool.web' },
+  { re: /^(task|agent)/i, icon: 'workflow', key: 'next.tool.agent' },
+  { re: /^(todo|plan|update_plan)/i, icon: 'list-checks', key: 'next.tool.plan' },
+] as const satisfies readonly { re: RegExp; icon: TIconName; key: string }[];
+
+export const toolView = (tool: string): { icon: TIconName; label: string } => {
+  const kind = TOOL_KINDS.find((item) => item.re.test(tool.replace(/^mcp__\w+__/, '')));
+  if (kind) return { icon: kind.icon, label: t(kind.key) };
+  return { icon: 'square-terminal', label: tool.replace(/^mcp__(\w+)__/, '$1 · ') };
+};
+
+const ToolStep = memo(({ entry }: { entry: ToolEntry }) => {
+  const [open, setOpen] = useState(false);
+  const seen = useSeen(open);
+  const { icon, label } = toolView(entry.tool);
+  const has = Boolean(entry.output?.text);
+  let meta = '';
+  if (entry.ok === null) meta = t('next.tool.running');
+  else if (entry.ok === false) meta = t('next.tool.failed');
+  return (
+    <div
+      className="hx-tool"
+      data-ok={entry.ok === false ? 'false' : undefined}
+      data-has={has || undefined}
+      aria-expanded={open}
+    >
+      <button
+        type="button"
+        className="hx-tool__head"
+        disabled={!has}
+        onClick={() => setOpen((value) => !value)}
+      >
+        {entry.ok === null ? (
+          <span className="hx-tool__spin" aria-hidden="true" />
+        ) : (
+          <Icon name={icon} size="sm" className="hx-tool__ico" />
+        )}
+        <span className="hx-tool__label">{label}</span>
+        <code className="hx-tool__detail">{entry.summary}</code>
+        <span className="hx-spacer" />
+        {meta && <span className="hx-tool__meta">{meta}</span>}
+      </button>
+      {has && (
+        <div className="hx-tool__body">
+          <div>
+            {seen && (
+              <div className="hx-tool__out">
+                {entry.output?.text.split('\n').map((line, index) => (
+                  <div key={index} className="hx-cmd__ln">
+                    {line}
+                  </div>
+                ))}
+                {entry.output?.truncated && (
+                  <div className="hx-cmd__ln" data-tone="dim">
+                    {t('next.tool.truncated', {
+                      shown: entry.output.truncated.shown,
+                      total: entry.output.truncated.total,
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+});
+
+const ToolGroup = ({ tools }: { tools: ToolEntry[] }) => {
+  const [open, setOpen] = useState(false);
+  const seen = useSeen(open);
+  const icons = [...new Set(tools.map((tool) => toolView(tool.tool).icon))].slice(0, 3);
+  const failed = tools.filter((tool) => tool.ok === false).length;
+  return (
+    <div className="hx-tools" aria-expanded={open}>
+      <button type="button" className="hx-tools__head" onClick={() => setOpen((value) => !value)}>
+        <span className="hx-tools__icons">
+          {icons.map((icon) => (
+            <Icon key={icon} name={icon} size="sm" />
+          ))}
+        </span>
+        <span>
+          {plural(tools.length, 'next.work.actions')}
+          {failed > 0 && ` · ${plural(failed, 'next.work.failedActions')}`}
+        </span>
+        <Icon name="chevron-right" size="sm" className="hx-tools__chev" />
+      </button>
+      <div className="hx-tools__body">
+        <div className="hx-tools__list">
+          {seen && tools.map((tool) => <ToolStep key={tool.id} entry={tool} />)}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const Think = ({ entry }: { entry: ThinkEntry }) => (
+  <div className="hx-think">
+    <Icon name="lightbulb" size="sm" />
+    <span>{entry.text}</span>
+  </div>
+);
+
+const SUBAGENT_ICONS: Record<SubagentEntry['status'], TIconName> = {
+  running: 'loader-circle',
+  done: 'circle-check',
+  failed: 'circle-alert',
+};
+
+const Subagent = ({ entry }: { entry: SubagentEntry }) => (
+  <div className="hx-subs">
+    <div className="hx-subs__row" data-status={entry.status}>
+      <Icon name="workflow" size="sm" />
+      <span className="hx-subs__name">{entry.agentType}</span>
+      <span className="hx-subs__note">{entry.description}</span>
+      <span className="hx-spacer" />
+      <Icon name={SUBAGENT_ICONS[entry.status]} size="sm" className="hx-subs__status" />
+    </div>
+  </div>
+);
+
+export const Compaction = ({ entry, live = false }: { entry: CompactionEntry; live?: boolean }) => {
+  const [open, setOpen] = useState(false);
+  const before = entry.tokensBefore === null ? null : Math.round(entry.tokensBefore / 1000);
+  const after = entry.tokensAfter === null ? null : Math.round(entry.tokensAfter / 1000);
+  let meta = '';
+  if (before !== null && after !== null) meta = t('next.compaction.meta', { before, after });
+  return (
+    <div className="hx-compact" data-live={String(live)} aria-expanded={open}>
+      <button
+        type="button"
+        className="hx-compact__line"
+        disabled={live || entry.keep.length === 0}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <span className="hx-compact__rule" />
+        <span className="hx-compact__pill">
+          <Icon name="fold-vertical" size="sm" />
+          <span className="hx-compact__label">
+            {live ? t('next.compaction.live') : t('next.compaction.done')}
+          </span>
+          {meta && <span className="hx-compact__meta">{meta}</span>}
+          {!live && entry.keep.length > 0 && (
+            <Icon name="chevron-down" size="sm" className="hx-compact__chev" />
+          )}
+        </span>
+        <span className="hx-compact__rule" />
+      </button>
+      <div className="hx-compact__body">
+        <div className="hx-compact__clip">
+          <div className="hx-compact__card">
+            <div className="hx-compact__title">{t('next.compaction.keepTitle')}</div>
+            {entry.keep.map((item, index) => (
+              <div key={index} className="hx-compact__item">
+                <Icon name="check" size="sm" />
+                <span>{item}</span>
+              </div>
+            ))}
+            <div className="hx-compact__foot">{t('next.compaction.foot')}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const NOTICE_ICONS: Record<NoticeEntry['level'], TIconName> = {
+  info: 'info',
+  warn: 'triangle-alert',
+  error: 'circle-alert',
+};
+
+const Notice = ({ entry }: { entry: NoticeEntry }) => (
+  <div className="hx-notice" data-level={entry.level}>
+    <Icon name={NOTICE_ICONS[entry.level]} size="sm" />
+    <span>{entry.detail ?? entry.code}</span>
+  </div>
+);
+
+export const Answers = ({ entry, via }: { entry: AnswersEntry; via?: string | null }) => (
+  <div className="hx-msg" data-kind="answers">
+    <div className="hx-msg-user">
+      <div className="hx-bubble hx-answers">
+        {entry.pairs.map((pair, index) => (
+          <div key={index} className="hx-answers__row">
+            <span className="hx-answers__q">{pair.q}</span>
+            <span>{pair.a}</span>
+          </div>
+        ))}
+      </div>
+      {via && (
+        <div className="hx-msg-user__state">
+          <Icon name="laptop" size="sm" />
+          {t('next.answers.via', { device: via })}
+        </div>
+      )}
+    </div>
+  </div>
+);
+
+/** Three or more tools in a row read as one line; a live turn keeps its last run open to show progress. */
+const GROUP_FROM = 3;
+
+type TStepNode = { kind: 'entry'; entry: Entry } | { kind: 'tools'; tools: ToolEntry[] };
+
+export const groupSteps = (steps: Entry[], live: boolean): TStepNode[] => {
+  const out: TStepNode[] = [];
+  let run: ToolEntry[] = [];
+  const flush = (last: boolean) => {
+    if (run.length >= GROUP_FROM && !(live && last)) out.push({ kind: 'tools', tools: run });
+    else run.forEach((entry) => out.push({ kind: 'entry', entry }));
+    run = [];
+  };
+  steps.forEach((entry) => {
+    if (entry.t === 'tool') {
+      run.push(entry);
+      return;
+    }
+    flush(false);
+    out.push({ kind: 'entry', entry });
+  });
+  flush(true);
+  return out;
+};
+
+interface IStepsProps {
+  steps: Entry[];
+  live: boolean;
+  renderGate?: (permissionId: string) => ReactNode;
+}
+
+/** One step of the work, by kind; the person's own messages and answers are drawn by the turn, not here. */
+const Step = ({ entry, renderGate }: { entry: Entry; renderGate?: (permissionId: string) => ReactNode }) => {
+  switch (entry.t) {
+    case 'say':
+      return <Md md={entry.md} />;
+    case 'think':
+      return <Think entry={entry} />;
+    case 'tool':
+      return <ToolStep entry={entry} />;
+    case 'subagent':
+      return <Subagent entry={entry} />;
+    case 'compaction':
+      return <Compaction entry={entry} />;
+    case 'notice':
+      return <Notice entry={entry} />;
+    case 'answers':
+      return <Answers entry={entry} />;
+    case 'gate':
+      return renderGate ? <>{renderGate(entry.permissionId)}</> : null;
+    default:
+      return null;
+  }
+};
+
+const Steps = ({ steps, live, renderGate }: IStepsProps) => (
+  <>
+    {groupSteps(steps, live).map((node) =>
+      node.kind === 'tools' ? (
+        <ToolGroup key={node.tools[0].id} tools={node.tools} />
+      ) : (
+        <Step key={node.entry.id} entry={node.entry} renderGate={renderGate} />
+      ),
+    )}
+  </>
+);
+
+export default memo(Steps);

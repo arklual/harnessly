@@ -1,0 +1,69 @@
+package main
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/ly-solutions/harnessly/internal/agent"
+	"github.com/ly-solutions/harnessly/internal/wire"
+	"github.com/ly-solutions/harnessly/internal/wire/wirefake"
+)
+
+// v2FakeFeatures are what the fake runtime announces: what it plays.
+var v2FakeFeatures = []wire.Feature{wire.FeatureQueue, wire.FeatureSteer, wire.FeatureQuestions, wire.FeaturePermissions, wire.FeatureBackground, wire.FeatureModel, wire.FeatureTerminal, wire.FeatureVoice, wire.FeatureDesignly}
+
+// v2FakeTranscript is what the fake runtime hears in any recording.
+const v2FakeTranscript = "Проверь, что очередь не теряет сообщения при перезапуске"
+
+// v2Fake is the fake v2 of RUNTIME_V2_FAKE=1: the shared fixtures and a scripted agent (internal/wire/wirefake), paced
+// by RUNTIME_V2_FAKE_STEP_MS, steered on /api/v2/fake/*. nil when the variable is not set.
+func v2Fake(d deps) (*wire.Server, func(http.Handler) http.Handler) {
+	if os.Getenv("RUNTIME_V2_FAKE") != "1" {
+		return nil, nil
+	}
+	step, _ := strconv.Atoi(os.Getenv("RUNTIME_V2_FAKE_STEP_MS"))
+	version := env("AGENT_VERSION", agent.BuildVersion)
+	machine, err := wirefake.NewMachine(v2Machine, version, v2FakeFeatures)
+	if err != nil {
+		agent.Log("error", "v2 fake: no machine", agent.F{K: "error", V: err.Error()})
+		return nil, nil
+	}
+	hub := wire.NewHub(machine)
+	srv := v2Server(d, hub, nil, machine, v2FakeFeatures, false)
+	svc, err := wirefake.New(wirefake.Options{Hub: hub, Machine: v2Machine, Uploads: srv.Uploads, Limits: srv.Limits,
+		Step: time.Duration(step) * time.Millisecond})
+	if err != nil {
+		agent.Log("error", "v2 fake: fixtures unreadable", agent.F{K: "error", V: err.Error()})
+		return nil, nil
+	}
+	srv.Service = svc
+	srv.Terminals = svc
+	srv.Designly = svc.Designly()
+	srv.SideChat = svc.SideChat
+	srv.Files = svc.Files()
+	srv.Tasks = svc.Tasks
+	srv.Voice = func(_ context.Context, audio io.Reader, _ string) (string, error) {
+		_, err := io.Copy(io.Discard, audio)
+		return v2FakeTranscript, err
+	}
+	srv.Sessions = func(context.Context) ([]wire.AgentSession, error) { return svc.Sessions(), nil }
+	control := svc.Control(machine)
+	agent.Log("warn", "v2 fake: /api/v2 serves the fixtures and a scripted agent", agent.F{K: "stepMs", V: step})
+	return srv, func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if p := strings.TrimPrefix(r.URL.Path, "/agents"); strings.HasPrefix(p, wirefake.ControlPrefix) {
+				if p == wirefake.ControlPrefix+"reset" {
+					srv.Ops.Clear()
+				}
+				control.ServeHTTP(w, r)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}

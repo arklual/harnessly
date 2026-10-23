@@ -1,0 +1,153 @@
+// One conversation on the stores: its feed over its dock. The feed is never replaced by a skeleton because of the
+// connection or a slow machine (spec §12): it is rows from the store at any state of the socket, and the only thing
+// that comes of a bad connection is the strip over the field and a live turn that says it waits.
+import { useCallback, useMemo, useState } from 'react';
+import {
+  cancelMessage,
+  decidePermission,
+  loadEntries,
+  loadOlderTurns,
+  retryMessage,
+  sendMessage,
+} from '@/next/commands';
+import { deviceId } from '@/next/core/device';
+import { pageText, settled } from '@/next/bindings/outcome';
+import ChatDock from '@/next/bindings/chat-dock';
+import { useFeedItems } from '@/next/bindings/feed-items';
+import Feed from '@/next/features/chat/feed';
+import GateCard from '@/next/features/questions/gate-card';
+import type { PermissionScope } from '@/next/features/questions/types';
+import { useConversationChannel } from '@/next/core/realtime/hub';
+import type { ConvId, MachineId } from '@/next/protocol/v2';
+import { useConnection } from '@/next/stores/connection';
+import { useFeed, useGates } from '@/next/stores/conversation';
+import { useMachine } from '@/next/stores/machines';
+import { useMe } from '@/next/stores/me';
+import { messagesStore } from '@/next/stores/messages';
+import { t } from '@/next/i18n';
+import { toast } from '@/next/ui/toast';
+
+interface IChatViewProps {
+  conv: ConvId;
+  machine: MachineId;
+  onRetryLoad: () => void;
+}
+
+interface IGateOfProps {
+  machine: MachineId;
+  conv: ConvId;
+  permissionId: string;
+}
+
+/** A permission's card in the steps of its turn: the answer it was given stays on it as the person's choice. */
+const GateOf = ({ machine, conv, permissionId }: IGateOfProps) => {
+  const gates = useGates(conv);
+  const [decided, setDecided] = useState<PermissionScope | null>(null);
+  const permission = gates?.permissions.find((p) => p.id === permissionId);
+  if (!permission) return null;
+  return (
+    <GateCard
+      permission={permission}
+      device={deviceId()}
+      decided={decided}
+      onDecide={async (id, optionId) => {
+        await settled(decidePermission(machine, conv, id, optionId));
+        const scope = permission.options.find((o) => o.id === optionId)?.scope;
+        if (scope) setDecided(scope);
+      }}
+    />
+  );
+};
+
+const ChatView = ({ conv, machine, onRetryLoad }: IChatViewProps) => {
+  useConversationChannel(machine, conv);
+  const items = useFeedItems(conv, machine);
+  const feed = useFeed(conv);
+  const connection = useConnection(machine);
+  const machineView = useMachine(machine);
+  const me = useMe();
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [openedAt] = useState(() => Date.now());
+
+  const density = me.k === 'ready' ? me.me.settings.density : 'full';
+  const before = feed?.beforeTurnId ?? null;
+
+  const onLoadOlder = useCallback(() => {
+    if (!before || loadingOlder) return;
+    setLoadingOlder(true);
+    void loadOlderTurns(machine, conv, before)
+      .then((res) => {
+        if (!('ok' in res)) toast(pageText(res), { tone: 'error' });
+      })
+      .finally(() => setLoadingOlder(false));
+  }, [machine, conv, before, loadingOlder]);
+
+  const onLoadSteps = useCallback(
+    (turnId: string) => {
+      const attempt = (): Promise<boolean> =>
+        loadEntries(machine, conv, turnId).then((res) => {
+          if (!('ok' in res))
+            toast(t('next.feed.stepsFailed'), {
+              tone: 'error',
+              description: pageText(res),
+              action: { label: t('next.pending.retry'), onClick: () => void attempt() },
+            });
+          return 'ok' in res;
+        });
+      return attempt();
+    },
+    [machine, conv],
+  );
+
+  /** «Продолжить» and «Повторить» of a turn that ended badly send the person's words again. */
+  const resend = useCallback(
+    (text: string) => {
+      sendMessage(machine, { conversationId: conv, text });
+      return Promise.resolve();
+    },
+    [machine, conv],
+  );
+
+  // The feed calls this from a row's render through a stable function, so the card reads its gate itself.
+  const renderGate = useCallback(
+    (permissionId: string) => (
+      <GateOf key={permissionId} machine={machine} conv={conv} permissionId={permissionId} />
+    ),
+    [machine, conv],
+  );
+
+  const turnPrompt = useMemo(() => {
+    const byTurn = new Map<string, string>();
+    for (const item of items ?? [])
+      if (item.kind === 'turn' && item.prompt) byTurn.set(item.key, item.prompt.text);
+    return byTurn;
+  }, [items]);
+
+  return (
+    <Feed
+      items={items}
+      failed={feed?.error === 'not-found'}
+      onRetryLoad={onRetryLoad}
+      hasOlder={before !== null}
+      loadingOlder={loadingOlder}
+      onLoadOlder={onLoadOlder}
+      density={density}
+      offline={connection !== undefined && connection.k !== 'live'}
+      enterAfter={feed?.subscribedAt ?? openedAt}
+      machineName={machineView?.machine.name ?? machine}
+      onLoadSteps={onLoadSteps}
+      onContinueTurn={() => resend(t('next.turnEnd.continueText'))}
+      onRetryTurn={(turnId) => resend(turnPrompt.get(turnId) ?? t('next.turnEnd.continueText'))}
+      onRetryMessage={(clientId) => settled(retryMessage(clientId))}
+      onDeleteMessage={(clientId) => {
+        const m = messagesStore.get(clientId);
+        if (!m) return Promise.resolve();
+        return settled(cancelMessage(clientId));
+      }}
+      renderGate={renderGate}
+      dock={<ChatDock conv={conv} />}
+    />
+  );
+};
+
+export default ChatView;

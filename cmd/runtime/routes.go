@@ -21,7 +21,7 @@ type deps struct {
 	Tmux          *tmux.Tmux
 	// TokenHeaders carry the runtime's cli-token, the current name first.
 	TokenHeaders []string
-	Old          *gate.OldRuntime
+	CLI          *gate.CLIToken
 	// SessionOK: the request carries a page session.
 	SessionOK func(*http.Request) bool
 	// Claims are those of the request's session cookie when its token is signed with the pair's secret (any token,

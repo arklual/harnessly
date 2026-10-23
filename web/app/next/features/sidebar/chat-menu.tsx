@@ -1,0 +1,204 @@
+import { Menu } from '@base-ui/react/menu';
+import { useState, type ReactElement } from 'react';
+import Icon from '@/next/ui/icon';
+import { t } from '@/next/i18n';
+import { usePortalContainer } from '@/next/ui/portal';
+import type { IChatActions, ISidebarProject } from '@/next/features/sidebar/types';
+
+const VIEW = { root: 'root', move: 'move', remove: 'remove' } as const;
+type TView = (typeof VIEW)[keyof typeof VIEW];
+
+export interface IChatMenuProps {
+  /** The element that opens the menu: «…» of a row or of the header. */
+  trigger: ReactElement;
+  title: string;
+  pinned: boolean;
+  projectId: string | null;
+  /** null while projects load: «Перенести» waits for them. */
+  projects: readonly ISidebarProject[] | null;
+  actions: IChatActions;
+  /** Inline rename of the row (or the header) that opened the menu. */
+  onStartRename?: () => void;
+  /** Each choice starts a pessimistic action of the owner: the menu closes and the row goes busy. */
+  onPin: () => void;
+  onMove: (projectId: string | null) => void;
+  onDelete: () => void;
+  onCopyLink?: () => void;
+  onTerminal?: () => void;
+  onOpenChange?: (open: boolean) => void;
+  /** Mounted already open: a row mounts its menu on the first press of «…». */
+  defaultOpen?: boolean;
+  side?: 'bottom' | 'top' | 'right';
+  align?: 'start' | 'end';
+}
+
+/**
+ * «…» of a chat, as in the design: rename, pin, move to a project (a second view with a way back), copy the link,
+ * delete (asks first, in the menu itself). On the phone it also opens the agent's terminal.
+ */
+const ChatMenu = ({
+  trigger,
+  title,
+  pinned,
+  projectId,
+  projects,
+  actions,
+  onStartRename,
+  onPin,
+  onMove,
+  onDelete,
+  onCopyLink,
+  onTerminal,
+  onOpenChange,
+  defaultOpen = false,
+  side = 'bottom',
+  align = 'start',
+}: IChatMenuProps) => {
+  const [view, setView] = useState<TView>(VIEW.root);
+  const container = usePortalContainer();
+
+  return (
+    <Menu.Root
+      defaultOpen={defaultOpen}
+      onOpenChange={(open) => onOpenChange?.(open)}
+      onOpenChangeComplete={(open) => {
+        if (!open) setView(VIEW.root);
+      }}
+    >
+      <Menu.Trigger render={trigger} />
+      <Menu.Portal container={container}>
+        <Menu.Positioner
+          className="hx-cmenu-pos"
+          side={side}
+          align={align}
+          sideOffset={6}
+          collisionPadding={8}
+        >
+          <Menu.Popup className="hx-cmenu" aria-label={t('next.rowMenu.label')} data-view={view}>
+            {view === VIEW.root && (
+              <>
+                {onTerminal && (
+                  <>
+                    <Menu.Item className="hx-cmenu__item hx-cmenu__term" onClick={onTerminal}>
+                      <Icon name="square-terminal" size="sm" />
+                      <span className="hx-cmenu__txt">{t('next.rowMenu.terminal')}</span>
+                    </Menu.Item>
+                    <Menu.Separator className="hx-cmenu__sep hx-cmenu__term" />
+                  </>
+                )}
+                {actions.onRename && onStartRename && (
+                  <Menu.Item className="hx-cmenu__item" onClick={onStartRename}>
+                    <Icon name="pencil" size="sm" />
+                    <span className="hx-cmenu__txt">{t('next.rowMenu.rename')}</span>
+                  </Menu.Item>
+                )}
+                {actions.onPin && (
+                  <Menu.Item className="hx-cmenu__item" onClick={onPin}>
+                    <Icon name={pinned ? 'pin-off' : 'pin'} size="sm" />
+                    <span className="hx-cmenu__txt">
+                      {pinned ? t('next.rowMenu.unpin') : t('next.rowMenu.pin')}
+                    </span>
+                  </Menu.Item>
+                )}
+                {actions.onMove && (
+                  <Menu.Item
+                    className="hx-cmenu__item"
+                    closeOnClick={false}
+                    disabled={projects === null}
+                    onClick={() => setView(VIEW.move)}
+                  >
+                    <Icon name="folder-input" size="sm" />
+                    <span className="hx-cmenu__txt">{t('next.rowMenu.move')}</span>
+                    <Icon name="chevron-right" size="sm" className="hx-cmenu__chev" />
+                  </Menu.Item>
+                )}
+                {onCopyLink && (
+                  <Menu.Item className="hx-cmenu__item" onClick={onCopyLink}>
+                    <Icon name="link" size="sm" />
+                    <span className="hx-cmenu__txt">{t('next.rowMenu.copyLink')}</span>
+                  </Menu.Item>
+                )}
+                {actions.onDelete && (
+                  <>
+                    <Menu.Separator className="hx-cmenu__sep" />
+                    <Menu.Item
+                      className="hx-cmenu__item"
+                      data-danger="true"
+                      closeOnClick={false}
+                      onClick={() => setView(VIEW.remove)}
+                    >
+                      <Icon name="trash-2" size="sm" />
+                      <span className="hx-cmenu__txt">{t('next.rowMenu.delete')}</span>
+                    </Menu.Item>
+                  </>
+                )}
+              </>
+            )}
+
+            {view === VIEW.move && (
+              <>
+                <Menu.Item className="hx-cmenu__back" closeOnClick={false} onClick={() => setView(VIEW.root)}>
+                  <Icon name="chevron-left" size="sm" />
+                  {t('next.rowMenu.move')}
+                </Menu.Item>
+                {(projects ?? []).map((project) => (
+                  <Menu.Item
+                    key={project.id}
+                    className="hx-cmenu__item"
+                    role="menuitemradio"
+                    aria-checked={project.id === projectId}
+                    onClick={() => {
+                      if (project.id !== projectId) onMove(project.id);
+                    }}
+                  >
+                    <Icon name="folder" size="sm" />
+                    <span className="hx-cmenu__txt">{project.name}</span>
+                    <Icon name="check" size="sm" className="hx-cmenu__check" />
+                  </Menu.Item>
+                ))}
+                {projectId !== null && (
+                  <Menu.Item className="hx-cmenu__item" onClick={() => onMove(null)}>
+                    <Icon name="x" size="sm" />
+                    <span className="hx-cmenu__txt">{t('next.rowMenu.unassign')}</span>
+                  </Menu.Item>
+                )}
+                {actions.onNewProject && (
+                  <>
+                    <Menu.Separator className="hx-cmenu__sep" />
+                    <Menu.Item className="hx-cmenu__item" onClick={actions.onNewProject}>
+                      <Icon name="folder-plus" size="sm" />
+                      <span className="hx-cmenu__txt">{t('next.rowMenu.newProject')}</span>
+                    </Menu.Item>
+                  </>
+                )}
+              </>
+            )}
+
+            {view === VIEW.remove && (
+              <>
+                <div className="hx-cmenu__ask">
+                  <b>{t('next.rowMenu.deleteAsk', { title })}</b>
+                  <span>{t('next.rowMenu.deleteNote')}</span>
+                </div>
+                <div className="hx-cmenu__row">
+                  <Menu.Item
+                    className="hx-cmenu__btn"
+                    closeOnClick={false}
+                    onClick={() => setView(VIEW.root)}
+                  >
+                    {t('next.rowMenu.cancel')}
+                  </Menu.Item>
+                  <Menu.Item className="hx-cmenu__btn" data-danger="true" onClick={onDelete}>
+                    {t('next.rowMenu.delete')}
+                  </Menu.Item>
+                </div>
+              </>
+            )}
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
+  );
+};
+
+export default ChatMenu;

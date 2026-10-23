@@ -1,0 +1,488 @@
+// Package feed is a conversation's feed on top of the agent's transcript: entries with ids that come from the
+// transcript itself (a re-read and an incremental read agree), cut into turns by the runtime, read in pages by turn,
+// and the signals in it that move the agent's state (a question asked, a gate resolved, a turn ended).
+//
+// The transcript is read by internal/transcript (Claude and Codex); the feed only reads its timeline entries, through
+// Source, so a test gives it files from testdata.
+package feed
+
+import (
+	"slices"
+
+	"github.com/ly-solutions/harnessly/internal/jsvalue"
+	"github.com/ly-solutions/harnessly/internal/transcript"
+	"github.com/ly-solutions/harnessly/internal/wire"
+)
+
+// Source reads one transcript.
+type Source interface {
+	// Tail is the last max entries; it sets where Since goes on from.
+	Tail(max int) transcript.Chunk
+	// Before is up to max entries that end before the byte.
+	Before(beforeByte int64, max int) transcript.Chunk
+	// Since is what the transcript gained after the last read.
+	Since() transcript.Incremental
+}
+
+// ClaudeSource reads a Claude Code transcript.
+type ClaudeSource struct {
+	Path    string
+	offset  int64
+	pending string
+	carry   transcript.Carry
+}
+
+func (s *ClaudeSource) Tail(max int) transcript.Chunk {
+	c := transcript.ReadTail(s.Path, max)
+	s.offset, s.pending, s.carry = c.FileSize, "", c.Carry
+	return c
+}
+
+func (s *ClaudeSource) Before(beforeByte int64, max int) transcript.Chunk {
+	return transcript.ReadBefore(s.Path, beforeByte, max)
+}
+
+func (s *ClaudeSource) Since() transcript.Incremental {
+	inc := transcript.ParseIncrementalCarry(s.Path, s.offset, s.pending, s.carry)
+	s.offset, s.pending, s.carry = inc.NewOffset, inc.PendingBuffer, inc.Carry
+	return inc
+}
+
+// CodexSource reads a Codex transcript.
+type CodexSource struct {
+	Path string
+	p    *transcript.CodexParser
+}
+
+func (s *CodexSource) parser() *transcript.CodexParser {
+	if s.p == nil {
+		s.p = transcript.NewCodexParser(s.Path, transcript.CodexOptions{})
+	}
+	return s.p
+}
+
+func (s *CodexSource) Tail(max int) transcript.Chunk { return s.parser().ParseTail(max) }
+
+func (s *CodexSource) Before(beforeByte int64, max int) transcript.Chunk {
+	return transcript.ReadCodexBefore(s.Path, beforeByte, max, -1, transcript.CodexOptions{})
+}
+
+func (s *CodexSource) Since() transcript.Incremental { return s.parser().ParseIncremental() }
+
+// TailEntries is how many timeline entries the first read takes from the end; older ones come page by page.
+const TailEntries = 2000
+
+// Update is what a read added to the feed.
+type Update struct {
+	// Steps are the new entries in order, each with its turn's counters after it.
+	Steps []wire.StepEv
+	// Updated are entries changed in place (rev+1).
+	Updated []wire.Entry
+	// Started and Ended are the turns that opened and ended, as their records are now.
+	Started []wire.Turn
+	Ended   []wire.Turn
+	Signals []Signal
+	// Events are all of the above as the conversation's channel takes them, in the transcript's order: turn_started,
+	// step, entry_update, and turn_finished of a turn the transcript ended.
+	Events []wire.Event
+}
+
+// Feed is one conversation's feed. Not safe for concurrent use: the conversation's actor owns it.
+type Feed struct {
+	conv     string
+	provider wire.Provider
+	src      Source
+	b        *builder
+	// tail is how many entries one read of the past takes.
+	tail int
+	// raws are the source entries read, with the offset each was read at: a page of older ones builds the feed
+	// again over all of them, ids do not move.
+	raws []raw
+	// clients and ends are what the runtime set on the feed beyond the transcript; a rebuild keeps them.
+	clients map[string]string
+	ends    map[string]end
+	// start is where the read entries start in the file; more: there are older ones.
+	start  int64
+	more   bool
+	size   int64
+	loaded bool
+}
+
+type raw struct {
+	o      *jsvalue.Object
+	offset int64
+}
+
+type end struct {
+	status  wire.TurnStatus
+	failure *wire.TurnFailure
+	at      wire.Ms
+}
+
+// New is the feed of a conversation over its transcript source.
+func New(conv string, provider wire.Provider, src Source) *Feed {
+	return &Feed{conv: conv, provider: provider, src: src, tail: TailEntries, b: newBuilder(conv, provider), clients: map[string]string{},
+		ends: map[string]end{}}
+}
+
+// Load reads the transcript's tail. Its signals are the state of the transcript as it is now (an open question, an
+// open turn): the caller weighs them as a look at the past, not as news.
+func (f *Feed) Load() Update {
+	c := f.src.Tail(f.tail)
+	f.start, f.more, f.size, f.loaded = c.StartByteOffset, c.HasMore, c.FileSize, true
+	f.raws = nil
+	for _, o := range c.Entries {
+		f.raws = append(f.raws, raw{o, -1})
+	}
+	return f.rebuild()
+}
+
+// Poll reads what the transcript gained since the last read. The entries' offset is where the read began: their
+// lines start there or later.
+func (f *Feed) Poll() Update {
+	if !f.loaded {
+		return f.Load()
+	}
+	from := f.size
+	inc := f.src.Since()
+	if inc.NewOffset < from {
+		// The file was cut or replaced: the feed starts over on what it holds now.
+		return f.Load()
+	}
+	f.size = inc.NewOffset - int64(len(inc.PendingBuffer))
+	var u Update
+	for _, o := range inc.NewEntries {
+		f.raws = append(f.raws, raw{o, from})
+		f.apply(&u, f.b.add(o, from))
+	}
+	return u
+}
+
+// rebuild builds the feed over the raws read, with what the runtime set on it.
+func (f *Feed) rebuild() Update {
+	f.b = newBuilder(f.conv, f.provider)
+	var u Update
+	for _, r := range f.raws {
+		f.apply(&u, f.b.add(r.o, r.offset))
+	}
+	for entryID, clientID := range f.clients {
+		if i, ok := f.b.byID[entryID]; ok {
+			f.b.entries[i].ClientID = sptr(clientID)
+		}
+	}
+	for id, e := range f.ends {
+		f.end(id, e)
+	}
+	return u
+}
+
+func (f *Feed) apply(u *Update, s step) {
+	// One source entry ends a turn before it opens the next, and opens it before its first step.
+	for _, id := range s.ended {
+		t := f.b.turns[f.b.byTurn[id]].rec
+		u.Ended = append(u.Ended, t)
+		u.Events = append(u.Events, wire.TurnFinishedEv{Turn: t})
+	}
+	for _, id := range s.started {
+		t := f.b.turns[f.b.byTurn[id]].rec
+		u.Started = append(u.Started, t)
+		u.Events = append(u.Events, wire.TurnStartedEv{Turn: t})
+	}
+	for _, i := range s.added {
+		e := f.b.entries[i]
+		st := wire.StepEv{Entry: e, Counts: f.b.counts(e)}
+		u.Steps = append(u.Steps, st)
+		u.Events = append(u.Events, st)
+	}
+	for _, i := range s.updated {
+		e := f.b.entries[i]
+		u.Updated = append(u.Updated, e)
+		u.Events = append(u.Events, wire.EntryUpdateEv{Entry: e})
+	}
+	// A turn that took lines after it ended has new counters and maybe an answer: its record goes out again.
+	for _, id := range s.regrown {
+		t := f.b.turns[f.b.byTurn[id]].rec
+		if t.Status == wire.TurnFailed {
+			u.Events = append(u.Events, wire.TurnFailedEv{Turn: t})
+		} else {
+			u.Events = append(u.Events, wire.TurnFinishedEv{Turn: t})
+		}
+	}
+	u.Signals = append(u.Signals, s.signals...)
+}
+
+// PendingTool is the open turn's latest tool call still without its result: the call a permission prompt is about.
+func (f *Feed) PendingTool() (wire.Entry, bool) {
+	id := f.b.openID()
+	if id == "" {
+		return wire.Entry{}, false
+	}
+	t := f.b.turns[f.b.byTurn[id]]
+	for i := len(t.entries) - 1; i >= 0; i-- {
+		if e := f.b.entries[f.b.byID[t.entries[i]]]; e.T == wire.EntryTool && e.OK == nil && e.ToolUseID != "" {
+			return e, true
+		}
+	}
+	return wire.Entry{}, false
+}
+
+// Size is how far the transcript is read: an entry written after it is newer than anything the feed has.
+func (f *Feed) Size() int64 { return f.size }
+
+// Entry is one entry by its id.
+func (f *Feed) Entry(id string) (wire.Entry, bool) {
+	i, ok := f.b.byID[id]
+	if !ok {
+		return wire.Entry{}, false
+	}
+	return f.b.entries[i], true
+}
+
+// SetClientID marks a user entry as the page's message.
+func (f *Feed) SetClientID(entryID, clientID string) (wire.Entry, bool) {
+	i, ok := f.b.byID[entryID]
+	if !ok || f.b.entries[i].T != wire.EntryUser {
+		return wire.Entry{}, false
+	}
+	e := f.b.entries[i]
+	if e.ClientID != nil && *e.ClientID == clientID {
+		return e, false
+	}
+	e.ClientID, e.Rev = sptr(clientID), e.Rev+1
+	f.b.entries[i] = e
+	f.clients[entryID] = clientID
+	return e, true
+}
+
+// OpenTurn is the turn still running in the transcript, "" none.
+func (f *Feed) OpenTurn() string { return f.b.openID() }
+
+// Turn is a turn's record by its id.
+func (f *Feed) Turn(id string) (wire.Turn, bool) {
+	i, ok := f.b.byTurn[id]
+	if !ok {
+		return wire.Turn{}, false
+	}
+	return f.b.turns[i].rec, true
+}
+
+// EndTurn ends a turn the transcript left open (a stop hook ahead of its line, a failure, an interrupt): the record
+// as it is now. Ending one already ended changes nothing, but a failure the transcript ended as done.
+func (f *Feed) EndTurn(id string, st wire.TurnStatus, failure *wire.TurnFailure, at wire.Ms) (wire.Turn, bool) {
+	i, ok := f.b.byTurn[id]
+	if !ok {
+		return wire.Turn{}, false
+	}
+	t := f.b.turns[i]
+	if t.rec.Status != wire.TurnLive && !(st == wire.TurnFailed && t.rec.Status == wire.TurnDone) {
+		return t.rec, false
+	}
+	e := end{st, failure, at}
+	f.ends[id] = e
+	f.end(id, e)
+	return f.b.turns[i].rec, true
+}
+
+func (f *Feed) end(id string, e end) {
+	i, ok := f.b.byTurn[id]
+	if !ok {
+		return
+	}
+	t := f.b.turns[i]
+	if f.b.open == t {
+		var s step
+		f.b.endTurn(&s, e.at, e.status)
+		f.b.late = t // the transcript has not ended it: its last lines are still to come
+	}
+	if t.rec.Status == wire.TurnLive || e.status == wire.TurnFailed {
+		t.rec.Status = e.status
+	}
+	if e.status == wire.TurnFailed {
+		t.rec.Failure = e.failure
+	}
+}
+
+// FindUser is the first user entry whose line is at or after offset, or (an entry read before its offset was known)
+// written at or after at: the message typed then.
+func (f *Feed) FindUser(offset int64, at wire.Ms) (string, bool) {
+	for i, e := range f.b.entries {
+		if e.T != wire.EntryUser || e.ClientID != nil {
+			continue
+		}
+		if off := f.b.offsets[i]; off >= 0 && off >= offset || off < 0 && e.At >= at-clockSkew {
+			return e.ID, true
+		}
+	}
+	return "", false
+}
+
+// clockSkew: the transcript's timestamps and the runtime's clock are the same machine's, a line is written a moment
+// after the Enter.
+const clockSkew = 2000
+
+// Snapshot is the last turns as a conv snapshot holds them: up to turns full records, oldest first, the steps of the
+// last three and the answer entry of each older one; before is the cursor for older turns.
+func (f *Feed) Snapshot(turns int) (ts []wire.Turn, es []wire.Entry, before *string) {
+	return f.page(len(f.b.turns), turns, 3)
+}
+
+// page is the turns [end-limit, end) with the steps of the last full of them; entries outside any turn that fall
+// within the page go with it.
+func (f *Feed) page(end, limit, full int) ([]wire.Turn, []wire.Entry, *string) {
+	from := max(0, end-limit)
+	ts := []wire.Turn{}
+	es := []wire.Entry{}
+	keep := map[string]bool{}
+	for i := from; i < end; i++ {
+		t := f.b.turns[i]
+		ts = append(ts, t.rec)
+		if i >= end-full {
+			for _, id := range t.entries {
+				keep[id] = true
+			}
+		} else if t.rec.AnswerEntryID != nil {
+			keep[*t.rec.AnswerEntryID] = true
+		}
+	}
+	lo, hi := 0, len(f.b.entries)
+	if from > 0 && from < len(f.b.turns) {
+		lo = f.b.byID[f.b.turns[from].rec.ID]
+	}
+	if end < len(f.b.turns) {
+		hi = f.b.byID[f.b.turns[end].rec.ID]
+	}
+	for _, e := range f.b.entries[lo:hi] {
+		if keep[e.ID] || e.TurnID == nil {
+			es = append(es, e)
+		}
+	}
+	var before *string
+	if from > 0 {
+		before = sptr(f.b.turns[from].rec.ID)
+	} else if f.more && len(f.b.turns) > 0 {
+		before = sptr(f.b.turns[0].rec.ID)
+	}
+	return ts, es, before
+}
+
+// After is what follows an entry: the entries after it and the turns they touch. ok is false when the feed does not
+// have the entry.
+func (f *Feed) After(entryID string) (ts []wire.Turn, es []wire.Entry, ok bool) {
+	i, has := f.b.byID[entryID]
+	if !has {
+		return nil, nil, false
+	}
+	ts, es = []wire.Turn{}, []wire.Entry{}
+	seen := map[string]bool{}
+	for _, e := range f.b.entries[i+1:] {
+		es = append(es, e)
+		if e.TurnID != nil && !seen[*e.TurnID] {
+			seen[*e.TurnID] = true
+			ts = append(ts, f.b.turns[f.b.byTurn[*e.TurnID]].rec)
+		}
+	}
+	return ts, es, true
+}
+
+// Turns is the page of turns before a turn ("" from the end), at most limit, oldest first, with their answer
+// entries. Older turns than the feed holds are read from the transcript first.
+func (f *Feed) Turns(before string, limit int) (wire.TurnsPage, bool) {
+	end := len(f.b.turns)
+	if before != "" {
+		i, ok := f.b.byTurn[before]
+		if !ok {
+			return wire.TurnsPage{}, false
+		}
+		end = i
+	}
+	for end < limit && f.more {
+		if f.older() == 0 && !f.more {
+			break
+		}
+		end = len(f.b.turns)
+		if before != "" {
+			end = f.b.byTurn[before]
+		}
+	}
+	ts, es, cursor := f.page(end, limit, 0)
+	return wire.TurnsPage{Turns: ts, Entries: es, BeforeTurnID: cursor}, true
+}
+
+// older reads the page of the transcript before what the feed holds and builds the feed again over both; the
+// number of turns it gained.
+func (f *Feed) older() int {
+	c := f.src.Before(f.start, f.tail)
+	if len(c.Entries) == 0 {
+		f.more = false
+		return 0
+	}
+	had := len(f.b.turns)
+	raws := make([]raw, 0, len(c.Entries)+len(f.raws))
+	for _, o := range c.Entries {
+		raws = append(raws, raw{o, -1})
+	}
+	f.raws = append(raws, f.raws...)
+	f.start, f.more = c.StartByteOffset, c.HasMore
+	f.rebuild()
+	return len(f.b.turns) - had
+}
+
+// TurnEntries is every entry of one turn.
+func (f *Feed) TurnEntries(turnID string) (wire.EntriesPage, bool) {
+	i, ok := f.b.byTurn[turnID]
+	if !ok {
+		return wire.EntriesPage{}, false
+	}
+	es := []wire.Entry{}
+	for _, id := range f.b.turns[i].entries {
+		es = append(es, f.b.entries[f.b.byID[id]])
+	}
+	return wire.EntriesPage{TurnID: turnID, Entries: es}, true
+}
+
+// Output is the whole output of a tool entry.
+func (f *Feed) Output(entryID string) (wire.OutputPage, bool) {
+	e, ok := f.Entry(entryID)
+	if !ok || e.T != wire.EntryTool {
+		return wire.OutputPage{}, false
+	}
+	return wire.OutputPage{EntryID: entryID, Output: wire.ToolOutput{Text: f.b.outputs[entryID]}}, true
+}
+
+// Tasks is the agent's task list as the entries read so far make it, in the order the tasks were made.
+func (f *Feed) Tasks() []wire.Task { return f.b.tasks.all() }
+
+// LastTurn is the newest turn's record, nil before any.
+func (f *Feed) LastTurn() *wire.Turn {
+	if len(f.b.turns) == 0 {
+		return nil
+	}
+	t := f.b.turns[len(f.b.turns)-1].rec
+	return &t
+}
+
+// Snippet is the first SnippetMax characters of a turn's answer.
+func (f *Feed) Snippet(t wire.Turn) string {
+	if t.AnswerEntryID == nil {
+		return ""
+	}
+	e, _ := f.Entry(*t.AnswerEntryID)
+	return clip(collapse(e.MD), wire.SnippetMax)
+}
+
+func collapse(s string) string {
+	out := make([]rune, 0, len(s))
+	space := false
+	for _, r := range s {
+		if r == '\n' || r == '\t' || r == ' ' || r == '\r' {
+			if !space && len(out) > 0 {
+				out = append(out, ' ')
+			}
+			space = true
+			continue
+		}
+		space = false
+		out = append(out, r)
+	}
+	return string(slices.Clip(out))
+}

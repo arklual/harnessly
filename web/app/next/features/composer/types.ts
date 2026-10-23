@@ -1,0 +1,58 @@
+// What the dock under the feed draws, as plain props: the composer's attachments and model, the queue's rows, the
+// notices over the field. Message and queue shapes follow protocol/v2.ts (see features/chat/types.ts).
+import type { AttachmentRef, LocalMessageState, Ms, Provider, QueuePause } from '@/next/features/chat/types';
+
+export type { QueuePause };
+
+export interface ComposerAttachment {
+  id: string;
+  name: string;
+  kind: 'image' | 'file';
+  status: 'uploading' | 'ready' | 'error';
+  /** Why it cannot go: empty, wrong type, too large. */
+  error: string | null;
+}
+
+export interface ComposerModel {
+  provider: Provider;
+  name: string;
+  effort: string | null;
+}
+
+export interface ComposerContext {
+  id: string;
+  label: string;
+  icon: 'folder' | 'list-checks' | 'image' | 'key-round';
+}
+
+/** How the field is used now; it changes the placeholder. */
+export type ComposerMode = 'new' | 'idle' | 'working' | 'answer';
+
+export interface QueueRow {
+  clientId: string;
+  text: string;
+  attachments: AttachmentRef[];
+  state: LocalMessageState;
+}
+
+/** A one-line notice over the field: the machine stopped answering, or the subscription's limit ran out. */
+export type DockNotice =
+  | { kind: 'machine'; machine: string; onStop: () => Promise<unknown> }
+  | {
+      kind: 'limit';
+      provider: Provider;
+      until: Ms;
+      /** The person chose to wait: messages go by themselves when the limit is back. */
+      waiting: boolean;
+      /** A model to switch to (e.g. «Sonnet 5.5»), null when there is none. */
+      switchTo: string | null;
+      onSwitch: () => Promise<unknown>;
+      onUseKey: (() => Promise<unknown>) | null;
+      onWait: () => void;
+    };
+
+export interface Recording {
+  startedAt: Ms;
+  /** Stopped: the machine is turning it into text. */
+  busy: boolean;
+}

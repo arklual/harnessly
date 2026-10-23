@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest';
+import { HOME, ROUTE, parseRoute, routePath } from '@/next/routes/routes';
+
+describe('routes', () => {
+  it('reads a chat address and writes it back the same', () => {
+    expect(parseRoute('/c/tab-12')).toEqual({ kind: ROUTE.chat, id: 'tab-12' });
+    expect(parseRoute('/c/agent:runner-2:tab-1?x=1')).toEqual({
+      kind: ROUTE.chat,
+      id: 'agent:runner-2:tab-1',
+    });
+    expect(routePath({ kind: ROUTE.chat, id: 'agent:runner-2:tab-1' })).toBe('/c/agent:runner-2:tab-1');
+    expect(routePath({ kind: ROUTE.chat, id: 'a b/c' })).toBe('/c/a%20b%2Fc');
+    expect(parseRoute(routePath({ kind: ROUTE.chat, id: 'a b/c' }))).toEqual({
+      kind: ROUTE.chat,
+      id: 'a b/c',
+    });
+  });
+
+  it('anything else is the greeting', () => {
+    expect(parseRoute('/')).toEqual(HOME);
+    expect(parseRoute('/c/')).toEqual(HOME);
+    expect(parseRoute('/settings')).toEqual(HOME);
+    expect(parseRoute('/c/%E0%A4%A')).toEqual(HOME);
+    expect(routePath(HOME)).toBe('/');
+  });
+});
