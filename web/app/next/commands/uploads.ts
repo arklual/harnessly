@@ -13,8 +13,8 @@ import {
   type RefuseCode,
 } from '@/next/protocol/v2';
 
-// An upload's id, or the file of one an agent was given (<uploads>/<id>): what GET /api/v2/uploads/{id} serves.
-const UPLOAD_ID = /(?:^|\/)(up_[A-Z2-7]+)$/;
+// An upload's id, or the file of one an agent was given (<uploads>/<id>.<ext>): what GET /api/v2/uploads/{id} serves.
+const UPLOAD_ID = /(?:^|\/)(up_[A-Z2-7]+)(?:\.[a-z0-9]{1,8})?$/;
 
 /** Where the picture of an attachment is on its machine; null for one the runtime did not take as an upload. */
 export const uploadSrc = (m: MachineId, item: { id: string }): string | null => {

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -378,10 +379,27 @@ func (u *Uploads) Put(name, contentType string, size int64, body io.Reader) (Att
 	if err := writeFileAtomic(filepath.Join(u.Dir, ref.ID+".json"), meta); err != nil {
 		return AttachmentRef{}, RefuseInternal
 	}
-	if err := os.Rename(f.Name(), filepath.Join(u.Dir, ref.ID)); err != nil {
+	if err := os.Rename(f.Name(), filepath.Join(u.Dir, ref.ID+uploadExt(ref))); err != nil {
 		return AttachmentRef{}, RefuseInternal
 	}
 	return ref, ""
+}
+
+// imageExts name a picture's file by its type: Claude takes a pasted path for a picture only by its extension, and a
+// bare <id> went in as text — the message's words were lost behind it.
+var imageExts = map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp"}
+
+var fileExtRe = regexp.MustCompile(`^\.[a-z0-9]{1,8}$`)
+
+// uploadExt is the extension an upload's file carries: its picture type's, else its name's when it is a plain one.
+func uploadExt(ref AttachmentRef) string {
+	if ext, ok := imageExts[ref.Mime]; ok {
+		return ext
+	}
+	if ext := strings.ToLower(filepath.Ext(ref.Name)); fileExtRe.MatchString(ext) {
+		return ext
+	}
+	return ""
 }
 
 // Get is an upload by its id and the file that holds it.
@@ -393,7 +411,15 @@ func (u *Uploads) Get(id string) (ref AttachmentRef, path string, ok bool) {
 	if err != nil || json.Unmarshal(raw, &ref) != nil || ref.ID != id {
 		return AttachmentRef{}, "", false
 	}
-	return ref, filepath.Join(u.Dir, id), true
+	named := filepath.Join(u.Dir, id+uploadExt(ref))
+	if _, err := os.Stat(named); err != nil {
+		// An upload from before the files had extensions: it gets one, so its picture still goes in as a picture.
+		bare := filepath.Join(u.Dir, id)
+		if named == bare || os.Link(bare, named) != nil {
+			return ref, bare, true
+		}
+	}
+	return ref, named, true
 }
 
 func newUploadID() string {

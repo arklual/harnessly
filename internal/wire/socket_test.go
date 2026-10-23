@@ -634,6 +634,12 @@ func TestUploadsAndTheMessageThatCarriesThem(t *testing.T) {
 		!strings.HasPrefix(h.Get("Content-Disposition"), "attachment") {
 		t.Fatalf("the file back: %d %v", code, h)
 	}
+	if _, path, ok := g.srv.Uploads.Get(img.ID); !ok || !strings.HasSuffix(path, img.ID+".png") {
+		t.Fatalf("a picture's file must carry its extension, Claude takes a bare path as text: %q", path)
+	}
+	if _, path, ok := g.srv.Uploads.Get(file.ID); !ok || !strings.HasSuffix(path, file.ID+".zip") {
+		t.Fatalf("a file keeps its name's extension: %q", path)
+	}
 	for _, id := range []string{"up_NOPE", "..%2F..%2Fetc%2Fpasswd", "up_a.json"} {
 		if code, _, _ := get(id); code != 404 {
 			t.Fatalf("%s: %d", id, code)
