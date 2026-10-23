@@ -667,6 +667,18 @@ export const useRightPane = (
     onHandoff: handoff,
   });
 
+  // What the feed names opens here (the design's paneOpenFile, openLink): a file of the turn in the chat's folder, a
+  // link in a browser tab.
+  const openFile = (path: string) => {
+    if (!conv) return;
+    const root = conv.cwd.replace(/\/+$/, '');
+    const rel = path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path;
+    const tab: TTab = { id: nextId(), kind: 'files', path: rel, file: true };
+    setOpen(true);
+    setState((s) => ({ ...s, tabs: [...s.tabs.filter((x) => x.kind !== 'files'), tab], active: tab.id }));
+  };
+  const openLink = (href: string) => handoff([{ kind: 'browser', target: href }]);
+
   const header = conv ? { open, onToggle: () => (open ? setOpen(false) : show()) } : null;
   const drawer = conv && (
     <PaneDrawer open={open} onClose={() => setOpen(false)} wide={maxed}>
@@ -706,5 +718,5 @@ export const useRightPane = (
       }}
     />
   );
-  return { header, drawer, open, sideFloat };
+  return { header, drawer, open, sideFloat, openFile, openLink };
 };
