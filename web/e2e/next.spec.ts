@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { join } from 'node:path';
 
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import { freePort, type Runtime, startRuntime } from './runtime';
 
@@ -441,6 +441,48 @@ test('10. a new design opens with its chat; an edit picked on its page goes to t
   await expect(card).toBeVisible({ timeout: 20_000 });
   await card.click();
   await expect(page).toHaveURL(/\/designly\/[^/]+$/);
+
+  // The pieces of the site are dragged by their grabs: the field to an edge docks the chat there, the border of the
+  // chat takes its width, the chat's head takes it to the other side.
+  const section = page.locator('.hx-site');
+  const pull = async (grab: Locator, to: (box: { x: number; y: number }) => { x: number; y: number }) => {
+    // The site slides when its mode changes: the grab is taken where it has stopped.
+    let box = await grab.boundingBox();
+    for (let i = 0; i < 40; i++) {
+      await page.waitForTimeout(100);
+      const next = await grab.boundingBox();
+      const still = box && next && box.x === next.x && box.y === next.y;
+      box = next;
+      if (still) break;
+    }
+    if (!box) throw new Error('nothing to grab');
+    const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const end = to(from);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(end.x, end.y, { steps: 12 });
+    await page.mouse.up();
+  };
+  await expect(section).toHaveAttribute('data-min', 'true');
+  await page.locator('.hx-island__mini').click();
+  await expect(section).toHaveAttribute('data-min', 'false');
+  const bounds = await section.boundingBox();
+  if (!bounds) throw new Error('no site');
+  await pull(page.locator('.hx-island__grab'), (from) => ({
+    x: bounds.x + bounds.width - 24,
+    y: from.y - 120,
+  }));
+  await expect(section).toHaveAttribute('data-mode', 'chat');
+  await expect(section).toHaveAttribute('data-dock', 'right');
+  const widthOf = () => section.evaluate((el) => (el as HTMLElement).style.getPropertyValue('--site-chat'));
+  const width0 = await widthOf();
+  await pull(page.locator('.hx-site__split'), (from) => ({ x: from.x - 80, y: from.y }));
+  await expect.poll(widthOf).not.toBe(width0);
+  await pull(page.locator('.hx-site__chat-head'), (from) => ({ x: bounds.x + 24, y: from.y + 200 }));
+  await expect(section).toHaveAttribute('data-dock', 'left');
+  // Let go of the border close to the edge: the chat closes and the field stays over the site.
+  await pull(page.locator('.hx-site__split'), (from) => ({ x: from.x - 400, y: from.y }));
+  await expect(section).toHaveAttribute('data-mode', 'island');
 
   // The chat beside the site holds the design's conversation: the brief and the agent's answer.
   await page.locator('.hx-site-modes__item[aria-label="Chat"]').click();

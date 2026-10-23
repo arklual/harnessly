@@ -15,12 +15,12 @@ import {
   SentWords,
   SiteChat,
   SiteIsland,
-  type IFloat,
   type ISiteChatProps,
   type ISiteLogRow,
   type TIslandStatus,
   type TSiteMode,
 } from '@/next/features/designly/site-chat';
+import type { IFloat, TDock, TZone } from '@/next/features/designly/site-drag';
 import type { ISiteStage } from '@/next/features/designly/site-view';
 import { formatAnnotation, readAnnotated, withAnnotations } from '@/next/features/designly/annotation';
 import {
@@ -98,6 +98,8 @@ const runOf = (status: TIslandStatus): ISiteStage['run'] => {
 
 let noteSeq = 0;
 
+const CHAT_WIDTH = 372;
+
 interface IStageOptions {
   machine: MachineId;
   /** The project's folder; null while the library loads. */
@@ -130,6 +132,8 @@ export const useSiteStage = ({
   const [mode, setMode] = useState<TSiteMode>('island');
   const [min, setMin] = useState(true);
   const [float, setFloat] = useState<IFloat | null>(null);
+  const [dock, setDock] = useState<TDock>('left');
+  const [chatW, setChatW] = useState(CHAT_WIDTH);
   const [sview, setSview] = useState(false);
 
   // A draft of a design without a conversation is the page's: there is nothing to keep it under yet.
@@ -210,14 +214,33 @@ export const useSiteStage = ({
   let placeholder = t('next.site.placeholderChat');
   if (notes.length > 0) placeholder = t('next.notes.placeholderWith');
   else if (mode === 'island') placeholder = t('next.site.placeholderIsland');
+  const empty = !text.trim() && notes.length === 0;
+  // Where the chat was dragged: it settles there with the field open; a pull of the field down folds it.
+  const onZone = (zone: TZone, drop: IFloat | null) => {
+    if (zone === 'min') {
+      setMin(true);
+      return;
+    }
+    if (zone === 'left' || zone === 'right') setDock(zone);
+    if (zone === 'float' && drop) setFloat(drop);
+    setMode(zone === 'left' || zone === 'right' ? 'chat' : zone);
+    setMin(false);
+    setSview(false);
+    setPicking(false);
+    setNoteDraft(null);
+  };
   const chat: Omit<ISiteChatProps, 'log'> = {
     title,
     mode,
     float,
-    onFloat: (next) => setFloat(next),
+    onFloat: setFloat,
+    dock,
+    width: chatW,
+    onWidth: setChatW,
+    onZone,
     onHide: () => {
       setMode('island');
-      setMin(!text.trim() && notes.length === 0);
+      setMin(empty);
     },
     onOpenDrawer,
     onOpenChat: openChat,
@@ -231,7 +254,7 @@ export const useSiteStage = ({
       if (next === 'float' && !float) setFloat(firstFloat(section));
       setMode(next);
       setSview(false);
-      setMin(next === 'island' && !text.trim() && notes.length === 0);
+      setMin(next === 'island' && empty);
       setPicking(false);
       setNoteDraft(null);
     },
@@ -270,6 +293,8 @@ export const useSiteStage = ({
       </>
     ),
     float,
+    dock,
+    chatW,
     chat: conv ? <ConvLog conv={conv.id} machine={machine} {...chat} /> : <SiteChat log={[]} {...chat} />,
     island: (
       <SiteIsland
@@ -286,6 +311,7 @@ export const useSiteStage = ({
         min={mode === 'island' && min}
         onMin={setMin}
         mode={mode}
+        onZone={onZone}
         recording={voice.recording !== null}
         onMic={onMic}
         pick={bridged ? picking : null}

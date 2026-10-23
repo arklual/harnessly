@@ -1,16 +1,26 @@
 // An open design as the design draws it (.hx-site): a browser with the design's pages in tabs, its bar — history,
 // the address with the pages, the device and size, more — and the page itself in the chosen viewport, in a case when
 // the device has one. The page is the board on the machine's library server, opened in a preview slot of its own.
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react';
 import {
   DEVICES,
   deviceOf,
+  padBottomOf,
   viewportOf,
   viewportVars,
   VP_KIND,
   type ISize,
 } from '@/next/features/designly/devices';
-import { SiteModes, type IFloat, type TSiteMode } from '@/next/features/designly/site-chat';
+import { SiteModes, type TSiteMode } from '@/next/features/designly/site-chat';
+import { dragViewport, type IFloat, type TDock } from '@/next/features/designly/site-drag';
 import { readBridgeMessage, type IPicked } from '@/next/features/designly/page-bridge';
 import Icon from '@/next/ui/icon';
 import { usePresence } from '@/next/ui/presence';
@@ -70,6 +80,9 @@ export interface ISiteStage {
   min: boolean;
   run: 'idle' | 'run' | 'done';
   float: IFloat | null;
+  /** The side of the docked chat, and its width. */
+  dock: TDock;
+  chatW: number;
   chat: ReactNode;
   island: ReactNode;
   /** Over the page: the note at a picked block, the bar of the edits. */
@@ -155,7 +168,8 @@ const SiteView = ({
   const pagePath = current?.hist[current.hi] ?? null;
   const page = pages.find((p) => p.path === pagePath) ?? null;
   const device = deviceOf(deviceId);
-  const vp = area ? viewportOf(device, area, size, rot) : null;
+  const underField = stage?.mode === 'island' || stage?.mode === 'notes';
+  const vp = area ? viewportOf(device, area, size, rot, padBottomOf(underField)) : null;
 
   // The viewport's sizes go to the CSS through custom properties on its element.
   useLayoutEffect(() => {
@@ -163,6 +177,12 @@ const SiteView = ({
     if (!el || !vp) return;
     for (const [name, value] of Object.entries(viewportVars(vp, device))) el.style.setProperty(name, value);
   });
+
+  // The chat's width goes to the CSS the same way.
+  const chatW = stage?.chatW;
+  useLayoutEffect(() => {
+    if (chatW !== undefined) sectionRef.current?.style.setProperty('--site-chat', `${chatW}px`);
+  }, [chatW]);
 
   // The window of «Окно» goes to the CSS through custom properties on the section.
   const float = stage?.float ?? null;
@@ -254,6 +274,29 @@ const SiteView = ({
     }, TAB_OUT_MS);
   };
 
+  // A handle of the box of «Резина» writes the size on the elements while it is dragged; the state takes it on release.
+  const gripViewport = (event: ReactPointerEvent<HTMLElement>, edge: 'e' | 's' | 'se') => {
+    const el = areaRef.current;
+    if (!el || !vp) return;
+    dragViewport(event, el, {
+      edge,
+      size: { w: vp.vw, h: vp.vh },
+      fit: vp.fit,
+      onSize: (next) => {
+        setDeviceId('fill');
+        setRot(false);
+        setSize(next);
+      },
+      restore: () => {
+        el.dataset.dev = vp.kind;
+        for (const [name, value] of Object.entries(viewportVars(vp, device)))
+          el.style.setProperty(name, value);
+        const label = el.closest('.hx-site')?.querySelector('.hx-browser__dev-size')?.firstChild;
+        if (label) label.nodeValue = `${vp.vw} × ${vp.vh}`;
+      },
+    });
+  };
+
   const applySize = () => {
     const root = anchorsRef.current;
     const w = Number.parseInt(root?.querySelector<HTMLInputElement>('[data-size="w"]')?.value ?? '', 10);
@@ -293,6 +336,7 @@ const SiteView = ({
       className="hx-site"
       ref={sectionRef}
       data-mode={stage?.mode ?? 'island'}
+      data-dock={stage?.dock ?? 'left'}
       data-min={stage?.min ?? false}
       data-run={stage?.run ?? 'idle'}
       data-pick={pick}
@@ -715,6 +759,15 @@ const SiteView = ({
                       )}
                     </div>
                   </div>
+                  {(['e', 's', 'se'] as const).map((edge) => (
+                    <span
+                      key={edge}
+                      className="hx-vpgrab"
+                      data-edge={edge}
+                      aria-hidden="true"
+                      onPointerDown={(event) => gripViewport(event, edge)}
+                    />
+                  ))}
                 </div>
               )}
             </div>

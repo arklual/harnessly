@@ -210,5 +210,11 @@
   "next.ctx.free": "Free",
   "next.ctx.thousands": "{n}k",
   "next.ctx.autoCompact": "Compacts by itself at 95% — ~{left}k left",
-  "next.ctx.compacting": "Compacting: the conversation becomes a summary…"
+  "next.ctx.compacting": "Compacting: the conversation becomes a summary…",
+  "next.site.zone.left": "Chat on the left",
+  "next.site.zone.right": "Chat on the right",
+  "next.site.zone.float": "Window over the site",
+  "next.site.zone.island": "Field at the bottom",
+  "next.site.zone.min": "Fold",
+  "next.site.grabTip": "Swipe down to fold"
 }
