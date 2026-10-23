@@ -1,6 +1,7 @@
 // The dock over the bottom of the feed, on the stores: the connection strip, the open question, the limit notice,
 // the queue and the composer. Every action goes through a command and ends in the UI (spec §12): the control is busy
 // at once, the draft goes only once the machine has the message, a refusal says why.
+import { useContextWindow } from '@/next/bindings/use-context-window';
 import { useCallback, useMemo, useState } from 'react';
 import {
   answerQuestion,
@@ -93,6 +94,9 @@ const ChatDock = ({ conv }: IChatDockProps) => {
     [conv, files],
   );
   const voice = useVoice(machine, text, onChange);
+  const window = useContextWindow(machine, conv, working);
+  const compacting = record?.state.k === 'working' && record.state.compacting;
+  const idle = record?.state.k === 'idle' || record?.state.k === 'ready';
 
   const onSubmit = useCallback(
     (sendMode: TSendMode) => {
@@ -187,6 +191,23 @@ const ChatDock = ({ conv }: IChatDockProps) => {
         onFiles={uploads.onFiles}
         onRemoveAttachment={uploads.onRemove}
         {...voice}
+        contextRing={
+          window && {
+            used: window.usedTokens,
+            limit: window.limitTokens,
+            compacting,
+            onCompact:
+              idle && machine
+                ? () =>
+                    sendMessage(machine, {
+                      conversationId: conv,
+                      text: '/compact',
+                      attachments: [],
+                      mode: 'queue',
+                    })
+                : undefined,
+          }
+        }
         maxText={maxText}
       />
     </>

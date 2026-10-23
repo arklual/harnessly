@@ -480,6 +480,11 @@ func (c *conv) feedUpdateOf(u feed.Update, live, past bool, now time.Time) {
 			c.signal(feed.Signal{K: feed.SignalGateResolved, GateID: id}, now)
 		}
 	}
+	if m := c.fd.Model(); m != "" && c.rec.Model == nil && modelIDRe.MatchString(m) {
+		// A chat no one picked a model for (a Legacy tab, a resumed session) shows the one its agent answers with.
+		c.rec.Model = &wire.Model{ID: m}
+		c.touch()
+	}
 	if len(u.Events) > 0 {
 		c.lastTurn()
 		c.updateNow(now)

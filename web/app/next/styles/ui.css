@@ -594,3 +594,77 @@
     transform: translateY(-12px) scale(0.98);
   }
 }
+
+/* A picture's square is a button that opens it full size. */
+button[data-pic='true'] {
+  padding: 0;
+  border: 0;
+  font: inherit;
+  cursor: zoom-in;
+}
+button[data-pic='true']:focus-visible {
+  outline: 2px solid var(--hx-accent);
+  outline-offset: 1px;
+}
+
+/* The picture full size over a scrim: it grows from a little smaller in 240 ms and shrinks out in 200 ms. */
+.hx-imgview {
+  position: fixed;
+  inset: 0;
+  z-index: 96;
+  display: grid;
+  place-items: center;
+  padding: 48px 24px;
+  background: var(--hx-scrim);
+  backdrop-filter: blur(6px);
+  outline: 0;
+  cursor: zoom-out;
+  animation: hx-in-fade 240ms var(--hx-ease-out) backwards;
+  transition: opacity 200ms ease-in;
+}
+.hx-imgview[data-state='closing'] {
+  opacity: 0;
+  pointer-events: none;
+}
+.hx-imgview__img {
+  max-width: 100%;
+  max-height: calc(100dvh - 120px);
+  border-radius: var(--hx-radius-md);
+  box-shadow: var(--hx-shadow-overlay);
+  object-fit: contain;
+  animation: hx-in-scale 240ms var(--hx-ease-out) backwards;
+  transition: transform 200ms ease-in;
+}
+.hx-imgview[data-state='closing'] .hx-imgview__img {
+  transform: scale(0.96);
+}
+.hx-imgview__name {
+  position: absolute;
+  left: 24px;
+  right: 72px;
+  bottom: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--hx-text-sm);
+  color: var(--hx-fg-1);
+}
+.hx-imgview__x {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--hx-bg-raised);
+  color: var(--hx-fg-1);
+  box-shadow: var(--hx-shadow-overlay);
+  cursor: pointer;
+}
+.hx-imgview__x:hover {
+  background: var(--hx-bg-hover);
+}

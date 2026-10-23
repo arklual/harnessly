@@ -2188,3 +2188,10 @@
 .hx-vp .hx-site__frame:has(.hx-site__iframe) {
   overflow: hidden;
 }
+/* Not in the design: a field or a pill let go of snaps back without the slide. */
+@media (prefers-reduced-motion: reduce) {
+  .hx-island__box,
+  .hx-island__mini {
+    transition: none;
+  }
+}

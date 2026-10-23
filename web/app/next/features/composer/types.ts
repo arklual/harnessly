@@ -56,4 +56,6 @@ export interface Recording {
   startedAt: Ms;
   /** Stopped: the machine is turning it into text. */
   busy: boolean;
+  /** The microphone's loudness now, 0..1, read once per frame; null when the browser gave no meter. */
+  level: (() => number) | null;
 }

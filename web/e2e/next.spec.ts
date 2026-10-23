@@ -1,9 +1,11 @@
 /// <reference lib="dom" />
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
+import { createServer as listenUnix } from 'node:net';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import { freePort, type Runtime, startRuntime } from './runtime';
 
@@ -24,9 +26,17 @@ let page: Page;
 /** A dev server of the machine for the pane's browser: one page with words to find. */
 let site: Server;
 let sitePort: number;
+/** The machine's recognition service is only a socket the runtime finds at start (it announces dictation); the page's
+ *  dictation talks to a stand-in the test routes (3d). */
+let asr: ReturnType<typeof listenUnix>;
 
 test.beforeAll(async ({ browser }) => {
-  rt = await startRuntime({ env: { RUNTIME_WEB_FEATURES: 'chats,next-ui,design' } });
+  const asrSocket = join(mkdtempSync(join(tmpdir(), 'hs-asr-')), 'asr.sock');
+  asr = listenUnix();
+  await new Promise<void>((ok) => asr.listen(asrSocket, ok));
+  rt = await startRuntime({
+    env: { RUNTIME_WEB_FEATURES: 'chats,next-ui,design', RUNTIME_VOICE_SOCKET: asrSocket },
+  });
   sitePort = await freePort();
   site = createServer((_, res) => {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -40,6 +50,7 @@ test.afterAll(async () => {
   await page?.close();
   await new Promise((ok) => site?.close(ok));
   await rt?.stop();
+  asr?.close();
 });
 
 const feed = () => page.locator('.hx-feed');
@@ -134,11 +145,155 @@ test('3c. «right now» while the agent works goes into its turn at once, not to
   await expect(feed().getByText(reply('steer this'))).toBeVisible({ timeout: 60_000 });
 });
 
+test('3d. pictures sit above the text and open full size; the queue stands right on the field', async () => {
+  const composer = page.locator('.hx-stage .hx-composer');
+  const input = composer.locator('.hx-composer__input');
+  // A 1×1 PNG, pasted into the field.
+  await input.evaluate((field) => {
+    const png = Uint8Array.from(
+      atob(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      ),
+      (c) => c.charCodeAt(0),
+    );
+    const data = new DataTransfer();
+    data.items.add(new File([png], 'shot.png', { type: 'image/png' }));
+    field.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
+    );
+  });
+  const chip = composer.locator('.hx-attach', { hasText: 'shot.png' });
+  await expect(chip.locator('button[data-pic="true"] img')).toBeVisible({ timeout: 15_000 });
+  const [chipBox, inputBox] = [await chip.boundingBox(), await input.boundingBox()];
+  expect(inputBox!.y).toBeGreaterThanOrEqual(chipBox!.y + chipBox!.height);
+  await chip.locator('button[data-pic="true"]').click();
+  await expect(page.locator('.hx-imgview')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.hx-imgview')).toHaveCount(0);
+  await chip.locator('.hx-attach__x').click();
+
+  await input.fill('a long task again');
+  await input.press('Enter');
+  await expect(page.locator('.hx-now')).toBeVisible({ timeout: 15_000 });
+  await input.fill('wait your turn');
+  await input.press('Enter');
+  const queue = page.locator('.hx-queue');
+  await expect(queue.locator('.hx-queue__row', { hasText: 'wait your turn' })).toBeVisible({
+    timeout: 8_000,
+  });
+  await queue.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+  const [queueBox, composerBox] = [await queue.boundingBox(), await composer.boundingBox()];
+  expect(Math.abs(composerBox!.y - (queueBox!.y + queueBox!.height))).toBeLessThanOrEqual(1);
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/queue.png` });
+  await expect(feed().getByText(reply('wait your turn'))).toBeVisible({ timeout: 90_000 });
+});
+
+test('3e. dictation: the text comes into the field while it is said and the bar follows the voice; stop fixes it, cancel leaves the field as it was, stop-and-send sends it; a machine without live recognition gets the whole recording', async () => {
+  // A microphone that hears a steady tone, and a recognizer that answers the way the machine's socket does.
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const ctx = new AudioContext();
+      await ctx.resume();
+      const tone = ctx.createOscillator();
+      const gain = ctx.createGain();
+      gain.gain.value = 0.5;
+      const sink = ctx.createMediaStreamDestination();
+      tone.connect(gain).connect(sink);
+      tone.start();
+      return sink.stream;
+    };
+  });
+  let live = true;
+  const heard: string[] = [];
+  let posts = 0;
+  await page.routeWebSocket(/\/api\/voice\?/, (ws) => {
+    let chunks = 0;
+    ws.onMessage((message) => {
+      if (typeof message !== 'string') {
+        chunks += 1;
+        if (chunks === 1) ws.send(JSON.stringify({ type: 'partial', text: 'dictated' }));
+        if (chunks === 3) ws.send(JSON.stringify({ type: 'partial', text: 'dictated words' }));
+        return;
+      }
+      const { type } = JSON.parse(message) as { type: string };
+      heard.push(type);
+      if (type === 'start')
+        ws.send(
+          live
+            ? JSON.stringify({ type: 'ready' })
+            : JSON.stringify({ type: 'error', code: 'unavailable', message: 'No recognizer here' }),
+        );
+      if (type === 'stop') ws.send(JSON.stringify({ type: 'final', text: 'dictated words, said' }));
+    });
+  });
+  await page.route(/\/api\/v2\/voice\?/, async (route) => {
+    posts += 1;
+    await route.fulfill({ json: { text: 'whole recording text' } });
+  });
+
+  const composer = page.locator('.hx-stage .hx-composer');
+  const input = composer.locator('.hx-composer__input');
+  const mic = composer.getByRole('button', { name: 'Voice input' });
+  const stop = composer.getByRole('button', { name: 'Stop, the text stays' });
+  const bar = composer.locator('.hx-recbar');
+
+  // Stop: the partials are in the field before the stop, the final fixes the text after what was typed.
+  await input.fill('typed');
+  await mic.click();
+  await expect(bar).toBeVisible();
+  await expect(input).toHaveValue('typed dictated');
+  await expect(input).toHaveValue('typed dictated words');
+  await expect(composer).toHaveAttribute('data-rec', 'true');
+  // The bars follow the tone: some of them rise well above the resting height.
+  await expect
+    .poll(() =>
+      composer
+        .locator('.hx-wave[data-live="true"] i')
+        .evaluateAll((bars) =>
+          Math.max(...bars.map((b) => Number((b as HTMLElement).style.getPropertyValue('--a') || 0))),
+        ),
+    )
+    .toBeGreaterThan(0.4);
+  await stop.click();
+  await expect(input).toHaveValue('typed dictated words, said');
+  await expect(bar).toHaveCount(0);
+  expect(heard).toEqual(['start', 'stop']);
+
+  // Cancel: the field is as it was, and the machine is told to drop the dictation.
+  heard.length = 0;
+  await mic.click();
+  await expect(input).toHaveValue('typed dictated words, said dictated');
+  await composer.getByRole('button', { name: 'Cancel and restore the text' }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(input).toHaveValue('typed dictated words, said');
+  expect(heard).toEqual(['start', 'abort']);
+
+  // No recognition on the fly: the recording goes whole after the stop.
+  live = false;
+  heard.length = 0;
+  await mic.click();
+  await expect(bar).toBeVisible();
+  await stop.click();
+  await expect(input).toHaveValue('typed dictated words, said whole recording text');
+  expect(posts).toBe(1);
+
+  // Stop and send: the dictated text goes as a message.
+  live = true;
+  await input.fill('');
+  await mic.click();
+  await expect(input).toHaveValue('dictated');
+  await composer.getByRole('button', { name: 'Stop and send' }).click();
+  await expect(feed().getByText('dictated words, said', { exact: true })).toBeVisible();
+  await expect(feed().getByText(reply('dictated words, said'))).toBeVisible({ timeout: 60_000 });
+  await expect(input).toHaveValue('');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test("4. the header opens the agent's terminal, which shows the agent's pane", async () => {
   await page.locator('.hx-header__term').click();
   const term = page.locator('.hx-term');
   await expect(term).toHaveAttribute('data-open', 'true');
-  await expect(term.locator('.xterm-rows')).toContainText(reply('steer this'), { timeout: 30_000 });
+  await expect(term.locator('.xterm-rows')).toContainText(reply('dictated words, said'), { timeout: 30_000 });
   await page.locator('.hx-term__btn').click();
   await expect(term).toHaveAttribute('data-open', 'false');
 });
@@ -398,6 +553,48 @@ test('10. a new design opens with its chat; an edit picked on its page goes to t
   await expect(card).toBeVisible({ timeout: 20_000 });
   await card.click();
   await expect(page).toHaveURL(/\/designly\/[^/]+$/);
+
+  // The pieces of the site are dragged by their grabs: the field to an edge docks the chat there, the border of the
+  // chat takes its width, the chat's head takes it to the other side.
+  const section = page.locator('.hx-site');
+  const pull = async (grab: Locator, to: (box: { x: number; y: number }) => { x: number; y: number }) => {
+    // The site slides when its mode changes: the grab is taken where it has stopped.
+    let box = await grab.boundingBox();
+    for (let i = 0; i < 40; i++) {
+      await page.waitForTimeout(100);
+      const next = await grab.boundingBox();
+      const still = box && next && box.x === next.x && box.y === next.y;
+      box = next;
+      if (still) break;
+    }
+    if (!box) throw new Error('nothing to grab');
+    const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const end = to(from);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(end.x, end.y, { steps: 12 });
+    await page.mouse.up();
+  };
+  await expect(section).toHaveAttribute('data-min', 'true');
+  await page.locator('.hx-island__mini').click();
+  await expect(section).toHaveAttribute('data-min', 'false');
+  const bounds = await section.boundingBox();
+  if (!bounds) throw new Error('no site');
+  await pull(page.locator('.hx-island__grab'), (from) => ({
+    x: bounds.x + bounds.width - 24,
+    y: from.y - 120,
+  }));
+  await expect(section).toHaveAttribute('data-mode', 'chat');
+  await expect(section).toHaveAttribute('data-dock', 'right');
+  const widthOf = () => section.evaluate((el) => (el as HTMLElement).style.getPropertyValue('--site-chat'));
+  const width0 = await widthOf();
+  await pull(page.locator('.hx-site__split'), (from) => ({ x: from.x - 80, y: from.y }));
+  await expect.poll(widthOf).not.toBe(width0);
+  await pull(page.locator('.hx-site__chat-head'), (from) => ({ x: bounds.x + 24, y: from.y + 200 }));
+  await expect(section).toHaveAttribute('data-dock', 'left');
+  // Let go of the border close to the edge: the chat closes and the field stays over the site.
+  await pull(page.locator('.hx-site__split'), (from) => ({ x: from.x - 400, y: from.y }));
+  await expect(section).toHaveAttribute('data-mode', 'island');
 
   // The chat beside the site holds the design's conversation: the brief and the agent's answer.
   await page.locator('.hx-site-modes__item[aria-label="Chat"]').click();

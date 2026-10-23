@@ -44,6 +44,8 @@ export const wordedPage = async <T>(
       body: init.body === undefined || raw ? (init.body as Blob | undefined) : JSON.stringify(init.body),
     });
   } catch {
+    // The wait that ran out is not a lost network: the machine was reached, it did not answer in time.
+    if (ctl.signal.aborted && !init.signal?.aborted) throw new WordedError(t('next.failure.timeout'));
     throw new WordedError(t('next.failure.network'), 'network');
   } finally {
     pageClock().clearTimeout(timer);

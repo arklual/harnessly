@@ -1,6 +1,8 @@
 // The field under the feed (the design's .hx-composer): it grows with the text up to 40% of the screen, «+» attaches
 // (a sheet on a phone), the pill shows the agent and model, the microphone dictates into the field, and the round
 // button sends, or stops the agent while it works. Keys are in keys.ts. On a phone the dock rides over the keyboard.
+import AttachmentThumb from '@/next/ui/attachment-thumb';
+import ContextRing, { type IContextRingProps } from '@/next/features/composer/context-ring';
 import {
   useEffect,
   useImperativeHandle,
@@ -28,6 +30,7 @@ import { useMedia } from '@/next/ui/use-media';
 import usePending, { isBusy, PENDING } from '@/next/ui/use-pending';
 import { t } from '@/next/i18n';
 import { elapsed } from '@/next/i18n/format';
+import { usePresence } from '@/next/ui/presence';
 import '@/next/styles/ui.css';
 import '@/next/styles/composer.css';
 
@@ -61,8 +64,12 @@ export interface IComposerProps {
   recording: Recording | null;
   /** Voice input; without it the microphone is not offered. */
   onMic?: () => void;
+  /** How full the agent's window is; no ring until it is known. */
+  contextRing?: IContextRingProps | null;
   onCancelRecording: () => void;
   onFinishRecording: () => void;
+  /** How many dictated texts the voice input has fixed in the field so far (see useVoice). */
+  recognized?: number;
   /** The longest text the runtime takes (Limits.maxText). */
   maxText: number;
   inputRef?: Ref<HTMLTextAreaElement>;
@@ -77,7 +84,63 @@ const RecordingTime = ({ startedAt }: { startedAt: number }) => {
   return <span className="hx-recbar__time">{elapsed(now - startedAt)}</span>;
 };
 
+/** The recording bar's exit, as long as hx-recbar-out in composer.css. */
+const REC_EXIT_MS = 180;
+/** Bars drawn before the width is measured. */
 const WAVE_BARS = 24;
+/** The wave's bar: 3 px and a 2 px gap (composer.css). */
+const WAVE_STEP = 5;
+/** How often the wave moves one bar: the bars scroll left at this pace, the newest at the right. */
+const WAVE_TICK_MS = 55;
+const WAVE_MIN = 0.14;
+
+// The loudness of the voice as bars: each frame reads the meter, the loudest of a tick becomes the next bar and the
+// older ones move left. Without a meter (the browser has no audio graph) the bars play the design's idle motion.
+const RecordingWave = ({ level, listening }: { level: (() => number) | null; listening: boolean }) => {
+  const rootRef = useRef<HTMLSpanElement>(null);
+  const [count, setCount] = useState(WAVE_BARS);
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const measure = () => setCount(Math.max(8, Math.floor((root.clientWidth + 2) / WAVE_STEP)));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || !level || !listening) return;
+    const bars = [...root.children] as HTMLElement[];
+    const heights = bars.map(() => WAVE_MIN);
+    let peak = 0;
+    let at = performance.now();
+    let frame = requestAnimationFrame(function tick(now) {
+      peak = Math.max(peak, level());
+      if (now - at >= WAVE_TICK_MS) {
+        at = now;
+        heights.shift();
+        heights.push(Math.max(WAVE_MIN, Math.min(1, peak)));
+        peak = 0;
+        bars.forEach((bar, index) => bar.style.setProperty('--a', heights[index].toFixed(2)));
+      }
+      frame = requestAnimationFrame(tick);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      bars.forEach((bar) => bar.style.setProperty('--a', String(WAVE_MIN)));
+    };
+  }, [level, listening, count]);
+
+  return (
+    <span ref={rootRef} className="hx-wave" data-live={level ? 'true' : undefined} aria-hidden="true">
+      {Array.from({ length: count }, (_, index) => (
+        <i key={index} />
+      ))}
+    </span>
+  );
+};
 
 const Composer = (props: IComposerProps) => {
   const { value, onChange, onSubmit, mode, picker, attachments, recording, maxText } = props;
@@ -85,6 +148,10 @@ const Composer = (props: IComposerProps) => {
   const fieldRef = useRef<HTMLTextAreaElement | null>(null);
   const touch = useMedia('(pointer: coarse)');
   const stop = usePending<'stop'>();
+  // The recording bar leaves with an animation and keeps what it showed meanwhile.
+  const { value: bar, state: barState } = usePresence(recording, REC_EXIT_MS);
+  // «Stop and send»: the text is still being recognized; it goes when the recording is over and the field has it.
+  const [sendAfter, setSendAfter] = useState(false);
   const [dropping, setDropping] = useState(false);
   useKeyboardInset(rootRef);
   useImperativeHandle(props.inputRef, () => fieldRef.current as HTMLTextAreaElement, []);
@@ -117,11 +184,33 @@ const Composer = (props: IComposerProps) => {
     if (canSend) onSubmit(sendMode);
   };
 
+  // The dictation counts every text it fixed in the field; «stop and send» goes once the next one is there. A recording
+  // that ends otherwise (cancelled, failed, silent) sends nothing.
+  const recognizedSeen = useRef(props.recognized ?? 0);
+  useEffect(() => {
+    const now = props.recognized ?? 0;
+    if (now === recognizedSeen.current) return;
+    recognizedSeen.current = now;
+    if (sendAfter && canSend) onSubmit('queue');
+  });
+  // Every recording starts without the wish to send (state adjusted during render, not in an effect).
+  const [recordingNow, setRecordingNow] = useState(false);
+  if (recordingNow !== !!recording) {
+    setRecordingNow(!!recording);
+    if (recording) setSendAfter(false);
+  }
+
+  const stopAndSend = () => {
+    setSendAfter(true);
+    props.onFinishRecording();
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     const action = keyAction(event.nativeEvent, touch);
     if (action === KEY_ACTION.send) {
       event.preventDefault();
-      submit('queue');
+      if (!recording) submit('queue');
+      else if (!recording.busy) stopAndSend();
     }
     if (action === KEY_ACTION.sendNow) {
       event.preventDefault();
@@ -197,9 +286,7 @@ const Composer = (props: IComposerProps) => {
               data-status={file.status}
               title={file.name}
             >
-              <span className="hx-attach__thumb">
-                <Icon name={file.kind === 'image' ? 'image' : 'file-text'} size="sm" />
-              </span>
+              <AttachmentThumb item={file} className="hx-attach__thumb" />
               <span className="hx-attach__name">{file.name}</span>
               {file.error && <span className="hx-attach__err">{file.error}</span>}
               <span className="hx-attach__bar" aria-hidden="true" />
@@ -232,36 +319,45 @@ const Composer = (props: IComposerProps) => {
           </div>
         )}
 
-        {recording ? (
-          <div className="hx-composer__bar hx-recbar">
+        {bar ? (
+          <div className="hx-composer__bar hx-recbar" data-state={barState}>
             <RoundButton
               icon="x"
               label={t('next.composer.cancelRecording')}
               variant="ghost"
               size="sm"
-              onClick={props.onCancelRecording}
+              onClick={() => {
+                setSendAfter(false);
+                props.onCancelRecording();
+              }}
             />
             <span className="hx-recbar__live">
               <span className="hx-recbar__dot" />
-              {recording.busy ? (
+              {bar.busy ? (
                 <span className="hx-recbar__time">{t('next.voice.recognizing')}</span>
               ) : (
-                <RecordingTime startedAt={recording.startedAt} />
+                <RecordingTime startedAt={bar.startedAt} />
               )}
             </span>
-            <span className="hx-wave" aria-hidden="true">
-              {Array.from({ length: WAVE_BARS }, (_, index) => (
-                <i key={index} />
-              ))}
-            </span>
+            <RecordingWave level={bar.level} listening={!bar.busy} />
             <RoundButton
               icon="square"
               iconSize="sm"
               label={t('next.composer.finishRecording')}
               keys={['Esc']}
               className="hx-recbar__stop"
-              busy={recording.busy}
+              busy={bar.busy && !sendAfter}
+              disabled={bar.busy}
               onClick={props.onFinishRecording}
+            />
+            <RoundButton
+              icon="arrow-up"
+              variant="accent"
+              label={t('next.composer.sendRecording')}
+              keys={['↵']}
+              busy={bar.busy && sendAfter}
+              disabled={bar.busy}
+              onClick={stopAndSend}
             />
           </div>
         ) : (
@@ -273,6 +369,7 @@ const Composer = (props: IComposerProps) => {
             />
             {picker && <ModelPicker {...picker} />}
             <span className="hx-spacer" />
+            {props.contextRing && <ContextRing {...props.contextRing} />}
             {props.onMic && <RoundButton icon="mic" label={t('next.composer.voice')} onClick={props.onMic} />}
             {working && (
               <RoundButton

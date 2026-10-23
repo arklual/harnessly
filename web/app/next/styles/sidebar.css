@@ -157,6 +157,31 @@
   opacity: 1;
   transition-delay: calc(60ms + var(--j, 0) * 30ms), 0s, 0s;
 }
+/* The design's --j cascade, by place: the rows come in one after another. */
+.hx-nav__kid:nth-child(2) {
+  --j: 1;
+}
+.hx-nav__kid:nth-child(3) {
+  --j: 2;
+}
+.hx-nav__kid:nth-child(4) {
+  --j: 3;
+}
+.hx-nav__kid:nth-child(5) {
+  --j: 4;
+}
+.hx-nav__kid:nth-child(6) {
+  --j: 5;
+}
+.hx-nav__kid:nth-child(7) {
+  --j: 6;
+}
+.hx-nav__kid:nth-child(8) {
+  --j: 7;
+}
+.hx-nav__kid:nth-child(n + 9) {
+  --j: 8;
+}
 .hx-sidebar__list > .hx-group__label:first-child {
   padding-top: var(--hx-space-2);
 }
@@ -1461,4 +1486,17 @@ button.hx-nav__add {
 /* The menu's place comes from Base UI; the highlighted item is the one under the pointer or the keys. */
 .hx-cmenu__item[data-highlighted] {
   outline: 0;
+}
+
+/* The person's name and line end in an ellipsis: a long one does not run under the machine chip. */
+.hx-user__name,
+.hx-user__meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A menu takes the width of its longest item, so «Back to the old interface» reads whole. */
+.hx-cmenu-pos > .hx-cmenu {
+  width: max-content;
+  min-width: 236px;
+  max-width: min(340px, var(--available-width));
 }

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -66,6 +67,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.Cmd(w, r, Op(strings.TrimPrefix(p, "cmd/")))
 	case p == "uploads":
 		s.Upload(w, r)
+	case strings.HasPrefix(p, "uploads/"):
+		s.uploadFile(w, r, strings.TrimPrefix(p, "uploads/"))
 	case p == "dirs":
 		s.dirs(w, r)
 	case p == "sessions":
@@ -209,6 +212,9 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, parts []string) {
 	case len(parts) == 2 && parts[1] == "tasks":
 		s.tasks(ctx, w, r, id)
 		return
+	case len(parts) == 2 && parts[1] == "context":
+		s.context(ctx, w, r, id)
+		return
 	case len(parts) == 2 && parts[1] == "legacy":
 		s.legacy(ctx, w, r, id)
 		return
@@ -297,6 +303,38 @@ func (s *Server) Upload(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, ref)
 }
 
+// uploadFile serves GET /api/v2/uploads/{id}: the file an upload holds, for the page's thumbnails. An image is shown,
+// anything else is a download; neither runs as a page of the app.
+func (s *Server) uploadFile(w http.ResponseWriter, r *http.Request, id string) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	ref, path, ok := s.Uploads.Get(id)
+	if !ok {
+		refuse(w, RefuseNotFound)
+		return
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		refuse(w, RefuseNotFound)
+		return
+	}
+	defer f.Close()
+	h := w.Header()
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	h.Set("Cache-Control", "private, max-age=86400, immutable")
+	if imageMimes[ref.Mime] {
+		h.Set("Content-Type", ref.Mime)
+	} else {
+		h.Set("Content-Type", "application/octet-stream")
+		h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": ref.Name}))
+	}
+	http.ServeContent(w, r, "", time.Time{}, f)
+}
+
 // Put stores one upload; size is the declared length, -1 when unknown.
 func (u *Uploads) Put(name, contentType string, size int64, body io.Reader) (AttachmentRef, RefuseCode) {
 	name = filepath.Base(strings.TrimSpace(name))
@@ -341,10 +379,27 @@ func (u *Uploads) Put(name, contentType string, size int64, body io.Reader) (Att
 	if err := writeFileAtomic(filepath.Join(u.Dir, ref.ID+".json"), meta); err != nil {
 		return AttachmentRef{}, RefuseInternal
 	}
-	if err := os.Rename(f.Name(), filepath.Join(u.Dir, ref.ID)); err != nil {
+	if err := os.Rename(f.Name(), filepath.Join(u.Dir, ref.ID+uploadExt(ref))); err != nil {
 		return AttachmentRef{}, RefuseInternal
 	}
 	return ref, ""
+}
+
+// imageExts name a picture's file by its type: Claude takes a pasted path for a picture only by its extension, and a
+// bare <id> went in as text — the message's words were lost behind it.
+var imageExts = map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp"}
+
+var fileExtRe = regexp.MustCompile(`^\.[a-z0-9]{1,8}$`)
+
+// uploadExt is the extension an upload's file carries: its picture type's, else its name's when it is a plain one.
+func uploadExt(ref AttachmentRef) string {
+	if ext, ok := imageExts[ref.Mime]; ok {
+		return ext
+	}
+	if ext := strings.ToLower(filepath.Ext(ref.Name)); fileExtRe.MatchString(ext) {
+		return ext
+	}
+	return ""
 }
 
 // Get is an upload by its id and the file that holds it.
@@ -356,7 +411,15 @@ func (u *Uploads) Get(id string) (ref AttachmentRef, path string, ok bool) {
 	if err != nil || json.Unmarshal(raw, &ref) != nil || ref.ID != id {
 		return AttachmentRef{}, "", false
 	}
-	return ref, filepath.Join(u.Dir, id), true
+	named := filepath.Join(u.Dir, id+uploadExt(ref))
+	if _, err := os.Stat(named); err != nil {
+		// An upload from before the files had extensions: it gets one, so its picture still goes in as a picture.
+		bare := filepath.Join(u.Dir, id)
+		if named == bare || os.Link(bare, named) != nil {
+			return ref, bare, true
+		}
+	}
+	return ref, named, true
 }
 
 func newUploadID() string {

@@ -121,6 +121,9 @@ export interface IViewport {
 }
 
 const PAD = 48;
+/** Under the field a device does not stand: the field (island, notes) takes this much of the area's bottom. */
+export const PAD_UNDER_FIELD = 120;
+export const padBottomOf = (field: boolean) => (field ? PAD_UNDER_FIELD : PAD);
 
 /** The viewport for a device in an area; `size` is the person's own size of «Резина», `rot` turns a device. */
 export const viewportOf = (

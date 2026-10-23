@@ -49,6 +49,10 @@ type turn struct {
 type builder struct {
 	conv     string
 	provider wire.Provider
+	// model is the model the agent last answered with, as its transcript names it ("" not said).
+	model string
+	// context is the tokens its last answer was asked with (the input, cached or not): how full the window is.
+	context int64
 
 	entries []wire.Entry
 	offsets []int64
@@ -155,6 +159,19 @@ func (b *builder) add(o *jsvalue.Object, offset int64) step {
 		b.late = nil
 		return s
 	case "assistant-message":
+		if m := str(o, "model"); m != "" && m != "<synthetic>" {
+			b.model = m
+		}
+		if v, ok := o.Get("usage"); ok {
+			if u, ok := v.(*jsvalue.Object); ok {
+				in, _ := num(u, "input_tokens")
+				created, _ := num(u, "cache_creation_input_tokens")
+				read, _ := num(u, "cache_read_input_tokens")
+				if n := int64(in + created + read); n > 0 {
+					b.context = n
+				}
+			}
+		}
 		b.push(&s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntrySay, MD: str(o, "markdown")}, offset)
 	case "thinking", "reasoning-summary":
 		// Claude keeps its thinking to itself (a signature, no text): nothing to show, as Legacy shows nothing.

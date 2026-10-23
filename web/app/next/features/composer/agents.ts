@@ -62,12 +62,32 @@ export const pickerAgentOf = (agents: readonly MachineAgent[], provider: Provide
   return agent ? pickerAgent(agent) : null;
 };
 
-export const modelOf = (agent: IPickerAgent, model: string | null): AgentModel | null =>
-  agent.models.find((m) => m.id === model) ?? null;
+// A full id as Claude's transcript names it: claude-opus-5-5, claude-sonnet-5-5-20261001, the [1m] suffix.
+const FULL_ID = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(\[1m\])?$/;
 
-/** The model as the pill names it: its label, or the id the agent reported when the machine does not list it. */
-export const modelName = (agent: IPickerAgent, model: string | null): string =>
-  modelOf(agent, model)?.label ?? model ?? agent.name;
+/** The listed model the id is: by its id, or a full id by its family's alias (claude-opus-5-5 is «opus»). */
+export const modelOf = (agent: IPickerAgent, model: string | null): AgentModel | null => {
+  const exact = agent.models.find((m) => m.id === model);
+  if (exact || !model) return exact ?? null;
+  const family = FULL_ID.exec(model)?.[1];
+  return agent.models.find((m) => m.id === family) ?? null;
+};
+
+/** A full id as people say it: claude-opus-5-5 is «Opus 5.5»; "" when it is not one. */
+const spokenId = (model: string): string => {
+  const parts = FULL_ID.exec(model);
+  if (!parts) return '';
+  const [, family, major, minor] = parts;
+  return `${family[0].toUpperCase()}${family.slice(1)} ${minor ? `${major}.${minor}` : major}`;
+};
+
+/** The model as the pill names it: its label, a full id as people say it, or the id as the agent reported it. */
+export const modelName = (agent: IPickerAgent, model: string | null): string => {
+  const exact = agent.models.find((m) => m.id === model);
+  if (exact) return exact.label;
+  if (!model) return agent.name;
+  return spokenId(model) || model;
+};
 
 /** The depth the chat runs at: the asked one, or the model's default. */
 export const effectiveEffort = (model: AgentModel | null, effort: Effort | null): Effort | null =>

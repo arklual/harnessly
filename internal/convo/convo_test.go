@@ -942,3 +942,32 @@ func TestEscapedTurnStaysInterrupted(t *testing.T) {
 		t.Fatalf("after the escape: %s", k)
 	}
 }
+
+// A chat no one picked a model for shows the model its agent answers with; one picked stays as picked.
+func TestModelFromTheTranscript(t *testing.T) {
+	r := newRig(t)
+	r.user("hi")
+	r.line(`"type":"assistant","message":{"role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":"Hello"}],"usage":{"input_tokens":3,"output_tokens":1}}`)
+	r.open()
+	r.settle(wire.StateWorking)
+	cs, err := r.rt.Conversations(context.Background())
+	if err != nil || len(cs.Conversations) != 1 {
+		t.Fatalf("conversations: %v", err)
+	}
+	if m := cs.Conversations[0].Model; m == nil || m.ID != "claude-opus-5-5" || m.Effort != nil {
+		t.Fatalf("model: %+v", m)
+	}
+}
+
+// The window is as full as the agent's last answer was asked with.
+func TestContextIsTheLastAnswersInput(t *testing.T) {
+	r := newRig(t)
+	r.user("hi")
+	r.line(`"type":"assistant","message":{"role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":"Hello"}],"usage":{"input_tokens":12,"cache_creation_input_tokens":1000,"cache_read_input_tokens":40000,"output_tokens":5}}`)
+	r.open()
+	r.settle(wire.StateWorking)
+	got, err := r.rt.Context(context.Background(), r.id)
+	if err != nil || got.UsedTokens != 41012 || got.LimitTokens != wire.ContextWindow {
+		t.Fatalf("context: %+v %v", got, err)
+	}
+}

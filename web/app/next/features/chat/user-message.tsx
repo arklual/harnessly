@@ -1,6 +1,7 @@
 // The person's message. Confirmed it is a plain bubble; while it goes out it is pale and says what happens (spec §1:
 // sending → «takes longer than usual» after 3 s → «not confirmed» with Retry / Delete after 15 s), without a network it
 // waits for it, and a refused one has a red edge, the reason and Retry / Delete.
+import AttachmentThumb from '@/next/ui/attachment-thumb';
 import { memo } from 'react';
 import { MESSAGE_PHASE, useMessagePhase, type TMessagePhase } from '@/next/features/chat/message-phase';
 import type { AttachmentRef, Message, MessageFailure } from '@/next/features/chat/types';
@@ -36,9 +37,7 @@ const Attachments = ({ items }: { items: AttachmentRef[] }) => (
   <div className="hx-msg-user__files">
     {items.map((item) => (
       <span key={item.id} className="hx-attach" data-kind={item.kind} title={item.name}>
-        <span className="hx-attach__thumb">
-          <Icon name={item.kind === 'image' ? 'image' : 'file-text'} size="sm" />
-        </span>
+        <AttachmentThumb item={item} className="hx-attach__thumb" />
         <span className="hx-attach__name">{item.name}</span>
       </span>
     ))}

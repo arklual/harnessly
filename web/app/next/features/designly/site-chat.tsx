@@ -1,14 +1,27 @@
 // Where the design's chat lives beside the site (the design's .hx-site modes): «Остров» — the field over the site,
 // folded into a pill when it is empty and left; «Окно» — the chat in a window over the site that moves by its head and
-// grows by its corner; «Чат» — the chat on the left; «Правки» — only notes on the page's blocks. The field is one element in all of them: it moves, it does not
-// remount, so the words and the focus stay. Over the field, the agent's live step with «Стоп».
+// grows by its corner; «Чат» — the chat docked to the left or the right edge, its border pulled for the width;
+// «Правки» — only notes on the page's blocks. The field is one element in all of them: it moves, it does not remount,
+// so the words and the focus stay. Over the field, the agent's live step with «Стоп». The field, the pill and the chat
+// are dragged by their grabs (site-drag.ts): where they would stand shows in the ghost.
 import {
   useEffect,
   useLayoutEffect,
   useRef,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
+import {
+  dragChatHead,
+  dragFloatCorner,
+  dragIsland,
+  dragPill,
+  dragSplit,
+  type IFloat,
+  type TDock,
+  type TDropZone,
+} from '@/next/features/designly/site-drag';
 import Icon from '@/next/ui/icon';
 import { RoundButton } from '@/next/ui/button';
 import { t } from '@/next/i18n';
@@ -24,15 +37,7 @@ const MODE_ICON = {
   notes: 'message-square-text',
 } as const;
 
-/** The window of «Окно» in the section's pixels. */
-export interface IFloat {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-const FLOAT_MIN = { w: 300, h: 280 } as const;
+export type { IFloat };
 
 /** The first window: on the right at the top, nearly as tall as the page. */
 export const firstFloat = (section: { width: number; height: number }): IFloat => {
@@ -110,7 +115,13 @@ export interface ISiteChatProps {
   log: readonly ISiteLogRow[] | null;
   mode: TSiteMode;
   float: IFloat | null;
-  onFloat: (float: IFloat, done: boolean) => void;
+  onFloat: (float: IFloat) => void;
+  dock: TDock;
+  /** The width of the docked chat. */
+  width: number;
+  onWidth: (width: number) => void;
+  /** The chat was dragged to a place: an edge, a window, the field. */
+  onZone: TDropZone;
   onHide: () => void;
   onOpenDrawer: () => void;
   /** The whole conversation on its own page: the steps, the questions, the files. */
@@ -119,30 +130,16 @@ export interface ISiteChatProps {
   onOpenSite: () => void;
 }
 
-/** Drags with the pointer from its press: the start and the move's offset go to `move`. */
-const drag = (event: ReactPointerEvent, move: (dx: number, dy: number, done: boolean) => void) => {
-  const x0 = event.clientX;
-  const y0 = event.clientY;
-  const target = event.currentTarget as HTMLElement;
-  target.setPointerCapture(event.pointerId);
-  const onMove = (e: PointerEvent) => move(e.clientX - x0, e.clientY - y0, false);
-  const onUp = (e: PointerEvent) => {
-    target.removeEventListener('pointermove', onMove);
-    target.removeEventListener('pointerup', onUp);
-    target.removeEventListener('pointercancel', onUp);
-    move(e.clientX - x0, e.clientY - y0, true);
-  };
-  target.addEventListener('pointermove', onMove);
-  target.addEventListener('pointerup', onUp);
-  target.addEventListener('pointercancel', onUp);
-};
-
 export const SiteChat = ({
   title,
   log,
   mode,
   float,
   onFloat,
+  dock,
+  width,
+  onWidth,
+  onZone,
   onHide,
   onOpenDrawer,
   onOpenChat,
@@ -157,82 +154,88 @@ export const SiteChat = ({
     if (el) el.scrollTop = el.scrollHeight;
   }, [log?.length, last?.size, shown]);
 
-  const moveBy = (event: ReactPointerEvent) => {
-    if (mode !== 'float' || !float || (event.target as Element).closest('button')) return;
-    drag(event, (dx, dy, done) => onFloat({ ...float, x: float.x + dx, y: Math.max(0, float.y + dy) }, done));
+  const moveBy = (event: ReactPointerEvent<HTMLElement>) => {
+    if (mode === 'island' || mode === 'notes') return;
+    dragChatHead(event, { mode, dock, float, onFloat, onZone });
   };
-  const growBy = (event: ReactPointerEvent) => {
-    if (!float) return;
-    drag(event, (dx, dy, done) =>
-      onFloat(
-        { ...float, w: Math.max(FLOAT_MIN.w, float.w + dx), h: Math.max(FLOAT_MIN.h, float.h + dy) },
-        done,
-      ),
-    );
+  const growBy = (event: ReactPointerEvent<HTMLElement>) => {
+    if (float) dragFloatCorner(event, float, onFloat);
   };
 
   return (
-    <aside className="hx-site__chat" aria-hidden={!shown}>
-      <div className="hx-site__chat-head" onPointerDown={moveBy}>
-        <button
-          type="button"
-          className="hx-head-btn hx-site__menu"
-          aria-label={t('next.header.openMenu')}
-          onClick={onOpenDrawer}
-        >
-          <Icon name="menu" />
-        </button>
-        <span className="hx-site__chat-title">{title}</span>
-        <span className="hx-spacer" />
-        <button
-          type="button"
-          className="hx-head-btn hx-site__open"
-          aria-label={t('next.site.openSite')}
-          onClick={onOpenSite}
-        >
-          <Icon name="app-window" />
-        </button>
-        {onOpenChat && (
+    <>
+      <aside className="hx-site__chat" aria-hidden={!shown}>
+        <div className="hx-site__chat-head" onPointerDown={moveBy}>
           <button
             type="button"
-            className="hx-head-btn hx-tipped"
-            aria-label={t('next.site.openChat')}
-            onClick={onOpenChat}
+            className="hx-head-btn hx-site__menu"
+            aria-label={t('next.header.openMenu')}
+            onClick={onOpenDrawer}
           >
-            <Icon name="message-square" />
+            <Icon name="menu" />
+          </button>
+          <span className="hx-site__chat-title">{title}</span>
+          <span className="hx-spacer" />
+          <button
+            type="button"
+            className="hx-head-btn hx-site__open"
+            aria-label={t('next.site.openSite')}
+            onClick={onOpenSite}
+          >
+            <Icon name="app-window" />
+          </button>
+          {onOpenChat && (
+            <button
+              type="button"
+              className="hx-head-btn hx-tipped"
+              aria-label={t('next.site.openChat')}
+              onClick={onOpenChat}
+            >
+              <Icon name="message-square" />
+              <span className="hx-tip" data-pos="below" data-align="end">
+                {t('next.site.openChat')}
+              </span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="hx-head-btn hx-tipped hx-site__chat-x"
+            aria-label={t('next.site.hideChat')}
+            onClick={onHide}
+          >
+            <Icon name="x" />
             <span className="hx-tip" data-pos="below" data-align="end">
-              {t('next.site.openChat')}
+              {t('next.site.hideChatTip')}
             </span>
           </button>
-        )}
-        <button
-          type="button"
-          className="hx-head-btn hx-tipped hx-site__chat-x"
-          aria-label={t('next.site.hideChat')}
-          onClick={onHide}
-        >
-          <Icon name="x" />
-          <span className="hx-tip" data-pos="below" data-align="end">
-            {t('next.site.hideChatTip')}
-          </span>
-        </button>
+        </div>
+        <div className="hx-site__log" ref={logRef}>
+          {log === null && (
+            <>
+              <span className="hx-sk hx-plan__sk" />
+              <span className="hx-sk hx-plan__sk" />
+            </>
+          )}
+          {log?.length === 0 && <div className="hx-site__log-empty">{t('next.site.logEmpty')}</div>}
+          {log?.map((row) => (
+            <div key={row.key} className="hx-site-msg" data-who={row.who}>
+              <div className="hx-site-msg__text">{row.body}</div>
+            </div>
+          ))}
+        </div>
+        <span className="hx-site__fres" aria-hidden="true" onPointerDown={growBy} />
+      </aside>
+      <div
+        className="hx-site__split"
+        aria-hidden="true"
+        onPointerDown={(event) => dragSplit(event, { w: width, dock, onWidth, onClose: onHide })}
+      >
+        <span />
       </div>
-      <div className="hx-site__log" ref={logRef}>
-        {log === null && (
-          <>
-            <span className="hx-sk hx-plan__sk" />
-            <span className="hx-sk hx-plan__sk" />
-          </>
-        )}
-        {log?.length === 0 && <div className="hx-site__log-empty">{t('next.site.logEmpty')}</div>}
-        {log?.map((row) => (
-          <div key={row.key} className="hx-site-msg" data-who={row.who}>
-            <div className="hx-site-msg__text">{row.body}</div>
-          </div>
-        ))}
+      <div className="hx-site__ghost" aria-hidden="true">
+        <span className="hx-site__ghost-label" />
       </div>
-      <span className="hx-site__fres" aria-hidden="true" onPointerDown={growBy} />
-    </aside>
+    </>
   );
 };
 
@@ -261,6 +264,8 @@ export interface ISiteIslandProps {
   min: boolean;
   onMin: (min: boolean) => void;
   mode: TSiteMode;
+  /** The field was dragged to a place, or pulled down to fold. */
+  onZone: TDropZone;
   recording: boolean;
   onMic?: () => void;
   /** The notes going with the words, over the field. */
@@ -298,6 +303,16 @@ export const SiteIsland = (props: ISiteIslandProps) => {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [min, onMin]);
+
+  const expand = () => {
+    onMin(false);
+    inputRef.current?.focus({ preventScroll: true });
+  };
+
+  // A press is the gesture's; a click that no pointer made is the keyboard's.
+  const onPillClick = (event: ReactMouseEvent) => {
+    if (event.detail === 0) expand();
+  };
 
   const onBlur = () => {
     if (mode !== 'island') return;
@@ -339,6 +354,11 @@ export const SiteIsland = (props: ISiteIslandProps) => {
         )}
       </div>
       <div className="hx-island__box">
+        <span
+          className="hx-island__grab"
+          title={t('next.site.grabTip')}
+          onPointerDown={(event) => dragIsland(event, props.onZone)}
+        />
         {props.extra}
         <div className="hx-island__row">
           <textarea
@@ -404,10 +424,8 @@ export const SiteIsland = (props: ISiteIslandProps) => {
         type="button"
         className="hx-island__mini"
         tabIndex={min ? 0 : -1}
-        onClick={() => {
-          onMin(false);
-          inputRef.current?.focus({ preventScroll: true });
-        }}
+        onPointerDown={(event) => dragPill(event, expand)}
+        onClick={onPillClick}
       >
         <span className="hx-island__orb" />
         {t('next.site.ask')}

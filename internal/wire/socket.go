@@ -51,6 +51,8 @@ type Server struct {
 	SideChat func(w http.ResponseWriter, r *http.Request, conv string) error
 	// Tasks is the agent's task list of a conversation; nil: .../tasks is a 404.
 	Tasks func(ctx context.Context, conv string) ([]Task, error)
+	// Context is how full a conversation's agent window is; nil: .../context is a 404.
+	Context func(ctx context.Context, conv string) (ConvContext, error)
 	// Legacy is the Legacy tab a conversation runs in; nil: .../legacy is a 404.
 	Legacy func(ctx context.Context, conv string) (LegacyTab, error)
 	// Files reads the folders of the conversations: .../files lists a folder, .../file reads a text file. nil: both are

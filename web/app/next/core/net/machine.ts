@@ -42,6 +42,12 @@ export const machineApi = (m: MachineId) => ({
  *  library has a v2 surface. */
 export const runtimePath = (path: Path, m: MachineId) => `${base()}${withMachine(path, m)}`;
 
+/** A socket of the runtime outside v2 (dictation, /api/voice) on one machine: the same path as `runtimePath`, on ws(s). */
+export const runtimeSocket = (path: Path, m: MachineId) => {
+  const o = origin();
+  return `${o.protocol === 'https:' ? 'wss:' : 'ws:'}//${o.host}${runtimePath(path, m)}`;
+};
+
 /** A path of the runtime's platform API: the runtime serves it under its own prefix (RUNTIME_PLATFORM_API, e.g.
  *  /api/ticksly), the default /api/platform. */
 export const platformPath = (path: Path): Path => `${platformApi()}${path}` as Path;

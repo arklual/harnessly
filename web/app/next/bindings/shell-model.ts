@@ -84,7 +84,7 @@ const cardOf = (view: MachineView, linkDown: boolean): IMachineCard => {
             },
           ]
         : null,
-    notes: [machine.host],
+    notes: machine.name && machine.name !== machine.host ? [machine.host] : [],
   };
 };
 

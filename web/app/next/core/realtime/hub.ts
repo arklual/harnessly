@@ -102,7 +102,8 @@ class Hub {
     activeMachineStore.set(m);
     if (m) {
       const c = this.ensure(m);
-      this.held.get(m)?.push(c.subscribe('machine'));
+      // The machine card at the bottom of the sidebar shows its load: the active machine reports it every 2 s.
+      this.held.get(m)?.push(c.subscribe('machine', { load: true }));
     }
   }
 

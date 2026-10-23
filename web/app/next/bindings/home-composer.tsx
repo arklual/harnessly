@@ -1,6 +1,8 @@
 // The start page's field: the first message creates a conversation on the active machine and opens it (spec §3,
 // conversation.create with `first`). The field is busy-free and the words stay in it until the machine has created
 // the chat; if it refuses, they are still there and the reason is on screen.
+import { uploadSrc } from '@/next/commands/uploads';
+import { AttachmentSrc } from '@/next/ui/attachment-thumb';
 import { useCallback, useMemo, useState } from 'react';
 import { createConversation } from '@/next/commands';
 import { failureText } from '@/next/bindings/outcome';
@@ -92,30 +94,34 @@ const HomeComposer = ({ machine, conversations, onCreated }: IHomeComposerProps)
     });
   }, [machine, creating, cwd, text, uploads, onCreated, choice, conversations]);
 
+  const srcOf = useCallback((item: { id: string }) => (machine ? uploadSrc(machine, item) : null), [machine]);
+
   return (
-    <div className="hx-dock" data-creating={creating || undefined}>
-      <div className="hx-enter" data-enter="up" data-eb="520" data-ed="700">
-        <Composer
-          value={text}
-          onChange={(value) => setDraft(NEW_CHAT, { text: value, attachments: files })}
-          onSubmit={onSubmit}
-          mode="new"
-          onStop={() => Promise.resolve()}
-          picker={choice && { value: choice, agents, locked: false, onChange: setPicked }}
-          attachments={uploads.attachments}
-          onAttach={uploads.onAttach}
-          onFiles={uploads.onFiles}
-          onRemoveAttachment={uploads.onRemove}
-          {...voice}
-          maxText={machine ? limitsOf(machine).maxText : 0}
-        />
-      </div>
-      {creating && (
-        <div className="hx-hello__busy" role="status">
-          {t('next.newChat.creating')}
+    <AttachmentSrc.Provider value={srcOf}>
+      <div className="hx-dock" data-creating={creating || undefined}>
+        <div className="hx-enter" data-enter="up" data-eb="520" data-ed="700">
+          <Composer
+            value={text}
+            onChange={(value) => setDraft(NEW_CHAT, { text: value, attachments: files })}
+            onSubmit={onSubmit}
+            mode="new"
+            onStop={() => Promise.resolve()}
+            picker={choice && { value: choice, agents, locked: false, onChange: setPicked }}
+            attachments={uploads.attachments}
+            onAttach={uploads.onAttach}
+            onFiles={uploads.onFiles}
+            onRemoveAttachment={uploads.onRemove}
+            {...voice}
+            maxText={machine ? limitsOf(machine).maxText : 0}
+          />
         </div>
-      )}
-    </div>
+        {creating && (
+          <div className="hx-hello__busy" role="status">
+            {t('next.newChat.creating')}
+          </div>
+        )}
+      </div>
+    </AttachmentSrc.Provider>
   );
 };
 
