@@ -167,6 +167,9 @@ const SiteView = ({
   const current = tabs.find((x) => x.id === tab) ?? tabs[0];
   const pagePath = current?.hist[current.hi] ?? null;
   const page = pages.find((p) => p.path === pagePath) ?? null;
+  // The address reads the page and where it is; a site named by its own address shows it once.
+  const addrName = page?.name ?? title;
+  const addrPath = pagePath ? `${title}/${pagePath}` : title;
   const device = deviceOf(deviceId);
   const underField = stage?.mode === 'island' || stage?.mode === 'notes';
   const vp = area ? viewportOf(device, area, size, rot, padBottomOf(underField)) : null;
@@ -524,8 +527,8 @@ const SiteView = ({
                 aria-disabled={pages.length < 2}
                 onClick={() => pages.length > 1 && pop.toggle(POP.pages)}
               >
-                <span className="hx-browser__page-name">{page?.name ?? title}</span>
-                <span className="hx-browser__path">{pagePath ? `${title}/${pagePath}` : title}</span>
+                <span className="hx-browser__page-name">{addrName}</span>
+                {addrPath !== addrName && <span className="hx-browser__path">{addrPath}</span>}
                 <span className="hx-browser__load" data-on={loading} />
               </button>
               {pop.shownPop === POP.pages && (
