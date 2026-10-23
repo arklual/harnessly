@@ -290,8 +290,16 @@ func (f *Feed) end(id string, e end) {
 	}
 	t := f.b.turns[i]
 	if f.b.open == t {
+		at := e.at
+		// A failure is noticed later than it happened (the agent exited, the runtime saw it on its next look, maybe
+		// days on): the turn worked until its last line.
+		if n := len(t.entries); e.status == wire.TurnFailed && n > 0 {
+			if last := f.b.entries[f.b.byID[t.entries[n-1]]].At; last < at {
+				at = last
+			}
+		}
 		var s step
-		f.b.endTurn(&s, e.at, e.status)
+		f.b.endTurn(&s, at, e.status)
 		f.b.late = t // the transcript has not ended it: its last lines are still to come
 	}
 	if t.rec.Status == wire.TurnLive || e.status == wire.TurnFailed {

@@ -69,7 +69,7 @@ const ChatView = ({ conv, machine, onRetryLoad }: IChatViewProps) => {
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [openedAt] = useState(() => Date.now());
 
-  const density = me.k === 'ready' ? me.me.settings.density : 'full';
+  const density = me.k === 'ready' ? me.me.settings.density : 'compact';
   const before = feed?.beforeTurnId ?? null;
 
   const onLoadOlder = useCallback(() => {

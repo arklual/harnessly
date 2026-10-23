@@ -38,7 +38,7 @@ export type MeState =
 export const DEFAULT_SETTINGS: PersonSettings = {
   uiVersion: 'next',
   locale: 'ru',
-  density: 'full',
+  density: 'compact',
   textSize: 'm',
   enterSends: true,
   defaultMachine: null,

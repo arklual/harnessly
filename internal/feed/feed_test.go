@@ -443,3 +443,20 @@ func TestThinkingWithoutTextIsNotShown(t *testing.T) {
 		t.Fatalf("thoughts: %d\n%s", thoughts, shape(f))
 	}
 }
+
+// A turn whose agent exited is noticed late, maybe days on: it worked until its last line, not until it was noticed.
+func TestAFailureNoticedLateEndsTheTurnAtItsLastLine(t *testing.T) {
+	text := `{"type":"user","timestamp":"2026-10-12T10:00:00.000Z","message":{"role":"user","content":"q"}}` + "\n" +
+		`{"type":"assistant","timestamp":"2026-10-12T10:00:30.000Z","message":{"role":"assistant","content":[{"type":"text","text":"a"}]}}` + "\n"
+	f := New("c1", wire.ProviderClaude, &ClaudeSource{Path: write(t, text)})
+	f.Load()
+	last := f.LastTurn()
+	if last == nil || last.Status != wire.TurnLive {
+		t.Fatalf("last turn: %+v", last)
+	}
+	failure := &wire.TurnFailure{Code: wire.TurnFailedAgentExited}
+	tr, ok := f.EndTurn(last.ID, wire.TurnFailed, failure, last.StartedAt+3*24*3600*1000)
+	if !ok || tr.DurationMs == nil || *tr.DurationMs != 30_000 {
+		t.Fatalf("end: %+v", tr)
+	}
+}

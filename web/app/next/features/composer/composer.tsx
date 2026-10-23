@@ -35,6 +35,7 @@ export type TSendMode = 'queue' | 'now';
 const PLACEHOLDER_KEYS: Record<ComposerMode, string> = {
   new: 'next.composer.placeholderNew',
   idle: 'next.composer.placeholder',
+  stopped: 'next.composer.placeholderStopped',
   working: 'next.composer.placeholderWorking',
   answer: 'next.composer.placeholderAnswer',
 };
