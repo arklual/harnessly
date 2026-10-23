@@ -1,0 +1,142 @@
+// The person's message. Confirmed it is a plain bubble; while it goes out it is pale and says what happens (spec §1:
+// sending → «takes longer than usual» after 3 s → «not confirmed» with Retry / Delete after 15 s), without a network it
+// waits for it, and a refused one has a red edge, the reason and Retry / Delete.
+import { memo } from 'react';
+import { MESSAGE_PHASE, useMessagePhase, type TMessagePhase } from '@/next/features/chat/message-phase';
+import type { AttachmentRef, Message, MessageFailure } from '@/next/features/chat/types';
+import Icon from '@/next/ui/icon';
+import usePending, { isBusy, PENDING } from '@/next/ui/use-pending';
+import { t } from '@/next/i18n';
+
+const FAILURE_KEYS: Record<MessageFailure, string> = {
+  'upload-failed': 'next.message.failUpload',
+  refused: 'next.message.failRefused',
+  'launch-failed': 'next.message.failLaunch',
+  'agent-gone': 'next.message.failGone',
+  'type-failed': 'next.message.failType',
+  'stuck-in-input': 'next.message.failStuck',
+  unconfirmed: 'next.message.failUnconfirmed',
+  expired: 'next.message.failExpired',
+};
+
+/** data-send of the bubble: how pale it is and whether it has the red edge. */
+const SEND_LOOK: Record<TMessagePhase, string> = {
+  draft: 'sending',
+  sending: 'sending',
+  slow: 'sending',
+  stuck: 'failed',
+  'waiting-net': 'waiting',
+  queued: 'sending',
+  sent: 'sent',
+  failed: 'failed',
+  cancelled: 'leaving',
+};
+
+const Attachments = ({ items }: { items: AttachmentRef[] }) => (
+  <div className="hx-msg-user__files">
+    {items.map((item) => (
+      <span key={item.id} className="hx-attach" data-kind={item.kind} title={item.name}>
+        <span className="hx-attach__thumb">
+          <Icon name={item.kind === 'image' ? 'image' : 'file-text'} size="sm" />
+        </span>
+        <span className="hx-attach__name">{item.name}</span>
+      </span>
+    ))}
+  </div>
+);
+
+interface IOutgoingStateProps {
+  message: Message;
+  phase: TMessagePhase;
+  onRetry: (clientId: string) => Promise<unknown>;
+  onDelete: (clientId: string) => Promise<unknown>;
+}
+
+const OutgoingState = ({ message, phase, onRetry, onDelete }: IOutgoingStateProps) => {
+  const action = usePending<'retry' | 'delete'>();
+  const busy = isBusy(action.phase);
+  if (phase === MESSAGE_PHASE.slow) {
+    return (
+      <div className="hx-msg-user__state" role="status">
+        <Icon name="clock" size="sm" />
+        {t('next.message.slow')}
+      </div>
+    );
+  }
+  if (phase === MESSAGE_PHASE.waitingNet) {
+    return (
+      <div className="hx-msg-user__state" role="status">
+        <Icon name="wifi-off" size="sm" />
+        {t('next.message.waitingNet')}
+      </div>
+    );
+  }
+  if (phase !== MESSAGE_PHASE.failed && phase !== MESSAGE_PHASE.stuck) return null;
+  let reason = t('next.message.notConfirmed');
+  let retryable = true;
+  if (message.state.k === 'failed') {
+    reason = t(FAILURE_KEYS[message.state.code]);
+    retryable = message.state.retryable;
+  }
+  return (
+    <div className="hx-msg-user__state" data-tone="fail" role="alert">
+      <Icon name="circle-alert" size="sm" />
+      {action.phase === PENDING.failed ? t('next.message.actionFailed') : reason}
+      {retryable && (
+        <button
+          type="button"
+          className="hx-msg-user__act"
+          data-busy={(busy && action.key === 'retry') || undefined}
+          disabled={busy}
+          onClick={() => action.run('retry', () => onRetry(message.clientId))}
+        >
+          {t('next.message.retry')}
+          <span className="hx-spin" aria-hidden="true" />
+        </button>
+      )}
+      <button
+        type="button"
+        className="hx-msg-user__act"
+        data-busy={(busy && action.key === 'delete') || undefined}
+        disabled={busy}
+        onClick={() => action.run('delete', () => onDelete(message.clientId))}
+      >
+        {t('next.message.delete')}
+        <span className="hx-spin" aria-hidden="true" />
+      </button>
+    </div>
+  );
+};
+
+interface IUserMessageProps {
+  text: string;
+  attachments: AttachmentRef[];
+  /** The message while it is not a confirmed entry yet; null for a turn's confirmed prompt. */
+  outgoing: Message | null;
+  offline: boolean;
+  onRetry: (clientId: string) => Promise<unknown>;
+  onDelete: (clientId: string) => Promise<unknown>;
+}
+
+const SENT_STATE = { k: 'done', turnId: '' } as const;
+
+const UserMessage = ({ text, attachments, outgoing, offline, onRetry, onDelete }: IUserMessageProps) => {
+  const phase = useMessagePhase(outgoing?.state ?? SENT_STATE, outgoing?.stateSince ?? 0, offline);
+  return (
+    <div className="hx-msg" data-kind="user">
+      <div className="hx-msg-user" data-send={SEND_LOOK[phase]}>
+        {outgoing?.mode === 'steer' && (
+          <div className="hx-msg-user__tag">
+            <Icon name="corner-down-right" size="sm" />
+            {t('next.message.steer')}
+          </div>
+        )}
+        {attachments.length > 0 && <Attachments items={attachments} />}
+        {text && <div className="hx-bubble">{text}</div>}
+        {outgoing && <OutgoingState message={outgoing} phase={phase} onRetry={onRetry} onDelete={onDelete} />}
+      </div>
+    </div>
+  );
+};
+
+export default memo(UserMessage);

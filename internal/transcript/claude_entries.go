@@ -205,7 +205,7 @@ func apiErrorNotice(raw any, ts float64) *jsvalue.Object {
 	if message == "" {
 		message = "API error"
 	}
-	e := obj("id", NewID(), "type", "error-notice", "timestamp", ts, "severity", severity, "message", message)
+	e := obj("id", unsetID, "type", "error-notice", "timestamp", ts, "severity", severity, "message", message)
 	if code != "" {
 		e.Set("errorCode", code)
 	}
@@ -297,7 +297,7 @@ func splitPromptContent(content []any) claudePrompt {
 }
 
 func slashCommand(ts float64, name, args string) *jsvalue.Object {
-	return obj("id", NewID(), "type", "slash-command", "timestamp", ts, "name", name, "args", args, "origin", "transcript")
+	return obj("id", unsetID, "type", "slash-command", "timestamp", ts, "name", name, "args", args, "origin", "transcript")
 }
 
 // parseCommandProtocol is a slash command record or its output; ok is false when the text is not command protocol.
@@ -325,13 +325,13 @@ func parseCommandProtocol(text string, ts float64) (entries []*jsvalue.Object, o
 			}
 		}
 		output := cleanCommandOutput(strings.Join(parts, "\n"))
-		return []*jsvalue.Object{obj("id", NewID(), "type", "command-output", "timestamp", ts, "output", output,
+		return []*jsvalue.Object{obj("id", unsetID, "type", "command-output", "timestamp", ts, "output", output,
 			"isError", jscompat.Trim(errText) != "")}, true
 	}
 	if m := commandNameRE.FindStringSubmatch(text); m != nil {
 		name := strings.TrimPrefix(m[1], "/")
 		if name == "exit" {
-			return []*jsvalue.Object{obj("id", NewID(), "type", "session-exit", "timestamp", ts)}, true
+			return []*jsvalue.Object{obj("id", unsetID, "type", "session-exit", "timestamp", ts)}, true
 		}
 		args := ""
 		if a := commandArgsRE.FindStringSubmatch(text); a != nil {
@@ -353,7 +353,7 @@ func parseCommandProtocol(text string, ts float64) (entries []*jsvalue.Object, o
 	if output == "" {
 		return []*jsvalue.Object{}, true
 	}
-	return []*jsvalue.Object{obj("id", NewID(), "type", "command-output", "timestamp", ts, "output", output, "isError", isError)}, true
+	return []*jsvalue.Object{obj("id", unsetID, "type", "command-output", "timestamp", ts, "output", output, "isError", isError)}, true
 }
 
 type claudeRunningCommand struct {
@@ -415,7 +415,7 @@ func parseTaskNotification(text string, ts float64) *jsvalue.Object {
 	if !hasResult && hasEvent {
 		result, hasResult = event, true
 	}
-	e := obj("id", NewID(), "type", "task-notification", "timestamp", ts, "taskId", taskID, "status", status, "summary", summary)
+	e := obj("id", unsetID, "type", "task-notification", "timestamp", ts, "taskId", taskID, "status", status, "summary", summary)
 	if hasResult {
 		e.Set("result", result)
 	}
@@ -513,9 +513,9 @@ func (p *claudeParse) assistant(raw any, b *claudeBase, ts float64) []*jsvalue.O
 	for _, c := range msg.content {
 		switch {
 		case isStr(get(c, "type"), "thinking"):
-			entries = append(entries, obj("id", NewID(), "type", "thinking", "timestamp", ts, "thinking", coalesce(get(c, "thinking"), "")))
+			entries = append(entries, obj("id", unsetID, "type", "thinking", "timestamp", ts, "thinking", coalesce(get(c, "thinking"), "")))
 		case isStr(get(c, "type"), "text") && c.Has("text"):
-			e := obj("id", NewID(), "type", "assistant-message", "timestamp", ts, "markdown", get(c, "text"))
+			e := obj("id", unsetID, "type", "assistant-message", "timestamp", ts, "markdown", get(c, "text"))
 			if truthy(msg.usage) && !usageAttached {
 				e.Set("usage", msg.usage)
 				e.Set("model", msg.model)
@@ -550,7 +550,6 @@ func toolUseEntry(c *jsvalue.Object, b *claudeBase, ts float64) *jsvalue.Object 
 		if !ok {
 			planText = string(jsvalue.Stringify(plan, "  "))
 		}
-		id := NewID()
 		filePath := any(undef)
 		if s, ok := get(input, "planFilePath").(string); ok {
 			filePath = s
@@ -563,7 +562,7 @@ func toolUseEntry(c *jsvalue.Object, b *claudeBase, ts float64) *jsvalue.Object 
 			}
 			allowed = prompts
 		}
-		return obj("id", id, "type", "plan", "timestamp", ts, "toolUseId", toolUseID, "markdown", planText, "filePath", filePath,
+		return obj("id", unsetID, "type", "plan", "timestamp", ts, "toolUseId", toolUseID, "markdown", planText, "filePath", filePath,
 			"allowedPrompts", allowed, "status", "pending")
 	case isStr(toolName, "TaskCreate"):
 		subject, _ := get(input, "subject").(string)
@@ -571,7 +570,7 @@ func toolUseEntry(c *jsvalue.Object, b *claudeBase, ts float64) *jsvalue.Object 
 		if _, ok := description.(string); !ok {
 			description = undef
 		}
-		return obj("id", NewID(), "type", "task-progress", "timestamp", ts, "action", "create", "taskId", "", "toolUseId", toolUseID,
+		return obj("id", unsetID, "type", "task-progress", "timestamp", ts, "action", "create", "taskId", "", "toolUseId", toolUseID,
 			"subject", subject, "description", description, "status", "pending")
 	case isStr(toolName, "TaskUpdate"):
 		status := "pending"
@@ -583,7 +582,7 @@ func toolUseEntry(c *jsvalue.Object, b *claudeBase, ts float64) *jsvalue.Object 
 		if !ok {
 			taskIDText = jsString(coalesce(taskID, ""))
 		}
-		return obj("id", NewID(), "type", "task-progress", "timestamp", ts, "action", "update", "taskId", taskIDText, "status", status)
+		return obj("id", unsetID, "type", "task-progress", "timestamp", ts, "action", "update", "taskId", taskIDText, "status", status)
 	}
 	if questions, ok := askQuestions(toolName, input); ok {
 		items := make([]any, len(questions))
@@ -605,7 +604,7 @@ func toolUseEntry(c *jsvalue.Object, b *claudeBase, ts float64) *jsvalue.Object 
 			}
 			items[i] = obj("question", question, "header", header, "options", opts, "multiSelect", multi, "preview", preview)
 		}
-		return obj("id", NewID(), "type", "ask-user-question", "timestamp", ts, "toolUseId", toolUseID, "questions", items,
+		return obj("id", unsetID, "type", "ask-user-question", "timestamp", ts, "toolUseId", toolUseID, "questions", items,
 			"status", "pending")
 	}
 	summary := summarizeToolCall(toolName, input)
@@ -621,7 +620,7 @@ func toolUseEntry(c *jsvalue.Object, b *claudeBase, ts float64) *jsvalue.Object 
 	if isStr(toolName, "SendUserFile") {
 		sent = parseSentFiles(input, b.cwd)
 	}
-	e := obj("id", NewID(), "type", "tool-call", "timestamp", ts, "toolUseId", toolUseID, "toolName", toolName, "summary", summary,
+	e := obj("id", unsetID, "type", "tool-call", "timestamp", ts, "toolUseId", toolUseID, "toolName", toolName, "summary", summary,
 		"filePath", filePath, "diff", diff)
 	if peer != nil {
 		e.Set("peerMessage", peer)
@@ -647,7 +646,7 @@ func (p *claudeParse) user(raw any, ts float64) []*jsvalue.Object {
 	}
 	if get(raw, "isMeta") == true {
 		if text, ok := deliveredPeerText(raw); ok {
-			return []*jsvalue.Object{obj("id", NewID(), "type", "user-message", "timestamp", ts, "text", text)}
+			return []*jsvalue.Object{obj("id", unsetID, "type", "user-message", "timestamp", ts, "text", text)}
 		}
 		return nil
 	}
@@ -663,7 +662,7 @@ func (p *claudeParse) user(raw any, ts float64) []*jsvalue.Object {
 			return cmd
 		}
 		if cleaned := stripProtocolTags(content); cleaned != "" {
-			return []*jsvalue.Object{obj("id", NewID(), "type", "user-message", "timestamp", ts, "text", cleaned)}
+			return []*jsvalue.Object{obj("id", unsetID, "type", "user-message", "timestamp", ts, "text", cleaned)}
 		}
 		return nil
 	}
@@ -676,14 +675,14 @@ func (p *claudeParse) user(raw any, ts float64) []*jsvalue.Object {
 				claudeFail("text.startsWith is not a function")
 			}
 			if strings.HasPrefix(text, claudeInterruptPrefix) {
-				return []*jsvalue.Object{obj("id", NewID(), "type", "interrupt", "timestamp", ts)}
+				return []*jsvalue.Object{obj("id", unsetID, "type", "interrupt", "timestamp", ts)}
 			}
 		}
 	}
 	var entries []*jsvalue.Object
 	prompt := splitPromptContent(content)
 	if prompt.text != "" || len(prompt.images) > 0 {
-		e := obj("id", NewID(), "type", "user-message", "timestamp", ts, "text", prompt.text)
+		e := obj("id", unsetID, "type", "user-message", "timestamp", ts, "text", prompt.text)
 		if len(prompt.images) > 0 {
 			e.Set("images", prompt.images)
 		}
@@ -705,7 +704,7 @@ func (p *claudeParse) user(raw any, ts float64) []*jsvalue.Object {
 		} else {
 			summary = summarizeToolResult(get(item, "content"), coalesce(get(item, "is_error"), false))
 		}
-		e := obj("id", NewID(), "type", "tool-result", "timestamp", ts, "toolUseId", get(item, "tool_use_id"),
+		e := obj("id", unsetID, "type", "tool-result", "timestamp", ts, "toolUseId", get(item, "tool_use_id"),
 			"isError", coalesce(get(item, "is_error"), false), "summary", summary)
 		if answers != nil {
 			e.Set("answers", answers)
@@ -735,11 +734,20 @@ func (p *claudeParse) agentGroup(group []claudeRaw, hint *claudeAgentHint) *jsva
 	ts := group[0].base.stamp()
 	var parsed []*jsvalue.Object
 	for _, r := range group {
-		parsed = append(parsed, p.single(r.raw, r.base)...)
+		made := p.single(r.raw, r.base)
+		p.name(r, made...)
+		parsed = append(parsed, made...)
 	}
 	entries := entryArray(mergeToolResults(parsed))
+	e := p.groupEntry(group, hint, ts, entries)
+	// The group itself is the next entry of its first line, after the entries that line made inside it.
+	p.name(group[0], e)
+	return e
+}
+
+func (p *claudeParse) groupEntry(group []claudeRaw, hint *claudeAgentHint, ts float64, entries []any) *jsvalue.Object {
 	if hint != nil {
-		return obj("id", NewID(), "type", "agent-group", "timestamp", ts, "agentType", hint.agentType, "description", hint.description,
+		return obj("id", unsetID, "type", "agent-group", "timestamp", ts, "agentType", hint.agentType, "description", hint.description,
 			"entryCount", len(group), "entries", entries)
 	}
 	description := ""
@@ -767,7 +775,7 @@ scan:
 	if description == "" {
 		description = "Sub-agent"
 	}
-	return obj("id", NewID(), "type", "agent-group", "timestamp", ts, "agentType", "Unknown", "description", description,
+	return obj("id", unsetID, "type", "agent-group", "timestamp", ts, "agentType", "Unknown", "description", description,
 		"entryCount", len(group), "entries", entries)
 }
 

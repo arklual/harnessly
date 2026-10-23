@@ -18,8 +18,7 @@ import (
 )
 
 // The routes of the state slice that read the running machine, through the whole gate: tmux, the core's agents and
-// layouts, the release's files, the machine agent's notifications and the answers to what the old runtime had no route
-// for.
+// layouts, the release's files and the machine agent's notifications.
 func TestStateSliceOnTheWholeGate(t *testing.T) {
 	g := newLiveGate(t)
 	do := func(method, path, body string, header map[string]string) (int, http.Header, string) {
@@ -54,23 +53,6 @@ func TestStateSliceOnTheWholeGate(t *testing.T) {
 		_ = req.Write(conn)
 		line, _ := bufio.NewReader(conn).ReadString('\n')
 		return strings.TrimSpace(line)
-	}
-
-	// Nothing the old runtime had no route for reaches it: a page, an unknown API path, an unknown socket, the setup
-	// shell.
-	for _, p := range []string{"/", "/agents/workspace", "/api/nothing", "/agents/api/x/y/z"} {
-		if code, h, body := do("GET", p, "", nil); code != 404 || body != `{"error":"Not found"}` || h.Get("Content-Type") != "application/json" {
-			t.Errorf("%s: %d %s %s", p, code, h.Get("Content-Type"), body)
-		}
-	}
-	if line := socket("/api/install?command=claude", nil); line != "HTTP/1.1 404 Not Found" {
-		t.Errorf("install socket: %s", line)
-	}
-	if line := socket("/api/elsewhere", nil); line != "HTTP/1.1 401 Unauthorized" {
-		t.Errorf("unknown socket without a session: %s", line)
-	}
-	if line := socket("/agents/api/elsewhere", map[string]string{"Cookie": g.cookie}); line != "HTTP/1.1 404 Not Found" {
-		t.Errorf("unknown socket: %s", line)
 	}
 
 	// tmux: the sessions, one session's pane.
@@ -157,7 +139,7 @@ func TestStateSliceOnTheWholeGate(t *testing.T) {
 	if code, _, _ := do("GET", "/api/cli/api-guide", "", nil); code != 403 {
 		t.Errorf("api guide without the token: %d", code)
 	}
-	if code, _, body := do("GET", "/api/manifest/", "", nil); code != 200 || body != `{"name":"Acme"}` {
+	if code, _, body := do("GET", "/api/manifest", "", nil); code != 200 || body != `{"name":"Acme"}` {
 		t.Errorf("manifest: %d %s", code, body)
 	}
 
@@ -177,7 +159,7 @@ func TestStateSliceOnTheWholeGate(t *testing.T) {
 	}
 
 	// The settings the page reads, through the gate.
-	if code, _, body := do("PATCH", "/agents/api/config/", `{"acmeLayout":{"left":1000}}`, page); code != 200 || body != `{"ok":true}` {
+	if code, _, body := do("PATCH", "/agents/api/config", `{"acmeLayout":{"left":1000}}`, page); code != 200 || body != `{"ok":true}` {
 		t.Errorf("config: %d %s", code, body)
 	}
 	if code, _, body := do("GET", "/api/config", "", page); code != 200 || !strings.Contains(body, `"acmeLayout":{"left":480,"collapsed":false}`) {

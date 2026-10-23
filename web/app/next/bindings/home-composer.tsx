@@ -1,0 +1,121 @@
+// The start page's field: the first message creates a conversation on the active machine and opens it (spec §3,
+// conversation.create with `first`). The field is busy-free and the words stay in it until the machine has created
+// the chat; if it refuses, they are still there and the reason is on screen.
+import { useCallback, useMemo, useState } from 'react';
+import { createConversation } from '@/next/commands';
+import { failureText } from '@/next/bindings/outcome';
+import { useUploads } from '@/next/bindings/use-uploads';
+import { firstChoice, pickerAgents, type IModelChoice } from '@/next/features/composer/agents';
+import Composer from '@/next/features/composer/composer';
+import type { Conversation, ConvId, MachineId } from '@/next/protocol/v2';
+import { clearDraft, NEW_CHAT, setDraft, useDraft } from '@/next/stores/drafts';
+import { limitsOf, useMachine } from '@/next/stores/machines';
+import { useVoice } from '@/next/bindings/use-voice';
+import { useDefaultCwd } from '@/next/stores/projects';
+import { t } from '@/next/i18n';
+import { toast } from '@/next/ui/toast';
+
+/** The folder a new conversation starts in: where the machine's latest one works, else the machine's default one. */
+export const startFolder = (
+  convs: readonly Conversation[] | null,
+  machine: MachineId,
+  defaultCwd: string | null = null,
+): string | null => {
+  const latest = (convs ?? [])
+    .filter((c) => c.machineId === machine)
+    .sort((a, b) => b.createdAt - a.createdAt)[0];
+  return latest?.cwd ?? defaultCwd;
+};
+
+interface IHomeComposerProps {
+  machine: MachineId | null;
+  conversations: readonly Conversation[] | null;
+  onCreated: (id: ConvId) => void;
+}
+
+const HomeComposer = ({ machine, conversations, onCreated }: IHomeComposerProps) => {
+  const draft = useDraft(NEW_CHAT);
+  const text = draft?.text ?? '';
+  const files = useMemo(() => draft?.attachments ?? [], [draft]);
+  const uploads = useUploads(machine, NEW_CHAT, files);
+  const voice = useVoice(machine, text, (value) => setDraft(NEW_CHAT, { text: value, attachments: files }));
+  const [creating, setCreating] = useState(false);
+  const defaultCwd = useDefaultCwd(machine);
+  const cwd = machine ? startFolder(conversations, machine, defaultCwd ?? null) : null;
+  const machineView = useMachine(machine);
+  const agents = pickerAgents(machineView?.machine.agents ?? []);
+  const [picked, setPicked] = useState<IModelChoice | null>(null);
+  // Until the person picks, a new chat takes the first ready agent's first model; a pick of an agent the machine no
+  // longer runs gives way the same.
+  const ready = agents.filter((a) => a.available);
+  const pickedReady = picked && ready.some((a) => a.provider === picked.provider);
+  let choice: IModelChoice | null = null;
+  if (pickedReady) choice = picked;
+  else if (ready.length > 0) choice = firstChoice(ready[0]);
+
+  const onSubmit = useCallback(() => {
+    if (creating) return;
+    if (!machine || conversations === null) {
+      toast(t('next.newChat.connecting'), { tone: 'info' });
+      return;
+    }
+    if (!cwd) {
+      toast(t('next.newChat.noFolder'), { tone: 'warning' });
+      return;
+    }
+    if (uploads.uploading) {
+      toast(t('next.composer.uploadingWait'), { tone: 'info' });
+      return;
+    }
+    setCreating(true);
+    const created = createConversation(machine, {
+      where: { cwd },
+      provider: choice?.provider ?? 'claude',
+      model: choice?.model ? { id: choice.model, effort: choice.effort } : null,
+      first: { text: text.trim(), attachments: uploads.ready },
+    });
+    void created.done.then((st) => {
+      if (st.k === 'failed') {
+        setCreating(false);
+        toast(t('next.newChat.failed'), {
+          tone: 'error',
+          description: failureText(st.failure),
+        });
+      }
+    });
+    void created.conversation.then((id) => {
+      if (!id) return;
+      clearDraft(NEW_CHAT);
+      uploads.reset();
+      setCreating(false);
+      onCreated(id);
+    });
+  }, [machine, creating, cwd, text, uploads, onCreated, choice, conversations]);
+
+  return (
+    <div className="hx-dock" data-creating={creating || undefined}>
+      <div className="hx-enter" data-enter="up" data-eb="520" data-ed="700">
+        <Composer
+          value={text}
+          onChange={(value) => setDraft(NEW_CHAT, { text: value, attachments: files })}
+          onSubmit={onSubmit}
+          mode="new"
+          onStop={() => Promise.resolve()}
+          picker={choice && { value: choice, agents, locked: false, onChange: setPicked }}
+          attachments={uploads.attachments}
+          onAttach={uploads.onAttach}
+          onRemoveAttachment={uploads.onRemove}
+          {...voice}
+          maxText={machine ? limitsOf(machine).maxText : 0}
+        />
+      </div>
+      {creating && (
+        <div className="hx-hello__busy" role="status">
+          {t('next.newChat.creating')}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default HomeComposer;

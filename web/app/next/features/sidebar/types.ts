@@ -1,0 +1,103 @@
+// What the sidebar draws, in its own words: a store (or the bridge to the current interface) turns its data into these.
+// The names follow the v2 model (§1 of the spec): a conversation's id, its project, its pin, its last activity.
+
+/** The one icon a row shows for its agent; `none` keeps the row quiet. */
+export const CHAT_STATUS = {
+  none: 'none',
+  thinking: 'thinking',
+  question: 'question',
+  perm: 'perm',
+  plan: 'plan',
+  done: 'done',
+  failed: 'failed',
+  stopped: 'stopped',
+  waitingMachine: 'waiting-machine',
+} as const;
+export type TChatStatus = (typeof CHAT_STATUS)[keyof typeof CHAT_STATUS];
+
+export interface ISidebarChat {
+  id: string;
+  title: string;
+  status: TChatStatus;
+  pinned: boolean;
+  projectId: string | null;
+  /** Unix ms of the last activity; it puts the chat into a day group. */
+  lastActivityAt: number;
+}
+
+export interface ISidebarProject {
+  id: string;
+  name: string;
+}
+
+export const MACHINE_HEALTH = { ok: 'ok', warn: 'warn', bad: 'bad', off: 'off' } as const;
+export type TMachineHealth = (typeof MACHINE_HEALTH)[keyof typeof MACHINE_HEALTH];
+
+export const MACHINE_TONE = { normal: 'normal', warn: 'warn' } as const;
+export type TMachineTone = (typeof MACHINE_TONE)[keyof typeof MACHINE_TONE];
+
+/** One line of the machine card: an icon, a label, a value and a bar of `ratio` (0…1). */
+export interface IMachineMeter {
+  id: string;
+  icon: string;
+  label: string;
+  value: string;
+  ratio: number;
+  tone: TMachineTone;
+}
+
+export interface IMachineCard {
+  id: string;
+  name: string;
+  health: TMachineHealth;
+  /** What is wrong, when something is. */
+  issue: { title: string; text: string } | null;
+  /** The load; null until the machine sent it. */
+  meters: readonly IMachineMeter[] | null;
+  /** The two short notes under the meters (open apps, running agents). */
+  notes: readonly string[];
+}
+
+/** Another machine in the card's list. */
+export interface IMachineChoice {
+  id: string;
+  name: string;
+  health: TMachineHealth;
+  /** A short note: its host or why it is off. */
+  note: string;
+  /** It cannot be chosen now (unreachable). */
+  off: boolean;
+}
+
+export interface ISidebarPerson {
+  name: string;
+  /** The line under the name. */
+  meta: string;
+}
+
+/** One entry under «Ещё». */
+export interface IMoreItem {
+  id: string;
+  icon: string;
+  label: string;
+  current: boolean;
+  onSelect: () => void;
+}
+
+export const SIDEBAR_VIEW = { chat: 'chat', designly: 'designly', settings: 'settings' } as const;
+export type TSidebarView = (typeof SIDEBAR_VIEW)[keyof typeof SIDEBAR_VIEW];
+
+/**
+ * What the sidebar can do. Every change is a promise: the row stays busy until it settles, and the list moves only
+ * when the new data comes in. An action the data source cannot do yet is left out and its menu item is not shown.
+ */
+export interface IChatActions {
+  onRename?: (id: string, title: string) => Promise<void>;
+  onPin?: (id: string, pinned: boolean) => Promise<void>;
+  onMove?: (id: string, projectId: string | null) => Promise<void>;
+  onDelete?: (id: string) => Promise<void>;
+  onCopyLink?: (id: string) => Promise<void>;
+  /** The agent's terminal of a conversation (the phone shows it in the menu). */
+  onTerminal?: (id: string) => void;
+  onNewProject?: () => void;
+}

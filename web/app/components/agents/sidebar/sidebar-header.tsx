@@ -9,6 +9,7 @@ import {
   Moon,
   PanelLeftClose,
   Search,
+  Sparkles,
   Sun,
 } from 'lucide-react';
 import HlMark from '@/components/agents/hl-mark';
@@ -17,6 +18,8 @@ import ShortcutsDialog from '@/components/agents/sidebar/shortcuts-dialog';
 import NotificationCenter from '@/components/agents/sidebar/notification-center';
 import type { Conversation } from '@/lib/hl-conversations';
 import { t } from '@/lib/i18n';
+import { UI_VERSION } from '@/hooks/use-config-store';
+import useUiVersion, { nextUiInstalled } from '@/hooks/use-ui-version';
 
 export type TThemeMode = 'system' | 'light' | 'dark';
 
@@ -59,6 +62,7 @@ const SidebarHeader = ({
   onCollapse,
 }: ISidebarHeaderProps) => {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const { switchTo } = useUiVersion();
 
   const appMenu: TTwMenuEntry[] = [
     {
@@ -91,6 +95,15 @@ const SidebarHeader = ({
       onSelect: onCollapse,
     },
   ];
+  if (nextUiInstalled()) {
+    appMenu.push({
+      kind: TW_MENU_KIND.action,
+      id: 'next-ui',
+      label: t('next.uiSwitch.tryNext'),
+      icon: <Sparkles />,
+      onSelect: () => void switchTo(UI_VERSION.next),
+    });
+  }
 
   return (
     <div className="tw-shead">

@@ -21,7 +21,7 @@ import (
 
 var (
 	designMu   sync.Mutex
-	designAPIs = map[*gate.OldRuntime]*design.API{}
+	designAPIs = map[*gate.CLIToken]*design.API{}
 )
 
 // people reads "local=Name,local2=Name2".
@@ -76,7 +76,7 @@ func designConfig(d deps) design.Config {
 func designAPI(d deps) *design.API {
 	designMu.Lock()
 	defer designMu.Unlock()
-	if a := designAPIs[d.Old]; a != nil {
+	if a := designAPIs[d.CLI]; a != nil {
 		return a
 	}
 	a := &design.API{
@@ -93,7 +93,7 @@ func designAPI(d deps) *design.API {
 			agent.Log(level, msg, fields...)
 		},
 	}
-	designAPIs[d.Old] = a
+	designAPIs[d.CLI] = a
 	return a
 }
 
@@ -117,8 +117,8 @@ func designRoutes(d deps) []gate.JSONRoute {
 	}
 }
 
-// startDesign keeps the library's background (claim keeper, history) running while the slice is on, as the previous
-// runtime ran it from its start.
+// startDesign runs the library's background (claim keeper, history) when the slice is on, as the previous runtime ran
+// it from its start.
 func startDesign(f *gate.Gate, d deps) {
 	a := designAPI(d)
 	// The preview's component lookup leaves the library server alone: this process's once it runs, else the port the
@@ -129,13 +129,7 @@ func startDesign(f *gate.Gate, d deps) {
 		}
 		return a.L.Config().Port
 	}
-	settle := func(on bool) {
-		if on {
-			a.L.StartBackground()
-		} else {
-			a.L.StopBackground()
-		}
+	if f.SliceOn("design") {
+		a.L.StartBackground()
 	}
-	f.OnSliceChange("design", settle)
-	settle(f.SliceOn("design"))
 }

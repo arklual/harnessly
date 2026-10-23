@@ -1,0 +1,251 @@
+# internal/wire — the v2 contract
+
+`schema/frames.json` is the source of truth. `types.go` (Go) and `web/app/next/protocol/v2.ts` (TS) mirror it;
+the fixtures in `testdata/` are read by both:
+
+- `go test ./internal/wire/...` checks every fixture against the schema (a small checker in `schema_test.go`
+  that fails on any keyword it does not know), decodes it through the Go types, re-encodes it and compares, and
+  checks that every closed list and codec table equals the schema's.
+- `pnpm -C web test` parses every fixture with the strict parser of `v2.ts`, compares the result with the
+  fixture, and checks every TS closed list against the schema. The TS decoder tables are tied to those lists by
+  `satisfies Record<Kind, …>`, so a kind missing on either side fails typecheck.
+
+No generator: a change starts in the schema, then both mirrors, then a fixture; the tests name what is out of step.
+
+A fixture is one document: a socket frame as sent, a command exchange `{op, body, result}`, or an HTTP answer
+`{http, response}`. File names: `frame.*`, `snapshot.*`, `ev.*`, `cmd.*`, `cmd.refused.<code>`, `http.*`.
+
+In Go a union with a few fields (`AgentState`, `MessageState`, `GateState`, `Entry`, `CmdResult`) is a flat struct
+whose JSON carries exactly the fields of its kind — not `omitempty`, so `false`, `0` and `null` survive. Frames,
+events and commands are interfaces over one struct per kind. Decoders are strict (unknown kind or field is an
+error) and run `Validate()`.
+
+## Stage 0 decisions
+
+Where the spec was silent or two readings were possible, the simpler one:
+
+1. **Results name their channel.** `accepted`/`queued` carry `ch` beside `seq`: the page waits for that seq on
+   that channel (a send shows on `conv:<id>`, a rename on `convs`).
+2. **Conversation-scoped commands carry `conversationId`** (`cancel`, `retry`, `promote`, `answer`, `decide`,
+   `bg.stop`): the command goes straight to the conversation's actor, no global index of client, question or
+   task ids.
+3. **Every body has `opId`**; for `send` it must equal `clientId`.
+4. `conversation.restore` takes only `id`; `force` is `delete`'s. `conversation.create` takes `projectId` or
+   `cwd` (exactly one) and `model: Model | null` (null: the agent's default). `conversation.move` takes
+   `projectId: string | null` (null: out of any project).
+5. **`MessageState` on the wire has no `draft`, `uploading`, `submitting`**: they live on the page
+   (`LocalMessageState` in TS). `MessageFailure` stays one closed list, page-side codes included.
+6. `queued.position` starts at 1 (the head).
+7. `step` carries `counts: {toolCount, stepCount} | null` — the turn's counters after the entry, null outside a
+   turn. `conversation_seen` carries `rev`, like `conversation_state`.
+8. **Snapshots.** `seq` is the last seq the snapshot includes, 0 before any event; event seqs start at 1. The
+   `machine` channel's data is `{machine}`. `conv:<id>`: `turns` are full `Turn` records (≤ 33, oldest first);
+   `entries` hold the steps of the last three and the answer entry of each older one, so a folded turn always
+   renders from `answerEntryId`. The turns page has the same shape: `{turns, entries, beforeTurnId}`.
+9. `PUT /api/v2/uploads` answers an `AttachmentRef`, not only `{id}`.
+10. **Events are bound to their channel** (schema, Go and TS): machine events only on `machine`, and so on.
+11. Invariants beyond the shape: a `failed` turn has a `failure` and no other turn does; `turn_finished` is
+    `done`/`interrupted`, `turn_failed` is `failed`; `permission_requested` is kind `tool`, `plan_proposed` kind
+    `plan`; a `compaction` event carries a compaction entry; `afterSeq` needs `epoch`.
+12. Every conversation id matches `^tab-[A-Za-z0-9_-]+$`, not only in channel names. `Limits` are plain numbers;
+    `wire.DefaultLimits` holds today's values.
+13. Go: `AgentState.TurnID` is `*string` (the spec's sketch had `string`) because `working.turnId` is nullable.
+14. `convo.Service` does not serve the `machine` channel: reach and load come from elsewhere (the agent link,
+    `internal/machines`).
+
+## Stage 0 decisions after §11–12 (no lags, no unclear states)
+
+15. **Every wait on the runtime has a term on the wire**: `wait: {slowAt, deadlineAt}` on `starting`,
+    `queued` (null for `agent-busy`/`behind`, which wait on the agent, not on us), `typing`, `in-input` and the
+    gate's `answering`. Past `slowAt` the page shows «дольше обычного» (`waitPhase` in v2.ts); by `deadlineAt` the
+    runtime has moved the state on — it does not wait longer. The page derives nothing: both instants come from
+    the runtime. Terms: `wire.WaitSlowMs` 3 s, typing 12 s, confirm 15 s, answer 10 s, launch 150 s
+    (slow at 15 s), queued TTL 15 min as before.
+16. **`in-input → failed{unconfirmed}` after 15 s**, not the 30 s of §4.3, to fit «ошибка за 10–15 с».
+17. **Every command ends.** `limits` gives `slowMs` (3 s), `cmdBudgetMs` (10 s: the runtime answers every command
+    within it, `refused{timeout}` at worst) and `cmdTimeoutMs` (12 s: the page gives up and offers retry or
+    cancel). On the page a command ends in `CmdOutcome` = the result, or `failed{timeout|network|http}`; a retry
+    reuses the opId. New refuse code `timeout`; `RetryableRefuseCodes` (`machine-offline`, `rate-limited`,
+    `internal`, `timeout`) get «Повторить», the rest only «Отменить».
+18. **Stable entry ids are part of the contract**: every entry id must be `c:<uuid>#<k>`, `x:<offset>#<k>` or
+    `live:<turnId>`, and every turn id one of the first two — schema patterns, `ValidEntryID`/`ValidTurnID` and the
+    TS parser refuse anything else, so a random id cannot reach the feed. Builders: `ClaudeEntryID`,
+    `OffsetEntryID`, `LiveEntryID`.
+
+## Closed questions
+
+19. **Machine channel.** `wire.MachineSource` (`source.go`) serves it: `Snapshot(ctx, load)` and
+    `Subscribe(load, fn)` with `machine_status` and, while asked, `machine_load`. `convo` does not know it.
+20. **Device.** Every HTTP request carries `X-Harnessly-Device: <deviceId>` (`wire.DeviceHeader`, `DEVICE_HEADER`);
+    the socket carries it in `hello.device`. The page makes the id once and keeps it in localStorage.
+21. **Snapshot and seq — a protocol invariant.** The hub subscribes the channel before it takes the snapshot, so
+    no event falls between them. The snapshot carries the last seq it includes; the page drops events with
+    seq ≤ that seq. Every event applies idempotently by id and rev: an event already reflected changes nothing.
+22. **Turns page.** `limit` defaults to 30 (`TurnsPageDefault`), at most 100 (`TurnsPageMax`); below 1 or above
+    100 the page answers `refused{bad-request}`. A page that cannot answer sends `{r: "refused", code}` like a
+    command (`Refusal`, `parseRefusal`).
+23. **«Сейчас».** There is no event that clears `now`: the page sets it to null on `turn_finished` and
+    `turn_failed` of that turn.
+24. **conversation.create with first.** The accepted result's `id` is the new conversation's id. The page
+    subscribes to `conv:<id>` with its epoch and `afterSeq: 0` (`frame.client.sub-new-conv`); the ring holds a new
+    channel from its first event, so the first message's `queued{launching}` and later states are not lost.
+25. **Gate ids.** `Permission` has `turnId: string | null` like `Question`. Question and permission ids share one
+    space within a conversation, told apart by prefix — `q:<toolUseId>`, `p:<toolUseId>` or
+    `p:<tabId>:<eventSeq>` — guaranteed by the runtime and checked everywhere an id of either is taken.
+26. **answers[].text** is the person's own answer instead of a choice: an item has either `choices` (≥ 1) or
+    `text` with `choices: []`. Both or neither is `refused{bad-request}`.
+
+## Stage B — the hub, the socket, commands and pages
+
+27. **Routes** (`pages.go`, under the same base path as Legacy, `/agents` or none, and the same page session):
+    `GET /api/v2/hello`, `GET /api/v2/socket`, `POST /api/v2/cmd/<op>`, `PUT /api/v2/uploads?name=<file>` (the
+    body is the file, `Content-Type` its type; the answer is an `AttachmentRef`), `GET /api/v2/conversations/<id>/
+    turns|turns/<turnId>/entries|entries/<entryId>/output`. Without a session: 401 with `{r: "refused", code:
+    "bad-request"}`.
+28. **HTTP status of a refusal.** A command always answers 200 with a `CmdResult` (refusals included). A page or
+    an upload answers its refusal with a status: 400 `bad-request`, 404 `not-found`, 413 `attachment-too-large`,
+    415 `attachment-type`, 503 `timeout`, 500 `internal`.
+29. **opId.** The same opId with the same body is the same command: while it runs a repeat waits for it, after it
+    the repeat gets the stored result (24 h, 5000 ops, kept in `<data>/v2/ops.json`). The same opId with another
+    body is `refused{conflict}`. A command past `cmdBudgetMs` is `refused{timeout}` and is not stored, so a retry
+    runs again.
+30. **Socket.** `hello` within 10 s or the socket closes; ping every 15 s, a socket silent for 35 s closes; at most
+    64 channels; a client 8 MB behind is closed with 1008. Each channel keeps 2000 events or 5 minutes for resume
+    (`RingSize`, `RingAge`); a cursor of another epoch or past the ring gets a snapshot.
+31. **Budgets.** `FitConvs` keeps the convs snapshot within 64 KB per 100 conversations (snippets, then titles,
+    shortened); `FitConv` keeps a conversation snapshot within 256 KB: outputs shortened, older turns folded to
+    their answers, the last turn's oldest steps, the oldest turns. The user entry, the answer and the live reply
+    of the last turn always stay.
+32. **Fake runtime.** `RUNTIME_V2_FAKE=1` (pace `RUNTIME_V2_FAKE_STEP_MS`, default 300) serves the fixtures
+    through `wirefake` on a real hub and socket: messages run a scripted turn, markers in the text steer it
+    (`[fake:work]`, `[fake:question]`, `[fake:permission]`, `[fake:plan]`, `[fake:fail]`, `[fake:stuck]`,
+    `[fake:launch-fail]`), and `POST /api/v2/fake/<action>` steers a test (`wirefake/control.go`: reset, restart,
+    drop, delay, turn.finish, turn.fail, ask, agent). Without the fake there is no v2 yet: hello is 404.
+
+## Models
+
+33. **Model choice.** `machine.agents[].models` lists what the CLI takes (`{id, label, hint, efforts, defaultEffort}`;
+    `hint` is one short line on what the model is for, `""` when the CLI says nothing honest; the efforts are
+    `low | medium | high | xhigh | max`, those the model takes, the rest of the CLI's levels left out; `defaultEffort` is
+    what the model runs on when none is asked for: Codex's cache; for Claude CLAUDE_CODE_EFFORT_LEVEL, then the
+    `effortLevel` saved in its user settings, then the model's own default from Claude Code's bundled model catalog
+    (a project's settings can still override it for one conversation); Haiku has no depth to choose, `[]` and `null`; the first model is the one a new conversation offers; `[]` when the machine does not
+    know them) and `canSwitchModel` says whether a running conversation takes the `model` command. A runtime that
+    serves it announces the `model` feature. `conversation.create` carries `model` (the agent starts on it);
+    `model {id, model, effort}` switches a running one: Claude gets `/model <id>` (and `/effort <level>`) typed into
+    its box, and the answer is `accepted` on `convs` with the record's `rev` once the agent said «Set model to»
+    (the «Switch model?» question is answered yes: choosing it was the consent). A turn in progress is
+    `refused{agent-working}`, a stopped agent `refused{agent-gone}`, an effort the model does not take
+    `refused{option-unknown}`, a Codex conversation `refused{unsupported}`; the record keeps the old model on any
+    refusal.
+
+## Background, closing, projects
+
+34. **Background.** `conv:<id>` snapshots list `background` (a Bash command, a monitor or a subagent: kind, title,
+    status, `stoppable`); a runtime that serves it announces the `background` feature. A task is listed while it
+    runs and leaves the list (`background_removed`) when it ends. `bg.stop {conversationId, taskId}` stops a command
+    (SIGTERM, SIGKILL after 3 s) and answers `accepted` on `conv:<id>`; a task already stopped is `accepted` again, a
+    subagent or an unknown id is `refused{unsupported}` / `refused{not-found}`.
+35. **Deleting closes the pane.** `conversation.delete` ends the conversation's tmux session and takes its tab out of
+    the layout; a deleted conversation restored later is `gone`, as its tab is not there any more.
+36. **Projects.** A folder of the machine becomes a project with `project.create {path}` (an absolute path to a
+    directory; else `refused{not-found}`). The answer is `accepted` on `convs` at the seq of `project_upsert
+    {project}`, with the project's `id`; the same folder again is the same project, published again. The `convs`
+    snapshot carries `projects` (oldest first) and `defaultCwd`, the folder a conversation starts in when the
+    person names none — `conversation.create` takes `projectId` or `cwd`, never both, so the page offers
+    `defaultCwd` as the first choice. Projects are kept by the runtime across restarts.
+37. **Folders for a project.** `GET /api/v2/dirs` answers `[{path, name, git, branch, empty}]`: the folders one level
+    below the machine's default folder (`defaultCwd`) and the git folders one level below those that are not git
+    themselves; hidden folders and build outputs are left out, git folders come first, then by name, at most 200.
+    `branch` is the checked out branch, `null` for a plain folder or a detached head. `project.create` takes an optional
+    `name` (one line, up to 120 characters); without it the project is called by its folder.
+38. **Sessions from a terminal.** `GET /api/v2/sessions` answers `[{provider, sessionId, title, cwd, updatedAt, turns}]`:
+    the sessions Claude Code and Codex kept on the machine, in any folder, that no conversation of the runtime holds
+    (nor a fork answering a side question), the most recently active first, at most 50. `title` is the agent's own name
+    for the session, else the first thing the person asked, else the folder's name; sessions nobody has written in are
+    left out; Codex's are those of the last 30 days. `conversation.resume` then has a second form,
+    `{opId, provider, sessionId, cwd}` (the first, `{opId, id}`, resumes a stopped conversation; mixing them is
+    bad-request): it opens a new conversation on that session — the agent starts as `claude --resume <id>` /
+    `codex resume <id>` in `cwd`, the conversation shows the session's history and is titled by it — and answers
+    `accepted` with its `id`, like `conversation.create`. `cwd` must be the session's own folder (bad-request
+    otherwise), an unknown session or a gone folder is not-found, and a session a conversation already holds answers
+    with that conversation's id and starts nothing.
+39. **Terminals.** The feature `terminal` is announced by a runtime that serves terminals (the live one and the fake). A conversation has its agent's pane and any number of shells of its own (at most 8).
+    - `GET /api/v2/terminal?conversation=<id>[&terminal=<tid>][&cols=&rows=&clientId=]` is a WebSocket. Without
+      `terminal` it attaches to the conversation's agent pane, with full access (keystrokes go to the agent, as in the
+      Legacy page; a person typing there while a v2 message is being typed is the person's doing); with `terminal`, to
+      that shell. A conversation, a terminal or a pane that is not there is answered 404 before any upgrade, a malformed
+      id 400. `clientId` is the page's: one socket per `clientId` and terminal, a page that opens the same terminal again
+      replaces its old socket.
+    - The socket speaks the Legacy terminal protocol, binary frames of one byte of type and a payload. Page to runtime:
+      `0x00` keystrokes (UTF-8), `0x02` resize (uint16 cols, uint16 rows, big endian), `0x03` heartbeat (every 30 s, the
+      runtime answers `0x03`; 90 s without one closes the socket). Runtime to page: `0x01` output (UTF-8, whole
+      characters), `0x03` heartbeat answer. The screen of the pane arrives first, as the output a terminal would draw to
+      catch up. The page keeps the socket by reconnecting when it closes; nothing is lost, tmux holds the session.
+    - `GET /api/v2/conversations/{id}/terminals` lists the own terminals `[{id, createdAt}]`, oldest first;
+      `POST` makes one (a shell in the conversation's folder) and answers `{id, createdAt}`; `DELETE .../{terminalId}`
+      ends it (204). A ninth is 409. The shells are tmux sessions, so they outlive a restart of the runtime; deleting the
+      conversation ends them, and so does closing them. There is no push for the list: the page reads it when it opens.
+40. **Voice.** The feature `voice` is announced by a runtime whose machine can recognize speech (ffmpeg and the recognition
+    service's socket, checked once at start; the fake always). `POST /api/v2/voice?lang=ru|en|auto` (`ru` without it)
+    takes a whole recording as the body (webm/opus, mp4/aac, wav: whatever ffmpeg reads; up to 20 MB, 2 minutes to be
+    recognized) and answers `{text}`, `""` for silence. It is the same decoder and the same recognition service as the
+    Legacy page's dictation socket. An empty body or an unknown `lang` is bad-request, a recording over 20 MB
+    attachment-too-large, a machine that cannot recognize now unsupported, a recording that failed to decode or
+    recognize internal, one that took over 2 minutes timeout. The text is for the composer's field; nothing is sent.
+41. **Other origins.** The socket (`/api/v2/socket`), the terminal socket, `POST /api/v2/voice` and the writes to
+    `.../terminals` are refused 403 `forbidden` when a page of another origin asks: the browser sends the session cookie
+    to any site, and these open a shell or take a recording. `Sec-Fetch-Site`, when the request has it, decides alone
+    (`same-origin` and `none` pass; `same-site`, a sibling subdomain, does not); without it an `Origin` must name the
+    host asked (or the `X-Forwarded-Host` a proxy in front was asked as). A request with neither is no browser's and is
+    let through to its own credentials. The rule is `internal/sameorigin`; the Legacy sockets (the terminal, the
+    dictation, the timeline, the status and sync hubs) take it too. The agent's own socket to the cluster is
+    authenticated by a bearer token, not a cookie, and is left as it is.
+42. **Designly.** The feature `designly` is announced by a runtime that can start agents (the fake always). The machine's
+    design library, over four pages:
+    - `POST /api/v2/designly/create` takes `{title, brief, kind: site|slides|ds, provider, model|null, effort|null,
+      designSystem|null}`, makes a project of the library from its template, opens a v2 conversation in the project's
+      folder (the agent, model and depth as asked; its first message is the new-project task, the pages hint, the kind
+      and the design system; Claude also gets the library's rules as its system prompt, another agent in the message)
+      and answers `{id, title, conv}`; the conversation carries the project's name. Refusals are
+      `{r: "refused", code, message, projectId}` with a message worded for the person: 422 `bad-request` (an empty
+      name or brief, a name or brief too long, an unknown design system), 409 `conflict` (the id is taken), 500
+      `internal`; with `projectId` set the project was made but the conversation did not start.
+    - `GET /api/v2/designly/library` answers `{port, root, artifacts}`: `port` is the library server's on the machine
+      (the boards are served there), and each artifact `{id, title, updatedAt, kind, pinned, cover, projectPath,
+      boards: [{title, path}], convs: [conversation ids]}`; `convs` are the v2 conversations whose folder is the
+      project's, so a card shows the state of its chat from the conversation's own channel.
+    - `GET /api/v2/designly/systems` answers `[{id, label, desc}]`: the design systems the library's template carries
+      (`project/_ds/*`, named by the folder without its uuid, labelled by its README's heading), the projects of kind
+      `ds`, and the UI kits installed on the machine (`kit:<id>`). `designSystem` of a create is one of these ids.
+    - `POST /api/v2/designly/pin` takes and answers `{id, pinned}`; a project that is not in the library is 404.
+    The kind of a project and the pins are kept by the runtime in its data folder (`v2/designly.json`), not in the
+    project: a project made elsewhere is a `site`, unpinned. Create and pin are refused to other origins (item 41).
+43. **Side chat.** `POST /api/v2/conversations/{id}/side-chat` takes `{question, excerpts?, history?, model?}` (the
+    Legacy side chat's body without `tabId`; the conversation is the tab) and answers a server-sent stream: `data:
+    {"type":"delta","text"}` frames, then one `{"type":"done","text","costUsd"?}` or `{"type":"error","code","message"}`,
+    and a `: ping` comment every 15 s. The answer is a fork of the conversation's Claude session in its folder, never
+    saved; closing the stream stops it; one question runs per conversation. A question that cannot start is a JSON
+    `{error, code}` with a status, not a stream: 400 `bad-request`, 404 (the conversation is not here, or the machine
+    has no side chat), 409 `no-session` (the agent has no saved session yet) or `busy` (the previous question still
+    runs), 422 `unsupported` (not a Claude conversation). Refused to other origins (item 41). The fake answers a Claude
+    conversation in a few deltas; a question with "busy" in it is refused `busy`, one with "fail" ends in an `error` frame.
+44. **Files.** The folder of a conversation (its `cwd`) can be browsed beside the chat:
+    - `GET /api/v2/conversations/{id}/files?path=<folder>` answers `{path, entries: [{name, path, kind: file|directory}],
+      truncated}`; `path` is relative to the folder and empty for the folder itself; entries are folders first, then
+      files, by name; links and special files are not listed; at most 2000 entries are looked at (`truncated`).
+    - `GET /api/v2/conversations/{id}/file?path=<file>` answers `{path, content, bytes}`: UTF-8 text of at most 1 MB.
+      A picture or other binary is not read here: the page opens it by its absolute path (the platform's file preview).
+    A path that leaves the folder by name or through a link, or is absolute, is refused. Refusals are `{r: "refused",
+    code, message}` with the message worded for the person: 400 `bad-request` (no path for a file, a path over 4096
+    bytes or with a NUL), 403 `forbidden`, 404 `not-found` (the conversation or the path is gone, a file where a
+    folder was asked), 415 `unsupported` (not text, not UTF-8, over 1 MB, not a regular file), 500 `internal`; 404 as
+    well where the machine has no files. The fake serves one small project to every conversation (`src/`, `docs/`,
+    `README.md`, `package.json`); the paths `forbidden*` and `binary*` are refused as above.
+45. **Tasks.** `GET /api/v2/conversations/{id}/tasks` answers the plan the agent keeps while it works: `[{id, subject,
+    status: pending|in_progress|completed|blocked}]`, in the order the tasks were made, `[]` for an agent that keeps none.
+    Claude's TaskCreate/TaskUpdate and Codex's plan updates are not steps of a turn (the feed holds no entry for them),
+    so the page asks again when the turn moves (a step, a finished turn). The id is the agent's own: a number for
+    Claude, the line's text for Codex. A TaskUpdate that names a task made before the transcript the runtime has read
+    (older than its last 2000 entries) is not in the list, and one without a status sets `pending`. The fake gives the
+    first conversation a plan of four tasks, the others none.

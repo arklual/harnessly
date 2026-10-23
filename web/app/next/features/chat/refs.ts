@@ -1,0 +1,49 @@
+// Tasks, merge requests and files that the agent's text names become chips in place (Sergey's decision: marks in the
+// text, no link cards). This finds them in plain text; markdown links become link chips in markdown.tsx.
+import { appConfig } from '@/platform/config';
+import type { RefInfo, RefKind } from '@/next/features/chat/types';
+
+export type TSegment = { text: string } | { ref: RefKind; label: string };
+
+// `!123` is a GitLab merge request; a path has a slash and an extension (web/app/next/feed.tsx, feed.tsx:12 is a file
+// only with a slash before it, so plain words with dots stay text).
+const MR = String.raw`(?<![\w/!])![0-9]{1,6}\b`;
+const FILE = String.raw`(?<![\w/.:-])(?:[\w@.-]+/)+[\w@-]+(?:\.[\w-]+)+(?::\d+)?`;
+
+let cached: { source: string; re: RegExp } | null = null;
+
+const pattern = (): RegExp => {
+  const task = appConfig().taskKeyPattern;
+  if (cached?.source === task) return cached.re;
+  const re = new RegExp(String.raw`(\b(?:${task})\b)|(${MR})|(${FILE})`, 'g');
+  cached = { source: task, re };
+  return re;
+};
+
+/** Splits plain text into text and references, in order. */
+export const splitRefs = (text: string): TSegment[] => {
+  const re = pattern();
+  const out: TSegment[] = [];
+  let last = 0;
+  re.lastIndex = 0;
+  for (let match = re.exec(text); match; match = re.exec(text)) {
+    if (match.index > last) out.push({ text: text.slice(last, match.index) });
+    let kind: RefKind = 'file';
+    if (match[1]) kind = 'task';
+    else if (match[2]) kind = 'mr';
+    out.push({ ref: kind, label: match[0] });
+    last = match.index + match[0].length;
+  }
+  if (last < text.length) out.push({ text: text.slice(last) });
+  return out;
+};
+
+/** What a chip knows when the page has nothing more about it. */
+export const bareRef = (kind: RefKind, label: string): RefInfo => ({
+  kind,
+  label,
+  title: null,
+  status: null,
+  tone: null,
+  meta: null,
+});

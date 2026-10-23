@@ -1,0 +1,105 @@
+// A note on a design's page as the agent reads it: the `<annotation>` block its system prompt describes (the same
+// block the Legacy pane writes), and the same block read back into a chip for the log. Whatever the page supplied is
+// one line each and cannot close the block, so the page's words cannot forge a line or an instruction.
+import type { IPicked } from '@/next/features/designly/page-bridge';
+
+const MAX_HTML = 1000;
+const MAX_TEXT = 120;
+const MAX_SELECTOR = 512;
+const MAX_NAME = 120;
+const MAX_LABEL_TEXT = 40;
+
+const stripControls = (text: string) =>
+  text
+    .replace(/\x1b/g, '␛')
+    .replace(/[\u2028\u2029\u0085]/g, '\n')
+    .replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '');
+const oneLine = (text: string) => stripControls(text).replace(/\s+/g, ' ').trim();
+const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+const keepInside = (text: string) => text.replace(/<(\/?)(annotation)/gi, '<\\$1$2');
+const escapeMarkup = (text: string) =>
+  text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? c);
+
+export interface IAnnotationInput {
+  n: number;
+  picked: IPicked;
+  comment: string;
+  /** The page's path on the library server. */
+  url: string;
+  /** The library server's port on the machine. */
+  port: number;
+}
+
+export const formatAnnotation = ({ n, picked, comment, url, port }: IAnnotationInput): string => {
+  const attributes = [
+    ['n', String(n)],
+    ['url', oneLine(url)],
+    ['target', `port:${port}`],
+  ]
+    .map(([name, value]) => `${name}="${escapeMarkup(value)}"`)
+    .join(' ');
+  const selector = clip(oneLine(picked.selector), MAX_SELECTOR);
+  const text = clip(oneLine(picked.text), MAX_TEXT);
+  const name = picked.component ? clip(oneLine(picked.component), MAX_NAME) : null;
+  const html = picked.html ? escapeMarkup(clip(oneLine(picked.html), MAX_HTML)) : '';
+  const typed = stripControls(comment).trim();
+  return [
+    `<annotation ${attributes}>`,
+    keepInside(text ? `element: ${selector} — «${text}»` : `element: ${selector}`),
+    ...(name ? [keepInside(`component: ${name}`)] : []),
+    ...(html ? [`html: ${html}`] : []),
+    ...(typed ? [`comment: ${keepInside(typed)}`] : []),
+    '</annotation>',
+  ].join('\n');
+};
+
+/** The typed words, then every note in order. */
+export const withAnnotations = (text: string, blocks: readonly string[]) =>
+  [text.trim(), ...blocks].filter(Boolean).join('\n\n');
+
+const BLOCK_RE = /<annotation\b[^>]*>\n[\s\S]*?\n<\/annotation>/g;
+
+export interface ISentNote {
+  n: number;
+  /** As the chip shows it: `#1 Hero · «Куда сходить»`. */
+  label: string;
+  comment: string;
+}
+
+const selectorTag = (selector: string) =>
+  selector
+    .split(' > ')
+    .at(-1)
+    ?.match(/^[a-z][\w-]*/i)?.[0] ?? null;
+
+const readBlock = (block: string): ISentNote | null => {
+  const head = block.match(/^<annotation\b([^>]*)>\n([\s\S]*)\n<\/annotation>$/);
+  const n = Number(head?.[1].match(/\bn="(\d+)"/)?.[1]);
+  if (!head || !Number.isInteger(n) || /\bkind="text"/.test(head[1])) return null;
+  const lines = head[2].split('\n');
+  const commentAt = lines.findIndex((line) => line.startsWith('comment: '));
+  const fields = commentAt < 0 ? lines : lines.slice(0, commentAt);
+  const value = (prefix: string) =>
+    fields.find((line) => line.startsWith(prefix))?.slice(prefix.length) ?? null;
+  const element = value('element: ')?.match(/^(.*?)(?: — «(.*)»)?$/);
+  const component = value('component: ');
+  const markupTag = value('html: ')?.match(/^&lt;([a-z][\w-]*)/i)?.[1] ?? null;
+  const title = component ?? selectorTag(element?.[1] ?? '') ?? markupTag ?? 'element';
+  const short = clip(element?.[2] ?? '', MAX_LABEL_TEXT);
+  const comment = commentAt < 0 ? '' : [lines[commentAt].slice(9), ...lines.slice(commentAt + 1)].join('\n');
+  return { n, label: short ? `#${n} ${title} · «${short}»` : `#${n} ${title}`, comment };
+};
+
+/** A sent message split back into the person's words and its notes. */
+export const readAnnotated = (message: string): { text: string; notes: ISentNote[] } => {
+  const notes: ISentNote[] = [];
+  const text = message
+    .replace(BLOCK_RE, (block) => {
+      const note = readBlock(block);
+      if (!note) return block;
+      notes.push(note);
+      return '';
+    })
+    .trim();
+  return { text, notes };
+};

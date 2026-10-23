@@ -1,0 +1,424 @@
+// The gallery of the shell (`?dev=shell`, only where the installation has next-ui): the sidebar, header, notification
+// centre, toasts, search, dialogs and the pane on made-up data, each state reachable by the address, for screenshots
+// and timing runs. The data lives here; every action answers after a pause, and the ones marked so fail once.
+//
+//   ?dev=shell                         the shell with a chat open
+//   &route=home                        the greeting instead
+//   &list=loading|empty|error          the sidebar's list states
+//   &rail=1                            the desktop sidebar folded
+//   &open=search|notif|newproject|resume|pane|drawer|toast   a layer open on load
+//   &slow=1                            every action takes 4 s (the «longer than usual» state)
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTheme } from '@/platform/theme';
+import ChatHeader from '@/next/features/header/chat-header';
+import NotificationCenter, { type INotification } from '@/next/features/notifications/notification-center';
+import { notificationsFromChats } from '@/next/features/notifications/from-chats';
+import { toast, ToastHost } from '@/next/ui/toast';
+import SearchDialog from '@/next/features/search/search-dialog';
+import { CHAT_SCOPES, recentChats, searchChats } from '@/next/features/search/search-chats';
+import AppFrame from '@/next/features/shell/app-frame';
+import ChatStage from '@/next/features/shell/chat-stage';
+import Greeting from '@/next/features/shell/greeting';
+import PaneDrawer from '@/next/features/shell/pane-drawer';
+import ResumeDialog, { type IResumeSession } from '@/next/features/shell/resume-dialog';
+import NewProjectDialog from '@/next/features/sidebar/new-project-dialog';
+import Sidebar, { THEME } from '@/next/features/sidebar/sidebar';
+import {
+  CHAT_STATUS,
+  MACHINE_HEALTH,
+  MACHINE_TONE,
+  SIDEBAR_VIEW,
+  type IChatActions,
+  type IMachineCard,
+  type IMachineChoice,
+  type ISidebarChat,
+  type ISidebarProject,
+} from '@/next/features/sidebar/types';
+import '@/next/styles/tokens.css';
+import '@/next/styles/base.css';
+import '@/next/styles/shell.css';
+import '@/next/styles/sidebar.css';
+import '@/next/styles/header.css';
+
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const DAY = 24 * HOUR;
+const ANSWER_MS = 600;
+const SLOW_ANSWER_MS = 4000;
+
+const params = new URLSearchParams(window.location.search);
+const LIST = params.get('list');
+const OPEN = params.get('open');
+const SLOW = params.get('slow') === '1';
+
+const PROJECTS: readonly ISidebarProject[] = [
+  { id: 'p-harnessly', name: 'harnessly' },
+  { id: 'p-legalize', name: 'legalize' },
+];
+
+const seedChats = (now: number): ISidebarChat[] => {
+  const chat = (id: string, title: string, ago: number, extra: Partial<ISidebarChat> = {}): ISidebarChat => ({
+    id,
+    title,
+    status: CHAT_STATUS.none,
+    pinned: false,
+    projectId: null,
+    lastActivityAt: now - ago,
+    ...extra,
+  });
+  return [
+    chat('c-release', 'Чеклист релиза 1.80', 3 * DAY, { pinned: true }),
+    chat('c-onboarding', 'Онбординг в legalize', 5 * DAY, { pinned: true, projectId: 'p-legalize' }),
+    chat('c-sidebar', 'Сайдбар нового интерфейса', 2 * MIN, {
+      status: CHAT_STATUS.thinking,
+      projectId: 'p-harnessly',
+    }),
+    chat('c-queue', 'Очередь сообщений v2', 40 * MIN, {
+      status: CHAT_STATUS.question,
+      projectId: 'p-harnessly',
+    }),
+    chat('c-refunds', 'Возвраты: акт сверки', 2 * HOUR, {
+      status: CHAT_STATUS.perm,
+      projectId: 'p-legalize',
+    }),
+    chat('c-plan', 'План миграции на сторы', 12 * MIN, { status: CHAT_STATUS.plan }),
+    chat('c-images', 'Пропажа картинок S3', 25 * MIN, { status: CHAT_STATUS.done }),
+    chat('c-deploy', 'Выкат на прод упал на миграции', 70 * MIN, { status: CHAT_STATUS.failed }),
+    chat('c-stopped', 'Прогон Playwright по галерее', 3 * HOUR, { status: CHAT_STATUS.stopped }),
+    chat('c-machine', 'Сборка образа runner-2', 4 * HOUR, { status: CHAT_STATUS.waitingMachine }),
+    chat('c-copy', 'Тексты экрана оплаты', 26 * HOUR),
+    chat('c-posthog', 'PostHog: дашборд оплаты', 30 * HOUR),
+    chat('c-angular', 'Angular 22: линт и API', 3 * DAY),
+    chat('c-scanner', 'Сканер: офлайн-режим двери', 12 * DAY),
+  ];
+};
+
+const MACHINE: IMachineCard = {
+  id: 'runner-2',
+  name: 'Моя ВМ',
+  health: MACHINE_HEALTH.warn,
+  issue: { title: 'Мало места на диске.', text: 'Осталось 6 ГБ — сборки могут падать.' },
+  meters: [
+    { id: 'cpu', icon: 'cpu', label: 'Процессор', value: '38%', ratio: 0.38, tone: MACHINE_TONE.normal },
+    {
+      id: 'mem',
+      icon: 'memory-stick',
+      label: 'Память · 32 ГБ',
+      value: '61%',
+      ratio: 0.61,
+      tone: MACHINE_TONE.normal,
+    },
+    { id: 'disk', icon: 'hard-drive', label: 'Диск', value: '6 ГБ', ratio: 0.94, tone: MACHINE_TONE.warn },
+  ],
+  notes: ['2 приложения', '3 агента работают'],
+};
+
+const OTHERS: readonly IMachineChoice[] = [
+  { id: 'dev-department', name: 'Ромина ВМ', health: MACHINE_HEALTH.ok, note: 'dev-department', off: false },
+  { id: 'macbook', name: 'MacBook', health: MACHINE_HEALTH.off, note: 'не в сети 2 ч', off: true },
+];
+
+const sessionsOf = (now: number): IResumeSession[] => [
+  {
+    id: 's1',
+    provider: 'claude',
+    first: 'Почини падение e2e на очереди',
+    last: 'Готово: тест зелёный, причина — гонка в outbox',
+    dir: '~/workspace/harnessly',
+    branch: 'tck-3143-delivery',
+    machine: 'Моя ВМ',
+    at: now - 20 * MIN,
+    off: false,
+  },
+  {
+    id: 's2',
+    provider: 'codex',
+    first: 'Разбери отчёт Т-Банка за сентябрь',
+    last: 'Сверил 1 204 строки, расхождений 3',
+    dir: '~/workspace/legalize',
+    branch: null,
+    machine: 'Ромина ВМ',
+    at: now - 5 * HOUR,
+    off: false,
+  },
+  {
+    id: 's3',
+    provider: 'claude',
+    first: 'Свёрстай карточку мероприятия',
+    last: 'Жду ответа: какой вариант обложки',
+    dir: '~/workspace/aphrodite',
+    branch: 'feat/event-card',
+    machine: 'MacBook',
+    at: now - 2 * DAY,
+    off: true,
+  },
+];
+
+/** The list as `&list=` asks: loading and failed are null, empty is []. */
+const listOf = (chats: readonly ISidebarChat[]): readonly ISidebarChat[] | null => {
+  if (LIST === 'loading' || LIST === 'error') return null;
+  if (LIST === 'empty') return [];
+  return chats;
+};
+
+/** An answer after a pause; the ids in `failOnce` fail the first time. */
+const answer = (failOnce: Set<string>, key: string) =>
+  new Promise<void>((resolve, reject) =>
+    setTimeout(
+      () => {
+        if (failOnce.has(key)) {
+          failOnce.delete(key);
+          reject(new Error('Сервер ответил 503'));
+        } else resolve();
+      },
+      SLOW ? SLOW_ANSWER_MS : ANSWER_MS,
+    ),
+  );
+
+const Gallery = () => {
+  const { resolvedTheme, setTheme } = useTheme();
+  const [now] = useState(() => Date.now());
+  const [chats, setChats] = useState<ISidebarChat[]>(() => seedChats(now));
+  const [projects, setProjects] = useState<readonly ISidebarProject[]>(PROJECTS);
+  const [currentId, setCurrentId] = useState<string | null>(
+    params.get('route') === 'home' ? null : 'c-sidebar',
+  );
+  const [rail, setRail] = useState(params.get('rail') === '1');
+  const [drawerOpen, setDrawerOpen] = useState(OPEN === 'drawer');
+  const [notif, setNotif] = useState<{ anchor: HTMLElement | null; side: 'right' | 'bottom' } | null>(null);
+  const [searchOpen, setSearchOpen] = useState(OPEN === 'search');
+  const [query, setQuery] = useState('');
+  const [scope, setScope] = useState('all');
+  const [newProject, setNewProject] = useState(OPEN === 'newproject');
+  const [resume, setResume] = useState(OPEN === 'resume');
+  const [pane, setPane] = useState(OPEN === 'pane');
+  const [background, setBackground] = useState(false);
+  const [failOnce] = useState(() => new Set(['delete:c-copy', 'pin:c-angular']));
+
+  useEffect(() => {
+    // The centre opens from «Уведомления» once the sidebar is on screen.
+    const frame = requestAnimationFrame(() => {
+      if (OPEN === 'notif')
+        setNotif({
+          anchor: document.querySelectorAll<HTMLElement>('.hx-nav__item')[3] ?? null,
+          side: 'right',
+        });
+    });
+    if (OPEN === 'toast') {
+      toast('Ссылка скопирована', { tone: 'success' });
+      toast('Не удалось закрепить чат', {
+        tone: 'error',
+        description: 'Сервер ответил 503',
+        action: { label: 'Повторить', onClick: () => {} },
+      });
+    }
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  // A new chat comes in a moment after load: it slides into «Сегодня».
+  useEffect(() => {
+    const timer = setTimeout(
+      () =>
+        setChats((current) => [
+          {
+            id: 'c-fresh',
+            title: 'Новый: разбор лагов шторки',
+            status: CHAT_STATUS.thinking,
+            pinned: false,
+            projectId: null,
+            lastActivityAt: Date.now(),
+          },
+          ...current,
+        ]),
+      2500,
+    );
+    return () => clearTimeout(timer);
+  }, []);
+
+  const patch = useCallback(
+    (id: string, change: Partial<ISidebarChat>) =>
+      setChats((current) => current.map((chat) => (chat.id === id ? { ...chat, ...change } : chat))),
+    [],
+  );
+
+  const actions = useMemo<IChatActions>(
+    () => ({
+      onRename: (id, title) => answer(failOnce, `rename:${id}`).then(() => patch(id, { title })),
+      onPin: (id, pinned) => answer(failOnce, `pin:${id}`).then(() => patch(id, { pinned })),
+      onMove: (id, projectId) => answer(failOnce, `move:${id}`).then(() => patch(id, { projectId })),
+      onDelete: (id) =>
+        answer(failOnce, `delete:${id}`).then(() =>
+          setChats((current) => current.filter((chat) => chat.id !== id)),
+        ),
+      onCopyLink: () =>
+        answer(failOnce, 'copy').then(() => void toast('Ссылка скопирована', { tone: 'success' })),
+      onTerminal: () => toast('Терминал агента откроется в панели', { tone: 'info' }),
+      onNewProject: () => setNewProject(true),
+    }),
+    [failOnce, patch],
+  );
+
+  const listChats = listOf(chats);
+  const chat = chats.find((item) => item.id === currentId) ?? null;
+  const notifications: readonly INotification[] | null = notificationsFromChats(listChats);
+
+  const sidebar = (
+    <Sidebar
+      brand="harnessly"
+      chats={listChats}
+      projects={LIST === 'empty' ? [] : projects}
+      loadError={LIST === 'error' ? 'Чаты не загрузились: машина не отвечает' : null}
+      onRetryLoad={() => toast('Пробуем ещё раз', { tone: 'info' })}
+      currentId={currentId}
+      view={SIDEBAR_VIEW.chat}
+      now={now}
+      person={{ name: 'Сергей', meta: 'Настройки' }}
+      machine={MACHINE}
+      otherMachines={OTHERS}
+      unread={(notifications ?? []).length > 0}
+      notificationsOpen={notif !== null}
+      searchOpen={searchOpen}
+      more={[
+        { id: 'apps', icon: 'app-window', label: 'Приложения', current: false, onSelect: () => {} },
+        { id: 'efficiency', icon: 'gauge', label: 'Эффективность', current: false, onSelect: () => {} },
+        { id: 'stats', icon: 'chart-column', label: 'Статистика', current: false, onSelect: () => {} },
+      ]}
+      profile={[
+        { id: 'settings', icon: 'settings-2', label: 'Настройки', current: false, onSelect: () => {} },
+        {
+          id: 'legacy',
+          icon: 'undo-2',
+          label: 'Вернуться в старый интерфейс',
+          current: false,
+          onSelect: () => {},
+        },
+      ]}
+      theme={resolvedTheme === 'dark' ? THEME.dark : THEME.light}
+      actions={actions}
+      onOpen={(id) => {
+        setCurrentId(id);
+        setDrawerOpen(false);
+      }}
+      onNewChat={() => {
+        setCurrentId(null);
+        setDrawerOpen(false);
+      }}
+      onSearch={() => {
+        setDrawerOpen(false);
+        setSearchOpen(true);
+      }}
+      onDesignly={() => toast('Designly — отдельная фича', { tone: 'info' })}
+      onNotifications={(anchor) => setNotif((current) => (current ? null : { anchor, side: 'right' }))}
+      onToggleTheme={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+      onToggleRail={() => setRail((current) => !current)}
+      onCloseDrawer={() => setDrawerOpen(false)}
+      onPickMachine={(id) => answer(failOnce, `machine:${id}`)}
+      onManageMachines={() => {}}
+    />
+  );
+
+  return (
+    <AppFrame
+      rail={rail}
+      drawerOpen={drawerOpen}
+      onDrawerChange={setDrawerOpen}
+      sidebar={sidebar}
+      overlays={
+        <>
+          <ToastHost />
+          <NotificationCenter
+            open={notif !== null}
+            anchor={notif?.anchor ?? null}
+            side={notif?.side ?? 'right'}
+            items={notifications}
+            now={now}
+            onClose={() => setNotif(null)}
+            onOpenItem={(item) => {
+              setNotif(null);
+              setCurrentId(item.chatId);
+            }}
+            onReadAll={() => answer(failOnce, 'read-all')}
+          />
+          <SearchDialog
+            open={searchOpen}
+            onClose={() => setSearchOpen(false)}
+            query={query}
+            onQuery={setQuery}
+            scopes={CHAT_SCOPES}
+            scope={scope}
+            onScope={setScope}
+            results={searchChats(chats, projects, query)}
+            recent={recentChats(chats, projects)}
+            onPick={(row) => {
+              setSearchOpen(false);
+              setCurrentId(row.id);
+            }}
+          />
+          <NewProjectDialog
+            open={newProject}
+            onClose={() => setNewProject(false)}
+            machineName="Моя ВМ"
+            folders={[
+              { path: '~/workspace/harnessly', meta: 'git · main', git: true },
+              { path: '~/workspace/legalize', meta: 'git · tck-2990', git: true },
+              { path: '~/notes', meta: 'папка', git: false },
+            ]}
+            onCreate={(name) =>
+              answer(failOnce, `project:${name}`).then(() =>
+                setProjects((current) => [...current, { id: `p-${current.length + 1}`, name }]),
+              )
+            }
+          />
+          <ResumeDialog
+            open={resume}
+            onClose={() => setResume(false)}
+            sessions={sessionsOf(now)}
+            now={now}
+            onResume={(id) => answer(failOnce, `resume:${id}`)}
+          />
+        </>
+      }
+    >
+      <ChatHeader
+        chat={chat}
+        projects={projects}
+        actions={actions}
+        machine={{ name: MACHINE.name, health: MACHINE.health, issue: MACHINE.issue?.text ?? null }}
+        drawerOpen={drawerOpen}
+        onOpenDrawer={() => setDrawerOpen(true)}
+        onNewChat={() => setCurrentId(null)}
+        terminal={null}
+        pane={{ open: pane, onToggle: () => setPane((current) => !current) }}
+        background={{
+          running: background ? 0 : 2,
+          total: 3,
+          open: background,
+          onToggle: () => setBackground((current) => !current),
+        }}
+        bell={{
+          unread: (notifications ?? []).length > 0,
+          open: notif !== null,
+          onToggle: (anchor) => setNotif((current) => (current ? null : { anchor, side: 'bottom' })),
+        }}
+      />
+      {currentId === null && <Greeting name="Сергей" onResume={() => setResume(true)} />}
+      {currentId !== null && (
+        <ChatStage
+          key={currentId}
+          paneOpen={pane}
+          pane={
+            <PaneDrawer open={pane} onClose={() => setPane(false)}>
+              <div className="hx-gallery__pane">Панель справа: вкладки — у фичи pane</div>
+            </PaneDrawer>
+          }
+        >
+          {chat?.status === CHAT_STATUS.thinking ? null : <div className="hx-feed" />}
+        </ChatStage>
+      )}
+    </AppFrame>
+  );
+};
+
+const ShellGallery = () => <Gallery />;
+
+export default ShellGallery;

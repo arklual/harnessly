@@ -1,12 +1,15 @@
 package transcript
 
 import (
+	"bytes"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/jscompat"
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
+	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
 // The Claude Code transcript (session-parser in the previous runtime): the same entries, ids aside, the same offsets,
@@ -40,17 +43,26 @@ func ReadBefore(path string, beforeByte int64, max int) Chunk {
 
 // ParseIncremental is what the file gained after offset (parseIncremental).
 func ParseIncremental(path string, offset int64, pending string) Incremental {
+	return ParseIncrementalCarry(path, offset, pending, Carry{})
+}
+
+// ParseIncrementalCarry is ParseIncremental going on from a read that left carry.
+func ParseIncrementalCarry(path string, offset int64, pending string, carry Carry) Incremental {
 	var out Incremental
-	if claudeCatch(func() { out = parseIncremental(path, offset, pending) }) {
-		return Incremental{NewEntries: []*jsvalue.Object{}, NewOffset: offset, PendingBuffer: pending}
+	if claudeCatch(func() { out = parseIncremental(path, offset, pending, carry) }) {
+		return Incremental{NewEntries: []*jsvalue.Object{}, NewOffset: offset, PendingBuffer: pending, Carry: carry}
 	}
 	return out
 }
 
-// ParseContent is the entries of transcript text (parseJsonlContent); nil where the previous runtime threw.
-func ParseContent(content string) []*jsvalue.Object {
+// ParseContent is the entries of transcript text (parseJsonlContent); nil where the previous runtime threw. The text is
+// taken to be a whole file, so a line without a uuid is named by its offset in the text.
+func ParseContent(content string) []*jsvalue.Object { return ParseContentAt(content, 0) }
+
+// ParseContentAt is ParseContent of text that starts at byte start of its file, whole lines from a line's start.
+func ParseContentAt(content string, start int64) []*jsvalue.Object {
 	var out []*jsvalue.Object
-	if claudeCatch(func() { out = parseClaude(content).entries }) {
+	if claudeCatch(func() { out = parseClaude(content, textAt{start: start, firstLine: -1}).entries }) {
 		return nil
 	}
 	return out
@@ -58,7 +70,7 @@ func ParseContent(content string) []*jsvalue.Object {
 
 // ParseContentChecked is ParseContent that tells a throw of the previous runtime's parser from an empty result.
 func ParseContentChecked(content string) (entries []*jsvalue.Object, threw bool) {
-	threw = claudeCatch(func() { entries = parseClaude(content).entries })
+	threw = claudeCatch(func() { entries = parseClaude(content, textAt{firstLine: -1}).entries })
 	return entries, threw
 }
 
@@ -80,53 +92,59 @@ func parseFile(path string) []*jsvalue.Object {
 	size := st.Size()
 	if size > claudeTailThreshold {
 		read := min(size, claudeTailRead)
-		content, err := readRange(path, size-read, size)
+		buf, err := readRangeBytes(path, size-read, size)
 		if err != nil {
 			return nil
 		}
+		start := size - read
+		content := claudeDecode(buf)
 		if i := strings.IndexByte(content, '\n'); i >= 0 {
 			content = content[i+1:]
+			start += int64(bytes.IndexByte(buf, '\n') + 1)
 		}
-		return parseClaude(content).entries
+		return parseClaude(content, textAt{start: start, firstLine: -1}).entries
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil
 	}
-	return parseClaude(claudeDecode(data)).entries
+	return parseClaude(claudeDecode(data), textAt{firstLine: -1}).entries
 }
 
-// readRange is the bytes [from, to) decoded; what the file no longer holds reads as zero bytes, as in a Buffer.alloc.
-func readRange(path string, from, to int64) (string, error) {
+// readRangeBytes is the bytes [from, to); what the file no longer holds reads as zero bytes, as in a Buffer.alloc.
+func readRangeBytes(path string, from, to int64) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	defer f.Close()
 	buf := make([]byte, to-from)
 	if _, err := f.ReadAt(buf, from); err != nil && err != io.EOF {
-		return "", err
+		return nil, err
 	}
-	return claudeDecode(buf), nil
+	return buf, nil
 }
 
 // readChunk is the whole lines of [from, to): a chunk not starting the file drops what precedes its first newline.
-func readChunk(path string, from, to int64) (string, int64, error) {
+// It answers where the text starts twice: validFrom as the previous runtime counted it (in the decoded text, so a
+// broken character in the dropped part counts three bytes), and start, the byte the first line really begins at.
+func readChunk(path string, from, to int64) (content string, validFrom, start int64, err error) {
 	if to-from <= 0 {
-		return "", from, nil
+		return "", from, from, nil
 	}
-	raw, err := readRange(path, from, to)
+	buf, err := readRangeBytes(path, from, to)
 	if err != nil {
-		return "", 0, err
+		return "", 0, 0, err
 	}
+	raw := claudeDecode(buf)
 	if from == 0 {
-		return raw, 0, nil
+		return raw, 0, 0, nil
 	}
 	i := strings.IndexByte(raw, '\n')
 	if i < 0 {
-		return "", to, nil
+		return "", to, to, nil
 	}
-	return raw[i+1:], from + int64(i+1), nil
+	return raw[i+1:], from + int64(i+1), from + int64(bytes.IndexByte(buf, '\n')+1), nil
 }
 
 // wholeLines leaves a line still being written for the next read.
@@ -165,16 +183,16 @@ func readTail(path string, max int) Chunk {
 			return empty
 		}
 		content, partial := wholeLines(claudeDecode(data))
-		r := parseClaude(content)
+		r := parseClaude(content, textAt{firstLine: -1})
 		c := r.chunk(max, 0, true)
 		c.HasMore = len(r.entries) > max
 		c.FileSize = size - partial
-		c.Summary, c.CustomTitle = r.summary, r.customTitle
+		c.Summary, c.CustomTitle, c.Carry = r.summary, r.customTitle, r.carry
 		return c
 	}
 	for chunkSize := int64(claudeChunk); chunkSize < size*2; chunkSize *= 2 {
 		from := max64(0, size-chunkSize)
-		raw, validFrom, err := readChunk(path, from, size)
+		raw, validFrom, start, err := readChunk(path, from, size)
 		if err != nil {
 			return empty
 		}
@@ -182,11 +200,11 @@ func readTail(path string, max int) Chunk {
 		if content == "" {
 			continue
 		}
-		r := parseClaude(content)
+		r := parseClaude(content, textAt{start: start, firstLine: -1})
 		if len(r.entries) >= max || from == 0 {
 			c := r.chunk(max, validFrom, from == 0)
 			c.FileSize = size - partial
-			c.Summary, c.CustomTitle = r.summary, r.customTitle
+			c.Summary, c.CustomTitle, c.Carry = r.summary, r.customTitle, r.carry
 			return c
 		}
 	}
@@ -204,12 +222,12 @@ func readBefore(path string, beforeByte int64, max int) Chunk {
 	}
 	for chunkSize := int64(claudeChunk); ; chunkSize *= 2 {
 		from := max64(0, beforeByte-chunkSize)
-		content, validFrom, err := readChunk(path, from, beforeByte)
+		content, validFrom, start, err := readChunk(path, from, beforeByte)
 		if err != nil {
 			return empty
 		}
 		if content != "" {
-			r := parseClaude(content)
+			r := parseClaude(content, textAt{start: start, firstLine: -1})
 			if len(r.entries) >= max || from == 0 {
 				c := r.chunk(max, validFrom, from == 0)
 				c.FileSize = st.Size()
@@ -222,8 +240,8 @@ func readBefore(path string, beforeByte int64, max int) Chunk {
 	}
 }
 
-func parseIncremental(path string, offset int64, pending string) Incremental {
-	keep := Incremental{NewEntries: []*jsvalue.Object{}, NewOffset: offset, PendingBuffer: pending}
+func parseIncremental(path string, offset int64, pending string, carry Carry) Incremental {
+	keep := Incremental{NewEntries: []*jsvalue.Object{}, NewOffset: offset, PendingBuffer: pending, Carry: carry}
 	f, err := os.Open(path)
 	if err != nil {
 		return keep
@@ -240,7 +258,8 @@ func parseIncremental(path string, offset int64, pending string) Incremental {
 		if err != nil {
 			return keep
 		}
-		return Incremental{NewEntries: parseClaude(claudeDecode(data)).entries, NewOffset: size}
+		r := parseClaude(claudeDecode(data), textAt{firstLine: -1})
+		return Incremental{NewEntries: r.entries, NewOffset: size, Carry: r.carry}
 	}
 	if offset >= size {
 		f.Close()
@@ -248,6 +267,11 @@ func parseIncremental(path string, offset int64, pending string) Incremental {
 	}
 	buf := make([]byte, size-offset)
 	_, err = f.ReadAt(buf, offset)
+	where := textAt{start: offset, firstLine: -1}
+	if pending != "" {
+		where = pendingAt(f, offset, buf)
+	}
+	where.carry = carry
 	f.Close()
 	if err != nil && err != io.EOF {
 		return keep
@@ -266,7 +290,8 @@ func parseIncremental(path string, offset int64, pending string) Incremental {
 			}
 		}
 	}
-	return Incremental{NewEntries: parseClaude(strings.Join(segments, "\n")).entries, NewOffset: size, PendingBuffer: newPending}
+	r := parseClaude(strings.Join(segments, "\n"), where)
+	return Incremental{NewEntries: r.entries, NewOffset: size, PendingBuffer: newPending, Carry: r.carry}
 }
 
 func max64(a, b int64) int64 {
@@ -290,11 +315,37 @@ type claudeResult struct {
 	errorCount  int
 	summary     *string
 	customTitle *string
+	carry       Carry
 }
 
 type claudeParse struct {
 	entries []*jsvalue.Object
 	offsets []int64
+
+	// base is where the parsed text starts in the file; next counts, per line, the entries named so far.
+	base int64
+	next map[string]int
+}
+
+// name gives the entries a line made their ids, in the order they were made: "c:<uuid>#k" when the line has a uuid,
+// else "x:<offset of the line in the file>#k", k counting from the first entry the line made (an entry folded into an
+// earlier one still takes its k).
+func (p *claudeParse) name(r claudeRaw, entries ...*jsvalue.Object) {
+	uuid, _ := r.base.uuid.(string)
+	line := "c:" + uuid
+	byUUID := wire.ValidEntryID(wire.ClaudeEntryID(uuid, 0))
+	if !byUUID {
+		line = "x:" + strconv.FormatInt(p.base+r.offset, 10)
+	}
+	for _, e := range entries {
+		k := p.next[line]
+		p.next[line] = k + 1
+		if byUUID {
+			e.Set("id", wire.ClaudeEntryID(uuid, k))
+		} else {
+			e.Set("id", wire.OffsetEntryID(p.base+r.offset, k))
+		}
+	}
 }
 
 func (p *claudeParse) push(e *jsvalue.Object, offset int64) {
@@ -394,13 +445,55 @@ func (r *claudeResult) firstPass(line string, offset int64, raws *[]claudeRaw) (
 	return ok && !threw
 }
 
-func parseClaude(content string) claudeResult {
+// textAt is where the text parseClaude reads lies in the file, which names the lines without a uuid.
+type textAt struct {
+	// start is the byte offset of the text's first line.
+	start int64
+	// firstLine is how many bytes that line holds in the file, or -1 when the text's own length is right: a line cut
+	// between two reads is decoded in two halves, each broken character becoming a longer U+FFFD.
+	firstLine int64
+	// carry is what the lines before the text left.
+	carry Carry
+}
+
+// pendingAt places the text of an incremental read that starts with a pending line: the line began after the last
+// newline before offset, and goes on in buf up to its first newline.
+func pendingAt(f *os.File, offset int64, buf []byte) textAt {
+	start := lineStart(f, offset)
+	first := int64(len(buf))
+	if i := bytes.IndexByte(buf, '\n'); i >= 0 {
+		first = int64(i)
+	}
+	return textAt{start: start, firstLine: offset - start + first}
+}
+
+// lineStart is where the line holding the byte before offset begins: just past the last newline before offset.
+func lineStart(f *os.File, offset int64) int64 {
+	const block = 4096
+	buf := make([]byte, block)
+	for end := offset; end > 0; {
+		from := max64(0, end-block)
+		n, _ := f.ReadAt(buf[:end-from], from)
+		if i := bytes.LastIndexByte(buf[:n], '\n'); i >= 0 {
+			return from + int64(i) + 1
+		}
+		end = from
+	}
+	return 0
+}
+
+// parseClaude reads content, which lies in the file as at says.
+func parseClaude(content string, at textAt) claudeResult {
 	var r claudeResult
 	var raws []claudeRaw
 	var pos int64
-	for _, line := range strings.Split(content, "\n") {
+	for n, line := range strings.Split(content, "\n") {
 		offset := pos
-		pos += int64(len(line)) + 1
+		if n == 0 && at.firstLine >= 0 {
+			pos += at.firstLine + 1
+		} else {
+			pos += int64(len(line)) + 1
+		}
 		if jscompat.Trim(line) == "" {
 			continue
 		}
@@ -409,22 +502,27 @@ func parseClaude(content string) claudeResult {
 		}
 	}
 
-	p := &claudeParse{}
+	p := &claudeParse{base: at.start, next: map[string]int{}}
 	var hint *claudeAgentHint
 	var running *claudeRunningCommand
+	if at.carry.set {
+		running = &claudeRunningCommand{uuid: at.carry.command, expandsPrompt: at.carry.expandsPrompt}
+	}
 	planFilePath := ""
 	for i := 0; i < len(raws); {
-		b, raw, offset := raws[i].base, raws[i].raw, raws[i].offset
+		cur := raws[i]
+		b, raw, offset := cur.base, cur.raw, cur.offset
 
 		if b.typ == "queue-operation" {
 			text, isText := get(raw, "content").(string)
 			if isStr(get(raw, "operation"), "enqueue") && isText && jscompat.Trim(text) != "" &&
 				(!strings.HasPrefix(trimStart(text), "<") || isPeerMessage(text)) && !strings.HasPrefix(trimStart(text), claudeDeliveryNotice) {
-				e := obj("id", NewID(), "type", "user-message", "timestamp", b.stamp(), "text", dropHopChain(text))
+				e := obj("id", unsetID, "type", "user-message", "timestamp", b.stamp(), "text", dropHopChain(text))
 				if !isHarnessNotice(text) {
 					e.Set("queued", true)
 					e.Set("pending", true)
 				}
+				p.name(cur, e)
 				p.push(e, offset)
 			}
 			i++
@@ -445,22 +543,23 @@ func parseClaude(content string) claudeResult {
 			}
 			if queued != nil && strings.Contains(queued.text, "<task-notification>") {
 				if n := parseTaskNotification(queued.text, b.stamp()); n != nil {
+					p.name(cur, n)
 					p.push(n, offset)
 					i++
 					continue
 				}
 			}
 			if queued != nil && (jscompat.Trim(queued.text) != "" || len(queued.images) > 0) {
-				id := NewID()
 				when := b.timestamp
 				if s, ok := get(att, "timestamp").(string); ok {
 					when = s
 				}
-				e := obj("id", id, "type", "user-message", "timestamp", stamp(when), "text", queued.text)
+				e := obj("id", unsetID, "type", "user-message", "timestamp", stamp(when), "text", queued.text)
 				if len(queued.images) > 0 {
 					e.Set("images", queued.images)
 				}
 				e.Set("queued", true)
+				p.name(cur, e)
 				p.push(e, offset)
 				i++
 				continue
@@ -474,19 +573,22 @@ func parseClaude(content string) claudeResult {
 				if s, ok := get(att, "planFilePath").(string); ok {
 					filePath = s
 				}
-				p.push(obj("id", NewID(), "type", "plan", "timestamp", ts, "toolUseId", "", "markdown", planContent, "filePath", filePath,
-					"status", "success"), offset)
+				plan := obj("id", unsetID, "type", "plan", "timestamp", ts, "toolUseId", "", "markdown", planContent, "filePath", filePath,
+					"status", "success")
+				p.name(cur, plan)
+				p.push(plan, offset)
 				if s, ok := filePath.(string); ok {
 					planFilePath = s
 				}
 			}
 		}
 
-		if b.typ == "system" && isStr(get(raw, "subtype"), "local_command") {
+		if b.typ == "system" && !b.isSidechain && isStr(get(raw, "subtype"), "local_command") {
 			var parsed []*jsvalue.Object
 			if text, ok := get(raw, "content").(string); ok {
 				parsed, _ = parseCommandProtocol(text, b.stamp())
 			}
+			p.name(cur, parsed...)
 			p.pushCommands(parsed, offset)
 			if hasType(parsed, "slash-command") {
 				running = &claudeRunningCommand{uuid: b.uuid}
@@ -495,12 +597,16 @@ func parseClaude(content string) claudeResult {
 			continue
 		}
 
-		if b.typ == "system" {
+		// A subagent's system line belongs to its group wherever a read begins: its stop is not the turn's.
+		if b.typ == "system" && !b.isSidechain {
 			if notice := systemNotice(raw.(*jsvalue.Object)); notice != nil {
-				e := obj(append([]any{"id", NewID(), "timestamp", b.stamp()}, notice...)...)
+				e := obj(append([]any{"id", unsetID, "timestamp", b.stamp()}, notice...)...)
+				p.name(cur, e)
 				p.push(e, offset)
 			} else {
-				p.push(obj("id", NewID(), "type", "turn-end", "timestamp", b.stamp()), offset)
+				e := obj("id", unsetID, "type", "turn-end", "timestamp", b.stamp())
+				p.name(cur, e)
+				p.push(e, offset)
 			}
 			i++
 			continue
@@ -526,6 +632,7 @@ func parseClaude(content string) claudeResult {
 		}
 
 		parsed := p.single(raw, b)
+		p.name(cur, parsed...)
 
 		if b.typ == "user" && (hasType(parsed, "slash-command") || hasType(parsed, "command-output")) {
 			p.pushCommands(parsed, offset)
@@ -576,6 +683,9 @@ func parseClaude(content string) claudeResult {
 		}
 	}
 
+	if running != nil {
+		r.carry = Carry{command: running.uuid, expandsPrompt: running.expandsPrompt, set: true}
+	}
 	entries, offsets := dropDeliveredQueuedPrompts(p.entries, p.offsets)
 	r.entries = mergeToolResults(entries)
 	r.offsets = offsets

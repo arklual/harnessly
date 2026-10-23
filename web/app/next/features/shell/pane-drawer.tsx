@@ -1,0 +1,49 @@
+import { useRef, type ReactNode } from 'react';
+import { t } from '@/next/i18n';
+import { usePresence } from '@/next/ui/presence';
+import usePaneSwipe from '@/next/features/shell/use-pane-swipe';
+
+/** The pane's leave animation (styles/shell.css) runs this long. */
+const PANE_EXIT_MS = 240;
+
+export interface IPaneDrawerProps {
+  open: boolean;
+  onClose: () => void;
+  /** Wide: the pane takes the whole stage on desktop. */
+  wide?: boolean;
+  children: ReactNode;
+}
+
+/**
+ * The right pane's frame: a column at the right of the stage on desktop; on the phone a sheet over the chat that
+ * slides in from the right and goes with a swipe to the right or a tap on the scrim. Its content is the pane feature's.
+ */
+const PaneDrawer = ({ open, onClose, wide = false, children }: IPaneDrawerProps) => {
+  const paneRef = useRef<HTMLElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
+  const presence = usePresence(open ? true : null, PANE_EXIT_MS);
+  usePaneSwipe(paneRef, scrimRef, open, onClose);
+  if (presence.value === null) return null;
+  return (
+    <>
+      <div
+        ref={scrimRef}
+        className="hx-pane-scrim"
+        data-state={presence.state}
+        aria-hidden="true"
+        onClick={onClose}
+      />
+      <aside
+        ref={paneRef}
+        className="hx-pane"
+        data-state={presence.state}
+        data-max={wide || undefined}
+        aria-label={t('next.pane.label')}
+      >
+        {children}
+      </aside>
+    </>
+  );
+};
+
+export default PaneDrawer;

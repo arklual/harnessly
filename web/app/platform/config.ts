@@ -28,8 +28,8 @@ export interface IAppConfig {
   /** Display names of the people of this installation by login (the part of the e-mail before @), in display order. */
   people: Record<string, string>;
   /** Optional parts of the page (RUNTIME_WEB_FEATURES): plain chats through an OpenWebUI, the team efficiency report,
-   *  the password safe, Claude Design boards. */
-  features: { chats: boolean; efficiency: boolean; vault: boolean; design: boolean };
+   *  the password safe, Claude Design boards, the new interface a person can switch to. */
+  features: { chats: boolean; efficiency: boolean; vault: boolean; design: boolean; 'next-ui': boolean };
   /** The language of the page (RUNTIME_LOCALE): `en` or `ru`. */
   locale: 'en' | 'ru';
   /** Product copy the installation overrides (RUNTIME_WEB_COPY_FILE), by key; see lib/copy.ts. */
@@ -61,7 +61,7 @@ const DEFAULTS: IAppConfig = {
   standSignInHosts: [],
   paneHosts: [],
   people: {},
-  features: { chats: false, efficiency: false, vault: false, design: false },
+  features: { chats: false, efficiency: false, vault: false, design: false, 'next-ui': false },
   locale: 'en',
   copy: {},
   uploadHeaderPrefix: 'x-harnessly-',

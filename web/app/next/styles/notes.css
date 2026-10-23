@@ -1,0 +1,204 @@
+/* The design's edits on the page (.hx-note, .hx-notesbar): the note at a picked block and the bar that sends them — verbatim. */
+.hx-hot__pin {
+  position: absolute;
+  top: -11px;
+  left: -11px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50% 50% 50% 4px;
+  background: var(--hx-accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: var(--hx-weight-semibold);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  animation: hx-pin-in 360ms var(--site-ease) backwards;
+}
+.hx-note {
+  position: absolute;
+  z-index: 8;
+  left: var(--nx);
+  top: calc(var(--ny) + 12px);
+  width: 300px;
+  padding: 10px 10px 8px;
+  border: 1px solid var(--hx-border-strong);
+  border-radius: 14px;
+  background: var(--hx-bg-raised);
+  box-shadow: var(--hx-shadow-overlay);
+  animation: hx-dl-pop-in 300ms var(--hx-ease-out) backwards;
+  transform-origin: 16px 0;
+}
+.hx-note[data-side='end'] {
+  translate: -100% 0;
+  transform-origin: calc(100% - 16px) 0;
+}
+.hx-note__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.hx-note__head .hx-hot__pin {
+  position: static;
+  animation: none;
+}
+.hx-note__target {
+  color: var(--hx-fg-2);
+  font-size: var(--hx-text-xs);
+  font-weight: var(--hx-weight-medium);
+}
+.hx-note__input {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: none;
+  color: var(--hx-fg-1);
+  font: inherit;
+  font-size: var(--hx-text-sm);
+  line-height: 20px;
+}
+.hx-note__input::placeholder {
+  color: var(--hx-fg-3);
+}
+.hx-note__foot {
+  display: flex;
+  align-items: center;
+  margin-top: 4px;
+}
+.hx-note__del,
+.hx-note__ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--hx-radius-full);
+  background: none;
+  color: var(--hx-fg-2);
+  font: inherit;
+  font-size: var(--hx-text-xs);
+  font-weight: var(--hx-weight-medium);
+  cursor: pointer;
+}
+.hx-note__del:hover {
+  color: var(--hx-danger);
+}
+.hx-note__ok {
+  background: var(--hx-fg-1);
+  color: var(--hx-bg-app);
+}
+.hx-note__ok kbd {
+  font: inherit;
+  opacity: 0.6;
+}
+.hx-notesbar {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 48px;
+  padding: 0 6px 0 18px;
+  border: 1px solid var(--hx-border-strong);
+  border-radius: var(--hx-radius-full);
+  background: var(--hx-bg-raised);
+  box-shadow: var(--hx-shadow-overlay);
+  translate: -50% 0;
+  transition:
+    opacity 300ms ease,
+    transform 420ms var(--site-ease);
+}
+.hx-notesbar[data-shown='false'] {
+  opacity: 0;
+  transform: translateY(20px);
+  pointer-events: none;
+}
+.hx-notesbar__text {
+  color: var(--hx-fg-2);
+  font-size: var(--hx-text-sm);
+  white-space: nowrap;
+}
+.hx-notesbar__send {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px 0 10px;
+  border: 0;
+  border-radius: var(--hx-radius-full);
+  background: var(--hx-accent);
+  color: #fff;
+  font: inherit;
+  font-size: var(--hx-text-sm);
+  font-weight: var(--hx-weight-medium);
+  cursor: pointer;
+  transition:
+    opacity 240ms ease,
+    transform 240ms var(--site-ease);
+}
+.hx-notesbar__send[data-on='false'] {
+  opacity: 0.4;
+  pointer-events: none;
+}
+.hx-note[data-state='closing'] {
+  animation: hx-dl-pop-out 180ms cubic-bezier(0.4, 0, 1, 1) both;
+  pointer-events: none;
+}
+.hx-notesbar {
+  transition:
+    opacity 300ms ease,
+    transform 420ms var(--site-ease),
+    bottom 460ms var(--site-ease);
+}
+.hx-note__head {
+  gap: 8px;
+}
+.hx-note__del {
+  width: 26px;
+  height: 26px;
+  justify-content: center;
+  padding: 0;
+  color: var(--hx-fg-3);
+}
+.hx-note__foot {
+  gap: 6px;
+}
+.hx-notesbar__send {
+  white-space: nowrap;
+}
+.hx-note__meta {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--hx-fg-3);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@keyframes hx-dl-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+    filter: blur(4px);
+  }
+}
+@keyframes hx-dl-pop-out {
+  to {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+    filter: blur(2px);
+  }
+}
+@keyframes hx-pin-in {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}

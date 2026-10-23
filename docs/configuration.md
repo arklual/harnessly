@@ -48,14 +48,12 @@ it stays with the previous runtime.
 | --- | --- |
 | `RUNTIME_GATE_LISTEN` | the runtime's port, e.g. `127.0.0.1:8022` |
 | `RUNTIME_GATE_UPSTREAM` | the previous runtime on its inner port; empty runs the runtime [standalone](#standalone-runtime) |
-| `RUNTIME_GATE_RECORD` | a file that gets every request through the gate as a JSON line, credentials left out (unset: none) |
 | `RUNTIME_GATE_COUNT_SECONDS` | how often the paths still handed to the previous runtime are logged (default 600) |
 | `AGENT_DATA_DIR` | the data directory holding `state-mode.json` (default `~/.harnessly`) |
 | `AGENT_VERSION` | version the gate reports |
 | `AGENT_CONFIG`, `AGENT_SECRET_FILE` | where the pair's secret is, to check page session cookies |
 | `RUNTIME_SESSION_COOKIE` | session cookie name (`session-token`) |
 | `RUNTIME_CLI_TOKEN_HEADERS` | headers carrying the runtime's `cli-token` between the gate and the previous runtime |
-| `RUNTIME_OLD_INTERNAL_API` | prefix of the previous runtime's internal routes the slices call |
 | `RUNTIME_PLATFORM_API` | prefix of the routes the platform's own pages call (default `/api/platform`) |
 | `RUNTIME_ACCESS_HOST` | the previous runtime's `HOST`: who may call the hook and agent routes (unset: the config's `networkAccess`; `HOST` itself is still read) |
 | `INIT_PASSWORD` | an initial password (4 characters or more) that guards the first-run setup: while no password is set, the page asks for it before it lets anyone choose one, and sign-in with it works until the real one is chosen. Unset, whoever opens the page first chooses the password ([deploy](deploy.md#the-first-visit)) |
@@ -237,7 +235,7 @@ can serve the same build while the machine behind it is down.
 | `RUNTIME_APP_NAME` | the product name the page shows in its titles and brand (default `harnessly`) |
 | `RUNTIME_APP_MARK_URL` | the URL of the product mark the page shows in place of the harnessly one and gives the browser as the tab icon (default: the harnessly mark) |
 | `RUNTIME_LOCALE` | the page's and the API's language: `en` (default) or `ru` |
-| `RUNTIME_WEB_FEATURES` | optional parts of the page, comma separated: `chats` (plain chats through an OpenWebUI next to the runtime), `efficiency` (the team report), `vault` (the password safe), `design` (Claude Design boards); none by default |
+| `RUNTIME_WEB_FEATURES` | optional parts of the page, comma separated: `chats` (plain chats through an OpenWebUI next to the runtime), `efficiency` (the team report), `vault` (the password safe), `design` (Claude Design boards), `next-ui` (the new interface: a person switches to it and back from the profile menu); none by default |
 | `RUNTIME_WEB_COPY_FILE` | a JSON file of product copy the page uses instead of its defaults (welcome line, suggested first prompts) |
 | `RUNTIME_PEOPLE` | `login=Name` pairs, comma separated: display names of the people of this installation (greeting, statistics, mentions) |
 | `RUNTIME_PANE_HOSTS` | extra hosts whose pages the side pane's browser tab may open |

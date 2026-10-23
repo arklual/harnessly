@@ -1,0 +1,881 @@
+package convo
+
+import (
+	"math"
+	"reflect"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/ly-solutions/harnessly/internal/agentstate"
+	"github.com/ly-solutions/harnessly/internal/feed"
+	"github.com/ly-solutions/harnessly/internal/outbox"
+	"github.com/ly-solutions/harnessly/internal/typist"
+	"github.com/ly-solutions/harnessly/internal/wire"
+)
+
+const (
+	// LookEvery is how often an actor looks at its pane and reads its transcript when nothing told it to.
+	LookEvery = time.Second
+	// BootSettle is how long a freshly started agent's screen must stand unchanged, its input box drawn, before it
+	// counts as ready for the first message.
+	BootSettle = 1500 * time.Millisecond
+	// QuietAfter is how long a working or unknown agent must look quiet — not busy, its prompt box up, no menu, the
+	// transcript not growing — before the actor takes it as done.
+	QuietAfter = 5 * time.Second
+	// StateCoalesce: conversation_state and conversation_upsert of one conversation go at most this often.
+	StateCoalesce = 100 * time.Millisecond
+	// SaveEvery: a conversation is written at most five times a second.
+	SaveEvery = 200 * time.Millisecond
+	// GateKept is how long a gate stays in the snapshot after it closed or was answered.
+	GateKept = 10 * time.Minute
+	// DeletedKept is how long a deleted conversation can be restored.
+	DeletedKept = 7 * 24 * time.Hour
+	// snapshotTurns: a conv snapshot holds the last three turns whole and the answers of 30 before them.
+	snapshotTurns = 33
+)
+
+// lookEvery is how often a conversation is looked at by the clock alone, by what it is doing: an agent at work or
+// waiting is watched closely, one at rest is told about by its hooks and looked at now and then, one gone only to see
+// whether its session came back. Every look is a few tmux calls, and a runtime holds many conversations.
+func (c *conv) lookEvery() time.Duration {
+	switch c.rec.State.K {
+	case wire.StateIdle, wire.StateReady:
+		return 3 * LookEvery
+	case wire.StateStopped, wire.StateGone, wire.StateLaunchFailed:
+		return 10 * LookEvery
+	}
+	return LookEvery
+}
+
+// conv is one conversation's actor state. Only its actor touches it: every method runs on the actor's goroutine (or
+// on the test's, which plays the actor).
+type conv struct {
+	d   *Deps
+	rec wire.Conversation
+	box *outbox.Box
+	fd  *feed.Feed
+
+	gates map[string]*gate
+	order []string
+
+	throttle feed.NowThrottle
+	nowVal   *wire.Now
+	look     *typist.Screen
+	// bootPlain and bootAt: the screen of a starting agent and since when it has stood unchanged (see BootSettle).
+	bootPlain string
+	bootAt    time.Time
+	bootFirst time.Time
+	probe     Probe
+
+	quietSince time.Time
+	quietSize  int64
+	// interrupting: we pressed Escape for a Stop that pauses the queue; the interrupt it brings pauses it.
+	interrupting bool
+	interruptAt  time.Time
+
+	typing bool
+	// looking: a look at the process and the pane is under way off the actor (lookSeq tells it from a stale one);
+	// lookAgain: someone asked for another meanwhile. pumping/pumpAgain are the same for the look before a try.
+	looking, lookAgain bool
+	lookSeq            int
+	// stateGen counts the changes of the agent's state: a look that began before the last one saw the screen of an
+	// older state (a "busy" screen from before the Stop hook) and must not move the state back.
+	stateGen           int
+	lookAt             time.Time
+	pumping, pumpAgain bool
+	// busyGate: keys of a dialog are on their way; nothing else types meanwhile.
+	busyGate bool
+
+	// bg are the agent's background tasks as the page has them, bgStopped those we ended and the agent still lists,
+	// bgReading a read of them off the actor, bgAt when the last one began.
+	bg        []wire.BackgroundTask
+	bgStopped map[string]bool
+	bgReading bool
+	bgAt      time.Time
+
+	deletedAt wire.Ms
+
+	// recDirty/stateDirty: the record changed since the last conversation_upsert/conversation_state.
+	recDirty, stateDirty bool
+	flushedAt            time.Time
+	dirty                bool
+	savedAt              time.Time
+
+	// mark is the first seq published on the conv channel during a command, markConvs on convs.
+	mark, markConvs int64
+	seq, seqConvs   int64
+
+	// spawn runs work off the actor and gives its result back on it.
+	spawn func(work func() any, done func(any))
+}
+
+// gate is an open or recent question or permission.
+type gate struct {
+	q        *wire.Question
+	p        *wire.Permission
+	closedAt time.Time
+}
+
+func (g *gate) id() string {
+	if g.q != nil {
+		return g.q.ID
+	}
+	return g.p.ID
+}
+
+func (g *gate) state() *wire.GateState {
+	if g.q != nil {
+		return &g.q.State
+	}
+	return &g.p.State
+}
+
+func ms(t time.Time) wire.Ms { return t.UnixMilli() }
+
+func newConv(d *Deps, rec wire.Conversation) *conv {
+	c := &conv{d: d, rec: rec, gates: map[string]*gate{}}
+	c.box = outbox.New(rec.ID, d.Limits, d.Log)
+	c.openFeed()
+	return c
+}
+
+func (c *conv) openFeed() {
+	var src feed.Source
+	switch {
+	case c.d.Source != nil:
+		src = c.d.Source(c.rec)
+	case c.rec.Provider == wire.ProviderCodex:
+		src = &feed.CodexSource{Path: c.rec.TranscriptPath}
+	default:
+		src = &feed.ClaudeSource{Path: c.rec.TranscriptPath}
+	}
+	c.fd = feed.New(c.rec.ID, c.rec.Provider, src)
+}
+
+// --- publishing ---
+
+func (c *conv) emit(events ...wire.Event) {
+	for _, e := range events {
+		seq := c.d.Publisher.Publish(wire.ConvChannel(c.rec.ID), e)
+		c.seq = seq
+		if c.mark == 0 {
+			c.mark = seq
+		}
+	}
+}
+
+func (c *conv) emitConvs(e wire.Event) int64 {
+	seq := c.d.Publisher.Publish(wire.ChannelConvs, e)
+	c.seqConvs = seq
+	if c.markConvs == 0 {
+		c.markConvs = seq
+	}
+	return seq
+}
+
+// change publishes what the box did and keeps the record's queue summary.
+func (c *conv) change(ch outbox.Change, now time.Time) {
+	c.emit(ch.Events...)
+	if len(ch.Events) > 0 {
+		c.dirty = true
+	}
+	if s := c.box.Summary(); !reflect.DeepEqual(s, c.rec.Queue) {
+		c.rec.Queue = s
+		c.touch()
+	}
+	if ch.Resume {
+		c.resume(now)
+	}
+}
+
+// touch marks the record changed: a conversation_upsert goes within StateCoalesce.
+func (c *conv) touch() {
+	c.rec.Rev++
+	c.recDirty, c.dirty = true, true
+}
+
+// flush lets out the coalesced record change; force skips the wait (a command answers with its seq).
+func (c *conv) flush(now time.Time, force bool) {
+	if !c.recDirty && !c.stateDirty {
+		return
+	}
+	if !force && now.Sub(c.flushedAt) < StateCoalesce {
+		return
+	}
+	if c.deletedAt != 0 {
+		c.recDirty, c.stateDirty = false, false
+		return
+	}
+	if c.recDirty {
+		c.emitConvs(wire.ConversationUpsertEv{Conv: c.rec})
+	} else {
+		c.emitConvs(wire.ConversationStateEv{ID: c.rec.ID, State: c.rec.State, Rev: c.rec.Rev})
+	}
+	c.recDirty, c.stateDirty, c.flushedAt = false, false, now
+}
+
+// --- the automaton ---
+
+func (c *conv) input(in agentstate.Input, now time.Time) {
+	if in.At == 0 {
+		in.At = ms(now)
+	}
+	before := c.rec.State
+	st, effects := agentstate.Next(before, in)
+	if !reflect.DeepEqual(st, before) {
+		c.rec.State = st
+		c.rec.Rev++
+		c.stateGen++
+		c.stateDirty, c.dirty = true, true
+		if st.K != wire.StateWorking || before.K != wire.StateWorking {
+			c.quietSince = time.Time{}
+		}
+	}
+	c.effects(effects, before, now)
+}
+
+func (c *conv) effects(effects []agentstate.Effect, before wire.AgentState, now time.Time) {
+	at := ms(now)
+	for _, e := range effects {
+		switch e.K {
+		case agentstate.WakeQueue:
+			c.pump(now)
+		case agentstate.PauseQueue:
+			c.change(c.box.Pause(e.Pause, now), now)
+		case agentstate.PromptSubmitted:
+			c.change(c.box.PromptSubmitted(c.rec.State.TurnID, now), now)
+		case agentstate.TurnStarted:
+			c.throttle.Reset()
+			c.change(c.box.TurnStarted(e.ID, now), now)
+		case agentstate.TurnFinished:
+			c.endTurn(e.ID, wire.TurnDone, nil, at, now)
+		case agentstate.TurnInterrupted:
+			c.endTurn(e.ID, wire.TurnInterrupted, nil, at, now)
+		case agentstate.TurnFailed:
+			c.endTurn(e.ID, wire.TurnFailed, &wire.TurnFailure{Code: e.Turn}, at, now)
+		case agentstate.AskQuestion:
+			if g := c.gates[e.ID]; g != nil && g.q != nil {
+				c.emit(wire.QuestionAskedEv{Question: *g.q})
+				c.setGate(&wire.GateRef{Kind: wire.GateQuestion, ID: e.ID})
+			}
+		case agentstate.RequestPermission:
+			if g := c.gates[e.ID]; g != nil && g.p != nil {
+				c.emit(wire.PermissionRequestedEv{Permission: *g.p})
+				c.setGate(&wire.GateRef{Kind: wire.GatePermission, ID: e.ID})
+			}
+		case agentstate.ProposePlan:
+			if g := c.gates[e.ID]; g != nil && g.p != nil {
+				c.emit(wire.PlanProposedEv{Permission: *g.p})
+				c.setGate(&wire.GateRef{Kind: wire.GatePlan, ID: e.ID})
+			}
+		case agentstate.GateMovedOn:
+			c.moveOn(e.ID, now)
+		case agentstate.CloseGate:
+			c.closeGate(e.ID, e.Reason, now)
+		case agentstate.CompactionStarted, agentstate.CompactionFinished:
+			// The page reads compacting off the state; the compaction entry comes as a step of the transcript.
+		case agentstate.NotifyPerson:
+			// The push of autonomous mode is the sender's (internal/push); it reads the turn's end off convs.
+		}
+	}
+}
+
+func (c *conv) endTurn(id string, st wire.TurnStatus, failure *wire.TurnFailure, at wire.Ms, now time.Time) {
+	if id == "" {
+		id = c.fd.OpenTurn()
+	}
+	if id != "" {
+		if t, ok := c.fd.EndTurn(id, st, failure, at); ok {
+			if t.Status == wire.TurnFailed {
+				c.emit(wire.TurnFailedEv{Turn: t})
+			} else {
+				c.emit(wire.TurnFinishedEv{Turn: t})
+			}
+		}
+		c.change(c.box.TurnEnded(id, now), now)
+	}
+	c.nowVal = nil
+	c.throttle.Reset()
+	c.lastTurn()
+}
+
+// lastTurn keeps the record's summary of the newest turn.
+func (c *conv) lastTurn() {
+	t := c.fd.LastTurn()
+	if t == nil {
+		return
+	}
+	s := &wire.TurnSummary{ID: t.ID, Status: t.Status, StartedAt: t.StartedAt, EndedAt: t.EndedAt, DurationMs: t.DurationMs,
+		ToolCount: t.ToolCount, Snippet: c.fd.Snippet(*t)}
+	if !reflect.DeepEqual(s, c.rec.LastTurn) {
+		c.rec.LastTurn = s
+		c.touch()
+	}
+}
+
+// --- gates ---
+
+func (c *conv) setGate(ref *wire.GateRef) {
+	if !reflect.DeepEqual(ref, c.rec.Gate) {
+		c.rec.Gate = ref
+		c.touch()
+	}
+}
+
+func (c *conv) addGate(g *gate) bool {
+	if _, ok := c.gates[g.id()]; ok {
+		return false
+	}
+	c.gates[g.id()] = g
+	c.order = append(c.order, g.id())
+	c.dirty = true
+	return true
+}
+
+func (c *conv) openGate(id string) *gate {
+	g := c.gates[id]
+	if g == nil {
+		return nil
+	}
+	if k := g.state().K; k != wire.GateStateOpen && k != wire.GateStateAnswering {
+		return nil
+	}
+	return g
+}
+
+func (c *conv) setGateState(g *gate, st wire.GateState, now time.Time) {
+	*g.state() = st
+	if st.K == wire.GateStateAnswered || st.K == wire.GateStateClosed {
+		g.closedAt = now
+		if c.rec.Gate != nil && c.rec.Gate.ID == g.id() {
+			c.setGate(nil)
+		}
+	}
+	c.dirty = true
+	c.emit(wire.GateUpdatedEv{ID: g.id(), State: st})
+}
+
+// moveOn: the agent went past a gate. Answered when we were answering it, else closed{agent-moved-on}.
+func (c *conv) moveOn(id string, now time.Time) {
+	g := c.openGate(id)
+	if g == nil {
+		return
+	}
+	st := *g.state()
+	if st.K == wire.GateStateAnswering {
+		c.setGateState(g, wire.GateState{K: wire.GateStateAnswered, OpID: st.OpID, At: ms(now), ByDevice: st.ByDevice}, now)
+		return
+	}
+	c.setGateState(g, wire.GateState{K: wire.GateStateClosed, At: ms(now), Reason: wire.ClosedAgentMovedOn}, now)
+}
+
+func (c *conv) closeGate(id string, reason wire.GateCloseReason, now time.Time) {
+	g := c.openGate(id)
+	if g == nil {
+		return
+	}
+	if reason == "" {
+		reason = wire.ClosedTurnEnded
+	}
+	c.setGateState(g, wire.GateState{K: wire.GateStateClosed, At: ms(now), Reason: reason}, now)
+}
+
+// --- what the actor sees ---
+
+// read takes what the transcript gained: its events go out in order, its signals feed the queue and the automaton.
+func (c *conv) read(now time.Time) {
+	size := c.fd.Size()
+	u := c.fd.Poll()
+	if c.fd.Size() != size {
+		c.quietSince = time.Time{}
+	}
+	c.feedUpdate(u, true, now)
+}
+
+func (c *conv) feedUpdate(u feed.Update, live bool, now time.Time) {
+	c.feedUpdateOf(u, live, !live, now)
+}
+
+// feedUpdateOf: live says whether the entries may be our messages on their way (the user entries go to the outbox);
+// past, that the update is a transcript read as a whole, whose turns that are over open nothing and end nothing now.
+func (c *conv) feedUpdateOf(u feed.Update, live, past bool, now time.Time) {
+	// The user entries first: an entry that is our message goes out carrying its client id.
+	var signals []feed.Signal
+	var changes []outbox.Change
+	var resolved []string
+	open := c.fd.OpenTurn()
+	for _, s := range u.Signals {
+		if past && (s.K == feed.SignalTurnOpened && s.TurnID != open || s.K == feed.SignalInterrupt || s.K == feed.SignalTurnEnded) {
+			continue
+		}
+		if s.K != feed.SignalUser {
+			signals = append(signals, s)
+			continue
+		}
+		if !live {
+			continue
+		}
+		var turn *string
+		if s.TurnID != "" {
+			turn = &s.TurnID
+		}
+		offset := s.Offset
+		if offset < 0 {
+			// A transcript read whole does not know where its entries began; the message in flight takes the first.
+			offset = math.MaxInt64
+		}
+		client, ch := c.box.UserEntry(s.EntryID, offset, turn, now)
+		if client != "" {
+			c.fd.SetClientID(s.EntryID, client)
+		}
+		changes = append(changes, ch)
+		if past && client != "" && s.TurnID != open {
+			// Our message, in a turn that ended before the transcript was found: it was taken and answered.
+			changes = append(changes, c.box.TurnEnded(s.TurnID, now))
+		}
+	}
+	if live {
+		for _, e := range u.Events {
+			switch ev := e.(type) {
+			case wire.EntryUpdateEv:
+				c.emit(ev)
+				if ev.Entry.T == wire.EntryTool && ev.Entry.OK != nil && ev.Entry.ToolUseID != "" {
+					// A call with its result went past its permission prompt.
+					resolved = append(resolved, wire.PermissionID(ev.Entry.ToolUseID))
+				}
+			case wire.StepEv:
+				if fresh, ok := c.fd.Entry(ev.Entry.ID); ok {
+					ev.Entry = fresh
+				}
+				if ev.Entry.At > c.rec.LastActivityAt {
+					c.rec.LastActivityAt = ev.Entry.At
+					c.touch()
+				}
+				c.emit(ev)
+			default:
+				c.emit(e)
+			}
+		}
+	}
+	for _, ch := range changes {
+		c.change(ch, now)
+	}
+	for _, s := range signals {
+		c.signal(s, now)
+	}
+	for _, id := range resolved {
+		if c.openGate(id) != nil {
+			c.signal(feed.Signal{K: feed.SignalGateResolved, GateID: id}, now)
+		}
+	}
+	if len(u.Events) > 0 {
+		c.lastTurn()
+		c.updateNow(now)
+	}
+}
+
+func (c *conv) signal(s feed.Signal, now time.Time) {
+	switch s.K {
+	case feed.SignalTurnOpened:
+		c.input(agentstate.Input{K: agentstate.TurnOpened, TurnID: s.TurnID, At: s.At}, now)
+	case feed.SignalQuestion:
+		q := *s.Question
+		if c.addGate(&gate{q: &q}) {
+			c.input(agentstate.Input{K: agentstate.QuestionAsked, GateID: q.ID}, now)
+		}
+	case feed.SignalPlan:
+		p := *s.Permission
+		if c.look != nil && c.look.Menu == typist.MenuPlan {
+			p.Options = permissionOptions(c.look.Options, true)
+		}
+		if c.addGate(&gate{p: &p}) {
+			c.input(agentstate.Input{K: agentstate.PlanProposed, GateID: p.ID}, now)
+		}
+	case feed.SignalPermission:
+		p := *s.Permission
+		if c.addGate(&gate{p: &p}) {
+			c.input(agentstate.Input{K: agentstate.PermissionPrompt, GateID: p.ID}, now)
+		}
+	case feed.SignalGateResolved:
+		if c.rec.State.QuestionID == s.GateID || c.rec.State.PermissionID == s.GateID {
+			c.input(agentstate.Input{K: agentstate.GateResolved}, now)
+		} else {
+			c.moveOn(s.GateID, now)
+		}
+	case feed.SignalTurnEnded:
+		c.input(agentstate.Input{K: agentstate.Stop}, now)
+	case feed.SignalInterrupt:
+		pause := c.interrupting
+		c.interrupting = false
+		c.input(agentstate.Input{K: agentstate.Interrupted, PauseQueue: pause}, now)
+	}
+}
+
+// lookStale is how long a look may take before another is allowed to start beside it.
+const lookStale = 10 * time.Second
+
+// seen is one look at a conversation's process and pane.
+type seen struct {
+	probe Probe
+	// look is the screen, nil when the process says there is none to read (no session, a bare shell) or no pane.
+	look *typist.Screen
+}
+
+// takeLook asks tmux and the process table: it runs off the actor, as any call that can wait on a loaded machine.
+func takeLook(m Machine, session string, provider wire.Provider) seen {
+	pr := m.Probe(session)
+	if !pr.Session || pr.Shell {
+		return seen{probe: pr}
+	}
+	pane := m.Pane(session)
+	if pane == nil {
+		return seen{probe: pr}
+	}
+	l := typist.Look(pane, provider)
+	return seen{probe: pr, look: &l}
+}
+
+// observe looks at the process and the pane — off the actor, so a tmux that is slow to answer never holds the mail:
+// the agent gone or exited, a menu up, busy or quiet.
+func (c *conv) observe(now time.Time) {
+	if c.rec.Session == "" || c.deletedAt != 0 {
+		return
+	}
+	if c.looking && now.Sub(c.lookAt) < lookStale {
+		c.lookAgain = true
+		return
+	}
+	c.looking, c.lookAt = true, now
+	c.lookSeq++
+	seq, gen, session, provider, m := c.lookSeq, c.stateGen, c.rec.Session, c.rec.Provider, c.d.Machine
+	c.spawn(func() any { return takeLook(m, session, provider) }, func(r any) {
+		if seq != c.lookSeq {
+			return
+		}
+		c.looking = false
+		now := c.d.Clock.Now()
+		if gen != c.stateGen {
+			// The state moved while tmux answered (a hook, the transcript): the screen is of the state before; look again.
+			c.lookAgain = false
+			c.observe(now)
+			return
+		}
+		if session == c.rec.Session {
+			c.seeing(r.(seen), now)
+		}
+		if c.lookAgain {
+			c.lookAgain = false
+			c.observe(now)
+		}
+	})
+}
+
+// seeing acts on a look: the agent gone or exited, a menu up, busy or quiet.
+func (c *conv) seeing(s seen, now time.Time) {
+	c.probe = s.probe
+	switch {
+	case !c.probe.Session:
+		if c.rec.State.K != wire.StateStarting {
+			c.input(agentstate.Input{K: agentstate.Gone, GoneReason: wire.GoneTmuxLost}, now)
+		}
+		return
+	case c.probe.Shell:
+		c.input(agentstate.Input{K: agentstate.Shell, Resumable: c.probe.Resumable || c.rec.AgentSessionID != ""}, now)
+		return
+	}
+	if s.look == nil {
+		return
+	}
+	look := *s.look
+	c.look = &look
+	if !look.Readable {
+		return
+	}
+	k := c.rec.State.K
+	if (k == wire.StateStarting || k == wire.StateStopped || k == wire.StateLaunchFailed) && look.PromptReady() && c.probe.Foreground {
+		// The input box is drawn before the TUI takes keys (it drops an Enter typed in the first moments), so the
+		// agent is ready only once the screen has stood unchanged for BootSettle, or has shown the box for three times
+		// that (a screen that never stands still must not fail the launch).
+		if c.bootFirst.IsZero() {
+			c.bootFirst = now
+		}
+		if c.bootPlain != look.Plain || c.bootAt.IsZero() {
+			c.bootPlain, c.bootAt = look.Plain, now
+		}
+		if now.Sub(c.bootAt) < BootSettle && now.Sub(c.bootFirst) < 3*BootSettle {
+			return
+		}
+		c.bootPlain, c.bootAt, c.bootFirst = "", time.Time{}, time.Time{}
+		c.input(agentstate.Input{K: agentstate.LaunchReady}, now)
+		return
+	}
+	c.bootPlain, c.bootAt, c.bootFirst = "", time.Time{}, time.Time{}
+	switch look.Menu {
+	case typist.MenuPermission:
+		c.permissionOnScreen(look, now)
+	case typist.MenuPlan:
+		if id := c.rec.State.PermissionID; id != "" {
+			if g := c.openGate(id); g != nil && g.p != nil && len(g.p.Options) == 0 {
+				g.p.Options = permissionOptions(look.Options, true)
+				c.dirty = true
+			}
+		}
+	}
+	if look.Busy && look.Menu == typist.NoMenu && k == wire.StateWaitingPermission {
+		// The prompt left and the agent works: it went past the permission.
+		c.input(agentstate.Input{K: agentstate.GateResolved}, now)
+	}
+	if look.Busy {
+		c.quietSince = time.Time{}
+		c.input(agentstate.Input{K: agentstate.ScreenBusy}, now)
+	} else if look.PromptReady() && look.Menu == typist.NoMenu && (k == wire.StateWorking || k == wire.StateUnknown) {
+		if c.quietSince.IsZero() || c.fd.Size() != c.quietSize {
+			c.quietSince, c.quietSize = now, c.fd.Size()
+		} else if now.Sub(c.quietSince) >= QuietAfter && !c.typing {
+			c.quietSince = time.Time{}
+			c.input(agentstate.Input{K: agentstate.Quiet, TurnEnded: c.fd.OpenTurn() == ""}, now)
+		}
+	} else {
+		c.quietSince = time.Time{}
+	}
+	c.updateNow(now)
+}
+
+// permissionOnScreen: Claude's permission prompt is up. Its gate is the pending tool call's; the hook said so first,
+// or the screen does now.
+func (c *conv) permissionOnScreen(look typist.Screen, now time.Time) {
+	if c.rec.State.PermissionID == "" {
+		if _, ok := c.fd.PendingTool(); !ok {
+			// The menu is drawn after the call is written, and the read that came before the look may be older than
+			// the call: read again, so the gate is the call's own and not one made up from the screen.
+			c.read(now)
+		}
+	}
+	if id := c.rec.State.PermissionID; id != "" {
+		if g := c.openGate(id); g != nil && g.p != nil && len(g.p.Options) == 0 {
+			g.p.Options = permissionOptions(look.Options, false)
+			c.dirty = true
+		}
+		return
+	}
+	k := c.rec.State.K
+	if k != wire.StateWorking && k != wire.StateUnknown {
+		return
+	}
+	p := wire.Permission{ConversationID: c.rec.ID, Kind: wire.PermTool, AskedAt: ms(now),
+		Options: permissionOptions(look.Options, false), State: wire.GateState{K: wire.GateStateOpen}}
+	if e, ok := c.fd.PendingTool(); ok {
+		p.ID = wire.PermissionID(e.ToolUseID)
+		tool := e.Tool
+		p.Tool = &tool
+		if e.Summary != "" {
+			sum := e.Summary
+			p.Command = &sum
+		}
+	} else {
+		p.ID = wire.PermissionID(c.rec.ID + ":" + itoa(c.seq+1))
+	}
+	if open := c.fd.OpenTurn(); open != "" {
+		p.TurnID = &open
+	}
+	if g := c.gates[p.ID]; g != nil {
+		return
+	}
+	c.addGate(&gate{p: &p})
+	c.input(agentstate.Input{K: agentstate.PermissionPrompt, GateID: p.ID}, now)
+}
+
+func (c *conv) updateNow(now time.Time) {
+	word := ""
+	if c.look != nil && c.look.Busy {
+		word = c.look.Word
+	}
+	n := c.fd.Now(word, ms(now))
+	c.nowVal = n
+	if ev := c.throttle.Offer(n, now); ev != nil {
+		c.emit(*ev)
+	}
+}
+
+// --- the queue ---
+
+// pump gives the head of the queue its chance: a fresh look at the box (off the actor), then the try, typed off the
+// actor too.
+func (c *conv) pump(now time.Time) {
+	if c.typing || c.busyGate || c.deletedAt != 0 {
+		return
+	}
+	var pane typist.Pane
+	if c.rec.Session != "" {
+		pane = c.d.Machine.Pane(c.rec.Session)
+	}
+	if pane == nil || len(c.box.Queue().Items) == 0 && !c.box.NeedsLook(now) {
+		c.pumpWith(pane, nil, now)
+		return
+	}
+	if c.pumping {
+		c.pumpAgain = true
+		return
+	}
+	c.pumping = true
+	provider := c.rec.Provider
+	c.spawn(func() any { return typist.Look(pane, provider) }, func(r any) {
+		c.pumping = false
+		now := c.d.Clock.Now()
+		look := r.(typist.Screen)
+		c.look = &look
+		c.pumpWith(pane, &look, now)
+		if c.pumpAgain {
+			c.pumpAgain = false
+			c.pump(now)
+		}
+	})
+}
+
+// handOverTool: the tool the agent runs now is one Claude can hand to the background (a Bash command, an MCP call).
+func (c *conv) handOverTool() bool {
+	e, ok := c.fd.PendingTool()
+	return ok && (e.Tool == "Bash" || strings.HasPrefix(e.Tool, "mcp__"))
+}
+
+func (c *conv) pumpWith(pane typist.Pane, look *typist.Screen, now time.Time) {
+	if c.typing || c.busyGate || c.deletedAt != 0 {
+		return
+	}
+	a := outbox.Agent{State: c.rec.State, Foreground: c.probe.Foreground, HandOver: c.probe.HandOver || c.handOverTool(),
+		Provider: c.rec.Provider, Screen: look}
+	job, ch := c.box.Pump(a, c.fd.Size(), now)
+	c.change(ch, now)
+	if job == nil {
+		return
+	}
+	if pane == nil {
+		c.change(c.box.Typed(job.ClientID, typist.Result{Outcome: typist.Failed}, now), now)
+		return
+	}
+	c.typing = true
+	session, provider, clock := c.rec.Session, c.rec.Provider, c.d.Clock
+	c.spawn(func() any {
+		unlock := typist.Lock(session)
+		defer unlock()
+		return typist.Type(job.Message, provider, pane, clock)
+	}, func(r any) {
+		c.typing = false
+		now := c.d.Clock.Now()
+		c.change(c.box.Typed(job.ClientID, r.(typist.Result), now), now)
+		c.read(now)
+		c.pump(now)
+	})
+}
+
+func (c *conv) resume(now time.Time) {
+	if c.d.Launcher == nil {
+		return
+	}
+	if err := c.d.Launcher.Resume(c.rec); err != nil {
+		c.d.Log.Warn("resume failed", "conv", c.rec.ID, "err", err)
+		return
+	}
+	c.input(agentstate.Input{K: agentstate.LaunchRequested}, now)
+}
+
+// --- the clock ---
+
+// tick is the clock's turn: terms that ran out, the queue's timers, the held-back now, the coalesced record, the
+// gates kept past their time.
+func (c *conv) tick(now time.Time) {
+	c.input(agentstate.Input{K: agentstate.Tick}, now)
+	c.change(c.box.Tick(now), now)
+	for _, id := range slices.Clone(c.order) {
+		g := c.gates[id]
+		st := g.state()
+		if st.K == wire.GateStateAnswering && st.Wait != nil && ms(now) >= st.Wait.DeadlineAt && !c.busyGate {
+			// The keys went in and the agent did not move on within the term: the gate is open again, the page
+			// shows the answer did not take.
+			c.setGateState(g, wire.GateState{K: wire.GateStateOpen}, now)
+		}
+		if !g.closedAt.IsZero() && now.Sub(g.closedAt) > GateKept {
+			delete(c.gates, id)
+			c.order = slices.DeleteFunc(c.order, func(x string) bool { return x == id })
+			c.dirty = true
+		}
+	}
+	if ev := c.throttle.Due(now); ev != nil {
+		c.emit(*ev)
+	}
+	if w := c.box.Wake(); !w.IsZero() && !now.Before(w) {
+		c.pump(now)
+	}
+	c.watchBackground(now)
+	c.flush(now, false)
+}
+
+// wake is when the actor next has something to do by the clock, at most LookEvery away.
+func (c *conv) wake(now time.Time) time.Time {
+	next := now.Add(LookEvery)
+	consider := func(t time.Time) {
+		if !t.IsZero() && t.Before(next) {
+			next = t
+		}
+	}
+	consider(c.box.Wake())
+	consider(c.throttle.Wake())
+	if w := c.rec.State.Wait; w != nil {
+		consider(time.UnixMilli(w.DeadlineAt))
+	}
+	for _, g := range c.gates {
+		if st := g.state(); st.K == wire.GateStateAnswering && st.Wait != nil {
+			consider(time.UnixMilli(st.Wait.DeadlineAt))
+		}
+	}
+	if c.recDirty || c.stateDirty {
+		consider(c.flushedAt.Add(StateCoalesce))
+	}
+	if next.Before(now) {
+		return now
+	}
+	return next
+}
+
+// --- reads ---
+
+func (c *conv) questions() []wire.Question {
+	out := []wire.Question{}
+	for _, id := range c.order {
+		if g := c.gates[id]; g.q != nil {
+			out = append(out, *g.q)
+		}
+	}
+	return out
+}
+
+func (c *conv) permissions() []wire.Permission {
+	out := []wire.Permission{}
+	for _, id := range c.order {
+		if g := c.gates[id]; g.p != nil {
+			out = append(out, *g.p)
+		}
+	}
+	return out
+}
+
+func (c *conv) snapshot(now time.Time) wire.ConvSnapshot {
+	ts, es, before := c.fd.Snapshot(snapshotTurns)
+	return wire.ConvSnapshot{Turns: ts, Entries: es, BeforeTurnID: before, Queue: c.box.Queue(), Messages: c.box.Messages(now),
+		Questions: c.questions(), Permissions: c.permissions(), Background: c.background(), Now: c.nowVal}
+}
+
+func itoa(n int64) string {
+	if n == 0 {
+		return "0"
+	}
+	var b [20]byte
+	i := len(b)
+	for n > 0 {
+		i--
+		b[i] = byte('0' + n%10)
+		n /= 10
+	}
+	return string(b[i:])
+}

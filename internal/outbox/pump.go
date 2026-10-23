@@ -1,0 +1,424 @@
+package outbox
+
+import (
+	"slices"
+	"time"
+
+	"github.com/ly-solutions/harnessly/internal/typist"
+	"github.com/ly-solutions/harnessly/internal/wire"
+)
+
+// headPlan is what the agent lets the head of the queue do now.
+type headPlan struct {
+	reason wire.QueueReason
+	typing bool
+	steer  bool
+	pause  wire.PauseReason
+	resume bool
+}
+
+// plan is §4.3's table: what the agent's state makes of the head of the queue.
+func (b *Box) plan(a Agent, head *Record) headPlan {
+	if b.paused != nil {
+		return headPlan{reason: wire.QueuedPaused}
+	}
+	switch st := a.State; st.K {
+	case wire.StateStarting:
+		return headPlan{reason: wire.QueuedLaunching}
+	case wire.StateStopped:
+		if st.Resumable {
+			return headPlan{reason: wire.QueuedResuming, resume: true}
+		}
+		return headPlan{reason: wire.QueuedPaused, pause: wire.PausedAgentGone}
+	case wire.StateGone:
+		return headPlan{reason: wire.QueuedPaused, pause: wire.PausedAgentGone}
+	case wire.StateLaunchFailed:
+		return headPlan{reason: wire.QueuedPaused, pause: wire.PausedLaunchFailed}
+	case wire.StateWorking:
+		if head.Message.Mode == wire.ModeSteer {
+			return headPlan{reason: wire.QueuedAgentBusy, typing: true, steer: true}
+		}
+		return headPlan{reason: wire.QueuedAgentBusy}
+	case wire.StateWaitingPermission:
+		// A permission menu takes keys as its answer: nothing is ever typed into it.
+		return headPlan{reason: wire.QueuedBlockedMenu}
+	case wire.StateWaitingQuestion, wire.StateIdle, wire.StateReady:
+		// Text written into an open question is the person's answer in words: the typist chats about it first.
+		return headPlan{reason: wire.QueuedAgentBusy, typing: true}
+	case wire.StateUnknown:
+		// Not checked yet is not idle: only an agent seen in the foreground (not a shell) is typed into.
+		return headPlan{reason: wire.QueuedAgentBusy, typing: a.Foreground}
+	}
+	return headPlan{reason: wire.QueuedAgentBusy}
+}
+
+// Pump looks at the head of the queue on any change — the agent's state, a new message, the clock — and returns the
+// try to type when the agent can take it. size is the transcript's length now: the message's user entry, if it
+// takes, is written after it. One message is on its way at a time.
+func (b *Box) Pump(a Agent, size int64, now time.Time) (*Job, Change) {
+	ch := b.Tick(now)
+	if r := b.recs[b.flight]; r != nil && r.EnterOnly && !b.typing && b.paused == nil {
+		b.typing = true
+		return &Job{ClientID: r.Message.ClientID, Attempt: r.Message.Attempts,
+			Message: typist.Message{Text: r.Message.Text, Images: r.Images, EnterOnly: true}}, ch
+	}
+	if r := b.recs[b.flight]; r != nil && b.recheckDue(r, now) && a.Screen != nil {
+		msg := typist.Message{Text: r.Message.Text, Images: r.Images, EnterOnly: true}
+		if p := typist.Decide(msg, *a.Screen, a.Provider); p.Decision == typist.DecideSend && p.OwnText {
+			r.Rechecks++
+			r.RecheckAt = ms(now) + recheckEvery.Milliseconds()
+			r.recheck, b.typing = true, true
+			return &Job{ClientID: r.Message.ClientID, Attempt: r.Message.Attempts, Message: msg}, ch
+		}
+		r.RecheckAt = ms(now) + recheckEvery.Milliseconds()
+	}
+	if len(b.items) == 0 {
+		return nil, ch
+	}
+	head := b.recs[b.items[0]]
+	p := b.plan(a, head)
+	if p.pause != "" {
+		pc := b.Pause(p.pause, now)
+		ch.Events = append(ch.Events, pc.Events...)
+	}
+	if p.resume && !b.resumed {
+		b.resumed, ch.Resume = true, true
+	}
+	if !p.resume {
+		b.resumed = false
+	}
+	switch {
+	case b.flight != "":
+		b.positions(&ch, wire.QueuedBehind, now)
+		return nil, ch
+	case !p.typing:
+		b.positions(&ch, p.reason, now)
+		return nil, ch
+	case head.NextTry > ms(now):
+		b.positions(&ch, head.Reason, now) // looked at again later, on the reason of the last look
+		return nil, ch
+	}
+	msg := typist.Message{Text: head.Message.Text, Images: head.Images, Steer: p.steer, HandOver: p.steer && a.HandOver}
+	if a.Screen != nil {
+		switch typist.Decide(msg, *a.Screen, a.Provider).Decision {
+		case typist.DecideBlockedMenu:
+			b.blocked(&ch, head, wire.QueuedBlockedMenu, now)
+			return nil, ch
+		case typist.DecideBlockedText:
+			b.blocked(&ch, head, wire.QueuedBlockedText, now)
+			return nil, ch
+		case typist.DecideWait:
+			head.NextTry = ms(now) + waitAgain.Milliseconds()
+			b.positions(&ch, wire.QueuedAgentBusy, now)
+			return nil, ch
+		}
+	}
+	b.items = b.items[1:]
+	b.rev++
+	b.flight, b.typing = head.Message.ClientID, true
+	head.TypedOffset, head.TypedAt, head.Submitted = size, ms(now), false
+	deadline := wire.TypingDeadline + int64(len(head.Images))*1500
+	b.set(&ch, head, wire.MessageState{K: wire.MsgTyping, Wait: &wire.Wait{SlowAt: ms(now) + wire.WaitSlowMs, DeadlineAt: ms(now) + deadline}}, now)
+	ch.add(wire.QueueChangedEv{Queue: b.Queue()})
+	b.positions(&ch, p.reason, now)
+	return &Job{ClientID: head.Message.ClientID, Attempt: head.Message.Attempts, Message: msg}, ch
+}
+
+// recheckDue: the message waits in-input and its box is to be looked at for it now.
+func (b *Box) recheckDue(r *Record, now time.Time) bool {
+	return !b.typing && b.paused == nil && r.Message.State.K == wire.MsgInInput && r.Rechecks < maxRechecks &&
+		r.RecheckAt > 0 && ms(now) >= r.RecheckAt
+}
+
+// NeedsLook says the box wants a look at the pane even with nothing queued: a message in-input is due its recheck.
+func (b *Box) NeedsLook(now time.Time) bool {
+	r := b.recs[b.flight]
+	return r != nil && b.recheckDue(r, now)
+}
+
+// blocked: a menu or someone's text stops the head; it is looked at again 1.5 → 3 → 6 → 10 s later.
+func (b *Box) blocked(ch *Change, r *Record, why wire.QueueReason, now time.Time) {
+	r.Blocked++
+	r.NextTry = ms(now) + min(retryBase<<(r.Blocked-1), blockedMax).Milliseconds()
+	b.positions(ch, why, now)
+}
+
+// positions gives every queued message its place: the head waits on reason, the rest behind it.
+func (b *Box) positions(ch *Change, reason wire.QueueReason, now time.Time) {
+	for i, id := range b.items {
+		r := b.recs[id]
+		why := wire.QueuedBehind
+		if i == 0 {
+			why = reason
+		}
+		if r.Reason != why {
+			r.Reason, r.WaitSince = why, ms(now)
+		}
+		st := wire.MessageState{K: wire.MsgQueued, Position: i + 1, Reason: why, Wait: termOf(why, r.WaitSince)}
+		b.set(ch, r, st, now)
+		b.waiting(id, string(why))
+	}
+}
+
+// termOf is the term of a queued reason: the agent's own work and the place behind another have none.
+func termOf(why wire.QueueReason, since wire.Ms) *wire.Wait {
+	switch why {
+	case wire.QueuedAgentBusy, wire.QueuedBehind:
+		return nil
+	case wire.QueuedBlockedText:
+		return wait(since, OccupiedTTL)
+	}
+	return wait(since, QueuedTTL)
+}
+
+// Typed takes the outcome of a try. Sent waits in-input for the agent to accept it; a screen that said wait or
+// blocked puts the message back at the head to be looked at again (a block backs off); a key that did not go in
+// counts a failed try, MaxTries in a row fail the message; text stuck in the box fails it, retryable.
+func (b *Box) Typed(clientID string, res typist.Result, now time.Time) Change {
+	var ch Change
+	r := b.recs[clientID]
+	if r == nil || clientID != b.flight {
+		return ch
+	}
+	b.typing = false
+	if r.recheck {
+		// Its Enter again for a message in-input: whatever came of it, the message is still waiting for the agent. A
+		// try that pressed it restarts the wait; one that did not (the screen changed, a key failed) leaves it be.
+		r.recheck = false
+		if res.Outcome == typist.Sent && res.Typed {
+			r.TypedAt = ms(now)
+			b.set(&ch, r, wire.MessageState{K: wire.MsgInInput, Wait: wait(r.TypedAt, wire.ConfirmDeadline*time.Millisecond)}, now)
+		}
+		return ch
+	}
+	enterOnly := r.EnterOnly
+	r.EnterOnly = false
+	switch res.Outcome {
+	case typist.Sent:
+		r.Tries, r.Blocked, r.Rechecks = 0, 0, 0
+		if !enterOnly || res.Typed {
+			r.TypedAt = ms(now)
+		}
+		r.RecheckAt = ms(now) + recheckEvery.Milliseconds()
+		if r.Submitted {
+			b.accept(&ch, r, nil, now)
+			return ch
+		}
+		b.set(&ch, r, wire.MessageState{K: wire.MsgInInput, Wait: wait(r.TypedAt, wire.ConfirmDeadline*time.Millisecond)}, now)
+		return ch
+	case typist.Stuck:
+		b.flight = ""
+		b.fail(&ch, r, wire.MsgFailedStuckInInput, true, now)
+		return ch
+	case typist.Failed:
+		r.Tries++
+		r.Message.Attempts++
+		if r.Tries >= MaxTries {
+			b.flight = ""
+			b.fail(&ch, r, wire.MsgFailedTypeFailed, true, now)
+			return ch
+		}
+		r.NextTry = ms(now) + min(retryBase<<(r.Tries-1), retryMax).Milliseconds()
+		if b.log != nil {
+			b.log.Warn("message did not reach the agent; it stays queued", "conversationId", b.conv, "clientId", clientID,
+				"try", r.Tries, "nextMs", r.NextTry-ms(now), "err", errText(res.Err))
+		}
+	case typist.BlockedMenu, typist.BlockedText:
+		r.Blocked++
+		r.NextTry = ms(now) + min(retryBase<<(r.Blocked-1), blockedMax).Milliseconds()
+	default:
+		r.NextTry = ms(now) + waitAgain.Milliseconds()
+	}
+	if enterOnly {
+		// The restart's own text is no longer in the box: whether it went in is the transcript's to say; a try that
+		// failed outright starts over at the head.
+		if res.Outcome == typist.Wait || res.Outcome == typist.BlockedMenu {
+			r.EnterOnly = true
+			return ch
+		}
+	}
+	b.flight = ""
+	b.items = append([]string{clientID}, b.items...)
+	b.rev++
+	reason := wire.QueuedAgentBusy
+	switch res.Outcome {
+	case typist.BlockedMenu:
+		reason = wire.QueuedBlockedMenu
+	case typist.BlockedText:
+		reason = wire.QueuedBlockedText
+	}
+	ch.add(wire.QueueChangedEv{Queue: b.Queue()})
+	b.positions(&ch, reason, now)
+	return ch
+}
+
+func errText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+
+// PromptSubmitted is the agent's prompt-submit hook: the message in input is accepted (its entry not read yet). turn
+// is the running turn, if any: a steered message joins it.
+func (b *Box) PromptSubmitted(turn *string, now time.Time) Change {
+	var ch Change
+	r := b.recs[b.flight]
+	switch {
+	case r == nil:
+	case b.typing:
+		r.Submitted = true
+	case r.Message.State.K == wire.MsgInInput:
+		b.accept(&ch, r, nil, now)
+		b.join(&ch, r, turn, now)
+	}
+	return ch
+}
+
+// UserEntry is a user entry read off the transcript at offset: the first one at or after the typed offset of the
+// message on its way is that message's — it is accepted with the entry's id, and its client id is the answer, for
+// the entry to carry. A message the hook accepted first gets its entry now.
+func (b *Box) UserEntry(entryID string, offset int64, turn *string, now time.Time) (string, Change) {
+	var ch Change
+	for _, r := range b.sorted() {
+		st := r.Message.State
+		ours := r.Message.ClientID == b.flight && (st.K == wire.MsgInInput || st.K == wire.MsgTyping) ||
+			st.K == wire.MsgAccepted && st.EntryID == nil
+		if !ours || offset < r.TypedOffset {
+			continue
+		}
+		if st.K == wire.MsgTyping {
+			r.Submitted = true
+			b.typing = false
+		}
+		b.accept(&ch, r, &entryID, now)
+		b.join(&ch, r, turn, now)
+		return r.Message.ClientID, ch
+	}
+	return "", ch
+}
+
+func (b *Box) accept(ch *Change, r *Record, entryID *string, now time.Time) {
+	if b.flight == r.Message.ClientID {
+		b.flight, b.typing = "", false
+	}
+	b.set(ch, r, wire.MessageState{K: wire.MsgAccepted, EntryID: entryID}, now)
+	delete(b.waits, r.Message.ClientID)
+}
+
+// join puts a steered message into the running turn at once: no turn_started comes for it.
+func (b *Box) join(ch *Change, r *Record, turn *string, now time.Time) {
+	if turn != nil && r.Message.Mode == wire.ModeSteer {
+		b.set(ch, r, wire.MessageState{K: wire.MsgInTurn, TurnID: *turn}, now)
+	}
+}
+
+// TurnStarted moves the accepted messages into the turn that opened.
+func (b *Box) TurnStarted(turnID string, now time.Time) Change {
+	var ch Change
+	for _, r := range b.sorted() {
+		if r.Message.State.K == wire.MsgAccepted {
+			b.set(&ch, r, wire.MessageState{K: wire.MsgInTurn, TurnID: turnID}, now)
+		}
+	}
+	return ch
+}
+
+// TurnEnded ends the messages of a turn that finished, failed or was interrupted.
+func (b *Box) TurnEnded(turnID string, now time.Time) Change {
+	var ch Change
+	for _, r := range b.sorted() {
+		st := r.Message.State
+		if st.K == wire.MsgInTurn && st.TurnID == turnID || st.K == wire.MsgAccepted && turnID != "" {
+			b.set(&ch, r, wire.MessageState{K: wire.MsgDone, TurnID: turnID}, now)
+		}
+	}
+	return ch
+}
+
+// Tick ends the waits past their terms: in-input past ConfirmDeadline is failed{unconfirmed}, a queued message past
+// the TTL of its reason failed{expired}; final messages older than FinalStored are forgotten.
+func (b *Box) Tick(now time.Time) Change {
+	var ch Change
+	t := ms(now)
+	for _, r := range b.sorted() {
+		st := r.Message.State
+		switch {
+		case st.K == wire.MsgInInput && st.Wait != nil && t >= st.Wait.DeadlineAt && !(b.typing && b.flight == r.Message.ClientID):
+			if b.flight == r.Message.ClientID {
+				b.flight = ""
+			}
+			b.fail(&ch, r, wire.MsgFailedUnconfirmed, true, now)
+		case st.K == wire.MsgQueued && st.Wait != nil && t >= st.Wait.DeadlineAt:
+			b.fail(&ch, r, wire.MsgFailedExpired, true, now)
+			ch.add(wire.QueueChangedEv{Queue: b.Queue()})
+		case final(st.K) && t-r.EndedAt > FinalStored.Milliseconds():
+			delete(b.recs, r.Message.ClientID)
+			delete(b.waits, r.Message.ClientID)
+		}
+	}
+	return ch
+}
+
+// Wake is when the box next needs a look of its own: a retry's time or the end of a wait; zero when nothing waits on
+// the clock.
+func (b *Box) Wake() time.Time {
+	var at wire.Ms
+	soon := func(t wire.Ms) {
+		if t > 0 && (at == 0 || t < at) {
+			at = t
+		}
+	}
+	for _, r := range b.recs {
+		st := r.Message.State
+		if pending(st.K) && st.Wait != nil && st.K != wire.MsgTyping {
+			soon(st.Wait.DeadlineAt)
+		}
+	}
+	if len(b.items) > 0 {
+		soon(b.recs[b.items[0]].NextTry)
+	}
+	if r := b.recs[b.flight]; r != nil && r.Message.State.K == wire.MsgInInput && r.Rechecks < maxRechecks {
+		soon(r.RecheckAt)
+	}
+	if at == 0 {
+		return time.Time{}
+	}
+	return time.UnixMilli(at)
+}
+
+// Restarted settles the messages a restart caught on their way, by the transcript and the box, never blindly: the
+// entry is there → accepted; the text is in the box → in-input, and the next try presses only its Enter; neither →
+// queued again at the head. find looks for the entry past the typed offset; inBox says whether the box holds a text.
+func (b *Box) Restarted(find Find, inBox func(text string) bool, now time.Time) Change {
+	var ch Change
+	b.flight, b.typing = "", false
+	for _, r := range b.sorted() {
+		st := r.Message.State
+		if st.K != wire.MsgTyping && st.K != wire.MsgInInput {
+			continue
+		}
+		if find != nil {
+			if id, ok := find(r.TypedOffset, r.TypedAt); ok {
+				b.accept(&ch, r, &id, now)
+				continue
+			}
+		}
+		if inBox != nil && inBox(r.Message.Text) && b.flight == "" {
+			b.flight, r.EnterOnly = r.Message.ClientID, true
+			r.TypedAt = ms(now)
+			b.set(&ch, r, wire.MessageState{K: wire.MsgInInput, Wait: wait(ms(now), wire.ConfirmDeadline*time.Millisecond)}, now)
+			continue
+		}
+		if !slices.Contains(b.items, r.Message.ClientID) {
+			b.items = append([]string{r.Message.ClientID}, b.items...)
+			b.rev++
+		}
+		r.WaitSince = ms(now)
+		b.set(&ch, r, wire.MessageState{K: wire.MsgQueued, Position: 1, Reason: wire.QueuedBehind}, now)
+	}
+	if len(ch.Events) > 0 {
+		ch.add(wire.QueueChangedEv{Queue: b.Queue()})
+	}
+	return ch
+}

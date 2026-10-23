@@ -1,0 +1,288 @@
+package typist
+
+import (
+	"errors"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/ly-solutions/harnessly/internal/jscompat"
+	"github.com/ly-solutions/harnessly/internal/screen"
+	"github.com/ly-solutions/harnessly/internal/wire"
+)
+
+// Message is what one try types: pictures (absolute paths) before the text.
+type Message struct {
+	Text   string
+	Images []string
+	// Steer types into a working agent: its turn takes the text (Claude queues it until the next step). A menu or
+	// foreign text still stops it.
+	Steer bool
+	// HandOver: the running tool is one Claude can hand to the background (Bash, an MCP call), so a steered message
+	// goes in now by Claude's chord instead of waiting for the tool to end.
+	HandOver bool
+	// EnterOnly: a restart found the text in the box; only its Enter is pressed, and a box without it types nothing.
+	EnterOnly bool
+}
+
+// Outcome is how one try ended.
+type Outcome string
+
+const (
+	// Sent: the text left the input box (or the screen could not be read to say otherwise) — not yet accepted.
+	Sent Outcome = "sent"
+	// Wait: no input line or a working agent; nothing was typed.
+	Wait Outcome = "wait"
+	// BlockedMenu, BlockedText: a menu or someone else's text; nothing was typed.
+	BlockedMenu Outcome = "blocked-menu"
+	BlockedText Outcome = "blocked-text"
+	// Failed: a paste or a key did not go in, or a picture did not show up. Nothing reached the agent for sure: the
+	// next try finds what did reach the box as its own and types only the rest.
+	Failed Outcome = "failed"
+	// Stuck: typed, Entered three times, still in the box.
+	Stuck Outcome = "stuck"
+)
+
+// Result is one try: its outcome, the screen it started from, and what it did on the way.
+type Result struct {
+	Outcome Outcome
+	Before  Screen
+	// Typed: keys went in (Sent, Stuck, a Failed after the first key). Own: the box held this message's pictures or
+	// text from an earlier try, and only the rest was typed. ChatAbout: the question dialog was closed first.
+	Typed, ChatAbout, HandedOver bool
+	Own                          bool
+	Err                          error
+}
+
+const (
+	pasteSettle      = 250 * time.Millisecond // Claude reads a paste as one block; an Enter on its heels lands too early
+	confirmPoll      = 150 * time.Millisecond
+	confirmRetry     = 700 * time.Millisecond
+	confirmMaxEnters = 3
+	confirmLimit     = 4000 * time.Millisecond
+	chatAboutMoves   = 8
+	chatAboutStep    = 120 * time.Millisecond
+)
+
+// errPicture: the agent did not show a reference for every picture pasted.
+var errPicture = errors.New("typist: a picture did not show up")
+
+// Plan is what one look at the screen lets a message do: the decision, and what of the message the box holds
+// already from an earlier try — Landed of its pictures, or its text (OwnText).
+type Plan struct {
+	Decision Decision
+	Landed   int
+	OwnText  bool
+	// Nothing: an Enter-only try finds the box without its text — there is nothing left to type.
+	Nothing bool
+	// ChatAbout: the question dialog is to be closed by «Chat about this» before the text goes in as the answer.
+	ChatAbout bool
+}
+
+// Own: the box holds some of the message already.
+func (p Plan) Own() bool { return p.Landed > 0 || p.OwnText }
+
+// Decide reads a look for a message, as Type does before any key: the outbox asks it first so a try the screen would
+// refuse is not started at all.
+func Decide(m Message, s Screen, provider wire.Provider) Plan {
+	// The agent asks a question and the person wrote instead of picking: «Chat about this» closes the dialog and the
+	// message goes in as the reply.
+	if s.Menu == MenuQuestion && !blank(m.Text) && provider != wire.ProviderCodex && !m.EnterOnly {
+		return Plan{Decision: DecideSend, ChatAbout: true}
+	}
+	// An earlier try may have left this message's pictures in the box ([Image #1]) before the agent confirmed them,
+	// all or the first of them: they are ours, so the box counts as empty and only the missing ones are pasted. More
+	// pictures than the message has, or other text after them, are someone else's.
+	ownPictures := s.Readable && len(m.Images) > 0 && s.OnlyPictures && s.Pictures <= len(m.Images)
+	// A message an earlier try typed whose Enter was lost sits in the box (behind its pictures when it has them): it
+	// is ours too, and only its Enter is pressed again — it is never typed twice.
+	ownText := s.Readable && s.Input != "" && StillInBox(s, provider, m.Text)
+	view := s
+	if ownPictures || ownText {
+		view.Input = ""
+	}
+	if m.Steer {
+		view.Busy = false
+	}
+	p := Plan{Decision: Deliverable(view), OwnText: ownText}
+	if ownPictures && !ownText {
+		p.Landed = s.Pictures
+	}
+	if m.EnterOnly && !ownText && p.Decision == DecideSend {
+		p.Nothing = true
+	}
+	return p
+}
+
+// Type tries one message once: it reads the screen, closes a question dialog by «Chat about this» when the text is
+// the person's answer in words, decides whether it may type now, and types what the box does not hold yet. The caller
+// holds the pane's lock.
+func Type(m Message, provider wire.Provider, p Pane, c Clock) Result {
+	view := Look(p, provider)
+	res := Result{Before: view}
+	plan := Decide(m, view, provider)
+	if plan.ChatAbout {
+		if chatAbout(p, c) {
+			res.ChatAbout = true
+			view = Look(p, provider)
+		}
+		plan = Decide(Message{Text: m.Text, Images: m.Images, Steer: m.Steer}, view, provider)
+		if plan.ChatAbout {
+			res.Outcome = BlockedMenu
+			return res
+		}
+	}
+	res.Own = plan.Own()
+	switch plan.Decision {
+	case DecideWait:
+		res.Outcome = Wait
+		return res
+	case DecideBlockedMenu:
+		res.Outcome = BlockedMenu
+		return res
+	case DecideBlockedText:
+		res.Outcome = BlockedText
+		return res
+	}
+	if plan.Nothing {
+		res.Outcome = Sent
+		return res
+	}
+	res.Outcome, res.Err = typeRest(m, provider, p, c, plan.Landed, plan.OwnText, &res.Typed)
+	if res.Outcome == Sent && m.Steer && m.HandOver && provider != wire.ProviderCodex {
+		res.HandedOver = handOver(p, c)
+	}
+	return res
+}
+
+// typeRest types what the box does not have yet: landed pictures of the message are there already, and ownText says
+// the text is too.
+func typeRest(m Message, provider wire.Provider, p Pane, c Clock, landed int, ownText bool, typed *bool) (Outcome, error) {
+	if len(m.Images) > landed && !ownText {
+		*typed = true
+		if err := pasteImages(m.Images[landed:], provider != wire.ProviderCodex, p, c); err != nil {
+			return Failed, err
+		}
+	}
+	text := m.Text
+	switch {
+	case ownText:
+	case provider == wire.ProviderCodex:
+		*typed = true
+		if err := p.Paste(text); err != nil {
+			return Failed, err
+		}
+		c.Sleep(pasteSettle)
+	case len(m.Images) == 0 && SubmitsAsTypedLine(text):
+		*typed = true
+		if err := p.TypeLine(text); err != nil {
+			return Failed, err
+		}
+		return confirmLeftBox(text, provider, p, c, true)
+	case !blank(text):
+		if len(m.Images) > 0 {
+			text = " " + text
+		}
+		*typed = true
+		if err := p.Paste(text); err != nil {
+			return Failed, err
+		}
+		c.Sleep(pasteSettle)
+	}
+	*typed = true
+	if err := p.Keys("Enter"); err != nil {
+		return Failed, err
+	}
+	return confirmLeftBox(m.Text, provider, p, c, true)
+}
+
+// confirmLeftBox: a message counts as sent only once it has left the input box. The box is read every 150 ms for up
+// to 4 s; while the message is still there, Enter is pressed again 700 ms after the last one, three Enters in all.
+// Still there after that: stuck — the next try finds the text as its own and presses only its Enter. A screen that
+// cannot be read is not held against the send: whether the agent took it is for the hook and the transcript to say.
+func confirmLeftBox(text string, provider wire.Provider, p Pane, c Clock, entered bool) (Outcome, error) {
+	if blank(text) {
+		return Sent, nil
+	}
+	enters, sinceEnter, read := 0, time.Duration(0), false
+	if entered {
+		enters = 1
+	}
+	for waited := time.Duration(0); waited < confirmLimit; waited += confirmPoll {
+		c.Sleep(confirmPoll)
+		sinceEnter += confirmPoll
+		view := Look(p, provider)
+		if !view.Readable {
+			continue
+		}
+		read = true
+		if !StillInBox(view, provider, text) {
+			return Sent, nil
+		}
+		if sinceEnter >= confirmRetry && enters < confirmMaxEnters {
+			if err := p.Keys("Enter"); err != nil {
+				return Failed, err
+			}
+			enters++
+			sinceEnter = 0
+		}
+	}
+	if !read {
+		return Sent, nil
+	}
+	return Stuck, nil
+}
+
+// chatAbout moves the question dialog's cursor to «Chat about this», presses Enter and waits for the dialog to go.
+func chatAbout(p Pane, c Clock) bool {
+	for moves := 0; ; moves++ {
+		plain, ok := p.Capture()
+		if !ok {
+			return false
+		}
+		present, selected := screen.ChatAboutRow(plain)
+		if !present {
+			return false
+		}
+		if selected {
+			if p.Keys("Enter") != nil {
+				return false
+			}
+			break
+		}
+		if moves >= chatAboutMoves || p.Keys("Down") != nil {
+			return false
+		}
+		c.Sleep(chatAboutStep)
+	}
+	return screen.WaitForQuestionGone(p.Capture, c.Sleep)
+}
+
+// handOver presses Claude's chord ctrl+x ctrl+s once while its queue shows: a running Bash or MCP call goes to the
+// background and the queued message reaches the turn now. It is pressed only for such a tool; while the model writes
+// the chord would cut the answer short.
+func handOver(p Pane, c Clock) bool {
+	c.Sleep(confirmPoll)
+	styled, ok := p.CaptureStyled()
+	if !ok || !Read(styled, wire.ProviderClaude).Queued {
+		return false
+	}
+	return p.Keys("C-x", "C-s") == nil
+}
+
+// LongPromptText is the longest text Claude Code takes as typed; a longer typed burst reads as a paste too.
+const LongPromptText = 800
+
+var (
+	modeOpener     = regexp.MustCompile(`^[!#/&]`)
+	completionTail = regexp.MustCompile(`(?:^|` + sp + `)[@/]` + nsp + `*$`)
+)
+
+// SubmitsAsTypedLine: a line Claude Code takes as typed and submits on an Enter right behind it — short and single,
+// not opening a mode with its first character (! shell, # memory, / command, & background) and not ending in an @ or
+// / word, where Claude's completion list is open and would take the Enter.
+func SubmitsAsTypedLine(text string) bool {
+	line := jscompat.Trim(text)
+	return line != "" && !strings.Contains(text, "\n") && jscompat.Len(text) <= LongPromptText &&
+		!modeOpener.MatchString(line) && !completionTail.MatchString(line)
+}

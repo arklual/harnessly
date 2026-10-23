@@ -1,0 +1,219 @@
+// The open conversation's stores as the feed's items: a turn with its prompt, steps and answer, or a message the
+// runtime has not shown yet. The feed draws a long conversation, so a change rebuilds only the items it touched: an
+// item whose inputs are the same objects as last time is the same object, and the feed's rows do not render again.
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
+import { toPageTime } from '@/next/core/clock';
+import type {
+  FeedItem,
+  Message,
+  OutgoingItem,
+  SayEntry,
+  TurnItem,
+  UserEntry,
+} from '@/next/features/chat/types';
+import type { ConvId, Entry, MachineId, Now } from '@/next/protocol/v2';
+import { connectionStore } from '@/next/stores/connection';
+import {
+  entryStore,
+  feedStore,
+  gatesStore,
+  key,
+  nowStore,
+  turnStore,
+  type TurnView,
+} from '@/next/stores/conversation';
+import { convMessagesStore, messagesStore, type MessageView } from '@/next/stores/messages';
+
+interface ICachedTurn {
+  view: TurnView;
+  prompt: UserEntry | null;
+  answer: SayEntry | null;
+  steps: Entry[] | null;
+  now: Now | null;
+  wait: TurnItem['wait'];
+  item: TurnItem;
+}
+
+const sameList = <T>(a: readonly T[] | null, b: readonly T[] | null): boolean =>
+  a === b || (!!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]));
+
+/** Messages the runtime does not have yet: the feed shows them where they will land, at the end. */
+const isOutgoing = (m: MessageView): boolean =>
+  m.rev === 0 && m.state.k !== 'cancelled' && m.state.k !== 'done';
+
+const messageOf = (m: MessageView): Message => ({
+  clientId: m.clientId,
+  text: m.text,
+  attachments: m.attachments,
+  mode: m.mode,
+  createdAt: m.createdAt,
+  stateSince: toPageTime(m.machineId, m.createdAt),
+  state: m.state,
+});
+
+export class ItemsBuilder {
+  private turns = new Map<string, ICachedTurn>();
+  private gateEntries = new Map<string, Entry>();
+  private outgoing = new Map<string, { source: MessageView; item: OutgoingItem }>();
+  private last: FeedItem[] | null = null;
+  private stale = true;
+
+  constructor(
+    private conv: ConvId,
+    private machine: MachineId,
+  ) {}
+
+  invalidate(): void {
+    this.stale = true;
+  }
+
+  /** The items as of now; the same array until something they read changes. */
+  snapshot(): FeedItem[] | null {
+    if (this.stale) {
+      this.last = this.build();
+      this.stale = false;
+    }
+    return this.last;
+  }
+
+  private build(): FeedItem[] | null {
+    const feed = feedStore.get(this.conv);
+    if (!feed?.loaded) return null;
+    const now = nowStore.get(this.conv) ?? null;
+    const away = connectionStore.get(this.machine)?.k;
+    const stalled = away === 'stale' || away === 'offline';
+    const items: FeedItem[] = [];
+    const seen = new Set<string>();
+    for (const row of feed.rows) {
+      if (row.k !== 'turn') continue;
+      const view = turnStore.get(key(this.conv, row.id));
+      // An entry of a turn arrived before the turn: it joins the feed with turn_started or the next snapshot.
+      if (!view?.turn) continue;
+      seen.add(row.id);
+      items.push(this.turnItem(row.id, view, now, stalled && view.turn.status === 'live'));
+    }
+    for (const id of [...this.turns.keys()]) if (!seen.has(id)) this.turns.delete(id);
+
+    const kept = new Set<string>();
+    for (const id of convMessagesStore.get(this.conv) ?? []) {
+      const m = messagesStore.get(id);
+      if (!m || !isOutgoing(m)) continue;
+      kept.add(id);
+      const have = this.outgoing.get(id);
+      if (have && have.source === m) items.push(have.item);
+      else {
+        const item: OutgoingItem = { kind: 'outgoing', key: id, message: messageOf(m) };
+        this.outgoing.set(id, { source: m, item });
+        items.push(item);
+      }
+    }
+    for (const id of [...this.outgoing.keys()]) if (!kept.has(id)) this.outgoing.delete(id);
+
+    return this.last && sameList(this.last, items) ? this.last : items;
+  }
+
+  /**
+   * A permission has its place among the steps of its turn. The runtime marks it with a `gate` entry; when it has not
+   * (yet), the permission stands at the end of its turn all the same, so a card is never missing, and when it is decided
+   * the card stays as its answer.
+   */
+  private unmarkedGates(turnId: string, entries: readonly Entry[]): Entry[] {
+    const gates = gatesStore.get(this.conv);
+    if (!gates) return [];
+    const out: Entry[] = [];
+    for (const p of gates.permissions) {
+      if (p.turnId !== turnId) continue;
+      if (entries.some((e) => e.t === 'gate' && e.permissionId === p.id)) continue;
+      let entry = this.gateEntries.get(p.id);
+      if (!entry) {
+        entry = { t: 'gate', permissionId: p.id, id: `gate:${p.id}`, turnId, at: p.askedAt, rev: 0 };
+        this.gateEntries.set(p.id, entry);
+      }
+      out.push(entry);
+    }
+    return out;
+  }
+
+  private turnItem(id: string, view: TurnView, now: Now | null, stalled: boolean): TurnItem {
+    const turn = view.turn!;
+    const promptEntry = entryStore.get(key(this.conv, id));
+    const prompt = promptEntry?.t === 'user' ? promptEntry : null;
+    const answerEntry = turn.answerEntryId ? entryStore.get(key(this.conv, turn.answerEntryId)) : undefined;
+    const answer = answerEntry?.t === 'say' ? answerEntry : null;
+    const entries = view.entryIds
+      .filter((x) => x !== id && x !== turn.answerEntryId)
+      .map((x) => entryStore.get(key(this.conv, x)))
+      .filter((e): e is Entry => e !== undefined);
+    entries.push(...this.unmarkedGates(id, entries));
+    // A finished turn that has steps but none loaded yet is folded with its answer only: they load when it unfolds.
+    const notLoaded = turn.status !== 'live' && turn.stepCount > 0 && entries.length === 0;
+    const steps = notLoaded ? null : entries;
+    const nowOfTurn = now && now.turnId === id ? now : null;
+    const wait = stalled ? 'machine' : null;
+
+    const have = this.turns.get(id);
+    if (
+      have &&
+      have.view.turn === turn &&
+      have.prompt === prompt &&
+      have.answer === answer &&
+      have.now === nowOfTurn &&
+      have.wait === wait &&
+      sameList(have.steps, steps)
+    ) {
+      return have.item;
+    }
+    const item: TurnItem = {
+      kind: 'turn',
+      key: id,
+      turn,
+      prompt,
+      steps,
+      answer,
+      now: nowOfTurn,
+      wait,
+      endNote: null,
+    };
+    this.turns.set(id, { view, prompt, answer, steps, now: nowOfTurn, wait, item });
+    return item;
+  }
+}
+
+/**
+ * The feed's items for a conversation; null until the page has anything of it (the feed then draws its skeleton).
+ * A lost connection changes only the `wait` of the live turn: the items are never dropped for it.
+ */
+export function useFeedItems(conv: ConvId, machine: MachineId): FeedItem[] | null {
+  const builder = useMemo(() => new ItemsBuilder(conv, machine), [conv, machine]);
+
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      const bump = () => {
+        builder.invalidate();
+        notify();
+      };
+      const own = (keys: ReadonlySet<string>) => {
+        for (const k of keys) if (k.startsWith(`${conv} `)) return true;
+        return false;
+      };
+      const offs = [
+        feedStore.subscribeKey(conv, bump),
+        nowStore.subscribeKey(conv, bump),
+        gatesStore.subscribeKey(conv, bump),
+        convMessagesStore.subscribeKey(conv, bump),
+        connectionStore.subscribeKey(machine, bump),
+        turnStore.subscribeAll((keys) => own(keys) && bump()),
+        entryStore.subscribeAll((keys) => own(keys) && bump()),
+        messagesStore.subscribeAll((ids) => {
+          const list = convMessagesStore.get(conv) ?? [];
+          for (const id of ids) if (list.includes(id)) return bump();
+        }),
+      ];
+      return () => offs.forEach((off) => off());
+    },
+    [builder, conv, machine],
+  );
+
+  const snapshot = useCallback(() => builder.snapshot(), [builder]);
+  return useSyncExternalStore(subscribe, snapshot, snapshot);
+}

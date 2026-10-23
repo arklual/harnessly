@@ -131,25 +131,29 @@ func readChunk(path string, from, to int64) []byte {
 	return buf[:n]
 }
 
-// aliveOnly drops shells and monitors whose output file the agent removed: their end never reached the transcript.
-func (r *Reader) aliveOnly(tasks []Task, transcript string) []Task {
+// OutputFile is where the agent writes a shell's or monitor's output: the path its result named, else the folder the
+// agent keeps task output in.
+func (r *Reader) OutputFile(transcript string, t Task) string {
+	if t.Output != nil {
+		return *t.Output
+	}
 	tmp := r.TempDir
 	if tmp == "" {
 		tmp = os.TempDir()
 	}
-	dir := filepath.Join(tmp, "claude-"+strconv.Itoa(r.UID), filepath.Base(filepath.Dir(transcript)),
-		strings.TrimSuffix(filepath.Base(transcript), ".jsonl"), "tasks")
+	return filepath.Join(tmp, "claude-"+strconv.Itoa(r.UID), filepath.Base(filepath.Dir(transcript)),
+		strings.TrimSuffix(filepath.Base(transcript), ".jsonl"), "tasks", t.ID+".output")
+}
+
+// aliveOnly drops shells and monitors whose output file the agent removed: their end never reached the transcript.
+func (r *Reader) aliveOnly(tasks []Task, transcript string) []Task {
 	out := []Task{}
 	for _, t := range tasks {
 		if t.Kind == Wakeup || t.Kind == Agent {
 			out = append(out, t)
 			continue
 		}
-		file := filepath.Join(dir, t.ID+".output")
-		if t.Output != nil {
-			file = *t.Output
-		}
-		if _, err := os.Stat(file); err == nil {
+		if _, err := os.Stat(r.OutputFile(transcript, t)); err == nil {
 			out = append(out, t)
 		}
 	}

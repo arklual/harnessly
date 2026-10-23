@@ -1,0 +1,17 @@
+{
+  "f": "ev",
+  "ch": "machine",
+  "seq": 501,
+  "e": {
+    "type": "machine_status",
+    "reach": "unreachable",
+    "runtime": null,
+    "agents": [
+      {"provider": "claude", "version": "2.3.1", "status": "ready", "canSwitchModel": true, "models": [
+          {"id": "sonnet", "label": "Sonnet", "hint": "Everyday work", "efforts": ["low", "medium", "high", "xhigh", "max"], "defaultEffort": "medium"},
+          {"id": "opus", "label": "Opus", "hint": "The strongest", "efforts": ["low", "medium", "high", "xhigh", "max"], "defaultEffort": null}
+        ]},
+      {"provider": "codex", "version": null, "status": "missing", "canSwitchModel": false, "models": []}
+    ]
+  }
+}

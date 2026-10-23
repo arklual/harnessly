@@ -1,0 +1,270 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import { join } from 'node:path';
+
+import { expect, type Page, test } from '@playwright/test';
+
+import { freePort, type Runtime, startRuntime } from './runtime';
+
+// The new interface (app/next over /api/v2) as one person's session on a machine of its own: the installation offers
+// it (the next-ui feature), the person switches to it, starts a chat with the fake Claude from the home screen, talks
+// to it, opens the agent's terminal, then the right pane with its tools — an own shell and the browser — and the
+// machine dialogs, and goes back to the current interface. The steps share one page and run in order.
+//
+// The new interface has no test ids: it is found by the design's class names and the agent's own words.
+
+const PASSWORD = 'correct horse';
+const reply = (text: string) => `Fake agent reply: ${text}`;
+
+test.describe.configure({ mode: 'serial' });
+
+let rt: Runtime;
+let page: Page;
+/** A dev server of the machine for the pane's browser: one page with words to find. */
+let site: Server;
+let sitePort: number;
+
+test.beforeAll(async ({ browser }) => {
+  rt = await startRuntime({ env: { RUNTIME_WEB_FEATURES: 'chats,next-ui,design' } });
+  sitePort = await freePort();
+  site = createServer((_, res) => {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.end('<!doctype html><title>dev</title><h1>pane preview works</h1>');
+  });
+  await new Promise<void>((ok) => site.listen(sitePort, '127.0.0.1', ok));
+  page = await browser.newPage();
+});
+
+test.afterAll(async () => {
+  await page?.close();
+  await new Promise((ok) => site?.close(ok));
+  await rt?.stop();
+});
+
+const feed = () => page.locator('.hx-feed');
+
+test('1. the person switches to the new interface and lands on its home screen', async () => {
+  await page.goto(`${rt.url}/`);
+  const setup = page.getByTestId('setup-form');
+  await setup.locator('input[name=password]').fill(PASSWORD);
+  await setup.locator('input[name=confirm]').fill(PASSWORD);
+  await setup.locator('button[type=submit]').click();
+  await expect(page.locator('main')).toBeVisible();
+
+  const res = await page.request.patch(`${rt.url}/api/config`, { data: { uiVersion: 'next' } });
+  expect(res.ok()).toBe(true);
+  await page.reload();
+
+  await expect(page.locator('.hx-app')).toBeVisible();
+  await expect(page.locator('.hx-hello')).toBeVisible();
+  await expect(page.locator('.hx-composer__input')).toBeVisible();
+  await expect(page.locator('.hx-sidebar')).toBeVisible();
+});
+
+test('2. a first message on the home screen starts a chat the agent answers', async () => {
+  await page.locator('.hx-composer__input').fill('hello agent');
+  await page.locator('.hx-composer__input').press('Enter');
+
+  await expect(page).toHaveURL(/\/c\/[^/]+$/);
+  await expect(feed().getByText('hello agent', { exact: true })).toBeVisible();
+  await expect(feed().getByText(reply('hello agent'))).toBeVisible({ timeout: 60_000 });
+  // The sidebar lists it under its first message.
+  await expect(page.locator('.hx-sidebar').getByText('hello agent')).toBeVisible();
+});
+
+test('3. the composer of the chat sends the next message', async () => {
+  const input = page.locator('.hx-stage .hx-composer__input');
+  await input.fill('second message');
+  await input.press('Enter');
+  await expect(feed().getByText('second message', { exact: true })).toBeVisible();
+  await expect(feed().getByText(reply('second message'))).toBeVisible({ timeout: 60_000 });
+});
+
+test("4. the header opens the agent's terminal, which shows the agent's pane", async () => {
+  await page.locator('.hx-header__term').click();
+  const term = page.locator('.hx-term');
+  await expect(term).toHaveAttribute('data-open', 'true');
+  await expect(term.locator('.xterm-rows')).toContainText(reply('second message'), { timeout: 30_000 });
+  await page.locator('.hx-term__btn').click();
+  await expect(term).toHaveAttribute('data-open', 'false');
+});
+
+test('5. the right pane opens the tools and an own shell that runs commands on the machine', async () => {
+  await page.locator('.hx-header__tools').click();
+  const pane = page.locator('.hx-pane');
+  await expect(pane).toBeVisible();
+  await expect(page.locator('.hx-stage')).toHaveAttribute('data-pane', 'true');
+  const tiles = pane.locator('.hx-tl__tile');
+  // The side chat, the plan, the chat's folder, the agent's terminal, an own shell, the browser.
+  await expect(tiles).toHaveCount(6);
+
+  await tiles.filter({ has: page.locator('[data-i="terminal"]') }).click();
+  const shell = pane.locator('.hx-sh .xterm-rows');
+  await expect(shell).toContainText('$', { timeout: 30_000 });
+  await pane.locator('.hx-sh .xterm-helper-textarea').focus();
+  await page.keyboard.type('echo pane-$((6*7))\n');
+  await expect(shell).toContainText('pane-42');
+});
+
+test('6. a browser tab of the pane lists the servers and opens an address in a preview slot', async () => {
+  const pane = page.locator('.hx-pane');
+  await pane.locator('.hx-tabs__add').click();
+  await pane
+    .locator('.hx-tl__tile')
+    .filter({ has: page.locator('[data-i="globe"]') })
+    .click();
+  await expect(pane.locator('.hx-tbrowser')).toBeVisible();
+  await expect(pane.locator('.hx-tv__label')).toBeVisible();
+
+  // A dev server of the machine opens in the slot: its own page is in the frame.
+  await pane.locator('.hx-tbrowser__url').fill(String(sitePort));
+  await pane.locator('.hx-tbrowser__url').press('Enter');
+  await expect(pane.locator('.hx-tab[aria-selected="true"]')).toContainText(`localhost:${sitePort}`);
+  await expect(pane.frameLocator('.hx-tbrowser__frame').getByRole('heading')).toHaveText(
+    'pane preview works',
+  );
+});
+
+test('7. closing the shell tab ends the shell on the machine; Esc closes the pane', async () => {
+  const pane = page.locator('.hx-pane');
+  await pane
+    .locator('.hx-tab')
+    .filter({ has: page.locator('[data-i="terminal"]') })
+    .click();
+  await pane.locator('.hx-tab[aria-selected="true"] .hx-tab__x').click();
+  await expect(pane.locator('.hx-tab')).toHaveCount(1);
+
+  const conv = new URL(page.url()).pathname.split('/').pop() ?? '';
+  const list = await page.request.get(`${rt.url}/api/v2/conversations/${conv}/terminals`);
+  expect(await list.json()).toEqual([]);
+
+  await page.locator('.hx-header').click();
+  await page.keyboard.press('Escape');
+  await expect(pane).toHaveCount(0);
+  await expect(page.locator('.hx-stage')).not.toHaveAttribute('data-pane', 'true');
+});
+
+test("7b. the pane's plan shows no steps of a fake agent; its files open the chat's folder and a file in it", async () => {
+  await page.locator('.hx-header__tools').click();
+  const pane = page.locator('.hx-pane');
+  // The pane comes back with its last tab (the browser): the tools are behind «+».
+  await pane.locator('.hx-tabs__add').click();
+  await pane
+    .locator('.hx-tl__tile')
+    .filter({ has: page.locator('[data-i="list-checks"]') })
+    .click();
+  // A plan that failed has a retry link; the fake agent's plan is merely empty.
+  await expect(pane.locator('[data-tool="plan"] .hx-tv__empty')).toBeVisible({ timeout: 10_000 });
+  await expect(pane.locator('[data-tool="plan"] .hx-tv__link')).toHaveCount(0);
+
+  await pane.locator('.hx-tabs__add').click();
+  await pane
+    .locator('.hx-tl__tile')
+    .filter({ has: page.locator('[data-i="files"]') })
+    .click();
+  await expect(pane.locator('.hx-disk__crumbs')).toBeVisible();
+  const file = pane
+    .locator('.hx-tv__row')
+    .filter({ has: page.locator('[data-i="file-text"]') })
+    .first();
+  await expect(file).toBeVisible();
+  await file.click();
+  await expect(pane.locator('.hx-code__line').first()).toBeVisible();
+
+  await page.locator('.hx-header').click();
+  await page.keyboard.press('Escape');
+  await expect(pane).toHaveCount(0);
+});
+
+test('7c. the side chat opens over the window, docks into the pane and comes out of it; Esc closes it', async () => {
+  await page.locator('.hx-header__tools').click();
+  const pane = page.locator('.hx-pane');
+  await pane.locator('.hx-tabs__add').click();
+  await pane
+    .locator('.hx-tl__tile')
+    .filter({ has: page.locator('[data-i="message-square-text"]') })
+    .click();
+  const card = page.locator('.hx-sidechat');
+  await expect(card).toBeVisible();
+  await expect(card.locator('.hx-sidechat__input')).toBeFocused();
+
+  await card.getByRole('button', { name: 'To the right pane' }).click();
+  await expect(card).toHaveCount(0);
+  await expect(pane.locator('.hx-tab[aria-selected="true"]')).toContainText('Side chat');
+  await expect(pane.locator('.hx-sidedock')).toBeVisible();
+
+  await pane.getByRole('button', { name: 'Over the window' }).click();
+  await expect(card).toBeVisible();
+  await expect(pane.locator('.hx-sidedock')).toHaveCount(0);
+
+  await card.locator('.hx-sidechat__input').press('Escape');
+  await expect(card).toHaveCount(0);
+  // Esc went to the window: the pane under it stays.
+  await expect(pane).toBeVisible();
+  await page.locator('.hx-header').click();
+  await page.keyboard.press('Escape');
+  await expect(pane).toHaveCount(0);
+});
+
+test('8. the new project dialog lists folders of the machine', async () => {
+  await page.locator('.hx-nav__add').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText('project', { exact: false }).first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
+test('9. Designly opens from the sidebar with its library', async () => {
+  await page
+    .locator('.hx-nav__item')
+    .filter({ has: page.locator('[data-i="palette"]') })
+    .click();
+  await expect(page).toHaveURL(/\/designly$/);
+  await expect(page.locator('.hx-dl')).toBeVisible();
+});
+
+test('10. a new design opens with its chat; an edit picked on its page goes to the agent as a note', async () => {
+  // The library's template: one board (a `.dc.html` file of project/) with words to pick.
+  const template = join(rt.home, 'project', 'design-artifacts', '.template');
+  mkdirSync(join(template, 'project'), { recursive: true });
+  writeFileSync(
+    join(template, 'artifact.json'),
+    JSON.stringify({
+      v: 1,
+      title: 'template',
+      boards: [{ title: 'main', path: 'main.dc.html' }],
+    }),
+  );
+  writeFileSync(
+    join(template, 'project', 'main.dc.html'),
+    '<!doctype html><title>main</title><h1 id="hero">Coffee for everyone</h1><p>Menu</p>',
+  );
+
+  await page.locator('.hx-dl__input').fill('Coffee shop landing');
+  await page.locator('.hx-dl__composer .hx-round[data-variant="accent"]').click();
+  const card = page.locator('.hx-dl-card').first();
+  await expect(card).toBeVisible({ timeout: 20_000 });
+  await card.click();
+  await expect(page).toHaveURL(/\/designly\/[^/]+$/);
+
+  // The chat beside the site holds the design's conversation: the brief and the agent's answer.
+  await page.locator('.hx-site-modes__item[aria-label="Chat"]').click();
+  const log = page.locator('.hx-site__log');
+  await expect(log.locator('.hx-site-msg[data-who="agent"]').first()).toBeVisible({ timeout: 60_000 });
+
+  // «Edits»: a click on the page's block opens its note; the bar sends the notes as one message.
+  await page.locator('.hx-site-modes__item[aria-label="Edits"]').click();
+  await expect(page.locator('.hx-site')).toHaveAttribute('data-pick', 'true', { timeout: 20_000 });
+  await page.frameLocator('.hx-site__iframe').locator('#hero').click();
+  const note = page.locator('.hx-note');
+  await expect(note).toContainText('Coffee for everyone');
+  await note.locator('.hx-note__input').fill('Make it bigger');
+  await note.locator('.hx-note__input').press('Enter');
+  await expect(page.locator('.hx-notesbar')).toContainText('1 edit');
+  await page.locator('.hx-notesbar__send').click();
+
+  await page.locator('.hx-site-modes__item[aria-label="Chat"]').click();
+  const sent = log.locator('.hx-site-msg[data-who="user"] .hx-site-chip').last();
+  await expect(sent).toContainText('#1 h1 · «Coffee for everyone»', { timeout: 30_000 });
+});

@@ -1,0 +1,66 @@
+import { DAY, startOfDay } from '@/next/i18n/format';
+import type { ISidebarChat, ISidebarProject } from '@/next/features/sidebar/types';
+
+export const DAY_GROUP = { today: 'today', yesterday: 'yesterday', week: 'week', older: 'older' } as const;
+export type TDayGroup = (typeof DAY_GROUP)[keyof typeof DAY_GROUP];
+
+const DAY_GROUPS: readonly TDayGroup[] = [
+  DAY_GROUP.today,
+  DAY_GROUP.yesterday,
+  DAY_GROUP.week,
+  DAY_GROUP.older,
+];
+
+export const dayGroupOf = (at: number, now: number): TDayGroup => {
+  const today = startOfDay(now);
+  if (at >= today) return DAY_GROUP.today;
+  if (at >= today - DAY) return DAY_GROUP.yesterday;
+  if (at >= today - 6 * DAY) return DAY_GROUP.week;
+  return DAY_GROUP.older;
+};
+
+export interface IProjectGroup {
+  project: ISidebarProject;
+  chats: readonly ISidebarChat[];
+}
+
+export interface IDayGroup {
+  group: TDayGroup;
+  chats: readonly ISidebarChat[];
+}
+
+export interface ISidebarSections {
+  pinned: readonly ISidebarChat[];
+  projects: readonly IProjectGroup[];
+  days: readonly IDayGroup[];
+}
+
+const byActivity = (a: ISidebarChat, b: ISidebarChat) => b.lastActivityAt - a.lastActivityAt;
+
+/**
+ * Where each chat goes: a pinned one to «Закреплённые» only, one in a known project under it, the rest by day. Within
+ * a section the newest is first; empty day groups are left out, empty projects are kept (they can be filled).
+ */
+export const sectionsOf = (
+  chats: readonly ISidebarChat[],
+  projects: readonly ISidebarProject[],
+  now: number,
+): ISidebarSections => {
+  const known = new Set(projects.map((project) => project.id));
+  const sorted = [...chats].sort(byActivity);
+  const pinned = sorted.filter((chat) => chat.pinned);
+  const rest = sorted.filter((chat) => !chat.pinned);
+  const inProject = (chat: ISidebarChat) => chat.projectId !== null && known.has(chat.projectId);
+  const loose = rest.filter((chat) => !inProject(chat));
+  return {
+    pinned,
+    projects: projects.map((project) => ({
+      project,
+      chats: rest.filter((chat) => chat.projectId === project.id),
+    })),
+    days: DAY_GROUPS.map((group) => ({
+      group,
+      chats: loose.filter((chat) => dayGroupOf(chat.lastActivityAt, now) === group),
+    })).filter((day) => day.chats.length > 0),
+  };
+};

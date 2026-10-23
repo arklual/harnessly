@@ -1,0 +1,63 @@
+// Designly over v2 (/api/v2/designly/*): the library lists the machine's Claude Design projects with their boards,
+// kinds and the conversations drawing them; a new project opens a conversation of an agent in its folder. The pictures
+// come from the runtime's library route; a board opens in a preview slot of its own origin.
+import { platformPath, runtimePath } from '@/next/core/net/machine';
+import { wordedPage } from '@/next/core/net/worded';
+import {
+  parseDesignlyRefusal,
+  parsePage,
+  type DesignArtifact,
+  type DesignlyCreate,
+  type DesignSystemInfo,
+  type MachineId,
+} from '@/next/protocol/v2';
+
+export type IDesign = DesignArtifact;
+export type IDesignSystem = DesignSystemInfo;
+
+export interface IDesignLibrary {
+  /** Loopback port of the library server on the machine. */
+  port: number;
+  /** The library's folder: a project's conversations work in `<root>/<id>`. */
+  root: string;
+  designs: IDesign[];
+}
+
+const page = <T>(
+  m: MachineId,
+  path: `/${string}`,
+  read: (v: unknown) => T,
+  init: { method?: 'GET' | 'POST'; body?: unknown; signal?: AbortSignal } = {},
+) => wordedPage(m, path, read, parseDesignlyRefusal, init);
+
+export const fetchLibrary = async (m: MachineId, signal?: AbortSignal): Promise<IDesignLibrary> => {
+  const library = await page(m, '/designly/library', parsePage.designlyLibrary, { signal });
+  return { port: library.port, root: library.root, designs: library.artifacts };
+};
+
+/** A new project from the brief: the runtime copies the template and opens a conversation of an agent in it. */
+export const createDesign = (m: MachineId, body: DesignlyCreate) =>
+  page(m, '/designly/create', parsePage.designlyCreate, { method: 'POST', body });
+
+/** The design systems a new project can take. */
+export const fetchSystems = (m: MachineId, signal?: AbortSignal) =>
+  page(m, '/designly/systems', parsePage.designlySystems, { signal });
+
+export const pinDesign = (m: MachineId, id: string, pinned: boolean) =>
+  page(m, '/designly/pin', parsePage.designlyPin, { method: 'POST', body: { id, pinned } });
+
+/** The picture of a board for a card; `version` is the cache key (the project's last change). */
+export const thumbPath = (m: MachineId, id: string, board: string, version: number) =>
+  runtimePath(
+    platformPath(`/design/library/thumb?artifact=${encodeURIComponent(id)}&board=${encodeURIComponent(board)}&v=${version}`),
+    m,
+  );
+
+const encodeSegments = (pathname: string) => pathname.split('/').map(encodeURIComponent).join('/');
+
+/** Where a board lives on the library server. */
+export const boardHref = (id: string, board: string): string => {
+  const at = board.indexOf('?');
+  const pathname = at < 0 ? board : board.slice(0, at);
+  return `/a/${id}/p/${encodeSegments(pathname)}${at < 0 ? '' : board.slice(at)}`;
+};

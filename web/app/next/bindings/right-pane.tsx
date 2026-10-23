@@ -1,0 +1,658 @@
+// The open chat's right pane over the machine: the header's button, the tabs and what each shows. A tab is the
+// launcher, the side chat (questions about this chat, the agent is not disturbed), an own terminal of the chat (a shell
+// the machine keeps until the tab closes it) or a browser tab with its own history. Only tools the machine really has are offered; the rest of the design's list waits for its API.
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import PaneDrawer from '@/next/features/shell/pane-drawer';
+import ToolPane, { type IPaneTab } from '@/next/features/pane/tool-pane';
+import ToolsLauncher, { type ITool, type IToolGroup } from '@/next/features/pane/tools-launcher';
+import ShellView from '@/next/features/pane/shell-view';
+import BrowserView from '@/next/features/pane/browser-view';
+import SideChat from '@/next/features/pane/side-chat';
+import { SideFloat } from '@/next/features/pane/side-float';
+import PlanView from '@/next/features/pane/plan-view';
+import FilesView from '@/next/features/pane/files-view';
+import { listFolder, readFile } from '@/next/features/pane/chat-files-api';
+import { useSideChat } from '@/next/bindings/side-chat';
+import Icon from '@/next/ui/icon';
+import type { IAddress } from '@/next/features/pane/address';
+import { CLIENT_ID } from '@/next/bindings/agent-terminal';
+import { pageText } from '@/next/bindings/outcome';
+import { closeTerminal, loadTasks, loadTerminals, openTerminal } from '@/next/commands/pages';
+import { machineApi } from '@/next/core/net/machine';
+import { fetchPorts, openPreview, type IListeningPort } from '@/next/core/net/preview';
+import { hasFeature, useMachines } from '@/next/stores/machines';
+import type { Conversation, DirListing, FileContent, Task } from '@/next/protocol/v2';
+import { toast } from '@/next/ui/toast';
+import { t } from '@/next/i18n';
+
+/** Browser tabs take these slots: ports one, sites another (the runtime keeps 1–6 for ports, 7–8 for sites). */
+const PORT_SLOT = 3;
+const SITE_SLOT = 7;
+
+type TTab =
+  | { id: string; kind: 'tools' }
+  | { id: string; kind: 'side' }
+  | { id: string; kind: 'plan' }
+  | { id: string; kind: 'files'; path: string; file: boolean }
+  | { id: string; kind: 'shell'; terminal: string }
+  | { id: string; kind: 'browser'; hist: IAddress[]; hi: number };
+
+/** The side chat's window: its exit, and the pause between the tab going and the window coming. */
+const FLOAT_OUT_MS = 200;
+const FLOAT_SWAP_MS = 120;
+
+let tabSeq = 0;
+const nextId = () => `p${++tabSeq}`;
+
+const tabInfo = (tab: TTab, machine: string, chat: string): IPaneTab & { sub: string } => {
+  if (tab.kind === 'tools') return { id: tab.id, icon: 'layout-grid', name: t('next.pane.tools'), sub: '' };
+  if (tab.kind === 'side')
+    return {
+      id: tab.id,
+      icon: 'message-square-text',
+      name: t('next.pane.side'),
+      sub: t('next.pane.sideAbout', { title: chat }),
+    };
+  if (tab.kind === 'plan')
+    return { id: tab.id, icon: 'list-checks', name: t('next.pane.plan'), sub: t('next.pane.planHint') };
+  if (tab.kind === 'files')
+    return {
+      id: tab.id,
+      icon: 'files',
+      name: t('next.pane.files'),
+      sub: tab.path || t('next.pane.filesRoot'),
+    };
+  if (tab.kind === 'shell') return { id: tab.id, icon: 'terminal', name: t('next.pane.shell'), sub: machine };
+  const at = tab.hist[tab.hi];
+  return {
+    id: tab.id,
+    icon: 'globe',
+    name: at ? at.text.split('/')[0] : t('next.pane.newTab'),
+    sub: at ? at.text : t('next.pane.browser'),
+  };
+};
+
+interface IBrowserTabProps {
+  conv: Conversation;
+  tab: Extract<TTab, { kind: 'browser' }>;
+  onChange: (tab: Extract<TTab, { kind: 'browser' }>) => void;
+  onNewTab: () => void;
+}
+
+/** One browser tab: the page in its slot, asked for again on every address and reload. */
+const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
+  const [reloadKey, setReloadKey] = useState(0);
+  const [slot, setSlot] = useState<{ key: string; src: string | null; error: string | null } | null>(null);
+  const [ports, setPorts] = useState<IListeningPort[] | null>(null);
+  const [portsError, setPortsError] = useState<string | null>(null);
+  const at = tab.hist[tab.hi] ?? null;
+  const key = at ? `${at.text}|${reloadKey}` : '';
+
+  useEffect(() => {
+    if (!at) return;
+    let live = true;
+    const slotNo = at.target.kind === 'port' ? PORT_SLOT : SITE_SLOT;
+    const asked = `${at.text}|${reloadKey}`;
+    openPreview(conv.machineId, at.target, slotNo, at.path).then(
+      (opened) => live && setSlot({ key: asked, src: opened.enterUrl, error: null }),
+      (failure: Error) => live && setSlot({ key: asked, src: null, error: failure.message }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [conv.machineId, at, reloadKey]);
+
+  const empty = at === null;
+  useEffect(() => {
+    if (!empty) return;
+    const abort = new AbortController();
+    fetchPorts(conv.machineId, [conv.cwd], abort.signal).then(
+      (list) => {
+        const shown = list.filter((p) => p.responding && p.kind !== 'api');
+        setPorts([...shown.filter((p) => p.group === 'chat'), ...shown.filter((p) => p.group !== 'chat')]);
+      },
+      (failure: Error) => {
+        if (!abort.signal.aborted) setPortsError(failure.message);
+      },
+    );
+    return () => abort.abort();
+  }, [conv.machineId, conv.cwd, empty]);
+
+  return (
+    <BrowserView
+      address={at?.text ?? ''}
+      canBack={tab.hi > 0}
+      canForward={tab.hi < tab.hist.length - 1}
+      src={slot?.key === key ? slot.src : null}
+      error={slot?.key === key ? slot.error : null}
+      ports={ports}
+      portsError={portsError}
+      reloadKey={reloadKey}
+      onGo={(next) => onChange({ ...tab, hist: [...tab.hist.slice(0, tab.hi + 1), next], hi: tab.hi + 1 })}
+      onHistory={(step) =>
+        onChange({ ...tab, hi: Math.max(0, Math.min(tab.hist.length - 1, tab.hi + step)) })
+      }
+      onReload={() => setReloadKey((n) => n + 1)}
+      onNewTab={onNewTab}
+    />
+  );
+};
+
+/** How long the plan waits after the agent's state moved before it asks again (there is no event for the plan). */
+const PLAN_DEBOUNCE_MS = 1000;
+
+/** The plan, asked again as the agent works: on every change of its state, a second after it. */
+const PlanTab = ({ conv }: { conv: Conversation }) => {
+  const [tasks, setTasks] = useState<Task[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const moved = `${conv.state.k}|${conv.state.since}|${conv.lastActivityAt}|${attempt}`;
+  useEffect(() => {
+    let live = true;
+    const timer = window.setTimeout(() => {
+      void loadTasks(conv.machineId, conv.id).then((res) => {
+        if (!live) return;
+        if ('ok' in res) {
+          setTasks(res.value);
+          setError(null);
+        } else setError(pageText(res));
+      });
+    }, PLAN_DEBOUNCE_MS);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [conv.machineId, conv.id, moved]);
+  return (
+    <PlanView
+      tasks={tasks}
+      error={error}
+      onRetry={() => {
+        setError(null);
+        setAttempt((n) => n + 1);
+      }}
+    />
+  );
+};
+
+/** The chat's folder: the place on screen is the tab's, so the crumbs survive a switch of tabs. */
+const FilesTab = ({
+  conv,
+  tab,
+  onChange,
+}: {
+  conv: Conversation;
+  tab: Extract<TTab, { kind: 'files' }>;
+  onChange: (tab: Extract<TTab, { kind: 'files' }>) => void;
+}) => {
+  const [shown, setShown] = useState<{
+    key: string;
+    listing: DirListing | null;
+    file: FileContent | null;
+    error: string | null;
+  } | null>(null);
+  const key = `${tab.file ? 'f' : 'd'}:${tab.path}`;
+  useEffect(() => {
+    const abort = new AbortController();
+    const asked = `${tab.file ? 'f' : 'd'}:${tab.path}`;
+    const done = (next: { listing: DirListing | null; file: FileContent | null; error: string | null }) => {
+      if (!abort.signal.aborted) setShown({ key: asked, ...next });
+    };
+    const fail = (failure: Error) => done({ listing: null, file: null, error: failure.message });
+    if (tab.file)
+      readFile(conv.machineId, conv.id, tab.path, abort.signal).then(
+        (file) => done({ listing: null, file, error: null }),
+        fail,
+      );
+    else
+      listFolder(conv.machineId, conv.id, tab.path, abort.signal).then(
+        (listing) => done({ listing, file: null, error: null }),
+        fail,
+      );
+    return () => abort.abort();
+  }, [conv.machineId, conv.id, tab.path, tab.file]);
+  const now = shown?.key === key ? shown : null;
+  return (
+    <FilesView
+      root={conv.cwd}
+      path={tab.path}
+      listing={now?.listing ?? null}
+      file={now?.file ?? null}
+      error={now?.error ?? null}
+      onOpen={(path, kind) => onChange({ ...tab, path, file: kind === 'file' })}
+    />
+  );
+};
+
+interface IPaneBodyProps {
+  conv: Conversation;
+  machineName: string;
+  tabs: TTab[];
+  setTabs: (change: (list: TTab[]) => TTab[]) => void;
+  active: string;
+  setActive: (id: string) => void;
+  maxed: boolean;
+  onToggleMax: () => void;
+  onClose: () => void;
+  revealAgentTerminal: (() => void) | null;
+  side: ReturnType<typeof useSideChat>;
+  /** The side chat opens over the window until it is docked; docked, it is a tab here. */
+  sideDocked: boolean;
+  onFloatSide: () => void;
+}
+
+const PaneBody = (props: IPaneBodyProps) => {
+  const { conv, machineName, tabs, setTabs, active, setActive } = props;
+  const [opening, setOpening] = useState(false);
+  const shells = hasFeature(conv.machineId, 'terminal');
+  const tab = tabs.find((x) => x.id === active) ?? tabs[0];
+
+  const groups: IToolGroup[] = [
+    { id: 'chat', label: t('next.pane.chatGroup') },
+    { id: 'vm', label: t('next.pane.machineGroup', { name: machineName }) },
+  ];
+  const tools: ITool[] = [
+    // The side chat forks the conversation's Claude session: Codex has none to fork.
+    ...(conv.provider === 'claude'
+      ? [
+          {
+            id: 'side',
+            group: 'chat',
+            icon: 'message-square-text',
+            name: t('next.pane.side'),
+            hint: t('next.pane.sideHint'),
+            kbd: '⌥⌘S',
+          },
+        ]
+      : []),
+    {
+      id: 'plan',
+      group: 'chat',
+      icon: 'list-checks',
+      name: t('next.pane.plan'),
+      hint: t('next.pane.planHint'),
+    },
+    { id: 'files', group: 'chat', icon: 'files', name: t('next.pane.files'), hint: t('next.pane.filesHint') },
+    ...(props.revealAgentTerminal
+      ? [
+          {
+            id: 'terminal',
+            group: 'vm',
+            icon: 'square-terminal',
+            name: t('next.pane.agentTerminal'),
+            hint: t('next.pane.agentTerminalHint'),
+            kbd: '⌃`',
+          },
+        ]
+      : []),
+    ...(shells
+      ? [
+          {
+            id: 'shell',
+            group: 'vm',
+            icon: 'terminal',
+            name: t('next.pane.shell'),
+            hint: t('next.pane.shellHint', { name: machineName }),
+          },
+        ]
+      : []),
+    {
+      id: 'browser',
+      group: 'vm',
+      icon: 'globe',
+      name: t('next.pane.browser'),
+      hint: t('next.pane.browserHint'),
+    },
+  ];
+
+  /** The launcher becomes what was picked in it, as a browser's new tab does. */
+  const replace = (from: string, next: TTab) => {
+    setTabs((list) => list.map((x) => (x.id === from ? next : x)));
+    setActive(next.id);
+  };
+
+  const openTool = (id: string) => {
+    if (!tab) return;
+    if (id === 'terminal') {
+      props.revealAgentTerminal?.();
+      return;
+    }
+    if (id === 'side' && !props.sideDocked) {
+      props.onFloatSide();
+      return;
+    }
+    if (id === 'side' || id === 'plan' || id === 'files') {
+      const have = tabs.find((x) => x.kind === id);
+      if (have) {
+        setTabs((list) => list.filter((x) => x.id !== tab.id));
+        setActive(have.id);
+        return;
+      }
+      replace(
+        tab.id,
+        id === 'files' ? { id: nextId(), kind: 'files', path: '', file: false } : { id: nextId(), kind: id },
+      );
+      return;
+    }
+    if (id === 'browser') {
+      replace(tab.id, { id: nextId(), kind: 'browser', hist: [], hi: -1 });
+      return;
+    }
+    if (id !== 'shell' || opening) return;
+    setOpening(true);
+    const from = tab.id;
+    void openTerminal(conv.machineId, conv.id).then((res) => {
+      setOpening(false);
+      if ('ok' in res) {
+        replace(from, { id: nextId(), kind: 'shell', terminal: res.value.id });
+        return;
+      }
+      const limit = res.r === 'refused' && res.code === 'conflict';
+      toast(limit ? t('next.pane.shellLimit') : t('next.pane.shellFailed'), {
+        tone: 'error',
+        description: limit ? undefined : pageText(res),
+      });
+    });
+  };
+
+  const removeTab = (id: string) => {
+    const at = tabs.findIndex((x) => x.id === id);
+    const rest = tabs.filter((x) => x.id !== id);
+    if (rest.length === 0) {
+      props.onClose();
+      return;
+    }
+    setTabs(() => rest);
+    if (id === tab?.id) setActive(rest[Math.max(0, at - 1)].id);
+  };
+
+  const closeTab = (id: string) => {
+    const closing = tabs.find((x) => x.id === id);
+    if (closing?.kind !== 'shell') {
+      removeTab(id);
+      return;
+    }
+    // The shell ends on the machine first: a tab that went while its shell stayed would leave it running unseen.
+    void closeTerminal(conv.machineId, conv.id, closing.terminal).then((res) => {
+      if ('ok' in res || res.r === 'refused') {
+        removeTab(id);
+        return;
+      }
+      toast(t('next.pane.shellCloseFailed'), { tone: 'error', description: pageText(res) });
+    });
+  };
+
+  const addLauncher = () => {
+    const have = tabs.find((x) => x.kind === 'tools');
+    if (have) {
+      setActive(have.id);
+      return;
+    }
+    const added: TTab = { id: nextId(), kind: 'tools' };
+    setTabs((list) => [...list, added]);
+    setActive(added.id);
+  };
+
+  const info = tab ? tabInfo(tab, machineName, conv.title) : null;
+  const { side } = props;
+  return (
+    <ToolPane
+      tabs={tabs.map((x) => tabInfo(x, machineName, conv.title))}
+      tab={tab?.id ?? ''}
+      launcher={tab?.kind === 'tools'}
+      title={info?.name ?? ''}
+      sub={info?.sub ?? ''}
+      maxed={props.maxed}
+      onPick={setActive}
+      onCloseTab={closeTab}
+      onAdd={addLauncher}
+      onToggleMax={props.onToggleMax}
+      onClose={props.onClose}
+      actions={
+        tab?.kind === 'side' && (
+          <>
+            {side.messages.length > 0 && (
+              <button
+                type="button"
+                className="hx-head-btn hx-tipped"
+                aria-label={t('next.side.clear')}
+                onClick={side.clear}
+              >
+                <Icon name="eraser" size="sm" />
+                <span className="hx-tip" data-pos="below" data-align="end">
+                  {t('next.side.clear')}
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="hx-head-btn hx-tipped"
+              aria-label={t('next.side.float')}
+              onClick={props.onFloatSide}
+            >
+              <Icon name="picture-in-picture-2" size="sm" />
+              <span className="hx-tip" data-pos="below" data-align="end">
+                {t('next.side.floatHint')}
+              </span>
+            </button>
+          </>
+        )
+      }
+    >
+      {tab?.kind === 'tools' && (
+        <ToolsLauncher
+          tools={tools}
+          groups={groups}
+          onOpen={openTool}
+          onAddress={(address) => replace(tab.id, { id: nextId(), kind: 'browser', hist: [address], hi: 0 })}
+        />
+      )}
+      {tab?.kind === 'side' && (
+        <SideChat
+          messages={side.messages}
+          busy={side.busy}
+          onAsk={(q) => side.ask(q)}
+          onStop={side.stop}
+          onRetry={side.retry}
+        />
+      )}
+      {tab?.kind === 'plan' && <PlanTab key={tab.id} conv={conv} />}
+      {tab?.kind === 'files' && (
+        <FilesTab
+          key={tab.id}
+          conv={conv}
+          tab={tab}
+          onChange={(next) => setTabs((list) => list.map((x) => (x.id === next.id ? next : x)))}
+        />
+      )}
+      {tab?.kind === 'shell' && (
+        <ShellView
+          key={tab.id}
+          url={machineApi(conv.machineId).ws(
+            `/terminal?conversation=${encodeURIComponent(conv.id)}&terminal=${encodeURIComponent(tab.terminal)}&clientId=${CLIENT_ID}`,
+          )}
+        />
+      )}
+      {tab?.kind === 'browser' && (
+        <BrowserTab
+          key={tab.id}
+          conv={conv}
+          tab={tab}
+          onChange={(next) => setTabs((list) => list.map((x) => (x.id === next.id ? next : x)))}
+          onNewTab={() => {
+            const added: TTab = { id: nextId(), kind: 'browser', hist: [], hi: -1 };
+            setTabs((list) => [...list, added]);
+            setActive(added.id);
+          }}
+        />
+      )}
+    </ToolPane>
+  );
+};
+
+/**
+ * The pane of the open chat. Its tabs belong to the chat: another chat opens with its own, and the shells the
+ * machine still keeps for a chat come back as tabs when its pane opens.
+ */
+export const useRightPane = (
+  conv: Conversation | null,
+  machineName: string,
+  revealAgentTerminal: (() => void) | null,
+) => {
+  useMachines();
+  const side = useSideChat(conv?.machineId ?? null, conv?.id ?? null);
+  const [open, setOpen] = useState(false);
+  const [maxed, setMaxed] = useState(false);
+  const [state, setState] = useState<{ conv: string | null; tabs: TTab[]; active: string }>({
+    conv: null,
+    tabs: [],
+    active: '',
+  });
+  // The side chat over the window: open, leaving (its exit plays), or not there; docked, it is a tab of the pane.
+  const [float, setFloat] = useState<'open' | 'closing' | null>(null);
+  const [docked, setDocked] = useState(false);
+  const floatTimer = useRef(0);
+  const restored = useRef<string | null>(null);
+  const convId = conv?.id ?? null;
+  // Another chat: its pane starts closed and empty.
+  if (state.conv !== convId) {
+    setState({ conv: convId, tabs: [], active: '' });
+    setOpen(false);
+    setFloat(null);
+  }
+  useEffect(() => () => window.clearTimeout(floatTimer.current), []);
+
+  const leaveFloat = () => {
+    setFloat('closing');
+    window.clearTimeout(floatTimer.current);
+    floatTimer.current = window.setTimeout(() => setFloat(null), FLOAT_OUT_MS);
+  };
+  const openFloat = () => {
+    window.clearTimeout(floatTimer.current);
+    setFloat('open');
+  };
+
+  const setTabs = (change: (list: TTab[]) => TTab[]) => setState((s) => ({ ...s, tabs: change(s.tabs) }));
+  const setActive = (id: string) => setState((s) => ({ ...s, active: id }));
+
+  const show = () => {
+    setOpen(true);
+    if (state.tabs.length === 0) {
+      const first: TTab = { id: nextId(), kind: 'tools' };
+      setState((s) => ({ ...s, tabs: [first], active: first.id }));
+    }
+  };
+
+  useEffect(() => {
+    if (!open || !conv || restored.current === conv.id || !hasFeature(conv.machineId, 'terminal')) return;
+    restored.current = conv.id;
+    const forConv = conv.id;
+    void loadTerminals(conv.machineId, conv.id).then((res) => {
+      if (!('ok' in res) || res.value.length === 0) return;
+      setState((s) => {
+        if (s.conv !== forConv) return s;
+        const known = new Set(s.tabs.flatMap((x) => (x.kind === 'shell' ? [x.terminal] : [])));
+        const back: TTab[] = res.value
+          .filter((x) => !known.has(x.id))
+          .map((x) => ({ id: nextId(), kind: 'shell', terminal: x.id }));
+        return { ...s, tabs: [...back, ...s.tabs] };
+      });
+    });
+  }, [open, conv]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if ((event.target as Element | null)?.closest?.('.xterm')) return;
+      setOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
+
+  /** Docked: the window goes and the pane opens on the side chat's tab. */
+  const dockSide = () => {
+    setDocked(true);
+    leaveFloat();
+    setOpen(true);
+    setState((s) => {
+      const have = s.tabs.find((x) => x.kind === 'side');
+      if (have) return { ...s, active: have.id };
+      const added: TTab = { id: nextId(), kind: 'side' };
+      return { ...s, tabs: [...s.tabs, added], active: added.id };
+    });
+  };
+  /** Undocked: the tab goes (and the pane with it when it was the last) and the window opens. */
+  const floatSide = () => {
+    setDocked(false);
+    const at = state.tabs.findIndex((x) => x.kind === 'side');
+    if (at >= 0) {
+      const rest = state.tabs.filter((_, i) => i !== at);
+      const active = state.tabs[at].id === state.active ? (rest[Math.max(0, at - 1)]?.id ?? '') : state.active;
+      setState((s) => ({ ...s, tabs: rest, active }));
+      if (rest.length === 0) setOpen(false);
+    }
+    window.clearTimeout(floatTimer.current);
+    floatTimer.current = window.setTimeout(openFloat, FLOAT_SWAP_MS);
+  };
+
+  // ⌥⌘S: the side chat where it lives, docked or over the window; again, the window goes.
+  const onSideKey = useEffectEvent(() => {
+    if (docked) dockSide();
+    else if (float === 'open') {
+      side.stop();
+      leaveFloat();
+    } else openFloat();
+  });
+  const sideKeyOn = conv?.provider === 'claude';
+  useEffect(() => {
+    if (!sideKeyOn) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.altKey && (event.metaKey || event.ctrlKey) && event.code === 'KeyS')) return;
+      event.preventDefault();
+      onSideKey();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [sideKeyOn]);
+
+  const header = conv ? { open, onToggle: () => (open ? setOpen(false) : show()) } : null;
+  const drawer = conv && (
+    <PaneDrawer open={open} onClose={() => setOpen(false)} wide={maxed}>
+      <PaneBody
+        conv={conv}
+        machineName={machineName}
+        tabs={state.tabs}
+        setTabs={setTabs}
+        active={state.active}
+        setActive={setActive}
+        maxed={maxed}
+        onToggleMax={() => setMaxed((m) => !m)}
+        onClose={() => setOpen(false)}
+        revealAgentTerminal={revealAgentTerminal}
+        side={side}
+        sideDocked={docked}
+        onFloatSide={floatSide}
+      />
+    </PaneDrawer>
+  );
+  const sideFloat = conv && float && (
+    <SideFloat
+      about={conv.title}
+      closing={float === 'closing'}
+      messages={side.messages}
+      busy={side.busy}
+      onAsk={(q) => side.ask(q)}
+      onStop={side.stop}
+      onRetry={side.retry}
+      onClear={side.clear}
+      onDock={dockSide}
+      onClose={() => {
+        side.stop();
+        leaveFloat();
+      }}
+    />
+  );
+  return { header, drawer, open, sideFloat };
+};

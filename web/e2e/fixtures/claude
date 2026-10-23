@@ -29,7 +29,8 @@ hook() {
   cmd=$(sed -n 's/^ *"command": "\(.*\)",\{0,1\}$/\1/p' "$settings" | sed 's/\\"/"/g' | grep -- "$1\$" | head -1)
   [ -n "$cmd" ] && eval "$cmd" > /dev/null 2>&1
 }
-json() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+# A JSON string body: backslashes, quotes, tabs and the newlines of a long first message escaped.
+json() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g; s/\t/\\t/g' | awk 'NR > 1 { printf "\\n" } { printf "%s", $0 }'; }
 now() { date -u +%Y-%m-%dT%H:%M:%S.000Z; }
 turn() {
   text=$(json "$1"); n=$RANDOM
@@ -59,11 +60,34 @@ turn() {
   sleep 0.3
   echo "{\"session_id\":\"$sid\"}" | hook stop
 }
+# A terminal like Claude Code's: an input box under a rule, what is typed shows in it (the tty does not echo), Enter
+# submits it and the box is busy for the turn. A pasted text (bracketed paste) keeps its line breaks, as the real one does.
+rule=$(printf '─%.0s' $(seq 1 80)); buf=""; shown=""; pasting=0; busy=0
+draw() {
+  printf '\033[H\033[2J'
+  printf '  Claude Code v2.1.99\n  fake claude ready %s\n\n' "$sid"
+  [ -n "$shown" ] && printf '%s\n' "$shown"
+  [ $busy = 1 ] && printf '\n✻ Working… (esc to interrupt)\n'
+  printf '\n%s\n❯ %s\n%s\n  ? for shortcuts\n' "$rule" "$buf" "$rule"
+}
+stty -echo 2>/dev/null
 sleep 0.5
 echo "{\"session_id\":\"$sid\"}" | hook session-start
-echo "fake claude ready $sid"
-[ -n "$prompt" ] && turn "$prompt"
-while IFS= read -r line; do
-  line=$(printf '%s' "$line" | sed 's/\x1b\[20[01]~//g' | tr -d '\r')
-  [ -n "$line" ] && turn "$line"
+draw
+run() { busy=1; shown=""; draw; turn "$1"; busy=0; shown="● Fake agent reply: $1"; draw; }
+[ -n "$prompt" ] && run "$prompt"
+while IFS= read -rsn1 ch; do
+  # Ctrl+D ends the session, as it does in the real one.
+  [ "$ch" = $'\004' ] && exit 0
+  if [ "$ch" = $'\e' ]; then
+    IFS= read -rsn5 -t 0.05 rest
+    case "$rest" in "[200~") pasting=1 ;; "[201~") pasting=0 ;; esac
+    continue
+  fi
+  if [ -z "$ch" ]; then
+    if [ $pasting = 1 ]; then buf="$buf"$'\n'; draw; continue; fi
+    if [ -n "$buf" ]; then line="$buf"; buf=""; run "$line"; fi
+    continue
+  fi
+  buf="$buf$ch"; draw
 done

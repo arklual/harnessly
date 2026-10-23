@@ -340,10 +340,15 @@ func (s *Service) CommandScreenKey(body []byte) Response {
 	if cmd := s.cfg.Panes.PaneCurrentCommand(session); cmd == "" || s.cfg.IsShell(cmd) {
 		return fail(409, msgAgentNotRunning.String())
 	}
-	if s.cfg.Panes.SendRawKeys(session, key) != nil {
+	unlock := hold(session)
+	sent := s.cfg.Panes.SendRawKeys(session, key) == nil
+	if sent {
+		s.clock.Sleep(mirrorKeySettle)
+	}
+	unlock()
+	if !sent {
 		return fail(500, msgKeyFailed.String())
 	}
-	s.clock.Sleep(mirrorKeySettle)
 	return s.readMirror(session)
 }
 
@@ -370,7 +375,10 @@ func (s *Service) SendInput(body []byte) Response {
 	if r, valid := s.rawSession(session, "session and input parameters required"); !valid {
 		return r
 	}
-	if s.cfg.Panes.SendRawKeys(session, input) != nil {
+	unlock := hold(session)
+	sent := s.cfg.Panes.SendRawKeys(session, input) == nil
+	unlock()
+	if !sent {
 		return fail(500, "Failed to send input")
 	}
 	return ok(OKBody{true})
@@ -496,7 +504,10 @@ func (s *Service) AnswerQuestion(body []byte) Response {
 		if r, valid := s.rawSession(session, "session parameter required"); !valid {
 			return r
 		}
-		if !s.chatAboutQuestion(session) {
+		unlock := hold(session)
+		chatted := s.chatAboutQuestion(session)
+		unlock()
+		if !chatted {
 			return fail(409, "No question on the agent screen")
 		}
 		return ok(OKBody{true})
@@ -508,6 +519,7 @@ func (s *Service) AnswerQuestion(body []byte) Response {
 	if r, valid := s.rawSession(session, "session, questions and choices parameters required"); !valid {
 		return r
 	}
+	defer hold(session)()
 	before, captured := s.cfg.Panes.Capture(session)
 	if !captured || !screen.IsQuestionOnScreen(before) {
 		s.warn("answer-question: no question on the screen, nothing sent", "session", session)

@@ -1,0 +1,148 @@
+/* The agent's terminal (the design's .hx-term): its real CLI session, pulled up from under the stage. */
+.hx-term {
+  --term-ease: cubic-bezier(0.45, 0, 0.2, 1);
+  flex: none;
+  height: 0;
+  overflow: hidden;
+  transition: height 460ms var(--term-ease);
+}
+.hx-term[data-open='true'] {
+  height: var(--term-h);
+}
+.hx-term[data-drag='true'] {
+  transition: none;
+  user-select: none;
+}
+.hx-term__inner {
+  height: calc(var(--term-h) - 10px);
+  margin: 0 10px 10px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  background: #141319;
+  color: #e6e4ee;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.06),
+    0 -12px 32px rgba(12, 14, 34, 0.1);
+  opacity: 0;
+  transform: translateY(24px) scale(0.985);
+  transform-origin: bottom center;
+  transition:
+    opacity 300ms ease 80ms,
+    transform 460ms var(--term-ease);
+}
+.hx-term[data-open='true'] .hx-term__inner {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 300ms ease 60ms,
+    transform 460ms var(--term-ease);
+}
+.hx-term__grip {
+  flex: none;
+  height: 12px;
+  display: grid;
+  place-items: center;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.hx-term__grip span {
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.16);
+  transition:
+    background 200ms var(--hx-ease-out),
+    width 300ms var(--hx-ease-out);
+}
+.hx-term__grip:hover span,
+.hx-term[data-drag='true'] .hx-term__grip span {
+  width: 48px;
+  background: rgba(255, 255, 255, 0.34);
+}
+.hx-term__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 8px 4px 16px;
+  font-size: var(--hx-text-sm);
+}
+.hx-term__head > .hx-icon {
+  color: #a9a6b8;
+}
+.hx-term__title {
+  font-weight: var(--hx-weight-semibold);
+}
+.hx-term__path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--hx-font-mono);
+  font-size: 12px;
+  color: #8d8a9c;
+}
+.hx-term__session {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px 0 7px;
+  border-radius: var(--hx-radius-full);
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 11.5px;
+  color: #a9a6b8;
+}
+.hx-term__session .hx-agent {
+  width: 12px;
+  height: 12px;
+}
+.hx-term__btn {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: #a9a6b8;
+  cursor: pointer;
+  transition:
+    background 200ms var(--hx-ease-out),
+    color 200ms var(--hx-ease-out);
+}
+.hx-term__btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+.hx-term__btn .hx-tip {
+  background: #f4f3f8;
+  color: #141319;
+}
+.hx-term__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 18px 12px;
+  font-family: var(--hx-font-mono);
+  font-size: 12.5px;
+  line-height: 20px;
+  cursor: text;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+@media (max-width: 900px) {
+  .hx-header__term {
+    display: none;
+  }
+}
+/* xterm draws the session in the body; the design's lines were a picture of it. */
+.hx-term__body .xterm {
+  height: 100%;
+}
+.hx-term__body .xterm-viewport {
+  background: transparent !important;
+}

@@ -1,0 +1,149 @@
+// The right pane's contents as the design draws them (.hx-pane > .hx-browser): the strip of tabs with «+» for the
+// tools, «во всю ширину» and close; the bar with the tab's title and what it is about; the tab's body. On the phone the
+// strip begins with «Чат», which takes the person back.
+import { useState, type ReactNode } from 'react';
+import Icon from '@/next/ui/icon';
+import { t } from '@/next/i18n';
+import '@/next/styles/pane.css';
+
+const TAB_OUT_MS = 200;
+
+export interface IPaneTab {
+  id: string;
+  icon: string;
+  name: string;
+}
+
+export interface IToolPaneProps {
+  tabs: IPaneTab[];
+  tab: string;
+  /** The open tab is the launcher: it has no bar. */
+  launcher: boolean;
+  title: string;
+  sub: string;
+  maxed: boolean;
+  onPick: (id: string) => void;
+  onCloseTab: (id: string) => void;
+  onAdd: () => void;
+  onToggleMax: () => void;
+  onClose: () => void;
+  /** The open tab's own buttons at the end of its bar. */
+  actions?: ReactNode;
+  children: ReactNode;
+}
+
+const ToolPane = ({
+  tabs,
+  tab,
+  launcher,
+  title,
+  sub,
+  maxed,
+  onPick,
+  onCloseTab,
+  onAdd,
+  onToggleMax,
+  onClose,
+  actions,
+  children,
+}: IToolPaneProps) => {
+  const [closing, setClosing] = useState<string | null>(null);
+  const closeTab = (id: string) => {
+    setClosing(id);
+    window.setTimeout(() => {
+      setClosing(null);
+      onCloseTab(id);
+    }, TAB_OUT_MS);
+  };
+  const maxLabel = maxed ? t('next.pane.unmax') : t('next.pane.max');
+
+  return (
+    <div className="hx-browser">
+      <div className="hx-strip">
+        <button type="button" className="hx-tochat" aria-label={t('next.pane.toChat')} onClick={onClose}>
+          <Icon name="message-square" size="sm" />
+          <span>{t('next.pane.chat')}</span>
+        </button>
+        <div className="hx-strip__tabs" role="tablist" aria-label={t('next.pane.tabs')}>
+          {tabs.map((x) => (
+            <div
+              key={x.id}
+              className="hx-tab"
+              role="tab"
+              tabIndex={0}
+              aria-selected={x.id === tab}
+              data-state={closing === x.id ? 'closing' : 'open'}
+              title={x.name}
+              onClick={(event) => {
+                if ((event.target as Element).closest('.hx-tab__x')) return;
+                onPick(x.id);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && event.target === event.currentTarget) onPick(x.id);
+              }}
+            >
+              <Icon name={x.icon} size="sm" className="hx-tab__ic" />
+              <span className="hx-tab__name">{x.name}</span>
+              <button
+                type="button"
+                className="hx-tab__x"
+                aria-label={t('next.pane.closeTab')}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  closeTab(x.id);
+                }}
+              >
+                <Icon name="x" size="sm" />
+              </button>
+            </div>
+          ))}
+        </div>
+        <button
+          type="button"
+          className="hx-head-btn hx-tipped hx-tabs__add"
+          aria-label={t('next.pane.tools')}
+          onClick={onAdd}
+        >
+          <Icon name="plus" />
+          <span className="hx-tip" data-pos="below">
+            {t('next.pane.tools')}
+          </span>
+        </button>
+        <button
+          type="button"
+          className="hx-head-btn hx-tipped hx-strip__max"
+          aria-label={maxLabel}
+          onClick={onToggleMax}
+        >
+          <Icon name={maxed ? 'minimize-2' : 'maximize-2'} />
+          <span className="hx-tip" data-pos="below" data-align="end">
+            {maxLabel}
+          </span>
+        </button>
+        <button
+          type="button"
+          className="hx-head-btn hx-tipped hx-pane__x"
+          aria-label={t('next.pane.close')}
+          onClick={onClose}
+        >
+          <Icon name="x" />
+          <span className="hx-tip" data-pos="below" data-align="end">
+            {t('next.pane.closeShort')}
+            <kbd>Esc</kbd>
+          </span>
+        </button>
+      </div>
+      {!launcher && (
+        <div className="hx-browser__bar hx-pane__bar">
+          <span className="hx-pane__title">{title}</span>
+          <span className="hx-pane__sub">{sub}</span>
+          <span className="hx-spacer" />
+          {actions}
+        </div>
+      )}
+      <div className="hx-pane__body">{children}</div>
+    </div>
+  );
+};
+
+export default ToolPane;

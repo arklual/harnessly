@@ -1,0 +1,1748 @@
+// Package wire is the v2 contract between a runtime and its pages: the data model, the socket frames and events, the
+// commands of POST /api/v2/cmd/<op> and their results. schema/frames.json is the source of truth; these types and
+// web/app/next/protocol/v2.ts mirror it, and the fixtures in testdata keep the three in step.
+//
+// Times in *At fields are unix milliseconds by the machine's clock. A union with a few fields (AgentState,
+// MessageState, GateState, Entry) is one flat struct whose JSON carries exactly the fields of its kind; a union of
+// frames, events or commands is an interface over one struct per kind.
+package wire
+
+import (
+	"strconv"
+	"strings"
+)
+
+// Proto is the protocol version of this package.
+const Proto = 2
+
+// Ms is a unix time in milliseconds.
+type Ms = int64
+
+// Machine is one machine of the fleet; standalone there is one, "local".
+type Machine struct {
+	ID         string         `json:"id"`
+	Name       string         `json:"name"`
+	Host       string         `json:"host"`
+	Reach      Reach          `json:"reach"`
+	LastSeenAt *Ms            `json:"lastSeenAt"`
+	Runtime    *RuntimeInfo   `json:"runtime"` // nil: the runtime did not answer /api/v2/hello
+	Agents     []MachineAgent `json:"agents"`
+	Load       *MachineLoad   `json:"load,omitempty"` // only while a subscriber asked for {load: true}
+}
+
+// RuntimeInfo is what a machine's runtime says of itself.
+type RuntimeInfo struct {
+	Version  string    `json:"version"`
+	Proto    int       `json:"proto"`
+	Features []Feature `json:"features"`
+}
+
+// MachineAgent is one agent CLI on a machine: what it can be started with and whether a running one can change model.
+type MachineAgent struct {
+	Provider Provider           `json:"provider"`
+	Version  *string            `json:"version"`
+	Status   AgentInstallStatus `json:"status"`
+	// Models are the models the CLI takes, the first being the one a new conversation offers; empty when the machine
+	// does not know them.
+	Models []AgentModel `json:"models"`
+	// CanSwitchModel: a running conversation of this CLI takes the model command.
+	CanSwitchModel bool `json:"canSwitchModel"`
+}
+
+// AgentModel is one model of an agent CLI. Efforts are the reasoning efforts it takes, empty when it has no choice;
+// DefaultEffort is the one it runs on when none is asked for.
+type AgentModel struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	// Hint is one short line on what the model is for, "" when the CLI says nothing honest about it.
+	Hint          string   `json:"hint"`
+	Efforts       []Effort `json:"efforts"`
+	DefaultEffort *Effort  `json:"defaultEffort"`
+}
+
+// MachineLoad is a machine's load at one moment.
+type MachineLoad struct {
+	At         Ms      `json:"at"`
+	CPU        float64 `json:"cpu"`
+	MemUsed    int64   `json:"memUsed"`
+	MemTotal   int64   `json:"memTotal"`
+	DiskFree   int64   `json:"diskFree"`
+	DiskTotal  int64   `json:"diskTotal"`
+	BusyAgents int     `json:"busyAgents"`
+}
+
+// Project is a folder on a machine made a project; its id is the machine's own and is not to be parsed.
+type Project struct {
+	ID        string `json:"id"`
+	MachineID string `json:"machineId"`
+	Path      string `json:"path"`
+	Name      string `json:"name"`
+	Git       bool   `json:"git"`
+	CreatedAt Ms     `json:"createdAt"`
+}
+
+// Dir is a folder the person may make a project: one the machine offers under its default folder. Branch is the checked
+// out branch of a git folder, nil for any other or one on a detached head; Empty: nothing in it.
+type Dir struct {
+	Path   string  `json:"path"`
+	Name   string  `json:"name"`
+	Git    bool    `json:"git"`
+	Branch *string `json:"branch"`
+	Empty  bool    `json:"empty"`
+}
+
+// AgentSession is a session an agent CLI kept on the machine, outside any conversation of the runtime: the person may
+// continue it. Title is the agent's own name for it or the first thing asked; Turns counts the person's messages.
+type AgentSession struct {
+	Provider  Provider `json:"provider"`
+	SessionID string   `json:"sessionId"`
+	Title     string   `json:"title"`
+	Cwd       string   `json:"cwd"`
+	UpdatedAt Ms       `json:"updatedAt"`
+	Turns     int      `json:"turns"`
+}
+
+// AgentSessions is the answer of GET /api/v2/sessions: the newest first.
+type AgentSessions []AgentSession
+
+// SessionsMax is how many sessions GET /api/v2/sessions offers.
+const SessionsMax = 50
+
+// Terminal is one of a conversation's own terminals: a shell in the conversation's folder, kept by the machine until it
+// is closed. The id is a short lowercase token that carries no meaning to the page; the list is oldest first.
+type Terminal struct {
+	ID        string `json:"id"`
+	CreatedAt Ms     `json:"createdAt"`
+}
+
+// Terminals is the answer of GET /api/v2/conversations/{id}/terminals.
+type Terminals []Terminal
+
+// TerminalsMax is how many own terminals a conversation may have at once.
+const TerminalsMax = 8
+
+// Dirs is the answer of GET /api/v2/dirs: the folders offered, git folders first, then by name.
+type Dirs []Dir
+
+// Model is a conversation's model; a nil Effort is the model's default.
+type Model struct {
+	ID     string  `json:"id"`
+	Effort *Effort `json:"effort"`
+}
+
+// Conversation is one agent tab: its id is the runtime's tabId ("tab-…").
+type Conversation struct {
+	ID             string       `json:"id"`
+	MachineID      string       `json:"machineId"`
+	ProjectID      *string      `json:"projectId"`
+	Cwd            string       `json:"cwd"`
+	Provider       Provider     `json:"provider"`
+	Model          *Model       `json:"model"`
+	Title          string       `json:"title"`
+	TitleSource    TitleSource  `json:"titleSource"`
+	Pinned         bool         `json:"pinned"`
+	CreatedAt      Ms           `json:"createdAt"`
+	LastActivityAt Ms           `json:"lastActivityAt"`
+	State          AgentState   `json:"state"`
+	SeenAt         Ms           `json:"seenAt"` // read up to; unread when LastTurn.EndedAt > SeenAt — not an agent state
+	LastTurn       *TurnSummary `json:"lastTurn"`
+	Queue          QueueSummary `json:"queue"`
+	Gate           *GateRef     `json:"gate"` // the open gate; its details are in the conv channel
+	Rev            int64        `json:"rev"`
+
+	// Server only: the tmux session, the transcript and the agent's session id.
+	Session        string `json:"-"`
+	TranscriptPath string `json:"-"`
+	AgentSessionID string `json:"-"`
+}
+
+// QueueSummary is a conversation's queue as the sidebar needs it.
+type QueueSummary struct {
+	Count  int         `json:"count"`
+	Paused *QueuePause `json:"paused"`
+}
+
+// GateRef points at a conversation's open question, permission or plan.
+type GateRef struct {
+	Kind GateKind `json:"kind"`
+	ID   string   `json:"id"`
+}
+
+// AgentState is where a conversation's agent is. Only the fields of K are on the wire:
+//
+//	starting{since, step, wait} · working{since, turnId|null, compacting} · waiting-question{since, questionId} ·
+//	waiting-permission{since, permissionId} · ready{since} · idle{since} · stopped{since, resumable} ·
+//	launch-failed{since, reason: LaunchFailure} · gone{since, reason: GoneReason} · unknown{since}
+//
+// unknown is "not checked yet": for delivery it is not idle.
+type AgentState struct {
+	K            AgentStateKind `json:"k"`
+	Since        Ms             `json:"since"`
+	Step         LaunchStep     `json:"step"`
+	Wait         *Wait          `json:"wait"` // starting: when the launch is slow and when it fails
+	TurnID       *string        `json:"turnId"`
+	Compacting   bool           `json:"compacting"`
+	QuestionID   string         `json:"questionId"`
+	PermissionID string         `json:"permissionId"` // a plan waits here too, its kind is in the Permission
+	Resumable    bool           `json:"resumable"`
+	Reason       string         `json:"reason"` // LaunchFailure for launch-failed, GoneReason for gone
+}
+
+// Turn is one turn: the user entry that opened it and the steps up to its end.
+type Turn struct {
+	ID            string       `json:"id"` // the id of the user entry that opened the turn
+	Author        TurnAuthor   `json:"author"`
+	StartedAt     Ms           `json:"startedAt"`
+	EndedAt       *Ms          `json:"endedAt"`
+	DurationMs    *int64       `json:"durationMs"`
+	ToolCount     int          `json:"toolCount"`
+	StepCount     int          `json:"stepCount"`
+	Status        TurnStatus   `json:"status"`
+	Failure       *TurnFailure `json:"failure"`
+	AnswerEntryID *string      `json:"answerEntryId"` // the last reply, shown in the folded turn
+	Files         []TurnFile   `json:"files"`
+}
+
+// TurnAuthor is who answered in a turn.
+type TurnAuthor struct {
+	Provider Provider `json:"provider"`
+	Role     *string  `json:"role"`
+}
+
+// TurnFailure is why a turn failed; Detail is the agent's raw text (data, not a translation).
+type TurnFailure struct {
+	Code    TurnFailureCode `json:"code"`
+	Detail  *string         `json:"detail"`
+	RetryAt *Ms             `json:"retryAt"`
+}
+
+// TurnFile is a file a turn touched.
+type TurnFile struct {
+	Path string `json:"path"`
+	Op   FileOp `json:"op"`
+}
+
+// TurnSummary is a turn as the sidebar row and the notifications need it.
+type TurnSummary struct {
+	ID         string     `json:"id"`
+	Status     TurnStatus `json:"status"`
+	StartedAt  Ms         `json:"startedAt"`
+	EndedAt    *Ms        `json:"endedAt"`
+	DurationMs *int64     `json:"durationMs"`
+	ToolCount  int        `json:"toolCount"`
+	Snippet    string     `json:"snippet"` // at most SnippetMax characters
+}
+
+// SnippetMax is the longest TurnSummary.Snippet, in characters.
+const SnippetMax = 160
+
+// ProjectNameMax is the longest name of a project, in characters.
+const ProjectNameMax = 120
+
+// TurnCounts are a turn's counters; they ride inside step events.
+type TurnCounts struct {
+	ToolCount int `json:"toolCount"`
+	StepCount int `json:"stepCount"`
+}
+
+// Entry is one record of the feed. ID, TurnID, At and Rev are on every kind; the rest only on its T:
+//
+//	user{text, attachments, clientId|null} · say{md} · think{text} ·
+//	tool{toolUseId, tool, summary, ok|null, output|null} · subagent{agentId, agentType, description, status} ·
+//	answers{questionId, pairs} · gate{permissionId} · compaction{tokensBefore|null, tokensAfter|null, keep} ·
+//	notice{level, code, detail|null} · interrupt{}
+//
+// The id is stable: "c:<jsonl uuid>#<k>" for Claude, "x:<byte offset>#<k>" for Codex and lines without a uuid,
+// "live:<turnId>" for the live reply off the screen. Rev grows as the entry is appended to.
+type Entry struct {
+	ID     string    `json:"id"`
+	TurnID *string   `json:"turnId"`
+	At     Ms        `json:"at"`
+	Rev    int64     `json:"rev"`
+	T      EntryKind `json:"t"`
+
+	Text         string          `json:"text"` // user, think
+	Attachments  []AttachmentRef `json:"attachments"`
+	ClientID     *string         `json:"clientId"`
+	MD           string          `json:"md"`
+	ToolUseID    string          `json:"toolUseId"`
+	Tool         string          `json:"tool"`
+	Summary      string          `json:"summary"`
+	OK           *bool           `json:"ok"`
+	Output       *ToolOutput     `json:"output"`
+	AgentID      string          `json:"agentId"`
+	AgentType    string          `json:"agentType"`
+	Description  string          `json:"description"`
+	Status       SubagentStatus  `json:"status"`
+	QuestionID   string          `json:"questionId"`
+	Pairs        []AnswerPair    `json:"pairs"`
+	PermissionID string          `json:"permissionId"`
+	TokensBefore *int64          `json:"tokensBefore"`
+	TokensAfter  *int64          `json:"tokensAfter"`
+	Keep         []string        `json:"keep"`
+	Level        NoticeLevel     `json:"level"`
+	Code         string          `json:"code"`
+	Detail       *string         `json:"detail"`
+}
+
+// QuestionID is the id of the question asked by a tool use.
+func QuestionID(toolUseID string) string { return "q:" + toolUseID }
+
+// PermissionID is the id of the permission asked by a tool use, or "p:<tabId>:<eventSeq>" for one read off the screen.
+func PermissionID(toolUseID string) string { return "p:" + toolUseID }
+
+// ValidQuestionID and ValidPermissionID report whether an id carries its kind's prefix.
+func ValidQuestionID(id string) bool   { return len(id) > 2 && strings.HasPrefix(id, "q:") }
+func ValidPermissionID(id string) bool { return len(id) > 2 && strings.HasPrefix(id, "p:") }
+
+// ClaudeEntryID is the id of entry k of a Claude transcript line.
+func ClaudeEntryID(lineUUID string, k int) string {
+	return "c:" + strings.ToLower(lineUUID) + "#" + strconv.Itoa(k)
+}
+
+// OffsetEntryID is the id of entry k of a transcript line without a uuid (Codex), by the line's byte offset.
+func OffsetEntryID(offset int64, k int) string {
+	return "x:" + strconv.FormatInt(offset, 10) + "#" + strconv.Itoa(k)
+}
+
+// LiveEntryID is the id of a turn's live reply read off the screen, until its transcript line replaces it.
+func LiveEntryID(turnID string) string { return "live:" + turnID }
+
+// ValidTurnID reports whether id is a transcript entry id: "c:<uuid>#<k>" or "x:<offset>#<k>". Turns are opened
+// by such entries, never by a live one.
+func ValidTurnID(id string) bool {
+	line, k, ok := strings.Cut(id, "#")
+	if !ok || !digits(k) {
+		return false
+	}
+	if uuid, ok := strings.CutPrefix(line, "c:"); ok {
+		return uuid != "" && strings.Trim(uuid, "0123456789abcdef-") == ""
+	}
+	off, ok := strings.CutPrefix(line, "x:")
+	return ok && digits(off)
+}
+
+// ValidEntryID reports whether id is an entry id: a transcript one or "live:<turnId>".
+func ValidEntryID(id string) bool {
+	turn, _ := strings.CutPrefix(id, "live:")
+	return ValidTurnID(turn)
+}
+
+func digits(s string) bool { return s != "" && strings.Trim(s, "0123456789") == "" }
+
+// ToolOutput is a tool's output; past ToolOutputMax bytes it is cut and the rest is fetched on request.
+type ToolOutput struct {
+	Text      string         `json:"text"`
+	Truncated *OutputTrimmed `json:"truncated"`
+}
+
+// ToolOutputMax is how much of a tool's output a snapshot or an event carries, in bytes.
+const ToolOutputMax = 4096
+
+// OutputTrimmed is how much of an output was shown, of how much.
+type OutputTrimmed struct {
+	Shown int64 `json:"shown"`
+	Total int64 `json:"total"`
+}
+
+// AnswerPair is one question and its answer in an answers entry.
+type AnswerPair struct {
+	Q string `json:"q"`
+	A string `json:"a"`
+}
+
+// AttachmentRef is an uploaded file a message carries.
+type AttachmentRef struct {
+	ID   string         `json:"id"`
+	Name string         `json:"name"`
+	Kind AttachmentKind `json:"kind"`
+	Mime string         `json:"mime"`
+}
+
+// Message is one message to an agent; ClientID, set by the page, is its idempotency key.
+type Message struct {
+	ClientID       string          `json:"clientId"`
+	ConversationID string          `json:"conversationId"`
+	Text           string          `json:"text"`
+	Attachments    []AttachmentRef `json:"attachments"`
+	Mode           MessageMode     `json:"mode"`
+	Kind           MessageKind     `json:"kind"`
+	CreatedAt      Ms              `json:"createdAt"`
+	Attempts       int             `json:"attempts"`
+	State          MessageState    `json:"state"`
+	Rev            int64           `json:"rev"`
+
+	// Server only: when the text was typed and how long the transcript was then, to find its user entry.
+	TypedAt     Ms    `json:"-"`
+	TypedOffset int64 `json:"-"`
+}
+
+// MessageState is where a message is. Only the fields of K are on the wire:
+//
+//	queued{position, reason, wait|null} · typing{wait} · in-input{wait} · accepted{entryId|null} · in-turn{turnId} · done{turnId} ·
+//	failed{code, retryable, at} · cancelled{by: "user"}
+//
+// draft, uploading and submitting live only on the page and never cross the wire.
+type MessageState struct {
+	K         MessageStateKind `json:"k"`
+	Position  int              `json:"position"` // 1 is the head of the queue
+	Reason    QueueReason      `json:"reason"`
+	Wait      *Wait            `json:"wait"`    // queued (nil: agent-busy and behind have no term), typing, in-input
+	EntryID   *string          `json:"entryId"` // nil: the hook confirmed it, the transcript line is not read yet
+	TurnID    string           `json:"turnId"`
+	Code      MessageFailure   `json:"code"`
+	Retryable bool             `json:"retryable"`
+	At        Ms               `json:"at"`
+	By        string           `json:"by"`
+}
+
+// CancelledByUser is the only author of a cancel.
+const CancelledByUser = "user"
+
+// Queue is a conversation's queue: client ids, the head first.
+type Queue struct {
+	ConversationID string      `json:"conversationId"`
+	Items          []string    `json:"items"`
+	Paused         *QueuePause `json:"paused"`
+	Rev            int64       `json:"rev"`
+}
+
+// QueuePause is why and since when a queue is paused.
+type QueuePause struct {
+	Reason PauseReason `json:"reason"`
+	At     Ms          `json:"at"`
+}
+
+// Question is an AskUserQuestion; its id is "q:" and the tool use id. Question and permission ids share one space
+// within a conversation, told apart by their prefix: the runtime guarantees it.
+type Question struct {
+	ID             string         `json:"id"`
+	ConversationID string         `json:"conversationId"`
+	TurnID         string         `json:"turnId"`
+	AskedAt        Ms             `json:"askedAt"`
+	Items          []QuestionItem `json:"items"`
+	State          GateState      `json:"state"`
+}
+
+// QuestionItem is one question of an AskUserQuestion.
+type QuestionItem struct {
+	Header   string           `json:"header"`
+	Question string           `json:"question"`
+	Multi    bool             `json:"multi"`
+	Options  []QuestionOption `json:"options"`
+}
+
+// QuestionOption is one choice of a question.
+type QuestionOption struct {
+	Label       string  `json:"label"`
+	Description *string `json:"description"`
+	Preview     *string `json:"preview"`
+}
+
+// Permission is a tool permission or a plan to approve; its id is "p:" and the tool use id, or "p:<tabId>:<eventSeq>"
+// when the agent gave none (Claude: a Notification and the menu on the screen). TurnID is nil outside a turn.
+type Permission struct {
+	ID             string             `json:"id"`
+	ConversationID string             `json:"conversationId"`
+	TurnID         *string            `json:"turnId"`
+	Kind           PermissionKind     `json:"kind"`
+	AskedAt        Ms                 `json:"askedAt"`
+	Tool           *string            `json:"tool"`
+	Command        *string            `json:"command"`
+	Cwd            *string            `json:"cwd"`
+	PlanMD         *string            `json:"planMd"`
+	Options        []PermissionOption `json:"options"` // read off the screen
+	State          GateState          `json:"state"`
+}
+
+// PermissionOption is one choice of a permission menu.
+type PermissionOption struct {
+	ID    string          `json:"id"`
+	Label string          `json:"label"`
+	Scope PermissionScope `json:"scope"`
+}
+
+// GateState is where a question or a permission is. Only the fields of K are on the wire:
+//
+//	open{} · answering{opId, wait} · answered{at, byDevice} · closed{reason}
+type GateState struct {
+	K        GateStateKind   `json:"k"`
+	OpID     string          `json:"opId"`
+	Wait     *Wait           `json:"wait"`
+	At       Ms              `json:"at"`
+	ByDevice string          `json:"byDevice"`
+	Reason   GateCloseReason `json:"reason"`
+}
+
+// BackgroundTask is a subagent or a command running beside a conversation's turn.
+type BackgroundTask struct {
+	ID             string           `json:"id"`
+	ConversationID string           `json:"conversationId"`
+	Kind           BackgroundKind   `json:"kind"`
+	Title          string           `json:"title"`
+	StartedAt      Ms               `json:"startedAt"`
+	EndedAt        *Ms              `json:"endedAt"`
+	Status         BackgroundStatus `json:"status"`
+	DevServer      bool             `json:"devServer"`
+	Stoppable      bool             `json:"stoppable"`
+	OutputPath     *string          `json:"outputPath"`
+}
+
+// Now is what a working agent is doing this moment; the page ticks the timer itself.
+type Now struct {
+	TurnID  string     `json:"turnId"`
+	Thought *string    `json:"thought"`
+	Action  *NowAction `json:"action"`
+	Word    *string    `json:"word"` // the live reply off the screen
+	At      Ms         `json:"at"`
+}
+
+// NowAction is the tool call in progress.
+type NowAction struct {
+	Tool    string  `json:"tool"`
+	Summary string  `json:"summary"`
+	Command *string `json:"command"`
+}
+
+// Limits are what a runtime accepts; the page checks them before it sends.
+type Limits struct {
+	MaxQueue       int   `json:"maxQueue"`
+	MaxText        int   `json:"maxText"` // UTF-16 units
+	MaxAttachments int   `json:"maxAttachments"`
+	MaxImageBytes  int64 `json:"maxImageBytes"`
+	MaxFileBytes   int64 `json:"maxFileBytes"`
+	SlowMs         int64 `json:"slowMs"`       // a command unanswered this long shows "дольше обычного"
+	CmdBudgetMs    int64 `json:"cmdBudgetMs"`  // the runtime answers every command within this, refused{timeout} at worst
+	CmdTimeoutMs   int64 `json:"cmdTimeoutMs"` // the page gives up on a command after this and offers retry or cancel
+}
+
+// DefaultLimits are the limits of prompts.MaxQueuedPerTab, prompts.MaxQueuedText and the mockup's file sizes.
+var DefaultLimits = Limits{
+	MaxQueue: 20, MaxText: 100_000, MaxAttachments: 20, MaxImageBytes: 10 << 20, MaxFileBytes: 50 << 20,
+	SlowMs: 3000, CmdBudgetMs: 10_000, CmdTimeoutMs: 12_000,
+}
+
+// Wait is the term of a state that waits on the runtime: past SlowAt the page shows "дольше обычного", and by
+// DeadlineAt the runtime has moved the state on (failed, launch-failed, back to open) — it never waits longer.
+type Wait struct {
+	SlowAt     Ms `json:"slowAt"`
+	DeadlineAt Ms `json:"deadlineAt"`
+}
+
+// The terms of the waits of the runtime: §12 of the spec asks for "дольше обычного" at 3 s and an error by 10–15 s.
+const (
+	WaitSlowMs      = 3000
+	TypingDeadline  = 12_000 // typing → in-input, else queued again or failed{type-failed}
+	ConfirmDeadline = 15_000 // in-input → accepted, else failed{unconfirmed}
+	AnswerDeadline  = 10_000 // answering → answered or back to open
+	LaunchSlowMs    = 15_000
+	LaunchDeadline  = 150_000 // starting → idle, else launch-failed (prompts/rules.go: 150 s without a prompt box)
+)
+
+// MachineSnapshot is the data of a machine snapshot.
+type MachineSnapshot struct {
+	Machine Machine `json:"machine"`
+}
+
+// ConvsSnapshot is the data of a convs snapshot. Projects are the folders of the machine made projects, oldest first;
+// DefaultCwd is the folder a conversation starts in when the person names none (the machine's home), empty when the
+// machine has none to offer.
+type ConvsSnapshot struct {
+	Conversations []Conversation `json:"conversations"`
+	Projects      []Project      `json:"projects"`
+	DefaultCwd    string         `json:"defaultCwd"`
+}
+
+// ConvSnapshot is the data of a conv:<id> snapshot. Turns are the last turns, oldest first; Entries are the steps
+// of the last three and the answer entries of the rest. BeforeTurnID is the cursor for older turns, nil at the
+// start. With mode "after" Entries are those after the cursor and Turns the turns they touch.
+type ConvSnapshot struct {
+	Turns        []Turn           `json:"turns"`
+	Entries      []Entry          `json:"entries"`
+	BeforeTurnID *string          `json:"beforeTurnId"`
+	Queue        Queue            `json:"queue"`
+	Messages     []Message        `json:"messages"` // not final, and final ones of the last 10 minutes
+	Questions    []Question       `json:"questions"`
+	Permissions  []Permission     `json:"permissions"`
+	Background   []BackgroundTask `json:"background"`
+	Now          *Now             `json:"now"`
+}
+
+// DeviceHeader carries the device id on every HTTP request of the page, as hello does on the socket: the page makes
+// the id once and keeps it in localStorage. It names the device in answered{byDevice}.
+const DeviceHeader = "X-Harnessly-Device"
+
+// The turns page: limit defaults to TurnsPageDefault; below 1 or above TurnsPageMax it is refused{bad-request}.
+// A page that cannot answer sends a refusal, {r: "refused", code}, as a command does.
+const (
+	TurnsPageDefault = 30
+	TurnsPageMax     = 100
+)
+
+// Hello is the answer of GET /api/v2/hello; a 404 there is a runtime without v2.
+type Hello struct {
+	Proto    int       `json:"proto"`
+	Version  string    `json:"version"`
+	Features []Feature `json:"features"`
+}
+
+// TurnsPage is the answer of GET /api/v2/conversations/{id}/turns?before=&limit=: turns oldest first and their
+// answer entries.
+type TurnsPage struct {
+	Turns        []Turn  `json:"turns"`
+	Entries      []Entry `json:"entries"`
+	BeforeTurnID *string `json:"beforeTurnId"`
+}
+
+// EntriesPage is the answer of GET .../turns/{turnId}/entries.
+type EntriesPage struct {
+	TurnID  string  `json:"turnId"`
+	Entries []Entry `json:"entries"`
+}
+
+// OutputPage is the answer of GET .../entries/{entryId}/output: the whole output.
+type OutputPage struct {
+	EntryID string     `json:"entryId"`
+	Output  ToolOutput `json:"output"`
+}
+
+// Channel is a subscription of the socket: "machine", "convs" or "conv:<convId>".
+type Channel string
+
+const (
+	ChannelMachine Channel = "machine"
+	ChannelConvs   Channel = "convs"
+	convPrefix             = "conv:"
+)
+
+// ConvChannel is the channel of one conversation.
+func ConvChannel(id string) Channel { return Channel(convPrefix + id) }
+
+// ConvID is the conversation of a conv channel; ok is false for the other channels.
+func (c Channel) ConvID() (id string, ok bool) {
+	id, ok = strings.CutPrefix(string(c), convPrefix)
+	return id, ok && ValidConvID(id)
+}
+
+// Valid reports whether c is a channel of this protocol.
+func (c Channel) Valid() bool {
+	_, conv := c.ConvID()
+	return c == ChannelMachine || c == ChannelConvs || conv
+}
+
+// ValidConvID reports whether id is a conversation id: a runtime tabId, "tab-" and [A-Za-z0-9_-].
+func ValidConvID(id string) bool {
+	rest, ok := strings.CutPrefix(id, "tab-")
+	if !ok || rest == "" {
+		return false
+	}
+	for _, r := range rest {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+// ClientFrame is a frame the page sends on the socket: HelloFrame, SubFrame, UnsubFrame or PingFrame.
+type ClientFrame interface {
+	ClientFrameKind() FrameKind
+	Validate() error
+}
+
+// ServerFrame is a frame the runtime sends on the socket: WelcomeFrame, SnapshotFrame, EvFrame, PongFrame or
+// ErrorFrame.
+type ServerFrame interface {
+	ServerFrameKind() FrameKind
+	Validate() error
+}
+
+// HelloFrame opens the socket; Device is the device's stable id.
+type HelloFrame struct {
+	Proto  int    `json:"proto"`
+	Device string `json:"device"`
+	App    string `json:"app"`
+}
+
+// SubFrame subscribes to a channel. Epoch and AfterSeq replay the ring; AfterEntryID asks for what follows that
+// entry when the ring cannot.
+type SubFrame struct {
+	Ch           Channel  `json:"ch"`
+	Epoch        string   `json:"epoch,omitempty"`
+	AfterSeq     *int64   `json:"afterSeq,omitempty"`
+	AfterEntryID string   `json:"afterEntryId,omitempty"`
+	Opts         *SubOpts `json:"opts,omitempty"`
+}
+
+// SubOpts are a subscription's options; Load asks the machine channel for machine_load.
+type SubOpts struct {
+	Load *bool `json:"load,omitempty"`
+}
+
+// UnsubFrame ends a subscription.
+type UnsubFrame struct {
+	Ch Channel `json:"ch"`
+}
+
+// PingFrame is the page's heartbeat; T comes back in the pong.
+type PingFrame struct {
+	T int64 `json:"t"`
+}
+
+// WelcomeFrame answers hello.
+type WelcomeFrame struct {
+	Proto      int       `json:"proto"`
+	Epoch      string    `json:"epoch"` // new on every start of the runtime
+	ServerTime Ms        `json:"serverTime"`
+	Machine    Machine   `json:"machine"`
+	Features   []Feature `json:"features"`
+	Limits     Limits    `json:"limits"`
+}
+
+// SnapshotFrame is a channel's state up to Seq. The hub subscribes the channel before it takes the snapshot, so
+// no event is lost between them; the page drops the events with seq ≤ Seq that arrive after it, and applies every
+// event idempotently by id and rev, so an event the snapshot already holds changes nothing. Its data is the one of the channel: Machine, Convs or Conv.
+type SnapshotFrame struct {
+	Ch      Channel          `json:"ch"`
+	Seq     int64            `json:"seq"` // the last seq the snapshot includes; 0 before any event
+	Mode    SnapshotMode     `json:"mode"`
+	Machine *MachineSnapshot `json:"-"`
+	Convs   *ConvsSnapshot   `json:"-"`
+	Conv    *ConvSnapshot    `json:"-"`
+}
+
+// EvFrame is one event of a channel; a gap in Seq means a new sub with the cursor.
+type EvFrame struct {
+	Ch  Channel `json:"ch"`
+	Seq int64   `json:"seq"`
+	E   Event   `json:"e"`
+}
+
+// PongFrame answers ping.
+type PongFrame struct {
+	T int64 `json:"t"`
+}
+
+// ErrorFrame refuses a frame; Ch is the channel it was about, if any.
+type ErrorFrame struct {
+	Ch   Channel        `json:"ch,omitempty"`
+	Code FrameErrorCode `json:"code"`
+}
+
+func (HelloFrame) ClientFrameKind() FrameKind    { return FrameHello }
+func (SubFrame) ClientFrameKind() FrameKind      { return FrameSub }
+func (UnsubFrame) ClientFrameKind() FrameKind    { return FrameUnsub }
+func (PingFrame) ClientFrameKind() FrameKind     { return FramePing }
+func (WelcomeFrame) ServerFrameKind() FrameKind  { return FrameWelcome }
+func (SnapshotFrame) ServerFrameKind() FrameKind { return FrameSnapshot }
+func (EvFrame) ServerFrameKind() FrameKind       { return FrameEv }
+func (PongFrame) ServerFrameKind() FrameKind     { return FramePong }
+func (ErrorFrame) ServerFrameKind() FrameKind    { return FrameError }
+
+// Event is one change on a channel. The events of the machine channel are MachineEventTypes, of convs
+// ConvsEventTypes and of conv:<id> ConvEventTypes.
+type Event interface {
+	EventType() EventType
+	Validate() error
+}
+
+// MachineStatusEv: the machine's reach, runtime or agents changed.
+type MachineStatusEv struct {
+	Reach   Reach          `json:"reach"`
+	Runtime *RuntimeInfo   `json:"runtime"`
+	Agents  []MachineAgent `json:"agents"`
+}
+
+// MachineLoadEv is the machine's load, every 2 s while a subscriber asked for it.
+type MachineLoadEv struct {
+	Load MachineLoad `json:"load"`
+}
+
+// ConversationUpsertEv is a conversation's whole record.
+type ConversationUpsertEv struct {
+	Conv Conversation `json:"conv"`
+}
+
+// ConversationStateEv is a conversation's new agent state; Rev is the record's revision after it.
+type ConversationStateEv struct {
+	ID    string     `json:"id"`
+	State AgentState `json:"state"`
+	Rev   int64      `json:"rev"`
+}
+
+// ConversationSeenEv is a conversation's new seenAt.
+type ConversationSeenEv struct {
+	ID     string `json:"id"`
+	SeenAt Ms     `json:"seenAt"`
+	Rev    int64  `json:"rev"`
+}
+
+// ConversationRemovedEv: the conversation is deleted or gone from the list.
+type ConversationRemovedEv struct {
+	ID string `json:"id"`
+}
+
+// ProjectUpsertEv is a project's whole record, new or the same again.
+type ProjectUpsertEv struct {
+	Project Project `json:"project"`
+}
+
+// TurnStartedEv: a turn opened.
+type TurnStartedEv struct {
+	Turn Turn `json:"turn"`
+}
+
+// StepEv is a new entry; Counts are its turn's counters after it, nil outside a turn.
+type StepEv struct {
+	Entry  Entry       `json:"entry"`
+	Counts *TurnCounts `json:"counts"`
+}
+
+// EntryUpdateEv is an entry with the same id and a higher rev.
+type EntryUpdateEv struct {
+	Entry Entry `json:"entry"`
+}
+
+// EntryReplaceEv swaps an entry for another id, as the live reply for its transcript line.
+type EntryReplaceEv struct {
+	OldID string `json:"oldId"`
+	Entry Entry  `json:"entry"`
+}
+
+// NowEv is what the agent does this moment, at most twice a second.
+type NowEv struct {
+	Now
+}
+
+// QuestionAskedEv: the agent asks a question.
+type QuestionAskedEv struct {
+	Question Question `json:"question"`
+}
+
+// PermissionRequestedEv: the agent asks for a tool permission.
+type PermissionRequestedEv struct {
+	Permission Permission `json:"permission"`
+}
+
+// PlanProposedEv: the agent proposes a plan; Permission.Kind is plan.
+type PlanProposedEv struct {
+	Permission Permission `json:"permission"`
+}
+
+// GateUpdatedEv is a question's or a permission's new state.
+type GateUpdatedEv struct {
+	ID    string    `json:"id"`
+	State GateState `json:"state"`
+}
+
+// CompactionEv: a compaction started or finished; Entry is its compaction entry.
+type CompactionEv struct {
+	Phase CompactionPhase `json:"phase"`
+	Entry Entry           `json:"entry"`
+}
+
+// TurnFinishedEv: a turn ended, done or interrupted.
+type TurnFinishedEv struct {
+	Turn Turn `json:"turn"`
+}
+
+// TurnFailedEv: a turn failed; Turn.Failure says why.
+type TurnFailedEv struct {
+	Turn Turn `json:"turn"`
+}
+
+// QueueChangedEv is the conversation's whole queue.
+type QueueChangedEv struct {
+	Queue Queue `json:"queue"`
+}
+
+// PromptStateEv is a message's new state, on every server-side step of it.
+type PromptStateEv struct {
+	ClientID string       `json:"clientId"`
+	State    MessageState `json:"state"`
+	Rev      int64        `json:"rev"`
+}
+
+// MessageUpsertEv is a message's whole record.
+type MessageUpsertEv struct {
+	Message Message `json:"message"`
+}
+
+// BackgroundUpsertEv is a background task's whole record.
+type BackgroundUpsertEv struct {
+	Task BackgroundTask `json:"task"`
+}
+
+// BackgroundRemovedEv: a background task is gone from the list.
+type BackgroundRemovedEv struct {
+	ID string `json:"id"`
+}
+
+func (MachineStatusEv) EventType() EventType       { return EvMachineStatus }
+func (MachineLoadEv) EventType() EventType         { return EvMachineLoad }
+func (ConversationUpsertEv) EventType() EventType  { return EvConversationUpsert }
+func (ConversationStateEv) EventType() EventType   { return EvConversationState }
+func (ConversationSeenEv) EventType() EventType    { return EvConversationSeen }
+func (ConversationRemovedEv) EventType() EventType { return EvConversationRemoved }
+func (ProjectUpsertEv) EventType() EventType       { return EvProjectUpsert }
+func (TurnStartedEv) EventType() EventType         { return EvTurnStarted }
+func (StepEv) EventType() EventType                { return EvStep }
+func (EntryUpdateEv) EventType() EventType         { return EvEntryUpdate }
+func (EntryReplaceEv) EventType() EventType        { return EvEntryReplace }
+func (NowEv) EventType() EventType                 { return EvNow }
+func (QuestionAskedEv) EventType() EventType       { return EvQuestionAsked }
+func (PermissionRequestedEv) EventType() EventType { return EvPermissionRequested }
+func (PlanProposedEv) EventType() EventType        { return EvPlanProposed }
+func (GateUpdatedEv) EventType() EventType         { return EvGateUpdated }
+func (CompactionEv) EventType() EventType          { return EvCompaction }
+func (TurnFinishedEv) EventType() EventType        { return EvTurnFinished }
+func (TurnFailedEv) EventType() EventType          { return EvTurnFailed }
+func (QueueChangedEv) EventType() EventType        { return EvQueueChanged }
+func (PromptStateEv) EventType() EventType         { return EvPromptState }
+func (MessageUpsertEv) EventType() EventType       { return EvMessageUpsert }
+func (BackgroundUpsertEv) EventType() EventType    { return EvBackgroundUpsert }
+func (BackgroundRemovedEv) EventType() EventType   { return EvBackgroundRemoved }
+
+// Command is the body of POST /api/v2/cmd/<op>. OpKey is its opId: the same opId with the same body gets the same
+// result, with another body refused{conflict}.
+type Command interface {
+	Op() Op
+	OpKey() string
+	Validate() error
+}
+
+// SendCmd puts a message in the conversation's queue; its opId is its clientId.
+type SendCmd struct {
+	OpID           string      `json:"opId"`
+	ClientID       string      `json:"clientId"`
+	ConversationID string      `json:"conversationId"`
+	Text           string      `json:"text"`
+	AttachmentIDs  []string    `json:"attachmentIds"`
+	Mode           MessageMode `json:"mode"`
+	Kind           MessageKind `json:"kind"`
+}
+
+// CancelCmd takes a queued message out of the queue.
+type CancelCmd struct {
+	OpID           string `json:"opId"`
+	ConversationID string `json:"conversationId"`
+	ClientID       string `json:"clientId"`
+}
+
+// RetryCmd queues a failed message again, attempts+1.
+type RetryCmd struct {
+	OpID           string `json:"opId"`
+	ConversationID string `json:"conversationId"`
+	ClientID       string `json:"clientId"`
+}
+
+// PromoteCmd moves a queued message to now or to steer.
+type PromoteCmd struct {
+	OpID           string    `json:"opId"`
+	ConversationID string    `json:"conversationId"`
+	ClientID       string    `json:"clientId"`
+	To             PromoteTo `json:"to"`
+}
+
+// AnswerCmd answers a question: Answers, one per item, or ChatAbout to talk it over in words.
+type AnswerCmd struct {
+	OpID           string           `json:"opId"`
+	ConversationID string           `json:"conversationId"`
+	QuestionID     string           `json:"questionId"`
+	Answers        []QuestionAnswer `json:"answers,omitempty"`
+	ChatAbout      bool             `json:"chatAbout,omitempty"`
+}
+
+// QuestionAnswer is the answer to item I: the indexes of the chosen options, or the person's own text instead of
+// them — never both, and never neither.
+type QuestionAnswer struct {
+	I       int     `json:"i"`
+	Choices []int   `json:"choices"`
+	Text    *string `json:"text,omitempty"`
+}
+
+// DecideCmd picks an option of a permission or a plan.
+type DecideCmd struct {
+	OpID           string `json:"opId"`
+	ConversationID string `json:"conversationId"`
+	PermissionID   string `json:"permissionId"`
+	OptionID       string `json:"optionId"`
+}
+
+// InterruptCmd presses Escape once; the queue pauses unless PauseQueue is false.
+type InterruptCmd struct {
+	OpID           string `json:"opId"`
+	ConversationID string `json:"conversationId"`
+	PauseQueue     *bool  `json:"pauseQueue,omitempty"`
+}
+
+// Pauses reports whether the interrupt pauses the queue; it does unless the page said false.
+func (c InterruptCmd) Pauses() bool { return c.PauseQueue == nil || *c.PauseQueue }
+
+// QueueResumeCmd lifts a queue's pause.
+type QueueResumeCmd struct {
+	OpID           string `json:"opId"`
+	ConversationID string `json:"conversationId"`
+}
+
+// SeenCmd moves seenAt to max(seenAt, UpTo) of one conversation or of all (ConversationID = SeenAll).
+type SeenCmd struct {
+	OpID           string `json:"opId"`
+	ConversationID string `json:"conversationId"`
+	UpTo           Ms     `json:"upTo"`
+}
+
+// SeenAll is the conversation id of a seen for every conversation.
+const SeenAll = "all"
+
+// ConversationCreateCmd opens a conversation in a project or a folder; First is queued as soon as it launches. The
+// accepted result's ID is the new conversation's id: the page subscribes to its conv channel with afterSeq 0,
+// and the ring holds that channel from its first event, so the first message's states are not lost.
+type ConversationCreateCmd struct {
+	OpID      string        `json:"opId"`
+	ProjectID string        `json:"projectId,omitempty"`
+	Cwd       string        `json:"cwd,omitempty"`
+	Provider  Provider      `json:"provider"`
+	Model     *Model        `json:"model"` // nil: the agent's default
+	First     *FirstMessage `json:"first,omitempty"`
+}
+
+// FirstMessage is the message a new conversation starts with.
+type FirstMessage struct {
+	ClientID      string   `json:"clientId"`
+	Text          string   `json:"text"`
+	AttachmentIDs []string `json:"attachmentIds"`
+}
+
+// ConversationRenameCmd sets a conversation's title.
+type ConversationRenameCmd struct {
+	OpID  string `json:"opId"`
+	ID    string `json:"id"`
+	Title string `json:"title"`
+}
+
+// ConversationPinCmd pins or unpins a conversation.
+type ConversationPinCmd struct {
+	OpID   string `json:"opId"`
+	ID     string `json:"id"`
+	Pinned bool   `json:"pinned"`
+}
+
+// ConversationMoveCmd moves a conversation to a project, or out of any (nil).
+type ConversationMoveCmd struct {
+	OpID      string  `json:"opId"`
+	ID        string  `json:"id"`
+	ProjectID *string `json:"projectId"`
+}
+
+// ConversationDeleteCmd hides a conversation for 7 days; Force deletes a working one too.
+type ConversationDeleteCmd struct {
+	OpID  string `json:"opId"`
+	ID    string `json:"id"`
+	Force *bool  `json:"force,omitempty"`
+}
+
+// ConversationRestoreCmd brings a deleted conversation back within its 7 days.
+type ConversationRestoreCmd struct {
+	OpID string `json:"opId"`
+	ID   string `json:"id"`
+}
+
+// ConversationResumeCmd starts an agent again on a session: a stopped conversation's own (ID), or one the agent CLI
+// kept on the machine that no conversation holds (Provider, SessionID, Cwd), which opens a new conversation. Exactly one
+// of the two forms.
+type ConversationResumeCmd struct {
+	OpID      string   `json:"opId"`
+	ID        string   `json:"id,omitempty"`
+	Provider  Provider `json:"provider,omitempty"`
+	SessionID string   `json:"sessionId,omitempty"`
+	Cwd       string   `json:"cwd,omitempty"`
+}
+
+// ModelCmd switches a conversation's model: at once, or queued after the turn.
+type ModelCmd struct {
+	OpID   string  `json:"opId"`
+	ID     string  `json:"id"`
+	Model  string  `json:"model"`
+	Effort *Effort `json:"effort"`
+}
+
+// BgStopCmd stops a background task.
+type BgStopCmd struct {
+	OpID           string `json:"opId"`
+	ConversationID string `json:"conversationId"`
+	TaskID         string `json:"taskId"`
+}
+
+// ProjectCreateCmd makes a folder of the machine a project. Name is what the person calls it, the folder's own name
+// when empty.
+type ProjectCreateCmd struct {
+	OpID string `json:"opId"`
+	Path string `json:"path"`
+	Name string `json:"name,omitempty"`
+}
+
+func (SendCmd) Op() Op                { return OpSend }
+func (CancelCmd) Op() Op              { return OpCancel }
+func (RetryCmd) Op() Op               { return OpRetry }
+func (PromoteCmd) Op() Op             { return OpPromote }
+func (AnswerCmd) Op() Op              { return OpAnswer }
+func (DecideCmd) Op() Op              { return OpDecide }
+func (InterruptCmd) Op() Op           { return OpInterrupt }
+func (QueueResumeCmd) Op() Op         { return OpQueueResume }
+func (SeenCmd) Op() Op                { return OpSeen }
+func (ConversationCreateCmd) Op() Op  { return OpConversationCreate }
+func (ConversationRenameCmd) Op() Op  { return OpConversationRename }
+func (ConversationPinCmd) Op() Op     { return OpConversationPin }
+func (ConversationMoveCmd) Op() Op    { return OpConversationMove }
+func (ConversationDeleteCmd) Op() Op  { return OpConversationDelete }
+func (ConversationRestoreCmd) Op() Op { return OpConversationRestore }
+func (ConversationResumeCmd) Op() Op  { return OpConversationResume }
+func (ModelCmd) Op() Op               { return OpModel }
+func (BgStopCmd) Op() Op              { return OpBgStop }
+func (ProjectCreateCmd) Op() Op       { return OpProjectCreate }
+
+func (c SendCmd) OpKey() string                { return c.OpID }
+func (c CancelCmd) OpKey() string              { return c.OpID }
+func (c RetryCmd) OpKey() string               { return c.OpID }
+func (c PromoteCmd) OpKey() string             { return c.OpID }
+func (c AnswerCmd) OpKey() string              { return c.OpID }
+func (c DecideCmd) OpKey() string              { return c.OpID }
+func (c InterruptCmd) OpKey() string           { return c.OpID }
+func (c QueueResumeCmd) OpKey() string         { return c.OpID }
+func (c SeenCmd) OpKey() string                { return c.OpID }
+func (c ConversationCreateCmd) OpKey() string  { return c.OpID }
+func (c ConversationRenameCmd) OpKey() string  { return c.OpID }
+func (c ConversationPinCmd) OpKey() string     { return c.OpID }
+func (c ConversationMoveCmd) OpKey() string    { return c.OpID }
+func (c ConversationDeleteCmd) OpKey() string  { return c.OpID }
+func (c ConversationRestoreCmd) OpKey() string { return c.OpID }
+func (c ConversationResumeCmd) OpKey() string  { return c.OpID }
+func (c ModelCmd) OpKey() string               { return c.OpID }
+func (c BgStopCmd) OpKey() string              { return c.OpID }
+func (c ProjectCreateCmd) OpKey() string       { return c.OpID }
+
+// CmdResult is the answer of a command. Accepted and queued carry the channel and seq from which the effect shows
+// on the socket — the page waits for that seq, not for a timer — and Rev or ID when the command made one;
+// refused carries only Code.
+type CmdResult struct {
+	R    ResultKind `json:"r"`
+	Ch   Channel    `json:"ch"`
+	Seq  int64      `json:"seq"`
+	Rev  *int64     `json:"rev"`
+	ID   *string    `json:"id"`
+	Code RefuseCode `json:"code"`
+}
+
+// Accepted is an accepted result whose effect shows on ch from seq on.
+func Accepted(ch Channel, seq int64) CmdResult { return CmdResult{R: ResultAccepted, Ch: ch, Seq: seq} }
+
+// Queued is a queued result whose effect shows on ch from seq on.
+func Queued(ch Channel, seq int64) CmdResult { return CmdResult{R: ResultQueued, Ch: ch, Seq: seq} }
+
+// Refused is a refused result.
+func Refused(code RefuseCode) CmdResult { return CmdResult{R: ResultRefused, Code: code} }
+
+// The closed lists of the protocol, in the order of schema/frames.json.
+
+// Provider is the agent CLI behind a conversation.
+type Provider string
+
+const (
+	ProviderClaude Provider = "claude"
+	ProviderCodex  Provider = "codex"
+)
+
+// Providers is every Provider, in the schema's order.
+var Providers = []Provider{ProviderClaude, ProviderCodex}
+
+// Feature is a capability a runtime announces in hello and welcome.
+type Feature string
+
+const (
+	FeatureQueue       Feature = "queue"
+	FeatureSteer       Feature = "steer"
+	FeatureQuestions   Feature = "questions"
+	FeaturePermissions Feature = "permissions"
+	FeatureBackground  Feature = "background"
+	FeatureModel       Feature = "model"
+	FeatureVoice       Feature = "voice"
+	FeatureFiles       Feature = "files"
+	FeatureCheckpoints Feature = "checkpoints"
+	FeatureDesignly    Feature = "designly"
+	FeatureSearch      Feature = "search"
+	FeatureVault       Feature = "vault"
+	FeaturePush        Feature = "push"
+	FeatureTerminal    Feature = "terminal"
+)
+
+// Features is every Feature, in the schema's order.
+var Features = []Feature{FeatureQueue, FeatureSteer, FeatureQuestions, FeaturePermissions, FeatureBackground, FeatureModel, FeatureVoice, FeatureFiles, FeatureCheckpoints, FeatureDesignly, FeatureSearch, FeatureVault, FeaturePush, FeatureTerminal}
+
+// Reach is whether the cluster hears a machine; standalone it is always online.
+type Reach string
+
+const (
+	ReachOnline      Reach = "online"
+	ReachUnreachable Reach = "unreachable"
+	ReachUnknown     Reach = "unknown"
+)
+
+// Reaches is every Reach, in the schema's order.
+var Reaches = []Reach{ReachOnline, ReachUnreachable, ReachUnknown}
+
+// AgentInstallStatus is whether an agent CLI can run on a machine.
+type AgentInstallStatus string
+
+const (
+	InstallReady         AgentInstallStatus = "ready"
+	InstallMissing       AgentInstallStatus = "missing"
+	InstallLoginRequired AgentInstallStatus = "login-required"
+)
+
+// AgentInstallStatuses is every AgentInstallStatus, in the schema's order.
+var AgentInstallStatuses = []AgentInstallStatus{InstallReady, InstallMissing, InstallLoginRequired}
+
+// Effort is a model's reasoning effort.
+type Effort string
+
+const (
+	EffortLow    Effort = "low"
+	EffortMedium Effort = "medium"
+	EffortHigh   Effort = "high"
+	EffortXHigh  Effort = "xhigh"
+	EffortMax    Effort = "max"
+)
+
+// Efforts is every Effort, in the schema's order.
+var Efforts = []Effort{EffortLow, EffortMedium, EffortHigh, EffortXHigh, EffortMax}
+
+// TitleSource is who named a conversation.
+type TitleSource string
+
+const (
+	TitleFromUser         TitleSource = "user"
+	TitleFromAgent        TitleSource = "agent"
+	TitleFromFirstMessage TitleSource = "first-message"
+)
+
+// TitleSources is every TitleSource, in the schema's order.
+var TitleSources = []TitleSource{TitleFromUser, TitleFromAgent, TitleFromFirstMessage}
+
+// AgentStateKind is the kind of an AgentState.
+type AgentStateKind string
+
+const (
+	StateStarting          AgentStateKind = "starting"
+	StateWorking           AgentStateKind = "working"
+	StateWaitingQuestion   AgentStateKind = "waiting-question"
+	StateWaitingPermission AgentStateKind = "waiting-permission"
+	StateReady             AgentStateKind = "ready"
+	StateIdle              AgentStateKind = "idle"
+	StateStopped           AgentStateKind = "stopped"
+	StateLaunchFailed      AgentStateKind = "launch-failed"
+	StateGone              AgentStateKind = "gone"
+	StateUnknown           AgentStateKind = "unknown"
+)
+
+// AgentStateKinds is every AgentStateKind, in the schema's order.
+var AgentStateKinds = []AgentStateKind{StateStarting, StateWorking, StateWaitingQuestion, StateWaitingPermission, StateReady, StateIdle, StateStopped, StateLaunchFailed, StateGone, StateUnknown}
+
+// LaunchStep is a step of the launch screen.
+type LaunchStep string
+
+const (
+	StepMachine LaunchStep = "machine"
+	StepCli     LaunchStep = "cli"
+	StepProject LaunchStep = "project"
+	StepPrompt  LaunchStep = "prompt"
+)
+
+// LaunchSteps is every LaunchStep, in the schema's order.
+var LaunchSteps = []LaunchStep{StepMachine, StepCli, StepProject, StepPrompt}
+
+// LaunchFailure is why an agent did not come up.
+type LaunchFailure string
+
+const (
+	LaunchFailedNoProcess     LaunchFailure = "no-process"
+	LaunchFailedExited        LaunchFailure = "exited"
+	LaunchFailedNoPromptBox   LaunchFailure = "no-prompt-box"
+	LaunchFailedNoSession     LaunchFailure = "no-session"
+	LaunchFailedCliMissing    LaunchFailure = "cli-missing"
+	LaunchFailedLoginRequired LaunchFailure = "login-required"
+)
+
+// LaunchFailures is every LaunchFailure, in the schema's order.
+var LaunchFailures = []LaunchFailure{LaunchFailedNoProcess, LaunchFailedExited, LaunchFailedNoPromptBox, LaunchFailedNoSession, LaunchFailedCliMissing, LaunchFailedLoginRequired}
+
+// GoneReason is why a conversation's tab is gone.
+type GoneReason string
+
+const (
+	GoneTabClosed GoneReason = "tab-closed"
+	GoneTmuxLost  GoneReason = "tmux-lost"
+)
+
+// GoneReasons is every GoneReason, in the schema's order.
+var GoneReasons = []GoneReason{GoneTabClosed, GoneTmuxLost}
+
+// TurnStatus is where a turn is.
+type TurnStatus string
+
+const (
+	TurnLive        TurnStatus = "live"
+	TurnDone        TurnStatus = "done"
+	TurnInterrupted TurnStatus = "interrupted"
+	TurnFailed      TurnStatus = "failed"
+)
+
+// TurnStatuses is every TurnStatus, in the schema's order.
+var TurnStatuses = []TurnStatus{TurnLive, TurnDone, TurnInterrupted, TurnFailed}
+
+// TurnFailureCode is why a turn failed.
+type TurnFailureCode string
+
+const (
+	TurnFailedApiError        TurnFailureCode = "api-error"
+	TurnFailedRateLimit       TurnFailureCode = "rate-limit"
+	TurnFailedContextOverflow TurnFailureCode = "context-overflow"
+	TurnFailedAgentExited     TurnFailureCode = "agent-exited"
+	TurnFailedUnknown         TurnFailureCode = "unknown"
+)
+
+// TurnFailureCodes is every TurnFailureCode, in the schema's order.
+var TurnFailureCodes = []TurnFailureCode{TurnFailedApiError, TurnFailedRateLimit, TurnFailedContextOverflow, TurnFailedAgentExited, TurnFailedUnknown}
+
+// FileOp is what a turn did to a file.
+type FileOp string
+
+const (
+	FileCreated FileOp = "created"
+	FileEdited  FileOp = "edited"
+	FileRead    FileOp = "read"
+)
+
+// FileOps is every FileOp, in the schema's order.
+var FileOps = []FileOp{FileCreated, FileEdited, FileRead}
+
+// EntryKind is the kind of a feed Entry.
+type EntryKind string
+
+const (
+	EntryUser       EntryKind = "user"
+	EntrySay        EntryKind = "say"
+	EntryThink      EntryKind = "think"
+	EntryTool       EntryKind = "tool"
+	EntrySubagent   EntryKind = "subagent"
+	EntryAnswers    EntryKind = "answers"
+	EntryGate       EntryKind = "gate"
+	EntryCompaction EntryKind = "compaction"
+	EntryNotice     EntryKind = "notice"
+	EntryInterrupt  EntryKind = "interrupt"
+)
+
+// EntryKinds is every EntryKind, in the schema's order.
+var EntryKinds = []EntryKind{EntryUser, EntrySay, EntryThink, EntryTool, EntrySubagent, EntryAnswers, EntryGate, EntryCompaction, EntryNotice, EntryInterrupt}
+
+// SubagentStatus is where a subagent entry is.
+type SubagentStatus string
+
+const (
+	SubagentRunning SubagentStatus = "running"
+	SubagentDone    SubagentStatus = "done"
+	SubagentFailed  SubagentStatus = "failed"
+)
+
+// SubagentStatuses is every SubagentStatus, in the schema's order.
+var SubagentStatuses = []SubagentStatus{SubagentRunning, SubagentDone, SubagentFailed}
+
+// NoticeLevel is how loud a notice entry is.
+type NoticeLevel string
+
+const (
+	NoticeInfo  NoticeLevel = "info"
+	NoticeWarn  NoticeLevel = "warn"
+	NoticeError NoticeLevel = "error"
+)
+
+// NoticeLevels is every NoticeLevel, in the schema's order.
+var NoticeLevels = []NoticeLevel{NoticeInfo, NoticeWarn, NoticeError}
+
+// AttachmentKind is an image or another file.
+type AttachmentKind string
+
+const (
+	AttachmentImage AttachmentKind = "image"
+	AttachmentFile  AttachmentKind = "file"
+)
+
+// AttachmentKinds is every AttachmentKind, in the schema's order.
+var AttachmentKinds = []AttachmentKind{AttachmentImage, AttachmentFile}
+
+// MessageMode is when a message should reach the agent.
+type MessageMode string
+
+const (
+	ModeQueue MessageMode = "queue"
+	ModeNow   MessageMode = "now"
+	ModeSteer MessageMode = "steer"
+)
+
+// MessageModes is every MessageMode, in the schema's order.
+var MessageModes = []MessageMode{ModeQueue, ModeNow, ModeSteer}
+
+// MessageKind tells a prompt from a command ('/model', '/compact', '!cmd').
+type MessageKind string
+
+const (
+	KindPrompt  MessageKind = "prompt"
+	KindCommand MessageKind = "command"
+)
+
+// MessageKinds is every MessageKind, in the schema's order.
+var MessageKinds = []MessageKind{KindPrompt, KindCommand}
+
+// MessageStateKind is the kind of a MessageState on the wire.
+type MessageStateKind string
+
+const (
+	MsgQueued    MessageStateKind = "queued"
+	MsgTyping    MessageStateKind = "typing"
+	MsgInInput   MessageStateKind = "in-input"
+	MsgAccepted  MessageStateKind = "accepted"
+	MsgInTurn    MessageStateKind = "in-turn"
+	MsgDone      MessageStateKind = "done"
+	MsgFailed    MessageStateKind = "failed"
+	MsgCancelled MessageStateKind = "cancelled"
+)
+
+// MessageStateKinds is every MessageStateKind, in the schema's order.
+var MessageStateKinds = []MessageStateKind{MsgQueued, MsgTyping, MsgInInput, MsgAccepted, MsgInTurn, MsgDone, MsgFailed, MsgCancelled}
+
+// QueueReason is why a queued message waits.
+type QueueReason string
+
+const (
+	QueuedBehind      QueueReason = "behind"
+	QueuedAgentBusy   QueueReason = "agent-busy"
+	QueuedLaunching   QueueReason = "launching"
+	QueuedResuming    QueueReason = "resuming"
+	QueuedPaused      QueueReason = "paused"
+	QueuedBlockedMenu QueueReason = "blocked-menu"
+	QueuedBlockedText QueueReason = "blocked-text"
+)
+
+// QueueReasons is every QueueReason, in the schema's order.
+var QueueReasons = []QueueReason{QueuedBehind, QueuedAgentBusy, QueuedLaunching, QueuedResuming, QueuedPaused, QueuedBlockedMenu, QueuedBlockedText}
+
+// MessageFailure is why a message failed.
+type MessageFailure string
+
+const (
+	MsgFailedUploadFailed MessageFailure = "upload-failed"
+	MsgFailedRefused      MessageFailure = "refused"
+	MsgFailedLaunchFailed MessageFailure = "launch-failed"
+	MsgFailedAgentGone    MessageFailure = "agent-gone"
+	MsgFailedTypeFailed   MessageFailure = "type-failed"
+	MsgFailedStuckInInput MessageFailure = "stuck-in-input"
+	MsgFailedUnconfirmed  MessageFailure = "unconfirmed"
+	MsgFailedExpired      MessageFailure = "expired"
+)
+
+// MessageFailures is every MessageFailure, in the schema's order.
+var MessageFailures = []MessageFailure{MsgFailedUploadFailed, MsgFailedRefused, MsgFailedLaunchFailed, MsgFailedAgentGone, MsgFailedTypeFailed, MsgFailedStuckInInput, MsgFailedUnconfirmed, MsgFailedExpired}
+
+// PauseReason is why a queue is paused.
+type PauseReason string
+
+const (
+	PausedInterrupted  PauseReason = "interrupted"
+	PausedUser         PauseReason = "user"
+	PausedLaunchFailed PauseReason = "launch-failed"
+	PausedAgentGone    PauseReason = "agent-gone"
+)
+
+// PauseReasons is every PauseReason, in the schema's order.
+var PauseReasons = []PauseReason{PausedInterrupted, PausedUser, PausedLaunchFailed, PausedAgentGone}
+
+// GateKind is the kind of an open gate on a conversation.
+type GateKind string
+
+const (
+	GateQuestion   GateKind = "question"
+	GatePermission GateKind = "permission"
+	GatePlan       GateKind = "plan"
+)
+
+// GateKinds is every GateKind, in the schema's order.
+var GateKinds = []GateKind{GateQuestion, GatePermission, GatePlan}
+
+// PermissionKind tells a tool permission from a plan.
+type PermissionKind string
+
+const (
+	PermTool PermissionKind = "tool"
+	PermPlan PermissionKind = "plan"
+)
+
+// PermissionKinds is every PermissionKind, in the schema's order.
+var PermissionKinds = []PermissionKind{PermTool, PermPlan}
+
+// PermissionScope is what a permission option grants.
+type PermissionScope string
+
+const (
+	ScopeOnce     PermissionScope = "once"
+	ScopeAlways   PermissionScope = "always"
+	ScopeDeny     PermissionScope = "deny"
+	ScopePlanAuto PermissionScope = "plan-auto"
+	ScopePlanAsk  PermissionScope = "plan-ask"
+	ScopeRevise   PermissionScope = "revise"
+)
+
+// PermissionScopes is every PermissionScope, in the schema's order.
+var PermissionScopes = []PermissionScope{ScopeOnce, ScopeAlways, ScopeDeny, ScopePlanAuto, ScopePlanAsk, ScopeRevise}
+
+// GateStateKind is the kind of a GateState.
+type GateStateKind string
+
+const (
+	GateStateOpen      GateStateKind = "open"
+	GateStateAnswering GateStateKind = "answering"
+	GateStateAnswered  GateStateKind = "answered"
+	GateStateClosed    GateStateKind = "closed"
+)
+
+// GateStateKinds is every GateStateKind, in the schema's order.
+var GateStateKinds = []GateStateKind{GateStateOpen, GateStateAnswering, GateStateAnswered, GateStateClosed}
+
+// GateCloseReason is why a gate closed without an answer.
+type GateCloseReason string
+
+const (
+	ClosedAgentMovedOn GateCloseReason = "agent-moved-on"
+	ClosedChatAbout    GateCloseReason = "chat-about"
+	ClosedTurnEnded    GateCloseReason = "turn-ended"
+	ClosedAgentGone    GateCloseReason = "agent-gone"
+)
+
+// GateCloseReasons is every GateCloseReason, in the schema's order.
+var GateCloseReasons = []GateCloseReason{ClosedAgentMovedOn, ClosedChatAbout, ClosedTurnEnded, ClosedAgentGone}
+
+// BackgroundKind is a subagent or a command.
+type BackgroundKind string
+
+const (
+	BgSubagent BackgroundKind = "subagent"
+	BgCommand  BackgroundKind = "command"
+)
+
+// BackgroundKinds is every BackgroundKind, in the schema's order.
+var BackgroundKinds = []BackgroundKind{BgSubagent, BgCommand}
+
+// BackgroundStatus is where a background task is.
+type BackgroundStatus string
+
+const (
+	BgStatusRunning BackgroundStatus = "running"
+	BgStatusDone    BackgroundStatus = "done"
+	BgStatusStopped BackgroundStatus = "stopped"
+	BgStatusFailed  BackgroundStatus = "failed"
+)
+
+// BackgroundStatuses is every BackgroundStatus, in the schema's order.
+var BackgroundStatuses = []BackgroundStatus{BgStatusRunning, BgStatusDone, BgStatusStopped, BgStatusFailed}
+
+// SnapshotMode is a whole snapshot or what follows a cursor.
+type SnapshotMode string
+
+const (
+	SnapshotReplace SnapshotMode = "replace"
+	SnapshotAfter   SnapshotMode = "after"
+)
+
+// SnapshotModes is every SnapshotMode, in the schema's order.
+var SnapshotModes = []SnapshotMode{SnapshotReplace, SnapshotAfter}
+
+// FrameErrorCode is why the socket refused a frame.
+type FrameErrorCode string
+
+const (
+	FrameErrProto        FrameErrorCode = "proto"
+	FrameErrBadChannel   FrameErrorCode = "bad-channel"
+	FrameErrNotFound     FrameErrorCode = "not-found"
+	FrameErrTooManySubs  FrameErrorCode = "too-many-subs"
+	FrameErrUnauthorized FrameErrorCode = "unauthorized"
+)
+
+// FrameErrorCodes is every FrameErrorCode, in the schema's order.
+var FrameErrorCodes = []FrameErrorCode{FrameErrProto, FrameErrBadChannel, FrameErrNotFound, FrameErrTooManySubs, FrameErrUnauthorized}
+
+// FrameKind is the kind of a socket frame, in its "f" field.
+type FrameKind string
+
+const (
+	FrameHello FrameKind = "hello"
+	FrameSub   FrameKind = "sub"
+	FrameUnsub FrameKind = "unsub"
+	FramePing  FrameKind = "ping"
+)
+
+// ClientFrameKinds is every ClientFrameKind, in the schema's order.
+var ClientFrameKinds = []FrameKind{FrameHello, FrameSub, FrameUnsub, FramePing}
+
+const (
+	FrameWelcome  FrameKind = "welcome"
+	FrameSnapshot FrameKind = "snapshot"
+	FrameEv       FrameKind = "ev"
+	FramePong     FrameKind = "pong"
+	FrameError    FrameKind = "error"
+)
+
+// ServerFrameKinds is every ServerFrameKind, in the schema's order.
+var ServerFrameKinds = []FrameKind{FrameWelcome, FrameSnapshot, FrameEv, FramePong, FrameError}
+
+// EventType is the kind of an Event, in its "type" field.
+type EventType string
+
+const (
+	EvMachineStatus EventType = "machine_status"
+	EvMachineLoad   EventType = "machine_load"
+)
+
+// MachineEventTypes is every MachineEventType, in the schema's order.
+var MachineEventTypes = []EventType{EvMachineStatus, EvMachineLoad}
+
+const (
+	EvConversationUpsert  EventType = "conversation_upsert"
+	EvConversationState   EventType = "conversation_state"
+	EvConversationSeen    EventType = "conversation_seen"
+	EvConversationRemoved EventType = "conversation_removed"
+	EvProjectUpsert       EventType = "project_upsert"
+)
+
+// ConvsEventTypes is every ConvsEventType, in the schema's order.
+var ConvsEventTypes = []EventType{EvConversationUpsert, EvConversationState, EvConversationSeen, EvConversationRemoved, EvProjectUpsert}
+
+const (
+	EvTurnStarted         EventType = "turn_started"
+	EvStep                EventType = "step"
+	EvEntryUpdate         EventType = "entry_update"
+	EvEntryReplace        EventType = "entry_replace"
+	EvNow                 EventType = "now"
+	EvQuestionAsked       EventType = "question_asked"
+	EvPermissionRequested EventType = "permission_requested"
+	EvPlanProposed        EventType = "plan_proposed"
+	EvGateUpdated         EventType = "gate_updated"
+	EvCompaction          EventType = "compaction"
+	EvTurnFinished        EventType = "turn_finished"
+	EvTurnFailed          EventType = "turn_failed"
+	EvQueueChanged        EventType = "queue_changed"
+	EvPromptState         EventType = "prompt_state"
+	EvMessageUpsert       EventType = "message_upsert"
+	EvBackgroundUpsert    EventType = "background_upsert"
+	EvBackgroundRemoved   EventType = "background_removed"
+)
+
+// ConvEventTypes is every ConvEventType, in the schema's order.
+var ConvEventTypes = []EventType{EvTurnStarted, EvStep, EvEntryUpdate, EvEntryReplace, EvNow, EvQuestionAsked, EvPermissionRequested, EvPlanProposed, EvGateUpdated, EvCompaction, EvTurnFinished, EvTurnFailed, EvQueueChanged, EvPromptState, EvMessageUpsert, EvBackgroundUpsert, EvBackgroundRemoved}
+
+// CompactionPhase is the start or the end of a compaction.
+type CompactionPhase string
+
+const (
+	CompactionStarted  CompactionPhase = "started"
+	CompactionFinished CompactionPhase = "finished"
+)
+
+// CompactionPhases is every CompactionPhase, in the schema's order.
+var CompactionPhases = []CompactionPhase{CompactionStarted, CompactionFinished}
+
+// Op is a command of POST /api/v2/cmd/<op>.
+type Op string
+
+const (
+	OpSend                Op = "send"
+	OpCancel              Op = "cancel"
+	OpRetry               Op = "retry"
+	OpPromote             Op = "promote"
+	OpAnswer              Op = "answer"
+	OpDecide              Op = "decide"
+	OpInterrupt           Op = "interrupt"
+	OpQueueResume         Op = "queue.resume"
+	OpSeen                Op = "seen"
+	OpConversationCreate  Op = "conversation.create"
+	OpConversationRename  Op = "conversation.rename"
+	OpConversationPin     Op = "conversation.pin"
+	OpConversationMove    Op = "conversation.move"
+	OpConversationDelete  Op = "conversation.delete"
+	OpConversationRestore Op = "conversation.restore"
+	OpConversationResume  Op = "conversation.resume"
+	OpModel               Op = "model"
+	OpBgStop              Op = "bg.stop"
+	OpProjectCreate       Op = "project.create"
+)
+
+// Ops is every Op, in the schema's order.
+var Ops = []Op{OpSend, OpCancel, OpRetry, OpPromote, OpAnswer, OpDecide, OpInterrupt, OpQueueResume, OpSeen, OpConversationCreate, OpConversationRename, OpConversationPin, OpConversationMove, OpConversationDelete, OpConversationRestore, OpConversationResume, OpModel, OpBgStop, OpProjectCreate}
+
+// PromoteTo is where promote moves a queued message.
+type PromoteTo string
+
+const (
+	PromoteToNow   PromoteTo = "now"
+	PromoteToSteer PromoteTo = "steer"
+)
+
+// PromoteTos is every PromoteTo, in the schema's order.
+var PromoteTos = []PromoteTo{PromoteToNow, PromoteToSteer}
+
+// ResultKind is the outcome of a command.
+type ResultKind string
+
+const (
+	ResultAccepted ResultKind = "accepted"
+	ResultQueued   ResultKind = "queued"
+	ResultRefused  ResultKind = "refused"
+)
+
+// ResultKinds is every ResultKind, in the schema's order.
+var ResultKinds = []ResultKind{ResultAccepted, ResultQueued, ResultRefused}
+
+// RefuseCode is why a command was refused.
+type RefuseCode string
+
+const (
+	RefuseBadRequest         RefuseCode = "bad-request"
+	RefuseConflict           RefuseCode = "conflict"
+	RefuseUnsupported        RefuseCode = "unsupported"
+	RefuseForbidden          RefuseCode = "forbidden"
+	RefuseNotFound           RefuseCode = "not-found"
+	RefuseMachineRequired    RefuseCode = "machine-required"
+	RefuseMachineOffline     RefuseCode = "machine-offline"
+	RefuseAgentGone          RefuseCode = "agent-gone"
+	RefuseAgentWorking       RefuseCode = "agent-working"
+	RefuseNotWorking         RefuseCode = "not-working"
+	RefuseQueueFull          RefuseCode = "queue-full"
+	RefuseTextTooLong        RefuseCode = "text-too-long"
+	RefuseAttachmentMissing  RefuseCode = "attachment-missing"
+	RefuseAttachmentTooLarge RefuseCode = "attachment-too-large"
+	RefuseAttachmentType     RefuseCode = "attachment-type"
+	RefuseTooManyAttachments RefuseCode = "too-many-attachments"
+	RefuseTooLate            RefuseCode = "too-late"
+	RefuseNotFailed          RefuseCode = "not-failed"
+	RefuseGateClosed         RefuseCode = "gate-closed"
+	RefuseGateAnswered       RefuseCode = "gate-answered"
+	RefuseOptionUnknown      RefuseCode = "option-unknown"
+	RefuseRateLimited        RefuseCode = "rate-limited"
+	RefuseInternal           RefuseCode = "internal"
+	RefuseTimeout            RefuseCode = "timeout"
+)
+
+// RefuseCodes is every RefuseCode, in the schema's order.
+var RefuseCodes = []RefuseCode{RefuseBadRequest, RefuseConflict, RefuseUnsupported, RefuseForbidden, RefuseNotFound, RefuseMachineRequired, RefuseMachineOffline, RefuseAgentGone, RefuseAgentWorking, RefuseNotWorking, RefuseQueueFull, RefuseTextTooLong, RefuseAttachmentMissing, RefuseAttachmentTooLarge, RefuseAttachmentType, RefuseTooManyAttachments, RefuseTooLate, RefuseNotFailed, RefuseGateClosed, RefuseGateAnswered, RefuseOptionUnknown, RefuseRateLimited, RefuseInternal, RefuseTimeout}
+
+// RetryableRefuseCodes are the refusals a retry of the same command can turn into a success: the page offers
+// "Повторить" for them and only "Отменить" for the rest.
+var RetryableRefuseCodes = []RefuseCode{RefuseMachineOffline, RefuseRateLimited, RefuseInternal, RefuseTimeout}

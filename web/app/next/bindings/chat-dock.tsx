@@ -1,0 +1,184 @@
+// The dock over the bottom of the feed, on the stores: the connection strip, the open question, the limit notice,
+// the queue and the composer. Every action goes through a command and ends in the UI (spec §12): the control is busy
+// at once, the draft goes only once the machine has the message, a refusal says why.
+import { useCallback, useMemo, useState } from 'react';
+import {
+  answerQuestion,
+  cancelMessage,
+  interrupt,
+  promoteMessage,
+  resumeQueue,
+  retryMessage,
+  sendMessage,
+  setModel,
+} from '@/next/commands';
+import { deviceId } from '@/next/core/device';
+import { settled } from '@/next/bindings/outcome';
+import { useUploads } from '@/next/bindings/use-uploads';
+import ConnectionBanner from '@/next/features/connection/banner';
+import { pickerAgentOf, type IModelChoice } from '@/next/features/composer/agents';
+import Composer, { type TSendMode } from '@/next/features/composer/composer';
+import DockBar from '@/next/features/composer/dock-bar';
+import Queue from '@/next/features/composer/queue';
+import type { ComposerMode, QueueRow } from '@/next/features/composer/types';
+import QuestionCard from '@/next/features/questions/question-card';
+import type { AgentStateKind, ConvId } from '@/next/protocol/v2';
+import { reconnectNow, useConnection } from '@/next/stores/connection';
+import { openGates, useGates, useQueue } from '@/next/stores/conversation';
+import { useConversation } from '@/next/stores/conversations';
+import { clearDraft, setDraft, useDraft } from '@/next/stores/drafts';
+import { limitsOf, useMachine } from '@/next/stores/machines';
+import { useVoice } from '@/next/bindings/use-voice';
+import { usePendingMessages, type MessageView } from '@/next/stores/messages';
+import { t } from '@/next/i18n';
+import { toast } from '@/next/ui/toast';
+
+const rowOf = (m: MessageView): QueueRow => ({
+  clientId: m.clientId,
+  text: m.text,
+  attachments: m.attachments,
+  state: m.state,
+});
+
+/** A message the runtime has (or may have) and that is not in a turn yet: the queue strip's. */
+const inQueue = (m: MessageView): boolean => m.rev > 0;
+
+interface IChatDockProps {
+  conv: ConvId;
+}
+
+/** Why the chat's model cannot change now: the agent cannot switch, is mid-turn, or is not running. */
+const modelBlocked = (canSwitch: boolean, state: AgentStateKind): string | null => {
+  if (!canSwitch) return t('next.picker.cantSwitch');
+  if (state === 'working' || state === 'starting') return t('next.picker.waitTurn');
+  if (state === 'stopped' || state === 'gone' || state === 'launch-failed' || state === 'unknown') {
+    return t('next.picker.notRunning');
+  }
+  return null;
+};
+
+const ChatDock = ({ conv }: IChatDockProps) => {
+  const record = useConversation(conv);
+  const machine = record?.machineId ?? null;
+  const machineView = useMachine(machine);
+  const connection = useConnection(machine);
+  const draft = useDraft(conv);
+  const queue = useQueue(conv);
+  const gates = useGates(conv);
+  const pending = usePendingMessages(conv);
+  const text = draft?.text ?? '';
+  const files = useMemo(() => draft?.attachments ?? [], [draft]);
+  const uploads = useUploads(machine, conv, files);
+  const open = useMemo(() => openGates(gates), [gates]);
+  const question = open.questions[0] ?? null;
+  const working = record?.state.k === 'working';
+  const mode: ComposerMode = question ? 'answer' : working ? 'working' : 'idle';
+  const maxText = machine ? limitsOf(machine).maxText : 0;
+
+  const rows = useMemo(() => pending.filter(inQueue).map(rowOf), [pending]);
+
+  const onChange = useCallback(
+    (value: string) => setDraft(conv, { text: value, attachments: files }),
+    [conv, files],
+  );
+  const voice = useVoice(machine, text, onChange);
+
+  const onSubmit = useCallback(
+    (sendMode: TSendMode) => {
+      if (!machine) return;
+      if (question) {
+        toast(t('next.ask.useCard'), { tone: 'info' });
+        return;
+      }
+      if (uploads.uploading) {
+        toast(t('next.composer.uploadingWait'), { tone: 'info' });
+        return;
+      }
+      sendMessage(machine, {
+        conversationId: conv,
+        text: text.trim(),
+        attachments: uploads.ready,
+        mode: sendMode === 'now' ? 'now' : 'queue',
+      });
+      // The message is on its way as its own record (submitting), the field is free for the next one.
+      clearDraft(conv);
+      uploads.reset();
+    },
+    [machine, conv, text, uploads, question],
+  );
+
+  // The pill shows what the agent last said; a change waits for its answer and a refusal says why.
+  const [modelBusy, setModelBusy] = useState(false);
+  const onModel = async (choice: IModelChoice) => {
+    if (!machine || choice.model === null) return;
+    setModelBusy(true);
+    try {
+      await settled(setModel(machine, conv, choice.model, choice.effort));
+    } catch (error) {
+      toast(t('next.picker.failed'), { tone: 'error', description: (error as Error).message });
+    } finally {
+      setModelBusy(false);
+    }
+  };
+
+  if (!machine || !record) return null;
+  const agent = pickerAgentOf(machineView?.machine.agents ?? [], record.provider);
+
+  return (
+    <>
+      <ConnectionBanner
+        connection={connection}
+        machineName={machineView?.machine.name ?? machine}
+        onRetryNow={() => reconnectNow(machine)}
+      />
+      <QuestionCard
+        question={question}
+        device={deviceId()}
+        ownAnswer={text}
+        onAnswer={async (id, answers) => {
+          await settled(answerQuestion(machine, conv, id, answers));
+          clearDraft(conv);
+        }}
+      />
+      <DockBar notice={null} />
+      <Queue
+        rows={rows}
+        paused={queue?.paused ?? null}
+        waitingLimit={false}
+        working={working}
+        onSendNow={(id) => settled(promoteMessage(id, 'now'))}
+        onRemove={(id) => settled(cancelMessage(id))}
+        onResume={() => settled(resumeQueue(machine, conv))}
+        onRetry={(id) => settled(retryMessage(id))}
+      />
+      <Composer
+        value={text}
+        onChange={onChange}
+        onSubmit={onSubmit}
+        mode={mode}
+        onStop={() => settled(interrupt(machine, conv))}
+        picker={
+          agent && {
+            value: {
+              provider: record.provider,
+              model: record.model?.id ?? null,
+              effort: record.model?.effort ?? null,
+            },
+            busy: modelBusy,
+            blocked: modelBlocked(agent.canSwitch, record.state.k),
+            agents: [agent],
+            locked: true,
+            onChange: (choice) => void onModel(choice),
+          }
+        }
+        attachments={uploads.attachments}
+        onAttach={uploads.onAttach}
+        onRemoveAttachment={uploads.onRemove}
+        {...voice}
+        maxText={maxText}
+      />
+    </>
+  );
+};
+
+export default ChatDock;
