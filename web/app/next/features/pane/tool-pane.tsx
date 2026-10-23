@@ -143,7 +143,7 @@ const ToolPane = ({
       {!launcher && (
         <div className="hx-browser__bar hx-pane__bar">
           <span className="hx-pane__title">{title}</span>
-          <span className="hx-pane__sub">{sub}</span>
+          {sub !== title && <span className="hx-pane__sub">{sub}</span>}
           <span className="hx-spacer" />
           {actions}
         </div>

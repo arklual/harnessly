@@ -284,6 +284,7 @@
   "next.pane.browserHint": "Любой адрес, дев-серверы и стенды",
   "next.pane.newTab": "Новая вкладка",
   "next.pane.address": "Адрес или порт",
+  "next.pane.portDown": "На порту {port} ничего не запущено. Запустите сервер и обновите страницу",
   "next.pane.addressLabel": "Адрес",
   "next.pane.newBrowserTab": "Новая вкладка браузера",
   "next.pane.servers": "Дев-серверы и стенды",

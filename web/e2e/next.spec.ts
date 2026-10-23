@@ -344,6 +344,19 @@ test('6. a browser tab of the pane lists the servers and opens an address in a p
   await expect(pane.frameLocator('.hx-tbrowser__frame').getByRole('heading')).toHaveText(
     'pane preview works',
   );
+  // The address shows once in the bar over the page.
+  await expect(pane.locator('.hx-pane__sub')).toHaveCount(0);
+
+  // A port nobody listens on says so in words; the server's page comes back by its address.
+  await pane.locator('.hx-tbrowser__url').fill('59997');
+  await pane.locator('.hx-tbrowser__url').press('Enter');
+  await expect(pane.locator('.hx-tbrowser__note')).toContainText('port 59997');
+  await expect(pane.locator('.hx-tbrowser__frame')).toHaveCount(0);
+  await pane.locator('.hx-tbrowser__url').fill(String(sitePort));
+  await pane.locator('.hx-tbrowser__url').press('Enter');
+  await expect(pane.frameLocator('.hx-tbrowser__frame').getByRole('heading')).toHaveText(
+    'pane preview works',
+  );
 });
 
 test('7. closing the shell tab ends the shell on the machine; Esc closes the pane', async () => {

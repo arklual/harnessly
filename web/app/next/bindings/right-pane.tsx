@@ -95,8 +95,22 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
     let live = true;
     const slotNo = at.target.kind === 'port' ? PORT_SLOT : SITE_SLOT;
     const asked = `${at.text}|${reloadKey}`;
-    openPreview(conv.machineId, at.target, slotNo, at.path).then(
-      (opened) => live && setSlot({ key: asked, src: opened.enterUrl, error: null }),
+    const { target } = at;
+    // A port nobody listens on gets words, not the browser's broken page in the frame.
+    const down =
+      target.kind === 'port'
+        ? fetchPorts(conv.machineId, []).then(
+            (list) => !list.some((p) => p.port === target.port),
+            () => false,
+          )
+        : Promise.resolve(false);
+    Promise.all([openPreview(conv.machineId, target, slotNo, at.path), down]).then(
+      ([opened, isDown]) => {
+        if (!live) return;
+        if (isDown && target.kind === 'port')
+          setSlot({ key: asked, src: null, error: t('next.pane.portDown', { port: target.port }) });
+        else setSlot({ key: asked, src: opened.enterUrl, error: null });
+      },
       (failure: Error) => live && setSlot({ key: asked, src: null, error: failure.message }),
     );
     return () => {
