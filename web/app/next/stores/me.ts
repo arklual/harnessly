@@ -93,8 +93,15 @@ export function setMeSource(next: MeSource): void {
   source = next;
 }
 
+/** Finished turns fold (Sergey's decision); «full» was the old default, saved with every other setting, and no page
+ *  offers the switch yet: a saved «full» is that default. Goes when the settings get the switch. */
+const folded = (st: MeState): MeState =>
+  st.k === 'ready' && st.me.settings.density === 'full'
+    ? { ...st, me: { ...st.me, settings: { ...st.me.settings, density: 'compact' } } }
+    : st;
+
 export async function loadMe(): Promise<MeState> {
-  const st = await source.load();
+  const st = folded(await source.load());
   meStore.set(st);
   return st;
 }

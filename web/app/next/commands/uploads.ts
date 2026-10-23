@@ -25,10 +25,11 @@ export function uploadFile(
 ): Promise<UploadOutcome> {
   return new Promise((resolve) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('PUT', machineApi(m).http('/uploads'));
+    // A pasted screenshot comes without a name; the runtime refuses a file without one.
+    const name = file.name || `paste-${Date.now()}.${file.type.split('/')[1] || 'bin'}`;
+    xhr.open('PUT', machineApi(m).http(`/uploads?name=${encodeURIComponent(name)}`));
     xhr.setRequestHeader(DEVICE_HEADER, deviceId());
     xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
-    if (file.name) xhr.setRequestHeader('X-Harnessly-Filename', encodeURIComponent(file.name));
     // A file takes as long as it takes; only silence ends it: no progress for cmdTimeoutMs.
     xhr.timeout = 0;
     let idle: ReturnType<typeof setTimeout> | undefined;

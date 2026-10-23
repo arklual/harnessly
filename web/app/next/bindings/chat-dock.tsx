@@ -22,14 +22,14 @@ import DockBar from '@/next/features/composer/dock-bar';
 import Queue from '@/next/features/composer/queue';
 import type { ComposerMode, QueueRow } from '@/next/features/composer/types';
 import QuestionCard from '@/next/features/questions/question-card';
-import type { AgentStateKind, ConvId } from '@/next/protocol/v2';
+import type { AgentStateKind, ConvId, PromoteTo } from '@/next/protocol/v2';
 import { reconnectNow, useConnection } from '@/next/stores/connection';
 import { openGates, useGates, useQueue } from '@/next/stores/conversation';
 import { useConversation } from '@/next/stores/conversations';
 import { clearDraft, setDraft, useDraft } from '@/next/stores/drafts';
 import { limitsOf, useMachine } from '@/next/stores/machines';
 import { useVoice } from '@/next/bindings/use-voice';
-import { usePendingMessages, type MessageView } from '@/next/stores/messages';
+import { usePendingMessages, waitsInQueue, type MessageView } from '@/next/stores/messages';
 import { t } from '@/next/i18n';
 import { toast } from '@/next/ui/toast';
 
@@ -40,8 +40,11 @@ const rowOf = (m: MessageView): QueueRow => ({
   state: m.state,
 });
 
-/** A message the runtime has (or may have) and that is not in a turn yet: the queue strip's. */
-const inQueue = (m: MessageView): boolean => m.rev > 0;
+/**
+ * «Right now» to a working agent is typed into its turn (steer): «now» only puts a message at the head of the line, and
+ * it would wait for the turn to end all the same. To an agent that does not work, «now» is the next thing it gets.
+ */
+const straightTo = (working: boolean): PromoteTo => (working ? 'steer' : 'now');
 
 interface IChatDockProps {
   conv: ConvId;
@@ -79,7 +82,11 @@ const ChatDock = ({ conv }: IChatDockProps) => {
   else if (stopped) mode = 'stopped';
   const maxText = machine ? limitsOf(machine).maxText : 0;
 
-  const rows = useMemo(() => pending.filter(inQueue).map(rowOf), [pending]);
+  const agentState = record?.state.k;
+  const rows = useMemo(
+    () => pending.filter((m) => waitsInQueue(m, agentState)).map(rowOf),
+    [pending, agentState],
+  );
 
   const onChange = useCallback(
     (value: string) => setDraft(conv, { text: value, attachments: files }),
@@ -102,13 +109,13 @@ const ChatDock = ({ conv }: IChatDockProps) => {
         conversationId: conv,
         text: text.trim(),
         attachments: uploads.ready,
-        mode: sendMode === 'now' ? 'now' : 'queue',
+        mode: sendMode === 'now' ? straightTo(working) : 'queue',
       });
       // The message is on its way as its own record (submitting), the field is free for the next one.
       clearDraft(conv);
       uploads.reset();
     },
-    [machine, conv, text, uploads, question],
+    [machine, conv, text, uploads, question, working],
   );
 
   // The pill shows what the agent last said; a change waits for its answer and a refusal says why.
@@ -150,7 +157,7 @@ const ChatDock = ({ conv }: IChatDockProps) => {
         paused={queue?.paused ?? null}
         waitingLimit={false}
         working={working}
-        onSendNow={(id) => settled(promoteMessage(id, 'now'))}
+        onSendNow={(id) => settled(promoteMessage(id, straightTo(working)))}
         onRemove={(id) => settled(cancelMessage(id))}
         onResume={() => settled(resumeQueue(machine, conv))}
         onRetry={(id) => settled(retryMessage(id))}
@@ -177,6 +184,7 @@ const ChatDock = ({ conv }: IChatDockProps) => {
         }
         attachments={uploads.attachments}
         onAttach={uploads.onAttach}
+        onFiles={uploads.onFiles}
         onRemoveAttachment={uploads.onRemove}
         {...voice}
         maxText={maxText}
