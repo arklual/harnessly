@@ -121,11 +121,24 @@ test('3b. a file goes to the chat from «+», pasted into the field or dropped o
   await expect(feed().getByText(reply('with files'))).toBeVisible({ timeout: 60_000 });
 });
 
+test('3c. «right now» while the agent works goes into its turn at once, not to the end of the line', async () => {
+  const input = page.locator('.hx-stage .hx-composer__input');
+  await input.fill('a long task');
+  await input.press('Enter');
+  await expect(page.locator('.hx-now')).toBeVisible({ timeout: 15_000 });
+  await input.fill('steer this');
+  await input.press('Control+Enter');
+  await expect(feed().getByText('steer this', { exact: true })).toBeVisible({ timeout: 8_000 });
+  await expect(page.locator('.hx-queue__row', { hasText: 'steer this' })).toHaveCount(0, { timeout: 8_000 });
+  await expect(feed().getByText(reply('a long task'))).toBeVisible({ timeout: 60_000 });
+  await expect(feed().getByText(reply('steer this'))).toBeVisible({ timeout: 60_000 });
+});
+
 test("4. the header opens the agent's terminal, which shows the agent's pane", async () => {
   await page.locator('.hx-header__term').click();
   const term = page.locator('.hx-term');
   await expect(term).toHaveAttribute('data-open', 'true');
-  await expect(term.locator('.xterm-rows')).toContainText(reply('with files'), { timeout: 30_000 });
+  await expect(term.locator('.xterm-rows')).toContainText(reply('steer this'), { timeout: 30_000 });
   await page.locator('.hx-term__btn').click();
   await expect(term).toHaveAttribute('data-open', 'false');
 });
