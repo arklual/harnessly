@@ -599,6 +599,12 @@ test('10. a new design opens with its chat; an edit picked on its page goes to t
   }));
   await expect(section).toHaveAttribute('data-mode', 'chat');
   await expect(section).toHaveAttribute('data-dock', 'right');
+  // A phone has one column: there the chat is never docked to the right.
+  const desktop = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(section).toHaveAttribute('data-dock', 'left');
+  if (desktop) await page.setViewportSize(desktop);
+  await expect(section).toHaveAttribute('data-dock', 'right');
   const widthOf = () => section.evaluate((el) => (el as HTMLElement).style.getPropertyValue('--site-chat'));
   const width0 = await widthOf();
   await pull(page.locator('.hx-site__split'), (from) => ({ x: from.x - 80, y: from.y }));

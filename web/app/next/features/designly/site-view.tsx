@@ -23,6 +23,7 @@ import { SiteModes, type TSiteMode } from '@/next/features/designly/site-chat';
 import { dragViewport, type IFloat, type TDock } from '@/next/features/designly/site-drag';
 import { readBridgeMessage, type IPicked } from '@/next/features/designly/page-bridge';
 import Icon from '@/next/ui/icon';
+import { usePhone } from '@/next/ui/use-media';
 import { usePresence } from '@/next/ui/presence';
 import { t } from '@/next/i18n';
 import '@/next/styles/designly.css';
@@ -153,6 +154,8 @@ const SiteView = ({
   stage,
 }: ISiteViewProps) => {
   const pop = usePop();
+  // A phone has one column: the chat docked to the right is stacked like the left one there.
+  const phone = usePhone();
   const [deviceId, setDeviceId] = useState('fill');
   const [size, setSize] = useState<ISize | null>(null);
   const [rot, setRot] = useState(false);
@@ -339,7 +342,7 @@ const SiteView = ({
       className="hx-site"
       ref={sectionRef}
       data-mode={stage?.mode ?? 'island'}
-      data-dock={stage?.dock ?? 'left'}
+      data-dock={phone ? 'left' : (stage?.dock ?? 'left')}
       data-min={stage?.min ?? false}
       data-run={stage?.run ?? 'idle'}
       data-pick={pick}
