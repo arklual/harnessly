@@ -161,6 +161,11 @@ func typeRest(m Message, provider wire.Provider, p Pane, c Clock, landed int, ow
 	if len(m.Images) > landed && !ownText {
 		*typed = true
 		if err := pasteImages(m.Images[landed:], provider != wire.ProviderCodex, p, c); err != nil {
+			if errors.Is(err, errPicture) {
+				// The paths stay in the box as text otherwise, and the next message finds the box taken by someone
+				// else's text: the box held nothing of anyone's before (else it was blocked), so it is wiped whole.
+				_ = p.Keys("C-u")
+			}
 			return Failed, err
 		}
 	}

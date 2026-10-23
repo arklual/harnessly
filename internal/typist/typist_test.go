@@ -239,6 +239,9 @@ func TestAPictureThatDoesNotShowUpFails(t *testing.T) {
 	if clock.slept > imageConfirmBase {
 		t.Fatalf("waited %v", clock.slept)
 	}
+	if sent := p.sent(); len(sent) == 0 || sent[len(sent)-1] != "keys:C-u" {
+		t.Fatalf("the pasted paths stay in the box: %q", sent)
+	}
 }
 
 // Every key that does not go in fails the try; the caller holds the lock and lets it go by defer, and nothing
