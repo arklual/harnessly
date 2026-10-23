@@ -73,12 +73,21 @@ test('2. a first message on the home screen starts a chat the agent answers', as
   await expect(page.locator('.hx-sidebar').getByText('hello agent')).toBeVisible();
 });
 
-test('3. the composer of the chat sends the next message', async () => {
+test('3. the composer of the chat sends the next message; to an idle agent it goes straight, never through the queue', async () => {
+  await page.evaluate(() => {
+    const w = window as unknown as { queued: number };
+    w.queued = 0;
+    new MutationObserver(() => {
+      if (document.querySelector('.hx-queue__row')) w.queued += 1;
+    }).observe(document.body, { childList: true, subtree: true });
+  });
   const input = page.locator('.hx-stage .hx-composer__input');
   await input.fill('second message');
   await input.press('Enter');
-  await expect(feed().getByText('second message', { exact: true })).toBeVisible();
+  await expect(feed().getByText('second message', { exact: true })).toHaveCount(1);
   await expect(feed().getByText(reply('second message'))).toBeVisible({ timeout: 60_000 });
+  await expect(feed().getByText('second message', { exact: true })).toHaveCount(1);
+  expect(await page.evaluate(() => (window as unknown as { queued: number }).queued)).toBe(0);
 });
 
 test('3b. a file goes to the chat from «+», pasted into the field or dropped on it, and leaves with the message', async () => {

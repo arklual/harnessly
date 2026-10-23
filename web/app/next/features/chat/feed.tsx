@@ -96,6 +96,13 @@ const FeedSkeleton = () =>
     </div>
   ) : null;
 
+/**
+ * A turn that one of the person's messages started keeps that message's row: the bubble that went out becomes the
+ * turn's prompt in place, with no row leaving and another coming in.
+ */
+const rowKey = (item: FeedItem): string =>
+  item.kind === 'turn' && item.prompt?.clientId ? item.prompt.clientId : item.key;
+
 interface IRowProps {
   item: FeedItem;
   open: boolean;
@@ -108,9 +115,8 @@ interface IRowProps {
 
 const Row = memo(({ item, open, enter, offline, machineName, handlers, measure }: IRowProps) => (
   <div ref={measure} className="hx-turnwrap" data-key={item.key} data-enter={enter || undefined}>
-    {item.kind === 'turn' ? (
-      <TurnView item={item} open={open} offline={offline} machineName={machineName} handlers={handlers} />
-    ) : (
+    {/* The bubble is the same element going out and as the turn's prompt: it settles in place. */}
+    {item.kind === 'outgoing' ? (
       <UserMessage
         text={item.message.text}
         attachments={item.message.attachments}
@@ -119,6 +125,20 @@ const Row = memo(({ item, open, enter, offline, machineName, handlers, measure }
         onRetry={handlers.onRetryMessage}
         onDelete={handlers.onDeleteMessage}
       />
+    ) : (
+      item.prompt && (
+        <UserMessage
+          text={item.prompt.text}
+          attachments={item.prompt.attachments}
+          outgoing={null}
+          offline={offline}
+          onRetry={handlers.onRetryMessage}
+          onDelete={handlers.onDeleteMessage}
+        />
+      )
+    )}
+    {item.kind === 'turn' && (
+      <TurnView item={item} open={open} machineName={machineName} handlers={handlers} />
     )}
   </div>
 ));
@@ -393,7 +413,7 @@ const Feed = (props: IFeedProps) => {
                 {win.top > 0 && <Spacer px={win.top} />}
                 {drawn.map((item) => (
                   <Row
-                    key={item.key}
+                    key={rowKey(item)}
                     item={item}
                     open={item.kind === 'turn' && (density === 'full') !== toggled.has(item.key)}
                     enter={isNew(item, enterAfter)}

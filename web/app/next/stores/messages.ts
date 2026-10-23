@@ -5,6 +5,7 @@
 import { createKeyedStore, sameItems, useAll, useKey } from '@/next/core/store';
 import {
   RETRYABLE_REFUSE_CODES,
+  type AgentStateKind,
   waitPhase,
   type AttachmentRef,
   type ClientId,
@@ -57,7 +58,23 @@ const LOCAL = new Set<LocalMessageState['k']>(['draft', 'uploading', 'submitting
 export const isTerminal = (s: LocalMessageState): boolean => TERMINAL.has(s.k);
 export const isLocalOnly = (m: MessageView): boolean => m.rev === 0;
 
-/** The messages waiting in the composer's queue strip: not yet in a turn, not terminal. */
+/** What holds a message back by the agent's state; an idle or ready agent takes it at once. */
+const HOLDS = new Set<AgentStateKind>(['working', 'waiting-permission']);
+
+/**
+ * The message waits in the composer's queue strip: something holds it — the agent works or shows a menu, the queue is
+ * paused, another message is ahead. A message typed into an agent that takes it is going out, and the feed shows it at
+ * its end until it is the prompt of its turn: it does not drop into the queue and come back.
+ */
+export const waitsInQueue = (m: MessageView, agent: AgentStateKind | undefined): boolean => {
+  if (m.rev === 0 || m.state.k !== 'queued') return false;
+  const { position, reason } = m.state;
+  if (position > 1 || reason === 'paused' || reason === 'blocked-menu' || reason === 'blocked-text')
+    return true;
+  return reason !== 'launching' && reason !== 'resuming' && agent !== undefined && HOLDS.has(agent);
+};
+
+/** The messages not yet in a turn and not terminal: the queue strip takes those that wait (waitsInQueue). */
 export function usePendingMessages(conv: ConvId | null): MessageView[] {
   return useAll(
     messagesStore,

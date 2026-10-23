@@ -29,7 +29,7 @@ import { useConversation } from '@/next/stores/conversations';
 import { clearDraft, setDraft, useDraft } from '@/next/stores/drafts';
 import { limitsOf, useMachine } from '@/next/stores/machines';
 import { useVoice } from '@/next/bindings/use-voice';
-import { usePendingMessages, type MessageView } from '@/next/stores/messages';
+import { usePendingMessages, waitsInQueue, type MessageView } from '@/next/stores/messages';
 import { t } from '@/next/i18n';
 import { toast } from '@/next/ui/toast';
 
@@ -39,9 +39,6 @@ const rowOf = (m: MessageView): QueueRow => ({
   attachments: m.attachments,
   state: m.state,
 });
-
-/** A message the runtime has (or may have) and that is not in a turn yet: the queue strip's. */
-const inQueue = (m: MessageView): boolean => m.rev > 0;
 
 interface IChatDockProps {
   conv: ConvId;
@@ -79,7 +76,11 @@ const ChatDock = ({ conv }: IChatDockProps) => {
   else if (stopped) mode = 'stopped';
   const maxText = machine ? limitsOf(machine).maxText : 0;
 
-  const rows = useMemo(() => pending.filter(inQueue).map(rowOf), [pending]);
+  const agentState = record?.state.k;
+  const rows = useMemo(
+    () => pending.filter((m) => waitsInQueue(m, agentState)).map(rowOf),
+    [pending, agentState],
+  );
 
   const onChange = useCallback(
     (value: string) => setDraft(conv, { text: value, attachments: files }),

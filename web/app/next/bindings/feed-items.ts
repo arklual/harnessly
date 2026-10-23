@@ -11,7 +11,7 @@ import type {
   TurnItem,
   UserEntry,
 } from '@/next/features/chat/types';
-import type { ConvId, Entry, MachineId, Now } from '@/next/protocol/v2';
+import type { AgentStateKind, ConvId, Entry, MachineId, Now } from '@/next/protocol/v2';
 import { connectionStore } from '@/next/stores/connection';
 import {
   entryStore,
@@ -22,7 +22,8 @@ import {
   turnStore,
   type TurnView,
 } from '@/next/stores/conversation';
-import { convMessagesStore, messagesStore, type MessageView } from '@/next/stores/messages';
+import { conversationsStore } from '@/next/stores/conversations';
+import { convMessagesStore, messagesStore, waitsInQueue, type MessageView } from '@/next/stores/messages';
 
 interface ICachedTurn {
   view: TurnView;
@@ -37,9 +38,21 @@ interface ICachedTurn {
 const sameList = <T>(a: readonly T[] | null, b: readonly T[] | null): boolean =>
   a === b || (!!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]));
 
-/** Messages the runtime does not have yet: the feed shows them where they will land, at the end. */
-const isOutgoing = (m: MessageView): boolean =>
-  m.rev === 0 && m.state.k !== 'cancelled' && m.state.k !== 'done';
+/**
+ * Messages on their way and not in the queue strip: the feed shows them where they will land, at the end, until a
+ * turn's prompt is the same message (by its client id, or the entry the runtime confirmed it as).
+ */
+const isOutgoing = (
+  m: MessageView,
+  agent: AgentStateKind | undefined,
+  prompted: ReadonlySet<string>,
+): boolean =>
+  m.state.k !== 'cancelled' &&
+  m.state.k !== 'done' &&
+  m.state.k !== 'in-turn' &&
+  !prompted.has(m.clientId) &&
+  !(m.state.k === 'accepted' && m.state.entryId !== null && prompted.has(m.state.entryId)) &&
+  !waitsInQueue(m, agent);
 
 const messageOf = (m: MessageView): Message => ({
   clientId: m.clientId,
@@ -84,20 +97,25 @@ export class ItemsBuilder {
     const stalled = away === 'stale' || away === 'offline';
     const items: FeedItem[] = [];
     const seen = new Set<string>();
+    const prompted = new Set<string>();
     for (const row of feed.rows) {
       if (row.k !== 'turn') continue;
       const view = turnStore.get(key(this.conv, row.id));
       // An entry of a turn arrived before the turn: it joins the feed with turn_started or the next snapshot.
       if (!view?.turn) continue;
       seen.add(row.id);
-      items.push(this.turnItem(row.id, view, now, stalled && view.turn.status === 'live'));
+      const item = this.turnItem(row.id, view, now, stalled && view.turn.status === 'live');
+      if (item.prompt) prompted.add(item.prompt.id);
+      if (item.prompt?.clientId) prompted.add(item.prompt.clientId);
+      items.push(item);
     }
     for (const id of [...this.turns.keys()]) if (!seen.has(id)) this.turns.delete(id);
 
     const kept = new Set<string>();
+    const agent = conversationsStore.get(this.conv)?.state.k;
     for (const id of convMessagesStore.get(this.conv) ?? []) {
       const m = messagesStore.get(id);
-      if (!m || !isOutgoing(m)) continue;
+      if (!m || !isOutgoing(m, agent, prompted)) continue;
       kept.add(id);
       const have = this.outgoing.get(id);
       if (have && have.source === m) items.push(have.item);
@@ -202,6 +220,7 @@ export function useFeedItems(conv: ConvId, machine: MachineId): FeedItem[] | nul
         gatesStore.subscribeKey(conv, bump),
         convMessagesStore.subscribeKey(conv, bump),
         connectionStore.subscribeKey(machine, bump),
+        conversationsStore.subscribeKey(conv, bump),
         turnStore.subscribeAll((keys) => own(keys) && bump()),
         entryStore.subscribeAll((keys) => own(keys) && bump()),
         messagesStore.subscribeAll((ids) => {

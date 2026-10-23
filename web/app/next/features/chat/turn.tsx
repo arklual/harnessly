@@ -8,7 +8,6 @@ import Md from '@/next/features/chat/md';
 import NowBlock from '@/next/features/chat/now';
 import Steps from '@/next/features/chat/steps';
 import type { FileOp, TurnFailureCode, TurnItem } from '@/next/features/chat/types';
-import UserMessage from '@/next/features/chat/user-message';
 import Icon from '@/next/ui/icon';
 import { Skeleton, useDelayed } from '@/next/ui/skeleton';
 import Spinner from '@/next/ui/spinner';
@@ -153,12 +152,11 @@ const Files = ({ item, onOpen }: { item: TurnItem; onOpen?: (path: string) => vo
 interface ITurnViewProps {
   item: TurnItem;
   open: boolean;
-  offline: boolean;
   machineName: string;
   handlers: ITurnHandlers;
 }
 
-const TurnView = ({ item, open, offline, machineName, handlers }: ITurnViewProps) => {
+const TurnView = ({ item, open, machineName, handlers }: ITurnViewProps) => {
   const { turn, steps } = item;
   const live = turn.status === 'live';
   const expanded = live || open;
@@ -192,16 +190,6 @@ const TurnView = ({ item, open, offline, machineName, handlers }: ITurnViewProps
   }
   return (
     <>
-      {item.prompt && (
-        <UserMessage
-          text={item.prompt.text}
-          attachments={item.prompt.attachments}
-          outgoing={null}
-          offline={offline}
-          onRetry={handlers.onRetryMessage}
-          onDelete={handlers.onDeleteMessage}
-        />
-      )}
       <div className="hx-msg" data-kind="turn">
         {turn.author.role && (
           <div className="hx-author">
