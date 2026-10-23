@@ -1,6 +1,8 @@
 /// <reference lib="dom" />
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
+import { createServer as listenUnix } from 'node:net';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { expect, type Locator, type Page, test } from '@playwright/test';
@@ -24,9 +26,17 @@ let page: Page;
 /** A dev server of the machine for the pane's browser: one page with words to find. */
 let site: Server;
 let sitePort: number;
+/** The machine's recognition service is only a socket the runtime finds at start (it announces dictation); the page's
+ *  dictation talks to a stand-in the test routes (3d). */
+let asr: ReturnType<typeof listenUnix>;
 
 test.beforeAll(async ({ browser }) => {
-  rt = await startRuntime({ env: { RUNTIME_WEB_FEATURES: 'chats,next-ui,design' } });
+  const asrSocket = join(mkdtempSync(join(tmpdir(), 'hs-asr-')), 'asr.sock');
+  asr = listenUnix();
+  await new Promise<void>((ok) => asr.listen(asrSocket, ok));
+  rt = await startRuntime({
+    env: { RUNTIME_WEB_FEATURES: 'chats,next-ui,design', RUNTIME_VOICE_SOCKET: asrSocket },
+  });
   sitePort = await freePort();
   site = createServer((_, res) => {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -40,6 +50,7 @@ test.afterAll(async () => {
   await page?.close();
   await new Promise((ok) => site?.close(ok));
   await rt?.stop();
+  asr?.close();
 });
 
 const feed = () => page.locator('.hx-feed');
@@ -177,11 +188,112 @@ test('3d. pictures sit above the text and open full size; the queue stands right
   await expect(feed().getByText(reply('wait your turn'))).toBeVisible({ timeout: 90_000 });
 });
 
+test('3e. dictation: the text comes into the field while it is said and the bar follows the voice; stop fixes it, cancel leaves the field as it was, stop-and-send sends it; a machine without live recognition gets the whole recording', async () => {
+  // A microphone that hears a steady tone, and a recognizer that answers the way the machine's socket does.
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const ctx = new AudioContext();
+      await ctx.resume();
+      const tone = ctx.createOscillator();
+      const gain = ctx.createGain();
+      gain.gain.value = 0.5;
+      const sink = ctx.createMediaStreamDestination();
+      tone.connect(gain).connect(sink);
+      tone.start();
+      return sink.stream;
+    };
+  });
+  let live = true;
+  const heard: string[] = [];
+  let posts = 0;
+  await page.routeWebSocket(/\/api\/voice\?/, (ws) => {
+    let chunks = 0;
+    ws.onMessage((message) => {
+      if (typeof message !== 'string') {
+        chunks += 1;
+        if (chunks === 1) ws.send(JSON.stringify({ type: 'partial', text: 'dictated' }));
+        if (chunks === 3) ws.send(JSON.stringify({ type: 'partial', text: 'dictated words' }));
+        return;
+      }
+      const { type } = JSON.parse(message) as { type: string };
+      heard.push(type);
+      if (type === 'start')
+        ws.send(
+          live
+            ? JSON.stringify({ type: 'ready' })
+            : JSON.stringify({ type: 'error', code: 'unavailable', message: 'No recognizer here' }),
+        );
+      if (type === 'stop') ws.send(JSON.stringify({ type: 'final', text: 'dictated words, said' }));
+    });
+  });
+  await page.route(/\/api\/v2\/voice\?/, async (route) => {
+    posts += 1;
+    await route.fulfill({ json: { text: 'whole recording text' } });
+  });
+
+  const composer = page.locator('.hx-stage .hx-composer');
+  const input = composer.locator('.hx-composer__input');
+  const mic = composer.getByRole('button', { name: 'Voice input' });
+  const stop = composer.getByRole('button', { name: 'Stop, the text stays' });
+  const bar = composer.locator('.hx-recbar');
+
+  // Stop: the partials are in the field before the stop, the final fixes the text after what was typed.
+  await input.fill('typed');
+  await mic.click();
+  await expect(bar).toBeVisible();
+  await expect(input).toHaveValue('typed dictated');
+  await expect(input).toHaveValue('typed dictated words');
+  await expect(composer).toHaveAttribute('data-rec', 'true');
+  // The bars follow the tone: some of them rise well above the resting height.
+  await expect
+    .poll(() =>
+      composer
+        .locator('.hx-wave[data-live="true"] i')
+        .evaluateAll((bars) =>
+          Math.max(...bars.map((b) => Number((b as HTMLElement).style.getPropertyValue('--a') || 0))),
+        ),
+    )
+    .toBeGreaterThan(0.4);
+  await stop.click();
+  await expect(input).toHaveValue('typed dictated words, said');
+  await expect(bar).toHaveCount(0);
+  expect(heard).toEqual(['start', 'stop']);
+
+  // Cancel: the field is as it was, and the machine is told to drop the dictation.
+  heard.length = 0;
+  await mic.click();
+  await expect(input).toHaveValue('typed dictated words, said dictated');
+  await composer.getByRole('button', { name: 'Cancel and restore the text' }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(input).toHaveValue('typed dictated words, said');
+  expect(heard).toEqual(['start', 'abort']);
+
+  // No recognition on the fly: the recording goes whole after the stop.
+  live = false;
+  heard.length = 0;
+  await mic.click();
+  await expect(bar).toBeVisible();
+  await stop.click();
+  await expect(input).toHaveValue('typed dictated words, said whole recording text');
+  expect(posts).toBe(1);
+
+  // Stop and send: the dictated text goes as a message.
+  live = true;
+  await input.fill('');
+  await mic.click();
+  await expect(input).toHaveValue('dictated');
+  await composer.getByRole('button', { name: 'Stop and send' }).click();
+  await expect(feed().getByText('dictated words, said', { exact: true })).toBeVisible();
+  await expect(feed().getByText(reply('dictated words, said'))).toBeVisible({ timeout: 60_000 });
+  await expect(input).toHaveValue('');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test("4. the header opens the agent's terminal, which shows the agent's pane", async () => {
   await page.locator('.hx-header__term').click();
   const term = page.locator('.hx-term');
   await expect(term).toHaveAttribute('data-open', 'true');
-  await expect(term.locator('.xterm-rows')).toContainText(reply('wait your turn'), { timeout: 30_000 });
+  await expect(term.locator('.xterm-rows')).toContainText(reply('dictated words, said'), { timeout: 30_000 });
   await page.locator('.hx-term__btn').click();
   await expect(term).toHaveAttribute('data-open', 'false');
 });

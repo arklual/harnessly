@@ -501,7 +501,7 @@ const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
   },
   recording: {
     title: 'Запись голоса',
-    build: (now) => ({ items: history(now), recording: { startedAt: now - 7000, busy: false } }),
+    build: (now) => ({ items: history(now), recording: { startedAt: now - 7000, busy: false, level: null } }),
   },
   // The eight states of the design's «chat state» tweak.
   'agent-crashed': {
@@ -825,7 +825,10 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
         onContext={() => {}}
         recording={scene.recording ?? null}
         onMic={() =>
-          setScene((current) => ({ ...current, recording: { startedAt: Date.now(), busy: false } }))
+          setScene((current) => ({
+            ...current,
+            recording: { startedAt: Date.now(), busy: false, level: null },
+          }))
         }
         onCancelRecording={() => setScene((current) => ({ ...current, recording: null }))}
         onFinishRecording={() => setScene((current) => ({ ...current, recording: null }))}

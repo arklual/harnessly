@@ -40,6 +40,7 @@
   "next.imageView.close": "Закрыть",
   "next.composer.retry": "Повторить",
   "next.composer.send": "Отправить",
+  "next.composer.sendRecording": "Остановить и отправить",
   "next.composer.stop": "Остановить агента",
   "next.composer.stopFailed": "Агент не остановился",
   "next.composer.tooLong": "{n} из {max} символов: сократите сообщение",

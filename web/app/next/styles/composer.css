@@ -377,6 +377,10 @@
   gap: var(--hx-space-2);
   animation: hx-recbar-in 420ms var(--hx-ease-out) backwards;
 }
+.hx-recbar[data-state='closing'] {
+  animation: hx-recbar-out 180ms var(--hx-ease-out) forwards;
+  pointer-events: none;
+}
 .hx-recbar__live {
   display: inline-flex;
   align-items: center;
@@ -436,6 +440,12 @@
   opacity: 0.75;
   transform: scaleY(0.18);
   animation: hx-wave 800ms ease-in-out infinite alternate;
+}
+/* With a meter every bar is a moment of the voice (--a is set per frame): no idle motion, only a soft follow. */
+.hx-wave[data-live='true'] i {
+  animation: none;
+  transform: scaleY(var(--a, 0.14));
+  transition: transform 90ms linear;
 }
 /* Each bar its own amplitude, pace and phase, without per-element styles. */
 .hx-wave i:nth-child(3n + 1) {
@@ -792,6 +802,12 @@
 
 @keyframes hx-recbar-in {
   from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes hx-recbar-out {
+  to {
     opacity: 0;
     transform: translateY(6px);
   }
