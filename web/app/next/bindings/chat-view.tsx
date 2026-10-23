@@ -21,6 +21,8 @@ import { useConversationChannel } from '@/next/core/realtime/hub';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
 import { useConnection } from '@/next/stores/connection';
 import { useFeed, useGates } from '@/next/stores/conversation';
+import { appConfig } from '@/platform/config';
+import type { RefKind } from '@/next/features/chat/types';
 import { useConversation } from '@/next/stores/conversations';
 import { useMachine } from '@/next/stores/machines';
 import { useMe } from '@/next/stores/me';
@@ -32,7 +34,18 @@ interface IChatViewProps {
   conv: ConvId;
   machine: MachineId;
   onRetryLoad: () => void;
+  /** A file of a turn, in the right pane. */
+  onOpenFile?: (path: string) => void;
+  /** A link of the text, in the right pane's browser. */
+  onOpenLink?: (href: string) => void;
 }
+
+/** Where a chip of the text leads: its link, or the tracker's page of a task. */
+const refHref = (kind: RefKind, label: string, href: string | null): string | null => {
+  if (href) return href;
+  const issue = appConfig().trackerIssueUrl;
+  return kind === 'task' && issue ? issue.replace('{key}', label) : null;
+};
 
 interface IGateOfProps {
   machine: MachineId;
@@ -60,7 +73,7 @@ const GateOf = ({ machine, conv, permissionId }: IGateOfProps) => {
   );
 };
 
-const ChatView = ({ conv, machine, onRetryLoad }: IChatViewProps) => {
+const ChatView = ({ conv, machine, onRetryLoad, onOpenFile, onOpenLink }: IChatViewProps) => {
   useConversationChannel(machine, conv);
   const items = useFeedItems(conv, machine);
   const feed = useFeed(conv);
@@ -139,6 +152,12 @@ const ChatView = ({ conv, machine, onRetryLoad }: IChatViewProps) => {
       enterAfter={feed?.subscribedAt ?? openedAt}
       machineName={machineView?.machine.name ?? machine}
       workingSince={workingSince}
+      onOpenFile={onOpenFile}
+      onOpenRef={(kind, label, href) => {
+        const to = refHref(kind, label, href);
+        if (to) onOpenLink?.(to);
+        else if (kind === 'file') onOpenFile?.(label.replace(/:\d+$/, ''));
+      }}
       onLoadSteps={onLoadSteps}
       onContinueTurn={() => resend(t('next.turnEnd.continueText'))}
       onRetryTurn={(turnId) => resend(turnPrompt.get(turnId) ?? t('next.turnEnd.continueText'))}

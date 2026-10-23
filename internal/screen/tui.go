@@ -6,7 +6,8 @@ import (
 )
 
 const (
-	busyTailLines  = 12
+	// Claude draws its todo list between the spinner and the input box: a list of ten pushes the spinner 20 lines up.
+	busyTailLines  = 30
 	menuScanLines  = 25
 	panelHintLines = 20
 	panelLines     = 30

@@ -31,6 +31,7 @@
   "next.composer.label": "Сообщение агенту",
   "next.composer.modelTip": "Агент, модель и глубина мышления",
   "next.composer.placeholder": "Ответить в чате · ! — выполнить команду",
+  "next.composer.dropHere": "Отпустите, чтобы прикрепить",
   "next.composer.placeholderStopped": "Агент остановлен — сообщение продолжит разговор с того же места",
   "next.composer.placeholderAnswer": "Свой ответ на вопрос…",
   "next.composer.placeholderWorking": "Дополнить — ↵ в очередь, ⌃↵ сразу агенту",

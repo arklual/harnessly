@@ -182,9 +182,11 @@ var Rules = []Rule{
 	{In: Interrupted, From: live, Guard: pauses, To: wire.StateIdle, Effects: []EffectKind{CloseGate, TurnInterrupted, PauseQueue}},
 	{In: Interrupted, From: live, To: wire.StateIdle, Effects: []EffectKind{CloseGate, TurnInterrupted, WakeQueue}},
 
-	{In: ScreenBusy, From: kinds(wire.StateUnknown), To: wire.StateWorking},
+	// The spinner on the screen is the agent at work, whatever an earlier look made of the pane.
+	{In: ScreenBusy, From: kinds(wire.StateUnknown, wire.StateStopped), To: wire.StateWorking},
 	{In: Quiet, From: kinds(wire.StateWorking), Guard: turnEnded, To: wire.StateReady, Effects: []EffectKind{TurnFinished, WakeQueue}},
-	{In: Quiet, From: kinds(wire.StateWorking), Guard: turnOpen, To: wire.StateIdle, Effects: []EffectKind{TurnInterrupted, WakeQueue}},
+	// Silence is not the person's stop: the turn ends as done, and opens again if the agent writes on (convo.resumeQuiet).
+	{In: Quiet, From: kinds(wire.StateWorking), Guard: turnOpen, To: wire.StateIdle, Effects: []EffectKind{TurnFinished, WakeQueue}},
 	{In: Quiet, From: kinds(wire.StateUnknown), Guard: turnEnded, To: wire.StateReady, Effects: []EffectKind{WakeQueue}},
 	{In: Quiet, From: kinds(wire.StateUnknown), Guard: turnOpen, To: wire.StateIdle, Effects: []EffectKind{WakeQueue}},
 

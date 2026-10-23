@@ -87,12 +87,17 @@ func TestIsBusy(t *testing.T) {
 
 func TestIsBusyAnywhere(t *testing.T) {
 	var todos []string
-	for i := range 20 {
+	for i := range 40 {
 		todos = append(todos, fmt.Sprintf("  ☐ step %d", i))
 	}
 	screen := "✽ Contemplating… (12s · ↓ 20 tokens)\n" + strings.Join(todos, "\n") + "\n\n╭────╮\n│ > │\n╰────╯\n  ? for shortcuts"
 	if IsBusy(screen) {
 		t.Error("the spinner above a long todo list is within the last lines")
+	}
+	// A todo list of ten, as Claude draws it under the spinner, does not hide it.
+	short := "✽ Contemplating… (12s · ↓ 20 tokens)\n" + strings.Join(todos[:10], "\n") + "\n\n╭────╮\n│ > │\n╰────╯\n  ? for shortcuts"
+	if !IsBusy(short) {
+		t.Error("the spinner over a todo list of ten is not seen")
 	}
 	if !IsBusyAnywhere(screen) {
 		t.Error("the spinner pushed up by a todo list is not seen")

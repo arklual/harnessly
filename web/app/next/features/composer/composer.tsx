@@ -8,7 +8,6 @@ import {
   useRef,
   useState,
   type ClipboardEvent,
-  type DragEvent,
   type KeyboardEvent,
   type Ref,
 } from 'react';
@@ -131,22 +130,43 @@ const Composer = (props: IComposerProps) => {
   };
 
   const { onFiles } = props;
-  const carriesFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files');
-  const onDragOver = (event: DragEvent<HTMLDivElement>) => {
-    if (!onFiles || !carriesFiles(event)) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'copy';
-    setDropping(true);
-  };
-  const onDragLeave = (event: DragEvent<HTMLDivElement>) => {
-    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false);
-  };
-  const onDrop = (event: DragEvent<HTMLDivElement>) => {
-    setDropping(false);
-    if (!onFiles || !carriesFiles(event)) return;
-    event.preventDefault();
-    onFiles([...event.dataTransfer.files]);
-  };
+  // Files dragged anywhere over the window go to the field (the design's dragDepth): enter and leave come in pairs
+  // for every element crossed, so the depth says whether the drag is still over the page.
+  useEffect(() => {
+    if (!onFiles) return;
+    let depth = 0;
+    const carries = (event: globalThis.DragEvent) => !!event.dataTransfer?.types.includes('Files');
+    const enter = (event: globalThis.DragEvent) => {
+      if (!carries(event)) return;
+      depth += 1;
+      setDropping(true);
+    };
+    const over = (event: globalThis.DragEvent) => {
+      if (carries(event)) event.preventDefault();
+    };
+    const leave = (event: globalThis.DragEvent) => {
+      if (!carries(event)) return;
+      depth = Math.max(0, depth - 1);
+      if (depth === 0) setDropping(false);
+    };
+    const drop = (event: globalThis.DragEvent) => {
+      if (!carries(event)) return;
+      event.preventDefault();
+      depth = 0;
+      setDropping(false);
+      onFiles([...(event.dataTransfer?.files ?? [])]);
+    };
+    window.addEventListener('dragenter', enter);
+    window.addEventListener('dragover', over);
+    window.addEventListener('dragleave', leave);
+    window.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('dragenter', enter);
+      window.removeEventListener('dragover', over);
+      window.removeEventListener('dragleave', leave);
+      window.removeEventListener('drop', drop);
+    };
+  }, [onFiles]);
   const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
     const files = [...event.clipboardData.files];
     if (!onFiles || files.length === 0) return;
@@ -159,11 +179,14 @@ const Composer = (props: IComposerProps) => {
       ref={rootRef}
       className="hx-composer"
       data-rec={recording ? 'true' : undefined}
-      data-drop={dropping || undefined}
-      onDragOver={onDragOver}
-      onDragLeave={onDragLeave}
-      onDrop={onDrop}
+      data-mode={dropping ? 'drop' : undefined}
     >
+      {dropping && (
+        <div className="hx-drop" aria-hidden="true">
+          <Icon name="upload" />
+          <span>{t('next.composer.dropHere')}</span>
+        </div>
+      )}
       <div className="hx-composer__layer">
         <div className="hx-composer__row">
           {attachments.map((file) => (

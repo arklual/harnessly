@@ -450,6 +450,8 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
             <ChatView
               conv={stageId}
               machine={chatMachine}
+              onOpenFile={pane.openFile}
+              onOpenLink={pane.openLink}
               onRetryLoad={() => {
                 // The channel is asked again: the feed's own error is cleared by the next snapshot.
                 hub.client(chatMachine)?.reconnectNow();

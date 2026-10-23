@@ -2,6 +2,7 @@ import { useRef, type ReactNode } from 'react';
 import { t } from '@/next/i18n';
 import { usePresence } from '@/next/ui/presence';
 import usePaneSwipe from '@/next/features/shell/use-pane-swipe';
+import usePaneWidth from '@/next/features/shell/use-pane-width';
 
 /** The pane's leave animation (styles/shell.css) runs this long. */
 const PANE_EXIT_MS = 240;
@@ -23,6 +24,7 @@ const PaneDrawer = ({ open, onClose, wide = false, children }: IPaneDrawerProps)
   const scrimRef = useRef<HTMLDivElement>(null);
   const presence = usePresence(open ? true : null, PANE_EXIT_MS);
   usePaneSwipe(paneRef, scrimRef, open, onClose);
+  const onSplit = usePaneWidth(paneRef, presence.value !== null);
   if (presence.value === null) return null;
   return (
     <>
@@ -40,6 +42,9 @@ const PaneDrawer = ({ open, onClose, wide = false, children }: IPaneDrawerProps)
         data-max={wide || undefined}
         aria-label={t('next.pane.label')}
       >
+        <div className="hx-pane__split" aria-hidden="true" onPointerDown={onSplit}>
+          <span />
+        </div>
         {children}
       </aside>
     </>
