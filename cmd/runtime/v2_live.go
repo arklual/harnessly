@@ -95,6 +95,7 @@ func newV2Live(d deps, c *core) *v2Live {
 	v.srv.SideChat = sc.Serve
 	v.srv.Files = &v2Files{record: v.rt.Record}
 	v.srv.Tasks = v.rt.Tasks
+	v.srv.Context = v.rt.Context
 	if c.cfg.Tmux != nil {
 		tmux := c.cfg.Tmux
 		v.srv.Legacy = func(_ context.Context, conv string) (wire.LegacyTab, error) {

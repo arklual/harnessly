@@ -1,6 +1,7 @@
 // Messages written while the agent works, over the field (as in Codex): each goes after the current step, «Now» sends
 // one into the turn at once, the bin takes it out. A queue paused by a stop waits for «Continue sending»; one held by
 // the limit says so; one that could not go says why and offers Retry. Every press waits for the runtime's answer.
+import AttachmentThumb from '@/next/ui/attachment-thumb';
 import { memo } from 'react';
 import type { MessageFailure } from '@/next/features/chat/types';
 import type { QueuePause, QueueRow } from '@/next/features/composer/types';
@@ -89,8 +90,8 @@ const Row = ({
       {row.attachments.length > 0 && (
         <span className="hx-queue__files">
           {row.attachments.map((file) => (
-            <span key={file.id} className="hx-queue__file" title={file.name}>
-              <Icon name={file.kind === 'image' ? 'image' : 'file-text'} size="sm" />
+            <span key={file.id} title={file.name}>
+              <AttachmentThumb item={file} className="hx-queue__file" />
             </span>
           ))}
         </span>

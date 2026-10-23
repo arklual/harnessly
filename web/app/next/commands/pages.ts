@@ -14,6 +14,7 @@ import {
   type AgentSession,
   type Dir,
   type LegacyTab,
+  type ConvContext,
   type OutputPage,
   type Task,
   type Terminal,
@@ -95,6 +96,14 @@ export const closeTerminal = (m: MachineId, conv: ConvId, id: string): Promise<P
  *  the turn moves. */
 export const loadTasks = (m: MachineId, conv: ConvId): Promise<PageOutcome<Task[]>> =>
   getPage(machineApi(m).http(`/conversations/${enc(conv)}/tasks`), parsePage.tasks, limitsOf(m).cmdTimeoutMs);
+
+/** How full the agent's window is. */
+export const loadContext = (m: MachineId, conv: ConvId): Promise<PageOutcome<ConvContext>> =>
+  getPage(
+    machineApi(m).http(`/conversations/${enc(conv)}/context`),
+    parsePage.context,
+    limitsOf(m).cmdTimeoutMs,
+  );
 
 /** The Legacy tab the conversation runs in; not found until its agent has a tmux session. */
 export const loadLegacyTab = (m: MachineId, conv: ConvId): Promise<PageOutcome<LegacyTab>> =>

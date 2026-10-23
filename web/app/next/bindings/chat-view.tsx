@@ -13,6 +13,8 @@ import {
 import { deviceId } from '@/next/core/device';
 import { pageText, settled } from '@/next/bindings/outcome';
 import ChatDock from '@/next/bindings/chat-dock';
+import { uploadSrc } from '@/next/commands/uploads';
+import { AttachmentSrc } from '@/next/ui/attachment-thumb';
 import { useFeedItems } from '@/next/bindings/feed-items';
 import Feed from '@/next/features/chat/feed';
 import GateCard from '@/next/features/questions/gate-card';
@@ -139,37 +141,41 @@ const ChatView = ({ conv, machine, onRetryLoad, onOpenFile, onOpenLink }: IChatV
     return byTurn;
   }, [items]);
 
+  const srcOf = useCallback((item: { id: string }) => uploadSrc(machine, item), [machine]);
+
   return (
-    <Feed
-      items={items}
-      failed={feed?.error === 'not-found'}
-      onRetryLoad={onRetryLoad}
-      hasOlder={before !== null}
-      loadingOlder={loadingOlder}
-      onLoadOlder={onLoadOlder}
-      density={density}
-      offline={connection !== undefined && connection.k !== 'live'}
-      enterAfter={feed?.subscribedAt ?? openedAt}
-      machineName={machineView?.machine.name ?? machine}
-      workingSince={workingSince}
-      onOpenFile={onOpenFile}
-      onOpenRef={(kind, label, href) => {
-        const to = refHref(kind, label, href);
-        if (to) onOpenLink?.(to);
-        else if (kind === 'file') onOpenFile?.(label.replace(/:\d+$/, ''));
-      }}
-      onLoadSteps={onLoadSteps}
-      onContinueTurn={() => resend(t('next.turnEnd.continueText'))}
-      onRetryTurn={(turnId) => resend(turnPrompt.get(turnId) ?? t('next.turnEnd.continueText'))}
-      onRetryMessage={(clientId) => settled(retryMessage(clientId))}
-      onDeleteMessage={(clientId) => {
-        const m = messagesStore.get(clientId);
-        if (!m) return Promise.resolve();
-        return settled(cancelMessage(clientId));
-      }}
-      renderGate={renderGate}
-      dock={<ChatDock conv={conv} />}
-    />
+    <AttachmentSrc.Provider value={srcOf}>
+      <Feed
+        items={items}
+        failed={feed?.error === 'not-found'}
+        onRetryLoad={onRetryLoad}
+        hasOlder={before !== null}
+        loadingOlder={loadingOlder}
+        onLoadOlder={onLoadOlder}
+        density={density}
+        offline={connection !== undefined && connection.k !== 'live'}
+        enterAfter={feed?.subscribedAt ?? openedAt}
+        machineName={machineView?.machine.name ?? machine}
+        workingSince={workingSince}
+        onOpenFile={onOpenFile}
+        onOpenRef={(kind, label, href) => {
+          const to = refHref(kind, label, href);
+          if (to) onOpenLink?.(to);
+          else if (kind === 'file') onOpenFile?.(label.replace(/:\d+$/, ''));
+        }}
+        onLoadSteps={onLoadSteps}
+        onContinueTurn={() => resend(t('next.turnEnd.continueText'))}
+        onRetryTurn={(turnId) => resend(turnPrompt.get(turnId) ?? t('next.turnEnd.continueText'))}
+        onRetryMessage={(clientId) => settled(retryMessage(clientId))}
+        onDeleteMessage={(clientId) => {
+          const m = messagesStore.get(clientId);
+          if (!m) return Promise.resolve();
+          return settled(cancelMessage(clientId));
+        }}
+        renderGate={renderGate}
+        dock={<ChatDock conv={conv} />}
+      />
+    </AttachmentSrc.Provider>
   );
 };
 

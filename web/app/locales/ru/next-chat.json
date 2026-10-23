@@ -201,5 +201,17 @@
   "next.picker.effort.xhigh": "Очень высокое",
   "next.picker.effort.max": "Максимум",
   "next.picker.effortHint.xhigh": "Для сложных багов и архитектуры",
-  "next.picker.effortHint.max": "Дольше и дороже"
+  "next.picker.effortHint.max": "Дольше и дороже",
+  "next.ctx.title": "Контекст",
+  "next.ctx.aria": "Контекст {pct}%",
+  "next.ctx.compact": "Сжать контекст",
+  "next.ctx.compactNow": "Сжать сейчас",
+  "next.ctx.compactBusy": "Сжать можно, когда агент ждёт",
+  "next.ctx.used": "{used} тыс из {limit} тыс токенов",
+  "next.ctx.limitMark": "Порог автосжатия",
+  "next.ctx.conversation": "Переписка и вывод команд",
+  "next.ctx.free": "Свободно",
+  "next.ctx.thousands": "{n} тыс",
+  "next.ctx.autoCompact": "Сожмётся сам на 95% — осталось ~{left} тыс",
+  "next.ctx.compacting": "Сжимаю: переписка заменяется выжимкой…"
 }

@@ -671,6 +671,18 @@ func (r *Runtime) EntryOutput(ctx context.Context, id, entryID string) (wire.Out
 }
 
 // Tasks is the agent's task list of a conversation, in the order the tasks were made.
+// Context is how full the agent's window is: the tokens its last answer was asked with, of its model's window.
+func (r *Runtime) Context(ctx context.Context, id string) (wire.ConvContext, error) {
+	return live(r, ctx, id, func(c *conv, now time.Time) (wire.ConvContext, error) {
+		used := c.fd.Context()
+		limit := int64(wire.ContextWindow)
+		if m := c.rec.Model; m != nil && strings.HasSuffix(m.ID, "[1m]") || used > limit {
+			limit = wire.ContextWindowLong
+		}
+		return wire.ConvContext{UsedTokens: used, LimitTokens: limit}, nil
+	})
+}
+
 func (r *Runtime) Tasks(ctx context.Context, id string) ([]wire.Task, error) {
 	return live(r, ctx, id, func(c *conv, now time.Time) ([]wire.Task, error) { return c.fd.Tasks(), nil })
 }

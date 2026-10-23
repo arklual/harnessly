@@ -66,6 +66,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.Cmd(w, r, Op(strings.TrimPrefix(p, "cmd/")))
 	case p == "uploads":
 		s.Upload(w, r)
+	case strings.HasPrefix(p, "uploads/"):
+		s.uploadFile(w, r, strings.TrimPrefix(p, "uploads/"))
 	case p == "dirs":
 		s.dirs(w, r)
 	case p == "sessions":
@@ -209,6 +211,9 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, parts []string) {
 	case len(parts) == 2 && parts[1] == "tasks":
 		s.tasks(ctx, w, r, id)
 		return
+	case len(parts) == 2 && parts[1] == "context":
+		s.context(ctx, w, r, id)
+		return
 	case len(parts) == 2 && parts[1] == "legacy":
 		s.legacy(ctx, w, r, id)
 		return
@@ -295,6 +300,38 @@ func (s *Server) Upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, ref)
+}
+
+// uploadFile serves GET /api/v2/uploads/{id}: the file an upload holds, for the page's thumbnails. An image is shown,
+// anything else is a download; neither runs as a page of the app.
+func (s *Server) uploadFile(w http.ResponseWriter, r *http.Request, id string) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	ref, path, ok := s.Uploads.Get(id)
+	if !ok {
+		refuse(w, RefuseNotFound)
+		return
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		refuse(w, RefuseNotFound)
+		return
+	}
+	defer f.Close()
+	h := w.Header()
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	h.Set("Cache-Control", "private, max-age=86400, immutable")
+	if imageMimes[ref.Mime] {
+		h.Set("Content-Type", ref.Mime)
+	} else {
+		h.Set("Content-Type", "application/octet-stream")
+		h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": ref.Name}))
+	}
+	http.ServeContent(w, r, "", time.Time{}, f)
 }
 
 // Put stores one upload; size is the declared length, -1 when unknown.

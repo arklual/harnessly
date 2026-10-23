@@ -1,6 +1,7 @@
 // The field under the feed (the design's .hx-composer): it grows with the text up to 40% of the screen, «+» attaches
 // (a sheet on a phone), the pill shows the agent and model, the microphone dictates into the field, and the round
 // button sends, or stops the agent while it works. Keys are in keys.ts. On a phone the dock rides over the keyboard.
+import ContextRing, { type IContextRingProps } from '@/next/features/composer/context-ring';
 import {
   useEffect,
   useImperativeHandle,
@@ -61,6 +62,8 @@ export interface IComposerProps {
   recording: Recording | null;
   /** Voice input; without it the microphone is not offered. */
   onMic?: () => void;
+  /** How full the agent's window is; no ring until it is known. */
+  contextRing?: IContextRingProps | null;
   onCancelRecording: () => void;
   onFinishRecording: () => void;
   /** The longest text the runtime takes (Limits.maxText). */
@@ -273,6 +276,7 @@ const Composer = (props: IComposerProps) => {
             />
             {picker && <ModelPicker {...picker} />}
             <span className="hx-spacer" />
+            {props.contextRing && <ContextRing {...props.contextRing} />}
             {props.onMic && <RoundButton icon="mic" label={t('next.composer.voice')} onClick={props.onMic} />}
             {working && (
               <RoundButton

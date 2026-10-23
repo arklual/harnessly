@@ -387,6 +387,12 @@ export interface Task {
   subject: string;
   status: TaskStatus;
 }
+/** How full a conversation's agent window is (GET /api/v2/conversations/{id}/context): the tokens its last answer
+ *  was asked with (0 before the first) of its window. */
+export interface ConvContext {
+  usedTokens: number;
+  limitTokens: number;
+}
 /** The Legacy tab a conversation runs in (GET /api/v2/conversations/{id}/legacy): what the pane's tools of the
  *  current interface read — its timeline, diff, merge requests, subagents, spend. */
 export interface LegacyTab {
@@ -1113,6 +1119,7 @@ const designlyPin: Decoder<DesignlyPin> = object({ id, pinned: bool });
 
 const taskStatus = oneOf(TASK_STATUSES);
 const task: Decoder<Task> = object({ id, subject: str, status: taskStatus });
+const convContext: Decoder<ConvContext> = object({ usedTokens: int, limitTokens: int });
 const legacyTab: Decoder<LegacyTab> = object({
   tabId: id,
   workspaceId: str,
@@ -1529,4 +1536,5 @@ export const parsePage = {
   file: (v: unknown): FileContent => object({ path: id, content: str, bytes: int })(v, '$'),
   tasks: (v: unknown): Task[] => array(task)(v, '$'),
   legacy: (v: unknown): LegacyTab => legacyTab(v, '$'),
+  context: (v: unknown): ConvContext => convContext(v, '$'),
 };

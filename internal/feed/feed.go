@@ -254,6 +254,9 @@ func (f *Feed) SetClientID(entryID, clientID string) (wire.Entry, bool) {
 	return e, true
 }
 
+// Context is the tokens the agent's last answer was asked with, 0 when its transcript does not say.
+func (f *Feed) Context() int64 { return f.b.context }
+
 // Model is the model the agent last answered with, "" when its transcript does not say.
 func (f *Feed) Model() string { return f.b.model }
 

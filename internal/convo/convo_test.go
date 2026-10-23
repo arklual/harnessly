@@ -958,3 +958,16 @@ func TestModelFromTheTranscript(t *testing.T) {
 		t.Fatalf("model: %+v", m)
 	}
 }
+
+// The window is as full as the agent's last answer was asked with.
+func TestContextIsTheLastAnswersInput(t *testing.T) {
+	r := newRig(t)
+	r.user("hi")
+	r.line(`"type":"assistant","message":{"role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":"Hello"}],"usage":{"input_tokens":12,"cache_creation_input_tokens":1000,"cache_read_input_tokens":40000,"output_tokens":5}}`)
+	r.open()
+	r.settle(wire.StateWorking)
+	got, err := r.rt.Context(context.Background(), r.id)
+	if err != nil || got.UsedTokens != 41012 || got.LimitTokens != wire.ContextWindow {
+		t.Fatalf("context: %+v %v", got, err)
+	}
+}

@@ -197,5 +197,17 @@
   "next.picker.effort.xhigh": "Very high",
   "next.picker.effort.max": "Maximum",
   "next.picker.effortHint.xhigh": "For hard bugs and architecture",
-  "next.picker.effortHint.max": "Slower and pricier"
+  "next.picker.effortHint.max": "Slower and pricier",
+  "next.ctx.title": "Context",
+  "next.ctx.aria": "Context {pct}%",
+  "next.ctx.compact": "Compact the context",
+  "next.ctx.compactNow": "Compact now",
+  "next.ctx.compactBusy": "Compacting waits for the agent to be idle",
+  "next.ctx.used": "{used}k of {limit}k tokens",
+  "next.ctx.limitMark": "Auto-compact mark",
+  "next.ctx.conversation": "Conversation and command output",
+  "next.ctx.free": "Free",
+  "next.ctx.thousands": "{n}k",
+  "next.ctx.autoCompact": "Compacts by itself at 95% — ~{left}k left",
+  "next.ctx.compacting": "Compacting: the conversation becomes a summary…"
 }

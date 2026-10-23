@@ -907,3 +907,277 @@
     transform: translateY(-24px) scale(0.98);
   }
 }
+
+/* A picture fills its square (the design's thumb as a background image). */
+.hx-queue__file[data-pic='true'] {
+  overflow: hidden;
+  background: var(--hx-bg-hover);
+}
+.hx-queue__file > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* The context ring and its card (the design's .hx-ctx, lib/hx/components.css), verbatim. */
+.hx-ctx {
+  position: relative;
+  flex: none;
+  outline: none;
+}
+.hx-ctx__chip {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  cursor: default;
+  transition: background 220ms var(--hx-ease-out);
+}
+.hx-ctx:hover .hx-ctx__chip,
+.hx-ctx:focus-visible .hx-ctx__chip {
+  background: var(--hx-bg-hover);
+}
+.hx-ctx__ring {
+  --c: var(--hx-accent);
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--c) calc(var(--p) * 1%),
+    color-mix(in srgb, var(--hx-fg-3) 28%, transparent) 0
+  );
+  -webkit-mask: radial-gradient(circle, transparent 4.6px, #000 5px);
+  mask: radial-gradient(circle, transparent 4.6px, #000 5px);
+  transition: --p 600ms var(--hx-ease-out);
+}
+.hx-ctx[data-tone='warn'] .hx-ctx__ring {
+  --c: var(--hx-warning);
+}
+/* Карточка: как у машины — открывается при наведении, мягко, с небольшой задержкой */
+.hx-ctx__pop {
+  position: absolute;
+  right: -8px;
+  bottom: calc(100% + 10px);
+  z-index: 40;
+  width: 316px;
+  padding: 14px 14px 12px;
+  border-radius: 18px;
+  background: var(--hx-bg-raised);
+  box-shadow:
+    0 0 0 1px var(--hx-border),
+    0 18px 48px rgba(12, 14, 34, 0.14);
+  text-align: left;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(6px) scale(0.97);
+  transform-origin: bottom right;
+  filter: blur(2px);
+  transition:
+    opacity 160ms var(--hx-ease-out),
+    transform 220ms var(--hx-ease-out),
+    filter 160ms var(--hx-ease-out),
+    visibility 0s linear 220ms;
+}
+.hx-ctx__pop::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -12px;
+  height: 12px;
+}
+.hx-ctx:hover .hx-ctx__pop,
+.hx-ctx:focus-within .hx-ctx__pop {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  filter: none;
+  transition:
+    opacity 240ms var(--hx-ease-out) 200ms,
+    transform 420ms var(--hx-ease-out) 200ms,
+    filter 420ms var(--hx-ease-out) 200ms,
+    visibility 0s linear 200ms;
+}
+.hx-ctx__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.hx-ctx__title {
+  font-size: var(--hx-text-sm);
+  color: var(--hx-fg-3);
+}
+.hx-ctx__pct {
+  font-size: 22px;
+  line-height: 26px;
+  font-weight: var(--hx-weight-semibold);
+  color: var(--hx-fg-1);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+.hx-ctx[data-tone='warn'] .hx-ctx__pct {
+  color: var(--hx-warning);
+}
+.hx-ctx__compact {
+  position: relative;
+  align-self: center;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-2);
+  cursor: pointer;
+  transition:
+    background 200ms var(--hx-ease-out),
+    color 200ms var(--hx-ease-out),
+    transform 200ms var(--hx-ease-out);
+}
+.hx-ctx__compact:hover {
+  background: var(--hx-accent-soft);
+  color: var(--hx-accent);
+}
+.hx-ctx__compact:active {
+  transform: scale(0.94);
+}
+.hx-ctx__compact[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-3);
+}
+.hx-ctx__used {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--hx-fg-3);
+  font-variant-numeric: tabular-nums;
+}
+.hx-ctx__bar {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  margin: 12px 0 10px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--hx-fg-3) 16%, transparent);
+}
+.hx-ctx__bar > i {
+  flex: none;
+  width: var(--w);
+  min-width: 3px;
+  height: 100%;
+  transform-origin: left;
+  transform: scaleX(0);
+  transition: transform 700ms var(--hx-ease-out);
+}
+.hx-ctx__bar > i:first-child {
+  border-radius: 4px 0 0 4px;
+}
+.hx-ctx__bar > i:last-of-type {
+  border-radius: 0 4px 4px 0;
+}
+.hx-ctx:hover .hx-ctx__bar > i,
+.hx-ctx:focus-within .hx-ctx__bar > i {
+  transform: none;
+  transition-delay: 260ms;
+}
+.hx-ctx__limit {
+  position: absolute;
+  left: 95%;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--hx-fg-3);
+  opacity: 0.5;
+}
+.hx-ctx [data-k='sys'] {
+  background: #8c8aa0;
+}
+.hx-ctx [data-k='mcp'] {
+  background: #2e9e96;
+}
+.hx-ctx [data-k='mem'] {
+  background: #d99a2b;
+}
+.hx-ctx [data-k='msg'] {
+  background: var(--hx-accent);
+}
+.hx-ctx [data-k='free'] {
+  background: color-mix(in srgb, var(--hx-fg-3) 22%, transparent);
+}
+.hx-ctx__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.hx-ctx__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  font-size: 12.5px;
+  opacity: 0;
+  transform: translateY(3px);
+  transition:
+    opacity 160ms var(--hx-ease-out),
+    transform 260ms var(--hx-ease-out);
+}
+.hx-ctx:hover .hx-ctx__row,
+.hx-ctx:focus-within .hx-ctx__row {
+  opacity: 1;
+  transform: none;
+  transition-delay: calc(240ms + var(--j) * 40ms);
+}
+.hx-ctx__dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 2px;
+}
+.hx-ctx__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--hx-fg-2);
+}
+.hx-ctx__val {
+  flex: none;
+  color: var(--hx-fg-1);
+  font-variant-numeric: tabular-nums;
+}
+.hx-ctx__foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hx-border);
+  font-size: 12px;
+  color: var(--hx-fg-3);
+}
+.hx-ctx__foot[data-state='live'] .hx-icon {
+  color: var(--hx-accent);
+  animation: hx-spin 900ms linear infinite;
+}
+.hx-ctx__foot[data-state='done'] .hx-icon {
+  color: var(--hx-success);
+}
+@property --p {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+/* The rows' cascade by place (the design's --j). */
+.hx-ctx__row[data-j='0'] {
+  --j: 0;
+}
+.hx-ctx__row[data-j='1'] {
+  --j: 1;
+}

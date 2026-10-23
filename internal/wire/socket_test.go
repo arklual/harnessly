@@ -617,6 +617,28 @@ func TestUploadsAndTheMessageThatCarriesThem(t *testing.T) {
 	if code, _, r := put("x", "not a type", []byte("x")); code != 415 || r.Code != wire.RefuseAttachmentType {
 		t.Fatalf("bad type: %d %+v", code, r)
 	}
+	get := func(id string) (int, http.Header, string) {
+		res, err := http.Get(g.http.URL + "/api/v2/uploads/" + id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		raw, _ := io.ReadAll(res.Body)
+		return res.StatusCode, res.Header, string(raw)
+	}
+	if code, h, body := get(img.ID); code != 200 || h.Get("Content-Type") != "image/png" || body != "\x89PNG...." ||
+		h.Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("the image back: %d %v %q", code, h, body)
+	}
+	if code, h, _ := get(file.ID); code != 200 || h.Get("Content-Type") != "application/octet-stream" ||
+		!strings.HasPrefix(h.Get("Content-Disposition"), "attachment") {
+		t.Fatalf("the file back: %d %v", code, h)
+	}
+	for _, id := range []string{"up_NOPE", "..%2F..%2Fetc%2Fpasswd", "up_a.json"} {
+		if code, _, _ := get(id); code != 404 {
+			t.Fatalf("%s: %d", id, code)
+		}
+	}
 	res := g.cmd(wire.OpSend, wire.SendCmd{OpID: "att", ClientID: "att", ConversationID: "tab-k3Jx9QmZ", Text: "Смотри",
 		AttachmentIDs: []string{img.ID, file.ID}, Mode: wire.ModeQueue, Kind: wire.KindPrompt})
 	if res.R != wire.ResultQueued {
