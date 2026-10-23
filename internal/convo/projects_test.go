@@ -106,3 +106,64 @@ func TestAProjectIsCalledWhatThePersonNamedIt(t *testing.T) {
 		t.Fatalf("projects: %+v", snap.Projects)
 	}
 }
+
+// Legacy's projects are groups: two of them over one folder stay two, each under its id and name with its
+// conversations, and a conversation the person moves afterwards is not put back.
+func TestLegacyProjectsAreTakenOverOnce(t *testing.T) {
+	r := newRig(t)
+	r.rt.Import([]ImportTab{
+		{ID: "tab-a00001", Session: "s1", Provider: wire.ProviderClaude, Cwd: r.dir},
+		{ID: "tab-b00002", Session: "s2", Provider: wire.ProviderClaude, Cwd: r.dir},
+	}, nil)
+	legacy := []LegacyProject{{ID: "prj-admin1", Name: "admin"}, {ID: "prj-client", Name: "Клиентка"}}
+	assign := map[string]string{"tab-a00001": "prj-admin1", "tab-b00002": "prj-client", "tab-gone01": "prj-admin1"}
+	if n := r.rt.ImportProjects(legacy, assign); n != 2 {
+		t.Fatalf("placed %d", n)
+	}
+	snap, _ := r.rt.Conversations(context.Background())
+	if len(snap.Projects) != 2 || snap.Projects[0].Name != "admin" || snap.Projects[1].ID != "prj-client" || snap.Projects[1].Path != r.dir {
+		t.Fatalf("projects: %+v", snap.Projects)
+	}
+	in := map[string]string{}
+	for _, c := range snap.Conversations {
+		if c.ProjectID != nil {
+			in[c.ID] = *c.ProjectID
+		}
+	}
+	if in["tab-a00001"] != "prj-admin1" || in["tab-b00002"] != "prj-client" {
+		t.Fatalf("placed: %v", in)
+	}
+	r.do(wire.ConversationMoveCmd{OpID: "mv", ID: "tab-a00001", ProjectID: nil})
+	r.restart()
+	if n := r.rt.ImportProjects(legacy, assign); n != 0 {
+		t.Fatalf("placed again: %d", n)
+	}
+	snap, _ = r.rt.Conversations(context.Background())
+	for _, c := range snap.Conversations {
+		if c.ID == "tab-a00001" && c.ProjectID != nil {
+			t.Fatalf("moved out, put back: %v", *c.ProjectID)
+		}
+	}
+	if len(snap.Projects) != 2 {
+		t.Fatalf("projects after a restart: %+v", snap.Projects)
+	}
+}
+
+func TestLegacyOrganizerNamesTabsAsConversations(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "organizer.json")
+	raw := `{"version":1,"projects":[{"id":"prj-admin1","name":"admin","color":"blue"},{"id":"prj-x","name":""}],
+		"assignments":{"agent:runner-2:tab-a00001":"prj-admin1","agent:tab-b00002":"prj-admin1","chat:0123456789":"prj-admin1"},"pins":[]}`
+	if err := os.WriteFile(file, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	projects, assign, err := LegacyOrganizer(file)
+	if err != nil || len(projects) != 1 || projects[0] != (LegacyProject{ID: "prj-admin1", Name: "admin"}) {
+		t.Fatalf("projects %+v, %v", projects, err)
+	}
+	if len(assign) != 2 || assign["tab-a00001"] != "prj-admin1" || assign["tab-b00002"] != "prj-admin1" {
+		t.Fatalf("assignments %v", assign)
+	}
+	if p, a, err := LegacyOrganizer(filepath.Join(t.TempDir(), "absent")); p != nil || a != nil || err != nil {
+		t.Fatalf("absent: %v %v %v", p, a, err)
+	}
+}

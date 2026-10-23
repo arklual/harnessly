@@ -904,23 +904,34 @@ func (r *Runtime) createProject(m wire.ProjectCreateCmd) wire.CmdResult {
 	if err != nil || !st.IsDir() {
 		return wire.Refused(wire.RefuseNotFound)
 	}
+	p, seq := r.addProject(wire.Project{Path: path, Name: strings.TrimSpace(m.Name)})
+	res := wire.Accepted(wire.ChannelConvs, seq)
+	res.ID = &p.ID
+	return res
+}
+
+// addProject publishes the project of want.Path, made from want when the folder is no project yet: its id taken
+// from the path, its name want.Name or the folder's. A project with its own id (one taken over from Legacy, where
+// projects are groups and several share a folder) is that project, whatever folder others have.
+func (r *Runtime) addProject(want wire.Project) (wire.Project, int64) {
 	r.mu.Lock()
 	var p wire.Project
 	var saved []wire.Project
 	for _, have := range r.projects {
-		if have.Path == path {
+		if want.ID == "" && have.Path == want.Path || want.ID != "" && have.ID == want.ID {
 			p = have
 		}
 	}
 	if p.ID == "" {
-		sum := sha256.Sum256([]byte(path))
-		name := strings.TrimSpace(m.Name)
-		if name == "" {
-			name = filepath.Base(path)
+		p = wire.Project{ID: want.ID, MachineID: r.d.MachineID, Path: want.Path, Name: want.Name, CreatedAt: ms(r.d.Clock.Now())}
+		if p.ID == "" {
+			sum := sha256.Sum256([]byte(want.Path))
+			p.ID = "prj-" + hex.EncodeToString(sum[:6])
 		}
-		p = wire.Project{ID: "prj-" + hex.EncodeToString(sum[:6]), MachineID: r.d.MachineID, Path: path, Name: name,
-			CreatedAt: ms(r.d.Clock.Now())}
-		if _, err := os.Stat(filepath.Join(path, ".git")); err == nil {
+		if p.Name == "" {
+			p.Name = filepath.Base(want.Path)
+		}
+		if _, err := os.Stat(filepath.Join(want.Path, ".git")); err == nil {
 			p.Git = true
 		}
 		r.projects = append(r.projects, p)
@@ -933,9 +944,7 @@ func (r *Runtime) createProject(m wire.ProjectCreateCmd) wire.CmdResult {
 			r.d.Log.Warn("projects not saved", "err", err)
 		}
 	}
-	res := wire.Accepted(wire.ChannelConvs, seq)
-	res.ID = &p.ID
-	return res
+	return p, seq
 }
 
 // create opens a conversation and asks the launcher for its agent; its first message waits in the queue as

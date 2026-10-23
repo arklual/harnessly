@@ -272,3 +272,18 @@ func writeRaw(path string, raw []byte) error {
 	}
 	return nil
 }
+
+// legacy-projects.json: the conversations Legacy's organizer has already put into a project, so that each is put
+// there once and a move the person makes in v2 stays.
+func (s *Store) saveLegacyPlaced(ids []string) error {
+	return writeJSON(filepath.Join(s.dir, "legacy-projects.json"), ids)
+}
+
+func (s *Store) loadLegacyPlaced() ([]string, error) {
+	var ids []string
+	err := readJSON(filepath.Join(s.dir, "legacy-projects.json"), &ids)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	return ids, err
+}

@@ -195,6 +195,7 @@ func (v *v2Live) start(ctx context.Context) {
 	if n := v.importTabs(); n > 0 {
 		agent.Log("info", "v2: Legacy tabs became conversations", agent.F{K: "count", V: n})
 	}
+	v.importProjects()
 	v.ready.Store(true)
 	v.wg.Add(2)
 	go func() { defer v.wg.Done(); v.machine.run(ctx) }()
@@ -266,6 +267,7 @@ func (v *v2Live) importTabs() int {
 		}
 	}
 	n := v.rt.Import(fresh, queues)
+	v.importProjects()
 	if svc != nil {
 		for id := range queues {
 			if v.rt.Has(id) {
@@ -274,6 +276,22 @@ func (v *v2Live) importTabs() int {
 		}
 	}
 	return n
+}
+
+// importProjects puts the conversations Legacy's organizer has in a project into that project, once each.
+func (v *v2Live) importProjects() {
+	file := serviceConfig(v.d).OrganizerFile
+	if file == "" {
+		return
+	}
+	projects, assign, err := convo.LegacyOrganizer(file)
+	if err != nil {
+		agent.Log("warn", "v2: Legacy projects unreadable", agent.F{K: "error", V: err.Error()})
+		return
+	}
+	if n := v.rt.ImportProjects(projects, assign); n > 0 {
+		agent.Log("info", "v2: Legacy projects taken over", agent.F{K: "conversations", V: n})
+	}
 }
 
 // --- the keeper's view, kept in step ---
