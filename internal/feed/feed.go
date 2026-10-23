@@ -254,6 +254,9 @@ func (f *Feed) SetClientID(entryID, clientID string) (wire.Entry, bool) {
 	return e, true
 }
 
+// Model is the model the agent last answered with, "" when its transcript does not say.
+func (f *Feed) Model() string { return f.b.model }
+
 // OpenTurn is the turn still running in the transcript, "" none.
 func (f *Feed) OpenTurn() string { return f.b.openID() }
 
