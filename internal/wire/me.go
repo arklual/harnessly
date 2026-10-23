@@ -43,7 +43,7 @@ type Me struct {
 
 // DefaultSettings are the settings of a person who changed nothing.
 func DefaultSettings() PersonSettings {
-	return PersonSettings{UIVersion: "next", Locale: "ru", Density: "full", TextSize: "m", EnterSends: true,
+	return PersonSettings{UIVersion: "next", Locale: "ru", Density: "compact", TextSize: "m", EnterSends: true,
 		Notify:       NotifySettings{Types: []string{"turn-finished", "question", "permission"}},
 		QuickPrompts: []string{}}
 }
@@ -85,6 +85,11 @@ func (f *FileMe) load() Me {
 		if json.Unmarshal(raw, &saved) == nil && saved.Rev > 0 {
 			me = saved
 		}
+	}
+	// Finished turns fold (Sergey's decision); «full» was the old default, written with every other setting, and no
+	// page offers the switch yet: a saved «full» is that default. Goes when the settings get the switch.
+	if me.Settings.Density == "full" {
+		me.Settings.Density = "compact"
 	}
 	me.Email = nil
 	if f.Name != "" {

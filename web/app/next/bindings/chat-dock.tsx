@@ -72,7 +72,11 @@ const ChatDock = ({ conv }: IChatDockProps) => {
   const open = useMemo(() => openGates(gates), [gates]);
   const question = open.questions[0] ?? null;
   const working = record?.state.k === 'working';
-  const mode: ComposerMode = question ? 'answer' : working ? 'working' : 'idle';
+  const stopped = record?.state.k === 'stopped' && record.state.resumable;
+  let mode: ComposerMode = 'idle';
+  if (question) mode = 'answer';
+  else if (working) mode = 'working';
+  else if (stopped) mode = 'stopped';
   const maxText = machine ? limitsOf(machine).maxText : 0;
 
   const rows = useMemo(() => pending.filter(inQueue).map(rowOf), [pending]);

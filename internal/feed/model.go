@@ -16,7 +16,7 @@ type SignalKind string
 
 const (
 	SignalUser         SignalKind = "user"          // a user entry: maybe the message on its way
-	SignalTurnOpened   SignalKind = "turn-opened"   // a user entry opened a turn
+	SignalTurnOpened   SignalKind = "turn-opened"   // a user entry (or a task's notification between turns) opened a turn
 	SignalTurnEnded    SignalKind = "turn-ended"    // the transcript's end of a turn
 	SignalQuestion     SignalKind = "question"      // an AskUserQuestion without its answer
 	SignalPlan         SignalKind = "plan"          // ExitPlanMode waiting for approval
@@ -156,10 +156,15 @@ func (b *builder) add(o *jsvalue.Object, offset int64) step {
 		return s
 	case "assistant-message":
 		b.push(&s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntrySay, MD: str(o, "markdown")}, offset)
-	case "thinking":
-		b.push(&s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryThink, Text: str(o, "thinking")}, offset)
-	case "reasoning-summary":
-		b.push(&s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryThink, Text: summaryText(o)}, offset)
+	case "thinking", "reasoning-summary":
+		// Claude keeps its thinking to itself (a signature, no text): nothing to show, as Legacy shows nothing.
+		text := str(o, "thinking")
+		if typ == "reasoning-summary" {
+			text = summaryText(o)
+		}
+		if strings.TrimSpace(text) != "" {
+			b.push(&s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryThink, Text: text}, offset)
+		}
 	case "error-notice":
 		level := wire.NoticeInfo
 		switch str(o, "severity") {
@@ -173,8 +178,18 @@ func (b *builder) add(o *jsvalue.Object, offset int64) step {
 	case "session-exit":
 		b.push(&s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryNotice, Level: wire.NoticeInfo, Code: "session-exit"}, offset)
 	case "task-notification":
+		// A background task that wakes the agent between turns opens a turn of its own, as a message does: the agent's
+		// answer to it is a turn of the feed, not lines outside any.
+		opens := b.open == nil
+		if opens {
+			b.late = nil
+			b.openTurn(&s, id, at)
+		}
 		b.push(&s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryNotice, Level: wire.NoticeInfo, Code: "task-notification",
 			Detail: sptr(str(o, "summary"))}, offset)
+		if opens {
+			s.signals = append(s.signals, Signal{K: SignalTurnOpened, EntryID: id, TurnID: id, Offset: offset, At: at})
+		}
 	case "context-compacted":
 		b.push(&s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryCompaction, TokensBefore: ptrNum(o, "beforeTokens"),
 			TokensAfter: ptrNum(o, "afterTokens"), Keep: []string{}}, offset)

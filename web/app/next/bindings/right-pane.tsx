@@ -24,6 +24,8 @@ import { hasFeature, useMachines } from '@/next/stores/machines';
 import type { Conversation, DirListing, FileContent, Task } from '@/next/protocol/v2';
 import { toast } from '@/next/ui/toast';
 import { t } from '@/next/i18n';
+import { isLegacyTab, useLegacyPane, type ILegacyPane, type TLegacyHandoff } from '@/next/legacy/pane';
+import { parseAddress } from '@/next/features/pane/address';
 
 /** Browser tabs take these slots: ports one, sites another (the runtime keeps 1–6 for ports, 7–8 for sites). */
 const PORT_SLOT = 3;
@@ -239,13 +241,17 @@ interface IPaneBodyProps {
   /** The side chat opens over the window until it is docked; docked, it is a tab here. */
   sideDocked: boolean;
   onFloatSide: () => void;
+  /** The tools Legacy's pane has; their tabs follow the pane's own in the strip. */
+  legacy: ILegacyPane;
 }
 
 const PaneBody = (props: IPaneBodyProps) => {
   const { conv, machineName, tabs, setTabs, active, setActive } = props;
   const [opening, setOpening] = useState(false);
   const shells = hasFeature(conv.machineId, 'terminal');
-  const tab = tabs.find((x) => x.id === active) ?? tabs[0];
+  const { legacy } = props;
+  const legacyTab = isLegacyTab(active) ? legacy.tabs.find((x) => x.id === active) : undefined;
+  const tab = legacyTab ? undefined : (tabs.find((x) => x.id === active) ?? tabs[0]);
 
   const groups: IToolGroup[] = [
     { id: 'chat', label: t('next.pane.chatGroup') },
@@ -303,6 +309,7 @@ const PaneBody = (props: IPaneBodyProps) => {
       name: t('next.pane.browser'),
       hint: t('next.pane.browserHint'),
     },
+    ...legacy.tools.map((x) => ({ ...x, group: 'chat', hint: '' })),
   ];
 
   /** The launcher becomes what was picked in it, as a browser's new tab does. */
@@ -313,6 +320,12 @@ const PaneBody = (props: IPaneBodyProps) => {
 
   const openTool = (id: string) => {
     if (!tab) return;
+    if (isLegacyTab(id)) {
+      const opened = legacy.open(id);
+      if (tab.kind === 'tools') setTabs((list) => list.filter((x) => x.id !== tab.id));
+      setActive(opened);
+      return;
+    }
     if (id === 'terminal') {
       props.revealAgentTerminal?.();
       return;
@@ -358,15 +371,22 @@ const PaneBody = (props: IPaneBodyProps) => {
   const removeTab = (id: string) => {
     const at = tabs.findIndex((x) => x.id === id);
     const rest = tabs.filter((x) => x.id !== id);
-    if (rest.length === 0) {
+    if (rest.length === 0 && legacy.tabs.length === 0) {
       props.onClose();
       return;
     }
     setTabs(() => rest);
-    if (id === tab?.id) setActive(rest[Math.max(0, at - 1)].id);
+    if (id === tab?.id) setActive(rest[Math.max(0, at - 1)]?.id ?? legacy.tabs[0].id);
   };
 
   const closeTab = (id: string) => {
+    if (isLegacyTab(id)) {
+      const at = legacy.tabs.findIndex((x) => x.id === id);
+      legacy.close(id);
+      if (id === active)
+        setActive(legacy.tabs[at + 1]?.id ?? legacy.tabs[at - 1]?.id ?? tabs.at(-1)?.id ?? '');
+      return;
+    }
     const closing = tabs.find((x) => x.id === id);
     if (closing?.kind !== 'shell') {
       removeTab(id);
@@ -393,17 +413,20 @@ const PaneBody = (props: IPaneBodyProps) => {
     setActive(added.id);
   };
 
-  const info = tab ? tabInfo(tab, machineName, conv.title) : null;
+  const info = legacyTab ?? (tab ? tabInfo(tab, machineName, conv.title) : null);
   const { side } = props;
   return (
     <ToolPane
-      tabs={tabs.map((x) => tabInfo(x, machineName, conv.title))}
-      tab={tab?.id ?? ''}
+      tabs={[...tabs.map((x) => tabInfo(x, machineName, conv.title)), ...legacy.tabs]}
+      tab={info?.id ?? ''}
       launcher={tab?.kind === 'tools'}
       title={info?.name ?? ''}
       sub={info?.sub ?? ''}
       maxed={props.maxed}
-      onPick={setActive}
+      onPick={(id) => {
+        if (isLegacyTab(id)) legacy.pick(id);
+        setActive(id);
+      }}
       onCloseTab={closeTab}
       onAdd={addLauncher}
       onToggleMax={props.onToggleMax}
@@ -439,6 +462,7 @@ const PaneBody = (props: IPaneBodyProps) => {
         )
       }
     >
+      {legacyTab && legacy.render(legacyTab.id)}
       {tab?.kind === 'tools' && (
         <ToolsLauncher
           tools={tools}
@@ -618,6 +642,31 @@ export const useRightPane = (
     return () => document.removeEventListener('keydown', onKey);
   }, [sideKeyOn]);
 
+  // What Legacy's pane got for the tools this pane has of its own comes here: an address to a browser tab, the plan
+  // and the side chat to theirs.
+  const handoff = (asked: TLegacyHandoff[]) => {
+    const added = asked.map((x): TTab => {
+      if (x.kind !== 'browser') return { id: nextId(), kind: x.kind };
+      const address = x.target ? parseAddress(x.target) : null;
+      return { id: nextId(), kind: 'browser', hist: address ? [address] : [], hi: address ? 0 : -1 };
+    });
+    setOpen(true);
+    setState((s) => {
+      const single = (x: TTab) => x.kind !== 'browser' && added.some((a) => a.kind === x.kind);
+      return {
+        ...s,
+        tabs: [...s.tabs.filter((x) => !single(x)), ...added],
+        active: added.at(-1)?.id ?? s.active,
+      };
+    });
+  };
+  const legacy = useLegacyPane(conv, {
+    open,
+    onShow: () => setOpen(true),
+    onForward: setActive,
+    onHandoff: handoff,
+  });
+
   const header = conv ? { open, onToggle: () => (open ? setOpen(false) : show()) } : null;
   const drawer = conv && (
     <PaneDrawer open={open} onClose={() => setOpen(false)} wide={maxed}>
@@ -635,7 +684,9 @@ export const useRightPane = (
         side={side}
         sideDocked={docked}
         onFloatSide={floatSide}
+        legacy={legacy}
       />
+      {legacy.extras}
     </PaneDrawer>
   );
   const sideFloat = conv && float && (

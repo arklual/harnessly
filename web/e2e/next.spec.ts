@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { join } from 'node:path';
 
@@ -95,8 +95,20 @@ test('5. the right pane opens the tools and an own shell that runs commands on t
   await expect(pane).toBeVisible();
   await expect(page.locator('.hx-stage')).toHaveAttribute('data-pane', 'true');
   const tiles = pane.locator('.hx-tl__tile');
-  // The side chat, the plan, the chat's folder, the agent's terminal, an own shell, the browser.
-  await expect(tiles).toHaveCount(6);
+  // The side chat, the plan, the chat's folder, the agent's terminal, an own shell, the browser; then the tools of the
+  // Legacy pane: the overview, artifacts, the diff, merge requests, subagents, agents' correspondence, the gallery.
+  for (const icon of ['message-square-text', 'list-checks', 'files', 'square-terminal', 'terminal', 'globe'])
+    await expect(tiles.filter({ has: page.locator(`[data-i="${icon}"]`) })).toHaveCount(1);
+  for (const icon of [
+    'layers',
+    'sparkles',
+    'git-compare',
+    'git-pull-request',
+    'workflow',
+    'message-square',
+    'images',
+  ])
+    await expect(tiles.filter({ has: page.locator(`[data-i="${icon}"]`) })).toHaveCount(1);
 
   await tiles.filter({ has: page.locator('[data-i="terminal"]') }).click();
   const shell = pane.locator('.hx-sh .xterm-rows');
@@ -132,7 +144,7 @@ test('7. closing the shell tab ends the shell on the machine; Esc closes the pan
     .filter({ has: page.locator('[data-i="terminal"]') })
     .click();
   await pane.locator('.hx-tab[aria-selected="true"] .hx-tab__x').click();
-  await expect(pane.locator('.hx-tab')).toHaveCount(1);
+  await expect(pane.locator('.hx-tab').filter({ has: page.locator('[data-i="terminal"]') })).toHaveCount(0);
 
   const conv = new URL(page.url()).pathname.split('/').pop() ?? '';
   const list = await page.request.get(`${rt.url}/api/v2/conversations/${conv}/terminals`);
@@ -201,6 +213,91 @@ test('7c. the side chat opens over the window, docks into the pane and comes out
   await expect(card).toHaveCount(0);
   // Esc went to the window: the pane under it stays.
   await expect(pane).toBeVisible();
+  await page.locator('.hx-header').click();
+  await page.keyboard.press('Escape');
+  await expect(pane).toHaveCount(0);
+});
+
+/** Opens a tool of the pane from its launcher, by the tool's icon. */
+async function openTool(icon: string) {
+  const pane = page.locator('.hx-pane');
+  await pane.locator('.hx-tabs__add').click();
+  await pane
+    .locator('.hx-tl__tile')
+    .filter({ has: page.locator(`[data-i="${icon}"]`) })
+    .click();
+  await expect(pane.locator('.hx-tab[aria-selected="true"]').locator(`[data-i="${icon}"]`)).toBeVisible();
+}
+
+test("7d. the Legacy pane's tools open as tabs: the overview, artifacts, the diff, merge requests, subagents, correspondence, gallery", async () => {
+  const input = page.locator('.hx-stage .hx-composer__input');
+  await input.fill('share the links');
+  await input.press('Enter');
+  await expect(feed().getByText('release notes')).toBeVisible({ timeout: 60_000 });
+
+  await page.locator('.hx-header__tools').click();
+  const pane = page.locator('.hx-pane');
+  // The overview is the Legacy pane's first tab, pinned: it has no close button.
+  const overview = pane.locator('.hx-tab').filter({ has: page.locator('[data-i="layers"]') });
+  await expect(overview).toHaveCount(1);
+  await expect(overview.locator('.hx-tab__x')).toHaveCount(0);
+
+  await openTool('sparkles');
+  await expect(pane.locator('.tw-rpane-panel-artifacts')).toContainText('release notes');
+  await openTool('git-pull-request');
+  await expect(pane.locator('.tw-rpane-panel-gitlab')).toBeVisible();
+  await openTool('git-compare');
+  await expect(pane.locator('.tw-rpane-panel-changes')).toBeVisible();
+  await openTool('workflow');
+  await expect(pane.locator('.tw-rpane-panel-subagents')).toBeVisible();
+  await openTool('message-square');
+  await expect(pane.locator('.tw-rpane-panel-peers')).toBeVisible();
+  await openTool('images');
+  await expect(pane.locator('.tw-rpane-panel-gallery')).toBeVisible();
+
+  await overview.click();
+  await expect(pane.locator('.tw-rpane-panel-overview')).toContainText('release notes');
+  // A Legacy tab closes like the pane's own.
+  const gallery = pane.locator('.hx-tab').filter({ has: page.locator('[data-i="images"]') });
+  await gallery.click();
+  await gallery.locator('.hx-tab__x').click();
+  await expect(pane.locator('.hx-tab').filter({ has: page.locator('[data-i="images"]') })).toHaveCount(0);
+
+  await page.locator('.hx-header').click();
+  await page.keyboard.press('Escape');
+  await expect(pane).toHaveCount(0);
+});
+
+test('7e. what the agent asks its pane to show (`ticksly open`) opens there: a dev server in the browser, a tool by its kind', async () => {
+  const conv = new URL(page.url()).pathname.split('/').pop() ?? '';
+  const legacy = await page.request.get(`${rt.url}/api/v2/conversations/${conv}/legacy`);
+  expect(legacy.ok()).toBe(true);
+  const { sessionName } = (await legacy.json()) as { sessionName: string };
+  const token = readFileSync(join(rt.home, '.harnessly', 'cli-token'), 'utf8').trim();
+  const ask = (command: Record<string, string>) =>
+    page.request.post(`${rt.url}/api/cli/panel`, {
+      headers: { 'x-cli-token': token },
+      data: { session: sessionName, command },
+    });
+
+  expect((await ask({ kind: 'open', tab: 'browser', target: String(sitePort) })).ok()).toBe(true);
+  const pane = page.locator('.hx-pane');
+  await expect(pane).toBeVisible({ timeout: 15_000 });
+  await expect(pane.locator('.hx-tab[aria-selected="true"]')).toContainText(`localhost:${sitePort}`);
+  await expect(pane.frameLocator('.hx-tbrowser__frame').getByRole('heading')).toHaveText(
+    'pane preview works',
+  );
+
+  // With the pane closed, a tool comes forward with it (an open pane gets it behind, unread, as in Legacy).
+  await page.locator('.hx-header').click();
+  await page.keyboard.press('Escape');
+  await expect(pane).toHaveCount(0);
+  expect((await ask({ kind: 'open', tab: 'gitlab' })).ok()).toBe(true);
+  await expect(pane.locator('.hx-tab[aria-selected="true"] [data-i="git-pull-request"]')).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(pane.locator('.tw-rpane-panel-gitlab')).toBeVisible();
+
   await page.locator('.hx-header').click();
   await page.keyboard.press('Escape');
   await expect(pane).toHaveCount(0);

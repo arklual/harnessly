@@ -31,6 +31,7 @@
   "next.composer.label": "Сообщение агенту",
   "next.composer.modelTip": "Агент, модель и глубина мышления",
   "next.composer.placeholder": "Ответить в чате · ! — выполнить команду",
+  "next.composer.placeholderStopped": "Агент остановлен — сообщение продолжит разговор с того же места",
   "next.composer.placeholderAnswer": "Свой ответ на вопрос…",
   "next.composer.placeholderWorking": "Дополнить — ↵ в очередь, ⌃↵ сразу агенту",
   "next.composer.queue": "В очередь",
@@ -154,6 +155,7 @@
   "next.turnEnd.stopped": "Остановлено вами",
   "next.turnEnd.unknown": "причина неизвестна",
   "next.work.folded": "Поработал {time} · {actions}",
+  "next.work.thought": "Думал {time}",
   "next.work.loading": "Загружаем шаги",
   "next.work.actions": {
     "one": "{n} действие",

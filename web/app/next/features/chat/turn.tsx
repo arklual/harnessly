@@ -183,7 +183,8 @@ const TurnView = ({ item, open, offline, machineName, handlers }: ITurnViewProps
     };
   }, [needSteps, onLoadSteps, turn.id]);
   let label = '';
-  if (!live) {
+  if (!live && turn.toolCount === 0) label = t('next.work.thought', { time: duration(turn.durationMs ?? 0) });
+  else if (!live) {
     label = t('next.work.folded', {
       time: duration(turn.durationMs ?? 0),
       actions: plural(turn.toolCount, 'next.work.actions'),

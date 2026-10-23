@@ -26,7 +26,8 @@ export interface ComposerContext {
 }
 
 /** How the field is used now; it changes the placeholder. */
-export type ComposerMode = 'new' | 'idle' | 'working' | 'answer';
+/** stopped: the agent is not running; a message resumes it where it left off. */
+export type ComposerMode = 'new' | 'idle' | 'stopped' | 'working' | 'answer';
 
 export interface QueueRow {
   clientId: string;

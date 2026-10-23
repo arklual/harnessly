@@ -91,7 +91,7 @@
       ]
     },
     "RetryableRefuseCode": {"enum": ["machine-offline", "rate-limited", "internal", "timeout"]},
-    "HttpKind": {"enum": ["hello", "turns", "entries", "output", "upload", "dirs", "sessions", "terminals", "terminal", "voice", "designlyCreate", "designlyLibrary", "designlySystems", "designlyPin", "files", "file", "tasks"]},
+    "HttpKind": {"enum": ["hello", "turns", "entries", "output", "upload", "dirs", "sessions", "terminals", "terminal", "voice", "designlyCreate", "designlyLibrary", "designlySystems", "designlyPin", "files", "file", "tasks", "legacy"]},
     "Channel": {"type": "string", "pattern": "^(machine|convs|conv:tab-[A-Za-z0-9_-]+)$"},
     "EntryId": {"type": "string", "pattern": "^((c:[0-9a-f-]+|x:[0-9]+)#[0-9]+|live:(c:[0-9a-f-]+|x:[0-9]+)#[0-9]+)$"},
     "TurnId": {"type": "string", "pattern": "^(c:[0-9a-f-]+|x:[0-9]+)#[0-9]+$"},
@@ -285,6 +285,19 @@
       "required": ["id", "subject", "status"],
       "additionalProperties": false,
       "properties": {"id": {"type": "string", "minLength": 1}, "subject": {"type": "string"}, "status": {"$ref": "#/$defs/TaskStatus"}}
+    },
+    "LegacyTab": {
+      "type": "object",
+      "required": ["tabId", "workspaceId", "sessionName", "jsonlPath", "agentSessionId", "cwd"],
+      "additionalProperties": false,
+      "properties": {
+        "tabId": {"type": "string", "minLength": 1},
+        "workspaceId": {"type": "string"},
+        "sessionName": {"type": "string", "minLength": 1},
+        "jsonlPath": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
+        "agentSessionId": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
+        "cwd": {"type": "string"}
+      }
     },
     "FileKind": {"enum": ["file", "directory"]},
     "FileEntry": {
@@ -2163,6 +2176,15 @@
           "properties": {
             "http": {"const": "tasks"},
             "response": {"oneOf": [{"type": "array", "items": {"$ref": "#/$defs/Task"}}, {"$ref": "#/$defs/Refusal"}]}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["http", "response"],
+          "additionalProperties": false,
+          "properties": {
+            "http": {"const": "legacy"},
+            "response": {"oneOf": [{"$ref": "#/$defs/LegacyTab"}, {"$ref": "#/$defs/Refusal"}]}
           }
         }
       ]

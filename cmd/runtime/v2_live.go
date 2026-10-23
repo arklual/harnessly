@@ -95,6 +95,12 @@ func newV2Live(d deps, c *core) *v2Live {
 	v.srv.SideChat = sc.Serve
 	v.srv.Files = &v2Files{record: v.rt.Record}
 	v.srv.Tasks = v.rt.Tasks
+	if c.cfg.Tmux != nil {
+		tmux := c.cfg.Tmux
+		v.srv.Legacy = func(_ context.Context, conv string) (wire.LegacyTab, error) {
+			return legacyTabOf(v.rt.Record, tmux.ParseSessionName, conv)
+		}
+	}
 	if c.launcher != nil && c.agents != nil {
 		v.designly = &v2Designly{v: v, api: designAPI(d), file: filepath.Join(d.DataDir, "v2", "designly.json")}
 		v.srv.Designly = v.designly
@@ -292,6 +298,29 @@ func (v *v2Live) importProjects() {
 	if n := v.rt.ImportProjects(projects, assign); n > 0 {
 		agent.Log("info", "v2: Legacy projects taken over", agent.F{K: "conversations", V: n})
 	}
+}
+
+// legacyTabOf is the Legacy tab a conversation runs in: the tab its tmux session names (one v2 started) or the
+// conversation itself (one taken over from Legacy), with its transcript.
+func legacyTabOf(record func(string) (wire.Conversation, bool), parse func(string) (string, string, string, bool),
+	conv string) (wire.LegacyTab, error) {
+	rec, ok := record(conv)
+	if !ok || rec.Session == "" {
+		return wire.LegacyTab{}, convo.ErrNotFound
+	}
+	// A tab taken over from Legacy is the conversation itself, whatever the prefix its session was named with.
+	ws, _, tab, ok := parse(rec.Session)
+	if !ok {
+		ws, tab = "", rec.ID
+	}
+	out := wire.LegacyTab{TabID: tab, WorkspaceID: ws, SessionName: rec.Session, Cwd: rec.Cwd}
+	if rec.TranscriptPath != "" {
+		out.JsonlPath = &rec.TranscriptPath
+	}
+	if rec.AgentSessionID != "" {
+		out.AgentSessionID = &rec.AgentSessionID
+	}
+	return out, nil
 }
 
 // --- the keeper's view, kept in step ---

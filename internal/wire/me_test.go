@@ -31,7 +31,7 @@ func TestMeOfARuntimeOnItsOwn(t *testing.T) {
 	code, me := meCall(t, srv, "GET", "/api/v2/me", "")
 	settings, _ := me["settings"].(map[string]any)
 	if code != 200 || me["rev"] != float64(1) || me["email"] != nil || me["name"] != "Ada" || settings["uiVersion"] != "next" ||
-		settings["density"] != "full" || settings["defaultMachine"] != nil {
+		settings["density"] != "compact" || settings["defaultMachine"] != nil {
 		t.Fatalf("me: %d %v", code, me)
 	}
 

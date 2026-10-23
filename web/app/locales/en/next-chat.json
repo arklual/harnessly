@@ -31,6 +31,7 @@
   "next.composer.label": "Message to the agent",
   "next.composer.modelTip": "Agent, model and thinking depth",
   "next.composer.placeholder": "Message the agent · ! runs a command",
+  "next.composer.placeholderStopped": "The agent is stopped — a message resumes the chat where it left off",
   "next.composer.placeholderAnswer": "Your own answer to the question…",
   "next.composer.placeholderWorking": "Add more — ↵ into the queue, ⌃↵ straight to the agent",
   "next.composer.queue": "Into the queue",
@@ -154,6 +155,7 @@
   "next.turnEnd.stopped": "Stopped by you",
   "next.turnEnd.unknown": "reason unknown",
   "next.work.folded": "Worked {time} · {actions}",
+  "next.work.thought": "Thought for {time}",
   "next.work.loading": "Loading the steps",
   "next.work.actions": {
     "one": "{n} action",
