@@ -34,8 +34,10 @@ export default tseslint.config(
   },
   {
     // The new interface stands on its own (spec §6): from the current one only @/platform/{config,router,theme,head},
-    // and none of the libraries it replaces.
+    // and none of the libraries it replaces. app/next/legacy is the one bridge to the current interface's pane tools,
+    // and goes when they are written for the new one.
     files: ['app/next/**/*.{ts,tsx}'],
+    ignores: ['app/next/legacy/**'],
     rules: {
       'no-restricted-imports': [
         'error',

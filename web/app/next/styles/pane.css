@@ -1060,3 +1060,18 @@ input.hx-tbrowser__url:focus {
 .hx-plan__row[data-i='8'] {
   --i: 8;
 }
+/* A tool of the Legacy pane (app/next/legacy): its contents keep Legacy's panel box, filling the body. */
+.hx-legacy {
+  height: 100%;
+}
+/* A tab the agent opened behind the one on screen: a dot by its name until it is looked at. */
+.hx-tab[data-unread] .hx-tab__name::after {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: var(--hx-accent);
+}

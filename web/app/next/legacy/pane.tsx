@@ -1,0 +1,284 @@
+// The bridge to the Legacy interface: the only place of app/next that imports it (eslint.config.js). The pane's tools
+// Legacy already has (artifacts, diff, merge requests, subagents, spend, agents' correspondence, gallery, the overview
+// with its islands) are drawn here with Legacy's contents (`usePaneContents`), over the Legacy tab the conversation
+// runs in; what the agent asks its pane to show (`ticksly open`, auto-open) arrives through Legacy's pane intents. When
+// Legacy goes, these tools are written for the new interface and this folder goes with it.
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
+import useTimeline from '@/hooks/use-timeline';
+import useTimelineSnapshotStore from '@/hooks/use-timeline-snapshot-store';
+import usePaneIntents from '@/hooks/use-pane-intents';
+import { PaneSurfaceShownContext } from '@/hooks/use-pane-surface-shown';
+import { usePaneContents } from '@/components/agents/pane/use-pane-contents';
+import { PANE_KINDS } from '@/components/agents/pane/pane-registry';
+import FileViewer from '@/components/agents/inspector/file-viewer';
+import { updatePane } from '@/lib/hl-pane-store';
+import {
+  activateTab,
+  closeTab,
+  OVERVIEW_TAB_ID,
+  paneTabId,
+  type IPaneTab,
+  type TPaneTabKind,
+} from '@/lib/hl-pane-tabs';
+import { PANE_INTENTS_EVENT } from '@/lib/hl-pane-intents';
+import type { ITab } from '@/types/terminal';
+import { loadLegacyTab } from '@/next/commands/pages';
+import type { Conversation, LegacyTab } from '@/next/protocol/v2';
+
+/** The tools of the launcher that come from Legacy, in its order. */
+const TOOLS: readonly TPaneTabKind[] = [
+  'overview',
+  'artifacts',
+  'changes',
+  'gitlab',
+  'subagents',
+  'economics',
+  'peers',
+  'gallery',
+  'design',
+  'vault',
+];
+
+/** Legacy's tabs the new pane has tools of its own for: what Legacy's pane gets for them is handed over. */
+const HANDED: ReadonlySet<TPaneTabKind> = new Set(['browser', 'plan', 'side-chat']);
+
+const ICONS: Record<TPaneTabKind, string> = {
+  overview: 'layers',
+  tools: 'layout-grid',
+  browser: 'app-window',
+  terminal: 'square-terminal',
+  'side-chat': 'message-square-text',
+  files: 'file-code',
+  disk: 'hard-drive',
+  changes: 'git-compare',
+  artifacts: 'sparkles',
+  gitlab: 'git-pull-request',
+  subagents: 'workflow',
+  plan: 'list-checks',
+  peers: 'message-square',
+  economics: 'gauge',
+  design: 'palette',
+  gallery: 'images',
+  task: 'file-text',
+  vault: 'key-round',
+};
+
+/**
+ * Legacy hears of a new intent on its status socket, which the new interface does not keep: while the conversation is
+ * on screen, its intents are asked this often.
+ */
+const INTENTS_POLL_MS = 1500;
+
+/** A Legacy tab in the new pane's strip is told apart from the pane's own by this prefix. */
+const PREFIX = 'L:';
+const idOf = (tab: IPaneTab) => `${PREFIX}${tab.id}`;
+export const isLegacyTab = (id: string): boolean => id.startsWith(PREFIX);
+
+const baseName = (path: string): string => path.replace(/\/+$/, '').split('/').at(-1) || path;
+
+export interface ILegacyTabInfo {
+  id: string;
+  icon: string;
+  name: string;
+  sub: string;
+  pinned: boolean;
+  /** The agent opened it behind the tab the person was on, and it was not looked at yet. */
+  unread: boolean;
+}
+
+export interface ILegacyTool {
+  id: string;
+  icon: string;
+  name: string;
+}
+
+/** What Legacy's pane got for one of the new pane's own tools. */
+export type TLegacyHandoff = { kind: 'browser'; target: string | null } | { kind: 'plan' } | { kind: 'side' };
+
+export interface ILegacyPane {
+  /** The conversation has a Legacy tab: the tools below work. */
+  on: boolean;
+  tabs: ILegacyTabInfo[];
+  tools: ILegacyTool[];
+  /** Opens a tool of `tools` and answers the id of its tab. */
+  open: (toolId: string) => string;
+  close: (id: string) => void;
+  /** The person brought the tab forward: it is read. */
+  pick: (id: string) => void;
+  render: (id: string) => ReactNode;
+  /** What the pane keeps mounted beside its tabs: the timeline the contents read, the file viewer over the chat. */
+  extras: ReactNode;
+}
+
+const asTab = (conv: Conversation, legacy: LegacyTab): ITab => ({
+  id: legacy.tabId,
+  sessionName: legacy.sessionName,
+  name: conv.title,
+  order: 0,
+  cwd: legacy.cwd || conv.cwd,
+  panelType: conv.provider === 'codex' ? 'codex-cli' : 'claude-code',
+  agentState: legacy.agentSessionId
+    ? {
+        providerId: conv.provider,
+        sessionId: legacy.agentSessionId,
+        jsonlPath: legacy.jsonlPath,
+        summary: null,
+      }
+    : undefined,
+});
+
+/**
+ * The Legacy tab of the conversation, asked again while it is not all there: a conversation gets its tab when its agent
+ * starts, and its transcript when the agent writes the first line.
+ */
+const useLegacyTab = (conv: Conversation | null): ITab | null => {
+  const [got, setGot] = useState<{ conv: string; legacy: LegacyTab } | null>(null);
+  const convId = conv?.id ?? null;
+  const machineId = conv?.machineId ?? null;
+  const have = got?.conv === convId ? got.legacy : null;
+  const settled = have !== null && have.jsonlPath !== null;
+  const moved = conv ? `${conv.state.k}|${conv.state.since}|${conv.lastActivityAt}` : '';
+  useEffect(() => {
+    if (!convId || !machineId || settled) return;
+    let live = true;
+    void loadLegacyTab(machineId, convId).then((res) => {
+      if (live && 'ok' in res) setGot({ conv: convId, legacy: res.value });
+    });
+    return () => {
+      live = false;
+    };
+  }, [convId, machineId, settled, moved]);
+  return conv && have ? asTab(conv, have) : null;
+};
+
+/** Keeps the Legacy timeline of the conversation in the snapshot store while mounted: the contents read it there. */
+const Timeline = ({ tab, provider }: { tab: ITab; provider: string }) => {
+  const timeline = useTimeline({
+    sessionName: tab.sessionName,
+    agentSessionId: tab.agentState?.sessionId ?? null,
+    panelType: provider === 'codex' ? 'codex-cli' : 'claude-code',
+  });
+  useEffect(() => {
+    useTimelineSnapshotStore.getState().publish(tab.sessionName, {
+      entries: timeline.entries,
+      jsonlPath: timeline.jsonlPath,
+      sessionId: timeline.sessionId,
+      tasks: timeline.tasks,
+    });
+  }, [tab.sessionName, timeline.entries, timeline.jsonlPath, timeline.sessionId, timeline.tasks]);
+  return null;
+};
+
+export interface ILegacyPaneOptions {
+  open: boolean;
+  /** The agent asked for the pane: it opens. */
+  onShow: () => void;
+  /** A tab came forward in Legacy's pane (the agent opened it): it comes forward in the new one. */
+  onForward: (id: string) => void;
+  onHandoff: (asked: TLegacyHandoff[]) => void;
+}
+
+export const useLegacyPane = (conv: Conversation | null, options: ILegacyPaneOptions): ILegacyPane => {
+  const tab = useLegacyTab(conv);
+  const contents = usePaneContents({
+    mode: 'agent',
+    tab,
+    chatId: null,
+    provider: conv?.provider ?? 'claude',
+  });
+  const key = tab?.id ?? null;
+  usePaneIntents({
+    tabId: key,
+    active: !!conv,
+    paneVisible: options.open,
+    overlay: false,
+    onShow: options.onShow,
+  });
+  useEffect(() => {
+    if (!key) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible')
+        window.dispatchEvent(new CustomEvent(PANE_INTENTS_EVENT, { detail: { tabId: key } }));
+    }, INTENTS_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [key]);
+
+  const { tabs: all, activeId } = contents.pane;
+  const seen = useRef<string | null>(null);
+  const forward = useEffectEvent((id: string) => options.onForward(id));
+  const handoff = useEffectEvent((asked: TLegacyHandoff[]) => options.onHandoff(asked));
+  useEffect(() => {
+    if (!key) return;
+    const handed = all.filter((x) => HANDED.has(x.kind));
+    if (handed.length > 0) {
+      updatePane(key, (state) => handed.reduce((acc, x) => closeTab(acc, x.id), state));
+      handoff(
+        handed.map((x): TLegacyHandoff => {
+          if (x.kind === 'browser') return { kind: 'browser', target: x.target };
+          return x.kind === 'plan' ? { kind: 'plan' } : { kind: 'side' };
+        }),
+      );
+      return;
+    }
+    const moved = activeId !== seen.current;
+    seen.current = activeId;
+    if (moved && activeId !== OVERVIEW_TAB_ID && all.some((x) => x.id === activeId))
+      forward(`${PREFIX}${activeId}`);
+  }, [key, all, activeId]);
+
+  const shown = tab ? all.filter((x) => x.kind !== 'tools' && !HANDED.has(x.kind)) : [];
+  const find = (id: string) => shown.find((x) => idOf(x) === id);
+  return {
+    on: tab !== null,
+    tabs: shown.map((x) => ({
+      id: idOf(x),
+      icon: ICONS[x.kind],
+      name: x.title ?? (x.target ? baseName(x.target) : PANE_KINDS[x.kind].title),
+      sub: x.target ?? '',
+      pinned: x.id === OVERVIEW_TAB_ID,
+      unread: !!x.unread,
+    })),
+    tools: tab
+      ? TOOLS.filter((kind) => kind === 'overview' || contents.tools.includes(kind)).map((kind) => ({
+          id: `${PREFIX}${kind}`,
+          icon: ICONS[kind],
+          name: PANE_KINDS[kind].title,
+        }))
+      : [],
+    open: (toolId) => {
+      const kind = toolId.slice(PREFIX.length) as TPaneTabKind;
+      contents.open(kind);
+      return `${PREFIX}${paneTabId(kind, null)}`;
+    },
+    close: (id) => {
+      const x = find(id);
+      if (x) contents.close(x);
+    },
+    pick: (id) => {
+      const x = find(id);
+      if (x) contents.update((state) => activateTab(state, x.id));
+    },
+    render: (id) => {
+      const x = find(id);
+      return (
+        x && (
+          <div className={`hx-legacy tw-rpane-panel tw-rpane-panel-${x.kind}`} data-kind={x.kind}>
+            <PaneSurfaceShownContext.Provider value>{contents.content(x)}</PaneSurfaceShownContext.Provider>
+          </div>
+        )
+      );
+    },
+    extras: (
+      <>
+        {options.open && tab && conv && <Timeline tab={tab} provider={conv.provider} />}
+        <FileViewer
+          file={contents.viewing}
+          files={contents.data.files}
+          onNavigate={contents.setViewing}
+          onClose={() => contents.setViewing(null)}
+          onOpenInPane={contents.openFileTab}
+        />
+      </>
+    ),
+  };
+};

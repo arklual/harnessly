@@ -12,6 +12,10 @@ export interface IPaneTab {
   id: string;
   icon: string;
   name: string;
+  /** Stays open: no close button. */
+  pinned?: boolean;
+  /** Opened behind the tab on screen and not looked at yet: a dot until it is. */
+  unread?: boolean;
 }
 
 export interface IToolPaneProps {
@@ -73,6 +77,7 @@ const ToolPane = ({
               tabIndex={0}
               aria-selected={x.id === tab}
               data-state={closing === x.id ? 'closing' : 'open'}
+              data-unread={x.unread || undefined}
               title={x.name}
               onClick={(event) => {
                 if ((event.target as Element).closest('.hx-tab__x')) return;
@@ -84,17 +89,19 @@ const ToolPane = ({
             >
               <Icon name={x.icon} size="sm" className="hx-tab__ic" />
               <span className="hx-tab__name">{x.name}</span>
-              <button
-                type="button"
-                className="hx-tab__x"
-                aria-label={t('next.pane.closeTab')}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  closeTab(x.id);
-                }}
-              >
-                <Icon name="x" size="sm" />
-              </button>
+              {!x.pinned && (
+                <button
+                  type="button"
+                  className="hx-tab__x"
+                  aria-label={t('next.pane.closeTab')}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    closeTab(x.id);
+                  }}
+                >
+                  <Icon name="x" size="sm" />
+                </button>
+              )}
             </div>
           ))}
         </div>

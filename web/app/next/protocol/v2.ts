@@ -387,6 +387,16 @@ export interface Task {
   subject: string;
   status: TaskStatus;
 }
+/** The Legacy tab a conversation runs in (GET /api/v2/conversations/{id}/legacy): what the pane's tools of the
+ *  current interface read — its timeline, diff, merge requests, subagents, spend. */
+export interface LegacyTab {
+  tabId: string;
+  workspaceId: string;
+  sessionName: string;
+  jsonlPath: string | null;
+  agentSessionId: string | null;
+  cwd: string;
+}
 export type FileKind = 'file' | 'directory';
 export const FILE_KINDS: readonly FileKind[] = ['file', 'directory'];
 /** One entry of a conversation's folder; path is from the folder's root. */
@@ -1103,6 +1113,14 @@ const designlyPin: Decoder<DesignlyPin> = object({ id, pinned: bool });
 
 const taskStatus = oneOf(TASK_STATUSES);
 const task: Decoder<Task> = object({ id, subject: str, status: taskStatus });
+const legacyTab: Decoder<LegacyTab> = object({
+  tabId: id,
+  workspaceId: str,
+  sessionName: id,
+  jsonlPath: nullable(id),
+  agentSessionId: nullable(id),
+  cwd: str,
+});
 const fileKind = oneOf(FILE_KINDS);
 const fileEntry: Decoder<FileEntry> = object({ name: id, path: id, kind: fileKind });
 
@@ -1510,4 +1528,5 @@ export const parsePage = {
     object({ path: str, entries: array(fileEntry), truncated: bool })(v, '$'),
   file: (v: unknown): FileContent => object({ path: id, content: str, bytes: int })(v, '$'),
   tasks: (v: unknown): Task[] => array(task)(v, '$'),
+  legacy: (v: unknown): LegacyTab => legacyTab(v, '$'),
 };
