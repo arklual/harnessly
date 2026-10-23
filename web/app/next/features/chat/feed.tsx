@@ -22,6 +22,7 @@ import {
   type IFeedWindow,
 } from '@/next/features/chat/feed-window';
 import { RefContext, type IRefContext } from '@/next/features/chat/ref-chip';
+import NowBlock from '@/next/features/chat/now';
 import TurnView, { type ITurnHandlers } from '@/next/features/chat/turn';
 import type { FeedDensity, FeedItem, Ms, RefInfo, RefKind } from '@/next/features/chat/types';
 import UserMessage from '@/next/features/chat/user-message';
@@ -69,6 +70,8 @@ export interface IFeedProps extends THandlers {
   /** Turns and messages newer than this come in with an animation; history that loads does not. */
   enterAfter: Ms;
   machineName: string;
+  /** Since when the agent works, by its state; null when it does not. Shown at the bottom while no live turn is. */
+  workingSince?: Ms | null;
   refs?: Readonly<Record<string, RefInfo>>;
   onOpenRef?: (kind: RefKind, label: string, href: string | null) => void;
   /** What stands over the bottom of the feed: questions, queue, composer. */
@@ -150,6 +153,7 @@ const Feed = (props: IFeedProps) => {
     offline,
     enterAfter,
     machineName,
+    workingSince = null,
   } = props;
   const scrollerRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
@@ -400,6 +404,12 @@ const Feed = (props: IFeedProps) => {
                   />
                 ))}
                 {win.bottom > 0 && <Spacer px={win.bottom} />}
+                {workingSince !== null &&
+                  !items.some((x) => x.kind === 'turn' && x.turn.status === 'live') && (
+                    <div className="hx-msg" data-kind="turn">
+                      <NowBlock now={null} startedAt={workingSince} wait={null} machineName={machineName} />
+                    </div>
+                  )}
               </div>
             </RefContext>
           )}

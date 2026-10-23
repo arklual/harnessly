@@ -177,6 +177,7 @@ const ChatDock = ({ conv }: IChatDockProps) => {
         }
         attachments={uploads.attachments}
         onAttach={uploads.onAttach}
+        onFiles={uploads.onFiles}
         onRemoveAttachment={uploads.onRemove}
         {...voice}
         maxText={maxText}

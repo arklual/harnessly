@@ -7,6 +7,8 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ClipboardEvent,
+  type DragEvent,
   type KeyboardEvent,
   type Ref,
 } from 'react';
@@ -52,6 +54,8 @@ export interface IComposerProps {
   picker: IModelPickerProps | null;
   attachments: ComposerAttachment[];
   onAttach: (kind: TAttachKind) => void;
+  /** Files dropped on the field or pasted into it; without it the field takes none. */
+  onFiles?: (files: File[]) => void;
   onRemoveAttachment: (id: string) => void;
   contexts?: ComposerContext[];
   onContext?: (id: string) => void;
@@ -82,6 +86,7 @@ const Composer = (props: IComposerProps) => {
   const fieldRef = useRef<HTMLTextAreaElement | null>(null);
   const touch = useMedia('(pointer: coarse)');
   const stop = usePending<'stop'>();
+  const [dropping, setDropping] = useState(false);
   useKeyboardInset(rootRef);
   useImperativeHandle(props.inputRef, () => fieldRef.current as HTMLTextAreaElement, []);
 
@@ -125,8 +130,40 @@ const Composer = (props: IComposerProps) => {
     }
   };
 
+  const { onFiles } = props;
+  const carriesFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files');
+  const onDragOver = (event: DragEvent<HTMLDivElement>) => {
+    if (!onFiles || !carriesFiles(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    setDropping(true);
+  };
+  const onDragLeave = (event: DragEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false);
+  };
+  const onDrop = (event: DragEvent<HTMLDivElement>) => {
+    setDropping(false);
+    if (!onFiles || !carriesFiles(event)) return;
+    event.preventDefault();
+    onFiles([...event.dataTransfer.files]);
+  };
+  const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    const files = [...event.clipboardData.files];
+    if (!onFiles || files.length === 0) return;
+    event.preventDefault();
+    onFiles(files);
+  };
+
   return (
-    <div ref={rootRef} className="hx-composer" data-rec={recording ? 'true' : undefined}>
+    <div
+      ref={rootRef}
+      className="hx-composer"
+      data-rec={recording ? 'true' : undefined}
+      data-drop={dropping || undefined}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+    >
       <div className="hx-composer__layer">
         <div className="hx-composer__row">
           {attachments.map((file) => (
@@ -163,6 +200,7 @@ const Composer = (props: IComposerProps) => {
             aria-invalid={tooLong || undefined}
             onChange={(event) => onChange(event.target.value)}
             onKeyDown={onKeyDown}
+            onPaste={onPaste}
           />
         </div>
         {tooLong && (

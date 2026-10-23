@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { join } from 'node:path';
@@ -80,11 +81,42 @@ test('3. the composer of the chat sends the next message', async () => {
   await expect(feed().getByText(reply('second message'))).toBeVisible({ timeout: 60_000 });
 });
 
+test('3b. a file goes to the chat from «+», pasted into the field or dropped on it, and leaves with the message', async () => {
+  const composer = page.locator('.hx-stage .hx-composer');
+  await composer.locator('.hx-plus-btn').click();
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('.hx-plus__item').filter({ hasText: 'File' }).click();
+  await (
+    await chooser
+  ).setFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('picked') });
+  await composer.locator('.hx-composer__input').evaluate((field) => {
+    const data = new DataTransfer();
+    data.items.add(new File(['pasted'], 'pasted.txt', { type: 'text/plain' }));
+    field.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
+    );
+  });
+  await composer.evaluate((root) => {
+    const data = new DataTransfer();
+    data.items.add(new File(['dropped'], 'dropped.txt', { type: 'text/plain' }));
+    root.dispatchEvent(new DragEvent('dragover', { dataTransfer: data, bubbles: true, cancelable: true }));
+    root.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+  });
+  for (const name of ['notes.txt', 'pasted.txt', 'dropped.txt'])
+    await expect(composer.locator('.hx-attach', { hasText: name })).toBeVisible();
+  await expect(composer.locator('.hx-attach__err')).toHaveCount(0);
+  await composer.locator('.hx-composer__input').fill('with files');
+  await composer.locator('.hx-composer__input').press('Enter');
+  await expect(feed().getByText('with files', { exact: true })).toBeVisible();
+  await expect(composer.locator('.hx-attach')).toHaveCount(0);
+  await expect(feed().getByText(reply('with files'))).toBeVisible({ timeout: 60_000 });
+});
+
 test("4. the header opens the agent's terminal, which shows the agent's pane", async () => {
   await page.locator('.hx-header__term').click();
   const term = page.locator('.hx-term');
   await expect(term).toHaveAttribute('data-open', 'true');
-  await expect(term.locator('.xterm-rows')).toContainText(reply('second message'), { timeout: 30_000 });
+  await expect(term.locator('.xterm-rows')).toContainText(reply('with files'), { timeout: 30_000 });
   await page.locator('.hx-term__btn').click();
   await expect(term).toHaveAttribute('data-open', 'false');
 });

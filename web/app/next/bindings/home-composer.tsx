@@ -104,6 +104,7 @@ const HomeComposer = ({ machine, conversations, onCreated }: IHomeComposerProps)
           picker={choice && { value: choice, agents, locked: false, onChange: setPicked }}
           attachments={uploads.attachments}
           onAttach={uploads.onAttach}
+          onFiles={uploads.onFiles}
           onRemoveAttachment={uploads.onRemove}
           {...voice}
           maxText={machine ? limitsOf(machine).maxText : 0}

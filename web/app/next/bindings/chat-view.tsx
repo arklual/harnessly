@@ -21,6 +21,7 @@ import { useConversationChannel } from '@/next/core/realtime/hub';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
 import { useConnection } from '@/next/stores/connection';
 import { useFeed, useGates } from '@/next/stores/conversation';
+import { useConversation } from '@/next/stores/conversations';
 import { useMachine } from '@/next/stores/machines';
 import { useMe } from '@/next/stores/me';
 import { messagesStore } from '@/next/stores/messages';
@@ -65,6 +66,8 @@ const ChatView = ({ conv, machine, onRetryLoad }: IChatViewProps) => {
   const feed = useFeed(conv);
   const connection = useConnection(machine);
   const machineView = useMachine(machine);
+  const record = useConversation(conv);
+  const workingSince = record?.state.k === 'working' ? record.state.since : null;
   const me = useMe();
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [openedAt] = useState(() => Date.now());
@@ -135,6 +138,7 @@ const ChatView = ({ conv, machine, onRetryLoad }: IChatViewProps) => {
       offline={connection !== undefined && connection.k !== 'live'}
       enterAfter={feed?.subscribedAt ?? openedAt}
       machineName={machineView?.machine.name ?? machine}
+      workingSince={workingSince}
       onLoadSteps={onLoadSteps}
       onContinueTurn={() => resend(t('next.turnEnd.continueText'))}
       onRetryTurn={(turnId) => resend(turnPrompt.get(turnId) ?? t('next.turnEnd.continueText'))}

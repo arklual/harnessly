@@ -38,6 +38,8 @@ export interface IUploads {
   ready: AttachmentRef[];
   uploading: boolean;
   onAttach: (kind: TAttachKind) => void;
+  /** Files dropped on the field or pasted into it. */
+  onFiles: (files: File[]) => void;
   onRemove: (id: string) => void;
   /** Forgets the local rows (after the message went). */
   reset: () => void;
@@ -47,42 +49,42 @@ export function useUploads(machine: MachineId | null, key: DraftKey, draftFiles:
   const [local, setLocal] = useState<ILocal[]>([]);
   const controllers = useRef(new Map<string, AbortController>());
 
-  const onAttach = useCallback(
-    (kind: TAttachKind) => {
+  const onFiles = useCallback(
+    (files: File[]) => {
       if (!machine) return;
-      void pick(kind).then((files) => {
-        for (const file of files) {
-          const id = `up-${(seq += 1)}`;
-          const abort = new AbortController();
-          controllers.current.set(id, abort);
-          const row: ILocal = {
-            id,
-            name: file.name,
-            kind: file.type.startsWith('image/') ? 'image' : 'file',
-            status: 'uploading',
-            error: null,
-          };
-          setLocal((rows) => [...rows, row]);
-          void uploadFile(machine, file, () => {}, abort.signal).then((outcome) => {
-            controllers.current.delete(id);
-            if (outcome.ok) {
-              setLocal((rows) => rows.filter((r) => r.id !== id));
-              const have = draftsStore.get(key) ?? { text: '', attachments: [] };
-              setDraft(key, { ...have, attachments: [...have.attachments, outcome.ref] });
-            } else if (outcome.code !== 'aborted') {
-              const error = t(
-                outcome.code === 'network' || outcome.code === 'http'
-                  ? `next.failure.${outcome.code}`
-                  : `next.refuse.${outcome.code}`,
-              );
-              setLocal((rows) => rows.map((r) => (r.id === id ? { ...r, status: 'error', error } : r)));
-            }
-          });
-        }
-      });
+      for (const file of files) {
+        const id = `up-${(seq += 1)}`;
+        const abort = new AbortController();
+        controllers.current.set(id, abort);
+        const row: ILocal = {
+          id,
+          name: file.name,
+          kind: file.type.startsWith('image/') ? 'image' : 'file',
+          status: 'uploading',
+          error: null,
+        };
+        setLocal((rows) => [...rows, row]);
+        void uploadFile(machine, file, () => {}, abort.signal).then((outcome) => {
+          controllers.current.delete(id);
+          if (outcome.ok) {
+            setLocal((rows) => rows.filter((r) => r.id !== id));
+            const have = draftsStore.get(key) ?? { text: '', attachments: [] };
+            setDraft(key, { ...have, attachments: [...have.attachments, outcome.ref] });
+          } else if (outcome.code !== 'aborted') {
+            const error = t(
+              outcome.code === 'network' || outcome.code === 'http'
+                ? `next.failure.${outcome.code}`
+                : `next.refuse.${outcome.code}`,
+            );
+            setLocal((rows) => rows.map((r) => (r.id === id ? { ...r, status: 'error', error } : r)));
+          }
+        });
+      }
     },
     [machine, key],
   );
+
+  const onAttach = useCallback((kind: TAttachKind) => void pick(kind).then(onFiles), [onFiles]);
 
   const onRemove = useCallback(
     (id: string) => {
@@ -120,6 +122,7 @@ export function useUploads(machine: MachineId | null, key: DraftKey, draftFiles:
     ready: draftFiles,
     uploading: local.some((r) => r.status === 'uploading'),
     onAttach,
+    onFiles,
     onRemove,
     reset,
   };

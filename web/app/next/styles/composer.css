@@ -36,6 +36,14 @@
 .hx-dock .hx-composer:focus-within::after {
   opacity: 1;
 }
+/* Files held over the field: it takes them. */
+.hx-composer[data-drop] {
+  border-color: var(--hx-focus);
+  background: color-mix(in srgb, var(--hx-accent-soft) 45%, var(--hx-bg-raised));
+}
+.hx-composer[data-drop]::after {
+  opacity: 1;
+}
 .hx-dock .hx-composer[data-rec='true'] {
   border-color: color-mix(in srgb, var(--hx-danger) 35%, var(--hx-border-strong));
   box-shadow:
