@@ -36,13 +36,41 @@
 .hx-dock .hx-composer:focus-within::after {
   opacity: 1;
 }
-/* Files held over the field: it takes them. */
-.hx-composer[data-drop] {
-  border-color: var(--hx-focus);
-  background: color-mix(in srgb, var(--hx-accent-soft) 45%, var(--hx-bg-raised));
+/* Files held over the window: the field takes them (design lib/hx components.css, verbatim). */
+.hx-composer[data-mode='drop'] {
+  border-color: transparent;
 }
-.hx-composer[data-drop]::after {
-  opacity: 1;
+.hx-drop {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--hx-space-2);
+  border: 1.5px dashed color-mix(in srgb, var(--hx-accent) 55%, transparent);
+  background: color-mix(in srgb, var(--hx-bg-raised) 72%, transparent);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: var(--hx-accent);
+  font-size: var(--hx-text-md);
+  font-weight: var(--hx-weight-medium);
+  pointer-events: none;
+  animation: hx-drop-in 180ms var(--hx-ease-out) backwards;
+}
+.hx-drop .hx-icon {
+  animation: hx-drop-nudge 1.4s var(--hx-ease-in-out) infinite;
+}
+@keyframes hx-drop-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes hx-drop-nudge {
+  50% {
+    transform: translateY(-2px);
+  }
 }
 .hx-dock .hx-composer[data-rec='true'] {
   border-color: color-mix(in srgb, var(--hx-danger) 35%, var(--hx-border-strong));
