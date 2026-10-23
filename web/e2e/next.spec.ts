@@ -134,11 +134,54 @@ test('3c. «right now» while the agent works goes into its turn at once, not to
   await expect(feed().getByText(reply('steer this'))).toBeVisible({ timeout: 60_000 });
 });
 
+test('3d. pictures sit above the text and open full size; the queue stands right on the field', async () => {
+  const composer = page.locator('.hx-stage .hx-composer');
+  const input = composer.locator('.hx-composer__input');
+  // A 1×1 PNG, pasted into the field.
+  await input.evaluate((field) => {
+    const png = Uint8Array.from(
+      atob(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      ),
+      (c) => c.charCodeAt(0),
+    );
+    const data = new DataTransfer();
+    data.items.add(new File([png], 'shot.png', { type: 'image/png' }));
+    field.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
+    );
+  });
+  const chip = composer.locator('.hx-attach', { hasText: 'shot.png' });
+  await expect(chip.locator('button[data-pic="true"] img')).toBeVisible({ timeout: 15_000 });
+  const [chipBox, inputBox] = [await chip.boundingBox(), await input.boundingBox()];
+  expect(inputBox!.y).toBeGreaterThanOrEqual(chipBox!.y + chipBox!.height);
+  await chip.locator('button[data-pic="true"]').click();
+  await expect(page.locator('.hx-imgview')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.hx-imgview')).toHaveCount(0);
+  await chip.locator('.hx-attach__x').click();
+
+  await input.fill('a long task again');
+  await input.press('Enter');
+  await expect(page.locator('.hx-now')).toBeVisible({ timeout: 15_000 });
+  await input.fill('wait your turn');
+  await input.press('Enter');
+  const queue = page.locator('.hx-queue');
+  await expect(queue.locator('.hx-queue__row', { hasText: 'wait your turn' })).toBeVisible({
+    timeout: 8_000,
+  });
+  await queue.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+  const [queueBox, composerBox] = [await queue.boundingBox(), await composer.boundingBox()];
+  expect(Math.abs(composerBox!.y - (queueBox!.y + queueBox!.height))).toBeLessThanOrEqual(1);
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/queue.png` });
+  await expect(feed().getByText(reply('wait your turn'))).toBeVisible({ timeout: 90_000 });
+});
+
 test("4. the header opens the agent's terminal, which shows the agent's pane", async () => {
   await page.locator('.hx-header__term').click();
   const term = page.locator('.hx-term');
   await expect(term).toHaveAttribute('data-open', 'true');
-  await expect(term.locator('.xterm-rows')).toContainText(reply('steer this'), { timeout: 30_000 });
+  await expect(term.locator('.xterm-rows')).toContainText(reply('wait your turn'), { timeout: 30_000 });
   await page.locator('.hx-term__btn').click();
   await expect(term).toHaveAttribute('data-open', 'false');
 });

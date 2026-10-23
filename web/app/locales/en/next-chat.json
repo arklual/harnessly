@@ -37,6 +37,7 @@
   "next.composer.placeholderWorking": "Add more — ↵ into the queue, ⌃↵ straight to the agent",
   "next.composer.queue": "Into the queue",
   "next.composer.removeAttachment": "Remove {name}",
+  "next.imageView.close": "Close",
   "next.composer.retry": "Retry",
   "next.composer.send": "Send",
   "next.composer.stop": "Stop the agent",

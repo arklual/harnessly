@@ -1192,3 +1192,8 @@
   object-fit: cover;
   display: block;
 }
+
+/* Attachments sit on their own line above the text, the field takes the whole line under them. */
+.hx-composer__row:has(.hx-attach) .hx-composer__input {
+  flex-basis: 100%;
+}

@@ -37,6 +37,7 @@
   "next.composer.placeholderWorking": "Дополнить — ↵ в очередь, ⌃↵ сразу агенту",
   "next.composer.queue": "В очередь",
   "next.composer.removeAttachment": "Убрать {name}",
+  "next.imageView.close": "Закрыть",
   "next.composer.retry": "Повторить",
   "next.composer.send": "Отправить",
   "next.composer.stop": "Остановить агента",
