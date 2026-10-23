@@ -22,7 +22,7 @@ const (
 	BootSettle = 1500 * time.Millisecond
 	// QuietAfter is how long a working or unknown agent must look quiet — not busy, its prompt box up, no menu, the
 	// transcript not growing — before the actor takes it as done.
-	QuietAfter = 5 * time.Second
+	QuietAfter = 15 * time.Second
 	// StateCoalesce: conversation_state and conversation_upsert of one conversation go at most this often.
 	StateCoalesce = 100 * time.Millisecond
 	// SaveEvery: a conversation is written at most five times a second.
@@ -70,6 +70,8 @@ type conv struct {
 
 	quietSince time.Time
 	quietSize  int64
+	// quietTurn: the turn ended on silence, not by the transcript; the agent seen at work again opens it again.
+	quietTurn string
 	// interrupting: we pressed Escape for a Stop that pauses the queue; the interrupt it brings pauses it.
 	interrupting bool
 	interruptAt  time.Time
@@ -435,6 +437,15 @@ func (c *conv) feedUpdateOf(u feed.Update, live, past bool, now time.Time) {
 			changes = append(changes, c.box.TurnEnded(s.TurnID, now))
 		}
 	}
+	if c.quietTurn != "" && live {
+		for _, st := range u.Steps {
+			if st.Entry.T != wire.EntryUser && st.Entry.TurnID != nil && *st.Entry.TurnID == c.quietTurn {
+				// The turn ended on silence takes the agent's lines: it was working, it opens again.
+				c.resumeQuiet(now)
+				break
+			}
+		}
+	}
 	if live {
 		for _, e := range u.Events {
 			switch ev := e.(type) {
@@ -475,7 +486,26 @@ func (c *conv) feedUpdateOf(u feed.Update, live, past bool, now time.Time) {
 	}
 }
 
+// resumeQuiet opens again the turn ended on silence (quietTurn) and the agent works.
+func (c *conv) resumeQuiet(now time.Time) {
+	id := c.quietTurn
+	if id == "" {
+		return
+	}
+	c.quietTurn = ""
+	t, ok := c.fd.Resume(id)
+	if !ok {
+		return
+	}
+	c.emit(wire.TurnStartedEv{Turn: t})
+	c.input(agentstate.Input{K: agentstate.TurnOpened, TurnID: id, At: ms(now)}, now)
+	c.lastTurn()
+}
+
 func (c *conv) signal(s feed.Signal, now time.Time) {
+	if s.K == feed.SignalTurnOpened || s.K == feed.SignalTurnEnded || s.K == feed.SignalInterrupt {
+		c.quietTurn = ""
+	}
 	switch s.K {
 	case feed.SignalTurnOpened:
 		c.input(agentstate.Input{K: agentstate.TurnOpened, TurnID: s.TurnID, At: s.At}, now)
@@ -628,13 +658,18 @@ func (c *conv) seeing(s seen, now time.Time) {
 	}
 	if look.Busy {
 		c.quietSince = time.Time{}
+		c.resumeQuiet(now)
 		c.input(agentstate.Input{K: agentstate.ScreenBusy}, now)
 	} else if look.PromptReady() && look.Menu == typist.NoMenu && (k == wire.StateWorking || k == wire.StateUnknown) {
 		if c.quietSince.IsZero() || c.fd.Size() != c.quietSize {
 			c.quietSince, c.quietSize = now, c.fd.Size()
 		} else if now.Sub(c.quietSince) >= QuietAfter && !c.typing {
 			c.quietSince = time.Time{}
-			c.input(agentstate.Input{K: agentstate.Quiet, TurnEnded: c.fd.OpenTurn() == ""}, now)
+			open := c.fd.OpenTurn()
+			c.input(agentstate.Input{K: agentstate.Quiet, TurnEnded: open == ""}, now)
+			if open != "" && c.fd.OpenTurn() == "" {
+				c.quietTurn = open
+			}
 		}
 	} else {
 		c.quietSince = time.Time{}

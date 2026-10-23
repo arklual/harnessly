@@ -55,7 +55,7 @@ var cells = []struct {
 	{"gate-resolved", Input{K: GateResolved}, "- · - · working+gate-moved-on · working+gate-moved-on · - · - · - · - · - · -"},
 	{"screen-busy", Input{K: ScreenBusy}, "- · - · - · - · - · - · - · - · - · working"},
 	{"quiet, the turn ended", Input{K: Quiet, TurnEnded: true}, "- · ready+turn-finished,wake-queue · - · - · - · - · - · - · - · ready+wake-queue"},
-	{"quiet, the turn open", Input{K: Quiet}, "- · idle+turn-interrupted,wake-queue · - · - · - · - · - · - · - · idle+wake-queue"},
+	{"quiet, the turn open", Input{K: Quiet}, "- · idle+turn-finished,wake-queue · - · - · - · - · - · - · - · idle+wake-queue"},
 	{"interrupted, queue paused", Input{K: Interrupted, PauseQueue: true}, "- · idle+turn-interrupted,pause-queue · idle+gate-closed,turn-interrupted,pause-queue · idle+gate-closed,turn-interrupted,pause-queue · - · - · - · - · - · -"},
 	{"interrupted", Input{K: Interrupted}, "- · idle+turn-interrupted,wake-queue · idle+gate-closed,turn-interrupted,wake-queue · idle+gate-closed,turn-interrupted,wake-queue · - · - · - · - · - · -"},
 	{"shell", Input{K: Shell, Resumable: true}, "- · stopped+turn-failed,wake-queue · stopped+gate-closed,turn-failed,wake-queue · stopped+gate-closed,turn-failed,wake-queue · stopped+wake-queue · stopped+wake-queue · stopped+wake-queue · - · - · stopped+wake-queue"},

@@ -851,3 +851,94 @@ func (r *rig) rec() wire.Conversation {
 	r.t.Fatalf("no conversation %s", r.id)
 	return wire.Conversation{}
 }
+
+// TCK-3156: a working agent whose spinner the screen does not show (a long todo list pushed it up) goes quiet for the
+// runtime. Its turn ends as done, never as stopped by the person, and the lines the agent writes on open it again.
+func TestQuietAgentThatWritesOnWorksAgain(t *testing.T) {
+	r := newRig(t)
+	r.user("build it")
+	r.tool("t1", "make")
+	r.busy()
+	r.open()
+	r.settle(wire.StateWorking)
+
+	r.idle()
+	for range 20 {
+		r.tick(time.Second)
+	}
+	if k := r.state().K; k != wire.StateIdle {
+		t.Fatalf("after the silence: %s", k)
+	}
+	snap := r.snap()
+	if len(snap.Turns) != 1 || snap.Turns[0].Status != wire.TurnDone {
+		t.Fatalf("the quiet turn: %+v", snap.Turns)
+	}
+
+	r.result("t1", "ok")
+	r.say("Built.")
+	r.tick(time.Second)
+	if k := r.state().K; k != wire.StateWorking {
+		t.Fatalf("the agent writes on, the state is %s", k)
+	}
+	snap = r.snap()
+	if len(snap.Turns) != 1 || snap.Turns[0].Status != wire.TurnLive || snap.Turns[0].EndedAt != nil {
+		t.Fatalf("the turn did not open again: %+v", snap.Turns)
+	}
+	for _, e := range snap.Entries {
+		if e.TurnID == nil || *e.TurnID != snap.Turns[0].ID {
+			t.Fatalf("entry outside its turn: %+v", e)
+		}
+	}
+
+	r.turnEnd()
+	r.hook("stop")
+	r.tick(time.Second)
+	if k := r.state().K; k != wire.StateReady {
+		t.Fatalf("after its stop: %s", k)
+	}
+	if st := r.snap().Turns[0].Status; st != wire.TurnDone {
+		t.Fatalf("the turn ends as %s", st)
+	}
+}
+
+// The spinner seen again after the silence opens the turn again too.
+func TestQuietAgentSeenBusyWorksAgain(t *testing.T) {
+	r := newRig(t)
+	r.user("build it")
+	r.tool("t1", "make")
+	r.busy()
+	r.open()
+	r.settle(wire.StateWorking)
+	r.idle()
+	for range 20 {
+		r.tick(time.Second)
+	}
+	r.busy()
+	r.tick(time.Second)
+	if k := r.state().K; k != wire.StateWorking {
+		t.Fatalf("the spinner is back, the state is %s", k)
+	}
+	if st := r.snap().Turns[0].Status; st != wire.TurnLive {
+		t.Fatalf("the turn is %s", st)
+	}
+}
+
+// Our Escape still stops: the turn is the person's stop and the screen at rest does not open it again.
+func TestEscapedTurnStaysInterrupted(t *testing.T) {
+	r := newRig(t)
+	r.user("build it")
+	r.busy()
+	r.open()
+	r.settle(wire.StateWorking)
+	r.interruptLine()
+	r.idle()
+	for range 20 {
+		r.tick(time.Second)
+	}
+	if st := r.snap().Turns[0].Status; st != wire.TurnInterrupted {
+		t.Fatalf("the escaped turn is %s", st)
+	}
+	if k := r.state().K; k != wire.StateIdle {
+		t.Fatalf("after the escape: %s", k)
+	}
+}

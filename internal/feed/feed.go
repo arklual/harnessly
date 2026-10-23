@@ -310,6 +310,23 @@ func (f *Feed) end(id string, e end) {
 	}
 }
 
+// Resume opens again a turn the runtime ended on silence that the transcript has not ended: the agent was working
+// all along (its spinner off the screen) and writes on. The record as it is now; false when it is not that turn.
+func (f *Feed) Resume(id string) (wire.Turn, bool) {
+	i, ok := f.b.byTurn[id]
+	if !ok || f.b.late != f.b.turns[i] || f.b.open != nil {
+		return wire.Turn{}, false
+	}
+	t := f.b.turns[i]
+	if e, ok := f.ends[id]; !ok || e.status == wire.TurnFailed {
+		return wire.Turn{}, false
+	}
+	delete(f.ends, id)
+	t.rec.Status, t.rec.EndedAt, t.rec.DurationMs = wire.TurnLive, nil, nil
+	f.b.open, f.b.late = t, nil
+	return t.rec, true
+}
+
 // FindUser is the first user entry whose line is at or after offset, or (an entry read before its offset was known)
 // written at or after at: the message typed then.
 func (f *Feed) FindUser(offset int64, at wire.Ms) (string, bool) {
