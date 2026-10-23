@@ -53,7 +53,7 @@ var cells = []struct {
 	{"question-asked", Input{K: QuestionAsked, GateID: "q:tu9"}, "- · waiting-question+question-asked · - · - · - · - · - · - · - · waiting-question+question-asked"},
 	{"plan-proposed", Input{K: PlanProposed, GateID: "p:tu8"}, "- · waiting-permission+plan-proposed · - · - · - · - · - · - · - · waiting-permission+plan-proposed"},
 	{"gate-resolved", Input{K: GateResolved}, "- · - · working+gate-moved-on · working+gate-moved-on · - · - · - · - · - · -"},
-	{"screen-busy", Input{K: ScreenBusy}, "- · - · - · - · - · - · - · - · - · working"},
+	{"screen-busy", Input{K: ScreenBusy}, "- · - · - · - · - · - · working · - · - · working"},
 	{"quiet, the turn ended", Input{K: Quiet, TurnEnded: true}, "- · ready+turn-finished,wake-queue · - · - · - · - · - · - · - · ready+wake-queue"},
 	{"quiet, the turn open", Input{K: Quiet}, "- · idle+turn-finished,wake-queue · - · - · - · - · - · - · - · idle+wake-queue"},
 	{"interrupted, queue paused", Input{K: Interrupted, PauseQueue: true}, "- · idle+turn-interrupted,pause-queue · idle+gate-closed,turn-interrupted,pause-queue · idle+gate-closed,turn-interrupted,pause-queue · - · - · - · - · - · -"},

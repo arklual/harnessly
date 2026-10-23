@@ -57,7 +57,8 @@ func (m *v2Tmux) Pane(session string) typist.Pane {
 func (m *v2Tmux) Probe(session string) convo.Probe {
 	cmd := m.tm.PaneCurrentCommand(session)
 	has := cmd != "" || m.tm.HasSession(session)
-	shell := has && (cmd == "" || tmux.SafeShells[cmd])
+	// tmux that did not answer (a loaded machine) said nothing about the foreground: not a shell.
+	shell := tmux.SafeShells[cmd]
 	m.mu.Lock()
 	if m.doubt == nil {
 		m.doubt = map[string]doubt{}
