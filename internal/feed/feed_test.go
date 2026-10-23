@@ -397,3 +397,49 @@ func TestLinesAfterARuntimeEndStayInTheTurn(t *testing.T) {
 		t.Fatalf("the next question went into the old turn: %+v", u.Steps)
 	}
 }
+
+// A background task's notification that wakes the agent after its turn ended opens a turn of its own: the agent's
+// answer to it belongs to a turn, as Legacy shows it, and is not left outside any.
+func TestATaskNotificationBetweenTurnsOpensATurn(t *testing.T) {
+	text := conversation(1) +
+		`{"type":"system","subtype":"turn_duration","durationMs":1000,"timestamp":"2026-10-12T10:00:01.000Z"}` + "\n" +
+		`{"type":"user","timestamp":"2026-10-12T10:01:00.000Z","message":{"role":"user","content":"<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n<summary>CI finished</summary>\n</task-notification>"}}` + "\n" +
+		`{"type":"assistant","timestamp":"2026-10-12T10:01:01.000Z","message":{"role":"assistant","content":[{"type":"text","text":"CI is green"}]}}` + "\n"
+	f := New("c1", wire.ProviderClaude, &ClaudeSource{Path: write(t, text)})
+	f.Load()
+	validate(t, f)
+	if len(f.b.turns) != 2 {
+		t.Fatalf("turns:\n%s", shape(f))
+	}
+	woke := f.b.turns[1].rec
+	for _, e := range f.b.entries {
+		if e.TurnID == nil {
+			t.Fatalf("an entry outside any turn:\n%s", shape(f))
+		}
+	}
+	if woke.AnswerEntryID == nil || f.b.entries[f.b.byID[*woke.AnswerEntryID]].MD != "CI is green" {
+		t.Fatalf("the woken turn's answer: %+v\n%s", woke, shape(f))
+	}
+}
+
+// Thinking the agent kept to itself (no text) is not a step of the feed.
+func TestThinkingWithoutTextIsNotShown(t *testing.T) {
+	text := `{"type":"user","timestamp":"2026-10-12T10:00:00.000Z","message":{"role":"user","content":"q"}}` + "\n" +
+		`{"type":"assistant","timestamp":"2026-10-12T10:00:01.000Z","message":{"role":"assistant","content":[{"type":"thinking","thinking":"","signature":"abc"}]}}` + "\n" +
+		`{"type":"assistant","timestamp":"2026-10-12T10:00:02.000Z","message":{"role":"assistant","content":[{"type":"thinking","thinking":"weighing it"}]}}` + "\n" +
+		`{"type":"assistant","timestamp":"2026-10-12T10:00:03.000Z","message":{"role":"assistant","content":[{"type":"text","text":"a"}]}}` + "\n"
+	f := New("c1", wire.ProviderClaude, &ClaudeSource{Path: write(t, text)})
+	f.Load()
+	thoughts := 0
+	for _, e := range f.b.entries {
+		if e.T == wire.EntryThink {
+			thoughts++
+			if e.Text != "weighing it" {
+				t.Fatalf("thought: %q", e.Text)
+			}
+		}
+	}
+	if thoughts != 1 {
+		t.Fatalf("thoughts: %d\n%s", thoughts, shape(f))
+	}
+}

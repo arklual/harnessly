@@ -300,16 +300,18 @@ func (v *v2Live) importProjects() {
 	}
 }
 
-// legacyTabOf is the Legacy tab a conversation runs in: the tab its tmux session names, with its transcript.
+// legacyTabOf is the Legacy tab a conversation runs in: the tab its tmux session names (one v2 started) or the
+// conversation itself (one taken over from Legacy), with its transcript.
 func legacyTabOf(record func(string) (wire.Conversation, bool), parse func(string) (string, string, string, bool),
 	conv string) (wire.LegacyTab, error) {
 	rec, ok := record(conv)
 	if !ok || rec.Session == "" {
 		return wire.LegacyTab{}, convo.ErrNotFound
 	}
+	// A tab taken over from Legacy is the conversation itself, whatever the prefix its session was named with.
 	ws, _, tab, ok := parse(rec.Session)
 	if !ok {
-		return wire.LegacyTab{}, convo.ErrNotFound
+		ws, tab = "", rec.ID
 	}
 	out := wire.LegacyTab{TabID: tab, WorkspaceID: ws, SessionName: rec.Session, Cwd: rec.Cwd}
 	if rec.TranscriptPath != "" {
