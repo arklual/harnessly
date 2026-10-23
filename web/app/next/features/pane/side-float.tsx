@@ -141,21 +141,36 @@ export const SideFloat = ({ about, closing, onDock, onClear, onClose, ...chat }:
             <span className="hx-sidechat__ctx">{about}</span>
           </span>
           <span className="hx-spacer" />
-          <button type="button" className="hx-head-btn hx-tipped" aria-label={t('next.side.dock')} onClick={onDock}>
+          <button
+            type="button"
+            className="hx-head-btn hx-tipped"
+            aria-label={t('next.side.dock')}
+            onClick={onDock}
+          >
             <Icon name="panel-right" size="sm" />
             <span className="hx-tip" data-pos="below" data-align="end">
               {t('next.side.dockHint')}
             </span>
           </button>
           {chat.messages.length > 0 && (
-            <button type="button" className="hx-head-btn hx-tipped" aria-label={t('next.side.clear')} onClick={onClear}>
+            <button
+              type="button"
+              className="hx-head-btn hx-tipped"
+              aria-label={t('next.side.clear')}
+              onClick={onClear}
+            >
               <Icon name="eraser" size="sm" />
               <span className="hx-tip" data-pos="below" data-align="end">
                 {t('next.side.clear')}
               </span>
             </button>
           )}
-          <button type="button" className="hx-head-btn hx-tipped" aria-label={t('next.side.close')} onClick={onClose}>
+          <button
+            type="button"
+            className="hx-head-btn hx-tipped"
+            aria-label={t('next.side.close')}
+            onClick={onClose}
+          >
             <Icon name="x" size="sm" />
             <span className="hx-tip" data-pos="below" data-align="end">
               {t('next.side.close')}

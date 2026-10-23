@@ -589,7 +589,8 @@ export const useRightPane = (
     const at = state.tabs.findIndex((x) => x.kind === 'side');
     if (at >= 0) {
       const rest = state.tabs.filter((_, i) => i !== at);
-      const active = state.tabs[at].id === state.active ? (rest[Math.max(0, at - 1)]?.id ?? '') : state.active;
+      const active =
+        state.tabs[at].id === state.active ? (rest[Math.max(0, at - 1)]?.id ?? '') : state.active;
       setState((s) => ({ ...s, tabs: rest, active }));
       if (rest.length === 0) setOpen(false);
     }

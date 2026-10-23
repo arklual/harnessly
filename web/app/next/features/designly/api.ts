@@ -49,7 +49,9 @@ export const pinDesign = (m: MachineId, id: string, pinned: boolean) =>
 /** The picture of a board for a card; `version` is the cache key (the project's last change). */
 export const thumbPath = (m: MachineId, id: string, board: string, version: number) =>
   runtimePath(
-    platformPath(`/design/library/thumb?artifact=${encodeURIComponent(id)}&board=${encodeURIComponent(board)}&v=${version}`),
+    platformPath(
+      `/design/library/thumb?artifact=${encodeURIComponent(id)}&board=${encodeURIComponent(board)}&v=${version}`,
+    ),
     m,
   );
 
