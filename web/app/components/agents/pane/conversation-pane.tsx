@@ -48,8 +48,7 @@ const ConversationPane = ({
   launching = false,
 }: IConversationPaneProps) => {
   const contents = usePaneContents({ mode, tab, chatId, provider, launching });
-  const { paneKey, pane, update, data, open, close, content, viewing, setViewing, openFileTab } =
-    contents;
+  const { paneKey, pane, update, data, open, close, content, viewing, setViewing, openFileTab } = contents;
   const { cwd, files } = data;
   const idBase = useId();
   // A panel mounted for a tab the agent brought shows its skeleton while it slides in: mounting a viewer in

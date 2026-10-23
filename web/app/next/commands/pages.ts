@@ -98,4 +98,8 @@ export const loadTasks = (m: MachineId, conv: ConvId): Promise<PageOutcome<Task[
 
 /** The Legacy tab the conversation runs in; not found until its agent has a tmux session. */
 export const loadLegacyTab = (m: MachineId, conv: ConvId): Promise<PageOutcome<LegacyTab>> =>
-  getPage(machineApi(m).http(`/conversations/${enc(conv)}/legacy`), parsePage.legacy, limitsOf(m).cmdTimeoutMs);
+  getPage(
+    machineApi(m).http(`/conversations/${enc(conv)}/legacy`),
+    parsePage.legacy,
+    limitsOf(m).cmdTimeoutMs,
+  );
