@@ -493,7 +493,7 @@ const Sidebar = ({
                     onClick={() => toggleProject(project.id, open)}
                   >
                     <span className="hx-project__mark" aria-hidden="true">
-                      <Icon name="folder" className="hx-project__icon" />
+                      <Icon name={open ? 'folder-open' : 'folder'} className="hx-project__icon" />
                       <span className="hx-mono">{project.name.slice(0, 1).toUpperCase()}</span>
                     </span>
                     <span className="hx-item__title">{project.name}</span>

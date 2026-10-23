@@ -157,6 +157,31 @@
   opacity: 1;
   transition-delay: calc(60ms + var(--j, 0) * 30ms), 0s, 0s;
 }
+/* The design's --j cascade, by place: the rows come in one after another. */
+.hx-nav__kid:nth-child(2) {
+  --j: 1;
+}
+.hx-nav__kid:nth-child(3) {
+  --j: 2;
+}
+.hx-nav__kid:nth-child(4) {
+  --j: 3;
+}
+.hx-nav__kid:nth-child(5) {
+  --j: 4;
+}
+.hx-nav__kid:nth-child(6) {
+  --j: 5;
+}
+.hx-nav__kid:nth-child(7) {
+  --j: 6;
+}
+.hx-nav__kid:nth-child(8) {
+  --j: 7;
+}
+.hx-nav__kid:nth-child(n + 9) {
+  --j: 8;
+}
 .hx-sidebar__list > .hx-group__label:first-child {
   padding-top: var(--hx-space-2);
 }
