@@ -809,3 +809,45 @@ func TestAnswerReadAfterTheStopHookStaysInItsTurn(t *testing.T) {
 		t.Fatalf("the late answer moved the conversation to %s", k)
 	}
 }
+
+// A Legacy tab keeps the title Legacy showed for it: not the tab's name «Claude Code». One an earlier import named after
+// the tab gets that title too; a title the person typed in v2 stays.
+func TestImportedTitlesAreLegacys(t *testing.T) {
+	tab := jsvalue.NewObject("id", "tab-x1", "name", "Claude Code", "title", "ticksly", "panelType", "claude-code",
+		"agentState", jsvalue.NewObject("providerId", "claude", "summary", "Доступ к dev-машине"))
+	if got, _ := TabFromLayout(tab, "/w"); got.Title != "Доступ к dev-машине" || got.Name != "Claude Code" {
+		t.Fatalf("from the summary: %+v", got)
+	}
+	bare := jsvalue.NewObject("id", "tab-x2", "name", "Claude Code", "title", "ticksly", "panelType", "claude-code")
+	if got, _ := TabFromLayout(bare, "/w"); got.Title != "ticksly" {
+		t.Fatalf("from the tab's title: %+v", got)
+	}
+
+	r := newRig(t)
+	r.rt.Import([]ImportTab{{ID: r.id, Session: "s1", Title: "Claude Code", Name: "Claude Code", Provider: wire.ProviderClaude, Cwd: "/w"}}, nil)
+	r.rt.call(context.Background(), r.id, func(c *conv, now time.Time) { c.rec.TitleSource = wire.TitleFromUser })
+	r.rt.RetitleImported(ImportTab{ID: r.id, Title: "Почини сборку", Name: "Claude Code"})
+	if c := r.rec(); c.Title != "Почини сборку" || c.TitleSource != wire.TitleFromAgent {
+		t.Fatalf("named after the tab: %q %s", c.Title, c.TitleSource)
+	}
+	r.do(wire.ConversationRenameCmd{OpID: "rn", ID: r.id, Title: "Мой чат"})
+	r.rt.RetitleImported(ImportTab{ID: r.id, Title: "Другое", Name: "Claude Code"})
+	if c := r.rec(); c.Title != "Мой чат" {
+		t.Fatalf("typed by the person: %q", c.Title)
+	}
+}
+
+func (r *rig) rec() wire.Conversation {
+	r.t.Helper()
+	all, err := r.rt.Conversations(context.Background())
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	for _, c := range all.Conversations {
+		if c.ID == r.id {
+			return c
+		}
+	}
+	r.t.Fatalf("no conversation %s", r.id)
+	return wire.Conversation{}
+}
