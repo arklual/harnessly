@@ -1181,3 +1181,14 @@
 .hx-ctx__row[data-j='1'] {
   --j: 1;
 }
+
+/* An uploaded picture fills its square in the field too. */
+.hx-composer__row .hx-attach__thumb[data-pic='true'] {
+  overflow: hidden;
+}
+.hx-composer__row .hx-attach__thumb > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}

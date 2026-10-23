@@ -625,7 +625,9 @@ func (s *previewSlots) enter(w http.ResponseWriter, r *http.Request, slot int, s
 		h.Set("Clear-Site-Data", `"cache", "storage"`)
 	}
 	ticket.cleared = true
-	if previous != nil && previous.sub == ticket.sub {
+	// Only a named person's own earlier pages of the same target carry over: the anonymous "user" of a machine without
+	// sign-in, or another target, starts the list again.
+	if previous != nil && previous.sub == ticket.sub && ticket.sub != "user" && previous.target == ticket.target {
 		for _, app := range previous.framers() {
 			if app != ticket.app && !slices.Contains(ticket.apps, app) && len(ticket.apps) < previewAppsKept {
 				ticket.apps = append(ticket.apps, app)

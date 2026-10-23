@@ -1,6 +1,7 @@
 // The field under the feed (the design's .hx-composer): it grows with the text up to 40% of the screen, «+» attaches
 // (a sheet on a phone), the pill shows the agent and model, the microphone dictates into the field, and the round
 // button sends, or stops the agent while it works. Keys are in keys.ts. On a phone the dock rides over the keyboard.
+import AttachmentThumb from '@/next/ui/attachment-thumb';
 import ContextRing, { type IContextRingProps } from '@/next/features/composer/context-ring';
 import {
   useEffect,
@@ -200,9 +201,7 @@ const Composer = (props: IComposerProps) => {
               data-status={file.status}
               title={file.name}
             >
-              <span className="hx-attach__thumb">
-                <Icon name={file.kind === 'image' ? 'image' : 'file-text'} size="sm" />
-              </span>
+              <AttachmentThumb item={file} className="hx-attach__thumb" />
               <span className="hx-attach__name">{file.name}</span>
               {file.error && <span className="hx-attach__err">{file.error}</span>}
               <span className="hx-attach__bar" aria-hidden="true" />
