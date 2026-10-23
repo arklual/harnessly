@@ -1487,3 +1487,16 @@ button.hx-nav__add {
 .hx-cmenu__item[data-highlighted] {
   outline: 0;
 }
+
+/* The person's name and line end in an ellipsis: a long one does not run under the machine chip. */
+.hx-user__name,
+.hx-user__meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A menu takes the width of its longest item, so «Back to the old interface» reads whole. */
+.hx-cmenu-pos > .hx-cmenu {
+  width: max-content;
+  min-width: 236px;
+  max-width: min(340px, var(--available-width));
+}
