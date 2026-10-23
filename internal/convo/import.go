@@ -20,9 +20,13 @@ import (
 
 // ImportTab is a Legacy tab that runs an agent.
 type ImportTab struct {
-	ID             string
-	Session        string
-	Title          string
+	ID      string
+	Session string
+	// Title is what Legacy shows for the tab (launch.Starter.Conversations): the agent's title of the transcript, its
+	// summary, the last message, the tab's title, and the tab's name, the first that is there.
+	Title string
+	// Name is the tab's own name, "Claude Code" until the person renames it.
+	Name           string
 	Provider       wire.Provider
 	Cwd            string
 	TranscriptPath string
@@ -41,7 +45,8 @@ func TabFromLayout(tab *jsvalue.Object, cwd string) (ImportTab, bool) {
 		s, _ := v.(string)
 		return s
 	}
-	t := ImportTab{ID: str(tab, "id"), Session: str(tab, "sessionName"), Title: str(tab, "name"), Cwd: cwd}
+	t := ImportTab{ID: str(tab, "id"), Session: str(tab, "sessionName"), Name: str(tab, "name"), Cwd: cwd}
+	t.Title = firstOf(str(tab.Object("agentState"), "summary"), str(tab, "lastUserMessage"), str(tab, "title"), t.Name)
 	switch str(tab, "panelType") {
 	case "claude-code":
 		t.Provider = wire.ProviderClaude
@@ -74,6 +79,32 @@ func TabFromLayout(tab *jsvalue.Object, cwd string) (ImportTab, bool) {
 		}
 	}
 	return t, true
+}
+
+func firstOf(vs ...string) string {
+	for _, v := range vs {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// RetitleImported gives a conversation taken over from Legacy the title Legacy shows for its tab. A title the person
+// typed in v2 stays; so does one an earlier import took from the tab's name before titles were read this way.
+func (r *Runtime) RetitleImported(t ImportTab) {
+	title := titleOf(t.Title)
+	if title == "" {
+		return
+	}
+	_ = r.call(context.Background(), t.ID, func(c *conv, now time.Time) {
+		fromName := c.rec.TitleSource == wire.TitleFromUser && c.rec.Title == t.Name
+		if c.rec.Title == title || c.rec.TitleSource != wire.TitleFromAgent && !fromName {
+			return
+		}
+		c.rec.Title, c.rec.TitleSource = title, wire.TitleFromAgent
+		c.recResult(now)
+	})
 }
 
 // LegacyQueue reads Legacy's prompt-queue.json: tab id → its messages, oldest first. An entry that does not have its
@@ -145,13 +176,10 @@ func (r *Runtime) Import(tabs []ImportTab, queues map[string][]outbox.LegacyItem
 		if created == 0 {
 			created = ms(now)
 		}
-		rec := wire.Conversation{ID: t.ID, MachineID: r.d.MachineID, Cwd: t.Cwd, Provider: t.Provider, Title: t.Title,
-			TitleSource: wire.TitleFromUser, CreatedAt: created, LastActivityAt: created,
+		rec := wire.Conversation{ID: t.ID, MachineID: r.d.MachineID, Cwd: t.Cwd, Provider: t.Provider, Title: titleOf(t.Title),
+			TitleSource: wire.TitleFromAgent, CreatedAt: created, LastActivityAt: created,
 			State: wire.AgentState{K: wire.StateUnknown, Since: ms(now)}, Rev: 1,
 			Session: t.Session, TranscriptPath: t.TranscriptPath, AgentSessionID: t.AgentSessionID}
-		if t.Title == "" {
-			rec.TitleSource = wire.TitleFromAgent
-		}
 		c := newConv(&r.d, rec)
 		c.dirty = true
 		r.add(c)

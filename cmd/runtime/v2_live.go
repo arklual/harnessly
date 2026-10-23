@@ -53,6 +53,7 @@ type v2Live struct {
 	cancel   context.CancelFunc
 	wg       sync.WaitGroup
 	attached map[string]attachedAs // only the sync loop touches it
+	heads    launch.Headlines      // the transcripts' titles, as Legacy reads them
 }
 
 type attachedAs struct{ transcript, agentSession string }
@@ -228,6 +229,11 @@ func (v *v2Live) layoutTabs() []convo.ImportTab {
 				cwd = ws.Directories[0]
 			}
 			if it, ok := convo.TabFromLayout(t, cwd); ok {
+				if it.Provider == wire.ProviderClaude && it.TranscriptPath != "" {
+					if h := v.heads.Read(it.TranscriptPath); h.Title != nil && *h.Title != "" {
+						it.Title = *h.Title
+					}
+				}
 				out = append(out, it)
 			}
 		}
@@ -240,7 +246,9 @@ func (v *v2Live) layoutTabs() []convo.ImportTab {
 func (v *v2Live) importTabs() int {
 	var fresh []convo.ImportTab
 	for _, t := range v.layoutTabs() {
-		if !v.rt.Has(t.ID) && (t.Session == "" || v.rt.ConvOfSession(t.Session) == "") {
+		if v.rt.Has(t.ID) {
+			v.rt.RetitleImported(t)
+		} else if t.Session == "" || v.rt.ConvOfSession(t.Session) == "" {
 			fresh = append(fresh, t)
 		}
 	}
