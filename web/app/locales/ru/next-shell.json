@@ -192,11 +192,23 @@
   "next.designly.retry": "Повторить",
   "next.designly.drawing": "Рисую макет",
   "next.designly.drawingShort": "Рисую…",
-  "next.designly.boards": {
+  "next.designly.units.site": {
     "one": "{n} страница",
     "few": "{n} страницы",
     "many": "{n} страниц",
     "other": "{n} страницы"
+  },
+  "next.designly.units.slides": {
+    "one": "{n} слайд",
+    "few": "{n} слайда",
+    "many": "{n} слайдов",
+    "other": "{n} слайда"
+  },
+  "next.designly.units.ds": {
+    "one": "{n} компонент",
+    "few": "{n} компонента",
+    "many": "{n} компонентов",
+    "other": "{n} компонента"
   },
   "next.designly.notFound": "Ничего не нашли",
   "next.designly.empty": "Здесь появятся ваши макеты",
@@ -300,7 +312,11 @@
   "next.designly.noDsDesc": "Свои стили макета",
   "next.designly.dsShort": "Система",
   "next.designly.dsSearch": "Найти дизайн-систему",
-  "next.designly.dsGroup": "Дизайн-системы",
+  "next.designly.hsPrev": "Назад",
+  "next.designly.hsNext": "Ещё",
+  "next.designly.dsRecent": "Недавние",
+  "next.designly.dsAll": "Все",
+  "next.designly.dsFound": "Найдено",
   "next.designly.dsNone": "Не нашли",
   "next.designly.pin": "Закрепить",
   "next.designly.unpin": "Открепить",

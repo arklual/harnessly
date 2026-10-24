@@ -1,10 +1,11 @@
 // The design system of a new project (the design's .hx-dl-ds): a chip in the field's bar, a panel with a search over
-// the systems the machine has and «Без дизайн-системы» at its foot. Making a design system itself needs none: the
-// chip goes away then.
-import { useEffect, useRef, useState } from 'react';
+// the systems the machine has — «Недавние» (the last three picks) and «Все», «Найдено» while searching — and
+// «Без дизайн-системы» at its foot. Making a design system itself needs none: the chip goes away then.
+import { Fragment, useEffect, useRef, useState } from 'react';
 import Icon from '@/next/ui/icon';
 import { usePresentFlag } from '@/next/ui/presence';
 import type { IDesignSystem } from '@/next/features/designly/api';
+import { dotTone, readRecent, rememberRecent } from '@/next/features/designly/ds-recent';
 import { t } from '@/next/i18n';
 
 const POP_EXIT_MS = 200;
@@ -17,9 +18,35 @@ export interface IDsPickerProps {
   onChange: (id: string | null) => void;
 }
 
+interface IDsGroup {
+  key: string;
+  label: string;
+  items: readonly IDesignSystem[];
+}
+
+/** The panel's groups: what was found while searching; otherwise the recent picks and the rest. */
+const groupsOf = (
+  found: readonly IDesignSystem[],
+  recent: readonly string[],
+  searching: boolean,
+): IDsGroup[] => {
+  if (searching) return [{ key: 'found', label: t('next.designly.dsFound'), items: found }];
+  const picked = recent.flatMap((id) => found.find((s) => s.id === id) ?? []);
+  return [
+    { key: 'recent', label: t('next.designly.dsRecent'), items: picked },
+    { key: 'all', label: t('next.designly.dsAll'), items: found.filter((s) => !recent.includes(s.id)) },
+  ].filter((group) => group.items.length > 0);
+};
+
+/** The dot of a system: the stylesheet colours the named ones by id, the others by a hashed tone. */
+const Dot = ({ id }: { id: string }) => (
+  <span className="hx-dl-dot" data-ds={id} data-tone={dotTone(id) ?? undefined} />
+);
+
 const DsPicker = ({ systems, value, shown, onChange }: IDsPickerProps) => {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [recent, setRecent] = useState(readRecent);
   const pop = usePresentFlag(open && shown, POP_EXIT_MS);
   const rootRef = useRef<HTMLDivElement>(null);
   const current = systems.find((s) => s.id === value) ?? null;
@@ -42,7 +69,9 @@ const DsPicker = ({ systems, value, shown, onChange }: IDsPickerProps) => {
 
   const q = query.trim().toLowerCase();
   const found = systems.filter((s) => !q || `${s.label} ${s.desc}`.toLowerCase().includes(q));
+  const groups = groupsOf(found, recent, q !== '');
   const pick = (id: string | null) => {
+    if (id !== null) setRecent((list) => rememberRecent(list, id));
     onChange(id);
     setOpen(false);
   };
@@ -59,7 +88,7 @@ const DsPicker = ({ systems, value, shown, onChange }: IDsPickerProps) => {
           setOpen((now) => !now);
         }}
       >
-        <span className="hx-dl-dot" data-ds={current ? current.id : 'none'} />
+        <Dot id={current ? current.id : 'none'} />
         <span className="hx-dl-ds__name">{current ? current.label : t('next.designly.noDs')}</span>
         <span className="hx-dl-ds__short">{current ? current.label : t('next.designly.dsShort')}</span>
         <i className="hx-icon" data-size="sm" data-i="chevron-down" data-chev="" aria-hidden="true" />
@@ -81,22 +110,26 @@ const DsPicker = ({ systems, value, shown, onChange }: IDsPickerProps) => {
             />
           </label>
           <div className="hx-dl-pop__list">
-            {found.length > 0 && <div className="hx-dl-pop__label">{t('next.designly.dsGroup')}</div>}
-            {found.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                className="hx-option"
-                aria-selected={s.id === value}
-                onClick={() => pick(s.id)}
-              >
-                <span className="hx-dl-dot" data-ds={s.id} />
-                <span className="hx-option__text">
-                  <span className="hx-option__name">{s.label}</span>
-                  {s.desc && <span className="hx-option__desc">{s.desc}</span>}
-                </span>
-                <Icon name="check" size="sm" className="hx-option__check" />
-              </button>
+            {groups.map((group) => (
+              <Fragment key={group.key}>
+                <div className="hx-dl-pop__label">{group.label}</div>
+                {group.items.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    className="hx-option"
+                    aria-selected={s.id === value}
+                    onClick={() => pick(s.id)}
+                  >
+                    <Dot id={s.id} />
+                    <span className="hx-option__text">
+                      <span className="hx-option__name">{s.label}</span>
+                      {s.desc && <span className="hx-option__desc">{s.desc}</span>}
+                    </span>
+                    <Icon name="check" size="sm" className="hx-option__check" />
+                  </button>
+                ))}
+              </Fragment>
             ))}
             {found.length === 0 && <div className="hx-dl-pop__none">{t('next.designly.dsNone')}</div>}
           </div>
@@ -107,7 +140,7 @@ const DsPicker = ({ systems, value, shown, onChange }: IDsPickerProps) => {
               aria-selected={value === null}
               onClick={() => pick(null)}
             >
-              <span className="hx-dl-dot" data-ds="none" />
+              <Dot id="none" />
               <span className="hx-option__text">
                 <span className="hx-option__name">{t('next.designly.noDs')}</span>
                 <span className="hx-option__desc">{t('next.designly.noDsDesc')}</span>

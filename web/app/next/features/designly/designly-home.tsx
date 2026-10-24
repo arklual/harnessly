@@ -1,7 +1,7 @@
 // Designly's start (the design's .hx-dl): «Что нарисуем?» with the field on top, what to make under it, and the
 // library below — the machine's designs as cards with their pictures. Scrolled, the field goes up and the library's
 // row sticks. A card opens the design; a brief sent starts a project and its agent, and its card draws while it works.
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import Icon from '@/next/ui/icon';
 import DsPicker from '@/next/features/designly/ds-picker';
 import { RecordingTime, RecordingWave } from '@/next/features/composer/composer';
@@ -9,6 +9,7 @@ import ModelPicker, { type IModelPickerProps } from '@/next/features/composer/mo
 import type { Recording } from '@/next/features/composer/types';
 import { RoundButton } from '@/next/ui/button';
 import { usePresence } from '@/next/ui/presence';
+import { HSCROLL_DIR, useHScroll } from '@/next/ui/use-h-scroll';
 import type { IDesignSystem } from '@/next/features/designly/api';
 import { plural, t } from '@/next/i18n';
 import { formatAgo } from '@/next/i18n/format';
@@ -69,6 +70,12 @@ export interface IDesignlyVoice {
 /** The recording bar's exit, as long as hx-recbar-out in composer.css. */
 const REC_EXIT_MS = 180;
 
+/** The cards move to their new places over this long, as in the design (dlFlip). */
+const FLIP_MS = 620;
+const FLIP_EASE = 'cubic-bezier(.2, .8, .2, 1)';
+/** A pin's rects are dropped this long after the machine answered: a reorder later is not this pin's. */
+const FLIP_KEEP_MS = 1000;
+
 /** The card's picture through a custom property set on the element, not an inline style attribute. */
 const CardShot = ({ image }: { image: string | null }) => {
   const ref = useRef<HTMLSpanElement>(null);
@@ -102,6 +109,10 @@ const DesignlyHome = ({
   const [sending, setSending] = useState(false);
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const startsRef = useRef<HTMLDivElement>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const flipFrom = useRef<ReadonlyMap<string, DOMRect> | null>(null);
+  const hsStep = useHScroll(startsRef);
   const rootRef = useRef<HTMLElement>(null);
 
   // Scrolled: --p is how far the field went (0…1), data-stuck says the library's row is at the top. Once a frame,
@@ -166,6 +177,51 @@ const DesignlyHome = ({
     cards
       ?.filter((c) => !q || c.title.toLowerCase().includes(q))
       .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt) ?? null;
+
+  // Pinning: the cards were measured before the machine kept the pin; when the new order is on screen, each one
+  // travels from its old place (FLIP: all reads first, then the animations). Not with reduced motion.
+  const order = shown?.map((c) => c.id).join('|') ?? '';
+  useLayoutEffect(() => {
+    const from = flipFrom.current;
+    const grid = gridRef.current;
+    if (!from || !grid) return;
+    flipFrom.current = null;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const cardsNow = [...grid.children].filter((el): el is HTMLElement => el instanceof HTMLElement);
+    const rects = cardsNow.map((el) => el.getBoundingClientRect());
+    cardsNow.forEach((el, i) => {
+      const before = from.get(el.dataset.id ?? '');
+      const now = rects[i];
+      if (!before || !now) return;
+      const dx = before.left - now.left;
+      const dy = before.top - now.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+      el.animate([{ translate: `${dx}px ${dy}px` }, { translate: '0 0' }], {
+        duration: FLIP_MS,
+        easing: FLIP_EASE,
+      });
+    });
+  }, [order]);
+
+  const pin = (card: IDesignCard) => {
+    const grid = gridRef.current;
+    const rects = new Map<string, DOMRect>();
+    for (const el of grid?.children ?? []) {
+      if (el instanceof HTMLElement && el.dataset.id) rects.set(el.dataset.id, el.getBoundingClientRect());
+    }
+    flipFrom.current = rects;
+    setPinning(card.id);
+    void onPin(card.id, !card.pinned)
+      .catch(() => {
+        flipFrom.current = null;
+      })
+      .finally(() => {
+        setPinning(null);
+        window.setTimeout(() => {
+          flipFrom.current = null;
+        }, FLIP_KEEP_MS);
+      });
+  };
 
   return (
     <section className="hx-dl" ref={rootRef}>
@@ -237,7 +293,32 @@ const DesignlyHome = ({
           </div>
         </div>
         <div className="hx-hs">
-          <div className="hx-dl__starts hx-hs__track" role="radiogroup" aria-label={t('next.designly.kind')}>
+          <button
+            type="button"
+            className="hx-hs__arrow"
+            data-dir="prev"
+            aria-label={t('next.designly.hsPrev')}
+            tabIndex={-1}
+            onClick={() => hsStep(HSCROLL_DIR.prev)}
+          >
+            <Icon name="chevron-left" size="sm" />
+          </button>
+          <button
+            type="button"
+            className="hx-hs__arrow"
+            data-dir="next"
+            aria-label={t('next.designly.hsNext')}
+            tabIndex={-1}
+            onClick={() => hsStep(HSCROLL_DIR.next)}
+          >
+            <Icon name="chevron-right" size="sm" />
+          </button>
+          <div
+            ref={startsRef}
+            className="hx-dl__starts hx-hs__track"
+            role="radiogroup"
+            aria-label={t('next.designly.kind')}
+          >
             {KINDS.map((k) => (
               <button
                 key={k}
@@ -302,16 +383,17 @@ const DesignlyHome = ({
             <div className="hx-dl__fail-title">{t('next.designly.failed')}</div>
             <div className="hx-dl__fail-text">{error}</div>
             <button type="button" className="hx-btn" data-size="sm" onClick={onRetry}>
-              <Icon name="rotate-ccw" size="sm" />
+              <Icon name="rotate-cw" size="sm" />
               {t('next.designly.retry')}
             </button>
           </div>
         )}
         {shown && shown.length > 0 && (
-          <div className="hx-dl__grid">
+          <div className="hx-dl__grid" ref={gridRef}>
             {shown.map((card, i) => (
               <div
                 key={card.id}
+                data-id={card.id}
                 className="hx-dl-card"
                 data-state={card.drawing ? 'gen' : 'ready'}
                 data-pinned={card.pinned}
@@ -336,10 +418,7 @@ const DesignlyHome = ({
                     disabled={pinning === card.id}
                     onClick={(event) => {
                       event.stopPropagation();
-                      setPinning(card.id);
-                      void onPin(card.id, !card.pinned)
-                        .catch(() => undefined)
-                        .finally(() => setPinning(null));
+                      pin(card);
                     }}
                   >
                     <Icon name="pin" size="sm" />
@@ -359,7 +438,7 @@ const DesignlyHome = ({
                       <Icon name={KIND_ICON[card.kind]} size="sm" />
                       {card.drawing
                         ? t('next.designly.drawingShort')
-                        : `${plural(card.boards, 'next.designly.boards')} · ${formatAgo(card.updatedAt, now)}`}
+                        : `${plural(card.boards, `next.designly.units.${card.kind}`)} · ${formatAgo(card.updatedAt, now)}`}
                     </span>
                   </span>
                 </div>

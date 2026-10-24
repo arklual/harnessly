@@ -47,6 +47,7 @@ import { isUnread, useConversation } from '@/next/stores/conversations';
 import { useMe } from '@/next/stores/me';
 import { useFeed } from '@/next/stores/conversation';
 import { ToastHost, toast } from '@/next/ui/toast';
+import { FLY_FIELD, flyComposer } from '@/next/ui/fly-composer';
 
 const CHAT_LEAVE_MS = 180;
 const NO_CHATS: readonly ISidebarChat[] = [];
@@ -324,7 +325,9 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       actions={chatActions}
       onOpen={openChat}
       onNewChat={() => {
-        goTo(HOME);
+        // From Designly the field flies back down to the start page's.
+        if (route.kind === ROUTE.designly) flyComposer(FLY_FIELD.designly, FLY_FIELD.home, () => goTo(HOME));
+        else goTo(HOME);
         setDrawerOpen(false);
       }}
       onSearch={() => {
@@ -332,7 +335,10 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
         setSearchOpen(true);
       }}
       onDesignly={() => {
-        goTo({ kind: ROUTE.designly });
+        // From the start page the field flies up to Designly's.
+        if (route.kind === ROUTE.home)
+          flyComposer(FLY_FIELD.home, FLY_FIELD.designly, () => goTo({ kind: ROUTE.designly }));
+        else goTo({ kind: ROUTE.designly });
         setDrawerOpen(false);
       }}
       onNotifications={(anchor) => toggleNotifications(anchor, 'right')}

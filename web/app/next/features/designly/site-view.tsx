@@ -24,6 +24,7 @@ import { dragViewport, type IFloat, type TDock } from '@/next/features/designly/
 import { readBridgeMessage, type IPicked } from '@/next/features/designly/page-bridge';
 import Icon from '@/next/ui/icon';
 import { usePhone } from '@/next/ui/use-media';
+import { useHScroll } from '@/next/ui/use-h-scroll';
 import { usePresence } from '@/next/ui/presence';
 import { t } from '@/next/i18n';
 import '@/next/styles/designly.css';
@@ -165,6 +166,9 @@ const SiteView = ({
   const [closing, setClosing] = useState<string | null>(null);
   const areaRef = useRef<HTMLDivElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
+  // The strip of tabs: faded where more is behind, and the current tab is brought into view.
+  const tabsRef = useRef<HTMLDivElement>(null);
+  useHScroll(tabsRef);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const anchorsRef = useRef<HTMLDivElement>(null);
   const area = useAreaSize(areaRef);
@@ -373,7 +377,7 @@ const SiteView = ({
                 <span>{t('next.pane.chat')}</span>
               </button>
             )}
-            <div className="hx-strip__tabs" role="tablist" aria-label={t('next.site.tabs')}>
+            <div className="hx-strip__tabs" ref={tabsRef} role="tablist" aria-label={t('next.site.tabs')}>
               {tabs.map((x) => {
                 const on = x.id === current?.id;
                 const path = x.hist[x.hi] ?? '';

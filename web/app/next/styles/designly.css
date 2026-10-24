@@ -490,6 +490,29 @@
     transition: none;
   }
 }
+/* The copy of the field that flies between the start page and Designly (ui/fly-composer.ts): over everything, with
+   no animations of its own; its frame and look come in custom properties. */
+.hx-ghost {
+  position: fixed;
+  z-index: 50;
+  left: var(--fly-x);
+  top: var(--fly-y);
+  width: var(--fly-w);
+  height: var(--fly-h);
+  margin: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: var(--fly-bw) solid var(--fly-bc);
+  border-radius: var(--fly-r);
+  background: var(--fly-bg);
+  box-shadow: var(--fly-shadow);
+  pointer-events: none;
+}
+.hx-ghost,
+.hx-ghost * {
+  animation: none !important;
+  transition: none !important;
+}
 .hx-dl[data-fly] {
   animation: none;
 }
@@ -576,6 +599,31 @@
 }
 .hx-dl-dot[data-ds='legacy'] {
   background: var(--hx-fg-3);
+}
+/* A system the design does not name: one of eight tones picked by a hash of its id (ds-recent.ts). */
+.hx-dl-dot[data-tone='0'] {
+  background: linear-gradient(135deg, #f59e0b, #ef4444);
+}
+.hx-dl-dot[data-tone='1'] {
+  background: linear-gradient(135deg, #22d3ee, #3b82f6);
+}
+.hx-dl-dot[data-tone='2'] {
+  background: linear-gradient(135deg, #84cc16, #10b981);
+}
+.hx-dl-dot[data-tone='3'] {
+  background: linear-gradient(135deg, #e879f9, #8b5cf6);
+}
+.hx-dl-dot[data-tone='4'] {
+  background: linear-gradient(135deg, #fb923c, #f43f5e);
+}
+.hx-dl-dot[data-tone='5'] {
+  background: linear-gradient(135deg, #2dd4bf, #6366f1);
+}
+.hx-dl-dot[data-tone='6'] {
+  background: linear-gradient(135deg, #facc15, #f97316);
+}
+.hx-dl-dot[data-tone='7'] {
+  background: linear-gradient(135deg, #60a5fa, #a78bfa);
 }
 .hx-dl-dot[data-ds='none'] {
   background: none;

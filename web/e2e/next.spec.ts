@@ -627,14 +627,43 @@ test('8. the new project dialog lists folders of the machine', async () => {
 });
 
 test('9. Designly opens from the sidebar with its library', async () => {
+  const toDesignly = () =>
+    page
+      .locator('.hx-nav__item')
+      .filter({ has: page.locator('[data-i="palette"]') })
+      .click();
+  // From the start page the field flies up to Designly's; from Designly «New chat» flies it back. The copy is gone
+  // once it has landed.
   await page
     .locator('.hx-nav__item')
-    .filter({ has: page.locator('[data-i="palette"]') })
+    .filter({ has: page.locator('[data-i="square-pen"]') })
     .click();
+  await expect(page.locator('.hx-hello')).toBeVisible();
+  await toDesignly();
   await expect(page).toHaveURL(/\/designly$/);
+  await expect(page.locator('.hx-dl')).toBeVisible();
+  await expect(page.locator('.hx-dl[data-fly]')).toHaveCount(1);
+  await expect(page.locator('.hx-ghost')).toHaveCount(0);
+  await page
+    .locator('.hx-nav__item')
+    .filter({ has: page.locator('[data-i="square-pen"]') })
+    .click();
+  await expect(page.locator('.hx-hello')).toBeVisible();
+  await expect(page.locator('.hx-ghost')).toHaveCount(0);
+  await toDesignly();
   await expect(page.locator('.hx-dl')).toBeVisible();
   // The agent that draws is picked as in the chat.
   await expect(page.locator('.hx-dl__model .hx-model')).toBeVisible();
+
+  // On a phone the kinds are a strip: the edge with more behind it is marked and the arrow steps to it.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 360, height: 740 });
+  const track = page.locator('.hx-hs__track');
+  await expect(track).toHaveAttribute('data-hs-r', '');
+  await expect(track).not.toHaveAttribute('data-hs-l', '');
+  await page.locator('.hx-hs__arrow[data-dir="next"]').click();
+  await expect(track).toHaveAttribute('data-hs-l', '');
+  if (size) await page.setViewportSize(size);
 });
 
 test('10. a new design opens with its chat; an edit picked on its page goes to the agent as a note', async () => {

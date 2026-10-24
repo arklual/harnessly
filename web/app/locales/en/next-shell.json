@@ -184,9 +184,17 @@
   "next.designly.retry": "Retry",
   "next.designly.drawing": "Drawing the mockup",
   "next.designly.drawingShort": "Drawing…",
-  "next.designly.boards": {
+  "next.designly.units.site": {
     "one": "{n} page",
     "other": "{n} pages"
+  },
+  "next.designly.units.slides": {
+    "one": "{n} slide",
+    "other": "{n} slides"
+  },
+  "next.designly.units.ds": {
+    "one": "{n} component",
+    "other": "{n} components"
   },
   "next.designly.notFound": "Nothing found",
   "next.designly.empty": "Your mockups will show up here",
@@ -288,7 +296,11 @@
   "next.designly.noDsDesc": "The mockup's own styles",
   "next.designly.dsShort": "System",
   "next.designly.dsSearch": "Find a design system",
-  "next.designly.dsGroup": "Design systems",
+  "next.designly.hsPrev": "Back",
+  "next.designly.hsNext": "More",
+  "next.designly.dsRecent": "Recent",
+  "next.designly.dsAll": "All",
+  "next.designly.dsFound": "Found",
   "next.designly.dsNone": "Nothing found",
   "next.designly.pin": "Pin",
   "next.designly.unpin": "Unpin",
