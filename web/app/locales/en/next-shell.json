@@ -507,6 +507,18 @@
     "one": "{n} annotation",
     "other": "{n} annotations"
   },
+  "next.notes.tune": "Element properties",
+  "next.notes.reset": "Reset",
+  "next.notes.style.background": "Background",
+  "next.notes.style.radius": "Corner radius",
+  "next.notes.style.opacity": "Opacity",
+  "next.notes.style.asTheme": "As in the theme",
+  "next.notes.style.less": "Less",
+  "next.notes.style.more": "More",
+  "next.notes.style.gone": "The block is no longer on the page: the change reaches the agent as text only",
+  "next.notes.styleDiff.background": "Background → {value}",
+  "next.notes.styleDiff.radius": "Radius → {value} px",
+  "next.notes.styleDiff.opacity": "Opacity → {value}%",
   "next.site.askWith": {
     "one": "Ask the agent · {n} annotation",
     "other": "Ask the agent · {n} annotations"

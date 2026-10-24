@@ -32,7 +32,32 @@ export type TParentMessage =
    */
   | { type: 'tk:fill'; token: string }
   /** Is there a password field, and is the form fit to fill? Asked before a token is minted and after a login: `tk:login-probe`. */
-  | { type: 'tk:probe-login' };
+  | { type: 'tk:probe-login' }
+  /**
+   * The whole set of looks the person is trying on the blocks they picked, by the number `tk:picked` gave each. A block
+   * that is no longer in the set gets back what it had; the answer is `tk:styled`.
+   */
+  | { type: 'tk:styles'; items: IStyleItem[] };
+
+/** What is tried on one picked block; null leaves that property as the page has it. */
+export interface IStyleItem {
+  id: number;
+  /** `#rrggbb`. */
+  background: string | null;
+  /** Pixels. */
+  radius: number | null;
+  /** 0 to 1. */
+  opacity: number | null;
+}
+
+/** What a picked block looks like now, read when it is picked. */
+export interface IBlockLook {
+  /** `#rrggbb`; null for a transparent or unreadable fill. */
+  background: string | null;
+  /** Pixels; null when the page gives it in other units. */
+  radius: number | null;
+  opacity: number;
+}
 
 export type TFillReason =
   'no-form' | 'not-login-form' | 'foreign-action' | 'service-worker' | 'expired' | 'moved' | 'failed';
@@ -68,6 +93,27 @@ export const prefixSetCookie = (value: string, tag: string, plain = false): stri
   return [`__t_${tag}_${pair}`, ...kept, ...scope].join('; ');
 };
 
+const MAX_STYLE_ITEMS = 64;
+const MAX_RADIUS = 1000;
+
+/** The set of looks as the parent sent it: every item is checked, one that is not right drops the whole set. */
+export const parseStyleItems = (value: unknown): IStyleItem[] | null => {
+  if (!Array.isArray(value) || value.length > MAX_STYLE_ITEMS) return null;
+  const items: IStyleItem[] = [];
+  for (const raw of value) {
+    if (!raw || typeof raw !== 'object') return null;
+    const item = raw as Record<string, unknown>;
+    const { id, background, radius, opacity } = item;
+    if (typeof id !== 'number' || !Number.isInteger(id) || id < 1) return null;
+    if (background !== null && !(typeof background === 'string' && /^#[0-9a-f]{6}$/i.test(background)))
+      return null;
+    if (radius !== null && !(typeof radius === 'number' && radius >= 0 && radius <= MAX_RADIUS)) return null;
+    if (opacity !== null && !(typeof opacity === 'number' && opacity >= 0 && opacity <= 1)) return null;
+    items.push({ id, background, radius, opacity });
+  }
+  return items;
+};
+
 export const parseParentMessage = (data: unknown): TParentMessage | null => {
   if (!data || typeof data !== 'object') return null;
   const message = data as Record<string, unknown>;
@@ -96,6 +142,10 @@ export const parseParentMessage = (data: unknown): TParentMessage | null => {
     return { type: 'tk:fill', token: message.token };
   }
   if (message.type === 'tk:probe-login') return { type: 'tk:probe-login' };
+  if (message.type === 'tk:styles') {
+    const items = parseStyleItems(message.items);
+    return items ? { type: 'tk:styles', items } : null;
+  }
   return null;
 };
 
@@ -231,6 +281,75 @@ export const pickedMessage = (el: any, win: any, doc: any, core: any) => {
     viewport: { w: win.innerWidth, h: win.innerHeight },
   };
 };
+
+/** `#rrggbb` for a computed color the canvas can read (it also turns `oklch()` and the like into sRGB); null when it is clear or unreadable. */
+export const colorHex = (value: string, doc: any): string | null => {
+  const context = doc.createElement('canvas').getContext('2d');
+  if (!context) return null;
+  context.fillStyle = '#000000';
+  context.fillStyle = value;
+  const read = String(context.fillStyle);
+  if (/^#[0-9a-f]{6}$/i.test(read)) return read.toLowerCase();
+  const rgba = /^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/.exec(read);
+  if (!rgba || Number(rgba[4]) === 0) return null;
+  return `#${[rgba[1], rgba[2], rgba[3]].map((part) => Number(part).toString(16).padStart(2, '0')).join('')}`;
+};
+
+/** What the block looks like now: its fill, the corner radius and the opacity. */
+export const readLook = (el: any, win: any, doc: any): IBlockLook => {
+  const style = win.getComputedStyle(el);
+  const radius = /^(\d+(?:\.\d+)?)px$/.exec(String(style.borderTopLeftRadius));
+  const opacity = Number.parseFloat(String(style.opacity));
+  return {
+    background: colorHex(String(style.backgroundColor), doc),
+    radius: radius ? Number(radius[1]) : null,
+    opacity: Number.isFinite(opacity) ? opacity : 1,
+  };
+};
+
+/** The properties each look is written to; `!important` so a rule of the page cannot hide what is tried on. */
+const LOOK_PROPERTIES = {
+  background: ['background-color', 'background-image'],
+  radius: ['border-radius'],
+  opacity: ['opacity'],
+} as const;
+
+export interface IKept {
+  [property: string]: { value: string; priority: string };
+}
+
+/** Puts `item` on the block, keeping in `kept` what the block had before the first time a property is touched. */
+export const applyLook = (el: any, item: IStyleItem, kept: IKept): void => {
+  const inline = el.style;
+  const values = {
+    background: item.background === null ? null : [item.background, 'none'],
+    radius: item.radius === null ? null : [`${item.radius}px`],
+    opacity: item.opacity === null ? null : [String(item.opacity)],
+  };
+  for (const group of ['background', 'radius', 'opacity'] as const) {
+    const wanted = values[group];
+    LOOK_PROPERTIES[group].forEach((property, index) => {
+      if (wanted === null) {
+        if (!(property in kept)) return;
+        const before = kept[property];
+        if (before.value === '') inline.removeProperty(property);
+        else inline.setProperty(property, before.value, before.priority);
+        delete kept[property];
+        return;
+      }
+      if (!(property in kept))
+        kept[property] = {
+          value: inline.getPropertyValue(property),
+          priority: inline.getPropertyPriority(property),
+        };
+      inline.setProperty(property, wanted[index], 'important');
+    });
+  }
+};
+
+/** The block as it was before anything was tried on it. */
+export const restoreLook = (el: any, kept: IKept): void =>
+  applyLook(el, { id: 0, background: null, radius: null, opacity: null }, kept);
 
 /**
  * The DOM accessors the safe relies on, taken from the prototypes before any script of the page runs. A page
@@ -546,6 +665,51 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
     }, 1500);
   };
 
+  // The blocks the person picked, by number, and what the bridge put on them: the parent tries looks on them (`tk:styles`).
+  const MAX_PICKED = 64;
+  const pickedBlocks = new Map<number, any>();
+  const kept = new Map<any, any>();
+  let pickSeq = 0;
+  const remember = (el: any) => {
+    pickSeq += 1;
+    pickedBlocks.set(pickSeq, el);
+    if (pickedBlocks.size > MAX_PICKED) {
+      const [oldest] = pickedBlocks.keys();
+      const gone = pickedBlocks.get(oldest);
+      if (kept.has(gone)) core.restoreLook(gone, kept.get(gone));
+      kept.delete(gone);
+      pickedBlocks.delete(oldest);
+    }
+    return pickSeq;
+  };
+  const readLookSafely = (el: any) => {
+    try {
+      return core.readLook(el, win, doc);
+    } catch {
+      return null;
+    }
+  };
+  const setStyles = (items: any[]) => {
+    const wanted = new Set<any>();
+    const missing: number[] = [];
+    for (const item of items) {
+      const el = pickedBlocks.get(item.id);
+      if (!el || !el.isConnected) {
+        missing.push(item.id);
+        continue;
+      }
+      wanted.add(el);
+      if (!kept.has(el)) kept.set(el, {});
+      core.applyLook(el, item, kept.get(el));
+    }
+    for (const [el, was] of [...kept]) {
+      if (wanted.has(el)) continue;
+      core.restoreLook(el, was);
+      kept.delete(el);
+    }
+    post({ type: 'tk:styled', gone: missing });
+  };
+
   const nav = () => {
     if (win.location.href === lastUrl) return;
     lastUrl = win.location.href;
@@ -601,7 +765,11 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
       swallow(event);
       const target = deepTarget(event);
       if (!isPage(target)) return;
-      post(core.pickedMessage(target, win, doc, core));
+      post({
+        ...core.pickedMessage(target, win, doc, core),
+        pick: remember(target),
+        look: readLookSafely(target),
+      });
       setPicking(false, true);
     },
     true,
@@ -655,6 +823,7 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
       if (message.type === 'tk:ping') hello();
       else if (message.type === 'tk:highlight') flash(message.selector);
       else if (message.type === 'tk:pick') setPicking(message.on, false);
+      else if (message.type === 'tk:styles') setStyles(message.items);
       else if (message.type === 'tk:fill') {
         // No listener of the page sees the token: this one runs first (capture, registered before any script of the page).
         bound.stopImmediately.call(event);

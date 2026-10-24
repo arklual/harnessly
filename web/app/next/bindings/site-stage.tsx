@@ -23,6 +23,7 @@ import {
 import type { IFloat, TDock, TZone } from '@/next/features/designly/site-drag';
 import type { ISiteStage } from '@/next/features/designly/site-view';
 import { formatAnnotation, readAnnotated, withAnnotations } from '@/next/features/designly/annotation';
+import { itemsOf, NO_EDIT } from '@/next/features/designly/element-style';
 import {
   NotePins,
   NotePopover,
@@ -171,6 +172,8 @@ export const useSiteStage = ({
   const [noteDraft, setNoteDraft] = useState<INoteDraft | null>(null);
   const [picking, setPicking] = useState(false);
   const [bridged, setBridged] = useState(false);
+  // The blocks the page said it no longer has: a look cannot be shown on them.
+  const [goneBlocks, setGoneBlocks] = useState<readonly number[]>([]);
 
   // «Готово» is for a turn the person saw running here, until it is dismissed or the next one starts.
   const [sawRun, setSawRun] = useState(false);
@@ -192,6 +195,7 @@ export const useSiteStage = ({
           n: i + 1,
           picked: note.picked,
           comment: note.text,
+          style: note.style,
           url: note.page,
           port: port ?? 0,
         }),
@@ -230,7 +234,7 @@ export const useSiteStage = ({
     const note = notes.find((n) => n.id === id);
     if (!note) return;
     setPicking(false);
-    setNoteDraft({ picked: note.picked, at: note.at, id, text: note.text });
+    setNoteDraft({ picked: note.picked, at: note.at, id, text: note.text, style: note.style });
   };
   const editing = noteDraft?.id === undefined ? -1 : notes.findIndex((n) => n.id === noteDraft.id);
   const noteNumber = editing >= 0 ? editing + 1 : notes.length + 1;
@@ -304,10 +308,13 @@ export const useSiteStage = ({
     onPick,
     onPicked: (picked, at) => {
       setPicking(false);
-      setNoteDraft({ picked, at, text: '' });
+      setNoteDraft({ picked, at, text: '', style: NO_EDIT });
     },
     onPickEnd: () => setPicking(false),
     onBridge: setBridged,
+    // What the page wears: the look of every note, the card's own edit in place of its note's.
+    styles: itemsOf(notes, noteDraft),
+    onStyled: setGoneBlocks,
     sview,
     onSview: setSview,
     // A line of the page's tools lands in the field, after what is typed there; the field opens to show it.
@@ -325,9 +332,15 @@ export const useSiteStage = ({
             n={noteNumber}
             draft={noteDraft}
             needsText={mode === 'notes'}
+            gone={noteDraft.picked.id !== null && goneBlocks.includes(noteDraft.picked.id)}
+            onStyle={(style) => setNoteDraft({ ...noteDraft, style })}
             onOk={(words) => {
               if (noteDraft.id) {
-                setNotes((list) => list.map((n) => (n.id === noteDraft.id ? { ...n, text: words } : n)));
+                setNotes((list) =>
+                  list.map((n) =>
+                    n.id === noteDraft.id ? { ...n, text: words, style: noteDraft.style } : n,
+                  ),
+                );
               } else {
                 setNotes((list) => [
                   ...list,
@@ -337,6 +350,7 @@ export const useSiteStage = ({
                     page: pageUrl,
                     text: words,
                     at: noteDraft.at,
+                    style: noteDraft.style,
                   },
                 ]);
               }

@@ -1,6 +1,7 @@
 // A note on a design's page as the agent reads it: the `<annotation>` block its system prompt describes (the same
 // block the Legacy pane writes), and the same block read back into a chip for the log. Whatever the page supplied is
 // one line each and cannot close the block, so the page's words cannot forge a line or an instruction.
+import { styleLine, type IStyleEdit } from '@/next/features/designly/element-style';
 import type { IPicked } from '@/next/features/designly/page-bridge';
 
 const MAX_HTML = 1000;
@@ -24,13 +25,15 @@ export interface IAnnotationInput {
   n: number;
   picked: IPicked;
   comment: string;
+  /** The look the person tried on the block; it is already on the page, the agent puts it into the source. */
+  style: IStyleEdit;
   /** The page's path on the library server. */
   url: string;
   /** The library server's port on the machine. */
   port: number;
 }
 
-export const formatAnnotation = ({ n, picked, comment, url, port }: IAnnotationInput): string => {
+export const formatAnnotation = ({ n, picked, comment, style, url, port }: IAnnotationInput): string => {
   const attributes = [
     ['n', String(n)],
     ['url', oneLine(url)],
@@ -43,11 +46,13 @@ export const formatAnnotation = ({ n, picked, comment, url, port }: IAnnotationI
   const name = picked.component ? clip(oneLine(picked.component), MAX_NAME) : null;
   const html = picked.html ? escapeMarkup(clip(oneLine(picked.html), MAX_HTML)) : '';
   const typed = stripControls(comment).trim();
+  const look = styleLine(style, picked.look);
   return [
     `<annotation ${attributes}>`,
     keepInside(text ? `element: ${selector} — «${text}»` : `element: ${selector}`),
     ...(name ? [keepInside(`component: ${name}`)] : []),
     ...(html ? [`html: ${html}`] : []),
+    ...(look ? [`style (already tried on the page, change the source to match): ${look}`] : []),
     ...(typed ? [`comment: ${keepInside(typed)}`] : []),
     '</annotation>',
   ].join('\n');

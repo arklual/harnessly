@@ -1190,9 +1190,33 @@ test('10. a new design opens with its chat; an edit picked on its page goes to t
   const note = page.locator('.hx-note');
   await expect(note).toBeVisible();
   await expect(page.locator('.hx-site__pins .hx-lasso[data-on="true"]')).toBeVisible();
+  // The card's settings of the block: the page wears them at once, and a reset gives the block back.
+  const hero = page.frameLocator('.hx-site__iframe').locator('#hero');
+  const look = () =>
+    hero.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return [style.borderTopLeftRadius, style.opacity, style.backgroundColor];
+    });
+  await expect(note.locator('.hx-ann__tune')).toHaveAttribute('aria-pressed', 'true');
+  await expect(note.locator('.hx-ann__tag')).toHaveText('<h1>');
+  await expect(note.locator('.hx-ann__reset')).toHaveAttribute('data-on', 'false');
+  const before = await look();
+  await note.locator('.hx-ann__step button[aria-label="More"]').click();
+  await note.locator('.hx-ann__range input').fill('50');
+  await note.locator('.hx-ann__val').click();
+  await note.locator('.hx-ann__swb[aria-label="#2F80ED"]').click();
+  await expect.poll(look).toEqual(['2px', '0.5', 'rgb(47, 128, 237)']);
+  await expect(note.locator('.hx-ann__reset')).toHaveAttribute('data-on', 'true');
+  await note.locator('.hx-ann__reset').click();
+  await expect.poll(look).toEqual(before);
+  await note.locator('.hx-ann__step button[aria-label="More"]').click();
+  await note.locator('.hx-ann__range input').fill('50');
+  await expect.poll(async () => (await look()).slice(0, 2)).toEqual(['2px', '0.5']);
   await note.locator('.hx-ann__input').fill('Make it bigger');
   await note.locator('.hx-ann__ok').click();
   await expect(note).toHaveCount(0);
+  // It stays on the page while the note is there.
+  await expect.poll(async () => (await look()).slice(0, 2)).toEqual(['2px', '0.5']);
   // The note stays on the page as a pin with its number; the bar counts it.
   await expect(page.locator('.hx-site__pins .hx-npin__dot')).toHaveText('1');
   await expect(page.locator('.hx-notesbar')).toContainText('1 edit');
@@ -1202,12 +1226,15 @@ test('10. a new design opens with its chat; an edit picked on its page goes to t
   await expect(page.locator('.hx-anns__main')).toContainText('1');
   await page.locator('.hx-anns__main').click();
   await expect(page.locator('.hx-anns__list .hx-anns__text')).toHaveText('Make it bigger');
+  await expect(page.locator('.hx-anns__list .hx-anns__diff')).toHaveText(['Radius → 2 px', 'Opacity → 50%']);
   await page.locator('.hx-anns__act[aria-label="Edit"]').click();
   await expect(page.locator('.hx-note .hx-ann__input')).toHaveValue('Make it bigger');
   await page.locator('.hx-note .hx-ann__cancel').click();
   await expect(page.locator('.hx-note')).toHaveCount(0);
   await page.locator('.hx-site-modes__item[aria-label="Edits"]').click();
   await page.locator('.hx-notesbar__send').click();
+  // Sent: the agent changes the source, and the page gives the block back what it had.
+  await expect.poll(look).toEqual(before);
 
   await page.locator('.hx-site-modes__item[aria-label="Chat"]').click();
   const sent = log.locator('.hx-site-msg[data-who="user"] .hx-site-chip').last();

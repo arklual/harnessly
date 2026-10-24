@@ -379,6 +379,24 @@
     transform: translateY(-4px);
   }
 }
+.hx-ann__sws[data-state='closing'] {
+  animation: hx-ann-sws-out 160ms var(--hx-ease-out) forwards;
+  pointer-events: none;
+}
+@keyframes hx-ann-sws-out {
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+/* The block is gone from the page: the look cannot be shown on it */
+.hx-ann__hint {
+  padding: 8px 12px 10px;
+  border-top: 1px solid color-mix(in srgb, var(--hx-fg-1) 7%, transparent);
+  color: var(--hx-fg-3);
+  font-size: 12px;
+  line-height: 16px;
+}
 .hx-ann__swb {
   width: 22px;
   height: 22px;

@@ -47,6 +47,7 @@ import {
 } from '@/next/features/designly/page-bridge';
 import { DEV_TAB, type TDevTab } from '@/next/features/designly/devtools-data';
 import SiteDevtools from '@/next/features/designly/site-devtools';
+import type { IStyleItem } from '@/next/features/designly/element-style';
 import { useDomBridge } from '@/next/features/designly/use-dom-bridge';
 import SiteTweaks from '@/next/features/designly/site-tweaks';
 import type { MachineId } from '@/next/protocol/v2';
@@ -141,6 +142,10 @@ export interface ISiteStage {
   onPickEnd: () => void;
   /** The page on screen has the slot's bridge (it said hello), or a new page has not yet. */
   onBridge: (ready: boolean) => void;
+  /** The looks the page should wear (the notes' edits of the picked blocks); the view sends them to the bridge. */
+  styles: IStyleItem[];
+  /** The bridge answered the looks: these blocks it no longer has. */
+  onStyled: (gone: number[]) => void;
   /** Whether the page is being picked from (the mode of edits always picks); null while there is no bridge to pick with. */
   picking: boolean | null;
   /** Turns picking on or off: the same switch as the island's button. */
@@ -351,6 +356,13 @@ const SiteView = ({
     const frame = frameRef.current;
     return frame && src !== null ? { frame, origin: new URL(src, window.location.href).origin } : null;
   };
+  const sendStyles = () => {
+    const slot = slotOf();
+    slot?.frame.contentWindow?.postMessage(
+      { type: 'tk:styles', items: latestStage.current?.styles ?? [] },
+      slot.origin,
+    );
+  };
   const arm = (on: boolean) => {
     const slot = slotOf();
     slot?.frame.contentWindow?.postMessage({ type: 'tk:pick', on }, slot.origin);
@@ -400,8 +412,13 @@ const SiteView = ({
       }
       if (message?.k === 'hello') hostTweaks();
       if (!message || !now) return;
+      if (message.k === 'styled') {
+        now.onStyled(message.gone);
+        return;
+      }
       if (message.k === 'hello') {
         frame.contentWindow?.postMessage({ type: 'tk:pick', on: now.pick }, origin);
+        sendStyles();
         now.onBridge(true);
         track.current = SCROLL_START;
         setBars(BARS.full);
@@ -427,6 +444,13 @@ const SiteView = ({
     // arm reads the frame of this src.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pick, src, reloadKey]);
+  // The looks tried on the page: the whole set goes again whenever it changes (an empty set gives every block back).
+  const stylesKey = JSON.stringify(stage?.styles ?? []);
+  useEffect(() => {
+    sendStyles();
+    // sendStyles reads the frame of this src and the latest stage; the set's key says when it changed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stylesKey, src, reloadKey]);
   useEffect(() => {
     hostTweaks();
     // hostTweaks reads the frame of this src.

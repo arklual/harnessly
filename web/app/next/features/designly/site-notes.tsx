@@ -3,7 +3,18 @@
 // in «Правки», in the bar at the foot (.hx-notesbar) that sends them to the agent in one message.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Icon from '@/next/ui/icon';
-import { pickedLabel, type IPicked } from '@/next/features/designly/page-bridge';
+import {
+  changedKeys,
+  hasEdit,
+  OPACITY,
+  shownValues,
+  stepRadius,
+  SWATCHES,
+  withValue,
+  type IStyleEdit,
+  type TStyleKey,
+} from '@/next/features/designly/element-style';
+import { pickedLabel, type IPicked, type IPickedLook } from '@/next/features/designly/page-bridge';
 import { plural, t } from '@/next/i18n';
 import { PRESENCE, useLeavingList, usePresence, usePresentFlag } from '@/next/ui/presence';
 import '@/next/styles/notes.css';
@@ -12,6 +23,7 @@ const NOTE_OUT_MS = 180;
 const LIST_OUT_MS = 200;
 const PIN_OUT_MS = 200;
 const LASSO_OUT_MS = 160;
+const SWATCHES_OUT_MS = 160;
 
 /** Where a note opens: the block's bottom-left corner in the section's pixels, and the side it opens to. */
 export interface INoteAt {
@@ -28,6 +40,8 @@ export interface INote {
   text: string;
   /** Where its card opens again, from the pin or the list. */
   at: INoteAt;
+  /** The look tried on the block; the page wears it while the note is there. */
+  style: IStyleEdit;
 }
 
 export interface INoteDraft {
@@ -37,6 +51,8 @@ export interface INoteDraft {
   id?: string;
   /** The words the card opens with. */
   text: string;
+  /** The look on the block as the card has it now. */
+  style: IStyleEdit;
 }
 
 /** The microphone of the card: dictation puts the words into the card's field. */
@@ -57,7 +73,183 @@ export interface INotePopoverProps {
   onCancel: () => void;
   /** The trash: a new card is dropped, a note is taken back. */
   onDelete: () => void;
+  onStyle: (style: IStyleEdit) => void;
+  /** The page no longer has the block: the look cannot be shown on it. */
+  gone: boolean;
 }
+
+/** The colour of a swatch reaches the CSS through a custom property of its own, not through a style attribute. */
+const useSwatchColor = <E extends HTMLElement>(color: string | null) => {
+  const ref = useRef<E>(null);
+  useLayoutEffect(() => {
+    if (color) ref.current?.style.setProperty('--sw', color);
+  }, [color]);
+  return ref;
+};
+
+/** The chip of the colour on the row; crossed out when there is none. */
+const SwatchDot = ({ color }: { color: string | null }) => {
+  const ref = useSwatchColor<HTMLElement>(color);
+  return <i ref={ref} className="hx-ann__sw" data-none={color === null} />;
+};
+
+const SwatchButton = ({
+  color,
+  label,
+  on,
+  onPick,
+}: {
+  color: string | null;
+  label: string;
+  on: boolean;
+  onPick: () => void;
+}) => {
+  const ref = useSwatchColor<HTMLButtonElement>(color);
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className="hx-ann__swb"
+      role="radio"
+      aria-checked={on}
+      aria-label={label}
+      data-none={color === null}
+      onClick={onPick}
+    />
+  );
+};
+
+/** The opacity slider: the share of its track that is filled goes to the CSS as `--v`. */
+const OpacityRange = ({ value, onChange }: { value: number; onChange: (value: number) => void }) => {
+  const ref = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    const share = ((value - OPACITY.min) / (OPACITY.max - OPACITY.min)) * 100;
+    ref.current?.style.setProperty('--v', `${Math.min(100, Math.max(0, share)).toFixed(1)}%`);
+  }, [value]);
+  return (
+    <span className="hx-ann__range">
+      <input
+        ref={ref}
+        type="range"
+        min={OPACITY.min}
+        max={OPACITY.max}
+        step={OPACITY.step}
+        value={Math.min(OPACITY.max, Math.max(OPACITY.min, value))}
+        aria-label={t('next.notes.style.opacity')}
+        onChange={(event) => onChange(Number(event.target.value))}
+      />
+      <span className="hx-ann__vtext">{value}%</span>
+    </span>
+  );
+};
+
+/** The settings of the picked block, as the card of the design has them: what it is, then the fill, the corners and
+ *  the opacity; what is changed is dotted, and «Сбросить» gives the block back to the page. */
+const NoteProps = ({
+  picked,
+  look,
+  edit,
+  onEdit,
+  open,
+  gone,
+}: {
+  picked: IPicked;
+  look: IPickedLook;
+  edit: IStyleEdit;
+  onEdit: (edit: IStyleEdit) => void;
+  open: boolean;
+  gone: boolean;
+}) => {
+  const [swatches, setSwatches] = useState(false);
+  const sws = usePresentFlag(swatches && open, SWATCHES_OUT_MS);
+  const shown = shownValues(edit, look);
+  const changed = changedKeys(edit);
+  const set = <K extends TStyleKey>(key: K, value: IStyleEdit[K]) =>
+    onEdit(withValue(edit, look, key, value));
+  const mark = (key: TStyleKey) => changed.includes(key);
+  const fill = shown.background;
+  return (
+    <div className="hx-ann__props" aria-hidden={!open} inert={!open}>
+      <div className="hx-ann__props-in">
+        <div className="hx-ann__el">
+          <code className="hx-ann__tag">{`<${picked.tag}>`}</code>
+          <span className="hx-ann__target">{pickedLabel(picked)}</span>
+          <span className="hx-spacer" />
+          <button
+            type="button"
+            className="hx-ann__reset"
+            data-on={changed.length > 0}
+            tabIndex={changed.length > 0 && open ? 0 : -1}
+            onClick={() => {
+              setSwatches(false);
+              onEdit({ background: null, radius: null, opacity: null });
+            }}
+          >
+            <Icon name="rotate-ccw" size="sm" />
+            {t('next.notes.reset')}
+          </button>
+        </div>
+        <div className="hx-ann__grid">
+          <div className="hx-ann__prop" data-changed={mark('background')}>
+            <span className="hx-ann__label">{t('next.notes.style.background')}</span>
+            <button
+              type="button"
+              className="hx-ann__val"
+              aria-expanded={swatches}
+              onClick={() => setSwatches((on) => !on)}
+            >
+              <SwatchDot color={fill} />
+              <span className="hx-ann__vtext">{fill ?? t('next.notes.style.asTheme')}</span>
+            </button>
+          </div>
+          {sws.mounted && (
+            <div
+              className="hx-ann__sws"
+              data-state={sws.state}
+              role="radiogroup"
+              aria-label={t('next.notes.style.background')}
+            >
+              {[null, ...SWATCHES].map((color) => (
+                <SwatchButton
+                  key={color ?? 'none'}
+                  color={color}
+                  label={color ?? t('next.notes.style.asTheme')}
+                  on={color?.toLowerCase() === fill?.toLowerCase()}
+                  onPick={() => set('background', color)}
+                />
+              ))}
+            </div>
+          )}
+          <div className="hx-ann__prop" data-changed={mark('radius')}>
+            <span className="hx-ann__label">{t('next.notes.style.radius')}</span>
+            <span className="hx-ann__step">
+              <button
+                type="button"
+                aria-label={t('next.notes.style.less')}
+                onClick={() => set('radius', stepRadius(shown.radius, -1))}
+              >
+                <Icon name="minus" size="sm" />
+              </button>
+              <span className="hx-ann__vtext">{shown.radius === null ? '—' : `${shown.radius} px`}</span>
+              <button
+                type="button"
+                aria-label={t('next.notes.style.more')}
+                onClick={() => set('radius', stepRadius(shown.radius, 1))}
+              >
+                <Icon name="plus" size="sm" />
+              </button>
+            </span>
+          </div>
+          <div className="hx-ann__prop" data-changed={mark('opacity')}>
+            <span className="hx-ann__label">{t('next.notes.style.opacity')}</span>
+            <OpacityRange value={shown.opacity} onChange={(value) => set('opacity', value)} />
+          </div>
+        </div>
+        {gone && <div className="hx-ann__hint">{t('next.notes.style.gone')}</div>}
+      </div>
+    </div>
+  );
+};
 
 export const NotePopover = ({
   n,
@@ -69,9 +261,14 @@ export const NotePopover = ({
   onOk,
   onCancel,
   onDelete,
+  onStyle,
+  gone,
 }: INotePopoverProps) => {
   const ref = useRef<HTMLDivElement>(null);
   const [closing, setClosing] = useState(false);
+  const [tune, setTune] = useState(true);
+  const { look } = draft.picked;
+  const wants = needsText && !text.trim() && !hasEdit(draft.style);
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -85,7 +282,7 @@ export const NotePopover = ({
     window.setTimeout(then, NOTE_OUT_MS);
   };
   const ok = () => {
-    if (needsText && !text.trim()) return;
+    if (wants) return;
     leave(() => onOk(text.trim()));
   };
 
@@ -95,11 +292,27 @@ export const NotePopover = ({
       className="hx-note hx-ann"
       data-side={draft.at.right ? 'end' : 'start'}
       data-state={closing ? 'closing' : 'open'}
+      data-tune={look !== null && tune}
       role="dialog"
       aria-label={t('next.notes.dialog')}
     >
       <div className="hx-ann__row">
-        <span className="hx-ann__n">{n}</span>
+        {look ? (
+          <button
+            type="button"
+            className="hx-ann__tune hx-tipped"
+            aria-pressed={tune}
+            aria-label={t('next.notes.tune')}
+            onClick={() => setTune((on) => !on)}
+          >
+            <Icon name="sliders-horizontal" />
+            <span className="hx-tip" data-pos="below" data-align="start">
+              {t('next.notes.tune')}
+            </span>
+          </button>
+        ) : (
+          <span className="hx-ann__n">{n}</span>
+        )}
         <textarea
           className="hx-ann__input"
           autoFocus
@@ -120,6 +333,16 @@ export const NotePopover = ({
           }}
         />
       </div>
+      {look && (
+        <NoteProps
+          picked={draft.picked}
+          look={look}
+          edit={draft.style}
+          onEdit={onStyle}
+          open={tune}
+          gone={gone}
+        />
+      )}
       <div className="hx-ann__foot">
         <button type="button" className="hx-ann__cancel" onClick={() => leave(onCancel)}>
           {t('next.notes.revert')}
@@ -152,7 +375,7 @@ export const NotePopover = ({
           type="button"
           className="hx-ann__ok hx-tipped"
           aria-label={t('next.notes.toMessage')}
-          disabled={needsText && !text.trim()}
+          disabled={wants}
           onClick={ok}
         >
           <Icon name="arrow-up" />
@@ -280,6 +503,22 @@ export const NotePins = ({
   );
 };
 
+/** What was changed on the block, one chip each: «Фон → #FFFFFF». */
+const StyleChips = ({ edit }: { edit: IStyleEdit }) => {
+  const keys = changedKeys(edit);
+  if (keys.length === 0) return null;
+  return (
+    <div className="hx-anns__diffs">
+      {keys.map((key) => (
+        <span key={key} className="hx-anns__diff">
+          {key === 'background' && <SwatchDot color={edit.background} />}
+          {t(`next.notes.styleDiff.${key}`, { value: String(edit[key]) })}
+        </span>
+      ))}
+    </div>
+  );
+};
+
 /** One row of the list: the number on the block's mark, what it is and what was asked, the pencil and the trash. */
 const AnnRow = ({
   note,
@@ -312,6 +551,7 @@ const AnnRow = ({
           <span className="hx-anns__target">{pickedLabel(note.picked)}</span>
         </div>
         {note.text && <div className="hx-anns__text">{note.text}</div>}
+        <StyleChips edit={note.style} />
       </div>
       <div className="hx-anns__acts">
         <button
