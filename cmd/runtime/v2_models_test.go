@@ -37,13 +37,13 @@ func byID(ms []wire.AgentModel, id string) wire.AgentModel {
 	return wire.AgentModel{}
 }
 
-// The page picks a depth from the five levels the CLI takes; the model Claude cannot give a choice of (Haiku) offers
+// The page picks a depth from the six levels the CLI takes (ultracode the last); the model Claude cannot give a choice of (Haiku) offers
 // none; the default is the one the person saved in Claude's settings, and unknown when they saved none.
 func TestClaudeModelsOfTheMachine(t *testing.T) {
 	t.Setenv("CLAUDE_CODE_EFFORT_LEVEL", "")
 	ms := machineModels(t, `{"model":"sonnet","effortLevel":"medium"}`, "").v2Models(wire.ProviderClaude)
 	opus := byID(ms, "opus")
-	want := []wire.Effort{wire.EffortLow, wire.EffortMedium, wire.EffortHigh, wire.EffortXHigh, wire.EffortMax}
+	want := []wire.Effort{wire.EffortLow, wire.EffortMedium, wire.EffortHigh, wire.EffortXHigh, wire.EffortMax, wire.EffortUltracode}
 	if len(ms) < 3 || len(opus.Efforts) != len(want) {
 		t.Fatalf("models: %+v", ms)
 	}
