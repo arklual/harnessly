@@ -77,6 +77,16 @@ func TestIsBusy(t *testing.T) {
 		{"effort applied", fixture(t, "claude-effort-applied.txt"), false},
 		{"model confirmation", fixture(t, "claude-switch-model-confirm.txt"), false},
 		{"codex working", "• Working (3s • esc to interrupt)", true},
+		// TCK-3156: Claude 2.1.310 compacting (real captures). At 40 columns the footer has no "esc to interrupt": the
+		// spinner of two words is all that says busy.
+		{"compacting", StripANSI(fixture(t, "claude-2.1.310-compacting.ansi.txt")), true},
+		{"compacting, narrow", StripANSI(fixture(t, "claude-2.1.310-compacting-narrow.ansi.txt")), true},
+		{"compaction hooks", "· Running PreCompact hooks… (1s)\n❯ \n  ⏵⏵ auto mode on (shift+tab to cycle)", true},
+		{"compacted", "✻ Compacting conversation… \n", true},
+		// Output that starts with a glyph of the spinner is not one: too many words, or the ellipsis inside a word.
+		{"bullet that trails off", "* and then the build went on for a while…\n❯ \n", false},
+		{"ellipsis inside a word", "* wait…what\n❯ \n", false},
+		{"done", "✻ Compacted for 48s · done 9:16 PM\n❯ \n", false},
 	}
 	for _, c := range cases {
 		if got := IsBusy(c.plain); got != c.want {

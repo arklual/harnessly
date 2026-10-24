@@ -448,6 +448,10 @@ func (r *Runtime) Hook(id string, h Hook) error {
 			return
 		}
 		c.input(in, now)
+		if in.K == agentstate.PreCompact {
+			// Claude compacts on its own only mid-turn: a turn ended on silence is still at work.
+			c.resumeQuiet(now)
+		}
 		c.observe(now)
 	})
 }
