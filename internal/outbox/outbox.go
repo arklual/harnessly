@@ -32,8 +32,12 @@ const (
 	retryMax  = 30 * time.Second
 	// A menu or foreign text is looked at again 1.5 → 3 → 6 → 10 s.
 	blockedMax = 10 * time.Second
-	// waitAgain: a screen that said "wait" (busy, no input line) is looked at again this late.
-	waitAgain = 1500 * time.Millisecond
+	// A screen that said "wait" (busy, no input line) while the agent says it is free — the last turn's spinner is still
+	// drawn for a moment, the input box is redrawn — is looked at again soon: every waitQuick for the first quickLooks
+	// looks, so a send to a free agent is typed a few polls after the screen frees; past them, every waitAgain.
+	waitQuick  = 100 * time.Millisecond
+	quickLooks = 40
+	waitAgain  = 1500 * time.Millisecond
 
 	// A message the typist saw leave the box but the agent has not taken is looked for in the box again: a TUI that
 	// was still starting can drop the Enter, or show the text only after the look. The box holding the message's text
@@ -95,7 +99,9 @@ type Record struct {
 	Steered bool `json:"steered"`
 	// Rechecks counts the Enters pressed again for a message waiting in-input; RecheckAt is when the box is looked at
 	// for it next. recheck marks the try on its way as such.
-	Rechecks  int     `json:"rechecks"`
+	Rechecks int `json:"rechecks"`
+	// Waits counts the looks in a row at which the screen said "wait" (waitQuick, then waitAgain).
+	Waits     int     `json:"-"`
 	RecheckAt wire.Ms `json:"recheckAt"`
 	recheck   bool
 	// Carried: the message goes with the launch of the agent as its first prompt, never typed.
@@ -474,6 +480,15 @@ func (b *Box) waiting(id, on string) {
 }
 
 func ms(t time.Time) wire.Ms { return t.UnixMilli() }
+
+// waitFor is how late a screen that said "wait" is looked at again.
+func (r *Record) waitFor() time.Duration {
+	r.Waits++
+	if r.Waits <= quickLooks {
+		return waitQuick
+	}
+	return waitAgain
+}
 
 func wait(from wire.Ms, deadline time.Duration) *wire.Wait {
 	return &wire.Wait{SlowAt: from + wire.WaitSlowMs, DeadlineAt: from + deadline.Milliseconds()}

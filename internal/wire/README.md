@@ -77,6 +77,35 @@ Where the spec was silent or two readings were possible, the simpler one:
     TS parser refuse anything else, so a random id cannot reach the feed. Builders: `ClaudeEntryID`,
     `OffsetEntryID`, `LiveEntryID`.
 
+## Message states: one road (TCK-3156)
+
+A message goes one way, and every state is one event, sent only when the state really changes:
+
+```
+queued{position, reason} → typing → in-input → accepted → in-turn → done
+                  ↘ failed{code, retryable} (from any step before in-turn)      ↘ cancelled (person, while queued)
+```
+
+- **queued.** `position` 1 is the head. The head's `reason` is the agent's state alone (`agent-busy`, `launching`,
+  `resuming`, `blocked-menu`, `blocked-text`, `paused`); the others are `behind`. A message in flight (typing, in-input)
+  or a steer typed ahead of it does not change the head's reason, and a message that waited on `agent-busy` and is
+  pushed down by one that jumped ahead («now») keeps `agent-busy` — it never goes `agent-busy → behind → agent-busy`.
+- **typing → in-input.** The text is typed into the agent's box; the wait terms (`wait.slowAt`, `wait.deadlineAt`) are the
+  runtime's. A steer (`mode: steer`) is read by the agent only at its next step: it stays `in-input` up to 30 min and the
+  line is free for the next one.
+- **accepted.** The agent has it: the hook said so (`entryId: null`) and then the transcript named the entry
+  (`entryId`), the second event only adds the name. **in-turn:** the turn it opened (a queued message opens a new
+  turn), or the running turn it was steered into — the entry is then a `user` entry among that turn's steps.
+- **failed** is the runtime's by its deadlines or a refusal; the page only shows it. The page's own «not confirmed» is
+  for a message the runtime has not answered at all (submitting past the command term); a retry reuses the client id,
+  so it never duplicates.
+- Where the page draws it: while the agent was busy at the send (or the message is a steer), in the stack over the field
+  from the first moment until `accepted`; otherwise in the feed on its way. At `accepted` it is the feed's: the turn's
+  prompt, or a steered message among the steps. The `user` entry carries the client id, which is how the page tells a
+  message it holds from the entry that is the same message, and why one never stands twice.
+- Delivery to a free agent is event-driven: the send command pumps the queue at once; a screen that still shows the
+  last turn's spinner while the state says idle is looked at again every 100 ms (40 looks), then every 1.5 s.
+
 ## Closed questions
 
 19. **Machine channel.** `wire.MachineSource` (`source.go`) serves it: `Snapshot(ctx, load)` and
