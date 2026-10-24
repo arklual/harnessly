@@ -643,9 +643,10 @@ test('3c6. on a phone the same: ⌃↵ hands the message over, Enter queues it; 
 });
 
 /** The gateway answers 502 to every send while `down.on` is set (a rollout); the page's tries are counted. */
+const SEND_URL = /\/api\/v2\/cmd\/send\?/;
 const rollout = async () => {
   const down = { on: true, tries: 0 };
-  await page.route('**/cmd/send', (route) => {
+  await page.route(SEND_URL, (route) => {
     down.tries += 1;
     return down.on
       ? route.fulfill({
@@ -681,7 +682,7 @@ test('3c7. a rollout under a sending message (502 from the gateway) is not a ref
   await expect(feed().getByText('through the rollout', { exact: true })).toHaveCount(1);
   await agentFree();
   await expect(redAnywhere()).toHaveCount(0);
-  await page.unroute('**/cmd/send');
+  await page.unroute(SEND_URL);
   expectSteady(await stop(), 'feed');
 });
 
@@ -702,7 +703,7 @@ test('3c8. a message waiting for the machine survives a reload of the page and g
   await expect(feed().getByText('after the rollout reload', { exact: true })).toHaveCount(1);
   await agentFree();
   await expect(redAnywhere()).toHaveCount(0);
-  await page.unroute('**/cmd/send');
+  await page.unroute(SEND_URL);
 });
 
 test('3d. pictures sit above the text and open full size; the queue stands right on the field', async () => {
