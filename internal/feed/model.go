@@ -1,6 +1,7 @@
 package feed
 
 import (
+	"fmt"
 	"path"
 	"slices"
 	"strings"
@@ -300,9 +301,19 @@ func images(o *jsvalue.Object) []wire.AttachmentRef {
 		if p == "" {
 			continue
 		}
-		out = append(out, wire.AttachmentRef{ID: p, Name: path.Base(p), Kind: wire.AttachmentImage, Mime: mimeOf(p)})
+		out = append(out, imageRef(p, len(out)))
 	}
 	return out
+}
+
+// imageRef names a picture: a file by its name, one carried inline in the transcript (data:image/png;base64,…) by its
+// place in the message.
+func imageRef(p string, n int) wire.AttachmentRef {
+	if mime, ok := strings.CutPrefix(p, "data:"); ok {
+		mime, _, _ = strings.Cut(mime, ";")
+		return wire.AttachmentRef{ID: p, Name: fmt.Sprintf("image-%d.%s", n+1, strings.TrimPrefix(mime, "image/")), Kind: wire.AttachmentImage, Mime: mime}
+	}
+	return wire.AttachmentRef{ID: p, Name: path.Base(p), Kind: wire.AttachmentImage, Mime: mimeOf(p)}
 }
 
 func mimeOf(p string) string {
