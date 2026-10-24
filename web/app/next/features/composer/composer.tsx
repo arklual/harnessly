@@ -26,7 +26,7 @@ import type {
 } from '@/next/features/composer/types';
 import useKeyboardInset from '@/next/features/composer/use-keyboard-inset';
 import { Button, RoundButton } from '@/next/ui/button';
-import Icon from '@/next/ui/icon';
+import Icon, { type TIconName } from '@/next/ui/icon';
 import { toast } from '@/next/ui/toast';
 import Tooltip from '@/next/ui/tooltip';
 import { useMedia } from '@/next/ui/use-media';
@@ -52,6 +52,8 @@ export interface IComposerQuote {
   label: string;
   /** With the person's remark, not a bare quote. */
   remark: boolean;
+  /** The chip's own icon (a task, a merge request taken from the Apps screen); a quote's follow `remark`. */
+  icon?: TIconName;
 }
 
 export interface IComposerProps {
@@ -314,7 +316,7 @@ const Composer = (props: IComposerProps) => {
           {props.quotes?.map((quote) => (
             <span key={quote.id} className="hx-attach" data-kind="quote" title={quote.label}>
               <span className="hx-attach__thumb">
-                <Icon name={quote.remark ? 'message-square-text' : 'text-quote'} size="sm" />
+                <Icon name={quote.icon ?? (quote.remark ? 'message-square-text' : 'text-quote')} size="sm" />
               </span>
               <span className="hx-attach__name">{quote.label}</span>
               <button

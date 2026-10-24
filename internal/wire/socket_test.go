@@ -1322,3 +1322,35 @@ func TestMachineToolPages(t *testing.T) {
 		}
 	}
 }
+
+// The Apps screen: a machine without it answers 404, the feed is in contract with both apps, and an app that is off or
+// does not answer says why. Nothing here changes state, so no origin is refused.
+func TestAppsPage(t *testing.T) {
+	g := newRig(t, time.Hour)
+	if code := g.do("GET", "/api/v2/apps", nil, nil); code != http.StatusNotFound {
+		t.Fatalf("a machine without the screen answers %d", code)
+	}
+	machine, err := wirefake.NewMachine("local", "9.9.9", wire.Features)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.srv.Apps = machine.Apps()
+
+	var feed wire.AppsFeed
+	if code := g.do("GET", "/api/v2/apps", nil, &feed); code != 200 || feed.Validate() != nil || len(feed.Apps) != 2 {
+		t.Fatalf("apps: %d %v %+v", code, feed.Validate(), feed)
+	}
+	for _, app := range feed.Apps {
+		if app.State != wire.AppReady || len(app.Sections) != 2 {
+			t.Fatalf("%+v", app)
+		}
+		for _, s := range app.Sections {
+			if len(s.Rows) == 0 {
+				t.Fatalf("%s/%s has no rows", app.ID, s.ID)
+			}
+		}
+	}
+	if code := g.do("POST", "/api/v2/apps", nil, nil); code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST apps: %d", code)
+	}
+}

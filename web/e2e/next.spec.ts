@@ -22,6 +22,31 @@ const PASSWORD = 'correct horse';
 const MACHINE_POLL_MS = 2000;
 const reply = (text: string) => `Fake agent reply: ${text}`;
 
+/** What the tracker answers to the epics on the person and to the tasks that stand still. */
+const DAY_MS = 86_400_000;
+const issue = (
+  key: string,
+  summary: string,
+  state: string,
+  person: string | null,
+  daysAgo: number,
+  subtasks?: boolean[],
+) => ({
+  idReadable: key,
+  summary,
+  updated: Date.now() - daysAgo * DAY_MS,
+  customFields: [
+    { name: 'State', value: { name: state } },
+    { name: 'Assignee', value: person ? { fullName: person } : null },
+  ],
+  ...(subtasks ? { subtasks: { issues: subtasks.map((done) => ({ resolved: done ? 1 : null })) } } : {}),
+});
+const TRACKER_EPICS = [
+  issue('TCK-2628', 'Assistant releases', 'In Progress', 'Sergey', 1, [true, true, false, false]),
+  issue('TCK-2486', 'Parser hub', 'New', null, 4, []),
+];
+const TRACKER_STALE = [issue('TCK-3039', 'Skeletons in the order list', 'Testing', 'Sergey', 9)];
+
 test.describe.configure({ mode: 'serial' });
 
 let rt: Runtime;
@@ -29,6 +54,9 @@ let page: Page;
 /** A dev server of the machine for the pane's browser: one page with words to find. */
 let site: Server;
 let sitePort: number;
+/** The tracker's stand-in: the machine reads its epics and stale tasks from it with the person's token (test 11). */
+let tracker: Server;
+const TRACKER_TOKEN = 'e2e-tracker-token';
 /** The machine's recognition service is only a socket the runtime finds at start (it announces dictation); the page's
  *  dictation talks to a stand-in the test routes (3d). */
 let asr: ReturnType<typeof listenUnix>;
@@ -37,8 +65,34 @@ test.beforeAll(async ({ browser }) => {
   const asrSocket = join(mkdtempSync(join(tmpdir(), 'hs-asr-')), 'asr.sock');
   asr = listenUnix();
   await new Promise<void>((ok) => asr.listen(asrSocket, ok));
+  const trackerPort = await freePort();
+  tracker = createServer((req, res) => {
+    const url = new URL(req.url ?? '/', 'http://tracker.test');
+    const issues = (rows: object[]) => {
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify(rows));
+    };
+    if (req.headers.authorization !== `Bearer ${TRACKER_TOKEN}`) {
+      res.statusCode = 401;
+      res.end();
+    } else if (url.pathname !== '/api/issues') {
+      res.statusCode = 404;
+      res.end();
+    } else if ((url.searchParams.get('query') ?? '').includes('Type: Epic')) {
+      issues(TRACKER_EPICS);
+    } else {
+      issues(TRACKER_STALE);
+    }
+  });
+  await new Promise<void>((ok) => tracker.listen(trackerPort, '127.0.0.1', ok));
   rt = await startRuntime({
-    env: { RUNTIME_WEB_FEATURES: 'chats,next-ui,design', RUNTIME_VOICE_SOCKET: asrSocket },
+    env: {
+      RUNTIME_WEB_FEATURES: 'chats,next-ui,design',
+      RUNTIME_VOICE_SOCKET: asrSocket,
+      RUNTIME_TRACKER_URL: `http://127.0.0.1:${trackerPort}`,
+      RUNTIME_TASK_KEY_RE: '^(TCK|EXP)-[0-9]{1,6}$',
+      YOUTRACK_TOKEN: TRACKER_TOKEN,
+    },
   });
   sitePort = await freePort();
   site = createServer((_, res) => {
@@ -52,6 +106,7 @@ test.beforeAll(async ({ browser }) => {
 test.afterAll(async () => {
   await page?.close();
   await new Promise((ok) => site?.close(ok));
+  await new Promise((ok) => tracker?.close(ok));
   await rt?.stop();
   asr?.close();
 });
@@ -1092,4 +1147,86 @@ test('10b. the page is shown with its live settings and its DevTools: the consol
   await expect(missing).toHaveCount(0);
   await page.keyboard.press('Control+Alt+KeyI');
   await expect(dev).toHaveAttribute('data-open', 'false');
+});
+
+test('11. «Apps» is the first of «More»: the tracker’s epics and stale tasks from the machine, GitLab says it is not connected, and picked rows go to a new chat as mentions', async () => {
+  const kids = page.locator('.hx-nav__kid');
+  // «More» keeps its state between visits: it is opened only when it is closed.
+  const openApps = async () => {
+    if (!(await kids.first().isVisible()))
+      await page.locator('.hx-nav__item').filter({ hasText: 'More' }).click();
+    await kids.first().click();
+  };
+  await openApps();
+  await expect(kids).toHaveText(['Apps', 'Efficiency', 'Statistics']);
+  await expect(page).toHaveURL(/\/apps$/);
+  const apps = page.locator('.hx-feedapp');
+  await expect(apps).toBeVisible();
+  // The screen has its own strip: no chat header over it.
+  await expect(page.locator('.hx-header')).toHaveCount(0);
+  await expect(apps.getByRole('heading', { name: 'Apps' })).toBeVisible();
+  await expect(apps.getByRole('tab')).toHaveText(['Tracker', 'GitLab']);
+  await expect(apps.getByRole('tab', { name: 'Tracker' })).toHaveAttribute('aria-selected', 'true');
+
+  // What the tracker holds, by section, with the words of each row.
+  const rows = apps.getByRole('checkbox');
+  await expect(rows).toHaveCount(3);
+  await expect(apps.locator('.hx-feedapp__sec-title')).toHaveText(['My epics', 'Standing still']);
+  await expect(apps.locator('.hx-feedapp__sec-hint')).toHaveText('More than 5 days without a move');
+  await expect(rows.nth(0)).toContainText('TCK-2628');
+  await expect(rows.nth(0)).toContainText('Assistant releases');
+  await expect(rows.nth(0)).toContainText('2 of 4 tasks done');
+  await expect(rows.nth(0).locator('.hx-feedapp__tag')).toHaveText('In progress');
+  await expect(rows.nth(1)).toContainText('The epic has no tasks yet');
+  await expect(rows.nth(2)).toContainText('Sergey · 9 days without a move');
+  await expect(rows.nth(2).locator('.hx-feedapp__tag')).toHaveAttribute('data-tone', 'warn');
+
+  // Picking: the bar names one row by its id and several by their number; clearing lets it go.
+  await rows.nth(0).click();
+  await expect(rows.nth(0)).toHaveAttribute('aria-checked', 'true');
+  const bar = apps.locator('.hx-feedapp__bar');
+  await expect(bar).toContainText('TCK-2628');
+  await rows.nth(2).press(' ');
+  await expect(bar).toContainText('2 tasks');
+  await bar.getByRole('button', { name: 'Clear selection' }).click();
+  await expect(rows.nth(0)).toHaveAttribute('aria-checked', 'false');
+  await expect(bar).toHaveCount(0);
+
+  // GitLab is not named on this machine: it says so instead of an empty list.
+  await apps.getByRole('tab', { name: 'GitLab' }).click();
+  await expect(apps.locator('.hx-feedapp__note')).toContainText('Not connected');
+  await expect(apps.locator('.hx-feedapp__note')).toContainText('no GitLab address');
+  await expect(rows).toHaveCount(0);
+  await apps.getByRole('tab', { name: 'Tracker' }).click();
+
+  // The row's own button, and then the bar's: the chips come to the start page's field and lead the message.
+  await rows.nth(1).hover();
+  await rows.nth(1).getByRole('button', { name: 'Discuss in a new chat' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  const chips = page.locator('.hx-composer .hx-attach[data-kind="quote"]');
+  await expect(chips).toHaveCount(1);
+  await expect(chips).toContainText('TCK-2486 · Parser hub');
+  await expect(page.locator('.hx-composer__input')).toBeFocused();
+
+  await openApps();
+  await rows.nth(0).click();
+  await rows.nth(2).click();
+  await apps.locator('.hx-feedapp__bar').getByRole('button', { name: 'Discuss in a new chat' }).click();
+  await expect(chips).toHaveCount(2);
+  await expect(chips.nth(0)).toContainText('TCK-2628 · Assistant releases');
+  await expect(chips.nth(1)).toContainText('TCK-3039 · Skeletons in the order list');
+  await chips.nth(1).locator('.hx-attach__x').click();
+  await expect(chips).toHaveCount(1);
+  await page.locator('.hx-composer__input').fill('which first?');
+  await page.locator('.hx-composer__input').press('Enter');
+  await expect(chips).toHaveCount(0);
+  await expect(page).toHaveURL(/\/c\//);
+  await expect(
+    feed()
+      .getByText(/TCK-2628 · Assistant releases — http:\/\/127\.0\.0\.1:\d+\/issue\/TCK-2628/)
+      .first(),
+  ).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(feed().getByText('which first?').first()).toBeVisible();
 });

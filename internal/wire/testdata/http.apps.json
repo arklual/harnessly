@@ -1,0 +1,39 @@
+{
+  "http": "apps",
+  "response": {
+    "at": 1792814793153,
+    "staleDays": 5,
+    "apps": [
+      {
+        "id": "tracker",
+        "state": "ready",
+        "reason": null,
+        "host": "tracker.example.com",
+        "sections": [
+          {
+            "id": "epics",
+            "rows": [
+              {"key": "TCK-12", "id": "TCK-12", "title": "An epic on the person", "url": "https://tracker.example.com/issue/TCK-12", "state": "In Progress", "flag": null, "tone": "accent", "project": null, "person": "Ann", "target": null, "updatedAt": 1792800000000, "progress": {"done": 7, "total": 12}}
+            ]
+          },
+          {"id": "stale", "rows": []}
+        ]
+      },
+      {
+        "id": "gitlab",
+        "state": "ready",
+        "reason": null,
+        "host": "gitlab.example.com",
+        "sections": [
+          {
+            "id": "review",
+            "rows": [
+              {"key": "https://gitlab.example.com/team/api/-/merge_requests/502", "id": "!502", "title": "A merge request to review", "url": "https://gitlab.example.com/team/api/-/merge_requests/502", "state": null, "flag": "review", "tone": "accent", "project": "api", "person": "Bob", "target": "main", "updatedAt": 1792810000000, "progress": null}
+            ]
+          },
+          {"id": "stale", "rows": []}
+        ]
+      }
+    ]
+  }
+}

@@ -9,6 +9,7 @@ export const ROUTE = {
   site: 'site',
   stats: 'stats',
   efficiency: 'efficiency',
+  apps: 'apps',
 } as const;
 
 export type TRoute =
@@ -17,9 +18,10 @@ export type TRoute =
   | { kind: typeof ROUTE.designly }
   /** A design of the library opened: `/designly/:id`. */
   | { kind: typeof ROUTE.site; id: string }
-  /** The screens of «More»: `/stats`, `/efficiency`. */
+  /** The screens of «More»: `/stats`, `/efficiency`, `/apps`. */
   | { kind: typeof ROUTE.stats }
-  | { kind: typeof ROUTE.efficiency };
+  | { kind: typeof ROUTE.efficiency }
+  | { kind: typeof ROUTE.apps };
 
 export const HOME: TRoute = { kind: ROUTE.home };
 
@@ -28,6 +30,7 @@ const DESIGNLY_RE = /^\/designly\/?$/;
 const SITE_RE = /^\/designly\/([a-z0-9][a-z0-9-]{0,62})\/?$/;
 const STATS_RE = /^\/stats\/?$/;
 const EFFICIENCY_RE = /^\/efficiency\/?$/;
+const APPS_RE = /^\/apps\/?$/;
 
 /** The route of an address inside the app (`/c/tab-1`, `/`); anything unknown is the greeting. */
 export const parseRoute = (path: string): TRoute => {
@@ -35,6 +38,7 @@ export const parseRoute = (path: string): TRoute => {
   if (DESIGNLY_RE.test(pathname)) return { kind: ROUTE.designly };
   if (STATS_RE.test(pathname)) return { kind: ROUTE.stats };
   if (EFFICIENCY_RE.test(pathname)) return { kind: ROUTE.efficiency };
+  if (APPS_RE.test(pathname)) return { kind: ROUTE.apps };
   const site = SITE_RE.exec(pathname);
   if (site?.[1]) return { kind: ROUTE.site, id: site[1] };
   const match = CHAT_RE.exec(pathname);
@@ -59,6 +63,8 @@ export const routePath = (route: TRoute): string => {
       return '/stats';
     case ROUTE.efficiency:
       return '/efficiency';
+    case ROUTE.apps:
+      return '/apps';
     default:
       return '/';
   }

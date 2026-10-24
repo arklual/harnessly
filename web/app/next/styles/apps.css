@@ -1,0 +1,345 @@
+/* The Apps screen of «More» — the design's .hx-feedapp (lib/hx/flows.css): tasks and merge requests worth taking into
+   work, picked by their checks and taken into a new chat. */
+.hx-feedapp {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  animation: hx-feedapp-in 360ms var(--hx-ease-out) backwards;
+}
+@keyframes hx-feedapp-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.hx-feedapp__in {
+  width: min(760px, 100%);
+  margin: 0 auto;
+  padding: 40px 32px 140px;
+}
+.hx-feedapp__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hx-feedapp .hx-feedapp__menu {
+  display: none;
+}
+.hx-feedapp__title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: var(--hx-weight-semibold);
+  letter-spacing: -0.02em;
+}
+.hx-feedapp__tabs {
+  display: flex;
+  gap: 4px;
+  margin-top: 20px;
+}
+.hx-feedapp__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--hx-radius-full);
+  background: none;
+  color: var(--hx-fg-2);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition:
+    background 160ms ease,
+    color 160ms ease;
+}
+.hx-feedapp__tab:hover {
+  color: var(--hx-fg-1);
+}
+.hx-feedapp__tab[aria-selected='true'] {
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-1);
+  font-weight: var(--hx-weight-medium);
+}
+.hx-feedapp__lead {
+  margin: 14px 0 0 2px;
+  color: var(--hx-fg-3);
+  font-size: 13.5px;
+}
+.hx-feedapp__sec {
+  margin-top: 28px;
+}
+.hx-feedapp__sec-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 0 4px 8px;
+}
+.hx-feedapp__sec-title {
+  font-size: 13px;
+  font-weight: var(--hx-weight-semibold);
+}
+.hx-feedapp__sec-hint {
+  color: var(--hx-fg-3);
+  font-size: 12.5px;
+}
+.hx-feedapp__list {
+  display: grid;
+  gap: 2px;
+}
+.hx-feedapp__empty {
+  margin: 0;
+  padding: 8px 4px 0;
+  color: var(--hx-fg-3);
+  font-size: 13.5px;
+}
+.hx-feedapp__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 10px 8px 12px;
+  border-radius: 14px;
+  cursor: pointer;
+  animation: hx-gate-in 360ms var(--hx-ease-out) backwards;
+  animation-delay: calc(var(--j, 0) * 30ms);
+  transition: background 140ms ease;
+}
+.hx-feedapp__row:hover {
+  background: var(--hx-bg-hover);
+}
+.hx-feedapp__row[aria-checked='true'] {
+  background: var(--hx-accent-soft);
+}
+.hx-feedapp__check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--hx-border-strong);
+  border-radius: 5px;
+  color: #fff;
+  transition:
+    background 160ms ease,
+    border-color 160ms ease;
+}
+.hx-feedapp__check .hx-icon {
+  opacity: 0;
+  transform: scale(0.6);
+  transition:
+    opacity 160ms ease,
+    transform 220ms var(--hx-ease-out);
+}
+.hx-feedapp__row[aria-checked='true'] .hx-feedapp__check {
+  border-color: var(--hx-accent);
+  background: var(--hx-accent);
+}
+.hx-feedapp__row[aria-checked='true'] .hx-feedapp__check .hx-icon {
+  opacity: 1;
+  transform: none;
+}
+.hx-feedapp__txt {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  min-width: 0;
+}
+.hx-feedapp__name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.hx-feedapp__id {
+  flex: none;
+  color: var(--hx-fg-3);
+  font-family: var(--hx-font-mono);
+  font-size: 12px;
+}
+.hx-feedapp__t {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14.5px;
+  font-weight: var(--hx-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hx-feedapp__meta {
+  overflow: hidden;
+  color: var(--hx-fg-3);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hx-feedapp__tag {
+  flex: none;
+  padding: 3px 9px;
+  border-radius: var(--hx-radius-full);
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.hx-feedapp__tag[data-tone='accent'] {
+  background: var(--hx-accent-soft);
+  color: var(--hx-accent);
+}
+.hx-feedapp__tag[data-tone='warn'] {
+  background: var(--hx-warning-soft);
+  color: var(--hx-warning);
+}
+.hx-feedapp__go {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--hx-border-strong);
+  border-radius: var(--hx-radius-full);
+  background: var(--hx-bg-raised);
+  color: var(--hx-fg-1);
+  font: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 160ms ease,
+    background 160ms ease;
+}
+.hx-feedapp__row:hover .hx-feedapp__go,
+.hx-feedapp__go:focus-visible {
+  opacity: 1;
+}
+.hx-feedapp__go:hover {
+  background: var(--hx-bg-hover);
+}
+
+/* An app the machine cannot read: said in place of the list, with what to do about it. */
+.hx-feedapp__note {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-top: 28px;
+  padding: 20px 20px 18px;
+  border-radius: 14px;
+  background: var(--hx-bg-hover);
+  animation: hx-gate-in 360ms var(--hx-ease-out) backwards;
+}
+.hx-feedapp__note-icon {
+  color: var(--hx-fg-3);
+}
+.hx-feedapp__note-title {
+  font-size: 14.5px;
+  font-weight: var(--hx-weight-medium);
+}
+.hx-feedapp__note-text {
+  margin: 0 0 4px;
+  max-width: 560px;
+  color: var(--hx-fg-2);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.hx-feedapp__sk-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 28px;
+}
+.hx-feedapp__sk {
+  display: block;
+  height: 52px;
+  border-radius: 14px;
+}
+
+/* The bar over the list: what is picked, and the way into a new chat. */
+.hx-feedapp__bar {
+  position: sticky;
+  bottom: 24px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: fit-content;
+  margin: -76px auto 0;
+  padding: 8px 8px 8px 18px;
+  border: 1px solid var(--hx-border-strong);
+  border-radius: var(--hx-radius-full);
+  background: var(--hx-bg-raised);
+  box-shadow: var(--hx-shadow-overlay);
+  animation: hx-feedapp-bar-in 320ms var(--hx-ease-out) backwards;
+}
+.hx-feedapp__bar[data-state='closing'] {
+  pointer-events: none;
+  animation: hx-feedapp-bar-out 220ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+@keyframes hx-feedapp-bar-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+@keyframes hx-feedapp-bar-out {
+  to {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+.hx-feedapp__bar-txt {
+  font-size: 14px;
+  font-weight: var(--hx-weight-medium);
+  white-space: nowrap;
+}
+.hx-feedapp__bar-x {
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--hx-fg-2);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.hx-feedapp__bar-x:hover {
+  color: var(--hx-fg-1);
+}
+@media (hover: none) {
+  .hx-feedapp__go {
+    opacity: 1;
+  }
+}
+@media (max-width: 900px) {
+  .hx-feedapp .hx-feedapp__menu {
+    display: inline-grid;
+  }
+}
+@media (max-width: 760px) {
+  .hx-feedapp__in {
+    padding: 12px 16px 140px;
+  }
+  .hx-feedapp__title {
+    font-size: 22px;
+  }
+  .hx-feedapp__go span,
+  .hx-feedapp__tag {
+    display: none;
+  }
+  .hx-feedapp__go {
+    width: 34px;
+    justify-content: center;
+    padding: 0;
+  }
+  .hx-feedapp__bar {
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
+  .hx-feedapp__bar-x {
+    display: none;
+  }
+  .hx-feedapp__bar .hx-btn {
+    margin-left: auto;
+  }
+}

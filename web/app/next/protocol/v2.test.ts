@@ -109,6 +109,12 @@ describe('v2 closed lists', () => {
     RetryableRefuseCode: v2.RETRYABLE_REFUSE_CODES,
     DesignKind: v2.DESIGN_KINDS,
     FileKind: v2.FILE_KINDS,
+    AppID: v2.APP_IDS,
+    AppState: v2.APP_STATES,
+    AppReason: v2.APP_REASONS,
+    AppSectionID: v2.APP_SECTION_IDS,
+    AppFlag: v2.APP_FLAGS,
+    AppTone: v2.APP_TONES,
     DiskPartID: v2.DISK_PART_IDS,
     MachineProcKind: v2.MACHINE_PROC_KINDS,
     MachineStopReason: v2.MACHINE_STOP_REASONS,
@@ -273,6 +279,47 @@ describe('v2 machine tool pages', () => {
     expect(() =>
       parseMachineRefusal({ r: 'refused', code: 'forbidden', reason: 'because', message: 'No.' }),
     ).toThrow(ProtocolError);
+  });
+});
+
+describe('v2 apps page', () => {
+  const ready = Object.entries(fixtures).find(([p]) => name(p) === 'http.apps')![1] as {
+    response: { apps: Record<string, unknown>[] } & Record<string, unknown>;
+  };
+  const off = Object.entries(fixtures).find(([p]) => name(p) === 'http.appsOff')![1] as {
+    response: { apps: Record<string, unknown>[] } & Record<string, unknown>;
+  };
+  it('reads an app that is ready and one that says why it is not', () => {
+    expect(parsePage.apps(ready.response).apps.map((app) => app.state)).toEqual(['ready', 'ready']);
+    const apps = parsePage.apps(off.response).apps;
+    expect(apps.map((app) => app.reason)).toEqual(['no-token', 'unreachable']);
+    expect(apps[0]?.sections).toEqual([]);
+  });
+  it('refuses a reason that does not go with the state', () => {
+    const [tracker] = ready.response.apps;
+    expect(() => parsePage.apps({ ...ready.response, apps: [{ ...tracker, reason: 'no-token' }] })).toThrow(
+      ProtocolError,
+    );
+    const [away] = off.response.apps;
+    expect(() => parsePage.apps({ ...off.response, apps: [{ ...away, reason: null }] })).toThrow(
+      ProtocolError,
+    );
+    expect(() =>
+      parsePage.apps({ ...off.response, apps: [{ ...away, sections: ready.response.apps[0]?.sections }] }),
+    ).toThrow(ProtocolError);
+  });
+  it('refuses a link that is not a web link, a flag it does not know and a stale term below a day', () => {
+    const rows = (patch: Record<string, unknown>) => {
+      const [tracker] = ready.response.apps as { sections: { rows: Record<string, unknown>[] }[] }[];
+      const section = tracker!.sections[0]!;
+      return {
+        ...ready.response,
+        apps: [{ ...tracker, sections: [{ ...section, rows: [{ ...section.rows[0], ...patch }] }] }],
+      };
+    };
+    expect(() => parsePage.apps(rows({ url: 'javascript:alert(1)' }))).toThrow(ProtocolError);
+    expect(() => parsePage.apps(rows({ flag: 'merged' }))).toThrow(ProtocolError);
+    expect(() => parsePage.apps({ ...ready.response, staleDays: 0 })).toThrow(ProtocolError);
   });
 });
 
