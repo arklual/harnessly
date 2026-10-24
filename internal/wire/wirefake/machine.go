@@ -19,6 +19,7 @@ type Machine struct {
 	load    wire.MachineLoad
 	subs    map[int]func(wire.Event)
 	next    int
+	tool    *machineTool
 }
 
 var _ wire.MachineSource = (*Machine)(nil)
@@ -37,7 +38,7 @@ func NewMachine(id, version string, features []wire.Feature) (*Machine, error) {
 	m := snap.Machine.Machine
 	m.ID, m.Name, m.Host, m.Load = id, "Fake", "localhost", nil
 	m.Runtime = &wire.RuntimeInfo{Version: version, Proto: wire.Proto, Features: features}
-	return &Machine{machine: m, load: ev.(wire.MachineLoadEv).Load, subs: map[int]func(wire.Event){}}, nil
+	return &Machine{machine: m, load: ev.(wire.MachineLoadEv).Load, subs: map[int]func(wire.Event){}, tool: &machineTool{procs: fakeProcs()}}, nil
 }
 
 func (m *Machine) Snapshot(ctx context.Context, load bool) (wire.MachineSnapshot, error) {

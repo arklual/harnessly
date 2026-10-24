@@ -79,6 +79,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.designly(w, r, strings.TrimPrefix(p, "designly/"))
 	case p == "terminal":
 		s.terminalSocket(w, r)
+	case strings.HasPrefix(p, "machine/"):
+		s.machineTool(w, r, strings.TrimPrefix(p, "machine/"))
 	case strings.HasPrefix(p, "conversations/"):
 		s.page(w, r, strings.Split(strings.TrimPrefix(p, "conversations/"), "/"))
 	default:

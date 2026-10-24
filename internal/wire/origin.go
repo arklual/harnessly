@@ -15,6 +15,8 @@ func guarded(p string, r *http.Request) bool {
 	switch {
 	case p == "socket", p == "terminal", p == "voice", p == "designly/create", p == "designly/pin":
 		return true
+	case p == "machine/processes/stop":
+		return true
 	case strings.HasPrefix(p, "conversations/") && strings.HasSuffix(p, "/side-chat"):
 		return true
 	case strings.HasPrefix(p, "conversations/") && strings.HasSuffix(p, "/file"):

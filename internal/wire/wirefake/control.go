@@ -64,6 +64,7 @@ func (s *Service) control(m *Machine, action string, op wire.Op, ms int64, id st
 		if err != nil {
 			return err.Error()
 		}
+		m.tool.reset()
 		s.opt.Hub.Reset()
 	case "restart":
 		s.opt.Hub.Reset()

@@ -984,6 +984,7 @@ func TestCrossSiteRequestsAreRefused(t *testing.T) {
 		{"GET", "/api/v2/socket"}, {"GET", "/api/v2/terminal?conversation=" + conv}, {"POST", "/api/v2/voice"},
 		{"POST", "/api/v2/designly/create"}, {"POST", "/api/v2/designly/pin"}, {"POST", "/api/v2/conversations/" + conv + "/side-chat"},
 		{"POST", "/api/v2/conversations/" + conv + "/terminals"}, {"DELETE", "/api/v2/conversations/" + conv + "/terminals/abcdef"},
+		{"POST", "/api/v2/machine/processes/stop"},
 	}
 	foreign := []map[string]string{
 		{"Origin": "https://evil.example"},
@@ -1254,5 +1255,70 @@ func TestTasksPage(t *testing.T) {
 	}
 	if code := g.do("GET", "/api/v2/conversations/tab-nothere/tasks", nil, nil); code != http.StatusNotFound {
 		t.Fatalf("unknown conversation: %d", code)
+	}
+}
+
+// The Machine tool: the stats are in contract, a stop ends a process the person may stop and refuses a guarded one, one
+// that is gone and one whose pid is another process now, each with its status and reason.
+func TestMachineToolPages(t *testing.T) {
+	g := newRig(t, time.Hour)
+	if code := g.do("GET", "/api/v2/machine/stats", nil, nil); code != http.StatusNotFound {
+		t.Fatalf("a machine without the tool answers %d", code)
+	}
+	machine, err := wirefake.NewMachine("local", "9.9.9", wire.Features)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.srv.MachineTool = machine.Tool()
+
+	var stats wire.MachineStats
+	if code := g.do("GET", "/api/v2/machine/stats", nil, &stats); code != 200 || stats.Validate() != nil || len(stats.Cores) == 0 || len(stats.History) == 0 || len(stats.Procs) < 4 {
+		t.Fatalf("stats: %d %v %+v", code, stats.Validate(), stats)
+	}
+	if code := g.do("POST", "/api/v2/machine/stats", nil, nil); code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST stats: %d", code)
+	}
+	if code := g.do("GET", "/api/v2/machine/processes/stop", nil, nil); code != http.StatusMethodNotAllowed {
+		t.Fatalf("GET stop: %d", code)
+	}
+	if code := g.do("GET", "/api/v2/machine/nothing", nil, nil); code != http.StatusNotFound {
+		t.Fatalf("an unknown page: %d", code)
+	}
+	var stoppable, guarded wire.MachineProc
+	for _, p := range stats.Procs {
+		if p.Guard && guarded.PID == 0 {
+			guarded = p
+		}
+		if !p.Guard && stoppable.PID == 0 {
+			stoppable = p
+		}
+	}
+	stop := func(p wire.MachineProc, want int, reason wire.MachineStopReason) {
+		t.Helper()
+		if want == 200 {
+			var done wire.MachineStopped
+			if code := g.do("POST", "/api/v2/machine/processes/stop", wire.MachineStop{PID: p.PID, StartTime: p.StartTime}, &done); code != 200 || done.Validate() != nil {
+				t.Fatalf("stop %d: %d %+v", p.PID, code, done)
+			}
+			return
+		}
+		var ref wire.MachineRefusal
+		if code := g.do("POST", "/api/v2/machine/processes/stop", wire.MachineStop{PID: p.PID, StartTime: p.StartTime}, &ref); code != want || ref.Reason != reason || ref.Validate() != nil {
+			t.Fatalf("stop %d: %d %+v, want %d %s", p.PID, code, ref, want, reason)
+		}
+	}
+	stop(guarded, http.StatusForbidden, wire.StopProtected)
+	stop(wire.MachineProc{PID: stoppable.PID, StartTime: "1"}, http.StatusConflict, wire.StopChanged)
+	stop(stoppable, 200, "")
+	stop(stoppable, http.StatusNotFound, wire.StopGone)
+	var after wire.MachineStats
+	g.do("GET", "/api/v2/machine/stats", nil, &after)
+	if len(after.Procs) != len(stats.Procs)-1 {
+		t.Fatalf("a stopped process is no longer listed: %d of %d", len(after.Procs), len(stats.Procs))
+	}
+	for _, bad := range []any{[]byte(`{"pid":1,"startTime":"5"}`), []byte(`{"pid":4211}`), []byte(`{"pid":4211,"startTime":"5","x":1}`), []byte(`nope`)} {
+		if code := g.do("POST", "/api/v2/machine/processes/stop", bad, nil); code != http.StatusBadRequest {
+			t.Fatalf("bad body %s: %d", bad, code)
+		}
 	}
 }

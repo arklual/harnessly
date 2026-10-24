@@ -60,6 +60,9 @@ type Server struct {
 	Files FilesSource
 	// Designly is the machine's design library; nil: /api/v2/designly/* are 404s.
 	Designly DesignlySource
+	// MachineTool serves the Machine tool: GET /api/v2/machine/stats and POST .../machine/processes/stop; nil: both are
+	// 404s.
+	MachineTool MachineToolSource
 	// Me is the person of a runtime on its own; nil: /api/v2/me is a 404 (the cluster's gateway answers it itself).
 	Me       MeStore
 	Version  string
