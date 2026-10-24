@@ -311,6 +311,24 @@
   background: var(--hx-bg-raised);
   color: var(--hx-accent);
 }
+/* A picture: a large preview of its own, no chip and no name around it. */
+.hx-msg-user__files .hx-attach:has(> [data-pic='true']) {
+  height: auto;
+  padding: 0;
+  background: none;
+}
+.hx-msg-user__files .hx-attach:has(> [data-pic='true']) .hx-attach__name {
+  display: none;
+}
+.hx-msg-user__files .hx-attach__thumb[data-pic='true'] {
+  width: auto;
+  height: 160px;
+  max-width: 280px;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  border-radius: var(--hx-radius-md);
+  border: 1px solid var(--hx-border);
+}
 .hx-msg-user__files .hx-attach__name {
   min-width: 0;
   overflow: hidden;

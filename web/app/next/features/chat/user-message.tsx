@@ -41,6 +41,10 @@ const STEER_TAG: Partial<Record<TMessagePhase, string>> = {
   sent: 'next.message.steerRead',
 };
 
+/** Claude writes «[Image #3]» where a pasted picture was; the picture itself is shown above the bubble. */
+const IMAGE_TOKEN = /\[Image #\d+\]\s*/g;
+
+/** Pictures as large previews without a name (styles: the chip goes when the picture loads); files as a chip. */
 const Attachments = ({ items }: { items: AttachmentRef[] }) => (
   <div className="hx-msg-user__files">
     {items.map((item) => (
@@ -143,6 +147,7 @@ const UserMessage = ({ text, attachments, outgoing, offline, onRetry, onDelete }
     outgoing?.handed ?? false,
   );
   const tag = outgoing?.mode === 'steer' ? STEER_TAG[phase] : undefined;
+  const shown = text.replace(IMAGE_TOKEN, '').trim();
   return (
     <div className="hx-msg" data-kind="user">
       <div className="hx-msg-user" data-send={SEND_LOOK[phase]}>
@@ -153,7 +158,7 @@ const UserMessage = ({ text, attachments, outgoing, offline, onRetry, onDelete }
           </div>
         )}
         {attachments.length > 0 && <Attachments items={attachments} />}
-        {text && <div className="hx-bubble">{text}</div>}
+        {shown && <div className="hx-bubble">{shown}</div>}
         {outgoing && <OutgoingState message={outgoing} phase={phase} onRetry={onRetry} onDelete={onDelete} />}
       </div>
     </div>
