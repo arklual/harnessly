@@ -16,14 +16,40 @@
   color: var(--hx-fg-1);
   font-size: var(--hx-text-sm);
   white-space: nowrap;
+  overflow: hidden;
+  width: var(--hx-pill-w, auto);
   transform: translateX(-50%);
   animation: hx-net-in 320ms var(--hx-ease-out) backwards;
+  transition: width 320ms var(--hx-ease-out);
+}
+/* What the pill says: one state fades in over the last, the pill eases to its width (ui/use-pill-width). */
+.hx-net__in {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  animation: hx-net-swap 260ms var(--hx-ease-out) backwards;
+}
+@keyframes hx-net-swap {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+    transform: translateY(3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-net,
+  .hx-net__in {
+    animation-duration: 1ms;
+    transition-duration: 1ms;
+  }
 }
 .hx-net:has(.hx-net__now) {
   padding-right: 5px;
 }
 .hx-net__icon {
   color: var(--hx-warning);
+  transition: color 240ms ease;
 }
 .hx-net[data-state='retry'] .hx-net__icon {
   color: var(--hx-fg-3);

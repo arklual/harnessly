@@ -7,7 +7,7 @@ import '@/next/styles/ui.css';
 export const TOAST_MS = 4000;
 /** A notice with a way out («Повторить») stays longer: the person needs time to reach it. */
 export const TOAST_ACTION_MS = 8000;
-const TOAST_EXIT_MS = 220;
+const TOAST_EXIT_MS = 260;
 const VISIBLE = 3;
 
 export type TToastTone = 'info' | 'success' | 'warning' | 'error';
@@ -84,24 +84,29 @@ export const ToastHost = () => {
   return (
     <ol className="hx-toasts" aria-live="polite">
       {list.slice(-VISIBLE).map((item) => (
-        <li key={item.id} className="hx-toast" data-tone={item.tone} data-leaving={item.leaving || undefined}>
-          <Icon name={ICONS[item.tone]} size="sm" className="hx-toast__icon" />
-          <span className="hx-toast__text">
-            {item.text}
-            {item.description && <span className="hx-toast__desc">{item.description}</span>}
-          </span>
-          {item.action && (
-            <button
-              type="button"
-              className="hx-toast__action"
-              onClick={() => {
-                item.action?.onClick();
-                dismiss(item.id);
-              }}
-            >
-              {item.action.label}
-            </button>
-          )}
+        // The slot folds to nothing as its notice leaves, so the ones under it slide up instead of jumping.
+        <li key={item.id} className="hx-toast-slot" data-leaving={item.leaving || undefined}>
+          <div className="hx-toast-slot__clip">
+            <div className="hx-toast" data-tone={item.tone} data-leaving={item.leaving || undefined}>
+              <Icon name={ICONS[item.tone]} size="sm" className="hx-toast__icon" />
+              <span className="hx-toast__text">
+                {item.text}
+                {item.description && <span className="hx-toast__desc">{item.description}</span>}
+              </span>
+              {item.action && (
+                <button
+                  type="button"
+                  className="hx-toast__action"
+                  onClick={() => {
+                    item.action?.onClick();
+                    dismiss(item.id);
+                  }}
+                >
+                  {item.action.label}
+                </button>
+              )}
+            </div>
+          </div>
         </li>
       ))}
     </ol>
