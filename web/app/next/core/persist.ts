@@ -14,6 +14,7 @@ import {
   touchConversation,
 } from '@/next/stores/cache';
 import {
+  backgroundStore,
   entryStore,
   exportFeed,
   feedStore,
@@ -350,15 +351,17 @@ function importList(list: CachedList): void {
   convsCachedStore.set(machineId, true);
 }
 
-/** Hears which conversations' feeds changed (rows, turns or entries). */
+/** Hears which conversations' feeds changed (rows, turns, entries or background tasks). */
 function feedStoreChanges(fn: (conv: ConvId) => void): () => void {
   const of = (k: string) => k.slice(0, k.indexOf(' ')) as ConvId;
   const a = feedStore.subscribeAll((ks) => ks.forEach((k) => fn(k)));
+  const d = backgroundStore.subscribeAll((ks) => ks.forEach((k) => fn(k)));
   const b = turnStore.subscribeAll((ks) => new Set([...ks].map(of)).forEach(fn));
   const c = entryStore.subscribeAll((ks) => new Set([...ks].map(of)).forEach(fn));
   return () => {
     a();
     b();
     c();
+    d();
   };
 }

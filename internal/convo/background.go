@@ -14,17 +14,27 @@ import (
 const bgEvery = 3 * time.Second
 
 // watchBackground reads the agent's background tasks off the actor, now and then, and gives them back on it. The tasks
-// of an agent that is not running are gone with it.
+// of an agent that is not running are gone with it; the subagents that ended stay for a person to read. A chat nobody
+// has opened since the runtime started, whose agent is not running, is not read at all, and one that was is read once.
 func (c *conv) watchBackground(now time.Time) {
 	if c.d.Background == nil || c.deletedAt != 0 {
 		return
 	}
+	dead := false
 	switch c.rec.State.K {
 	case wire.StateStopped, wire.StateGone, wire.StateLaunchFailed:
-		c.bgApply(nil, now)
-		return
+		dead = true
 	case wire.StateStarting, wire.StateUnknown:
 		return
+	}
+	switch {
+	case dead && !c.bgOpened:
+		c.bgApply(nil, now)
+		return
+	case dead && c.bgDeadRead:
+		return
+	case !dead:
+		c.bgDeadRead = false
 	}
 	if c.bgReading || now.Sub(c.bgAt) < bgEvery {
 		return
@@ -37,7 +47,11 @@ func (c *conv) watchBackground(now time.Time) {
 	rec, bg := c.rec, c.d.Background
 	c.spawn(func() any { return bg.Tasks(rec, pane) }, func(r any) {
 		c.bgReading = false
+		c.bgDeadRead = dead
 		list, _ := r.([]wire.BackgroundTask)
+		if dead { // what ran with the agent is over; the subagents that ended stay
+			list = slices.DeleteFunc(list, func(t wire.BackgroundTask) bool { return t.Status == wire.BgStatusRunning })
+		}
 		c.bgApply(list, c.d.Clock.Now())
 	})
 }

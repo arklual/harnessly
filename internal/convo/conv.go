@@ -105,6 +105,9 @@ type conv struct {
 	bgStopped map[string]bool
 	bgReading bool
 	bgAt      time.Time
+	// bgOpened: a person asked for this chat's snapshot, so its ended subagents are worth reading even when its agent is
+	// not running; bgDeadRead: they were, once, since the agent stopped.
+	bgOpened, bgDeadRead bool
 
 	// metaReading is a read of the transcript's word on the effort and the goal off the actor, metaAt when the last
 	// began; launchUltracode: the tab was started on ultracode (a Legacy tab's launch), which the transcript never says.
@@ -952,6 +955,7 @@ func (c *conv) permissions() []wire.Permission {
 }
 
 func (c *conv) snapshot(now time.Time) wire.ConvSnapshot {
+	c.bgOpened = true
 	ts, es, before := c.fd.Snapshot(snapshotTurns)
 	return wire.ConvSnapshot{Turns: ts, Entries: es, BeforeTurnID: before, Queue: c.box.Queue(), Messages: c.box.Messages(now),
 		Questions: c.questions(), Permissions: c.permissions(), Background: c.background(), Now: c.nowVal}

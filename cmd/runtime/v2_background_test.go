@@ -97,3 +97,55 @@ func TestATranscriptsTasksBecomeWireTasks(t *testing.T) {
 		t.Error("a Codex conversation has no background tasks")
 	}
 }
+
+// A chat that is opened with its subagents running and finished lists both: the running ones, then the ones that
+// ended lately with how they ended; one that ended long ago is not listed.
+func TestTasksListTheSubagentsThatEndedLately(t *testing.T) {
+	dir := t.TempDir()
+	tr := filepath.Join(dir, "sess.jsonl")
+	use := func(id, desc, at string) string {
+		return `{"timestamp":"` + at + `","message":{"content":[{"type":"tool_use","id":"` + id + `","name":"Agent","input":{"description":"` + desc + `","run_in_background":true}}]}}` + "\n"
+	}
+	launched := func(id, agent, at string) string {
+		return `{"timestamp":"` + at + `","message":{"content":[{"type":"tool_result","tool_use_id":"` + id + `","content":[{"type":"text","text":"Async agent launched successfully.\nagentId: ` + agent + `"}]}]}}` + "\n"
+	}
+	notice := func(agent, status, at string) string {
+		return `{"type":"queue-operation","timestamp":"` + at + `","content":"<task-notification>\n<task-id>` + agent + `</task-id>\n<status>` + status + `</status>\n</task-notification>"}` + "\n"
+	}
+	lines := use("u1", "old one", "2026-10-22T07:00:00.000Z") + launched("u1", "a1", "2026-10-22T07:00:01.000Z") +
+		use("u2", "audit backend", "2026-10-22T10:00:00.000Z") + launched("u2", "a2", "2026-10-22T10:00:01.000Z") +
+		use("u3", "audit shell", "2026-10-22T10:00:02.000Z") + launched("u3", "a3", "2026-10-22T10:00:03.000Z") +
+		use("u4", "still going", "2026-10-22T10:00:04.000Z") + launched("u4", "a4", "2026-10-22T10:00:05.000Z") +
+		notice("a1", "completed", "2026-10-22T07:30:00.000Z") +
+		notice("a2", "completed", "2026-10-22T10:10:00.000Z") +
+		notice("a3", "killed", "2026-10-22T10:20:00.000Z")
+	if err := os.WriteFile(tr, []byte(lines), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 10, 22, 10, 30, 0, 0, time.UTC)
+	b := v2Background{reader: &background.Reader{TempDir: dir, UID: os.Getuid(), Now: func() float64 { return float64(now.UnixMilli()) }},
+		now: func() time.Time { return now }}
+	got := b.Tasks(wire.Conversation{ID: "tab-x", Provider: wire.ProviderClaude, TranscriptPath: tr}, "")
+	want := []struct {
+		id     string
+		status wire.BackgroundStatus
+	}{{"a4", wire.BgStatusRunning}, {"a3", wire.BgStatusStopped}, {"a2", wire.BgStatusDone}}
+	if len(got) != len(want) {
+		t.Fatalf("%+v", got)
+	}
+	for i, w := range want {
+		task := got[i]
+		if task.ID != w.id || task.Status != w.status || task.Kind != wire.BgSubagent {
+			t.Errorf("#%d: %+v", i, task)
+		}
+		if (w.status == wire.BgStatusRunning) != (task.EndedAt == nil) {
+			t.Errorf("#%d ended at %v with %s", i, task.EndedAt, task.Status)
+		}
+		if err := task.Validate(); err != nil {
+			t.Errorf("%s: %v", task.ID, err)
+		}
+	}
+	if got[2].Title != "audit backend" || *got[2].EndedAt != wire.Ms(time.Date(2026, 10, 22, 10, 10, 0, 0, time.UTC).UnixMilli()) {
+		t.Errorf("%+v", got[2])
+	}
+}
