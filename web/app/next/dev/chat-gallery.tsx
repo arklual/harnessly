@@ -811,7 +811,7 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
           onChange: () => {},
         }}
         attachments={scene.attachments ?? []}
-        onAttach={() => {}}
+        onFiles={() => {}}
         onRemoveAttachment={(id) =>
           setScene((current) => ({
             ...current,

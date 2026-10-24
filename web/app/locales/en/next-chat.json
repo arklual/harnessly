@@ -112,6 +112,8 @@
   "next.plus.photoLimit": "up to 10 MB",
   "next.plus.photosFiles": "Photos",
   "next.plus.tip": "Photo, file, project or design",
+  "next.upload.heic": "Could not prepare this photo. Pick it from Photos again or take it anew",
+  "next.upload.tooLarge": "The file is over {limit} MB and cannot be sent",
   "next.queue.actionFailed": "did not work, try again",
   "next.queue.attachmentsOnly": "Attachments",
   "next.queue.failGone": "Not sent · the agent is gone",

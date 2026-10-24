@@ -1397,3 +1397,13 @@
     filter: blur(2px);
   }
 }
+
+/* The system pickers of «+»: in the page (iOS reports a choice only for an input that is), out of sight and of the tab order. */
+.hx-plus__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}

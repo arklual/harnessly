@@ -23,7 +23,7 @@ const props = (over: Partial<IComposerProps> = {}): IComposerProps => ({
   onStop: () => Promise.resolve(),
   picker: null,
   attachments: [],
-  onAttach: vi.fn(),
+  onFiles: vi.fn(),
   onRemoveAttachment: vi.fn(),
   recording: null,
   onCancelRecording: vi.fn(),

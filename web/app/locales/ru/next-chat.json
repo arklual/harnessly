@@ -112,6 +112,8 @@
   "next.plus.photoLimit": "до 10 МБ",
   "next.plus.photosFiles": "Фото",
   "next.plus.tip": "Фото, файл, проект или дизайн",
+  "next.upload.heic": "Не удалось подготовить это фото. Выберите его в «Фото» ещё раз или снимите заново",
+  "next.upload.tooLarge": "Файл больше {limit} МБ, его нельзя отправить",
   "next.queue.actionFailed": "не получилось, попробуйте ещё раз",
   "next.queue.attachmentsOnly": "Вложения",
   "next.queue.failGone": "Не удалось отправить · агента нет",

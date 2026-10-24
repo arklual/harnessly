@@ -18,7 +18,7 @@ import { KEY_ACTION, keyAction } from '@/next/features/composer/keys';
 import LimitsChip from '@/next/features/limits/limits-chip';
 import type { LimitsView } from '@/next/features/limits/model';
 import ModelPicker, { type IModelPickerProps } from '@/next/features/composer/model-picker';
-import PlusMenu, { type TAttachKind } from '@/next/features/composer/plus-menu';
+import PlusMenu from '@/next/features/composer/plus-menu';
 import { usePromptHistory } from '@/next/features/composer/prompt-history';
 import type {
   ComposerAttachment,
@@ -72,9 +72,8 @@ export interface IComposerProps {
   /** The agent, model and depth pill with its popover; null where the machine has no agent to pick. */
   picker: IModelPickerProps | null;
   attachments: ComposerAttachment[];
-  onAttach: (kind: TAttachKind) => void;
-  /** Files dropped on the field or pasted into it; without it the field takes none. */
-  onFiles?: (files: File[]) => void;
+  /** Files picked with «+», dropped on the field or pasted into it. */
+  onFiles: (files: File[]) => void;
   onRemoveAttachment: (id: string) => void;
   /** Parts of the agent's answers picked to answer to: chips before the files, they go with the message. */
   quotes?: readonly IComposerQuote[];
@@ -262,7 +261,6 @@ const Composer = (props: IComposerProps) => {
   // Files dragged anywhere over the window go to the field (the design's dragDepth): enter and leave come in pairs
   // for every element crossed, so the depth says whether the drag is still over the page.
   useEffect(() => {
-    if (!onFiles) return;
     let depth = 0;
     const carries = (event: globalThis.DragEvent) => !!event.dataTransfer?.types.includes('Files');
     const enter = (event: globalThis.DragEvent) => {
@@ -298,7 +296,7 @@ const Composer = (props: IComposerProps) => {
   }, [onFiles]);
   const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
     const files = [...event.clipboardData.files];
-    if (!onFiles || files.length === 0) return;
+    if (files.length === 0) return;
     event.preventDefault();
     onFiles(files);
   };
@@ -427,7 +425,7 @@ const Composer = (props: IComposerProps) => {
           <div className="hx-composer__bar">
             <PlusMenu
               contexts={props.contexts ?? []}
-              onAttach={props.onAttach}
+              onFiles={props.onFiles}
               onContext={(id) => props.onContext?.(id)}
               onPrompts={history.show}
             />
