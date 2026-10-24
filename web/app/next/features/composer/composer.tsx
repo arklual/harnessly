@@ -33,8 +33,8 @@ import { toast } from '@/next/ui/toast';
 import { useMedia } from '@/next/ui/use-media';
 import usePending, { isBusy, PENDING } from '@/next/ui/use-pending';
 import { t } from '@/next/i18n';
-import { elapsed } from '@/next/i18n/format';
 import { usePresence } from '@/next/ui/presence';
+import { DictationMirror, RecordingTime, RecordingWave } from '@/next/features/composer/recording';
 import '@/next/styles/ui.css';
 import '@/next/styles/composer.css';
 
@@ -105,81 +105,23 @@ export interface IComposerProps {
   quiet?: boolean;
 }
 
-export const RecordingTime = ({ startedAt }: { startedAt: number }) => {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  return <span className="hx-recbar__time">{elapsed(now - startedAt)}</span>;
-};
-
 /** The recording bar's exit, as long as hx-recbar-out in composer.css. */
 const REC_EXIT_MS = 180;
-/** Bars drawn before the width is measured. */
-const WAVE_BARS = 24;
-/** The wave's bar: 3 px and a 2 px gap (composer.css). */
-const WAVE_STEP = 5;
-/** How often the wave moves one bar: the bars scroll left at this pace, the newest at the right. */
-const WAVE_TICK_MS = 55;
-const WAVE_MIN = 0.14;
 
-// The loudness of the voice as bars: each frame reads the meter, the loudest of a tick becomes the next bar and the
-// older ones move left. Without a meter (the browser has no audio graph) the bars play the design's idle motion.
-export const RecordingWave = ({ level, listening }: { level: (() => number) | null; listening: boolean }) => {
-  const rootRef = useRef<HTMLSpanElement>(null);
-  const [count, setCount] = useState(WAVE_BARS);
-  useLayoutEffect(() => {
-    const root = rootRef.current;
-    if (!root) return;
-    const measure = () => setCount(Math.max(8, Math.floor((root.clientWidth + 2) / WAVE_STEP)));
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(root);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    const root = rootRef.current;
-    if (!root || !level || !listening) return;
-    const bars = [...root.children] as HTMLElement[];
-    const heights = bars.map(() => WAVE_MIN);
-    let peak = 0;
-    let at = performance.now();
-    let frame = requestAnimationFrame(function tick(now) {
-      peak = Math.max(peak, level());
-      if (now - at >= WAVE_TICK_MS) {
-        at = now;
-        heights.shift();
-        heights.push(Math.max(WAVE_MIN, Math.min(1, peak)));
-        peak = 0;
-        bars.forEach((bar, index) => bar.style.setProperty('--a', heights[index].toFixed(2)));
-      }
-      frame = requestAnimationFrame(tick);
-    });
-    return () => {
-      cancelAnimationFrame(frame);
-      bars.forEach((bar) => bar.style.setProperty('--a', String(WAVE_MIN)));
-    };
-  }, [level, listening, count]);
-
-  return (
-    <span ref={rootRef} className="hx-wave" data-live={level ? 'true' : undefined} aria-hidden="true">
-      {Array.from({ length: count }, (_, index) => (
-        <i key={index} />
-      ))}
-    </span>
-  );
-};
+export { RecordingTime, RecordingWave };
 
 const Composer = (props: IComposerProps) => {
   const { value, onChange, onSubmit, mode, picker, attachments, recording, maxText } = props;
   const rootRef = useRef<HTMLDivElement>(null);
   const fieldRef = useRef<HTMLTextAreaElement | null>(null);
+  const mirrorRef = useRef<HTMLDivElement | null>(null);
   const touch = useMedia('(pointer: coarse)');
   const stop = usePending<'stop'>();
   // The recording bar leaves with an animation and keeps what it showed meanwhile.
   const { value: bar, state: barState } = usePresence(recording, REC_EXIT_MS);
+  // The controls come back with a soft entrance once a recording has ended; on the page's first draw they just stand.
+  const [recorded, setRecorded] = useState(false);
+  if (bar && !recorded) setRecorded(true);
   // «Stop and send»: the text is still being recognized; it goes when the recording is over and the field has it.
   const [sendAfter, setSendAfter] = useState(false);
   const [dropping, setDropping] = useState(false);
@@ -193,6 +135,28 @@ const Composer = (props: IComposerProps) => {
     field.style.height = 'auto';
     field.style.height = `${field.scrollHeight}px`;
   }, [value]);
+
+  // While it listens the layer over the field shows the same text: the newest words are in view, the layer scrolls with
+  // the field and wraps where the field's scrollbar leaves room.
+  const listening = bar !== null;
+  useLayoutEffect(() => {
+    const input = fieldRef.current;
+    const layer = mirrorRef.current;
+    if (!listening || !input || !layer) return;
+    input.scrollTop = input.scrollHeight;
+    layer.style.setProperty('--hx-sb', `${input.offsetWidth - input.clientWidth}px`);
+    layer.scrollTop = input.scrollTop;
+  }, [listening, value]);
+  useEffect(() => {
+    const input = fieldRef.current;
+    const layer = mirrorRef.current;
+    if (!listening || !input || !layer) return;
+    const follow = () => {
+      layer.scrollTop = input.scrollTop;
+    };
+    input.addEventListener('scroll', follow);
+    return () => input.removeEventListener('scroll', follow);
+  }, [listening]);
 
   const { phase: stopPhase, retry: retryStop, reset: resetStop } = stop;
   useEffect(() => {
@@ -312,7 +276,7 @@ const Composer = (props: IComposerProps) => {
     <div
       ref={rootRef}
       className="hx-composer"
-      data-rec={recording ? 'true' : undefined}
+      data-rec={bar ? 'true' : undefined}
       data-mode={dropping ? 'drop' : undefined}
       data-quiet={props.quiet || undefined}
     >
@@ -373,25 +337,28 @@ const Composer = (props: IComposerProps) => {
               </button>
             </span>
           ))}
-          <textarea
-            ref={fieldRef}
-            className="hx-composer__input"
-            rows={1}
-            disabled={props.quiet}
-            value={value}
-            placeholder={t(PLACEHOLDER_KEYS[mode])}
-            aria-label={t('next.composer.label')}
-            aria-invalid={tooLong || undefined}
-            onChange={(event) => {
-              onChange(event.target.value);
-              history.onInput(event.target.value);
-            }}
-            onKeyDown={onKeyDown}
-            onBlur={(event) => {
-              if (!rootRef.current?.contains(event.relatedTarget)) history.close();
-            }}
-            onPaste={onPaste}
-          />
+          <div className="hx-composer__field">
+            <textarea
+              ref={fieldRef}
+              className="hx-composer__input"
+              rows={1}
+              disabled={props.quiet}
+              value={value}
+              placeholder={bar ? t('next.voice.listening') : t(PLACEHOLDER_KEYS[mode])}
+              aria-label={t('next.composer.label')}
+              aria-invalid={tooLong || undefined}
+              onChange={(event) => {
+                onChange(event.target.value);
+                history.onInput(event.target.value);
+              }}
+              onKeyDown={onKeyDown}
+              onBlur={(event) => {
+                if (!rootRef.current?.contains(event.relatedTarget)) history.close();
+              }}
+              onPaste={onPaste}
+            />
+            {bar && <DictationMirror text={value} ref={mirrorRef} />}
+          </div>
         </div>
         {tooLong && (
           <div className="hx-composer__limit" role="alert">
@@ -441,7 +408,7 @@ const Composer = (props: IComposerProps) => {
             />
           </div>
         ) : (
-          <div className="hx-composer__bar">
+          <div className="hx-composer__bar" data-back={recorded || undefined}>
             <PlusMenu
               contexts={props.contexts ?? []}
               onFiles={props.onFiles}

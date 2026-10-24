@@ -3,7 +3,7 @@
 // with its islands) are drawn here with Legacy's contents (`usePaneContents`), over the Legacy tab the conversation
 // runs in; what the agent asks its pane to show (`ticksly open`, auto-open) arrives through Legacy's pane intents. When
 // Legacy goes, these tools are written for the new interface and this folder goes with it.
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import useTimeline from '@/hooks/use-timeline';
 import useTimelineSnapshotStore from '@/hooks/use-timeline-snapshot-store';
 import usePaneIntents from '@/hooks/use-pane-intents';
@@ -23,6 +23,8 @@ import {
 import { PANE_INTENTS_EVENT } from '@/lib/hl-pane-intents';
 import type { ITab } from '@/types/terminal';
 import { loadLegacyTab } from '@/next/commands/pages';
+import ArtifactsView from '@/next/features/artifacts/artifacts-view';
+import { artifactItemOf, artifactRequestOf } from '@/next/legacy/artifacts';
 import { useLinkRestored } from '@/next/stores/connection';
 import type { Conversation, LegacyTab } from '@/next/protocol/v2';
 
@@ -235,6 +237,11 @@ export const useLegacyPane = (conv: Conversation | null, options: ILegacyPaneOpt
       forward(`${PREFIX}${activeId}`);
   }, [key, all, activeId]);
 
+  const artifacts = useMemo(() => contents.data.links.map(artifactItemOf), [contents.data.links]);
+  const { complete, failed, reload, loaded, jsonlPath } = contents.data;
+  // A conversation whose agent has written nothing yet has no transcript to read: its links are the timeline's.
+  const noTranscript = loaded && jsonlPath === null && !tab?.agentState?.jsonlPath;
+
   const shown = tab ? all.filter((x) => x.kind !== 'tools' && !GONE.has(x.kind) && !HANDED.has(x.kind)) : [];
   const find = (id: string) => shown.find((x) => idOf(x) === id);
   return {
@@ -275,6 +282,24 @@ export const useLegacyPane = (conv: Conversation | null, options: ILegacyPaneOpt
     },
     render: (id) => {
       const x = find(id);
+      // The list of links is the new interface's own; a document, a board or a task opened from it is Legacy's tab.
+      if (x?.kind === 'artifacts' && !x.target && conv)
+        return (
+          <ArtifactsView
+            machine={conv.machineId}
+            convKey={conv.id}
+            items={artifacts}
+            complete={complete || noTranscript}
+            failed={failed}
+            onReload={reload}
+            onOpen={(item, title, event) => {
+              const request = artifactRequestOf(item, title, event);
+              if (!request) return;
+              event.preventDefault();
+              contents.open(request.kind, request.target, request.title ?? null);
+            }}
+          />
+        );
       return (
         x && (
           <div className={`hx-legacy tw-rpane-panel tw-rpane-panel-${x.kind}`} data-kind={x.kind}>
