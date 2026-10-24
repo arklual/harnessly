@@ -15,6 +15,8 @@ export const MESSAGE_PHASE = {
   stuck: 'stuck',
   waitingNet: 'waiting-net',
   queued: 'queued',
+  /** Typed into a working agent: in its queue, read at its next step. */
+  handed: 'handed',
   sent: 'sent',
   failed: 'failed',
   cancelled: 'cancelled',
@@ -26,18 +28,23 @@ export type TMessagePhase = (typeof MESSAGE_PHASE)[keyof typeof MESSAGE_PHASE];
 const isGoingOut = (state: LocalMessageState): boolean =>
   state.k === 'uploading' || state.k === 'submitting' || state.k === 'typing' || state.k === 'in-input';
 
-/** What to show for a message in `state` since `since`, at `now`. */
+/**
+ * What to show for a message in `state` since `since`, at `now`. `handed`: the message is in the working agent's queue
+ * — it waits for the agent's step, which may take minutes, so it is neither slow nor stuck.
+ */
 export const messagePhase = (
   state: LocalMessageState,
   since: Ms,
   now: Ms,
   offline: boolean,
+  handed = false,
 ): TMessagePhase => {
   if (state.k === 'draft') return MESSAGE_PHASE.draft;
   if (state.k === 'queued') return MESSAGE_PHASE.queued;
   if (state.k === 'failed') return MESSAGE_PHASE.failed;
   if (state.k === 'cancelled') return MESSAGE_PHASE.cancelled;
   if (!isGoingOut(state)) return MESSAGE_PHASE.sent;
+  if (handed && state.k === 'in-input') return MESSAGE_PHASE.handed;
   // Before the runtime has it, a lost network is the reason; once it types, the machine is.
   if (offline && (state.k === 'submitting' || state.k === 'uploading')) return MESSAGE_PHASE.waitingNet;
   const waited = now - since;
@@ -52,21 +59,27 @@ export const nextPhaseIn = (
   since: Ms,
   now: Ms,
   offline: boolean,
+  handed = false,
 ): number | null => {
-  const phase = messagePhase(state, since, now, offline);
+  const phase = messagePhase(state, since, now, offline, handed);
   if (phase === MESSAGE_PHASE.sending) return since + SEND_SLOW_MS - now;
   if (phase === MESSAGE_PHASE.slow) return since + SEND_STUCK_MS - now;
   return null;
 };
 
 /** The phase, re-read exactly when a threshold passes: one timer per waiting message, none for the rest. */
-export const useMessagePhase = (state: LocalMessageState, since: Ms, offline: boolean): TMessagePhase => {
+export const useMessagePhase = (
+  state: LocalMessageState,
+  since: Ms,
+  offline: boolean,
+  handed = false,
+): TMessagePhase => {
   const [now, setNow] = useState(() => Date.now());
-  const wait = nextPhaseIn(state, since, now, offline);
+  const wait = nextPhaseIn(state, since, now, offline, handed);
   useEffect(() => {
     if (wait === null) return;
     const timer = setTimeout(() => setNow(Date.now()), Math.max(0, wait));
     return () => clearTimeout(timer);
   }, [wait]);
-  return messagePhase(state, since, now, offline);
+  return messagePhase(state, since, now, offline, handed);
 };

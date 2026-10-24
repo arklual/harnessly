@@ -34,7 +34,7 @@
   "next.composer.dropHere": "Release to attach",
   "next.composer.placeholderStopped": "The agent is stopped — a message resumes the chat where it left off",
   "next.composer.placeholderAnswer": "Your own answer to the question…",
-  "next.composer.placeholderWorking": "Add more — ↵ into the queue, ⌃↵ straight to the agent",
+  "next.composer.placeholderWorking": "Add more — ↵ into the queue, ⌃↵ straight into the turn",
   "next.composer.queue": "Into the queue",
   "next.composer.removeAttachment": "Remove {name}",
   "next.imageView.close": "Close",
@@ -96,7 +96,7 @@
   "next.message.notConfirmed": "Not confirmed",
   "next.message.retry": "Retry",
   "next.message.slow": "Takes longer than usual…",
-  "next.message.steer": "Straight to the agent, during its turn",
+  "next.message.steer": "Sending straight into the turn",
   "next.message.waitingNet": "Goes out when the connection is back",
   "next.now.machineSilent": "{machine} is not responding",
   "next.now.starting": "Gathering context",
@@ -121,7 +121,7 @@
   "next.queue.label": "Message queue",
   "next.queue.limit": "waits for the limit",
   "next.queue.now": "Now",
-  "next.queue.nowTip": "Send to the agent now",
+  "next.queue.nowTip": "Straight into the turn — the agent reads it after its current step",
   "next.queue.paused": "paused",
   "next.queue.remove": "Remove from the queue",
   "next.queue.resume": "Continue sending",
@@ -238,5 +238,10 @@
   "next.prompts.quick": "Quick",
   "next.prompts.recent": "Recent",
   "next.prompts.save": "Save as quick",
-  "next.prompts.saved": "Quick prompt /{name} saved"
+  "next.prompts.saved": "Quick prompt /{name} saved",
+  "next.composer.sendNow": "Now",
+  "next.composer.sendNowTip": "Straight into the turn — the agent reads it after its current step",
+  "next.message.handed": "The agent reads it after the current step",
+  "next.message.steerRead": "Read by the agent mid-turn",
+  "next.queue.afterTurn": "goes when the agent finishes"
 }

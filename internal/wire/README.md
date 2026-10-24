@@ -62,6 +62,11 @@ Where the spec was silent or two readings were possible, the simpler one:
     the runtime. Terms: `wire.WaitSlowMs` 3 s, typing 12 s, confirm 15 s, answer 10 s, launch 150 s
     (slow at 15 s), queued TTL 15 min as before.
 16. **`in-input → failed{unconfirmed}` after 15 s**, not the 30 s of §4.3, to fit «ошибка за 10–15 с».
+    TCK-3156: the exception is a message typed into a working agent (mode `steer`): Claude holds it in its own queue
+    until the agent's next step (a Bash call or a long answer: minutes), and its prompt-submit hook fires at the Enter,
+    not when the agent reads it. It stays `in-input` until its transcript entry arrives (`accepted` → `in-turn`), with
+    `deadlineAt` 30 min away (`outbox.SteerDeadline`); the page says «agent reads it after the current step», not
+    «not confirmed». Steers go to the agent in the order they were sent, ahead of `now` and queued messages.
 17. **Every command ends.** `limits` gives `slowMs` (3 s), `cmdBudgetMs` (10 s: the runtime answers every command
     within it, `refused{timeout}` at worst) and `cmdTimeoutMs` (12 s: the page gives up and offers retry or
     cancel). On the page a command ends in `CmdOutcome` = the result, or `failed{timeout|network|http}`; a retry

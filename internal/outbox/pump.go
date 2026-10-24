@@ -116,7 +116,7 @@ func (b *Box) Pump(a Agent, size int64, now time.Time) (*Job, Change) {
 	b.items = b.items[1:]
 	b.rev++
 	b.flight, b.typing = head.Message.ClientID, true
-	head.TypedOffset, head.TypedAt, head.Submitted = size, ms(now), false
+	head.TypedOffset, head.TypedAt, head.Submitted, head.Steered = size, ms(now), false, p.steer
 	deadline := wire.TypingDeadline + int64(len(head.Images))*1500
 	b.set(&ch, head, wire.MessageState{K: wire.MsgTyping, Wait: &wire.Wait{SlowAt: ms(now) + wire.WaitSlowMs, DeadlineAt: ms(now) + deadline}}, now)
 	ch.add(wire.QueueChangedEv{Queue: b.Queue()})
@@ -200,6 +200,14 @@ func (b *Box) Typed(clientID string, res typist.Result, now time.Time) Change {
 			r.TypedAt = ms(now)
 		}
 		r.RecheckAt = ms(now) + recheckEvery.Milliseconds()
+		if r.Steered && !r.Submitted {
+			// In Claude's queue, not read: the text left the box, so nothing is looked for in it again, and the line is
+			// free for the next message — the entry that says it was read comes whenever the agent's step ends.
+			r.Rechecks = maxRechecks
+			b.flight = ""
+			b.set(&ch, r, wire.MessageState{K: wire.MsgInInput, Wait: wait(r.TypedAt, SteerDeadline)}, now)
+			return ch
+		}
 		if r.Submitted {
 			b.accept(&ch, r, nil, now)
 			return ch
@@ -260,12 +268,14 @@ func errText(err error) string {
 }
 
 // PromptSubmitted is the agent's prompt-submit hook: the message in input is accepted (its entry not read yet). turn
-// is the running turn, if any: a steered message joins it.
+// is the running turn, if any: a steered message joins it. A steered message is not: the hook fires when the Enter
+// reaches Claude's queue, and the agent reads the message only at its next step.
 func (b *Box) PromptSubmitted(turn *string, now time.Time) Change {
 	var ch Change
 	r := b.recs[b.flight]
 	switch {
 	case r == nil:
+	case r.Steered:
 	case b.typing:
 		r.Submitted = true
 	case r.Message.State.K == wire.MsgInInput:
@@ -283,6 +293,7 @@ func (b *Box) UserEntry(entryID string, offset int64, turn *string, now time.Tim
 	for _, r := range b.sorted() {
 		st := r.Message.State
 		ours := r.Message.ClientID == b.flight && (st.K == wire.MsgInInput || st.K == wire.MsgTyping) ||
+			st.K == wire.MsgInInput && r.Steered || // Claude reads its queue in order: the oldest steered message first
 			st.K == wire.MsgAccepted && st.EntryID == nil
 		if !ours || offset < r.TypedOffset {
 			continue
@@ -403,6 +414,14 @@ func (b *Box) Restarted(find Find, inBox func(text string) bool, now time.Time) 
 				b.accept(&ch, r, &id, now)
 				continue
 			}
+		}
+		if r.Steered && st.K == wire.MsgInInput {
+			// Typed into the running turn and not read yet: it may well sit in Claude's queue still, and typing it
+			// again would hand the agent two copies. It waits for its entry a short while, then the person decides
+			// (the retry looks in the transcript first).
+			r.TypedAt = ms(now)
+			b.set(&ch, r, wire.MessageState{K: wire.MsgInInput, Wait: wait(r.TypedAt, wire.ConfirmDeadline*time.Millisecond)}, now)
+			continue
 		}
 		if inBox != nil && inBox(r.Message.Text) && b.flight == "" {
 			b.flight, r.EnterOnly = r.Message.ClientID, true

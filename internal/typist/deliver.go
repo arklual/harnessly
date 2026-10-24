@@ -21,6 +21,9 @@ type Message struct {
 	// HandOver: the running tool is one Claude can hand to the background (Bash, an MCP call), so a steered message
 	// goes in now by Claude's chord instead of waiting for the tool to end.
 	HandOver bool
+	// HandOverOK, when set, is asked right before the chord: the tool may have ended while the text was typed, and then
+	// the chord would cut the model's answer short instead of handing a call over. Nil: go ahead.
+	HandOverOK func() bool
 	// EnterOnly: a restart found the text in the box; only its Enter is pressed, and a box without it types nothing.
 	EnterOnly bool
 }
@@ -149,7 +152,7 @@ func Type(m Message, provider wire.Provider, p Pane, c Clock) Result {
 		return res
 	}
 	res.Outcome, res.Err = typeRest(m, provider, p, c, plan.Landed, plan.OwnText, &res.Typed)
-	if res.Outcome == Sent && m.Steer && m.HandOver && provider != wire.ProviderCodex {
+	if res.Outcome == Sent && m.Steer && m.HandOver && provider != wire.ProviderCodex && (m.HandOverOK == nil || m.HandOverOK()) {
 		res.HandedOver = handOver(p, c)
 	}
 	return res

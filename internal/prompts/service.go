@@ -315,6 +315,9 @@ func (s *Service) tabMissing(tabID string) {
 // continue while the queue holds messages; the keeper's watchdog restarts any chain that stopped.
 func (s *Service) deliverHead(tabID string) {
 	s.expire(tabID)
+	// TCK-3156: what the agent's transcript already holds (steered, sent now, typed into its own box) leaves the queue
+	// before anything is typed — on every look, so a working agent's queue is cleaned by the keeper's watchdog too.
+	s.dropRecorded(tabID)
 	if !s.queue.Waiting(tabID) {
 		return
 	}
@@ -488,6 +491,11 @@ func (s *Service) Pump(tabID string, ready bool, d DeliveryDriver) PumpOutcome {
 			unlock := s.holdTab(tabID)
 			res := Deliver(item, d, s.reg, false, tabID)
 			unlock()
+			// A try that broke after the text went in (Enter lost, tmux gone) may still have reached the agent: it is
+			// not put back to be typed a second time.
+			if res == OutcomeFailed && s.isRecorded(tabID, item) {
+				res = OutcomeSent
+			}
 			if res != OutcomeSent {
 				s.queue.Restore(tabID, item)
 			}
@@ -521,9 +529,18 @@ func (s *Service) TakeNewPrompt(tabID, id string, now bool) string {
 	return DeliveryQueued
 }
 
+// Steer outcomes: sent is typed into the running turn now (the agent reads it at its next step); delivered, the agent
+// held it already and nothing was typed.
+const (
+	SteerSent      = "sent"
+	SteerDelivered = "delivered"
+)
+
 // SteerResult is how a steer ended.
 type SteerResult struct {
-	OK      bool
+	OK bool
+	// Outcome is SteerSent or SteerDelivered when OK.
+	Outcome string
 	Status  int
 	Message string
 	// Code names the refusal for programs (CodeNotQueued), the message being for people.
@@ -545,16 +562,25 @@ func (s *Service) Steer(tabID, id string) SteerResult {
 			res = SteerResult{Status: 409, Message: msgNotQueued.String(), Code: CodeNotQueued}
 			return
 		}
+		// TCK-3156: the agent holds it already (a repeated press, or it was typed into its own box): a second copy is not typed.
+		if s.isRecorded(tabID, item) {
+			s.info("steered prompt already with the agent", "tabId", tabID, "promptId", item.ID)
+			res = SteerResult{OK: true, Outcome: SteerDelivered}
+			return
+		}
 		steeredAt := s.clock.Now()
 		unlock := hold(tab.Session)
 		defer unlock()
 		out := Deliver(item, s.deliveryDriver(tab), s.reg, true, tabID)
+		if out == OutcomeFailed && s.isRecorded(tabID, item) {
+			out = OutcomeSent
+		}
 		if out == OutcomeSent {
 			s.info("steered prompt sent", "tabId", tabID, "enterMs", s.clock.Now().Sub(steeredAt).Milliseconds())
 			if tab.Provider != ProviderCodex {
 				s.handOverSteered(tabID, tab.Session, item.Text, steeredAt)
 			}
-			res = SteerResult{OK: true}
+			res = SteerResult{OK: true, Outcome: SteerSent}
 			return
 		}
 		s.queue.Restore(tabID, item)

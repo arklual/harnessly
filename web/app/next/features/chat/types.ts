@@ -154,6 +154,11 @@ export interface Message {
   /** When the message entered its current state, by the page's clock: the «takes longer» timer counts from it. */
   stateSince: Ms;
   state: LocalMessageState;
+  /**
+   * Typed into a working agent: it sits in the agent's own queue and is read at the agent's next step, not before.
+   * Only the transcript says it was read, so until then the message does not claim it was.
+   */
+  handed?: boolean;
 }
 
 export type PauseReason = 'interrupted' | 'user' | 'launch-failed' | 'agent-gone';

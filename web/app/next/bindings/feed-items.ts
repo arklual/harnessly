@@ -54,7 +54,13 @@ const isOutgoing = (
   !(m.state.k === 'accepted' && m.state.entryId !== null && prompted.has(m.state.entryId)) &&
   !waitsInQueue(m, agent);
 
-const messageOf = (m: MessageView): Message => ({
+/**
+ * A steer the runtime typed into the agent and the agent has not read: it is in the agent's own queue until the end of
+ * its step, which may take minutes. The runtime confirms the read with the transcript entry (accepted), not before.
+ */
+export const isHanded = (m: MessageView): boolean => m.mode === 'steer' && m.state.k === 'in-input';
+
+const messageOf = (m: MessageView, handed: boolean): Message => ({
   clientId: m.clientId,
   text: m.text,
   attachments: m.attachments,
@@ -62,12 +68,13 @@ const messageOf = (m: MessageView): Message => ({
   createdAt: m.createdAt,
   stateSince: toPageTime(m.machineId, m.createdAt),
   state: m.state,
+  handed,
 });
 
 export class ItemsBuilder {
   private turns = new Map<string, ICachedTurn>();
   private gateEntries = new Map<string, Entry>();
-  private outgoing = new Map<string, { source: MessageView; item: OutgoingItem }>();
+  private outgoing = new Map<string, { source: MessageView; handed: boolean; item: OutgoingItem }>();
   private last: FeedItem[] | null = null;
   private stale = true;
 
@@ -117,11 +124,12 @@ export class ItemsBuilder {
       const m = messagesStore.get(id);
       if (!m || !isOutgoing(m, agent, prompted)) continue;
       kept.add(id);
+      const handed = isHanded(m);
       const have = this.outgoing.get(id);
-      if (have && have.source === m) items.push(have.item);
+      if (have && have.source === m && have.handed === handed) items.push(have.item);
       else {
-        const item: OutgoingItem = { kind: 'outgoing', key: id, message: messageOf(m) };
-        this.outgoing.set(id, { source: m, item });
+        const item: OutgoingItem = { kind: 'outgoing', key: id, message: messageOf(m, handed) };
+        this.outgoing.set(id, { source: m, handed, item });
         items.push(item);
       }
     }

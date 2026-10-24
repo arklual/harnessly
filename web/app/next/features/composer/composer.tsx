@@ -25,9 +25,10 @@ import type {
   Recording,
 } from '@/next/features/composer/types';
 import useKeyboardInset from '@/next/features/composer/use-keyboard-inset';
-import { RoundButton } from '@/next/ui/button';
+import { Button, RoundButton } from '@/next/ui/button';
 import Icon from '@/next/ui/icon';
 import { toast } from '@/next/ui/toast';
+import Tooltip from '@/next/ui/tooltip';
 import { useMedia } from '@/next/ui/use-media';
 import usePending, { isBusy, PENDING } from '@/next/ui/use-pending';
 import { t } from '@/next/i18n';
@@ -56,7 +57,10 @@ export interface IComposerQuote {
 export interface IComposerProps {
   value: string;
   onChange: (value: string) => void;
-  /** Enter: send, or into the queue while the agent works; Ctrl+Enter: right now, into its turn. */
+  /**
+   * Enter: send, or into the queue while the agent works (it goes when the agent finishes its turn); Ctrl+Enter or the
+   * «Now» button: into the working agent's turn (it reads the message after its current step).
+   */
   onSubmit: (mode: TSendMode) => void;
   mode: ComposerMode;
   /** Stops the agent; the button waits for the runtime's answer. */
@@ -433,6 +437,20 @@ const Composer = (props: IComposerProps) => {
                 busy={isBusy(stop.phase)}
                 onClick={() => stop.run('stop', props.onStop)}
               />
+            )}
+            {working && hasContent && (
+              <Tooltip label={t('next.composer.sendNowTip')} keys={['⌃', '↵']}>
+                <Button
+                  size="sm"
+                  icon="corner-down-right"
+                  className="hx-composer__now"
+                  aria-label={t('next.composer.sendNow')}
+                  disabled={!canSend}
+                  onClick={() => submit('now')}
+                >
+                  {t('next.composer.sendNow')}
+                </Button>
+              </Tooltip>
             )}
             {(!working || hasContent) && (
               <RoundButton
