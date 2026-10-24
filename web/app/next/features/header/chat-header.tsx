@@ -217,82 +217,85 @@ const ChatHeader = ({
 
       <span className="hx-spacer" />
 
-      {terminal && (
-        <button
-          type="button"
-          className="hx-head-btn hx-tipped hx-header__term"
-          aria-pressed={terminal.open}
-          aria-label={t('next.term.label')}
-          onClick={terminal.onToggle}
-        >
-          <Icon name="square-terminal" size="sm" />
-          <span className="hx-tip" data-pos="below" data-align="end">
-            {t('next.term.label')}
-            <kbd>⌃</kbd>
-            <kbd>`</kbd>
-          </span>
-        </button>
-      )}
-
-      {pane && (
-        <button
-          type="button"
-          className="hx-head-btn hx-tipped hx-header__tools"
-          aria-pressed={pane.open}
-          aria-label={t('next.header.pane')}
-          onClick={pane.onToggle}
-        >
-          <Icon name="panel-right" size="sm" />
-          <span className="hx-tip" data-pos="below" data-align="end">
-            {t('next.header.pane')}
-            <kbd>⌥</kbd>
-            <kbd>⌘</kbd>
-            <kbd>S</kbd>
-          </span>
-        </button>
-      )}
-
-      {chat && onNewChat && (
-        <button
-          type="button"
-          className="hx-head-btn hx-header__new"
-          aria-label={t('next.sidebar.newChat')}
-          title={t('next.sidebar.newChat')}
-          onClick={onNewChat}
-        >
-          <Icon name="square-pen" />
-        </button>
-      )}
-
-      {background && (
-        <div className="hx-bgwrap">
+      {/* The buttons hang on the window's right edge: when the sidebar slides, they stay (use-side-motion.ts). */}
+      <div className="hx-header__end">
+        {terminal && (
           <button
             type="button"
-            className="hx-head-btn hx-bg-btn hx-tipped"
-            aria-pressed={background.open}
-            data-run={background.running > 0}
-            aria-label={t('next.header.background')}
-            onClick={background.onToggle}
+            className="hx-head-btn hx-tipped hx-header__term"
+            aria-pressed={terminal.open}
+            aria-label={t('next.term.label')}
+            onClick={terminal.onToggle}
           >
-            <Icon name="layers" size="sm" />
-            <span className="hx-bg-btn__n">{background.running > 0 ? background.running : ''}</span>
+            <Icon name="square-terminal" size="sm" />
             <span className="hx-tip" data-pos="below" data-align="end">
-              {backgroundTip(background)}
+              {t('next.term.label')}
+              <kbd>⌃</kbd>
+              <kbd>`</kbd>
             </span>
           </button>
-        </div>
-      )}
+        )}
 
-      <button
-        type="button"
-        className="hx-head-btn hx-header__bell"
-        aria-expanded={bell.open}
-        aria-label={bell.unread ? t('next.header.bellUnread') : t('next.header.bell')}
-        onClick={(event) => bell.onToggle(event.currentTarget)}
-      >
-        <Icon name="bell" />
-        {bell.unread && <span className="hx-header__dot" />}
-      </button>
+        {pane && (
+          <button
+            type="button"
+            className="hx-head-btn hx-tipped hx-header__tools"
+            aria-pressed={pane.open}
+            aria-label={t('next.header.pane')}
+            onClick={pane.onToggle}
+          >
+            <Icon name="panel-right" size="sm" />
+            <span className="hx-tip" data-pos="below" data-align="end">
+              {t('next.header.pane')}
+              <kbd>⌥</kbd>
+              <kbd>⌘</kbd>
+              <kbd>S</kbd>
+            </span>
+          </button>
+        )}
+
+        {chat && onNewChat && (
+          <button
+            type="button"
+            className="hx-head-btn hx-header__new"
+            aria-label={t('next.sidebar.newChat')}
+            title={t('next.sidebar.newChat')}
+            onClick={onNewChat}
+          >
+            <Icon name="square-pen" />
+          </button>
+        )}
+
+        {background && (
+          <div className="hx-bgwrap">
+            <button
+              type="button"
+              className="hx-head-btn hx-bg-btn hx-tipped"
+              aria-pressed={background.open}
+              data-run={background.running > 0}
+              aria-label={t('next.header.background')}
+              onClick={background.onToggle}
+            >
+              <Icon name="layers" size="sm" />
+              <span className="hx-bg-btn__n">{background.running > 0 ? background.running : ''}</span>
+              <span className="hx-tip" data-pos="below" data-align="end">
+                {backgroundTip(background)}
+              </span>
+            </button>
+          </div>
+        )}
+
+        <button
+          type="button"
+          className="hx-head-btn hx-header__bell"
+          aria-expanded={bell.open}
+          aria-label={bell.unread ? t('next.header.bellUnread') : t('next.header.bell')}
+          onClick={(event) => bell.onToggle(event.currentTarget)}
+        >
+          <Icon name="bell" />
+          {bell.unread && <span className="hx-header__dot" />}
+        </button>
+      </div>
     </header>
   );
 };

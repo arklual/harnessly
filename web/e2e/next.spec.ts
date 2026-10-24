@@ -1490,6 +1490,69 @@ test('8b. «More» in the sidebar opens the statistics and the efficiency as pag
   await expect(page.locator('.hx-lscreen')).toHaveCount(0);
 });
 
+test('8c. the sidebar folds to a rail and opens again: the window has its place at once and slides there on the compositor, its content keeps one width; a toggle in the middle goes on from where the edge is', async () => {
+  const app = page.locator('.hx-app');
+  const probe = () =>
+    page.evaluate(() => {
+      const el = (sel: string) => document.querySelector<HTMLElement>(sel);
+      const slides = document
+        .getAnimations()
+        .map((a) => (a.effect as KeyframeEffect | null)?.target)
+        .filter((t): t is HTMLElement => t instanceof HTMLElement);
+      return {
+        move: el('.hx-app')?.dataset.move ?? null,
+        mainLeft: el('.hx-main')?.getBoundingClientRect().left ?? -1,
+        bodyWidth: el('.hx-main__body')?.getBoundingClientRect().width ?? -1,
+        sideWidth: el('.hx-sidebar')?.getBoundingClientRect().width ?? -1,
+        bodySlides: slides.filter((t) => t.classList.contains('hx-main__body')).length,
+        mainSlides: slides.filter((t) => t.classList.contains('hx-main')).length,
+        clip: el('.hx-main') ? getComputedStyle(el('.hx-main') as HTMLElement).clipPath : '',
+      };
+    });
+  const settled = async () => {
+    await expect(app).not.toHaveAttribute('data-move', /.*/);
+    return probe();
+  };
+
+  const open = await probe();
+  expect(open.sideWidth).toBe(232);
+  await page.locator('.hx-brand__close').click();
+  await expect(app).toHaveAttribute('data-side', 'closed');
+  // At the first frame: the grid is the rail's already, the window is only drawn where it was.
+  const folding = await probe();
+  expect(folding.mainLeft).toBe(58);
+  expect(folding.move).toBe('on');
+  expect(folding.bodySlides).toBe(1);
+  expect(folding.mainSlides).toBe(1);
+  expect(folding.bodyWidth).toBe(open.bodyWidth + 174);
+  // The sidebar keeps its width under the window's edge until the edge has come.
+  expect(folding.sideWidth).toBe(232);
+  const rail = await settled();
+  expect(rail.sideWidth).toBe(58);
+  expect(rail.bodySlides + rail.mainSlides).toBe(0);
+  expect(rail.clip).toBe('none');
+  expect(rail.bodyWidth).toBe(open.bodyWidth + 174);
+
+  await page.keyboard.press('Control+b');
+  await expect(app).toHaveAttribute('data-side', 'open');
+  const opening = await probe();
+  expect(opening.mainLeft).toBe(232);
+  expect(opening.sideWidth).toBe(232);
+  expect(opening.move).toBe('on');
+  expect(opening.bodyWidth).toBe(open.bodyWidth);
+  // Back before the slide is over: the slide that goes on starts from the edge where it is, not from the far end.
+  await page.waitForTimeout(150);
+  await page.keyboard.press('Control+b');
+  await expect(app).toHaveAttribute('data-side', 'closed');
+  expect((await probe()).bodySlides).toBe(1);
+  await settled();
+  await page.keyboard.press('Control+b');
+  const back = await settled();
+  expect(back.sideWidth).toBe(232);
+  expect(back.mainLeft).toBe(232);
+  expect(back.bodyWidth).toBe(open.bodyWidth);
+});
+
 test('9. Designly opens from the sidebar with its library', async () => {
   const toDesignly = () =>
     page

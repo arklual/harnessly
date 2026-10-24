@@ -128,7 +128,7 @@ html:has(.hx-app) body {
 .hx-app {
   --hx-rail-w: 58px;
   --hx-side-ease: cubic-bezier(0.45, 0, 0.2, 1);
-  transition: grid-template-columns 460ms var(--hx-side-ease);
+  --hx-side-dur: 460ms;
 }
 .hx-app[data-side='closed'] {
   grid-template-columns: var(--hx-rail-w) minmax(0, 1fr);
@@ -158,7 +158,8 @@ html:has(.hx-app) body {
   transition: opacity 260ms ease 200ms;
 }
 .hx-app[data-side='closed'] :is(.hx-group, .hx-nav__kids) {
-  display: none;
+  content-visibility: hidden;
+  contain-intrinsic-size: 0 0;
 }
 /* No projects yet: the rail has nothing under their line, so the line goes too. */
 .hx-app[data-side='closed'] section[data-empty='true'] {
@@ -181,8 +182,8 @@ html:has(.hx-app) body {
   margin-right: 0;
   opacity: 1;
   transition:
-    width 460ms var(--hx-side-ease),
-    margin 460ms var(--hx-side-ease),
+    width var(--hx-side-dur) var(--hx-side-ease),
+    margin var(--hx-side-dur) var(--hx-side-ease),
     opacity 260ms ease 160ms;
 }
 .hx-app[data-side='closed'] .hx-project__mark {
@@ -1519,5 +1520,43 @@ html:has(.hx-app) body {
   .hx-feed,
   .hx-sidebar__list {
     touch-action: pan-y pinch-zoom;
+  }
+}
+
+/* ── The sidebar and the window on the compositor (TCK-3156) ──
+   The design moves the grid column and the window re-flows on every frame of the 460ms; with a long chat that is a
+   re-layout and a re-paint of the whole window ~60 times, and the sidebar seemed to open over the chat, which jumped
+   after it. Now the grid takes the new columns at once and use-side-motion.ts slides the window from the old edge to
+   the new one by transform and clip-path, from one start and one curve. The sidebar keeps its width under the
+   window's edge until the slide is over, and the window covers and uncovers it. */
+.hx-main__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: inherit;
+}
+@media not all and (max-width: 900px) {
+  .hx-sidebar {
+    width: var(--hx-sidebar-w);
+  }
+  /* The rail takes its narrow width when the window's edge has got there, not at the first frame. */
+  .hx-app[data-side='closed'] .hx-sidebar {
+    width: var(--hx-rail-w);
+    transition: width 0s linear var(--hx-side-dur);
+  }
+  /* A layer of its own at rest, so that sliding it moves a finished picture instead of painting the chat again. */
+  .hx-main__body {
+    will-change: opacity;
+  }
+  /* The clip-path is the window while it slides; its own box is where the slide ends. */
+  .hx-app[data-move] .hx-main {
+    overflow: visible;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-app[data-side='closed'] .hx-sidebar {
+    transition: none;
   }
 }
