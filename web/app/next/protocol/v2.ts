@@ -169,6 +169,7 @@ export const CONVS_EVENT_TYPES = [
   'conversation_seen',
   'conversation_removed',
   'project_upsert',
+  'favorites_upsert',
 ] as const;
 export type ConvsEventType = (typeof CONVS_EVENT_TYPES)[number];
 export const CONV_EVENT_TYPES = [
@@ -213,6 +214,11 @@ export const OPS = [
   'model',
   'bg.stop',
   'project.create',
+  'favorites.group.create',
+  'favorites.group.rename',
+  'favorites.group.delete',
+  'favorites.group.move',
+  'favorites.place',
 ] as const;
 export type Op = (typeof OPS)[number];
 export const PROMOTE_TOS = ['now', 'steer'] as const;
@@ -313,6 +319,21 @@ export interface Project {
   name: string;
   git: boolean;
   createdAt: Ms;
+}
+/** A named group inside the favorites; chats are the ids of its conversations in the order shown. */
+export interface FavGroup {
+  id: string;
+  name: string;
+  chats: ConvId[];
+}
+/**
+ * How the pinned conversations stand: the groups in their order, then the conversations of none (loose). Whether a
+ * chat is a favorite is its own `pinned`; the layout only says where it stands. A pinned chat the layout does not
+ * name shows first among the loose, and an id of a chat that is not pinned is ignored.
+ */
+export interface Favorites {
+  groups: FavGroup[];
+  loose: ConvId[];
 }
 /** An agent session on the machine that no conversation holds: the person may continue it. */
 export interface AgentSession {
@@ -985,6 +1006,8 @@ export interface ConvsSnapshot {
   conversations: Conversation[];
   projects: Project[];
   defaultCwd: string;
+  /** Absent while nothing is grouped or placed (and from a runtime that has no favorites). */
+  favorites?: Favorites;
 }
 /** Turns are the last turns, oldest first; entries are the steps of the last three and the answers of the rest. */
 export interface ConvSnapshot {
@@ -1018,7 +1041,8 @@ export type ConvsEvent =
   | { type: 'conversation_state'; id: ConvId; state: AgentState; rev: number }
   | { type: 'conversation_seen'; id: ConvId; seenAt: Ms; rev: number }
   | { type: 'conversation_removed'; id: ConvId }
-  | { type: 'project_upsert'; project: Project };
+  | { type: 'project_upsert'; project: Project }
+  | { type: 'favorites_upsert'; favorites: Favorites };
 export type ConvEvent =
   | { type: 'turn_started'; turn: Turn }
   | { type: 'step'; entry: Entry; counts: TurnCounts | null } // counts of the entry's turn after it
@@ -1104,6 +1128,11 @@ export interface CommandBodies {
   model: OpBody & { id: ConvId; model: string; effort: Effort | null };
   'bg.stop': OpBody & { conversationId: ConvId; taskId: string };
   'project.create': OpBody & { path?: string; name?: string };
+  'favorites.group.create': OpBody & { name: string };
+  'favorites.group.rename': OpBody & { id: string; name: string };
+  'favorites.group.delete': OpBody & { id: string };
+  'favorites.group.move': OpBody & { id: string; beforeId: string | null };
+  'favorites.place': OpBody & { id: ConvId; groupId: string | null; beforeId: ConvId | null };
 }
 export interface FirstMessage {
   clientId: ClientId;
@@ -1381,6 +1410,19 @@ const project: Decoder<Project> = object({
   git: bool,
   createdAt: ms,
 });
+
+const FAV_GROUP_ID = /^fg-[A-Za-z0-9]{4,40}$/;
+const favGroupId: Decoder<string> = (v, p) =>
+  FAV_GROUP_ID.test(str(v, p)) ? (v as string) : fail(p, 'not a favorites group id');
+const favName: Decoder<string> = (v, p) => {
+  const name = str(v, p);
+  return name.trim() !== '' && [...name].length <= 60 && !/[\r\n]/.test(name)
+    ? name
+    : fail(p, 'one line of at most 60 characters');
+};
+
+const favGroup: Decoder<FavGroup> = object({ id: favGroupId, name: favName, chats: array(convId) });
+const favorites: Decoder<Favorites> = object({ groups: array(favGroup), loose: array(convId) });
 
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const sessionId: Decoder<string> = (v, p) =>
@@ -1736,11 +1778,14 @@ const limits: Decoder<Limits> = object({
 });
 
 const machineSnapshot: Decoder<MachineSnapshot> = object({ machine });
-const convsSnapshot: Decoder<ConvsSnapshot> = object({
-  conversations: array(conversation),
-  projects: array(project),
-  defaultCwd: str,
-});
+const convsSnapshot: Decoder<ConvsSnapshot> = object(
+  {
+    conversations: array(conversation),
+    projects: array(project),
+    defaultCwd: str,
+  },
+  { favorites },
+);
 const convSnapshot: Decoder<ConvSnapshot> = object({
   turns: array(turn),
   entries: array(entry),
@@ -1778,6 +1823,7 @@ const convsEventKinds = {
   conversation_seen: { id: convId, seenAt: ms, rev: seq },
   conversation_removed: { id: convId },
   project_upsert: { project },
+  favorites_upsert: { favorites },
 } satisfies Record<ConvsEventType, Shape>;
 const convEventKinds = {
   turn_started: { turn },
@@ -1915,6 +1961,16 @@ const commandBodies: { [K in Op]: Decoder<CommandBodies[K]> } = {
   model: object({ opId: id, id: convId, model: id, effort: nullable(effort) }),
   'bg.stop': object({ ...scoped, taskId: id }),
   'project.create': object({ opId: id }, { path: id, name: id }),
+  'favorites.group.create': object({ opId: id, name: favName }),
+  'favorites.group.rename': object({ opId: id, id: favGroupId, name: favName }),
+  'favorites.group.delete': object({ opId: id, id: favGroupId }),
+  'favorites.group.move': object({ opId: id, id: favGroupId, beforeId: nullable(favGroupId) }),
+  'favorites.place': object({
+    opId: id,
+    id: convId,
+    groupId: nullable(favGroupId),
+    beforeId: nullable(convId),
+  }),
 };
 
 const effectShape = { ch: channel, seq };

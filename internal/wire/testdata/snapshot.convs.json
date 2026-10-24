@@ -280,6 +280,10 @@
         "createdAt": 1792400000000
       }
     ],
-    "defaultCwd": "/home/coder"
+    "defaultCwd": "/home/coder",
+    "favorites": {
+      "groups": [{"id": "fg-9k2m4x7q", "name": "Контракт", "chats": ["tab-k3Jx9QmZ"]}],
+      "loose": ["tab-s2Qwai"]
+    }
   }
 }

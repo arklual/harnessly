@@ -46,6 +46,8 @@ type Service struct {
 	gen        int // bumped by Reset: the timers of an older generation do nothing
 	convs      map[string]*conv
 	projects   map[string]wire.Project
+	favs       wire.Favorites
+	favN       int      // groups made, for their ids
 	order      []string // project ids, oldest first
 	defaultCwd string
 	delays     map[wire.Op]time.Duration
@@ -121,6 +123,7 @@ func (s *Service) load() error {
 	s.opened = nil
 	s.terms, s.designs, s.edits = nil, nil, nil
 	s.projects = map[string]wire.Project{}
+	s.favs = wire.EmptyFavorites()
 	s.defaultCwd = convs.Convs.DefaultCwd
 	for _, p := range convs.Convs.Projects {
 		p.CreatedAt += shift
@@ -244,6 +247,10 @@ func (s *Service) Conversations(ctx context.Context) (wire.ConvsSnapshot, error)
 		}
 		return a.ID < b.ID
 	})
+	if len(s.favs.Groups) > 0 || len(s.favs.Loose) > 0 {
+		favs := s.favs.Clone()
+		out.Favorites = &favs
+	}
 	return out, nil
 }
 
@@ -906,6 +913,31 @@ func (s *Service) Do(ctx context.Context, device string, cmd wire.Command) wire.
 		return wire.Accepted(wire.ChannelConvs, s.upsert(cv))
 	case wire.BgStopCmd:
 		return s.bgStop(c)
+	case wire.FavGroupCreateCmd:
+		s.favN++
+		id := fmt.Sprintf("fg-fake%03d", s.favN)
+		res := s.favEdit("", func(f wire.Favorites) (wire.Favorites, bool) {
+			return f.WithGroup(wire.FavGroup{ID: id, Name: strings.TrimSpace(c.Name)}), true
+		})
+		if res.R != wire.ResultRefused {
+			res.ID = &id
+		}
+		return res
+	case wire.FavGroupRenameCmd:
+		return s.favEdit("", func(f wire.Favorites) (wire.Favorites, bool) { return f.Renamed(c.ID, strings.TrimSpace(c.Name)) })
+	case wire.FavGroupDeleteCmd:
+		return s.favEdit("", func(f wire.Favorites) (wire.Favorites, bool) { return f.Without(c.ID) })
+	case wire.FavGroupMoveCmd:
+		return s.favEdit("", func(f wire.Favorites) (wire.Favorites, bool) { return f.GroupMoved(c.ID, c.BeforeID) })
+	case wire.FavPlaceCmd:
+		cv, err := s.get(c.ID)
+		if err != nil || c.GroupID != nil && !s.favs.HasGroup(*c.GroupID) {
+			return wire.Refused(wire.RefuseNotFound)
+		}
+		if !cv.rec.Pinned {
+			s.edit(c.ID, func(cv *conv) { cv.rec.Pinned = true })
+		}
+		return s.favEdit(c.ID, func(f wire.Favorites) (wire.Favorites, bool) { return f.Placed(c.ID, c.GroupID, c.BeforeID) })
 	case wire.ProjectCreateCmd:
 		if c.Path == "" && s.defaultCwd != "" {
 			p := wire.Project{ID: projectID(s.opt.Machine, "name:"+strings.TrimSpace(c.Name)), MachineID: s.opt.Machine,
@@ -958,6 +990,36 @@ func ptrStr(p *string) string {
 func projectID(machine, path string) string {
 	sum := sha1.Sum([]byte(machine + "\x00" + path))
 	return strings.ToLower(base32.StdEncoding.EncodeToString(sum[:]))[:12]
+}
+
+// favEdit is what the runtime does to the layout: kept down to the pinned chats (and `extra`, just pinned), changed,
+// published whole.
+func (s *Service) favEdit(extra string, edit func(wire.Favorites) (wire.Favorites, bool)) wire.CmdResult {
+	var pinned []wire.Conversation
+	for _, cv := range s.convs {
+		if !cv.deleted && cv.rec.Pinned && cv.rec.ID != extra {
+			pinned = append(pinned, cv.rec)
+		}
+	}
+	sort.Slice(pinned, func(i, j int) bool {
+		if pinned[i].LastActivityAt != pinned[j].LastActivityAt {
+			return pinned[i].LastActivityAt > pinned[j].LastActivityAt
+		}
+		return pinned[i].ID < pinned[j].ID
+	})
+	ids := []string{}
+	if extra != "" {
+		ids = append(ids, extra)
+	}
+	for _, c := range pinned {
+		ids = append(ids, c.ID)
+	}
+	next, ok := edit(s.favs.Normalized(ids))
+	if !ok {
+		return wire.Refused(wire.RefuseNotFound)
+	}
+	s.favs = next.Normalized(ids)
+	return wire.Accepted(wire.ChannelConvs, s.pub(wire.ChannelConvs, wire.FavoritesUpsertEv{Favorites: s.favs.Clone()}))
 }
 
 func (s *Service) edit(id string, fn func(*conv)) wire.CmdResult {

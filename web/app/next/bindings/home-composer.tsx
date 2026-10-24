@@ -4,7 +4,7 @@
 import { uploadSrc } from '@/next/commands/uploads';
 import { AttachmentSrc } from '@/next/ui/attachment-thumb';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createConversation } from '@/next/commands';
+import { createConversation, type NewConversation } from '@/next/commands';
 import { failureText } from '@/next/bindings/outcome';
 import { useAgentLimits } from '@/next/bindings/use-limits';
 import { useUploads } from '@/next/bindings/use-uploads';
@@ -41,10 +41,12 @@ export const startFolder = (
 interface IHomeComposerProps {
   machine: MachineId | null;
   conversations: readonly Conversation[] | null;
+  /** The project the chat starts in (picked in the sidebar); without one it starts in the usual folder. */
+  projectId?: string | null;
   onCreated: (id: ConvId) => void;
 }
 
-const HomeComposer = ({ machine, conversations, onCreated }: IHomeComposerProps) => {
+const HomeComposer = ({ machine, conversations, projectId = null, onCreated }: IHomeComposerProps) => {
   const enterSends = useEnterSends();
   const draft = useDraft(NEW_CHAT);
   const text = draft?.text ?? '';
@@ -80,7 +82,10 @@ const HomeComposer = ({ machine, conversations, onCreated }: IHomeComposerProps)
       toast(t('next.newChat.connecting'), { tone: 'info' });
       return;
     }
-    if (!cwd) {
+    let where: NewConversation['where'] | null = null;
+    if (projectId) where = { projectId };
+    else if (cwd) where = { cwd };
+    if (!where) {
       toast(t('next.newChat.noFolder'), { tone: 'warning' });
       return;
     }
@@ -90,7 +95,7 @@ const HomeComposer = ({ machine, conversations, onCreated }: IHomeComposerProps)
     }
     setCreating(true);
     const created = createConversation(machine, {
-      where: { cwd },
+      where,
       provider: choice?.provider ?? 'claude',
       model: choice?.model ? { id: choice.model, effort: choice.effort } : null,
       first: { text: withMentions(mentions, text.trim()), attachments: uploads.ready },
@@ -112,7 +117,7 @@ const HomeComposer = ({ machine, conversations, onCreated }: IHomeComposerProps)
       setCreating(false);
       onCreated(id);
     });
-  }, [machine, creating, cwd, text, mentions, uploads, onCreated, choice, conversations]);
+  }, [machine, creating, cwd, projectId, text, mentions, uploads, onCreated, choice, conversations]);
 
   const srcOf = useCallback((item: { id: string }) => (machine ? uploadSrc(machine, item) : null), [machine]);
 

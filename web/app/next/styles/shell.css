@@ -1560,3 +1560,49 @@ html:has(.hx-app) body {
     transition: none;
   }
 }
+
+/* The project the next chat starts in, picked with «+» on a project of the sidebar (TCK-3156). */
+.hx-hello__into {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 18px;
+  height: 32px;
+  padding: 0 6px 0 14px;
+  border: 1px solid var(--hx-border);
+  border-radius: var(--hx-radius-full);
+  background: var(--hx-accent-soft);
+  color: var(--hx-fg-1);
+  font-size: 13px;
+  animation: hx-in-up var(--hx-dur-md) var(--hx-ease-out) both;
+}
+.hx-hello__into[data-state='closing'] {
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity 180ms ease-out,
+    transform 180ms ease-out;
+  animation: none;
+}
+.hx-hello__into-x {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--hx-fg-3);
+  cursor: pointer;
+  transition:
+    background 160ms ease,
+    color 160ms ease;
+}
+.hx-hello__into-x:hover {
+  background: var(--hx-bg-active);
+  color: var(--hx-fg-1);
+}
+.hx-hello__into + .hx-hello__resume {
+  margin-left: 8px;
+}

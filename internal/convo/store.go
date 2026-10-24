@@ -222,6 +222,20 @@ func (s *Store) loadProjects() ([]wire.Project, error) {
 	return ps, err
 }
 
+// favorites.json: how the pinned conversations are grouped and ordered.
+func (s *Store) saveFavorites(f wire.Favorites) error {
+	return writeJSON(filepath.Join(s.dir, "favorites.json"), f)
+}
+
+func (s *Store) loadFavorites() (wire.Favorites, error) {
+	f := wire.EmptyFavorites()
+	err := readJSON(filepath.Join(s.dir, "favorites.json"), &f)
+	if errors.Is(err, fs.ErrNotExist) {
+		return wire.EmptyFavorites(), nil
+	}
+	return f.Clone(), err
+}
+
 func readJSON(path string, v any) error {
 	raw, err := os.ReadFile(path)
 	if err != nil {

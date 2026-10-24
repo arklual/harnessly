@@ -23,6 +23,7 @@ import {
   removeBackground,
 } from '@/next/stores/conversation';
 import { conversationsStore, convsCachedStore, convsLoadedStore } from '@/next/stores/conversations';
+import { favoritesStore } from '@/next/stores/favorites';
 import { defaultCwdStore, projectsStore } from '@/next/stores/projects';
 import { machinesStore } from '@/next/stores/machines';
 import { applyMessage, applyPromptState } from '@/next/stores/messages';
@@ -93,6 +94,9 @@ export function applyConvsEvent(machine: MachineId, e: ConvsEvent): void {
       return;
     case 'project_upsert':
       projectsStore.set(e.project.id, { ...e.project, machineId: machine });
+      return;
+    case 'favorites_upsert':
+      favoritesStore.set(machine, e.favorites);
   }
 }
 
@@ -188,6 +192,8 @@ export const storeSink: Sink = {
       }
       for (const p of s.data.projects) projectsStore.set(p.id, { ...p, machineId: machine });
       defaultCwdStore.set(machine, s.data.defaultCwd);
+      if (s.data.favorites) favoritesStore.set(machine, s.data.favorites);
+      else favoritesStore.delete(machine);
       convsLoadedStore.set(machine, true);
       return;
     }

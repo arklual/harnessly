@@ -451,7 +451,11 @@ func (n Now) Validate() error { return turnID("turnId", n.TurnID) }
 func (s MachineSnapshot) Validate() error { return under("machine", s.Machine.Validate()) }
 
 func (s ConvsSnapshot) Validate() error {
-	return errors.Join(each("conversations", s.Conversations), each("projects", s.Projects))
+	errs := []error{each("conversations", s.Conversations), each("projects", s.Projects)}
+	if s.Favorites != nil {
+		errs = append(errs, under("favorites", s.Favorites.Validate()))
+	}
+	return errors.Join(errs...)
 }
 
 func (s ConvSnapshot) Validate() error {

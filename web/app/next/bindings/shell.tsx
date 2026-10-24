@@ -57,6 +57,7 @@ import { isUnread, useConversation, useConvsAnswered } from '@/next/stores/conve
 import { linkReason, useConnection } from '@/next/stores/connection';
 import { useMe } from '@/next/stores/me';
 import { useFeed } from '@/next/stores/conversation';
+import { newChatProjectStore, useNewChatProject } from '@/next/stores/new-chat';
 import { ToastHost, toast } from '@/next/ui/toast';
 import { useDeadline } from '@/next/ui/use-deadline';
 import { FLY_FIELD, flyComposer } from '@/next/ui/fly-composer';
@@ -353,12 +354,29 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
   const resumeDialog = useResumeDialog(model.active, machineName, now, (id) =>
     goTo({ kind: ROUTE.chat, id }),
   );
-  const chatActions = { ...model.actions, onNewProject: projectDialog.show };
+  const newChatProject = useNewChatProject();
+  // A project picked for the next chat that the list no longer has is no pick.
+  const newChatInto = model.projects?.find((project) => project.id === newChatProject) ?? null;
+  const newChatName = newChatInto?.name ?? null;
+  const into = useMemo(
+    () => (newChatName === null ? null : { name: newChatName, onClear: () => newChatProjectStore.set(null) }),
+    [newChatName],
+  );
+  const chatActions = {
+    ...model.actions,
+    onNewProject: projectDialog.show,
+    onNewChatIn: (projectId: string) => {
+      newChatProjectStore.set(projectId);
+      goTo(HOME);
+      setDrawerOpen(false);
+    },
+  };
   const sidebar = (
     <Sidebar
       brand={appConfig().productName}
       chats={noV2 ? NO_CHATS : model.chats}
       projects={noV2 ? NO_PROJECTS : model.projects}
+      favorites={model.favorites}
       loadError={listFailed?.reason ?? null}
       onRetryLoad={listFailed?.onRetry}
       currentId={currentId}
@@ -376,6 +394,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       actions={chatActions}
       onOpen={openChat}
       onNewChat={() => {
+        newChatProjectStore.set(null);
         // From Designly the field flies back down to the start page's.
         if (route.kind === ROUTE.designly) flyComposer(FLY_FIELD.designly, FLY_FIELD.home, () => goTo(HOME));
         else goTo(HOME);
@@ -506,11 +525,16 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
           name={name}
           fromChat={screens.before === ROUTE.chat}
           onResume={resumeDialog.show}
+          into={into}
           composer={
             <HomeComposer
               machine={model.active}
               conversations={model.conversations}
-              onCreated={(id) => goTo({ kind: ROUTE.chat, id })}
+              projectId={newChatInto?.id ?? null}
+              onCreated={(id) => {
+                newChatProjectStore.set(null);
+                goTo({ kind: ROUTE.chat, id });
+              }}
             />
           }
         />

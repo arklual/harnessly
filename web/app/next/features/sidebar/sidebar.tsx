@@ -1,13 +1,16 @@
 import { Menu } from '@base-ui/react/menu';
 import Logo from '@/next/ui/logo';
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { createPortal } from 'react-dom';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
 import { usePortalContainer } from '@/next/ui/portal';
+import { usePresence, type TPresenceState } from '@/next/ui/presence';
 import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
 import { useDelayed as useDelayedFlag } from '@/next/ui/skeleton';
 import usePendingList from '@/next/ui/use-pending-list';
 import ChatRow, {
+  type IFavSlot,
   type IRowEnter,
   RENAME,
   ROW_VARIANT,
@@ -15,16 +18,38 @@ import ChatRow, {
   type TRename,
   type TRowVariant,
 } from '@/next/features/sidebar/chat-row';
+import FavoritesSection, {
+  GROUP_STATE,
+  groupKey,
+  type TGroupState,
+} from '@/next/features/sidebar/favorites-section';
+import {
+  DRAG,
+  EMPTY_VIEW,
+  PLAN,
+  favoritesOf,
+  groupOfChat,
+  isFavEmpty,
+  neighboursOf,
+  resolveDrop,
+  shiftGroupPlan,
+  shiftPlan,
+  type IFavGroupView,
+  type TDropPlan,
+} from '@/next/features/sidebar/favorites';
 import { DAY_GROUP, sectionsOf, type TDayGroup } from '@/next/features/sidebar/group';
+import useDrag, { type IGhost } from '@/next/features/sidebar/use-drag';
 import MachineCard from '@/next/features/sidebar/machine-card';
 import useRailTip, { isRail } from '@/next/features/sidebar/use-rail-tip';
 import {
+  NO_FAVORITES,
   SIDEBAR_VIEW,
   type IChatActions,
   type IMachineCard,
   type IMachineChoice,
   type IMoreItem,
   type ISidebarChat,
+  type ISidebarFavorites,
   type ISidebarPerson,
   type ISidebarProject,
   type TSidebarView,
@@ -36,6 +61,9 @@ const DAY_LABEL: Record<TDayGroup, string> = {
   [DAY_GROUP.week]: t('next.sidebar.week'),
   [DAY_GROUP.older]: t('next.sidebar.older'),
 };
+
+/** The drag's ghost stays this long after the drop, fading out. */
+const GHOST_EXIT_MS = 180;
 
 /** Rows of the list skeleton under each of its three group labels. */
 const SKELETON_GROUPS = [2, 3, 5] as const;
@@ -70,6 +98,8 @@ export interface ISidebarProps {
   /** null while the list loads (a skeleton after 150 ms); [] is an empty list. */
   chats: readonly ISidebarChat[] | null;
   projects: readonly ISidebarProject[] | null;
+  /** How the favorites are grouped and ordered; none until the machine says. */
+  favorites?: ISidebarFavorites;
   /** The list did not load; with chats === null the sidebar says so and offers to try again. */
   loadError: string | null;
   onRetryLoad?: () => void | Promise<unknown>;
@@ -145,6 +175,27 @@ const NavItem = ({ icon, label, current, dot, expanded, index, onClick, children
   </div>
 );
 
+/** What follows the pointer while a chat or a group is carried; it sits in the shell's portal, clear of the drawer's transform. */
+const DragGhost = ({
+  ghost,
+  state,
+  nodeRef,
+  host,
+}: {
+  ghost: IGhost;
+  state: TPresenceState;
+  nodeRef: (node: HTMLElement | null) => void;
+  host: HTMLElement | null;
+}) => {
+  const body = (
+    <div ref={nodeRef} className="hx-dragghost" data-state={state} data-kind={ghost.kind} aria-hidden="true">
+      <Icon name={ghost.kind === DRAG.group ? 'folder' : 'message-square'} size="sm" />
+      <span className="hx-dragghost__title">{ghost.label}</span>
+    </div>
+  );
+  return host ? createPortal(body, host) : body;
+};
+
 const ProfileButton = ({
   person,
   items,
@@ -207,6 +258,7 @@ const Sidebar = ({
   brand,
   chats,
   projects,
+  favorites = NO_FAVORITES,
   loadError,
   onRetryLoad,
   currentId,
@@ -243,7 +295,12 @@ const Sidebar = ({
   const [known, setKnown] = useState<ReadonlySet<string> | null>(null);
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   const [pickedMachine, setPickedMachine] = useState<string | null>(null);
+  const [foldedGroups, setFoldedGroups] = useState<ReadonlySet<string>>(new Set());
+  const [creatingGroup, setCreatingGroup] = useState<TGroupState>(GROUP_STATE.off);
+  const [renamingGroup, setRenamingGroup] = useState<{ id: string; state: TGroupState } | null>(null);
   const railTip = useRailTip();
+  const listRef = useRef<HTMLDivElement>(null);
+  const portal = usePortalContainer();
   const loading = chats === null && loadError === null;
   const showSkeleton = useDelayedFlag(loading);
 
@@ -258,6 +315,21 @@ const Sidebar = ({
     [chats, projects, now],
   );
 
+  const favView = useMemo(
+    () => (chats === null ? EMPTY_VIEW : favoritesOf(chats, favorites)),
+    [chats, favorites],
+  );
+  // The groups for the menus, and where each favorite chat stands: both keep their identity while the view does.
+  const favGroups = useMemo(() => favView.groups.map(({ id, name }) => ({ id, name })), [favView]);
+  const slots = useMemo(() => {
+    const out = new Map<string, IFavSlot>();
+    for (const chat of [...favView.groups.flatMap((group) => group.chats), ...favView.loose]) {
+      const groupId = groupOfChat(favView, chat.id) ?? null;
+      out.set(chat.id, { groupId, ...neighboursOf(favView, chat.id) });
+    }
+    return out;
+  }, [favView]);
+
   const renameEnd = (chat: ISidebarChat, title: string | null) => {
     const rename = actions.onRename;
     if (title === null || !rename) {
@@ -271,9 +343,9 @@ const Sidebar = ({
   };
 
   // The rows get one handlers object for the life of the list (they are memoized); it reads the latest props here.
-  const latest = useRef({ actions, run, onOpen, renameEnd });
+  const latest = useRef({ actions, run, onOpen, renameEnd, favView });
   useLayoutEffect(() => {
-    latest.current = { actions, run, onOpen, renameEnd };
+    latest.current = { actions, run, onOpen, renameEnd, favView };
   });
   const { onCopyLink, onTerminal } = actions;
   const hasCopyLink = onCopyLink !== undefined;
@@ -290,6 +362,15 @@ const Sidebar = ({
           now.onPin?.(chat.id, !chat.pinned),
         ),
       move: (id, projectId) => act(id, t('next.sidebar.moveFailed'), (now) => now.onMove?.(id, projectId)),
+      place: (chat, groupId) =>
+        act(chat.id, t('next.sidebar.placeFailed'), (now) => now.onPlaceFavorite?.(chat.id, groupId, null)),
+      shift: (chat, direction) => {
+        const plan = shiftPlan(latest.current.favView, chat.id, direction);
+        if (plan?.op === PLAN.place)
+          act(chat.id, t('next.sidebar.placeFailed'), (now) =>
+            now.onPlaceFavorite?.(plan.id, plan.groupId, plan.beforeId),
+          );
+      },
       remove: (id) => act(id, t('next.sidebar.deleteFailed'), (now) => now.onDelete?.(id)),
       copyLink: hasCopyLink
         ? (id) => act(id, t('next.sidebar.copyFailed'), (now) => now.onCopyLink?.(id))
@@ -310,9 +391,100 @@ const Sidebar = ({
       rename={renameOf(renaming, chat.id)}
       projects={projects}
       actions={actions}
+      favGroups={favGroups}
+      slot={slots.get(chat.id) ?? null}
       handlers={handlers}
     />
   );
+
+  // ── The favorites' groups: every change waits for the machine, as a chat's does ──
+  const toggleGroup = (id: string) =>
+    setFoldedGroups((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const createGroupEnd = (name: string | null) => {
+    const create = actions.onCreateGroup;
+    if (name === null || !create) {
+      setCreatingGroup(GROUP_STATE.off);
+      return;
+    }
+    setCreatingGroup(GROUP_STATE.saving);
+    void run('group:new', t('next.sidebar.groupCreateFailed'), () => create(name)).then((ok) =>
+      setCreatingGroup(ok ? GROUP_STATE.off : GROUP_STATE.editing),
+    );
+  };
+
+  const renameGroupEnd = (group: IFavGroupView, name: string | null) => {
+    const rename = actions.onRenameGroup;
+    if (name === null || !rename) {
+      setRenamingGroup(null);
+      return;
+    }
+    setRenamingGroup({ id: group.id, state: GROUP_STATE.saving });
+    void run(groupKey(group.id), t('next.sidebar.groupRenameFailed'), () => rename(group.id, name)).finally(
+      () => setRenamingGroup((current) => (current?.id === group.id ? null : current)),
+    );
+  };
+
+  const deleteGroup = (id: string) =>
+    void run(
+      groupKey(id),
+      t('next.sidebar.groupDeleteFailed'),
+      () => actions.onDeleteGroup?.(id) ?? Promise.resolve(),
+    );
+
+  const shiftGroup = (id: string, direction: -1 | 1) => {
+    const plan = shiftGroupPlan(favView, id, direction);
+    if (plan?.op === PLAN.moveGroup) runPlan(plan);
+  };
+
+  // ── Drag and drop: what a drop asks for goes out as the commands the menus send ──
+  const runPlan = (plan: TDropPlan) => {
+    const now = actions;
+    const go = (key: string, failure: string, action: () => Promise<unknown> | undefined) =>
+      void run(key, failure, () => action() ?? Promise.resolve());
+    switch (plan.op) {
+      case PLAN.place:
+        go(plan.id, t('next.sidebar.placeFailed'), () =>
+          now.onPlaceFavorite?.(plan.id, plan.groupId, plan.beforeId),
+        );
+        return;
+      case PLAN.moveGroup:
+        go(groupKey(plan.id), t('next.sidebar.groupMoveFailed'), () =>
+          now.onMoveGroup?.(plan.id, plan.beforeId),
+        );
+        return;
+      case PLAN.move:
+        go(plan.id, t('next.sidebar.moveFailed'), async () => {
+          await now.onMove?.(plan.id, plan.projectId);
+          if (plan.unpin) await now.onPin?.(plan.id, false);
+        });
+        return;
+      case PLAN.unpin:
+        go(plan.id, t('next.sidebar.unpinFailed'), () => now.onPin?.(plan.id, false));
+    }
+  };
+
+  const drag = useDrag({
+    listRef,
+    resolve: (source, target) => {
+      const plan = resolveDrop(source, target, favView, chats ?? []);
+      if (!plan) return null;
+      const can: Record<TDropPlan['op'], boolean> = {
+        [PLAN.place]: actions.onPlaceFavorite !== undefined,
+        [PLAN.moveGroup]: actions.onMoveGroup !== undefined,
+        [PLAN.move]: actions.onMove !== undefined,
+        [PLAN.unpin]: actions.onPin !== undefined,
+      };
+      return can[plan.op] ? plan : null;
+    },
+    onDrop: runPlan,
+  });
+  const ghost = usePresence(drag.ghost, GHOST_EXIT_MS);
 
   const projectOpen = (id: string, chatsOfProject: readonly ISidebarChat[]) =>
     projectChoice.get(id) ?? chatsOfProject.some((chat) => chat.id === currentId);
@@ -333,6 +505,10 @@ const Sidebar = ({
     sections.pinned.length === 0 &&
     sections.projects.length === 0 &&
     sections.days.length === 0;
+
+  const showFavorites =
+    sections !== null &&
+    (!isFavEmpty(favView) || (actions.onPlaceFavorite !== undefined && chats !== null && chats.length > 0));
 
   const switching = pending.get(MACHINE_KEY);
   // Day groups share one cascade, a label and its chats in a row, as the design staggers them.
@@ -450,7 +626,7 @@ const Sidebar = ({
         )}
       </nav>
 
-      <div className="hx-sidebar__list">
+      <div className="hx-sidebar__list" ref={listRef}>
         {showSkeleton && <ListSkeleton />}
         {chats === null && loadError !== null && onRetryLoad && (
           <div className="hx-snote">
@@ -464,13 +640,23 @@ const Sidebar = ({
         )}
         {empty && <p className="hx-snote">{t('next.sidebar.empty')}</p>}
 
-        {sections && sections.pinned.length > 0 && (
-          <section aria-label={t('next.sidebar.pinned')}>
-            <div className="hx-group__label hx-group__label--static hx-enter" data-enter="up" data-eb="420">
-              {t('next.sidebar.pinned')}
-            </div>
-            {sections.pinned.map((chat, i) => renderRow(chat, ROW_VARIANT.pinned, { base: '440', index: i }))}
-          </section>
+        {showFavorites && (
+          <FavoritesSection
+            view={favView}
+            actions={actions}
+            renderRow={renderRow}
+            folded={foldedGroups}
+            onToggle={toggleGroup}
+            creating={creatingGroup}
+            onCreateStart={() => setCreatingGroup(GROUP_STATE.editing)}
+            onCreateEnd={createGroupEnd}
+            renaming={renamingGroup}
+            onRenameStart={(id) => setRenamingGroup({ id, state: GROUP_STATE.editing })}
+            onRenameEnd={renameGroupEnd}
+            onDelete={deleteGroup}
+            onShift={shiftGroup}
+            pending={pending}
+          />
         )}
 
         {sections && (sections.projects.length > 0 || actions.onNewProject) && (
@@ -501,20 +687,38 @@ const Sidebar = ({
                   data-i={Math.min(i, 24)}
                   aria-expanded={open}
                 >
-                  <button
-                    type="button"
+                  <div
                     className="hx-item hx-project"
-                    aria-expanded={open}
-                    data-tip={project.name}
-                    onClick={() => toggleProject(project.id, open)}
+                    data-drop="project"
+                    data-drop-id={project.id}
+                    data-drop-box="parent"
                   >
-                    <span className="hx-project__mark" aria-hidden="true">
-                      <Icon name={open ? 'folder-open' : 'folder'} className="hx-project__icon" />
-                      <span className="hx-mono">{project.name.slice(0, 1).toUpperCase()}</span>
-                    </span>
-                    <span className="hx-item__title">{project.name}</span>
-                    <Icon name="chevron-right" size="sm" className="hx-nav__chev" />
-                  </button>
+                    <button
+                      type="button"
+                      className="hx-project__open"
+                      aria-expanded={open}
+                      data-tip={project.name}
+                      onClick={() => toggleProject(project.id, open)}
+                    >
+                      <span className="hx-project__mark" aria-hidden="true">
+                        <Icon name={open ? 'folder-open' : 'folder'} className="hx-project__icon" />
+                        <span className="hx-mono">{project.name.slice(0, 1).toUpperCase()}</span>
+                      </span>
+                      <span className="hx-item__title">{project.name}</span>
+                      <Icon name="chevron-right" size="sm" className="hx-nav__chev" />
+                    </button>
+                    {actions.onNewChatIn && (
+                      <button
+                        type="button"
+                        className="hx-nav__add hx-project__add"
+                        aria-label={t('next.sidebar.newChatIn', { project: project.name })}
+                        title={t('next.sidebar.newChatIn', { project: project.name })}
+                        onClick={() => actions.onNewChatIn?.(project.id)}
+                      >
+                        <Icon name="plus" size="sm" />
+                      </button>
+                    )}
+                  </div>
                   <div className="hx-nav__kids" inert={!open}>
                     <div>
                       {inProject.map((chat) => renderRow(chat, ROW_VARIANT.kid))}
@@ -527,34 +731,36 @@ const Sidebar = ({
           </section>
         )}
 
-        {sections?.days.map(({ group, chats: ofDay }) => {
-          const open = !foldedDays.has(group);
-          const head = cascade;
-          cascade += 1 + ofDay.length;
-          return (
-            <section key={group} className="hx-group" aria-expanded={open} aria-label={DAY_LABEL[group]}>
-              <button
-                type="button"
-                className="hx-group__label hx-enter"
-                data-enter="up"
-                data-eb="560"
-                data-i={Math.min(head, 24)}
-                aria-expanded={open}
-                onClick={() => toggleDay(group)}
-              >
-                {DAY_LABEL[group]}
-                <Icon name="chevron-down" size="sm" className="hx-group__chev" />
-              </button>
-              <div className="hx-group__body" inert={!open}>
-                <div>
-                  {ofDay.map((chat, i) =>
-                    renderRow(chat, ROW_VARIANT.item, { base: '560', index: head + 1 + i }),
-                  )}
+        <div className="hx-recent" data-drop="recent">
+          {sections?.days.map(({ group, chats: ofDay }) => {
+            const open = !foldedDays.has(group);
+            const head = cascade;
+            cascade += 1 + ofDay.length;
+            return (
+              <section key={group} className="hx-group" aria-expanded={open} aria-label={DAY_LABEL[group]}>
+                <button
+                  type="button"
+                  className="hx-group__label hx-enter"
+                  data-enter="up"
+                  data-eb="560"
+                  data-i={Math.min(head, 24)}
+                  aria-expanded={open}
+                  onClick={() => toggleDay(group)}
+                >
+                  {DAY_LABEL[group]}
+                  <Icon name="chevron-down" size="sm" className="hx-group__chev" />
+                </button>
+                <div className="hx-group__body" inert={!open}>
+                  <div>
+                    {ofDay.map((chat, i) =>
+                      renderRow(chat, ROW_VARIANT.item, { base: '560', index: head + 1 + i }),
+                    )}
+                  </div>
                 </div>
-              </div>
-            </section>
-          );
-        })}
+              </section>
+            );
+          })}
+        </div>
       </div>
 
       <div className="hx-user hx-enter" data-enter="up" data-eb="820" data-health={machine?.health}>
@@ -586,6 +792,14 @@ const Sidebar = ({
         </button>
       </div>
       {railTip.tip}
+      {ghost.value && (
+        <DragGhost
+          ghost={ghost.value}
+          state={ghost.state}
+          nodeRef={drag.ghostRef}
+          host={portal?.current ?? null}
+        />
+      )}
     </aside>
   );
 };

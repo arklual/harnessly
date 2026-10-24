@@ -30,6 +30,24 @@ export interface ISidebarProject {
   name: string;
 }
 
+/** A group inside the favorites, the ids of its chats in the order shown. */
+export interface ISidebarFavGroup {
+  id: string;
+  name: string;
+  chats: readonly string[];
+}
+
+/**
+ * How the machine keeps the favorites laid out: the groups in their order, then the chats of none. Which chats are
+ * favorites is their own `pinned`; a pinned chat this does not name comes first among the loose.
+ */
+export interface ISidebarFavorites {
+  groups: readonly ISidebarFavGroup[];
+  loose: readonly string[];
+}
+
+export const NO_FAVORITES: ISidebarFavorites = { groups: [], loose: [] };
+
 export const MACHINE_HEALTH = { ok: 'ok', warn: 'warn', bad: 'bad', off: 'off' } as const;
 export type TMachineHealth = (typeof MACHINE_HEALTH)[keyof typeof MACHINE_HEALTH];
 
@@ -96,6 +114,17 @@ export interface IChatActions {
   onPin?: (id: string, pinned: boolean) => Promise<void>;
   onMove?: (id: string, projectId: string | null) => Promise<void>;
   onDelete?: (id: string) => Promise<void>;
+  /** A chat into the favorites (pinned when it is not): in a group or, with null, ungrouped; before a chat or last. */
+  onPlaceFavorite?: (id: string, groupId: string | null, beforeId: string | null) => Promise<void>;
+  /** A new group; resolves with its id. */
+  onCreateGroup?: (name: string) => Promise<string | null>;
+  onRenameGroup?: (id: string, name: string) => Promise<void>;
+  /** The group goes, its chats stay in the favorites. */
+  onDeleteGroup?: (id: string) => Promise<void>;
+  /** The group goes before another one, or last with null. */
+  onMoveGroup?: (id: string, beforeId: string | null) => Promise<void>;
+  /** A new chat in a project: the start page opens with the project chosen. */
+  onNewChatIn?: (projectId: string) => void;
   onCopyLink?: (id: string) => Promise<void>;
   /** The agent's terminal of a conversation (the phone shows it in the menu). */
   onTerminal?: (id: string) => void;

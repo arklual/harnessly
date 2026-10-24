@@ -74,6 +74,20 @@ export const stopBackground = (m: MachineId, conversationId: ConvId, taskId: str
 /** A project of a name alone: its chats start in the machine's default folder. */
 export const createProject = (m: MachineId, name: string) => runCommand(m, 'project.create', { name });
 
+/** A group in the favorites; resolves with its id once the runtime answers. */
+export const createFavGroup = (m: MachineId, name: string) =>
+  runCommand(m, 'favorites.group.create', { name });
+export const renameFavGroup = (m: MachineId, id: string, name: string) =>
+  runCommand(m, 'favorites.group.rename', { id, name });
+/** The group goes, its chats stay in the favorites, ungrouped. */
+export const deleteFavGroup = (m: MachineId, id: string) => runCommand(m, 'favorites.group.delete', { id });
+/** The group goes before another one, or last with null. */
+export const moveFavGroup = (m: MachineId, id: string, beforeId: string | null) =>
+  runCommand(m, 'favorites.group.move', { id, beforeId });
+/** A chat into the favorites (pinned when it is not), in a group or with null ungrouped, before a chat or last. */
+export const placeFavorite = (m: MachineId, id: ConvId, groupId: string | null, beforeId: ConvId | null) =>
+  runCommand(m, 'favorites.place', { id, groupId, beforeId });
+
 /** A session a terminal agent kept on the machine, opened as a new conversation; resolves with its id. */
 export function resumeSession(
   m: MachineId,
