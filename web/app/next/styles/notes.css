@@ -120,11 +120,14 @@
     inset 0 1px 0 color-mix(in srgb, #fff 6%, transparent);
   text-align: left;
 }
+.hx-ann__plate {
+  padding: 10px 10px 0;
+}
 .hx-ann__row {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  padding: 10px 14px 4px 10px;
+  padding: 6px 14px 4px 10px;
 }
 .hx-ann__tune {
   display: grid;
@@ -217,16 +220,6 @@
   height: 40px;
   padding: 0 6px 0 12px;
   border-bottom: 1px solid color-mix(in srgb, var(--hx-fg-1) 7%, transparent);
-}
-.hx-ann__tag {
-  flex: none;
-  padding: 2px 7px;
-  border-radius: 7px;
-  background: var(--hx-accent-soft);
-  color: var(--hx-accent);
-  font-family: var(--hx-font-mono);
-  font-size: 12px;
-  line-height: 16px;
 }
 .hx-ann__target {
   min-width: 0;
@@ -584,12 +577,16 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: var(--hx-fg-1);
-  color: var(--hx-bg-app);
+  background: var(--hx-accent);
+  color: #fff;
   cursor: pointer;
   transition:
     transform 200ms var(--hx-ease-out),
     opacity 160ms ease;
+}
+.hx-ann__ok:disabled {
+  opacity: 0.4;
+  pointer-events: none;
 }
 .hx-ann__ok:hover {
   opacity: 0.88;
@@ -1213,4 +1210,27 @@
     opacity: 0;
     transform: translateX(-8px);
   }
+}
+
+/* Development gallery (?dev=designly): the card over a block of a page. */
+.hx-gallery-dl {
+  min-height: 100dvh;
+  background: var(--hx-bg-stage);
+}
+.hx-gallery-dl__page {
+  position: relative;
+  width: 520px;
+  height: 520px;
+  margin: 0 auto;
+  padding: 24px 40px;
+}
+.hx-gallery-dl__cta {
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 20px;
+  border-radius: 12px;
+  background: var(--hx-accent);
+  color: #fff;
+  font-weight: var(--hx-weight-medium);
 }

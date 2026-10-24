@@ -2,6 +2,7 @@
 // with its number stays on the block, the notes ride over the island's field as a strip «N annotations» with a list, or,
 // in «Правки», in the bar at the foot (.hx-notesbar) that sends them to the agent in one message.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AnnotateQuote } from '@/next/ui/annotate/parts';
 import Icon from '@/next/ui/icon';
 import {
   changedKeys,
@@ -146,14 +147,12 @@ const OpacityRange = ({ value, onChange }: { value: number; onChange: (value: nu
 /** The settings of the picked block, as the card of the design has them: what it is, then the fill, the corners and
  *  the opacity; what is changed is dotted, and «Сбросить» gives the block back to the page. */
 const NoteProps = ({
-  picked,
   look,
   edit,
   onEdit,
   open,
   gone,
 }: {
-  picked: IPicked;
   look: IPickedLook;
   edit: IStyleEdit;
   onEdit: (edit: IStyleEdit) => void;
@@ -172,8 +171,7 @@ const NoteProps = ({
     <div className="hx-ann__props" aria-hidden={!open} inert={!open}>
       <div className="hx-ann__props-in">
         <div className="hx-ann__el">
-          <code className="hx-ann__tag">{`<${picked.tag}>`}</code>
-          <span className="hx-ann__target">{pickedLabel(picked)}</span>
+          <span className="hx-ann__target">{t('next.notes.tune')}</span>
           <span className="hx-spacer" />
           <button
             type="button"
@@ -296,6 +294,12 @@ export const NotePopover = ({
       role="dialog"
       aria-label={t('next.notes.dialog')}
     >
+      <div className="hx-ann__plate">
+        <AnnotateQuote
+          lead={`<${draft.picked.tag}>`}
+          text={draft.picked.text || draft.picked.component || ''}
+        />
+      </div>
       <div className="hx-ann__row">
         {look ? (
           <button
@@ -333,16 +337,7 @@ export const NotePopover = ({
           }}
         />
       </div>
-      {look && (
-        <NoteProps
-          picked={draft.picked}
-          look={look}
-          edit={draft.style}
-          onEdit={onStyle}
-          open={tune}
-          gone={gone}
-        />
-      )}
+      {look && <NoteProps look={look} edit={draft.style} onEdit={onStyle} open={tune} gone={gone} />}
       <div className="hx-ann__foot">
         <button type="button" className="hx-ann__cancel" onClick={() => leave(onCancel)}>
           {t('next.notes.revert')}

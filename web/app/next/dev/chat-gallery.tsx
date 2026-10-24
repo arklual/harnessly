@@ -6,6 +6,7 @@ import '@/next/styles/tokens.css';
 import '@/next/styles/base.css';
 import '@/next/styles/shell.css';
 import '@/next/styles/ui.css';
+import '@/next/styles/icons.css';
 import '@/next/styles/chat.css';
 import '@/next/styles/composer.css';
 import '@/next/styles/questions.css';
@@ -14,6 +15,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from '@/platform/router';
 import { pinLocale } from '@/next/i18n';
 import Feed from '@/next/features/chat/feed';
+import SelBar from '@/next/features/chat/selbar';
 import type {
   Entry,
   FeedDensity,
@@ -28,7 +30,7 @@ import type {
   TurnItem,
   UserEntry,
 } from '@/next/features/chat/types';
-import Composer from '@/next/features/composer/composer';
+import Composer, { type IComposerQuote } from '@/next/features/composer/composer';
 import DockBar from '@/next/features/composer/dock-bar';
 import Queue from '@/next/features/composer/queue';
 import type {
@@ -42,6 +44,7 @@ import type {
 import GateCard from '@/next/features/questions/gate-card';
 import QuestionCard from '@/next/features/questions/question-card';
 import type { Permission, PermissionScope, Question } from '@/next/features/questions/types';
+import { quoteLabel, quoteTitle } from '@/next/stores/quotes';
 import { PortalContext } from '@/next/ui/portal';
 import Segmented from '@/next/ui/segmented';
 import { ToastHost } from '@/next/ui/toast';
@@ -408,6 +411,8 @@ interface IScene {
   mode?: ComposerMode;
   draft?: string;
   attachments?: ComposerAttachment[];
+  /** Words picked in the answers (the «Annotate» button) and waiting in the field. */
+  quotes?: IComposerQuote[];
   recording?: Recording | null;
   /** Answers to the question and the gates fail. */
   answerFails?: boolean;
@@ -428,6 +433,24 @@ const limitNotice = (now: Ms, waiting: boolean): DockNotice => ({
 });
 
 const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
+  annotate: {
+    title: 'Аннотирование',
+    build: (now) => ({
+      items: [
+        ...history(now),
+        turnOf({
+          prompt: 'Как теперь работает свёртка длинной ленты?',
+          at: now - 9 * MIN,
+          minutes: 2,
+          steps: null,
+          answer:
+            'Лента держит в памяти окно из последних сорока ходов, а всё, что старше, свёрнуто в одну строку «Показать ещё». ' +
+            'При прокрутке вверх окно сдвигается плавно, без скачка позиции, потому что высоты ходов запоминаются по ключу и не пересчитываются заново.\n\n' +
+            'Если ход растёт прямо сейчас, окно не двигается, пока человек не отпустит прокрутку: так новый текст не уводит экран из-под пальца.',
+        }),
+      ],
+    }),
+  },
   normal: { title: 'Обычное', build: (now) => ({ items: history(now), hasOlder: true }) },
   full: { title: 'Полный вид', build: (now) => ({ items: history(now), density: 'full' }) },
   loading: { title: 'Загрузка', build: () => ({ items: null }) },
@@ -811,6 +834,10 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
           onChange: () => {},
         }}
         attachments={scene.attachments ?? []}
+        quotes={scene.quotes}
+        onRemoveQuote={(id) =>
+          setScene((current) => ({ ...current, quotes: (current.quotes ?? []).filter((q) => q.id !== id) }))
+        }
         onFiles={() => {}}
         onRetryAttachment={() => {}}
         onRemoveAttachment={(id) =>
@@ -839,60 +866,74 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
   );
 
   return (
-    <Feed
-      items={scene.items}
-      failed={scene.failed}
-      onRetryLoad={() => setScene((current) => ({ ...current, failed: false }))}
-      hasOlder={scene.hasOlder ?? false}
-      loadingOlder={loadingOlder}
-      onLoadOlder={() => {
-        setLoadingOlder(true);
-        setTimeout(() => {
-          setLoadingOlder(false);
+    <>
+      <SelBar
+        onAdd={(text, note) => {
+          const quote = { id: `q${Date.now()}`, text, note };
           setScene((current) => ({
             ...current,
-            hasOlder: false,
-            items: current.items && [...history(startedAt - 300 * MIN), ...current.items],
+            quotes: [
+              ...(current.quotes ?? []),
+              { id: quote.id, label: quoteLabel(quote), title: quoteTitle(quote), remark: note !== null },
+            ],
           }));
-        }, ANSWER_MS);
-      }}
-      density={scene.density ?? 'compact'}
-      offline={scene.offline ?? false}
-      enterAfter={startedAt}
-      machineName={scene.machine ?? 'runner-2'}
-      refs={REFS}
-      onOpenRef={() => {}}
-      onOpenFile={() => {}}
-      onLoadSteps={(turnId) =>
-        new Promise<boolean>((done) =>
+        }}
+      />
+      <Feed
+        items={scene.items}
+        failed={scene.failed}
+        onRetryLoad={() => setScene((current) => ({ ...current, failed: false }))}
+        hasOlder={scene.hasOlder ?? false}
+        loadingOlder={loadingOlder}
+        onLoadOlder={() => {
+          setLoadingOlder(true);
           setTimeout(() => {
+            setLoadingOlder(false);
             setScene((current) => ({
               ...current,
-              items:
-                current.items?.map((item) =>
-                  item.kind === 'turn' && item.key === turnId
-                    ? { ...item, steps: workSteps(item.turn.startedAt) }
-                    : item,
-                ) ?? null,
+              hasOlder: false,
+              items: current.items && [...history(startedAt - 300 * MIN), ...current.items],
             }));
-            done(true);
-          }, ANSWER_MS),
-        )
-      }
-      onContinueTurn={() => later()}
-      onRetryTurn={() => later()}
-      onRetryMessage={() => later(false)}
-      onDeleteMessage={(clientId) =>
-        later().then(() =>
-          setScene((current) => ({
-            ...current,
-            items: current.items?.filter((item) => item.key !== clientId) ?? null,
-          })),
-        )
-      }
-      renderGate={renderGate}
-      dock={dock}
-    />
+          }, ANSWER_MS);
+        }}
+        density={scene.density ?? 'compact'}
+        offline={scene.offline ?? false}
+        enterAfter={startedAt}
+        machineName={scene.machine ?? 'runner-2'}
+        refs={REFS}
+        onOpenRef={() => {}}
+        onOpenFile={() => {}}
+        onLoadSteps={(turnId) =>
+          new Promise<boolean>((done) =>
+            setTimeout(() => {
+              setScene((current) => ({
+                ...current,
+                items:
+                  current.items?.map((item) =>
+                    item.kind === 'turn' && item.key === turnId
+                      ? { ...item, steps: workSteps(item.turn.startedAt) }
+                      : item,
+                  ) ?? null,
+              }));
+              done(true);
+            }, ANSWER_MS),
+          )
+        }
+        onContinueTurn={() => later()}
+        onRetryTurn={() => later()}
+        onRetryMessage={() => later(false)}
+        onDeleteMessage={(clientId) =>
+          later().then(() =>
+            setScene((current) => ({
+              ...current,
+              items: current.items?.filter((item) => item.key !== clientId) ?? null,
+            })),
+          )
+        }
+        renderGate={renderGate}
+        dock={dock}
+      />
+    </>
   );
 };
 

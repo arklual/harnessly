@@ -51,6 +51,8 @@ const PLACEHOLDER_KEYS: Record<ComposerMode, string> = {
 export interface IComposerQuote {
   id: string;
   label: string;
+  /** The chip's hint when it is hovered: the whole quote and the remark under it; the label when there is none. */
+  title?: string;
   /** With the person's remark, not a bare quote. */
   remark: boolean;
   /** The chip's own icon (a task, a merge request taken from the Apps screen); a quote's follow `remark`. */
@@ -319,7 +321,7 @@ const Composer = (props: IComposerProps) => {
       <div className="hx-composer__layer">
         <div className="hx-composer__row">
           {props.quotes?.map((quote) => (
-            <span key={quote.id} className="hx-attach" data-kind="quote" title={quote.label}>
+            <span key={quote.id} className="hx-attach" data-kind="quote" title={quote.title ?? quote.label}>
               <span className="hx-attach__thumb">
                 <Icon name={quote.icon ?? (quote.remark ? 'message-square-text' : 'text-quote')} size="sm" />
               </span>

@@ -1,7 +1,14 @@
 // The dock over the bottom of the feed, on the stores: the connection strip, the open question, the limit notice,
 // the queue and the composer. Every action goes through a command and ends in the UI (spec §12): the control is busy
 // at once, the draft goes only once the machine has the message, a refusal says why.
-import { clearQuotes, quoteLabel, removeQuote, useQuotes, withQuotes } from '@/next/stores/quotes';
+import {
+  clearQuotes,
+  quoteLabel,
+  quoteTitle,
+  removeQuote,
+  useQuotes,
+  withQuotes,
+} from '@/next/stores/quotes';
 import { useContextWindow } from '@/next/bindings/use-context-window';
 import { useAgentLimits } from '@/next/bindings/use-limits';
 import { useCallback, useMemo, useState } from 'react';
@@ -198,7 +205,12 @@ const ChatDock = ({ conv }: IChatDockProps) => {
         onFiles={uploads.onFiles}
         onRemoveAttachment={uploads.onRemove}
         onRetryAttachment={uploads.onRetry}
-        quotes={quotes.map((q) => ({ id: q.id, label: quoteLabel(q), remark: q.note !== null }))}
+        quotes={quotes.map((q) => ({
+          id: q.id,
+          label: quoteLabel(q),
+          title: quoteTitle(q),
+          remark: q.note !== null,
+        }))}
         onRemoveQuote={(id) => removeQuote(conv, id)}
         {...voice}
         limits={limits}
