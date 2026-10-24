@@ -176,3 +176,27 @@ func TestTheBookKeepsTheMostRecentDrafts(t *testing.T) {
 		}
 	}
 }
+
+func TestADraftCarriesItsFilesAndAClearDropsThem(t *testing.T) {
+	r := newRig(t)
+	shot := []wire.AttachmentRef{{ID: "up_1", Name: "CleanShot.png", Kind: wire.AttachmentImage, Mime: "image/png"}}
+	res := r.rt.Do(context.Background(), "dev-a", wire.DraftSetCmd{OpID: "d1", Key: "tab-one", Text: "смотри", Attachments: shot, Rev: 1})
+	if res.R != wire.ResultAccepted {
+		t.Fatalf("with files: %+v", res)
+	}
+	if got := r.draftsNow()["tab-one"]; len(got.Attachments) != 1 || got.Attachments[0].ID != "up_1" {
+		t.Fatalf("files not kept: %+v", got)
+	}
+	// The same text without the files is another write, not the one already taken.
+	if res := r.draftFrom("dev-a", "d2", "tab-one", "смотри", 1); res.Code != wire.RefuseConflict {
+		t.Fatalf("same rev, other files: %+v", res)
+	}
+	r.draftFrom("dev-a", "d3", "tab-one", "", 2)
+	if got := r.draftsNow()["tab-one"]; got.Text != "" || len(got.Attachments) != 0 || got.Rev != 2 {
+		t.Fatalf("after the clear: %+v", got)
+	}
+	evs := r.events(wire.EvDraftUpsert)
+	if last := evs[len(evs)-1].e.(wire.DraftUpsertEv).Draft; len(last.Attachments) != 0 {
+		t.Fatalf("the clear's event still has files: %+v", last)
+	}
+}

@@ -1408,6 +1408,7 @@
       "properties": {
         "key": {"$ref": "#/$defs/DraftKey"},
         "text": {"type": "string", "maxLength": 20000},
+        "attachments": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/AttachmentRef"}},
         "rev": {"type": "integer", "minimum": 1},
         "deviceId": {"type": "string", "minLength": 1},
         "at": {"type": "integer", "minimum": 0}
@@ -2151,6 +2152,7 @@
         "opId": {"type": "string", "minLength": 1},
         "key": {"$ref": "#/$defs/DraftKey"},
         "text": {"type": "string", "maxLength": 20000},
+        "attachments": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/AttachmentRef"}},
         "rev": {"type": "integer", "minimum": 1}
       }
     },

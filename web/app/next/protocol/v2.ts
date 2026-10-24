@@ -350,6 +350,8 @@ export const DRAFT_TEXT_MAX = 20000;
 export interface Draft {
   key: ConvId | typeof DRAFT_NEW;
   text: string;
+  /** The files already uploaded for the field; absent when none (a clear after a send empties them with the text). */
+  attachments?: AttachmentRef[];
   rev: number;
   deviceId: string;
   at: Ms;
@@ -1158,7 +1160,12 @@ export interface CommandBodies {
   'favorites.place': OpBody & { id: ConvId; groupId: string | null; beforeId: ConvId | null };
   // The /goal of a Claude session: typed into the agent as a queued command; empty text clears it. One line.
   goal: OpBody & { id: ConvId; text: string };
-  'draft.set': OpBody & { key: ConvId | typeof DRAFT_NEW; text: string; rev: number };
+  'draft.set': OpBody & {
+    key: ConvId | typeof DRAFT_NEW;
+    text: string;
+    attachments?: AttachmentRef[];
+    rev: number;
+  };
 }
 export interface FirstMessage {
   clientId: ClientId;
@@ -1450,11 +1457,6 @@ const favName: Decoder<string> = (v, p) => {
 const favGroup: Decoder<FavGroup> = object({ id: favGroupId, name: favName, chats: array(convId) });
 const favorites: Decoder<Favorites> = object({ groups: array(favGroup), loose: array(convId) });
 
-const draftKey: Decoder<Draft['key']> = (v, p) => (v === DRAFT_NEW ? DRAFT_NEW : convId(v, p));
-const draftText: Decoder<string> = (v, p) =>
-  [...str(v, p)].length <= DRAFT_TEXT_MAX ? (v as string) : fail(p, `longer than ${DRAFT_TEXT_MAX} characters`);
-const draft: Decoder<Draft> = object({ key: draftKey, text: draftText, rev: seq, deviceId: id, at: ms });
-
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const sessionId: Decoder<string> = (v, p) =>
   SESSION_ID.test(str(v, p)) ? (v as string) : fail(p, 'not a session UUID');
@@ -1663,6 +1665,22 @@ const conversation: Decoder<Conversation> = object(
     rev: seq,
   },
   { goal, recap, pendingModel, modelLog: array(modelSwitch), bgAgents: int },
+);
+
+const draftKey: Decoder<Draft['key']> = (v, p) => (v === DRAFT_NEW ? DRAFT_NEW : convId(v, p));
+const draftText: Decoder<string> = (v, p) =>
+  [...str(v, p)].length <= DRAFT_TEXT_MAX
+    ? (v as string)
+    : fail(p, `longer than ${DRAFT_TEXT_MAX} characters`);
+/** As many files as a message takes. */
+export const DRAFT_ATTACHMENTS_MAX = 20;
+const draftFiles: Decoder<AttachmentRef[]> = (v, p) => {
+  const files = array(attachmentRef)(v, p);
+  return files.length <= DRAFT_ATTACHMENTS_MAX ? files : fail(p, `more than ${DRAFT_ATTACHMENTS_MAX}`);
+};
+const draft: Decoder<Draft> = object(
+  { key: draftKey, text: draftText, rev: seq, deviceId: id, at: ms },
+  { attachments: draftFiles },
 );
 
 const attachmentRef: Decoder<AttachmentRef> = object({
@@ -2004,7 +2022,7 @@ const commandBodies: { [K in Op]: Decoder<CommandBodies[K]> } = {
     beforeId: nullable(convId),
   }),
   goal: object({ opId: id, id: convId, text: str }),
-  'draft.set': object({ opId: id, key: draftKey, text: draftText, rev: seq }),
+  'draft.set': object({ opId: id, key: draftKey, text: draftText, rev: seq }, { attachments: draftFiles }),
 };
 
 const effectShape = { ch: channel, seq };

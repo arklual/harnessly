@@ -1,6 +1,7 @@
 package convo
 
 import (
+	"slices"
 	"sort"
 
 	"github.com/ly-solutions/harnessly/internal/wire"
@@ -34,7 +35,7 @@ const (
 
 func (b draftBook) judge(device string, m wire.DraftSetCmd) draftVerdict {
 	cur, ok := b[m.Key]
-	if ok && m.Rev == cur.Draft.Rev && m.Text == cur.Draft.Text && device == cur.Draft.DeviceID {
+	if ok && m.Rev == cur.Draft.Rev && m.SameField(cur.Draft) && device == cur.Draft.DeviceID {
 		return draftSame
 	}
 	if m.Rev != cur.Draft.Rev+1 {
@@ -94,6 +95,9 @@ func (r *Runtime) draftSet(device string, m wire.DraftSetCmd) wire.CmdResult {
 		return wire.Refused(wire.RefuseConflict)
 	}
 	d := wire.Draft{Key: m.Key, Text: m.Text, Rev: m.Rev, DeviceID: device, At: ms(r.d.Clock.Now())}
+	if len(m.Attachments) > 0 {
+		d.Attachments = slices.Clone(m.Attachments)
+	}
 	seq := r.d.Publisher.Publish(wire.ChannelConvs, wire.DraftUpsertEv{Draft: d})
 	r.drafts[m.Key] = keptDraft{Draft: d, Seq: seq}
 	r.drafts.prune()
