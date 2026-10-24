@@ -45,6 +45,7 @@ const cardOf = (m: MachineId, design: IDesign, working: ReadonlySet<string>): ID
     kind: design.kind,
     pinned: design.pinned,
     drawing: isDrawing(design, working),
+    owner: design.owner ?? null,
   };
 };
 

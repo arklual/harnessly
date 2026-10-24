@@ -91,7 +91,16 @@ func (b DesignBoard) Validate() error {
 	return errors.Join(need("title", b.Title), need("path", b.Path))
 }
 
-// DesignArtifact is a project of the library. Convs are the v2 conversations whose folder is the project's.
+// DesignOwner is who made a project: the person's name, and whether it is the person asking.
+type DesignOwner struct {
+	Name string `json:"name"`
+	Me   bool   `json:"me"`
+}
+
+func (o DesignOwner) Validate() error { return need("name", o.Name) }
+
+// DesignArtifact is a project of the library. Convs are the v2 conversations whose folder is the project's. Owner is
+// there for a project made after owners were recorded; an older one has none, and none is guessed.
 type DesignArtifact struct {
 	ID          string        `json:"id"`
 	Title       string        `json:"title"`
@@ -102,6 +111,7 @@ type DesignArtifact struct {
 	ProjectPath string        `json:"projectPath"`
 	Boards      []DesignBoard `json:"boards"`
 	Convs       []string      `json:"convs"`
+	Owner       *DesignOwner  `json:"owner,omitempty"`
 }
 
 func (a DesignArtifact) Validate() error {
@@ -109,6 +119,9 @@ func (a DesignArtifact) Validate() error {
 		needPtr("cover", a.Cover), each("boards", a.Boards)}
 	if len(a.Boards) > DesignBoardsMax {
 		errs = append(errs, errors.New("boards: too many"))
+	}
+	if a.Owner != nil {
+		errs = append(errs, a.Owner.Validate())
 	}
 	for _, c := range a.Convs {
 		if !ValidConvID(c) {

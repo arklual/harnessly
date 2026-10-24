@@ -11,6 +11,14 @@ import { RoundButton } from '@/next/ui/button';
 import { usePresence } from '@/next/ui/presence';
 import { HSCROLL_DIR, useHScroll } from '@/next/ui/use-h-scroll';
 import type { IDesignSystem } from '@/next/features/designly/api';
+import {
+  DESIGN_SCOPE,
+  DESIGN_SCOPES,
+  inScope,
+  initialOf,
+  type TDesignScope,
+} from '@/next/features/designly/owners';
+import type { DesignOwner } from '@/next/protocol/v2';
 import { plural, t } from '@/next/i18n';
 import { formatAgo } from '@/next/i18n/format';
 import '@/next/styles/designly.css';
@@ -36,6 +44,8 @@ export interface IDesignCard {
   pinned: boolean;
   /** An agent is drawing it right now. */
   drawing: boolean;
+  /** Who made it; null for a project older than owners. */
+  owner: DesignOwner | null;
 }
 
 export interface IDesignlyHomeProps {
@@ -88,6 +98,14 @@ const CardShot = ({ image }: { image: string | null }) => {
   return <span ref={ref} className="hx-dl-card__img" />;
 };
 
+/** What an empty list says: nothing matched the search, else nothing is in the tab. */
+const emptyKey = (scope: TDesignScope, searching: boolean) => {
+  if (searching) return 'next.designly.notFound';
+  if (scope === DESIGN_SCOPE.mine) return 'next.designly.emptyMine';
+  if (scope === DESIGN_SCOPE.shared) return 'next.designly.emptyShared';
+  return 'next.designly.empty';
+};
+
 const DesignlyHome = ({
   cards,
   error,
@@ -108,6 +126,7 @@ const DesignlyHome = ({
   const { value: bar, state: barState } = usePresence(voice.recording, REC_EXIT_MS);
   const [sending, setSending] = useState(false);
   const [query, setQuery] = useState('');
+  const [scope, setScope] = useState<TDesignScope>(DESIGN_SCOPE.all);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const startsRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -180,7 +199,7 @@ const DesignlyHome = ({
   // Pinned first, then the latest change.
   const shown =
     cards
-      ?.filter((c) => !q || c.title.toLowerCase().includes(q))
+      ?.filter((c) => inScope(scope, c.owner) && (!q || c.title.toLowerCase().includes(q)))
       .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt) ?? null;
 
   // Pinning: the cards were measured before the machine kept the pin; when the new order is on screen, each one
@@ -352,6 +371,20 @@ const DesignlyHome = ({
       <div className="hx-dl__body">
         <div className="hx-dl__toolbar">
           <div className="hx-dl__heading">{t('next.designly.library')}</div>
+          <div className="hx-dl__tabs" role="tablist" aria-label={t('next.designly.scope')}>
+            {DESIGN_SCOPES.map((k) => (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                className="hx-dl__tab"
+                aria-selected={k === scope}
+                onClick={() => setScope(k)}
+              >
+                {t(`next.designly.scopes.${k}`)}
+              </button>
+            ))}
+          </div>
           <span className="hx-spacer" />
           <label className="hx-dl__search">
             <Icon name="search" size="sm" />
@@ -446,14 +479,22 @@ const DesignlyHome = ({
                         : `${plural(card.boards, `next.designly.units.${card.kind}`)} · ${formatAgo(card.updatedAt, now)}`}
                     </span>
                   </span>
+                  {card.owner && (
+                    <span
+                      className="hx-dl-card__who"
+                      role="img"
+                      aria-label={t('next.designly.owner', { name: card.owner.name })}
+                      title={t('next.designly.owner', { name: card.owner.name })}
+                    >
+                      {initialOf(card.owner.name)}
+                    </span>
+                  )}
                 </div>
               </div>
             ))}
           </div>
         )}
-        {shown && shown.length === 0 && (
-          <div className="hx-dl__empty">{q ? t('next.designly.notFound') : t('next.designly.empty')}</div>
-        )}
+        {shown && shown.length === 0 && <div className="hx-dl__empty">{t(emptyKey(scope, q !== ''))}</div>}
       </div>
     </section>
   );

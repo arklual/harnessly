@@ -131,6 +131,12 @@ func (d *v2Designly) Create(ctx context.Context, c wire.DesignlyCreate) (wire.De
 		return designlyFail(wire.RefuseInternal, locale.Pick("Project \""+project.Title+"\" was created, but the conversation did not start: ",
 			"Проект «"+project.Title+"» создан, но диалог не запустился: ")+why, project.ID)
 	}
+	// The owner is a note for the library's other runtimes: the project is made without it, nothing stops for it.
+	if err := lib.SetOwner(project.ID); err != nil {
+		if log := lib.Config().Log; log != nil {
+			log("warn", "design: the owner of a new project was not recorded", err)
+		}
+	}
 	if err := d.change(func(st *designlyState) { st.Kinds[project.ID] = c.Kind }); err != nil {
 		return wire.DesignlyCreated{}, notStarted(err.Error())
 	}
@@ -227,12 +233,17 @@ func (d *v2Designly) Library(ctx context.Context) (wire.DesignLibrary, error) {
 	st := d.state()
 	arts := lib.ListArtifacts()
 	out := wire.DesignLibrary{Port: port, Root: lib.Root(), Artifacts: make([]wire.DesignArtifact, 0, len(arts))}
+	// Without an identity nobody is "me": the owners still show.
+	me, _ := lib.Identity()
 	for _, a := range arts {
 		dir := lib.ArtifactDir(a.ID)
 		item := wire.DesignArtifact{ID: a.ID, Title: a.Title, UpdatedAt: wire.Ms(a.UpdatedAt), Kind: kindOf(st, a.ID), Pinned: st.Pinned[a.ID],
 			ProjectPath: a.ProjectPath, Boards: []wire.DesignBoard{}, Convs: []string{}}
 		if a.Cover != nil && *a.Cover != "" {
 			item.Cover = a.Cover
+		}
+		if owner, ok := lib.ReadOwner(a.ID); ok {
+			item.Owner = &wire.DesignOwner{Name: owner.Name, Me: owner.Mine(me)}
 		}
 		for _, b := range a.Boards {
 			title := b.Title
