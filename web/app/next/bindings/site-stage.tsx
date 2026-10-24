@@ -7,7 +7,7 @@ import { createConversation, interrupt, sendMessage } from '@/next/commands';
 import { failureText } from '@/next/bindings/outcome';
 import { useFeedItems } from '@/next/bindings/feed-items';
 import { useVoice } from '@/next/bindings/use-voice';
-import { useConversationChannel } from '@/next/core/realtime/hub';
+import { hub, useConversationChannel } from '@/next/core/realtime/hub';
 import Markdown from '@/next/features/chat/markdown';
 import type { FeedItem, Now } from '@/next/features/chat/types';
 import {
@@ -35,11 +35,13 @@ import {
 } from '@/next/features/designly/site-notes';
 import type { Conversation, ConvId, MachineId } from '@/next/protocol/v2';
 import { goTo, ROUTE } from '@/next/routes/routes';
+import { linkReason, useConnection } from '@/next/stores/connection';
 import { useConversationList } from '@/next/stores/conversations';
 import { useNow } from '@/next/stores/conversation';
 import { clearDraft, setDraft, useDraft } from '@/next/stores/drafts';
 import { t } from '@/next/i18n';
 import { toast } from '@/next/ui/toast';
+import { useDeadline } from '@/next/ui/use-deadline';
 
 /** In the project's folder or under it: the runtime's own rule for the design's conversations. */
 const inFolder = (cwd: string, dir: string) => cwd.replace(/\/+$/, '') === dir || cwd.startsWith(`${dir}/`);
@@ -89,7 +91,19 @@ const ConvLog = ({
 }: { conv: ConvId; machine: MachineId } & Omit<ISiteChatProps, 'log'>) => {
   const items = useFeedItems(conv, machine);
   const log = useMemo(() => items && rowsOf(items), [items]);
-  return <SiteChat log={log} {...rest} />;
+  // A log that does not come says so with a retry; the turns already there stay whatever the link does.
+  const wait = useDeadline(items === null);
+  const connection = useConnection(machine);
+  const failed = wait.expired
+    ? {
+        reason: linkReason(connection) ?? t('next.load.noAnswer'),
+        onRetry: () => {
+          hub.reconnectNow(machine);
+          wait.restart();
+        },
+      }
+    : null;
+  return <SiteChat log={log} failed={failed} {...rest} />;
 };
 
 /** The site's `data-run`: a finished turn's status rides above the edits bar. */

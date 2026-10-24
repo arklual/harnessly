@@ -4,6 +4,8 @@ import type { ReactNode } from 'react';
 import Icon from '@/next/ui/icon';
 import type { DirListing, FileContent } from '@/next/protocol/v2';
 import { t } from '@/next/i18n';
+import LoadFailed from '@/next/ui/load-failed';
+import Swap from '@/next/ui/swap';
 
 export interface IFilesViewProps {
   root: string;
@@ -15,6 +17,10 @@ export interface IFilesViewProps {
   /** The editor of the file; null while there is no file. */
   editor: ReactNode;
   error: string | null;
+  /** What the tab is on, for what it says when that did not open. */
+  opening: 'file' | 'folder';
+  /** Reads the folder or the file again. */
+  onRetry: () => void;
   onOpen: (path: string, kind: 'file' | 'directory') => void;
 }
 
@@ -23,7 +29,17 @@ const crumbsOf = (path: string) => {
   return parts.map((name, i) => ({ name, path: parts.slice(0, i + 1).join('/') }));
 };
 
-const FilesView = ({ root, path, listing, file, editor, error, onOpen }: IFilesViewProps) => {
+const FilesView = ({
+  root,
+  path,
+  listing,
+  file,
+  editor,
+  error,
+  opening,
+  onRetry,
+  onOpen,
+}: IFilesViewProps) => {
   const crumbs = [{ name: root.split('/').filter(Boolean).pop() ?? root, path: '' }, ...crumbsOf(path)];
   return (
     <div className="hx-tv" data-tool="disk" data-file={file !== null || undefined}>
@@ -43,33 +59,45 @@ const FilesView = ({ root, path, listing, file, editor, error, onOpen }: IFilesV
             </span>
           ))}
         </div>
-        {error !== null && <div className="hx-tv__empty">{error}</div>}
-        {error === null && listing === null && file === null && (
-          <div role="status" aria-label={t('next.files.loading')}>
-            <span className="hx-sk hx-plan__sk" />
-            <span className="hx-sk hx-plan__sk" />
-          </div>
+        {error !== null && (
+          <LoadFailed
+            title={t(opening === 'file' ? 'next.load.file' : 'next.load.files')}
+            reason={error}
+            onRetry={onRetry}
+          />
         )}
         {error === null && file !== null && editor}
-        {error === null &&
-          listing?.entries.map((entry) => (
-            <button
-              key={entry.path}
-              type="button"
-              className="hx-tv__row"
-              onClick={() => onOpen(entry.path, entry.kind)}
+        {error === null && file === null && (
+          <div
+            role={listing === null ? 'status' : undefined}
+            aria-label={listing === null ? t('next.files.loading') : undefined}
+          >
+            <Swap
+              ready={listing !== null}
+              skeleton={
+                <>
+                  <span className="hx-sk hx-plan__sk" />
+                  <span className="hx-sk hx-plan__sk" />
+                </>
+              }
             >
-              <Icon name={entry.kind === 'directory' ? 'folder' : 'file-text'} size="sm" />
-              <span className="hx-tv__main">
-                <span className="hx-tv__name">{entry.name}</span>
-              </span>
-            </button>
-          ))}
-        {error === null && listing?.entries.length === 0 && (
-          <div className="hx-tv__empty">{t('next.files.empty')}</div>
-        )}
-        {error === null && listing?.truncated && (
-          <div className="hx-tv__note">{t('next.files.truncated')}</div>
+              {listing?.entries.map((entry) => (
+                <button
+                  key={entry.path}
+                  type="button"
+                  className="hx-tv__row"
+                  onClick={() => onOpen(entry.path, entry.kind)}
+                >
+                  <Icon name={entry.kind === 'directory' ? 'folder' : 'file-text'} size="sm" />
+                  <span className="hx-tv__main">
+                    <span className="hx-tv__name">{entry.name}</span>
+                  </span>
+                </button>
+              ))}
+              {listing?.entries.length === 0 && <div className="hx-tv__empty">{t('next.files.empty')}</div>}
+              {listing?.truncated && <div className="hx-tv__note">{t('next.files.truncated')}</div>}
+            </Swap>
+          </div>
         )}
       </div>
     </div>

@@ -52,6 +52,7 @@ import { useDomBridge } from '@/next/features/designly/use-dom-bridge';
 import SiteTweaks from '@/next/features/designly/site-tweaks';
 import type { MachineId } from '@/next/protocol/v2';
 import Icon from '@/next/ui/icon';
+import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
 import { usePhone } from '@/next/ui/use-media';
 import { useHScroll } from '@/next/ui/use-h-scroll';
 import { usePresence, usePresentFlag } from '@/next/ui/presence';
@@ -1162,17 +1163,12 @@ const SiteView = ({
                 />
               )}
               {error !== null && (
-                <div className="hx-dl__fail hx-site__fail" role="alert">
-                  <span className="hx-dl__fail-icon">
-                    <Icon name="wifi-off" />
-                  </span>
-                  <div className="hx-dl__fail-title">{t('next.site.failed')}</div>
-                  <div className="hx-dl__fail-text">{error}</div>
-                  <button type="button" className="hx-btn" data-size="sm" onClick={onRetry}>
-                    <Icon name="rotate-cw" size="sm" />
-                    {t('next.designly.retry')}
-                  </button>
-                </div>
+                <LoadFailed
+                  size={LOAD_FAILED_SIZE.page}
+                  title={t('next.site.failed')}
+                  reason={error}
+                  onRetry={onRetry}
+                />
               )}
               {error === null && (
                 <div className="hx-vpbox">

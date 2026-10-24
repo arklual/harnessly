@@ -29,6 +29,7 @@ import { pageText } from '@/next/bindings/outcome';
 import { closeTerminal, loadOpenTarget, loadTasks, loadTerminals, openTerminal } from '@/next/commands/pages';
 import { machineApi } from '@/next/core/net/machine';
 import { fetchPorts, openPreview, type IListeningPort } from '@/next/core/net/preview';
+import { useLinkRestored } from '@/next/stores/connection';
 import { hasFeature, useMachines } from '@/next/stores/machines';
 import type { Conversation, DirListing, FileContent, OpenTarget, Task } from '@/next/protocol/v2';
 import { toast } from '@/next/ui/toast';
@@ -131,6 +132,8 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
   const [slot, setSlot] = useState<{ key: string; src: string | null; error: string | null } | null>(null);
   const [ports, setPorts] = useState<IListeningPort[] | null>(null);
   const [portsError, setPortsError] = useState<string | null>(null);
+  const [portsAttempt, setPortsAttempt] = useState(0);
+  const restored = useLinkRestored(conv.machineId);
   const at = tab.hist[tab.hi] ?? null;
   const key = at ? `${at.text}|${reloadKey}` : '';
 
@@ -170,13 +173,14 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
       (list) => {
         const shown = list.filter((p) => p.responding && p.kind !== 'api');
         setPorts([...shown.filter((p) => p.group === 'chat'), ...shown.filter((p) => p.group !== 'chat')]);
+        setPortsError(null);
       },
       (failure: Error) => {
         if (!abort.signal.aborted) setPortsError(failure.message);
       },
     );
     return () => abort.abort();
-  }, [conv.machineId, conv.cwd, empty]);
+  }, [conv.machineId, conv.cwd, empty, portsAttempt, restored]);
 
   return (
     <BrowserView
@@ -186,7 +190,11 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
       src={slot?.key === key ? slot.src : null}
       error={slot?.key === key ? slot.error : null}
       ports={ports}
-      portsError={portsError}
+      portsError={ports === null ? portsError : null}
+      onRetryPorts={() => {
+        setPortsError(null);
+        setPortsAttempt((n) => n + 1);
+      }}
       reloadKey={reloadKey}
       onGo={(next) => onChange({ ...tab, hist: [...tab.hist.slice(0, tab.hi + 1), next], hi: tab.hi + 1 })}
       onHistory={(step) =>
@@ -206,7 +214,9 @@ const PlanTab = ({ conv }: { conv: Conversation }) => {
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const moved = `${conv.state.k}|${conv.state.since}|${conv.lastActivityAt}|${attempt}`;
+  // The link coming back asks again, quietly: the plan on screen stays until the new one is here.
+  const restored = useLinkRestored(conv.machineId);
+  const moved = `${conv.state.k}|${conv.state.since}|${conv.lastActivityAt}|${attempt}|${restored}`;
   useEffect(() => {
     let live = true;
     const timer = window.setTimeout(() => {
@@ -267,6 +277,9 @@ const FilesTab = ({
   const [shown, setShown] = useState<IShownFile | null>(null);
   // A new epoch is the disk's text read again over the editor's.
   const [epoch, setEpoch] = useState(0);
+  // A folder is read again when the link comes back; a file is not, the text in the editor is the person's.
+  const restored = useLinkRestored(conv.machineId);
+  const listingAgain = tab.file ? 0 : restored;
   const key = `${tab.file ? 'f' : 'd'}:${tab.path}:${epoch}`;
   const { draftOf } = edits;
   useEffect(() => {
@@ -275,8 +288,16 @@ const FilesTab = ({
     const done = (next: Omit<IShownFile, 'key'>) => {
       if (!abort.signal.aborted) setShown({ key: asked, ...next });
     };
-    const fail = (failure: Error) =>
-      done({ listing: null, file: null, initial: null, error: failure.message });
+    // A listing that is on screen stays when asking it again fails (the link was away); only a place with nothing to
+    // show says why.
+    const fail = (failure: Error) => {
+      if (abort.signal.aborted) return;
+      setShown((current) =>
+        current?.key === asked && (current.listing || current.file)
+          ? current
+          : { key: asked, listing: null, file: null, initial: null, error: failure.message },
+      );
+    };
     if (tab.file)
       readFile(conv.machineId, conv.id, tab.path, abort.signal).then(
         (file) =>
@@ -298,7 +319,7 @@ const FilesTab = ({
         fail,
       );
     return () => abort.abort();
-  }, [conv.machineId, conv.id, tab.id, tab.path, tab.file, epoch, draftOf]);
+  }, [conv.machineId, conv.id, tab.id, tab.path, tab.file, epoch, draftOf, listingAgain]);
   const now = shown?.key === key ? shown : null;
 
   const save = async (text: string, revision: string, over: boolean) => {
@@ -330,6 +351,8 @@ const FilesTab = ({
       file={now?.file ?? null}
       editor={editor}
       error={now?.error ?? null}
+      opening={tab.file ? 'file' : 'folder'}
+      onRetry={() => setEpoch((n) => n + 1)}
       onOpen={(path, kind) => guard([tab.id], () => onChange({ ...tab, path, file: kind === 'file' }))}
     />
   );
@@ -782,12 +805,25 @@ export const useRightPane = (
     }
   };
 
+  // The shells that did not come are asked again with a button on the toast, and by themselves when the link returns.
+  const [terminalsAttempt, setTerminalsAttempt] = useState(0);
+  const linkBack = useLinkRestored(conv?.machineId ?? null);
   useEffect(() => {
-    if (!open || !conv || restored.current === conv.id || !hasFeature(conv.machineId, 'terminal')) return;
-    restored.current = conv.id;
+    if (!open || !conv || !hasFeature(conv.machineId, 'terminal')) return;
+    const asked = `${conv.id}|${terminalsAttempt}|${linkBack}`;
+    if (restored.current === asked) return;
+    restored.current = asked;
     const forConv = conv.id;
     void loadTerminals(conv.machineId, conv.id).then((res) => {
-      if (!('ok' in res) || res.value.length === 0) return;
+      if (!('ok' in res)) {
+        toast(t('next.load.terminals'), {
+          tone: 'error',
+          description: pageText(res),
+          action: { label: t('next.load.retry'), onClick: () => setTerminalsAttempt((n) => n + 1) },
+        });
+        return;
+      }
+      if (res.value.length === 0) return;
       setState((s) => {
         if (s.conv !== forConv) return s;
         const known = new Set(s.tabs.flatMap((x) => (x.kind === 'shell' ? [x.terminal] : [])));
@@ -797,7 +833,7 @@ export const useRightPane = (
         return { ...s, tabs: [...back, ...s.tabs] };
       });
     });
-  }, [open, conv]);
+  }, [open, conv, terminalsAttempt, linkBack]);
 
   useEffect(() => {
     if (!open) return;
@@ -929,7 +965,15 @@ export const useRightPane = (
     void loadOpenTarget(conv.machineId, conv.id, ref).then((res) => {
       if (!('ok' in res)) {
         const nothing = res.r === 'refused' && res.code === 'not-found';
-        toast(nothing ? t('next.pane.nothingToOpen') : pageText(res), { tone: 'error' });
+        if (nothing) {
+          toast(t('next.pane.nothingToOpen'), { tone: 'error' });
+          return;
+        }
+        toast(t('next.load.openRef'), {
+          tone: 'error',
+          description: pageText(res),
+          action: { label: t('next.load.retry'), onClick: () => openRef(ref) },
+        });
         return;
       }
       openTarget(res.value);

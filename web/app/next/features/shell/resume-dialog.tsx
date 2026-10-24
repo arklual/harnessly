@@ -2,6 +2,7 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import { t } from '@/next/i18n';
 import Modal from '@/next/features/shell/modal';
 import { formatAgo } from '@/next/i18n/format';
+import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
 import usePendingList from '@/next/ui/use-pending-list';
 
 export interface IResumeSession {
@@ -23,6 +24,8 @@ export interface IResumeDialogProps {
   onClose: () => void;
   /** null while the machines are asked. */
   sessions: readonly IResumeSession[] | null;
+  /** The list did not come: why, and how to ask again. */
+  failed?: { reason: string; onRetry: () => void | Promise<unknown> } | null;
   now: number;
   /** Resolves once the chat is there; the dialog closes then. */
   onResume: (id: string) => Promise<void>;
@@ -45,7 +48,7 @@ const matches = (session: IResumeSession, query: string, tab: TTab) => {
 };
 
 /** «Продолжить сессию»: agents started in a terminal on the person's machines; a pick brings the session in whole. */
-const ResumeDialog = ({ open, onClose, sessions, now, onResume }: IResumeDialogProps) => {
+const ResumeDialog = ({ open, onClose, sessions, failed = null, now, onResume }: IResumeDialogProps) => {
   const queryRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<TTab>('all');
@@ -105,7 +108,15 @@ const ResumeDialog = ({ open, onClose, sessions, now, onResume }: IResumeDialogP
         </div>
       </div>
       <div className="hx-resume__list">
-        {shown === null && (
+        {shown === null && failed !== null && (
+          <LoadFailed
+            size={LOAD_FAILED_SIZE.pane}
+            title={t('next.load.sessions')}
+            reason={failed.reason}
+            onRetry={failed.onRetry}
+          />
+        )}
+        {shown === null && failed === null && (
           <div className="hx-resume__wait" role="status">
             <span className="hx-sk" />
             <span className="hx-sk" />

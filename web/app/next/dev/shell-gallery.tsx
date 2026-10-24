@@ -268,7 +268,7 @@ const Gallery = () => {
       chats={listChats}
       projects={LIST === 'empty' ? [] : projects}
       loadError={LIST === 'error' ? 'Чаты не загрузились: машина не отвечает' : null}
-      onRetryLoad={() => toast('Пробуем ещё раз', { tone: 'info' })}
+      onRetryLoad={() => void toast('Пробуем ещё раз', { tone: 'info' })}
       currentId={currentId}
       view={SIDEBAR_VIEW.chat}
       now={now}

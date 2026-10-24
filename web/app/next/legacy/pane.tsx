@@ -23,6 +23,7 @@ import {
 import { PANE_INTENTS_EVENT } from '@/lib/hl-pane-intents';
 import type { ITab } from '@/types/terminal';
 import { loadLegacyTab } from '@/next/commands/pages';
+import { useLinkRestored } from '@/next/stores/connection';
 import type { Conversation, LegacyTab } from '@/next/protocol/v2';
 
 /** The tools of the launcher that come from Legacy, with the design's group of each: the chat's, or a service. The
@@ -144,7 +145,8 @@ const useLegacyTab = (conv: Conversation | null): ITab | null => {
   const machineId = conv?.machineId ?? null;
   const have = got?.conv === convId ? got.legacy : null;
   const settled = have !== null && have.jsonlPath !== null;
-  const moved = conv ? `${conv.state.k}|${conv.state.since}|${conv.lastActivityAt}` : '';
+  const restored = useLinkRestored(machineId);
+  const moved = conv ? `${conv.state.k}|${conv.state.since}|${conv.lastActivityAt}|${restored}` : '';
   useEffect(() => {
     if (!convId || !machineId || settled) return;
     let live = true;

@@ -4,16 +4,22 @@ import type { IMachineRow } from '@/next/features/settings/machines';
 import { Group, SetButton } from '@/next/features/settings/rows';
 import { t } from '@/next/i18n';
 import Icon from '@/next/ui/icon';
+import LoadFailed from '@/next/ui/load-failed';
 
 export interface IMachinesSectionProps {
   rows: readonly IMachineRow[] | null;
+  /** The list did not come: why, and how to ask again. */
+  failed?: { reason: string; onRetry: () => void | Promise<unknown> } | null;
   busy: ReadonlySet<string>;
   onMakeMain: (id: string) => void;
 }
 
-const MachinesSection = ({ rows, busy, onMakeMain }: IMachinesSectionProps) => (
+const MachinesSection = ({ rows, failed = null, busy, onMakeMain }: IMachinesSectionProps) => (
   <Group foot={t('next.settings.machines.foot')}>
-    {rows === null && <div className="hx-set__empty">{t('next.settings.loading')}</div>}
+    {rows === null && failed === null && <div className="hx-set__empty">{t('next.settings.loading')}</div>}
+    {rows === null && failed !== null && (
+      <LoadFailed title={t('next.load.failed')} reason={failed.reason} onRetry={failed.onRetry} />
+    )}
     {rows?.map((row) => (
       <div className="hx-mrow" key={row.id} data-health={row.online ? 'ok' : 'off'} data-main={row.main}>
         <span className="hx-mrow__ic">

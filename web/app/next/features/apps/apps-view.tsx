@@ -3,14 +3,15 @@
 // and so does the row's own «To chat». An app the machine cannot read says why instead of an empty list.
 import '@/next/styles/apps.css';
 
-import type { KeyboardEvent } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { barText, APP_TABS, rowMeta, rowsOf, rowTag } from '@/next/features/apps/model';
 import { plural, t } from '@/next/i18n';
 import type { AppFeed, AppId, AppRow, AppSection, AppsFeed } from '@/next/protocol/v2';
 import { Button } from '@/next/ui/button';
 import Icon from '@/next/ui/icon';
 import { usePresence } from '@/next/ui/presence';
-import { Delayed, Skeleton } from '@/next/ui/skeleton';
+import { Skeleton } from '@/next/ui/skeleton';
+import Swap from '@/next/ui/swap';
 
 /** The bar's exit, as long as hx-feedapp-bar-out in apps.css. */
 const BAR_EXIT_MS = 220;
@@ -158,13 +159,11 @@ const appNote = (app: AppFeed, onRetry: () => void) => {
 };
 
 const Loading = () => (
-  <Delayed>
-    <div className="hx-feedapp__sk-list" aria-hidden="true">
-      <Skeleton className="hx-feedapp__sk" />
-      <Skeleton className="hx-feedapp__sk" />
-      <Skeleton className="hx-feedapp__sk" />
-    </div>
-  </Delayed>
+  <div className="hx-feedapp__sk-list" aria-hidden="true">
+    <Skeleton className="hx-feedapp__sk" />
+    <Skeleton className="hx-feedapp__sk" />
+    <Skeleton className="hx-feedapp__sk" />
+  </div>
 );
 
 const AppsView = ({
@@ -186,10 +185,11 @@ const AppsView = ({
   const chosen = rows.filter((row) => picked.has(row.key));
   const bar = usePresence(chosen.length > 0 ? barText(tab, chosen) : null, BAR_EXIT_MS);
 
-  let body = <Loading />;
+  // null is loading: the skeleton stands where the list will be and gives way to it.
+  let body: ReactNode = null;
   if (error)
     body = <Note icon="triangle-alert" title={t('next.apps.loadFailed')} text={error} onRetry={onRetry} />;
-  else if (app && app.state !== 'ready') body = appNote(app, onRetry) ?? <Loading />;
+  else if (app && app.state !== 'ready') body = appNote(app, onRetry);
   else if (app && feed)
     body = (
       <>
@@ -266,7 +266,9 @@ const AppsView = ({
           ))}
         </div>
         <p className="hx-feedapp__lead">{t(`next.apps.lead.${tab}`)}</p>
-        {body}
+        <Swap ready={body !== null} skeleton={<Loading />}>
+          {body}
+        </Swap>
       </div>
       {bar.value !== null && (
         <div

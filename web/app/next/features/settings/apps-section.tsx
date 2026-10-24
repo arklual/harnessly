@@ -7,7 +7,8 @@ import { t } from '@/next/i18n';
 import type { AppFeed, AppsFeed } from '@/next/protocol/v2';
 import Icon from '@/next/ui/icon';
 import { Button } from '@/next/ui/button';
-import { Delayed, Skeleton } from '@/next/ui/skeleton';
+import { Skeleton } from '@/next/ui/skeleton';
+import Swap from '@/next/ui/swap';
 
 export interface IAppsSectionProps {
   feed: AppsFeed | null;
@@ -45,44 +46,45 @@ const AppsSection = ({ feed, error, onOpen, onRetry }: IAppsSectionProps) => (
         </div>
       </Group>
     )}
-    {!error && feed === null && (
-      <Delayed>
-        <Skeleton className="hx-set__sk" />
-      </Delayed>
-    )}
-    {!error && feed && (
-      <div className="hx-apps">
-        {APP_TABS.map((tab) => {
-          const app = feed.apps.find((item) => item.id === tab.id);
-          if (!app) return null;
-          const ready = app.state === 'ready';
-          return (
-            <div className="hx-app-card" key={tab.id} data-on={ready}>
-              <div className="hx-app-card__top">
-                <span className="hx-app-card__ic">
-                  <Icon name={tab.icon} />
-                </span>
-                <div className="hx-app-card__text">
-                  <div className="hx-app-card__name">{t(`next.apps.tab.${tab.id}`)}</div>
-                  <div className="hx-app-card__by">{app.host ?? t(`next.settings.apps.by.${tab.id}`)}</div>
+    {!error && (
+      <Swap ready={feed !== null} skeleton={<Skeleton className="hx-set__sk" />}>
+        {feed && (
+          <div className="hx-apps">
+            {APP_TABS.map((tab) => {
+              const app = feed.apps.find((item) => item.id === tab.id);
+              if (!app) return null;
+              const ready = app.state === 'ready';
+              return (
+                <div className="hx-app-card" key={tab.id} data-on={ready}>
+                  <div className="hx-app-card__top">
+                    <span className="hx-app-card__ic">
+                      <Icon name={tab.icon} />
+                    </span>
+                    <div className="hx-app-card__text">
+                      <div className="hx-app-card__name">{t(`next.apps.tab.${tab.id}`)}</div>
+                      <div className="hx-app-card__by">
+                        {app.host ?? t(`next.settings.apps.by.${tab.id}`)}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="hx-app-card__desc">{t(`next.settings.apps.desc.${tab.id}`)}</div>
+                  <div className="hx-app-card__state" data-ready={ready}>
+                    {stateText(app)}
+                  </div>
+                  {ready && (
+                    <div className="hx-app-card__foot">
+                      <span className="hx-spacer" />
+                      <SetButton tone="ghost" onClick={onOpen}>
+                        {t('next.settings.apps.open')}
+                      </SetButton>
+                    </div>
+                  )}
                 </div>
-              </div>
-              <div className="hx-app-card__desc">{t(`next.settings.apps.desc.${tab.id}`)}</div>
-              <div className="hx-app-card__state" data-ready={ready}>
-                {stateText(app)}
-              </div>
-              {ready && (
-                <div className="hx-app-card__foot">
-                  <span className="hx-spacer" />
-                  <SetButton tone="ghost" onClick={onOpen}>
-                    {t('next.settings.apps.open')}
-                  </SetButton>
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
+              );
+            })}
+          </div>
+        )}
+      </Swap>
     )}
     <div className="hx-set__foot">{t('next.settings.apps.foot')}</div>
   </>

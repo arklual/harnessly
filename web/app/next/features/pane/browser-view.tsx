@@ -5,6 +5,7 @@ import Icon from '@/next/ui/icon';
 import { parseAddress, type IAddress } from '@/next/features/pane/address';
 import type { IListeningPort } from '@/next/core/net/preview';
 import { t } from '@/next/i18n';
+import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
 
 export interface IBrowserViewProps {
   /** What the bar shows; empty for a new tab. */
@@ -17,6 +18,8 @@ export interface IBrowserViewProps {
   /** The machine's servers for a new tab; null while they load. */
   ports: IListeningPort[] | null;
   portsError: string | null;
+  /** Asks for the servers again. */
+  onRetryPorts: () => void;
   reloadKey: number;
   onGo: (address: IAddress) => void;
   onHistory: (step: -1 | 1) => void;
@@ -25,7 +28,7 @@ export interface IBrowserViewProps {
 }
 
 const BrowserView = (props: IBrowserViewProps) => {
-  const { address, canBack, canForward, src, error, ports, portsError, reloadKey } = props;
+  const { address, canBack, canForward, src, error, ports, portsError, onRetryPorts, reloadKey } = props;
   const [draft, setDraft] = useState<string | null>(null);
   const typed = draft ?? address;
 
@@ -100,7 +103,14 @@ const BrowserView = (props: IBrowserViewProps) => {
             {ports === null && portsError === null && (
               <div className="hx-tbrowser__note">{t('next.pane.serversLoading')}</div>
             )}
-            {portsError !== null && <div className="hx-tbrowser__note">{portsError}</div>}
+            {portsError !== null && (
+              <LoadFailed
+                size={LOAD_FAILED_SIZE.inline}
+                title={t('next.load.ports')}
+                reason={portsError}
+                onRetry={onRetryPorts}
+              />
+            )}
             {ports?.length === 0 && <div className="hx-tbrowser__note">{t('next.pane.noServers')}</div>}
             {ports?.map((p) => {
               const next = parseAddress(String(p.port));
@@ -124,7 +134,9 @@ const BrowserView = (props: IBrowserViewProps) => {
             })}
           </>
         )}
-        {address !== '' && error !== null && <div className="hx-tbrowser__note">{error}</div>}
+        {address !== '' && error !== null && (
+          <LoadFailed title={t('next.load.page')} reason={error} onRetry={props.onReload} />
+        )}
         {address !== '' && error === null && src === null && <div className="hx-tbrowser__page" />}
         {address !== '' && src !== null && (
           <iframe

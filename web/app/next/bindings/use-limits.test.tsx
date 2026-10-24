@@ -43,7 +43,7 @@ describe('useAgentLimits', () => {
   it('says it failed for a machine that never answered, and keeps the last good answer through a stumble', async () => {
     vi.mocked(fetch).mockImplementation(() => respond({ error: 'down' }, 500));
     const bad = renderHook(() => useAgentLimits('m-bad', 'claude'));
-    await waitFor(() => expect(bad.result.current).toEqual({ state: 'failed', provider: 'claude' }));
+    await waitFor(() => expect(bad.result.current).toMatchObject({ state: 'failed', provider: 'claude' }));
 
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.mocked(fetch).mockImplementation(() => respond(answer(20)));

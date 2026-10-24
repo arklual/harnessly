@@ -51,11 +51,19 @@
   width: var(--site-chat);
   box-sizing: border-box;
 }
+.hx-site__log-in {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
 .hx-site-msg {
   display: flex;
   flex-direction: column;
   gap: 6px;
   animation: hx-dl-in 360ms var(--site-ease) backwards;
+}
+.hx-site-msg[data-settled] {
+  animation: none;
 }
 .hx-site-msg[data-who='user'] {
   align-items: flex-end;

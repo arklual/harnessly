@@ -275,4 +275,4 @@ export const describeForecast = (
 /** What the composer's chip is given: the agent's limits on the machine, or that they could not be got. */
 export type LimitsView =
   | { state: 'ready'; provider: Provider; limits: ProviderLimits | null }
-  | { state: 'failed'; provider: Provider };
+  | { state: 'failed'; provider: Provider; onRetry?: () => Promise<void> };

@@ -10,7 +10,7 @@ import '@/next/styles/shell.css';
 import '@/next/styles/sidebar.css';
 import '@/next/styles/header.css';
 
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { appConfig } from '@/platform/config';
 import { useTheme } from '@/platform/theme';
 import { useAgentTerminal } from '@/next/bindings/agent-terminal';
@@ -26,6 +26,7 @@ import ChatHeader from '@/next/features/header/chat-header';
 import { notificationsFromChats } from '@/next/features/notifications/from-chats';
 import NotificationCenter from '@/next/features/notifications/notification-center';
 import { CHAT_SCOPES, recentChats, searchChats } from '@/next/features/search/search-chats';
+import type { ISearchRow } from '@/next/features/search/search-dialog';
 import AppFrame, { type IAppFrameProps } from '@/next/features/shell/app-frame';
 import { toggleRail, useRail } from '@/next/bindings/rail';
 import ChatStage from '@/next/features/shell/chat-stage';
@@ -40,6 +41,7 @@ import {
   type ISidebarProject,
 } from '@/next/features/sidebar/types';
 import Icon from '@/next/ui/icon';
+import LazyView from '@/next/ui/lazy-view';
 import { t } from '@/next/i18n';
 import { goTo, HOME, ROUTE, useRoute, type TRoute } from '@/next/routes/routes';
 import AppsScreen from '@/next/bindings/apps';
@@ -51,9 +53,11 @@ import { useAppUpdate } from '@/next/bindings/use-app-update';
 import UpdateBanner from '@/next/features/update/update-banner';
 import type { ConvId } from '@/next/protocol/v2';
 import { isUnread, useConversation } from '@/next/stores/conversations';
+import { linkReason, useConnection } from '@/next/stores/connection';
 import { useMe } from '@/next/stores/me';
 import { useFeed } from '@/next/stores/conversation';
 import { ToastHost, toast } from '@/next/ui/toast';
+import { useDeadline } from '@/next/ui/use-deadline';
 import { FLY_FIELD, flyComposer } from '@/next/ui/fly-composer';
 
 const CHAT_LEAVE_MS = 180;
@@ -73,7 +77,7 @@ const useLeaving = (value: string | null, ms: number): string | null => {
   }, [swap, value, ms]);
   return shown;
 };
-const SearchDialog = lazy(() => import('@/next/features/search/search-dialog'));
+const loadSearchDialog = () => import('@/next/features/search/search-dialog');
 
 /** A chat named by the address that the list does not have yet (a tab started a second ago) is waited for this long. */
 const CHAT_WAIT_MS = 15_000;
@@ -328,6 +332,20 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
   // No machine runs the new runtime: nothing will load, the list is empty rather than a skeleton forever.
   const noV2 = boot.k === 'ready' && boot.machines.length === 0;
   const machineName = model.machine?.name ?? '';
+  // A list that does not come says so, with a retry, instead of a skeleton for ever; the chats already listed stay
+  // whatever the link does.
+  const connection = useConnection(model.active);
+  const chatsWait = useDeadline(model.chats === null && boot.k === 'ready' && !noV2);
+  const retryChats = () => {
+    if (boot.k === 'failed') return shutdownNext().then(() => bootNext());
+    if (model.active) hub.reconnectNow(model.active);
+    chatsWait.restart();
+  };
+  let listFailed: { reason: string; onRetry: () => void | Promise<unknown> } | null = null;
+  if (model.chats === null && boot.k === 'failed')
+    listFailed = { reason: t(`next.failure.${boot.code}`), onRetry: retryChats };
+  else if (model.chats === null && chatsWait.expired)
+    listFailed = { reason: linkReason(connection) ?? t('next.load.noAnswer'), onRetry: retryChats };
   const pane = useRightPane(route.kind === ROUTE.chat ? (record ?? null) : null, machineName, term.reveal);
   const projectDialog = useProjectDialog(model.active);
   const resumeDialog = useResumeDialog(model.active, machineName, now, (id) =>
@@ -339,7 +357,8 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       brand={appConfig().productName}
       chats={noV2 ? NO_CHATS : model.chats}
       projects={noV2 ? NO_PROJECTS : model.projects}
-      loadError={null}
+      loadError={listFailed?.reason ?? null}
+      onRetryLoad={listFailed?.onRetry}
       currentId={currentId}
       view={sidebarView(route)}
       now={now}
@@ -389,6 +408,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
         anchor={notifications?.anchor ?? null}
         side={notifications?.side ?? 'right'}
         items={notificationItems}
+        failed={listFailed}
         now={now}
         onClose={() => setNotifications(null)}
         onOpenItem={(item) => {
@@ -397,24 +417,42 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
         }}
       />
       {searchOpen && (
-        <Suspense fallback={null}>
-          <SearchDialog
-            open={searchOpen}
-            onClose={() => setSearchOpen(false)}
-            query={query}
-            onQuery={setQuery}
-            scopes={CHAT_SCOPES}
-            scope={scope}
-            onScope={setScope}
-            results={searchResults}
-            recent={recent}
-            onPick={(row) => {
+        <LazyView
+          load={loadSearchDialog}
+          fallback={null}
+          title={t('next.load.search')}
+          onFail={(failure, retry) => {
+            setSearchOpen(false);
+            toast(t('next.load.search'), {
+              tone: 'error',
+              description: failure.message,
+              action: {
+                label: t('next.load.retry'),
+                onClick: () => {
+                  retry();
+                  setSearchOpen(true);
+                },
+              },
+            });
+          }}
+          props={{
+            open: searchOpen,
+            onClose: () => setSearchOpen(false),
+            query,
+            onQuery: setQuery,
+            scopes: CHAT_SCOPES,
+            scope,
+            onScope: setScope,
+            results: searchResults,
+            failed: listFailed,
+            recent,
+            onPick: (row: ISearchRow) => {
               setSearchOpen(false);
               setQuery('');
               openChat(row.id);
-            }}
-          />
-        </Suspense>
+            },
+          }}
+        />
       )}
       <ToastHost />
       <UpdateBanner available={update.available} onReload={update.reload} onDismiss={update.dismiss} />

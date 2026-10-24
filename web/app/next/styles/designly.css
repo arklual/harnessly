@@ -324,6 +324,10 @@
     right: calc(-1 * var(--hx-space-4));
   }
 }
+/* The cards that take the place of the skeleton are not entering a second time: the crossfade of ui/swap.tsx is theirs. */
+.hx-swap:is([data-phase='swapping'], [data-phase='swapped']) .hx-dl-card {
+  animation: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .hx-dl,
   .hx-dl-card,
@@ -410,6 +414,20 @@
 }
 .hx-dl-card:is(:hover, :focus-visible) .hx-dl-card__alt {
   translate: 0 0;
+}
+.hx-dl-card__retry {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--hx-fg-3);
+  cursor: pointer;
+}
+.hx-dl-card__retry:hover {
+  color: var(--hx-fg-1);
 }
 .hx-dl-card__shot::after {
   content: '';
@@ -806,9 +824,6 @@
   background: var(--hx-bg-hover);
   color: var(--hx-fg-2);
 }
-.hx-dl__grid--sk {
-  animation: hx-sk-in 320ms ease 150ms backwards;
-}
 .hx-dl-sk {
   display: flex;
   flex-direction: column;
@@ -834,35 +849,6 @@
 }
 .hx-dl-sk .hx-sk::after {
   animation-delay: calc(var(--i, 0) * 90ms);
-}
-.hx-dl__fail {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  max-width: 360px;
-  margin: var(--hx-space-10) auto 0;
-  text-align: center;
-  animation: hx-sk-in 300ms ease backwards;
-}
-.hx-dl__fail-icon {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  margin-bottom: 8px;
-  border-radius: 12px;
-  background: var(--hx-bg-active);
-  color: var(--hx-fg-2);
-}
-.hx-dl__fail-title {
-  color: var(--hx-fg-1);
-  font-weight: var(--hx-weight-medium);
-}
-.hx-dl__fail-text {
-  margin-bottom: 12px;
-  color: var(--hx-fg-3);
-  font-size: var(--hx-text-sm);
 }
 :is(.hx-hs__track, .hx-ask__tabs, .hx-strip__tabs)[data-hs-r] {
   -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent);

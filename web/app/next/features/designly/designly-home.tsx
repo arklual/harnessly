@@ -8,6 +8,8 @@ import { RecordingTime, RecordingWave } from '@/next/features/composer/composer'
 import ModelPicker, { type IModelPickerProps } from '@/next/features/composer/model-picker';
 import type { Recording } from '@/next/features/composer/types';
 import { RoundButton } from '@/next/ui/button';
+import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
+import Swap from '@/next/ui/swap';
 import { usePresence } from '@/next/ui/presence';
 import { HSCROLL_DIR, useHScroll } from '@/next/ui/use-h-scroll';
 import type { IDesignSystem } from '@/next/features/designly/api';
@@ -86,16 +88,53 @@ const FLIP_EASE = 'cubic-bezier(.2, .8, .2, 1)';
 /** A pin's rects are dropped this long after the machine answered: a reorder later is not this pin's. */
 const FLIP_KEEP_MS = 1000;
 
-/** The card's picture through a custom property set on the element, not an inline style attribute. */
+/** The address of a picture asked again: a new query keeps the browser from answering with the failure it remembers. */
+const askedAgain = (image: string, round: number) =>
+  round === 0 ? image : `${image}${image.includes('?') ? '&' : '?'}r=${round}`;
+
+/** The card's picture through a custom property set on the element, not an inline style attribute. A picture that
+ *  does not come leaves a «Повторить» on its place, which asks it again. */
 const CardShot = ({ image }: { image: string | null }) => {
   const ref = useRef<HTMLSpanElement>(null);
+  const [round, setRound] = useState(0);
+  const [broken, setBroken] = useState<string | null>(null);
+  const src = image ? askedAgain(image, round) : null;
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (image) el.style.setProperty('--img', `url("${image}")`);
+    if (src) el.style.setProperty('--img', `url("${src}")`);
     else el.style.removeProperty('--img');
-  }, [image]);
-  return <span ref={ref} className="hx-dl-card__img" />;
+  }, [src]);
+  // The picture is a background, which has no error of its own: the same address is asked for as an image.
+  useEffect(() => {
+    if (!src) return;
+    const probe = new Image();
+    probe.onerror = () => setBroken(src);
+    probe.src = src;
+    return () => {
+      probe.onerror = null;
+    };
+  }, [src]);
+  return (
+    <>
+      <span ref={ref} className="hx-dl-card__img" />
+      {src !== null && broken === src && (
+        <button
+          type="button"
+          className="hx-dl-card__retry"
+          aria-label={t('next.load.picture')}
+          title={t('next.load.picture')}
+          onClick={(event) => {
+            event.stopPropagation();
+            setBroken(null);
+            setRound((n) => n + 1);
+          }}
+        >
+          <Icon name="rotate-ccw" size="sm" />
+        </button>
+      )}
+    </>
+  );
 };
 
 /** What an empty list says: nothing matched the search, else nothing is in the tab. */
@@ -105,6 +144,19 @@ const emptyKey = (scope: TDesignScope, searching: boolean) => {
   if (scope === DESIGN_SCOPE.shared) return 'next.designly.emptyShared';
   return 'next.designly.empty';
 };
+
+/** Six cards of the grid's size, so the cards take their places without the page moving. */
+const LibrarySkeleton = () => (
+  <div className="hx-dl__grid hx-dl__grid--sk" role="status" aria-label={t('next.designly.loading')}>
+    {[0, 1, 2, 3, 4, 5].map((i) => (
+      <div key={i} className="hx-dl-sk" data-i={i}>
+        <span className="hx-sk hx-dl-sk__shot" />
+        <span className="hx-sk hx-dl-sk__title" />
+        <span className="hx-sk hx-dl-sk__sub" />
+      </div>
+    ))}
+  </div>
+);
 
 const DesignlyHome = ({
   cards,
@@ -402,97 +454,85 @@ const DesignlyHome = ({
           </button>
         </div>
 
-        {cards === null && error === null && (
-          <div className="hx-dl__grid hx-dl__grid--sk" role="status" aria-label={t('next.designly.loading')}>
-            {[0, 1, 2, 3, 4, 5].map((i) => (
-              <div key={i} className="hx-dl-sk" data-i={i}>
-                <span className="hx-sk hx-dl-sk__shot" />
-                <span className="hx-sk hx-dl-sk__title" />
-                <span className="hx-sk hx-dl-sk__sub" />
-              </div>
-            ))}
-          </div>
-        )}
         {cards === null && error !== null && (
-          <div className="hx-dl__fail" role="alert">
-            <span className="hx-dl__fail-icon">
-              <Icon name="wifi-off" />
-            </span>
-            <div className="hx-dl__fail-title">{t('next.designly.failed')}</div>
-            <div className="hx-dl__fail-text">{error}</div>
-            <button type="button" className="hx-btn" data-size="sm" onClick={onRetry}>
-              <Icon name="rotate-cw" size="sm" />
-              {t('next.designly.retry')}
-            </button>
-          </div>
+          <LoadFailed
+            size={LOAD_FAILED_SIZE.page}
+            title={t('next.designly.failed')}
+            reason={error}
+            onRetry={onRetry}
+          />
         )}
-        {shown && shown.length > 0 && (
-          <div className="hx-dl__grid" ref={gridRef}>
-            {shown.map((card, i) => (
-              <div
-                key={card.id}
-                data-id={card.id}
-                className="hx-dl-card"
-                data-state={card.drawing ? 'gen' : 'ready'}
-                data-pinned={card.pinned}
-                data-i={Math.min(i, 8)}
-                tabIndex={0}
-                role="button"
-                aria-label={card.title}
-                onClick={() => onOpen(card.id)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && event.target === event.currentTarget) onOpen(card.id);
-                }}
-              >
-                <div className="hx-dl-card__shot">
-                  <CardShot image={card.image} />
-                  <span className="hx-dl-card__alt" />
-                  <button
-                    type="button"
-                    className="hx-dl-card__pin hx-tipped"
-                    aria-pressed={card.pinned}
-                    aria-busy={pinning === card.id || undefined}
-                    aria-label={card.pinned ? t('next.designly.unpin') : t('next.designly.pin')}
-                    disabled={pinning === card.id}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      pin(card);
+        {(cards !== null || error === null) && (
+          <Swap ready={shown !== null} skeleton={<LibrarySkeleton />}>
+            {shown && shown.length > 0 && (
+              <div className="hx-dl__grid" ref={gridRef}>
+                {shown.map((card, i) => (
+                  <div
+                    key={card.id}
+                    data-id={card.id}
+                    className="hx-dl-card"
+                    data-state={card.drawing ? 'gen' : 'ready'}
+                    data-pinned={card.pinned}
+                    data-i={Math.min(i, 8)}
+                    tabIndex={0}
+                    role="button"
+                    aria-label={card.title}
+                    onClick={() => onOpen(card.id)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' && event.target === event.currentTarget) onOpen(card.id);
                     }}
                   >
-                    <Icon name="pin" size="sm" />
-                    <span className="hx-tip" data-pos="below" data-align="end">
-                      {card.pinned ? t('next.designly.unpin') : t('next.designly.pin')}
-                    </span>
-                  </button>
-                  <span className="hx-dl-card__gen">
-                    <Icon name="loader-circle" size="sm" />
-                    {t('next.designly.drawing')}
-                  </span>
-                </div>
-                <div className="hx-dl-card__meta">
-                  <span className="hx-dl-card__text">
-                    <span className="hx-dl-card__title">{card.title}</span>
-                    <span className="hx-dl-card__sub">
-                      <Icon name={KIND_ICON[card.kind]} size="sm" />
-                      {card.drawing
-                        ? t('next.designly.drawingShort')
-                        : `${plural(card.boards, `next.designly.units.${card.kind}`)} · ${formatAgo(card.updatedAt, now)}`}
-                    </span>
-                  </span>
-                  {card.owner && (
-                    <span
-                      className="hx-dl-card__who"
-                      role="img"
-                      aria-label={t('next.designly.owner', { name: card.owner.name })}
-                      title={t('next.designly.owner', { name: card.owner.name })}
-                    >
-                      {initialOf(card.owner.name)}
-                    </span>
-                  )}
-                </div>
+                    <div className="hx-dl-card__shot">
+                      <CardShot image={card.image} />
+                      <span className="hx-dl-card__alt" />
+                      <button
+                        type="button"
+                        className="hx-dl-card__pin hx-tipped"
+                        aria-pressed={card.pinned}
+                        aria-busy={pinning === card.id || undefined}
+                        aria-label={card.pinned ? t('next.designly.unpin') : t('next.designly.pin')}
+                        disabled={pinning === card.id}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          pin(card);
+                        }}
+                      >
+                        <Icon name="pin" size="sm" />
+                        <span className="hx-tip" data-pos="below" data-align="end">
+                          {card.pinned ? t('next.designly.unpin') : t('next.designly.pin')}
+                        </span>
+                      </button>
+                      <span className="hx-dl-card__gen">
+                        <Icon name="loader-circle" size="sm" />
+                        {t('next.designly.drawing')}
+                      </span>
+                    </div>
+                    <div className="hx-dl-card__meta">
+                      <span className="hx-dl-card__text">
+                        <span className="hx-dl-card__title">{card.title}</span>
+                        <span className="hx-dl-card__sub">
+                          <Icon name={KIND_ICON[card.kind]} size="sm" />
+                          {card.drawing
+                            ? t('next.designly.drawingShort')
+                            : `${plural(card.boards, `next.designly.units.${card.kind}`)} · ${formatAgo(card.updatedAt, now)}`}
+                        </span>
+                      </span>
+                      {card.owner && (
+                        <span
+                          className="hx-dl-card__who"
+                          role="img"
+                          aria-label={t('next.designly.owner', { name: card.owner.name })}
+                          title={t('next.designly.owner', { name: card.owner.name })}
+                        >
+                          {initialOf(card.owner.name)}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            )}
+          </Swap>
         )}
         {shown && shown.length === 0 && <div className="hx-dl__empty">{t(emptyKey(scope, q !== ''))}</div>}
       </div>

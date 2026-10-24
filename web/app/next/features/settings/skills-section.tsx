@@ -6,7 +6,8 @@ import { t } from '@/next/i18n';
 import type { Provider } from '@/next/protocol/v2';
 import Icon from '@/next/ui/icon';
 import { Button } from '@/next/ui/button';
-import { Delayed, Skeleton } from '@/next/ui/skeleton';
+import { Skeleton } from '@/next/ui/skeleton';
+import Swap from '@/next/ui/swap';
 import Switch from '@/next/ui/switch';
 
 export const EXT_TABS = ['skills', 'mcp'] as const;
@@ -111,11 +112,6 @@ const SkillsSection = ({
         </div>
       </div>
       <div className="hx-set__card">
-        {list.k === 'loading' && (
-          <Delayed>
-            <Skeleton className="hx-set__sk" />
-          </Delayed>
-        )}
         {list.k === 'failed' && (
           <div className="hx-set__empty">
             <p>{list.text}</p>
@@ -124,25 +120,34 @@ const SkillsSection = ({
             </Button>
           </div>
         )}
-        {items.map((item) => (
-          <div className="hx-ext" key={item.id} data-on={item.on} data-busy={busy.has(item.id) || undefined}>
-            <span className="hx-ext__ic">
-              <Icon name={tab === 'mcp' ? 'plug' : 'sparkles'} size="sm" />
-            </span>
-            <div className="hx-ext__text">
-              <div className="hx-ext__name">
-                {item.name}
-                {item.source && <span className="hx-ext__src">{item.source}</span>}
+        {list.k !== 'failed' && (
+          <Swap ready={list.k === 'ready'} skeleton={<Skeleton className="hx-set__sk" />}>
+            {items.map((item) => (
+              <div
+                className="hx-ext"
+                key={item.id}
+                data-on={item.on}
+                data-busy={busy.has(item.id) || undefined}
+              >
+                <span className="hx-ext__ic">
+                  <Icon name={tab === 'mcp' ? 'plug' : 'sparkles'} size="sm" />
+                </span>
+                <div className="hx-ext__text">
+                  <div className="hx-ext__name">
+                    {item.name}
+                    {item.source && <span className="hx-ext__src">{item.source}</span>}
+                  </div>
+                  <div className="hx-ext__desc">{item.description}</div>
+                </div>
+                <Spin />
+                {item.canToggle && (
+                  <Switch label={item.name} checked={item.on} onChange={(on) => onToggle(item.id, on)} />
+                )}
               </div>
-              <div className="hx-ext__desc">{item.description}</div>
-            </div>
-            <Spin />
-            {item.canToggle && (
-              <Switch label={item.name} checked={item.on} onChange={(on) => onToggle(item.id, on)} />
-            )}
-          </div>
-        ))}
-        {empty && <div className="hx-set__empty">{t(`next.settings.skills.empty.${emptyKey}`)}</div>}
+            ))}
+            {empty && <div className="hx-set__empty">{t(`next.settings.skills.empty.${emptyKey}`)}</div>}
+          </Swap>
+        )}
       </div>
       <div className="hx-set__foot">{t(`next.settings.skills.foot.${tab}.${provider}`)}</div>
     </>

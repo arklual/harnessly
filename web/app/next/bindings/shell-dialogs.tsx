@@ -7,8 +7,7 @@ import { loadSessions } from '@/next/commands/pages';
 import NewProjectDialog from '@/next/features/sidebar/new-project-dialog';
 import ResumeDialog, { type IResumeSession } from '@/next/features/shell/resume-dialog';
 import type { AgentSession, ConvId, MachineId } from '@/next/protocol/v2';
-import { toast } from '@/next/ui/toast';
-import { plural, t } from '@/next/i18n';
+import { plural } from '@/next/i18n';
 
 const sessionOf = (session: AgentSession, machine: string): IResumeSession => ({
   id: session.sessionId,
@@ -49,19 +48,21 @@ export const useResumeDialog = (
 ) => {
   const [open, setOpen] = useState(false);
   const [sessions, setSessions] = useState<AgentSession[] | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  const ask = (m: MachineId) => {
+    setSessions(null);
+    setFailure(null);
+    return loadSessions(m).then((res) => {
+      if ('ok' in res) setSessions(res.value);
+      else setFailure(pageText(res));
+    });
+  };
 
   const show = () => {
     if (!machine) return;
-    setSessions(null);
     setOpen(true);
-    void loadSessions(machine).then((res) => {
-      if ('ok' in res) {
-        setSessions(res.value);
-        return;
-      }
-      setSessions([]);
-      toast(t('next.resume.failed'), { tone: 'error', description: pageText(res) });
-    });
+    void ask(machine);
   };
 
   const dialog = machine && (
@@ -69,6 +70,7 @@ export const useResumeDialog = (
       open={open}
       onClose={() => setOpen(false)}
       sessions={sessions?.map((s) => sessionOf(s, machineName)) ?? null}
+      failed={failure === null ? null : { reason: failure, onRetry: () => ask(machine) }}
       now={now}
       onResume={async (id) => {
         const session = sessions?.find((s) => s.sessionId === id);
