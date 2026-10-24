@@ -397,11 +397,11 @@ test('5. the right pane opens the tools and an own shell that runs commands on t
   await expect(page.locator('.hx-stage')).toHaveAttribute('data-pane', 'true');
   const tiles = pane.locator('.hx-tl__tile');
   // The side chat, the plan, the chat's folder, the agent's terminal, an own shell, the browser; then the tools of the
-  // Legacy pane: the overview, artifacts, the diff, merge requests, subagents, agents' correspondence, the gallery.
+  // Legacy pane: artifacts, the diff, merge requests, subagents, agents' correspondence, the gallery; and Designly.
   for (const icon of ['message-square-text', 'list-checks', 'files', 'square-terminal', 'terminal', 'globe'])
     await expect(tiles.filter({ has: page.locator(`[data-i="${icon}"]`) })).toHaveCount(1);
   for (const icon of [
-    'layers',
+    'palette',
     'sparkles',
     'git-compare',
     'git-pull-request',
@@ -654,7 +654,7 @@ async function openTool(icon: string) {
   await expect(pane.locator('.hx-tab[aria-selected="true"]').locator(`[data-i="${icon}"]`)).toBeVisible();
 }
 
-test("7d. the Legacy pane's tools open as tabs: the overview, artifacts, the diff, merge requests, subagents, correspondence, gallery", async () => {
+test("7d. the Legacy pane's tools open as tabs: artifacts, the diff, merge requests, subagents, correspondence, gallery", async () => {
   const input = page.locator('.hx-stage .hx-composer__input');
   await input.fill('share the links');
   await input.press('Enter');
@@ -662,10 +662,8 @@ test("7d. the Legacy pane's tools open as tabs: the overview, artifacts, the dif
 
   await page.locator('.hx-header__tools').click();
   const pane = page.locator('.hx-pane');
-  // The overview is the Legacy pane's first tab, pinned: it has no close button.
-  const overview = pane.locator('.hx-tab').filter({ has: page.locator('[data-i="layers"]') });
-  await expect(overview).toHaveCount(1);
-  await expect(overview.locator('.hx-tab__x')).toHaveCount(0);
+  // The design has no overview: Legacy's is not among the tabs.
+  await expect(pane.locator('.hx-tab').filter({ has: page.locator('[data-i="layers"]') })).toHaveCount(0);
 
   await openTool('sparkles');
   await expect(pane.locator('.tw-rpane-panel-artifacts')).toContainText('release notes');
@@ -680,8 +678,11 @@ test("7d. the Legacy pane's tools open as tabs: the overview, artifacts, the dif
   await openTool('images');
   await expect(pane.locator('.tw-rpane-panel-gallery')).toBeVisible();
 
-  await overview.click();
-  await expect(pane.locator('.tw-rpane-panel-overview')).toContainText('release notes');
+  await pane
+    .locator('.hx-tab')
+    .filter({ has: page.locator('[data-i="sparkles"]') })
+    .click();
+  await expect(pane.locator('.tw-rpane-panel-artifacts')).toContainText('release notes');
   // A Legacy tab closes like the pane's own.
   const gallery = pane.locator('.hx-tab').filter({ has: page.locator('[data-i="images"]') });
   await gallery.click();
