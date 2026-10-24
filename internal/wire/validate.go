@@ -252,6 +252,9 @@ func (c Conversation) Validate() error {
 	if c.Gate != nil {
 		errs = append(errs, in("gate.kind", c.Gate.Kind, GateKinds), gateID("gate.id", c.Gate.ID))
 	}
+	if c.Goal != nil {
+		errs = append(errs, need("goal.text", c.Goal.Text), in("goal.status", c.Goal.Status, GoalStatuses))
+	}
 	return errors.Join(errs...)
 }
 
@@ -415,10 +418,14 @@ func (s GateState) Validate() error {
 }
 
 func (b BackgroundTask) Validate() error {
-	return errors.Join(
+	errs := []error{
 		need("id", b.ID), convID("conversationId", b.ConversationID), in("kind", b.Kind, BackgroundKinds),
 		in("status", b.Status, BackgroundStatuses),
-	)
+	}
+	if b.Effort != nil {
+		errs = append(errs, in("effort", *b.Effort, Efforts))
+	}
+	return errors.Join(errs...)
 }
 
 func (n Now) Validate() error { return turnID("turnId", n.TurnID) }

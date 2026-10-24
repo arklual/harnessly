@@ -37,8 +37,12 @@ func SetModel(p Pane, c Clock, id string) error {
 	return slash(p, c, "/model "+id, screen.CountModelSet)
 }
 
-// SetEffort types «/effort level» and waits for «Set effort level to».
+// SetEffort types «/effort level» and waits for «Set effort level to». Ultracode answers «Ultracode on» instead.
 func SetEffort(p Pane, c Clock, effort wire.Effort) error {
+	if effort == wire.EffortUltracode {
+		said := regexp.MustCompile(`Ultracode on\b`)
+		return slash(p, c, "/effort ultracode", func(plain string) int { return len(said.FindAllStringIndex(plain, -1)) })
+	}
 	// The line names the level: an older «Set effort level to high» above (or scrolled off the pane meanwhile) must not
 	// be mistaken for, or hide, this one.
 	said := regexp.MustCompile(`Set effort level to ` + regexp.QuoteMeta(string(effort)) + `\b`)

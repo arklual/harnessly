@@ -32,8 +32,10 @@ export const REACHES = ['online', 'unreachable', 'unknown'] as const;
 export type Reach = (typeof REACHES)[number];
 export const AGENT_INSTALL_STATUSES = ['ready', 'missing', 'login-required'] as const;
 export type AgentInstallStatus = (typeof AGENT_INSTALL_STATUSES)[number];
-export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultracode'] as const;
 export type Effort = (typeof EFFORTS)[number];
+export const GOAL_STATUSES = ['active', 'paused', 'met'] as const;
+export type GoalStatus = (typeof GOAL_STATUSES)[number];
 export const TITLE_SOURCES = ['user', 'agent', 'first-message'] as const;
 export type TitleSource = (typeof TITLE_SOURCES)[number];
 export const AGENT_STATE_KINDS = [
@@ -699,6 +701,12 @@ export interface Model {
   id: string;
   effort: Effort | null;
 }
+/** The agent's /goal: the condition it works toward; `since` is when it was set. */
+export interface Goal {
+  text: string;
+  status: GoalStatus;
+  since: Ms;
+}
 export interface Conversation {
   id: ConvId;
   machineId: MachineId;
@@ -716,6 +724,7 @@ export interface Conversation {
   lastTurn: TurnSummary | null;
   queue: { count: number; paused: QueuePause | null };
   gate: { kind: GateKind; id: string } | null; // the open gate; its details are in the conv channel
+  goal?: Goal; // the agent's /goal; absent when it has none
   rev: number;
 }
 
@@ -880,6 +889,11 @@ export interface BackgroundTask {
   devServer: boolean;
   stoppable: boolean;
   outputPath: string | null;
+  /** A subagent's model (the alias or the full id), effort when known, kind and last action; absent when unknown. */
+  model?: string;
+  effort?: Effort;
+  role?: string;
+  last?: string;
 }
 export interface Now {
   turnId: TurnId;
@@ -1513,25 +1527,29 @@ const fileEntry: Decoder<FileEntry> = object({ name: id, path: id, kind: fileKin
 
 const dir: Decoder<Dir> = object({ path: id, name: id, git: bool, branch: nullable(id), empty: bool });
 
-const conversation: Decoder<Conversation> = object({
-  id: convId,
-  machineId: id,
-  projectId: nullable(id),
-  cwd: str,
-  provider,
-  model: nullable(model),
-  title: str,
-  titleSource: oneOf(TITLE_SOURCES),
-  pinned: bool,
-  createdAt: ms,
-  lastActivityAt: ms,
-  state: agentState,
-  seenAt: ms,
-  lastTurn: nullable(turnSummary),
-  queue: object({ count: int, paused: nullable(queuePause) }),
-  gate: nullable(object({ kind: oneOf(GATE_KINDS), id: gateId })),
-  rev: seq,
-});
+const goal: Decoder<Goal> = object({ text: str, status: oneOf(GOAL_STATUSES), since: ms });
+const conversation: Decoder<Conversation> = object(
+  {
+    id: convId,
+    machineId: id,
+    projectId: nullable(id),
+    cwd: str,
+    provider,
+    model: nullable(model),
+    title: str,
+    titleSource: oneOf(TITLE_SOURCES),
+    pinned: bool,
+    createdAt: ms,
+    lastActivityAt: ms,
+    state: agentState,
+    seenAt: ms,
+    lastTurn: nullable(turnSummary),
+    queue: object({ count: int, paused: nullable(queuePause) }),
+    gate: nullable(object({ kind: oneOf(GATE_KINDS), id: gateId })),
+    rev: seq,
+  },
+  { goal },
+);
 
 const attachmentRef: Decoder<AttachmentRef> = object({
   id,
@@ -1634,18 +1652,21 @@ const permissionOf = (kind?: PermissionKind): Decoder<Permission> => {
     return perm;
   };
 };
-const backgroundTask: Decoder<BackgroundTask> = object({
-  id,
-  conversationId: convId,
-  kind: oneOf(BACKGROUND_KINDS),
-  title: str,
-  startedAt: ms,
-  endedAt: nullable(ms),
-  status: oneOf(BACKGROUND_STATUSES),
-  devServer: bool,
-  stoppable: bool,
-  outputPath: nullable(str),
-});
+const backgroundTask: Decoder<BackgroundTask> = object(
+  {
+    id,
+    conversationId: convId,
+    kind: oneOf(BACKGROUND_KINDS),
+    title: str,
+    startedAt: ms,
+    endedAt: nullable(ms),
+    status: oneOf(BACKGROUND_STATUSES),
+    devServer: bool,
+    stoppable: bool,
+    outputPath: nullable(str),
+  },
+  { model: str, effort, role: str, last: str },
+);
 const nowShape = {
   turnId,
   thought: nullable(str),

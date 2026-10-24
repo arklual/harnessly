@@ -19,7 +19,18 @@
     },
     "Reach": {"enum": ["online", "unreachable", "unknown"]},
     "AgentInstallStatus": {"enum": ["ready", "missing", "login-required"]},
-    "Effort": {"enum": ["low", "medium", "high", "xhigh", "max"]},
+    "Effort": {"enum": ["low", "medium", "high", "xhigh", "max", "ultracode"]},
+    "GoalStatus": {"enum": ["active", "paused", "met"]},
+    "Goal": {
+      "type": "object",
+      "required": ["text", "status", "since"],
+      "additionalProperties": false,
+      "properties": {
+        "text": {"type": "string", "minLength": 1},
+        "status": {"$ref": "#/$defs/GoalStatus"},
+        "since": {"type": "integer", "minimum": 0}
+      }
+    },
     "TitleSource": {"enum": ["user", "agent", "first-message"]},
     "AgentStateKind": {
       "enum": [
@@ -892,6 +903,7 @@
         "lastTurn": {"oneOf": [{"$ref": "#/$defs/TurnSummary"}, {"type": "null"}]},
         "queue": {"$ref": "#/$defs/QueueSummary"},
         "gate": {"oneOf": [{"$ref": "#/$defs/GateRef"}, {"type": "null"}]},
+        "goal": {"$ref": "#/$defs/Goal"},
         "rev": {"type": "integer", "minimum": 1}
       }
     },
@@ -1285,7 +1297,11 @@
         "status": {"$ref": "#/$defs/BackgroundStatus"},
         "devServer": {"type": "boolean"},
         "stoppable": {"type": "boolean"},
-        "outputPath": {"oneOf": [{"type": "string"}, {"type": "null"}]}
+        "outputPath": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+        "model": {"type": "string"},
+        "effort": {"$ref": "#/$defs/Effort"},
+        "role": {"type": "string"},
+        "last": {"type": "string"}
       }
     },
     "NowAction": {

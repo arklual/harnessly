@@ -1,0 +1,66 @@
+package convo
+
+import (
+	"slices"
+	"time"
+
+	"github.com/ly-solutions/harnessly/internal/sessionmeta"
+	"github.com/ly-solutions/harnessly/internal/wire"
+)
+
+// metaEvery is how often a transcript is asked what it says about the session: the read is a stat, and the lines the
+// transcript gained when it grew.
+const metaEvery = 3 * time.Second
+
+// watchMeta reads, off the actor and now and then, the effort the agent really runs on and its /goal, and gives them
+// back on the actor. The transcript is the only place that says them: the box shows them, the hooks do not.
+func (c *conv) watchMeta(now time.Time) {
+	if c.d.Meta == nil || c.deletedAt != 0 || c.rec.Provider != wire.ProviderClaude || c.rec.TranscriptPath == "" {
+		return
+	}
+	if c.metaReading || now.Sub(c.metaAt) < metaEvery {
+		return
+	}
+	c.metaReading, c.metaAt = true, now
+	meta, path := c.d.Meta, c.rec.TranscriptPath
+	c.spawn(func() any { return meta.Read(path) }, func(r any) {
+		c.metaReading = false
+		info, _ := r.(sessionmeta.Info)
+		c.metaApply(info, c.d.Clock.Now())
+	})
+}
+
+// metaApply makes the record say what the transcript says. An effort the transcript does not state stays as it was
+// (the person's own pick, a launch's), and none is made up for a conversation that never had one.
+func (c *conv) metaApply(info sessionmeta.Info, now time.Time) {
+	if c.deletedAt != 0 {
+		return
+	}
+	changed := false
+	launched := c.launchUltracode
+	if m := c.rec.Model; m != nil && m.Effort != nil && *m.Effort == wire.EffortUltracode {
+		launched = true
+	}
+	if e := wire.Effort(info.EffortOf(launched)); slices.Contains(wire.Efforts, e) {
+		if m := c.rec.Model; m != nil && (m.Effort == nil || *m.Effort != e) {
+			c.rec.Model = &wire.Model{ID: m.ID, Effort: &e}
+			changed = true
+		}
+	}
+	goal := goalOf(info.Goal)
+	if (goal == nil) != (c.rec.Goal == nil) || goal != nil && *goal != *c.rec.Goal {
+		c.rec.Goal = goal
+		changed = true
+	}
+	if changed {
+		c.touch()
+		c.flush(now, false)
+	}
+}
+
+func goalOf(g *sessionmeta.Goal) *wire.Goal {
+	if g == nil {
+		return nil
+	}
+	return &wire.Goal{Text: g.Text, Status: wire.GoalStatus(g.Status), Since: wire.Ms(g.Since)}
+}

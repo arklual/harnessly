@@ -21,6 +21,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/outbox"
 	"github.com/ly-solutions/harnessly/internal/preflight"
 	"github.com/ly-solutions/harnessly/internal/prompts"
+	"github.com/ly-solutions/harnessly/internal/sessionmeta"
 	"github.com/ly-solutions/harnessly/internal/state"
 	"github.com/ly-solutions/harnessly/internal/voice"
 	"github.com/ly-solutions/harnessly/internal/wire"
@@ -87,7 +88,7 @@ func newV2Live(d deps, c *core) *v2Live {
 	uploads := &wire.Uploads{Dir: filepath.Join(d.DataDir, "v2", "uploads"), Limits: wire.DefaultLimits}
 	ses := newV2Sessions(d.Home, func() map[string]string { return v.rt.AttachedSessions() })
 	v.rt = convo.New(convo.Deps{AgentSession: ses.Find, MachineID: v2Machine, Publisher: v.hub, Machine: v.tm, Launcher: v.starter,
-		Uploads: v2Uploads{uploads}, Store: convo.NewStore(filepath.Join(d.DataDir, "v2")), Log: v2Log{}, Limits: wire.DefaultLimits, Models: v.machine.modelsOf, Background: v2Background{reader: c.bg}, Closer: v2Closer{v}, DefaultCwd: d.WorkspaceRoot})
+		Uploads: v2Uploads{uploads}, Store: convo.NewStore(filepath.Join(d.DataDir, "v2")), Log: v2Log{}, Limits: wire.DefaultLimits, Models: v.machine.modelsOf, Background: v2Background{reader: c.bg}, Meta: &sessionmeta.Reader{}, Closer: v2Closer{v}, DefaultCwd: d.WorkspaceRoot})
 	v.srv = v2Server(d, v.hub, v.rt, v.machine, features, false)
 	v.srv.Uploads = uploads
 	v.srv.Sessions = ses.List
@@ -251,6 +252,7 @@ func (v *v2Live) layoutTabs() []convo.ImportTab {
 				cwd = ws.Directories[0]
 			}
 			if it, ok := convo.TabFromLayout(t, cwd); ok {
+				it.LaunchUltracode = v.c.tabLaunchedUltracode(t)
 				if it.Provider == wire.ProviderClaude && it.TranscriptPath != "" {
 					if h := v.heads.Read(it.TranscriptPath); h.Title != nil && *h.Title != "" {
 						it.Title = *h.Title

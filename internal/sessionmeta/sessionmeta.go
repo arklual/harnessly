@@ -1,0 +1,416 @@
+// Package sessionmeta reads what a Claude Code transcript says about the session itself, beside its messages: the
+// reasoning effort it really runs on, and the /goal it works toward. Claude writes both between the lines of the
+// conversation: every model request is logged with its output_config (the effort the request went out with), the
+// commands /effort and /goal answer in lines of their own, and the goal check leaves a goal_status attachment.
+//
+// A transcript is read once from its tail and then only what it gained, as internal/background does: a busy agent's
+// every write costs its new lines.
+package sessionmeta
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"regexp"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+)
+
+// tailBytes is how much of a transcript a cold read takes. A goal is restated at every check, so the tail has it.
+const tailBytes = 16 << 20
+
+// Efforts as Claude names them; Ultracode is not a level of its own to the API: it is xhigh with the Workflow tool.
+const (
+	EffortXHigh     = "xhigh"
+	EffortUltracode = "ultracode"
+)
+
+// Goal statuses.
+const (
+	GoalActive = "active"
+	GoalPaused = "paused"
+	GoalMet    = "met"
+)
+
+// Goal is the /goal of a session. Since is when the goal was set, epoch milliseconds.
+type Goal struct {
+	Text   string
+	Status string
+	Since  int64
+}
+
+// Tri is a fact a transcript may not state at all.
+type Tri int
+
+const (
+	Unknown Tri = iota
+	On
+	Off
+)
+
+// Info is what a transcript says now.
+type Info struct {
+	// Effort is the level the last model request of the main thread went out with, or the one a later /effort set;
+	// "" when the transcript does not say (an agent that has no effort, a version that did not log requests).
+	Effort string
+	// Ultracode is whether the person turned ultracode on or off with /effort in this transcript; Unknown when it
+	// never did (a session may still have been launched with --effort ultracode).
+	Ultracode Tri
+	Goal      *Goal
+}
+
+// EffortOf is the effort to show: the transcript's, with xhigh read as ultracode when the session runs it. launched is
+// whether the tab's own launch asked for ultracode; the transcript's word, when it has one, goes before that.
+func (i Info) EffortOf(launched bool) string {
+	ultra := i.Ultracode == On || i.Ultracode == Unknown && launched
+	if i.Effort == EffortXHigh && ultra {
+		return EffortUltracode
+	}
+	if i.Effort == "" && i.Ultracode == On {
+		return EffortUltracode
+	}
+	return i.Effort
+}
+
+var (
+	setEffortRE  = regexp.MustCompile(`^Set effort level to (\w+)`)
+	keptEffortRE = regexp.MustCompile(`^Kept effort level as (\w+)`)
+	ultraOffRE   = regexp.MustCompile(`^Ultracode off\. Effort stays (\w+)`)
+	goalSetRE    = regexp.MustCompile(`^Goal set: ([\s\S]+)$`)
+	stdoutOpen   = "<local-command-stdout>"
+	stdoutClose  = "</local-command-stdout>"
+	efforts      = map[string]bool{"low": true, "medium": true, "high": true, "xhigh": true, "max": true}
+	markers      = [][]byte{[]byte(`{"type":"api-request",`), []byte(`local-command-stdout>`), []byte(`goal_status`), []byte(`"Goal `), []byte(`Goal set:`)}
+)
+
+// scan is what the transcript has said so far.
+type scan struct {
+	info Info
+}
+
+type line struct {
+	Type        string `json:"type"`
+	Subtype     string `json:"subtype"`
+	Operation   string `json:"operation"`
+	Timestamp   string `json:"timestamp"`
+	QuerySource string `json:"querySource"`
+	Content     any    `json:"content"`
+	Message     struct {
+		Content any `json:"content"`
+	} `json:"message"`
+	Params struct {
+		OutputConfig struct {
+			Effort string `json:"effort"`
+		} `json:"output_config"`
+	} `json:"params"`
+	Attachment struct {
+		Type      string `json:"type"`
+		Met       bool   `json:"met"`
+		Condition string `json:"condition"`
+	} `json:"attachment"`
+}
+
+func interesting(raw []byte) bool {
+	for _, m := range markers {
+		if bytes.Contains(raw, m) {
+			return true
+		}
+	}
+	return false
+}
+
+func millis(ts string) int64 {
+	t, err := time.Parse(time.RFC3339Nano, ts)
+	if err != nil {
+		return 0
+	}
+	return t.UnixMilli()
+}
+
+// feed takes the lines of a chunk in order.
+func (s *scan) feed(raw []byte) {
+	if !interesting(raw) {
+		return
+	}
+	var l line
+	if json.Unmarshal(raw, &l) != nil {
+		return
+	}
+	at := millis(l.Timestamp)
+	switch {
+	case l.Type == "api-request":
+		if l.QuerySource == "repl_main_thread" {
+			s.info.Effort = l.Params.OutputConfig.Effort
+		}
+	case l.Type == "attachment" && l.Attachment.Type == "goal_status":
+		s.goalStatus(l.Attachment.Condition, l.Attachment.Met, at)
+	case l.Type == "queue-operation" && l.Operation == "enqueue":
+		if text, ok := l.Content.(string); ok {
+			if m := goalSetRE.FindStringSubmatch(text); m != nil {
+				s.goalText(strings.TrimSpace(m[1]), at)
+			}
+		}
+	case l.Type == "system":
+		if text, ok := l.Content.(string); ok {
+			s.output(text, at)
+		}
+	case l.Type == "user":
+		if text, ok := l.Message.Content.(string); ok && strings.HasPrefix(text, stdoutOpen) {
+			s.output(text, at)
+		}
+	}
+}
+
+// output is a line of the agent's own: a command's output, wrapped in its tag, or a notice.
+func (s *scan) output(text string, at int64) {
+	if strings.HasPrefix(text, stdoutOpen) {
+		s.command(strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(text, stdoutOpen), stdoutClose)), at)
+		return
+	}
+	s.notice(text, at)
+}
+
+// command is the output of a slash command the person ran.
+func (s *scan) command(text string, at int64) {
+	switch {
+	case setEffortRE.MatchString(text):
+		s.level(setEffortRE.FindStringSubmatch(text)[1])
+		s.info.Ultracode = Off
+	case keptEffortRE.MatchString(text):
+		s.level(keptEffortRE.FindStringSubmatch(text)[1])
+	case strings.HasPrefix(text, "Ultracode on"):
+		s.info.Ultracode = On
+		s.info.Effort = EffortXHigh
+	case ultraOffRE.MatchString(text):
+		s.info.Ultracode = Off
+		s.level(ultraOffRE.FindStringSubmatch(text)[1])
+	default:
+		s.notice(text, at)
+	}
+}
+
+func (s *scan) level(e string) {
+	if efforts[e] {
+		s.info.Effort = e
+	}
+}
+
+// notice is a line the agent shows about the goal.
+func (s *scan) notice(text string, at int64) {
+	switch {
+	case strings.HasPrefix(text, "Goal paused"):
+		s.goalIs(GoalPaused)
+	case strings.HasPrefix(text, "Goal still active"):
+		s.goalIs(GoalActive)
+	case strings.HasPrefix(text, "Goal achieved"):
+		s.goalIs(GoalMet)
+	case strings.HasPrefix(text, "Goal cleared"):
+		s.info.Goal = nil
+	default:
+		if m := goalSetRE.FindStringSubmatch(text); m != nil {
+			s.goalText(strings.TrimSpace(m[1]), at)
+		}
+	}
+}
+
+func (s *scan) goalIs(status string) {
+	if s.info.Goal != nil {
+		s.info.Goal.Status = status
+	}
+}
+
+// goalText is a goal set: the same text again is the same goal.
+func (s *scan) goalText(text string, at int64) {
+	if text = strings.TrimSpace(text); text == "" {
+		return
+	}
+	if g := s.info.Goal; g != nil && g.Text == text {
+		g.Status = GoalActive
+		return
+	}
+	s.info.Goal = &Goal{Text: text, Status: GoalActive, Since: at}
+}
+
+// goalStatus is the goal check's attachment: written when the goal is taken up (the sentinel) and at every check.
+func (s *scan) goalStatus(text string, met bool, at int64) {
+	if text == "" {
+		return
+	}
+	s.goalText(text, at)
+	if met {
+		s.goalIs(GoalMet)
+	}
+}
+
+type cursor struct {
+	ino     uint64
+	offset  int64
+	mtime   time.Time
+	size    int64
+	scan    *scan
+	reading sync.Mutex
+}
+
+// Reader keeps one cursor per transcript.
+type Reader struct {
+	mu      sync.Mutex
+	cursors map[string]*cursor
+}
+
+// Forget drops the cursor of a transcript no conversation shows any more.
+func (r *Reader) Forget(path string) {
+	r.mu.Lock()
+	delete(r.cursors, path)
+	r.mu.Unlock()
+}
+
+// Read is what the transcript says now. Reads of one transcript take turns.
+func (r *Reader) Read(path string) Info {
+	r.mu.Lock()
+	if r.cursors == nil {
+		r.cursors = map[string]*cursor{}
+	}
+	c := r.cursors[path]
+	if c == nil {
+		c = &cursor{}
+		r.cursors[path] = c
+	}
+	r.mu.Unlock()
+	c.reading.Lock()
+	defer c.reading.Unlock()
+	return advance(path, c)
+}
+
+func inode(st os.FileInfo) uint64 {
+	if s, ok := st.Sys().(*syscall.Stat_t); ok {
+		return uint64(s.Ino)
+	}
+	return 0
+}
+
+func advance(path string, c *cursor) Info {
+	st, err := os.Stat(path)
+	if err != nil {
+		*c = cursor{}
+		return Info{}
+	}
+	if c.scan != nil && c.mtime.Equal(st.ModTime()) && c.size == st.Size() {
+		return copyOf(c.scan.info)
+	}
+	fromTail := false
+	if c.scan == nil || c.ino != inode(st) || st.Size() < c.offset || st.Size()-c.offset > tailBytes {
+		c.ino, c.offset, c.scan = inode(st), max(0, st.Size()-tailBytes), &scan{}
+		fromTail = c.offset > 0
+	}
+	tailStart := c.offset
+	chunk := readChunk(path, c.offset, st.Size())
+	start := 0
+	if fromTail {
+		start = bytes.IndexByte(chunk, '\n') + 1 // the tail starts inside a line
+	}
+	complete := bytes.LastIndexByte(chunk, '\n') + 1
+	if complete > start {
+		for _, raw := range bytes.Split(chunk[start:complete], []byte{'\n'}) {
+			if len(raw) > 0 {
+				c.scan.feed(raw)
+			}
+		}
+	}
+	c.offset += int64(complete)
+	c.mtime, c.size = st.ModTime(), st.Size()
+	if fromTail && c.scan.info.Goal != nil {
+		// The goal was set before the part read: its age is the time of the line that set it.
+		if at := goalSetAt(path, tailStart, c.scan.info.Goal.Text); at > 0 {
+			c.scan.info.Goal.Since = at
+		}
+	}
+	return copyOf(c.scan.info)
+}
+
+func copyOf(i Info) Info {
+	if i.Goal != nil {
+		g := *i.Goal
+		i.Goal = &g
+	}
+	return i
+}
+
+func readChunk(path string, from, to int64) []byte {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	buf := make([]byte, to-from)
+	n, _ := f.ReadAt(buf, from)
+	return buf[:n]
+}
+
+// goalSetAt is the time of the last «Goal set: <text>» line before the byte, 0 when there is none. The line is short:
+// it holds the goal's text and nothing else; the same words quoted inside a long line are not it.
+func goalSetAt(path string, before int64, text string) int64 {
+	cut := len(text)
+	for i := 0; i < len(text); i++ {
+		if c := text[i]; c == '"' || c == '\\' || c < 0x20 {
+			cut = i
+			break
+		}
+	}
+	needle := []byte("Goal set: " + text[:min(cut, 80)])
+	f, err := os.Open(path)
+	if err != nil {
+		return 0
+	}
+	defer f.Close()
+	const block = 4 << 20
+	for end := before; end > 0; {
+		from := max(0, end-block)
+		buf := make([]byte, end-from)
+		n, _ := f.ReadAt(buf, from)
+		buf = buf[:n]
+		for limit := len(buf); limit > 0; {
+			i := bytes.LastIndex(buf[:limit], needle)
+			if i < 0 {
+				break
+			}
+			limit = i
+			if at := shortLineTime(f, from+int64(i), len(text)); at > 0 {
+				return at
+			}
+		}
+		if from == 0 {
+			break
+		}
+		end = from + int64(len(needle)) // a needle across two blocks
+	}
+	return 0
+}
+
+// shortLineTime is the timestamp of the queue-operation line the byte is in; 0 for any other line.
+func shortLineTime(f *os.File, at int64, textLen int) int64 {
+	const before = 512
+	start := max(0, at-before)
+	buf := make([]byte, int(at-start)+2*textLen+1024)
+	n, _ := f.ReadAt(buf, start)
+	buf = buf[:n]
+	rel := int(at - start)
+	if a := bytes.LastIndexByte(buf[:rel], '\n'); a >= 0 {
+		buf = buf[a+1:]
+	} else if start > 0 {
+		return 0 // the line began before what was read: it is a long one
+	}
+	b := bytes.IndexByte(buf, '\n')
+	if b < 0 {
+		return 0
+	}
+	var l struct {
+		Type      string `json:"type"`
+		Timestamp string `json:"timestamp"`
+	}
+	if json.Unmarshal(buf[:b], &l) != nil || l.Type != "queue-operation" {
+		return 0
+	}
+	return millis(l.Timestamp)
+}

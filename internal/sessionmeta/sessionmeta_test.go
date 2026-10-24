@@ -1,0 +1,170 @@
+package sessionmeta
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func feedAll(lines ...string) Info {
+	s := &scan{}
+	for _, l := range lines {
+		s.feed([]byte(l))
+	}
+	return s.info
+}
+
+const (
+	req    = `{"type":"api-request","sessionId":"s","timestamp":"2026-10-24T10:00:00.000Z","querySource":"repl_main_thread","params":{"model":"claude-opus-5-5","output_config":{"effort":"%s"}}}`
+	stdout = `{"type":"user","message":{"role":"user","content":"<local-command-stdout>%s</local-command-stdout>"},"timestamp":"2026-10-24T10:01:00.000Z"}`
+)
+
+func request(effort string) string { return strings.Replace(req, "%s", effort, 1) }
+func said(text string) string      { return strings.Replace(stdout, "%s", text, 1) }
+
+func TestEffortIsWhatTheLastRequestWentOutWith(t *testing.T) {
+	if got := feedAll(request("high"), request("medium")).EffortOf(false); got != "medium" {
+		t.Fatalf("got %q", got)
+	}
+	if got := feedAll(`{"type":"user","message":{"content":"hi"}}`).EffortOf(false); got != "" {
+		t.Fatalf("an unknown effort is not made up: %q", got)
+	}
+}
+
+func TestSideRequestsDoNotCount(t *testing.T) {
+	side := strings.Replace(request("low"), "repl_main_thread", "agent:builtin:general-purpose", 1)
+	if got := feedAll(request("high"), side).EffortOf(false); got != "high" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestEffortCommandsMoveItBeforeTheNextRequest(t *testing.T) {
+	got := feedAll(request("medium"), said("Set effort level to high (saved as your default for new sessions): Comprehensive")).EffortOf(false)
+	if got != "high" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestUltracode(t *testing.T) {
+	cases := map[string]struct {
+		lines    []string
+		launched bool
+		want     string
+	}{
+		"launched with the flag": {[]string{request("xhigh")}, true, "ultracode"},
+		"plain xhigh":            {[]string{request("xhigh")}, false, "xhigh"},
+		"turned on in the session": {[]string{request("high"), said("Ultracode on (this session only): dynamic workflows on every task. Effort stays xhigh."),
+			request("xhigh")}, false, "ultracode"},
+		"turned off": {[]string{said("Ultracode on (this session only): x"), request("xhigh"), said("Ultracode off. Effort stays xhigh."),
+			request("xhigh")}, true, "xhigh"},
+		"a level after ultracode": {[]string{said("Ultracode on (this session only): x"), said("Set effort level to xhigh (saved)")}, true, "xhigh"},
+		"launched, then lowered":  {[]string{said("Set effort level to medium (saved)"), request("medium")}, true, "medium"},
+	}
+	for name, c := range cases {
+		if got := feedAll(c.lines...).EffortOf(c.launched); got != c.want {
+			t.Errorf("%s: got %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+func TestQuotedCommandOutputIsNotACommand(t *testing.T) {
+	quote := `{"type":"user","message":{"content":[{"type":"tool_result","content":"<local-command-stdout>Set effort level to low</local-command-stdout>"}]}}`
+	if got := feedAll(request("high"), quote).EffortOf(false); got != "high" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func goalLine(met bool, sentinel bool, text string) string {
+	m, s := "false", ""
+	if met {
+		m = "true"
+	}
+	if sentinel {
+		s = `"sentinel":true,`
+	}
+	return `{"type":"attachment","timestamp":"2026-10-23T00:02:09.809Z","attachment":{"type":"goal_status","met":` + m + `,` + s + `"condition":"` + text + `"}}`
+}
+
+func TestGoalLifecycle(t *testing.T) {
+	paused := `{"type":"system","subtype":"informational","content":"Goal paused · goal checks kept finding it unmet this turn · send a message to continue","timestamp":"2026-10-23T03:50:03.023Z"}`
+	g := feedAll(goalLine(false, true, "ship it")).Goal
+	if g == nil || g.Text != "ship it" || g.Status != GoalActive || g.Since == 0 {
+		t.Fatalf("set: %+v", g)
+	}
+	if g = feedAll(goalLine(false, true, "ship it"), goalLine(false, false, "ship it"), paused).Goal; g.Status != GoalPaused {
+		t.Fatalf("paused: %+v", g)
+	}
+	if g = feedAll(goalLine(false, true, "ship it"), paused, goalLine(false, true, "ship it")).Goal; g.Status != GoalActive {
+		t.Fatalf("taken up again: %+v", g)
+	}
+	if g = feedAll(goalLine(false, true, "ship it"), goalLine(true, false, "ship it")).Goal; g.Status != GoalMet {
+		t.Fatalf("met: %+v", g)
+	}
+	cleared := `{"type":"system","subtype":"informational","content":"Goal cleared: ship it","timestamp":"2026-10-23T05:00:00.000Z"}`
+	if g = feedAll(goalLine(false, true, "ship it"), cleared).Goal; g != nil {
+		t.Fatalf("cleared: %+v", g)
+	}
+	if g = feedAll(goalLine(false, true, "ship it"), goalLine(false, true, "ship more")).Goal; g.Text != "ship more" {
+		t.Fatalf("replaced: %+v", g)
+	}
+}
+
+func TestReaderGoesOnFromWhatItRead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	write := func(s string) {
+		f, _ := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+		defer f.Close()
+		_, _ = f.WriteString(s)
+	}
+	var r Reader
+	write(request("medium") + "\n")
+	if got := r.Read(path).Effort; got != "medium" {
+		t.Fatalf("got %q", got)
+	}
+	write(request("high") + "\n" + goalLine(false, true, "g") + "\n")
+	got := r.Read(path)
+	if got.Effort != "high" || got.Goal == nil {
+		t.Fatalf("got %+v", got)
+	}
+	write(request("max")) // a line still being written
+	if got := r.Read(path).Effort; got != "high" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestAgentReadsItsFiles(t *testing.T) {
+	dir := t.TempDir()
+	transcript := filepath.Join(dir, "sess.jsonl")
+	jsonl, meta := AgentFiles(transcript, "a1")
+	if err := os.MkdirAll(filepath.Dir(jsonl), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(meta, []byte(`{"agentType":"Explore","model":"sonnet","finished":false}`), 0o600)
+	_ = os.WriteFile(jsonl, []byte(`{"type":"user","message":{"content":"go"}}
+{"type":"api-request","querySource":"agent:builtin:Explore","params":{"model":"claude-sonnet-5-5","output_config":{"effort":"high"}}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"Looking"},{"type":"tool_use","name":"Read","input":{"file_path":"/home/coder/workspace/harnessly/a.go"}}]}}
+`), 0o600)
+	got := ReadAgent(transcript, "a1")
+	want := Agent{Model: "claude-sonnet-5-5", Effort: "high", Role: "Explore", Last: "Read · harnessly/a.go"}
+	if got != want {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	if none := ReadAgent(transcript, "nope"); none != (Agent{}) {
+		t.Fatalf("a subagent without files: %+v", none)
+	}
+}
+
+func TestGoalSetAtFindsTheShortLine(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	long := `{"type":"user","message":{"content":"quote: Goal set: ship it"},"pad":"` + strings.Repeat("x", 3000) + `"}`
+	set := `{"type":"queue-operation","operation":"enqueue","timestamp":"2026-10-23T00:02:12.227Z","content":"Goal set: ship it"}`
+	body := set + "\n" + long + "\n" + goalLine(false, true, "ship it") + "\n"
+	_ = os.WriteFile(path, []byte(body), 0o600)
+	if at := goalSetAt(path, int64(len(body)), "ship it"); at != millis("2026-10-23T00:02:12.227Z") {
+		t.Fatalf("got %d", at)
+	}
+	if at := goalSetAt(path, int64(len(body)), "another"); at != 0 {
+		t.Fatalf("got %d", at)
+	}
+}
