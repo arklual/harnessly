@@ -103,7 +103,7 @@ func newV2Live(d deps, c *core) *v2Live {
 	v.srv.Tasks = v.rt.Tasks
 	v.srv.MachineTool = v2MachineTool{ref: d.MachineKit}
 	v.srv.Apps = v2Apps{d: d}
-	v.srv.Open = v2Open{record: v.rt.Record, targets: panelTargets()}.Open
+	v.srv.Open = v2Open{record: v.rt.Record, targets: panelTargets(), mrLinks: transcriptMRs(d.Home)}.Open
 	v.srv.AgentSettings = newV2AgentSettings(d)
 	v.srv.Context = v.rt.Context
 	if c.cfg.Tmux != nil {
