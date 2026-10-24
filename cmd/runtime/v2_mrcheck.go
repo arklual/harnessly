@@ -11,10 +11,10 @@ import (
 
 const (
 	// mrParallel is how many requests to a GitLab run at once for the opens of every conversation together.
-	mrParallel = 6
+	mrParallel = 10
 	// mrFoundTTL: a merge request that is there stays there; mrMissTTL: one that is not may be made a minute later.
 	mrFoundTTL = 30 * time.Minute
-	mrMissTTL  = 90 * time.Second
+	mrMissTTL  = 2 * time.Minute
 	// mrKept bounds the answers remembered.
 	mrKept = 2048
 )

@@ -45,8 +45,10 @@ const KIND_KEYS: Record<RefKind, string> = {
 
 /** The list's exit, as long as hx-refpick-out in chat.css. */
 export const PICK_EXIT_MS = 160;
-/** A chip nearer the top of the window than this gets its list under it, not over it. */
-const PICK_ROOM_PX = 200;
+/** What the list takes: a row, the rows shown before it scrolls (max-height in chat.css) and its own padding. */
+const PICK_ROW_PX = 52;
+const PICK_ROWS = 5;
+const PICK_PAD_PX = 8;
 
 const STEPS: Readonly<Record<string, number>> = { ArrowDown: 1, ArrowUp: -1 };
 
@@ -54,6 +56,19 @@ interface IPicking {
   choices: readonly OpenChoice[];
   below: boolean;
 }
+
+/** The list stands over the chip when the feed has room for it there, else under it where there is more room: the
+ *  feed's top is the edge above, the dock over the field the edge below. */
+const listGoesBelow = (chip: HTMLElement | null, rows: number): boolean => {
+  if (!chip) return false;
+  const need = Math.min(rows, PICK_ROWS) * PICK_ROW_PX + PICK_PAD_PX;
+  const at = chip.getBoundingClientRect();
+  const feed = chip.closest('.hx-feed')?.getBoundingClientRect();
+  const dock = document.querySelector('.hx-dock')?.getBoundingClientRect();
+  const above = at.top - (feed?.top ?? 0);
+  const below = Math.min(feed?.bottom ?? window.innerHeight, dock?.top ?? window.innerHeight) - at.bottom;
+  return above < need && below > above;
+};
 
 interface IRefChipProps {
   kind: RefKind;
@@ -100,8 +115,9 @@ const RefChip = ({ kind, label, href = null, text, hint = null }: IRefChipProps)
       onOpenTarget(place);
       return;
     }
-    const top = chip.current?.getBoundingClientRect().top ?? PICK_ROOM_PX;
-    setPicking(picking ? null : { choices: place.choices, below: top < PICK_ROOM_PX });
+    setPicking(
+      picking ? null : { choices: place.choices, below: listGoesBelow(chip.current, place.choices.length) },
+    );
   };
   const choose = (choice: OpenChoice) => {
     setPicking(null);

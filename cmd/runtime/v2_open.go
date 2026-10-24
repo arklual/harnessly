@@ -282,8 +282,9 @@ func (o v2Open) layoutOf(ctx context.Context, dir string) layout {
 	return l
 }
 
-// mrLimit is how long one ref may take to be looked into.
-const mrLimit = 12 * time.Second
+// mrLimit is how long one ref may take to be looked into: less than the page budget of a request (10 s), so that what
+// was asked and not yet answered ends as a no instead of a refusal; the answers still coming in are kept for the next ask.
+const mrLimit = 8 * time.Second
 
 // resolveMR is the merge requests numbered iid the text may mean, the best first; name is the project written in front
 // of the number ("" for none).

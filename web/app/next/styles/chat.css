@@ -1681,6 +1681,9 @@ html[data-theme='dark'] .hx-ref[data-type='link'] {
   width: max-content;
   min-width: 200px;
   max-width: min(360px, 80vw);
+  max-height: 268px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   padding: 4px;
@@ -1708,6 +1711,7 @@ html[data-theme='dark'] .hx-ref[data-type='link'] {
   pointer-events: none;
 }
 .hx-refpick__item {
+  flex: none;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -1740,10 +1744,9 @@ html[data-theme='dark'] .hx-ref[data-type='link'] {
 }
 .hx-refpick__title {
   max-width: 100%;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 12px;
   line-height: 16px;
   color: var(--hx-fg-3);

@@ -384,8 +384,8 @@ Where the spec was silent or two readings were possible, the simpler one:
     chat (`!12` in a link of the text; what tools printed and links to other servers than `RUNTIME_GITLAB_HOSTS` are not
     read), the latest first; (3) the GitLab project of the folder's checkout; (4) when the folder is not a checkout,
     the GitLab projects of the repositories one level below it. Steps (1), (3), (4) ask the GitLab, with the token the
-    merge request tab reads with, whether the merge request exists (at most 6 requests at once, 6 s each; yes is kept
-    for 30 minutes, no for 90 seconds), so a ref that answers is a merge request that opens. A ref that fits several
+    merge request tab reads with, whether the merge request exists (at most 10 requests at once, 6 s each, 8 s for the
+    whole ref; yes is kept for 30 minutes, no for 2 minutes), so a ref that answers is a merge request that opens. A ref that fits several
     projects answers with `choices` (`tab`, `target`, `label` the project, `detail` the merge request's title or null),
     2 to 8, the best first; `tab` and `target` are the first of them. Of the repositories under a folder (the first 64 by name) the
     merge requests changed last come first.
