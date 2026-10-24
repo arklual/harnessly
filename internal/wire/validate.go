@@ -255,6 +255,9 @@ func (c Conversation) Validate() error {
 	if c.Goal != nil {
 		errs = append(errs, need("goal.text", c.Goal.Text), in("goal.status", c.Goal.Status, GoalStatuses))
 	}
+	if c.Recap != nil {
+		errs = append(errs, need("recap.text", c.Recap.Text))
+	}
 	return errors.Join(errs...)
 }
 

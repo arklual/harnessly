@@ -227,13 +227,10 @@
     "many": "{n} остановлены",
     "other": "{n} остановлены"
   },
-  "next.goal.label": "Цель",
-  "next.goal.active": "Активна",
-  "next.goal.paused": "На паузе",
-  "next.goal.met": "Достигнута",
-  "next.goal.more": "Показать целиком",
-  "next.goal.less": "Свернуть",
-  "next.header.goal": "Цель сессии",
+  "next.recap.title": "Пока вас не было",
+  "next.recap.more": "Показать целиком",
+  "next.recap.less": "Свернуть",
+  "next.header.recap": "Пока вас не было",
   "next.bg.waiting": {
     "one": "Ждёт {n} фонового агента",
     "few": "Ждёт {n} фоновых агентов",

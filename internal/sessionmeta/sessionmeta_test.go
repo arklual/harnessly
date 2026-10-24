@@ -168,3 +168,36 @@ func TestGoalSetAtFindsTheShortLine(t *testing.T) {
 		t.Fatalf("got %d", at)
 	}
 }
+
+func TestRecapIsTheLatestAwaySummaryWithoutTheHint(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "recorded-2.1.284-away-summaries.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+	if r := feedAll(lines[0]).Recap; r == nil || r.At != millis("2026-10-08T21:42:38.361Z") || strings.Contains(r.Text, "disable recaps") ||
+		!strings.HasPrefix(r.Text, "Ты просил разобраться") || !strings.HasSuffix(r.Text, "заказ не пришёл.") {
+		t.Fatalf("first: %+v", r)
+	}
+	r := feedAll(lines...).Recap
+	if r == nil || r.At != millis("2026-10-09T00:10:55.294Z") || !strings.HasPrefix(r.Text, "Цель — убрать массовые ошибки") || strings.Contains(r.Text, "/config") {
+		t.Fatalf("latest: %+v", r)
+	}
+	if got := feedAll(`{"type":"user","message":{"content":"hi"}}`).Recap; got != nil {
+		t.Fatalf("a recap out of nowhere: %+v", got)
+	}
+	empty := `{"type":"system","subtype":"away_summary","content":" (disable recaps in /config)","timestamp":"2026-10-09T00:10:55.294Z"}`
+	if got := feedAll(lines[0], empty).Recap; got == nil || got.At != millis("2026-10-08T21:42:38.361Z") {
+		t.Fatalf("an empty recap replaces the last one: %+v", got)
+	}
+}
+
+func TestReaderCarriesTheRecapOnFromTheTail(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	raw, _ := os.ReadFile(filepath.Join("testdata", "recorded-2.1.284-away-summaries.jsonl"))
+	_ = os.WriteFile(path, raw, 0o600)
+	var r Reader
+	if got := r.Read(path).Recap; got == nil || !strings.HasPrefix(got.Text, "Цель — убрать") {
+		t.Fatalf("got %+v", got)
+	}
+}

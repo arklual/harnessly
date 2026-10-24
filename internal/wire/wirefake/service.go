@@ -135,6 +135,8 @@ func (s *Service) load() error {
 			// The conversation the fixtures play has a goal, so the right column of the page has one to show.
 			c.rec.Goal = &wire.Goal{Text: "Довести контракт v2 до конца: схема, Go и страница сходятся, фикстуры зелёные",
 				Status: wire.GoalActive, Since: s.now() - 26*3600*1000}
+			c.rec.Recap = &wire.Recap{Text: "Свёл типы, схему и фикстуры контракта v2, всё зелёное. Дальше жду твоего решения, как назвать события правой колонки.",
+				At: s.now() - 40*60*1000}
 			c.snap = clone(*full.Conv)
 			c.older, c.olderEntries = history(rec, c.snap.Turns, 40)
 		} else {

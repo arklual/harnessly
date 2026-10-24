@@ -31,6 +31,15 @@
         "since": {"type": "integer", "minimum": 0}
       }
     },
+    "Recap": {
+      "type": "object",
+      "required": ["text", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "text": {"type": "string", "minLength": 1},
+        "at": {"type": "integer", "minimum": 0}
+      }
+    },
     "TitleSource": {"enum": ["user", "agent", "first-message"]},
     "AgentStateKind": {
       "enum": [
@@ -904,6 +913,7 @@
         "queue": {"$ref": "#/$defs/QueueSummary"},
         "gate": {"oneOf": [{"$ref": "#/$defs/GateRef"}, {"type": "null"}]},
         "goal": {"$ref": "#/$defs/Goal"},
+        "recap": {"$ref": "#/$defs/Recap"},
         "rev": {"type": "integer", "minimum": 1}
       }
     },

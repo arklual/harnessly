@@ -147,8 +147,9 @@ type Conversation struct {
 	SeenAt         Ms           `json:"seenAt"` // read up to; unread when LastTurn.EndedAt > SeenAt — not an agent state
 	LastTurn       *TurnSummary `json:"lastTurn"`
 	Queue          QueueSummary `json:"queue"`
-	Gate           *GateRef     `json:"gate"`           // the open gate; its details are in the conv channel
-	Goal           *Goal        `json:"goal,omitempty"` // the agent's /goal; absent when it has none
+	Gate           *GateRef     `json:"gate"`            // the open gate; its details are in the conv channel
+	Goal           *Goal        `json:"goal,omitempty"`  // the agent's /goal; absent when it has none
+	Recap          *Recap       `json:"recap,omitempty"` // Claude's latest «while you were away» summary; absent when it has none
 	Rev            int64        `json:"rev"`
 
 	// Server only: the tmux session, the transcript and the agent's session id.
@@ -162,6 +163,12 @@ type Goal struct {
 	Text   string     `json:"text"`
 	Status GoalStatus `json:"status"`
 	Since  Ms         `json:"since"`
+}
+
+// Recap is the summary Claude Code writes for the person who comes back after being away. At is when it was written.
+type Recap struct {
+	Text string `json:"text"`
+	At   Ms     `json:"at"`
 }
 
 // GoalStatus is where a goal is: active, paused (the agent stopped checking until the person writes), or met.

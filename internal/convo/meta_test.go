@@ -65,4 +65,13 @@ func TestTheEffortAndTheGoalComeFromTheTranscript(t *testing.T) {
 	if *rec.Model.Effort != wire.EffortUltracode || rec.Goal.Status != wire.GoalMet {
 		t.Fatalf("%+v %+v", rec.Model.Effort, rec.Goal)
 	}
+	// The recap Claude wrote for the person who came back, without its hint about turning recaps off.
+	if rec.Recap != nil {
+		t.Fatalf("a recap out of nowhere: %+v", rec.Recap)
+	}
+	r.raw(`{"type":"system","subtype":"away_summary","content":"Shipped the contract. (disable recaps in /config)","timestamp":"2026-10-23T06:00:00.000Z"}`)
+	r.tick(metaEvery)
+	if rc := r.record().Recap; rc == nil || rc.Text != "Shipped the contract." || rc.At != 1792735200000 {
+		t.Fatalf("recap: %+v", rc)
+	}
 }
