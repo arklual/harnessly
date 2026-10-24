@@ -219,8 +219,10 @@ Where the spec was silent or two readings were possible, the simpler one:
       `internal`; with `projectId` set the project was made but the conversation did not start.
     - `GET /api/v2/designly/library` answers `{port, root, artifacts}`: `port` is the library server's on the machine
       (the boards are served there), and each artifact `{id, title, updatedAt, kind, pinned, cover, projectPath,
-      boards: [{title, path}], convs: [conversation ids]}`; `convs` are the v2 conversations whose folder is the
-      project's, so a card shows the state of its chat from the conversation's own channel.
+      boards: [{title, path}], convs: [conversation ids], owner?: {name, me}}`; `owner` is who made the project
+      (`me`: the person asking), read from `<project>/.owner.json` that a create writes beside `meta/`; it is absent
+      for a project made before owners were recorded, and none is guessed. `convs` are the v2 conversations whose
+      folder is the project's, so a card shows the state of its chat from the conversation's own channel.
     - `GET /api/v2/designly/systems` answers `[{id, label, desc}]`: the design systems the library's template carries
       (`project/_ds/*`, named by the folder without its uuid, labelled by its README's heading), the projects of kind
       `ds`, and the UI kits installed on the machine (`kit:<id>`). `designSystem` of a create is one of these ids.

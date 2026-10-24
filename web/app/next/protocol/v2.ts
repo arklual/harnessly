@@ -348,7 +348,15 @@ export interface DesignBoard {
   title: string;
   path: string;
 }
-/** A project of the library; convs are the v2 conversations whose folder is the project's. */
+/** Who made a project; `me` says it is the person asking. */
+export interface DesignOwner {
+  name: string;
+  me: boolean;
+}
+/**
+ * A project of the library; convs are the v2 conversations whose folder is the project's. The owner is there for a
+ * project made after owners were recorded: an older one has none.
+ */
 export interface DesignArtifact {
   id: string;
   title: string;
@@ -359,6 +367,7 @@ export interface DesignArtifact {
   projectPath: string;
   boards: DesignBoard[];
   convs: string[];
+  owner?: DesignOwner;
 }
 /** The library: the port of its server on the machine, its folder, its projects. */
 export interface DesignLibrary {
@@ -1335,17 +1344,21 @@ const terminal: Decoder<Terminal> = object({
 
 const designKind = oneOf(DESIGN_KINDS);
 const designBoard: Decoder<DesignBoard> = object({ title: id, path: id });
-const designArtifact: Decoder<DesignArtifact> = object({
-  id,
-  title: id,
-  updatedAt: ms,
-  kind: designKind,
-  pinned: bool,
-  cover: nullable(id),
-  projectPath: str,
-  boards: array(designBoard),
-  convs: array(convId),
-});
+const designOwner: Decoder<DesignOwner> = object({ name: id, me: bool });
+const designArtifact: Decoder<DesignArtifact> = object(
+  {
+    id,
+    title: id,
+    updatedAt: ms,
+    kind: designKind,
+    pinned: bool,
+    cover: nullable(id),
+    projectPath: str,
+    boards: array(designBoard),
+    convs: array(convId),
+  },
+  { owner: designOwner },
+);
 const designSystemInfo: Decoder<DesignSystemInfo> = object({ id, label: id, desc: str });
 const designlyPin: Decoder<DesignlyPin> = object({ id, pinned: bool });
 

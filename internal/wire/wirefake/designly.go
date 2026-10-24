@@ -8,8 +8,13 @@ import (
 )
 
 // The fake machine's design library: a few projects, two design systems, and conversations opened in the folders of the
-// projects made here. Nothing is written to disk.
-const fakeLibraryRoot = "/srv/fake-design"
+// projects made here. Nothing is written to disk. The person asking is Сергей: one project is theirs, one is
+// Кирилл's, and the third is older than owners, with none.
+const (
+	fakeLibraryRoot = "/srv/fake-design"
+	fakeMe          = "Сергей"
+	fakeOther       = "Кирилл"
+)
 
 type fakeDesign struct {
 	a wire.DesignArtifact
@@ -23,8 +28,8 @@ type designly struct{ *Service }
 var _ wire.DesignlySource = designly{}
 
 func fakeDesigns(now int64) []fakeDesign {
-	mk := func(id, title string, kind wire.DesignKind, pinned bool, age int64, boards ...string) fakeDesign {
-		a := wire.DesignArtifact{ID: id, Title: title, UpdatedAt: wire.Ms(now - age), Kind: kind, Pinned: pinned,
+	mk := func(id, title string, kind wire.DesignKind, pinned bool, age int64, owner *wire.DesignOwner, boards ...string) fakeDesign {
+		a := wire.DesignArtifact{Owner: owner, ID: id, Title: title, UpdatedAt: wire.Ms(now - age), Kind: kind, Pinned: pinned,
 			ProjectPath: fakeLibraryRoot + "/" + id + "/project", Boards: []wire.DesignBoard{}, Convs: []string{}}
 		for _, b := range boards {
 			a.Boards = append(a.Boards, wire.DesignBoard{Title: b, Path: b + ".dc.html"})
@@ -32,9 +37,9 @@ func fakeDesigns(now int64) []fakeDesign {
 		return fakeDesign{a}
 	}
 	return []fakeDesign{
-		mk("lending-dlya-kofeini", "Лендинг для кофейни", wire.DesignSite, true, 3600_000, "Главная", "Меню"),
-		mk("pitch-q4", "Питч Q4", wire.DesignSlides, false, 86400_000, "Титул", "Рынок", "Продукт"),
-		mk("ticksly-ui", "Ticksly UI", wire.DesignDS, false, 3*86400_000, "Кнопки", "Формы"),
+		mk("lending-dlya-kofeini", "Лендинг для кофейни", wire.DesignSite, true, 3600_000, &wire.DesignOwner{Name: fakeMe, Me: true}, "Главная", "Меню"),
+		mk("pitch-q4", "Питч Q4", wire.DesignSlides, false, 86400_000, &wire.DesignOwner{Name: fakeOther}, "Титул", "Рынок", "Продукт"),
+		mk("ticksly-ui", "Ticksly UI", wire.DesignDS, false, 3*86400_000, nil, "Кнопки", "Формы"),
 	}
 }
 
@@ -57,7 +62,7 @@ func (s designly) Create(ctx context.Context, c wire.DesignlyCreate) (wire.Desig
 	}
 	dir := fakeLibraryRoot + "/" + id
 	a := wire.DesignArtifact{ID: id, Title: title, UpdatedAt: wire.Ms(s.now()), Kind: c.Kind, ProjectPath: dir + "/project",
-		Boards: []wire.DesignBoard{}, Convs: []string{}}
+		Owner: &wire.DesignOwner{Name: fakeMe, Me: true}, Boards: []wire.DesignBoard{}, Convs: []string{}}
 	s.designs = append([]fakeDesign{{a}}, s.designs...)
 	s.mu.Unlock()
 	var model *wire.Model

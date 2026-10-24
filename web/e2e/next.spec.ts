@@ -1040,6 +1040,20 @@ test('10. a new design opens with its chat; an edit picked on its page goes to t
   await page.locator('.hx-dl__composer .hx-round[data-variant="accent"]').click();
   const card = page.locator('.hx-dl-card').first();
   await expect(card).toBeVisible({ timeout: 20_000 });
+  // The runtime wrote who made the project: its card carries the owner's avatar, it is in «All» and «Mine», and not
+  // in «Shared» (the teammates' designs).
+  await expect(card.locator('.hx-dl-card__who')).toHaveCount(1);
+  const tabs = page.locator('.hx-dl__tab');
+  await expect(tabs).toHaveText(['All', 'Mine', 'Shared']);
+  await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
+  await tabs.nth(2).click();
+  await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.hx-dl-card')).toHaveCount(0);
+  await expect(page.locator('.hx-dl__empty')).toBeVisible();
+  await tabs.nth(1).click();
+  await expect(page.locator('.hx-dl-card')).toHaveCount(1);
+  await tabs.nth(0).click();
+  await expect(page.locator('.hx-dl-card')).toHaveCount(1);
   await card.click();
   await expect(page).toHaveURL(/\/designly\/[^/]+$/);
 
