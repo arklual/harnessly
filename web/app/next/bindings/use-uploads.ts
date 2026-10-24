@@ -1,5 +1,6 @@
 // The files of a draft: pick, upload ahead of sending (spec §3), show the progress, keep the uploaded ones in the
-// draft. A failed one stays with its reason until it is removed; nothing uploads for ever (the upload ends on silence).
+// draft. A failed one stays with its reason and a retry until it is removed; nothing uploads for ever (the upload ends
+// on silence).
 import { useCallback, useRef, useState } from 'react';
 import { uploadFile } from '@/next/commands';
 import { fitPicture, isHeic, isSqueezable, limitFor, megabytes } from '@/next/commands/photo';
@@ -15,6 +16,8 @@ interface ILocal {
   kind: 'image' | 'file';
   status: 'uploading' | 'error';
   error: string | null;
+  /** The picked file, kept for a retry. */
+  file: File;
 }
 
 let seq = 0;
@@ -27,6 +30,8 @@ export interface IUploads {
   /** Files picked with «+», dropped on the field or pasted into it. */
   onFiles: (files: File[]) => void;
   onRemove: (id: string) => void;
+  /** Uploads a failed file again. */
+  onRetry: (id: string) => void;
   /** Forgets the local rows (after the message went). */
   reset: () => void;
 }
@@ -71,48 +76,58 @@ export function useUploads(machine: MachineId | null, key: DraftKey, draftFiles:
     [machine, key, fail],
   );
 
-  const onFiles = useCallback(
-    (files: File[]) => {
-      // No machine yet (the list still loading): the files are shown with the reason, never dropped in silence.
+  const start = useCallback(
+    (id: string, file: File) => {
       if (!machine) {
-        const refused = files.map((file): ILocal => ({
-          id: `up-${(seq += 1)}`,
-          name: file.name,
-          kind: isHeic(file) || file.type.startsWith('image/') ? 'image' : 'file',
-          status: 'error',
-          error: t('next.upload.noMachine'),
-        }));
-        setLocal((rows) => [...rows, ...refused]);
+        fail(id, t('next.upload.noMachine'));
         return;
       }
+      const abort = new AbortController();
+      controllers.current.set(id, abort);
+      const heic = isHeic(file);
+      if (!isSqueezable(file)) {
+        send(id, file, abort);
+        return;
+      }
+      // A picture past the limit or 4096 px is squeezed here, the iPhone's HEIC becomes a JPEG: the agents read no HEIC.
+      const bytes = limitsOf(machine).maxImageBytes;
+      void fitPicture(file, bytes).then((fitted) => {
+        if (abort.signal.aborted) return;
+        if (fitted) send(id, fitted, abort);
+        else fail(id, heic ? t('next.upload.heic') : t('next.upload.tooLarge', { limit: megabytes(bytes) }));
+      });
+    },
+    [machine, send, fail],
+  );
+
+  // No machine yet (the list still loading): the files are shown with the reason and a retry, never dropped in silence.
+  const onFiles = useCallback(
+    (files: File[]) => {
       for (const file of files) {
         const id = `up-${(seq += 1)}`;
-        const abort = new AbortController();
-        controllers.current.set(id, abort);
-        const heic = isHeic(file);
         const row: ILocal = {
           id,
           name: file.name,
-          kind: heic || file.type.startsWith('image/') ? 'image' : 'file',
+          kind: isHeic(file) || file.type.startsWith('image/') ? 'image' : 'file',
           status: 'uploading',
           error: null,
+          file,
         };
         setLocal((rows) => [...rows, row]);
-        if (!isSqueezable(file)) {
-          send(id, file, abort);
-          continue;
-        }
-        // A picture past the limit or 4096 px is squeezed here, the iPhone's HEIC becomes a JPEG: the agents read no HEIC.
-        const bytes = limitsOf(machine).maxImageBytes;
-        void fitPicture(file, bytes).then((fitted) => {
-          if (abort.signal.aborted) return;
-          if (fitted) send(id, fitted, abort);
-          else
-            fail(id, heic ? t('next.upload.heic') : t('next.upload.tooLarge', { limit: megabytes(bytes) }));
-        });
+        start(id, file);
       }
     },
-    [machine, send, fail],
+    [start],
+  );
+
+  const onRetry = useCallback(
+    (id: string) => {
+      const row = local.find((r) => r.id === id && r.status === 'error');
+      if (!row) return;
+      setLocal((rows) => rows.map((r) => (r.id === id ? { ...r, status: 'uploading', error: null } : r)));
+      start(id, row.file);
+    },
+    [local, start],
   );
 
   const onRemove = useCallback(
@@ -152,6 +167,7 @@ export function useUploads(machine: MachineId | null, key: DraftKey, draftFiles:
     uploading: local.some((r) => r.status === 'uploading'),
     onFiles,
     onRemove,
+    onRetry,
     reset,
   };
 }

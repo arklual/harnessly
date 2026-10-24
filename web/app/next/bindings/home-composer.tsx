@@ -139,6 +139,7 @@ const HomeComposer = ({ machine, conversations, onCreated }: IHomeComposerProps)
             attachments={uploads.attachments}
             onFiles={uploads.onFiles}
             onRemoveAttachment={uploads.onRemove}
+            onRetryAttachment={uploads.onRetry}
             {...voice}
             limits={limits}
             maxText={machine ? limitsOf(machine).maxText : 0}
