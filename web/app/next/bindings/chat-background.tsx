@@ -1,29 +1,34 @@
-// The chat's «В фоне»: the header's button and the panel at the top right of the stage, over the conversation's
-// background tasks (ConvSnapshot.background and its events). A stop goes to the runtime as bg.stop and waits for it.
+// The chat's right column: the session's goal and its background tasks (ConvSnapshot.background and its events, and
+// the conversation's goal). It stands on screen by itself when the stage has room beside the chat and the left
+// sidebar is folded; the header's button shows it anyway, or takes it away, until the chat is changed. A stop goes to
+// the runtime as bg.stop and waits for it.
 import { useState } from 'react';
 import { settled } from '@/next/bindings/outcome';
 import { stopBackground } from '@/next/commands';
 import BackgroundPanel from '@/next/features/background/background-panel';
+import { useRailRoom } from '@/next/features/background/rail-room';
 import type { IHeaderBackground } from '@/next/features/header/chat-header';
-import type { BackgroundTask, ConvId, MachineId, Provider } from '@/next/protocol/v2';
+import type { BackgroundTask, ConvId, MachineId } from '@/next/protocol/v2';
 import { useBackground } from '@/next/stores/conversation';
-import { usePresentFlag } from '@/next/ui/presence';
+import { useConversation } from '@/next/stores/conversations';
 import { toast } from '@/next/ui/toast';
 import { t } from '@/next/i18n';
-
-const EXIT_MS = 200;
 
 export const useChatBackground = (
   conv: ConvId | null,
   machine: MachineId | null,
-  provider: Provider | null,
   now: number,
-): { header: IHeaderBackground | null; panel: React.ReactNode } => {
+): { header: IHeaderBackground | null; panel: React.ReactNode; show: () => void } => {
   const tasks = useBackground(conv);
-  const [open, setOpen] = useState(false);
+  const goal = useConversation(conv)?.goal ?? null;
+  // What the person asked of the column in this chat: null leaves it to the room there is.
+  const [asked, setAsked] = useState<{ conv: ConvId | null; shown: boolean } | null>(null);
+  const [rail, setRail] = useState<HTMLElement | null>(null);
   const [stopping, setStopping] = useState<ReadonlySet<string>>(() => new Set());
-  const shown = open && tasks.length > 0;
-  const { mounted, state } = usePresentFlag(shown, EXIT_MS);
+  const room = useRailRoom(rail);
+  const has = tasks.length > 0 || goal !== null;
+  const override = asked && asked.conv === conv ? asked.shown : null;
+  const shown = has && (override ?? room);
 
   const onStop = (task: BackgroundTask) => {
     if (!conv || !machine) return;
@@ -40,26 +45,27 @@ export const useChatBackground = (
   };
 
   const header: IHeaderBackground | null =
-    conv && tasks.length > 0
+    conv && has
       ? {
           running: tasks.filter((x) => x.status === 'running').length,
           total: tasks.length,
+          goal: goal !== null,
           open: shown,
-          onToggle: () => setOpen((v) => !v),
+          onToggle: () => setAsked({ conv, shown: !shown }),
         }
       : null;
 
-  const panel =
-    mounted && provider ? (
-      <BackgroundPanel
-        tasks={tasks}
-        state={state}
-        now={now}
-        stopping={stopping}
-        onStop={onStop}
-        provider={provider}
-      />
-    ) : null;
+  const panel = has ? (
+    <BackgroundPanel
+      ref={setRail}
+      tasks={tasks}
+      goal={goal}
+      shown={shown}
+      now={now}
+      stopping={stopping}
+      onStop={onStop}
+    />
+  ) : null;
 
-  return { header, panel };
+  return { header, panel, show: () => setAsked({ conv, shown: true }) };
 };

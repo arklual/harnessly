@@ -68,6 +68,8 @@ export interface IComposerProps {
   mode: ComposerMode;
   /** Stops the agent; the button waits for the runtime's answer. */
   onStop: () => Promise<unknown>;
+  /** The agent only waits for its background agents: the stop button says it ends the wait. */
+  waiting?: boolean;
   /** The agent, model and depth pill with its popover; null where the machine has no agent to pick. */
   picker: IModelPickerProps | null;
   attachments: ComposerAttachment[];
@@ -452,7 +454,7 @@ const Composer = (props: IComposerProps) => {
                 icon="square"
                 iconSize="sm"
                 variant="accent"
-                label={t('next.composer.stop')}
+                label={props.waiting ? t('next.composer.stopWaiting') : t('next.composer.stop')}
                 keys={['⌃', 'C']}
                 busy={isBusy(stop.phase)}
                 onClick={() => stop.run('stop', props.onStop)}

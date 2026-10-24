@@ -1,8 +1,11 @@
-// «В фоне» as the design draws it (.hx-side): at the top right of the stage, the agent's subagents and the commands it
-// left running, each group folded into one line — who is there and how many run — and opened into rows with the state
-// and a stop. A stop waits for the runtime: the row says «Останавливаем…» until the task's own event ends it.
-import { useState } from 'react';
-import type { BackgroundTask, Provider } from '@/next/protocol/v2';
+// The right column of a chat (the design's .hx-side): the session's goal on top, then its subagents and the commands
+// it left running, each group folded into one line — what it is and how many run — and opened into rows. A subagent's
+// row says what it is, the model and depth it runs on, its last step and how long it has gone; a command's, how long.
+// A stop waits for the runtime: the row says «Останавливаем…» until the task's own event ends it.
+import { forwardRef, useState } from 'react';
+import type { BackgroundTask, Goal } from '@/next/protocol/v2';
+import GoalBlock from '@/next/features/background/goal-block';
+import { effortLabel, shortModelName } from '@/next/features/composer/agents';
 import Icon from '@/next/ui/icon';
 import { elapsed } from '@/next/i18n/format';
 import { plural, t } from '@/next/i18n';
@@ -20,13 +23,13 @@ const statusOf = (task: BackgroundTask): 'run' | 'done' | 'stopped' => {
 
 export interface IBackgroundPanelProps {
   tasks: readonly BackgroundTask[];
-  state: 'open' | 'closing';
+  goal: Goal | null;
+  /** The column is on screen (it has room, or the person asked for it); off, it waits out of sight with its width. */
+  shown: boolean;
   now: number;
   /** Ids whose stop was asked and not answered yet. */
   stopping: ReadonlySet<string>;
   onStop: (task: BackgroundTask) => void;
-  /** The chat's agent: its mark on a subagent. */
-  provider: Provider;
 }
 
 const stateLabel = (task: BackgroundTask, now: number): string => {
@@ -47,6 +50,14 @@ const summaryOf = (group: TGroup, tasks: readonly BackgroundTask[]): string => {
   return parts.join(' · ');
 };
 
+/** «Sonnet 5.5 · Высокое»: the model a subagent runs on and its depth, whichever the agent said. */
+const runsOn = (task: BackgroundTask): string => {
+  const parts: string[] = [];
+  if (task.model) parts.push(shortModelName(task.model));
+  if (task.effort) parts.push(effortLabel(task.effort));
+  return parts.join(' · ');
+};
+
 const Row = ({
   task,
   now,
@@ -60,7 +71,8 @@ const Row = ({
 }) => {
   const status = statusOf(task);
   const agent = task.kind === 'subagent';
-  let last = '';
+  const on = agent ? runsOn(task) : '';
+  let last = task.last ?? '';
   if (stopping) last = t('next.bg.stopping');
   else if (task.devServer) last = t('next.bg.devServer');
   return (
@@ -74,7 +86,12 @@ const Row = ({
               {stateLabel(task, now)}
             </span>
           </span>
-          {last && <span className="hx-bg__last">{last}</span>}
+          {(on || last) && (
+            <span className="hx-bg__sub">
+              {on && <span className="hx-bg__on">{on}</span>}
+              {last && <span className="hx-bg__last">{last}</span>}
+            </span>
+          )}
         </span>
       </div>
       {status === 'run' && task.stoppable && (
@@ -95,64 +112,56 @@ const Row = ({
   );
 };
 
-const BackgroundPanel = ({ tasks, state, now, stopping, onStop, provider }: IBackgroundPanelProps) => {
-  const [open, setOpen] = useState<ReadonlySet<TGroup>>(() => new Set());
-  const groups = (
-    [
-      { key: GROUP.subagent, label: t('next.bg.agents'), rows: tasks.filter((x) => x.kind === 'subagent') },
-      { key: GROUP.command, label: t('next.bg.commands'), rows: tasks.filter((x) => x.kind === 'command') },
-    ] as const
-  ).filter((g) => g.rows.length > 0);
+const BackgroundPanel = forwardRef<HTMLElement, IBackgroundPanelProps>(
+  ({ tasks, goal, shown, now, stopping, onStop }, ref) => {
+    // Every group starts open: the column is there to be read, a fold is the person's.
+    const [folded, setFolded] = useState<ReadonlySet<TGroup>>(() => new Set());
+    const groups = (
+      [
+        { key: GROUP.subagent, label: t('next.bg.agents'), rows: tasks.filter((x) => x.kind === 'subagent') },
+        { key: GROUP.command, label: t('next.bg.commands'), rows: tasks.filter((x) => x.kind === 'command') },
+      ] as const
+    ).filter((g) => g.rows.length > 0);
 
-  const toggle = (key: TGroup) =>
-    setOpen((current) => {
-      const next = new Set(current);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+    const toggle = (key: TGroup) =>
+      setFolded((current) => {
+        const next = new Set(current);
+        if (next.has(key)) next.delete(key);
+        else next.add(key);
+        return next;
+      });
 
-  return (
-    <aside className="hx-side" data-state={state} aria-label={t('next.header.background')}>
-      {groups.map((g) => (
-        <div key={g.key} className="hx-side__sec" aria-expanded={open.has(g.key)}>
-          <button type="button" className="hx-side__head" onClick={() => toggle(g.key)}>
-            <span className="hx-side__label">{g.label}</span>
-            <span className="hx-side__sum">
-              <span className="hx-side__marks">
-                {g.rows.slice(0, 4).map((task) => (
-                  <span key={task.id} className="hx-side__mark" data-status={statusOf(task)}>
-                    {task.kind === 'subagent' ? (
-                      <i className="hx-agent" data-agent={provider} />
-                    ) : (
-                      <Icon name="square-terminal" size="sm" />
-                    )}
-                  </span>
-                ))}
-              </span>
+    return (
+      <aside ref={ref} className="hx-side" data-shown={shown} aria-label={t('next.header.background')}>
+        {goal && <GoalBlock goal={goal} now={now} />}
+        {groups.map((g) => (
+          <div key={g.key} className="hx-side__sec" aria-expanded={!folded.has(g.key)}>
+            <button type="button" className="hx-side__head" onClick={() => toggle(g.key)}>
+              <span className="hx-side__label">{g.label}</span>
               <span className="hx-side__text" data-run={g.rows.some((x) => x.status === 'running')}>
                 {summaryOf(g.key, g.rows)}
               </span>
               <Icon name="chevron-down" size="sm" className="hx-side__chev" />
-            </span>
-          </button>
-          <div className="hx-side__body">
-            <div className="hx-side__clip">
-              {g.rows.map((task) => (
-                <Row
-                  key={task.id}
-                  task={task}
-                  now={now}
-                  stopping={stopping.has(task.id)}
-                  onStop={() => onStop(task)}
-                />
-              ))}
+            </button>
+            <div className="hx-side__body">
+              <div className="hx-side__clip">
+                {g.rows.map((task) => (
+                  <Row
+                    key={task.id}
+                    task={task}
+                    now={now}
+                    stopping={stopping.has(task.id)}
+                    onStop={() => onStop(task)}
+                  />
+                ))}
+              </div>
             </div>
           </div>
-        </div>
-      ))}
-    </aside>
-  );
-};
+        ))}
+      </aside>
+    );
+  },
+);
+BackgroundPanel.displayName = 'BackgroundPanel';
 
 export default BackgroundPanel;

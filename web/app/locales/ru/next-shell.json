@@ -179,6 +179,7 @@
   "next.time.minutes": "{n} мин",
   "next.time.hours": "{n} ч",
   "next.time.yesterday": "вчера",
+  "next.time.days": "{n} д",
   "next.shellData.away": "не отвечает",
   "next.shellData.awayTitle": "Машина не отвечает.",
   "next.shellData.awayText": "Её чаты ждут, пока она вернётся.",
@@ -226,6 +227,20 @@
     "many": "{n} остановлены",
     "other": "{n} остановлены"
   },
+  "next.goal.label": "Цель",
+  "next.goal.active": "Активна",
+  "next.goal.paused": "На паузе",
+  "next.goal.met": "Достигнута",
+  "next.goal.more": "Показать целиком",
+  "next.goal.less": "Свернуть",
+  "next.header.goal": "Цель сессии",
+  "next.bg.waiting": {
+    "one": "Ждёт {n} фонового агента",
+    "few": "Ждёт {n} фоновых агентов",
+    "many": "Ждёт {n} фоновых агентов",
+    "other": "Ждёт {n} фоновых агентов"
+  },
+  "next.bg.waitingTip": "Агент ответил и ждёт, пока фоновые агенты закончат. Нажмите, чтобы посмотреть их.",
   "next.designly.title": "Что нарисуем?",
   "next.designly.sub": "Опишите задачу — Designly соберёт макет из компонентов вашей дизайн-системы.",
   "next.designly.hint.site": "Например: страница возврата билета, мобильная версия",

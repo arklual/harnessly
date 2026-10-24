@@ -3,7 +3,6 @@
 // segments and their models in a sideways carousel. In a created chat the agent is fixed and only its models show.
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import {
-  effectiveEffort,
   effortHint,
   effortLabel,
   unavailableNote,
@@ -52,7 +51,8 @@ const ModelPicker = ({ value, agents, locked, busy, blocked, onChange }: IModelP
 
   const agent = agents.find((a) => a.provider === value.provider) ?? agents[0];
   const model = modelOf(agent, value.model);
-  const effort = effectiveEffort(model, value.effort);
+  // The depth is the one the chat is known to run at: a model's default is not made up for a chat that never said.
+  const effort = value.effort;
   const stops = stopsOf(model);
   const step = effort ? stops.indexOf(effort) : -1;
   const browseIndex = Math.max(

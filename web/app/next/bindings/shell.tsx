@@ -221,12 +221,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
   const feed = useFeed(stageId && isConvId(stageId) ? stageId : null);
   const chatMachine = record?.machineId ?? feed?.machineId ?? null;
   const term = useAgentTerminal(route.kind === ROUTE.chat ? (record ?? null) : null);
-  const bg = useChatBackground(
-    stageId && isConvId(stageId) ? stageId : null,
-    chatMachine,
-    record?.provider ?? null,
-    now,
-  );
+  const bg = useChatBackground(stageId && isConvId(stageId) ? stageId : null, chatMachine, now);
   const present = stageId !== null && chatMachine !== null;
 
   // The machine of the open chat holds the open conversation's channel.
@@ -517,6 +512,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
               onOpenFile={pane.openFile}
               onOpenRef={pane.openRef}
               onOpenTarget={pane.openTarget}
+              onShowBackground={bg.show}
               onRetryLoad={() => {
                 // The channel is asked again: the feed's own error is cleared by the next snapshot.
                 hub.client(chatMachine)?.reconnectNow();

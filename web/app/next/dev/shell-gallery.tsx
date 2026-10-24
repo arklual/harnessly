@@ -386,6 +386,7 @@ const Gallery = () => {
         background={{
           running: background ? 0 : 2,
           total: 3,
+          goal: false,
           open: background,
           onToggle: () => setBackground((current) => !current),
         }}
