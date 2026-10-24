@@ -68,6 +68,8 @@ type Server struct {
 	Open func(ctx context.Context, conv, ref string) (OpenTarget, error)
 	// Apps serves the Apps screen: GET /api/v2/apps; nil: it is a 404.
 	Apps AppsSource
+	// AgentSettings serves the Settings screen: GET and PATCH /api/v2/agent-settings/<provider>; nil: both are 404s.
+	AgentSettings AgentSettingsSource
 	// Me is the person of a runtime on its own; nil: /api/v2/me is a 404 (the cluster's gateway answers it itself).
 	Me       MeStore
 	Version  string

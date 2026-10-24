@@ -72,6 +72,8 @@ func newV2Live(d deps, c *core) *v2Live {
 	features = append(features, wire.FeatureMachine)
 	// The Apps screen says for each app whether this machine reads it, so it is always offered.
 	features = append(features, wire.FeatureApps)
+	// The Settings screen reads the agent CLIs' files of this machine, which are there to read or to make.
+	features = append(features, wire.FeatureSettings)
 	// Dictation is announced when this machine is set up for it at start: ffmpeg and the recognition service's socket.
 	var dictation *voice.Server
 	if dv := newVoice(); dv.Available() {
@@ -102,6 +104,7 @@ func newV2Live(d deps, c *core) *v2Live {
 	v.srv.MachineTool = v2MachineTool{ref: d.MachineKit}
 	v.srv.Apps = v2Apps{d: d}
 	v.srv.Open = v2Open{record: v.rt.Record, targets: panelTargets()}.Open
+	v.srv.AgentSettings = newV2AgentSettings(d)
 	v.srv.Context = v.rt.Context
 	if c.cfg.Tmux != nil {
 		tmux := c.cfg.Tmux

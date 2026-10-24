@@ -984,7 +984,7 @@ func TestCrossSiteRequestsAreRefused(t *testing.T) {
 		{"GET", "/api/v2/socket"}, {"GET", "/api/v2/terminal?conversation=" + conv}, {"POST", "/api/v2/voice"},
 		{"POST", "/api/v2/designly/create"}, {"POST", "/api/v2/designly/pin"}, {"POST", "/api/v2/conversations/" + conv + "/side-chat"},
 		{"POST", "/api/v2/conversations/" + conv + "/terminals"}, {"DELETE", "/api/v2/conversations/" + conv + "/terminals/abcdef"},
-		{"POST", "/api/v2/machine/processes/stop"},
+		{"POST", "/api/v2/machine/processes/stop"}, {"PATCH", "/api/v2/agent-settings/claude"}, {"PATCH", "/api/v2/me/settings"},
 	}
 	foreign := []map[string]string{
 		{"Origin": "https://evil.example"},
@@ -1352,5 +1352,83 @@ func TestAppsPage(t *testing.T) {
 	}
 	if code := g.do("POST", "/api/v2/apps", nil, nil); code != http.StatusMethodNotAllowed {
 		t.Fatalf("POST apps: %d", code)
+	}
+}
+
+// The Settings screen's agent files: a machine without them answers 404, both CLIs read in contract, a write quotes the
+// revision it was made on (a stale one is a conflict) and returns the new state, and a body that is not a patch of this
+// CLI is refused. Only Claude Code has rules and an environment.
+func TestAgentSettingsPages(t *testing.T) {
+	g := newRig(t, time.Hour)
+	if code := g.do("GET", "/api/v2/agent-settings/claude", nil, nil); code != http.StatusNotFound {
+		t.Fatalf("a machine without the files answers %d", code)
+	}
+	machine, err := wirefake.NewMachine("local", "9.9.9", wire.Features)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.srv.AgentSettings = machine.AgentSettings()
+
+	var claude, codex wire.AgentSettings
+	if code := g.do("GET", "/api/v2/agent-settings/claude", nil, &claude); code != 200 || claude.Validate() != nil || claude.Rules == nil {
+		t.Fatalf("claude: %d %v %+v", code, claude.Validate(), claude)
+	}
+	if code := g.do("GET", "/api/v2/agent-settings/codex", nil, &codex); code != 200 || codex.Validate() != nil || codex.Rules != nil || len(codex.Env) != 0 {
+		t.Fatalf("codex: %d %v %+v", code, codex.Validate(), codex)
+	}
+	if code := g.do("GET", "/api/v2/agent-settings/gemini", nil, nil); code != http.StatusNotFound {
+		t.Fatalf("an unknown CLI: %d", code)
+	}
+	if code := g.do("PUT", "/api/v2/agent-settings/claude", nil, nil); code != http.StatusMethodNotAllowed {
+		t.Fatalf("PUT: %d", code)
+	}
+
+	edit := func(provider string, rev string, patch wire.AgentSettingsPatch, out any) int {
+		return g.do("PATCH", "/api/v2/agent-settings/"+provider, wire.AgentSettingsEdit{Rev: rev, Patch: patch}, out)
+	}
+	var saved wire.AgentSettings
+	patch := wire.AgentSettingsPatch{Options: []wire.AgentOption{{Key: wire.OptModel, Value: "sonnet"}, {Key: wire.OptEffort, Value: nil}}}
+	if code := edit("claude", claude.Rev, patch, &saved); code != 200 || saved.Validate() != nil || saved.Rev == claude.Rev {
+		t.Fatalf("save: %d %v %+v", code, saved.Validate(), saved)
+	}
+	values := map[wire.AgentOptionKey]any{}
+	for _, o := range saved.Options {
+		values[o.Key] = o.Value
+	}
+	if values[wire.OptModel] != "sonnet" || values[wire.OptEffort] != nil {
+		t.Fatalf("the saved options: %+v", saved.Options)
+	}
+	var refused wire.CmdResult
+	if code := edit("claude", claude.Rev, patch, &refused); code != http.StatusConflict || refused.Code != wire.RefuseConflict {
+		t.Fatalf("a stale revision: %d %+v", code, refused)
+	}
+	rules := wire.AgentRules{Allow: []string{"Bash(go test *)"}, Ask: []string{}, Deny: []string{}}
+	if code := edit("claude", saved.Rev, wire.AgentSettingsPatch{Rules: &rules, EnvSet: []wire.AgentEnvSet{{Key: "API_TOKEN", Value: "abcdef123456"}}, EnvUnset: []string{"BASH_DEFAULT_TIMEOUT_MS"}}, &saved); code != 200 || saved.Validate() != nil {
+		t.Fatalf("rules and env: %d %v", code, saved.Validate())
+	}
+	if len(saved.Rules.Allow) != 1 || saved.Env[len(saved.Env)-1].Value != "••••3456" || !saved.Env[len(saved.Env)-1].Secret {
+		t.Fatalf("a secret comes back as its tail: %+v", saved.Env)
+	}
+	if code := edit("claude", saved.Rev, wire.AgentSettingsPatch{Mcp: &wire.AgentMcpToggle{Name: "tracker", Enabled: false}}, &saved); code != 200 || saved.Mcp[1].Enabled {
+		t.Fatalf("an MCP server off: %d %+v", code, saved.Mcp)
+	}
+	for name, bad := range map[string]struct {
+		provider string
+		body     any
+	}{
+		"empty patch":      {"claude", wire.AgentSettingsEdit{Rev: saved.Rev}},
+		"no rev":           {"claude", []byte(`{"patch":{"options":[{"key":"model","value":"x"}]}}`)},
+		"unknown option":   {"claude", wire.AgentSettingsEdit{Rev: saved.Rev, Patch: wire.AgentSettingsPatch{Options: []wire.AgentOption{{Key: wire.OptFast, Value: true}}}}},
+		"value out of set": {"claude", wire.AgentSettingsEdit{Rev: saved.Rev, Patch: wire.AgentSettingsPatch{Options: []wire.AgentOption{{Key: wire.OptEffort, Value: "extreme"}}}}},
+		"mode only read":   {"claude", wire.AgentSettingsEdit{Rev: saved.Rev, Patch: wire.AgentSettingsPatch{Options: []wire.AgentOption{{Key: wire.OptPermissionMode, Value: "bypassPermissions"}}}}},
+		"rules for codex":  {"codex", wire.AgentSettingsEdit{Rev: codex.Rev, Patch: wire.AgentSettingsPatch{Rules: &rules}}},
+		"base url as env":  {"claude", wire.AgentSettingsEdit{Rev: saved.Rev, Patch: wire.AgentSettingsPatch{EnvSet: []wire.AgentEnvSet{{Key: "ANTHROPIC_BASE_URL", Value: "https://x.example"}}}}},
+		"a script as url":  {"codex", wire.AgentSettingsEdit{Rev: codex.Rev, Patch: wire.AgentSettingsPatch{Options: []wire.AgentOption{{Key: wire.OptBaseURL, Value: "javascript:alert(1)"}}}}},
+		"extra field":      {"claude", []byte(`{"rev":"x","patch":{"model":"a"}}`)},
+		"not json":         {"claude", []byte(`nope`)},
+	} {
+		if code := g.do("PATCH", "/api/v2/agent-settings/"+bad.provider, bad.body, nil); code != http.StatusBadRequest {
+			t.Errorf("%s: %d", name, code)
+		}
 	}
 }

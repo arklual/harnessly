@@ -17,6 +17,8 @@ func guarded(p string, r *http.Request) bool {
 		return true
 	case p == "machine/processes/stop":
 		return true
+	case p == "me/settings", strings.HasPrefix(p, "agent-settings/"):
+		return r.Method != http.MethodGet && r.Method != http.MethodHead
 	case strings.HasPrefix(p, "conversations/") && strings.HasSuffix(p, "/side-chat"):
 		return true
 	case strings.HasPrefix(p, "conversations/") && strings.HasSuffix(p, "/file"):

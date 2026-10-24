@@ -199,7 +199,8 @@ Where the spec was silent or two readings were possible, the simpler one:
     attachment-too-large, a machine that cannot recognize now unsupported, a recording that failed to decode or
     recognize internal, one that took over 2 minutes timeout. The text is for the composer's field; nothing is sent.
 41. **Other origins.** The socket (`/api/v2/socket`), the terminal socket, `POST /api/v2/voice` and the writes to
-    `.../terminals` are refused 403 `forbidden` when a page of another origin asks: the browser sends the session cookie
+    `.../terminals`, `PATCH /api/v2/me/settings` and `PATCH /api/v2/agent-settings/<provider>` (item 48) are refused 403
+    `forbidden` when a page of another origin asks: the browser sends the session cookie
     to any site, and these open a shell or take a recording. `Sec-Fetch-Site`, when the request has it, decides alone
     (`same-origin` and `none` pass; `same-site`, a sibling subdomain, does not); without it an `Origin` must name the
     host asked (or the `X-Forwarded-Host` a proxy in front was asked as). A request with neither is no browser's and is
@@ -322,7 +323,44 @@ Where the spec was silent or two readings were possible, the simpler one:
       conflict or a red pipeline), null otherwise. Titles are one line, without control characters, cut at 300.
     The fake gives both apps their rows and, on `POST /api/v2/fake/apps` `{app, state}`, turns one of them `off` (without a
     token), `failed` (unreachable) or `ready` again; `POST /api/v2/fake/reset` makes both ready.
-48. **Open.** `GET /api/v2/conversations/{id}/open?ref=<ref>` answers where a chip or a link of the conversation opens in
+48. **Settings.** The feature `settings` is announced by a runtime that serves the Settings screen's agent files (the live
+    runtime and the fake). `GET /api/v2/agent-settings/<claude|codex>` answers the CLI's settings file on the machine
+    (`~/.claude/settings.json`, `~/.codex/config.toml`; `$CLAUDE_CONFIG_DIR` and `$CODEX_HOME` move them) as
+    `{provider, path, rev, account, options, rules, env, mcp}`; any other provider is 404, a file that does not read is 500
+    `internal`, a missing file is a CLI with nothing set. `PATCH` with `{rev, patch}` changes it and answers the same record;
+    `rev` is the file's content hash the page read, a file that moved since is 409 `conflict` and nothing is written. The
+    write is pessimistic: the page shows a value when this answer carries it. Both are read and written whole by the
+    runtime, never by the page, and a write is refused to other origins (item 41).
+    - `options` lists every option the CLI takes, in a fixed order, each `{key, value}` with `value` null while the file does
+      not set it (the CLI's own default then applies). The keys and their values (`AgentOptionSpecs` in `agentsettings.go`):
+      Claude Code `model`, `effort` (`low…max`), `baseUrl` (`env.ANTHROPIC_BASE_URL`), `fallbackModel`, `thinking`
+      (`alwaysThinkingEnabled`), `outputStyle`, `permissionMode` (`permissions.defaultMode`: `default`, `acceptEdits`, `plan`;
+      a file may also hold `bypassPermissions`, `auto` or `dontAsk`, which are shown and not written), `sandbox`
+      (`sandbox.enabled`), `projectMcp` (`enableAllProjectMcpServers`), `compactWindow` (`autoCompactWindow`, 100000…1000000
+      tokens), `memory` (`autoMemoryEnabled`), `keepDays` (`cleanupPeriodDays`), `hooks` (the inverse of `disableAllHooks`: true
+      while the hooks run), `coauthor` (`includeCoAuthoredBy`), `updates` (`autoUpdatesChannel`: `stable`, `latest`); Codex
+      `model`, `effort` (`low…xhigh`), `baseUrl` (`openai_base_url`), `summary` (`model_reasoning_summary`), `fast`
+      (`service_tier` is `fast`), `sandboxMode` (`sandbox_mode`), `network` (`sandbox_workspace_write.network_access`),
+      `approval` (`approval_policy`), `search` (`web_search`), `history` (`history.persistence` is not `none`). A value the
+      file holds that is not one of these is read as unset.
+    - `rules` (Claude Code only, null for Codex) are `permissions.allow`, `ask` and `deny`; `env` (Claude Code only, empty for
+      Codex) is the settings' `env` without `ANTHROPIC_BASE_URL`, which is the option `baseUrl`. A variable whose name has
+      `KEY`, `TOKEN`, `SECRET` or `PASS` comes as bullets and its last four characters (`secret: true`), never whole.
+    - `mcp` lists the servers the CLI has for the person, not those of a project or a plugin: Claude Code's `mcpServers` of
+      `~/.claude.json`, Codex's `[mcp_servers.*]`. `target` is the program's name or the address's host (no arguments, no
+      path, no key). `enabled` is false when Claude Code has a deny rule `mcp__<name>` or Codex has `enabled = false`.
+    - `account` is how the CLI is signed in on this machine: `subscription` (Claude Code's `.credentials.json`, Codex's ChatGPT
+      login), `key` (an API key in the settings' `env` or the environment), or not signed in. `plan` and `who` come from the
+      files the CLI keeps beside its sign-in (`oauthAccount`, the id token's claims); a token or a key never leaves.
+    - A patch names what it changes: `options` (a null value unsets the option), `rules` (the three lists whole), `envSet`,
+      `envUnset`, `mcp` `{name, enabled}` (Claude Code adds or removes the deny rule, Codex sets or removes `enabled`). What
+      it does not name keeps its place and its bytes: JSON keeps the order of its keys and the keys nobody models; TOML is
+      edited line by line, comments and tables kept, and read again with a parser before it is written — a file this cannot
+      change safely (a dotted key, a key twice) is 400 `bad-request`, as are a key the CLI does not take, a value out of its
+      set, an address that is not http(s), rules for Codex, and an empty patch. Skills are not here: the page reads them
+      from the command catalog (`/api/<platform>/commands`).
+    The fake keeps both files in memory, revisions included; `POST /api/v2/fake/reset` puts them back.
+49. **Open.** `GET /api/v2/conversations/{id}/open?ref=<ref>` answers where a chip or a link of the conversation opens in
     the right pane: `{tab, target}`, `tab` one of `task` (a tracker key, or a task's page on `RUNTIME_TRACKER_HOSTS`;
     `target` is the key), `gitlab` (a merge request or a commit on `RUNTIME_GITLAB_HOSTS`; the link), `artifacts` (a
     document or a board of the portal; the reader's path or the board's frame) and `browser` (any other http(s) address).

@@ -14,13 +14,14 @@ const LoadEvery = 2 * time.Second
 
 // Machine is the fixtures' machine as a wire.MachineSource: always online, its load moving a little every 2 s.
 type Machine struct {
-	mu      sync.Mutex
-	machine wire.Machine
-	load    wire.MachineLoad
-	subs    map[int]func(wire.Event)
-	next    int
-	tool    *machineTool
-	apps    *appsFeed
+	mu       sync.Mutex
+	machine  wire.Machine
+	load     wire.MachineLoad
+	subs     map[int]func(wire.Event)
+	next     int
+	tool     *machineTool
+	apps     *appsFeed
+	settings *agentSettings
 }
 
 var _ wire.MachineSource = (*Machine)(nil)
@@ -39,7 +40,7 @@ func NewMachine(id, version string, features []wire.Feature) (*Machine, error) {
 	m := snap.Machine.Machine
 	m.ID, m.Name, m.Host, m.Load = id, "Fake", "localhost", nil
 	m.Runtime = &wire.RuntimeInfo{Version: version, Proto: wire.Proto, Features: features}
-	return &Machine{machine: m, load: ev.(wire.MachineLoadEv).Load, subs: map[int]func(wire.Event){}, tool: &machineTool{procs: fakeProcs()}, apps: newAppsFeed()}, nil
+	return &Machine{machine: m, load: ev.(wire.MachineLoadEv).Load, subs: map[int]func(wire.Event){}, tool: &machineTool{procs: fakeProcs()}, apps: newAppsFeed(), settings: newAgentSettings()}, nil
 }
 
 func (m *Machine) Snapshot(ctx context.Context, load bool) (wire.MachineSnapshot, error) {

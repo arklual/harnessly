@@ -69,6 +69,7 @@ func (s *Service) control(m *Machine, action string, op wire.Op, ms int64, id st
 		}
 		m.tool.reset()
 		m.apps.reset()
+		m.settings.reset()
 		s.opt.Hub.Reset()
 	case "restart":
 		s.opt.Hub.Reset()
