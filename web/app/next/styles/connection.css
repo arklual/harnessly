@@ -78,3 +78,30 @@
     transform: rotate(360deg);
   }
 }
+/* «Вышла новая версия»: the same pill, an accent icon, a reload and a way to put it away. */
+.hx-net[data-kind='update'] {
+  padding-right: 4px;
+}
+.hx-net[data-kind='update'] .hx-net__icon {
+  color: var(--hx-accent);
+}
+/* Under «Нет связи» when both are up. */
+.hx-net ~ .hx-net[data-kind='update'] {
+  top: 58px;
+}
+.hx-net__x {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--hx-fg-3);
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+.hx-net__x:hover {
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-1);
+}
