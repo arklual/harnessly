@@ -239,7 +239,7 @@ const workSteps = (at: Ms): Entry[] => [
     model: 'sonnet',
     durationMs: 41_000,
     output: {
-      text: 'Нашёл 3 места: form.ts, tbank.ts, widget.ts.\nВсе читают ответ без проверки поля status.',
+      text: 'Нашёл 3 места, где ответ виджета читается без проверки поля `status`: **form.ts**, `tbank.ts`, `widget.ts`. Ни одно не отличает отказ банка от сетевой ошибки.\n\n- `form.ts`: читает `result.status` сразу\n- `tbank.ts`: падает на пустом теле\n- `widget.ts`: глотает исключение\n\n```ts\nconst status = result.status;\n```',
       truncated: null,
     },
   },
