@@ -24,11 +24,13 @@ import type { IFloat, TDock, TZone } from '@/next/features/designly/site-drag';
 import type { ISiteStage } from '@/next/features/designly/site-view';
 import { formatAnnotation, readAnnotated, withAnnotations } from '@/next/features/designly/annotation';
 import {
-  NoteChips,
+  NotePins,
   NotePopover,
   NotesBar,
+  NoteStrip,
   type INote,
   type INoteDraft,
+  type INotePopoverProps,
 } from '@/next/features/designly/site-notes';
 import type { Conversation, ConvId, MachineId } from '@/next/protocol/v2';
 import { goTo, ROUTE } from '@/next/routes/routes';
@@ -94,6 +96,24 @@ const runOf = (status: TIslandStatus): ISiteStage['run'] => {
   if (status?.k === 'run') return 'run';
   if (status?.k === 'done') return 'done';
   return 'idle';
+};
+
+/** The card of a note with its own microphone: what is dictated lands in the card's field. */
+const NoteCard = ({
+  machine,
+  ...props
+}: { machine: MachineId } & Omit<INotePopoverProps, 'text' | 'onText' | 'mic'>) => {
+  const [text, setText] = useState(props.draft.text);
+  const voice = useVoice(machine, text, setText);
+  const start = voice.onMic;
+  const mic = start && {
+    recording: voice.recording !== null,
+    onToggle: () => {
+      if (!voice.recording) start();
+      else if (!voice.recording.busy) voice.onFinishRecording();
+    },
+  };
+  return <NotePopover {...props} text={text} onText={setText} mic={mic ?? null} />;
 };
 
 let noteSeq = 0;
@@ -204,6 +224,17 @@ export const useSiteStage = ({
     });
   };
 
+  const removeNote = (id: string) => setNotes((list) => list.filter((n) => n.id !== id));
+  // A note opens in its card again from its pin or from the list.
+  const editNote = (id: string) => {
+    const note = notes.find((n) => n.id === id);
+    if (!note) return;
+    setPicking(false);
+    setNoteDraft({ picked: note.picked, at: note.at, id, text: note.text });
+  };
+  const editing = noteDraft?.id === undefined ? -1 : notes.findIndex((n) => n.id === noteDraft.id);
+  const noteNumber = editing >= 0 ? editing + 1 : notes.length + 1;
+
   const startVoice = voice.onMic;
   const onMic =
     startVoice &&
@@ -264,29 +295,45 @@ export const useSiteStage = ({
     pick: bridged && noteDraft === null && (mode === 'notes' || picking),
     onPicked: (picked, at) => {
       setPicking(false);
-      setNoteDraft({ picked, at });
+      setNoteDraft({ picked, at, text: '' });
     },
     onPickEnd: () => setPicking(false),
     onBridge: setBridged,
     sview,
     onSview: setSview,
+    pins: <NotePins notes={notes} draft={noteDraft} onOpen={editNote} />,
     overlay: (
       <>
         {noteDraft && (
-          <NotePopover
-            key={`${noteDraft.picked.selector}@${noteDraft.at.x},${noteDraft.at.y}`}
-            n={notes.length + 1}
+          <NoteCard
+            key={`${noteDraft.id ?? noteDraft.picked.selector}@${noteDraft.at.x},${noteDraft.at.y}`}
+            machine={machine}
+            n={noteNumber}
             draft={noteDraft}
             needsText={mode === 'notes'}
             onOk={(words) => {
-              setNotes((list) => [
-                ...list,
-                { id: `n${++noteSeq}`, picked: noteDraft.picked, page: pageUrl, text: words },
-              ]);
+              if (noteDraft.id) {
+                setNotes((list) => list.map((n) => (n.id === noteDraft.id ? { ...n, text: words } : n)));
+              } else {
+                setNotes((list) => [
+                  ...list,
+                  {
+                    id: `n${++noteSeq}`,
+                    picked: noteDraft.picked,
+                    page: pageUrl,
+                    text: words,
+                    at: noteDraft.at,
+                  },
+                ]);
+              }
               setNoteDraft(null);
               setMin(false);
             }}
             onCancel={() => setNoteDraft(null)}
+            onDelete={() => {
+              if (noteDraft.id) removeNote(noteDraft.id);
+              setNoteDraft(null);
+            }}
           />
         )}
         <NotesBar notes={notes} shown={mode === 'notes' && status?.k !== 'run'} onSend={send} />
@@ -319,8 +366,17 @@ export const useSiteStage = ({
           setMin(false);
           setPicking((on) => !on);
         }}
+        notes={notes.length}
         extra={
-          <NoteChips notes={notes} onRemove={(id) => setNotes((list) => list.filter((n) => n.id !== id))} />
+          <NoteStrip
+            notes={notes}
+            onEdit={(id) => {
+              setMin(false);
+              editNote(id);
+            }}
+            onRemove={removeNote}
+            onClear={() => setNotes([])}
+          />
         }
       />
     ),

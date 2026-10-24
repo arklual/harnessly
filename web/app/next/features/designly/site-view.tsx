@@ -88,6 +88,8 @@ export interface ISiteStage {
   island: ReactNode;
   /** Over the page: the note at a picked block, the bar of the edits. */
   overlay: ReactNode;
+  /** On the page, in its viewport's pixels: the pins of the notes. */
+  pins: ReactNode;
   /** A click on the page picks a block (through the slot's bridge) instead of acting on it. */
   pick: boolean;
   /** `at` is the block's bottom-left corner in the section's pixels, where its note opens. */
@@ -750,6 +752,7 @@ const SiteView = ({
                                 />
                               )}
                             </div>
+                            {stage && <div className="hx-site__pins">{stage.pins}</div>}
                           </div>
                         </div>
                       </div>

@@ -24,7 +24,7 @@ import {
 } from '@/next/features/designly/site-drag';
 import Icon from '@/next/ui/icon';
 import { RoundButton } from '@/next/ui/button';
-import { t } from '@/next/i18n';
+import { plural, t } from '@/next/i18n';
 import '@/next/styles/island.css';
 
 export const SITE_MODES = ['island', 'float', 'chat', 'notes'] as const;
@@ -270,6 +270,8 @@ export interface ISiteIslandProps {
   onMic?: () => void;
   /** The notes going with the words, over the field. */
   extra?: ReactNode;
+  /** How many notes go with the words: the folded pill says so. */
+  notes: number;
   /** A click on the page picks a block for a note; null: the page cannot be picked from (no bridge yet). */
   pick: boolean | null;
   onPick: () => void;
@@ -428,7 +430,7 @@ export const SiteIsland = (props: ISiteIslandProps) => {
         onClick={onPillClick}
       >
         <span className="hx-island__orb" />
-        {t('next.site.ask')}
+        {props.notes > 0 ? plural(props.notes, 'next.site.askWith') : t('next.site.ask')}
         <kbd>/</kbd>
       </button>
     </div>

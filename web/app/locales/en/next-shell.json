@@ -368,8 +368,6 @@
   "next.site.placeholderChat": "What to fix?",
   "next.notes.dialog": "Note",
   "next.notes.placeholder": "What to fix here?",
-  "next.notes.cancel": "Remove the note",
-  "next.notes.ok": "Add",
   "next.notes.count": {
     "one": "{n} edit",
     "other": "{n} edits"
@@ -385,5 +383,22 @@
   "next.site.toChat": "To the chat",
   "next.site.siteFull": "The site full screen",
   "next.site.chatFull": "The chat full screen",
-  "next.site.openSite": "Open the site"
+  "next.site.openSite": "Open the site",
+  "next.notes.revert": "Cancel",
+  "next.notes.delete": "Delete the annotation",
+  "next.notes.deleteTip": "Delete",
+  "next.notes.toMessage": "Add to message",
+  "next.notes.dictate": "Dictate",
+  "next.notes.pin": "Note {n}: {label}",
+  "next.notes.annotations": "Annotations",
+  "next.notes.edit": "Edit",
+  "next.notes.clear": "Remove all annotations",
+  "next.notes.annotationsCount": {
+    "one": "{n} annotation",
+    "other": "{n} annotations"
+  },
+  "next.site.askWith": {
+    "one": "Ask the agent · {n} annotation",
+    "other": "Ask the agent · {n} annotations"
+  }
 }

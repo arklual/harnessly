@@ -719,10 +719,25 @@ test('10. a new design opens with its chat; an edit picked on its page goes to t
   await expect(page.locator('.hx-site')).toHaveAttribute('data-pick', 'true', { timeout: 20_000 });
   await page.frameLocator('.hx-site__iframe').locator('#hero').click();
   const note = page.locator('.hx-note');
-  await expect(note).toContainText('Coffee for everyone');
-  await note.locator('.hx-note__input').fill('Make it bigger');
-  await note.locator('.hx-note__input').press('Enter');
+  await expect(note).toBeVisible();
+  await expect(page.locator('.hx-site__pins .hx-lasso[data-on="true"]')).toBeVisible();
+  await note.locator('.hx-ann__input').fill('Make it bigger');
+  await note.locator('.hx-ann__ok').click();
+  await expect(note).toHaveCount(0);
+  // The note stays on the page as a pin with its number; the bar counts it.
+  await expect(page.locator('.hx-site__pins .hx-npin__dot')).toHaveText('1');
   await expect(page.locator('.hx-notesbar')).toContainText('1 edit');
+  // In the island the notes are one strip over the field: its count, and a list with the words, where the note is
+  // taken back to its card.
+  await page.locator('.hx-site-modes__item[aria-label="Island"]').click();
+  await expect(page.locator('.hx-anns__main')).toContainText('1');
+  await page.locator('.hx-anns__main').click();
+  await expect(page.locator('.hx-anns__list .hx-anns__text')).toHaveText('Make it bigger');
+  await page.locator('.hx-anns__act[aria-label="Edit"]').click();
+  await expect(page.locator('.hx-note .hx-ann__input')).toHaveValue('Make it bigger');
+  await page.locator('.hx-note .hx-ann__cancel').click();
+  await expect(page.locator('.hx-note')).toHaveCount(0);
+  await page.locator('.hx-site-modes__item[aria-label="Edits"]').click();
   await page.locator('.hx-notesbar__send').click();
 
   await page.locator('.hx-site-modes__item[aria-label="Chat"]').click();

@@ -380,8 +380,6 @@
   "next.site.placeholderChat": "Что поправить?",
   "next.notes.dialog": "Пометка",
   "next.notes.placeholder": "Что здесь поправить?",
-  "next.notes.cancel": "Убрать пометку",
-  "next.notes.ok": "Добавить",
   "next.notes.count": {
     "one": "{n} правка",
     "few": "{n} правки",
@@ -399,5 +397,26 @@
   "next.site.toChat": "К чату",
   "next.site.siteFull": "Сайт на весь экран",
   "next.site.chatFull": "Чат на весь экран",
-  "next.site.openSite": "Открыть сайт"
+  "next.site.openSite": "Открыть сайт",
+  "next.notes.revert": "Отменить",
+  "next.notes.delete": "Удалить аннотацию",
+  "next.notes.deleteTip": "Удалить",
+  "next.notes.toMessage": "В сообщение",
+  "next.notes.dictate": "Надиктовать",
+  "next.notes.pin": "Пометка {n}: {label}",
+  "next.notes.annotations": "Аннотации",
+  "next.notes.edit": "Изменить",
+  "next.notes.clear": "Убрать все аннотации",
+  "next.notes.annotationsCount": {
+    "one": "{n} аннотация",
+    "few": "{n} аннотации",
+    "many": "{n} аннотаций",
+    "other": "{n} аннотации"
+  },
+  "next.site.askWith": {
+    "one": "Спросить агента · {n} аннотация",
+    "few": "Спросить агента · {n} аннотации",
+    "many": "Спросить агента · {n} аннотаций",
+    "other": "Спросить агента · {n} аннотации"
+  }
 }
