@@ -8,12 +8,14 @@ export interface IGreetingProps {
   onResume?: () => void;
   /** The composer, from the composer feature. */
   composer?: ReactNode;
+  /** The places to open, under the field. */
+  tools?: ReactNode;
   /** The page opens from a chat: its field rises up under the greeting; from any other screen it stands in place. */
   fromChat?: boolean;
 }
 
 /** The start page (`/`): the question in the middle of the stage, the way to continue a terminal session, the field. */
-const Greeting = ({ name, onResume, composer, fromChat = false }: IGreetingProps) => (
+const Greeting = ({ name, onResume, composer, tools, fromChat = false }: IGreetingProps) => (
   <div
     className="hx-stage hx-enter"
     data-enter="fade"
@@ -37,6 +39,7 @@ const Greeting = ({ name, onResume, composer, fromChat = false }: IGreetingProps
       </div>
     </div>
     {composer}
+    {tools}
   </div>
 );
 

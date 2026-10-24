@@ -16,6 +16,8 @@ export interface IGeneralSectionProps {
   theme: ThemeChoice;
   textSize: PersonSettings['textSize'];
   enterSends: boolean;
+  /** The tabs over the window are on (this browser's, as the theme). */
+  topTabs: boolean;
   /** The language of the page; it is the installation's, so the row only shows it. */
   language: 'ru' | 'en';
   account: {
@@ -30,6 +32,7 @@ export interface IGeneralSectionProps {
   onTheme: (theme: ThemeChoice) => void;
   onTextSize: (size: PersonSettings['textSize']) => void;
   onEnterSends: (on: boolean) => void;
+  onTopTabs: (on: boolean) => void;
   onSignOut: () => void;
 }
 
@@ -63,12 +66,14 @@ const GeneralSection = ({
   theme,
   textSize,
   enterSends,
+  topTabs,
   language,
   account,
   busy,
   onTheme,
   onTextSize,
   onEnterSends,
+  onTopTabs,
   onSignOut,
 }: IGeneralSectionProps) => (
   <>
@@ -86,6 +91,12 @@ const GeneralSection = ({
         choices={TEXT_SIZES.map((value) => ({ value, label: t(`next.settings.general.textSize.${value}`) }))}
         busy={busy.has('textSize')}
         onPick={onTextSize}
+      />
+      <SwitchRow
+        label={t('next.settings.general.topTabs')}
+        hint={t('next.settings.general.topTabs.hint')}
+        on={topTabs}
+        onChange={onTopTabs}
       />
       <MenuRow
         label={t('next.settings.general.language')}

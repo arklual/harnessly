@@ -798,5 +798,12 @@
   "next.apps.failed.unreachable": "{host} не отвечает. Это не пустой список: данные не получены.",
   "next.apps.loadFailed": "Не удалось загрузить приложения",
   "next.apps.unsupported": "Эта машина ещё не отдаёт приложения: обновите её рантайм.",
-  "next.sidebar.apps": "Приложения"
+  "next.sidebar.apps": "Приложения",
+  "next.tabs.label": "Вкладки",
+  "next.tabs.new": "Новая вкладка",
+  "next.tabs.close": "Закрыть вкладку",
+  "next.tabs.home": "Главная",
+  "next.tabs.chat": "Чат",
+  "next.tabs.tools": "Что открыть",
+  "next.rail.active": "Активные чаты"
 }

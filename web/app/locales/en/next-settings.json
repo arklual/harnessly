@@ -239,5 +239,7 @@
   "next.settings.apps.desc.gitlab": "Merge requests waiting for you or stuck: the agent reads them with the token of this machine",
   "next.settings.apps.ready": "Connected",
   "next.settings.apps.open": "Open",
-  "next.settings.apps.foot": "An app is connected on the machine: its address and token live in the machine’s environment. They cannot be set from here, so a card has no “Connect” button: if the app is off, it says what is missing."
+  "next.settings.apps.foot": "An app is connected on the machine: its address and token live in the machine’s environment. They cannot be set from here, so a card has no “Connect” button: if the app is off, it says what is missing.",
+  "next.settings.general.topTabs": "Tabs on top",
+  "next.settings.general.topTabs.hint": "Open chats, designs and pages stay as tabs above the window"
 }

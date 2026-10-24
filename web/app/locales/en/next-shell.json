@@ -743,5 +743,12 @@
   "next.apps.failed.unreachable": "{host} does not answer. This is not an empty list: nothing was received.",
   "next.apps.loadFailed": "Could not load the apps",
   "next.apps.unsupported": "This machine does not serve the apps yet: update its runtime.",
-  "next.sidebar.apps": "Apps"
+  "next.sidebar.apps": "Apps",
+  "next.tabs.label": "Tabs",
+  "next.tabs.new": "New tab",
+  "next.tabs.close": "Close tab",
+  "next.tabs.home": "Home",
+  "next.tabs.chat": "Chat",
+  "next.tabs.tools": "Open",
+  "next.rail.active": "Active chats"
 }
