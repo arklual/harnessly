@@ -555,8 +555,8 @@ input.hx-tbrowser__url:focus {
   flex-direction: column;
   height: 100%;
   min-height: 320px;
-  background: #111114;
-  color: #e4e4e7;
+  background: var(--hx-term-bg);
+  color: var(--hx-term-fg);
   cursor: text;
 }
 .hx-sh__out {
@@ -646,10 +646,13 @@ input.hx-tbrowser__url:focus {
   font-family: var(--hx-font-mono);
   flex: 1;
   min-height: 0;
-  padding: 10px 6px 6px 12px;
+  /* A margin, not a padding: the fit counts the box's padding as room for columns. */
+  margin: 12px;
+  overflow: hidden;
 }
 .hx-sh__term .xterm {
   height: 100%;
+  overscroll-behavior: contain;
 }
 .hx-sh__term .xterm-viewport {
   background: transparent !important;
