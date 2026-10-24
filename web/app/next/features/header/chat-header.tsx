@@ -2,6 +2,7 @@ import { useState, type KeyboardEvent } from 'react';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
 import usePendingList, { PENDING } from '@/next/ui/use-pending-list';
+import { UI_REQUEST, useUiRequest } from '@/next/stores/ui-requests';
 import GoalDialog, { type IHeaderGoal } from '@/next/features/header/goal-dialog';
 import ChatMenu from '@/next/features/sidebar/chat-menu';
 import {
@@ -74,6 +75,10 @@ const ChatHeader = ({
   const { pending, run } = usePendingList();
   const [rename, setRename] = useState<{ value: string; saving: boolean } | null>(null);
   const [goalOpen, setGoalOpen] = useState(false);
+  // «/goal» in the field opens the same dialog as the menu's item.
+  useUiRequest(UI_REQUEST.goal, () => {
+    if (goal) setGoalOpen(true);
+  });
   const busy = chat ? pending.get(chat.id) : undefined;
 
   const saveRename = () => {

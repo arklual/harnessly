@@ -1,7 +1,7 @@
 // The field under the feed (the design's .hx-composer): it grows with the text up to 40% of the screen, «+» attaches
 // (a sheet on a phone), the pill shows the agent and model, the microphone dictates into the field, and the round
-// button sends, or stops the agent while it works. Keys are in keys.ts; ↑ in an empty field and «/» open the earlier
-// prompts and the quick ones (prompt-history.tsx). On a phone the dock rides over the keyboard.
+// button sends, or stops the agent while it works. Keys are in keys.ts; ↑ in an empty field opens the earlier prompts
+// and the quick ones (prompt-history.tsx), «/» the commands, skills and settings of the agent (slash-palette.tsx). On a phone the dock rides over the keyboard.
 import AttachmentThumb from '@/next/ui/attachment-thumb';
 import ContextRing, { type IContextRingProps } from '@/next/features/composer/context-ring';
 import {
@@ -21,6 +21,7 @@ import type { LimitsView } from '@/next/features/limits/model';
 import ModelPicker, { type IModelPickerProps } from '@/next/features/composer/model-picker';
 import PlusMenu from '@/next/features/composer/plus-menu';
 import { usePromptHistory } from '@/next/features/composer/prompt-history';
+import { useSlashPalette, type ISlashSource } from '@/next/features/composer/slash-palette';
 import type {
   ComposerAttachment,
   ComposerContext,
@@ -76,6 +77,11 @@ export interface IComposerProps {
   waiting?: boolean;
   /** The agent, model and depth pill with its popover; null where the machine has no agent to pick. */
   picker: IModelPickerProps | null;
+  /**
+   * What «/» lists over the field (commands, skills, MCP servers, settings, files); without it «/» only finds the quick
+   * prompts, as before.
+   */
+  slash?: ISlashSource | null;
   attachments: ComposerAttachment[];
   /** Files picked with «+», dropped on the field or pasted into it. */
   onFiles: (files: File[]) => void;
@@ -262,6 +268,16 @@ const Composer = (props: IComposerProps) => {
     onChange,
     focusField: () => fieldRef.current?.focus(),
     enabled: !recording,
+    slashPalette: !!props.slash,
+  });
+  const palette = useSlashPalette({
+    value,
+    onChange,
+    fieldRef,
+    picker,
+    slash: props.slash ?? null,
+    quick: history.quick,
+    enabled: !recording,
   });
   const { remember: rememberPrompt } = history;
   const send = (sendMode: TSendMode) => {
@@ -298,7 +314,7 @@ const Composer = (props: IComposerProps) => {
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (history.onKeyDown(event)) return;
+    if (palette.onKeyDown(event) || history.onKeyDown(event)) return;
     const action = keyAction(event.nativeEvent, touch, props.enterSends ?? true);
     if (action === KEY_ACTION.send) {
       event.preventDefault();
@@ -370,6 +386,7 @@ const Composer = (props: IComposerProps) => {
         </div>
       )}
       {history.panel}
+      {palette.panel}
       <div className="hx-composer__layer">
         <div ref={rowRef} className="hx-composer__row">
           {props.quotes?.map((quote) => (
@@ -433,10 +450,16 @@ const Composer = (props: IComposerProps) => {
               onChange={(event) => {
                 onChange(event.target.value);
                 history.onInput(event.target.value);
+                palette.sync(event.target.value, event.target.selectionStart);
               }}
+              onSelect={(event) =>
+                palette.sync(event.currentTarget.value, event.currentTarget.selectionStart)
+              }
               onKeyDown={onKeyDown}
               onBlur={(event) => {
-                if (!rootRef.current?.contains(event.relatedTarget)) history.close();
+                if (rootRef.current?.contains(event.relatedTarget)) return;
+                history.close();
+                palette.close();
               }}
               onPaste={onPaste}
             />

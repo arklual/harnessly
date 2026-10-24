@@ -23,6 +23,10 @@ import {
   setModel,
 } from '@/next/commands';
 import { deviceId } from '@/next/core/device';
+import { HOME, goTo } from '@/next/routes/routes';
+import { UI_REQUEST, requestUi } from '@/next/stores/ui-requests';
+import { useSlashSource } from '@/next/bindings/slash-source';
+import type { ISlashActions } from '@/next/features/composer/slash-model';
 import { settled } from '@/next/bindings/outcome';
 import { isHanded } from '@/next/bindings/feed-items';
 import { useUploads } from '@/next/bindings/use-uploads';
@@ -125,6 +129,27 @@ const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
   const limits = useAgentLimits(machine, record?.provider ?? null);
   const compacting = record?.state.k === 'working' && record.state.compacting;
   const idle = record?.state.k === 'idle' || record?.state.k === 'ready';
+  const compact = useMemo(
+    () =>
+      idle
+        ? () =>
+            sendMessage(machine, { conversationId: conv, text: '/compact', attachments: [], mode: 'queue' })
+        : undefined,
+    [idle, machine, conv],
+  );
+
+  // What «/» can do on this screen beyond typing: the goal dialog (Claude's /goal), a new chat, the earlier sessions.
+  const provider = record?.provider ?? null;
+  const slashActions = useMemo<ISlashActions>(
+    () => ({
+      newChat: () => goTo(HOME),
+      resume: () => requestUi(UI_REQUEST.resume),
+      goal: provider === 'claude' ? () => requestUi(UI_REQUEST.goal) : undefined,
+      compact,
+    }),
+    [provider, compact],
+  );
+  const slash = useSlashSource({ machine, conv, provider, cwd: record?.cwd ?? null, actions: slashActions });
 
   const onSubmit = useCallback(
     (sendMode: TSendMode) => {
@@ -243,6 +268,7 @@ const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
               }
             : null
         }
+        slash={slash}
         attachments={uploads.attachments}
         onFiles={uploads.onFiles}
         onRemoveAttachment={uploads.onRemove}
@@ -268,15 +294,7 @@ const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
             used: window.usedTokens,
             limit: window.limitTokens,
             compacting,
-            onCompact: idle
-              ? () =>
-                  sendMessage(machine, {
-                    conversationId: conv,
-                    text: '/compact',
-                    attachments: [],
-                    mode: 'queue',
-                  })
-              : undefined,
+            onCompact: compact,
           }
         }
         maxText={maxText}

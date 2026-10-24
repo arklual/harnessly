@@ -3,13 +3,16 @@
 // the chat; if it refuses, they are still there and the reason is on screen.
 import { uploadSrc } from '@/next/commands/uploads';
 import { AttachmentSrc } from '@/next/ui/attachment-thumb';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createConversation, type NewConversation } from '@/next/commands';
 import { failureText } from '@/next/bindings/outcome';
 import { useAgentLimits } from '@/next/bindings/use-limits';
 import { useUploads } from '@/next/bindings/use-uploads';
 import { rememberChoice } from '@/next/features/composer/start-choice';
 import { useStartChoice } from '@/next/bindings/use-start-choice';
+import { useSlashSource } from '@/next/bindings/slash-source';
+import { UI_REQUEST, requestUi } from '@/next/stores/ui-requests';
+import type { ISlashActions } from '@/next/features/composer/slash-model';
 import Composer from '@/next/features/composer/composer';
 import type { Conversation, ConvId, MachineId } from '@/next/protocol/v2';
 import { clearDraft, NEW_CHAT } from '@/next/stores/drafts';
@@ -66,6 +69,15 @@ const HomeComposer = ({ machine, conversations, projectId = null, onCreated }: I
   const cwd = machine ? startFolder(conversations, machine, defaultCwd ?? null) : null;
   const { choice, agents, onPick } = useStartChoice(machine);
   const limits = useAgentLimits(machine, choice?.provider ?? null);
+  // «/» on the start page: the commands that may start a chat, the model and depth of the pill, the earlier sessions.
+  const slashActions = useMemo<ISlashActions>(() => ({ resume: () => requestUi(UI_REQUEST.resume) }), []);
+  const slash = useSlashSource({
+    machine,
+    conv: null,
+    provider: choice?.provider ?? null,
+    cwd,
+    actions: slashActions,
+  });
 
   const onSubmit = useCallback(() => {
     if (creating) return;
@@ -125,6 +137,7 @@ const HomeComposer = ({ machine, conversations, projectId = null, onCreated }: I
             mode="new"
             onStop={() => Promise.resolve()}
             picker={choice && { value: choice, agents, locked: false, onChange: onPick }}
+            slash={slash}
             quotes={mentions.map((m) => ({
               id: m.id,
               label: m.label,

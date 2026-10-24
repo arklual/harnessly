@@ -66,6 +66,7 @@ import { linkReason, useConnection } from '@/next/stores/connection';
 import { useMe } from '@/next/stores/me';
 import { useFeed } from '@/next/stores/conversation';
 import { newChatProjectStore, useNewChatProject } from '@/next/stores/new-chat';
+import { UI_REQUEST, useUiRequest } from '@/next/stores/ui-requests';
 import { ToastHost, toast } from '@/next/ui/toast';
 import { useDeadline } from '@/next/ui/use-deadline';
 import { FLY_FIELD, flyComposer } from '@/next/ui/fly-composer';
@@ -380,6 +381,8 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
   const resumeDialog = useResumeDialog(model.active, machineName, now, (id) =>
     goTo({ kind: ROUTE.chat, id }),
   );
+  // «/resume» in the field opens the same list of earlier sessions as the start page's link.
+  useUiRequest(UI_REQUEST.resume, resumeDialog.show);
   const newChatProject = useNewChatProject();
   // A project picked for the next chat that the list no longer has is no pick.
   const newChatInto = model.projects?.find((project) => project.id === newChatProject) ?? null;
