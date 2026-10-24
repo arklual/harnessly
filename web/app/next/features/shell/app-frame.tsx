@@ -13,6 +13,8 @@ export interface IAppFrameProps {
   children: ReactNode;
   /** Layers over everything: dialogs, the search, toasts. */
   overlays?: ReactNode;
+  /** The person's text size (Settings): the chat's messages and field are scaled by it, see chat.css. */
+  textSize?: 's' | 'm' | 'l';
 }
 
 const PLAY = { wait: '0', on: '1', done: 'done' } as const;
@@ -24,7 +26,15 @@ const ENTRANCE_MS = 2400;
  * The page of the new interface: the sidebar beside a rounded window on desktop; on the phone the sidebar is a drawer
  * over a full-screen window, pulled by a finger and dimmed behind. Popups mount into its own portal, inside `.hx-root`.
  */
-const AppFrame = ({ rail, drawerOpen, onDrawerChange, sidebar, children, overlays }: IAppFrameProps) => {
+const AppFrame = ({
+  rail,
+  drawerOpen,
+  onDrawerChange,
+  sidebar,
+  children,
+  overlays,
+  textSize = 'm',
+}: IAppFrameProps) => {
   const appRef = useRef<HTMLDivElement>(null);
   const scrimRef = useRef<HTMLDivElement>(null);
   const portalRef = useRef<HTMLDivElement>(null);
@@ -55,6 +65,7 @@ const AppFrame = ({ rail, drawerOpen, onDrawerChange, sidebar, children, overlay
         className="hx-root hx-app"
         data-drawer={drawerOpen ? 'open' : 'closed'}
         data-side={rail ? 'closed' : 'open'}
+        data-text={textSize}
         data-play={play}
         data-hidden={hidden || undefined}
       >

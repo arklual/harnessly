@@ -1,0 +1,125 @@
+// «General»: how the app looks and how the field sends, and the account. The theme is this browser's; the text size and
+// the Enter key are the person's settings and follow them to every device.
+import { useEffect, useState } from 'react';
+import { Group, LinkRow, MenuRow, SegRow, SwitchRow } from '@/next/features/settings/rows';
+import { t } from '@/next/i18n';
+import type { PersonSettings } from '@/next/stores/me';
+
+export const THEMES = ['light', 'dark', 'system'] as const;
+export type ThemeChoice = (typeof THEMES)[number];
+export const TEXT_SIZES = ['s', 'm', 'l'] as const satisfies readonly PersonSettings['textSize'][];
+
+/** «Really sign out?» stands this long, then goes back to the plain link. */
+const ASK_MS = 3000;
+
+export interface IGeneralSectionProps {
+  theme: ThemeChoice;
+  textSize: PersonSettings['textSize'];
+  enterSends: boolean;
+  /** The language of the page; it is the installation's, so the row only shows it. */
+  language: 'ru' | 'en';
+  account: {
+    name: string;
+    /** The line under the name: the e-mail, or how the person gets in. */
+    hint: string | null;
+    /** The runtime signs the person in with a password, so there is a session to end. */
+    canSignOut: boolean;
+  };
+  /** The keys of the rows waiting for the machine. */
+  busy: ReadonlySet<string>;
+  onTheme: (theme: ThemeChoice) => void;
+  onTextSize: (size: PersonSettings['textSize']) => void;
+  onEnterSends: (on: boolean) => void;
+  onSignOut: () => void;
+}
+
+const SignOutRow = ({ account, onSignOut }: Pick<IGeneralSectionProps, 'account' | 'onSignOut'>) => {
+  const [asking, setAsking] = useState(false);
+  useEffect(() => {
+    if (!asking) return;
+    const timer = setTimeout(() => setAsking(false), ASK_MS);
+    return () => clearTimeout(timer);
+  }, [asking]);
+  if (!account.canSignOut)
+    return (
+      <div className="hx-set__row" data-type="link">
+        <div className="hx-set__row-text">
+          <span className="hx-set__row-label">{account.name}</span>
+          {account.hint && <span className="hx-set__row-hint">{account.hint}</span>}
+        </div>
+      </div>
+    );
+  return (
+    <LinkRow
+      label={account.name}
+      hint={account.hint}
+      action={asking ? t('next.settings.general.signOutSure') : t('next.settings.general.signOut')}
+      onAction={() => (asking ? onSignOut() : setAsking(true))}
+    />
+  );
+};
+
+const GeneralSection = ({
+  theme,
+  textSize,
+  enterSends,
+  language,
+  account,
+  busy,
+  onTheme,
+  onTextSize,
+  onEnterSends,
+  onSignOut,
+}: IGeneralSectionProps) => (
+  <>
+    <Group title={t('next.settings.general.look')}>
+      <SegRow
+        label={t('next.settings.general.theme')}
+        value={theme}
+        choices={THEMES.map((value) => ({ value, label: t(`next.settings.general.theme.${value}`) }))}
+        onPick={onTheme}
+      />
+      <SegRow
+        label={t('next.settings.general.textSize')}
+        hint={t('next.settings.general.textSize.hint')}
+        value={textSize}
+        choices={TEXT_SIZES.map((value) => ({ value, label: t(`next.settings.general.textSize.${value}`) }))}
+        busy={busy.has('textSize')}
+        onPick={onTextSize}
+      />
+      <MenuRow
+        label={t('next.settings.general.language')}
+        hint={t('next.settings.general.language.hint')}
+        value={language}
+        choices={[
+          { value: 'ru', label: 'Русский', sub: null },
+          { value: 'en', label: 'English', sub: null },
+        ]}
+        off
+        onPick={() => undefined}
+      />
+    </Group>
+    <Group title={t('next.settings.general.work')}>
+      <MenuRow
+        label={t('next.settings.general.editor')}
+        hint={t('next.settings.general.editor.hint')}
+        value={null}
+        choices={[]}
+        off
+        onPick={() => undefined}
+      />
+      <SwitchRow
+        label={t('next.settings.general.enter')}
+        hint={t('next.settings.general.enter.hint')}
+        on={enterSends}
+        busy={busy.has('enterSends')}
+        onChange={onEnterSends}
+      />
+    </Group>
+    <Group title={t('next.settings.general.account')}>
+      <SignOutRow account={account} onSignOut={onSignOut} />
+    </Group>
+  </>
+);
+
+export default GeneralSection;

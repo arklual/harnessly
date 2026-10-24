@@ -665,6 +665,7 @@
   },
   "next.apps.title": "Apps",
   "next.apps.menu": "Menu",
+  "next.apps.settings": "Connected apps",
   "next.apps.tab.tracker": "Tracker",
   "next.apps.tab.gitlab": "GitLab",
   "next.apps.lead.tracker": "Epics on you and tasks that stand still",

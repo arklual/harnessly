@@ -5,7 +5,7 @@
 import { LOCAL_PERSON } from '@/next/core/persist';
 import { createStore, useStore } from '@/next/core/store';
 import { clusterApi } from '@/next/core/net/machine';
-import { getPage } from '@/next/core/net/http';
+import { getPage, sendJson } from '@/next/core/net/http';
 import type { MachineId } from '@/next/protocol/v2';
 
 export interface PersonSettings {
@@ -67,8 +67,11 @@ export function localMeSource(initial: Partial<Me> = {}): MeSource {
   };
 }
 
+const SETTINGS_TIMEOUT_MS = 10000;
+
 /** GET /api/v2/me: 401 is the sign-in screen; a 404 (no stage E yet) falls back to the local stand-in, and so do
- *  the settings writes until PATCH /api/v2/me/settings exists. The record is not checked: its contract is stage E's. */
+ *  the settings writes where PATCH /api/v2/me/settings is not served. The record is not checked: its contract is stage
+ *  E's. */
 export function httpMeSource(fallback: MeSource = localMeSource()): MeSource {
   return {
     async load() {
@@ -80,12 +83,33 @@ export function httpMeSource(fallback: MeSource = localMeSource()): MeSource {
       if (res.status === 401 || res.status === 403) return { k: 'signed-out' };
       return res.status === 404 ? fallback.load() : { k: 'failed', code: 'http' };
     },
-    patch: (rev, patch) => fallback.patch(rev, patch),
+    async patch(rev, patch) {
+      const res = await sendJson(
+        clusterApi('/me/settings'),
+        { rev, patch },
+        (v) => (v as { me: Me }).me,
+        SETTINGS_TIMEOUT_MS,
+      );
+      if ('ok' in res) return { r: 'accepted', me: res.value };
+      if (res.r === 'refused') {
+        if (res.code === 'not-found') return fallback.patch(rev, patch);
+        return res.code === 'conflict' || res.code === 'bad-request'
+          ? { r: 'refused', code: res.code }
+          : { r: 'failed' };
+      }
+      return { r: 'failed' };
+    },
   };
 }
 
 export const meStore = createStore<MeState>({ k: 'loading' });
 export const useMe = (): MeState => useStore(meStore);
+
+/** Whether Enter sends in the message field (Settings); until the settings are known it does, as it always has. */
+export const useEnterSends = (): boolean => {
+  const me = useMe();
+  return me.k === 'ready' ? me.me.settings.enterSends : true;
+};
 
 let source: MeSource = localMeSource();
 

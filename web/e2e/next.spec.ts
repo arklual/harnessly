@@ -1367,3 +1367,151 @@ test('11. «Apps» is the first of «More»: the tracker’s epics and stale tas
   });
   await expect(feed().getByText('which first?').first()).toBeVisible();
 });
+
+test('12. Settings opens from the profile menu, the Apps screen and the machine card; its sections write to the person and to the agents’ files on the machine', async () => {
+  const set = page.locator('.hx-set');
+  const nav = set.locator('.hx-set__nav-item');
+  const row = (label: string) =>
+    set.locator('.hx-set__row').filter({ has: page.getByText(label, { exact: true }) });
+  const claudeFile = join(rt.home, '.claude', 'settings.json');
+  const written = () => JSON.parse(readFileSync(claudeFile, 'utf8')) as Record<string, unknown>;
+
+  // A skill the agent finds on the machine, to be switched off from the page.
+  mkdirSync(join(rt.home, '.claude', 'skills', 'e2e-skill'), { recursive: true });
+  writeFileSync(
+    join(rt.home, '.claude', 'skills', 'e2e-skill', 'SKILL.md'),
+    '---\nname: e2e-skill\ndescription: Says hello in the test\n---\nHello.\n',
+  );
+
+  // 1. From the profile menu at the bottom of the sidebar.
+  await page.goto(`${rt.url}/`);
+  // The page lives under the installation's base (the runtime does not serve a deep link outside it).
+  const base = new URL(page.url()).pathname.replace(/\/$/, '');
+  const at = (path: string) => `${rt.url}${base}${path}`;
+  await page.locator('.hx-user__open').click();
+  await page.getByRole('menuitem', { name: 'Settings' }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(set).toBeVisible();
+  await expect(page.locator('.hx-header')).toHaveCount(0);
+  await expect(nav).toHaveText([
+    'General',
+    'Models and keys',
+    'Claude Code',
+    'Codex',
+    'Skills and MCP',
+    'Machines',
+    'Apps',
+  ]);
+  await expect(set.getByRole('heading', { name: 'General' })).toBeVisible();
+
+  // General: the person's own settings go to the runtime and stay across a reload.
+  const enter = row('Enter sends').getByRole('switch');
+  await expect(enter).toHaveAttribute('aria-checked', 'true');
+  await enter.click();
+  await expect(enter).toHaveAttribute('aria-checked', 'false');
+  await set.getByRole('radio', { name: 'Larger' }).click();
+  await expect(page.locator('.hx-root')).toHaveAttribute('data-text', 'l');
+  await page.reload();
+  await expect(row('Enter sends').getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('.hx-root')).toHaveAttribute('data-text', 'l');
+  // Language and the editor are not the person's to change here: they say so instead of pretending.
+  await expect(row('Language').getByRole('button').first()).toBeDisabled();
+  await expect(row('Open files in')).toContainText('Not available yet');
+
+  // With «Enter sends» off, Enter in the field makes a new line instead of sending.
+  await page.goto(`${rt.url}/`);
+  const field = page.locator('.hx-composer__input');
+  await field.fill('first line');
+  await field.press('Enter');
+  await expect(page).not.toHaveURL(/\/c\//);
+  await expect(field).toHaveValue(/first line\n/);
+  await field.fill('');
+
+  // Back on: the settings are the person's, not the page's.
+  await page.goto(at('/settings'));
+  await row('Enter sends').getByRole('switch').click();
+  await expect(row('Enter sends').getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+  await set.getByRole('radio', { name: 'Normal' }).click();
+  await expect(page.locator('.hx-root')).toHaveAttribute('data-text', 'm');
+
+  // 2. Claude Code: the file on the machine changes with the page, and nothing else in it.
+  await nav.filter({ hasText: 'Claude Code' }).click();
+  await expect(page).toHaveURL(/\/settings\/claude$/);
+  await expect(set.getByRole('heading', { name: 'Claude Code' })).toBeVisible();
+  await expect(set.locator('.hx-set__lead')).toContainText('.claude/settings.json');
+  const thinking = row('Always think before answering').getByRole('switch');
+  await expect(thinking).toHaveAttribute('aria-checked', 'false');
+  await thinking.click();
+  await expect(thinking).toHaveAttribute('aria-checked', 'true');
+  expect(written().alwaysThinkingEnabled).toBe(true);
+  await row('Thinking depth').getByRole('radio', { name: 'High', exact: true }).click();
+  await expect(row('Thinking depth').getByRole('radio', { name: 'High', exact: true })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  expect(written().effortLevel).toBe('high');
+  await row('Default mode').getByRole('button').click();
+  await set.getByRole('option', { name: /Plan first/ }).click();
+  await expect(row('Default mode').getByRole('button')).toContainText('Plan first');
+  expect(written().permissions).toMatchObject({ defaultMode: 'plan' });
+  // Switched off again, the key goes with the switch.
+  await thinking.click();
+  await expect(thinking).toHaveAttribute('aria-checked', 'false');
+  expect(written().alwaysThinkingEnabled).toBeFalsy();
+
+  // Codex has its own page and its own file.
+  await nav.filter({ hasText: 'Codex' }).click();
+  await expect(page).toHaveURL(/\/settings\/codex$/);
+  await expect(set.locator('.hx-set__lead')).toContainText('.codex/config.toml');
+  await row('Fast mode').getByRole('switch').click();
+  await expect(row('Fast mode').getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+  expect(readFileSync(join(rt.home, '.codex', 'config.toml'), 'utf8')).toMatch(/^service_tier\s*=\s*"fast"/m);
+
+  // 3. Skills: what the machine has; off is a ban the agent obeys.
+  await nav.filter({ hasText: 'Skills and MCP' }).click();
+  await expect(page).toHaveURL(/\/settings\/skills$/);
+  const skill = set.locator('.hx-ext').filter({ hasText: 'e2e-skill' });
+  await expect(skill).toContainText('Says hello in the test');
+  await expect(skill.getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+  await skill.getByRole('switch').click();
+  await expect(skill.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+  expect(JSON.stringify(written().permissions)).toContain('Skill(e2e-skill)');
+  await set.getByRole('radio', { name: 'Off', exact: true }).click();
+  await expect(skill).toBeVisible();
+  await set.getByRole('radio', { name: 'On', exact: true }).click();
+  await expect(skill).toHaveCount(0);
+  await set.getByRole('radio', { name: 'All', exact: true }).click();
+  await skill.getByRole('switch').click();
+  await expect(skill.getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+  expect(JSON.stringify(written().permissions ?? {})).not.toContain('Skill(e2e-skill)');
+
+  // Models and keys: the agents' sign-in is theirs, so the page says how, and never asks for a key.
+  await nav.filter({ hasText: 'Models and keys' }).click();
+  await expect(set.locator('.hx-acct')).toHaveCount(2);
+  await expect(set.getByText('claude auth login')).toBeVisible();
+
+  // 4. Machines: the list is the cluster’s, and this machine is the main one.
+  await nav.filter({ hasText: 'Machines' }).click();
+  await expect(page).toHaveURL(/\/settings\/machines$/);
+  await expect(set.getByText('Main', { exact: true })).toBeVisible();
+
+  // An unknown section is not a page: it is the home screen.
+  await page.goto(at('/settings/nowhere'));
+  await expect(page.locator('.hx-hello')).toBeVisible();
+
+  // 5. From the Apps screen: the button next to its title.
+  await page.goto(at('/apps'));
+  await page.getByRole('button', { name: 'Connected apps' }).click();
+  await expect(page).toHaveURL(/\/settings\/apps$/);
+  await expect(set.getByRole('heading', { name: 'Apps' })).toBeVisible();
+  await expect(set.locator('.hx-app-card')).toHaveCount(2);
+  await expect(set.locator('.hx-app-card').first()).toContainText('Connected');
+  await set.locator('.hx-app-card').first().getByRole('button', { name: 'Open' }).click();
+  await expect(page).toHaveURL(/\/apps$/);
+
+  // 6. From the machine card: «Set up machines».
+  await page.locator('.hx-machine__chip').click();
+  await page.getByRole('button', { name: 'Set up machines' }).click();
+  await expect(page).toHaveURL(/\/settings\/machines$/);
+  await expect(nav.filter({ hasText: 'Machines' })).toHaveAttribute('aria-current', 'true');
+});

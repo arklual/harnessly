@@ -10,7 +10,20 @@ export const ROUTE = {
   stats: 'stats',
   efficiency: 'efficiency',
   apps: 'apps',
+  settings: 'settings',
 } as const;
+
+/** The sections of the Settings screen, in the order of its list. */
+export const SETTINGS_SECTIONS = [
+  'general',
+  'accounts',
+  'claude',
+  'codex',
+  'skills',
+  'machines',
+  'apps',
+] as const;
+export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 export type TRoute =
   | { kind: typeof ROUTE.home }
@@ -21,7 +34,9 @@ export type TRoute =
   /** The screens of «More»: `/stats`, `/efficiency`, `/apps`. */
   | { kind: typeof ROUTE.stats }
   | { kind: typeof ROUTE.efficiency }
-  | { kind: typeof ROUTE.apps };
+  | { kind: typeof ROUTE.apps }
+  /** Settings: `/settings` (the list of sections; on a wide window the first one is open) and `/settings/:section`. */
+  | { kind: typeof ROUTE.settings; section: SettingsSection | null };
 
 export const HOME: TRoute = { kind: ROUTE.home };
 
@@ -31,6 +46,7 @@ const SITE_RE = /^\/designly\/([a-z0-9][a-z0-9-]{0,62})\/?$/;
 const STATS_RE = /^\/stats\/?$/;
 const EFFICIENCY_RE = /^\/efficiency\/?$/;
 const APPS_RE = /^\/apps\/?$/;
+const SETTINGS_RE = /^\/settings(?:\/([a-z]+))?\/?$/;
 
 /** The route of an address inside the app (`/c/tab-1`, `/`); anything unknown is the greeting. */
 export const parseRoute = (path: string): TRoute => {
@@ -39,6 +55,12 @@ export const parseRoute = (path: string): TRoute => {
   if (STATS_RE.test(pathname)) return { kind: ROUTE.stats };
   if (EFFICIENCY_RE.test(pathname)) return { kind: ROUTE.efficiency };
   if (APPS_RE.test(pathname)) return { kind: ROUTE.apps };
+  const settings = SETTINGS_RE.exec(pathname);
+  if (settings) {
+    const section = SETTINGS_SECTIONS.find((id) => id === settings[1]);
+    if (!settings[1]) return { kind: ROUTE.settings, section: null };
+    return section ? { kind: ROUTE.settings, section } : HOME;
+  }
   const site = SITE_RE.exec(pathname);
   if (site?.[1]) return { kind: ROUTE.site, id: site[1] };
   const match = CHAT_RE.exec(pathname);
@@ -65,6 +87,8 @@ export const routePath = (route: TRoute): string => {
       return '/efficiency';
     case ROUTE.apps:
       return '/apps';
+    case ROUTE.settings:
+      return route.section ? `/settings/${route.section}` : '/settings';
     default:
       return '/';
   }

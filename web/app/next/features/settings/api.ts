@@ -1,0 +1,76 @@
+// The Settings screen's requests: the agent CLIs' settings files (GET and PATCH /api/v2/agent-settings/<provider>), the
+// skills the CLIs find (the composer's command catalog), and the sign-in of a runtime that asks for a password.
+import { getPage, sendJson, sendPage } from '@/next/core/net/http';
+import { machineApi, platformPath, runtimePath } from '@/next/core/net/machine';
+import { parsePage, type AgentSettingsPatch, type MachineId, type Provider } from '@/next/protocol/v2';
+
+const SETTINGS_TIMEOUT_MS = 10_000;
+const CATALOG_TIMEOUT_MS = 15_000;
+
+export const loadAgentSettings = (machine: MachineId, provider: Provider) =>
+  getPage(
+    machineApi(machine).http(`/agent-settings/${provider}`),
+    parsePage.agentSettings,
+    SETTINGS_TIMEOUT_MS,
+  );
+
+/** Changes what the patch names, if the file is still at `rev`; the answer is the file as it is now. */
+export const patchAgentSettings = (
+  machine: MachineId,
+  provider: Provider,
+  rev: string,
+  patch: AgentSettingsPatch,
+) =>
+  sendJson(
+    machineApi(machine).http(`/agent-settings/${provider}`),
+    { rev, patch },
+    parsePage.agentSettings,
+    SETTINGS_TIMEOUT_MS,
+  );
+
+/** What the page needs of a command of the catalog to list it as a skill. */
+export interface ICatalogItem {
+  name: string;
+  description: string;
+  source: string;
+  sourceLabel: string;
+  hidden: boolean;
+}
+
+const text = (value: unknown, what: string): string => {
+  if (typeof value !== 'string') throw new Error(`catalog: ${what}`);
+  return value;
+};
+
+const readCatalog = (doc: unknown): ICatalogItem[] => {
+  const items = (doc as { items?: unknown } | null)?.items;
+  if (!Array.isArray(items)) throw new Error('catalog: items');
+  return items.map((raw: unknown) => {
+    const item = raw as Record<string, unknown>;
+    return {
+      name: text(item.name, 'name'),
+      description: text(item.description, 'description'),
+      source: text(item.source, 'source'),
+      sourceLabel: text(item.sourceLabel, 'sourceLabel'),
+      hidden: item.hidden === true,
+    };
+  });
+};
+
+export const loadCatalog = (machine: MachineId, provider: Provider) =>
+  getPage(
+    runtimePath(platformPath(`/commands?provider=${provider}`), machine),
+    readCatalog,
+    CATALOG_TIMEOUT_MS,
+  );
+
+const readSession = (doc: unknown): { password: boolean } => ({
+  password: (doc as { hasAuthPassword?: unknown } | null)?.hasAuthPassword === true,
+});
+
+/** Whether the runtime signs people in with a password, so there is a session to end. */
+export const loadSession = (machine: MachineId) =>
+  getPage(runtimePath('/api/config', machine), readSession, SETTINGS_TIMEOUT_MS);
+
+export const signOut = (machine: MachineId) =>
+  sendPage('POST', runtimePath('/api/auth/logout', machine), () => null, SETTINGS_TIMEOUT_MS);

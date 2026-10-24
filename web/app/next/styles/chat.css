@@ -1661,3 +1661,10 @@ html[data-theme='dark'] .hx-ref[data-type='link'] {
     animation-duration: 1ms;
   }
 }
+/* The text size of the person's Settings: the messages and the field of a chat are scaled; the rest of the app is not. */
+.hx-root[data-text='s'] :is(.hx-feed > *, .hx-stage .hx-composer) {
+  zoom: 0.92;
+}
+.hx-root[data-text='l'] :is(.hx-feed > *, .hx-stage .hx-composer) {
+  zoom: 1.1;
+}

@@ -691,6 +691,7 @@
   },
   "next.apps.title": "Приложения",
   "next.apps.menu": "Меню",
+  "next.apps.settings": "Подключённые приложения",
   "next.apps.tab.tracker": "Трекер",
   "next.apps.tab.gitlab": "GitLab",
   "next.apps.lead.tracker": "Эпики на вас и задачи без движения",

@@ -1432,7 +1432,8 @@ const openTarget: Decoder<OpenTarget> = object({ tab: oneOf(OPEN_TABS), target: 
 const optionValue: Decoder<AgentOptionValue> = (v, p) =>
   v === null || typeof v === 'string' || typeof v === 'boolean' ? v : int(v, p);
 const ENV_NAME = /^[A-Z_][A-Z0-9_]{0,63}$/;
-const envName: Decoder<string> = (v, p) => (ENV_NAME.test(str(v, p)) ? (v as string) : fail(p, 'not a variable name'));
+const envName: Decoder<string> = (v, p) =>
+  ENV_NAME.test(str(v, p)) ? (v as string) : fail(p, 'not a variable name');
 const MCP_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
 const agentSettings: Decoder<AgentSettings> = object({
   provider: oneOf(PROVIDERS),
