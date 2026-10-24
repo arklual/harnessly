@@ -772,7 +772,6 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
     );
   };
 
-  const working = (scene.mode ?? 'idle') === 'working';
   const dock = (
     <>
       <QuestionCard
@@ -795,8 +794,7 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
         rows={scene.queue ?? []}
         paused={scene.paused ?? null}
         waitingLimit={scene.waitingLimit ?? false}
-        working={working}
-        onSendNow={dropQueued}
+
         onRemove={dropQueued}
         onResume={() => later().then(() => setScene((current) => ({ ...current, paused: null })))}
         onRetry={dropQueued}

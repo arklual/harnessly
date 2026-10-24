@@ -34,6 +34,10 @@ export interface QueueRow {
   text: string;
   attachments: AttachmentRef[];
   state: LocalMessageState;
+  /** Typed into the working agent's turn (Now / ⌃↵), not left for the end of it. */
+  steer?: boolean;
+  /** Typed in, and the agent has not read it yet: it reads it after its current step. */
+  handed?: boolean;
 }
 
 /** A one-line notice over the field: the machine stopped answering, or the subscription's limit ran out. */

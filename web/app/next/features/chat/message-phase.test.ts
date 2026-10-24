@@ -47,8 +47,10 @@ describe('a steer handed to a working agent', () => {
     );
   });
 
-  it('an ordinary message in-input still goes slow and then stuck', () => {
-    expect(messagePhase(inInput, since, since + SEND_STUCK_MS, false)).toBe(MESSAGE_PHASE.stuck);
+  it("an ordinary message in-input goes slow; «not confirmed» is the runtime's to say, by its own deadline", () => {
+    expect(messagePhase(inInput, since, since + SEND_SLOW_MS, false)).toBe(MESSAGE_PHASE.slow);
+    expect(messagePhase(inInput, since, since + 10 * SEND_STUCK_MS, false)).toBe(MESSAGE_PHASE.slow);
+    expect(nextPhaseIn(inInput, since, since + SEND_SLOW_MS, false)).toBeNull();
   });
 });
 

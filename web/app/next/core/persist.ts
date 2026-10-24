@@ -143,7 +143,9 @@ export function startPersistence(kv: KV, o: PersistOptions = {}): Persistence {
     const kept = await kv.all<KeptMessage>('outbox');
     batch(() => {
       for (const [, { person: owner, ...m }] of kept)
-        if (owner === person && !messagesStore.has(m.clientId)) putLocal(m);
+        // A record kept before the page noted when its state began counts from its making.
+        if (owner === person && !messagesStore.has(m.clientId))
+          putLocal({ ...m, stateAt: m.stateAt ?? m.createdAt });
     });
     if (stopped) return;
     unOutbox = messagesStore.subscribeAll((changed) => {

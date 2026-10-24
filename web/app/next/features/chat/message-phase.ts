@@ -48,7 +48,10 @@ export const messagePhase = (
   // Before the runtime has it, a lost network is the reason; once it types, the machine is.
   if (offline && (state.k === 'submitting' || state.k === 'uploading')) return MESSAGE_PHASE.waitingNet;
   const waited = now - since;
-  if (waited >= SEND_STUCK_MS) return MESSAGE_PHASE.stuck;
+  // The runtime's own states (typing, in-input) have its terms: it moves them to failed{unconfirmed} by its deadline.
+  // Only the page's own wait, before the runtime has the message, ends in «not confirmed» by the page's clock.
+  const pageSide = state.k === 'submitting' || state.k === 'uploading';
+  if (pageSide && waited >= SEND_STUCK_MS) return MESSAGE_PHASE.stuck;
   if (waited >= SEND_SLOW_MS) return MESSAGE_PHASE.slow;
   return MESSAGE_PHASE.sending;
 };
@@ -63,7 +66,8 @@ export const nextPhaseIn = (
 ): number | null => {
   const phase = messagePhase(state, since, now, offline, handed);
   if (phase === MESSAGE_PHASE.sending) return since + SEND_SLOW_MS - now;
-  if (phase === MESSAGE_PHASE.slow) return since + SEND_STUCK_MS - now;
+  if (phase === MESSAGE_PHASE.slow)
+    return state.k === 'submitting' || state.k === 'uploading' ? since + SEND_STUCK_MS - now : null;
   return null;
 };
 

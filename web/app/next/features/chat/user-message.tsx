@@ -132,6 +132,8 @@ interface IUserMessageProps {
   attachments: AttachmentRef[];
   /** The message while it is not a confirmed entry yet; null for a turn's confirmed prompt. */
   outgoing: Message | null;
+  /** Steered into the running turn and read by the agent: the bubble says so above itself. */
+  steered?: boolean;
   offline: boolean;
   onRetry: (clientId: string) => Promise<unknown>;
   onDelete: (clientId: string) => Promise<unknown>;
@@ -139,14 +141,24 @@ interface IUserMessageProps {
 
 const SENT_STATE = { k: 'done', turnId: '' } as const;
 
-const UserMessage = ({ text, attachments, outgoing, offline, onRetry, onDelete }: IUserMessageProps) => {
+const UserMessage = ({
+  text,
+  attachments,
+  outgoing,
+  steered = false,
+  offline,
+  onRetry,
+  onDelete,
+}: IUserMessageProps) => {
   const phase = useMessagePhase(
     outgoing?.state ?? SENT_STATE,
     outgoing?.stateSince ?? 0,
     offline,
     outgoing?.handed ?? false,
   );
-  const tag = outgoing?.mode === 'steer' ? STEER_TAG[phase] : undefined;
+  let tag: string | undefined;
+  if (steered) tag = STEER_TAG.sent;
+  else if (outgoing?.mode === 'steer') tag = STEER_TAG[phase];
   const shown = text.replace(IMAGE_TOKEN, '').trim();
   return (
     <div className="hx-msg" data-kind="user">

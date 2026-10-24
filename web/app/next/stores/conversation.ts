@@ -10,6 +10,7 @@ import { createKeyedStore, inBatch, onBatchEnd, sameItems, useKey, useSlice } fr
 import type { Cursor } from '@/next/core/realtime/client';
 import type {
   BackgroundTask,
+  ClientId,
   ConvId,
   ConvSnapshot,
   Entry,
@@ -65,6 +66,15 @@ export const nowStore = createKeyedStore<ConvId, Now>();
 export const gatesStore = createKeyedStore<ConvId, GatesView>();
 export const queueStore = createKeyedStore<ConvId, Queue>();
 export const backgroundStore = createKeyedStore<ConvId, BackgroundTask[]>();
+/**
+ * The client ids of the person's messages the feed already holds as entries (a turn's prompt or a steered message
+ * inside it): such a message stands in the feed and nowhere else, so the stack over the field and the bubbles of
+ * messages on their way never draw it a second time.
+ */
+export const fedStore = createKeyedStore<ConvId, ReadonlySet<ClientId>>();
+export const useFedClients = (conv: ConvId | null): ReadonlySet<ClientId> =>
+  useKey(fedStore, conv) ?? NO_CLIENTS;
+const NO_CLIENTS: ReadonlySet<ClientId> = new Set();
 
 export const key = (conv: ConvId, id: string): string => `${conv} ${id}`;
 const isLive = (id: EntryId) => id.startsWith('live:');
@@ -157,6 +167,10 @@ function putEntry(conv: ConvId, e: Entry): boolean {
   const have = entryStore.get(k);
   if (have && have.rev >= e.rev) return false;
   entryStore.set(k, e);
+  if (e.t === 'user' && e.clientId) {
+    const id = e.clientId;
+    fedStore.patch(conv, (set) => (set?.has(id) ? set : new Set([...(set ?? []), id])));
+  }
   return true;
 }
 
@@ -467,6 +481,7 @@ export function dropConversationData(conv: ConvId): void {
   gatesStore.delete(conv);
   queueStore.delete(conv);
   backgroundStore.delete(conv);
+  fedStore.delete(conv);
 }
 
 /** The last n turns of a feed with their entries: what IndexedDB keeps for the first frame after F5. */

@@ -8,7 +8,9 @@ import { batch } from '@/next/core/store';
 import { runCommand, type OpHandle } from '@/next/commands/run';
 import { connectionStore } from '@/next/stores/connection';
 import { limitsOf } from '@/next/stores/machines';
+import { conversationsStore } from '@/next/stores/conversations';
 import {
+  HOLDS,
   isRetryableRefusal,
   messagesStore,
   moveLocally,
@@ -55,6 +57,7 @@ export function newView(
   conversationId: ConvId | null,
   out: Omit<Outgoing, 'conversationId'>,
 ): MessageView {
+  const agent = conversationId ? conversationsStore.get(conversationId)?.state.k : undefined;
   return {
     clientId,
     machineId: machine,
@@ -63,7 +66,10 @@ export function newView(
     attachments: out.attachments ?? [],
     mode: out.mode ?? 'queue',
     kind: out.kind ?? 'prompt',
+    // Written to a busy agent: it stands in the stack over the field from the first moment, not in the feed.
+    held: agent !== undefined && HOLDS.has(agent),
     createdAt: machineNow(machine),
+    stateAt: machineNow(machine),
     attempts: 0,
     state: { k: 'submitting' },
     rev: 0,

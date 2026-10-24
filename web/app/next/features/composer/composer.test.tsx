@@ -69,32 +69,48 @@ describe('Queue rows', () => {
     attachments: [],
     state: { k: 'queued', position: 1, reason: 'agent-busy' },
   };
-  const queue = (working: boolean, onSendNow = vi.fn(() => Promise.resolve())) =>
+  const queue = (onEdit = vi.fn(() => Promise.resolve())) =>
     render(
       <Queue
         rows={[row]}
         paused={null}
         waitingLimit={false}
-        working={working}
-        onSendNow={onSendNow}
+        onEdit={onEdit}
         onRemove={vi.fn()}
         onResume={vi.fn()}
         onRetry={vi.fn()}
       />,
     );
 
-  it('says a waiting row goes when the agent finishes, and offers «Now» into the turn', () => {
-    const onSendNow = vi.fn(() => Promise.resolve());
-    queue(true, onSendNow);
-    expect(screen.getByText('goes when the agent finishes')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Now/ }));
-    expect(onSendNow).toHaveBeenCalledWith('c1');
-  });
-
-  it('has no such note and no «Now» when the agent does not work', () => {
-    queue(false);
+  it('a waiting row has the pencil and the bin and no note and no «Now»', () => {
+    queue();
     expect(screen.queryByText('goes when the agent finishes')).toBeNull();
     expect(screen.queryByRole('button', { name: /Now/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remove from the queue' })).toBeTruthy();
+  });
+
+  it('the pencil asks to take the message back into the field', () => {
+    const onEdit = vi.fn(() => Promise.resolve());
+    queue(onEdit);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(onEdit).toHaveBeenCalledWith('c1');
+  });
+
+  it('a message typed into the turn is on its way, not waiting: no pencil, and it says the agent reads it after the step', () => {
+    render(
+      <Queue
+        rows={[{ ...row, steer: true, handed: true, state: { k: 'in-input' } }]}
+        paused={null}
+        waitingLimit={false}
+        onEdit={vi.fn()}
+        onRemove={vi.fn()}
+        onResume={vi.fn()}
+        onRetry={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('The agent reads it after the current step')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
   });
 });
 

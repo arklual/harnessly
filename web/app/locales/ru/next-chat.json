@@ -120,14 +120,13 @@
   "next.upload.noMachine": "Машина ещё не выбрана — файл не отправлен. Выберите машину и прикрепите снова",
   "next.queue.actionFailed": "не получилось, попробуйте ещё раз",
   "next.queue.attachmentsOnly": "Вложения",
+  "next.queue.edit": "Изменить",
   "next.queue.failGone": "Не удалось отправить · агента нет",
   "next.queue.failLaunch": "Не удалось отправить · агент не запустился",
   "next.queue.failStuck": "Не удалось отправить · застряло в поле агента",
   "next.queue.failed": "Не удалось отправить",
   "next.queue.label": "Очередь сообщений",
   "next.queue.limit": "ждёт лимит",
-  "next.queue.now": "Сразу",
-  "next.queue.nowTip": "Сразу в ход работы — агент прочитает после текущего шага",
   "next.queue.paused": "на паузе",
   "next.queue.remove": "Убрать из очереди",
   "next.queue.resume": "Продолжить отправку",
@@ -255,6 +254,5 @@
   "next.composer.sendNow": "Сразу",
   "next.composer.sendNowTip": "Сразу в ход работы — агент прочитает после текущего шага",
   "next.message.handed": "Агент прочитает после текущего шага",
-  "next.message.steerRead": "Прочитано агентом в ходе работы",
-  "next.queue.afterTurn": "уйдёт, когда агент закончит"
+  "next.message.steerRead": "Прочитано агентом в ходе работы"
 }

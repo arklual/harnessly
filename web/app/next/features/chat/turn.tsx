@@ -8,6 +8,7 @@ import Md from '@/next/features/chat/md';
 import NowBlock from '@/next/features/chat/now';
 import Steps from '@/next/features/chat/steps';
 import SubsBlock from '@/next/features/subagents/subs-block';
+import UserMessage from '@/next/features/chat/user-message';
 import type { FileOp, TurnFailureCode, TurnItem } from '@/next/features/chat/types';
 import Icon from '@/next/ui/icon';
 import { Skeleton, useDelayed } from '@/next/ui/skeleton';
@@ -160,13 +161,16 @@ interface ITurnViewProps {
 const TurnView = ({ item, open, machineName, handlers }: ITurnViewProps) => {
   const { turn, steps } = item;
   const live = turn.status === 'live';
+  // The messages steered into the turn: among its steps while it works; once it is folded they stay in view under it.
+  const steered = steps?.filter((entry) => entry.t === 'user') ?? [];
+  const worked = steps?.filter((entry) => entry.t !== 'user') ?? [];
   const expanded = live || open;
   const seen = useSeen(expanded);
   // A turn whose steps loaded empty has nothing to unfold: no «0 actions» header over a skeleton that never fills.
   const [loadedEmpty, setLoadedEmpty] = useState(false);
   const hasWork = live
     ? (steps?.length ?? 0) > 0
-    : (turn.stepCount - (item.woke ? 1 : 0) > 0 && !loadedEmpty) || (steps?.length ?? 0) > 0;
+    : (turn.stepCount - (item.woke ? 1 : 0) > 0 && !loadedEmpty) || worked.length > 0;
   const toggle = () => handlers.onToggle(turn.id);
   // Steps load whenever the turn is unfolded without them: by a tap, or open from the start (the last turn).
   const { onLoadSteps } = handlers;
@@ -225,6 +229,19 @@ const TurnView = ({ item, open, machineName, handlers }: ITurnViewProps) => {
         {live && (
           <NowBlock now={item.now} startedAt={turn.startedAt} wait={item.wait} machineName={machineName} />
         )}
+        {!live &&
+          steered.map((entry) => (
+            <UserMessage
+              key={entry.id}
+              text={entry.text}
+              attachments={entry.attachments}
+              outgoing={null}
+              steered
+              offline={false}
+              onRetry={handlers.onRetryMessage}
+              onDelete={handlers.onDeleteMessage}
+            />
+          ))}
         {item.answer && <Md md={item.answer.md} />}
         <Files item={item} onOpen={handlers.onOpenFile} />
         <TurnEnd item={item} handlers={handlers} />

@@ -120,14 +120,13 @@
   "next.upload.noMachine": "No machine is chosen yet, so the file was not sent. Choose a machine and attach it again",
   "next.queue.actionFailed": "did not work, try again",
   "next.queue.attachmentsOnly": "Attachments",
+  "next.queue.edit": "Edit",
   "next.queue.failGone": "Not sent · the agent is gone",
   "next.queue.failLaunch": "Not sent · the agent did not start",
   "next.queue.failStuck": "Not sent · it stuck in the agent's input",
   "next.queue.failed": "Not sent",
   "next.queue.label": "Message queue",
   "next.queue.limit": "waits for the limit",
-  "next.queue.now": "Now",
-  "next.queue.nowTip": "Straight into the turn — the agent reads it after its current step",
   "next.queue.paused": "paused",
   "next.queue.remove": "Remove from the queue",
   "next.queue.resume": "Continue sending",
@@ -251,6 +250,5 @@
   "next.composer.sendNow": "Now",
   "next.composer.sendNowTip": "Straight into the turn — the agent reads it after its current step",
   "next.message.handed": "The agent reads it after the current step",
-  "next.message.steerRead": "Read by the agent mid-turn",
-  "next.queue.afterTurn": "goes when the agent finishes"
+  "next.message.steerRead": "Read by the agent mid-turn"
 }
