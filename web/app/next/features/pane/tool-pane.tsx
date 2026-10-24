@@ -4,6 +4,7 @@
 // with «Чат», which takes the person back.
 import { useState, type ReactNode } from 'react';
 import Icon from '@/next/ui/icon';
+import Tooltip from '@/next/ui/tooltip';
 import { t } from '@/next/i18n';
 import '@/next/styles/pane.css';
 
@@ -72,57 +73,58 @@ const ToolPane = ({
           <span>{t('next.pane.chat')}</span>
         </button>
         <div className="hx-strip__nav" role="tablist" aria-label={t('next.pane.tabs')}>
-          <div
-            className="hx-tab"
-            role="tab"
-            tabIndex={0}
-            data-home="true"
-            aria-selected={tab === TOOLS_TAB}
-            aria-label={t('next.pane.tools')}
-            title={t('next.pane.tools')}
-            onClick={() => onPick(TOOLS_TAB)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && event.target === event.currentTarget) onPick(TOOLS_TAB);
-            }}
-          >
-            <Icon name="layout-grid" size="sm" className="hx-tab__ic" />
-          </div>
+          <Tooltip label={t('next.pane.tools')}>
+            <div
+              className="hx-tab"
+              role="tab"
+              tabIndex={0}
+              data-home="true"
+              aria-selected={tab === TOOLS_TAB}
+              aria-label={t('next.pane.tools')}
+              onClick={() => onPick(TOOLS_TAB)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && event.target === event.currentTarget) onPick(TOOLS_TAB);
+              }}
+            >
+              <Icon name="layout-grid" size="sm" className="hx-tab__ic" />
+            </div>
+          </Tooltip>
           <div className="hx-strip__tabs" role="presentation">
             {tabs.map((x) => (
-              <div
-                key={x.id}
-                className="hx-tab"
-                role="tab"
-                tabIndex={0}
-                aria-selected={x.id === tab}
-                data-state={closing === x.id ? 'closing' : 'open'}
-                data-unread={x.unread || undefined}
-                data-dirty={x.dirty || undefined}
-                title={x.name}
-                onClick={(event) => {
-                  if ((event.target as Element).closest('.hx-tab__x')) return;
-                  onPick(x.id);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && event.target === event.currentTarget) onPick(x.id);
-                }}
-              >
-                <Icon name={x.icon} size="sm" className="hx-tab__ic" />
-                <span className="hx-tab__name">{x.name}</span>
-                {!x.pinned && (
-                  <button
-                    type="button"
-                    className="hx-tab__x"
-                    aria-label={t('next.pane.closeTab')}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      closeTab(x.id);
-                    }}
-                  >
-                    <Icon name="x" size="sm" />
-                  </button>
-                )}
-              </div>
+              <Tooltip key={x.id} label={x.name}>
+                <div
+                  className="hx-tab"
+                  role="tab"
+                  tabIndex={0}
+                  aria-selected={x.id === tab}
+                  data-state={closing === x.id ? 'closing' : 'open'}
+                  data-unread={x.unread || undefined}
+                  data-dirty={x.dirty || undefined}
+                  onClick={(event) => {
+                    if ((event.target as Element).closest('.hx-tab__x')) return;
+                    onPick(x.id);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && event.target === event.currentTarget) onPick(x.id);
+                  }}
+                >
+                  <Icon name={x.icon} size="sm" className="hx-tab__ic" />
+                  <span className="hx-tab__name">{x.name}</span>
+                  {!x.pinned && (
+                    <button
+                      type="button"
+                      className="hx-tab__x"
+                      aria-label={t('next.pane.closeTab')}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        closeTab(x.id);
+                      }}
+                    >
+                      <Icon name="x" size="sm" />
+                    </button>
+                  )}
+                </div>
+              </Tooltip>
             ))}
           </div>
         </div>

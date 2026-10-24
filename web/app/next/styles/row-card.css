@@ -25,6 +25,10 @@
 .hx-rowcard[data-state='closing'] .hx-rowcard__box {
   animation: hx-rowcard-out 180ms cubic-bezier(0.4, 0, 1, 1) both;
 }
+/* The pointer can reach the card (it stays while it travels there, see row-card.tsx); not while it leaves. */
+.hx-rowcard[data-state='open'] .hx-rowcard__box {
+  pointer-events: auto;
+}
 .hx-rowcard__title {
   display: -webkit-box;
   overflow: hidden;

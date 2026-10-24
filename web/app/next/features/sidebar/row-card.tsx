@@ -2,7 +2,10 @@
 // of its turn) and how long ago, for a chat that works, waits for the person or finished what they have not read; for
 // a quiet row whose title is cut, the title. One card for the whole list: it follows the pointer from row to row,
 // stands to the right of the sidebar so it never covers the row, and goes on scroll, click or when the pointer leaves.
-import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+// On the shared hover intent (ui/hover-intent.ts), the mega-menu way: a pointer on its way to the card crosses other
+// rows without the card jumping to them, and the card stays while the pointer reaches it; resting on a row (or turning
+// away from the card) moves the card to that row.
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { chatStatusOf, STATUS_LOOK } from '@/next/features/sidebar/status';
 import { CHAT_STATUS } from '@/next/features/sidebar/types';
@@ -12,11 +15,17 @@ import type { ConvId } from '@/next/protocol/v2';
 import { useConversation } from '@/next/stores/conversations';
 import Icon from '@/next/ui/icon';
 import { usePortalContainer } from '@/next/ui/portal';
+import {
+  createHoverIntent,
+  HOVER_PART,
+  HOVER_STATE,
+  rectOf,
+  type IHoverIntent,
+} from '@/next/ui/hover-intent';
 import { usePresence } from '@/next/ui/presence';
 import '@/next/styles/row-card.css';
 
 const OPEN_DELAY_MS = 380;
-const CLOSE_DELAY_MS = 120;
 const EXIT_MS = 180;
 const GAP = 10;
 const EDGE = 8;
@@ -48,9 +57,12 @@ const eligible = (row: HTMLElement): boolean => {
 
 interface ICardProps {
   target: ITarget | null;
+  boxRef: (el: HTMLDivElement | null) => void;
+  onEnter: () => void;
+  onLeave: (event: MouseEvent<HTMLDivElement>) => void;
 }
 
-const RowCard = ({ target }: ICardProps) => {
+const RowCard = ({ target, boxRef, onEnter, onLeave }: ICardProps) => {
   const container = usePortalContainer();
   const { value, state } = usePresence(target, EXIT_MS);
   const record = useConversation(value?.id ?? null);
@@ -86,7 +98,7 @@ const RowCard = ({ target }: ICardProps) => {
 
   return createPortal(
     <div ref={ref} className="hx-rowcard" data-state={state} role="tooltip">
-      <div className="hx-rowcard__box">
+      <div ref={boxRef} className="hx-rowcard__box" onMouseEnter={onEnter} onMouseLeave={onLeave}>
         <div className="hx-rowcard__title">{title}</div>
         {look && (
           <div className="hx-rowcard__meta" data-status={status}>
@@ -102,60 +114,110 @@ const RowCard = ({ target }: ICardProps) => {
   );
 };
 
-/** Handlers for the sidebar's element and the card to draw once; hovering a row renders only on the card's change. */
-const useRowCard = () => {
-  const [target, setTarget] = useState<ITarget | null>(null);
-  const open = useRef<HTMLElement | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
-  const stop = () => clearTimeout(timer.current);
-  const close = () => {
-    stop();
-    open.current = null;
-    setTarget(null);
-  };
-  const closeSoon = () => {
-    stop();
-    timer.current = setTimeout(close, CLOSE_DELAY_MS);
-  };
+/** The card's pointer logic over the list, made once: which row it speaks of, which row is under the pointer. */
+const createRowIntent = (setTarget: (target: ITarget | null) => void) => {
+  /** The row the card speaks of, and the eligible row under the pointer (the next one, if the card moves). */
+  let shown: HTMLElement | null = null;
+  let under: HTMLElement | null = null;
+  let box: HTMLDivElement | null = null;
 
   const show = (row: HTMLElement) => {
     const side = row.closest('aside')?.getBoundingClientRect();
-    const box = row.getBoundingClientRect();
-    open.current = row;
+    const rect = row.getBoundingClientRect();
+    shown = row;
     setTarget({
       id: row.dataset.chat as ConvId,
-      top: box.top - 8,
-      left: (side?.right ?? box.right) + GAP,
+      top: rect.top - 8,
+      left: (side?.right ?? rect.right) + GAP,
       now: Date.now(),
     });
   };
 
+  const intent: IHoverIntent = createHoverIntent({
+    openDelay: OPEN_DELAY_MS,
+    rects: () => ({ trigger: shown ? rectOf(shown) : null, floating: box ? rectOf(box) : null }),
+    onChange: (open) => {
+      if (open && under) {
+        show(under);
+        return;
+      }
+      if (open) return;
+      // The pointer turned away from the card, or rested, over another row: the card moves there.
+      if (under && under !== shown && under.isConnected) {
+        intent.show();
+        intent.enter(HOVER_PART.trigger);
+        return;
+      }
+      shown = null;
+      setTarget(null);
+    },
+  });
+
+  const close = () => {
+    under = null;
+    intent.close();
+  };
+
   const onMouseOver = (event: MouseEvent<HTMLElement>) => {
     if (!window.matchMedia(HOVERABLE).matches) return;
-    const row = rowOf(event.target);
-    if (!row || !eligible(row)) {
-      if (open.current) closeSoon();
-      else stop();
+    const point = { x: event.clientX, y: event.clientY };
+    const found = rowOf(event.target);
+    const row = found && eligible(found) ? found : null;
+    const was = under;
+    if (row === was) return;
+    under = row;
+    // Off the row the card speaks of: on the way to the card it stays put, otherwise it goes or moves.
+    if (was && was === shown) intent.leave(HOVER_PART.trigger, point);
+    if (!row) {
+      if (intent.state === HOVER_STATE.opening) intent.leave(HOVER_PART.trigger, point);
       return;
     }
-    if (row === open.current) {
-      stop();
-      return;
-    }
-    stop();
-    if (open.current) show(row);
-    else timer.current = setTimeout(() => show(row), OPEN_DELAY_MS);
+    // Still heading for the card across this row: wait; the move that turns away (or a rest) moves the card.
+    if (row !== shown && intent.state === HOVER_STATE.leaving) return;
+    if (row !== shown && intent.open) show(row);
+    intent.enter(HOVER_PART.trigger);
+  };
+
+  const onMouseLeave = (event: MouseEvent<HTMLElement>) => {
+    const was = under;
+    under = null;
+    if (was && was === shown) intent.leave(HOVER_PART.trigger, { x: event.clientX, y: event.clientY });
+    else if (intent.state !== HOVER_STATE.leaving) intent.close();
   };
 
   return {
-    handlers: {
-      onMouseOver,
-      onMouseLeave: close,
-      onMouseDown: close,
-      onScrollCapture: close,
+    intent,
+    handlers: { onMouseOver, onMouseLeave, onMouseDown: close, onScrollCapture: close },
+    boxRef: (el: HTMLDivElement | null) => {
+      box = el;
     },
-    card: <RowCard target={target} />,
+    onCardEnter: () => intent.enter(HOVER_PART.floating),
+    onCardLeave: (event: MouseEvent<HTMLDivElement>) =>
+      intent.leave(HOVER_PART.floating, { x: event.clientX, y: event.clientY }),
+    /** While the card is out, the pointer's way decides (it may leave the sidebar for the card). */
+    listen: () => {
+      const onMove = (event: PointerEvent) => {
+        if (event.pointerType === 'mouse') intent.move({ x: event.clientX, y: event.clientY });
+      };
+      window.addEventListener('pointermove', onMove, { passive: true });
+      return () => window.removeEventListener('pointermove', onMove);
+    },
+  };
+};
+
+/** Handlers for the sidebar's element and the card to draw once; hovering a row renders only on the card's change. */
+const useRowCard = () => {
+  const [target, setTarget] = useState<ITarget | null>(null);
+  const [rows] = useState(() => createRowIntent(setTarget));
+  const open = target !== null;
+  useEffect(() => (open ? rows.listen() : undefined), [open, rows]);
+  useEffect(() => () => rows.intent.destroy(), [rows]);
+
+  return {
+    handlers: rows.handlers,
+    card: (
+      <RowCard target={target} boxRef={rows.boxRef} onEnter={rows.onCardEnter} onLeave={rows.onCardLeave} />
+    ),
   };
 };
 

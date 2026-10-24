@@ -1189,10 +1189,12 @@
   place-items: center;
   border-radius: 50%;
   cursor: default;
+  outline: none;
   transition: background 220ms var(--hx-ease-out);
 }
-.hx-ctx:hover .hx-ctx__chip,
-.hx-ctx:focus-visible .hx-ctx__chip {
+.hx-ctx__chip:hover,
+.hx-ctx__chip:focus-visible,
+.hx-ctx[data-open='true'] .hx-ctx__chip {
   background: var(--hx-bg-hover);
 }
 .hx-ctx__ring {
@@ -1211,7 +1213,7 @@
 .hx-ctx[data-tone='warn'] .hx-ctx__ring {
   --c: var(--hx-warning);
 }
-/* Карточка: как у машины — открывается при наведении, мягко, с небольшой задержкой */
+/* Карточка: как у машины — открывается при наведении (задержку и путь курсора ведёт ui/use-hover-intent.ts) */
 .hx-ctx__pop {
   position: absolute;
   right: -8px;
@@ -1244,17 +1246,16 @@
   bottom: -12px;
   height: 12px;
 }
-.hx-ctx:hover .hx-ctx__pop,
-.hx-ctx:focus-within .hx-ctx__pop {
+.hx-ctx[data-open='true'] .hx-ctx__pop {
   opacity: 1;
   visibility: visible;
   transform: none;
   filter: none;
   transition:
-    opacity 240ms var(--hx-ease-out) 200ms,
-    transform 420ms var(--hx-ease-out) 200ms,
-    filter 420ms var(--hx-ease-out) 200ms,
-    visibility 0s linear 200ms;
+    opacity 240ms var(--hx-ease-out),
+    transform 420ms var(--hx-ease-out),
+    filter 420ms var(--hx-ease-out),
+    visibility 0s linear;
 }
 .hx-ctx__head {
   display: flex;
@@ -1336,8 +1337,7 @@
 .hx-ctx__bar > i:last-of-type {
   border-radius: 0 4px 4px 0;
 }
-.hx-ctx:hover .hx-ctx__bar > i,
-.hx-ctx:focus-within .hx-ctx__bar > i {
+.hx-ctx[data-open='true'] .hx-ctx__bar > i {
   transform: none;
   transition-delay: 260ms;
 }
@@ -1383,8 +1383,7 @@
     opacity 160ms var(--hx-ease-out),
     transform 260ms var(--hx-ease-out);
 }
-.hx-ctx:hover .hx-ctx__row,
-.hx-ctx:focus-within .hx-ctx__row {
+.hx-ctx[data-open='true'] .hx-ctx__row {
   opacity: 1;
   transform: none;
   transition-delay: calc(240ms + var(--j) * 40ms);
