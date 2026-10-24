@@ -230,9 +230,7 @@ export const useLegacyPane = (conv: Conversation | null, options: ILegacyPaneOpt
       forward(`${PREFIX}${activeId}`);
   }, [key, all, activeId]);
 
-  const shown = tab
-    ? all.filter((x) => x.kind !== 'tools' && !GONE.has(x.kind) && !HANDED.has(x.kind))
-    : [];
+  const shown = tab ? all.filter((x) => x.kind !== 'tools' && !GONE.has(x.kind) && !HANDED.has(x.kind)) : [];
   const find = (id: string) => shown.find((x) => idOf(x) === id);
   return {
     on: tab !== null,
