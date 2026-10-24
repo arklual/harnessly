@@ -88,6 +88,23 @@
   padding: 0 var(--hx-space-3);
   font-size: var(--hx-text-sm);
 }
+.hx-btn[data-size='lg'] {
+  --h: var(--hx-control-lg);
+  padding: 0 var(--hx-space-5);
+}
+.hx-btn[data-block] {
+  width: 100%;
+}
+.hx-btn[data-shape='icon'] {
+  width: var(--h);
+  padding: 0;
+}
+.hx-btn .hx-icon {
+  transition: transform var(--hx-dur-sm) var(--hx-ease-spring);
+}
+.hx-btn:hover .hx-icon[data-wiggle] {
+  transform: rotate(-12deg) scale(1.1);
+}
 .hx-btn:disabled {
   opacity: 0.45;
   cursor: default;

@@ -472,5 +472,8 @@
     "few": "{n} агента в работе",
     "many": "{n} агентов в работе",
     "other": "{n} агента в работе"
-  }
+  },
+  "next.pane.linksGroup": "Сервисы",
+  "next.pane.designly": "Designly",
+  "next.pane.designlyHint": "Макеты и правки по ним"
 }

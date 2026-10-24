@@ -448,5 +448,8 @@
   "next.shellData.busyAgents": {
     "one": "{n} agent at work",
     "other": "{n} agents at work"
-  }
+  },
+  "next.pane.linksGroup": "Services",
+  "next.pane.designly": "Designly",
+  "next.pane.designlyHint": "Designs and edits to them"
 }

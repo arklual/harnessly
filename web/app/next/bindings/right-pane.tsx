@@ -26,6 +26,31 @@ import { toast } from '@/next/ui/toast';
 import { t } from '@/next/i18n';
 import { isLegacyTab, useLegacyPane, type ILegacyPane, type TLegacyHandoff } from '@/next/legacy/pane';
 import { parseAddress } from '@/next/features/pane/address';
+import { goTo, ROUTE } from '@/next/routes/routes';
+
+/** The launcher's tools in the design's order; one not named keeps its place after them. */
+const TOOL_ORDER = [
+  'side',
+  'plan',
+  'L:changes',
+  'L:subagents',
+  'files',
+  'L:gallery',
+  'L:artifacts',
+  'L:peers',
+  'L:economics',
+  'terminal',
+  'shell',
+  'browser',
+  'L:disk',
+  'L:gitlab',
+  'designly',
+  'L:vault',
+] as const;
+const rankOf = (id: string): number => {
+  const at = (TOOL_ORDER as readonly string[]).indexOf(id);
+  return at < 0 ? TOOL_ORDER.length : at;
+};
 
 /** Browser tabs take these slots: ports one, sites another (the runtime keeps 1–6 for ports, 7–8 for sites). */
 const PORT_SLOT = 3;
@@ -270,6 +295,7 @@ const PaneBody = (props: IPaneBodyProps) => {
   const groups: IToolGroup[] = [
     { id: 'chat', label: t('next.pane.chatGroup') },
     { id: 'vm', label: t('next.pane.machineGroup', { name: machineName }) },
+    { id: 'links', label: t('next.pane.linksGroup') },
   ];
   const tools: ITool[] = [
     // The side chat forks the conversation's Claude session: Codex has none to fork.
@@ -323,8 +349,17 @@ const PaneBody = (props: IPaneBodyProps) => {
       name: t('next.pane.browser'),
       hint: t('next.pane.browserHint'),
     },
-    ...legacy.tools.map((x) => ({ ...x, group: 'chat', hint: '' })),
+    ...legacy.tools.map((x) => ({ ...x, hint: '' })),
+    {
+      id: 'designly',
+      group: 'links',
+      icon: 'palette',
+      name: t('next.pane.designly'),
+      hint: t('next.pane.designlyHint'),
+    },
   ];
+  // The design's order inside a group: what the chat did first, then what it made, then what it cost.
+  tools.sort((a, b) => rankOf(a.id) - rankOf(b.id));
 
   /** The launcher becomes what was picked in it, as a browser's new tab does. */
   const replace = (from: string, next: TTab) => {
@@ -342,6 +377,10 @@ const PaneBody = (props: IPaneBodyProps) => {
     }
     if (id === 'terminal') {
       props.revealAgentTerminal?.();
+      return;
+    }
+    if (id === 'designly') {
+      goTo({ kind: ROUTE.designly });
       return;
     }
     if (id === 'side' && !props.sideDocked) {

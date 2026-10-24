@@ -788,12 +788,11 @@
     display: none;
   }
 }
+/* A narrow strip keeps every tab's name, each one capped: a tab that only showed its name on hover moved its
+   neighbours under the pointer. */
 @container (max-width: 900px) {
   .hx-tab:not([aria-selected='true']) {
-    flex-basis: 40px;
-  }
-  .hx-tab:not([aria-selected='true']):not(:hover) .hx-tab__name {
-    display: none;
+    max-width: 128px;
   }
 }
 @media (max-width: 700px) {
