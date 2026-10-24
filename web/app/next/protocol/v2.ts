@@ -25,6 +25,7 @@ export const FEATURES = [
   'terminal',
   'machine',
   'apps',
+  'settings',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 export const REACHES = ['online', 'unreachable', 'unknown'] as const;
@@ -526,6 +527,89 @@ export interface AppsFeed {
   at: number;
   staleDays: number;
   apps: AppFeed[];
+}
+/** The options of the agent CLIs' settings files (Claude Code's settings.json, Codex's config.toml), in the schema's
+ *  order: `model`, `effort` and `baseUrl` are both CLIs', the rest belong to one. */
+export const AGENT_OPTION_KEYS = [
+  'model',
+  'effort',
+  'baseUrl',
+  'fallbackModel',
+  'thinking',
+  'outputStyle',
+  'permissionMode',
+  'sandbox',
+  'projectMcp',
+  'compactWindow',
+  'memory',
+  'keepDays',
+  'hooks',
+  'coauthor',
+  'updates',
+  'summary',
+  'fast',
+  'sandboxMode',
+  'network',
+  'approval',
+  'search',
+  'history',
+] as const;
+export type AgentOptionKey = (typeof AGENT_OPTION_KEYS)[number];
+/** An option's value: a name, a switch, a whole number, or null while the file does not set it. */
+export type AgentOptionValue = string | boolean | number | null;
+export interface AgentOption {
+  key: AgentOptionKey;
+  value: AgentOptionValue;
+}
+/** Claude Code's permission rules: `Bash(npm run *)`, `mcp__gitlab`. */
+export interface AgentRules {
+  allow: string[];
+  ask: string[];
+  deny: string[];
+}
+/** A variable of Claude Code's `env`; a secret's value is bullets and its last four characters. */
+export interface AgentEnvVar {
+  key: string;
+  value: string;
+  secret: boolean;
+}
+export const AGENT_MCP_KINDS = ['stdio', 'http'] as const;
+export type AgentMcpKind = (typeof AGENT_MCP_KINDS)[number];
+/** An MCP server the machine has set up for the CLI; `target` is the program's name or the address's host. */
+export interface AgentMcp {
+  name: string;
+  kind: AgentMcpKind;
+  target: string;
+  enabled: boolean;
+}
+export const AGENT_ACCOUNT_METHODS = ['subscription', 'key'] as const;
+export type AgentAccountMethod = (typeof AGENT_ACCOUNT_METHODS)[number];
+/** How the CLI is signed in on this machine; never a token or a key. */
+export interface AgentAccount {
+  signedIn: boolean;
+  method: AgentAccountMethod | null;
+  plan: string | null;
+  who: string | null;
+}
+/** GET and PATCH /api/v2/agent-settings/{provider}: every option the CLI takes (null while unset), Claude Code's rules
+ *  (null for Codex) and environment (empty for Codex), the MCP servers and the sign-in. `rev` is the file's hash. */
+export interface AgentSettings {
+  provider: Provider;
+  path: string;
+  rev: string;
+  account: AgentAccount;
+  options: AgentOption[];
+  rules: AgentRules | null;
+  env: AgentEnvVar[];
+  mcp: AgentMcp[];
+}
+/** What a write changes; what it does not name stays as it is. A null option value unsets the option. */
+export interface AgentSettingsPatch {
+  options?: AgentOption[];
+  rules?: AgentRules;
+  envSet?: { key: string; value: string }[];
+  envUnset?: string[];
+  mcp?: { name: string; enabled: boolean };
 }
 /** The Legacy tab a conversation runs in (GET /api/v2/conversations/{id}/legacy): what the pane's tools of the
  *  current interface read — its timeline, diff, merge requests, subagents, spend. */
@@ -1345,6 +1429,33 @@ const appsFeed: Decoder<AppsFeed> = object({
   apps: array(appFeed),
 });
 const openTarget: Decoder<OpenTarget> = object({ tab: oneOf(OPEN_TABS), target: id });
+const optionValue: Decoder<AgentOptionValue> = (v, p) =>
+  v === null || typeof v === 'string' || typeof v === 'boolean' ? v : int(v, p);
+const ENV_NAME = /^[A-Z_][A-Z0-9_]{0,63}$/;
+const envName: Decoder<string> = (v, p) => (ENV_NAME.test(str(v, p)) ? (v as string) : fail(p, 'not a variable name'));
+const MCP_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
+const agentSettings: Decoder<AgentSettings> = object({
+  provider: oneOf(PROVIDERS),
+  path: id,
+  rev: id,
+  account: object({
+    signedIn: bool,
+    method: nullable(oneOf(AGENT_ACCOUNT_METHODS)),
+    plan: nullable(id),
+    who: nullable(id),
+  }),
+  options: array(object({ key: oneOf(AGENT_OPTION_KEYS), value: optionValue })),
+  rules: nullable(object({ allow: array(id), ask: array(id), deny: array(id) })),
+  env: array(object({ key: envName, value: str, secret: bool })),
+  mcp: array(
+    object({
+      name: (v, p) => (MCP_NAME.test(str(v, p)) ? (v as string) : fail(p, 'not a server name')),
+      kind: oneOf(AGENT_MCP_KINDS),
+      target: id,
+      enabled: bool,
+    }),
+  ),
+});
 const legacyTab: Decoder<LegacyTab> = object({
   tabId: id,
   workspaceId: str,
@@ -1776,4 +1887,5 @@ export const parsePage = {
   machineStats: (v: unknown): MachineStats => machineStats(v, '$'),
   machineStop: (v: unknown): MachineStopped => machineStopped(v, '$'),
   apps: (v: unknown): AppsFeed => appsFeed(v, '$'),
+  agentSettings: (v: unknown): AgentSettings => agentSettings(v, '$'),
 };
