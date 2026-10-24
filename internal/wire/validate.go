@@ -255,6 +255,21 @@ func (c Conversation) Validate() error {
 	if c.Goal != nil {
 		errs = append(errs, need("goal.text", c.Goal.Text), in("goal.status", c.Goal.Status, GoalStatuses))
 	}
+	if p := c.PendingModel; p != nil {
+		errs = append(errs, need("pendingModel.id", p.ID))
+		if p.Effort != nil {
+			errs = append(errs, in("pendingModel.effort", *p.Effort, Efforts))
+		}
+	}
+	if len(c.ModelLog) > ModelLogMax {
+		errs = append(errs, errors.New("modelLog: too many"))
+	}
+	for _, sw := range c.ModelLog {
+		errs = append(errs, under("modelLog.to", sw.To.Validate()))
+		if sw.From != nil {
+			errs = append(errs, under("modelLog.from", sw.From.Validate()))
+		}
+	}
 	return errors.Join(errs...)
 }
 

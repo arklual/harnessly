@@ -78,6 +78,12 @@ type conv struct {
 	interruptAt  time.Time
 
 	typing bool
+	// switching: a /model or /effort is being typed into the agent's box (off the actor); nothing else types meanwhile.
+	// pendingTries counts the times the box was not ready for the waiting model change, pendingAt is when it is tried
+	// again.
+	switching    bool
+	pendingTries int
+	pendingAt    time.Time
 	// handable: the agent's running tool is one Claude can hand to the background, as the actor saw it last; the
 	// typist reads it off the actor right before a chord.
 	handable atomic.Bool
@@ -770,7 +776,11 @@ func (c *conv) updateNow(now time.Time) {
 // pump gives the head of the queue its chance: a fresh look at the box (off the actor), then the try, typed off the
 // actor too.
 func (c *conv) pump(now time.Time) {
-	if c.typing || c.busyGate || c.deletedAt != 0 {
+	if c.typing || c.switching || c.busyGate || c.deletedAt != 0 {
+		return
+	}
+	// A model change asked while the agent was away or at work goes in before the next message.
+	if c.applyPending(now) {
 		return
 	}
 	var pane typist.Pane
@@ -807,7 +817,7 @@ func (c *conv) handOverTool() bool {
 }
 
 func (c *conv) pumpWith(pane typist.Pane, look *typist.Screen, now time.Time) {
-	if c.typing || c.busyGate || c.deletedAt != 0 {
+	if c.typing || c.switching || c.busyGate || c.deletedAt != 0 {
 		return
 	}
 	a := outbox.Agent{State: c.rec.State, Foreground: c.probe.Foreground, HandOver: c.probe.HandOver || c.handOverTool(),
@@ -878,6 +888,7 @@ func (c *conv) tick(now time.Time) {
 	if w := c.box.Wake(); !w.IsZero() && !now.Before(w) {
 		c.pump(now)
 	}
+	c.applyPending(now)
 	c.watchBackground(now)
 	c.watchMeta(now)
 	c.flush(now, false)
@@ -893,6 +904,9 @@ func (c *conv) wake(now time.Time) time.Time {
 	}
 	consider(c.box.Wake())
 	consider(c.throttle.Wake())
+	if c.rec.PendingModel != nil {
+		consider(c.pendingAt)
+	}
 	if w := c.rec.State.Wait; w != nil {
 		consider(time.UnixMilli(w.DeadlineAt))
 	}
