@@ -23,6 +23,7 @@ export const FEATURES = [
   'vault',
   'push',
   'terminal',
+  'machine',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 export const REACHES = ['online', 'unreachable', 'unknown'] as const;
@@ -392,6 +393,89 @@ export interface Task {
 export interface ConvContext {
   usedTokens: number;
   limitTokens: number;
+}
+/** The parts of the disk layout, in the order they are drawn; `other` is the used part none of the named folders
+ *  accounts for. */
+export const DISK_PART_IDS = ['workspace', 'caches', 'agents', 'other', 'free'] as const;
+export type DiskPartId = (typeof DISK_PART_IDS)[number];
+export interface MachineDiskPart {
+  id: DiskPartId;
+  bytes: number;
+}
+/** The filesystem of the runtime user's home and what its used part is made of. The folders are measured in the
+ *  background: `measuredAt` is null until the first walk ends (all that is used is then `other`), `partial` says the
+ *  last walk ran out of time, so the named parts are lower bounds. */
+export interface MachineDisk {
+  path: string;
+  total: number;
+  free: number;
+  parts: MachineDiskPart[];
+  measuredAt: number | null;
+  partial: boolean;
+}
+/** The machine at one moment of the last hour: the busy share of the processor and the share of memory in use (0…1),
+ *  bytes per second over the network. */
+export interface MachineSample {
+  at: number;
+  cpu: number;
+  mem: number;
+  rx: number;
+  tx: number;
+}
+export const MACHINE_PROC_KINDS = ['service', 'agent', 'dev', 'other'] as const;
+export type MachineProcKind = (typeof MACHINE_PROC_KINDS)[number];
+/** A heavy process of the runtime's user. `pid` with `startTime` names it for its whole life; `cpu` is the share of
+ *  one core like top (it passes 100 for a busy multi-threaded process); `guard`: shown, never stopped. */
+export interface MachineProc {
+  pid: number;
+  startTime: string;
+  name: string;
+  command: string;
+  cpu: number;
+  rss: number;
+  kind: MachineProcKind;
+  port: number | null;
+  stuck: boolean;
+  guard: boolean;
+}
+/** GET /api/v2/machine/stats: the machine now (shares 0…1, bytes, bytes per second), its last hour thinned to a point
+ *  every two minutes (oldest first, the last is now), the disk and the heaviest processes. */
+export interface MachineStats {
+  at: number;
+  cpu: number;
+  cores: number[];
+  mem: { used: number; total: number };
+  net: { rx: number; tx: number };
+  disk: MachineDisk;
+  history: MachineSample[];
+  procs: MachineProc[];
+}
+/** POST /api/v2/machine/processes/stop: the process the page was shown. */
+export interface MachineStop {
+  pid: number;
+  startTime: string;
+}
+export interface MachineStopped {
+  stopped: true;
+  signal: 'SIGTERM' | 'SIGKILL';
+}
+export const MACHINE_STOP_REASONS = [
+  'gone',
+  'changed',
+  'foreign',
+  'protected',
+  'not-stoppable',
+  'not-listed',
+  'busy',
+  'failed',
+] as const;
+export type MachineStopReason = (typeof MACHINE_STOP_REASONS)[number];
+/** What a stop answers when it refuses: the protocol's code, why, and the runtime's own words (English). */
+export interface MachineRefusal {
+  r: 'refused';
+  code: RefuseCode;
+  reason: MachineStopReason;
+  message: string;
 }
 /** The Legacy tab a conversation runs in (GET /api/v2/conversations/{id}/legacy): what the pane's tools of the
  *  current interface read — its timeline, diff, merge requests, subagents, spend. */
@@ -1126,6 +1210,49 @@ const designlyPin: Decoder<DesignlyPin> = object({ id, pinned: bool });
 const taskStatus = oneOf(TASK_STATUSES);
 const task: Decoder<Task> = object({ id, subject: str, status: taskStatus });
 const convContext: Decoder<ConvContext> = object({ usedTokens: int, limitTokens: int });
+const share: Decoder<number> = (v, p) => (num(v, p) <= 1 ? (v as number) : fail(p, 'above 1'));
+const diskPartId = oneOf(DISK_PART_IDS);
+const machineDiskPart: Decoder<MachineDiskPart> = object({ id: diskPartId, bytes: int });
+const machineDisk: Decoder<MachineDisk> = object({
+  path: id,
+  total: int,
+  free: int,
+  parts: array(machineDiskPart),
+  measuredAt: nullable(ms),
+  partial: bool,
+});
+const machineSample: Decoder<MachineSample> = object({ at: ms, cpu: share, mem: share, rx: num, tx: num });
+const START_TIME = /^(0|[1-9][0-9]*)$/;
+const startTime: Decoder<string> = (v, p) =>
+  START_TIME.test(str(v, p)) ? (v as string) : fail(p, 'not a start time');
+const port: Decoder<number> = (v, p) =>
+  int(v, p) >= 1 && (v as number) <= 65535 ? (v as number) : fail(p, 'not a port');
+const machineProc: Decoder<MachineProc> = object({
+  pid: (v, p) => (int(v, p) >= 2 ? (v as number) : fail(p, 'below 2')),
+  startTime,
+  name: id,
+  command: str,
+  cpu: num,
+  rss: int,
+  kind: oneOf(MACHINE_PROC_KINDS),
+  port: nullable(port),
+  stuck: bool,
+  guard: bool,
+});
+const machineStats: Decoder<MachineStats> = object({
+  at: ms,
+  cpu: share,
+  cores: array(share),
+  mem: object({ used: int, total: int }),
+  net: object({ rx: num, tx: num }),
+  disk: machineDisk,
+  history: array(machineSample),
+  procs: array(machineProc),
+});
+const machineStopped: Decoder<MachineStopped> = object({
+  stopped: constant(true),
+  signal: oneOf(['SIGTERM', 'SIGKILL'] as const),
+});
 const legacyTab: Decoder<LegacyTab> = object({
   tabId: id,
   workspaceId: str,
@@ -1514,6 +1641,16 @@ export function parseDesignlyRefusal(v: unknown): DesignlyRefusal {
   );
 }
 
+/** Reads the refusal of a stop of the Machine tool. */
+export function parseMachineRefusal(v: unknown): MachineRefusal {
+  return object({
+    r: constant('refused'),
+    code: oneOf(REFUSE_CODES),
+    reason: oneOf(MACHINE_STOP_REASONS),
+    message: id,
+  })(v, '$');
+}
+
 /** Reads the refusal of a files page. */
 export function parseFileRefusal(v: unknown): FileRefusal {
   return object({ r: constant('refused'), code: oneOf(REFUSE_CODES), message: id })(v, '$');
@@ -1543,4 +1680,6 @@ export const parsePage = {
   tasks: (v: unknown): Task[] => array(task)(v, '$'),
   legacy: (v: unknown): LegacyTab => legacyTab(v, '$'),
   context: (v: unknown): ConvContext => convContext(v, '$'),
+  machineStats: (v: unknown): MachineStats => machineStats(v, '$'),
+  machineStop: (v: unknown): MachineStopped => machineStopped(v, '$'),
 };

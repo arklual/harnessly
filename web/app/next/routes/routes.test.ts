@@ -16,6 +16,13 @@ describe('routes', () => {
     });
   });
 
+  it('reads the screens of «More» and writes them back the same', () => {
+    expect(parseRoute('/stats')).toEqual({ kind: ROUTE.stats });
+    expect(parseRoute('/efficiency/')).toEqual({ kind: ROUTE.efficiency });
+    expect(routePath({ kind: ROUTE.stats })).toBe('/stats');
+    expect(routePath({ kind: ROUTE.efficiency })).toBe('/efficiency');
+  });
+
   it('anything else is the greeting', () => {
     expect(parseRoute('/')).toEqual(HOME);
     expect(parseRoute('/c/')).toEqual(HOME);

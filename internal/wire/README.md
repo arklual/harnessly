@@ -260,3 +260,38 @@ Where the spec was silent or two readings were possible, the simpler one:
     Claude, the line's text for Codex. A TaskUpdate that names a task made before the transcript the runtime has read
     (older than its last 2000 entries) is not in the list, and one without a status sets `pending`. The fake gives the
     first conversation a plan of four tasks, the others none.
+46. **Machine tool.** The feature `machine` is announced by a runtime that serves the Machine tool of the page's right pane
+    (the live runtime and the fake). The page asks again every 2 s while the tab is on screen; nothing is pushed.
+    - `GET /api/v2/machine/stats` answers `{at, cpu, cores, mem, net, disk, history, procs}`. `cpu` and `cores[]` are the busy
+      share (0…1) of the processor and of each core since the reading before (`/proc/stat`, iowait counts as idle); `mem` is
+      `{used, total}` in bytes (what a new program cannot have: total − MemAvailable); `net` is `{rx, tx}` bytes per second
+      over the machine's own links (loopback, bridges and container pairs are left out, they carry the same bytes twice).
+    - `history` is the last hour, one `{at, cpu, mem, rx, tx}` per two minutes (at most 30, oldest first), the last being the
+      newest reading, so the chart ends where the figures beside it are. The runtime reads `/proc` every 5 s into a ring of
+      an hour in memory; a restart starts it empty, and a stretch the runtime was not running has no point.
+    - `disk` is the filesystem of the runtime user's home: `{path, total, free, parts, measuredAt, partial}`. The filesystem
+      says how much is used, not whose it is, so the runtime adds up the folders it knows by name in the background (every
+      10 minutes, at low priority, within 45 s): `workspace` (the workspace folder; when that is the home folder, its hidden
+      entries are left out), `caches` (the tools' caches: `.cache`, `.npm`, `.pnpm-store`, `.gradle`, `.m2`, `.cargo`, `.bun`,
+      `go/pkg`), `agents` (`.claude`, `.codex` and the runtime's own data folder); `other` is the used part none of them
+      accounts for (Docker images, system files, everything else) and `free` is what is available. Sizes are blocks on disk,
+      on the same filesystem, links not followed, a file with several names once. `measuredAt` is null until the first walk
+      ends (all that is used is then `other`); `partial` says the last walk ran out of time, so the named parts are lower
+      bounds.
+    - `procs` are the heaviest processes of the runtime's user by memory and processor together, the heaviest first (the
+      Legacy panel's list, `internal/machines`): `{pid, startTime, name, command, cpu, rss, kind, port, stuck, guard}`.
+      `cpu` is the share of one core, like top (a busy multi-threaded process passes 100); `rss` is bytes; `command` has
+      secrets hidden and is cut at 160 characters; `name` is the program and what it runs ("node · vite"). `kind` is
+      `service | agent | dev | other`; `guard` is true for what is shown and never stopped: the runtime and everything above
+      or under it, tmux, a service of the platform, an agent of a chat and its tools. `stuck`: a dev server on `port` that did
+      not answer for three looks in a row.
+    - `POST /api/v2/machine/processes/stop` with `{pid, startTime}` (as listed) sends the process SIGTERM, and SIGKILL when it
+      is still there 5 s later, and answers `{stopped: true, signal}`. Everything is checked again on a fresh read of `/proc`:
+      it is the process the page was shown (the start time is its, the pid may have been reused), it is the runtime user's
+      (real and effective uid), it is not guarded, and it is among the heavy processes the list offers now. A refusal is
+      `{r: "refused", code, reason, message}` with the status of its code: 404 `not-found` / `gone`, 409 `conflict` /
+      `changed`, 403 `forbidden` / `foreign`, `protected`, `not-stoppable` or `not-listed`, 503 `timeout` / `busy` (the scan
+      did not end in time), 500 `internal` / `failed`; a body that is not `{pid ≥ 2, startTime: digits}` is 400. A stop is
+      refused to other origins (item 41): it ends a process. A machine without the tool answers 404 to both.
+    The fake serves eight cores on slow waves, an hour of history, a disk of 128 GB and five processes (two guarded); a stop
+    ends a process until `POST /api/v2/fake/reset`.

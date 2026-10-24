@@ -4,6 +4,7 @@ import {
   parseClientFrame,
   parseCmdResult,
   parseCommand,
+  parseMachineRefusal,
   parsePage,
   parseRefusal,
   parseServerFrame,
@@ -108,6 +109,9 @@ describe('v2 closed lists', () => {
     RetryableRefuseCode: v2.RETRYABLE_REFUSE_CODES,
     DesignKind: v2.DESIGN_KINDS,
     FileKind: v2.FILE_KINDS,
+    DiskPartID: v2.DISK_PART_IDS,
+    MachineProcKind: v2.MACHINE_PROC_KINDS,
+    MachineStopReason: v2.MACHINE_STOP_REASONS,
     TaskStatus: v2.TASK_STATUSES,
     HttpKind: Object.keys(parsePage),
   };
@@ -240,6 +244,35 @@ describe('v2 parser', () => {
       return;
     }
     throw new Error('parsed');
+  });
+});
+
+describe('v2 machine tool pages', () => {
+  const stats = Object.entries(fixtures).find(([p]) => name(p) === 'http.machineStats')![1] as {
+    response: Record<string, unknown>;
+  };
+  it('refuse a share above 1, a pid below 2 and a start time that is not digits', () => {
+    expect(() => parsePage.machineStats({ ...stats.response, cpu: 1.2 })).toThrow(ProtocolError);
+    const proc = (stats.response.procs as Record<string, unknown>[])[0];
+    expect(() => parsePage.machineStats({ ...stats.response, procs: [{ ...proc, pid: 1 }] })).toThrow(
+      ProtocolError,
+    );
+    expect(() =>
+      parsePage.machineStats({ ...stats.response, procs: [{ ...proc, startTime: '12a' }] }),
+    ).toThrow(ProtocolError);
+    expect(() => parsePage.machineStats({ ...stats.response, procs: [{ ...proc, port: 70000 }] })).toThrow(
+      ProtocolError,
+    );
+  });
+  it('read a stop that went through and one that was refused with its reason', () => {
+    expect(parsePage.machineStop({ stopped: true, signal: 'SIGKILL' }).signal).toBe('SIGKILL');
+    expect(() => parsePage.machineStop({ stopped: false, signal: 'SIGTERM' })).toThrow(ProtocolError);
+    expect(
+      parseMachineRefusal({ r: 'refused', code: 'forbidden', reason: 'protected', message: 'No.' }).reason,
+    ).toBe('protected');
+    expect(() =>
+      parseMachineRefusal({ r: 'refused', code: 'forbidden', reason: 'because', message: 'No.' }),
+    ).toThrow(ProtocolError);
   });
 });
 

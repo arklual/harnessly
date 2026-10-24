@@ -2,25 +2,39 @@
 // colons of a key kept as they are). The development galleries (`?dev=<name>`) are opened by main.tsx.
 import Router, { useRouter } from '@/platform/router';
 
-export const ROUTE = { home: 'home', chat: 'chat', designly: 'designly', site: 'site' } as const;
+export const ROUTE = {
+  home: 'home',
+  chat: 'chat',
+  designly: 'designly',
+  site: 'site',
+  stats: 'stats',
+  efficiency: 'efficiency',
+} as const;
 
 export type TRoute =
   | { kind: typeof ROUTE.home }
   | { kind: typeof ROUTE.chat; id: string }
   | { kind: typeof ROUTE.designly }
   /** A design of the library opened: `/designly/:id`. */
-  | { kind: typeof ROUTE.site; id: string };
+  | { kind: typeof ROUTE.site; id: string }
+  /** The screens of «More»: `/stats`, `/efficiency`. */
+  | { kind: typeof ROUTE.stats }
+  | { kind: typeof ROUTE.efficiency };
 
 export const HOME: TRoute = { kind: ROUTE.home };
 
 const CHAT_RE = /^\/c\/([^/]+)\/?$/;
 const DESIGNLY_RE = /^\/designly\/?$/;
 const SITE_RE = /^\/designly\/([a-z0-9][a-z0-9-]{0,62})\/?$/;
+const STATS_RE = /^\/stats\/?$/;
+const EFFICIENCY_RE = /^\/efficiency\/?$/;
 
 /** The route of an address inside the app (`/c/tab-1`, `/`); anything unknown is the greeting. */
 export const parseRoute = (path: string): TRoute => {
   const pathname = path.split(/[?#]/)[0] ?? '/';
   if (DESIGNLY_RE.test(pathname)) return { kind: ROUTE.designly };
+  if (STATS_RE.test(pathname)) return { kind: ROUTE.stats };
+  if (EFFICIENCY_RE.test(pathname)) return { kind: ROUTE.efficiency };
   const site = SITE_RE.exec(pathname);
   if (site?.[1]) return { kind: ROUTE.site, id: site[1] };
   const match = CHAT_RE.exec(pathname);
@@ -41,6 +55,10 @@ export const routePath = (route: TRoute): string => {
       return '/designly';
     case ROUTE.site:
       return `/designly/${route.id}`;
+    case ROUTE.stats:
+      return '/stats';
+    case ROUTE.efficiency:
+      return '/efficiency';
     default:
       return '/';
   }

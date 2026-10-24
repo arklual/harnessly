@@ -10,6 +10,7 @@ import BrowserView from '@/next/features/pane/browser-view';
 import SideChat from '@/next/features/pane/side-chat';
 import { SideFloat } from '@/next/features/pane/side-float';
 import PlanView from '@/next/features/pane/plan-view';
+import MachineTab from '@/next/bindings/machine-tab';
 import FilesView from '@/next/features/pane/files-view';
 import LazyFileEditor from '@/next/features/pane/editor/lazy';
 import { listFolder, readFile, saveFile } from '@/next/features/pane/chat-files-api';
@@ -49,6 +50,7 @@ const TOOL_ORDER = [
   'shell',
   'browser',
   'L:disk',
+  'machine',
   'L:gitlab',
   'designly',
   'L:vault',
@@ -66,6 +68,7 @@ type TTab =
   | { id: string; kind: 'tools' }
   | { id: string; kind: 'side' }
   | { id: string; kind: 'plan' }
+  | { id: string; kind: 'machine' }
   | { id: string; kind: 'files'; path: string; file: boolean }
   | { id: string; kind: 'shell'; terminal: string }
   | { id: string; kind: 'browser'; hist: IAddress[]; hi: number };
@@ -90,6 +93,8 @@ const tabInfo = (tab: TTab, machine: string, chat: string): IPaneTab & { sub: st
     };
   if (tab.kind === 'plan')
     return { id: tab.id, icon: 'list-checks', name: t('next.pane.plan'), sub: t('next.pane.planHint') };
+  if (tab.kind === 'machine')
+    return { id: tab.id, icon: 'cpu', name: t('next.pane.machine'), sub: t('next.pane.machineHint') };
   if (tab.kind === 'files')
     return {
       id: tab.id,
@@ -345,6 +350,7 @@ const PaneBody = (props: IPaneBodyProps) => {
   const { conv, machineName, tabs, setTabs, active, setActive, edits, guard } = props;
   const [opening, setOpening] = useState(false);
   const shells = hasFeature(conv.machineId, 'terminal');
+  const machineTool = hasFeature(conv.machineId, 'machine');
   const { legacy } = props;
   const legacyTab = isLegacyTab(active) ? legacy.tabs.find((x) => x.id === active) : undefined;
   const tab = legacyTab ? undefined : (tabs.find((x) => x.id === active) ?? tabs[0]);
@@ -406,6 +412,17 @@ const PaneBody = (props: IPaneBodyProps) => {
       name: t('next.pane.browser'),
       hint: t('next.pane.browserHint'),
     },
+    ...(machineTool
+      ? [
+          {
+            id: 'machine',
+            group: 'vm',
+            icon: 'cpu',
+            name: t('next.pane.machine'),
+            hint: t('next.pane.machineHint'),
+          },
+        ]
+      : []),
     ...legacy.tools.map((x) => ({ ...x, hint: '' })),
     {
       id: 'designly',
@@ -444,7 +461,7 @@ const PaneBody = (props: IPaneBodyProps) => {
       props.onFloatSide();
       return;
     }
-    if (id === 'side' || id === 'plan' || id === 'files') {
+    if (id === 'side' || id === 'plan' || id === 'files' || id === 'machine') {
       const have = tabs.find((x) => x.kind === id);
       if (have) {
         setTabs((list) => list.filter((x) => x.id !== tab.id));
@@ -617,6 +634,9 @@ const PaneBody = (props: IPaneBodyProps) => {
         />
       )}
       {tab?.kind === 'plan' && <PlanTab key={tab.id} conv={conv} />}
+      {tab?.kind === 'machine' && (
+        <MachineTab key={tab.id} machineId={conv.machineId} machineName={machineName} />
+      )}
       {tab?.kind === 'files' && (
         <FilesTab
           key={tab.id}

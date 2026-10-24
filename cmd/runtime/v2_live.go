@@ -68,6 +68,8 @@ func newV2Live(d deps, c *core) *v2Live {
 	if c.launcher != nil && c.agents != nil {
 		features = append(features, wire.FeatureDesignly)
 	}
+	// The Machine tool reads what the machine slice looks at the machine with; it is up a moment after the start.
+	features = append(features, wire.FeatureMachine)
 	// Dictation is announced when this machine is set up for it at start: ffmpeg and the recognition service's socket.
 	var dictation *voice.Server
 	if dv := newVoice(); dv.Available() {
@@ -95,6 +97,7 @@ func newV2Live(d deps, c *core) *v2Live {
 	v.srv.SideChat = sc.Serve
 	v.srv.Files = &v2Files{record: v.rt.Record}
 	v.srv.Tasks = v.rt.Tasks
+	v.srv.MachineTool = v2MachineTool{ref: d.MachineKit}
 	v.srv.Context = v.rt.Context
 	if c.cfg.Tmux != nil {
 		tmux := c.cfg.Tmux

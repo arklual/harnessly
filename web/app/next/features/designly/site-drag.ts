@@ -17,18 +17,20 @@ export interface IFloat {
 export type TDock = 'left' | 'right';
 /** Where a dragged chat can stand: at an edge, in a window, as the field, or folded into the pill. */
 export type TZone = TDock | 'float' | 'island' | 'min';
-type TKind = 'island' | 'dock' | 'float' | 'fres' | 'split' | 'mini' | 'vp';
+type TKind = 'island' | 'dock' | 'float' | 'fres' | 'split' | 'mini' | 'vp' | 'dev' | 'tweaks';
 
 export const FLOAT_MIN = { w: 300, h: 280 } as const;
 const FLOAT_MAX_W = 680;
 const FLOAT_NEW_W = 360;
 export const CHAT_W = { min: 160, max: 620, close: 240 } as const;
+/** The height of DevTools: pulled lower than `close` they shut. */
+export const DEV_H = { min: 40, max: 520, close: 100, start: 220 } as const;
 /** The fold of the field: pulled down this far, or flung this fast (px/ms). */
 const FOLD = { dy: 56, speed: 0.5 } as const;
 const EXPAND = { dy: -24, speed: -0.4 } as const;
 const MARGIN = 8;
 
-interface IPoint {
+export interface IPoint {
   x: number;
   y: number;
 }
@@ -97,6 +99,27 @@ export const floatGrown = (f: IFloat, section: IRect, dx: number, dy: number): I
 /** The chat's width after the border moved by `dx`: a chat on the right grows to the left. */
 export const chatWidthAt = (w: number, dock: TDock, dx: number) =>
   clamp(CHAT_W.min, CHAT_W.max, w + (dock === 'right' ? -dx : dx));
+
+/** DevTools' height after its top edge moved by `dy`: pulled up it grows. */
+export const devHeightAt = (h: number, dy: number) => clamp(DEV_H.min, DEV_H.max, h - dy);
+
+/** The panel of settings, as the browser's box and the panel's own box stand when it is taken. */
+export interface ITweaksBox {
+  /** The panel's corner in the browser's pixels, and its size. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** The browser's size. */
+  bw: number;
+  bh: number;
+}
+
+/** The panel follows the pointer, but 8 px inside the browser stay free of it. */
+export const tweaksMovedBy = (box: ITweaksBox, dx: number, dy: number): IPoint => ({
+  x: Math.round(clamp(MARGIN, Math.max(MARGIN, box.bw - box.w - MARGIN), box.x + dx)),
+  y: Math.round(clamp(MARGIN, Math.max(MARGIN, box.bh - box.h - MARGIN), box.y + dy)),
+});
 
 /** The field follows the pointer, but 8 px inside the section stay free of it. */
 export const boxShift = (box: IRect, section: IRect, dx: number, dy: number): IPoint => ({
@@ -419,6 +442,81 @@ export const dragViewport = (
     (_, cancelled) => {
       if (cancelled || !cur) grip.restore();
       else grip.onSize(cur);
+    },
+  );
+};
+
+/** The top edge of DevTools: its height follows the pointer; let go too low, it closes. */
+export const dragDevtools = (
+  event: ReactPointerEvent<HTMLElement>,
+  dev: { h: number; onHeight: (h: number) => void; onClose: () => void },
+) => {
+  const section = sectionOf(event.currentTarget);
+  if (!section || event.button !== 0) return;
+  event.preventDefault();
+  let cur: number | null = null;
+  track(
+    event,
+    section,
+    'dev',
+    (pull) => {
+      cur = devHeightAt(dev.h, pull.dy);
+      section.style.setProperty('--dev-h', `${cur}px`);
+    },
+    (_, cancelled) => {
+      if (cur === null) return;
+      const closes = !cancelled && cur < DEV_H.close;
+      if (cancelled || closes) section.style.setProperty('--dev-h', `${dev.h}px`);
+      if (closes) dev.onClose();
+      else if (!cancelled) dev.onHeight(cur);
+    },
+  );
+};
+
+/** The head of the settings panel: the panel moves with the pointer inside the browser. */
+export const dragTweaks = (
+  event: ReactPointerEvent<HTMLElement>,
+  /** Where the panel was put before, null while it stands in its own place. */
+  was: IPoint | null,
+  onMoved: (at: IPoint) => void,
+) => {
+  const section = sectionOf(event.currentTarget);
+  const panel = event.currentTarget.closest<HTMLElement>('.hx-tweaks');
+  const browser = event.currentTarget.closest<HTMLElement>('.hx-browser');
+  if (!section || !panel || !browser || event.button !== 0) return;
+  if ((event.target as Element).closest('button')) return;
+  event.preventDefault();
+  const b = browser.getBoundingClientRect();
+  const p = panel.getBoundingClientRect();
+  const box: ITweaksBox = {
+    x: p.left - b.left,
+    y: p.top - b.top,
+    w: p.width,
+    h: p.height,
+    bw: b.width,
+    bh: b.height,
+  };
+  let cur: IPoint | null = null;
+  track(
+    event,
+    section,
+    'tweaks',
+    (pull) => {
+      cur = tweaksMovedBy(box, pull.dx, pull.dy);
+      panel.dataset.moved = 'true';
+      panel.style.setProperty('--tx', `${cur.x}px`);
+      panel.style.setProperty('--ty', `${cur.y}px`);
+    },
+    (_, cancelled) => {
+      if (cancelled || !cur) {
+        panel.dataset.moved = String(was !== null);
+        if (was) {
+          panel.style.setProperty('--tx', `${was.x}px`);
+          panel.style.setProperty('--ty', `${was.y}px`);
+        }
+        return;
+      }
+      onMoved(cur);
     },
   );
 };

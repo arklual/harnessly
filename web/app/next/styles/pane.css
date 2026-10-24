@@ -1076,35 +1076,23 @@ input.hx-tbrowser__url:focus {
   background: var(--hx-accent);
 }
 
-/* The bar is an address, as the browser's: the open tab's name; a click shows its link in place, another puts the
-   name back. */
-.hx-pane__addr {
-  flex: 1;
-  min-width: 0;
-  height: 30px;
-  padding: 0 12px;
+/* The bar under the tabs, as the design's: the open tab's name and, quieter, what it is or where (its link, selectable). */
+.hx-pane__title {
+  flex: none;
+  max-width: 50%;
   overflow: hidden;
-  border: 0;
-  border-radius: 9px;
-  background: var(--hx-bg-active);
   color: var(--hx-fg-1);
-  font: inherit;
   font-size: var(--hx-text-sm);
-  text-align: center;
+  font-weight: var(--hx-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
-  cursor: pointer;
-  transition: color var(--hx-dur-sm) var(--hx-ease-out);
 }
-.hx-pane__addr[data-link='true'] {
-  color: var(--hx-fg-2);
-  font-family: var(--hx-font-mono);
-  font-size: 12px;
+.hx-pane__sub {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
   user-select: text;
-  cursor: text;
-  animation: hx-in-fade 160ms var(--hx-ease-out);
-}
-.hx-pane__addr:focus-visible {
-  outline: 2px solid var(--hx-focus);
-  outline-offset: -2px;
 }

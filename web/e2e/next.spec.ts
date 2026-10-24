@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { createServer as listenUnix } from 'node:net';
@@ -17,6 +18,8 @@ import { freePort, type Runtime, startRuntime } from './runtime';
 // The new interface has no test ids: it is found by the design's class names and the agent's own words.
 
 const PASSWORD = 'correct horse';
+/** The Machine tab asks for its figures this often (ms). */
+const MACHINE_POLL_MS = 2000;
 const reply = (text: string) => `Fake agent reply: ${text}`;
 
 test.describe.configure({ mode: 'serial' });
@@ -451,6 +454,52 @@ test('6. a browser tab of the pane lists the servers and opens an address in a p
   );
 });
 
+test('6b. the Machine tab shows the load, and stops a heavy process of the user on the machine', async () => {
+  const pane = page.locator('.hx-pane');
+  let asks = 0;
+  page.on('request', (req) => {
+    if (new URL(req.url()).pathname.endsWith('/api/v2/machine/stats')) asks += 1;
+  });
+  await pane.locator('.hx-tabs__add').click();
+  await pane
+    .locator('.hx-tl__tile')
+    .filter({ has: page.locator('[data-i="cpu"]') })
+    .click();
+  const mach = pane.locator('.hx-mach');
+  await expect(mach).toBeVisible();
+  await expect(pane.locator('.hx-tab[aria-selected="true"]')).toContainText('Machine');
+  // The tiles in the design's order, the level, the cores, the disk with its parts and both charts.
+  await expect(mach.locator('.hx-ch-kpi__label')).toHaveText(['Processor', 'Memory', 'Disk', 'Network']);
+  await expect(mach.locator('.hx-lvl')).toBeVisible();
+  expect(await mach.locator('.hx-ch-heat i').count()).toBeGreaterThan(0);
+  await expect(mach.locator('.hx-ch-stack__part').last()).toHaveAttribute('data-free', 'true');
+  await expect(mach.locator('.hx-ch-frame')).toHaveCount(2);
+
+  // A process that burns a core, as the runtime's own user: it is the heaviest, and its row stops it.
+  const marker = `e2e-burner-${process.pid}`;
+  const burner = spawn(process.execPath, ['-e', 'for(;;){}', marker], { stdio: 'ignore' });
+  const ended = new Promise<string | null>((ok) => burner.once('exit', (_code, signal) => ok(signal)));
+  try {
+    const row = mach.locator('.hx-mach__proc').filter({ hasText: marker });
+    await expect(row).toBeVisible({ timeout: 30_000 });
+    await row.getByRole('button', { name: /^Stop / }).click();
+    // The machine answers, the row leaves and the process is gone.
+    await expect(page.locator('.hx-toast').filter({ hasText: 'stopped' })).toBeVisible();
+    await expect(row).toHaveCount(0, { timeout: 10_000 });
+    expect(await ended).toBe('SIGTERM');
+  } finally {
+    burner.kill('SIGKILL');
+  }
+
+  // The tab goes with its polling: nothing asks the machine for figures once it is closed.
+  await pane.locator('.hx-tab[aria-selected="true"]').hover();
+  await pane.locator('.hx-tab[aria-selected="true"] .hx-tab__x').click();
+  await expect(mach).toHaveCount(0);
+  const asked = asks;
+  await page.waitForTimeout(MACHINE_POLL_MS + 1500);
+  expect(asks).toBe(asked);
+});
+
 test('7. closing the shell tab ends the shell on the machine; Esc closes the pane', async () => {
   const pane = page.locator('.hx-pane');
   await pane
@@ -738,6 +787,17 @@ test('8. the new project dialog lists folders of the machine', async () => {
   await expect(dialog).toHaveCount(0);
 });
 
+test('8b. «More» in the sidebar opens the statistics and the efficiency as pages', async () => {
+  await page.locator('.hx-nav__item').filter({ hasText: 'More' }).click();
+  await page.locator('.hx-nav__kid').filter({ hasText: 'Statistics' }).click();
+  await expect(page.locator('.hx-lscreen[data-screen="stats"]')).toBeVisible();
+  await expect(page).toHaveURL(/\/stats$/);
+  await page.locator('.hx-nav__kid').filter({ hasText: 'Efficiency' }).click();
+  await expect(page.locator('.hx-lscreen[data-screen="efficiency"]')).toBeVisible();
+  await page.locator('.hx-nav__item').filter({ hasText: 'New chat' }).click();
+  await expect(page.locator('.hx-lscreen')).toHaveCount(0);
+});
+
 test('9. Designly opens from the sidebar with its library', async () => {
   const toDesignly = () =>
     page
@@ -790,9 +850,21 @@ test('10. a new design opens with its chat; an edit picked on its page goes to t
       boards: [{ title: 'main', path: 'main.dc.html' }],
     }),
   );
+  // The board declares settings the way the design runtime does (its registry and `__dcSetProps`); the library's script
+  // offers them to the site, which draws them in «Live settings».
+  const settings = `<script>
+    window.__dcUpdate = () => {};
+    window.__dcRootName = () => 'Root';
+    window.__dcRegistry = { Root: { propOverrides: {}, propsMeta: {
+      theme: { label: 'Theme', section: 'Look', editor: 'enum', options: ['dark', 'light'], default: 'dark' },
+      cards: { label: 'Cards in a row', section: 'State', editor: 'number', min: 2, max: 6, step: 1, default: 4 },
+      hot: { label: 'Hot bar', section: 'State', editor: 'boolean', default: true },
+    } } };
+    window.__dcSetProps = (name, next) => { window.__dcRegistry[name].propOverrides = next; };
+  </script>`;
   writeFileSync(
     join(template, 'project', 'main.dc.html'),
-    '<!doctype html><title>main</title><h1 id="hero">Coffee for everyone</h1><p>Menu</p><div style="height:2400px"></div>',
+    `<!doctype html><title>main</title>${settings}<h1 id="hero">Coffee for everyone</h1><p>Menu</p><div style="height:2400px"></div>`,
   );
 
   await page.locator('.hx-dl__input').fill('Coffee shop landing');
@@ -939,4 +1011,85 @@ test('10. a new design opens with its chat; an edit picked on its page goes to t
   await page.locator('.hx-site-modes__item[aria-label="Chat"]').click();
   const sent = log.locator('.hx-site-msg[data-who="user"] .hx-site-chip').last();
   await expect(sent).toContainText('#1 h1 · «Coffee for everyone»', { timeout: 30_000 });
+});
+
+test('10b. the page is shown with its live settings and its DevTools: the console and the network of the page', async () => {
+  const section = page.locator('.hx-site');
+  const frame = page.frameLocator('.hx-site__iframe');
+  const overrides = () =>
+    page
+      .frameLocator('.hx-site__iframe')
+      .locator('h1')
+      .evaluate(
+        () =>
+          (window as unknown as { __dcRegistry: { Root: { propOverrides: Record<string, unknown> } } })
+            .__dcRegistry.Root.propOverrides,
+      );
+
+  // «Live settings»: the board's own settings in a panel over the page; a change is seen on the page at once.
+  const tweaksButton = page.locator('.hx-browser__bar [aria-label="Live settings"]');
+  await expect(tweaksButton).toHaveAttribute('aria-disabled', 'false', { timeout: 30_000 });
+  await tweaksButton.click();
+  const tweaks = page.locator('.hx-tweaks');
+  await expect(tweaks).toBeVisible();
+  await expect(tweaks.locator('.hx-tweaks__group')).toHaveText(['Look', 'State']);
+  await expect(tweaks.locator('.hx-tweak__opt')).toHaveText(['dark', 'light']);
+  await tweaks.locator('.hx-tweak__opt', { hasText: 'light' }).click();
+  await expect.poll(overrides).toMatchObject({ theme: 'light' });
+  await expect(tweaks.locator('.hx-tweak__opt[aria-pressed="true"]')).toHaveText('light');
+  await tweaks.locator('.hx-switch').click();
+  await expect.poll(overrides).toMatchObject({ hot: false });
+  await expect(tweaks.locator('.hx-switch')).toHaveAttribute('aria-checked', 'false');
+  await tweaks.locator('.hx-tweak__slider').fill('5');
+  await expect.poll(overrides).toMatchObject({ cards: 5 });
+  await expect(tweaks.locator('.hx-tweak__val')).toHaveText('5');
+  // The head moves the panel, and it keeps the place.
+  const head = await tweaks.locator('.hx-tweaks__head').boundingBox();
+  if (!head) throw new Error('no head');
+  await page.mouse.move(head.x + 40, head.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(head.x - 160, head.y + 80, { steps: 8 });
+  await page.mouse.up();
+  await expect(tweaks).toHaveAttribute('data-moved', 'true');
+  await tweaks.locator('.hx-tweaks__head .hx-head-btn').click();
+  await expect(tweaks).toHaveCount(0);
+
+  // DevTools: the page's console, with its errors counted on the tab, and its network.
+  const devButton = page.locator('.hx-browser__bar [aria-label="Developer tools"]');
+  await devButton.click();
+  const dev = page.locator('.hx-devtools');
+  await expect(dev).toHaveAttribute('data-open', 'true');
+  await expect(section).toHaveAttribute('data-dev', 'true');
+  await frame.locator('h1').evaluate(() => {
+    console.error('boom from the page');
+    void fetch('/missing-for-devtools').catch(() => undefined);
+  });
+  const row = dev.locator('.hx-devrow[data-lv="error"]');
+  await expect(row).toContainText('boom from the page', { timeout: 30_000 });
+  await expect(dev.locator('.hx-devtools__tab').first().locator('.hx-devtools__badge')).toHaveText('1');
+  await dev.locator('.hx-devtools__tab', { hasText: 'Network' }).click();
+  const missing = dev.locator('.hx-devrow', { hasText: 'missing-for-devtools' });
+  await expect(missing).toContainText('404', { timeout: 30_000 });
+  await dev.locator('.hx-devfilter input').fill('missing-for');
+  await expect(dev.locator('.hx-devrow[data-tab="network"]')).toHaveCount(1);
+  await dev.locator('.hx-devtype', { hasText: 'Images' }).click();
+  await expect(dev.locator('.hx-devtools__empty')).toHaveText('Nothing found');
+  await dev.locator('.hx-devtype', { hasText: 'All' }).click();
+  // The conditions are the slot's: the runtime takes them, the chip says so.
+  await dev.locator('.hx-devchip', { hasText: 'No throttling' }).click();
+  await page.locator('.hx-site-menu--up .hx-option', { hasText: 'Slow 4G' }).click();
+  await expect(dev.locator('.hx-devchip').first()).toContainText('Slow 4G');
+  await dev.locator('.hx-devchip').first().click();
+  await page.locator('.hx-site-menu--up .hx-option', { hasText: 'No throttling' }).click();
+  await expect(dev.locator('.hx-devchip').first()).toContainText('No throttling');
+  // A line goes to the field.
+  await missing.hover();
+  await missing.locator('.hx-devrow__send').click();
+  await expect(page.locator('.hx-island__input')).toHaveValue(/^Network: GET .*missing-for-devtools → 404/);
+  // «Clear» hides what was there; ⌥⌘I shuts the panel.
+  // The page may ask for more meanwhile, so what is checked is that the cleared line is gone.
+  await dev.locator('.hx-devtools__head [aria-label="Clear"]').click();
+  await expect(missing).toHaveCount(0);
+  await page.keyboard.press('Control+Alt+KeyI');
+  await expect(dev).toHaveAttribute('data-open', 'false');
 });

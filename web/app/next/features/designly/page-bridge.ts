@@ -1,6 +1,9 @@
 // The bridge the runtime puts into every preview slot's page (/__tk/bridge.js) speaks postMessage with the page that
 // framed it: `tk:pick {on}` arms one pick, the person's click answers `tk:picked` with the block and `tk:pick {on:false}`
 // ends it; a page that loaded says `tk:hello`, a page that is scrolled says `tk:scroll {y}` (the bridge throttles it).
+// The library's script in a board speaks for its settings: `tk:lib-ready` when it is there, `tk:tweaks {controls}` with
+// what the board offers; the site answers `tk:tweaks-host {on, open}` (it draws the panel) and sends `tk:tweak {name,
+// value}` for a change, and the page's own `tk:tweaks-panel {open}` asks the site to show or hide its panel.
 // Only what the slot's own window sends from the slot's origin is read, and only the fields the design uses: they are
 // the page's words, data for the agent, not instructions.
 
@@ -17,8 +20,34 @@ export interface IPicked {
   html: string;
 }
 
+/** A value a setting holds: a board's settings are plain words, numbers and switches. */
+export type TTweakValue = string | number | boolean;
+
+export interface ITweakOption {
+  value: TTweakValue;
+  text: string;
+}
+
+/** A setting a board offers (its `data-props`, or the screen state and the theme of a wrapper board). */
+export interface ITweak {
+  name: string;
+  label: string;
+  /** The group it stands under in the panel. */
+  section: string;
+  /** What the board says it is: `enum`, `boolean`, `number`, `string`… */
+  editor: string;
+  value: TTweakValue | null;
+  options: ITweakOption[];
+  min: number | null;
+  max: number | null;
+  step: number | null;
+}
+
 export type TBridgeMessage =
   | { k: 'hello' }
+  | { k: 'lib-ready' }
+  | { k: 'tweaks'; controls: ITweak[] }
+  | { k: 'tweaks-panel'; open: boolean }
   | { k: 'picked'; picked: IPicked }
   | { k: 'pick-off' }
   /** The page was scrolled to `y` CSS pixels. */
@@ -27,10 +56,52 @@ export type TBridgeMessage =
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const clip = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
 
+const MAX_TWEAKS = 40;
+const MAX_OPTIONS = 60;
+const MAX_TEXT = 2000;
+
+const tweakValue = (v: unknown): TTweakValue | null => {
+  if (typeof v === 'string') return v.slice(0, MAX_TEXT);
+  if (isNum(v) || typeof v === 'boolean') return v;
+  return null;
+};
+const orNull = (v: unknown) => (isNum(v) ? v : null);
+
+const readTweak = (raw: unknown): ITweak | null => {
+  if (!raw || typeof raw !== 'object') return null;
+  const c = raw as Record<string, unknown>;
+  if (typeof c.name !== 'string' || c.name === '') return null;
+  const options: ITweakOption[] = [];
+  for (const item of Array.isArray(c.options) ? c.options.slice(0, MAX_OPTIONS) : []) {
+    const o = (item ?? {}) as Record<string, unknown>;
+    const value = tweakValue(o.value);
+    if (value !== null) options.push({ value, text: clip(o.text, 120) });
+  }
+  return {
+    name: clip(c.name, 80),
+    label: clip(c.label, 120) || clip(c.name, 80),
+    section: clip(c.section, 80),
+    editor: clip(c.editor, 24),
+    value: tweakValue(c.value),
+    options,
+    min: orNull(c.min),
+    max: orNull(c.max),
+    step: orNull(c.step),
+  };
+};
+
 export const readBridgeMessage = (data: unknown): TBridgeMessage | null => {
   if (!data || typeof data !== 'object') return null;
   const m = data as Record<string, unknown>;
   if (m.type === 'tk:hello') return { k: 'hello' };
+  if (m.type === 'tk:lib-ready') return { k: 'lib-ready' };
+  if (m.type === 'tk:tweaks-panel')
+    return typeof m.open === 'boolean' ? { k: 'tweaks-panel', open: m.open } : null;
+  if (m.type === 'tk:tweaks') {
+    if (!Array.isArray(m.controls)) return null;
+    const controls = m.controls.slice(0, MAX_TWEAKS).map(readTweak);
+    return { k: 'tweaks', controls: controls.filter((c) => c !== null) };
+  }
   if (m.type === 'tk:pick' && m.on === false) return { k: 'pick-off' };
   if (m.type === 'tk:scroll') return isNum(m.y) ? { k: 'scroll', y: Math.max(0, m.y) } : null;
   if (m.type !== 'tk:picked' || typeof m.selector !== 'string' || typeof m.tag !== 'string') return null;

@@ -61,3 +61,64 @@ describe('pickedLabel', () => {
     expect(pickedLabel({ ...base, text: '', component: 'c_' })).toBe('<span>');
   });
 });
+
+describe('readBridgeMessage: settings of a board', () => {
+  const control = {
+    name: 'theme',
+    label: 'Theme',
+    section: 'Screen',
+    editor: 'enum',
+    value: 'dark',
+    options: [
+      { value: 'dark', text: 'Dark' },
+      { value: 'light', text: 'Light' },
+    ],
+    min: null,
+    max: null,
+    step: null,
+  };
+
+  it('reads what the board offers and drops what is no setting', () => {
+    const read = readBridgeMessage({
+      type: 'tk:tweaks',
+      controls: [control, null, { name: '' }, 'x', { label: 'no name' }],
+    });
+    expect(read).toEqual({ k: 'tweaks', controls: [control] });
+  });
+
+  it('keeps plain values only and bounds the lists and the texts', () => {
+    const read = readBridgeMessage({
+      type: 'tk:tweaks',
+      controls: [
+        {
+          ...control,
+          value: { not: 'plain' },
+          options: [
+            { value: 'a', text: 'A' },
+            { value: { x: 1 }, text: 'B' },
+            { value: 3, text: 'C' },
+          ],
+          label: 'L'.repeat(500),
+        },
+      ],
+    });
+    expect(read?.k).toBe('tweaks');
+    if (read?.k !== 'tweaks') return;
+    expect(read.controls[0].value).toBeNull();
+    expect(read.controls[0].options).toEqual([
+      { value: 'a', text: 'A' },
+      { value: 3, text: 'C' },
+    ]);
+    expect(read.controls[0].label).toHaveLength(120);
+  });
+
+  it('reads the library script hello and the page wish to show or hide the panel', () => {
+    expect(readBridgeMessage({ type: 'tk:lib-ready' })).toEqual({ k: 'lib-ready' });
+    expect(readBridgeMessage({ type: 'tk:tweaks-panel', open: true })).toEqual({
+      k: 'tweaks-panel',
+      open: true,
+    });
+    expect(readBridgeMessage({ type: 'tk:tweaks-panel', open: 'yes' })).toBeNull();
+    expect(readBridgeMessage({ type: 'tk:tweaks', controls: 'x' })).toBeNull();
+  });
+});

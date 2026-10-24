@@ -31,6 +31,7 @@ import ChatStage from '@/next/features/shell/chat-stage';
 import { PHONE_QUERY } from '@/next/features/shell/gestures';
 import Greeting from '@/next/features/shell/greeting';
 import Sidebar, { THEME } from '@/next/features/sidebar/sidebar';
+import LegacyScreen, { LEGACY_SCREEN } from '@/next/legacy/screens';
 import {
   SIDEBAR_VIEW,
   type IMoreItem,
@@ -293,6 +294,24 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       ]
     : [];
 
+  // «More» of the design: the screens Legacy has, opened as pages of the new interface.
+  const more: readonly IMoreItem[] = [
+    {
+      id: 'efficiency',
+      icon: 'gauge',
+      label: t('next.sidebar.efficiency'),
+      current: route.kind === ROUTE.efficiency,
+      onSelect: () => goTo({ kind: ROUTE.efficiency }),
+    },
+    {
+      id: 'stats',
+      icon: 'chart-column',
+      label: t('next.sidebar.stats'),
+      current: route.kind === ROUTE.stats,
+      onSelect: () => goTo({ kind: ROUTE.stats }),
+    },
+  ];
+
   const email = me.k === 'ready' ? me.me.email : null;
   // No machine runs the new runtime: nothing will load, the list is empty rather than a skeleton forever.
   const noV2 = boot.k === 'ready' && boot.machines.length === 0;
@@ -320,7 +339,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       unread={unread}
       notificationsOpen={notifications !== null}
       searchOpen={searchOpen}
-      more={[]}
+      more={more}
       profile={profile}
       theme={resolvedTheme === 'dark' ? THEME.dark : THEME.light}
       actions={chatActions}
@@ -472,6 +491,8 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.designly && model.active && (
         <DesignlyView key={model.active} machine={model.active} />
       )}
+      {route.kind === ROUTE.stats && <LegacyScreen screen={LEGACY_SCREEN.stats} />}
+      {route.kind === ROUTE.efficiency && <LegacyScreen screen={LEGACY_SCREEN.efficiency} />}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.site && model.active && (
         <DesignlySite
           key={`${model.active}/${route.id}`}

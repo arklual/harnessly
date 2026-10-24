@@ -25,7 +25,7 @@ type schema struct {
 var schemaKeywords = map[string]bool{
 	"$schema": true, "$id": true, "title": true, "description": true, "$defs": true, "$ref": true, "type": true,
 	"const": true, "enum": true, "required": true, "properties": true, "additionalProperties": true, "items": true,
-	"oneOf": true, "pattern": true, "minimum": true, "minLength": true, "maxLength": true, "minItems": true, "maxItems": true,
+	"oneOf": true, "pattern": true, "minimum": true, "maximum": true, "minLength": true, "maxLength": true, "minItems": true, "maxItems": true,
 }
 
 func loadSchema(path string) (*schema, error) {
@@ -119,6 +119,13 @@ func (sc *schema) check(s map[string]any, v any, path string) error {
 			b, _ := new(big.Float).SetString(m.String())
 			if a.Cmp(b) < 0 {
 				return fmt.Errorf("%s: %s is below %s", path, x, m)
+			}
+		}
+		if m, ok := s["maximum"].(json.Number); ok {
+			a, _ := new(big.Float).SetString(x.String())
+			b, _ := new(big.Float).SetString(m.String())
+			if a.Cmp(b) > 0 {
+				return fmt.Errorf("%s: %s is above %s", path, x, m)
 			}
 		}
 	case []any:
