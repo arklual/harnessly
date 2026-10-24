@@ -11,7 +11,7 @@ import { batch } from '@/next/core/store';
 import { forgetOp, runCommand } from '@/next/commands/run';
 import { DRAFT_NEW, DRAFT_TEXT_MAX, type ConvId, type Draft, type MachineId } from '@/next/protocol/v2';
 import { conversationsStore } from '@/next/stores/conversations';
-import { draftsStore, NEW_CHAT, setDraft, type DraftKey } from '@/next/stores/drafts';
+import { draftsStore, NEW_CHAT, setDraft, type DraftKey as AnyDraftKey } from '@/next/stores/drafts';
 import { draftBaseStore, judgeRemote, nextWrite, REMOTE } from '@/next/stores/draft-sync';
 import { activeMachineStore, hasFeature, machinesStore } from '@/next/stores/machines';
 
@@ -31,6 +31,10 @@ interface IKeyState {
   /** A text the machine refused for good (not about timing): it is not sent again until the field changes. */
   refused: string | null;
 }
+
+/** The fields the machine keeps: a chat's and the new chat's. A design's field (no chat yet) stays on this device. */
+type DraftKey = ConvId | typeof NEW_CHAT;
+const synced = (k: AnyDraftKey): k is DraftKey => !k.startsWith('design:');
 
 const states = new Map<DraftKey, IKeyState>();
 const stateOf = (k: DraftKey): IKeyState => {
@@ -130,15 +134,16 @@ export function applyRemoteDrafts(machine: MachineId, list: readonly Draft[]): v
 /** Every field of the machine that is ahead of its base is written (the machine came back, or now keeps drafts). */
 function resync(machine: MachineId): void {
   if (!syncs(machine)) return;
-  const keys = new Set<DraftKey>([...draftsStore.keys(), ...draftBaseStore.keys()]);
+  const keys = new Set<DraftKey>([...draftsStore.keys(), ...draftBaseStore.keys()].filter(synced));
   for (const k of keys)
-    if (machineOf(k) === machine && !stateOf(k).busy && nextWrite(textOf(k), draftBaseStore.get(k))) schedule(k);
+    if (machineOf(k) === machine && !stateOf(k).busy && nextWrite(textOf(k), draftBaseStore.get(k)))
+      schedule(k);
 }
 
 /** Starts writing the fields to their machines; returns the stop. */
 export function startDraftSync(): () => void {
   const unDrafts = draftsStore.subscribeAll((changed) => {
-    for (const k of changed) schedule(k);
+    for (const k of changed) if (synced(k)) schedule(k);
   });
   const unMachines = machinesStore.subscribeAll((changed) => {
     for (const m of changed) resync(m);
