@@ -39,6 +39,9 @@ const TOOLS = [
   { kind: 'vault', group: 'links' },
 ] as const satisfies readonly { kind: TPaneTabKind; group: string }[];
 
+/** Legacy's tabs the design has no place for: one left open in Legacy does not come over. */
+const GONE: ReadonlySet<TPaneTabKind> = new Set(['overview', 'design']);
+
 /** Legacy's tabs the new pane has tools of its own for: what Legacy's pane gets for them is handed over. */
 const HANDED: ReadonlySet<TPaneTabKind> = new Set(['browser', 'plan', 'side-chat']);
 
@@ -228,7 +231,7 @@ export const useLegacyPane = (conv: Conversation | null, options: ILegacyPaneOpt
   }, [key, all, activeId]);
 
   const shown = tab
-    ? all.filter((x) => x.kind !== 'tools' && x.kind !== 'overview' && !HANDED.has(x.kind))
+    ? all.filter((x) => x.kind !== 'tools' && !GONE.has(x.kind) && !HANDED.has(x.kind))
     : [];
   const find = (id: string) => shown.find((x) => idOf(x) === id);
   return {
