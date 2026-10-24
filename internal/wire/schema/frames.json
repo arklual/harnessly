@@ -1001,7 +1001,7 @@
         },
         {
           "type": "object",
-          "required": ["t", "id", "turnId", "at", "rev", "agentId", "agentType", "description", "status"],
+          "required": ["t", "id", "turnId", "at", "rev", "agentId", "agentType", "description", "status", "model", "durationMs", "output"],
           "additionalProperties": false,
           "properties": {
             "t": {"const": "subagent"},
@@ -1012,7 +1012,10 @@
             "agentId": {"type": "string", "minLength": 1},
             "agentType": {"type": "string"},
             "description": {"type": "string"},
-            "status": {"$ref": "#/$defs/SubagentStatus"}
+            "status": {"$ref": "#/$defs/SubagentStatus"},
+            "model": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+            "durationMs": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+            "output": {"oneOf": [{"$ref": "#/$defs/ToolOutput"}, {"type": "null"}]}
           }
         },
         {

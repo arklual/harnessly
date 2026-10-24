@@ -26,10 +26,10 @@ import { loadLegacyTab } from '@/next/commands/pages';
 import type { Conversation, LegacyTab } from '@/next/protocol/v2';
 
 /** The tools of the launcher that come from Legacy, with the design's group of each: the chat's, or a service. The
- *  overview and Claude Design are not among them: the design has no overview, and Designly takes Claude Design's place. */
+ *  overview and Claude Design are not among them: the design has no overview, and Designly takes Claude Design's place.
+ *  The subagents are the pane's own. */
 const TOOLS = [
   { kind: 'changes', group: 'chat' },
-  { kind: 'subagents', group: 'chat' },
   { kind: 'gallery', group: 'chat' },
   { kind: 'artifacts', group: 'chat' },
   { kind: 'peers', group: 'chat' },

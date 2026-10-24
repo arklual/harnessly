@@ -74,6 +74,9 @@ export type SubagentEntry = EntryBase & {
   agentType: string;
   description: string;
   status: 'running' | 'done' | 'failed';
+  model: string | null;
+  durationMs: number | null;
+  output: ToolOutput | null; // what the agent returned, once it has
 };
 export type AnswersEntry = EntryBase & {
   t: 'answers';
@@ -179,6 +182,8 @@ export interface TurnItem {
   turn: Turn;
   /** The person's message that opened the turn (null for a turn the agent started itself). */
   prompt: UserEntry | null;
+  /** The subagent whose return woke the agent and opened this turn: shown above the work, not folded with it. */
+  woke: SubagentEntry | null;
   /** The steps without the answer; null: not loaded yet (older turns arrive with their answer only). */
   steps: Entry[] | null;
   /** The agent's last reply, shown under the folded work (turn.answerEntryId). */

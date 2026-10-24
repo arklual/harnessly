@@ -100,7 +100,10 @@
         "agentId": "a7f3e2d1",
         "agentType": "Explore",
         "description": "Найти точки сборки id",
-        "status": "running"
+        "status": "running",
+        "model": null,
+        "durationMs": null,
+        "output": null
       },
       {
         "id": "c:3f1d2a9e-7c41-4b8e-9a51-0d6c2b7e8f14#0",

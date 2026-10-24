@@ -422,6 +422,40 @@ func TestATaskNotificationBetweenTurnsOpensATurn(t *testing.T) {
 	}
 }
 
+// A background agent shows as one subagent entry that its task notification settles with what the agent returned; the
+// notification that wakes the agent after its turn is a copy of the entry that opens the woken turn, not a notice.
+func TestASubagentTakesItsResultFromTheTaskNotification(t *testing.T) {
+	text := `{"type":"user","timestamp":"2026-10-12T10:00:00.000Z","message":{"role":"user","content":"q"}}` + "\n" +
+		`{"type":"assistant","uuid":"00000000-0000-4000-8000-000000000001","timestamp":"2026-10-12T10:00:01.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"t-ag","name":"Agent","input":{"description":"Speed up CI","name":"ci","model":"opus","run_in_background":true,"prompt":"go"}}]}}` + "\n" +
+		`{"type":"user","uuid":"00000000-0000-4000-8000-000000000002","timestamp":"2026-10-12T10:00:02.000Z","toolUseResult":{"isAsync":true,"status":"async_launched","agentId":"a77"},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t-ag","content":"Async agent launched successfully.\nagentId: a77"}]}}` + "\n" +
+		`{"type":"system","subtype":"turn_duration","durationMs":1000,"timestamp":"2026-10-12T10:00:03.000Z"}` + "\n" +
+		`{"type":"user","timestamp":"2026-10-12T10:41:00.000Z","message":{"role":"user","content":"<task-notification>\n<task-id>a77</task-id>\n<tool-use-id>t-ag</tool-use-id>\n<status>completed</status>\n<summary>Agent \"Speed up CI\" finished</summary>\n<result>Cut 12 minutes.\nSee the MR.</result>\n<duration_ms>2464000</duration_ms>\n</task-notification>"}}` + "\n"
+	f := New("c1", wire.ProviderClaude, &ClaudeSource{Path: write(t, text)})
+	f.Load()
+	validate(t, f)
+	var subs []wire.Entry
+	for _, e := range f.b.entries {
+		if e.T == wire.EntrySubagent {
+			subs = append(subs, e)
+		}
+		if e.T == wire.EntryNotice {
+			t.Fatalf("the notification shows as a notice:\n%s", shape(f))
+		}
+	}
+	if len(subs) != 2 {
+		t.Fatalf("subagent entries: %d\n%s", len(subs), shape(f))
+	}
+	call, card := subs[0], subs[1]
+	if call.AgentID != "a77" || call.AgentType != "ci" || call.Model == nil || *call.Model != "opus" ||
+		call.Status != wire.SubagentDone || call.Output == nil || call.Output.Text != "Cut 12 minutes.\nSee the MR." ||
+		call.DurationMs == nil || *call.DurationMs != 2464000 {
+		t.Fatalf("the launch entry: %+v", call)
+	}
+	if card.AgentID != "a77" || card.Status != wire.SubagentDone || card.Output == nil || card.ID != *card.TurnID {
+		t.Fatalf("the woken turn's opener: %+v", card)
+	}
+}
+
 // Thinking the agent kept to itself (no text) is not a step of the feed.
 func TestThinkingWithoutTextIsNotShown(t *testing.T) {
 	text := `{"type":"user","timestamp":"2026-10-12T10:00:00.000Z","message":{"role":"user","content":"q"}}` + "\n" +

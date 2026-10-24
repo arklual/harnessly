@@ -8,6 +8,7 @@ import type {
   Message,
   OutgoingItem,
   SayEntry,
+  SubagentEntry,
   TurnItem,
   UserEntry,
 } from '@/next/features/chat/types';
@@ -28,6 +29,7 @@ import { convMessagesStore, messagesStore, waitsInQueue, type MessageView } from
 interface ICachedTurn {
   view: TurnView;
   prompt: UserEntry | null;
+  woke: SubagentEntry | null;
   answer: SayEntry | null;
   steps: Entry[] | null;
   now: Now | null;
@@ -166,13 +168,14 @@ export class ItemsBuilder {
     const prompt = promptEntry?.t === 'user' ? promptEntry : null;
     const answerEntry = turn.answerEntryId ? entryStore.get(key(this.conv, turn.answerEntryId)) : undefined;
     const answer = answerEntry?.t === 'say' ? answerEntry : null;
+    const woke = promptEntry?.t === 'subagent' ? promptEntry : null;
     const entries = view.entryIds
       .filter((x) => x !== id && x !== turn.answerEntryId)
       .map((x) => entryStore.get(key(this.conv, x)))
       .filter((e): e is Entry => e !== undefined);
     entries.push(...this.unmarkedGates(id, entries));
     // A finished turn that has steps but none loaded yet is folded with its answer only: they load when it unfolds.
-    const notLoaded = turn.status !== 'live' && turn.stepCount > 0 && entries.length === 0;
+    const notLoaded = turn.status !== 'live' && turn.stepCount - (woke ? 1 : 0) > 0 && entries.length === 0;
     const steps = notLoaded ? null : entries;
     const nowOfTurn = now && now.turnId === id ? now : null;
     const wait = stalled ? 'machine' : null;
@@ -182,6 +185,7 @@ export class ItemsBuilder {
       have &&
       have.view.turn === turn &&
       have.prompt === prompt &&
+      have.woke === woke &&
       have.answer === answer &&
       have.now === nowOfTurn &&
       have.wait === wait &&
@@ -194,13 +198,14 @@ export class ItemsBuilder {
       key: id,
       turn,
       prompt,
+      woke,
       steps,
       answer,
       now: nowOfTurn,
       wait,
       endNote: null,
     };
-    this.turns.set(id, { view, prompt, answer, steps, now: nowOfTurn, wait, item });
+    this.turns.set(id, { view, prompt, woke, answer, steps, now: nowOfTurn, wait, item });
     return item;
   }
 }

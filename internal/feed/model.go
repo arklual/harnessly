@@ -203,8 +203,11 @@ func (b *builder) add(o *jsvalue.Object, offset int64) step {
 			b.late = nil
 			b.openTurn(&s, id, at)
 		}
-		b.push(&s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryNotice, Level: wire.NoticeInfo, Code: "task-notification",
-			Detail: sptr(str(o, "summary"))}, offset)
+		returned := b.finishSubagent(&s, o, id, at, opens, offset)
+		if !returned {
+			b.push(&s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryNotice, Level: wire.NoticeInfo, Code: "task-notification",
+				Detail: sptr(str(o, "summary"))}, offset)
+		}
 		if opens {
 			s.signals = append(s.signals, Signal{K: SignalTurnOpened, EntryID: id, TurnID: id, Offset: offset, At: at})
 		}
@@ -212,7 +215,7 @@ func (b *builder) add(o *jsvalue.Object, offset int64) step {
 		b.push(&s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryCompaction, TokensBefore: ptrNum(o, "beforeTokens"),
 			TokensAfter: ptrNum(o, "afterTokens"), Keep: []string{}}, offset)
 	case "agent-group":
-		if n := len(b.entries) - 1; n >= 0 && b.entries[n].T == wire.EntrySubagent && offset >= 0 && b.offsets[n] >= 0 &&
+		if n := len(b.entries) - 1; n >= 0 && b.entries[n].T == wire.EntrySubagent && b.entries[n].AgentID == b.entries[n].ID && offset >= 0 && b.offsets[n] >= 0 &&
 			b.offsets[n] < offset {
 			// A read that began inside a subagent's run: its lines go on the same group, as a whole read makes one.
 			e := b.entries[n]
@@ -374,6 +377,12 @@ func (b *builder) tool(s *step, o *jsvalue.Object, typ, id string, at wire.Ms, o
 	if use == "" {
 		use = id
 	}
+	if a, isAgent := o.Get("agent"); isAgent && typ == "tool-call" {
+		if call, isObj := a.(*jsvalue.Object); isObj {
+			b.subagent(s, call, id, use, at, offset)
+			return
+		}
+	}
 	e := wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryTool, ToolUseID: use, Tool: name, Summary: summary, OK: status(o)}
 	if out := str(o, "stdout"); out != "" {
 		e.Output = b.output(id, out)
@@ -523,6 +532,9 @@ func (b *builder) result(s *step, o *jsvalue.Object, id string, at wire.Ms, offs
 	e := b.entries[i]
 	ok2 := !truthy(o, "isError")
 	changed := e.OK == nil || *e.OK != ok2
+	if e.T == wire.EntrySubagent {
+		changed = b.settleSubagent(&e, target, o, ok2)
+	}
 	if e.T == wire.EntryTool {
 		if sum := str(o, "summary"); sum != "" && e.Tool != "AskUserQuestion" && e.Output == nil {
 			e.Output = b.output(target, sum)
@@ -615,7 +627,8 @@ func (b *builder) push(s *step, e wire.Entry, offset int64) {
 		if e.T != wire.EntryUser {
 			t.rec.StepCount++
 		}
-		if e.T == wire.EntryTool || e.T == wire.EntrySubagent {
+		// The agent that woke the turn is its opener, not an action of it.
+		if e.T == wire.EntryTool || e.T == wire.EntrySubagent && e.ID != id {
 			t.rec.ToolCount++
 		}
 		if e.T == wire.EntrySay {
@@ -655,4 +668,98 @@ func (b *builder) counts(e wire.Entry) *wire.TurnCounts {
 	}
 	t := b.turns[i].rec
 	return &wire.TurnCounts{ToolCount: t.ToolCount, StepCount: t.StepCount}
+}
+
+// subagent is an Agent call: the agent it starts shows in the feed as a subagent entry, running until its result (a
+// foreground agent) or its task notification (a background one) says what it returned. Until the result names the
+// agent its entry id stands for it.
+func (b *builder) subagent(s *step, call *jsvalue.Object, id, use string, at wire.Ms, offset int64) {
+	kind := str(call, "name")
+	if kind == "" {
+		kind = str(call, "type")
+	}
+	e := wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntrySubagent, AgentID: use, AgentType: kind,
+		Description: str(call, "description"), Status: wire.SubagentRunning}
+	if m := str(call, "model"); m != "" {
+		e.Model = sptr(m)
+	}
+	b.tools[use] = id
+	b.push(s, e, offset)
+}
+
+// settleSubagent applies the result of an Agent call to its entry and reports whether the entry changed. A background
+// agent's launch result only names the agent; a foreground agent's result is what it returned.
+func (b *builder) settleSubagent(e *wire.Entry, id string, o *jsvalue.Object, ok bool) bool {
+	changed := false
+	var agent *jsvalue.Object
+	if v, has := o.Get("agent"); has {
+		agent, _ = v.(*jsvalue.Object)
+	}
+	if agent != nil {
+		if aid := str(agent, "id"); aid != "" && aid != e.AgentID {
+			e.AgentID = aid
+			changed = true
+		}
+	}
+	if agent == nil || str(agent, "status") != "completed" && str(agent, "status") != "failed" {
+		if ok || e.Status == wire.SubagentFailed {
+			return changed
+		}
+		e.Status = wire.SubagentFailed
+		return true
+	}
+	e.Status = wire.SubagentDone
+	if !ok || str(agent, "status") == "failed" {
+		e.Status = wire.SubagentFailed
+	}
+	if text := str(agent, "text"); text != "" {
+		e.Output = b.output(id, text)
+	}
+	e.DurationMs = ptrNum(agent, "durationMs")
+	return true
+}
+
+// finishSubagent is a background agent's task notification: it settles the agent's entry with what the agent returned.
+// In a turn the agent's answer opens, the notification shows as a copy of the entry, the first of the turn; in a turn
+// that is running, the entry above is the one that changed. It reports whether the notification found an agent.
+func (b *builder) finishSubagent(s *step, o *jsvalue.Object, id string, at wire.Ms, opens bool, offset int64) bool {
+	i := -1
+	if target, has := b.tools[str(o, "toolUseId")]; has {
+		i = b.byID[target]
+	}
+	task := str(o, "taskId")
+	for k := len(b.entries) - 1; i < 0 && k >= 0; k-- {
+		if b.entries[k].T == wire.EntrySubagent && b.entries[k].AgentID == task {
+			i = k
+		}
+	}
+	if i < 0 || b.entries[i].T != wire.EntrySubagent {
+		return false
+	}
+	e := b.entries[i]
+	e.Status = wire.SubagentDone
+	switch str(o, "status") {
+	case "failed", "killed", "error", "stopped":
+		e.Status = wire.SubagentFailed
+	}
+	if res := str(o, "result"); res != "" {
+		e.Output = b.output(e.ID, res)
+	}
+	if u, has := o.Get("usage"); has {
+		if usage, isObj := u.(*jsvalue.Object); isObj {
+			e.DurationMs = ptrNum(usage, "durationMs")
+		}
+	}
+	e.Rev++
+	b.entries[i] = e
+	s.updated = append(s.updated, i)
+	if opens {
+		card := e
+		card.ID, card.At, card.Rev, card.TurnID = id, at, 1, nil
+		if res := str(o, "result"); res != "" {
+			card.Output = b.output(id, res)
+		}
+		b.push(s, card, offset)
+	}
+	return true
 }

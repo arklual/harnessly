@@ -788,7 +788,16 @@ export type Entry = EntryBase &
         ok: boolean | null;
         output: ToolOutput | null;
       }
-    | { t: 'subagent'; agentId: string; agentType: string; description: string; status: SubagentStatus }
+    | {
+        t: 'subagent';
+        agentId: string;
+        agentType: string;
+        description: string;
+        status: SubagentStatus;
+        model: string | null;
+        durationMs: number | null;
+        output: ToolOutput | null; // what the agent returned, once it has
+      }
     | { t: 'answers'; questionId: string; pairs: { q: string; a: string }[] }
     | { t: 'gate'; permissionId: string }
     | { t: 'compaction'; tokensBefore: number | null; tokensAfter: number | null; keep: string[] }
@@ -1566,7 +1575,15 @@ const entryKinds = {
   say: { md: str },
   think: { text: str },
   tool: { toolUseId: id, tool: str, summary: str, ok: nullable(bool), output: nullable(toolOutput) },
-  subagent: { agentId: id, agentType: str, description: str, status: oneOf(SUBAGENT_STATUSES) },
+  subagent: {
+    agentId: id,
+    agentType: str,
+    description: str,
+    status: oneOf(SUBAGENT_STATUSES),
+    model: nullable(str),
+    durationMs: nullable(int),
+    output: nullable(toolOutput),
+  },
   answers: { questionId, pairs: array(object({ q: str, a: str })) },
   gate: { permissionId },
   compaction: { tokensBefore: nullable(int), tokensAfter: nullable(int), keep: array(str) },

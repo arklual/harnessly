@@ -59,7 +59,7 @@ const claudeProtocolTags = "local-command-caveat|local-command-stdout|local-comm
 	"command-args|user-prompt-submit-hook|system-reminder"
 
 func init() {
-	for _, tag := range []string{"task-id", "event", "status", "summary", "result", "total_tokens", "tool_uses", "duration_ms"} {
+	for _, tag := range []string{"task-id", "tool-use-id", "event", "status", "summary", "result", "total_tokens", "tool_uses", "duration_ms"} {
 		tagREs[tag] = regexp.MustCompile(`<` + tag + `>([\s\S]*?)</` + tag + `>`)
 	}
 }
@@ -416,6 +416,9 @@ func parseTaskNotification(text string, ts float64) *jsvalue.Object {
 		result, hasResult = event, true
 	}
 	e := obj("id", unsetID, "type", "task-notification", "timestamp", ts, "taskId", taskID, "status", status, "summary", summary)
+	if use, ok := extractTag(xml, "tool-use-id"); ok && use != "" {
+		e.Set("toolUseId", use)
+	}
 	if hasResult {
 		e.Set("result", result)
 	}
@@ -629,7 +632,25 @@ func toolUseEntry(c *jsvalue.Object, b *claudeBase, ts float64) *jsvalue.Object 
 		e.Set("sentFiles", sent)
 	}
 	e.Set("status", "pending")
+	if isStr(toolName, "Agent") || isStr(toolName, "Task") {
+		e.Set("agent", subagentCall(input))
+	}
 	return e
+}
+
+// subagentCall is what an Agent call says about the agent it starts: its kind, its own name (a teammate has one), the
+// model asked for and whether it runs in the background.
+func subagentCall(input any) *jsvalue.Object {
+	o := obj()
+	for _, f := range [][2]string{{"type", "subagent_type"}, {"name", "name"}, {"model", "model"}, {"description", "description"}} {
+		if v, _ := get(input, f[1]).(string); v != "" {
+			o.Set(f[0], v)
+		}
+	}
+	if get(input, "run_in_background") == true {
+		o.Set("background", true)
+	}
+	return o
 }
 
 func askQuestions(toolName, input any) ([]any, bool) {
@@ -709,9 +730,52 @@ func (p *claudeParse) user(raw any, ts float64) []*jsvalue.Object {
 		if answers != nil {
 			e.Set("answers", answers)
 		}
+		if a := agentResult(get(raw, "toolUseResult"), get(item, "content")); a != nil {
+			e.Set("agent", a)
+		}
 		entries = append(entries, e)
 	}
 	return entries
+}
+
+// agentResult is what an Agent call's result says about the agent: its id, where it is (async_launched, completed, …)
+// and, for one that ran to the end inside the call, what it returned and for how long. nil for any other tool.
+func agentResult(res any, content any) *jsvalue.Object {
+	r, isObj := res.(*jsvalue.Object)
+	if !isObj {
+		return nil
+	}
+	res = r
+	id, _ := get(res, "agentId").(string)
+	if id == "" {
+		return nil
+	}
+	a := obj("id", id)
+	if st, _ := get(res, "status").(string); st != "" {
+		a.Set("status", st)
+	}
+	if st, _ := a.Get("status"); st == "completed" || st == "failed" {
+		var texts []string
+		parts, _ := get(res, "content").([]any)
+		if parts == nil {
+			parts, _ = content.([]any)
+		}
+		for _, part := range parts {
+			if t, ok := get(part, "text").(string); ok {
+				texts = append(texts, t)
+			}
+		}
+		if len(texts) == 0 {
+			if t, ok := content.(string); ok {
+				texts = append(texts, t)
+			}
+		}
+		a.Set("text", strings.Join(texts, "\n\n"))
+		if d, ok := get(res, "totalDurationMs").(float64); ok {
+			a.Set("durationMs", d)
+		}
+	}
+	return a
 }
 
 func recordOfStrings(v any) *jsvalue.Object {

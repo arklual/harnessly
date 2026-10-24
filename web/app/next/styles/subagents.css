@@ -1,0 +1,152 @@
+/* The subagents of a chat: the block in a turn (.hx-subs) and their cards in the right pane (.hx-subcard), from the
+   design. */
+.hx-subs {
+  border: 1px solid var(--hx-border-strong);
+  border-radius: var(--hx-radius-md);
+  padding: var(--hx-space-2) var(--hx-space-3);
+  background: var(--hx-bg-window);
+}
+.hx-subs__head {
+  display: flex;
+  align-items: center;
+  gap: var(--hx-space-2);
+  height: 30px;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+}
+.hx-subs__row {
+  display: flex;
+  align-items: center;
+  gap: var(--hx-space-2);
+  height: 32px;
+  font-size: var(--hx-text-sm);
+}
+button.hx-subs__row {
+  width: calc(100% + 12px);
+  padding: 0 6px;
+  margin: 0 -6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--hx-text-sm);
+  text-align: left;
+  cursor: pointer;
+  transition: background 200ms var(--hx-ease-out);
+}
+button.hx-subs__row:hover {
+  background: var(--hx-bg-hover);
+}
+.hx-subs__name {
+  flex: none;
+  font-weight: var(--hx-weight-medium);
+}
+.hx-subs__note {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+}
+.hx-subs__open {
+  flex: none;
+  color: var(--hx-fg-3);
+  font-size: 12px;
+  opacity: 0;
+  transition: opacity 200ms var(--hx-ease-out);
+}
+.hx-subs__row:hover .hx-subs__open,
+.hx-subs__row:focus-visible .hx-subs__open {
+  opacity: 1;
+}
+.hx-subs__status {
+  flex: none;
+  color: var(--hx-fg-3);
+}
+.hx-subs__row[data-status='running'] .hx-subs__status {
+  color: var(--hx-accent);
+  animation: hx-spin 1.2s linear infinite;
+}
+.hx-subs__row[data-status='done'] .hx-subs__status {
+  color: var(--hx-success);
+}
+.hx-subs__row[data-status='failed'] .hx-subs__status {
+  color: var(--hx-danger);
+}
+/* What the agent returned, under its row: the first lines, or all of it. */
+.hx-subs__out {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 6px 22px;
+  color: var(--hx-fg-2);
+  font-size: var(--hx-text-xs);
+  line-height: 18px;
+}
+.hx-subs__out .hx-md {
+  font-size: var(--hx-text-xs);
+  line-height: 18px;
+}
+.hx-subs__out[data-full='true'] .hx-md {
+  max-height: 360px;
+  overflow: auto;
+}
+.hx-subs__cut {
+  color: var(--hx-fg-3);
+}
+
+/* A subagent's card in the pane. */
+.hx-subcard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  margin-bottom: 8px;
+  border: 1px solid var(--hx-border);
+  border-radius: 12px;
+}
+.hx-subcard[data-focus='true'] {
+  border-color: var(--hx-border-strong);
+}
+.hx-subcard__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.hx-subcard__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--hx-fg-3);
+}
+.hx-subcard[data-status='run'] .hx-subcard__dot {
+  background: var(--hx-accent);
+  animation: hx-breathe 1.6s var(--hx-ease-in-out) infinite;
+}
+.hx-subcard[data-status='done'] .hx-subcard__dot {
+  background: var(--hx-success);
+}
+.hx-subcard[data-status='failed'] .hx-subcard__dot {
+  background: var(--hx-danger);
+}
+.hx-subcard__last {
+  margin: 4px 0 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--hx-bg-active);
+  color: var(--hx-fg-2);
+  font-size: var(--hx-text-xs);
+  line-height: 16px;
+}
+.hx-subcard__last .hx-md {
+  font-size: var(--hx-text-xs);
+  line-height: 16px;
+}
+.hx-subcard__last[data-full='true'] {
+  max-height: 60vh;
+  overflow: auto;
+}
