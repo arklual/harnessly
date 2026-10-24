@@ -79,6 +79,18 @@
   --hx-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --hx-m-ease: cubic-bezier(0.32, 0.72, 0, 1);
   --hx-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+
+  /* The terminal (the dock under the stage and the own shells of the pane): dark in both themes, as the design draws
+     it. xterm gets these as concrete colours, so its screen, its scrollbar and the box around it are one surface. */
+  --hx-term-bg: #141319;
+  --hx-term-fg: #e6e4ee;
+  --hx-term-dim: #a9a6b8;
+  --hx-term-mute: #8d8a9c;
+  --hx-term-cursor: #f4f3f8;
+  --hx-term-select: #3d3a52;
+  --hx-term-line: rgba(255, 255, 255, 0.06);
+  --hx-term-scrollbar: rgba(255, 255, 255, 0.16);
+  --hx-term-scrollbar-hover: rgba(255, 255, 255, 0.32);
 }
 
 :root,
