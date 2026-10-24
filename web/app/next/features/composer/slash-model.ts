@@ -411,7 +411,10 @@ export const effortRows = (agent: IPickerAgent, value: IModelChoice, query: stri
       source: effort,
       icon: ICON.setting,
       current: effort === value.effort,
-      action: { k: 'choose', choice: { provider: agent.provider, model: value.model, effort, ultracode: value.ultracode } },
+      action: {
+        k: 'choose',
+        choice: { provider: agent.provider, model: value.model, effort, ultracode: value.ultracode },
+      },
       score: match.score,
     });
   }

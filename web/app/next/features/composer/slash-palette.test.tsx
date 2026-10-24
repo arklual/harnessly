@@ -254,7 +254,12 @@ describe('settings in the palette', () => {
     expect(screen.getAllByRole('option')[0].getAttribute('data-current')).toBe('true');
     key('ArrowDown');
     key('Enter');
-    expect(pill.onChange).toHaveBeenCalledWith({ provider: 'claude', model: 'sonnet', effort: 'high', ultracode: false });
+    expect(pill.onChange).toHaveBeenCalledWith({
+      provider: 'claude',
+      model: 'sonnet',
+      effort: 'high',
+      ultracode: false,
+    });
     expect(field().value).toBe('');
   });
 
@@ -264,7 +269,12 @@ describe('settings in the palette', () => {
     type('/model son');
     expect(rows()).toHaveLength(1);
     key('Enter');
-    expect(pill.onChange).toHaveBeenCalledWith({ provider: 'claude', model: 'sonnet', effort: 'high', ultracode: false });
+    expect(pill.onChange).toHaveBeenCalledWith({
+      provider: 'claude',
+      model: 'sonnet',
+      effort: 'high',
+      ultracode: false,
+    });
   });
 
   it('/effort lists the depths of the model', () => {
@@ -274,7 +284,12 @@ describe('settings in the palette', () => {
     expect(rows()).toHaveLength(2);
     key('ArrowUp');
     key('Enter');
-    expect(pill.onChange).toHaveBeenCalledWith({ provider: 'claude', model: 'opus', effort: 'high', ultracode: false });
+    expect(pill.onChange).toHaveBeenCalledWith({
+      provider: 'claude',
+      model: 'opus',
+      effort: 'high',
+      ultracode: false,
+    });
   });
 
   it('does not change the model where the pill cannot, and says why', () => {

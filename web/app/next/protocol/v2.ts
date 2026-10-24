@@ -2046,7 +2046,9 @@ const commandBodies: { [K in Op]: Decoder<CommandBodies[K]> } = {
     object({ opId: id, provider, sessionId, cwd: absolutePath }),
     object({ opId: id, id: convId }),
   ),
-  model: legacyUltracode(object({ opId: id, id: convId, model: id, effort: nullable(effort) }, { ultracode: bool })),
+  model: legacyUltracode(
+    object({ opId: id, id: convId, model: id, effort: nullable(effort) }, { ultracode: bool }),
+  ),
   'bg.stop': object({ ...scoped, taskId: id }),
   'project.create': object({ opId: id }, { path: id, name: id }),
   'favorites.group.create': object({ opId: id, name: favName }),
