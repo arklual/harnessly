@@ -5,6 +5,8 @@
 //   designly-error  the library did not come
 //   designly-swap   the skeleton, then the cards: window.__anims has the animations running after the swap
 //   plan | files | machine   the right pane's tools that did not load
+//   artifacts       the Artifacts tool: a skeleton, then the rows, the titles arriving one by one (?ms= sets the skeleton's length)
+//   artifacts-error the links did not come, then they do; artifacts-titles: the titles did not come
 //   older           the feed's top after an older page failed
 //   limits          the composer's chip with limits that did not come
 // Each retry answers after a pause and the scene goes on to its loaded state. Never part of a production path.
@@ -16,6 +18,8 @@ import '@/next/styles/chat.css';
 import '@/next/styles/pane.css';
 import '@/next/styles/charts.css';
 import '@/next/styles/limits.css';
+import '@/next/styles/artifacts.css';
+import '@/next/styles/icons.css';
 import '@/next/dev/loading-gallery.css';
 
 import { useEffect, useState, type ReactNode } from 'react';
@@ -27,6 +31,9 @@ import LimitsChip from '@/next/features/limits/limits-chip';
 import FilesView from '@/next/features/pane/files-view';
 import MachineView from '@/next/features/pane/machine-view';
 import PlanView from '@/next/features/pane/plan-view';
+import ArtifactsView from '@/next/features/artifacts/artifacts-view';
+import { ARTIFACT_KIND, type IArtifactItem } from '@/next/features/artifacts/model';
+import { resetMetaStore, setMetaFetch } from '@/next/features/artifacts/meta-store';
 import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
 import type { MachineProc } from '@/next/protocol/v2';
 import type { TPending } from '@/next/ui/use-pending-list';
@@ -173,6 +180,173 @@ const FilesScene = () => {
   );
 };
 
+const DOCS = 'https://a.example.com';
+const link = (
+  patch: Partial<IArtifactItem> & Pick<IArtifactItem, 'url' | 'kind'>,
+  at: number,
+): IArtifactItem => ({
+  key: null,
+  label: null,
+  fallback: 'Документ',
+  where: patch.url.replace('https://', ''),
+  github: false,
+  readable: true,
+  at,
+  ...patch,
+});
+const ARTIFACT_ITEMS: IArtifactItem[] = [
+  link({ url: `${DOCS}/a/release-plan`, kind: ARTIFACT_KIND.doc }, 9),
+  link({ url: `${DOCS}/a/audit-q3`, kind: ARTIFACT_KIND.doc }, 8),
+  link({ url: `${DOCS}/b/flow`, kind: ARTIFACT_KIND.board, fallback: 'Доска' }, 7),
+  ...['3156', '3142', '3098', '3077', '2990'].map((n, i) =>
+    link(
+      {
+        url: `https://tracker.example.com/issue/TCK-${n}`,
+        kind: ARTIFACT_KIND.task,
+        key: `TCK-${n}`,
+        fallback: `TCK-${n}`,
+      },
+      6 - i,
+    ),
+  ),
+  link(
+    {
+      url: 'https://git.example.com/web/app/-/merge_requests/491',
+      kind: ARTIFACT_KIND.mr,
+      key: 'app !491',
+      fallback: 'app !491',
+    },
+    1,
+  ),
+  link(
+    {
+      url: 'https://example.com/changelog',
+      kind: ARTIFACT_KIND.link,
+      readable: false,
+      fallback: 'example.com/changelog',
+    },
+    0,
+  ),
+];
+const ARTIFACT_META: Record<string, unknown> = {
+  [`${DOCS}/a/release-plan`]: {
+    kind: 'artifact',
+    title: 'План выката: админка и афродита',
+    description: 'Что едет в пятницу и как откатить',
+  },
+  [`${DOCS}/a/audit-q3`]: {
+    kind: 'artifact',
+    title: 'Аудит нагрузки на ВМ за третий квартал',
+    description: null,
+  },
+  [`${DOCS}/b/flow`]: { kind: 'artifact', title: 'Путь покупателя', description: null },
+  'https://tracker.example.com/issue/TCK-3156': {
+    kind: 'issue',
+    key: 'TCK-3156',
+    title: 'Новый интерфейс: доводка правой панели',
+    state: 'In Progress',
+    resolved: false,
+    assignee: { name: 'Сергей Иванов', avatar: null },
+  },
+  'https://tracker.example.com/issue/TCK-3142': {
+    kind: 'issue',
+    key: 'TCK-3142',
+    title: 'Переезд чата на v2-протокол',
+    state: 'Testing',
+    resolved: false,
+    assignee: { name: 'Рома Петров', avatar: null },
+  },
+  'https://tracker.example.com/issue/TCK-3098': {
+    kind: 'issue',
+    key: 'TCK-3098',
+    title: 'Возвраты: заявка и документы',
+    state: 'Done',
+    resolved: true,
+    assignee: { name: 'Кирилл Орлов', avatar: null },
+  },
+  'https://tracker.example.com/issue/TCK-3077': {
+    kind: 'issue',
+    key: 'TCK-3077',
+    title: 'Лимиты подписки в шапке',
+    state: 'Open',
+    resolved: false,
+    assignee: null,
+  },
+  'https://tracker.example.com/issue/TCK-2990': {
+    kind: 'issue',
+    key: 'TCK-2990',
+    title: 'Сканер: офлайн-режим',
+    state: 'Done',
+    resolved: true,
+    assignee: { name: 'Сергей Иванов', avatar: null },
+  },
+  'https://git.example.com/web/app/-/merge_requests/491': {
+    kind: 'mr',
+    title: 'Кэш зависимостей и сборка вне Docker',
+    state: 'opened',
+    project: 'web/app',
+    iid: 491,
+    draft: false,
+  },
+};
+
+const ARTIFACT_SCENES = {
+  artifacts: 'ok',
+  'artifacts-error': 'links',
+  'artifacts-titles': 'titles',
+} as const;
+
+const ArtifactsScene = ({ mode }: { mode: 'ok' | 'links' | 'titles' }) => {
+  const [items, setItems] = useState<IArtifactItem[]>([]);
+  const [complete, setComplete] = useState(false);
+  const [failed, setFailed] = useState(mode === 'links');
+  useEffect(() => {
+    const born = Date.now();
+    resetMetaStore();
+    try {
+      localStorage.removeItem('hx-next:artifacts:items:v1');
+      localStorage.removeItem('hx-next:artifacts:meta:v1');
+    } catch {
+      // storage blocked
+    }
+    let n = 0;
+    setMetaFetch(async (url) => {
+      const asked = decodeURIComponent(url.split('url=')[1].split('&')[0]);
+      await later(null, 350 + 420 * n++);
+      // «titles»: the tracker does not answer for the first six seconds.
+      if (mode === 'titles' && Date.now() - born < 6000) return new Response('', { status: 502 });
+      return new Response(JSON.stringify(ARTIFACT_META[asked]));
+    });
+    if (mode === 'links') return () => setMetaFetch(null);
+    const timer = setTimeout(() => {
+      setItems(ARTIFACT_ITEMS);
+      setComplete(true);
+      watchAnimations();
+    }, SWAP_AFTER_MS);
+    return () => {
+      clearTimeout(timer);
+      setMetaFetch(null);
+    };
+  }, [mode]);
+  return (
+    <ArtifactsView
+      machine="m1"
+      convKey="gallery"
+      items={items}
+      complete={complete}
+      failed={failed}
+      onReload={() => {
+        setFailed(false);
+        setTimeout(() => {
+          setItems(ARTIFACT_ITEMS);
+          setComplete(true);
+        }, ANSWER_MS);
+      }}
+      onOpen={(_item, _title, event) => event.preventDefault()}
+    />
+  );
+};
+
 const NO_PROCS: ReadonlySet<string> = new Set();
 const NO_PENDING: ReadonlyMap<string, TPending> = new Map();
 
@@ -258,6 +432,14 @@ const Gallery = () => {
       <div className="hx-lg">
         <Box label={SCENE} tall>
           <DesignlyScene fail={SCENE === 'designly-error'} />
+        </Box>
+      </div>
+    );
+  if (SCENE === 'artifacts' || SCENE === 'artifacts-error' || SCENE === 'artifacts-titles')
+    return (
+      <div className="hx-lg">
+        <Box label={SCENE} tall>
+          <ArtifactsScene mode={ARTIFACT_SCENES[SCENE]} />
         </Box>
       </div>
     );
