@@ -183,6 +183,8 @@ func (c *cli) run(args []string) error {
 		return c.design(rest)
 	case "hook":
 		return c.hook(rest)
+	case "peers", "peer":
+		return c.peers(rest)
 	}
 	return usageErr("unknown command %q", cmd)
 }

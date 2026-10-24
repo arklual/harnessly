@@ -112,6 +112,18 @@ export async function sendJson<T>(
   return answerPage(res, read);
 }
 
+/** A runtime resource's POST or PUT with a JSON body (outside v2's commands): the answer through the strict reader. */
+export async function sendBody<T>(
+  method: 'POST' | 'PUT',
+  url: string,
+  body: unknown,
+  read: (v: unknown) => T,
+  timeoutMs: number,
+): Promise<PageOutcome<T>> {
+  const res = await timed(url, { method, headers: headers(true), body: JSON.stringify(body) }, timeoutMs);
+  return answerPage(res, read);
+}
+
 async function answerPage<T>(
   res: Response | 'timeout' | 'network',
   read: (v: unknown) => T,

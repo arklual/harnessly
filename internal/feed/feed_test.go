@@ -494,3 +494,21 @@ func TestAFailureNoticedLateEndsTheTurnAtItsLastLine(t *testing.T) {
 		t.Fatalf("end: %+v", tr)
 	}
 }
+
+// A message to another agent (SendMessage) is a tool step whose summary names the addressee and carries the text, so
+// the feed draws it as an outgoing message.
+func TestSendMessageStepCarriesTheAddresseeAndTheText(t *testing.T) {
+	text := `{"type":"user","timestamp":"2026-10-12T10:00:00.000Z","message":{"role":"user","content":"q"}}` + "\n" +
+		`{"type":"assistant","timestamp":"2026-10-12T10:00:01.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"SendMessage","input":{"to":"ticksly-ui-kit","summary":"s","message":"проверь\nдифф"}}]}}` + "\n"
+	f := New("c1", wire.ProviderClaude, &ClaudeSource{Path: write(t, text)})
+	f.Load()
+	for _, e := range f.b.entries {
+		if e.T == wire.EntryTool && e.Tool == "SendMessage" {
+			if e.Summary != "ticksly-ui-kit\nпроверь\nдифф" {
+				t.Fatalf("summary: %q", e.Summary)
+			}
+			return
+		}
+	}
+	t.Fatalf("no SendMessage step\n%s", shape(f))
+}
