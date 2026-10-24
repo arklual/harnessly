@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/ly-solutions/harnessly/internal/catalog"
+	"github.com/ly-solutions/harnessly/internal/preflight"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
@@ -97,5 +98,48 @@ func TestCodexModelsOfTheMachine(t *testing.T) {
 	if m.ID != "gpt-5.5" || m.Hint != "Frontier model for complex coding." || m.DefaultEffort == nil || *m.DefaultEffort != wire.EffortMedium ||
 		len(m.Efforts) != 4 || m.Efforts[3] != wire.EffortXHigh {
 		t.Fatalf("model: %+v", m)
+	}
+}
+
+// ultra is a level of its own on the models that have it, and a machine whose Codex has not written a model cache yet
+// still offers the models Codex ships with.
+func TestCodexModelsWithoutCacheAndUltra(t *testing.T) {
+	ms := machineModels(t, `{}`, "").v2Models(wire.ProviderCodex)
+	if len(ms) != 7 || ms[0].ID != "gpt-5.6-sol" {
+		t.Fatalf("built-in models: %+v", ms)
+	}
+	for _, id := range []string{"gpt-5.6-sol", "gpt-5.6-terra"} {
+		m := byID(ms, id)
+		if len(m.Efforts) != 6 || m.Efforts[5] != wire.EffortUltra || m.DefaultEffort == nil {
+			t.Errorf("%s: %+v", id, m)
+		}
+	}
+	if m := byID(ms, "gpt-5.6-luna"); len(m.Efforts) != 5 || m.Efforts[4] != wire.EffortMax {
+		t.Errorf("luna: %+v", m)
+	}
+	for _, m := range ms {
+		if err := m.Validate(); err != nil {
+			t.Errorf("%s: %v", m.ID, err)
+		}
+	}
+	cache := `{"models":[{"slug":"gpt-5.6-sol","visibility":"list","default_reasoning_level":"low","supported_reasoning_levels":[{"effort":"high"},{"effort":"ultra"}]}]}`
+	if got := byID(machineModels(t, `{}`, cache).v2Models(wire.ProviderCodex), "gpt-5.6-sol"); len(got.Efforts) != 2 || got.Efforts[1] != wire.EffortUltra {
+		t.Errorf("from the cache: %+v", got)
+	}
+}
+
+// Codex that is installed but not signed in is not ready.
+func TestAgentsNowCodexLogin(t *testing.T) {
+	status := func(r preflight.Codex) wire.AgentInstallStatus {
+		return agentsNow(preflight.Result{Claude: preflight.Claude{Installed: true, LoggedIn: true}, Codex: r}, nil)[1].Status
+	}
+	if got := status(preflight.Codex{}); got != wire.InstallMissing {
+		t.Errorf("missing: %s", got)
+	}
+	if got := status(preflight.Codex{Installed: true}); got != wire.InstallLoginRequired {
+		t.Errorf("signed out: %s", got)
+	}
+	if got := status(preflight.Codex{Installed: true, LoggedIn: true}); got != wire.InstallReady {
+		t.Errorf("signed in: %s", got)
 	}
 }

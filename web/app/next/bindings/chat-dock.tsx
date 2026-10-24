@@ -32,7 +32,7 @@ import { failureText, settled } from '@/next/bindings/outcome';
 import { isHanded } from '@/next/bindings/feed-items';
 import { useUploads } from '@/next/bindings/use-uploads';
 import ConnectionBanner from '@/next/features/connection/banner';
-import { pickerAgentOf, type IModelChoice } from '@/next/features/composer/agents';
+import { pickerAgentOf, type IModelChoice, type IPickerAgent } from '@/next/features/composer/agents';
 import Composer, { type IComposerQuote, type TSendMode } from '@/next/features/composer/composer';
 import DockBar from '@/next/features/composer/dock-bar';
 import { refusalReason } from '@/next/features/chat/model-switch';
@@ -97,7 +97,8 @@ interface IChatDockProps {
  */
 const keepText = (text: string) => text;
 
-const modelBlocked = (canSwitch: boolean): string | null => (canSwitch ? null : t('next.picker.cantSwitch'));
+const modelBlocked = (agent: IPickerAgent): string | null =>
+  agent.canSwitch ? null : t('next.picker.cantSwitch', { agent: agent.name });
 
 const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
   const enterSends = useEnterSends();
@@ -278,7 +279,7 @@ const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
                   ultracode: wanted?.ultracode === true,
                 },
                 busy: modelBusy,
-                blocked: modelBlocked(agent.canSwitch),
+                blocked: modelBlocked(agent),
                 agents: [agent],
                 locked: true,
                 onChange: (choice) => void onModel(choice),

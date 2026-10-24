@@ -236,7 +236,7 @@
   "next.settings.machines.off": "не отвечает",
   "next.settings.machines.offSince": "не отвечает, был в сети {ago}",
   "next.settings.machines.missing": "{name} не установлен",
-  "next.settings.machines.loginRequired": "{name}: нужен вход",
+  "next.settings.machines.loginRequired": "{name}: нужен вход (выполните {command})",
   "next.settings.machines.foot": "Новые чаты открываются на основной машине. Список ведёт кластер: добавить машину из этого экрана пока нельзя.",
   "next.settings.apps.by.tracker": "YouTrack",
   "next.settings.apps.by.gitlab": "GitLab",

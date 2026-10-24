@@ -11,7 +11,9 @@
           {"id": "sonnet", "label": "Sonnet", "hint": "Everyday work", "efforts": ["low", "medium", "high", "xhigh", "max"], "defaultEffort": "medium"},
           {"id": "opus", "label": "Opus", "hint": "The strongest", "efforts": ["low", "medium", "high", "xhigh", "max"], "defaultEffort": null}
         ]},
-      {"provider": "codex", "version": null, "status": "missing", "canSwitchModel": false, "models": []}
+      {"provider": "codex", "version": "0.152.0", "status": "login-required", "canSwitchModel": false, "models": [
+          {"id": "gpt-5.6-sol", "label": "GPT-5.6-Sol", "hint": "", "efforts": ["low", "medium", "high", "xhigh", "max", "ultra"], "defaultEffort": "low"}
+        ]}
     ]
   }
 }
