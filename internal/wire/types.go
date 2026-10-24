@@ -156,7 +156,10 @@ type Conversation struct {
 	// each where it happened. Absent when there were none.
 	ModelLog []ModelSwitch `json:"modelLog,omitempty"`
 	Recap    *Recap        `json:"recap,omitempty"` // Claude's latest «while you were away» summary; absent when it has none
-	Rev      int64         `json:"rev"`
+	// BgAgents is how many background subagents run beside the agent now: a chat that waits for them is still at work
+	// although its prompt is free. Absent when none does.
+	BgAgents int   `json:"bgAgents,omitempty"`
+	Rev      int64 `json:"rev"`
 
 	// Server only: the tmux session, the transcript and the agent's session id.
 	Session        string `json:"-"`
@@ -1136,6 +1139,17 @@ type BgStopCmd struct {
 	TaskID         string `json:"taskId"`
 }
 
+// GoalCmd sets the session's /goal (Claude only): «/goal text» is typed into the agent, and an empty text clears
+// it («/goal clear»). It queues as a command message; the goal on the record follows what the transcript says.
+type GoalCmd struct {
+	OpID string `json:"opId"`
+	ID   string `json:"id"`
+	Text string `json:"text"`
+}
+
+// GoalTextMax is the longest goal a page may set, in characters.
+const GoalTextMax = 2000
+
 // ProjectCreateCmd makes a folder of the machine a project. Name is what the person calls it, the folder's own name
 // when empty. Without a path the project is a named group of chats that start in the machine's default folder.
 type ProjectCreateCmd struct {
@@ -1163,6 +1177,7 @@ func (ConversationResumeCmd) Op() Op  { return OpConversationResume }
 func (ModelCmd) Op() Op               { return OpModel }
 func (BgStopCmd) Op() Op              { return OpBgStop }
 func (ProjectCreateCmd) Op() Op       { return OpProjectCreate }
+func (GoalCmd) Op() Op                { return OpGoal }
 
 func (c SendCmd) OpKey() string                { return c.OpID }
 func (c CancelCmd) OpKey() string              { return c.OpID }
@@ -1183,6 +1198,7 @@ func (c ConversationResumeCmd) OpKey() string  { return c.OpID }
 func (c ModelCmd) OpKey() string               { return c.OpID }
 func (c BgStopCmd) OpKey() string              { return c.OpID }
 func (c ProjectCreateCmd) OpKey() string       { return c.OpID }
+func (c GoalCmd) OpKey() string                { return c.OpID }
 
 // CmdResult is the answer of a command. Accepted and queued carry the channel and seq from which the effect shows
 // on the socket — the page waits for that seq, not for a timer — and Rev or ID when the command made one;
@@ -1749,10 +1765,11 @@ const (
 	OpModel               Op = "model"
 	OpBgStop              Op = "bg.stop"
 	OpProjectCreate       Op = "project.create"
+	OpGoal                Op = "goal"
 )
 
 // Ops is every Op, in the schema's order.
-var Ops = []Op{OpSend, OpCancel, OpRetry, OpPromote, OpAnswer, OpDecide, OpInterrupt, OpQueueResume, OpSeen, OpConversationCreate, OpConversationRename, OpConversationPin, OpConversationMove, OpConversationDelete, OpConversationRestore, OpConversationResume, OpModel, OpBgStop, OpProjectCreate}
+var Ops = []Op{OpSend, OpCancel, OpRetry, OpPromote, OpAnswer, OpDecide, OpInterrupt, OpQueueResume, OpSeen, OpConversationCreate, OpConversationRename, OpConversationPin, OpConversationMove, OpConversationDelete, OpConversationRestore, OpConversationResume, OpModel, OpBgStop, OpProjectCreate, OpGoal}
 
 // PromoteTo is where promote moves a queued message.
 type PromoteTo string

@@ -594,6 +594,7 @@ var commands = map[Op]func([]byte) (Command, error){
 	OpModel:               as[ModelCmd, Command],
 	OpBgStop:              as[BgStopCmd, Command],
 	OpProjectCreate:       as[ProjectCreateCmd, Command],
+	OpGoal:                as[GoalCmd, Command],
 }
 
 // DecodeCommand reads and checks the body of POST /api/v2/cmd/<op>; an unknown op or field is an error.

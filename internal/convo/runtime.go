@@ -186,6 +186,11 @@ func (r *Runtime) Stop() {
 func (r *Runtime) restore(f convFile) {
 	rec := f.Conv
 	rec.Session, rec.TranscriptPath, rec.AgentSessionID = f.Session, f.TranscriptPath, f.AgentSessionID
+	rec.BgAgents = 0 // the agent's tasks are read again after a start
+	if rec.SeenAt == 0 {
+		// A record from before seenAt was kept: what it had finished then was read, or every old chat would be unread.
+		rec.SeenAt = rec.LastActivityAt
+	}
 	c := newConv(&r.d, rec)
 	c.deletedAt = f.DeletedAt
 	c.box.Restore(f.Outbox)
@@ -871,6 +876,8 @@ func convOf(cmd wire.Command) string {
 		return m.ID
 	case wire.BgStopCmd:
 		return m.ConversationID
+	case wire.GoalCmd:
+		return m.ID
 	}
 	return ""
 }
@@ -998,7 +1005,7 @@ func (r *Runtime) create(m wire.ConversationCreateCmd) wire.CmdResult {
 	now := r.d.Clock.Now()
 	rec := wire.Conversation{ID: "tab-" + newID(), MachineID: r.d.MachineID, ProjectID: projectID, Cwd: cwd,
 		Provider: m.Provider, Model: m.Model, TitleSource: wire.TitleFromFirstMessage, CreatedAt: ms(now),
-		LastActivityAt: ms(now), State: wire.AgentState{K: wire.StateUnknown, Since: ms(now)}, Rev: 1}
+		LastActivityAt: ms(now), SeenAt: ms(now), State: wire.AgentState{K: wire.StateUnknown, Since: ms(now)}, Rev: 1}
 	if m.First != nil {
 		rec.Title = titleOf(m.First.Text)
 	}
@@ -1081,7 +1088,7 @@ func (r *Runtime) resumeSession(m wire.ConversationResumeCmd) wire.CmdResult {
 	}
 	now := r.d.Clock.Now()
 	rec := wire.Conversation{ID: "tab-" + newID(), MachineID: r.d.MachineID, Cwd: cwd, Provider: m.Provider,
-		Title: titleOf(s.Title), TitleSource: wire.TitleFromFirstMessage, CreatedAt: ms(now), LastActivityAt: ms(now),
+		Title: titleOf(s.Title), TitleSource: wire.TitleFromFirstMessage, CreatedAt: ms(now), LastActivityAt: ms(now), SeenAt: ms(now),
 		State: wire.AgentState{K: wire.StateUnknown, Since: ms(now)}, Rev: 1,
 		TranscriptPath: s.TranscriptPath, AgentSessionID: m.SessionID}
 	r.mu.Lock()
