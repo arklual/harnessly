@@ -112,11 +112,12 @@ interface IOutgoingStateProps {
   message: Message;
   phase: TMessagePhase;
   onRetry: (clientId: string) => Promise<unknown>;
+  onResend?: (clientId: string) => Promise<unknown>;
   onDelete: (clientId: string) => Promise<unknown>;
 }
 
-const OutgoingState = ({ message, phase, onRetry, onDelete }: IOutgoingStateProps) => {
-  const action = usePending<'retry' | 'delete'>();
+const OutgoingState = ({ message, phase, onRetry, onResend, onDelete }: IOutgoingStateProps) => {
+  const action = usePending<'retry' | 'resend' | 'delete'>();
   const busy = isBusy(action.phase);
   if (phase === MESSAGE_PHASE.handed) {
     return (
@@ -155,6 +156,7 @@ const OutgoingState = ({ message, phase, onRetry, onDelete }: IOutgoingStateProp
   if (phase !== MESSAGE_PHASE.failed || message.state.k !== 'failed') return null;
   const reason = reasonOf(message, message.state.code);
   const retryable = message.state.retryable;
+  const resendable = !!message.resendable && !!onResend;
   return (
     <div className="hx-msg-user__state" data-tone="fail" role="alert">
       <Icon name="circle-alert" size="sm" />
@@ -168,6 +170,18 @@ const OutgoingState = ({ message, phase, onRetry, onDelete }: IOutgoingStateProp
           onClick={() => action.run('retry', () => onRetry(message.clientId))}
         >
           {t('next.message.retry')}
+          <span className="hx-spin" aria-hidden="true" />
+        </button>
+      )}
+      {resendable && (
+        <button
+          type="button"
+          className="hx-msg-user__act"
+          data-busy={(busy && action.key === 'resend') || undefined}
+          disabled={busy}
+          onClick={() => action.run('resend', () => onResend(message.clientId))}
+        >
+          {t('next.message.resend')}
           <span className="hx-spin" aria-hidden="true" />
         </button>
       )}
@@ -194,6 +208,8 @@ interface IUserMessageProps {
   steered?: boolean;
   offline: boolean;
   onRetry: (clientId: string) => Promise<unknown>;
+  /** Sends a refused message again as a new one (only for a refusal whose cause may have passed). */
+  onResend?: (clientId: string) => Promise<unknown>;
   onDelete: (clientId: string) => Promise<unknown>;
 }
 
@@ -206,6 +222,7 @@ const UserMessage = ({
   steered = false,
   offline,
   onRetry,
+  onResend,
   onDelete,
 }: IUserMessageProps) => {
   const phase = useMessagePhase(
@@ -236,7 +253,15 @@ const UserMessage = ({
             )}
           </div>
         )}
-        {outgoing && <OutgoingState message={outgoing} phase={phase} onRetry={onRetry} onDelete={onDelete} />}
+        {outgoing && (
+          <OutgoingState
+            message={outgoing}
+            phase={phase}
+            onRetry={onRetry}
+            onResend={onResend}
+            onDelete={onDelete}
+          />
+        )}
       </div>
     </div>
   );

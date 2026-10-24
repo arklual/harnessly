@@ -35,7 +35,7 @@ import { useDockStatus } from '@/next/bindings/use-dock-status';
 import Queue from '@/next/features/composer/queue';
 import type { ComposerMode, QueueRow } from '@/next/features/composer/types';
 import QuestionCard from '@/next/features/questions/question-card';
-import type { ConvId, PromoteTo } from '@/next/protocol/v2';
+import type { AgentStateKind, ConvId, MachineId, PromoteTo } from '@/next/protocol/v2';
 import { reconnectNow, useConnection } from '@/next/stores/connection';
 import { openGates, useFedClients, useGates, useQueue } from '@/next/stores/conversation';
 import { useConversation } from '@/next/stores/conversations';
@@ -65,6 +65,8 @@ const straightTo = (working: boolean): PromoteTo => (working ? 'steer' : 'now');
 
 interface IChatDockProps {
   conv: ConvId;
+  /** The machine of the chat: known from the cached feed before the conversation's record has come. */
+  machine: MachineId;
 }
 
 /**
@@ -73,10 +75,9 @@ interface IChatDockProps {
  */
 const modelBlocked = (canSwitch: boolean): string | null => (canSwitch ? null : t('next.picker.cantSwitch'));
 
-const ChatDock = ({ conv }: IChatDockProps) => {
+const ChatDock = ({ conv, machine }: IChatDockProps) => {
   const enterSends = useEnterSends();
   const record = useConversation(conv);
-  const machine = record?.machineId ?? null;
   const machineView = useMachine(machine);
   const connection = useConnection(machine);
   const draft = useDraft(conv);
@@ -97,7 +98,7 @@ const ChatDock = ({ conv }: IChatDockProps) => {
   if (question) mode = 'answer';
   else if (working) mode = 'working';
   else if (stopped) mode = 'stopped';
-  const maxText = machine ? limitsOf(machine).maxText : 0;
+  const maxText = limitsOf(machine).maxText;
 
   const agentState = record?.state.k;
   const rows = useMemo(
@@ -117,7 +118,6 @@ const ChatDock = ({ conv }: IChatDockProps) => {
 
   const onSubmit = useCallback(
     (sendMode: TSendMode) => {
-      if (!machine) return;
       if (question) {
         toast(t('next.ask.useCard'), { tone: 'info' });
         return;
@@ -158,7 +158,7 @@ const ChatDock = ({ conv }: IChatDockProps) => {
   // The pill shows what the agent last said; a change waits for its answer and a refusal says why.
   const [modelBusy, setModelBusy] = useState(false);
   const onModel = async (choice: IModelChoice) => {
-    if (!machine || choice.model === null) return;
+    if (choice.model === null) return;
     setModelBusy(true);
     try {
       await settled(setModel(machine, conv, choice.model, choice.effort));
@@ -169,13 +169,13 @@ const ChatDock = ({ conv }: IChatDockProps) => {
     }
   };
 
+  // The field is there from the first frame, so the page does not jump when the chat's record arrives; the pill that
+  // needs the record comes later inside it.
   const agent = record ? pickerAgentOf(machineView?.machine.agents ?? [], record.provider) : null;
   const status = useDockStatus(record, pending, agent);
-
-  if (!machine || !record) return null;
   // The pill shows what the chat will run on: a change that waits is already the choice, the line over the field says
   // when it takes effect.
-  const wanted = record.pendingModel ?? record.model;
+  const wanted = record?.pendingModel ?? record?.model;
 
   return (
     <>
@@ -214,18 +214,20 @@ const ChatDock = ({ conv }: IChatDockProps) => {
         onStop={() => settled(interrupt(machine, conv))}
         waiting={waitingAgents > 0}
         picker={
-          agent && {
-            value: {
-              provider: record.provider,
-              model: wanted?.id ?? null,
-              effort: wanted?.effort ?? null,
-            },
-            busy: modelBusy,
-            blocked: modelBlocked(agent.canSwitch),
-            agents: [agent],
-            locked: true,
-            onChange: (choice) => void onModel(choice),
-          }
+          record && agent
+            ? {
+                value: {
+                  provider: record.provider,
+                  model: wanted?.id ?? null,
+                  effort: wanted?.effort ?? null,
+                },
+                busy: modelBusy,
+                blocked: modelBlocked(agent.canSwitch),
+                agents: [agent],
+                locked: true,
+                onChange: (choice) => void onModel(choice),
+              }
+            : null
         }
         attachments={uploads.attachments}
         onFiles={uploads.onFiles}
@@ -245,16 +247,15 @@ const ChatDock = ({ conv }: IChatDockProps) => {
             used: window.usedTokens,
             limit: window.limitTokens,
             compacting,
-            onCompact:
-              idle && machine
-                ? () =>
-                    sendMessage(machine, {
-                      conversationId: conv,
-                      text: '/compact',
-                      attachments: [],
-                      mode: 'queue',
-                    })
-                : undefined,
+            onCompact: idle
+              ? () =>
+                  sendMessage(machine, {
+                    conversationId: conv,
+                    text: '/compact',
+                    attachments: [],
+                    mode: 'queue',
+                  })
+              : undefined,
           }
         }
         maxText={maxText}

@@ -10,6 +10,7 @@ import {
   createConversation,
   renameConversation,
   retryCommand,
+  resendRefused,
   retryMessage,
   runCommand,
   sendMessage,
@@ -209,6 +210,32 @@ describe('a message from draft to its end', () => {
     expect(msg(id).state.k).toBe('failed');
     cancelMessage(id);
     expect(msg(id).state).toEqual({ k: 'cancelled', by: 'user' });
+  });
+});
+
+describe('a refusal whose cause may have passed', () => {
+  it('can be sent again as a new message with the same words; a refusal on the merits cannot', async () => {
+    const { rt, m } = await openChat();
+    rt.handlers.set('send', () => ({ r: 'refused', code: 'agent-gone' }));
+    const id = sendMessage(m, { conversationId: CONV, text: 'ещё раз' });
+    await settle();
+    // agent-gone is not on the road: the person sees the refusal.
+    expect(msg(id)).toMatchObject({ state: { k: 'failed', code: 'refused' }, refused: 'agent-gone' });
+    rt.handlers.delete('send');
+    const next = resendRefused(id);
+    expect(next).not.toBeNull();
+    expect(next).not.toBe(id);
+    expect(msg(id).state).toEqual({ k: 'cancelled', by: 'user' });
+    expect(msg(next!)).toMatchObject({ text: 'ещё раз', conversationId: CONV });
+    await settle();
+    expect(msg(next!).state.k).not.toBe('failed');
+
+    rt.handlers.set('send', () => ({ r: 'refused', code: 'text-too-long' }));
+    const long = sendMessage(m, { conversationId: CONV, text: 'длинно' });
+    await settle();
+    expect(msg(long).refused).toBe('text-too-long');
+    expect(resendRefused(long)).toBeNull();
+    expect(msg(long).state.k).toBe('failed');
   });
 });
 

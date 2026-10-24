@@ -27,7 +27,13 @@ import {
   type TurnView,
 } from '@/next/stores/conversation';
 import { conversationsStore } from '@/next/stores/conversations';
-import { convMessagesStore, messagesStore, waitsInQueue, type MessageView } from '@/next/stores/messages';
+import {
+  convMessagesStore,
+  isPassingRefusal,
+  messagesStore,
+  waitsInQueue,
+  type MessageView,
+} from '@/next/stores/messages';
 
 interface ICachedTurn {
   view: TurnView;
@@ -65,6 +71,29 @@ const isOutgoing = (
   !(m.state.k === 'accepted' && m.state.entryId !== null && prompted.has(m.state.entryId)) &&
   !waitsInQueue(m, agent);
 
+const isRefused = (m: MessageView): boolean => m.state.k === 'failed' && m.refused !== null;
+
+const sameWords = (a: string, b: string): boolean => a.trim() === b.trim();
+
+/** Whether a turn that began after the message was written opened with the same words: it was delivered after all. */
+const deliveredSince = (items: readonly FeedItem[], m: MessageView): boolean =>
+  items.some(
+    (item) =>
+      item.kind === 'turn' &&
+      item.prompt !== null &&
+      item.turn.startedAt >= m.createdAt &&
+      sameWords(item.prompt.text, m.text),
+  );
+
+/**
+ * A refused message keeps its chronological place: before the first turn that began after it was written, not at the
+ * end under whatever the agent did since. A message of the latest moment is at the end like any other.
+ */
+const placeOfRefused = (items: readonly FeedItem[], m: MessageView): number => {
+  const at = items.findIndex((item) => item.kind === 'turn' && item.turn.startedAt > m.createdAt);
+  return at === -1 ? items.length : at;
+};
+
 /**
  * A steer the runtime typed into the agent and the agent has not read: it is in the agent's own queue until the end of
  * its step, which may take minutes. The runtime confirms the read with the transcript entry (accepted), not before.
@@ -82,6 +111,7 @@ const messageOf = (m: MessageView, handed: boolean): Message => ({
   handed,
   waitsMachine: m.issue !== null,
   refusal: m.refused,
+  resendable: m.state.k === 'failed' && isPassingRefusal(m.refused),
 });
 
 const sameModel = (a: SwitchModel | null, b: SwitchModel | null): boolean =>
@@ -180,15 +210,20 @@ export class ItemsBuilder {
     for (const id of convMessagesStore.get(this.conv) ?? []) {
       const m = messagesStore.get(id);
       if (!m || !isOutgoing(m, agent, prompted, fed)) continue;
+      const refusal = isRefused(m);
+      // A refused message whose words were delivered later is answered: it does not stand there for ever.
+      if (refusal && deliveredSince(items, m)) continue;
       kept.add(id);
       const handed = isHanded(m);
       const have = this.outgoing.get(id);
-      if (have && have.source === m && have.handed === handed) items.push(have.item);
+      let item: OutgoingItem;
+      if (have && have.source === m && have.handed === handed) item = have.item;
       else {
-        const item: OutgoingItem = { kind: 'outgoing', key: id, message: messageOf(m, handed) };
+        item = { kind: 'outgoing', key: id, message: messageOf(m, handed) };
         this.outgoing.set(id, { source: m, handed, item });
-        items.push(item);
       }
+      if (refusal) items.splice(placeOfRefused(items, m), 0, item);
+      else items.push(item);
     }
     for (const id of [...this.outgoing.keys()]) if (!kept.has(id)) this.outgoing.delete(id);
 

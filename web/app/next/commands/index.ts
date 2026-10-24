@@ -16,6 +16,7 @@ export {
   cancelMessage,
   flushOutbox,
   promoteMessage,
+  resendRefused,
   retryMessage,
   sendMessage,
   startOutbox,

@@ -166,6 +166,8 @@ export interface Message {
   waitsMachine?: boolean;
   /** failed{refused}: the runtime's code (a key of next.refuse.*), for the reason under the bubble. */
   refusal?: string | null;
+  /** failed{refused} for a cause that may have passed: the same words can be sent again as a new message. */
+  resendable?: boolean;
 }
 
 export type PauseReason = 'interrupted' | 'user' | 'launch-failed' | 'agent-gone';

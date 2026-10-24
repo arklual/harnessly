@@ -98,6 +98,7 @@
   "next.message.failType": "Не отправлено: не удалось ввести агенту",
   "next.message.failUnconfirmed": "Не отправлено: агент не подтвердил",
   "next.message.failUpload": "Не отправлено: не загрузилось вложение",
+  "next.message.resend": "Отправить ещё раз",
   "next.message.retry": "Повторить",
   "next.message.slow": "Дольше обычного…",
   "next.message.steer": "Отправляется сразу, в ход работы",

@@ -137,6 +137,7 @@ const Row = memo(({ item, open, enter, offline, machineName, handlers, modelLabe
         outgoing={item.message}
         offline={offline}
         onRetry={handlers.onRetryMessage}
+        onResend={handlers.onResendMessage}
         onDelete={handlers.onDeleteMessage}
       />
     ) : (
@@ -148,6 +149,7 @@ const Row = memo(({ item, open, enter, offline, machineName, handlers, modelLabe
           outgoing={null}
           offline={offline}
           onRetry={handlers.onRetryMessage}
+          onResend={handlers.onResendMessage}
           onDelete={handlers.onDeleteMessage}
         />
       )
@@ -400,6 +402,7 @@ const Feed = (props: IFeedProps) => {
       onRetryTurn: (turnId) => latest.current.onRetryTurn(turnId),
       onRetryMessage: (clientId) => latest.current.onRetryMessage(clientId),
       onDeleteMessage: (clientId) => latest.current.onDeleteMessage(clientId),
+      onResendMessage: (clientId) => latest.current.onResendMessage?.(clientId) ?? Promise.resolve(),
       renderGate: (permissionId) => latest.current.renderGate?.(permissionId) ?? null,
     }),
     [toggle],

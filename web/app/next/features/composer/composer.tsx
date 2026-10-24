@@ -101,6 +101,8 @@ export interface IComposerProps {
   /** Enter sends (the default); off: Enter is a new line and Ctrl/Cmd+Enter sends (Settings). */
   enterSends?: boolean;
   inputRef?: Ref<HTMLTextAreaElement>;
+  /** The field stands in its place before the chat is known (a page just loaded): quiet, nothing in it can be used yet. */
+  quiet?: boolean;
 }
 
 export const RecordingTime = ({ startedAt }: { startedAt: number }) => {
@@ -312,6 +314,7 @@ const Composer = (props: IComposerProps) => {
       className="hx-composer"
       data-rec={recording ? 'true' : undefined}
       data-mode={dropping ? 'drop' : undefined}
+      data-quiet={props.quiet || undefined}
     >
       {dropping && (
         <div className="hx-drop" aria-hidden="true">
@@ -374,6 +377,7 @@ const Composer = (props: IComposerProps) => {
             ref={fieldRef}
             className="hx-composer__input"
             rows={1}
+            disabled={props.quiet}
             value={value}
             placeholder={t(PLACEHOLDER_KEYS[mode])}
             aria-label={t('next.composer.label')}
