@@ -3,6 +3,7 @@ package wire
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"unicode/utf8"
 )
 
@@ -20,14 +21,19 @@ const DraftTextMax = 20000
 // DraftsMax is how many drafts a machine keeps; past that the least recently written go first.
 const DraftsMax = 500
 
-// Draft is the text of one composer: of a conversation (Key is its id) or of the new-chat field (DraftNew). Rev starts
-// at 1 and grows by one with every write; DeviceID is the device that wrote it, At when (ms).
+// DraftAttachmentsMax is how many uploaded files a draft holds, as many as a message takes.
+const DraftAttachmentsMax = 20
+
+// Draft is the field of one composer: of a conversation (Key is its id) or of the new-chat field (DraftNew), its text
+// and the files already uploaded for it (absent when none: a clear after a send empties both). Rev starts at 1 and
+// grows by one with every write; DeviceID is the device that wrote it, At when (ms).
 type Draft struct {
-	Key      string `json:"key"`
-	Text     string `json:"text"`
-	Rev      int64  `json:"rev"`
-	DeviceID string `json:"deviceId"`
-	At       int64  `json:"at"`
+	Key         string          `json:"key"`
+	Text        string          `json:"text"`
+	Attachments []AttachmentRef `json:"attachments,omitempty"`
+	Rev         int64           `json:"rev"`
+	DeviceID    string          `json:"deviceId"`
+	At          int64           `json:"at"`
 }
 
 // DraftUpsertEv is a draft after a write of it.
@@ -38,10 +44,16 @@ type DraftUpsertEv struct {
 // DraftSetCmd writes a draft: Rev must be the draft's current revision + 1 (1 for a draft the machine does not have),
 // else the answer is refused{conflict} and the page waits for the current draft on the convs channel.
 type DraftSetCmd struct {
-	OpID string `json:"opId"`
-	Key  string `json:"key"`
-	Text string `json:"text"`
-	Rev  int64  `json:"rev"`
+	OpID        string          `json:"opId"`
+	Key         string          `json:"key"`
+	Text        string          `json:"text"`
+	Attachments []AttachmentRef `json:"attachments,omitempty"`
+	Rev         int64           `json:"rev"`
+}
+
+// SameField reports whether the command writes what d already holds (text and files).
+func (c DraftSetCmd) SameField(d Draft) bool {
+	return c.Text == d.Text && slices.Equal(c.Attachments, d.Attachments)
 }
 
 // ValidDraftKey reports whether key names a draft: a conversation id or DraftNew.
@@ -61,13 +73,21 @@ func draftText(text string) error {
 	return nil
 }
 
+func draftFiles(files []AttachmentRef) error {
+	if len(files) > DraftAttachmentsMax {
+		return fmt.Errorf("attachments: more than %d", DraftAttachmentsMax)
+	}
+	return each("attachments", files)
+}
+
 func (d Draft) Validate() error {
-	return errors.Join(draftKey("key", d.Key), draftText(d.Text), positive("rev", d.Rev), need("deviceId", d.DeviceID),
-		nonNegative("at", d.At))
+	return errors.Join(draftKey("key", d.Key), draftText(d.Text), draftFiles(d.Attachments), positive("rev", d.Rev),
+		need("deviceId", d.DeviceID), nonNegative("at", d.At))
 }
 
 func (e DraftUpsertEv) Validate() error { return under("draft", e.Draft.Validate()) }
 
 func (c DraftSetCmd) Validate() error {
-	return errors.Join(need("opId", c.OpID), draftKey("key", c.Key), draftText(c.Text), positive("rev", c.Rev))
+	return errors.Join(need("opId", c.OpID), draftKey("key", c.Key), draftText(c.Text), draftFiles(c.Attachments),
+		positive("rev", c.Rev))
 }

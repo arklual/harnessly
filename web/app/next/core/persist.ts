@@ -127,7 +127,7 @@ export interface CachedList {
 const LIST_KEY = 'list';
 
 /** A draft as IndexedDB keeps it: the field and, once the machine has it, the revision its text came from. */
-type KeptDraft = Draft & { base?: DraftBase };
+type KeptDraft = Draft & { base?: Omit<DraftBase, 'attachments'> & Partial<Pick<DraftBase, 'attachments'>> };
 
 /** What the outbox keeps: a message the runtime has not shown yet and that is still meant to go. */
 export const keptInOutbox = (m: MessageView): boolean =>
@@ -158,6 +158,9 @@ export function startPersistence(kv: KV, o: PersistOptions = {}): Persistence {
   const person = o.person ?? LOCAL_PERSON;
   const clock = pageClock();
   const draftTimers = new Map<DraftKey, unknown>();
+  /** The fields changed before what IndexedDB kept was back: what it kept of them is older. */
+  const touchedDrafts = new Set<DraftKey>();
+  let draftsLoaded = false;
   let feedsTimer: unknown = null;
   let listTimer: unknown = null;
   const pending = new Set<Promise<void>>();
@@ -196,13 +199,21 @@ export function startPersistence(kv: KV, o: PersistOptions = {}): Persistence {
       kv.get<CachedList>('convs', LIST_KEY),
     ]);
     if (o.outbox !== false) await enableOutbox();
+    draftsLoaded = true;
     batch(() => {
       for (const [k, { base, ...d }] of drafts) {
         const key = k as DraftKey;
-        if (!draftsStore.has(key) && (d.text !== '' || d.attachments.length > 0)) draftsStore.set(key, d);
-        // A base the machine has already moved past (its snapshot came first) stays the newer one.
         const now = draftBaseStore.get(key);
-        if (base && (!now || now.rev < base.rev)) draftBaseStore.set(key, base);
+        // What was kept gives way to what happened since the page opened: a field changed or sent meanwhile (the read
+        // of IndexedDB began before), or a draft the machine has moved past (its snapshot came first). Otherwise a
+        // message sent in the first moments would come back into the field, files and all.
+        const stale =
+          touchedDrafts.has(key) || (base !== undefined && now !== undefined && base.rev < now.rev);
+        if (!stale && !draftsStore.has(key) && (d.text !== '' || d.attachments.length > 0))
+          draftsStore.set(key, d);
+        // A base kept before the files went with the text has none of them.
+        if (base && (!now || now.rev < base.rev))
+          draftBaseStore.set(key, { ...base, attachments: base.attachments ?? [] });
       }
       // The least recent first, so the most recent ends at the head of the cache as it was before the reload.
       for (const [, f] of feeds.sort((a, b) => b[1].rank - a[1].rank)) {
@@ -252,17 +263,20 @@ export function startPersistence(kv: KV, o: PersistOptions = {}): Persistence {
     convsLoadedStore.subscribeAll(scheduleList),
   ];
 
-  const scheduleDrafts = (changed: ReadonlySet<DraftKey>) => {
-    for (const k of changed) {
-      clock.clearTimeout(draftTimers.get(k));
-      draftTimers.set(
-        k,
-        clock.setTimeout(() => writeDraft(k), DRAFT_DELAY_MS),
-      );
-    }
+  const writeDraftLater = (k: DraftKey) => {
+    clock.clearTimeout(draftTimers.get(k));
+    draftTimers.set(
+      k,
+      clock.setTimeout(() => writeDraft(k), DRAFT_DELAY_MS),
+    );
   };
-  const unDraftText = draftsStore.subscribeAll(scheduleDrafts);
-  const unDraftBase = draftBaseStore.subscribeAll(scheduleDrafts);
+  const unDraftText = draftsStore.subscribeAll((changed) => {
+    for (const k of changed) {
+      if (!draftsLoaded) touchedDrafts.add(k);
+      writeDraftLater(k);
+    }
+  });
+  const unDraftBase = draftBaseStore.subscribeAll((changed) => changed.forEach(writeDraftLater));
   const unDrafts = () => {
     unDraftText();
     unDraftBase();

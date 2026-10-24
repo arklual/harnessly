@@ -1,45 +1,65 @@
-// What each draft was when this device last agreed with the machine about it (its base: the revision and the text of
-// that revision), and the rules that decide between the field and a draft written on another device. The field is
-// pristine while its text is still its base's: only then may a draft from elsewhere replace it. A field the person
-// changed keeps its text, takes the newer revision as its base, and its next write wins. Kept in IndexedDB with the
-// draft, so a reload knows which revision its text came from.
+// What each draft was when this device last agreed with the machine about it (its base: the revision, the text and the
+// files of that revision), and the rules that decide between the field and a draft written on another device. The
+// field is pristine while its text and files are still its base's: only then may a draft from elsewhere replace it. A
+// field the person changed keeps what it has, takes the newer revision as its base, and its next write wins. Kept in
+// IndexedDB with the draft, so a reload knows which revision its field came from.
+//
+// The files go with the text: a send on one device clears both everywhere, and a field elsewhere that still held the
+// files (a second tab, a reload from IndexedDB) does not keep them under an empty text.
 
 import { createKeyedStore } from '@/next/core/store';
-import type { Draft } from '@/next/protocol/v2';
+import type { AttachmentRef, Draft } from '@/next/protocol/v2';
 import type { DraftKey } from '@/next/stores/drafts';
 
-export interface DraftBase {
-  rev: number;
+/** A field as the rules see it. */
+export interface DraftField {
   text: string;
+  attachments: readonly AttachmentRef[];
+}
+
+export interface DraftBase extends DraftField {
+  rev: number;
 }
 
 export const draftBaseStore = createKeyedStore<DraftKey, DraftBase>();
 
-/** The text of no revision: a field this device never synced counts as pristine while it is empty. */
-const NOTHING = '';
+/** The field of no revision: a field this device never synced counts as pristine while it is empty. */
+const NOTHING: DraftField = { text: '', attachments: [] };
 
-/** The field is as its base left it: nothing typed here since. */
-export const isPristine = (local: string, base: DraftBase | undefined): boolean =>
-  local === (base ? base.text : NOTHING);
+const sameFiles = (a: readonly AttachmentRef[], b: readonly AttachmentRef[]): boolean =>
+  a.length === b.length && a.every((f, i) => f.id === b[i].id);
+
+export const sameField = (a: DraftField, b: DraftField): boolean =>
+  a.text === b.text && sameFiles(a.attachments, b.attachments);
+
+/** The field is as its base left it: nothing typed or attached here since. */
+export const isPristine = (local: DraftField, base: DraftBase | undefined): boolean =>
+  sameField(local, base ?? NOTHING);
+
+/** A draft of the machine as a field: no `attachments` is none. */
+export const fieldOf = (d: Pick<Draft, 'text' | 'attachments'>): DraftField => ({
+  text: d.text,
+  attachments: d.attachments ?? [],
+});
 
 export const REMOTE = {
   /** Older than or the same as what this device already has: nothing to do. */
   ignore: 'ignore',
-  /** The field had not changed: it takes the other device's text. */
+  /** The field had not changed: it takes the other device's text and files. */
   take: 'take',
-  /** The field changed here: it keeps its text, the remote revision becomes the base; write it again if it differs. */
+  /** The field changed here: it keeps what it has, the remote revision becomes the base; write it again if it differs. */
   keep: 'keep',
 } as const;
 export type RemoteVerdict = (typeof REMOTE)[keyof typeof REMOTE];
 
 /**
  * A draft from the machine against the field. `busy`: a write of this field is on its way, so the field is not
- * pristine whatever its text (it holds what that write carries).
+ * pristine whatever it holds (it holds what that write carries).
  */
 export function judgeRemote(
-  local: string,
+  local: DraftField,
   base: DraftBase | undefined,
-  remote: Pick<Draft, 'rev' | 'text'>,
+  remote: Pick<Draft, 'rev'>,
   busy: boolean,
 ): RemoteVerdict {
   if (base && remote.rev <= base.rev) return REMOTE.ignore;
@@ -47,8 +67,11 @@ export function judgeRemote(
   return REMOTE.keep;
 }
 
-/** The write the field needs, or null when the machine already has its text. */
-export function nextWrite(local: string, base: DraftBase | undefined): { text: string; rev: number } | null {
+/** The write the field needs, or null when the machine already has it. */
+export function nextWrite(
+  local: DraftField,
+  base: DraftBase | undefined,
+): (DraftField & { rev: number }) | null {
   if (isPristine(local, base)) return null;
-  return { text: local, rev: (base ? base.rev : 0) + 1 };
+  return { text: local.text, attachments: [...local.attachments], rev: (base ? base.rev : 0) + 1 };
 }

@@ -6,7 +6,7 @@ import { FakeRuntime } from '@/next/core/testing/fake-runtime';
 import { bootFake, settle, useFakeTime } from '@/next/core/testing/setup';
 import type { CommandBodies, ConvId, Draft } from '@/next/protocol/v2';
 import { draftBaseStore } from '@/next/stores/draft-sync';
-import { clearDraft, draftsStore, draftText, NEW_CHAT, setDraftText } from '@/next/stores/drafts';
+import { clearDraft, draftsStore, draftText, NEW_CHAT, setDraft, setDraftText } from '@/next/stores/drafts';
 
 const CONV = 'tab-k3Jx9QmZ' as ConvId;
 const OTHER = 'dev-phone';
@@ -31,7 +31,14 @@ function withDrafts(rt: FakeRuntime, on = true) {
     writes.push(b);
     const cur = book.get(b.key);
     if (b.rev !== (cur?.rev ?? 0) + 1) return { r: 'refused', code: 'conflict' };
-    const d: Draft = { key: b.key, text: b.text, rev: b.rev, deviceId: 'dev-here', at: Date.now() };
+    const d: Draft = {
+      key: b.key,
+      text: b.text,
+      attachments: b.attachments,
+      rev: b.rev,
+      deviceId: 'dev-here',
+      at: Date.now(),
+    };
     book.set(b.key, d);
     const seq = rt.emit('convs', { type: 'draft_upsert', draft: d });
     return { r: 'accepted', ch: 'convs', seq, rev: b.rev };
@@ -71,7 +78,7 @@ describe('drafts on the machine', () => {
     expect(writes.map((w) => [w.text, w.rev])).toEqual([['Проверь', 1]]);
     await typing('Проверь миграцию');
     expect(book.get(CONV)).toMatchObject({ text: 'Проверь миграцию', rev: 2 });
-    expect(draftBaseStore.get(CONV)).toEqual({ rev: 2, text: 'Проверь миграцию' });
+    expect(draftBaseStore.get(CONV)).toEqual({ rev: 2, text: 'Проверь миграцию', attachments: [] });
     // Its own event changed nothing: no write went out for it.
     expect(writes).toHaveLength(2);
   });
@@ -157,6 +164,17 @@ describe('drafts on the machine', () => {
     expect(draftText(CONV)).toBe('только здесь');
   });
 
+  it('a file attached here goes to the machine with the text, and a clear elsewhere takes it away', async () => {
+    const { book, other } = await start();
+    const shot = { id: 'up_a1', name: 'CleanShot.png', kind: 'image', mime: 'image/png' } as const;
+    setDraft(CONV, { text: 'смотри', attachments: [shot] });
+    await vi.advanceTimersByTimeAsync(CLOUD_DELAY_MS + 50);
+    expect(book.get(CONV)).toMatchObject({ text: 'смотри', attachments: [shot], rev: 1 });
+    other(CONV, '');
+    await settle();
+    expect(draftsStore.has(CONV)).toBe(false);
+  });
+
   it('IndexedDB keeps the revision with the field, an empty one too', async () => {
     const kv = memoryKV();
     const { other } = await start();
@@ -166,7 +184,57 @@ describe('drafts on the machine', () => {
     other(CONV, '');
     await settle();
     await persistence.flushNow();
-    expect(kv.dump().drafts.get(CONV)).toEqual({ text: '', attachments: [], base: { rev: 2, text: '' } });
+    expect(kv.dump().drafts.get(CONV)).toEqual({
+      text: '',
+      attachments: [],
+      base: { rev: 2, text: '', attachments: [] },
+    });
+    persistence.stop();
+  });
+});
+
+describe('what IndexedDB kept, when it comes back late', () => {
+  const shot = { id: 'up_a1', name: 'CleanShot.png', kind: 'image', mime: 'image/png' } as const;
+
+  /** A KV whose reads answer when the test says. */
+  function slowKV(kept: Record<string, unknown>) {
+    const kv = memoryKV();
+    for (const [k, v] of Object.entries(kept)) void kv.set('drafts', k, v);
+    let open: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    const all: typeof kv.all = async (area) => {
+      const rows = await kv.all(area);
+      await gate;
+      return rows as never;
+    };
+    return { kv: { ...kv, all }, open };
+  }
+
+  it('does not put back a field sent before the read finished', async () => {
+    await start(false);
+    const { kv, open } = slowKV({ [CONV]: { text: 'смотри', attachments: [shot] } });
+    setDraft(CONV, { text: 'смотри', attachments: [shot] });
+    const persistence = startPersistence(kv);
+    clearDraft(CONV);
+    open();
+    await persistence.ready;
+    expect(draftsStore.has(CONV)).toBe(false);
+    persistence.stop();
+  });
+
+  it('does not put back a field the machine has moved past', async () => {
+    const { other } = await start();
+    const { kv, open } = slowKV({
+      [CONV]: { text: 'старое', attachments: [shot], base: { rev: 1, text: 'старое', attachments: [shot] } },
+    });
+    const persistence = startPersistence(kv);
+    other(CONV, 'отправлено с телефона');
+    other(CONV, '');
+    await settle();
+    open();
+    await persistence.ready;
+    expect(draftsStore.has(CONV)).toBe(false);
+    expect(draftBaseStore.get(CONV)?.rev).toBe(2);
     persistence.stop();
   });
 });
