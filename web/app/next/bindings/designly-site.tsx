@@ -52,6 +52,8 @@ const projectIn = (library: IDesignLibrary, id: string): IProject | null => {
 export interface IDesignlySiteProps {
   machine: MachineId;
   id: string;
+  /** The chat the person came from: the design's chat column shows it. */
+  chat?: string | null;
   maxed: boolean;
   onToggleMax: () => void;
   onOpenDrawer: () => void;
@@ -59,7 +61,15 @@ export interface IDesignlySiteProps {
   onMissing: () => void;
 }
 
-const DesignlySite = ({ machine, id, maxed, onToggleMax, onOpenDrawer, onMissing }: IDesignlySiteProps) => {
+const DesignlySite = ({
+  machine,
+  id,
+  chat = null,
+  maxed,
+  onToggleMax,
+  onOpenDrawer,
+  onMissing,
+}: IDesignlySiteProps) => {
   // The library the home has just read starts the design: its page is asked for at once, the library is read anew behind.
   const [start] = useState(() => {
     const kept = keptLibrary(machine);
@@ -121,6 +131,7 @@ const DesignlySite = ({ machine, id, maxed, onToggleMax, onOpenDrawer, onMissing
   const stage = useSiteStage({
     machine,
     design: id,
+    fromChat: chat,
     dir: project?.dir ?? null,
     title: project?.design.title ?? '',
     pageUrl: boardHref(id, shownPath),

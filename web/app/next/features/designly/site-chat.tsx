@@ -85,6 +85,10 @@ export interface ISiteChatProps {
   title: string;
   /** The chat itself (its feed and its field), drawn only while the chat is open and through its exit. */
   children?: ReactNode;
+  /** In place of the title: the switch of the design's chats. */
+  heading?: ReactNode;
+  /** The chat on screen is giving way to the one just picked. */
+  swapping?: boolean;
   mode: TSiteMode;
   float: IFloat | null;
   onFloat: (float: IFloat) => void;
@@ -108,6 +112,8 @@ const CHAT_EXIT_MS = 300;
 export const SiteChat = ({
   title,
   children,
+  heading,
+  swapping = false,
   mode,
   float,
   onFloat,
@@ -145,7 +151,7 @@ export const SiteChat = ({
           >
             <Icon name="menu" />
           </button>
-          <span className="hx-site__chat-title">{title}</span>
+          {heading ?? <span className="hx-site__chat-title">{title}</span>}
           <span className="hx-spacer" />
           <button
             type="button"
@@ -180,7 +186,7 @@ export const SiteChat = ({
             </span>
           </button>
         </div>
-        <div className="hx-site__conv" data-state={body.state}>
+        <div className="hx-site__conv" data-state={body.state} data-swap={swapping ? 'out' : undefined}>
           {body.mounted && children}
         </div>
         <span className="hx-site__fres" aria-hidden="true" onPointerDown={growBy} />

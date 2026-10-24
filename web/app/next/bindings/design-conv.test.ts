@@ -9,6 +9,7 @@ import {
   bindDesignConv,
   creatingStore,
   designBindingStore,
+  designSeenStore,
   resetDesignConvs,
   startDesignConv,
   useDesignConv,
@@ -21,6 +22,7 @@ import { conversationsStore, convsLoadedStore } from '@/next/stores/conversation
 const M = 'm-design' as MachineId;
 const DIR = '/lib/abc';
 const KEY = designKey(M, 'abc');
+const STORAGE = 'hx-next-design-convs';
 
 const conv = (id: string, lastActivityAt: number, cwd = DIR) =>
   ({ id, machineId: M, cwd, lastActivityAt, pinned: false }) as unknown as Conversation;
@@ -57,23 +59,57 @@ afterEach(() => {
   setScheduler('frame');
 });
 
-describe("the design's chat", () => {
-  it('keeps the same chat when the list is read again and another chat of the folder moves', () => {
-    putList([conv('tab-a', 30), conv('tab-b', 10)]);
-    const { result } = renderHook(() => useDesignConv(M, 'abc', DIR));
-    expect(result.current).toMatchObject({ k: DESIGN_CONV.conv, id: 'tab-a' });
-    expect(designBindingStore.get(KEY)).toEqual({ id: 'tab-a', fresh: false });
-    putList([conv('tab-b', 99)]);
-    expect(result.current).toMatchObject({ k: DESIGN_CONV.conv, id: 'tab-a' });
+describe("the design's current chat", () => {
+  it('shows the chat the person came from and remembers it as the last one', () => {
+    bindDesignConv(KEY, { id: 'tab-last', fresh: false });
+    putList([conv('tab-last', 10), conv('tab-from', 20, '/elsewhere')]);
+    const { result } = renderHook(() => useDesignConv(M, 'abc', 'tab-from'));
+    expect(result.current.picked).toEqual({ k: DESIGN_CONV.conv, id: 'tab-from' });
+    expect(designBindingStore.get(KEY)).toEqual({ id: 'tab-from', fresh: false });
+    expect(designSeenStore.get(KEY)).toEqual(['tab-from', 'tab-last']);
   });
 
-  it('opens on the bound chat from the browser before the machine has answered', () => {
-    localStorage.setItem('hx-next-design-convs', JSON.stringify({ [KEY]: 'tab-kept' }));
+  it('opens on the last chat the browser kept, before the machine has answered', () => {
+    localStorage.setItem(STORAGE, JSON.stringify({ [KEY]: { last: 'tab-kept', seen: ['tab-kept'] } }));
     const { result } = renderHook(() => useDesignConv(M, 'abc', null));
-    expect(result.current).toMatchObject({ k: DESIGN_CONV.conv, id: 'tab-kept' });
+    expect(result.current.picked).toEqual({ k: DESIGN_CONV.conv, id: 'tab-kept' });
   });
 
-  it('makes exactly one chat for the first message, however many times it is sent', async () => {
+  it('reads the bare id an older page kept', () => {
+    localStorage.setItem(STORAGE, JSON.stringify({ [KEY]: 'tab-old' }));
+    const { result } = renderHook(() => useDesignConv(M, 'abc', null));
+    expect(result.current.picked).toEqual({ k: DESIGN_CONV.conv, id: 'tab-old' });
+  });
+
+  it("is a new chat without one, not the folder's latest", () => {
+    putList([conv('tab-a', 30)]);
+    const { result } = renderHook(() => useDesignConv(M, 'abc', null));
+    expect(result.current.picked).toEqual({ k: DESIGN_CONV.none });
+  });
+
+  it('does not switch when the list is read again or another chat of the folder works', () => {
+    bindDesignConv(KEY, { id: 'tab-a', fresh: false });
+    putList([conv('tab-a', 30), conv('tab-b', 10)]);
+    const { result } = renderHook(() => useDesignConv(M, 'abc', null));
+    putList([conv('tab-b', 99), conv('tab-c', 98)]);
+    putList([conv('tab-a', 31)]);
+    expect(result.current.picked).toEqual({ k: DESIGN_CONV.conv, id: 'tab-a' });
+  });
+
+  it('changes on a pick and keeps it, over the chat the address came from', () => {
+    putList([conv('tab-from', 20), conv('tab-b', 10)]);
+    const { result, rerender } = renderHook(() => useDesignConv(M, 'abc', 'tab-from'));
+    act(() => result.current.pick('tab-b'));
+    rerender();
+    expect(result.current.picked).toEqual({ k: DESIGN_CONV.conv, id: 'tab-b' });
+    expect(JSON.parse(localStorage.getItem(STORAGE) ?? '{}')[KEY].last).toBe('tab-b');
+    act(() => result.current.pick(null));
+    expect(result.current.picked).toEqual({ k: DESIGN_CONV.none });
+  });
+});
+
+describe("the design's first message", () => {
+  it('makes exactly one chat, however many times it is sent, and shows it at once', async () => {
     putList([]);
     const finish = pendingCreate();
     const first = {
@@ -90,14 +126,14 @@ describe("the design's chat", () => {
     expect(create).toHaveBeenCalledTimes(1);
     expect(create.mock.calls[0][1]).toMatchObject({ where: { cwd: DIR }, first: { text: 'hi' } });
 
-    const { result } = renderHook(() => useDesignConv(M, 'abc', DIR));
-    expect(result.current).toEqual({ k: DESIGN_CONV.none });
+    const { result } = renderHook(() => useDesignConv(M, 'abc', null));
+    expect(result.current.picked).toEqual({ k: DESIGN_CONV.none });
     await act(async () => finish('tab-new'));
     expect(creatingStore.get(KEY)).toEqual({ clientId: 'c-1', conv: 'tab-new' });
-    // The machine's list has not got it yet: still the same chat, not none and not another one.
-    expect(result.current).toMatchObject({ k: DESIGN_CONV.conv, id: 'tab-new' });
+    // The machine's list has not got it yet: still this chat, not a new one and not another one.
+    expect(result.current.picked).toEqual({ k: DESIGN_CONV.conv, id: 'tab-new' });
     putList([conv('tab-old', 1), conv('tab-new', 2)]);
-    expect(result.current).toMatchObject({ k: DESIGN_CONV.conv, id: 'tab-new' });
+    expect(result.current.picked).toEqual({ k: DESIGN_CONV.conv, id: 'tab-new' });
     expect(designBindingStore.get(KEY)).toEqual({ id: 'tab-new', fresh: false });
   });
 
@@ -108,13 +144,6 @@ describe("the design's chat", () => {
     await act(async () => finish(null));
     expect(onRefused).toHaveBeenCalledWith('hi');
     expect(creatingStore.has(KEY)).toBe(false);
-    expect(designBindingStore.has(KEY)).toBe(false);
-  });
-
-  it('forgets a binding only on purpose', () => {
-    bindDesignConv(KEY, { id: 'tab-a', fresh: false });
-    expect(JSON.parse(localStorage.getItem('hx-next-design-convs') ?? '{}')).toEqual({ [KEY]: 'tab-a' });
-    bindDesignConv(KEY, null);
     expect(designBindingStore.has(KEY)).toBe(false);
   });
 });

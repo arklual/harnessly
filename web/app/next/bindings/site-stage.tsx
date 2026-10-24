@@ -3,13 +3,12 @@
 // site (a window or an edge) it is the usual chat — the same feed, field, picker, queue and states as anywhere; folded
 // over the site it is the island: the field, and over it the agent's last line with what it does now and «Стоп». A
 // design without a chat gets one with its first message, which is in the column from the moment it is sent.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { interrupt, sendMessage } from '@/next/commands';
 import { uploadSrc } from '@/next/commands/uploads';
 import ChatView from '@/next/bindings/chat-view';
 import type { IDockExtra } from '@/next/bindings/chat-dock';
 import { outgoingItem, useFeedItems } from '@/next/bindings/feed-items';
-import QuietChat from '@/next/bindings/quiet-chat';
 import { useAgentLimits } from '@/next/bindings/use-limits';
 import { useStartChoice } from '@/next/bindings/use-start-choice';
 import { useUploads } from '@/next/bindings/use-uploads';
@@ -19,6 +18,7 @@ import {
   startDesignConv,
   useDesignConv,
   useDesignCreating,
+  useDesignSeen,
   type IDesignCreating,
 } from '@/next/bindings/design-conv';
 import { hub, useConversationChannel } from '@/next/core/realtime/hub';
@@ -26,7 +26,9 @@ import Feed from '@/next/features/chat/feed';
 import type { FeedItem } from '@/next/features/chat/types';
 import type { IModelChoice, IPickerAgent } from '@/next/features/composer/agents';
 import Composer from '@/next/features/composer/composer';
-import { DESIGN_CONV, designKey, type TDesignConv } from '@/next/features/designly/design-conv';
+import { ChatSwitch } from '@/next/features/designly/chat-switch';
+import { DESIGN_CONV, designChats, designKey, type TDesignConv } from '@/next/features/designly/design-conv';
+import { chatStatusOf } from '@/next/features/sidebar/status';
 import { lastLineOf } from '@/next/features/designly/last-line';
 import {
   firstFloat,
@@ -55,7 +57,7 @@ import type { Conversation, ConvId, MachineId, Now } from '@/next/protocol/v2';
 import { goTo, ROUTE } from '@/next/routes/routes';
 import { useConnection } from '@/next/stores/connection';
 import { useFeed, useNow } from '@/next/stores/conversation';
-import { useConversation } from '@/next/stores/conversations';
+import { useConversation, useConversationList } from '@/next/stores/conversations';
 import { clearDraft, setDraft, useDraft, type DraftKey } from '@/next/stores/drafts';
 import { limitsOf, useMachine } from '@/next/stores/machines';
 import { useEnterSends, useMe } from '@/next/stores/me';
@@ -251,7 +253,7 @@ interface IDesignChatProps extends Omit<INewChatProps, 'draftKey'> {
   onOpenChat: () => void;
 }
 
-/** The open chat's body: the bound chat as it is anywhere, a new one, or the feed's skeleton while it is not known. */
+/** The open chat's body: the design's current chat as it is anywhere, or a new one for the design. */
 const DesignChat = ({ picked, designDraft, onOpenChat, ...rest }: IDesignChatProps) => {
   const { machine, creating, extra } = rest;
   const first = useMessage(creating?.clientId ?? null);
@@ -273,8 +275,29 @@ const DesignChat = ({ picked, designDraft, onOpenChat, ...rest }: IDesignChatPro
         pendingItems={pendingItems}
       />
     );
-  if (picked.k === DESIGN_CONV.unknown && !creating) return <QuietChat />;
   return <NewDesignChat draftKey={designDraft} {...rest} />;
+};
+
+/** The leaving chat's fade before the next one, as .hx-site__conv[data-swap] in site.css. */
+const SWAP_MS = 160;
+
+/**
+ * The chat on screen across a pick: the one that was there for its fade, then the picked one. Only a pick (`epoch`)
+ * fades: a chat that the first message made comes in where the new one stood.
+ */
+const useSwap = (picked: TDesignConv, epoch: number) => {
+  const [view, setView] = useState({ epoch, picked });
+  const leaving = view.epoch !== epoch;
+  const latest = useRef(picked);
+  useEffect(() => {
+    latest.current = picked;
+  });
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = setTimeout(() => setView({ epoch, picked: latest.current }), SWAP_MS);
+    return () => clearTimeout(timer);
+  }, [leaving, epoch]);
+  return { shown: leaving ? view.picked : picked, leaving };
 };
 
 let noteSeq = 0;
@@ -292,8 +315,10 @@ const noteQuote = (note: INote, n: number) => ({
 
 interface IStageOptions {
   machine: MachineId;
-  /** The design's id in the library: its chat is bound to it. */
+  /** The design's id in the library. */
   design: string;
+  /** The chat the person came from (`?chat=`): the column shows it until they pick another. */
+  fromChat: string | null;
   /** The project's folder; null while the library loads. */
   dir: string | null;
   title: string;
@@ -308,6 +333,7 @@ interface IStageOptions {
 export const useSiteStage = ({
   machine,
   design,
+  fromChat,
   dir,
   title,
   pageUrl,
@@ -315,7 +341,14 @@ export const useSiteStage = ({
   onOpenDrawer,
 }: IStageOptions): ISiteStage => {
   const key = designKey(machine, design);
-  const picked = useDesignConv(machine, design, dir);
+  const current = useDesignConv(machine, design, fromChat);
+  const { picked } = current;
+  const list = useConversationList(machine);
+  const connection = useConnection(machine);
+  const seen = useDesignSeen(key);
+  // A pick in the switch: the chat on screen gives way, the next one comes in.
+  const [epoch, setEpoch] = useState(0);
+  const swap = useSwap(picked, epoch);
   const creating = useDesignCreating(key);
   const convId = picked.k === DESIGN_CONV.conv ? (picked.id as ConvId) : null;
   const conv = useConversation(convId) ?? null;
@@ -384,7 +417,7 @@ export const useSiteStage = ({
   };
   /** The first message of a design without a chat: it makes the one chat, bound to the design. */
   const sendFirst = (words: string, attachments: ReturnType<typeof useUploads>['ready']) => {
-    if (picked.k === DESIGN_CONV.unknown || dir === null) {
+    if (dir === null) {
       toast(t('next.newChat.connecting'), { tone: 'info' });
       return null;
     }
@@ -489,8 +522,27 @@ export const useSiteStage = ({
     tools: pickTool,
   };
 
+  const online = connection === undefined || connection.k === 'live';
+  const rows = designChats({ list, dir, seen, current: convId }).map((c) => ({
+    id: c.id,
+    title: c.title,
+    status: chatStatusOf(c, online),
+    at: c.lastActivityAt,
+  }));
   const chat: ISiteChatProps = {
     title,
+    heading: (
+      <ChatSwitch
+        current={convId}
+        title={conv?.title ?? (convId ? title : t('next.site.newDesignChat'))}
+        rows={rows}
+        onPick={(id) => {
+          current.pick(id);
+          setEpoch((n) => n + 1);
+        }}
+      />
+    ),
+    swapping: swap.leaving,
     mode,
     float,
     onFloat: setFloat,
@@ -589,7 +641,7 @@ export const useSiteStage = ({
     chat: (
       <SiteChat {...chat}>
         <DesignChat
-          picked={picked}
+          picked={swap.shown}
           designDraft={designDraft}
           machine={machine}
           creating={creating}

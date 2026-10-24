@@ -698,6 +698,7 @@ const PaneBody = (props: IPaneBodyProps) => {
         <DesignlyPane
           key={tab.id}
           machine={conv.machineId}
+          conv={conv.id}
           design={tab.design}
           onOpen={(design) => setTabs((list) => list.map((x) => (x.id === tab.id ? { ...tab, design } : x)))}
         />

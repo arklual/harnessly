@@ -664,6 +664,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
           key={`${model.active}/${route.id}/${tabs.activeId}`}
           machine={model.active}
           id={route.id}
+          chat={route.chat ?? null}
           onToggleMax={toggleRail}
           onOpenDrawer={() => setDrawerOpen(true)}
           onMissing={() => goTo({ kind: ROUTE.designly }, { replace: true })}

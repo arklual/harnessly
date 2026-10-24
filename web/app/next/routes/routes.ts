@@ -29,8 +29,8 @@ export type TRoute =
   | { kind: typeof ROUTE.home }
   | { kind: typeof ROUTE.chat; id: string }
   | { kind: typeof ROUTE.designly }
-  /** A design of the library opened: `/designly/:id`. */
-  | { kind: typeof ROUTE.site; id: string }
+  /** A design of the library opened: `/designly/:id`, `?chat=` the chat it was opened from (its column shows it). */
+  | { kind: typeof ROUTE.site; id: string; chat?: string }
   /** The screens of «More»: `/stats`, `/efficiency`, `/apps`. */
   | { kind: typeof ROUTE.stats }
   | { kind: typeof ROUTE.efficiency }
@@ -48,6 +48,17 @@ const EFFICIENCY_RE = /^\/efficiency\/?$/;
 const APPS_RE = /^\/apps\/?$/;
 const SETTINGS_RE = /^\/settings(?:\/([a-z]+))?\/?$/;
 
+/** The `chat` of an address's query, when it names one. */
+const chatParam = (path: string): string | null => {
+  const query = path.split('#')[0]?.split('?')[1];
+  if (!query) return null;
+  try {
+    return new URLSearchParams(query).get('chat') || null;
+  } catch {
+    return null;
+  }
+};
+
 /** The route of an address inside the app (`/c/tab-1`, `/`); anything unknown is the greeting. */
 export const parseRoute = (path: string): TRoute => {
   const pathname = path.split(/[?#]/)[0] ?? '/';
@@ -62,7 +73,10 @@ export const parseRoute = (path: string): TRoute => {
     return section ? { kind: ROUTE.settings, section } : HOME;
   }
   const site = SITE_RE.exec(pathname);
-  if (site?.[1]) return { kind: ROUTE.site, id: site[1] };
+  if (site?.[1]) {
+    const chat = chatParam(path);
+    return chat ? { kind: ROUTE.site, id: site[1], chat } : { kind: ROUTE.site, id: site[1] };
+  }
   const match = CHAT_RE.exec(pathname);
   if (!match?.[1]) return HOME;
   try {
@@ -80,7 +94,9 @@ export const routePath = (route: TRoute): string => {
     case ROUTE.designly:
       return '/designly';
     case ROUTE.site:
-      return `/designly/${route.id}`;
+      return route.chat
+        ? `/designly/${route.id}?chat=${encodeURIComponent(route.chat)}`
+        : `/designly/${route.id}`;
     case ROUTE.stats:
       return '/stats';
     case ROUTE.efficiency:
