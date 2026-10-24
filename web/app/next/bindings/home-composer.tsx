@@ -8,7 +8,9 @@ import { createConversation } from '@/next/commands';
 import { failureText } from '@/next/bindings/outcome';
 import { useAgentLimits } from '@/next/bindings/use-limits';
 import { useUploads } from '@/next/bindings/use-uploads';
-import { firstChoice, pickerAgents, type IModelChoice } from '@/next/features/composer/agents';
+import { pickerAgents, type IModelChoice } from '@/next/features/composer/agents';
+import { readLastChoice, rememberChoice, startChoice } from '@/next/features/composer/start-choice';
+import { useAgentSettings } from '@/next/bindings/settings-data';
 import Composer from '@/next/features/composer/composer';
 import type { Conversation, ConvId, MachineId } from '@/next/protocol/v2';
 import { clearDraft, NEW_CHAT, setDraft, useDraft } from '@/next/stores/drafts';
@@ -65,13 +67,27 @@ const HomeComposer = ({ machine, conversations, onCreated }: IHomeComposerProps)
   const machineView = useMachine(machine);
   const agents = pickerAgents(machineView?.machine.agents ?? []);
   const [picked, setPicked] = useState<IModelChoice | null>(null);
-  // Until the person picks, a new chat takes the first ready agent's first model; a pick of an agent the machine no
-  // longer runs gives way the same.
+  const [last] = useState(readLastChoice);
+  // A new chat starts on the person's pick, else the default of the agent's settings file, else the last pick, and
+  // only else the agent's first model; a pick of an agent the machine no longer runs gives way the same.
   const ready = agents.filter((a) => a.available);
-  const pickedReady = picked && ready.some((a) => a.provider === picked.provider);
-  let choice: IModelChoice | null = null;
-  if (pickedReady) choice = picked;
-  else if (ready.length > 0) choice = firstChoice(ready[0]);
+  const readsSettings = (provider: IModelChoice['provider']) =>
+    machine !== null && ready.some((a) => a.provider === provider);
+  const claudeSettings = useAgentSettings(machine ?? '', 'claude', readsSettings('claude'));
+  const codexSettings = useAgentSettings(machine ?? '', 'codex', readsSettings('codex'));
+  const choice = startChoice({
+    ready,
+    picked,
+    last,
+    settings: {
+      claude: claudeSettings.state.k === 'ready' ? claudeSettings.state.value.options : null,
+      codex: codexSettings.state.k === 'ready' ? codexSettings.state.value.options : null,
+    },
+  });
+  const onPick = (next: IModelChoice) => {
+    setPicked(next);
+    rememberChoice(next);
+  };
   const limits = useAgentLimits(machine, choice?.provider ?? null);
 
   const onSubmit = useCallback(() => {
@@ -89,6 +105,7 @@ const HomeComposer = ({ machine, conversations, onCreated }: IHomeComposerProps)
       return;
     }
     setCreating(true);
+    if (choice) rememberChoice(choice);
     const created = createConversation(machine, {
       where: { cwd },
       provider: choice?.provider ?? 'claude',
@@ -127,7 +144,7 @@ const HomeComposer = ({ machine, conversations, onCreated }: IHomeComposerProps)
             onSubmit={onSubmit}
             mode="new"
             onStop={() => Promise.resolve()}
-            picker={choice && { value: choice, agents, locked: false, onChange: setPicked }}
+            picker={choice && { value: choice, agents, locked: false, onChange: onPick }}
             quotes={mentions.map((m) => ({
               id: m.id,
               label: m.label,
