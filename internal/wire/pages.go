@@ -192,7 +192,8 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, parts []string) {
 		s.sideChat(w, r, parts[0])
 		return
 	}
-	if r.Method != http.MethodGet {
+	saving := len(parts) == 2 && parts[1] == "file" && r.Method == http.MethodPut
+	if r.Method != http.MethodGet && !saving {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}

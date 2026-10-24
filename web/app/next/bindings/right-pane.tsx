@@ -11,7 +11,12 @@ import SideChat from '@/next/features/pane/side-chat';
 import { SideFloat } from '@/next/features/pane/side-float';
 import PlanView from '@/next/features/pane/plan-view';
 import FilesView from '@/next/features/pane/files-view';
-import { listFolder, readFile } from '@/next/features/pane/chat-files-api';
+import LazyFileEditor from '@/next/features/pane/editor/lazy';
+import { listFolder, readFile, saveFile } from '@/next/features/pane/chat-files-api';
+import { useFileEdits, type IFileEdits } from '@/next/bindings/file-edits';
+import Modal from '@/next/features/shell/modal';
+import { Button } from '@/next/ui/button';
+import type { IDraft } from '@/next/features/pane/editor/file-editor';
 import { useSideChat } from '@/next/bindings/side-chat';
 import Icon from '@/next/ui/icon';
 import type { IAddress } from '@/next/features/pane/address';
@@ -23,6 +28,7 @@ import { fetchPorts, openPreview, type IListeningPort } from '@/next/core/net/pr
 import { hasFeature, useMachines } from '@/next/stores/machines';
 import type { Conversation, DirListing, FileContent, Task } from '@/next/protocol/v2';
 import { toast } from '@/next/ui/toast';
+import { usePresence } from '@/next/ui/presence';
 import { t } from '@/next/i18n';
 import { isLegacyTab, useLegacyPane, type ILegacyPane, type TLegacyHandoff } from '@/next/legacy/pane';
 import { parseAddress } from '@/next/features/pane/address';
@@ -67,6 +73,8 @@ type TTab =
 /** The side chat's window: its exit, and the pause between the tab going and the window coming. */
 const FLOAT_OUT_MS = 200;
 const FLOAT_SWAP_MS = 120;
+/** The question about unsaved text sinks out as long as a dialog does. */
+const LEAVE_EXIT_MS = 220;
 
 let tabSeq = 0;
 const nextId = () => `p${++tabSeq}`;
@@ -86,7 +94,7 @@ const tabInfo = (tab: TTab, machine: string, chat: string): IPaneTab & { sub: st
     return {
       id: tab.id,
       icon: 'files',
-      name: t('next.pane.files'),
+      name: (tab.file && tab.path.split('/').pop()) || t('next.pane.files'),
       sub: tab.path || t('next.pane.filesRoot'),
     };
   if (tab.kind === 'shell') return { id: tab.id, icon: 'terminal', name: t('next.pane.shell'), sub: machine };
@@ -216,51 +224,97 @@ const PlanTab = ({ conv }: { conv: Conversation }) => {
   );
 };
 
-/** The chat's folder: the place on screen is the tab's, so the crumbs survive a switch of tabs. */
+interface IShownFile {
+  key: string;
+  listing: DirListing | null;
+  file: FileContent | null;
+  /** What the editor opens with: the text an earlier visit left unsaved, or the disk's. */
+  initial: IDraft | null;
+  error: string | null;
+}
+
+/** The chat's folder: the place on screen is the tab's, so the crumbs survive a switch of tabs. A file opens in the
+ *  editor; leaving it with unsaved text asks first. */
 const FilesTab = ({
   conv,
   tab,
+  edits,
+  guard,
   onChange,
 }: {
   conv: Conversation;
   tab: Extract<TTab, { kind: 'files' }>;
+  edits: IFileEdits;
+  guard: (tabs: readonly string[], run: () => void) => void;
   onChange: (tab: Extract<TTab, { kind: 'files' }>) => void;
 }) => {
-  const [shown, setShown] = useState<{
-    key: string;
-    listing: DirListing | null;
-    file: FileContent | null;
-    error: string | null;
-  } | null>(null);
-  const key = `${tab.file ? 'f' : 'd'}:${tab.path}`;
+  const [shown, setShown] = useState<IShownFile | null>(null);
+  // A new epoch is the disk's text read again over the editor's.
+  const [epoch, setEpoch] = useState(0);
+  const key = `${tab.file ? 'f' : 'd'}:${tab.path}:${epoch}`;
+  const { draftOf } = edits;
   useEffect(() => {
     const abort = new AbortController();
-    const asked = `${tab.file ? 'f' : 'd'}:${tab.path}`;
-    const done = (next: { listing: DirListing | null; file: FileContent | null; error: string | null }) => {
+    const asked = `${tab.file ? 'f' : 'd'}:${tab.path}:${epoch}`;
+    const done = (next: Omit<IShownFile, 'key'>) => {
       if (!abort.signal.aborted) setShown({ key: asked, ...next });
     };
-    const fail = (failure: Error) => done({ listing: null, file: null, error: failure.message });
+    const fail = (failure: Error) =>
+      done({ listing: null, file: null, initial: null, error: failure.message });
     if (tab.file)
       readFile(conv.machineId, conv.id, tab.path, abort.signal).then(
-        (file) => done({ listing: null, file, error: null }),
+        (file) =>
+          done({
+            listing: null,
+            file,
+            initial: draftOf(tab.id, tab.path) ?? {
+              text: file.content,
+              base: file.content,
+              revision: file.revision,
+            },
+            error: null,
+          }),
         fail,
       );
     else
       listFolder(conv.machineId, conv.id, tab.path, abort.signal).then(
-        (listing) => done({ listing, file: null, error: null }),
+        (listing) => done({ listing, file: null, initial: null, error: null }),
         fail,
       );
     return () => abort.abort();
-  }, [conv.machineId, conv.id, tab.path, tab.file]);
+  }, [conv.machineId, conv.id, tab.id, tab.path, tab.file, epoch, draftOf]);
   const now = shown?.key === key ? shown : null;
+
+  const save = async (text: string, revision: string, over: boolean) => {
+    // Over whatever the disk has now: the revision it has now is the one the save names.
+    const current = over ? (await readFile(conv.machineId, conv.id, tab.path)).revision : revision;
+    return saveFile(conv.machineId, conv.id, tab.path, { content: text, revision: current });
+  };
+  const editor =
+    now?.file && now.initial ? (
+      <LazyFileEditor
+        key={key}
+        onHandle={edits.attach}
+        path={now.file.path}
+        initial={now.initial}
+        onSave={save}
+        onReload={() => {
+          edits.discard([tab.id]);
+          setEpoch((n) => n + 1);
+        }}
+        onLeave={(draft) => edits.onLeave(tab.id, tab.path, draft)}
+        onState={(state) => edits.onState(tab.id, state)}
+      />
+    ) : null;
   return (
     <FilesView
       root={conv.cwd}
       path={tab.path}
       listing={now?.listing ?? null}
       file={now?.file ?? null}
+      editor={editor}
       error={now?.error ?? null}
-      onOpen={(path, kind) => onChange({ ...tab, path, file: kind === 'file' })}
+      onOpen={(path, kind) => guard([tab.id], () => onChange({ ...tab, path, file: kind === 'file' }))}
     />
   );
 };
@@ -282,10 +336,13 @@ interface IPaneBodyProps {
   onFloatSide: () => void;
   /** The tools Legacy's pane has; their tabs follow the pane's own in the strip. */
   legacy: ILegacyPane;
+  /** The text being edited in the file tabs, and the question before any of it is given up. */
+  edits: IFileEdits;
+  guard: (tabs: readonly string[], run: () => void) => void;
 }
 
 const PaneBody = (props: IPaneBodyProps) => {
-  const { conv, machineName, tabs, setTabs, active, setActive } = props;
+  const { conv, machineName, tabs, setTabs, active, setActive, edits, guard } = props;
   const [opening, setOpening] = useState(false);
   const shells = hasFeature(conv.machineId, 'terminal');
   const { legacy } = props;
@@ -442,7 +499,7 @@ const PaneBody = (props: IPaneBodyProps) => {
     }
     const closing = tabs.find((x) => x.id === id);
     if (closing?.kind !== 'shell') {
-      removeTab(id);
+      guard([id], () => removeTab(id));
       return;
     }
     // The shell ends on the machine first: a tab that went while its shell stayed would leave it running unseen.
@@ -466,11 +523,60 @@ const PaneBody = (props: IPaneBodyProps) => {
     setActive(added.id);
   };
 
-  const info = legacyTab ?? (tab ? tabInfo(tab, machineName, conv.title) : null);
   const { side } = props;
+  const saveButton = tab?.kind === 'files' && edits.live?.tab === tab.id;
+  const paneActions = () => {
+    if (tab?.kind === 'side')
+      return (
+        <>
+          {side.messages.length > 0 && (
+            <button
+              type="button"
+              className="hx-head-btn hx-tipped"
+              aria-label={t('next.side.clear')}
+              onClick={side.clear}
+            >
+              <Icon name="eraser" size="sm" />
+              <span className="hx-tip" data-pos="below" data-align="end">
+                {t('next.side.clear')}
+              </span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="hx-head-btn hx-tipped"
+            aria-label={t('next.side.float')}
+            onClick={props.onFloatSide}
+          >
+            <Icon name="picture-in-picture-2" size="sm" />
+            <span className="hx-tip" data-pos="below" data-align="end">
+              {t('next.side.floatHint')}
+            </span>
+          </button>
+        </>
+      );
+    if (!saveButton || !tab) return null;
+    return (
+      <Button
+        variant="primary"
+        size="sm"
+        busy={edits.live?.saving}
+        disabled={!edits.unsaved.has(tab.id)}
+        onClick={() => void edits.save()}
+      >
+        {t('next.editor.save')}
+      </Button>
+    );
+  };
+  const actions = paneActions();
+
+  const info = legacyTab ?? (tab ? tabInfo(tab, machineName, conv.title) : null);
   return (
     <ToolPane
-      tabs={[...tabs.map((x) => tabInfo(x, machineName, conv.title)), ...legacy.tabs]}
+      tabs={[
+        ...tabs.map((x) => ({ ...tabInfo(x, machineName, conv.title), dirty: edits.unsaved.has(x.id) })),
+        ...legacy.tabs,
+      ]}
       tab={info?.id ?? ''}
       launcher={tab?.kind === 'tools'}
       ownBar={tab?.kind === 'browser'}
@@ -484,37 +590,13 @@ const PaneBody = (props: IPaneBodyProps) => {
       onCloseTab={closeTab}
       onAdd={addLauncher}
       onToggleMax={props.onToggleMax}
-      onClose={props.onClose}
-      actions={
-        tab?.kind === 'side' && (
-          <>
-            {side.messages.length > 0 && (
-              <button
-                type="button"
-                className="hx-head-btn hx-tipped"
-                aria-label={t('next.side.clear')}
-                onClick={side.clear}
-              >
-                <Icon name="eraser" size="sm" />
-                <span className="hx-tip" data-pos="below" data-align="end">
-                  {t('next.side.clear')}
-                </span>
-              </button>
-            )}
-            <button
-              type="button"
-              className="hx-head-btn hx-tipped"
-              aria-label={t('next.side.float')}
-              onClick={props.onFloatSide}
-            >
-              <Icon name="picture-in-picture-2" size="sm" />
-              <span className="hx-tip" data-pos="below" data-align="end">
-                {t('next.side.floatHint')}
-              </span>
-            </button>
-          </>
+      onClose={() =>
+        guard(
+          tabs.map((x) => x.id),
+          props.onClose,
         )
       }
+      actions={actions}
     >
       {legacyTab && legacy.render(legacyTab.id)}
       {tab?.kind === 'tools' && (
@@ -540,6 +622,8 @@ const PaneBody = (props: IPaneBodyProps) => {
           key={tab.id}
           conv={conv}
           tab={tab}
+          edits={edits}
+          guard={guard}
           onChange={(next) => setTabs((list) => list.map((x) => (x.id === next.id ? next : x)))}
         />
       )}
@@ -591,6 +675,10 @@ export const useRightPane = (
   const [docked, setDocked] = useState(false);
   const floatTimer = useRef(0);
   const restored = useRef<string | null>(null);
+  const edits = useFileEdits();
+  // Giving up unsaved text asks first: what is asked, and what happens once the person agrees.
+  const [leaving, setLeaving] = useState<{ tabs: string[]; run: () => void } | null>(null);
+  const [leaveBusy, setLeaveBusy] = useState(false);
   const convId = conv?.id ?? null;
   // Another chat: its pane starts closed and empty.
   if (state.conv !== convId) {
@@ -612,6 +700,26 @@ export const useRightPane = (
 
   const setTabs = (change: (list: TTab[]) => TTab[]) => setState((s) => ({ ...s, tabs: change(s.tabs) }));
   const setActive = (id: string) => setState((s) => ({ ...s, active: id }));
+
+  /** Runs `run` — which gives up the text of these tabs — at once, or after the person agrees. */
+  const guard = (ids: readonly string[], run: () => void) => {
+    const unsaved = ids.filter((id) => edits.unsaved.has(id) && state.tabs.some((x) => x.id === id));
+    if (unsaved.length === 0) run();
+    else setLeaving({ tabs: unsaved, run });
+  };
+  const closePane = () =>
+    guard(
+      state.tabs.map((x) => x.id),
+      () => setOpen(false),
+    );
+  const onEscape = useEffectEvent(closePane);
+  const unsavedTabs = state.tabs.filter((x) => edits.unsaved.has(x.id)).length;
+  useEffect(() => {
+    if (unsavedTabs === 0) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [unsavedTabs]);
 
   const show = () => {
     setOpen(true);
@@ -642,8 +750,9 @@ export const useRightPane = (
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
-      if ((event.target as Element | null)?.closest?.('.xterm')) return;
-      setOpen(false);
+      // The editor's own Esc (search, completions) stays in it.
+      if ((event.target as Element | null)?.closest?.('.xterm, .hx-fed')) return;
+      onEscape();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -728,14 +837,18 @@ export const useRightPane = (
     const root = conv.cwd.replace(/\/+$/, '');
     const rel = path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path;
     const tab: TTab = { id: nextId(), kind: 'files', path: rel, file: true };
-    setOpen(true);
-    setState((s) => ({ ...s, tabs: [...s.tabs.filter((x) => x.kind !== 'files'), tab], active: tab.id }));
+    const replaced = state.tabs.filter((x) => x.kind === 'files').map((x) => x.id);
+    guard(replaced, () => {
+      edits.discard(replaced);
+      setOpen(true);
+      setState((s) => ({ ...s, tabs: [...s.tabs.filter((x) => x.kind !== 'files'), tab], active: tab.id }));
+    });
   };
   const openLink = (href: string) => handoff([{ kind: 'browser', target: href }]);
 
   const header = conv ? { open, onToggle: () => (open ? setOpen(false) : show()) } : null;
   const drawer = conv && (
-    <PaneDrawer open={open} onClose={() => setOpen(false)} wide={maxed}>
+    <PaneDrawer open={open} onClose={closePane} wide={maxed}>
       <PaneBody
         conv={conv}
         machineName={machineName}
@@ -751,9 +864,57 @@ export const useRightPane = (
         sideDocked={docked}
         onFloatSide={floatSide}
         legacy={legacy}
+        edits={edits}
+        guard={guard}
       />
       {legacy.extras}
     </PaneDrawer>
+  );
+  const dialogLeave = usePresence(leaving, LEAVE_EXIT_MS).value;
+  const leaveSaveable =
+    dialogLeave !== null && dialogLeave.tabs.length === 1 && edits.live?.tab === dialogLeave.tabs[0];
+  const leaveDialog = (
+    <Modal
+      open={leaving !== null}
+      onClose={() => setLeaving(null)}
+      title={t('next.editor.leaveTitle')}
+      lead={t('next.editor.leaveLead')}
+      boxClass="hx-leave"
+    >
+      <div className="hx-modal__foot">
+        <Button variant="ghost" onClick={() => setLeaving(null)}>
+          {t('next.editor.leaveStay')}
+        </Button>
+        <Button
+          variant="danger"
+          onClick={() => {
+            if (!leaving) return;
+            edits.discard(leaving.tabs);
+            leaving.run();
+            setLeaving(null);
+          }}
+        >
+          {t('next.editor.leaveDiscard')}
+        </Button>
+        {leaveSaveable && (
+          <Button
+            variant="primary"
+            busy={leaveBusy}
+            onClick={() => {
+              if (!leaving) return;
+              setLeaveBusy(true);
+              void edits.save().then((saved) => {
+                setLeaveBusy(false);
+                setLeaving(null);
+                if (saved) leaving.run();
+              });
+            }}
+          >
+            {t('next.editor.save')}
+          </Button>
+        )}
+      </div>
+    </Modal>
   );
   const sideFloat = conv && float && (
     <SideFloat
@@ -772,5 +933,17 @@ export const useRightPane = (
       }}
     />
   );
-  return { header, drawer, open, sideFloat, openFile, openLink };
+  return {
+    header,
+    drawer: drawer && (
+      <>
+        {drawer}
+        {leaveDialog}
+      </>
+    ),
+    open,
+    sideFloat,
+    openFile,
+    openLink,
+  };
 };

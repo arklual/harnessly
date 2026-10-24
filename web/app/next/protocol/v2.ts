@@ -417,11 +417,17 @@ export interface DirListing {
   entries: FileEntry[];
   truncated: boolean;
 }
-/** GET /api/v2/conversations/{id}/file?path=: a UTF-8 text file of at most 1 MB. */
+/** GET /api/v2/conversations/{id}/file?path=: a UTF-8 text file of at most 1 MB, with the revision a save names. */
 export interface FileContent {
   path: string;
   content: string;
+  revision: string;
   bytes: number;
+}
+/** PUT /api/v2/conversations/{id}/file?path=: the whole new text over the revision that was read; answers the file as it is now. */
+export interface FileSave {
+  content: string;
+  revision: string;
 }
 /** What a files page answers when it refuses: forbidden (outside the folder), not-found, unsupported (not text, over 1 MB). */
 export interface FileRefusal {
@@ -1533,7 +1539,7 @@ export const parsePage = {
   designlyPin: (v: unknown): DesignlyPin => designlyPin(v, '$'),
   files: (v: unknown): DirListing =>
     object({ path: str, entries: array(fileEntry), truncated: bool })(v, '$'),
-  file: (v: unknown): FileContent => object({ path: id, content: str, bytes: int })(v, '$'),
+  file: (v: unknown): FileContent => object({ path: id, content: str, revision: id, bytes: int })(v, '$'),
   tasks: (v: unknown): Task[] => array(task)(v, '$'),
   legacy: (v: unknown): LegacyTab => legacyTab(v, '$'),
   context: (v: unknown): ConvContext => convContext(v, '$'),

@@ -16,6 +16,8 @@ export interface IPaneTab {
   pinned?: boolean;
   /** Opened behind the tab on screen and not looked at yet: a dot until it is. */
   unread?: boolean;
+  /** Holds text that is not saved: a dot by its name. */
+  dirty?: boolean;
 }
 
 export interface IToolPaneProps {
@@ -84,6 +86,7 @@ const ToolPane = ({
               aria-selected={x.id === tab}
               data-state={closing === x.id ? 'closing' : 'open'}
               data-unread={x.unread || undefined}
+              data-dirty={x.dirty || undefined}
               title={x.name}
               onClick={(event) => {
                 if ((event.target as Element).closest('.hx-tab__x')) return;

@@ -54,6 +54,7 @@ type Service struct {
 	opened     map[string]string           // session id -> the conversation opened on it
 	terms      map[string]map[string]int64 // conversation -> own terminal id -> created at
 	designs    []fakeDesign                // the design library's projects, newest first; nil until first used
+	edits      map[string]string           // conversation, path -> a saved file's text
 }
 
 var _ convo.Service = (*Service)(nil)
@@ -118,7 +119,7 @@ func (s *Service) load() error {
 	fullID, _ := full.Ch.ConvID()
 	s.convs = map[string]*conv{}
 	s.opened = nil
-	s.terms, s.designs = nil, nil
+	s.terms, s.designs, s.edits = nil, nil, nil
 	s.projects = map[string]wire.Project{}
 	s.defaultCwd = convs.Convs.DefaultCwd
 	for _, p := range convs.Convs.Projects {

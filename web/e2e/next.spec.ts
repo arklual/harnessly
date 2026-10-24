@@ -502,6 +502,117 @@ test("7b. the pane's plan shows no steps of a fake agent; its files open the cha
   await expect(pane).toHaveCount(0);
 });
 
+const project = () => join(rt.home, 'project');
+
+/** The chat's folder in the right pane, opened from the header and from the launcher's «Files» tile. */
+const openFiles = async () => {
+  await page.locator('.hx-header__tools').click();
+  const pane = page.locator('.hx-pane');
+  const have = pane.locator('.hx-tab').filter({ has: page.locator('[data-i="files"]') });
+  if ((await have.count()) > 0) await have.click();
+  else {
+    await pane.locator('.hx-tabs__add').click();
+    await pane
+      .locator('.hx-tl__tile')
+      .filter({ has: page.locator('[data-i="files"]') })
+      .click();
+  }
+  // The tab comes back with the file it had open: the folder is where to start.
+  await pane.locator('.hx-disk__crumb').first().click();
+  return pane;
+};
+
+test('7b2. a markdown file opens as an editor: edited, saved with Ctrl+S, still there after a reload, read as a page', async () => {
+  const pane = await openFiles();
+  await pane.locator('.hx-tv__row', { hasText: 'README.md' }).click();
+  const editor = pane.locator('.hx-fed');
+  await expect(editor.locator('.cm-content')).toContainText('# demo project');
+  await expect(editor.locator('.hx-fed__lang')).toHaveText('Markdown');
+  await expect(editor.locator('.hx-fed__state')).toHaveText('Saved');
+  await expect(pane.getByRole('button', { name: 'Save' })).toBeDisabled();
+
+  await editor.locator('.cm-content').click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type('\nEdited in the pane.\n');
+  await expect(editor.locator('.hx-fed__state')).toHaveText('Modified');
+  await expect(pane.locator('.hx-tab[data-dirty]')).toHaveCount(1);
+  await expect(pane.getByRole('button', { name: 'Save' })).toBeEnabled();
+  await page.keyboard.press('Control+s');
+  await expect(editor.locator('.hx-fed__state')).toHaveText('Saved');
+  await expect(pane.locator('.hx-tab[data-dirty]')).toHaveCount(0);
+  expect(readFileSync(join(project(), 'README.md'), 'utf8')).toBe('# demo project\n\nEdited in the pane.\n');
+
+  await editor.getByRole('radio', { name: 'Preview' }).click();
+  await expect(editor.locator('.hx-fed__page h1')).toHaveText('demo project');
+  await expect(editor.locator('.hx-fed__page')).toContainText('Edited in the pane.');
+  await editor.getByRole('radio', { name: 'Edit' }).click();
+  await expect(editor.locator('.hx-fed__page')).toHaveCount(0);
+
+  await page.reload();
+  const again = await openFiles();
+  await again.locator('.hx-tv__row', { hasText: 'README.md' }).click();
+  await expect(again.locator('.hx-fed .cm-content')).toContainText('Edited in the pane.');
+
+  // «/» offers the markdown blocks; a pick lands in the text.
+  await again.locator('.hx-fed .cm-content').click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type('/tab');
+  await expect(page.locator('.cm-tooltip-autocomplete')).toContainText('Table');
+  // The list ignores a pick in the first moments after it opens (a key typed with the last letter must not take it).
+  await page.waitForTimeout(300);
+  await page.keyboard.press('Enter');
+  await expect(again.locator('.hx-fed .cm-content')).toContainText('| --- | --- |');
+  await page.keyboard.press('Control+s');
+  await expect(again.locator('.hx-fed__state')).toHaveText('Saved');
+
+  await page.locator('.hx-header').click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.hx-pane')).toHaveCount(0);
+});
+
+test('7b3. a code file: the language by its name, words complete, a file changed on disk is a conflict, leaving asks', async () => {
+  writeFileSync(join(project(), 'main.ts'), 'const alphabet = 1;\n');
+  const pane = await openFiles();
+  await pane.locator('.hx-tv__row', { hasText: 'main.ts' }).click();
+  const editor = pane.locator('.hx-fed');
+  await expect(editor.locator('.hx-fed__lang')).toHaveText('TypeScript');
+  await editor.locator('.cm-content').click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type('alp');
+  await expect(page.locator('.cm-tooltip-autocomplete')).toContainText('alphabet');
+  await page.keyboard.press('Escape');
+  // Esc went to the editor's completions: the pane stays.
+  await expect(pane).toBeVisible();
+
+  // The disk moved on while the text was open: the save is refused in the runtime's words, the text is not lost.
+  writeFileSync(join(project(), 'main.ts'), 'const changed = 2;\n');
+  await page.keyboard.press('Control+s');
+  const notice = editor.locator('.hx-fed__notice[data-kind="conflict"]');
+  await expect(notice).toContainText('changed after it was opened');
+  expect(readFileSync(join(project(), 'main.ts'), 'utf8')).toBe('const changed = 2;\n');
+  await notice.getByRole('button', { name: 'Load from disk' }).click();
+  await expect(editor.locator('.cm-content')).toContainText('const changed = 2;');
+  await expect(editor.locator('.hx-fed__state')).toHaveText('Saved');
+
+  await editor.locator('.cm-content').click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type('// more');
+  await pane.locator('.hx-disk__crumb').first().click();
+  const ask = page.locator('.hx-leave');
+  await expect(ask).toContainText('There are unsaved changes');
+  await ask.getByRole('button', { name: 'Stay' }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(editor.locator('.cm-content')).toContainText('// more');
+  await pane.locator('.hx-disk__crumb').first().click();
+  await ask.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(pane.locator('.hx-tv__row', { hasText: 'main.ts' })).toBeVisible();
+  expect(readFileSync(join(project(), 'main.ts'), 'utf8')).toBe('const changed = 2;\n// more');
+
+  await page.locator('.hx-header').click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.hx-pane')).toHaveCount(0);
+});
+
 test('7c. the side chat opens over the window, docks into the pane and comes out of it; Esc closes it', async () => {
   await page.locator('.hx-header__tools').click();
   const pane = page.locator('.hx-pane');
