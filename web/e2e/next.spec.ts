@@ -738,6 +738,17 @@ test('8. the new project dialog lists folders of the machine', async () => {
   await expect(dialog).toHaveCount(0);
 });
 
+test('8b. «More» in the sidebar opens the statistics and the efficiency as pages', async () => {
+  await page.locator('.hx-nav__item').filter({ hasText: 'More' }).click();
+  await page.locator('.hx-nav__kid').filter({ hasText: 'Statistics' }).click();
+  await expect(page.locator('.hx-lscreen[data-screen="stats"]')).toBeVisible();
+  await expect(page).toHaveURL(/\/stats$/);
+  await page.locator('.hx-nav__kid').filter({ hasText: 'Efficiency' }).click();
+  await expect(page.locator('.hx-lscreen[data-screen="efficiency"]')).toBeVisible();
+  await page.locator('.hx-nav__item').filter({ hasText: 'New chat' }).click();
+  await expect(page.locator('.hx-lscreen')).toHaveCount(0);
+});
+
 test('9. Designly opens from the sidebar with its library', async () => {
   const toDesignly = () =>
     page

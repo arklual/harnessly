@@ -527,5 +527,7 @@
   "next.editor.phrase.replaceAll": "заменить все",
   "next.editor.phrase.close": "закрыть",
   "next.editor.phrase.goToLine": "Перейти к строке",
-  "next.editor.phrase.go": "перейти"
+  "next.editor.phrase.go": "перейти",
+  "next.sidebar.efficiency": "Эффективность",
+  "next.sidebar.stats": "Статистика"
 }

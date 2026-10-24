@@ -503,5 +503,7 @@
   "next.editor.phrase.replaceAll": "replace all",
   "next.editor.phrase.close": "close",
   "next.editor.phrase.goToLine": "Go to line",
-  "next.editor.phrase.go": "go"
+  "next.editor.phrase.go": "go",
+  "next.sidebar.efficiency": "Efficiency",
+  "next.sidebar.stats": "Statistics"
 }
