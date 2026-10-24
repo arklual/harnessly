@@ -1,6 +1,6 @@
 // The person's message. Confirmed it is a plain bubble; while it goes out it is pale and says what happens (spec §1:
-// sending → «takes longer than usual» after 3 s → «not confirmed» with Retry / Delete after 15 s), without a network it
-// waits for it, and a refused one has a red edge, the reason and Retry / Delete.
+// sending → «takes longer than usual» after 3 s). Without a network, or while the machine does not answer, it waits
+// quietly and goes by itself (Delete only); a red edge, the reason and Delete are for a message the runtime refused.
 import AttachmentThumb from '@/next/ui/attachment-thumb';
 import { memo } from 'react';
 import { MESSAGE_PHASE, useMessagePhase, type TMessagePhase } from '@/next/features/chat/message-phase';
@@ -20,13 +20,19 @@ const FAILURE_KEYS: Record<MessageFailure, string> = {
   expired: 'next.message.failExpired',
 };
 
+/** «Not sent» and why: for a refusal the runtime's own reason, in the person's words. */
+const reasonOf = (message: Message, code: MessageFailure): string =>
+  code === 'refused' && message.refusal
+    ? t('next.message.failRefused', { reason: t(`next.refuse.${message.refusal}`) })
+    : t(FAILURE_KEYS[code]);
+
 /** data-send of the bubble: how pale it is and whether it has the red edge. */
 const SEND_LOOK: Record<TMessagePhase, string> = {
   draft: 'sending',
   sending: 'sending',
   slow: 'sending',
-  stuck: 'failed',
   'waiting-net': 'waiting',
+  'waiting-machine': 'waiting',
   queued: 'sending',
   handed: 'waiting',
   sent: 'sent',
@@ -82,21 +88,27 @@ const OutgoingState = ({ message, phase, onRetry, onDelete }: IOutgoingStateProp
       </div>
     );
   }
-  if (phase === MESSAGE_PHASE.waitingNet) {
+  if (phase === MESSAGE_PHASE.waitingNet || phase === MESSAGE_PHASE.waitingMachine) {
     return (
       <div className="hx-msg-user__state" role="status">
         <Icon name="wifi-off" size="sm" />
-        {t('next.message.waitingNet')}
+        {t(phase === MESSAGE_PHASE.waitingNet ? 'next.message.waitingNet' : 'next.message.waitingMachine')}
+        <button
+          type="button"
+          className="hx-msg-user__act"
+          data-busy={busy || undefined}
+          disabled={busy}
+          onClick={() => action.run('delete', () => onDelete(message.clientId))}
+        >
+          {t('next.message.delete')}
+          <span className="hx-spin" aria-hidden="true" />
+        </button>
       </div>
     );
   }
-  if (phase !== MESSAGE_PHASE.failed && phase !== MESSAGE_PHASE.stuck) return null;
-  let reason = t('next.message.notConfirmed');
-  let retryable = true;
-  if (message.state.k === 'failed') {
-    reason = t(FAILURE_KEYS[message.state.code]);
-    retryable = message.state.retryable;
-  }
+  if (phase !== MESSAGE_PHASE.failed || message.state.k !== 'failed') return null;
+  const reason = reasonOf(message, message.state.code);
+  const retryable = message.state.retryable;
   return (
     <div className="hx-msg-user__state" data-tone="fail" role="alert">
       <Icon name="circle-alert" size="sm" />
@@ -132,6 +144,8 @@ interface IUserMessageProps {
   attachments: AttachmentRef[];
   /** The message while it is not a confirmed entry yet; null for a turn's confirmed prompt. */
   outgoing: Message | null;
+  /** Steered into the running turn and read by the agent: the bubble says so above itself. */
+  steered?: boolean;
   offline: boolean;
   onRetry: (clientId: string) => Promise<unknown>;
   onDelete: (clientId: string) => Promise<unknown>;
@@ -139,14 +153,25 @@ interface IUserMessageProps {
 
 const SENT_STATE = { k: 'done', turnId: '' } as const;
 
-const UserMessage = ({ text, attachments, outgoing, offline, onRetry, onDelete }: IUserMessageProps) => {
+const UserMessage = ({
+  text,
+  attachments,
+  outgoing,
+  steered = false,
+  offline,
+  onRetry,
+  onDelete,
+}: IUserMessageProps) => {
   const phase = useMessagePhase(
     outgoing?.state ?? SENT_STATE,
     outgoing?.stateSince ?? 0,
     offline,
     outgoing?.handed ?? false,
+    outgoing?.waitsMachine ?? false,
   );
-  const tag = outgoing?.mode === 'steer' ? STEER_TAG[phase] : undefined;
+  let tag: string | undefined;
+  if (steered) tag = STEER_TAG.sent;
+  else if (outgoing?.mode === 'steer') tag = STEER_TAG[phase];
   const shown = text.replace(IMAGE_TOKEN, '').trim();
   return (
     <div className="hx-msg" data-kind="user">

@@ -67,9 +67,9 @@ func TestSendToABusyAgentWaitsForTheTurn(t *testing.T) {
 	if st := r.state("m1"); st.K != wire.MsgInInput {
 		t.Fatalf("%+v", st)
 	}
-	// One message on its way at a time: the second waits behind the first until it is accepted.
+	// One message on its way at a time: the second waits for the first to be accepted, on the reason it already had.
 	r.pump()
-	if st := r.state("m2"); st.K != wire.MsgQueued || st.Reason != wire.QueuedBehind {
+	if st := r.state("m2"); st.K != wire.MsgQueued || st.Reason != wire.QueuedAgentBusy || st.Position != 1 {
 		t.Fatalf("%+v", st)
 	}
 	r.record(r.box.PromptSubmitted(nil, r.clock.Now()))
@@ -683,5 +683,119 @@ func TestARestartKeepsASteeredMessageInInput(t *testing.T) {
 	r.pump()
 	if !reflect.DeepEqual(r.typed(), []string{"line:now"}) {
 		t.Fatalf("typed again: %v", r.typed())
+	}
+}
+
+// TCK-3156: a message's states are one road with no way back. A message that waits on the agent (agent-busy) and is
+// pushed down the line by one that jumps ahead («now»), or has a message in flight ahead of it, does not go back to
+// «behind» and up again: the pages and the journal saw agent-busy → behind → agent-busy for one client id, a state
+// that only seemed to change.
+func TestAQueuedMessageNeverSwingsBetweenItsReasons(t *testing.T) {
+	// The agent is idle but its screen is busy: nothing is typed, the head waits on the agent.
+	r := newRig(t, tui(t, "claude-busy-spinner.ansi.txt"), wire.StateIdle)
+	r.leaves()
+	r.send("m1", "queued first", wire.ModeQueue)
+	r.pump()
+	r.send("m2", "now please", wire.ModeNow)
+	r.pump()
+	r.advance(2 * time.Second)
+	if q := r.box.Queue(); !reflect.DeepEqual(q.Items, []string{"m2", "m1"}) {
+		t.Fatalf("%v", q.Items)
+	}
+	// The screen frees: m2 is typed and waits for the agent to take it, m1 stays behind it; the agent works on m2.
+	r.pane.screen = tui(t, "claude-idle-placeholder.ansi.txt")
+	r.pump()
+	r.record(r.box.PromptSubmitted(nil, r.clock.Now()))
+	r.agent.State = wire.AgentState{K: wire.StateWorking, Since: 3}
+	r.advance(5 * time.Second)
+	if got, want := r.trail("m1"), "queued{agent-busy}"; got != want {
+		t.Fatalf("m1: %s, want %s", got, want)
+	}
+}
+
+// A message goes the road once whatever the agent does meanwhile: queued{agent-busy} → typing → in-input → accepted →
+// in-turn → done, each state one event, none twice (but for the entry's name).
+func TestAMessageToABusyAgentGoesTheRoadOnce(t *testing.T) {
+	r := newRig(t, tui(t, "claude-busy-spinner.ansi.txt"), wire.StateWorking)
+	r.leaves()
+	r.send("m1", "after the turn", wire.ModeQueue)
+	for i := 0; i < 5; i++ {
+		r.advance(time.Second)
+	}
+	r.agent.State = wire.AgentState{K: wire.StateReady, Since: 2}
+	r.pane.screen = tui(t, "claude-idle-placeholder.ansi.txt")
+	r.pump()
+	r.record(r.box.PromptSubmitted(nil, r.clock.Now()))
+	r.agent.State = wire.AgentState{K: wire.StateWorking, Since: 3}
+	for i := 0; i < 3; i++ {
+		r.advance(time.Second)
+	}
+	_, ch := r.box.UserEntry("c:cc#0", 20, nil, r.clock.Now())
+	r.record(ch)
+	r.record(r.box.TurnStarted("c:cc#0", r.clock.Now()))
+	r.record(r.box.TurnEnded("c:cc#0", r.clock.Now()))
+	if got, want := r.trail("m1"), "queued{agent-busy} → typing → in-input → accepted → in-turn → done"; got != want {
+		t.Fatalf("%s, want %s", got, want)
+	}
+	// One event per real change: «accepted» comes twice, first from the hook, then naming the transcript's entry.
+	events := 0
+	for _, e := range r.events {
+		if ps, ok := e.(wire.PromptStateEv); ok && ps.ClientID == "m1" {
+			events++
+		}
+	}
+	if events != 7 {
+		t.Fatalf("%d events for 6 states and the entry's name", events)
+	}
+}
+
+// TCK-3156: the agent is free (its state says idle) but its screen still draws the last turn's spinner for a moment:
+// nothing is typed, and the head is looked at again soon — not after seconds. From the moment the screen frees to the
+// paste is a few polls, under 300 ms; waiting for a retry of 1.5 s made «send» take 2–3 s on an agent that was free.
+func TestAMessageToAFreeAgentIsTypedAsSoonAsItsScreenFrees(t *testing.T) {
+	r := newRig(t, tui(t, "claude-busy-spinner.ansi.txt"), wire.StateIdle)
+	r.leaves()
+	r.send("m1", "hello", wire.ModeQueue)
+	r.pump()
+	if st := r.state("m1"); st.K != wire.MsgQueued || st.Reason != wire.QueuedAgentBusy || len(r.typed()) != 0 {
+		t.Fatalf("%+v %v", st, r.typed())
+	}
+	r.advance(400 * time.Millisecond)
+	// The screen frees now; the box is looked at on its own wake, a poll at a time.
+	r.pane.screen = tui(t, "claude-idle-placeholder.ansi.txt")
+	freed := r.clock.Now()
+	var delay time.Duration
+	for delay = 0; delay <= 3*time.Second && len(r.typed()) == 0; delay += 50 * time.Millisecond {
+		r.advance(50 * time.Millisecond)
+	}
+	if len(r.typed()) == 0 {
+		t.Fatal("never typed")
+	}
+	if took := r.clock.Now().Sub(freed); took > 300*time.Millisecond {
+		t.Fatalf("typed %v after the screen freed, want under 300 ms", took)
+	}
+	if st := r.state("m1"); st.K != wire.MsgInInput {
+		t.Fatalf("%+v", st)
+	}
+}
+
+// A screen that stays busy while the agent says idle is not looked at six times a second for ever: the quick looks end
+// and the old pace comes back.
+func TestAFreeAgentWithABusyScreenIsLookedAtQuicklyOnlyForAWhile(t *testing.T) {
+	r := newRig(t, tui(t, "claude-busy-spinner.ansi.txt"), wire.StateIdle)
+	r.leaves()
+	r.send("m1", "hello", wire.ModeQueue)
+	looks := 0
+	r.box.log = nil
+	for i := 0; i < 400; i++ {
+		before := r.box.recs["m1"].NextTry
+		r.advance(50 * time.Millisecond)
+		if r.box.recs["m1"].NextTry != before {
+			looks++
+		}
+	}
+	// 20 s: 40 quick looks, then one every 1.5 s.
+	if looks > 60 {
+		t.Fatalf("%d looks in 20 s", looks)
 	}
 }

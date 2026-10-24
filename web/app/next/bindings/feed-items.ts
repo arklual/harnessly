@@ -16,6 +16,7 @@ import type { AgentStateKind, ConvId, Entry, MachineId, Now } from '@/next/proto
 import { connectionStore } from '@/next/stores/connection';
 import {
   entryStore,
+  fedStore,
   feedStore,
   gatesStore,
   key,
@@ -37,6 +38,10 @@ interface ICachedTurn {
   item: TurnItem;
 }
 
+const NO_CLIENTS: ReadonlySet<string> = new Set();
+/** The states of a message the agent is taking: typed, in its box, accepted but its entry not read yet. */
+const TAKEN: ReadonlySet<string> = new Set(['typing', 'in-input', 'accepted']);
+
 const sameList = <T>(a: readonly T[] | null, b: readonly T[] | null): boolean =>
   a === b || (!!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]));
 
@@ -48,7 +53,9 @@ const isOutgoing = (
   m: MessageView,
   agent: AgentStateKind | undefined,
   prompted: ReadonlySet<string>,
+  fed: ReadonlySet<string>,
 ): boolean =>
+  !fed.has(m.clientId) &&
   m.state.k !== 'cancelled' &&
   m.state.k !== 'done' &&
   m.state.k !== 'in-turn' &&
@@ -68,9 +75,11 @@ const messageOf = (m: MessageView, handed: boolean): Message => ({
   attachments: m.attachments,
   mode: m.mode,
   createdAt: m.createdAt,
-  stateSince: toPageTime(m.machineId, m.createdAt),
+  stateSince: toPageTime(m.machineId, m.stateAt),
   state: m.state,
   handed,
+  waitsMachine: m.issue !== null,
+  refusal: m.refused,
 });
 
 export class ItemsBuilder {
@@ -107,11 +116,20 @@ export class ItemsBuilder {
     const items: FeedItem[] = [];
     const seen = new Set<string>();
     const prompted = new Set<string>();
+    // A message the agent is taking now: the turn it opens is its own, and the turn row can come a moment before the
+    // message's entry. The row waits for it, so the message always stands above the turn that answers it and the live
+    // indicator is never drawn over it.
+    const fed = fedStore.get(this.conv) ?? NO_CLIENTS;
+    const taking = (convMessagesStore.get(this.conv) ?? []).some((id) => {
+      const m = messagesStore.get(id);
+      return !!m && !fed.has(id) && TAKEN.has(m.state.k);
+    });
     for (const row of feed.rows) {
       if (row.k !== 'turn') continue;
       const view = turnStore.get(key(this.conv, row.id));
       // An entry of a turn arrived before the turn: it joins the feed with turn_started or the next snapshot.
       if (!view?.turn) continue;
+      if (taking && view.turn.status === 'live' && !entryStore.has(key(this.conv, row.id))) continue;
       seen.add(row.id);
       const item = this.turnItem(row.id, view, now, stalled && view.turn.status === 'live');
       if (item.prompt) prompted.add(item.prompt.id);
@@ -122,9 +140,10 @@ export class ItemsBuilder {
 
     const kept = new Set<string>();
     const agent = conversationsStore.get(this.conv)?.state.k;
+    // A message the feed holds as an entry — a prompt, or steered into a turn — is drawn there, once.
     for (const id of convMessagesStore.get(this.conv) ?? []) {
       const m = messagesStore.get(id);
-      if (!m || !isOutgoing(m, agent, prompted)) continue;
+      if (!m || !isOutgoing(m, agent, prompted, fed)) continue;
       kept.add(id);
       const handed = isHanded(m);
       const have = this.outgoing.get(id);
@@ -231,6 +250,7 @@ export function useFeedItems(conv: ConvId, machine: MachineId): FeedItem[] | nul
         feedStore.subscribeKey(conv, bump),
         nowStore.subscribeKey(conv, bump),
         gatesStore.subscribeKey(conv, bump),
+        fedStore.subscribeKey(conv, bump),
         convMessagesStore.subscribeKey(conv, bump),
         connectionStore.subscribeKey(machine, bump),
         conversationsStore.subscribeKey(conv, bump),

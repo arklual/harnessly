@@ -65,7 +65,7 @@ describe('UserMessage of a steer', () => {
 });
 
 describe('UserMessage', () => {
-  it('goes pale at once, says «longer than usual» at 3 s and offers Retry / Delete at 15 s', () => {
+  it('goes pale at once, says «longer than usual» at 3 s and never turns red by its own clock', () => {
     render(
       <UserMessage
         text="Hello"
@@ -79,10 +79,50 @@ describe('UserMessage', () => {
     expect(look()).toBe('sending');
     act(() => void vi.advanceTimersByTime(3000));
     expect(screen.getByText('Takes longer than usual…')).toBeTruthy();
-    act(() => void vi.advanceTimersByTime(12_000));
+    act(() => void vi.advanceTimersByTime(10 * 60_000));
+    expect(look()).toBe('sending');
+    expect(document.querySelector('[data-tone="fail"]')).toBeNull();
+    expect(screen.queryByText('Retry')).toBeNull();
+  });
+
+  it('waits for the machine quietly when it did not answer: no red, no retry, only Delete', () => {
+    const onDelete = vi.fn(() => Promise.resolve());
+    render(
+      <UserMessage
+        text="Hello"
+        attachments={[]}
+        outgoing={{ ...message({ k: 'submitting' }), waitsMachine: true }}
+        offline={false}
+        onRetry={vi.fn()}
+        onDelete={onDelete}
+      />,
+    );
+    act(() => void vi.advanceTimersByTime(60_000));
+    expect(screen.getByText('Waiting for the machine, it will go by itself')).toBeTruthy();
+    expect(look()).toBe('waiting');
+    expect(document.querySelector('[data-tone="fail"]')).toBeNull();
+    expect(screen.queryByText('Retry')).toBeNull();
+    fireEvent.click(screen.getByText('Delete'));
+    expect(onDelete).toHaveBeenCalledWith('c1');
+  });
+
+  it("says why the runtime refused a message on the merits, in the person's words, with Delete only", () => {
+    render(
+      <UserMessage
+        text="Hello"
+        attachments={[]}
+        outgoing={{
+          ...message({ k: 'failed', code: 'refused', retryable: false, at: Date.now() }),
+          refusal: 'text-too-long',
+        }}
+        offline={false}
+        onRetry={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
     expect(look()).toBe('failed');
-    expect(screen.getByText('Not confirmed')).toBeTruthy();
-    expect(screen.getByText('Retry')).toBeTruthy();
+    expect(screen.getByText('Not sent. The message is too long')).toBeTruthy();
+    expect(screen.queryByText('Retry')).toBeNull();
     expect(screen.getByText('Delete')).toBeTruthy();
   });
 
@@ -108,13 +148,15 @@ describe('UserMessage', () => {
       <UserMessage
         text="Hello"
         attachments={[]}
-        outgoing={message({ k: 'failed', code: 'refused', retryable: true, at: Date.now() })}
+        outgoing={{
+          ...message({ k: 'failed', code: 'unconfirmed', retryable: true, at: Date.now() }),
+        }}
         offline={false}
         onRetry={vi.fn()}
         onDelete={onDelete}
       />,
     );
-    expect(screen.getByText('Not sent: the machine refused it')).toBeTruthy();
+    expect(screen.getByText('Not sent: the agent did not confirm it')).toBeTruthy();
     fireEvent.click(screen.getByText('Delete'));
     expect(onDelete).toHaveBeenCalledWith('c1');
     expect(screen.getByText('Delete').closest('button')?.getAttribute('data-busy')).toBe('true');

@@ -207,11 +207,13 @@ test('2. a first message on the home screen starts a chat the agent answers', as
 });
 
 test('3. the composer of the chat sends the next message; to an idle agent it goes straight, never through the queue', async () => {
+  await agentIdle();
   await page.evaluate(() => {
-    const w = window as unknown as { queued: number };
-    w.queued = 0;
+    const w = window as unknown as { queued: string[] };
+    w.queued = [];
     new MutationObserver(() => {
-      if (document.querySelector('.hx-queue__row')) w.queued += 1;
+      const row = document.querySelector('.hx-queue__row');
+      if (row) w.queued.push(row.textContent ?? '');
     }).observe(document.body, { childList: true, subtree: true });
   });
   const input = page.locator('.hx-stage .hx-composer__input');
@@ -220,7 +222,7 @@ test('3. the composer of the chat sends the next message; to an idle agent it go
   await expect(feed().getByText('second message', { exact: true })).toHaveCount(1);
   await expect(feed().getByText(reply('second message'))).toBeVisible({ timeout: 60_000 });
   await expect(feed().getByText('second message', { exact: true })).toHaveCount(1);
-  expect(await page.evaluate(() => (window as unknown as { queued: number }).queued)).toBe(0);
+  expect(await page.evaluate(() => (window as unknown as { queued: string[] }).queued)).toEqual([]);
 });
 
 test('3b. a file goes to the chat from «+», pasted into the field or dropped on it, and leaves with the message', async () => {
@@ -328,17 +330,380 @@ test('3b2. on a phone «Photos» and «Camera» open pickers that are in the pag
   if (desktop) await page.setViewportSize(desktop);
 });
 
-test('3c. «right now» while the agent works goes into its turn at once, not to the end of the line', async () => {
-  const input = page.locator('.hx-stage .hx-composer__input');
-  await input.fill('a long task');
+/** One frame of a bubble's life on the page. */
+interface IFrame {
+  /** Copies of the bubble in the feed and in the queue's stack. */
+  feed: number;
+  stack: number;
+  /** The feed row it stands in: its element, its index among the rows and its top within the row. */
+  row: string | null;
+  index: number;
+  top: number;
+  rows: number;
+  /** Its row's turn still works (once it ends, its work folds up and the row is laid out anew). */
+  live: boolean;
+  /** Something in its row is mid-animation (the fold of a finished turn): the row is moving by design. */
+  animating: boolean;
+  /** Turns above the bubble's row that still work: a message of the queue must not stand over them. */
+  liveAbove: number;
+  scrollTop: number;
+  scrollHeight: number;
+  /** The live indicator («Gathering context», «Working») stands over the last message of the person: never allowed. */
+  nowAboveUser: boolean;
+  /** A row that stood in the feed when the watch began left the page: the feed was drawn anew. */
+  remounted: boolean;
+}
+
+/**
+ * Watches where the bubble with this text is on every frame, until `stop`: in the feed (which row, how far down it)
+ * or in the stack over the field, and whether the feed's rows and scroll held still.
+ */
+const watchBubble = async (text: string) => {
+  await page.evaluate((needle) => {
+    const w = window as unknown as { frames: IFrame[]; stopWatch: () => void };
+    const before = [...document.querySelectorAll('.hx-feed .hx-turnwrap')];
+    // A row is told by its element: a bubble that becomes its turn's prompt keeps the element (the data-key changes).
+    const ids = new WeakMap<Element, string>();
+    let counter = 0;
+    const idOf = (el: Element) => {
+      if (!ids.has(el)) ids.set(el, `row-${(counter += 1)}`);
+      return ids.get(el) ?? null;
+    };
+    const frames: IFrame[] = [];
+    let handle = 0;
+    const tick = () => {
+      const feedEl = document.querySelector<HTMLElement>('.hx-feed');
+      if (feedEl) {
+        const wraps = [...feedEl.querySelectorAll<HTMLElement>('.hx-turnwrap')];
+        const inFeed = [...feedEl.querySelectorAll('.hx-bubble')].filter((el) => el.textContent === needle);
+        // A row on its way out (its closing animation) is already gone from the stack.
+        const inStack = [...document.querySelectorAll('.hx-queue__text')].filter(
+          (el) => el.textContent === needle && !el.closest('[data-leaving]'),
+        );
+        const row = inFeed[0]?.closest<HTMLElement>('.hx-turnwrap') ?? null;
+        const index = row ? wraps.indexOf(row) : -1;
+        frames.push({
+          feed: inFeed.length,
+          stack: inStack.length,
+          row: row ? idOf(row) : null,
+          index,
+          top: row && inFeed[0] ? inFeed[0].getBoundingClientRect().top - row.getBoundingClientRect().top : 0,
+          rows: wraps.length,
+          live: !!row?.querySelector('.hx-work[data-live]'),
+          animating: !!row && row.getAnimations({ subtree: true }).length > 0,
+          liveAbove: wraps
+            .slice(0, index < 0 ? 0 : index)
+            .filter((el) => el.querySelector('.hx-work[data-live]')).length,
+          scrollTop: feedEl.scrollTop,
+          scrollHeight: feedEl.scrollHeight,
+          nowAboveUser: (() => {
+            const now = feedEl.querySelector('.hx-now');
+            const users = feedEl.querySelectorAll('.hx-msg[data-kind="user"]');
+            const last = users[users.length - 1];
+            return (
+              !!now && !!last && (now.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+            );
+          })(),
+          remounted: before.some((el) => !el.isConnected),
+        });
+      }
+      handle = requestAnimationFrame(tick);
+    };
+    tick();
+    w.frames = frames;
+    w.stopWatch = () => cancelAnimationFrame(handle);
+  }, text);
+  return async (): Promise<IFrame[]> =>
+    page.evaluate(() => {
+      const w = window as unknown as { frames: IFrame[]; stopWatch: () => void };
+      w.stopWatch();
+      return w.frames;
+    });
+};
+
+/**
+ * What a message must never do on the page: vanish after it showed, stand twice, go from the feed back to the stack,
+ * change its row or move within it, or make the feed jump or be drawn anew. It may go from the stack into the feed once.
+ */
+const expectSteady = (frames: IFrame[], where: 'feed' | 'stack-then-feed') => {
+  expect(frames.filter((f) => f.nowAboveUser).length, 'the live indicator stood over a message').toBe(0);
+  const seen = frames.filter((f) => f.feed + f.stack > 0);
+  expect(seen.length, 'the bubble was never on the page').toBeGreaterThan(0);
+  const first = frames.indexOf(seen[0]);
+  const life = frames.slice(first);
+  expect(life.filter((f) => f.feed + f.stack === 0).length, 'the bubble vanished after it showed').toBe(0);
+  expect(life.filter((f) => f.feed > 1 || f.stack > 1 || (f.feed > 0 && f.stack > 0)).length, 'twice').toBe(
+    0,
+  );
+  const places = life.map((f) => (f.feed > 0 ? 'feed' : 'stack'));
+  const changes = places.filter((place, i) => i > 0 && place !== places[i - 1]);
+  expect(
+    changes.every((place) => place === 'feed'),
+    'a bubble went from the feed back to the stack',
+  ).toBe(true);
+  expect(changes.length).toBeLessThanOrEqual(1);
+  if (where === 'feed') expect(places.includes('stack'), 'it stood in the stack').toBe(false);
+  else expect(places[0], 'it did not start in the stack').toBe('stack');
+  const fed = life.filter((f) => f.feed > 0);
+  expect(new Set(fed.map((f) => f.row)).size, 'the bubble changed its row').toBe(1);
+  expect(new Set(fed.map((f) => f.index)).size, 'the bubble changed its place in the feed').toBe(1);
+  for (const live of [true, false]) {
+    const tops = fed.filter((f) => f.live === live && !f.animating).map((f) => f.top);
+    if (tops.length > 0)
+      expect(Math.max(...tops) - Math.min(...tops), `moved within its row (live: ${live})`).toBeLessThan(2);
+  }
+  expect(life.filter((f) => f.remounted).length, 'the feed was drawn anew').toBe(0);
+  const jumps = life.filter(
+    (f, i) => i > 0 && f.scrollTop < life[i - 1].scrollTop - 2 && f.scrollHeight >= life[i - 1].scrollHeight,
+  );
+  expect(jumps.length, 'the feed jumped up').toBe(0);
+};
+
+const SHOTS = process.env.SHOT_DIR;
+const shot = async (name: string) => {
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
+};
+const stage = () => ({
+  input: page.locator('.hx-stage .hx-composer__input'),
+  stack: page.locator('.hx-queue__row'),
+});
+/** An agent busy with a tool for ~20 s: the Now block shows it. */
+const startLongTask = async (text: string) => {
+  const { input } = stage();
+  await input.fill(text);
   await input.press('Enter');
   await expect(page.locator('.hx-now')).toBeVisible({ timeout: 15_000 });
-  await input.fill('steer this');
+};
+/** The composer no longer offers Stop: the runtime's state says the agent finished (its answer shows a little earlier). */
+const agentIdle = () =>
+  expect(page.locator('.hx-stage .hx-composer [aria-label="Stop the agent"]')).toHaveCount(0, {
+    timeout: 60_000,
+  });
+const agentFree = async () => {
+  await expect(page.locator('.hx-now')).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.locator('.hx-queue__row')).toHaveCount(0, { timeout: 60_000 });
+  await agentIdle();
+};
+
+/** Sent into the working agent right now: the stack holds it «handed» until the agent reads it, then it is the turn's. */
+const steerScenario = async (text: string, name: string) => {
+  const { input, stack } = stage();
+  await startLongTask(`a long task before ${text}`);
+  const stop = await watchBubble(text);
+  await input.fill(text);
   await input.press('Control+Enter');
-  await expect(feed().getByText('steer this', { exact: true })).toBeVisible({ timeout: 8_000 });
-  await expect(page.locator('.hx-queue__row', { hasText: 'steer this' })).toHaveCount(0, { timeout: 8_000 });
-  await expect(feed().getByText(reply('a long task'))).toBeVisible({ timeout: 60_000 });
-  await expect(feed().getByText(reply('steer this'))).toBeVisible({ timeout: 60_000 });
+  await expect(stack.filter({ hasText: text })).toHaveCount(1, { timeout: 8_000 });
+  await expect(stack.filter({ hasText: text })).toContainText('The agent reads it after the current step');
+  await shot(`${name}-stack`);
+  await expect(feed().getByText(text, { exact: true })).toHaveCount(1, { timeout: 30_000 });
+  await expect(stack).toHaveCount(0);
+  await shot(`${name}-delivered`);
+  await expect(feed().getByText(reply(text))).toBeVisible({ timeout: 60_000 });
+  await agentFree();
+  // Folded and finished, the message is still there once.
+  await expect(feed().getByText(text, { exact: true })).toHaveCount(1);
+  await shot(`${name}-done`);
+  expectSteady(await stop(), 'stack-then-feed');
+};
+
+/** Enter into the working agent: it stands in the stack till the turn ends, then it is a turn of its own, below. */
+const queueScenario = async (text: string, name: string) => {
+  const { input, stack } = stage();
+  await startLongTask(`a long task before ${text}`);
+  const stop = await watchBubble(text);
+  await input.fill(text);
+  await input.press('Enter');
+  await expect(stack.filter({ hasText: text })).toHaveCount(1, { timeout: 8_000 });
+  // The row is the message, a pencil and a bin: no note, no «Now».
+  const row = stack.filter({ hasText: text });
+  await expect(row.getByRole('button', { name: 'Edit' })).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Remove from the queue' })).toBeVisible();
+  await expect(row.getByRole('button', { name: /Now/ })).toHaveCount(0);
+  await expect(row.locator('.hx-queue__note')).toHaveCount(0);
+  await shot(`${name}-stack`);
+  await expect(feed().getByText(text, { exact: true })).toHaveCount(1, { timeout: 60_000 });
+  await expect(stack).toHaveCount(0);
+  await shot(`${name}-delivered`);
+  await expect(feed().getByText(reply(text))).toBeVisible({ timeout: 60_000 });
+  await agentFree();
+  await expect(feed().getByText(text, { exact: true })).toHaveCount(1);
+  const frames = await stop();
+  expectSteady(frames, 'stack-then-feed');
+  expect(Math.max(...frames.map((f) => f.liveAbove)), 'the bubble stood over a turn that still worked').toBe(
+    0,
+  );
+  // It comes after the reply of the turn it waited for, the last row of the feed.
+  const texts = await page.locator('.hx-feed .hx-turnwrap').allInnerTexts();
+  const mine = texts.findIndex((row) => row.includes(text) && !row.includes('before'));
+  expect(texts.findIndex((row) => row.includes(reply(`a long task before ${text}`)))).toBeLessThan(mine);
+  await shot(`${name}-done`);
+};
+
+test('3c. «right now» while the agent works waits over the field «handed» and, once the agent has read it, stands once in its turn; it never vanishes', async () => {
+  await steerScenario('steer this', 'steer');
+});
+
+test('3c2. Enter while the agent works puts the message in the stack; it goes when the turn ends and stands once below the reply, never in between', async () => {
+  await queueScenario('then this', 'queue');
+});
+
+test('3c3. a message to an idle agent is in the feed at once and stays where it is, never in the stack', async () => {
+  await agentFree();
+  const { input, stack } = stage();
+  const stop = await watchBubble('plain one');
+  await input.fill('plain one');
+  await input.press('Enter');
+  await expect(feed().getByText('plain one', { exact: true })).toHaveCount(1, { timeout: 8_000 });
+  await expect(feed().getByText(reply('plain one'))).toBeVisible({ timeout: 60_000 });
+  await expect(stack).toHaveCount(0);
+  expectSteady(await stop(), 'feed');
+});
+
+test('3c4. the socket drops with a message in the stack and again as one is sent: after the reconnect each stands once and is delivered once', async () => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { sockets: WebSocket[] };
+    w.sockets = [];
+    const Native = window.WebSocket;
+    window.WebSocket = class extends Native {
+      constructor(...args: ConstructorParameters<typeof WebSocket>) {
+        super(...args);
+        w.sockets.push(this);
+      }
+    };
+  });
+  await page.reload();
+  const { input, stack } = stage();
+  const drop = () =>
+    page.evaluate(() => (window as unknown as { sockets: WebSocket[] }).sockets.forEach((s) => s.close()));
+  await startLongTask('a long task before the drops');
+  const stop = await watchBubble('across the drop');
+  await input.fill('across the drop');
+  await input.press('Enter');
+  await expect(stack.filter({ hasText: 'across the drop' })).toHaveCount(1, { timeout: 8_000 });
+  await drop();
+  await input.fill('sent in the drop');
+  await drop();
+  await input.press('Enter');
+  await expect(stack.filter({ hasText: 'across the drop' })).toHaveCount(1, { timeout: 15_000 });
+  await expect(stack.filter({ hasText: 'sent in the drop' })).toHaveCount(1, { timeout: 15_000 });
+  await expect(feed().getByText('across the drop', { exact: true })).toHaveCount(1, { timeout: 60_000 });
+  await expect(feed().getByText('sent in the drop', { exact: true })).toHaveCount(1, { timeout: 60_000 });
+  await expect(feed().getByText(reply('sent in the drop'))).toBeVisible({ timeout: 60_000 });
+  await agentFree();
+  await expect(feed().getByText('across the drop', { exact: true })).toHaveCount(1);
+  await expect(feed().getByText('sent in the drop', { exact: true })).toHaveCount(1);
+  expectSteady(await stop(), 'stack-then-feed');
+});
+
+test('3c5. the stack comes back from the machine after a reload and on a second tab, once; the message is delivered once', async ({
+  browser,
+}) => {
+  const { input, stack } = stage();
+  await startLongTask('a long task before the reload');
+  await input.fill('after the reload');
+  await input.press('Enter');
+  await expect(stack.filter({ hasText: 'after the reload' })).toHaveCount(1, { timeout: 8_000 });
+  await page.reload();
+  await expect(stack.filter({ hasText: 'after the reload' })).toHaveCount(1, { timeout: 15_000 });
+  // Another device of the same person.
+  const device = await browser.newContext({ storageState: await page.context().storageState() });
+  const other = await device.newPage();
+  await other.goto(page.url());
+  await expect(other.locator('.hx-queue__row', { hasText: 'after the reload' })).toHaveCount(1, {
+    timeout: 15_000,
+  });
+  await device.close();
+  await expect(feed().getByText('after the reload', { exact: true })).toHaveCount(1, { timeout: 60_000 });
+  await expect(feed().getByText(reply('after the reload'))).toBeVisible({ timeout: 60_000 });
+  await agentFree();
+  await expect(feed().getByText('after the reload', { exact: true })).toHaveCount(1);
+});
+
+test('3c5b. the pencil of a queued row takes the message off the queue and back into the field; it is never sent', async () => {
+  const { input, stack } = stage();
+  await startLongTask('a long task before the pencil');
+  await input.fill('edit me');
+  await input.press('Enter');
+  const row = stack.filter({ hasText: 'edit me' });
+  await expect(row).toHaveCount(1, { timeout: 8_000 });
+  await row.getByRole('button', { name: 'Edit' }).click();
+  await expect(input).toHaveValue('edit me', { timeout: 8_000 });
+  await expect(stack).toHaveCount(0, { timeout: 8_000 });
+  await agentFree();
+  await expect(feed().getByText('edit me', { exact: true })).toHaveCount(0);
+  await input.fill('');
+});
+
+test('3c6. on a phone the same: ⌃↵ hands the message over, Enter queues it; both stand once and never jump', async () => {
+  const desktop = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await steerScenario('steer on a phone', 'phone-steer');
+  await queueScenario('queue on a phone', 'phone-queue');
+  if (desktop) await page.setViewportSize(desktop);
+});
+
+/** The gateway answers 502 to every send while `down.on` is set (a rollout); the page's tries are counted. */
+const SEND_URL = /\/api\/v2\/cmd\/send\?/;
+const rollout = async () => {
+  const down = { on: true, tries: 0 };
+  await page.route(SEND_URL, (route) => {
+    down.tries += 1;
+    return down.on
+      ? route.fulfill({
+          status: 502,
+          contentType: 'text/html',
+          body: '<html><h1>502 Bad Gateway</h1></html>',
+        })
+      : route.continue();
+  });
+  return down;
+};
+const redAnywhere = () => page.locator('.hx-msg-user[data-send="failed"], [data-tone="fail"]');
+
+test('3c7. a rollout under a sending message (502 from the gateway) is not a refusal: it waits quietly, nothing turns red however long, and it goes by itself, once', async () => {
+  await agentFree();
+  const { input, stack } = stage();
+  const down = await rollout();
+  const stop = await watchBubble('through the rollout');
+  await input.fill('through the rollout');
+  await input.press('Enter');
+  const bubble = feed().locator('.hx-msg-user', { hasText: 'through the rollout' });
+  await expect(bubble).toHaveCount(1, { timeout: 8_000 });
+  await expect(bubble.getByText('Waiting for the machine')).toBeVisible({ timeout: 8_000 });
+  await expect(bubble).toHaveAttribute('data-send', 'waiting');
+  await expect(stack).toHaveCount(0);
+  // Past the 15 s after which the page used to say «not confirmed» with Retry.
+  await page.waitForTimeout(16_000);
+  await expect(redAnywhere()).toHaveCount(0);
+  await expect(bubble.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+  expect(down.tries).toBeGreaterThan(3);
+  down.on = false;
+  await expect(feed().getByText(reply('through the rollout'))).toBeVisible({ timeout: 90_000 });
+  await expect(feed().getByText('through the rollout', { exact: true })).toHaveCount(1);
+  await agentFree();
+  await expect(redAnywhere()).toHaveCount(0);
+  await page.unroute(SEND_URL);
+  expectSteady(await stop(), 'feed');
+});
+
+test('3c8. a message waiting for the machine survives a reload of the page and goes, once, when the machine is back', async () => {
+  await agentFree();
+  const { input } = stage();
+  const down = await rollout();
+  await input.fill('after the rollout reload');
+  await input.press('Enter');
+  const bubble = () => feed().locator('.hx-msg-user', { hasText: 'after the rollout reload' });
+  await expect(bubble().getByText('Waiting for the machine')).toBeVisible({ timeout: 8_000 });
+  await page.reload();
+  await expect(bubble()).toHaveCount(1, { timeout: 15_000 });
+  await expect(bubble().getByText('Waiting for the machine')).toBeVisible({ timeout: 15_000 });
+  await expect(redAnywhere()).toHaveCount(0);
+  down.on = false;
+  await expect(feed().getByText(reply('after the rollout reload'))).toBeVisible({ timeout: 90_000 });
+  await expect(feed().getByText('after the rollout reload', { exact: true })).toHaveCount(1);
+  await agentFree();
+  await expect(redAnywhere()).toHaveCount(0);
+  await page.unroute(SEND_URL);
 });
 
 test('3d. pictures sit above the text and open full size; the queue stands right on the field', async () => {

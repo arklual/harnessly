@@ -1,14 +1,23 @@
 // Outgoing messages: send, cancel, retry, promote, and the outbox that sends again what had no answer. A message is
-// submitting on the page until the runtime shows it (prompt_state or message_upsert); a lost answer is resent with
-// the same clientId — the runtime's opId store makes that safe — when the machine is live again, after F5 too.
+// submitting on the page until the runtime shows it (prompt_state or message_upsert). The page never decides that a
+// message failed because of the road: no connection, a restarting machine, a gateway 502/503, an answer that did not
+// come, a socket that dropped, and the refusals that say «the machine is not there now» (machine-offline, timeout,
+// internal, rate-limited) are all «waiting for the machine». The message stays submitting, quietly, and goes again
+// with the same clientId — the runtime's opId store makes that safe, it answers what it answered and never types
+// twice — on a timer with growing steps and at once when the machine's socket is live again, after F5 too. Only
+// a refusal on the merits (too long, queue full, the chat is gone, no rights) ends it in failed, with its reason.
+// Whoever leads the delivery — this runtime or a cluster's outbox — says where the message is by an event
+// (prompt_state, message_upsert); the page only shows it.
 
-import { machineNow } from '@/next/core/clock';
+import { machineNow, pageClock } from '@/next/core/clock';
 import { uuidv7 } from '@/next/core/ids';
 import { batch } from '@/next/core/store';
 import { runCommand, type OpHandle } from '@/next/commands/run';
 import { connectionStore } from '@/next/stores/connection';
 import { limitsOf } from '@/next/stores/machines';
+import { conversationsStore } from '@/next/stores/conversations';
 import {
+  HOLDS,
   isRetryableRefusal,
   messagesStore,
   moveLocally,
@@ -35,6 +44,36 @@ export interface Outgoing {
 
 const inFlight = new Set<ClientId>();
 
+/** How long the page waits before it sends an unanswered message again: 1 s, 2 s … then every 30 s. */
+export const RESEND_STEPS_MS = [1000, 2000, 4000, 8000, 15000, 30000] as const;
+const resendTimers = new Map<ClientId, unknown>();
+const resendCount = new Map<ClientId, number>();
+
+function forgetResend(clientId: ClientId): void {
+  pageClock().clearTimeout(resendTimers.get(clientId));
+  resendTimers.delete(clientId);
+  resendCount.delete(clientId);
+}
+
+function scheduleResend(clientId: ClientId): void {
+  const m = messagesStore.get(clientId);
+  // A message of a chat that is only being created waits for that command, which the person repeats.
+  if (!m?.conversationId) return;
+  pageClock().clearTimeout(resendTimers.get(clientId));
+  const n = resendCount.get(clientId) ?? 0;
+  resendCount.set(clientId, n + 1);
+  resendTimers.set(
+    clientId,
+    pageClock().setTimeout(
+      () => {
+        resendTimers.delete(clientId);
+        resend(clientId);
+      },
+      RESEND_STEPS_MS[Math.min(n, RESEND_STEPS_MS.length - 1)],
+    ),
+  );
+}
+
 const submitWait = (m: MachineId) => {
   const now = machineNow(m);
   const limits = limitsOf(m);
@@ -55,6 +94,7 @@ export function newView(
   conversationId: ConvId | null,
   out: Omit<Outgoing, 'conversationId'>,
 ): MessageView {
+  const agent = conversationId ? conversationsStore.get(conversationId)?.state.k : undefined;
   return {
     clientId,
     machineId: machine,
@@ -63,7 +103,10 @@ export function newView(
     attachments: out.attachments ?? [],
     mode: out.mode ?? 'queue',
     kind: out.kind ?? 'prompt',
+    // Written to a busy agent: it stands in the stack over the field from the first moment, not in the feed.
+    held: agent !== undefined && HOLDS.has(agent),
     createdAt: machineNow(machine),
+    stateAt: machineNow(machine),
     attempts: 0,
     state: { k: 'submitting' },
     rev: 0,
@@ -100,20 +143,30 @@ async function submit(clientId: ClientId): Promise<void> {
 
 /** The answer to send (or to conversation.create with this first message) as the message's page state. */
 export function settleSubmit(clientId: ClientId, st: Awaited<OpHandle['done']>): void {
-  if (st.k === 'done') return;
-  const f = st.failure;
-  if (f.r === 'refused') {
-    moveLocally(clientId, () => ({
-      state: { k: 'failed', code: 'refused', retryable: isRetryableRefusal(f.code), at: st.at },
-      refused: f.code,
-      wait: null,
-      issue: null,
-    }));
+  if (st.k === 'done') {
+    // The runtime has it; what it does next comes as its event. The page stops saying it waits for the machine.
+    forgetResend(clientId);
+    if (messagesStore.get(clientId)?.issue) moveLocally(clientId, (v) => ({ state: v.state, issue: null }));
     return;
   }
-  // No answer: the runtime may have it. It stays submitting («Отправится, когда вернётся связь»), past its term the
-  // page offers retry or cancel, and the outbox sends it again when the machine is live.
-  moveLocally(clientId, (m) => ({ state: { k: 'submitting' }, wait: m.wait, issue: f.code }));
+  const f = st.failure;
+  const m = messagesStore.get(clientId);
+  // The road failed, or the machine said it is not there now: the runtime may have the message or get it later,
+  // so it is not refused. It stays submitting («waiting for the machine») and goes again by itself.
+  const ofTheRoad = f.r !== 'refused' || (isRetryableRefusal(f.code) && !!m?.conversationId);
+  if (ofTheRoad) {
+    moveLocally(clientId, (v) => ({ state: { k: 'submitting' }, wait: v.wait, issue: f.code }));
+    scheduleResend(clientId);
+    return;
+  }
+  // f.r === 'refused' here: the runtime said no on the merits, and the same clientId would get the same no.
+  forgetResend(clientId);
+  moveLocally(clientId, () => ({
+    state: { k: 'failed', code: 'refused', retryable: false, at: st.at },
+    refused: f.code,
+    wait: null,
+    issue: null,
+  }));
 }
 
 /** Повторить: the page's own retry before the runtime has the message, the runtime's retry after it failed there. */
@@ -122,6 +175,7 @@ export function retryMessage(clientId: ClientId): OpHandle | null {
   if (!m) return null;
   if (m.rev === 0) {
     if (m.state.k === 'failed' && !m.state.retryable) return null;
+    forgetResend(clientId);
     moveLocally(clientId, (v) => ({
       state: { k: 'submitting' },
       wait: submitWait(v.machineId),
@@ -140,8 +194,15 @@ export function retryMessage(clientId: ClientId): OpHandle | null {
 export function cancelMessage(clientId: ClientId): OpHandle | null {
   const m = messagesStore.get(clientId);
   if (!m || !m.conversationId) return null;
-  if (m.rev === 0 && m.state.k === 'failed') {
+  // Nothing of it is on the runtime — it refused it, or no try has been answered and none is on its way — so the
+  // page's copy is all there is, and it goes at once, machine or no machine.
+  if (m.rev === 0 && (m.state.k === 'failed' || (m.state.k === 'submitting' && !inFlight.has(clientId)))) {
+    const unanswered = m.state.k === 'submitting';
+    forgetResend(clientId);
     moveLocally(clientId, () => ({ state: { k: 'cancelled', by: 'user' }, wait: null, issue: null }));
+    // An earlier try may have reached the runtime without its answer reaching the page: tell it, if it can hear. The
+    // person's Delete is done either way, so the answer of this one is nobody's to wait for.
+    if (unanswered) void runCommand(m.machineId, 'cancel', { conversationId: m.conversationId, clientId });
     return null;
   }
   const handle = runCommand(m.machineId, 'cancel', { conversationId: m.conversationId, clientId });
@@ -161,32 +222,38 @@ export function promoteMessage(clientId: ClientId, to: PromoteTo): OpHandle | nu
   return runCommand(m.machineId, 'promote', { conversationId: m.conversationId, clientId, to });
 }
 
+/** Sends an unanswered message again, keeping what the page said of the last try until the new one is answered. */
+function resend(clientId: ClientId): void {
+  const m = messagesStore.get(clientId);
+  if (!m || m.rev !== 0 || m.state.k !== 'submitting' || inFlight.has(clientId)) return;
+  batch(() => moveLocally(clientId, (v) => ({ state: { k: 'submitting' }, wait: submitWait(v.machineId) })));
+  void submit(clientId);
+}
+
 /** Sends again every message of machine that is submitting without an answer in flight. */
 export function flushOutbox(machine: MachineId): void {
   for (const m of [...messagesStore.values()]) {
-    if (m.machineId === machine && m.rev === 0 && m.state.k === 'submitting' && !inFlight.has(m.clientId)) {
-      batch(() =>
-        moveLocally(m.clientId, (v) => ({
-          state: { k: 'submitting' },
-          wait: submitWait(v.machineId),
-          issue: null,
-        })),
-      );
-      void submit(m.clientId);
-    }
+    if (m.machineId !== machine) continue;
+    // A live machine starts the steps over.
+    forgetResend(m.clientId);
+    resend(m.clientId);
   }
 }
 
-/** Resends a machine's unanswered messages each time its socket becomes live. */
+/** Resends a machine's unanswered messages each time its socket becomes live; stopping it stops their timers too. */
 export function startOutbox(): () => void {
   const wasLive = new Map<MachineId, boolean>();
-  return connectionStore.subscribeAll((changed) => {
+  const unsubscribe = connectionStore.subscribeAll((changed) => {
     for (const m of changed) {
       const live = connectionStore.get(m)?.k === 'live';
       if (live && !wasLive.get(m)) flushOutbox(m);
       wasLive.set(m, live);
     }
   });
+  return () => {
+    unsubscribe();
+    for (const id of [...resendTimers.keys()]) forgetResend(id);
+  };
 }
 
 export const isInFlight = (clientId: ClientId): boolean => inFlight.has(clientId);

@@ -89,7 +89,10 @@ func (b *Box) Pump(a Agent, size int64, now time.Time) (*Job, Change) {
 	}
 	switch {
 	case b.flight != "":
-		b.positions(&ch, wire.QueuedBehind, now)
+		// One message on its way at a time: the rest wait for it, and that is no new reason — the head keeps the one
+		// the agent's state gives it, so a queued message never swings between «agent busy» and «behind» (position 1
+		// is the head; «behind» is only for those with a message of the queue ahead of them).
+		b.positions(&ch, p.reason, now)
 		return nil, ch
 	case !p.typing:
 		b.positions(&ch, p.reason, now)
@@ -108,7 +111,7 @@ func (b *Box) Pump(a Agent, size int64, now time.Time) (*Job, Change) {
 			b.blocked(&ch, head, wire.QueuedBlockedText, now)
 			return nil, ch
 		case typist.DecideWait:
-			head.NextTry = ms(now) + waitAgain.Milliseconds()
+			head.NextTry = ms(now) + head.waitFor().Milliseconds()
 			b.positions(&ch, wire.QueuedAgentBusy, now)
 			return nil, ch
 		}
@@ -150,6 +153,10 @@ func (b *Box) positions(ch *Change, reason wire.QueueReason, now time.Time) {
 		why := wire.QueuedBehind
 		if i == 0 {
 			why = reason
+		} else if r.Reason == wire.QueuedAgentBusy {
+			// Pushed down the line by a message that jumped ahead («now»): it still waits on the agent, it does not go
+			// back to being «behind» only to come up again.
+			why = wire.QueuedAgentBusy
 		}
 		if r.Reason != why {
 			r.Reason, r.WaitSince = why, ms(now)
@@ -195,7 +202,7 @@ func (b *Box) Typed(clientID string, res typist.Result, now time.Time) Change {
 	r.EnterOnly = false
 	switch res.Outcome {
 	case typist.Sent:
-		r.Tries, r.Blocked, r.Rechecks = 0, 0, 0
+		r.Tries, r.Blocked, r.Rechecks, r.Waits = 0, 0, 0, 0
 		if !enterOnly || res.Typed {
 			r.TypedAt = ms(now)
 		}
@@ -235,7 +242,7 @@ func (b *Box) Typed(clientID string, res typist.Result, now time.Time) Change {
 		r.Blocked++
 		r.NextTry = ms(now) + min(retryBase<<(r.Blocked-1), blockedMax).Milliseconds()
 	default:
-		r.NextTry = ms(now) + waitAgain.Milliseconds()
+		r.NextTry = ms(now) + r.waitFor().Milliseconds()
 	}
 	if enterOnly {
 		// The restart's own text is no longer in the box: whether it went in is the transcript's to say; a try that

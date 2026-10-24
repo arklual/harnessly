@@ -1,10 +1,31 @@
-import { describe, expect, it } from 'vitest';
-import { ItemsBuilder } from '@/next/bindings/feed-items';
-import { applyConvSnapshot, applyPermission, applyTurn } from '@/next/stores/conversation';
-import { applyMessage, applyPromptState } from '@/next/stores/messages';
-import type { Message, Permission, Turn } from '@/next/protocol/v2';
+import { afterEach, describe, expect, it } from 'vitest';
+import { isHanded, ItemsBuilder } from '@/next/bindings/feed-items';
+import {
+  applyConvSnapshot,
+  applyPermission,
+  applyStep,
+  applyTurn,
+  dropConversationData,
+  fedStore,
+} from '@/next/stores/conversation';
+import {
+  applyMessage,
+  applyPromptState,
+  convMessagesStore,
+  messagesStore,
+  waitsInQueue,
+  type MessageView,
+} from '@/next/stores/messages';
+import type { Entry, Message, Permission, Turn } from '@/next/protocol/v2';
 
 const CONV = 'tab-1';
+
+afterEach(() => {
+  dropConversationData(CONV);
+  convMessagesStore.delete(CONV);
+  messagesStore.delete('m-steer');
+  messagesStore.delete('m-next');
+});
 const TURN = 'c:1#0';
 
 const turn: Turn = {
@@ -19,6 +40,17 @@ const turn: Turn = {
   failure: null,
   answerEntryId: null,
   files: [],
+};
+
+const readEntry: Entry = {
+  t: 'user',
+  id: 'c:2#0',
+  turnId: TURN,
+  at: 12,
+  rev: 1,
+  text: 'also check the logs',
+  attachments: [],
+  clientId: 'm-steer',
 };
 
 const permission: Permission = {
@@ -67,18 +99,167 @@ const steered = (state: Message['state'], rev: number): Message => ({
   rev,
 });
 
-describe('a steered message in the feed', () => {
-  it("is handed while it waits in the agent's queue, and not once the agent read it", () => {
+describe('a steered message', () => {
+  it("stands in the stack «handed» while it waits in the agent's queue, and is the turn's once the agent read it", () => {
     loaded([]);
     applyMessage('local', steered({ k: 'in-input', wait: { slowAt: 13, deadlineAt: 1_000_000 } }, 1));
     const builder = new ItemsBuilder(CONV, 'local');
-    const out = builder.snapshot()?.find((item) => item.kind === 'outgoing');
-    expect(out?.kind === 'outgoing' ? out.message.handed : null).toBe(true);
+    const waiting = messagesStore.get('m-steer');
+    expect(waiting && isHanded(waiting)).toBe(true);
+    expect(waiting && waitsInQueue(waiting, 'working')).toBe(true);
+    expect(builder.snapshot()?.some((item) => item.kind === 'outgoing')).toBe(false);
 
-    applyPromptState(CONV, 'local', 'm-steer', { k: 'accepted', entryId: 'c:2#0' }, 2);
+    // The agent read it: the transcript's entry stands in the turn, the stack lets go, the feed draws it once.
+    applyStep(CONV, readEntry, null);
+    applyPromptState(CONV, 'local', 'm-steer', { k: 'accepted', entryId: readEntry.id }, 2);
+    applyPromptState(CONV, 'local', 'm-steer', { k: 'in-turn', turnId: TURN }, 3);
     builder.invalidate();
-    const read = builder.snapshot()?.find((item) => item.kind === 'outgoing');
-    expect(read?.kind === 'outgoing' ? read.message.handed : null).toBe(false);
+    const items = builder.snapshot();
+    expect(items?.some((item) => item.kind === 'outgoing')).toBe(false);
+    const inTurn = items?.find((item) => item.kind === 'turn');
+    expect(inTurn?.kind === 'turn' ? inTurn.steps?.map((e) => e.t) : null).toEqual(['user']);
+    expect(fedStore.get(CONV)?.has('m-steer')).toBe(true);
+  });
+
+  it('is never in the feed and in the stack at once, even before the runtime says the agent has it', () => {
+    loaded([]);
+    applyMessage('local', steered({ k: 'in-input', wait: { slowAt: 13, deadlineAt: 1_000_000 } }, 1));
+    applyStep(CONV, readEntry, null);
+    const m = messagesStore.get('m-steer');
+    const builder = new ItemsBuilder(CONV, 'local');
+    expect(builder.snapshot()?.some((item) => item.kind === 'outgoing')).toBe(false);
+    expect(m && fedStore.get(CONV)?.has(m.clientId)).toBe(true);
+  });
+});
+
+describe('order in the feed', () => {
+  const prompt: Entry = {
+    t: 'user',
+    id: 'c:9#0',
+    turnId: 'c:9#0',
+    at: 21,
+    rev: 1,
+    text: 'next one',
+    attachments: [],
+    clientId: 'm-next',
+  };
+  const opened: Turn = { ...turn, id: 'c:9#0', startedAt: 21 };
+
+  it('a turn that opens before its prompt entry arrives waits for it: the message stands above, never under the live indicator', () => {
+    applyConvSnapshot(
+      CONV,
+      'local',
+      'replace',
+      {
+        turns: [],
+        entries: [],
+        beforeTurnId: null,
+        now: null,
+        queue: { conversationId: CONV, items: [], paused: null, rev: 1 },
+        questions: [],
+        permissions: [],
+        background: [],
+        messages: [],
+      },
+      1,
+    );
+    applyMessage('local', {
+      ...steered({ k: 'in-input', wait: { slowAt: 13, deadlineAt: 1_000_000 } }, 1),
+      clientId: 'm-next',
+      text: 'next one',
+      mode: 'queue',
+    });
+    const builder = new ItemsBuilder(CONV, 'local');
+    applyTurn(CONV, opened);
+    builder.invalidate();
+    // The turn is on the page, its prompt is not: the message is the only thing in the feed.
+    expect(builder.snapshot()?.map((item) => item.kind)).toEqual(['outgoing']);
+
+    applyStep(CONV, prompt, null);
+    builder.invalidate();
+    const items = builder.snapshot();
+    expect(items?.map((item) => item.kind)).toEqual(['turn']);
+    const only = items?.[0];
+    expect(only?.kind === 'turn' ? only.prompt?.text : null).toBe('next one');
+  });
+});
+
+describe('how long a message has waited', () => {
+  it('counts from the state it is in, not from when it was written: a message that waited in the queue is not «not confirmed» the moment it is typed', () => {
+    loaded([]);
+    applyMessage('local', {
+      ...steered({ k: 'queued', position: 1, reason: 'agent-busy', wait: null }, 1),
+      clientId: 'm-next',
+      mode: 'queue',
+    });
+    applyPromptState(CONV, 'local', 'm-next', { k: 'typing', wait: { slowAt: 1, deadlineAt: 2 } }, 2);
+    const item = new ItemsBuilder(CONV, 'local').snapshot()?.find((x) => x.kind === 'outgoing');
+    // createdAt is 10 (long ago); the state began now.
+    expect(item?.kind === 'outgoing' ? item.message.stateSince : 0).toBeGreaterThan(1_000_000_000_000);
+  });
+});
+
+describe('where a message stands on its way', () => {
+  const view = (patch: Partial<MessageView>): MessageView => ({
+    clientId: 'm-1',
+    machineId: 'local',
+    conversationId: CONV,
+    text: 'hi',
+    attachments: [],
+    mode: 'queue',
+    kind: 'prompt',
+    held: false,
+    createdAt: 1,
+    stateAt: 1,
+    attempts: 0,
+    state: { k: 'submitting' },
+    rev: 0,
+    refused: null,
+    wait: null,
+    issue: null,
+    ...patch,
+  });
+
+  it('a message written to a busy agent is in the stack from the first moment to the moment the agent has it', () => {
+    const held = { held: true };
+    expect(waitsInQueue(view(held), 'working')).toBe(true);
+    expect(
+      waitsInQueue(
+        view({ ...held, rev: 1, state: { k: 'queued', position: 1, reason: 'agent-busy', wait: null } }),
+        'working',
+      ),
+    ).toBe(true);
+    expect(
+      waitsInQueue(
+        view({ ...held, rev: 2, state: { k: 'typing', wait: { slowAt: 1, deadlineAt: 2 } } }),
+        'idle',
+      ),
+    ).toBe(true);
+    expect(waitsInQueue(view({ ...held, rev: 3, state: { k: 'accepted', entryId: null } }), 'working')).toBe(
+      false,
+    );
+    expect(waitsInQueue(view({ ...held, rev: 4, state: { k: 'in-turn', turnId: TURN } }), 'working')).toBe(
+      false,
+    );
+  });
+
+  it('a message written to an agent that takes it is in the feed on its way, never in the stack', () => {
+    expect(waitsInQueue(view({}), 'idle')).toBe(false);
+    expect(
+      waitsInQueue(
+        view({ rev: 1, state: { k: 'queued', position: 1, reason: 'agent-busy', wait: null } }),
+        'idle',
+      ),
+    ).toBe(false);
+    expect(
+      waitsInQueue(view({ rev: 2, state: { k: 'typing', wait: { slowAt: 1, deadlineAt: 2 } } }), 'idle'),
+    ).toBe(false);
+  });
+
+  it('a message that failed stands where it was, with its retry', () => {
+    const failed = { k: 'failed', code: 'refused', retryable: true, at: 5 } as const;
+    expect(waitsInQueue(view({ held: true, state: failed }), 'working')).toBe(true);
+    expect(waitsInQueue(view({ state: failed }), 'working')).toBe(false);
   });
 });
 

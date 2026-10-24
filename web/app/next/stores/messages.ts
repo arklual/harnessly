@@ -2,6 +2,7 @@
 // runtime has it, its state is the runtime's — prompt_state and message_upsert by rev — and the page derives nothing.
 // Every state that waits has a term: the runtime's wait for its states, the page's own for submitting.
 
+import { machineNow } from '@/next/core/clock';
 import { createKeyedStore, sameItems, useAll, useKey } from '@/next/core/store';
 import {
   RETRYABLE_REFUSE_CODES,
@@ -30,17 +31,24 @@ export interface MessageView {
   attachments: AttachmentRef[];
   mode: MessageMode;
   kind: MessageKind;
+  /**
+   * Written while the agent was busy (the page's own fact, not on the wire): the message stands in the stack over the
+   * field from the first moment until the agent has it, never in the feed on the way.
+   */
+  held: boolean;
   createdAt: Ms;
   attempts: number;
   state: LocalMessageState;
   /** The runtime's rev of the message; 0: the runtime has not shown it yet. */
   rev: number;
+  /** When the page saw the message enter its state (the machine's clock): the «takes longer» timer counts from it. */
+  stateAt: Ms;
   /** The code behind failed{refused}, for the reason under the bubble. */
   refused: RefuseCode | null;
   /** submitting only: the page's term, by the machine's clock (slowMs, cmdTimeoutMs). */
   wait: Wait | null;
   /** submitting only: why the last try did not get an answer; the outbox sends again when the machine is back. */
-  issue: 'timeout' | 'network' | 'http' | null;
+  issue: 'timeout' | 'network' | 'http' | RefuseCode | null;
 }
 
 export const messagesStore = createKeyedStore<ClientId, MessageView>();
@@ -59,19 +67,29 @@ export const isTerminal = (s: LocalMessageState): boolean => TERMINAL.has(s.k);
 export const isLocalOnly = (m: MessageView): boolean => m.rev === 0;
 
 /** What holds a message back by the agent's state; an idle or ready agent takes it at once. */
-const HOLDS = new Set<AgentStateKind>(['working', 'waiting-permission']);
+export const HOLDS = new Set<AgentStateKind>(['working', 'waiting-permission']);
+
+/** The states in which the message has left the stack: the agent holds it (its entry is the feed's) or it is over. */
+const GONE_FROM_STACK = new Set<LocalMessageState['k']>(['accepted', 'in-turn', 'done', 'cancelled']);
 
 /**
- * The message waits in the composer's queue strip: something holds it — the agent works or shows a menu, the queue is
- * paused, another message is ahead. A message typed into an agent that takes it is going out, and the feed shows it at
- * its end until it is the prompt of its turn: it does not drop into the queue and come back.
+ * The message stands in the stack over the field, one place from the first moment to the moment the agent has it:
+ * it was written while the agent was busy (held), something holds it back — the queue is paused, a menu is up, another
+ * message is ahead, the agent works — or it is typed into a working agent (steer). A message typed into an agent that
+ * takes it is going out, and the feed shows it at its end until it is the prompt of its turn: it does not drop into
+ * the stack and come back.
  */
 export const waitsInQueue = (m: MessageView, agent: AgentStateKind | undefined): boolean => {
-  if (m.rev === 0 || m.state.k !== 'queued') return false;
-  const { position, reason } = m.state;
-  if (position > 1 || reason === 'paused' || reason === 'blocked-menu' || reason === 'blocked-text')
-    return true;
-  return reason !== 'launching' && reason !== 'resuming' && agent !== undefined && HOLDS.has(agent);
+  const { state } = m;
+  if (GONE_FROM_STACK.has(state.k)) return false;
+  if (m.held) return true;
+  if (state.k === 'queued') {
+    const { position, reason } = state;
+    if (position > 1 || reason === 'paused' || reason === 'blocked-menu' || reason === 'blocked-text')
+      return true;
+    return reason !== 'launching' && reason !== 'resuming' && agent !== undefined && HOLDS.has(agent);
+  }
+  return m.mode === 'steer' && state.k !== 'failed';
 };
 
 /** The messages not yet in a turn and not terminal: the queue strip takes those that wait (waitsInQueue). */
@@ -134,7 +152,11 @@ export function moveLocally(
   if (!m || m.rev > 0) return false;
   const next = fn(m);
   if (!canMoveLocally(m.state, next.state)) return false;
-  messagesStore.set(id, { ...m, ...next });
+  messagesStore.set(id, {
+    ...m,
+    ...next,
+    stateAt: m.state.k === next.state.k ? m.stateAt : machineNow(m.machineId),
+  });
   return true;
 }
 
@@ -163,6 +185,7 @@ export function applyPromptState(
     machineId: machine,
     conversationId: conv,
     state,
+    stateAt: m.state.k === state.k ? m.stateAt : machineNow(machine),
     rev,
     wait: null,
     issue: null,
@@ -183,9 +206,11 @@ export function applyMessage(machine: MachineId, msg: Message): void {
     attachments: msg.attachments,
     mode: msg.mode,
     kind: msg.kind,
+    held: m?.held ?? false,
     createdAt: msg.createdAt,
     attempts: msg.attempts,
     state: msg.state,
+    stateAt: m && m.state.k === msg.state.k ? m.stateAt : machineNow(machine),
     rev: msg.rev,
     refused: null,
     wait: null,

@@ -9,7 +9,6 @@ import {
   answerQuestion,
   cancelMessage,
   interrupt,
-  promoteMessage,
   resumeQueue,
   retryMessage,
   sendMessage,
@@ -17,6 +16,7 @@ import {
 } from '@/next/commands';
 import { deviceId } from '@/next/core/device';
 import { settled } from '@/next/bindings/outcome';
+import { isHanded } from '@/next/bindings/feed-items';
 import { useUploads } from '@/next/bindings/use-uploads';
 import ConnectionBanner from '@/next/features/connection/banner';
 import { pickerAgentOf, type IModelChoice } from '@/next/features/composer/agents';
@@ -27,9 +27,9 @@ import type { ComposerMode, QueueRow } from '@/next/features/composer/types';
 import QuestionCard from '@/next/features/questions/question-card';
 import type { AgentStateKind, ConvId, PromoteTo } from '@/next/protocol/v2';
 import { reconnectNow, useConnection } from '@/next/stores/connection';
-import { openGates, useGates, useQueue } from '@/next/stores/conversation';
+import { openGates, useFedClients, useGates, useQueue } from '@/next/stores/conversation';
 import { useConversation } from '@/next/stores/conversations';
-import { clearDraft, setDraft, useDraft } from '@/next/stores/drafts';
+import { clearDraft, draftsStore, setDraft, useDraft } from '@/next/stores/drafts';
 import { limitsOf, useMachine } from '@/next/stores/machines';
 import { useVoice } from '@/next/bindings/use-voice';
 import { usePendingMessages, waitsInQueue, type MessageView } from '@/next/stores/messages';
@@ -43,6 +43,8 @@ const rowOf = (m: MessageView): QueueRow => ({
   text: m.text,
   attachments: m.attachments,
   state: m.state,
+  steer: m.mode === 'steer',
+  handed: isHanded(m),
 });
 
 /**
@@ -75,6 +77,7 @@ const ChatDock = ({ conv }: IChatDockProps) => {
   const queue = useQueue(conv);
   const gates = useGates(conv);
   const pending = usePendingMessages(conv);
+  const fed = useFedClients(conv);
   const text = draft?.text ?? '';
   const files = useMemo(() => draft?.attachments ?? [], [draft]);
   const uploads = useUploads(machine, conv, files);
@@ -92,8 +95,8 @@ const ChatDock = ({ conv }: IChatDockProps) => {
 
   const agentState = record?.state.k;
   const rows = useMemo(
-    () => pending.filter((m) => waitsInQueue(m, agentState)).map(rowOf),
-    [pending, agentState],
+    () => pending.filter((m) => waitsInQueue(m, agentState) && !fed.has(m.clientId)).map(rowOf),
+    [pending, agentState, fed],
   );
 
   const onChange = useCallback(
@@ -129,6 +132,21 @@ const ChatDock = ({ conv }: IChatDockProps) => {
       uploads.reset();
     },
     [machine, conv, text, quotes, uploads, question, working],
+  );
+
+  // «Изменить»: the runtime lets the message go (pessimistic), and only then its text is back in the field.
+  const onEdit = useCallback(
+    async (clientId: string) => {
+      const row = rows.find((r) => r.clientId === clientId);
+      if (!row) return;
+      await settled(cancelMessage(clientId));
+      const have = draftsStore.get(conv);
+      setDraft(conv, {
+        text: [row.text, have?.text ?? ''].filter(Boolean).join('\n\n'),
+        attachments: [...row.attachments, ...(have?.attachments ?? [])],
+      });
+    },
+    [rows, conv],
   );
 
   // The pill shows what the agent last said; a change waits for its answer and a refusal says why.
@@ -169,9 +187,8 @@ const ChatDock = ({ conv }: IChatDockProps) => {
         rows={rows}
         paused={queue?.paused ?? null}
         waitingLimit={false}
-        working={working}
-        onSendNow={(id) => settled(promoteMessage(id, straightTo(working)))}
         onRemove={(id) => settled(cancelMessage(id))}
+        onEdit={onEdit}
         onResume={() => settled(resumeQueue(machine, conv))}
         onRetry={(id) => settled(retryMessage(id))}
       />

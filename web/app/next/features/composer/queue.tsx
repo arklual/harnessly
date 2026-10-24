@@ -1,6 +1,7 @@
-// Messages written while the agent works, over the field (as in Codex): each goes when the agent finishes its turn,
-// «Now» types one into the turn (the agent reads it after the current step), the bin takes it out. A queue paused by a stop waits for «Continue sending»; one held by
-// the limit says so; one that could not go says why and offers Retry. Every press waits for the runtime's answer.
+// Messages written while the agent works, over the field (as in Codex): each goes when the agent finishes its turn
+// (⌃↵ in the field types one into the turn instead), the pencil takes it back into the field, the bin takes it out.
+// A queue paused by a stop waits for «Continue sending»; one held by the limit says so; one that could not go says why
+// and offers Retry. Every press waits for the runtime's answer.
 import AttachmentThumb from '@/next/ui/attachment-thumb';
 import { memo } from 'react';
 import type { MessageFailure } from '@/next/features/chat/types';
@@ -33,6 +34,8 @@ const rowState = (row: QueueRow, paused: boolean, limit: boolean): TRowState => 
   const k = row.state.k;
   if (k === 'failed') return 'failed';
   if (k === 'submitting' || k === 'typing' || k === 'in-input' || k === 'uploading') return 'sending';
+  // A message typed into the turn does not wait for its end: it is on its way to the agent, whoever holds it.
+  if (row.steer) return 'sending';
   if (paused) return 'paused';
   if (limit) return 'limit';
   return 'queued';
@@ -43,10 +46,9 @@ interface IQueueProps {
   paused: QueuePause | null;
   /** The subscription's limit holds the queue until it is back. */
   waitingLimit: boolean;
-  /** The agent works: «Now» sends into its turn. */
-  working: boolean;
-  onSendNow: (clientId: string) => Promise<unknown>;
   onRemove: (clientId: string) => Promise<unknown>;
+  /** Takes the message out of the queue and its text back into the field. */
+  onEdit?: (clientId: string) => Promise<unknown>;
   onResume: () => Promise<unknown>;
   onRetry: (clientId: string) => Promise<unknown>;
 }
@@ -64,13 +66,13 @@ const Row = ({
   leaving: boolean;
   props: IQueueProps;
 }) => {
-  const action = usePending<'now' | 'remove' | 'resume' | 'retry'>();
+  const action = usePending<'remove' | 'resume' | 'retry' | 'edit'>();
   const busy = isBusy(action.phase);
+  const { onEdit } = props;
   let note = '';
   if (state === 'paused') note = t('next.queue.paused');
   if (state === 'limit') note = t('next.queue.limit');
-  if (state === 'sending') note = t('next.queue.sending');
-  if (state === 'queued' && props.working) note = t('next.queue.afterTurn');
+  if (state === 'sending') note = row.handed ? t('next.message.handed') : t('next.queue.sending');
   if (state === 'failed' && row.state.k === 'failed')
     note = t(FAILURE_KEYS[row.state.code] ?? 'next.queue.failed');
   if (action.phase === PENDING.failed) note = t('next.queue.actionFailed');
@@ -123,17 +125,18 @@ const Row = ({
           <span className="hx-spin" aria-hidden="true" />
         </button>
       )}
-      {state === 'queued' && props.working && (
-        <Tooltip label={t('next.queue.nowTip')} keys={['⌃', '↵']}>
+      {state === 'queued' && onEdit && (
+        <Tooltip label={t('next.queue.edit')}>
           <button
             type="button"
-            className="hx-queue__steer"
-            data-busy={(busy && action.key === 'now') || undefined}
+            className="hx-queue__del"
+            data-act="edit"
+            aria-label={t('next.queue.edit')}
+            data-busy={(busy && action.key === 'edit') || undefined}
             disabled={busy}
-            onClick={() => action.run('now', () => props.onSendNow(row.clientId))}
+            onClick={() => action.run('edit', () => onEdit(row.clientId))}
           >
-            <Icon name="corner-down-right" size="sm" />
-            {t('next.queue.now')}
+            <Icon name="pencil" size="sm" />
             <span className="hx-spin" aria-hidden="true" />
           </button>
         </Tooltip>

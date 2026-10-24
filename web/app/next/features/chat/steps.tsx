@@ -12,6 +12,7 @@ import type {
   ToolEntry,
 } from '@/next/features/chat/types';
 import SubsBlock from '@/next/features/subagents/subs-block';
+import UserMessage from '@/next/features/chat/user-message';
 import Icon, { type TIconName } from '@/next/ui/icon';
 import { useSeen } from '@/next/ui/presence';
 import { plural, t } from '@/next/i18n';
@@ -250,7 +251,9 @@ interface IStepsProps {
   renderGate?: (permissionId: string) => ReactNode;
 }
 
-/** One step of the work, by kind; the person's own messages and answers are drawn by the turn, not here. */
+const NO_ACTION = () => Promise.resolve();
+
+/** One step of the work, by kind; answers are drawn by the turn, and so are the steered messages once the turn is over. */
 const Step = ({ entry, renderGate }: { entry: Entry; renderGate?: (permissionId: string) => ReactNode }) => {
   switch (entry.t) {
     case 'say':
@@ -265,6 +268,19 @@ const Step = ({ entry, renderGate }: { entry: Entry; renderGate?: (permissionId:
       return <Notice entry={entry} />;
     case 'answers':
       return <Answers entry={entry} />;
+    case 'user':
+      // A message steered into the running turn stands where the agent read it, among its steps.
+      return (
+        <UserMessage
+          text={entry.text}
+          attachments={entry.attachments}
+          outgoing={null}
+          steered
+          offline={false}
+          onRetry={NO_ACTION}
+          onDelete={NO_ACTION}
+        />
+      );
     case 'gate':
       return renderGate ? <>{renderGate(entry.permissionId)}</> : null;
     default:
@@ -274,7 +290,7 @@ const Step = ({ entry, renderGate }: { entry: Entry; renderGate?: (permissionId:
 
 const Steps = ({ steps, live, renderGate }: IStepsProps) => (
   <>
-    {groupSteps(steps, live).map((node) => {
+    {groupSteps(live ? steps : steps.filter((entry) => entry.t !== 'user'), live).map((node) => {
       if (node.kind === 'tools') return <ToolGroup key={node.tools[0].id} tools={node.tools} />;
       if (node.kind === 'subs') return <SubsBlock key={node.agents[0].id} agents={node.agents} />;
       return <Step key={node.entry.id} entry={node.entry} renderGate={renderGate} />;
