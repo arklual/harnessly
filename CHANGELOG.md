@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A message sent while the agent works is never lost and does not jump (TCK-3156): it stands once in the stack over the
+  field — «sending» at once, with a pencil (back into the field) and a bin — until the agent has it, then once in the
+  feed at its place; a message typed into the turn (⌃↵) stands in the stack «the agent reads it after the current step»
+  and, once read, among the turn's steps and under its fold (it used to vanish when the agent read it). The live
+  indicator is never over the person's last message, «not confirmed» no longer shows for a message that only waited in
+  the queue, a queued message keeps its reason instead of swinging between «agent busy» and «behind», and a message to
+  a free agent whose screen still draws the last turn's spinner is typed within 300 ms of the screen freeing, not 1.5 s.
 - A queued message is delivered or fails visibly, never waits forever: a picture reference the agent's input box
   wrapped midway (`[Image` / `#104]`) counts as pasted, a retry reads the whole box and finishes its own pictures
   instead of taking them for someone else's draft, failed tries back off and give up after six with the reason on the
