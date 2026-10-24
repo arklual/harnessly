@@ -514,7 +514,7 @@ func TestV2LiveRuntimeEndToEnd(t *testing.T) {
 		t.Fatalf("model, xhigh: %+v", res)
 	}
 	waitFor("the conversation to carry xhigh", 10*time.Second, modelIs("opus", &xhigh))
-	// A model that is already set is not typed again; one asked for while the agent works is refused, not typed.
+	// A model that is already set is not typed again; one asked for while the agent works waits for the turn's end.
 	if res := do(wire.OpModel, wire.ModelCmd{OpID: "mo2", ID: id, Model: "opus", Effort: &xhigh}); res.R != wire.ResultAccepted {
 		t.Fatalf("the same model: %+v", res)
 	}
@@ -523,9 +523,10 @@ func TestV2LiveRuntimeEndToEnd(t *testing.T) {
 		t.Fatalf("send: %+v", res)
 	}
 	waitFor("the agent to work", 20*time.Second, state(wire.StateWorking))
-	if res := do(wire.OpModel, wire.ModelCmd{OpID: "mo3", ID: id, Model: "sonnet"}); res.R != wire.ResultRefused || res.Code != wire.RefuseAgentWorking {
+	if res := do(wire.OpModel, wire.ModelCmd{OpID: "mo3", ID: id, Model: "sonnet"}); res.R != wire.ResultAccepted {
 		t.Fatalf("model under a working agent: %+v", res)
 	}
+	waitFor("the switch to wait for the turn", 10*time.Second, get(w, func() bool { return w.convs[id].PendingModel != nil }))
 	waitFor("the turn to end", 30*time.Second, get(w, func() bool { return w.prompts["m2b"] == wire.MsgDone && w.convs[id].State.K == wire.StateReady }))
 	if res := do(wire.OpModel, wire.ModelCmd{OpID: "mo4", ID: id, Model: "sonnet"}); res.R != wire.ResultAccepted {
 		t.Fatalf("model after the turn: %+v", res)

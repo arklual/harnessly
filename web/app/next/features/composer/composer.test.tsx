@@ -123,23 +123,25 @@ describe('Queue row controls', () => {
     ...over,
   });
   const thumb = { id: 'up_1', name: 'shot.png', kind: 'image', mime: 'image/png' } as const;
-  const rowsOf = (...rows: QueueRow[]) => (
-    onMove?: (id: string, before: string | null) => Promise<unknown>,
-    onSendNow = vi.fn(() => Promise.resolve()),
-  ) =>
-    render(
-      <Queue
-        rows={rows}
-        paused={null}
-        waitingLimit={false}
-        onEdit={vi.fn()}
-        onSendNow={onSendNow}
-        onMove={onMove}
-        onRemove={vi.fn()}
-        onResume={vi.fn()}
-        onRetry={vi.fn()}
-      />,
-    );
+  const rowsOf =
+    (...rows: QueueRow[]) =>
+    (
+      onMove?: (id: string, before: string | null) => Promise<unknown>,
+      onSendNow = vi.fn(() => Promise.resolve()),
+    ) =>
+      render(
+        <Queue
+          rows={rows}
+          paused={null}
+          waitingLimit={false}
+          onEdit={vi.fn()}
+          onSendNow={onSendNow}
+          onMove={onMove}
+          onRemove={vi.fn()}
+          onResume={vi.fn()}
+          onRetry={vi.fn()}
+        />,
+      );
 
   it('every waiting row, with a picture or without, ends in «Send now», the pencil and the bin, in that order', () => {
     rowsOf(waiting('a'), waiting('b', { attachments: [thumb] }))();
@@ -170,7 +172,10 @@ describe('Queue row controls', () => {
 
   it('draws no grip for a lone row, nor for one on its way to the agent', () => {
     const onMove = vi.fn(() => Promise.resolve());
-    rowsOf(waiting('a'), waiting('b', { steer: true, state: { k: 'in-input' } as QueueRow['state'] }))(onMove);
+    rowsOf(
+      waiting('a'),
+      waiting('b', { steer: true, state: { k: 'in-input' } as QueueRow['state'] }),
+    )(onMove);
     expect(screen.queryAllByRole('button', { name: 'Drag to change the order' })).toHaveLength(0);
   });
 
@@ -208,7 +213,13 @@ describe('Queue rows carried by the grip', () => {
     state: { k: 'queued', position: 1, reason: 'behind' },
   });
   const pointer = (type: string, target: EventTarget, x: number, y: number) => {
-    const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 });
+    const event = new MouseEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      clientX: x,
+      clientY: y,
+      button: 0,
+    });
     Object.assign(event, { pointerId: 1, pointerType: 'mouse' });
     act(() => {
       target.dispatchEvent(event);
@@ -238,7 +249,8 @@ describe('Queue rows carried by the grip', () => {
     );
     for (const [i, id] of ['a', 'b', 'c'].entries()) {
       const top = 100 + i * 40;
-      slotOf(id).getBoundingClientRect = () => ({ top, bottom: top + 40, height: 40, left: 0, right: 300, width: 300, x: 0, y: top }) as DOMRect;
+      slotOf(id).getBoundingClientRect = () =>
+        ({ top, bottom: top + 40, height: 40, left: 0, right: 300, width: 300, x: 0, y: top }) as DOMRect;
     }
     return { onMove, grip: screen.getAllByRole('button', { name: 'Drag to change the order' })[0] };
   };

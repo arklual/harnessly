@@ -27,7 +27,10 @@ export const movableCount = (rows: readonly QueueRow[]): number => rows.filter(i
  * The rows in the machine's order. The machine's line (`items`, the head first) is the truth: the rows that stand in it
  * fill the places they hold, in its order, and the rows that are not in it (on their way, failed) keep their own.
  */
-export const inQueueOrder = (rows: readonly QueueRow[], items: readonly string[] | null | undefined): QueueRow[] => {
+export const inQueueOrder = (
+  rows: readonly QueueRow[],
+  items: readonly string[] | null | undefined,
+): QueueRow[] => {
   if (!items || items.length === 0) return [...rows];
   const place = new Map(items.map((id, index) => [id, index]));
   const inLine = rows.filter((row) => place.has(row.clientId));

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { inQueueOrder, isMovable, movableCount, planMove, planStep, DIRECTION } from '@/next/features/composer/queue-order';
+import {
+  inQueueOrder,
+  isMovable,
+  movableCount,
+  planMove,
+  planStep,
+  DIRECTION,
+} from '@/next/features/composer/queue-order';
 import type { QueueRow } from '@/next/features/composer/types';
 import { EDGE } from '@/next/ui/use-drag';
 
@@ -17,7 +24,11 @@ describe('the rows that move', () => {
     expect(isMovable(row('a'))).toBe(true);
     expect(isMovable(row('a', { state: typing }))).toBe(false);
     expect(isMovable(row('a', { steer: true }))).toBe(false);
-    expect(isMovable(row('a', { state: { k: 'failed', code: 'type-failed', retryable: true } as QueueRow['state'] }))).toBe(false);
+    expect(
+      isMovable(
+        row('a', { state: { k: 'failed', code: 'type-failed', retryable: true } as QueueRow['state'] }),
+      ),
+    ).toBe(false);
     expect(movableCount([row('a'), row('b', { state: typing })])).toBe(1);
   });
 });
