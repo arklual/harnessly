@@ -967,6 +967,242 @@ func TestEscapedTurnStaysInterrupted(t *testing.T) {
 	}
 }
 
+// compactTurn starts the rig on a working agent mid-turn: a prompt, a tool run, the spinner on screen.
+func compactTurn(t *testing.T) *rig {
+	t.Helper()
+	r := newRig(t)
+	r.user("build it")
+	r.tool("t1", "make")
+	r.result("t1", "ok")
+	r.busy()
+	r.open()
+	r.settle(wire.StateWorking)
+	return r
+}
+
+// stepsSaid is the say entries the conv channel published, by text, with their turns.
+func (r *rig) stepsSaid() map[string]string {
+	out := map[string]string{}
+	for _, p := range r.events(wire.EvStep) {
+		ev := p.e.(wire.StepEv)
+		if ev.Entry.T == wire.EntrySay && ev.Entry.TurnID != nil {
+			out[ev.Entry.MD] = *ev.Entry.TurnID
+		}
+	}
+	return out
+}
+
+// assertNoSummaryAsUser: the compaction's summary is no message of the person's.
+func (r *rig) assertNoSummaryAsUser() {
+	r.t.Helper()
+	for _, e := range r.snap().Entries {
+		if e.T == wire.EntryUser && strings.Contains(e.Text, "continued from a previous conversation") {
+			r.t.Fatalf("the compaction summary shows as a user message: %+v", e)
+		}
+	}
+}
+
+// TCK-3156: auto-compact посреди хода. Claude compacts for ~50 s: PreCompact, nothing written to the transcript, the
+// screen showing only "✻ Compacting conversation…" (a narrow pane: no "esc to interrupt"). Then compact_boundary, the
+// summary and the agent's new lines. The turn stays open throughout, the new lines land in it, and Stop ends it.
+func TestAutoCompactMidTurn(t *testing.T) {
+	r := compactTurn(t)
+	turn := r.snap().Turns[0].ID
+
+	r.hook("pre-compact")
+	if st := r.state(); st.K != wire.StateWorking || !st.Compacting {
+		t.Fatalf("after pre-compact: %+v", st)
+	}
+	r.compactingScreen()
+	for i := range 50 {
+		r.tick(time.Second)
+		if k := r.state().K; k != wire.StateWorking {
+			t.Fatalf("%ds into the compaction the state is %s", i+1, k)
+		}
+	}
+	if n := len(r.events(wire.EvTurnFinished)); n != 0 {
+		t.Fatalf("the turn finished %d times while compacting", n)
+	}
+
+	r.compactBoundary(48000)
+	r.compactSummary()
+	r.hook("post-compact")
+	r.hook("session-start")
+	r.say("Back to it after the compaction.")
+	r.tool("t2", "make test")
+	r.busy()
+	r.tick(time.Second)
+
+	st := r.state()
+	if st.K != wire.StateWorking || st.Compacting || st.TurnID == nil || *st.TurnID != turn {
+		t.Fatalf("after the compaction: %+v", st)
+	}
+	snap := r.snap()
+	if len(snap.Turns) != 1 || snap.Turns[0].ID != turn || snap.Turns[0].Status != wire.TurnLive {
+		t.Fatalf("turns after the compaction: %+v", snap.Turns)
+	}
+	var compaction bool
+	for _, e := range snap.Entries {
+		if e.TurnID == nil || *e.TurnID != turn {
+			t.Fatalf("entry outside the turn: %+v", e)
+		}
+		if e.T == wire.EntryCompaction {
+			compaction = e.TokensBefore != nil && *e.TokensBefore == 604330
+		}
+	}
+	if !compaction {
+		t.Fatalf("no compaction entry with its tokens: %+v", snap.Entries)
+	}
+	r.assertNoSummaryAsUser()
+	if got := r.stepsSaid()["Back to it after the compaction."]; got != turn {
+		t.Fatalf("the line after the compaction went out in turn %q", got)
+	}
+
+	r.result("t2", "ok")
+	r.say("Done.")
+	r.turnEnd()
+	r.hook("stop")
+	r.idle()
+	r.tick(time.Second)
+	if k := r.state().K; k != wire.StateReady {
+		t.Fatalf("after its stop: %s", k)
+	}
+	if fin := r.events(wire.EvTurnFinished); len(fin) != 1 || fin[0].e.(wire.TurnFinishedEv).Turn.Status != wire.TurnDone {
+		t.Fatalf("the turn finished as %+v", fin)
+	}
+}
+
+// Compacting holds the silence off even when the screen says nothing (the spinner unread), and the transcript's
+// compaction line ends it when the PostCompact hook never comes: silence counts again after it.
+func TestCompactingHoldsQuietUntilTheBoundary(t *testing.T) {
+	r := compactTurn(t)
+	r.hook("pre-compact")
+	r.idle()
+	for range 60 {
+		r.tick(time.Second)
+	}
+	if st := r.state(); st.K != wire.StateWorking || !st.Compacting || r.snap().Turns[0].Status != wire.TurnLive {
+		t.Fatalf("a minute into the compaction: %+v", st)
+	}
+
+	r.compactBoundary(60000)
+	r.compactSummary()
+	r.tick(time.Second)
+	if st := r.state(); st.K != wire.StateWorking || st.Compacting {
+		t.Fatalf("the boundary did not end the compaction: %+v", st)
+	}
+	r.assertNoSummaryAsUser()
+
+	for range 20 {
+		r.tick(time.Second)
+	}
+	if k := r.state().K; k != wire.StateIdle {
+		t.Fatalf("silence after the compaction: %s", k)
+	}
+}
+
+// A SessionStart (source "compact") ends a compaction whose PostCompact is lost.
+func TestSessionStartEndsCompaction(t *testing.T) {
+	r := compactTurn(t)
+	r.hook("pre-compact")
+	r.hook("session-start")
+	if st := r.state(); st.K != wire.StateWorking || st.Compacting {
+		t.Fatalf("after session-start: %+v", st)
+	}
+}
+
+// A compaction whose end no one reports holds the silence off for CompactHold, not forever.
+func TestCompactHoldLetsGo(t *testing.T) {
+	r := compactTurn(t)
+	r.hook("pre-compact")
+	r.idle()
+	for range 9 {
+		r.tick(time.Minute)
+	}
+	if k := r.state().K; k != wire.StateWorking {
+		t.Fatalf("within the hold: %s", k)
+	}
+	r.tick(time.Minute)
+	for range 20 {
+		r.tick(time.Second)
+	}
+	if k := r.state().K; k != wire.StateIdle {
+		t.Fatalf("past the hold: %s", k)
+	}
+}
+
+// No compaction hooks and no spinner read (an older Claude, a pane that hides it): the silence ends the turn, and the
+// lines after the compaction open it again — the same turn, every line shown.
+func TestQuietTurnReopensAfterCompaction(t *testing.T) {
+	r := compactTurn(t)
+	turn := r.snap().Turns[0].ID
+	r.idle()
+	for range 50 {
+		r.tick(time.Second)
+	}
+	if k := r.state().K; k != wire.StateIdle {
+		t.Fatalf("after 50 s of silence: %s", k)
+	}
+
+	r.compactBoundary(48000)
+	r.compactSummary()
+	r.say("Back to it after the compaction.")
+	r.tick(time.Second)
+	st := r.state()
+	if st.K != wire.StateWorking || st.TurnID == nil || *st.TurnID != turn {
+		t.Fatalf("the lines after the compaction did not open the turn again: %+v", st)
+	}
+	snap := r.snap()
+	if len(snap.Turns) != 1 || snap.Turns[0].Status != wire.TurnLive {
+		t.Fatalf("turns: %+v", snap.Turns)
+	}
+	if started := r.events(wire.EvTurnStarted); len(started) == 0 || started[len(started)-1].e.(wire.TurnStartedEv).Turn.ID != turn {
+		t.Fatalf("no turn_started for the reopened turn: %+v", started)
+	}
+	if got := r.stepsSaid()["Back to it after the compaction."]; got != turn {
+		t.Fatalf("the line after the compaction went out in turn %q", got)
+	}
+	r.assertNoSummaryAsUser()
+
+	r.say("Done.")
+	r.turnEnd()
+	r.hook("stop")
+	r.tick(time.Second)
+	if k := r.state().K; k != wire.StateReady {
+		t.Fatalf("after its stop: %s", k)
+	}
+	if s := r.snap().Turns[0].Status; s != wire.TurnDone {
+		t.Fatalf("the turn ends as %s", s)
+	}
+}
+
+// A PreCompact after the silence ended the turn opens it again: the agent compacts mid-turn, it is at work.
+func TestPreCompactReopensQuietTurn(t *testing.T) {
+	r := compactTurn(t)
+	turn := r.snap().Turns[0].ID
+	r.idle()
+	for range 20 {
+		r.tick(time.Second)
+	}
+	if k := r.state().K; k != wire.StateIdle {
+		t.Fatalf("after the silence: %s", k)
+	}
+	r.hook("pre-compact")
+	st := r.state()
+	if st.K != wire.StateWorking || !st.Compacting || st.TurnID == nil || *st.TurnID != turn {
+		t.Fatalf("after pre-compact: %+v", st)
+	}
+	if s := r.snap().Turns[0].Status; s != wire.TurnLive {
+		t.Fatalf("the turn is %s", s)
+	}
+	for range 50 {
+		r.tick(time.Second)
+	}
+	if k := r.state().K; k != wire.StateWorking {
+		t.Fatalf("during the compaction: %s", k)
+	}
+}
+
 // A chat no one picked a model for shows the model its agent answers with; one picked stays as picked.
 func TestModelFromTheTranscript(t *testing.T) {
 	r := newRig(t)

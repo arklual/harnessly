@@ -2,6 +2,7 @@ package agentstate
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -254,5 +255,22 @@ func TestNotificationsOtherThanPermissionChangeNothing(t *testing.T) {
 		if strings.Contains(string(k), "notification") || strings.Contains(string(k), "dismiss") {
 			t.Errorf("input %s", k)
 		}
+	}
+}
+
+// TCK-3156: Claude's SessionStart(compact) ends a compaction whose PostCompact was lost; the turn goes on.
+func TestSessionStartEndsACompaction(t *testing.T) {
+	id := "c:aa#0"
+	st := wire.AgentState{K: wire.StateWorking, TurnID: &id, Compacting: true, Since: 1}
+	st, effects := Next(st, Input{K: SessionStart, At: 2})
+	if st.K != wire.StateWorking || st.Compacting || st.TurnID == nil || *st.TurnID != id || st.Since != 1 {
+		t.Fatalf("%+v", st)
+	}
+	if len(effects) != 1 || effects[0].K != CompactionFinished {
+		t.Fatalf("effects %+v", effects)
+	}
+	// Not compacting: a SessionStart of a working agent changes nothing, as before.
+	if again, effects := Next(st, Input{K: SessionStart, At: 3}); !reflect.DeepEqual(again, st) || len(effects) != 0 {
+		t.Fatalf("%+v %+v", again, effects)
 	}
 }
