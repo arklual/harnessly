@@ -615,3 +615,73 @@ func TestAnEnterPressedAgainIsBounded(t *testing.T) {
 		t.Fatalf("%+v", st)
 	}
 }
+
+// TCK-3156: a message typed into a working agent sits in Claude's own queue until the agent's next step. The hook fires
+// at the Enter and says nothing of that; only the transcript entry means the agent read it, so the message waits
+// in-input for it — past the 15 s of an ordinary confirmation — and does not hold the line for the next steer.
+func TestASteeredMessageIsReadWhenTheTranscriptSaysSo(t *testing.T) {
+	r := newRig(t, tui(t, "claude-busy-spinner.ansi.txt"), wire.StateWorking)
+	r.leaves()
+	r.send("m1", "first, now", wire.ModeSteer)
+	r.send("m2", "second, now", wire.ModeSteer)
+	r.pump()
+	if st := r.state("m1"); st.K != wire.MsgInInput || st.Wait == nil || st.Wait.DeadlineAt-st.Wait.SlowAt < SteerDeadline.Milliseconds()/2 {
+		t.Fatalf("typed: %+v", st)
+	}
+	// The Enter reached Claude's queue and the hook fired: that is not the agent reading it.
+	r.record(r.box.PromptSubmitted(turn("c:aa#0"), r.clock.Now()))
+	if st := r.state("m1"); st.K != wire.MsgInInput {
+		t.Fatalf("the hook accepted a steered message: %+v", st)
+	}
+	// The line is free: a second steer goes in while the first still waits for the agent's step.
+	r.pump()
+	if st := r.state("m2"); st.K != wire.MsgInInput {
+		t.Fatalf("the second steer waits behind the first: %+v", st)
+	}
+	// A long Bash call: past the ordinary confirmation term nothing failed.
+	r.advance(time.Minute)
+	if r.state("m1").K != wire.MsgInInput || r.state("m2").K != wire.MsgInInput {
+		t.Fatalf("failed while the agent was busy: %s / %s", r.trail("m1"), r.trail("m2"))
+	}
+	// The step ends and Claude reads its queue in order.
+	_, ch := r.box.UserEntry("c:bb#0", 10, turn("c:aa#0"), r.clock.Now())
+	r.record(ch)
+	if st := r.state("m1"); st.K != wire.MsgInTurn || st.TurnID != "c:aa#0" || r.state("m2").K != wire.MsgInInput {
+		t.Fatalf("first entry: %s / %s", r.trail("m1"), r.trail("m2"))
+	}
+	_, ch = r.box.UserEntry("c:cc#0", 20, turn("c:aa#0"), r.clock.Now())
+	r.record(ch)
+	if r.state("m2").K != wire.MsgInTurn {
+		t.Fatalf("second entry: %s", r.trail("m2"))
+	}
+	if r.trail("m1") != "typing → in-input → accepted → in-turn" {
+		t.Fatalf("trail: %s", r.trail("m1"))
+	}
+}
+
+func TestASteeredMessageNeverReadFailsUnconfirmedAtLast(t *testing.T) {
+	r := newRig(t, tui(t, "claude-busy-spinner.ansi.txt"), wire.StateWorking)
+	r.leaves()
+	r.send("m1", "now", wire.ModeSteer)
+	r.pump()
+	r.advance(SteerDeadline + time.Second)
+	if st := r.state("m1"); st.K != wire.MsgFailed || st.Code != wire.MsgFailedUnconfirmed || !st.Retryable {
+		t.Fatalf("%+v", st)
+	}
+}
+
+// A restart that finds a steered message not yet read does not type it again: it may still be in Claude's queue.
+func TestARestartKeepsASteeredMessageInInput(t *testing.T) {
+	r := newRig(t, tui(t, "claude-busy-spinner.ansi.txt"), wire.StateWorking)
+	r.leaves()
+	r.send("m1", "now", wire.ModeSteer)
+	r.pump()
+	r.record(r.box.Restarted(func(int64, wire.Ms) (string, bool) { return "", false }, func(string) bool { return false }, r.clock.Now()))
+	if st := r.state("m1"); st.K != wire.MsgInInput || len(r.box.Queue().Items) != 0 {
+		t.Fatalf("%+v %v", st, r.box.Queue().Items)
+	}
+	r.pump()
+	if !reflect.DeepEqual(r.typed(), []string{"line:now"}) {
+		t.Fatalf("typed again: %v", r.typed())
+	}
+}

@@ -3,6 +3,7 @@ package typist
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -342,6 +343,31 @@ func TestASteerIntoBashIsHandedOver(t *testing.T) {
 	res = Type(Message{Text: "and the metrics", Steer: true}, claude, p, newClock())
 	if res.HandedOver {
 		t.Fatal("handed over without a tool to hand over")
+	}
+}
+
+// TCK-3156: the tool may end while the text is typed; the chord then would cut the model's answer short, so it is
+// asked for again right before the keys.
+func TestTheChordWaitsForTheToolToStillRun(t *testing.T) {
+	queued := tui(t, "claude-2.1.296-queued-bash.ansi.txt")
+	run := func(still bool) []string {
+		p := newPane(tui(t, "claude-busy-spinner.ansi.txt"))
+		p.onSend = func(call string) {
+			if strings.HasPrefix(call, "line:") {
+				p.set(queued)
+			}
+		}
+		res := Type(Message{Text: "also check the logs", Steer: true, HandOver: true, HandOverOK: func() bool { return still }}, claude, p, newClock())
+		if res.Outcome != Sent || res.HandedOver != still {
+			t.Fatalf("still=%v: %+v", still, res)
+		}
+		return p.sent()
+	}
+	if sent := run(true); sent[len(sent)-1] != "keys:C-x C-s" {
+		t.Fatalf("the chord was not pressed: %v", sent)
+	}
+	if sent := run(false); slices.Contains(sent, "keys:C-x C-s") {
+		t.Fatalf("the chord cut a model that writes: %v", sent)
 	}
 }
 

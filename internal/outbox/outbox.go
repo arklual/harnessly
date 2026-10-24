@@ -45,6 +45,11 @@ const (
 	CarryDeadline = 90 * time.Second
 	// MaxCarriedText is the longest text a launch carries (the agent launcher caps a first prompt there).
 	MaxCarriedText = 20_000
+
+	// SteerDeadline: a message typed into a working agent waits in Claude's own queue until the agent's next step — a
+	// Bash call or a long answer may take minutes — and the transcript says when it was read. Past this it is
+	// failed{unconfirmed}, which the person can retry (the retry looks in the transcript first).
+	SteerDeadline = 30 * time.Minute
 )
 
 // Logger takes a line of the runtime's journal.
@@ -85,6 +90,9 @@ type Record struct {
 	// EnterOnly: a restart found the message's text in the box; the next try presses only its Enter.
 	EnterOnly bool    `json:"enterOnly"`
 	EndedAt   wire.Ms `json:"endedAt"`
+	// Steered: the message was typed into the running turn. Claude holds it in its own queue until the agent's next
+	// step, so the prompt-submit hook (fired by the Enter) does not say it was read: its transcript entry does.
+	Steered bool `json:"steered"`
 	// Rechecks counts the Enters pressed again for a message waiting in-input; RecheckAt is when the box is looked at
 	// for it next. recheck marks the try on its way as such.
 	Rechecks  int     `json:"rechecks"`
@@ -229,7 +237,7 @@ func (b *Box) Send(d Draft, agent wire.AgentState, now time.Time) (Change, wire.
 	}, Images: d.Images, WaitSince: ms}
 	b.recs[d.ClientID] = r
 	if d.Mode == wire.ModeNow || d.Mode == wire.ModeSteer {
-		b.items = append([]string{d.ClientID}, b.items...)
+		b.pushUrgent(d.ClientID, d.Mode)
 	} else {
 		b.items = append(b.items, d.ClientID)
 	}
@@ -237,6 +245,28 @@ func (b *Box) Send(d Draft, agent wire.AgentState, now time.Time) (Change, wire.
 	ch.add(wire.MessageUpsertEv{Message: r.Message})
 	ch.add(wire.QueueChangedEv{Queue: b.Queue()})
 	return ch, ""
+}
+
+// urgency orders the modes at the head of the line: a steer goes into the running turn, so it is not held up by a "now"
+// that waits for the turn to end; both go before what is merely queued.
+func urgency(m wire.MessageMode) int {
+	switch m {
+	case wire.ModeSteer:
+		return 0
+	case wire.ModeNow:
+		return 1
+	}
+	return 2
+}
+
+// pushUrgent puts a "now" or steered message ahead of the ones that wait, behind the ones of its own kind already there:
+// two steers go in the order they were sent (Claude reads what is typed into its queue in order, too).
+func (b *Box) pushUrgent(id string, mode wire.MessageMode) {
+	at := 0
+	for at < len(b.items) && urgency(b.recs[b.items[at]].Message.Mode) <= urgency(mode) {
+		at++
+	}
+	b.items = slices.Insert(b.items, at, id)
 }
 
 func nonNil[T any](s []T) []T {
@@ -311,7 +341,7 @@ func (b *Box) Promote(clientID string, to wire.PromoteTo, agent wire.AgentState,
 	}
 	r.Message.Mode = wire.MessageMode(to)
 	b.dropItem(clientID)
-	b.items = append([]string{clientID}, b.items...)
+	b.pushUrgent(clientID, r.Message.Mode)
 	b.rev++
 	r.Message.Rev++
 	ch.add(wire.MessageUpsertEv{Message: r.Message})

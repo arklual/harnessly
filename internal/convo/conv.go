@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/agentstate"
@@ -77,6 +78,9 @@ type conv struct {
 	interruptAt  time.Time
 
 	typing bool
+	// handable: the agent's running tool is one Claude can hand to the background, as the actor saw it last; the
+	// typist reads it off the actor right before a chord.
+	handable atomic.Bool
 	// looking: a look at the process and the pane is under way off the actor (lookSeq tells it from a stale one);
 	// lookAgain: someone asked for another meanwhile. pumping/pumpAgain are the same for the look before a try.
 	looking, lookAgain bool
@@ -393,6 +397,7 @@ func (c *conv) read(now time.Time) {
 		c.quietSince = time.Time{}
 	}
 	c.feedUpdate(u, true, now)
+	c.handable.Store(c.probe.HandOver || c.handOverTool())
 }
 
 func (c *conv) feedUpdate(u feed.Update, live bool, now time.Time) {
@@ -790,6 +795,10 @@ func (c *conv) pumpWith(pane typist.Pane, look *typist.Screen, now time.Time) {
 	if job == nil {
 		return
 	}
+	c.handable.Store(a.HandOver)
+	// The chord is pressed only while the tool still runs: the text takes a moment to type, and a tool that ended
+	// meanwhile leaves the model writing, which the chord would cut short.
+	job.Message.HandOverOK = c.handable.Load
 	if pane == nil {
 		c.change(c.box.Typed(job.ClientID, typist.Result{Outcome: typist.Failed}, now), now)
 		return
