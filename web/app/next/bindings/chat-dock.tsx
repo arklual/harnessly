@@ -11,7 +11,7 @@ import {
 } from '@/next/stores/quotes';
 import { useContextWindow } from '@/next/bindings/use-context-window';
 import { useAgentLimits } from '@/next/bindings/use-limits';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import {
   answerQuestion,
   cancelMessage,
@@ -28,7 +28,7 @@ import { isHanded } from '@/next/bindings/feed-items';
 import { useUploads } from '@/next/bindings/use-uploads';
 import ConnectionBanner from '@/next/features/connection/banner';
 import { pickerAgentOf, type IModelChoice } from '@/next/features/composer/agents';
-import Composer, { type TSendMode } from '@/next/features/composer/composer';
+import Composer, { type IComposerQuote, type TSendMode } from '@/next/features/composer/composer';
 import DockBar from '@/next/features/composer/dock-bar';
 import DockStatus from '@/next/features/composer/dock-status';
 import { useDockStatus } from '@/next/bindings/use-dock-status';
@@ -64,19 +64,33 @@ const rowOf = (m: MessageView): QueueRow => ({
  */
 const straightTo = (working: boolean): PromoteTo => (working ? 'steer' : 'now');
 
+/** What a host adds to the dock (a design's notes on its blocks): chips that go with the message, buttons on the bar. */
+export interface IDockExtra {
+  quotes: readonly IComposerQuote[];
+  onRemoveQuote: (id: string) => void;
+  /** The message as it goes: the field's words with the host's own. */
+  wrap: (text: string) => string;
+  /** The message went: the host lets go of what it added. */
+  onSent: () => void;
+  tools?: ReactNode;
+}
+
 interface IChatDockProps {
   conv: ConvId;
   /** The machine of the chat: known from the cached feed before the conversation's record has come. */
   machine: MachineId;
+  extra?: IDockExtra | null;
 }
 
 /**
  * Why the chat's model cannot change: only an agent that has no such command. A model asked while the agent works or
  * is not started is not refused — the server holds it and applies it at the first moment it can.
  */
+const keepText = (text: string) => text;
+
 const modelBlocked = (canSwitch: boolean): string | null => (canSwitch ? null : t('next.picker.cantSwitch'));
 
-const ChatDock = ({ conv, machine }: IChatDockProps) => {
+const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
   const enterSends = useEnterSends();
   const record = useConversation(conv);
   const machineView = useMachine(machine);
@@ -129,10 +143,11 @@ const ChatDock = ({ conv, machine }: IChatDockProps) => {
       }
       const clientId = sendMessage(machine, {
         conversationId: conv,
-        text: withQuotes(quotes, text.trim()),
+        text: (extra?.wrap ?? keepText)(withQuotes(quotes, text.trim())),
         attachments: uploads.ready,
         mode: sendMode === 'now' ? straightTo(working) : 'queue',
       });
+      extra?.onSent();
       // The bubble of this message grows out of the place the text left (ui/flight.ts).
       bindLaunch(clientId);
       // The message is on its way as its own record (submitting), the field is free for the next one.
@@ -140,7 +155,7 @@ const ChatDock = ({ conv, machine }: IChatDockProps) => {
       clearQuotes(conv);
       uploads.reset();
     },
-    [machine, conv, text, quotes, uploads, question, working],
+    [machine, conv, text, quotes, uploads, question, working, extra],
   );
 
   // «Изменить»: the runtime lets the message go (pessimistic), and only then its text is back in the field.
@@ -236,13 +251,20 @@ const ChatDock = ({ conv, machine }: IChatDockProps) => {
         onFiles={uploads.onFiles}
         onRemoveAttachment={uploads.onRemove}
         onRetryAttachment={uploads.onRetry}
-        quotes={quotes.map((q) => ({
-          id: q.id,
-          label: quoteLabel(q),
-          title: quoteTitle(q),
-          remark: q.note !== null,
-        }))}
-        onRemoveQuote={(id) => removeQuote(conv, id)}
+        quotes={[
+          ...quotes.map((q) => ({
+            id: q.id,
+            label: quoteLabel(q),
+            title: quoteTitle(q),
+            remark: q.note !== null,
+          })),
+          ...(extra?.quotes ?? []),
+        ]}
+        onRemoveQuote={(id) => {
+          if (extra?.quotes.some((q) => q.id === id)) extra.onRemoveQuote(id);
+          else removeQuote(conv, id);
+        }}
+        tools={extra?.tools}
         {...voice}
         limits={limits}
         contextRing={

@@ -487,8 +487,8 @@
   "next.site.openChat": "Open the whole chat",
   "next.site.hideChat": "Hide the chat",
   "next.site.hideChatTip": "Hide the chat — the field stays over the site",
-  "next.site.logEmpty": "The history of this design's edits will be here",
   "next.site.stop": "Stop",
+  "next.site.creatingWait": "The design's chat is still being created, a moment",
   "next.site.answerInChat": "Answer in the chat",
   "next.site.dismiss": "Hide",
   "next.site.send": "Send",
@@ -499,7 +499,6 @@
   "next.site.done": "Done",
   "next.site.placeholderIsland": "Describe the edit or pick a block",
   "next.site.placeholderIslandPlain": "Describe the edit",
-  "next.site.placeholderChat": "What to fix?",
   "next.notes.dialog": "Note",
   "next.notes.placeholder": "What to fix here?",
   "next.notes.count": {

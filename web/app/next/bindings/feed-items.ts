@@ -114,6 +114,13 @@ const messageOf = (m: MessageView, handed: boolean): Message => ({
   resendable: m.state.k === 'failed' && isPassingRefusal(m.refused),
 });
 
+/** A message on its way as the feed draws it, for a chat whose feed is not there yet (a design's first message). */
+export const outgoingItem = (m: MessageView): OutgoingItem => ({
+  kind: 'outgoing',
+  key: m.clientId,
+  message: messageOf(m, isHanded(m)),
+});
+
 const sameModel = (a: SwitchModel | null, b: SwitchModel | null): boolean =>
   a === b || (!!a && !!b && a.id === b.id && a.effort === b.effort);
 

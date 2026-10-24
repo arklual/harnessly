@@ -120,6 +120,7 @@ const DesignlySite = ({ machine, id, maxed, onToggleMax, onOpenDrawer, onMissing
   const shownPath = shownTab?.hist[shownTab.hi] ?? '';
   const stage = useSiteStage({
     machine,
+    design: id,
     dir: project?.dir ?? null,
     title: project?.design.title ?? '',
     pageUrl: boardHref(id, shownPath),

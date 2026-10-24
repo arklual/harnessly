@@ -1,17 +1,16 @@
 // Where the design's chat lives beside the site (the design's .hx-site modes): «Остров» — the field over the site,
 // folded into a pill when it is empty and left; «Окно» — the chat in a window over the site that moves by its head and
 // grows by its corner; «Чат» — the chat docked to the left or the right edge, its border pulled for the width;
-// «Правки» — only notes on the page's blocks. The field is one element in all of them: it moves, it does not remount,
-// so the words and the focus stay. Over the field, the agent's live step with «Стоп». The field, the pill and the chat
-// are dragged by their grabs (site-drag.ts): where they would stand shows in the ghost.
+// «Правки» — only notes on the page's blocks. The open chat (a window or an edge) is the usual chat — its feed and its
+// field, the host draws it; the island is the chat folded over the site: its field, and over it the agent's last line
+// with what it does now and «Стоп». The field, the pill and the chat are dragged by their grabs (site-drag.ts): where
+// they would stand shows in the ghost.
 import Logo from '@/next/ui/logo';
-import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
-import Swap from '@/next/ui/swap';
+import { usePresence, usePresentFlag } from '@/next/ui/presence';
 import {
   useEffect,
   useLayoutEffect,
   useRef,
-  useState,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -82,43 +81,10 @@ export const SiteModes = ({ mode, onMode }: { mode: TSiteMode; onMode: (mode: TS
   );
 };
 
-export interface ISiteLogRow {
-  key: string;
-  who: 'user' | 'agent';
-  body: ReactNode;
-  /** How long it is: a row that grows scrolls the log down. */
-  size: number;
-}
-
-/** A message of the person in the log: the words, then the blocks it was about as chips. */
-export const SentWords = ({
-  text,
-  notes,
-}: {
-  text: string;
-  notes: readonly { n: number; label: string }[];
-}) => (
-  <>
-    {text}
-    {notes.length > 0 && (
-      <div className="hx-site-msg__targets">
-        {notes.map((note) => (
-          <span key={note.n} className="hx-site-chip" data-static="true">
-            <Icon name="square-dashed-mouse-pointer" size="sm" />
-            {note.label}
-          </span>
-        ))}
-      </div>
-    )}
-  </>
-);
-
 export interface ISiteChatProps {
   title: string;
-  /** null: the conversation's turns are still loading. */
-  log: readonly ISiteLogRow[] | null;
-  /** The turns did not come: why, and how to ask again. Only with log === null. */
-  failed?: { reason: string; onRetry: () => void | Promise<unknown> } | null;
+  /** The chat itself (its feed and its field), drawn only while the chat is open and through its exit. */
+  children?: ReactNode;
   mode: TSiteMode;
   float: IFloat | null;
   onFloat: (float: IFloat) => void;
@@ -136,10 +102,12 @@ export interface ISiteChatProps {
   onOpenSite: () => void;
 }
 
+/** The chat's fade, as long as .hx-site__chat's opacity transition in site.css. */
+const CHAT_EXIT_MS = 300;
+
 export const SiteChat = ({
   title,
-  log,
-  failed = null,
+  children,
   mode,
   float,
   onFloat,
@@ -152,17 +120,10 @@ export const SiteChat = ({
   onOpenChat,
   onOpenSite,
 }: ISiteChatProps) => {
-  const logRef = useRef<HTMLDivElement>(null);
-  // The rows the log came with are history: they do not enter again, only the ones that arrive after them do.
-  const [settled, setSettled] = useState<ReadonlySet<string> | null>(null);
-  if (log !== null && settled === null) setSettled(new Set(log.map((row) => row.key)));
   const shown = mode === 'chat' || mode === 'float';
-  const last = log?.[log.length - 1];
-
-  useEffect(() => {
-    const el = logRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [log?.length, last?.size, shown]);
+  // The feed and its field are there while the chat is open and while it fades away, not under the folded island: one
+  // field takes the words at a time, and a hidden one would take the files dropped on the page.
+  const body = usePresentFlag(shown, CHAT_EXIT_MS);
 
   const moveBy = (event: ReactPointerEvent<HTMLElement>) => {
     if (mode === 'island' || mode === 'notes') return;
@@ -219,39 +180,8 @@ export const SiteChat = ({
             </span>
           </button>
         </div>
-        <div className="hx-site__log" ref={logRef}>
-          {log === null && failed !== null && (
-            <LoadFailed
-              size={LOAD_FAILED_SIZE.inline}
-              title={t('next.load.log')}
-              reason={failed.reason}
-              onRetry={failed.onRetry}
-            />
-          )}
-          {(log !== null || failed === null) && (
-            <Swap
-              ready={log !== null}
-              contentClassName="hx-site__log-in"
-              skeleton={
-                <>
-                  <span className="hx-sk hx-plan__sk" />
-                  <span className="hx-sk hx-plan__sk" />
-                </>
-              }
-            >
-              {log?.length === 0 && <div className="hx-site__log-empty">{t('next.site.logEmpty')}</div>}
-              {log?.map((row) => (
-                <div
-                  key={row.key}
-                  className="hx-site-msg"
-                  data-who={row.who}
-                  data-settled={settled?.has(row.key) || undefined}
-                >
-                  <div className="hx-site-msg__text">{row.body}</div>
-                </div>
-              ))}
-            </Swap>
-          )}
+        <div className="hx-site__conv" data-state={body.state}>
+          {body.mounted && children}
         </div>
         <span className="hx-site__fres" aria-hidden="true" onPointerDown={growBy} />
       </aside>
@@ -269,12 +199,14 @@ export const SiteChat = ({
   );
 };
 
-/** The agent's state over the field. */
+export const ISLAND_STATUS = { run: 'run', wait: 'wait', done: 'done' } as const;
+
+/** The agent's state over the folded chat's field. */
 export type TIslandStatus =
-  | { k: 'run'; text: string }
-  /** It asks something the island cannot answer: the person goes to the chat. */
-  | { k: 'wait'; text: string }
-  | { k: 'done'; text: string }
+  | { k: typeof ISLAND_STATUS.run; text: string }
+  /** It asks something the island cannot answer: the chat opens to answer it. */
+  | { k: typeof ISLAND_STATUS.wait; text: string }
+  | { k: typeof ISLAND_STATUS.done; text: string }
   | null;
 
 export interface ISiteIslandProps {
@@ -287,9 +219,12 @@ export interface ISiteIslandProps {
   /** The field is not taken yet: the conversation is being made. */
   sending: boolean;
   status: TIslandStatus;
+  /** What the agent said last (IslandLast): the folded chat shows it over its status. */
+  last?: ReactNode;
   onStop: () => void;
   onDismiss: () => void;
-  onOpenChat: (() => void) | null;
+  /** Opens the chat beside the site (the line, «Ответить в чате»). */
+  onExpand: () => void;
   /** Folded into the pill. */
   min: boolean;
   onMin: (min: boolean) => void;
@@ -308,12 +243,24 @@ export interface ISiteIslandProps {
 }
 
 const FIELD_MAX = 132;
+/** The status's fold, as long as .hx-island__status's transition in island.css. */
+const STATUS_EXIT_MS = 420;
 const BLUR_MS = 140;
+
+/** The agent's last line in the folded chat; a press opens the chat. */
+export const IslandLast = ({ text, onExpand }: { text: string | null; onExpand: () => void }) =>
+  text ? (
+    <button type="button" className="hx-island__last" onClick={onExpand}>
+      {text}
+    </button>
+  ) : null;
 
 export const SiteIsland = (props: ISiteIslandProps) => {
   const { value, onChange, onSend, status, min, onMin, mode } = props;
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  // The status folds away with what it said: its words stay while it leaves.
+  const { value: held } = usePresence(status, STATUS_EXIT_MS);
 
   useLayoutEffect(() => {
     const el = inputRef.current;
@@ -357,33 +304,42 @@ export const SiteIsland = (props: ISiteIslandProps) => {
 
   return (
     <div className="hx-island" ref={rootRef}>
-      <div className="hx-island__status" data-shown={status !== null} data-done={status?.k === 'done'}>
-        <span className="hx-island__ic">
-          <Icon name="loader-circle" size="sm" className="hx-island__spin" />
-          <Icon name="circle-check" size="sm" className="hx-island__ok" />
-        </span>
-        <span className="hx-island__step">{status?.text}</span>
-        <span className="hx-spacer" />
-        {status?.k === 'run' && (
-          <button type="button" className="hx-island__act" onClick={props.onStop}>
-            {t('next.site.stop')}
-          </button>
-        )}
-        {status?.k === 'wait' && props.onOpenChat && (
-          <button type="button" className="hx-island__act" onClick={props.onOpenChat}>
-            {t('next.site.answerInChat')}
-          </button>
-        )}
-        {status?.k === 'done' && (
-          <button
-            type="button"
-            className="hx-island__x"
-            aria-label={t('next.site.dismiss')}
-            onClick={props.onDismiss}
-          >
-            <Icon name="x" size="sm" />
-          </button>
-        )}
+      <div
+        className="hx-island__status"
+        data-shown={status !== null}
+        data-done={held?.k === ISLAND_STATUS.done}
+      >
+        <div className="hx-island__status-in">
+          {props.last}
+          <div className="hx-island__now">
+            <span className="hx-island__ic">
+              <Icon name="loader-circle" size="sm" className="hx-island__spin" />
+              <Icon name="circle-check" size="sm" className="hx-island__ok" />
+            </span>
+            <span className="hx-island__step">{held?.text}</span>
+            <span className="hx-spacer" />
+            {held?.k === ISLAND_STATUS.run && (
+              <button type="button" className="hx-island__act" onClick={props.onStop}>
+                {t('next.site.stop')}
+              </button>
+            )}
+            {held?.k === ISLAND_STATUS.wait && (
+              <button type="button" className="hx-island__act" onClick={props.onExpand}>
+                {t('next.site.answerInChat')}
+              </button>
+            )}
+            {held?.k === ISLAND_STATUS.done && (
+              <button
+                type="button"
+                className="hx-island__x"
+                aria-label={t('next.site.dismiss')}
+                onClick={props.onDismiss}
+              >
+                <Icon name="x" size="sm" />
+              </button>
+            )}
+          </div>
+        </div>
       </div>
       <div className="hx-island__box">
         <span

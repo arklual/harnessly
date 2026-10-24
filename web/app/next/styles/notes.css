@@ -1234,3 +1234,6 @@
   color: #fff;
   font-weight: var(--hx-weight-medium);
 }
+.hx-gallery-dl__site {
+  height: 100dvh;
+}

@@ -8,6 +8,7 @@ import type { AttachmentRef, Message, MessageFailure } from '@/next/features/cha
 import Icon from '@/next/ui/icon';
 import usePending, { isBusy, PENDING } from '@/next/ui/use-pending';
 import { t } from '@/next/i18n';
+import { readAnnotated, type ISentNote } from '@/next/features/designly/annotation';
 
 const FAILURE_KEYS: Record<MessageFailure, string> = {
   'upload-failed': 'next.message.failUpload',
@@ -106,6 +107,20 @@ const Attachments = ({ items }: { items: AttachmentRef[] }) => (
       ))}
     </div>
   </ThumbSet.Provider>
+);
+
+/** A design's notes on its blocks that went with the words (features/designly/annotation.ts): chips under the bubble. */
+const Notes = ({ notes }: { notes: readonly ISentNote[] }) => (
+  <div className="hx-msg-user__files">
+    {notes.map((note) => (
+      <span key={note.n} className="hx-attach" data-kind="quote" title={note.comment || note.label}>
+        <span className="hx-attach__thumb">
+          <Icon name="square-dashed-mouse-pointer" size="sm" />
+        </span>
+        <span className="hx-attach__name">{note.label}</span>
+      </span>
+    ))}
+  </div>
 );
 
 interface IOutgoingStateProps {
@@ -235,7 +250,7 @@ const UserMessage = ({
   let tag: string | undefined;
   if (steered) tag = STEER_TAG.sent;
   else if (outgoing?.mode === 'steer') tag = STEER_TAG[phase];
-  const shown = text.replace(IMAGE_TOKEN, '').trim();
+  const { text: shown, notes } = readAnnotated(text.replace(IMAGE_TOKEN, '').trim());
   return (
     <div className="hx-msg" data-kind="user">
       <div className="hx-msg-user" data-send={SEND_LOOK[phase]}>
@@ -253,6 +268,7 @@ const UserMessage = ({
             )}
           </div>
         )}
+        {notes.length > 0 && <Notes notes={notes} />}
         {outgoing && (
           <OutgoingState
             message={outgoing}
