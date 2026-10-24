@@ -197,11 +197,11 @@
   color: var(--hx-danger);
 }
 
-/* «To new»: over the dock, while the reader is away from the bottom. */
+/* «Down»: centred over the dock (so over the chat column, whatever is open beside it), while the reader is away. */
 .hx-tonew {
   position: absolute;
   left: 50%;
-  bottom: calc(var(--dock-pad, 220px) - 8px);
+  bottom: calc(100% + var(--hx-space-3));
   z-index: 3;
   display: inline-flex;
   align-items: center;
@@ -210,7 +210,8 @@
   padding: 0 12px 0 10px;
   border: 1px solid var(--hx-border-strong);
   border-radius: var(--hx-radius-full);
-  background: var(--hx-bg-raised);
+  background: color-mix(in oklab, var(--hx-bg-raised) 88%, transparent);
+  backdrop-filter: blur(12px);
   box-shadow: var(--hx-shadow-md);
   color: var(--hx-fg-1);
   font: inherit;
@@ -257,6 +258,52 @@
   transition:
     opacity 280ms ease,
     box-shadow 200ms ease;
+}
+.hx-bubble > p {
+  margin: 0;
+}
+.hx-bubble > * + * {
+  margin-top: var(--hx-space-2);
+}
+/* Pasted text inside the person's message: a quiet quote, folded to six lines. */
+.hx-paste {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hx-space-1);
+  padding: var(--hx-space-2) var(--hx-space-3);
+  border-left: 2px solid var(--hx-border-strong);
+  border-radius: var(--hx-radius-sm);
+  background: color-mix(in oklab, var(--hx-fg-1) 4%, transparent);
+}
+.hx-paste__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+}
+.hx-paste__text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow: hidden;
+  color: var(--hx-fg-2);
+}
+.hx-paste[data-open='true'] .hx-paste__text {
+  display: block;
+}
+.hx-paste__more {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--hx-fg-3);
+  font: inherit;
+  font-size: var(--hx-text-xs);
+  cursor: pointer;
+}
+.hx-paste__more:hover {
+  color: var(--hx-fg-1);
 }
 .hx-msg-user {
   display: flex;

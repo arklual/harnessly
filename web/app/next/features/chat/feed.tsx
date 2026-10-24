@@ -462,18 +462,18 @@ const Feed = (props: IFeedProps) => {
           )}
         </div>
       </div>
-      <button
-        type="button"
-        className="hx-tonew"
-        data-shown={away || undefined}
-        tabIndex={away ? 0 : -1}
-        aria-hidden={!away}
-        onClick={toNew}
-      >
-        <Icon name="chevron-down" size="sm" />
-        {t('next.feed.toNew')}
-      </button>
       <div ref={dockRef} className="hx-dock">
+        <button
+          type="button"
+          className="hx-tonew"
+          data-shown={away || undefined}
+          tabIndex={away ? 0 : -1}
+          aria-hidden={!away}
+          onClick={toNew}
+        >
+          <Icon name="chevron-down" size="sm" />
+          {t('next.feed.toNew')}
+        </button>
         <div className="hx-enter" data-enter="up" data-eb="520" data-ed="700">
           {props.dock}
         </div>
