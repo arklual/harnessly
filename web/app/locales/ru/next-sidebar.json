@@ -4,5 +4,6 @@
   "next.sidebar.expand": "Развернуть панель",
   "next.sidebar.pinned": "Закреплённые",
   "next.sidebar.projects": "Проекты",
-  "next.sidebar.projectEmpty": "Пока пусто"
+  "next.sidebar.projectEmpty": "Пока пусто",
+  "next.sidebar.favorites": "Избранное"
 }

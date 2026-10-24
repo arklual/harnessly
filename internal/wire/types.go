@@ -579,6 +579,7 @@ type ConvsSnapshot struct {
 	Conversations []Conversation `json:"conversations"`
 	Projects      []Project      `json:"projects"`
 	DefaultCwd    string         `json:"defaultCwd"`
+	Favorites     *Favorites     `json:"favorites,omitempty"` // absent while nothing is grouped or placed
 }
 
 // ConvSnapshot is the data of a conv:<id> snapshot. Turns are the last turns, oldest first; Entries are the steps
@@ -815,6 +816,11 @@ type ProjectUpsertEv struct {
 	Project Project `json:"project"`
 }
 
+// FavoritesUpsertEv is the favorites' whole layout, after any change of it.
+type FavoritesUpsertEv struct {
+	Favorites Favorites `json:"favorites"`
+}
+
 // TurnStartedEv: a turn opened.
 type TurnStartedEv struct {
 	Turn Turn `json:"turn"`
@@ -913,6 +919,7 @@ func (ConversationStateEv) EventType() EventType   { return EvConversationState 
 func (ConversationSeenEv) EventType() EventType    { return EvConversationSeen }
 func (ConversationRemovedEv) EventType() EventType { return EvConversationRemoved }
 func (ProjectUpsertEv) EventType() EventType       { return EvProjectUpsert }
+func (FavoritesUpsertEv) EventType() EventType     { return EvFavoritesUpsert }
 func (TurnStartedEv) EventType() EventType         { return EvTurnStarted }
 func (StepEv) EventType() EventType                { return EvStep }
 func (EntryUpdateEv) EventType() EventType         { return EvEntryUpdate }
@@ -1110,6 +1117,42 @@ type ProjectCreateCmd struct {
 	Name string `json:"name,omitempty"`
 }
 
+// FavGroupCreateCmd makes an empty group in the favorites; the accepted result's ID is the new group's id.
+type FavGroupCreateCmd struct {
+	OpID string `json:"opId"`
+	Name string `json:"name"`
+}
+
+// FavGroupRenameCmd renames a group of the favorites.
+type FavGroupRenameCmd struct {
+	OpID string `json:"opId"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// FavGroupDeleteCmd removes a group; its chats stay in the favorites, ungrouped.
+type FavGroupDeleteCmd struct {
+	OpID string `json:"opId"`
+	ID   string `json:"id"`
+}
+
+// FavGroupMoveCmd puts a group before another one (BeforeID), or last when BeforeID is nil.
+type FavGroupMoveCmd struct {
+	OpID     string  `json:"opId"`
+	ID       string  `json:"id"`
+	BeforeID *string `json:"beforeId"`
+}
+
+// FavPlaceCmd puts a conversation into the favorites — pinning it when it is not — in a group (GroupID) or ungrouped
+// (nil), before another conversation of that place (BeforeID) or last when BeforeID is nil. A conversation already in
+// the favorites is moved.
+type FavPlaceCmd struct {
+	OpID     string  `json:"opId"`
+	ID       string  `json:"id"`
+	GroupID  *string `json:"groupId"`
+	BeforeID *string `json:"beforeId"`
+}
+
 func (SendCmd) Op() Op                { return OpSend }
 func (CancelCmd) Op() Op              { return OpCancel }
 func (RetryCmd) Op() Op               { return OpRetry }
@@ -1129,6 +1172,11 @@ func (ConversationResumeCmd) Op() Op  { return OpConversationResume }
 func (ModelCmd) Op() Op               { return OpModel }
 func (BgStopCmd) Op() Op              { return OpBgStop }
 func (ProjectCreateCmd) Op() Op       { return OpProjectCreate }
+func (FavGroupCreateCmd) Op() Op      { return OpFavGroupCreate }
+func (FavGroupRenameCmd) Op() Op      { return OpFavGroupRename }
+func (FavGroupDeleteCmd) Op() Op      { return OpFavGroupDelete }
+func (FavGroupMoveCmd) Op() Op        { return OpFavGroupMove }
+func (FavPlaceCmd) Op() Op            { return OpFavPlace }
 
 func (c SendCmd) OpKey() string                { return c.OpID }
 func (c CancelCmd) OpKey() string              { return c.OpID }
@@ -1149,6 +1197,11 @@ func (c ConversationResumeCmd) OpKey() string  { return c.OpID }
 func (c ModelCmd) OpKey() string               { return c.OpID }
 func (c BgStopCmd) OpKey() string              { return c.OpID }
 func (c ProjectCreateCmd) OpKey() string       { return c.OpID }
+func (c FavGroupCreateCmd) OpKey() string      { return c.OpID }
+func (c FavGroupRenameCmd) OpKey() string      { return c.OpID }
+func (c FavGroupDeleteCmd) OpKey() string      { return c.OpID }
+func (c FavGroupMoveCmd) OpKey() string        { return c.OpID }
+func (c FavPlaceCmd) OpKey() string            { return c.OpID }
 
 // CmdResult is the answer of a command. Accepted and queued carry the channel and seq from which the effect shows
 // on the socket — the page waits for that seq, not for a timer — and Rev or ID when the command made one;
@@ -1653,10 +1706,11 @@ const (
 	EvConversationSeen    EventType = "conversation_seen"
 	EvConversationRemoved EventType = "conversation_removed"
 	EvProjectUpsert       EventType = "project_upsert"
+	EvFavoritesUpsert     EventType = "favorites_upsert"
 )
 
 // ConvsEventTypes is every ConvsEventType, in the schema's order.
-var ConvsEventTypes = []EventType{EvConversationUpsert, EvConversationState, EvConversationSeen, EvConversationRemoved, EvProjectUpsert}
+var ConvsEventTypes = []EventType{EvConversationUpsert, EvConversationState, EvConversationSeen, EvConversationRemoved, EvProjectUpsert, EvFavoritesUpsert}
 
 const (
 	EvTurnStarted         EventType = "turn_started"
@@ -1715,10 +1769,15 @@ const (
 	OpModel               Op = "model"
 	OpBgStop              Op = "bg.stop"
 	OpProjectCreate       Op = "project.create"
+	OpFavGroupCreate      Op = "favorites.group.create"
+	OpFavGroupRename      Op = "favorites.group.rename"
+	OpFavGroupDelete      Op = "favorites.group.delete"
+	OpFavGroupMove        Op = "favorites.group.move"
+	OpFavPlace            Op = "favorites.place"
 )
 
 // Ops is every Op, in the schema's order.
-var Ops = []Op{OpSend, OpCancel, OpRetry, OpPromote, OpAnswer, OpDecide, OpInterrupt, OpQueueResume, OpSeen, OpConversationCreate, OpConversationRename, OpConversationPin, OpConversationMove, OpConversationDelete, OpConversationRestore, OpConversationResume, OpModel, OpBgStop, OpProjectCreate}
+var Ops = []Op{OpSend, OpCancel, OpRetry, OpPromote, OpAnswer, OpDecide, OpInterrupt, OpQueueResume, OpSeen, OpConversationCreate, OpConversationRename, OpConversationPin, OpConversationMove, OpConversationDelete, OpConversationRestore, OpConversationResume, OpModel, OpBgStop, OpProjectCreate, OpFavGroupCreate, OpFavGroupRename, OpFavGroupDelete, OpFavGroupMove, OpFavPlace}
 
 // PromoteTo is where promote moves a queued message.
 type PromoteTo string

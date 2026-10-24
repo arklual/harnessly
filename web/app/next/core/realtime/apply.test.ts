@@ -15,6 +15,7 @@ import {
   turnStore,
 } from '@/next/stores/conversation';
 import { conversationsStore } from '@/next/stores/conversations';
+import { favoritesStore } from '@/next/stores/favorites';
 import { defaultCwdStore, projectsStore } from '@/next/stores/projects';
 import type { ConvEvent, ConvId, ConvsEvent, Event, EvFrame, Message } from '@/next/protocol/v2';
 
@@ -187,5 +188,30 @@ describe('projects come with the convs channel', () => {
     } as never);
     expect(projectsStore.get('p1')).toBeUndefined();
     expect(projectsStore.get('p3')).toBeDefined();
+  });
+});
+
+describe('the favorites layout comes with the convs channel', () => {
+  it('the snapshot carries it, favorites_upsert replaces it whole, a snapshot without one clears it', () => {
+    const M = 'm-favorites' as never;
+    const layout = (chats: string[]) => ({
+      groups: [{ id: 'fg-aaaa', name: 'Релизы', chats }],
+      loose: ['tab-b'],
+    });
+    storeSink.snapshot(M, {
+      ch: 'convs',
+      data: { conversations: [], projects: [], defaultCwd: '/w', favorites: layout(['tab-a']) },
+    } as never);
+    expect(favoritesStore.get(M)?.groups[0]?.chats).toEqual(['tab-a']);
+    storeSink.event(M, {
+      ch: 'convs',
+      e: { type: 'favorites_upsert', favorites: layout(['tab-a', 'tab-c']) },
+    } as never);
+    expect(favoritesStore.get(M)?.groups[0]?.chats).toEqual(['tab-a', 'tab-c']);
+    storeSink.snapshot(M, {
+      ch: 'convs',
+      data: { conversations: [], projects: [], defaultCwd: '/w' },
+    } as never);
+    expect(favoritesStore.get(M)).toBeUndefined();
   });
 });

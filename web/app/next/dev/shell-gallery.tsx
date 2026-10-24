@@ -8,6 +8,7 @@
 //   &rail=1                            the desktop sidebar folded
 //   &open=search|notif|newproject|resume|pane|drawer|toast   a layer open on load
 //   &slow=1                            every action takes 4 s (the «longer than usual» state)
+//   &favs=none                         the favorites with nothing pinned (the empty state)
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTheme } from '@/platform/theme';
 import ChatHeader from '@/next/features/header/chat-header';
@@ -32,10 +33,14 @@ import {
   type IMachineCard,
   type IMachineChoice,
   type ISidebarChat,
+  type ISidebarFavorites,
   type ISidebarProject,
 } from '@/next/features/sidebar/types';
 import '@/next/styles/tokens.css';
+import '@/next/styles/motion.css';
 import '@/next/styles/base.css';
+import '@/next/styles/icons.css';
+import '@/next/styles/ui.css';
 import '@/next/styles/shell.css';
 import '@/next/styles/sidebar.css';
 import '@/next/styles/header.css';
@@ -50,11 +55,39 @@ const params = new URLSearchParams(window.location.search);
 const LIST = params.get('list');
 const OPEN = params.get('open');
 const SLOW = params.get('slow') === '1';
+const FAVS = params.get('favs');
 
 const PROJECTS: readonly ISidebarProject[] = [
   { id: 'p-harnessly', name: 'harnessly' },
   { id: 'p-legalize', name: 'legalize' },
 ];
+
+/** The favorites as the machine would keep them: two groups, one chat of none; the third pinned chat is unplaced. */
+const SEED_FAVORITES: ISidebarFavorites = {
+  groups: [
+    { id: 'fg-release', name: 'Релизы', chats: ['c-release', 'c-deploy'] },
+    { id: 'fg-ideas', name: 'Идеи', chats: [] },
+  ],
+  loose: ['c-onboarding'],
+};
+
+/** What the machine makes of «place» (the runtime's wire.Favorites.Placed), for the gallery's made-up one. */
+const placed = (
+  layout: ISidebarFavorites,
+  id: string,
+  groupId: string | null,
+  beforeId: string | null,
+): ISidebarFavorites => {
+  const out = {
+    groups: layout.groups.map((group) => ({ ...group, chats: group.chats.filter((x) => x !== id) })),
+    loose: layout.loose.filter((x) => x !== id),
+  };
+  const target = groupId === null ? out.loose : out.groups.find((group) => group.id === groupId)?.chats;
+  if (!target) return layout;
+  const at = beforeId === null ? -1 : target.indexOf(beforeId);
+  target.splice(at < 0 ? target.length : at, 0, id);
+  return out;
+};
 
 const seedChats = (now: number): ISidebarChat[] => {
   const chat = (id: string, title: string, ago: number, extra: Partial<ISidebarChat> = {}): ISidebarChat => ({
@@ -67,8 +100,8 @@ const seedChats = (now: number): ISidebarChat[] => {
     ...extra,
   });
   return [
-    chat('c-release', 'Чеклист релиза 1.80', 3 * DAY, { pinned: true }),
-    chat('c-onboarding', 'Онбординг в legalize', 5 * DAY, { pinned: true, projectId: 'p-legalize' }),
+    chat('c-release', 'Чеклист релиза 1.80', 3 * DAY, { pinned: FAVS !== 'none' }),
+    chat('c-onboarding', 'Онбординг в legalize', 5 * DAY, { pinned: FAVS !== 'none' }),
     chat('c-sidebar', 'Сайдбар нового интерфейса', 2 * MIN, {
       status: CHAT_STATUS.thinking,
       projectId: 'p-harnessly',
@@ -83,7 +116,11 @@ const seedChats = (now: number): ISidebarChat[] => {
     }),
     chat('c-plan', 'План миграции на сторы', 12 * MIN, { status: CHAT_STATUS.plan }),
     chat('c-images', 'Пропажа картинок S3', 25 * MIN, { status: CHAT_STATUS.done }),
-    chat('c-deploy', 'Выкат на прод упал на миграции', 70 * MIN, { status: CHAT_STATUS.failed }),
+    chat('c-deploy', 'Выкат на прод упал на миграции', 70 * MIN, {
+      status: CHAT_STATUS.failed,
+      pinned: FAVS !== 'none',
+    }),
+    chat('c-refunds-pin', 'Возвраты: заявка и документы', 6 * HOUR, { pinned: FAVS !== 'none' }),
     chat('c-stopped', 'Прогон Playwright по галерее', 3 * HOUR, { status: CHAT_STATUS.stopped }),
     chat('c-machine', 'Сборка образа runner-2', 4 * HOUR, { status: CHAT_STATUS.waitingMachine }),
     chat('c-copy', 'Тексты экрана оплаты', 26 * HOUR),
@@ -180,6 +217,9 @@ const Gallery = () => {
   const [now] = useState(() => Date.now());
   const [chats, setChats] = useState<ISidebarChat[]>(() => seedChats(now));
   const [projects, setProjects] = useState<readonly ISidebarProject[]>(PROJECTS);
+  const [favorites, setFavorites] = useState<ISidebarFavorites>(
+    FAVS === 'none' ? { groups: [], loose: [] } : SEED_FAVORITES,
+  );
   const [currentId, setCurrentId] = useState<string | null>(
     params.get('route') === 'home' ? null : 'c-sidebar',
   );
@@ -250,12 +290,57 @@ const Gallery = () => {
         answer(failOnce, `delete:${id}`).then(() =>
           setChats((current) => current.filter((chat) => chat.id !== id)),
         ),
+      onPlaceFavorite: (id, groupId, beforeId) =>
+        answer(failOnce, `place:${id}`).then(() => {
+          patch(id, { pinned: true });
+          setFavorites((current) => placed(current, id, groupId, beforeId));
+        }),
+      onCreateGroup: (name) =>
+        answer(failOnce, 'group:new').then(() => {
+          const id = `fg-${name.toLowerCase().replace(/\s+/g, '-')}-${Date.now()}`;
+          setFavorites((current) => ({ ...current, groups: [...current.groups, { id, name, chats: [] }] }));
+          return id;
+        }),
+      onRenameGroup: (id, name) =>
+        answer(failOnce, `group:${id}`).then(() =>
+          setFavorites((current) => ({
+            ...current,
+            groups: current.groups.map((group) => (group.id === id ? { ...group, name } : group)),
+          })),
+        ),
+      onDeleteGroup: (id) =>
+        answer(failOnce, `group:${id}`).then(() =>
+          setFavorites((current) => {
+            const gone = current.groups.find((group) => group.id === id);
+            return {
+              groups: current.groups.filter((group) => group.id !== id),
+              loose: [...(gone?.chats ?? []), ...current.loose],
+            };
+          }),
+        ),
+      onMoveGroup: (id, beforeId) =>
+        answer(failOnce, `group:${id}`).then(() =>
+          setFavorites((current) => {
+            const group = current.groups.find((item) => item.id === id);
+            if (!group) return current;
+            const rest = current.groups.filter((item) => item.id !== id);
+            const at = rest.findIndex((item) => item.id === beforeId);
+            rest.splice(at < 0 ? rest.length : at, 0, group);
+            return { ...current, groups: rest };
+          }),
+        ),
+      onNewChatIn: (projectId) => {
+        setCurrentId(null);
+        void toast(`Новый чат в проекте ${projects.find((p) => p.id === projectId)?.name ?? ''}`, {
+          tone: 'info',
+        });
+      },
       onCopyLink: () =>
         answer(failOnce, 'copy').then(() => void toast('Ссылка скопирована', { tone: 'success' })),
       onTerminal: () => toast('Терминал агента откроется в панели', { tone: 'info' }),
       onNewProject: () => setNewProject(true),
     }),
-    [failOnce, patch],
+    [failOnce, patch, projects],
   );
 
   const listChats = listOf(chats);
@@ -267,6 +352,7 @@ const Gallery = () => {
       brand="harnessly"
       chats={listChats}
       projects={LIST === 'empty' ? [] : projects}
+      favorites={favorites}
       loadError={LIST === 'error' ? 'Чаты не загрузились: машина не отвечает' : null}
       onRetryLoad={() => void toast('Пробуем ещё раз', { tone: 'info' })}
       currentId={currentId}

@@ -36,6 +36,10 @@ type Runtime struct {
 	// projects are the machine's folders made projects.
 	projects []wire.Project
 
+	// favMu keeps the favorites' layout and its event in one order; favs is the layout as last saved.
+	favMu sync.Mutex
+	favs  wire.Favorites
+
 	opsMu    sync.Mutex
 	ops      map[string]opRecord
 	inflight map[string]chan struct{}
@@ -142,6 +146,9 @@ func (r *Runtime) Start(ctx context.Context) error {
 		ps, err := s.loadProjects()
 		errs = append(errs, err)
 		r.projects = ps
+		fs, err := s.loadFavorites()
+		errs = append(errs, err)
+		r.favs = fs
 	}
 	if !r.inline {
 		if s := r.d.Store; s != nil {
@@ -592,7 +599,14 @@ func (r *Runtime) Conversations(ctx context.Context) (wire.ConvsSnapshot, error)
 	r.mu.Lock()
 	projects := append([]wire.Project{}, r.projects...)
 	r.mu.Unlock()
-	return wire.ConvsSnapshot{Conversations: out, Projects: projects, DefaultCwd: r.d.DefaultCwd}, nil
+	snap := wire.ConvsSnapshot{Conversations: out, Projects: projects, DefaultCwd: r.d.DefaultCwd}
+	r.favMu.Lock()
+	if len(r.favs.Groups) > 0 || len(r.favs.Loose) > 0 {
+		favs := r.favs.Clone()
+		snap.Favorites = &favs
+	}
+	r.favMu.Unlock()
+	return snap, nil
 }
 
 // result is what an actor answers a read with, handed over a channel: a read that gave up on a busy actor must not
@@ -796,6 +810,12 @@ func (r *Runtime) route(device string, cmd wire.Command, finish func(wire.CmdRes
 		return nil
 	case wire.ProjectCreateCmd:
 		finish(r.createProject(m))
+		return nil
+	case wire.FavGroupCreateCmd, wire.FavGroupRenameCmd, wire.FavGroupDeleteCmd, wire.FavGroupMoveCmd:
+		finish(r.favGroup(cmd))
+		return nil
+	case wire.FavPlaceCmd:
+		finish(r.favPlace(m))
 		return nil
 	case wire.ConversationResumeCmd:
 		if m.ID == "" {

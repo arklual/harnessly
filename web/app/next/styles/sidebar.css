@@ -1498,3 +1498,176 @@ button.hx-nav__add {
   min-width: 236px;
   max-width: min(340px, var(--available-width));
 }
+
+/* ── Favorites, groups and the new chat of a project (TCK-3156) ── */
+
+/* A project's head is a row: the button that folds it, then «+» for a new chat in it. */
+.hx-project__open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  align-self: stretch;
+  gap: 7px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.hx-project__open:focus-visible {
+  outline: 2px solid var(--hx-focus);
+  outline-offset: 2px;
+  border-radius: var(--hx-radius-sm);
+}
+.hx-project__open .hx-nav__chev {
+  margin-left: 0;
+}
+button.hx-project__add {
+  flex: none;
+}
+.hx-project:hover .hx-project__add,
+.hx-project:focus-within .hx-project__add {
+  opacity: 1;
+}
+@media (hover: none) {
+  .hx-project__add {
+    opacity: 1;
+  }
+}
+.hx-app[data-side='closed'] .hx-project__add,
+.hx-app[data-side='closed'] .hx-favgroup .hx-item__end {
+  display: none;
+}
+
+/* The group's head is a project's: the folder, the name, «…» at the end that shows on hover. */
+.hx-favgroup .hx-item__end {
+  margin: -4px -4px -4px 0;
+}
+.hx-favgroup[data-busy='true'] {
+  opacity: 0.6;
+}
+.hx-favs__hint {
+  margin-top: var(--hx-space-1);
+}
+.hx-favs > .hx-nav__group {
+  display: block;
+}
+
+/* Carrying a chat or a group: rows give way, the ghost follows the pointer, the place it would land in lights up. */
+[data-drag] {
+  touch-action: pan-y;
+  -webkit-touch-callout: none;
+}
+.hx-sidebar__list[data-dragging] {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grabbing;
+}
+.hx-sidebar__list[data-dragging] :is(.hx-item, .hx-item__open, .hx-project__open, .hx-group__label) {
+  cursor: grabbing;
+}
+.hx-sidebar__list[data-dragging] .hx-item:hover:not([data-dragging]) {
+  background: none;
+}
+.hx-sidebar__list[data-dragging] .hx-item__more {
+  opacity: 0;
+}
+[data-dragging='true'] {
+  opacity: 0.35;
+}
+
+/* A container takes the drop: the whole project or group, the favorites, the recent chats. */
+.hx-nav__group,
+.hx-favs,
+.hx-recent {
+  position: relative;
+  border-radius: var(--hx-radius-sm);
+  transition:
+    background var(--hx-dur-sm) var(--hx-ease-out),
+    box-shadow var(--hx-dur-sm) var(--hx-ease-out);
+}
+.hx-nav__group[data-drop-over],
+.hx-favs[data-drop-over],
+.hx-recent[data-drop-over] {
+  background: var(--hx-accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--hx-accent);
+}
+/* A drop between rows: a line where it would land (before or after the row, the group). */
+.hx-item[data-drop-over],
+.hx-nav__group[data-drop-edge] {
+  position: relative;
+}
+.hx-item[data-drop-over][data-drop-edge],
+.hx-nav__group[data-drop-over][data-drop-edge] {
+  background: none;
+  box-shadow: none;
+}
+.hx-item[data-drop-edge]::before,
+.hx-nav__group[data-drop-edge]::before {
+  content: '';
+  position: absolute;
+  left: var(--hx-space-2);
+  right: var(--hx-space-2);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--hx-accent);
+  box-shadow: 0 0 0 3px var(--hx-accent-soft);
+  pointer-events: none;
+  animation: hx-drop-line var(--hx-dur-sm) var(--hx-ease-out) both;
+}
+.hx-item[data-drop-edge='before']::before,
+.hx-nav__group[data-drop-edge='before']::before {
+  top: -1px;
+}
+.hx-item[data-drop-edge='after']::before,
+.hx-nav__group[data-drop-edge='after']::before {
+  bottom: -1px;
+}
+@keyframes hx-drop-line {
+  from {
+    opacity: 0;
+    transform: scaleX(0.4);
+  }
+}
+
+.hx-dragghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  gap: var(--hx-space-2);
+  max-width: 220px;
+  height: 32px;
+  padding: 0 var(--hx-space-3);
+  border: 1px solid var(--hx-border-strong);
+  border-radius: var(--hx-radius-sm);
+  background: var(--hx-bg-raised);
+  color: var(--hx-fg-1);
+  box-shadow: var(--hx-shadow-overlay);
+  font-size: var(--hx-text-sm);
+  pointer-events: none;
+  transform: translate(calc(var(--gx, 0px) + 14px), calc(var(--gy, 0px) + 10px));
+  animation: hx-ghost-in var(--hx-dur-sm) var(--hx-ease-out) both;
+}
+.hx-dragghost[data-state='closing'] {
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+  animation: none;
+}
+.hx-dragghost__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@keyframes hx-ghost-in {
+  from {
+    opacity: 0;
+    scale: 0.92;
+  }
+}
