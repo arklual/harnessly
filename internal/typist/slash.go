@@ -54,7 +54,7 @@ func SetEffort(p Pane, c Clock, effort wire.Effort) error {
 func slash(p Pane, c Clock, line string, applied func(plain string) int) error {
 	err := slashOnce(p, c, line, applied)
 	if err != nil && err != ErrNotAtPrompt && err != ErrInputOccupied {
-		ClearOwn(p, c, wire.ProviderClaude, line)
+		ClearOwn(p, c, wire.ProviderClaude, line, false)
 	}
 	return err
 }
@@ -66,7 +66,7 @@ func slashOnce(p Pane, c Clock, line string, applied func(plain string) int) err
 		return ErrNotAtPrompt
 	case before.Input != "" && HarnessLeftover(before, wire.ProviderClaude):
 		// An earlier command of ours left in the box: it goes first.
-		if !ClearOwn(p, c, wire.ProviderClaude, before.Box) {
+		if !ClearOwn(p, c, wire.ProviderClaude, before.Box, false) {
 			return ErrInputOccupied
 		}
 		before = Look(p, wire.ProviderClaude)

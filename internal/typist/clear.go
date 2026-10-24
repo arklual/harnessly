@@ -30,26 +30,72 @@ func HarnessLeftover(s Screen, provider wire.Provider) bool {
 
 func isSpaceRune(r rune) bool { return blank(string(r)) }
 
-// ClearOwn empties Claude's box of text — what it holds must be a piece of text, else nothing is pressed — row by row
-// with ctrl+u, looking after every key: it stops as soon as the box holds anything that is not a piece of text (the
-// person started typing). True when the box ended empty.
-func ClearOwn(p Pane, c Clock, provider wire.Provider, text string) bool {
+// ClearOwn empties Claude's box of text — what it holds must be a piece of text (with pictures: picture references of
+// ours too), else nothing is pressed — row by row with ctrl+u, a reference ctrl+u leaves by Backspace, looking after
+// every key: it stops as soon as the box holds anything that is not ours (the person started typing). Never while
+// Claude still reads a paste of pictures: their references would land after the keys. True when the box ended empty.
+func ClearOwn(p Pane, c Clock, provider wire.Provider, text string, pictures bool) bool {
 	if provider == wire.ProviderCodex {
 		return false
 	}
+	last := ""
 	for keys := 0; ; keys++ {
 		view := Look(p, provider)
 		switch {
 		case !view.Readable || !view.InputLine:
 			return false
+		case Pasting(view.Plain):
+			if keys >= clearMaxKeys+pastingLooks {
+				return false
+			}
+			c.Sleep(imagePoll)
+			continue
 		case blank(view.Input):
 			return true
-		case keys >= clearMaxKeys || !screen.ClaudeBoxPieceOf(unwrapRefs(view.Box), text):
+		case keys >= clearMaxKeys || !ours(view, text, pictures):
 			return false
 		}
-		if p.Keys("C-u") != nil {
+		key := "C-u"
+		if view.Box == last {
+			key = "BSpace" // ctrl+u took nothing: a reference at the row's start
+		}
+		last = view.Box
+		if p.Keys(key) != nil {
 			return false
 		}
 		c.Sleep(clearStep)
 	}
+}
+
+// ours: the box holds a piece of text, or (pictures) only picture references, or both.
+func ours(s Screen, text string, pictures bool) bool {
+	if pictures && s.OnlyPictures {
+		return true
+	}
+	box := unwrapRefs(s.Box)
+	if !pictures && CountImageRefs(box) > 0 {
+		return false
+	}
+	return screen.ClaudeBoxPieceOf(box, text)
+}
+
+// pastingRE: Claude's footer while it reads a paste (pictures turned into references), the box not final yet.
+var pastingRE = regexp.MustCompile(`^` + sp + `*Pasting…` + sp + `*$`)
+
+// pastingLooks bounds the looks a clear waits for a paste to end.
+const pastingLooks = 400
+
+// Pasting: the footer under the box says Claude is still reading a paste.
+func Pasting(plain string) bool {
+	seen := 0
+	lines := strings.Split(plain, "\n")
+	for i := len(lines) - 1; i >= 0 && seen < 4; i-- {
+		if blank(lines[i]) {
+			continue
+		}
+		if seen++; pastingRE.MatchString(lines[i]) {
+			return true
+		}
+	}
+	return false
 }

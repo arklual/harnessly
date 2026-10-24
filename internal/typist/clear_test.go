@@ -17,7 +17,7 @@ func TestClearOwnGoesRowByRow(t *testing.T) {
 			p.set(withInput(t, strings.Join(rows, "\n")))
 		}
 	}
-	if !ClearOwn(p, newClock(), claude, msg) || len(p.sent()) != 3 {
+	if !ClearOwn(p, newClock(), claude, msg, false) || len(p.sent()) != 3 {
 		t.Fatalf("%v", p.sent())
 	}
 }
@@ -27,11 +27,11 @@ func TestClearOwnStopsAtThePersonsText(t *testing.T) {
 	msg := strings.Repeat("word ", 30) + "end"
 	p := newPane(withInput(t, msg[:60]+"\n"+msg[60:]))
 	p.onSend = func(string) { p.set(withInput(t, msg[:60]+" и моё")) }
-	if ClearOwn(p, newClock(), claude, msg) || len(p.sent()) != 1 {
+	if ClearOwn(p, newClock(), claude, msg, false) || len(p.sent()) != 1 {
 		t.Fatalf("%v", p.sent())
 	}
 	p = newPane(withInput(t, "a draft of the person"))
-	if ClearOwn(p, newClock(), claude, msg) || len(p.sent()) != 0 {
+	if ClearOwn(p, newClock(), claude, msg, false) || len(p.sent()) != 0 {
 		t.Fatalf("%v", p.sent())
 	}
 }

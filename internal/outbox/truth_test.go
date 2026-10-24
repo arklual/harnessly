@@ -168,3 +168,21 @@ func TestARetryDoesNotTakeSomeoneElsesEntry(t *testing.T) {
 }
 
 func must(ch Change, _ wire.RefuseCode) Change { return ch }
+
+// Two messages in Claude's own queue: the entry that comes is the one with its text, whatever the order they went in.
+func TestASteeredEntryIsMatchedByItsText(t *testing.T) {
+	r := newRig(t, tui(t, "claude-busy-spinner.ansi.txt"), wire.StateWorking)
+	r.leaves()
+	r.send("m1", "first, now", wire.ModeSteer)
+	r.send("m2", "second, now", wire.ModeSteer)
+	r.pump()
+	r.pump()
+	if r.state("m1").K != wire.MsgInInput || r.state("m2").K != wire.MsgInInput {
+		t.Fatalf("%+v %+v", r.state("m1"), r.state("m2"))
+	}
+	id, ch := r.box.UserEntryText("c:bb#0", "second, now", 10, turn("c:aa#0"), r.clock.Now())
+	r.record(ch)
+	if id != "m2" || r.state("m2").K != wire.MsgInTurn || r.state("m1").K != wire.MsgInInput {
+		t.Fatalf("%s %s / %s", id, r.trail("m1"), r.trail("m2"))
+	}
+}

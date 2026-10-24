@@ -90,6 +90,10 @@ func (p Plan) Own() bool { return p.Landed > 0 || p.OwnText }
 // Decide reads a look for a message, as Type does before any key: the outbox asks it first so a try the screen would
 // refuse is not started at all.
 func Decide(m Message, s Screen, provider wire.Provider) Plan {
+	// Claude still reads a paste of pictures: the box is not final, its references land later — nothing goes in now.
+	if provider != wire.ProviderCodex && s.Readable && Pasting(s.Plain) {
+		return Plan{Decision: DecideWait}
+	}
 	// The agent asks a question and the person wrote instead of picking: «Chat about this» closes the dialog and the
 	// message goes in as the reply.
 	if s.Menu == MenuQuestion && !blank(m.Text) && provider != wire.ProviderCodex && !m.EnterOnly {
@@ -143,7 +147,7 @@ func Type(m Message, provider wire.Provider, p Pane, c Clock) Result {
 	}
 	if plan.Clear != "" && plan.Decision == DecideSend {
 		// A command of ours that did not go through sits in the box: it goes, then the box is looked at again.
-		if !ClearOwn(p, c, provider, plan.Clear) {
+		if !ClearOwn(p, c, provider, plan.Clear, false) {
 			res.Outcome = BlockedText
 			return res
 		}
@@ -177,8 +181,8 @@ func Type(m Message, provider wire.Provider, p Pane, c Clock) Result {
 func typeRest(m Message, provider wire.Provider, p Pane, c Clock, landed int, ownText bool, typed *bool) (Outcome, error) {
 	if len(m.Images) > landed && !ownText {
 		*typed = true
-		if err := pasteImages(m.Images[landed:], provider != wire.ProviderCodex, p, c); err != nil {
-			if errors.Is(err, errPicture) {
+		if err := pasteImages(m.Images[landed:], provider != wire.ProviderCodex, landed, p, c, provider); err != nil {
+			if errors.Is(err, errPicture) && provider == wire.ProviderCodex {
 				// The paths stay in the box as text otherwise, and the next message finds the box taken by someone
 				// else's text: the box held nothing of anyone's before (else it was blocked), so it is wiped whole.
 				_ = p.Keys("C-u")
@@ -200,7 +204,7 @@ func typeRest(m Message, provider wire.Provider, p Pane, c Clock, landed int, ow
 		if err := p.TypeLine(text); err != nil {
 			return Failed, err
 		}
-		return confirmLeftBox(text, provider, p, c, true)
+		return confirmLeftBox(text, false, provider, p, c, true)
 	case !blank(text):
 		if len(m.Images) > 0 {
 			text = " " + text
@@ -215,7 +219,7 @@ func typeRest(m Message, provider wire.Provider, p Pane, c Clock, landed int, ow
 	if err := p.Keys("Enter"); err != nil {
 		return Failed, err
 	}
-	return confirmLeftBox(m.Text, provider, p, c, true)
+	return confirmLeftBox(m.Text, len(m.Images) > 0, provider, p, c, true)
 }
 
 // confirmLeftBox: a message counts as sent only once it has left the input box. The box is read every 150 ms for up
@@ -223,7 +227,7 @@ func typeRest(m Message, provider wire.Provider, p Pane, c Clock, landed int, ow
 // Still there after that: stuck — the next try finds the text as its own and presses only its Enter. A screen that
 // cannot be read is not held against the send: whether the agent took it is for the hook and the transcript to say.
 // A stuck text is cleared out of the box, row by row (ClearOwn), and the retry types it whole.
-func confirmLeftBox(text string, provider wire.Provider, p Pane, c Clock, entered bool) (Outcome, error) {
+func confirmLeftBox(text string, pictures bool, provider wire.Provider, p Pane, c Clock, entered bool) (Outcome, error) {
 	if blank(text) {
 		return Sent, nil
 	}
@@ -255,7 +259,7 @@ func confirmLeftBox(text string, provider wire.Provider, p Pane, c Clock, entere
 	}
 	// Three Enters and still there: the message fails (the person retries it), and the box is not left dirty — a text
 	// left behind would go with the next message, or reach the agent late, on someone else's Enter, as a copy.
-	ClearOwn(p, c, provider, text)
+	ClearOwn(p, c, provider, text, pictures)
 	return Stuck, nil
 }
 

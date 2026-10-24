@@ -319,7 +319,8 @@ func (b *Box) UserEntryText(entryID, text string, offset int64, turn *string, no
 	for _, r := range b.sorted() {
 		st := r.Message.State
 		ours := r.Message.ClientID == b.flight && (st.K == wire.MsgInInput || st.K == wire.MsgTyping) ||
-			st.K == wire.MsgInInput && r.Steered || // Claude reads its queue in order: the oldest steered message first
+			// Claude reads its queue in order: the oldest steered message first — the one with this text, when it is known.
+			st.K == wire.MsgInInput && r.Steered && (text == "" || screen.SameMessage(text, r.Message.Text)) ||
 			st.K == wire.MsgAccepted && st.EntryID == nil
 		if !ours || offset < r.TypedOffset {
 			continue

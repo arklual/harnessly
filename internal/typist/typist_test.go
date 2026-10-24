@@ -240,17 +240,28 @@ func TestMorePicturesThanTheMessageHasAreSomeoneElses(t *testing.T) {
 	}
 }
 
+// Claude kept the path as text (no reference came): the try fails and takes its path text out of the box, so no later
+// Enter sends a message of paths.
 func TestAPictureThatDoesNotShowUpFails(t *testing.T) {
-	p := newPane(tui(t, "claude-idle-placeholder.ansi.txt"))
+	idle := tui(t, "claude-idle-placeholder.ansi.txt")
+	p := newPane(idle)
+	p.onSend = func(call string) {
+		switch call {
+		case "paste:/u/1.png":
+			p.set(withInput(t, "/u/1.png"))
+		case "keys:C-u":
+			p.set(idle)
+		}
+	}
 	clock := newClock()
 	res := Type(Message{Text: "look", Images: []string{"/u/1.png"}}, claude, p, clock)
 	if res.Outcome != Failed || !res.Typed || res.Err != errPicture {
 		t.Fatalf("%+v", res)
 	}
-	if clock.slept > imageConfirmBase {
+	if clock.slept > imageConfirmBase+clearStep {
 		t.Fatalf("waited %v", clock.slept)
 	}
-	if sent := p.sent(); len(sent) == 0 || sent[len(sent)-1] != "keys:C-u" {
+	if sent := p.sent(); !reflect.DeepEqual(sent, []string{"paste:/u/1.png", "keys:C-u"}) {
 		t.Fatalf("the pasted paths stay in the box: %q", sent)
 	}
 }
