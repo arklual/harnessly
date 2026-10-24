@@ -148,6 +148,7 @@ func ms(t time.Time) wire.Ms { return t.UnixMilli() }
 func newConv(d *Deps, rec wire.Conversation) *conv {
 	c := &conv{d: d, rec: rec, gates: map[string]*gate{}}
 	c.box = outbox.New(rec.ID, d.Limits, d.Log)
+	c.box.Transcript = func(offset int64, at wire.Ms, text string) (string, bool) { return c.fd.FindUserText(offset, at, text) }
 	c.openFeed()
 	return c
 }
@@ -445,7 +446,11 @@ func (c *conv) feedUpdateOf(u feed.Update, live, past bool, now time.Time) {
 			// A transcript read whole does not know where its entries began; the message in flight takes the first.
 			offset = math.MaxInt64
 		}
-		client, ch := c.box.UserEntry(s.EntryID, offset, turn, now)
+		text := ""
+		if e, ok := c.fd.Entry(s.EntryID); ok {
+			text = e.Text
+		}
+		client, ch := c.box.UserEntryText(s.EntryID, text, offset, turn, now)
 		if client != "" {
 			c.fd.SetClientID(s.EntryID, client)
 		}

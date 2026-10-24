@@ -80,6 +80,8 @@ type Plan struct {
 	Nothing bool
 	// ChatAbout: the question dialog is to be closed by «Chat about this» before the text goes in as the answer.
 	ChatAbout bool
+	// Clear: the box holds a setting command of the harness that did not go through; it is cleared first.
+	Clear string
 }
 
 // Own: the box holds some of the message already.
@@ -100,14 +102,18 @@ func Decide(m Message, s Screen, provider wire.Provider) Plan {
 	// A message an earlier try typed whose Enter was lost sits in the box (behind its pictures when it has them): it
 	// is ours too, and only its Enter is pressed again — it is never typed twice.
 	ownText := s.Readable && s.Input != "" && StillInBox(s, provider, m.Text)
+	leftover := !ownPictures && !ownText && !m.EnterOnly && HarnessLeftover(s, provider)
 	view := s
-	if ownPictures || ownText {
+	if ownPictures || ownText || leftover {
 		view.Input = ""
 	}
 	if m.Steer {
 		view.Busy = false
 	}
 	p := Plan{Decision: Deliverable(view), OwnText: ownText}
+	if leftover {
+		p.Clear = s.Box
+	}
 	if ownPictures && !ownText {
 		p.Landed = s.Pictures
 	}
@@ -134,6 +140,14 @@ func Type(m Message, provider wire.Provider, p Pane, c Clock) Result {
 			res.Outcome = BlockedMenu
 			return res
 		}
+	}
+	if plan.Clear != "" && plan.Decision == DecideSend {
+		// A command of ours that did not go through sits in the box: it goes, then the box is looked at again.
+		if !ClearOwn(p, c, provider, plan.Clear) {
+			res.Outcome = BlockedText
+			return res
+		}
+		plan = Decide(m, Look(p, provider), provider)
 	}
 	res.Own = plan.Own()
 	switch plan.Decision {
@@ -208,6 +222,7 @@ func typeRest(m Message, provider wire.Provider, p Pane, c Clock, landed int, ow
 // to 4 s; while the message is still there, Enter is pressed again 700 ms after the last one, three Enters in all.
 // Still there after that: stuck — the next try finds the text as its own and presses only its Enter. A screen that
 // cannot be read is not held against the send: whether the agent took it is for the hook and the transcript to say.
+// A stuck text is cleared out of the box, row by row (ClearOwn), and the retry types it whole.
 func confirmLeftBox(text string, provider wire.Provider, p Pane, c Clock, entered bool) (Outcome, error) {
 	if blank(text) {
 		return Sent, nil
@@ -238,6 +253,9 @@ func confirmLeftBox(text string, provider wire.Provider, p Pane, c Clock, entere
 	if !read {
 		return Sent, nil
 	}
+	// Three Enters and still there: the message fails (the person retries it), and the box is not left dirty — a text
+	// left behind would go with the next message, or reach the agent late, on someone else's Enter, as a copy.
+	ClearOwn(p, c, provider, text)
 	return Stuck, nil
 }
 

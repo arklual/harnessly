@@ -4,6 +4,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/screen"
 	"github.com/ly-solutions/harnessly/internal/typist"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
@@ -100,6 +101,17 @@ func (b *Box) Pump(a Agent, size int64, now time.Time) (*Job, Change) {
 	case head.NextTry > ms(now):
 		b.positions(&ch, head.Reason, now) // looked at again later, on the reason of the last look
 		return nil, ch
+	}
+	if head.TypedAt > 0 && b.Transcript != nil {
+		// Typed before and back in the line (a try that seemed lost, a retry): the agent may have it after all — an Enter
+		// that came late, a key pressed in the terminal. Its entry in the transcript says so, and it is never typed twice.
+		if id, ok := b.Transcript(head.TypedOffset, head.TypedAt, head.Message.Text); ok {
+			b.dropItem(head.Message.ClientID)
+			b.accept(&ch, head, &id, now)
+			ch.add(wire.QueueChangedEv{Queue: b.Queue()})
+			b.positions(&ch, p.reason, now)
+			return nil, ch
+		}
 	}
 	msg := typist.Message{Text: head.Message.Text, Images: head.Images, Steer: p.steer, HandOver: p.steer && a.HandOver}
 	if a.Screen != nil {
@@ -292,10 +304,17 @@ func (b *Box) PromptSubmitted(turn *string, now time.Time) Change {
 	return ch
 }
 
-// UserEntry is a user entry read off the transcript at offset: the first one at or after the typed offset of the
-// message on its way is that message's — it is accepted with the entry's id, and its client id is the answer, for
-// the entry to carry. A message the hook accepted first gets its entry now.
+// UserEntry is UserEntryText for an entry whose text is not known: only the message on its way can take it.
 func (b *Box) UserEntry(entryID string, offset int64, turn *string, now time.Time) (string, Change) {
+	return b.UserEntryText(entryID, "", offset, turn, now)
+}
+
+// UserEntryText is a user entry read off the transcript at offset: the first one at or after the typed offset of the
+// message on its way is that message's — it is accepted with the entry's id, and its client id is the answer, for
+// the entry to carry. A message the hook accepted first gets its entry now. An entry no message on its way takes is
+// looked at by its text: a message typed before that went back to the line or failed (its Enter seemed lost, and came
+// later — Claude took the text after all) is accepted, not left to be typed a second time.
+func (b *Box) UserEntryText(entryID, text string, offset int64, turn *string, now time.Time) (string, Change) {
 	var ch Change
 	for _, r := range b.sorted() {
 		st := r.Message.State
@@ -311,6 +330,30 @@ func (b *Box) UserEntry(entryID string, offset int64, turn *string, now time.Tim
 		}
 		b.accept(&ch, r, &entryID, now)
 		b.join(&ch, r, turn, now)
+		return r.Message.ClientID, ch
+	}
+	if text == "" {
+		return "", ch
+	}
+	for _, r := range b.sorted() {
+		st := r.Message.State
+		if st.K != wire.MsgQueued && st.K != wire.MsgFailed || r.TypedAt == 0 || offset < r.TypedOffset ||
+			!screen.SameMessage(text, r.Message.Text) {
+			continue
+		}
+		if b.log != nil {
+			b.log.Info("message found in the transcript after all", "conversationId", b.conv, "clientId", r.Message.ClientID,
+				"state", string(st.K))
+		}
+		queued := slices.Contains(b.items, r.Message.ClientID)
+		reason := r.Reason
+		b.dropItem(r.Message.ClientID)
+		b.accept(&ch, r, &entryID, now)
+		b.join(&ch, r, turn, now)
+		if queued {
+			ch.add(wire.QueueChangedEv{Queue: b.Queue()})
+			b.positions(&ch, reason, now) // the ones behind it move up, the head waits on what it waited on
+		}
 		return r.Message.ClientID, ch
 	}
 	return "", ch
@@ -416,11 +459,9 @@ func (b *Box) Restarted(find Find, inBox func(text string) bool, now time.Time) 
 		if st.K != wire.MsgTyping && st.K != wire.MsgInInput {
 			continue
 		}
-		if find != nil {
-			if id, ok := find(r.TypedOffset, r.TypedAt); ok {
-				b.accept(&ch, r, &id, now)
-				continue
-			}
+		if id, ok := b.found(r, find); ok {
+			b.accept(&ch, r, &id, now)
+			continue
 		}
 		if r.Steered && st.K == wire.MsgInInput {
 			// Typed into the running turn and not read yet: it may well sit in Claude's queue still, and typing it
