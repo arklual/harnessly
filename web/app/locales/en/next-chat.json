@@ -254,7 +254,7 @@
   "next.prompts.saved": "Quick prompt /{name} saved",
   "next.composer.sendNow": "Now",
   "next.composer.sendNowTip": "Straight into the turn — the agent reads it after its current step",
-  "next.message.handed": "The agent reads it after the current step",
+  "next.message.handed": "In the agent's queue — read after the current step",
   "next.message.steerRead": "Read by the agent mid-turn",
   "next.modelSwitch.label": "Model",
   "next.modelSwitch.fromTo": "{from} → {to}",

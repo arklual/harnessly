@@ -288,13 +288,17 @@ func errText(err error) string {
 
 // PromptSubmitted is the agent's prompt-submit hook: the message in input is accepted (its entry not read yet). turn
 // is the running turn, if any: a steered message joins it. A steered message is not: the hook fires when the Enter
-// reaches Claude's queue, and the agent reads the message only at its next step.
-func (b *Box) PromptSubmitted(turn *string, now time.Time) Change {
+// reaches Claude's queue, and the agent reads the message only at its next step. working says the agent was already
+// in a turn when the hook came: a normal message typed just as the agent began a turn of its own (a background task's
+// notice, a timer) is in Claude's queue the same way, not read, and is told so — see handOver.
+func (b *Box) PromptSubmitted(turn *string, working bool, now time.Time) Change {
 	var ch Change
 	r := b.recs[b.flight]
 	switch {
 	case r == nil:
 	case r.Steered:
+	case working && (b.typing || r.Message.State.K == wire.MsgInInput):
+		b.handOver(&ch, r, now)
 	case b.typing:
 		r.Submitted = true
 	case r.Message.State.K == wire.MsgInInput:
@@ -302,6 +306,24 @@ func (b *Box) PromptSubmitted(turn *string, now time.Time) Change {
 		b.join(&ch, r, turn, now)
 	}
 	return ch
+}
+
+// handOver makes a normal message what a steered one is: typed into a turn that was already running, it sits in
+// Claude's own queue and is read at the agent's next step, so it is not accepted by the hook but waits in-input for
+// its entry (the queued_command attachment of the transcript, or the turn that Claude starts for it), past the term
+// of an ordinary confirmation, and does not hold the line. The pages are told by the whole message, for its mode
+// changed; an old page knows a steer already.
+func (b *Box) handOver(ch *Change, r *Record, now time.Time) {
+	r.Steered, r.Rechecks = true, maxRechecks
+	r.Message.Mode = wire.ModeSteer
+	if r.Message.State.K == wire.MsgInInput { // still typing: the outcome of the try sets the state
+		r.Message.State = wire.MessageState{K: wire.MsgInInput, Wait: wait(r.TypedAt, SteerDeadline)}
+		if b.flight == r.Message.ClientID {
+			b.flight = ""
+		}
+	}
+	r.Message.Rev++
+	ch.add(wire.MessageUpsertEv{Message: r.Message})
 }
 
 // UserEntry is UserEntryText for an entry whose text is not known: only the message on its way can take it.
