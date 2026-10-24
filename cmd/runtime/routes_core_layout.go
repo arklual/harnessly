@@ -157,6 +157,8 @@ func (c *core) layoutRoutes(f *gate.Gate, d deps) []gate.Route {
 	if c.agents == nil {
 		deps.Agents = nil
 	}
+	// "open design <id|path|title>" names a design of this machine's library.
+	deps.Targets.DesignRef = designAPI(d).L.RefOf
 	main, shadow := layoutapi.Routes(deps)
 	routes := []gate.Route{{Slice: "core", Match: main.Match, Handler: main.Handler}}
 	return append(routes, f.AsBodyRoutes(gate.BodyRoute{Slice: "core", Match: shadow.Match, Serve: shadow.Handler.ServeHTTP})...)

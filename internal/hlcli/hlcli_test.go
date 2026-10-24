@@ -335,3 +335,25 @@ func TestHelp(t *testing.T) {
 		t.Errorf("no args prints the help")
 	}
 }
+
+func TestOpenDesign(t *testing.T) {
+	f := newFake(t)
+	cases := []struct {
+		args   []string
+		target string
+	}{
+		{[]string{"design", "landing"}, "landing"},
+		{[]string{"design", "./designs/landing/project/Main.dc.html"}, "/home/a/work/designs/landing/project/Main.dc.html"},
+		{[]string{"design", "Лендинг", "весна"}, "Лендинг весна"},
+	}
+	for _, c := range cases {
+		r := f.run(t, "hs-me", append([]string{"open"}, c.args...)...)
+		if r.code != 0 {
+			t.Fatalf("%v: exit %d: %s", c.args, r.code, r.errs)
+		}
+		cmd := f.last().Body["command"].(map[string]any)
+		if cmd["tab"] != "design" || cmd["target"] != c.target {
+			t.Errorf("%v: sent %+v", c.args, cmd)
+		}
+	}
+}

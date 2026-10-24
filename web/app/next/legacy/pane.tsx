@@ -1,12 +1,12 @@
 // The bridge to the Legacy interface: the only place of app/next that imports it (eslint.config.js). The pane's tools
 // Legacy already has (artifacts, diff, merge requests, subagents, spend, agents' correspondence, gallery, the overview
 // with its islands) are drawn here with Legacy's contents (`usePaneContents`), over the Legacy tab the conversation
-// runs in; what the agent asks its pane to show (`ticksly open`, auto-open) arrives through Legacy's pane intents. When
-// Legacy goes, these tools are written for the new interface and this folder goes with it.
+// runs in. What the agent asks its pane to show (`ticksly open`, the runtime's own auto-open) is the new pane's
+// (bindings/pane-intents.ts): it opens these tools through `show`. When Legacy goes, these tools are written for the new
+// interface and this folder goes with it.
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import useTimeline from '@/hooks/use-timeline';
 import useTimelineSnapshotStore from '@/hooks/use-timeline-snapshot-store';
-import usePaneIntents from '@/hooks/use-pane-intents';
 import { PaneSurfaceShownContext } from '@/hooks/use-pane-surface-shown';
 import { usePaneContents } from '@/components/agents/pane/use-pane-contents';
 import { PANE_KINDS } from '@/components/agents/pane/pane-registry';
@@ -15,12 +15,12 @@ import { updatePane } from '@/lib/hl-pane-store';
 import {
   activateTab,
   closeTab,
+  openTab,
   OVERVIEW_TAB_ID,
   paneTabId,
   type IPaneTab,
   type TPaneTabKind,
 } from '@/lib/hl-pane-tabs';
-import { PANE_INTENTS_EVENT } from '@/lib/hl-pane-intents';
 import type { ITab } from '@/types/terminal';
 import { loadLegacyTab } from '@/next/commands/pages';
 import ArtifactsView from '@/next/features/artifacts/artifacts-view';
@@ -69,12 +69,6 @@ const ICONS: Record<TPaneTabKind, string> = {
   vault: 'key-round',
 };
 
-/**
- * Legacy hears of a new intent on its status socket, which the new interface does not keep: while the conversation is
- * on screen, its intents are asked this often.
- */
-const INTENTS_POLL_MS = 1500;
-
 /** A Legacy tab in the new pane's strip is told apart from the pane's own by this prefix. */
 const PREFIX = 'L:';
 const idOf = (tab: IPaneTab) => `${PREFIX}${tab.id}`;
@@ -102,16 +96,24 @@ export interface ILegacyTool {
 /** What Legacy's pane got for one of the new pane's own tools. */
 export type TLegacyHandoff = { kind: 'browser'; target: string | null } | { kind: 'plan' } | { kind: 'side' };
 
+/** The kinds of Legacy's tabs the new pane opens by request (a link of the feed, the agent's open command). */
+export type TLegacyShown =
+  'task' | 'gitlab' | 'artifacts' | 'changes' | 'economics' | 'peers' | 'gallery' | 'disk' | 'files';
+
 export interface ILegacyPane {
   /** The conversation has a Legacy tab: the tools below work. */
   on: boolean;
+  /** The Legacy tab's id: the conversation's pane intents are kept under it on the machine. */
+  tabId: string | null;
   tabs: ILegacyTabInfo[];
   tools: ILegacyTool[];
   /** Opens a tool of `tools` and answers the id of its tab. */
   open: (toolId: string) => string;
-  /** Opens a task, a merge request or a document in its own tab, as the agent's open command does; false while the
-   *  conversation has no Legacy tab. */
-  show: (kind: 'task' | 'gitlab' | 'artifacts', target: string) => boolean;
+  /** Opens a task, a merge request, a document or a tool in its own tab, as the agent's open command does, in front or
+   *  behind the tab on screen (marked unread); the id of its tab, null while the conversation has no Legacy tab. */
+  show: (kind: TLegacyShown, target: string | null, background?: boolean) => string | null;
+  /** Reloads the tab that shows this, when there is one: a document published again. */
+  reload: (kind: TLegacyShown, target: string | null) => boolean;
   close: (id: string) => void;
   /** The person brought the tab forward: it is read. */
   pick: (id: string) => void;
@@ -181,9 +183,8 @@ const Timeline = ({ tab, provider }: { tab: ITab; provider: string }) => {
 };
 
 export interface ILegacyPaneOptions {
+  /** The pane is out: the timeline its contents read is kept. */
   open: boolean;
-  /** The agent asked for the pane: it opens. */
-  onShow: () => void;
   /** A tab came forward in Legacy's pane (the agent opened it): it comes forward in the new one. */
   onForward: (id: string) => void;
   onHandoff: (asked: TLegacyHandoff[]) => void;
@@ -198,21 +199,8 @@ export const useLegacyPane = (conv: Conversation | null, options: ILegacyPaneOpt
     provider: conv?.provider ?? 'claude',
   });
   const key = tab?.id ?? null;
-  usePaneIntents({
-    tabId: key,
-    active: !!conv,
-    paneVisible: options.open,
-    overlay: false,
-    onShow: options.onShow,
-  });
-  useEffect(() => {
-    if (!key) return;
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible')
-        window.dispatchEvent(new CustomEvent(PANE_INTENTS_EVENT, { detail: { tabId: key } }));
-    }, INTENTS_POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [key]);
+  // Reloads asked of a tab: its contents mount again.
+  const [reloads, setReloads] = useState<Record<string, number>>({});
 
   const { tabs: all, activeId } = contents.pane;
   const seen = useRef<string | null>(null);
@@ -246,6 +234,7 @@ export const useLegacyPane = (conv: Conversation | null, options: ILegacyPaneOpt
   const find = (id: string) => shown.find((x) => idOf(x) === id);
   return {
     on: tab !== null,
+    tabId: key,
     tabs: shown.map((x) => ({
       id: idOf(x),
       icon: ICONS[x.kind],
@@ -267,9 +256,15 @@ export const useLegacyPane = (conv: Conversation | null, options: ILegacyPaneOpt
       contents.open(kind);
       return `${PREFIX}${paneTabId(kind, null)}`;
     },
-    show: (kind, target) => {
-      if (!tab) return false;
-      contents.open(kind, target);
+    show: (kind, target, background = false) => {
+      if (!tab) return null;
+      contents.update((state) => openTab(state, kind, target, { background }));
+      return `${PREFIX}${paneTabId(kind, target)}`;
+    },
+    reload: (kind, target) => {
+      const id = paneTabId(kind, target);
+      if (!all.some((x) => x.id === id)) return false;
+      setReloads((r) => ({ ...r, [id]: (r[id] ?? 0) + 1 }));
       return true;
     },
     close: (id) => {
@@ -302,7 +297,11 @@ export const useLegacyPane = (conv: Conversation | null, options: ILegacyPaneOpt
         );
       return (
         x && (
-          <div className={`hx-legacy tw-rpane-panel tw-rpane-panel-${x.kind}`} data-kind={x.kind}>
+          <div
+            key={`${x.id}#${reloads[x.id] ?? 0}`}
+            className={`hx-legacy tw-rpane-panel tw-rpane-panel-${x.kind}`}
+            data-kind={x.kind}
+          >
             <PaneSurfaceShownContext.Provider value>{contents.content(x)}</PaneSurfaceShownContext.Provider>
           </div>
         )

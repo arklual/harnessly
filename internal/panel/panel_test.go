@@ -366,3 +366,40 @@ func TestClassifyOpensWhatTheAgentsOpenWould(t *testing.T) {
 		}
 	}
 }
+
+func TestDesigns(t *testing.T) {
+	refused(t, open("design", "landing"))
+	withLibrary := targets
+	withLibrary.DesignRef = func(text string) string {
+		if text == "landing" || text == "/lib/landing/project/Main.dc.html" || text == "Лендинг" {
+			return "landing"
+		}
+		return ""
+	}
+	for _, in := range []string{"landing", " /lib/landing/project/Main.dc.html ", "Лендинг"} {
+		c, err := withLibrary.Parse(open("design", in))
+		if err != "" || c != (Command{Kind: "open", Tab: "design", Target: "landing"}) {
+			t.Errorf("%q → %+v %q", in, c, err)
+		}
+	}
+	for _, in := range []string{"other", "landing\u001b[201~"} {
+		if c, err := withLibrary.Parse(open("design", in)); err == "" {
+			t.Errorf("accepted %q → %+v", in, c)
+		}
+	}
+	if c, err := withLibrary.Parse(open("design", nil)); err != "" || c != (Command{Kind: "open", Tab: "design"}) {
+		t.Errorf("the library: %+v %q", c, err)
+	}
+}
+
+func TestAutoAndReloadTravel(t *testing.T) {
+	got := string(jsvalue.Stringify(Command{Kind: "open", Tab: "artifacts", Target: "/agents/docs/a", Auto: true, Reload: true}.JSON(), ""))
+	if got != `{"kind":"open","tab":"artifacts","target":"/agents/docs/a","auto":true,"reload":true}` {
+		t.Error(got)
+	}
+	// An agent cannot set them: unknown keys are not passed on.
+	c, ok := parse(t, obj("kind", "open", "tab", "files", "target", "/w/a", "auto", true, "reload", true))
+	if !ok || c.Auto || c.Reload {
+		t.Errorf("%+v", c)
+	}
+}
