@@ -56,6 +56,9 @@ type Targets struct {
 	TaskExamples string
 	// TrackerHosts are the tracker's servers: the page of a task there opens the task tab, as its key does.
 	TrackerHosts []string
+	// DesignRef is the id of the machine's design that a text names (its id, its folder or a file in it, its title),
+	// "" for none; nil: the machine has no design library and "open design" takes no target.
+	DesignRef func(text string) string
 }
 
 func (t Targets) readerPath() string {
@@ -70,6 +73,10 @@ type Command struct {
 	Kind   string // open, show, hide, status
 	Tab    string
 	Target string // "" for none
+	// Auto: the runtime asked, seeing what the agent works on, not the agent; the person may switch these off.
+	Auto bool
+	// Reload: the thing changed, a tab that shows it reloads; nothing opens for it.
+	Reload bool
 }
 
 // JSON is the command as the sync socket carries it.
@@ -79,6 +86,12 @@ func (c Command) JSON() *jsvalue.Object {
 		o.Set("tab", c.Tab)
 		if c.Target != "" {
 			o.Set("target", c.Target)
+		}
+		if c.Auto {
+			o.Set("auto", true)
+		}
+		if c.Reload {
+			o.Set("reload", true)
 		}
 	}
 	return o
@@ -93,9 +106,10 @@ const (
 	doc
 	gitlab
 	task
+	designRef
 )
 
-var targetOf = map[string]targetKind{"browser": port, "files": path, "changes": path, "artifacts": doc, "gitlab": gitlab, "task": task}
+var targetOf = map[string]targetKind{"browser": port, "files": path, "changes": path, "artifacts": doc, "gitlab": gitlab, "task": task, "design": designRef}
 
 func clean(s string) bool { return tmux.StripControlChars(s) == s }
 
@@ -373,6 +387,12 @@ func (t Targets) hint(tab string, k targetKind) string {
 			"open gitlab: нужна ссылка на merge request или коммит GitLab (https://"+first+"/…)")
 	case task:
 		return locale.Pick("open task: a tracker task key is required ("+t.TaskExamples+")", "open task: нужен ключ задачи трекера ("+t.TaskExamples+")")
+	case designRef:
+		if t.DesignRef == nil {
+			return locale.Pick("open design: this machine has no design library", "open design: на этой машине нет библиотеки дизайнов")
+		}
+		return locale.Pick("open design: no such design; give its id, its folder or a file in it, or its exact title",
+			"open design: такого дизайна нет; нужен его id, его папка или файл в ней, или точное название")
 	}
 	return locale.Pick("open "+tab+": a path without \"..\" and control characters is required", "open "+tab+": нужен путь без «..» и управляющих символов")
 }
@@ -405,6 +425,10 @@ func (t Targets) parseOpen(tab, target any) (Command, string) {
 		c = t.gitlabTarget(text)
 	case task:
 		c = t.taskTarget(text)
+	case designRef:
+		if t.DesignRef != nil && clean(text) {
+			c = t.DesignRef(jsvalue.TrimJS(text))
+		}
 	}
 	if c == "" {
 		return Command{}, t.hint(name, k)

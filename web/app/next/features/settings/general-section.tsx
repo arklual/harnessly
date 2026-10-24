@@ -23,6 +23,8 @@ export interface IGeneralSectionProps {
   enterSends: boolean;
   /** The tabs over the window are on (this browser's, as the theme). */
   topTabs: boolean;
+  /** The pane opens by itself what the agent works on: a design, a document, a board (this browser's). */
+  paneAuto: boolean;
   /** The language of the page; it is the installation's, so the row only shows it. */
   language: 'ru' | 'en';
   account: {
@@ -38,6 +40,7 @@ export interface IGeneralSectionProps {
   onTextSize: (size: PersonSettings['textSize']) => void;
   onEnterSends: (on: boolean) => void;
   onTopTabs: (on: boolean) => void;
+  onPaneAuto: (on: boolean) => void;
   onSignOut: () => void;
 }
 
@@ -72,6 +75,7 @@ const GeneralSection = ({
   textSize,
   enterSends,
   topTabs,
+  paneAuto,
   language,
   account,
   busy,
@@ -79,6 +83,7 @@ const GeneralSection = ({
   onTextSize,
   onEnterSends,
   onTopTabs,
+  onPaneAuto,
   onSignOut,
 }: IGeneralSectionProps) => (
   <>
@@ -107,6 +112,12 @@ const GeneralSection = ({
         hint={t('next.settings.general.topTabs.hint')}
         on={topTabs}
         onChange={onTopTabs}
+      />
+      <SwitchRow
+        label={t('next.settings.general.paneAuto')}
+        hint={t('next.settings.general.paneAuto.hint')}
+        on={paneAuto}
+        onChange={onPaneAuto}
       />
       <MenuRow
         label={t('next.settings.general.language')}

@@ -13,6 +13,15 @@ import {
 } from '@/lib/hl-pane-intents';
 import { heardPaneIntents } from '@/lib/pane-intent-feed';
 import { markArrival } from '@/lib/hl-pane-arrival';
+import { readAutoOpenSetting } from '@/lib/hl-pane-auto';
+
+const browserStorage = (): Storage | null => {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+};
 import { sendPaneIntentsApplied } from '@/hooks/use-agent-status';
 
 interface IPaneIntentsOptions {
@@ -59,13 +68,19 @@ const usePaneIntents = ({ tabId, active, paneVisible, overlay, onShow }: IPaneIn
     if (key !== tabId || !active) return;
     // A dev server is not opened on an overloaded machine: it stays unseen and waits for a calmer look.
     const overloaded = machineBusy();
-    const plan = planIntents(
+    const found = planIntents(
       intents,
       readPane(key).seen,
       Date.now(),
       (intent) => overloaded && intent.command.kind === 'open' && intent.command.tab === 'browser',
     );
-    if (!plan) return;
+    if (!found) return;
+    // What the runtime asked by itself waits for nobody when the person switched auto-open off: it is settled unseen.
+    const autoOn = readAutoOpenSetting(browserStorage());
+    const plan = {
+      ...found,
+      apply: found.apply.filter((intent) => autoOn || intent.command.kind !== 'open' || !intent.command.auto),
+    };
     for (const intent of plan.apply)
       if (intent.command.kind === 'open') markArrival(key, intent.command.tab, intent.command.target ?? null);
     const next = applyIntentPlan(readPane(key), plan, paneVisible);

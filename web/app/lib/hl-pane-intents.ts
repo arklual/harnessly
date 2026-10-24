@@ -14,7 +14,9 @@ import { locale, t } from '@/lib/i18n';
  * runtime keeps the intents behind `IPaneIntentStore`, the page decides here which of them to apply.
  */
 
-export type TPaneIntentCommand = { kind: 'open'; tab: TPaneTabKind; target?: string } | { kind: 'show' };
+/** `auto`: the runtime asked on seeing what the agent works on; `reload`: a tab that shows it reloads, nothing opens. */
+export type TPaneIntentCommand =
+  { kind: 'open'; tab: TPaneTabKind; target?: string; auto?: boolean; reload?: boolean } | { kind: 'show' };
 
 export interface IPaneIntent {
   id: string;
@@ -123,7 +125,9 @@ export const applyIntentPlan = (
   paneVisible: boolean,
 ): { state: IPaneState; show: boolean } => {
   const busy = paneVisible && !IDLE_KINDS.includes(activePaneTab(state).kind);
-  const opened = plan.apply.reduce(
+  // A reload opens nothing here: this pane's documents read themselves again when they are opened.
+  const opens = plan.apply.filter((intent) => intent.command.kind !== 'open' || !intent.command.reload);
+  const opened = opens.reduce(
     (next, intent) =>
       intent.command.kind === 'open'
         ? openTab(next, intent.command.tab, intent.command.target ?? null, { background: busy })
@@ -132,7 +136,7 @@ export const applyIntentPlan = (
   );
   return {
     state: { ...opened, seen: [...(state.seen ?? []), ...plan.seen].slice(-PANE_SEEN_LIMIT) },
-    show: plan.apply.length > 0 && !paneVisible,
+    show: opens.length > 0 && !paneVisible,
   };
 };
 

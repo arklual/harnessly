@@ -78,6 +78,8 @@ closed: each request opens once.
   harnessly open 4400                                              a dev server of this machine (localhost:4400)
   harnessly open ./report.md                                       a file
   harnessly open changes /home/me/work/repo                        the changes tab for a folder
+  harnessly open design landing                                    a design of this machine's library (its id,
+                                                                   its folder or a file in it, or its title)
   harnessly open files                                             a tab by kind, no target
 
 Only the addresses of the workspace's own documents and boards, ports of this machine and feature stands open in the

@@ -87,7 +87,8 @@ func newV2Live(d deps, c *core) *v2Live {
 	v.starter = &v2Launcher{v: v}
 	uploads := &wire.Uploads{Dir: filepath.Join(d.DataDir, "v2", "uploads"), Limits: wire.DefaultLimits}
 	ses := newV2Sessions(d.Home, func() map[string]string { return v.rt.AttachedSessions() })
-	v.rt = convo.New(convo.Deps{AgentSession: ses.Find, MachineID: v2Machine, Publisher: v.hub, Machine: v.tm, Launcher: v.starter,
+	publisher := autoOpenPublisher{hub: v.hub, watch: v.newPaneWatcher()}
+	v.rt = convo.New(convo.Deps{AgentSession: ses.Find, MachineID: v2Machine, Publisher: publisher, Machine: v.tm, Launcher: v.starter,
 		Uploads: v2Uploads{uploads}, Store: convo.NewStore(filepath.Join(d.DataDir, "v2")), Log: v2Log{}, Limits: wire.DefaultLimits, Models: v.machine.modelsOf, Background: v2Background{reader: c.bg}, Meta: &sessionmeta.Reader{}, Closer: v2Closer{v}, DefaultCwd: d.WorkspaceRoot})
 	v.srv = v2Server(d, v.hub, v.rt, v.machine, features, false)
 	v.srv.Uploads = uploads

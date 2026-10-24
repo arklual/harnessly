@@ -242,5 +242,7 @@
   "next.settings.apps.open": "Open",
   "next.settings.apps.foot": "An app is connected on the machine: its address and token live in the machine’s environment. They cannot be set from here, so a card has no “Connect” button: if the app is off, it says what is missing.",
   "next.settings.general.topTabs": "Tabs on top",
-  "next.settings.general.topTabs.hint": "Open chats, designs and pages stay as tabs above the window"
+  "next.settings.general.topTabs.hint": "Open chats, designs and pages stay as tabs above the window",
+  "next.settings.general.paneAuto": "Open what the agent works on",
+  "next.settings.general.paneAuto.hint": "A design, document or board the agent works on opens in the right pane by itself"
 }

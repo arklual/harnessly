@@ -25,7 +25,6 @@ import { Button } from '@/next/ui/button';
 import type { IDraft } from '@/next/features/pane/editor/file-editor';
 import { useSideChat } from '@/next/bindings/side-chat';
 import Icon from '@/next/ui/icon';
-import type { IAddress } from '@/next/features/pane/address';
 import { CLIENT_ID } from '@/next/bindings/agent-terminal';
 import { pageText } from '@/next/bindings/outcome';
 import { closeTerminal, loadOpenTarget, loadTasks, loadTerminals, openTerminal } from '@/next/commands/pages';
@@ -39,6 +38,10 @@ import { usePresence } from '@/next/ui/presence';
 import { plural, t } from '@/next/i18n';
 import { isLegacyTab, useLegacyPane, type ILegacyPane, type TLegacyHandoff } from '@/next/legacy/pane';
 import { parseAddress } from '@/next/features/pane/address';
+import { placeRequest, type IPaneTabs, type TTab } from '@/next/features/pane/pane-tabs';
+import { requestOf, type IPaneIntent } from '@/next/features/pane/intents';
+import { usePaneIntents } from '@/next/bindings/pane-intents';
+import { usePhone } from '@/next/ui/use-media';
 
 /** The launcher's tools in the design's order; one not named keeps its place after them. */
 const TOOL_ORDER = [
@@ -68,16 +71,6 @@ const rankOf = (id: string): number => {
 /** Browser tabs take these slots: ports one, sites another (the runtime keeps 1–6 for ports, 7–8 for sites). */
 const PORT_SLOT = 3;
 const SITE_SLOT = 7;
-
-type TTab =
-  | { id: string; kind: 'side' }
-  | { id: string; kind: 'plan' }
-  | { id: string; kind: 'machine' }
-  | { id: string; kind: 'designly'; design: string | null }
-  | { id: string; kind: 'subagent'; focus: string | null }
-  | { id: string; kind: 'files'; path: string; file: boolean }
-  | { id: string; kind: 'shell'; terminal: string }
-  | { id: string; kind: 'browser'; hist: IAddress[]; hi: number };
 
 /** The side chat's window: its exit, and the pause between the tab going and the window coming. */
 const FLOAT_OUT_MS = 200;
@@ -149,6 +142,13 @@ interface IBrowserTabProps {
 /** One browser tab: the page in its slot, asked for again on every address and reload. */
 const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
   const [reloadKey, setReloadKey] = useState(0);
+  // A reload asked from outside the tab (the agent published the page again) is one more press of «Обновить».
+  const asked = tab.reload ?? 0;
+  const [heard, setHeard] = useState(asked);
+  if (asked !== heard) {
+    setHeard(asked);
+    setReloadKey((n) => n + 1);
+  }
   const [slot, setSlot] = useState<{ key: string; src: string | null; error: string | null } | null>(null);
   const [ports, setPorts] = useState<IListeningPort[] | null>(null);
   const [portsError, setPortsError] = useState<string | null>(null);
@@ -382,6 +382,8 @@ interface IPaneBodyProps {
   conv: Conversation;
   machineName: string;
   tabs: TTab[];
+  /** The tabs opened behind the one on screen and not looked at yet. */
+  unread: readonly string[];
   setTabs: (change: (list: TTab[]) => TTab[]) => void;
   active: string;
   setActive: (id: string) => void;
@@ -650,7 +652,11 @@ const PaneBody = (props: IPaneBodyProps) => {
   return (
     <ToolPane
       tabs={[
-        ...tabs.map((x) => ({ ...tabInfo(x, machineName, conv.title), dirty: edits.unsaved.has(x.id) })),
+        ...tabs.map((x) => ({
+          ...tabInfo(x, machineName, conv.title),
+          dirty: edits.unsaved.has(x.id),
+          unread: props.unread.includes(x.id),
+        })),
         ...legacy.tabs,
       ]}
       tab={legacyTab?.id ?? tab?.id ?? TOOLS_TAB}
@@ -751,10 +757,11 @@ export const useRightPane = (
   const side = useSideChat(conv?.machineId ?? null, conv?.id ?? null);
   const [open, setOpen] = useState(false);
   const [maxed, setMaxed] = useState(false);
-  const [state, setState] = useState<{ conv: string | null; tabs: TTab[]; active: string }>({
+  const [state, setState] = useState<{ conv: string | null } & IPaneTabs>({
     conv: null,
     tabs: [],
     active: '',
+    unread: [],
   });
   // The side chat over the window: open, leaving (its exit plays), or not there; docked, it is a tab of the pane.
   const [float, setFloat] = useState<'open' | 'closing' | null>(null);
@@ -773,7 +780,7 @@ export const useRightPane = (
   }, [open]);
   // Another chat: its pane starts closed and empty.
   if (state.conv !== convId) {
-    setState({ conv: convId, tabs: [], active: '' });
+    setState({ conv: convId, tabs: [], active: '', unread: [] });
     setOpen(false);
     setFloat(null);
   }
@@ -790,7 +797,8 @@ export const useRightPane = (
   };
 
   const setTabs = (change: (list: TTab[]) => TTab[]) => setState((s) => ({ ...s, tabs: change(s.tabs) }));
-  const setActive = (id: string) => setState((s) => ({ ...s, active: id }));
+  const setActive = (id: string) =>
+    setState((s) => ({ ...s, active: id, unread: s.unread.filter((x) => x !== id) }));
 
   /** Runs `run` — which gives up the text of these tabs — at once, or after the person agrees. */
   const guard = (ids: readonly string[], run: () => void) => {
@@ -923,10 +931,51 @@ export const useRightPane = (
   };
   const legacy = useLegacyPane(conv, {
     open,
-    onShow: () => setOpen(true),
     onForward: setActive,
     onHandoff: handoff,
   });
+
+  // What the agent asked its pane to show, and what the runtime asked on seeing it work (a design it edits, a document
+  // it publishes): each goes to its tab, in front or, while the person is busy in another tab, behind it with a dot;
+  // the pane comes out for it with its motion. On the phone the pane is a sheet over the chat: it is not thrown over
+  // what the person reads, the tabs wait under its button.
+  const phone = usePhone();
+  // A plain function: the hook below calls the newest one from its own effect event.
+  const applyIntents = (intents: IPaneIntent[]) => {
+    if (!conv) return;
+    const busy = open && state.active !== '' && state.active !== TOOLS_TAB;
+    let tabs: IPaneTabs = state;
+    let front: string | null = null;
+    let show = false;
+    for (const intent of intents) {
+      const request = requestOf(intent.command);
+      if (!request) continue;
+      const placed = placeRequest(tabs, request, { busy, cwd: conv.cwd, nextId });
+      tabs = placed.next;
+      show = show || placed.show;
+      const effect = placed.effect;
+      if (effect?.k === 'legacy') {
+        if (effect.reload) legacy.reload(effect.kind, effect.target);
+        else {
+          const id = legacy.show(effect.kind, effect.target, effect.background);
+          if (id && !effect.background) front = id;
+        }
+      } else if (effect?.k === 'terminal') revealAgentTerminal?.();
+      else if (effect?.k === 'side') {
+        if (docked) dockSide();
+        else openFloat();
+      }
+    }
+    const active = front ?? tabs.active;
+    setState((s) => ({
+      ...s,
+      tabs: tabs.tabs,
+      active,
+      unread: tabs.unread.filter((x) => x !== active),
+    }));
+    if (show && !phone) setOpen(true);
+  };
+  usePaneIntents(conv?.machineId ?? null, legacy.tabId, applyIntents);
 
   // A subagent the feed or the column names opens in the pane's own tab of subagents, on its card.
   const showSubagent = useEffectEvent((taskId: string) => {
@@ -960,9 +1009,17 @@ export const useRightPane = (
   // A place the runtime named opens in its own tab: a task, a merge request or a document, any other site in the
   // browser.
   const openTarget = ({ tab, target }: OpenTarget) => {
-    if (tab === 'browser') handoff([{ kind: 'browser', target }]);
-    else if (legacy.show(tab, target)) setOpen(true);
-    else toast(t('next.pane.notYet'), { tone: 'error' });
+    if (tab === 'browser') {
+      handoff([{ kind: 'browser', target }]);
+      return;
+    }
+    const id = legacy.show(tab, target);
+    if (!id) {
+      toast(t('next.pane.notYet'), { tone: 'error' });
+      return;
+    }
+    setOpen(true);
+    setActive(id);
   };
   // A chip or a link of the feed opens where the agent's open command would put it (the runtime's rules). A ref that
   // fits several places opens the best; a merge request chip asks the person first (its own list, before this).
@@ -993,6 +1050,7 @@ export const useRightPane = (
         conv={conv}
         machineName={machineName}
         tabs={state.tabs}
+        unread={state.unread}
         setTabs={setTabs}
         active={state.active}
         setActive={setActive}

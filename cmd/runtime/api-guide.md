@@ -43,8 +43,15 @@ started by harnessly. At most 12 commands a minute. The commands:
 Tab kinds and their targets: `artifacts` (a link to a document `…/a/<slug>` or a board `…/b/<slug>?k=<key>` of the
 workspace's own servers), `browser` (a port of this machine: `4400`, `localhost:4400/path`, or a feature stand),
 `files` and `changes` (an absolute path without `..`), `gitlab` (a merge request or commit link of a known GitLab
-host), `task` (a tracker key), and without a target: `overview`, `tools`, `terminal`, `disk`, `subagents`, `economics`,
-`plan`, `peers`, `design`, `side-chat`, `gallery`. A target the runtime does not accept is refused with the reason.
+host), `task` (a tracker key), `design` (a design of this machine's library: its id, its folder or a file in it, or its
+exact title; without a target, the library), and without a target: `overview`, `tools`, `terminal`, `disk`,
+`subagents`, `economics`, `plan`, `peers`, `side-chat`, `gallery`. A target the runtime does not accept is refused with
+the reason.
+
+The runtime also keeps such a request by itself, marked `auto`, when a successful tool call of yours works on a pane
+app: a write to a design's files opens that design, a `…-artifact publish` or a `…-board create|edit` that prints a
+document or board link opens it; a document published again reloads the tab that shows it. Once per conversation, and
+the person may switch these off.
 
 ## Page DevTools
 
