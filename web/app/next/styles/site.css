@@ -2683,3 +2683,128 @@
     transition: none;
   }
 }
+
+/* ── A design that is opening (features/designly/site-skeleton.tsx) ──
+   The frame holds the page where it will be: the bars of a page, and a calm line of what is going on. The page
+   itself loads in the same place, unseen, and takes it by the crossfade of ui/swap.tsx. */
+.hx-site__swap,
+.hx-site__held {
+  width: 100%;
+  height: 100%;
+}
+.hx-site__swap.hx-swap[data-phase] > .hx-swap__sk {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.hx-site-sk {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0f0f13;
+}
+.hx-site-sk__page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hx-space-4);
+  height: 100%;
+  padding: var(--hx-space-4);
+  box-sizing: border-box;
+}
+.hx-site-sk .hx-sk {
+  flex: none;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.055);
+}
+.hx-site-sk .hx-sk::after {
+  background: linear-gradient(100deg, transparent 35%, rgb(255 255 255 / 0.05) 50%, transparent 65%);
+}
+.hx-site-sk__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--hx-space-3);
+  flex: none;
+  height: 40px;
+}
+.hx-site-sk .hx-site-sk__logo {
+  width: 88px;
+  height: 22px;
+  margin-right: auto;
+}
+.hx-site-sk .hx-site-sk__nav {
+  width: 52px;
+  height: 12px;
+}
+.hx-site-sk .hx-site-sk__avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--hx-radius-full);
+}
+.hx-site-sk .hx-site-sk__title {
+  width: 38%;
+  min-width: 120px;
+  height: 26px;
+}
+.hx-site-sk__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: var(--hx-space-3);
+  flex: none;
+}
+.hx-site-sk .hx-site-sk__card {
+  height: 84px;
+}
+.hx-site-sk .hx-site-sk__chart {
+  flex: 1;
+  min-height: 120px;
+}
+.hx-site-sk__rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hx-space-3);
+  flex: none;
+}
+.hx-site-sk .hx-site-sk__row {
+  height: 14px;
+}
+.hx-site-sk__status {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hx-space-2);
+  max-width: calc(100% - 2 * var(--hx-space-4));
+  padding: var(--hx-space-2) var(--hx-space-4);
+  border: 1px solid rgb(255 255 255 / 0.09);
+  border-radius: var(--hx-radius-full);
+  background: rgb(20 20 26 / 0.86);
+  color: var(--hx-p-gray-300);
+  font-size: var(--hx-text-sm);
+  transform: translate(-50%, -50%);
+  backdrop-filter: blur(8px);
+}
+.hx-site-sk__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--hx-radius-full);
+  background: var(--hx-accent);
+  animation: hx-site-sk-pulse 1.6s ease-in-out infinite;
+}
+.hx-site-sk__text {
+  animation: hx-fade-in var(--hx-dur-md) ease backwards;
+}
+@keyframes hx-site-sk-pulse {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-site-sk__dot,
+  .hx-site-sk__text {
+    animation: none;
+  }
+}

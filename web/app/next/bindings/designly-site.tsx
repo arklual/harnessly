@@ -3,7 +3,14 @@
 // slot's own login never stands between the person and the board.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import SiteView, { type ISitePage, type ISiteTab } from '@/next/features/designly/site-view';
-import { boardHref, fetchLibrary, isPublicAddress, type IDesign } from '@/next/features/designly/api';
+import {
+  boardHref,
+  fetchLibrary,
+  isPublicAddress,
+  keptLibrary,
+  type IDesign,
+  type IDesignLibrary,
+} from '@/next/features/designly/api';
 import { openPreview } from '@/next/core/net/preview';
 import { useSiteStage } from '@/next/bindings/site-stage';
 import { useLinkRestored } from '@/next/stores/connection';
@@ -28,6 +35,13 @@ const pagesOf = (design: IDesign): ISitePage[] =>
 let tabSeq = 0;
 const newTab = (path: string): ISiteTab => ({ id: `t${++tabSeq}`, hist: [path], hi: 0 });
 
+/** The project of the design in a library read; null when the design is not in it. */
+const projectIn = (library: IDesignLibrary, id: string): IProject | null => {
+  const design = library.designs.find((d) => d.id === id);
+  if (!design) return null;
+  return { design, port: library.port, dir: `${library.root.replace(/\/+$/, '')}/${design.id}` };
+};
+
 export interface IDesignlySiteProps {
   machine: MachineId;
   id: string;
@@ -39,10 +53,17 @@ export interface IDesignlySiteProps {
 }
 
 const DesignlySite = ({ machine, id, maxed, onToggleMax, onOpenDrawer, onMissing }: IDesignlySiteProps) => {
-  const [project, setProject] = useState<IProject | null>(null);
+  // The library the home has just read starts the design: its page is asked for at once, the library is read anew behind.
+  const [start] = useState(() => {
+    const kept = keptLibrary(machine);
+    const known = kept ? projectIn(kept, id) : null;
+    const board = known?.design.boards[0];
+    return { project: known, tab: board ? newTab(board.path) : null };
+  });
+  const [project, setProject] = useState<IProject | null>(start.project);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [tabs, setTabs] = useState<ISiteTab[]>([]);
-  const [tab, setTab] = useState('');
+  const [tabs, setTabs] = useState<ISiteTab[]>(start.tab ? [start.tab] : []);
+  const [tab, setTab] = useState(start.tab?.id ?? '');
   /** The slot's answer for the page it was asked for; a stale one (another page, a reload) does not count. */
   const [slot, setSlot] = useState<{
     key: string;
@@ -55,7 +76,7 @@ const DesignlySite = ({ machine, id, maxed, onToggleMax, onOpenDrawer, onMissing
   } | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [attempt, setAttempt] = useState(0);
-  const seeded = useRef(false);
+  const seeded = useRef(start.tab !== null);
   // The link coming back reads the library again, quietly: the open design stays as it is.
   const restored = useLinkRestored(machine);
 
@@ -63,13 +84,13 @@ const DesignlySite = ({ machine, id, maxed, onToggleMax, onOpenDrawer, onMissing
     const abort = new AbortController();
     fetchLibrary(machine, abort.signal).then(
       (library) => {
-        const design = library.designs.find((d) => d.id === id);
-        if (!design) {
+        const read = projectIn(library, id);
+        if (!read) {
           onMissing();
           return;
         }
-        setProject({ design, port: library.port, dir: `${library.root.replace(/\/+$/, '')}/${design.id}` });
-        const board = design.boards[0];
+        setProject(read);
+        const board = read.design.boards[0];
         if (!seeded.current && board) {
           seeded.current = true;
           const first = newTab(board.path);

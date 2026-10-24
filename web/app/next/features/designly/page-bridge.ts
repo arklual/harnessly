@@ -1,6 +1,8 @@
 // The bridge the runtime puts into every preview slot's page (/__tk/bridge.js) speaks postMessage with the page that
 // framed it: `tk:pick {on}` arms one pick, the person's click answers `tk:picked` with the block and `tk:pick {on:false}`
-// ends it; a page that loaded says `tk:hello`, a page that is scrolled says `tk:scroll {y}` (the bridge throttles it).
+// ends it; a page that loaded says `tk:hello`, a page that is on its way says `tk:progress {state, resources}` (its
+// document's state and the files taken so far, throttled), a page that is scrolled says `tk:scroll {y}` (the bridge
+// throttles it).
 // The library's script in a board speaks for its settings: `tk:lib-ready` when it is there, `tk:tweaks {controls}` with
 // what the board offers; the site answers `tk:tweaks-host {on, open}` (it draws the panel) and sends `tk:tweak {name,
 // value}` for a change, and the page's own `tk:tweaks-panel {open}` asks the site to show or hide its panel.
@@ -59,8 +61,14 @@ export interface ITweak {
   step: number | null;
 }
 
+/** Where the page's document is: parsing, parsed (its scripts and files still come), loaded. */
+export const DOC_STATE = { loading: 'loading', interactive: 'interactive', complete: 'complete' } as const;
+export type TDocState = (typeof DOC_STATE)[keyof typeof DOC_STATE];
+
 export type TBridgeMessage =
   | { k: 'hello' }
+  /** The page is on its way: it has taken `resources` files so far. */
+  | { k: 'progress'; state: TDocState; resources: number }
   | { k: 'lib-ready' }
   | { k: 'tweaks'; controls: ITweak[] }
   | { k: 'tweaks-panel'; open: boolean }
@@ -129,6 +137,12 @@ export const readBridgeMessage = (data: unknown): TBridgeMessage | null => {
   const m = data as Record<string, unknown>;
   if (m.type === 'tk:hello') return { k: 'hello' };
   if (m.type === 'tk:lib-ready') return { k: 'lib-ready' };
+  if (m.type === 'tk:progress') {
+    const state = Object.values(DOC_STATE).find((known) => known === m.state);
+    return state && isNum(m.resources)
+      ? { k: 'progress', state, resources: Math.max(0, Math.floor(m.resources)) }
+      : null;
+  }
   if (m.type === 'tk:tweaks-panel')
     return typeof m.open === 'boolean' ? { k: 'tweaks-panel', open: m.open } : null;
   if (m.type === 'tk:tweaks') {
