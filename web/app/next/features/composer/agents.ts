@@ -81,6 +81,10 @@ const spokenId = (model: string): string => {
   return `${family[0].toUpperCase()}${family.slice(1)} ${minor ? `${major}.${minor}` : major}`;
 };
 
+/** A model of a subagent as a row names it: a full id as people say it («Sonnet 5.5»), an alias with a capital. */
+export const shortModelName = (model: string): string =>
+  spokenId(model) || `${model[0].toUpperCase()}${model.slice(1)}`;
+
 /** The model as the pill names it: its label, a full id as people say it, or the id as the agent reported it. */
 export const modelName = (agent: IPickerAgent, model: string | null): string => {
   const exact = agent.models.find((m) => m.id === model);
@@ -88,10 +92,6 @@ export const modelName = (agent: IPickerAgent, model: string | null): string => 
   if (!model) return agent.name;
   return spokenId(model) || model;
 };
-
-/** The depth the chat runs at: the asked one, or the model's default. */
-export const effectiveEffort = (model: AgentModel | null, effort: Effort | null): Effort | null =>
-  effort ?? model?.defaultEffort ?? null;
 
 /** A new chat starts on the agent's first model at its default depth. */
 export const firstChoice = (agent: IPickerAgent): IModelChoice => ({

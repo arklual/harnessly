@@ -26,12 +26,20 @@ export interface IHeaderMachine {
 }
 
 export interface IHeaderBackground {
-  /** Subagents and background commands still running; the button is there only while there are any at all. */
+  /** Subagents and background commands still running, and all of them; the button is there while there is any, or a goal. */
   running: number;
   total: number;
+  goal: boolean;
   open: boolean;
   onToggle: () => void;
 }
+
+/** What the column's button says on hover: what runs, that it has finished, or only that there is a goal. */
+const backgroundTip = (background: IHeaderBackground): string => {
+  if (background.running > 0) return t('next.header.backgroundRunning', { n: background.running });
+  if (background.total > 0) return t('next.header.backgroundDone');
+  return t('next.header.goal');
+};
 
 export interface IChatHeaderProps {
   /** The open chat; null on the greeting (the header keeps only its buttons). */
@@ -256,7 +264,7 @@ const ChatHeader = ({
         </button>
       )}
 
-      {background && background.total > 0 && (
+      {background && (
         <div className="hx-bgwrap">
           <button
             type="button"
@@ -269,9 +277,7 @@ const ChatHeader = ({
             <Icon name="layers" size="sm" />
             <span className="hx-bg-btn__n">{background.running > 0 ? background.running : ''}</span>
             <span className="hx-tip" data-pos="below" data-align="end">
-              {background.running > 0
-                ? t('next.header.backgroundRunning', { n: background.running })
-                : t('next.header.backgroundDone')}
+              {backgroundTip(background)}
             </span>
           </button>
         </div>

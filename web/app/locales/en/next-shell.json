@@ -179,6 +179,7 @@
   "next.time.minutes": "{n} min",
   "next.time.hours": "{n} h",
   "next.time.yesterday": "yesterday",
+  "next.time.days": "{n} d",
   "next.shellData.away": "not responding",
   "next.shellData.awayTitle": "The machine does not answer.",
   "next.shellData.awayText": "Its chats wait until it is back.",
@@ -218,6 +219,18 @@
     "one": "{n} stopped",
     "other": "{n} stopped"
   },
+  "next.goal.label": "Goal",
+  "next.goal.active": "Active",
+  "next.goal.paused": "Paused",
+  "next.goal.met": "Reached",
+  "next.goal.more": "Show all",
+  "next.goal.less": "Collapse",
+  "next.header.goal": "Session goal",
+  "next.bg.waiting": {
+    "one": "Waiting for {n} background agent",
+    "other": "Waiting for {n} background agents"
+  },
+  "next.bg.waitingTip": "The agent has answered and waits for its background agents to finish. Click to see them.",
   "next.designly.title": "What shall we draw?",
   "next.designly.sub": "Describe the task — Designly builds a mockup from your design system’s components.",
   "next.designly.hint.site": "For example: a ticket refund page, mobile version",

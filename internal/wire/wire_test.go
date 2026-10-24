@@ -293,7 +293,7 @@ func TestClosedListsMatchTheSchema(t *testing.T) {
 	lists := map[string][]string{
 		"Provider": strs(Providers), "Feature": strs(Features), "Reach": strs(Reaches),
 		"AgentInstallStatus": strs(AgentInstallStatuses), "Effort": strs(Efforts),
-		"TitleSource": strs(TitleSources), "AgentStateKind": strs(AgentStateKinds), "LaunchStep": strs(LaunchSteps),
+		"TitleSource": strs(TitleSources), "GoalStatus": strs(GoalStatuses), "AgentStateKind": strs(AgentStateKinds), "LaunchStep": strs(LaunchSteps),
 		"LaunchFailure": strs(LaunchFailures), "GoneReason": strs(GoneReasons), "TurnStatus": strs(TurnStatuses),
 		"TurnFailureCode": strs(TurnFailureCodes), "FileOp": strs(FileOps), "EntryKind": strs(EntryKinds),
 		"SubagentStatus": strs(SubagentStatuses), "NoticeLevel": strs(NoticeLevels),

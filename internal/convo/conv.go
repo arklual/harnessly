@@ -100,6 +100,12 @@ type conv struct {
 	bgReading bool
 	bgAt      time.Time
 
+	// metaReading is a read of the transcript's word on the effort and the goal off the actor, metaAt when the last
+	// began; launchUltracode: the tab was started on ultracode (a Legacy tab's launch), which the transcript never says.
+	metaReading     bool
+	metaAt          time.Time
+	launchUltracode bool
+
 	deletedAt wire.Ms
 
 	// recDirty/stateDirty: the record changed since the last conversation_upsert/conversation_state.
@@ -857,6 +863,7 @@ func (c *conv) tick(now time.Time) {
 		c.pump(now)
 	}
 	c.watchBackground(now)
+	c.watchMeta(now)
 	c.flush(now, false)
 }
 

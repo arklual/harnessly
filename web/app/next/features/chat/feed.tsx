@@ -23,6 +23,7 @@ import {
 } from '@/next/features/chat/feed-window';
 import { RefContext, type IRefContext } from '@/next/features/chat/ref-chip';
 import NowBlock from '@/next/features/chat/now';
+import WaitingLine from '@/next/features/chat/waiting';
 import TurnView, { type ITurnHandlers } from '@/next/features/chat/turn';
 import type { FeedDensity, FeedItem, Ms, RefInfo, RefKind } from '@/next/features/chat/types';
 import UserMessage from '@/next/features/chat/user-message';
@@ -74,6 +75,8 @@ export interface IFeedProps extends THandlers {
   machineName: string;
   /** Since when the agent works, by its state; null when it does not. Shown at the bottom while no live turn is. */
   workingSince?: Ms | null;
+  /** The agent is done talking and waits for this many background agents; a tap shows them. Shown in place of the timer. */
+  waiting?: { count: number; onOpen: () => void } | null;
   refs?: Readonly<Record<string, RefInfo>>;
   onOpenRef?: (kind: RefKind, label: string, href: string | null) => void;
   /** The chat the chips ask where a merge request opens; without it they ask nothing. */
@@ -180,6 +183,7 @@ const Feed = (props: IFeedProps) => {
     enterAfter,
     machineName,
     workingSince = null,
+    waiting = null,
   } = props;
   const scrollerRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
@@ -433,8 +437,14 @@ const Feed = (props: IFeedProps) => {
                   />
                 ))}
                 {win.bottom > 0 && <Spacer px={win.bottom} />}
-                {workingSince !== null &&
-                  !items.some((x) => x.kind === 'turn' && x.turn.status === 'live') && (
+                {!items.some((x) => x.kind === 'turn' && x.turn.status === 'live') && waiting && (
+                  <div className="hx-msg" data-kind="turn">
+                    <WaitingLine count={waiting.count} onOpen={waiting.onOpen} />
+                  </div>
+                )}
+                {!items.some((x) => x.kind === 'turn' && x.turn.status === 'live') &&
+                  !waiting &&
+                  workingSince !== null && (
                     <div className="hx-msg" data-kind="turn">
                       <NowBlock now={null} startedAt={workingSince} wait={null} machineName={machineName} />
                     </div>

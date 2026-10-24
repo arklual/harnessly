@@ -112,12 +112,22 @@ func (c *core) ultracodeSession(sessionID any) bool {
 			if !jsvalue.Truthy(id) || !sameKey(id, sessionID) {
 				continue
 			}
-			if effort, _ := t.Object(key).Object("launch").Get("effort"); effort == "ultracode" {
+			if c.tabLaunchedUltracode(t) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// tabLaunchedUltracode says whether the tab's remembered launch asked for ultracode.
+func (c *core) tabLaunchedUltracode(t *jsvalue.Object) bool {
+	key := c.cfg.MetaKey
+	if key == "" {
+		return false
+	}
+	effort, _ := t.Object(key).Object("launch").Get("effort")
+	return effort == "ultracode"
 }
 
 // sameKey is how a JavaScript Set compares two JSON values: objects only to themselves.

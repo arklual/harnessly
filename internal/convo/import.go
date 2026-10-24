@@ -32,6 +32,8 @@ type ImportTab struct {
 	TranscriptPath string
 	AgentSessionID string
 	CreatedAt      wire.Ms
+	// LaunchUltracode: the tab was started with --effort ultracode. Claude's transcript logs it as xhigh.
+	LaunchUltracode bool
 }
 
 // TabFromLayout reads a tab object of a Legacy workspace layout (state.TabFromLayout's fields); ok is false for a
@@ -94,10 +96,11 @@ func firstOf(vs ...string) string {
 // typed in v2 stays; so does one an earlier import took from the tab's name before titles were read this way.
 func (r *Runtime) RetitleImported(t ImportTab) {
 	title := titleOf(t.Title)
-	if title == "" {
-		return
-	}
 	_ = r.call(context.Background(), t.ID, func(c *conv, now time.Time) {
+		c.launchUltracode = t.LaunchUltracode // the tab's launch is Legacy's to remember, and may be read again
+		if title == "" {
+			return
+		}
 		fromName := c.rec.TitleSource == wire.TitleFromUser && c.rec.Title == t.Name
 		if c.rec.Title == title || c.rec.TitleSource != wire.TitleFromAgent && !fromName {
 			return
@@ -182,6 +185,7 @@ func (r *Runtime) Import(tabs []ImportTab, queues map[string][]outbox.LegacyItem
 			Session: t.Session, TranscriptPath: t.TranscriptPath, AgentSessionID: t.AgentSessionID}
 		c := newConv(&r.d, rec)
 		c.dirty = true
+		c.launchUltracode = t.LaunchUltracode
 		r.add(c)
 		items := queues[t.ID]
 		r.call(context.Background(), t.ID, func(c *conv, now time.Time) {

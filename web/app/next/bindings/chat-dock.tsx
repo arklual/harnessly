@@ -33,6 +33,7 @@ import { clearDraft, setDraft, useDraft } from '@/next/stores/drafts';
 import { limitsOf, useMachine } from '@/next/stores/machines';
 import { useVoice } from '@/next/bindings/use-voice';
 import { usePendingMessages, waitsInQueue, type MessageView } from '@/next/stores/messages';
+import { useWaitingAgents } from '@/next/bindings/waiting';
 import { t } from '@/next/i18n';
 import { toast } from '@/next/ui/toast';
 import { useEnterSends } from '@/next/stores/me';
@@ -81,6 +82,7 @@ const ChatDock = ({ conv }: IChatDockProps) => {
   const open = useMemo(() => openGates(gates), [gates]);
   const question = open.questions[0] ?? null;
   const working = record?.state.k === 'working';
+  const waitingAgents = useWaitingAgents(conv);
   const stopped = record?.state.k === 'stopped' && record.state.resumable;
   let mode: ComposerMode = 'idle';
   if (question) mode = 'answer';
@@ -180,6 +182,7 @@ const ChatDock = ({ conv }: IChatDockProps) => {
         onSubmit={onSubmit}
         mode={mode}
         onStop={() => settled(interrupt(machine, conv))}
+        waiting={waitingAgents > 0}
         picker={
           agent && {
             value: {

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/ly-solutions/harnessly/internal/background"
 	"github.com/ly-solutions/harnessly/internal/convo"
+	"github.com/ly-solutions/harnessly/internal/sessionmeta"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
@@ -47,12 +49,28 @@ func (b v2Background) Tasks(c wire.Conversation, pane string) []wire.BackgroundT
 			if task.Title == "" {
 				task.Title = "Subagent"
 			}
+			describeSubagent(&task, sessionmeta.ReadAgent(c.TranscriptPath, t.ID))
 		default:
 			continue // a wakeup is no work running beside the turn
 		}
 		out = append(out, task)
 	}
 	return out
+}
+
+// describeSubagent adds what the subagent's own files say: the model and effort it runs on, what it was started as
+// and its last step.
+func describeSubagent(task *wire.BackgroundTask, a sessionmeta.Agent) {
+	set := func(s string) *string {
+		if s == "" {
+			return nil
+		}
+		return &s
+	}
+	task.Model, task.Role, task.Last = set(a.Model), set(a.Role), set(a.Last)
+	if e := wire.Effort(a.Effort); slices.Contains(wire.Efforts, e) {
+		task.Effort = &e
+	}
 }
 
 // Stop ends the processes that write a shell's or a monitor's output file, and returns once they are gone. The agent

@@ -27,6 +27,7 @@ import { useConnection } from '@/next/stores/connection';
 import { useFeed, useGates } from '@/next/stores/conversation';
 import { useConversation } from '@/next/stores/conversations';
 import { useMachine } from '@/next/stores/machines';
+import { useWaitingAgents } from '@/next/bindings/waiting';
 import { useMe } from '@/next/stores/me';
 import type { IRefScope } from '@/next/stores/open-refs';
 import { messagesStore } from '@/next/stores/messages';
@@ -43,6 +44,8 @@ interface IChatViewProps {
   onOpenRef?: (ref: string) => void;
   /** A place the runtime named for a chip (a merge request it found, or one the person chose), in the right pane. */
   onOpenTarget?: (target: OpenTarget) => void;
+  /** Brings up the right column, with the background agents the finished answer waits for. */
+  onShowBackground: () => void;
 }
 
 interface IGateOfProps {
@@ -71,13 +74,22 @@ const GateOf = ({ machine, conv, permissionId }: IGateOfProps) => {
   );
 };
 
-const ChatView = ({ conv, machine, onRetryLoad, onOpenFile, onOpenRef, onOpenTarget }: IChatViewProps) => {
+const ChatView = ({
+  conv,
+  machine,
+  onRetryLoad,
+  onOpenFile,
+  onOpenRef,
+  onOpenTarget,
+  onShowBackground,
+}: IChatViewProps) => {
   useConversationChannel(machine, conv);
   const items = useFeedItems(conv, machine);
   const feed = useFeed(conv);
   const connection = useConnection(machine);
   const machineView = useMachine(machine);
   const record = useConversation(conv);
+  const waitingAgents = useWaitingAgents(conv);
   const workingSince = record?.state.k === 'working' ? record.state.since : null;
   const me = useMe();
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -155,6 +167,7 @@ const ChatView = ({ conv, machine, onRetryLoad, onOpenFile, onOpenRef, onOpenTar
         enterAfter={feed?.subscribedAt ?? openedAt}
         machineName={machineView?.machine.name ?? machine}
         workingSince={workingSince}
+        waiting={waitingAgents > 0 ? { count: waitingAgents, onOpen: onShowBackground } : null}
         onOpenFile={onOpenFile}
         refScope={refScope}
         onOpenTarget={onOpenTarget}

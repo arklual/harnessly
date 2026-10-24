@@ -147,7 +147,8 @@ type Conversation struct {
 	SeenAt         Ms           `json:"seenAt"` // read up to; unread when LastTurn.EndedAt > SeenAt — not an agent state
 	LastTurn       *TurnSummary `json:"lastTurn"`
 	Queue          QueueSummary `json:"queue"`
-	Gate           *GateRef     `json:"gate"` // the open gate; its details are in the conv channel
+	Gate           *GateRef     `json:"gate"`           // the open gate; its details are in the conv channel
+	Goal           *Goal        `json:"goal,omitempty"` // the agent's /goal; absent when it has none
 	Rev            int64        `json:"rev"`
 
 	// Server only: the tmux session, the transcript and the agent's session id.
@@ -155,6 +156,25 @@ type Conversation struct {
 	TranscriptPath string `json:"-"`
 	AgentSessionID string `json:"-"`
 }
+
+// Goal is the /goal of an agent's session: the condition it keeps working toward. Since is when the goal was set.
+type Goal struct {
+	Text   string     `json:"text"`
+	Status GoalStatus `json:"status"`
+	Since  Ms         `json:"since"`
+}
+
+// GoalStatus is where a goal is: active, paused (the agent stopped checking until the person writes), or met.
+type GoalStatus string
+
+const (
+	GoalActive GoalStatus = "active"
+	GoalPaused GoalStatus = "paused"
+	GoalMet    GoalStatus = "met"
+)
+
+// GoalStatuses is every GoalStatus, in the schema's order.
+var GoalStatuses = []GoalStatus{GoalActive, GoalPaused, GoalMet}
 
 // QueueSummary is a conversation's queue as the sidebar needs it.
 type QueueSummary struct {
@@ -486,6 +506,12 @@ type BackgroundTask struct {
 	DevServer      bool             `json:"devServer"`
 	Stoppable      bool             `json:"stoppable"`
 	OutputPath     *string          `json:"outputPath"`
+	// Subagents only: the model it runs on (the alias or the full id), the effort when the agent says it, its kind
+	// («Explore», «general-purpose») and the last thing it did, one line. Absent when unknown.
+	Model  *string `json:"model,omitempty"`
+	Effort *Effort `json:"effort,omitempty"`
+	Role   *string `json:"role,omitempty"`
+	Last   *string `json:"last,omitempty"`
 }
 
 // Now is what a working agent is doing this moment; the page ticks the timer itself.
@@ -1215,10 +1241,12 @@ const (
 	EffortHigh   Effort = "high"
 	EffortXHigh  Effort = "xhigh"
 	EffortMax    Effort = "max"
+	// EffortUltracode is Claude Code's «ultracode»: xhigh with the Workflow tool on every task.
+	EffortUltracode Effort = "ultracode"
 )
 
 // Efforts is every Effort, in the schema's order.
-var Efforts = []Effort{EffortLow, EffortMedium, EffortHigh, EffortXHigh, EffortMax}
+var Efforts = []Effort{EffortLow, EffortMedium, EffortHigh, EffortXHigh, EffortMax, EffortUltracode}
 
 // TitleSource is who named a conversation.
 type TitleSource string

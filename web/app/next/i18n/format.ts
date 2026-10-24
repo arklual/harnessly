@@ -23,6 +23,14 @@ export const formatAgo = (at: number, now: number): string => {
   return new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short' }).format(at);
 };
 
+/** «5 min», «3 h», «2 d»: how old something is, to its biggest unit. */
+export const age = (ms: number): string => {
+  if (ms < MINUTE) return t('next.time.now');
+  if (ms < HOUR) return t('next.time.minutes', { n: Math.floor(ms / MINUTE) });
+  if (ms < DAY) return t('next.time.hours', { n: Math.floor(ms / HOUR) });
+  return t('next.time.days', { n: Math.floor(ms / DAY) });
+};
+
 /** «4 min 12 s» / «12 s»: how long something has been going, for the live turn's timer. */
 export const elapsed = (ms: number): string => {
   const total = Math.max(0, Math.floor(ms / 1000));

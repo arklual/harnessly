@@ -91,6 +91,7 @@ describe('v2 closed lists', () => {
     PermissionKind: v2.PERMISSION_KINDS,
     PermissionScope: v2.PERMISSION_SCOPES,
     GateStateKind: v2.GATE_STATE_KINDS,
+    GoalStatus: v2.GOAL_STATUSES,
     GateCloseReason: v2.GATE_CLOSE_REASONS,
     BackgroundKind: v2.BACKGROUND_KINDS,
     BackgroundStatus: v2.BACKGROUND_STATUSES,

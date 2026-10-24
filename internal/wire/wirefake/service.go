@@ -132,6 +132,9 @@ func (s *Service) load() error {
 			s.addProject(wire.Project{ID: *rec.ProjectID, MachineID: s.opt.Machine, Path: rec.Cwd, Name: filepath.Base(rec.Cwd), CreatedAt: rec.CreatedAt})
 		}
 		if rec.ID == fullID {
+			// The conversation the fixtures play has a goal, so the right column of the page has one to show.
+			c.rec.Goal = &wire.Goal{Text: "Довести контракт v2 до конца: схема, Go и страница сходятся, фикстуры зелёные",
+				Status: wire.GoalActive, Since: s.now() - 26*3600*1000}
 			c.snap = clone(*full.Conv)
 			c.older, c.olderEntries = history(rec, c.snap.Turns, 40)
 		} else {
