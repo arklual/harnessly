@@ -363,7 +363,6 @@ func TestOpenDesign(t *testing.T) {
 		if cmd["tab"] != "design" || cmd["target"] != c.target {
 			t.Errorf("%v: sent %+v", c.args, cmd)
 		}
-		}
 	}
 }
 
