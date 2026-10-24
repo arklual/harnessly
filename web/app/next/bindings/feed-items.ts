@@ -78,6 +78,8 @@ const messageOf = (m: MessageView, handed: boolean): Message => ({
   stateSince: toPageTime(m.machineId, m.stateAt),
   state: m.state,
   handed,
+  waitsMachine: m.issue !== null,
+  refusal: m.refused,
 });
 
 export class ItemsBuilder {

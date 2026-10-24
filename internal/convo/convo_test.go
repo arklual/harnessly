@@ -971,3 +971,41 @@ func TestContextIsTheLastAnswersInput(t *testing.T) {
 		t.Fatalf("context: %+v %v", got, err)
 	}
 }
+
+// A send the page repeats — its answer was lost, a gateway answered 502 in front of the runtime, the runtime restarted
+// in a rollout — is the same message: the same answer, no second copy in the queue, no second event. A refusal that is
+// only «no time» or «not now» (timeout, internal) is not kept as the answer, so the repeat is tried again (TCK-3156).
+func TestASendRepeatedByThePageIsTheSameMessage(t *testing.T) {
+	r := newRig(t)
+	r.open()
+	first := r.send("m1", "once", wire.ModeQueue)
+	if first.R != wire.ResultAccepted && first.R != wire.ResultQueued {
+		t.Fatalf("send: %+v", first)
+	}
+	events := len(r.events(wire.EvMessageUpsert)) + len(r.events(wire.EvPromptState))
+	for i, step := range []string{"again", "after a restart"} {
+		if step == "after a restart" {
+			r.rt.Stop()
+			r.rt = r.runtime()
+			r.rt.Start(context.Background())
+		}
+		again := r.send("m1", "once", wire.ModeQueue)
+		if again.R != first.R || again.Seq != first.Seq || again.Ch != first.Ch {
+			t.Fatalf("%d (%s): %+v, the first was %+v", i, step, again, first)
+		}
+		if step == "again" {
+			if n := len(r.events(wire.EvMessageUpsert)) + len(r.events(wire.EvPromptState)); n != events {
+				t.Fatalf("the repeat published %d more events", n-events)
+			}
+		}
+	}
+	count := 0
+	for _, m := range r.snap().Messages {
+		if m.ClientID == "m1" {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("%d copies of the message", count)
+	}
+}

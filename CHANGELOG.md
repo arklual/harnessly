@@ -15,6 +15,12 @@ All notable changes to this project are documented here. The format follows
   indicator is never over the person's last message, «not confirmed» no longer shows for a message that only waited in
   the queue, a queued message keeps its reason instead of swinging between «agent busy» and «behind», and a message to
   a free agent whose screen still draws the last turn's spinner is typed within 300 ms of the screen freeing, not 1.5 s.
+- A message sent during a rollout (the runtime or the machine restarting, a gateway's 502/503, a lost answer, a dropped
+  socket) is no longer «not sent: the machine refused it» (TCK-3156): the road failing is not a refusal. The bubble
+  waits, quietly and without red («waiting for the machine»), and goes by itself with the same client id — after 1, 2, 4 …
+  30 s, at once when the socket is back, after a reload too — and the runtime answers a repeat with what it answered
+  before, so it never lands twice. Red «not sent» with its reason in words («the message is too long», «the queue is
+  full») is only for what the runtime refused on the merits; the page has no «not confirmed» of its own any more.
 - A queued message is delivered or fails visibly, never waits forever: a picture reference the agent's input box
   wrapped midway (`[Image` / `#104]`) counts as pasted, a retry reads the whole box and finishes its own pictures
   instead of taking them for someone else's draft, failed tries back off and give up after six with the reason on the

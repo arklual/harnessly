@@ -162,6 +162,10 @@ export interface Message {
    * Only the transcript says it was read, so until then the message does not claim it was.
    */
   handed?: boolean;
+  /** Submitting, and the last try got no answer from the machine (or the machine said it is not there): it waits. */
+  waitsMachine?: boolean;
+  /** failed{refused}: the runtime's code (a key of next.refuse.*), for the reason under the bubble. */
+  refusal?: string | null;
 }
 
 export type PauseReason = 'interrupted' | 'user' | 'launch-failed' | 'agent-gone';

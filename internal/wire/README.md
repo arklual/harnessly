@@ -96,15 +96,36 @@ queued{position, reason} → typing → in-input → accepted → in-turn → do
 - **accepted.** The agent has it: the hook said so (`entryId: null`) and then the transcript named the entry
   (`entryId`), the second event only adds the name. **in-turn:** the turn it opened (a queued message opens a new
   turn), or the running turn it was steered into — the entry is then a `user` entry among that turn's steps.
-- **failed** is the runtime's by its deadlines or a refusal; the page only shows it. The page's own «not confirmed» is
-  for a message the runtime has not answered at all (submitting past the command term); a retry reuses the client id,
-  so it never duplicates.
+- **failed** is the runtime's by its deadlines or a refusal on the merits; the page only shows it. The page has no
+  «not confirmed» of its own: a message the runtime has not answered is not failed, see «The road is not a refusal».
 - Where the page draws it: while the agent was busy at the send (or the message is a steer), in the stack over the field
   from the first moment until `accepted`; otherwise in the feed on its way. At `accepted` it is the feed's: the turn's
   prompt, or a steered message among the steps. The `user` entry carries the client id, which is how the page tells a
   message it holds from the entry that is the same message, and why one never stands twice.
 - Delivery to a free agent is event-driven: the send command pumps the queue at once; a screen that still shows the
   last turn's spinner while the state says idle is looked at again every 100 ms (40 looks), then every 1.5 s.
+
+## The road is not a refusal (TCK-3156)
+
+Who leads a message's delivery — this runtime, or a cluster's outbox in front of machines — says where it is by an
+event (`prompt_state`, `message_upsert`); the page never decides that a message failed or went.
+
+- **page-side `submitting`** lasts until the first such event or a refusal on the merits. It has no deadline and no red.
+- **Of the road, not a refusal** (the message stays `submitting`, the bubble says «waiting for the machine», without red):
+  no connection, a socket that dropped, a restart of the runtime or the machine, a gateway's 502/503/any status with no
+  `CmdResult` in the body, an answer that did not come in `cmdTimeoutMs`, and the refusals `machine-offline`,
+  `timeout`, `internal`, `rate-limited` (`RETRYABLE_REFUSE_CODES`) — they say «not now», not «no».
+- **Sent again by itself**, with the same `clientId` as `opId`: 1, 2, 4, 8, 15, 30 s (30 s from then on), at once when the
+  machine's socket is live again, after F5 too (the outbox of IndexedDB keeps the message). The runtime answers a repeat
+  with the answer it gave (kept 24 h and across restarts), so a repeat never types twice; `timeout` and `internal` are
+  not kept as an answer, so the repeat is tried afresh (`convo.TestASendRepeatedByThePageIsTheSameMessage`).
+- **Refused on the merits** (`bad-request`, `text-too-long`, `queue-full`, `attachment-*`, `agent-gone`, `not-found`,
+  `forbidden`, …): `failed{refused}`, red, the reason in the person's words (`next.refuse.<code>`), Delete only — the same
+  `clientId` would get the same no.
+- **Delete** of a message the runtime has not shown is the page's own and works offline; a `cancel` for the same
+  `clientId` is sent besides, in case a lost answer hid that the runtime has it.
+- A cluster that leads the delivery uses the same road: it answers the command (`accepted`/`queued`) once it has taken
+  the message into its outbox, and from then on `queued{reason}` / `typing` / … come as events, whoever types.
 
 ## Closed questions
 

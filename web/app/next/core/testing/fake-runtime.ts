@@ -5,6 +5,7 @@
 import {
   parseClientFrame,
   parseCommand,
+  RETRYABLE_REFUSE_CODES,
   type Channel,
   type ClientFrame,
   type CmdResult,
@@ -119,6 +120,8 @@ export class FakeRuntime {
   handlers = new Map<Op, Handler>();
   ops = new Map<string, { body: string; result: CmdResult }>();
   commands: Command[] = [];
+  /** The next n commands get the gateway's 502 page: the machine restarts behind it. */
+  gatewayErrors = 0;
   /** Commands hang without an answer (the fetch never resolves) while set. */
   hang = false;
   /** How /hello answers: v2, not at all (network), or as an older runtime does — its page, not v2's JSON. */
@@ -327,6 +330,10 @@ export class FakeRuntime {
           init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
         });
       }
+      if (this.gatewayErrors > 0) {
+        this.gatewayErrors -= 1;
+        return new Response('<html><h1>502 Bad Gateway</h1></html>', { status: 502 });
+      }
       const op = path.slice(5);
       const cmd = parseCommand(op, JSON.parse(String(init.body)));
       this.commands.push(cmd);
@@ -335,7 +342,9 @@ export class FakeRuntime {
       if (memo) return json(memo.body === body ? memo.result : { r: 'refused', code: 'conflict' });
       const handler = this.handlers.get(cmd.op);
       const result: CmdResult = handler ? await handler(cmd, this) : this.touchConversation();
-      this.ops.set(cmd.body.opId, { body, result });
+      // Like the runtime: «not there now» and «no time» are not the command's answer, the same opId may try again.
+      if (!(result.r === 'refused' && RETRYABLE_REFUSE_CODES.some((c) => c === result.code)))
+        this.ops.set(cmd.body.opId, { body, result });
       if (this.loseAnswers > 0) {
         this.loseAnswers -= 1;
         throw new TypeError('Failed to fetch');

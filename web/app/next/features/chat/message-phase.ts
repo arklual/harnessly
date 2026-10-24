@@ -1,19 +1,20 @@
 // What a message of the person looks like while it goes out (spec §1, §12): pale «sending» at once, «takes longer
-// than usual» after 3 s without a confirmation, and after 15 s it says it was not confirmed and offers Retry / Delete,
-// so no message stays «sending» forever. Without a network it waits and says so. The store owns the state; this only
-// reads it against the clock.
+// than usual» after 3 s without a confirmation. A message never turns red because of the road: without a network, or
+// while the machine does not answer (restart, gateway, no reply), it waits, calmly, and says so; the page sends it
+// again by itself. Red is for what the runtime refused on the merits. The store owns the state; this only reads it
+// against the clock.
 import { useEffect, useState } from 'react';
 import type { LocalMessageState, Ms } from '@/next/features/chat/types';
 
 export const SEND_SLOW_MS = 3000;
-export const SEND_STUCK_MS = 15000;
 
 export const MESSAGE_PHASE = {
   draft: 'draft',
   sending: 'sending',
   slow: 'slow',
-  stuck: 'stuck',
   waitingNet: 'waiting-net',
+  /** The machine did not answer (or is not there): the message waits for it and goes by itself. */
+  waitingMachine: 'waiting-machine',
   queued: 'queued',
   /** Typed into a working agent: in its queue, read at its next step. */
   handed: 'handed',
@@ -38,6 +39,7 @@ export const messagePhase = (
   now: Ms,
   offline: boolean,
   handed = false,
+  waitsMachine = false,
 ): TMessagePhase => {
   if (state.k === 'draft') return MESSAGE_PHASE.draft;
   if (state.k === 'queued') return MESSAGE_PHASE.queued;
@@ -47,12 +49,9 @@ export const messagePhase = (
   if (handed && state.k === 'in-input') return MESSAGE_PHASE.handed;
   // Before the runtime has it, a lost network is the reason; once it types, the machine is.
   if (offline && (state.k === 'submitting' || state.k === 'uploading')) return MESSAGE_PHASE.waitingNet;
-  const waited = now - since;
-  // The runtime's own states (typing, in-input) have its terms: it moves them to failed{unconfirmed} by its deadline.
-  // Only the page's own wait, before the runtime has the message, ends in «not confirmed» by the page's clock.
-  const pageSide = state.k === 'submitting' || state.k === 'uploading';
-  if (pageSide && waited >= SEND_STUCK_MS) return MESSAGE_PHASE.stuck;
-  if (waited >= SEND_SLOW_MS) return MESSAGE_PHASE.slow;
+  if (waitsMachine && state.k === 'submitting') return MESSAGE_PHASE.waitingMachine;
+  // «Not confirmed» is the runtime's to say, by its own deadline (failed{unconfirmed}); the page has no term of its own.
+  if (now - since >= SEND_SLOW_MS) return MESSAGE_PHASE.slow;
   return MESSAGE_PHASE.sending;
 };
 
@@ -63,11 +62,10 @@ export const nextPhaseIn = (
   now: Ms,
   offline: boolean,
   handed = false,
+  waitsMachine = false,
 ): number | null => {
-  const phase = messagePhase(state, since, now, offline, handed);
+  const phase = messagePhase(state, since, now, offline, handed, waitsMachine);
   if (phase === MESSAGE_PHASE.sending) return since + SEND_SLOW_MS - now;
-  if (phase === MESSAGE_PHASE.slow)
-    return state.k === 'submitting' || state.k === 'uploading' ? since + SEND_STUCK_MS - now : null;
   return null;
 };
 
@@ -77,13 +75,14 @@ export const useMessagePhase = (
   since: Ms,
   offline: boolean,
   handed = false,
+  waitsMachine = false,
 ): TMessagePhase => {
   const [now, setNow] = useState(() => Date.now());
-  const wait = nextPhaseIn(state, since, now, offline, handed);
+  const wait = nextPhaseIn(state, since, now, offline, handed, waitsMachine);
   useEffect(() => {
     if (wait === null) return;
     const timer = setTimeout(() => setNow(Date.now()), Math.max(0, wait));
     return () => clearTimeout(timer);
   }, [wait]);
-  return messagePhase(state, since, now, offline, handed);
+  return messagePhase(state, since, now, offline, handed, waitsMachine);
 };

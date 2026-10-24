@@ -13,6 +13,7 @@ import {
   retryMessage,
   runCommand,
   sendMessage,
+  flushOutbox,
 } from '@/next/commands';
 import { answeredElsewhere, feedStore, gatesStore, openGates } from '@/next/stores/conversation';
 import { canMoveLocally, messagePhase, messagesStore } from '@/next/stores/messages';
@@ -137,6 +138,61 @@ describe('a message from draft to its end', () => {
     expect(messagePhase(msg(id), machineNow(m))).toBe('normal');
     await vi.advanceTimersByTimeAsync(3000);
     expect(messagePhase(msg(id), machineNow(m))).toBe('slow');
+  });
+
+  it('the road failing is never a refusal: 502, «machine offline» and the rest wait for the machine and go by themselves', async () => {
+    const { rt, m } = await openChat();
+    rt.gatewayErrors = 1;
+    let notThere = 2;
+    rt.handlers.set('send', (cmd, r) =>
+      notThere-- > 0
+        ? { r: 'refused', code: 'machine-offline' }
+        : r.defaultSend(cmd as Extract<typeof cmd, { op: 'send' }>),
+    );
+    const id = sendMessage(m, { conversationId: CONV, text: 'Во время выката' });
+    await settle();
+    // The gateway's 502 page: waiting, quiet, no red.
+    expect(msg(id)).toMatchObject({ state: { k: 'submitting' }, issue: 'http', refused: null });
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(msg(id)).toMatchObject({ state: { k: 'submitting' }, issue: 'machine-offline', refused: null });
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(msg(id)).toMatchObject({ state: { k: 'submitting' }, issue: 'machine-offline', refused: null });
+    // The machine is back: the next step sends it, and the runtime's own state replaces the page's wait.
+    await vi.advanceTimersByTimeAsync(4100);
+    expect(msg(id)).toMatchObject({ rev: 1, state: { k: 'queued' }, issue: null, refused: null });
+    // The same clientId every time, and nothing sends it after the runtime has it.
+    expect(new Set(rt.commands.filter((c) => c.op === 'send').map((c) => c.body.opId))).toEqual(
+      new Set([id]),
+    );
+    const sent = rt.commands.length;
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(rt.commands.length).toBe(sent);
+  });
+
+  it('a live socket sends a waiting message at once, not at the next step of the timer', async () => {
+    const { rt, m } = await openChat();
+    rt.gatewayErrors = 1;
+    const id = sendMessage(m, { conversationId: CONV, text: 'Связь пропала' });
+    await settle();
+    expect(msg(id).state.k).toBe('submitting');
+    // The socket is live again (startOutbox calls this): the message goes before the timer's first step.
+    flushOutbox(m);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(msg(id)).toMatchObject({ rev: 1, state: { k: 'queued' } });
+  });
+
+  it("Delete on a waiting message is the page's own: it goes at once, offline too, and nothing sends it later", async () => {
+    const { rt, m } = await openChat();
+    rt.gatewayErrors = 99;
+    const id = sendMessage(m, { conversationId: CONV, text: 'Не нужно' });
+    await settle();
+    expect(msg(id)).toMatchObject({ state: { k: 'submitting' }, issue: 'http' });
+    cancelMessage(id);
+    expect(msg(id).state).toEqual({ k: 'cancelled', by: 'user' });
+    rt.gatewayErrors = 0;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(rt.commands.filter((c) => c.op === 'send')).toEqual([]);
+    expect(msg(id).state.k).toBe('cancelled');
   });
 
   it('a refusal ends failed{refused} with its code; only retryable codes offer a retry', async () => {

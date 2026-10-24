@@ -642,6 +642,69 @@ test('3c6. on a phone the same: ⌃↵ hands the message over, Enter queues it; 
   if (desktop) await page.setViewportSize(desktop);
 });
 
+/** The gateway answers 502 to every send while `down.on` is set (a rollout); the page's tries are counted. */
+const rollout = async () => {
+  const down = { on: true, tries: 0 };
+  await page.route('**/cmd/send', (route) => {
+    down.tries += 1;
+    return down.on
+      ? route.fulfill({
+          status: 502,
+          contentType: 'text/html',
+          body: '<html><h1>502 Bad Gateway</h1></html>',
+        })
+      : route.continue();
+  });
+  return down;
+};
+const redAnywhere = () => page.locator('.hx-msg-user[data-send="failed"], [data-tone="fail"]');
+
+test('3c7. a rollout under a sending message (502 from the gateway) is not a refusal: it waits quietly, nothing turns red however long, and it goes by itself, once', async () => {
+  await agentFree();
+  const { input, stack } = stage();
+  const down = await rollout();
+  const stop = await watchBubble('through the rollout');
+  await input.fill('through the rollout');
+  await input.press('Enter');
+  const bubble = feed().locator('.hx-msg-user', { hasText: 'through the rollout' });
+  await expect(bubble).toHaveCount(1, { timeout: 8_000 });
+  await expect(bubble.getByText('Waiting for the machine')).toBeVisible({ timeout: 8_000 });
+  await expect(bubble).toHaveAttribute('data-send', 'waiting');
+  await expect(stack).toHaveCount(0);
+  // Past the 15 s after which the page used to say «not confirmed» with Retry.
+  await page.waitForTimeout(16_000);
+  await expect(redAnywhere()).toHaveCount(0);
+  await expect(bubble.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+  expect(down.tries).toBeGreaterThan(3);
+  down.on = false;
+  await expect(feed().getByText(reply('through the rollout'))).toBeVisible({ timeout: 90_000 });
+  await expect(feed().getByText('through the rollout', { exact: true })).toHaveCount(1);
+  await agentFree();
+  await expect(redAnywhere()).toHaveCount(0);
+  await page.unroute('**/cmd/send');
+  expectSteady(await stop(), 'feed');
+});
+
+test('3c8. a message waiting for the machine survives a reload of the page and goes, once, when the machine is back', async () => {
+  await agentFree();
+  const { input } = stage();
+  const down = await rollout();
+  await input.fill('after the rollout reload');
+  await input.press('Enter');
+  const bubble = () => feed().locator('.hx-msg-user', { hasText: 'after the rollout reload' });
+  await expect(bubble().getByText('Waiting for the machine')).toBeVisible({ timeout: 8_000 });
+  await page.reload();
+  await expect(bubble()).toHaveCount(1, { timeout: 15_000 });
+  await expect(bubble().getByText('Waiting for the machine')).toBeVisible({ timeout: 15_000 });
+  await expect(redAnywhere()).toHaveCount(0);
+  down.on = false;
+  await expect(feed().getByText(reply('after the rollout reload'))).toBeVisible({ timeout: 90_000 });
+  await expect(feed().getByText('after the rollout reload', { exact: true })).toHaveCount(1);
+  await agentFree();
+  await expect(redAnywhere()).toHaveCount(0);
+  await page.unroute('**/cmd/send');
+});
+
 test('3d. pictures sit above the text and open full size; the queue stands right on the field', async () => {
   const composer = page.locator('.hx-stage .hx-composer');
   const input = composer.locator('.hx-composer__input');

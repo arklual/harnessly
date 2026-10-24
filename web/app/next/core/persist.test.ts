@@ -48,8 +48,8 @@ describe('F5', () => {
     const id = sendMessage(m, { conversationId: CONV, text: 'Отправится, когда вернётся связь' });
     await vi.advanceTimersByTimeAsync(1000);
     await persistence.flushNow();
-    // The page is closed while the send has no answer; here its attempt ends at cmdTimeoutMs.
-    await vi.advanceTimersByTimeAsync(12000);
+    // The page is closed while the send has no answer; here its attempt ends at cmdTimeoutMs, before the next step.
+    await vi.advanceTimersByTimeAsync(11500);
     expect(kv.dump().drafts.get(CONV)).toEqual({ text: 'полуготовая мысль', attachments: [] });
     expect(kv.dump().outbox.has(id)).toBe(true);
     expect(kv.dump().feeds.has(CONV)).toBe(true);
@@ -63,7 +63,8 @@ describe('F5', () => {
     persistence = startPersistence(kv);
     await persistence.ready;
     expect(draftsStore.get(CONV)?.text).toBe('полуготовая мысль');
-    expect(messagesStore.get(id)).toMatchObject({ rev: 0, state: { k: 'submitting' } });
+    // After the reload it still waits for the machine, calmly (not failed), and the outbox keeps it for the next try.
+    expect(messagesStore.get(id)).toMatchObject({ rev: 0, state: { k: 'submitting' }, issue: 'timeout' });
     const cached = feedStore.get(CONV)!;
     expect(cached).toMatchObject({ loaded: true, source: 'cached' });
     expect(cached.rows.length).toBeGreaterThan(0);

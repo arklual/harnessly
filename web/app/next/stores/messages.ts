@@ -48,7 +48,7 @@ export interface MessageView {
   /** submitting only: the page's term, by the machine's clock (slowMs, cmdTimeoutMs). */
   wait: Wait | null;
   /** submitting only: why the last try did not get an answer; the outbox sends again when the machine is back. */
-  issue: 'timeout' | 'network' | 'http' | null;
+  issue: 'timeout' | 'network' | 'http' | RefuseCode | null;
 }
 
 export const messagesStore = createKeyedStore<ClientId, MessageView>();
