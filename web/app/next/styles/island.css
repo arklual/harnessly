@@ -419,3 +419,53 @@
   color: var(--hx-fg-3);
   font-size: var(--hx-text-sm);
 }
+/* The folded chat's status (TCK-3156): the agent's last line over what it does now. It unfolds by its rows, so a status
+   with the line and one without come and go the same way. */
+.hx-island__status {
+  display: grid;
+  grid-template-rows: 0fr;
+  height: auto;
+  margin-bottom: -8px;
+  padding: 0;
+  border-radius: 20px;
+  transition:
+    opacity 260ms ease,
+    transform 420ms var(--site-ease),
+    margin 420ms var(--site-ease),
+    grid-template-rows 420ms var(--site-ease);
+}
+.hx-island__status[data-shown='true'] {
+  grid-template-rows: 1fr;
+}
+.hx-island__status-in {
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.hx-island__now {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 6px 0 12px;
+}
+.hx-island__last {
+  display: -webkit-box;
+  overflow: hidden;
+  padding: 10px 12px 0;
+  border: 0;
+  background: none;
+  color: var(--hx-fg-2);
+  font: inherit;
+  font-size: var(--hx-text-sm);
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.hx-island__last:hover {
+  color: var(--hx-fg-1);
+}

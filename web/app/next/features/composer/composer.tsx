@@ -12,6 +12,7 @@ import {
   useState,
   type ClipboardEvent,
   type KeyboardEvent,
+  type ReactNode,
   type Ref,
 } from 'react';
 import { KEY_ACTION, keyAction } from '@/next/features/composer/keys';
@@ -104,6 +105,8 @@ export interface IComposerProps {
   inputRef?: Ref<HTMLTextAreaElement>;
   /** The field stands in its place before the chat is known (a page just loaded): quiet, nothing in it can be used yet. */
   quiet?: boolean;
+  /** The host's own buttons on the bar, before the microphone (a design's «pick a block»). */
+  tools?: ReactNode;
 }
 
 /** The recording bar's exit, as long as hx-recbar-out in composer.css. */
@@ -499,6 +502,7 @@ const Composer = (props: IComposerProps) => {
             {props.limits && <LimitsChip view={props.limits} />}
             <span className="hx-spacer" />
             {props.contextRing && <ContextRing {...props.contextRing} />}
+            {props.tools}
             {props.onMic && <RoundButton icon="mic" label={t('next.composer.voice')} onClick={props.onMic} />}
             {/* While the agent works the field shows one button: stop with an empty field, the arrow with a message
                 (↵ into the queue, ⌃↵ straight into its turn). */}

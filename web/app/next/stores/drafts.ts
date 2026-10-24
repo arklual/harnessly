@@ -12,7 +12,9 @@ export interface Draft {
 
 /** The key of a new chat's draft before it has a conversation. */
 export const NEW_CHAT = 'new' as const;
-export type DraftKey = ConvId | typeof NEW_CHAT;
+/** The draft of a design that has no chat yet: its first message (bindings/design-conv.ts). */
+export type DesignDraftKey = `design:${string}`;
+export type DraftKey = ConvId | typeof NEW_CHAT | DesignDraftKey;
 
 export const draftsStore = createKeyedStore<DraftKey, Draft>();
 

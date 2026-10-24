@@ -15,12 +15,13 @@ import {
 } from '@/next/commands';
 import { deviceId } from '@/next/core/device';
 import { pageText, settled } from '@/next/bindings/outcome';
-import ChatDock from '@/next/bindings/chat-dock';
+import ChatDock, { type IDockExtra } from '@/next/bindings/chat-dock';
 import { uploadSrc } from '@/next/commands/uploads';
 import { AttachmentSrc } from '@/next/ui/attachment-thumb';
 import { useFeedItems } from '@/next/bindings/feed-items';
 import { modelName, pickerAgentOf } from '@/next/features/composer/agents';
 import Feed from '@/next/features/chat/feed';
+import type { FeedItem } from '@/next/features/chat/types';
 import GateCard from '@/next/features/questions/gate-card';
 import type { PermissionScope } from '@/next/features/questions/types';
 import { useConversationChannel } from '@/next/core/realtime/hub';
@@ -46,6 +47,10 @@ interface IChatViewProps {
   onOpenRef?: (ref: string) => void;
   /** Brings up the right column, with the background agents the finished answer waits for. */
   onShowBackground: () => void;
+  /** What the host adds to the dock (a design's notes). */
+  dockExtra?: IDockExtra | null;
+  /** Drawn while the feed is not read yet instead of its skeleton: a chat just created shows its first message. */
+  pendingItems?: FeedItem[] | null;
 }
 
 interface IGateOfProps {
@@ -81,9 +86,12 @@ const ChatView = ({
   onOpenFile,
   onOpenRef,
   onShowBackground,
+  dockExtra = null,
+  pendingItems = null,
 }: IChatViewProps) => {
   useConversationChannel(machine, conv);
-  const items = useFeedItems(conv, machine);
+  const read = useFeedItems(conv, machine);
+  const items = read ?? pendingItems;
   const feed = useFeed(conv);
   const connection = useConnection(machine);
   const machineView = useMachine(machine);
@@ -217,7 +225,7 @@ const ChatView = ({
           return settled(cancelMessage(clientId));
         }}
         renderGate={renderGate}
-        dock={<ChatDock conv={conv} machine={machine} />}
+        dock={<ChatDock conv={conv} machine={machine} extra={dockExtra} />}
       />
       <SelBar onAdd={(text, note) => addQuote(conv, text, note)} />
     </AttachmentSrc.Provider>

@@ -2808,3 +2808,46 @@
     animation: none;
   }
 }
+/* The open chat is the usual chat (TCK-3156): its feed and its field fill the column or the window under the head, and
+   the island — the folded chat — steps away while it is open and comes back when it folds. */
+.hx-site__conv {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  transition:
+    opacity 300ms ease,
+    transform 420ms var(--site-ease);
+}
+.hx-site__conv[data-state='closing'] {
+  opacity: 0;
+  transform: translateY(8px);
+}
+.hx-site__conv > .hx-chat > .hx-feed {
+  padding: 4px 12px var(--dock-pad, 168px);
+}
+.hx-site__conv > .hx-chat > .hx-dock {
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+}
+.hx-site[data-mode='chat'] .hx-island,
+.hx-site[data-mode='float'] .hx-island {
+  opacity: 0;
+  transform: translateY(16px);
+  pointer-events: none;
+  visibility: hidden;
+  transition:
+    left 560ms var(--site-ease),
+    width 560ms var(--site-ease),
+    bottom 560ms var(--site-ease),
+    opacity 300ms ease,
+    transform 420ms var(--site-ease),
+    visibility 0s linear 300ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-site__conv {
+    transition: none;
+  }
+}
