@@ -130,6 +130,8 @@ export interface ISidebarProps {
   onCloseDrawer: () => void;
   onPickMachine?: (id: string) => Promise<void>;
   onManageMachines?: () => void;
+  /** What the folded rail lists in place of the projects (the live chats); shown only on the rail. */
+  rail?: ReactNode;
   ref?: Ref<HTMLElement>;
 }
 
@@ -285,6 +287,7 @@ const Sidebar = ({
   onCloseDrawer,
   onPickMachine,
   onManageMachines,
+  rail,
   ref,
 }: ISidebarProps) => {
   const { pending, run } = usePendingList();
@@ -631,6 +634,7 @@ const Sidebar = ({
       </nav>
 
       <div className="hx-sidebar__list" ref={listRef}>
+        {rail}
         {showSkeleton && <ListSkeleton />}
         {chats === null && loadError !== null && onRetryLoad && (
           <div className="hx-snote">

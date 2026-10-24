@@ -828,5 +828,12 @@
   "next.groupMenu.nameLabel": "Название группы",
   "next.groupMenu.delete": "Удалить группу",
   "next.newChat.inProject": "В проекте «{project}»",
-  "next.newChat.inProjectClear": "Начать вне проекта"
+  "next.newChat.inProjectClear": "Начать вне проекта",
+  "next.tabs.label": "Вкладки",
+  "next.tabs.new": "Новая вкладка",
+  "next.tabs.close": "Закрыть вкладку",
+  "next.tabs.home": "Главная",
+  "next.tabs.chat": "Чат",
+  "next.tabs.tools": "Что открыть",
+  "next.rail.active": "Активные чаты"
 }

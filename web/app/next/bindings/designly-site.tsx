@@ -13,6 +13,8 @@ import {
 } from '@/next/features/designly/api';
 import { openPreview } from '@/next/core/net/preview';
 import { useSiteStage } from '@/next/bindings/site-stage';
+import { useTabState, useTabTitle } from '@/next/stores/tabs';
+import { ROUTE, routePath } from '@/next/routes/routes';
 import { useLinkRestored } from '@/next/stores/connection';
 import type { MachineId } from '@/next/protocol/v2';
 import { toast } from '@/next/ui/toast';
@@ -33,7 +35,12 @@ const pagesOf = (design: IDesign): ISitePage[] =>
   design.boards.map((b) => ({ path: b.path, name: b.title || b.path }));
 
 let tabSeq = 0;
-const newTab = (path: string): ISiteTab => ({ id: `t${++tabSeq}`, hist: [path], hi: 0 });
+/** Unique across reloads too: the window's tab keeps the design's tabs (useTabState). */
+const newTab = (path: string): ISiteTab => ({
+  id: `t${Date.now().toString(36)}${(++tabSeq).toString(36)}`,
+  hist: [path],
+  hi: 0,
+});
 
 /** The project of the design in a library read; null when the design is not in it. */
 const projectIn = (library: IDesignLibrary, id: string): IProject | null => {
@@ -62,8 +69,9 @@ const DesignlySite = ({ machine, id, maxed, onToggleMax, onOpenDrawer, onMissing
   });
   const [project, setProject] = useState<IProject | null>(start.project);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [tabs, setTabs] = useState<ISiteTab[]>(start.tab ? [start.tab] : []);
-  const [tab, setTab] = useState(start.tab?.id ?? '');
+  // The design's own tabs and their history belong to the window's tab: switching back finds the same page.
+  const [tabs, setTabs] = useTabState<ISiteTab[]>(`site:${id}:tabs`, start.tab ? [start.tab] : []);
+  const [tab, setTab] = useTabState(`site:${id}:tab`, start.tab?.id ?? '');
   /** The slot's answer for the page it was asked for; a stale one (another page, a reload) does not count. */
   const [slot, setSlot] = useState<{
     key: string;
@@ -76,9 +84,10 @@ const DesignlySite = ({ machine, id, maxed, onToggleMax, onOpenDrawer, onMissing
   } | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [attempt, setAttempt] = useState(0);
-  const seeded = useRef(start.tab !== null);
+  const seeded = useRef(tabs.length > 0);
   // The link coming back reads the library again, quietly: the open design stays as it is.
   const restored = useLinkRestored(machine);
+  useTabTitle(routePath({ kind: ROUTE.site, id }), project?.design.title ?? null);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -153,7 +162,7 @@ const DesignlySite = ({ machine, id, maxed, onToggleMax, onOpenDrawer, onMissing
   const updateTab = useCallback(
     (change: (x: ISiteTab) => ISiteTab) =>
       setTabs((list) => list.map((x) => (x.id === (current?.id ?? '') ? change(x) : x))),
-    [current?.id],
+    [current?.id, setTabs],
   );
 
   if (loadError !== null && project === null) {

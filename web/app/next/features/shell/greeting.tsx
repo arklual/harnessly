@@ -14,12 +14,14 @@ export interface IGreetingProps {
   composer?: ReactNode;
   /** The project the new chat starts in, when one was picked; the cross clears it. */
   into?: { name: string; onClear: () => void } | null;
+  /** The places to open, under the field. */
+  tools?: ReactNode;
   /** The page opens from a chat: its field rises up under the greeting; from any other screen it stands in place. */
   fromChat?: boolean;
 }
 
 /** The start page (`/`): the question in the middle of the stage, the way to continue a terminal session, the field. */
-const Greeting = ({ name, onResume, composer, into = null, fromChat = false }: IGreetingProps) => {
+const Greeting = ({ name, onResume, composer, into = null, tools, fromChat = false }: IGreetingProps) => {
   const chip = usePresence(into, INTO_EXIT_MS);
   return (
     <div
@@ -62,6 +64,7 @@ const Greeting = ({ name, onResume, composer, into = null, fromChat = false }: I
         </div>
       </div>
       {composer}
+      {tools}
     </div>
   );
 };

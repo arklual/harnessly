@@ -9,6 +9,7 @@ import '@/next/styles/ui.css';
 import '@/next/styles/shell.css';
 import '@/next/styles/sidebar.css';
 import '@/next/styles/header.css';
+import '@/next/styles/tabs.css';
 
 import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { appConfig } from '@/platform/config';
@@ -35,6 +36,11 @@ import ChatStage from '@/next/features/shell/chat-stage';
 import QuietChat from '@/next/bindings/quiet-chat';
 import { PHONE_QUERY } from '@/next/features/shell/gestures';
 import Greeting from '@/next/features/shell/greeting';
+import HomeTools, { type IHomeTool } from '@/next/features/shell/home-tools';
+import RailChats from '@/next/features/sidebar/rail-chats';
+import { useShellTabs, wantsNewTab } from '@/next/bindings/tabs';
+import { useTopTabs } from '@/next/stores/tabs';
+import { usePhone } from '@/next/ui/use-media';
 import Sidebar, { THEME } from '@/next/features/sidebar/sidebar';
 import LegacyScreen, { LEGACY_SCREEN } from '@/next/legacy/screens';
 import {
@@ -178,12 +184,19 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState(CHAT_SCOPES[0]?.id ?? 'all');
   const login = owner.split('@')[0] ?? '';
+  // The tabs over the window: a browser's, on a wide window, unless switched off in Settings.
+  const phone = usePhone();
+  const tabs = useShellTabs(model.chats, useTopTabs() && !phone);
   const name = (me.k === 'ready' ? me.me.name : null) ?? appConfig().people[login] ?? null;
 
-  const openChat = useCallback((id: string) => {
-    goTo({ kind: ROUTE.chat, id });
-    setDrawerOpen(false);
-  }, []);
+  const { navigate, openInNewTab } = tabs;
+  const openChat = useCallback(
+    (id: string) => {
+      navigate({ kind: ROUTE.chat, id });
+      setDrawerOpen(false);
+    },
+    [navigate],
+  );
 
   // An address of the current interface (`/?c=<key>`) opens the same chat here, once, on load.
   useEffect(() => {
@@ -286,7 +299,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
 
   // «More» of the design: its screens, opened as pages of the new interface; on the phone the drawer lets go of the page.
   const openScreen = (next: TRoute) => {
-    goTo(next);
+    navigate(next);
     setDrawerOpen(false);
   };
   const profile: readonly IMoreItem[] = [
@@ -398,8 +411,9 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       onNewChat={() => {
         newChatProjectStore.set(null);
         // From Designly the field flies back down to the start page's.
-        if (route.kind === ROUTE.designly) flyComposer(FLY_FIELD.designly, FLY_FIELD.home, () => goTo(HOME));
-        else goTo(HOME);
+        if (route.kind === ROUTE.designly && !wantsNewTab())
+          flyComposer(FLY_FIELD.designly, FLY_FIELD.home, () => goTo(HOME));
+        else navigate(HOME);
         setDrawerOpen(false);
       }}
       onSearch={() => {
@@ -408,9 +422,9 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       }}
       onDesignly={() => {
         // From the start page the field flies up to Designly's.
-        if (route.kind === ROUTE.home)
+        if (route.kind === ROUTE.home && !wantsNewTab())
           flyComposer(FLY_FIELD.home, FLY_FIELD.designly, () => goTo({ kind: ROUTE.designly }));
-        else goTo({ kind: ROUTE.designly });
+        else navigate({ kind: ROUTE.designly });
         setDrawerOpen(false);
       }}
       onNotifications={(anchor) => toggleNotifications(anchor, 'right')}
@@ -419,8 +433,42 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       onCloseDrawer={() => setDrawerOpen(false)}
       onPickMachine={model.pickMachine}
       onManageMachines={() => openScreen({ kind: ROUTE.settings, section: 'machines' })}
+      rail={
+        <RailChats
+          chats={noV2 ? NO_CHATS : model.chats}
+          currentId={currentId}
+          onOpen={(id, newTab) => {
+            if (newTab) openInNewTab({ kind: ROUTE.chat, id }, true);
+            else openChat(id);
+          }}
+        />
+      }
     />
   );
+
+  // Under the start page's field: where else the window goes.
+  const toolOf = (id: string, icon: string, label: string, next: TRoute): IHomeTool => ({
+    id,
+    icon,
+    label,
+    onOpen: (newTab) => {
+      if (newTab) openInNewTab(next, true);
+      else navigate(next);
+    },
+  });
+  const homeTools: readonly IHomeTool[] = [
+    toolOf('designly', 'palette', 'Designly', { kind: ROUTE.designly }),
+    toolOf('apps', 'app-window', t('next.sidebar.apps'), { kind: ROUTE.apps }),
+    {
+      id: 'search',
+      icon: 'search',
+      label: t('next.sidebar.search'),
+      onOpen: () => setSearchOpen(true),
+    },
+    toolOf('stats', 'chart-column', t('next.sidebar.stats'), { kind: ROUTE.stats }),
+    toolOf('efficiency', 'gauge', t('next.sidebar.efficiency'), { kind: ROUTE.efficiency }),
+    toolOf('settings', 'settings', t('next.shell.settings'), { kind: ROUTE.settings, section: null }),
+  ];
 
   const overlays = (
     <>
@@ -502,6 +550,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       drawerOpen={drawerOpen}
       onDrawerChange={setDrawerOpen}
       sidebar={sidebar}
+      tabs={tabs.strip}
       overlays={overlays}
       textSize={me.k === 'ready' ? me.me.settings.textSize : undefined}
     >
@@ -538,6 +587,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
           fromChat={screens.before === ROUTE.chat}
           onResume={resumeDialog.show}
           into={into}
+          tools={<HomeTools tools={homeTools} />}
           composer={
             <HomeComposer
               machine={model.active}
@@ -599,7 +649,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       {route.kind === ROUTE.efficiency && <LegacyScreen screen={LEGACY_SCREEN.efficiency} />}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.site && model.active && (
         <RailSite
-          key={`${model.active}/${route.id}`}
+          key={`${model.active}/${route.id}/${tabs.activeId}`}
           machine={model.active}
           id={route.id}
           onToggleMax={toggleRail}

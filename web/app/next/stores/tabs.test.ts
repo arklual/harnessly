@@ -1,0 +1,182 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  activateTab,
+  activeTab,
+  closeOtherTabs,
+  closeTab,
+  createTab,
+  HOME_PATH,
+  initTabs,
+  moveTab,
+  navigateTab,
+  nthTab,
+  openTab,
+  parseSaved,
+  patchTab,
+  resetTabs,
+  serialize,
+  startTabs,
+  stepTab,
+  tabs,
+  tabsSnapshot,
+  TABS_KEY,
+  type ITabsState,
+} from '@/next/stores/tabs';
+
+const state = (...paths: string[]): ITabsState => {
+  const list = paths.map((path, i) => createTab(path, `t${i + 1}`));
+  return { tabs: list, active: list[0].id };
+};
+const paths = (s: ITabsState) => s.tabs.map((tab) => tab.path);
+
+describe('tabs: open and navigate', () => {
+  it('opens a tab right after the active one and switches to it', () => {
+    const s = openTab(activateTab(state('/', '/c/tab-a', '/settings'), 't2'), '/designly', { id: 'n' });
+    expect(paths(s)).toEqual(['/', '/c/tab-a', '/designly', '/settings']);
+    expect(s.active).toBe('n');
+  });
+
+  it('opens «+» at the end, and a ⌘-click behind the active tab', () => {
+    const end = openTab(state('/c/tab-a', '/c/tab-b'), '/', { at: 'end', id: 'n' });
+    expect(paths(end)).toEqual(['/c/tab-a', '/c/tab-b', '/']);
+    const behind = openTab(state('/c/tab-a', '/c/tab-b'), '/c/tab-c', { background: true });
+    expect(paths(behind)).toEqual(['/c/tab-a', '/c/tab-c', '/c/tab-b']);
+    expect(behind.active).toBe('t1');
+  });
+
+  it('navigates the active tab only, and a new place starts with no title and no scroll', () => {
+    const s0 = patchTab(state('/c/tab-a', '/settings'), 't1', { title: 'A', scroll: { '.hx-feed': 300 } });
+    const s = navigateTab(s0, '/designly/afisha');
+    expect(paths(s)).toEqual(['/designly/afisha', '/settings']);
+    expect(activeTab(s)).toMatchObject({ title: null, scroll: null });
+    expect(navigateTab(s, '/designly/afisha')).toBe(s);
+  });
+});
+
+describe('tabs: close', () => {
+  it('hands the active tab over to the right neighbour, at the end to the left one', () => {
+    const middle = closeTab(activateTab(state('/a', '/b', '/c'), 't2'), 't2');
+    expect(paths(middle)).toEqual(['/a', '/c']);
+    expect(middle.active).toBe('t3');
+    const last = closeTab(activateTab(state('/a', '/b', '/c'), 't3'), 't3');
+    expect(last.active).toBe('t2');
+  });
+
+  it('closing a background tab keeps the active one', () => {
+    const s = closeTab(state('/a', '/b'), 't2');
+    expect(s.active).toBe('t1');
+    expect(paths(s)).toEqual(['/a']);
+  });
+
+  it('closing the last tab leaves a home tab', () => {
+    const s = closeTab(state('/c/tab-a'), 't1');
+    expect(paths(s)).toEqual([HOME_PATH]);
+    expect(s.active).toBe(s.tabs[0].id);
+  });
+
+  it('closes the others', () => {
+    expect(paths(closeOtherTabs(state('/a', '/b', '/c'), 't2'))).toEqual(['/b']);
+  });
+});
+
+describe('tabs: reorder and switch', () => {
+  it('moves a tab to another place, clamped to the strip', () => {
+    expect(paths(moveTab(state('/a', '/b', '/c'), 't1', 2))).toEqual(['/b', '/c', '/a']);
+    expect(paths(moveTab(state('/a', '/b', '/c'), 't3', -4))).toEqual(['/c', '/a', '/b']);
+    const s = state('/a');
+    expect(moveTab(s, 't1', 0)).toBe(s);
+  });
+
+  it('steps round the ends and picks by number, 9 the last one', () => {
+    const s = state('/a', '/b', '/c');
+    expect(stepTab(s, -1).active).toBe('t3');
+    expect(stepTab(activateTab(s, 't3'), 1).active).toBe('t1');
+    expect(nthTab(s, 2).active).toBe('t2');
+    expect(nthTab(s, 9).active).toBe('t3');
+    expect(nthTab(s, 5)).toBe(s);
+  });
+});
+
+describe('tabs: restore', () => {
+  const saved = activateTab(state('/c/tab-a', '/designly/afisha'), 't2');
+
+  it('keeps the kept tabs when the address is the active one', () => {
+    expect(initTabs(saved, '/designly/afisha')).toEqual({ state: saved, go: null });
+  });
+
+  it('a bare / goes back to the active tab, unless asked not to', () => {
+    expect(initTabs(saved, HOME_PATH).go).toBe('/designly/afisha');
+    const plain = initTabs(saved, HOME_PATH, false);
+    expect(plain.go).toBeNull();
+    expect(activeTab(plain.state).path).toBe(HOME_PATH);
+  });
+
+  it('an address another tab has switches to it; a new one opens a tab', () => {
+    expect(initTabs(saved, '/c/tab-a').state.active).toBe('t1');
+    const fresh = initTabs(saved, '/settings');
+    expect(paths(fresh.state)).toEqual(['/c/tab-a', '/designly/afisha', '/settings']);
+    expect(activeTab(fresh.state).path).toBe('/settings');
+  });
+
+  it('nothing kept: one tab of the address', () => {
+    const { state: s } = initTabs(null, '/c/tab-a');
+    expect(paths(s)).toEqual(['/c/tab-a']);
+  });
+});
+
+describe('tabs: persist', () => {
+  it('round-trips through its JSON and refuses what is not its own', () => {
+    const s = patchTab(state('/c/tab-a', '/'), 't1', { title: 'A', view: { 'site:x:tab': 'p1' } });
+    expect(parseSaved(serialize(s))).toEqual(s);
+    expect(parseSaved(null)).toBeNull();
+    expect(parseSaved('not json')).toBeNull();
+    expect(parseSaved(JSON.stringify({ v: 99, tabs: [] }))).toBeNull();
+    expect(
+      parseSaved(JSON.stringify({ v: 1, tabs: [{ id: 1 }, { id: 'a', path: '/x' }], active: 'zz' })),
+    ).toEqual({
+      tabs: [{ id: 'a', path: '/x', title: null, scroll: null, view: null }],
+      active: 'a',
+    });
+  });
+
+  describe('the store', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      localStorage.clear();
+      resetTabs();
+    });
+    afterEach(() => {
+      resetTabs();
+      vi.useRealTimers();
+    });
+
+    it('writes a moment after a change and comes back after a reload', () => {
+      expect(startTabs('/c/tab-a', true)).toBeNull();
+      tabs.open('/designly/afisha');
+      tabs.patch(tabsSnapshot().active, { title: 'Afisha' });
+      expect(localStorage.getItem(TABS_KEY)).toBeNull();
+      vi.advanceTimersByTime(400);
+      expect(parseSaved(localStorage.getItem(TABS_KEY))?.tabs.map((tab) => tab.path)).toEqual([
+        '/c/tab-a',
+        '/designly/afisha',
+      ]);
+
+      resetTabs();
+      expect(startTabs(HOME_PATH, true)).toBe('/designly/afisha');
+      expect(activeTab(tabsSnapshot()).title).toBe('Afisha');
+      // Started once: a second start changes nothing.
+      expect(startTabs('/settings', true)).toBeNull();
+      expect(tabsSnapshot().tabs).toHaveLength(2);
+    });
+
+    it('closing every tab leaves home, and the order is kept', () => {
+      startTabs('/a', true);
+      tabs.open('/b', { at: 'end' });
+      tabs.move(tabsSnapshot().active, 0);
+      expect(paths(tabsSnapshot())).toEqual(['/b', '/a']);
+      for (const tab of [...tabsSnapshot().tabs]) tabs.close(tab.id);
+      expect(paths(tabsSnapshot())).toEqual([HOME_PATH]);
+    });
+  });
+});
