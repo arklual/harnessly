@@ -42,7 +42,10 @@ export function useUploads(machine: MachineId | null, key: DraftKey, draftFiles:
 
   const send = useCallback(
     (id: string, file: File, abort: AbortController) => {
-      if (!machine) return;
+      if (!machine) {
+        fail(id, t('next.upload.noMachine'));
+        return;
+      }
       const limits = limitsOf(machine);
       const { bytes } = limitFor(file, limits);
       if (file.size > bytes) {
@@ -70,7 +73,18 @@ export function useUploads(machine: MachineId | null, key: DraftKey, draftFiles:
 
   const onFiles = useCallback(
     (files: File[]) => {
-      if (!machine) return;
+      // No machine yet (the list still loading): the files are shown with the reason, never dropped in silence.
+      if (!machine) {
+        const refused = files.map((file): ILocal => ({
+          id: `up-${(seq += 1)}`,
+          name: file.name,
+          kind: isHeic(file) || file.type.startsWith('image/') ? 'image' : 'file',
+          status: 'error',
+          error: t('next.upload.noMachine'),
+        }));
+        setLocal((rows) => [...rows, ...refused]);
+        return;
+      }
       for (const file of files) {
         const id = `up-${(seq += 1)}`;
         const abort = new AbortController();
