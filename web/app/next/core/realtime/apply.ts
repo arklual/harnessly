@@ -24,6 +24,7 @@ import {
 } from '@/next/stores/conversation';
 import { conversationsStore, convsCachedStore, convsLoadedStore } from '@/next/stores/conversations';
 import { favoritesStore } from '@/next/stores/favorites';
+import { applyRemoteDraft, applyRemoteDrafts } from '@/next/core/drafts-cloud';
 import { defaultCwdStore, projectsStore } from '@/next/stores/projects';
 import { machinesStore } from '@/next/stores/machines';
 import { applyMessage, applyPromptState } from '@/next/stores/messages';
@@ -97,6 +98,9 @@ export function applyConvsEvent(machine: MachineId, e: ConvsEvent): void {
       return;
     case 'favorites_upsert':
       favoritesStore.set(machine, e.favorites);
+      return;
+    case 'draft_upsert':
+      applyRemoteDraft(machine, e.draft);
   }
 }
 
@@ -194,6 +198,7 @@ export const storeSink: Sink = {
       defaultCwdStore.set(machine, s.data.defaultCwd);
       if (s.data.favorites) favoritesStore.set(machine, s.data.favorites);
       else favoritesStore.delete(machine);
+      applyRemoteDrafts(machine, s.data.drafts ?? []);
       convsLoadedStore.set(machine, true);
       return;
     }

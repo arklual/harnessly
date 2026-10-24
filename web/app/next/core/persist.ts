@@ -28,6 +28,7 @@ import {
   byActivity,
 } from '@/next/stores/conversations';
 import { draftsStore, type Draft, type DraftKey } from '@/next/stores/drafts';
+import { draftBaseStore, type DraftBase } from '@/next/stores/draft-sync';
 import { activeMachineStore } from '@/next/stores/machines';
 import { defaultCwdStore, projectsStore } from '@/next/stores/projects';
 import { messagesStore, putLocal, type MessageView } from '@/next/stores/messages';
@@ -125,6 +126,9 @@ export interface CachedList {
 }
 const LIST_KEY = 'list';
 
+/** A draft as IndexedDB keeps it: the field and, once the machine has it, the revision its text came from. */
+type KeptDraft = Draft & { base?: DraftBase };
+
 /** What the outbox keeps: a message the runtime has not shown yet and that is still meant to go. */
 export const keptInOutbox = (m: MessageView): boolean =>
   m.rev === 0 && (m.state.k === 'submitting' || m.state.k === 'failed' || m.state.k === 'uploading');
@@ -187,13 +191,19 @@ export function startPersistence(kv: KV, o: PersistOptions = {}): Persistence {
 
   const ready = (async () => {
     const [drafts, feeds, list] = await Promise.all([
-      kv.all<Draft>('drafts'),
+      kv.all<KeptDraft>('drafts'),
       kv.all<CachedFeed & { rank: number }>('feeds'),
       kv.get<CachedList>('convs', LIST_KEY),
     ]);
     if (o.outbox !== false) await enableOutbox();
     batch(() => {
-      for (const [k, d] of drafts) if (!draftsStore.has(k as DraftKey)) draftsStore.set(k as DraftKey, d);
+      for (const [k, { base, ...d }] of drafts) {
+        const key = k as DraftKey;
+        if (!draftsStore.has(key) && (d.text !== '' || d.attachments.length > 0)) draftsStore.set(key, d);
+        // A base the machine has already moved past (its snapshot came first) stays the newer one.
+        const now = draftBaseStore.get(key);
+        if (base && (!now || now.rev < base.rev)) draftBaseStore.set(key, base);
+      }
       // The least recent first, so the most recent ends at the head of the cache as it was before the reload.
       for (const [, f] of feeds.sort((a, b) => b[1].rank - a[1].rank)) {
         importFeed(f);
@@ -207,7 +217,12 @@ export function startPersistence(kv: KV, o: PersistOptions = {}): Persistence {
   const writeDraft = (k: DraftKey) => {
     draftTimers.delete(k);
     const d = draftsStore.get(k);
-    track(d ? kv.set('drafts', k, d) : kv.del('drafts', k));
+    const base = draftBaseStore.get(k);
+    // An empty field is kept while it has a base: the revision of a clear is what keeps an older text from coming back.
+    let kept: KeptDraft | null = null;
+    if (d) kept = base ? { ...d, base } : d;
+    else if (base) kept = { text: '', attachments: [], base };
+    track(kept ? kv.set('drafts', k, kept) : kv.del('drafts', k));
   };
 
   const writeFeeds = async () => {
@@ -237,7 +252,7 @@ export function startPersistence(kv: KV, o: PersistOptions = {}): Persistence {
     convsLoadedStore.subscribeAll(scheduleList),
   ];
 
-  const unDrafts = draftsStore.subscribeAll((changed) => {
+  const scheduleDrafts = (changed: ReadonlySet<DraftKey>) => {
     for (const k of changed) {
       clock.clearTimeout(draftTimers.get(k));
       draftTimers.set(
@@ -245,7 +260,13 @@ export function startPersistence(kv: KV, o: PersistOptions = {}): Persistence {
         clock.setTimeout(() => writeDraft(k), DRAFT_DELAY_MS),
       );
     }
-  });
+  };
+  const unDraftText = draftsStore.subscribeAll(scheduleDrafts);
+  const unDraftBase = draftBaseStore.subscribeAll(scheduleDrafts);
+  const unDrafts = () => {
+    unDraftText();
+    unDraftBase();
+  };
   const scheduleFeeds = () => {
     if (feedsTimer !== null) return;
     feedsTimer = clock.setTimeout(() => track(writeFeeds()), FEEDS_DELAY_MS);

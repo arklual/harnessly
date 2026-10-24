@@ -75,6 +75,8 @@ func newV2Live(d deps, c *core) *v2Live {
 	features = append(features, wire.FeatureApps)
 	// The Settings screen reads the agent CLIs' files of this machine, which are there to read or to make.
 	features = append(features, wire.FeatureSettings)
+	// The composers' drafts are kept here for every device of the person (draft.set, drafts.json).
+	features = append(features, wire.FeatureDrafts)
 	// Dictation is announced when this machine is set up for it at start: ffmpeg and the recognition service's socket.
 	var dictation *voice.Server
 	if dv := newVoice(); dv.Available() {

@@ -14,7 +14,7 @@
     "Feature": {
       "enum": [
         "queue", "steer", "questions", "permissions", "background", "model", "voice", "files", "checkpoints",
-        "designly", "search", "vault", "push", "terminal", "machine", "apps", "settings"
+        "designly", "search", "vault", "push", "terminal", "machine", "apps", "settings", "drafts"
       ]
     },
     "Reach": {"enum": ["online", "unreachable", "unknown"]},
@@ -82,7 +82,7 @@
     "ClientFrameKind": {"enum": ["hello", "sub", "unsub", "ping"]},
     "ServerFrameKind": {"enum": ["welcome", "snapshot", "ev", "pong", "error"]},
     "MachineEventType": {"enum": ["machine_status", "machine_load"]},
-    "ConvsEventType": {"enum": ["conversation_upsert", "conversation_state", "conversation_seen", "conversation_removed", "project_upsert", "favorites_upsert"]},
+    "ConvsEventType": {"enum": ["conversation_upsert", "conversation_state", "conversation_seen", "conversation_removed", "project_upsert", "favorites_upsert", "draft_upsert"]},
     "ConvEventType": {
       "enum": [
         "turn_started", "step", "entry_update", "entry_replace", "now", "question_asked",
@@ -98,7 +98,7 @@
         "conversation.create", "conversation.rename", "conversation.pin", "conversation.move",
         "conversation.delete", "conversation.restore", "conversation.resume", "model", "bg.stop",
         "project.create", "favorites.group.create", "favorites.group.rename", "favorites.group.delete",
-        "favorites.group.move", "favorites.place"
+        "favorites.group.move", "favorites.place", "draft.set"
       ]
     },
     "PromoteTo": {"enum": ["now", "steer"]},
@@ -1395,7 +1395,21 @@
         "conversations": {"type": "array", "items": {"$ref": "#/$defs/Conversation"}},
         "projects": {"type": "array", "items": {"$ref": "#/$defs/Project"}},
         "defaultCwd": {"type": "string"},
-        "favorites": {"$ref": "#/$defs/Favorites"}
+        "favorites": {"$ref": "#/$defs/Favorites"},
+        "drafts": {"type": "array", "items": {"$ref": "#/$defs/Draft"}}
+      }
+    },
+    "DraftKey": {"type": "string", "pattern": "^(tab-[A-Za-z0-9_-]+|new)$"},
+    "Draft": {
+      "type": "object",
+      "required": ["key", "text", "rev", "deviceId", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "key": {"$ref": "#/$defs/DraftKey"},
+        "text": {"type": "string", "maxLength": 20000},
+        "rev": {"type": "integer", "minimum": 1},
+        "deviceId": {"type": "string", "minLength": 1},
+        "at": {"type": "integer", "minimum": 0}
       }
     },
     "FavGroup": {
@@ -1504,6 +1518,12 @@
           "required": ["type", "favorites"],
           "additionalProperties": false,
           "properties": {"type": {"const": "favorites_upsert"}, "favorites": {"$ref": "#/$defs/Favorites"}}
+        },
+        {
+          "type": "object",
+          "required": ["type", "draft"],
+          "additionalProperties": false,
+          "properties": {"type": {"const": "draft_upsert"}, "draft": {"$ref": "#/$defs/Draft"}}
         }
       ]
     },
@@ -2112,6 +2132,17 @@
       }
     },
     "FavGroupId": {"type": "string", "pattern": "^fg-[A-Za-z0-9]{4,40}$"},
+    "Cmd_draft_set": {
+      "type": "object",
+      "required": ["opId", "key", "text", "rev"],
+      "additionalProperties": false,
+      "properties": {
+        "opId": {"type": "string", "minLength": 1},
+        "key": {"$ref": "#/$defs/DraftKey"},
+        "text": {"type": "string", "maxLength": 20000},
+        "rev": {"type": "integer", "minimum": 1}
+      }
+    },
     "Command": {
       "oneOf": [
         {
@@ -2257,6 +2288,12 @@
           "required": ["op", "body"],
           "additionalProperties": false,
           "properties": {"op": {"const": "favorites.place"}, "body": {"$ref": "#/$defs/Cmd_favorites_place"}}
+        },
+        {
+          "type": "object",
+          "required": ["op", "body"],
+          "additionalProperties": false,
+          "properties": {"op": {"const": "draft.set"}, "body": {"$ref": "#/$defs/Cmd_draft_set"}}
         }
       ]
     },
@@ -2521,6 +2558,16 @@
           "properties": {
             "op": {"const": "favorites.place"},
             "body": {"$ref": "#/$defs/Cmd_favorites_place"},
+            "result": {"$ref": "#/$defs/CmdResult"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "body", "result"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"const": "draft.set"},
+            "body": {"$ref": "#/$defs/Cmd_draft_set"},
             "result": {"$ref": "#/$defs/CmdResult"}
           }
         }

@@ -614,6 +614,7 @@ type ConvsSnapshot struct {
 	Projects      []Project      `json:"projects"`
 	DefaultCwd    string         `json:"defaultCwd"`
 	Favorites     *Favorites     `json:"favorites,omitempty"` // absent while nothing is grouped or placed
+	Drafts        []Draft        `json:"drafts,omitempty"`    // the composers' drafts kept on the machine; absent while none
 }
 
 // ConvSnapshot is the data of a conv:<id> snapshot. Turns are the last turns, oldest first; Entries are the steps
@@ -954,6 +955,7 @@ func (ConversationSeenEv) EventType() EventType    { return EvConversationSeen }
 func (ConversationRemovedEv) EventType() EventType { return EvConversationRemoved }
 func (ProjectUpsertEv) EventType() EventType       { return EvProjectUpsert }
 func (FavoritesUpsertEv) EventType() EventType     { return EvFavoritesUpsert }
+func (DraftUpsertEv) EventType() EventType         { return EvDraftUpsert }
 func (TurnStartedEv) EventType() EventType         { return EvTurnStarted }
 func (StepEv) EventType() EventType                { return EvStep }
 func (EntryUpdateEv) EventType() EventType         { return EvEntryUpdate }
@@ -1211,6 +1213,7 @@ func (FavGroupRenameCmd) Op() Op      { return OpFavGroupRename }
 func (FavGroupDeleteCmd) Op() Op      { return OpFavGroupDelete }
 func (FavGroupMoveCmd) Op() Op        { return OpFavGroupMove }
 func (FavPlaceCmd) Op() Op            { return OpFavPlace }
+func (DraftSetCmd) Op() Op            { return OpDraftSet }
 
 func (c SendCmd) OpKey() string                { return c.OpID }
 func (c CancelCmd) OpKey() string              { return c.OpID }
@@ -1236,6 +1239,7 @@ func (c FavGroupRenameCmd) OpKey() string      { return c.OpID }
 func (c FavGroupDeleteCmd) OpKey() string      { return c.OpID }
 func (c FavGroupMoveCmd) OpKey() string        { return c.OpID }
 func (c FavPlaceCmd) OpKey() string            { return c.OpID }
+func (c DraftSetCmd) OpKey() string            { return c.OpID }
 
 // CmdResult is the answer of a command. Accepted and queued carry the channel and seq from which the effect shows
 // on the socket — the page waits for that seq, not for a timer — and Rev or ID when the command made one;
@@ -1292,10 +1296,11 @@ const (
 	FeatureMachine     Feature = "machine"
 	FeatureApps        Feature = "apps"
 	FeatureSettings    Feature = "settings"
+	FeatureDrafts      Feature = "drafts"
 )
 
 // Features is every Feature, in the schema's order.
-var Features = []Feature{FeatureQueue, FeatureSteer, FeatureQuestions, FeaturePermissions, FeatureBackground, FeatureModel, FeatureVoice, FeatureFiles, FeatureCheckpoints, FeatureDesignly, FeatureSearch, FeatureVault, FeaturePush, FeatureTerminal, FeatureMachine, FeatureApps, FeatureSettings}
+var Features = []Feature{FeatureQueue, FeatureSteer, FeatureQuestions, FeaturePermissions, FeatureBackground, FeatureModel, FeatureVoice, FeatureFiles, FeatureCheckpoints, FeatureDesignly, FeatureSearch, FeatureVault, FeaturePush, FeatureTerminal, FeatureMachine, FeatureApps, FeatureSettings, FeatureDrafts}
 
 // Reach is whether the cluster hears a machine; standalone it is always online.
 type Reach string
@@ -1741,10 +1746,11 @@ const (
 	EvConversationRemoved EventType = "conversation_removed"
 	EvProjectUpsert       EventType = "project_upsert"
 	EvFavoritesUpsert     EventType = "favorites_upsert"
+	EvDraftUpsert         EventType = "draft_upsert"
 )
 
 // ConvsEventTypes is every ConvsEventType, in the schema's order.
-var ConvsEventTypes = []EventType{EvConversationUpsert, EvConversationState, EvConversationSeen, EvConversationRemoved, EvProjectUpsert, EvFavoritesUpsert}
+var ConvsEventTypes = []EventType{EvConversationUpsert, EvConversationState, EvConversationSeen, EvConversationRemoved, EvProjectUpsert, EvFavoritesUpsert, EvDraftUpsert}
 
 const (
 	EvTurnStarted         EventType = "turn_started"
@@ -1808,10 +1814,11 @@ const (
 	OpFavGroupDelete      Op = "favorites.group.delete"
 	OpFavGroupMove        Op = "favorites.group.move"
 	OpFavPlace            Op = "favorites.place"
+	OpDraftSet            Op = "draft.set"
 )
 
 // Ops is every Op, in the schema's order.
-var Ops = []Op{OpSend, OpCancel, OpRetry, OpPromote, OpAnswer, OpDecide, OpInterrupt, OpQueueResume, OpSeen, OpConversationCreate, OpConversationRename, OpConversationPin, OpConversationMove, OpConversationDelete, OpConversationRestore, OpConversationResume, OpModel, OpBgStop, OpProjectCreate, OpFavGroupCreate, OpFavGroupRename, OpFavGroupDelete, OpFavGroupMove, OpFavPlace}
+var Ops = []Op{OpSend, OpCancel, OpRetry, OpPromote, OpAnswer, OpDecide, OpInterrupt, OpQueueResume, OpSeen, OpConversationCreate, OpConversationRename, OpConversationPin, OpConversationMove, OpConversationDelete, OpConversationRestore, OpConversationResume, OpModel, OpBgStop, OpProjectCreate, OpFavGroupCreate, OpFavGroupRename, OpFavGroupDelete, OpFavGroupMove, OpFavPlace, OpDraftSet}
 
 // PromoteTo is where promote moves a queued message.
 type PromoteTo string

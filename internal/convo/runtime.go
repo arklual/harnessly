@@ -40,6 +40,11 @@ type Runtime struct {
 	favMu sync.Mutex
 	favs  wire.Favorites
 
+	// draftMu keeps the composers' drafts and their events in one order; draftsDirty: drafts.json is behind.
+	draftMu     sync.Mutex
+	drafts      draftBook
+	draftsDirty bool
+
 	opsMu    sync.Mutex
 	ops      map[string]opRecord
 	inflight map[string]chan struct{}
@@ -93,7 +98,7 @@ func New(d Deps) *Runtime {
 	if d.Log == nil {
 		d.Log = nopLog{}
 	}
-	return &Runtime{d: d, epoch: newID(), actors: map[string]*actor{}, bySession: map[string]string{}, ops: map[string]opRecord{},
+	return &Runtime{d: d, epoch: newID(), actors: map[string]*actor{}, bySession: map[string]string{}, ops: map[string]opRecord{}, drafts: draftBook{},
 		inflight: map[string]chan struct{}{}, stop: make(chan struct{})}
 }
 
@@ -149,6 +154,9 @@ func (r *Runtime) Start(ctx context.Context) error {
 		fs, err := s.loadFavorites()
 		errs = append(errs, err)
 		r.favs = fs
+		ds, err := s.loadDrafts()
+		errs = append(errs, err)
+		r.drafts = ds
 	}
 	if !r.inline {
 		if s := r.d.Store; s != nil {
@@ -173,6 +181,7 @@ func (r *Runtime) Stop() {
 			a.c.save(r.d.Clock.Now(), true)
 		}
 		r.saveOps()
+		r.saveDrafts()
 		return
 	}
 	select {
@@ -185,6 +194,7 @@ func (r *Runtime) Stop() {
 	}
 	r.wg.Wait()
 	r.saveOps()
+	r.saveDrafts()
 	if r.d.Store != nil {
 		r.d.Store.Close()
 	}
@@ -551,6 +561,7 @@ func (r *Runtime) opsSaver() {
 			return
 		case <-r.d.Clock.After(time.Second):
 			r.saveOps()
+			r.saveDrafts()
 		}
 	}
 }
@@ -610,6 +621,7 @@ func (r *Runtime) Conversations(ctx context.Context) (wire.ConvsSnapshot, error)
 		snap.Favorites = &favs
 	}
 	r.favMu.Unlock()
+	snap.Drafts = r.draftList()
 	return snap, nil
 }
 
@@ -712,6 +724,9 @@ func (r *Runtime) Tasks(ctx context.Context, id string) ([]wire.Task, error) {
 func (r *Runtime) Do(ctx context.Context, device string, cmd wire.Command) wire.CmdResult {
 	if cmd == nil || cmd.Validate() != nil {
 		return wire.Refused(wire.RefuseBadRequest)
+	}
+	if m, ok := cmd.(wire.DraftSetCmd); ok {
+		return r.draftSet(device, m)
 	}
 	budget := time.Duration(r.d.Limits.CmdBudgetMs) * time.Millisecond
 	ctx, cancel := context.WithTimeout(ctx, budget)

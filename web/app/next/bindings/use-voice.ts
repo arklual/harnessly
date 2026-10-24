@@ -90,19 +90,31 @@ const openMeter = (stream: MediaStream): IMeter | null => {
   }
 };
 
-export const useVoice = (machine: MachineId | null, text: string, setText: (value: string) => void) => {
+/**
+ * `current` reads the field's text where it is kept (a draft in its store): a dictation that outlives its field (the
+ * person went to another chat while speaking) still lands in that field's draft, after what was typed there meanwhile.
+ */
+export const useVoice = (
+  machine: MachineId | null,
+  text: string,
+  setText: (value: string) => void,
+  current?: () => string,
+) => {
   useMachine(machine);
   const [recording, setRecording] = useState<Recording | null>(null);
   const [recognized, setRecognized] = useState(0);
   const live = useRef<ISession | null>(null);
   const opening = useRef(false);
-  const latest = useRef({ text, setText });
+  const gone = useRef(false);
+  const latest = useRef({ text, setText, current });
   useLayoutEffect(() => {
-    latest.current = { text, setText };
+    latest.current = { text, setText, current };
   });
 
+  const fieldNow = () => (latest.current.current ? latest.current.current() : latest.current.text);
+
   /** The person typed in the field while it was dictating: what is recognized is added to their text, never over it. */
-  const edited = (session: ISession) => latest.current.text !== session.written;
+  const edited = (session: ISession) => fieldNow() !== session.written;
 
   const put = (session: ISession, value: string) => {
     session.written = value;
@@ -135,7 +147,7 @@ export const useVoice = (machine: MachineId | null, text: string, setText: (valu
     const whole = said.trim() || session.spoken.trim();
     if (!whole) toast(t('next.voice.silence'));
     else {
-      put(session, edited(session) ? join(latest.current.text, whole) : join(session.base, whole));
+      put(session, edited(session) ? join(fieldNow(), whole) : join(session.base, whole));
       setRecognized((n) => n + 1);
     }
     close(session);
@@ -189,6 +201,11 @@ export const useVoice = (machine: MachineId | null, text: string, setText: (valu
       return;
     } finally {
       opening.current = false;
+    }
+    // The field went while the browser was asking for the microphone: nothing is recorded for it.
+    if (gone.current) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
     }
     const mimeType = MIME_TYPES.find((type) => MediaRecorder.isTypeSupported(type));
     const meter = openMeter(stream);
@@ -287,11 +304,19 @@ export const useVoice = (machine: MachineId | null, text: string, setText: (valu
     return () => window.removeEventListener('keydown', onKey, true);
   }, [listening]);
 
-  const leave = useRef(cancel);
+  // Leaving the field (another chat, another screen) ends the recording as «stop» does, not as «cancel»: the microphone
+  // goes off at once and what was said is recognized into the field's draft, which outlives the field.
+  const leave = useRef(finish);
   useLayoutEffect(() => {
-    leave.current = cancel;
+    leave.current = finish;
   });
-  useEffect(() => () => leave.current(), []);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      leave.current();
+    };
+  }, []);
 
   return {
     recording,

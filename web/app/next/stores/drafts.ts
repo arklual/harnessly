@@ -1,5 +1,6 @@
 // The composer's draft per conversation: text and the attachments already uploaded. Written to IndexedDB 300 ms
-// after the last keystroke, so a reload or a lost connection keeps it.
+// after the last keystroke (and when the page is hidden), so a chat switch, a reload or a lost connection keeps it;
+// the text also goes to the machine for the person's other devices (core/drafts-cloud).
 
 import { createKeyedStore, flush, useKey } from '@/next/core/store';
 import type { AttachmentRef, ConvId } from '@/next/protocol/v2';
@@ -28,3 +29,14 @@ export function setDraft(k: DraftKey, d: Draft): void {
 }
 
 export const clearDraft = (k: DraftKey): void => draftsStore.delete(k);
+
+/** The field's text as it is now; '' for a field without a draft. */
+export const draftText = (k: DraftKey): string => draftsStore.get(k)?.text ?? '';
+
+/**
+ * Only the text: the attachments are read when the write happens, so a write that comes late (the end of a dictation
+ * after the person left the chat and added a file there) does not take them back.
+ */
+export function setDraftText(k: DraftKey, text: string): void {
+  setDraft(k, { text, attachments: draftsStore.get(k)?.attachments ?? [] });
+}

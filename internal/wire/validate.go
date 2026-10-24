@@ -455,6 +455,7 @@ func (s ConvsSnapshot) Validate() error {
 	if s.Favorites != nil {
 		errs = append(errs, under("favorites", s.Favorites.Validate()))
 	}
+	errs = append(errs, each("drafts", s.Drafts))
 	return errors.Join(errs...)
 }
 
