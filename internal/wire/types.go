@@ -1018,6 +1018,15 @@ type PromoteCmd struct {
 	To             PromoteTo `json:"to"`
 }
 
+// QueueMoveCmd puts a queued message before another queued one of the same conversation (BeforeClientID null: at the
+// end of the line). Only a message that is queued moves; one being typed, taken or past that stays where it is.
+type QueueMoveCmd struct {
+	OpID           string  `json:"opId"`
+	ConversationID string  `json:"conversationId"`
+	ClientID       string  `json:"clientId"`
+	BeforeClientID *string `json:"beforeClientId"`
+}
+
 // AnswerCmd answers a question: Answers, one per item, or ChatAbout to talk it over in words.
 type AnswerCmd struct {
 	OpID           string           `json:"opId"`
@@ -1207,6 +1216,7 @@ func (SendCmd) Op() Op                { return OpSend }
 func (CancelCmd) Op() Op              { return OpCancel }
 func (RetryCmd) Op() Op               { return OpRetry }
 func (PromoteCmd) Op() Op             { return OpPromote }
+func (QueueMoveCmd) Op() Op           { return OpQueueMove }
 func (AnswerCmd) Op() Op              { return OpAnswer }
 func (DecideCmd) Op() Op              { return OpDecide }
 func (InterruptCmd) Op() Op           { return OpInterrupt }
@@ -1234,6 +1244,7 @@ func (c SendCmd) OpKey() string                { return c.OpID }
 func (c CancelCmd) OpKey() string              { return c.OpID }
 func (c RetryCmd) OpKey() string               { return c.OpID }
 func (c PromoteCmd) OpKey() string             { return c.OpID }
+func (c QueueMoveCmd) OpKey() string           { return c.OpID }
 func (c AnswerCmd) OpKey() string              { return c.OpID }
 func (c DecideCmd) OpKey() string              { return c.OpID }
 func (c InterruptCmd) OpKey() string           { return c.OpID }
@@ -1313,10 +1324,11 @@ const (
 	FeatureApps        Feature = "apps"
 	FeatureSettings    Feature = "settings"
 	FeatureDrafts      Feature = "drafts"
+	FeatureQueueMove   Feature = "queue-move"
 )
 
 // Features is every Feature, in the schema's order.
-var Features = []Feature{FeatureQueue, FeatureSteer, FeatureQuestions, FeaturePermissions, FeatureBackground, FeatureModel, FeatureVoice, FeatureFiles, FeatureCheckpoints, FeatureDesignly, FeatureSearch, FeatureVault, FeaturePush, FeatureTerminal, FeatureMachine, FeatureApps, FeatureSettings, FeatureDrafts}
+var Features = []Feature{FeatureQueue, FeatureSteer, FeatureQuestions, FeaturePermissions, FeatureBackground, FeatureModel, FeatureVoice, FeatureFiles, FeatureCheckpoints, FeatureDesignly, FeatureSearch, FeatureVault, FeaturePush, FeatureTerminal, FeatureMachine, FeatureApps, FeatureSettings, FeatureDrafts, FeatureQueueMove}
 
 // Reach is whether the cluster hears a machine; standalone it is always online.
 type Reach string
@@ -1832,10 +1844,11 @@ const (
 	OpFavPlace            Op = "favorites.place"
 	OpGoal                Op = "goal"
 	OpDraftSet            Op = "draft.set"
+	OpQueueMove           Op = "queue.move"
 )
 
 // Ops is every Op, in the schema's order.
-var Ops = []Op{OpSend, OpCancel, OpRetry, OpPromote, OpAnswer, OpDecide, OpInterrupt, OpQueueResume, OpSeen, OpConversationCreate, OpConversationRename, OpConversationPin, OpConversationMove, OpConversationDelete, OpConversationRestore, OpConversationResume, OpModel, OpBgStop, OpProjectCreate, OpFavGroupCreate, OpFavGroupRename, OpFavGroupDelete, OpFavGroupMove, OpFavPlace, OpGoal, OpDraftSet}
+var Ops = []Op{OpSend, OpCancel, OpRetry, OpPromote, OpAnswer, OpDecide, OpInterrupt, OpQueueResume, OpSeen, OpConversationCreate, OpConversationRename, OpConversationPin, OpConversationMove, OpConversationDelete, OpConversationRestore, OpConversationResume, OpModel, OpBgStop, OpProjectCreate, OpFavGroupCreate, OpFavGroupRename, OpFavGroupDelete, OpFavGroupMove, OpFavPlace, OpGoal, OpDraftSet, OpQueueMove}
 
 // PromoteTo is where promote moves a queued message.
 type PromoteTo string

@@ -14,7 +14,7 @@
     "Feature": {
       "enum": [
         "queue", "steer", "questions", "permissions", "background", "model", "voice", "files", "checkpoints",
-        "designly", "search", "vault", "push", "terminal", "machine", "apps", "settings", "drafts"
+        "designly", "search", "vault", "push", "terminal", "machine", "apps", "settings", "drafts", "queue-move"
       ]
     },
     "Reach": {"enum": ["online", "unreachable", "unknown"]},
@@ -98,7 +98,7 @@
         "conversation.create", "conversation.rename", "conversation.pin", "conversation.move",
         "conversation.delete", "conversation.restore", "conversation.resume", "model", "bg.stop",
         "project.create", "favorites.group.create", "favorites.group.rename", "favorites.group.delete",
-        "favorites.group.move", "favorites.place", "goal", "draft.set"
+        "favorites.group.move", "favorites.place", "goal", "draft.set", "queue.move"
       ]
     },
     "PromoteTo": {"enum": ["now", "steer"]},
@@ -2144,6 +2144,17 @@
       }
     },
     "FavGroupId": {"type": "string", "pattern": "^fg-[A-Za-z0-9]{4,40}$"},
+    "Cmd_queue_move": {
+      "type": "object",
+      "required": ["opId", "conversationId", "clientId", "beforeClientId"],
+      "additionalProperties": false,
+      "properties": {
+        "opId": {"type": "string", "minLength": 1},
+        "conversationId": {"$ref": "#/$defs/ConvId"},
+        "clientId": {"type": "string", "minLength": 1},
+        "beforeClientId": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "null"}]}
+      }
+    },
     "Cmd_draft_set": {
       "type": "object",
       "required": ["opId", "key", "text", "rev"],
@@ -2313,6 +2324,12 @@
           "required": ["op", "body"],
           "additionalProperties": false,
           "properties": {"op": {"const": "draft.set"}, "body": {"$ref": "#/$defs/Cmd_draft_set"}}
+        },
+        {
+          "type": "object",
+          "required": ["op", "body"],
+          "additionalProperties": false,
+          "properties": {"op": {"const": "queue.move"}, "body": {"$ref": "#/$defs/Cmd_queue_move"}}
         }
       ]
     },
@@ -2597,6 +2614,16 @@
           "properties": {
             "op": {"const": "draft.set"},
             "body": {"$ref": "#/$defs/Cmd_draft_set"},
+            "result": {"$ref": "#/$defs/CmdResult"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "body", "result"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"const": "queue.move"},
+            "body": {"$ref": "#/$defs/Cmd_queue_move"},
             "result": {"$ref": "#/$defs/CmdResult"}
           }
         }

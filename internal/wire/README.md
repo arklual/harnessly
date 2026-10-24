@@ -457,3 +457,12 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
 52. **Subagents at work.** A conversation record carries `bgAgents` (absent when 0): how many background subagents the
     agent has running. A chat whose prompt is free but waits for them is still at work; the sidebar draws it so, and
     it becomes finished (and unread) only when they have reported and the turn is over.
+53. **Reordering the queue.** `queue.move {opId, conversationId, clientId, beforeClientId}` puts the queued message
+    `clientId` right before the queued message `beforeClientId` (`null`: at the end of the line). The effect shows as
+    a `queue_changed` on `conv:<id>` (the new `items` order, `rev` up) and the messages' `position`s that follow; the
+    answer is `accepted`. Only a queued message moves: one being typed, waiting in the agent's input or past that is
+    `refused{too-late}`, an unknown `clientId` is `refused{not-found}`. The order keeps what the line always had: the
+    messages sent «now» or into the turn stand ahead of the ones that merely wait, so a place that would put a message
+    across them, or before a message that has left the line meanwhile, is `refused{conflict}`; a move that changes
+    nothing is `accepted` at once. A runtime that has the command announces the feature `queue-move` in `hello`; the page
+    draws no drag handle without it.

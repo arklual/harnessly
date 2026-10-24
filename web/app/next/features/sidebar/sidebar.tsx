@@ -1,11 +1,8 @@
 import { Menu } from '@base-ui/react/menu';
 import Logo from '@/next/ui/logo';
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
-import { createPortal } from 'react-dom';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
-import { usePortalContainer } from '@/next/ui/portal';
-import { usePresence, type TPresenceState } from '@/next/ui/presence';
 import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
 import { useDelayed as useDelayedFlag } from '@/next/ui/skeleton';
 import usePendingList from '@/next/ui/use-pending-list';
@@ -25,6 +22,9 @@ import FavoritesSection, {
 } from '@/next/features/sidebar/favorites-section';
 import {
   DRAG,
+  DRAG_KINDS,
+  DROP,
+  DROP_KINDS,
   EMPTY_VIEW,
   PLAN,
   favoritesOf,
@@ -35,10 +35,13 @@ import {
   shiftGroupPlan,
   shiftPlan,
   type IFavGroupView,
+  type TDragKind,
   type TDropPlan,
 } from '@/next/features/sidebar/favorites';
 import { DAY_GROUP, sectionsOf, type TDayGroup } from '@/next/features/sidebar/group';
-import useDrag, { type IGhost } from '@/next/features/sidebar/use-drag';
+import DragGhost from '@/next/ui/drag-ghost';
+import { usePortalContainer } from '@/next/ui/portal';
+import useDrag from '@/next/ui/use-drag';
 import MachineCard from '@/next/features/sidebar/machine-card';
 import useRailTip, { isRail } from '@/next/features/sidebar/use-rail-tip';
 import useRowCard from '@/next/features/sidebar/row-card';
@@ -62,9 +65,6 @@ const DAY_LABEL: Record<TDayGroup, string> = {
   [DAY_GROUP.week]: t('next.sidebar.week'),
   [DAY_GROUP.older]: t('next.sidebar.older'),
 };
-
-/** The drag's ghost stays this long after the drop, fading out. */
-const GHOST_EXIT_MS = 180;
 
 /** Rows of the list skeleton under each of its three group labels. */
 const SKELETON_GROUPS = [2, 3, 5] as const;
@@ -173,26 +173,7 @@ const NavItem = ({ icon, label, current, dot, expanded, index, onClick, children
   </div>
 );
 
-/** What follows the pointer while a chat or a group is carried; it sits in the shell's portal, clear of the drawer's transform. */
-const DragGhost = ({
-  ghost,
-  state,
-  nodeRef,
-  host,
-}: {
-  ghost: IGhost;
-  state: TPresenceState;
-  nodeRef: (node: HTMLElement | null) => void;
-  host: HTMLElement | null;
-}) => {
-  const body = (
-    <div ref={nodeRef} className="hx-dragghost" data-state={state} data-kind={ghost.kind} aria-hidden="true">
-      <Icon name={ghost.kind === DRAG.group ? 'folder' : 'message-square'} size="sm" />
-      <span className="hx-dragghost__title">{ghost.label}</span>
-    </div>
-  );
-  return host ? createPortal(body, host) : body;
-};
+const ghostIcon = (kind: TDragKind) => (kind === DRAG.group ? 'folder' : 'message-square');
 
 const ProfileButton = ({
   person,
@@ -296,7 +277,6 @@ const Sidebar = ({
   const [renamingGroup, setRenamingGroup] = useState<{ id: string; state: TGroupState } | null>(null);
   const railTip = useRailTip();
   const listRef = useRef<HTMLDivElement>(null);
-  const portal = usePortalContainer();
   const rowCard = useRowCard();
   const loading = chats === null && loadError === null;
   const showSkeleton = useDelayedFlag(loading);
@@ -468,6 +448,11 @@ const Sidebar = ({
 
   const drag = useDrag({
     listRef,
+    dragKinds: DRAG_KINDS,
+    dropKinds: DROP_KINDS,
+    lined: (source, target) =>
+      target.kind === DROP.chat || (target.kind === DROP.group && source.kind === DRAG.group),
+    labelOf: (el) => el.querySelector('.hx-item__title')?.textContent ?? '',
     resolve: (source, target) => {
       const plan = resolveDrop(source, target, favView, chats ?? []);
       if (!plan) return null;
@@ -481,7 +466,6 @@ const Sidebar = ({
     },
     onDrop: runPlan,
   });
-  const ghost = usePresence(drag.ghost, GHOST_EXIT_MS);
 
   const projectOpen = (id: string, chatsOfProject: readonly ISidebarChat[]) =>
     projectChoice.get(id) ?? chatsOfProject.some((chat) => chat.id === currentId);
@@ -781,14 +765,7 @@ const Sidebar = ({
         />
       </div>
       {railTip.tip}
-      {ghost.value && (
-        <DragGhost
-          ghost={ghost.value}
-          state={ghost.state}
-          nodeRef={drag.ghostRef}
-          host={portal?.current ?? null}
-        />
-      )}
+      <DragGhost ghost={drag.ghost} nodeRef={drag.ghostRef} iconOf={ghostIcon} />
     </aside>
   );
 };

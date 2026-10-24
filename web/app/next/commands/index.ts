@@ -53,6 +53,14 @@ export const interrupt = (m: MachineId, conversationId: ConvId, pauseQueue = tru
 export const resumeQueue = (m: MachineId, conversationId: ConvId) =>
   runCommand(m, 'queue.resume', { conversationId });
 
+/** Puts a queued message before another of the queue (null: last); the order changes when the runtime has said so. */
+export const moveQueued = (
+  m: MachineId,
+  conversationId: ConvId,
+  clientId: string,
+  beforeClientId: string | null,
+) => runCommand(m, 'queue.move', { conversationId, clientId, beforeClientId });
+
 export const markSeen = (m: MachineId, conversationId: ConvId | 'all', upTo: Ms) =>
   runCommand(m, 'seen', { conversationId, upTo });
 

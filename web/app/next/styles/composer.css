@@ -724,8 +724,14 @@
   border-bottom: 0;
   border-radius: 20px 20px 0 0;
   background: linear-gradient(var(--hx-bg-hover), var(--hx-bg-hover)), var(--hx-bg-raised);
+  /* A long queue scrolls inside itself and does not push the chat off the screen. */
+  max-height: min(40dvh, 320px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 .hx-queue__slot {
+  position: relative;
   display: grid;
   grid-template-rows: 1fr;
   transition: grid-template-rows var(--hx-fold-ms) var(--hx-ease-out);
@@ -784,6 +790,77 @@
 .hx-queue__ic {
   flex: none;
   color: var(--hx-fg-3);
+}
+/* The grip carries a row to another place (use-drag): it takes the room of the status icon and a little more to be
+   hit, a line where the row would land shows on the edge of the row it is over, the carried row steps back. */
+.hx-queue__grip {
+  flex: none;
+  width: 24px;
+  height: 28px;
+  margin: 0 -4px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--hx-fg-3);
+  cursor: default;
+  transition:
+    background 200ms var(--hx-ease-out),
+    color 200ms var(--hx-ease-out);
+}
+.hx-queue__grip[data-drag] {
+  cursor: grab;
+}
+.hx-queue__grip[data-drag]:hover {
+  background: var(--hx-bg-raised);
+  color: var(--hx-fg-1);
+}
+.hx-queue__grip:focus-visible {
+  outline: 1.5px solid var(--hx-border-strong);
+  outline-offset: 0;
+}
+.hx-queue__grip[data-dragging='true'] {
+  opacity: 1;
+  cursor: grabbing;
+}
+.hx-queue[data-dragging] {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grabbing;
+}
+.hx-queue[data-dragging] :is(.hx-queue__grip, .hx-queue__del) {
+  cursor: grabbing;
+}
+.hx-queue__row:has(.hx-queue__grip[data-dragging='true']) {
+  opacity: 0.4;
+}
+/* Dropped, and the runtime has not answered yet: the row waits where it was. */
+.hx-queue__row[data-moving='true'] {
+  opacity: 0.6;
+}
+.hx-queue__slot[data-drop-edge]::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  z-index: 1;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--hx-accent);
+  box-shadow: 0 0 0 3px var(--hx-accent-soft);
+  pointer-events: none;
+  animation: hx-drop-line var(--hx-dur-sm) var(--hx-ease-out) both;
+}
+.hx-queue__slot[data-drop-edge='before']::before {
+  top: -1px;
+}
+.hx-queue__slot[data-drop-edge='after']::before {
+  bottom: -1px;
+}
+.hx-dragghost[data-kind='queued'] {
+  max-width: min(420px, 78vw);
 }
 .hx-queue__main {
   flex: 1;

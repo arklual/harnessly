@@ -1,6 +1,7 @@
 // The favorites of the sidebar: how the pinned chats stand (groups, order) and what a drop of a chat or a group on
 // a place of the list asks of the machine. Pure: the pointer and the DOM are use-drag's, the commands are the owner's.
 import type { ISidebarChat, ISidebarFavorites } from '@/next/features/sidebar/types';
+import { EDGE, type TEdge } from '@/next/ui/use-drag';
 
 export interface IFavGroupView {
   id: string;
@@ -68,6 +69,7 @@ export const neighboursOf = (view: IFavView, id: string): { prev: boolean; next:
 
 export const DRAG = { chat: 'chat', group: 'group' } as const;
 export type TDragKind = (typeof DRAG)[keyof typeof DRAG];
+export const DRAG_KINDS: readonly TDragKind[] = Object.values(DRAG);
 export interface IDragSource {
   kind: TDragKind;
   id: string;
@@ -81,10 +83,9 @@ export const DROP = {
   recent: 'recent',
 } as const;
 export type TDropKind = (typeof DROP)[keyof typeof DROP];
+export const DROP_KINDS: readonly TDropKind[] = Object.values(DROP);
 
-/** Which half of a row the pointer is over: the drop goes before the row or after it. */
-export const EDGE = { before: 'before', after: 'after' } as const;
-export type TEdge = (typeof EDGE)[keyof typeof EDGE];
+export { EDGE, type TEdge };
 
 export interface IDropTarget {
   kind: TDropKind;

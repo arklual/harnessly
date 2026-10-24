@@ -704,6 +704,22 @@ func TestFakeScenarios(t *testing.T) {
 	if m := upTo(func(e wire.Event) bool { m, ok := e.(wire.MessageUpsertEv); return ok && m.Message.ClientID == "w2" }).(wire.MessageUpsertEv); m.Message.State.Reason != wire.QueuedAgentBusy {
 		t.Fatalf("behind a working agent: %+v", m.Message.State)
 	}
+	// The queue's order: w3 goes before w2, and what is not in the line is refused.
+	send("w3", "Третье")
+	before := "w2"
+	if res := g.cmd(wire.OpQueueMove, wire.QueueMoveCmd{OpID: "mv", ConversationID: "tab-s5Qidl", ClientID: "w3", BeforeClientID: &before}); res.R != wire.ResultAccepted {
+		t.Fatalf("queue.move %+v", res)
+	}
+	upTo(func(e wire.Event) bool {
+		q, ok := e.(wire.QueueChangedEv)
+		return ok && slices.Equal(q.Queue.Items, []string{"w3", "w2"})
+	})
+	if res := g.cmd(wire.OpQueueMove, wire.QueueMoveCmd{OpID: "mv2", ConversationID: "tab-s5Qidl", ClientID: "w1"}); res.R != wire.ResultRefused || res.Code != wire.RefuseTooLate {
+		t.Fatalf("a message that is past the line: %+v", res)
+	}
+	if res := g.cmd(wire.OpCancel, wire.CancelCmd{OpID: "c3", ConversationID: "tab-s5Qidl", ClientID: "w3"}); res.R != wire.ResultAccepted {
+		t.Fatalf("cancel %+v", res)
+	}
 	if res := g.cmd(wire.OpInterrupt, wire.InterruptCmd{OpID: "stop", ConversationID: "tab-s5Qidl"}); res.R != wire.ResultAccepted {
 		t.Fatalf("interrupt %+v", res)
 	}

@@ -697,6 +697,17 @@ func (c PromoteCmd) Validate() error {
 	return errors.Join(scoped(c.OpID, c.ConversationID), need("clientId", c.ClientID), in("to", c.To, PromoteTos))
 }
 
+func (c QueueMoveCmd) Validate() error {
+	errs := []error{scoped(c.OpID, c.ConversationID), need("clientId", c.ClientID)}
+	if c.BeforeClientID != nil {
+		errs = append(errs, need("beforeClientId", *c.BeforeClientID))
+		if *c.BeforeClientID == c.ClientID {
+			errs = append(errs, errors.New("beforeClientId: a message is not placed before itself"))
+		}
+	}
+	return errors.Join(errs...)
+}
+
 func (c AnswerCmd) Validate() error {
 	errs := []error{scoped(c.OpID, c.ConversationID), questionID("questionId", c.QuestionID)}
 	if c.ChatAbout == (len(c.Answers) > 0) {
