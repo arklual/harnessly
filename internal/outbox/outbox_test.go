@@ -345,9 +345,15 @@ func TestTheAgentIsGone(t *testing.T) {
 	if st := r.state("m1"); st.Reason != wire.QueuedPaused || st.Wait == nil {
 		t.Fatalf("%+v", st)
 	}
-	if code := r.send("m2", "y", wire.ModeQueue); code != wire.RefuseAgentGone {
+	// A pane not found may be back (tmux that did not answer): the message waits; a closed tab refuses it.
+	if code := r.send("m2", "y", wire.ModeQueue); code != "" {
 		t.Fatal(code)
 	}
+	r.agent.State.Reason = string(wire.GoneTabClosed)
+	if code := r.send("m3", "z", wire.ModeQueue); code != wire.RefuseAgentGone {
+		t.Fatal(code)
+	}
+	r.agent.State.Reason = string(wire.GoneTmuxLost)
 	r.advance(QueuedTTL)
 	if st := r.state("m1"); st.Code != wire.MsgFailedExpired {
 		t.Fatalf("%+v", st)

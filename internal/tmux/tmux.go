@@ -126,8 +126,10 @@ func (t *Tmux) Sockets() []string {
 	return []string{t.cfg.Socket, t.cfg.LegacySocket}
 }
 
+// hasOn: a tmux that did not answer in time (a loaded machine) said nothing about the session, so it is not gone.
 func (t *Tmux) hasOn(socket, name string) bool {
-	return t.tmux(socket, "has-session", "-t", "="+name).err == nil
+	r := t.tmux(socket, "has-session", "-t", "="+name)
+	return r.err == nil || r.timedOut
 }
 
 // findLegacy is the server a legacy-named session lives on, probing the last known one first, or "".

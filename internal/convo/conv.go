@@ -245,6 +245,13 @@ func (c *conv) input(in agentstate.Input, now time.Time) {
 		}
 	}
 	c.effects(effects, before, now)
+	if p := c.box.Paused(); p != nil && p.Reason == wire.PausedAgentGone && c.rec.State.K != wire.StateGone {
+		// The pause was for an agent that is gone; one that is back (found again, a restart) takes its queue.
+		if ch, ok := c.box.Resume(now); ok {
+			c.change(ch, now)
+			c.pump(now)
+		}
+	}
 }
 
 func (c *conv) effects(effects []agentstate.Effect, before wire.AgentState, now time.Time) {
@@ -617,6 +624,11 @@ func (c *conv) observe(now time.Time) {
 	})
 }
 
+// lostTmux: the agent was taken for gone because its tmux session was not found, which a later look may disprove.
+func (c *conv) lostTmux() bool {
+	return c.rec.State.K == wire.StateGone && c.rec.State.Reason == string(wire.GoneTmuxLost)
+}
+
 // seeing acts on a look: the agent gone or exited, a menu up, busy or quiet.
 func (c *conv) seeing(s seen, now time.Time) {
 	c.probe = s.probe
@@ -626,6 +638,10 @@ func (c *conv) seeing(s seen, now time.Time) {
 			c.input(agentstate.Input{K: agentstate.Gone, GoneReason: wire.GoneTmuxLost}, now)
 		}
 		return
+	case c.lostTmux():
+		// The pane was taken for lost (tmux that failed to answer twice) and is there after all: the agent is back,
+		// unchecked, and the queue paused for it goes on.
+		c.input(agentstate.Input{K: agentstate.Restart}, now)
 	case c.probe.Shell:
 		c.input(agentstate.Input{K: agentstate.Shell, Resumable: c.probe.Resumable || c.rec.AgentSessionID != ""}, now)
 		return

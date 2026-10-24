@@ -479,8 +479,32 @@ func TestMachineGone(t *testing.T) {
 	if q := r.snap().Queue; q.Paused == nil || q.Paused.Reason != wire.PausedAgentGone {
 		t.Fatalf("queue: %+v", q)
 	}
-	if res := r.send("m2", "now?", wire.ModeQueue); res.Code != wire.RefuseAgentGone {
-		t.Fatalf("send to a gone agent: %+v", res)
+	// A session not found may be tmux that failed to answer on a loaded machine: the message waits for the pane.
+	if res := r.send("m2", "now?", wire.ModeQueue); res.Code != "" {
+		t.Fatalf("send to a lost agent: %+v", res)
+	}
+
+	// The pane is there after all: the agent is back and the paused queue goes on.
+	r.machine.probes["s1"] = Probe{Session: true, Foreground: true}
+	r.tick(time.Second)
+	if st := r.state(); st.K == wire.StateGone {
+		t.Fatalf("state after the pane came back: %+v", st)
+	}
+	if q := r.snap().Queue; q.Paused != nil || len(q.Items) != 2 {
+		t.Fatalf("queue after the pane came back: %+v", q)
+	}
+}
+
+// A closed tab is gone for good: a send is refused.
+func TestClosedTabRefusesSend(t *testing.T) {
+	r := newRig(t)
+	r.rt.d.Closer = &fakeCloser{}
+	r.open()
+	r.settle(wire.StateReady)
+	r.do(wire.ConversationDeleteCmd{OpID: "del", ID: r.id})
+	r.do(wire.ConversationRestoreCmd{OpID: "res", ID: r.id})
+	if res := r.send("m1", "hi", wire.ModeQueue); res.Code != wire.RefuseAgentGone {
+		t.Fatalf("send to a closed tab: %+v", res)
 	}
 }
 
