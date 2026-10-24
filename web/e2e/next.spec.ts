@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { createServer as listenUnix } from 'node:net';
@@ -17,6 +18,8 @@ import { freePort, type Runtime, startRuntime } from './runtime';
 // The new interface has no test ids: it is found by the design's class names and the agent's own words.
 
 const PASSWORD = 'correct horse';
+/** The Machine tab asks for its figures this often (ms). */
+const MACHINE_POLL_MS = 2000;
 const reply = (text: string) => `Fake agent reply: ${text}`;
 
 test.describe.configure({ mode: 'serial' });
@@ -449,6 +452,52 @@ test('6. a browser tab of the pane lists the servers and opens an address in a p
   await expect(pane.frameLocator('.hx-tbrowser__frame').getByRole('heading')).toHaveText(
     'pane preview works',
   );
+});
+
+test('6b. the Machine tab shows the load, and stops a heavy process of the user on the machine', async () => {
+  const pane = page.locator('.hx-pane');
+  let asks = 0;
+  page.on('request', (req) => {
+    if (new URL(req.url()).pathname.endsWith('/api/v2/machine/stats')) asks += 1;
+  });
+  await pane.locator('.hx-tabs__add').click();
+  await pane
+    .locator('.hx-tl__tile')
+    .filter({ has: page.locator('[data-i="cpu"]') })
+    .click();
+  const mach = pane.locator('.hx-mach');
+  await expect(mach).toBeVisible();
+  await expect(pane.locator('.hx-tab[aria-selected="true"]')).toContainText('Machine');
+  // The tiles in the design's order, the level, the cores, the disk with its parts and both charts.
+  await expect(mach.locator('.hx-ch-kpi__label')).toHaveText(['Processor', 'Memory', 'Disk', 'Network']);
+  await expect(mach.locator('.hx-lvl')).toBeVisible();
+  expect(await mach.locator('.hx-ch-heat i').count()).toBeGreaterThan(0);
+  await expect(mach.locator('.hx-ch-stack__part').last()).toHaveAttribute('data-free', 'true');
+  await expect(mach.locator('.hx-ch-frame')).toHaveCount(2);
+
+  // A process that burns a core, as the runtime's own user: it is the heaviest, and its row stops it.
+  const marker = `e2e-burner-${process.pid}`;
+  const burner = spawn(process.execPath, ['-e', 'for(;;){}', marker], { stdio: 'ignore' });
+  const ended = new Promise<string | null>((ok) => burner.once('exit', (_code, signal) => ok(signal)));
+  try {
+    const row = mach.locator('.hx-mach__proc').filter({ hasText: marker });
+    await expect(row).toBeVisible({ timeout: 30_000 });
+    await row.getByRole('button', { name: /^Stop / }).click();
+    // The machine answers, the row leaves and the process is gone.
+    await expect(page.locator('.hx-toast').filter({ hasText: 'stopped' })).toBeVisible();
+    await expect(row).toHaveCount(0, { timeout: 10_000 });
+    expect(await ended).toBe('SIGTERM');
+  } finally {
+    burner.kill('SIGKILL');
+  }
+
+  // The tab goes with its polling: nothing asks the machine for figures once it is closed.
+  await pane.locator('.hx-tab[aria-selected="true"]').hover();
+  await pane.locator('.hx-tab[aria-selected="true"] .hx-tab__x').click();
+  await expect(mach).toHaveCount(0);
+  const asked = asks;
+  await page.waitForTimeout(MACHINE_POLL_MS + 1500);
+  expect(asks).toBe(asked);
 });
 
 test('7. closing the shell tab ends the shell on the machine; Esc closes the pane', async () => {
