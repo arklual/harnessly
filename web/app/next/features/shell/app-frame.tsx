@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { PortalContext } from '@/next/ui/portal';
 import useDrawerSwipe from '@/next/features/shell/use-drawer-swipe';
+import useSideMotion from '@/next/features/shell/use-side-motion';
 
 export interface IAppFrameProps {
   /** The desktop sidebar is folded to its rail. */
@@ -38,7 +39,10 @@ const AppFrame = ({
   const appRef = useRef<HTMLDivElement>(null);
   const scrimRef = useRef<HTMLDivElement>(null);
   const portalRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   useDrawerSwipe({ app: appRef, scrim: scrimRef }, drawerOpen, onDrawerChange);
+  useSideMotion({ app: appRef, main: mainRef, body: bodyRef }, rail);
   // The entrance plays once the first frame is painted: sidebar from the left, the window, then the cascade inside.
   // Once it has played, what mounts later (another chat, a new row) has its own motion and does not replay it.
   const [play, setPlay] = useState<TPlay>(PLAY.wait);
@@ -71,8 +75,16 @@ const AppFrame = ({
       >
         <div ref={scrimRef} className="hx-scrim" aria-hidden="true" onClick={() => onDrawerChange(false)} />
         {sidebar}
-        <main className="hx-main hx-enter" data-eb="120" data-ed="700" inert={drawerOpen || undefined}>
-          {children}
+        <main
+          ref={mainRef}
+          className="hx-main hx-enter"
+          data-eb="120"
+          data-ed="700"
+          inert={drawerOpen || undefined}
+        >
+          <div ref={bodyRef} className="hx-main__body">
+            {children}
+          </div>
         </main>
         {overlays}
         <div ref={portalRef} className="hx-portal" />

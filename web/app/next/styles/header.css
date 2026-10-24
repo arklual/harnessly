@@ -112,6 +112,11 @@
 .hx-header__bell {
   display: none;
 }
+.hx-header__end {
+  display: flex;
+  align-items: center;
+  gap: var(--hx-space-2);
+}
 @media (max-width: 900px) {
   .hx-header {
     height: calc(52px + env(safe-area-inset-top));
@@ -121,6 +126,9 @@
   }
   .hx-header > .hx-spacer {
     display: none;
+  }
+  .hx-header__end {
+    display: contents;
   }
   .hx-header__title {
     flex: 1;

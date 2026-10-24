@@ -10,7 +10,7 @@ import '@/next/styles/shell.css';
 import '@/next/styles/sidebar.css';
 import '@/next/styles/header.css';
 
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { appConfig } from '@/platform/config';
 import { useTheme } from '@/platform/theme';
 import { useAgentTerminal } from '@/next/bindings/agent-terminal';
@@ -26,7 +26,8 @@ import ChatHeader from '@/next/features/header/chat-header';
 import { notificationsFromChats } from '@/next/features/notifications/from-chats';
 import NotificationCenter from '@/next/features/notifications/notification-center';
 import { CHAT_SCOPES, recentChats, searchChats } from '@/next/features/search/search-chats';
-import AppFrame from '@/next/features/shell/app-frame';
+import AppFrame, { type IAppFrameProps } from '@/next/features/shell/app-frame';
+import { toggleRail, useRail } from '@/next/bindings/rail';
 import ChatStage from '@/next/features/shell/chat-stage';
 import { PHONE_QUERY } from '@/next/features/shell/gestures';
 import Greeting from '@/next/features/shell/greeting';
@@ -74,28 +75,18 @@ const useLeaving = (value: string | null, ms: number): string | null => {
 };
 const SearchDialog = lazy(() => import('@/next/features/search/search-dialog'));
 
-/** The desktop sidebar folded to a rail; per device. */
-const RAIL_KEY = 'hx-sidebar-collapsed';
 /** A chat named by the address that the list does not have yet (a tab started a second ago) is waited for this long. */
 const CHAT_WAIT_MS = 15_000;
 /** The day groups and «5 мин» move on with this clock. */
 const CLOCK_MS = 60_000;
 
-const readRail = () => {
-  try {
-    return localStorage.getItem(RAIL_KEY) === '1';
-  } catch {
-    return false;
-  }
-};
+/** The frame with the rail read here, so that folding the sidebar draws the frame and not the shell around it. */
+const RailFrame = (props: Omit<IAppFrameProps, 'rail'>) => <AppFrame {...props} rail={useRail()} />;
 
-const writeRail = (collapsed: boolean) => {
-  try {
-    localStorage.setItem(RAIL_KEY, collapsed ? '1' : '0');
-  } catch {
-    // Private mode or full storage: the rail still folds for this page.
-  }
-};
+/** The Designly site's stage, which gives its room back to the page when the sidebar is folded. */
+const RailSite = (props: Omit<ComponentProps<typeof DesignlySite>, 'maxed'>) => (
+  <DesignlySite {...props} maxed={useRail()} />
+);
 
 const useClock = () => {
   const [now, setNow] = useState(() => Date.now());
@@ -174,22 +165,12 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
   const update = useAppUpdate();
   const currentId = route.kind === ROUTE.chat ? route.id : null;
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [rail, setRail] = useState(readRail);
   const [notifications, setNotifications] = useState<INotificationsState | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState(CHAT_SCOPES[0]?.id ?? 'all');
   const login = owner.split('@')[0] ?? '';
   const name = (me.k === 'ready' ? me.me.name : null) ?? appConfig().people[login] ?? null;
-
-  const toggleRail = useCallback(
-    () =>
-      setRail((current) => {
-        writeRail(!current);
-        return !current;
-      }),
-    [],
-  );
 
   const openChat = useCallback((id: string) => {
     goTo({ kind: ROUTE.chat, id });
@@ -268,7 +249,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [drawerOpen, toggleRail]);
+  }, [drawerOpen]);
 
   const chat = useMemo(
     () => (currentId === null ? null : (model.chats?.find((item) => item.id === currentId) ?? null)),
@@ -447,8 +428,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
   };
 
   return (
-    <AppFrame
-      rail={rail}
+    <RailFrame
       drawerOpen={drawerOpen}
       onDrawerChange={setDrawerOpen}
       sidebar={sidebar}
@@ -540,17 +520,16 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       {route.kind === ROUTE.stats && <LegacyScreen screen={LEGACY_SCREEN.stats} />}
       {route.kind === ROUTE.efficiency && <LegacyScreen screen={LEGACY_SCREEN.efficiency} />}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.site && model.active && (
-        <DesignlySite
+        <RailSite
           key={`${model.active}/${route.id}`}
           machine={model.active}
           id={route.id}
-          maxed={rail}
           onToggleMax={toggleRail}
           onOpenDrawer={() => setDrawerOpen(true)}
           onMissing={() => goTo({ kind: ROUTE.designly }, { replace: true })}
         />
       )}
-    </AppFrame>
+    </RailFrame>
   );
 };
 
