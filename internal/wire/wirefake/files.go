@@ -2,6 +2,8 @@ package wirefake
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"path"
 	"sort"
 	"strings"
@@ -83,10 +85,56 @@ func (f fakeFiles) File(_ context.Context, conv, file string) (wire.FileContent,
 	case strings.HasPrefix(p, "binary"):
 		return wire.FileContent{}, &wire.FileError{Code: wire.RefuseUnsupported, Message: "This file is not a text file."}
 	default:
-		text, ok := fakeTree[p]
+		text, ok := f.text(conv, p)
 		if !ok {
 			return wire.FileContent{}, &wire.FileError{Code: wire.RefuseNotFound, Message: "The file or folder no longer exists."}
 		}
-		return wire.FileContent{Path: file, Content: text, Bytes: len(text)}, nil
+		return fileContent(file, text), nil
 	}
+}
+
+// Save keeps the text in memory for the conversation: the path "readonly" is refused as no access, a stale revision as a
+// conflict.
+func (f fakeFiles) Save(_ context.Context, conv, file, content, revision string) (wire.FileContent, error) {
+	if err := f.known(conv); err != nil {
+		return wire.FileContent{}, err
+	}
+	p := strings.Trim(path.Clean("/"+file), "/")
+	if strings.HasPrefix(p, "forbidden") || strings.HasPrefix(p, "readonly") {
+		return wire.FileContent{}, &wire.FileError{Code: wire.RefuseForbidden, Message: "No access to this file."}
+	}
+	f.s.mu.Lock()
+	defer f.s.mu.Unlock()
+	current, ok := f.s.fileText(conv, p)
+	if !ok {
+		return wire.FileContent{}, &wire.FileError{Code: wire.RefuseNotFound, Message: "The file or folder no longer exists."}
+	}
+	if fileContent(file, current).Revision != revision {
+		return wire.FileContent{}, &wire.FileError{Code: wire.RefuseConflict, Message: "The file changed after it was opened. Copy your edits and load the current version."}
+	}
+	if f.s.edits == nil {
+		f.s.edits = map[string]string{}
+	}
+	f.s.edits[conv+"\x00"+p] = content
+	return fileContent(file, content), nil
+}
+
+func (f fakeFiles) text(conv, p string) (string, bool) {
+	f.s.mu.Lock()
+	defer f.s.mu.Unlock()
+	return f.s.fileText(conv, p)
+}
+
+// fileText is a file as the conversation has it: saved, else as the small project has it. The caller holds mu.
+func (s *Service) fileText(conv, p string) (string, bool) {
+	if text, ok := s.edits[conv+"\x00"+p]; ok {
+		return text, true
+	}
+	text, ok := fakeTree[p]
+	return text, ok
+}
+
+func fileContent(file, text string) wire.FileContent {
+	sum := sha256.Sum256([]byte(text))
+	return wire.FileContent{Path: file, Content: text, Revision: hex.EncodeToString(sum[:]), Bytes: len(text)}
 }

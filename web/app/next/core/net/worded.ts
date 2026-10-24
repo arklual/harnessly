@@ -25,7 +25,7 @@ export const wordedPage = async <T>(
   read: (v: unknown) => T,
   readRefusal: (v: unknown) => { code: RefuseCode; message: string; projectId?: string | null },
   /** A Blob body goes as it is, with its own type; anything else as JSON. */
-  init: { method?: 'GET' | 'POST'; body?: unknown; signal?: AbortSignal; timeoutMs?: number } = {},
+  init: { method?: 'GET' | 'POST' | 'PUT'; body?: unknown; signal?: AbortSignal; timeoutMs?: number } = {},
 ): Promise<T> => {
   const ctl = new AbortController();
   init.signal?.addEventListener('abort', () => ctl.abort());

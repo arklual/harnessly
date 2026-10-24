@@ -5,6 +5,7 @@ import '@/next/styles/tokens.css';
 import '@/next/styles/motion.css';
 import '@/next/styles/base.css';
 import '@/next/styles/icons.css';
+import '@/next/styles/ui.css';
 import '@/next/styles/shell.css';
 import '@/next/styles/sidebar.css';
 import '@/next/styles/header.css';

@@ -1,5 +1,6 @@
 // The chat's folder (.hx-disk): crumbs from the folder's root, folders first, then files; a text file opens in place
-// with its lines numbered, the crumbs lead back. What cannot be shown (a picture, a binary) says why.
+// in the editor the binding hands over, the crumbs lead back. What cannot be shown (a picture, a binary) says why.
+import type { ReactNode } from 'react';
 import Icon from '@/next/ui/icon';
 import type { DirListing, FileContent } from '@/next/protocol/v2';
 import { t } from '@/next/i18n';
@@ -11,6 +12,8 @@ export interface IFilesViewProps {
   /** null while it loads. */
   listing: DirListing | null;
   file: FileContent | null;
+  /** The editor of the file; null while there is no file. */
+  editor: ReactNode;
   error: string | null;
   onOpen: (path: string, kind: 'file' | 'directory') => void;
 }
@@ -20,10 +23,10 @@ const crumbsOf = (path: string) => {
   return parts.map((name, i) => ({ name, path: parts.slice(0, i + 1).join('/') }));
 };
 
-const FilesView = ({ root, path, listing, file, error, onOpen }: IFilesViewProps) => {
+const FilesView = ({ root, path, listing, file, editor, error, onOpen }: IFilesViewProps) => {
   const crumbs = [{ name: root.split('/').filter(Boolean).pop() ?? root, path: '' }, ...crumbsOf(path)];
   return (
-    <div className="hx-tv" data-tool="disk">
+    <div className="hx-tv" data-tool="disk" data-file={file !== null || undefined}>
       <div className="hx-disk">
         <div className="hx-disk__crumbs">
           {crumbs.map((c, i) => (
@@ -47,19 +50,7 @@ const FilesView = ({ root, path, listing, file, error, onOpen }: IFilesViewProps
             <span className="hx-sk hx-plan__sk" />
           </div>
         )}
-        {error === null && file !== null && (
-          <div className="hx-code hx-pane__code">
-            <div className="hx-code__body">
-              {file.content.split('\n').map((line, i) => (
-                // The lines of a file have no ids; their place is what they are.
-                <div key={i} className="hx-code__line">
-                  <span className="hx-code__ln">{i + 1}</span>
-                  <span>{line}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+        {error === null && file !== null && editor}
         {error === null &&
           listing?.entries.map((entry) => (
             <button

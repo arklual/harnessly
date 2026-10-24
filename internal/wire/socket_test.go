@@ -1168,6 +1168,66 @@ func TestFilesPages(t *testing.T) {
 	if code := g.do("POST", "/api/v2/conversations/"+conv+"/files", nil, nil); code != http.StatusMethodNotAllowed {
 		t.Errorf("POST: %d", code)
 	}
+	if code := g.do("PUT", "/api/v2/conversations/"+conv+"/files?path=src", wire.FileSave{Content: "x", Revision: "r"}, nil); code != http.StatusMethodNotAllowed {
+		t.Errorf("PUT on a folder: %d", code)
+	}
+}
+
+// Saving a file: the page names the revision it read, the answer is the file as it is now, a stale revision is a 409
+// conflict, a body out of contract a 400, and a cross-site request is refused.
+func TestFilesSave(t *testing.T) {
+	g := newRig(t, time.Hour)
+	const conv = "tab-k3Jx9QmZ"
+	url := "/api/v2/conversations/" + conv + "/file?path=docs/plan.md"
+	if code := g.do("PUT", url, wire.FileSave{Content: "x", Revision: "r"}, nil); code != http.StatusNotFound {
+		t.Fatalf("no files on this machine: %d", code)
+	}
+	g.srv.Files = g.fake.Files()
+	var first wire.FileContent
+	if code := g.do("GET", url, nil, &first); code != 200 || first.Revision == "" {
+		t.Fatalf("read: %d %+v", code, first)
+	}
+	var saved wire.FileContent
+	if code := g.do("PUT", url, wire.FileSave{Content: "# Plan\n\nDone.\n", Revision: first.Revision}, &saved); code != 200 ||
+		saved.Validate() != nil || saved.Content != "# Plan\n\nDone.\n" || saved.Revision == first.Revision || saved.Bytes != len(saved.Content) {
+		t.Fatalf("save: %d %+v", code, saved)
+	}
+	var again wire.FileContent
+	if code := g.do("GET", url, nil, &again); code != 200 || again != saved {
+		t.Fatalf("read back: %d %+v", code, again)
+	}
+	for name, tc := range map[string]struct {
+		path   string
+		body   any
+		status int
+		code   wire.RefuseCode
+	}{
+		"stale":     {"docs/plan.md", wire.FileSave{Content: "mine", Revision: first.Revision}, 409, wire.RefuseConflict},
+		"forbidden": {"forbidden/x", wire.FileSave{Content: "x", Revision: "r"}, 403, wire.RefuseForbidden},
+		"gone":      {"nope.txt", wire.FileSave{Content: "x", Revision: "r"}, 404, wire.RefuseNotFound},
+		"no path":   {"", wire.FileSave{Content: "x", Revision: "r"}, 400, wire.RefuseBadRequest},
+		"no rev":    {"docs/plan.md", wire.FileSave{Content: "x"}, 400, wire.RefuseBadRequest},
+		"unknown":   {"docs/plan.md", []byte(`{"content":"x","revision":"r","extra":1}`), 400, wire.RefuseBadRequest},
+		"not json":  {"docs/plan.md", []byte(`nope`), 400, wire.RefuseBadRequest},
+	} {
+		var refused wire.FileRefusal
+		if code := g.do("PUT", "/api/v2/conversations/"+conv+"/file?path="+tc.path, tc.body, &refused); code != tc.status || refused.Code != tc.code || refused.Validate() != nil {
+			t.Errorf("%s: %d %+v", name, code, refused)
+		}
+	}
+	req, _ := http.NewRequest("PUT", g.http.URL+url, strings.NewReader(`{"content":"evil","revision":"`+saved.Revision+`"}`))
+	req.Header.Set(wire.DeviceHeader, "dev-test")
+	req.Header.Set("Origin", "https://evil.example")
+	req.Header.Set("Sec-Fetch-Site", "cross-site")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	var final wire.FileContent
+	if g.do("GET", url, nil, &final); res.StatusCode == 200 || final.Content != saved.Content {
+		t.Errorf("cross-site save: %d, text %q", res.StatusCode, final.Content)
+	}
 }
 
 // The agent's task list of a conversation: a list (empty for an agent with none, never null), 404 for a conversation

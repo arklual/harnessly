@@ -11,7 +11,7 @@ import (
 
 // v2Files browses the folder of a v2 conversation with the Legacy editor's reading (internal/files): paths are relative to
 // the folder, what leaves it by name or by a link is refused, a file is UTF-8 text up to 1 MB, links and special files
-// are not listed.
+// are not listed. A save is whole (a temporary file renamed over) and names the revision it read.
 type v2Files struct {
 	record func(conv string) (wire.Conversation, bool)
 }
@@ -39,6 +39,8 @@ func fileError(e *files.EditorError) error {
 		code = wire.RefuseNotFound
 	case http.StatusUnsupportedMediaType:
 		code = wire.RefuseUnsupported
+	case http.StatusConflict:
+		code = wire.RefuseConflict
 	}
 	return &wire.FileError{Code: code, Message: e.Text}
 }
@@ -88,14 +90,33 @@ func (f *v2Files) File(_ context.Context, conv, file string) (wire.FileContent, 
 	if ee != nil {
 		return wire.FileContent{}, fileError(ee)
 	}
+	return fileContent(file, obj), nil
+}
+
+// Save writes the text over the revision the page read; a file that changed since is a conflict.
+func (f *v2Files) Save(_ context.Context, conv, file, content, revision string) (wire.FileContent, error) {
+	root, err := f.root(conv)
+	if err != nil {
+		return wire.FileContent{}, err
+	}
+	obj, ee := files.SaveProjectFile(root, file, content, revision)
+	if ee != nil {
+		return wire.FileContent{}, fileError(ee)
+	}
+	return fileContent(file, obj), nil
+}
+
+func fileContent(file string, obj files.Object) wire.FileContent {
 	out := wire.FileContent{Path: file}
 	for _, field := range obj {
 		switch field.K {
 		case "content":
 			out.Content, _ = field.V.(string)
+		case "revision":
+			out.Revision, _ = field.V.(string)
 		case "bytes":
 			out.Bytes, _ = field.V.(int)
 		}
 	}
-	return out, nil
+	return out
 }

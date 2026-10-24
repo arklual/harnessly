@@ -19,7 +19,7 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: var(--hx-space-6) var(--hx-space-8) var(--hx-space-10);
+  padding: var(--hx-space-10) var(--hx-space-8) var(--hx-space-10);
 }
 .hx-feed__inner {
   max-width: var(--hx-feed-max);

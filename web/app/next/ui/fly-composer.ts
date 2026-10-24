@@ -65,7 +65,7 @@ const travel = (ghost: HTMLElement, to: HTMLElement, r0: DOMRect, radius0: strin
     easing: 'ease-out',
     fill: 'backwards',
   });
-  const gone = () => ghost.remove();
+  const gone = () => (ghost.parentElement ?? ghost).remove();
   ghost
     .animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, delay: FLY_MS - 80, fill: 'forwards' })
     .finished.then(gone, gone);
@@ -88,8 +88,12 @@ export const flyComposer = (from: string, to: string, navigate: () => void) => {
   }
   const ghost = ghostOf(source, r0);
   const radius0 = getComputedStyle(source).borderTopLeftRadius;
+  // The field's insides are styled within its dock: the copy flies in a bare dock of its own so they keep their places.
+  const host = document.createElement('div');
+  host.className = 'hx-dock hx-ghost-host';
+  host.appendChild(ghost);
   // The copy covers the old field before it is replaced, so there is no frame without a field.
-  root.appendChild(ghost);
+  root.appendChild(host);
   navigate();
   let frames = 0;
   const land = () => {
@@ -100,7 +104,7 @@ export const flyComposer = (from: string, to: string, navigate: () => void) => {
     }
     frames += 1;
     if (frames < LAND_FRAMES) requestAnimationFrame(land);
-    else ghost.remove();
+    else host.remove();
   };
   requestAnimationFrame(land);
 };

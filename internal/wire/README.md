@@ -234,14 +234,20 @@ Where the spec was silent or two readings were possible, the simpler one:
     - `GET /api/v2/conversations/{id}/files?path=<folder>` answers `{path, entries: [{name, path, kind: file|directory}],
       truncated}`; `path` is relative to the folder and empty for the folder itself; entries are folders first, then
       files, by name; links and special files are not listed; at most 2000 entries are looked at (`truncated`).
-    - `GET /api/v2/conversations/{id}/file?path=<file>` answers `{path, content, bytes}`: UTF-8 text of at most 1 MB.
-      A picture or other binary is not read here: the page opens it by its absolute path (the platform's file preview).
+    - `GET /api/v2/conversations/{id}/file?path=<file>` answers `{path, content, revision, bytes}`: UTF-8 text of at most
+      1 MB; `revision` is what a save must name. A picture or other binary is not read here: the page opens it by its
+      absolute path (the platform's file preview).
+    - `PUT /api/v2/conversations/{id}/file?path=<file>` with `{content, revision}` saves the whole text and answers the
+      file as it is now (a new `revision`). The file is replaced whole (a temporary file beside it, renamed over, the
+      mode kept); a file that changed since `revision` was read is refused 409 `conflict`; a file the person cannot
+      write is 403. Same-origin only (item 41); the body is at most 6 MB (1 MB of text, every byte escaped).
     A path that leaves the folder by name or through a link, or is absolute, is refused. Refusals are `{r: "refused",
     code, message}` with the message worded for the person: 400 `bad-request` (no path for a file, a path over 4096
     bytes or with a NUL), 403 `forbidden`, 404 `not-found` (the conversation or the path is gone, a file where a
-    folder was asked), 415 `unsupported` (not text, not UTF-8, over 1 MB, not a regular file), 500 `internal`; 404 as
+    folder was asked), 409 `conflict` (a save over a file that changed), 415 `unsupported` (not text, not UTF-8, over 1 MB, not a regular file), 500 `internal`; 404 as
     well where the machine has no files. The fake serves one small project to every conversation (`src/`, `docs/`,
-    `README.md`, `package.json`); the paths `forbidden*` and `binary*` are refused as above.
+    `README.md`, `package.json`); the paths `forbidden*` and `binary*` are refused as above, `readonly*` cannot be saved; a
+    save is kept in memory for the conversation.
 45. **Tasks.** `GET /api/v2/conversations/{id}/tasks` answers the plan the agent keeps while it works: `[{id, subject,
     status: pending|in_progress|completed|blocked}]`, in the order the tasks were made, `[]` for an agent that keeps none.
     Claude's TaskCreate/TaskUpdate and Codex's plan updates are not steps of a turn (the feed holds no entry for them),

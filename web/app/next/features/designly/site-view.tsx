@@ -19,7 +19,6 @@ import {
   DEVICES,
   deviceOf,
   overviewOf,
-  padBottomOf,
   SCROLL_START,
   trackScroll,
   viewportOf,
@@ -222,7 +221,7 @@ const SiteView = ({
   const addrPath = pagePath ? `${title}/${pagePath}` : title;
   const device = deviceOf(deviceId);
   const underField = stage?.mode === 'island' || stage?.mode === 'notes';
-  const vp = area ? viewportOf(device, area, size, rot, padBottomOf(underField)) : null;
+  const vp = area ? viewportOf(device, area, size, rot) : null;
   const framed = vp?.kind === VP_KIND.frame;
   const overview = vp?.kind === VP_KIND.overview;
   const phoneBrowser = framed && !vp.rot && chrome ? browserOf(device, browserId) : null;

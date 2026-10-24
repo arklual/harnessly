@@ -25,19 +25,22 @@ import type { ITab } from '@/types/terminal';
 import { loadLegacyTab } from '@/next/commands/pages';
 import type { Conversation, LegacyTab } from '@/next/protocol/v2';
 
-/** The tools of the launcher that come from Legacy, in its order. */
-const TOOLS: readonly TPaneTabKind[] = [
-  'overview',
-  'artifacts',
-  'changes',
-  'gitlab',
-  'subagents',
-  'economics',
-  'peers',
-  'gallery',
-  'design',
-  'vault',
-];
+/** The tools of the launcher that come from Legacy, with the design's group of each: the chat's, or a service. The
+ *  overview and Claude Design are not among them: the design has no overview, and Designly takes Claude Design's place. */
+const TOOLS = [
+  { kind: 'changes', group: 'chat' },
+  { kind: 'subagents', group: 'chat' },
+  { kind: 'gallery', group: 'chat' },
+  { kind: 'artifacts', group: 'chat' },
+  { kind: 'peers', group: 'chat' },
+  { kind: 'economics', group: 'chat' },
+  { kind: 'disk', group: 'vm' },
+  { kind: 'gitlab', group: 'links' },
+  { kind: 'vault', group: 'links' },
+] as const satisfies readonly { kind: TPaneTabKind; group: string }[];
+
+/** Legacy's tabs the design has no place for: one left open in Legacy does not come over. */
+const GONE: ReadonlySet<TPaneTabKind> = new Set(['overview', 'design']);
 
 /** Legacy's tabs the new pane has tools of its own for: what Legacy's pane gets for them is handed over. */
 const HANDED: ReadonlySet<TPaneTabKind> = new Set(['browser', 'plan', 'side-chat']);
@@ -90,6 +93,7 @@ export interface ILegacyTool {
   id: string;
   icon: string;
   name: string;
+  group: 'chat' | 'vm' | 'links';
 }
 
 /** What Legacy's pane got for one of the new pane's own tools. */
@@ -226,7 +230,7 @@ export const useLegacyPane = (conv: Conversation | null, options: ILegacyPaneOpt
       forward(`${PREFIX}${activeId}`);
   }, [key, all, activeId]);
 
-  const shown = tab ? all.filter((x) => x.kind !== 'tools' && !HANDED.has(x.kind)) : [];
+  const shown = tab ? all.filter((x) => x.kind !== 'tools' && !GONE.has(x.kind) && !HANDED.has(x.kind)) : [];
   const find = (id: string) => shown.find((x) => idOf(x) === id);
   return {
     on: tab !== null,
@@ -239,10 +243,11 @@ export const useLegacyPane = (conv: Conversation | null, options: ILegacyPaneOpt
       unread: !!x.unread,
     })),
     tools: tab
-      ? TOOLS.filter((kind) => kind === 'overview' || contents.tools.includes(kind)).map((kind) => ({
-          id: `${PREFIX}${kind}`,
-          icon: ICONS[kind],
-          name: PANE_KINDS[kind].title,
+      ? TOOLS.filter((x) => contents.tools.includes(x.kind)).map((x) => ({
+          id: `${PREFIX}${x.kind}`,
+          icon: ICONS[x.kind],
+          name: PANE_KINDS[x.kind].title,
+          group: x.group,
         }))
       : [],
     open: (toolId) => {

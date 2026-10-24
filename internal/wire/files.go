@@ -3,6 +3,7 @@ package wire
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"unicode/utf8"
@@ -48,19 +49,38 @@ type DirListing struct {
 
 func (d DirListing) Validate() error { return each("entries", d.Entries) }
 
-// FileContent is the answer of GET /api/v2/conversations/{id}/file?path=<file>: a UTF-8 text file of at most 1 MB.
+// FileContent is the answer of GET /api/v2/conversations/{id}/file?path=<file>: a UTF-8 text file of at most 1 MB, with
+// the revision a save must name; a save answers with the file as it is now.
 type FileContent struct {
-	Path    string `json:"path"`
-	Content string `json:"content"`
-	Bytes   int    `json:"bytes"`
+	Path     string `json:"path"`
+	Content  string `json:"content"`
+	Revision string `json:"revision"`
+	Bytes    int    `json:"bytes"`
 }
 
 func (f FileContent) Validate() error {
 	if f.Bytes < 0 {
 		return errors.New("bytes: negative")
 	}
-	return need("path", f.Path)
+	return errors.Join(need("path", f.Path), need("revision", f.Revision))
 }
+
+// FileSave is the body of PUT /api/v2/conversations/{id}/file?path=<file>: the whole new text over the revision the page
+// read. A file that changed since is refused as a conflict.
+type FileSave struct {
+	Content  string `json:"content"`
+	Revision string `json:"revision"`
+}
+
+func (f FileSave) Validate() error {
+	if !utf8.ValidString(f.Content) {
+		return errors.New("content: not UTF-8")
+	}
+	return need("revision", f.Revision)
+}
+
+// FileSaveBodyMax is the largest body a save may send: a text of 1 MB whose every byte is escaped, and the envelope.
+const FileSaveBodyMax = 6<<20 + 4096
 
 // FileRefusal is the answer of a files page that refuses: the code of the protocol and a message worded for the person.
 type FileRefusal struct {
@@ -74,7 +94,7 @@ func (f FileRefusal) Validate() error {
 }
 
 // FileError is what a FilesSource refuses with: forbidden (outside the folder, no access), not-found (gone, or not a
-// folder), unsupported (not text, not UTF-8, over 1 MB), internal.
+// folder), unsupported (not text, not UTF-8, over 1 MB), conflict (a save over a file that changed), internal.
 type FileError struct {
 	Code    RefuseCode
 	Message string
@@ -82,14 +102,15 @@ type FileError struct {
 
 func (e *FileError) Error() string { return e.Message }
 
-// FilesSource reads the folder of a conversation. Errors: convo.ErrNotFound (no such conversation), a *FileError.
+// FilesSource reads and saves the folder of a conversation. Errors: convo.ErrNotFound (no such conversation), a *FileError.
 type FilesSource interface {
 	Dir(ctx context.Context, conv, path string) (DirListing, error)
 	File(ctx context.Context, conv, path string) (FileContent, error)
+	Save(ctx context.Context, conv, path, content, revision string) (FileContent, error)
 }
 
-// files serves GET /api/v2/conversations/{id}/files (a folder) and .../file (a text file); the folder is ?path=, empty
-// for the conversation's own.
+// files serves GET /api/v2/conversations/{id}/files (a folder) and .../file (a text file), PUT .../file saves one; the
+// folder is ?path=, empty for the conversation's own.
 func (s *Server) files(ctx context.Context, w http.ResponseWriter, r *http.Request, conv string, one bool) {
 	if s.Files == nil {
 		refuse(w, RefuseNotFound)
@@ -102,9 +123,24 @@ func (s *Server) files(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	}
 	var out interface{ Validate() error }
 	var err error
-	if one {
+	switch {
+	case one && r.Method == http.MethodPut:
+		var body FileSave
+		raw, rerr := io.ReadAll(http.MaxBytesReader(w, r.Body, FileSaveBodyMax))
+		if rerr == nil {
+			rerr = decodeStrict(raw, &body)
+		}
+		if rerr == nil {
+			rerr = body.Validate()
+		}
+		if rerr != nil {
+			writeJSON(w, http.StatusBadRequest, FileRefusal{R: ResultRefused, Code: RefuseBadRequest, Message: rerr.Error()})
+			return
+		}
+		out, err = s.Files.Save(ctx, conv, path, body.Content, body.Revision)
+	case one:
 		out, err = s.Files.File(ctx, conv, path)
-	} else {
+	default:
 		var list DirListing
 		list, err = s.Files.Dir(ctx, conv, path)
 		if list.Entries == nil {
