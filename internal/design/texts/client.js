@@ -418,6 +418,7 @@
           editor: item.editor || typeof item.default,
           options: (item.options || []).map(function (option) { return { value: option, text: label(String(option)) }; }),
           value: Object.prototype.hasOwnProperty.call(overrides, key) ? overrides[key] : item.default,
+          min: item.min, max: item.max, step: item.step,
           live: true
         });
       });
@@ -441,11 +442,12 @@
       for (var key in current) next[key] = current[key];
       next[item.name] = value;
       window.__dcSetProps(name, next);
-      setTimeout(function () { renderTweaks(); reportState(); }, 0);
+      setTimeout(function () { renderTweaks(); reportState(); tellHost(false); }, 0);
       return;
     }
     if (item.name === 'variant') go(withParam('v', String(value)));
     if (item.name === 'theme') go(withParam('theme', String(value)));
+    setTimeout(function () { tellHost(false); }, 0);
   }
   function chips(options, isOn, pick) {
     var row = make('div', { class: 'chips', role: 'group' });
@@ -474,7 +476,7 @@
     return row;
   }
   function renderTweaks() {
-    tweaks.hidden = !tweaksOpen || !boards.length;
+    tweaks.hidden = hosted || !tweaksOpen || !boards.length;
     if (tweaks.hidden) return;
     tweaks.textContent = '';
     tweaks.toggleAttribute('data-folded', tweaksFolded);
@@ -541,7 +543,53 @@
     });
   }
   window.addEventListener('resize', function () { if (!tweaks.hidden) placeTweaks(); });
+  // A host that frames the board (the Designly site) draws these settings itself: it says so, the page then tells it
+  // its controls and takes its changes, and the panel above stays shut. Messages are read only from the framing window.
+  var parentWin = window.parent !== window ? window.parent : null;
+  var hosted = false;
+  var told = '';
+  var HOST_TEXT_MAX = 2000;
+  function plain(value) { return value === null || value === undefined || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'; }
+  function tellHost(force) {
+    if (!hosted || !parentWin) return;
+    var items = readControls().filter(function (item) { return plain(item.value); }).map(function (item) {
+      return {
+        name: String(item.name), label: String(item.label), section: String(item.section), editor: String(item.editor),
+        value: item.value === undefined ? null : item.value,
+        options: (item.options || []).filter(function (option) { return plain(option.value); }).map(function (option) { return { value: option.value, text: String(option.text) }; }),
+        min: typeof item.min === 'number' ? item.min : null, max: typeof item.max === 'number' ? item.max : null, step: typeof item.step === 'number' ? item.step : null
+      };
+    });
+    var signature = JSON.stringify(items);
+    if (!force && signature === told) return;
+    told = signature;
+    try { parentWin.postMessage({ type: 'tk:tweaks', controls: items }, '*'); } catch (e) {}
+  }
+  function acceptable(item, value) {
+    if (item.options && item.options.length) return item.options.some(function (option) { return option.value === value; });
+    if (item.editor === 'boolean') return typeof value === 'boolean';
+    if (item.editor === 'number') return typeof value === 'number' && isFinite(value);
+    return typeof value === 'string' && value.length <= HOST_TEXT_MAX;
+  }
+  window.addEventListener('message', function (event) {
+    var data = event.data;
+    if (!parentWin || event.source !== parentWin || !data || typeof data !== 'object') return;
+    if (data.type === 'tk:tweaks-host') {
+      hosted = data.on !== false;
+      tweaksOpen = hosted && data.open === true;
+      renderTweaks();
+      reportState();
+      tellHost(true);
+    }
+    if (data.type === 'tk:tweak' && hosted && typeof data.name === 'string') {
+      readControls().forEach(function (item) { if (item.name === data.name && acceptable(item, data.value)) setControl(item, data.value); });
+    }
+  });
+  // What the board has to offer grows after its first paint (the runtime draws it, the list of boards arrives): look again.
+  setInterval(function () { tellHost(false); }, 1000);
+  if (parentWin) { try { parentWin.postMessage({ type: 'tk:lib-ready' }, '*'); } catch (e) {} }
   function showTweaks(open) {
+    if (hosted) { try { parentWin.postMessage({ type: 'tk:tweaks-panel', open: open }, '*'); } catch (e) {} return; }
     tweaksOpen = open;
     store(PANEL_OPEN, open ? '1' : '');
     renderTweaks();

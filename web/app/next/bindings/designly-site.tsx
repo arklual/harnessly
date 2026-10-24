@@ -48,6 +48,8 @@ const DesignlySite = ({ machine, id, maxed, onToggleMax, onOpenDrawer, onMissing
     src: string | null;
     /** The page at the slot's plain address: once the slot's cookie is set, more frames show it without a ticket. */
     plain: string | null;
+    /** The slot's origin: the key of the runtime's DevTools record of the page. */
+    origin: string | null;
     error: string | null;
   } | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -99,6 +101,7 @@ const DesignlySite = ({ machine, id, maxed, onToggleMax, onOpenDrawer, onMissing
   const slotKey = `${port}|${path}|${reloadKey}`;
   const src = slot?.key === slotKey ? slot.src : null;
   const plainSrc = slot?.key === slotKey ? slot.plain : null;
+  const slotOrigin = slot?.key === slotKey ? slot.origin : null;
   const slotError = slot?.key === slotKey ? slot.error : null;
 
   useEffect(() => {
@@ -112,9 +115,11 @@ const DesignlySite = ({ machine, id, maxed, onToggleMax, onOpenDrawer, onMissing
           key,
           src: opened.enterUrl,
           plain: new URL(boardHref(id, path), opened.origin).href,
+          origin: opened.origin,
           error: null,
         }),
-      (failure: Error) => live && setSlot({ key, src: null, plain: null, error: failure.message }),
+      (failure: Error) =>
+        live && setSlot({ key, src: null, plain: null, origin: null, error: failure.message }),
     );
     return () => {
       live = false;
@@ -209,6 +214,7 @@ const DesignlySite = ({ machine, id, maxed, onToggleMax, onOpenDrawer, onMissing
       onToggleMax={onToggleMax}
       maxed={maxed}
       stage={stage}
+      devtools={{ machine, slot: slotOrigin }}
     />
   );
 };

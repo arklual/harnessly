@@ -30,19 +30,37 @@ import {
 import { Overview, PhoneBottom, PhonePopover, PhoneTop } from '@/next/features/designly/site-device';
 import { qrModules } from '@/next/features/designly/qr';
 import { SiteModes, type TSiteMode } from '@/next/features/designly/site-chat';
-import { dragViewport, type IFloat, type TDock } from '@/next/features/designly/site-drag';
-import { readBridgeMessage, type IPicked } from '@/next/features/designly/page-bridge';
+import {
+  DEV_H,
+  dragDevtools,
+  dragTweaks,
+  dragViewport,
+  type IFloat,
+  type IPoint,
+  type TDock,
+} from '@/next/features/designly/site-drag';
+import {
+  readBridgeMessage,
+  type IPicked,
+  type ITweak,
+  type TTweakValue,
+} from '@/next/features/designly/page-bridge';
+import SiteDevtools from '@/next/features/designly/site-devtools';
+import SiteTweaks from '@/next/features/designly/site-tweaks';
+import type { MachineId } from '@/next/protocol/v2';
 import Icon from '@/next/ui/icon';
 import { usePhone } from '@/next/ui/use-media';
 import { useHScroll } from '@/next/ui/use-h-scroll';
-import { usePresence } from '@/next/ui/presence';
+import { usePresence, usePresentFlag } from '@/next/ui/presence';
 import { t } from '@/next/i18n';
 import '@/next/styles/designly.css';
 import '@/next/styles/vendor-devices.css';
 import '@/next/styles/site.css';
+import '@/next/styles/site-tools.css';
 
 const POP_MS = 200;
 const TAB_OUT_MS = 200;
+const TWEAKS_OUT_MS = 200;
 /** The island stays narrow this long after the page's last scroll message. */
 const SCROLL_MS = 700;
 
@@ -88,6 +106,8 @@ export interface ISiteViewProps {
   maxed: boolean;
   /** The chat beside the site and the field over it; without it the design is only looked at. */
   stage?: ISiteStage;
+  /** The page's preview slot, whose record DevTools read; without it the panel is not offered. */
+  devtools?: { machine: MachineId; slot: string | null };
 }
 
 export interface ISiteStage {
@@ -122,6 +142,8 @@ export interface ISiteStage {
   /** On a phone in «Чат»: the site is opened over the chat. */
   sview: boolean;
   onSview: (open: boolean) => void;
+  /** Words from the page's tools (a console line, a request) go into the field. */
+  onAttach: (words: string) => void;
 }
 
 interface IMoreItem {
@@ -137,7 +159,14 @@ interface IMoreItem {
   pick: () => void;
 }
 
-const POP = { pages: 'pages', device: 'device', more: 'more', phone: 'phone', add: 'add' } as const;
+const POP = {
+  pages: 'pages',
+  device: 'device',
+  more: 'more',
+  phone: 'phone',
+  add: 'add',
+  throttle: 'throttle',
+} as const;
 type TPop = (typeof POP)[keyof typeof POP];
 
 /** One popover at a time; it leaves with its own animation. */
@@ -191,6 +220,7 @@ const SiteView = ({
   onToggleMax,
   maxed,
   stage,
+  devtools,
 }: ISiteViewProps) => {
   const pop = usePop();
   // A phone has one column: the chat docked to the right is stacked like the left one there.
@@ -204,6 +234,13 @@ const SiteView = ({
   const [bars, setBars] = useState<TBars>(BARS.full);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [closing, setClosing] = useState<string | null>(null);
+  // DevTools under the page, and the settings the board offers in a panel over it.
+  const [dev, setDev] = useState(false);
+  const [devH, setDevH] = useState<number>(DEV_H.start);
+  const [tweaksOpen, setTweaksOpen] = useState(false);
+  const [tweaksPos, setTweaksPos] = useState<IPoint | null>(null);
+  /** What the board of a frame offered; a frame of another page (or a reloaded one) starts without. */
+  const [offer, setOffer] = useState<{ key: string; controls: ITweak[] } | null>(null);
   const areaRef = useRef<HTMLDivElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
   // The strip of tabs: faded where more is behind, and the current tab is brought into view.
@@ -235,6 +272,11 @@ const SiteView = ({
     if (!el || !vp) return;
     for (const [name, value] of Object.entries(viewportVars(vp, device))) el.style.setProperty(name, value);
   });
+
+  // DevTools' height goes to the CSS the same way (the field over the page stands above it).
+  useLayoutEffect(() => {
+    sectionRef.current?.style.setProperty('--dev-h', `${devH}px`);
+  }, [devH]);
 
   // The chat's width goes to the CSS the same way.
   const chatW = stage?.chatW;
@@ -294,6 +336,23 @@ const SiteView = ({
     const slot = slotOf();
     slot?.frame.contentWindow?.postMessage({ type: 'tk:pick', on }, slot.origin);
   };
+  // The board's own script offers its settings: the site says it draws them (and whether the panel is open), takes the
+  // list and sends the changes back.
+  const tweaksOpenNow = useRef(tweaksOpen);
+  useEffect(() => {
+    tweaksOpenNow.current = tweaksOpen;
+  });
+  const hostTweaks = () => {
+    const slot = slotOf();
+    slot?.frame.contentWindow?.postMessage(
+      { type: 'tk:tweaks-host', on: true, open: tweaksOpenNow.current },
+      slot.origin,
+    );
+  };
+  const sendTweak = (name: string, value: TTweakValue) => {
+    const slot = slotOf();
+    slot?.frame.contentWindow?.postMessage({ type: 'tk:tweak', name, value }, slot.origin);
+  };
   useEffect(() => {
     const slot = slotOf();
     if (!slot) return;
@@ -308,6 +367,19 @@ const SiteView = ({
         latestScroll.current(message.y);
         return;
       }
+      if (message?.k === 'tweaks') {
+        setOffer({ key: `${src}#${reloadKey}`, controls: message.controls });
+        return;
+      }
+      if (message?.k === 'tweaks-panel') {
+        setTweaksOpen(message.open);
+        return;
+      }
+      if (message?.k === 'lib-ready') {
+        hostTweaks();
+        return;
+      }
+      if (message?.k === 'hello') hostTweaks();
       if (!message || !now) return;
       if (message.k === 'hello') {
         frame.contentWindow?.postMessage({ type: 'tk:pick', on: now.pick }, origin);
@@ -336,6 +408,11 @@ const SiteView = ({
     // arm reads the frame of this src.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pick, src, reloadKey]);
+  useEffect(() => {
+    hostTweaks();
+    // hostTweaks reads the frame of this src.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tweaksOpen, src, reloadKey]);
 
   // Outside press and Esc close a popover.
   useEffect(() => {
@@ -368,6 +445,19 @@ const SiteView = ({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [canPick]);
+
+  // ⌥⌘I turns DevTools on and off, as the tip of the bar's button says.
+  const canDev = devtools !== undefined;
+  useEffect(() => {
+    if (!canDev) return;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.code !== 'KeyI' || !event.altKey || !(event.metaKey || event.ctrlKey)) return;
+      event.preventDefault();
+      setDev((on) => !on);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [canDev]);
 
   const closeTab = (id: string) => {
     setClosing(id);
@@ -424,6 +514,16 @@ const SiteView = ({
   };
 
   const frameKey = `${src}#${reloadKey}`;
+  const tweaks = offer?.key === frameKey ? offer.controls : null;
+  const noTweaks = tweaks === null || tweaks.length === 0;
+  const tweaksPanel = usePresentFlag(tweaksOpen, TWEAKS_OUT_MS);
+  const toggleDev = () => {
+    if (dev && pop.pop === POP.throttle) pop.close();
+    setDev(!dev);
+  };
+  const toggleTweaks = () => {
+    if (tweaksOpen || !noTweaks) setTweaksOpen(!tweaksOpen);
+  };
   const loading = src !== null && loadedFor !== frameKey;
   const noBack = !current || current.hi <= 0;
   const noFwd = !current || current.hi >= current.hist.length - 1;
@@ -446,9 +546,21 @@ const SiteView = ({
         onOpenOutside();
       },
     },
+    devtools && {
+      id: 'devtools',
+      sep: true,
+      icon: 'panel-bottom',
+      label: t('next.site.devtools'),
+      kbd: '⌥⌘I',
+      on: dev,
+      pick: () => {
+        pop.close();
+        toggleDev();
+      },
+    },
     stage && {
       id: 'inspect',
-      sep: true,
+      sep: !devtools,
       icon: 'square-mouse-pointer',
       label: t('next.site.inspect'),
       kbd: 'V',
@@ -457,6 +569,17 @@ const SiteView = ({
       pick: () => {
         pop.close();
         stage.onPick();
+      },
+    },
+    {
+      id: 'tweaks',
+      icon: 'sliders-horizontal',
+      label: t('next.site.tweaks'),
+      on: tweaksOpen,
+      disabled: noTweaks && !tweaksOpen,
+      pick: () => {
+        pop.close();
+        toggleTweaks();
       },
     },
     {
@@ -496,6 +619,7 @@ const SiteView = ({
       data-min={stage?.min ?? false}
       data-run={stage?.run ?? 'idle'}
       data-pick={pick}
+      data-dev={dev}
       data-sview={stage ? stage.sview && stage.mode === 'chat' : false}
     >
       {stage?.chat}
@@ -865,6 +989,34 @@ const SiteView = ({
                 </div>
               )}
             </div>
+            <button
+              type="button"
+              className="hx-head-btn hx-tipped hx-browser__opt"
+              aria-pressed={tweaksOpen}
+              aria-disabled={noTweaks && !tweaksOpen}
+              aria-label={t('next.site.tweaks')}
+              onClick={toggleTweaks}
+            >
+              <Icon name="sliders-horizontal" />
+              <span className="hx-tip" data-pos="below">
+                {noTweaks ? t('next.site.tweaksNone') : t('next.site.tweaksTip')}
+              </span>
+            </button>
+            {devtools && (
+              <button
+                type="button"
+                className="hx-head-btn hx-tipped hx-browser__opt"
+                aria-pressed={dev}
+                aria-label={t('next.site.devtools')}
+                onClick={toggleDev}
+              >
+                <Icon name="panel-bottom" />
+                <span className="hx-tip" data-pos="below" data-align="end">
+                  {t('next.site.devtools')}
+                  <kbd>⌥⌘I</kbd>
+                </span>
+              </button>
+            )}
             <div className="hx-browser__anchor">
               <button
                 type="button"
@@ -961,7 +1113,10 @@ const SiteView = ({
                                   className="hx-site__iframe"
                                   src={src}
                                   title={page?.name ?? title}
-                                  onLoad={() => setLoadedFor(frameKey)}
+                                  onLoad={() => {
+                                    setLoadedFor(frameKey);
+                                    hostTweaks();
+                                  }}
                                 />
                               )}
                               {stage && <div className="hx-site__pins">{stage.pins}</div>}
@@ -997,6 +1152,34 @@ const SiteView = ({
               )}
             </div>
           </div>
+          {tweaksPanel.mounted && tweaks && (
+            <SiteTweaks
+              controls={tweaks}
+              state={tweaksPanel.state}
+              pos={tweaksPos}
+              onChange={sendTweak}
+              onClose={() => setTweaksOpen(false)}
+              onGrab={(event) => dragTweaks(event, tweaksPos, setTweaksPos)}
+            />
+          )}
+          {devtools && (
+            <SiteDevtools
+              machine={devtools.machine}
+              slot={devtools.slot}
+              open={dev}
+              throttle={{
+                mounted: pop.shownPop === POP.throttle,
+                state: pop.state,
+                onToggle: () => pop.toggle(POP.throttle),
+                onClose: pop.close,
+              }}
+              onSend={stage && ((words) => stage.onAttach(words))}
+              onClose={toggleDev}
+              onGrab={(event) =>
+                dragDevtools(event, { h: devH, onHeight: setDevH, onClose: () => setDev(false) })
+              }
+            />
+          )}
         </div>
       </div>
       {stage?.island}

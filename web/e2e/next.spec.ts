@@ -801,9 +801,21 @@ test('10. a new design opens with its chat; an edit picked on its page goes to t
       boards: [{ title: 'main', path: 'main.dc.html' }],
     }),
   );
+  // The board declares settings the way the design runtime does (its registry and `__dcSetProps`); the library's script
+  // offers them to the site, which draws them in «Live settings».
+  const settings = `<script>
+    window.__dcUpdate = () => {};
+    window.__dcRootName = () => 'Root';
+    window.__dcRegistry = { Root: { propOverrides: {}, propsMeta: {
+      theme: { label: 'Theme', section: 'Look', editor: 'enum', options: ['dark', 'light'], default: 'dark' },
+      cards: { label: 'Cards in a row', section: 'State', editor: 'number', min: 2, max: 6, step: 1, default: 4 },
+      hot: { label: 'Hot bar', section: 'State', editor: 'boolean', default: true },
+    } } };
+    window.__dcSetProps = (name, next) => { window.__dcRegistry[name].propOverrides = next; };
+  </script>`;
   writeFileSync(
     join(template, 'project', 'main.dc.html'),
-    '<!doctype html><title>main</title><h1 id="hero">Coffee for everyone</h1><p>Menu</p><div style="height:2400px"></div>',
+    `<!doctype html><title>main</title>${settings}<h1 id="hero">Coffee for everyone</h1><p>Menu</p><div style="height:2400px"></div>`,
   );
 
   await page.locator('.hx-dl__input').fill('Coffee shop landing');
@@ -950,4 +962,84 @@ test('10. a new design opens with its chat; an edit picked on its page goes to t
   await page.locator('.hx-site-modes__item[aria-label="Chat"]').click();
   const sent = log.locator('.hx-site-msg[data-who="user"] .hx-site-chip').last();
   await expect(sent).toContainText('#1 h1 · «Coffee for everyone»', { timeout: 30_000 });
+});
+
+test('10b. the page is shown with its live settings and its DevTools: the console and the network of the page', async () => {
+  const section = page.locator('.hx-site');
+  const frame = page.frameLocator('.hx-site__iframe');
+  const overrides = () =>
+    page
+      .frameLocator('.hx-site__iframe')
+      .locator('h1')
+      .evaluate(
+        () =>
+          (window as unknown as { __dcRegistry: { Root: { propOverrides: Record<string, unknown> } } })
+            .__dcRegistry.Root.propOverrides,
+      );
+
+  // «Live settings»: the board's own settings in a panel over the page; a change is seen on the page at once.
+  const tweaksButton = page.locator('.hx-browser__bar [aria-label="Live settings"]');
+  await expect(tweaksButton).toHaveAttribute('aria-disabled', 'false', { timeout: 30_000 });
+  await tweaksButton.click();
+  const tweaks = page.locator('.hx-tweaks');
+  await expect(tweaks).toBeVisible();
+  await expect(tweaks.locator('.hx-tweaks__group')).toHaveText(['Look', 'State']);
+  await expect(tweaks.locator('.hx-tweak__opt')).toHaveText(['dark', 'light']);
+  await tweaks.locator('.hx-tweak__opt', { hasText: 'light' }).click();
+  await expect.poll(overrides).toMatchObject({ theme: 'light' });
+  await expect(tweaks.locator('.hx-tweak__opt[aria-pressed="true"]')).toHaveText('light');
+  await tweaks.locator('.hx-switch').click();
+  await expect.poll(overrides).toMatchObject({ hot: false });
+  await expect(tweaks.locator('.hx-switch')).toHaveAttribute('aria-checked', 'false');
+  await tweaks.locator('.hx-tweak__slider').fill('5');
+  await expect.poll(overrides).toMatchObject({ cards: 5 });
+  await expect(tweaks.locator('.hx-tweak__val')).toHaveText('5');
+  // The head moves the panel, and it keeps the place.
+  const head = await tweaks.locator('.hx-tweaks__head').boundingBox();
+  if (!head) throw new Error('no head');
+  await page.mouse.move(head.x + 40, head.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(head.x - 160, head.y + 80, { steps: 8 });
+  await page.mouse.up();
+  await expect(tweaks).toHaveAttribute('data-moved', 'true');
+  await tweaks.locator('.hx-tweaks__head .hx-head-btn').click();
+  await expect(tweaks).toHaveCount(0);
+
+  // DevTools: the page's console, with its errors counted on the tab, and its network.
+  const devButton = page.locator('.hx-browser__bar [aria-label="Developer tools"]');
+  await devButton.click();
+  const dev = page.locator('.hx-devtools');
+  await expect(dev).toHaveAttribute('data-open', 'true');
+  await expect(section).toHaveAttribute('data-dev', 'true');
+  await frame.locator('h1').evaluate(() => {
+    console.error('boom from the page');
+    void fetch('/missing-for-devtools').catch(() => undefined);
+  });
+  const row = dev.locator('.hx-devrow[data-lv="error"]');
+  await expect(row).toContainText('boom from the page', { timeout: 30_000 });
+  await expect(dev.locator('.hx-devtools__tab').first().locator('.hx-devtools__badge')).toHaveText('1');
+  await dev.locator('.hx-devtools__tab', { hasText: 'Network' }).click();
+  const missing = dev.locator('.hx-devrow', { hasText: 'missing-for-devtools' });
+  await expect(missing).toContainText('404', { timeout: 30_000 });
+  await dev.locator('.hx-devfilter input').fill('missing-for');
+  await expect(dev.locator('.hx-devrow[data-tab="network"]')).toHaveCount(1);
+  await dev.locator('.hx-devtype', { hasText: 'Images' }).click();
+  await expect(dev.locator('.hx-devtools__empty')).toHaveText('Nothing found');
+  await dev.locator('.hx-devtype', { hasText: 'All' }).click();
+  // The conditions are the slot's: the runtime takes them, the chip says so.
+  await dev.locator('.hx-devchip', { hasText: 'No throttling' }).click();
+  await page.locator('.hx-site-menu--up .hx-option', { hasText: 'Slow 4G' }).click();
+  await expect(dev.locator('.hx-devchip').first()).toContainText('Slow 4G');
+  await dev.locator('.hx-devchip').first().click();
+  await page.locator('.hx-site-menu--up .hx-option', { hasText: 'No throttling' }).click();
+  await expect(dev.locator('.hx-devchip').first()).toContainText('No throttling');
+  // A line goes to the field.
+  await missing.hover();
+  await missing.locator('.hx-devrow__send').click();
+  await expect(page.locator('.hx-island__input')).toHaveValue(/^Network: GET .*missing-for-devtools → 404/);
+  // «Clear» hides what was there; ⌥⌘I shuts the panel.
+  await dev.locator('.hx-devtools__head [aria-label="Clear"]').click();
+  await expect(dev.locator('.hx-devtools__empty')).toContainText('Cleared');
+  await page.keyboard.press('Control+Alt+KeyI');
+  await expect(dev).toHaveAttribute('data-open', 'false');
 });

@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   boxShift,
   chatWidthAt,
+  DEV_H,
+  devHeightAt,
   floatDropAt,
   floatGrown,
   floatMoved,
   pillShift,
+  tweaksMovedBy,
   viewportDragged,
   zoneAt,
   type IGesture,
@@ -110,5 +113,31 @@ describe('viewportDragged', () => {
 
   it('stays between 240 and 3840', () => {
     expect(viewportDragged('se', start, 1, -2000, 9000)).toEqual({ w: 240, h: 3840 });
+  });
+});
+
+describe('devHeightAt', () => {
+  it('pulled up it grows, kept between the bounds', () => {
+    expect(devHeightAt(220, -80)).toBe(300);
+    expect(devHeightAt(220, 100)).toBe(120);
+    expect(devHeightAt(220, 9000)).toBe(DEV_H.min);
+    expect(devHeightAt(220, -9000)).toBe(DEV_H.max);
+  });
+});
+
+describe('tweaksMovedBy', () => {
+  const box = { x: 700, y: 100, w: 288, h: 400, bw: 1000, bh: 800 };
+
+  it('follows the pointer', () => {
+    expect(tweaksMovedBy(box, -100, 50)).toEqual({ x: 600, y: 150 });
+  });
+
+  it('keeps 8 px of the browser free on every side', () => {
+    expect(tweaksMovedBy(box, 500, 900)).toEqual({ x: 1000 - 288 - 8, y: 800 - 400 - 8 });
+    expect(tweaksMovedBy(box, -900, -900)).toEqual({ x: 8, y: 8 });
+  });
+
+  it('a panel taller than the browser sits at the top margin', () => {
+    expect(tweaksMovedBy({ ...box, h: 900 }, 0, 200)).toEqual({ x: 700, y: 8 });
   });
 });

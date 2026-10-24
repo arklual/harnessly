@@ -308,6 +308,11 @@ export const useSiteStage = ({
     onBridge: setBridged,
     sview,
     onSview: setSview,
+    // A line of the page's tools lands in the field, after what is typed there; the field opens to show it.
+    onAttach: (words) => {
+      setText(text.trim() === '' ? words : `${text.trimEnd()}\n${words}`);
+      setMin(false);
+    },
     pins: <NotePins notes={notes} draft={noteDraft} onOpen={editNote} />,
     overlay: (
       <>
