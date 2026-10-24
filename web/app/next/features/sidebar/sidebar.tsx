@@ -1,4 +1,5 @@
 import { Menu } from '@base-ui/react/menu';
+import Logo from '@/next/ui/logo';
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
@@ -347,7 +348,7 @@ const Sidebar = ({
     >
       <div className="hx-brand hx-enter" data-enter="up" data-eb="160">
         <span className="hx-brand__mark">
-          <span className="hx-orb" aria-hidden="true" />
+          <Logo className="hx-orb" />
           <button
             type="button"
             className="hx-brand__open"

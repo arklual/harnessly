@@ -603,8 +603,6 @@ const PaneBody = (props: IPaneBodyProps) => {
       tab={info?.id ?? ''}
       launcher={tab?.kind === 'tools'}
       ownBar={tab?.kind === 'browser'}
-      title={info?.name ?? ''}
-      sub={info?.sub ?? ''}
       maxed={props.maxed}
       onPick={(id) => {
         if (isLegacyTab(id)) legacy.pick(id);

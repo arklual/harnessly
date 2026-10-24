@@ -27,8 +27,6 @@ export interface IToolPaneProps {
   launcher: boolean;
   /** The open tab draws its own address bar (a browser tab): the pane's bar would repeat it. */
   ownBar?: boolean;
-  title: string;
-  sub: string;
   maxed: boolean;
   onPick: (id: string) => void;
   onCloseTab: (id: string) => void;
@@ -45,8 +43,6 @@ const ToolPane = ({
   tab,
   launcher,
   ownBar = false,
-  title,
-  sub,
   maxed,
   onPick,
   onCloseTab,
@@ -146,14 +142,9 @@ const ToolPane = ({
           </span>
         </button>
       </div>
-      {!launcher && !ownBar && (
+      {/* The tab already names what is open: the bar under it carries only the actions, when there are any. */}
+      {!launcher && !ownBar && actions && (
         <div className="hx-browser__bar hx-pane__bar">
-          <span className="hx-pane__title">{title}</span>
-          {sub !== '' && sub !== title && (
-            <span className="hx-pane__sub" title={sub}>
-              {sub}
-            </span>
-          )}
           <span className="hx-spacer" />
           {actions}
         </div>

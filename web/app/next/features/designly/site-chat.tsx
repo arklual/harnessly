@@ -4,6 +4,7 @@
 // «Правки» — only notes on the page's blocks. The field is one element in all of them: it moves, it does not remount,
 // so the words and the focus stay. Over the field, the agent's live step with «Стоп». The field, the pill and the chat
 // are dragged by their grabs (site-drag.ts): where they would stand shows in the ghost.
+import Logo from '@/next/ui/logo';
 import {
   useEffect,
   useLayoutEffect,
@@ -430,7 +431,7 @@ export const SiteIsland = (props: ISiteIslandProps) => {
         onPointerDown={(event) => dragPill(event, expand)}
         onClick={onPillClick}
       >
-        <span className="hx-island__orb" />
+        <Logo className="hx-island__orb" />
         {props.notes > 0 ? plural(props.notes, 'next.site.askWith') : t('next.site.ask')}
         <kbd>/</kbd>
       </button>
