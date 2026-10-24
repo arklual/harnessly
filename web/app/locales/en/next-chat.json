@@ -37,6 +37,7 @@
   "next.composer.placeholderWorking": "Add more — ↵ into the queue, ⌃↵ straight into the turn",
   "next.composer.queue": "Into the queue",
   "next.composer.queueTip": "Queue it · ⌃↵ straight into the turn",
+  "next.composer.retryAttachment": "Retry {name}",
   "next.composer.removeAttachment": "Remove {name}",
   "next.imageView.close": "Close",
   "next.composer.retry": "Retry",

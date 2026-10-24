@@ -25,6 +25,7 @@ const props = (over: Partial<IComposerProps> = {}): IComposerProps => ({
   attachments: [],
   onFiles: vi.fn(),
   onRemoveAttachment: vi.fn(),
+  onRetryAttachment: vi.fn(),
   recording: null,
   onCancelRecording: vi.fn(),
   onFinishRecording: vi.fn(),
@@ -115,5 +116,21 @@ describe('Composer limits chip', () => {
     expect(screen.queryByRole('button', { name: /limits/ })).toBeNull();
     rerender(<Composer {...props({ mode: 'idle', limits: left })} />);
     expect(screen.getByRole('button', { name: /Claude limits/ }).textContent).toContain('60%');
+  });
+});
+
+describe('Composer files', () => {
+  it('offers a retry on a file that did not upload', () => {
+    const onRetryAttachment = vi.fn();
+    const file = {
+      id: 'up-1',
+      name: 'shot.png',
+      kind: 'image',
+      status: 'error',
+      error: 'Машина не ответила вовремя',
+    } as const;
+    render(<Composer {...props({ attachments: [file], onRetryAttachment })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry shot.png' }));
+    expect(onRetryAttachment).toHaveBeenCalledWith('up-1');
   });
 });

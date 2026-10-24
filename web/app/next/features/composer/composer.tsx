@@ -74,6 +74,8 @@ export interface IComposerProps {
   /** Files picked with «+», dropped on the field or pasted into it. */
   onFiles: (files: File[]) => void;
   onRemoveAttachment: (id: string) => void;
+  /** Uploads a failed file again. */
+  onRetryAttachment: (id: string) => void;
   /** Parts of the agent's answers picked to answer to: chips before the files, they go with the message. */
   quotes?: readonly IComposerQuote[];
   onRemoveQuote?: (id: string) => void;
@@ -344,6 +346,16 @@ const Composer = (props: IComposerProps) => {
               <span className="hx-attach__name">{file.name}</span>
               {file.error && <span className="hx-attach__err">{file.error}</span>}
               <span className="hx-attach__bar" aria-hidden="true" />
+              {file.status === 'error' && (
+                <button
+                  type="button"
+                  className="hx-attach__x"
+                  aria-label={t('next.composer.retryAttachment', { name: file.name })}
+                  onClick={() => props.onRetryAttachment(file.id)}
+                >
+                  <Icon name="rotate-ccw" size="sm" />
+                </button>
+              )}
               <button
                 type="button"
                 className="hx-attach__x"
