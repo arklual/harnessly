@@ -294,6 +294,8 @@ type Entry struct {
 	AgentType    string          `json:"agentType"`
 	Description  string          `json:"description"`
 	Status       SubagentStatus  `json:"status"`
+	Model        *string         `json:"model"`      // subagent: the model it was asked to run on
+	DurationMs   *int64          `json:"durationMs"` // subagent: how long it ran, once it has finished
 	QuestionID   string          `json:"questionId"`
 	Pairs        []AnswerPair    `json:"pairs"`
 	PermissionID string          `json:"permissionId"`

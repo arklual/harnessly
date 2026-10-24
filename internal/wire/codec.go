@@ -199,7 +199,7 @@ var entryFields = func() map[string]fieldSet {
 		EntrySay:        {"md"},
 		EntryThink:      {"text"},
 		EntryTool:       {"toolUseId", "tool", "summary", "ok", "output"},
-		EntrySubagent:   {"agentId", "agentType", "description", "status"},
+		EntrySubagent:   {"agentId", "agentType", "description", "status", "model", "durationMs", "output"},
 		EntryAnswers:    {"questionId", "pairs"},
 		EntryGate:       {"permissionId"},
 		EntryCompaction: {"tokensBefore", "tokensAfter", "keep"},

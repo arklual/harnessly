@@ -8687,32 +8687,32 @@
   {
    "file": "synthetic-tools.jsonl",
    "op": "content",
-   "hash": "204d43d9967ce78877cb8e4b7cd63b8b0453ed3e08a39b713fbde83dea46547f"
+   "hash": "0e6bb11574c8112caa2a529f18b2a675059cc120fe7cd7416e8a817cb10d1b6b"
   },
   {
    "file": "synthetic-tools.jsonl",
    "op": "file",
-   "hash": "204d43d9967ce78877cb8e4b7cd63b8b0453ed3e08a39b713fbde83dea46547f"
+   "hash": "0e6bb11574c8112caa2a529f18b2a675059cc120fe7cd7416e8a817cb10d1b6b"
   },
   {
    "file": "synthetic-tools.jsonl",
    "op": "content",
    "to": 19734,
-   "hash": "187f24086d6f3883e7f696e7e6db59aeab0e9a6b3dc2b31f81244061ec8d250b"
+   "hash": "74bc01164ce1e14cc9af8956709caac3ebda3f878e8156d3ab0b8d47147d507a"
   },
   {
    "file": "synthetic-tools.jsonl",
    "op": "content",
    "from": 11131,
    "to": 13372,
-   "hash": "362a741f73e999fad8d2d25e5bc22d4a1c92fc1b641f29d18d1e189758d0566f",
-   "json": "[{\"id\":\"c:00000000-0000-4000-8000-000000000009#0\",\"type\":\"tool-result\",\"timestamp\":1772359209009,\"toolUseId\":\"t-send2\",\"isError\":false,\"summary\":\"sent\"},{\"id\":\"c:00000000-0000-4000-8000-000000000010#0\",\"type\":\"tool-result\",\"timestamp\":1772359210010,\"toolUseId\":\"t-file1\",\"isError\":false,\"summary\":\"sent\"},{\"id\":\"c:00000000-0000-4000-8000-000000000011#0\",\"type\":\"tool-call\",\"timestamp\":1772359211011,\"toolUseId\":\"t-agent1\",\"toolName\":\"Agent\",\"summary\":\"Agent general\",\"status\":\"pending\"},{\"id\":\"c:00000000-0000-4000-8000-000000000012#1\",\"type\":\"agent-group\",\"timestamp\":1772359212012,\"agentType\":\"general\",\"description\":\"PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP\",\"entryCount\":1,\"entries\":[{\"id\":\"c:00000000-0000-4000-8000-000000000012#0\",\"type\":\"user-message\",\"timestamp\":1772359212012,\"text\":\"Sidechain prompt\"}]}]"
+   "hash": "3656bdde7af7eaf9b73f3b23929db0e73024ea31064e59c078995d625bbd7e15",
+   "json": "[{\"id\":\"c:00000000-0000-4000-8000-000000000009#0\",\"type\":\"tool-result\",\"timestamp\":1772359209009,\"toolUseId\":\"t-send2\",\"isError\":false,\"summary\":\"sent\"},{\"id\":\"c:00000000-0000-4000-8000-000000000010#0\",\"type\":\"tool-result\",\"timestamp\":1772359210010,\"toolUseId\":\"t-file1\",\"isError\":false,\"summary\":\"sent\"},{\"id\":\"c:00000000-0000-4000-8000-000000000011#0\",\"type\":\"tool-call\",\"timestamp\":1772359211011,\"toolUseId\":\"t-agent1\",\"toolName\":\"Agent\",\"summary\":\"Agent general\",\"status\":\"pending\",\"agent\":{}},{\"id\":\"c:00000000-0000-4000-8000-000000000012#1\",\"type\":\"agent-group\",\"timestamp\":1772359212012,\"agentType\":\"general\",\"description\":\"PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP\",\"entryCount\":1,\"entries\":[{\"id\":\"c:00000000-0000-4000-8000-000000000012#0\",\"type\":\"user-message\",\"timestamp\":1772359212012,\"text\":\"Sidechain prompt\"}]}]"
   },
   {
    "file": "synthetic-tools.jsonl",
    "op": "content",
    "to": 15819,
-   "hash": "74ef93d0f7aff74b5400299242a11989af5995ab15969e0fdda4076e56280d65"
+   "hash": "8c4ee5fdeab4eba912432a1d2e48c7732a77e9d891cb1f7e8a9c0eed785e5b7e"
   },
   {
    "file": "synthetic-tools.jsonl",
@@ -8726,7 +8726,7 @@
    "file": "synthetic-tools.jsonl",
    "op": "content",
    "to": 19704,
-   "hash": "187f24086d6f3883e7f696e7e6db59aeab0e9a6b3dc2b31f81244061ec8d250b"
+   "hash": "74bc01164ce1e14cc9af8956709caac3ebda3f878e8156d3ab0b8d47147d507a"
   },
   {
    "file": "synthetic-tools.jsonl",
@@ -8761,28 +8761,28 @@
    "file": "synthetic-tools.jsonl",
    "op": "tail",
    "max": 25,
-   "hash": "3a67633789675753882003918e4179ce82e7b810ee17a5b310407139fd5f4474"
+   "hash": "deea70d51fa76a5238cbfc043fc3b063854b8736f350ecb3ecdbec8b575cbacb"
   },
   {
    "file": "synthetic-tools.jsonl",
    "op": "tail",
    "max": 1000,
-   "hash": "862bac127f838e1560e597181150bc07525b40e885e29ca0b910e55dbeb61b1b"
+   "hash": "eeb2e556ae4787090c93961a9a96869d5e1a628cf8587c13aff00d5e046cb1e2"
   },
   {
    "file": "synthetic-tools.jsonl",
    "op": "tail",
    "cut": 19730,
    "max": 1000,
-   "hash": "e317d52635e190c4eb1bf426fec7de9e4585efa4d21fdd92ac7959bad785c25e"
+   "hash": "70f90cddc1f3fd842e05c63608a3ea5607c5a57f00bd9f891e203d342fdd607b"
   },
   {
    "file": "synthetic-tools.jsonl",
    "op": "tail",
    "cut": 19768,
    "max": 3,
-   "hash": "588c6492484a53f793e8dc013b2c739123db8a0208f863b89f8cf0a703e9d7d6",
-   "json": "{\"entries\":[{\"id\":\"c:00000000-0000-4000-8000-000000000020#1\",\"type\":\"agent-group\",\"timestamp\":1772359220020,\"agentType\":\"Unknown\",\"description\":\"Sub-agent\",\"entryCount\":2,\"entries\":[{\"id\":\"c:00000000-0000-4000-8000-000000000020#0\",\"type\":\"assistant-message\",\"timestamp\":1772359220020,\"markdown\":\"lonely\",\"stopReason\":\"end_turn\"}]},{\"id\":\"c:00000000-0000-4000-8000-000000000022#0\",\"type\":\"tool-call\",\"timestamp\":1772359222022,\"toolUseId\":\"t-agent2\",\"toolName\":\"Agent\",\"summary\":\"Agent\",\"status\":\"pending\"},{\"id\":\"c:00000000-0000-4000-8000-000000000023#0\",\"type\":\"assistant-message\",\"timestamp\":1772359223023,\"markdown\":\"hint is kept until a group\",\"stopReason\":\"end_turn\"}],\"startByteOffset\":17021,\"fileSize\":19274,\"hasMore\":true,\"errorCount\":0,\"summary\":\"Please look at the parser\"}"
+   "hash": "88461275aa6a1159542c6300d294cbfa78e76255a332f857975d1b4424511685",
+   "json": "{\"entries\":[{\"id\":\"c:00000000-0000-4000-8000-000000000020#1\",\"type\":\"agent-group\",\"timestamp\":1772359220020,\"agentType\":\"Unknown\",\"description\":\"Sub-agent\",\"entryCount\":2,\"entries\":[{\"id\":\"c:00000000-0000-4000-8000-000000000020#0\",\"type\":\"assistant-message\",\"timestamp\":1772359220020,\"markdown\":\"lonely\",\"stopReason\":\"end_turn\"}]},{\"id\":\"c:00000000-0000-4000-8000-000000000022#0\",\"type\":\"tool-call\",\"timestamp\":1772359222022,\"toolUseId\":\"t-agent2\",\"toolName\":\"Agent\",\"summary\":\"Agent\",\"status\":\"pending\",\"agent\":{}},{\"id\":\"c:00000000-0000-4000-8000-000000000023#0\",\"type\":\"assistant-message\",\"timestamp\":1772359223023,\"markdown\":\"hint is kept until a group\",\"stopReason\":\"end_turn\"}],\"startByteOffset\":17021,\"fileSize\":19274,\"hasMore\":true,\"errorCount\":0,\"summary\":\"Please look at the parser\"}"
   },
   {
    "file": "synthetic-tools.jsonl",
@@ -8797,7 +8797,7 @@
    "op": "before",
    "before": 25274,
    "max": 1000,
-   "hash": "1a9ea2660e3fd7362eec35209115fc0355661de130d72172acda1a314b83f140"
+   "hash": "73d2b3cc87bdc31c75ef1f03349ce99ed66c87a5bbc4453af8231489eb4cfbfd"
   },
   {
    "file": "synthetic-tools.jsonl",
@@ -8812,22 +8812,22 @@
    "op": "before",
    "before": 25281,
    "max": 1000,
-   "hash": "f9b296c6a732e56925e0ae62c25c4e0ef1c851b15c6c0a7da703ee7daae6b532"
+   "hash": "c00c504d947e7f4b587bf5130bf860b00a68a7cd33b1e6c96fdd29ea2c76bf47"
   },
   {
    "file": "synthetic-tools.jsonl",
    "op": "before",
    "before": 18748,
    "max": 1,
-   "hash": "ab58593be216053f1e5e955e69d77e0b125dc5021b7a48faf453b0ea96a0971d",
-   "json": "{\"entries\":[{\"id\":\"c:00000000-0000-4000-8000-000000000022#0\",\"type\":\"tool-call\",\"timestamp\":1772359222022,\"toolUseId\":\"t-agent2\",\"toolName\":\"Agent\",\"summary\":\"Agent\",\"status\":\"pending\"}],\"startByteOffset\":17945,\"fileSize\":25274,\"hasMore\":true,\"errorCount\":0}"
+   "hash": "3559fd5867f20b5ebc7c136ac9309edbfbcee3f2cb20ffed9001805560c7e06f",
+   "json": "{\"entries\":[{\"id\":\"c:00000000-0000-4000-8000-000000000022#0\",\"type\":\"tool-call\",\"timestamp\":1772359222022,\"toolUseId\":\"t-agent2\",\"toolName\":\"Agent\",\"summary\":\"Agent\",\"status\":\"pending\",\"agent\":{}}],\"startByteOffset\":17945,\"fileSize\":25274,\"hasMore\":true,\"errorCount\":0}"
   },
   {
    "file": "synthetic-tools.jsonl",
    "op": "before",
    "before": 18748,
    "max": 1000,
-   "hash": "fedf173c13b82731e31b0c25a26eef10d3e120512dfcbe01c7e1a1250129a54b"
+   "hash": "e235f08c11d65f1e3648fc48517b341eb3f194ced5e932d236bb7e610ab57f3c"
   },
   {
    "file": "synthetic-tools.jsonl",
@@ -8858,7 +8858,7 @@
    "op": "before",
    "before": 24168,
    "max": 1000,
-   "hash": "74dce7464fba23b410df68ad6ec1f3e80d239af50662afa4f4c2b57c2c3de63b"
+   "hash": "41f0a2cf528fdf4a13a76c701527d87d8d5a781faf075d5eaef853b8bf87f209"
   },
   {
    "file": "synthetic-tools.jsonl",
@@ -8873,7 +8873,7 @@
    "op": "before",
    "before": 19750,
    "max": 1000,
-   "hash": "bc1db5a18c249cb6d36a5a88f765456f8b78bc86bb786f4ba683babf222738c4"
+   "hash": "784e84b8c94e9aff6176898a6c848294226af7b67ae43fba13b633c4a96bccb8"
   },
   {
    "file": "synthetic-tools.jsonl",
@@ -8947,7 +8947,7 @@
     24752,
     25274
    ],
-   "hash": "65ccdf24f3c055b125b5742bbc2a074807f27b7e8334117af3ae55f19c3a5fc4"
+   "hash": "4066c3f720ba819bbd721bbf4148e1e7158d186fc2a87924c0e1fd501b4390a4"
   },
   {
    "file": "synthetic-tools.jsonl",
@@ -8960,7 +8960,7 @@
     19785,
     19854
    ],
-   "hash": "38b969989e1a5aa65e8f2a048186aff088e89b57f9205c2586622b6704213f3c"
+   "hash": "01c2720c6915f0cb56c17ffb096fde91378ed91439b9d316191d0a71cca85104"
   },
   {
    "file": "synthetic-tools.jsonl",
@@ -8970,7 +8970,7 @@
     12637,
     25274
    ],
-   "hash": "ea1cc9cf546e6e42d23e549656903e74f4d97af5947b42dc930af1604e9ca8e3"
+   "hash": "dc666f473f02ff1171e8596ae44c8d253b9a7cff3f25f6903929d834dec49214"
   },
   {
    "file": "synthetic-tools.jsonl",
@@ -8980,13 +8980,13 @@
     25274,
     25274
    ],
-   "hash": "a83469d302a7f83b23e4b2fd83fcd21fc384c7214e33c3addb16d73dec1f30d9"
+   "hash": "ecce8a242a380d889a9fafb1d2fa768cfa3e17ff91de7570a55b5b0e10f6b331"
   },
   {
    "file": "synthetic-tools.jsonl",
    "op": "file",
    "cut": 19881,
-   "hash": "187f24086d6f3883e7f696e7e6db59aeab0e9a6b3dc2b31f81244061ec8d250b"
+   "hash": "74bc01164ce1e14cc9af8956709caac3ebda3f878e8156d3ab0b8d47147d507a"
   },
   {
    "file": "synthetic-user.jsonl",
@@ -9362,12 +9362,12 @@
   {
    "file": "built-big.jsonl",
    "op": "content",
-   "hash": "01374a0240a58d21dcff8d70dbd7d05f338b49c8658517511bca18b8bf36f53c"
+   "hash": "7345ec724a843c9f0670f5d8d9a052c97a15a468f4c79dd72e84aab68b082e02"
   },
   {
    "file": "built-big.jsonl",
    "op": "file",
-   "hash": "e014f67f464208664a4c8a067c5f002a9c75b44a2e6ea46c0dc5ed4f5e2849e2"
+   "hash": "942190c071d383e04989453895759655bf54a04999044268ce7382ad0c81c0ad"
   },
   {
    "file": "built-big.jsonl",
@@ -9380,20 +9380,20 @@
    "file": "built-big.jsonl",
    "op": "tail",
    "max": 200,
-   "hash": "a449bc96eb02f7ac913343984d2e147b09692367b495a9e0510f333c9267dea3"
+   "hash": "3ea338492b0744b04005b4046bfb4387752476f97c40f1cbef5f5d4b51f6f2ef"
   },
   {
    "file": "built-big.jsonl",
    "op": "tail",
    "max": 100000,
-   "hash": "09f282a131cbce1497141b5abe20e5c6df7843e6dc14611eddacc420c3ee07ea"
+   "hash": "9fd8034684e472e92e2f8a5d14b39ba8a9de0ffc5901daf755e3599b9bd00c6c"
   },
   {
    "file": "built-big.jsonl",
    "op": "tail",
    "cut": 256000,
    "max": 100000,
-   "hash": "465486c33fca60b76c3a5604939cc46b809cbd42b1ca80d30ae47d46b981330a"
+   "hash": "cd86d6eb795903ede162b8ca52fdbc2133d6fb4bf898ad7f22ae1bb904e20034"
   },
   {
    "file": "built-big.jsonl",
@@ -9414,21 +9414,21 @@
    "op": "before",
    "before": 1389592,
    "max": 100000,
-   "hash": "7518eae9772d9ceb2aa04791dc965ae30f7996eea9a61d39106ad6765dc67df3"
+   "hash": "9f614a99e74474d71c0b3c4a24fd842c9333febb5aa9cb6f3381d3029f23a841"
   },
   {
    "file": "built-big.jsonl",
    "op": "before",
    "before": 300000,
    "max": 100000,
-   "hash": "8190481685330737de8747ee11ae451f5d6f769cc6ee95112bfc46271f029eae"
+   "hash": "af8895350f0c908cf41aac0349f34c67bc8f5d51dafce6582c0df5853dd60a35"
   },
   {
    "file": "built-big.jsonl",
    "op": "before",
    "before": 700000,
    "max": 100000,
-   "hash": "84f5ac920e589c35229590900aa3290daea41c11a38980d1340b657df8c97399"
+   "hash": "fa435c20dbb0bc93f06fa03977fe0e334e0103604dd7ea6188418aa6d85094ac"
   },
   {
    "file": "built-big.jsonl",
@@ -9445,19 +9445,19 @@
     463530,
     1390592
    ],
-   "hash": "e136d85e011ebc79a8ee02638cec4c135665d2eb425cc232aad013f47439eaee"
+   "hash": "eb897652923274b744ec5cdbd39c8ea842108a5b3aebb37cfdbfb536b8c66fa7"
   },
   {
    "file": "built-big.jsonl",
    "op": "file",
    "cut": 1048576,
-   "hash": "f99633f03b9843ef2e8178a6f59a2e226002693e4481911d2351a25b6021271b"
+   "hash": "f0fe3d4a5618ed81f5bd9ff29b59639ce766b4e3313cae2784579bc6f5187385"
   },
   {
    "file": "built-big.jsonl",
    "op": "file",
    "cut": 1048577,
-   "hash": "4b4caffc787e75f7d3dc1c2f7e171e3395a204b7e4865ca04f560222cd202e85"
+   "hash": "ffdbe638e64426f30af8779512b50dd98e2cc398188b4e9eef205142a5d21275"
   }
  ]
 }
