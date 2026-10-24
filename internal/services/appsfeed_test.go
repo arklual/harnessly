@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"regexp"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -18,6 +19,7 @@ type appsRig struct {
 	srv                       *httptest.Server
 	hits                      atomic.Int32
 	tracker, gitlab, userCode int
+	mu                        sync.Mutex // the feed asks the tracker in parallel
 	queries                   []string
 }
 
@@ -38,7 +40,9 @@ func newAppsRig(t *testing.T) *appsRig {
 				return
 			}
 			q := req.URL.Query().Get("query")
+			r.mu.Lock()
 			r.queries = append(r.queries, q)
+			r.mu.Unlock()
 			if strings.Contains(q, "Type: Epic") {
 				_, _ = w.Write([]byte(`[
 					{"idReadable":"TCK-2628","summary":"  An epic \u0007with\n   noise ","updated":1792800000000,
@@ -159,8 +163,11 @@ func TestAppsReadTheTrackerAndGitLab(t *testing.T) {
 	if len(stale) != 1 || stale[0].Tone == nil || *stale[0].Tone != wire.ToneWarn || stale[0].Progress != nil {
 		t.Errorf("%+v", stale)
 	}
-	if !strings.Contains(strings.Join(r.queries, "\n"), "for: me") || !strings.Contains(strings.Join(r.queries, "\n"), "{minus 5d}") {
-		t.Errorf("queries: %q", r.queries)
+	r.mu.Lock()
+	queries := strings.Join(r.queries, "\n")
+	r.mu.Unlock()
+	if !strings.Contains(queries, "for: me") || !strings.Contains(queries, "{minus 5d}") {
+		t.Errorf("queries: %q", queries)
 	}
 
 	gitlab := appOf(t, feed, wire.AppGitLab)
