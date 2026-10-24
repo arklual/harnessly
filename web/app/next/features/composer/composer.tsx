@@ -28,6 +28,7 @@ import type {
 } from '@/next/features/composer/types';
 import useKeyboardInset from '@/next/features/composer/use-keyboard-inset';
 import { RoundButton } from '@/next/ui/button';
+import { boxOf, canAnimate, claimEdit, FLIGHT_EASE, FLIGHT_MS, launchFrom } from '@/next/ui/flight';
 import Icon, { type TIconName } from '@/next/ui/icon';
 import { toast } from '@/next/ui/toast';
 import { useMedia } from '@/next/ui/use-media';
@@ -110,11 +111,20 @@ const REC_EXIT_MS = 180;
 
 export { RecordingTime, RecordingWave };
 
+/** The text that left the field fades up and away over this long, while the bubble takes it over. */
+const LIFT_MS = 200;
+const LIFT_PX = 10;
+/** The field eases to its new height as the text grows. */
+const GROW_MS = 200;
+
 const Composer = (props: IComposerProps) => {
   const { value, onChange, onSubmit, mode, picker, attachments, recording, maxText } = props;
   const rootRef = useRef<HTMLDivElement>(null);
+  const rowRef = useRef<HTMLDivElement>(null);
   const fieldRef = useRef<HTMLTextAreaElement | null>(null);
   const mirrorRef = useRef<HTMLDivElement | null>(null);
+  /** What was sent from the field a moment ago: the text and where it stood, until the field shows it is empty. */
+  const sentRef = useRef<{ text: string; at: number } | null>(null);
   const touch = useMedia('(pointer: coarse)');
   const stop = usePending<'stop'>();
   // The recording bar leaves with an animation and keeps what it showed meanwhile.
@@ -129,11 +139,22 @@ const Composer = (props: IComposerProps) => {
   useImperativeHandle(props.inputRef, () => fieldRef.current as HTMLTextAreaElement, []);
 
   // The field's height follows its text; CSS caps it at 40% of the screen and scrolls past that.
+  // It grows by easing from the old height to the new, and a text that is set from outside (dictation, a message taken
+  // back from the queue) shows its end: the caret stays in sight.
   useLayoutEffect(() => {
     const field = fieldRef.current;
     if (!field) return;
+    const was = field.offsetHeight;
     field.style.height = 'auto';
     field.style.height = `${field.scrollHeight}px`;
+    const target = field.offsetHeight;
+    if (was > 0 && Math.abs(target - was) > 1 && canAnimate(field)) {
+      field.animate([{ height: `${was}px` }, { height: `${target}px` }], {
+        duration: GROW_MS,
+        easing: FLIGHT_EASE,
+      });
+    }
+    if (field.selectionStart === field.value.length) field.scrollTop = field.scrollHeight;
   }, [value]);
 
   // While it listens the layer over the field shows the same text: the newest words are in view, the layer scrolls with
@@ -157,6 +178,61 @@ const Composer = (props: IComposerProps) => {
     input.addEventListener('scroll', follow);
     return () => input.removeEventListener('scroll', follow);
   }, [listening]);
+
+  // The text that was sent leaves softly: the field is empty at once, a copy of the words rises and fades over it.
+  useLayoutEffect(() => {
+    const sent = sentRef.current;
+    const field = fieldRef.current;
+    const root = rootRef.current;
+    if (!sent) return;
+    sentRef.current = null;
+    // The send was refused and the person goes on writing: nothing left the field.
+    if (value !== '' || !field || !root) return;
+    if (Date.now() - sent.at > 1500 || !sent.text.trim() || !canAnimate(root)) return;
+    const ghost = document.createElement('div');
+    ghost.className = 'hx-composer__ghost';
+    ghost.textContent = sent.text;
+    const at = boxOf(field);
+    const within = boxOf(root);
+    ghost.style.setProperty('--ghost-x', `${at.left - within.left}px`);
+    ghost.style.setProperty('--ghost-y', `${at.top - within.top}px`);
+    ghost.style.setProperty('--ghost-w', `${at.width}px`);
+    root.appendChild(ghost);
+    // The empty field's hint waits until the words have gone, so the two do not overlap.
+    root.dataset.lifting = 'true';
+    const gone = () => {
+      ghost.remove();
+      delete root.dataset.lifting;
+    };
+    ghost
+      .animate(
+        [
+          { opacity: 1, transform: 'none' },
+          { opacity: 0, transform: `translateY(-${LIFT_PX}px)` },
+        ],
+        { duration: LIFT_MS, easing: 'ease-out' },
+      )
+      .finished.then(gone, gone);
+  }, [value]);
+
+  // A text that came back from the queue (the pencil) is not typed in: it comes down from the row it left.
+  const arrived = useRef({ length: 0, files: 0 });
+  useLayoutEffect(() => {
+    const before = arrived.current;
+    arrived.current = { length: value.length, files: attachments.length };
+    const row = rowRef.current;
+    if (!row || (value.length <= before.length && attachments.length <= before.files)) return;
+    const from = claimEdit(value);
+    if (!from || !canAnimate(row)) return;
+    row.animate(
+      [
+        { opacity: 0, transform: `translateY(${from.top - boxOf(row).top}px)` },
+        { opacity: 1, offset: 0.4 },
+        { opacity: 1, transform: 'none' },
+      ],
+      { duration: FLIGHT_MS, easing: FLIGHT_EASE },
+    );
+  }, [value, attachments.length]);
 
   const { phase: stopPhase, retry: retryStop, reset: resetStop } = stop;
   useEffect(() => {
@@ -187,6 +263,10 @@ const Composer = (props: IComposerProps) => {
   const { remember: rememberPrompt } = history;
   const send = (sendMode: TSendMode) => {
     rememberPrompt(value);
+    const row = rowRef.current;
+    // Where the text stands, for the bubble that grows out of it; a send that is refused leaves the text and the place unused.
+    if (row) launchFrom(boxOf(row), value);
+    sentRef.current = { text: value, at: Date.now() };
     onSubmit(sendMode);
   };
   const submit = (sendMode: TSendMode) => {
@@ -288,7 +368,7 @@ const Composer = (props: IComposerProps) => {
       )}
       {history.panel}
       <div className="hx-composer__layer">
-        <div className="hx-composer__row">
+        <div ref={rowRef} className="hx-composer__row">
           {props.quotes?.map((quote) => (
             <span key={quote.id} className="hx-attach" data-kind="quote" title={quote.title ?? quote.label}>
               <span className="hx-attach__thumb">

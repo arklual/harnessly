@@ -171,6 +171,22 @@
 .hx-turnwrap[data-enter='true'] {
   animation: hx-msg-in 520ms var(--hx-ease-out) backwards;
 }
+/* A message that flew in brings its own motion (ui/flight.ts); what the agent starts under it comes after, softly. */
+.hx-turnwrap[data-flight='true'] > .hx-msg[data-kind='turn'] {
+  animation: hx-turn-in 360ms var(--hx-ease-out) 80ms backwards;
+}
+/* The copy of a bubble on its way from the field or the queue, over the dock; the real one waits in its place. */
+.hx-root .hx-flight {
+  position: fixed;
+  z-index: 60;
+  left: var(--fly-x);
+  top: var(--fly-y);
+  width: var(--fly-w);
+  max-width: none;
+  margin: 0;
+  transform-origin: 0 50%;
+  pointer-events: none;
+}
 .hx-feed__spacer {
   flex: none;
   height: var(--hx-spacer, 0px);
@@ -716,7 +732,11 @@
   flex-direction: column;
   gap: 10px;
   min-width: 0;
-  animation: hx-msg-in 520ms var(--hx-ease-out) backwards;
+  /* The live line comes a beat after the bubble it answers, softly; when it only changes owner it is just there. */
+  animation: hx-now-in 420ms var(--hx-ease-out) 140ms backwards;
+}
+.hx-now[data-continued='true'] {
+  animation: none;
 }
 .hx-now__rail {
   display: flex;
@@ -1486,7 +1506,8 @@ html[data-theme='dark'] .hx-ref[data-type='link'] {
 }
 @media (prefers-reduced-motion: reduce) {
   .hx-msg-user .hx-bubble,
-  .hx-turnwrap[data-enter='true'] {
+  .hx-turnwrap[data-enter='true'],
+  .hx-turnwrap[data-flight='true'] > .hx-msg[data-kind='turn'] {
     animation: none;
   }
 }
@@ -1495,6 +1516,18 @@ html[data-theme='dark'] .hx-ref[data-type='link'] {
   from {
     opacity: 0;
     transform: translateY(10px);
+  }
+}
+@keyframes hx-now-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes hx-turn-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
   }
 }
 @keyframes hx-msg-out {

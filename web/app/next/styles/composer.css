@@ -109,8 +109,10 @@
   flex: 1 1 auto;
   width: 100%;
   min-height: 26px;
-  max-height: 40dvh;
+  /* Up to 40% of the screen and 320 px, then the text scrolls inside the field; the chips and the bar do not. */
+  max-height: min(40dvh, 320px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 0;
   border: 0;
   outline: 0;
@@ -142,6 +144,11 @@
 }
 .hx-dock .hx-composer__input::placeholder {
   color: var(--hx-fg-3);
+  transition: color var(--hx-dur-sm) ease-out;
+}
+.hx-composer[data-lifting='true'] .hx-composer__input::placeholder {
+  color: transparent;
+  transition: none;
 }
 .hx-composer__limit {
   margin-top: calc(-1 * var(--hx-space-2));
@@ -535,7 +542,7 @@
   animation: hx-dockbar-out 240ms var(--hx-ease-out) forwards;
   pointer-events: none;
 }
-.hx-dockbar + .hx-queue {
+.hx-dockbar + .hx-qfold .hx-queue {
   border-radius: 0;
 }
 .hx-dockbar__line {
@@ -672,7 +679,7 @@
 .hx-dockstat__step[data-state='done'] .hx-dockstat__mark {
   color: var(--hx-success);
 }
-.hx-dockstat + .hx-queue {
+.hx-dockstat + .hx-qfold .hx-queue {
   border-radius: 0;
 }
 @keyframes hx-dockstat-in {
@@ -689,18 +696,53 @@
 }
 
 /* ── Queue: what waits to go to the agent ── */
+/* The stack opens and closes by its height (a grid row 0fr → 1fr: no height is animated, no size is guessed), and so does
+   every row in it: a new message rises out of the field, one that goes folds away and the rest settle. */
+.hx-qfold {
+  --hx-fold-ms: 320ms;
+  display: grid;
+  grid-template-rows: 1fr;
+  animation: hx-fold-in var(--hx-fold-ms) var(--hx-ease-out) backwards;
+  transition: grid-template-rows var(--hx-fold-ms) var(--hx-ease-out);
+}
+.hx-qfold[data-state='closing'] {
+  grid-template-rows: 0fr;
+  pointer-events: none;
+}
+.hx-qfold__in {
+  min-height: 0;
+  overflow: hidden;
+}
 .hx-queue {
   position: relative;
   z-index: 0;
   display: flex;
   flex-direction: column;
   margin: 0 18px;
-  padding: 2px 6px 0;
+  padding: 2px 6px 6px;
   border: 1px solid var(--hx-border-strong);
   border-bottom: 0;
   border-radius: 20px 20px 0 0;
   background: linear-gradient(var(--hx-bg-hover), var(--hx-bg-hover)), var(--hx-bg-raised);
-  animation: hx-ask-bar-in 360ms var(--hx-ease-out) both;
+}
+.hx-queue__slot {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--hx-fold-ms) var(--hx-ease-out);
+}
+.hx-queue__slot[data-fresh='true'] {
+  animation: hx-fold-in var(--hx-fold-ms) var(--hx-ease-out) backwards;
+}
+.hx-queue__slot[data-leaving='true'] {
+  grid-template-rows: 0fr;
+}
+/* The last row goes with the whole stack, which folds as one. */
+.hx-qfold[data-state='closing'] .hx-queue__slot[data-leaving='true'] {
+  grid-template-rows: 1fr;
+}
+.hx-queue__clip {
+  min-height: 0;
+  overflow: hidden;
 }
 .hx-queue__row {
   display: flex;
@@ -709,18 +751,34 @@
   min-height: 36px;
   padding: 0 4px 0 10px;
   border-radius: 12px;
-  animation: hx-queue-in 320ms var(--hx-ease-out) backwards;
+  animation: hx-queue-in var(--hx-fold-ms) var(--hx-ease-out) backwards;
   transition:
     opacity 200ms ease-in,
     transform 200ms ease-in;
 }
-.hx-queue__row + .hx-queue__row {
-  box-shadow: 0 -1px 0 var(--hx-border);
+.hx-queue__slot + .hx-queue__slot .hx-queue__row {
+  box-shadow: inset 0 1px 0 var(--hx-border);
   border-radius: 0;
 }
 .hx-queue__row[data-leaving='true'] {
   opacity: 0;
   transform: translateX(12px);
+  pointer-events: none;
+}
+/* The words of a message that was just sent: a copy of them lifts out of the field while the row opens (composer.tsx). */
+.hx-composer__ghost {
+  position: absolute;
+  z-index: 3;
+  left: var(--ghost-x);
+  top: var(--ghost-y);
+  width: var(--ghost-w);
+  max-height: min(40dvh, 320px);
+  overflow: hidden;
+  color: var(--hx-fg-1);
+  font-size: var(--hx-text-lg);
+  line-height: 26px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
   pointer-events: none;
 }
 .hx-queue__ic {
@@ -837,12 +895,9 @@
   height: 12px;
   border-width: 1.5px;
 }
-/* The field's rounded corners cover the queue's lower ones: the last row stands right on it. */
-.hx-queue .hx-queue__row:last-child {
-  margin-bottom: 6px;
-}
 /* Stacked layers over the field: only the top one keeps its rounded corners. */
-.hx-ask + :is(.hx-dockbar, .hx-queue),
+.hx-ask + .hx-dockbar,
+.hx-ask + .hx-qfold .hx-queue,
 .hx-dockbar + .hx-dockbar {
   border-radius: 0;
 }
@@ -1024,20 +1079,17 @@
     transform: scaleX(0.9);
   }
 }
-@keyframes hx-ask-bar-in {
-  from {
-    opacity: 0;
-    transform: translateY(12px) scaleY(0.85);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
 @keyframes hx-queue-in {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(14px);
+  }
+}
+/* Opens by its height from nothing; the grid row is the only thing that changes size. */
+@keyframes hx-fold-in {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
   }
 }
 @keyframes hx-dockbar-in {

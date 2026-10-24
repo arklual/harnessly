@@ -45,12 +45,15 @@ import GateCard from '@/next/features/questions/gate-card';
 import QuestionCard from '@/next/features/questions/question-card';
 import type { Permission, PermissionScope, Question } from '@/next/features/questions/types';
 import { quoteLabel, quoteTitle } from '@/next/stores/quotes';
+import { bindLaunch } from '@/next/ui/flight';
 import { PortalContext } from '@/next/ui/portal';
 import Segmented from '@/next/ui/segmented';
 import { ToastHost } from '@/next/ui/toast';
 
 const DEVICE = 'this-browser';
 const ANSWER_MS = 700;
+/** A message put in the queue is handed to the agent after this long (the motion of the hand-over shows then). */
+const HAND_OVER_MS = 2600;
 
 const later = (ok = true, ms = ANSWER_MS): Promise<void> =>
   new Promise((resolve, reject) => setTimeout(() => (ok ? resolve() : reject(new Error('mock'))), ms));
@@ -818,6 +821,71 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
       })),
     );
 
+  // The field sends: with the agent idle the bubble goes to the feed and is confirmed a moment later, with it working
+  // the message goes to the queue and is handed over later, so the motion of both can be seen (?scene=live).
+  const send = () => {
+    const text = draft.trim();
+    if (!text) return;
+    const clientId = nextId('c');
+    bindLaunch(clientId);
+    setDraft('');
+    const at = Date.now();
+    const message = (state: Message['state']): FeedItem => ({
+      kind: 'outgoing',
+      key: clientId,
+      message: {
+        clientId,
+        text,
+        attachments: [],
+        mode: 'queue',
+        createdAt: at,
+        stateSince: Date.now(),
+        state,
+      },
+    });
+    if (scene.mode === 'working') {
+      setScene((current) => ({
+        ...current,
+        queue: [
+          ...(current.queue ?? []),
+          {
+            clientId,
+            text,
+            attachments: [],
+            state: { k: 'queued', position: 1, reason: 'agent-busy', wait: null },
+          },
+        ],
+      }));
+      setTimeout(() => {
+        setScene((current) => ({
+          ...current,
+          queue: (current.queue ?? []).filter((row) => row.clientId !== clientId),
+          items: [...(current.items ?? []), message({ k: 'submitting' })],
+        }));
+      }, HAND_OVER_MS);
+      return;
+    }
+    setScene((current) => ({ ...current, items: [...(current.items ?? []), message({ k: 'submitting' })] }));
+    setTimeout(() => {
+      setScene((current) => ({
+        ...current,
+        items: (current.items ?? []).map((item) =>
+          item.key === clientId ? message({ k: 'accepted', entryId: null }) : item,
+        ),
+      }));
+    }, ANSWER_MS * 2);
+  };
+
+  const editQueued = (clientId: string) =>
+    later().then(() => {
+      const row = (scene.queue ?? []).find((r) => r.clientId === clientId);
+      setScene((current) => ({
+        ...current,
+        queue: (current.queue ?? []).filter((r) => r.clientId !== clientId),
+      }));
+      if (row) setDraft((have) => [row.text, have].filter(Boolean).join('\n\n'));
+    });
+
   const gates = scene.gates ?? [];
   const renderGate = (permissionId: string): ReactNode => {
     const permission = gates.find((gate) => gate.id === permissionId);
@@ -869,13 +937,14 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
         waitingLimit={scene.waitingLimit ?? false}
 
         onRemove={dropQueued}
+        onEdit={editQueued}
         onResume={() => later().then(() => setScene((current) => ({ ...current, paused: null })))}
         onRetry={dropQueued}
       />
       <Composer
         value={draft}
         onChange={setDraft}
-        onSubmit={() => setDraft('')}
+        onSubmit={send}
         mode={scene.mode ?? 'idle'}
         onStop={() => later()}
         picker={{

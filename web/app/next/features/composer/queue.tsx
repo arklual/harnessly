@@ -3,16 +3,18 @@
 // A queue paused by a stop waits for «Continue sending»; one held by the limit says so; one that could not go says why
 // and offers Retry. Every press waits for the runtime's answer.
 import AttachmentThumb from '@/next/ui/attachment-thumb';
-import { memo } from 'react';
+import { memo, useLayoutEffect, useRef, useState } from 'react';
 import type { MessageFailure } from '@/next/features/chat/types';
 import type { QueuePause, QueueRow } from '@/next/features/composer/types';
+import { boxOf, markEdit, noteExit, rowStands } from '@/next/ui/flight';
 import Icon, { type TIconName } from '@/next/ui/icon';
-import { useLeavingList } from '@/next/ui/presence';
+import { PRESENCE, useLeavingList, usePresence } from '@/next/ui/presence';
 import Tooltip from '@/next/ui/tooltip';
 import usePending, { isBusy, PENDING } from '@/next/ui/use-pending';
 import { t } from '@/next/i18n';
 
-const ROW_EXIT_MS = 220;
+/** A row folds away, and the whole stack when its last row goes, as long as hx-fold in composer.css. */
+const ROW_EXIT_MS = 320;
 
 type TRowState = 'queued' | 'paused' | 'limit' | 'sending' | 'failed';
 
@@ -69,6 +71,12 @@ const Row = ({
   props: IQueueProps;
 }) => {
   const action = usePending<'remove' | 'resume' | 'retry' | 'edit' | 'now'>();
+  const mainRef = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => rowStands(row.clientId), [row.clientId]);
+  // Where the words stood when the row went: a bubble that takes the message into the feed flies out of this place.
+  useLayoutEffect(() => {
+    if (leaving && mainRef.current) noteExit(row.clientId, boxOf(mainRef.current), row.text);
+  }, [leaving, row.clientId, row.text]);
   const busy = isBusy(action.phase);
   const { onEdit, onSendNow } = props;
   let note = '';
@@ -88,7 +96,7 @@ const Row = ({
       data-busy={busy || undefined}
     >
       <Icon name={ICONS[state]} size="sm" className="hx-queue__ic" />
-      <span className="hx-queue__main">
+      <span ref={mainRef} className="hx-queue__main">
         <span className="hx-queue__text">{row.text || t('next.queue.attachmentsOnly')}</span>
         {note && <span className="hx-queue__note">{note}</span>}
       </span>
@@ -152,7 +160,11 @@ const Row = ({
             aria-label={t('next.queue.edit')}
             data-busy={(busy && action.key === 'edit') || undefined}
             disabled={busy}
-            onClick={() => action.run('edit', () => onEdit(row.clientId))}
+            onClick={() => {
+              // The words go back down into the field: it is told where they stood.
+              if (mainRef.current) markEdit(boxOf(mainRef.current), row.text);
+              action.run('edit', () => onEdit(row.clientId));
+            }}
           >
             <Icon name="pencil" size="sm" />
             <span className="hx-spin" aria-hidden="true" />
@@ -178,23 +190,44 @@ const Row = ({
   );
 };
 
-const Queue = (props: IQueueProps) => {
+/** The rows as the stack draws them: each in its own fold, so it opens and closes by its height and the rest move. */
+const Stack = ({ props, closing }: { props: IQueueProps; closing: boolean }) => {
   const list = useLeavingList(props.rows, (row) => row.clientId, ROW_EXIT_MS);
-  if (list.length === 0) return null;
+  // The rows that were there when the stack opened come with it; only the ones that join later open by themselves.
+  const [together] = useState(() => new Set(props.rows.map((row) => row.clientId)));
   return (
-    <div className="hx-queue" role="list" aria-label={t('next.queue.label')}>
-      {list.map(({ item, leaving }, index) => (
-        <Row
-          key={item.clientId}
-          row={item}
-          state={rowState(item, props.paused !== null, props.waitingLimit)}
-          first={index === 0}
-          leaving={leaving}
-          props={props}
-        />
-      ))}
+    <div className="hx-qfold" data-state={closing ? PRESENCE.closing : undefined}>
+      <div className="hx-qfold__in">
+        <div className="hx-queue" role="list" aria-label={t('next.queue.label')}>
+          {list.map(({ item, leaving }, index) => (
+            <div
+              key={item.clientId}
+              className="hx-queue__slot"
+              data-fresh={!together.has(item.clientId) || undefined}
+              data-leaving={leaving || undefined}
+            >
+              <div className="hx-queue__clip">
+                <Row
+                  row={item}
+                  state={rowState(item, props.paused !== null, props.waitingLimit)}
+                  first={index === 0}
+                  leaving={leaving}
+                  props={props}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
+};
+
+const Queue = (props: IQueueProps) => {
+  // The stack is there while it has rows and folds away when the last one has gone.
+  const { value, state } = usePresence(props.rows.length > 0 ? true : null, ROW_EXIT_MS);
+  if (value === null) return null;
+  return <Stack props={props} closing={state === PRESENCE.closing} />;
 };
 
 export default memo(Queue);
