@@ -60,6 +60,13 @@ const ModelPicker = ({ value, agents, locked, busy, blocked, onChange }: IModelP
     agents.findIndex((a) => a.provider === browse),
   );
   const frozen = !!blocked || !!busy;
+  // Where the thumb and the stops stand, for any number of stops (a model may have six, with ultracode).
+  const along = (i: number) => String(stops.length > 1 ? i / (stops.length - 1) : 0);
+  useLayoutEffect(() => {
+    const slider = sliderRef.current;
+    if (!slider || step < 0) return;
+    slider.style.setProperty('--p', along(step));
+  });
 
   const close = () => {
     setOpen(false);
@@ -210,6 +217,7 @@ const ModelPicker = ({ value, agents, locked, busy, blocked, onChange }: IModelP
                       tabIndex={-1}
                       className="hx-effort__stop"
                       data-k={i}
+                      ref={(el) => el?.style.setProperty('--k', along(i))}
                       data-on={i <= step}
                       aria-label={effortLabel(stop)}
                     />
