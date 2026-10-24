@@ -223,5 +223,20 @@
   "next.selbar.quote": "Quote",
   "next.selbar.notePlaceholder": "What is wrong here?",
   "next.selbar.cancel": "Cancel",
-  "next.selbar.add": "Add"
+  "next.selbar.add": "Add",
+  "next.plus.prompts": "Prompts",
+  "next.plus.promptsHint": "↑ or /",
+  "next.prompts.badName": "The name is one word of 2–20 letters or digits",
+  "next.prompts.choose": "choose",
+  "next.prompts.drop": "Delete the quick prompt /{name}",
+  "next.prompts.insert": "insert",
+  "next.prompts.label": "Prompts",
+  "next.prompts.nameLabel": "Name of the quick prompt",
+  "next.prompts.namePlaceholder": "name",
+  "next.prompts.none": "What you send will be here",
+  "next.prompts.notFound": "Nothing found",
+  "next.prompts.quick": "Quick",
+  "next.prompts.recent": "Recent",
+  "next.prompts.save": "Save as quick",
+  "next.prompts.saved": "Quick prompt /{name} saved"
 }

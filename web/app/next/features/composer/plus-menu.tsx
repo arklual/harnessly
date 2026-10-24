@@ -1,5 +1,5 @@
-// «+» of the field: a photo or screenshot (up to 10 MB), a file (up to 50 MB), and context to mention (project, task,
-// design). On a computer it is a small menu over the button; on a phone a sheet from the bottom with large tiles.
+// «+» of the field: a photo or screenshot (up to 10 MB), a file (up to 50 MB), the earlier and quick prompts, and
+// context to mention (project, task, design). On a computer it is a small menu over the button; on a phone a sheet from the bottom with large tiles.
 import { useState } from 'react';
 import type { ComposerContext } from '@/next/features/composer/types';
 import Icon from '@/next/ui/icon';
@@ -14,10 +14,12 @@ interface IPlusMenuProps {
   contexts: ComposerContext[];
   onAttach: (kind: TAttachKind) => void;
   onContext: (id: string) => void;
+  /** Opens the list of earlier and quick prompts over the field. */
+  onPrompts: () => void;
   disabled?: boolean;
 }
 
-const PlusMenu = ({ contexts, onAttach, onContext, disabled = false }: IPlusMenuProps) => {
+const PlusMenu = ({ contexts, onAttach, onContext, onPrompts, disabled = false }: IPlusMenuProps) => {
   const phone = usePhone();
   const [open, setOpen] = useState(false);
   const pick = (what: () => void) => () => {
@@ -91,6 +93,10 @@ const PlusMenu = ({ contexts, onAttach, onContext, disabled = false }: IPlusMenu
               {t('next.plus.file')}
             </button>
           </div>
+          <button type="button" className="hx-plus__item" role="menuitem" onClick={pick(onPrompts)}>
+            <Icon name="history" size="sm" />
+            <span className="hx-plus__name">{t('next.plus.prompts')}</span>
+          </button>
           {contextItems.length > 0 && <div className="hx-plus__sep" />}
           {contextItems}
         </Sheet>
@@ -117,6 +123,11 @@ const PlusMenu = ({ contexts, onAttach, onContext, disabled = false }: IPlusMenu
           <Icon name="image" size="sm" />
           <span className="hx-plus__name">{t('next.plus.photo')}</span>
           <span className="hx-plus__hint">{t('next.plus.photoLimit')}</span>
+        </button>
+        <button type="button" className="hx-plus__item" role="menuitem" onClick={pick(onPrompts)}>
+          <Icon name="history" size="sm" />
+          <span className="hx-plus__name">{t('next.plus.prompts')}</span>
+          <span className="hx-plus__hint">{t('next.plus.promptsHint')}</span>
         </button>
         <button
           type="button"

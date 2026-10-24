@@ -289,7 +289,56 @@ test('3e. dictation: the text comes into the field while it is said and the bar 
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
-test('3f. text picked in an answer is quoted into the field as a chip, with a remark or as is, and leads the message', async () => {
+test('3f. prompts: ↑ in an empty field shows the earlier message and Enter puts it in the field, Esc closes; a text saved as a quick prompt comes back with «/»', async () => {
+  const composer = page.locator('.hx-stage .hx-composer');
+  const input = composer.locator('.hx-composer__input');
+  const list = composer.locator('.hx-ph');
+  const earlier = composer.getByRole('option', { name: 'dictated words, said' });
+  await input.fill('');
+
+  // ↑ in the empty field: the last sent message is in the list, Enter puts it in the field, the list leaves.
+  await input.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(list).toBeVisible();
+  await expect(earlier).toBeVisible();
+  await expect(earlier).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Enter');
+  await expect(input).toHaveValue('dictated words, said');
+  await expect(list).toHaveCount(0);
+
+  // With text in the field ↑ moves the cursor: the list stays shut.
+  await page.keyboard.press('ArrowUp');
+  await expect(list).toHaveCount(0);
+
+  // Esc closes the list and leaves the field alone.
+  await input.fill('');
+  await page.keyboard.press('ArrowUp');
+  await expect(list).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(list).toHaveCount(0);
+  await expect(input).toHaveValue('');
+
+  // «+» → Prompts opens it too; the text typed in the field is saved as /probe and found by «/».
+  await input.fill('Check the diff against main');
+  await composer.getByRole('button', { name: 'Add' }).click();
+  await page.getByRole('menuitem', { name: 'Prompts' }).click();
+  await expect(list).toBeVisible();
+  await list.getByRole('button', { name: 'Save as quick' }).click();
+  await list.getByRole('textbox', { name: 'Name of the quick prompt' }).fill('probe');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Quick prompt /probe saved')).toBeVisible();
+  await input.focus();
+  await page.keyboard.press('Escape');
+  await expect(list).toHaveCount(0);
+  await input.fill('/pro');
+  await expect(list.getByRole('option', { name: '/probe' })).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(input).toHaveValue('Check the diff against main');
+  await expect(list).toHaveCount(0);
+  await input.fill('');
+});
+
+test('3g. text picked in an answer is quoted into the field as a chip, with a remark or as is, and leads the message', async () => {
   const composer = page.locator('.hx-stage .hx-composer');
   const pick = async (text: string) => {
     await feed()

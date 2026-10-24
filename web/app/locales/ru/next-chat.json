@@ -227,5 +227,20 @@
   "next.selbar.quote": "Цитировать",
   "next.selbar.notePlaceholder": "Что здесь не так?",
   "next.selbar.cancel": "Отмена",
-  "next.selbar.add": "Добавить"
+  "next.selbar.add": "Добавить",
+  "next.plus.prompts": "Промпты",
+  "next.plus.promptsHint": "↑ или /",
+  "next.prompts.badName": "Имя — одно слово, 2–20 букв или цифр",
+  "next.prompts.choose": "выбрать",
+  "next.prompts.drop": "Удалить быстрый промпт /{name}",
+  "next.prompts.insert": "вставить",
+  "next.prompts.label": "Промпты",
+  "next.prompts.nameLabel": "Имя быстрого промпта",
+  "next.prompts.namePlaceholder": "имя",
+  "next.prompts.none": "Здесь появится то, что вы отправите",
+  "next.prompts.notFound": "Ничего не нашлось",
+  "next.prompts.quick": "Быстрые",
+  "next.prompts.recent": "Недавние",
+  "next.prompts.save": "Сохранить как быстрый",
+  "next.prompts.saved": "Быстрый промпт /{name} сохранён"
 }

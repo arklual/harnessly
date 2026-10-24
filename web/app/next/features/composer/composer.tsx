@@ -1,6 +1,7 @@
 // The field under the feed (the design's .hx-composer): it grows with the text up to 40% of the screen, «+» attaches
 // (a sheet on a phone), the pill shows the agent and model, the microphone dictates into the field, and the round
-// button sends, or stops the agent while it works. Keys are in keys.ts. On a phone the dock rides over the keyboard.
+// button sends, or stops the agent while it works. Keys are in keys.ts; ↑ in an empty field and «/» open the earlier
+// prompts and the quick ones (prompt-history.tsx). On a phone the dock rides over the keyboard.
 import AttachmentThumb from '@/next/ui/attachment-thumb';
 import ContextRing, { type IContextRingProps } from '@/next/features/composer/context-ring';
 import {
@@ -16,6 +17,7 @@ import {
 import { KEY_ACTION, keyAction } from '@/next/features/composer/keys';
 import ModelPicker, { type IModelPickerProps } from '@/next/features/composer/model-picker';
 import PlusMenu, { type TAttachKind } from '@/next/features/composer/plus-menu';
+import { usePromptHistory } from '@/next/features/composer/prompt-history';
 import type {
   ComposerAttachment,
   ComposerContext,
@@ -193,8 +195,20 @@ const Composer = (props: IComposerProps) => {
   const canSend = hasContent && !tooLong && !failedFile;
   const working = mode === 'working';
 
+  // What goes out joins the prompts of the field's history.
+  const history = usePromptHistory({
+    value,
+    onChange,
+    focusField: () => fieldRef.current?.focus(),
+    enabled: !recording,
+  });
+  const { remember: rememberPrompt } = history;
+  const send = (sendMode: TSendMode) => {
+    rememberPrompt(value);
+    onSubmit(sendMode);
+  };
   const submit = (sendMode: TSendMode) => {
-    if (canSend) onSubmit(sendMode);
+    if (canSend) send(sendMode);
   };
 
   // The dictation counts every text it fixed in the field; «stop and send» goes once the next one is there. A recording
@@ -204,7 +218,7 @@ const Composer = (props: IComposerProps) => {
     const now = props.recognized ?? 0;
     if (now === recognizedSeen.current) return;
     recognizedSeen.current = now;
-    if (sendAfter && canSend) onSubmit('queue');
+    if (sendAfter && canSend) send('queue');
   });
   // Every recording starts without the wish to send (state adjusted during render, not in an effect).
   const [recordingNow, setRecordingNow] = useState(false);
@@ -219,6 +233,7 @@ const Composer = (props: IComposerProps) => {
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (history.onKeyDown(event)) return;
     const action = keyAction(event.nativeEvent, touch);
     if (action === KEY_ACTION.send) {
       event.preventDefault();
@@ -289,6 +304,7 @@ const Composer = (props: IComposerProps) => {
           <span>{t('next.composer.dropHere')}</span>
         </div>
       )}
+      {history.panel}
       <div className="hx-composer__layer">
         <div className="hx-composer__row">
           {props.quotes?.map((quote) => (
@@ -337,8 +353,14 @@ const Composer = (props: IComposerProps) => {
             placeholder={t(PLACEHOLDER_KEYS[mode])}
             aria-label={t('next.composer.label')}
             aria-invalid={tooLong || undefined}
-            onChange={(event) => onChange(event.target.value)}
+            onChange={(event) => {
+              onChange(event.target.value);
+              history.onInput(event.target.value);
+            }}
             onKeyDown={onKeyDown}
+            onBlur={(event) => {
+              if (!rootRef.current?.contains(event.relatedTarget)) history.close();
+            }}
             onPaste={onPaste}
           />
         </div>
@@ -395,6 +417,7 @@ const Composer = (props: IComposerProps) => {
               contexts={props.contexts ?? []}
               onAttach={props.onAttach}
               onContext={(id) => props.onContext?.(id)}
+              onPrompts={history.show}
             />
             {picker && <ModelPicker {...picker} />}
             <span className="hx-spacer" />
