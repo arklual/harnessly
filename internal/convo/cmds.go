@@ -159,6 +159,10 @@ func (c *conv) send(m wire.SendCmd, now time.Time) wire.CmdResult {
 	if code == "" {
 		c.pump(now)
 	}
+	if c.lostTmux() {
+		// The message waits in the paused queue; a look that finds the pane brings the agent and the queue back.
+		c.observe(now)
+	}
 	return r
 }
 

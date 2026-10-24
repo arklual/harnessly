@@ -233,7 +233,7 @@ func (b *Box) Send(d Draft, agent wire.AgentState, now time.Time) (Change, wire.
 		return ch, wire.RefuseTooManyAttachments
 	case len(b.items) >= b.limits.MaxQueue:
 		return ch, wire.RefuseQueueFull
-	case agent.K == wire.StateGone:
+	case agent.K == wire.StateGone && agent.Reason != string(wire.GoneTmuxLost):
 		return ch, wire.RefuseAgentGone
 	}
 	ms := now.UnixMilli()
