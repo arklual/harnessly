@@ -545,6 +545,14 @@
   // A host that frames the board (the Designly site) draws these settings itself: it says so, the page then tells it
   // its controls and takes its changes, and the panel above stays shut. Messages are read only from the framing window.
   var parentWin = window.parent !== window ? window.parent : null;
+  // The host that frames the board: the settings go only to it and are taken only from it.
+  var hostOrigin = (function () {
+    try {
+      if (location.ancestorOrigins && location.ancestorOrigins.length) return location.ancestorOrigins[0];
+      return document.referrer ? new URL(document.referrer).origin : null;
+    } catch (e) { return null; }
+  })();
+  if (!hostOrigin) parentWin = null;
   var hosted = false;
   var told = '';
   var HOST_TEXT_MAX = 2000;
@@ -562,7 +570,7 @@
     var signature = JSON.stringify(items);
     if (!force && signature === told) return;
     told = signature;
-    try { parentWin.postMessage({ type: 'tk:tweaks', controls: items }, '*'); } catch (e) {}
+    try { parentWin.postMessage({ type: 'tk:tweaks', controls: items }, hostOrigin); } catch (e) {}
   }
   function acceptable(item, value) {
     if (item.options && item.options.length) return item.options.some(function (option) { return option.value === value; });
@@ -572,7 +580,7 @@
   }
   window.addEventListener('message', function (event) {
     var data = event.data;
-    if (!parentWin || event.source !== parentWin || !data || typeof data !== 'object') return;
+    if (!parentWin || event.source !== parentWin || event.origin !== hostOrigin || !data || typeof data !== 'object') return;
     if (data.type === 'tk:tweaks-host') {
       hosted = data.on !== false;
       tweaksOpen = hosted && data.open === true;
@@ -586,9 +594,9 @@
   });
   // What the board has to offer grows after its first paint (the runtime draws it, the list of boards arrives): look again.
   setInterval(function () { tellHost(false); }, 1000);
-  if (parentWin) { try { parentWin.postMessage({ type: 'tk:lib-ready' }, '*'); } catch (e) {} }
+  if (parentWin) { try { parentWin.postMessage({ type: 'tk:lib-ready' }, hostOrigin); } catch (e) {} }
   function showTweaks(open) {
-    if (hosted) { try { parentWin.postMessage({ type: 'tk:tweaks-panel', open: open }, '*'); } catch (e) {} return; }
+    if (hosted) { try { parentWin.postMessage({ type: 'tk:tweaks-panel', open: open }, hostOrigin); } catch (e) {} return; }
     tweaksOpen = open;
     store(PANEL_OPEN, open ? '1' : '');
     renderTweaks();
