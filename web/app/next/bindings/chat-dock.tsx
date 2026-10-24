@@ -1,6 +1,7 @@
 // The dock over the bottom of the feed, on the stores: the connection strip, the open question, the limit notice,
 // the queue and the composer. Every action goes through a command and ends in the UI (spec §12): the control is busy
 // at once, the draft goes only once the machine has the message, a refusal says why.
+import { clearQuotes, quoteLabel, removeQuote, useQuotes, withQuotes } from '@/next/stores/quotes';
 import { useContextWindow } from '@/next/bindings/use-context-window';
 import { useCallback, useMemo, useState } from 'react';
 import {
@@ -73,6 +74,7 @@ const ChatDock = ({ conv }: IChatDockProps) => {
   const text = draft?.text ?? '';
   const files = useMemo(() => draft?.attachments ?? [], [draft]);
   const uploads = useUploads(machine, conv, files);
+  const quotes = useQuotes(conv);
   const open = useMemo(() => openGates(gates), [gates]);
   const question = open.questions[0] ?? null;
   const working = record?.state.k === 'working';
@@ -111,15 +113,16 @@ const ChatDock = ({ conv }: IChatDockProps) => {
       }
       sendMessage(machine, {
         conversationId: conv,
-        text: text.trim(),
+        text: withQuotes(quotes, text.trim()),
         attachments: uploads.ready,
         mode: sendMode === 'now' ? straightTo(working) : 'queue',
       });
       // The message is on its way as its own record (submitting), the field is free for the next one.
       clearDraft(conv);
+      clearQuotes(conv);
       uploads.reset();
     },
-    [machine, conv, text, uploads, question, working],
+    [machine, conv, text, quotes, uploads, question, working],
   );
 
   // The pill shows what the agent last said; a change waits for its answer and a refusal says why.
@@ -190,6 +193,8 @@ const ChatDock = ({ conv }: IChatDockProps) => {
         onAttach={uploads.onAttach}
         onFiles={uploads.onFiles}
         onRemoveAttachment={uploads.onRemove}
+        quotes={quotes.map((q) => ({ id: q.id, label: quoteLabel(q), remark: q.note !== null }))}
+        onRemoveQuote={(id) => removeQuote(conv, id)}
         {...voice}
         contextRing={
           window && {

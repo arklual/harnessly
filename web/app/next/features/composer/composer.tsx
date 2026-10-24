@@ -44,6 +44,13 @@ const PLACEHOLDER_KEYS: Record<ComposerMode, string> = {
   answer: 'next.composer.placeholderAnswer',
 };
 
+export interface IComposerQuote {
+  id: string;
+  label: string;
+  /** With the person's remark, not a bare quote. */
+  remark: boolean;
+}
+
 export interface IComposerProps {
   value: string;
   onChange: (value: string) => void;
@@ -59,6 +66,9 @@ export interface IComposerProps {
   /** Files dropped on the field or pasted into it; without it the field takes none. */
   onFiles?: (files: File[]) => void;
   onRemoveAttachment: (id: string) => void;
+  /** Parts of the agent's answers picked to answer to: chips before the files, they go with the message. */
+  quotes?: readonly IComposerQuote[];
+  onRemoveQuote?: (id: string) => void;
   contexts?: ComposerContext[];
   onContext?: (id: string) => void;
   recording: Recording | null;
@@ -176,7 +186,10 @@ const Composer = (props: IComposerProps) => {
 
   const tooLong = value.length > maxText;
   const failedFile = attachments.some((file) => file.status === 'error');
-  const hasContent = value.trim().length > 0 || attachments.some((file) => file.status !== 'error');
+  const hasContent =
+    value.trim().length > 0 ||
+    (props.quotes?.length ?? 0) > 0 ||
+    attachments.some((file) => file.status !== 'error');
   const canSend = hasContent && !tooLong && !failedFile;
   const working = mode === 'working';
 
@@ -278,6 +291,22 @@ const Composer = (props: IComposerProps) => {
       )}
       <div className="hx-composer__layer">
         <div className="hx-composer__row">
+          {props.quotes?.map((quote) => (
+            <span key={quote.id} className="hx-attach" data-kind="quote" title={quote.label}>
+              <span className="hx-attach__thumb">
+                <Icon name={quote.remark ? 'message-square-text' : 'text-quote'} size="sm" />
+              </span>
+              <span className="hx-attach__name">{quote.label}</span>
+              <button
+                type="button"
+                className="hx-attach__x"
+                aria-label={t('next.composer.removeAttachment', { name: quote.label })}
+                onClick={() => props.onRemoveQuote?.(quote.id)}
+              >
+                <Icon name="x" size="sm" />
+              </button>
+            </span>
+          ))}
           {attachments.map((file) => (
             <span
               key={file.id}

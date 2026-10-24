@@ -221,5 +221,11 @@
   "next.site.zone.float": "Окно поверх сайта",
   "next.site.zone.island": "Поле внизу",
   "next.site.zone.min": "Свернуть",
-  "next.site.grabTip": "Смахните вниз, чтобы свернуть"
+  "next.site.grabTip": "Смахните вниз, чтобы свернуть",
+  "next.selbar.label": "Выделенный текст",
+  "next.selbar.comment": "Прокомментировать",
+  "next.selbar.quote": "Цитировать",
+  "next.selbar.notePlaceholder": "Что здесь не так?",
+  "next.selbar.cancel": "Отмена",
+  "next.selbar.add": "Добавить"
 }

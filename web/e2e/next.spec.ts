@@ -289,11 +289,54 @@ test('3e. dictation: the text comes into the field while it is said and the bar 
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
+test('3f. text picked in an answer is quoted into the field as a chip, with a remark or as is, and leads the message', async () => {
+  const composer = page.locator('.hx-stage .hx-composer');
+  const pick = async (text: string) => {
+    await feed()
+      .getByText(text, { exact: true })
+      .last()
+      .evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const sel = window.getSelection()!;
+        sel.removeAllRanges();
+        sel.addRange(range);
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+      });
+    await expect(page.locator('.hx-selbar')).toBeVisible();
+  };
+  const answer = reply('dictated words, said');
+
+  // A remark: the bar asks what is wrong, the chip carries both.
+  await pick(answer);
+  await page.locator('.hx-selbar').getByRole('button', { name: 'Comment' }).click();
+  await page.locator('.hx-selbar textarea').fill('too long');
+  await page.locator('.hx-selbar textarea').press('Enter');
+  await expect(page.locator('.hx-selbar')).toHaveCount(0);
+  await expect(composer.locator('.hx-attach[data-kind="quote"]')).toContainText('too long');
+  await composer.locator('.hx-attach[data-kind="quote"] .hx-attach__x').click();
+  await expect(composer.locator('.hx-attach[data-kind="quote"]')).toHaveCount(0);
+
+  // A bare quote goes as the head of the message.
+  await pick(answer);
+  await page.locator('.hx-selbar').getByRole('button', { name: 'Quote' }).click();
+  await expect(composer.locator('.hx-attach[data-kind="quote"]')).toHaveCount(1);
+  await composer.locator('.hx-composer__input').fill('shorter please');
+  await composer.locator('.hx-composer__input').press('Enter');
+  await expect(composer.locator('.hx-attach[data-kind="quote"]')).toHaveCount(0);
+  await expect(feed().getByText('shorter please').last()).toBeVisible();
+  await expect(
+    feed()
+      .getByText(/Fake agent reply: > Fake agent reply/)
+      .last(),
+  ).toBeVisible({ timeout: 60_000 });
+});
+
 test("4. the header opens the agent's terminal, which shows the agent's pane", async () => {
   await page.locator('.hx-header__term').click();
   const term = page.locator('.hx-term');
   await expect(term).toHaveAttribute('data-open', 'true');
-  await expect(term.locator('.xterm-rows')).toContainText(reply('dictated words, said'), { timeout: 30_000 });
+  await expect(term.locator('.xterm-rows')).toContainText('shorter please', { timeout: 30_000 });
   await page.locator('.hx-term__btn').click();
   await expect(term).toHaveAttribute('data-open', 'false');
 });
