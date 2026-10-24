@@ -49,6 +49,8 @@ interface IQueueProps {
   onRemove: (clientId: string) => Promise<unknown>;
   /** Takes the message out of the queue and its text back into the field. */
   onEdit?: (clientId: string) => Promise<unknown>;
+  /** Sends the message right now: into the running turn, or first in line. */
+  onSendNow?: (clientId: string) => Promise<unknown>;
   onResume: () => Promise<unknown>;
   onRetry: (clientId: string) => Promise<unknown>;
 }
@@ -66,9 +68,9 @@ const Row = ({
   leaving: boolean;
   props: IQueueProps;
 }) => {
-  const action = usePending<'remove' | 'resume' | 'retry' | 'edit'>();
+  const action = usePending<'remove' | 'resume' | 'retry' | 'edit' | 'now'>();
   const busy = isBusy(action.phase);
-  const { onEdit } = props;
+  const { onEdit, onSendNow } = props;
   let note = '';
   if (state === 'paused') note = t('next.queue.paused');
   if (state === 'limit') note = t('next.queue.limit');
@@ -124,6 +126,22 @@ const Row = ({
           {t('next.queue.retry')}
           <span className="hx-spin" aria-hidden="true" />
         </button>
+      )}
+      {state === 'queued' && onSendNow && (
+        <Tooltip label={t('next.queue.sendNow')}>
+          <button
+            type="button"
+            className="hx-queue__del"
+            data-act="now"
+            aria-label={t('next.queue.sendNow')}
+            data-busy={(busy && action.key === 'now') || undefined}
+            disabled={busy}
+            onClick={() => action.run('now', () => onSendNow(row.clientId))}
+          >
+            <Icon name="arrow-up" size="sm" />
+            <span className="hx-spin" aria-hidden="true" />
+          </button>
+        </Tooltip>
       )}
       {state === 'queued' && onEdit && (
         <Tooltip label={t('next.queue.edit')}>

@@ -127,6 +127,7 @@
   "next.queue.failed": "Not sent",
   "next.queue.label": "Message queue",
   "next.queue.limit": "waits for the limit",
+  "next.queue.sendNow": "Send now",
   "next.queue.paused": "paused",
   "next.queue.remove": "Remove from the queue",
   "next.queue.resume": "Continue sending",

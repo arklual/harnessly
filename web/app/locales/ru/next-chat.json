@@ -127,6 +127,7 @@
   "next.queue.failed": "Не удалось отправить",
   "next.queue.label": "Очередь сообщений",
   "next.queue.limit": "ждёт лимит",
+  "next.queue.sendNow": "Отправить сейчас",
   "next.queue.paused": "на паузе",
   "next.queue.remove": "Убрать из очереди",
   "next.queue.resume": "Продолжить отправку",

@@ -16,6 +16,7 @@ import {
   answerQuestion,
   cancelMessage,
   interrupt,
+  promoteMessage,
   resumeQueue,
   retryMessage,
   sendMessage,
@@ -196,6 +197,7 @@ const ChatDock = ({ conv }: IChatDockProps) => {
         waitingLimit={false}
         onRemove={(id) => settled(cancelMessage(id))}
         onEdit={onEdit}
+        onSendNow={(id) => settled(promoteMessage(id, straightTo(working)))}
         onResume={() => settled(resumeQueue(machine, conv))}
         onRetry={(id) => settled(retryMessage(id))}
       />
