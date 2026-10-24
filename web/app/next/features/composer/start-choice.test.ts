@@ -57,7 +57,9 @@ describe('startChoice', () => {
 
   it('starts on the agent of the last pick', () => {
     const last = { provider: 'codex', model: 'gpt-6', effort: null } as const;
-    expect(startChoice({ ready: [claude, codex], picked: null, last, settings: NONE })?.provider).toBe('codex');
+    expect(startChoice({ ready: [claude, codex], picked: null, last, settings: NONE })?.provider).toBe(
+      'codex',
+    );
   });
 });
 
