@@ -94,7 +94,7 @@ func roundTrip(b []byte) ([]byte, error) {
 }
 
 // httpKinds is the answers of the v2 HTTP pages a fixture can hold.
-var httpKinds = []string{"hello", "turns", "entries", "output", "upload", "dirs", "sessions", "terminals", "terminal", "voice", "designlyCreate", "designlyLibrary", "designlySystems", "designlyPin", "files", "file", "tasks", "legacy", "open", "context", "machineStats", "machineStop", "apps", "agentSettings"}
+var httpKinds = []string{"hello", "turns", "entries", "output", "upload", "dirs", "sessions", "terminals", "terminal", "voice", "designlyCreate", "designlyLibrary", "designlySystems", "designlyPin", "files", "file", "tasks", "legacy", "open", "openRefs", "context", "machineStats", "machineStop", "apps", "agentSettings"}
 
 func decodePage(kind string, b []byte) (interface{ Validate() error }, error) {
 	var v interface{ Validate() error }
@@ -160,6 +160,8 @@ func decodePage(kind string, b []byte) (interface{ Validate() error }, error) {
 		v = &AppsFeed{}
 	case "open":
 		v = &OpenTarget{}
+	case "openRefs":
+		v = &OpenedRefs{}
 	case "agentSettings":
 		v = &AgentSettings{}
 	default:

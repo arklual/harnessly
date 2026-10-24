@@ -14,6 +14,7 @@ import {
   type AgentSession,
   type Dir,
   type LegacyTab,
+  type OpenedRefs,
   type OpenTarget,
   type ConvContext,
   type OutputPage,
@@ -111,6 +112,19 @@ export const loadOpenTarget = (m: MachineId, conv: ConvId, ref: string): Promise
   getPage(
     machineApi(m).http(`/conversations/${enc(conv)}/open?ref=${encodeURIComponent(ref)}`),
     parsePage.open,
+    limitsOf(m).cmdTimeoutMs,
+  );
+
+/** Where each of several refs opens, in the order asked (at most 32): the page asks it for the merge requests of the
+ *  messages on screen, to draw as something to click only the ones that open. */
+export const loadOpenRefs = (
+  m: MachineId,
+  conv: ConvId,
+  refs: readonly string[],
+): Promise<PageOutcome<OpenedRefs>> =>
+  getPage(
+    machineApi(m).http(`/conversations/${enc(conv)}/open-refs?${refs.map((r) => `ref=${enc(r)}`).join('&')}`),
+    parsePage.openRefs,
     limitsOf(m).cmdTimeoutMs,
   );
 

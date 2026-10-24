@@ -22,12 +22,13 @@ import Feed from '@/next/features/chat/feed';
 import GateCard from '@/next/features/questions/gate-card';
 import type { PermissionScope } from '@/next/features/questions/types';
 import { useConversationChannel } from '@/next/core/realtime/hub';
-import type { ConvId, MachineId } from '@/next/protocol/v2';
+import type { ConvId, MachineId, OpenTarget } from '@/next/protocol/v2';
 import { useConnection } from '@/next/stores/connection';
 import { useFeed, useGates } from '@/next/stores/conversation';
 import { useConversation } from '@/next/stores/conversations';
 import { useMachine } from '@/next/stores/machines';
 import { useMe } from '@/next/stores/me';
+import type { IRefScope } from '@/next/stores/open-refs';
 import { messagesStore } from '@/next/stores/messages';
 import { t } from '@/next/i18n';
 import { toast } from '@/next/ui/toast';
@@ -40,6 +41,8 @@ interface IChatViewProps {
   onOpenFile?: (path: string) => void;
   /** A task, a merge request or a link of the text, in the right pane: the runtime says which of its tabs shows it. */
   onOpenRef?: (ref: string) => void;
+  /** A place the runtime named for a chip (a merge request it found, or one the person chose), in the right pane. */
+  onOpenTarget?: (target: OpenTarget) => void;
 }
 
 interface IGateOfProps {
@@ -68,7 +71,7 @@ const GateOf = ({ machine, conv, permissionId }: IGateOfProps) => {
   );
 };
 
-const ChatView = ({ conv, machine, onRetryLoad, onOpenFile, onOpenRef }: IChatViewProps) => {
+const ChatView = ({ conv, machine, onRetryLoad, onOpenFile, onOpenRef, onOpenTarget }: IChatViewProps) => {
   useConversationChannel(machine, conv);
   const items = useFeedItems(conv, machine);
   const feed = useFeed(conv);
@@ -134,6 +137,8 @@ const ChatView = ({ conv, machine, onRetryLoad, onOpenFile, onOpenRef }: IChatVi
     return byTurn;
   }, [items]);
 
+  const refScope = useMemo<IRefScope>(() => ({ machine, conv }), [machine, conv]);
+
   const srcOf = useCallback((item: { id: string }) => uploadSrc(machine, item), [machine]);
 
   return (
@@ -151,6 +156,8 @@ const ChatView = ({ conv, machine, onRetryLoad, onOpenFile, onOpenRef }: IChatVi
         machineName={machineView?.machine.name ?? machine}
         workingSince={workingSince}
         onOpenFile={onOpenFile}
+        refScope={refScope}
+        onOpenTarget={onOpenTarget}
         onOpenRef={(kind, label, href) => {
           if (kind === 'file' && !href) onOpenFile?.(label.replace(/:\d+$/, ''));
           else onOpenRef?.(href ?? label);

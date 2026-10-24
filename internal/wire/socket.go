@@ -66,6 +66,9 @@ type Server struct {
 	// Open is where a chip or a link of a conversation opens in the right pane; ErrNothingToOpen for what opens nothing.
 	// nil: .../open is a 404.
 	Open func(ctx context.Context, conv, ref string) (OpenTarget, error)
+	// OpenAll is Open for many refs at once (GET .../open-refs), one answer per ref, nil for what opens nothing; nil:
+	// the refs are asked of Open one by one. Both nil: .../open-refs is a 404.
+	OpenAll func(ctx context.Context, conv string, refs []string) ([]*OpenTarget, error)
 	// Apps serves the Apps screen: GET /api/v2/apps; nil: it is a 404.
 	Apps AppsSource
 	// AgentSettings serves the Settings screen: GET and PATCH /api/v2/agent-settings/<provider>; nil: both are 404s.

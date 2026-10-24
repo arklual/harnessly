@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { createServer as listenUnix } from 'node:net';
@@ -57,6 +57,21 @@ let sitePort: number;
 /** The tracker's stand-in: the machine reads its epics and stale tasks from it with the person's token (test 11). */
 let tracker: Server;
 const TRACKER_TOKEN = 'e2e-tracker-token';
+/** The GitLab's stand-in: the merge requests the machine's token may read (test 7f). The chat's folder holds three
+ *  checkouts, the first and the last of them projects named harnessly. */
+let gitlab: Server;
+const GITLAB_HOST = 'gitlab.example.test';
+const GITLAB_TOKEN = 'e2e-gitlab-token';
+const GITLAB_MRS: Record<string, string> = {
+  'team/harnessly!80': 'Chips that open',
+  'other/harnessly!80': 'A fork of the chips',
+  'ai/llm-platform!104': 'Queue the models',
+};
+const GITLAB_CHECKOUTS: Record<string, string> = {
+  harnessly: 'team/harnessly',
+  'llm-platform': 'ai/llm-platform',
+  'harnessly-fork': 'other/harnessly',
+};
 /** The machine's recognition service is only a socket the runtime finds at start (it announces dictation); the page's
  *  dictation talks to a stand-in the test routes (3d). */
 let asr: ReturnType<typeof listenUnix>;
@@ -85,8 +100,49 @@ test.beforeAll(async ({ browser }) => {
     }
   });
   await new Promise<void>((ok) => tracker.listen(trackerPort, '127.0.0.1', ok));
+  const gitlabPort = await freePort();
+  gitlab = createServer((req, res) => {
+    const url = new URL(req.url ?? '/', 'http://gitlab.test');
+    const found = /^\/api\/v4\/projects\/([^/]+)(?:\/merge_requests\/(\d+)(\/diffs)?)?$/.exec(url.pathname);
+    const project = found?.[1] ? decodeURIComponent(found[1]) : '';
+    const title = GITLAB_MRS[`${project}!${found?.[2]}`];
+    res.setHeader('Content-Type', 'application/json');
+    if (req.headers['private-token'] !== GITLAB_TOKEN) {
+      res.statusCode = 401;
+      res.end('{}');
+    } else if (url.pathname === '/api/v4/user') {
+      res.end('{"username":"ann"}');
+    } else if (url.pathname === '/api/v4/merge_requests') {
+      res.end('[]');
+    } else if (found && !found[2] && Object.values(GITLAB_CHECKOUTS).includes(project)) {
+      res.end(JSON.stringify({ path_with_namespace: project }));
+    } else if (found?.[2] && title && found[3]) {
+      res.end(
+        JSON.stringify([
+          { old_path: 'a.txt', new_path: 'a.txt', diff: '@@ -1 +1 @@\n-old line\n+new line\n' },
+        ]),
+      );
+    } else if (found?.[2] && title) {
+      res.end(
+        JSON.stringify({
+          iid: Number(found[2]),
+          title,
+          state: 'opened',
+          web_url: `https://${GITLAB_HOST}/${project}/-/merge_requests/${found[2]}`,
+          changes_count: '1',
+        }),
+      );
+    } else {
+      res.statusCode = 404;
+      res.end('{"message":"404 Not found"}');
+    }
+  });
+  await new Promise<void>((ok) => gitlab.listen(gitlabPort, '127.0.0.1', ok));
   rt = await startRuntime({
     env: {
+      RUNTIME_GITLAB_HOSTS: GITLAB_HOST,
+      RUNTIME_GITLAB_API_ORIGIN: `http://127.0.0.1:${gitlabPort}`,
+      GITLAB_SELF_TOKEN: GITLAB_TOKEN,
       RUNTIME_WEB_FEATURES: 'chats,next-ui,design',
       RUNTIME_VOICE_SOCKET: asrSocket,
       RUNTIME_TRACKER_URL: `http://127.0.0.1:${trackerPort}`,
@@ -94,6 +150,13 @@ test.beforeAll(async ({ browser }) => {
       YOUTRACK_TOKEN: TRACKER_TOKEN,
     },
   });
+  // The chat's folder is no checkout itself: it holds some, as a folder of many repositories does.
+  for (const [dir, project] of Object.entries(GITLAB_CHECKOUTS)) {
+    const checkout = join(rt.home, 'project', dir);
+    mkdirSync(checkout, { recursive: true });
+    execFileSync('git', ['init', '-q', checkout]);
+    execFileSync('git', ['-C', checkout, 'remote', 'add', 'origin', `git@${GITLAB_HOST}:${project}.git`]);
+  }
   sitePort = await freePort();
   site = createServer((_, res) => {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -107,6 +170,7 @@ test.afterAll(async () => {
   await page?.close();
   await new Promise((ok) => site?.close(ok));
   await new Promise((ok) => tracker?.close(ok));
+  await new Promise((ok) => gitlab?.close(ok));
   await rt?.stop();
   asr?.close();
 });
@@ -912,7 +976,7 @@ test('7e. what the agent asks its pane to show (`ticksly open`) opens there: a d
   await expect(pane).toHaveCount(0);
 });
 
-test('7f. a chip opens what it names in its own view: a task in the task tab, a site in the browser', async () => {
+test('7f. a chip opens what it names in its own view: a task, a merge request of the project the text names, a site', async () => {
   const input = page.locator('.hx-stage .hx-composer__input');
   await input.fill('your references');
   await input.press('Enter');
@@ -924,6 +988,31 @@ test('7f. a chip opens what it names in its own view: a task in the task tab, a 
   await expect(pane.locator('.tw-rpane-panel-task')).toBeVisible({ timeout: 15_000 });
   await expect(pane.locator('.hx-tab[aria-selected="true"]')).toContainText('TCK-12');
   await expect(pane.locator('.hx-tbrowser')).toHaveCount(0);
+
+  // The merge requests of the answer in a folder of many repositories: the project is the word before the number.
+  // «llm-platform !104» is one project's, «harnessly !80» is two projects' (they ask which), and what no project
+  // has («!999») or a tool's output made up («!502») is text, not a chip that opens nothing.
+  const merge = (label: string) => feed().locator('.hx-ref[data-type="mr"]').filter({ hasText: label });
+  await expect(merge('!104')).toBeVisible({ timeout: 15_000 });
+  await expect(merge('!80')).toBeVisible();
+  await expect(merge('!999')).toHaveCount(0);
+  await expect(merge('!502')).toHaveCount(0);
+  await expect(feed().getByText(/!999 and !502 are typos/)).toBeVisible();
+
+  await merge('!104').click();
+  await expect(pane.locator('.tw-rpane-panel-gitlab')).toContainText('Queue the models', { timeout: 15_000 });
+
+  await merge('!80').click();
+  const choices = page.getByRole('menu', { name: 'Which project?' });
+  await expect(choices.getByRole('menuitem')).toHaveText([
+    'team/harnesslyChips that open',
+    'other/harnesslyA fork of the chips',
+  ]);
+  await choices.getByRole('menuitem', { name: /other\/harnessly/ }).click();
+  await expect(choices).toHaveCount(0);
+  await expect(pane.locator('.tw-rpane-panel-gitlab')).toContainText('A fork of the chips', {
+    timeout: 15_000,
+  });
 
   await feed().locator('.hx-ref').filter({ hasText: 'example.com' }).last().click();
   await expect(pane.locator('.hx-tab[aria-selected="true"]')).toContainText('example.com');
@@ -1438,7 +1527,7 @@ test('10b. the page is shown with its live settings and its DevTools: the elemen
   await expect(dev).toHaveAttribute('data-open', 'false');
 });
 
-test('11. «Apps» is the first of «More»: the tracker’s epics and stale tasks from the machine, GitLab says it is not connected, and picked rows go to a new chat as mentions', async () => {
+test('11. «Apps» is the first of «More»: the tracker’s epics and stale tasks from the machine, GitLab (the stand-in of 7f) holds nothing for the person, and picked rows go to a new chat as mentions', async () => {
   const kids = page.locator('.hx-nav__kid');
   // «More» keeps its state between visits: it is opened only when it is closed.
   const openApps = async () => {
@@ -1481,10 +1570,11 @@ test('11. «Apps» is the first of «More»: the tracker’s epics and stale tas
   await expect(rows.nth(0)).toHaveAttribute('aria-checked', 'false');
   await expect(bar).toHaveCount(0);
 
-  // GitLab is not named on this machine: it says so instead of an empty list.
+  // GitLab is the stand-in of 7f, which knows the person and holds no merge request for them: it says so, in both
+  // sections, instead of showing nothing.
   await apps.getByRole('tab', { name: 'GitLab' }).click();
-  await expect(apps.locator('.hx-feedapp__note')).toContainText('Not connected');
-  await expect(apps.locator('.hx-feedapp__note')).toContainText('no GitLab address');
+  await expect(apps.getByText('Nobody waits for your review')).toBeVisible();
+  await expect(apps.getByText('Nothing stands still')).toBeVisible();
   await expect(rows).toHaveCount(0);
   await apps.getByRole('tab', { name: 'Tracker' }).click();
 

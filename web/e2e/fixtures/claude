@@ -41,11 +41,15 @@ turn() {
   case "$1" in *long*) sleep 20 ;; esac
   printf '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_%s","name":"Bash","input":{"command":"ls -la","description":"List files"}}]},"uuid":"t-%s","timestamp":"%s","sessionId":"%s","cwd":"%s"}\n' "$n" "$n" "$(now)" "$sid" "$cwd" >> "$transcript"
   sleep 0.5
-  printf '{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_%s","content":"total 0"}]},"uuid":"r-%s","timestamp":"%s","sessionId":"%s","cwd":"%s"}\n' "$n" "$n" "$(now)" "$sid" "$cwd" >> "$transcript"
+  out='total 0'
+  case "$1" in *references*) out='total 0\nfixtures: https://gitlab.example.test/team/admin/-/merge_requests/502' ;; esac
+  printf '{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_%s","content":"%s"}]},"uuid":"r-%s","timestamp":"%s","sessionId":"%s","cwd":"%s"}\n' "$n" "$out" "$n" "$(now)" "$sid" "$cwd" >> "$transcript"
   reply="Fake agent reply: $1"
   # Asked for links, it answers with a document and a merge request, as an agent reports its work.
-  # Asked for its references, it names a task and a site, which open in the pane by their kind.
-  case "$1" in *references*) reply="Fake agent reply: TCK-12 is done, notes at https://example.com/notes" ;; esac
+  # Asked for its references, it names a task, a site and, in a folder of many repositories, merge requests by their
+  # project («llm-platform !104», «harnessly !80» that two projects have) and one that no project has (!999); a
+  # link a tool printed (the grep) does not make a merge request of anyone.
+  case "$1" in *references*) reply="Fake agent reply: TCK-12 is done, notes at https://example.com/notes. Merged llm-platform !104 and harnessly !80, !999 and !502 are typos." ;; esac
   case "$1" in *links*) reply="Fake agent reply: see [the release notes](https://docs.example.com/notes) and https://gitlab.com/acme/app/-/merge_requests/7" ;; esac
   # Asked to draw, it does what the boards and artifacts skills do with the environment the runtime gave it: a board
   # from a graph and a document of this conversation, and it answers with their links.

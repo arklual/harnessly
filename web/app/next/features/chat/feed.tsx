@@ -26,6 +26,8 @@ import NowBlock from '@/next/features/chat/now';
 import TurnView, { type ITurnHandlers } from '@/next/features/chat/turn';
 import type { FeedDensity, FeedItem, Ms, RefInfo, RefKind } from '@/next/features/chat/types';
 import UserMessage from '@/next/features/chat/user-message';
+import type { OpenTarget } from '@/next/protocol/v2';
+import type { IRefScope } from '@/next/stores/open-refs';
 import { Button } from '@/next/ui/button';
 import Icon from '@/next/ui/icon';
 import { Skeleton, useDelayed } from '@/next/ui/skeleton';
@@ -74,6 +76,10 @@ export interface IFeedProps extends THandlers {
   workingSince?: Ms | null;
   refs?: Readonly<Record<string, RefInfo>>;
   onOpenRef?: (kind: RefKind, label: string, href: string | null) => void;
+  /** The chat the chips ask where a merge request opens; without it they ask nothing. */
+  refScope?: IRefScope | null;
+  /** A place the runtime named for a chip, in the right pane. */
+  onOpenTarget?: (target: OpenTarget) => void;
   /** What stands over the bottom of the feed: questions, queue, composer. */
   dock?: ReactNode;
 }
@@ -376,12 +382,15 @@ const Feed = (props: IFeedProps) => {
     [toggle],
   );
 
+  const refScope = props.refScope ?? null;
   const refContext = useMemo<IRefContext>(
     () => ({
       refs: props.refs ?? {},
       onOpen: (kind, label, href) => latest.current.onOpenRef?.(kind, label, href),
+      scope: refScope,
+      onOpenTarget: (target) => latest.current.onOpenTarget?.(target),
     }),
-    [props.refs],
+    [props.refs, refScope],
   );
 
   const drawn = items === null ? [] : items.slice(win.start, win.end);

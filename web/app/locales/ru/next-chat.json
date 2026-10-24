@@ -132,6 +132,7 @@
   "next.ref.link": "Ссылка",
   "next.ref.mr": "Merge request",
   "next.ref.open": "Нажмите, чтобы открыть сбоку",
+  "next.ref.pick": "В каком проекте открыть?",
   "next.ref.task": "Задача",
   "next.time.durHours": "{h} ч {m} мин",
   "next.time.durMinutes": "{m} мин",
