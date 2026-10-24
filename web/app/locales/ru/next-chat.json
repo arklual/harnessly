@@ -34,7 +34,7 @@
   "next.composer.dropHere": "Отпустите, чтобы прикрепить",
   "next.composer.placeholderStopped": "Агент остановлен — сообщение продолжит разговор с того же места",
   "next.composer.placeholderAnswer": "Свой ответ на вопрос…",
-  "next.composer.placeholderWorking": "Дополнить — ↵ в очередь, ⌃↵ сразу агенту",
+  "next.composer.placeholderWorking": "Дополнить — ↵ в очередь, ⌃↵ сразу в ход работы",
   "next.composer.queue": "В очередь",
   "next.composer.removeAttachment": "Убрать {name}",
   "next.imageView.close": "Закрыть",
@@ -96,7 +96,7 @@
   "next.message.notConfirmed": "Не подтверждено",
   "next.message.retry": "Повторить",
   "next.message.slow": "Дольше обычного…",
-  "next.message.steer": "Сразу агенту, в ходе работы",
+  "next.message.steer": "Отправляется сразу, в ход работы",
   "next.message.waitingNet": "Отправится, когда вернётся связь",
   "next.now.machineSilent": "{machine} не отвечает",
   "next.now.starting": "Собираю контекст",
@@ -121,7 +121,7 @@
   "next.queue.label": "Очередь сообщений",
   "next.queue.limit": "ждёт лимит",
   "next.queue.now": "Сразу",
-  "next.queue.nowTip": "Отправить агенту сейчас",
+  "next.queue.nowTip": "Сразу в ход работы — агент прочитает после текущего шага",
   "next.queue.paused": "на паузе",
   "next.queue.remove": "Убрать из очереди",
   "next.queue.resume": "Продолжить отправку",
@@ -242,5 +242,10 @@
   "next.prompts.quick": "Быстрые",
   "next.prompts.recent": "Недавние",
   "next.prompts.save": "Сохранить как быстрый",
-  "next.prompts.saved": "Быстрый промпт /{name} сохранён"
+  "next.prompts.saved": "Быстрый промпт /{name} сохранён",
+  "next.composer.sendNow": "Сразу",
+  "next.composer.sendNowTip": "Сразу в ход работы — агент прочитает после текущего шага",
+  "next.message.handed": "Агент прочитает после текущего шага",
+  "next.message.steerRead": "Прочитано агентом в ходе работы",
+  "next.queue.afterTurn": "уйдёт, когда агент закончит"
 }

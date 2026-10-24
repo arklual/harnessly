@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ItemsBuilder } from '@/next/bindings/feed-items';
 import { applyConvSnapshot, applyPermission, applyTurn } from '@/next/stores/conversation';
-import type { Permission, Turn } from '@/next/protocol/v2';
+import { applyMessage, applyPromptState } from '@/next/stores/messages';
+import type { Message, Permission, Turn } from '@/next/protocol/v2';
 
 const CONV = 'tab-1';
 const TURN = 'c:1#0';
@@ -33,6 +34,53 @@ const permission: Permission = {
   options: [{ id: '1', label: 'Yes', scope: 'once' }],
   state: { k: 'open' },
 };
+
+const loaded = (messages: Message[]) =>
+  applyConvSnapshot(
+    CONV,
+    'local',
+    'replace',
+    {
+      turns: [turn],
+      entries: [],
+      beforeTurnId: null,
+      now: null,
+      queue: { conversationId: CONV, items: [], paused: null, rev: 1 },
+      questions: [],
+      permissions: [],
+      background: [],
+      messages,
+    },
+    1,
+  );
+
+const steered = (state: Message['state'], rev: number): Message => ({
+  clientId: 'm-steer',
+  conversationId: CONV,
+  text: 'also check the logs',
+  attachments: [],
+  mode: 'steer',
+  kind: 'prompt',
+  createdAt: 10,
+  attempts: 0,
+  state,
+  rev,
+});
+
+describe('a steered message in the feed', () => {
+  it("is handed while it waits in the agent's queue, and not once the agent read it", () => {
+    loaded([]);
+    applyMessage('local', steered({ k: 'in-input', wait: { slowAt: 13, deadlineAt: 1_000_000 } }, 1));
+    const builder = new ItemsBuilder(CONV, 'local');
+    const out = builder.snapshot()?.find((item) => item.kind === 'outgoing');
+    expect(out?.kind === 'outgoing' ? out.message.handed : null).toBe(true);
+
+    applyPromptState(CONV, 'local', 'm-steer', { k: 'accepted', entryId: 'c:2#0' }, 2);
+    builder.invalidate();
+    const read = builder.snapshot()?.find((item) => item.kind === 'outgoing');
+    expect(read?.kind === 'outgoing' ? read.message.handed : null).toBe(false);
+  });
+});
 
 describe('feed items', () => {
   it('an open permission without a gate entry stands at the end of its turn', () => {

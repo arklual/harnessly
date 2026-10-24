@@ -1,5 +1,5 @@
-// Messages written while the agent works, over the field (as in Codex): each goes after the current step, «Now» sends
-// one into the turn at once, the bin takes it out. A queue paused by a stop waits for «Continue sending»; one held by
+// Messages written while the agent works, over the field (as in Codex): each goes when the agent finishes its turn,
+// «Now» types one into the turn (the agent reads it after the current step), the bin takes it out. A queue paused by a stop waits for «Continue sending»; one held by
 // the limit says so; one that could not go says why and offers Retry. Every press waits for the runtime's answer.
 import AttachmentThumb from '@/next/ui/attachment-thumb';
 import { memo } from 'react';
@@ -70,6 +70,7 @@ const Row = ({
   if (state === 'paused') note = t('next.queue.paused');
   if (state === 'limit') note = t('next.queue.limit');
   if (state === 'sending') note = t('next.queue.sending');
+  if (state === 'queued' && props.working) note = t('next.queue.afterTurn');
   if (state === 'failed' && row.state.k === 'failed')
     note = t(FAILURE_KEYS[row.state.code] ?? 'next.queue.failed');
   if (action.phase === PENDING.failed) note = t('next.queue.actionFailed');

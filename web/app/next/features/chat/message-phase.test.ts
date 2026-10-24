@@ -32,6 +32,26 @@ describe('messagePhase', () => {
   });
 });
 
+describe('a steer handed to a working agent', () => {
+  const inInput = { k: 'in-input' } as const;
+
+  it("waits for the agent's step without going slow or stuck, however long it takes", () => {
+    expect(messagePhase(inInput, since, since + 10 * SEND_STUCK_MS, false, true)).toBe(MESSAGE_PHASE.handed);
+    expect(nextPhaseIn(inInput, since, since, false, true)).toBeNull();
+  });
+
+  it('is only the state in-input: typing is still sending, and once read it is sent', () => {
+    expect(messagePhase({ k: 'typing' }, since, since + SEND_SLOW_MS, false, true)).toBe(MESSAGE_PHASE.slow);
+    expect(messagePhase({ k: 'accepted', entryId: 'c:1#0' }, since, since, false, true)).toBe(
+      MESSAGE_PHASE.sent,
+    );
+  });
+
+  it('an ordinary message in-input still goes slow and then stuck', () => {
+    expect(messagePhase(inInput, since, since + SEND_STUCK_MS, false)).toBe(MESSAGE_PHASE.stuck);
+  });
+});
+
 describe('nextPhaseIn', () => {
   it('names the next threshold, and none once nothing changes by time', () => {
     const state = { k: 'submitting' } as const;

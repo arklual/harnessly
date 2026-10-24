@@ -28,9 +28,17 @@ const SEND_LOOK: Record<TMessagePhase, string> = {
   stuck: 'failed',
   'waiting-net': 'waiting',
   queued: 'sending',
+  handed: 'waiting',
   sent: 'sent',
   failed: 'failed',
   cancelled: 'leaving',
+};
+
+/** What a steered message says of itself above its bubble, by how far it got; without a text it says nothing. */
+const STEER_TAG: Partial<Record<TMessagePhase, string>> = {
+  sending: 'next.message.steer',
+  slow: 'next.message.steer',
+  sent: 'next.message.steerRead',
 };
 
 const Attachments = ({ items }: { items: AttachmentRef[] }) => (
@@ -54,6 +62,14 @@ interface IOutgoingStateProps {
 const OutgoingState = ({ message, phase, onRetry, onDelete }: IOutgoingStateProps) => {
   const action = usePending<'retry' | 'delete'>();
   const busy = isBusy(action.phase);
+  if (phase === MESSAGE_PHASE.handed) {
+    return (
+      <div className="hx-msg-user__state" role="status">
+        <Icon name="corner-down-right" size="sm" />
+        {t('next.message.handed')}
+      </div>
+    );
+  }
   if (phase === MESSAGE_PHASE.slow) {
     return (
       <div className="hx-msg-user__state" role="status">
@@ -120,14 +136,20 @@ interface IUserMessageProps {
 const SENT_STATE = { k: 'done', turnId: '' } as const;
 
 const UserMessage = ({ text, attachments, outgoing, offline, onRetry, onDelete }: IUserMessageProps) => {
-  const phase = useMessagePhase(outgoing?.state ?? SENT_STATE, outgoing?.stateSince ?? 0, offline);
+  const phase = useMessagePhase(
+    outgoing?.state ?? SENT_STATE,
+    outgoing?.stateSince ?? 0,
+    offline,
+    outgoing?.handed ?? false,
+  );
+  const tag = outgoing?.mode === 'steer' ? STEER_TAG[phase] : undefined;
   return (
     <div className="hx-msg" data-kind="user">
       <div className="hx-msg-user" data-send={SEND_LOOK[phase]}>
-        {outgoing?.mode === 'steer' && (
+        {tag && (
           <div className="hx-msg-user__tag">
             <Icon name="corner-down-right" size="sm" />
-            {t('next.message.steer')}
+            {t(tag)}
           </div>
         )}
         {attachments.length > 0 && <Attachments items={attachments} />}
