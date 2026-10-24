@@ -1,10 +1,10 @@
-// The right column of a chat (the design's .hx-side): the session's goal on top, then its subagents and the commands
+// The right column of a chat (the design's .hx-side): Claude's recap of the session on top, then its subagents and the commands
 // it left running, each group folded into one line — what it is and how many run — and opened into rows. A subagent's
 // row says what it is, the model and depth it runs on, its last step and how long it has gone; a command's, how long.
 // A stop waits for the runtime: the row says «Останавливаем…» until the task's own event ends it.
 import { forwardRef, useState } from 'react';
-import type { BackgroundTask, Goal } from '@/next/protocol/v2';
-import GoalBlock from '@/next/features/background/goal-block';
+import type { BackgroundTask, Recap } from '@/next/protocol/v2';
+import RecapCard from '@/next/features/background/recap-card';
 import { effortLabel, shortModelName } from '@/next/features/composer/agents';
 import Icon from '@/next/ui/icon';
 import { elapsed } from '@/next/i18n/format';
@@ -23,7 +23,7 @@ const statusOf = (task: BackgroundTask): 'run' | 'done' | 'stopped' => {
 
 export interface IBackgroundPanelProps {
   tasks: readonly BackgroundTask[];
-  goal: Goal | null;
+  recap: Recap | null;
   /** The column is on screen (it has room, or the person asked for it); off, it waits out of sight with its width. */
   shown: boolean;
   now: number;
@@ -113,7 +113,7 @@ const Row = ({
 };
 
 const BackgroundPanel = forwardRef<HTMLElement, IBackgroundPanelProps>(
-  ({ tasks, goal, shown, now, stopping, onStop }, ref) => {
+  ({ tasks, recap, shown, now, stopping, onStop }, ref) => {
     // Every group starts open: the column is there to be read, a fold is the person's.
     const [folded, setFolded] = useState<ReadonlySet<TGroup>>(() => new Set());
     const groups = (
@@ -133,7 +133,7 @@ const BackgroundPanel = forwardRef<HTMLElement, IBackgroundPanelProps>(
 
     return (
       <aside ref={ref} className="hx-side" data-shown={shown} aria-label={t('next.header.background')}>
-        {goal && <GoalBlock goal={goal} now={now} />}
+        <RecapCard recap={recap} now={now} />
         {groups.map((g) => (
           <div key={g.key} className="hx-side__sec" aria-expanded={!folded.has(g.key)}>
             <button type="button" className="hx-side__head" onClick={() => toggle(g.key)}>

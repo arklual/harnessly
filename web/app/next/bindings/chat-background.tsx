@@ -1,5 +1,5 @@
-// The chat's right column: the session's goal and its background tasks (ConvSnapshot.background and its events, and
-// the conversation's goal). It stands on screen by itself when the stage has room beside the chat and the left
+// The chat's right column: Claude's recap of the session and its background tasks (ConvSnapshot.background and its
+// events, and the conversation's recap). It stands on screen by itself when the stage has room beside the chat and the left
 // sidebar is folded; the header's button shows it anyway, or takes it away, until the chat is changed. A stop goes to
 // the runtime as bg.stop and waits for it.
 import { useState } from 'react';
@@ -20,13 +20,13 @@ export const useChatBackground = (
   now: number,
 ): { header: IHeaderBackground | null; panel: React.ReactNode; show: () => void } => {
   const tasks = useBackground(conv);
-  const goal = useConversation(conv)?.goal ?? null;
+  const recap = useConversation(conv)?.recap ?? null;
   // What the person asked of the column in this chat: null leaves it to the room there is.
   const [asked, setAsked] = useState<{ conv: ConvId | null; shown: boolean } | null>(null);
   const [rail, setRail] = useState<HTMLElement | null>(null);
   const [stopping, setStopping] = useState<ReadonlySet<string>>(() => new Set());
   const room = useRailRoom(rail);
-  const has = tasks.length > 0 || goal !== null;
+  const has = tasks.length > 0 || recap !== null;
   const override = asked && asked.conv === conv ? asked.shown : null;
   const shown = has && (override ?? room);
 
@@ -49,7 +49,7 @@ export const useChatBackground = (
       ? {
           running: tasks.filter((x) => x.status === 'running').length,
           total: tasks.length,
-          goal: goal !== null,
+          recap: recap !== null,
           open: shown,
           onToggle: () => setAsked({ conv, shown: !shown }),
         }
@@ -59,7 +59,7 @@ export const useChatBackground = (
     <BackgroundPanel
       ref={setRail}
       tasks={tasks}
-      goal={goal}
+      recap={recap}
       shown={shown}
       now={now}
       stopping={stopping}

@@ -707,6 +707,11 @@ export interface Goal {
   status: GoalStatus;
   since: Ms;
 }
+/** Claude's «while you were away» summary of the session; `at` is when it was written. */
+export interface Recap {
+  text: string;
+  at: Ms;
+}
 export interface Conversation {
   id: ConvId;
   machineId: MachineId;
@@ -725,6 +730,7 @@ export interface Conversation {
   queue: { count: number; paused: QueuePause | null };
   gate: { kind: GateKind; id: string } | null; // the open gate; its details are in the conv channel
   goal?: Goal; // the agent's /goal; absent when it has none
+  recap?: Recap; // Claude's latest recap; absent when it has none
   rev: number;
 }
 
@@ -1537,6 +1543,7 @@ const fileEntry: Decoder<FileEntry> = object({ name: id, path: id, kind: fileKin
 const dir: Decoder<Dir> = object({ path: id, name: id, git: bool, branch: nullable(id), empty: bool });
 
 const goal: Decoder<Goal> = object({ text: str, status: oneOf(GOAL_STATUSES), since: ms });
+const recap: Decoder<Recap> = object({ text: str, at: ms });
 const conversation: Decoder<Conversation> = object(
   {
     id: convId,
@@ -1557,7 +1564,7 @@ const conversation: Decoder<Conversation> = object(
     gate: nullable(object({ kind: oneOf(GATE_KINDS), id: gateId })),
     rev: seq,
   },
-  { goal },
+  { goal, recap },
 );
 
 const attachmentRef: Decoder<AttachmentRef> = object({

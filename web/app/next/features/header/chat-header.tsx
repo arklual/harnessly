@@ -26,19 +26,19 @@ export interface IHeaderMachine {
 }
 
 export interface IHeaderBackground {
-  /** Subagents and background commands still running, and all of them; the button is there while there is any, or a goal. */
+  /** Subagents and background commands still running, and all of them; the button is there while there is any, or a recap. */
   running: number;
   total: number;
-  goal: boolean;
+  recap: boolean;
   open: boolean;
   onToggle: () => void;
 }
 
-/** What the column's button says on hover: what runs, that it has finished, or only that there is a goal. */
+/** What the column's button says on hover: what runs, that it has finished, or only that there is a recap. */
 const backgroundTip = (background: IHeaderBackground): string => {
   if (background.running > 0) return t('next.header.backgroundRunning', { n: background.running });
   if (background.total > 0) return t('next.header.backgroundDone');
-  return t('next.header.goal');
+  return t('next.header.recap');
 };
 
 export interface IChatHeaderProps {

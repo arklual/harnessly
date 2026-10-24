@@ -12,7 +12,7 @@ import (
 // transcript gained when it grew.
 const metaEvery = 3 * time.Second
 
-// watchMeta reads, off the actor and now and then, the effort the agent really runs on and its /goal, and gives them
+// watchMeta reads, off the actor and now and then, the effort the agent really runs on its /goal and its recap, and gives them
 // back on the actor. The transcript is the only place that says them: the box shows them, the hooks do not.
 func (c *conv) watchMeta(now time.Time) {
 	if c.d.Meta == nil || c.deletedAt != 0 || c.rec.Provider != wire.ProviderClaude || c.rec.TranscriptPath == "" {
@@ -52,6 +52,11 @@ func (c *conv) metaApply(info sessionmeta.Info, now time.Time) {
 		c.rec.Goal = goal
 		changed = true
 	}
+	recap := recapOf(info.Recap)
+	if (recap == nil) != (c.rec.Recap == nil) || recap != nil && *recap != *c.rec.Recap {
+		c.rec.Recap = recap
+		changed = true
+	}
 	if changed {
 		c.touch()
 		c.flush(now, false)
@@ -63,4 +68,11 @@ func goalOf(g *sessionmeta.Goal) *wire.Goal {
 		return nil
 	}
 	return &wire.Goal{Text: g.Text, Status: wire.GoalStatus(g.Status), Since: wire.Ms(g.Since)}
+}
+
+func recapOf(r *sessionmeta.Recap) *wire.Recap {
+	if r == nil {
+		return nil
+	}
+	return &wire.Recap{Text: r.Text, At: wire.Ms(r.At)}
 }

@@ -219,13 +219,10 @@
     "one": "{n} stopped",
     "other": "{n} stopped"
   },
-  "next.goal.label": "Goal",
-  "next.goal.active": "Active",
-  "next.goal.paused": "Paused",
-  "next.goal.met": "Reached",
-  "next.goal.more": "Show all",
-  "next.goal.less": "Collapse",
-  "next.header.goal": "Session goal",
+  "next.recap.title": "While you were away",
+  "next.recap.more": "Show all",
+  "next.recap.less": "Collapse",
+  "next.header.recap": "While you were away",
   "next.bg.waiting": {
     "one": "Waiting for {n} background agent",
     "other": "Waiting for {n} background agents"

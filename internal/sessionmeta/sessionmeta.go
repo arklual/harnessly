@@ -1,6 +1,6 @@
 // Package sessionmeta reads what a Claude Code transcript says about the session itself, beside its messages: the
-// reasoning effort it really runs on, and the /goal it works toward. Claude writes both between the lines of the
-// conversation: every model request is logged with its output_config (the effort the request went out with), the
+// reasoning effort it really runs on, the /goal it works toward, and the recap Claude writes for the person who comes
+// back after being away. Claude writes them between the lines of the conversation: every model request is logged with its output_config (the effort the request went out with), the
 // commands /effort and /goal answer in lines of their own, and the goal check leaves a goal_status attachment.
 //
 // A transcript is read once from its tail and then only what it gained, as internal/background does: a busy agent's
@@ -41,6 +41,13 @@ type Goal struct {
 	Since  int64
 }
 
+// Recap is Claude's «while you were away» summary: the last one the transcript has. At is when Claude wrote it,
+// epoch milliseconds.
+type Recap struct {
+	Text string
+	At   int64
+}
+
 // Tri is a fact a transcript may not state at all.
 type Tri int
 
@@ -59,6 +66,8 @@ type Info struct {
 	// never did (a session may still have been launched with --effort ultracode).
 	Ultracode Tri
 	Goal      *Goal
+	// Recap is the latest away_summary of the transcript; nil when it has none.
+	Recap *Recap
 }
 
 // EffortOf is the effort to show: the transcript's, with xhigh read as ultracode when the session runs it. launched is
@@ -79,10 +88,11 @@ var (
 	keptEffortRE = regexp.MustCompile(`^Kept effort level as (\w+)`)
 	ultraOffRE   = regexp.MustCompile(`^Ultracode off\. Effort stays (\w+)`)
 	goalSetRE    = regexp.MustCompile(`^Goal set: ([\s\S]+)$`)
+	recapTail    = regexp.MustCompile(`\s*\(disable recaps in /config\)\s*$`)
 	stdoutOpen   = "<local-command-stdout>"
 	stdoutClose  = "</local-command-stdout>"
 	efforts      = map[string]bool{"low": true, "medium": true, "high": true, "xhigh": true, "max": true}
-	markers      = [][]byte{[]byte(`{"type":"api-request",`), []byte(`local-command-stdout>`), []byte(`goal_status`), []byte(`"Goal `), []byte(`Goal set:`)}
+	markers      = [][]byte{[]byte(`{"type":"api-request",`), []byte(`local-command-stdout>`), []byte(`goal_status`), []byte(`"Goal `), []byte(`Goal set:`), []byte(`away_summary`)}
 )
 
 // scan is what the transcript has said so far.
@@ -152,6 +162,10 @@ func (s *scan) feed(raw []byte) {
 				s.goalText(strings.TrimSpace(m[1]), at)
 			}
 		}
+	case l.Type == "system" && l.Subtype == "away_summary":
+		if text, ok := l.Content.(string); ok {
+			s.recap(text, at)
+		}
 	case l.Type == "system":
 		if text, ok := l.Content.(string); ok {
 			s.output(text, at)
@@ -161,6 +175,14 @@ func (s *scan) feed(raw []byte) {
 			s.output(text, at)
 		}
 	}
+}
+
+// recap is an away_summary line. Claude ends its text with a hint to turn recaps off; that is not the recap's.
+func (s *scan) recap(text string, at int64) {
+	if text = strings.TrimSpace(recapTail.ReplaceAllString(text, "")); text == "" {
+		return
+	}
+	s.info.Recap = &Recap{Text: text, At: at}
 }
 
 // output is a line of the agent's own: a command's output, wrapped in its tag, or a notice.
@@ -333,6 +355,10 @@ func copyOf(i Info) Info {
 	if i.Goal != nil {
 		g := *i.Goal
 		i.Goal = &g
+	}
+	if i.Recap != nil {
+		r := *i.Recap
+		i.Recap = &r
 	}
 	return i
 }
