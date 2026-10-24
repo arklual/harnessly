@@ -14,6 +14,8 @@ import {
 } from '@/next/features/designly/api';
 import { useLinkRestored } from '@/next/stores/connection';
 import { useConversationList } from '@/next/stores/conversations';
+import { bindDesignConv } from '@/next/bindings/design-conv';
+import { designKey } from '@/next/features/designly/design-conv';
 import type { Conversation, MachineId } from '@/next/protocol/v2';
 import { goTo, ROUTE } from '@/next/routes/routes';
 import { toast } from '@/next/ui/toast';
@@ -138,7 +140,7 @@ const DesignlyView = ({ machine, onOpen }: IDesignlyViewProps) => {
   const onCreate = async (brief: string, kind: TDesignKind, designSystem: string | null) => {
     const title = titleOf(brief);
     try {
-      await createDesign(machine, {
+      const created = await createDesign(machine, {
         title,
         brief,
         kind,
@@ -147,6 +149,8 @@ const DesignlyView = ({ machine, onOpen }: IDesignlyViewProps) => {
         effort: choice?.effort ?? null,
         designSystem,
       });
+      // The chat that draws the new design is the one its page opens on.
+      bindDesignConv(designKey(machine, created.id), { id: created.conv, fresh: true });
     } catch (failure) {
       toast(t('next.designly.createFailed'), { tone: 'error', description: (failure as Error).message });
       throw failure;

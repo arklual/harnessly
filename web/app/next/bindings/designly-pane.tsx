@@ -8,7 +8,7 @@ import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
 import { boardHref, fetchLibrary, type IDesign } from '@/next/features/designly/api';
 import { openPreview } from '@/next/core/net/preview';
 import { useLinkRestored } from '@/next/stores/connection';
-import type { MachineId } from '@/next/protocol/v2';
+import type { ConvId, MachineId } from '@/next/protocol/v2';
 import { goTo, ROUTE } from '@/next/routes/routes';
 import { t } from '@/next/i18n';
 
@@ -18,11 +18,13 @@ const DESIGN_SLOT = 4;
 interface IDesignPageProps {
   machine: MachineId;
   id: string;
+  /** The chat whose pane this is: «Развернуть» opens the design with this chat in its column. */
+  conv: ConvId;
   onBack: () => void;
 }
 
 /** One design: its pages as a row, the open page in the slot's frame. */
-const DesignPage = ({ machine, id, onBack }: IDesignPageProps) => {
+const DesignPage = ({ machine, id, conv, onBack }: IDesignPageProps) => {
   const [loaded, setLoaded] = useState<{ design: IDesign; port: number } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -96,7 +98,7 @@ const DesignPage = ({ machine, id, onBack }: IDesignPageProps) => {
             type="button"
             className="hx-head-btn"
             aria-label={t('next.pane.designExpand')}
-            onClick={() => goTo({ kind: ROUTE.site, id })}
+            onClick={() => goTo({ kind: ROUTE.site, id, chat: conv })}
           >
             <Icon name="maximize-2" size="sm" />
           </button>
@@ -153,16 +155,18 @@ const DesignPage = ({ machine, id, onBack }: IDesignPageProps) => {
 
 export interface IDesignlyPaneProps {
   machine: MachineId;
+  /** The chat the pane is beside. */
+  conv: ConvId;
   /** The design on screen; null: the library. */
   design: string | null;
   onOpen: (id: string | null) => void;
 }
 
-const DesignlyPane = ({ machine, design, onOpen }: IDesignlyPaneProps) =>
+const DesignlyPane = ({ machine, conv, design, onOpen }: IDesignlyPaneProps) =>
   design === null ? (
     <DesignlyView machine={machine} onOpen={onOpen} />
   ) : (
-    <DesignPage machine={machine} id={design} onBack={() => onOpen(null)} />
+    <DesignPage machine={machine} id={design} conv={conv} onBack={() => onOpen(null)} />
   );
 
 export default DesignlyPane;

@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
   DESIGN_CONV,
+  designChats,
   inFolder,
   pickDesignConv,
+  SEEN_MAX,
+  withSeen,
   type IDesignConvRow,
 } from '@/next/features/designly/design-conv';
 
 const DIR = '/lib/abc';
 const row = (id: string, lastActivityAt: number, cwd = DIR): IDesignConvRow => ({ id, cwd, lastActivityAt });
+const conv = (id: string) => ({ k: DESIGN_CONV.conv, id });
+const NONE = { k: DESIGN_CONV.none };
 
 describe('inFolder', () => {
   it('takes the folder and what is under it, not a sibling with the same start', () => {
@@ -19,75 +24,63 @@ describe('inFolder', () => {
 });
 
 describe('pickDesignConv', () => {
-  it('knows nothing without a binding and a list', () => {
-    expect(pickDesignConv({ bound: null, list: null, answered: false, dir: DIR })).toEqual({
-      k: DESIGN_CONV.unknown,
-    });
-    expect(pickDesignConv({ bound: null, list: [], answered: true, dir: null })).toEqual({
-      k: DESIGN_CONV.unknown,
-    });
+  const list = [row('tab-last', 10), row('tab-from', 20, '/elsewhere'), row('tab-busy', 99)];
+
+  it('shows the chat the person came from, over the last one', () => {
+    const bound = { id: 'tab-last', fresh: false };
+    expect(pickDesignConv({ arrived: 'tab-from', bound, list, answered: true })).toEqual(conv('tab-from'));
   });
 
-  it('shows the bound chat at once, before any list', () => {
-    const bound = { id: 'tab-a', fresh: false };
-    expect(pickDesignConv({ bound, list: null, answered: false, dir: null })).toEqual({
-      k: DESIGN_CONV.conv,
-      id: 'tab-a',
-      adopt: false,
-    });
+  it('shows the last chat of the design when the person did not come from one', () => {
+    const bound = { id: 'tab-last', fresh: false };
+    expect(pickDesignConv({ arrived: null, bound, list, answered: true })).toEqual(conv('tab-last'));
+    expect(pickDesignConv({ arrived: null, bound, list: null, answered: false })).toEqual(conv('tab-last'));
   });
 
-  it("adopts the folder's latest chat when nothing is bound", () => {
-    const list = [row('tab-old', 10), row('tab-other', 99, '/elsewhere'), row('tab-new', 20, `${DIR}/x`)];
-    expect(pickDesignConv({ bound: null, list, answered: true, dir: DIR })).toEqual({
-      k: DESIGN_CONV.conv,
-      id: 'tab-new',
-      adopt: true,
-    });
+  it("starts a new chat when there is neither, never the folder's latest", () => {
+    expect(pickDesignConv({ arrived: null, bound: null, list, answered: true })).toEqual(NONE);
   });
 
-  it('keeps the bound chat when another chat of the folder moves (a re-read list)', () => {
-    const bound = { id: 'tab-a', fresh: false };
-    const before = [row('tab-a', 30), row('tab-b', 10)];
-    const after = [row('tab-b', 50), row('tab-a', 30)];
-    for (const list of [before, after])
-      expect(pickDesignConv({ bound, list, answered: true, dir: DIR })).toEqual({
-        k: DESIGN_CONV.conv,
-        id: 'tab-a',
-        adopt: false,
-      });
+  it('does not move when the list is read again or another chat of the folder works', () => {
+    const bound = { id: 'tab-last', fresh: false };
+    const again = [row('tab-busy', 500), row('tab-new', 400), row('tab-last', 10)];
+    expect(pickDesignConv({ arrived: null, bound, list: again, answered: true })).toEqual(conv('tab-last'));
   });
 
-  it('keeps a chat it just made though the list has not caught up', () => {
+  it('keeps a chat made a moment ago that the list has not caught up with', () => {
     const bound = { id: 'tab-made', fresh: true };
-    expect(pickDesignConv({ bound, list: [row('tab-b', 50)], answered: true, dir: DIR })).toMatchObject({
-      id: 'tab-made',
-    });
+    expect(pickDesignConv({ arrived: null, bound, list, answered: true })).toEqual(conv('tab-made'));
   });
 
   it('lets go of a chat only the machine itself says is gone', () => {
     const bound = { id: 'tab-gone', fresh: false };
-    const list = [row('tab-b', 50)];
-    expect(pickDesignConv({ bound, list, answered: false, dir: DIR })).toMatchObject({ id: 'tab-gone' });
-    expect(pickDesignConv({ bound, list, answered: true, dir: DIR })).toEqual({
-      k: DESIGN_CONV.conv,
-      id: 'tab-b',
-      adopt: true,
-    });
+    expect(pickDesignConv({ arrived: null, bound, list, answered: false })).toEqual(conv('tab-gone'));
+    expect(pickDesignConv({ arrived: null, bound, list, answered: true })).toEqual(NONE);
+  });
+});
+
+describe('designChats', () => {
+  it("lists the folder's chats and the ones the design was opened from, the latest first", () => {
+    const list = [
+      row('tab-a', 10),
+      row('tab-other', 30, '/elsewhere'),
+      row('tab-from', 50, '/x'),
+      row('tab-b', 20),
+    ];
+    const ids = designChats({ list, dir: DIR, seen: ['tab-from'], current: null }).map((c) => c.id);
+    expect(ids).toEqual(['tab-from', 'tab-b', 'tab-a']);
   });
 
-  it("has no chat only by the machine's word: a cached list without one waits", () => {
-    const list = [row('tab-x', 5, '/elsewhere')];
-    expect(pickDesignConv({ bound: null, list, answered: false, dir: DIR })).toEqual({
-      k: DESIGN_CONV.unknown,
-    });
-    expect(pickDesignConv({ bound: null, list, answered: true, dir: DIR })).toEqual({ k: DESIGN_CONV.none });
+  it('keeps the current chat in the list wherever it works', () => {
+    const list = [row('tab-x', 5, '/x')];
+    expect(designChats({ list, dir: null, seen: [], current: 'tab-x' }).map((c) => c.id)).toEqual(['tab-x']);
   });
+});
 
-  it("takes no other chat of the folder while the first message makes the design's own", () => {
-    const list = [row('tab-someone', 50)];
-    expect(pickDesignConv({ bound: null, list, answered: true, dir: DIR, making: true })).toEqual({
-      k: DESIGN_CONV.none,
-    });
+describe('withSeen', () => {
+  it('puts the chat first once and keeps a bounded history', () => {
+    expect(withSeen(['a', 'b', 'c'], 'b')).toEqual(['b', 'a', 'c']);
+    const many = Array.from({ length: SEEN_MAX }, (_, i) => `c${i}`);
+    expect(withSeen(many, 'new')).toHaveLength(SEEN_MAX);
   });
 });

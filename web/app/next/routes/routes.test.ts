@@ -52,4 +52,17 @@ describe('routes', () => {
     expect(parseRoute('/c/%E0%A4%A')).toEqual(HOME);
     expect(routePath(HOME)).toBe('/');
   });
+
+  it('reads a design with the chat it was opened from and writes it back the same', () => {
+    expect(parseRoute('/designly/abc')).toEqual({ kind: ROUTE.site, id: 'abc' });
+    expect(parseRoute('/designly/abc?chat=tab-7')).toEqual({ kind: ROUTE.site, id: 'abc', chat: 'tab-7' });
+    expect(routePath({ kind: ROUTE.site, id: 'abc', chat: 'agent:r:tab-1' })).toBe(
+      '/designly/abc?chat=agent%3Ar%3Atab-1',
+    );
+    expect(parseRoute(routePath({ kind: ROUTE.site, id: 'abc', chat: 'agent:r:tab-1' }))).toEqual({
+      kind: ROUTE.site,
+      id: 'abc',
+      chat: 'agent:r:tab-1',
+    });
+  });
 });
