@@ -7,9 +7,8 @@ export interface IChatStageProps {
   children: ReactNode | null;
   /** The address names a chat the list does not have, after waiting for it. */
   missing?: { onHome: () => void } | null;
-  /** The pane is open beside the feed (desktop). */
+  /** The pane is open beside the feed (desktop); the pane itself stands on the window's body (pane-drawer.tsx). */
   paneOpen: boolean;
-  pane?: ReactNode;
   /** «В фоне» at the top right of the stage, while it is open. */
   side?: ReactNode;
   /** Another chat was picked: this one's thread fades up before it goes. */
@@ -43,7 +42,7 @@ const FeedSkeleton = () => {
 /** The first moments of a chat on the stage, while its messages rise; rows a scroll mounts later do not replay it. */
 const ENTER_MS = 900;
 
-const ChatStage = ({ children, paneOpen, pane, side, missing, leaving, fromHome }: IChatStageProps) => {
+const ChatStage = ({ children, paneOpen, side, missing, leaving, fromHome }: IChatStageProps) => {
   const [entering, setEntering] = useState(true);
   useEffect(() => {
     const timer = setTimeout(() => setEntering(false), ENTER_MS);
@@ -80,7 +79,6 @@ const ChatStage = ({ children, paneOpen, pane, side, missing, leaving, fromHome 
           </div>
         ))}
       {side}
-      {pane}
     </div>
   );
 };

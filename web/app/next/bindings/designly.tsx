@@ -59,7 +59,13 @@ const useNow = (ms: number) => {
   return now;
 };
 
-const DesignlyView = ({ machine }: { machine: MachineId }) => {
+interface IDesignlyViewProps {
+  machine: MachineId;
+  /** A card was picked; without it the design opens on its own page. */
+  onOpen?: (id: string) => void;
+}
+
+const DesignlyView = ({ machine, onOpen }: IDesignlyViewProps) => {
   const [designs, setDesigns] = useState<IDesign[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [systems, setSystems] = useState<IDesignSystem[] | null>(null);
@@ -167,7 +173,7 @@ const DesignlyView = ({ machine }: { machine: MachineId }) => {
       systems={systems}
       onCreate={onCreate}
       onPin={onPin}
-      onOpen={(id) => goTo({ kind: ROUTE.site, id })}
+      onOpen={(id) => (onOpen ? onOpen(id) : goTo({ kind: ROUTE.site, id }))}
       brief={brief}
       onBrief={setBrief}
       picker={choice && { value: choice, agents, locked: false, onChange: setPicked }}

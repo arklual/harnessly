@@ -112,26 +112,38 @@ const BrowserView = (props: IBrowserViewProps) => {
               />
             )}
             {ports?.length === 0 && <div className="hx-tbrowser__note">{t('next.pane.noServers')}</div>}
-            {ports?.map((p) => {
-              const next = parseAddress(String(p.port));
-              return (
-                <button
-                  key={p.port}
-                  type="button"
-                  className="hx-tv__row"
-                  onClick={() => next && props.onGo(next)}
-                >
-                  <Icon name="globe" size="sm" />
-                  <span className="hx-tv__main">
-                    <span className="hx-tv__name">{p.command ?? `:${p.port}`}</span>
-                    <span className="hx-tv__sub hx-tv__mono">
-                      localhost:{p.port}
-                      {p.group === 'chat' ? ` · ${t('next.pane.thisChat')}` : ''}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
+            {ports && ports.length > 0 && (
+              <div className="hx-srv">
+                {ports.map((p, i) => {
+                  const next = parseAddress(String(p.port));
+                  const name = p.title ?? p.command ?? `:${p.port}`;
+                  const where = [`localhost:${p.port}`, p.title ? p.command : null]
+                    .filter(Boolean)
+                    .join(' · ');
+                  return (
+                    <button
+                      key={p.port}
+                      type="button"
+                      className="hx-srv__card"
+                      data-i={Math.min(i, 8)}
+                      onClick={() => next && props.onGo(next)}
+                    >
+                      <span className="hx-srv__ico">
+                        {p.icon ? <img src={p.icon} alt="" width={20} height={20} /> : <Icon name="globe" />}
+                      </span>
+                      <span className="hx-srv__main">
+                        <span className="hx-srv__name">{name}</span>
+                        {p.description && <span className="hx-srv__about">{p.description}</span>}
+                        <span className="hx-srv__where">
+                          {where}
+                          {p.group === 'chat' && <b>{t('next.pane.thisChat')}</b>}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </>
         )}
         {address !== '' && error !== null && (
