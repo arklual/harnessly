@@ -15,7 +15,8 @@ let cached: { source: string; re: RegExp } | null = null;
 const pattern = (): RegExp => {
   const task = appConfig().taskKeyPattern;
   if (cached?.source === task) return cached.re;
-  const re = new RegExp(String.raw`(\b(?:${task})\b)|(${MR})|(${FILE})`, 'g');
+  // Named: the tracker's pattern may hold groups of its own ((TCK|EXP)-\d+), which would shift numbered ones.
+  const re = new RegExp(String.raw`(?<task>\b(?:${task})\b)|(?<mr>${MR})|(?<file>${FILE})`, 'g');
   cached = { source: task, re };
   return re;
 };
@@ -29,8 +30,8 @@ export const splitRefs = (text: string): TSegment[] => {
   for (let match = re.exec(text); match; match = re.exec(text)) {
     if (match.index > last) out.push({ text: text.slice(last, match.index) });
     let kind: RefKind = 'file';
-    if (match[1]) kind = 'task';
-    else if (match[2]) kind = 'mr';
+    if (match.groups?.task) kind = 'task';
+    else if (match.groups?.mr) kind = 'mr';
     out.push({ ref: kind, label: match[0] });
     last = match.index + match[0].length;
   }

@@ -14,7 +14,7 @@
     "Feature": {
       "enum": [
         "queue", "steer", "questions", "permissions", "background", "model", "voice", "files", "checkpoints",
-        "designly", "search", "vault", "push", "terminal", "machine", "apps"
+        "designly", "search", "vault", "push", "terminal", "machine", "apps", "settings"
       ]
     },
     "Reach": {"enum": ["online", "unreachable", "unknown"]},
@@ -91,7 +91,7 @@
       ]
     },
     "RetryableRefuseCode": {"enum": ["machine-offline", "rate-limited", "internal", "timeout"]},
-    "HttpKind": {"enum": ["hello", "turns", "entries", "output", "upload", "dirs", "sessions", "terminals", "terminal", "voice", "designlyCreate", "designlyLibrary", "designlySystems", "designlyPin", "files", "file", "tasks", "legacy", "context", "machineStats", "machineStop", "apps"]},
+    "HttpKind": {"enum": ["hello", "turns", "entries", "output", "upload", "dirs", "sessions", "terminals", "terminal", "voice", "designlyCreate", "designlyLibrary", "designlySystems", "designlyPin", "files", "file", "tasks", "legacy", "open", "context", "machineStats", "machineStop", "apps", "agentSettings"]},
     "Channel": {"type": "string", "pattern": "^(machine|convs|conv:tab-[A-Za-z0-9_-]+)$"},
     "EntryId": {"type": "string", "pattern": "^((c:[0-9a-f-]+|x:[0-9]+)#[0-9]+|live:(c:[0-9a-f-]+|x:[0-9]+)#[0-9]+)$"},
     "TurnId": {"type": "string", "pattern": "^(c:[0-9a-f-]+|x:[0-9]+)#[0-9]+$"},
@@ -433,6 +433,112 @@
         "apps": {"type": "array", "items": {"$ref": "#/$defs/AppFeed"}}
       }
     },
+    "AgentOptionKey": {
+      "enum": [
+        "model", "effort", "baseUrl", "fallbackModel", "thinking", "outputStyle", "permissionMode", "sandbox",
+        "projectMcp", "compactWindow", "memory", "keepDays", "hooks", "coauthor", "updates", "summary", "fast",
+        "sandboxMode", "network", "approval", "search", "history"
+      ]
+    },
+    "AgentOptionValue": {"oneOf": [{"type": "string", "minLength": 1, "maxLength": 500}, {"type": "boolean"}, {"type": "integer", "minimum": 1}, {"type": "null"}]},
+    "AgentOption": {
+      "type": "object",
+      "required": ["key", "value"],
+      "additionalProperties": false,
+      "properties": {"key": {"$ref": "#/$defs/AgentOptionKey"}, "value": {"$ref": "#/$defs/AgentOptionValue"}}
+    },
+    "AgentRules": {
+      "type": "object",
+      "required": ["allow", "ask", "deny"],
+      "additionalProperties": false,
+      "properties": {
+        "allow": {"type": "array", "maxItems": 200, "items": {"type": "string", "minLength": 1, "maxLength": 300}},
+        "ask": {"type": "array", "maxItems": 200, "items": {"type": "string", "minLength": 1, "maxLength": 300}},
+        "deny": {"type": "array", "maxItems": 200, "items": {"type": "string", "minLength": 1, "maxLength": 300}}
+      }
+    },
+    "AgentEnvVar": {
+      "type": "object",
+      "required": ["key", "value", "secret"],
+      "additionalProperties": false,
+      "properties": {
+        "key": {"type": "string", "pattern": "^[A-Z_][A-Z0-9_]{0,63}$"},
+        "value": {"type": "string", "maxLength": 2000},
+        "secret": {"type": "boolean"}
+      }
+    },
+    "AgentMcpKind": {"enum": ["stdio", "http"]},
+    "AgentMcp": {
+      "type": "object",
+      "required": ["name", "kind", "target", "enabled"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"},
+        "kind": {"$ref": "#/$defs/AgentMcpKind"},
+        "target": {"type": "string", "minLength": 1, "maxLength": 255},
+        "enabled": {"type": "boolean"}
+      }
+    },
+    "AgentAccountMethod": {"enum": ["subscription", "key"]},
+    "AgentAccount": {
+      "type": "object",
+      "required": ["signedIn", "method", "plan", "who"],
+      "additionalProperties": false,
+      "properties": {
+        "signedIn": {"type": "boolean"},
+        "method": {"oneOf": [{"$ref": "#/$defs/AgentAccountMethod"}, {"type": "null"}]},
+        "plan": {"oneOf": [{"type": "string", "minLength": 1, "maxLength": 100}, {"type": "null"}]},
+        "who": {"oneOf": [{"type": "string", "minLength": 1, "maxLength": 255}, {"type": "null"}]}
+      }
+    },
+    "AgentSettings": {
+      "type": "object",
+      "required": ["provider", "path", "rev", "account", "options", "rules", "env", "mcp"],
+      "additionalProperties": false,
+      "properties": {
+        "provider": {"$ref": "#/$defs/Provider"},
+        "path": {"type": "string", "minLength": 1},
+        "rev": {"type": "string", "minLength": 1},
+        "account": {"$ref": "#/$defs/AgentAccount"},
+        "options": {"type": "array", "items": {"$ref": "#/$defs/AgentOption"}},
+        "rules": {"oneOf": [{"$ref": "#/$defs/AgentRules"}, {"type": "null"}]},
+        "env": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/AgentEnvVar"}},
+        "mcp": {"type": "array", "items": {"$ref": "#/$defs/AgentMcp"}}
+      }
+    },
+    "AgentSettingsEdit": {
+      "type": "object",
+      "required": ["rev", "patch"],
+      "additionalProperties": false,
+      "properties": {
+        "rev": {"type": "string", "minLength": 1},
+        "patch": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "options": {"type": "array", "items": {"$ref": "#/$defs/AgentOption"}},
+            "rules": {"$ref": "#/$defs/AgentRules"},
+            "envSet": {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "type": "object",
+                "required": ["key", "value"],
+                "additionalProperties": false,
+                "properties": {"key": {"type": "string", "pattern": "^[A-Z_][A-Z0-9_]{0,63}$"}, "value": {"type": "string", "minLength": 1, "maxLength": 2000}}
+              }
+            },
+            "envUnset": {"type": "array", "maxItems": 100, "items": {"type": "string", "pattern": "^[A-Z_][A-Z0-9_]{0,63}$"}},
+            "mcp": {
+              "type": "object",
+              "required": ["name", "enabled"],
+              "additionalProperties": false,
+              "properties": {"name": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"}, "enabled": {"type": "boolean"}}
+            }
+          }
+        }
+      }
+    },
     "MachineStop": {
       "type": "object",
       "required": ["pid", "startTime"],
@@ -468,6 +574,16 @@
         "jsonlPath": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
         "agentSessionId": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
         "cwd": {"type": "string"}
+      }
+    },
+    "OpenTab": {"enum": ["task", "gitlab", "artifacts", "browser"]},
+    "OpenTarget": {
+      "type": "object",
+      "required": ["tab", "target"],
+      "additionalProperties": false,
+      "properties": {
+        "tab": {"$ref": "#/$defs/OpenTab"},
+        "target": {"type": "string", "minLength": 1}
       }
     },
     "FileKind": {"enum": ["file", "directory"]},
@@ -2369,6 +2485,15 @@
           "required": ["http", "response"],
           "additionalProperties": false,
           "properties": {
+            "http": {"const": "open"},
+            "response": {"oneOf": [{"$ref": "#/$defs/OpenTarget"}, {"$ref": "#/$defs/Refusal"}]}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["http", "response"],
+          "additionalProperties": false,
+          "properties": {
             "http": {"const": "context"},
             "response": {"oneOf": [{"$ref": "#/$defs/ConvContext"}, {"$ref": "#/$defs/Refusal"}]}
           }
@@ -2398,6 +2523,15 @@
           "properties": {
             "http": {"const": "apps"},
             "response": {"oneOf": [{"$ref": "#/$defs/AppsFeed"}, {"$ref": "#/$defs/Refusal"}]}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["http", "response"],
+          "additionalProperties": false,
+          "properties": {
+            "http": {"const": "agentSettings"},
+            "response": {"oneOf": [{"$ref": "#/$defs/AgentSettings"}, {"$ref": "#/$defs/Refusal"}]}
           }
         }
       ]

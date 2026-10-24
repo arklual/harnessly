@@ -91,7 +91,31 @@ export async function sendPage<T>(
   read: (v: unknown) => T,
   timeoutMs: number,
 ): Promise<PageOutcome<T>> {
-  const res = await timed(url, { method, headers: headers(false) }, timeoutMs);
+  return answerPage(await timed(url, { method, headers: headers(false) }, timeoutMs), read);
+}
+
+/**
+ * A v2 resource's change by PATCH with a JSON body: the answer through the strict reader as a page's is, a refusal
+ * (`conflict`, `bad-request`) as the refusal it is.
+ */
+export async function sendJson<T>(
+  url: string,
+  body: unknown,
+  read: (v: unknown) => T,
+  timeoutMs: number,
+): Promise<PageOutcome<T>> {
+  const res = await timed(
+    url,
+    { method: 'PATCH', headers: headers(true), body: JSON.stringify(body) },
+    timeoutMs,
+  );
+  return answerPage(res, read);
+}
+
+async function answerPage<T>(
+  res: Response | 'timeout' | 'network',
+  read: (v: unknown) => T,
+): Promise<PageOutcome<T>> {
   if (res === 'timeout' || res === 'network') return { r: 'failed', code: res, status: null };
   if (res.status === 204) return { ok: true, value: read(null) };
   let doc: unknown;
@@ -101,7 +125,9 @@ export async function sendPage<T>(
     return { r: 'failed', code: 'http', status: res.status };
   }
   try {
-    if (typeof doc === 'object' && doc !== null && 'r' in doc) return parseRefusal(doc);
+    // `r` is a refusal's mark; a change that was taken (`accepted`) carries its result beside it.
+    const refused = typeof doc === 'object' && doc !== null && 'r' in doc && doc.r !== 'accepted';
+    if (refused) return parseRefusal(doc);
     return { ok: true, value: read(doc) };
   } catch {
     return { r: 'failed', code: 'http', status: res.status };

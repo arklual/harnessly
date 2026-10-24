@@ -340,3 +340,29 @@ func TestSeparateDocumentAndBoardServers(t *testing.T) {
 		t.Errorf("a board on the documents port is refused")
 	}
 }
+
+func TestClassifyOpensWhatTheAgentsOpenWould(t *testing.T) {
+	tracked := targets
+	tracked.TrackerHosts = []string{"tracker.example.org"}
+	cases := []struct{ in, tab, target string }{
+		{"PROJ-12", "task", "PROJ-12"},
+		{"https://tracker.example.org/issue/DEMO-7", "task", "DEMO-7"},
+		{"https://tracker.example.org/issue/OTHER-7", "browser", "https://tracker.example.org/issue/OTHER-7"},
+		{"https://tracker.example.org/agiles", "browser", "https://tracker.example.org/agiles"},
+		{"https://gitlab.example.org/g/p/-/merge_requests/5", "gitlab", "https://gitlab.example.org/g/p/-/merge_requests/5"},
+		{"https://gitlab.example.org/g/p/-/commit/abcdef1", "gitlab", "https://gitlab.example.org/g/p/-/commit/abcdef1"},
+		{"https://gitlab.example.org/g/p", "browser", "https://gitlab.example.org/g/p"},
+		{"https://a.example.org/a/plan", "artifacts", "/agents/docs/plan"},
+		{"https://a.example.org/b/flow?k=key1", "artifacts", "https://a.example.org/b/flow?k=key1"},
+		{"https://example.com/x", "browser", "https://example.com/x"},
+		{"PROJX-1", "", ""},
+		{"javascript:alert(1)", "", ""},
+		{"https://user@example.com/", "", ""},
+	}
+	for _, c := range cases {
+		tab, target := tracked.Classify(c.in)
+		if tab != c.tab || target != c.target {
+			t.Errorf("Classify(%q) = %q %q, want %q %q", c.in, tab, target, c.tab, c.target)
+		}
+	}
+}

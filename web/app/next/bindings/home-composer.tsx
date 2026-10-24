@@ -20,6 +20,7 @@ import {
 } from '@/next/stores/mentions';
 import { limitsOf, useMachine } from '@/next/stores/machines';
 import { useVoice } from '@/next/bindings/use-voice';
+import { useEnterSends } from '@/next/stores/me';
 import { useDefaultCwd } from '@/next/stores/projects';
 import { t } from '@/next/i18n';
 import { toast } from '@/next/ui/toast';
@@ -43,6 +44,7 @@ interface IHomeComposerProps {
 }
 
 const HomeComposer = ({ machine, conversations, onCreated }: IHomeComposerProps) => {
+  const enterSends = useEnterSends();
   const draft = useDraft(NEW_CHAT);
   const text = draft?.text ?? '';
   const files = useMemo(() => draft?.attachments ?? [], [draft]);
@@ -117,6 +119,7 @@ const HomeComposer = ({ machine, conversations, onCreated }: IHomeComposerProps)
       <div className="hx-dock" data-creating={creating || undefined}>
         <div className="hx-enter" data-enter="up" data-eb="520" data-ed="700">
           <Composer
+            enterSends={enterSends}
             value={text}
             onChange={(value) => setDraft(NEW_CHAT, { text: value, attachments: files })}
             onSubmit={onSubmit}

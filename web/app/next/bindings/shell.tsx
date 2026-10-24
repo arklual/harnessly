@@ -42,6 +42,7 @@ import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
 import { goTo, HOME, ROUTE, useRoute, type TRoute } from '@/next/routes/routes';
 import AppsScreen from '@/next/bindings/apps';
+import SettingsScreen from '@/next/bindings/settings';
 import DesignlyView from '@/next/bindings/designly';
 import DesignlySite from '@/next/bindings/designly-site';
 import { useProjectDialog, useResumeDialog } from '@/next/bindings/shell-dialogs';
@@ -111,6 +112,12 @@ const legacyChatId = (search: string): string | null => {
 };
 
 const isConvId = (id: string): id is ConvId => id.startsWith('tab-');
+
+/** Which of the sidebar's screens is on: Designly and its designs, Settings, or the chats. */
+const sidebarView = (route: TRoute) => {
+  if (route.kind === ROUTE.designly || route.kind === ROUTE.site) return SIDEBAR_VIEW.designly;
+  return route.kind === ROUTE.settings ? SIDEBAR_VIEW.settings : SIDEBAR_VIEW.chat;
+};
 
 interface INotificationsState {
   anchor: HTMLElement;
@@ -283,23 +290,31 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
     void onBackToLegacy(target).catch(() => toast(t('next.shell.switchFailed'), { tone: 'error' }));
   };
 
-  const profile: readonly IMoreItem[] = onBackToLegacy
-    ? [
-        {
-          id: 'legacy',
-          icon: 'undo-2',
-          label: t('next.shell.backToLegacy'),
-          current: false,
-          onSelect: backToLegacy,
-        },
-      ]
-    : [];
-
   // «More» of the design: its screens, opened as pages of the new interface; on the phone the drawer lets go of the page.
   const openScreen = (next: TRoute) => {
     goTo(next);
     setDrawerOpen(false);
   };
+  const profile: readonly IMoreItem[] = [
+    {
+      id: 'settings',
+      icon: 'settings',
+      label: t('next.shell.settings'),
+      current: route.kind === ROUTE.settings,
+      onSelect: () => openScreen({ kind: ROUTE.settings, section: null }),
+    },
+    ...(onBackToLegacy
+      ? [
+          {
+            id: 'legacy',
+            icon: 'undo-2',
+            label: t('next.shell.backToLegacy'),
+            current: false,
+            onSelect: backToLegacy,
+          },
+        ]
+      : []),
+  ];
   const more: readonly IMoreItem[] = [
     {
       id: 'apps',
@@ -341,9 +356,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       projects={noV2 ? NO_PROJECTS : model.projects}
       loadError={null}
       currentId={currentId}
-      view={
-        route.kind === ROUTE.designly || route.kind === ROUTE.site ? SIDEBAR_VIEW.designly : SIDEBAR_VIEW.chat
-      }
+      view={sidebarView(route)}
       now={now}
       person={{ name: name ?? login, meta: email ?? t('next.shell.settings') }}
       machine={model.machine}
@@ -378,6 +391,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       onToggleRail={toggleRail}
       onCloseDrawer={() => setDrawerOpen(false)}
       onPickMachine={model.pickMachine}
+      onManageMachines={() => openScreen({ kind: ROUTE.settings, section: 'machines' })}
     />
   );
 
@@ -434,9 +448,10 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       onDrawerChange={setDrawerOpen}
       sidebar={sidebar}
       overlays={overlays}
+      textSize={me.k === 'ready' ? me.me.settings.textSize : undefined}
     >
-      {/* The open design and the Apps screen have their own strip at the top: no header over them. */}
-      {route.kind !== ROUTE.site && route.kind !== ROUTE.apps && (
+      {/* The open design, the Apps screen and Settings have their own strip at the top: no header over them. */}
+      {route.kind !== ROUTE.site && route.kind !== ROUTE.apps && route.kind !== ROUTE.settings && (
         <ChatHeader
           chat={chat}
           projects={model.projects}
@@ -489,7 +504,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
               conv={stageId}
               machine={chatMachine}
               onOpenFile={pane.openFile}
-              onOpenLink={pane.openLink}
+              onOpenRef={pane.openRef}
               onRetryLoad={() => {
                 // The channel is asked again: the feed's own error is cleared by the next snapshot.
                 hub.client(chatMachine)?.reconnectNow();
@@ -505,6 +520,15 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       )}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.apps && model.active && (
         <AppsScreen key={model.active} machine={model.active} onOpenDrawer={() => setDrawerOpen(true)} />
+      )}
+      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.settings && model.active && (
+        <SettingsScreen
+          key={model.active}
+          machine={model.active}
+          section={route.section}
+          name={name ?? login}
+          onOpenDrawer={() => setDrawerOpen(true)}
+        />
       )}
       {route.kind === ROUTE.stats && <LegacyScreen screen={LEGACY_SCREEN.stats} />}
       {route.kind === ROUTE.efficiency && <LegacyScreen screen={LEGACY_SCREEN.efficiency} />}

@@ -595,6 +595,222 @@
   // What the board has to offer grows after its first paint (the runtime draws it, the list of boards arrives): look again.
   setInterval(function () { tellHost(false); }, 1000);
   if (parentWin) { try { parentWin.postMessage({ type: 'tk:lib-ready' }, hostOrigin); } catch (e) {} }
+
+  // The host's DevTools read the page's DOM through this bridge: a branch of the tree asked for by a path of element
+  // indices (bounded in depth and size), a node's box and computed styles, a frame drawn over a node, and one click that
+  // picks a node. Only the host that framed the page is answered (the origin check above), and what goes back is tags,
+  // ids, classes, a few words of a node's own text and numbers: never attribute values, scripts or styles' text.
+  var DOM_SKIP = { SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, TEMPLATE: 1 };
+  var DOM_PATH_MAX = 64;
+  var DOM_DEPTH_MAX = 6;
+  var DOM_NODES_MAX = 400;
+  var DOM_KIDS_MAX = 120;
+  var DOM_STYLES = ['display', 'position', 'width', 'height', 'margin', 'padding', 'color', 'background-color', 'font-family', 'font-size', 'font-weight', 'line-height', 'border-radius', 'opacity', 'z-index', 'overflow'];
+  var domMarkPath = null;
+  var domInspecting = false;
+  var domWatching = false;
+  var domMark = null;
+  function tellHostDom(message) {
+    if (!parentWin) return;
+    try { parentWin.postMessage(message, hostOrigin); } catch (e) {}
+  }
+  function domOurs(node) {
+    return !!(node && node.nodeType === 1 && (node === domMark || node === host || (node.closest && node.closest('[data-tk-library-bar],[data-tk-library-mark]')) || node.hasAttribute('data-artifact')));
+  }
+  function domKids(el) {
+    return Array.prototype.filter.call(el.children, function (child) { return !domOurs(child); });
+  }
+  function domPathOf(el) {
+    var path = [];
+    while (el && el !== document.documentElement) {
+      var parent = el.parentElement;
+      if (!parent) return null;
+      path.unshift(domKids(parent).indexOf(el));
+      if (path[0] < 0) return null;
+      el = parent;
+    }
+    return path.length > DOM_PATH_MAX ? null : path;
+  }
+  function domAt(path) {
+    var el = document.documentElement;
+    for (var i = 0; i < path.length; i += 1) {
+      el = domKids(el)[path[i]];
+      if (!el) return null;
+    }
+    return el;
+  }
+  function domReadPath(value) {
+    if (!Array.isArray(value) || value.length > DOM_PATH_MAX) return null;
+    for (var i = 0; i < value.length; i += 1) if (typeof value[i] !== 'number' || value[i] % 1 !== 0 || value[i] < 0 || value[i] > 100000) return null;
+    return value;
+  }
+  function domWords(el) {
+    if (DOM_SKIP[el.tagName]) return '';
+    var own = Array.prototype.filter.call(el.childNodes, function (child) { return child.nodeType === 3; }).map(function (child) { return child.nodeValue; }).join(' ').replace(/\s+/g, ' ').trim();
+    return own.slice(0, 60);
+  }
+  function domNode(el, depth, budget) {
+    var kids = domKids(el);
+    var node = { tag: String(el.localName).slice(0, 32), n: kids.length };
+    if (el.id) node.id = String(el.id).slice(0, 64);
+    var classes = typeof el.className === 'string' ? el.className.trim() : '';
+    if (classes) node.cls = classes.replace(/\s+/g, ' ').slice(0, 120);
+    var words = domWords(el);
+    if (words) node.text = words;
+    budget.left -= 1;
+    if (depth > 0 && kids.length) {
+      node.kids = [];
+      for (var i = 0; i < kids.length && i < DOM_KIDS_MAX && budget.left > 0; i += 1) node.kids.push(domNode(kids[i], depth - 1, budget));
+      if (node.kids.length < kids.length) node.more = kids.length - node.kids.length;
+    }
+    return node;
+  }
+  function domBox(style, name) {
+    var sides = ['top', 'right', 'bottom', 'left'].map(function (side) { return style.getPropertyValue(name + '-' + side); });
+    return sides[0] === sides[1] && sides[1] === sides[2] && sides[2] === sides[3] ? sides[0] : sides.join(' ');
+  }
+  function domStyles(el) {
+    var style = getComputedStyle(el);
+    var out = {};
+    DOM_STYLES.forEach(function (name) {
+      var value = name === 'margin' || name === 'padding' ? domBox(style, name) : style.getPropertyValue(name);
+      out[name] = String(value).slice(0, 120);
+    });
+    return out;
+  }
+  function domPlaceMark() {
+    var el = domMarkPath ? domAt(domMarkPath) : null;
+    if (!el || !domMark) { if (domMark) domMark.style.setProperty('display', 'none'); return; }
+    var rect = el.getBoundingClientRect();
+    var set = function (name, value) { domMark.style.setProperty(name, value); };
+    set('display', 'block');
+    set('left', rect.left + 'px');
+    set('top', rect.top + 'px');
+    set('width', rect.width + 'px');
+    set('height', rect.height + 'px');
+    var label = domMark.firstChild;
+    var classes = typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).slice(0, 3).join('.') : '';
+    label.firstChild.textContent = String(el.localName) + (el.id ? '#' + el.id : '') + classes;
+    label.lastChild.textContent = Math.round(rect.width) + ' × ' + Math.round(rect.height);
+    // The label stands above the box; a box at the top edge takes it inside.
+    label.style.setProperty('top', rect.top < 28 ? '6px' : 'auto');
+    label.style.setProperty('bottom', rect.top < 28 ? 'auto' : 'calc(100% + 6px)');
+    label.style.setProperty('left', rect.top < 28 ? '6px' : '0');
+  }
+  function domEnsureMark() {
+    if (domMark) return;
+    domMark = make('div', { 'data-tk-library-mark': '' });
+    var label = make('span');
+    label.appendChild(make('span'));
+    label.appendChild(make('span'));
+    domMark.appendChild(label);
+    var box = { position: 'fixed', display: 'none', 'z-index': '2147483645', 'pointer-events': 'none', 'box-sizing': 'border-box', background: 'rgba(111, 168, 220, .36)', outline: '1px solid rgba(111, 168, 220, .95)' };
+    Object.keys(box).forEach(function (name) { domMark.style.setProperty(name, box[name]); });
+    var tag = { position: 'absolute', display: 'flex', gap: '8px', padding: '4px 8px', 'border-radius': '4px', background: '#1f2430', color: '#7dd3fc', font: '12px/16px ui-monospace, SFMono-Regular, Menlo, monospace', 'white-space': 'nowrap' };
+    Object.keys(tag).forEach(function (name) { label.style.setProperty(name, tag[name]); });
+    label.lastChild.style.setProperty('color', 'rgba(255, 255, 255, .7)');
+    document.documentElement.appendChild(domMark);
+  }
+  function domMarkNode(path, reveal) {
+    domMarkPath = path;
+    if (path) {
+      domEnsureMark();
+      var el = domAt(path);
+      if (el && reveal) { try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {} }
+    }
+    domPlaceMark();
+  }
+  var domFrame = 0;
+  function domReplace() {
+    if (!domMarkPath || domFrame) return;
+    domFrame = requestAnimationFrame(function () { domFrame = 0; domPlaceMark(); });
+  }
+  window.addEventListener('scroll', domReplace, true);
+  window.addEventListener('resize', domReplace);
+  var domChangeTimer = 0;
+  var domObserver = null;
+  function domChanged() {
+    clearTimeout(domChangeTimer);
+    domChangeTimer = setTimeout(function () { tellHostDom({ type: 'tk:dom-changed' }); }, 400);
+  }
+  function domWatch(on) {
+    domWatching = on;
+    window[on ? 'addEventListener' : 'removeEventListener']('resize', domChanged);
+    if (!on) { if (domObserver) domObserver.disconnect(); domObserver = null; return; }
+    if (domObserver) return;
+    domObserver = new MutationObserver(function (records) {
+      var real = records.some(function (record) {
+        if (domOurs(record.target)) return false;
+        if (record.type !== 'childList') return true;
+        return !Array.prototype.concat.call([], Array.prototype.slice.call(record.addedNodes), Array.prototype.slice.call(record.removedNodes)).every(domOurs);
+      });
+      if (real) domChanged();
+    });
+    domObserver.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'id'] });
+  }
+  function domInspect(on) {
+    if (domInspecting === on) return;
+    domInspecting = on;
+    var listen = on ? 'addEventListener' : 'removeEventListener';
+    window[listen]('mousemove', domOver, true);
+    ['click', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'touchstart', 'touchend'].forEach(function (name) { window[listen](name, domSwallow, true); });
+    window[listen]('keydown', domEscape, true);
+    if (!on) domMarkNode(null, false);
+  }
+  function domTarget(event) {
+    var el = event.target;
+    return el && el.nodeType === 1 && !domOurs(el) ? el : null;
+  }
+  function domOver(event) {
+    var el = domTarget(event);
+    if (!el) return;
+    domMarkNode(domPathOf(el), false);
+  }
+  function domSwallow(event) {
+    if (!domTarget(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.type !== 'click') return;
+    var path = domPathOf(event.target);
+    domInspect(false);
+    if (path) tellHostDom({ type: 'tk:dom-picked', path: path });
+    else tellHostDom({ type: 'tk:dom-inspect', on: false });
+  }
+  function domEscape(event) {
+    if (event.key !== 'Escape') return;
+    domInspect(false);
+    tellHostDom({ type: 'tk:dom-inspect', on: false });
+  }
+  window.addEventListener('message', function (event) {
+    var data = event.data;
+    if (!parentWin || event.source !== parentWin || event.origin !== hostOrigin || !data || typeof data !== 'object') return;
+    if (data.type === 'tk:dom-tree') {
+      var path = domReadPath(data.path);
+      var req = typeof data.req === 'number' ? data.req : 0;
+      if (!path) return;
+      var el = domAt(path);
+      var depth = Math.max(0, Math.min(DOM_DEPTH_MAX, typeof data.depth === 'number' ? Math.floor(data.depth) : 1));
+      if (!el) { tellHostDom({ type: 'tk:dom-tree', req: req, path: path, gone: true }); return; }
+      tellHostDom({ type: 'tk:dom-tree', req: req, path: path, node: domNode(el, depth, { left: DOM_NODES_MAX }) });
+    }
+    if (data.type === 'tk:dom-node') {
+      var at = domReadPath(data.path);
+      var ask = typeof data.req === 'number' ? data.req : 0;
+      if (!at) return;
+      var node = domAt(at);
+      if (!node) { tellHostDom({ type: 'tk:dom-node', req: ask, path: at, gone: true }); return; }
+      var rect = node.getBoundingClientRect();
+      tellHostDom({
+        type: 'tk:dom-node', req: ask, path: at, tag: String(node.localName).slice(0, 32), id: node.id ? String(node.id).slice(0, 64) : '',
+        cls: typeof node.className === 'string' ? node.className.trim().replace(/\s+/g, ' ').slice(0, 120) : '', text: domWords(node),
+        rect: { x: Math.round(rect.left + window.scrollX), y: Math.round(rect.top + window.scrollY), w: Math.round(rect.width), h: Math.round(rect.height) },
+        viewport: { w: window.innerWidth, h: window.innerHeight }, styles: domStyles(node)
+      });
+    }
+    if (data.type === 'tk:dom-mark') domMarkNode(data.path === null ? null : domReadPath(data.path), data.reveal === true);
+    if (data.type === 'tk:dom-inspect' && typeof data.on === 'boolean') domInspect(data.on);
+    if (data.type === 'tk:dom-watch' && typeof data.on === 'boolean') domWatch(data.on);
+  });
   function showTweaks(open) {
     if (hosted) { try { parentWin.postMessage({ type: 'tk:tweaks-panel', open: open }, hostOrigin); } catch (e) {} return; }
     tweaksOpen = open;

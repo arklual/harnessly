@@ -34,6 +34,7 @@ import { useVoice } from '@/next/bindings/use-voice';
 import { usePendingMessages, waitsInQueue, type MessageView } from '@/next/stores/messages';
 import { t } from '@/next/i18n';
 import { toast } from '@/next/ui/toast';
+import { useEnterSends } from '@/next/stores/me';
 
 const rowOf = (m: MessageView): QueueRow => ({
   clientId: m.clientId,
@@ -63,6 +64,7 @@ const modelBlocked = (canSwitch: boolean, state: AgentStateKind): string | null 
 };
 
 const ChatDock = ({ conv }: IChatDockProps) => {
+  const enterSends = useEnterSends();
   const record = useConversation(conv);
   const machine = record?.machineId ?? null;
   const machineView = useMachine(machine);
@@ -170,6 +172,7 @@ const ChatDock = ({ conv }: IChatDockProps) => {
         onRetry={(id) => settled(retryMessage(id))}
       />
       <Composer
+        enterSends={enterSends}
         value={text}
         onChange={onChange}
         onSubmit={onSubmit}

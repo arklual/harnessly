@@ -45,7 +45,9 @@ import {
   type ITweak,
   type TTweakValue,
 } from '@/next/features/designly/page-bridge';
+import { DEV_TAB, type TDevTab } from '@/next/features/designly/devtools-data';
 import SiteDevtools from '@/next/features/designly/site-devtools';
+import { useDomBridge } from '@/next/features/designly/use-dom-bridge';
 import SiteTweaks from '@/next/features/designly/site-tweaks';
 import type { MachineId } from '@/next/protocol/v2';
 import Icon from '@/next/ui/icon';
@@ -107,7 +109,11 @@ export interface ISiteViewProps {
   /** The chat beside the site and the field over it; without it the design is only looked at. */
   stage?: ISiteStage;
   /** The page's preview slot, whose record DevTools read; without it the panel is not offered. */
-  devtools?: { machine: MachineId; slot: string | null };
+  devtools?: {
+    machine: MachineId;
+    slot: string | null;
+    /** The design the page is a board of. */ artifact: string;
+  };
 }
 
 export interface ISiteStage {
@@ -236,6 +242,7 @@ const SiteView = ({
   const [closing, setClosing] = useState<string | null>(null);
   // DevTools under the page, and the settings the board offers in a panel over it.
   const [dev, setDev] = useState(false);
+  const [devTab, setDevTab] = useState<TDevTab>(DEV_TAB.console);
   const [devH, setDevH] = useState<number>(DEV_H.start);
   const [tweaksOpen, setTweaksOpen] = useState(false);
   const [tweaksPos, setTweaksPos] = useState<IPoint | null>(null);
@@ -257,6 +264,13 @@ const SiteView = ({
   const addrName = page?.name ?? title;
   const addrPath = pagePath ? `${title}/${pagePath}` : title;
   const device = deviceOf(deviceId);
+  // The page's tree for DevTools' «Elements», read through the board's own script while that tab is in view.
+  const dom = useDomBridge(
+    frameRef,
+    src,
+    reloadKey,
+    dev && devTab === DEV_TAB.elements && devtools !== undefined,
+  );
   const underField = stage?.mode === 'island' || stage?.mode === 'notes';
   const vp = area ? viewportOf(device, area, size, rot) : null;
   const framed = vp?.kind === VP_KIND.frame;
@@ -299,6 +313,10 @@ const SiteView = ({
   // only from the slot's window and origin.
   const pick = stage?.pick ?? false;
   const latestStage = useRef(stage);
+  // The keys of the page act on the latest of what they toggle (they listen once).
+  const latestPick = useRef<() => void>(() => undefined);
+  const latestInspect = useRef<() => void>(() => undefined);
+  const latestDom = useRef(dom);
   useEffect(() => {
     latestStage.current = stage;
   });
@@ -440,20 +458,27 @@ const SiteView = ({
       if (event.code !== 'KeyV' || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
       if ((event.target as Element | null)?.closest('input, textarea, select, [contenteditable]')) return;
       event.preventDefault();
-      latestStage.current?.onPick();
+      latestPick.current();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [canPick]);
 
-  // ⌥⌘I turns DevTools on and off, as the tip of the bar's button says.
+  // ⌥⌘I turns DevTools on and off, ⇧⌘C inspects an element on the page, Esc stops that; as the tips of the buttons say.
   const canDev = devtools !== undefined;
   useEffect(() => {
     if (!canDev) return;
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.code !== 'KeyI' || !event.altKey || !(event.metaKey || event.ctrlKey)) return;
-      event.preventDefault();
-      setDev((on) => !on);
+      const mod = event.metaKey || event.ctrlKey;
+      if (event.code === 'KeyI' && event.altKey && mod) {
+        event.preventDefault();
+        setDev((on) => !on);
+      } else if (event.code === 'KeyC' && event.shiftKey && mod && !event.altKey) {
+        event.preventDefault();
+        latestInspect.current();
+      } else if (event.key === 'Escape') {
+        if (latestDom.current.inspect) latestDom.current.setInspect(false);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -521,6 +546,27 @@ const SiteView = ({
     if (dev && pop.pop === POP.throttle) pop.close();
     setDev(!dev);
   };
+  // Inspecting a page's element and picking a block for a note are two ways to use a click on the page: one at a time.
+  const togglePick = () => {
+    if (dom.inspect) dom.setInspect(false);
+    stage?.onPick();
+  };
+  const toggleInspect = () => {
+    if (dom.inspect) {
+      dom.setInspect(false);
+      return;
+    }
+    if (stage?.picking) stage.onPick();
+    setDev(true);
+    setDevTab(DEV_TAB.elements);
+    dom.setInspect(true);
+  };
+  const inspectDisabled = src === null;
+  useEffect(() => {
+    latestPick.current = togglePick;
+    latestInspect.current = toggleInspect;
+    latestDom.current = dom;
+  });
   const toggleTweaks = () => {
     if (tweaksOpen || !noTweaks) setTweaksOpen(!tweaksOpen);
   };
@@ -558,17 +604,16 @@ const SiteView = ({
         toggleDev();
       },
     },
-    stage && {
+    devtools && {
       id: 'inspect',
-      sep: !devtools,
       icon: 'square-mouse-pointer',
       label: t('next.site.inspect'),
-      kbd: 'V',
-      on: stage.picking ?? false,
-      disabled: stage.picking === null,
+      kbd: '⇧⌘C',
+      on: dom.inspect,
+      disabled: inspectDisabled,
       pick: () => {
         pop.close();
-        stage.onPick();
+        toggleInspect();
       },
     },
     {
@@ -840,7 +885,7 @@ const SiteView = ({
                 aria-pressed={stage.picking ?? false}
                 aria-disabled={stage.picking === null}
                 aria-label={t('next.site.pick')}
-                onClick={() => stage.picking !== null && stage.onPick()}
+                onClick={() => stage.picking !== null && togglePick()}
               >
                 <Icon name="square-dashed-mouse-pointer" size="sm" />
                 <span className="hx-browser__tool-label">{t('next.site.pick')}</span>
@@ -1166,7 +1211,13 @@ const SiteView = ({
             <SiteDevtools
               machine={devtools.machine}
               slot={devtools.slot}
+              artifact={devtools.artifact}
+              board={pagePath ?? ''}
               open={dev}
+              tab={devTab}
+              onTab={setDevTab}
+              dom={dom}
+              inspect={{ on: dom.inspect, disabled: inspectDisabled, onToggle: toggleInspect }}
               throttle={{
                 mounted: pop.shownPop === POP.throttle,
                 state: pop.state,

@@ -22,7 +22,16 @@ describe('keyAction', () => {
   it('leaves Enter to a touch keyboard and to an IME, and other keys to the field', () => {
     expect(keyAction(key(), true)).toBe(KEY_ACTION.newline);
     expect(keyAction(key({ isComposing: true }), false)).toBeNull();
+    expect(keyAction(key({ isComposing: true }), false, false)).toBeNull();
     expect(keyAction(key({ altKey: true }), false)).toBeNull();
     expect(keyAction(key({ key: 'a' }), false)).toBeNull();
+  });
+
+  it('makes Enter a new line when Enter does not send, and keeps Ctrl/Cmd+Enter sending', () => {
+    expect(keyAction(key(), false, false)).toBe(KEY_ACTION.newline);
+    expect(keyAction(key({ shiftKey: true }), false, false)).toBe(KEY_ACTION.newline);
+    expect(keyAction(key({ ctrlKey: true }), false, false)).toBe(KEY_ACTION.sendNow);
+    expect(keyAction(key({ metaKey: true }), false, false)).toBe(KEY_ACTION.sendNow);
+    expect(keyAction(key({ key: 'a' }), false, false)).toBeNull();
   });
 });

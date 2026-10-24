@@ -1176,10 +1176,11 @@ const (
 	FeatureTerminal    Feature = "terminal"
 	FeatureMachine     Feature = "machine"
 	FeatureApps        Feature = "apps"
+	FeatureSettings    Feature = "settings"
 )
 
 // Features is every Feature, in the schema's order.
-var Features = []Feature{FeatureQueue, FeatureSteer, FeatureQuestions, FeaturePermissions, FeatureBackground, FeatureModel, FeatureVoice, FeatureFiles, FeatureCheckpoints, FeatureDesignly, FeatureSearch, FeatureVault, FeaturePush, FeatureTerminal, FeatureMachine, FeatureApps}
+var Features = []Feature{FeatureQueue, FeatureSteer, FeatureQuestions, FeaturePermissions, FeatureBackground, FeatureModel, FeatureVoice, FeatureFiles, FeatureCheckpoints, FeatureDesignly, FeatureSearch, FeatureVault, FeaturePush, FeatureTerminal, FeatureMachine, FeatureApps, FeatureSettings}
 
 // Reach is whether the cluster hears a machine; standalone it is always online.
 type Reach string

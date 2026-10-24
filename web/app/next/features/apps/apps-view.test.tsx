@@ -63,6 +63,7 @@ const props = (patch: Partial<IAppsViewProps> = {}): IAppsViewProps => ({
   onChat: vi.fn(),
   onRetry: vi.fn(),
   onOpenDrawer: vi.fn(),
+  onSettings: vi.fn(),
   now: NOW,
   ...patch,
 });

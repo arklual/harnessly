@@ -1,4 +1,4 @@
-/* DevTools under the page and the panel of live settings (the design's .hx-devtools and .hx-tweaks; the elements tab and the inspector are not built). */
+/* DevTools under the page and the panel of live settings (the design's .hx-devtools, .hx-els and .hx-tweaks). */
 .hx-devtools {
   position: relative;
   flex: none;
@@ -313,8 +313,170 @@
   line-height: 25px;
   font-variant-numeric: tabular-nums;
 }
+.hx-devtools__foot {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .hx-devtools__foot:empty {
   display: none;
+}
+/* Elements: the tree on the left, the taken node on the right. */
+.hx-devtools__body[data-tab='elements'] {
+  overflow: hidden;
+}
+.hx-els {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  height: 100%;
+}
+.hx-els__tree {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 0;
+}
+.hx-els__item {
+  position: relative;
+}
+.hx-els__row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 24px;
+  padding: 0 10px 0 calc(14px + var(--d) * 16px);
+  border: 0;
+  background: none;
+  color: var(--hx-fg-2);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: default;
+}
+.hx-els__row:hover {
+  background: rgba(111, 168, 220, 0.14);
+}
+.hx-els__row[aria-selected='true'] {
+  background: color-mix(in srgb, var(--hx-accent) 18%, transparent);
+}
+.hx-els__twist {
+  position: absolute;
+  top: 0;
+  left: calc(var(--d) * 16px);
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--hx-fg-3);
+  cursor: pointer;
+}
+.hx-els__twist:hover {
+  color: var(--hx-fg-1);
+}
+.hx-els__tag {
+  color: #7dd3fc;
+}
+.hx-els__cls {
+  color: #fdba74;
+}
+.hx-els__note {
+  min-width: 0;
+  margin-left: 10px;
+  overflow: hidden;
+  color: var(--hx-fg-3);
+  font-family: var(--hx-font-ui);
+  font-size: 11px;
+  text-overflow: ellipsis;
+}
+.hx-els__side {
+  position: relative;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 14px;
+  border-left: 1px solid var(--hx-border);
+  font-family: var(--hx-font-ui);
+}
+.hx-els__sel {
+  color: #7dd3fc;
+  font-family: var(--hx-font-mono);
+  font-size: 12px;
+}
+.hx-els__label {
+  margin-top: 2px;
+  padding-right: 84px;
+  color: var(--hx-fg-1);
+  font-size: var(--hx-text-sm);
+  font-weight: var(--hx-weight-medium);
+}
+.hx-els__box {
+  display: grid;
+  place-items: center;
+  height: 40px;
+  margin: 8px 0;
+  border: 1px dashed rgba(111, 168, 220, 0.7);
+  border-radius: 8px;
+  background: rgba(111, 168, 220, 0.16);
+}
+.hx-els__dim {
+  color: var(--hx-fg-1);
+  font-family: var(--hx-font-mono);
+  font-size: 12px;
+}
+.hx-els__kv {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0 0 12px;
+  font-size: var(--hx-text-xs);
+}
+.hx-els__kv dt {
+  color: var(--hx-fg-3);
+}
+.hx-els__kv dd {
+  margin: 0;
+  overflow: hidden;
+  color: var(--hx-fg-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hx-els__send {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--hx-radius-full);
+  background: var(--hx-fg-1);
+  color: var(--hx-bg-app);
+  font: inherit;
+  font-size: var(--hx-text-xs);
+  font-weight: var(--hx-weight-medium);
+  cursor: pointer;
+}
+.hx-els__retry {
+  display: block;
+  height: 28px;
+  margin: 10px auto 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--hx-radius-full);
+  background: var(--hx-fg-1);
+  color: var(--hx-bg-app);
+  font: inherit;
+  font-size: var(--hx-text-xs);
+  font-weight: var(--hx-weight-medium);
+  cursor: pointer;
+}
+.hx-els__empty {
+  padding-top: 8px;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
 }
 .hx-tweaks {
   position: absolute;
@@ -651,6 +813,12 @@
   height: 32px;
 }
 @container (max-width: 600px) {
+  .hx-els {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hx-els__side {
+    display: none;
+  }
   .hx-devtools__tools .hx-devtypes {
     display: none;
   }

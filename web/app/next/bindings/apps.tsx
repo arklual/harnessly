@@ -8,7 +8,7 @@ import AppsView from '@/next/features/apps/apps-view';
 import { APP_TABS, mentionOf } from '@/next/features/apps/model';
 import { t } from '@/next/i18n';
 import type { AppId, AppRow, AppsFeed, MachineId } from '@/next/protocol/v2';
-import { goTo, HOME } from '@/next/routes/routes';
+import { goTo, HOME, ROUTE } from '@/next/routes/routes';
 import { hasFeature } from '@/next/stores/machines';
 import { NEW_CHAT } from '@/next/stores/drafts';
 import { setMentions } from '@/next/stores/mentions';
@@ -118,6 +118,7 @@ const AppsScreen = ({ machine, onOpenDrawer }: IAppsScreenProps) => {
         setAttempt((n) => n + 1);
       }}
       onOpenDrawer={onOpenDrawer}
+      onSettings={() => goTo({ kind: ROUTE.settings, section: 'apps' })}
       now={now}
     />
   );

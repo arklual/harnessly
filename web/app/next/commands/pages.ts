@@ -14,6 +14,7 @@ import {
   type AgentSession,
   type Dir,
   type LegacyTab,
+  type OpenTarget,
   type ConvContext,
   type OutputPage,
   type Task,
@@ -102,6 +103,14 @@ export const loadContext = (m: MachineId, conv: ConvId): Promise<PageOutcome<Con
   getPage(
     machineApi(m).http(`/conversations/${enc(conv)}/context`),
     parsePage.context,
+    limitsOf(m).cmdTimeoutMs,
+  );
+
+/** Where a chip or a link of the conversation opens in the right pane: the runtime's rules, the agent's open command's. */
+export const loadOpenTarget = (m: MachineId, conv: ConvId, ref: string): Promise<PageOutcome<OpenTarget>> =>
+  getPage(
+    machineApi(m).http(`/conversations/${enc(conv)}/open?ref=${encodeURIComponent(ref)}`),
+    parsePage.open,
     limitsOf(m).cmdTimeoutMs,
   );
 

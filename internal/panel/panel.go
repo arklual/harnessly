@@ -54,6 +54,8 @@ type Targets struct {
 	// TaskKey matches a key of the tracker; TaskExamples are named in the hint.
 	TaskKey      *regexp.Regexp
 	TaskExamples string
+	// TrackerHosts are the tracker's servers: the page of a task there opens the task tab, as its key does.
+	TrackerHosts []string
 }
 
 func (t Targets) readerPath() string {
@@ -319,6 +321,26 @@ func (t Targets) taskTarget(text string) string {
 	return ""
 }
 
+var issuePath = regexp.MustCompile(`^/(?:youtrack/)?issue/([A-Za-z][A-Za-z0-9]*-\d+)(?:/|$)`)
+
+// trackerTask is the key of a task's page on the tracker (https://<tracker>/issue/<key>), "" for any other address.
+func (t Targets) trackerTask(text string) string {
+	u := httpsURL(urlTarget(text))
+	if u == nil || u.User != nil {
+		return ""
+	}
+	host := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
+	known := false
+	for _, h := range t.TrackerHosts {
+		known = known || h == host
+	}
+	m := issuePath.FindStringSubmatch(u.Path)
+	if !known || m == nil {
+		return ""
+	}
+	return t.taskTarget(m[1])
+}
+
 func nonEmpty(v ...string) []string {
 	var out []string
 	for _, s := range v {
@@ -474,4 +496,32 @@ func RateDecision(stamps []int64, now int64, limit int, windowMs int64) (bool, [
 		return false, recent
 	}
 	return true, append(recent, now)
+}
+
+// Classify is the tab a link or a name the agent wrote opens in, by the rules of open: a tracker key is the task tab, a
+// GitLab merge request or commit the gitlab tab, a document or a board of the portal the artifacts tab, and any other
+// http(s) address the browser. "" for what opens nothing. The chat's chips and the pane's links ask it, so the pane has
+// one set of rules for the agent's open command and for what the person clicks.
+func (t Targets) Classify(text string) (tab, target string) {
+	if jscompat.Len(text) > MaxArg {
+		return "", ""
+	}
+	if c := t.taskTarget(text); c != "" {
+		return "task", c
+	}
+	if c := t.trackerTask(text); c != "" {
+		return "task", c
+	}
+	if c := t.gitlabTarget(text); c != "" {
+		return "gitlab", c
+	}
+	if c := t.docTarget(text); c != "" {
+		return "artifacts", c
+	}
+	if c := urlTarget(text); c != "" {
+		if u, err := url.Parse(c); err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" && u.User == nil {
+			return "browser", c
+		}
+	}
+	return "", ""
 }

@@ -32,6 +32,8 @@ export interface IAppsViewProps {
   onChat: (rows: AppRow[]) => void;
   onRetry: () => void;
   onOpenDrawer: () => void;
+  /** Opens the Settings page of the connected apps. */
+  onSettings: () => void;
   now: number;
 }
 
@@ -176,6 +178,7 @@ const AppsView = ({
   onChat,
   onRetry,
   onOpenDrawer,
+  onSettings,
   now,
 }: IAppsViewProps) => {
   const app = feed?.apps.find((item) => item.id === tab) ?? null;
@@ -234,6 +237,18 @@ const AppsView = ({
             <Icon name="menu" />
           </button>
           <h1 className="hx-feedapp__title">{t('next.apps.title')}</h1>
+          <span className="hx-spacer" />
+          <button
+            type="button"
+            className="hx-head-btn hx-tipped"
+            aria-label={t('next.apps.settings')}
+            onClick={onSettings}
+          >
+            <Icon name="settings-2" size="sm" />
+            <span className="hx-tip" data-pos="below" data-align="end">
+              {t('next.apps.settings')}
+            </span>
+          </button>
         </div>
         <div className="hx-feedapp__tabs" role="tablist">
           {APP_TABS.map((item) => (

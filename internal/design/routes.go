@@ -303,6 +303,23 @@ func (a *API) Continue(r *http.Request, resolveCwd func(string, []string) (strin
 	}{res.TabID}, h)
 }
 
+// PageLog is GET ?artifact=: what the open pages of the design logged (errors, rejections, long tasks, slow loads), for the
+// site's DevTools; the same record an agent reads with `design logs`.
+func (a *API) PageLog(r *http.Request) Answer {
+	if _, no := a.Guard(r, http.MethodGet); no != nil {
+		return *no
+	}
+	h := noStore()
+	id := QueryString(r, "artifact")
+	if !IsLibraryID(id) {
+		return JSON(r, 400, errorBody(locale.Pick("Unknown design", "Неизвестный макет")), h)
+	}
+	return JSON(r, 200, struct {
+		Artifact string         `json:"artifact"`
+		Entries  []LiveLogEntry `json:"entries"`
+	}{id, a.L.LiveLog(id)}, h)
+}
+
 type cliArtifact struct {
 	ID          string `json:"id"`
 	Title       string `json:"title"`

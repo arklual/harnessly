@@ -15,14 +15,27 @@ const CONSOLE_KEEP = 500;
 /** Rows drawn at once: the newest ones, as the end of the log is what a person looks at. */
 export const RENDER_LIMIT = 300;
 
-export const DEV_TAB = { console: 'console', network: 'network' } as const;
+export const DEV_TAB = {
+  elements: 'elements',
+  console: 'console',
+  network: 'network',
+  server: 'server',
+} as const;
 export type TDevTab = (typeof DEV_TAB)[keyof typeof DEV_TAB];
-export const DEV_TABS: readonly TDevTab[] = [DEV_TAB.console, DEV_TAB.network];
+/** The tabs in the design's order. */
+export const DEV_TABS: readonly TDevTab[] = [
+  DEV_TAB.elements,
+  DEV_TAB.console,
+  DEV_TAB.network,
+  DEV_TAB.server,
+];
 
-/** The chips of a tab: `all` and the groups its rows fall into. */
+/** The chips of a tab: `all` and the groups its rows fall into. The elements have none: they are a tree, not rows. */
 export const DEV_TYPES = {
+  elements: [],
   console: ['all', 'error', 'warn', 'info'],
   network: ['all', 'fetch', 'doc', 'js', 'css', 'img', 'font'],
+  server: ['all', 'error'],
 } as const satisfies Record<TDevTab, readonly string[]>;
 
 export const DEFAULT_SETTINGS: IDevtoolsSettings = {
@@ -164,9 +177,9 @@ export const sizeText = (bytes: number | null) => {
   return t('next.site.dev.mb', { n: number(kb / 1024, 1) });
 };
 
-const timeText = (ms: number | null) => (ms === null ? '—' : t('next.site.dev.ms', { n: ms }));
+export const timeText = (ms: number | null) => (ms === null ? '—' : t('next.site.dev.ms', { n: ms }));
 
-const statusText = (e: INetworkEntry) => {
+export const statusText = (e: INetworkEntry) => {
   if (e.blocked) return t('next.site.dev.blocked');
   if (e.error !== null) return t('next.site.dev.failed');
   if (e.status === null) return '…';
@@ -177,7 +190,7 @@ const statusText = (e: INetworkEntry) => {
 const KINDS = new Set([...Object.keys(NETWORK_GROUP), 'media', 'manifest']);
 const kindText = (e: INetworkEntry) => t(`next.site.dev.kind.${KINDS.has(e.type) ? e.type : 'other'}`);
 
-const visible = (id: number, group: string, text: string, f: IDevFilter) =>
+export const visible = (id: number, group: string, text: string, f: IDevFilter) =>
   id > f.clearedAt &&
   (f.type === 'all' || f.type === group) &&
   (f.query === '' || text.toLowerCase().includes(f.query));
@@ -221,7 +234,8 @@ export const networkRows = (entries: readonly INetworkEntry[], f: IDevFilter): I
 export const errorCount = (log: IDevtoolsLog, tab: TDevTab, clearedAt: number) => {
   if (tab === DEV_TAB.console)
     return log.console.filter((e) => e.id > clearedAt && e.level === 'error').length;
-  return log.network.filter((e) => e.id > clearedAt && isFailed(e)).length;
+  if (tab === DEV_TAB.network) return log.network.filter((e) => e.id > clearedAt && isFailed(e)).length;
+  return 0;
 };
 
 /** «8 requests · 412 KB transferred · 312 ms»: the network tab's foot. */

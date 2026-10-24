@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOME, ROUTE, parseRoute, routePath } from '@/next/routes/routes';
+import { HOME, ROUTE, SETTINGS_SECTIONS, parseRoute, routePath } from '@/next/routes/routes';
 
 describe('routes', () => {
   it('reads a chat address and writes it back the same', () => {
@@ -30,10 +30,25 @@ describe('routes', () => {
     expect(parseRoute('/apps/extra')).toEqual(HOME);
   });
 
+  it('reads Settings with or without a section and writes it back the same', () => {
+    expect(parseRoute('/settings')).toEqual({ kind: ROUTE.settings, section: null });
+    expect(parseRoute('/settings/')).toEqual({ kind: ROUTE.settings, section: null });
+    expect(parseRoute('/settings/machines')).toEqual({ kind: ROUTE.settings, section: 'machines' });
+    expect(parseRoute('/settings/claude/?x=1')).toEqual({ kind: ROUTE.settings, section: 'claude' });
+    expect(routePath({ kind: ROUTE.settings, section: null })).toBe('/settings');
+    expect(routePath({ kind: ROUTE.settings, section: 'skills' })).toBe('/settings/skills');
+    for (const section of SETTINGS_SECTIONS) {
+      const route = { kind: ROUTE.settings, section } as const;
+      expect(parseRoute(routePath(route))).toEqual(route);
+    }
+    // A section the screen does not have, and a path below one, are the greeting.
+    expect(parseRoute('/settings/nope')).toEqual(HOME);
+    expect(parseRoute('/settings/claude/extra')).toEqual(HOME);
+  });
+
   it('anything else is the greeting', () => {
     expect(parseRoute('/')).toEqual(HOME);
     expect(parseRoute('/c/')).toEqual(HOME);
-    expect(parseRoute('/settings')).toEqual(HOME);
     expect(parseRoute('/c/%E0%A4%A')).toEqual(HOME);
     expect(routePath(HOME)).toBe('/');
   });

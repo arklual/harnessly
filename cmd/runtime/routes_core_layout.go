@@ -47,6 +47,7 @@ func panelTargets() panel.Targets {
 		ReaderPath:   env("RUNTIME_DOCS_READER_PATH", appBase()+"/docs/"),
 		GitLabHosts:  splitList(os.Getenv("RUNTIME_GITLAB_HOSTS")),
 		TaskExamples: os.Getenv("RUNTIME_TASK_EXAMPLES"),
+		TrackerHosts: splitList(os.Getenv("RUNTIME_TRACKER_HOSTS")),
 	}
 	// The servers of an open install: documents and boards each on their own address.
 	integ := integrations.FromEnv(os.Getenv)

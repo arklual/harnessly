@@ -81,6 +81,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.terminalSocket(w, r)
 	case p == "apps":
 		s.apps(w, r)
+	case strings.HasPrefix(p, "agent-settings/"):
+		s.agentSettings(w, r, strings.TrimPrefix(p, "agent-settings/"))
 	case strings.HasPrefix(p, "machine/"):
 		s.machineTool(w, r, strings.TrimPrefix(p, "machine/"))
 	case strings.HasPrefix(p, "conversations/"):
@@ -222,6 +224,9 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, parts []string) {
 		return
 	case len(parts) == 2 && parts[1] == "legacy":
 		s.legacy(ctx, w, r, id)
+		return
+	case len(parts) == 2 && parts[1] == "open":
+		s.open(ctx, w, r, id)
 		return
 	case len(parts) == 2 && parts[1] == "turns":
 		q := r.URL.Query()

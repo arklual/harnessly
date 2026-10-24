@@ -833,6 +833,27 @@ test('7e. what the agent asks its pane to show (`ticksly open`) opens there: a d
   await expect(pane).toHaveCount(0);
 });
 
+test('7f. a chip opens what it names in its own view: a task in the task tab, a site in the browser', async () => {
+  const input = page.locator('.hx-stage .hx-composer__input');
+  await input.fill('your references');
+  await input.press('Enter');
+  const answer = feed().locator('.hx-ref').filter({ hasText: 'TCK-12' }).last();
+  await expect(answer).toBeVisible({ timeout: 60_000 });
+
+  await answer.click();
+  const pane = page.locator('.hx-pane');
+  await expect(pane.locator('.tw-rpane-panel-task')).toBeVisible({ timeout: 15_000 });
+  await expect(pane.locator('.hx-tab[aria-selected="true"]')).toContainText('TCK-12');
+  await expect(pane.locator('.hx-tbrowser')).toHaveCount(0);
+
+  await feed().locator('.hx-ref').filter({ hasText: 'example.com' }).last().click();
+  await expect(pane.locator('.hx-tab[aria-selected="true"]')).toContainText('example.com');
+
+  await page.locator('.hx-header').click();
+  await page.keyboard.press('Escape');
+  await expect(pane).toHaveCount(0);
+});
+
 test('8. the new project dialog lists folders of the machine', async () => {
   await page.locator('.hx-nav__add').click();
   const dialog = page.getByRole('dialog');
@@ -1033,7 +1054,7 @@ test('10. a new design opens with its chat; an edit picked on its page goes to t
 
   // «More» offers picking too, with its key.
   await page.locator('.hx-browser__bar [aria-label="More"]').click();
-  await expect(page.locator('.hx-more__item').filter({ hasText: 'Inspect element' })).toContainText('V');
+  await expect(page.locator('.hx-more__item').filter({ hasText: 'Inspect element' })).toContainText('⇧⌘C');
   await page.keyboard.press('Escape');
   await expect(page.locator('.hx-more')).toHaveCount(0);
 
@@ -1068,7 +1089,7 @@ test('10. a new design opens with its chat; an edit picked on its page goes to t
   await expect(sent).toContainText('#1 h1 · «Coffee for everyone»', { timeout: 30_000 });
 });
 
-test('10b. the page is shown with its live settings and its DevTools: the console and the network of the page', async () => {
+test('10b. the page is shown with its live settings and its DevTools: the elements, the console, the network and the server of the page', async () => {
   const section = page.locator('.hx-site');
   const frame = page.frameLocator('.hx-site__iframe');
   const overrides = () =>
@@ -1115,13 +1136,16 @@ test('10b. the page is shown with its live settings and its DevTools: the consol
   const dev = page.locator('.hx-devtools');
   await expect(dev).toHaveAttribute('data-open', 'true');
   await expect(section).toHaveAttribute('data-dev', 'true');
+  await expect(dev.locator('.hx-devtools__tab')).toContainText(['Elements', 'Console', 'Network', 'Server']);
   await frame.locator('h1').evaluate(() => {
     console.error('boom from the page');
     void fetch('/missing-for-devtools').catch(() => undefined);
   });
   const row = dev.locator('.hx-devrow[data-lv="error"]');
   await expect(row).toContainText('boom from the page', { timeout: 30_000 });
-  await expect(dev.locator('.hx-devtools__tab').first().locator('.hx-devtools__badge')).toHaveText('1');
+  await expect(
+    dev.locator('.hx-devtools__tab', { hasText: 'Console' }).locator('.hx-devtools__badge'),
+  ).toHaveText('1');
   await dev.locator('.hx-devtools__tab', { hasText: 'Network' }).click();
   const missing = dev.locator('.hx-devrow', { hasText: 'missing-for-devtools' });
   await expect(missing).toContainText('404', { timeout: 30_000 });
@@ -1137,10 +1161,123 @@ test('10b. the page is shown with its live settings and its DevTools: the consol
   await dev.locator('.hx-devchip').first().click();
   await page.locator('.hx-site-menu--up .hx-option', { hasText: 'No throttling' }).click();
   await expect(dev.locator('.hx-devchip').first()).toContainText('No throttling');
+  // The elements: the page's tree from the board's own script, opened by node; a row is lit on the page while the pointer
+  // is on it, and a taken node shows its box, place and styles.
+  // E2E_SHOTS names a folder for pictures of the two tabs, to set beside the design's; the page is shown without the chat.
+  const shots = process.env.E2E_SHOTS;
+  const shoot = async (name: string) => {
+    if (!shots) return;
+    await page.locator('.hx-site-modes__item[aria-label="Island"]').click();
+    await expect(section).toHaveAttribute('data-mode', 'island');
+    // The site slides and the page is laid out anew; the picture is taken when both are still.
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: join(shots, `${name}.png`) });
+    await page.locator('.hx-site-modes__item[aria-label="Chat"]').click();
+    await expect(section).toHaveAttribute('data-mode', 'chat');
+  };
+  await dev.locator('.hx-devtools__tab', { hasText: 'Elements' }).click();
+  const els = dev.locator('.hx-els');
+  const tag = (name: string) =>
+    els.locator('.hx-els__item', { has: page.locator('.hx-els__tag', { hasText: `<${name}` }) });
+  await expect(els.locator('.hx-els__row').first()).toContainText('<html', { timeout: 30_000 });
+  // The document and its body are open; the head is not.
+  await expect(tag('body')).toBeVisible();
+  await expect(tag('h1')).toContainText('#hero');
+  await expect(tag('h1')).toContainText('Coffee for everyone');
+  await expect(tag('title')).toHaveCount(0);
+  await tag('head').locator('.hx-els__twist').click();
+  await expect(tag('title')).toBeVisible();
+  await tag('head').locator('.hx-els__twist').click();
+  await expect(tag('title')).toHaveCount(0);
+  // The page's own markup is the page's: the library's panel and the light are not in the tree.
+  await expect(els.locator('.hx-els__row', { hasText: 'data-tk' })).toHaveCount(0);
+  const mark = frame.locator('[data-tk-library-mark]');
+  await expect(mark).toBeHidden();
+  await tag('h1').hover();
+  const heroBox = await frame.locator('#hero').boundingBox();
+  await expect(mark).toBeVisible();
+  await expect.poll(async () => (await mark.boundingBox())?.width).toBeCloseTo(heroBox?.width ?? -1, 0);
+  await tag('h1').locator('.hx-els__row').click();
+  const side = els.locator('.hx-els__side');
+  await expect(side.locator('.hx-els__sel')).toHaveText('h1#hero');
+  await expect(side.locator('.hx-els__label')).toHaveText('Coffee for everyone');
+  await expect(side.locator('.hx-els__dim')).toHaveText(
+    new RegExp(`^${Math.round(heroBox?.width ?? 0)} × ${Math.round(heroBox?.height ?? 0)}$`),
+  );
+  await expect(side.locator('.hx-els__kv dt')).toContainText([
+    'Position',
+    'Viewport',
+    'File',
+    'display',
+    'font-size',
+  ]);
+  await expect(side.locator('.hx-els__kv dd', { hasText: 'main.dc.html' })).toBeVisible();
+  await shoot('elements');
+  await els.locator('.hx-els__tree').hover({ position: { x: 4, y: 4 } });
+  // «Inspect» picks a node by a click on the page, which acts on nothing else; it and «Pick» do not go together.
+  const inspect = dev.locator('.hx-devtools__head [aria-label="Inspect element"]');
+  await inspect.click();
+  await expect(inspect).toHaveAttribute('aria-pressed', 'true');
+  await frame.locator('p').hover();
+  await expect.poll(async () => (await mark.boundingBox())?.height).toBeGreaterThan(0);
+  await frame.locator('p').click();
+  await expect(inspect).toHaveAttribute('aria-pressed', 'false');
+  await expect(side.locator('.hx-els__sel')).toHaveText('p');
+  await expect(side.locator('.hx-els__label')).toHaveText('Menu');
+  await expect(tag('p').locator('.hx-els__row')).toHaveAttribute('aria-selected', 'true');
+  await inspect.click();
+  await page.locator('.hx-browser__tool').click();
+  await expect(inspect).toHaveAttribute('aria-pressed', 'false');
+  await expect(section).toHaveAttribute('data-pick', 'true');
+  await page.locator('.hx-browser__tool').click();
+  await expect(section).toHaveAttribute('data-pick', 'false');
+  await inspect.click();
+  await page.keyboard.press('Escape');
+  await expect(inspect).toHaveAttribute('aria-pressed', 'false');
+  // The node goes to the field.
+  await side.locator('.hx-els__send').click();
+  await expect(page.locator('.hx-island__input')).toHaveValue(/^Elements: p «Menu» · \d+ × \d+$/);
+  // Another tab takes the light off the page.
+  await dev.locator('.hx-devtools__tab', { hasText: 'Console' }).click();
+  await expect(mark).toBeHidden();
+
+  // The server: the runtime serves the board itself, so its record is the board's requests to it, what the page logged
+  // to the library and the last check; a kind of record it does not keep is said not to exist.
+  await frame.locator('h1').evaluate(() => {
+    setTimeout(() => {
+      throw new Error('boom for the server tab');
+    });
+  });
+  await dev.locator('.hx-devtools__tab', { hasText: 'Server' }).click();
+  const server = dev.locator('.hx-devrow[data-tab="server"]');
+  await expect(server.filter({ hasText: /GET \/a\/[^ ]+\/p\/main\.dc\.html → 200/ }).first()).toBeVisible({
+    timeout: 30_000,
+  });
+  const boom = server.filter({ hasText: 'boom for the server tab' });
+  await expect(boom).toHaveAttribute('data-lv', 'error', { timeout: 30_000 });
+  // The tab's badge counts the error rows (the failed request for the missing file is one of them), and «Errors» keeps them.
+  const serverBadge = dev.locator('.hx-devtools__tab', { hasText: 'Server' }).locator('.hx-devtools__badge');
+  await expect(serverBadge).toHaveText(/^[1-9]\d*$/);
+  await expect(dev.locator('.hx-devtools__foot')).toContainText('no build or import log');
+  const errors = Number(await serverBadge.textContent());
+  await dev.locator('.hx-devtype', { hasText: 'Errors' }).click();
+  await expect(server).toHaveCount(errors);
+  await expect(server.filter({ hasText: 'missing-for-devtools → 404' })).toHaveCount(1);
+  if (shots) await frame.getByRole('button', { name: 'Hide' }).click();
+  await shoot('server');
+  await boom.hover();
+  await boom.locator('.hx-devrow__send').click();
+  await expect(page.locator('.hx-island__input')).toHaveValue(/Server: Error: boom for the server tab/);
+  await dev.locator('.hx-devtype', { hasText: 'All' }).click();
+  await dev.locator('.hx-devtools__head [aria-label="Clear"]').click();
+  await expect(boom).toHaveCount(0);
+  await expect(serverBadge).toHaveCount(0);
+  await dev.locator('.hx-devtools__tab', { hasText: 'Network' }).click();
+
   // A line goes to the field.
   await missing.hover();
   await missing.locator('.hx-devrow__send').click();
-  await expect(page.locator('.hx-island__input')).toHaveValue(/^Network: GET .*missing-for-devtools → 404/);
+  await expect(page.locator('.hx-island__input')).toHaveValue(/Network: GET .*missing-for-devtools → 404/);
   // «Clear» hides what was there; ⌥⌘I shuts the panel.
   // The page may ask for more meanwhile, so what is checked is that the cleared line is gone.
   await dev.locator('.hx-devtools__head [aria-label="Clear"]').click();
@@ -1229,4 +1366,152 @@ test('11. «Apps» is the first of «More»: the tracker’s epics and stale tas
     timeout: 60_000,
   });
   await expect(feed().getByText('which first?').first()).toBeVisible();
+});
+
+test('12. Settings opens from the profile menu, the Apps screen and the machine card; its sections write to the person and to the agents’ files on the machine', async () => {
+  const set = page.locator('.hx-set');
+  const nav = set.locator('.hx-set__nav-item');
+  const row = (label: string) =>
+    set.locator('.hx-set__row').filter({ has: page.getByText(label, { exact: true }) });
+  const claudeFile = join(rt.home, '.claude', 'settings.json');
+  const written = () => JSON.parse(readFileSync(claudeFile, 'utf8')) as Record<string, unknown>;
+
+  // A skill the agent finds on the machine, to be switched off from the page.
+  mkdirSync(join(rt.home, '.claude', 'skills', 'e2e-skill'), { recursive: true });
+  writeFileSync(
+    join(rt.home, '.claude', 'skills', 'e2e-skill', 'SKILL.md'),
+    '---\nname: e2e-skill\ndescription: Says hello in the test\n---\nHello.\n',
+  );
+
+  // 1. From the profile menu at the bottom of the sidebar.
+  await page.goto(`${rt.url}/`);
+  // The page lives under the installation's base (the runtime does not serve a deep link outside it).
+  const base = new URL(page.url()).pathname.replace(/\/$/, '');
+  const at = (path: string) => `${rt.url}${base}${path}`;
+  await page.locator('.hx-user__open').click();
+  await page.getByRole('menuitem', { name: 'Settings' }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(set).toBeVisible();
+  await expect(page.locator('.hx-header')).toHaveCount(0);
+  await expect(nav).toHaveText([
+    'General',
+    'Models and keys',
+    'Claude Code',
+    'Codex',
+    'Skills and MCP',
+    'Machines',
+    'Apps',
+  ]);
+  await expect(set.getByRole('heading', { name: 'General' })).toBeVisible();
+
+  // General: the person's own settings go to the runtime and stay across a reload.
+  const enter = row('Enter sends').getByRole('switch');
+  await expect(enter).toHaveAttribute('aria-checked', 'true');
+  await enter.click();
+  await expect(enter).toHaveAttribute('aria-checked', 'false');
+  await set.getByRole('radio', { name: 'Larger' }).click();
+  await expect(page.locator('.hx-root')).toHaveAttribute('data-text', 'l');
+  await page.reload();
+  await expect(row('Enter sends').getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('.hx-root')).toHaveAttribute('data-text', 'l');
+  // Language and the editor are not the person's to change here: they say so instead of pretending.
+  await expect(row('Language').getByRole('button').first()).toBeDisabled();
+  await expect(row('Open files in')).toContainText('Not available yet');
+
+  // With «Enter sends» off, Enter in the field makes a new line instead of sending.
+  await page.goto(`${rt.url}/`);
+  const field = page.locator('.hx-composer__input');
+  await field.fill('first line');
+  await field.press('Enter');
+  await expect(page).not.toHaveURL(/\/c\//);
+  await expect(field).toHaveValue(/first line\n/);
+  await field.fill('');
+
+  // Back on: the settings are the person's, not the page's.
+  await page.goto(at('/settings'));
+  await row('Enter sends').getByRole('switch').click();
+  await expect(row('Enter sends').getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+  await set.getByRole('radio', { name: 'Normal' }).click();
+  await expect(page.locator('.hx-root')).toHaveAttribute('data-text', 'm');
+
+  // 2. Claude Code: the file on the machine changes with the page, and nothing else in it.
+  await nav.filter({ hasText: 'Claude Code' }).click();
+  await expect(page).toHaveURL(/\/settings\/claude$/);
+  await expect(set.getByRole('heading', { name: 'Claude Code' })).toBeVisible();
+  await expect(set.locator('.hx-set__lead')).toContainText('.claude/settings.json');
+  const thinking = row('Always think before answering').getByRole('switch');
+  await expect(thinking).toHaveAttribute('aria-checked', 'false');
+  await thinking.click();
+  await expect(thinking).toHaveAttribute('aria-checked', 'true');
+  expect(written().alwaysThinkingEnabled).toBe(true);
+  await row('Thinking depth').getByRole('radio', { name: 'High', exact: true }).click();
+  await expect(row('Thinking depth').getByRole('radio', { name: 'High', exact: true })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  expect(written().effortLevel).toBe('high');
+  await row('Default mode').getByRole('button').click();
+  await set.getByRole('option', { name: /Plan first/ }).click();
+  await expect(row('Default mode').getByRole('button')).toContainText('Plan first');
+  expect(written().permissions).toMatchObject({ defaultMode: 'plan' });
+  // Switched off again, the key goes with the switch.
+  await thinking.click();
+  await expect(thinking).toHaveAttribute('aria-checked', 'false');
+  expect(written().alwaysThinkingEnabled).toBeFalsy();
+
+  // Codex has its own page and its own file.
+  await nav.filter({ hasText: 'Codex' }).click();
+  await expect(page).toHaveURL(/\/settings\/codex$/);
+  await expect(set.locator('.hx-set__lead')).toContainText('.codex/config.toml');
+  await row('Fast mode').getByRole('switch').click();
+  await expect(row('Fast mode').getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+  expect(readFileSync(join(rt.home, '.codex', 'config.toml'), 'utf8')).toMatch(/^service_tier\s*=\s*"fast"/m);
+
+  // 3. Skills: what the machine has; off is a ban the agent obeys.
+  await nav.filter({ hasText: 'Skills and MCP' }).click();
+  await expect(page).toHaveURL(/\/settings\/skills$/);
+  const skill = set.locator('.hx-ext').filter({ hasText: 'e2e-skill' });
+  await expect(skill).toContainText('Says hello in the test');
+  await expect(skill.getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+  await skill.getByRole('switch').click();
+  await expect(skill.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+  expect(JSON.stringify(written().permissions)).toContain('Skill(e2e-skill)');
+  await set.getByRole('radio', { name: 'Off', exact: true }).click();
+  await expect(skill).toBeVisible();
+  await set.getByRole('radio', { name: 'On', exact: true }).click();
+  await expect(skill).toHaveCount(0);
+  await set.getByRole('radio', { name: 'All', exact: true }).click();
+  await skill.getByRole('switch').click();
+  await expect(skill.getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+  expect(JSON.stringify(written().permissions ?? {})).not.toContain('Skill(e2e-skill)');
+
+  // Models and keys: the agents' sign-in is theirs, so the page says how, and never asks for a key.
+  await nav.filter({ hasText: 'Models and keys' }).click();
+  await expect(set.locator('.hx-acct')).toHaveCount(2);
+  await expect(set.getByText('claude auth login')).toBeVisible();
+
+  // 4. Machines: the list is the cluster’s, and this machine is the main one.
+  await nav.filter({ hasText: 'Machines' }).click();
+  await expect(page).toHaveURL(/\/settings\/machines$/);
+  await expect(set.getByText('Main', { exact: true })).toBeVisible();
+
+  // An unknown section is not a page: it is the home screen.
+  await page.goto(at('/settings/nowhere'));
+  await expect(page.locator('.hx-hello')).toBeVisible();
+
+  // 5. From the Apps screen: the button next to its title.
+  await page.goto(at('/apps'));
+  await page.getByRole('button', { name: 'Connected apps' }).click();
+  await expect(page).toHaveURL(/\/settings\/apps$/);
+  await expect(set.getByRole('heading', { name: 'Apps' })).toBeVisible();
+  await expect(set.locator('.hx-app-card')).toHaveCount(2);
+  await expect(set.locator('.hx-app-card').first()).toContainText('Connected');
+  await set.locator('.hx-app-card').first().getByRole('button', { name: 'Open' }).click();
+  await expect(page).toHaveURL(/\/apps$/);
+
+  // 6. From the machine card: «Set up machines».
+  await page.locator('.hx-machine__chip').click();
+  await page.getByRole('button', { name: 'Set up machines' }).click();
+  await expect(page).toHaveURL(/\/settings\/machines$/);
+  await expect(nav.filter({ hasText: 'Machines' })).toHaveAttribute('aria-current', 'true');
 });

@@ -90,6 +90,8 @@ export interface IComposerProps {
   recognized?: number;
   /** The longest text the runtime takes (Limits.maxText). */
   maxText: number;
+  /** Enter sends (the default); off: Enter is a new line and Ctrl/Cmd+Enter sends (Settings). */
+  enterSends?: boolean;
   inputRef?: Ref<HTMLTextAreaElement>;
 }
 
@@ -240,7 +242,7 @@ const Composer = (props: IComposerProps) => {
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (history.onKeyDown(event)) return;
-    const action = keyAction(event.nativeEvent, touch);
+    const action = keyAction(event.nativeEvent, touch, props.enterSends ?? true);
     if (action === KEY_ACTION.send) {
       event.preventDefault();
       if (!recording) submit('queue');

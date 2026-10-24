@@ -143,10 +143,24 @@ const NavItem = ({ icon, label, current, dot, expanded, index, onClick, children
   </div>
 );
 
-const ProfileButton = ({ person, items }: { person: ISidebarPerson; items: readonly IMoreItem[] }) => {
+const ProfileButton = ({
+  person,
+  items,
+  current,
+}: {
+  person: ISidebarPerson;
+  items: readonly IMoreItem[];
+  /** Settings is on screen. */
+  current: boolean;
+}) => {
   const container = usePortalContainer();
   const button = (
-    <button type="button" className="hx-user__open" data-tip={person.name}>
+    <button
+      type="button"
+      className="hx-user__open"
+      data-tip={person.name}
+      aria-current={current ? 'page' : undefined}
+    >
       <span className="hx-avatar" aria-hidden="true">
         {person.name.slice(0, 1).toUpperCase()}
       </span>
@@ -542,7 +556,7 @@ const Sidebar = ({
       </div>
 
       <div className="hx-user hx-enter" data-enter="up" data-eb="820" data-health={machine?.health}>
-        <ProfileButton person={person} items={profile} />
+        <ProfileButton person={person} items={profile} current={view === SIDEBAR_VIEW.settings} />
         <MachineCard
           machine={machine}
           others={otherMachines}

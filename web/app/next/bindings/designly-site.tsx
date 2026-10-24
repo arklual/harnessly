@@ -214,7 +214,7 @@ const DesignlySite = ({ machine, id, maxed, onToggleMax, onOpenDrawer, onMissing
       onToggleMax={onToggleMax}
       maxed={maxed}
       stage={stage}
-      devtools={{ machine, slot: slotOrigin }}
+      devtools={{ machine, slot: slotOrigin, artifact: id }}
     />
   );
 };
