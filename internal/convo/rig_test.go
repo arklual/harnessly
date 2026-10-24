@@ -227,6 +227,23 @@ func (r *rig) turnEnd() string {
 	return r.line(`"type":"system","subtype":"stop_hook_summary"`)
 }
 
+// compactBoundary and compactSummary are the lines Claude writes when an auto-compaction is done, shaped as in its
+// transcripts (2.1.282–2.1.310): the boundary has no parentUuid, the summary is a user line the person never wrote.
+func (r *rig) compactBoundary(durationMs int) string {
+	return r.line(`"parentUuid":null,"logicalParentUuid":"00000000-0000-4000-8000-000000000001","isSidechain":false,"type":"system","subtype":"compact_boundary","content":"Conversation compacted","level":"info","compactMetadata":{"trigger":"auto","preTokens":604330,"postTokens":38516,"durationMs":%d}`, durationMs)
+}
+
+const compactSummaryText = "This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation."
+
+func (r *rig) compactSummary() string {
+	return r.line(`"type":"user","isSidechain":false,"isVisibleInTranscriptOnly":true,"isCompactSummary":true,"turnOrigin":"human","message":{"role":"user","content":%q}`, compactSummaryText)
+}
+
+// compactingScreen is Claude 2.1.310 compacting in a 40-column pane: the footer has no "esc to interrupt".
+func (r *rig) compactingScreen() {
+	r.pane.screen = tui(r.t, "claude-2.1.310-compacting-narrow.ansi.txt")
+}
+
 func (r *rig) interruptLine() string {
 	return r.line(`"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]}`)
 }

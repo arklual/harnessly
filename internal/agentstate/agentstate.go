@@ -126,10 +126,11 @@ func kinds(ks ...wire.AgentStateKind) []wire.AgentStateKind { return ks }
 func pastDeadline(st wire.AgentState, in Input) bool {
 	return st.Wait != nil && in.At >= st.Wait.DeadlineAt
 }
-func turnEnded(_ wire.AgentState, in Input) bool { return in.TurnEnded }
-func turnOpen(_ wire.AgentState, in Input) bool  { return !in.TurnEnded }
-func pauses(_ wire.AgentState, in Input) bool    { return in.PauseQueue }
-func newTurn(st wire.AgentState, in Input) bool  { return st.TurnID == nil || *st.TurnID != in.TurnID }
+func turnEnded(_ wire.AgentState, in Input) bool  { return in.TurnEnded }
+func turnOpen(_ wire.AgentState, in Input) bool   { return !in.TurnEnded }
+func pauses(_ wire.AgentState, in Input) bool     { return in.PauseQueue }
+func newTurn(st wire.AgentState, in Input) bool   { return st.TurnID == nil || *st.TurnID != in.TurnID }
+func compacting(st wire.AgentState, _ Input) bool { return st.Compacting }
 
 // Rules is the table of §4.2 of the spec. Where it was silent the rows say so in their comment.
 var Rules = []Rule{
@@ -145,8 +146,11 @@ var Rules = []Rule{
 	{In: SessionStart, From: kinds(wire.StateStarting, wire.StateUnknown, wire.StateStopped, wire.StateLaunchFailed),
 		To: wire.StateIdle, Effects: []EffectKind{WakeQueue}},
 	// /clear starts a new session of a waiting agent: still waiting, nothing to wake. Claude also sends it after a
-	// compaction mid-turn (source "compact"): a working agent stays working.
+	// compaction mid-turn (source "compact"): a working agent stays working, and one still marked compacting is done
+	// with it (its PostCompact hook lost or never sent).
 	{In: SessionStart, From: kinds(wire.StateIdle, wire.StateReady), To: wire.StateIdle},
+	{In: SessionStart, From: kinds(wire.StateWorking), Guard: compacting, To: wire.StateWorking,
+		Effects: []EffectKind{CompactionFinished}},
 
 	// A steered message is submitted into the running turn: the agent stays working, the message is accepted.
 	{In: PromptSubmit, From: kinds(wire.StateWorking), Effects: []EffectKind{PromptSubmitted}},
@@ -172,6 +176,7 @@ var Rules = []Rule{
 	{In: PreCompact, From: kinds(wire.StateWorking), To: wire.StateWorking, Effects: []EffectKind{CompactionStarted}},
 	// A /compact typed into a waiting agent compacts without a prompt-submit: the agent works meanwhile.
 	{In: PreCompact, From: runningIdle, To: wire.StateWorking, Effects: []EffectKind{CompactionStarted}},
+	// PostCompact is also what the actor feeds when the transcript shows the compaction's line (convo.feedUpdateOf).
 	{In: PostCompact, From: kinds(wire.StateWorking), To: wire.StateWorking, Effects: []EffectKind{CompactionFinished}},
 
 	{In: Stop, From: kinds(wire.StateWorking), To: wire.StateReady,
@@ -251,7 +256,7 @@ func enter(st wire.AgentState, k wire.AgentStateKind, in Input) wire.AgentState 
 			next.TurnID = &id
 		case PreCompact:
 			next.Compacting = true
-		case PostCompact:
+		case PostCompact, SessionStart:
 			next.Compacting = false
 		}
 	case wire.StateWaitingQuestion:

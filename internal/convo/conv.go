@@ -24,6 +24,11 @@ const (
 	// QuietAfter is how long a working or unknown agent must look quiet — not busy, its prompt box up, no menu, the
 	// transcript not growing — before the actor takes it as done.
 	QuietAfter = 15 * time.Second
+	// CompactHold is how long a compaction (PreCompact, and neither PostCompact nor the transcript's compaction line
+	// yet) keeps a working agent from counting as quiet. Claude writes nothing to the transcript while it compacts
+	// (45–95 s seen), and its screen may not read busy. Past the hold silence counts again: a lost PostCompact must not
+	// keep a turn open forever.
+	CompactHold = 10 * time.Minute
 	// StateCoalesce: conversation_state and conversation_upsert of one conversation go at most this often.
 	StateCoalesce = 100 * time.Millisecond
 	// SaveEvery: a conversation is written at most five times a second.
@@ -73,6 +78,8 @@ type conv struct {
 	quietSize  int64
 	// quietTurn: the turn ended on silence, not by the transcript; the agent seen at work again opens it again.
 	quietTurn string
+	// compactAt: when the agent's state took compacting (see CompactHold).
+	compactAt time.Time
 	// interrupting: we pressed Escape for a Stop that pauses the queue; the interrupt it brings pauses it.
 	interrupting bool
 	interruptAt  time.Time
@@ -240,8 +247,11 @@ func (c *conv) input(in agentstate.Input, now time.Time) {
 		c.rec.Rev++
 		c.stateGen++
 		c.stateDirty, c.dirty = true, true
-		if st.K != wire.StateWorking || before.K != wire.StateWorking {
+		if st.K != wire.StateWorking || before.K != wire.StateWorking || st.Compacting != before.Compacting {
 			c.quietSince = time.Time{}
+		}
+		if st.Compacting && !before.Compacting {
+			c.compactAt = now
 		}
 	}
 	c.effects(effects, before, now)
@@ -498,6 +508,16 @@ func (c *conv) feedUpdateOf(u feed.Update, live, past bool, now time.Time) {
 			c.signal(feed.Signal{K: feed.SignalGateResolved, GateID: id}, now)
 		}
 	}
+	if live && c.rec.State.Compacting {
+		for _, st := range u.Steps {
+			if st.Entry.T == wire.EntryCompaction {
+				// The compaction's line (compact_boundary) is written when it is done: the end, should its PostCompact
+				// hook be lost or not configured.
+				c.input(agentstate.Input{K: agentstate.PostCompact}, now)
+				break
+			}
+		}
+	}
 	if m := c.fd.Model(); m != "" && c.rec.Model == nil && modelIDRe.MatchString(m) {
 		// A chat no one picked a model for (a Legacy tab, a resumed session) shows the one its agent answers with.
 		c.rec.Model = &wire.Model{ID: m}
@@ -693,7 +713,10 @@ func (c *conv) seeing(s seen, now time.Time) {
 		c.resumeQuiet(now)
 		c.input(agentstate.Input{K: agentstate.ScreenBusy}, now)
 	} else if look.PromptReady() && look.Menu == typist.NoMenu && (k == wire.StateWorking || k == wire.StateUnknown) {
-		if c.quietSince.IsZero() || c.fd.Size() != c.quietSize {
+		if c.compacting(now) {
+			// A compaction writes nothing for a minute and more, its spinner maybe unread: no silence.
+			c.quietSince = time.Time{}
+		} else if c.quietSince.IsZero() || c.fd.Size() != c.quietSize {
 			c.quietSince, c.quietSize = now, c.fd.Size()
 		} else if now.Sub(c.quietSince) >= QuietAfter && !c.typing {
 			c.quietSince = time.Time{}
@@ -707,6 +730,11 @@ func (c *conv) seeing(s seen, now time.Time) {
 		c.quietSince = time.Time{}
 	}
 	c.updateNow(now)
+}
+
+// compacting: the agent compacts its context, as its hooks said, within CompactHold.
+func (c *conv) compacting(now time.Time) bool {
+	return c.rec.State.K == wire.StateWorking && c.rec.State.Compacting && now.Sub(c.compactAt) < CompactHold
 }
 
 // permissionOnScreen: Claude's permission prompt is up. Its gate is the pending tool call's; the hook said so first,

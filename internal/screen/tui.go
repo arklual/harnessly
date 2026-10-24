@@ -16,8 +16,11 @@ const (
 
 var (
 	escToInterruptRE = re(`(?i)esc to interrupt`)
-	// Claude: "✽ Contemplating… (2s · ↓ 20 tokens)" while working, "✻ Baked for 5s" (no ellipsis) when done.
-	claudeSpinnerRE = re(`^[·✢✳✶✻✽*]` + sp + `+` + nsp + `+…`)
+	// Claude: "✽ Contemplating… (2s · ↓ 20 tokens)" while working, "✻ Baked for 5s" (no ellipsis) when done. The verb
+	// may be a few words — "✻ Compacting conversation… (2s)", "· Running PreCompact hooks…" — and a narrow pane or a
+	// draft in the box drops "esc to interrupt" from the footer, so the spinner alone must say busy. At most four
+	// words and the ellipsis at a word's end: a line of output that starts with "* " and trails off is longer.
+	claudeSpinnerRE = re(`^[·✢✳✶✻✽*]` + sp + `+` + nsp + `+(?: ` + nsp + `+){0,3}…(?:` + sp + `|$)`)
 )
 
 func busyLine(line string) bool {
