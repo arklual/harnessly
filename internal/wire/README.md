@@ -295,3 +295,30 @@ Where the spec was silent or two readings were possible, the simpler one:
       refused to other origins (item 41): it ends a process. A machine without the tool answers 404 to both.
     The fake serves eight cores on slow waves, an hour of history, a disk of 128 GB and five processes (two guarded); a stop
     ends a process until `POST /api/v2/fake/reset`.
+47. **Apps.** The feature `apps` is announced by a runtime that serves the Apps screen of «More» (the live runtime and the
+    fake). `GET /api/v2/apps` answers `{at, staleDays, apps}`; the page asks when the screen opens and again every minute
+    while it is on screen. It reads and changes nothing, so it is not refused to other origins. `apps` has the tracker and
+    GitLab, in the order of the tabs; each is `{id, state, reason, host, sections}`:
+    - `state` is `ready` (the sections are the app's answer, any of them may be empty), `off` (the machine is not set up
+      for it: `reason` `not-configured` when no address is named, `no-token` when the person's token is not on the machine)
+      or `failed` (it is set up and did not answer: `reason` `denied` when the service refused the token, `unreachable`
+      otherwise). `reason` is null exactly when `state` is `ready`, and an app that is not ready has no sections. `host` is the
+      service read (null while none is named); the page words the explanation of `off` and `failed` with it.
+    - The tracker's `sections` are `epics` (unresolved epics assigned to the person, most recently moved first, at most 8)
+      and `stale` (unresolved tasks, not epics or ideas, `In Progress` or `Testing`, that last moved between 60 days and
+      `staleDays` days ago, most recent first, at most 6; any assignee). GitLab's are `review` (open merge requests that
+      name the person as reviewer, the person's own left out) and `stale` (open merge requests, not drafts, that last moved
+      between 60 days and `staleDays` days ago, any author, none of which is already under `review`; at most 6 each).
+      The tokens are the ones the task card and the merge request pane read (`YOUTRACK_TOKEN`, `GITLAB_SELF_TOKEN`), and
+      the first of `RUNTIME_GITLAB_HOSTS` is the GitLab read; an answer that is ready is kept for 30 s, one that is not is
+      asked again at once.
+    - A row is `{key, id, title, url, state, flag, tone, project, person, target, updatedAt, progress}`. `key` is unique on
+      the screen (the tracker's key; a merge request's link, as `!12` repeats across repositories), `id` is what the person
+      reads (`TCK-2628`, `!502`), `url` opens it in the service. A task has the tracker's own `state` name and an epic its
+      `progress` `{done, total}` over its subtasks; a merge request has a `flag` (`review`, `conflict`, `ci-failed`,
+      `no-reviewer`, `open`), its `project` (the repository's name), `target` (the branch it goes to). `person` is the
+      assignee or the author as the service names them. `tone` is how the status is coloured: `accent` for what goes on
+      (a merge request to review, an epic in progress), `warn` for what is stuck (a stale task, a merge request with a
+      conflict or a red pipeline), null otherwise. Titles are one line, without control characters, cut at 300.
+    The fake gives both apps their rows and, on `POST /api/v2/fake/apps` `{app, state}`, turns one of them `off` (without a
+    token), `failed` (unreachable) or `ready` again; `POST /api/v2/fake/reset` makes both ready.

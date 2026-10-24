@@ -69,6 +69,7 @@ type Service struct {
 	meta     *linkMetaState
 	tasks    *taskState
 	icons    *iconState
+	apps     *appsState
 	organize sync.Mutex
 }
 
@@ -93,6 +94,7 @@ func New(cfg Config) *Service {
 		meta:     newLinkMetaState(),
 		tasks:    newTaskState(),
 		icons:    newIconState(),
+		apps:     newAppsState(),
 	}
 }
 

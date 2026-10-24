@@ -20,6 +20,7 @@ import (
 //	turn.fail    {conversationId}            the live turn fails on a rate limit
 //	ask          {conversationId, kind}      the agent asks: question, permission or plan
 //	agent        {provider, status}          an agent CLI becomes ready, missing or login-required
+//	apps         {app, state}                an app of the Apps screen is read (ready), has no token (off) or does not answer (failed)
 const ControlPrefix = "/api/v2/fake/"
 
 // Control serves ControlPrefix for a fake whose machine is m.
@@ -37,6 +38,8 @@ func (s *Service) Control(m *Machine) http.Handler {
 			Kind           wire.GateKind           `json:"kind"`
 			Provider       wire.Provider           `json:"provider"`
 			Status         wire.AgentInstallStatus `json:"status"`
+			App            wire.AppID              `json:"app"`
+			State          wire.AppState           `json:"state"`
 		}
 		if r.ContentLength != 0 {
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
@@ -44,7 +47,7 @@ func (s *Service) Control(m *Machine) http.Handler {
 				return
 			}
 		}
-		if err := s.control(m, action, body.Op, body.Ms, body.ConversationID, body.Kind, body.Provider, body.Status); err != "" {
+		if err := s.control(m, action, body.Op, body.Ms, body.ConversationID, body.Kind, body.Provider, body.Status, body.App, body.State); err != "" {
 			http.Error(w, err, http.StatusBadRequest)
 			return
 		}
@@ -53,7 +56,7 @@ func (s *Service) Control(m *Machine) http.Handler {
 	})
 }
 
-func (s *Service) control(m *Machine, action string, op wire.Op, ms int64, id string, kind wire.GateKind, p wire.Provider, st wire.AgentInstallStatus) string {
+func (s *Service) control(m *Machine, action string, op wire.Op, ms int64, id string, kind wire.GateKind, p wire.Provider, st wire.AgentInstallStatus, app wire.AppID, state wire.AppState) string {
 	switch action {
 	case "reset":
 		s.mu.Lock()
@@ -65,6 +68,7 @@ func (s *Service) control(m *Machine, action string, op wire.Op, ms int64, id st
 			return err.Error()
 		}
 		m.tool.reset()
+		m.apps.reset()
 		s.opt.Hub.Reset()
 	case "restart":
 		s.opt.Hub.Reset()
@@ -75,6 +79,11 @@ func (s *Service) control(m *Machine, action string, op wire.Op, ms int64, id st
 			return "provider or status unknown"
 		}
 		m.SetAgent(p, st)
+	case "apps":
+		if !slices.Contains(wire.AppIDs, app) || !slices.Contains(wire.AppStates, state) {
+			return "app or state unknown"
+		}
+		m.apps.set(app, state)
 	case "delay":
 		if !slices.Contains(wire.Ops, op) || ms < 0 {
 			return "op unknown"
