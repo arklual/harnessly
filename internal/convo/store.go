@@ -236,6 +236,28 @@ func (s *Store) loadFavorites() (wire.Favorites, error) {
 	return f.Clone(), err
 }
 
+// drafts.json: the composers' drafts with their revisions, empty ones too (a clear keeps its revision).
+func (s *Store) saveDrafts(b draftBook) error {
+	return writeJSON(filepath.Join(s.dir, "drafts.json"), b)
+}
+
+// loadDrafts reads the drafts back; a record that does not hold up is dropped, and the seqs, which were of the last
+// run's epoch, are forgotten.
+func (s *Store) loadDrafts() (draftBook, error) {
+	b := draftBook{}
+	err := readJSON(filepath.Join(s.dir, "drafts.json"), &b)
+	if errors.Is(err, fs.ErrNotExist) {
+		return draftBook{}, nil
+	}
+	out := make(draftBook, len(b))
+	for k, v := range b {
+		if v.Draft.Key == k && v.Draft.Validate() == nil {
+			out[k] = keptDraft{Draft: v.Draft}
+		}
+	}
+	return out, err
+}
+
 func readJSON(path string, v any) error {
 	raw, err := os.ReadFile(path)
 	if err != nil {

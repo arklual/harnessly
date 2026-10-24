@@ -18,6 +18,7 @@ import {
 } from '@/next/stores/conversation';
 import { conversationsStore, convsCachedStore, convsLoadedStore } from '@/next/stores/conversations';
 import { draftsStore } from '@/next/stores/drafts';
+import { draftBaseStore } from '@/next/stores/draft-sync';
 import { activeMachineStore, machineOrderStore, machinesStore } from '@/next/stores/machines';
 import { meStore } from '@/next/stores/me';
 import { convMessagesStore, messagesStore } from '@/next/stores/messages';
@@ -51,6 +52,7 @@ export function clearPersonData(): void {
       convMessagesStore,
       opsStore,
       draftsStore,
+      draftBaseStore,
     ] as KeyedStore<unknown, unknown>[]) {
       clear(s);
     }

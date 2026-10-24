@@ -39,7 +39,8 @@ import type { ConvId, MachineId, PromoteTo } from '@/next/protocol/v2';
 import { reconnectNow, useConnection } from '@/next/stores/connection';
 import { openGates, useFedClients, useGates, useQueue } from '@/next/stores/conversation';
 import { useConversation } from '@/next/stores/conversations';
-import { clearDraft, draftsStore, setDraft, useDraft } from '@/next/stores/drafts';
+import { clearDraft, draftsStore, setDraft } from '@/next/stores/drafts';
+import { useDraftField } from '@/next/bindings/use-draft';
 import { limitsOf, useMachine } from '@/next/stores/machines';
 import { useVoice } from '@/next/bindings/use-voice';
 import { usePendingMessages, waitsInQueue, type MessageView } from '@/next/stores/messages';
@@ -81,13 +82,11 @@ const ChatDock = ({ conv, machine }: IChatDockProps) => {
   const record = useConversation(conv);
   const machineView = useMachine(machine);
   const connection = useConnection(machine);
-  const draft = useDraft(conv);
   const queue = useQueue(conv);
   const gates = useGates(conv);
   const pending = usePendingMessages(conv);
   const fed = useFedClients(conv);
-  const text = draft?.text ?? '';
-  const files = useMemo(() => draft?.attachments ?? [], [draft]);
+  const { text, files, setText: onChange, read, field } = useDraftField(conv);
   const uploads = useUploads(machine, conv, files);
   const quotes = useQuotes(conv);
   const open = useMemo(() => openGates(gates), [gates]);
@@ -107,11 +106,7 @@ const ChatDock = ({ conv, machine }: IChatDockProps) => {
     [pending, agentState, fed],
   );
 
-  const onChange = useCallback(
-    (value: string) => setDraft(conv, { text: value, attachments: files }),
-    [conv, files],
-  );
-  const voice = useVoice(machine, text, onChange);
+  const voice = useVoice(machine, text, onChange, read);
   const window = useContextWindow(machine, conv, working);
   const limits = useAgentLimits(machine, record?.provider ?? null);
   const compacting = record?.state.k === 'working' && record.state.compacting;
@@ -212,6 +207,7 @@ const ChatDock = ({ conv, machine }: IChatDockProps) => {
         enterSends={enterSends}
         value={text}
         onChange={onChange}
+        inputRef={field}
         onSubmit={onSubmit}
         mode={mode}
         onStop={() => settled(interrupt(machine, conv))}

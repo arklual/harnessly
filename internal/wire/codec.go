@@ -378,6 +378,7 @@ var events = map[EventType]func([]byte) (Event, error){
 	EvConversationRemoved: as[ConversationRemovedEv, Event],
 	EvProjectUpsert:       as[ProjectUpsertEv, Event],
 	EvFavoritesUpsert:     as[FavoritesUpsertEv, Event],
+	EvDraftUpsert:         as[DraftUpsertEv, Event],
 	EvTurnStarted:         as[TurnStartedEv, Event],
 	EvStep:                as[StepEv, Event],
 	EvEntryUpdate:         as[EntryUpdateEv, Event],
@@ -495,6 +496,11 @@ func (e FavoritesUpsertEv) MarshalJSON() ([]byte, error) {
 	return eventJSON(e, plain(e))
 }
 
+func (e DraftUpsertEv) MarshalJSON() ([]byte, error) {
+	type plain DraftUpsertEv
+	return eventJSON(e, plain(e))
+}
+
 func (e TurnStartedEv) MarshalJSON() ([]byte, error) {
 	type plain TurnStartedEv
 	return eventJSON(e, plain(e))
@@ -606,6 +612,7 @@ var commands = map[Op]func([]byte) (Command, error){
 	OpFavGroupMove:        as[FavGroupMoveCmd, Command],
 	OpFavPlace:            as[FavPlaceCmd, Command],
 	OpGoal:                as[GoalCmd, Command],
+	OpDraftSet:            as[DraftSetCmd, Command],
 }
 
 // DecodeCommand reads and checks the body of POST /api/v2/cmd/<op>; an unknown op or field is an error.

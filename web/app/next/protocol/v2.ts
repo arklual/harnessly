@@ -26,6 +26,7 @@ export const FEATURES = [
   'machine',
   'apps',
   'settings',
+  'drafts',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 export const REACHES = ['online', 'unreachable', 'unknown'] as const;
@@ -170,6 +171,7 @@ export const CONVS_EVENT_TYPES = [
   'conversation_removed',
   'project_upsert',
   'favorites_upsert',
+  'draft_upsert',
 ] as const;
 export type ConvsEventType = (typeof CONVS_EVENT_TYPES)[number];
 export const CONV_EVENT_TYPES = [
@@ -220,6 +222,7 @@ export const OPS = [
   'favorites.group.move',
   'favorites.place',
   'goal',
+  'draft.set',
 ] as const;
 export type Op = (typeof OPS)[number];
 export const PROMOTE_TOS = ['now', 'steer'] as const;
@@ -335,6 +338,21 @@ export interface FavGroup {
 export interface Favorites {
   groups: FavGroup[];
   loose: ConvId[];
+}
+/** The key of the new-chat field's draft, which has no conversation yet. */
+export const DRAFT_NEW = 'new' as const;
+/** The longest draft text the machine keeps, in characters; a longer one stays on its device. */
+export const DRAFT_TEXT_MAX = 20000;
+/**
+ * A composer's draft as the machine keeps it for every device: a register with a revision. A write names the revision
+ * it makes (the current + 1) and is refused with conflict otherwise; a clear is a write of ''.
+ */
+export interface Draft {
+  key: ConvId | typeof DRAFT_NEW;
+  text: string;
+  rev: number;
+  deviceId: string;
+  at: Ms;
 }
 /** An agent session on the machine that no conversation holds: the person may continue it. */
 export interface AgentSession {
@@ -1010,6 +1028,8 @@ export interface ConvsSnapshot {
   defaultCwd: string;
   /** Absent while nothing is grouped or placed (and from a runtime that has no favorites). */
   favorites?: Favorites;
+  /** The composers' drafts the machine keeps (empty ones too); absent while none, and from a runtime without them. */
+  drafts?: Draft[];
 }
 /** Turns are the last turns, oldest first; entries are the steps of the last three and the answers of the rest. */
 export interface ConvSnapshot {
@@ -1044,7 +1064,8 @@ export type ConvsEvent =
   | { type: 'conversation_seen'; id: ConvId; seenAt: Ms; rev: number }
   | { type: 'conversation_removed'; id: ConvId }
   | { type: 'project_upsert'; project: Project }
-  | { type: 'favorites_upsert'; favorites: Favorites };
+  | { type: 'favorites_upsert'; favorites: Favorites }
+  | { type: 'draft_upsert'; draft: Draft };
 export type ConvEvent =
   | { type: 'turn_started'; turn: Turn }
   | { type: 'step'; entry: Entry; counts: TurnCounts | null } // counts of the entry's turn after it
@@ -1137,6 +1158,7 @@ export interface CommandBodies {
   'favorites.place': OpBody & { id: ConvId; groupId: string | null; beforeId: ConvId | null };
   // The /goal of a Claude session: typed into the agent as a queued command; empty text clears it. One line.
   goal: OpBody & { id: ConvId; text: string };
+  'draft.set': OpBody & { key: ConvId | typeof DRAFT_NEW; text: string; rev: number };
 }
 export interface FirstMessage {
   clientId: ClientId;
@@ -1427,6 +1449,11 @@ const favName: Decoder<string> = (v, p) => {
 
 const favGroup: Decoder<FavGroup> = object({ id: favGroupId, name: favName, chats: array(convId) });
 const favorites: Decoder<Favorites> = object({ groups: array(favGroup), loose: array(convId) });
+
+const draftKey: Decoder<Draft['key']> = (v, p) => (v === DRAFT_NEW ? DRAFT_NEW : convId(v, p));
+const draftText: Decoder<string> = (v, p) =>
+  [...str(v, p)].length <= DRAFT_TEXT_MAX ? (v as string) : fail(p, `longer than ${DRAFT_TEXT_MAX} characters`);
+const draft: Decoder<Draft> = object({ key: draftKey, text: draftText, rev: seq, deviceId: id, at: ms });
 
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const sessionId: Decoder<string> = (v, p) =>
@@ -1788,7 +1815,7 @@ const convsSnapshot: Decoder<ConvsSnapshot> = object(
     projects: array(project),
     defaultCwd: str,
   },
-  { favorites },
+  { favorites, drafts: array(draft) },
 );
 const convSnapshot: Decoder<ConvSnapshot> = object({
   turns: array(turn),
@@ -1828,6 +1855,7 @@ const convsEventKinds = {
   conversation_removed: { id: convId },
   project_upsert: { project },
   favorites_upsert: { favorites },
+  draft_upsert: { draft },
 } satisfies Record<ConvsEventType, Shape>;
 const convEventKinds = {
   turn_started: { turn },
@@ -1976,6 +2004,7 @@ const commandBodies: { [K in Op]: Decoder<CommandBodies[K]> } = {
     beforeId: nullable(convId),
   }),
   goal: object({ opId: id, id: convId, text: str }),
+  'draft.set': object({ opId: id, key: draftKey, text: draftText, rev: seq }),
 };
 
 const effectShape = { ch: channel, seq };

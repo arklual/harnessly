@@ -3,7 +3,7 @@
 // the chat; if it refuses, they are still there and the reason is on screen.
 import { uploadSrc } from '@/next/commands/uploads';
 import { AttachmentSrc } from '@/next/ui/attachment-thumb';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createConversation, type NewConversation } from '@/next/commands';
 import { failureText } from '@/next/bindings/outcome';
 import { useAgentLimits } from '@/next/bindings/use-limits';
@@ -13,7 +13,8 @@ import { readLastChoice, rememberChoice, startChoice } from '@/next/features/com
 import { useAgentSettings } from '@/next/bindings/settings-data';
 import Composer from '@/next/features/composer/composer';
 import type { Conversation, ConvId, MachineId } from '@/next/protocol/v2';
-import { clearDraft, NEW_CHAT, setDraft, useDraft } from '@/next/stores/drafts';
+import { clearDraft, NEW_CHAT } from '@/next/stores/drafts';
+import { useDraftField } from '@/next/bindings/use-draft';
 import {
   clearMentions,
   MENTION_KIND,
@@ -50,15 +51,13 @@ interface IHomeComposerProps {
 
 const HomeComposer = ({ machine, conversations, projectId = null, onCreated }: IHomeComposerProps) => {
   const enterSends = useEnterSends();
-  const draft = useDraft(NEW_CHAT);
-  const text = draft?.text ?? '';
-  const files = useMemo(() => draft?.attachments ?? [], [draft]);
-  const mentions = useMentions(NEW_CHAT);
-  const uploads = useUploads(machine, NEW_CHAT, files);
-  const voice = useVoice(machine, text, (value) => setDraft(NEW_CHAT, { text: value, attachments: files }));
-  const [creating, setCreating] = useState(false);
   // Arriving with something taken from the Apps screen, the person goes on in the field.
   const field = useRef<HTMLTextAreaElement>(null);
+  const { text, files, setText, read } = useDraftField(NEW_CHAT, field);
+  const mentions = useMentions(NEW_CHAT);
+  const uploads = useUploads(machine, NEW_CHAT, files);
+  const voice = useVoice(machine, text, setText, read);
+  const [creating, setCreating] = useState(false);
   useEffect(() => {
     if (mentions.length > 0) field.current?.focus();
     // Only on arrival: a chip added or removed later leaves the focus where the person put it.
@@ -145,7 +144,7 @@ const HomeComposer = ({ machine, conversations, projectId = null, onCreated }: I
           <Composer
             enterSends={enterSends}
             value={text}
-            onChange={(value) => setDraft(NEW_CHAT, { text: value, attachments: files })}
+            onChange={setText}
             onSubmit={onSubmit}
             mode="new"
             onStop={() => Promise.resolve()}

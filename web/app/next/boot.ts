@@ -6,6 +6,7 @@ import { useSyncExternalStore } from 'react';
 import { pageClock } from '@/next/core/clock';
 import { getPage } from '@/next/core/net/http';
 import { clusterApi, machineApi } from '@/next/core/net/machine';
+import { startDraftSync } from '@/next/core/drafts-cloud';
 import { dbNameOf, idbKV, startPersistence, type KV, type Persistence } from '@/next/core/persist';
 import { hub, type HubOptions } from '@/next/core/realtime/hub';
 import { clearPersonData } from '@/next/core/session';
@@ -98,8 +99,14 @@ let booted: Promise<BootState> | null = null;
 let generation = 0;
 let persistence: Persistence | null = null;
 let stopOutbox: (() => void) | null = null;
+let stopDraftSync: (() => void) | null = null;
 
 const flushOnHide = () => void persistence?.flushNow();
+// A phone puts a page in the background and may end it there without a pagehide: what was typed is written as the
+// page goes out of sight.
+const flushOnHidden = () => {
+  if (document.visibilityState === 'hidden') flushOnHide();
+};
 
 const withinCacheWait = (ready: Promise<void>) =>
   Promise.race([ready, new Promise<void>((r) => pageClock().setTimeout(r, CACHE_WAIT_MS))]);
@@ -109,7 +116,10 @@ export function bootNext(o: BootOptions = {}): Promise<BootState> {
   const mine = generation;
   const gone = () => mine !== generation;
   booted ??= (async () => {
-    if (typeof window !== 'undefined') window.addEventListener('pagehide', flushOnHide);
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', flushOnHide);
+      document.addEventListener('visibilitychange', flushOnHidden);
+    }
     const openKV = o.kv ?? ((person: string) => idbKV(dbNameOf(person)));
     const hint = o.lastPerson === undefined ? readHint() : o.lastPerson;
     // Drafts and chats of the last person draw at once; their outbox waits until me says it is still them.
@@ -142,6 +152,7 @@ export function bootNext(o: BootOptions = {}): Promise<BootState> {
       }
       writeHint(person);
       stopOutbox = startOutbox();
+      stopDraftSync = startDraftSync();
     }
     const machines = await loadMachines();
     if (gone()) return bootStore.get();
@@ -166,7 +177,12 @@ export async function shutdownNext(): Promise<void> {
   persistence = null;
   stopOutbox?.();
   stopOutbox = null;
-  if (typeof window !== 'undefined') window.removeEventListener('pagehide', flushOnHide);
+  stopDraftSync?.();
+  stopDraftSync = null;
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('pagehide', flushOnHide);
+    document.removeEventListener('visibilitychange', flushOnHidden);
+  }
   booted = null;
   generation += 1;
   // What was typed in the last second still reaches the person's own database.
