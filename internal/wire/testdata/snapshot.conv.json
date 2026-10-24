@@ -288,7 +288,26 @@
         "status": "running",
         "devServer": false,
         "stoppable": true,
-        "outputPath": null
+        "outputPath": null,
+        "model": "claude-sonnet-5-5",
+        "effort": "high",
+        "role": "Explore",
+        "last": "Grep · conversationId"
+      },
+      {
+        "id": "b91c04aa",
+        "conversationId": "tab-k3Jx9QmZ",
+        "kind": "subagent",
+        "title": "Сверить схему с Go-типами",
+        "startedAt": 1792655700000,
+        "endedAt": null,
+        "status": "running",
+        "devServer": false,
+        "stoppable": true,
+        "outputPath": null,
+        "model": "opus",
+        "role": "general-purpose",
+        "last": "Read · harnessly/internal/wire/types.go"
       },
       {
         "id": "bash_3",
