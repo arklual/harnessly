@@ -223,6 +223,9 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, parts []string) {
 	case len(parts) == 2 && parts[1] == "legacy":
 		s.legacy(ctx, w, r, id)
 		return
+	case len(parts) == 2 && parts[1] == "open":
+		s.open(ctx, w, r, id)
+		return
 	case len(parts) == 2 && parts[1] == "turns":
 		q := r.URL.Query()
 		before, limit := q.Get("before"), TurnsPageDefault

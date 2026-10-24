@@ -322,3 +322,13 @@ Where the spec was silent or two readings were possible, the simpler one:
       conflict or a red pipeline), null otherwise. Titles are one line, without control characters, cut at 300.
     The fake gives both apps their rows and, on `POST /api/v2/fake/apps` `{app, state}`, turns one of them `off` (without a
     token), `failed` (unreachable) or `ready` again; `POST /api/v2/fake/reset` makes both ready.
+48. **Open.** `GET /api/v2/conversations/{id}/open?ref=<ref>` answers where a chip or a link of the conversation opens in
+    the right pane: `{tab, target}`, `tab` one of `task` (a tracker key, or a task's page on `RUNTIME_TRACKER_HOSTS`;
+    `target` is the key), `gitlab` (a merge request or a commit on `RUNTIME_GITLAB_HOSTS`; the link), `artifacts` (a
+    document or a board of the portal; the reader's path or the board's frame) and `browser` (any other http(s) address).
+    The rules are the agent's own `open` command (`internal/panel`), so a click and the command open the same tab. `!12`
+    is the merge request of the GitLab project the conversation's folder is a checkout of (the first of its remotes on a
+    GitLab server of the deployment). What opens nothing (an unknown key, `!12` outside a GitLab checkout, a link that is
+    not http(s)) is 404 `not-found`, as is a conversation that is not here; an empty `ref` or one over 512 bytes is 400. It
+    reads and changes nothing, so it is not refused to other origins. The fake answers by the same rules from the
+    runtime's environment, with no checkout behind any conversation.

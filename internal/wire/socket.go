@@ -63,6 +63,9 @@ type Server struct {
 	// MachineTool serves the Machine tool: GET /api/v2/machine/stats and POST .../machine/processes/stop; nil: both are
 	// 404s.
 	MachineTool MachineToolSource
+	// Open is where a chip or a link of a conversation opens in the right pane; ErrNothingToOpen for what opens nothing.
+	// nil: .../open is a 404.
+	Open func(ctx context.Context, conv, ref string) (OpenTarget, error)
 	// Apps serves the Apps screen: GET /api/v2/apps; nil: it is a 404.
 	Apps AppsSource
 	// Me is the person of a runtime on its own; nil: /api/v2/me is a 404 (the cluster's gateway answers it itself).

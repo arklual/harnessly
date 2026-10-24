@@ -101,6 +101,7 @@ func newV2Live(d deps, c *core) *v2Live {
 	v.srv.Tasks = v.rt.Tasks
 	v.srv.MachineTool = v2MachineTool{ref: d.MachineKit}
 	v.srv.Apps = v2Apps{d: d}
+	v.srv.Open = v2Open{record: v.rt.Record, targets: panelTargets()}.Open
 	v.srv.Context = v.rt.Context
 	if c.cfg.Tmux != nil {
 		tmux := c.cfg.Tmux

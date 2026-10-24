@@ -91,7 +91,7 @@
       ]
     },
     "RetryableRefuseCode": {"enum": ["machine-offline", "rate-limited", "internal", "timeout"]},
-    "HttpKind": {"enum": ["hello", "turns", "entries", "output", "upload", "dirs", "sessions", "terminals", "terminal", "voice", "designlyCreate", "designlyLibrary", "designlySystems", "designlyPin", "files", "file", "tasks", "legacy", "context", "machineStats", "machineStop", "apps"]},
+    "HttpKind": {"enum": ["hello", "turns", "entries", "output", "upload", "dirs", "sessions", "terminals", "terminal", "voice", "designlyCreate", "designlyLibrary", "designlySystems", "designlyPin", "files", "file", "tasks", "legacy", "open", "context", "machineStats", "machineStop", "apps"]},
     "Channel": {"type": "string", "pattern": "^(machine|convs|conv:tab-[A-Za-z0-9_-]+)$"},
     "EntryId": {"type": "string", "pattern": "^((c:[0-9a-f-]+|x:[0-9]+)#[0-9]+|live:(c:[0-9a-f-]+|x:[0-9]+)#[0-9]+)$"},
     "TurnId": {"type": "string", "pattern": "^(c:[0-9a-f-]+|x:[0-9]+)#[0-9]+$"},
@@ -468,6 +468,16 @@
         "jsonlPath": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
         "agentSessionId": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
         "cwd": {"type": "string"}
+      }
+    },
+    "OpenTab": {"enum": ["task", "gitlab", "artifacts", "browser"]},
+    "OpenTarget": {
+      "type": "object",
+      "required": ["tab", "target"],
+      "additionalProperties": false,
+      "properties": {
+        "tab": {"$ref": "#/$defs/OpenTab"},
+        "target": {"type": "string", "minLength": 1}
       }
     },
     "FileKind": {"enum": ["file", "directory"]},
@@ -2362,6 +2372,15 @@
           "properties": {
             "http": {"const": "legacy"},
             "response": {"oneOf": [{"$ref": "#/$defs/LegacyTab"}, {"$ref": "#/$defs/Refusal"}]}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["http", "response"],
+          "additionalProperties": false,
+          "properties": {
+            "http": {"const": "open"},
+            "response": {"oneOf": [{"$ref": "#/$defs/OpenTarget"}, {"$ref": "#/$defs/Refusal"}]}
           }
         },
         {

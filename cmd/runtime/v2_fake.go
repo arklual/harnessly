@@ -45,6 +45,7 @@ func v2Fake(d deps) (*wire.Server, func(http.Handler) http.Handler) {
 	srv.Terminals = svc
 	srv.MachineTool = machine.Tool()
 	srv.Apps = machine.Apps()
+	srv.Open = v2Open{record: func(string) (wire.Conversation, bool) { return wire.Conversation{}, true }, targets: panelTargets()}.Open
 	srv.Designly = svc.Designly()
 	srv.SideChat = svc.SideChat
 	srv.Files = svc.Files()
