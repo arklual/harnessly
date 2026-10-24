@@ -128,7 +128,7 @@
   "next.shellData.awayTitle": "Машина не отвечает.",
   "next.shellData.awayText": "Её чаты ждут, пока она вернётся.",
   "next.shellData.cpu": "Процессор",
-  "next.shellData.memory": "Память · {total} ГБ",
+  "next.shellData.memory": "Память",
   "next.shellData.noClipboard": "Браузер не даёт буфер обмена",
   "next.shellData.outdated": "старая версия",
   "next.boot.failed": "Не удалось подключиться",
@@ -435,5 +435,14 @@
     "few": "Спросить агента · {n} аннотации",
     "many": "Спросить агента · {n} аннотаций",
     "other": "Спросить агента · {n} аннотации"
+  },
+  "next.shellData.memoryOf": "{used} из {total} ГБ",
+  "next.shellData.disk": "Диск",
+  "next.shellData.diskFree": "{free} ГБ свободно",
+  "next.shellData.busyAgents": {
+    "one": "{n} агент в работе",
+    "few": "{n} агента в работе",
+    "many": "{n} агентов в работе",
+    "other": "{n} агента в работе"
   }
 }

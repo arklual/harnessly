@@ -128,7 +128,7 @@
   "next.shellData.awayTitle": "The machine does not answer.",
   "next.shellData.awayText": "Its chats wait until it is back.",
   "next.shellData.cpu": "Processor",
-  "next.shellData.memory": "Memory · {total} GB",
+  "next.shellData.memory": "Memory",
   "next.shellData.noClipboard": "The browser gives no clipboard here",
   "next.shellData.outdated": "older version",
   "next.boot.failed": "Could not connect",
@@ -413,5 +413,12 @@
   "next.site.askWith": {
     "one": "Ask the agent · {n} annotation",
     "other": "Ask the agent · {n} annotations"
+  },
+  "next.shellData.memoryOf": "{used} of {total} GB",
+  "next.shellData.disk": "Disk",
+  "next.shellData.diskFree": "{free} GB free",
+  "next.shellData.busyAgents": {
+    "one": "{n} agent at work",
+    "other": "{n} agents at work"
   }
 }
