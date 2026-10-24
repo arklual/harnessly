@@ -27,10 +27,9 @@ import type {
   Recording,
 } from '@/next/features/composer/types';
 import useKeyboardInset from '@/next/features/composer/use-keyboard-inset';
-import { Button, RoundButton } from '@/next/ui/button';
+import { RoundButton } from '@/next/ui/button';
 import Icon, { type TIconName } from '@/next/ui/icon';
 import { toast } from '@/next/ui/toast';
-import Tooltip from '@/next/ui/tooltip';
 import { useMedia } from '@/next/ui/use-media';
 import usePending, { isBusy, PENDING } from '@/next/ui/use-pending';
 import { t } from '@/next/i18n';
@@ -434,11 +433,12 @@ const Composer = (props: IComposerProps) => {
             <span className="hx-spacer" />
             {props.contextRing && <ContextRing {...props.contextRing} />}
             {props.onMic && <RoundButton icon="mic" label={t('next.composer.voice')} onClick={props.onMic} />}
-            {working && (
+            {/* While the agent works the field shows one button: stop with an empty field, the arrow with a message
+                (↵ into the queue, ⌃↵ straight into its turn). */}
+            {working && !hasContent && (
               <RoundButton
                 icon="square"
                 iconSize="sm"
-                className={hasContent ? 'hx-composer__extra' : undefined}
                 variant="accent"
                 label={t('next.composer.stop')}
                 keys={['⌃', 'C']}
@@ -446,25 +446,11 @@ const Composer = (props: IComposerProps) => {
                 onClick={() => stop.run('stop', props.onStop)}
               />
             )}
-            {working && hasContent && (
-              <Tooltip label={t('next.composer.sendNowTip')} keys={['⌃', '↵']}>
-                <Button
-                  size="sm"
-                  icon="corner-down-right"
-                  className="hx-composer__now"
-                  aria-label={t('next.composer.sendNow')}
-                  disabled={!canSend}
-                  onClick={() => submit('now')}
-                >
-                  {t('next.composer.sendNow')}
-                </Button>
-              </Tooltip>
-            )}
             {(!working || hasContent) && (
               <RoundButton
                 icon="arrow-up"
                 variant="accent"
-                label={working ? t('next.composer.queue') : t('next.composer.send')}
+                label={working ? t('next.composer.queueTip') : t('next.composer.send')}
                 keys={['↵']}
                 disabled={!canSend}
                 onClick={() => submit('queue')}

@@ -36,6 +36,7 @@
   "next.composer.placeholderAnswer": "Свой ответ на вопрос…",
   "next.composer.placeholderWorking": "Дополнить — ↵ в очередь, ⌃↵ сразу в ход работы",
   "next.composer.queue": "В очередь",
+  "next.composer.queueTip": "В очередь · ⌃↵ сразу в ход работы",
   "next.composer.removeAttachment": "Убрать {name}",
   "next.imageView.close": "Закрыть",
   "next.composer.retry": "Повторить",
