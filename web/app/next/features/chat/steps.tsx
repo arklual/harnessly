@@ -11,6 +11,7 @@ import type {
   ThinkEntry,
   ToolEntry,
 } from '@/next/features/chat/types';
+import SubsBlock from '@/next/features/subagents/subs-block';
 import Icon, { type TIconName } from '@/next/ui/icon';
 import { useSeen } from '@/next/ui/presence';
 import { plural, t } from '@/next/i18n';
@@ -129,24 +130,6 @@ const Think = ({ entry }: { entry: ThinkEntry }) => (
   </div>
 );
 
-const SUBAGENT_ICONS: Record<SubagentEntry['status'], TIconName> = {
-  running: 'loader-circle',
-  done: 'circle-check',
-  failed: 'circle-alert',
-};
-
-const Subagent = ({ entry }: { entry: SubagentEntry }) => (
-  <div className="hx-subs">
-    <div className="hx-subs__row" data-status={entry.status}>
-      <Icon name="workflow" size="sm" />
-      <span className="hx-subs__name">{entry.agentType}</span>
-      <span className="hx-subs__note">{entry.description}</span>
-      <span className="hx-spacer" />
-      <Icon name={SUBAGENT_ICONS[entry.status]} size="sm" className="hx-subs__status" />
-    </div>
-  </div>
-);
-
 export const Compaction = ({ entry, live = false }: { entry: CompactionEntry; live?: boolean }) => {
   const [open, setOpen] = useState(false);
   const before = entry.tokensBefore === null ? null : Math.round(entry.tokensBefore / 1000);
@@ -229,7 +212,10 @@ export const Answers = ({ entry, via }: { entry: AnswersEntry; via?: string | nu
 /** Three or more tools in a row read as one line; a live turn keeps its last run open to show progress. */
 const GROUP_FROM = 3;
 
-type TStepNode = { kind: 'entry'; entry: Entry } | { kind: 'tools'; tools: ToolEntry[] };
+type TStepNode =
+  | { kind: 'entry'; entry: Entry }
+  | { kind: 'tools'; tools: ToolEntry[] }
+  | { kind: 'subs'; agents: SubagentEntry[] };
 
 export const groupSteps = (steps: Entry[], live: boolean): TStepNode[] => {
   const out: TStepNode[] = [];
@@ -245,7 +231,14 @@ export const groupSteps = (steps: Entry[], live: boolean): TStepNode[] => {
       return;
     }
     flush(false);
-    out.push({ kind: 'entry', entry });
+    if (entry.t !== 'subagent') {
+      out.push({ kind: 'entry', entry });
+      return;
+    }
+    // Subagents that follow each other are one block.
+    const last = out.at(-1);
+    if (last?.kind === 'subs') last.agents.push(entry);
+    else out.push({ kind: 'subs', agents: [entry] });
   });
   flush(true);
   return out;
@@ -266,8 +259,6 @@ const Step = ({ entry, renderGate }: { entry: Entry; renderGate?: (permissionId:
       return <Think entry={entry} />;
     case 'tool':
       return <ToolStep entry={entry} />;
-    case 'subagent':
-      return <Subagent entry={entry} />;
     case 'compaction':
       return <Compaction entry={entry} />;
     case 'notice':
@@ -283,13 +274,11 @@ const Step = ({ entry, renderGate }: { entry: Entry; renderGate?: (permissionId:
 
 const Steps = ({ steps, live, renderGate }: IStepsProps) => (
   <>
-    {groupSteps(steps, live).map((node) =>
-      node.kind === 'tools' ? (
-        <ToolGroup key={node.tools[0].id} tools={node.tools} />
-      ) : (
-        <Step key={node.entry.id} entry={node.entry} renderGate={renderGate} />
-      ),
-    )}
+    {groupSteps(steps, live).map((node) => {
+      if (node.kind === 'tools') return <ToolGroup key={node.tools[0].id} tools={node.tools} />;
+      if (node.kind === 'subs') return <SubsBlock key={node.agents[0].id} agents={node.agents} />;
+      return <Step key={node.entry.id} entry={node.entry} renderGate={renderGate} />;
+    })}
   </>
 );
 

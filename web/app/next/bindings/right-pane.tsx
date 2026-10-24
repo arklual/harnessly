@@ -10,6 +10,9 @@ import BrowserView from '@/next/features/pane/browser-view';
 import SideChat from '@/next/features/pane/side-chat';
 import { SideFloat } from '@/next/features/pane/side-float';
 import PlanView from '@/next/features/pane/plan-view';
+import SubagentView from '@/next/features/pane/subagent-view';
+import { onOpenSubagent, openSubagent } from '@/next/features/subagents/open';
+import { useSubagents } from '@/next/bindings/subagents';
 import MachineTab from '@/next/bindings/machine-tab';
 import FilesView from '@/next/features/pane/files-view';
 import LazyFileEditor from '@/next/features/pane/editor/lazy';
@@ -40,7 +43,7 @@ const TOOL_ORDER = [
   'side',
   'plan',
   'L:changes',
-  'L:subagents',
+  'subagents',
   'files',
   'L:gallery',
   'L:artifacts',
@@ -69,6 +72,7 @@ type TTab =
   | { id: string; kind: 'side' }
   | { id: string; kind: 'plan' }
   | { id: string; kind: 'machine' }
+  | { id: string; kind: 'subagent'; focus: string | null }
   | { id: string; kind: 'files'; path: string; file: boolean }
   | { id: string; kind: 'shell'; terminal: string }
   | { id: string; kind: 'browser'; hist: IAddress[]; hi: number };
@@ -93,6 +97,8 @@ const tabInfo = (tab: TTab, machine: string, chat: string): IPaneTab & { sub: st
     };
   if (tab.kind === 'plan')
     return { id: tab.id, icon: 'list-checks', name: t('next.pane.plan'), sub: t('next.pane.planHint') };
+  if (tab.kind === 'subagent')
+    return { id: tab.id, icon: 'workflow', name: t('next.subs.pane'), sub: t('next.subs.paneHint') };
   if (tab.kind === 'machine')
     return { id: tab.id, icon: 'cpu', name: t('next.pane.machine'), sub: t('next.pane.machineHint') };
   if (tab.kind === 'files')
@@ -228,6 +234,11 @@ const PlanTab = ({ conv }: { conv: Conversation }) => {
     />
   );
 };
+
+/** The subagents the chat started, drawn off the stores; the one asked for comes open. */
+const SubagentTab = ({ conv, focus }: { conv: Conversation; focus: string | null }) => (
+  <SubagentView agents={useSubagents(conv.id)} focus={focus} />
+);
 
 interface IShownFile {
   key: string;
@@ -423,6 +434,13 @@ const PaneBody = (props: IPaneBodyProps) => {
           },
         ]
       : []),
+    {
+      id: 'subagents',
+      group: 'chat',
+      icon: 'workflow',
+      name: t('next.subs.pane'),
+      hint: t('next.subs.paneHint'),
+    },
     ...legacy.tools.map((x) => ({ ...x, hint: '' })),
     {
       id: 'designly',
@@ -459,6 +477,16 @@ const PaneBody = (props: IPaneBodyProps) => {
     }
     if (id === 'side' && !props.sideDocked) {
       props.onFloatSide();
+      return;
+    }
+    if (id === 'subagents') {
+      const have = tabs.find((x) => x.kind === 'subagent');
+      if (have) {
+        setTabs((list) => list.filter((x) => x.id !== tab.id));
+        setActive(have.id);
+        return;
+      }
+      replace(tab.id, { id: nextId(), kind: 'subagent', focus: null });
       return;
     }
     if (id === 'side' || id === 'plan' || id === 'files' || id === 'machine') {
@@ -638,6 +666,7 @@ const PaneBody = (props: IPaneBodyProps) => {
         />
       )}
       {tab?.kind === 'plan' && <PlanTab key={tab.id} conv={conv} />}
+      {tab?.kind === 'subagent' && <SubagentTab key={tab.id} conv={conv} focus={tab.focus} />}
       {tab?.kind === 'machine' && (
         <MachineTab key={tab.id} machineId={conv.machineId} machineName={machineName} />
       )}
@@ -854,6 +883,24 @@ export const useRightPane = (
     onHandoff: handoff,
   });
 
+  // A subagent the feed or the column names opens in the pane's own tab of subagents, on its card.
+  const showSubagent = useEffectEvent((taskId: string) => {
+    setOpen(true);
+    setState((s) => {
+      const have = s.tabs.find((x) => x.kind === 'subagent');
+      if (have) {
+        const tabs = s.tabs.map((x) => (x.id === have.id ? { ...have, focus: taskId } : x));
+        return { ...s, tabs, active: have.id };
+      }
+      const added: TTab = { id: nextId(), kind: 'subagent', focus: taskId };
+      const active = s.tabs.find((x) => x.id === s.active);
+      // The launcher the person had open gives way to what they asked for, as picking a tool in it does.
+      const rest = active?.kind === 'tools' ? s.tabs.filter((x) => x.id !== active.id) : s.tabs;
+      return { ...s, tabs: [...rest, added], active: added.id };
+    });
+  });
+  useEffect(() => onOpenSubagent(showSubagent), []);
+
   // What the feed names opens here (the design's paneOpenFile, openLink): a file of the turn in the chat's folder, a
   // link in a browser tab.
   const openFile = (path: string) => {
@@ -989,5 +1036,7 @@ export const useRightPane = (
     openFile,
     openRef,
     openTarget,
+    /** Opens a subagent (its id, a background task's id) in the pane: for the rows of the column of background work. */
+    openSubagent,
   };
 };

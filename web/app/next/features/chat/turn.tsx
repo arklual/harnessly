@@ -7,6 +7,7 @@ import { useSeen } from '@/next/ui/presence';
 import Md from '@/next/features/chat/md';
 import NowBlock from '@/next/features/chat/now';
 import Steps from '@/next/features/chat/steps';
+import SubsBlock from '@/next/features/subagents/subs-block';
 import type { FileOp, TurnFailureCode, TurnItem } from '@/next/features/chat/types';
 import Icon from '@/next/ui/icon';
 import { Skeleton, useDelayed } from '@/next/ui/skeleton';
@@ -165,7 +166,7 @@ const TurnView = ({ item, open, machineName, handlers }: ITurnViewProps) => {
   const [loadedEmpty, setLoadedEmpty] = useState(false);
   const hasWork = live
     ? (steps?.length ?? 0) > 0
-    : (turn.stepCount > 0 && !loadedEmpty) || (steps?.length ?? 0) > 0;
+    : (turn.stepCount - (item.woke ? 1 : 0) > 0 && !loadedEmpty) || (steps?.length ?? 0) > 0;
   const toggle = () => handlers.onToggle(turn.id);
   // Steps load whenever the turn is unfolded without them: by a tap, or open from the start (the last turn).
   const { onLoadSteps } = handlers;
@@ -197,6 +198,7 @@ const TurnView = ({ item, open, machineName, handlers }: ITurnViewProps) => {
             <span className="hx-author__role">{turn.author.role}</span>
           </div>
         )}
+        {item.woke && <SubsBlock agents={[item.woke]} />}
         {hasWork && (
           <div className="hx-work" data-live={live || undefined} aria-expanded={expanded}>
             {!live && (

@@ -112,3 +112,42 @@ describe('feed items', () => {
     expect(item && item.kind === 'turn' ? item.steps?.map((e) => e.t) : null).toEqual(['gate']);
   });
 });
+
+describe('a turn a subagent woke', () => {
+  it('has the agent as its woke entry, not as a step or a prompt', () => {
+    applyConvSnapshot(
+      CONV,
+      'local',
+      'replace',
+      {
+        turns: [{ ...turn, status: 'done', stepCount: 1 }],
+        entries: [
+          {
+            id: TURN,
+            turnId: TURN,
+            at: 1,
+            rev: 1,
+            t: 'subagent',
+            agentId: 'a77',
+            agentType: 'ci',
+            description: 'Speed up CI',
+            status: 'done',
+            model: null,
+            durationMs: null,
+            output: { text: 'Cut 12 minutes.', truncated: null },
+          },
+        ],
+        beforeTurnId: null,
+        now: null,
+        queue: { conversationId: CONV, items: [], paused: null, rev: 1 },
+        questions: [],
+        permissions: [],
+        background: [],
+        messages: [],
+      },
+      1,
+    );
+    const item = new ItemsBuilder(CONV, 'local').snapshot()?.[0];
+    expect(item).toMatchObject({ kind: 'turn', prompt: null, woke: { agentId: 'a77' }, steps: [] });
+  });
+});

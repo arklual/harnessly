@@ -627,7 +627,8 @@ func (b *builder) push(s *step, e wire.Entry, offset int64) {
 		if e.T != wire.EntryUser {
 			t.rec.StepCount++
 		}
-		if e.T == wire.EntryTool || e.T == wire.EntrySubagent {
+		// The agent that woke the turn is its opener, not an action of it.
+		if e.T == wire.EntryTool || e.T == wire.EntrySubagent && e.ID != id {
 			t.rec.ToolCount++
 		}
 		if e.T == wire.EntrySay {
