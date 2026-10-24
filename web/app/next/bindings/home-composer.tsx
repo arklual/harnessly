@@ -4,16 +4,19 @@
 import { uploadSrc } from '@/next/commands/uploads';
 import { AttachmentSrc } from '@/next/ui/attachment-thumb';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createConversation } from '@/next/commands';
+import { createConversation, type NewConversation } from '@/next/commands';
 import { failureText } from '@/next/bindings/outcome';
 import { useAgentLimits } from '@/next/bindings/use-limits';
 import { useUploads } from '@/next/bindings/use-uploads';
-import { pickerAgents, type IModelChoice } from '@/next/features/composer/agents';
-import { readLastChoice, rememberChoice, startChoice } from '@/next/features/composer/start-choice';
-import { useAgentSettings } from '@/next/bindings/settings-data';
+import { rememberChoice } from '@/next/features/composer/start-choice';
+import { useStartChoice } from '@/next/bindings/use-start-choice';
+import { useSlashSource } from '@/next/bindings/slash-source';
+import { UI_REQUEST, requestUi } from '@/next/stores/ui-requests';
+import type { ISlashActions } from '@/next/features/composer/slash-model';
 import Composer from '@/next/features/composer/composer';
 import type { Conversation, ConvId, MachineId } from '@/next/protocol/v2';
-import { clearDraft, NEW_CHAT, setDraft, useDraft } from '@/next/stores/drafts';
+import { clearDraft, NEW_CHAT } from '@/next/stores/drafts';
+import { useDraftField } from '@/next/bindings/use-draft';
 import {
   clearMentions,
   MENTION_KIND,
@@ -21,7 +24,7 @@ import {
   useMentions,
   withMentions,
 } from '@/next/stores/mentions';
-import { limitsOf, useMachine } from '@/next/stores/machines';
+import { limitsOf } from '@/next/stores/machines';
 import { useVoice } from '@/next/bindings/use-voice';
 import { useEnterSends } from '@/next/stores/me';
 import { useDefaultCwd } from '@/next/stores/projects';
@@ -43,20 +46,20 @@ export const startFolder = (
 interface IHomeComposerProps {
   machine: MachineId | null;
   conversations: readonly Conversation[] | null;
+  /** The project the chat starts in (picked in the sidebar); without one it starts in the usual folder. */
+  projectId?: string | null;
   onCreated: (id: ConvId) => void;
 }
 
-const HomeComposer = ({ machine, conversations, onCreated }: IHomeComposerProps) => {
+const HomeComposer = ({ machine, conversations, projectId = null, onCreated }: IHomeComposerProps) => {
   const enterSends = useEnterSends();
-  const draft = useDraft(NEW_CHAT);
-  const text = draft?.text ?? '';
-  const files = useMemo(() => draft?.attachments ?? [], [draft]);
-  const mentions = useMentions(NEW_CHAT);
-  const uploads = useUploads(machine, NEW_CHAT, files);
-  const voice = useVoice(machine, text, (value) => setDraft(NEW_CHAT, { text: value, attachments: files }));
-  const [creating, setCreating] = useState(false);
   // Arriving with something taken from the Apps screen, the person goes on in the field.
   const field = useRef<HTMLTextAreaElement>(null);
+  const { text, files, setText, read } = useDraftField(NEW_CHAT, field);
+  const mentions = useMentions(NEW_CHAT);
+  const uploads = useUploads(machine, NEW_CHAT, files);
+  const voice = useVoice(machine, text, setText, read);
+  const [creating, setCreating] = useState(false);
   useEffect(() => {
     if (mentions.length > 0) field.current?.focus();
     // Only on arrival: a chip added or removed later leaves the focus where the person put it.
@@ -64,31 +67,17 @@ const HomeComposer = ({ machine, conversations, onCreated }: IHomeComposerProps)
   }, []);
   const defaultCwd = useDefaultCwd(machine);
   const cwd = machine ? startFolder(conversations, machine, defaultCwd ?? null) : null;
-  const machineView = useMachine(machine);
-  const agents = pickerAgents(machineView?.machine.agents ?? []);
-  const [picked, setPicked] = useState<IModelChoice | null>(null);
-  const [last] = useState(readLastChoice);
-  // A new chat starts on the person's pick, else the default of the agent's settings file, else the last pick, and
-  // only else the agent's first model; a pick of an agent the machine no longer runs gives way the same.
-  const ready = agents.filter((a) => a.available);
-  const readsSettings = (provider: IModelChoice['provider']) =>
-    machine !== null && ready.some((a) => a.provider === provider);
-  const claudeSettings = useAgentSettings(machine ?? '', 'claude', readsSettings('claude'));
-  const codexSettings = useAgentSettings(machine ?? '', 'codex', readsSettings('codex'));
-  const choice = startChoice({
-    ready,
-    picked,
-    last,
-    settings: {
-      claude: claudeSettings.state.k === 'ready' ? claudeSettings.state.value.options : null,
-      codex: codexSettings.state.k === 'ready' ? codexSettings.state.value.options : null,
-    },
-  });
-  const onPick = (next: IModelChoice) => {
-    setPicked(next);
-    rememberChoice(next);
-  };
+  const { choice, agents, onPick } = useStartChoice(machine);
   const limits = useAgentLimits(machine, choice?.provider ?? null);
+  // «/» on the start page: the commands that may start a chat, the model and depth of the pill, the earlier sessions.
+  const slashActions = useMemo<ISlashActions>(() => ({ resume: () => requestUi(UI_REQUEST.resume) }), []);
+  const slash = useSlashSource({
+    machine,
+    conv: null,
+    provider: choice?.provider ?? null,
+    cwd,
+    actions: slashActions,
+  });
 
   const onSubmit = useCallback(() => {
     if (creating) return;
@@ -96,7 +85,10 @@ const HomeComposer = ({ machine, conversations, onCreated }: IHomeComposerProps)
       toast(t('next.newChat.connecting'), { tone: 'info' });
       return;
     }
-    if (!cwd) {
+    let where: NewConversation['where'] | null = null;
+    if (projectId) where = { projectId };
+    else if (cwd) where = { cwd };
+    if (!where) {
       toast(t('next.newChat.noFolder'), { tone: 'warning' });
       return;
     }
@@ -107,9 +99,9 @@ const HomeComposer = ({ machine, conversations, onCreated }: IHomeComposerProps)
     setCreating(true);
     if (choice) rememberChoice(choice);
     const created = createConversation(machine, {
-      where: { cwd },
+      where,
       provider: choice?.provider ?? 'claude',
-      model: choice?.model ? { id: choice.model, effort: choice.effort } : null,
+      model: choice?.model ? { id: choice.model, effort: choice.effort, ultracode: choice.ultracode } : null,
       first: { text: withMentions(mentions, text.trim()), attachments: uploads.ready },
     });
     void created.done.then((st) => {
@@ -129,7 +121,7 @@ const HomeComposer = ({ machine, conversations, onCreated }: IHomeComposerProps)
       setCreating(false);
       onCreated(id);
     });
-  }, [machine, creating, cwd, text, mentions, uploads, onCreated, choice, conversations]);
+  }, [machine, creating, cwd, projectId, text, mentions, uploads, onCreated, choice, conversations]);
 
   const srcOf = useCallback((item: { id: string }) => (machine ? uploadSrc(machine, item) : null), [machine]);
 
@@ -140,11 +132,12 @@ const HomeComposer = ({ machine, conversations, onCreated }: IHomeComposerProps)
           <Composer
             enterSends={enterSends}
             value={text}
-            onChange={(value) => setDraft(NEW_CHAT, { text: value, attachments: files })}
+            onChange={setText}
             onSubmit={onSubmit}
             mode="new"
             onStop={() => Promise.resolve()}
             picker={choice && { value: choice, agents, locked: false, onChange: onPick }}
+            slash={slash}
             quotes={mentions.map((m) => ({
               id: m.id,
               label: m.label,

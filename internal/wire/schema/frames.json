@@ -14,12 +14,12 @@
     "Feature": {
       "enum": [
         "queue", "steer", "questions", "permissions", "background", "model", "voice", "files", "checkpoints",
-        "designly", "search", "vault", "push", "terminal", "machine", "apps", "settings"
+        "designly", "search", "vault", "push", "terminal", "machine", "apps", "settings", "drafts", "queue-move"
       ]
     },
     "Reach": {"enum": ["online", "unreachable", "unknown"]},
     "AgentInstallStatus": {"enum": ["ready", "missing", "login-required"]},
-    "Effort": {"enum": ["low", "medium", "high", "xhigh", "max", "ultracode"]},
+    "Effort": {"enum": ["low", "medium", "high", "xhigh", "max"]},
     "GoalStatus": {"enum": ["active", "paused", "met"]},
     "Goal": {
       "type": "object",
@@ -29,6 +29,15 @@
         "text": {"type": "string", "minLength": 1},
         "status": {"$ref": "#/$defs/GoalStatus"},
         "since": {"type": "integer", "minimum": 0}
+      }
+    },
+    "Recap": {
+      "type": "object",
+      "required": ["text", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "text": {"type": "string", "minLength": 1},
+        "at": {"type": "integer", "minimum": 0}
       }
     },
     "TitleSource": {"enum": ["user", "agent", "first-message"]},
@@ -73,7 +82,7 @@
     "ClientFrameKind": {"enum": ["hello", "sub", "unsub", "ping"]},
     "ServerFrameKind": {"enum": ["welcome", "snapshot", "ev", "pong", "error"]},
     "MachineEventType": {"enum": ["machine_status", "machine_load"]},
-    "ConvsEventType": {"enum": ["conversation_upsert", "conversation_state", "conversation_seen", "conversation_removed", "project_upsert"]},
+    "ConvsEventType": {"enum": ["conversation_upsert", "conversation_state", "conversation_seen", "conversation_removed", "project_upsert", "favorites_upsert", "draft_upsert"]},
     "ConvEventType": {
       "enum": [
         "turn_started", "step", "entry_update", "entry_replace", "now", "question_asked",
@@ -88,7 +97,8 @@
         "send", "cancel", "retry", "promote", "answer", "decide", "interrupt", "queue.resume", "seen",
         "conversation.create", "conversation.rename", "conversation.pin", "conversation.move",
         "conversation.delete", "conversation.restore", "conversation.resume", "model", "bg.stop",
-        "project.create"
+        "project.create", "favorites.group.create", "favorites.group.rename", "favorites.group.delete",
+        "favorites.group.move", "favorites.place", "goal", "draft.set", "queue.move"
       ]
     },
     "PromoteTo": {"enum": ["now", "steer"]},
@@ -146,7 +156,8 @@
         "label": {"type": "string", "minLength": 1},
         "hint": {"type": "string"},
         "efforts": {"type": "array", "items": {"$ref": "#/$defs/Effort"}},
-        "defaultEffort": {"oneOf": [{"$ref": "#/$defs/Effort"}, {"type": "null"}]}
+        "defaultEffort": {"oneOf": [{"$ref": "#/$defs/Effort"}, {"type": "null"}]},
+        "ultracode": {"type": "boolean"}
       }
     },
     "MachineAgent": {
@@ -455,7 +466,7 @@
       "enum": [
         "model", "effort", "baseUrl", "fallbackModel", "thinking", "outputStyle", "permissionMode", "sandbox",
         "projectMcp", "compactWindow", "memory", "keepDays", "hooks", "coauthor", "updates", "summary", "fast",
-        "sandboxMode", "network", "approval", "search", "history"
+        "sandboxMode", "network", "approval", "search", "history", "ultracode"
       ]
     },
     "AgentOptionValue": {"oneOf": [{"type": "string", "minLength": 1, "maxLength": 500}, {"type": "boolean"}, {"type": "integer", "minimum": 1}, {"type": "null"}]},
@@ -698,7 +709,31 @@
       "additionalProperties": false,
       "properties": {
         "id": {"type": "string", "minLength": 1},
-        "effort": {"oneOf": [{"$ref": "#/$defs/Effort"}, {"type": "null"}]}
+        "effort": {"oneOf": [{"$ref": "#/$defs/Effort"}, {"type": "null"}]},
+        "ultracode": {"type": "boolean"}
+      }
+    },
+    "PendingModel": {
+      "type": "object",
+      "required": ["id", "effort", "since", "applying"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "effort": {"oneOf": [{"$ref": "#/$defs/Effort"}, {"type": "null"}]},
+        "ultracode": {"type": "boolean"},
+        "since": {"type": "integer", "minimum": 0},
+        "applying": {"type": "boolean"}
+      }
+    },
+    "ModelSwitch": {
+      "type": "object",
+      "required": ["at", "from", "to"],
+      "additionalProperties": false,
+      "properties": {
+        "at": {"type": "integer", "minimum": 0},
+        "from": {"oneOf": [{"$ref": "#/$defs/Model"}, {"type": "null"}]},
+        "to": {"$ref": "#/$defs/Model"},
+        "refused": {"$ref": "#/$defs/RefuseCode"}
       }
     },
     "AgentState": {
@@ -904,6 +939,10 @@
         "queue": {"$ref": "#/$defs/QueueSummary"},
         "gate": {"oneOf": [{"$ref": "#/$defs/GateRef"}, {"type": "null"}]},
         "goal": {"$ref": "#/$defs/Goal"},
+        "recap": {"$ref": "#/$defs/Recap"},
+        "pendingModel": {"$ref": "#/$defs/PendingModel"},
+        "modelLog": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/ModelSwitch"}},
+        "bgAgents": {"type": "integer", "minimum": 1},
         "rev": {"type": "integer", "minimum": 1}
       }
     },
@@ -1360,7 +1399,42 @@
       "properties": {
         "conversations": {"type": "array", "items": {"$ref": "#/$defs/Conversation"}},
         "projects": {"type": "array", "items": {"$ref": "#/$defs/Project"}},
-        "defaultCwd": {"type": "string"}
+        "defaultCwd": {"type": "string"},
+        "favorites": {"$ref": "#/$defs/Favorites"},
+        "drafts": {"type": "array", "items": {"$ref": "#/$defs/Draft"}}
+      }
+    },
+    "DraftKey": {"type": "string", "pattern": "^(tab-[A-Za-z0-9_-]+|new)$"},
+    "Draft": {
+      "type": "object",
+      "required": ["key", "text", "rev", "deviceId", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "key": {"$ref": "#/$defs/DraftKey"},
+        "text": {"type": "string", "maxLength": 20000},
+        "attachments": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/AttachmentRef"}},
+        "rev": {"type": "integer", "minimum": 1},
+        "deviceId": {"type": "string", "minLength": 1},
+        "at": {"type": "integer", "minimum": 0}
+      }
+    },
+    "FavGroup": {
+      "type": "object",
+      "required": ["id", "name", "chats"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/FavGroupId"},
+        "name": {"type": "string", "minLength": 1, "maxLength": 60},
+        "chats": {"type": "array", "items": {"type": "string", "pattern": "^tab-[A-Za-z0-9_-]+$"}}
+      }
+    },
+    "Favorites": {
+      "type": "object",
+      "required": ["groups", "loose"],
+      "additionalProperties": false,
+      "properties": {
+        "groups": {"type": "array", "items": {"$ref": "#/$defs/FavGroup"}},
+        "loose": {"type": "array", "items": {"type": "string", "pattern": "^tab-[A-Za-z0-9_-]+$"}}
       }
     },
     "ConvSnapshot": {
@@ -1444,6 +1518,18 @@
           "required": ["type", "project"],
           "additionalProperties": false,
           "properties": {"type": {"const": "project_upsert"}, "project": {"$ref": "#/$defs/Project"}}
+        },
+        {
+          "type": "object",
+          "required": ["type", "favorites"],
+          "additionalProperties": false,
+          "properties": {"type": {"const": "favorites_upsert"}, "favorites": {"$ref": "#/$defs/Favorites"}}
+        },
+        {
+          "type": "object",
+          "required": ["type", "draft"],
+          "additionalProperties": false,
+          "properties": {"type": {"const": "draft_upsert"}, "draft": {"$ref": "#/$defs/Draft"}}
         }
       ]
     },
@@ -1979,7 +2065,8 @@
         "opId": {"type": "string", "minLength": 1},
         "id": {"$ref": "#/$defs/ConvId"},
         "model": {"type": "string", "minLength": 1},
-        "effort": {"oneOf": [{"$ref": "#/$defs/Effort"}, {"type": "null"}]}
+        "effort": {"oneOf": [{"$ref": "#/$defs/Effort"}, {"type": "null"}]},
+        "ultracode": {"type": "boolean"}
       }
     },
     "Cmd_bg_stop": {
@@ -1992,6 +2079,16 @@
         "taskId": {"type": "string", "minLength": 1}
       }
     },
+    "Cmd_goal": {
+      "type": "object",
+      "required": ["opId", "id", "text"],
+      "additionalProperties": false,
+      "properties": {
+        "opId": {"type": "string", "minLength": 1},
+        "id": {"$ref": "#/$defs/ConvId"},
+        "text": {"type": "string", "maxLength": 2000, "pattern": "^[^\\r\\n]*$"}
+      }
+    },
     "Cmd_project_create": {
       "type": "object",
       "required": ["opId"],
@@ -2000,6 +2097,79 @@
         "opId": {"type": "string", "minLength": 1},
         "path": {"type": "string", "minLength": 1},
         "name": {"type": "string", "minLength": 1, "maxLength": 120}
+      }
+    },
+    "Cmd_favorites_group_create": {
+      "type": "object",
+      "required": ["opId", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "opId": {"type": "string", "minLength": 1},
+        "name": {"type": "string", "minLength": 1, "maxLength": 60}
+      }
+    },
+    "Cmd_favorites_group_rename": {
+      "type": "object",
+      "required": ["opId", "id", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "opId": {"type": "string", "minLength": 1},
+        "id": {"$ref": "#/$defs/FavGroupId"},
+        "name": {"type": "string", "minLength": 1, "maxLength": 60}
+      }
+    },
+    "Cmd_favorites_group_delete": {
+      "type": "object",
+      "required": ["opId", "id"],
+      "additionalProperties": false,
+      "properties": {
+        "opId": {"type": "string", "minLength": 1},
+        "id": {"$ref": "#/$defs/FavGroupId"}
+      }
+    },
+    "Cmd_favorites_group_move": {
+      "type": "object",
+      "required": ["opId", "id", "beforeId"],
+      "additionalProperties": false,
+      "properties": {
+        "opId": {"type": "string", "minLength": 1},
+        "id": {"$ref": "#/$defs/FavGroupId"},
+        "beforeId": {"oneOf": [{"$ref": "#/$defs/FavGroupId"}, {"type": "null"}]}
+      }
+    },
+    "Cmd_favorites_place": {
+      "type": "object",
+      "required": ["opId", "id", "groupId", "beforeId"],
+      "additionalProperties": false,
+      "properties": {
+        "opId": {"type": "string", "minLength": 1},
+        "id": {"$ref": "#/$defs/ConvId"},
+        "groupId": {"oneOf": [{"$ref": "#/$defs/FavGroupId"}, {"type": "null"}]},
+        "beforeId": {"oneOf": [{"$ref": "#/$defs/ConvId"}, {"type": "null"}]}
+      }
+    },
+    "FavGroupId": {"type": "string", "pattern": "^fg-[A-Za-z0-9]{4,40}$"},
+    "Cmd_queue_move": {
+      "type": "object",
+      "required": ["opId", "conversationId", "clientId", "beforeClientId"],
+      "additionalProperties": false,
+      "properties": {
+        "opId": {"type": "string", "minLength": 1},
+        "conversationId": {"$ref": "#/$defs/ConvId"},
+        "clientId": {"type": "string", "minLength": 1},
+        "beforeClientId": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "null"}]}
+      }
+    },
+    "Cmd_draft_set": {
+      "type": "object",
+      "required": ["opId", "key", "text", "rev"],
+      "additionalProperties": false,
+      "properties": {
+        "opId": {"type": "string", "minLength": 1},
+        "key": {"$ref": "#/$defs/DraftKey"},
+        "text": {"type": "string", "maxLength": 20000},
+        "attachments": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/AttachmentRef"}},
+        "rev": {"type": "integer", "minimum": 1}
       }
     },
     "Command": {
@@ -2117,6 +2287,54 @@
           "required": ["op", "body"],
           "additionalProperties": false,
           "properties": {"op": {"const": "project.create"}, "body": {"$ref": "#/$defs/Cmd_project_create"}}
+        },
+        {
+          "type": "object",
+          "required": ["op", "body"],
+          "additionalProperties": false,
+          "properties": {"op": {"const": "favorites.group.create"}, "body": {"$ref": "#/$defs/Cmd_favorites_group_create"}}
+        },
+        {
+          "type": "object",
+          "required": ["op", "body"],
+          "additionalProperties": false,
+          "properties": {"op": {"const": "favorites.group.rename"}, "body": {"$ref": "#/$defs/Cmd_favorites_group_rename"}}
+        },
+        {
+          "type": "object",
+          "required": ["op", "body"],
+          "additionalProperties": false,
+          "properties": {"op": {"const": "favorites.group.delete"}, "body": {"$ref": "#/$defs/Cmd_favorites_group_delete"}}
+        },
+        {
+          "type": "object",
+          "required": ["op", "body"],
+          "additionalProperties": false,
+          "properties": {"op": {"const": "favorites.group.move"}, "body": {"$ref": "#/$defs/Cmd_favorites_group_move"}}
+        },
+        {
+          "type": "object",
+          "required": ["op", "body"],
+          "additionalProperties": false,
+          "properties": {"op": {"const": "favorites.place"}, "body": {"$ref": "#/$defs/Cmd_favorites_place"}}
+        },
+        {
+          "type": "object",
+          "required": ["op", "body"],
+          "additionalProperties": false,
+          "properties": {"op": {"const": "goal"}, "body": {"$ref": "#/$defs/Cmd_goal"}}
+        },
+        {
+          "type": "object",
+          "required": ["op", "body"],
+          "additionalProperties": false,
+          "properties": {"op": {"const": "draft.set"}, "body": {"$ref": "#/$defs/Cmd_draft_set"}}
+        },
+        {
+          "type": "object",
+          "required": ["op", "body"],
+          "additionalProperties": false,
+          "properties": {"op": {"const": "queue.move"}, "body": {"$ref": "#/$defs/Cmd_queue_move"}}
         }
       ]
     },
@@ -2331,6 +2549,86 @@
           "properties": {
             "op": {"const": "project.create"},
             "body": {"$ref": "#/$defs/Cmd_project_create"},
+            "result": {"$ref": "#/$defs/CmdResult"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "body", "result"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"const": "favorites.group.create"},
+            "body": {"$ref": "#/$defs/Cmd_favorites_group_create"},
+            "result": {"$ref": "#/$defs/CmdResult"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "body", "result"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"const": "favorites.group.rename"},
+            "body": {"$ref": "#/$defs/Cmd_favorites_group_rename"},
+            "result": {"$ref": "#/$defs/CmdResult"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "body", "result"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"const": "favorites.group.delete"},
+            "body": {"$ref": "#/$defs/Cmd_favorites_group_delete"},
+            "result": {"$ref": "#/$defs/CmdResult"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "body", "result"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"const": "favorites.group.move"},
+            "body": {"$ref": "#/$defs/Cmd_favorites_group_move"},
+            "result": {"$ref": "#/$defs/CmdResult"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "body", "result"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"const": "favorites.place"},
+            "body": {"$ref": "#/$defs/Cmd_favorites_place"},
+            "result": {"$ref": "#/$defs/CmdResult"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "body", "result"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"const": "goal"},
+            "body": {"$ref": "#/$defs/Cmd_goal"},
+            "result": {"$ref": "#/$defs/CmdResult"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "body", "result"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"const": "draft.set"},
+            "body": {"$ref": "#/$defs/Cmd_draft_set"},
+            "result": {"$ref": "#/$defs/CmdResult"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "body", "result"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"const": "queue.move"},
+            "body": {"$ref": "#/$defs/Cmd_queue_move"},
             "result": {"$ref": "#/$defs/CmdResult"}
           }
         }

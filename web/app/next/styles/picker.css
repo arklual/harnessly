@@ -244,91 +244,7 @@
 .hx-effort__stop:hover::after {
   transform: scale(1.5);
 }
-/* The place of the thumb and of each stop: data-n stops, data-p the chosen one, data-k each — attributes */
-.hx-effort[data-n='2'][data-p='0'] {
-  --p: 0;
-}
-.hx-effort[data-n='2'] .hx-effort__stop[data-k='0'] {
-  --k: 0;
-}
-.hx-effort[data-n='2'][data-p='1'] {
-  --p: 1;
-}
-.hx-effort[data-n='2'] .hx-effort__stop[data-k='1'] {
-  --k: 1;
-}
-.hx-effort[data-n='3'][data-p='0'] {
-  --p: 0;
-}
-.hx-effort[data-n='3'] .hx-effort__stop[data-k='0'] {
-  --k: 0;
-}
-.hx-effort[data-n='3'][data-p='1'] {
-  --p: 0.5;
-}
-.hx-effort[data-n='3'] .hx-effort__stop[data-k='1'] {
-  --k: 0.5;
-}
-.hx-effort[data-n='3'][data-p='2'] {
-  --p: 1;
-}
-.hx-effort[data-n='3'] .hx-effort__stop[data-k='2'] {
-  --k: 1;
-}
-.hx-effort[data-n='4'][data-p='0'] {
-  --p: 0;
-}
-.hx-effort[data-n='4'] .hx-effort__stop[data-k='0'] {
-  --k: 0;
-}
-.hx-effort[data-n='4'][data-p='1'] {
-  --p: 0.3333;
-}
-.hx-effort[data-n='4'] .hx-effort__stop[data-k='1'] {
-  --k: 0.3333;
-}
-.hx-effort[data-n='4'][data-p='2'] {
-  --p: 0.6667;
-}
-.hx-effort[data-n='4'] .hx-effort__stop[data-k='2'] {
-  --k: 0.6667;
-}
-.hx-effort[data-n='4'][data-p='3'] {
-  --p: 1;
-}
-.hx-effort[data-n='4'] .hx-effort__stop[data-k='3'] {
-  --k: 1;
-}
-.hx-effort[data-n='5'][data-p='0'] {
-  --p: 0;
-}
-.hx-effort[data-n='5'] .hx-effort__stop[data-k='0'] {
-  --k: 0;
-}
-.hx-effort[data-n='5'][data-p='1'] {
-  --p: 0.25;
-}
-.hx-effort[data-n='5'] .hx-effort__stop[data-k='1'] {
-  --k: 0.25;
-}
-.hx-effort[data-n='5'][data-p='2'] {
-  --p: 0.5;
-}
-.hx-effort[data-n='5'] .hx-effort__stop[data-k='2'] {
-  --k: 0.5;
-}
-.hx-effort[data-n='5'][data-p='3'] {
-  --p: 0.75;
-}
-.hx-effort[data-n='5'] .hx-effort__stop[data-k='3'] {
-  --k: 0.75;
-}
-.hx-effort[data-n='5'][data-p='4'] {
-  --p: 1;
-}
-.hx-effort[data-n='5'] .hx-effort__stop[data-k='4'] {
-  --k: 1;
-}
+/* The place of the thumb (--p) and of each stop (--k), 0…1 along the track: set by the picker for any number of stops. */
 .hx-effort[data-frozen] {
   cursor: default;
   opacity: 0.55;
@@ -516,5 +432,69 @@
   }
   .hx-picker__model {
     min-height: 44px;
+  }
+}
+
+/* Ultracode: a mode beside the depth, not a stop of it. On the pill an accent ring with a slow glow and a mark of its
+   own before the name, so «model · depth» still reads as it did; in the picker a switch under the slider. */
+.hx-model[data-ultracode='true'] {
+  border-color: color-mix(in srgb, var(--hx-accent) 55%, var(--hx-border-strong));
+  box-shadow: 0 0 0 3px var(--hx-accent-soft);
+  animation: hx-ultra-glow 2.8s var(--hx-ease-out) infinite alternate;
+}
+.hx-model .hx-model__ultra {
+  color: var(--hx-accent);
+}
+@keyframes hx-ultra-glow {
+  from {
+    box-shadow: 0 0 0 2px var(--hx-accent-soft);
+  }
+  to {
+    box-shadow:
+      0 0 0 3px var(--hx-accent-soft),
+      0 0 14px var(--hx-accent-soft);
+  }
+}
+.hx-picker__ultra {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--hx-bg-hover);
+  transition: background var(--hx-dur-md) var(--hx-ease-out);
+}
+.hx-picker__ultra[data-on='true'] {
+  background: var(--hx-accent-soft);
+}
+.hx-picker__ultra-ic {
+  flex: none;
+  color: var(--hx-fg-3);
+  transition: color var(--hx-dur-md) var(--hx-ease-out);
+}
+.hx-picker__ultra[data-on='true'] .hx-picker__ultra-ic {
+  color: var(--hx-accent);
+}
+.hx-picker__ultra-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.hx-picker__ultra-name {
+  font-size: var(--hx-text-sm);
+  font-weight: var(--hx-weight-medium);
+  color: var(--hx-fg-1);
+}
+.hx-picker__ultra-hint {
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--hx-fg-3);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-model[data-ultracode='true'] {
+    animation: none;
   }
 }

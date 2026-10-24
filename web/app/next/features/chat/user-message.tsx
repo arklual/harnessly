@@ -1,13 +1,19 @@
 // The person's message. Confirmed it is a plain bubble; while it goes out it is pale and says what happens (spec §1:
 // sending → «takes longer than usual» after 3 s). Without a network, or while the machine does not answer, it waits
 // quietly and goes by itself (Delete only); a red edge, the reason and Delete are for a message the runtime refused.
-import AttachmentThumb from '@/next/ui/attachment-thumb';
+import AttachmentThumb, { ThumbSet } from '@/next/ui/attachment-thumb';
 import { memo } from 'react';
 import { MESSAGE_PHASE, useMessagePhase, type TMessagePhase } from '@/next/features/chat/message-phase';
 import type { AttachmentRef, Message, MessageFailure } from '@/next/features/chat/types';
 import Icon from '@/next/ui/icon';
 import usePending, { isBusy, PENDING } from '@/next/ui/use-pending';
 import { t } from '@/next/i18n';
+import { readAnnotated, type ISentNote } from '@/next/features/designly/annotation';
+import { Pasted, splitPasted } from '@/next/features/chat/pasted';
+import { parsePeer } from '@/next/features/chat/peer';
+import { PEER_DELIVERY, PeerCard, type TPeerDelivery } from '@/next/features/chat/peer-card';
+
+export { splitPasted };
 
 const FAILURE_KEYS: Record<MessageFailure, string> = {
   'upload-failed': 'next.message.failUpload',
@@ -52,11 +58,27 @@ const IMAGE_TOKEN = /\[Image #\d+\]\s*/g;
 
 /** Pictures as large previews without a name (styles: the chip goes when the picture loads); files as a chip. */
 const Attachments = ({ items }: { items: AttachmentRef[] }) => (
+  <ThumbSet.Provider value={items}>
+    <div className="hx-msg-user__files">
+      {items.map((item) => (
+        <span key={item.id} className="hx-attach" data-kind={item.kind} title={item.name}>
+          <AttachmentThumb item={item} className="hx-attach__thumb" />
+          <span className="hx-attach__name">{item.name}</span>
+        </span>
+      ))}
+    </div>
+  </ThumbSet.Provider>
+);
+
+/** A design's notes on its blocks that went with the words (features/designly/annotation.ts): chips under the bubble. */
+const Notes = ({ notes }: { notes: readonly ISentNote[] }) => (
   <div className="hx-msg-user__files">
-    {items.map((item) => (
-      <span key={item.id} className="hx-attach" data-kind={item.kind} title={item.name}>
-        <AttachmentThumb item={item} className="hx-attach__thumb" />
-        <span className="hx-attach__name">{item.name}</span>
+    {notes.map((note) => (
+      <span key={note.n} className="hx-attach" data-kind="quote" title={note.comment || note.label}>
+        <span className="hx-attach__thumb">
+          <Icon name="square-dashed-mouse-pointer" size="sm" />
+        </span>
+        <span className="hx-attach__name">{note.label}</span>
       </span>
     ))}
   </div>
@@ -66,11 +88,12 @@ interface IOutgoingStateProps {
   message: Message;
   phase: TMessagePhase;
   onRetry: (clientId: string) => Promise<unknown>;
+  onResend?: (clientId: string) => Promise<unknown>;
   onDelete: (clientId: string) => Promise<unknown>;
 }
 
-const OutgoingState = ({ message, phase, onRetry, onDelete }: IOutgoingStateProps) => {
-  const action = usePending<'retry' | 'delete'>();
+const OutgoingState = ({ message, phase, onRetry, onResend, onDelete }: IOutgoingStateProps) => {
+  const action = usePending<'retry' | 'resend' | 'delete'>();
   const busy = isBusy(action.phase);
   if (phase === MESSAGE_PHASE.handed) {
     return (
@@ -109,6 +132,7 @@ const OutgoingState = ({ message, phase, onRetry, onDelete }: IOutgoingStateProp
   if (phase !== MESSAGE_PHASE.failed || message.state.k !== 'failed') return null;
   const reason = reasonOf(message, message.state.code);
   const retryable = message.state.retryable;
+  const resendable = !!message.resendable && !!onResend;
   return (
     <div className="hx-msg-user__state" data-tone="fail" role="alert">
       <Icon name="circle-alert" size="sm" />
@@ -122,6 +146,18 @@ const OutgoingState = ({ message, phase, onRetry, onDelete }: IOutgoingStateProp
           onClick={() => action.run('retry', () => onRetry(message.clientId))}
         >
           {t('next.message.retry')}
+          <span className="hx-spin" aria-hidden="true" />
+        </button>
+      )}
+      {resendable && (
+        <button
+          type="button"
+          className="hx-msg-user__act"
+          data-busy={(busy && action.key === 'resend') || undefined}
+          disabled={busy}
+          onClick={() => action.run('resend', () => onResend(message.clientId))}
+        >
+          {t('next.message.resend')}
           <span className="hx-spin" aria-hidden="true" />
         </button>
       )}
@@ -148,10 +184,20 @@ interface IUserMessageProps {
   steered?: boolean;
   offline: boolean;
   onRetry: (clientId: string) => Promise<unknown>;
+  /** Sends a refused message again as a new one (only for a refusal whose cause may have passed). */
+  onResend?: (clientId: string) => Promise<unknown>;
   onDelete: (clientId: string) => Promise<unknown>;
 }
 
 const SENT_STATE = { k: 'done', turnId: '' } as const;
+
+/** How far another agent's message got: the outbox's phase while it goes, the transcript's once it is read. */
+const peerDelivery = (phase: TMessagePhase, outgoing: Message | null, steered: boolean): TPeerDelivery => {
+  if (outgoing === null) return steered ? PEER_DELIVERY.readMidTurn : PEER_DELIVERY.read;
+  if (phase === MESSAGE_PHASE.failed) return PEER_DELIVERY.failed;
+  if (phase === MESSAGE_PHASE.handed) return PEER_DELIVERY.handed;
+  return PEER_DELIVERY.waiting;
+};
 
 const UserMessage = ({
   text,
@@ -160,6 +206,7 @@ const UserMessage = ({
   steered = false,
   offline,
   onRetry,
+  onResend,
   onDelete,
 }: IUserMessageProps) => {
   const phase = useMessagePhase(
@@ -169,10 +216,13 @@ const UserMessage = ({
     outgoing?.handed ?? false,
     outgoing?.waitsMachine ?? false,
   );
+  // Another agent's words are never the person's bubble (internal/peers delivers them as an envelope).
+  const peer = parsePeer(text);
+  if (peer) return <PeerCard peer={peer} delivery={peerDelivery(phase, outgoing, steered)} />;
   let tag: string | undefined;
   if (steered) tag = STEER_TAG.sent;
   else if (outgoing?.mode === 'steer') tag = STEER_TAG[phase];
-  const shown = text.replace(IMAGE_TOKEN, '').trim();
+  const { text: shown, notes } = readAnnotated(text.replace(IMAGE_TOKEN, '').trim());
   return (
     <div className="hx-msg" data-kind="user">
       <div className="hx-msg-user" data-send={SEND_LOOK[phase]}>
@@ -183,8 +233,23 @@ const UserMessage = ({
           </div>
         )}
         {attachments.length > 0 && <Attachments items={attachments} />}
-        {shown && <div className="hx-bubble">{shown}</div>}
-        {outgoing && <OutgoingState message={outgoing} phase={phase} onRetry={onRetry} onDelete={onDelete} />}
+        {shown && (
+          <div className="hx-bubble">
+            {splitPasted(shown).map((part) =>
+              part.pasted ? <Pasted key={part.key} text={part.text} /> : <p key={part.key}>{part.text}</p>,
+            )}
+          </div>
+        )}
+        {notes.length > 0 && <Notes notes={notes} />}
+        {outgoing && (
+          <OutgoingState
+            message={outgoing}
+            phase={phase}
+            onRetry={onRetry}
+            onResend={onResend}
+            onDelete={onDelete}
+          />
+        )}
       </div>
     </div>
   );

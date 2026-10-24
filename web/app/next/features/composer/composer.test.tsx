@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Composer, { type IComposerProps } from '@/next/features/composer/composer';
 import Queue from '@/next/features/composer/queue';
@@ -111,6 +111,192 @@ describe('Queue rows', () => {
     );
     expect(screen.getByText('The agent reads it after the current step')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+  });
+});
+
+describe('Queue row controls', () => {
+  const waiting = (clientId: string, over: Partial<QueueRow> = {}): QueueRow => ({
+    clientId,
+    text: `message ${clientId}`,
+    attachments: [],
+    state: { k: 'queued', position: 1, reason: 'behind' },
+    ...over,
+  });
+  const thumb = { id: 'up_1', name: 'shot.png', kind: 'image', mime: 'image/png' } as const;
+  const rowsOf =
+    (...rows: QueueRow[]) =>
+    (
+      onMove?: (id: string, before: string | null) => Promise<unknown>,
+      onSendNow = vi.fn(() => Promise.resolve()),
+    ) =>
+      render(
+        <Queue
+          rows={rows}
+          paused={null}
+          waitingLimit={false}
+          onEdit={vi.fn()}
+          onSendNow={onSendNow}
+          onMove={onMove}
+          onRemove={vi.fn()}
+          onResume={vi.fn()}
+          onRetry={vi.fn()}
+        />,
+      );
+
+  it('every waiting row, with a picture or without, ends in «Send now», the pencil and the bin, in that order', () => {
+    rowsOf(waiting('a'), waiting('b', { attachments: [thumb] }))();
+    for (const row of screen.getAllByRole('listitem')) {
+      const names = Array.from(row.querySelectorAll('button')).map((b) => b.getAttribute('aria-label'));
+      expect(names).toEqual(['Send now', 'Edit', 'Remove from the queue']);
+    }
+    const withPicture = screen.getAllByRole('listitem')[1];
+    const order = Array.from(withPicture.children).map((el) => el.className.split(' ')[0] || el.tagName);
+    expect(order.indexOf('hx-queue__files')).toBeLessThan(order.indexOf('hx-queue__del'));
+  });
+
+  it('«Send now» sends the row it stands on', () => {
+    const onSendNow = vi.fn(() => Promise.resolve());
+    rowsOf(waiting('a'), waiting('b'))(undefined, onSendNow);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Send now' })[1]);
+    expect(onSendNow).toHaveBeenCalledWith('b');
+  });
+
+  it('draws a grip on each waiting row when the runtime can reorder, and none without it', () => {
+    const view = rowsOf(waiting('a'), waiting('b'));
+    view(undefined);
+    expect(screen.queryAllByRole('button', { name: 'Drag to change the order' })).toHaveLength(0);
+    cleanup();
+    view(vi.fn(() => Promise.resolve()));
+    expect(screen.getAllByRole('button', { name: 'Drag to change the order' })).toHaveLength(2);
+  });
+
+  it('draws no grip for a lone row, nor for one on its way to the agent', () => {
+    const onMove = vi.fn(() => Promise.resolve());
+    rowsOf(
+      waiting('a'),
+      waiting('b', { steer: true, state: { k: 'in-input' } as QueueRow['state'] }),
+    )(onMove);
+    expect(screen.queryAllByRole('button', { name: 'Drag to change the order' })).toHaveLength(0);
+  });
+
+  it('a grip is picked up as the queue\u2019s own kind, carrying the row\u2019s words', () => {
+    rowsOf(waiting('a'), waiting('b'))(vi.fn(() => Promise.resolve()));
+    const [grip] = screen.getAllByRole('button', { name: 'Drag to change the order' });
+    expect(grip.getAttribute('data-drag')).toBe('queued');
+    expect(grip.getAttribute('data-drag-id')).toBe('a');
+    expect(grip.getAttribute('data-drag-label')).toBe('message a');
+  });
+
+  it('↓ on a grip moves the row one place down, ↑ one up, and the ends of the line do not move', async () => {
+    const onMove = vi.fn(() => Promise.resolve());
+    rowsOf(waiting('a'), waiting('b'), waiting('c'))(onMove);
+    const grips = screen.getAllByRole('button', { name: 'Drag to change the order' });
+    fireEvent.keyDown(grips[0], { key: 'ArrowDown' });
+    expect(onMove).toHaveBeenLastCalledWith('a', 'c');
+    // Until the runtime has answered, nothing else is picked up.
+    expect(grips[2].hasAttribute('data-drag')).toBe(false);
+    await waitFor(() => expect(grips[2].hasAttribute('data-drag')).toBe(true));
+    fireEvent.keyDown(grips[2], { key: 'ArrowUp', altKey: true });
+    expect(onMove).toHaveBeenLastCalledWith('c', 'b');
+    onMove.mockClear();
+    fireEvent.keyDown(grips[0], { key: 'ArrowUp' });
+    fireEvent.keyDown(grips[2], { key: 'ArrowDown' });
+    expect(onMove).not.toHaveBeenCalled();
+  });
+});
+
+describe('Queue rows carried by the grip', () => {
+  const waiting = (clientId: string): QueueRow => ({
+    clientId,
+    text: `message ${clientId}`,
+    attachments: [],
+    state: { k: 'queued', position: 1, reason: 'behind' },
+  });
+  const pointer = (type: string, target: EventTarget, x: number, y: number) => {
+    const event = new MouseEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      clientX: x,
+      clientY: y,
+      button: 0,
+    });
+    Object.assign(event, { pointerId: 1, pointerType: 'mouse' });
+    act(() => {
+      target.dispatchEvent(event);
+    });
+  };
+  const slotOf = (id: string) => document.querySelector<HTMLElement>(`[data-drop-id="${id}"]`) as HTMLElement;
+  let under: Element | null = null;
+
+  beforeEach(() => {
+    under = null;
+    document.elementFromPoint = () => under;
+  });
+  // The click that ends a drag is eaten until the next task; no test hands it on to the next one.
+  afterEach(() => new Promise((done) => setTimeout(done, 0)));
+
+  const setup = (onMove = vi.fn(() => Promise.resolve())) => {
+    render(
+      <Queue
+        rows={[waiting('a'), waiting('b'), waiting('c')]}
+        paused={null}
+        waitingLimit={false}
+        onRemove={vi.fn()}
+        onResume={vi.fn()}
+        onRetry={vi.fn()}
+        onMove={onMove}
+      />,
+    );
+    for (const [i, id] of ['a', 'b', 'c'].entries()) {
+      const top = 100 + i * 40;
+      slotOf(id).getBoundingClientRect = () =>
+        ({ top, bottom: top + 40, height: 40, left: 0, right: 300, width: 300, x: 0, y: top }) as DOMRect;
+    }
+    return { onMove, grip: screen.getAllByRole('button', { name: 'Drag to change the order' })[0] };
+  };
+
+  it('drops the row under the pointer after the row it is over: a line shows where, the move goes on the drop', () => {
+    const { onMove, grip } = setup();
+    pointer('pointerdown', grip, 10, 110);
+    pointer('pointermove', window, 10, 170);
+    under = slotOf('b');
+    pointer('pointermove', window, 10, 170);
+    expect(slotOf('b').getAttribute('data-drop-edge')).toBe('after');
+    expect(grip.getAttribute('data-dragging')).toBe('true');
+    expect(onMove).not.toHaveBeenCalled();
+    pointer('pointerup', window, 10, 170);
+    expect(onMove).toHaveBeenCalledWith('a', 'c');
+    expect(slotOf('b').hasAttribute('data-drop-edge')).toBe(false);
+  });
+
+  it('puts the row last when it is dropped on the lower half of the last one', () => {
+    const { onMove, grip } = setup();
+    pointer('pointerdown', grip, 10, 110);
+    under = slotOf('c');
+    pointer('pointermove', window, 10, 205);
+    pointer('pointerup', window, 10, 205);
+    expect(onMove).toHaveBeenCalledWith('a', null);
+  });
+
+  it('shows no line over the row\u2019s own place and moves nothing', () => {
+    const { onMove, grip } = setup();
+    pointer('pointerdown', grip, 10, 110);
+    under = slotOf('a');
+    pointer('pointermove', window, 10, 130);
+    expect(slotOf('a').hasAttribute('data-drop-edge')).toBe(false);
+    pointer('pointerup', window, 10, 130);
+    expect(onMove).not.toHaveBeenCalled();
+  });
+
+  it('Escape puts the row down where it was', () => {
+    const { onMove, grip } = setup();
+    pointer('pointerdown', grip, 10, 110);
+    under = slotOf('c');
+    pointer('pointermove', window, 10, 170);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    pointer('pointerup', window, 10, 170);
+    expect(onMove).not.toHaveBeenCalled();
+    expect(grip.hasAttribute('data-dragging')).toBe(false);
   });
 });
 

@@ -20,6 +20,8 @@ import {
   type PersonSettings,
 } from '@/next/stores/me';
 import { toast } from '@/next/ui/toast';
+import { setTopTabs, useTopTabs } from '@/next/stores/tabs';
+import { setPaneAuto, usePaneAuto } from '@/next/stores/pane-auto';
 import { useTheme } from '@/platform/theme';
 
 /** The words for a change of the person's settings that did not go through. */
@@ -43,6 +45,8 @@ export const GeneralPage = ({ machine, name, pending }: IGeneralPageProps) => {
   const me = useMe();
   const { theme, setTheme } = useTheme();
   const password = useSignIn(machine);
+  const topTabs = useTopTabs();
+  const paneAuto = usePaneAuto();
   const settings = me.k === 'ready' ? me.me.settings : DEFAULT_SETTINGS;
   const email = me.k === 'ready' ? me.me.email : null;
   const { run, pending: waiting } = pending;
@@ -54,12 +58,16 @@ export const GeneralPage = ({ machine, name, pending }: IGeneralPageProps) => {
       theme={theme}
       textSize={settings.textSize}
       enterSends={settings.enterSends}
+      topTabs={topTabs}
+      paneAuto={paneAuto}
       language={locale()}
       account={{ name, hint, canSignOut: password }}
       busy={new Set(waiting.keys())}
       onTheme={setTheme}
       onTextSize={(textSize) => void run('textSize', failure, () => savePerson({ textSize }))}
       onEnterSends={(enterSends) => void run('enterSends', failure, () => savePerson({ enterSends }))}
+      onTopTabs={setTopTabs}
+      onPaneAuto={setPaneAuto}
       onSignOut={() => {
         void signOut(machine).then((res) => {
           if ('ok' in res) window.location.reload();

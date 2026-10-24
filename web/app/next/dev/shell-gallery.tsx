@@ -8,8 +8,8 @@
 //   &rail=1                            the desktop sidebar folded
 //   &open=search|notif|newproject|resume|pane|drawer|toast   a layer open on load
 //   &slow=1                            every action takes 4 s (the «longer than usual» state)
+//   &favs=none                         the favorites with nothing pinned (the empty state)
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useTheme } from '@/platform/theme';
 import ChatHeader from '@/next/features/header/chat-header';
 import NotificationCenter, { type INotification } from '@/next/features/notifications/notification-center';
 import { notificationsFromChats } from '@/next/features/notifications/from-chats';
@@ -20,9 +20,14 @@ import AppFrame from '@/next/features/shell/app-frame';
 import ChatStage from '@/next/features/shell/chat-stage';
 import Greeting from '@/next/features/shell/greeting';
 import PaneDrawer from '@/next/features/shell/pane-drawer';
+import ToolPane, { TOOLS_TAB } from '@/next/features/pane/tool-pane';
+import ToolsLauncher, { type ITool } from '@/next/features/pane/tools-launcher';
+import BrowserView from '@/next/features/pane/browser-view';
+import { BackgroundButton } from '@/next/features/header/header-buttons';
+import DesignlyHome from '@/next/features/designly/designly-home';
 import ResumeDialog, { type IResumeSession } from '@/next/features/shell/resume-dialog';
 import NewProjectDialog from '@/next/features/sidebar/new-project-dialog';
-import Sidebar, { THEME } from '@/next/features/sidebar/sidebar';
+import Sidebar from '@/next/features/sidebar/sidebar';
 import {
   CHAT_STATUS,
   MACHINE_HEALTH,
@@ -32,10 +37,18 @@ import {
   type IMachineCard,
   type IMachineChoice,
   type ISidebarChat,
+  type ISidebarFavorites,
   type ISidebarProject,
 } from '@/next/features/sidebar/types';
 import '@/next/styles/tokens.css';
+import '@/next/styles/motion.css';
+import '@/next/styles/icons.css';
+import '@/next/styles/ui.css';
+import '@/next/styles/site.css';
+import '@/next/styles/chat.css';
 import '@/next/styles/base.css';
+import '@/next/styles/icons.css';
+import '@/next/styles/ui.css';
 import '@/next/styles/shell.css';
 import '@/next/styles/sidebar.css';
 import '@/next/styles/header.css';
@@ -50,11 +63,219 @@ const params = new URLSearchParams(window.location.search);
 const LIST = params.get('list');
 const OPEN = params.get('open');
 const SLOW = params.get('slow') === '1';
+const FAVS = params.get('favs');
 
 const PROJECTS: readonly ISidebarProject[] = [
   { id: 'p-harnessly', name: 'harnessly' },
   { id: 'p-legalize', name: 'legalize' },
 ];
+
+/** The favorites as the machine would keep them: two groups, one chat of none; the third pinned chat is unplaced. */
+const SEED_FAVORITES: ISidebarFavorites = {
+  groups: [
+    { id: 'fg-release', name: 'Релизы', chats: ['c-release', 'c-deploy'] },
+    { id: 'fg-ideas', name: 'Идеи', chats: [] },
+  ],
+  loose: ['c-onboarding'],
+};
+
+/** What the machine makes of «place» (the runtime's wire.Favorites.Placed), for the gallery's made-up one. */
+const placed = (
+  layout: ISidebarFavorites,
+  id: string,
+  groupId: string | null,
+  beforeId: string | null,
+): ISidebarFavorites => {
+  const out = {
+    groups: layout.groups.map((group) => ({ ...group, chats: group.chats.filter((x) => x !== id) })),
+    loose: layout.loose.filter((x) => x !== id),
+  };
+  const target = groupId === null ? out.loose : out.groups.find((group) => group.id === groupId)?.chats;
+  if (!target) return layout;
+  const at = beforeId === null ? -1 : target.indexOf(beforeId);
+  target.splice(at < 0 ? target.length : at, 0, id);
+  return out;
+};
+
+const PANE_TOOLS: ITool[] = [
+  {
+    id: 'side',
+    group: 'chat',
+    icon: 'message-square-text',
+    name: 'Боковой чат',
+    hint: 'Вопрос про этот чат, агент не отвлечётся',
+    kbd: '⌥⌘S',
+  },
+  { id: 'plan', group: 'chat', icon: 'list-checks', name: 'План', hint: 'Шаги агента и где он сейчас' },
+  {
+    id: 'subagents',
+    group: 'chat',
+    icon: 'workflow',
+    name: 'Сабагенты',
+    hint: 'Кого запускал агент и что он вернул',
+    live: '2 работают',
+  },
+  { id: 'files', group: 'chat', icon: 'files', name: 'Файлы', hint: 'Папка чата: код и документы' },
+  {
+    id: 'terminal',
+    group: 'vm',
+    icon: 'square-terminal',
+    name: 'Агентский терминал',
+    hint: 'Что запускает агент в папке чата',
+    kbd: '⌃`',
+  },
+  {
+    id: 'shell',
+    group: 'vm',
+    icon: 'terminal',
+    name: 'Терминал',
+    hint: 'Своя оболочка на ticksly-runner-2 — сколько угодно вкладок',
+    live: 'Открыто: 2',
+  },
+  { id: 'browser', group: 'vm', icon: 'globe', name: 'Браузер', hint: 'Любой адрес, дев-серверы и стенды' },
+  { id: 'machine', group: 'vm', icon: 'cpu', name: 'Машина', hint: 'Нагрузка и тяжёлые процессы' },
+  { id: 'designly', group: 'links', icon: 'palette', name: 'Designly', hint: 'Макеты и правки по ним' },
+];
+const PANE_GROUPS = [
+  { id: 'chat', label: 'Этот чат' },
+  { id: 'vm', label: 'Машина ticksly-runner-2' },
+  { id: 'links', label: 'Сервисы' },
+];
+const PANE_PORTS = [
+  {
+    port: 9150,
+    command: 'python3',
+    cwd: null,
+    group: 'other',
+    kind: 'site',
+    responding: true,
+    title: 'Ticksly Files',
+    description: 'VM ↔ Mac через локальный Teleport-туннель',
+    icon: null,
+  },
+  {
+    port: 5173,
+    command: 'node',
+    cwd: null,
+    group: 'chat',
+    kind: 'site',
+    responding: true,
+    title: 'harnessly',
+    description: null,
+    icon: null,
+  },
+  {
+    port: 3000,
+    command: 'node',
+    cwd: null,
+    group: 'other',
+    kind: 'site',
+    responding: true,
+    title: null,
+    description: null,
+    icon: null,
+  },
+] as const;
+
+/** The pane's real strip, tools and new browser tab on made-up data. */
+const GalleryPane = ({
+  maxed,
+  onToggleMax,
+  onClose,
+}: {
+  maxed: boolean;
+  onToggleMax: () => void;
+  onClose: () => void;
+}) => {
+  const [tab, setTab] = useState({ browser: 'b1', designly: 'd1' }[params.get('tab') ?? ''] ?? TOOLS_TAB);
+  const [stamp] = useState(() => Date.now());
+  return (
+    <ToolPane
+      tabs={[
+        { id: 'b1', icon: 'globe', name: 'Новая вкладка' },
+        { id: 'p1', icon: 'list-checks', name: 'План' },
+        { id: 'd1', icon: 'palette', name: 'Designly' },
+      ]}
+      tab={tab}
+      maxed={maxed}
+      strip={
+        <BackgroundButton
+          background={{ running: 2, total: 3, recap: false, open: false, onToggle: () => {} }}
+        />
+      }
+      onPick={setTab}
+      onCloseTab={() => {}}
+      onToggleMax={onToggleMax}
+      onClose={onClose}
+    >
+      {tab === TOOLS_TAB && (
+        <ToolsLauncher tools={PANE_TOOLS} groups={PANE_GROUPS} onOpen={() => {}} onAddress={() => {}} />
+      )}
+      {tab === 'd1' && (
+        <DesignlyHome
+          cards={[
+            {
+              id: 'a',
+              title: 'Ссылки рассылки',
+              boards: 3,
+              updatedAt: stamp - 3_600_000,
+              image: null,
+              kind: 'site',
+              pinned: true,
+              drawing: false,
+              owner: null,
+            },
+            {
+              id: 'b',
+              title: 'Питч-дек',
+              boards: 8,
+              updatedAt: stamp - 86_400_000,
+              image: null,
+              kind: 'slides',
+              pinned: false,
+              drawing: true,
+              owner: null,
+            },
+          ]}
+          error={null}
+          now={stamp}
+          systems={[]}
+          onCreate={() => Promise.resolve()}
+          onPin={() => Promise.resolve()}
+          onOpen={() => {}}
+          onRetry={() => {}}
+          brief=""
+          onBrief={() => {}}
+          picker={null}
+          voice={{ recording: null, onCancel: () => {}, onFinish: () => {} }}
+        />
+      )}
+      {tab === 'b1' && (
+        <BrowserView
+          address=""
+          canBack={false}
+          canForward={false}
+          src={null}
+          error={null}
+          ports={PANE_PORTS.map((p) => ({ ...p }))}
+          portsError={null}
+          onRetryPorts={() => {}}
+          reloadKey={0}
+          onGo={() => {}}
+          onHistory={() => {}}
+          onReload={() => {}}
+          onNewTab={() => {}}
+        />
+      )}
+    </ToolPane>
+  );
+};
+
+const FEED_TEXT = Array.from(
+  { length: 24 },
+  (_, i) =>
+    `Абзац ${i + 1}. Агент разобрал задачу, прошёл по файлам панели, поправил анимацию и проверил, что лента остаётся на месте, пока колонка чата меняет ширину вместе с правой панелью.`,
+);
 
 const seedChats = (now: number): ISidebarChat[] => {
   const chat = (id: string, title: string, ago: number, extra: Partial<ISidebarChat> = {}): ISidebarChat => ({
@@ -67,8 +288,8 @@ const seedChats = (now: number): ISidebarChat[] => {
     ...extra,
   });
   return [
-    chat('c-release', 'Чеклист релиза 1.80', 3 * DAY, { pinned: true }),
-    chat('c-onboarding', 'Онбординг в legalize', 5 * DAY, { pinned: true, projectId: 'p-legalize' }),
+    chat('c-release', 'Чеклист релиза 1.80', 3 * DAY, { pinned: FAVS !== 'none' }),
+    chat('c-onboarding', 'Онбординг в legalize', 5 * DAY, { pinned: FAVS !== 'none' }),
     chat('c-sidebar', 'Сайдбар нового интерфейса', 2 * MIN, {
       status: CHAT_STATUS.thinking,
       projectId: 'p-harnessly',
@@ -83,7 +304,11 @@ const seedChats = (now: number): ISidebarChat[] => {
     }),
     chat('c-plan', 'План миграции на сторы', 12 * MIN, { status: CHAT_STATUS.plan }),
     chat('c-images', 'Пропажа картинок S3', 25 * MIN, { status: CHAT_STATUS.done }),
-    chat('c-deploy', 'Выкат на прод упал на миграции', 70 * MIN, { status: CHAT_STATUS.failed }),
+    chat('c-deploy', 'Выкат на прод упал на миграции', 70 * MIN, {
+      status: CHAT_STATUS.failed,
+      pinned: FAVS !== 'none',
+    }),
+    chat('c-refunds-pin', 'Возвраты: заявка и документы', 6 * HOUR, { pinned: FAVS !== 'none' }),
     chat('c-stopped', 'Прогон Playwright по галерее', 3 * HOUR, { status: CHAT_STATUS.stopped }),
     chat('c-machine', 'Сборка образа runner-2', 4 * HOUR, { status: CHAT_STATUS.waitingMachine }),
     chat('c-copy', 'Тексты экрана оплаты', 26 * HOUR),
@@ -176,10 +401,12 @@ const answer = (failOnce: Set<string>, key: string) =>
   );
 
 const Gallery = () => {
-  const { resolvedTheme, setTheme } = useTheme();
   const [now] = useState(() => Date.now());
   const [chats, setChats] = useState<ISidebarChat[]>(() => seedChats(now));
   const [projects, setProjects] = useState<readonly ISidebarProject[]>(PROJECTS);
+  const [favorites, setFavorites] = useState<ISidebarFavorites>(
+    FAVS === 'none' ? { groups: [], loose: [] } : SEED_FAVORITES,
+  );
   const [currentId, setCurrentId] = useState<string | null>(
     params.get('route') === 'home' ? null : 'c-sidebar',
   );
@@ -192,6 +419,7 @@ const Gallery = () => {
   const [newProject, setNewProject] = useState(OPEN === 'newproject');
   const [resume, setResume] = useState(OPEN === 'resume');
   const [pane, setPane] = useState(OPEN === 'pane');
+  const [paneMax, setPaneMax] = useState(false);
   const [background, setBackground] = useState(false);
   const [failOnce] = useState(() => new Set(['delete:c-copy', 'pin:c-angular']));
 
@@ -250,12 +478,57 @@ const Gallery = () => {
         answer(failOnce, `delete:${id}`).then(() =>
           setChats((current) => current.filter((chat) => chat.id !== id)),
         ),
+      onPlaceFavorite: (id, groupId, beforeId) =>
+        answer(failOnce, `place:${id}`).then(() => {
+          patch(id, { pinned: true });
+          setFavorites((current) => placed(current, id, groupId, beforeId));
+        }),
+      onCreateGroup: (name) =>
+        answer(failOnce, 'group:new').then(() => {
+          const id = `fg-${name.toLowerCase().replace(/\s+/g, '-')}-${Date.now()}`;
+          setFavorites((current) => ({ ...current, groups: [...current.groups, { id, name, chats: [] }] }));
+          return id;
+        }),
+      onRenameGroup: (id, name) =>
+        answer(failOnce, `group:${id}`).then(() =>
+          setFavorites((current) => ({
+            ...current,
+            groups: current.groups.map((group) => (group.id === id ? { ...group, name } : group)),
+          })),
+        ),
+      onDeleteGroup: (id) =>
+        answer(failOnce, `group:${id}`).then(() =>
+          setFavorites((current) => {
+            const gone = current.groups.find((group) => group.id === id);
+            return {
+              groups: current.groups.filter((group) => group.id !== id),
+              loose: [...(gone?.chats ?? []), ...current.loose],
+            };
+          }),
+        ),
+      onMoveGroup: (id, beforeId) =>
+        answer(failOnce, `group:${id}`).then(() =>
+          setFavorites((current) => {
+            const group = current.groups.find((item) => item.id === id);
+            if (!group) return current;
+            const rest = current.groups.filter((item) => item.id !== id);
+            const at = rest.findIndex((item) => item.id === beforeId);
+            rest.splice(at < 0 ? rest.length : at, 0, group);
+            return { ...current, groups: rest };
+          }),
+        ),
+      onNewChatIn: (projectId) => {
+        setCurrentId(null);
+        void toast(`Новый чат в проекте ${projects.find((p) => p.id === projectId)?.name ?? ''}`, {
+          tone: 'info',
+        });
+      },
       onCopyLink: () =>
         answer(failOnce, 'copy').then(() => void toast('Ссылка скопирована', { tone: 'success' })),
       onTerminal: () => toast('Терминал агента откроется в панели', { tone: 'info' }),
       onNewProject: () => setNewProject(true),
     }),
-    [failOnce, patch],
+    [failOnce, patch, projects],
   );
 
   const listChats = listOf(chats);
@@ -267,12 +540,13 @@ const Gallery = () => {
       brand="harnessly"
       chats={listChats}
       projects={LIST === 'empty' ? [] : projects}
+      favorites={favorites}
       loadError={LIST === 'error' ? 'Чаты не загрузились: машина не отвечает' : null}
       onRetryLoad={() => void toast('Пробуем ещё раз', { tone: 'info' })}
       currentId={currentId}
       view={SIDEBAR_VIEW.chat}
       now={now}
-      person={{ name: 'Сергей', meta: 'Настройки' }}
+      person={{ name: 'Сергей' }}
       machine={MACHINE}
       otherMachines={OTHERS}
       unread={(notifications ?? []).length > 0}
@@ -293,7 +567,6 @@ const Gallery = () => {
           onSelect: () => {},
         },
       ]}
-      theme={resolvedTheme === 'dark' ? THEME.dark : THEME.light}
       actions={actions}
       onOpen={(id) => {
         setCurrentId(id);
@@ -309,7 +582,6 @@ const Gallery = () => {
       }}
       onDesignly={() => toast('Designly — отдельная фича', { tone: 'info' })}
       onNotifications={(anchor) => setNotif((current) => (current ? null : { anchor, side: 'right' }))}
-      onToggleTheme={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
       onToggleRail={() => setRail((current) => !current)}
       onCloseDrawer={() => setDrawerOpen(false)}
       onPickMachine={(id) => answer(failOnce, `machine:${id}`)}
@@ -386,7 +658,7 @@ const Gallery = () => {
         background={{
           running: background ? 0 : 2,
           total: 3,
-          goal: false,
+          recap: false,
           open: background,
           onToggle: () => setBackground((current) => !current),
         }}
@@ -398,17 +670,28 @@ const Gallery = () => {
       />
       {currentId === null && <Greeting name="Сергей" onResume={() => setResume(true)} />}
       {currentId !== null && (
-        <ChatStage
-          key={currentId}
-          paneOpen={pane}
-          pane={
-            <PaneDrawer open={pane} onClose={() => setPane(false)}>
-              <div className="hx-gallery__pane">Панель справа: вкладки — у фичи pane</div>
-            </PaneDrawer>
-          }
-        >
-          {chat?.status === CHAT_STATUS.thinking ? null : <div className="hx-feed" />}
+        <ChatStage key={currentId} paneOpen={pane}>
+          {chat?.status === CHAT_STATUS.thinking ? null : (
+            <div className="hx-chat">
+              <div className="hx-feed">
+                <div className="hx-feed__inner">
+                  {FEED_TEXT.map((text) => (
+                    <p key={text}>{text}</p>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
         </ChatStage>
+      )}
+      {currentId !== null && (
+        <PaneDrawer open={pane} onClose={() => setPane(false)} wide={paneMax}>
+          <GalleryPane
+            maxed={paneMax}
+            onToggleMax={() => setPaneMax((m) => !m)}
+            onClose={() => setPane(false)}
+          />
+        </PaneDrawer>
       )}
     </AppFrame>
   );

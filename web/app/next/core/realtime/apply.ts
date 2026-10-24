@@ -4,6 +4,7 @@
 import { noteServerTime, pageClock } from '@/next/core/clock';
 import { noteCursor, noteLastEntry, resumeOf } from '@/next/core/realtime/cursors';
 import type { Sink } from '@/next/core/realtime/client';
+import { shownConnection } from '@/next/core/realtime/grace';
 import { connectionStore } from '@/next/stores/connection';
 import {
   applyBackground,
@@ -21,7 +22,9 @@ import {
   markFeedError,
   removeBackground,
 } from '@/next/stores/conversation';
-import { conversationsStore, convsLoadedStore } from '@/next/stores/conversations';
+import { conversationsStore, convsCachedStore, convsLoadedStore } from '@/next/stores/conversations';
+import { favoritesStore } from '@/next/stores/favorites';
+import { applyRemoteDraft, applyRemoteDrafts } from '@/next/core/drafts-cloud';
 import { defaultCwdStore, projectsStore } from '@/next/stores/projects';
 import { machinesStore } from '@/next/stores/machines';
 import { applyMessage, applyPromptState } from '@/next/stores/messages';
@@ -92,6 +95,12 @@ export function applyConvsEvent(machine: MachineId, e: ConvsEvent): void {
       return;
     case 'project_upsert':
       projectsStore.set(e.project.id, { ...e.project, machineId: machine });
+      return;
+    case 'favorites_upsert':
+      favoritesStore.set(machine, e.favorites);
+      return;
+    case 'draft_upsert':
+      applyRemoteDraft(machine, e.draft);
   }
 }
 
@@ -170,6 +179,12 @@ export const storeSink: Sink = {
       return;
     }
     if (s.ch === 'convs') {
+      // What the browser kept gives way to the machine's own list whatever revs it carried (a runtime that started over).
+      if (convsCachedStore.has(machine)) {
+        for (const c of [...conversationsStore.values()])
+          if (c.machineId === machine) conversationsStore.delete(c.id);
+        convsCachedStore.delete(machine);
+      }
       const ids = new Set(s.data.conversations.map((c) => c.id));
       for (const c of [...conversationsStore.values()]) {
         if (c.machineId === machine && !ids.has(c.id)) conversationsStore.delete(c.id);
@@ -181,6 +196,9 @@ export const storeSink: Sink = {
       }
       for (const p of s.data.projects) projectsStore.set(p.id, { ...p, machineId: machine });
       defaultCwdStore.set(machine, s.data.defaultCwd);
+      if (s.data.favorites) favoritesStore.set(machine, s.data.favorites);
+      else favoritesStore.delete(machine);
+      applyRemoteDrafts(machine, s.data.drafts ?? []);
       convsLoadedStore.set(machine, true);
       return;
     }
@@ -206,6 +224,6 @@ export const storeSink: Sink = {
   resumeOf,
   noteCursor,
   connection(machine, c) {
-    connectionStore.set(machine, c);
+    shownConnection(machine, c, (m, shown) => connectionStore.set(m, shown));
   },
 };

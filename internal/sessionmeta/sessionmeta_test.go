@@ -24,53 +24,55 @@ func request(effort string) string { return strings.Replace(req, "%s", effort, 1
 func said(text string) string      { return strings.Replace(stdout, "%s", text, 1) }
 
 func TestEffortIsWhatTheLastRequestWentOutWith(t *testing.T) {
-	if got := feedAll(request("high"), request("medium")).EffortOf(false); got != "medium" {
+	if got := feedAll(request("high"), request("medium")).Effort; got != "medium" {
 		t.Fatalf("got %q", got)
 	}
-	if got := feedAll(`{"type":"user","message":{"content":"hi"}}`).EffortOf(false); got != "" {
+	if got := feedAll(`{"type":"user","message":{"content":"hi"}}`).Effort; got != "" {
 		t.Fatalf("an unknown effort is not made up: %q", got)
 	}
 }
 
 func TestSideRequestsDoNotCount(t *testing.T) {
 	side := strings.Replace(request("low"), "repl_main_thread", "agent:builtin:general-purpose", 1)
-	if got := feedAll(request("high"), side).EffortOf(false); got != "high" {
+	if got := feedAll(request("high"), side).Effort; got != "high" {
 		t.Fatalf("got %q", got)
 	}
 }
 
 func TestEffortCommandsMoveItBeforeTheNextRequest(t *testing.T) {
-	got := feedAll(request("medium"), said("Set effort level to high (saved as your default for new sessions): Comprehensive")).EffortOf(false)
+	got := feedAll(request("medium"), said("Set effort level to high (saved as your default for new sessions): Comprehensive")).Effort
 	if got != "high" {
 		t.Fatalf("got %q", got)
 	}
 }
 
+// Ultracode is a mode beside the effort (Claude Code 2.1.310): its own lines turn it on and off and say the level that
+// stays; a level set leaves it, unless the /effort dialog's toggle says otherwise after it.
 func TestUltracode(t *testing.T) {
 	cases := map[string]struct {
-		lines    []string
-		launched bool
-		want     string
+		lines  []string
+		ultra  Tri
+		effort string
 	}{
-		"launched with the flag": {[]string{request("xhigh")}, true, "ultracode"},
-		"plain xhigh":            {[]string{request("xhigh")}, false, "xhigh"},
-		"turned on in the session": {[]string{request("high"), said("Ultracode on (this session only): dynamic workflows on every task. Effort stays xhigh."),
-			request("xhigh")}, false, "ultracode"},
-		"turned off": {[]string{said("Ultracode on (this session only): x"), request("xhigh"), said("Ultracode off. Effort stays xhigh."),
-			request("xhigh")}, true, "xhigh"},
-		"a level after ultracode": {[]string{said("Ultracode on (this session only): x"), said("Set effort level to xhigh (saved)")}, true, "xhigh"},
-		"launched, then lowered":  {[]string{said("Set effort level to medium (saved)"), request("medium")}, true, "medium"},
+		"never said":                {[]string{request("xhigh")}, Unknown, "xhigh"},
+		"turned on at a level":      {[]string{request("high"), said("Ultracode on (this session only): dynamic workflows on every task. Effort stays medium.")}, On, "medium"},
+		"turned on, then a request": {[]string{said("Ultracode on (this session only): dynamic workflows on every task. Effort stays xhigh."), request("xhigh")}, On, "xhigh"},
+		"turned off":                {[]string{said("Ultracode on (this session only): x. Effort stays high."), request("high"), said("Ultracode off. Effort stays high.")}, Off, "high"},
+		"a level leaves it":         {[]string{said("Ultracode on (this session only): x. Effort stays xhigh."), said("Set effort level to medium (this session only): Balanced")}, On, "medium"},
+		"the dialog's toggle":       {[]string{said("Ultracode on (this session only): x. Effort stays xhigh."), said("Set effort level to high (saved as your default for new sessions): Comprehensive · Ultracode off")}, Off, "high"},
+		"auto, toggled off":         {[]string{said("Ultracode on (this session only): x. Effort stays xhigh."), said("Effort level set to auto · Ultracode off")}, Off, "xhigh"},
 	}
 	for name, c := range cases {
-		if got := feedAll(c.lines...).EffortOf(c.launched); got != c.want {
-			t.Errorf("%s: got %q, want %q", name, got, c.want)
+		info := feedAll(c.lines...)
+		if info.Ultracode != c.ultra || info.Effort != c.effort {
+			t.Errorf("%s: got %v %q, want %v %q", name, info.Ultracode, info.Effort, c.ultra, c.effort)
 		}
 	}
 }
 
 func TestQuotedCommandOutputIsNotACommand(t *testing.T) {
 	quote := `{"type":"user","message":{"content":[{"type":"tool_result","content":"<local-command-stdout>Set effort level to low</local-command-stdout>"}]}}`
-	if got := feedAll(request("high"), quote).EffortOf(false); got != "high" {
+	if got := feedAll(request("high"), quote).Effort; got != "high" {
 		t.Fatalf("got %q", got)
 	}
 }
@@ -166,5 +168,38 @@ func TestGoalSetAtFindsTheShortLine(t *testing.T) {
 	}
 	if at := goalSetAt(path, int64(len(body)), "another"); at != 0 {
 		t.Fatalf("got %d", at)
+	}
+}
+
+func TestRecapIsTheLatestAwaySummaryWithoutTheHint(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "recorded-2.1.284-away-summaries.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+	if r := feedAll(lines[0]).Recap; r == nil || r.At != millis("2026-10-08T21:42:38.361Z") || strings.Contains(r.Text, "disable recaps") ||
+		!strings.HasPrefix(r.Text, "Ты просил разобраться") || !strings.HasSuffix(r.Text, "заказ не пришёл.") {
+		t.Fatalf("first: %+v", r)
+	}
+	r := feedAll(lines...).Recap
+	if r == nil || r.At != millis("2026-10-09T00:10:55.294Z") || !strings.HasPrefix(r.Text, "Цель — убрать массовые ошибки") || strings.Contains(r.Text, "/config") {
+		t.Fatalf("latest: %+v", r)
+	}
+	if got := feedAll(`{"type":"user","message":{"content":"hi"}}`).Recap; got != nil {
+		t.Fatalf("a recap out of nowhere: %+v", got)
+	}
+	empty := `{"type":"system","subtype":"away_summary","content":" (disable recaps in /config)","timestamp":"2026-10-09T00:10:55.294Z"}`
+	if got := feedAll(lines[0], empty).Recap; got == nil || got.At != millis("2026-10-08T21:42:38.361Z") {
+		t.Fatalf("an empty recap replaces the last one: %+v", got)
+	}
+}
+
+func TestReaderCarriesTheRecapOnFromTheTail(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	raw, _ := os.ReadFile(filepath.Join("testdata", "recorded-2.1.284-away-summaries.jsonl"))
+	_ = os.WriteFile(path, raw, 0o600)
+	var r Reader
+	if got := r.Read(path).Recap; got == nil || !strings.HasPrefix(got.Text, "Цель — убрать") {
+		t.Fatalf("got %+v", got)
 	}
 }

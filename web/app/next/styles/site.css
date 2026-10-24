@@ -2683,3 +2683,252 @@
     transition: none;
   }
 }
+
+/* ── A design that is opening (features/designly/site-skeleton.tsx) ──
+   The frame holds the page where it will be: the bars of a page, and a calm line of what is going on. The page
+   itself loads in the same place, unseen, and takes it by the crossfade of ui/swap.tsx. */
+.hx-site__swap,
+.hx-site__held {
+  width: 100%;
+  height: 100%;
+}
+.hx-site__swap.hx-swap[data-phase] > .hx-swap__sk {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.hx-site-sk {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0f0f13;
+}
+.hx-site-sk__page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hx-space-4);
+  height: 100%;
+  padding: var(--hx-space-4);
+  box-sizing: border-box;
+}
+.hx-site-sk .hx-sk {
+  flex: none;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.055);
+}
+.hx-site-sk .hx-sk::after {
+  background: linear-gradient(100deg, transparent 35%, rgb(255 255 255 / 0.05) 50%, transparent 65%);
+}
+.hx-site-sk__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--hx-space-3);
+  flex: none;
+  height: 40px;
+}
+.hx-site-sk .hx-site-sk__logo {
+  width: 88px;
+  height: 22px;
+  margin-right: auto;
+}
+.hx-site-sk .hx-site-sk__nav {
+  width: 52px;
+  height: 12px;
+}
+.hx-site-sk .hx-site-sk__avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--hx-radius-full);
+}
+.hx-site-sk .hx-site-sk__title {
+  width: 38%;
+  min-width: 120px;
+  height: 26px;
+}
+.hx-site-sk__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: var(--hx-space-3);
+  flex: none;
+}
+.hx-site-sk .hx-site-sk__card {
+  height: 84px;
+}
+.hx-site-sk .hx-site-sk__chart {
+  flex: 1;
+  min-height: 120px;
+}
+.hx-site-sk__rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hx-space-3);
+  flex: none;
+}
+.hx-site-sk .hx-site-sk__row {
+  height: 14px;
+}
+.hx-site-sk__status {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hx-space-2);
+  max-width: calc(100% - 2 * var(--hx-space-4));
+  padding: var(--hx-space-2) var(--hx-space-4);
+  border: 1px solid rgb(255 255 255 / 0.09);
+  border-radius: var(--hx-radius-full);
+  background: rgb(20 20 26 / 0.86);
+  color: var(--hx-p-gray-300);
+  font-size: var(--hx-text-sm);
+  transform: translate(-50%, -50%);
+  backdrop-filter: blur(8px);
+}
+.hx-site-sk__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--hx-radius-full);
+  background: var(--hx-accent);
+  animation: hx-site-sk-pulse 1.6s ease-in-out infinite;
+}
+.hx-site-sk__text {
+  animation: hx-fade-in var(--hx-dur-md) ease backwards;
+}
+@keyframes hx-site-sk-pulse {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-site-sk__dot,
+  .hx-site-sk__text {
+    animation: none;
+  }
+}
+/* The open chat is the usual chat (TCK-3156): its feed and its field fill the column or the window under the head, and
+   the island — the folded chat — steps away while it is open and comes back when it folds. */
+.hx-site__conv {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  transition:
+    opacity 300ms ease,
+    transform 420ms var(--site-ease);
+}
+.hx-site__conv[data-state='closing'] {
+  opacity: 0;
+  transform: translateY(8px);
+}
+.hx-site__conv > .hx-chat > .hx-feed {
+  padding: 4px 12px var(--dock-pad, 168px);
+}
+.hx-site__conv > .hx-chat > .hx-dock {
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+}
+.hx-site[data-mode='chat'] .hx-island,
+.hx-site[data-mode='float'] .hx-island {
+  opacity: 0;
+  transform: translateY(16px);
+  pointer-events: none;
+  visibility: hidden;
+  transition:
+    left 560ms var(--site-ease),
+    width 560ms var(--site-ease),
+    bottom 560ms var(--site-ease),
+    opacity 300ms ease,
+    transform 420ms var(--site-ease),
+    visibility 0s linear 300ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-site__conv {
+    transition: none;
+  }
+}
+/* The switch of the design's chat in the column's head (features/designly/chat-switch.tsx). */
+.hx-chatswitch {
+  position: relative;
+  min-width: 0;
+}
+.hx-chatswitch__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  margin-left: -8px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--hx-fg-1);
+  font: inherit;
+  font-size: var(--hx-text-md);
+  font-weight: var(--hx-weight-semibold);
+  cursor: pointer;
+  transition: background var(--hx-dur-md) var(--hx-ease-out);
+}
+.hx-chatswitch__btn:hover,
+.hx-chatswitch__btn[aria-expanded='true'] {
+  background: var(--hx-bg-hover);
+}
+.hx-chatswitch__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hx-chatswitch__chev {
+  flex: none;
+  color: var(--hx-fg-3);
+  transition: transform 200ms var(--hx-ease-out);
+}
+.hx-chatswitch__btn[aria-expanded='true'] .hx-chatswitch__chev {
+  transform: rotate(180deg);
+}
+.hx-chatswitch__menu {
+  width: 300px;
+  max-height: min(420px, 60vh);
+  overflow-y: auto;
+  white-space: normal;
+}
+.hx-chatswitch__row {
+  min-height: 34px;
+}
+.hx-chatswitch__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--hx-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hx-chatswitch__at {
+  flex: none;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+}
+.hx-site[data-mode='float'] .hx-chatswitch__btn {
+  font-size: var(--hx-text-sm);
+}
+/* The chat changed by the switch: the leaving feed fades down, the next one rises in. */
+.hx-site__conv > .hx-chat {
+  animation: hx-dl-in 360ms var(--site-ease) backwards;
+}
+.hx-site__conv[data-swap='out'] > .hx-chat {
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 160ms ease,
+    transform 160ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-site__conv > .hx-chat {
+    animation: none;
+  }
+}

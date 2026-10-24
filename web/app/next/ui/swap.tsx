@@ -20,6 +20,8 @@ type TSwapPhase = (typeof SWAP_PHASE)[keyof typeof SWAP_PHASE];
 export interface ISwapProps {
   /** The data is there: the content shows. false is loading (the skeleton shows after the usual delay). */
   ready: boolean;
+  /** The content is in place while it loads, unseen (a frame that has to load where it will stand): it appears with the crossfade. */
+  mounted?: boolean;
   /** Bars of the same size as the content's. */
   skeleton: ReactNode;
   children: ReactNode;
@@ -28,7 +30,7 @@ export interface ISwapProps {
   contentClassName?: string;
 }
 
-const Swap = ({ ready, skeleton, children, className, contentClassName }: ISwapProps) => {
+const Swap = ({ ready, mounted = false, skeleton, children, className, contentClassName }: ISwapProps) => {
   const visible = useDelayed(!ready);
   const [phase, setPhase] = useState<TSwapPhase>(ready ? SWAP_PHASE.direct : SWAP_PHASE.loading);
   const [seen, setSeen] = useState(false);
@@ -51,8 +53,11 @@ const Swap = ({ ready, skeleton, children, className, contentClassName }: ISwapP
   const showSkeleton = phase === SWAP_PHASE.swapping || (phase === SWAP_PHASE.loading && visible);
   return (
     <div className={className ? `hx-swap ${className}` : 'hx-swap'} data-phase={phase}>
-      {ready && (
-        <div className={contentClassName ? `hx-swap__content ${contentClassName}` : 'hx-swap__content'}>
+      {(ready || mounted) && (
+        <div
+          className={contentClassName ? `hx-swap__content ${contentClassName}` : 'hx-swap__content'}
+          data-held={!ready}
+        >
           {children}
         </div>
       )}

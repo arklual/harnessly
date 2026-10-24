@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { isHanded, ItemsBuilder } from '@/next/bindings/feed-items';
+import { isHanded, ItemsBuilder, withSwitches } from '@/next/bindings/feed-items';
+import type { FeedItem, ModelSwitchItem, TurnItem } from '@/next/features/chat/types';
 import {
   applyConvSnapshot,
   applyPermission,
@@ -13,6 +14,7 @@ import {
   applyPromptState,
   convMessagesStore,
   messagesStore,
+  putLocal,
   waitsInQueue,
   type MessageView,
 } from '@/next/stores/messages';
@@ -52,6 +54,8 @@ const readEntry: Entry = {
   attachments: [],
   clientId: 'm-steer',
 };
+
+const prompt0: Extract<Entry, { t: 'user' }> = { ...readEntry, id: TURN, clientId: null };
 
 const permission: Permission = {
   id: 'p:1',
@@ -181,6 +185,55 @@ describe('order in the feed', () => {
     expect(items?.map((item) => item.kind)).toEqual(['turn']);
     const only = items?.[0];
     expect(only?.kind === 'turn' ? only.prompt?.text : null).toBe('next one');
+  });
+});
+
+describe('a refused message', () => {
+  const refusedAt = (createdAt: number, text: string) =>
+    putLocal({
+      clientId: 'm-next',
+      machineId: 'local',
+      conversationId: CONV,
+      text,
+      attachments: [],
+      mode: 'queue',
+      kind: 'prompt',
+      held: false,
+      createdAt,
+      stateAt: createdAt,
+      attempts: 0,
+      state: { k: 'failed', code: 'refused', retryable: false, at: createdAt },
+      rev: 0,
+      refused: 'agent-gone',
+      wait: null,
+      issue: null,
+    });
+  const kinds = (builder: ItemsBuilder) =>
+    builder.snapshot()?.map((item) => (item.kind === 'turn' ? `turn@${item.turn.startedAt}` : item.kind));
+
+  it('stands in its chronological place, before the turns that began after it, not under the live one', () => {
+    loaded([]);
+    applyTurn(CONV, { ...turn, startedAt: 50 });
+    refusedAt(10, 'old words');
+    const builder = new ItemsBuilder(CONV, 'local');
+    expect(kinds(builder)).toEqual(['outgoing', 'turn@50']);
+    // Written after the turn began: it is the latest thing and stands at the end.
+    messagesStore.delete('m-next');
+    refusedAt(60, 'new words');
+    builder.invalidate();
+    expect(kinds(builder)).toEqual(['turn@50', 'outgoing']);
+  });
+
+  it('is not drawn once a later turn opened with the same words', () => {
+    loaded([]);
+    applyTurn(CONV, { ...turn, startedAt: 50 });
+    applyStep(CONV, { ...prompt0, text: 'same words' }, null);
+    refusedAt(10, 'same words');
+    expect(kinds(new ItemsBuilder(CONV, 'local'))).toEqual(['turn@50']);
+    // Other words stay.
+    messagesStore.delete('m-next');
+    refusedAt(10, 'other words');
+    expect(kinds(new ItemsBuilder(CONV, 'local'))).toEqual(['outgoing', 'turn@50']);
   });
 });
 
@@ -330,5 +383,50 @@ describe('a turn a subagent woke', () => {
     );
     const item = new ItemsBuilder(CONV, 'local').snapshot()?.[0];
     expect(item).toMatchObject({ kind: 'turn', prompt: null, woke: { agentId: 'a77' }, steps: [] });
+  });
+});
+
+describe('applied changes of model among the turns', () => {
+  const turnAt = (id: string, startedAt: number): TurnItem =>
+    ({ kind: 'turn', key: id, turn: { ...turn, id, startedAt } }) as TurnItem;
+  const itemOf = (sw: { at: number }): ModelSwitchItem => ({
+    kind: 'switch',
+    key: `switch:${sw.at}`,
+    at: sw.at,
+    from: null,
+    to: { id: 'sonnet', effort: null },
+  });
+  const log = (...ats: number[]) => ats.map((at) => ({ at, from: null, to: { id: 'sonnet', effort: null } }));
+  const keys = (items: FeedItem[]) => items.map((x) => x.key);
+
+  it('stands before the first turn that started after it', () => {
+    const turns = [turnAt('a', 10), turnAt('b', 30)];
+    expect(keys(withSwitches(turns, log(20), false, itemOf))).toEqual(['a', 'switch:20', 'b']);
+  });
+
+  it('stands at the end when no turn started after it', () => {
+    const turns = [turnAt('a', 10)];
+    expect(keys(withSwitches(turns, log(20), false, itemOf))).toEqual(['a', 'switch:20']);
+  });
+
+  it('keeps several in the order they happened', () => {
+    const turns = [turnAt('a', 10), turnAt('b', 30)];
+    expect(keys(withSwitches(turns, log(25, 15), false, itemOf))).toEqual([
+      'a',
+      'switch:15',
+      'switch:25',
+      'b',
+    ]);
+  });
+
+  it('waits for older turns that are not loaded yet instead of standing above all of them', () => {
+    const turns = [turnAt('b', 30)];
+    expect(keys(withSwitches(turns, log(5), true, itemOf))).toEqual(['b']);
+    expect(keys(withSwitches(turns, log(5), false, itemOf))).toEqual(['switch:5', 'b']);
+  });
+
+  it('is the same list when there is nothing to add', () => {
+    const turns = [turnAt('a', 10)];
+    expect(keys(withSwitches(turns, [], false, itemOf))).toEqual(['a']);
   });
 });

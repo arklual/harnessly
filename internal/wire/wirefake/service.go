@@ -46,6 +46,8 @@ type Service struct {
 	gen        int // bumped by Reset: the timers of an older generation do nothing
 	convs      map[string]*conv
 	projects   map[string]wire.Project
+	favs       wire.Favorites
+	favN       int      // groups made, for their ids
 	order      []string // project ids, oldest first
 	defaultCwd string
 	delays     map[wire.Op]time.Duration
@@ -121,6 +123,7 @@ func (s *Service) load() error {
 	s.opened = nil
 	s.terms, s.designs, s.edits = nil, nil, nil
 	s.projects = map[string]wire.Project{}
+	s.favs = wire.EmptyFavorites()
 	s.defaultCwd = convs.Convs.DefaultCwd
 	for _, p := range convs.Convs.Projects {
 		p.CreatedAt += shift
@@ -135,6 +138,8 @@ func (s *Service) load() error {
 			// The conversation the fixtures play has a goal, so the right column of the page has one to show.
 			c.rec.Goal = &wire.Goal{Text: "Довести контракт v2 до конца: схема, Go и страница сходятся, фикстуры зелёные",
 				Status: wire.GoalActive, Since: s.now() - 26*3600*1000}
+			c.rec.Recap = &wire.Recap{Text: "Свёл типы, схему и фикстуры контракта v2, всё зелёное. Дальше жду твоего решения, как назвать события правой колонки.",
+				At: s.now() - 40*60*1000}
 			c.snap = clone(*full.Conv)
 			c.older, c.olderEntries = history(rec, c.snap.Turns, 40)
 		} else {
@@ -242,6 +247,10 @@ func (s *Service) Conversations(ctx context.Context) (wire.ConvsSnapshot, error)
 		}
 		return a.ID < b.ID
 	})
+	if len(s.favs.Groups) > 0 || len(s.favs.Loose) > 0 {
+		favs := s.favs.Clone()
+		out.Favorites = &favs
+	}
 	return out, nil
 }
 
@@ -388,6 +397,13 @@ func (s *Service) upsert(c *conv) int64 {
 func (s *Service) setState(c *conv, st wire.AgentState) int64 {
 	c.rec.State = st
 	c.rec.Rev++
+	if p := c.rec.PendingModel; p != nil && (st.K == wire.StateReady || st.K == wire.StateIdle) {
+		// The agent is at its prompt: the model change that waited for it goes in, as the runtime does.
+		to := wire.Model{ID: p.ID, Effort: p.Effort, Ultracode: p.Ultracode}
+		c.rec.ModelLog = append(c.rec.ModelLog, wire.ModelSwitch{At: s.now(), From: c.rec.Model, To: to})
+		c.rec.Model, c.rec.PendingModel = &to, nil
+		return s.upsert(c)
+	}
 	return s.pub(wire.ChannelConvs, wire.ConversationStateEv{ID: c.rec.ID, State: st, Rev: c.rec.Rev})
 }
 
@@ -834,6 +850,8 @@ func (s *Service) Do(ctx context.Context, device string, cmd wire.Command) wire.
 		return s.decide(c, device)
 	case wire.InterruptCmd:
 		return s.interrupt(c)
+	case wire.QueueMoveCmd:
+		return s.queueMove(c)
 	case wire.QueueResumeCmd:
 		cv, err := s.get(c.ConversationID)
 		if err != nil {
@@ -886,14 +904,56 @@ func (s *Service) Do(ctx context.Context, device string, cmd wire.Command) wire.
 		if err != nil {
 			return wire.Refused(wire.RefuseNotFound)
 		}
-		cv.rec.Model = &wire.Model{ID: c.Model, Effort: c.Effort}
-		res := wire.Accepted(wire.ChannelConvs, s.upsert(cv))
-		if working(cv) {
-			res.R = wire.ResultQueued
+		if working(cv) || cv.rec.State.K == wire.StateStopped || cv.rec.State.K == wire.StateStarting {
+			// The agent is away or at work: the change waits for its prompt (setState applies it).
+			cv.rec.PendingModel = &wire.PendingModel{ID: c.Model, Effort: c.Effort, Ultracode: c.UltracodeAfter(cv.rec.Model), Since: s.now()}
+			return wire.Accepted(wire.ChannelConvs, s.upsert(cv))
 		}
-		return res
+		from := cv.rec.Model
+		cv.rec.Model, cv.rec.PendingModel = &wire.Model{ID: c.Model, Effort: c.Effort, Ultracode: c.UltracodeAfter(from)}, nil
+		cv.rec.ModelLog = append(cv.rec.ModelLog, wire.ModelSwitch{At: s.now(), From: from, To: *cv.rec.Model})
+		return wire.Accepted(wire.ChannelConvs, s.upsert(cv))
 	case wire.BgStopCmd:
 		return s.bgStop(c)
+	case wire.FavGroupCreateCmd:
+		s.favN++
+		id := fmt.Sprintf("fg-fake%03d", s.favN)
+		res := s.favEdit("", func(f wire.Favorites) (wire.Favorites, bool) {
+			return f.WithGroup(wire.FavGroup{ID: id, Name: strings.TrimSpace(c.Name)}), true
+		})
+		if res.R != wire.ResultRefused {
+			res.ID = &id
+		}
+		return res
+	case wire.FavGroupRenameCmd:
+		return s.favEdit("", func(f wire.Favorites) (wire.Favorites, bool) { return f.Renamed(c.ID, strings.TrimSpace(c.Name)) })
+	case wire.FavGroupDeleteCmd:
+		return s.favEdit("", func(f wire.Favorites) (wire.Favorites, bool) { return f.Without(c.ID) })
+	case wire.FavGroupMoveCmd:
+		return s.favEdit("", func(f wire.Favorites) (wire.Favorites, bool) { return f.GroupMoved(c.ID, c.BeforeID) })
+	case wire.FavPlaceCmd:
+		cv, err := s.get(c.ID)
+		if err != nil || c.GroupID != nil && !s.favs.HasGroup(*c.GroupID) {
+			return wire.Refused(wire.RefuseNotFound)
+		}
+		if !cv.rec.Pinned {
+			s.edit(c.ID, func(cv *conv) { cv.rec.Pinned = true })
+		}
+		return s.favEdit(c.ID, func(f wire.Favorites) (wire.Favorites, bool) { return f.Placed(c.ID, c.GroupID, c.BeforeID) })
+	case wire.GoalCmd:
+		cv, err := s.get(c.ID)
+		if err != nil {
+			return wire.Refused(wire.RefuseNotFound)
+		}
+		if cv.rec.Provider != wire.ProviderClaude {
+			return wire.Refused(wire.RefuseUnsupported)
+		}
+		if text := strings.TrimSpace(c.Text); text == "" {
+			cv.rec.Goal = nil
+		} else {
+			cv.rec.Goal = &wire.Goal{Text: text, Status: wire.GoalActive, Since: s.now()}
+		}
+		return wire.Accepted(wire.ChannelConvs, s.upsert(cv))
 	case wire.ProjectCreateCmd:
 		if c.Path == "" && s.defaultCwd != "" {
 			p := wire.Project{ID: projectID(s.opt.Machine, "name:"+strings.TrimSpace(c.Name)), MachineID: s.opt.Machine,
@@ -946,6 +1006,36 @@ func ptrStr(p *string) string {
 func projectID(machine, path string) string {
 	sum := sha1.Sum([]byte(machine + "\x00" + path))
 	return strings.ToLower(base32.StdEncoding.EncodeToString(sum[:]))[:12]
+}
+
+// favEdit is what the runtime does to the layout: kept down to the pinned chats (and `extra`, just pinned), changed,
+// published whole.
+func (s *Service) favEdit(extra string, edit func(wire.Favorites) (wire.Favorites, bool)) wire.CmdResult {
+	var pinned []wire.Conversation
+	for _, cv := range s.convs {
+		if !cv.deleted && cv.rec.Pinned && cv.rec.ID != extra {
+			pinned = append(pinned, cv.rec)
+		}
+	}
+	sort.Slice(pinned, func(i, j int) bool {
+		if pinned[i].LastActivityAt != pinned[j].LastActivityAt {
+			return pinned[i].LastActivityAt > pinned[j].LastActivityAt
+		}
+		return pinned[i].ID < pinned[j].ID
+	})
+	ids := []string{}
+	if extra != "" {
+		ids = append(ids, extra)
+	}
+	for _, c := range pinned {
+		ids = append(ids, c.ID)
+	}
+	next, ok := edit(s.favs.Normalized(ids))
+	if !ok {
+		return wire.Refused(wire.RefuseNotFound)
+	}
+	s.favs = next.Normalized(ids)
+	return wire.Accepted(wire.ChannelConvs, s.pub(wire.ChannelConvs, wire.FavoritesUpsertEv{Favorites: s.favs.Clone()}))
 }
 
 func (s *Service) edit(id string, fn func(*conv)) wire.CmdResult {
@@ -1067,6 +1157,51 @@ func (s *Service) promote(c wire.PromoteCmd) wire.CmdResult {
 	cv.snap.Queue.Items = slices.Insert(cv.snap.Queue.Items, 0, c.ClientID)
 	seq := s.queueChanged(cv)
 	s.pump(cv)
+	return wire.Accepted(wire.ConvChannel(cv.rec.ID), seq)
+}
+
+// queueMove is queue.move by the runtime's rules: only a queued message moves, and not across a message of another
+// urgency (steered, then «now», then the rest) or before one that has left the line.
+func (s *Service) queueMove(c wire.QueueMoveCmd) wire.CmdResult {
+	cv, err := s.get(c.ConversationID)
+	if err != nil {
+		return wire.Refused(wire.RefuseNotFound)
+	}
+	m := s.message(cv, c.ClientID)
+	if m == nil {
+		return wire.Refused(wire.RefuseNotFound)
+	}
+	items := cv.snap.Queue.Items
+	from := slices.Index(items, c.ClientID)
+	if m.State.K != wire.MsgQueued || from < 0 {
+		return wire.Refused(wire.RefuseTooLate)
+	}
+	rest := slices.Delete(slices.Clone(items), from, from+1)
+	at := len(rest)
+	if c.BeforeClientID != nil {
+		if at = slices.Index(rest, *c.BeforeClientID); at < 0 {
+			return wire.Refused(wire.RefuseConflict)
+		}
+	}
+	rank := func(id string) int {
+		switch o := s.message(cv, id); {
+		case o == nil:
+			return 2
+		case o.Mode == wire.ModeSteer:
+			return 0
+		case o.Mode == wire.ModeNow:
+			return 1
+		}
+		return 2
+	}
+	if (at > 0 && rank(rest[at-1]) > rank(c.ClientID)) || (at < len(rest) && rank(rest[at]) < rank(c.ClientID)) {
+		return wire.Refused(wire.RefuseConflict)
+	}
+	if at == from {
+		return wire.Accepted(wire.ConvChannel(cv.rec.ID), s.opt.Hub.Seq(wire.ConvChannel(cv.rec.ID)))
+	}
+	cv.snap.Queue.Items = slices.Insert(rest, at, c.ClientID)
+	seq := s.queueChanged(cv)
 	return wire.Accepted(wire.ConvChannel(cv.rec.ID), seq)
 }
 

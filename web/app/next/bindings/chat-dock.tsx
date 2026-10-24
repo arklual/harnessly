@@ -11,37 +11,49 @@ import {
 } from '@/next/stores/quotes';
 import { useContextWindow } from '@/next/bindings/use-context-window';
 import { useAgentLimits } from '@/next/bindings/use-limits';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import {
   answerQuestion,
   cancelMessage,
   interrupt,
+  moveQueued,
+  promoteMessage,
   resumeQueue,
   retryMessage,
   sendMessage,
   setModel,
 } from '@/next/commands';
 import { deviceId } from '@/next/core/device';
-import { settled } from '@/next/bindings/outcome';
+import { HOME, goTo } from '@/next/routes/routes';
+import { UI_REQUEST, requestUi } from '@/next/stores/ui-requests';
+import { useSlashSource } from '@/next/bindings/slash-source';
+import type { ISlashActions } from '@/next/features/composer/slash-model';
+import { failureText, settled } from '@/next/bindings/outcome';
 import { isHanded } from '@/next/bindings/feed-items';
 import { useUploads } from '@/next/bindings/use-uploads';
 import ConnectionBanner from '@/next/features/connection/banner';
 import { pickerAgentOf, type IModelChoice } from '@/next/features/composer/agents';
-import Composer, { type TSendMode } from '@/next/features/composer/composer';
+import Composer, { type IComposerQuote, type TSendMode } from '@/next/features/composer/composer';
 import DockBar from '@/next/features/composer/dock-bar';
+import { refusalReason } from '@/next/features/chat/model-switch';
+import DockStatus from '@/next/features/composer/dock-status';
+import { useDockStatus } from '@/next/bindings/use-dock-status';
 import Queue from '@/next/features/composer/queue';
+import { inQueueOrder } from '@/next/features/composer/queue-order';
 import type { ComposerMode, QueueRow } from '@/next/features/composer/types';
 import QuestionCard from '@/next/features/questions/question-card';
-import type { AgentStateKind, ConvId, PromoteTo } from '@/next/protocol/v2';
+import type { ConvId, MachineId, PromoteTo } from '@/next/protocol/v2';
 import { reconnectNow, useConnection } from '@/next/stores/connection';
 import { openGates, useFedClients, useGates, useQueue } from '@/next/stores/conversation';
 import { useConversation } from '@/next/stores/conversations';
-import { clearDraft, draftsStore, setDraft, useDraft } from '@/next/stores/drafts';
+import { clearDraft, draftsStore, setDraft } from '@/next/stores/drafts';
+import { useDraftField } from '@/next/bindings/use-draft';
 import { limitsOf, useMachine } from '@/next/stores/machines';
 import { useVoice } from '@/next/bindings/use-voice';
 import { usePendingMessages, waitsInQueue, type MessageView } from '@/next/stores/messages';
 import { useWaitingAgents } from '@/next/bindings/waiting';
 import { t } from '@/next/i18n';
+import { bindLaunch } from '@/next/ui/flight';
 import { toast } from '@/next/ui/toast';
 import { useEnterSends } from '@/next/stores/me';
 
@@ -51,6 +63,7 @@ const rowOf = (m: MessageView): QueueRow => ({
   attachments: m.attachments,
   state: m.state,
   steer: m.mode === 'steer',
+  ahead: m.mode === 'now',
   handed: isHanded(m),
 });
 
@@ -60,33 +73,42 @@ const rowOf = (m: MessageView): QueueRow => ({
  */
 const straightTo = (working: boolean): PromoteTo => (working ? 'steer' : 'now');
 
-interface IChatDockProps {
-  conv: ConvId;
+/** What a host adds to the dock (a design's notes on its blocks): chips that go with the message, buttons on the bar. */
+export interface IDockExtra {
+  quotes: readonly IComposerQuote[];
+  onRemoveQuote: (id: string) => void;
+  /** The message as it goes: the field's words with the host's own. */
+  wrap: (text: string) => string;
+  /** The message went: the host lets go of what it added. */
+  onSent: () => void;
+  tools?: ReactNode;
 }
 
-/** Why the chat's model cannot change now: the agent cannot switch, is mid-turn, or is not running. */
-const modelBlocked = (canSwitch: boolean, state: AgentStateKind): string | null => {
-  if (!canSwitch) return t('next.picker.cantSwitch');
-  if (state === 'working' || state === 'starting') return t('next.picker.waitTurn');
-  if (state === 'stopped' || state === 'gone' || state === 'launch-failed' || state === 'unknown') {
-    return t('next.picker.notRunning');
-  }
-  return null;
-};
+interface IChatDockProps {
+  conv: ConvId;
+  /** The machine of the chat: known from the cached feed before the conversation's record has come. */
+  machine: MachineId;
+  extra?: IDockExtra | null;
+}
 
-const ChatDock = ({ conv }: IChatDockProps) => {
+/**
+ * Why the chat's model cannot change: only an agent that has no such command. A model asked while the agent works or
+ * is not started is not refused — the server holds it and applies it at the first moment it can.
+ */
+const keepText = (text: string) => text;
+
+const modelBlocked = (canSwitch: boolean): string | null => (canSwitch ? null : t('next.picker.cantSwitch'));
+
+const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
   const enterSends = useEnterSends();
   const record = useConversation(conv);
-  const machine = record?.machineId ?? null;
   const machineView = useMachine(machine);
   const connection = useConnection(machine);
-  const draft = useDraft(conv);
   const queue = useQueue(conv);
   const gates = useGates(conv);
   const pending = usePendingMessages(conv);
   const fed = useFedClients(conv);
-  const text = draft?.text ?? '';
-  const files = useMemo(() => draft?.attachments ?? [], [draft]);
+  const { text, files, setText: onChange, read, field } = useDraftField(conv);
   const uploads = useUploads(machine, conv, files);
   const quotes = useQuotes(conv);
   const open = useMemo(() => openGates(gates), [gates]);
@@ -98,27 +120,50 @@ const ChatDock = ({ conv }: IChatDockProps) => {
   if (question) mode = 'answer';
   else if (working) mode = 'working';
   else if (stopped) mode = 'stopped';
-  const maxText = machine ? limitsOf(machine).maxText : 0;
+  const maxText = limitsOf(machine).maxText;
 
   const agentState = record?.state.k;
+  // The rows stand in the order of the machine's line; a runtime that cannot put them in another order has no grips.
+  const line = queue?.items;
   const rows = useMemo(
-    () => pending.filter((m) => waitsInQueue(m, agentState) && !fed.has(m.clientId)).map(rowOf),
-    [pending, agentState, fed],
+    () =>
+      inQueueOrder(
+        pending.filter((m) => waitsInQueue(m, agentState) && !fed.has(m.clientId)).map(rowOf),
+        line,
+      ),
+    [pending, agentState, fed, line],
   );
+  const canMove = machineView?.features.includes('queue-move') ?? false;
 
-  const onChange = useCallback(
-    (value: string) => setDraft(conv, { text: value, attachments: files }),
-    [conv, files],
-  );
-  const voice = useVoice(machine, text, onChange);
+  const voice = useVoice(machine, text, onChange, read);
   const window = useContextWindow(machine, conv, working);
   const limits = useAgentLimits(machine, record?.provider ?? null);
   const compacting = record?.state.k === 'working' && record.state.compacting;
   const idle = record?.state.k === 'idle' || record?.state.k === 'ready';
+  const compact = useMemo(
+    () =>
+      idle
+        ? () =>
+            sendMessage(machine, { conversationId: conv, text: '/compact', attachments: [], mode: 'queue' })
+        : undefined,
+    [idle, machine, conv],
+  );
+
+  // What «/» can do on this screen beyond typing: the goal dialog (Claude's /goal), a new chat, the earlier sessions.
+  const provider = record?.provider ?? null;
+  const slashActions = useMemo<ISlashActions>(
+    () => ({
+      newChat: () => goTo(HOME),
+      resume: () => requestUi(UI_REQUEST.resume),
+      goal: provider === 'claude' ? () => requestUi(UI_REQUEST.goal) : undefined,
+      compact,
+    }),
+    [provider, compact],
+  );
+  const slash = useSlashSource({ machine, conv, provider, cwd: record?.cwd ?? null, actions: slashActions });
 
   const onSubmit = useCallback(
     (sendMode: TSendMode) => {
-      if (!machine) return;
       if (question) {
         toast(t('next.ask.useCard'), { tone: 'info' });
         return;
@@ -127,18 +172,21 @@ const ChatDock = ({ conv }: IChatDockProps) => {
         toast(t('next.composer.uploadingWait'), { tone: 'info' });
         return;
       }
-      sendMessage(machine, {
+      const clientId = sendMessage(machine, {
         conversationId: conv,
-        text: withQuotes(quotes, text.trim()),
+        text: (extra?.wrap ?? keepText)(withQuotes(quotes, text.trim())),
         attachments: uploads.ready,
         mode: sendMode === 'now' ? straightTo(working) : 'queue',
       });
+      extra?.onSent();
+      // The bubble of this message grows out of the place the text left (ui/flight.ts).
+      bindLaunch(clientId);
       // The message is on its way as its own record (submitting), the field is free for the next one.
       clearDraft(conv);
       clearQuotes(conv);
       uploads.reset();
     },
-    [machine, conv, text, quotes, uploads, question, working],
+    [machine, conv, text, quotes, uploads, question, working, extra],
   );
 
   // «Изменить»: the runtime lets the message go (pessimistic), and only then its text is back in the field.
@@ -159,19 +207,28 @@ const ChatDock = ({ conv }: IChatDockProps) => {
   // The pill shows what the agent last said; a change waits for its answer and a refusal says why.
   const [modelBusy, setModelBusy] = useState(false);
   const onModel = async (choice: IModelChoice) => {
-    if (!machine || choice.model === null) return;
+    if (choice.model === null) return;
     setModelBusy(true);
     try {
-      await settled(setModel(machine, conv, choice.model, choice.effort));
-    } catch (error) {
-      toast(t('next.picker.failed'), { tone: 'error', description: (error as Error).message });
+      const handle = setModel(machine, conv, choice.model, choice.effort, choice.ultracode);
+      const st = handle ? await handle.done : null;
+      // The agent kept its model, or the model has no such mode: said in words of the switch, the pill stays true.
+      if (st?.k === 'failed') {
+        const reason = st.failure.r === 'refused' ? refusalReason(st.failure.code) : failureText(st.failure);
+        toast(t('next.picker.failed'), { tone: 'error', description: reason });
+      }
     } finally {
       setModelBusy(false);
     }
   };
 
-  if (!machine || !record) return null;
-  const agent = pickerAgentOf(machineView?.machine.agents ?? [], record.provider);
+  // The field is there from the first frame, so the page does not jump when the chat's record arrives; the pill that
+  // needs the record comes later inside it.
+  const agent = record ? pickerAgentOf(machineView?.machine.agents ?? [], record.provider) : null;
+  const status = useDockStatus(record, pending, agent);
+  // The pill shows what the chat will run on: a change that waits is already the choice, the line over the field says
+  // when it takes effect.
+  const wanted = record?.pendingModel ?? record?.model;
 
   return (
     <>
@@ -190,12 +247,15 @@ const ChatDock = ({ conv }: IChatDockProps) => {
         }}
       />
       <DockBar notice={null} />
+      <DockStatus pending={status.pending} steps={status.steps} />
       <Queue
         rows={rows}
         paused={queue?.paused ?? null}
         waitingLimit={false}
         onRemove={(id) => settled(cancelMessage(id))}
         onEdit={onEdit}
+        onSendNow={(id) => settled(promoteMessage(id, straightTo(working)))}
+        onMove={canMove ? (id, before) => settled(moveQueued(machine, conv, id, before)) : undefined}
         onResume={() => settled(resumeQueue(machine, conv))}
         onRetry={(id) => settled(retryMessage(id))}
       />
@@ -203,35 +263,47 @@ const ChatDock = ({ conv }: IChatDockProps) => {
         enterSends={enterSends}
         value={text}
         onChange={onChange}
+        inputRef={field}
         onSubmit={onSubmit}
         mode={mode}
         onStop={() => settled(interrupt(machine, conv))}
-        waiting={waitingAgents > 0}
+        waiting={waitingAgents.length > 0}
         picker={
-          agent && {
-            value: {
-              provider: record.provider,
-              model: record.model?.id ?? null,
-              effort: record.model?.effort ?? null,
-            },
-            busy: modelBusy,
-            blocked: modelBlocked(agent.canSwitch, record.state.k),
-            agents: [agent],
-            locked: true,
-            onChange: (choice) => void onModel(choice),
-          }
+          record && agent
+            ? {
+                value: {
+                  provider: record.provider,
+                  model: wanted?.id ?? null,
+                  effort: wanted?.effort ?? null,
+                  ultracode: wanted?.ultracode === true,
+                },
+                busy: modelBusy,
+                blocked: modelBlocked(agent.canSwitch),
+                agents: [agent],
+                locked: true,
+                onChange: (choice) => void onModel(choice),
+              }
+            : null
         }
+        slash={slash}
         attachments={uploads.attachments}
         onFiles={uploads.onFiles}
         onRemoveAttachment={uploads.onRemove}
         onRetryAttachment={uploads.onRetry}
-        quotes={quotes.map((q) => ({
-          id: q.id,
-          label: quoteLabel(q),
-          title: quoteTitle(q),
-          remark: q.note !== null,
-        }))}
-        onRemoveQuote={(id) => removeQuote(conv, id)}
+        quotes={[
+          ...quotes.map((q) => ({
+            id: q.id,
+            label: quoteLabel(q),
+            title: quoteTitle(q),
+            remark: q.note !== null,
+          })),
+          ...(extra?.quotes ?? []),
+        ]}
+        onRemoveQuote={(id) => {
+          if (extra?.quotes.some((q) => q.id === id)) extra.onRemoveQuote(id);
+          else removeQuote(conv, id);
+        }}
+        tools={extra?.tools}
         {...voice}
         limits={limits}
         contextRing={
@@ -239,16 +311,7 @@ const ChatDock = ({ conv }: IChatDockProps) => {
             used: window.usedTokens,
             limit: window.limitTokens,
             compacting,
-            onCompact:
-              idle && machine
-                ? () =>
-                    sendMessage(machine, {
-                      conversationId: conv,
-                      text: '/compact',
-                      attachments: [],
-                      mode: 'queue',
-                    })
-                : undefined,
+            onCompact: compact,
           }
         }
         maxText={maxText}

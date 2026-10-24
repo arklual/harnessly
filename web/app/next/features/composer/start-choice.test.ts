@@ -37,11 +37,12 @@ describe('startChoice', () => {
       provider: 'claude',
       model: 'opus',
       effort: 'medium',
+      ultracode: false,
     });
   });
 
   it('falls back to the last pick when the settings name no model', () => {
-    const last = { provider: 'claude', model: 'sonnet', effort: 'low' } as const;
+    const last = { provider: 'claude', model: 'sonnet', effort: 'low', ultracode: false } as const;
     expect(startChoice({ ready: [claude], picked: null, last, settings: NONE })).toEqual(last);
   });
 
@@ -50,13 +51,13 @@ describe('startChoice', () => {
   });
 
   it('keeps the pick made on the page', () => {
-    const picked = { provider: 'codex', model: 'gpt-6', effort: null } as const;
+    const picked = { provider: 'codex', model: 'gpt-6', effort: null, ultracode: false } as const;
     const settings = { ...NONE, claude: [{ key: 'model', value: 'opus' }] as const };
     expect(startChoice({ ready: [claude, codex], picked, last: null, settings })).toEqual(picked);
   });
 
   it('starts on the agent of the last pick', () => {
-    const last = { provider: 'codex', model: 'gpt-6', effort: null } as const;
+    const last = { provider: 'codex', model: 'gpt-6', effort: null, ultracode: false } as const;
     expect(startChoice({ ready: [claude, codex], picked: null, last, settings: NONE })?.provider).toBe(
       'codex',
     );
@@ -76,5 +77,26 @@ describe('settingsChoice', () => {
         { key: 'effort', value: 'max' },
       ])?.effort,
     ).toBe('high');
+  });
+});
+
+describe('ultracode of a new chat', () => {
+  const ultra: IPickerAgent = { ...claude, models: [{ ...model('opus'), ultracode: true }, model('haiku')] };
+
+  it('is on when the settings say so and the model runs it', () => {
+    const on = [
+      { key: 'model', value: 'opus' },
+      { key: 'ultracode', value: true },
+    ] as const;
+    expect(settingsChoice(ultra, on)?.ultracode).toBe(true);
+    expect(settingsChoice(ultra, [{ key: 'model', value: 'haiku' }, on[1]])?.ultracode).toBe(false);
+    expect(settingsChoice(ultra, [on[0]])?.ultracode).toBe(false);
+  });
+
+  it('comes back with the last pick only on a model that runs it', () => {
+    const last = { provider: 'claude', model: 'opus', effort: 'low', ultracode: true } as const;
+    expect(startChoice({ ready: [ultra], picked: null, last, settings: NONE })?.ultracode).toBe(true);
+    const haiku = { ...last, model: 'haiku' } as const;
+    expect(startChoice({ ready: [ultra], picked: null, last: haiku, settings: NONE })?.ultracode).toBe(false);
   });
 });

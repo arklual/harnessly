@@ -16,6 +16,7 @@ export {
   cancelMessage,
   flushOutbox,
   promoteMessage,
+  resendRefused,
   retryMessage,
   sendMessage,
   startOutbox,
@@ -52,6 +53,14 @@ export const interrupt = (m: MachineId, conversationId: ConvId, pauseQueue = tru
 export const resumeQueue = (m: MachineId, conversationId: ConvId) =>
   runCommand(m, 'queue.resume', { conversationId });
 
+/** Puts a queued message before another of the queue (null: last); the order changes when the runtime has said so. */
+export const moveQueued = (
+  m: MachineId,
+  conversationId: ConvId,
+  clientId: string,
+  beforeClientId: string | null,
+) => runCommand(m, 'queue.move', { conversationId, clientId, beforeClientId });
+
 export const markSeen = (m: MachineId, conversationId: ConvId | 'all', upTo: Ms) =>
   runCommand(m, 'seen', { conversationId, upTo });
 
@@ -66,12 +75,34 @@ export const deleteConversation = (m: MachineId, id: ConvId, force = false) =>
 export const restoreConversation = (m: MachineId, id: ConvId) =>
   runCommand(m, 'conversation.restore', { id });
 export const resumeConversation = (m: MachineId, id: ConvId) => runCommand(m, 'conversation.resume', { id });
-export const setModel = (m: MachineId, id: ConvId, model: string, effort: Effort | null) =>
-  runCommand(m, 'model', { id, model, effort });
+/** The model, its depth and ultracode for the chat; it takes at the first safe moment (pendingModel until then). */
+export const setModel = (
+  m: MachineId,
+  id: ConvId,
+  model: string,
+  effort: Effort | null,
+  ultracode: boolean,
+) => runCommand(m, 'model', { id, model, effort, ultracode });
 export const stopBackground = (m: MachineId, conversationId: ConvId, taskId: string) =>
   runCommand(m, 'bg.stop', { conversationId, taskId });
+/** The session's /goal (Claude only); an empty text clears it. */
+export const setGoal = (m: MachineId, id: ConvId, text: string) => runCommand(m, 'goal', { id, text });
 /** A project of a name alone: its chats start in the machine's default folder. */
 export const createProject = (m: MachineId, name: string) => runCommand(m, 'project.create', { name });
+
+/** A group in the favorites; resolves with its id once the runtime answers. */
+export const createFavGroup = (m: MachineId, name: string) =>
+  runCommand(m, 'favorites.group.create', { name });
+export const renameFavGroup = (m: MachineId, id: string, name: string) =>
+  runCommand(m, 'favorites.group.rename', { id, name });
+/** The group goes, its chats stay in the favorites, ungrouped. */
+export const deleteFavGroup = (m: MachineId, id: string) => runCommand(m, 'favorites.group.delete', { id });
+/** The group goes before another one, or last with null. */
+export const moveFavGroup = (m: MachineId, id: string, beforeId: string | null) =>
+  runCommand(m, 'favorites.group.move', { id, beforeId });
+/** A chat into the favorites (pinned when it is not), in a group or with null ungrouped, before a chat or last. */
+export const placeFavorite = (m: MachineId, id: ConvId, groupId: string | null, beforeId: ConvId | null) =>
+  runCommand(m, 'favorites.place', { id, groupId, beforeId });
 
 /** A session a terminal agent kept on the machine, opened as a new conversation; resolves with its id. */
 export function resumeSession(

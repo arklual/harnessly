@@ -41,6 +41,15 @@ func (c *conv) do(device string, cmd wire.Command, now time.Time) wire.CmdResult
 		r := c.result(ch, code, wire.ResultAccepted, now)
 		c.pump(now)
 		return r
+	case wire.QueueMoveCmd:
+		before := ""
+		if m.BeforeClientID != nil {
+			before = *m.BeforeClientID
+		}
+		ch, code := c.box.Move(m.ClientID, before, now)
+		r := c.result(ch, code, wire.ResultAccepted, now)
+		c.pump(now)
+		return r
 	case wire.QueueResumeCmd:
 		ch, ok := c.box.Resume(now)
 		if !ok {
@@ -83,11 +92,27 @@ func (c *conv) do(device string, cmd wire.Command, now time.Time) wire.CmdResult
 		c.resume(now)
 		c.flush(now, true)
 		return wire.Accepted(wire.ChannelConvs, c.convsSeq())
+	case wire.GoalCmd:
+		return c.goal(m, now)
 	case wire.ModelCmd, wire.BgStopCmd:
 		// The runtime routes these to model and bgStop, which answer when the work is done.
 		return wire.Refused(wire.RefuseUnsupported)
 	}
 	return wire.Refused(wire.RefuseUnsupported)
+}
+
+// goal sets or clears the /goal of a Claude: «/goal text» (or «/goal clear») goes into the queue as a command message,
+// so it is typed when the agent can take it. The goal on the record follows what the transcript says.
+func (c *conv) goal(m wire.GoalCmd, now time.Time) wire.CmdResult {
+	if c.rec.Provider != wire.ProviderClaude {
+		return wire.Refused(wire.RefuseUnsupported)
+	}
+	line := "/goal clear"
+	if text := strings.TrimSpace(m.Text); text != "" {
+		line = "/goal " + text
+	}
+	return c.send(wire.SendCmd{OpID: m.OpID, ClientID: m.OpID, ConversationID: c.rec.ID, Text: line,
+		AttachmentIDs: []string{}, Mode: wire.ModeQueue, Kind: wire.KindCommand}, now)
 }
 
 // result is a box command's answer: its refusal, or kind on the conv channel from the first event it made.

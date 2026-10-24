@@ -27,8 +27,9 @@
   "next.settings.add": "Add",
   "next.settings.cancel": "Cancel",
   "next.settings.save": "Save",
-  "next.settings.general.look": "Look",
+  "next.settings.general.look": "Appearance",
   "next.settings.general.theme": "Theme",
+  "next.settings.general.theme.hint": "Light, dark or as the system has it. Kept in this browser",
   "next.settings.general.theme.light": "Light",
   "next.settings.general.theme.dark": "Dark",
   "next.settings.general.theme.system": "Like the system",
@@ -62,6 +63,8 @@
   "next.settings.opt.claude.fallbackModel": "If the model is overloaded",
   "next.settings.opt.claude.fallbackModel.hint": "The spare model the agent switches to by itself",
   "next.settings.opt.claude.effort": "Thinking depth",
+  "next.settings.opt.claude.ultracode": "Ultracode in new chats",
+  "next.settings.opt.claude.ultracode.hint": "Dynamic workflows with subagents on every task, at any depth",
   "next.settings.opt.claude.thinking": "Always think before answering",
   "next.settings.opt.claude.thinking.hint": "Slower, but fewer misses on hard tasks",
   "next.settings.opt.claude.outputStyle": "Answer style",
@@ -239,5 +242,9 @@
   "next.settings.apps.desc.gitlab": "Merge requests waiting for you or stuck: the agent reads them with the token of this machine",
   "next.settings.apps.ready": "Connected",
   "next.settings.apps.open": "Open",
-  "next.settings.apps.foot": "An app is connected on the machine: its address and token live in the machine’s environment. They cannot be set from here, so a card has no “Connect” button: if the app is off, it says what is missing."
+  "next.settings.apps.foot": "An app is connected on the machine: its address and token live in the machine’s environment. They cannot be set from here, so a card has no “Connect” button: if the app is off, it says what is missing.",
+  "next.settings.general.topTabs": "Tabs on top",
+  "next.settings.general.topTabs.hint": "Open chats, designs and pages stay as tabs above the window",
+  "next.settings.general.paneAuto": "Open what the agent works on",
+  "next.settings.general.paneAuto.hint": "A design, document or board the agent works on opens in the right pane by itself"
 }

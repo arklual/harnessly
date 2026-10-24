@@ -1,100 +1,186 @@
-/* The subagents of a chat: the block in a turn (.hx-subs) and their cards in the right pane (.hx-subcard), from the
-   design. */
+/* The subagents of a chat: the list in a turn (.hx-subs) and their cards in the right pane (.hx-subcard). The list has
+   no box of its own: a row is the agent's topic as the largest thing, the model and time muted beside it, and under it
+   a two-line summary; a click opens the report by height (a grid row between 0fr and 1fr). */
 .hx-subs {
-  border: 1px solid var(--hx-border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0;
+}
+.hx-sub {
+  position: relative;
+  padding: 6px 8px;
+  margin: 0 -8px;
   border-radius: var(--hx-radius-md);
-  padding: var(--hx-space-2) var(--hx-space-3);
-  background: var(--hx-bg-window);
-}
-.hx-subs__head {
-  display: flex;
-  align-items: center;
-  gap: var(--hx-space-2);
-  height: 30px;
-  color: var(--hx-fg-3);
-  font-size: var(--hx-text-xs);
-}
-.hx-subs__row {
-  display: flex;
-  align-items: center;
-  gap: var(--hx-space-2);
-  height: 32px;
-  font-size: var(--hx-text-sm);
-}
-button.hx-subs__row {
-  width: calc(100% + 12px);
-  padding: 0 6px;
-  margin: 0 -6px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-size: var(--hx-text-sm);
-  text-align: left;
-  cursor: pointer;
   transition: background 200ms var(--hx-ease-out);
 }
-button.hx-subs__row:hover {
+.hx-sub:hover,
+.hx-sub:focus-within,
+.hx-sub[data-open='true'] {
   background: var(--hx-bg-hover);
 }
-.hx-subs__name {
-  flex: none;
-  font-weight: var(--hx-weight-medium);
+.hx-sub__row {
+  display: flex;
+  align-items: center;
+  gap: var(--hx-space-2);
+  min-height: 24px;
 }
-.hx-subs__note {
+.hx-sub__main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--hx-space-2);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--hx-fg-1);
+  font: inherit;
+  font-size: var(--hx-text-md);
+  font-weight: var(--hx-weight-medium);
+  text-align: left;
+}
+button.hx-sub__main {
+  cursor: pointer;
+}
+.hx-sub__title {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--hx-fg-3);
-  font-size: var(--hx-text-xs);
 }
-.hx-subs__open {
+.hx-sub__meta {
   flex: none;
   color: var(--hx-fg-3);
-  font-size: 12px;
-  opacity: 0;
-  transition: opacity 200ms var(--hx-ease-out);
+  font-size: var(--hx-text-xs);
+  white-space: nowrap;
 }
-.hx-subs__row:hover .hx-subs__open,
-.hx-subs__row:focus-visible .hx-subs__open {
+.hx-sub__open {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--hx-fg-3);
+  font: inherit;
+  font-size: var(--hx-text-xs);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 200ms var(--hx-ease-out),
+    color 200ms var(--hx-ease-out);
+}
+.hx-sub:hover .hx-sub__open,
+.hx-sub__open:focus-visible {
   opacity: 1;
 }
-.hx-subs__status {
+.hx-sub__open:hover {
+  color: var(--hx-fg-1);
+}
+.hx-sub__state {
   flex: none;
-  color: var(--hx-fg-3);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--hx-fg-3);
 }
-.hx-subs__row[data-status='running'] .hx-subs__status {
-  color: var(--hx-accent);
-  animation: hx-spin 1.2s linear infinite;
+.hx-sub[data-status='running'] .hx-sub__state {
+  background: var(--hx-accent);
+  animation: hx-breathe 1.6s var(--hx-ease-in-out) infinite;
 }
-.hx-subs__row[data-status='done'] .hx-subs__status {
-  color: var(--hx-success);
+.hx-sub[data-status='done'] .hx-sub__state {
+  background: var(--hx-success);
 }
-.hx-subs__row[data-status='failed'] .hx-subs__status {
-  color: var(--hx-danger);
+.hx-sub[data-status='failed'] .hx-sub__state {
+  background: var(--hx-danger);
 }
-/* What the agent returned, under its row: the first lines, or all of it. */
-.hx-subs__out {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0 0 6px 22px;
+/* A working agent's title shimmers; nothing else spins. */
+.hx-sub[data-status='running'] .hx-sub__title {
+  background: linear-gradient(
+      90deg,
+      var(--hx-fg-2) 0%,
+      var(--hx-fg-2) 35%,
+      var(--hx-fg-1) 50%,
+      var(--hx-fg-2) 65%,
+      var(--hx-fg-2) 100%
+    )
+    0 0 / 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: hx-title-shimmer 2.4s linear infinite;
+}
+/* What it said, two lines of plain text; the report takes its place once opened. */
+.hx-sub__sum {
+  display: grid;
+  grid-template-rows: 1fr;
+  width: 100%;
+  padding: 0;
+  margin: 2px 0 0;
+  border: 0;
+  background: none;
   color: var(--hx-fg-2);
-  font-size: var(--hx-text-xs);
-  line-height: 18px;
+  font: inherit;
+  font-size: var(--hx-text-sm);
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    grid-template-rows 280ms var(--hx-ease-out),
+    opacity 200ms var(--hx-ease-out);
 }
-.hx-subs__out .hx-md {
-  font-size: var(--hx-text-xs);
-  line-height: 18px;
+.hx-sub__sum-in {
+  display: -webkit-box;
+  min-height: 0;
+  padding-left: 22px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
-.hx-subs__out[data-full='true'] .hx-md {
-  max-height: 360px;
-  overflow: auto;
+.hx-sub[data-open='true'] .hx-sub__sum {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
 }
-.hx-subs__cut {
+.hx-sub__body {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  animation: hx-sub-in 320ms var(--hx-ease-out);
+  transition:
+    grid-template-rows 280ms var(--hx-ease-out),
+    opacity 200ms var(--hx-ease-out);
+}
+.hx-sub__body[data-state='closing'] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+@keyframes hx-sub-in {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  to {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+}
+.hx-sub__fold {
+  min-height: 0;
+  overflow: hidden;
+}
+.hx-sub__report {
+  padding: 6px 0 2px 22px;
+  color: var(--hx-fg-2);
+  font-size: var(--hx-text-sm);
+}
+.hx-sub__cut {
   color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
 }
 
 /* A subagent's card in the pane. */

@@ -1,6 +1,6 @@
-/* The chat's right column (.hx-side): the session's goal, its subagents and the commands left in the background.
-   It stands at the top right of the stage; whether it is on screen is the page's count of room (rail-room.ts), and it
-   comes and goes with a slide and a fade. */
+/* The chat's right column (.hx-side): Claude's recap of the session, its subagents and the commands left in the background.
+   It stands at the top right of the stage; whether it is on screen is the page's count of room (rail-room.ts) and the
+   right pane being shut, and it comes and goes with a slide and a fade (a short fade only, with reduced motion). */
 .hx-side {
   position: absolute;
   top: 16px;
@@ -23,8 +23,7 @@
   transition:
     opacity 200ms cubic-bezier(0.4, 0, 1, 1),
     transform 200ms cubic-bezier(0.4, 0, 1, 1),
-    visibility 0s linear 200ms,
-    right 380ms var(--hx-ease-out);
+    visibility 0s linear 200ms;
 }
 .hx-side[data-shown='true'] {
   opacity: 1;
@@ -34,13 +33,12 @@
   transition:
     opacity 420ms var(--hx-ease-out),
     transform 420ms var(--hx-ease-out),
-    visibility 0s linear 0s,
-    right 380ms var(--hx-ease-out);
+    visibility 0s linear 0s;
 }
 .hx-stage[data-pane='true'] .hx-side {
   right: calc(var(--pane-w) + 28px);
 }
-.hx-stage[data-pdrag='true'] :is(.hx-feed, .hx-dock, .hx-side) {
+.hx-main__body[data-pdrag='true'] :is(.hx-feed, .hx-dock, .hx-side) {
   transition: none;
 }
 @container (max-width: 1100px) {
@@ -51,27 +49,63 @@
   }
 }
 
-/* The goal: its words are the largest thing in the column. */
-.hx-goal {
+/* The recap: «Пока вас не было» and under it what Claude wrote, the largest thing in the column. It opens and closes
+   by height (a grid row between 0fr and 1fr) with a fade. */
+.hx-recap {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  animation: hx-recap-in 420ms var(--hx-ease-out);
+  transition:
+    grid-template-rows 300ms cubic-bezier(0.4, 0, 1, 1),
+    opacity 240ms cubic-bezier(0.4, 0, 1, 1);
+}
+.hx-recap[data-state='closing'] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+@keyframes hx-recap-in {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  to {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+}
+.hx-recap__clip {
+  min-height: 0;
+  overflow: hidden;
+}
+.hx-recap__body {
   padding: 12px 12px 10px;
 }
-.hx-goal__text {
+.hx-recap__title {
+  margin: 0 0 4px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: var(--hx-weight-medium);
+  color: var(--hx-fg-3);
+}
+.hx-recap__text {
   margin: 0;
   font-size: 15px;
   line-height: 21px;
-  font-weight: var(--hx-weight-medium);
   color: var(--hx-fg-1);
   overflow-wrap: anywhere;
+  white-space: pre-line;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 4;
   overflow: hidden;
 }
-.hx-goal__text[data-open='true'] {
+.hx-recap__text[data-open='true'] {
   display: block;
   overflow: visible;
 }
-.hx-goal__line {
+.hx-recap__line {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -79,24 +113,7 @@
   font-size: 12px;
   color: var(--hx-fg-3);
 }
-.hx-goal__dot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--hx-accent);
-}
-.hx-goal[data-status='paused'] .hx-goal__dot {
-  background: var(--hx-warning);
-}
-.hx-goal[data-status='met'] .hx-goal__dot {
-  background: var(--hx-success, #2f9e6a);
-}
-.hx-goal__age::before {
-  content: '·';
-  margin-right: 6px;
-}
-.hx-goal__more {
+.hx-recap__more {
   margin-left: auto;
   padding: 2px 6px;
   border: 0;
@@ -107,10 +124,10 @@
   cursor: pointer;
   transition: background 200ms var(--hx-ease-out);
 }
-.hx-goal__more:hover {
+.hx-recap__more:hover {
   background: var(--hx-bg-hover);
 }
-.hx-goal + .hx-side__sec {
+.hx-recap + .hx-side__sec {
   margin-top: 2px;
   padding-top: 2px;
   box-shadow: 0 -1px 0 var(--hx-border);
@@ -186,6 +203,61 @@
 .hx-side__sec[aria-expanded='false'] .hx-side__clip > .hx-bg__row {
   opacity: 0;
   transform: translateY(-4px);
+}
+
+/* The subagents past the fifth: a grid row between 0fr and 1fr opens them by height, the rows fade with it; «Ещё N» under. */
+.hx-side__rest {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 340ms var(--hx-ease-out);
+}
+.hx-side__rest[data-open='true'] {
+  grid-template-rows: 1fr;
+}
+.hx-side__rest-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+.hx-side__rest-clip > .hx-bg__row {
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    opacity 200ms var(--hx-ease-out),
+    transform 280ms var(--hx-ease-out),
+    background 220ms var(--hx-ease-out);
+}
+.hx-side__rest[data-open='true'] .hx-side__rest-clip > .hx-bg__row {
+  opacity: 1;
+  transform: none;
+}
+.hx-side__more {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 10px 4px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  color: var(--hx-fg-3);
+  cursor: pointer;
+  transition:
+    background 200ms var(--hx-ease-out),
+    color 200ms var(--hx-ease-out);
+}
+.hx-side__more:hover {
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-2);
+}
+.hx-side__more-chev {
+  transition: transform 300ms var(--hx-ease-out);
+}
+.hx-side__more[aria-expanded='true'] .hx-side__more-chev {
+  transform: rotate(180deg);
 }
 
 /* A row: the name and the time on one line, under them the model and depth and the last step. */
@@ -316,24 +388,113 @@
 @media (prefers-reduced-motion: reduce) {
   .hx-side,
   .hx-side[data-shown='true'] {
-    transition: opacity 120ms linear;
+    transform: none;
+    transition:
+      opacity 120ms linear,
+      visibility 0s linear 120ms;
+  }
+  .hx-side[data-shown='true'] {
+    transition:
+      opacity 120ms linear,
+      visibility 0s linear 0s;
+  }
+  .hx-side__body,
+  .hx-side__rest,
+  .hx-recap,
+  .hx-side__chev,
+  .hx-side__more-chev,
+  .hx-side__clip > .hx-bg__row,
+  .hx-side__rest-clip > .hx-bg__row {
+    animation: none;
+    transition-duration: 0.01ms;
   }
 }
 
-/* «Ждёт N фоновых агентов» under a finished answer: a line, not a button, until it is hovered. */
-.hx-wait {
+/* «Ждёт N фоновых агентов» under a finished answer: the tail of the live turn, faces of the agents and one line. */
+.hx-wait__faces {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding-left: 6px;
+}
+.hx-wait__face {
   position: relative;
-  display: block;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-left: -6px;
   padding: 0;
-  border: 0;
-  background: none;
+  border: 1px solid var(--hx-border-strong);
+  border-radius: 50%;
+  background: var(--hx-bg-window);
+  box-shadow: 0 0 0 2px var(--hx-bg-window);
+  color: var(--hx-fg-3);
   font: inherit;
-  text-align: left;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
+  transition:
+    transform 200ms var(--hx-ease-out),
+    border-color 200ms var(--hx-ease-out);
 }
-.hx-wait .hx-now__word {
-  transition: color 200ms var(--hx-ease-out);
+.hx-wait__face:hover {
+  z-index: 1;
+  transform: translateY(-2px);
+  border-color: var(--hx-accent);
 }
-.hx-wait:hover .hx-now__word {
+.hx-wait__face[data-more='true'] {
+  cursor: default;
+}
+.hx-wait__face[data-more='true']:hover {
+  transform: none;
+  border-color: var(--hx-border-strong);
+}
+.hx-wait__face .hx-agent {
+  width: 12px;
+  height: 12px;
+}
+.hx-wait__face:not([data-more])::after {
+  content: '';
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--hx-accent);
+  box-shadow: 0 0 0 2px var(--hx-bg-window);
+  animation: hx-wait-pulse 1.8s ease-in-out infinite;
+}
+.hx-wait__label {
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--hx-fg-3);
+  font: inherit;
+  font-size: var(--hx-text-sm);
+  line-height: 24px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 200ms var(--hx-ease-out),
+    background 200ms var(--hx-ease-out);
+}
+.hx-wait__label:hover {
+  background: var(--hx-bg-hover);
   color: var(--hx-fg-1);
+}
+@keyframes hx-wait-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-wait__face:not([data-more])::after {
+    animation: none;
+  }
 }

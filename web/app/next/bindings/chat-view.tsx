@@ -9,23 +9,29 @@ import {
   decidePermission,
   loadEntries,
   loadOlderTurns,
+  resendRefused,
   retryMessage,
   sendMessage,
 } from '@/next/commands';
 import { deviceId } from '@/next/core/device';
 import { pageText, settled } from '@/next/bindings/outcome';
-import ChatDock from '@/next/bindings/chat-dock';
+import ChatDock, { type IDockExtra } from '@/next/bindings/chat-dock';
 import { uploadSrc } from '@/next/commands/uploads';
 import { AttachmentSrc } from '@/next/ui/attachment-thumb';
 import { useFeedItems } from '@/next/bindings/feed-items';
+import { modelName, pickerAgentOf } from '@/next/features/composer/agents';
 import Feed from '@/next/features/chat/feed';
+import type { FeedItem } from '@/next/features/chat/types';
 import GateCard from '@/next/features/questions/gate-card';
 import type { PermissionScope } from '@/next/features/questions/types';
 import { useConversationChannel } from '@/next/core/realtime/hub';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
 import { linkReason, useConnection, useLinkRestored } from '@/next/stores/connection';
 import { useFeed, useGates } from '@/next/stores/conversation';
-import { useConversation } from '@/next/stores/conversations';
+import { conversationsStore, useConversation } from '@/next/stores/conversations';
+import { convOfRef, PeerActions, type IPeerActions } from '@/next/features/chat/peer';
+import { sendPeer } from '@/next/features/peers/api';
+import { goTo, ROUTE } from '@/next/routes/routes';
 import { useMachine } from '@/next/stores/machines';
 import { useWaitingAgents } from '@/next/bindings/waiting';
 import { useMe } from '@/next/stores/me';
@@ -44,6 +50,10 @@ interface IChatViewProps {
   onOpenRef?: (ref: string) => void;
   /** Brings up the right column, with the background agents the finished answer waits for. */
   onShowBackground: () => void;
+  /** What the host adds to the dock (a design's notes). */
+  dockExtra?: IDockExtra | null;
+  /** Drawn while the feed is not read yet instead of its skeleton: a chat just created shows its first message. */
+  pendingItems?: FeedItem[] | null;
 }
 
 interface IGateOfProps {
@@ -79,9 +89,12 @@ const ChatView = ({
   onOpenFile,
   onOpenRef,
   onShowBackground,
+  dockExtra = null,
+  pendingItems = null,
 }: IChatViewProps) => {
   useConversationChannel(machine, conv);
-  const items = useFeedItems(conv, machine);
+  const read = useFeedItems(conv, machine);
+  const items = read ?? pendingItems;
   const feed = useFeed(conv);
   const connection = useConnection(machine);
   const machineView = useMachine(machine);
@@ -164,43 +177,74 @@ const ChatView = ({
 
   const srcOf = useCallback((item: { id: string }) => uploadSrc(machine, item), [machine]);
 
+  // A model as the machine's agent names it («Sonnet 5.5»), for the lines of changed models in the feed.
+  const agents = machineView?.machine.agents;
+  const provider = record?.provider;
+  const modelLabel = useCallback(
+    (id: string) => {
+      const agent = provider ? pickerAgentOf(agents ?? [], provider) : null;
+      return agent ? modelName(agent, id) : id;
+    },
+    [agents, provider],
+  );
+
+  // Another agent's card: its chat opens here when it is one of the person's, an answer goes back from this chat.
+  const peerActions = useMemo<IPeerActions>(
+    () => ({
+      chatOf: (ref) => {
+        const id = convOfRef(ref);
+        return id && conversationsStore.get(id) ? id : null;
+      },
+      onOpen: (id) => goTo({ kind: ROUTE.chat, id }),
+      onReply: (ref, text) => sendPeer(machine, conv, ref, text),
+    }),
+    [machine, conv],
+  );
+
   return (
     <AttachmentSrc.Provider value={srcOf}>
-      <Feed
-        items={items}
-        failed={notFound || wait.expired}
-        failedReason={notFound ? null : failedReason}
-        onRetryLoad={() => {
-          onRetryLoad();
-          wait.restart();
-        }}
-        olderFailed={olderFailed}
-        hasOlder={before !== null}
-        loadingOlder={loadingOlder}
-        onLoadOlder={onLoadOlder}
-        density={density}
-        offline={connection !== undefined && connection.k !== 'live'}
-        enterAfter={feed?.subscribedAt ?? openedAt}
-        machineName={machineView?.machine.name ?? machine}
-        workingSince={workingSince}
-        waiting={waitingAgents > 0 ? { count: waitingAgents, onOpen: onShowBackground } : null}
-        onOpenFile={onOpenFile}
-        onOpenRef={(kind, label, href) => {
-          if (kind === 'file' && !href) onOpenFile?.(label.replace(/:\d+$/, ''));
-          else onOpenRef?.(href ?? label);
-        }}
-        onLoadSteps={onLoadSteps}
-        onContinueTurn={() => resend(t('next.turnEnd.continueText'))}
-        onRetryTurn={(turnId) => resend(turnPrompt.get(turnId) ?? t('next.turnEnd.continueText'))}
-        onRetryMessage={(clientId) => settled(retryMessage(clientId))}
-        onDeleteMessage={(clientId) => {
-          const m = messagesStore.get(clientId);
-          if (!m) return Promise.resolve();
-          return settled(cancelMessage(clientId));
-        }}
-        renderGate={renderGate}
-        dock={<ChatDock conv={conv} />}
-      />
+      <PeerActions.Provider value={peerActions}>
+        <Feed
+          items={items}
+          failed={notFound || wait.expired}
+          failedReason={notFound ? null : failedReason}
+          onRetryLoad={() => {
+            onRetryLoad();
+            wait.restart();
+          }}
+          olderFailed={olderFailed}
+          hasOlder={before !== null}
+          loadingOlder={loadingOlder}
+          onLoadOlder={onLoadOlder}
+          density={density}
+          offline={connection !== undefined && connection.k !== 'live'}
+          enterAfter={feed?.subscribedAt ?? openedAt}
+          machineName={machineView?.machine.name ?? machine}
+          workingSince={workingSince}
+          waiting={waitingAgents.length > 0 ? { agents: waitingAgents, onOpen: onShowBackground } : null}
+          modelLabel={modelLabel}
+          onOpenFile={onOpenFile}
+          onOpenRef={(kind, label, href) => {
+            if (kind === 'file' && !href) onOpenFile?.(label.replace(/:\d+$/, ''));
+            else onOpenRef?.(href ?? label);
+          }}
+          onLoadSteps={onLoadSteps}
+          onContinueTurn={() => resend(t('next.turnEnd.continueText'))}
+          onRetryTurn={(turnId) => resend(turnPrompt.get(turnId) ?? t('next.turnEnd.continueText'))}
+          onRetryMessage={(clientId) => settled(retryMessage(clientId))}
+          onResendMessage={(clientId) => {
+            resendRefused(clientId);
+            return Promise.resolve();
+          }}
+          onDeleteMessage={(clientId) => {
+            const m = messagesStore.get(clientId);
+            if (!m) return Promise.resolve();
+            return settled(cancelMessage(clientId));
+          }}
+          renderGate={renderGate}
+          dock={<ChatDock conv={conv} machine={machine} extra={dockExtra} />}
+        />
+      </PeerActions.Provider>
       <SelBar onAdd={(text, note) => addQuote(conv, text, note)} />
     </AttachmentSrc.Provider>
   );

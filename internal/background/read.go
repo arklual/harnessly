@@ -21,6 +21,7 @@ type cursor struct {
 	size    int64
 	scan    *scan
 	tasks   []Task
+	ended   []Ended
 	reading sync.Mutex
 }
 
@@ -53,6 +54,13 @@ func inode(st os.FileInfo) uint64 {
 // Read is the background work of a transcript still running. Reads of one transcript take turns: two at once would
 // both consume the same appended lines.
 func (r *Reader) Read(path string) []Task {
+	running, _ := r.ReadAll(path)
+	return running
+}
+
+// ReadAll is Read and the agents that ended, the latest first: a person who comes back to a chat sees what its
+// subagents did, not only the ones still running.
+func (r *Reader) ReadAll(path string) ([]Task, []Ended) {
 	r.mu.Lock()
 	if r.cursors == nil {
 		r.cursors = map[string]*cursor{}
@@ -75,13 +83,13 @@ func (r *Reader) Forget(path string) {
 	r.mu.Unlock()
 }
 
-func (r *Reader) advance(path string, c *cursor) []Task {
+func (r *Reader) advance(path string, c *cursor) ([]Task, []Ended) {
 	now := r.now()
 	st, err := os.Stat(path)
 	if err != nil {
 		r.Forget(path)
 		*c = cursor{}
-		return []Task{}
+		return []Task{}, nil
 	}
 	if c.scan != nil && c.mtime.Equal(st.ModTime()) && c.size == st.Size() {
 		out := []Task{}
@@ -90,12 +98,12 @@ func (r *Reader) advance(path string, c *cursor) []Task {
 				out = append(out, t)
 			}
 		}
-		return out
+		return out, c.ended
 	}
 	// A rewritten or replaced transcript, or more new text than a cold read takes, starts over from the tail.
 	fromTail := false
 	if c.scan == nil || c.ino != inode(st) || st.Size() < c.offset || st.Size()-c.offset > tailBytes {
-		c.ino, c.offset, c.scan, c.tasks = inode(st), max(0, st.Size()-tailBytes), newScan(), nil
+		c.ino, c.offset, c.scan, c.tasks, c.ended = inode(st), max(0, st.Size()-tailBytes), newScan(), nil, nil
 		c.mtime, c.size = time.Time{}, 0
 		fromTail = c.offset > 0
 	}
@@ -117,7 +125,8 @@ func (r *Reader) advance(path string, c *cursor) []Task {
 	c.offset += int64(complete)
 	c.mtime, c.size = st.ModTime(), st.Size()
 	c.tasks = r.aliveOnly(c.scan.tasks(now), path)
-	return c.tasks
+	c.ended = c.scan.endedAgents()
+	return c.tasks, c.ended
 }
 
 func readChunk(path string, from, to int64) []byte {

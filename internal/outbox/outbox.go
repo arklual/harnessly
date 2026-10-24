@@ -139,6 +139,27 @@ type Box struct {
 	typing  bool
 	resumed bool
 	waits   map[string]string
+
+	// Transcript looks for a message's own entry (its text) in the transcript; nil: none to look in. A message that was
+	// typed once is looked for there before it is typed again, and a retry or a restart asks it rather than taking the
+	// first user entry for the message: the transcript, not a timeout, says whether the agent has it.
+	Transcript FindText
+}
+
+// FindText looks for the user entry of a message with this text at or after offset (or, read without its offset,
+// written at or after typedAt).
+type FindText func(offset int64, typedAt wire.Ms, text string) (entryID string, ok bool)
+
+// found looks for r's own entry in the transcript, by its text; find (any user entry past the offset) only when there
+// is no transcript to read the text in.
+func (b *Box) found(r *Record, find Find) (string, bool) {
+	if b.Transcript != nil {
+		return b.Transcript(r.TypedOffset, r.TypedAt, r.Message.Text)
+	}
+	if find != nil {
+		return find(r.TypedOffset, r.TypedAt)
+	}
+	return "", false
 }
 
 // New is an empty box of conversation conv.
@@ -317,8 +338,8 @@ func (b *Box) Retry(clientID string, find Find, now time.Time) (Change, wire.Ref
 	case r.Message.State.K != wire.MsgFailed:
 		return ch, wire.RefuseNotFailed
 	}
-	if r.TypedOffset > 0 && find != nil {
-		if id, ok := find(r.TypedOffset, r.TypedAt); ok {
+	if r.TypedOffset > 0 {
+		if id, ok := b.found(r, find); ok {
 			b.set(&ch, r, wire.MessageState{K: wire.MsgAccepted, EntryID: &id}, now)
 			return ch, ""
 		}
@@ -351,6 +372,41 @@ func (b *Box) Promote(clientID string, to wire.PromoteTo, agent wire.AgentState,
 	b.rev++
 	r.Message.Rev++
 	ch.add(wire.MessageUpsertEv{Message: r.Message})
+	ch.add(wire.QueueChangedEv{Queue: b.Queue()})
+	return ch, ""
+}
+
+// Move puts a queued message right before another queued one (before "": at the end of the line). Only a message of the
+// line moves: one typed, waiting in the agent's input or past that is too-late, an unknown one not-found. The line keeps
+// its order of urgency (steered first, then «now», then the rest, as pushUrgent made it): a place that would put the
+// message across a message of another urgency, or before one that has left the line, is a conflict. A move that changes
+// nothing changes nothing and is accepted.
+func (b *Box) Move(clientID, before string, now time.Time) (Change, wire.RefuseCode) {
+	var ch Change
+	r, ok := b.recs[clientID]
+	if !ok || (before != "" && b.recs[before] == nil) {
+		return ch, wire.RefuseNotFound
+	}
+	from := slices.Index(b.items, clientID)
+	if r.Message.State.K != wire.MsgQueued || from < 0 {
+		return ch, wire.RefuseTooLate
+	}
+	rest := slices.Delete(slices.Clone(b.items), from, from+1)
+	at := len(rest)
+	if before != "" {
+		if at = slices.Index(rest, before); at < 0 {
+			return ch, wire.RefuseConflict
+		}
+	}
+	mine := urgency(r.Message.Mode)
+	if (at > 0 && urgency(b.recs[rest[at-1]].Message.Mode) > mine) || (at < len(rest) && urgency(b.recs[rest[at]].Message.Mode) < mine) {
+		return ch, wire.RefuseConflict
+	}
+	if at == from {
+		return ch, ""
+	}
+	b.items = slices.Insert(rest, at, clientID)
+	b.rev++
 	ch.add(wire.QueueChangedEv{Queue: b.Queue()})
 	return ch, ""
 }

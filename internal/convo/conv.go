@@ -85,6 +85,12 @@ type conv struct {
 	interruptAt  time.Time
 
 	typing bool
+	// switching: a /model or /effort is being typed into the agent's box (off the actor); nothing else types meanwhile.
+	// pendingTries counts the times the box was not ready for the waiting model change, pendingAt is when it is tried
+	// again.
+	switching    bool
+	pendingTries int
+	pendingAt    time.Time
 	// handable: the agent's running tool is one Claude can hand to the background, as the actor saw it last; the
 	// typist reads it off the actor right before a chord.
 	handable atomic.Bool
@@ -106,6 +112,9 @@ type conv struct {
 	bgStopped map[string]bool
 	bgReading bool
 	bgAt      time.Time
+	// bgOpened: a person asked for this chat's snapshot, so its ended subagents are worth reading even when its agent is
+	// not running; bgDeadRead: they were, once, since the agent stopped.
+	bgOpened, bgDeadRead bool
 
 	// metaReading is a read of the transcript's word on the effort and the goal off the actor, metaAt when the last
 	// began; launchUltracode: the tab was started on ultracode (a Legacy tab's launch), which the transcript never says.
@@ -155,6 +164,7 @@ func ms(t time.Time) wire.Ms { return t.UnixMilli() }
 func newConv(d *Deps, rec wire.Conversation) *conv {
 	c := &conv{d: d, rec: rec, gates: map[string]*gate{}}
 	c.box = outbox.New(rec.ID, d.Limits, d.Log)
+	c.box.Transcript = func(offset int64, at wire.Ms, text string) (string, bool) { return c.fd.FindUserText(offset, at, text) }
 	c.openFeed()
 	return c
 }
@@ -455,7 +465,11 @@ func (c *conv) feedUpdateOf(u feed.Update, live, past bool, now time.Time) {
 			// A transcript read whole does not know where its entries began; the message in flight takes the first.
 			offset = math.MaxInt64
 		}
-		client, ch := c.box.UserEntry(s.EntryID, offset, turn, now)
+		text := ""
+		if e, ok := c.fd.Entry(s.EntryID); ok {
+			text = e.Text
+		}
+		client, ch := c.box.UserEntryText(s.EntryID, text, offset, turn, now)
 		if client != "" {
 			c.fd.SetClientID(s.EntryID, client)
 		}
@@ -798,7 +812,11 @@ func (c *conv) updateNow(now time.Time) {
 // pump gives the head of the queue its chance: a fresh look at the box (off the actor), then the try, typed off the
 // actor too.
 func (c *conv) pump(now time.Time) {
-	if c.typing || c.busyGate || c.deletedAt != 0 {
+	if c.typing || c.switching || c.busyGate || c.deletedAt != 0 {
+		return
+	}
+	// A model change asked while the agent was away or at work goes in before the next message.
+	if c.applyPending(now) {
 		return
 	}
 	var pane typist.Pane
@@ -835,7 +853,7 @@ func (c *conv) handOverTool() bool {
 }
 
 func (c *conv) pumpWith(pane typist.Pane, look *typist.Screen, now time.Time) {
-	if c.typing || c.busyGate || c.deletedAt != 0 {
+	if c.typing || c.switching || c.busyGate || c.deletedAt != 0 {
 		return
 	}
 	a := outbox.Agent{State: c.rec.State, Foreground: c.probe.Foreground, HandOver: c.probe.HandOver || c.handOverTool(),
@@ -876,7 +894,26 @@ func (c *conv) resume(now time.Time) {
 		c.d.Log.Warn("resume failed", "conv", c.rec.ID, "err", err)
 		return
 	}
+	c.ultracodeAgain(now)
 	c.input(agentstate.Input{K: agentstate.LaunchRequested}, now)
+}
+
+// ultracodeAgain: Claude Code keeps ultracode for one process only (it never saves it), and a resumed agent starts
+// without it. The record says so, and the mode is asked of the agent again as a waiting change, applied before the
+// next message like any other.
+func (c *conv) ultracodeAgain(now time.Time) {
+	m := c.rec.Model
+	if m == nil || !m.Ultracode || c.rec.Provider != wire.ProviderClaude {
+		return
+	}
+	off := *m
+	off.Ultracode = false
+	c.rec.Model = &off
+	if c.rec.PendingModel == nil {
+		c.rec.PendingModel = &wire.PendingModel{ID: m.ID, Effort: m.Effort, Ultracode: true, Since: ms(now)}
+		c.pendingTries, c.pendingAt = 0, time.Time{}
+	}
+	c.touch()
 }
 
 // --- the clock ---
@@ -906,6 +943,7 @@ func (c *conv) tick(now time.Time) {
 	if w := c.box.Wake(); !w.IsZero() && !now.Before(w) {
 		c.pump(now)
 	}
+	c.applyPending(now)
 	c.watchBackground(now)
 	c.watchMeta(now)
 	c.flush(now, false)
@@ -921,6 +959,9 @@ func (c *conv) wake(now time.Time) time.Time {
 	}
 	consider(c.box.Wake())
 	consider(c.throttle.Wake())
+	if c.rec.PendingModel != nil {
+		consider(c.pendingAt)
+	}
 	if w := c.rec.State.Wait; w != nil {
 		consider(time.UnixMilli(w.DeadlineAt))
 	}
@@ -961,6 +1002,7 @@ func (c *conv) permissions() []wire.Permission {
 }
 
 func (c *conv) snapshot(now time.Time) wire.ConvSnapshot {
+	c.bgOpened = true
 	ts, es, before := c.fd.Snapshot(snapshotTurns)
 	return wire.ConvSnapshot{Turns: ts, Entries: es, BeforeTurnID: before, Queue: c.box.Queue(), Messages: c.box.Messages(now),
 		Questions: c.questions(), Permissions: c.permissions(), Background: c.background(), Now: c.nowVal}

@@ -1,9 +1,11 @@
 // The context ring by the microphone (the design's .hx-ctx): how full the agent's window is, and on hover a card with
 // the share, what fills it, where it compacts by itself and «Compact now». The page knows the window's total, not its
-// parts: the card shows the conversation and what is free.
+// parts: the card shows the conversation and what is free. The card stays while the pointer travels to it, so «Compact
+// now» is in reach (ui/use-hover-intent.ts); a click pins it, a tap toggles it on touch.
 import { useLayoutEffect, useRef } from 'react';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
+import { useFitInViewport, useHoverIntent } from '@/next/ui/use-hover-intent';
 
 /** Claude compacts by itself at this share of the window (the card's mark). */
 const AUTO_COMPACT = 0.95;
@@ -31,6 +33,8 @@ const toneOf = (pct: number) => {
 
 const ContextRing = ({ used, limit, compacting, onCompact }: IContextRingProps) => {
   const chipRef = useRef<HTMLSpanElement>(null);
+  const { open, setTrigger, setFloating, getFloating, triggerProps, floatingProps } = useHoverIntent();
+  useFitInViewport(getFloating, open);
   const barRef = useRef<HTMLDivElement>(null);
   const pct = Math.min(100, Math.round((used / limit) * 100));
   const free = Math.max(0, limit - used);
@@ -52,11 +56,36 @@ const ContextRing = ({ used, limit, compacting, onCompact }: IContextRingProps) 
   ];
 
   return (
-    <div className="hx-ctx" data-tone={toneOf(pct)} tabIndex={0} aria-label={t('next.ctx.aria', { pct })}>
-      <span className="hx-ctx__chip" ref={chipRef}>
+    <div className="hx-ctx" data-tone={toneOf(pct)} data-open={open}>
+      <span
+        className="hx-ctx__chip"
+        ref={(el) => {
+          chipRef.current = el;
+          setTrigger(el);
+        }}
+        role="button"
+        tabIndex={0}
+        aria-label={t('next.ctx.aria', { pct })}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        {...triggerProps}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            triggerProps.onClick();
+          }
+        }}
+      >
         <span className="hx-ctx__ring" />
       </span>
-      <div className="hx-ctx__pop" role="tooltip">
+      <div
+        className="hx-ctx__pop hx-hover-fit"
+        ref={setFloating}
+        role="dialog"
+        aria-label={t('next.ctx.title')}
+        inert={!open}
+        {...floatingProps}
+      >
         <div className="hx-ctx__head">
           <span className="hx-ctx__title">{t('next.ctx.title')}</span>
           <span className="hx-ctx__pct">{pct}%</span>

@@ -59,6 +59,17 @@ var (
 	units        = map[string]float64{"s": 1_000, "m": 60_000, "h": 3_600_000}
 )
 
+// Ended is a background agent that is over: how the agent said it ended ("completed", "failed", "killed", ...) and
+// when. Only agents are kept: a shell or a monitor that ended has nothing left to read.
+type Ended struct {
+	Task
+	Status  string
+	EndedAt Ms
+}
+
+// endedKeep bounds the agents a scan remembers as ended; a long session starts hundreds.
+const endedKeep = 50
+
 type toolUse struct {
 	name  string
 	input map[string]any
@@ -93,9 +104,10 @@ func (o *openTasks) del(id string) {
 
 // scan is what a transcript has said so far about its background work, fed line by line as it grows.
 type scan struct {
-	uses map[string]toolUse
-	open openTasks
-	done map[string]bool
+	uses  map[string]toolUse
+	open  openTasks
+	done  map[string]bool
+	ended []Ended // oldest first
 }
 
 func newScan() *scan {
@@ -157,16 +169,36 @@ func or(a, b any) any {
 	return b
 }
 
-func (s *scan) finish(id string) {
+// finish closes a task the transcript says is over; an agent is remembered with how and when it ended.
+func (s *scan) finish(id, status string, at float64) {
+	if t, has := s.open.tasks[id]; has && t.Kind == Agent {
+		s.ended = append(s.ended, Ended{Task: t, Status: status, EndedAt: Ms(at)})
+		if len(s.ended) > endedKeep {
+			s.ended = s.ended[len(s.ended)-endedKeep:]
+		}
+	}
 	s.done[id] = true
 	s.open.del(id)
+}
+
+// lineTime is the time a transcript line was written, else now.
+func lineTime(line string, now float64) float64 {
+	var head struct {
+		Timestamp any `json:"timestamp"`
+	}
+	if json.Unmarshal([]byte(line), &head) == nil && jscompat.Truthy(head.Timestamp) {
+		if at := jscompat.DateValue(head.Timestamp); !math.IsNaN(at) {
+			return at
+		}
+	}
+	return now
 }
 
 func (s *scan) lines(lines []string, now float64) {
 	for _, line := range lines {
 		for _, m := range notification.FindAllStringSubmatch(line, -1) {
 			if doneStatuses[m[2]] {
-				s.finish(m[1])
+				s.finish(m[1], m[2], lineTime(line, now))
 			}
 		}
 		var entry struct {
@@ -203,7 +235,7 @@ func (s *scan) lines(lines []string, now float64) {
 					stopped = input["bash_id"]
 				}
 				if sid, ok := stopped.(string); ok && (name == "TaskStop" || name == "KillShell" || name == "KillBash") {
-					s.finish(sid)
+					s.finish(sid, "stopped", at)
 				}
 				continue
 			}
@@ -288,4 +320,13 @@ func ParseTasks(lines []string, now float64) []Task {
 	s := newScan()
 	s.lines(lines, now)
 	return s.tasks(now)
+}
+
+// endedAgents are the agents the scan saw end, the latest first.
+func (s *scan) endedAgents() []Ended {
+	out := make([]Ended, len(s.ended))
+	for i, e := range s.ended {
+		out[len(out)-1-i] = e
+	}
+	return out
 }

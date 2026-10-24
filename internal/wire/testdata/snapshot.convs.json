@@ -35,7 +35,7 @@
         "projectId": "p7k2m9x4q1aa",
         "cwd": "/home/coder/workspace/harnessly",
         "provider": "claude",
-        "model": {"id": "claude-opus-5-5", "effort": "ultracode"},
+        "model": {"id": "claude-opus-5-5", "effort": "xhigh"},
         "title": "Контракт v2",
         "titleSource": "agent",
         "pinned": false,
@@ -280,6 +280,14 @@
         "createdAt": 1792400000000
       }
     ],
-    "defaultCwd": "/home/coder"
+    "defaultCwd": "/home/coder",
+    "favorites": {
+      "groups": [{"id": "fg-9k2m4x7q", "name": "Контракт", "chats": ["tab-k3Jx9QmZ"]}],
+      "loose": ["tab-s2Qwai"]
+    },
+    "drafts": [
+      {"key": "tab-k3Jx9QmZ", "text": "Проверь миграцию и", "rev": 4, "deviceId": "dev-01890a5d-ac96-774b-bcce-b302099a8057", "at": 1792400000000},
+      {"key": "new", "text": "", "rev": 2, "deviceId": "dev-01890a5d-ac96-774b-bcce-b302099a8057", "at": 1792400000000}
+    ]
   }
 }

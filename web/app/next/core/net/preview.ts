@@ -26,6 +26,11 @@ export interface IListeningPort {
   group: 'chat' | 'agent' | 'other';
   kind: 'site' | 'api' | 'unknown';
   responding: boolean;
+  /** What the page calls itself (its <title>): the name to show, rather than the process's. */
+  title: string | null;
+  description: string | null;
+  /** The page's icon as a small data: image (the machine's address is not one the browser can load). */
+  icon: string | null;
 }
 
 /** The ports listening on the machine; `paths` mark the chat's own. */
@@ -45,5 +50,8 @@ export const fetchPorts = async (m: MachineId, paths: string[], signal?: AbortSi
     group: p.group,
     kind: p.kind,
     responding: p.responding,
+    title: p.title ?? null,
+    description: p.description ?? null,
+    icon: p.icon ?? null,
   }));
 };

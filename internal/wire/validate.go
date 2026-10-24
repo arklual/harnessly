@@ -255,6 +255,27 @@ func (c Conversation) Validate() error {
 	if c.Goal != nil {
 		errs = append(errs, need("goal.text", c.Goal.Text), in("goal.status", c.Goal.Status, GoalStatuses))
 	}
+	if c.Recap != nil {
+		errs = append(errs, need("recap.text", c.Recap.Text))
+	}
+	if p := c.PendingModel; p != nil {
+		errs = append(errs, need("pendingModel.id", p.ID))
+		if p.Effort != nil {
+			errs = append(errs, in("pendingModel.effort", *p.Effort, Efforts))
+		}
+	}
+	if len(c.ModelLog) > ModelLogMax {
+		errs = append(errs, errors.New("modelLog: too many"))
+	}
+	for _, sw := range c.ModelLog {
+		errs = append(errs, under("modelLog.to", sw.To.Validate()))
+		if sw.From != nil {
+			errs = append(errs, under("modelLog.from", sw.From.Validate()))
+		}
+		if sw.Refused != nil {
+			errs = append(errs, in("modelLog.refused", *sw.Refused, RefuseCodes))
+		}
+	}
 	return errors.Join(errs...)
 }
 
@@ -433,7 +454,12 @@ func (n Now) Validate() error { return turnID("turnId", n.TurnID) }
 func (s MachineSnapshot) Validate() error { return under("machine", s.Machine.Validate()) }
 
 func (s ConvsSnapshot) Validate() error {
-	return errors.Join(each("conversations", s.Conversations), each("projects", s.Projects))
+	errs := []error{each("conversations", s.Conversations), each("projects", s.Projects)}
+	if s.Favorites != nil {
+		errs = append(errs, under("favorites", s.Favorites.Validate()))
+	}
+	errs = append(errs, each("drafts", s.Drafts))
+	return errors.Join(errs...)
 }
 
 func (s ConvSnapshot) Validate() error {
@@ -674,6 +700,17 @@ func (c PromoteCmd) Validate() error {
 	return errors.Join(scoped(c.OpID, c.ConversationID), need("clientId", c.ClientID), in("to", c.To, PromoteTos))
 }
 
+func (c QueueMoveCmd) Validate() error {
+	errs := []error{scoped(c.OpID, c.ConversationID), need("clientId", c.ClientID)}
+	if c.BeforeClientID != nil {
+		errs = append(errs, need("beforeClientId", *c.BeforeClientID))
+		if *c.BeforeClientID == c.ClientID {
+			errs = append(errs, errors.New("beforeClientId: a message is not placed before itself"))
+		}
+	}
+	return errors.Join(errs...)
+}
+
 func (c AnswerCmd) Validate() error {
 	errs := []error{scoped(c.OpID, c.ConversationID), questionID("questionId", c.QuestionID)}
 	if c.ChatAbout == (len(c.Answers) > 0) {
@@ -754,6 +791,14 @@ func (c ModelCmd) Validate() error {
 
 func (c BgStopCmd) Validate() error {
 	return errors.Join(scoped(c.OpID, c.ConversationID), need("taskId", c.TaskID))
+}
+
+func (c GoalCmd) Validate() error {
+	errs := []error{byID(c.OpID, c.ID)}
+	if utf8.RuneCountInString(c.Text) > GoalTextMax || strings.ContainsAny(c.Text, "\r\n") {
+		errs = append(errs, errors.New("text: one line of at most 2000 characters"))
+	}
+	return errors.Join(errs...)
 }
 
 func (c ProjectCreateCmd) Validate() error {

@@ -13,6 +13,8 @@ import type {
 } from '@/next/features/chat/types';
 import SubsBlock from '@/next/features/subagents/subs-block';
 import UserMessage from '@/next/features/chat/user-message';
+import { parsePeerOut } from '@/next/features/chat/peer';
+import { PeerOutStep } from '@/next/features/chat/peer-card';
 import Icon, { type TIconName } from '@/next/ui/icon';
 import { useSeen } from '@/next/ui/presence';
 import { plural, t } from '@/next/i18n';
@@ -218,6 +220,10 @@ type TStepNode =
   | { kind: 'tools'; tools: ToolEntry[] }
   | { kind: 'subs'; agents: SubagentEntry[] };
 
+/** Our agent's message to another agent, read off its tool step; null for any other step. */
+const peerOutOf = (entry: ToolEntry) =>
+  parsePeerOut(entry.tool, entry.summary, entry.ok, entry.output?.text ?? null);
+
 export const groupSteps = (steps: Entry[], live: boolean): TStepNode[] => {
   const out: TStepNode[] = [];
   let run: ToolEntry[] = [];
@@ -227,7 +233,8 @@ export const groupSteps = (steps: Entry[], live: boolean): TStepNode[] => {
     run = [];
   };
   steps.forEach((entry) => {
-    if (entry.t === 'tool') {
+    // A message to another agent stays in view: it is not folded into «K actions».
+    if (entry.t === 'tool' && !peerOutOf(entry)) {
       run.push(entry);
       return;
     }
@@ -260,8 +267,10 @@ const Step = ({ entry, renderGate }: { entry: Entry; renderGate?: (permissionId:
       return <Md md={entry.md} />;
     case 'think':
       return <Think entry={entry} />;
-    case 'tool':
-      return <ToolStep entry={entry} />;
+    case 'tool': {
+      const out = peerOutOf(entry);
+      return out ? <PeerOutStep out={out} /> : <ToolStep entry={entry} />;
+    }
     case 'compaction':
       return <Compaction entry={entry} />;
     case 'notice':

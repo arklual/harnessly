@@ -9,10 +9,10 @@ import '@/next/styles/ui.css';
 import '@/next/styles/shell.css';
 import '@/next/styles/sidebar.css';
 import '@/next/styles/header.css';
+import '@/next/styles/tabs.css';
 
 import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { appConfig } from '@/platform/config';
-import { useTheme } from '@/platform/theme';
 import { useAgentTerminal } from '@/next/bindings/agent-terminal';
 import { useRightPane } from '@/next/bindings/right-pane';
 import { useChatBackground } from '@/next/bindings/chat-background';
@@ -20,9 +20,12 @@ import ChatView from '@/next/bindings/chat-view';
 import HomeComposer from '@/next/bindings/home-composer';
 import { useShellModel } from '@/next/bindings/shell-model';
 import { bootNext, shutdownNext, useBoot } from '@/next/boot';
-import { markSeen } from '@/next/commands';
+import { markSeen, setGoal } from '@/next/commands';
 import { hub } from '@/next/core/realtime/hub';
 import ChatHeader from '@/next/features/header/chat-header';
+import type { IHeaderGoal } from '@/next/features/header/goal-dialog';
+import { settled } from '@/next/bindings/outcome';
+import { BackgroundButton, TerminalButton } from '@/next/features/header/header-buttons';
 import { notificationsFromChats } from '@/next/features/notifications/from-chats';
 import NotificationCenter from '@/next/features/notifications/notification-center';
 import { CHAT_SCOPES, recentChats, searchChats } from '@/next/features/search/search-chats';
@@ -30,9 +33,15 @@ import type { ISearchRow } from '@/next/features/search/search-dialog';
 import AppFrame, { type IAppFrameProps } from '@/next/features/shell/app-frame';
 import { toggleRail, useRail } from '@/next/bindings/rail';
 import ChatStage from '@/next/features/shell/chat-stage';
+import QuietChat from '@/next/bindings/quiet-chat';
 import { PHONE_QUERY } from '@/next/features/shell/gestures';
 import Greeting from '@/next/features/shell/greeting';
-import Sidebar, { THEME } from '@/next/features/sidebar/sidebar';
+import HomeTools, { type IHomeTool } from '@/next/features/shell/home-tools';
+import RailChats from '@/next/features/sidebar/rail-chats';
+import { useShellTabs, wantsNewTab } from '@/next/bindings/tabs';
+import { useTopTabs } from '@/next/stores/tabs';
+import { usePhone } from '@/next/ui/use-media';
+import Sidebar from '@/next/features/sidebar/sidebar';
 import LegacyScreen, { LEGACY_SCREEN } from '@/next/legacy/screens';
 import {
   SIDEBAR_VIEW,
@@ -52,10 +61,12 @@ import { useProjectDialog, useResumeDialog } from '@/next/bindings/shell-dialogs
 import { useAppUpdate } from '@/next/bindings/use-app-update';
 import UpdateBanner from '@/next/features/update/update-banner';
 import type { ConvId } from '@/next/protocol/v2';
-import { isUnread, useConversation } from '@/next/stores/conversations';
+import { isUnread, useConversation, useConvsAnswered } from '@/next/stores/conversations';
 import { linkReason, useConnection } from '@/next/stores/connection';
 import { useMe } from '@/next/stores/me';
 import { useFeed } from '@/next/stores/conversation';
+import { newChatProjectStore, useNewChatProject } from '@/next/stores/new-chat';
+import { UI_REQUEST, useUiRequest } from '@/next/stores/ui-requests';
 import { ToastHost, toast } from '@/next/ui/toast';
 import { useDeadline } from '@/next/ui/use-deadline';
 import { FLY_FIELD, flyComposer } from '@/next/ui/fly-composer';
@@ -164,7 +175,6 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
   const boot = useBoot();
   const route = useRoute();
   const me = useMe();
-  const { resolvedTheme, setTheme } = useTheme();
   const now = useClock();
   const update = useAppUpdate();
   const currentId = route.kind === ROUTE.chat ? route.id : null;
@@ -174,12 +184,19 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState(CHAT_SCOPES[0]?.id ?? 'all');
   const login = owner.split('@')[0] ?? '';
+  // The tabs over the window: a browser's, on a wide window, unless switched off in Settings.
+  const phone = usePhone();
+  const tabs = useShellTabs(model.chats, useTopTabs() && !phone);
   const name = (me.k === 'ready' ? me.me.name : null) ?? appConfig().people[login] ?? null;
 
-  const openChat = useCallback((id: string) => {
-    goTo({ kind: ROUTE.chat, id });
-    setDrawerOpen(false);
-  }, []);
+  const { navigate, openInNewTab } = tabs;
+  const openChat = useCallback(
+    (id: string) => {
+      navigate({ kind: ROUTE.chat, id });
+      setDrawerOpen(false);
+    },
+    [navigate],
+  );
 
   // An address of the current interface (`/?c=<key>`) opens the same chat here, once, on load.
   useEffect(() => {
@@ -215,7 +232,8 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
   }, [chatMachine]);
 
   // A chat the list does not have: wait for it, then say it is not there instead of a skeleton for ever.
-  const listed = model.chats !== null;
+  // (the list the browser kept draws at once, but only the machine's own answer says a chat is not in it)
+  const listed = useConvsAnswered(model.active);
   const [missing, setMissing] = useState<string | null>(null);
   useEffect(() => {
     if (!currentId || present || !listed) return;
@@ -281,7 +299,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
 
   // «More» of the design: its screens, opened as pages of the new interface; on the phone the drawer lets go of the page.
   const openScreen = (next: TRoute) => {
-    goTo(next);
+    navigate(next);
     setDrawerOpen(false);
   };
   const profile: readonly IMoreItem[] = [
@@ -328,7 +346,6 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
     },
   ];
 
-  const email = me.k === 'ready' ? me.me.email : null;
   // No machine runs the new runtime: nothing will load, the list is empty rather than a skeleton forever.
   const noV2 = boot.k === 'ready' && boot.machines.length === 0;
   const machineName = model.machine?.name ?? '';
@@ -346,23 +363,55 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
     listFailed = { reason: t(`next.failure.${boot.code}`), onRetry: retryChats };
   else if (model.chats === null && chatsWait.expired)
     listFailed = { reason: linkReason(connection) ?? t('next.load.noAnswer'), onRetry: retryChats };
-  const pane = useRightPane(route.kind === ROUTE.chat ? (record ?? null) : null, machineName, term.reveal);
+  // The header's buttons of the right stand in the pane's strip while it is open.
+  const paneStrip =
+    term.header || bg.header ? (
+      <>
+        {term.header && <TerminalButton terminal={term.header} />}
+        {bg.header && <BackgroundButton background={bg.header} />}
+      </>
+    ) : null;
+  const pane = useRightPane(
+    route.kind === ROUTE.chat ? (record ?? null) : null,
+    machineName,
+    term.reveal,
+    paneStrip,
+  );
   const projectDialog = useProjectDialog(model.active);
   const resumeDialog = useResumeDialog(model.active, machineName, now, (id) =>
     goTo({ kind: ROUTE.chat, id }),
   );
-  const chatActions = { ...model.actions, onNewProject: projectDialog.show };
+  // «/resume» in the field opens the same list of earlier sessions as the start page's link.
+  useUiRequest(UI_REQUEST.resume, resumeDialog.show);
+  const newChatProject = useNewChatProject();
+  // A project picked for the next chat that the list no longer has is no pick.
+  const newChatInto = model.projects?.find((project) => project.id === newChatProject) ?? null;
+  const newChatName = newChatInto?.name ?? null;
+  const into = useMemo(
+    () => (newChatName === null ? null : { name: newChatName, onClear: () => newChatProjectStore.set(null) }),
+    [newChatName],
+  );
+  const chatActions = {
+    ...model.actions,
+    onNewProject: projectDialog.show,
+    onNewChatIn: (projectId: string) => {
+      newChatProjectStore.set(projectId);
+      goTo(HOME);
+      setDrawerOpen(false);
+    },
+  };
   const sidebar = (
     <Sidebar
       brand={appConfig().productName}
       chats={noV2 ? NO_CHATS : model.chats}
       projects={noV2 ? NO_PROJECTS : model.projects}
+      favorites={model.favorites}
       loadError={listFailed?.reason ?? null}
       onRetryLoad={listFailed?.onRetry}
       currentId={currentId}
       view={sidebarView(route)}
       now={now}
-      person={{ name: name ?? login, meta: email ?? t('next.shell.settings') }}
+      person={{ name: name ?? login }}
       machine={model.machine}
       otherMachines={model.otherMachines}
       unread={unread}
@@ -370,13 +419,14 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       searchOpen={searchOpen}
       more={more}
       profile={profile}
-      theme={resolvedTheme === 'dark' ? THEME.dark : THEME.light}
       actions={chatActions}
       onOpen={openChat}
       onNewChat={() => {
+        newChatProjectStore.set(null);
         // From Designly the field flies back down to the start page's.
-        if (route.kind === ROUTE.designly) flyComposer(FLY_FIELD.designly, FLY_FIELD.home, () => goTo(HOME));
-        else goTo(HOME);
+        if (route.kind === ROUTE.designly && !wantsNewTab())
+          flyComposer(FLY_FIELD.designly, FLY_FIELD.home, () => goTo(HOME));
+        else navigate(HOME);
         setDrawerOpen(false);
       }}
       onSearch={() => {
@@ -385,19 +435,52 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       }}
       onDesignly={() => {
         // From the start page the field flies up to Designly's.
-        if (route.kind === ROUTE.home)
+        if (route.kind === ROUTE.home && !wantsNewTab())
           flyComposer(FLY_FIELD.home, FLY_FIELD.designly, () => goTo({ kind: ROUTE.designly }));
-        else goTo({ kind: ROUTE.designly });
+        else navigate({ kind: ROUTE.designly });
         setDrawerOpen(false);
       }}
       onNotifications={(anchor) => toggleNotifications(anchor, 'right')}
-      onToggleTheme={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
       onToggleRail={toggleRail}
       onCloseDrawer={() => setDrawerOpen(false)}
       onPickMachine={model.pickMachine}
       onManageMachines={() => openScreen({ kind: ROUTE.settings, section: 'machines' })}
+      rail={
+        <RailChats
+          chats={noV2 ? NO_CHATS : model.chats}
+          currentId={currentId}
+          onOpen={(id, newTab) => {
+            if (newTab) openInNewTab({ kind: ROUTE.chat, id }, true);
+            else openChat(id);
+          }}
+        />
+      }
     />
   );
+
+  // Under the start page's field: where else the window goes.
+  const toolOf = (id: string, icon: string, label: string, next: TRoute): IHomeTool => ({
+    id,
+    icon,
+    label,
+    onOpen: (newTab) => {
+      if (newTab) openInNewTab(next, true);
+      else navigate(next);
+    },
+  });
+  const homeTools: readonly IHomeTool[] = [
+    toolOf('designly', 'palette', 'Designly', { kind: ROUTE.designly }),
+    toolOf('apps', 'app-window', t('next.sidebar.apps'), { kind: ROUTE.apps }),
+    {
+      id: 'search',
+      icon: 'search',
+      label: t('next.sidebar.search'),
+      onOpen: () => setSearchOpen(true),
+    },
+    toolOf('stats', 'chart-column', t('next.sidebar.stats'), { kind: ROUTE.stats }),
+    toolOf('efficiency', 'gauge', t('next.sidebar.efficiency'), { kind: ROUTE.efficiency }),
+    toolOf('settings', 'settings', t('next.shell.settings'), { kind: ROUTE.settings, section: null }),
+  ];
 
   const overlays = (
     <>
@@ -459,6 +542,15 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
     </>
   );
 
+  // The /goal is a Claude command: the item is in the menu of a Claude chat only.
+  const headerGoal: IHeaderGoal | null =
+    record && record.provider === 'claude'
+      ? {
+          current: record.goal ?? null,
+          onSave: (text) => settled(setGoal(record.machineId, record.id, text)),
+        }
+      : null;
+
   const headerMachine = model.machine && {
     name: model.machine.name,
     health: model.machine.health,
@@ -470,6 +562,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       drawerOpen={drawerOpen}
       onDrawerChange={setDrawerOpen}
       sidebar={sidebar}
+      tabs={tabs.strip}
       overlays={overlays}
       textSize={me.k === 'ready' ? me.me.settings.textSize : undefined}
     >
@@ -486,6 +579,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
           pane={pane.header}
           terminal={term.header}
           background={bg.header}
+          goal={headerGoal}
           bell={{
             unread,
             open: notifications !== null,
@@ -504,11 +598,17 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
           name={name}
           fromChat={screens.before === ROUTE.chat}
           onResume={resumeDialog.show}
+          into={into}
+          tools={<HomeTools tools={homeTools} />}
           composer={
             <HomeComposer
               machine={model.active}
               conversations={model.conversations}
-              onCreated={(id) => goTo({ kind: ROUTE.chat, id })}
+              projectId={newChatInto?.id ?? null}
+              onCreated={(id) => {
+                newChatProjectStore.set(null);
+                goTo({ kind: ROUTE.chat, id });
+              }}
             />
           }
         />
@@ -520,7 +620,6 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
           fromHome={arrival.fromHome}
           side={bg.panel}
           paneOpen={pane.open}
-          pane={pane.drawer}
           missing={missing === currentId && !present ? { onHome: () => goTo(HOME) } : null}
         >
           {present && isConvId(stageId) && chatMachine ? (
@@ -535,9 +634,12 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
                 hub.client(chatMachine)?.reconnectNow();
               }}
             />
-          ) : null}
+          ) : (
+            <QuietChat />
+          )}
         </ChatStage>
       )}
+      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.chat && pane.drawer}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.chat && term.panel}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.chat && pane.sideFloat}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.designly && model.active && (
@@ -559,9 +661,10 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       {route.kind === ROUTE.efficiency && <LegacyScreen screen={LEGACY_SCREEN.efficiency} />}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.site && model.active && (
         <RailSite
-          key={`${model.active}/${route.id}`}
+          key={`${model.active}/${route.id}/${tabs.activeId}`}
           machine={model.active}
           id={route.id}
+          chat={route.chat ?? null}
           onToggleMax={toggleRail}
           onOpenDrawer={() => setDrawerOpen(true)}
           onMissing={() => goTo({ kind: ROUTE.designly }, { replace: true })}

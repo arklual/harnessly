@@ -16,13 +16,16 @@ const ROW_CLASS: Record<TRowVariant, string> = {
 };
 
 /** The rename field: its own text while it is open, saved on Enter or when it loses focus, dropped on Escape. */
-const RenameField = ({
+export const RenameField = ({
   title,
   saving,
+  label = t('next.chatRow.renameLabel'),
   onDone,
 }: {
   title: string;
   saving: boolean;
+  /** What the field is called for a screen reader. */
+  label?: string;
   onDone: (title: string | null) => void;
 }) => {
   const [value, setValue] = useState(title);
@@ -45,7 +48,7 @@ const RenameField = ({
       className="hx-item__rename"
       type="text"
       autoComplete="off"
-      aria-label={t('next.chatRow.renameLabel')}
+      aria-label={label}
       // The field opens on a click of «Переименовать»: focus goes to it as the menu goes away.
       autoFocus
       value={value}
@@ -68,6 +71,10 @@ export interface IRowHandlers {
   pin: (chat: ISidebarChat) => void;
   move: (id: string, projectId: string | null) => void;
   remove: (id: string) => void;
+  /** A chat into the favorites, in a group or (null) ungrouped. */
+  place: (chat: ISidebarChat, groupId: string | null) => void;
+  /** A favorite one place up (-1) or down (1). */
+  shift: (chat: ISidebarChat, direction: -1 | 1) => void;
   copyLink: ((id: string) => void) | undefined;
   terminal: ((id: string) => void) | undefined;
 }
@@ -82,6 +89,13 @@ export type TRename = (typeof RENAME)[keyof typeof RENAME];
 const MENU_MOUNT = { none: 'none', ready: 'ready', open: 'open' } as const;
 type TMenuMount = (typeof MENU_MOUNT)[keyof typeof MENU_MOUNT];
 
+/** Where a favorite chat stands: its group (null: ungrouped) and whether it can go up or down in that place. */
+export interface IFavSlot {
+  groupId: string | null;
+  prev: boolean;
+  next: boolean;
+}
+
 export interface IChatRowProps {
   chat: ISidebarChat;
   variant: TRowVariant;
@@ -93,6 +107,10 @@ export interface IChatRowProps {
   rename: TRename;
   projects: IChatMenuProps['projects'];
   actions: IChatMenuProps['actions'];
+  /** The groups of the favorites, for «Избранное» of the menu. */
+  favGroups: IChatMenuProps['favGroups'];
+  /** Set on a favorite chat: it takes drops and its menu can move it. */
+  slot: IFavSlot | null;
   handlers: IRowHandlers;
   /** Its place in the sidebar's entrance: the group's delay and the index in its cascade. */
   enter?: IRowEnter;
@@ -116,6 +134,8 @@ const ChatRow = ({
   rename,
   projects,
   actions,
+  favGroups,
+  slot,
   handlers,
   enter,
 }: IChatRowProps) => {
@@ -135,9 +155,15 @@ const ChatRow = ({
       data-eb={enter && !fresh ? enter.base : undefined}
       data-i={enter && !fresh ? Math.min(enter.index, 24) : undefined}
       data-status={chat.status}
+      data-chat={chat.id}
       data-busy={busy || undefined}
       data-slow={pending === PENDING.slow || undefined}
       data-menu={menuOpen || undefined}
+      data-drag={busy ? undefined : 'chat'}
+      data-drag-id={busy ? undefined : chat.id}
+      data-flip={slot ? chat.id : undefined}
+      data-drop={slot ? 'chat' : undefined}
+      data-drop-id={slot ? chat.id : undefined}
       aria-current={current ? 'page' : undefined}
       aria-busy={busy || undefined}
       onPointerEnter={(event) => {
@@ -150,12 +176,7 @@ const ChatRow = ({
         </span>
       )}
       {rename === RENAME.off ? (
-        <button
-          type="button"
-          className="hx-item__open"
-          title={chat.title}
-          onClick={() => handlers.open(chat.id)}
-        >
+        <button type="button" className="hx-item__open" onClick={() => handlers.open(chat.id)}>
           <span className="hx-item__title">{chat.title}</span>
         </button>
       ) : (
@@ -210,8 +231,12 @@ const ChatRow = ({
             projectId={chat.projectId}
             projects={projects}
             actions={actions}
+            favGroups={favGroups}
+            slot={slot}
             onStartRename={() => handlers.renameStart(chat.id)}
             onPin={() => handlers.pin(chat)}
+            onPlace={(groupId) => handlers.place(chat, groupId)}
+            onShift={(direction) => handlers.shift(chat, direction)}
             onMove={(projectId) => handlers.move(chat.id, projectId)}
             onDelete={() => handlers.remove(chat.id)}
             onCopyLink={copyLink ? () => copyLink(chat.id) : undefined}

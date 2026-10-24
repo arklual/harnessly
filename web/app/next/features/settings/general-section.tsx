@@ -1,4 +1,5 @@
-// «General»: how the app looks and how the field sends, and the account. The theme is this browser's; the text size and
+// «General»: how the app looks and how the field sends, and the account. The theme lives only here (the sidebar has no
+// switch of its own) and is this browser's; the text size and
 // the Enter key are the person's settings and follow them to every device.
 import { useEffect, useState } from 'react';
 import { Group, LinkRow, MenuRow, SegRow, SwitchRow } from '@/next/features/settings/rows';
@@ -7,6 +8,10 @@ import type { PersonSettings } from '@/next/stores/me';
 
 export const THEMES = ['light', 'dark', 'system'] as const;
 export type ThemeChoice = (typeof THEMES)[number];
+const THEME_ICON = { light: 'sun', dark: 'moon', system: 'monitor' } as const satisfies Record<
+  ThemeChoice,
+  string
+>;
 export const TEXT_SIZES = ['s', 'm', 'l'] as const satisfies readonly PersonSettings['textSize'][];
 
 /** «Really sign out?» stands this long, then goes back to the plain link. */
@@ -16,6 +21,10 @@ export interface IGeneralSectionProps {
   theme: ThemeChoice;
   textSize: PersonSettings['textSize'];
   enterSends: boolean;
+  /** The tabs over the window are on (this browser's, as the theme). */
+  topTabs: boolean;
+  /** The pane opens by itself what the agent works on: a design, a document, a board (this browser's). */
+  paneAuto: boolean;
   /** The language of the page; it is the installation's, so the row only shows it. */
   language: 'ru' | 'en';
   account: {
@@ -30,6 +39,8 @@ export interface IGeneralSectionProps {
   onTheme: (theme: ThemeChoice) => void;
   onTextSize: (size: PersonSettings['textSize']) => void;
   onEnterSends: (on: boolean) => void;
+  onTopTabs: (on: boolean) => void;
+  onPaneAuto: (on: boolean) => void;
   onSignOut: () => void;
 }
 
@@ -63,20 +74,29 @@ const GeneralSection = ({
   theme,
   textSize,
   enterSends,
+  topTabs,
+  paneAuto,
   language,
   account,
   busy,
   onTheme,
   onTextSize,
   onEnterSends,
+  onTopTabs,
+  onPaneAuto,
   onSignOut,
 }: IGeneralSectionProps) => (
   <>
     <Group title={t('next.settings.general.look')}>
       <SegRow
         label={t('next.settings.general.theme')}
+        hint={t('next.settings.general.theme.hint')}
         value={theme}
-        choices={THEMES.map((value) => ({ value, label: t(`next.settings.general.theme.${value}`) }))}
+        choices={THEMES.map((value) => ({
+          value,
+          label: t(`next.settings.general.theme.${value}`),
+          icon: THEME_ICON[value],
+        }))}
         onPick={onTheme}
       />
       <SegRow
@@ -86,6 +106,18 @@ const GeneralSection = ({
         choices={TEXT_SIZES.map((value) => ({ value, label: t(`next.settings.general.textSize.${value}`) }))}
         busy={busy.has('textSize')}
         onPick={onTextSize}
+      />
+      <SwitchRow
+        label={t('next.settings.general.topTabs')}
+        hint={t('next.settings.general.topTabs.hint')}
+        on={topTabs}
+        onChange={onTopTabs}
+      />
+      <SwitchRow
+        label={t('next.settings.general.paneAuto')}
+        hint={t('next.settings.general.paneAuto.hint')}
+        on={paneAuto}
+        onChange={onPaneAuto}
       />
       <MenuRow
         label={t('next.settings.general.language')}

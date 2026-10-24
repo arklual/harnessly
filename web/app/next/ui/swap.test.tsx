@@ -47,4 +47,24 @@ describe('Swap', () => {
     rerender(view(false));
     expect(phase(container)).toBe('loading');
   });
+
+  it('keeps a mounted content unseen while it loads and crossfades it in without remounting', () => {
+    const held = (ready: boolean) => (
+      <Swap ready={ready} mounted skeleton={<i data-testid="sk" />}>
+        <b data-testid="content" />
+      </Swap>
+    );
+    const { container, queryByTestId, rerender } = render(held(false));
+    const content = queryByTestId('content');
+    expect(content).not.toBeNull();
+    expect(content?.parentElement?.getAttribute('data-held')).toBe('true');
+    act(() => void vi.advanceTimersByTime(SKELETON_DELAY_MS + 1));
+    expect(queryByTestId('sk')).not.toBeNull();
+    rerender(held(true));
+    expect(phase(container)).toBe('swapping');
+    expect(queryByTestId('content')).toBe(content);
+    expect(content?.parentElement?.getAttribute('data-held')).toBe('false');
+    act(() => void vi.advanceTimersByTime(SWAP_MS + 1));
+    expect(queryByTestId('sk')).toBeNull();
+  });
 });

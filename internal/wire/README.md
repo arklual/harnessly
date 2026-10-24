@@ -189,10 +189,26 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
     serves it announces the `model` feature. `conversation.create` carries `model` (the agent starts on it);
     `model {id, model, effort}` switches a running one: Claude gets `/model <id>` (and `/effort <level>`) typed into
     its box, and the answer is `accepted` on `convs` with the record's `rev` once the agent said «Set model to»
-    (the «Switch model?» question is answered yes: choosing it was the consent). A turn in progress is
-    `refused{agent-working}`, a stopped agent `refused{agent-gone}`, an effort the model does not take
+    (the «Switch model?» question is answered yes: choosing it was the consent). An agent that is not at its prompt —
+    in a turn, asking, not started (stopped, gone, still starting) — is never refused for it: the answer is `accepted`
+    at once with the change on the record as `pendingModel {id, effort, ultracode?, since, applying}`, and the runtime applies it
+    at the first moment the agent is at its prompt, before the next queued message is typed (an agent not started: right
+    after the launch a message brings about, before that message). The latest ask replaces the one waiting; asking for
+    the model the agent runs on takes it back. An applied change moves `model` and adds `{at, from, to}` to `modelLog`
+    (the last 20), which the feed draws where it happened. An effort the model does not take is
     `refused{option-unknown}`, a Codex conversation `refused{unsupported}`; the record keeps the old model on any
-    refusal.
+    refusal. A queued change the agent did not take is logged too, as `{at, from, to, refused: <code>}` with the record
+    left on `from`: the feed says «модель не сменилась» and why.
+
+33a. **Ultracode.** Claude Code's ultracode (2.1.310+) is a mode beside the effort, not a level of it: standing dynamic
+    workflows with subagents on every task, at any effort. `models[].ultracode: true` marks the models that take it
+    (Claude's Fable, Opus, Sonnet; not Haiku, not Codex). `Model`, `pendingModel` and `model` carry an optional
+    `ultracode` boolean (absent is off; in `model`, absent keeps the mode the conversation runs). A switch types
+    `/model <id>`, then `/effort <level>`, then `/effort ultracode on|off`, and is applied when Claude says «Ultracode
+    on»/«Ultracode off»; a model that does not take it is `refused{option-unknown}`. A conversation started on ultracode
+    gets it from `--settings` (the `ultracode` key: Claude Code never saves it), and one resumed gets it typed again,
+    since a new process starts without it. Effort `ultracode` of before is read as `{effort: xhigh, ultracode: true}`:
+    what `--effort ultracode` ran.
 
 ## Background, closing, projects
 
@@ -444,3 +460,20 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
     where it would answer 404 (so nothing is an error here but the conversation not being here, 404, and a missing or
     oversized query, 400). The page asks it for the references of the messages on screen and draws as something to click
     only the ones that open.
+51. **The session's goal.** `goal {opId, id, text}` sets the `/goal` of a Claude conversation: the runtime queues the
+    command message `/goal <text>` (an empty `text` queues `/goal clear`), so it goes into the agent's box at the
+    first moment the agent can take it, like any queued command. The answer is `queued` on `conv:<id>`; the new goal
+    shows on the record (`goal`) when the transcript says it. `text` is one line of at most 2000 characters (else
+    `refused{bad-request}`); a Codex conversation is `refused{unsupported}`.
+52. **Subagents at work.** A conversation record carries `bgAgents` (absent when 0): how many background subagents the
+    agent has running. A chat whose prompt is free but waits for them is still at work; the sidebar draws it so, and
+    it becomes finished (and unread) only when they have reported and the turn is over.
+53. **Reordering the queue.** `queue.move {opId, conversationId, clientId, beforeClientId}` puts the queued message
+    `clientId` right before the queued message `beforeClientId` (`null`: at the end of the line). The effect shows as
+    a `queue_changed` on `conv:<id>` (the new `items` order, `rev` up) and the messages' `position`s that follow; the
+    answer is `accepted`. Only a queued message moves: one being typed, waiting in the agent's input or past that is
+    `refused{too-late}`, an unknown `clientId` is `refused{not-found}`. The order keeps what the line always had: the
+    messages sent «now» or into the turn stand ahead of the ones that merely wait, so a place that would put a message
+    across them, or before a message that has left the line meanwhile, is `refused{conflict}`; a move that changes
+    nothing is `accepted` at once. A runtime that has the command announces the feature `queue-move` in `hello`; the page
+    draws no drag handle without it.

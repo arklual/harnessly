@@ -1,9 +1,9 @@
 // The open chat's right pane over the machine: the header's button, the tabs and what each shows. A tab is the
 // launcher, the side chat (questions about this chat, the agent is not disturbed), an own terminal of the chat (a shell
 // the machine keeps until the tab closes it) or a browser tab with its own history. Only tools the machine really has are offered; the rest of the design's list waits for its API.
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import PaneDrawer from '@/next/features/shell/pane-drawer';
-import ToolPane, { type IPaneTab } from '@/next/features/pane/tool-pane';
+import ToolPane, { TOOLS_TAB, type IPaneTab } from '@/next/features/pane/tool-pane';
 import ToolsLauncher, { type ITool, type IToolGroup } from '@/next/features/pane/tools-launcher';
 import ShellView from '@/next/features/pane/shell-view';
 import BrowserView from '@/next/features/pane/browser-view';
@@ -14,6 +14,8 @@ import SubagentView from '@/next/features/pane/subagent-view';
 import { onOpenSubagent, openSubagent } from '@/next/features/subagents/open';
 import { useSubagents } from '@/next/bindings/subagents';
 import MachineTab from '@/next/bindings/machine-tab';
+import DesignlyPane from '@/next/bindings/designly-pane';
+import { setPaneOpen } from '@/next/bindings/pane-open';
 import FilesView from '@/next/features/pane/files-view';
 import LazyFileEditor from '@/next/features/pane/editor/lazy';
 import { listFolder, readFile, saveFile } from '@/next/features/pane/chat-files-api';
@@ -23,7 +25,6 @@ import { Button } from '@/next/ui/button';
 import type { IDraft } from '@/next/features/pane/editor/file-editor';
 import { useSideChat } from '@/next/bindings/side-chat';
 import Icon from '@/next/ui/icon';
-import type { IAddress } from '@/next/features/pane/address';
 import { CLIENT_ID } from '@/next/bindings/agent-terminal';
 import { pageText } from '@/next/bindings/outcome';
 import { closeTerminal, loadOpenTarget, loadTasks, loadTerminals, openTerminal } from '@/next/commands/pages';
@@ -34,10 +35,13 @@ import { hasFeature, useMachines } from '@/next/stores/machines';
 import type { Conversation, DirListing, FileContent, OpenTarget, Task } from '@/next/protocol/v2';
 import { toast } from '@/next/ui/toast';
 import { usePresence } from '@/next/ui/presence';
-import { t } from '@/next/i18n';
+import { plural, t } from '@/next/i18n';
 import { isLegacyTab, useLegacyPane, type ILegacyPane, type TLegacyHandoff } from '@/next/legacy/pane';
 import { parseAddress } from '@/next/features/pane/address';
-import { goTo, ROUTE } from '@/next/routes/routes';
+import { placeRequest, type IPaneTabs, type TTab } from '@/next/features/pane/pane-tabs';
+import { requestOf, type IPaneIntent } from '@/next/features/pane/intents';
+import { usePaneIntents } from '@/next/bindings/pane-intents';
+import { usePhone } from '@/next/ui/use-media';
 
 /** The launcher's tools in the design's order; one not named keeps its place after them. */
 const TOOL_ORDER = [
@@ -68,16 +72,6 @@ const rankOf = (id: string): number => {
 const PORT_SLOT = 3;
 const SITE_SLOT = 7;
 
-type TTab =
-  | { id: string; kind: 'tools' }
-  | { id: string; kind: 'side' }
-  | { id: string; kind: 'plan' }
-  | { id: string; kind: 'machine' }
-  | { id: string; kind: 'subagent'; focus: string | null }
-  | { id: string; kind: 'files'; path: string; file: boolean }
-  | { id: string; kind: 'shell'; terminal: string }
-  | { id: string; kind: 'browser'; hist: IAddress[]; hi: number };
-
 /** The side chat's window: its exit, and the pause between the tab going and the window coming. */
 const FLOAT_OUT_MS = 200;
 const FLOAT_SWAP_MS = 120;
@@ -87,8 +81,25 @@ const LEAVE_EXIT_MS = 220;
 let tabSeq = 0;
 const nextId = () => `p${++tabSeq}`;
 
+/** One line about each tool that comes from Legacy's pane, under its name in the tools. */
+const LEGACY_HINTS: Record<string, string> = {
+  'L:changes': 'next.pane.hint.changes',
+  'L:gallery': 'next.pane.hint.gallery',
+  'L:artifacts': 'next.pane.hint.artifacts',
+  'L:peers': 'next.pane.hint.peers',
+  'L:economics': 'next.pane.hint.economics',
+  'L:disk': 'next.pane.hint.disk',
+  'L:gitlab': 'next.pane.hint.gitlab',
+  'L:vault': 'next.pane.hint.vault',
+};
+
+/** «Открыто: N» for the tools that can have several tabs; nothing while there are none. */
+const openCount = (tabs: readonly TTab[], kind: TTab['kind']): string | undefined => {
+  const n = tabs.filter((x) => x.kind === kind).length;
+  return n > 0 ? t('next.pane.liveOpen', { n }) : undefined;
+};
+
 const tabInfo = (tab: TTab, machine: string, chat: string): IPaneTab & { sub: string } => {
-  if (tab.kind === 'tools') return { id: tab.id, icon: 'layout-grid', name: t('next.pane.tools'), sub: '' };
   if (tab.kind === 'side')
     return {
       id: tab.id,
@@ -102,6 +113,8 @@ const tabInfo = (tab: TTab, machine: string, chat: string): IPaneTab & { sub: st
     return { id: tab.id, icon: 'workflow', name: t('next.subs.pane'), sub: t('next.subs.paneHint') };
   if (tab.kind === 'machine')
     return { id: tab.id, icon: 'cpu', name: t('next.pane.machine'), sub: t('next.pane.machineHint') };
+  if (tab.kind === 'designly')
+    return { id: tab.id, icon: 'palette', name: t('next.pane.designly'), sub: t('next.pane.designlyHint') };
   if (tab.kind === 'files')
     return {
       id: tab.id,
@@ -129,6 +142,13 @@ interface IBrowserTabProps {
 /** One browser tab: the page in its slot, asked for again on every address and reload. */
 const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
   const [reloadKey, setReloadKey] = useState(0);
+  // A reload asked from outside the tab (the agent published the page again) is one more press of «Обновить».
+  const asked = tab.reload ?? 0;
+  const [heard, setHeard] = useState(asked);
+  if (asked !== heard) {
+    setHeard(asked);
+    setReloadKey((n) => n + 1);
+  }
   const [slot, setSlot] = useState<{ key: string; src: string | null; error: string | null } | null>(null);
   const [ports, setPorts] = useState<IListeningPort[] | null>(null);
   const [portsError, setPortsError] = useState<string | null>(null);
@@ -171,7 +191,7 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
     const abort = new AbortController();
     fetchPorts(conv.machineId, [conv.cwd], abort.signal).then(
       (list) => {
-        const shown = list.filter((p) => p.responding && p.kind !== 'api');
+        const shown = list.filter((p) => p.responding && p.kind === 'site');
         setPorts([...shown.filter((p) => p.group === 'chat'), ...shown.filter((p) => p.group !== 'chat')]);
         setPortsError(null);
       },
@@ -362,6 +382,8 @@ interface IPaneBodyProps {
   conv: Conversation;
   machineName: string;
   tabs: TTab[];
+  /** The tabs opened behind the one on screen and not looked at yet. */
+  unread: readonly string[];
   setTabs: (change: (list: TTab[]) => TTab[]) => void;
   active: string;
   setActive: (id: string) => void;
@@ -378,16 +400,21 @@ interface IPaneBodyProps {
   /** The text being edited in the file tabs, and the question before any of it is given up. */
   edits: IFileEdits;
   guard: (tabs: readonly string[], run: () => void) => void;
+  /** The header's buttons that stand in the strip while the pane is open. */
+  strip: ReactNode;
 }
 
 const PaneBody = (props: IPaneBodyProps) => {
   const { conv, machineName, tabs, setTabs, active, setActive, edits, guard } = props;
   const [opening, setOpening] = useState(false);
+  const running = useSubagents(conv.id).filter((x) => x.status === 'running').length;
   const shells = hasFeature(conv.machineId, 'terminal');
   const machineTool = hasFeature(conv.machineId, 'machine');
   const { legacy } = props;
   const legacyTab = isLegacyTab(active) ? legacy.tabs.find((x) => x.id === active) : undefined;
-  const tab = legacyTab ? undefined : (tabs.find((x) => x.id === active) ?? tabs[0]);
+  // Neither is open: the tools, the permanent first tab (it is not among the pane's own).
+  const tab = legacyTab ? undefined : tabs.find((x) => x.id === active);
+  const launcher = !legacyTab && !tab;
 
   const groups: IToolGroup[] = [
     { id: 'chat', label: t('next.pane.chatGroup') },
@@ -436,6 +463,7 @@ const PaneBody = (props: IPaneBodyProps) => {
             icon: 'terminal',
             name: t('next.pane.shell'),
             hint: t('next.pane.shellHint', { name: machineName }),
+            live: openCount(tabs, 'shell'),
           },
         ]
       : []),
@@ -445,6 +473,7 @@ const PaneBody = (props: IPaneBodyProps) => {
       icon: 'globe',
       name: t('next.pane.browser'),
       hint: t('next.pane.browserHint'),
+      live: openCount(tabs, 'browser'),
     },
     ...(machineTool
       ? [
@@ -463,8 +492,9 @@ const PaneBody = (props: IPaneBodyProps) => {
       icon: 'workflow',
       name: t('next.subs.pane'),
       hint: t('next.subs.paneHint'),
+      live: running > 0 ? plural(running, 'next.bg.agentsRun') : undefined,
     },
-    ...legacy.tools.map((x) => ({ ...x, hint: '' })),
+    ...legacy.tools.map((x) => ({ ...x, hint: LEGACY_HINTS[x.id] ? t(LEGACY_HINTS[x.id]) : '' })),
     {
       id: 'designly',
       group: 'links',
@@ -476,18 +506,15 @@ const PaneBody = (props: IPaneBodyProps) => {
   // The design's order inside a group: what the chat did first, then what it made, then what it cost.
   tools.sort((a, b) => rankOf(a.id) - rankOf(b.id));
 
-  /** The launcher becomes what was picked in it, as a browser's new tab does. */
-  const replace = (from: string, next: TTab) => {
-    setTabs((list) => list.map((x) => (x.id === from ? next : x)));
+  /** What was picked in the tools opens as a tab beside them, which the tools stay. */
+  const add = (next: TTab) => {
+    setTabs((list) => [...list, next]);
     setActive(next.id);
   };
 
   const openTool = (id: string) => {
-    if (!tab) return;
     if (isLegacyTab(id)) {
-      const opened = legacy.open(id);
-      if (tab.kind === 'tools') setTabs((list) => list.filter((x) => x.id !== tab.id));
-      setActive(opened);
+      setActive(legacy.open(id));
       return;
     }
     if (id === 'terminal') {
@@ -495,7 +522,9 @@ const PaneBody = (props: IPaneBodyProps) => {
       return;
     }
     if (id === 'designly') {
-      goTo({ kind: ROUTE.designly });
+      const have = tabs.find((x) => x.kind === 'designly');
+      if (have) setActive(have.id);
+      else add({ id: nextId(), kind: 'designly', design: null });
       return;
     }
     if (id === 'side' && !props.sideDocked) {
@@ -504,38 +533,34 @@ const PaneBody = (props: IPaneBodyProps) => {
     }
     if (id === 'subagents') {
       const have = tabs.find((x) => x.kind === 'subagent');
-      if (have) {
-        setTabs((list) => list.filter((x) => x.id !== tab.id));
-        setActive(have.id);
-        return;
-      }
-      replace(tab.id, { id: nextId(), kind: 'subagent', focus: null });
+      if (have) setActive(have.id);
+      else add({ id: nextId(), kind: 'subagent', focus: null });
       return;
     }
     if (id === 'side' || id === 'plan' || id === 'files' || id === 'machine') {
       const have = tabs.find((x) => x.kind === id);
-      if (have) {
-        setTabs((list) => list.filter((x) => x.id !== tab.id));
-        setActive(have.id);
-        return;
-      }
-      replace(
-        tab.id,
-        id === 'files' ? { id: nextId(), kind: 'files', path: '', file: false } : { id: nextId(), kind: id },
-      );
+      if (have) setActive(have.id);
+      else
+        add(
+          id === 'files'
+            ? { id: nextId(), kind: 'files', path: '', file: false }
+            : { id: nextId(), kind: id },
+        );
       return;
     }
     if (id === 'browser') {
-      replace(tab.id, { id: nextId(), kind: 'browser', hist: [], hi: -1 });
+      // A browser tab that has no page yet is the new tab: it is looked at, not stacked on.
+      const blank = tabs.find((x) => x.kind === 'browser' && x.hi < 0);
+      if (blank) setActive(blank.id);
+      else add({ id: nextId(), kind: 'browser', hist: [], hi: -1 });
       return;
     }
     if (id !== 'shell' || opening) return;
     setOpening(true);
-    const from = tab.id;
     void openTerminal(conv.machineId, conv.id).then((res) => {
       setOpening(false);
       if ('ok' in res) {
-        replace(from, { id: nextId(), kind: 'shell', terminal: res.value.id });
+        add({ id: nextId(), kind: 'shell', terminal: res.value.id });
         return;
       }
       const limit = res.r === 'refused' && res.code === 'conflict';
@@ -549,26 +574,17 @@ const PaneBody = (props: IPaneBodyProps) => {
   const removeTab = (id: string) => {
     const at = tabs.findIndex((x) => x.id === id);
     const rest = tabs.filter((x) => x.id !== id);
-    if (rest.length === 0 && legacy.tabs.length === 0) {
-      // The pane is never empty: the last tab gives way to the tools, as the plus opens them; only the tools close it.
-      if (tabs.find((x) => x.id === id)?.kind === 'tools') props.onClose();
-      else replace(id, { id: nextId(), kind: 'tools' });
-      return;
-    }
     setTabs(() => rest);
-    if (id === tab?.id) setActive(rest[Math.max(0, at - 1)]?.id ?? legacy.tabs[0].id);
+    // The neighbour comes forward; with none left, the tools do.
+    if (id === tab?.id) setActive(rest[Math.max(0, at - 1)]?.id ?? legacy.tabs[0]?.id ?? TOOLS_TAB);
   };
 
   const closeTab = (id: string) => {
     if (isLegacyTab(id)) {
       const at = legacy.tabs.findIndex((x) => x.id === id);
       legacy.close(id);
-      if (tabs.length === 0 && legacy.tabs.length === 1) {
-        addLauncher();
-        return;
-      }
       if (id === active)
-        setActive(legacy.tabs[at + 1]?.id ?? legacy.tabs[at - 1]?.id ?? tabs.at(-1)?.id ?? '');
+        setActive(legacy.tabs[at + 1]?.id ?? legacy.tabs[at - 1]?.id ?? tabs.at(-1)?.id ?? TOOLS_TAB);
       return;
     }
     const closing = tabs.find((x) => x.id === id);
@@ -584,17 +600,6 @@ const PaneBody = (props: IPaneBodyProps) => {
       }
       toast(t('next.pane.shellCloseFailed'), { tone: 'error', description: pageText(res) });
     });
-  };
-
-  const addLauncher = () => {
-    const have = tabs.find((x) => x.kind === 'tools');
-    if (have) {
-      setActive(have.id);
-      return;
-    }
-    const added: TTab = { id: nextId(), kind: 'tools' };
-    setTabs((list) => [...list, added]);
-    setActive(added.id);
   };
 
   const { side } = props;
@@ -644,23 +649,24 @@ const PaneBody = (props: IPaneBodyProps) => {
   };
   const actions = paneActions();
 
-  const info = legacyTab ?? (tab ? tabInfo(tab, machineName, conv.title) : null);
   return (
     <ToolPane
       tabs={[
-        ...tabs.map((x) => ({ ...tabInfo(x, machineName, conv.title), dirty: edits.unsaved.has(x.id) })),
+        ...tabs.map((x) => ({
+          ...tabInfo(x, machineName, conv.title),
+          dirty: edits.unsaved.has(x.id),
+          unread: props.unread.includes(x.id),
+        })),
         ...legacy.tabs,
       ]}
-      tab={info?.id ?? ''}
-      launcher={tab?.kind === 'tools'}
-      ownBar={tab?.kind === 'browser'}
+      tab={legacyTab?.id ?? tab?.id ?? TOOLS_TAB}
+      ownBar={tab?.kind === 'browser' || tab?.kind === 'designly'}
       maxed={props.maxed}
       onPick={(id) => {
         if (isLegacyTab(id)) legacy.pick(id);
         setActive(id);
       }}
       onCloseTab={closeTab}
-      onAdd={addLauncher}
       onToggleMax={props.onToggleMax}
       onClose={() =>
         guard(
@@ -669,14 +675,15 @@ const PaneBody = (props: IPaneBodyProps) => {
         )
       }
       actions={actions}
+      strip={props.strip}
     >
       {legacyTab && legacy.render(legacyTab.id)}
-      {tab?.kind === 'tools' && (
+      {launcher && (
         <ToolsLauncher
           tools={tools}
           groups={groups}
           onOpen={openTool}
-          onAddress={(address) => replace(tab.id, { id: nextId(), kind: 'browser', hist: [address], hi: 0 })}
+          onAddress={(address) => add({ id: nextId(), kind: 'browser', hist: [address], hi: 0 })}
         />
       )}
       {tab?.kind === 'side' && (
@@ -692,6 +699,15 @@ const PaneBody = (props: IPaneBodyProps) => {
       {tab?.kind === 'subagent' && <SubagentTab key={tab.id} conv={conv} focus={tab.focus} />}
       {tab?.kind === 'machine' && (
         <MachineTab key={tab.id} machineId={conv.machineId} machineName={machineName} />
+      )}
+      {tab?.kind === 'designly' && (
+        <DesignlyPane
+          key={tab.id}
+          machine={conv.machineId}
+          conv={conv.id}
+          design={tab.design}
+          onOpen={(design) => setTabs((list) => list.map((x) => (x.id === tab.id ? { ...tab, design } : x)))}
+        />
       )}
       {tab?.kind === 'files' && (
         <FilesTab
@@ -736,15 +752,17 @@ export const useRightPane = (
   conv: Conversation | null,
   machineName: string,
   revealAgentTerminal: (() => void) | null,
+  strip: ReactNode = null,
 ) => {
   useMachines();
   const side = useSideChat(conv?.machineId ?? null, conv?.id ?? null);
   const [open, setOpen] = useState(false);
   const [maxed, setMaxed] = useState(false);
-  const [state, setState] = useState<{ conv: string | null; tabs: TTab[]; active: string }>({
+  const [state, setState] = useState<{ conv: string | null } & IPaneTabs>({
     conv: null,
     tabs: [],
     active: '',
+    unread: [],
   });
   // The side chat over the window: open, leaving (its exit plays), or not there; docked, it is a tab of the pane.
   const [float, setFloat] = useState<'open' | 'closing' | null>(null);
@@ -756,9 +774,14 @@ export const useRightPane = (
   const [leaving, setLeaving] = useState<{ tabs: string[]; run: () => void } | null>(null);
   const [leaveBusy, setLeaveBusy] = useState(false);
   const convId = conv?.id ?? null;
+  // What has to give way to the pane reads it from the store (pane-open.ts).
+  useEffect(() => {
+    setPaneOpen(open);
+    return () => setPaneOpen(false);
+  }, [open]);
   // Another chat: its pane starts closed and empty.
   if (state.conv !== convId) {
-    setState({ conv: convId, tabs: [], active: '' });
+    setState({ conv: convId, tabs: [], active: '', unread: [] });
     setOpen(false);
     setFloat(null);
   }
@@ -775,7 +798,8 @@ export const useRightPane = (
   };
 
   const setTabs = (change: (list: TTab[]) => TTab[]) => setState((s) => ({ ...s, tabs: change(s.tabs) }));
-  const setActive = (id: string) => setState((s) => ({ ...s, active: id }));
+  const setActive = (id: string) =>
+    setState((s) => ({ ...s, active: id, unread: s.unread.filter((x) => x !== id) }));
 
   /** Runs `run` — which gives up the text of these tabs — at once, or after the person agrees. */
   const guard = (ids: readonly string[], run: () => void) => {
@@ -797,13 +821,7 @@ export const useRightPane = (
     return () => window.removeEventListener('beforeunload', warn);
   }, [unsavedTabs]);
 
-  const show = () => {
-    setOpen(true);
-    if (state.tabs.length === 0) {
-      const first: TTab = { id: nextId(), kind: 'tools' };
-      setState((s) => ({ ...s, tabs: [first], active: first.id }));
-    }
-  };
+  const show = () => setOpen(true);
 
   // The shells that did not come are asked again with a button on the toast, and by themselves when the link returns.
   const [terminalsAttempt, setTerminalsAttempt] = useState(0);
@@ -914,10 +932,51 @@ export const useRightPane = (
   };
   const legacy = useLegacyPane(conv, {
     open,
-    onShow: () => setOpen(true),
     onForward: setActive,
     onHandoff: handoff,
   });
+
+  // What the agent asked its pane to show, and what the runtime asked on seeing it work (a design it edits, a document
+  // it publishes): each goes to its tab, in front or, while the person is busy in another tab, behind it with a dot;
+  // the pane comes out for it with its motion. On the phone the pane is a sheet over the chat: it is not thrown over
+  // what the person reads, the tabs wait under its button.
+  const phone = usePhone();
+  // A plain function: the hook below calls the newest one from its own effect event.
+  const applyIntents = (intents: IPaneIntent[]) => {
+    if (!conv) return;
+    const busy = open && state.active !== '' && state.active !== TOOLS_TAB;
+    let tabs: IPaneTabs = state;
+    let front: string | null = null;
+    let show = false;
+    for (const intent of intents) {
+      const request = requestOf(intent.command);
+      if (!request) continue;
+      const placed = placeRequest(tabs, request, { busy, cwd: conv.cwd, nextId });
+      tabs = placed.next;
+      show = show || placed.show;
+      const effect = placed.effect;
+      if (effect?.k === 'legacy') {
+        if (effect.reload) legacy.reload(effect.kind, effect.target);
+        else {
+          const id = legacy.show(effect.kind, effect.target, effect.background);
+          if (id && !effect.background) front = id;
+        }
+      } else if (effect?.k === 'terminal') revealAgentTerminal?.();
+      else if (effect?.k === 'side') {
+        if (docked) dockSide();
+        else openFloat();
+      }
+    }
+    const active = front ?? tabs.active;
+    setState((s) => ({
+      ...s,
+      tabs: tabs.tabs,
+      active,
+      unread: tabs.unread.filter((x) => x !== active),
+    }));
+    if (show && !phone) setOpen(true);
+  };
+  usePaneIntents(conv?.machineId ?? null, legacy.tabId, applyIntents);
 
   // A subagent the feed or the column names opens in the pane's own tab of subagents, on its card.
   const showSubagent = useEffectEvent((taskId: string) => {
@@ -929,10 +988,7 @@ export const useRightPane = (
         return { ...s, tabs, active: have.id };
       }
       const added: TTab = { id: nextId(), kind: 'subagent', focus: taskId };
-      const active = s.tabs.find((x) => x.id === s.active);
-      // The launcher the person had open gives way to what they asked for, as picking a tool in it does.
-      const rest = active?.kind === 'tools' ? s.tabs.filter((x) => x.id !== active.id) : s.tabs;
-      return { ...s, tabs: [...rest, added], active: added.id };
+      return { ...s, tabs: [...s.tabs, added], active: added.id };
     });
   });
   useEffect(() => onOpenSubagent(showSubagent), []);
@@ -954,9 +1010,17 @@ export const useRightPane = (
   // A place the runtime named opens in its own tab: a task, a merge request or a document, any other site in the
   // browser.
   const openTarget = ({ tab, target }: OpenTarget) => {
-    if (tab === 'browser') handoff([{ kind: 'browser', target }]);
-    else if (legacy.show(tab, target)) setOpen(true);
-    else toast(t('next.pane.notYet'), { tone: 'error' });
+    if (tab === 'browser') {
+      handoff([{ kind: 'browser', target }]);
+      return;
+    }
+    const id = legacy.show(tab, target);
+    if (!id) {
+      toast(t('next.pane.notYet'), { tone: 'error' });
+      return;
+    }
+    setOpen(true);
+    setActive(id);
   };
   // A chip or a link of the feed opens where the agent's open command would put it (the runtime's rules). A ref that
   // fits several places opens the best; a merge request chip asks the person first (its own list, before this).
@@ -987,6 +1051,7 @@ export const useRightPane = (
         conv={conv}
         machineName={machineName}
         tabs={state.tabs}
+        unread={state.unread}
         setTabs={setTabs}
         active={state.active}
         setActive={setActive}
@@ -1000,6 +1065,7 @@ export const useRightPane = (
         legacy={legacy}
         edits={edits}
         guard={guard}
+        strip={strip}
       />
       {legacy.extras}
     </PaneDrawer>

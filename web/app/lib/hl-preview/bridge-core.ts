@@ -848,6 +848,37 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
     true,
   );
 
+  // The page on its way: what state its document is in and how many files it has taken so far go to the parent, which
+  // tells the person what is loading while the page is not there yet (a design's runtime pulls several megabytes
+  // after its document). Said at once, then at most five times a second, and no more once the page has loaded.
+  let taken = 0;
+  let progressTimer = 0;
+  const postProgress = () => {
+    progressTimer = 0;
+    let state = 'loading';
+    try {
+      state = String(doc.readyState);
+    } catch {
+      state = 'loading';
+    }
+    post({ type: 'tk:progress', state, resources: taken });
+  };
+  const queueProgress = () => {
+    if (progressTimer || doc.readyState === 'complete') return;
+    progressTimer = win.setTimeout(postProgress, 200);
+  };
+  try {
+    const Observer = win.PerformanceObserver;
+    new Observer((list: any) => {
+      taken += list.getEntries().length;
+      queueProgress();
+    }).observe({ type: 'resource', buffered: true });
+    doc.addEventListener('readystatechange', queueProgress);
+  } catch {
+    // A page without the observer is simply not reported on: the parent keeps its first words.
+  }
+  postProgress();
+
   // `document` names override its built-ins (`<img name="title">`, `name="querySelectorAll"`): hello must survive a page that does that.
   const hello = () => {
     let found: { framework: string; ngVersion?: string } = { framework: 'unknown' };

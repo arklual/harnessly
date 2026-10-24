@@ -64,7 +64,8 @@ export const Row = ({ type, label, hint, busy = false, off = false, children }: 
 interface IChoiceProps<V extends string | number | null> {
   label: string;
   value: V;
-  choices: readonly { value: V; label: string; sub?: string | null }[];
+  /** `icon`: a glyph before the label (side-by-side choices only). */
+  choices: readonly { value: V; label: string; sub?: string | null; icon?: string }[];
   onPick: (value: V) => void;
   disabled?: boolean;
 }
@@ -87,6 +88,7 @@ export const SegControl = <V extends string | number>({
         disabled={disabled}
         onClick={() => choice.value !== value && onPick(choice.value)}
       >
+        {choice.icon && <Icon name={choice.icon} size="sm" />}
         {choice.label}
       </button>
     ))}
@@ -180,7 +182,7 @@ interface ISegRowProps<V extends string | number> {
   label: string;
   hint?: string | null;
   value: V | null;
-  choices: readonly { value: V; label: string }[];
+  choices: readonly { value: V; label: string; icon?: string }[];
   busy?: boolean;
   off?: boolean;
   onPick: (value: V) => void;

@@ -45,12 +45,15 @@ import GateCard from '@/next/features/questions/gate-card';
 import QuestionCard from '@/next/features/questions/question-card';
 import type { Permission, PermissionScope, Question } from '@/next/features/questions/types';
 import { quoteLabel, quoteTitle } from '@/next/stores/quotes';
+import { bindLaunch } from '@/next/ui/flight';
 import { PortalContext } from '@/next/ui/portal';
 import Segmented from '@/next/ui/segmented';
 import { ToastHost } from '@/next/ui/toast';
 
 const DEVICE = 'this-browser';
 const ANSWER_MS = 700;
+/** A message put in the queue is handed to the agent after this long (the motion of the hand-over shows then). */
+const HAND_OVER_MS = 2600;
 
 const later = (ok = true, ms = ANSWER_MS): Promise<void> =>
   new Promise((resolve, reject) => setTimeout(() => (ok ? resolve() : reject(new Error('mock'))), ms));
@@ -239,7 +242,7 @@ const workSteps = (at: Ms): Entry[] => [
     model: 'sonnet',
     durationMs: 41_000,
     output: {
-      text: 'Нашёл 3 места: form.ts, tbank.ts, widget.ts.\nВсе читают ответ без проверки поля status.',
+      text: 'Нашёл 3 места, где ответ виджета читается без проверки поля `status`: **form.ts**, `tbank.ts`, `widget.ts`. Ни одно не отличает отказ банка от сетевой ошибки.\n\n- `form.ts`: читает `result.status` сразу\n- `tbank.ts`: падает на пустом теле\n- `widget.ts`: глотает исключение\n\n```ts\nconst status = result.status;\n```',
       truncated: null,
     },
   },
@@ -435,6 +438,8 @@ interface IScene {
   /** Words picked in the answers (the «Annotate» button) and waiting in the field. */
   quotes?: IComposerQuote[];
   recording?: Recording | null;
+  /** What the voice recognizes while the scene records: the words come into the field one by one. */
+  dictate?: string[];
   /** Answers to the question and the gates fail. */
   answerFails?: boolean;
   /** Changes over time: the scene's own script, run once it is on screen. */
@@ -546,6 +551,24 @@ const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
   recording: {
     title: 'Запись голоса',
     build: (now) => ({ items: history(now), recording: { startedAt: now - 7000, busy: false, level: null } }),
+  },
+  // The voice as it sounds: a level that rises and falls with phrases, and words that come into the field.
+  voice: {
+    title: 'Голос: диктовка вживую',
+    build: (now) => ({
+      items: history(now),
+      draft: 'Посмотри ещё одну вещь.',
+      recording: { startedAt: now - 3000, busy: false, level: speech },
+      dictate: DICTATION,
+    }),
+  },
+  'voice-busy': {
+    title: 'Голос: распознаём',
+    build: (now) => ({
+      items: history(now),
+      draft: 'Посмотри, почему на телефоне кнопка «Вернуть» уезжает за экран, и поправь отступы снизу.',
+      recording: { startedAt: now - 21000, busy: true, level: speech },
+    }),
   },
   // The eight states of the design's «chat state» tweak.
   'agent-crashed': {
@@ -743,6 +766,20 @@ const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
   },
 };
 
+// ---- the voice: a level like speech (phrases of syllables with pauses) and the words it recognizes
+
+const speech = () => {
+  const t = performance.now() / 1000;
+  const syllables = Math.sin(t * 9) * 0.5 + 0.5;
+  const phrase = Math.max(0, Math.sin(t * 0.9 - 0.3));
+  return Math.min(1, 0.03 + phrase * syllables * 0.5 + Math.random() * 0.04);
+};
+
+const DICTATION =
+  'Посмотри, почему на телефоне кнопка «Вернуть» уезжает за экран, и поправь отступы снизу. Проверь на айфоне с вырезом.'.split(
+    ' ',
+  );
+
 // ---- the scene on screen
 
 const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
@@ -759,6 +796,22 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
     return run((patch) => setScene((current) => ({ ...current, ...patch })), startedAt);
   }, [startedAt]);
 
+  // The voice of a scene that records: its words come into the field one by one, after the text that was there.
+  const dictate = scene.dictate;
+  const recordedAt = scene.recording?.startedAt;
+  useEffect(() => {
+    if (!dictate || recordedAt === undefined) return;
+    const words = dictate;
+    let said = 0;
+    const base = scene.draft ?? '';
+    const timer = setInterval(() => {
+      said += 1;
+      setDraft(`${base ? `${base} ` : ''}${words.slice(0, said).join(' ')}`);
+      if (said >= words.length) clearInterval(timer);
+    }, 380);
+    return () => clearInterval(timer);
+  }, [dictate, recordedAt, scene.draft]);
+
   const fails = scene.answerFails === true;
   const dropQueued = (clientId: string) =>
     later().then(() =>
@@ -767,6 +820,71 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
         queue: (current.queue ?? []).filter((row) => row.clientId !== clientId),
       })),
     );
+
+  // The field sends: with the agent idle the bubble goes to the feed and is confirmed a moment later, with it working
+  // the message goes to the queue and is handed over later, so the motion of both can be seen (?scene=live).
+  const send = () => {
+    const text = draft.trim();
+    if (!text) return;
+    const clientId = nextId('c');
+    bindLaunch(clientId);
+    setDraft('');
+    const at = Date.now();
+    const message = (state: Message['state']): FeedItem => ({
+      kind: 'outgoing',
+      key: clientId,
+      message: {
+        clientId,
+        text,
+        attachments: [],
+        mode: 'queue',
+        createdAt: at,
+        stateSince: Date.now(),
+        state,
+      },
+    });
+    if (scene.mode === 'working') {
+      setScene((current) => ({
+        ...current,
+        queue: [
+          ...(current.queue ?? []),
+          {
+            clientId,
+            text,
+            attachments: [],
+            state: { k: 'queued', position: 1, reason: 'agent-busy', wait: null },
+          },
+        ],
+      }));
+      setTimeout(() => {
+        setScene((current) => ({
+          ...current,
+          queue: (current.queue ?? []).filter((row) => row.clientId !== clientId),
+          items: [...(current.items ?? []), message({ k: 'submitting' })],
+        }));
+      }, HAND_OVER_MS);
+      return;
+    }
+    setScene((current) => ({ ...current, items: [...(current.items ?? []), message({ k: 'submitting' })] }));
+    setTimeout(() => {
+      setScene((current) => ({
+        ...current,
+        items: (current.items ?? []).map((item) =>
+          item.key === clientId ? message({ k: 'accepted', entryId: null }) : item,
+        ),
+      }));
+    }, ANSWER_MS * 2);
+  };
+
+  const editQueued = (clientId: string) =>
+    later().then(() => {
+      const row = (scene.queue ?? []).find((r) => r.clientId === clientId);
+      setScene((current) => ({
+        ...current,
+        queue: (current.queue ?? []).filter((r) => r.clientId !== clientId),
+      }));
+      if (row) setDraft((have) => [row.text, have].filter(Boolean).join('\n\n'));
+    });
 
   const gates = scene.gates ?? [];
   const renderGate = (permissionId: string): ReactNode => {
@@ -819,17 +937,18 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
         waitingLimit={scene.waitingLimit ?? false}
 
         onRemove={dropQueued}
+        onEdit={editQueued}
         onResume={() => later().then(() => setScene((current) => ({ ...current, paused: null })))}
         onRetry={dropQueued}
       />
       <Composer
         value={draft}
         onChange={setDraft}
-        onSubmit={() => setDraft('')}
+        onSubmit={send}
         mode={scene.mode ?? 'idle'}
         onStop={() => later()}
         picker={{
-          value: { provider: 'claude', model: 'opus', effort: 'high' },
+          value: { provider: 'claude', model: 'opus', effort: 'high', ultracode: false },
           agents: [
             {
               provider: 'claude',
@@ -874,7 +993,7 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
         onMic={() =>
           setScene((current) => ({
             ...current,
-            recording: { startedAt: Date.now(), busy: false, level: null },
+            recording: { startedAt: Date.now(), busy: false, level: speech },
           }))
         }
         onCancelRecording={() => setScene((current) => ({ ...current, recording: null }))}

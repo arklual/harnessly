@@ -26,13 +26,15 @@ export const FEATURES = [
   'machine',
   'apps',
   'settings',
+  'drafts',
+  'queue-move',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 export const REACHES = ['online', 'unreachable', 'unknown'] as const;
 export type Reach = (typeof REACHES)[number];
 export const AGENT_INSTALL_STATUSES = ['ready', 'missing', 'login-required'] as const;
 export type AgentInstallStatus = (typeof AGENT_INSTALL_STATUSES)[number];
-export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultracode'] as const;
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 export type Effort = (typeof EFFORTS)[number];
 export const GOAL_STATUSES = ['active', 'paused', 'met'] as const;
 export type GoalStatus = (typeof GOAL_STATUSES)[number];
@@ -169,6 +171,8 @@ export const CONVS_EVENT_TYPES = [
   'conversation_seen',
   'conversation_removed',
   'project_upsert',
+  'favorites_upsert',
+  'draft_upsert',
 ] as const;
 export type ConvsEventType = (typeof CONVS_EVENT_TYPES)[number];
 export const CONV_EVENT_TYPES = [
@@ -213,6 +217,14 @@ export const OPS = [
   'model',
   'bg.stop',
   'project.create',
+  'favorites.group.create',
+  'favorites.group.rename',
+  'favorites.group.delete',
+  'favorites.group.move',
+  'favorites.place',
+  'goal',
+  'draft.set',
+  'queue.move',
 ] as const;
 export type Op = (typeof OPS)[number];
 export const PROMOTE_TOS = ['now', 'steer'] as const;
@@ -296,6 +308,8 @@ export interface AgentModel {
   efforts: Effort[];
   /** The effort it runs on when none is asked for. */
   defaultEffort: Effort | null;
+  /** The model takes Claude Code's ultracode mode; absent when it does not. */
+  ultracode?: boolean;
 }
 export interface MachineLoad {
   at: Ms;
@@ -313,6 +327,38 @@ export interface Project {
   name: string;
   git: boolean;
   createdAt: Ms;
+}
+/** A named group inside the favorites; chats are the ids of its conversations in the order shown. */
+export interface FavGroup {
+  id: string;
+  name: string;
+  chats: ConvId[];
+}
+/**
+ * How the pinned conversations stand: the groups in their order, then the conversations of none (loose). Whether a
+ * chat is a favorite is its own `pinned`; the layout only says where it stands. A pinned chat the layout does not
+ * name shows first among the loose, and an id of a chat that is not pinned is ignored.
+ */
+export interface Favorites {
+  groups: FavGroup[];
+  loose: ConvId[];
+}
+/** The key of the new-chat field's draft, which has no conversation yet. */
+export const DRAFT_NEW = 'new' as const;
+/** The longest draft text the machine keeps, in characters; a longer one stays on its device. */
+export const DRAFT_TEXT_MAX = 20000;
+/**
+ * A composer's draft as the machine keeps it for every device: a register with a revision. A write names the revision
+ * it makes (the current + 1) and is refused with conflict otherwise; a clear is a write of ''.
+ */
+export interface Draft {
+  key: ConvId | typeof DRAFT_NEW;
+  text: string;
+  /** The files already uploaded for the field; absent when none (a clear after a send empties them with the text). */
+  attachments?: AttachmentRef[];
+  rev: number;
+  deviceId: string;
+  at: Ms;
 }
 /** An agent session on the machine that no conversation holds: the person may continue it. */
 export interface AgentSession {
@@ -564,6 +610,7 @@ export const AGENT_OPTION_KEYS = [
   'approval',
   'search',
   'history',
+  'ultracode',
 ] as const;
 export type AgentOptionKey = (typeof AGENT_OPTION_KEYS)[number];
 /** An option's value: a name, a switch, a whole number, or null while the file does not set it. */
@@ -697,15 +744,47 @@ export interface Dir {
   branch: string | null;
   empty: boolean;
 }
+/**
+ * A conversation's model. `ultracode` is Claude Code's mode beside the effort: standing dynamic workflows with
+ * subagents on every task, at any effort; absent is off. A record of before that says effort "ultracode" is read as
+ * xhigh with the mode on (what `--effort ultracode` ran).
+ */
 export interface Model {
   id: string;
   effort: Effort | null;
+  ultracode?: boolean;
 }
 /** The agent's /goal: the condition it works toward; `since` is when it was set. */
 export interface Goal {
   text: string;
   status: GoalStatus;
   since: Ms;
+}
+/** Claude's «while you were away» summary of the session; `at` is when it was written. */
+export interface Recap {
+  text: string;
+  at: Ms;
+}
+/**
+ * A model change accepted and not applied yet: the runtime applies it at the first moment the agent is at its prompt
+ * (a turn over, an agent started), before the next queued message. `applying` is true while it is being typed in.
+ */
+export interface PendingModel {
+  id: string;
+  effort: Effort | null;
+  ultracode?: boolean;
+  since: Ms;
+  applying: boolean;
+}
+/**
+ * A change of model the runtime applied; the feed draws it where it happened. `from` is null when none was on record.
+ * `refused`, when set, says the agent did not take the change `to` asked for, and why: the record stayed on `from`.
+ */
+export interface ModelSwitch {
+  at: Ms;
+  from: Model | null;
+  to: Model;
+  refused?: RefuseCode;
 }
 export interface Conversation {
   id: ConvId;
@@ -725,6 +804,10 @@ export interface Conversation {
   queue: { count: number; paused: QueuePause | null };
   gate: { kind: GateKind; id: string } | null; // the open gate; its details are in the conv channel
   goal?: Goal; // the agent's /goal; absent when it has none
+  recap?: Recap; // Claude's latest recap; absent when it has none
+  bgAgents?: number; // background subagents running now; absent when none — the chat waits for them, it is not done
+  pendingModel?: PendingModel; // a model change that waits for the agent; absent when none does
+  modelLog?: ModelSwitch[]; // the changes applied, oldest first (the last 20); absent when there were none
   rev: number;
 }
 
@@ -961,6 +1044,10 @@ export interface ConvsSnapshot {
   conversations: Conversation[];
   projects: Project[];
   defaultCwd: string;
+  /** Absent while nothing is grouped or placed (and from a runtime that has no favorites). */
+  favorites?: Favorites;
+  /** The composers' drafts the machine keeps (empty ones too); absent while none, and from a runtime without them. */
+  drafts?: Draft[];
 }
 /** Turns are the last turns, oldest first; entries are the steps of the last three and the answers of the rest. */
 export interface ConvSnapshot {
@@ -994,7 +1081,9 @@ export type ConvsEvent =
   | { type: 'conversation_state'; id: ConvId; state: AgentState; rev: number }
   | { type: 'conversation_seen'; id: ConvId; seenAt: Ms; rev: number }
   | { type: 'conversation_removed'; id: ConvId }
-  | { type: 'project_upsert'; project: Project };
+  | { type: 'project_upsert'; project: Project }
+  | { type: 'favorites_upsert'; favorites: Favorites }
+  | { type: 'draft_upsert'; draft: Draft };
 export type ConvEvent =
   | { type: 'turn_started'; turn: Turn }
   | { type: 'step'; entry: Entry; counts: TurnCounts | null } // counts of the entry's turn after it
@@ -1077,9 +1166,25 @@ export interface CommandBodies {
   // A stopped conversation's own, or a session the agent CLI kept on the machine that no conversation holds (a new
   // conversation answers it).
   'conversation.resume': OpBody & ({ id: ConvId } | { provider: Provider; sessionId: string; cwd: string });
-  model: OpBody & { id: ConvId; model: string; effort: Effort | null };
+  // ultracode: turn the mode on or off with the change; absent keeps the mode the conversation runs.
+  model: OpBody & { id: ConvId; model: string; effort: Effort | null; ultracode?: boolean };
   'bg.stop': OpBody & { conversationId: ConvId; taskId: string };
   'project.create': OpBody & { path?: string; name?: string };
+  'favorites.group.create': OpBody & { name: string };
+  'favorites.group.rename': OpBody & { id: string; name: string };
+  'favorites.group.delete': OpBody & { id: string };
+  'favorites.group.move': OpBody & { id: string; beforeId: string | null };
+  'favorites.place': OpBody & { id: ConvId; groupId: string | null; beforeId: ConvId | null };
+  // The /goal of a Claude session: typed into the agent as a queued command; empty text clears it. One line.
+  goal: OpBody & { id: ConvId; text: string };
+  'draft.set': OpBody & {
+    key: ConvId | typeof DRAFT_NEW;
+    text: string;
+    attachments?: AttachmentRef[];
+    rev: number;
+  };
+  /** Puts a queued message before another queued one (null: at the end of the line). */
+  'queue.move': OpBody & { conversationId: ConvId; clientId: ClientId; beforeClientId: ClientId | null };
 }
 export interface FirstMessage {
   clientId: ClientId;
@@ -1259,13 +1364,16 @@ const provider = oneOf(PROVIDERS);
 const feature = oneOf(FEATURES);
 
 const runtimeInfo: Decoder<RuntimeInfo> = object({ version: str, proto: int, features: array(feature) });
-const agentModel: Decoder<AgentModel> = object({
-  id,
-  label: id,
-  hint: str,
-  efforts: array(effort),
-  defaultEffort: nullable(effort),
-});
+const agentModel: Decoder<AgentModel> = object(
+  {
+    id,
+    label: id,
+    hint: str,
+    efforts: array(effort),
+    defaultEffort: nullable(effort),
+  },
+  { ultracode: bool },
+);
 const machineAgent: Decoder<MachineAgent> = object({
   provider,
   version: nullable(str),
@@ -1294,7 +1402,15 @@ const machine: Decoder<Machine> = object(
   },
   { load: machineLoad },
 );
-const model: Decoder<Model> = object({ id, effort: nullable(effort) });
+/** Ultracode was a level of the effort before it became a mode: an effort "ultracode" is xhigh with the mode on. */
+const LEGACY_ULTRACODE = 'ultracode';
+function legacyUltracode<T>(d: Decoder<T>): Decoder<T> {
+  return (v, p) => {
+    const o = record(v, p);
+    return o.effort === LEGACY_ULTRACODE ? d({ ...o, effort: 'xhigh', ultracode: true }, p) : d(v, p);
+  };
+}
+const model: Decoder<Model> = legacyUltracode(object({ id, effort: nullable(effort) }, { ultracode: bool }));
 
 const agentStateKinds = {
   starting: { since: ms, step: oneOf(LAUNCH_STEPS), wait: waitD },
@@ -1357,6 +1473,19 @@ const project: Decoder<Project> = object({
   git: bool,
   createdAt: ms,
 });
+
+const FAV_GROUP_ID = /^fg-[A-Za-z0-9]{4,40}$/;
+const favGroupId: Decoder<string> = (v, p) =>
+  FAV_GROUP_ID.test(str(v, p)) ? (v as string) : fail(p, 'not a favorites group id');
+const favName: Decoder<string> = (v, p) => {
+  const name = str(v, p);
+  return name.trim() !== '' && [...name].length <= 60 && !/[\r\n]/.test(name)
+    ? name
+    : fail(p, 'one line of at most 60 characters');
+};
+
+const favGroup: Decoder<FavGroup> = object({ id: favGroupId, name: favName, chats: array(convId) });
+const favorites: Decoder<Favorites> = object({ groups: array(favGroup), loose: array(convId) });
 
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const sessionId: Decoder<string> = (v, p) =>
@@ -1537,6 +1666,22 @@ const fileEntry: Decoder<FileEntry> = object({ name: id, path: id, kind: fileKin
 const dir: Decoder<Dir> = object({ path: id, name: id, git: bool, branch: nullable(id), empty: bool });
 
 const goal: Decoder<Goal> = object({ text: str, status: oneOf(GOAL_STATUSES), since: ms });
+const recap: Decoder<Recap> = object({ text: str, at: ms });
+const pendingModel: Decoder<PendingModel> = legacyUltracode(
+  object(
+    {
+      id,
+      effort: nullable(effort),
+      since: ms,
+      applying: bool,
+    },
+    { ultracode: bool },
+  ),
+);
+const modelSwitch: Decoder<ModelSwitch> = object(
+  { at: ms, from: nullable(model), to: model },
+  { refused: oneOf(REFUSE_CODES) },
+);
 const conversation: Decoder<Conversation> = object(
   {
     id: convId,
@@ -1557,7 +1702,23 @@ const conversation: Decoder<Conversation> = object(
     gate: nullable(object({ kind: oneOf(GATE_KINDS), id: gateId })),
     rev: seq,
   },
-  { goal },
+  { goal, recap, pendingModel, modelLog: array(modelSwitch), bgAgents: int },
+);
+
+const draftKey: Decoder<Draft['key']> = (v, p) => (v === DRAFT_NEW ? DRAFT_NEW : convId(v, p));
+const draftText: Decoder<string> = (v, p) =>
+  [...str(v, p)].length <= DRAFT_TEXT_MAX
+    ? (v as string)
+    : fail(p, `longer than ${DRAFT_TEXT_MAX} characters`);
+/** As many files as a message takes. */
+export const DRAFT_ATTACHMENTS_MAX = 20;
+const draftFiles: Decoder<AttachmentRef[]> = (v, p) => {
+  const files = array(attachmentRef)(v, p);
+  return files.length <= DRAFT_ATTACHMENTS_MAX ? files : fail(p, `more than ${DRAFT_ATTACHMENTS_MAX}`);
+};
+const draft: Decoder<Draft> = object(
+  { key: draftKey, text: draftText, rev: seq, deviceId: id, at: ms },
+  { attachments: draftFiles },
 );
 
 const attachmentRef: Decoder<AttachmentRef> = object({
@@ -1704,11 +1865,14 @@ const limits: Decoder<Limits> = object({
 });
 
 const machineSnapshot: Decoder<MachineSnapshot> = object({ machine });
-const convsSnapshot: Decoder<ConvsSnapshot> = object({
-  conversations: array(conversation),
-  projects: array(project),
-  defaultCwd: str,
-});
+const convsSnapshot: Decoder<ConvsSnapshot> = object(
+  {
+    conversations: array(conversation),
+    projects: array(project),
+    defaultCwd: str,
+  },
+  { favorites, drafts: array(draft) },
+);
 const convSnapshot: Decoder<ConvSnapshot> = object({
   turns: array(turn),
   entries: array(entry),
@@ -1746,6 +1910,8 @@ const convsEventKinds = {
   conversation_seen: { id: convId, seenAt: ms, rev: seq },
   conversation_removed: { id: convId },
   project_upsert: { project },
+  favorites_upsert: { favorites },
+  draft_upsert: { draft },
 } satisfies Record<ConvsEventType, Shape>;
 const convEventKinds = {
   turn_started: { turn },
@@ -1880,9 +2046,24 @@ const commandBodies: { [K in Op]: Decoder<CommandBodies[K]> } = {
     object({ opId: id, provider, sessionId, cwd: absolutePath }),
     object({ opId: id, id: convId }),
   ),
-  model: object({ opId: id, id: convId, model: id, effort: nullable(effort) }),
+  model: legacyUltracode(
+    object({ opId: id, id: convId, model: id, effort: nullable(effort) }, { ultracode: bool }),
+  ),
   'bg.stop': object({ ...scoped, taskId: id }),
   'project.create': object({ opId: id }, { path: id, name: id }),
+  'favorites.group.create': object({ opId: id, name: favName }),
+  'favorites.group.rename': object({ opId: id, id: favGroupId, name: favName }),
+  'favorites.group.delete': object({ opId: id, id: favGroupId }),
+  'favorites.group.move': object({ opId: id, id: favGroupId, beforeId: nullable(favGroupId) }),
+  'favorites.place': object({
+    opId: id,
+    id: convId,
+    groupId: nullable(favGroupId),
+    beforeId: nullable(convId),
+  }),
+  goal: object({ opId: id, id: convId, text: str }),
+  'draft.set': object({ opId: id, key: draftKey, text: draftText, rev: seq }, { attachments: draftFiles }),
+  'queue.move': object({ ...scoped, clientId: id, beforeClientId: nullable(id) }),
 };
 
 const effectShape = { ch: channel, seq };

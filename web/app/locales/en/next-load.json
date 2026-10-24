@@ -19,7 +19,6 @@
   "next.load.limits": "Limits did not load",
   "next.load.picture": "The picture did not load. Click to retry",
   "next.load.devtools": "The page's record did not load",
-  "next.load.log": "The design's conversation did not load",
   "next.load.openRef": "Could not open",
   "next.load.terminals": "The chat's terminals did not load",
   "next.load.editor": "The editor did not load"

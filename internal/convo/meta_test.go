@@ -57,12 +57,27 @@ func TestTheEffortAndTheGoalComeFromTheTranscript(t *testing.T) {
 	if g := rec.Goal; g == nil || g.Text != "ship it" || g.Status != wire.GoalActive {
 		t.Fatalf("goal: %+v", g)
 	}
-	// The tab was started on ultracode: Claude logs xhigh, the record says what it is.
+	// The tab was started on ultracode: Claude logs xhigh, the record says ultracode is on beside it.
 	r.rt.RetitleImported(ImportTab{ID: r.id, LaunchUltracode: true})
 	r.raw(`{"type":"attachment","timestamp":"2026-10-23T05:00:00.000Z","attachment":{"type":"goal_status","met":true,"condition":"ship it"}}`)
 	r.tick(metaEvery)
 	rec = r.record()
-	if *rec.Model.Effort != wire.EffortUltracode || rec.Goal.Status != wire.GoalMet {
-		t.Fatalf("%+v %+v", rec.Model.Effort, rec.Goal)
+	if *rec.Model.Effort != wire.EffortXHigh || !rec.Model.Ultracode || rec.Goal.Status != wire.GoalMet {
+		t.Fatalf("%+v %+v", rec.Model, rec.Goal)
+	}
+	// Turned off in the session with /effort: the transcript's word goes before the launch's.
+	r.raw(`{"type":"user","message":{"role":"user","content":"<local-command-stdout>Ultracode off. Effort stays medium.</local-command-stdout>"},"timestamp":"2026-10-23T05:01:00.000Z"}`)
+	r.tick(metaEvery)
+	if m := r.record().Model; m.Ultracode || *m.Effort != wire.EffortMedium {
+		t.Fatalf("%+v", m)
+	}
+	// The recap Claude wrote for the person who came back, without its hint about turning recaps off.
+	if rec.Recap != nil {
+		t.Fatalf("a recap out of nowhere: %+v", rec.Recap)
+	}
+	r.raw(`{"type":"system","subtype":"away_summary","content":"Shipped the contract. (disable recaps in /config)","timestamp":"2026-10-23T06:00:00.000Z"}`)
+	r.tick(metaEvery)
+	if rc := r.record().Recap; rc == nil || rc.Text != "Shipped the contract." || rc.At != 1792735200000 {
+		t.Fatalf("recap: %+v", rc)
 	}
 }

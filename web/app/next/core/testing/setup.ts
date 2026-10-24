@@ -3,6 +3,7 @@
 import { vi } from 'vitest';
 import { setFetch } from '@/next/core/net/http';
 import type { Env } from '@/next/core/realtime/client';
+import { setLinkGrace } from '@/next/core/realtime/grace';
 import { hub } from '@/next/core/realtime/hub';
 import { setScheduler } from '@/next/core/store';
 import { resetCore } from '@/next/core/testing/reset';
@@ -42,6 +43,7 @@ export const settle = () => vi.advanceTimersByTimeAsync(0);
 export async function bootFake(o: { rt?: FakeRuntime; env?: FakeEnv; start?: boolean } = {}) {
   resetCore();
   setScheduler('sync');
+  setLinkGrace(0);
   const rt = o.rt ?? new FakeRuntime();
   const env = o.env ?? fakeEnv();
   setFetch(rt.fetch);

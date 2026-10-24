@@ -14,6 +14,8 @@ import {
 } from '@/next/features/designly/api';
 import { useLinkRestored } from '@/next/stores/connection';
 import { useConversationList } from '@/next/stores/conversations';
+import { bindDesignConv } from '@/next/bindings/design-conv';
+import { designKey } from '@/next/features/designly/design-conv';
 import type { Conversation, MachineId } from '@/next/protocol/v2';
 import { goTo, ROUTE } from '@/next/routes/routes';
 import { toast } from '@/next/ui/toast';
@@ -59,7 +61,13 @@ const useNow = (ms: number) => {
   return now;
 };
 
-const DesignlyView = ({ machine }: { machine: MachineId }) => {
+interface IDesignlyViewProps {
+  machine: MachineId;
+  /** A card was picked; without it the design opens on its own page. */
+  onOpen?: (id: string) => void;
+}
+
+const DesignlyView = ({ machine, onOpen }: IDesignlyViewProps) => {
   const [designs, setDesigns] = useState<IDesign[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [systems, setSystems] = useState<IDesignSystem[] | null>(null);
@@ -132,7 +140,7 @@ const DesignlyView = ({ machine }: { machine: MachineId }) => {
   const onCreate = async (brief: string, kind: TDesignKind, designSystem: string | null) => {
     const title = titleOf(brief);
     try {
-      await createDesign(machine, {
+      const created = await createDesign(machine, {
         title,
         brief,
         kind,
@@ -141,6 +149,8 @@ const DesignlyView = ({ machine }: { machine: MachineId }) => {
         effort: choice?.effort ?? null,
         designSystem,
       });
+      // The chat that draws the new design is the one its page opens on.
+      bindDesignConv(designKey(machine, created.id), { id: created.conv, fresh: true });
     } catch (failure) {
       toast(t('next.designly.createFailed'), { tone: 'error', description: (failure as Error).message });
       throw failure;
@@ -167,10 +177,10 @@ const DesignlyView = ({ machine }: { machine: MachineId }) => {
       systems={systems}
       onCreate={onCreate}
       onPin={onPin}
-      onOpen={(id) => goTo({ kind: ROUTE.site, id })}
+      onOpen={(id) => (onOpen ? onOpen(id) : goTo({ kind: ROUTE.site, id }))}
       brief={brief}
       onBrief={setBrief}
-      picker={choice && { value: choice, agents, locked: false, onChange: setPicked }}
+      picker={choice && { value: choice, agents, locked: false, offersUltracode: false, onChange: setPicked }}
       voice={{
         recording: voice.recording,
         onMic: voice.onMic,

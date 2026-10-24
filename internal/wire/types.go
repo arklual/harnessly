@@ -58,6 +58,8 @@ type AgentModel struct {
 	Hint          string   `json:"hint"`
 	Efforts       []Effort `json:"efforts"`
 	DefaultEffort *Effort  `json:"defaultEffort"`
+	// Ultracode: the model takes Claude Code's ultracode mode; absent when it does not.
+	Ultracode bool `json:"ultracode,omitempty"`
 }
 
 // MachineLoad is a machine's load at one moment.
@@ -124,10 +126,12 @@ const TerminalsMax = 8
 // Dirs is the answer of GET /api/v2/dirs: the folders offered, git folders first, then by name.
 type Dirs []Dir
 
-// Model is a conversation's model; a nil Effort is the model's default.
+// Model is a conversation's model; a nil Effort is the model's default. Ultracode is Claude Code's mode of working
+// beside the effort: standing dynamic workflows with subagents on every task, at any effort level. Absent is off.
 type Model struct {
-	ID     string  `json:"id"`
-	Effort *Effort `json:"effort"`
+	ID        string  `json:"id"`
+	Effort    *Effort `json:"effort"`
+	Ultracode bool    `json:"ultracode,omitempty"`
 }
 
 // Conversation is one agent tab: its id is the runtime's tabId ("tab-…").
@@ -149,7 +153,17 @@ type Conversation struct {
 	Queue          QueueSummary `json:"queue"`
 	Gate           *GateRef     `json:"gate"`           // the open gate; its details are in the conv channel
 	Goal           *Goal        `json:"goal,omitempty"` // the agent's /goal; absent when it has none
-	Rev            int64        `json:"rev"`
+	// PendingModel is a change of model or effort the person asked for that the agent has not taken yet: the runtime
+	// holds it and applies it at the first moment the agent can (see PendingModel). Absent when none waits.
+	PendingModel *PendingModel `json:"pendingModel,omitempty"`
+	// ModelLog is the changes of model the runtime applied, oldest first, the last ModelLogMax of them: the feed shows
+	// each where it happened. Absent when there were none.
+	ModelLog []ModelSwitch `json:"modelLog,omitempty"`
+	Recap    *Recap        `json:"recap,omitempty"` // Claude's latest «while you were away» summary; absent when it has none
+	// BgAgents is how many background subagents run beside the agent now: a chat that waits for them is still at work
+	// although its prompt is free. Absent when none does.
+	BgAgents int   `json:"bgAgents,omitempty"`
+	Rev      int64 `json:"rev"`
 
 	// Server only: the tmux session, the transcript and the agent's session id.
 	Session        string `json:"-"`
@@ -157,11 +171,43 @@ type Conversation struct {
 	AgentSessionID string `json:"-"`
 }
 
+// ModelLogMax is how many applied changes of model a conversation keeps.
+const ModelLogMax = 20
+
+// PendingModel is a model change accepted and not applied yet. It waits for the agent: not started (stopped, gone,
+// never launched) it is applied right after the launch, before the first message; mid-turn, at the end of the turn,
+// before the next queued message is typed. Applying is true while the runtime types it into the agent's box. The
+// latest ask replaces the one waiting.
+type PendingModel struct {
+	ID        string  `json:"id"`
+	Effort    *Effort `json:"effort"`
+	Ultracode bool    `json:"ultracode,omitempty"`
+	Since     Ms      `json:"since"`
+	Applying  bool    `json:"applying"`
+}
+
+// ModelSwitch is a change of model the runtime applied: From is nil when the conversation had no model on record.
+// Refused, when set, says the agent did not take the change To asked for (the record kept From): why, in the words of
+// a command's refusal — conflict (the agent kept its model), internal (it never confirmed), option-unknown (the model
+// does not take ultracode), agent-working (its screen was never at the prompt).
+type ModelSwitch struct {
+	At      Ms          `json:"at"`
+	From    *Model      `json:"from"`
+	To      Model       `json:"to"`
+	Refused *RefuseCode `json:"refused,omitempty"`
+}
+
 // Goal is the /goal of an agent's session: the condition it keeps working toward. Since is when the goal was set.
 type Goal struct {
 	Text   string     `json:"text"`
 	Status GoalStatus `json:"status"`
 	Since  Ms         `json:"since"`
+}
+
+// Recap is the summary Claude Code writes for the person who comes back after being away. At is when it was written.
+type Recap struct {
+	Text string `json:"text"`
+	At   Ms     `json:"at"`
 }
 
 // GoalStatus is where a goal is: active, paused (the agent stopped checking until the person writes), or met.
@@ -579,6 +625,8 @@ type ConvsSnapshot struct {
 	Conversations []Conversation `json:"conversations"`
 	Projects      []Project      `json:"projects"`
 	DefaultCwd    string         `json:"defaultCwd"`
+	Favorites     *Favorites     `json:"favorites,omitempty"` // absent while nothing is grouped or placed
+	Drafts        []Draft        `json:"drafts,omitempty"`    // the composers' drafts kept on the machine; absent while none
 }
 
 // ConvSnapshot is the data of a conv:<id> snapshot. Turns are the last turns, oldest first; Entries are the steps
@@ -815,6 +863,11 @@ type ProjectUpsertEv struct {
 	Project Project `json:"project"`
 }
 
+// FavoritesUpsertEv is the favorites' whole layout, after any change of it.
+type FavoritesUpsertEv struct {
+	Favorites Favorites `json:"favorites"`
+}
+
 // TurnStartedEv: a turn opened.
 type TurnStartedEv struct {
 	Turn Turn `json:"turn"`
@@ -913,6 +966,8 @@ func (ConversationStateEv) EventType() EventType   { return EvConversationState 
 func (ConversationSeenEv) EventType() EventType    { return EvConversationSeen }
 func (ConversationRemovedEv) EventType() EventType { return EvConversationRemoved }
 func (ProjectUpsertEv) EventType() EventType       { return EvProjectUpsert }
+func (FavoritesUpsertEv) EventType() EventType     { return EvFavoritesUpsert }
+func (DraftUpsertEv) EventType() EventType         { return EvDraftUpsert }
 func (TurnStartedEv) EventType() EventType         { return EvTurnStarted }
 func (StepEv) EventType() EventType                { return EvStep }
 func (EntryUpdateEv) EventType() EventType         { return EvEntryUpdate }
@@ -970,6 +1025,15 @@ type PromoteCmd struct {
 	ConversationID string    `json:"conversationId"`
 	ClientID       string    `json:"clientId"`
 	To             PromoteTo `json:"to"`
+}
+
+// QueueMoveCmd puts a queued message before another queued one of the same conversation (BeforeClientID null: at the
+// end of the line). Only a message that is queued moves; one being typed, taken or past that stays where it is.
+type QueueMoveCmd struct {
+	OpID           string  `json:"opId"`
+	ConversationID string  `json:"conversationId"`
+	ClientID       string  `json:"clientId"`
+	BeforeClientID *string `json:"beforeClientId"`
 }
 
 // AnswerCmd answers a question: Answers, one per item, or ChatAbout to talk it over in words.
@@ -1087,12 +1151,14 @@ type ConversationResumeCmd struct {
 	Cwd       string   `json:"cwd,omitempty"`
 }
 
-// ModelCmd switches a conversation's model: at once, or queued after the turn.
+// ModelCmd switches a conversation's model: at once, or queued after the turn. Ultracode turns the mode on or off
+// with it; absent keeps the mode the conversation runs.
 type ModelCmd struct {
-	OpID   string  `json:"opId"`
-	ID     string  `json:"id"`
-	Model  string  `json:"model"`
-	Effort *Effort `json:"effort"`
+	OpID      string  `json:"opId"`
+	ID        string  `json:"id"`
+	Model     string  `json:"model"`
+	Effort    *Effort `json:"effort"`
+	Ultracode *bool   `json:"ultracode,omitempty"`
 }
 
 // BgStopCmd stops a background task.
@@ -1102,6 +1168,17 @@ type BgStopCmd struct {
 	TaskID         string `json:"taskId"`
 }
 
+// GoalCmd sets the session's /goal (Claude only): «/goal text» is typed into the agent, and an empty text clears
+// it («/goal clear»). It queues as a command message; the goal on the record follows what the transcript says.
+type GoalCmd struct {
+	OpID string `json:"opId"`
+	ID   string `json:"id"`
+	Text string `json:"text"`
+}
+
+// GoalTextMax is the longest goal a page may set, in characters.
+const GoalTextMax = 2000
+
 // ProjectCreateCmd makes a folder of the machine a project. Name is what the person calls it, the folder's own name
 // when empty. Without a path the project is a named group of chats that start in the machine's default folder.
 type ProjectCreateCmd struct {
@@ -1110,10 +1187,47 @@ type ProjectCreateCmd struct {
 	Name string `json:"name,omitempty"`
 }
 
+// FavGroupCreateCmd makes an empty group in the favorites; the accepted result's ID is the new group's id.
+type FavGroupCreateCmd struct {
+	OpID string `json:"opId"`
+	Name string `json:"name"`
+}
+
+// FavGroupRenameCmd renames a group of the favorites.
+type FavGroupRenameCmd struct {
+	OpID string `json:"opId"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// FavGroupDeleteCmd removes a group; its chats stay in the favorites, ungrouped.
+type FavGroupDeleteCmd struct {
+	OpID string `json:"opId"`
+	ID   string `json:"id"`
+}
+
+// FavGroupMoveCmd puts a group before another one (BeforeID), or last when BeforeID is nil.
+type FavGroupMoveCmd struct {
+	OpID     string  `json:"opId"`
+	ID       string  `json:"id"`
+	BeforeID *string `json:"beforeId"`
+}
+
+// FavPlaceCmd puts a conversation into the favorites — pinning it when it is not — in a group (GroupID) or ungrouped
+// (nil), before another conversation of that place (BeforeID) or last when BeforeID is nil. A conversation already in
+// the favorites is moved.
+type FavPlaceCmd struct {
+	OpID     string  `json:"opId"`
+	ID       string  `json:"id"`
+	GroupID  *string `json:"groupId"`
+	BeforeID *string `json:"beforeId"`
+}
+
 func (SendCmd) Op() Op                { return OpSend }
 func (CancelCmd) Op() Op              { return OpCancel }
 func (RetryCmd) Op() Op               { return OpRetry }
 func (PromoteCmd) Op() Op             { return OpPromote }
+func (QueueMoveCmd) Op() Op           { return OpQueueMove }
 func (AnswerCmd) Op() Op              { return OpAnswer }
 func (DecideCmd) Op() Op              { return OpDecide }
 func (InterruptCmd) Op() Op           { return OpInterrupt }
@@ -1129,11 +1243,19 @@ func (ConversationResumeCmd) Op() Op  { return OpConversationResume }
 func (ModelCmd) Op() Op               { return OpModel }
 func (BgStopCmd) Op() Op              { return OpBgStop }
 func (ProjectCreateCmd) Op() Op       { return OpProjectCreate }
+func (FavGroupCreateCmd) Op() Op      { return OpFavGroupCreate }
+func (FavGroupRenameCmd) Op() Op      { return OpFavGroupRename }
+func (FavGroupDeleteCmd) Op() Op      { return OpFavGroupDelete }
+func (FavGroupMoveCmd) Op() Op        { return OpFavGroupMove }
+func (FavPlaceCmd) Op() Op            { return OpFavPlace }
+func (GoalCmd) Op() Op                { return OpGoal }
+func (DraftSetCmd) Op() Op            { return OpDraftSet }
 
 func (c SendCmd) OpKey() string                { return c.OpID }
 func (c CancelCmd) OpKey() string              { return c.OpID }
 func (c RetryCmd) OpKey() string               { return c.OpID }
 func (c PromoteCmd) OpKey() string             { return c.OpID }
+func (c QueueMoveCmd) OpKey() string           { return c.OpID }
 func (c AnswerCmd) OpKey() string              { return c.OpID }
 func (c DecideCmd) OpKey() string              { return c.OpID }
 func (c InterruptCmd) OpKey() string           { return c.OpID }
@@ -1149,6 +1271,13 @@ func (c ConversationResumeCmd) OpKey() string  { return c.OpID }
 func (c ModelCmd) OpKey() string               { return c.OpID }
 func (c BgStopCmd) OpKey() string              { return c.OpID }
 func (c ProjectCreateCmd) OpKey() string       { return c.OpID }
+func (c FavGroupCreateCmd) OpKey() string      { return c.OpID }
+func (c FavGroupRenameCmd) OpKey() string      { return c.OpID }
+func (c FavGroupDeleteCmd) OpKey() string      { return c.OpID }
+func (c FavGroupMoveCmd) OpKey() string        { return c.OpID }
+func (c FavPlaceCmd) OpKey() string            { return c.OpID }
+func (c GoalCmd) OpKey() string                { return c.OpID }
+func (c DraftSetCmd) OpKey() string            { return c.OpID }
 
 // CmdResult is the answer of a command. Accepted and queued carry the channel and seq from which the effect shows
 // on the socket — the page waits for that seq, not for a timer — and Rev or ID when the command made one;
@@ -1205,10 +1334,12 @@ const (
 	FeatureMachine     Feature = "machine"
 	FeatureApps        Feature = "apps"
 	FeatureSettings    Feature = "settings"
+	FeatureDrafts      Feature = "drafts"
+	FeatureQueueMove   Feature = "queue-move"
 )
 
 // Features is every Feature, in the schema's order.
-var Features = []Feature{FeatureQueue, FeatureSteer, FeatureQuestions, FeaturePermissions, FeatureBackground, FeatureModel, FeatureVoice, FeatureFiles, FeatureCheckpoints, FeatureDesignly, FeatureSearch, FeatureVault, FeaturePush, FeatureTerminal, FeatureMachine, FeatureApps, FeatureSettings}
+var Features = []Feature{FeatureQueue, FeatureSteer, FeatureQuestions, FeaturePermissions, FeatureBackground, FeatureModel, FeatureVoice, FeatureFiles, FeatureCheckpoints, FeatureDesignly, FeatureSearch, FeatureVault, FeaturePush, FeatureTerminal, FeatureMachine, FeatureApps, FeatureSettings, FeatureDrafts, FeatureQueueMove}
 
 // Reach is whether the cluster hears a machine; standalone it is always online.
 type Reach string
@@ -1243,12 +1374,13 @@ const (
 	EffortHigh   Effort = "high"
 	EffortXHigh  Effort = "xhigh"
 	EffortMax    Effort = "max"
-	// EffortUltracode is Claude Code's «ultracode»: xhigh with the Workflow tool on every task.
+	// EffortUltracode is no effort of the wire any more: records and asks from before ultracode became a mode of its
+	// own (Model.Ultracode) said it as one. They are read as xhigh with ultracode on: what `--effort ultracode` runs.
 	EffortUltracode Effort = "ultracode"
 )
 
 // Efforts is every Effort, in the schema's order.
-var Efforts = []Effort{EffortLow, EffortMedium, EffortHigh, EffortXHigh, EffortMax, EffortUltracode}
+var Efforts = []Effort{EffortLow, EffortMedium, EffortHigh, EffortXHigh, EffortMax}
 
 // TitleSource is who named a conversation.
 type TitleSource string
@@ -1653,10 +1785,12 @@ const (
 	EvConversationSeen    EventType = "conversation_seen"
 	EvConversationRemoved EventType = "conversation_removed"
 	EvProjectUpsert       EventType = "project_upsert"
+	EvFavoritesUpsert     EventType = "favorites_upsert"
+	EvDraftUpsert         EventType = "draft_upsert"
 )
 
 // ConvsEventTypes is every ConvsEventType, in the schema's order.
-var ConvsEventTypes = []EventType{EvConversationUpsert, EvConversationState, EvConversationSeen, EvConversationRemoved, EvProjectUpsert}
+var ConvsEventTypes = []EventType{EvConversationUpsert, EvConversationState, EvConversationSeen, EvConversationRemoved, EvProjectUpsert, EvFavoritesUpsert, EvDraftUpsert}
 
 const (
 	EvTurnStarted         EventType = "turn_started"
@@ -1715,10 +1849,18 @@ const (
 	OpModel               Op = "model"
 	OpBgStop              Op = "bg.stop"
 	OpProjectCreate       Op = "project.create"
+	OpFavGroupCreate      Op = "favorites.group.create"
+	OpFavGroupRename      Op = "favorites.group.rename"
+	OpFavGroupDelete      Op = "favorites.group.delete"
+	OpFavGroupMove        Op = "favorites.group.move"
+	OpFavPlace            Op = "favorites.place"
+	OpGoal                Op = "goal"
+	OpDraftSet            Op = "draft.set"
+	OpQueueMove           Op = "queue.move"
 )
 
 // Ops is every Op, in the schema's order.
-var Ops = []Op{OpSend, OpCancel, OpRetry, OpPromote, OpAnswer, OpDecide, OpInterrupt, OpQueueResume, OpSeen, OpConversationCreate, OpConversationRename, OpConversationPin, OpConversationMove, OpConversationDelete, OpConversationRestore, OpConversationResume, OpModel, OpBgStop, OpProjectCreate}
+var Ops = []Op{OpSend, OpCancel, OpRetry, OpPromote, OpAnswer, OpDecide, OpInterrupt, OpQueueResume, OpSeen, OpConversationCreate, OpConversationRename, OpConversationPin, OpConversationMove, OpConversationDelete, OpConversationRestore, OpConversationResume, OpModel, OpBgStop, OpProjectCreate, OpFavGroupCreate, OpFavGroupRename, OpFavGroupDelete, OpFavGroupMove, OpFavPlace, OpGoal, OpDraftSet, OpQueueMove}
 
 // PromoteTo is where promote moves a queued message.
 type PromoteTo string

@@ -36,6 +36,15 @@ type Runtime struct {
 	// projects are the machine's folders made projects.
 	projects []wire.Project
 
+	// favMu keeps the favorites' layout and its event in one order; favs is the layout as last saved.
+	favMu sync.Mutex
+	favs  wire.Favorites
+
+	// draftMu keeps the composers' drafts and their events in one order; draftsDirty: drafts.json is behind.
+	draftMu     sync.Mutex
+	drafts      draftBook
+	draftsDirty bool
+
 	opsMu    sync.Mutex
 	ops      map[string]opRecord
 	inflight map[string]chan struct{}
@@ -89,7 +98,7 @@ func New(d Deps) *Runtime {
 	if d.Log == nil {
 		d.Log = nopLog{}
 	}
-	return &Runtime{d: d, epoch: newID(), actors: map[string]*actor{}, bySession: map[string]string{}, ops: map[string]opRecord{},
+	return &Runtime{d: d, epoch: newID(), actors: map[string]*actor{}, bySession: map[string]string{}, ops: map[string]opRecord{}, drafts: draftBook{},
 		inflight: map[string]chan struct{}{}, stop: make(chan struct{})}
 }
 
@@ -142,6 +151,12 @@ func (r *Runtime) Start(ctx context.Context) error {
 		ps, err := s.loadProjects()
 		errs = append(errs, err)
 		r.projects = ps
+		fs, err := s.loadFavorites()
+		errs = append(errs, err)
+		r.favs = fs
+		ds, err := s.loadDrafts()
+		errs = append(errs, err)
+		r.drafts = ds
 	}
 	if !r.inline {
 		if s := r.d.Store; s != nil {
@@ -166,6 +181,7 @@ func (r *Runtime) Stop() {
 			a.c.save(r.d.Clock.Now(), true)
 		}
 		r.saveOps()
+		r.saveDrafts()
 		return
 	}
 	select {
@@ -178,6 +194,7 @@ func (r *Runtime) Stop() {
 	}
 	r.wg.Wait()
 	r.saveOps()
+	r.saveDrafts()
 	if r.d.Store != nil {
 		r.d.Store.Close()
 	}
@@ -186,6 +203,11 @@ func (r *Runtime) Stop() {
 func (r *Runtime) restore(f convFile) {
 	rec := f.Conv
 	rec.Session, rec.TranscriptPath, rec.AgentSessionID = f.Session, f.TranscriptPath, f.AgentSessionID
+	rec.BgAgents = 0 // the agent's tasks are read again after a start
+	if rec.SeenAt == 0 {
+		// A record from before seenAt was kept: what it had finished then was read, or every old chat would be unread.
+		rec.SeenAt = rec.LastActivityAt
+	}
 	c := newConv(&r.d, rec)
 	c.deletedAt = f.DeletedAt
 	c.box.Restore(f.Outbox)
@@ -203,6 +225,12 @@ func (r *Runtime) restore(f convFile) {
 
 // restarted: the actor's first turn after a start.
 func (c *conv) restarted(now time.Time) {
+	if p := c.rec.PendingModel; p != nil && p.Applying {
+		// What was being typed when the runtime went down was not seen taken: it is asked of the agent again.
+		again := *p
+		again.Applying = false
+		c.rec.PendingModel = &again
+	}
 	c.input(agentstate.Input{K: agentstate.Restart}, now)
 	c.feedUpdate(c.fd.Load(), false, now)
 	for _, m := range c.box.Messages(now) {
@@ -544,6 +572,7 @@ func (r *Runtime) opsSaver() {
 			return
 		case <-r.d.Clock.After(time.Second):
 			r.saveOps()
+			r.saveDrafts()
 		}
 	}
 }
@@ -596,7 +625,15 @@ func (r *Runtime) Conversations(ctx context.Context) (wire.ConvsSnapshot, error)
 	r.mu.Lock()
 	projects := append([]wire.Project{}, r.projects...)
 	r.mu.Unlock()
-	return wire.ConvsSnapshot{Conversations: out, Projects: projects, DefaultCwd: r.d.DefaultCwd}, nil
+	snap := wire.ConvsSnapshot{Conversations: out, Projects: projects, DefaultCwd: r.d.DefaultCwd}
+	r.favMu.Lock()
+	if len(r.favs.Groups) > 0 || len(r.favs.Loose) > 0 {
+		favs := r.favs.Clone()
+		snap.Favorites = &favs
+	}
+	r.favMu.Unlock()
+	snap.Drafts = r.draftList()
+	return snap, nil
 }
 
 // result is what an actor answers a read with, handed over a channel: a read that gave up on a busy actor must not
@@ -698,6 +735,9 @@ func (r *Runtime) Tasks(ctx context.Context, id string) ([]wire.Task, error) {
 func (r *Runtime) Do(ctx context.Context, device string, cmd wire.Command) wire.CmdResult {
 	if cmd == nil || cmd.Validate() != nil {
 		return wire.Refused(wire.RefuseBadRequest)
+	}
+	if m, ok := cmd.(wire.DraftSetCmd); ok {
+		return r.draftSet(device, m)
 	}
 	budget := time.Duration(r.d.Limits.CmdBudgetMs) * time.Millisecond
 	ctx, cancel := context.WithTimeout(ctx, budget)
@@ -801,6 +841,12 @@ func (r *Runtime) route(device string, cmd wire.Command, finish func(wire.CmdRes
 	case wire.ProjectCreateCmd:
 		finish(r.createProject(m))
 		return nil
+	case wire.FavGroupCreateCmd, wire.FavGroupRenameCmd, wire.FavGroupDeleteCmd, wire.FavGroupMoveCmd:
+		finish(r.favGroup(cmd))
+		return nil
+	case wire.FavPlaceCmd:
+		finish(r.favPlace(m))
+		return nil
 	case wire.ConversationResumeCmd:
 		if m.ID == "" {
 			finish(r.resumeSession(m))
@@ -845,6 +891,8 @@ func convOf(cmd wire.Command) string {
 		return m.ConversationID
 	case wire.PromoteCmd:
 		return m.ConversationID
+	case wire.QueueMoveCmd:
+		return m.ConversationID
 	case wire.AnswerCmd:
 		return m.ConversationID
 	case wire.DecideCmd:
@@ -871,6 +919,8 @@ func convOf(cmd wire.Command) string {
 		return m.ID
 	case wire.BgStopCmd:
 		return m.ConversationID
+	case wire.GoalCmd:
+		return m.ID
 	}
 	return ""
 }
@@ -998,7 +1048,7 @@ func (r *Runtime) create(m wire.ConversationCreateCmd) wire.CmdResult {
 	now := r.d.Clock.Now()
 	rec := wire.Conversation{ID: "tab-" + newID(), MachineID: r.d.MachineID, ProjectID: projectID, Cwd: cwd,
 		Provider: m.Provider, Model: m.Model, TitleSource: wire.TitleFromFirstMessage, CreatedAt: ms(now),
-		LastActivityAt: ms(now), State: wire.AgentState{K: wire.StateUnknown, Since: ms(now)}, Rev: 1}
+		LastActivityAt: ms(now), SeenAt: ms(now), State: wire.AgentState{K: wire.StateUnknown, Since: ms(now)}, Rev: 1}
 	if m.First != nil {
 		rec.Title = titleOf(m.First.Text)
 	}
@@ -1081,7 +1131,7 @@ func (r *Runtime) resumeSession(m wire.ConversationResumeCmd) wire.CmdResult {
 	}
 	now := r.d.Clock.Now()
 	rec := wire.Conversation{ID: "tab-" + newID(), MachineID: r.d.MachineID, Cwd: cwd, Provider: m.Provider,
-		Title: titleOf(s.Title), TitleSource: wire.TitleFromFirstMessage, CreatedAt: ms(now), LastActivityAt: ms(now),
+		Title: titleOf(s.Title), TitleSource: wire.TitleFromFirstMessage, CreatedAt: ms(now), LastActivityAt: ms(now), SeenAt: ms(now),
 		State: wire.AgentState{K: wire.StateUnknown, Since: ms(now)}, Rev: 1,
 		TranscriptPath: s.TranscriptPath, AgentSessionID: m.SessionID}
 	r.mu.Lock()

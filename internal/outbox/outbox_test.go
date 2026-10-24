@@ -805,3 +805,100 @@ func TestAFreeAgentWithABusyScreenIsLookedAtQuicklyOnlyForAWhile(t *testing.T) {
 		t.Fatalf("%d looks in 20 s", looks)
 	}
 }
+
+// A queued message is put before another one or at the end; what is not in the line, or would cross a message of
+// another urgency, stays where it is and is refused with its reason.
+func TestMoveReordersTheLine(t *testing.T) {
+	r := newRig(t, tui(t, "claude-busy-spinner.ansi.txt"), wire.StateWorking)
+	for _, id := range []string{"m1", "m2", "m3", "m4"} {
+		r.send(id, "text "+id, wire.ModeQueue)
+	}
+	r.pump()
+	move := func(id, before string) wire.RefuseCode {
+		t.Helper()
+		ch, code := r.box.Move(id, before, r.clock.Now())
+		r.record(ch)
+		r.pump()
+		return code
+	}
+	items := func() []string { return r.box.Queue().Items }
+	rev := r.box.Queue().Rev
+
+	if code := move("m3", "m1"); code != "" || !reflect.DeepEqual(items(), []string{"m3", "m1", "m2", "m4"}) {
+		t.Fatalf("%q %v", code, items())
+	}
+	if r.box.Queue().Rev <= rev {
+		t.Fatalf("the order changed and rev did not: %d", r.box.Queue().Rev)
+	}
+	if st := r.state("m3"); st.Position != 1 {
+		t.Fatalf("m3 is at the head: %+v", st)
+	}
+	if st := r.state("m1"); st.Position != 2 {
+		t.Fatalf("m1 is behind: %+v", st)
+	}
+	if code := move("m3", ""); code != "" || !reflect.DeepEqual(items(), []string{"m1", "m2", "m4", "m3"}) {
+		t.Fatalf("%q %v", code, items())
+	}
+	// Nothing changes: no event, no new rev.
+	rev, events := r.box.Queue().Rev, len(r.events)
+	if code := move("m3", ""); code != "" || r.box.Queue().Rev != rev || len(r.events) != events {
+		t.Fatalf("a move that changes nothing did something: %q rev %d, %d events", code, r.box.Queue().Rev, len(r.events)-events)
+	}
+	if code := move("m2", "m4"); code != "" || !reflect.DeepEqual(items(), []string{"m1", "m2", "m4", "m3"}) {
+		t.Fatalf("already before m4: %q %v", code, items())
+	}
+	if code := move("nope", "m1"); code != wire.RefuseNotFound {
+		t.Fatal(code)
+	}
+	if code := move("m1", "nope"); code != wire.RefuseNotFound {
+		t.Fatal(code)
+	}
+}
+
+func TestMoveKeepsTheOrderOfUrgency(t *testing.T) {
+	r := newRig(t, tui(t, "claude-busy-spinner.ansi.txt"), wire.StateWorking)
+	r.send("m1", "one", wire.ModeQueue)
+	r.send("m2", "two", wire.ModeQueue)
+	r.send("n1", "now", wire.ModeNow)
+	if q := r.box.Queue().Items; !reflect.DeepEqual(q, []string{"n1", "m1", "m2"}) {
+		t.Fatalf("%v", q)
+	}
+	// A plain message does not pass the «now» one, and the «now» one does not sink below the plain ones.
+	if _, code := r.box.Move("m2", "n1", r.clock.Now()); code != wire.RefuseConflict {
+		t.Fatal(code)
+	}
+	if _, code := r.box.Move("n1", "", r.clock.Now()); code != wire.RefuseConflict {
+		t.Fatal(code)
+	}
+	if _, code := r.box.Move("m2", "m1", r.clock.Now()); code != "" {
+		t.Fatal(code)
+	}
+	if q := r.box.Queue().Items; !reflect.DeepEqual(q, []string{"n1", "m2", "m1"}) {
+		t.Fatalf("%v", q)
+	}
+}
+
+// What is being typed or waits in the agent's input is not in the line any more: it is too late to move it, and a
+// place before it is a place that is gone.
+func TestMoveRefusesWhatLeftTheLine(t *testing.T) {
+	r := newRig(t, tui(t, "claude-idle-placeholder.ansi.txt"), wire.StateIdle)
+	r.send("m1", "goes first", wire.ModeQueue)
+	r.send("m2", "second", wire.ModeQueue)
+	r.send("m3", "third", wire.ModeQueue)
+	r.pump()
+	if st := r.state("m1"); st.K != wire.MsgInInput {
+		t.Fatalf("%+v", st)
+	}
+	if _, code := r.box.Move("m1", "m3", r.clock.Now()); code != wire.RefuseTooLate {
+		t.Fatalf("%q", code)
+	}
+	if _, code := r.box.Move("m3", "m1", r.clock.Now()); code != wire.RefuseConflict {
+		t.Fatalf("%q", code)
+	}
+	if _, code := r.box.Move("m3", "m2", r.clock.Now()); code != "" {
+		t.Fatalf("%q", code)
+	}
+	if q := r.box.Queue().Items; !reflect.DeepEqual(q, []string{"m3", "m2"}) {
+		t.Fatalf("%v", q)
+	}
+}

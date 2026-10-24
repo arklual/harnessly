@@ -2,8 +2,10 @@ import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { PHONE_QUERY } from '@/next/features/shell/gestures';
 
 /** The design's 460ms and its curve (`--hx-side-dur`, `--hx-side-ease` in styles/shell.css). */
-const DURATION_MS = 460;
-const EASING = 'cubic-bezier(0.45, 0, 0.2, 1)';
+export const SIDE_MOTION_MS = 460;
+export const SIDE_MOTION_EASING = 'cubic-bezier(0.45, 0, 0.2, 1)';
+const DURATION_MS = SIDE_MOTION_MS;
+const EASING = SIDE_MOTION_EASING;
 /** The window's corner (`.hx-main`). */
 const RADIUS_PX = 22;
 
@@ -13,6 +15,8 @@ export interface ISideMotionRefs {
   main: RefObject<HTMLElement | null>;
   /** What is inside the window: it slides with the window's edge. */
   body: RefObject<HTMLElement | null>;
+  /** The strip of tabs over the window: it slides with the window's edge. */
+  strip?: RefObject<HTMLElement | null>;
 }
 
 /** What hangs on the window's right edge stays where the layout put it: the header's buttons and the right pane. */
@@ -40,7 +44,7 @@ const currentShift = (body: HTMLElement): number => {
  * A toggle in the middle of a slide starts from where the edge is now. Reduced motion and the phone's drawer (own
  * motion) skip it.
  */
-const useSideMotion = ({ app, main, body }: ISideMotionRefs, rail: boolean): void => {
+const useSideMotion = ({ app, main, body, strip }: ISideMotionRefs, rail: boolean): void => {
   const previous = useRef(rail);
   const running = useRef<Animation[]>([]);
 
@@ -66,7 +70,16 @@ const useSideMotion = ({ app, main, body }: ISideMotionRefs, rail: boolean): voi
       Array.from(bodyEl.querySelectorAll<HTMLElement>(selector), (el) =>
         el.animate([{ translate: `${-from * share}px 0` }, { translate: '0px 0' }], timing),
       );
+    const stripEl = strip?.current;
     const slides = [
+      ...(stripEl
+        ? [
+            stripEl.animate(
+              [{ transform: `translateX(${from}px)` }, { transform: 'translateX(0px)' }],
+              timing,
+            ),
+          ]
+        : []),
       ...glue(GLUE_END, 1),
       ...glue(GLUE_MID, 0.5),
       bodyEl.animate([{ transform: `translateX(${from}px)` }, { transform: 'translateX(0px)' }], timing),
@@ -85,7 +98,7 @@ const useSideMotion = ({ app, main, body }: ISideMotionRefs, rail: boolean): voi
       running.current = [];
       appEl.removeAttribute('data-move');
     });
-  }, [rail, app, main, body]);
+  }, [rail, app, main, body, strip]);
 
   useLayoutEffect(
     () => () => {

@@ -18,6 +18,11 @@ const useTick = (on: boolean): Ms => {
   return now;
 };
 
+/** The live lines on screen and when one last left: the line under the feed and the turn's own are one line to the eye. */
+let linesShown = 0;
+let lineGoneAt = 0;
+const SAME_LINE_MS = 900;
+
 interface INowBlockProps {
   now: Now | null;
   startedAt: Ms;
@@ -27,6 +32,15 @@ interface INowBlockProps {
 
 const NowBlock = ({ now, startedAt, wait, machineName }: INowBlockProps) => {
   const clockNow = useTick(wait === null);
+  // It comes in softly; but when it only changes owner (the line under the feed becomes the turn's) it is already there.
+  const [continued] = useState(() => linesShown > 0 || Date.now() - lineGoneAt < SAME_LINE_MS);
+  useEffect(() => {
+    linesShown += 1;
+    return () => {
+      linesShown -= 1;
+      lineGoneAt = Date.now();
+    };
+  }, []);
   const machineWait = wait === 'machine';
   let label = now?.action?.summary ?? t('next.now.starting');
   if (machineWait) label = t('next.now.waitMachineLabel');
@@ -34,7 +48,12 @@ const NowBlock = ({ now, startedAt, wait, machineName }: INowBlockProps) => {
   if (machineWait) word = t('next.now.waitMachine');
   const command = machineWait ? null : (now?.action?.command ?? null);
   return (
-    <div className="hx-now" data-wait={machineWait ? 'machine' : undefined} role="status">
+    <div
+      className="hx-now"
+      data-wait={machineWait ? 'machine' : undefined}
+      data-continued={continued || undefined}
+      role="status"
+    >
       <div className="hx-now__rail">
         {now?.thought && (
           <div className="hx-now__think">

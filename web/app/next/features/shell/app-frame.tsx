@@ -2,6 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { PortalContext } from '@/next/ui/portal';
 import useDrawerSwipe from '@/next/features/shell/use-drawer-swipe';
 import useSideMotion from '@/next/features/shell/use-side-motion';
+import useRailPeek from '@/next/features/shell/use-rail-peek';
+import { PRESENCE } from '@/next/ui/presence';
+import { useCssTips } from '@/next/ui/css-tips';
 
 export interface IAppFrameProps {
   /** The desktop sidebar is folded to its rail. */
@@ -10,6 +13,8 @@ export interface IAppFrameProps {
   drawerOpen: boolean;
   onDrawerChange: (open: boolean) => void;
   sidebar: ReactNode;
+  /** The strip of tabs over the window (null: none, the window takes the whole height). */
+  tabs?: ReactNode;
   /** The main window: header, stage, pane. */
   children: ReactNode;
   /** Layers over everything: dialogs, the search, toasts. */
@@ -32,6 +37,7 @@ const AppFrame = ({
   drawerOpen,
   onDrawerChange,
   sidebar,
+  tabs = null,
   children,
   overlays,
   textSize = 'm',
@@ -41,8 +47,15 @@ const AppFrame = ({
   const portalRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
   useDrawerSwipe({ app: appRef, scrim: scrimRef }, drawerOpen, onDrawerChange);
-  useSideMotion({ app: appRef, main: mainRef, body: bodyRef }, rail);
+  useSideMotion({ app: appRef, main: mainRef, body: bodyRef, strip: stripRef }, rail);
+  // The folded sidebar opens over the window under a resting pointer: it is drawn open (data-side) while the grid
+  // keeps the rail's column (data-peek); folding back, it is the rail again, narrowing over the window.
+  const peek = useRailPeek(appRef, rail);
+  // The CSS hints of the whole interface: one delay, no wait along a row, never over their control.
+  useCssTips(appRef);
+  const side = rail && peek !== PRESENCE.open ? 'closed' : 'open';
   // The entrance plays once the first frame is painted: sidebar from the left, the window, then the cascade inside.
   // Once it has played, what mounts later (another chat, a new row) has its own motion and does not replay it.
   const [play, setPlay] = useState<TPlay>(PLAY.wait);
@@ -68,13 +81,20 @@ const AppFrame = ({
         ref={appRef}
         className="hx-root hx-app"
         data-drawer={drawerOpen ? 'open' : 'closed'}
-        data-side={rail ? 'closed' : 'open'}
+        data-side={side}
+        data-peek={peek ?? undefined}
+        data-tabs={tabs ? 'on' : undefined}
         data-text={textSize}
         data-play={play}
         data-hidden={hidden || undefined}
       >
         <div ref={scrimRef} className="hx-scrim" aria-hidden="true" onClick={() => onDrawerChange(false)} />
         {sidebar}
+        {tabs && (
+          <div ref={stripRef} className="hx-app__tabs">
+            {tabs}
+          </div>
+        )}
         <main
           ref={mainRef}
           className="hx-main hx-enter"

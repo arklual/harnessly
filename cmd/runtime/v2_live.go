@@ -75,6 +75,10 @@ func newV2Live(d deps, c *core) *v2Live {
 	features = append(features, wire.FeatureApps)
 	// The Settings screen reads the agent CLIs' files of this machine, which are there to read or to make.
 	features = append(features, wire.FeatureSettings)
+	// The composers' drafts are kept here for every device of the person (draft.set, drafts.json).
+	features = append(features, wire.FeatureDrafts)
+	// The queue's messages can be put in another order (queue.move).
+	features = append(features, wire.FeatureQueueMove)
 	// Dictation is announced when this machine is set up for it at start: ffmpeg and the recognition service's socket.
 	var dictation *voice.Server
 	if dv := newVoice(); dv.Available() {
@@ -87,7 +91,8 @@ func newV2Live(d deps, c *core) *v2Live {
 	v.starter = &v2Launcher{v: v}
 	uploads := &wire.Uploads{Dir: filepath.Join(d.DataDir, "v2", "uploads"), Limits: wire.DefaultLimits}
 	ses := newV2Sessions(d.Home, func() map[string]string { return v.rt.AttachedSessions() })
-	v.rt = convo.New(convo.Deps{AgentSession: ses.Find, MachineID: v2Machine, Publisher: v.hub, Machine: v.tm, Launcher: v.starter,
+	publisher := autoOpenPublisher{hub: v.hub, watch: v.newPaneWatcher()}
+	v.rt = convo.New(convo.Deps{AgentSession: ses.Find, MachineID: v2Machine, Publisher: publisher, Machine: v.tm, Launcher: v.starter,
 		Uploads: v2Uploads{uploads}, Store: convo.NewStore(filepath.Join(d.DataDir, "v2")), Log: v2Log{}, Limits: wire.DefaultLimits, Models: v.machine.modelsOf, Background: v2Background{reader: c.bg}, Meta: &sessionmeta.Reader{}, Closer: v2Closer{v}, DefaultCwd: d.WorkspaceRoot})
 	v.srv = v2Server(d, v.hub, v.rt, v.machine, features, false)
 	v.srv.Uploads = uploads
@@ -151,6 +156,8 @@ func (c *core) v2Models(p wire.Provider) []wire.AgentModel {
 				am.Efforts = append(am.Efforts, we)
 			}
 		}
+		// Claude's catalog lists ultracode among the levels --effort takes; on the wire it is a mode of its own.
+		am.Ultracode = p == wire.ProviderClaude && slices.Contains(m.Efforts, string(wire.EffortUltracode))
 		if def := v2DefaultEffort(p, m, opts); def != nil && slices.Contains(am.Efforts, *def) {
 			am.DefaultEffort = def
 		}
@@ -452,6 +459,9 @@ func (l *v2Launcher) Launch(req convo.LaunchRequest) error {
 		var msg string
 		if chosen, msg = c.agents.ValidateLaunch(string(req.Provider), req.Model.ID, effort); msg != "" {
 			return errors.New(msg)
+		}
+		if chosen != nil && req.Model.Ultracode && req.Provider == wire.ProviderClaude {
+			chosen.Ultracode = true
 		}
 	}
 	var files []string

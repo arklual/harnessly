@@ -227,3 +227,71 @@ func TestProjectPathsKeepsTheProjectsCalledSo(t *testing.T) {
 		}
 	}
 }
+
+func TestArtifactTitleIsReadFromTheHeadOnly(t *testing.T) {
+	var sent atomic.Int64
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write([]byte("<html><head><title>План выката</title><meta name=\"description\" content=\"Что едет\"></head><body>"))
+		chunk := make([]byte, 64<<10)
+		for i := 0; i < 128; i++ { // 8 MB of body behind the head
+			n, err := w.Write(chunk)
+			sent.Add(int64(n))
+			if err != nil {
+				return
+			}
+		}
+	}))
+	defer srv.Close()
+	s := New(Config{Transport: tlsTo(srv)})
+	meta, err := s.fetchArtifact(context.Background(), "https://docs.example.com/a/plan")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opt(meta, "title") != "План выката" || opt(meta, "description") != "Что едет" {
+		t.Fatalf("meta = %v", meta)
+	}
+	if sent.Load() >= 8<<20 {
+		t.Fatalf("the whole page went through (%d bytes): only its head was needed", sent.Load())
+	}
+}
+
+// An answer past its five minutes is given at once and read again behind: a panel reopened later does not wait.
+func TestLinkMetaOldAnswerIsGivenAtOnceAndRefreshed(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := hits.Add(1)
+		w.Header().Set("Content-Type", "text/html")
+		if n > 1 {
+			time.Sleep(300 * time.Millisecond)
+		}
+		_, _ = w.Write([]byte("<head><title>Версия " + string(rune('0'+n)) + "</title></head>"))
+	}))
+	defer srv.Close()
+	s := New(Config{Transport: tlsTo(srv)})
+	target := &linkTarget{kind: "artifact", url: "https://docs.example.com/a/plan"}
+	if got := opt(s.linkMeta(context.Background(), target), "title"); got != "Версия 1" {
+		t.Fatalf("first = %v", got)
+	}
+	s.meta.mu.Lock()
+	for k, e := range s.meta.entries {
+		e.at = e.at.Add(-metaFresh - time.Minute)
+		s.meta.entries[k] = e
+	}
+	s.meta.mu.Unlock()
+	began := time.Now()
+	if got := opt(s.linkMeta(context.Background(), target), "title"); got != "Версия 1" {
+		t.Fatalf("old = %v", got)
+	}
+	if took := time.Since(began); took > 150*time.Millisecond {
+		t.Fatalf("the old answer waited for the read: %s", took)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if opt(s.linkMeta(context.Background(), target), "title") == "Версия 2" {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatal("the link was not read again behind the old answer")
+}

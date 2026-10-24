@@ -14,6 +14,7 @@ import {
   type ConvSnapshot,
   type Conversation,
   type ConvsSnapshot,
+  type Draft,
   type EntryId,
   type Event,
   type Machine,
@@ -132,6 +133,8 @@ export class FakeRuntime {
   latencyMs = 0;
   /** Ring size: events older than this many are gone, a resume then needs a snapshot. */
   ringSize = 2000;
+  /** The drafts the convs snapshot carries (a runtime with `drafts`). */
+  drafts: Draft[] = [];
   private nextConv = 1;
 
   constructor(o: FakeRuntimeOptions = {}) {
@@ -215,7 +218,12 @@ export class FakeRuntime {
         ch: 'convs',
         seq: ring.seq,
         mode: 'replace',
-        data: { conversations: this.conversations, projects: [], defaultCwd: '/home/fake' },
+        data: {
+          conversations: this.conversations,
+          projects: [],
+          defaultCwd: '/home/fake',
+          ...(this.drafts.length > 0 ? { drafts: this.drafts } : {}),
+        },
       });
       return;
     }
@@ -284,6 +292,9 @@ export class FakeRuntime {
       data.permissions = data.permissions.map((p) => (p.id === e.id ? { ...p, state: e.state } : p));
     }
     if (e.type === 'question_asked') data.questions = [...data.questions, e.question];
+    if (e.type === 'background_upsert')
+      data.background = [...data.background.filter((t) => t.id !== e.task.id), e.task];
+    if (e.type === 'background_removed') data.background = data.background.filter((t) => t.id !== e.id);
   }
 
   /** Every socket stops hearing the runtime (no close). */

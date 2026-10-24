@@ -28,12 +28,21 @@ export const patchAgentSettings = (
     SETTINGS_TIMEOUT_MS,
   );
 
-/** What the page needs of a command of the catalog to list it as a skill. */
+/** What the pages need of a command of the catalog: to list it as a skill, and to offer it in the field's palette. */
 export interface ICatalogItem {
   name: string;
+  /** What starts it in the field: «/», or «$» for a skill of Codex. */
+  trigger: string;
+  aliases: string[];
   description: string;
+  argumentHint: string | null;
+  /** quick, builtin, project, user, skill, plugin. */
   source: string;
   sourceLabel: string;
+  /** How the CLI runs it: send (typed as a message), model, effort, restart, menu, confirm, terminal, blocked… */
+  execution: string;
+  /** May be the first message of a new chat. */
+  welcome: boolean;
   hidden: boolean;
 }
 
@@ -49,17 +58,28 @@ const readCatalog = (doc: unknown): ICatalogItem[] => {
     const item = raw as Record<string, unknown>;
     return {
       name: text(item.name, 'name'),
+      trigger: typeof item.trigger === 'string' ? item.trigger : '/',
+      aliases: Array.isArray(item.aliases)
+        ? item.aliases.filter((a): a is string => typeof a === 'string')
+        : [],
       description: text(item.description, 'description'),
+      argumentHint: typeof item.argumentHint === 'string' ? item.argumentHint : null,
       source: text(item.source, 'source'),
       sourceLabel: text(item.sourceLabel, 'sourceLabel'),
+      execution: typeof item.execution === 'string' ? item.execution : 'send',
+      welcome: item.welcome === true,
       hidden: item.hidden === true,
     };
   });
 };
 
-export const loadCatalog = (machine: MachineId, provider: Provider) =>
+/** The commands of the agent for a folder (the project's own ones are found from it); without one, the machine's. */
+export const loadCatalog = (machine: MachineId, provider: Provider, cwd: string | null = null) =>
   getPage(
-    runtimePath(platformPath(`/commands?provider=${provider}`), machine),
+    runtimePath(
+      platformPath(`/commands?provider=${provider}${cwd ? `&cwd=${encodeURIComponent(cwd)}` : ''}`),
+      machine,
+    ),
     readCatalog,
     CATALOG_TIMEOUT_MS,
   );

@@ -18,6 +18,7 @@ import { limitsOf } from '@/next/stores/machines';
 import { conversationsStore } from '@/next/stores/conversations';
 import {
   HOLDS,
+  isPassingRefusal,
   isRetryableRefusal,
   messagesStore,
   moveLocally,
@@ -188,6 +189,27 @@ export function retryMessage(clientId: ClientId): OpHandle | null {
   }
   if (m.state.k !== 'failed' || !m.conversationId) return null;
   return runCommand(m.machineId, 'retry', { conversationId: m.conversationId, clientId });
+}
+
+/**
+ * Отправить ещё раз: a refusal whose cause may have passed (the agent was gone, the machine away) is answered again
+ * with the same words and attachments as a new message with a new clientId; the refused one goes. A refusal on the
+ * merits would get the same no, so it is not sent again. Returns the new clientId, or null when nothing was sent.
+ */
+export function resendRefused(clientId: ClientId): ClientId | null {
+  const m = messagesStore.get(clientId);
+  if (!m || !m.conversationId || m.rev !== 0 || m.state.k !== 'failed' || !isPassingRefusal(m.refused))
+    return null;
+  const next = sendMessage(m.machineId, {
+    conversationId: m.conversationId,
+    text: m.text,
+    attachments: m.attachments,
+    mode: m.mode,
+    kind: m.kind,
+  });
+  forgetResend(clientId);
+  moveLocally(clientId, () => ({ state: { k: 'cancelled', by: 'user' }, wait: null, issue: null }));
+  return next;
 }
 
 /** Отменить. A message the runtime refused is only the page's; one it may have is cancelled there. */

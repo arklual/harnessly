@@ -40,6 +40,8 @@ export interface ITurnHandlers {
   onRetryTurn: (turnId: string) => Promise<unknown>;
   onRetryMessage: (clientId: string) => Promise<unknown>;
   onDeleteMessage: (clientId: string) => Promise<unknown>;
+  /** A refused message sent again, as a new one; the refused one goes. */
+  onResendMessage?: (clientId: string) => Promise<unknown>;
   renderGate?: (permissionId: string) => ReactNode;
 }
 
@@ -239,6 +241,7 @@ const TurnView = ({ item, open, machineName, handlers }: ITurnViewProps) => {
               steered
               offline={false}
               onRetry={handlers.onRetryMessage}
+              onResend={handlers.onResendMessage}
               onDelete={handlers.onDeleteMessage}
             />
           ))}

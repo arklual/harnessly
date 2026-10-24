@@ -1,7 +1,8 @@
 // What is left of the agent's subscription, by the model pill (no design for it: built from the design's pieces): a
-// chip with the five-hour and the weekly window, «5ч 94% · нед 81%», and on a tap a card with both windows, their
+// chip with the five-hour and the weekly window, «5ч 94% · нед 81%», and on hover (a tap on touch) a card with both windows, their
 // resets and the machine's forecast (the design's .hx-gauge of the Economics tool). Only what the machine reports is
-// drawn; an agent that reports nothing gets a chip with a dash and says so in the card.
+// drawn; an agent that reports nothing gets a chip with a dash and says so in the card. The card stays while the
+// pointer travels to it (ui/use-hover-intent.ts) and a click pins it.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
 import {
@@ -22,6 +23,7 @@ import {
 import { t } from '@/next/i18n';
 import Icon from '@/next/ui/icon';
 import { usePresentFlag } from '@/next/ui/presence';
+import { useFitInViewport, useHoverIntent } from '@/next/ui/use-hover-intent';
 import '@/next/styles/limits.css';
 
 const EXIT_MS = 220;
@@ -99,26 +101,11 @@ export interface ILimitsChipProps {
 }
 
 const LimitsChip = ({ view }: ILimitsChipProps) => {
-  const [open, setOpen] = useState(false);
+  const { open, pinned, setTrigger, setFloating, getFloating, triggerProps, floatingProps } =
+    useHoverIntent();
   const { mounted, state } = usePresentFlag(open, EXIT_MS);
-  const anchorRef = useRef<HTMLDivElement>(null);
   const now = useNow();
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (event: PointerEvent) => {
-      if (!anchorRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
-    };
-    window.addEventListener('pointerdown', onDown);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('pointerdown', onDown);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
+  useFitInViewport(getFloating, mounted);
 
   const provider = t(`next.agent.${view.provider}`);
   const limits = view.state === 'ready' ? view.limits : null;
@@ -148,16 +135,17 @@ const LimitsChip = ({ view }: ILimitsChipProps) => {
     .join(' · ');
 
   return (
-    <div className="hx-lim" ref={anchorRef}>
+    <div className="hx-lim">
       <button
+        ref={setTrigger}
         type="button"
-        className="hx-lim__chip hx-tipped"
+        className="hx-lim__chip"
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label={t('next.limits.aria', { provider, summary })}
-        onClick={() => setOpen((value) => !value)}
+        data-pinned={pinned || undefined}
+        {...triggerProps}
       >
-        {!open && <span className="hx-tip">{t('next.limits.title', { provider })}</span>}
         <Icon name="gauge" size="sm" />
         {windows.map((w, i) => (
           <span
@@ -174,10 +162,12 @@ const LimitsChip = ({ view }: ILimitsChipProps) => {
       </button>
       {mounted && (
         <div
-          className="hx-lim__pop"
+          ref={setFloating}
+          className="hx-lim__pop hx-hover-fit"
           data-state={state}
           role="dialog"
           aria-label={t('next.limits.title', { provider })}
+          {...floatingProps}
         >
           <div className="hx-lim__title">{t('next.limits.title', { provider })}</div>
           {windows.map((w) => (

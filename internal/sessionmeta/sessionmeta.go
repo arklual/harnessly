@@ -1,6 +1,6 @@
 // Package sessionmeta reads what a Claude Code transcript says about the session itself, beside its messages: the
-// reasoning effort it really runs on, and the /goal it works toward. Claude writes both between the lines of the
-// conversation: every model request is logged with its output_config (the effort the request went out with), the
+// reasoning effort it really runs on, the /goal it works toward, and the recap Claude writes for the person who comes
+// back after being away. Claude writes them between the lines of the conversation: every model request is logged with its output_config (the effort the request went out with), the
 // commands /effort and /goal answer in lines of their own, and the goal check leaves a goal_status attachment.
 //
 // A transcript is read once from its tail and then only what it gained, as internal/background does: a busy agent's
@@ -21,12 +21,6 @@ import (
 // tailBytes is how much of a transcript a cold read takes. A goal is restated at every check, so the tail has it.
 const tailBytes = 16 << 20
 
-// Efforts as Claude names them; Ultracode is not a level of its own to the API: it is xhigh with the Workflow tool.
-const (
-	EffortXHigh     = "xhigh"
-	EffortUltracode = "ultracode"
-)
-
 // Goal statuses.
 const (
 	GoalActive = "active"
@@ -39,6 +33,13 @@ type Goal struct {
 	Text   string
 	Status string
 	Since  int64
+}
+
+// Recap is Claude's «while you were away» summary: the last one the transcript has. At is when Claude wrote it,
+// epoch milliseconds.
+type Recap struct {
+	Text string
+	At   int64
 }
 
 // Tri is a fact a transcript may not state at all.
@@ -55,34 +56,28 @@ type Info struct {
 	// Effort is the level the last model request of the main thread went out with, or the one a later /effort set;
 	// "" when the transcript does not say (an agent that has no effort, a version that did not log requests).
 	Effort string
-	// Ultracode is whether the person turned ultracode on or off with /effort in this transcript; Unknown when it
-	// never did (a session may still have been launched with --effort ultracode).
+	// Ultracode is whether ultracode was last turned on or off in this transcript (/effort ultracode on|off, the
+	// /effort dialog's toggle); Unknown when it never was (a session may still have been launched on it). Since Claude
+	// Code 2.1.310 it is a mode beside the effort: a level set leaves it as it is.
 	Ultracode Tri
 	Goal      *Goal
-}
-
-// EffortOf is the effort to show: the transcript's, with xhigh read as ultracode when the session runs it. launched is
-// whether the tab's own launch asked for ultracode; the transcript's word, when it has one, goes before that.
-func (i Info) EffortOf(launched bool) string {
-	ultra := i.Ultracode == On || i.Ultracode == Unknown && launched
-	if i.Effort == EffortXHigh && ultra {
-		return EffortUltracode
-	}
-	if i.Effort == "" && i.Ultracode == On {
-		return EffortUltracode
-	}
-	return i.Effort
+	// Recap is the latest away_summary of the transcript; nil when it has none.
+	Recap *Recap
 }
 
 var (
 	setEffortRE  = regexp.MustCompile(`^Set effort level to (\w+)`)
 	keptEffortRE = regexp.MustCompile(`^Kept effort level as (\w+)`)
+	ultraOnRE    = regexp.MustCompile(`^Ultracode on \(.*?Effort stays (\w+)`)
 	ultraOffRE   = regexp.MustCompile(`^Ultracode off\. Effort stays (\w+)`)
-	goalSetRE    = regexp.MustCompile(`^Goal set: ([\s\S]+)$`)
-	stdoutOpen   = "<local-command-stdout>"
-	stdoutClose  = "</local-command-stdout>"
-	efforts      = map[string]bool{"low": true, "medium": true, "high": true, "xhigh": true, "max": true}
-	markers      = [][]byte{[]byte(`{"type":"api-request",`), []byte(`local-command-stdout>`), []byte(`goal_status`), []byte(`"Goal `), []byte(`Goal set:`)}
+	// The /effort dialog adds what its Tab toggle did to the line of the level it set: «… · Ultracode off».
+	ultraToggleRE = regexp.MustCompile(`· Ultracode (on|off)\b`)
+	goalSetRE     = regexp.MustCompile(`^Goal set: ([\s\S]+)$`)
+	recapTail     = regexp.MustCompile(`\s*\(disable recaps in /config\)\s*$`)
+	stdoutOpen    = "<local-command-stdout>"
+	stdoutClose   = "</local-command-stdout>"
+	efforts       = map[string]bool{"low": true, "medium": true, "high": true, "xhigh": true, "max": true}
+	markers       = [][]byte{[]byte(`{"type":"api-request",`), []byte(`local-command-stdout>`), []byte(`goal_status`), []byte(`"Goal `), []byte(`Goal set:`), []byte(`away_summary`)}
 )
 
 // scan is what the transcript has said so far.
@@ -152,6 +147,10 @@ func (s *scan) feed(raw []byte) {
 				s.goalText(strings.TrimSpace(m[1]), at)
 			}
 		}
+	case l.Type == "system" && l.Subtype == "away_summary":
+		if text, ok := l.Content.(string); ok {
+			s.recap(text, at)
+		}
 	case l.Type == "system":
 		if text, ok := l.Content.(string); ok {
 			s.output(text, at)
@@ -160,6 +159,26 @@ func (s *scan) feed(raw []byte) {
 		if text, ok := l.Message.Content.(string); ok && strings.HasPrefix(text, stdoutOpen) {
 			s.output(text, at)
 		}
+	}
+}
+
+// recap is an away_summary line. Claude ends its text with a hint to turn recaps off; that is not the recap's.
+func (s *scan) recap(text string, at int64) {
+	if text = strings.TrimSpace(recapTail.ReplaceAllString(text, "")); text == "" {
+		return
+	}
+	s.info.Recap = &Recap{Text: text, At: at}
+}
+
+// toggle reads what the /effort dialog's Tab did to ultracode, said after the level it set.
+func (s *scan) toggle(text string) {
+	m := ultraToggleRE.FindStringSubmatch(text)
+	switch {
+	case m == nil:
+	case m[1] == "on":
+		s.info.Ultracode = On
+	default:
+		s.info.Ultracode = Off
 	}
 }
 
@@ -177,12 +196,16 @@ func (s *scan) command(text string, at int64) {
 	switch {
 	case setEffortRE.MatchString(text):
 		s.level(setEffortRE.FindStringSubmatch(text)[1])
-		s.info.Ultracode = Off
+		s.toggle(text)
 	case keptEffortRE.MatchString(text):
 		s.level(keptEffortRE.FindStringSubmatch(text)[1])
+	case strings.HasPrefix(text, "Effort level set to auto"):
+		s.toggle(text)
 	case strings.HasPrefix(text, "Ultracode on"):
 		s.info.Ultracode = On
-		s.info.Effort = EffortXHigh
+		if m := ultraOnRE.FindStringSubmatch(text); m != nil {
+			s.level(m[1])
+		}
 	case ultraOffRE.MatchString(text):
 		s.info.Ultracode = Off
 		s.level(ultraOffRE.FindStringSubmatch(text)[1])
@@ -333,6 +356,10 @@ func copyOf(i Info) Info {
 	if i.Goal != nil {
 		g := *i.Goal
 		i.Goal = &g
+	}
+	if i.Recap != nil {
+		r := *i.Recap
+		i.Recap = &r
 	}
 	return i
 }

@@ -11,7 +11,7 @@ describe('railFits', () => {
 
   it('is exactly the chat column, the gap and the column', () => {
     // The column is centred: (stage - 760) / 2 is free at each side, and the column needs its width, the edge and the gap.
-    const need = 760 + 2 * (320 + 16 + 24);
+    const need = 760 + 2 * (320 + 16 + 12);
     expect(railFits({ ...base, stage: need, pane: 0 })).toBe(true);
     expect(railFits({ ...base, stage: need - 1, pane: 0 })).toBe(false);
   });

@@ -3,8 +3,18 @@
 // words (outcome.ts), so a row is busy until the machine answers and says why when it does not.
 import { useCallback, useMemo } from 'react';
 import { appBasePath } from '@/platform/config';
-import { deleteConversation, moveConversation, pinConversation, renameConversation } from '@/next/commands';
-import { settled } from '@/next/bindings/outcome';
+import {
+  createFavGroup,
+  deleteConversation,
+  deleteFavGroup,
+  moveConversation,
+  moveFavGroup,
+  pinConversation,
+  placeFavorite,
+  renameConversation,
+  renameFavGroup,
+} from '@/next/commands';
+import { failureText, settled } from '@/next/bindings/outcome';
 import { hub } from '@/next/core/realtime/hub';
 import { chatStatusOf } from '@/next/features/sidebar/status';
 import {
@@ -14,6 +24,7 @@ import {
   type IMachineCard,
   type IMachineChoice,
   type ISidebarChat,
+  type ISidebarFavorites,
   type ISidebarProject,
   type TMachineHealth,
 } from '@/next/features/sidebar/types';
@@ -23,6 +34,7 @@ import type { Conversation, MachineId, Project } from '@/next/protocol/v2';
 import { useConnection } from '@/next/stores/connection';
 import { conversationsStore, useConversationList } from '@/next/stores/conversations';
 import { useActiveMachine, useMachines, type MachineView } from '@/next/stores/machines';
+import { useFavorites } from '@/next/stores/favorites';
 import { useProjects } from '@/next/stores/projects';
 
 /** A load above this share of the machine is shown in the warning tone. */
@@ -126,18 +138,20 @@ const cardOf = (view: MachineView, linkDown: boolean): IMachineCard => {
   };
 };
 
-const choiceOf = (view: MachineView): IMachineChoice => {
+/** The word under a machine that cannot be chosen; a machine that is fine says nothing (its host is no help to anyone). */
+const noteOf = (view: MachineView): string => {
+  if (view.runtime === 'outdated') return t('next.shellData.outdated');
+  if (view.machine.reach === 'unreachable') return t('next.shellData.away');
+  return '';
+};
+
+export const choiceOf = (view: MachineView): IMachineChoice => {
   const off = view.machine.reach === 'unreachable' || view.runtime === 'outdated';
   return {
     id: view.machine.id,
     name: machineName(view.machine),
     health: off ? MACHINE_HEALTH.off : MACHINE_HEALTH.ok,
-    note:
-      view.runtime === 'outdated'
-        ? t('next.shellData.outdated')
-        : off
-          ? t('next.shellData.away')
-          : view.machine.host,
+    note: noteOf(view),
     off,
   };
 };
@@ -161,6 +175,7 @@ export interface IShellModel {
   active: MachineId | null;
   chats: readonly ISidebarChat[] | null;
   projects: readonly ISidebarProject[] | null;
+  favorites: ISidebarFavorites;
   machine: IMachineCard | null;
   otherMachines: readonly IMachineChoice[];
   actions: IChatActions;
@@ -190,6 +205,7 @@ export function useShellModel(): IShellModel {
       })),
     [convs, linkDown],
   );
+  const favorites = useFavorites(active);
   const listedProjects = useProjects(active);
   const projects = useMemo(() => convs && projectsOf(convs, listedProjects), [convs, listedProjects]);
 
@@ -200,8 +216,27 @@ export function useShellModel(): IShellModel {
     [machines, active],
   );
 
-  const actions = useMemo<IChatActions>(
-    () => ({
+  const actions = useMemo<IChatActions>(() => {
+    const chat = (id: string) => id as Conversation['id'];
+    // The groups of the favorites belong to the machine that is open; without one there is nothing to group.
+    const groups: IChatActions = active
+      ? {
+          onPlaceFavorite: (id, groupId, beforeId) =>
+            settled(
+              placeFavorite(machineOfChat(id), chat(id), groupId, beforeId === null ? null : chat(beforeId)),
+            ),
+          onCreateGroup: async (name) => {
+            const st = await createFavGroup(active, name).done;
+            if (st.k === 'failed') throw new Error(failureText(st.failure));
+            return st.k === 'done' ? (st.result.id ?? null) : null;
+          },
+          onRenameGroup: (id, name) => settled(renameFavGroup(active, id, name)),
+          onDeleteGroup: (id) => settled(deleteFavGroup(active, id)),
+          onMoveGroup: (id, beforeId) => settled(moveFavGroup(active, id, beforeId)),
+        }
+      : {};
+    return {
+      ...groups,
       onRename: (id, title) =>
         settled(renameConversation(machineOfChat(id), id as Conversation['id'], title)),
       onPin: (id, pinned) => settled(pinConversation(machineOfChat(id), id as Conversation['id'], pinned)),
@@ -209,9 +244,8 @@ export function useShellModel(): IShellModel {
         settled(moveConversation(machineOfChat(id), id as Conversation['id'], projectId)),
       onDelete: (id) => settled(deleteConversation(machineOfChat(id), id as Conversation['id'])),
       onCopyLink: (id) => copyText(chatUrl(id)),
-    }),
-    [],
-  );
+    };
+  }, [active]);
 
   const pickMachine = useCallback((id: string) => {
     hub.setActive(id);
@@ -222,6 +256,7 @@ export function useShellModel(): IShellModel {
     active,
     chats,
     projects,
+    favorites,
     machine,
     otherMachines,
     actions,

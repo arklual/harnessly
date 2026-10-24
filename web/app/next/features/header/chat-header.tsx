@@ -2,7 +2,15 @@ import { useState, type KeyboardEvent } from 'react';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
 import usePendingList, { PENDING } from '@/next/ui/use-pending-list';
+import { UI_REQUEST, useUiRequest } from '@/next/stores/ui-requests';
+import GoalDialog, { type IHeaderGoal } from '@/next/features/header/goal-dialog';
 import ChatMenu from '@/next/features/sidebar/chat-menu';
+import {
+  BackgroundButton,
+  TerminalButton,
+  type IHeaderBackground,
+  type IHeaderToggle,
+} from '@/next/features/header/header-buttons';
 import {
   MACHINE_HEALTH,
   type IChatActions,
@@ -25,21 +33,7 @@ export interface IHeaderMachine {
   issue: string | null;
 }
 
-export interface IHeaderBackground {
-  /** Subagents and background commands still running, and all of them; the button is there while there is any, or a goal. */
-  running: number;
-  total: number;
-  goal: boolean;
-  open: boolean;
-  onToggle: () => void;
-}
-
-/** What the column's button says on hover: what runs, that it has finished, or only that there is a goal. */
-const backgroundTip = (background: IHeaderBackground): string => {
-  if (background.running > 0) return t('next.header.backgroundRunning', { n: background.running });
-  if (background.total > 0) return t('next.header.backgroundDone');
-  return t('next.header.goal');
-};
+export type { IHeaderBackground };
 
 export interface IChatHeaderProps {
   /** The open chat; null on the greeting (the header keeps only its buttons). */
@@ -52,8 +46,10 @@ export interface IChatHeaderProps {
   onNewChat?: () => void;
   pane: { open: boolean; onToggle: () => void } | null;
   /** The agent's terminal: shown while the chat's agent runs on a machine that serves it. */
-  terminal: { open: boolean; onToggle: () => void } | null;
+  terminal: IHeaderToggle | null;
   background: IHeaderBackground | null;
+  /** The chat's /goal and how to set it; null for an agent that has no such command. */
+  goal?: IHeaderGoal | null;
   bell: { unread: boolean; open: boolean; onToggle: (anchor: HTMLElement) => void };
 }
 
@@ -73,10 +69,16 @@ const ChatHeader = ({
   pane,
   terminal,
   background,
+  goal = null,
   bell,
 }: IChatHeaderProps) => {
   const { pending, run } = usePendingList();
   const [rename, setRename] = useState<{ value: string; saving: boolean } | null>(null);
+  const [goalOpen, setGoalOpen] = useState(false);
+  // «/goal» in the field opens the same dialog as the menu's item.
+  useUiRequest(UI_REQUEST.goal, () => {
+    if (goal) setGoalOpen(true);
+  });
   const busy = chat ? pending.get(chat.id) : undefined;
 
   const saveRename = () => {
@@ -186,6 +188,7 @@ const ChatHeader = ({
                 : undefined
             }
             onTerminal={actions.onTerminal ? () => actions.onTerminal?.(chat.id) : undefined}
+            onGoal={goal ? () => setGoalOpen(true) : undefined}
             trigger={
               <button
                 type="button"
@@ -219,24 +222,9 @@ const ChatHeader = ({
 
       {/* The buttons hang on the window's right edge: when the sidebar slides, they stay (use-side-motion.ts). */}
       <div className="hx-header__end">
-        {terminal && (
-          <button
-            type="button"
-            className="hx-head-btn hx-tipped hx-header__term"
-            aria-pressed={terminal.open}
-            aria-label={t('next.term.label')}
-            onClick={terminal.onToggle}
-          >
-            <Icon name="square-terminal" size="sm" />
-            <span className="hx-tip" data-pos="below" data-align="end">
-              {t('next.term.label')}
-              <kbd>⌃</kbd>
-              <kbd>`</kbd>
-            </span>
-          </button>
-        )}
+        {terminal && !pane?.open && <TerminalButton terminal={terminal} />}
 
-        {pane && (
+        {pane && !pane.open && (
           <button
             type="button"
             className="hx-head-btn hx-tipped hx-header__tools"
@@ -266,24 +254,7 @@ const ChatHeader = ({
           </button>
         )}
 
-        {background && (
-          <div className="hx-bgwrap">
-            <button
-              type="button"
-              className="hx-head-btn hx-bg-btn hx-tipped"
-              aria-pressed={background.open}
-              data-run={background.running > 0}
-              aria-label={t('next.header.background')}
-              onClick={background.onToggle}
-            >
-              <Icon name="layers" size="sm" />
-              <span className="hx-bg-btn__n">{background.running > 0 ? background.running : ''}</span>
-              <span className="hx-tip" data-pos="below" data-align="end">
-                {backgroundTip(background)}
-              </span>
-            </button>
-          </div>
-        )}
+        {background && !pane?.open && <BackgroundButton background={background} />}
 
         <button
           type="button"
@@ -296,6 +267,7 @@ const ChatHeader = ({
           {bell.unread && <span className="hx-header__dot" />}
         </button>
       </div>
+      {goal && <GoalDialog open={goalOpen} goal={goal} onClose={() => setGoalOpen(false)} />}
     </header>
   );
 };
