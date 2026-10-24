@@ -1056,7 +1056,7 @@ export interface CommandBodies {
   'conversation.resume': OpBody & ({ id: ConvId } | { provider: Provider; sessionId: string; cwd: string });
   model: OpBody & { id: ConvId; model: string; effort: Effort | null };
   'bg.stop': OpBody & { conversationId: ConvId; taskId: string };
-  'project.create': OpBody & { path: string; name?: string };
+  'project.create': OpBody & { path?: string; name?: string };
 }
 export interface FirstMessage {
   clientId: ClientId;
@@ -1844,7 +1844,7 @@ const commandBodies: { [K in Op]: Decoder<CommandBodies[K]> } = {
   ),
   model: object({ opId: id, id: convId, model: id, effort: nullable(effort) }),
   'bg.stop': object({ ...scoped, taskId: id }),
-  'project.create': object({ opId: id, path: id }, { name: id }),
+  'project.create': object({ opId: id }, { path: id, name: id }),
 };
 
 const effectShape = { ch: channel, seq };

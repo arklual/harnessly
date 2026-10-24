@@ -1,24 +1,14 @@
-// The shell's two dialogs over the machine: «Новый проект» (a name and a folder the machine offers) and «Продолжить
-// сессию» (what terminal agents kept there). Each asks the machine when it opens; a list that did not come says why.
+// The shell's two dialogs over the machine: «Новый проект» (a name) and «Продолжить сессию» (what terminal agents kept
+// there). The second asks the machine when it opens; a list that did not come says why.
 import { useState } from 'react';
 import { settled, pageText } from '@/next/bindings/outcome';
 import { createProject, resumeSession } from '@/next/commands';
-import { loadDirs, loadSessions } from '@/next/commands/pages';
-import NewProjectDialog, { type IProjectFolder } from '@/next/features/sidebar/new-project-dialog';
+import { loadSessions } from '@/next/commands/pages';
+import NewProjectDialog from '@/next/features/sidebar/new-project-dialog';
 import ResumeDialog, { type IResumeSession } from '@/next/features/shell/resume-dialog';
-import type { AgentSession, ConvId, Dir, MachineId } from '@/next/protocol/v2';
+import type { AgentSession, ConvId, MachineId } from '@/next/protocol/v2';
 import { toast } from '@/next/ui/toast';
 import { plural, t } from '@/next/i18n';
-
-const folderOf = (dir: Dir): IProjectFolder => {
-  const notes: string[] = [];
-  if (dir.git)
-    notes.push(
-      dir.branch ? t('next.newProject.gitBranch', { branch: dir.branch }) : t('next.newProject.git'),
-    );
-  if (dir.empty) notes.push(t('next.newProject.empty'));
-  return { path: dir.path, meta: notes.join(' · '), git: dir.git };
-};
 
 const sessionOf = (session: AgentSession, machine: string): IResumeSession => ({
   id: session.sessionId,
@@ -32,33 +22,19 @@ const sessionOf = (session: AgentSession, machine: string): IResumeSession => ({
   off: false,
 });
 
-export const useProjectDialog = (machine: MachineId | null, machineName: string) => {
+export const useProjectDialog = (machine: MachineId | null) => {
   const [open, setOpen] = useState(false);
-  const [folders, setFolders] = useState<IProjectFolder[] | null>(null);
 
   const show = () => {
-    if (!machine) return;
-    setFolders(null);
-    setOpen(true);
-    void loadDirs(machine).then((res) => {
-      if ('ok' in res) {
-        setFolders(res.value.map(folderOf));
-        return;
-      }
-      setFolders([]);
-      toast(t('next.newProject.foldersFailed'), { tone: 'error', description: pageText(res) });
-    });
+    if (machine) setOpen(true);
   };
 
   const dialog = machine && (
     <NewProjectDialog
       open={open}
       onClose={() => setOpen(false)}
-      machineName={machineName}
-      folders={folders}
-      onCreate={async (name, path) => {
-        if (!path) throw new Error(t('next.newProject.folderMissing'));
-        await settled(createProject(machine, path, name));
+      onCreate={async (name) => {
+        await settled(createProject(machine, name));
       }}
     />
   );

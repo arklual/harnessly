@@ -357,12 +357,6 @@ const Gallery = () => {
           <NewProjectDialog
             open={newProject}
             onClose={() => setNewProject(false)}
-            machineName="Моя ВМ"
-            folders={[
-              { path: '~/workspace/harnessly', meta: 'git · main', git: true },
-              { path: '~/workspace/legalize', meta: 'git · tck-2990', git: true },
-              { path: '~/notes', meta: 'папка', git: false },
-            ]}
             onCreate={(name) =>
               answer(failOnce, `project:${name}`).then(() =>
                 setProjects((current) => [...current, { id: `p-${current.length + 1}`, name }]),

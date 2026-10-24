@@ -750,7 +750,10 @@ func (c BgStopCmd) Validate() error {
 }
 
 func (c ProjectCreateCmd) Validate() error {
-	errs := []error{need("opId", c.OpID), need("path", c.Path)}
+	errs := []error{need("opId", c.OpID)}
+	if c.Path == "" && strings.TrimSpace(c.Name) == "" {
+		errs = append(errs, errors.New("name: required without a path"))
+	}
 	if c.Path != "" && !strings.HasPrefix(c.Path, "/") {
 		errs = append(errs, errors.New("path: must be absolute"))
 	}
