@@ -13,6 +13,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/convo"
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/peers"
+	"github.com/ly-solutions/harnessly/internal/sameorigin"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
@@ -164,6 +165,10 @@ func peerRoutes(d deps, c *core) []gate.Route {
 		return true
 	}
 	pageOK := func(w http.ResponseWriter, r *http.Request) bool {
+		// The session cookie goes with a request of any site: a page of another origin must not send or rewrite rules.
+		if sameorigin.Refuse(w, r) {
+			return false
+		}
 		if !d.SessionOK(r) {
 			peerJSON(w, http.StatusUnauthorized, map[string]string{"error": "Unauthorized"})
 			return false

@@ -247,6 +247,9 @@ func (s *Service) Receive(ctx context.Context, sender Sender, in Inbound) Result
 	if !convID.MatchString(in.FromConv) {
 		in.FromConv = ""
 	}
+	if !convID.MatchString(in.To) {
+		in.To = ""
+	}
 	in.FromTitle = clip(strings.TrimSpace(in.FromTitle), 200)
 	rec := Record{ID: in.ID, At: now.UnixMilli(), Dir: DirIn, From: partyOf(sender, in.FromConv, in.FromTitle),
 		To: partyOf(s.Self, in.To, ""), Text: in.Text, Via: in.Via}
@@ -259,14 +262,15 @@ func (s *Service) Receive(ctx context.Context, sender Sender, in Inbound) Result
 		s.remember(key, r)
 		return r
 	}
+	// The rate comes first: refused messages are audited too, and must not flood the audit.
+	if !s.allowRate(sender, now) {
+		return finish(refused(in.ID, RefuseRateLimited, ""))
+	}
 	if ok, why := s.Settings.Get().Decide(sender); !ok {
 		return finish(refused(in.ID, why, ""))
 	}
 	if why := checkText(in.Text); why != "" {
 		return finish(refused(in.ID, why, ""))
-	}
-	if !s.allowRate(sender, now) {
-		return finish(refused(in.ID, RefuseRateLimited, ""))
 	}
 	target, ok := s.chat(ctx, in.To)
 	if !ok {
