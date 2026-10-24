@@ -96,6 +96,7 @@
   "next.message.failType": "Not sent: could not type it into the agent",
   "next.message.failUnconfirmed": "Not sent: the agent did not confirm it",
   "next.message.failUpload": "Not sent: an attachment did not upload",
+  "next.message.resend": "Send again",
   "next.message.retry": "Retry",
   "next.message.slow": "Takes longer than usual…",
   "next.message.steer": "Sending straight into the turn",

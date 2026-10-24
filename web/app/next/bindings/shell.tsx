@@ -30,6 +30,7 @@ import type { ISearchRow } from '@/next/features/search/search-dialog';
 import AppFrame, { type IAppFrameProps } from '@/next/features/shell/app-frame';
 import { toggleRail, useRail } from '@/next/bindings/rail';
 import ChatStage from '@/next/features/shell/chat-stage';
+import QuietChat from '@/next/bindings/quiet-chat';
 import { PHONE_QUERY } from '@/next/features/shell/gestures';
 import Greeting from '@/next/features/shell/greeting';
 import Sidebar, { THEME } from '@/next/features/sidebar/sidebar';
@@ -52,7 +53,7 @@ import { useProjectDialog, useResumeDialog } from '@/next/bindings/shell-dialogs
 import { useAppUpdate } from '@/next/bindings/use-app-update';
 import UpdateBanner from '@/next/features/update/update-banner';
 import type { ConvId } from '@/next/protocol/v2';
-import { isUnread, useConversation } from '@/next/stores/conversations';
+import { isUnread, useConversation, useConvsAnswered } from '@/next/stores/conversations';
 import { linkReason, useConnection } from '@/next/stores/connection';
 import { useMe } from '@/next/stores/me';
 import { useFeed } from '@/next/stores/conversation';
@@ -215,7 +216,8 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
   }, [chatMachine]);
 
   // A chat the list does not have: wait for it, then say it is not there instead of a skeleton for ever.
-  const listed = model.chats !== null;
+  // (the list the browser kept draws at once, but only the machine's own answer says a chat is not in it)
+  const listed = useConvsAnswered(model.active);
   const [missing, setMissing] = useState<string | null>(null);
   useEffect(() => {
     if (!currentId || present || !listed) return;
@@ -535,7 +537,9 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
                 hub.client(chatMachine)?.reconnectNow();
               }}
             />
-          ) : null}
+          ) : (
+            <QuietChat />
+          )}
         </ChatStage>
       )}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.chat && term.panel}

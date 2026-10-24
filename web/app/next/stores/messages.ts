@@ -219,6 +219,16 @@ export function applyMessage(machine: MachineId, msg: Message): void {
   addToConversation(msg.conversationId, msg.clientId);
 }
 
+/**
+ * The refusals whose cause may have passed by the time the person looks again (the agent was gone during an incident, the
+ * machine was away, the answer did not come): the words can be sent again as a new message. The rest — too long, a bad
+ * attachment, no rights — would get the same no, so they are only deleted.
+ */
+export const PASSING_REFUSE_CODES = ['agent-gone', 'machine-offline', 'timeout'] as const;
+
+export const isPassingRefusal = (code: RefuseCode | null): boolean =>
+  code !== null && (PASSING_REFUSE_CODES as readonly string[]).includes(code);
+
 export const isRetryableRefusal = (code: RefuseCode): boolean =>
   (RETRYABLE_REFUSE_CODES as readonly string[]).includes(code);
 

@@ -13,6 +13,7 @@ import {
   applyPromptState,
   convMessagesStore,
   messagesStore,
+  putLocal,
   waitsInQueue,
   type MessageView,
 } from '@/next/stores/messages';
@@ -52,6 +53,8 @@ const readEntry: Entry = {
   attachments: [],
   clientId: 'm-steer',
 };
+
+const prompt0: Extract<Entry, { t: 'user' }> = { ...readEntry, id: TURN, clientId: null };
 
 const permission: Permission = {
   id: 'p:1',
@@ -181,6 +184,55 @@ describe('order in the feed', () => {
     expect(items?.map((item) => item.kind)).toEqual(['turn']);
     const only = items?.[0];
     expect(only?.kind === 'turn' ? only.prompt?.text : null).toBe('next one');
+  });
+});
+
+describe('a refused message', () => {
+  const refusedAt = (createdAt: number, text: string) =>
+    putLocal({
+      clientId: 'm-next',
+      machineId: 'local',
+      conversationId: CONV,
+      text,
+      attachments: [],
+      mode: 'queue',
+      kind: 'prompt',
+      held: false,
+      createdAt,
+      stateAt: createdAt,
+      attempts: 0,
+      state: { k: 'failed', code: 'refused', retryable: false, at: createdAt },
+      rev: 0,
+      refused: 'agent-gone',
+      wait: null,
+      issue: null,
+    });
+  const kinds = (builder: ItemsBuilder) =>
+    builder.snapshot()?.map((item) => (item.kind === 'turn' ? `turn@${item.turn.startedAt}` : item.kind));
+
+  it('stands in its chronological place, before the turns that began after it, not under the live one', () => {
+    loaded([]);
+    applyTurn(CONV, { ...turn, startedAt: 50 });
+    refusedAt(10, 'old words');
+    const builder = new ItemsBuilder(CONV, 'local');
+    expect(kinds(builder)).toEqual(['outgoing', 'turn@50']);
+    // Written after the turn began: it is the latest thing and stands at the end.
+    messagesStore.delete('m-next');
+    refusedAt(60, 'new words');
+    builder.invalidate();
+    expect(kinds(builder)).toEqual(['turn@50', 'outgoing']);
+  });
+
+  it('is not drawn once a later turn opened with the same words', () => {
+    loaded([]);
+    applyTurn(CONV, { ...turn, startedAt: 50 });
+    applyStep(CONV, { ...prompt0, text: 'same words' }, null);
+    refusedAt(10, 'same words');
+    expect(kinds(new ItemsBuilder(CONV, 'local'))).toEqual(['turn@50']);
+    // Other words stay.
+    messagesStore.delete('m-next');
+    refusedAt(10, 'other words');
+    expect(kinds(new ItemsBuilder(CONV, 'local'))).toEqual(['outgoing', 'turn@50']);
   });
 });
 

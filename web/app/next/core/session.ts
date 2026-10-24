@@ -2,6 +2,7 @@
 // the previous person stays in memory (stores, cursors, chat cache) and no socket of theirs stays open.
 
 import { resetResumes } from '@/next/core/realtime/cursors';
+import { resetLinkGrace } from '@/next/core/realtime/grace';
 import { hub } from '@/next/core/realtime/hub';
 import { batch, flush, type KeyedStore } from '@/next/core/store';
 import { resetCache } from '@/next/stores/cache';
@@ -15,7 +16,7 @@ import {
   queueStore,
   turnStore,
 } from '@/next/stores/conversation';
-import { conversationsStore, convsLoadedStore } from '@/next/stores/conversations';
+import { conversationsStore, convsCachedStore, convsLoadedStore } from '@/next/stores/conversations';
 import { draftsStore } from '@/next/stores/drafts';
 import { activeMachineStore, machineOrderStore, machinesStore } from '@/next/stores/machines';
 import { meStore } from '@/next/stores/me';
@@ -36,6 +37,7 @@ export function clearPersonData(): void {
       connectionStore,
       conversationsStore,
       convsLoadedStore,
+      convsCachedStore,
       projectsStore,
       defaultCwdStore,
       feedStore,
@@ -58,5 +60,6 @@ export function clearPersonData(): void {
   });
   flush();
   resetResumes();
+  resetLinkGrace();
   resetCache();
 }

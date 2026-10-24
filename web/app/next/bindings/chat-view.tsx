@@ -9,6 +9,7 @@ import {
   decidePermission,
   loadEntries,
   loadOlderTurns,
+  resendRefused,
   retryMessage,
   sendMessage,
 } from '@/next/commands';
@@ -193,13 +194,17 @@ const ChatView = ({
         onContinueTurn={() => resend(t('next.turnEnd.continueText'))}
         onRetryTurn={(turnId) => resend(turnPrompt.get(turnId) ?? t('next.turnEnd.continueText'))}
         onRetryMessage={(clientId) => settled(retryMessage(clientId))}
+        onResendMessage={(clientId) => {
+          resendRefused(clientId);
+          return Promise.resolve();
+        }}
         onDeleteMessage={(clientId) => {
           const m = messagesStore.get(clientId);
           if (!m) return Promise.resolve();
           return settled(cancelMessage(clientId));
         }}
         renderGate={renderGate}
-        dock={<ChatDock conv={conv} />}
+        dock={<ChatDock conv={conv} machine={machine} />}
       />
       <SelBar onAdd={(text, note) => addQuote(conv, text, note)} />
     </AttachmentSrc.Provider>

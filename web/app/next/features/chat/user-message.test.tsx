@@ -126,6 +126,29 @@ describe('UserMessage', () => {
     expect(screen.getByText('Delete')).toBeTruthy();
   });
 
+  it('offers to send a refusal again when its cause may have passed, beside Delete', () => {
+    const onResend = vi.fn(() => Promise.resolve());
+    render(
+      <UserMessage
+        text="Hello"
+        attachments={[]}
+        outgoing={{
+          ...message({ k: 'failed', code: 'refused', retryable: false, at: Date.now() }),
+          refusal: 'agent-gone',
+          resendable: true,
+        }}
+        offline={false}
+        onRetry={vi.fn()}
+        onResend={onResend}
+        onDelete={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Not sent. The agent is not running any more')).toBeTruthy();
+    expect(screen.getByText('Delete')).toBeTruthy();
+    fireEvent.click(screen.getByText('Send again'));
+    expect(onResend).toHaveBeenCalledWith('c1');
+  });
+
   it('waits for the network instead of failing while offline', () => {
     render(
       <UserMessage

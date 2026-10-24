@@ -1416,3 +1416,12 @@
   opacity: 0;
   pointer-events: none;
 }
+
+/* Before the chat is known the field is already there, so the page does not jump when it becomes usable. */
+.hx-composer[data-quiet] {
+  opacity: 0.7;
+}
+
+.hx-composer[data-quiet] .hx-composer__bar {
+  pointer-events: none;
+}
