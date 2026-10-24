@@ -492,7 +492,7 @@
 }
 /* The copy of the field that flies between the start page and Designly (ui/fly-composer.ts): over everything, with
    no animations of its own; its frame and look come in custom properties. */
-.hx-ghost {
+.hx-dock.hx-ghost-host > .hx-ghost {
   position: fixed;
   z-index: 50;
   left: var(--fly-x);

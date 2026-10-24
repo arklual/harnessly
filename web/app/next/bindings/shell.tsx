@@ -208,6 +208,12 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
     fromHome: false,
   });
   if (arrival.id !== stageId) setArrival({ id: stageId, fromHome: arrival.id === null });
+  // The start page's field rises from the chat's place only when a chat was the screen before it.
+  const [screens, setScreens] = useState<{ now: TRoute['kind']; before: TRoute['kind'] | null }>({
+    now: route.kind,
+    before: null,
+  });
+  if (screens.now !== route.kind) setScreens({ now: route.kind, before: screens.now });
   const record = useConversation(stageId && isConvId(stageId) ? stageId : null);
   const feed = useFeed(stageId && isConvId(stageId) ? stageId : null);
   const chatMachine = record?.machineId ?? feed?.machineId ?? null;
@@ -479,6 +485,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.home && (
         <Greeting
           name={name}
+          fromChat={screens.before === ROUTE.chat}
           onResume={resumeDialog.show}
           composer={
             <HomeComposer

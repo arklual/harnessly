@@ -920,7 +920,9 @@
     transform: translateY(calc(-50cqh + 50% + var(--hx-space-5) + 40px));
   }
 }
-[data-play='done'] .hx-stage[data-phase='home'] > .hx-dock:not([data-keyboard='open']) {
+/* Only from a chat: from Designly the field flies in and the dock is already in its place (the design's one dock does
+   not move there). */
+[data-play='done'] .hx-stage[data-phase='home'][data-back='chat'] > .hx-dock:not([data-keyboard='open']) {
   animation: hx-dock-up var(--hx-dur-xl) var(--hx-ease-in-out) backwards;
 }
 @keyframes hx-dock-up {

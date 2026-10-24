@@ -154,7 +154,12 @@ const DesignlyHome = ({
 
   const send = () => {
     const text = brief.trim();
-    if (!text || sending) return;
+    if (sending) return;
+    // An empty field is not an error: the button takes the person back to it, as the design does.
+    if (!text) {
+      inputRef.current?.focus();
+      return;
+    }
     setSending(true);
     void onCreate(text, kind, kind === DESIGN_KIND.ds ? null : ds)
       // A refusal is said by the caller; the brief stays in the field to send again.
@@ -285,7 +290,7 @@ const DesignlyHome = ({
               data-variant="accent"
               aria-label={t('next.designly.send')}
               aria-busy={sending || undefined}
-              disabled={!brief.trim() || sending}
+              disabled={sending}
               onClick={send}
             >
               <Icon name={sending ? 'loader-circle' : 'arrow-up'} />

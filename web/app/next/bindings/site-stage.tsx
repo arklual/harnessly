@@ -244,7 +244,9 @@ export const useSiteStage = ({
     });
   let placeholder = t('next.site.placeholderChat');
   if (notes.length > 0) placeholder = t('next.notes.placeholderWith');
-  else if (mode === 'island') placeholder = t('next.site.placeholderIsland');
+  else if (mode === 'island') {
+    placeholder = bridged ? t('next.site.placeholderIsland') : t('next.site.placeholderIslandPlain');
+  }
   const empty = !text.trim() && notes.length === 0;
   const onPick = () => {
     setMin(false);

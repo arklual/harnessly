@@ -907,8 +907,13 @@ test('9. Designly opens from the sidebar with its library', async () => {
     .click();
   await expect(page.locator('.hx-hello')).toBeVisible();
   await expect(page.locator('.hx-ghost')).toHaveCount(0);
+  // The field came to the start page from Designly: it stands in its place, it does not rise from a chat's.
+  await expect(page.locator('.hx-stage[data-phase="home"]')).not.toHaveAttribute('data-back', 'chat');
   await toDesignly();
   await expect(page.locator('.hx-dl')).toBeVisible();
+  // «Draw» with nothing written is not refused: it takes the person back to the field.
+  await page.locator('.hx-dl__composer .hx-round[data-variant="accent"]').click();
+  await expect(page.locator('.hx-dl__input')).toBeFocused();
   // The agent that draws is picked as in the chat.
   await expect(page.locator('.hx-dl__model .hx-model')).toBeVisible();
 
@@ -983,6 +988,24 @@ test('10. a new design opens with its chat; an edit picked on its page goes to t
   await expect(section).toHaveAttribute('data-min', 'true');
   await page.locator('.hx-island__mini').click();
   await expect(section).toHaveAttribute('data-min', 'false');
+
+  // ⌘R (Ctrl+R here) reloads the page of the design, as the button's tip says: what the old page kept is gone.
+  const kept = () =>
+    page
+      .frameLocator('.hx-site__iframe')
+      .locator('h1')
+      .evaluate(() => (window as unknown as { kept?: boolean }).kept === true)
+      .catch(() => false);
+  await page
+    .frameLocator('.hx-site__iframe')
+    .locator('h1')
+    .evaluate(() => {
+      (window as unknown as { kept?: boolean }).kept = true;
+    });
+  await expect.poll(kept).toBe(true);
+  await page.keyboard.press('Control+r');
+  await expect.poll(kept, { timeout: 15_000 }).toBe(false);
+  await expect(page.frameLocator('.hx-site__iframe').locator('h1')).toBeVisible();
   const bounds = await section.boundingBox();
   if (!bounds) throw new Error('no site');
   await pull(page.locator('.hx-island__grab'), (from) => ({

@@ -317,6 +317,7 @@ const SiteView = ({
   const latestPick = useRef<() => void>(() => undefined);
   const latestInspect = useRef<() => void>(() => undefined);
   const latestDom = useRef(dom);
+  const latestReload = useRef<(hard: boolean) => void>(() => undefined);
   useEffect(() => {
     latestStage.current = stage;
   });
@@ -484,6 +485,17 @@ const SiteView = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [canDev]);
 
+  // ⌘R reloads the page of the design, ⇧⌘R clears the cache first, as the tips say; the browser's own reload is not wanted here.
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.code !== 'KeyR' || !(event.metaKey || event.ctrlKey) || event.altKey) return;
+      event.preventDefault();
+      latestReload.current(event.shiftKey);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   const closeTab = (id: string) => {
     setClosing(id);
     window.setTimeout(() => {
@@ -566,6 +578,7 @@ const SiteView = ({
     latestPick.current = togglePick;
     latestInspect.current = toggleInspect;
     latestDom.current = dom;
+    latestReload.current = onReload;
   });
   const toggleTweaks = () => {
     if (tweaksOpen || !noTweaks) setTweaksOpen(!tweaksOpen);
@@ -632,6 +645,7 @@ const SiteView = ({
       sep: true,
       icon: 'eraser',
       label: t('next.site.hardReload'),
+      kbd: '⇧⌘R',
       pick: () => {
         pop.close();
         onReload(true);
@@ -839,6 +853,7 @@ const SiteView = ({
               <Icon name="rotate-cw" />
               <span className="hx-tip" data-pos="below">
                 {t('next.site.reload')}
+                <kbd>⌘R</kbd>
               </span>
             </button>
             <div className="hx-browser__addr">
