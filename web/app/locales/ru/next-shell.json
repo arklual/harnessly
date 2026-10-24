@@ -527,6 +527,18 @@
     "many": "{n} аннотаций",
     "other": "{n} аннотации"
   },
+  "next.notes.tune": "Свойства элемента",
+  "next.notes.reset": "Сбросить",
+  "next.notes.style.background": "Фон",
+  "next.notes.style.radius": "Скругление",
+  "next.notes.style.opacity": "Непрозрачность",
+  "next.notes.style.asTheme": "Как в теме",
+  "next.notes.style.less": "Меньше",
+  "next.notes.style.more": "Больше",
+  "next.notes.style.gone": "Блока уже нет на странице: правка уйдёт агенту только текстом",
+  "next.notes.styleDiff.background": "Фон → {value}",
+  "next.notes.styleDiff.radius": "Скругление → {value} px",
+  "next.notes.styleDiff.opacity": "Непрозрачность → {value}%",
   "next.site.askWith": {
     "one": "Спросить агента · {n} аннотация",
     "few": "Спросить агента · {n} аннотации",

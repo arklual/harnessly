@@ -9,7 +9,21 @@
 // Only what the slot's own window sends from the slot's origin is read, and only the fields the design uses: they are
 // the page's words, data for the agent, not instructions.
 
+/** What a picked block looks like, read by the bridge when it is picked. */
+export interface IPickedLook {
+  /** `#rrggbb`; null for a clear or unreadable fill. */
+  background: string | null;
+  /** Corner radius in pixels; null when the page gives it in other units. */
+  radius: number | null;
+  /** 0 to 1. */
+  opacity: number;
+}
+
 export interface IPicked {
+  /** The number the bridge gave the block: looks are tried on it by that number (`tk:styles`). Null from a bridge that has none. */
+  id: number | null;
+  /** Null from a bridge that does not read it: the card then has no settings to offer. */
+  look: IPickedLook | null;
   selector: string;
   tag: string;
   /** The block's words, clipped by the bridge. */
@@ -52,6 +66,8 @@ export type TBridgeMessage =
   | { k: 'tweaks-panel'; open: boolean }
   | { k: 'picked'; picked: IPicked }
   | { k: 'pick-off' }
+  /** The page applied the looks sent to it; `gone` are the numbers of blocks it no longer has. */
+  | { k: 'styled'; gone: number[] }
   /** The page was scrolled to `y` CSS pixels. */
   | { k: 'scroll'; y: number };
 
@@ -68,6 +84,22 @@ const tweakValue = (v: unknown): TTweakValue | null => {
   return null;
 };
 const orNull = (v: unknown) => (isNum(v) ? v : null);
+
+const MAX_BLOCK_ID = 1_000_000;
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+const readLook = (raw: unknown): IPickedLook | null => {
+  if (!raw || typeof raw !== 'object') return null;
+  const l = raw as Record<string, unknown>;
+  if (!isNum(l.opacity)) return null;
+  const background = typeof l.background === 'string' && HEX_COLOR.test(l.background) ? l.background : null;
+  const radius = isNum(l.radius) && l.radius >= 0 ? l.radius : null;
+  return {
+    background: background?.toLowerCase() ?? null,
+    radius,
+    opacity: Math.min(1, Math.max(0, l.opacity)),
+  };
+};
 
 const readTweak = (raw: unknown): ITweak | null => {
   if (!raw || typeof raw !== 'object') return null;
@@ -105,6 +137,11 @@ export const readBridgeMessage = (data: unknown): TBridgeMessage | null => {
     return { k: 'tweaks', controls: controls.filter((c) => c !== null) };
   }
   if (m.type === 'tk:pick' && m.on === false) return { k: 'pick-off' };
+  if (m.type === 'tk:styled') {
+    if (!Array.isArray(m.gone)) return null;
+    const gone = m.gone.filter((id): id is number => Number.isInteger(id) && id > 0 && id <= MAX_BLOCK_ID);
+    return { k: 'styled', gone: gone.slice(0, MAX_TWEAKS) };
+  }
   if (m.type === 'tk:scroll') return isNum(m.y) ? { k: 'scroll', y: Math.max(0, m.y) } : null;
   if (m.type !== 'tk:picked' || typeof m.selector !== 'string' || typeof m.tag !== 'string') return null;
   const r = (m.rect ?? {}) as Record<string, unknown>;
@@ -113,6 +150,11 @@ export const readBridgeMessage = (data: unknown): TBridgeMessage | null => {
   return {
     k: 'picked',
     picked: {
+      id:
+        Number.isInteger(m.pick) && (m.pick as number) > 0 && (m.pick as number) <= MAX_BLOCK_ID
+          ? (m.pick as number)
+          : null,
+      look: readLook(m.look),
       selector: clip(m.selector, 512),
       tag: clip(m.tag, 32),
       text: clip(m.text, 120),

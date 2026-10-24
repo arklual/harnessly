@@ -9,6 +9,8 @@ const picked = {
   rect: { x: 10, y: 20, width: 300, height: 40 },
   component: { name: 'Hero' },
   outerHTML: '<h1>…</h1>',
+  pick: 3,
+  look: { background: '#AABBCC', radius: 12, opacity: 0.5 },
 };
 
 describe('readBridgeMessage', () => {
@@ -16,6 +18,8 @@ describe('readBridgeMessage', () => {
     expect(readBridgeMessage(picked)).toEqual({
       k: 'picked',
       picked: {
+        id: 3,
+        look: { background: '#aabbcc', radius: 12, opacity: 0.5 },
         selector: 'main > h1',
         tag: 'h1',
         text: 'Куда сходить',
@@ -24,6 +28,35 @@ describe('readBridgeMessage', () => {
         html: '<h1>…</h1>',
       },
     });
+  });
+
+  it('reads a pick from a bridge that does not number or read blocks as one without looks', () => {
+    const { pick: _pick, look: _look, ...old } = picked;
+    const read = readBridgeMessage(old);
+    expect(read?.k === 'picked' && [read.picked.id, read.picked.look]).toEqual([null, null]);
+  });
+
+  it('keeps only a look the card can show', () => {
+    const look = (value: unknown) => {
+      const read = readBridgeMessage({ ...picked, look: value });
+      return read?.k === 'picked' ? read.picked.look : 'dropped';
+    };
+    expect(look({ background: 'red', radius: -1, opacity: 3 })).toEqual({
+      background: null,
+      radius: null,
+      opacity: 1,
+    });
+    expect(look({ background: null, radius: null })).toBeNull();
+    expect(look('x')).toBeNull();
+    expect(readBridgeMessage({ ...picked, pick: 0 })).toMatchObject({ picked: { id: null } });
+  });
+
+  it('reads which blocks the page no longer has', () => {
+    expect(readBridgeMessage({ type: 'tk:styled', gone: [2, 'x', -1, 5] })).toEqual({
+      k: 'styled',
+      gone: [2, 5],
+    });
+    expect(readBridgeMessage({ type: 'tk:styled' })).toBeNull();
   });
 
   it('reads hello and the end of a pick', () => {
@@ -54,7 +87,14 @@ describe('readBridgeMessage', () => {
 });
 
 describe('pickedLabel', () => {
-  const base = { selector: 'b', tag: 'span', rect: { x: 0, y: 0, width: 1, height: 1 }, html: '' };
+  const base = {
+    id: null,
+    look: null,
+    selector: 'b',
+    tag: 'span',
+    rect: { x: 0, y: 0, width: 1, height: 1 },
+    html: '',
+  };
   it('prefers the words, then a meaningful component, then the tag', () => {
     expect(pickedLabel({ ...base, text: 'Билеты', component: 'Tickets' })).toBe('Билеты');
     expect(pickedLabel({ ...base, text: '', component: 'Tickets' })).toBe('Tickets');
