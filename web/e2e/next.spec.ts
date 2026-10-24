@@ -439,6 +439,84 @@ test('3g. text picked in an answer is quoted into the field as a chip, with a re
   ).toBeVisible({ timeout: 60_000 });
 });
 
+test("3h. what is left of the agent's limits sits by the model: nothing made up when the machine reports none, both windows with the forecast when it does", async () => {
+  const composer = page.locator('.hx-stage .hx-composer');
+  const chip = composer.locator('.hx-lim__chip');
+  // The page asks again when it comes back to the foreground.
+  const askAgain = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+
+  // The fake machine has no subscription to read: the chip stays, with a dash, and the card says so.
+  await expect(chip).toBeVisible();
+  await expect(chip).toContainText('—');
+  await chip.click();
+  await expect(page.locator('.hx-lim__pop')).toContainText('Claude does not report its limits');
+  await expect(page.locator('.hx-lim__pop [role=meter]')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.hx-lim__pop')).toHaveCount(0);
+
+  // A machine that reports both windows: the rest of each, the reset, the machine's forecast.
+  const inSeconds = (s: number) => Date.now() / 1000 + s;
+  const forecast = (status: string, usedAtReset: number | null, resetsAt: number) => ({
+    status,
+    ratePctPerHour: null,
+    exhaustAt: null,
+    exhaustRange: null,
+    usedAtReset,
+    confidence: 'high',
+    samples: 12,
+    spanSec: 3600,
+    reason: null,
+    lastAt: null,
+    resetsAt,
+  });
+  const fiveReset = inSeconds(2 * 3600 + 30 * 60);
+  const weekReset = inSeconds(3 * 86400);
+  await page.route(/\/api\/platform\/machines/, (route) =>
+    route.fulfill({
+      json: {
+        machines: [
+          {
+            id: 'e2e',
+            name: 'e2e',
+            limits: {
+              claude: {
+                fiveHour: {
+                  usedPct: 6,
+                  resetsAt: fiveReset,
+                  forecast: forecast('lasts_until_reset', 30, fiveReset),
+                },
+                sevenDay: {
+                  usedPct: 81,
+                  resetsAt: weekReset,
+                  forecast: forecast('exhausted', null, weekReset),
+                },
+                updatedAt: Date.now() / 1000,
+                plan: 'Claude Max 20x',
+                error: null,
+              },
+              codex: null,
+            },
+          },
+        ],
+      },
+    }),
+  );
+  await askAgain();
+  await expect(chip).toContainText('5h94%');
+  await expect(chip).toContainText('wk19%');
+  await chip.click();
+  const card = page.locator('.hx-lim__pop');
+  await expect(card.locator('[role=meter]')).toHaveCount(2);
+  await expect(card).toContainText('94% left');
+  await expect(card).toContainText('Resets in 2 h 30 min');
+  await expect(card).toContainText('Will last until the reset');
+  await expect(card).toContainText('Limit used up');
+  await expect(card).toContainText('Claude Max 20x');
+  await chip.click();
+  await expect(card).toHaveCount(0);
+  await page.unroute(/\/api\/platform\/machines/);
+});
+
 test("4. the header opens the agent's terminal, which shows the agent's pane", async () => {
   await page.locator('.hx-header__term').click();
   const term = page.locator('.hx-term');

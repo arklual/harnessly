@@ -15,6 +15,8 @@ import {
   type Ref,
 } from 'react';
 import { KEY_ACTION, keyAction } from '@/next/features/composer/keys';
+import LimitsChip from '@/next/features/limits/limits-chip';
+import type { LimitsView } from '@/next/features/limits/model';
 import ModelPicker, { type IModelPickerProps } from '@/next/features/composer/model-picker';
 import PlusMenu, { type TAttachKind } from '@/next/features/composer/plus-menu';
 import { usePromptHistory } from '@/next/features/composer/prompt-history';
@@ -82,6 +84,8 @@ export interface IComposerProps {
   recording: Recording | null;
   /** Voice input; without it the microphone is not offered. */
   onMic?: () => void;
+  /** What is left of the agent's subscription, by the pill; no chip until the machine has answered. */
+  limits?: LimitsView | null;
   /** How full the agent's window is; no ring until it is known. */
   contextRing?: IContextRingProps | null;
   onCancelRecording: () => void;
@@ -428,6 +432,7 @@ const Composer = (props: IComposerProps) => {
               onPrompts={history.show}
             />
             {picker && <ModelPicker {...picker} />}
+            {props.limits && <LimitsChip view={props.limits} />}
             <span className="hx-spacer" />
             {props.contextRing && <ContextRing {...props.contextRing} />}
             {props.onMic && <RoundButton icon="mic" label={t('next.composer.voice')} onClick={props.onMic} />}
