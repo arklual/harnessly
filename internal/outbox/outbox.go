@@ -355,6 +355,41 @@ func (b *Box) Promote(clientID string, to wire.PromoteTo, agent wire.AgentState,
 	return ch, ""
 }
 
+// Move puts a queued message right before another queued one (before "": at the end of the line). Only a message of the
+// line moves: one typed, waiting in the agent's input or past that is too-late, an unknown one not-found. The line keeps
+// its order of urgency (steered first, then «now», then the rest, as pushUrgent made it): a place that would put the
+// message across a message of another urgency, or before one that has left the line, is a conflict. A move that changes
+// nothing changes nothing and is accepted.
+func (b *Box) Move(clientID, before string, now time.Time) (Change, wire.RefuseCode) {
+	var ch Change
+	r, ok := b.recs[clientID]
+	if !ok || (before != "" && b.recs[before] == nil) {
+		return ch, wire.RefuseNotFound
+	}
+	from := slices.Index(b.items, clientID)
+	if r.Message.State.K != wire.MsgQueued || from < 0 {
+		return ch, wire.RefuseTooLate
+	}
+	rest := slices.Delete(slices.Clone(b.items), from, from+1)
+	at := len(rest)
+	if before != "" {
+		if at = slices.Index(rest, before); at < 0 {
+			return ch, wire.RefuseConflict
+		}
+	}
+	mine := urgency(r.Message.Mode)
+	if (at > 0 && urgency(b.recs[rest[at-1]].Message.Mode) > mine) || (at < len(rest) && urgency(b.recs[rest[at]].Message.Mode) < mine) {
+		return ch, wire.RefuseConflict
+	}
+	if at == from {
+		return ch, ""
+	}
+	b.items = slices.Insert(rest, at, clientID)
+	b.rev++
+	ch.add(wire.QueueChangedEv{Queue: b.Queue()})
+	return ch, ""
+}
+
 // Carry takes a queued message out of the line to go with the launch of the agent, as its first prompt: it waits
 // in-input for the agent to take it, and is never typed. False when it cannot (not queued, another on its way, images,
 // a text the launch would cut).

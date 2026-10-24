@@ -885,6 +885,8 @@ func convOf(cmd wire.Command) string {
 		return m.ConversationID
 	case wire.PromoteCmd:
 		return m.ConversationID
+	case wire.QueueMoveCmd:
+		return m.ConversationID
 	case wire.AnswerCmd:
 		return m.ConversationID
 	case wire.DecideCmd:

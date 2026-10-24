@@ -33,6 +33,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The messages waiting in the queue over the field can be put in another order (TCK-3156): the grip on the left of a row
+  carries it (the mouse, or a finger after it rests; ↑ ↓ with the grip focused move it a place at a time), a line shows
+  where it would land, and the order changes when the runtime has said so — the other rows then slide to their places.
+  Wire: `queue.move {opId, conversationId, clientId, beforeClientId | null}` and the feature `queue-move` (only a queued
+  message moves; a place across a message sent «now» is `refused{conflict}`, a message already typed `refused{too-late}`);
+  a runtime without it draws no grip. A long queue now scrolls inside itself instead of pushing the chat off the screen.
 - The right pane's browser works without a gateway: a standalone runtime opens the preview itself
   (`POST /api/preview/open`) in 8 slot listeners next to its port, each an origin of its own, and proxies a dev server or
   a site there; the page refuses requests coming from a slot. `RUNTIME_PREVIEW_LISTEN` moves or turns off the slots,

@@ -36,6 +36,8 @@ export interface QueueRow {
   state: LocalMessageState;
   /** Typed into the working agent's turn (Now / ⌃↵), not left for the end of it. */
   steer?: boolean;
+  /** Sent «now»: it stays ahead of the messages that merely wait, whoever is carried. */
+  ahead?: boolean;
   /** Typed in, and the agent has not read it yet: it reads it after its current step. */
   handed?: boolean;
 }

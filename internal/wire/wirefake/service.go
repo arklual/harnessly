@@ -850,6 +850,8 @@ func (s *Service) Do(ctx context.Context, device string, cmd wire.Command) wire.
 		return s.decide(c, device)
 	case wire.InterruptCmd:
 		return s.interrupt(c)
+	case wire.QueueMoveCmd:
+		return s.queueMove(c)
 	case wire.QueueResumeCmd:
 		cv, err := s.get(c.ConversationID)
 		if err != nil {
@@ -1155,6 +1157,51 @@ func (s *Service) promote(c wire.PromoteCmd) wire.CmdResult {
 	cv.snap.Queue.Items = slices.Insert(cv.snap.Queue.Items, 0, c.ClientID)
 	seq := s.queueChanged(cv)
 	s.pump(cv)
+	return wire.Accepted(wire.ConvChannel(cv.rec.ID), seq)
+}
+
+// queueMove is queue.move by the runtime's rules: only a queued message moves, and not across a message of another
+// urgency (steered, then «now», then the rest) or before one that has left the line.
+func (s *Service) queueMove(c wire.QueueMoveCmd) wire.CmdResult {
+	cv, err := s.get(c.ConversationID)
+	if err != nil {
+		return wire.Refused(wire.RefuseNotFound)
+	}
+	m := s.message(cv, c.ClientID)
+	if m == nil {
+		return wire.Refused(wire.RefuseNotFound)
+	}
+	items := cv.snap.Queue.Items
+	from := slices.Index(items, c.ClientID)
+	if m.State.K != wire.MsgQueued || from < 0 {
+		return wire.Refused(wire.RefuseTooLate)
+	}
+	rest := slices.Delete(slices.Clone(items), from, from+1)
+	at := len(rest)
+	if c.BeforeClientID != nil {
+		if at = slices.Index(rest, *c.BeforeClientID); at < 0 {
+			return wire.Refused(wire.RefuseConflict)
+		}
+	}
+	rank := func(id string) int {
+		switch o := s.message(cv, id); {
+		case o == nil:
+			return 2
+		case o.Mode == wire.ModeSteer:
+			return 0
+		case o.Mode == wire.ModeNow:
+			return 1
+		}
+		return 2
+	}
+	if (at > 0 && rank(rest[at-1]) > rank(c.ClientID)) || (at < len(rest) && rank(rest[at]) < rank(c.ClientID)) {
+		return wire.Refused(wire.RefuseConflict)
+	}
+	if at == from {
+		return wire.Accepted(wire.ConvChannel(cv.rec.ID), s.opt.Hub.Seq(wire.ConvChannel(cv.rec.ID)))
+	}
+	cv.snap.Queue.Items = slices.Insert(rest, at, c.ClientID)
+	seq := s.queueChanged(cv)
 	return wire.Accepted(wire.ConvChannel(cv.rec.ID), seq)
 }
 

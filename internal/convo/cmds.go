@@ -41,6 +41,15 @@ func (c *conv) do(device string, cmd wire.Command, now time.Time) wire.CmdResult
 		r := c.result(ch, code, wire.ResultAccepted, now)
 		c.pump(now)
 		return r
+	case wire.QueueMoveCmd:
+		before := ""
+		if m.BeforeClientID != nil {
+			before = *m.BeforeClientID
+		}
+		ch, code := c.box.Move(m.ClientID, before, now)
+		r := c.result(ch, code, wire.ResultAccepted, now)
+		c.pump(now)
+		return r
 	case wire.QueueResumeCmd:
 		ch, ok := c.box.Resume(now)
 		if !ok {

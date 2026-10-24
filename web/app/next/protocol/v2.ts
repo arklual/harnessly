@@ -27,6 +27,7 @@ export const FEATURES = [
   'apps',
   'settings',
   'drafts',
+  'queue-move',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 export const REACHES = ['online', 'unreachable', 'unknown'] as const;
@@ -223,6 +224,7 @@ export const OPS = [
   'favorites.place',
   'goal',
   'draft.set',
+  'queue.move',
 ] as const;
 export type Op = (typeof OPS)[number];
 export const PROMOTE_TOS = ['now', 'steer'] as const;
@@ -1159,6 +1161,8 @@ export interface CommandBodies {
   // The /goal of a Claude session: typed into the agent as a queued command; empty text clears it. One line.
   goal: OpBody & { id: ConvId; text: string };
   'draft.set': OpBody & { key: ConvId | typeof DRAFT_NEW; text: string; rev: number };
+  /** Puts a queued message before another queued one (null: at the end of the line). */
+  'queue.move': OpBody & { conversationId: ConvId; clientId: ClientId; beforeClientId: ClientId | null };
 }
 export interface FirstMessage {
   clientId: ClientId;
@@ -2005,6 +2009,7 @@ const commandBodies: { [K in Op]: Decoder<CommandBodies[K]> } = {
   }),
   goal: object({ opId: id, id: convId, text: str }),
   'draft.set': object({ opId: id, key: draftKey, text: draftText, rev: seq }),
+  'queue.move': object({ ...scoped, clientId: id, beforeClientId: nullable(id) }),
 };
 
 const effectShape = { ch: channel, seq };

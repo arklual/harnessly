@@ -7,7 +7,7 @@ import type { TPending } from '@/next/ui/use-pending-list';
 import { RenameField, ROW_VARIANT, type IRowEnter, type TRowVariant } from '@/next/features/sidebar/chat-row';
 import { isFavEmpty, type IFavGroupView, type IFavView } from '@/next/features/sidebar/favorites';
 import type { IChatActions, ISidebarChat } from '@/next/features/sidebar/types';
-import useFlip from '@/next/features/sidebar/use-flip';
+import useFlip from '@/next/ui/use-flip';
 
 /** A group's pending action is kept under this key of the sidebar's pending list. */
 export const groupKey = (id: string) => `group:${id}`;

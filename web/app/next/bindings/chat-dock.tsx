@@ -16,6 +16,7 @@ import {
   answerQuestion,
   cancelMessage,
   interrupt,
+  moveQueued,
   promoteMessage,
   resumeQueue,
   retryMessage,
@@ -33,6 +34,7 @@ import DockBar from '@/next/features/composer/dock-bar';
 import DockStatus from '@/next/features/composer/dock-status';
 import { useDockStatus } from '@/next/bindings/use-dock-status';
 import Queue from '@/next/features/composer/queue';
+import { inQueueOrder } from '@/next/features/composer/queue-order';
 import type { ComposerMode, QueueRow } from '@/next/features/composer/types';
 import QuestionCard from '@/next/features/questions/question-card';
 import type { ConvId, MachineId, PromoteTo } from '@/next/protocol/v2';
@@ -56,6 +58,7 @@ const rowOf = (m: MessageView): QueueRow => ({
   attachments: m.attachments,
   state: m.state,
   steer: m.mode === 'steer',
+  ahead: m.mode === 'now',
   handed: isHanded(m),
 });
 
@@ -101,10 +104,17 @@ const ChatDock = ({ conv, machine }: IChatDockProps) => {
   const maxText = limitsOf(machine).maxText;
 
   const agentState = record?.state.k;
+  // The rows stand in the order of the machine's line; a runtime that cannot put them in another order has no grips.
+  const line = queue?.items;
   const rows = useMemo(
-    () => pending.filter((m) => waitsInQueue(m, agentState) && !fed.has(m.clientId)).map(rowOf),
-    [pending, agentState, fed],
+    () =>
+      inQueueOrder(
+        pending.filter((m) => waitsInQueue(m, agentState) && !fed.has(m.clientId)).map(rowOf),
+        line,
+      ),
+    [pending, agentState, fed, line],
   );
+  const canMove = machineView?.features.includes('queue-move') ?? false;
 
   const voice = useVoice(machine, text, onChange, read);
   const window = useContextWindow(machine, conv, working);
@@ -200,6 +210,7 @@ const ChatDock = ({ conv, machine }: IChatDockProps) => {
         onRemove={(id) => settled(cancelMessage(id))}
         onEdit={onEdit}
         onSendNow={(id) => settled(promoteMessage(id, straightTo(working)))}
+        onMove={canMove ? (id, before) => settled(moveQueued(machine, conv, id, before)) : undefined}
         onResume={() => settled(resumeQueue(machine, conv))}
         onRetry={(id) => settled(retryMessage(id))}
       />

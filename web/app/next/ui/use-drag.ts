@@ -1,21 +1,28 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import {
-  DRAG,
-  DROP,
-  EDGE,
-  type IDragSource,
-  type IDropTarget,
-  type TDragKind,
-  type TDropKind,
-  type TDropPlan,
-} from '@/next/features/sidebar/favorites';
 
-// A drag of the sidebar by hand (spec §6: no drag-and-drop library). The elements say what they are in attributes:
-// `data-drag="chat|group"` + `data-drag-id` are what can be picked up; `data-drop="favorites|group|chat|project|recent"`
-// + `data-drop-id` are where it can go. The pointer is followed on the window; what is under it is found with
-// elementFromPoint, so a row needs no handlers of its own and a long list renders nothing while the drag goes. The
-// highlight is written straight to the DOM (`data-drop-over`, `data-drop-edge`), the ghost moves by two CSS variables;
-// React hears of the drag twice, when it starts and when it ends.
+// A drag by hand (spec §6: no drag-and-drop library), for the sidebar's chats and the queue's messages. The elements
+// say what they are in attributes: `data-drag="<kind>"` + `data-drag-id` (+ `data-drag-label`, the ghost's words) are
+// what can be picked up; `data-drop="<kind>"` + `data-drop-id` are where it can go; the owner names the kinds it knows.
+// The pointer is followed on the window; what is under it is found with elementFromPoint, so a row needs no handlers of
+// its own and a long list renders nothing while the drag goes. The highlight is written straight to the DOM
+// (`data-drop-over`, `data-drop-edge`), the ghost moves by two CSS variables; React hears of the drag twice, when it
+// starts and when it ends.
+
+/** Which half of a row the pointer is over: the drop goes before the row or after it. */
+export const EDGE = { before: 'before', after: 'after' } as const;
+export type TEdge = (typeof EDGE)[keyof typeof EDGE];
+
+export interface IDragSource<K extends string = string> {
+  kind: K;
+  id: string;
+}
+
+export interface IDropTarget<K extends string = string> {
+  kind: K;
+  /** What is under the pointer; absent for a place that is one as a whole (the favorites, the recent chats). */
+  id?: string;
+  edge?: TEdge;
+}
 
 /** A mouse picks a row up after this many pixels; a finger after it rests this long (a swipe is the list's scroll). */
 const MOUSE_SLOP = 5;
@@ -25,46 +32,48 @@ const HOLD_MS = 380;
 const SCROLL_ZONE = 44;
 const SCROLL_STEP = 14;
 
-const DRAG_KINDS: readonly string[] = Object.values(DRAG);
-const DROP_KINDS: readonly string[] = Object.values(DROP);
+const kindOf = <K extends string>(kinds: readonly K[], value: string | undefined): K | null =>
+  kinds.find((kind) => kind === value) ?? null;
 
-const dragKindOf = (value: string | undefined): TDragKind | null =>
-  value !== undefined && DRAG_KINDS.includes(value) ? (value as TDragKind) : null;
-const dropKindOf = (value: string | undefined): TDropKind | null =>
-  value !== undefined && DROP_KINDS.includes(value) ? (value as TDropKind) : null;
-
-export interface IGhost {
-  kind: TDragKind;
+export interface IGhost<K extends string = string> {
+  kind: K;
   label: string;
 }
 
-export interface IUseDrag {
+export interface IUseDrag<K extends string = string> {
   /** The drag in progress, null when none; use it with usePresence for the ghost's exit. */
-  ghost: IGhost | null;
+  ghost: IGhost<K> | null;
   /** The ghost element: it follows the pointer through --gx and --gy. */
   ghostRef: (node: HTMLElement | null) => void;
 }
 
-interface IOptions {
+interface IOptions<TDrag extends string, TDrop extends string, TPlan> {
+  /** The element that holds the rows; it scrolls while the pointer is at its edge. */
   listRef: RefObject<HTMLElement | null>;
+  dragKinds: readonly TDrag[];
+  dropKinds: readonly TDrop[];
+  /** Whether a drop here is a place between rows, drawn as a line at the row's edge, and not the row as a whole. */
+  lined?: (source: IDragSource<TDrag>, target: IDropTarget<TDrop>) => boolean;
+  /** The words of the ghost; by default the picked element's `data-drag-label`. */
+  labelOf?: (el: HTMLElement) => string;
   /** What dropping `source` on `target` asks for; null: nothing, the place is not highlighted. */
-  resolve: (source: IDragSource, target: IDropTarget) => TDropPlan | null;
-  onDrop: (plan: TDropPlan) => void;
+  resolve: (source: IDragSource<TDrag>, target: IDropTarget<TDrop>) => TPlan | null;
+  onDrop: (plan: TPlan) => void;
 }
 
-interface ITracking {
+interface ITracking<TDrag extends string, TPlan> {
   pointerId: number;
   pointerType: string;
   x0: number;
   y0: number;
   x: number;
   y: number;
-  source: IDragSource;
+  source: IDragSource<TDrag>;
   label: string;
   el: HTMLElement;
   active: boolean;
   hold: number | undefined;
-  plan: TDropPlan | null;
+  plan: TPlan | null;
   box: HTMLElement | null;
   scroll: number;
   frame: number | undefined;
@@ -75,14 +84,24 @@ const clear = (box: HTMLElement | null) => {
   box?.removeAttribute('data-drop-edge');
 };
 
+const defaultLabel = (el: HTMLElement) => el.dataset.dragLabel ?? '';
+
 /** Picks rows of the list up with the pointer and drops them where `resolve` says they go. */
-const useDrag = ({ listRef, resolve, onDrop }: IOptions): IUseDrag => {
-  const [ghost, setGhost] = useState<IGhost | null>(null);
+const useDrag = <TDrag extends string, TDrop extends string, TPlan>({
+  listRef,
+  dragKinds,
+  dropKinds,
+  lined,
+  labelOf = defaultLabel,
+  resolve,
+  onDrop,
+}: IOptions<TDrag, TDrop, TPlan>): IUseDrag<TDrag> => {
+  const [ghost, setGhost] = useState<IGhost<TDrag> | null>(null);
   const node = useRef<HTMLElement | null>(null);
   const pos = useRef({ x: 0, y: 0 });
-  const latest = useRef({ resolve, onDrop });
+  const latest = useRef({ resolve, onDrop, lined, labelOf, dragKinds, dropKinds });
   useEffect(() => {
-    latest.current = { resolve, onDrop };
+    latest.current = { resolve, onDrop, lined, labelOf, dragKinds, dropKinds };
   });
 
   const place = useCallback(() => {
@@ -100,26 +119,25 @@ const useDrag = ({ listRef, resolve, onDrop }: IOptions): IUseDrag => {
   useEffect(() => {
     const list = listRef.current;
     if (!list) return;
-    let track: ITracking | null = null;
+    let track: ITracking<TDrag, TPlan> | null = null;
 
-    const hit = (t: ITracking) => {
+    const hit = (t: ITracking<TDrag, TPlan>) => {
       const under = document.elementFromPoint(t.x, t.y);
       const el = under?.closest<HTMLElement>('[data-drop]') ?? null;
       let box: HTMLElement | null = null;
-      let plan: TDropPlan | null = null;
-      const kind = dropKindOf(el?.dataset.drop);
+      let plan: TPlan | null = null;
+      const kind = kindOf(latest.current.dropKinds, el?.dataset.drop);
       if (el && kind && list.contains(el)) {
         const rect = el.getBoundingClientRect();
         const edge = t.y < rect.top + rect.height / 2 ? EDGE.before : EDGE.after;
-        const target: IDropTarget = { kind, id: el.dataset.dropId, edge };
+        const target: IDropTarget<TDrop> = { kind, id: el.dataset.dropId, edge };
         plan = latest.current.resolve(t.source, target);
         if (plan) {
           box = el.dataset.dropBox === 'parent' ? el.parentElement : el;
-          const lined =
-            kind === DROP.chat || (kind === DROP.group && t.source.kind === DRAG.group) ? edge : null;
+          const line = latest.current.lined?.(t.source, target) ? edge : null;
           if (box !== t.box) clear(t.box);
           box?.setAttribute('data-drop-over', 'true');
-          if (lined) box?.setAttribute('data-drop-edge', lined);
+          if (line) box?.setAttribute('data-drop-edge', line);
           else box?.removeAttribute('data-drop-edge');
         }
       }
@@ -128,7 +146,12 @@ const useDrag = ({ listRef, resolve, onDrop }: IOptions): IUseDrag => {
       t.box = plan ? box : null;
     };
 
-    const autoscroll = (t: ITracking) => {
+    const autoscroll = (t: ITracking<TDrag, TPlan>) => {
+      // A list that does not scroll has nothing to wait for at its edges.
+      if (list.scrollHeight <= list.clientHeight) {
+        t.scroll = 0;
+        return;
+      }
       const rect = list.getBoundingClientRect();
       let speed = 0;
       if (t.y < rect.top + SCROLL_ZONE)
@@ -182,7 +205,7 @@ const useDrag = ({ listRef, resolve, onDrop }: IOptions): IUseDrag => {
       if (drop && t.plan) latest.current.onDrop(t.plan);
     };
 
-    const activate = (t: ITracking) => {
+    const activate = (t: ITracking<TDrag, TPlan>) => {
       t.active = true;
       window.clearTimeout(t.hold);
       t.el.setAttribute('data-dragging', 'true');
@@ -229,10 +252,10 @@ const useDrag = ({ listRef, resolve, onDrop }: IOptions): IUseDrag => {
       const target = event.target as HTMLElement;
       if (target.closest('input, textarea, [data-nodrag]')) return;
       const el = target.closest<HTMLElement>('[data-drag]');
-      const kind = dragKindOf(el?.dataset.drag);
+      const kind = kindOf(latest.current.dragKinds, el?.dataset.drag);
       const id = el?.dataset.dragId;
       if (!el || !kind || !id || !list.contains(el)) return;
-      const t: ITracking = {
+      const t: ITracking<TDrag, TPlan> = {
         pointerId: event.pointerId,
         pointerType: event.pointerType,
         x0: event.clientX,
@@ -240,7 +263,7 @@ const useDrag = ({ listRef, resolve, onDrop }: IOptions): IUseDrag => {
         x: event.clientX,
         y: event.clientY,
         source: { kind, id },
-        label: el.querySelector('.hx-item__title')?.textContent ?? '',
+        label: latest.current.labelOf(el),
         el,
         active: false,
         hold: undefined,
