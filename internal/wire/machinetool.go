@@ -119,8 +119,9 @@ func (p MachineProc) Validate() error {
 	if p.Port != nil && (*p.Port < 1 || *p.Port > 65535) {
 		port = fmt.Errorf("port: %d", *p.Port)
 	}
+	// Init is listed (in a container it is a shell), never stopped: pid 1 comes only guarded.
 	var pid error
-	if p.PID < 2 {
+	if p.PID < 1 || p.PID == 1 && !p.Guard {
 		pid = fmt.Errorf("pid: %d", p.PID)
 	}
 	var start error

@@ -333,7 +333,7 @@
       "required": ["pid", "startTime", "name", "command", "cpu", "rss", "kind", "port", "stuck", "guard"],
       "additionalProperties": false,
       "properties": {
-        "pid": {"type": "integer", "minimum": 2},
+        "pid": {"type": "integer", "minimum": 1},
         "startTime": {"type": "string", "pattern": "^(0|[1-9][0-9]*)$"},
         "name": {"type": "string", "minLength": 1},
         "command": {"type": "string"},
