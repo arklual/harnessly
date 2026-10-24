@@ -833,6 +833,27 @@ test('7e. what the agent asks its pane to show (`ticksly open`) opens there: a d
   await expect(pane).toHaveCount(0);
 });
 
+test('7f. a chip opens what it names in its own view: a task in the task tab, a site in the browser', async () => {
+  const input = page.locator('.hx-stage .hx-composer__input');
+  await input.fill('your references');
+  await input.press('Enter');
+  const answer = feed().locator('.hx-ref').filter({ hasText: 'TCK-12' }).last();
+  await expect(answer).toBeVisible({ timeout: 60_000 });
+
+  await answer.click();
+  const pane = page.locator('.hx-pane');
+  await expect(pane.locator('.tw-rpane-panel-task')).toBeVisible({ timeout: 15_000 });
+  await expect(pane.locator('.hx-tab[aria-selected="true"]')).toContainText('TCK-12');
+  await expect(pane.locator('.hx-tbrowser')).toHaveCount(0);
+
+  await feed().locator('.hx-ref').filter({ hasText: 'example.com' }).last().click();
+  await expect(pane.locator('.hx-tab[aria-selected="true"]')).toContainText('example.com');
+
+  await page.locator('.hx-header').click();
+  await page.keyboard.press('Escape');
+  await expect(pane).toHaveCount(0);
+});
+
 test('8. the new project dialog lists folders of the machine', async () => {
   await page.locator('.hx-nav__add').click();
   const dialog = page.getByRole('dialog');

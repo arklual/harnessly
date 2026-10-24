@@ -23,7 +23,7 @@ import Icon from '@/next/ui/icon';
 import type { IAddress } from '@/next/features/pane/address';
 import { CLIENT_ID } from '@/next/bindings/agent-terminal';
 import { pageText } from '@/next/bindings/outcome';
-import { closeTerminal, loadTasks, loadTerminals, openTerminal } from '@/next/commands/pages';
+import { closeTerminal, loadOpenTarget, loadTasks, loadTerminals, openTerminal } from '@/next/commands/pages';
 import { machineApi } from '@/next/core/net/machine';
 import { fetchPorts, openPreview, type IListeningPort } from '@/next/core/net/preview';
 import { hasFeature, useMachines } from '@/next/stores/machines';
@@ -864,7 +864,22 @@ export const useRightPane = (
       setState((s) => ({ ...s, tabs: [...s.tabs.filter((x) => x.kind !== 'files'), tab], active: tab.id }));
     });
   };
-  const openLink = (href: string) => handoff([{ kind: 'browser', target: href }]);
+  // A chip or a link of the feed opens where the agent's open command would put it (the runtime's rules): a task, a
+  // merge request or a document in its own tab, any other site in the browser.
+  const openRef = (ref: string) => {
+    if (!conv) return;
+    void loadOpenTarget(conv.machineId, conv.id, ref).then((res) => {
+      if (!('ok' in res)) {
+        const nothing = res.r === 'refused' && res.code === 'not-found';
+        toast(nothing ? t('next.pane.nothingToOpen') : pageText(res), { tone: 'error' });
+        return;
+      }
+      const { tab, target } = res.value;
+      if (tab === 'browser') handoff([{ kind: 'browser', target }]);
+      else if (legacy.show(tab, target)) setOpen(true);
+      else toast(t('next.pane.notYet'), { tone: 'error' });
+    });
+  };
 
   const header = conv ? { open, onToggle: () => (open ? setOpen(false) : show()) } : null;
   const drawer = conv && (
@@ -964,6 +979,6 @@ export const useRightPane = (
     open,
     sideFloat,
     openFile,
-    openLink,
+    openRef,
   };
 };

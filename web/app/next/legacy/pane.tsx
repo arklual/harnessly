@@ -106,6 +106,9 @@ export interface ILegacyPane {
   tools: ILegacyTool[];
   /** Opens a tool of `tools` and answers the id of its tab. */
   open: (toolId: string) => string;
+  /** Opens a task, a merge request or a document in its own tab, as the agent's open command does; false while the
+   *  conversation has no Legacy tab. */
+  show: (kind: 'task' | 'gitlab' | 'artifacts', target: string) => boolean;
   close: (id: string) => void;
   /** The person brought the tab forward: it is read. */
   pick: (id: string) => void;
@@ -254,6 +257,11 @@ export const useLegacyPane = (conv: Conversation | null, options: ILegacyPaneOpt
       const kind = toolId.slice(PREFIX.length) as TPaneTabKind;
       contents.open(kind);
       return `${PREFIX}${paneTabId(kind, null)}`;
+    },
+    show: (kind, target) => {
+      if (!tab) return false;
+      contents.open(kind, target);
+      return true;
     },
     close: (id) => {
       const x = find(id);

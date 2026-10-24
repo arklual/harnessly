@@ -25,8 +25,6 @@ import { useConversationChannel } from '@/next/core/realtime/hub';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
 import { useConnection } from '@/next/stores/connection';
 import { useFeed, useGates } from '@/next/stores/conversation';
-import { appConfig } from '@/platform/config';
-import type { RefKind } from '@/next/features/chat/types';
 import { useConversation } from '@/next/stores/conversations';
 import { useMachine } from '@/next/stores/machines';
 import { useMe } from '@/next/stores/me';
@@ -40,16 +38,9 @@ interface IChatViewProps {
   onRetryLoad: () => void;
   /** A file of a turn, in the right pane. */
   onOpenFile?: (path: string) => void;
-  /** A link of the text, in the right pane's browser. */
-  onOpenLink?: (href: string) => void;
+  /** A task, a merge request or a link of the text, in the right pane: the runtime says which of its tabs shows it. */
+  onOpenRef?: (ref: string) => void;
 }
-
-/** Where a chip of the text leads: its link, or the tracker's page of a task. */
-const refHref = (kind: RefKind, label: string, href: string | null): string | null => {
-  if (href) return href;
-  const issue = appConfig().trackerIssueUrl;
-  return kind === 'task' && issue ? issue.replace('{key}', label) : null;
-};
 
 interface IGateOfProps {
   machine: MachineId;
@@ -77,7 +68,7 @@ const GateOf = ({ machine, conv, permissionId }: IGateOfProps) => {
   );
 };
 
-const ChatView = ({ conv, machine, onRetryLoad, onOpenFile, onOpenLink }: IChatViewProps) => {
+const ChatView = ({ conv, machine, onRetryLoad, onOpenFile, onOpenRef }: IChatViewProps) => {
   useConversationChannel(machine, conv);
   const items = useFeedItems(conv, machine);
   const feed = useFeed(conv);
@@ -161,9 +152,8 @@ const ChatView = ({ conv, machine, onRetryLoad, onOpenFile, onOpenLink }: IChatV
         workingSince={workingSince}
         onOpenFile={onOpenFile}
         onOpenRef={(kind, label, href) => {
-          const to = refHref(kind, label, href);
-          if (to) onOpenLink?.(to);
-          else if (kind === 'file') onOpenFile?.(label.replace(/:\d+$/, ''));
+          if (kind === 'file' && !href) onOpenFile?.(label.replace(/:\d+$/, ''));
+          else onOpenRef?.(href ?? label);
         }}
         onLoadSteps={onLoadSteps}
         onContinueTurn={() => resend(t('next.turnEnd.continueText'))}

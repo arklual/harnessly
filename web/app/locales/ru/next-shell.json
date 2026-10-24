@@ -376,6 +376,8 @@
   "next.pane.machineGroup": "Машина {name}",
   "next.pane.machine": "Машина",
   "next.pane.machineHint": "Нагрузка и тяжёлые процессы",
+  "next.pane.nothingToOpen": "Здесь открывать нечего: это не задача, не merge request и не ссылка",
+  "next.pane.notYet": "Панель ещё не готова: агент чата не запущен",
   "next.pane.agentTerminal": "Агентский терминал",
   "next.pane.agentTerminalHint": "Что запускает агент в папке чата",
   "next.pane.shell": "Терминал",

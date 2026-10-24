@@ -537,6 +537,14 @@ export interface LegacyTab {
   agentSessionId: string | null;
   cwd: string;
 }
+/** The tab of the right pane a chip or a link opens in (GET /api/v2/conversations/{id}/open): a tracker task, a
+ *  GitLab merge request or commit, a published document or board, any other site in the browser. */
+export const OPEN_TABS = ['task', 'gitlab', 'artifacts', 'browser'] as const;
+export type OpenTab = (typeof OPEN_TABS)[number];
+export interface OpenTarget {
+  tab: OpenTab;
+  target: string;
+}
 export type FileKind = 'file' | 'directory';
 export const FILE_KINDS: readonly FileKind[] = ['file', 'directory'];
 /** One entry of a conversation's folder; path is from the folder's root. */
@@ -1336,6 +1344,7 @@ const appsFeed: Decoder<AppsFeed> = object({
   staleDays: (v, p) => (int(v, p) >= 1 ? (v as number) : fail(p, 'below 1')),
   apps: array(appFeed),
 });
+const openTarget: Decoder<OpenTarget> = object({ tab: oneOf(OPEN_TABS), target: id });
 const legacyTab: Decoder<LegacyTab> = object({
   tabId: id,
   workspaceId: str,
@@ -1762,6 +1771,7 @@ export const parsePage = {
   file: (v: unknown): FileContent => object({ path: id, content: str, revision: id, bytes: int })(v, '$'),
   tasks: (v: unknown): Task[] => array(task)(v, '$'),
   legacy: (v: unknown): LegacyTab => legacyTab(v, '$'),
+  open: (v: unknown): OpenTarget => openTarget(v, '$'),
   context: (v: unknown): ConvContext => convContext(v, '$'),
   machineStats: (v: unknown): MachineStats => machineStats(v, '$'),
   machineStop: (v: unknown): MachineStopped => machineStopped(v, '$'),

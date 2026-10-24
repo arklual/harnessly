@@ -110,6 +110,7 @@ describe('v2 closed lists', () => {
     DesignKind: v2.DESIGN_KINDS,
     FileKind: v2.FILE_KINDS,
     AppID: v2.APP_IDS,
+    OpenTab: v2.OPEN_TABS,
     AppState: v2.APP_STATES,
     AppReason: v2.APP_REASONS,
     AppSectionID: v2.APP_SECTION_IDS,
