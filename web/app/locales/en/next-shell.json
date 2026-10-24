@@ -272,6 +272,7 @@
   "next.pane.browserHint": "Any address, dev servers and stands",
   "next.pane.newTab": "New tab",
   "next.pane.address": "Address or port",
+  "next.pane.showLink": "{name} — show the link",
   "next.pane.portDown": "Nothing runs on port {port}. Start the server and reload",
   "next.pane.addressLabel": "Address",
   "next.pane.newBrowserTab": "New browser tab",
