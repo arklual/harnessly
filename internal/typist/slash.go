@@ -49,11 +49,27 @@ func SetEffort(p Pane, c Clock, effort wire.Effort) error {
 	return slash(p, c, "/effort "+string(effort), func(plain string) int { return len(said.FindAllStringIndex(plain, -1)) })
 }
 
+// slash types the command and leaves the box clean whatever came of it: a command that did not go through (its Enter
+// lost, a question closed) is cleared out of the box, never left for the next message to find.
 func slash(p Pane, c Clock, line string, applied func(plain string) int) error {
+	err := slashOnce(p, c, line, applied)
+	if err != nil && err != ErrNotAtPrompt && err != ErrInputOccupied {
+		ClearOwn(p, c, wire.ProviderClaude, line, false)
+	}
+	return err
+}
+
+func slashOnce(p Pane, c Clock, line string, applied func(plain string) int) error {
 	before := Look(p, wire.ProviderClaude)
 	switch {
 	case !before.Readable || !before.InputLine || before.Busy || before.Menu != NoMenu:
 		return ErrNotAtPrompt
+	case before.Input != "" && HarnessLeftover(before, wire.ProviderClaude):
+		// An earlier command of ours left in the box: it goes first.
+		if !ClearOwn(p, c, wire.ProviderClaude, before.Box, false) {
+			return ErrInputOccupied
+		}
+		before = Look(p, wire.ProviderClaude)
 	case before.Input != "":
 		return ErrInputOccupied
 	}

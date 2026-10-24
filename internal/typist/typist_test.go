@@ -98,16 +98,26 @@ func TestALongTextIsPastedThenEntered(t *testing.T) {
 // stuck. The retry finds the text as its own and presses only Enter.
 func TestALostEnterIsPressedAgainThenTheRetryEntersOnly(t *testing.T) {
 	typed := withInput(t, "hello there")
-	p := newPane(tui(t, "claude-idle-placeholder.ansi.txt"))
-	p.onSend = func(call string) { p.set(typed) }
+	idle := tui(t, "claude-idle-placeholder.ansi.txt")
+	p := newPane(idle)
+	p.onSend = func(call string) {
+		if call == "keys:C-u" {
+			p.set(idle)
+			return
+		}
+		p.set(typed)
+	}
 	clock := newClock()
 	res := Type(Message{Text: "hello there"}, claude, p, clock)
-	if res.Outcome != Stuck || !reflect.DeepEqual(p.sent(), []string{"line:hello there", "keys:Enter", "keys:Enter"}) {
+	// Stuck after three Enters: the text is cleared out of the box (ctrl+u, never ctrl+c), not left for the next one.
+	if res.Outcome != Stuck || !reflect.DeepEqual(p.sent(), []string{"line:hello there", "keys:Enter", "keys:Enter", "keys:C-u"}) {
 		t.Fatalf("%+v %v", res.Outcome, p.sent())
 	}
-	if clock.slept > confirmLimit+confirmPoll {
+	if clock.slept > confirmLimit+confirmPoll+clearStep {
 		t.Fatalf("waited %v", clock.slept)
 	}
+	// A box found holding the message (a restart, an Enter that did not take): only its Enter is pressed.
+	p.set(typed)
 	p.calls = nil
 	leaves(t, p)
 	res = Type(Message{Text: "hello there"}, claude, p, newClock())
@@ -230,17 +240,28 @@ func TestMorePicturesThanTheMessageHasAreSomeoneElses(t *testing.T) {
 	}
 }
 
+// Claude kept the path as text (no reference came): the try fails and takes its path text out of the box, so no later
+// Enter sends a message of paths.
 func TestAPictureThatDoesNotShowUpFails(t *testing.T) {
-	p := newPane(tui(t, "claude-idle-placeholder.ansi.txt"))
+	idle := tui(t, "claude-idle-placeholder.ansi.txt")
+	p := newPane(idle)
+	p.onSend = func(call string) {
+		switch call {
+		case "paste:/u/1.png":
+			p.set(withInput(t, "/u/1.png"))
+		case "keys:C-u":
+			p.set(idle)
+		}
+	}
 	clock := newClock()
 	res := Type(Message{Text: "look", Images: []string{"/u/1.png"}}, claude, p, clock)
 	if res.Outcome != Failed || !res.Typed || res.Err != errPicture {
 		t.Fatalf("%+v", res)
 	}
-	if clock.slept > imageConfirmBase {
+	if clock.slept > imageConfirmBase+clearStep {
 		t.Fatalf("waited %v", clock.slept)
 	}
-	if sent := p.sent(); len(sent) == 0 || sent[len(sent)-1] != "keys:C-u" {
+	if sent := p.sent(); !reflect.DeepEqual(sent, []string{"paste:/u/1.png", "keys:C-u"}) {
 		t.Fatalf("the pasted paths stay in the box: %q", sent)
 	}
 }

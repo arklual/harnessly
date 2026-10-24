@@ -10,6 +10,7 @@ import (
 	"slices"
 
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
+	"github.com/ly-solutions/harnessly/internal/screen"
 	"github.com/ly-solutions/harnessly/internal/transcript"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
@@ -338,6 +339,20 @@ func (f *Feed) Resume(id string) (wire.Turn, bool) {
 func (f *Feed) FindUser(offset int64, at wire.Ms) (string, bool) {
 	for i, e := range f.b.entries {
 		if e.T != wire.EntryUser || e.ClientID != nil {
+			continue
+		}
+		if off := f.b.offsets[i]; off >= 0 && off >= offset || off < 0 && e.At >= at-clockSkew {
+			return e.ID, true
+		}
+	}
+	return "", false
+}
+
+// FindUserText is FindUser for one message: the first user entry at or after offset (or written at or after at) that
+// carries its text. An entry of someone else — the person typing into the terminal, another tool — is never taken for it.
+func (f *Feed) FindUserText(offset int64, at wire.Ms, text string) (string, bool) {
+	for i, e := range f.b.entries {
+		if e.T != wire.EntryUser || e.ClientID != nil || !screen.SameMessage(e.Text, text) {
 			continue
 		}
 		if off := f.b.offsets[i]; off >= 0 && off >= offset || off < 0 && e.At >= at-clockSkew {
