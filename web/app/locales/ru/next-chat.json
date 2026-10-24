@@ -207,8 +207,6 @@
   "next.picker.failed": "Модель не сменилась",
   "next.picker.effortNone": "У этой модели одна глубина мышления",
   "next.picker.cantSwitch": "Этот агент не меняет модель в начатом чате — начните новый",
-  "next.picker.waitTurn": "Дождитесь конца хода — тогда модель сменится",
-  "next.picker.notRunning": "Агент не запущен — отправьте сообщение, потом смените модель",
   "next.composer.placeholderNew": "Опишите задачу агенту или перетащите файлы…",
   "next.picker.notInstalled": "{agent} не установлен на этой машине",
   "next.picker.loginRequired": "Войдите в {agent} на этой машине",
@@ -258,5 +256,16 @@
   "next.composer.sendNow": "Сразу",
   "next.composer.sendNowTip": "Сразу в ход работы — агент прочитает после текущего шага",
   "next.message.handed": "Агент прочитает после текущего шага",
-  "next.message.steerRead": "Прочитано агентом в ходе работы"
+  "next.message.steerRead": "Прочитано агентом в ходе работы",
+  "next.modelSwitch.label": "Модель",
+  "next.modelSwitch.fromTo": "{from} → {to}",
+  "next.modelSwitch.effort": "effort {effort}",
+  "next.modelSwitch.pendingTurn": "Модель сменится на {to} после хода",
+  "next.modelSwitch.pendingTurnEffort": "Effort сменится на {effort} после хода",
+  "next.modelSwitch.pendingLaunch": "Модель сменится на {to} при запуске агента",
+  "next.modelSwitch.pendingLaunchEffort": "Effort сменится на {effort} при запуске агента",
+  "next.launch.title": "Запуск агента",
+  "next.launch.step.launch": "Запускаю агента",
+  "next.launch.step.model": "Применяю модель",
+  "next.launch.step.send": "Отправляю сообщение"
 }

@@ -21,11 +21,13 @@ import {
   VIRTUAL_FROM,
   type IFeedWindow,
 } from '@/next/features/chat/feed-window';
+import { shortModelName } from '@/next/features/composer/agents';
 import { RefContext, type IRefContext } from '@/next/features/chat/ref-chip';
 import NowBlock from '@/next/features/chat/now';
 import WaitingLine from '@/next/features/chat/waiting';
 import TurnView, { type ITurnHandlers } from '@/next/features/chat/turn';
 import type { FeedDensity, FeedItem, Ms, RefInfo, RefKind } from '@/next/features/chat/types';
+import ModelSwitchRow from '@/next/features/chat/model-switch';
 import UserMessage from '@/next/features/chat/user-message';
 import Icon from '@/next/ui/icon';
 import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
@@ -80,6 +82,8 @@ export interface IFeedProps extends THandlers {
   /** The agent is done talking and waits for this many background agents; a tap shows them. Shown in place of the timer. */
   waiting?: { count: number; onOpen: () => void } | null;
   refs?: Readonly<Record<string, RefInfo>>;
+  /** A model's id as people say it, for the lines of changed models. */
+  modelLabel?: (id: string) => string;
   onOpenRef?: (kind: RefKind, label: string, href: string | null) => void;
   /** The chat the chips ask where a merge request opens; without it they ask nothing. */
   /** What stands over the bottom of the feed: questions, queue, composer. */
@@ -118,11 +122,13 @@ interface IRowProps {
   offline: boolean;
   machineName: string;
   handlers: ITurnHandlers;
+  modelLabel: (id: string) => string;
   measure: (element: HTMLDivElement | null) => void;
 }
 
-const Row = memo(({ item, open, enter, offline, machineName, handlers, measure }: IRowProps) => (
+const Row = memo(({ item, open, enter, offline, machineName, handlers, modelLabel, measure }: IRowProps) => (
   <div ref={measure} className="hx-turnwrap" data-key={item.key} data-enter={enter || undefined}>
+    {item.kind === 'switch' && <ModelSwitchRow item={item} label={modelLabel} />}
     {/* The bubble is the same element going out and as the turn's prompt: it settles in place. */}
     {item.kind === 'outgoing' ? (
       <UserMessage
@@ -134,6 +140,7 @@ const Row = memo(({ item, open, enter, offline, machineName, handlers, measure }
         onDelete={handlers.onDeleteMessage}
       />
     ) : (
+      item.kind === 'turn' &&
       item.prompt && (
         <UserMessage
           text={item.prompt.text}
@@ -160,8 +167,13 @@ const Spacer = ({ px }: { px: number }) => (
   />
 );
 
-const isNew = (item: FeedItem, after: Ms): boolean =>
-  item.kind === 'turn' ? item.turn.startedAt > after : item.message.createdAt > after;
+const startOf = (item: FeedItem): Ms => {
+  if (item.kind === 'turn') return item.turn.startedAt;
+  if (item.kind === 'switch') return item.at;
+  return item.message.createdAt;
+};
+
+const isNew = (item: FeedItem, after: Ms): boolean => startOf(item) > after;
 
 /** The drawn range by keys, so turns that load above do not shift what is drawn; null: everything. */
 interface IKeyWindow {
@@ -184,6 +196,7 @@ const Feed = (props: IFeedProps) => {
     machineName,
     workingSince = null,
     waiting = null,
+    modelLabel = shortModelName,
   } = props;
   const scrollerRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
@@ -441,6 +454,7 @@ const Feed = (props: IFeedProps) => {
                     offline={offline}
                     machineName={machineName}
                     handlers={handlers}
+                    modelLabel={modelLabel}
                     measure={measure}
                   />
                 ))}

@@ -205,7 +205,23 @@ export interface OutgoingItem {
   message: Message;
 }
 
-export type FeedItem = TurnItem | OutgoingItem;
+/** A model the conversation ran on, as the feed names it. */
+export interface SwitchModel {
+  id: string;
+  effort: string | null;
+}
+
+/** A change of model the runtime applied, drawn where it happened: «Model: Opus 5.5 → Sonnet 5.5 · effort high». */
+export interface ModelSwitchItem {
+  kind: 'switch';
+  key: string;
+  at: Ms;
+  /** Null: the conversation had no model on record. */
+  from: SwitchModel | null;
+  to: SwitchModel;
+}
+
+export type FeedItem = TurnItem | OutgoingItem | ModelSwitchItem;
 
 /** A reference the agent's text mentions: a task, a merge request, a file or a link. */
 export type RefKind = 'task' | 'mr' | 'file' | 'link';

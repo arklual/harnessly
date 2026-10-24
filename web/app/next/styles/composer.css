@@ -554,6 +554,99 @@
   flex: none;
 }
 
+/* ── What the server holds back and does by itself: a model change that waits, the steps of a start ── */
+.hx-dockstat {
+  display: grid;
+  grid-template-rows: 1fr;
+  margin: 0 18px;
+  border: 1px solid var(--hx-border-strong);
+  border-bottom: 0;
+  border-radius: 20px 20px 0 0;
+  background: linear-gradient(var(--hx-bg-hover), var(--hx-bg-hover)), var(--hx-bg-raised);
+  color: var(--hx-fg-2);
+  font-size: var(--hx-text-sm);
+  animation: hx-dockstat-in 360ms var(--hx-ease-out) backwards;
+}
+.hx-dockstat[data-state='closing'] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    grid-template-rows 240ms var(--hx-ease-out),
+    opacity 200ms ease-out;
+}
+.hx-dockstat__clip {
+  min-height: 0;
+  overflow: hidden;
+}
+.hx-dockstat__line,
+.hx-dockstat__steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  margin: 0;
+  padding: 3px 14px;
+  list-style: none;
+  line-height: 20px;
+}
+.hx-dockstat__steps {
+  flex-wrap: wrap;
+  gap: 2px 6px;
+}
+.hx-dockstat__ic,
+.hx-dockstat__mark {
+  flex: none;
+  color: var(--hx-fg-3);
+}
+.hx-dockstat__line > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hx-dockstat__step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--hx-fg-3);
+  transition: color 240ms var(--hx-ease-out);
+}
+.hx-dockstat__step + .hx-dockstat__step::before {
+  content: '→';
+  margin-right: 2px;
+  color: var(--hx-fg-3);
+  opacity: 0.6;
+}
+.hx-dockstat__step[data-state='active'] {
+  color: var(--hx-fg-1);
+}
+.hx-dockstat__step[data-state='active'] .hx-dockstat__mark {
+  color: var(--hx-accent);
+  animation: hx-spin 1s linear infinite;
+}
+.hx-dockstat__step[data-state='done'] {
+  color: var(--hx-fg-2);
+}
+.hx-dockstat__step[data-state='done'] .hx-dockstat__mark {
+  color: var(--hx-success);
+}
+.hx-dockstat + .hx-queue {
+  border-radius: 0;
+}
+@keyframes hx-dockstat-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-dockstat,
+  .hx-dockstat__step[data-state='active'] .hx-dockstat__mark {
+    animation: none;
+  }
+}
+
 /* ── Queue: what waits to go to the agent ── */
 .hx-queue {
   position: relative;

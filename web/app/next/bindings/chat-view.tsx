@@ -18,6 +18,7 @@ import ChatDock from '@/next/bindings/chat-dock';
 import { uploadSrc } from '@/next/commands/uploads';
 import { AttachmentSrc } from '@/next/ui/attachment-thumb';
 import { useFeedItems } from '@/next/bindings/feed-items';
+import { modelName, pickerAgentOf } from '@/next/features/composer/agents';
 import Feed from '@/next/features/chat/feed';
 import GateCard from '@/next/features/questions/gate-card';
 import type { PermissionScope } from '@/next/features/questions/types';
@@ -164,6 +165,17 @@ const ChatView = ({
 
   const srcOf = useCallback((item: { id: string }) => uploadSrc(machine, item), [machine]);
 
+  // A model as the machine's agent names it («Sonnet 5.5»), for the lines of changed models in the feed.
+  const agents = machineView?.machine.agents;
+  const provider = record?.provider;
+  const modelLabel = useCallback(
+    (id: string) => {
+      const agent = provider ? pickerAgentOf(agents ?? [], provider) : null;
+      return agent ? modelName(agent, id) : id;
+    },
+    [agents, provider],
+  );
+
   return (
     <AttachmentSrc.Provider value={srcOf}>
       <Feed
@@ -184,6 +196,7 @@ const ChatView = ({
         machineName={machineView?.machine.name ?? machine}
         workingSince={workingSince}
         waiting={waitingAgents > 0 ? { count: waitingAgents, onOpen: onShowBackground } : null}
+        modelLabel={modelLabel}
         onOpenFile={onOpenFile}
         onOpenRef={(kind, label, href) => {
           if (kind === 'file' && !href) onOpenFile?.(label.replace(/:\d+$/, ''));

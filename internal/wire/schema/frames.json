@@ -710,6 +710,27 @@
         "effort": {"oneOf": [{"$ref": "#/$defs/Effort"}, {"type": "null"}]}
       }
     },
+    "PendingModel": {
+      "type": "object",
+      "required": ["id", "effort", "since", "applying"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "effort": {"oneOf": [{"$ref": "#/$defs/Effort"}, {"type": "null"}]},
+        "since": {"type": "integer", "minimum": 0},
+        "applying": {"type": "boolean"}
+      }
+    },
+    "ModelSwitch": {
+      "type": "object",
+      "required": ["at", "from", "to"],
+      "additionalProperties": false,
+      "properties": {
+        "at": {"type": "integer", "minimum": 0},
+        "from": {"oneOf": [{"$ref": "#/$defs/Model"}, {"type": "null"}]},
+        "to": {"$ref": "#/$defs/Model"}
+      }
+    },
     "AgentState": {
       "oneOf": [
         {
@@ -914,6 +935,8 @@
         "gate": {"oneOf": [{"$ref": "#/$defs/GateRef"}, {"type": "null"}]},
         "goal": {"$ref": "#/$defs/Goal"},
         "recap": {"$ref": "#/$defs/Recap"},
+        "pendingModel": {"$ref": "#/$defs/PendingModel"},
+        "modelLog": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/ModelSwitch"}},
         "rev": {"type": "integer", "minimum": 1}
       }
     },

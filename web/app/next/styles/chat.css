@@ -1607,3 +1607,36 @@ html[data-theme='dark'] .hx-ref[data-type='link'] {
 .hx-root[data-text='l'] :is(.hx-feed > *, .hx-stage .hx-composer) {
   zoom: 1.1;
 }
+
+/* A change of model in the feed: a quiet line between turns, no bubble. */
+.hx-modelswitch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 2px 0;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+}
+.hx-modelswitch__ic {
+  flex: none;
+}
+.hx-modelswitch__text {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0 6px;
+  min-width: 0;
+}
+.hx-modelswitch__label::after {
+  content: ':';
+}
+.hx-modelswitch__models {
+  color: var(--hx-fg-2);
+  font-weight: var(--hx-weight-medium);
+}
+.hx-modelswitch__effort::before {
+  content: '·';
+  margin-right: 6px;
+}

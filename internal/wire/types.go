@@ -147,15 +147,42 @@ type Conversation struct {
 	SeenAt         Ms           `json:"seenAt"` // read up to; unread when LastTurn.EndedAt > SeenAt — not an agent state
 	LastTurn       *TurnSummary `json:"lastTurn"`
 	Queue          QueueSummary `json:"queue"`
-	Gate           *GateRef     `json:"gate"`            // the open gate; its details are in the conv channel
-	Goal           *Goal        `json:"goal,omitempty"`  // the agent's /goal; absent when it has none
-	Recap          *Recap       `json:"recap,omitempty"` // Claude's latest «while you were away» summary; absent when it has none
-	Rev            int64        `json:"rev"`
+	Gate           *GateRef     `json:"gate"`           // the open gate; its details are in the conv channel
+	Goal           *Goal        `json:"goal,omitempty"` // the agent's /goal; absent when it has none
+	// PendingModel is a change of model or effort the person asked for that the agent has not taken yet: the runtime
+	// holds it and applies it at the first moment the agent can (see PendingModel). Absent when none waits.
+	PendingModel *PendingModel `json:"pendingModel,omitempty"`
+	// ModelLog is the changes of model the runtime applied, oldest first, the last ModelLogMax of them: the feed shows
+	// each where it happened. Absent when there were none.
+	ModelLog []ModelSwitch `json:"modelLog,omitempty"`
+	Recap    *Recap        `json:"recap,omitempty"` // Claude's latest «while you were away» summary; absent when it has none
+	Rev      int64         `json:"rev"`
 
 	// Server only: the tmux session, the transcript and the agent's session id.
 	Session        string `json:"-"`
 	TranscriptPath string `json:"-"`
 	AgentSessionID string `json:"-"`
+}
+
+// ModelLogMax is how many applied changes of model a conversation keeps.
+const ModelLogMax = 20
+
+// PendingModel is a model change accepted and not applied yet. It waits for the agent: not started (stopped, gone,
+// never launched) it is applied right after the launch, before the first message; mid-turn, at the end of the turn,
+// before the next queued message is typed. Applying is true while the runtime types it into the agent's box. The
+// latest ask replaces the one waiting.
+type PendingModel struct {
+	ID       string  `json:"id"`
+	Effort   *Effort `json:"effort"`
+	Since    Ms      `json:"since"`
+	Applying bool    `json:"applying"`
+}
+
+// ModelSwitch is a change of model the runtime applied: From is nil when the conversation had no model on record.
+type ModelSwitch struct {
+	At   Ms     `json:"at"`
+	From *Model `json:"from"`
+	To   Model  `json:"to"`
 }
 
 // Goal is the /goal of an agent's session: the condition it keeps working toward. Since is when the goal was set.

@@ -712,6 +712,22 @@ export interface Recap {
   text: string;
   at: Ms;
 }
+/**
+ * A model change accepted and not applied yet: the runtime applies it at the first moment the agent is at its prompt
+ * (a turn over, an agent started), before the next queued message. `applying` is true while it is being typed in.
+ */
+export interface PendingModel {
+  id: string;
+  effort: Effort | null;
+  since: Ms;
+  applying: boolean;
+}
+/** A change of model the runtime applied; the feed draws it where it happened. `from` is null when none was on record. */
+export interface ModelSwitch {
+  at: Ms;
+  from: Model | null;
+  to: Model;
+}
 export interface Conversation {
   id: ConvId;
   machineId: MachineId;
@@ -731,6 +747,8 @@ export interface Conversation {
   gate: { kind: GateKind; id: string } | null; // the open gate; its details are in the conv channel
   goal?: Goal; // the agent's /goal; absent when it has none
   recap?: Recap; // Claude's latest recap; absent when it has none
+  pendingModel?: PendingModel; // a model change that waits for the agent; absent when none does
+  modelLog?: ModelSwitch[]; // the changes applied, oldest first (the last 20); absent when there were none
   rev: number;
 }
 
@@ -1544,6 +1562,13 @@ const dir: Decoder<Dir> = object({ path: id, name: id, git: bool, branch: nullab
 
 const goal: Decoder<Goal> = object({ text: str, status: oneOf(GOAL_STATUSES), since: ms });
 const recap: Decoder<Recap> = object({ text: str, at: ms });
+const pendingModel: Decoder<PendingModel> = object({
+  id,
+  effort: nullable(effort),
+  since: ms,
+  applying: bool,
+});
+const modelSwitch: Decoder<ModelSwitch> = object({ at: ms, from: nullable(model), to: model });
 const conversation: Decoder<Conversation> = object(
   {
     id: convId,
@@ -1564,7 +1589,7 @@ const conversation: Decoder<Conversation> = object(
     gate: nullable(object({ kind: oneOf(GATE_KINDS), id: gateId })),
     rev: seq,
   },
-  { goal, recap },
+  { goal, recap, pendingModel, modelLog: array(modelSwitch) },
 );
 
 const attachmentRef: Decoder<AttachmentRef> = object({

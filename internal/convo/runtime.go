@@ -203,6 +203,10 @@ func (r *Runtime) restore(f convFile) {
 
 // restarted: the actor's first turn after a start.
 func (c *conv) restarted(now time.Time) {
+	if p := c.rec.PendingModel; p != nil && p.Applying {
+		// What was being typed when the runtime went down was not seen taken: it is asked of the agent again.
+		c.rec.PendingModel = &wire.PendingModel{ID: p.ID, Effort: p.Effort, Since: p.Since}
+	}
 	c.input(agentstate.Input{K: agentstate.Restart}, now)
 	c.feedUpdate(c.fd.Load(), false, now)
 	for _, m := range c.box.Messages(now) {

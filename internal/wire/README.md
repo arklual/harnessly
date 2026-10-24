@@ -189,8 +189,13 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
     serves it announces the `model` feature. `conversation.create` carries `model` (the agent starts on it);
     `model {id, model, effort}` switches a running one: Claude gets `/model <id>` (and `/effort <level>`) typed into
     its box, and the answer is `accepted` on `convs` with the record's `rev` once the agent said «Set model to»
-    (the «Switch model?» question is answered yes: choosing it was the consent). A turn in progress is
-    `refused{agent-working}`, a stopped agent `refused{agent-gone}`, an effort the model does not take
+    (the «Switch model?» question is answered yes: choosing it was the consent). An agent that is not at its prompt —
+    in a turn, asking, not started (stopped, gone, still starting) — is never refused for it: the answer is `accepted`
+    at once with the change on the record as `pendingModel {id, effort, since, applying}`, and the runtime applies it
+    at the first moment the agent is at its prompt, before the next queued message is typed (an agent not started: right
+    after the launch a message brings about, before that message). The latest ask replaces the one waiting; asking for
+    the model the agent runs on takes it back. An applied change moves `model` and adds `{at, from, to}` to `modelLog`
+    (the last 20), which the feed draws where it happened. An effort the model does not take is
     `refused{option-unknown}`, a Codex conversation `refused{unsupported}`; the record keeps the old model on any
     refusal.
 
