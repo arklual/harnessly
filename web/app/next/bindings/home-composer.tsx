@@ -6,6 +6,7 @@ import { AttachmentSrc } from '@/next/ui/attachment-thumb';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createConversation } from '@/next/commands';
 import { failureText } from '@/next/bindings/outcome';
+import { useAgentLimits } from '@/next/bindings/use-limits';
 import { useUploads } from '@/next/bindings/use-uploads';
 import { firstChoice, pickerAgents, type IModelChoice } from '@/next/features/composer/agents';
 import Composer from '@/next/features/composer/composer';
@@ -71,6 +72,7 @@ const HomeComposer = ({ machine, conversations, onCreated }: IHomeComposerProps)
   let choice: IModelChoice | null = null;
   if (pickedReady) choice = picked;
   else if (ready.length > 0) choice = firstChoice(ready[0]);
+  const limits = useAgentLimits(machine, choice?.provider ?? null);
 
   const onSubmit = useCallback(() => {
     if (creating) return;
@@ -139,6 +141,7 @@ const HomeComposer = ({ machine, conversations, onCreated }: IHomeComposerProps)
             onFiles={uploads.onFiles}
             onRemoveAttachment={uploads.onRemove}
             {...voice}
+            limits={limits}
             maxText={machine ? limitsOf(machine).maxText : 0}
           />
         </div>

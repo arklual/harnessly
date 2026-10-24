@@ -3,6 +3,7 @@
 // at once, the draft goes only once the machine has the message, a refusal says why.
 import { clearQuotes, quoteLabel, removeQuote, useQuotes, withQuotes } from '@/next/stores/quotes';
 import { useContextWindow } from '@/next/bindings/use-context-window';
+import { useAgentLimits } from '@/next/bindings/use-limits';
 import { useCallback, useMemo, useState } from 'react';
 import {
   answerQuestion,
@@ -99,6 +100,7 @@ const ChatDock = ({ conv }: IChatDockProps) => {
   );
   const voice = useVoice(machine, text, onChange);
   const window = useContextWindow(machine, conv, working);
+  const limits = useAgentLimits(machine, record?.provider ?? null);
   const compacting = record?.state.k === 'working' && record.state.compacting;
   const idle = record?.state.k === 'idle' || record?.state.k === 'ready';
 
@@ -199,6 +201,7 @@ const ChatDock = ({ conv }: IChatDockProps) => {
         quotes={quotes.map((q) => ({ id: q.id, label: quoteLabel(q), remark: q.note !== null }))}
         onRemoveQuote={(id) => removeQuote(conv, id)}
         {...voice}
+        limits={limits}
         contextRing={
           window && {
             used: window.usedTokens,

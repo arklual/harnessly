@@ -96,3 +96,24 @@ describe('Queue rows', () => {
     expect(screen.queryByRole('button', { name: /Now/ })).toBeNull();
   });
 });
+
+describe('Composer limits chip', () => {
+  const left = {
+    state: 'ready',
+    provider: 'claude',
+    limits: {
+      fiveHour: { usedPct: 40, resetsAt: Date.now() / 1000 + 7200, forecast: null },
+      sevenDay: null,
+      updatedAt: null,
+      plan: null,
+      error: null,
+    },
+  } as const;
+
+  it('puts what is left of the agent beside the model pill, and nothing before the machine answers', () => {
+    const { rerender } = render(<Composer {...props({ mode: 'idle' })} />);
+    expect(screen.queryByRole('button', { name: /limits/ })).toBeNull();
+    rerender(<Composer {...props({ mode: 'idle', limits: left })} />);
+    expect(screen.getByRole('button', { name: /Claude limits/ }).textContent).toContain('60%');
+  });
+});
