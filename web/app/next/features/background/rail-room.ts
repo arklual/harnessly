@@ -1,10 +1,12 @@
 // Whether the right column has room beside the chat. It stands at the top right of the stage and must not come near the
 // column of the chat (its widest width, centred in what the pane leaves of the stage): the room is counted from the
-// widths, not read off the screen, so it does not flicker while the pane or the sidebar slides.
+// widths, not read off the screen, so it does not flicker while the pane or the sidebar slides. The left sidebar needs
+// no rule of its own: it takes its width off the stage, and the room is what the stage has left. Whether the right pane
+// is open is read here too (the stage carries it), because it always takes the column away.
 import { useEffect, useState } from 'react';
 
-/** The air kept between the chat's column and the right column. */
-export const RAIL_GAP = 24;
+/** The air kept between the chat's column and the right column: the column never covers more than this takes. */
+export const RAIL_GAP = 12;
 /** Where the column stands from the stage's edge: at rest, and beside the pane (styles/background.css, pane.css). */
 const EDGE = 16;
 const EDGE_BESIDE_PANE = 28;
@@ -51,36 +53,54 @@ const measure = (rail: HTMLElement, stage: HTMLElement): boolean => {
   });
 };
 
+export interface IRailRoom {
+  /** The column fits beside the chat's column, the pane (when open) counted. */
+  room: boolean;
+  /** The right pane is open on the stage. */
+  pane: boolean;
+}
+
+const NO_ROOM: IRailRoom = { room: false, pane: false };
+
 /**
- * What the screen allows the column on its own: it fits beside the chat, the left sidebar is folded, and the window is
- * not a phone. The sidebar open always takes the column away, however wide the window is.
+ * What the screen allows the column on its own: it fits beside the chat and the window is not a phone, and whether the
+ * right pane is open. Measured when the stage or the pane changes (the observers' calls are joined into one read a
+ * frame), not by polling.
  */
-export const useRailRoom = (rail: HTMLElement | null): boolean => {
-  const [room, setRoom] = useState(false);
+export const useRailRoom = (rail: HTMLElement | null): IRailRoom => {
+  const [state, setState] = useState<IRailRoom>(NO_ROOM);
 
   useEffect(() => {
     const stage = rail?.offsetParent instanceof HTMLElement ? rail.offsetParent : null;
     if (!rail || !stage) return;
-    const app = stage.closest<HTMLElement>('.hx-app');
     const phone = window.matchMedia(PHONE_QUERY);
     const update = () => {
-      const folded = app?.dataset.side !== 'open';
-      setRoom(folded && !phone.matches && measure(rail, stage));
+      const room = !phone.matches && measure(rail, stage);
+      const pane = stage.dataset.pane === 'true';
+      setState((now) => (now.room === room && now.pane === pane ? now : { room, pane }));
     };
     update();
-    const resize = new ResizeObserver(update);
+    let frame = 0;
+    const soon = () => {
+      if (frame === 0)
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          update();
+        });
+    };
+    const resize = new ResizeObserver(soon);
     resize.observe(stage);
-    // The pane comes and goes inside the stage, and the sidebar's state is an attribute of the frame above it.
-    const mutate = new MutationObserver(update);
+    // The pane comes and goes inside the stage, and its width is a custom property on the stage's style.
+    const mutate = new MutationObserver(soon);
     mutate.observe(stage, { attributes: true, attributeFilter: ['style', 'data-pane'], childList: true });
-    if (app) mutate.observe(app, { attributes: true, attributeFilter: ['data-side'] });
     phone.addEventListener('change', update);
     return () => {
+      cancelAnimationFrame(frame);
       resize.disconnect();
       mutate.disconnect();
       phone.removeEventListener('change', update);
     };
   }, [rail]);
 
-  return rail !== null && room;
+  return rail === null ? NO_ROOM : state;
 };

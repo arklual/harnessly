@@ -229,6 +229,8 @@
     "other": "Waiting for {n} background agents"
   },
   "next.bg.waitingTip": "The agent has answered and waits for its background agents to finish. Click to see them.",
+  "next.bg.more": "{n} more",
+  "next.bg.moreLess": "Collapse",
   "next.designly.title": "What shall we draw?",
   "next.designly.sub": "Describe the task — Designly builds a mockup from your design system’s components.",
   "next.designly.hint.site": "For example: a ticket refund page, mobile version",

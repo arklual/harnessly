@@ -1,9 +1,11 @@
 // The right column of a chat (the design's .hx-side): Claude's recap of the session on top, then its subagents and the commands
 // it left running, each group folded into one line — what it is and how many run — and opened into rows. A subagent's
 // row says what it is, the model and depth it runs on, its last step and how long it has gone; a command's, how long.
+// Of the subagents five rows show at first (the running ones, then the latest) and «Ещё N» opens the rest by height.
 // A stop waits for the runtime: the row says «Останавливаем…» until the task's own event ends it.
 import { forwardRef, useState } from 'react';
 import type { BackgroundTask, Recap } from '@/next/protocol/v2';
+import { splitAgents } from '@/next/features/background/agent-order';
 import RecapCard from '@/next/features/background/recap-card';
 import { effortLabel, shortModelName } from '@/next/features/composer/agents';
 import Icon from '@/next/ui/icon';
@@ -116,12 +118,21 @@ const BackgroundPanel = forwardRef<HTMLElement, IBackgroundPanelProps>(
   ({ tasks, recap, shown, now, stopping, onStop }, ref) => {
     // Every group starts open: the column is there to be read, a fold is the person's.
     const [folded, setFolded] = useState<ReadonlySet<TGroup>>(() => new Set());
+    // The subagents past the fifth row: folded until «Ещё N» is pressed.
+    const [more, setMore] = useState(false);
+    const agents = tasks.filter((x) => x.kind === 'subagent');
+    const commands = tasks.filter((x) => x.kind === 'command');
+    const split = splitAgents(agents);
     const groups = (
       [
-        { key: GROUP.subagent, label: t('next.bg.agents'), rows: tasks.filter((x) => x.kind === 'subagent') },
-        { key: GROUP.command, label: t('next.bg.commands'), rows: tasks.filter((x) => x.kind === 'command') },
+        { key: GROUP.subagent, label: t('next.bg.agents'), rows: agents, head: split.head, rest: split.rest },
+        { key: GROUP.command, label: t('next.bg.commands'), rows: commands, head: commands, rest: [] },
       ] as const
     ).filter((g) => g.rows.length > 0);
+
+    const row = (task: BackgroundTask) => (
+      <Row key={task.id} task={task} now={now} stopping={stopping.has(task.id)} onStop={() => onStop(task)} />
+    );
 
     const toggle = (key: TGroup) =>
       setFolded((current) => {
@@ -145,15 +156,25 @@ const BackgroundPanel = forwardRef<HTMLElement, IBackgroundPanelProps>(
             </button>
             <div className="hx-side__body">
               <div className="hx-side__clip">
-                {g.rows.map((task) => (
-                  <Row
-                    key={task.id}
-                    task={task}
-                    now={now}
-                    stopping={stopping.has(task.id)}
-                    onStop={() => onStop(task)}
-                  />
-                ))}
+                {g.head.map(row)}
+                {g.rest.length > 0 && (
+                  <>
+                    <div className="hx-side__rest" data-open={more}>
+                      <div className="hx-side__rest-clip" inert={!more || undefined}>
+                        {g.rest.map(row)}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="hx-side__more"
+                      aria-expanded={more}
+                      onClick={() => setMore((v) => !v)}
+                    >
+                      {more ? t('next.bg.moreLess') : t('next.bg.more', { n: g.rest.length })}
+                      <Icon name="chevron-down" size="sm" className="hx-side__more-chev" />
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           </div>
