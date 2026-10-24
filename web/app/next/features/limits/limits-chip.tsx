@@ -3,6 +3,7 @@
 // resets and the machine's forecast (the design's .hx-gauge of the Economics tool). Only what the machine reports is
 // drawn; an agent that reports nothing gets a chip with a dash and says so in the card.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
 import {
   clockOf,
   describeForecast,
@@ -136,8 +137,8 @@ const LimitsChip = ({ view }: ILimitsChipProps) => {
       .join('; ') || t('next.limits.summaryNone');
 
   let note: string | null = null;
-  if (view.state === 'failed') note = t('next.limits.failed');
-  else if (windows.length === 0) note = t('next.limits.none', { provider });
+  if (view.state === 'failed' && !view.onRetry) note = t('next.limits.failed');
+  else if (view.state === 'ready' && windows.length === 0) note = t('next.limits.none', { provider });
 
   const foot = [
     limits?.plan ?? null,
@@ -182,6 +183,14 @@ const LimitsChip = ({ view }: ILimitsChipProps) => {
           {windows.map((w) => (
             <Gauge key={w.kind} kind={w.kind} window={w.window} provider={provider} now={now} />
           ))}
+          {view.state === 'failed' && view.onRetry && (
+            <LoadFailed
+              size={LOAD_FAILED_SIZE.inline}
+              title={t('next.load.limits')}
+              reason={t('next.limits.failed')}
+              onRetry={view.onRetry}
+            />
+          )}
           {note && <p className="hx-lim__note">{note}</p>}
           {limits?.error && <p className="hx-lim__note">{limits.error}</p>}
           {foot && <p className="hx-lim__foot">{foot}</p>}

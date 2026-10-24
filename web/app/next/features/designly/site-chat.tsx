@@ -5,10 +5,13 @@
 // so the words and the focus stay. Over the field, the agent's live step with «Стоп». The field, the pill and the chat
 // are dragged by their grabs (site-drag.ts): where they would stand shows in the ghost.
 import Logo from '@/next/ui/logo';
+import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
+import Swap from '@/next/ui/swap';
 import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -114,6 +117,8 @@ export interface ISiteChatProps {
   title: string;
   /** null: the conversation's turns are still loading. */
   log: readonly ISiteLogRow[] | null;
+  /** The turns did not come: why, and how to ask again. Only with log === null. */
+  failed?: { reason: string; onRetry: () => void | Promise<unknown> } | null;
   mode: TSiteMode;
   float: IFloat | null;
   onFloat: (float: IFloat) => void;
@@ -134,6 +139,7 @@ export interface ISiteChatProps {
 export const SiteChat = ({
   title,
   log,
+  failed = null,
   mode,
   float,
   onFloat,
@@ -147,6 +153,9 @@ export const SiteChat = ({
   onOpenSite,
 }: ISiteChatProps) => {
   const logRef = useRef<HTMLDivElement>(null);
+  // The rows the log came with are history: they do not enter again, only the ones that arrive after them do.
+  const [settled, setSettled] = useState<ReadonlySet<string> | null>(null);
+  if (log !== null && settled === null) setSettled(new Set(log.map((row) => row.key)));
   const shown = mode === 'chat' || mode === 'float';
   const last = log?.[log.length - 1];
 
@@ -211,18 +220,38 @@ export const SiteChat = ({
           </button>
         </div>
         <div className="hx-site__log" ref={logRef}>
-          {log === null && (
-            <>
-              <span className="hx-sk hx-plan__sk" />
-              <span className="hx-sk hx-plan__sk" />
-            </>
+          {log === null && failed !== null && (
+            <LoadFailed
+              size={LOAD_FAILED_SIZE.inline}
+              title={t('next.load.log')}
+              reason={failed.reason}
+              onRetry={failed.onRetry}
+            />
           )}
-          {log?.length === 0 && <div className="hx-site__log-empty">{t('next.site.logEmpty')}</div>}
-          {log?.map((row) => (
-            <div key={row.key} className="hx-site-msg" data-who={row.who}>
-              <div className="hx-site-msg__text">{row.body}</div>
-            </div>
-          ))}
+          {(log !== null || failed === null) && (
+            <Swap
+              ready={log !== null}
+              contentClassName="hx-site__log-in"
+              skeleton={
+                <>
+                  <span className="hx-sk hx-plan__sk" />
+                  <span className="hx-sk hx-plan__sk" />
+                </>
+              }
+            >
+              {log?.length === 0 && <div className="hx-site__log-empty">{t('next.site.logEmpty')}</div>}
+              {log?.map((row) => (
+                <div
+                  key={row.key}
+                  className="hx-site-msg"
+                  data-who={row.who}
+                  data-settled={settled?.has(row.key) || undefined}
+                >
+                  <div className="hx-site-msg__text">{row.body}</div>
+                </div>
+              ))}
+            </Swap>
+          )}
         </div>
         <span className="hx-site__fres" aria-hidden="true" onPointerDown={growBy} />
       </aside>

@@ -707,3 +707,104 @@ button[data-pic='true']:focus-visible {
 .hx-imgview__x:hover {
   background: var(--hx-bg-hover);
 }
+
+/* ── Load failed: why, and «Повторить» (ui/load-failed.tsx) ── */
+.hx-lf {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--hx-space-3);
+  color: var(--hx-fg-2);
+  animation: hx-sk-in 300ms ease backwards;
+}
+.hx-lf__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--hx-danger);
+}
+.hx-lf__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.hx-lf__title {
+  color: var(--hx-fg-1);
+  font-weight: var(--hx-weight-medium);
+}
+.hx-lf__reason {
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-sm);
+}
+.hx-lf[data-size='page'] {
+  flex-direction: column;
+  max-width: 360px;
+  margin: var(--hx-space-10) auto 0;
+  text-align: center;
+}
+.hx-lf[data-size='page'] .hx-lf__icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--hx-bg-active);
+}
+.hx-lf[data-size='pane'] {
+  flex-direction: column;
+  padding: 28px 12px;
+  text-align: center;
+}
+.hx-lf[data-size='inline'] {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  padding: var(--hx-space-2) 0;
+  font-size: var(--hx-text-sm);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-lf {
+    animation: none;
+  }
+}
+
+/* ── Swap: a skeleton and its content on one spot (ui/swap.tsx) ── */
+.hx-swap {
+  position: relative;
+}
+.hx-swap[data-phase='swapping'] > .hx-swap__sk {
+  position: absolute;
+  inset: 0 0 auto;
+  pointer-events: none;
+  animation: hx-swap-out 240ms ease forwards;
+}
+.hx-swap[data-phase='swapping'] > .hx-swap__content {
+  animation: hx-swap-in 240ms ease backwards;
+}
+@keyframes hx-swap-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes hx-swap-out {
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-swap[data-phase='swapping'] > .hx-swap__sk {
+    display: none;
+  }
+  .hx-swap[data-phase='swapping'] > .hx-swap__content {
+    animation: none;
+  }
+}
+
+/* A picture that did not load is a button on its own square: «Повторить» asks it again (ui/attachment-thumb.tsx). */
+:is(.hx-attach__thumb, .hx-queue__file)[data-broken='true'] {
+  padding: 0;
+  border: 0;
+  font: inherit;
+  color: var(--hx-danger);
+  cursor: pointer;
+}
+:is(.hx-attach__thumb, .hx-queue__file)[data-broken='true']:hover {
+  background: var(--hx-bg-hover);
+}

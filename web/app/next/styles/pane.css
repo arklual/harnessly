@@ -1099,3 +1099,8 @@ input.hx-tbrowser__url:focus {
   white-space: nowrap;
   user-select: text;
 }
+
+/* The plan and the folder that take the place of their skeleton do not enter a second time (ui/swap.tsx). */
+.hx-swap:is([data-phase='swapping'], [data-phase='swapped']) :is(.hx-plan__row, .hx-tv__row) {
+  animation: none;
+}

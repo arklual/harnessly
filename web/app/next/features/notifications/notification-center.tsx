@@ -3,6 +3,7 @@ import { useRef } from 'react';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
 import { usePortalContainer } from '@/next/ui/portal';
+import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
 import { useDelayed as useDelayedFlag } from '@/next/ui/skeleton';
 import usePendingList from '@/next/ui/use-pending-list';
 import { formatAgo } from '@/next/i18n/format';
@@ -46,6 +47,8 @@ export interface INotificationCenterProps {
   onClose: () => void;
   onOpenItem: (item: INotification) => void;
   onReadAll?: () => Promise<void>;
+  /** The list did not come: why, and how to ask again. null while it is on its way or here. */
+  failed?: { reason: string; onRetry: () => void | Promise<unknown> } | null;
 }
 
 const READ_ALL_KEY = 'read-all';
@@ -63,12 +66,14 @@ const NotificationCenter = ({
   onClose,
   onOpenItem,
   onReadAll,
+  failed = null,
 }: INotificationCenterProps) => {
   const container = usePortalContainer();
   // Focus lands on the panel, not on «Прочитать все»: opening the centre must not look like choosing an action.
   const popupRef = useRef<HTMLDivElement>(null);
   const { pending, run } = usePendingList();
-  const showSkeleton = useDelayedFlag(open && items === null);
+  const unavailable = failed !== null && items === null;
+  const showSkeleton = useDelayedFlag(open && items === null && !unavailable);
   const reading = pending.has(READ_ALL_KEY);
   const unread = items?.some((item) => item.unread) ?? false;
 
@@ -117,6 +122,14 @@ const NotificationCenter = ({
                     <span className="hx-sk" />
                     <span className="hx-sk" />
                   </div>
+                )}
+                {unavailable && (
+                  <LoadFailed
+                    size={LOAD_FAILED_SIZE.pane}
+                    title={t('next.load.notifications')}
+                    reason={failed.reason}
+                    onRetry={failed.onRetry}
+                  />
                 )}
                 {items !== null &&
                   KINDS.map((kind) => {

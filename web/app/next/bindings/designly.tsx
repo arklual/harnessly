@@ -12,6 +12,7 @@ import {
   type IDesign,
   type IDesignSystem,
 } from '@/next/features/designly/api';
+import { useLinkRestored } from '@/next/stores/connection';
 import { useConversationList } from '@/next/stores/conversations';
 import type { Conversation, MachineId } from '@/next/protocol/v2';
 import { goTo, ROUTE } from '@/next/routes/routes';
@@ -66,6 +67,8 @@ const DesignlyView = ({ machine }: { machine: MachineId }) => {
   const [attempt, setAttempt] = useState(0);
   const now = useNow(60_000);
   const loaded = useRef(false);
+  // The library on screen stays when the link goes; when it returns the library is read again, quietly.
+  const restored = useLinkRestored(machine);
 
   const load = useCallback(
     (signal?: AbortSignal) =>
@@ -88,16 +91,17 @@ const DesignlyView = ({ machine }: { machine: MachineId }) => {
     const abort = new AbortController();
     void load(abort.signal);
     return () => abort.abort();
-  }, [load, attempt]);
+  }, [load, attempt, restored]);
 
   // The systems are only an offer: without them the field has no chip, nothing else changes.
   useEffect(() => {
     const abort = new AbortController();
     fetchSystems(machine, abort.signal).then(setSystems, () => {
-      if (!abort.signal.aborted) setSystems([]);
+      // Without a list the field simply has no chip; a returning link asks again.
+      if (!abort.signal.aborted) setSystems((have) => have ?? []);
     });
     return () => abort.abort();
-  }, [machine]);
+  }, [machine, restored]);
 
   const working = useMemo(() => workingOf(convs), [convs]);
 

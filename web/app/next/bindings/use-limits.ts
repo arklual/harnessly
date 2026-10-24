@@ -3,6 +3,7 @@
 // a failed ask changes nothing for a machine that has answered once.
 import { useEffect } from 'react';
 import { createKeyedStore, useKey } from '@/next/core/store';
+import { useLinkRestored } from '@/next/stores/connection';
 import { loadMachineLimits } from '@/next/features/limits/api';
 import type { LimitsView, MachineLimits } from '@/next/features/limits/model';
 import type { MachineId, Provider } from '@/next/protocol/v2';
@@ -28,6 +29,8 @@ const ask = async (machine: MachineId): Promise<void> => {
 /** Null while the first answer has not come: the chip is not drawn before it knows what to say. */
 export const useAgentLimits = (machine: MachineId | null, provider: Provider | null): LimitsView | null => {
   const entry = useKey(entries, machine);
+  // The link coming back asks at once, not at the next minute.
+  const restored = useLinkRestored(machine);
 
   useEffect(() => {
     if (!machine) return;
@@ -51,10 +54,10 @@ export const useAgentLimits = (machine: MachineId | null, provider: Provider | n
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', resume);
     };
-  }, [machine]);
+  }, [machine, restored]);
 
-  if (!entry || !provider) return null;
+  if (!entry || !provider || !machine) return null;
   if (entry.limits) return { state: 'ready', provider, limits: entry.limits[provider] };
-  if (entry.failed) return { state: 'failed', provider };
+  if (entry.failed) return { state: 'failed', provider, onRetry: () => ask(machine) };
   return { state: 'ready', provider, limits: null };
 };

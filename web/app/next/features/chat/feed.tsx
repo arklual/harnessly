@@ -27,8 +27,8 @@ import WaitingLine from '@/next/features/chat/waiting';
 import TurnView, { type ITurnHandlers } from '@/next/features/chat/turn';
 import type { FeedDensity, FeedItem, Ms, RefInfo, RefKind } from '@/next/features/chat/types';
 import UserMessage from '@/next/features/chat/user-message';
-import { Button } from '@/next/ui/button';
 import Icon from '@/next/ui/icon';
+import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
 import { Skeleton, useDelayed } from '@/next/ui/skeleton';
 import { t } from '@/next/i18n';
 import '@/next/styles/ui.css';
@@ -62,9 +62,13 @@ export interface IFeedProps extends THandlers {
   items: FeedItem[] | null;
   /** The first load failed: the feed says so and offers to try again. */
   failed?: boolean;
+  /** Why it did not load, in words. */
+  failedReason?: string | null;
   onRetryLoad?: () => void;
   hasOlder: boolean;
   loadingOlder: boolean;
+  /** The last page of older turns did not come: the top says why and offers to try again, nothing asks it by scroll. */
+  olderFailed?: string | null;
   onLoadOlder: () => void;
   density: FeedDensity;
   offline: boolean;
@@ -170,6 +174,7 @@ const Feed = (props: IFeedProps) => {
   const {
     items,
     failed = false,
+    failedReason = null,
     onRetryLoad,
     hasOlder,
     loadingOlder,
@@ -343,7 +348,13 @@ const Feed = (props: IFeedProps) => {
     }
     lastScrollHeight.current = scroller.scrollHeight;
     const current = latest.current;
-    if (scroller.scrollTop < OLDER_AHEAD_PX && current.hasOlder && !current.loadingOlder && current.items)
+    if (
+      scroller.scrollTop < OLDER_AHEAD_PX &&
+      current.hasOlder &&
+      !current.loadingOlder &&
+      !current.olderFailed &&
+      current.items
+    )
       current.onLoadOlder();
     rewindow();
   }, [rewindow]);
@@ -396,16 +407,13 @@ const Feed = (props: IFeedProps) => {
       <div ref={scrollerRef} className="hx-feed" onScroll={onScroll} data-virtual={virtual || undefined}>
         <div className="hx-feed__inner">
           {items === null && !failed && <FeedSkeleton />}
-          {items === null && failed && (
-            <div className="hx-feed__failed" role="alert">
-              <Icon name="circle-alert" size="sm" />
-              <span>{t('next.feed.failed')}</span>
-              {onRetryLoad && (
-                <Button size="sm" variant="ghost" onClick={onRetryLoad}>
-                  {t('next.feed.retry')}
-                </Button>
-              )}
-            </div>
+          {items === null && failed && onRetryLoad && (
+            <LoadFailed
+              size={LOAD_FAILED_SIZE.page}
+              title={t('next.load.feed')}
+              reason={failedReason ?? t('next.feed.failed')}
+              onRetry={onRetryLoad}
+            />
           )}
           {items !== null && (
             <RefContext value={refContext}>
@@ -413,6 +421,14 @@ const Feed = (props: IFeedProps) => {
                 {hasOlder && (
                   <div className="hx-feed__older" role="status" aria-label={t('next.feed.older')}>
                     {loadingOlder && <Skeleton />}
+                    {props.olderFailed && !loadingOlder && (
+                      <LoadFailed
+                        size={LOAD_FAILED_SIZE.inline}
+                        title={t('next.load.older')}
+                        reason={props.olderFailed}
+                        onRetry={props.onLoadOlder}
+                      />
+                    )}
                   </div>
                 )}
                 {win.top > 0 && <Spacer px={win.top} />}

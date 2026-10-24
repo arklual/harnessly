@@ -1,9 +1,10 @@
 // An attachment's square in a message or the queue: the picture itself when the page can reach it, else its icon.
-// Where pictures come from is the screen's business (AttachmentSrc); a picture that does not load falls back too.
-// A picture opens full size on a click.
+// Where pictures come from is the screen's business (AttachmentSrc); a picture that does not load shows a «Повторить»
+// on its square, and a press asks the picture again. A picture opens full size on a click.
 import { createContext, useContext, useState } from 'react';
 import Icon from '@/next/ui/icon';
 import ImageView from '@/next/ui/image-view';
+import { t } from '@/next/i18n';
 
 export interface IThumbAttachment {
   id: string;
@@ -22,8 +23,27 @@ interface IAttachmentThumbProps {
 const AttachmentThumb = ({ item, className }: IAttachmentThumbProps) => {
   const srcOf = useContext(AttachmentSrc);
   const [broken, setBroken] = useState(false);
+  const [round, setRound] = useState(0);
   const [viewing, setViewing] = useState(false);
-  const src = item.kind === 'image' && !broken ? srcOf(item) : null;
+  const picture = item.kind === 'image' ? srcOf(item) : null;
+  if (picture && broken)
+    return (
+      <button
+        type="button"
+        className={className}
+        data-broken="true"
+        aria-label={`${item.name}. ${t('next.load.picture')}`}
+        title={t('next.load.picture')}
+        onClick={(event) => {
+          event.stopPropagation();
+          setBroken(false);
+          setRound((n) => n + 1);
+        }}
+      >
+        <Icon name="rotate-ccw" size="sm" />
+      </button>
+    );
+  const src = picture;
   if (!src)
     return (
       <span className={className}>
@@ -42,7 +62,7 @@ const AttachmentThumb = ({ item, className }: IAttachmentThumbProps) => {
           setViewing(true);
         }}
       >
-        <img src={src} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} />
+        <img key={round} src={src} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} />
       </button>
       <ImageView item={viewing ? { src, name: item.name } : null} onClose={() => setViewing(false)} />
     </>

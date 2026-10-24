@@ -3,6 +3,7 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
 import { usePortalContainer } from '@/next/ui/portal';
+import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
 import { useDelayed as useDelayedFlag } from '@/next/ui/skeleton';
 import { partsOf } from '@/next/features/search/highlight';
 
@@ -42,6 +43,8 @@ export interface ISearchDialogProps {
   /** What shows before anything is typed. */
   recent: readonly ISearchRow[];
   onPick: (row: ISearchRow) => void;
+  /** The chat list did not come: why, and how to ask again. null while it is on its way or here. */
+  failed?: { reason: string; onRetry: () => void | Promise<unknown> } | null;
 }
 
 const groupsShown = (
@@ -79,6 +82,7 @@ const SearchDialog = ({
   results,
   recent,
   onPick,
+  failed = null,
 }: ISearchDialogProps) => {
   const container = usePortalContainer();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -89,7 +93,8 @@ const SearchDialog = ({
   const starts = groups.map((_, i) => groups.slice(0, i).reduce((sum, group) => sum + group.rows.length, 0));
   const rows = groups.flatMap((group) => group.rows);
   const at = Math.min(selected, Math.max(0, rows.length - 1));
-  const searching = useDelayedFlag(typed && results === null);
+  const unavailable = failed !== null && results === null;
+  const searching = useDelayedFlag(typed && results === null && !unavailable);
   const nothing = typed && results !== null && rows.length === 0;
 
   const move = (delta: number) => {
@@ -231,7 +236,15 @@ const SearchDialog = ({
                   <span>{t('next.search.nothingHint')}</span>
                 </div>
               )}
-              {!typed && recent.length === 0 && (
+              {unavailable && (
+                <LoadFailed
+                  size={LOAD_FAILED_SIZE.pane}
+                  title={t('next.load.search')}
+                  reason={failed.reason}
+                  onRetry={failed.onRetry}
+                />
+              )}
+              {!typed && recent.length === 0 && !unavailable && (
                 <div className="hx-srch__none">
                   <span>{t('next.search.start')}</span>
                 </div>

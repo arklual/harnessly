@@ -4,6 +4,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } 
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
 import { usePortalContainer } from '@/next/ui/portal';
+import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
 import { useDelayed as useDelayedFlag } from '@/next/ui/skeleton';
 import usePendingList from '@/next/ui/use-pending-list';
 import ChatRow, {
@@ -71,7 +72,7 @@ export interface ISidebarProps {
   projects: readonly ISidebarProject[] | null;
   /** The list did not load; with chats === null the sidebar says so and offers to try again. */
   loadError: string | null;
-  onRetryLoad?: () => void;
+  onRetryLoad?: () => void | Promise<unknown>;
   currentId: string | null;
   view: TSidebarView;
   /** The clock of the day groups; the owner moves it on (a minute is enough). */
@@ -451,14 +452,14 @@ const Sidebar = ({
 
       <div className="hx-sidebar__list">
         {showSkeleton && <ListSkeleton />}
-        {chats === null && loadError !== null && (
-          <div className="hx-snote" role="alert">
-            <span>{loadError}</span>
-            {onRetryLoad && (
-              <button type="button" className="hx-snote__retry" onClick={onRetryLoad}>
-                {t('next.pending.retry')}
-              </button>
-            )}
+        {chats === null && loadError !== null && onRetryLoad && (
+          <div className="hx-snote">
+            <LoadFailed
+              size={LOAD_FAILED_SIZE.inline}
+              title={t('next.load.chats')}
+              reason={loadError}
+              onRetry={onRetryLoad}
+            />
           </div>
         )}
         {empty && <p className="hx-snote">{t('next.sidebar.empty')}</p>}

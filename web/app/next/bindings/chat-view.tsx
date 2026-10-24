@@ -3,7 +3,7 @@
 // that comes of a bad connection is the strip over the field and a live turn that says it waits.
 import SelBar from '@/next/features/chat/selbar';
 import { addQuote } from '@/next/stores/quotes';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react';
 import {
   cancelMessage,
   decidePermission,
@@ -23,7 +23,7 @@ import GateCard from '@/next/features/questions/gate-card';
 import type { PermissionScope } from '@/next/features/questions/types';
 import { useConversationChannel } from '@/next/core/realtime/hub';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
-import { useConnection } from '@/next/stores/connection';
+import { linkReason, useConnection, useLinkRestored } from '@/next/stores/connection';
 import { useFeed, useGates } from '@/next/stores/conversation';
 import { useConversation } from '@/next/stores/conversations';
 import { useMachine } from '@/next/stores/machines';
@@ -32,6 +32,7 @@ import { useMe } from '@/next/stores/me';
 import { messagesStore } from '@/next/stores/messages';
 import { t } from '@/next/i18n';
 import { toast } from '@/next/ui/toast';
+import { useDeadline } from '@/next/ui/use-deadline';
 
 interface IChatViewProps {
   conv: ConvId;
@@ -89,6 +90,7 @@ const ChatView = ({
   const workingSince = record?.state.k === 'working' ? record.state.since : null;
   const me = useMe();
   const [loadingOlder, setLoadingOlder] = useState(false);
+  const [olderFailed, setOlderFailed] = useState<string | null>(null);
   const [openedAt] = useState(() => Date.now());
 
   const density = me.k === 'ready' ? me.me.settings.density : 'compact';
@@ -98,11 +100,26 @@ const ChatView = ({
     if (!before || loadingOlder) return;
     setLoadingOlder(true);
     void loadOlderTurns(machine, conv, before)
-      .then((res) => {
-        if (!('ok' in res)) toast(pageText(res), { tone: 'error' });
-      })
+      .then((res) => setOlderFailed('ok' in res ? null : pageText(res)))
       .finally(() => setLoadingOlder(false));
   }, [machine, conv, before, loadingOlder]);
+
+  // The link came back after an older page failed: it is asked again quietly, the feed on screen stays as it is.
+  const restored = useLinkRestored(machine);
+  const askOlderAgain = useEffectEvent(() => {
+    if (olderFailed !== null) onLoadOlder();
+  });
+  useEffect(() => {
+    if (restored === 0) return;
+    const timer = setTimeout(askOlderAgain, 0);
+    return () => clearTimeout(timer);
+  }, [restored]);
+
+  // A conversation that does not come within the deadline says so with a retry, not a skeleton for ever. Once it is
+  // on screen nothing here replaces it, whatever the connection does.
+  const notFound = feed?.error === 'not-found';
+  const wait = useDeadline(items === null && !notFound);
+  const failedReason = linkReason(connection) ?? t('next.load.noAnswer');
 
   const onLoadSteps = useCallback(
     (turnId: string) => {
@@ -151,8 +168,13 @@ const ChatView = ({
     <AttachmentSrc.Provider value={srcOf}>
       <Feed
         items={items}
-        failed={feed?.error === 'not-found'}
-        onRetryLoad={onRetryLoad}
+        failed={notFound || wait.expired}
+        failedReason={notFound ? null : failedReason}
+        onRetryLoad={() => {
+          onRetryLoad();
+          wait.restart();
+        }}
+        olderFailed={olderFailed}
         hasOlder={before !== null}
         loadingOlder={loadingOlder}
         onLoadOlder={onLoadOlder}

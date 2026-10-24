@@ -7,8 +7,8 @@ import { FormError, Group, SetButton } from '@/next/features/settings/rows';
 import { t } from '@/next/i18n';
 import type { AgentSettings, Provider } from '@/next/protocol/v2';
 import Icon from '@/next/ui/icon';
-import { Delayed, Skeleton } from '@/next/ui/skeleton';
-import { Button } from '@/next/ui/button';
+import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
+import { Skeleton } from '@/next/ui/skeleton';
 
 /** Where each CLI keeps the address its requests go to. */
 const BASE_URL_AT: Readonly<Record<Provider, string>> = {
@@ -236,17 +236,14 @@ const Card = ({
       </button>
       <div className="hx-acct__body">
         <div className="hx-acct__inner" inert={!open || undefined}>
-          {card.k === 'loading' && (
-            <Delayed>
-              <Skeleton className="hx-set__sk" />
-            </Delayed>
-          )}
+          {card.k === 'loading' && <Skeleton className="hx-set__sk" />}
           {card.k === 'failed' && (
-            <div className="hx-acct__block">
-              <Button size="sm" icon="rotate-ccw" onClick={() => onRetry(card.provider)}>
-                {t('next.settings.retry')}
-              </Button>
-            </div>
+            <LoadFailed
+              size={LOAD_FAILED_SIZE.inline}
+              title={t('next.load.failed')}
+              reason={card.text}
+              onRetry={() => onRetry(card.provider)}
+            />
           )}
           {settings && (
             <>

@@ -6,6 +6,7 @@ import SiteView, { type ISitePage, type ISiteTab } from '@/next/features/designl
 import { boardHref, fetchLibrary, isPublicAddress, type IDesign } from '@/next/features/designly/api';
 import { openPreview } from '@/next/core/net/preview';
 import { useSiteStage } from '@/next/bindings/site-stage';
+import { useLinkRestored } from '@/next/stores/connection';
 import type { MachineId } from '@/next/protocol/v2';
 import { toast } from '@/next/ui/toast';
 import { t } from '@/next/i18n';
@@ -55,6 +56,8 @@ const DesignlySite = ({ machine, id, maxed, onToggleMax, onOpenDrawer, onMissing
   const [reloadKey, setReloadKey] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const seeded = useRef(false);
+  // The link coming back reads the library again, quietly: the open design stays as it is.
+  const restored = useLinkRestored(machine);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -81,7 +84,7 @@ const DesignlySite = ({ machine, id, maxed, onToggleMax, onOpenDrawer, onMissing
     return () => abort.abort();
     // onMissing is the shell's; a new one each render must not load the library again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [machine, id, attempt]);
+  }, [machine, id, attempt, restored]);
 
   const shownTab = tabs.find((x) => x.id === tab) ?? tabs[0];
   const shownPath = shownTab?.hist[shownTab.hi] ?? '';

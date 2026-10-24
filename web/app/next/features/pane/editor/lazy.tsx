@@ -1,10 +1,11 @@
 // The editor arrives in its own chunk (CodeMirror is most of it); until it does, the file shows as plain numbered lines
 // in the box it will fill, so nothing jumps.
-import { lazy, Suspense } from 'react';
+import LazyView from '@/next/ui/lazy-view';
+import { t } from '@/next/i18n';
 import type { IFileEditorProps } from '@/next/features/pane/editor/file-editor';
 import '@/next/styles/editor.css';
 
-const FileEditor = lazy(() => import('@/next/features/pane/editor/file-editor'));
+const loadEditor = () => import('@/next/features/pane/editor/file-editor');
 
 const LINES_SHOWN = 200;
 
@@ -30,9 +31,13 @@ const Plain = ({ text }: { text: string }) => (
 );
 
 const LazyFileEditor = (props: IFileEditorProps) => (
-  <Suspense fallback={<Plain text={props.initial.text} />}>
-    <FileEditor {...props} />
-  </Suspense>
+  <LazyView
+    load={loadEditor}
+    props={props}
+    title={t('next.load.editor')}
+    fallback={<Plain text={props.initial.text} />}
+    below={<Plain text={props.initial.text} />}
+  />
 );
 
 export default LazyFileEditor;

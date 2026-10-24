@@ -31,6 +31,7 @@ import type { IDomBridge } from '@/next/features/designly/use-dom-bridge';
 import { useServerSources } from '@/next/features/designly/use-server-sources';
 import type { MachineId } from '@/next/protocol/v2';
 import Icon from '@/next/ui/icon';
+import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
 import type { TPresenceState } from '@/next/ui/presence';
 import { toast } from '@/next/ui/toast';
 import { t } from '@/next/i18n';
@@ -49,6 +50,7 @@ const useDevtools = (machine: MachineId, slot: string | null, open: boolean) => 
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const cursor = useRef({ slot, at: 0 });
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!open || slot === null) return;
@@ -82,7 +84,7 @@ const useDevtools = (machine: MachineId, slot: string | null, open: boolean) => 
       abort.abort();
       window.clearTimeout(timer);
     };
-  }, [machine, slot, open]);
+  }, [machine, slot, open, attempt]);
 
   const change = async (patch: { throttle?: { preset: TThrottlePreset }; disableCache?: boolean }) => {
     if (slot === null || saving) return;
@@ -100,7 +102,7 @@ const useDevtools = (machine: MachineId, slot: string | null, open: boolean) => 
     }
   };
 
-  return { log, error, saving, change };
+  return { log, error, saving, change, retry: () => setAttempt((n) => n + 1) };
 };
 
 export interface IThrottleMenu {
@@ -178,7 +180,7 @@ const SiteDevtools = ({
   onClose,
   onGrab,
 }: ISiteDevtoolsProps) => {
-  const { log, error, saving, change } = useDevtools(machine, slot, open);
+  const { log, error, saving, change, retry } = useDevtools(machine, slot, open);
   const record = useServerSources(machine, artifact, open);
   const server = allServerRows(
     { requests: log.network, pageLog: record.pageLog, check: record.check },
@@ -203,8 +205,7 @@ const SiteDevtools = ({
   const filter = { clearedAt: cleared[tab], type, query: query.trim().toLowerCase() };
   const { rows, fresh } = listOf(tab, log, server, filter);
   let emptyText = t('next.site.dev.nothing');
-  if (error !== null && tab !== DEV_TAB.server) emptyText = error;
-  else if (fresh === 0 && cleared[tab] > 0) emptyText = t('next.site.dev.cleared');
+  if (fresh === 0 && cleared[tab] > 0) emptyText = t('next.site.dev.cleared');
   else if (fresh === 0) emptyText = t(`next.site.dev.empty.${tab}`);
 
   const clear = () => {
@@ -388,7 +389,15 @@ const SiteDevtools = ({
             )}
           </div>
         ))}
-        {tab !== DEV_TAB.elements && rows.length === 0 && (
+        {tab !== DEV_TAB.elements && rows.length === 0 && error !== null && tab !== DEV_TAB.server && (
+          <LoadFailed
+            size={LOAD_FAILED_SIZE.pane}
+            title={t('next.load.devtools')}
+            reason={error}
+            onRetry={retry}
+          />
+        )}
+        {tab !== DEV_TAB.elements && rows.length === 0 && (error === null || tab === DEV_TAB.server) && (
           <div className="hx-devtools__empty">{emptyText}</div>
         )}
       </div>

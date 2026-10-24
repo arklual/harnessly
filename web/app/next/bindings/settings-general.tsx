@@ -9,7 +9,9 @@ import { signOut } from '@/next/features/settings/api';
 import { locale, t } from '@/next/i18n';
 import type { MachineId } from '@/next/protocol/v2';
 import { goTo, ROUTE } from '@/next/routes/routes';
+import { bootNext, shutdownNext } from '@/next/boot';
 import { hasFeature, useMachines } from '@/next/stores/machines';
+import { useDeadline } from '@/next/ui/use-deadline';
 import {
   DEFAULT_SETTINGS,
   patchSettings,
@@ -79,9 +81,18 @@ export const MachinesPage = ({ now, pending }: IMachinesPageProps) => {
   const { run, pending: waiting } = pending;
   const defaultMachine = me.k === 'ready' ? me.me.settings.defaultMachine : null;
   const rows = machines === null ? null : machineRows(machines, defaultMachine, now);
+  // The fleet comes with the start; a start that does not finish says so with a retry instead of «Загрузка» for ever.
+  const wait = useDeadline(rows === null);
+  const failed = wait.expired
+    ? {
+        reason: t('next.load.noAnswer'),
+        onRetry: () => shutdownNext().then(() => bootNext()),
+      }
+    : null;
   return (
     <MachinesSection
       rows={rows}
+      failed={failed}
       busy={new Set(waiting.keys())}
       onMakeMain={(id) => void run(id, t('next.settings.failed'), () => savePerson({ defaultMachine: id }))}
     />

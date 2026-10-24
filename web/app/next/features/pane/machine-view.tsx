@@ -3,10 +3,12 @@
 // The figures come from the machine every two seconds; this view only draws them.
 import { Fragment, useMemo } from 'react';
 import { t } from '@/next/i18n';
-import { Delayed, Skeleton } from '@/next/ui/skeleton';
+import { Skeleton } from '@/next/ui/skeleton';
 import { useLeavingList } from '@/next/ui/presence';
 import type { TPending } from '@/next/ui/use-pending-list';
 import Icon from '@/next/ui/icon';
+import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
+import Swap from '@/next/ui/swap';
 import type { MachineProc, MachineStats } from '@/next/protocol/v2';
 import { procKey } from '@/next/features/pane/machine/api';
 import { slot, type IKpi, type IPlot } from '@/next/features/pane/machine/charts';
@@ -134,7 +136,7 @@ const Plot = ({ p, small }: { p: IPlot; small?: boolean }) => (
 
 const Loading = () => (
   <div className="hx-mach" role="status" aria-label={t('next.machine.toolLoading')}>
-    <Delayed>
+    <>
       <Skeleton className="hx-mach__sk-line" />
       <div className="hx-ch-kpis" data-box="true">
         {Array.from({ length: SKELETON_TILES }, (_, i) => (
@@ -144,7 +146,7 @@ const Loading = () => (
       <Skeleton className="hx-mach__sk-chart" />
       <Skeleton className="hx-mach__sk-line" />
       <Skeleton className="hx-mach__sk-line" />
-    </Delayed>
+    </>
   </div>
 );
 
@@ -156,127 +158,121 @@ const MachineView = ({ name, stats, error, onRetry, pending, hidden, onStop }: I
   );
   const rows = useLeavingList(procs, procKey, ROW_EXIT_MS);
 
-  if (!stats || !model)
-    return (
-      <div className="hx-tv" data-tool="machine">
-        {error === null ? (
-          <Loading />
-        ) : (
-          <div className="hx-tv__empty">
-            {error}{' '}
-            <button type="button" className="hx-tv__link" onClick={onRetry}>
-              {t('next.designly.retry')}
-            </button>
-          </div>
-        )}
+  const disk = model?.disk;
+  const body = model && (
+    <div className="hx-mach">
+      <div className="hx-tv__sum">
+        <span className="hx-lvl" data-tone={model.level.tone} />
+        <span className="hx-tv__name">{model.level.text}</span>
+        <span className="hx-spacer" />
+        <span className="hx-tv__muted">{name}</span>
       </div>
-    );
-  const { disk } = model;
+      {error !== null && (
+        <LoadFailed
+          size={LOAD_FAILED_SIZE.inline}
+          title={t('next.load.machine')}
+          reason={error}
+          onRetry={onRetry}
+        />
+      )}
+      <div className="hx-ch-kpis" data-box="true">
+        {model.kpis.map((k) => (
+          <Kpi key={k.label} k={k} />
+        ))}
+      </div>
+      <div className="hx-tv__label">{t('next.machine.loadHour')}</div>
+      <Legend items={model.load.legend} />
+      <Plot p={model.load.plot} />
+      <div className="hx-tv__label">{t('next.machine.coresTitle')}</div>
+      <div className="hx-ch-heat">
+        {model.cores.map((c, i) => (
+          <i key={i} ref={vars(c.vars)} data-tip={c.tip} />
+        ))}
+      </div>
+      <div className="hx-tv__label">{t('next.machine.netTitle')}</div>
+      <Legend items={model.net.legend} />
+      <Plot p={model.net.plot} small />
+      {disk && (
+        <>
+          <div className="hx-tv__label">{disk.title}</div>
+          <div className="hx-ch-stack">
+            {disk.parts.map((p) => (
+              <div key={p.id} className="hx-ch-stack__part" data-free={p.free} ref={vars(p.vars)}>
+                <span className="hx-ch-tip" role="tooltip">
+                  <span className="hx-ch-tip__row">
+                    <i />
+                    <span>{p.label}</span>
+                    <b>{p.text}</b>
+                  </span>
+                </span>
+              </div>
+            ))}
+          </div>
+          <div className="hx-ch-legend">
+            {disk.parts.map((p) => (
+              <span key={p.id} className="hx-ch-legend__item" data-free={p.free} ref={vars(p.vars)}>
+                <i />
+                <span className="hx-ch-legend__l">{p.label}</span>
+                <b>{p.text}</b>
+              </span>
+            ))}
+          </div>
+          {disk.note !== null && <p className="hx-tv__note">{disk.note}</p>}
+        </>
+      )}
+      <div className="hx-tv__label">{t('next.machine.procsTitle')}</div>
+      {rows.length === 0 && <div className="hx-tv__empty">{t('next.machine.procsEmpty')}</div>}
+      <div className="hx-ch-list">
+        {rows.map(({ item, leaving }, i) => {
+          const row = procRow(item, i);
+          const busy = pending.has(row.key);
+          return (
+            <div
+              key={row.key}
+              className="hx-ch-list__row hx-mach__proc"
+              data-tone={row.tone || undefined}
+              data-leaving={leaving || undefined}
+              ref={vars(row.vars)}
+            >
+              <span className="hx-ch-list__fill" />
+              <span className="hx-ch-list__main">
+                <span className="hx-ch-list__label">{row.label}</span>
+                <span className="hx-ch-list__sub">{row.sub}</span>
+              </span>
+              <span className="hx-ch-list__val">{row.text}</span>
+              <span className="hx-tv__num">{row.mem}</span>
+              {item.guard ? (
+                <span className="hx-tv__guard">
+                  <Icon name="lock" size="sm" />
+                  {t('next.machine.guard')}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  className="hx-tv__btn"
+                  aria-label={t('next.machine.stopFor', { name: row.label })}
+                  disabled={busy || leaving}
+                  data-busy={busy ? pending.get(row.key) : undefined}
+                  onClick={() => onStop(item)}
+                >
+                  {busy ? t('next.machine.stopping') : t('next.machine.stop')}
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
   return (
     <div className="hx-tv" data-tool="machine">
-      <div className="hx-mach">
-        <div className="hx-tv__sum">
-          <span className="hx-lvl" data-tone={model.level.tone} />
-          <span className="hx-tv__name">{model.level.text}</span>
-          <span className="hx-spacer" />
-          <span className="hx-tv__muted">{name}</span>
-        </div>
-        {error !== null && (
-          <div className="hx-tv__warn" role="status">
-            {error}{' '}
-            <button type="button" className="hx-tv__link" onClick={onRetry}>
-              {t('next.designly.retry')}
-            </button>
-          </div>
-        )}
-        <div className="hx-ch-kpis" data-box="true">
-          {model.kpis.map((k) => (
-            <Kpi key={k.label} k={k} />
-          ))}
-        </div>
-        <div className="hx-tv__label">{t('next.machine.loadHour')}</div>
-        <Legend items={model.load.legend} />
-        <Plot p={model.load.plot} />
-        <div className="hx-tv__label">{t('next.machine.coresTitle')}</div>
-        <div className="hx-ch-heat">
-          {model.cores.map((c, i) => (
-            <i key={i} ref={vars(c.vars)} data-tip={c.tip} />
-          ))}
-        </div>
-        <div className="hx-tv__label">{t('next.machine.netTitle')}</div>
-        <Legend items={model.net.legend} />
-        <Plot p={model.net.plot} small />
-        {disk && (
-          <>
-            <div className="hx-tv__label">{disk.title}</div>
-            <div className="hx-ch-stack">
-              {disk.parts.map((p) => (
-                <div key={p.id} className="hx-ch-stack__part" data-free={p.free} ref={vars(p.vars)}>
-                  <span className="hx-ch-tip" role="tooltip">
-                    <span className="hx-ch-tip__row">
-                      <i />
-                      <span>{p.label}</span>
-                      <b>{p.text}</b>
-                    </span>
-                  </span>
-                </div>
-              ))}
-            </div>
-            <div className="hx-ch-legend">
-              {disk.parts.map((p) => (
-                <span key={p.id} className="hx-ch-legend__item" data-free={p.free} ref={vars(p.vars)}>
-                  <i />
-                  <span className="hx-ch-legend__l">{p.label}</span>
-                  <b>{p.text}</b>
-                </span>
-              ))}
-            </div>
-            {disk.note !== null && <p className="hx-tv__note">{disk.note}</p>}
-          </>
-        )}
-        <div className="hx-tv__label">{t('next.machine.procsTitle')}</div>
-        {rows.length === 0 && <div className="hx-tv__empty">{t('next.machine.procsEmpty')}</div>}
-        <div className="hx-ch-list">
-          {rows.map(({ item, leaving }, i) => {
-            const row = procRow(item, i);
-            const busy = pending.has(row.key);
-            return (
-              <div
-                key={row.key}
-                className="hx-ch-list__row hx-mach__proc"
-                data-tone={row.tone || undefined}
-                data-leaving={leaving || undefined}
-                ref={vars(row.vars)}
-              >
-                <span className="hx-ch-list__fill" />
-                <span className="hx-ch-list__main">
-                  <span className="hx-ch-list__label">{row.label}</span>
-                  <span className="hx-ch-list__sub">{row.sub}</span>
-                </span>
-                <span className="hx-ch-list__val">{row.text}</span>
-                <span className="hx-tv__num">{row.mem}</span>
-                {item.guard ? (
-                  <span className="hx-tv__guard">
-                    <Icon name="lock" size="sm" />
-                    {t('next.machine.guard')}
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    className="hx-tv__btn"
-                    aria-label={t('next.machine.stopFor', { name: row.label })}
-                    disabled={busy || leaving}
-                    data-busy={busy ? pending.get(row.key) : undefined}
-                    onClick={() => onStop(item)}
-                  >
-                    {busy ? t('next.machine.stopping') : t('next.machine.stop')}
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </div>
+      {stats === null && error !== null ? (
+        <LoadFailed title={t('next.load.machine')} reason={error} onRetry={onRetry} />
+      ) : (
+        <Swap ready={model !== null} skeleton={<Loading />}>
+          {body}
+        </Swap>
+      )}
     </div>
   );
 };

@@ -36,7 +36,8 @@ import type {
 } from '@/next/protocol/v2';
 import { Button } from '@/next/ui/button';
 import usePendingList from '@/next/ui/use-pending-list';
-import { Delayed, Skeleton } from '@/next/ui/skeleton';
+import { Skeleton } from '@/next/ui/skeleton';
+import Swap from '@/next/ui/swap';
 
 export type Pending = ReturnType<typeof usePendingList>;
 export const PROVIDER_LIST = ['claude', 'codex'] as const satisfies readonly Provider[];
@@ -47,12 +48,6 @@ export const useAgentPages = (machine: string, needs: Readonly<Record<Provider, 
   codex: useAgentSettings(machine, 'codex', needs.codex),
 });
 export type AgentPages = ReturnType<typeof useAgentPages>;
-
-const Waiting = () => (
-  <Delayed>
-    <Skeleton className="hx-set__sk" />
-  </Delayed>
-);
 
 const Failed = ({ text, onRetry }: { text: string; onRetry: () => void }) => (
   <Note>
@@ -77,11 +72,23 @@ interface IAgentPageProps {
   pending: Pending;
 }
 
-export const AgentPage = ({ provider, handle, models, pending }: IAgentPageProps) => {
-  const { state } = handle;
-  if (state.k === 'loading') return <Waiting />;
-  if (state.k === 'failed') return <Failed text={state.text} onRetry={handle.retry} />;
-  const settings = state.value;
+export const AgentPage = (props: IAgentPageProps) => {
+  const { state } = props.handle;
+  if (state.k === 'failed') return <Failed text={state.text} onRetry={props.handle.retry} />;
+  return (
+    <Swap ready={state.k === 'ready'} skeleton={<Skeleton className="hx-set__sk" />}>
+      {state.k === 'ready' && <AgentLoaded {...props} settings={state.value} />}
+    </Swap>
+  );
+};
+
+const AgentLoaded = ({
+  provider,
+  handle,
+  models,
+  pending,
+  settings,
+}: IAgentPageProps & { settings: AgentSettings }) => {
   const { run, pending: waiting } = pending;
   const key = (name: string) => `${provider}/${name}`;
   const onOption = (option: AgentOptionKey, value: AgentOptionValue) =>

@@ -1764,6 +1764,9 @@
   font-size: var(--hx-text-sm);
   line-height: 1.5;
 }
+.hx-swap:is([data-phase='swapping'], [data-phase='swapped']) :is(.hx-ext, .hx-app-card, .hx-key, .hx-rule) {
+  animation: none;
+}
 .hx-set__sk {
   height: 168px;
   border-radius: 16px;

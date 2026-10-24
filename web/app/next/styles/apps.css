@@ -94,6 +94,9 @@
   color: var(--hx-fg-3);
   font-size: 13.5px;
 }
+.hx-swap:is([data-phase='swapping'], [data-phase='swapped']) :is(.hx-feedapp__row, .hx-feedapp__note) {
+  animation: none;
+}
 .hx-feedapp__row {
   display: flex;
   align-items: center;
