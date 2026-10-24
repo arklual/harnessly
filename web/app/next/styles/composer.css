@@ -368,7 +368,10 @@
   opacity: 0.55;
 }
 .hx-composer__row .hx-attach[data-status='error'] {
-  max-width: 320px;
+  max-width: min(320px, 100%);
+  height: auto;
+  min-height: 32px;
+  padding-block: 4px;
   background: color-mix(in srgb, var(--hx-danger) 9%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hx-danger) 28%, transparent);
 }
@@ -377,13 +380,17 @@
   color: var(--hx-danger);
 }
 .hx-attach[data-status='error'] .hx-attach__name {
+  flex: 0 1 auto;
+  max-width: 7em;
   color: var(--hx-fg-2);
 }
+/* The reason may be a sentence: it wraps in a narrow field instead of being cut off. */
 .hx-attach__err {
-  flex: none;
+  flex: 1 1 auto;
+  min-width: 0;
   color: var(--hx-danger);
   font-size: var(--hx-text-xs);
-  white-space: nowrap;
+  line-height: 1.3;
 }
 
 /* Recording: the bar in place of the controls, with a live dot, the time and a wave. */
