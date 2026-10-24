@@ -137,7 +137,6 @@ const HomeComposer = ({ machine, conversations, onCreated }: IHomeComposerProps)
             onRemoveQuote={(id) => removeMention(NEW_CHAT, id)}
             inputRef={field}
             attachments={uploads.attachments}
-            onAttach={uploads.onAttach}
             onFiles={uploads.onFiles}
             onRemoveAttachment={uploads.onRemove}
             {...voice}

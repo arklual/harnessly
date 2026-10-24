@@ -254,6 +254,80 @@ test('3b. a file goes to the chat from «+», pasted into the field or dropped o
   await expect(feed().getByText(reply('with files'))).toBeVisible({ timeout: 60_000 });
 });
 
+test('3b2. on a phone «Photos» and «Camera» open pickers that are in the page; a photo past the limit is squeezed and goes up, one this browser cannot read and a HEIC it cannot turn into a JPEG are refused in words', async () => {
+  const desktop = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const composer = page.locator('.hx-stage .hx-composer');
+  const chip = (name: string) => composer.locator('.hx-attach', { hasText: name });
+  const MB = 1024 * 1024;
+  const jpeg = (name: string, megabytes: number) => ({
+    name,
+    mimeType: 'image/jpeg',
+    buffer: Buffer.alloc(Math.round(megabytes * MB), 0xff),
+  });
+  const choose = async (tile: string, files: Parameters<Locator['setInputFiles']>[0]) => {
+    await composer.locator('.hx-plus-btn').click();
+    const chooser = page.waitForEvent('filechooser');
+    await page.locator('.hx-plus__tile').filter({ hasText: tile }).click();
+    await (await chooser).setFiles(files);
+  };
+
+  // The pickers wait in the page, shut or open menu: a phone reports a choice only for an input that is in it.
+  await expect(page.locator('.hx-composer input[type="file"]')).toHaveCount(3);
+  await expect(page.locator('input[data-kind="photo"]')).toHaveAttribute('accept', 'image/*');
+  await expect(page.locator('input[data-kind="camera"]')).toHaveAttribute('capture', 'environment');
+
+  // A photo of 8 MB from the gallery goes up whole; setting the files on the page's own input works the same.
+  await choose('Photos', jpeg('gallery-8mb.jpg', 8));
+  await expect(chip('gallery-8mb.jpg')).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
+  await expect(page.locator('.hx-plus__tiles')).toHaveCount(0);
+  await page.locator('input[data-kind="camera"]').setInputFiles(jpeg('camera.jpg', 3));
+  await expect(chip('camera.jpg')).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
+  // The same file can be picked again.
+  await page.locator('input[data-kind="photo"]').setInputFiles(jpeg('camera.jpg', 1));
+  await expect(composer.locator('.hx-attach', { hasText: 'camera.jpg' })).toHaveCount(2);
+
+  // Past the machine's 10 MB a picture is squeezed here and goes up under the limit; one this browser cannot read
+  // (and a HEIC it cannot turn into a JPEG) is refused in words before a byte is sent.
+  const noise = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 4000;
+    canvas.height = 3000;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('no canvas');
+    const data = context.createImageData(canvas.width, canvas.height);
+    for (let at = 0; at < data.data.length; at += 65536)
+      crypto.getRandomValues(data.data.subarray(at, Math.min(at + 65536, data.data.length)));
+    for (let at = 3; at < data.data.length; at += 4) data.data[at] = 255;
+    context.putImageData(data, 0, 0);
+    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', 1));
+    if (!blob) throw new Error('no jpeg');
+    return [...new Uint8Array(await blob.arrayBuffer())].reduce(
+      (text, byte) => text + String.fromCharCode(byte),
+      '',
+    );
+  });
+  const big = Buffer.from(noise, 'binary');
+  expect(big.length).toBeGreaterThan(10 * MB);
+  const sent = page.waitForRequest((r) => r.method() === 'PUT' && r.url().includes('name=big.jpg'));
+  await choose('Photos', { name: 'big.jpg', mimeType: 'image/jpeg', buffer: big });
+  await expect(chip('big.jpg')).toHaveAttribute('data-status', 'ready', { timeout: 60_000 });
+  expect(Number((await (await sent).allHeaders())['content-length'])).toBeLessThanOrEqual(10 * MB);
+  await choose('Photos', jpeg('huge.jpg', 11));
+  await expect(chip('huge.jpg').locator('.hx-attach__err')).toHaveText(
+    'The file is over 10 MB and cannot be sent',
+  );
+  await choose('Photos', { name: 'IMG_0001.HEIC', mimeType: 'image/heic', buffer: Buffer.alloc(5 * MB, 1) });
+  await expect(chip('IMG_0001.HEIC').locator('.hx-attach__err')).toContainText(
+    'Could not prepare this photo',
+  );
+
+  while ((await composer.locator('.hx-attach__x').count()) > 0)
+    await composer.locator('.hx-attach__x').first().click();
+  await expect(composer.locator('.hx-attach')).toHaveCount(0);
+  if (desktop) await page.setViewportSize(desktop);
+});
+
 test('3c. «right now» while the agent works goes into its turn at once, not to the end of the line', async () => {
   const input = page.locator('.hx-stage .hx-composer__input');
   await input.fill('a long task');

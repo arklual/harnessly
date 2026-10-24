@@ -2,10 +2,11 @@
 // draft. A failed one stays with its reason until it is removed; nothing uploads for ever (the upload ends on silence).
 import { useCallback, useRef, useState } from 'react';
 import { uploadFile } from '@/next/commands';
+import { fitPicture, isHeic, isSqueezable, limitFor, megabytes } from '@/next/commands/photo';
 import type { ComposerAttachment } from '@/next/features/composer/types';
-import type { TAttachKind } from '@/next/features/composer/plus-menu';
 import type { AttachmentRef, MachineId } from '@/next/protocol/v2';
 import { draftsStore, setDraft, type DraftKey } from '@/next/stores/drafts';
+import { limitsOf } from '@/next/stores/machines';
 import { t } from '@/next/i18n';
 
 interface ILocal {
@@ -16,20 +17,6 @@ interface ILocal {
   error: string | null;
 }
 
-const ACCEPT: Record<TAttachKind, string> = { photo: 'image/*', camera: 'image/*', file: '' };
-
-const pick = (kind: TAttachKind): Promise<File[]> =>
-  new Promise((resolve) => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.multiple = kind !== 'camera';
-    if (ACCEPT[kind]) input.accept = ACCEPT[kind];
-    if (kind === 'camera') input.setAttribute('capture', 'environment');
-    input.onchange = () => resolve([...(input.files ?? [])]);
-    input.oncancel = () => resolve([]);
-    input.click();
-  });
-
 let seq = 0;
 
 export interface IUploads {
@@ -37,8 +24,7 @@ export interface IUploads {
   /** The uploaded files, for the message. */
   ready: AttachmentRef[];
   uploading: boolean;
-  onAttach: (kind: TAttachKind) => void;
-  /** Files dropped on the field or pasted into it. */
+  /** Files picked with «+», dropped on the field or pasted into it. */
   onFiles: (files: File[]) => void;
   onRemove: (id: string) => void;
   /** Forgets the local rows (after the message went). */
@@ -49,6 +35,39 @@ export function useUploads(machine: MachineId | null, key: DraftKey, draftFiles:
   const [local, setLocal] = useState<ILocal[]>([]);
   const controllers = useRef(new Map<string, AbortController>());
 
+  const fail = useCallback((id: string, error: string) => {
+    controllers.current.delete(id);
+    setLocal((rows) => rows.map((r) => (r.id === id ? { ...r, status: 'error', error } : r)));
+  }, []);
+
+  const send = useCallback(
+    (id: string, file: File, abort: AbortController) => {
+      if (!machine) return;
+      const limits = limitsOf(machine);
+      const { bytes } = limitFor(file, limits);
+      if (file.size > bytes) {
+        fail(id, t('next.upload.tooLarge', { limit: megabytes(bytes) }));
+        return;
+      }
+      void uploadFile(machine, file, () => {}, abort.signal).then((outcome) => {
+        controllers.current.delete(id);
+        if (outcome.ok) {
+          setLocal((rows) => rows.filter((r) => r.id !== id));
+          const have = draftsStore.get(key) ?? { text: '', attachments: [] };
+          setDraft(key, { ...have, attachments: [...have.attachments, outcome.ref] });
+        } else if (outcome.code !== 'aborted') {
+          const error = t(
+            outcome.code === 'network' || outcome.code === 'http'
+              ? `next.failure.${outcome.code}`
+              : `next.refuse.${outcome.code}`,
+          );
+          fail(id, error);
+        }
+      });
+    },
+    [machine, key, fail],
+  );
+
   const onFiles = useCallback(
     (files: File[]) => {
       if (!machine) return;
@@ -56,35 +75,31 @@ export function useUploads(machine: MachineId | null, key: DraftKey, draftFiles:
         const id = `up-${(seq += 1)}`;
         const abort = new AbortController();
         controllers.current.set(id, abort);
+        const heic = isHeic(file);
         const row: ILocal = {
           id,
           name: file.name,
-          kind: file.type.startsWith('image/') ? 'image' : 'file',
+          kind: heic || file.type.startsWith('image/') ? 'image' : 'file',
           status: 'uploading',
           error: null,
         };
         setLocal((rows) => [...rows, row]);
-        void uploadFile(machine, file, () => {}, abort.signal).then((outcome) => {
-          controllers.current.delete(id);
-          if (outcome.ok) {
-            setLocal((rows) => rows.filter((r) => r.id !== id));
-            const have = draftsStore.get(key) ?? { text: '', attachments: [] };
-            setDraft(key, { ...have, attachments: [...have.attachments, outcome.ref] });
-          } else if (outcome.code !== 'aborted') {
-            const error = t(
-              outcome.code === 'network' || outcome.code === 'http'
-                ? `next.failure.${outcome.code}`
-                : `next.refuse.${outcome.code}`,
-            );
-            setLocal((rows) => rows.map((r) => (r.id === id ? { ...r, status: 'error', error } : r)));
-          }
+        if (!isSqueezable(file)) {
+          send(id, file, abort);
+          continue;
+        }
+        // A picture past the limit or 4096 px is squeezed here, the iPhone's HEIC becomes a JPEG: the agents read no HEIC.
+        const bytes = limitsOf(machine).maxImageBytes;
+        void fitPicture(file, bytes).then((fitted) => {
+          if (abort.signal.aborted) return;
+          if (fitted) send(id, fitted, abort);
+          else
+            fail(id, heic ? t('next.upload.heic') : t('next.upload.tooLarge', { limit: megabytes(bytes) }));
         });
       }
     },
-    [machine, key],
+    [machine, send, fail],
   );
-
-  const onAttach = useCallback((kind: TAttachKind) => void pick(kind).then(onFiles), [onFiles]);
 
   const onRemove = useCallback(
     (id: string) => {
@@ -121,7 +136,6 @@ export function useUploads(machine: MachineId | null, key: DraftKey, draftFiles:
     attachments,
     ready: draftFiles,
     uploading: local.some((r) => r.status === 'uploading'),
-    onAttach,
     onFiles,
     onRemove,
     reset,

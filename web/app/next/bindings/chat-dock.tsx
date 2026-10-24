@@ -195,7 +195,6 @@ const ChatDock = ({ conv }: IChatDockProps) => {
           }
         }
         attachments={uploads.attachments}
-        onAttach={uploads.onAttach}
         onFiles={uploads.onFiles}
         onRemoveAttachment={uploads.onRemove}
         quotes={quotes.map((q) => ({ id: q.id, label: quoteLabel(q), remark: q.note !== null }))}
