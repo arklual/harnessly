@@ -677,7 +677,8 @@ test("7b. the pane's plan shows no steps of a fake agent; its files open the cha
     .first();
   await expect(file).toBeVisible();
   await file.click();
-  await expect(pane.locator('.hx-code__line').first()).toBeVisible();
+  // The folder holds one file, README.md, and a markdown file opens as an editor (7b2).
+  await expect(pane.locator('.hx-fed .cm-content')).toContainText('# demo project');
 
   await page.locator('.hx-header').click();
   await page.keyboard.press('Escape');
