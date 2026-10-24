@@ -167,3 +167,31 @@ func TestLegacyOrganizerNamesTabsAsConversations(t *testing.T) {
 		t.Fatalf("absent: %v %v %v", p, a, err)
 	}
 }
+
+// A project of a name alone is a group over the default folder: two such names stay two projects, a chat made in one
+// starts in that folder, and with no default folder there is nowhere to start it.
+func TestAProjectOfANameAloneStartsInTheDefaultFolder(t *testing.T) {
+	r := newRig(t)
+	r.rt = NewInline(Deps{MachineID: "m1", Publisher: r.pub, Machine: r.machine, Launcher: r.launcher, Clock: r.clock,
+		Store: NewStore(filepath.Join(r.dir, "v2")), Limits: wire.DefaultLimits, DefaultCwd: r.dir})
+	if err := r.rt.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	first := r.do(wire.ProjectCreateCmd{OpID: "p1", Name: " Хакатон "})
+	second := r.do(wire.ProjectCreateCmd{OpID: "p2", Name: "Клиентка"})
+	if first.R != wire.ResultAccepted || first.ID == nil || second.ID == nil || *first.ID == *second.ID {
+		t.Fatalf("project.create: %+v %+v", first, second)
+	}
+	snap, _ := r.rt.Conversations(context.Background())
+	if len(snap.Projects) != 2 || snap.Projects[0].Name != "Хакатон" || snap.Projects[0].Path != r.dir {
+		t.Fatalf("projects: %+v", snap.Projects)
+	}
+	made := r.do(wire.ConversationCreateCmd{OpID: "c1", ProjectID: *first.ID, Provider: wire.ProviderClaude})
+	if made.R != wire.ResultAccepted || len(r.launcher.launched) != 1 || r.launcher.launched[0].Cwd != r.dir {
+		t.Fatalf("create: %+v %+v", made, r.launcher.launched)
+	}
+	bare := newRig(t)
+	if res := bare.do(wire.ProjectCreateCmd{OpID: "p1", Name: "x"}); res.R != wire.ResultRefused {
+		t.Fatalf("without a default folder: %+v", res)
+	}
+}

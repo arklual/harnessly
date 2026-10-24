@@ -1,40 +1,27 @@
 import { useRef, useState, type FormEvent } from 'react';
-import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
 import Modal from '@/next/features/shell/modal';
 import { GIVE_UP_MS, SLOW_MS } from '@/next/ui/use-pending-list';
 
-export interface IProjectFolder {
-  path: string;
-  /** A short note: a git repository, its branch, empty. */
-  meta: string;
-  git: boolean;
-}
-
 export interface INewProjectDialogProps {
   open: boolean;
   onClose: () => void;
-  machineName: string;
-  /** Folders on the machine to choose from; null while they load. */
-  folders: readonly IProjectFolder[] | null;
-  /** Resolves once the server has the project; a rejection is said under the fields. */
-  onCreate: (name: string, path: string | null) => Promise<void>;
+  /** Resolves once the server has the project; a rejection is said under the field. */
+  onCreate: (name: string) => Promise<void>;
 }
 
 const STATE = { idle: 'idle', busy: 'busy', slow: 'slow' } as const;
 type TState = (typeof STATE)[keyof typeof STATE];
 
-/** «Новый проект»: a name and a folder on the machine. The button spins until the server answers; it does not close before. */
-const NewProjectDialog = ({ open, onClose, machineName, folders, onCreate }: INewProjectDialogProps) => {
+/** «Новый проект»: a name alone. The button spins until the server answers; it does not close before. */
+const NewProjectDialog = ({ open, onClose, onCreate }: INewProjectDialogProps) => {
   const nameRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState('');
-  const [path, setPath] = useState<string | null>(null);
   const [state, setState] = useState<TState>(STATE.idle);
   const [error, setError] = useState<string | null>(null);
 
   const close = () => {
     setName('');
-    setPath(null);
     setError(null);
     setState(STATE.idle);
     onClose();
@@ -53,7 +40,7 @@ const NewProjectDialog = ({ open, onClose, machineName, folders, onCreate }: INe
     let giveUp: ReturnType<typeof setTimeout> | undefined;
     try {
       await Promise.race([
-        onCreate(trimmed, path),
+        onCreate(trimmed),
         new Promise((_, reject) => {
           giveUp = setTimeout(() => reject(new Error(t('next.pending.noAnswer'))), GIVE_UP_MS);
         }),
@@ -93,33 +80,6 @@ const NewProjectDialog = ({ open, onClose, machineName, folders, onCreate }: INe
               onChange={(event) => setName(event.target.value)}
             />
           </label>
-          <div className="hx-create__f">
-            <span className="hx-create__l">{t('next.newProject.folder', { machine: machineName })}</span>
-            <div className="hx-create__dirs" role="radiogroup" aria-label={t('next.newProject.folderLabel')}>
-              {folders === null && <span className="hx-sk hx-create__sk" />}
-              {folders?.map((folder) => (
-                <button
-                  key={folder.path}
-                  type="button"
-                  role="radio"
-                  className="hx-create__dir"
-                  aria-checked={folder.path === path}
-                  disabled={busy}
-                  onClick={() => setPath(folder.path === path ? null : folder.path)}
-                >
-                  <Icon name={folder.git ? 'folder-git-2' : 'folder'} size="sm" />
-                  <span className="hx-create__dtxt">
-                    <span className="hx-create__dpath">{folder.path}</span>
-                    <span className="hx-create__dmeta">{folder.meta}</span>
-                  </span>
-                  <span className="hx-create__radio" />
-                </button>
-              ))}
-              {folders?.length === 0 && (
-                <span className="hx-create__dmeta">{t('next.newProject.noFolders')}</span>
-              )}
-            </div>
-          </div>
           {error && (
             <p className="hx-create__err" role="alert">
               {error}

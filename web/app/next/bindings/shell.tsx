@@ -350,7 +350,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
   const noV2 = boot.k === 'ready' && boot.machines.length === 0;
   const machineName = model.machine?.name ?? '';
   const pane = useRightPane(route.kind === ROUTE.chat ? (record ?? null) : null, machineName, term.reveal);
-  const projectDialog = useProjectDialog(model.active, machineName);
+  const projectDialog = useProjectDialog(model.active);
   const resumeDialog = useResumeDialog(model.active, machineName, now, (id) =>
     goTo({ kind: ROUTE.chat, id }),
   );

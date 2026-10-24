@@ -1075,10 +1075,10 @@ type BgStopCmd struct {
 }
 
 // ProjectCreateCmd makes a folder of the machine a project. Name is what the person calls it, the folder's own name
-// when empty.
+// when empty. Without a path the project is a named group of chats that start in the machine's default folder.
 type ProjectCreateCmd struct {
 	OpID string `json:"opId"`
-	Path string `json:"path"`
+	Path string `json:"path,omitempty"`
 	Name string `json:"name,omitempty"`
 }
 

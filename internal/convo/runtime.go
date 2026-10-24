@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -911,12 +912,28 @@ func (r *Runtime) project(id string) (wire.Project, bool) {
 // createProject makes a folder a project and publishes it as project_upsert; a folder that already is one answers with
 // its own record published again, so the page waits for the same event either way.
 func (r *Runtime) createProject(m wire.ProjectCreateCmd) wire.CmdResult {
+	if m.Path == "" {
+		return r.createGroup(strings.TrimSpace(m.Name))
+	}
 	path := filepath.Clean(m.Path)
 	st, err := os.Stat(path)
 	if err != nil || !st.IsDir() {
 		return wire.Refused(wire.RefuseNotFound)
 	}
 	p, seq := r.addProject(wire.Project{Path: path, Name: strings.TrimSpace(m.Name)})
+	res := wire.Accepted(wire.ChannelConvs, seq)
+	res.ID = &p.ID
+	return res
+}
+
+// createGroup makes a project of a name alone: its chats start in the default folder, and its id is its own, so several
+// such projects share that folder the way the ones taken over from Legacy do.
+func (r *Runtime) createGroup(name string) wire.CmdResult {
+	if r.d.DefaultCwd == "" {
+		return wire.Refused(wire.RefuseUnsupported)
+	}
+	sum := sha256.Sum256([]byte(name + "\x00" + strconv.FormatInt(r.d.Clock.Now().UnixNano(), 10)))
+	p, seq := r.addProject(wire.Project{ID: "prj-" + hex.EncodeToString(sum[:6]), Path: r.d.DefaultCwd, Name: name})
 	res := wire.Accepted(wire.ChannelConvs, seq)
 	res.ID = &p.ID
 	return res

@@ -892,6 +892,16 @@ func (s *Service) Do(ctx context.Context, device string, cmd wire.Command) wire.
 	case wire.BgStopCmd:
 		return s.bgStop(c)
 	case wire.ProjectCreateCmd:
+		if c.Path == "" && s.defaultCwd != "" {
+			p := wire.Project{ID: projectID(s.opt.Machine, "name:"+strings.TrimSpace(c.Name)), MachineID: s.opt.Machine,
+				Path: s.defaultCwd, Name: strings.TrimSpace(c.Name), CreatedAt: s.now()}
+			if _, ok := s.projects[p.ID]; !ok {
+				s.addProject(p)
+			}
+			res := wire.Accepted(wire.ChannelConvs, s.pub(wire.ChannelConvs, wire.ProjectUpsertEv{Project: p}))
+			res.ID = &p.ID
+			return res
+		}
 		if !filepath.IsAbs(c.Path) {
 			return wire.Refused(wire.RefuseNotFound)
 		}

@@ -1975,7 +1975,7 @@
     },
     "Cmd_project_create": {
       "type": "object",
-      "required": ["opId", "path"],
+      "required": ["opId"],
       "additionalProperties": false,
       "properties": {
         "opId": {"type": "string", "minLength": 1},

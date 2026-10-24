@@ -70,8 +70,8 @@ export const setModel = (m: MachineId, id: ConvId, model: string, effort: Effort
   runCommand(m, 'model', { id, model, effort });
 export const stopBackground = (m: MachineId, conversationId: ConvId, taskId: string) =>
   runCommand(m, 'bg.stop', { conversationId, taskId });
-export const createProject = (m: MachineId, path: string, name?: string) =>
-  runCommand(m, 'project.create', name ? { path, name } : { path });
+/** A project of a name alone: its chats start in the machine's default folder. */
+export const createProject = (m: MachineId, name: string) => runCommand(m, 'project.create', { name });
 
 /** A session a terminal agent kept on the machine, opened as a new conversation; resolves with its id. */
 export function resumeSession(
