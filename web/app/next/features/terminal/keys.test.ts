@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { isCopyKey, isPasteKey, isReservedKey, mappedBytes, type ITerminalKey } from '@/next/features/terminal/keys';
+import {
+  isCopyKey,
+  isPasteKey,
+  isReservedKey,
+  mappedBytes,
+  type ITerminalKey,
+} from '@/next/features/terminal/keys';
 
 const key = (init: Partial<ITerminalKey> & { key: string }): ITerminalKey => ({
   code: '',

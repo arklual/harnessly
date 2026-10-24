@@ -3,12 +3,7 @@
 import { useEffect } from 'react';
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal, type ITheme } from '@xterm/xterm';
-import {
-  isCopyKey,
-  isPasteKey,
-  isReservedKey,
-  mappedBytes,
-} from '@/next/features/terminal/keys';
+import { isCopyKey, isPasteKey, isReservedKey, mappedBytes } from '@/next/features/terminal/keys';
 import { skipIdleSelectionRedraws } from '@/next/features/terminal/selection-redraw';
 import '@xterm/xterm/css/xterm.css';
 
