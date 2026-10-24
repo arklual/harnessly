@@ -1,10 +1,4 @@
 {
-  "next.subs.title": {
-    "one": "Сабагент",
-    "few": "Сабагенты",
-    "many": "Сабагенты",
-    "other": "Сабагенты"
-  },
   "next.subs.general": "Агент",
   "next.subs.open": "Открыть",
   "next.subs.showAll": "Показать полностью",

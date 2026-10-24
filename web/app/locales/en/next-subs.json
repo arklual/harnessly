@@ -1,8 +1,4 @@
 {
-  "next.subs.title": {
-    "one": "Subagent",
-    "other": "Subagents"
-  },
   "next.subs.general": "Agent",
   "next.subs.open": "Open",
   "next.subs.showAll": "Show all",
