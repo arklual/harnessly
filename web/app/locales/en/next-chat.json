@@ -197,8 +197,6 @@
   "next.picker.failed": "The model did not change",
   "next.picker.effortNone": "This model has one thinking depth",
   "next.picker.cantSwitch": "This agent does not change its model in a started chat — start a new one",
-  "next.picker.waitTurn": "Wait for the turn to end — then the model changes",
-  "next.picker.notRunning": "The agent is not running — send a message, then change the model",
   "next.composer.placeholderNew": "Describe a task for the agent or drop files…",
   "next.picker.notInstalled": "{agent} is not installed on this machine",
   "next.picker.loginRequired": "Sign in to {agent} on this machine",
@@ -248,5 +246,16 @@
   "next.composer.sendNow": "Now",
   "next.composer.sendNowTip": "Straight into the turn — the agent reads it after its current step",
   "next.message.handed": "The agent reads it after the current step",
-  "next.message.steerRead": "Read by the agent mid-turn"
+  "next.message.steerRead": "Read by the agent mid-turn",
+  "next.modelSwitch.label": "Model",
+  "next.modelSwitch.fromTo": "{from} → {to}",
+  "next.modelSwitch.effort": "effort {effort}",
+  "next.modelSwitch.pendingTurn": "Model will change to {to} after the turn",
+  "next.modelSwitch.pendingTurnEffort": "Effort will change to {effort} after the turn",
+  "next.modelSwitch.pendingLaunch": "Model will change to {to} when the agent starts",
+  "next.modelSwitch.pendingLaunchEffort": "Effort will change to {effort} when the agent starts",
+  "next.launch.title": "Agent start",
+  "next.launch.step.launch": "Starting the agent",
+  "next.launch.step.model": "Applying the model",
+  "next.launch.step.send": "Sending the message"
 }

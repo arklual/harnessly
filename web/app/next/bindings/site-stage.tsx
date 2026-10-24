@@ -58,6 +58,7 @@ const rowsOf = (items: readonly FeedItem[]): ISiteLogRow[] => {
       rows.push(userRow(item.key, item.message.text));
       continue;
     }
+    if (item.kind === 'switch') continue;
     if (item.prompt) rows.push(userRow(`${item.key}:q`, item.prompt.text));
     if (item.answer)
       rows.push({

@@ -29,10 +29,12 @@ import ConnectionBanner from '@/next/features/connection/banner';
 import { pickerAgentOf, type IModelChoice } from '@/next/features/composer/agents';
 import Composer, { type TSendMode } from '@/next/features/composer/composer';
 import DockBar from '@/next/features/composer/dock-bar';
+import DockStatus from '@/next/features/composer/dock-status';
+import { useDockStatus } from '@/next/bindings/use-dock-status';
 import Queue from '@/next/features/composer/queue';
 import type { ComposerMode, QueueRow } from '@/next/features/composer/types';
 import QuestionCard from '@/next/features/questions/question-card';
-import type { AgentStateKind, ConvId, PromoteTo } from '@/next/protocol/v2';
+import type { ConvId, PromoteTo } from '@/next/protocol/v2';
 import { reconnectNow, useConnection } from '@/next/stores/connection';
 import { openGates, useFedClients, useGates, useQueue } from '@/next/stores/conversation';
 import { useConversation } from '@/next/stores/conversations';
@@ -64,15 +66,11 @@ interface IChatDockProps {
   conv: ConvId;
 }
 
-/** Why the chat's model cannot change now: the agent cannot switch, is mid-turn, or is not running. */
-const modelBlocked = (canSwitch: boolean, state: AgentStateKind): string | null => {
-  if (!canSwitch) return t('next.picker.cantSwitch');
-  if (state === 'working' || state === 'starting') return t('next.picker.waitTurn');
-  if (state === 'stopped' || state === 'gone' || state === 'launch-failed' || state === 'unknown') {
-    return t('next.picker.notRunning');
-  }
-  return null;
-};
+/**
+ * Why the chat's model cannot change: only an agent that has no such command. A model asked while the agent works or
+ * is not started is not refused — the server holds it and applies it at the first moment it can.
+ */
+const modelBlocked = (canSwitch: boolean): string | null => (canSwitch ? null : t('next.picker.cantSwitch'));
 
 const ChatDock = ({ conv }: IChatDockProps) => {
   const enterSends = useEnterSends();
@@ -170,8 +168,13 @@ const ChatDock = ({ conv }: IChatDockProps) => {
     }
   };
 
+  const agent = record ? pickerAgentOf(machineView?.machine.agents ?? [], record.provider) : null;
+  const status = useDockStatus(record, pending, agent);
+
   if (!machine || !record) return null;
-  const agent = pickerAgentOf(machineView?.machine.agents ?? [], record.provider);
+  // The pill shows what the chat will run on: a change that waits is already the choice, the line over the field says
+  // when it takes effect.
+  const wanted = record.pendingModel ?? record.model;
 
   return (
     <>
@@ -190,6 +193,7 @@ const ChatDock = ({ conv }: IChatDockProps) => {
         }}
       />
       <DockBar notice={null} />
+      <DockStatus pending={status.pending} steps={status.steps} />
       <Queue
         rows={rows}
         paused={queue?.paused ?? null}
@@ -211,11 +215,11 @@ const ChatDock = ({ conv }: IChatDockProps) => {
           agent && {
             value: {
               provider: record.provider,
-              model: record.model?.id ?? null,
-              effort: record.model?.effort ?? null,
+              model: wanted?.id ?? null,
+              effort: wanted?.effort ?? null,
             },
             busy: modelBusy,
-            blocked: modelBlocked(agent.canSwitch, record.state.k),
+            blocked: modelBlocked(agent.canSwitch),
             agents: [agent],
             locked: true,
             onChange: (choice) => void onModel(choice),
