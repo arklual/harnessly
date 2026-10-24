@@ -39,6 +39,8 @@
   "next.composer.queueTip": "Queue it · ⌃↵ straight into the turn",
   "next.composer.retryAttachment": "Retry {name}",
   "next.composer.removeAttachment": "Remove {name}",
+  "next.imageView.prev": "Previous",
+  "next.imageView.next": "Next",
   "next.imageView.close": "Close",
   "next.composer.retry": "Retry",
   "next.composer.send": "Send",

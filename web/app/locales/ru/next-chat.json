@@ -39,6 +39,8 @@
   "next.composer.queueTip": "В очередь · ⌃↵ сразу в ход работы",
   "next.composer.retryAttachment": "Повторить {name}",
   "next.composer.removeAttachment": "Убрать {name}",
+  "next.imageView.prev": "Предыдущая",
+  "next.imageView.next": "Следующая",
   "next.imageView.close": "Закрыть",
   "next.composer.retry": "Повторить",
   "next.composer.send": "Отправить",

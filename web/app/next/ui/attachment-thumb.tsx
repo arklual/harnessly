@@ -12,6 +12,9 @@ export interface IThumbAttachment {
   name: string;
 }
 
+/** The attachments shown together (one message's): the viewer steps through their pictures. */
+export const ThumbSet = createContext<IThumbAttachment[] | null>(null);
+
 /** Where an attachment's picture is, null when there is none to show. */
 export const AttachmentSrc = createContext<(item: IThumbAttachment) => string | null>(() => null);
 
@@ -20,11 +23,38 @@ interface IAttachmentThumbProps {
   className: string;
 }
 
+interface IViewerProps {
+  item: IThumbAttachment | null;
+  set: IThumbAttachment[] | null;
+  srcOf: (item: IThumbAttachment) => string | null;
+  onShow: (item: IThumbAttachment | null) => void;
+}
+
+/** The open picture and its neighbours among the set's pictures. */
+const Viewer = ({ item, set, srcOf, onShow }: IViewerProps) => {
+  const pictures = (set ?? []).filter((one) => one.kind === 'image' && srcOf(one) !== null);
+  const at = item ? pictures.findIndex((one) => one.id === item.id) : -1;
+  const src = item ? srcOf(item) : null;
+  const step = (delta: 1 | -1) => {
+    if (at < 0 || pictures.length < 2) return;
+    onShow(pictures[(at + delta + pictures.length) % pictures.length]);
+  };
+  return (
+    <ImageView
+      item={item && src ? { src, name: item.name } : null}
+      onClose={() => onShow(null)}
+      position={at >= 0 ? { at: at + 1, of: pictures.length } : undefined}
+      onStep={step}
+    />
+  );
+};
+
 const AttachmentThumb = ({ item, className }: IAttachmentThumbProps) => {
   const srcOf = useContext(AttachmentSrc);
   const [broken, setBroken] = useState(false);
   const [round, setRound] = useState(0);
-  const [viewing, setViewing] = useState(false);
+  const set = useContext(ThumbSet);
+  const [viewing, setViewing] = useState<IThumbAttachment | null>(null);
   const picture = item.kind === 'image' ? srcOf(item) : null;
   if (picture && broken)
     return (
@@ -59,12 +89,12 @@ const AttachmentThumb = ({ item, className }: IAttachmentThumbProps) => {
         aria-label={item.name}
         onClick={(event) => {
           event.stopPropagation();
-          setViewing(true);
+          setViewing(item);
         }}
       >
         <img key={round} src={src} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} />
       </button>
-      <ImageView item={viewing ? { src, name: item.name } : null} onClose={() => setViewing(false)} />
+      <Viewer item={viewing} set={set} srcOf={srcOf} onShow={setViewing} />
     </>
   );
 };

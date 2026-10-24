@@ -1,7 +1,7 @@
 // The person's message. Confirmed it is a plain bubble; while it goes out it is pale and says what happens (spec §1:
 // sending → «takes longer than usual» after 3 s). Without a network, or while the machine does not answer, it waits
 // quietly and goes by itself (Delete only); a red edge, the reason and Delete are for a message the runtime refused.
-import AttachmentThumb from '@/next/ui/attachment-thumb';
+import AttachmentThumb, { ThumbSet } from '@/next/ui/attachment-thumb';
 import { memo, useState } from 'react';
 import { MESSAGE_PHASE, useMessagePhase, type TMessagePhase } from '@/next/features/chat/message-phase';
 import type { AttachmentRef, Message, MessageFailure } from '@/next/features/chat/types';
@@ -96,14 +96,16 @@ const Pasted = ({ text }: { text: string }) => {
 
 /** Pictures as large previews without a name (styles: the chip goes when the picture loads); files as a chip. */
 const Attachments = ({ items }: { items: AttachmentRef[] }) => (
-  <div className="hx-msg-user__files">
-    {items.map((item) => (
-      <span key={item.id} className="hx-attach" data-kind={item.kind} title={item.name}>
-        <AttachmentThumb item={item} className="hx-attach__thumb" />
-        <span className="hx-attach__name">{item.name}</span>
-      </span>
-    ))}
-  </div>
+  <ThumbSet.Provider value={items}>
+    <div className="hx-msg-user__files">
+      {items.map((item) => (
+        <span key={item.id} className="hx-attach" data-kind={item.kind} title={item.name}>
+          <AttachmentThumb item={item} className="hx-attach__thumb" />
+          <span className="hx-attach__name">{item.name}</span>
+        </span>
+      ))}
+    </div>
+  </ThumbSet.Provider>
 );
 
 interface IOutgoingStateProps {

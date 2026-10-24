@@ -1,4 +1,5 @@
 // A picture opened from its square: full size over a scrim, it grows in and shrinks out; Esc, the scrim and the cross close it.
+// With its neighbours (the other pictures of the same message) ← and → and the side buttons step through them.
 import { useEffect, useRef } from 'react';
 import { t } from '@/next/i18n';
 import Icon from '@/next/ui/icon';
@@ -16,9 +17,12 @@ export interface IImageViewItem {
 interface IImageViewProps {
   item: IImageViewItem | null;
   onClose: () => void;
+  /** «2 / 3» and the arrows; absent for a picture alone. */
+  position?: { at: number; of: number };
+  onStep?: (delta: 1 | -1) => void;
 }
 
-const ImageView = ({ item, onClose }: IImageViewProps) => {
+const ImageView = ({ item, onClose, position, onStep }: IImageViewProps) => {
   const { value, state } = usePresence(item, IMAGE_VIEW_EXIT_MS);
   const container = usePortalContainer();
   const ref = useRef<HTMLDivElement>(null);
@@ -28,11 +32,14 @@ const ImageView = ({ item, onClose }: IImageViewProps) => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
+      if (event.key === 'ArrowRight') onStep?.(1);
+      if (event.key === 'ArrowLeft') onStep?.(-1);
     };
     document.addEventListener('keydown', onKey);
     ref.current?.focus();
     return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open, onClose, onStep]);
+  const many = position !== undefined && position.of > 1 && onStep !== undefined;
 
   if (!value) return null;
   const body = (
@@ -46,8 +53,39 @@ const ImageView = ({ item, onClose }: IImageViewProps) => {
       tabIndex={-1}
       onClick={onClose}
     >
-      <img className="hx-imgview__img" src={value.src} alt={value.name} />
-      <span className="hx-imgview__name">{value.name}</span>
+      <img key={value.src} className="hx-imgview__img" src={value.src} alt={value.name} />
+      <span className="hx-imgview__name">
+        {value.name}
+        {many && <span className="hx-imgview__pos">{` · ${position.at} / ${position.of}`}</span>}
+      </span>
+      {many && (
+        <>
+          <button
+            type="button"
+            className="hx-imgview__step"
+            data-dir="prev"
+            aria-label={t('next.imageView.prev')}
+            onClick={(event) => {
+              event.stopPropagation();
+              onStep(-1);
+            }}
+          >
+            <Icon name="chevron-left" />
+          </button>
+          <button
+            type="button"
+            className="hx-imgview__step"
+            data-dir="next"
+            aria-label={t('next.imageView.next')}
+            onClick={(event) => {
+              event.stopPropagation();
+              onStep(1);
+            }}
+          >
+            <Icon name="chevron-right" />
+          </button>
+        </>
+      )}
       <button
         type="button"
         className="hx-imgview__x"

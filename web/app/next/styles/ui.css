@@ -707,6 +707,41 @@ button[data-pic='true']:focus-visible {
 .hx-imgview__x:hover {
   background: var(--hx-bg-hover);
 }
+.hx-imgview__pos {
+  color: var(--hx-fg-3);
+}
+/* The neighbours: a round button on each side, over the scrim. */
+.hx-imgview__step {
+  position: absolute;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--hx-bg-raised) 88%, transparent);
+  color: var(--hx-fg-1);
+  box-shadow: var(--hx-shadow-overlay);
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition:
+    background var(--hx-dur-sm),
+    transform 160ms var(--hx-ease-out);
+}
+.hx-imgview__step[data-dir='prev'] {
+  left: 16px;
+}
+.hx-imgview__step[data-dir='next'] {
+  right: 16px;
+}
+.hx-imgview__step:hover {
+  background: var(--hx-bg-hover);
+}
+.hx-imgview__step:active {
+  transform: translateY(-50%) scale(0.94);
+}
 
 /* ── Load failed: why, and «Повторить» (ui/load-failed.tsx) ── */
 .hx-lf {
