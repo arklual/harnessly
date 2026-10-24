@@ -363,10 +363,6 @@
   font-size: var(--hx-text-sm);
   font-weight: var(--hx-weight-medium);
 }
-.hx-user__meta {
-  font-size: var(--hx-text-xs);
-  color: var(--hx-fg-3);
-}
 .hx-machine {
   position: relative;
   outline: none;
@@ -596,15 +592,13 @@
 }
 .hx-nav__label,
 .hx-brand__name,
-.hx-user__name,
-.hx-user__meta {
+.hx-user__name {
   white-space: nowrap;
 }
 .hx-nav__label,
 .hx-brand__name,
 .hx-item__title,
 .hx-user__text,
-.hx-user__theme,
 .hx-brand__close,
 .hx-nav__item .hx-nav__chev,
 .hx-item__end,
@@ -877,7 +871,8 @@
   cursor: pointer;
   transition: background var(--hx-dur-sm);
 }
-.hx-user__open:hover {
+.hx-user__open:hover,
+.hx-user__open[data-popup-open] {
   background: var(--hx-shell-hover);
 }
 .hx-user__open[aria-current='page'] {
@@ -985,19 +980,25 @@
   background: var(--hx-border-strong);
 }
 .hx-machine__oname {
-  flex: none;
-  font-weight: var(--hx-weight-medium);
-}
-.hx-machine__osub {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--hx-fg-3);
-  text-align: right;
+  font-weight: var(--hx-weight-medium);
 }
-.hx-machine__ospin {
+/* What is wrong with the machine, in a word or two; a machine that is fine says nothing, and the busy ring takes the
+   rest of the row. The name gives way first, so this never ends as a letter and an ellipsis. */
+.hx-machine__osub {
+  flex: none;
+  margin-left: auto;
+  white-space: nowrap;
+  color: var(--hx-fg-3);
+}
+.hx-machine__osub:empty {
+  display: none;
+}
+.hx-machine__other .hx-machine__ospin {
   display: none;
   color: var(--hx-fg-3);
   animation: hx-spin 800ms linear infinite;
@@ -1207,8 +1208,8 @@ button.hx-nav__add {
   }
 }
 .hx-user__open[aria-current='page'] {
-  background: var(--hx-shell-active);
-  box-shadow: var(--hx-shadow-sm);
+  background: var(--hx-bg-active);
+  box-shadow: none;
 }
 .hx-cmenu__term {
   display: none;
@@ -1486,9 +1487,8 @@ button.hx-nav__add {
   outline: 0;
 }
 
-/* The person's name and line end in an ellipsis: a long one does not run under the machine chip. */
-.hx-user__name,
-.hx-user__meta {
+/* The person's name ends in an ellipsis: a long one does not run under the machine chip. */
+.hx-user__name {
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -1497,4 +1497,16 @@ button.hx-nav__add {
   width: max-content;
   min-width: 236px;
   max-width: min(340px, var(--available-width));
+}
+
+/* The bottom row is quiet: a soft background under the pointer, no ring. The keyboard gets a thin ring, and only the
+   keyboard (a click that leaves the focus on the control draws nothing). */
+:where(.hx-root) .hx-user__open:focus:not(:focus-visible),
+:where(.hx-root) .hx-machine__chip:focus:not(:focus-visible) {
+  outline: none;
+}
+:where(.hx-root) .hx-user__open:focus-visible,
+:where(.hx-root) .hx-machine__chip:focus-visible {
+  outline: 1.5px solid var(--hx-border-strong);
+  outline-offset: 0;
 }

@@ -1,4 +1,5 @@
-// «General»: how the app looks and how the field sends, and the account. The theme is this browser's; the text size and
+// «General»: how the app looks and how the field sends, and the account. The theme lives only here (the sidebar has no
+// switch of its own) and is this browser's; the text size and
 // the Enter key are the person's settings and follow them to every device.
 import { useEffect, useState } from 'react';
 import { Group, LinkRow, MenuRow, SegRow, SwitchRow } from '@/next/features/settings/rows';
@@ -7,6 +8,10 @@ import type { PersonSettings } from '@/next/stores/me';
 
 export const THEMES = ['light', 'dark', 'system'] as const;
 export type ThemeChoice = (typeof THEMES)[number];
+const THEME_ICON = { light: 'sun', dark: 'moon', system: 'monitor' } as const satisfies Record<
+  ThemeChoice,
+  string
+>;
 export const TEXT_SIZES = ['s', 'm', 'l'] as const satisfies readonly PersonSettings['textSize'][];
 
 /** «Really sign out?» stands this long, then goes back to the plain link. */
@@ -75,8 +80,13 @@ const GeneralSection = ({
     <Group title={t('next.settings.general.look')}>
       <SegRow
         label={t('next.settings.general.theme')}
+        hint={t('next.settings.general.theme.hint')}
         value={theme}
-        choices={THEMES.map((value) => ({ value, label: t(`next.settings.general.theme.${value}`) }))}
+        choices={THEMES.map((value) => ({
+          value,
+          label: t(`next.settings.general.theme.${value}`),
+          icon: THEME_ICON[value],
+        }))}
         onPick={onTheme}
       />
       <SegRow

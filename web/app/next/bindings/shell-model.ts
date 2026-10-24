@@ -126,18 +126,20 @@ const cardOf = (view: MachineView, linkDown: boolean): IMachineCard => {
   };
 };
 
-const choiceOf = (view: MachineView): IMachineChoice => {
+/** The word under a machine that cannot be chosen; a machine that is fine says nothing (its host is no help to anyone). */
+const noteOf = (view: MachineView): string => {
+  if (view.runtime === 'outdated') return t('next.shellData.outdated');
+  if (view.machine.reach === 'unreachable') return t('next.shellData.away');
+  return '';
+};
+
+export const choiceOf = (view: MachineView): IMachineChoice => {
   const off = view.machine.reach === 'unreachable' || view.runtime === 'outdated';
   return {
     id: view.machine.id,
     name: machineName(view.machine),
     health: off ? MACHINE_HEALTH.off : MACHINE_HEALTH.ok,
-    note:
-      view.runtime === 'outdated'
-        ? t('next.shellData.outdated')
-        : off
-          ? t('next.shellData.away')
-          : view.machine.host,
+    note: noteOf(view),
     off,
   };
 };

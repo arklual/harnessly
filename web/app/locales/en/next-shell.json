@@ -13,8 +13,6 @@
   "next.sidebar.loading": "Loading chats",
   "next.sidebar.empty": "No chats yet",
   "next.sidebar.profile": "Profile",
-  "next.sidebar.themeDark": "Dark theme",
-  "next.sidebar.themeLight": "Light theme",
   "next.sidebar.renameFailed": "Could not rename the chat",
   "next.sidebar.pinFailed": "Could not pin the chat",
   "next.sidebar.unpinFailed": "Could not unpin the chat",

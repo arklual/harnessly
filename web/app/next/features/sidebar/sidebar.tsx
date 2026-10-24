@@ -61,9 +61,6 @@ const renameOf = (renaming: { id: string; saving: boolean } | null, id: string):
   return renaming.saving ? RENAME.saving : RENAME.editing;
 };
 
-export const THEME = { light: 'light', dark: 'dark' } as const;
-export type TTheme = (typeof THEME)[keyof typeof THEME];
-
 export interface ISidebarProps {
   /** The product's name at the top (RUNTIME_APP_NAME). */
   brand: string;
@@ -87,14 +84,12 @@ export interface ISidebarProps {
   more: readonly IMoreItem[];
   /** The profile's menu (settings, the way back to the current interface). */
   profile: readonly IMoreItem[];
-  theme: TTheme;
   actions: IChatActions;
   onOpen: (id: string) => void;
   onNewChat: () => void;
   onSearch: () => void;
   onDesignly?: () => void;
   onNotifications: (anchor: HTMLElement) => void;
-  onToggleTheme: () => void;
   onToggleRail: () => void;
   onCloseDrawer: () => void;
   onPickMachine?: (id: string) => Promise<void>;
@@ -168,7 +163,6 @@ const ProfileButton = ({
       </span>
       <span className="hx-user__text">
         <span className="hx-user__name">{person.name}</span>
-        <span className="hx-user__meta">{person.meta}</span>
       </span>
     </button>
   );
@@ -220,14 +214,12 @@ const Sidebar = ({
   searchOpen,
   more,
   profile,
-  theme,
   actions,
   onOpen,
   onNewChat,
   onSearch,
   onDesignly,
   onNotifications,
-  onToggleTheme,
   onToggleRail,
   onCloseDrawer,
   onPickMachine,
@@ -573,17 +565,6 @@ const Sidebar = ({
           }
           onManage={onManageMachines}
         />
-        <button
-          type="button"
-          className="hx-btn hx-user__theme"
-          data-variant="ghost"
-          data-size="sm"
-          data-shape="icon"
-          aria-label={theme === THEME.dark ? t('next.sidebar.themeLight') : t('next.sidebar.themeDark')}
-          onClick={onToggleTheme}
-        >
-          <Icon name={theme === THEME.dark ? 'sun' : 'moon'} />
-        </button>
       </div>
       {railTip.tip}
     </aside>
