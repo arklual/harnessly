@@ -32,6 +32,9 @@
   "next.connection.unauthorized": "Sign in again",
   "next.connection.proto": "{machine} runs an older harnessly",
   "next.connection.retryIn": "retrying in {s} s",
+  "next.update.title": "A new version is out",
+  "next.update.reload": "Reload",
+  "next.update.later": "Later",
   "next.connection.now": "Now",
   "next.connection.retrying": "Reconnecting",
   "next.connection.back": "Back online"

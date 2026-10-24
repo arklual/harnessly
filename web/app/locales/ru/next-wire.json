@@ -32,6 +32,9 @@
   "next.connection.unauthorized": "Нужно войти заново",
   "next.connection.proto": "На машине {machine} старая версия harnessly",
   "next.connection.retryIn": "через {s} с",
+  "next.update.title": "Вышла новая версия",
+  "next.update.reload": "Обновить",
+  "next.update.later": "Позже",
   "next.connection.now": "Сейчас",
   "next.connection.retrying": "Подключаемся",
   "next.connection.back": "Снова на связи"

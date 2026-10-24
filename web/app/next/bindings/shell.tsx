@@ -46,6 +46,8 @@ import SettingsScreen from '@/next/bindings/settings';
 import DesignlyView from '@/next/bindings/designly';
 import DesignlySite from '@/next/bindings/designly-site';
 import { useProjectDialog, useResumeDialog } from '@/next/bindings/shell-dialogs';
+import { useAppUpdate } from '@/next/bindings/use-app-update';
+import UpdateBanner from '@/next/features/update/update-banner';
 import type { ConvId } from '@/next/protocol/v2';
 import { isUnread, useConversation } from '@/next/stores/conversations';
 import { useMe } from '@/next/stores/me';
@@ -169,6 +171,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
   const me = useMe();
   const { resolvedTheme, setTheme } = useTheme();
   const now = useClock();
+  const update = useAppUpdate();
   const currentId = route.kind === ROUTE.chat ? route.id : null;
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [rail, setRail] = useState(readRail);
@@ -438,6 +441,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
         </Suspense>
       )}
       <ToastHost />
+      <UpdateBanner available={update.available} onReload={update.reload} onDismiss={update.dismiss} />
     </>
   );
 
