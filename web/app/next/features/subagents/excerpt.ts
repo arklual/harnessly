@@ -24,6 +24,7 @@ export const SUMMARY_CHARS = 280;
  *  their text (a code span is just its text, a link is its label), cut at the end of a sentence when one fits. */
 export const summaryOf = (text: string): string => {
   const plain = text
+    .slice(0, 20_000)
     .replace(/```[\s\S]*?(```|$)/g, ' ')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
@@ -32,7 +33,7 @@ export const summaryOf = (text: string): string => {
     .map((line) =>
       line
         .replace(/^\s*(#{1,6}|>|[-*+]|\d+[.)])\s+/, '')
-        .replace(/^\s*\|?[\s:|-]+\|?\s*$/, '')
+        .replace(/^[\s:|-]+$/, '')
         .replace(/\|/g, ' '),
     )
     .join(' ')
