@@ -176,7 +176,7 @@ const DesignlyView = ({ machine, onOpen }: IDesignlyViewProps) => {
       onOpen={(id) => (onOpen ? onOpen(id) : goTo({ kind: ROUTE.site, id }))}
       brief={brief}
       onBrief={setBrief}
-      picker={choice && { value: choice, agents, locked: false, onChange: setPicked }}
+      picker={choice && { value: choice, agents, locked: false, offersUltracode: false, onChange: setPicked }}
       voice={{
         recording: voice.recording,
         onMic: voice.onMic,

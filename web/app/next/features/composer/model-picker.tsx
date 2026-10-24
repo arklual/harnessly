@@ -1,6 +1,8 @@
 // The pill over the field and its popover (the design's .hx-model and .hx-picker): the first screen is the depth of
 // thinking on a slider of the stops the model takes, a tap on the agent and model goes to the second, the agents in
 // segments and their models in a sideways carousel. In a created chat the agent is fixed and only its models show.
+// Ultracode (Claude Code's mode of dynamic workflows with subagents) is no stop of the slider: a switch of its own under
+// it, on the models that run it, and on the pill a glow and a mark of its own beside «model · depth».
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   effortHint,
@@ -14,6 +16,7 @@ import {
 } from '@/next/features/composer/agents';
 import { EFFORTS, type AgentModel, type Effort } from '@/next/protocol/v2';
 import Icon from '@/next/ui/icon';
+import Switch from '@/next/ui/switch';
 import { usePresentFlag } from '@/next/ui/presence';
 import { t } from '@/next/i18n';
 import '@/next/styles/picker.css';
@@ -33,6 +36,8 @@ export interface IModelPickerProps {
   busy?: boolean;
   /** Why a change cannot be made now (the agent is mid-turn, cannot switch); the picker only shows. */
   blocked?: string | null;
+  /** The switch of ultracode shows (on a model that runs it); false where the start does not take the mode. */
+  offersUltracode?: boolean;
   onChange: (choice: IModelChoice) => void;
 }
 
@@ -40,7 +45,15 @@ export interface IModelPickerProps {
 const stopsOf = (model: AgentModel | null): Effort[] =>
   model ? EFFORTS.filter((effort) => model.efforts.includes(effort)) : [];
 
-const ModelPicker = ({ value, agents, locked, busy, blocked, onChange }: IModelPickerProps) => {
+const ModelPicker = ({
+  value,
+  agents,
+  locked,
+  busy,
+  blocked,
+  offersUltracode = true,
+  onChange,
+}: IModelPickerProps) => {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<TView>(VIEW.effort);
   const [browse, setBrowse] = useState(value.provider);
@@ -60,7 +73,9 @@ const ModelPicker = ({ value, agents, locked, busy, blocked, onChange }: IModelP
     agents.findIndex((a) => a.provider === browse),
   );
   const frozen = !!blocked || !!busy;
-  // Where the thumb and the stops stand, for any number of stops (a model may have six, with ultracode).
+  const ultracodeOffered = offersUltracode && model?.ultracode === true;
+  const ultracode = ultracodeOffered && value.ultracode;
+  // Where the thumb and the stops stand, for any number of stops (each model has its own count).
   const along = (i: number) => String(stops.length > 1 ? i / (stops.length - 1) : 0);
   useLayoutEffect(() => {
     const slider = sliderRef.current;
@@ -152,6 +167,7 @@ const ModelPicker = ({ value, agents, locked, busy, blocked, onChange }: IModelP
       <button
         type="button"
         className="hx-model hx-tipped"
+        data-ultracode={ultracode || undefined}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-busy={busy || undefined}
@@ -159,6 +175,15 @@ const ModelPicker = ({ value, agents, locked, busy, blocked, onChange }: IModelP
       >
         {!open && <span className="hx-tip">{t('next.composer.modelTip')}</span>}
         <i className="hx-agent" data-agent={value.provider} aria-hidden="true" />
+        {ultracode && (
+          <i
+            className="hx-icon hx-model__ultra"
+            data-i="workflow"
+            data-size="sm"
+            role="img"
+            aria-label={t('next.picker.ultracode')}
+          />
+        )}
         <span className="hx-model__name">{modelName(agent, value.model)}</span>
         {effort && <span className="hx-model__effort">{effortLabel(effort)}</span>}
         <Icon name="chevron-down" size="sm" className="hx-model__chev" />
@@ -226,6 +251,21 @@ const ModelPicker = ({ value, agents, locked, busy, blocked, onChange }: IModelP
                 </div>
               )}
               <div className="hx-picker__hint">{hint()}</div>
+              {ultracodeOffered && (
+                <div className="hx-picker__ultra" data-on={ultracode || undefined}>
+                  <Icon name="workflow" size="sm" className="hx-picker__ultra-ic" />
+                  <span className="hx-picker__ultra-text">
+                    <span className="hx-picker__ultra-name">{t('next.picker.ultracode')}</span>
+                    <span className="hx-picker__ultra-hint">{t('next.picker.ultracodeHint')}</span>
+                  </span>
+                  <Switch
+                    label={t('next.picker.ultracode')}
+                    checked={ultracode}
+                    disabled={frozen}
+                    onChange={(on) => onChange({ ...value, ultracode: on })}
+                  />
+                </div>
+              )}
             </div>
 
             <div className="hx-picker__pane" data-pane="models" data-active={view === VIEW.models}>

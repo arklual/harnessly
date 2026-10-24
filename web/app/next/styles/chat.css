@@ -1654,6 +1654,16 @@ html[data-theme='dark'] .hx-ref[data-type='link'] {
 .hx-modelswitch__ic {
   flex: none;
 }
+/* A change the agent did not take: said in its place, the mark in the warning colour. */
+.hx-modelswitch[data-refused='true'] {
+  color: var(--hx-fg-2);
+}
+.hx-modelswitch[data-refused='true'] .hx-modelswitch__ic {
+  color: var(--hx-warning);
+}
+.hx-modelswitch__effort[data-ultracode='true'] {
+  color: var(--hx-accent);
+}
 .hx-modelswitch__text {
   display: inline-flex;
   flex-wrap: wrap;

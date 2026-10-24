@@ -474,7 +474,7 @@ func TestV2LiveRuntimeEndToEnd(t *testing.T) {
 		}
 		for _, a := range ms[0].Agents {
 			if a.Provider == wire.ProviderClaude {
-				return a.CanSwitchModel && len(a.Models) > 0 && a.Models[0].ID != "" && len(a.Models[0].Efforts) == 6
+				return a.CanSwitchModel && len(a.Models) > 0 && a.Models[0].ID != "" && len(a.Models[0].Efforts) == 5 && a.Models[0].Ultracode
 			}
 		}
 		return false

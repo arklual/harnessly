@@ -27,6 +27,8 @@ export interface IModelChoice {
   model: string | null;
   /** Null: the model's own default depth, or one the agent has not said. */
   effort: Effort | null;
+  /** Claude Code's ultracode: a mode beside the depth (dynamic workflows with subagents on every task), not a level. */
+  ultracode: boolean;
 }
 
 export const effortLabel = (effort: Effort): string => t(`next.picker.effort.${effort}`);
@@ -98,11 +100,14 @@ export const firstChoice = (agent: IPickerAgent): IModelChoice => ({
   provider: agent.provider,
   model: agent.models[0].id,
   effort: agent.models[0].defaultEffort,
+  ultracode: false,
 });
 
-/** A model change keeps the depth when the new model takes it, else takes the new model's default. */
+/** A model change keeps the depth when the new model takes it, else takes the new model's default; ultracode stays
+ *  on only on a model that runs it. */
 export const withModel = (choice: IModelChoice, agent: IPickerAgent, model: AgentModel): IModelChoice => ({
   provider: agent.provider,
   model: model.id,
   effort: choice.effort && model.efforts.includes(choice.effort) ? choice.effort : model.defaultEffort,
+  ultracode: choice.ultracode && model.ultracode === true,
 });

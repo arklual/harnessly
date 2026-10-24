@@ -12,12 +12,13 @@ export const readLastChoice = (): IModelChoice | null => {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(LAST_KEY) ?? 'null');
     if (typeof raw !== 'object' || raw === null) return null;
-    const { provider, model, effort } = raw as Record<string, unknown>;
+    const { provider, model, effort, ultracode } = raw as Record<string, unknown>;
     if (provider !== 'claude' && provider !== 'codex') return null;
     return {
       provider,
       model: typeof model === 'string' ? model : null,
       effort: isEffort(effort) ? effort : null,
+      ultracode: ultracode === true,
     };
   } catch {
     return null;
@@ -52,10 +53,12 @@ export const settingsChoice = (agent: IPickerAgent, options: readonly AgentOptio
   const model = modelOf(agent, value);
   if (!model) return null;
   const effort = options.find((o) => o.key === 'effort')?.value;
+  const ultracode = options.find((o) => o.key === 'ultracode')?.value;
   return {
     provider: agent.provider,
     model: model.id,
     effort: isEffort(effort) && model.efforts.includes(effort) ? effort : model.defaultEffort,
+    ultracode: ultracode === true && model.ultracode === true,
   };
 };
 
@@ -65,7 +68,12 @@ const lastFor = (agent: IPickerAgent, last: IModelChoice | null): IModelChoice |
   const model = agent.models.find((m) => m.id === last.model);
   if (!model) return null;
   const effort = last.effort && model.efforts.includes(last.effort) ? last.effort : model.defaultEffort;
-  return { provider: agent.provider, model: model.id, effort };
+  return {
+    provider: agent.provider,
+    model: model.id,
+    effort,
+    ultracode: last.ultracode && model.ultracode === true,
+  };
 };
 
 interface IStartInput {

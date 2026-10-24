@@ -47,10 +47,12 @@ const (
 	OptApproval       AgentOptionKey = "approval"
 	OptSearch         AgentOptionKey = "search"
 	OptHistory        AgentOptionKey = "history"
+	// OptUltracode is Claude Code's `ultracode` key: new sessions start in ultracode (2.1.310+).
+	OptUltracode AgentOptionKey = "ultracode"
 )
 
 // AgentOptionKeys is every AgentOptionKey, in the schema's order.
-var AgentOptionKeys = []AgentOptionKey{OptModel, OptEffort, OptBaseURL, OptFallbackModel, OptThinking, OptOutputStyle, OptPermissionMode, OptSandbox, OptProjectMcp, OptCompactWindow, OptMemory, OptKeepDays, OptHooks, OptCoauthor, OptUpdates, OptSummary, OptFast, OptSandboxMode, OptNetwork, OptApproval, OptSearch, OptHistory}
+var AgentOptionKeys = []AgentOptionKey{OptModel, OptEffort, OptBaseURL, OptFallbackModel, OptThinking, OptOutputStyle, OptPermissionMode, OptSandbox, OptProjectMcp, OptCompactWindow, OptMemory, OptKeepDays, OptHooks, OptCoauthor, OptUpdates, OptSummary, OptFast, OptSandboxMode, OptNetwork, OptApproval, OptSearch, OptHistory, OptUltracode}
 
 // AgentOptionKind is the type of an option's value.
 type AgentOptionKind string
@@ -97,6 +99,7 @@ var (
 		{Key: OptHooks, Kind: OptKindBool},
 		{Key: OptCoauthor, Kind: OptKindBool},
 		{Key: OptUpdates, Kind: OptKindEnum, Enum: []string{"stable", "latest"}},
+		{Key: OptUltracode, Kind: OptKindBool},
 	}
 	codexOptions = []AgentOptionSpec{
 		{Key: OptModel, Kind: OptKindText, Pattern: modelName},

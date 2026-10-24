@@ -19,17 +19,29 @@ const agent: IPickerAgent = {
 
 describe('the sentence for a change that waits', () => {
   it('names the model and its effort, and when it takes effect', () => {
-    expect(pendingSentence({ when: WHEN.turn, model: 'sonnet', effort: 'high' }, agent)).toBe(
-      'Model will change to Sonnet 5.5 · effort high after the turn',
-    );
-    expect(pendingSentence({ when: WHEN.launch, model: 'opus', effort: null }, agent)).toBe(
+    expect(
+      pendingSentence({ when: WHEN.turn, model: 'sonnet', effort: 'high', ultracode: null }, agent),
+    ).toBe('Model will change to Sonnet 5.5 · effort high after the turn');
+    expect(pendingSentence({ when: WHEN.launch, model: 'opus', effort: null, ultracode: null }, agent)).toBe(
       'Model will change to Opus 5.5 when the agent starts',
     );
   });
 
   it('says only the effort when the model stays', () => {
-    expect(pendingSentence({ when: WHEN.turn, model: null, effort: 'low' }, agent)).toBe(
+    expect(pendingSentence({ when: WHEN.turn, model: null, effort: 'low', ultracode: null }, agent)).toBe(
       'Effort will change to low after the turn',
+    );
+  });
+
+  it('says ultracode on its own when only the mode changes, and beside the model when both do', () => {
+    expect(pendingSentence({ when: WHEN.turn, model: null, effort: null, ultracode: true }, agent)).toBe(
+      'Ultracode turns on after the turn',
+    );
+    expect(pendingSentence({ when: WHEN.launch, model: null, effort: null, ultracode: false }, agent)).toBe(
+      'Ultracode turns off when the agent starts',
+    );
+    expect(pendingSentence({ when: WHEN.turn, model: 'opus', effort: null, ultracode: true }, agent)).toBe(
+      'Model will change to Opus 5.5 · ultracode on after the turn',
     );
   });
 });

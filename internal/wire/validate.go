@@ -272,6 +272,9 @@ func (c Conversation) Validate() error {
 		if sw.From != nil {
 			errs = append(errs, under("modelLog.from", sw.From.Validate()))
 		}
+		if sw.Refused != nil {
+			errs = append(errs, in("modelLog.refused", *sw.Refused, RefuseCodes))
+		}
 	}
 	return errors.Join(errs...)
 }

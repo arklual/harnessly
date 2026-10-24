@@ -63,6 +63,8 @@
   "next.settings.opt.claude.fallbackModel": "If the model is overloaded",
   "next.settings.opt.claude.fallbackModel.hint": "The spare model the agent switches to by itself",
   "next.settings.opt.claude.effort": "Thinking depth",
+  "next.settings.opt.claude.ultracode": "Ultracode in new chats",
+  "next.settings.opt.claude.ultracode.hint": "Dynamic workflows with subagents on every task, at any depth",
   "next.settings.opt.claude.thinking": "Always think before answering",
   "next.settings.opt.claude.thinking.hint": "Slower, but fewer misses on hard tasks",
   "next.settings.opt.claude.outputStyle": "Answer style",

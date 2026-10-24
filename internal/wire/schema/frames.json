@@ -19,7 +19,7 @@
     },
     "Reach": {"enum": ["online", "unreachable", "unknown"]},
     "AgentInstallStatus": {"enum": ["ready", "missing", "login-required"]},
-    "Effort": {"enum": ["low", "medium", "high", "xhigh", "max", "ultracode"]},
+    "Effort": {"enum": ["low", "medium", "high", "xhigh", "max"]},
     "GoalStatus": {"enum": ["active", "paused", "met"]},
     "Goal": {
       "type": "object",
@@ -156,7 +156,8 @@
         "label": {"type": "string", "minLength": 1},
         "hint": {"type": "string"},
         "efforts": {"type": "array", "items": {"$ref": "#/$defs/Effort"}},
-        "defaultEffort": {"oneOf": [{"$ref": "#/$defs/Effort"}, {"type": "null"}]}
+        "defaultEffort": {"oneOf": [{"$ref": "#/$defs/Effort"}, {"type": "null"}]},
+        "ultracode": {"type": "boolean"}
       }
     },
     "MachineAgent": {
@@ -465,7 +466,7 @@
       "enum": [
         "model", "effort", "baseUrl", "fallbackModel", "thinking", "outputStyle", "permissionMode", "sandbox",
         "projectMcp", "compactWindow", "memory", "keepDays", "hooks", "coauthor", "updates", "summary", "fast",
-        "sandboxMode", "network", "approval", "search", "history"
+        "sandboxMode", "network", "approval", "search", "history", "ultracode"
       ]
     },
     "AgentOptionValue": {"oneOf": [{"type": "string", "minLength": 1, "maxLength": 500}, {"type": "boolean"}, {"type": "integer", "minimum": 1}, {"type": "null"}]},
@@ -708,7 +709,8 @@
       "additionalProperties": false,
       "properties": {
         "id": {"type": "string", "minLength": 1},
-        "effort": {"oneOf": [{"$ref": "#/$defs/Effort"}, {"type": "null"}]}
+        "effort": {"oneOf": [{"$ref": "#/$defs/Effort"}, {"type": "null"}]},
+        "ultracode": {"type": "boolean"}
       }
     },
     "PendingModel": {
@@ -718,6 +720,7 @@
       "properties": {
         "id": {"type": "string", "minLength": 1},
         "effort": {"oneOf": [{"$ref": "#/$defs/Effort"}, {"type": "null"}]},
+        "ultracode": {"type": "boolean"},
         "since": {"type": "integer", "minimum": 0},
         "applying": {"type": "boolean"}
       }
@@ -729,7 +732,8 @@
       "properties": {
         "at": {"type": "integer", "minimum": 0},
         "from": {"oneOf": [{"$ref": "#/$defs/Model"}, {"type": "null"}]},
-        "to": {"$ref": "#/$defs/Model"}
+        "to": {"$ref": "#/$defs/Model"},
+        "refused": {"$ref": "#/$defs/RefuseCode"}
       }
     },
     "AgentState": {
@@ -2060,7 +2064,8 @@
         "opId": {"type": "string", "minLength": 1},
         "id": {"$ref": "#/$defs/ConvId"},
         "model": {"type": "string", "minLength": 1},
-        "effort": {"oneOf": [{"$ref": "#/$defs/Effort"}, {"type": "null"}]}
+        "effort": {"oneOf": [{"$ref": "#/$defs/Effort"}, {"type": "null"}]},
+        "ultracode": {"type": "boolean"}
       }
     },
     "Cmd_bg_stop": {

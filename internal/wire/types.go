@@ -58,6 +58,8 @@ type AgentModel struct {
 	Hint          string   `json:"hint"`
 	Efforts       []Effort `json:"efforts"`
 	DefaultEffort *Effort  `json:"defaultEffort"`
+	// Ultracode: the model takes Claude Code's ultracode mode; absent when it does not.
+	Ultracode bool `json:"ultracode,omitempty"`
 }
 
 // MachineLoad is a machine's load at one moment.
@@ -124,10 +126,12 @@ const TerminalsMax = 8
 // Dirs is the answer of GET /api/v2/dirs: the folders offered, git folders first, then by name.
 type Dirs []Dir
 
-// Model is a conversation's model; a nil Effort is the model's default.
+// Model is a conversation's model; a nil Effort is the model's default. Ultracode is Claude Code's mode of working
+// beside the effort: standing dynamic workflows with subagents on every task, at any effort level. Absent is off.
 type Model struct {
-	ID     string  `json:"id"`
-	Effort *Effort `json:"effort"`
+	ID        string  `json:"id"`
+	Effort    *Effort `json:"effort"`
+	Ultracode bool    `json:"ultracode,omitempty"`
 }
 
 // Conversation is one agent tab: its id is the runtime's tabId ("tab-…").
@@ -175,17 +179,22 @@ const ModelLogMax = 20
 // before the next queued message is typed. Applying is true while the runtime types it into the agent's box. The
 // latest ask replaces the one waiting.
 type PendingModel struct {
-	ID       string  `json:"id"`
-	Effort   *Effort `json:"effort"`
-	Since    Ms      `json:"since"`
-	Applying bool    `json:"applying"`
+	ID        string  `json:"id"`
+	Effort    *Effort `json:"effort"`
+	Ultracode bool    `json:"ultracode,omitempty"`
+	Since     Ms      `json:"since"`
+	Applying  bool    `json:"applying"`
 }
 
 // ModelSwitch is a change of model the runtime applied: From is nil when the conversation had no model on record.
+// Refused, when set, says the agent did not take the change To asked for (the record kept From): why, in the words of
+// a command's refusal — conflict (the agent kept its model), internal (it never confirmed), option-unknown (the model
+// does not take ultracode), agent-working (its screen was never at the prompt).
 type ModelSwitch struct {
-	At   Ms     `json:"at"`
-	From *Model `json:"from"`
-	To   Model  `json:"to"`
+	At      Ms          `json:"at"`
+	From    *Model      `json:"from"`
+	To      Model       `json:"to"`
+	Refused *RefuseCode `json:"refused,omitempty"`
 }
 
 // Goal is the /goal of an agent's session: the condition it keeps working toward. Since is when the goal was set.
@@ -1133,12 +1142,14 @@ type ConversationResumeCmd struct {
 	Cwd       string   `json:"cwd,omitempty"`
 }
 
-// ModelCmd switches a conversation's model: at once, or queued after the turn.
+// ModelCmd switches a conversation's model: at once, or queued after the turn. Ultracode turns the mode on or off
+// with it; absent keeps the mode the conversation runs.
 type ModelCmd struct {
-	OpID   string  `json:"opId"`
-	ID     string  `json:"id"`
-	Model  string  `json:"model"`
-	Effort *Effort `json:"effort"`
+	OpID      string  `json:"opId"`
+	ID        string  `json:"id"`
+	Model     string  `json:"model"`
+	Effort    *Effort `json:"effort"`
+	Ultracode *bool   `json:"ultracode,omitempty"`
 }
 
 // BgStopCmd stops a background task.
@@ -1351,12 +1362,13 @@ const (
 	EffortHigh   Effort = "high"
 	EffortXHigh  Effort = "xhigh"
 	EffortMax    Effort = "max"
-	// EffortUltracode is Claude Code's «ultracode»: xhigh with the Workflow tool on every task.
+	// EffortUltracode is no effort of the wire any more: records and asks from before ultracode became a mode of its
+	// own (Model.Ultracode) said it as one. They are read as xhigh with ultracode on: what `--effort ultracode` runs.
 	EffortUltracode Effort = "ultracode"
 )
 
 // Efforts is every Effort, in the schema's order.
-var Efforts = []Effort{EffortLow, EffortMedium, EffortHigh, EffortXHigh, EffortMax, EffortUltracode}
+var Efforts = []Effort{EffortLow, EffortMedium, EffortHigh, EffortXHigh, EffortMax}
 
 // TitleSource is who named a conversation.
 type TitleSource string

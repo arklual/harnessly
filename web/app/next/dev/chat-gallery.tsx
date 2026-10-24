@@ -948,7 +948,7 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
         mode={scene.mode ?? 'idle'}
         onStop={() => later()}
         picker={{
-          value: { provider: 'claude', model: 'opus', effort: 'high' },
+          value: { provider: 'claude', model: 'opus', effort: 'high', ultracode: false },
           agents: [
             {
               provider: 'claude',

@@ -21,6 +21,7 @@ const baseURLVar = "ANTHROPIC_BASE_URL"
 var claudeKey = map[wire.AgentOptionKey][]string{
 	wire.OptModel:          {"model"},
 	wire.OptEffort:         {"effortLevel"},
+	wire.OptUltracode:      {"ultracode"},
 	wire.OptBaseURL:        {"env", baseURLVar},
 	wire.OptFallbackModel:  {"fallbackModel"},
 	wire.OptThinking:       {"alwaysThinkingEnabled"},

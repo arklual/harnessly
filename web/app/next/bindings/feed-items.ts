@@ -115,7 +115,7 @@ const messageOf = (m: MessageView, handed: boolean): Message => ({
 });
 
 const sameModel = (a: SwitchModel | null, b: SwitchModel | null): boolean =>
-  a === b || (!!a && !!b && a.id === b.id && a.effort === b.effort);
+  a === b || (!!a && !!b && a.id === b.id && a.effort === b.effort && !!a.ultracode === !!b.ultracode);
 
 /**
  * The applied changes of model among the turns: each stands before the first turn that started after it, so it reads
@@ -233,13 +233,15 @@ export class ItemsBuilder {
   /** The same object for the same change, so the feed's rows do not render again. */
   private switchItem(sw: ModelSwitch): ModelSwitchItem {
     const have = this.switches.get(sw.at);
-    if (have && sameModel(have.from, sw.from) && sameModel(have.to, sw.to)) return have;
+    if (have && sameModel(have.from, sw.from) && sameModel(have.to, sw.to) && have.refused === sw.refused)
+      return have;
     const item: ModelSwitchItem = {
       kind: 'switch',
       key: `switch:${sw.at}`,
       at: sw.at,
       from: sw.from,
       to: sw.to,
+      ...(sw.refused && { refused: sw.refused }),
     };
     this.switches.set(sw.at, item);
     return item;

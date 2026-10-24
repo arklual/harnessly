@@ -126,8 +126,10 @@ func (c *core) tabLaunchedUltracode(t *jsvalue.Object) bool {
 	if key == "" {
 		return false
 	}
-	effort, _ := t.Object(key).Object("launch").Get("effort")
-	return effort == "ultracode"
+	launch := t.Object(key).Object("launch")
+	effort, _ := launch.Get("effort")
+	ultra, _ := launch.Get("ultracode")
+	return effort == "ultracode" || ultra == true
 }
 
 // sameKey is how a JavaScript Set compares two JSON values: objects only to themselves.
