@@ -32,6 +32,13 @@ describe('readBridgeMessage', () => {
     expect(readBridgeMessage({ type: 'tk:pick', on: true })).toBeNull();
   });
 
+  it('reads where the page was scrolled to', () => {
+    expect(readBridgeMessage({ type: 'tk:scroll', y: 240 })).toEqual({ k: 'scroll', y: 240 });
+    expect(readBridgeMessage({ type: 'tk:scroll', y: -3 })).toEqual({ k: 'scroll', y: 0 });
+    expect(readBridgeMessage({ type: 'tk:scroll', y: '240' })).toBeNull();
+    expect(readBridgeMessage({ type: 'tk:scroll' })).toBeNull();
+  });
+
   it('drops what is not the bridge or is malformed', () => {
     expect(readBridgeMessage(null)).toBeNull();
     expect(readBridgeMessage('tk:picked')).toBeNull();

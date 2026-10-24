@@ -2,8 +2,10 @@
 // the address with the pages, the device and size, more — and the page itself in the chosen viewport, in a case when
 // the device has one. The page is the board on the machine's library server, opened in a preview slot of its own.
 import {
+  Fragment,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
@@ -11,14 +13,23 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  BARS,
+  BROWSERS,
+  browserOf,
   DEVICES,
   deviceOf,
+  overviewOf,
   padBottomOf,
+  SCROLL_START,
+  trackScroll,
   viewportOf,
   viewportVars,
   VP_KIND,
   type ISize,
+  type TBars,
 } from '@/next/features/designly/devices';
+import { Overview, PhoneBottom, PhonePopover, PhoneTop } from '@/next/features/designly/site-device';
+import { qrModules } from '@/next/features/designly/qr';
 import { SiteModes, type TSiteMode } from '@/next/features/designly/site-chat';
 import { dragViewport, type IFloat, type TDock } from '@/next/features/designly/site-drag';
 import { readBridgeMessage, type IPicked } from '@/next/features/designly/page-bridge';
@@ -33,6 +44,8 @@ import '@/next/styles/site.css';
 
 const POP_MS = 200;
 const TAB_OUT_MS = 200;
+/** The island stays narrow this long after the page's last scroll message. */
+const SCROLL_MS = 700;
 
 export interface ISitePage {
   /** The board's path in the project, the page's key. */
@@ -54,6 +67,10 @@ export interface ISiteViewProps {
   tab: string;
   /** The board's address for the frame; null while the slot opens. */
   src: string | null;
+  /** The same board at an address the slot lets in without a ticket (its cookie is set); the frames of «Обзор» use it. */
+  plainSrc?: string | null;
+  /** The address of this page for another device (a code to point a phone at); null while there is none to give. */
+  phoneUrl?: string | null;
   /** The slot did not open: why. */
   error: string | null;
   /** Bumped by a reload: the frame loads again. */
@@ -99,12 +116,29 @@ export interface ISiteStage {
   onPickEnd: () => void;
   /** The page on screen has the slot's bridge (it said hello), or a new page has not yet. */
   onBridge: (ready: boolean) => void;
+  /** Whether the page is being picked from (the mode of edits always picks); null while there is no bridge to pick with. */
+  picking: boolean | null;
+  /** Turns picking on or off: the same switch as the island's button. */
+  onPick: () => void;
   /** On a phone in «Чат»: the site is opened over the chat. */
   sview: boolean;
   onSview: (open: boolean) => void;
 }
 
-const POP = { pages: 'pages', device: 'device', more: 'more', add: 'add' } as const;
+interface IMoreItem {
+  id: string;
+  icon: string;
+  label: string;
+  /** A separator above it. */
+  sep?: boolean;
+  kbd?: string;
+  /** Set for an item that is on or off. */
+  on?: boolean;
+  disabled?: boolean;
+  pick: () => void;
+}
+
+const POP = { pages: 'pages', device: 'device', more: 'more', phone: 'phone', add: 'add' } as const;
 type TPop = (typeof POP)[keyof typeof POP];
 
 /** One popover at a time; it leaves with its own animation. */
@@ -116,6 +150,7 @@ const usePop = () => {
     shownPop: value,
     state,
     toggle: (id: TPop) => setPop((current) => (current === id ? null : id)),
+    open: (id: TPop) => setPop(id),
     close: () => setPop(null),
   };
 };
@@ -140,6 +175,8 @@ const SiteView = ({
   tabs,
   tab,
   src,
+  plainSrc = null,
+  phoneUrl = null,
   error,
   reloadKey,
   onPickTab,
@@ -162,6 +199,10 @@ const SiteView = ({
   const [deviceId, setDeviceId] = useState('fill');
   const [size, setSize] = useState<ISize | null>(null);
   const [rot, setRot] = useState(false);
+  // A phone in a case draws its interface (the status bar, the browser's bars); the bars fold as the page is scrolled.
+  const [chrome, setChrome] = useState(true);
+  const [browserId, setBrowserId] = useState<string | null>(null);
+  const [bars, setBars] = useState<TBars>(BARS.full);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [closing, setClosing] = useState<string | null>(null);
   const areaRef = useRef<HTMLDivElement>(null);
@@ -182,6 +223,12 @@ const SiteView = ({
   const device = deviceOf(deviceId);
   const underField = stage?.mode === 'island' || stage?.mode === 'notes';
   const vp = area ? viewportOf(device, area, size, rot, padBottomOf(underField)) : null;
+  const framed = vp?.kind === VP_KIND.frame;
+  const overview = vp?.kind === VP_KIND.overview;
+  const phoneBrowser = framed && !vp.rot && chrome ? browserOf(device, browserId) : null;
+  const browsers = phoneBrowser && device.os ? BROWSERS[device.os] : [];
+  const cards = vp && overview ? overviewOf({ w: vp.vw, h: vp.vh }, underField) : [];
+  const qr = useMemo(() => (phoneUrl ? qrModules(phoneUrl) : null), [phoneUrl]);
 
   // The viewport's sizes go to the CSS through custom properties on its element.
   useLayoutEffect(() => {
@@ -214,6 +261,31 @@ const SiteView = ({
   useEffect(() => {
     latestStage.current = stage;
   });
+  // The page scrolls: the field narrows for a while, and a phone's bars fold or unfold by the direction.
+  const track = useRef(SCROLL_START);
+  const scrollTimer = useRef(0);
+  const onPageScroll = (y: number) => {
+    const section = sectionRef.current;
+    if (section) {
+      section.dataset.scrolling = 'true';
+      window.clearTimeout(scrollTimer.current);
+      scrollTimer.current = window.setTimeout(() => {
+        section.dataset.scrolling = 'false';
+      }, SCROLL_MS);
+    }
+    track.current = trackScroll(track.current, y);
+    setBars(track.current.bars);
+  };
+  const latestScroll = useRef(onPageScroll);
+  useEffect(() => {
+    latestScroll.current = onPageScroll;
+  });
+  useEffect(() => () => window.clearTimeout(scrollTimer.current), []);
+  /** The bars of a phone start unfolded again: another page, another browser, another device. */
+  const unfoldBars = () => {
+    track.current = SCROLL_START;
+    setBars(BARS.full);
+  };
   /** The slot's window and origin, or null while there is no page. */
   const slotOf = () => {
     const frame = frameRef.current;
@@ -233,10 +305,16 @@ const SiteView = ({
       if (event.source !== frame.contentWindow || event.origin !== origin) return;
       const message = readBridgeMessage(event.data);
       const now = latestStage.current;
+      if (message?.k === 'scroll') {
+        latestScroll.current(message.y);
+        return;
+      }
       if (!message || !now) return;
       if (message.k === 'hello') {
         frame.contentWindow?.postMessage({ type: 'tk:pick', on: now.pick }, origin);
         now.onBridge(true);
+        track.current = SCROLL_START;
+        setBars(BARS.full);
       } else if (message.k === 'pick-off') now.onPickEnd();
       else {
         const box = frame.getBoundingClientRect();
@@ -277,6 +355,20 @@ const SiteView = ({
       window.removeEventListener('keydown', onKey);
     };
   });
+
+  // «V» turns picking on and off, as the tip of the bar's button says; typing in a field is not for it.
+  const canPick = stage !== undefined && stage.picking !== null;
+  useEffect(() => {
+    if (!canPick) return;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.code !== 'KeyV' || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      if ((event.target as Element | null)?.closest('input, textarea, select, [contenteditable]')) return;
+      event.preventDefault();
+      latestStage.current?.onPick();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [canPick]);
 
   const closeTab = (id: string) => {
     setClosing(id);
@@ -338,10 +430,63 @@ const SiteView = ({
   const noFwd = !current || current.hi >= current.hist.length - 1;
   const sizeText = vp ? `${vp.vw} × ${vp.vh}` : '';
   const zoomText = vp && vp.fit < 0.995 ? `${Math.round(vp.fit * 100)}%` : '';
-  const framed = vp?.kind === VP_KIND.frame;
   const fillOn = device.id === 'fill';
+  /** The host the phone's address bar shows. */
+  const host = window.location.hostname;
 
   const pageName = (path: string) => pages.find((p) => p.path === path)?.name ?? path;
+
+  /** What «Ещё» offers: only what works here. */
+  const offered: (IMoreItem | null | undefined)[] = [
+    {
+      id: 'outside',
+      icon: 'external-link',
+      label: t('next.site.openOutside'),
+      pick: () => {
+        pop.close();
+        onOpenOutside();
+      },
+    },
+    stage && {
+      id: 'inspect',
+      sep: true,
+      icon: 'square-mouse-pointer',
+      label: t('next.site.inspect'),
+      kbd: 'V',
+      on: stage.picking ?? false,
+      disabled: stage.picking === null,
+      pick: () => {
+        pop.close();
+        stage.onPick();
+      },
+    },
+    {
+      id: 'hard',
+      sep: true,
+      icon: 'eraser',
+      label: t('next.site.hardReload'),
+      pick: () => {
+        pop.close();
+        onReload(true);
+      },
+    },
+    qr && {
+      id: 'phone',
+      icon: 'qr-code',
+      label: t('next.site.phone'),
+      pick: () => pop.open(POP.phone),
+    },
+    {
+      id: 'link',
+      icon: 'link',
+      label: t('next.site.copyLink'),
+      pick: () => {
+        pop.close();
+        onCopyLink();
+      },
+    },
+  ];
+  const moreItems = offered.filter((item) => item != null);
 
   return (
     <section
@@ -565,6 +710,23 @@ const SiteView = ({
                 </div>
               )}
             </div>
+            {stage && (
+              <button
+                type="button"
+                className="hx-browser__tool hx-tipped"
+                aria-pressed={stage.picking ?? false}
+                aria-disabled={stage.picking === null}
+                aria-label={t('next.site.pick')}
+                onClick={() => stage.picking !== null && stage.onPick()}
+              >
+                <Icon name="square-dashed-mouse-pointer" size="sm" />
+                <span className="hx-browser__tool-label">{t('next.site.pick')}</span>
+                <span className="hx-tip" data-pos="below">
+                  {t('next.site.pickTip')}
+                  <kbd>V</kbd>
+                </span>
+              </button>
+            )}
             <div className="hx-browser__anchor">
               <button
                 type="button"
@@ -574,7 +736,9 @@ const SiteView = ({
                 onClick={() => pop.toggle(POP.device)}
               >
                 <Icon name={device.icon} size="sm" />
-                <span className="hx-browser__dev-size">{sizeText}</span>
+                <span className="hx-browser__dev-size">
+                  {overview ? t('next.site.devices.overview') : sizeText}
+                </span>
                 <span className="hx-tip" data-pos="below">
                   {t('next.site.deviceTip')}
                 </span>
@@ -638,6 +802,46 @@ const SiteView = ({
                       </span>
                     </button>
                   </div>
+                  {framed && !vp.rot && (
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={chrome}
+                      className="hx-option hx-devchrome"
+                      onClick={() => {
+                        setChrome(!chrome);
+                        unfoldBars();
+                      }}
+                    >
+                      <span className="hx-devopt__name">{t('next.site.chromeSwitch')}</span>
+                      <span className="hx-switch" data-on={chrome} aria-hidden="true">
+                        <i />
+                      </span>
+                    </button>
+                  )}
+                  {phoneBrowser && browsers.length > 1 && (
+                    <>
+                      <div className="hx-dl-pop__label">{t('next.site.browserGroup')}</div>
+                      {browsers.map((b) => (
+                        <button
+                          key={b.id}
+                          type="button"
+                          role="menuitemradio"
+                          className="hx-option hx-devopt"
+                          aria-selected={b.id === phoneBrowser.id}
+                          onClick={() => {
+                            setBrowserId(b.id);
+                            unfoldBars();
+                          }}
+                        >
+                          <Icon name="check" size="sm" className="hx-devopt__check" />
+                          <span className="hx-devopt__name">{t(`next.site.browsers.${b.id}`)}</span>
+                          <span className="hx-devopt__meta">{t(`next.site.browsersMeta.${b.id}`)}</span>
+                        </button>
+                      ))}
+                      <div className="hx-dl-pop__label">{t('next.site.deviceGroup')}</div>
+                    </>
+                  )}
                   {DEVICES.map((d) => (
                     <button
                       key={d.id}
@@ -650,6 +854,8 @@ const SiteView = ({
                         setDeviceId(d.id);
                         setSize(null);
                         setRot(false);
+                        setBrowserId(null);
+                        unfoldBars();
                       }}
                     >
                       <Icon name="check" size="sm" className="hx-devopt__check" />
@@ -664,9 +870,9 @@ const SiteView = ({
               <button
                 type="button"
                 className="hx-head-btn hx-tipped"
-                aria-expanded={pop.pop === POP.more}
+                aria-expanded={pop.pop === POP.more || pop.pop === POP.phone}
                 aria-label={t('next.site.more')}
-                onClick={() => pop.toggle(POP.more)}
+                onClick={() => pop.toggle(pop.pop === POP.phone ? POP.phone : POP.more)}
               >
                 <Icon name="ellipsis" />
                 <span className="hx-tip" data-pos="below" data-align="end">
@@ -675,44 +881,27 @@ const SiteView = ({
               </button>
               {pop.shownPop === POP.more && (
                 <div className="hx-site-menu hx-site-menu--end hx-more" data-state={pop.state} role="menu">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="hx-option hx-more__item"
-                    onClick={() => {
-                      pop.close();
-                      onOpenOutside();
-                    }}
-                  >
-                    <Icon name="external-link" size="sm" />
-                    <span className="hx-more__label">{t('next.site.openOutside')}</span>
-                  </button>
-                  <div className="hx-more__sep" />
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="hx-option hx-more__item"
-                    onClick={() => {
-                      pop.close();
-                      onReload(true);
-                    }}
-                  >
-                    <Icon name="eraser" size="sm" />
-                    <span className="hx-more__label">{t('next.site.hardReload')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="hx-option hx-more__item"
-                    onClick={() => {
-                      pop.close();
-                      onCopyLink();
-                    }}
-                  >
-                    <Icon name="link" size="sm" />
-                    <span className="hx-more__label">{t('next.site.copyLink')}</span>
-                  </button>
+                  {moreItems.map((item) => (
+                    <Fragment key={item.id}>
+                      {item.sep && <div className="hx-more__sep" />}
+                      <button
+                        type="button"
+                        role={item.on === undefined ? 'menuitem' : 'menuitemcheckbox'}
+                        className="hx-option hx-more__item"
+                        aria-checked={item.on}
+                        aria-disabled={item.disabled}
+                        onClick={() => !item.disabled && item.pick()}
+                      >
+                        <Icon name={item.icon} size="sm" />
+                        <span className="hx-more__label">{item.label}</span>
+                        <kbd className="hx-more__kbd">{item.kbd}</kbd>
+                      </button>
+                    </Fragment>
+                  ))}
                 </div>
+              )}
+              {pop.shownPop === POP.phone && qr && (
+                <PhonePopover modules={qr} state={pop.state} onCopy={onCopyLink} />
               )}
             </div>
           </div>
@@ -724,6 +913,19 @@ const SiteView = ({
               data-dev={vp?.kind ?? VP_KIND.fill}
               data-rot={vp?.rot ?? false}
             >
+              {overview && (
+                <Overview
+                  cards={cards}
+                  src={loadedFor === frameKey ? plainSrc : null}
+                  onPick={(id) => {
+                    setDeviceId(id);
+                    setSize(null);
+                    setRot(false);
+                    setBrowserId(null);
+                    unfoldBars();
+                  }}
+                />
+              )}
               {error !== null && (
                 <div className="hx-dl__fail hx-site__fail" role="alert">
                   <span className="hx-dl__fail-icon">
@@ -743,7 +945,15 @@ const SiteView = ({
                     <div className={framed ? `device ${device.cls} ${device.color} hx-dev` : 'hx-bare'}>
                       <div className="device-frame">
                         <div className="device-screen hx-screen">
-                          <div className="hx-vp">
+                          <div
+                            className="hx-vp"
+                            data-ui={phoneBrowser?.id ?? 'none'}
+                            data-os={device.os ?? 'none'}
+                            data-bars={phoneBrowser ? bars : BARS.full}
+                          >
+                            {phoneBrowser && (
+                              <PhoneTop browser={phoneBrowser} host={host} onUnfold={unfoldBars} />
+                            )}
                             <div className="hx-site__frame">
                               {src !== null && (
                                 <iframe
@@ -755,8 +965,11 @@ const SiteView = ({
                                   onLoad={() => setLoadedFor(frameKey)}
                                 />
                               )}
+                              {stage && <div className="hx-site__pins">{stage.pins}</div>}
                             </div>
-                            {stage && <div className="hx-site__pins">{stage.pins}</div>}
+                            {phoneBrowser && (
+                              <PhoneBottom browser={phoneBrowser} host={host} onUnfold={unfoldBars} />
+                            )}
                           </div>
                         </div>
                       </div>

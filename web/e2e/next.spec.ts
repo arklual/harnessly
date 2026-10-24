@@ -680,7 +680,7 @@ test('10. a new design opens with its chat; an edit picked on its page goes to t
   );
   writeFileSync(
     join(template, 'project', 'main.dc.html'),
-    '<!doctype html><title>main</title><h1 id="hero">Coffee for everyone</h1><p>Menu</p>',
+    '<!doctype html><title>main</title><h1 id="hero">Coffee for everyone</h1><p>Menu</p><div style="height:2400px"></div>',
   );
 
   await page.locator('.hx-dl__input').fill('Coffee shop landing');
@@ -742,6 +742,61 @@ test('10. a new design opens with its chat; an edit picked on its page goes to t
   await page.locator('.hx-site-modes__item[aria-label="Chat"]').click();
   const log = page.locator('.hx-site__log');
   await expect(log.locator('.hx-site-msg[data-who="agent"]').first()).toBeVisible({ timeout: 60_000 });
+
+  // The page scrolls: the site says so for a moment (the island narrows meanwhile), then it is calm again.
+  await page
+    .frameLocator('.hx-site__iframe')
+    .locator('h1')
+    .evaluate(() => window.scrollTo(0, 300));
+  await expect(section).toHaveAttribute('data-scrolling', 'true');
+  await expect(section).toHaveAttribute('data-scrolling', 'false', { timeout: 10_000 });
+
+  // The browser bar's «Pick» is the island's switch: it turns picking on over the page, and off again.
+  const pickTool = page.locator('.hx-browser__tool');
+  await expect(pickTool).toHaveAttribute('aria-disabled', 'false', { timeout: 20_000 });
+  await pickTool.click();
+  await expect(section).toHaveAttribute('data-pick', 'true');
+  await expect(pickTool).toHaveAttribute('aria-pressed', 'true');
+  await pickTool.click();
+  await expect(section).toHaveAttribute('data-pick', 'false');
+  await expect(pickTool).toHaveAttribute('aria-pressed', 'false');
+
+  // The device menu: «Overview» shows the page in several sizes side by side, a card takes its device in a case, and
+  // an iPhone draws its status bar, which the menu's switch takes away.
+  const device = page.locator('.hx-devopt').filter({ hasText: /^Overview/ });
+  const deviceMenu = async () => {
+    await page.locator('.hx-browser__dev').click();
+    await expect(page.locator('.hx-devmenu')).toBeVisible();
+  };
+  await deviceMenu();
+  await device.click();
+  await expect(page.locator('.hx-ovw__card')).toHaveCount(4);
+  await expect(page.locator('.hx-ovw__frame')).toHaveCount(4);
+  await expect(page.frameLocator('.hx-ovw__frame').first().getByRole('heading')).toHaveText(
+    'Coffee for everyone',
+  );
+  await page.locator('.hx-ovw__label').filter({ hasText: 'iPhone 15 Pro' }).click();
+  await expect(page.locator('.hx-ovw')).toHaveCount(0);
+  await expect(page.locator('.hx-vp[data-os="ios"] .hx-pbar')).toBeVisible();
+  await expect(page.locator('.hx-vp[data-ui="ios26"] .hx-psafari')).toBeVisible();
+  await deviceMenu();
+  await expect(page.locator('.hx-devmenu .hx-dl-pop__label')).toHaveText(['Browser', 'Device']);
+  await page.locator('.hx-devchrome').click();
+  await expect(page.locator('.hx-pbar')).toHaveCount(0);
+  await page.locator('.hx-devchrome').click();
+  await expect(page.locator('.hx-pbar')).toBeVisible();
+  await page
+    .locator('.hx-devopt')
+    .filter({ hasText: /^Responsive/ })
+    .click();
+  await expect(page.locator('.hx-pbar')).toHaveCount(0);
+  await expect(page.locator('.hx-devmenu')).toHaveCount(0);
+
+  // «More» offers picking too, with its key.
+  await page.locator('.hx-browser__bar [aria-label="More"]').click();
+  await expect(page.locator('.hx-more__item').filter({ hasText: 'Inspect element' })).toContainText('V');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.hx-more')).toHaveCount(0);
 
   // «Edits»: a click on the page's block opens its note; the bar sends the notes as one message.
   await page.locator('.hx-site-modes__item[aria-label="Edits"]').click();

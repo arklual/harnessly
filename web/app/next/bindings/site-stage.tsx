@@ -246,6 +246,10 @@ export const useSiteStage = ({
   if (notes.length > 0) placeholder = t('next.notes.placeholderWith');
   else if (mode === 'island') placeholder = t('next.site.placeholderIsland');
   const empty = !text.trim() && notes.length === 0;
+  const onPick = () => {
+    setMin(false);
+    setPicking((on) => !on);
+  };
   // Where the chat was dragged: it settles there with the field open; a pull of the field down folds it.
   const onZone = (zone: TZone, drop: IFloat | null) => {
     if (zone === 'min') {
@@ -293,6 +297,9 @@ export const useSiteStage = ({
     run: runOf(status),
     // «Правки» pick all the time, but not while a note is being written.
     pick: bridged && noteDraft === null && (mode === 'notes' || picking),
+    // The browser bar's «Выделить» and the island's button are one switch; null until the page has its bridge.
+    picking: bridged ? picking || mode === 'notes' : null,
+    onPick,
     onPicked: (picked, at) => {
       setPicking(false);
       setNoteDraft({ picked, at, text: '' });
@@ -362,10 +369,7 @@ export const useSiteStage = ({
         recording={voice.recording !== null}
         onMic={onMic}
         pick={bridged ? picking : null}
-        onPick={() => {
-          setMin(false);
-          setPicking((on) => !on);
-        }}
+        onPick={onPick}
         notes={notes.length}
         extra={
           <NoteStrip
