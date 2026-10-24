@@ -15,7 +15,7 @@ const fakes: IFake[] = [];
 
 const setup = (media: Record<string, boolean> = {}) => {
   const stage = document.createElement('div');
-  stage.className = 'hx-stage';
+  stage.className = 'hx-main__body';
   const feed = document.createElement('div');
   feed.className = 'hx-feed';
   const dock = document.createElement('div');

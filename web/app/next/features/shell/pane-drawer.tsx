@@ -3,7 +3,7 @@ import { t } from '@/next/i18n';
 import { usePresence } from '@/next/ui/presence';
 import usePaneSwipe from '@/next/features/shell/use-pane-swipe';
 import usePaneWidth from '@/next/features/shell/use-pane-width';
-import usePaneMotion, { paneExitMs } from '@/next/features/shell/use-pane-motion';
+import usePaneMotion, { paneExitMs, usePaneMax } from '@/next/features/shell/use-pane-motion';
 
 export interface IPaneDrawerProps {
   open: boolean;
@@ -22,6 +22,7 @@ const PaneDrawer = ({ open, onClose, wide = false, children }: IPaneDrawerProps)
   const scrimRef = useRef<HTMLDivElement>(null);
   const presence = usePresence(open ? true : null, paneExitMs());
   usePaneMotion(paneRef, open);
+  usePaneMax(paneRef, wide, presence.value !== null);
   usePaneSwipe(paneRef, scrimRef, open, onClose);
   const onSplit = usePaneWidth(paneRef, presence.value !== null);
   if (presence.value === null) return null;

@@ -9,6 +9,8 @@ const SHEET_EXIT_MS = 300;
 const CENTRED = '.hx-feed, .hx-dock';
 /** The column at the stage's top right keeps its distance from the pane's edge: it goes the whole way. */
 const BESIDE = '.hx-side';
+/** The header's buttons that stay (the bell, a new chat) stand at the pane's edge as it moves. */
+const HEADER_END = '.hx-header__end';
 
 const px = (value: string): number => Number.parseFloat(value) || 0;
 
@@ -58,15 +60,18 @@ const usePaneMotion = (pane: RefObject<HTMLElement | null>, open: boolean): void
     if (previous.current === open) return;
     previous.current = open;
     const paneEl = pane.current;
-    const stage = paneEl?.closest<HTMLElement>('.hx-stage');
+    const stage = paneEl?.closest<HTMLElement>('.hx-main__body');
     if (!paneEl || !stage) return;
     const slidingBefore = running.current.some((animation) => animation.playState === 'running');
     const paneFrom = transformShift(paneEl);
-    const parts = Array.from(stage.querySelectorAll<HTMLElement>(`${CENTRED}, ${BESIDE}`), (el) => ({
-      el,
-      share: el.matches(CENTRED) ? 0.5 : 1,
-      now: translateShift(el),
-    }));
+    const parts = Array.from(
+      stage.querySelectorAll<HTMLElement>(`${CENTRED}, ${BESIDE}, ${HEADER_END}`),
+      (el) => ({
+        el,
+        share: el.matches(CENTRED) ? 0.5 : 1,
+        now: translateShift(el),
+      }),
+    );
     for (const animation of running.current) animation.cancel();
     running.current = [];
     if (phone() || reduced()) return;
@@ -100,3 +105,68 @@ const usePaneMotion = (pane: RefObject<HTMLElement | null>, open: boolean): void
 };
 
 export default usePaneMotion;
+
+/**
+ * «Во всю ширину» and back: the pane's width goes from where it was to where it is on the same 460 ms and curve as its
+ * opening, and what is in it is laid out once, at the wider of the two widths, behind the pane's edge (a terminal or a
+ * page is not asked to refit on every frame). The chat is not touched: its columns follow the pane's own width, which
+ * a maximised pane covers rather than narrows, so the reader's place stays. A toggle in the middle starts from the
+ * width the pane has then. The phone and reduced motion skip it.
+ */
+export const usePaneMax = (pane: RefObject<HTMLElement | null>, maxed: boolean, mounted: boolean): void => {
+  const previous = useRef(maxed);
+  const laidOut = useRef(0);
+  const running = useRef<Animation | null>(null);
+
+  // The width the layout last gave the pane: where a slide starts from, as the layout is already the new one by then.
+  useLayoutEffect(() => {
+    const el = pane.current;
+    if (!mounted || !el || typeof ResizeObserver === 'undefined') return;
+    laidOut.current = el.getBoundingClientRect().width;
+    const observer = new ResizeObserver(() => {
+      if (!running.current) laidOut.current = el.getBoundingClientRect().width;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [pane, mounted]);
+
+  useLayoutEffect(() => {
+    if (previous.current === maxed) return;
+    previous.current = maxed;
+    const el = pane.current;
+    if (!el) return;
+    const sliding = running.current !== null;
+    // A slide in progress holds the pane at its frame: that is where the next one starts.
+    const from = sliding ? el.getBoundingClientRect().width : laidOut.current;
+    running.current?.cancel();
+    running.current = null;
+    el.removeAttribute('data-resizing');
+    if (phone() || reduced() || from === 0) return;
+    const to = el.getBoundingClientRect().width;
+    if (Math.abs(from - to) < 1) return;
+    el.style.setProperty('--hx-inner-w', `${Math.max(from, to)}px`);
+    el.setAttribute('data-resizing', 'true');
+    const slide = el.animate([{ width: `${from}px` }, { width: `${to}px` }], {
+      duration: SIDE_MOTION_MS,
+      easing: SIDE_MOTION_EASING,
+    });
+    running.current = slide;
+    void slide.finished.then(
+      () => {
+        if (running.current !== slide) return;
+        running.current = null;
+        el.removeAttribute('data-resizing');
+        laidOut.current = to;
+      },
+      () => undefined,
+    );
+  }, [maxed, pane]);
+
+  useLayoutEffect(
+    () => () => {
+      running.current?.cancel();
+      running.current = null;
+    },
+    [],
+  );
+};

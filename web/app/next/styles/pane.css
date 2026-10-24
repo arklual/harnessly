@@ -32,7 +32,7 @@
   transition: opacity 160ms ease;
 }
 .hx-pane__split:hover span,
-.hx-stage[data-pdrag='true'] .hx-pane__split span {
+.hx-main__body[data-pdrag='true'] .hx-pane__split span {
   opacity: 1;
 }
 .hx-pane[data-max='true'] .hx-pane__split {
@@ -1359,4 +1359,45 @@ input.hx-tbrowser__url:focus {
 .hx-pane__body > .hx-dl .hx-dl__search {
   order: 5;
   width: 100%;
+}
+
+/* While the width slides (use-pane-motion.ts) what is inside keeps the wider of the two widths and the pane's edge
+   clips it; the frame is drawn on the pane so that it does not go with the clipped box. */
+.hx-pane[data-resizing] {
+  overflow: clip;
+  border-radius: 16px;
+}
+.hx-pane[data-resizing] > .hx-browser {
+  flex: none;
+  width: var(--hx-inner-w);
+  border-color: transparent;
+}
+.hx-pane[data-resizing]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border: 1px solid var(--hx-border);
+  border-radius: 16px;
+  pointer-events: none;
+}
+
+/* The header's buttons that move into the strip are as big as its own. */
+.hx-strip__extra {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+.hx-strip__extra .hx-head-btn {
+  height: 30px;
+  min-width: 30px;
+}
+.hx-strip__extra .hx-head-btn:not(.hx-bg-btn) {
+  width: 30px;
+}
+@media (max-width: 900px) {
+  .hx-strip__extra {
+    display: none;
+  }
 }

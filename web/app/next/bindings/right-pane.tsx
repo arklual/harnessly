@@ -1,7 +1,7 @@
 // The open chat's right pane over the machine: the header's button, the tabs and what each shows. A tab is the
 // launcher, the side chat (questions about this chat, the agent is not disturbed), an own terminal of the chat (a shell
 // the machine keeps until the tab closes it) or a browser tab with its own history. Only tools the machine really has are offered; the rest of the design's list waits for its API.
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import PaneDrawer from '@/next/features/shell/pane-drawer';
 import ToolPane, { TOOLS_TAB, type IPaneTab } from '@/next/features/pane/tool-pane';
 import ToolsLauncher, { type ITool, type IToolGroup } from '@/next/features/pane/tools-launcher';
@@ -15,6 +15,7 @@ import { onOpenSubagent, openSubagent } from '@/next/features/subagents/open';
 import { useSubagents } from '@/next/bindings/subagents';
 import MachineTab from '@/next/bindings/machine-tab';
 import DesignlyPane from '@/next/bindings/designly-pane';
+import { setPaneOpen } from '@/next/bindings/pane-open';
 import FilesView from '@/next/features/pane/files-view';
 import LazyFileEditor from '@/next/features/pane/editor/lazy';
 import { listFolder, readFile, saveFile } from '@/next/features/pane/chat-files-api';
@@ -397,6 +398,8 @@ interface IPaneBodyProps {
   /** The text being edited in the file tabs, and the question before any of it is given up. */
   edits: IFileEdits;
   guard: (tabs: readonly string[], run: () => void) => void;
+  /** The header's buttons that stand in the strip while the pane is open. */
+  strip: ReactNode;
 }
 
 const PaneBody = (props: IPaneBodyProps) => {
@@ -666,6 +669,7 @@ const PaneBody = (props: IPaneBodyProps) => {
         )
       }
       actions={actions}
+      strip={props.strip}
     >
       {legacyTab && legacy.render(legacyTab.id)}
       {launcher && (
@@ -741,6 +745,7 @@ export const useRightPane = (
   conv: Conversation | null,
   machineName: string,
   revealAgentTerminal: (() => void) | null,
+  strip: ReactNode = null,
 ) => {
   useMachines();
   const side = useSideChat(conv?.machineId ?? null, conv?.id ?? null);
@@ -761,6 +766,11 @@ export const useRightPane = (
   const [leaving, setLeaving] = useState<{ tabs: string[]; run: () => void } | null>(null);
   const [leaveBusy, setLeaveBusy] = useState(false);
   const convId = conv?.id ?? null;
+  // What has to give way to the pane reads it from the store (pane-open.ts).
+  useEffect(() => {
+    setPaneOpen(open);
+    return () => setPaneOpen(false);
+  }, [open]);
   // Another chat: its pane starts closed and empty.
   if (state.conv !== convId) {
     setState({ conv: convId, tabs: [], active: '' });
@@ -996,6 +1006,7 @@ export const useRightPane = (
         legacy={legacy}
         edits={edits}
         guard={guard}
+        strip={strip}
       />
       {legacy.extras}
     </PaneDrawer>

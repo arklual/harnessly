@@ -23,6 +23,7 @@ import PaneDrawer from '@/next/features/shell/pane-drawer';
 import ToolPane, { TOOLS_TAB } from '@/next/features/pane/tool-pane';
 import ToolsLauncher, { type ITool } from '@/next/features/pane/tools-launcher';
 import BrowserView from '@/next/features/pane/browser-view';
+import { BackgroundButton } from '@/next/features/header/header-buttons';
 import DesignlyHome from '@/next/features/designly/designly-home';
 import ResumeDialog, { type IResumeSession } from '@/next/features/shell/resume-dialog';
 import NewProjectDialog from '@/next/features/sidebar/new-project-dialog';
@@ -146,9 +147,16 @@ const PANE_PORTS = [
 ] as const;
 
 /** The pane's real strip, tools and new browser tab on made-up data. */
-const GalleryPane = ({ onClose }: { onClose: () => void }) => {
+const GalleryPane = ({
+  maxed,
+  onToggleMax,
+  onClose,
+}: {
+  maxed: boolean;
+  onToggleMax: () => void;
+  onClose: () => void;
+}) => {
   const [tab, setTab] = useState({ browser: 'b1', designly: 'd1' }[params.get('tab') ?? ''] ?? TOOLS_TAB);
-  const [maxed, setMaxed] = useState(false);
   const [stamp] = useState(() => Date.now());
   return (
     <ToolPane
@@ -159,9 +167,14 @@ const GalleryPane = ({ onClose }: { onClose: () => void }) => {
       ]}
       tab={tab}
       maxed={maxed}
+      strip={
+        <BackgroundButton
+          background={{ running: 2, total: 3, goal: false, open: false, onToggle: () => {} }}
+        />
+      }
       onPick={setTab}
       onCloseTab={() => {}}
-      onToggleMax={() => setMaxed((m) => !m)}
+      onToggleMax={onToggleMax}
       onClose={onClose}
     >
       {tab === TOOLS_TAB && (
@@ -369,6 +382,7 @@ const Gallery = () => {
   const [newProject, setNewProject] = useState(OPEN === 'newproject');
   const [resume, setResume] = useState(OPEN === 'resume');
   const [pane, setPane] = useState(OPEN === 'pane');
+  const [paneMax, setPaneMax] = useState(false);
   const [background, setBackground] = useState(false);
   const [failOnce] = useState(() => new Set(['delete:c-copy', 'pin:c-angular']));
 
@@ -575,15 +589,7 @@ const Gallery = () => {
       />
       {currentId === null && <Greeting name="Сергей" onResume={() => setResume(true)} />}
       {currentId !== null && (
-        <ChatStage
-          key={currentId}
-          paneOpen={pane}
-          pane={
-            <PaneDrawer open={pane} onClose={() => setPane(false)}>
-              <GalleryPane onClose={() => setPane(false)} />
-            </PaneDrawer>
-          }
-        >
+        <ChatStage key={currentId} paneOpen={pane}>
           {chat?.status === CHAT_STATUS.thinking ? null : (
             <div className="hx-chat">
               <div className="hx-feed">
@@ -596,6 +602,15 @@ const Gallery = () => {
             </div>
           )}
         </ChatStage>
+      )}
+      {currentId !== null && (
+        <PaneDrawer open={pane} onClose={() => setPane(false)} wide={paneMax}>
+          <GalleryPane
+            maxed={paneMax}
+            onToggleMax={() => setPaneMax((m) => !m)}
+            onClose={() => setPane(false)}
+          />
+        </PaneDrawer>
       )}
     </AppFrame>
   );

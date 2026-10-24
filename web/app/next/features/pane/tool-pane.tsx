@@ -36,6 +36,8 @@ export interface IToolPaneProps {
   onClose: () => void;
   /** The open tab's own buttons at the end of its bar. */
   actions?: ReactNode;
+  /** The window's buttons that move here from the header while the pane is open: the terminal, «В фоне». */
+  strip?: ReactNode;
   children: ReactNode;
 }
 
@@ -49,6 +51,7 @@ const ToolPane = ({
   onToggleMax,
   onClose,
   actions,
+  strip,
   children,
 }: IToolPaneProps) => {
   const [closing, setClosing] = useState<string | null>(null);
@@ -123,6 +126,7 @@ const ToolPane = ({
             ))}
           </div>
         </div>
+        {strip && <div className="hx-strip__extra">{strip}</div>}
         <button
           type="button"
           className="hx-head-btn hx-tipped hx-strip__max"

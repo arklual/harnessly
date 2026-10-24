@@ -23,6 +23,7 @@ import { bootNext, shutdownNext, useBoot } from '@/next/boot';
 import { markSeen } from '@/next/commands';
 import { hub } from '@/next/core/realtime/hub';
 import ChatHeader from '@/next/features/header/chat-header';
+import { BackgroundButton, TerminalButton } from '@/next/features/header/header-buttons';
 import { notificationsFromChats } from '@/next/features/notifications/from-chats';
 import NotificationCenter from '@/next/features/notifications/notification-center';
 import { CHAT_SCOPES, recentChats, searchChats } from '@/next/features/search/search-chats';
@@ -346,7 +347,20 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
     listFailed = { reason: t(`next.failure.${boot.code}`), onRetry: retryChats };
   else if (model.chats === null && chatsWait.expired)
     listFailed = { reason: linkReason(connection) ?? t('next.load.noAnswer'), onRetry: retryChats };
-  const pane = useRightPane(route.kind === ROUTE.chat ? (record ?? null) : null, machineName, term.reveal);
+  // The header's buttons of the right stand in the pane's strip while it is open.
+  const paneStrip =
+    term.header || bg.header ? (
+      <>
+        {term.header && <TerminalButton terminal={term.header} />}
+        {bg.header && <BackgroundButton background={bg.header} />}
+      </>
+    ) : null;
+  const pane = useRightPane(
+    route.kind === ROUTE.chat ? (record ?? null) : null,
+    machineName,
+    term.reveal,
+    paneStrip,
+  );
   const projectDialog = useProjectDialog(model.active);
   const resumeDialog = useResumeDialog(model.active, machineName, now, (id) =>
     goTo({ kind: ROUTE.chat, id }),
@@ -520,7 +534,6 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
           fromHome={arrival.fromHome}
           side={bg.panel}
           paneOpen={pane.open}
-          pane={pane.drawer}
           missing={missing === currentId && !present ? { onHome: () => goTo(HOME) } : null}
         >
           {present && isConvId(stageId) && chatMachine ? (
@@ -538,6 +551,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
           ) : null}
         </ChatStage>
       )}
+      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.chat && pane.drawer}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.chat && term.panel}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.chat && pane.sideFloat}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.designly && model.active && (

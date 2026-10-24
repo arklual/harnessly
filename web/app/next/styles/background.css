@@ -38,7 +38,7 @@
 .hx-stage[data-pane='true'] .hx-side {
   right: calc(var(--pane-w) + 28px);
 }
-.hx-stage[data-pdrag='true'] :is(.hx-feed, .hx-dock, .hx-side) {
+.hx-main__body[data-pdrag='true'] :is(.hx-feed, .hx-dock, .hx-side) {
   transition: none;
 }
 @container (max-width: 1100px) {

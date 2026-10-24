@@ -238,8 +238,12 @@ html:has(.hx-app) body {
 .hx-app[data-side='closed'] .hx-sbsk__label {
   opacity: 0;
 }
-.hx-stage {
+/* The pane stands on the window's body, not on the stage: it takes the window's whole height from its top edge, the
+   header's buttons of the right moving into its strip. The body is the container its width is measured against. */
+.hx-main__body {
   --pane-w: clamp(360px, 46cqw, 760px);
+  position: relative;
+  container-type: inline-size;
 }
 .hx-pane {
   --site-ease: var(--hx-ease-out);
@@ -247,9 +251,19 @@ html:has(.hx-app) body {
   top: 0;
   right: 12px;
   bottom: 12px;
-  z-index: 7;
+  z-index: 25;
   display: flex;
   width: var(--pane-w);
+}
+/* The header leaves the pane's column to the pane: its title narrows, its buttons stand at the pane's edge. */
+@media (min-width: 901px) {
+  .hx-main__body:has(.hx-stage[data-pane='true']) .hx-header {
+    padding-right: calc(var(--pane-w) + 12px + var(--hx-space-4));
+  }
+  /* A pane over the whole window covers the header too. */
+  .hx-main__body:has(.hx-pane[data-max='true']) .hx-header {
+    visibility: hidden;
+  }
 }
 /* On desktop the pane slides on the compositor with the chat (use-pane-motion.ts); the phone's sheet has its own
    keyframes below. */
@@ -264,7 +278,7 @@ html:has(.hx-app) body {
 .hx-pane[data-max='true'] {
   width: calc(100% - 24px);
 }
-.hx-stage[data-pdrag='true'] {
+.hx-main__body[data-pdrag='true'] {
   cursor: col-resize;
   user-select: none;
 }
