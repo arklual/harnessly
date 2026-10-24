@@ -77,6 +77,13 @@ type QueueTaken struct {
 	Item Item `json:"item"`
 }
 
+// SteerBody is the answer to steer: {ok: true, outcome} — sent: typed into the running turn, the agent reads it at its
+// next step; delivered: the agent held the message already and nothing was typed.
+type SteerBody struct {
+	OK      bool   `json:"ok"`
+	Outcome string `json:"outcome"`
+}
+
 // OKBody is {ok: true}.
 type OKBody struct {
 	OK bool `json:"ok"`
@@ -126,10 +133,11 @@ func (s *Service) PromptQueue(body []byte) Response {
 		return fail(400, msgNeedID.String())
 	}
 	if action == "steer" {
-		if r := s.Steer(tabID, id); !r.OK {
+		r := s.Steer(tabID, id)
+		if !r.OK {
 			return Response{r.Status, ErrorBody{Error: r.Message, Code: r.Code}}
 		}
-		return ok(OKBody{true})
+		return ok(SteerBody{OK: true, Outcome: r.Outcome})
 	}
 	notQueued := Response{404, ErrorBody{Error: msgNotQueued.String(), Code: CodeNotQueued}}
 	if action == "retry" {
