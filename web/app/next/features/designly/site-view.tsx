@@ -49,9 +49,13 @@ import { DEV_TAB, type TDevTab } from '@/next/features/designly/devtools-data';
 import SiteDevtools from '@/next/features/designly/site-devtools';
 import type { IStyleItem } from '@/next/features/designly/element-style';
 import { useDomBridge } from '@/next/features/designly/use-dom-bridge';
+import SiteSkeleton from '@/next/features/designly/site-skeleton';
+import { loadStageOf, type ILoadProgress } from '@/next/features/designly/site-load';
+import { useSiteLoad } from '@/next/features/designly/use-site-load';
 import SiteTweaks from '@/next/features/designly/site-tweaks';
 import type { MachineId } from '@/next/protocol/v2';
 import Icon from '@/next/ui/icon';
+import Swap from '@/next/ui/swap';
 import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
 import { usePhone } from '@/next/ui/use-media';
 import { useHScroll } from '@/next/ui/use-h-scroll';
@@ -245,6 +249,8 @@ const SiteView = ({
   const [browserId, setBrowserId] = useState<string | null>(null);
   const [bars, setBars] = useState<TBars>(BARS.full);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  /** What the page of a frame said of its way (the bridge's progress); a frame of another page starts without. */
+  const [progress, setProgress] = useState<(ILoadProgress & { key: string }) | null>(null);
   const [closing, setClosing] = useState<string | null>(null);
   // DevTools under the page, and the settings the board offers in a panel over it.
   const [dev, setDev] = useState(false);
@@ -397,6 +403,10 @@ const SiteView = ({
       const now = latestStage.current;
       if (message?.k === 'scroll') {
         latestScroll.current(message.y);
+        return;
+      }
+      if (message?.k === 'progress') {
+        setProgress({ key: `${src}#${reloadKey}`, state: message.state, resources: message.resources });
         return;
       }
       if (message?.k === 'tweaks') {
@@ -608,7 +618,16 @@ const SiteView = ({
   const toggleTweaks = () => {
     if (tweaksOpen || !noTweaks) setTweaksOpen(!tweaksOpen);
   };
-  const loading = src !== null && loadedFor !== frameKey;
+  // The wait is the whole way: the machine opens the page, then the frame loads it. A design with no board has nothing
+  // to wait for; a page that has not loaded for too long is a failure, not a wait.
+  const waiting = src === null && error === null && (tabs.length > 0 || title === '');
+  const pending = waiting || (src !== null && loadedFor !== frameKey);
+  const clock = useSiteLoad(`${tab}|${pagePath ?? ''}|${reloadKey}`, pending);
+  const stalled = clock.stalled;
+  const failed = error !== null || stalled;
+  const loading = pending && !failed;
+  const frameProgress = progress?.key === frameKey ? progress : null;
+  const loadStage = loadStageOf(frameProgress, clock.slow);
   const noBack = !current || current.hi <= 0;
   const noFwd = !current || current.hi >= current.hist.length - 1;
   const sizeText = vp ? `${vp.vw} × ${vp.vh}` : '';
@@ -1162,15 +1181,15 @@ const SiteView = ({
                   }}
                 />
               )}
-              {error !== null && (
+              {failed && (
                 <LoadFailed
                   size={LOAD_FAILED_SIZE.page}
-                  title={t('next.site.failed')}
-                  reason={error}
+                  title={error === null ? t('next.site.stalled') : t('next.site.failed')}
+                  reason={error ?? t('next.site.stalledReason')}
                   onRetry={onRetry}
                 />
               )}
-              {error === null && (
+              {!failed && (
                 <div className="hx-vpbox">
                   <div className="hx-vpscale">
                     <div className={framed ? `device ${device.cls} ${device.color} hx-dev` : 'hx-bare'}>
@@ -1186,19 +1205,27 @@ const SiteView = ({
                               <PhoneTop browser={phoneBrowser} host={host} onUnfold={unfoldBars} />
                             )}
                             <div className="hx-site__frame">
-                              {src !== null && (
-                                <iframe
-                                  key={frameKey}
-                                  ref={frameRef}
-                                  className="hx-site__iframe"
-                                  src={src}
-                                  title={page?.name ?? title}
-                                  onLoad={() => {
-                                    setLoadedFor(frameKey);
-                                    hostTweaks();
-                                  }}
-                                />
-                              )}
+                              <Swap
+                                ready={!loading}
+                                mounted={src !== null}
+                                className="hx-site__swap"
+                                contentClassName="hx-site__held"
+                                skeleton={<SiteSkeleton stage={loadStage} progress={frameProgress} />}
+                              >
+                                {src !== null && (
+                                  <iframe
+                                    key={frameKey}
+                                    ref={frameRef}
+                                    className="hx-site__iframe"
+                                    src={src}
+                                    title={page?.name ?? title}
+                                    onLoad={() => {
+                                      setLoadedFor(frameKey);
+                                      hostTweaks();
+                                    }}
+                                  />
+                                )}
+                              </Swap>
                               {stage && <div className="hx-site__pins">{stage.pins}</div>}
                             </div>
                             {phoneBrowser && (

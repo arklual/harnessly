@@ -298,6 +298,15 @@
   "next.site.copyFailed": "Could not copy the link",
   "next.site.openFailed": "Could not open the mockup",
   "next.site.failed": "The mockup did not open",
+  "next.site.stalled": "The mockup did not load",
+  "next.site.stalledReason": "The page did not answer within a minute. Another try usually helps.",
+  "next.site.loadOpening": "Opening the mockup…",
+  "next.site.loadResources": "Loading resources…",
+  "next.site.loadResourcesN": {
+    "one": "Loading resources… {n} file received",
+    "other": "Loading resources… {n} files received"
+  },
+  "next.site.loadSlow": "A heavy mockup, just a little longer…",
   "next.site.devices.fill": "Responsive",
   "next.site.devices.bare": "Phone, no case",
   "next.site.devices.ip14": "iPhone 14",

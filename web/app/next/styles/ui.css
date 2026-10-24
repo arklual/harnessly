@@ -813,6 +813,11 @@ button[data-pic='true']:focus-visible {
 .hx-swap[data-phase='swapping'] > .hx-swap__content {
   animation: hx-swap-in 240ms ease backwards;
 }
+/* A content that loads where it will stand (a frame): in place, unseen, until the crossfade brings it. */
+.hx-swap__content[data-held='true'] {
+  opacity: 0;
+  pointer-events: none;
+}
 @keyframes hx-swap-in {
   from {
     opacity: 0;

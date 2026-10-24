@@ -32,9 +32,21 @@ const page = <T>(
   init: { method?: 'GET' | 'POST'; body?: unknown; signal?: AbortSignal } = {},
 ) => wordedPage(m, path, read, parseDesignlyRefusal, init);
 
+let kept: { machine: MachineId; library: IDesignLibrary } | null = null;
+
+/**
+ * The library as the last read of this machine left it, or null before any. Opening a design from the library needs
+ * its port and its boards: the home has just read them, so the design does not ask again before it can ask for its
+ * page. It is a start only; the design reads the library anew behind it.
+ */
+export const keptLibrary = (m: MachineId): IDesignLibrary | null =>
+  kept && kept.machine === m ? kept.library : null;
+
 export const fetchLibrary = async (m: MachineId, signal?: AbortSignal): Promise<IDesignLibrary> => {
   const library = await page(m, '/designly/library', parsePage.designlyLibrary, { signal });
-  return { port: library.port, root: library.root, designs: library.artifacts };
+  const read = { port: library.port, root: library.root, designs: library.artifacts };
+  kept = { machine: m, library: read };
+  return read;
 };
 
 /** A new project from the brief: the runtime copies the template and opens a conversation of an agent in it. */

@@ -65,6 +65,21 @@ describe('readBridgeMessage', () => {
     expect(readBridgeMessage({ type: 'tk:pick', on: true })).toBeNull();
   });
 
+  it('reads how far the page is on its way', () => {
+    expect(readBridgeMessage({ type: 'tk:progress', state: 'interactive', resources: 7 })).toEqual({
+      k: 'progress',
+      state: 'interactive',
+      resources: 7,
+    });
+    expect(readBridgeMessage({ type: 'tk:progress', state: 'loading', resources: -2.5 })).toEqual({
+      k: 'progress',
+      state: 'loading',
+      resources: 0,
+    });
+    expect(readBridgeMessage({ type: 'tk:progress', state: 'sleeping', resources: 1 })).toBeNull();
+    expect(readBridgeMessage({ type: 'tk:progress', state: 'loading', resources: 'many' })).toBeNull();
+  });
+
   it('reads where the page was scrolled to', () => {
     expect(readBridgeMessage({ type: 'tk:scroll', y: 240 })).toEqual({ k: 'scroll', y: 240 });
     expect(readBridgeMessage({ type: 'tk:scroll', y: -3 })).toEqual({ k: 'scroll', y: 0 });

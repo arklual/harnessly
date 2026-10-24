@@ -314,6 +314,17 @@
   "next.site.copyFailed": "Не удалось скопировать ссылку",
   "next.site.openFailed": "Не удалось открыть макет",
   "next.site.failed": "Макет не открылся",
+  "next.site.stalled": "Макет не загрузился",
+  "next.site.stalledReason": "Страница не ответила за минуту. Обычно помогает ещё одна попытка.",
+  "next.site.loadOpening": "Открываю макет…",
+  "next.site.loadResources": "Загружаю ресурсы…",
+  "next.site.loadResourcesN": {
+    "one": "Загружаю ресурсы… получен {n} файл",
+    "few": "Загружаю ресурсы… получено {n} файла",
+    "many": "Загружаю ресурсы… получено {n} файлов",
+    "other": "Загружаю ресурсы… получено {n} файла"
+  },
+  "next.site.loadSlow": "Макет тяжёлый, ещё немного…",
   "next.site.devices.fill": "Резина",
   "next.site.devices.bare": "Телефон без рамки",
   "next.site.devices.ip14": "iPhone 14",
