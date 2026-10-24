@@ -2,7 +2,7 @@
 // draft. A failed one stays with its reason until it is removed; nothing uploads for ever (the upload ends on silence).
 import { useCallback, useRef, useState } from 'react';
 import { uploadFile } from '@/next/commands';
-import { heicToJpeg, isHeic, limitFor, megabytes } from '@/next/commands/photo';
+import { fitPicture, isHeic, isSqueezable, limitFor, megabytes } from '@/next/commands/photo';
 import type { ComposerAttachment } from '@/next/features/composer/types';
 import type { AttachmentRef, MachineId } from '@/next/protocol/v2';
 import { draftsStore, setDraft, type DraftKey } from '@/next/stores/drafts';
@@ -84,15 +84,17 @@ export function useUploads(machine: MachineId | null, key: DraftKey, draftFiles:
           error: null,
         };
         setLocal((rows) => [...rows, row]);
-        if (!heic) {
+        if (!isSqueezable(file)) {
           send(id, file, abort);
           continue;
         }
-        // The iPhone's format goes out as a JPEG: the agents read no HEIC.
-        void heicToJpeg(file).then((jpeg) => {
+        // A picture past the limit or 4096 px is squeezed here, the iPhone's HEIC becomes a JPEG: the agents read no HEIC.
+        const bytes = limitsOf(machine).maxImageBytes;
+        void fitPicture(file, bytes).then((fitted) => {
           if (abort.signal.aborted) return;
-          if (jpeg) send(id, jpeg, abort);
-          else fail(id, t('next.upload.heic'));
+          if (fitted) send(id, fitted, abort);
+          else
+            fail(id, heic ? t('next.upload.heic') : t('next.upload.tooLarge', { limit: megabytes(bytes) }));
         });
       }
     },

@@ -190,7 +190,7 @@ test('3b. a file goes to the chat from «+», pasted into the field or dropped o
   await expect(feed().getByText(reply('with files'))).toBeVisible({ timeout: 60_000 });
 });
 
-test('3b2. on a phone «Photos» and «Camera» open pickers that are in the page; a big photo goes up, one past the limit and a HEIC this browser cannot read are refused in words', async () => {
+test('3b2. on a phone «Photos» and «Camera» open pickers that are in the page; a photo past the limit is squeezed and goes up, one this browser cannot read and a HEIC it cannot turn into a JPEG are refused in words', async () => {
   const desktop = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
   const composer = page.locator('.hx-stage .hx-composer');
@@ -223,7 +223,32 @@ test('3b2. on a phone «Photos» and «Camera» open pickers that are in the pag
   await page.locator('input[data-kind="photo"]').setInputFiles(jpeg('camera.jpg', 1));
   await expect(composer.locator('.hx-attach', { hasText: 'camera.jpg' })).toHaveCount(2);
 
-  // Past the machine's 10 MB: the words come before a byte is sent; so for a HEIC that cannot be turned into a JPEG here.
+  // Past the machine's 10 MB a picture is squeezed here and goes up under the limit; one this browser cannot read
+  // (and a HEIC it cannot turn into a JPEG) is refused in words before a byte is sent.
+  const noise = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 4000;
+    canvas.height = 3000;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('no canvas');
+    const data = context.createImageData(canvas.width, canvas.height);
+    for (let at = 0; at < data.data.length; at += 65536)
+      crypto.getRandomValues(data.data.subarray(at, Math.min(at + 65536, data.data.length)));
+    for (let at = 3; at < data.data.length; at += 4) data.data[at] = 255;
+    context.putImageData(data, 0, 0);
+    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', 1));
+    if (!blob) throw new Error('no jpeg');
+    return [...new Uint8Array(await blob.arrayBuffer())].reduce(
+      (text, byte) => text + String.fromCharCode(byte),
+      '',
+    );
+  });
+  const big = Buffer.from(noise, 'binary');
+  expect(big.length).toBeGreaterThan(10 * MB);
+  const sent = page.waitForRequest((r) => r.method() === 'PUT' && r.url().includes('name=big.jpg'));
+  await choose('Photos', { name: 'big.jpg', mimeType: 'image/jpeg', buffer: big });
+  await expect(chip('big.jpg')).toHaveAttribute('data-status', 'ready', { timeout: 60_000 });
+  expect(Number((await (await sent).allHeaders())['content-length'])).toBeLessThanOrEqual(10 * MB);
   await choose('Photos', jpeg('huge.jpg', 11));
   await expect(chip('huge.jpg').locator('.hx-attach__err')).toHaveText(
     'The file is over 10 MB and cannot be sent',
