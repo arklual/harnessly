@@ -1038,8 +1038,9 @@ test('10b. the page is shown with its live settings and its DevTools: the consol
   await missing.locator('.hx-devrow__send').click();
   await expect(page.locator('.hx-island__input')).toHaveValue(/^Network: GET .*missing-for-devtools → 404/);
   // «Clear» hides what was there; ⌥⌘I shuts the panel.
+  // The page may ask for more meanwhile, so what is checked is that the cleared line is gone.
   await dev.locator('.hx-devtools__head [aria-label="Clear"]').click();
-  await expect(dev.locator('.hx-devtools__empty')).toContainText('Cleared');
+  await expect(missing).toHaveCount(0);
   await page.keyboard.press('Control+Alt+KeyI');
   await expect(dev).toHaveAttribute('data-open', 'false');
 });
