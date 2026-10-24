@@ -34,7 +34,7 @@ export const REACHES = ['online', 'unreachable', 'unknown'] as const;
 export type Reach = (typeof REACHES)[number];
 export const AGENT_INSTALL_STATUSES = ['ready', 'missing', 'login-required'] as const;
 export type AgentInstallStatus = (typeof AGENT_INSTALL_STATUSES)[number];
-export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultracode'] as const;
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 export type Effort = (typeof EFFORTS)[number];
 export const GOAL_STATUSES = ['active', 'paused', 'met'] as const;
 export type GoalStatus = (typeof GOAL_STATUSES)[number];
@@ -308,6 +308,8 @@ export interface AgentModel {
   efforts: Effort[];
   /** The effort it runs on when none is asked for. */
   defaultEffort: Effort | null;
+  /** The model takes Claude Code's ultracode mode; absent when it does not. */
+  ultracode?: boolean;
 }
 export interface MachineLoad {
   at: Ms;
@@ -608,6 +610,7 @@ export const AGENT_OPTION_KEYS = [
   'approval',
   'search',
   'history',
+  'ultracode',
 ] as const;
 export type AgentOptionKey = (typeof AGENT_OPTION_KEYS)[number];
 /** An option's value: a name, a switch, a whole number, or null while the file does not set it. */
@@ -741,9 +744,15 @@ export interface Dir {
   branch: string | null;
   empty: boolean;
 }
+/**
+ * A conversation's model. `ultracode` is Claude Code's mode beside the effort: standing dynamic workflows with
+ * subagents on every task, at any effort; absent is off. A record of before that says effort "ultracode" is read as
+ * xhigh with the mode on (what `--effort ultracode` ran).
+ */
 export interface Model {
   id: string;
   effort: Effort | null;
+  ultracode?: boolean;
 }
 /** The agent's /goal: the condition it works toward; `since` is when it was set. */
 export interface Goal {
@@ -763,14 +772,19 @@ export interface Recap {
 export interface PendingModel {
   id: string;
   effort: Effort | null;
+  ultracode?: boolean;
   since: Ms;
   applying: boolean;
 }
-/** A change of model the runtime applied; the feed draws it where it happened. `from` is null when none was on record. */
+/**
+ * A change of model the runtime applied; the feed draws it where it happened. `from` is null when none was on record.
+ * `refused`, when set, says the agent did not take the change `to` asked for, and why: the record stayed on `from`.
+ */
 export interface ModelSwitch {
   at: Ms;
   from: Model | null;
   to: Model;
+  refused?: RefuseCode;
 }
 export interface Conversation {
   id: ConvId;
@@ -1152,7 +1166,8 @@ export interface CommandBodies {
   // A stopped conversation's own, or a session the agent CLI kept on the machine that no conversation holds (a new
   // conversation answers it).
   'conversation.resume': OpBody & ({ id: ConvId } | { provider: Provider; sessionId: string; cwd: string });
-  model: OpBody & { id: ConvId; model: string; effort: Effort | null };
+  // ultracode: turn the mode on or off with the change; absent keeps the mode the conversation runs.
+  model: OpBody & { id: ConvId; model: string; effort: Effort | null; ultracode?: boolean };
   'bg.stop': OpBody & { conversationId: ConvId; taskId: string };
   'project.create': OpBody & { path?: string; name?: string };
   'favorites.group.create': OpBody & { name: string };
@@ -1349,13 +1364,16 @@ const provider = oneOf(PROVIDERS);
 const feature = oneOf(FEATURES);
 
 const runtimeInfo: Decoder<RuntimeInfo> = object({ version: str, proto: int, features: array(feature) });
-const agentModel: Decoder<AgentModel> = object({
-  id,
-  label: id,
-  hint: str,
-  efforts: array(effort),
-  defaultEffort: nullable(effort),
-});
+const agentModel: Decoder<AgentModel> = object(
+  {
+    id,
+    label: id,
+    hint: str,
+    efforts: array(effort),
+    defaultEffort: nullable(effort),
+  },
+  { ultracode: bool },
+);
 const machineAgent: Decoder<MachineAgent> = object({
   provider,
   version: nullable(str),
@@ -1384,7 +1402,15 @@ const machine: Decoder<Machine> = object(
   },
   { load: machineLoad },
 );
-const model: Decoder<Model> = object({ id, effort: nullable(effort) });
+/** Ultracode was a level of the effort before it became a mode: an effort "ultracode" is xhigh with the mode on. */
+const LEGACY_ULTRACODE = 'ultracode';
+function legacyUltracode<T>(d: Decoder<T>): Decoder<T> {
+  return (v, p) => {
+    const o = record(v, p);
+    return o.effort === LEGACY_ULTRACODE ? d({ ...o, effort: 'xhigh', ultracode: true }, p) : d(v, p);
+  };
+}
+const model: Decoder<Model> = legacyUltracode(object({ id, effort: nullable(effort) }, { ultracode: bool }));
 
 const agentStateKinds = {
   starting: { since: ms, step: oneOf(LAUNCH_STEPS), wait: waitD },
@@ -1641,13 +1667,21 @@ const dir: Decoder<Dir> = object({ path: id, name: id, git: bool, branch: nullab
 
 const goal: Decoder<Goal> = object({ text: str, status: oneOf(GOAL_STATUSES), since: ms });
 const recap: Decoder<Recap> = object({ text: str, at: ms });
-const pendingModel: Decoder<PendingModel> = object({
-  id,
-  effort: nullable(effort),
-  since: ms,
-  applying: bool,
-});
-const modelSwitch: Decoder<ModelSwitch> = object({ at: ms, from: nullable(model), to: model });
+const pendingModel: Decoder<PendingModel> = legacyUltracode(
+  object(
+    {
+      id,
+      effort: nullable(effort),
+      since: ms,
+      applying: bool,
+    },
+    { ultracode: bool },
+  ),
+);
+const modelSwitch: Decoder<ModelSwitch> = object(
+  { at: ms, from: nullable(model), to: model },
+  { refused: oneOf(REFUSE_CODES) },
+);
 const conversation: Decoder<Conversation> = object(
   {
     id: convId,
@@ -2012,7 +2046,7 @@ const commandBodies: { [K in Op]: Decoder<CommandBodies[K]> } = {
     object({ opId: id, provider, sessionId, cwd: absolutePath }),
     object({ opId: id, id: convId }),
   ),
-  model: object({ opId: id, id: convId, model: id, effort: nullable(effort) }),
+  model: legacyUltracode(object({ opId: id, id: convId, model: id, effort: nullable(effort) }, { ultracode: bool })),
   'bg.stop': object({ ...scoped, taskId: id }),
   'project.create': object({ opId: id }, { path: id, name: id }),
   'favorites.group.create': object({ opId: id, name: favName }),

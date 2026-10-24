@@ -23,6 +23,8 @@ export interface IPendingLine {
   /** The model it changes to; null when only the effort changes. */
   model: string | null;
   effort: Effort | null;
+  /** Ultracode turned on or off with the change; null when the mode stays as it is. */
+  ultracode: boolean | null;
 }
 
 /** The states in which the agent is at work or waiting for the person: the change waits for the end of the turn. */
@@ -45,7 +47,11 @@ export const pendingLine = (
   else if (NOT_STARTED.has(agent)) when = WHEN.launch;
   else return null;
   const sameModel = current?.id === pending.id;
-  return { when, model: sameModel ? null : pending.id, effort: pending.effort };
+  const ultra = pending.ultracode === true;
+  const ultracode = ultra === (current?.ultracode === true) ? null : ultra;
+  // The mode alone changes: the depth the chat keeps is no news.
+  const onlyMode = sameModel && ultracode !== null && pending.effort === (current?.effort ?? null);
+  return { when, model: sameModel ? null : pending.id, effort: onlyMode ? null : pending.effort, ultracode };
 };
 
 export interface IChainInput {

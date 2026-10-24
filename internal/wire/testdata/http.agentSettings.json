@@ -20,7 +20,8 @@
       {"key": "keepDays", "value": 90},
       {"key": "hooks", "value": true},
       {"key": "coauthor", "value": false},
-      {"key": "updates", "value": null}
+      {"key": "updates", "value": null},
+      {"key": "ultracode", "value": true}
     ],
     "rules": {"allow": ["Bash(npm run *)", "WebFetch(domain:docs.example.com)"], "ask": [], "deny": ["Read(./.env)", "mcp__tracker"]},
     "env": [

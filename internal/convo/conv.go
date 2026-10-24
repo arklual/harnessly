@@ -866,7 +866,26 @@ func (c *conv) resume(now time.Time) {
 		c.d.Log.Warn("resume failed", "conv", c.rec.ID, "err", err)
 		return
 	}
+	c.ultracodeAgain(now)
 	c.input(agentstate.Input{K: agentstate.LaunchRequested}, now)
+}
+
+// ultracodeAgain: Claude Code keeps ultracode for one process only (it never saves it), and a resumed agent starts
+// without it. The record says so, and the mode is asked of the agent again as a waiting change, applied before the
+// next message like any other.
+func (c *conv) ultracodeAgain(now time.Time) {
+	m := c.rec.Model
+	if m == nil || !m.Ultracode || c.rec.Provider != wire.ProviderClaude {
+		return
+	}
+	off := *m
+	off.Ultracode = false
+	c.rec.Model = &off
+	if c.rec.PendingModel == nil {
+		c.rec.PendingModel = &wire.PendingModel{ID: m.ID, Effort: m.Effort, Ultracode: true, Since: ms(now)}
+		c.pendingTries, c.pendingAt = 0, time.Time{}
+	}
+	c.touch()
 }
 
 // --- the clock ---

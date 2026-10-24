@@ -28,6 +28,7 @@ describe('pendingLine', () => {
         when: WHEN.turn,
         model: 'sonnet',
         effort: 'high',
+        ultracode: null,
       });
   });
 
@@ -41,7 +42,25 @@ describe('pendingLine', () => {
       when: WHEN.turn,
       model: null,
       effort: 'high',
+      ultracode: null,
     });
+  });
+
+  it('says ultracode turned on or off, and no depth when only the mode changes', () => {
+    expect(pendingLine(pending({ id: 'opus', effort: 'low', ultracode: true }), 'working', opus)).toEqual({
+      when: WHEN.turn,
+      model: null,
+      effort: null,
+      ultracode: true,
+    });
+    const on = { ...opus, ultracode: true };
+    expect(pendingLine(pending({ id: 'sonnet', ultracode: false }), 'working', on)).toEqual({
+      when: WHEN.turn,
+      model: 'sonnet',
+      effort: 'high',
+      ultracode: false,
+    });
+    expect(pendingLine(pending({ id: 'sonnet', ultracode: true }), 'working', on)?.ultracode).toBeNull();
   });
 
   it('is silent when nothing waits, and while the steps or a moment of nothing take its place', () => {

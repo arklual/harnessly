@@ -232,7 +232,7 @@ const AGENT: IPickerAgent = {
 };
 
 describe('modelRows and effortRows', () => {
-  const value = { provider: 'claude' as const, model: 'opus', effort: 'high' as const };
+  const value = { provider: 'claude' as const, model: 'opus', effort: 'high' as const, ultracode: false };
 
   it("lists the models of the agent, the chat's own marked", () => {
     const rows = modelRows(AGENT, value, '');
@@ -246,12 +246,12 @@ describe('modelRows and effortRows', () => {
     const [, sonnet] = modelRows(AGENT, value, '');
     expect(sonnet.action).toEqual({
       k: 'choose',
-      choice: { provider: 'claude', model: 'sonnet', effort: 'high' },
+      choice: { provider: 'claude', model: 'sonnet', effort: 'high', ultracode: false },
     });
     const max = { ...value, effort: 'max' as const };
     expect(modelRows(AGENT, max, 'son')[0].action).toEqual({
       k: 'choose',
-      choice: { provider: 'claude', model: 'sonnet', effort: 'low' },
+      choice: { provider: 'claude', model: 'sonnet', effort: 'low', ultracode: false },
     });
   });
 
@@ -269,7 +269,7 @@ describe('modelRows and effortRows', () => {
     ]);
     expect(rows[2].action).toEqual({
       k: 'choose',
-      choice: { provider: 'claude', model: 'opus', effort: 'max' },
+      choice: { provider: 'claude', model: 'opus', effort: 'max', ultracode: false },
     });
   });
 

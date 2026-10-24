@@ -24,8 +24,20 @@ const target = (line: IPendingLine, agent: IPickerAgent | null): string => {
   const parts: string[] = [];
   if (line.model) parts.push(agent ? modelName(agent, line.model) : line.model);
   if (line.effort) parts.push(t('next.modelSwitch.effort', { effort: line.effort }));
+  if (line.ultracode !== null) parts.push(ultracodeWord(line.ultracode));
   return parts.join(' · ');
 };
+
+const ultracodeWord = (on: boolean): string =>
+  t(on ? 'next.modelSwitch.ultracodeOn' : 'next.modelSwitch.ultracodeOff');
+
+const ULTRACODE_SENTENCE = {
+  launch: {
+    on: 'next.modelSwitch.pendingLaunchUltracodeOn',
+    off: 'next.modelSwitch.pendingLaunchUltracodeOff',
+  },
+  turn: { on: 'next.modelSwitch.pendingTurnUltracodeOn', off: 'next.modelSwitch.pendingTurnUltracodeOff' },
+} as const;
 
 /** The sentence for a change that waits: after the turn, or when the agent starts. */
 export const pendingSentence = (line: IPendingLine, agent: IPickerAgent | null): string => {
@@ -33,6 +45,8 @@ export const pendingSentence = (line: IPendingLine, agent: IPickerAgent | null):
   const launch = line.when === WHEN.launch;
   if (line.model)
     return t(launch ? 'next.modelSwitch.pendingLaunch' : 'next.modelSwitch.pendingTurn', { to });
+  if (!line.effort && line.ultracode !== null)
+    return t(ULTRACODE_SENTENCE[launch ? 'launch' : 'turn'][line.ultracode ? 'on' : 'off']);
   return t(launch ? 'next.modelSwitch.pendingLaunchEffort' : 'next.modelSwitch.pendingTurnEffort', {
     effort: line.effort ?? '',
   });

@@ -47,6 +47,7 @@ const CLAUDE_GROUPS: readonly IOptionGroup[] = [
       { key: 'model', kind: ROW_KIND.menu, choices: CHOICES.models, unset: 'model' },
       { key: 'fallbackModel', kind: ROW_KIND.menu, choices: CHOICES.models, unset: 'fallback' },
       { key: 'effort', kind: ROW_KIND.seg, values: EFFORTS },
+      { key: 'ultracode', kind: ROW_KIND.switch, fallback: false },
       { key: 'thinking', kind: ROW_KIND.switch, fallback: false },
       {
         key: 'outputStyle',

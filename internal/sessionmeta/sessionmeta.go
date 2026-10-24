@@ -21,12 +21,6 @@ import (
 // tailBytes is how much of a transcript a cold read takes. A goal is restated at every check, so the tail has it.
 const tailBytes = 16 << 20
 
-// Efforts as Claude names them; Ultracode is not a level of its own to the API: it is xhigh with the Workflow tool.
-const (
-	EffortXHigh     = "xhigh"
-	EffortUltracode = "ultracode"
-)
-
 // Goal statuses.
 const (
 	GoalActive = "active"
@@ -62,37 +56,28 @@ type Info struct {
 	// Effort is the level the last model request of the main thread went out with, or the one a later /effort set;
 	// "" when the transcript does not say (an agent that has no effort, a version that did not log requests).
 	Effort string
-	// Ultracode is whether the person turned ultracode on or off with /effort in this transcript; Unknown when it
-	// never did (a session may still have been launched with --effort ultracode).
+	// Ultracode is whether ultracode was last turned on or off in this transcript (/effort ultracode on|off, the
+	// /effort dialog's toggle); Unknown when it never was (a session may still have been launched on it). Since Claude
+	// Code 2.1.310 it is a mode beside the effort: a level set leaves it as it is.
 	Ultracode Tri
 	Goal      *Goal
 	// Recap is the latest away_summary of the transcript; nil when it has none.
 	Recap *Recap
 }
 
-// EffortOf is the effort to show: the transcript's, with xhigh read as ultracode when the session runs it. launched is
-// whether the tab's own launch asked for ultracode; the transcript's word, when it has one, goes before that.
-func (i Info) EffortOf(launched bool) string {
-	ultra := i.Ultracode == On || i.Ultracode == Unknown && launched
-	if i.Effort == EffortXHigh && ultra {
-		return EffortUltracode
-	}
-	if i.Effort == "" && i.Ultracode == On {
-		return EffortUltracode
-	}
-	return i.Effort
-}
-
 var (
 	setEffortRE  = regexp.MustCompile(`^Set effort level to (\w+)`)
 	keptEffortRE = regexp.MustCompile(`^Kept effort level as (\w+)`)
+	ultraOnRE    = regexp.MustCompile(`^Ultracode on \(.*?Effort stays (\w+)`)
 	ultraOffRE   = regexp.MustCompile(`^Ultracode off\. Effort stays (\w+)`)
-	goalSetRE    = regexp.MustCompile(`^Goal set: ([\s\S]+)$`)
-	recapTail    = regexp.MustCompile(`\s*\(disable recaps in /config\)\s*$`)
-	stdoutOpen   = "<local-command-stdout>"
-	stdoutClose  = "</local-command-stdout>"
-	efforts      = map[string]bool{"low": true, "medium": true, "high": true, "xhigh": true, "max": true}
-	markers      = [][]byte{[]byte(`{"type":"api-request",`), []byte(`local-command-stdout>`), []byte(`goal_status`), []byte(`"Goal `), []byte(`Goal set:`), []byte(`away_summary`)}
+	// The /effort dialog adds what its Tab toggle did to the line of the level it set: «… · Ultracode off».
+	ultraToggleRE = regexp.MustCompile(`· Ultracode (on|off)\b`)
+	goalSetRE     = regexp.MustCompile(`^Goal set: ([\s\S]+)$`)
+	recapTail     = regexp.MustCompile(`\s*\(disable recaps in /config\)\s*$`)
+	stdoutOpen    = "<local-command-stdout>"
+	stdoutClose   = "</local-command-stdout>"
+	efforts       = map[string]bool{"low": true, "medium": true, "high": true, "xhigh": true, "max": true}
+	markers       = [][]byte{[]byte(`{"type":"api-request",`), []byte(`local-command-stdout>`), []byte(`goal_status`), []byte(`"Goal `), []byte(`Goal set:`), []byte(`away_summary`)}
 )
 
 // scan is what the transcript has said so far.
@@ -185,6 +170,18 @@ func (s *scan) recap(text string, at int64) {
 	s.info.Recap = &Recap{Text: text, At: at}
 }
 
+// toggle reads what the /effort dialog's Tab did to ultracode, said after the level it set.
+func (s *scan) toggle(text string) {
+	m := ultraToggleRE.FindStringSubmatch(text)
+	switch {
+	case m == nil:
+	case m[1] == "on":
+		s.info.Ultracode = On
+	default:
+		s.info.Ultracode = Off
+	}
+}
+
 // output is a line of the agent's own: a command's output, wrapped in its tag, or a notice.
 func (s *scan) output(text string, at int64) {
 	if strings.HasPrefix(text, stdoutOpen) {
@@ -199,12 +196,16 @@ func (s *scan) command(text string, at int64) {
 	switch {
 	case setEffortRE.MatchString(text):
 		s.level(setEffortRE.FindStringSubmatch(text)[1])
-		s.info.Ultracode = Off
+		s.toggle(text)
 	case keptEffortRE.MatchString(text):
 		s.level(keptEffortRE.FindStringSubmatch(text)[1])
+	case strings.HasPrefix(text, "Effort level set to auto"):
+		s.toggle(text)
 	case strings.HasPrefix(text, "Ultracode on"):
 		s.info.Ultracode = On
-		s.info.Effort = EffortXHigh
+		if m := ultraOnRE.FindStringSubmatch(text); m != nil {
+			s.level(m[1])
+		}
 	case ultraOffRE.MatchString(text):
 		s.info.Ultracode = Off
 		s.level(ultraOffRE.FindStringSubmatch(text)[1])

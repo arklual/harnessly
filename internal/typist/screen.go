@@ -29,10 +29,12 @@ const (
 // Screen is one look at an agent's pane. Input is meaningful only with InputLine; Box is the whole input box (its
 // wrapped lines too), Pictures the [Image #n] references in it, OnlyPictures that it holds nothing else.
 type Screen struct {
-	Readable  bool
-	Plain     string
-	Busy      bool
-	Menu      MenuKind
+	Readable bool
+	Plain    string
+	Busy     bool
+	Menu     MenuKind
+	// Panel: a TUI panel or picker is open over the box (Claude's /effort slider, its /model picker).
+	Panel     bool
 	Options   []string // the menu's options as the screen shows them
 	Input     string
 	InputLine bool
@@ -61,7 +63,7 @@ var (
 // Read classifies a styled capture of an agent's pane.
 func Read(styled string, provider wire.Provider) Screen {
 	st := screen.Read(styled)
-	s := Screen{Readable: true, Plain: st.Plain, Busy: st.Busy, Input: st.Input, InputLine: st.InputLine}
+	s := Screen{Readable: true, Plain: st.Plain, Busy: st.Busy, Panel: st.Panel, Input: st.Input, InputLine: st.InputLine}
 	s.Menu, s.Options = menuOf(st)
 	if st.Busy && provider != wire.ProviderCodex {
 		s.Word = liveReply(st.Plain)

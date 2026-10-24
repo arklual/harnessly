@@ -101,7 +101,7 @@ const HomeComposer = ({ machine, conversations, projectId = null, onCreated }: I
     const created = createConversation(machine, {
       where,
       provider: choice?.provider ?? 'claude',
-      model: choice?.model ? { id: choice.model, effort: choice.effort } : null,
+      model: choice?.model ? { id: choice.model, effort: choice.effort, ultracode: choice.ultracode } : null,
       first: { text: withMentions(mentions, text.trim()), attachments: uploads.ready },
     });
     void created.done.then((st) => {

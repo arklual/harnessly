@@ -434,3 +434,67 @@
     min-height: 44px;
   }
 }
+
+/* Ultracode: a mode beside the depth, not a stop of it. On the pill an accent ring with a slow glow and a mark of its
+   own before the name, so «model · depth» still reads as it did; in the picker a switch under the slider. */
+.hx-model[data-ultracode='true'] {
+  border-color: color-mix(in srgb, var(--hx-accent) 55%, var(--hx-border-strong));
+  box-shadow: 0 0 0 3px var(--hx-accent-soft);
+  animation: hx-ultra-glow 2.8s var(--hx-ease-out) infinite alternate;
+}
+.hx-model .hx-model__ultra {
+  color: var(--hx-accent);
+}
+@keyframes hx-ultra-glow {
+  from {
+    box-shadow: 0 0 0 2px var(--hx-accent-soft);
+  }
+  to {
+    box-shadow:
+      0 0 0 3px var(--hx-accent-soft),
+      0 0 14px var(--hx-accent-soft);
+  }
+}
+.hx-picker__ultra {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--hx-bg-hover);
+  transition: background var(--hx-dur-md) var(--hx-ease-out);
+}
+.hx-picker__ultra[data-on='true'] {
+  background: var(--hx-accent-soft);
+}
+.hx-picker__ultra-ic {
+  flex: none;
+  color: var(--hx-fg-3);
+  transition: color var(--hx-dur-md) var(--hx-ease-out);
+}
+.hx-picker__ultra[data-on='true'] .hx-picker__ultra-ic {
+  color: var(--hx-accent);
+}
+.hx-picker__ultra-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.hx-picker__ultra-name {
+  font-size: var(--hx-text-sm);
+  font-weight: var(--hx-weight-medium);
+  color: var(--hx-fg-1);
+}
+.hx-picker__ultra-hint {
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--hx-fg-3);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-model[data-ultracode='true'] {
+    animation: none;
+  }
+}

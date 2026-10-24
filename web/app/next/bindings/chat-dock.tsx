@@ -28,13 +28,14 @@ import { HOME, goTo } from '@/next/routes/routes';
 import { UI_REQUEST, requestUi } from '@/next/stores/ui-requests';
 import { useSlashSource } from '@/next/bindings/slash-source';
 import type { ISlashActions } from '@/next/features/composer/slash-model';
-import { settled } from '@/next/bindings/outcome';
+import { failureText, settled } from '@/next/bindings/outcome';
 import { isHanded } from '@/next/bindings/feed-items';
 import { useUploads } from '@/next/bindings/use-uploads';
 import ConnectionBanner from '@/next/features/connection/banner';
 import { pickerAgentOf, type IModelChoice } from '@/next/features/composer/agents';
 import Composer, { type IComposerQuote, type TSendMode } from '@/next/features/composer/composer';
 import DockBar from '@/next/features/composer/dock-bar';
+import { refusalReason } from '@/next/features/chat/model-switch';
 import DockStatus from '@/next/features/composer/dock-status';
 import { useDockStatus } from '@/next/bindings/use-dock-status';
 import Queue from '@/next/features/composer/queue';
@@ -209,9 +210,13 @@ const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
     if (choice.model === null) return;
     setModelBusy(true);
     try {
-      await settled(setModel(machine, conv, choice.model, choice.effort));
-    } catch (error) {
-      toast(t('next.picker.failed'), { tone: 'error', description: (error as Error).message });
+      const handle = setModel(machine, conv, choice.model, choice.effort, choice.ultracode);
+      const st = handle ? await handle.done : null;
+      // The agent kept its model, or the model has no such mode: said in words of the switch, the pill stays true.
+      if (st?.k === 'failed') {
+        const reason = st.failure.r === 'refused' ? refusalReason(st.failure.code) : failureText(st.failure);
+        toast(t('next.picker.failed'), { tone: 'error', description: reason });
+      }
     } finally {
       setModelBusy(false);
     }
@@ -270,6 +275,7 @@ const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
                   provider: record.provider,
                   model: wanted?.id ?? null,
                   effort: wanted?.effort ?? null,
+                  ultracode: wanted?.ultracode === true,
                 },
                 busy: modelBusy,
                 blocked: modelBlocked(agent.canSwitch),

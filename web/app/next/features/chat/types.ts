@@ -211,6 +211,8 @@ export interface OutgoingItem {
 export interface SwitchModel {
   id: string;
   effort: string | null;
+  /** Claude Code's ultracode mode; absent is off. */
+  ultracode?: boolean;
 }
 
 /** A change of model the runtime applied, drawn where it happened: «Model: Opus 5.5 → Sonnet 5.5 · effort high». */
@@ -221,6 +223,8 @@ export interface ModelSwitchItem {
   /** Null: the conversation had no model on record. */
   from: SwitchModel | null;
   to: SwitchModel;
+  /** The change the agent did not take (it kept its model, or the model has no such mode); absent when it took. */
+  refused?: string;
 }
 
 export type FeedItem = TurnItem | OutgoingItem | ModelSwitchItem;

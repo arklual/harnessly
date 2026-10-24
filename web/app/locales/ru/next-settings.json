@@ -63,6 +63,8 @@
   "next.settings.opt.claude.fallbackModel": "Если модель перегружена",
   "next.settings.opt.claude.fallbackModel.hint": "Запасная модель, на которую агент переключится сам",
   "next.settings.opt.claude.effort": "Глубина мышления",
+  "next.settings.opt.claude.ultracode": "Ultracode в новых чатах",
+  "next.settings.opt.claude.ultracode.hint": "Динамические воркфлоу с сабагентами на каждой задаче, при любой глубине",
   "next.settings.opt.claude.thinking": "Всегда думать перед ответом",
   "next.settings.opt.claude.thinking.hint": "Дольше, но меньше промахов на сложных задачах",
   "next.settings.opt.claude.outputStyle": "Стиль ответов",

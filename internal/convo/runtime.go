@@ -227,7 +227,9 @@ func (r *Runtime) restore(f convFile) {
 func (c *conv) restarted(now time.Time) {
 	if p := c.rec.PendingModel; p != nil && p.Applying {
 		// What was being typed when the runtime went down was not seen taken: it is asked of the agent again.
-		c.rec.PendingModel = &wire.PendingModel{ID: p.ID, Effort: p.Effort, Since: p.Since}
+		again := *p
+		again.Applying = false
+		c.rec.PendingModel = &again
 	}
 	c.input(agentstate.Input{K: agentstate.Restart}, now)
 	c.feedUpdate(c.fd.Load(), false, now)

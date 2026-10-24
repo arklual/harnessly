@@ -156,6 +156,8 @@ func (c *core) v2Models(p wire.Provider) []wire.AgentModel {
 				am.Efforts = append(am.Efforts, we)
 			}
 		}
+		// Claude's catalog lists ultracode among the levels --effort takes; on the wire it is a mode of its own.
+		am.Ultracode = p == wire.ProviderClaude && slices.Contains(m.Efforts, string(wire.EffortUltracode))
 		if def := v2DefaultEffort(p, m, opts); def != nil && slices.Contains(am.Efforts, *def) {
 			am.DefaultEffort = def
 		}
@@ -457,6 +459,9 @@ func (l *v2Launcher) Launch(req convo.LaunchRequest) error {
 		var msg string
 		if chosen, msg = c.agents.ValidateLaunch(string(req.Provider), req.Model.ID, effort); msg != "" {
 			return errors.New(msg)
+		}
+		if chosen != nil && req.Model.Ultracode && req.Provider == wire.ProviderClaude {
+			chosen.Ultracode = true
 		}
 	}
 	var files []string

@@ -37,4 +37,36 @@ describe('a change of model in the feed', () => {
   it('does not arrow a model into itself when only the effort changed', () => {
     expect(switchModels(item({ to: { id: 'opus', effort: 'high' } }), label)).toBe('Opus 5.5');
   });
+
+  it('says ultracode turned on or off beside the model', () => {
+    const on = render(
+      <ModelSwitchRow item={item({ to: { id: 'sonnet', effort: 'high', ultracode: true } })} label={label} />,
+    );
+    expect(on.container.textContent).toContain('ultracode on');
+    cleanup();
+    const off = render(
+      <ModelSwitchRow
+        item={item({
+          from: { id: 'sonnet', effort: 'high', ultracode: true },
+          to: { id: 'sonnet', effort: 'high' },
+        })}
+        label={label}
+      />,
+    );
+    expect(off.container.textContent).toContain('ultracode off');
+    cleanup();
+    expect(render(<ModelSwitchRow item={item()} label={label} />).container.textContent).not.toContain(
+      'ultracode',
+    );
+  });
+
+  it('says a change the agent did not take did not take, and why', () => {
+    const kept = render(<ModelSwitchRow item={item({ refused: 'conflict' })} label={label} />);
+    expect(kept.container.textContent).toBe(
+      'The model did not change to Sonnet 5.5: the agent kept the one it had',
+    );
+    cleanup();
+    const mode = render(<ModelSwitchRow item={item({ refused: 'option-unknown' })} label={label} />);
+    expect(mode.container.textContent).toContain('this model cannot do that');
+  });
 });

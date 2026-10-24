@@ -75,8 +75,14 @@ export const deleteConversation = (m: MachineId, id: ConvId, force = false) =>
 export const restoreConversation = (m: MachineId, id: ConvId) =>
   runCommand(m, 'conversation.restore', { id });
 export const resumeConversation = (m: MachineId, id: ConvId) => runCommand(m, 'conversation.resume', { id });
-export const setModel = (m: MachineId, id: ConvId, model: string, effort: Effort | null) =>
-  runCommand(m, 'model', { id, model, effort });
+/** The model, its depth and ultracode for the chat; it takes at the first safe moment (pendingModel until then). */
+export const setModel = (
+  m: MachineId,
+  id: ConvId,
+  model: string,
+  effort: Effort | null,
+  ultracode: boolean,
+) => runCommand(m, 'model', { id, model, effort, ultracode });
 export const stopBackground = (m: MachineId, conversationId: ConvId, taskId: string) =>
   runCommand(m, 'bg.stop', { conversationId, taskId });
 /** The session's /goal (Claude only); an empty text clears it. */

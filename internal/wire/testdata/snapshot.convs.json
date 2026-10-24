@@ -35,7 +35,7 @@
         "projectId": "p7k2m9x4q1aa",
         "cwd": "/home/coder/workspace/harnessly",
         "provider": "claude",
-        "model": {"id": "claude-opus-5-5", "effort": "ultracode"},
+        "model": {"id": "claude-opus-5-5", "effort": "xhigh"},
         "title": "Контракт v2",
         "titleSource": "agent",
         "pinned": false,
