@@ -324,10 +324,9 @@
   font-size: 11px;
 }
 .hx-island__orb {
+  flex: none;
   width: 18px;
   height: 18px;
-  border-radius: 50%;
-  background: var(--hx-orb);
 }
 .hx-site[data-min='true'] .hx-island__box {
   opacity: 0;

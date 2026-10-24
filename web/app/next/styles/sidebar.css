@@ -22,10 +22,8 @@
 .hx-orb {
   width: 24px;
   height: 24px;
-  border-radius: 50%;
+  border-radius: 6px;
   flex: none;
-  background: var(--hx-orb);
-  box-shadow: 0 3px 10px rgba(123, 97, 255, 0.35);
   cursor: pointer;
   transition: transform var(--hx-dur-md) var(--hx-ease-spring);
 }
