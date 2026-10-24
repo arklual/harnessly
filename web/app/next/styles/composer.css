@@ -73,10 +73,12 @@
   }
 }
 .hx-dock .hx-composer[data-rec='true'] {
-  border-color: color-mix(in srgb, var(--hx-danger) 35%, var(--hx-border-strong));
-  box-shadow:
-    var(--hx-shadow-md),
-    0 0 0 4px color-mix(in srgb, var(--hx-danger) 9%, transparent);
+  border-color: color-mix(in srgb, var(--hx-accent) 42%, var(--hx-border-strong));
+}
+/* While it listens the halo around the field breathes with the voice: --hx-voice (0..1) is written by the wave. */
+.hx-dock .hx-composer[data-rec='true']::after {
+  opacity: calc(0.4 + var(--hx-voice, 0) * 0.6);
+  transition: opacity 140ms linear;
 }
 .hx-composer__layer {
   container-type: inline-size;
@@ -93,10 +95,19 @@
   gap: var(--hx-space-2);
   color: var(--hx-fg-3);
 }
-/* The field grows with its text (its height is set from scrollHeight) up to 40% of the screen, then scrolls. */
-.hx-dock .hx-composer__input {
+/* The field grows with its text (its height is set from scrollHeight) up to 40% of the screen, then scrolls. It stands in a
+   box of its own so the layer that shows the dictated words can lie over it, glyph for glyph. */
+.hx-dock .hx-composer__field {
+  position: relative;
+  display: flex;
   flex: 1 1 200px;
-  width: auto;
+  min-width: 0;
+  font-size: var(--hx-text-lg);
+  line-height: 26px;
+}
+.hx-dock .hx-composer__input {
+  flex: 1 1 auto;
+  width: 100%;
   min-height: 26px;
   max-height: 40dvh;
   overflow-y: auto;
@@ -107,8 +118,27 @@
   background: none;
   color: var(--hx-fg-1);
   font: inherit;
-  font-size: var(--hx-text-lg);
-  line-height: 26px;
+}
+/* Listening: the field's own text is clear and the layer over it shows the same words, the fresh ones fading in. */
+.hx-dock .hx-composer[data-rec='true'] .hx-composer__input {
+  color: transparent;
+  caret-color: var(--hx-accent);
+}
+.hx-dock .hx-voice-mirror {
+  position: absolute;
+  inset: 0;
+  padding-right: var(--hx-sb, 0px);
+  overflow: hidden;
+  color: var(--hx-fg-1);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  pointer-events: none;
+}
+.hx-voice-word {
+  display: inline-block;
+}
+.hx-voice-word[data-fresh='true'] {
+  animation: hx-voice-word 760ms var(--hx-ease-out) backwards;
 }
 .hx-dock .hx-composer__input::placeholder {
   color: var(--hx-fg-3);
@@ -379,14 +409,30 @@
   line-height: 1.3;
 }
 
-/* Recording: the bar in place of the controls, with a live dot, the time and a wave. */
+/* Recording: the bar in place of the controls — cancel, a pill with a live dot and the time, the wave, stop, send. Calm:
+   the colours are the design's accent and blue, and only the dot is warm; each piece comes in after the one before it. */
 .hx-recbar {
   gap: var(--hx-space-2);
-  animation: hx-recbar-in 420ms var(--hx-ease-out) backwards;
+  animation: hx-recbar-in 360ms var(--hx-ease-out) backwards;
 }
 .hx-recbar[data-state='closing'] {
   animation: hx-recbar-out 180ms var(--hx-ease-out) forwards;
   pointer-events: none;
+}
+.hx-recbar > * {
+  animation: hx-rec-pop 420ms var(--hx-ease-out) backwards;
+}
+.hx-recbar > :nth-child(2) {
+  animation-delay: 50ms;
+}
+.hx-recbar > :nth-child(3) {
+  animation: hx-wave-reveal 620ms var(--hx-ease-out) 90ms backwards;
+}
+.hx-recbar > :nth-child(4) {
+  animation-delay: 150ms;
+}
+.hx-recbar > :nth-child(5) {
+  animation-delay: 200ms;
 }
 .hx-recbar__live {
   display: inline-flex;
@@ -395,15 +441,18 @@
   height: 32px;
   padding: 0 12px 0 10px;
   border-radius: var(--hx-radius-full);
-  background: color-mix(in srgb, var(--hx-danger) 9%, transparent);
-  color: var(--hx-danger);
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-2);
 }
 .hx-recbar__dot {
   position: relative;
   width: 8px;
   height: 8px;
   border-radius: 50%;
+  color: var(--hx-danger);
   background: currentColor;
+  transform: scale(calc(1 + var(--hx-voice, 0) * 0.4));
+  transition: transform 120ms linear;
 }
 .hx-recbar__dot::after {
   content: '';
@@ -412,68 +461,60 @@
   border-radius: 50%;
   border: 1.5px solid currentColor;
   opacity: 0;
-  animation: hx-rec-ring 1.6s var(--hx-ease-out) infinite;
+  animation: hx-rec-ring 2.2s var(--hx-ease-out) infinite;
 }
 .hx-recbar__time {
+  color: var(--hx-fg-1);
   font-size: var(--hx-text-sm);
-  font-weight: var(--hx-weight-semibold);
+  font-weight: var(--hx-weight-medium);
   font-variant-numeric: tabular-nums;
 }
 .hx-round.hx-recbar__stop {
-  color: var(--hx-danger);
+  color: var(--hx-fg-2);
 }
 .hx-round.hx-recbar__stop:hover {
-  background: color-mix(in srgb, var(--hx-danger) 9%, var(--hx-bg-raised));
+  color: var(--hx-fg-1);
+  background: var(--hx-bg-hover);
 }
+/* The wave is a canvas (features/composer/recording.tsx); its ends fade out. */
 .hx-wave {
+  position: relative;
   flex: 1;
   min-width: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 2px;
-  height: 26px;
+  height: 28px;
   margin: 0 var(--hx-space-2);
   overflow: hidden;
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
-  mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 94%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 94%, transparent);
 }
-.hx-wave i {
-  flex: none;
-  width: 3px;
+.hx-wave__canvas {
+  display: block;
+  width: 100%;
   height: 100%;
-  border-radius: 2px;
-  background: var(--hx-danger);
-  opacity: 0.75;
-  transform: scaleY(0.18);
-  animation: hx-wave 800ms ease-in-out infinite alternate;
 }
-/* With a meter every bar is a moment of the voice (--a is set per frame): no idle motion, only a soft follow. */
-.hx-wave[data-live='true'] i {
-  animation: none;
-  transform: scaleY(var(--a, 0.14));
-  transition: transform 90ms linear;
+/* The controls come back after a recording the way the recording bar came: from a little below, fading in. */
+.hx-dock .hx-composer__bar[data-back='true'] {
+  animation: hx-bar-back 300ms var(--hx-ease-out) backwards;
 }
-/* Each bar its own amplitude, pace and phase, without per-element styles. */
-.hx-wave i:nth-child(3n + 1) {
-  --a: 0.7;
-  animation-duration: 760ms;
-}
-.hx-wave i:nth-child(3n + 2) {
-  --a: 0.45;
-  animation-duration: 940ms;
-  animation-delay: -310ms;
-}
-.hx-wave i:nth-child(3n) {
-  --a: 0.9;
-  animation-duration: 680ms;
-  animation-delay: -520ms;
-}
-.hx-wave i:nth-child(4n) {
-  animation-delay: -170ms;
-}
-.hx-wave i:nth-child(5n) {
-  --a: 0.35;
+@media (prefers-reduced-motion: reduce) {
+  .hx-recbar,
+  .hx-recbar > *,
+  .hx-recbar > :nth-child(3),
+  .hx-dock .hx-composer__bar[data-back='true'],
+  .hx-voice-word[data-fresh='true'] {
+    animation: none;
+  }
+  .hx-recbar__dot::after {
+    animation: none;
+  }
+  .hx-recbar__dot {
+    transform: none;
+    transition: none;
+  }
+  .hx-dock .hx-composer[data-rec='true']::after {
+    opacity: 0.7;
+    transition: none;
+  }
 }
 
 /* ── Bars over the field: machine silent, limit used up ── */
@@ -742,10 +783,12 @@
   .hx-dock .hx-composer__bar {
     gap: 4px;
   }
-  .hx-dock .hx-composer__input {
-    min-height: 22px;
+  .hx-dock .hx-composer__field {
     font-size: 16px;
     line-height: 22px;
+  }
+  .hx-dock .hx-composer__input {
+    min-height: 22px;
   }
   .hx-model {
     height: 32px;
@@ -845,9 +888,36 @@
     transform: scale(1.6);
   }
 }
-@keyframes hx-wave {
+@keyframes hx-rec-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+}
+@keyframes hx-wave-reveal {
+  from {
+    opacity: 0;
+    clip-path: inset(0 50% 0 50% round 8px);
+  }
   to {
-    transform: scaleY(var(--a, 0.6));
+    clip-path: inset(0 0 0 0 round 8px);
+  }
+}
+@keyframes hx-bar-back {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+@keyframes hx-voice-word {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+    filter: blur(2.5px);
+    color: var(--hx-accent);
+  }
+  55% {
+    color: var(--hx-accent);
   }
 }
 @keyframes hx-attach-in {
@@ -1235,7 +1305,7 @@
 }
 
 /* Attachments sit on their own line above the text, the field takes the whole line under them. */
-.hx-composer__row:has(.hx-attach) .hx-composer__input {
+.hx-composer__row:has(.hx-attach) .hx-composer__field {
   flex-basis: 100%;
 }
 

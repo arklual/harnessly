@@ -435,6 +435,8 @@ interface IScene {
   /** Words picked in the answers (the «Annotate» button) and waiting in the field. */
   quotes?: IComposerQuote[];
   recording?: Recording | null;
+  /** What the voice recognizes while the scene records: the words come into the field one by one. */
+  dictate?: string[];
   /** Answers to the question and the gates fail. */
   answerFails?: boolean;
   /** Changes over time: the scene's own script, run once it is on screen. */
@@ -546,6 +548,24 @@ const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
   recording: {
     title: 'Запись голоса',
     build: (now) => ({ items: history(now), recording: { startedAt: now - 7000, busy: false, level: null } }),
+  },
+  // The voice as it sounds: a level that rises and falls with phrases, and words that come into the field.
+  voice: {
+    title: 'Голос: диктовка вживую',
+    build: (now) => ({
+      items: history(now),
+      draft: 'Посмотри ещё одну вещь.',
+      recording: { startedAt: now - 3000, busy: false, level: speech },
+      dictate: DICTATION,
+    }),
+  },
+  'voice-busy': {
+    title: 'Голос: распознаём',
+    build: (now) => ({
+      items: history(now),
+      draft: 'Посмотри, почему на телефоне кнопка «Вернуть» уезжает за экран, и поправь отступы снизу.',
+      recording: { startedAt: now - 21000, busy: true, level: speech },
+    }),
   },
   // The eight states of the design's «chat state» tweak.
   'agent-crashed': {
@@ -743,6 +763,20 @@ const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
   },
 };
 
+// ---- the voice: a level like speech (phrases of syllables with pauses) and the words it recognizes
+
+const speech = () => {
+  const t = performance.now() / 1000;
+  const syllables = Math.sin(t * 9) * 0.5 + 0.5;
+  const phrase = Math.max(0, Math.sin(t * 0.9 - 0.3));
+  return Math.min(1, 0.03 + phrase * syllables * 0.5 + Math.random() * 0.04);
+};
+
+const DICTATION =
+  'Посмотри, почему на телефоне кнопка «Вернуть» уезжает за экран, и поправь отступы снизу. Проверь на айфоне с вырезом.'.split(
+    ' ',
+  );
+
 // ---- the scene on screen
 
 const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
@@ -758,6 +792,22 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
     if (!run) return;
     return run((patch) => setScene((current) => ({ ...current, ...patch })), startedAt);
   }, [startedAt]);
+
+  // The voice of a scene that records: its words come into the field one by one, after the text that was there.
+  const dictate = scene.dictate;
+  const recordedAt = scene.recording?.startedAt;
+  useEffect(() => {
+    if (!dictate || recordedAt === undefined) return;
+    const words = dictate;
+    let said = 0;
+    const base = scene.draft ?? '';
+    const timer = setInterval(() => {
+      said += 1;
+      setDraft(`${base ? `${base} ` : ''}${words.slice(0, said).join(' ')}`);
+      if (said >= words.length) clearInterval(timer);
+    }, 380);
+    return () => clearInterval(timer);
+  }, [dictate, recordedAt, scene.draft]);
 
   const fails = scene.answerFails === true;
   const dropQueued = (clientId: string) =>
@@ -874,7 +924,7 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
         onMic={() =>
           setScene((current) => ({
             ...current,
-            recording: { startedAt: Date.now(), busy: false, level: null },
+            recording: { startedAt: Date.now(), busy: false, level: speech },
           }))
         }
         onCancelRecording={() => setScene((current) => ({ ...current, recording: null }))}
