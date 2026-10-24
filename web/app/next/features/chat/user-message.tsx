@@ -2,12 +2,17 @@
 // sending → «takes longer than usual» after 3 s). Without a network, or while the machine does not answer, it waits
 // quietly and goes by itself (Delete only); a red edge, the reason and Delete are for a message the runtime refused.
 import AttachmentThumb, { ThumbSet } from '@/next/ui/attachment-thumb';
-import { memo, useState } from 'react';
+import { memo } from 'react';
 import { MESSAGE_PHASE, useMessagePhase, type TMessagePhase } from '@/next/features/chat/message-phase';
 import type { AttachmentRef, Message, MessageFailure } from '@/next/features/chat/types';
 import Icon from '@/next/ui/icon';
 import usePending, { isBusy, PENDING } from '@/next/ui/use-pending';
 import { t } from '@/next/i18n';
+import { Pasted, splitPasted } from '@/next/features/chat/pasted';
+import { parsePeer } from '@/next/features/chat/peer';
+import { PEER_DELIVERY, PeerCard, type TPeerDelivery } from '@/next/features/chat/peer-card';
+
+export { splitPasted };
 
 const FAILURE_KEYS: Record<MessageFailure, string> = {
   'upload-failed': 'next.message.failUpload',
@@ -49,50 +54,6 @@ const STEER_TAG: Partial<Record<TMessagePhase, string>> = {
 
 /** Claude writes «[Image #3]» where a pasted picture was; the picture itself is shown above the bubble. */
 const IMAGE_TOKEN = /\[Image #\d+\]\s*/g;
-
-/** A pasted block as Claude Code writes it: <pasted_content id="…">text</pasted_content id="…">. */
-const PASTED = /<pasted_content id="([^"]+)">\n?([\s\S]*?)\n?<\/pasted_content id="\1">/g;
-
-interface ITextPart {
-  key: string;
-  text: string;
-  pasted: boolean;
-}
-
-/** The message split into what the person typed and what they pasted. */
-export const splitPasted = (text: string): ITextPart[] => {
-  const parts: ITextPart[] = [];
-  let at = 0;
-  for (const m of text.matchAll(PASTED)) {
-    const before = text.slice(at, m.index).trim();
-    if (before) parts.push({ key: `t${at}`, text: before, pasted: false });
-    parts.push({ key: `p${m.index}`, text: m[2].trim(), pasted: true });
-    at = (m.index ?? 0) + m[0].length;
-  }
-  const rest = text.slice(at).trim();
-  if (rest) parts.push({ key: `t${at}`, text: rest, pasted: false });
-  return parts;
-};
-
-/** Pasted text: a quiet block, folded to a few lines, «Показать целиком» unfolds it. */
-const Pasted = ({ text }: { text: string }) => {
-  const [open, setOpen] = useState(false);
-  const long = text.split('\n').length > 6 || text.length > 480;
-  return (
-    <div className="hx-paste" data-open={open || !long || undefined}>
-      <div className="hx-paste__label">
-        <Icon name="text-quote" size="sm" />
-        {t('next.message.pasted')}
-      </div>
-      <div className="hx-paste__text">{text}</div>
-      {long && (
-        <button type="button" className="hx-paste__more" onClick={() => setOpen((v) => !v)}>
-          {open ? t('next.message.pastedLess') : t('next.message.pastedMore')}
-        </button>
-      )}
-    </div>
-  );
-};
 
 /** Pictures as large previews without a name (styles: the chip goes when the picture loads); files as a chip. */
 const Attachments = ({ items }: { items: AttachmentRef[] }) => (
@@ -215,6 +176,14 @@ interface IUserMessageProps {
 
 const SENT_STATE = { k: 'done', turnId: '' } as const;
 
+/** How far another agent's message got: the outbox's phase while it goes, the transcript's once it is read. */
+const peerDelivery = (phase: TMessagePhase, outgoing: Message | null, steered: boolean): TPeerDelivery => {
+  if (outgoing === null) return steered ? PEER_DELIVERY.readMidTurn : PEER_DELIVERY.read;
+  if (phase === MESSAGE_PHASE.failed) return PEER_DELIVERY.failed;
+  if (phase === MESSAGE_PHASE.handed) return PEER_DELIVERY.handed;
+  return PEER_DELIVERY.waiting;
+};
+
 const UserMessage = ({
   text,
   attachments,
@@ -232,6 +201,9 @@ const UserMessage = ({
     outgoing?.handed ?? false,
     outgoing?.waitsMachine ?? false,
   );
+  // Another agent's words are never the person's bubble (internal/peers delivers them as an envelope).
+  const peer = parsePeer(text);
+  if (peer) return <PeerCard peer={peer} delivery={peerDelivery(phase, outgoing, steered)} />;
   let tag: string | undefined;
   if (steered) tag = STEER_TAG.sent;
   else if (outgoing?.mode === 'steer') tag = STEER_TAG[phase];

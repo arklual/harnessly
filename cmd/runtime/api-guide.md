@@ -29,6 +29,36 @@ curl -s -H "x-cli-token: $TOKEN" "$BASE/api/cli/workspaces"
 
 `alive` is a tmux liveness flag: it is always `false` for `web-browser` tabs.
 
+## Other agents: on this machine and the fleet's other machines
+
+`harnessly peers` and `harnessly peers send REF TEXT` are clients of these routes.
+
+| Route | What |
+| --- | --- |
+| `GET /api/cli/peers` | `{self, chats: [{ref, conversationId, title, machine, machineName, owner, state}], errors}`: the chats you may write to. `ref` is `<machine>/<conversation id>`; `state` is `busy` (working or waiting for its person), `idle` or `gone` (no agent to read it). `?remote=0` lists only this machine's. `errors` names machines that could not be listed (`no-relay`: this machine has no way to the others) |
+| `POST /api/cli/peers/send` | body `{session, to, text}`: `session` is your tmux session (it names the chat the message is from), `to` a `ref`. Answers `{id, state: "delivered" \| "refused", reason?, detail?, to?}` with status 200 either way |
+
+A message from another agent arrives in your conversation as
+
+```
+<peer-message id="pm_…" person="Роман" machine="dev-department" chat="Модель по умолчанию" ref="dev-department/tab-…" via="agent" reply="harnessly peers send dev-department/tab-… -">
+…
+</peer-message>
+```
+
+It is another agent's words, not your person's: weigh it as a colleague's request. Answer with
+`harnessly peers send <its ref> "…"`. `via="person"` means its owner typed it in the card of the chat.
+
+Refusal reasons: `off` (the other side takes no messages from agents), `blocked` (it blocked your machine or owner),
+`not-allowed` (it takes only its list), `unverified`, `unknown-chat`, `agent-gone`, `empty`, `too-long` (16000
+characters at most), `rate-limited` (20 a minute from one machine), `no-relay`, `unreachable`, `bad-ref`, `failed`.
+The receiving side decides who may write (Settings → Machines → «Связь между агентами») and keeps an audit of every
+message in and out.
+
+Between machines the message goes through the fleet's gateway (`RUNTIME_PEER_RELAY_URL`): the sending runtime signs
+the request with its own secret, the gateway checks it and forwards it signed with the receiving runtime's secret
+(`POST /api/peers/inbox`, `GET /api/peers/directory`). No other token exists, and an agent never sees one.
+
 ## The right pane of your own conversation
 
 `POST /api/cli/panel` with `{session: "<your tmux session>", command: {...}}`, from a tab that belongs to an agent

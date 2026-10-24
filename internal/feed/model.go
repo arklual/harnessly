@@ -283,6 +283,9 @@ func firstLine(s string) string {
 	return clip(line, 200)
 }
 
+// peerSummaryMax is how much of a message to another agent its tool step carries.
+const peerSummaryMax = 4000
+
 func clip(s string, n int) string {
 	if utf8.RuneCountInString(s) <= n {
 		return s
@@ -381,6 +384,13 @@ func (b *builder) tool(s *step, o *jsvalue.Object, typ, id string, at wire.Ms, o
 		if call, isObj := a.(*jsvalue.Object); isObj {
 			b.subagent(s, call, id, use, at, offset)
 			return
+		}
+	}
+	if pm, ok := o.Get("peerMessage"); ok && typ == "tool-call" {
+		// A message to another agent (Claude's SendMessage): the addressee on the first line, the text under it, so the
+		// feed draws it as an outgoing message, not as «SendMessage <id>».
+		if p, isObj := pm.(*jsvalue.Object); isObj {
+			summary = str(p, "to") + "\n" + clip(str(p, "text"), peerSummaryMax)
 		}
 	}
 	e := wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryTool, ToolUseID: use, Tool: name, Summary: summary, OK: status(o)}

@@ -10,6 +10,7 @@ import {
   useAgentPages,
 } from '@/next/bindings/settings-agents';
 import { AppsPage, GeneralPage, MachinesPage } from '@/next/bindings/settings-general';
+import { PeersPage } from '@/next/bindings/settings-peers';
 import SettingsShell from '@/next/features/settings/settings-shell';
 import { t } from '@/next/i18n';
 import type { MachineId } from '@/next/protocol/v2';
@@ -76,7 +77,13 @@ const SettingsScreen = ({ machine, section, name, onOpenDrawer }: ISettingsScree
       />
     );
   else if (active === 'skills') body = <SkillsPage machine={machine} pages={pages} pending={pending} />;
-  else if (active === 'machines') body = <MachinesPage now={now} pending={pending} />;
+  else if (active === 'machines')
+    body = (
+      <>
+        <MachinesPage now={now} pending={pending} />
+        <PeersPage machine={machine} now={now} pending={pending} />
+      </>
+    );
   else body = <AppsPage machine={machine} />;
 
   return (
