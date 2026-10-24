@@ -438,6 +438,7 @@ const Composer = (props: IComposerProps) => {
               <RoundButton
                 icon="square"
                 iconSize="sm"
+                className={hasContent ? 'hx-composer__extra' : undefined}
                 variant="accent"
                 label={t('next.composer.stop')}
                 keys={['⌃', 'C']}

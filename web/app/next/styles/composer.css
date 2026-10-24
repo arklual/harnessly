@@ -723,6 +723,20 @@
   border-radius: 0;
 }
 
+/* On a phone the bar keeps «+», the model, the microphone and one main button: the context ring, «now» and the stop
+   next to a written message stay on the desktop; the limits come only when a window runs low. */
+@media (max-width: 600px) {
+  .hx-composer__bar .hx-ctx,
+  .hx-composer__bar .hx-composer__now,
+  .hx-composer__bar .hx-composer__extra,
+  .hx-composer__bar .hx-lim:not(:has([data-level='low'], [data-level='out'])) {
+    display: none;
+  }
+  .hx-composer__bar .hx-model {
+    flex: 0 1 auto;
+    min-width: 72px;
+  }
+}
 @media (pointer: coarse) {
   .hx-plus__item {
     min-height: 44px;
