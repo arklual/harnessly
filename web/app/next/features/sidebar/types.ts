@@ -5,6 +5,8 @@
 export const CHAT_STATUS = {
   none: 'none',
   thinking: 'thinking',
+  /** The prompt is free, but background agents still work: the chat is not done. */
+  background: 'background',
   question: 'question',
   perm: 'perm',
   plan: 'plan',

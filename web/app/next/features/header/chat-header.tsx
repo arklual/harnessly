@@ -2,6 +2,7 @@ import { useState, type KeyboardEvent } from 'react';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
 import usePendingList, { PENDING } from '@/next/ui/use-pending-list';
+import GoalDialog, { type IHeaderGoal } from '@/next/features/header/goal-dialog';
 import ChatMenu from '@/next/features/sidebar/chat-menu';
 import {
   MACHINE_HEALTH,
@@ -54,6 +55,8 @@ export interface IChatHeaderProps {
   /** The agent's terminal: shown while the chat's agent runs on a machine that serves it. */
   terminal: { open: boolean; onToggle: () => void } | null;
   background: IHeaderBackground | null;
+  /** The chat's /goal and how to set it; null for an agent that has no such command. */
+  goal?: IHeaderGoal | null;
   bell: { unread: boolean; open: boolean; onToggle: (anchor: HTMLElement) => void };
 }
 
@@ -73,10 +76,12 @@ const ChatHeader = ({
   pane,
   terminal,
   background,
+  goal = null,
   bell,
 }: IChatHeaderProps) => {
   const { pending, run } = usePendingList();
   const [rename, setRename] = useState<{ value: string; saving: boolean } | null>(null);
+  const [goalOpen, setGoalOpen] = useState(false);
   const busy = chat ? pending.get(chat.id) : undefined;
 
   const saveRename = () => {
@@ -186,6 +191,7 @@ const ChatHeader = ({
                 : undefined
             }
             onTerminal={actions.onTerminal ? () => actions.onTerminal?.(chat.id) : undefined}
+            onGoal={goal ? () => setGoalOpen(true) : undefined}
             trigger={
               <button
                 type="button"
@@ -296,6 +302,7 @@ const ChatHeader = ({
           {bell.unread && <span className="hx-header__dot" />}
         </button>
       </div>
+      {goal && <GoalDialog open={goalOpen} goal={goal} onClose={() => setGoalOpen(false)} />}
     </header>
   );
 };

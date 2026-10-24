@@ -339,20 +339,91 @@
   }
 }
 
-/* «Ждёт N фоновых агентов» under a finished answer: a line, not a button, until it is hovered. */
-.hx-wait {
+/* «Ждёт N фоновых агентов» under a finished answer: the tail of the live turn, faces of the agents and one line. */
+.hx-wait__faces {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding-left: 6px;
+}
+.hx-wait__face {
   position: relative;
-  display: block;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-left: -6px;
   padding: 0;
-  border: 0;
-  background: none;
+  border: 1px solid var(--hx-border-strong);
+  border-radius: 50%;
+  background: var(--hx-bg-window);
+  box-shadow: 0 0 0 2px var(--hx-bg-window);
+  color: var(--hx-fg-3);
   font: inherit;
-  text-align: left;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
+  transition:
+    transform 200ms var(--hx-ease-out),
+    border-color 200ms var(--hx-ease-out);
 }
-.hx-wait .hx-now__word {
-  transition: color 200ms var(--hx-ease-out);
+.hx-wait__face:hover {
+  z-index: 1;
+  transform: translateY(-2px);
+  border-color: var(--hx-accent);
 }
-.hx-wait:hover .hx-now__word {
+.hx-wait__face[data-more='true'] {
+  cursor: default;
+}
+.hx-wait__face[data-more='true']:hover {
+  transform: none;
+  border-color: var(--hx-border-strong);
+}
+.hx-wait__face .hx-agent {
+  width: 12px;
+  height: 12px;
+}
+.hx-wait__face:not([data-more])::after {
+  content: '';
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--hx-accent);
+  box-shadow: 0 0 0 2px var(--hx-bg-window);
+  animation: hx-wait-pulse 1.8s ease-in-out infinite;
+}
+.hx-wait__label {
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--hx-fg-3);
+  font: inherit;
+  font-size: var(--hx-text-sm);
+  line-height: 24px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 200ms var(--hx-ease-out),
+    background 200ms var(--hx-ease-out);
+}
+.hx-wait__label:hover {
+  background: var(--hx-bg-hover);
   color: var(--hx-fg-1);
+}
+@keyframes hx-wait-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-wait__face:not([data-more])::after {
+    animation: none;
+  }
 }

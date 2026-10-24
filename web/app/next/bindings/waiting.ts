@@ -1,12 +1,20 @@
-// How many background agents the finished answer waits for: the subagents still running while the chat has no live turn
-// of its own to show (the agent is done talking, or its turn is over and it only waits for them to report).
-import type { ConvId } from '@/next/protocol/v2';
+// The background agents the finished answer waits for: the subagents still running while the chat has no live turn of
+// its own to show (the agent is done talking, or its turn is over and it only waits for them to report). Only a task the
+// agent still lists as running counts: one with an end, or any other kind of background work, does not.
+import { useMemo } from 'react';
+import type { BackgroundTask, ConvId } from '@/next/protocol/v2';
 import { useBackground } from '@/next/stores/conversation';
 import { useConversation } from '@/next/stores/conversations';
 
-export const useWaitingAgents = (conv: ConvId): number => {
+export const useWaitingAgents = (conv: ConvId): readonly BackgroundTask[] => {
   const tasks = useBackground(conv);
   const state = useConversation(conv)?.state.k;
-  if (state !== 'working' && state !== 'ready' && state !== 'idle') return 0;
-  return tasks.filter((x) => x.kind === 'subagent' && x.status === 'running').length;
+  const answering = state === 'working' || state === 'ready' || state === 'idle';
+  return useMemo(
+    () =>
+      answering
+        ? tasks.filter((x) => x.kind === 'subagent' && x.status === 'running' && x.endedAt === null)
+        : [],
+    [answering, tasks],
+  );
 };

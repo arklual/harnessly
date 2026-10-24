@@ -29,6 +29,7 @@ import TurnView, { type ITurnHandlers } from '@/next/features/chat/turn';
 import type { FeedDensity, FeedItem, Ms, RefInfo, RefKind } from '@/next/features/chat/types';
 import ModelSwitchRow from '@/next/features/chat/model-switch';
 import UserMessage from '@/next/features/chat/user-message';
+import type { BackgroundTask } from '@/next/protocol/v2';
 import Icon from '@/next/ui/icon';
 import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
 import { Skeleton, useDelayed } from '@/next/ui/skeleton';
@@ -80,7 +81,7 @@ export interface IFeedProps extends THandlers {
   /** Since when the agent works, by its state; null when it does not. Shown at the bottom while no live turn is. */
   workingSince?: Ms | null;
   /** The agent is done talking and waits for this many background agents; a tap shows them. Shown in place of the timer. */
-  waiting?: { count: number; onOpen: () => void } | null;
+  waiting?: { agents: readonly BackgroundTask[]; onOpen: () => void } | null;
   refs?: Readonly<Record<string, RefInfo>>;
   /** A model's id as people say it, for the lines of changed models. */
   modelLabel?: (id: string) => string;
@@ -461,7 +462,7 @@ const Feed = (props: IFeedProps) => {
                 {win.bottom > 0 && <Spacer px={win.bottom} />}
                 {!items.some((x) => x.kind === 'turn' && x.turn.status === 'live') && waiting && (
                   <div className="hx-msg" data-kind="turn">
-                    <WaitingLine count={waiting.count} onOpen={waiting.onOpen} />
+                    <WaitingLine agents={waiting.agents} onOpen={waiting.onOpen} />
                   </div>
                 )}
                 {!items.some((x) => x.kind === 'turn' && x.turn.status === 'live') &&

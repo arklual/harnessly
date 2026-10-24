@@ -18,6 +18,7 @@ import ChatRow, {
 import { DAY_GROUP, sectionsOf, type TDayGroup } from '@/next/features/sidebar/group';
 import MachineCard from '@/next/features/sidebar/machine-card';
 import useRailTip, { isRail } from '@/next/features/sidebar/use-rail-tip';
+import useRowCard from '@/next/features/sidebar/row-card';
 import {
   SIDEBAR_VIEW,
   type IChatActions,
@@ -244,6 +245,7 @@ const Sidebar = ({
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   const [pickedMachine, setPickedMachine] = useState<string | null>(null);
   const railTip = useRailTip();
+  const rowCard = useRowCard();
   const loading = chats === null && loadError === null;
   const showSkeleton = useDelayedFlag(loading);
 
@@ -346,7 +348,9 @@ const Sidebar = ({
       aria-label={t('next.sidebar.label')}
       ref={ref}
       {...railTip.handlers}
+      {...rowCard.handlers}
     >
+      {rowCard.card}
       <div className="hx-brand hx-enter" data-enter="up" data-eb="160">
         <span className="hx-brand__mark">
           <Logo className="hx-orb" />

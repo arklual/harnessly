@@ -212,7 +212,7 @@ const ChatDock = ({ conv }: IChatDockProps) => {
         onSubmit={onSubmit}
         mode={mode}
         onStop={() => settled(interrupt(machine, conv))}
-        waiting={waitingAgents > 0}
+        waiting={waitingAgents.length > 0}
         picker={
           agent && {
             value: {

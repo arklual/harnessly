@@ -20,9 +20,11 @@ import ChatView from '@/next/bindings/chat-view';
 import HomeComposer from '@/next/bindings/home-composer';
 import { useShellModel } from '@/next/bindings/shell-model';
 import { bootNext, shutdownNext, useBoot } from '@/next/boot';
-import { markSeen } from '@/next/commands';
+import { markSeen, setGoal } from '@/next/commands';
 import { hub } from '@/next/core/realtime/hub';
 import ChatHeader from '@/next/features/header/chat-header';
+import type { IHeaderGoal } from '@/next/features/header/goal-dialog';
+import { settled } from '@/next/bindings/outcome';
 import { notificationsFromChats } from '@/next/features/notifications/from-chats';
 import NotificationCenter from '@/next/features/notifications/notification-center';
 import { CHAT_SCOPES, recentChats, searchChats } from '@/next/features/search/search-chats';
@@ -459,6 +461,15 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
     </>
   );
 
+  // The /goal is a Claude command: the item is in the menu of a Claude chat only.
+  const headerGoal: IHeaderGoal | null =
+    record && record.provider === 'claude'
+      ? {
+          current: record.goal ?? null,
+          onSave: (text) => settled(setGoal(record.machineId, record.id, text)),
+        }
+      : null;
+
   const headerMachine = model.machine && {
     name: model.machine.name,
     health: model.machine.health,
@@ -486,6 +497,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
           pane={pane.header}
           terminal={term.header}
           background={bg.header}
+          goal={headerGoal}
           bell={{
             unread,
             open: notifications !== null,

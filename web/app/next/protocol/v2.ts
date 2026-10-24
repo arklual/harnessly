@@ -213,6 +213,7 @@ export const OPS = [
   'model',
   'bg.stop',
   'project.create',
+  'goal',
 ] as const;
 export type Op = (typeof OPS)[number];
 export const PROMOTE_TOS = ['now', 'steer'] as const;
@@ -747,6 +748,7 @@ export interface Conversation {
   gate: { kind: GateKind; id: string } | null; // the open gate; its details are in the conv channel
   goal?: Goal; // the agent's /goal; absent when it has none
   recap?: Recap; // Claude's latest recap; absent when it has none
+  bgAgents?: number; // background subagents running now; absent when none — the chat waits for them, it is not done
   pendingModel?: PendingModel; // a model change that waits for the agent; absent when none does
   modelLog?: ModelSwitch[]; // the changes applied, oldest first (the last 20); absent when there were none
   rev: number;
@@ -1104,6 +1106,8 @@ export interface CommandBodies {
   model: OpBody & { id: ConvId; model: string; effort: Effort | null };
   'bg.stop': OpBody & { conversationId: ConvId; taskId: string };
   'project.create': OpBody & { path?: string; name?: string };
+  // The /goal of a Claude session: typed into the agent as a queued command; empty text clears it. One line.
+  goal: OpBody & { id: ConvId; text: string };
 }
 export interface FirstMessage {
   clientId: ClientId;
@@ -1589,7 +1593,7 @@ const conversation: Decoder<Conversation> = object(
     gate: nullable(object({ kind: oneOf(GATE_KINDS), id: gateId })),
     rev: seq,
   },
-  { goal, recap, pendingModel, modelLog: array(modelSwitch) },
+  { goal, recap, pendingModel, modelLog: array(modelSwitch), bgAgents: int },
 );
 
 const attachmentRef: Decoder<AttachmentRef> = object({
@@ -1915,6 +1919,7 @@ const commandBodies: { [K in Op]: Decoder<CommandBodies[K]> } = {
   model: object({ opId: id, id: convId, model: id, effort: nullable(effort) }),
   'bg.stop': object({ ...scoped, taskId: id }),
   'project.create': object({ opId: id }, { path: id, name: id }),
+  goal: object({ opId: id, id: convId, text: str }),
 };
 
 const effectShape = { ch: channel, seq };

@@ -195,7 +195,7 @@ const ChatView = ({
         enterAfter={feed?.subscribedAt ?? openedAt}
         machineName={machineView?.machine.name ?? machine}
         workingSince={workingSince}
-        waiting={waitingAgents > 0 ? { count: waitingAgents, onOpen: onShowBackground } : null}
+        waiting={waitingAgents.length > 0 ? { agents: waitingAgents, onOpen: onShowBackground } : null}
         modelLabel={modelLabel}
         onOpenFile={onOpenFile}
         onOpenRef={(kind, label, href) => {

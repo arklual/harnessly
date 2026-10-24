@@ -25,6 +25,8 @@ export interface IChatMenuProps {
   onDelete: () => void;
   onCopyLink?: () => void;
   onTerminal?: () => void;
+  /** «Цель…»: the header's menu of a Claude chat opens the goal's dialog. */
+  onGoal?: () => void;
   onOpenChange?: (open: boolean) => void;
   /** Mounted already open: a row mounts its menu on the first press of «…». */
   defaultOpen?: boolean;
@@ -49,6 +51,7 @@ const ChatMenu = ({
   onDelete,
   onCopyLink,
   onTerminal,
+  onGoal,
   onOpenChange,
   defaultOpen = false,
   side = 'bottom',
@@ -90,6 +93,12 @@ const ChatMenu = ({
                   <Menu.Item className="hx-cmenu__item" onClick={onStartRename}>
                     <Icon name="pencil" size="sm" />
                     <span className="hx-cmenu__txt">{t('next.rowMenu.rename')}</span>
+                  </Menu.Item>
+                )}
+                {onGoal && (
+                  <Menu.Item className="hx-cmenu__item" onClick={onGoal}>
+                    <Icon name="locate" size="sm" />
+                    <span className="hx-cmenu__txt">{t('next.rowMenu.goal')}</span>
                   </Menu.Item>
                 )}
                 {actions.onPin && (
