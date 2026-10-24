@@ -1,6 +1,6 @@
 /* The chat's right column (.hx-side): Claude's recap of the session, its subagents and the commands left in the background.
-   It stands at the top right of the stage; whether it is on screen is the page's count of room (rail-room.ts), and it
-   comes and goes with a slide and a fade. */
+   It stands at the top right of the stage; whether it is on screen is the page's count of room (rail-room.ts) and the
+   right pane being shut, and it comes and goes with a slide and a fade (a short fade only, with reduced motion). */
 .hx-side {
   position: absolute;
   top: 16px;
@@ -207,6 +207,61 @@
   transform: translateY(-4px);
 }
 
+/* The subagents past the fifth: a grid row between 0fr and 1fr opens them by height, the rows fade with it; «Ещё N» under. */
+.hx-side__rest {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 340ms var(--hx-ease-out);
+}
+.hx-side__rest[data-open='true'] {
+  grid-template-rows: 1fr;
+}
+.hx-side__rest-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+.hx-side__rest-clip > .hx-bg__row {
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    opacity 200ms var(--hx-ease-out),
+    transform 280ms var(--hx-ease-out),
+    background 220ms var(--hx-ease-out);
+}
+.hx-side__rest[data-open='true'] .hx-side__rest-clip > .hx-bg__row {
+  opacity: 1;
+  transform: none;
+}
+.hx-side__more {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 10px 4px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  color: var(--hx-fg-3);
+  cursor: pointer;
+  transition:
+    background 200ms var(--hx-ease-out),
+    color 200ms var(--hx-ease-out);
+}
+.hx-side__more:hover {
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-2);
+}
+.hx-side__more-chev {
+  transition: transform 300ms var(--hx-ease-out);
+}
+.hx-side__more[aria-expanded='true'] .hx-side__more-chev {
+  transform: rotate(180deg);
+}
+
 /* A row: the name and the time on one line, under them the model and depth and the last step. */
 .hx-bg__row {
   display: flex;
@@ -335,7 +390,25 @@
 @media (prefers-reduced-motion: reduce) {
   .hx-side,
   .hx-side[data-shown='true'] {
-    transition: opacity 120ms linear;
+    transform: none;
+    transition:
+      opacity 120ms linear,
+      visibility 0s linear 120ms;
+  }
+  .hx-side[data-shown='true'] {
+    transition:
+      opacity 120ms linear,
+      visibility 0s linear 0s;
+  }
+  .hx-side__body,
+  .hx-side__rest,
+  .hx-recap,
+  .hx-side__chev,
+  .hx-side__more-chev,
+  .hx-side__clip > .hx-bg__row,
+  .hx-side__rest-clip > .hx-bg__row {
+    animation: none;
+    transition-duration: 0.01ms;
   }
 }
 
