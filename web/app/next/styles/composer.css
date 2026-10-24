@@ -280,20 +280,6 @@
   }
 }
 
-/* «Now» next to the queue arrow while the agent works: a pill with its word; in a narrow bar only its arrow stays. */
-.hx-composer__now {
-  flex: none;
-  color: var(--hx-fg-1);
-}
-@container (max-width: 440px) {
-  .hx-composer__now {
-    padding: 0 var(--hx-space-2);
-  }
-  .hx-composer__now .hx-btn__text {
-    display: none;
-  }
-}
-
 /* Attachments in the field: a bar runs while one uploads, a failed one says why. */
 .hx-composer__row .hx-attach {
   position: relative;
@@ -723,12 +709,10 @@
   border-radius: 0;
 }
 
-/* On a phone the bar keeps «+», the model, the microphone and one main button: the context ring, «now» and the stop
-   next to a written message stay on the desktop; the limits come only when a window runs low. */
+/* On a phone the bar keeps «+», the model, the microphone and one main button: the context ring stays on the desktop;
+   the limits come only when a window runs low. */
 @media (max-width: 600px) {
   .hx-composer__bar .hx-ctx,
-  .hx-composer__bar .hx-composer__now,
-  .hx-composer__bar .hx-composer__extra,
   .hx-composer__bar .hx-lim:not(:has([data-level='low'], [data-level='out'])) {
     display: none;
   }

@@ -33,20 +33,20 @@ const props = (over: Partial<IComposerProps> = {}): IComposerProps => ({
 });
 
 describe('Composer while the agent works', () => {
-  it('has an explicit «Now» button beside the queue one, and each sends its own way', () => {
+  it('shows one button: the arrow queues a written message, no stop or «Now» beside it', () => {
     const onSubmit = vi.fn();
     render(<Composer {...props({ onSubmit })} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Now' }));
-    expect(onSubmit).toHaveBeenLastCalledWith('now');
-    fireEvent.click(screen.getByRole('button', { name: 'Into the queue' }));
+    expect(screen.queryByRole('button', { name: 'Now' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Stop the agent' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Queue it · ⌃↵ straight into the turn' }));
     expect(onSubmit).toHaveBeenLastCalledWith('queue');
   });
 
-  it('offers «Now» only with something to send, and only while the agent works', () => {
+  it('shows the stop instead of the arrow while the field is empty', () => {
     const { rerender } = render(<Composer {...props({ value: '' })} />);
-    expect(screen.queryByRole('button', { name: 'Now' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Stop the agent' })).toBeTruthy();
     rerender(<Composer {...props({ mode: 'idle' })} />);
-    expect(screen.queryByRole('button', { name: 'Now' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Stop the agent' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Send' })).toBeTruthy();
   });
 
