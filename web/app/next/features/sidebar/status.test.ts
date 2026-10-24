@@ -31,4 +31,22 @@ describe('chatStatusOf', () => {
       CHAT_STATUS.stopped,
     );
   });
+
+  it('a chat that waits for its background agents is at work, not finished or read', () => {
+    const waiting = {
+      ...base,
+      bgAgents: 2,
+      lastTurn: { status: 'done' as const, endedAt: 200 },
+    };
+    expect(chatStatusOf(waiting, true)).toBe(CHAT_STATUS.background);
+    expect(chatStatusOf({ ...waiting, state: { k: 'idle' } }, true)).toBe(CHAT_STATUS.background);
+    // Even read: it does not turn into «quiet» while the agents work.
+    expect(chatStatusOf({ ...waiting, seenAt: 300 }, true)).toBe(CHAT_STATUS.background);
+    // What the person must answer comes first; a working agent is plainly working.
+    expect(chatStatusOf({ ...waiting, state: { k: 'waiting-question' } }, true)).toBe(CHAT_STATUS.question);
+    expect(chatStatusOf({ ...waiting, state: { k: 'working' } }, true)).toBe(CHAT_STATUS.thinking);
+    // Once the agents have reported, the finished answer shows as unread again.
+    expect(chatStatusOf({ ...waiting, bgAgents: 0 }, true)).toBe(CHAT_STATUS.done);
+    expect(chatStatusOf({ ...waiting, bgAgents: undefined, seenAt: 300 }, true)).toBe(CHAT_STATUS.none);
+  });
 });

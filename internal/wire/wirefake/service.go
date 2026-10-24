@@ -938,6 +938,20 @@ func (s *Service) Do(ctx context.Context, device string, cmd wire.Command) wire.
 			s.edit(c.ID, func(cv *conv) { cv.rec.Pinned = true })
 		}
 		return s.favEdit(c.ID, func(f wire.Favorites) (wire.Favorites, bool) { return f.Placed(c.ID, c.GroupID, c.BeforeID) })
+	case wire.GoalCmd:
+		cv, err := s.get(c.ID)
+		if err != nil {
+			return wire.Refused(wire.RefuseNotFound)
+		}
+		if cv.rec.Provider != wire.ProviderClaude {
+			return wire.Refused(wire.RefuseUnsupported)
+		}
+		if text := strings.TrimSpace(c.Text); text == "" {
+			cv.rec.Goal = nil
+		} else {
+			cv.rec.Goal = &wire.Goal{Text: text, Status: wire.GoalActive, Since: s.now()}
+		}
+		return wire.Accepted(wire.ChannelConvs, s.upsert(cv))
 	case wire.ProjectCreateCmd:
 		if c.Path == "" && s.defaultCwd != "" {
 			p := wire.Project{ID: projectID(s.opt.Machine, "name:"+strings.TrimSpace(c.Name)), MachineID: s.opt.Machine,

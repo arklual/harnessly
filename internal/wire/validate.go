@@ -778,6 +778,14 @@ func (c BgStopCmd) Validate() error {
 	return errors.Join(scoped(c.OpID, c.ConversationID), need("taskId", c.TaskID))
 }
 
+func (c GoalCmd) Validate() error {
+	errs := []error{byID(c.OpID, c.ID)}
+	if utf8.RuneCountInString(c.Text) > GoalTextMax || strings.ContainsAny(c.Text, "\r\n") {
+		errs = append(errs, errors.New("text: one line of at most 2000 characters"))
+	}
+	return errors.Join(errs...)
+}
+
 func (c ProjectCreateCmd) Validate() error {
 	errs := []error{need("opId", c.OpID)}
 	if c.Path == "" && strings.TrimSpace(c.Name) == "" {

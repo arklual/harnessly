@@ -194,3 +194,44 @@ func TestTheTasksOfAnAgentThatLeftLeaveWithIt(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+func TestTheRecordCountsTheSubagentsStillRunning(t *testing.T) {
+	r := newRig(t)
+	f := &fakeBackground{}
+	r.withBackground(f)
+	r.open()
+	r.settle(wire.StateReady)
+	agents := func() int {
+		cs, err := r.rt.Conversations(t.Context())
+		if err != nil || len(cs.Conversations) != 1 {
+			t.Fatalf("%v %+v", err, cs.Conversations)
+		}
+		return cs.Conversations[0].BgAgents
+	}
+	sub := func(id string) wire.BackgroundTask {
+		task := shell(id, "Explore", 1_800_000_000_500)
+		task.Kind = wire.BgSubagent
+		return task
+	}
+	// A shell is not an agent the chat waits for.
+	f.set(shell("b1", "npm run dev", 1_800_000_000_400))
+	r.tick(bgEvery)
+	if n := agents(); n != 0 {
+		t.Fatalf("a shell counted: %d", n)
+	}
+	f.set(shell("b1", "npm run dev", 1_800_000_000_400), sub("a1"), sub("a2"))
+	r.tick(bgEvery)
+	if n := agents(); n != 2 {
+		t.Fatalf("two subagents run: %d", n)
+	}
+	f.set(shell("b1", "npm run dev", 1_800_000_000_400), sub("a2"))
+	r.tick(bgEvery)
+	if n := agents(); n != 1 {
+		t.Fatalf("one is left: %d", n)
+	}
+	f.set()
+	r.tick(bgEvery)
+	if n := agents(); n != 0 {
+		t.Fatalf("none is left: %d", n)
+	}
+}

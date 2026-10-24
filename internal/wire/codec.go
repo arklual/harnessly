@@ -605,6 +605,7 @@ var commands = map[Op]func([]byte) (Command, error){
 	OpFavGroupDelete:      as[FavGroupDeleteCmd, Command],
 	OpFavGroupMove:        as[FavGroupMoveCmd, Command],
 	OpFavPlace:            as[FavPlaceCmd, Command],
+	OpGoal:                as[GoalCmd, Command],
 }
 
 // DecodeCommand reads and checks the body of POST /api/v2/cmd/<op>; an unknown op or field is an error.

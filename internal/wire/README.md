@@ -449,3 +449,11 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
     where it would answer 404 (so nothing is an error here but the conversation not being here, 404, and a missing or
     oversized query, 400). The page asks it for the references of the messages on screen and draws as something to click
     only the ones that open.
+51. **The session's goal.** `goal {opId, id, text}` sets the `/goal` of a Claude conversation: the runtime queues the
+    command message `/goal <text>` (an empty `text` queues `/goal clear`), so it goes into the agent's box at the
+    first moment the agent can take it, like any queued command. The answer is `queued` on `conv:<id>`; the new goal
+    shows on the record (`goal`) when the transcript says it. `text` is one line of at most 2000 characters (else
+    `refused{bad-request}`); a Codex conversation is `refused{unsupported}`.
+52. **Subagents at work.** A conversation record carries `bgAgents` (absent when 0): how many background subagents the
+    agent has running. A chat whose prompt is free but waits for them is still at work; the sidebar draws it so, and
+    it becomes finished (and unread) only when they have reported and the turn is over.

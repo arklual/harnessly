@@ -41,6 +41,7 @@ import { DAY_GROUP, sectionsOf, type TDayGroup } from '@/next/features/sidebar/g
 import useDrag, { type IGhost } from '@/next/features/sidebar/use-drag';
 import MachineCard from '@/next/features/sidebar/machine-card';
 import useRailTip, { isRail } from '@/next/features/sidebar/use-rail-tip';
+import useRowCard from '@/next/features/sidebar/row-card';
 import {
   NO_FAVORITES,
   SIDEBAR_VIEW,
@@ -301,6 +302,7 @@ const Sidebar = ({
   const railTip = useRailTip();
   const listRef = useRef<HTMLDivElement>(null);
   const portal = usePortalContainer();
+  const rowCard = useRowCard();
   const loading = chats === null && loadError === null;
   const showSkeleton = useDelayedFlag(loading);
 
@@ -522,7 +524,9 @@ const Sidebar = ({
       aria-label={t('next.sidebar.label')}
       ref={ref}
       {...railTip.handlers}
+      {...rowCard.handlers}
     >
+      {rowCard.card}
       <div className="hx-brand hx-enter" data-enter="up" data-eb="160">
         <span className="hx-brand__mark">
           <Logo className="hx-orb" />

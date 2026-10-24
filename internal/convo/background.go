@@ -78,6 +78,7 @@ func (c *conv) bgApply(list []wire.BackgroundTask, now time.Time) {
 		c.dirty = true
 		c.emit(wire.BackgroundRemovedEv{ID: t.ID})
 	}
+	c.bgAgents(now)
 	slices.SortStableFunc(c.bg, func(a, b wire.BackgroundTask) int {
 		switch {
 		case a.StartedAt != b.StartedAt:
@@ -89,6 +90,22 @@ func (c *conv) bgApply(list []wire.BackgroundTask, now time.Time) {
 		}
 		return 0
 	})
+}
+
+// bgAgents keeps the record's count of subagents still running: the sidebar draws a chat that waits for them as at work.
+func (c *conv) bgAgents(now time.Time) {
+	n := 0
+	for _, t := range c.bg {
+		if t.Kind == wire.BgSubagent && t.Status == wire.BgStatusRunning {
+			n++
+		}
+	}
+	if n == c.rec.BgAgents {
+		return
+	}
+	c.rec.BgAgents = n
+	c.touch()
+	c.flush(now, false)
 }
 
 func (c *conv) background() []wire.BackgroundTask {

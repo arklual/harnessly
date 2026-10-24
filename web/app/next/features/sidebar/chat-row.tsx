@@ -155,6 +155,7 @@ const ChatRow = ({
       data-eb={enter && !fresh ? enter.base : undefined}
       data-i={enter && !fresh ? Math.min(enter.index, 24) : undefined}
       data-status={chat.status}
+      data-chat={chat.id}
       data-busy={busy || undefined}
       data-slow={pending === PENDING.slow || undefined}
       data-menu={menuOpen || undefined}
@@ -175,12 +176,7 @@ const ChatRow = ({
         </span>
       )}
       {rename === RENAME.off ? (
-        <button
-          type="button"
-          className="hx-item__open"
-          title={chat.title}
-          onClick={() => handlers.open(chat.id)}
-        >
+        <button type="button" className="hx-item__open" onClick={() => handlers.open(chat.id)}>
           <span className="hx-item__title">{chat.title}</span>
         </button>
       ) : (

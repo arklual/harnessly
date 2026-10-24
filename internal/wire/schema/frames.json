@@ -98,7 +98,7 @@
         "conversation.create", "conversation.rename", "conversation.pin", "conversation.move",
         "conversation.delete", "conversation.restore", "conversation.resume", "model", "bg.stop",
         "project.create", "favorites.group.create", "favorites.group.rename", "favorites.group.delete",
-        "favorites.group.move", "favorites.place"
+        "favorites.group.move", "favorites.place", "goal"
       ]
     },
     "PromoteTo": {"enum": ["now", "steer"]},
@@ -938,6 +938,7 @@
         "recap": {"$ref": "#/$defs/Recap"},
         "pendingModel": {"$ref": "#/$defs/PendingModel"},
         "modelLog": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/ModelSwitch"}},
+        "bgAgents": {"type": "integer", "minimum": 1},
         "rev": {"type": "integer", "minimum": 1}
       }
     },
@@ -2052,6 +2053,16 @@
         "taskId": {"type": "string", "minLength": 1}
       }
     },
+    "Cmd_goal": {
+      "type": "object",
+      "required": ["opId", "id", "text"],
+      "additionalProperties": false,
+      "properties": {
+        "opId": {"type": "string", "minLength": 1},
+        "id": {"$ref": "#/$defs/ConvId"},
+        "text": {"type": "string", "maxLength": 2000, "pattern": "^[^\\r\\n]*$"}
+      }
+    },
     "Cmd_project_create": {
       "type": "object",
       "required": ["opId"],
@@ -2257,6 +2268,12 @@
           "required": ["op", "body"],
           "additionalProperties": false,
           "properties": {"op": {"const": "favorites.place"}, "body": {"$ref": "#/$defs/Cmd_favorites_place"}}
+        },
+        {
+          "type": "object",
+          "required": ["op", "body"],
+          "additionalProperties": false,
+          "properties": {"op": {"const": "goal"}, "body": {"$ref": "#/$defs/Cmd_goal"}}
         }
       ]
     },
@@ -2521,6 +2538,16 @@
           "properties": {
             "op": {"const": "favorites.place"},
             "body": {"$ref": "#/$defs/Cmd_favorites_place"},
+            "result": {"$ref": "#/$defs/CmdResult"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "body", "result"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"const": "goal"},
+            "body": {"$ref": "#/$defs/Cmd_goal"},
             "result": {"$ref": "#/$defs/CmdResult"}
           }
         }
