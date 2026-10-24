@@ -29,6 +29,7 @@ import TurnView, { type ITurnHandlers } from '@/next/features/chat/turn';
 import type { FeedDensity, FeedItem, Ms, RefInfo, RefKind } from '@/next/features/chat/types';
 import ModelSwitchRow from '@/next/features/chat/model-switch';
 import UserMessage from '@/next/features/chat/user-message';
+import { boxOf, claimOrigin, flyCopy, hasOrigin, slideFrom } from '@/next/ui/flight';
 import Icon from '@/next/ui/icon';
 import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
 import { Skeleton, useDelayed } from '@/next/ui/skeleton';
@@ -40,6 +41,10 @@ import '@/next/styles/chat.css';
 const BOTTOM_SLACK_PX = 32;
 /** Older turns start loading this far from the top, so they are there before the person reaches it. */
 const OLDER_AHEAD_PX = 800;
+/** A turn that grows at the bottom by less than this just follows; by more, the feed slides to its new place. */
+const SLIDE_MIN_PX = 6;
+/** How many of the last items may be new at once (a message, its turn, the live line). */
+const NEW_TAIL = 4;
 
 /** Measured heights of drawn turns, by key: what the spacers of a windowed feed are made of. */
 class HeightCache {
@@ -115,6 +120,13 @@ const FeedSkeleton = () =>
 const rowKey = (item: FeedItem): string =>
   item.kind === 'turn' && item.prompt?.clientId ? item.prompt.clientId : item.key;
 
+/** The client id of the message a row shows: the bubble that went out is the turn's prompt later. */
+const clientOf = (item: FeedItem): string | null => {
+  if (item.kind === 'outgoing') return item.message.clientId;
+  if (item.kind === 'turn') return item.prompt?.clientId ?? null;
+  return null;
+};
+
 interface IRowProps {
   item: FeedItem;
   open: boolean;
@@ -126,39 +138,52 @@ interface IRowProps {
   measure: (element: HTMLDivElement | null) => void;
 }
 
-const Row = memo(({ item, open, enter, offline, machineName, handlers, modelLabel, measure }: IRowProps) => (
-  <div ref={measure} className="hx-turnwrap" data-key={item.key} data-enter={enter || undefined}>
-    {item.kind === 'switch' && <ModelSwitchRow item={item} label={modelLabel} />}
-    {/* The bubble is the same element going out and as the turn's prompt: it settles in place. */}
-    {item.kind === 'outgoing' ? (
-      <UserMessage
-        text={item.message.text}
-        attachments={item.message.attachments}
-        outgoing={item.message}
-        offline={offline}
-        onRetry={handlers.onRetryMessage}
-        onResend={handlers.onResendMessage}
-        onDelete={handlers.onDeleteMessage}
-      />
-    ) : (
-      item.kind === 'turn' &&
-      item.prompt && (
+const Row = memo(({ item, open, enter, offline, machineName, handlers, modelLabel, measure }: IRowProps) => {
+  const client = clientOf(item);
+  // A bubble that flies in from the field or the queue brings itself; the row's own entrance would play over it. Fixed
+  // when the row is made: the row does not play again when the message is confirmed.
+  const [flies] = useState(() => enter && client !== null && hasOrigin(client));
+  return (
+    <div
+      ref={measure}
+      className="hx-turnwrap"
+      data-key={item.key}
+      data-client={client ?? undefined}
+      data-enter={(enter && !flies) || undefined}
+      data-flight={flies || undefined}
+    >
+      {item.kind === 'switch' && <ModelSwitchRow item={item} label={modelLabel} />}
+      {/* The bubble is the same element going out and as the turn's prompt: it settles in place. */}
+      {item.kind === 'outgoing' ? (
         <UserMessage
-          text={item.prompt.text}
-          attachments={item.prompt.attachments}
-          outgoing={null}
+          text={item.message.text}
+          attachments={item.message.attachments}
+          outgoing={item.message}
           offline={offline}
           onRetry={handlers.onRetryMessage}
           onResend={handlers.onResendMessage}
           onDelete={handlers.onDeleteMessage}
         />
-      )
-    )}
-    {item.kind === 'turn' && (
-      <TurnView item={item} open={open} machineName={machineName} handlers={handlers} />
-    )}
-  </div>
-));
+      ) : (
+        item.kind === 'turn' &&
+        item.prompt && (
+          <UserMessage
+            text={item.prompt.text}
+            attachments={item.prompt.attachments}
+            outgoing={null}
+            offline={offline}
+            onRetry={handlers.onRetryMessage}
+            onResend={handlers.onResendMessage}
+            onDelete={handlers.onDeleteMessage}
+          />
+        )
+      )}
+      {item.kind === 'turn' && (
+        <TurnView item={item} open={open} machineName={machineName} handlers={handlers} />
+      )}
+    </div>
+  );
+});
 
 /** Room for the turns a long feed does not draw; its height is geometry, set on the element like a gesture's. */
 const Spacer = ({ px }: { px: number }) => (
@@ -184,6 +209,22 @@ interface IKeyWindow {
   endKey: string | null;
 }
 
+/**
+ * The client ids of the last items that the feed has not seen before; it remembers them. The first call only learns:
+ * what the feed opens with is not new.
+ */
+const freshClients = (items: FeedItem[] | null, seen: { current: Set<string> | null }): string[] => {
+  const tail = (items ?? []).slice(-NEW_TAIL).flatMap((item) => clientOf(item) ?? []);
+  if (seen.current === null) {
+    seen.current = new Set(tail);
+    return [];
+  }
+  const known = seen.current;
+  const fresh = tail.filter((client) => !known.has(client));
+  tail.forEach((client) => known.add(client));
+  return fresh;
+};
+
 const Feed = (props: IFeedProps) => {
   const {
     items,
@@ -201,6 +242,7 @@ const Feed = (props: IFeedProps) => {
     modelLabel = shortModelName,
   } = props;
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const innerRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
   const [heights] = useState(() => new HeightCache());
   const [toggled, setToggled] = useState<ReadonlySet<string>>(() => new Set());
@@ -208,6 +250,8 @@ const Feed = (props: IFeedProps) => {
   const [away, setAway] = useState(false);
   const atBottom = useRef(true);
   const lastScrollHeight = useRef(0);
+  /** The messages whose rows the feed has seen: one that is not here yet is new, and may fly in. */
+  const seenClients = useRef<Set<string> | null>(null);
   const firstKey = useRef<string | null>(null);
   const latest = useRef(props);
   const frame = useRef(0);
@@ -300,6 +344,9 @@ const Feed = (props: IFeedProps) => {
       if (typeof ResizeObserver === 'undefined') return () => {};
       observerRef.current ??= new ResizeObserver((entries) => {
         const scroller = scrollerRef.current;
+        // A turn that was drawn and grew (the live line came, a step was added) moves what is under it at once; the
+        // dock's own growth follows frame by frame and needs no help.
+        let grew = false;
         for (const entry of entries) {
           const target = entry.target as HTMLElement;
           const height = entry.borderBoxSize?.[0]?.blockSize ?? target.offsetHeight;
@@ -308,10 +355,21 @@ const Feed = (props: IFeedProps) => {
             continue;
           }
           const key = target.dataset.key;
-          if (key) heights.set(key, height);
+          if (!key) continue;
+          const before = heights.get(key);
+          if (before !== undefined && height > before) grew = true;
+          heights.set(key, height);
         }
+        const wasBottom = atBottom.current;
+        const from = lastScrollHeight.current;
         stick();
-        if (scroller) lastScrollHeight.current = scroller.scrollHeight;
+        if (scroller) {
+          const moved = scroller.scrollHeight - from;
+          const inner = innerRef.current;
+          if (inner && grew && wasBottom && moved >= SLIDE_MIN_PX && moved <= scroller.clientHeight)
+            slideFrom(inner, moved);
+          lastScrollHeight.current = scroller.scrollHeight;
+        }
       });
       const observer = observerRef.current;
       observer.observe(element);
@@ -341,15 +399,42 @@ const Feed = (props: IFeedProps) => {
     const scroller = scrollerRef.current;
     if (!scroller || items === null) return;
     const head = keys[0] ?? null;
-    if (firstKey.current === null) {
+    const opened = firstKey.current === null;
+    const wasBottom = atBottom.current;
+    const from = lastScrollHeight.current;
+    if (opened) {
       scroller.scrollTop = scroller.scrollHeight;
       rewindow();
-    } else if (head !== firstKey.current && !atBottom.current) {
+    } else if (head !== firstKey.current && !wasBottom) {
       scroller.scrollTop += scroller.scrollHeight - lastScrollHeight.current;
     } else {
       stick();
     }
     firstKey.current = head;
+    // The messages that came in just now: a bubble the person sent flies from the field (or from the queue's row it
+    // left) to its place, and the feed slides up to it instead of jumping. History that loads does neither.
+    const learning = seenClients.current === null;
+    const fresh = freshClients(items, seenClients);
+    const flying = learning ? [] : fresh.filter(hasOrigin);
+    const inner = innerRef.current;
+    if (flying.length > 0 && !wasBottom) {
+      // The person sent from up in the history: the feed goes down to the bubble, smoothly.
+      atBottom.current = true;
+      scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' });
+    } else if (!learning && wasBottom) {
+      const moved = scroller.scrollHeight - from;
+      const rows = [...scroller.querySelectorAll<HTMLElement>('[data-client]')];
+      // Measured before the feed slides: this is where the bubble lands.
+      const lands = flying.flatMap((client) => {
+        const bubble = rows
+          .find((row) => row.dataset.client === client)
+          ?.querySelector<HTMLElement>('.hx-msg-user');
+        const origin = claimOrigin(client);
+        return bubble && origin ? [{ bubble, origin, to: boxOf(bubble) }] : [];
+      });
+      if (inner && moved >= SLIDE_MIN_PX && moved <= scroller.clientHeight) slideFrom(inner, moved);
+      for (const { bubble, origin, to } of lands) flyCopy(bubble, origin, to);
+    }
     lastScrollHeight.current = scroller.scrollHeight;
   }, [items, keys, stick, rewindow]);
 
@@ -421,7 +506,7 @@ const Feed = (props: IFeedProps) => {
   return (
     <div className="hx-chat">
       <div ref={scrollerRef} className="hx-feed" onScroll={onScroll} data-virtual={virtual || undefined}>
-        <div className="hx-feed__inner">
+        <div ref={innerRef} className="hx-feed__inner">
           {items === null && !failed && <FeedSkeleton />}
           {items === null && failed && onRetryLoad && (
             <LoadFailed

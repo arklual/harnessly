@@ -45,6 +45,7 @@ import { useVoice } from '@/next/bindings/use-voice';
 import { usePendingMessages, waitsInQueue, type MessageView } from '@/next/stores/messages';
 import { useWaitingAgents } from '@/next/bindings/waiting';
 import { t } from '@/next/i18n';
+import { bindLaunch } from '@/next/ui/flight';
 import { toast } from '@/next/ui/toast';
 import { useEnterSends } from '@/next/stores/me';
 
@@ -126,12 +127,14 @@ const ChatDock = ({ conv, machine }: IChatDockProps) => {
         toast(t('next.composer.uploadingWait'), { tone: 'info' });
         return;
       }
-      sendMessage(machine, {
+      const clientId = sendMessage(machine, {
         conversationId: conv,
         text: withQuotes(quotes, text.trim()),
         attachments: uploads.ready,
         mode: sendMode === 'now' ? straightTo(working) : 'queue',
       });
+      // The bubble of this message grows out of the place the text left (ui/flight.ts).
+      bindLaunch(clientId);
       // The message is on its way as its own record (submitting), the field is free for the next one.
       clearDraft(conv);
       clearQuotes(conv);
