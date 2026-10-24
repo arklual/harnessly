@@ -128,7 +128,7 @@
   "next.shellData.awayTitle": "The machine does not answer.",
   "next.shellData.awayText": "Its chats wait until it is back.",
   "next.shellData.cpu": "Processor",
-  "next.shellData.memory": "Memory · {total} GB",
+  "next.shellData.memory": "Memory",
   "next.shellData.noClipboard": "The browser gives no clipboard here",
   "next.shellData.outdated": "older version",
   "next.boot.failed": "Could not connect",
@@ -184,9 +184,17 @@
   "next.designly.retry": "Retry",
   "next.designly.drawing": "Drawing the mockup",
   "next.designly.drawingShort": "Drawing…",
-  "next.designly.boards": {
+  "next.designly.units.site": {
     "one": "{n} page",
     "other": "{n} pages"
+  },
+  "next.designly.units.slides": {
+    "one": "{n} slide",
+    "other": "{n} slides"
+  },
+  "next.designly.units.ds": {
+    "one": "{n} component",
+    "other": "{n} components"
   },
   "next.designly.notFound": "Nothing found",
   "next.designly.empty": "Your mockups will show up here",
@@ -237,6 +245,34 @@
   "next.site.devicesMeta.ipad": "834×1194",
   "next.site.devicesMeta.lap": "1280×800",
   "next.site.devicesMeta.fhd": "1920×1080",
+  "next.site.pick": "Pick",
+  "next.site.pickTip": "Pick a block and leave a note",
+  "next.site.inspect": "Inspect element",
+  "next.site.phone": "Open on the phone",
+  "next.site.phoneTitle": "Point your phone's camera",
+  "next.site.phoneSub": "This page of the design opens in the app; the phone may ask you to sign in",
+  "next.site.devices.overview": "Overview",
+  "next.site.devicesMeta.overview": "all sizes side by side",
+  "next.site.deviceGroup": "Device",
+  "next.site.browserGroup": "Browser",
+  "next.site.chromeSwitch": "Status bar and browser",
+  "next.site.overviewOpen": "Open on this device",
+  "next.site.browsers.ios26": "Safari · iOS 26",
+  "next.site.browsersMeta.ios26": "a pill at the bottom, shrinks on scroll",
+  "next.site.browsers.ios18": "Safari · iOS 15–18",
+  "next.site.browsersMeta.ios18": "address and bar at the bottom, shrink to the address",
+  "next.site.browsers.iostop": "Safari · address on top",
+  "next.site.browsersMeta.iostop": "iOS 14 and the «Single tab» mode",
+  "next.site.browsers.pwa": "From the Home screen",
+  "next.site.browsersMeta.pwa": "no browser bars",
+  "next.site.browsers.chrome": "Chrome",
+  "next.site.browsersMeta.chrome": "the address on top leaves on scroll",
+  "next.site.browsers.sam85": "Samsung Internet · One UI 8.5+",
+  "next.site.browsersMeta.sam85": "a floating bar at the bottom, leaves on scroll",
+  "next.site.browsers.samsung": "Samsung Internet · before One UI 8.5",
+  "next.site.browsersMeta.samsung": "the address on top and the bar at the bottom hide",
+  "next.site.browsers.ipad": "Safari · iPadOS",
+  "next.site.browsersMeta.ipad": "address on top",
   "next.newProject.gitBranch": "git · {branch}",
   "next.newProject.git": "git",
   "next.newProject.empty": "empty",
@@ -272,6 +308,7 @@
   "next.pane.browserHint": "Any address, dev servers and stands",
   "next.pane.newTab": "New tab",
   "next.pane.address": "Address or port",
+  "next.pane.showLink": "{name} — show the link",
   "next.pane.portDown": "Nothing runs on port {port}. Start the server and reload",
   "next.pane.addressLabel": "Address",
   "next.pane.newBrowserTab": "New browser tab",
@@ -287,7 +324,11 @@
   "next.designly.noDsDesc": "The mockup's own styles",
   "next.designly.dsShort": "System",
   "next.designly.dsSearch": "Find a design system",
-  "next.designly.dsGroup": "Design systems",
+  "next.designly.hsPrev": "Back",
+  "next.designly.hsNext": "More",
+  "next.designly.dsRecent": "Recent",
+  "next.designly.dsAll": "All",
+  "next.designly.dsFound": "Found",
   "next.designly.dsNone": "Nothing found",
   "next.designly.pin": "Pin",
   "next.designly.unpin": "Unpin",
@@ -368,8 +409,6 @@
   "next.site.placeholderChat": "What to fix?",
   "next.notes.dialog": "Note",
   "next.notes.placeholder": "What to fix here?",
-  "next.notes.cancel": "Remove the note",
-  "next.notes.ok": "Add",
   "next.notes.count": {
     "one": "{n} edit",
     "other": "{n} edits"
@@ -385,5 +424,29 @@
   "next.site.toChat": "To the chat",
   "next.site.siteFull": "The site full screen",
   "next.site.chatFull": "The chat full screen",
-  "next.site.openSite": "Open the site"
+  "next.site.openSite": "Open the site",
+  "next.notes.revert": "Cancel",
+  "next.notes.delete": "Delete the annotation",
+  "next.notes.deleteTip": "Delete",
+  "next.notes.toMessage": "Add to message",
+  "next.notes.dictate": "Dictate",
+  "next.notes.pin": "Note {n}: {label}",
+  "next.notes.annotations": "Annotations",
+  "next.notes.edit": "Edit",
+  "next.notes.clear": "Remove all annotations",
+  "next.notes.annotationsCount": {
+    "one": "{n} annotation",
+    "other": "{n} annotations"
+  },
+  "next.site.askWith": {
+    "one": "Ask the agent · {n} annotation",
+    "other": "Ask the agent · {n} annotations"
+  },
+  "next.shellData.memoryOf": "{used} of {total} GB",
+  "next.shellData.disk": "Disk",
+  "next.shellData.diskFree": "{free} GB free",
+  "next.shellData.busyAgents": {
+    "one": "{n} agent at work",
+    "other": "{n} agents at work"
+  }
 }

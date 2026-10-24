@@ -434,6 +434,7 @@ const PaneBody = (props: IPaneBodyProps) => {
       tabs={[...tabs.map((x) => tabInfo(x, machineName, conv.title)), ...legacy.tabs]}
       tab={info?.id ?? ''}
       launcher={tab?.kind === 'tools'}
+      ownBar={tab?.kind === 'browser'}
       title={info?.name ?? ''}
       sub={info?.sub ?? ''}
       maxed={props.maxed}

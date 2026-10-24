@@ -289,11 +289,103 @@ test('3e. dictation: the text comes into the field while it is said and the bar 
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
+test('3f. prompts: ↑ in an empty field shows the earlier message and Enter puts it in the field, Esc closes; a text saved as a quick prompt comes back with «/»', async () => {
+  const composer = page.locator('.hx-stage .hx-composer');
+  const input = composer.locator('.hx-composer__input');
+  const list = composer.locator('.hx-ph');
+  const earlier = composer.getByRole('option', { name: 'dictated words, said' });
+  await input.fill('');
+
+  // ↑ in the empty field: the last sent message is in the list, Enter puts it in the field, the list leaves.
+  await input.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(list).toBeVisible();
+  await expect(earlier).toBeVisible();
+  await expect(earlier).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Enter');
+  await expect(input).toHaveValue('dictated words, said');
+  await expect(list).toHaveCount(0);
+
+  // With text in the field ↑ moves the cursor: the list stays shut.
+  await page.keyboard.press('ArrowUp');
+  await expect(list).toHaveCount(0);
+
+  // Esc closes the list and leaves the field alone.
+  await input.fill('');
+  await page.keyboard.press('ArrowUp');
+  await expect(list).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(list).toHaveCount(0);
+  await expect(input).toHaveValue('');
+
+  // «+» → Prompts opens it too; the text typed in the field is saved as /probe and found by «/».
+  await input.fill('Check the diff against main');
+  await composer.getByRole('button', { name: 'Add' }).click();
+  await page.getByRole('menuitem', { name: 'Prompts' }).click();
+  await expect(list).toBeVisible();
+  await list.getByRole('button', { name: 'Save as quick' }).click();
+  await list.getByRole('textbox', { name: 'Name of the quick prompt' }).fill('probe');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Quick prompt /probe saved')).toBeVisible();
+  await input.focus();
+  await page.keyboard.press('Escape');
+  await expect(list).toHaveCount(0);
+  await input.fill('/pro');
+  await expect(list.getByRole('option', { name: '/probe' })).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(input).toHaveValue('Check the diff against main');
+  await expect(list).toHaveCount(0);
+  await input.fill('');
+});
+
+test('3g. text picked in an answer is quoted into the field as a chip, with a remark or as is, and leads the message', async () => {
+  const composer = page.locator('.hx-stage .hx-composer');
+  const pick = async (text: string) => {
+    await feed()
+      .getByText(text, { exact: true })
+      .last()
+      .evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const sel = window.getSelection()!;
+        sel.removeAllRanges();
+        sel.addRange(range);
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+      });
+    await expect(page.locator('.hx-selbar')).toBeVisible();
+  };
+  const answer = reply('dictated words, said');
+
+  // A remark: the bar asks what is wrong, the chip carries both.
+  await pick(answer);
+  await page.locator('.hx-selbar').getByRole('button', { name: 'Comment' }).click();
+  await page.locator('.hx-selbar textarea').fill('too long');
+  await page.locator('.hx-selbar textarea').press('Enter');
+  await expect(page.locator('.hx-selbar')).toHaveCount(0);
+  await expect(composer.locator('.hx-attach[data-kind="quote"]')).toContainText('too long');
+  await composer.locator('.hx-attach[data-kind="quote"] .hx-attach__x').click();
+  await expect(composer.locator('.hx-attach[data-kind="quote"]')).toHaveCount(0);
+
+  // A bare quote goes as the head of the message.
+  await pick(answer);
+  await page.locator('.hx-selbar').getByRole('button', { name: 'Quote' }).click();
+  await expect(composer.locator('.hx-attach[data-kind="quote"]')).toHaveCount(1);
+  await composer.locator('.hx-composer__input').fill('shorter please');
+  await composer.locator('.hx-composer__input').press('Enter');
+  await expect(composer.locator('.hx-attach[data-kind="quote"]')).toHaveCount(0);
+  await expect(feed().getByText('shorter please').last()).toBeVisible();
+  await expect(
+    feed()
+      .getByText(/Fake agent reply: > Fake agent reply/)
+      .last(),
+  ).toBeVisible({ timeout: 60_000 });
+});
+
 test("4. the header opens the agent's terminal, which shows the agent's pane", async () => {
   await page.locator('.hx-header__term').click();
   const term = page.locator('.hx-term');
   await expect(term).toHaveAttribute('data-open', 'true');
-  await expect(term.locator('.xterm-rows')).toContainText(reply('dictated words, said'), { timeout: 30_000 });
+  await expect(term.locator('.xterm-rows')).toContainText('shorter please', { timeout: 30_000 });
   await page.locator('.hx-term__btn').click();
   await expect(term).toHaveAttribute('data-open', 'false');
 });
@@ -535,12 +627,43 @@ test('8. the new project dialog lists folders of the machine', async () => {
 });
 
 test('9. Designly opens from the sidebar with its library', async () => {
+  const toDesignly = () =>
+    page
+      .locator('.hx-nav__item')
+      .filter({ has: page.locator('[data-i="palette"]') })
+      .click();
+  // From the start page the field flies up to Designly's; from Designly «New chat» flies it back. The copy is gone
+  // once it has landed.
   await page
     .locator('.hx-nav__item')
-    .filter({ has: page.locator('[data-i="palette"]') })
+    .filter({ has: page.locator('[data-i="square-pen"]') })
     .click();
+  await expect(page.locator('.hx-hello')).toBeVisible();
+  await toDesignly();
   await expect(page).toHaveURL(/\/designly$/);
   await expect(page.locator('.hx-dl')).toBeVisible();
+  await expect(page.locator('.hx-dl[data-fly]')).toHaveCount(1);
+  await expect(page.locator('.hx-ghost')).toHaveCount(0);
+  await page
+    .locator('.hx-nav__item')
+    .filter({ has: page.locator('[data-i="square-pen"]') })
+    .click();
+  await expect(page.locator('.hx-hello')).toBeVisible();
+  await expect(page.locator('.hx-ghost')).toHaveCount(0);
+  await toDesignly();
+  await expect(page.locator('.hx-dl')).toBeVisible();
+  // The agent that draws is picked as in the chat.
+  await expect(page.locator('.hx-dl__model .hx-model')).toBeVisible();
+
+  // On a phone the kinds are a strip: the edge with more behind it is marked and the arrow steps to it.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 360, height: 740 });
+  const track = page.locator('.hx-hs__track');
+  await expect(track).toHaveAttribute('data-hs-r', '');
+  await expect(track).not.toHaveAttribute('data-hs-l', '');
+  await page.locator('.hx-hs__arrow[data-dir="next"]').click();
+  await expect(track).toHaveAttribute('data-hs-l', '');
+  if (size) await page.setViewportSize(size);
 });
 
 test('10. a new design opens with its chat; an edit picked on its page goes to the agent as a note', async () => {
@@ -557,7 +680,7 @@ test('10. a new design opens with its chat; an edit picked on its page goes to t
   );
   writeFileSync(
     join(template, 'project', 'main.dc.html'),
-    '<!doctype html><title>main</title><h1 id="hero">Coffee for everyone</h1><p>Menu</p>',
+    '<!doctype html><title>main</title><h1 id="hero">Coffee for everyone</h1><p>Menu</p><div style="height:2400px"></div>',
   );
 
   await page.locator('.hx-dl__input').fill('Coffee shop landing');
@@ -620,15 +743,85 @@ test('10. a new design opens with its chat; an edit picked on its page goes to t
   const log = page.locator('.hx-site__log');
   await expect(log.locator('.hx-site-msg[data-who="agent"]').first()).toBeVisible({ timeout: 60_000 });
 
+  // The page scrolls: the site says so for a moment (the island narrows meanwhile), then it is calm again.
+  await page
+    .frameLocator('.hx-site__iframe')
+    .locator('h1')
+    .evaluate(() => window.scrollTo(0, 300));
+  await expect(section).toHaveAttribute('data-scrolling', 'true');
+  await expect(section).toHaveAttribute('data-scrolling', 'false', { timeout: 10_000 });
+
+  // The browser bar's «Pick» is the island's switch: it turns picking on over the page, and off again.
+  const pickTool = page.locator('.hx-browser__tool');
+  await expect(pickTool).toHaveAttribute('aria-disabled', 'false', { timeout: 20_000 });
+  await pickTool.click();
+  await expect(section).toHaveAttribute('data-pick', 'true');
+  await expect(pickTool).toHaveAttribute('aria-pressed', 'true');
+  await pickTool.click();
+  await expect(section).toHaveAttribute('data-pick', 'false');
+  await expect(pickTool).toHaveAttribute('aria-pressed', 'false');
+
+  // The device menu: «Overview» shows the page in several sizes side by side, a card takes its device in a case, and
+  // an iPhone draws its status bar, which the menu's switch takes away.
+  const device = page.locator('.hx-devopt').filter({ hasText: /^Overview/ });
+  const deviceMenu = async () => {
+    await page.locator('.hx-browser__dev').click();
+    await expect(page.locator('.hx-devmenu')).toBeVisible();
+  };
+  await deviceMenu();
+  await device.click();
+  await expect(page.locator('.hx-ovw__card')).toHaveCount(4);
+  await expect(page.locator('.hx-ovw__frame')).toHaveCount(4);
+  await expect(page.frameLocator('.hx-ovw__frame').first().getByRole('heading')).toHaveText(
+    'Coffee for everyone',
+  );
+  await page.locator('.hx-ovw__label').filter({ hasText: 'iPhone 15 Pro' }).click();
+  await expect(page.locator('.hx-ovw')).toHaveCount(0);
+  await expect(page.locator('.hx-vp[data-os="ios"] .hx-pbar')).toBeVisible();
+  await expect(page.locator('.hx-vp[data-ui="ios26"] .hx-psafari')).toBeVisible();
+  await deviceMenu();
+  await expect(page.locator('.hx-devmenu .hx-dl-pop__label')).toHaveText(['Browser', 'Device']);
+  await page.locator('.hx-devchrome').click();
+  await expect(page.locator('.hx-pbar')).toHaveCount(0);
+  await page.locator('.hx-devchrome').click();
+  await expect(page.locator('.hx-pbar')).toBeVisible();
+  await page
+    .locator('.hx-devopt')
+    .filter({ hasText: /^Responsive/ })
+    .click();
+  await expect(page.locator('.hx-pbar')).toHaveCount(0);
+  await expect(page.locator('.hx-devmenu')).toHaveCount(0);
+
+  // «More» offers picking too, with its key.
+  await page.locator('.hx-browser__bar [aria-label="More"]').click();
+  await expect(page.locator('.hx-more__item').filter({ hasText: 'Inspect element' })).toContainText('V');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.hx-more')).toHaveCount(0);
+
   // «Edits»: a click on the page's block opens its note; the bar sends the notes as one message.
   await page.locator('.hx-site-modes__item[aria-label="Edits"]').click();
   await expect(page.locator('.hx-site')).toHaveAttribute('data-pick', 'true', { timeout: 20_000 });
   await page.frameLocator('.hx-site__iframe').locator('#hero').click();
   const note = page.locator('.hx-note');
-  await expect(note).toContainText('Coffee for everyone');
-  await note.locator('.hx-note__input').fill('Make it bigger');
-  await note.locator('.hx-note__input').press('Enter');
+  await expect(note).toBeVisible();
+  await expect(page.locator('.hx-site__pins .hx-lasso[data-on="true"]')).toBeVisible();
+  await note.locator('.hx-ann__input').fill('Make it bigger');
+  await note.locator('.hx-ann__ok').click();
+  await expect(note).toHaveCount(0);
+  // The note stays on the page as a pin with its number; the bar counts it.
+  await expect(page.locator('.hx-site__pins .hx-npin__dot')).toHaveText('1');
   await expect(page.locator('.hx-notesbar')).toContainText('1 edit');
+  // In the island the notes are one strip over the field: its count, and a list with the words, where the note is
+  // taken back to its card.
+  await page.locator('.hx-site-modes__item[aria-label="Island"]').click();
+  await expect(page.locator('.hx-anns__main')).toContainText('1');
+  await page.locator('.hx-anns__main').click();
+  await expect(page.locator('.hx-anns__list .hx-anns__text')).toHaveText('Make it bigger');
+  await page.locator('.hx-anns__act[aria-label="Edit"]').click();
+  await expect(page.locator('.hx-note .hx-ann__input')).toHaveValue('Make it bigger');
+  await page.locator('.hx-note .hx-ann__cancel').click();
+  await expect(page.locator('.hx-note')).toHaveCount(0);
+  await page.locator('.hx-site-modes__item[aria-label="Edits"]').click();
   await page.locator('.hx-notesbar__send').click();
 
   await page.locator('.hx-site-modes__item[aria-label="Chat"]').click();

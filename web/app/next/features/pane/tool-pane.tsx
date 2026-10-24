@@ -23,6 +23,8 @@ export interface IToolPaneProps {
   tab: string;
   /** The open tab is the launcher: it has no bar. */
   launcher: boolean;
+  /** The open tab draws its own address bar (a browser tab): the pane's bar would repeat it. */
+  ownBar?: boolean;
   title: string;
   sub: string;
   maxed: boolean;
@@ -40,6 +42,7 @@ const ToolPane = ({
   tabs,
   tab,
   launcher,
+  ownBar = false,
   title,
   sub,
   maxed,
@@ -52,6 +55,9 @@ const ToolPane = ({
   children,
 }: IToolPaneProps) => {
   const [closing, setClosing] = useState<string | null>(null);
+  // The bar reads as an address: the tab's name, and its link once clicked (another tab shows its name again).
+  const [linkOf, setLinkOf] = useState<string | null>(null);
+  const showLink = linkOf === tab && sub !== '' && sub !== title;
   const closeTab = (id: string) => {
     setClosing(id);
     window.setTimeout(() => {
@@ -140,11 +146,18 @@ const ToolPane = ({
           </span>
         </button>
       </div>
-      {!launcher && (
+      {!launcher && !ownBar && (
         <div className="hx-browser__bar hx-pane__bar">
-          <span className="hx-pane__title">{title}</span>
-          {sub !== title && <span className="hx-pane__sub">{sub}</span>}
-          <span className="hx-spacer" />
+          <button
+            type="button"
+            className="hx-pane__addr"
+            data-link={showLink || undefined}
+            title={sub || title}
+            aria-label={showLink ? title : t('next.pane.showLink', { name: title })}
+            onClick={() => setLinkOf(showLink ? null : tab)}
+          >
+            {showLink ? sub : title}
+          </button>
           {actions}
         </div>
       )}

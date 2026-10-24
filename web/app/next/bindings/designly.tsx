@@ -16,6 +16,9 @@ import { useConversationList } from '@/next/stores/conversations';
 import type { Conversation, MachineId } from '@/next/protocol/v2';
 import { goTo, ROUTE } from '@/next/routes/routes';
 import { toast } from '@/next/ui/toast';
+import { firstChoice, pickerAgents, type IModelChoice } from '@/next/features/composer/agents';
+import { useVoice } from '@/next/bindings/use-voice';
+import { useMachine } from '@/next/stores/machines';
 import { t } from '@/next/i18n';
 
 /** How often the library is asked again while an agent draws. */
@@ -109,6 +112,18 @@ const DesignlyView = ({ machine }: { machine: MachineId }) => {
     [designs, machine, working],
   );
 
+  // The agent that draws: the person's pick, else the first ready agent's first model, as a new chat does.
+  const machineView = useMachine(machine);
+  const agents = pickerAgents(machineView?.machine.agents ?? []);
+  const [picked, setPicked] = useState<IModelChoice | null>(null);
+  const ready = agents.filter((a) => a.available);
+  let choice: IModelChoice | null = null;
+  if (picked && ready.some((a) => a.provider === picked.provider)) choice = picked;
+  else if (ready.length > 0) choice = firstChoice(ready[0]);
+
+  const [brief, setBrief] = useState('');
+  const voice = useVoice(machine, brief, setBrief);
+
   const onCreate = async (brief: string, kind: TDesignKind, designSystem: string | null) => {
     const title = titleOf(brief);
     try {
@@ -116,9 +131,9 @@ const DesignlyView = ({ machine }: { machine: MachineId }) => {
         title,
         brief,
         kind,
-        provider: 'claude',
-        model: null,
-        effort: null,
+        provider: choice?.provider ?? 'claude',
+        model: choice?.model ?? null,
+        effort: choice?.effort ?? null,
         designSystem,
       });
     } catch (failure) {
@@ -148,6 +163,15 @@ const DesignlyView = ({ machine }: { machine: MachineId }) => {
       onCreate={onCreate}
       onPin={onPin}
       onOpen={(id) => goTo({ kind: ROUTE.site, id })}
+      brief={brief}
+      onBrief={setBrief}
+      picker={choice && { value: choice, agents, locked: false, onChange: setPicked }}
+      voice={{
+        recording: voice.recording,
+        onMic: voice.onMic,
+        onCancel: voice.onCancelRecording,
+        onFinish: voice.onFinishRecording,
+      }}
       onRetry={() => {
         loaded.current = false;
         setDesigns(null);

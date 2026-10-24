@@ -3,7 +3,7 @@
 // slot's own login never stands between the person and the board.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import SiteView, { type ISitePage, type ISiteTab } from '@/next/features/designly/site-view';
-import { boardHref, fetchLibrary, type IDesign } from '@/next/features/designly/api';
+import { boardHref, fetchLibrary, isPublicAddress, type IDesign } from '@/next/features/designly/api';
 import { openPreview } from '@/next/core/net/preview';
 import { useSiteStage } from '@/next/bindings/site-stage';
 import type { MachineId } from '@/next/protocol/v2';
@@ -43,7 +43,13 @@ const DesignlySite = ({ machine, id, maxed, onToggleMax, onOpenDrawer, onMissing
   const [tabs, setTabs] = useState<ISiteTab[]>([]);
   const [tab, setTab] = useState('');
   /** The slot's answer for the page it was asked for; a stale one (another page, a reload) does not count. */
-  const [slot, setSlot] = useState<{ key: string; src: string | null; error: string | null } | null>(null);
+  const [slot, setSlot] = useState<{
+    key: string;
+    src: string | null;
+    /** The page at the slot's plain address: once the slot's cookie is set, more frames show it without a ticket. */
+    plain: string | null;
+    error: string | null;
+  } | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const seeded = useRef(false);
@@ -92,6 +98,7 @@ const DesignlySite = ({ machine, id, maxed, onToggleMax, onOpenDrawer, onMissing
 
   const slotKey = `${port}|${path}|${reloadKey}`;
   const src = slot?.key === slotKey ? slot.src : null;
+  const plainSrc = slot?.key === slotKey ? slot.plain : null;
   const slotError = slot?.key === slotKey ? slot.error : null;
 
   useEffect(() => {
@@ -99,8 +106,15 @@ const DesignlySite = ({ machine, id, maxed, onToggleMax, onOpenDrawer, onMissing
     let live = true;
     const key = `${port}|${path}|${reloadKey}`;
     openPreview(machine, { kind: 'port', port }, PAGE_SLOT, boardHref(id, path)).then(
-      (opened) => live && setSlot({ key, src: opened.enterUrl, error: null }),
-      (failure: Error) => live && setSlot({ key, src: null, error: failure.message }),
+      (opened) =>
+        live &&
+        setSlot({
+          key,
+          src: opened.enterUrl,
+          plain: new URL(boardHref(id, path), opened.origin).href,
+          error: null,
+        }),
+      (failure: Error) => live && setSlot({ key, src: null, plain: null, error: failure.message }),
     );
     return () => {
       live = false;
@@ -149,6 +163,8 @@ const DesignlySite = ({ machine, id, maxed, onToggleMax, onOpenDrawer, onMissing
       tabs={tabs}
       tab={current?.id ?? ''}
       src={src}
+      plainSrc={plainSrc}
+      phoneUrl={isPublicAddress(window.location.href) ? window.location.href : null}
       error={slotError}
       reloadKey={reloadKey}
       onPickTab={setTab}

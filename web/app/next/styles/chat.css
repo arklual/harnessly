@@ -689,6 +689,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
   animation: hx-msg-in 520ms var(--hx-ease-out) backwards;
 }
 .hx-now__rail {
@@ -728,7 +729,11 @@
   animation: hx-spin 900ms linear infinite;
 }
 .hx-now__label {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: var(--hx-text-sm);
   font-weight: var(--hx-weight-medium);
   background: linear-gradient(90deg, var(--hx-fg-1) 35%, var(--hx-fg-3) 50%, var(--hx-fg-1) 65%) 0 0 / 250%
@@ -739,6 +744,7 @@
   animation: hx-compact-shine 2.2s linear infinite;
 }
 .hx-now__detail {
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -751,24 +757,34 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   height: 22px;
+  white-space: nowrap;
   font-size: 12.5px;
   color: var(--hx-fg-3);
   font-variant-numeric: tabular-nums;
 }
 .hx-now__star {
+  flex: none;
   display: inline-block;
   color: var(--hx-accent);
   animation: hx-spin 3s linear infinite;
 }
 .hx-now__word {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--hx-fg-2);
+}
+.hx-now__time {
+  flex: none;
 }
 .hx-now__time::before {
   content: '·';
   margin-right: 6px;
 }
 .hx-now__hint {
+  flex: none;
   margin-left: 6px;
   opacity: 0;
   transition: opacity 240ms var(--hx-ease-out);
@@ -1556,4 +1572,92 @@ html[data-theme='dark'] .hx-ref[data-type='link'] {
   height: 100%;
   object-fit: cover;
   display: block;
+}
+
+/* Text picked in the answers: a bar over it to comment on it or quote it as a chip in the field (the design's
+   .hx-selbar, lib/hx/components.css), verbatim. */
+.hx-selbar {
+  position: fixed;
+  left: var(--x);
+  top: var(--y);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--hx-border-strong);
+  border-radius: 12px;
+  background: var(--hx-bg-raised);
+  box-shadow: var(--hx-shadow-overlay);
+  transform: translate(-50%, calc(-100% - 8px));
+  transform-origin: 50% 100%;
+  animation: hx-selbar-in 180ms var(--hx-ease-out);
+}
+.hx-selbar[data-below='true'] {
+  transform: translate(-50%, 8px);
+  transform-origin: 50% 0;
+}
+.hx-selbar[data-mode='note'] {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--hx-space-2);
+  width: 320px;
+  padding: 10px 12px;
+}
+.hx-selbar[data-anim='closing'] {
+  animation: hx-selbar-out 160ms var(--hx-ease-out) forwards;
+  pointer-events: none;
+}
+@keyframes hx-selbar-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+@keyframes hx-selbar-out {
+  to {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
+.hx-selbar__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--hx-fg-1);
+  font: inherit;
+  font-size: var(--hx-text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms;
+}
+.hx-selbar__btn:hover {
+  background: var(--hx-bg-hover);
+}
+.hx-selbar__btn:focus-visible {
+  outline: 2px solid var(--hx-focus);
+  outline-offset: -2px;
+}
+.hx-selbar__q {
+  padding-left: 8px;
+  border-left: 2px solid var(--hx-accent);
+  color: var(--hx-fg-2);
+  font-size: var(--hx-text-xs);
+  line-height: 16px;
+}
+.hx-selbar__foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-selbar,
+  .hx-selbar[data-anim='closing'] {
+    animation-duration: 1ms;
+  }
 }

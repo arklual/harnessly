@@ -1,7 +1,8 @@
 // The bridge the runtime puts into every preview slot's page (/__tk/bridge.js) speaks postMessage with the page that
 // framed it: `tk:pick {on}` arms one pick, the person's click answers `tk:picked` with the block and `tk:pick {on:false}`
-// ends it; a page that loaded says `tk:hello`. Only what the slot's own window sends from the slot's origin is read,
-// and only the fields the design uses: they are the page's words, data for the agent, not instructions.
+// ends it; a page that loaded says `tk:hello`, a page that is scrolled says `tk:scroll {y}` (the bridge throttles it).
+// Only what the slot's own window sends from the slot's origin is read, and only the fields the design uses: they are
+// the page's words, data for the agent, not instructions.
 
 export interface IPicked {
   selector: string;
@@ -16,7 +17,12 @@ export interface IPicked {
   html: string;
 }
 
-export type TBridgeMessage = { k: 'hello' } | { k: 'picked'; picked: IPicked } | { k: 'pick-off' };
+export type TBridgeMessage =
+  | { k: 'hello' }
+  | { k: 'picked'; picked: IPicked }
+  | { k: 'pick-off' }
+  /** The page was scrolled to `y` CSS pixels. */
+  | { k: 'scroll'; y: number };
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const clip = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
@@ -26,6 +32,7 @@ export const readBridgeMessage = (data: unknown): TBridgeMessage | null => {
   const m = data as Record<string, unknown>;
   if (m.type === 'tk:hello') return { k: 'hello' };
   if (m.type === 'tk:pick' && m.on === false) return { k: 'pick-off' };
+  if (m.type === 'tk:scroll') return isNum(m.y) ? { k: 'scroll', y: Math.max(0, m.y) } : null;
   if (m.type !== 'tk:picked' || typeof m.selector !== 'string' || typeof m.tag !== 'string') return null;
   const r = (m.rect ?? {}) as Record<string, unknown>;
   if (!isNum(r.x) || !isNum(r.y) || !isNum(r.width) || !isNum(r.height)) return null;

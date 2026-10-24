@@ -17,7 +17,7 @@ import {
   type ISidebarProject,
   type TMachineHealth,
 } from '@/next/features/sidebar/types';
-import { t } from '@/next/i18n';
+import { locale, plural, t } from '@/next/i18n';
 import { routePath, ROUTE } from '@/next/routes/routes';
 import type { Conversation, MachineId, Project } from '@/next/protocol/v2';
 import { useConnection } from '@/next/stores/connection';
@@ -28,6 +28,21 @@ import { useProjects } from '@/next/stores/projects';
 /** A load above this share of the machine is shown in the warning tone. */
 const BUSY_SHARE = 0.85;
 const GB = 1024 ** 3;
+
+/** Less free disk than this share (or than LOW_DISK) is shown in the warning tone: builds fail there. */
+const LOW_DISK_SHARE = 0.1;
+const LOW_DISK = 10 * GB;
+const AGENT_NAME = { claude: 'Claude Code', codex: 'Codex' } as const;
+
+/** Gigabytes the way the card reads them: one decimal under ten, whole above. */
+const gb = (bytes: number): string => {
+  const n = bytes / GB;
+  return (n < 10 ? Math.round(n * 10) / 10 : Math.round(n)).toLocaleString(locale());
+};
+
+/** A machine without a name of its own is called by the first label of its host, not the whole domain. */
+const machineName = (m: { name: string; host: string }): string =>
+  m.name && m.name !== m.host ? m.name : m.host.split('.')[0] || m.host;
 
 const baseName = (path: string): string => path.split('/').filter(Boolean).pop() ?? path;
 
@@ -58,9 +73,20 @@ const cardOf = (view: MachineView, linkDown: boolean): IMachineCard => {
   const load = machine.load;
   const away = health === MACHINE_HEALTH.bad;
   const mem = load ? load.memUsed / load.memTotal : 0;
+  const diskUsed = load && load.diskTotal > 0 ? 1 - load.diskFree / load.diskTotal : 0;
+  const diskLow =
+    load !== undefined && load.diskTotal > 0 && (load.diskFree < LOW_DISK || 1 - diskUsed < LOW_DISK_SHARE);
+  const apps = machine.agents
+    .filter((a) => a.status !== 'missing' && a.version)
+    .map((a) => `${AGENT_NAME[a.provider]} ${a.version}`)
+    .join(' · ');
+  const notes = [
+    apps,
+    load && load.busyAgents > 0 ? plural(load.busyAgents, 'next.shellData.busyAgents') : '',
+  ];
   return {
     id: machine.id,
-    name: machine.name || machine.host,
+    name: machineName(machine),
     health,
     issue: away ? { title: t('next.shellData.awayTitle'), text: t('next.shellData.awayText') } : null,
     meters:
@@ -77,14 +103,26 @@ const cardOf = (view: MachineView, linkDown: boolean): IMachineCard => {
             {
               id: 'mem',
               icon: 'memory-stick',
-              label: t('next.shellData.memory', { total: Math.round(load.memTotal / GB) }),
-              value: `${Math.round(mem * 100)}%`,
+              label: t('next.shellData.memory'),
+              value: t('next.shellData.memoryOf', { used: gb(load.memUsed), total: gb(load.memTotal) }),
               ratio: mem,
               tone: mem > BUSY_SHARE ? MACHINE_TONE.warn : MACHINE_TONE.normal,
             },
+            ...(load.diskTotal > 0
+              ? [
+                  {
+                    id: 'disk',
+                    icon: 'hard-drive',
+                    label: t('next.shellData.disk'),
+                    value: t('next.shellData.diskFree', { free: gb(load.diskFree) }),
+                    ratio: diskUsed,
+                    tone: diskLow ? MACHINE_TONE.warn : MACHINE_TONE.normal,
+                  },
+                ]
+              : []),
           ]
         : null,
-    notes: machine.name && machine.name !== machine.host ? [machine.host] : [],
+    notes: notes.filter(Boolean),
   };
 };
 
@@ -92,7 +130,7 @@ const choiceOf = (view: MachineView): IMachineChoice => {
   const off = view.machine.reach === 'unreachable' || view.runtime === 'outdated';
   return {
     id: view.machine.id,
-    name: view.machine.name || view.machine.host,
+    name: machineName(view.machine),
     health: off ? MACHINE_HEALTH.off : MACHINE_HEALTH.ok,
     note:
       view.runtime === 'outdated'

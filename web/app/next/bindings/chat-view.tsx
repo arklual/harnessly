@@ -1,6 +1,8 @@
 // One conversation on the stores: its feed over its dock. The feed is never replaced by a skeleton because of the
 // connection or a slow machine (spec §12): it is rows from the store at any state of the socket, and the only thing
 // that comes of a bad connection is the strip over the field and a live turn that says it waits.
+import SelBar from '@/next/features/chat/selbar';
+import { addQuote } from '@/next/stores/quotes';
 import { useCallback, useMemo, useState } from 'react';
 import {
   cancelMessage,
@@ -175,6 +177,7 @@ const ChatView = ({ conv, machine, onRetryLoad, onOpenFile, onOpenLink }: IChatV
         renderGate={renderGate}
         dock={<ChatDock conv={conv} />}
       />
+      <SelBar onAdd={(text, note) => addQuote(conv, text, note)} />
     </AttachmentSrc.Provider>
   );
 };

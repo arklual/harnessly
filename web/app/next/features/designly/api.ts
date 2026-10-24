@@ -63,3 +63,13 @@ export const boardHref = (id: string, board: string): string => {
   const pathname = at < 0 ? board : board.slice(0, at);
   return `/a/${id}/p/${encodeSegments(pathname)}${at < 0 ? '' : board.slice(at)}`;
 };
+
+/** An address another device can open: not the machine's own loopback (`localhost`, `127.*`, `::1`). */
+export const isPublicAddress = (href: string): boolean => {
+  try {
+    const host = new URL(href).hostname.replace(/^\[|\]$/g, '');
+    return !(host === 'localhost' || host.endsWith('.localhost') || host === '::1' || /^127\./.test(host));
+  } catch {
+    return false;
+  }
+};

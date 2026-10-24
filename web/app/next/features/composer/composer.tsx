@@ -1,6 +1,7 @@
 // The field under the feed (the design's .hx-composer): it grows with the text up to 40% of the screen, «+» attaches
 // (a sheet on a phone), the pill shows the agent and model, the microphone dictates into the field, and the round
-// button sends, or stops the agent while it works. Keys are in keys.ts. On a phone the dock rides over the keyboard.
+// button sends, or stops the agent while it works. Keys are in keys.ts; ↑ in an empty field and «/» open the earlier
+// prompts and the quick ones (prompt-history.tsx). On a phone the dock rides over the keyboard.
 import AttachmentThumb from '@/next/ui/attachment-thumb';
 import ContextRing, { type IContextRingProps } from '@/next/features/composer/context-ring';
 import {
@@ -16,6 +17,7 @@ import {
 import { KEY_ACTION, keyAction } from '@/next/features/composer/keys';
 import ModelPicker, { type IModelPickerProps } from '@/next/features/composer/model-picker';
 import PlusMenu, { type TAttachKind } from '@/next/features/composer/plus-menu';
+import { usePromptHistory } from '@/next/features/composer/prompt-history';
 import type {
   ComposerAttachment,
   ComposerContext,
@@ -44,6 +46,13 @@ const PLACEHOLDER_KEYS: Record<ComposerMode, string> = {
   answer: 'next.composer.placeholderAnswer',
 };
 
+export interface IComposerQuote {
+  id: string;
+  label: string;
+  /** With the person's remark, not a bare quote. */
+  remark: boolean;
+}
+
 export interface IComposerProps {
   value: string;
   onChange: (value: string) => void;
@@ -59,6 +68,9 @@ export interface IComposerProps {
   /** Files dropped on the field or pasted into it; without it the field takes none. */
   onFiles?: (files: File[]) => void;
   onRemoveAttachment: (id: string) => void;
+  /** Parts of the agent's answers picked to answer to: chips before the files, they go with the message. */
+  quotes?: readonly IComposerQuote[];
+  onRemoveQuote?: (id: string) => void;
   contexts?: ComposerContext[];
   onContext?: (id: string) => void;
   recording: Recording | null;
@@ -75,7 +87,7 @@ export interface IComposerProps {
   inputRef?: Ref<HTMLTextAreaElement>;
 }
 
-const RecordingTime = ({ startedAt }: { startedAt: number }) => {
+export const RecordingTime = ({ startedAt }: { startedAt: number }) => {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -96,7 +108,7 @@ const WAVE_MIN = 0.14;
 
 // The loudness of the voice as bars: each frame reads the meter, the loudest of a tick becomes the next bar and the
 // older ones move left. Without a meter (the browser has no audio graph) the bars play the design's idle motion.
-const RecordingWave = ({ level, listening }: { level: (() => number) | null; listening: boolean }) => {
+export const RecordingWave = ({ level, listening }: { level: (() => number) | null; listening: boolean }) => {
   const rootRef = useRef<HTMLSpanElement>(null);
   const [count, setCount] = useState(WAVE_BARS);
   useLayoutEffect(() => {
@@ -176,12 +188,27 @@ const Composer = (props: IComposerProps) => {
 
   const tooLong = value.length > maxText;
   const failedFile = attachments.some((file) => file.status === 'error');
-  const hasContent = value.trim().length > 0 || attachments.some((file) => file.status !== 'error');
+  const hasContent =
+    value.trim().length > 0 ||
+    (props.quotes?.length ?? 0) > 0 ||
+    attachments.some((file) => file.status !== 'error');
   const canSend = hasContent && !tooLong && !failedFile;
   const working = mode === 'working';
 
+  // What goes out joins the prompts of the field's history.
+  const history = usePromptHistory({
+    value,
+    onChange,
+    focusField: () => fieldRef.current?.focus(),
+    enabled: !recording,
+  });
+  const { remember: rememberPrompt } = history;
+  const send = (sendMode: TSendMode) => {
+    rememberPrompt(value);
+    onSubmit(sendMode);
+  };
   const submit = (sendMode: TSendMode) => {
-    if (canSend) onSubmit(sendMode);
+    if (canSend) send(sendMode);
   };
 
   // The dictation counts every text it fixed in the field; «stop and send» goes once the next one is there. A recording
@@ -191,7 +218,7 @@ const Composer = (props: IComposerProps) => {
     const now = props.recognized ?? 0;
     if (now === recognizedSeen.current) return;
     recognizedSeen.current = now;
-    if (sendAfter && canSend) onSubmit('queue');
+    if (sendAfter && canSend) send('queue');
   });
   // Every recording starts without the wish to send (state adjusted during render, not in an effect).
   const [recordingNow, setRecordingNow] = useState(false);
@@ -206,6 +233,7 @@ const Composer = (props: IComposerProps) => {
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (history.onKeyDown(event)) return;
     const action = keyAction(event.nativeEvent, touch);
     if (action === KEY_ACTION.send) {
       event.preventDefault();
@@ -276,8 +304,25 @@ const Composer = (props: IComposerProps) => {
           <span>{t('next.composer.dropHere')}</span>
         </div>
       )}
+      {history.panel}
       <div className="hx-composer__layer">
         <div className="hx-composer__row">
+          {props.quotes?.map((quote) => (
+            <span key={quote.id} className="hx-attach" data-kind="quote" title={quote.label}>
+              <span className="hx-attach__thumb">
+                <Icon name={quote.remark ? 'message-square-text' : 'text-quote'} size="sm" />
+              </span>
+              <span className="hx-attach__name">{quote.label}</span>
+              <button
+                type="button"
+                className="hx-attach__x"
+                aria-label={t('next.composer.removeAttachment', { name: quote.label })}
+                onClick={() => props.onRemoveQuote?.(quote.id)}
+              >
+                <Icon name="x" size="sm" />
+              </button>
+            </span>
+          ))}
           {attachments.map((file) => (
             <span
               key={file.id}
@@ -308,8 +353,14 @@ const Composer = (props: IComposerProps) => {
             placeholder={t(PLACEHOLDER_KEYS[mode])}
             aria-label={t('next.composer.label')}
             aria-invalid={tooLong || undefined}
-            onChange={(event) => onChange(event.target.value)}
+            onChange={(event) => {
+              onChange(event.target.value);
+              history.onInput(event.target.value);
+            }}
             onKeyDown={onKeyDown}
+            onBlur={(event) => {
+              if (!rootRef.current?.contains(event.relatedTarget)) history.close();
+            }}
             onPaste={onPaste}
           />
         </div>
@@ -366,6 +417,7 @@ const Composer = (props: IComposerProps) => {
               contexts={props.contexts ?? []}
               onAttach={props.onAttach}
               onContext={(id) => props.onContext?.(id)}
+              onPrompts={history.show}
             />
             {picker && <ModelPicker {...picker} />}
             <span className="hx-spacer" />

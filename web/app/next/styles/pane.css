@@ -1075,3 +1075,36 @@ input.hx-tbrowser__url:focus {
   border-radius: 50%;
   background: var(--hx-accent);
 }
+
+/* The bar is an address, as the browser's: the open tab's name; a click shows its link in place, another puts the
+   name back. */
+.hx-pane__addr {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 12px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 9px;
+  background: var(--hx-bg-active);
+  color: var(--hx-fg-1);
+  font: inherit;
+  font-size: var(--hx-text-sm);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--hx-dur-sm) var(--hx-ease-out);
+}
+.hx-pane__addr[data-link='true'] {
+  color: var(--hx-fg-2);
+  font-family: var(--hx-font-mono);
+  font-size: 12px;
+  user-select: text;
+  cursor: text;
+  animation: hx-in-fade 160ms var(--hx-ease-out);
+}
+.hx-pane__addr:focus-visible {
+  outline: 2px solid var(--hx-focus);
+  outline-offset: -2px;
+}

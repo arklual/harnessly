@@ -616,6 +616,29 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
     true,
   );
 
+  // The page is being scrolled (the document or any scroller in it): the parent narrows its field while it goes and folds a
+  // phone's bars by the direction. One message per 100 ms at most, the last position of a burst follows it.
+  let scrollAt = 0;
+  let scrollTimer = 0;
+  let scrollY = 0;
+  const postScroll = () => {
+    scrollTimer = 0;
+    scrollAt = Date.now();
+    post({ type: 'tk:scroll', y: scrollY });
+  };
+  win.addEventListener(
+    'scroll',
+    (event: any) => {
+      const target = event.target;
+      scrollY = Number(target && target.nodeType === 1 ? target.scrollTop : win.scrollY) || 0;
+      if (scrollTimer) return;
+      const wait = 100 - (Date.now() - scrollAt);
+      if (wait <= 0) postScroll();
+      else scrollTimer = win.setTimeout(postScroll, wait);
+    },
+    { capture: true, passive: true },
+  );
+
   // A page can dispatch its own MessageEvent naming any source and origin, or patch the getters: only a trusted event,
   // read through the accessors taken now, comes from the parent.
   const isTrusted = (event: any) =>
