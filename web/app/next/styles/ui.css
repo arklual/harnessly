@@ -488,12 +488,34 @@
   width: min(380px, calc(100vw - 32px));
   display: flex;
   flex-direction: column;
-  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
   transform: translateX(-50%);
   pointer-events: none;
+}
+/* A notice's place in the stack: it opens as the notice comes and folds as it leaves, so the stack never jumps. */
+.hx-toast-slot {
+  display: grid;
+  grid-template-rows: 1fr;
+  padding-bottom: 8px;
+  animation: hx-toast-slot-in 360ms var(--hx-ease-out) backwards;
+  transition:
+    grid-template-rows 260ms var(--hx-ease-out),
+    padding-bottom 260ms var(--hx-ease-out);
+}
+.hx-toast-slot[data-leaving='true'] {
+  grid-template-rows: 0fr;
+  padding-bottom: 0;
+}
+.hx-toast-slot__clip {
+  min-height: 0;
+}
+@keyframes hx-toast-slot-in {
+  from {
+    grid-template-rows: 0fr;
+    padding-bottom: 0;
+  }
 }
 .hx-toast {
   display: flex;

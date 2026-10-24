@@ -2,6 +2,7 @@
 // nothing. The conversation, the draft and the queue stay where they are; the pill says what happens — no connection
 // and a try again in N s with «Сейчас», then «Подключаемся», then «Снова на связи», which leaves by itself.
 import { useEffect, useMemo, useState } from 'react';
+import { usePillWidth } from '@/next/ui/use-pill-width';
 import { createPortal } from 'react-dom';
 import { secondsToRetry } from '@/next/stores/connection';
 import type { Connection } from '@/next/protocol/v2';
@@ -95,29 +96,34 @@ const ConnectionBanner = ({ connection, machineName, onRetryNow }: IBannerProps)
     [net, text, sub, canRetry],
   );
   const { value, state } = usePresence(pill, EXIT_MS);
+  const { outer, inner } = usePillWidth();
   const host = container?.current;
   if (!value || !host) return null;
 
   return createPortal(
     <div
+      ref={outer}
       className="hx-net"
       role="status"
       aria-live="polite"
       data-state={state === 'closing' ? 'closing' : value.net}
     >
-      <Icon name={ICON[value.net]} size="sm" className="hx-net__icon" />
-      <span className="hx-net__text">{value.text}</span>
-      {value.sub && <span className="hx-net__sub">{value.sub}</span>}
-      {value.canRetry && (
-        <button
-          type="button"
-          className="hx-net__now"
-          disabled={isBusy(retry.phase)}
-          onClick={() => retry.run('retry', async () => onRetryNow())}
-        >
-          {t('next.connection.now')}
-        </button>
-      )}
+      {/* Keyed by the state: a new state fades in over the old one while the pill eases to its new width. */}
+      <span ref={inner} key={value.net} className="hx-net__in">
+        <Icon name={ICON[value.net]} size="sm" className="hx-net__icon" />
+        <span className="hx-net__text">{value.text}</span>
+        {value.sub && <span className="hx-net__sub">{value.sub}</span>}
+        {value.canRetry && (
+          <button
+            type="button"
+            className="hx-net__now"
+            disabled={isBusy(retry.phase)}
+            onClick={() => retry.run('retry', async () => onRetryNow())}
+          >
+            {t('next.connection.now')}
+          </button>
+        )}
+      </span>
     </div>,
     host,
   );
