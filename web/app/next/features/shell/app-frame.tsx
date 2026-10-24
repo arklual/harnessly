@@ -4,6 +4,7 @@ import useDrawerSwipe from '@/next/features/shell/use-drawer-swipe';
 import useSideMotion from '@/next/features/shell/use-side-motion';
 import useRailPeek from '@/next/features/shell/use-rail-peek';
 import { PRESENCE } from '@/next/ui/presence';
+import { useCssTips } from '@/next/ui/css-tips';
 
 export interface IAppFrameProps {
   /** The desktop sidebar is folded to its rail. */
@@ -52,6 +53,8 @@ const AppFrame = ({
   // The folded sidebar opens over the window under a resting pointer: it is drawn open (data-side) while the grid
   // keeps the rail's column (data-peek); folding back, it is the rail again, narrowing over the window.
   const peek = useRailPeek(appRef, rail);
+  // The CSS hints of the whole interface: one delay, no wait along a row, never over their control.
+  useCssTips(appRef);
   const side = rail && peek !== PRESENCE.open ? 'closed' : 'open';
   // The entrance plays once the first frame is painted: sidebar from the left, the window, then the cascade inside.
   // Once it has played, what mounts later (another chat, a new row) has its own motion and does not replay it.

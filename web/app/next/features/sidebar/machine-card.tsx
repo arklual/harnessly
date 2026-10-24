@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import type { CSSProperties } from 'react';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
 import { PENDING, type TPending } from '@/next/ui/use-pending-list';
+import { useFitInViewport, useHoverIntent } from '@/next/ui/use-hover-intent';
 import { MACHINE_HEALTH, type IMachineCard, type IMachineChoice } from '@/next/features/sidebar/types';
 
 const HEALTH_LABEL = {
@@ -27,45 +28,47 @@ const meterStyle = (ratio: number, index: number) =>
 
 /**
  * The machine at the bottom of the sidebar: a server icon with a health dot. Hover (or focus) shows its card with the
- * load and what is wrong; a click keeps the card and opens the other machines under it.
+ * load and what is wrong, and keeps it while the pointer travels to it (ui/use-hover-intent.ts); a click pins the card
+ * and opens the other machines under it, a second click lets it go.
  */
 const MachineCard = ({ machine, others, switching, onPick, onManage }: IMachineCardProps) => {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const {
+    open: shown,
+    pinned,
+    setTrigger,
+    setFloating,
+    getFloating,
+    triggerProps,
+    floatingProps,
+    close,
+  } = useHoverIntent();
+  useFitInViewport(getFloating, shown);
   const health = machine?.health ?? MACHINE_HEALTH.off;
   const label = machine
     ? t('next.machine.aria', { name: machine.name, health: HEALTH_LABEL[health] })
     : t('next.machine.loading');
 
-  useEffect(() => {
-    if (!open) return;
-    const onPointer = (event: PointerEvent) => {
-      if (!ref.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('pointerdown', onPointer);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('pointerdown', onPointer);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
-
   return (
-    <div ref={ref} className="hx-machine" data-health={health} data-open={open}>
+    <div className="hx-machine" data-health={health} data-hover={shown} data-open={pinned}>
       <button
+        ref={setTrigger}
         type="button"
         className="hx-machine__chip"
         aria-label={label}
-        aria-expanded={open}
-        onClick={() => setOpen((current) => !current)}
+        aria-expanded={shown}
+        {...triggerProps}
       >
         <Icon name="server" size="sm" />
         <span className="hx-machine__dot" />
       </button>
-      <div className="hx-machine__pop" role="dialog" aria-label={label}>
+      <div
+        ref={setFloating}
+        className="hx-machine__pop hx-hover-fit"
+        role="dialog"
+        aria-label={label}
+        inert={!shown}
+        {...floatingProps}
+      >
         <div className="hx-machine__head">
           <span className="hx-machine__title">{machine?.name ?? t('next.machine.loading')}</span>
           {others.length > 0 && <span className="hx-machine__more">{t('next.machine.clickForAll')}</span>}
@@ -108,7 +111,7 @@ const MachineCard = ({ machine, others, switching, onPick, onManage }: IMachineC
           </div>
         )}
         <div className="hx-machine__others">
-          <div className="hx-machine__others-in" inert={!open}>
+          <div className="hx-machine__others-in" inert={!pinned}>
             {others.length > 0 && <div className="hx-machine__others-label">{t('next.machine.others')}</div>}
             {others.map((other) => {
               const busy = switching?.id === other.id;
@@ -137,7 +140,7 @@ const MachineCard = ({ machine, others, switching, onPick, onManage }: IMachineC
                 type="button"
                 className="hx-machine__manage"
                 onClick={() => {
-                  setOpen(false);
+                  close();
                   onManage();
                 }}
               >

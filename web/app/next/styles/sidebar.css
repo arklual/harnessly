@@ -390,8 +390,9 @@
     background 240ms var(--hx-ease-out),
     color 240ms var(--hx-ease-out);
 }
-.hx-machine:hover .hx-machine__chip,
-.hx-machine:focus-within .hx-machine__chip {
+.hx-machine__chip:hover,
+.hx-machine__chip:focus-visible,
+.hx-machine[data-hover='true'] .hx-machine__chip {
   background: var(--hx-bg-hover);
   color: var(--hx-fg-1);
 }
@@ -452,17 +453,16 @@
   top: -10px;
   height: 10px;
 }
-.hx-machine:hover .hx-machine__pop,
-.hx-machine:focus-within .hx-machine__pop {
+.hx-machine[data-hover='true'] .hx-machine__pop {
   opacity: 1;
   visibility: visible;
   transform: none;
   filter: none;
   transition:
-    opacity 240ms var(--hx-ease-out) 120ms,
-    transform 420ms var(--hx-ease-out) 120ms,
-    filter 420ms var(--hx-ease-out) 120ms,
-    visibility 0s linear 120ms;
+    opacity 240ms var(--hx-ease-out),
+    transform 420ms var(--hx-ease-out),
+    filter 420ms var(--hx-ease-out),
+    visibility 0s linear;
 }
 .hx-machine__head {
   display: flex;
@@ -512,8 +512,7 @@
     opacity 200ms var(--hx-ease-out),
     transform 300ms var(--hx-ease-out);
 }
-.hx-machine:hover .hx-machine__row,
-.hx-machine:focus-within .hx-machine__row {
+.hx-machine[data-hover='true'] .hx-machine__row {
   opacity: 1;
   transform: none;
   transition-delay: calc(180ms + var(--j) * 45ms);
@@ -548,8 +547,7 @@
   transform-origin: left;
   transition: transform 200ms var(--hx-ease-out);
 }
-.hx-machine:hover .hx-machine__bar i,
-.hx-machine:focus-within .hx-machine__bar i {
+.hx-machine[data-hover='true'] .hx-machine__bar i {
   transform: none;
   transition: transform 800ms var(--hx-ease-out) calc(240ms + var(--j) * 60ms);
 }
@@ -805,8 +803,7 @@
   top: auto;
   bottom: -10px;
 }
-.hx-user .hx-machine:hover .hx-machine__pop,
-.hx-user .hx-machine:focus-within .hx-machine__pop {
+.hx-user .hx-machine[data-hover='true'] .hx-machine__pop {
   transform: none;
 }
 .hx-avatar {
@@ -1470,7 +1467,8 @@ button.hx-nav__add {
   text-decoration: underline;
 }
 
-.hx-machine:focus-within .hx-machine__chip {
+.hx-machine__chip:focus-visible,
+.hx-machine[data-hover='true'] .hx-machine__chip {
   background: var(--hx-shell-hover);
 }
 .hx-machine__wait {

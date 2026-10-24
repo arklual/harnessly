@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import LimitsChip from '@/next/features/limits/limits-chip';
 import type { LimitsView, ProviderLimits } from '@/next/features/limits/model';
 
@@ -60,6 +60,29 @@ describe('LimitsChip', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     // The card leaves in its closing phase before it is gone.
     expect(screen.getByRole('dialog').getAttribute('data-state')).toBe('closing');
+  });
+
+  it('opens the card on hover after a short delay, keeps it on the card, and lets it go when the pointer goes', () => {
+    vi.useFakeTimers();
+    try {
+      render(<LimitsChip view={ready(limits())} />);
+      const chip = screen.getByRole('button', { name: /Claude limits/ });
+      fireEvent.pointerOver(chip, { pointerType: 'mouse' });
+      expect(screen.queryByRole('dialog')).toBeNull();
+      act(() => void vi.advanceTimersByTime(120));
+      const card = screen.getByRole('dialog');
+      // From the chip onto the card: it stays.
+      fireEvent.pointerOut(chip, { pointerType: 'mouse', relatedTarget: card });
+      fireEvent.pointerOver(card, { pointerType: 'mouse', relatedTarget: chip });
+      act(() => void vi.advanceTimersByTime(2000));
+      expect(screen.getByRole('dialog').getAttribute('data-state')).toBe('open');
+      // Off the card, resting away from both: it leaves.
+      fireEvent.pointerOut(card, { pointerType: 'mouse', relatedTarget: document.body });
+      act(() => void vi.advanceTimersByTime(400));
+      expect(screen.getByRole('dialog').getAttribute('data-state')).toBe('closing');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('says so, and draws no number, for an agent that reports no window', () => {
