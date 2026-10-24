@@ -2,6 +2,8 @@
 // kinds and the conversations drawing them; a new project opens a conversation of an agent in its folder. The pictures
 // come from the runtime's library route; a board opens in a preview slot of its own origin.
 import { platformPath, runtimePath } from '@/next/core/net/machine';
+import { runtimeJson } from '@/next/core/net/runtime-json';
+import { readCheck, readPageLog } from '@/next/features/designly/server-data';
 import { wordedPage } from '@/next/core/net/worded';
 import {
   parseDesignlyRefusal,
@@ -72,4 +74,24 @@ export const isPublicAddress = (href: string): boolean => {
   } catch {
     return false;
   }
+};
+
+/** What the open pages of the design logged to the library (errors, long tasks, slow loads), the newest 200. */
+export const fetchPageLog = async (m: MachineId, id: string, signal?: AbortSignal) => {
+  const answer = await runtimeJson<{ entries: unknown }>(
+    m,
+    platformPath(`/design/library/log?artifact=${encodeURIComponent(id)}`),
+    { signal, cache: 'no-store' },
+  );
+  return readPageLog(answer.entries);
+};
+
+/** The design's last check in a headless browser; null when it was never checked. */
+export const fetchCheck = async (m: MachineId, id: string, signal?: AbortSignal) => {
+  const answer = await runtimeJson<{ report: unknown }>(
+    m,
+    platformPath(`/design/library/check?artifact=${encodeURIComponent(id)}`),
+    { signal, cache: 'no-store' },
+  );
+  return readCheck(answer.report);
 };

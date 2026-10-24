@@ -1033,7 +1033,7 @@ test('10. a new design opens with its chat; an edit picked on its page goes to t
 
   // «More» offers picking too, with its key.
   await page.locator('.hx-browser__bar [aria-label="More"]').click();
-  await expect(page.locator('.hx-more__item').filter({ hasText: 'Inspect element' })).toContainText('V');
+  await expect(page.locator('.hx-more__item').filter({ hasText: 'Inspect element' })).toContainText('⇧⌘C');
   await page.keyboard.press('Escape');
   await expect(page.locator('.hx-more')).toHaveCount(0);
 
@@ -1068,7 +1068,7 @@ test('10. a new design opens with its chat; an edit picked on its page goes to t
   await expect(sent).toContainText('#1 h1 · «Coffee for everyone»', { timeout: 30_000 });
 });
 
-test('10b. the page is shown with its live settings and its DevTools: the console and the network of the page', async () => {
+test('10b. the page is shown with its live settings and its DevTools: the elements, the console, the network and the server of the page', async () => {
   const section = page.locator('.hx-site');
   const frame = page.frameLocator('.hx-site__iframe');
   const overrides = () =>
@@ -1115,13 +1115,16 @@ test('10b. the page is shown with its live settings and its DevTools: the consol
   const dev = page.locator('.hx-devtools');
   await expect(dev).toHaveAttribute('data-open', 'true');
   await expect(section).toHaveAttribute('data-dev', 'true');
+  await expect(dev.locator('.hx-devtools__tab')).toContainText(['Elements', 'Console', 'Network', 'Server']);
   await frame.locator('h1').evaluate(() => {
     console.error('boom from the page');
     void fetch('/missing-for-devtools').catch(() => undefined);
   });
   const row = dev.locator('.hx-devrow[data-lv="error"]');
   await expect(row).toContainText('boom from the page', { timeout: 30_000 });
-  await expect(dev.locator('.hx-devtools__tab').first().locator('.hx-devtools__badge')).toHaveText('1');
+  await expect(
+    dev.locator('.hx-devtools__tab', { hasText: 'Console' }).locator('.hx-devtools__badge'),
+  ).toHaveText('1');
   await dev.locator('.hx-devtools__tab', { hasText: 'Network' }).click();
   const missing = dev.locator('.hx-devrow', { hasText: 'missing-for-devtools' });
   await expect(missing).toContainText('404', { timeout: 30_000 });
@@ -1137,10 +1140,123 @@ test('10b. the page is shown with its live settings and its DevTools: the consol
   await dev.locator('.hx-devchip').first().click();
   await page.locator('.hx-site-menu--up .hx-option', { hasText: 'No throttling' }).click();
   await expect(dev.locator('.hx-devchip').first()).toContainText('No throttling');
+  // The elements: the page's tree from the board's own script, opened by node; a row is lit on the page while the pointer
+  // is on it, and a taken node shows its box, place and styles.
+  // E2E_SHOTS names a folder for pictures of the two tabs, to set beside the design's; the page is shown without the chat.
+  const shots = process.env.E2E_SHOTS;
+  const shoot = async (name: string) => {
+    if (!shots) return;
+    await page.locator('.hx-site-modes__item[aria-label="Island"]').click();
+    await expect(section).toHaveAttribute('data-mode', 'island');
+    // The site slides and the page is laid out anew; the picture is taken when both are still.
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: join(shots, `${name}.png`) });
+    await page.locator('.hx-site-modes__item[aria-label="Chat"]').click();
+    await expect(section).toHaveAttribute('data-mode', 'chat');
+  };
+  await dev.locator('.hx-devtools__tab', { hasText: 'Elements' }).click();
+  const els = dev.locator('.hx-els');
+  const tag = (name: string) =>
+    els.locator('.hx-els__item', { has: page.locator('.hx-els__tag', { hasText: `<${name}` }) });
+  await expect(els.locator('.hx-els__row').first()).toContainText('<html', { timeout: 30_000 });
+  // The document and its body are open; the head is not.
+  await expect(tag('body')).toBeVisible();
+  await expect(tag('h1')).toContainText('#hero');
+  await expect(tag('h1')).toContainText('Coffee for everyone');
+  await expect(tag('title')).toHaveCount(0);
+  await tag('head').locator('.hx-els__twist').click();
+  await expect(tag('title')).toBeVisible();
+  await tag('head').locator('.hx-els__twist').click();
+  await expect(tag('title')).toHaveCount(0);
+  // The page's own markup is the page's: the library's panel and the light are not in the tree.
+  await expect(els.locator('.hx-els__row', { hasText: 'data-tk' })).toHaveCount(0);
+  const mark = frame.locator('[data-tk-library-mark]');
+  await expect(mark).toBeHidden();
+  await tag('h1').hover();
+  const heroBox = await frame.locator('#hero').boundingBox();
+  await expect(mark).toBeVisible();
+  await expect.poll(async () => (await mark.boundingBox())?.width).toBeCloseTo(heroBox?.width ?? -1, 0);
+  await tag('h1').locator('.hx-els__row').click();
+  const side = els.locator('.hx-els__side');
+  await expect(side.locator('.hx-els__sel')).toHaveText('h1#hero');
+  await expect(side.locator('.hx-els__label')).toHaveText('Coffee for everyone');
+  await expect(side.locator('.hx-els__dim')).toHaveText(
+    new RegExp(`^${Math.round(heroBox?.width ?? 0)} × ${Math.round(heroBox?.height ?? 0)}$`),
+  );
+  await expect(side.locator('.hx-els__kv dt')).toContainText([
+    'Position',
+    'Viewport',
+    'File',
+    'display',
+    'font-size',
+  ]);
+  await expect(side.locator('.hx-els__kv dd', { hasText: 'main.dc.html' })).toBeVisible();
+  await shoot('elements');
+  await els.locator('.hx-els__tree').hover({ position: { x: 4, y: 4 } });
+  // «Inspect» picks a node by a click on the page, which acts on nothing else; it and «Pick» do not go together.
+  const inspect = dev.locator('.hx-devtools__head [aria-label="Inspect element"]');
+  await inspect.click();
+  await expect(inspect).toHaveAttribute('aria-pressed', 'true');
+  await frame.locator('p').hover();
+  await expect.poll(async () => (await mark.boundingBox())?.height).toBeGreaterThan(0);
+  await frame.locator('p').click();
+  await expect(inspect).toHaveAttribute('aria-pressed', 'false');
+  await expect(side.locator('.hx-els__sel')).toHaveText('p');
+  await expect(side.locator('.hx-els__label')).toHaveText('Menu');
+  await expect(tag('p').locator('.hx-els__row')).toHaveAttribute('aria-selected', 'true');
+  await inspect.click();
+  await page.locator('.hx-browser__tool').click();
+  await expect(inspect).toHaveAttribute('aria-pressed', 'false');
+  await expect(section).toHaveAttribute('data-pick', 'true');
+  await page.locator('.hx-browser__tool').click();
+  await expect(section).toHaveAttribute('data-pick', 'false');
+  await inspect.click();
+  await page.keyboard.press('Escape');
+  await expect(inspect).toHaveAttribute('aria-pressed', 'false');
+  // The node goes to the field.
+  await side.locator('.hx-els__send').click();
+  await expect(page.locator('.hx-island__input')).toHaveValue(/^Elements: p «Menu» · \d+ × \d+$/);
+  // Another tab takes the light off the page.
+  await dev.locator('.hx-devtools__tab', { hasText: 'Console' }).click();
+  await expect(mark).toBeHidden();
+
+  // The server: the runtime serves the board itself, so its record is the board's requests to it, what the page logged
+  // to the library and the last check; a kind of record it does not keep is said not to exist.
+  await frame.locator('h1').evaluate(() => {
+    setTimeout(() => {
+      throw new Error('boom for the server tab');
+    });
+  });
+  await dev.locator('.hx-devtools__tab', { hasText: 'Server' }).click();
+  const server = dev.locator('.hx-devrow[data-tab="server"]');
+  await expect(server.filter({ hasText: /GET \/a\/[^ ]+\/p\/main\.dc\.html → 200/ }).first()).toBeVisible({
+    timeout: 30_000,
+  });
+  const boom = server.filter({ hasText: 'boom for the server tab' });
+  await expect(boom).toHaveAttribute('data-lv', 'error', { timeout: 30_000 });
+  // The tab's badge counts the error rows (the failed request for the missing file is one of them), and «Errors» keeps them.
+  const serverBadge = dev.locator('.hx-devtools__tab', { hasText: 'Server' }).locator('.hx-devtools__badge');
+  await expect(serverBadge).toHaveText(/^[1-9]\d*$/);
+  await expect(dev.locator('.hx-devtools__foot')).toContainText('no build or import log');
+  const errors = Number(await serverBadge.textContent());
+  await dev.locator('.hx-devtype', { hasText: 'Errors' }).click();
+  await expect(server).toHaveCount(errors);
+  await expect(server.filter({ hasText: 'missing-for-devtools → 404' })).toHaveCount(1);
+  if (shots) await frame.getByRole('button', { name: 'Hide' }).click();
+  await shoot('server');
+  await boom.hover();
+  await boom.locator('.hx-devrow__send').click();
+  await expect(page.locator('.hx-island__input')).toHaveValue(/Server: Error: boom for the server tab/);
+  await dev.locator('.hx-devtype', { hasText: 'All' }).click();
+  await dev.locator('.hx-devtools__head [aria-label="Clear"]').click();
+  await expect(boom).toHaveCount(0);
+  await expect(serverBadge).toHaveCount(0);
+  await dev.locator('.hx-devtools__tab', { hasText: 'Network' }).click();
+
   // A line goes to the field.
   await missing.hover();
   await missing.locator('.hx-devrow__send').click();
-  await expect(page.locator('.hx-island__input')).toHaveValue(/^Network: GET .*missing-for-devtools → 404/);
+  await expect(page.locator('.hx-island__input')).toHaveValue(/Network: GET .*missing-for-devtools → 404/);
   // «Clear» hides what was there; ⌥⌘I shuts the panel.
   // The page may ask for more meanwhile, so what is checked is that the cleared line is gone.
   await dev.locator('.hx-devtools__head [aria-label="Clear"]').click();

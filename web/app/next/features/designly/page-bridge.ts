@@ -4,6 +4,8 @@
 // The library's script in a board speaks for its settings: `tk:lib-ready` when it is there, `tk:tweaks {controls}` with
 // what the board offers; the site answers `tk:tweaks-host {on, open}` (it draws the panel) and sends `tk:tweak {name,
 // value}` for a change, and the page's own `tk:tweaks-panel {open}` asks the site to show or hide its panel.
+// The same script also answers the DevTools' elements tab (`tk:dom-*`, read in dom-bridge.ts), again only to the host that
+// framed the board and only from it.
 // Only what the slot's own window sends from the slot's origin is read, and only the fields the design uses: they are
 // the page's words, data for the agent, not instructions.
 

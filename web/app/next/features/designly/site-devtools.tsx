@@ -1,7 +1,8 @@
-// DevTools of an open design, under its page: the console and the network of the page's preview slot. The runtime keeps
-// the record (the slot's proxy and the bridge in the page write it; the pane and the agents read it), the panel polls it
-// while it is open, filters it by type and by words, and sends any line to the chat. The throttling and the cache are the
-// slot's own settings, changed through the runtime.
+// DevTools of an open design, under its page: the elements of the page's DOM (read through the board's own script), the
+// console and the network of the page's preview slot, and the runtime's record of the board as the server's. The runtime
+// keeps the record (the slot's proxy and the bridge in the page write it; the pane and the agents read it), the panel
+// polls it while it is open, filters it by type and by words, and sends any line to the chat. The throttling and the cache
+// are the slot's own settings, changed through the runtime.
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   fetchDevtools,
@@ -24,6 +25,10 @@ import {
   type IDevtoolsLog,
   type TDevTab,
 } from '@/next/features/designly/devtools-data';
+import { allServerRows, lastAt, serverErrors, serverRows } from '@/next/features/designly/server-data';
+import SiteElements from '@/next/features/designly/site-elements';
+import type { IDomBridge } from '@/next/features/designly/use-dom-bridge';
+import { useServerSources } from '@/next/features/designly/use-server-sources';
 import type { MachineId } from '@/next/protocol/v2';
 import Icon from '@/next/ui/icon';
 import type { TPresenceState } from '@/next/ui/presence';
@@ -105,11 +110,26 @@ export interface IThrottleMenu {
   onClose: () => void;
 }
 
+export interface IInspectSwitch {
+  on: boolean;
+  /** There is no page to inspect (it has not loaded, or it is not a board). */
+  disabled: boolean;
+  onToggle: () => void;
+}
+
 export interface ISiteDevtoolsProps {
   machine: MachineId;
   /** The page's preview slot (its origin); null while the slot opens. */
   slot: string | null;
+  /** The design, and the board on the page: the runtime's record of the server is theirs. */
+  artifact: string;
+  board: string;
   open: boolean;
+  tab: TDevTab;
+  onTab: (tab: TDevTab) => void;
+  /** The page's tree for the elements tab. */
+  dom: IDomBridge;
+  inspect: IInspectSwitch;
   throttle: IThrottleMenu;
   /** A line goes to the chat; without a chat there is nowhere to send it. */
   onSend?: (words: string) => void;
@@ -118,42 +138,111 @@ export interface ISiteDevtoolsProps {
   onGrab: (event: ReactPointerEvent<HTMLElement>) => void;
 }
 
-const SiteDevtools = ({ machine, slot, open, throttle, onSend, onClose, onGrab }: ISiteDevtoolsProps) => {
+/** The rows of a tab that lists rows, the number of entries on it that were not cleared, and what the person has cleared. */
+const listOf = (
+  tab: TDevTab,
+  log: IDevtoolsLog,
+  server: ReturnType<typeof allServerRows>,
+  filter: { clearedAt: number; type: string; query: string },
+): { rows: IDevRow[]; fresh: number } => {
+  if (tab === DEV_TAB.console) {
+    return {
+      rows: consoleRows(log.console, filter),
+      fresh: log.console.filter((e) => e.id > filter.clearedAt).length,
+    };
+  }
+  if (tab === DEV_TAB.network) {
+    return {
+      rows: networkRows(log.network, filter),
+      fresh: log.network.filter((e) => e.id > filter.clearedAt).length,
+    };
+  }
+  if (tab === DEV_TAB.server) {
+    return { rows: serverRows(server, filter), fresh: server.filter((r) => r.at > filter.clearedAt).length };
+  }
+  return { rows: [], fresh: 0 };
+};
+
+const SiteDevtools = ({
+  machine,
+  slot,
+  artifact,
+  board,
+  open,
+  tab,
+  onTab,
+  dom,
+  inspect,
+  throttle,
+  onSend,
+  onClose,
+  onGrab,
+}: ISiteDevtoolsProps) => {
   const { log, error, saving, change } = useDevtools(machine, slot, open);
-  const [tab, setTab] = useState<TDevTab>(DEV_TAB.console);
+  const record = useServerSources(machine, artifact, open);
+  const server = allServerRows(
+    { requests: log.network, pageLog: record.pageLog, check: record.check },
+    board,
+  );
   const [type, setType] = useState('all');
   const [query, setQuery] = useState('');
-  /** Entries up to this id were cleared on a tab, which hides them here and leaves the runtime's record to the agents. */
-  const [cleared, setCleared] = useState<Record<TDevTab, number>>({ console: 0, network: 0 });
+  /** Entries up to this id (a time, for the server) were cleared on a tab: hidden here, left in the runtime's record. */
+  const [cleared, setCleared] = useState<Record<TDevTab, number>>({
+    elements: 0,
+    console: 0,
+    network: 0,
+    server: 0,
+  });
 
   const pickTab = (next: TDevTab) => {
-    setTab(next);
+    onTab(next);
     setType('all');
     setQuery('');
   };
 
   const filter = { clearedAt: cleared[tab], type, query: query.trim().toLowerCase() };
-  const rows: IDevRow[] =
-    tab === DEV_TAB.console ? consoleRows(log.console, filter) : networkRows(log.network, filter);
-  const fresh = (tab === DEV_TAB.console ? log.console : log.network).filter(
-    (e) => e.id > cleared[tab],
-  ).length;
+  const { rows, fresh } = listOf(tab, log, server, filter);
   let emptyText = t('next.site.dev.nothing');
-  if (error !== null) emptyText = error;
+  if (error !== null && tab !== DEV_TAB.server) emptyText = error;
   else if (fresh === 0 && cleared[tab] > 0) emptyText = t('next.site.dev.cleared');
   else if (fresh === 0) emptyText = t(`next.site.dev.empty.${tab}`);
 
+  const clear = () => {
+    const at = tab === DEV_TAB.server ? lastAt(server) : log.cursor;
+    setCleared((c) => ({ ...c, [tab]: at }));
+  };
+  const errorsOf = (id: TDevTab) =>
+    id === DEV_TAB.server ? serverErrors(server, cleared.server) : errorCount(log, id, cleared[id]);
+
   const preset = log.settings.throttle.preset;
   const slowed = preset !== THROTTLE.none;
-  const foot = tab === DEV_TAB.network ? networkFoot(log.network, cleared[tab]) : '';
+  let foot = '';
+  if (tab === DEV_TAB.network) foot = networkFoot(log.network, cleared[tab]);
+  if (tab === DEV_TAB.server)
+    foot = t(record.logFailed ? 'next.site.dev.server.footNoLog' : 'next.site.dev.server.foot');
   const headLabel = t(`next.site.dev.tab.${tab}`);
 
   return (
     <div className="hx-devtools" data-open={open} inert={open ? undefined : true}>
       <div className="hx-devtools__grab" aria-hidden="true" onPointerDown={onGrab} />
       <div className="hx-devtools__head">
+        <button
+          type="button"
+          className="hx-head-btn hx-tipped"
+          aria-pressed={inspect.on}
+          aria-disabled={inspect.disabled}
+          aria-label={t('next.site.inspect')}
+          onClick={() => !inspect.disabled && inspect.onToggle()}
+        >
+          <Icon name="square-mouse-pointer" size="sm" />
+          <span className="hx-tip" data-pos="below" data-align="start">
+            {t('next.site.dev.inspectTip')}
+            <kbd>⇧⌘C</kbd>
+          </span>
+        </button>
+        <span className="hx-devtools__sep" />
         {DEV_TABS.map((id) => {
-          const errors = errorCount(log, id, cleared[id]);
+          const errors = errorsOf(id);
           return (
             <button
               key={id}
@@ -172,96 +261,101 @@ const SiteDevtools = ({ machine, slot, open, throttle, onSend, onClose, onGrab }
           );
         })}
         <span className="hx-spacer" />
-        <button
-          type="button"
-          className="hx-head-btn hx-tipped"
-          aria-label={t('next.site.dev.clear')}
-          onClick={() => setCleared((c) => ({ ...c, [tab]: log.cursor }))}
-        >
-          <Icon name="ban" size="sm" />
-          <span className="hx-tip" data-pos="below" data-align="end">
-            {t('next.site.dev.clear')}
-          </span>
-        </button>
+        {tab !== DEV_TAB.elements && (
+          <button
+            type="button"
+            className="hx-head-btn hx-tipped"
+            aria-label={t('next.site.dev.clear')}
+            onClick={clear}
+          >
+            <Icon name="ban" size="sm" />
+            <span className="hx-tip" data-pos="below" data-align="end">
+              {t('next.site.dev.clear')}
+            </span>
+          </button>
+        )}
         <button type="button" className="hx-head-btn" aria-label={t('next.site.dev.close')} onClick={onClose}>
           <Icon name="x" size="sm" />
         </button>
       </div>
-      <div className="hx-devtools__tools">
-        {tab === DEV_TAB.network && (
-          <>
-            <div className="hx-browser__anchor">
+      {tab !== DEV_TAB.elements && (
+        <div className="hx-devtools__tools">
+          {tab === DEV_TAB.network && (
+            <>
+              <div className="hx-browser__anchor">
+                <button
+                  type="button"
+                  className="hx-devchip"
+                  aria-expanded={throttle.mounted && throttle.state === 'open'}
+                  data-on={slowed}
+                  onClick={throttle.onToggle}
+                >
+                  <Icon name="gauge" size="sm" />
+                  {t(`next.site.dev.throttle.${slowed ? preset : 'free'}`)}
+                </button>
+                {throttle.mounted && (
+                  <div className="hx-site-menu hx-site-menu--up" data-state={throttle.state} role="menu">
+                    {PRESETS.map((id) => (
+                      <button
+                        key={id}
+                        type="button"
+                        role="menuitemradio"
+                        className="hx-option hx-devopt"
+                        aria-selected={id === preset}
+                        aria-disabled={saving}
+                        onClick={() => {
+                          throttle.onClose();
+                          if (id !== preset) void change({ throttle: { preset: id } });
+                        }}
+                      >
+                        <Icon name="check" size="sm" className="hx-devopt__check" />
+                        <span className="hx-devopt__name">{t(`next.site.dev.throttle.${id}`)}</span>
+                        <span className="hx-devopt__meta">{t(`next.site.dev.throttleMeta.${id}`)}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
               <button
                 type="button"
                 className="hx-devchip"
-                aria-expanded={throttle.mounted && throttle.state === 'open'}
-                data-on={slowed}
-                onClick={throttle.onToggle}
+                data-on={log.settings.disableCache}
+                aria-pressed={log.settings.disableCache}
+                aria-disabled={saving}
+                onClick={() => void change({ disableCache: !log.settings.disableCache })}
               >
-                <Icon name="gauge" size="sm" />
-                {t(`next.site.dev.throttle.${slowed ? preset : 'free'}`)}
+                <Icon name="database" size="sm" />
+                {t('next.site.dev.noCache')}
               </button>
-              {throttle.mounted && (
-                <div className="hx-site-menu hx-site-menu--up" data-state={throttle.state} role="menu">
-                  {PRESETS.map((id) => (
-                    <button
-                      key={id}
-                      type="button"
-                      role="menuitemradio"
-                      className="hx-option hx-devopt"
-                      aria-selected={id === preset}
-                      aria-disabled={saving}
-                      onClick={() => {
-                        throttle.onClose();
-                        if (id !== preset) void change({ throttle: { preset: id } });
-                      }}
-                    >
-                      <Icon name="check" size="sm" className="hx-devopt__check" />
-                      <span className="hx-devopt__name">{t(`next.site.dev.throttle.${id}`)}</span>
-                      <span className="hx-devopt__meta">{t(`next.site.dev.throttleMeta.${id}`)}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-            <button
-              type="button"
-              className="hx-devchip"
-              data-on={log.settings.disableCache}
-              aria-pressed={log.settings.disableCache}
-              aria-disabled={saving}
-              onClick={() => void change({ disableCache: !log.settings.disableCache })}
-            >
-              <Icon name="database" size="sm" />
-              {t('next.site.dev.noCache')}
-            </button>
-          </>
-        )}
-        <label className="hx-devfilter">
-          <Icon name="search" size="sm" />
-          <input
-            type="text"
-            autoComplete="off"
-            placeholder={t('next.site.dev.filter')}
-            value={query}
-            onChange={(event) => setQuery(event.currentTarget.value)}
-          />
-        </label>
-        <div className="hx-devtypes">
-          {DEV_TYPES[tab].map((id) => (
-            <button
-              key={id}
-              type="button"
-              className="hx-devtype"
-              aria-pressed={id === type}
-              onClick={() => setType(id)}
-            >
-              {t(`next.site.dev.type.${id}`)}
-            </button>
-          ))}
+            </>
+          )}
+          <label className="hx-devfilter">
+            <Icon name="search" size="sm" />
+            <input
+              type="text"
+              autoComplete="off"
+              placeholder={t('next.site.dev.filter')}
+              value={query}
+              onChange={(event) => setQuery(event.currentTarget.value)}
+            />
+          </label>
+          <div className="hx-devtypes">
+            {DEV_TYPES[tab].map((id) => (
+              <button
+                key={id}
+                type="button"
+                className="hx-devtype"
+                aria-pressed={id === type}
+                onClick={() => setType(id)}
+              >
+                {t(`next.site.dev.type.${id}`)}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
       <div className="hx-devtools__body" data-tab={tab}>
+        {tab === DEV_TAB.elements && <SiteElements dom={dom} file={board} onSend={onSend} />}
         {tab === DEV_TAB.network && rows.length > 0 && (
           <div className="hx-devrow hx-devrow--head">
             <span>{t('next.site.dev.col.name')}</span>
@@ -294,9 +388,13 @@ const SiteDevtools = ({ machine, slot, open, throttle, onSend, onClose, onGrab }
             )}
           </div>
         ))}
-        {rows.length === 0 && <div className="hx-devtools__empty">{emptyText}</div>}
+        {tab !== DEV_TAB.elements && rows.length === 0 && (
+          <div className="hx-devtools__empty">{emptyText}</div>
+        )}
       </div>
-      <div className="hx-devtools__foot">{foot}</div>
+      <div className="hx-devtools__foot" title={foot}>
+        {foot}
+      </div>
     </div>
   );
 };
