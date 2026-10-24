@@ -394,6 +394,7 @@ export const SiteIsland = (props: ISiteIslandProps) => {
               <Icon name="square-dashed-mouse-pointer" />
               <span className="hx-tip" data-align="end">
                 {t('next.notes.pickTip')}
+                <kbd>V</kbd>
               </span>
             </button>
           )}
