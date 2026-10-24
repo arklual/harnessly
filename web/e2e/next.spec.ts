@@ -849,6 +849,15 @@ test('7f. a chip opens what it names in its own view: a task in the task tab, a 
   await feed().locator('.hx-ref').filter({ hasText: 'example.com' }).last().click();
   await expect(pane.locator('.hx-tab[aria-selected="true"]')).toContainText('example.com');
 
+  // Closing the tabs one by one never leaves the pane empty: the last gives way to the tools, as «+» opens them.
+  for (let left = await pane.locator('.hx-tab').count(); left > 0; left--) {
+    const current = pane.locator('.hx-tab[aria-selected="true"]');
+    if ((await current.count()) === 0 || (await pane.locator('.hx-tl').count()) > 0) break;
+    await current.hover();
+    await current.locator('.hx-tab__x').click();
+  }
+  await expect(pane.locator('.hx-tl')).toBeVisible();
+
   await page.locator('.hx-header').click();
   await page.keyboard.press('Escape');
   await expect(pane).toHaveCount(0);

@@ -499,7 +499,9 @@ const PaneBody = (props: IPaneBodyProps) => {
     const at = tabs.findIndex((x) => x.id === id);
     const rest = tabs.filter((x) => x.id !== id);
     if (rest.length === 0 && legacy.tabs.length === 0) {
-      props.onClose();
+      // The pane is never empty: the last tab gives way to the tools, as the plus opens them; only the tools close it.
+      if (tabs.find((x) => x.id === id)?.kind === 'tools') props.onClose();
+      else replace(id, { id: nextId(), kind: 'tools' });
       return;
     }
     setTabs(() => rest);
@@ -510,6 +512,10 @@ const PaneBody = (props: IPaneBodyProps) => {
     if (isLegacyTab(id)) {
       const at = legacy.tabs.findIndex((x) => x.id === id);
       legacy.close(id);
+      if (tabs.length === 0 && legacy.tabs.length === 1) {
+        addLauncher();
+        return;
+      }
       if (id === active)
         setActive(legacy.tabs[at + 1]?.id ?? legacy.tabs[at - 1]?.id ?? tabs.at(-1)?.id ?? '');
       return;
