@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { quoteLabel, withQuotes } from '@/next/stores/quotes';
+import { quoteLabel, quoteTitle, withQuotes } from '@/next/stores/quotes';
 
 describe('quotes', () => {
   it('lead the message as Markdown quotes, a remark under its quote', () => {
@@ -18,10 +18,15 @@ describe('quotes', () => {
     expect(withQuotes([], 'plain')).toBe('plain');
   });
 
-  it('name a chip by the quote, shortened, and the remark after a dash', () => {
+  it('name a chip by the quote, shortened; with a remark the remark leads and the quote follows', () => {
     expect(quoteLabel({ id: 'q', text: 'short', note: null })).toBe('«short»');
+    expect(quoteLabel({ id: 'q', text: 'short', note: 'wrong' })).toBe('wrong · «short»');
     const long = quoteLabel({ id: 'q', text: 'x'.repeat(80), note: 'y'.repeat(60) });
-    expect(long.startsWith(`«${'x'.repeat(33)}…» — `)).toBe(true);
-    expect(long.endsWith('…')).toBe(true);
+    expect(long.startsWith(`${'y'.repeat(39)}… · «${'x'.repeat(23)}…»`)).toBe(true);
+  });
+
+  it('hint a chip with the whole quote and the remark under it', () => {
+    expect(quoteTitle({ id: 'q', text: 'the part', note: null })).toBe('«the part»');
+    expect(quoteTitle({ id: 'q', text: 'the part', note: 'is wrong' })).toBe('«the part»\n\nis wrong');
   });
 });

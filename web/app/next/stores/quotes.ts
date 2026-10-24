@@ -36,11 +36,14 @@ export const clearQuotes = (conv: ConvId): void => quotesStore.delete(conv);
 const shorten = (text: string, n: number): string =>
   text.length > n ? `${text.slice(0, n - 1).trim()}…` : text;
 
-/** The chip's words: the quote in guillemets, and the remark after a dash. */
+/** The chip's words: the quote in guillemets; with a remark, the remark leads and the quote follows after a dot. */
 export const quoteLabel = (q: Quote): string => {
-  const head = `«${shorten(q.text, q.note ? 34 : 60)}»`;
-  return q.note ? `${head} — ${shorten(q.note, 40)}` : head;
+  if (!q.note) return `«${shorten(q.text, 60)}»`;
+  return `${shorten(q.note, 40)} · «${shorten(q.text, 24)}»`;
 };
+
+/** The chip's hint: the whole quote, and the remark under it. */
+export const quoteTitle = (q: Quote): string => (q.note ? `«${q.text}»\n\n${q.note}` : `«${q.text}»`);
 
 /** The message as it goes: every quote as a Markdown quote with its remark under it, then the person's text. */
 export const withQuotes = (quotes: readonly Quote[], text: string): string => {
