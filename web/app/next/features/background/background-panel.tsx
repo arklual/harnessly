@@ -34,11 +34,18 @@ export interface IBackgroundPanelProps {
   onStop: (task: BackgroundTask) => void;
 }
 
+const OVER_WORD = {
+  done: 'next.bg.done',
+  failed: 'next.bg.failed',
+  stopped: 'next.bg.stopped',
+} as const;
+
+/** A running task says how long it has gone; one that is over says how it ended and how long it took. */
 const stateLabel = (task: BackgroundTask, now: number): string => {
   if (task.status === 'running') return elapsed(now - task.startedAt);
-  if (task.status === 'done') return t('next.bg.done');
-  if (task.status === 'failed') return t('next.bg.failed');
-  return t('next.bg.stopped');
+  const word = t(OVER_WORD[task.status]);
+  if (task.endedAt === null || task.endedAt <= task.startedAt) return word;
+  return `${word} · ${elapsed(task.endedAt - task.startedAt)}`;
 };
 
 const summaryOf = (group: TGroup, tasks: readonly BackgroundTask[]): string => {

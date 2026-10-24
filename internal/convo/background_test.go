@@ -235,3 +235,67 @@ func TestTheRecordCountsTheSubagentsStillRunning(t *testing.T) {
 		t.Fatalf("none is left: %d", n)
 	}
 }
+
+func ended(id, title string, started, at wire.Ms, status wire.BackgroundStatus) wire.BackgroundTask {
+	task := wire.BackgroundTask{ID: id, ConversationID: convID, Kind: wire.BgSubagent, Title: title, StartedAt: started, Status: status}
+	task.EndedAt = &at
+	return task
+}
+
+// The snapshot a person opens the chat with lists the subagents that ended beside the ones that run, and a finished one
+// is no agent the chat waits for.
+func TestTheSnapshotListsTheSubagentsThatEnded(t *testing.T) {
+	r := newRig(t)
+	f := &fakeBackground{}
+	r.withBackground(f)
+	r.open()
+	r.settle(wire.StateReady)
+	run := shell("a1", "audit backend", 1_800_000_000_100)
+	run.Kind, run.Stoppable = wire.BgSubagent, false
+	f.set(run, ended("a2", "audit shell", 1_800_000_000_200, 1_800_000_000_900, wire.BgStatusDone))
+	r.tick(bgEvery)
+	got := r.snap().Background
+	if len(got) != 2 || got[0].ID != "a1" || got[0].Status != wire.BgStatusRunning || got[1].ID != "a2" || got[1].Status != wire.BgStatusDone || got[1].EndedAt == nil {
+		t.Fatalf("%+v", got)
+	}
+	cs, err := r.rt.Conversations(t.Context())
+	if err != nil || cs.Conversations[0].BgAgents != 1 {
+		t.Fatalf("%v %+v", err, cs.Conversations)
+	}
+	// It finishes: the same task, done, goes out whole, and nothing is waited for.
+	f.set(ended("a1", "audit backend", 1_800_000_000_100, 1_800_000_001_000, wire.BgStatusDone), ended("a2", "audit shell", 1_800_000_000_200, 1_800_000_000_900, wire.BgStatusDone))
+	r.tick(bgEvery)
+	if got := r.bgEvents(); !slices.Equal(got, []string{"upsert:a1:running", "upsert:a2:done", "upsert:a1:done"}) {
+		t.Fatalf("%v", got)
+	}
+	if cs, _ := r.rt.Conversations(t.Context()); cs.Conversations[0].BgAgents != 0 {
+		t.Fatalf("%+v", cs.Conversations)
+	}
+}
+
+// An agent that left takes what ran with it, but the subagents that ended stay for a chat somebody opens; one nobody
+// opens is not read.
+func TestTheEndedSubagentsOutliveTheAgent(t *testing.T) {
+	r := newRig(t)
+	f := &fakeBackground{}
+	r.withBackground(f)
+	r.open()
+	r.settle(wire.StateReady)
+	run := shell("a1", "audit backend", 1_800_000_000_100)
+	run.Kind, run.Stoppable = wire.BgSubagent, false
+	f.set(run, shell("b1", "npm run dev", 1_800_000_000_300), ended("a2", "audit shell", 1_800_000_000_200, 1_800_000_000_900, wire.BgStatusDone))
+	r.tick(bgEvery)
+	r.machine.probes["s1"] = Probe{}
+	for range 5 {
+		r.tick(10 * time.Second)
+	}
+	if st := r.state(); st.K != wire.StateGone {
+		t.Fatalf("%+v", st)
+	}
+	_ = r.snap() // the first look at the chat since the agent left: the read follows
+	r.tick(bgEvery)
+	got := r.snap().Background
+	if len(got) != 1 || got[0].ID != "a2" || got[0].Status != wire.BgStatusDone {
+		t.Fatalf("%+v", got)
+	}
+}

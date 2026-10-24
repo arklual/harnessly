@@ -20,7 +20,17 @@ import (
 // v2Background is the live runtime's view of an agent's background work: what the transcript says runs (read
 // incrementally, shared with the Legacy feed), trimmed by the agent's own footer, and the processes of a shell or a
 // monitor, ended by their output file.
-type v2Background struct{ reader *background.Reader }
+type v2Background struct {
+	reader *background.Reader
+	now    func() time.Time // nil for the clock
+}
+
+// Subagents that ended stay in the list for a while, so a person who comes back sees what they did: at most this many,
+// none that ended longer ago than endedFor.
+const (
+	endedFor = time.Hour
+	endedMax = 12
+)
 
 var _ convo.Background = v2Background{}
 
@@ -32,7 +42,8 @@ func (b v2Background) Tasks(c wire.Conversation, pane string) []wire.BackgroundT
 	if c.Provider != wire.ProviderClaude || c.TranscriptPath == "" || b.reader == nil {
 		return out
 	}
-	for _, t := range background.ReconcileWithFooter(b.reader.Read(c.TranscriptPath), pane, pane != "") {
+	running, ended := b.reader.ReadAll(c.TranscriptPath)
+	for _, t := range background.ReconcileWithFooter(running, pane, pane != "") {
 		task := wire.BackgroundTask{ID: t.ID, ConversationID: c.ID, Title: t.Label, Status: wire.BgStatusRunning, OutputPath: t.Output}
 		if t.StartedAt > 0 {
 			task.StartedAt = wire.Ms(t.StartedAt)
@@ -55,7 +66,45 @@ func (b v2Background) Tasks(c wire.Conversation, pane string) []wire.BackgroundT
 		}
 		out = append(out, task)
 	}
+	return append(out, b.endedTasks(c, ended)...)
+}
+
+// endedTasks are the subagents that ended lately, the latest first, as the page draws them: done, failed or stopped.
+func (b v2Background) endedTasks(c wire.Conversation, ended []background.Ended) []wire.BackgroundTask {
+	clock := b.now
+	if clock == nil {
+		clock = time.Now
+	}
+	oldest := clock().Add(-endedFor).UnixMilli()
+	var out []wire.BackgroundTask
+	for _, e := range ended {
+		if len(out) == endedMax || int64(e.EndedAt) < oldest {
+			break
+		}
+		at := wire.Ms(e.EndedAt)
+		task := wire.BackgroundTask{ID: e.ID, ConversationID: c.ID, Kind: wire.BgSubagent, Title: e.Label, EndedAt: &at,
+			Status: endedStatus(e.Status)}
+		if e.StartedAt > 0 {
+			task.StartedAt = wire.Ms(e.StartedAt)
+		}
+		if task.Title == "" {
+			task.Title = "Subagent"
+		}
+		describeSubagent(&task, sessionmeta.ReadAgent(c.TranscriptPath, e.ID))
+		out = append(out, task)
+	}
 	return out
+}
+
+// endedStatus maps what the agent's notification said to the page's status.
+func endedStatus(s string) wire.BackgroundStatus {
+	switch s {
+	case "completed":
+		return wire.BgStatusDone
+	case "killed", "stopped", "cancelled":
+		return wire.BgStatusStopped
+	}
+	return wire.BgStatusFailed
 }
 
 // describeSubagent adds what the subagent's own files say: the model and effort it runs on, what it was started as

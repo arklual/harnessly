@@ -504,6 +504,8 @@ export function exportFeed(conv: ConvId, turns: number, resume: Resume): CachedF
     turns: [],
     entries: [],
   };
+  const background = backgroundStore.get(conv);
+  if (background && background.length > 0) out.background = background;
   for (const r of rows) {
     if (r.k === 'entry') {
       const e = entryStore.get(key(conv, r.id));
@@ -534,6 +536,12 @@ export interface CachedFeed {
   beforeTurnId: TurnId | null;
   turns: Turn[];
   entries: Entry[];
+  /**
+   * The background tasks at that cursor. The runtime answers a page that comes back from its cursor with the events it
+   * missed, not a snapshot, so what the page keeps of a task's start is all it has of it; a cache from before this field
+   * has none.
+   */
+  background?: BackgroundTask[];
 }
 
 /** Draws a cached feed before the network: source stays 'cached' until the channel's snapshot or events. */
@@ -548,4 +556,7 @@ export function importFeed(c: CachedFeed): void {
     rows: mergeRows(f.rows, incoming, () => false),
     beforeTurnId: c.beforeTurnId,
   }));
+  // What the channel has said since is replayed over it; a snapshot that came first has the last word.
+  if (Array.isArray(c.background) && !backgroundStore.has(c.convId))
+    backgroundStore.set(c.convId, c.background);
 }
