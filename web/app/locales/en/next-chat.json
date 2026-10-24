@@ -132,6 +132,7 @@
   "next.ref.link": "Link",
   "next.ref.mr": "Merge request",
   "next.ref.open": "Click to open on the side",
+  "next.ref.pick": "Which project?",
   "next.ref.task": "Task",
   "next.time.durHours": "{h} h {m} min",
   "next.time.durMinutes": "{m} min",

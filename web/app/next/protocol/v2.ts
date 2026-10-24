@@ -637,6 +637,19 @@ export type OpenTab = (typeof OPEN_TABS)[number];
 export interface OpenTarget {
   tab: OpenTab;
   target: string;
+  /** Present when the ref fits several places (`!12` in two projects): the best first, which is tab and target. */
+  choices?: OpenChoice[];
+}
+/** One place a ref may open: the project, and what is known of the merge request there (its title). */
+export interface OpenChoice {
+  tab: OpenTab;
+  target: string;
+  label: string;
+  detail: string | null;
+}
+/** Where each ref of GET /api/v2/conversations/{id}/open-refs opens, in the order asked; null: nowhere. */
+export interface OpenedRefs {
+  refs: { ref: string; open: OpenTarget | null }[];
 }
 export type FileKind = 'file' | 'directory';
 export const FILE_KINDS: readonly FileKind[] = ['file', 'directory'];
@@ -1441,7 +1454,24 @@ const appsFeed: Decoder<AppsFeed> = object({
   staleDays: (v, p) => (int(v, p) >= 1 ? (v as number) : fail(p, 'below 1')),
   apps: array(appFeed),
 });
-const openTarget: Decoder<OpenTarget> = object({ tab: oneOf(OPEN_TABS), target: id });
+const openChoice: Decoder<OpenChoice> = object({
+  tab: oneOf(OPEN_TABS),
+  target: id,
+  label: id,
+  detail: nullable(id),
+});
+const openTarget: Decoder<OpenTarget> = object(
+  { tab: oneOf(OPEN_TABS), target: id },
+  {
+    choices: (v, p) => {
+      const choices = array(openChoice)(v, p);
+      return choices.length >= 2 ? choices : fail(p, 'fewer than 2 choices');
+    },
+  },
+);
+const openedRefs: Decoder<OpenedRefs> = object({
+  refs: array(object({ ref: id, open: nullable(openTarget) })),
+});
 const optionValue: Decoder<AgentOptionValue> = (v, p) =>
   v === null || typeof v === 'string' || typeof v === 'boolean' ? v : int(v, p);
 const ENV_NAME = /^[A-Z_][A-Z0-9_]{0,63}$/;
@@ -1897,6 +1927,7 @@ export const parsePage = {
   tasks: (v: unknown): Task[] => array(task)(v, '$'),
   legacy: (v: unknown): LegacyTab => legacyTab(v, '$'),
   open: (v: unknown): OpenTarget => openTarget(v, '$'),
+  openRefs: (v: unknown): OpenedRefs => openedRefs(v, '$'),
   context: (v: unknown): ConvContext => convContext(v, '$'),
   machineStats: (v: unknown): MachineStats => machineStats(v, '$'),
   machineStop: (v: unknown): MachineStopped => machineStopped(v, '$'),

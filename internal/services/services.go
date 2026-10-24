@@ -34,6 +34,9 @@ type Config struct {
 	// GitLabHosts are the GitLabs links and remotes may point at; the first is the self-hosted one, which reads its
 	// own token.
 	GitLabHosts []string
+	// GitLabAPI is the origin the GitLab API is read from when it is not https://<host> (a stand-in in the browser
+	// tests); empty for the GitLabs themselves.
+	GitLabAPI string
 	// TrackerURL is the issue tracker's origin (https://tracker.example.com); TrackerHosts the hosts its issue links use.
 	TrackerURL   string
 	TrackerHosts []string

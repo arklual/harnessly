@@ -12,19 +12,33 @@ import { t } from '@/next/i18n';
 
 const REF_TAG = 'hx-ref';
 
+/** The words of the code or the emphasis a text node follows: «`harnessly` !80» names its project in the code. */
+const leadOf = (node: RootContent | undefined): string => {
+  if (node?.type === 'inlineCode') return node.value;
+  if ((node?.type === 'strong' || node?.type === 'emphasis') && node.children.length === 1) {
+    const only = node.children[0];
+    return only?.type === 'text' ? only.value : '';
+  }
+  return '';
+};
+
 /** A remark step: plain text outside code and links splits into text and reference nodes. */
 const remarkRefs = () => (tree: Root) => {
   const walk = (node: Parent) => {
     const next: RootContent[] = [];
-    for (const child of node.children as RootContent[]) {
+    const children = node.children as RootContent[];
+    for (const [index, child] of children.entries()) {
       if (child.type === 'text') {
-        for (const part of splitRefs((child as Text).value)) {
+        for (const part of splitRefs((child as Text).value, leadOf(children[index - 1]))) {
           if ('text' in part) next.push({ type: 'text', value: part.text });
           else
             next.push({
               type: 'text',
               value: part.label,
-              data: { hName: REF_TAG, hProperties: { dataKind: part.ref, dataLabel: part.label } },
+              data: {
+                hName: REF_TAG,
+                hProperties: { dataKind: part.ref, dataLabel: part.label, dataHint: part.hint },
+              },
             } as Text);
         }
         continue;
@@ -87,8 +101,12 @@ const textOf = (node: ReactNode): string => {
 };
 
 const components = {
-  [REF_TAG]: (props: { 'data-kind'?: RefKind; 'data-label'?: string }) => (
-    <RefChip kind={props['data-kind'] ?? 'file'} label={props['data-label'] ?? ''} />
+  [REF_TAG]: (props: { 'data-kind'?: RefKind; 'data-label'?: string; 'data-hint'?: string }) => (
+    <RefChip
+      kind={props['data-kind'] ?? 'file'}
+      label={props['data-label'] ?? ''}
+      hint={props['data-hint'] ?? null}
+    />
   ),
   a: ({ href, children }) => (
     <RefChip kind="link" label={href ?? ''} href={href ?? null} text={textOf(children) || href || ''} />

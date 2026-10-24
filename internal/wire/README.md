@@ -372,3 +372,25 @@ Where the spec was silent or two readings were possible, the simpler one:
     not http(s)) is 404 `not-found`, as is a conversation that is not here; an empty `ref` or one over 512 bytes is 400. It
     reads and changes nothing, so it is not refused to other origins. The fake answers by the same rules from the
     runtime's environment, with no checkout behind any conversation.
+
+    A merge request is named `!12`, or with its project in front, as the text names it: `harnessly !80`,
+    `group/sub/project !12` (one space; the ref is the word or path before the number and the number). The project is
+    looked for in this order, and the first step that finds the merge request answers: (1) with a project named, the
+    projects the chat knows (the ones its merge request links, its folder's checkout, the repositories one level below
+    its folder, by their path, their last segment or their folder's name; a path with a slash that matches none is asked
+    of the first GitLab of the deployment as it stands, and a bare name is looked up in that GitLab's project search, the
+    projects whose last segment it is) whose GitLab has that merge request; a name that no project has is a word of the
+    sentence and is dropped; (2) the merge request links the agent and the person wrote in the
+    chat (`!12` in a link of the text; what tools printed and links to other servers than `RUNTIME_GITLAB_HOSTS` are not
+    read), the latest first; (3) the GitLab project of the folder's checkout; (4) when the folder is not a checkout,
+    the GitLab projects of the repositories one level below it. Steps (1), (3), (4) ask the GitLab, with the token the
+    merge request tab reads with, whether the merge request exists (at most 10 requests at once, 6 s each, 8 s for the
+    whole ref; yes is kept for 30 minutes, no for 2 minutes), so a ref that answers is a merge request that opens. A ref that fits several
+    projects answers with `choices` (`tab`, `target`, `label` the project, `detail` the merge request's title or null),
+    2 to 8, the best first; `tab` and `target` are the first of them. Of the repositories under a folder (the first 64 by name) the
+    merge requests changed last come first.
+50. **Open, many at once.** `GET /api/v2/conversations/{id}/open-refs?ref=<ref>&ref=<ref>…` (1 to 32 refs, each as for
+    `open`) answers `{refs: [{ref, open}]}`, every ref in the order asked; `open` is what `open` would answer, or null
+    where it would answer 404 (so nothing is an error here but the conversation not being here, 404, and a missing or
+    oversized query, 400). The page asks it for the references of the messages on screen and draws as something to click
+    only the ones that open.

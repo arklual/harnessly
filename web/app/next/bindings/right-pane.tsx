@@ -27,7 +27,7 @@ import { closeTerminal, loadOpenTarget, loadTasks, loadTerminals, openTerminal }
 import { machineApi } from '@/next/core/net/machine';
 import { fetchPorts, openPreview, type IListeningPort } from '@/next/core/net/preview';
 import { hasFeature, useMachines } from '@/next/stores/machines';
-import type { Conversation, DirListing, FileContent, Task } from '@/next/protocol/v2';
+import type { Conversation, DirListing, FileContent, OpenTarget, Task } from '@/next/protocol/v2';
 import { toast } from '@/next/ui/toast';
 import { usePresence } from '@/next/ui/presence';
 import { t } from '@/next/i18n';
@@ -870,8 +870,15 @@ export const useRightPane = (
       setState((s) => ({ ...s, tabs: [...s.tabs.filter((x) => x.kind !== 'files'), tab], active: tab.id }));
     });
   };
-  // A chip or a link of the feed opens where the agent's open command would put it (the runtime's rules): a task, a
-  // merge request or a document in its own tab, any other site in the browser.
+  // A place the runtime named opens in its own tab: a task, a merge request or a document, any other site in the
+  // browser.
+  const openTarget = ({ tab, target }: OpenTarget) => {
+    if (tab === 'browser') handoff([{ kind: 'browser', target }]);
+    else if (legacy.show(tab, target)) setOpen(true);
+    else toast(t('next.pane.notYet'), { tone: 'error' });
+  };
+  // A chip or a link of the feed opens where the agent's open command would put it (the runtime's rules). A ref that
+  // fits several places opens the best; a merge request chip asks the person first (its own list, before this).
   const openRef = (ref: string) => {
     if (!conv) return;
     void loadOpenTarget(conv.machineId, conv.id, ref).then((res) => {
@@ -880,10 +887,7 @@ export const useRightPane = (
         toast(nothing ? t('next.pane.nothingToOpen') : pageText(res), { tone: 'error' });
         return;
       }
-      const { tab, target } = res.value;
-      if (tab === 'browser') handoff([{ kind: 'browser', target }]);
-      else if (legacy.show(tab, target)) setOpen(true);
-      else toast(t('next.pane.notYet'), { tone: 'error' });
+      openTarget(res.value);
     });
   };
 
@@ -986,5 +990,6 @@ export const useRightPane = (
     sideFloat,
     openFile,
     openRef,
+    openTarget,
   };
 };

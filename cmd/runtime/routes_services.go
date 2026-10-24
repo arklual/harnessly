@@ -51,6 +51,7 @@ func serviceConfig(d deps) services.Config {
 		Home:          d.Home,
 		SecretDirs:    splitList(os.Getenv("RUNTIME_SECRET_CONFIG_DIRS")),
 		GitLabHosts:   splitList(os.Getenv("RUNTIME_GITLAB_HOSTS")),
+		GitLabAPI:     strings.TrimRight(os.Getenv("RUNTIME_GITLAB_API_ORIGIN"), "/"),
 		TrackerURL:    os.Getenv("RUNTIME_TRACKER_URL"),
 		TrackerHosts:  splitList(os.Getenv("RUNTIME_TRACKER_HOSTS")),
 		DocsHost:      os.Getenv("RUNTIME_DOCS_HOST"),

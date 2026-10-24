@@ -103,7 +103,11 @@ func newV2Live(d deps, c *core) *v2Live {
 	v.srv.Tasks = v.rt.Tasks
 	v.srv.MachineTool = v2MachineTool{ref: d.MachineKit}
 	v.srv.Apps = v2Apps{d: d}
-	v.srv.Open = v2Open{record: v.rt.Record, targets: panelTargets(), mrLinks: transcriptMRs(d.Home)}.Open
+	handlers, _ := handlersFor(d)
+	checker := newMRChecker(handlers.S)
+	open := v2Open{record: v.rt.Record, targets: panelTargets(), mrLinks: transcriptMRs(d.Home), mr: checker.lookup, projects: checker.projects, state: &mrState{}}
+	v.srv.Open = open.Open
+	v.srv.OpenAll = open.OpenAll
 	v.srv.AgentSettings = newV2AgentSettings(d)
 	v.srv.Context = v.rt.Context
 	if c.cfg.Tmux != nil {
