@@ -511,7 +511,6 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
               machine={chatMachine}
               onOpenFile={pane.openFile}
               onOpenRef={pane.openRef}
-              onOpenTarget={pane.openTarget}
               onShowBackground={bg.show}
               onRetryLoad={() => {
                 // The channel is asked again: the feed's own error is cleared by the next snapshot.
