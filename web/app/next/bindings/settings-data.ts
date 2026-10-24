@@ -148,11 +148,16 @@ export const useAgentSettings = (
 export type SkillCatalog = Loaded<ICatalogItem[]>;
 
 /** The commands the agent finds on the machine; the page keeps the ones that are skills. */
-export const useCatalog = (machine: MachineId, provider: Provider, enabled: boolean) =>
+export const useCatalog = (
+  machine: MachineId,
+  provider: Provider,
+  enabled: boolean,
+  cwd: string | null = null,
+) =>
   useLoaded<ICatalogItem[]>(
     enabled,
-    useCallback(() => loadCatalog(machine, provider), [machine, provider]),
-    `${machine}/${provider}`,
+    useCallback(() => loadCatalog(machine, provider, cwd), [machine, provider, cwd]),
+    `${machine}/${provider}/${cwd ?? ''}`,
   );
 
 export const useAppsFeed = (machine: MachineId, enabled: boolean) =>

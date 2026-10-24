@@ -3,11 +3,14 @@
 // the chat; if it refuses, they are still there and the reason is on screen.
 import { uploadSrc } from '@/next/commands/uploads';
 import { AttachmentSrc } from '@/next/ui/attachment-thumb';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createConversation, type NewConversation } from '@/next/commands';
 import { failureText } from '@/next/bindings/outcome';
 import { useAgentLimits } from '@/next/bindings/use-limits';
 import { useUploads } from '@/next/bindings/use-uploads';
+import { useSlashSource } from '@/next/bindings/slash-source';
+import { UI_REQUEST, requestUi } from '@/next/stores/ui-requests';
+import type { ISlashActions } from '@/next/features/composer/slash-model';
 import { pickerAgents, type IModelChoice } from '@/next/features/composer/agents';
 import { readLastChoice, rememberChoice, startChoice } from '@/next/features/composer/start-choice';
 import { useAgentSettings } from '@/next/bindings/settings-data';
@@ -90,6 +93,15 @@ const HomeComposer = ({ machine, conversations, projectId = null, onCreated }: I
     rememberChoice(next);
   };
   const limits = useAgentLimits(machine, choice?.provider ?? null);
+  // «/» on the start page: the commands that may start a chat, the model and depth of the pill, the earlier sessions.
+  const slashActions = useMemo<ISlashActions>(() => ({ resume: () => requestUi(UI_REQUEST.resume) }), []);
+  const slash = useSlashSource({
+    machine,
+    conv: null,
+    provider: choice?.provider ?? null,
+    cwd,
+    actions: slashActions,
+  });
 
   const onSubmit = useCallback(() => {
     if (creating) return;
@@ -149,6 +161,7 @@ const HomeComposer = ({ machine, conversations, projectId = null, onCreated }: I
             mode="new"
             onStop={() => Promise.resolve()}
             picker={choice && { value: choice, agents, locked: false, onChange: onPick }}
+            slash={slash}
             quotes={mentions.map((m) => ({
               id: m.id,
               label: m.label,

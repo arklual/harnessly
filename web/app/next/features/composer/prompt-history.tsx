@@ -43,6 +43,8 @@ interface IPromptHistoryOptions {
   focusField: () => void;
   /** Off while the field is not the thing to type into (the recording bar). */
   enabled: boolean;
+  /** The slash palette owns «/» (it lists the quick prompts among the rest): the list here opens by ↑ and «+» only. */
+  slashPalette?: boolean;
 }
 
 export interface IPromptHistory {
@@ -52,6 +54,8 @@ export interface IPromptHistory {
   onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => boolean;
   /** The text of the field changed by typing. */
   onInput: (text: string) => void;
+  /** The quick prompts, as the field keeps them. */
+  quick: readonly IQuickPrompt[];
   /** «Prompts» of the «+» menu. */
   show: () => void;
   /** A text goes out: it joins the history and the list closes. */
@@ -64,6 +68,7 @@ export const usePromptHistory = ({
   onChange,
   focusField,
   enabled,
+  slashPalette = false,
 }: IPromptHistoryOptions): IPromptHistory => {
   const [recent, setRecent] = useState(loadRecent);
   const [quick, setQuick] = useState(loadQuick);
@@ -116,6 +121,10 @@ export const usePromptHistory = ({
   const onInput = (text: string) => {
     if (!enabled) return;
     const command = slashQuery(text);
+    if (command !== null && slashPalette) {
+      if (open) close();
+      return;
+    }
     if (command !== null) {
       // «/» opens the quick prompts only where there are some: otherwise it is a path or a word that starts with it.
       if (open?.slash) update({ query: command, selected: 0 });
@@ -188,7 +197,7 @@ export const usePromptHistory = ({
     />
   ) : null;
 
-  return { panel, onKeyDown, onInput, show, remember, close };
+  return { panel, onKeyDown, onInput, quick, show, remember, close };
 };
 
 interface IPromptPanelProps {
