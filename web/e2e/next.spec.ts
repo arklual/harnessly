@@ -584,6 +584,8 @@ test('9. Designly opens from the sidebar with its library', async () => {
     .click();
   await expect(page).toHaveURL(/\/designly$/);
   await expect(page.locator('.hx-dl')).toBeVisible();
+  // The agent that draws is picked as in the chat.
+  await expect(page.locator('.hx-dl__model .hx-model')).toBeVisible();
 });
 
 test('10. a new design opens with its chat; an edit picked on its page goes to the agent as a note', async () => {

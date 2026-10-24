@@ -4,6 +4,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import Icon from '@/next/ui/icon';
 import DsPicker from '@/next/features/designly/ds-picker';
+import { RecordingTime, RecordingWave } from '@/next/features/composer/composer';
+import ModelPicker, { type IModelPickerProps } from '@/next/features/composer/model-picker';
+import type { Recording } from '@/next/features/composer/types';
+import { RoundButton } from '@/next/ui/button';
+import { usePresence } from '@/next/ui/presence';
 import type { IDesignSystem } from '@/next/features/designly/api';
 import { plural, t } from '@/next/i18n';
 import { formatAgo } from '@/next/i18n/format';
@@ -45,7 +50,24 @@ export interface IDesignlyHomeProps {
   onPin: (id: string, pinned: boolean) => Promise<void>;
   onOpen: (id: string) => void;
   onRetry: () => void;
+  /** The brief in the field; the screen keeps it so dictation can write into it. */
+  brief: string;
+  onBrief: (value: string) => void;
+  /** The agent, model and depth that draw, as in the chat; null while the machine's agents are unknown. */
+  picker: IModelPickerProps | null;
+  /** Dictation into the brief; without onMic the microphone is not offered. */
+  voice: IDesignlyVoice;
 }
+
+export interface IDesignlyVoice {
+  recording: Recording | null;
+  onMic?: () => void;
+  onCancel: () => void;
+  onFinish: () => void;
+}
+
+/** The recording bar's exit, as long as hx-recbar-out in composer.css. */
+const REC_EXIT_MS = 180;
 
 /** The card's picture through a custom property set on the element, not an inline style attribute. */
 const CardShot = ({ image }: { image: string | null }) => {
@@ -68,11 +90,15 @@ const DesignlyHome = ({
   onPin,
   onOpen,
   onRetry,
+  brief,
+  onBrief,
+  picker,
+  voice,
 }: IDesignlyHomeProps) => {
   const [kind, setKind] = useState<TDesignKind>(DESIGN_KIND.site);
   const [ds, setDs] = useState<string | null>(null);
   const [pinning, setPinning] = useState<string | null>(null);
-  const [brief, setBrief] = useState('');
+  const { value: bar, state: barState } = usePresence(voice.recording, REC_EXIT_MS);
   const [sending, setSending] = useState(false);
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -122,7 +148,7 @@ const DesignlyHome = ({
     void onCreate(text, kind, kind === DESIGN_KIND.ds ? null : ds)
       // A refusal is said by the caller; the brief stays in the field to send again.
       .then(
-        () => setBrief(''),
+        () => onBrief(''),
         () => undefined,
       )
       .finally(() => setSending(false));
@@ -154,14 +180,49 @@ const DesignlyHome = ({
             value={brief}
             placeholder={t(`next.designly.hint.${kind}`)}
             disabled={sending}
-            onChange={(event) => setBrief(event.target.value)}
+            onChange={(event) => onBrief(event.target.value)}
             onKeyDown={onKey}
           />
-          <div className="hx-dl__bar">
+          {bar && (
+            <div className="hx-dl__bar hx-recbar" data-state={barState}>
+              <RoundButton
+                icon="x"
+                label={t('next.composer.cancelRecording')}
+                variant="ghost"
+                size="sm"
+                onClick={voice.onCancel}
+              />
+              <span className="hx-recbar__live">
+                <span className="hx-recbar__dot" />
+                {bar.busy ? (
+                  <span className="hx-recbar__time">{t('next.voice.recognizing')}</span>
+                ) : (
+                  <RecordingTime startedAt={bar.startedAt} />
+                )}
+              </span>
+              <RecordingWave level={bar.level} listening={!bar.busy} />
+              <RoundButton
+                icon="square"
+                iconSize="sm"
+                label={t('next.composer.finishRecording')}
+                className="hx-recbar__stop"
+                busy={bar.busy}
+                disabled={bar.busy}
+                onClick={voice.onFinish}
+              />
+            </div>
+          )}
+          <div className="hx-dl__bar" hidden={bar !== null}>
+            {picker && (
+              <div className="hx-dl__model">
+                <ModelPicker {...picker} />
+              </div>
+            )}
             <span className="hx-spacer" />
             {systems && systems.length > 0 && (
               <DsPicker systems={systems} value={ds} shown={kind !== DESIGN_KIND.ds} onChange={setDs} />
             )}
+            {voice.onMic && <RoundButton icon="mic" label={t('next.composer.voice')} onClick={voice.onMic} />}
             <button
               type="button"
               className="hx-round"

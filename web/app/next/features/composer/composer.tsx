@@ -85,7 +85,7 @@ export interface IComposerProps {
   inputRef?: Ref<HTMLTextAreaElement>;
 }
 
-const RecordingTime = ({ startedAt }: { startedAt: number }) => {
+export const RecordingTime = ({ startedAt }: { startedAt: number }) => {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -106,7 +106,7 @@ const WAVE_MIN = 0.14;
 
 // The loudness of the voice as bars: each frame reads the meter, the loudest of a tick becomes the next bar and the
 // older ones move left. Without a meter (the browser has no audio graph) the bars play the design's idle motion.
-const RecordingWave = ({ level, listening }: { level: (() => number) | null; listening: boolean }) => {
+export const RecordingWave = ({ level, listening }: { level: (() => number) | null; listening: boolean }) => {
   const rootRef = useRef<HTMLSpanElement>(null);
   const [count, setCount] = useState(WAVE_BARS);
   useLayoutEffect(() => {

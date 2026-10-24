@@ -1082,3 +1082,8 @@
 .hx-dl-sk[data-i='8'] {
   --i: 8;
 }
+
+/* The field's bar gives way to the recording bar while the brief is dictated. */
+.hx-dl__bar[hidden] {
+  display: none;
+}
