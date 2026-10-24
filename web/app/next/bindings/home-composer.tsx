@@ -3,7 +3,7 @@
 // the chat; if it refuses, they are still there and the reason is on screen.
 import { uploadSrc } from '@/next/commands/uploads';
 import { AttachmentSrc } from '@/next/ui/attachment-thumb';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createConversation } from '@/next/commands';
 import { failureText } from '@/next/bindings/outcome';
 import { useUploads } from '@/next/bindings/use-uploads';
@@ -11,6 +11,13 @@ import { firstChoice, pickerAgents, type IModelChoice } from '@/next/features/co
 import Composer from '@/next/features/composer/composer';
 import type { Conversation, ConvId, MachineId } from '@/next/protocol/v2';
 import { clearDraft, NEW_CHAT, setDraft, useDraft } from '@/next/stores/drafts';
+import {
+  clearMentions,
+  MENTION_KIND,
+  removeMention,
+  useMentions,
+  withMentions,
+} from '@/next/stores/mentions';
 import { limitsOf, useMachine } from '@/next/stores/machines';
 import { useVoice } from '@/next/bindings/use-voice';
 import { useDefaultCwd } from '@/next/stores/projects';
@@ -39,9 +46,17 @@ const HomeComposer = ({ machine, conversations, onCreated }: IHomeComposerProps)
   const draft = useDraft(NEW_CHAT);
   const text = draft?.text ?? '';
   const files = useMemo(() => draft?.attachments ?? [], [draft]);
+  const mentions = useMentions(NEW_CHAT);
   const uploads = useUploads(machine, NEW_CHAT, files);
   const voice = useVoice(machine, text, (value) => setDraft(NEW_CHAT, { text: value, attachments: files }));
   const [creating, setCreating] = useState(false);
+  // Arriving with something taken from the Apps screen, the person goes on in the field.
+  const field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (mentions.length > 0) field.current?.focus();
+    // Only on arrival: a chip added or removed later leaves the focus where the person put it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const defaultCwd = useDefaultCwd(machine);
   const cwd = machine ? startFolder(conversations, machine, defaultCwd ?? null) : null;
   const machineView = useMachine(machine);
@@ -74,7 +89,7 @@ const HomeComposer = ({ machine, conversations, onCreated }: IHomeComposerProps)
       where: { cwd },
       provider: choice?.provider ?? 'claude',
       model: choice?.model ? { id: choice.model, effort: choice.effort } : null,
-      first: { text: text.trim(), attachments: uploads.ready },
+      first: { text: withMentions(mentions, text.trim()), attachments: uploads.ready },
     });
     void created.done.then((st) => {
       if (st.k === 'failed') {
@@ -88,11 +103,12 @@ const HomeComposer = ({ machine, conversations, onCreated }: IHomeComposerProps)
     void created.conversation.then((id) => {
       if (!id) return;
       clearDraft(NEW_CHAT);
+      clearMentions(NEW_CHAT);
       uploads.reset();
       setCreating(false);
       onCreated(id);
     });
-  }, [machine, creating, cwd, text, uploads, onCreated, choice, conversations]);
+  }, [machine, creating, cwd, text, mentions, uploads, onCreated, choice, conversations]);
 
   const srcOf = useCallback((item: { id: string }) => (machine ? uploadSrc(machine, item) : null), [machine]);
 
@@ -107,6 +123,14 @@ const HomeComposer = ({ machine, conversations, onCreated }: IHomeComposerProps)
             mode="new"
             onStop={() => Promise.resolve()}
             picker={choice && { value: choice, agents, locked: false, onChange: setPicked }}
+            quotes={mentions.map((m) => ({
+              id: m.id,
+              label: m.label,
+              remark: false,
+              icon: m.kind === MENTION_KIND.mr ? 'git-pull-request' : 'at-sign',
+            }))}
+            onRemoveQuote={(id) => removeMention(NEW_CHAT, id)}
+            inputRef={field}
             attachments={uploads.attachments}
             onAttach={uploads.onAttach}
             onFiles={uploads.onFiles}

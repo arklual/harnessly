@@ -23,6 +23,13 @@ describe('routes', () => {
     expect(routePath({ kind: ROUTE.efficiency })).toBe('/efficiency');
   });
 
+  it('reads the Apps screen with or without the closing slash and writes it back the same', () => {
+    expect(parseRoute('/apps')).toEqual({ kind: ROUTE.apps });
+    expect(parseRoute('/apps/?tab=gitlab')).toEqual({ kind: ROUTE.apps });
+    expect(routePath({ kind: ROUTE.apps })).toBe('/apps');
+    expect(parseRoute('/apps/extra')).toEqual(HOME);
+  });
+
   it('anything else is the greeting', () => {
     expect(parseRoute('/')).toEqual(HOME);
     expect(parseRoute('/c/')).toEqual(HOME);

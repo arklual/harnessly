@@ -40,7 +40,8 @@ import {
 } from '@/next/features/sidebar/types';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
-import { goTo, HOME, ROUTE, useRoute } from '@/next/routes/routes';
+import { goTo, HOME, ROUTE, useRoute, type TRoute } from '@/next/routes/routes';
+import AppsScreen from '@/next/bindings/apps';
 import DesignlyView from '@/next/bindings/designly';
 import DesignlySite from '@/next/bindings/designly-site';
 import { useProjectDialog, useResumeDialog } from '@/next/bindings/shell-dialogs';
@@ -294,21 +295,32 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       ]
     : [];
 
-  // «More» of the design: the screens Legacy has, opened as pages of the new interface.
+  // «More» of the design: its screens, opened as pages of the new interface; on the phone the drawer lets go of the page.
+  const openScreen = (next: TRoute) => {
+    goTo(next);
+    setDrawerOpen(false);
+  };
   const more: readonly IMoreItem[] = [
+    {
+      id: 'apps',
+      icon: 'app-window',
+      label: t('next.sidebar.apps'),
+      current: route.kind === ROUTE.apps,
+      onSelect: () => openScreen({ kind: ROUTE.apps }),
+    },
     {
       id: 'efficiency',
       icon: 'gauge',
       label: t('next.sidebar.efficiency'),
       current: route.kind === ROUTE.efficiency,
-      onSelect: () => goTo({ kind: ROUTE.efficiency }),
+      onSelect: () => openScreen({ kind: ROUTE.efficiency }),
     },
     {
       id: 'stats',
       icon: 'chart-column',
       label: t('next.sidebar.stats'),
       current: route.kind === ROUTE.stats,
-      onSelect: () => goTo({ kind: ROUTE.stats }),
+      onSelect: () => openScreen({ kind: ROUTE.stats }),
     },
   ];
 
@@ -423,8 +435,8 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       sidebar={sidebar}
       overlays={overlays}
     >
-      {/* The open design has its own strip at the top: no header over it. */}
-      {route.kind !== ROUTE.site && (
+      {/* The open design and the Apps screen have their own strip at the top: no header over them. */}
+      {route.kind !== ROUTE.site && route.kind !== ROUTE.apps && (
         <ChatHeader
           chat={chat}
           projects={model.projects}
@@ -490,6 +502,9 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.chat && pane.sideFloat}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.designly && model.active && (
         <DesignlyView key={model.active} machine={model.active} />
+      )}
+      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.apps && model.active && (
+        <AppsScreen key={model.active} machine={model.active} onOpenDrawer={() => setDrawerOpen(true)} />
       )}
       {route.kind === ROUTE.stats && <LegacyScreen screen={LEGACY_SCREEN.stats} />}
       {route.kind === ROUTE.efficiency && <LegacyScreen screen={LEGACY_SCREEN.efficiency} />}

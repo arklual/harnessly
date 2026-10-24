@@ -24,6 +24,7 @@ export const FEATURES = [
   'push',
   'terminal',
   'machine',
+  'apps',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 export const REACHES = ['online', 'unreachable', 'unknown'] as const;
@@ -476,6 +477,55 @@ export interface MachineRefusal {
   code: RefuseCode;
   reason: MachineStopReason;
   message: string;
+}
+/** The apps of the Apps screen, in the order of its tabs. */
+export const APP_IDS = ['tracker', 'gitlab'] as const;
+export type AppId = (typeof APP_IDS)[number];
+/** `ready`: the sections are the app's answer; `off`: the machine is not set up for it; `failed`: it did not answer. */
+export const APP_STATES = ['ready', 'off', 'failed'] as const;
+export type AppState = (typeof APP_STATES)[number];
+export const APP_REASONS = ['not-configured', 'no-token', 'denied', 'unreachable'] as const;
+export type AppReason = (typeof APP_REASONS)[number];
+export const APP_SECTION_IDS = ['epics', 'review', 'stale'] as const;
+export type AppSectionId = (typeof APP_SECTION_IDS)[number];
+/** What a merge request waits for or is stuck on. */
+export const APP_FLAGS = ['review', 'conflict', 'ci-failed', 'no-reviewer', 'open'] as const;
+export type AppFlag = (typeof APP_FLAGS)[number];
+export const APP_TONES = ['accent', 'warn'] as const;
+export type AppTone = (typeof APP_TONES)[number];
+/** A task or a merge request of the Apps screen. `key` is unique on the screen, `id` is what the person reads
+ *  (`TCK-2628`, `!502`); a task has the tracker's own `state` name, an epic its `progress`, a merge request a `flag`. */
+export interface AppRow {
+  key: string;
+  id: string;
+  title: string;
+  url: string;
+  state: string | null;
+  flag: AppFlag | null;
+  tone: AppTone | null;
+  project: string | null;
+  person: string | null;
+  target: string | null;
+  updatedAt: number;
+  progress: { done: number; total: number } | null;
+}
+export interface AppSection {
+  id: AppSectionId;
+  rows: AppRow[];
+}
+/** One app's answer; `reason` is null exactly when it is `ready`, and an app that is not has no sections. */
+export interface AppFeed {
+  id: AppId;
+  state: AppState;
+  reason: AppReason | null;
+  host: string | null;
+  sections: AppSection[];
+}
+/** GET /api/v2/apps: every app of the screen; `staleDays` is how long a row stands still to be stale. */
+export interface AppsFeed {
+  at: number;
+  staleDays: number;
+  apps: AppFeed[];
 }
 /** The Legacy tab a conversation runs in (GET /api/v2/conversations/{id}/legacy): what the pane's tools of the
  *  current interface read — its timeline, diff, merge requests, subagents, spend. */
@@ -1253,6 +1303,39 @@ const machineStopped: Decoder<MachineStopped> = object({
   stopped: constant(true),
   signal: oneOf(['SIGTERM', 'SIGKILL'] as const),
 });
+const WEB_LINK = /^https?:\/\/[^/]+/;
+const webLink: Decoder<string> = (v, p) => (WEB_LINK.test(str(v, p)) ? (v as string) : fail(p, 'not a link'));
+const appRow: Decoder<AppRow> = object({
+  key: id,
+  id,
+  title: id,
+  url: webLink,
+  state: nullable(id),
+  flag: nullable(oneOf(APP_FLAGS)),
+  tone: nullable(oneOf(APP_TONES)),
+  project: nullable(id),
+  person: nullable(id),
+  target: nullable(id),
+  updatedAt: ms,
+  progress: nullable(object({ done: int, total: int })),
+});
+const appFeed: Decoder<AppFeed> = (v, p) => {
+  const feed = object({
+    id: oneOf(APP_IDS),
+    state: oneOf(APP_STATES),
+    reason: nullable(oneOf(APP_REASONS)),
+    host: nullable(id),
+    sections: array(object({ id: oneOf(APP_SECTION_IDS), rows: array(appRow) })),
+  })(v, p);
+  if ((feed.state === 'ready') !== (feed.reason === null)) fail(p, 'reason does not go with the state');
+  if (feed.state !== 'ready' && feed.sections.length > 0) fail(p, 'an app that is not ready has no sections');
+  return feed;
+};
+const appsFeed: Decoder<AppsFeed> = object({
+  at: ms,
+  staleDays: (v, p) => (int(v, p) >= 1 ? (v as number) : fail(p, 'below 1')),
+  apps: array(appFeed),
+});
 const legacyTab: Decoder<LegacyTab> = object({
   tabId: id,
   workspaceId: str,
@@ -1682,4 +1765,5 @@ export const parsePage = {
   context: (v: unknown): ConvContext => convContext(v, '$'),
   machineStats: (v: unknown): MachineStats => machineStats(v, '$'),
   machineStop: (v: unknown): MachineStopped => machineStopped(v, '$'),
+  apps: (v: unknown): AppsFeed => appsFeed(v, '$'),
 };
