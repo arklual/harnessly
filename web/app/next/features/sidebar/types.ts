@@ -83,16 +83,15 @@ export interface IMachineChoice {
   id: string;
   name: string;
   health: TMachineHealth;
-  /** A short note: its host or why it is off. */
+  /** Why it cannot be chosen, in a word or two; empty for a machine that is fine. */
   note: string;
   /** It cannot be chosen now (unreachable). */
   off: boolean;
 }
 
+/** The person at the bottom of the sidebar: the name alone, a line under it that is cut short says nothing. */
 export interface ISidebarPerson {
   name: string;
-  /** The line under the name. */
-  meta: string;
 }
 
 /** One entry under «Ещё». */

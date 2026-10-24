@@ -13,7 +13,6 @@ import '@/next/styles/tabs.css';
 
 import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { appConfig } from '@/platform/config';
-import { useTheme } from '@/platform/theme';
 import { useAgentTerminal } from '@/next/bindings/agent-terminal';
 import { useRightPane } from '@/next/bindings/right-pane';
 import { useChatBackground } from '@/next/bindings/chat-background';
@@ -41,7 +40,7 @@ import RailChats from '@/next/features/sidebar/rail-chats';
 import { useShellTabs, wantsNewTab } from '@/next/bindings/tabs';
 import { useTopTabs } from '@/next/stores/tabs';
 import { usePhone } from '@/next/ui/use-media';
-import Sidebar, { THEME } from '@/next/features/sidebar/sidebar';
+import Sidebar from '@/next/features/sidebar/sidebar';
 import LegacyScreen, { LEGACY_SCREEN } from '@/next/legacy/screens';
 import {
   SIDEBAR_VIEW,
@@ -174,7 +173,6 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
   const boot = useBoot();
   const route = useRoute();
   const me = useMe();
-  const { resolvedTheme, setTheme } = useTheme();
   const now = useClock();
   const update = useAppUpdate();
   const currentId = route.kind === ROUTE.chat ? route.id : null;
@@ -346,7 +344,6 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
     },
   ];
 
-  const email = me.k === 'ready' ? me.me.email : null;
   // No machine runs the new runtime: nothing will load, the list is empty rather than a skeleton forever.
   const noV2 = boot.k === 'ready' && boot.machines.length === 0;
   const machineName = model.machine?.name ?? '';
@@ -397,7 +394,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       currentId={currentId}
       view={sidebarView(route)}
       now={now}
-      person={{ name: name ?? login, meta: email ?? t('next.shell.settings') }}
+      person={{ name: name ?? login }}
       machine={model.machine}
       otherMachines={model.otherMachines}
       unread={unread}
@@ -405,7 +402,6 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       searchOpen={searchOpen}
       more={more}
       profile={profile}
-      theme={resolvedTheme === 'dark' ? THEME.dark : THEME.light}
       actions={chatActions}
       onOpen={openChat}
       onNewChat={() => {
@@ -428,7 +424,6 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
         setDrawerOpen(false);
       }}
       onNotifications={(anchor) => toggleNotifications(anchor, 'right')}
-      onToggleTheme={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
       onToggleRail={toggleRail}
       onCloseDrawer={() => setDrawerOpen(false)}
       onPickMachine={model.pickMachine}

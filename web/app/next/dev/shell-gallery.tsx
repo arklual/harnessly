@@ -10,7 +10,6 @@
 //   &slow=1                            every action takes 4 s (the «longer than usual» state)
 //   &favs=none                         the favorites with nothing pinned (the empty state)
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useTheme } from '@/platform/theme';
 import ChatHeader from '@/next/features/header/chat-header';
 import NotificationCenter, { type INotification } from '@/next/features/notifications/notification-center';
 import { notificationsFromChats } from '@/next/features/notifications/from-chats';
@@ -23,7 +22,7 @@ import Greeting from '@/next/features/shell/greeting';
 import PaneDrawer from '@/next/features/shell/pane-drawer';
 import ResumeDialog, { type IResumeSession } from '@/next/features/shell/resume-dialog';
 import NewProjectDialog from '@/next/features/sidebar/new-project-dialog';
-import Sidebar, { THEME } from '@/next/features/sidebar/sidebar';
+import Sidebar from '@/next/features/sidebar/sidebar';
 import {
   CHAT_STATUS,
   MACHINE_HEALTH,
@@ -213,7 +212,6 @@ const answer = (failOnce: Set<string>, key: string) =>
   );
 
 const Gallery = () => {
-  const { resolvedTheme, setTheme } = useTheme();
   const [now] = useState(() => Date.now());
   const [chats, setChats] = useState<ISidebarChat[]>(() => seedChats(now));
   const [projects, setProjects] = useState<readonly ISidebarProject[]>(PROJECTS);
@@ -358,7 +356,7 @@ const Gallery = () => {
       currentId={currentId}
       view={SIDEBAR_VIEW.chat}
       now={now}
-      person={{ name: 'Сергей', meta: 'Настройки' }}
+      person={{ name: 'Сергей' }}
       machine={MACHINE}
       otherMachines={OTHERS}
       unread={(notifications ?? []).length > 0}
@@ -379,7 +377,6 @@ const Gallery = () => {
           onSelect: () => {},
         },
       ]}
-      theme={resolvedTheme === 'dark' ? THEME.dark : THEME.light}
       actions={actions}
       onOpen={(id) => {
         setCurrentId(id);
@@ -395,7 +392,6 @@ const Gallery = () => {
       }}
       onDesignly={() => toast('Designly — отдельная фича', { tone: 'info' })}
       onNotifications={(anchor) => setNotif((current) => (current ? null : { anchor, side: 'right' }))}
-      onToggleTheme={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
       onToggleRail={() => setRail((current) => !current)}
       onCloseDrawer={() => setDrawerOpen(false)}
       onPickMachine={(id) => answer(failOnce, `machine:${id}`)}

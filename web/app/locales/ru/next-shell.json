@@ -13,8 +13,6 @@
   "next.sidebar.loading": "Загружаем чаты",
   "next.sidebar.empty": "Чатов пока нет",
   "next.sidebar.profile": "Профиль",
-  "next.sidebar.themeDark": "Тёмная тема",
-  "next.sidebar.themeLight": "Светлая тема",
   "next.sidebar.renameFailed": "Не удалось переименовать чат",
   "next.sidebar.pinFailed": "Не удалось закрепить чат",
   "next.sidebar.unpinFailed": "Не удалось открепить чат",
