@@ -1060,7 +1060,7 @@ test('5. the right pane opens the tools and an own shell that runs commands on t
 
 test('6. a browser tab of the pane lists the servers and opens an address in a preview slot', async () => {
   const pane = page.locator('.hx-pane');
-  await pane.locator('.hx-tabs__add').click();
+  await pane.locator('.hx-tab[data-home]').click();
   await pane
     .locator('.hx-tl__tile')
     .filter({ has: page.locator('[data-i="globe"]') })
@@ -1096,7 +1096,7 @@ test('6b. the Machine tab shows the load, and stops a heavy process of the user 
   page.on('request', (req) => {
     if (new URL(req.url()).pathname.endsWith('/api/v2/machine/stats')) asks += 1;
   });
-  await pane.locator('.hx-tabs__add').click();
+  await pane.locator('.hx-tab[data-home]').click();
   await pane
     .locator('.hx-tl__tile')
     .filter({ has: page.locator('[data-i="cpu"]') })
@@ -1159,7 +1159,7 @@ test("7b. the pane's plan shows no steps of a fake agent; its files open the cha
   await page.locator('.hx-header__tools').click();
   const pane = page.locator('.hx-pane');
   // The pane comes back with its last tab (the browser): the tools are behind «+».
-  await pane.locator('.hx-tabs__add').click();
+  await pane.locator('.hx-tab[data-home]').click();
   await pane
     .locator('.hx-tl__tile')
     .filter({ has: page.locator('[data-i="list-checks"]') })
@@ -1168,7 +1168,7 @@ test("7b. the pane's plan shows no steps of a fake agent; its files open the cha
   await expect(pane.locator('[data-tool="plan"] .hx-tv__empty')).toBeVisible({ timeout: 10_000 });
   await expect(pane.locator('[data-tool="plan"] .hx-tv__link')).toHaveCount(0);
 
-  await pane.locator('.hx-tabs__add').click();
+  await pane.locator('.hx-tab[data-home]').click();
   await pane
     .locator('.hx-tl__tile')
     .filter({ has: page.locator('[data-i="files"]') })
@@ -1197,7 +1197,7 @@ const openFiles = async () => {
   const have = pane.locator('.hx-tab').filter({ has: page.locator('[data-i="files"]') });
   if ((await have.count()) > 0) await have.click();
   else {
-    await pane.locator('.hx-tabs__add').click();
+    await pane.locator('.hx-tab[data-home]').click();
     await pane
       .locator('.hx-tl__tile')
       .filter({ has: page.locator('[data-i="files"]') })
@@ -1302,7 +1302,7 @@ test('7b3. a code file: the language by its name, words complete, a file changed
 test('7c. the side chat opens over the window, docks into the pane and comes out of it; Esc closes it', async () => {
   await page.locator('.hx-header__tools').click();
   const pane = page.locator('.hx-pane');
-  await pane.locator('.hx-tabs__add').click();
+  await pane.locator('.hx-tab[data-home]').click();
   await pane
     .locator('.hx-tl__tile')
     .filter({ has: page.locator('[data-i="message-square-text"]') })
@@ -1332,7 +1332,7 @@ test('7c. the side chat opens over the window, docks into the pane and comes out
 /** Opens a tool of the pane from its launcher, by the tool's icon. */
 async function openTool(icon: string) {
   const pane = page.locator('.hx-pane');
-  await pane.locator('.hx-tabs__add').click();
+  await pane.locator('.hx-tab[data-home]').click();
   await pane
     .locator('.hx-tl__tile')
     .filter({ has: page.locator(`[data-i="${icon}"]`) })

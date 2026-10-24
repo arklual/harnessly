@@ -3,9 +3,7 @@ import { t } from '@/next/i18n';
 import { usePresence } from '@/next/ui/presence';
 import usePaneSwipe from '@/next/features/shell/use-pane-swipe';
 import usePaneWidth from '@/next/features/shell/use-pane-width';
-
-/** The pane's leave animation (styles/shell.css) runs this long. */
-const PANE_EXIT_MS = 240;
+import usePaneMotion, { paneExitMs } from '@/next/features/shell/use-pane-motion';
 
 export interface IPaneDrawerProps {
   open: boolean;
@@ -22,7 +20,8 @@ export interface IPaneDrawerProps {
 const PaneDrawer = ({ open, onClose, wide = false, children }: IPaneDrawerProps) => {
   const paneRef = useRef<HTMLElement>(null);
   const scrimRef = useRef<HTMLDivElement>(null);
-  const presence = usePresence(open ? true : null, PANE_EXIT_MS);
+  const presence = usePresence(open ? true : null, paneExitMs());
+  usePaneMotion(paneRef, open);
   usePaneSwipe(paneRef, scrimRef, open, onClose);
   const onSplit = usePaneWidth(paneRef, presence.value !== null);
   if (presence.value === null) return null;

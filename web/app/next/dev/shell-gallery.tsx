@@ -20,6 +20,10 @@ import AppFrame from '@/next/features/shell/app-frame';
 import ChatStage from '@/next/features/shell/chat-stage';
 import Greeting from '@/next/features/shell/greeting';
 import PaneDrawer from '@/next/features/shell/pane-drawer';
+import ToolPane, { TOOLS_TAB } from '@/next/features/pane/tool-pane';
+import ToolsLauncher, { type ITool } from '@/next/features/pane/tools-launcher';
+import BrowserView from '@/next/features/pane/browser-view';
+import DesignlyHome from '@/next/features/designly/designly-home';
 import ResumeDialog, { type IResumeSession } from '@/next/features/shell/resume-dialog';
 import NewProjectDialog from '@/next/features/sidebar/new-project-dialog';
 import Sidebar, { THEME } from '@/next/features/sidebar/sidebar';
@@ -35,6 +39,11 @@ import {
   type ISidebarProject,
 } from '@/next/features/sidebar/types';
 import '@/next/styles/tokens.css';
+import '@/next/styles/motion.css';
+import '@/next/styles/icons.css';
+import '@/next/styles/ui.css';
+import '@/next/styles/site.css';
+import '@/next/styles/chat.css';
 import '@/next/styles/base.css';
 import '@/next/styles/shell.css';
 import '@/next/styles/sidebar.css';
@@ -55,6 +64,174 @@ const PROJECTS: readonly ISidebarProject[] = [
   { id: 'p-harnessly', name: 'harnessly' },
   { id: 'p-legalize', name: 'legalize' },
 ];
+
+const PANE_TOOLS: ITool[] = [
+  {
+    id: 'side',
+    group: 'chat',
+    icon: 'message-square-text',
+    name: 'Боковой чат',
+    hint: 'Вопрос про этот чат, агент не отвлечётся',
+    kbd: '⌥⌘S',
+  },
+  { id: 'plan', group: 'chat', icon: 'list-checks', name: 'План', hint: 'Шаги агента и где он сейчас' },
+  {
+    id: 'subagents',
+    group: 'chat',
+    icon: 'workflow',
+    name: 'Сабагенты',
+    hint: 'Кого запускал агент и что он вернул',
+    live: '2 работают',
+  },
+  { id: 'files', group: 'chat', icon: 'files', name: 'Файлы', hint: 'Папка чата: код и документы' },
+  {
+    id: 'terminal',
+    group: 'vm',
+    icon: 'square-terminal',
+    name: 'Агентский терминал',
+    hint: 'Что запускает агент в папке чата',
+    kbd: '⌃`',
+  },
+  {
+    id: 'shell',
+    group: 'vm',
+    icon: 'terminal',
+    name: 'Терминал',
+    hint: 'Своя оболочка на ticksly-runner-2 — сколько угодно вкладок',
+    live: 'Открыто: 2',
+  },
+  { id: 'browser', group: 'vm', icon: 'globe', name: 'Браузер', hint: 'Любой адрес, дев-серверы и стенды' },
+  { id: 'machine', group: 'vm', icon: 'cpu', name: 'Машина', hint: 'Нагрузка и тяжёлые процессы' },
+  { id: 'designly', group: 'links', icon: 'palette', name: 'Designly', hint: 'Макеты и правки по ним' },
+];
+const PANE_GROUPS = [
+  { id: 'chat', label: 'Этот чат' },
+  { id: 'vm', label: 'Машина ticksly-runner-2' },
+  { id: 'links', label: 'Сервисы' },
+];
+const PANE_PORTS = [
+  {
+    port: 9150,
+    command: 'python3',
+    cwd: null,
+    group: 'other',
+    kind: 'site',
+    responding: true,
+    title: 'Ticksly Files',
+    description: 'VM ↔ Mac через локальный Teleport-туннель',
+    icon: null,
+  },
+  {
+    port: 5173,
+    command: 'node',
+    cwd: null,
+    group: 'chat',
+    kind: 'site',
+    responding: true,
+    title: 'harnessly',
+    description: null,
+    icon: null,
+  },
+  {
+    port: 3000,
+    command: 'node',
+    cwd: null,
+    group: 'other',
+    kind: 'site',
+    responding: true,
+    title: null,
+    description: null,
+    icon: null,
+  },
+] as const;
+
+/** The pane's real strip, tools and new browser tab on made-up data. */
+const GalleryPane = ({ onClose }: { onClose: () => void }) => {
+  const [tab, setTab] = useState({ browser: 'b1', designly: 'd1' }[params.get('tab') ?? ''] ?? TOOLS_TAB);
+  const [maxed, setMaxed] = useState(false);
+  const [stamp] = useState(() => Date.now());
+  return (
+    <ToolPane
+      tabs={[
+        { id: 'b1', icon: 'globe', name: 'Новая вкладка' },
+        { id: 'p1', icon: 'list-checks', name: 'План' },
+        { id: 'd1', icon: 'palette', name: 'Designly' },
+      ]}
+      tab={tab}
+      maxed={maxed}
+      onPick={setTab}
+      onCloseTab={() => {}}
+      onToggleMax={() => setMaxed((m) => !m)}
+      onClose={onClose}
+    >
+      {tab === TOOLS_TAB && (
+        <ToolsLauncher tools={PANE_TOOLS} groups={PANE_GROUPS} onOpen={() => {}} onAddress={() => {}} />
+      )}
+      {tab === 'd1' && (
+        <DesignlyHome
+          cards={[
+            {
+              id: 'a',
+              title: 'Ссылки рассылки',
+              boards: 3,
+              updatedAt: stamp - 3_600_000,
+              image: null,
+              kind: 'site',
+              pinned: true,
+              drawing: false,
+              owner: null,
+            },
+            {
+              id: 'b',
+              title: 'Питч-дек',
+              boards: 8,
+              updatedAt: stamp - 86_400_000,
+              image: null,
+              kind: 'slides',
+              pinned: false,
+              drawing: true,
+              owner: null,
+            },
+          ]}
+          error={null}
+          now={stamp}
+          systems={[]}
+          onCreate={() => Promise.resolve()}
+          onPin={() => Promise.resolve()}
+          onOpen={() => {}}
+          onRetry={() => {}}
+          brief=""
+          onBrief={() => {}}
+          picker={null}
+          voice={{ recording: null, onCancel: () => {}, onFinish: () => {} }}
+        />
+      )}
+      {tab === 'b1' && (
+        <BrowserView
+          address=""
+          canBack={false}
+          canForward={false}
+          src={null}
+          error={null}
+          ports={PANE_PORTS.map((p) => ({ ...p }))}
+          portsError={null}
+          onRetryPorts={() => {}}
+          reloadKey={0}
+          onGo={() => {}}
+          onHistory={() => {}}
+          onReload={() => {}}
+          onNewTab={() => {}}
+        />
+      )}
+    </ToolPane>
+  );
+};
+
+const FEED_TEXT = Array.from(
+  { length: 24 },
+  (_, i) =>
+    `Абзац ${i + 1}. Агент разобрал задачу, прошёл по файлам панели, поправил анимацию и проверил, что лента остаётся на месте, пока колонка чата меняет ширину вместе с правой панелью.`,
+);
 
 const seedChats = (now: number): ISidebarChat[] => {
   const chat = (id: string, title: string, ago: number, extra: Partial<ISidebarChat> = {}): ISidebarChat => ({
@@ -403,11 +580,21 @@ const Gallery = () => {
           paneOpen={pane}
           pane={
             <PaneDrawer open={pane} onClose={() => setPane(false)}>
-              <div className="hx-gallery__pane">Панель справа: вкладки — у фичи pane</div>
+              <GalleryPane onClose={() => setPane(false)} />
             </PaneDrawer>
           }
         >
-          {chat?.status === CHAT_STATUS.thinking ? null : <div className="hx-feed" />}
+          {chat?.status === CHAT_STATUS.thinking ? null : (
+            <div className="hx-chat">
+              <div className="hx-feed">
+                <div className="hx-feed__inner">
+                  {FEED_TEXT.map((text) => (
+                    <p key={text}>{text}</p>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
         </ChatStage>
       )}
     </AppFrame>

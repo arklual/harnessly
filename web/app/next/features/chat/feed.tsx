@@ -31,6 +31,7 @@ import Icon from '@/next/ui/icon';
 import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
 import { Skeleton, useDelayed } from '@/next/ui/skeleton';
 import { t } from '@/next/i18n';
+import useFeedAnchor from '@/next/features/chat/use-feed-anchor';
 import '@/next/styles/ui.css';
 import '@/next/styles/chat.css';
 
@@ -228,6 +229,8 @@ const Feed = (props: IFeedProps) => {
     for (let index = 0; index < win.start; index += 1) win.top += view.get(keys[index]) ?? ESTIMATED_TURN_PX;
   }
 
+  const noteAnchor = useFeedAnchor(scrollerRef, atBottom);
+
   const stick = useCallback(() => {
     const scroller = scrollerRef.current;
     if (scroller && atBottom.current) scroller.scrollTop = scroller.scrollHeight;
@@ -297,12 +300,13 @@ const Feed = (props: IFeedProps) => {
         }
         stick();
         if (scroller) lastScrollHeight.current = scroller.scrollHeight;
+        noteAnchor();
       });
       const observer = observerRef.current;
       observer.observe(element);
       return () => observer.unobserve(element);
     },
-    [heights, stick],
+    [heights, stick, noteAnchor],
   );
 
   useEffect(() => () => observerRef.current?.disconnect(), []);
@@ -347,6 +351,7 @@ const Feed = (props: IFeedProps) => {
       setAway(!bottom);
     }
     lastScrollHeight.current = scroller.scrollHeight;
+    noteAnchor();
     const current = latest.current;
     if (
       scroller.scrollTop < OLDER_AHEAD_PX &&
@@ -357,7 +362,7 @@ const Feed = (props: IFeedProps) => {
     )
       current.onLoadOlder();
     rewindow();
-  }, [rewindow]);
+  }, [rewindow, noteAnchor]);
 
   const toNew = () => {
     const scroller = scrollerRef.current;

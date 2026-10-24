@@ -2,8 +2,10 @@ import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { PHONE_QUERY } from '@/next/features/shell/gestures';
 
 /** The design's 460ms and its curve (`--hx-side-dur`, `--hx-side-ease` in styles/shell.css). */
-const DURATION_MS = 460;
-const EASING = 'cubic-bezier(0.45, 0, 0.2, 1)';
+export const SIDE_MOTION_MS = 460;
+export const SIDE_MOTION_EASING = 'cubic-bezier(0.45, 0, 0.2, 1)';
+const DURATION_MS = SIDE_MOTION_MS;
+const EASING = SIDE_MOTION_EASING;
 /** The window's corner (`.hx-main`). */
 const RADIUS_PX = 22;
 
