@@ -13,10 +13,11 @@ const Plain = ({ md }: { md: string }) => (
   </div>
 );
 
-const Md = ({ md }: { md: string }) => (
+/** `paths`: paths in inline code open as files, for another agent's report. */
+const Md = ({ md, paths = false }: { md: string; paths?: boolean }) => (
   <>
     <Suspense fallback={<Plain md={md} />}>
-      <Markdown md={md} />
+      <Markdown md={md} paths={paths} />
     </Suspense>
     <NamedPictures text={md} />
   </>

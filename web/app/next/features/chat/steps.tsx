@@ -13,6 +13,8 @@ import type {
 } from '@/next/features/chat/types';
 import SubsBlock from '@/next/features/subagents/subs-block';
 import UserMessage from '@/next/features/chat/user-message';
+import PeerNotes from '@/next/features/chat/peer-note';
+import SystemNote, { SYSTEM_NOTE } from '@/next/features/chat/system-note';
 import { parsePeerOut } from '@/next/features/chat/peer';
 import { PeerOutStep } from '@/next/features/chat/peer-card';
 import Icon, { type TIconName } from '@/next/ui/icon';
@@ -274,6 +276,7 @@ const Step = ({ entry, renderGate }: { entry: Entry; renderGate?: (permissionId:
     case 'compaction':
       return <Compaction entry={entry} />;
     case 'notice':
+      if (entry.code === SYSTEM_NOTE) return <SystemNote entry={entry} />;
       return <Notice entry={entry} />;
     case 'answers':
       return <Answers entry={entry} />;
@@ -291,6 +294,9 @@ const Step = ({ entry, renderGate }: { entry: Entry; renderGate?: (permissionId:
           onDelete={NO_ACTION}
         />
       );
+    case 'peer':
+      // Another agent's message delivered into the running turn stands where the agent read it.
+      return <PeerNotes entry={entry} />;
     case 'gate':
       return renderGate ? <>{renderGate(entry.permissionId)}</> : null;
     default:

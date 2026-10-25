@@ -205,6 +205,7 @@ var entryFields = func() map[string]fieldSet {
 		EntryCompaction: {"tokensBefore", "tokensAfter", "keep"},
 		EntryNotice:     {"level", "code", "detail"},
 		EntryInterrupt:  {},
+		EntryPeer:       {"peers"},
 	}
 	out := make(map[string]fieldSet, len(kinds))
 	for k, f := range kinds {

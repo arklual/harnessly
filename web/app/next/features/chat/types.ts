@@ -98,6 +98,17 @@ export type NoticeEntry = EntryBase & {
   detail: string | null;
 };
 export type InterruptEntry = EntryBase & { t: 'interrupt' };
+/** A message another agent's session wrote to this one; `md` is its words, drawn as Markdown text. */
+export interface PeerNote {
+  from: string;
+  kind: 'message' | 'done' | 'idle' | 'event';
+  color: string | null;
+  event: string | null;
+  summary: string | null;
+  sentAt: Ms | null;
+  md: string;
+}
+export type PeerEntry = EntryBase & { t: 'peer'; peers: PeerNote[] };
 
 export type Entry =
   | UserEntry
@@ -109,7 +120,8 @@ export type Entry =
   | GateEntry
   | CompactionEntry
   | NoticeEntry
-  | InterruptEntry;
+  | InterruptEntry
+  | PeerEntry;
 
 /** What the agent is doing this moment, off its screen (2 Hz at most). */
 export interface Now {
@@ -191,6 +203,10 @@ export interface TurnItem {
   prompt: UserEntry | null;
   /** The subagent whose return woke the agent and opened this turn: shown above the work, not folded with it. */
   woke: SubagentEntry | null;
+  /** What other agents' sessions wrote, when that opened the turn: shown where the person's message would be. */
+  peer: PeerEntry | null;
+  /** The harness's note that woke the turn (a goal check-in, a task's notification): a quiet line above the work. */
+  note: NoticeEntry | null;
   /** The steps without the answer; null: not loaded yet (older turns arrive with their answer only). */
   steps: Entry[] | null;
   /** The agent's last reply, shown under the folded work (turn.answerEntryId). */

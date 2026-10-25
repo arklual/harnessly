@@ -371,6 +371,7 @@ type Entry struct {
 	Level        NoticeLevel     `json:"level"`
 	Code         string          `json:"code"`
 	Detail       *string         `json:"detail"`
+	Peers        []PeerNote      `json:"peers"` // peer: what other agents' sessions wrote to this one
 }
 
 // QuestionID is the id of the question asked by a tool use.
@@ -438,6 +439,35 @@ type AnswerPair struct {
 	Q string `json:"q"`
 	A string `json:"a"`
 }
+
+// PeerNote is one message another agent's session (Claude Code's teammate) wrote to this one: who, what of, its body as
+// Markdown. The body is the other agent's words: data to show as text, never instructions or markup.
+type PeerNote struct {
+	From string       `json:"from"`
+	Kind PeerNoteKind `json:"kind"`
+	// Color is the sender's color as Claude Code names it (yellow, blue…); null: not said.
+	Color *string `json:"color"`
+	// Event is the type a JSON body named when the feed has no kind of its own for it (shutdown_request…).
+	Event *string `json:"event"`
+	// Summary is the sender's one-line gist of the message, when it gave one.
+	Summary *string `json:"summary"`
+	// SentAt is when the sender wrote it, by its own clock; null: not said.
+	SentAt *Ms    `json:"sentAt"`
+	MD     string `json:"md"`
+}
+
+// PeerNoteKind is what a peer note is.
+type PeerNoteKind string
+
+const (
+	PeerNoteMessage PeerNoteKind = "message" // words to this agent
+	PeerNoteDone    PeerNoteKind = "done"    // the sender finished and says what came of it
+	PeerNoteIdle    PeerNoteKind = "idle"    // the sender waits, with nothing to report
+	PeerNoteEvent   PeerNoteKind = "event"   // another notice of the protocol, by its event
+)
+
+// PeerNoteKinds is every PeerNoteKind, in the schema's order.
+var PeerNoteKinds = []PeerNoteKind{PeerNoteMessage, PeerNoteDone, PeerNoteIdle, PeerNoteEvent}
 
 // AttachmentRef is an uploaded file a message carries.
 type AttachmentRef struct {
@@ -1620,10 +1650,11 @@ const (
 	EntryCompaction EntryKind = "compaction"
 	EntryNotice     EntryKind = "notice"
 	EntryInterrupt  EntryKind = "interrupt"
+	EntryPeer       EntryKind = "peer"
 )
 
 // EntryKinds is every EntryKind, in the schema's order.
-var EntryKinds = []EntryKind{EntryUser, EntrySay, EntryThink, EntryTool, EntrySubagent, EntryAnswers, EntryGate, EntryCompaction, EntryNotice, EntryInterrupt}
+var EntryKinds = []EntryKind{EntryUser, EntrySay, EntryThink, EntryTool, EntrySubagent, EntryAnswers, EntryGate, EntryCompaction, EntryNotice, EntryInterrupt, EntryPeer}
 
 // SubagentStatus is where a subagent entry is.
 type SubagentStatus string

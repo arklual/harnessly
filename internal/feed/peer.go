@@ -1,0 +1,131 @@
+package feed
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"html"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/ly-solutions/harnessly/internal/wire"
+)
+
+// What Claude Code types into a session when another session of it (a teammate) writes to it: a lead-in line, one
+// or more <teammate-message> blocks, and a paragraph of its own about what a peer may ask. Only the blocks are the
+// sender's; the rest is the harness talking to the agent and is not shown.
+const peerLeadIn = "Another Claude session sent a message:"
+
+var (
+	teammateRE = regexp.MustCompile(`<teammate-message\b([^>]*)>([\s\S]*?)</teammate-message>`)
+	peerAttrRE = regexp.MustCompile(`([A-Za-z_][\w-]*)="([^"]*)"`)
+)
+
+// peerTextFields are the fields of a JSON notice of an unknown type that hold its words, by preference.
+var peerTextFields = []string{"result", "message", "text", "content", "reason", "summary", "planContent", "plan"}
+
+// peerMetaFields are the fields of a JSON notice the note carries elsewhere, not in its body.
+var peerMetaFields = map[string]bool{"type": true, "from": true, "timestamp": true}
+
+// peerNotes reads the messages of other sessions out of a user line; nil when the line is not such a delivery.
+func peerNotes(text string) []wire.PeerNote {
+	head := strings.TrimLeft(text, " \t\r\n")
+	if !strings.HasPrefix(head, peerLeadIn) && !strings.HasPrefix(head, "<teammate-message") {
+		return nil
+	}
+	var notes []wire.PeerNote
+	for _, m := range teammateRE.FindAllStringSubmatch(head, -1) {
+		notes = append(notes, peerNote(peerAttrs(m[1]), strings.TrimSpace(m[2])))
+	}
+	return notes
+}
+
+func peerAttrs(raw string) map[string]string {
+	out := map[string]string{}
+	for _, m := range peerAttrRE.FindAllStringSubmatch(raw, -1) {
+		out[m[1]] = html.UnescapeString(m[2])
+	}
+	return out
+}
+
+func optStr(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+func peerNote(attrs map[string]string, body string) wire.PeerNote {
+	n := wire.PeerNote{From: attrs["teammate_id"], Kind: wire.PeerNoteMessage, Color: optStr(attrs["color"]),
+		Summary: optStr(attrs["summary"]), MD: body}
+	fields, ok := jsonNotice(body)
+	if !ok {
+		return n
+	}
+	typ, _ := fields["type"].(string)
+	if from, _ := fields["from"].(string); from != "" {
+		n.From = from
+	}
+	if ts, _ := fields["timestamp"].(string); ts != "" {
+		if t, err := time.Parse(time.RFC3339Nano, ts); err == nil {
+			ms := wire.Ms(t.UnixMilli())
+			n.SentAt = &ms
+		}
+	}
+	if typ == "idle_notification" {
+		n.MD = strings.TrimSpace(stringField(fields, "result"))
+		n.Kind = wire.PeerNoteIdle
+		if n.MD != "" {
+			n.Kind = wire.PeerNoteDone
+		}
+		return n
+	}
+	n.Kind, n.Event, n.MD = wire.PeerNoteEvent, &typ, noticeBody(fields)
+	return n
+}
+
+// jsonNotice is the fields of a body that is a JSON notice: an object that names its type.
+func jsonNotice(body string) (map[string]any, bool) {
+	if !strings.HasPrefix(body, "{") {
+		return nil, false
+	}
+	var fields map[string]any
+	dec := json.NewDecoder(bytes.NewReader([]byte(body)))
+	if err := dec.Decode(&fields); err != nil || dec.More() {
+		return nil, false
+	}
+	typ, _ := fields["type"].(string)
+	return fields, typ != ""
+}
+
+func stringField(fields map[string]any, k string) string {
+	s, _ := fields[k].(string)
+	return s
+}
+
+// noticeBody is what a notice of a type the feed does not know says: its words, else its other plain fields as a
+// list, so nothing it said is lost and no field is taken for markup.
+func noticeBody(fields map[string]any) string {
+	for _, k := range peerTextFields {
+		if s := strings.TrimSpace(stringField(fields, k)); s != "" {
+			return s
+		}
+	}
+	keys := make([]string, 0, len(fields))
+	for k := range fields {
+		if !peerMetaFields[k] {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	var b strings.Builder
+	for _, k := range keys {
+		switch v := fields[k].(type) {
+		case string, float64, bool:
+			fmt.Fprintf(&b, "- %s: `%s`\n", strings.ReplaceAll(k, "`", "'"), strings.ReplaceAll(fmt.Sprint(v), "`", "'"))
+		}
+	}
+	return strings.TrimSuffix(b.String(), "\n")
+}

@@ -379,6 +379,13 @@ func (e Entry) Validate() error {
 		errs = append(errs, permissionID("permissionId", e.PermissionID))
 	case EntryNotice:
 		errs = append(errs, in("level", e.Level, NoticeLevels), need("code", e.Code))
+	case EntryPeer:
+		if len(e.Peers) == 0 {
+			errs = append(errs, errors.New("peers: none"))
+		}
+		for i, n := range e.Peers {
+			errs = append(errs, in(fmt.Sprintf("peers[%d].kind", i), n.Kind, PeerNoteKinds))
+		}
 	}
 	return errors.Join(errs...)
 }
