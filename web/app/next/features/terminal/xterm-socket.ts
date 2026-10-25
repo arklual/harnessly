@@ -148,9 +148,25 @@ export const useTerminalSocket = (
     // A layout change (the pane widened, a tab moved) can take the focus out from under the terminal without the user
     // leaving it: the terminal keeps wanting it until the focus goes to another element, and takes it back after a fit.
     let wantsFocus = false;
+    // A control that changes the layout (marked data-keeps-term-focus) takes the focus on its press without taking the
+    // terminal's claim to it: the terminal gets the focus back once the layout has settled.
+    const keeper = (target: EventTarget | null) =>
+      target instanceof Element && target.closest('[data-keeps-term-focus]') !== null;
     const onFocusOut = (event: FocusEvent) => {
-      if (event.relatedTarget) wantsFocus = false;
+      if (event.relatedTarget && !keeper(event.relatedTarget)) wantsFocus = false;
     };
+    let settleFrame = 0;
+    const onKeeperClick = (event: MouseEvent) => {
+      if (!wantsFocus || !keeper(event.target)) return;
+      window.cancelAnimationFrame(settleFrame);
+      settleFrame = window.requestAnimationFrame(() => {
+        settleFrame = window.requestAnimationFrame(() => {
+          settleFrame = 0;
+          if (wantsFocus && !el.contains(document.activeElement)) term.focus();
+        });
+      });
+    };
+    document.addEventListener('click', onKeeperClick);
     const onFocusIn = () => {
       wantsFocus = true;
     };
@@ -179,6 +195,8 @@ export const useTerminalSocket = (
       window.clearTimeout(retry);
       window.clearInterval(beat);
       window.cancelAnimationFrame(frameId);
+      window.cancelAnimationFrame(settleFrame);
+      document.removeEventListener('click', onKeeperClick);
       observer.disconnect();
       el.removeEventListener('keydown', keepKeys);
       el.removeEventListener('focusout', onFocusOut);

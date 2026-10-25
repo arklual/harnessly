@@ -728,6 +728,11 @@ input.hx-tbrowser__url:focus {
   margin: 12px;
   overflow: hidden;
 }
+/* The pane over the whole window keeps the terminal's column: centred, and no wider than the chat's terminal panel. */
+.hx-pane[data-max='true'] .hx-sh__term {
+  width: min(100% - 24px, var(--hx-term-col));
+  margin-inline: auto;
+}
 .hx-sh__term .xterm {
   height: 100%;
   overscroll-behavior: contain;
