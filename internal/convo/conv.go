@@ -283,7 +283,7 @@ func (c *conv) effects(effects []agentstate.Effect, before wire.AgentState, now 
 		case agentstate.PauseQueue:
 			c.change(c.box.Pause(e.Pause, now), now)
 		case agentstate.PromptSubmitted:
-			c.change(c.box.PromptSubmitted(c.rec.State.TurnID, now), now)
+			c.change(c.box.PromptSubmitted(c.rec.State.TurnID, before.K == wire.StateWorking, now), now)
 		case agentstate.TurnStarted:
 			c.throttle.Reset()
 			c.change(c.box.TurnStarted(e.ID, now), now)

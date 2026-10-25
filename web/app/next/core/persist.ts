@@ -15,7 +15,10 @@ import {
 } from '@/next/stores/cache';
 import {
   backgroundStore,
+  cachedResume,
   entryStore,
+  gatesStore,
+  queueStore,
   exportFeed,
   feedStore,
   importFeed,
@@ -32,7 +35,13 @@ import { draftsStore, type Draft, type DraftKey } from '@/next/stores/drafts';
 import { draftBaseStore, type DraftBase } from '@/next/stores/draft-sync';
 import { activeMachineStore } from '@/next/stores/machines';
 import { defaultCwdStore, projectsStore } from '@/next/stores/projects';
-import { messagesStore, putLocal, type MessageView } from '@/next/stores/messages';
+import {
+  convMessagesStore,
+  isTerminal,
+  messagesStore,
+  putLocal,
+  type MessageView,
+} from '@/next/stores/messages';
 import { resumeOf } from '@/next/core/realtime/cursors';
 import type { Conversation, ConvId, MachineId, Project } from '@/next/protocol/v2';
 
@@ -130,6 +139,15 @@ const LIST_KEY = 'list';
 /** A draft as IndexedDB keeps it: the field and, once the machine has it, the revision its text came from. */
 type KeptDraft = Draft & { base?: Omit<DraftBase, 'attachments'> & Partial<Pick<DraftBase, 'attachments'>> };
 
+/** A cached chat with the messages the runtime has shown for it: their states live in the snapshot only, like the gates. */
+type KeptFeed = CachedFeed & { rank: number; messages?: MessageView[] };
+
+/** The runtime's messages of a chat that are not over: the queue and the steer in its input stand on them after F5. */
+const keptMessages = (conv: ConvId): MessageView[] =>
+  (convMessagesStore.get(conv) ?? [])
+    .map((id) => messagesStore.get(id))
+    .filter((m): m is MessageView => !!m && m.rev > 0 && !isTerminal(m.state));
+
 /** What the outbox keeps: a message the runtime has not shown yet and that is still meant to go. */
 export const keptInOutbox = (m: MessageView): boolean =>
   m.rev === 0 && (m.state.k === 'submitting' || m.state.k === 'failed' || m.state.k === 'uploading');
@@ -196,7 +214,7 @@ export function startPersistence(kv: KV, o: PersistOptions = {}): Persistence {
   const ready = (async () => {
     const [drafts, feeds, list] = await Promise.all([
       kv.all<KeptDraft>('drafts'),
-      kv.all<CachedFeed & { rank: number }>('feeds'),
+      kv.all<KeptFeed>('feeds'),
       kv.get<CachedList>('convs', LIST_KEY),
     ]);
     if (o.outbox !== false) await enableOutbox();
@@ -219,7 +237,8 @@ export function startPersistence(kv: KV, o: PersistOptions = {}): Persistence {
       // The least recent first, so the most recent ends at the head of the cache as it was before the reload.
       for (const [, f] of feeds.sort((a, b) => b[1].rank - a[1].rank)) {
         importFeed(f);
-        setResume(f.machineId, `conv:${f.convId}`, { cursor: f.cursor, lastEntryId: f.lastEntryId });
+        for (const m of f.messages ?? []) if (!messagesStore.has(m.clientId)) putLocal(m);
+        setResume(f.machineId, `conv:${f.convId}`, cachedResume(f));
         touchConversation(f.convId);
       }
       if (list) importList(list);
@@ -245,7 +264,7 @@ export function startPersistence(kv: KV, o: PersistOptions = {}): Persistence {
     for (const [rank, conv] of keep.entries()) {
       const machine = feedStore.get(conv)?.machineId;
       const f = machine ? exportFeed(conv, STORED_TURNS, resumeOf(machine, `conv:${conv}`)) : null;
-      if (f) await kv.set('feeds', conv, { ...f, rank });
+      if (f) await kv.set('feeds', conv, { ...f, messages: keptMessages(conv), rank });
     }
   };
 
@@ -356,6 +375,15 @@ function feedStoreChanges(fn: (conv: ConvId) => void): () => void {
   const of = (k: string) => k.slice(0, k.indexOf(' ')) as ConvId;
   const a = feedStore.subscribeAll((ks) => ks.forEach((k) => fn(k)));
   const d = backgroundStore.subscribeAll((ks) => ks.forEach((k) => fn(k)));
+  // The queue, the gates and the messages are kept with the cursor (`now` is not: it ticks, and a replay brings it).
+  const e = queueStore.subscribeAll((ks) => ks.forEach((k) => fn(k)));
+  const g = gatesStore.subscribeAll((ks) => ks.forEach((k) => fn(k)));
+  const m = messagesStore.subscribeAll((ks) => {
+    for (const id of ks) {
+      const conv = messagesStore.get(id)?.conversationId;
+      if (conv) fn(conv);
+    }
+  });
   const b = turnStore.subscribeAll((ks) => new Set([...ks].map(of)).forEach(fn));
   const c = entryStore.subscribeAll((ks) => new Set([...ks].map(of)).forEach(fn));
   return () => {
@@ -363,5 +391,8 @@ function feedStoreChanges(fn: (conv: ConvId) => void): () => void {
     b();
     c();
     d();
+    e();
+    g();
+    m();
   };
 }

@@ -109,7 +109,7 @@ describe('Queue rows', () => {
         onRetry={vi.fn()}
       />,
     );
-    expect(screen.getByText('The agent reads it after the current step')).toBeTruthy();
+    expect(screen.getByText("In the agent's queue — read after the current step")).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
   });
 });

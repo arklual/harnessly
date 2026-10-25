@@ -124,8 +124,8 @@ describe('the subagents of a chat', () => {
     await settle();
     await vi.advanceTimersByTimeAsync(1500);
     await persistence.flushNow();
-    const kept = kv.dump().feeds.get(CONV) as { background?: BackgroundTask[] } | undefined;
-    expect(kept?.background?.map((t) => t.id)).toEqual(expect.arrayContaining(['a1', 'a2']));
+    const kept = kv.dump().feeds.get(CONV) as { state?: { background: BackgroundTask[] } } | undefined;
+    expect(kept?.state?.background.map((t) => t.id)).toEqual(expect.arrayContaining(['a1', 'a2']));
     first();
     await settle();
 

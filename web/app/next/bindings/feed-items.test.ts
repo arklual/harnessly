@@ -125,6 +125,24 @@ describe('a steered message', () => {
     expect(fedStore.get(CONV)?.has('m-steer')).toBe(true);
   });
 
+  it("a normal message the runtime hands over to the agent's queue becomes «handed» by its upsert, not «accepted»", () => {
+    loaded([]);
+    const typed = steered({ k: 'in-input', wait: { slowAt: 13, deadlineAt: 20_000 } }, 1);
+    applyMessage('local', { ...typed, mode: 'queue' });
+    const before = messagesStore.get('m-steer');
+    expect(before && isHanded(before)).toBe(false);
+    // The agent had begun a turn of its own: the hook came into a running turn, so the message is in Claude's queue.
+    applyMessage('local', {
+      ...typed,
+      state: { k: 'in-input', wait: { slowAt: 13, deadlineAt: 1_000_000 } },
+      rev: 2,
+    });
+    const after = messagesStore.get('m-steer');
+    expect(after?.mode).toBe('steer');
+    expect(after && isHanded(after)).toBe(true);
+    expect(after && waitsInQueue(after, 'working')).toBe(true);
+  });
+
   it('is never in the feed and in the stack at once, even before the runtime says the agent has it', () => {
     loaded([]);
     applyMessage('local', steered({ k: 'in-input', wait: { slowAt: 13, deadlineAt: 1_000_000 } }, 1));
