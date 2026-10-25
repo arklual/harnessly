@@ -185,8 +185,9 @@ const Timeline = ({ tab, provider }: { tab: ITab; provider: string }) => {
 export interface ILegacyPaneOptions {
   /** The pane is out: the timeline its contents read is kept. */
   open: boolean;
-  /** A tab came forward in Legacy's pane (the agent opened it): it comes forward in the new one. */
-  onForward: (id: string) => void;
+  /** A tab came forward in Legacy's pane (the agent opened it): it comes forward in the new one. `switched`: it is
+   *  only the front of the conversation just come to, which the new pane may have kept its own front for. */
+  onForward: (id: string, switched: boolean) => void;
   onHandoff: (asked: TLegacyHandoff[]) => void;
 }
 
@@ -203,8 +204,9 @@ export const useLegacyPane = (conv: Conversation | null, options: ILegacyPaneOpt
   const [reloads, setReloads] = useState<Record<string, number>>({});
 
   const { tabs: all, activeId } = contents.pane;
-  const seen = useRef<string | null>(null);
-  const forward = useEffectEvent((id: string) => options.onForward(id));
+  // The front tab last heard, and whose: another conversation's front is what it was left on, not one that came forward.
+  const seen = useRef<{ key: string | null; active: string | null }>({ key: null, active: null });
+  const forward = useEffectEvent((id: string, switched: boolean) => options.onForward(id, switched));
   const handoff = useEffectEvent((asked: TLegacyHandoff[]) => options.onHandoff(asked));
   useEffect(() => {
     if (!key) return;
@@ -219,10 +221,11 @@ export const useLegacyPane = (conv: Conversation | null, options: ILegacyPaneOpt
       );
       return;
     }
-    const moved = activeId !== seen.current;
-    seen.current = activeId;
+    const switched = seen.current.key !== key;
+    const moved = switched || activeId !== seen.current.active;
+    seen.current = { key, active: activeId };
     if (moved && activeId !== OVERVIEW_TAB_ID && all.some((x) => x.id === activeId))
-      forward(`${PREFIX}${activeId}`);
+      forward(`${PREFIX}${activeId}`, switched);
   }, [key, all, activeId]);
 
   const artifacts = useMemo(() => contents.data.links.map(artifactItemOf), [contents.data.links]);
