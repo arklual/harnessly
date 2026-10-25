@@ -22,6 +22,18 @@ const permission = (state: Permission['state']): Permission => ({
 });
 
 describe('GateCard', () => {
+  it('titles the permission of a file read as a read, not as a command', () => {
+    render(
+      <GateCard
+        permission={permission({ k: 'open' })}
+        device="d1"
+        decided={null}
+        onDecide={() => Promise.resolve()}
+      />,
+    );
+    expect(screen.getByText('Allow reading the file?')).toBeTruthy();
+  });
+
   it('says a decision the machine could not match goes to the terminal, and opens it', () => {
     const onOpenTerminal = vi.fn();
     render(
