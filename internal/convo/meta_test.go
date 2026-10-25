@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/ly-solutions/harnessly/internal/sessionmeta"
 	"github.com/ly-solutions/harnessly/internal/shots"
@@ -94,9 +95,9 @@ func TestTheEffortAndTheGoalComeFromTheTranscript(t *testing.T) {
 	if rec.Recap != nil {
 		t.Fatalf("a recap out of nowhere: %+v", rec.Recap)
 	}
-	r.raw(`{"type":"system","subtype":"away_summary","content":"Shipped the contract. (disable recaps in /config)","timestamp":"2026-10-23T06:00:00.000Z"}`)
+	r.raw(`{"type":"system","subtype":"away_summary","content":"Shipped the contract. (disable recaps in /config)","timestamp":"2027-01-15T09:00:00.000Z"}`)
 	r.tick(metaEvery)
-	if rc := r.record().Recap; rc == nil || rc.Text != "Shipped the contract." || rc.At != 1792735200000 {
+	if rc := r.record().Recap; rc == nil || rc.Text != "Shipped the contract." || rc.At != 1800003600000 {
 		t.Fatalf("recap: %+v", rc)
 	}
 }
@@ -124,5 +125,28 @@ func TestPicturesTheAgentLookedAtAreListed(t *testing.T) {
 		if _, err := r.rt.ShotPath(context.Background(), r.id, id); !errors.Is(err, wire.ErrNoShot) {
 			t.Fatalf("%q: %v", id, err)
 		}
+	}
+}
+
+// A recap is for the person who comes back: once they write after it, it is not what happens now, and a later read of
+// the same transcript does not bring it back. A recap written after their last message stands.
+func TestARecapGoesWhenThePersonWritesAfterIt(t *testing.T) {
+	r := newRig(t)
+	r.rt.d.Meta = &sessionmeta.Reader{}
+	r.open()
+	r.settle(wire.StateReady)
+	r.user("hi")
+	r.tick(time.Hour)
+	r.raw(`{"type":"system","subtype":"away_summary","content":"Waiting for CI.","timestamp":%q}`, r.clock.Now().UTC().Format("2006-01-02T15:04:05.000Z"))
+	r.tick(metaEvery)
+	if rc := r.record().Recap; rc == nil || rc.Text != "Waiting for CI." {
+		t.Fatalf("a recap after the last message stands: %+v", rc)
+	}
+	r.tick(time.Hour)
+	r.user("what is the state now?")
+	r.tick(metaEvery)
+	r.tick(metaEvery)
+	if rc := r.record().Recap; rc != nil {
+		t.Fatalf("the person wrote after the recap, it is stale: %+v", rc)
 	}
 }

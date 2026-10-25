@@ -57,10 +57,11 @@ func (c *conv) lookEvery() time.Duration {
 // conv is one conversation's actor state. Only its actor touches it: every method runs on the actor's goroutine (or
 // on the test's, which plays the actor).
 type conv struct {
-	d   *Deps
-	rec wire.Conversation
-	box *outbox.Box
-	fd  *feed.Feed
+	lastWroteAt wire.Ms // the newest real message of the person the feed showed; 0 until one (see personWroteAt)
+	d           *Deps
+	rec         wire.Conversation
+	box         *outbox.Box
+	fd          *feed.Feed
 
 	gates map[string]*gate
 	order []string
@@ -454,6 +455,24 @@ func (c *conv) promptedAt(at wire.Ms) {
 	}
 }
 
+// personWroteAt keeps the time of the newest real message of the person that the feed showed (not seeded by the
+// record's creation time, unlike lastPromptAt). A recap written before it is the one for an earlier absence: the
+// person came back and the chat went on, so it is no longer what is happening and is dropped.
+func (c *conv) personWroteAt(at wire.Ms) {
+	if at > c.lastWroteAt {
+		c.lastWroteAt = at
+		if !c.recapStands(c.rec.Recap) {
+			c.rec.Recap = nil
+			c.touch()
+		}
+	}
+}
+
+// recapStands says whether a recap still describes the chat: it does until the person writes after it was written.
+func (c *conv) recapStands(r *wire.Recap) bool {
+	return r == nil || r.At == 0 || r.At >= c.lastWroteAt
+}
+
 // promptsOf takes the person's messages of a feed update: a user entry is a real human line (the feed leaves out
 // meta lines, compaction summaries, hook and task notifications, tool results and reminders). A conversation that has
 // none yet keeps its creation time.
@@ -461,6 +480,7 @@ func (c *conv) promptsOf(u feed.Update) {
 	for _, st := range u.Steps {
 		if st.Entry.T == wire.EntryUser {
 			c.promptedAt(st.Entry.At)
+			c.personWroteAt(st.Entry.At)
 		}
 	}
 	if c.rec.LastPromptAt == 0 {
