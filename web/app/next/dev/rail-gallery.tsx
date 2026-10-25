@@ -7,6 +7,7 @@ import '@/next/styles/shell.css';
 import '@/next/styles/ui.css';
 import '@/next/styles/icons.css';
 import '@/next/styles/background.css';
+import '@/next/dev/rail-gallery.css';
 
 import { useEffect } from 'react';
 import { useRouter } from '@/platform/router';
@@ -36,7 +37,7 @@ const task = (
   devServer: false,
   stoppable: true,
   outputPath: null,
-  model: 'sonnet-5-5',
+  model: 'claude-sonnet-5-5',
   effort: 'high',
   last: 'Bash · cd /home/coder/workspace/harnessly/.worktrees/tck-3156-railmin',
   ...patch,
@@ -88,7 +89,7 @@ const RailGallery = () => {
     root.style.colorScheme = theme;
   }, [theme]);
   return (
-    <div className="hx-root hx-stage">
+    <div className="hx-root hx-rail-gallery">
       <BackgroundPanel
         tasks={TASKS}
         recap={RECAP}
