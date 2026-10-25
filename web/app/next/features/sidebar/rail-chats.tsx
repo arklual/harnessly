@@ -9,24 +9,11 @@ import { t } from '@/next/i18n';
 /** The rail has room for this many; the rest are in the open sidebar. */
 export const RAIL_CHATS_MAX = 8;
 
-/** What waits for the person first, then what works, then what has finished. */
-const RANK: Record<TChatStatus, number> = {
-  [CHAT_STATUS.question]: 0,
-  [CHAT_STATUS.perm]: 0,
-  [CHAT_STATUS.plan]: 0,
-  [CHAT_STATUS.thinking]: 1,
-  [CHAT_STATUS.waitingMachine]: 1,
-  [CHAT_STATUS.background]: 1,
-  [CHAT_STATUS.failed]: 2,
-  [CHAT_STATUS.done]: 2,
-  [CHAT_STATUS.stopped]: 2,
-  [CHAT_STATUS.none]: 3,
-};
-
+/** Newest created first: a mark never changes its place while its chat works or finishes. */
 export const activeChats = (chats: readonly ISidebarChat[] | null): ISidebarChat[] =>
   (chats ?? [])
     .filter((chat) => chat.status !== CHAT_STATUS.none)
-    .sort((a, b) => RANK[a.status] - RANK[b.status] || b.lastActivityAt - a.lastActivityAt)
+    .sort((a, b) => b.createdAt - a.createdAt)
     .slice(0, RAIL_CHATS_MAX);
 
 export interface IRailChatsProps {
@@ -43,14 +30,15 @@ const RailChats = ({ chats, currentId, onOpen }: IRailChatsProps) => {
     <section className="hx-railchats" aria-label={t('next.rail.active')}>
       {live.map((chat) => {
         const look = STATUS_LOOK[chat.status as Exclude<TChatStatus, 'none'>];
+        const what = chat.waitsFor ?? look.label;
         return (
           <button
             key={chat.id}
             type="button"
             className="hx-railchat"
             data-status={chat.status}
-            data-tip={`${chat.title} · ${look.label}`}
-            aria-label={`${chat.title} · ${look.label}`}
+            data-tip={`${chat.title} · ${what}`}
+            aria-label={`${chat.title} · ${what}`}
             aria-current={chat.id === currentId ? 'page' : undefined}
             onClick={(event) => onOpen(chat.id, event.metaKey || event.ctrlKey)}
             onMouseDown={(event) => {

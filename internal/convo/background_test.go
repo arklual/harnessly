@@ -16,6 +16,7 @@ type fakeBackground struct {
 	tasks   []wire.BackgroundTask
 	panes   []string
 	stopped []string
+	wake    wire.Ms
 	failing error
 }
 
@@ -195,44 +196,98 @@ func TestTheTasksOfAnAgentThatLeftLeaveWithIt(t *testing.T) {
 	}
 }
 
-func TestTheRecordCountsTheSubagentsStillRunning(t *testing.T) {
+func (f *fakeBackground) Wakeup(wire.Conversation) wire.Ms {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.wake
+}
+
+func (f *fakeBackground) wakeAt(at wire.Ms) {
+	f.mu.Lock()
+	f.wake = at
+	f.mu.Unlock()
+}
+
+// What the agent waits for is every kind of background work: subagents, commands, monitors and its own wakeup.
+func TestTheRecordCountsAllTheBackgroundWorkTheAgentWaitsFor(t *testing.T) {
 	r := newRig(t)
 	f := &fakeBackground{}
 	r.withBackground(f)
 	r.open()
 	r.settle(wire.StateReady)
-	agents := func() int {
+	rec := func() wire.Conversation {
 		cs, err := r.rt.Conversations(t.Context())
 		if err != nil || len(cs.Conversations) != 1 {
 			t.Fatalf("%v %+v", err, cs.Conversations)
 		}
-		return cs.Conversations[0].BgAgents
+		return cs.Conversations[0]
 	}
 	sub := func(id string) wire.BackgroundTask {
 		task := shell(id, "Explore", 1_800_000_000_500)
 		task.Kind = wire.BgSubagent
 		return task
 	}
-	// A shell is not an agent the chat waits for.
-	f.set(shell("b1", "npm run dev", 1_800_000_000_400))
-	r.tick(bgEvery)
-	if n := agents(); n != 0 {
-		t.Fatalf("a shell counted: %d", n)
+	mon := func(id string) wire.BackgroundTask {
+		task := shell(id, "watch the build", 1_800_000_000_600)
+		task.Monitor = true
+		return task
 	}
-	f.set(shell("b1", "npm run dev", 1_800_000_000_400), sub("a1"), sub("a2"))
+	cmd := shell("b1", "npm test", 1_800_000_000_400)
+
+	// A background command alone keeps the chat at work.
+	f.set(cmd)
 	r.tick(bgEvery)
-	if n := agents(); n != 2 {
-		t.Fatalf("two subagents run: %d", n)
+	if got := rec(); got.BgAgents != 1 || got.BgWait == nil || got.BgWait.Commands != 1 || got.BgWait.Command != "npm test" {
+		t.Fatalf("a command: %d %+v", got.BgAgents, got.BgWait)
 	}
-	f.set(shell("b1", "npm run dev", 1_800_000_000_400), sub("a2"))
+	// Everything at once: the total is the sum, the parts say what it is made of.
+	f.set(cmd, shell("b2", "tail -f log", 1_800_000_000_450), sub("a1"), sub("a2"), mon("m1"))
 	r.tick(bgEvery)
-	if n := agents(); n != 1 {
-		t.Fatalf("one is left: %d", n)
+	got := rec()
+	if got.BgAgents != 5 || got.BgWait == nil || *got.BgWait != (wire.BgWait{Agents: 2, Commands: 2, Monitors: 1}) {
+		t.Fatalf("a mix: %d %+v", got.BgAgents, got.BgWait)
 	}
-	f.set()
+	// A wakeup counts too, with its time; only the subagents' count is kept when they alone are left.
+	at := ms(r.clock.Now()) + 600_000
+	f.set(sub("a2"))
+	f.wakeAt(at)
 	r.tick(bgEvery)
-	if n := agents(); n != 0 {
-		t.Fatalf("none is left: %d", n)
+	got = rec()
+	if got.BgAgents != 2 || got.BgWait == nil || got.BgWait.WakeupAt == nil || *got.BgWait.WakeupAt != at || got.BgWait.Agents != 1 {
+		t.Fatalf("a wakeup: %d %+v", got.BgAgents, got.BgWait)
+	}
+	// Ended work is not waited for.
+	f.set(ended("a2", "Explore", 1_800_000_000_100, 1_800_000_001_000, wire.BgStatusDone))
+	r.tick(bgEvery)
+	if got := rec(); got.BgAgents != 1 || got.BgWait == nil || got.BgWait.Agents != 0 {
+		t.Fatalf("an ended subagent: %d %+v", got.BgAgents, got.BgWait)
+	}
+	// The wakeup comes: nothing is waited for, and the record says so.
+	f.wakeAt(0)
+	r.tick(bgEvery)
+	if got := rec(); got.BgAgents != 0 || got.BgWait != nil {
+		t.Fatalf("none is left: %d %+v", got.BgAgents, got.BgWait)
+	}
+}
+
+// A wakeup whose time has passed is not waited for although the read still lists it.
+func TestAWakeupThatCameIsNotWaitedFor(t *testing.T) {
+	r := newRig(t)
+	f := &fakeBackground{}
+	r.withBackground(f)
+	r.open()
+	r.settle(wire.StateReady)
+	f.wakeAt(ms(r.clock.Now()) + 5_000)
+	r.tick(bgEvery)
+	cs, _ := r.rt.Conversations(t.Context())
+	if cs.Conversations[0].BgAgents != 1 {
+		t.Fatalf("a wakeup in 5s: %+v", cs.Conversations[0])
+	}
+	r.tick(bgEvery)
+	r.tick(bgEvery)
+	cs, _ = r.rt.Conversations(t.Context())
+	if cs.Conversations[0].BgAgents != 0 || cs.Conversations[0].BgWait != nil {
+		t.Fatalf("it came: %+v", cs.Conversations[0])
 	}
 }
 

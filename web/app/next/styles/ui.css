@@ -711,6 +711,7 @@ button[data-pic='true']:focus-visible {
   backdrop-filter: blur(6px);
   outline: 0;
   cursor: zoom-out;
+  touch-action: pan-y;
   animation: hx-in-fade 240ms var(--hx-ease-out) backwards;
   transition: opacity 200ms ease-in;
 }
@@ -740,6 +741,17 @@ button[data-pic='true']:focus-visible {
   white-space: nowrap;
   font-size: var(--hx-text-sm);
   color: var(--hx-fg-1);
+}
+.hx-imgview__cap {
+  position: absolute;
+  left: 24px;
+  right: 72px;
+  bottom: 38px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--hx-fg-2);
 }
 .hx-imgview__x {
   position: absolute;

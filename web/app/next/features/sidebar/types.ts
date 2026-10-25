@@ -5,7 +5,7 @@
 export const CHAT_STATUS = {
   none: 'none',
   thinking: 'thinking',
-  /** The prompt is free, but background agents still work: the chat is not done. */
+  /** The prompt is free, but background work (subagents, commands, monitors, a wakeup) goes on: the chat is not done. */
   background: 'background',
   question: 'question',
   perm: 'perm',
@@ -21,9 +21,13 @@ export interface ISidebarChat {
   id: string;
   title: string;
   status: TChatStatus;
+  /** For `background`: what the agent waits for, in words («Ждёт: 2 сабагента, команда npm test»); else absent. */
+  waitsFor?: string;
   pinned: boolean;
   projectId: string | null;
-  /** Unix ms of the last activity; it puts the chat into a day group. */
+  /** Unix ms the chat was created; it fixes the chat's place (newest first) and its day group, and never changes. */
+  createdAt: number;
+  /** Unix ms of the last activity; it does not move the chat in the lists. */
   lastActivityAt: number;
 }
 

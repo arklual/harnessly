@@ -112,6 +112,8 @@ type conv struct {
 	bgStopped map[string]bool
 	bgReading bool
 	bgAt      time.Time
+	// bgWake is when the agent's scheduled wakeup comes, as the last read saw it; 0 when none is pending.
+	bgWake wire.Ms
 	// bgOpened: a person asked for this chat's snapshot, so its ended subagents are worth reading even when its agent is
 	// not running; bgDeadRead: they were, once, since the agent stopped.
 	bgOpened, bgDeadRead bool
@@ -121,6 +123,9 @@ type conv struct {
 	metaReading     bool
 	metaAt          time.Time
 	launchUltracode bool
+	// shots are the pictures the agent looked at, newest first, and shotPaths the files they are, by id.
+	shots     []wire.Shot
+	shotPaths map[string]string
 
 	// titleDueAt is when a conversation still named by its first message gets a title made for it (the agent had until
 	// then to write its own); titling is that work off the actor, titleTried that it was done once.
@@ -1016,7 +1021,7 @@ func (c *conv) snapshot(now time.Time) wire.ConvSnapshot {
 	c.bgOpened = true
 	ts, es, before := c.fd.Snapshot(snapshotTurns)
 	return wire.ConvSnapshot{Turns: ts, Entries: es, BeforeTurnID: before, Queue: c.box.Queue(), Messages: c.box.Messages(now),
-		Questions: c.questions(), Permissions: c.permissions(), Background: c.background(), Now: c.nowVal}
+		Questions: c.questions(), Permissions: c.permissions(), Background: c.background(), Shots: slices.Clone(c.shots), Now: c.nowVal}
 }
 
 func itoa(n int64) string {

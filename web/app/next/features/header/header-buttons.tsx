@@ -17,11 +17,12 @@ export interface IHeaderToggle {
   onToggle: () => void;
 }
 
-/** What the column's button says on hover: what runs, that it has finished, or only that there is a recap. */
+/** What the column's button says on hover: what runs, that it has finished, that there is a recap, or only the pictures the agent looked at. */
 const backgroundTip = (background: IHeaderBackground): string => {
   if (background.running > 0) return t('next.header.backgroundRunning', { n: background.running });
   if (background.total > 0) return t('next.header.backgroundDone');
-  return t('next.header.recap');
+  if (background.recap) return t('next.header.recap');
+  return t('next.header.shots');
 };
 
 export const TerminalButton = ({ terminal }: { terminal: IHeaderToggle }) => (

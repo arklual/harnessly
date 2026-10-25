@@ -1,5 +1,6 @@
 // The chat's right column on made-up data, for the eye and for screenshots (TCK-3156): ?dev=rail with the installation's
-// next-ui feature. ?theme=light|dark&lang=en|ru pick the look. The recap, five subagents (two running, three over) and a
+// next-ui feature. ?theme=light|dark&lang=en|ru pick the look; ?shots=0 (none), loading or a number of
+// pictures (default 7). The recap, the pictures the agent looked at, five subagents (two running, three over) and a
 // command, as the column draws them. Never part of a production path.
 import '@/next/styles/tokens.css';
 import '@/next/styles/base.css';
@@ -13,7 +14,7 @@ import { useEffect } from 'react';
 import { useRouter } from '@/platform/router';
 import { pinLocale } from '@/next/i18n';
 import BackgroundPanel from '@/next/features/background/background-panel';
-import type { BackgroundTask, ConvId, Effort } from '@/next/protocol/v2';
+import type { BackgroundTask, ConvId, Effort, Shot } from '@/next/protocol/v2';
 
 type TTheme = 'light' | 'dark';
 
@@ -77,11 +78,50 @@ const RECAP = {
   at: NOW - 60 * MIN,
 };
 
+const SHOT_PAGES = ['Главная', 'Оплата', 'Билеты', 'Профиль', 'Корзина', 'Поиск', 'Возврат'] as const;
+const SHOT_HUES = [212, 150, 32, 280, 350, 190, 60] as const;
+const SHOT_WHO = [
+  undefined,
+  'Apps section redesign (More menu)',
+  undefined,
+  'Stand + screenshots for 0.15.19',
+] as const;
+
+/** A made-up page as a picture: a header, a card and a few lines, in one hue. */
+const picture = (index: number): string => {
+  const hue = SHOT_HUES[index % SHOT_HUES.length];
+  const title = SHOT_PAGES[index % SHOT_PAGES.length];
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">` +
+    `<rect width="390" height="844" fill="hsl(${hue} 30% 96%)"/>` +
+    `<rect width="390" height="64" fill="hsl(${hue} 55% 46%)"/>` +
+    `<text x="20" y="40" font-family="sans-serif" font-size="20" font-weight="600" fill="white">${title}</text>` +
+    `<rect x="20" y="92" width="350" height="180" rx="16" fill="hsl(${hue} 45% 88%)"/>` +
+    `<rect x="20" y="296" width="220" height="14" rx="7" fill="hsl(${hue} 20% 70%)"/>` +
+    `<rect x="20" y="326" width="320" height="10" rx="5" fill="hsl(${hue} 20% 82%)"/>` +
+    `<rect x="20" y="350" width="280" height="10" rx="5" fill="hsl(${hue} 20% 82%)"/>` +
+    `<rect x="20" y="760" width="350" height="52" rx="14" fill="hsl(${hue} 55% 46%)"/></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+};
+
+const shotsOf = (count: number): Shot[] =>
+  Array.from({ length: count }, (_, i) => {
+    const agent = SHOT_WHO[i % SHOT_WHO.length];
+    return {
+      id: `shot-${i}`,
+      name: `${SHOT_PAGES[i % SHOT_PAGES.length].toLowerCase()}-${i + 1}.png`,
+      at: NOW - (i * 4 + 1) * MIN,
+      ...(agent ? { agent } : {}),
+    };
+  });
+
 const RailGallery = () => {
   const { query } = useRouter();
   const theme: TTheme = query.theme === 'dark' ? 'dark' : 'light';
   const lang = query.lang === 'en' ? 'en' : 'ru';
   pinLocale(lang);
+  const wanted = query.shots;
+  const shots = wanted === 'loading' ? null : shotsOf(wanted === undefined ? 7 : Number(wanted) || 0);
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = theme;
@@ -93,6 +133,8 @@ const RailGallery = () => {
       <BackgroundPanel
         tasks={TASKS}
         recap={RECAP}
+        shots={shots}
+        shotSrc={(shot) => picture(Number(shot.id.slice(5)))}
         shown
         now={NOW}
         stopping={NO_STOPPING}

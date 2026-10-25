@@ -37,7 +37,7 @@
   "next.chatRow.busy": "Сохраняем…",
   "next.chatRow.slow": "Дольше обычного",
   "next.chatStatus.thinking": "Думает",
-  "next.chatStatus.background": "Ждёт фоновых агентов",
+  "next.chatStatus.background": "Ждёт фоновой работы",
   "next.chatStatus.question": "Ждёт вашего ответа",
   "next.chatStatus.perm": "Ждёт разрешения",
   "next.chatStatus.plan": "Ждёт одобрения плана",
@@ -45,6 +45,27 @@
   "next.chatStatus.failed": "Ход прервался",
   "next.chatStatus.stopped": "Остановлено",
   "next.chatStatus.waitingMachine": "Ждёт машину",
+  "next.chatStatus.waitsFor": "Ждёт: {list}",
+  "next.chatStatus.wait.agents": {
+    "one": "{n} сабагент",
+    "few": "{n} сабагента",
+    "many": "{n} сабагентов",
+    "other": "{n} сабагента"
+  },
+  "next.chatStatus.wait.commands": {
+    "one": "{n} команда",
+    "few": "{n} команды",
+    "many": "{n} команд",
+    "other": "{n} команды"
+  },
+  "next.chatStatus.wait.command": "команда {title}",
+  "next.chatStatus.wait.monitors": {
+    "one": "{n} монитор",
+    "few": "{n} монитора",
+    "many": "{n} мониторов",
+    "other": "{n} монитора"
+  },
+  "next.chatStatus.wait.wakeup": "пробуждение в {time}",
   "next.machine.ok": "на связи",
   "next.machine.warn": "нужно внимание",
   "next.machine.bad": "не отвечает",
@@ -219,6 +240,20 @@
     "many": "{n} идут",
     "other": "{n} идут"
   },
+  "next.bg.agentsRunOf": {
+    "one": "{n} из {total} работает",
+    "few": "{n} из {total} работают",
+    "many": "{n} из {total} работают",
+    "other": "{n} из {total} работают"
+  },
+  "next.bg.commandsRunOf": {
+    "one": "{n} из {total} идёт",
+    "few": "{n} из {total} идут",
+    "many": "{n} из {total} идут",
+    "other": "{n} из {total} идут"
+  },
+  "next.shots.title": "Скриншоты",
+  "next.shots.byAgent": "Агент",
   "next.bg.countDone": {
     "one": "{n} готов",
     "few": "{n} готовы",
@@ -235,6 +270,7 @@
   "next.recap.more": "Показать целиком",
   "next.recap.less": "Свернуть",
   "next.header.recap": "Что сейчас происходит",
+  "next.header.shots": "Скриншоты",
   "next.bg.waiting": {
     "one": "Ждёт {n} фонового агента",
     "few": "Ждёт {n} фоновых агентов",

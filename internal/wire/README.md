@@ -217,6 +217,11 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
     runs and leaves the list (`background_removed`) when it ends. `bg.stop {conversationId, taskId}` stops a command
     (SIGTERM, SIGKILL after 3 s) and answers `accepted` on `conv:<id>`; a task already stopped is `accepted` again, a
     subagent or an unknown id is `refused{unsupported}` / `refused{not-found}`.
+    **Shots.** The same snapshot lists `shots` (newest first, at most 30: `id`, `name`, `at`, and `agent`, the subagent's
+    description, absent for the agent itself): the pictures the agent and its subagents read or a tool saved, taken from
+    the transcripts. A change goes out whole as `shots_set {shots}`. `GET /api/v2/conversations/{id}/shot?id=<id>` sends
+    the bytes of a listed picture only (PNG, JPEG, GIF or WebP by its first bytes, at most 12 MB); any other id, a path in
+    its place, a file gone or not a picture is a 404 `not-found`.
 35. **Deleting closes the pane.** `conversation.delete` ends the conversation's tmux session and takes its tab out of
     the layout; a deleted conversation restored later is `gone`, as its tab is not there any more.
 36. **Projects.** A folder of the machine becomes a project with `project.create {path}` (an absolute path to a
@@ -471,9 +476,14 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
     first moment the agent can take it, like any queued command. The answer is `queued` on `conv:<id>`; the new goal
     shows on the record (`goal`) when the transcript says it. `text` is one line of at most 2000 characters (else
     `refused{bad-request}`); a Codex conversation is `refused{unsupported}`.
-52. **Subagents at work.** A conversation record carries `bgAgents` (absent when 0): how many background subagents the
-    agent has running. A chat whose prompt is free but waits for them is still at work; the sidebar draws it so, and
-    it becomes finished (and unread) only when they have reported and the turn is over.
+52. **Background work.** A conversation record carries `bgAgents` (absent when 0): how many pieces of background work the
+    agent waits for — subagents, commands, monitors and its own scheduled wakeup together (the name is from when only
+    subagents counted; a client that knows nothing else still draws the chat as at work). `bgWait` (absent when 0) says
+    what it is made of: `agents`, `commands`, `monitors` (each absent when 0), `command` (the title, when one command
+    runs) and `wakeupAt` (epoch ms, absent when none pends; a wakeup whose time has come is no longer waited for). A
+    `BackgroundTask` of kind `command` that is a Monitor carries `monitor: true`; a wakeup is no task. A chat whose
+    prompt is free but waits for any of it is still at work; the sidebar, the rail and the top tab draw it so and say
+    what it waits for, and it becomes finished (and unread, with a notification) only when all of it is over.
 53. **Reordering the queue.** `queue.move {opId, conversationId, clientId, beforeClientId}` puts the queued message
     `clientId` right before the queued message `beforeClientId` (`null`: at the end of the line). The effect shows as
     a `queue_changed` on `conv:<id>` (the new `items` order, `rev` up) and the messages' `position`s that follow; the

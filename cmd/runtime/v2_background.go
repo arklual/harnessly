@@ -32,7 +32,10 @@ const (
 	endedMax = 12
 )
 
-var _ convo.Background = v2Background{}
+var (
+	_ convo.Background = v2Background{}
+	_ convo.Waker      = v2Background{}
+)
 
 // devServer: the command serves something a person opens in a browser.
 var devServer = regexp.MustCompile(`(?i)\b(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|start|serve|preview)|vite|next\s+dev|ng\s+serve|webpack(?:-dev-server|\s+serve)|astro\s+dev|nuxt\s+dev|uvicorn|flask\s+run|rails\s+s(?:erver)?|php\s+-S|http\.server|live-server|dev\s*server)\b`)
@@ -51,6 +54,7 @@ func (b v2Background) Tasks(c wire.Conversation, pane string) []wire.BackgroundT
 		switch t.Kind {
 		case background.Shell, background.Monitor:
 			task.Kind, task.Stoppable = wire.BgCommand, t.StartedAt > 0
+			task.Monitor = t.Kind == background.Monitor
 			task.DevServer = devServer.MatchString(t.Label)
 			if task.Title == "" {
 				task.Title = "Background command"
@@ -67,6 +71,21 @@ func (b v2Background) Tasks(c wire.Conversation, pane string) []wire.BackgroundT
 		out = append(out, task)
 	}
 	return append(out, b.endedTasks(c, ended)...)
+}
+
+// Wakeup is when the agent's own scheduled wakeup comes, or 0: the transcript says it was scheduled and for when, and
+// a wakeup past its time is no longer listed.
+func (b v2Background) Wakeup(c wire.Conversation) wire.Ms {
+	if c.Provider != wire.ProviderClaude || c.TranscriptPath == "" || b.reader == nil {
+		return 0
+	}
+	running, _ := b.reader.ReadAll(c.TranscriptPath)
+	for _, t := range running {
+		if t.Kind == background.Wakeup && t.Until != nil {
+			return wire.Ms(*t.Until)
+		}
+	}
+	return 0
 }
 
 // endedTasks are the subagents that ended lately, the latest first, as the page draws them: done, failed or stopped.

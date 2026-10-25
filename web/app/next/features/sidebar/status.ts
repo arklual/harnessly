@@ -1,4 +1,5 @@
-import { t } from '@/next/i18n';
+import { plural, t } from '@/next/i18n';
+import { clock } from '@/next/i18n/format';
 import { CHAT_STATUS, type TChatStatus } from '@/next/features/sidebar/types';
 
 interface IStatusLook {
@@ -31,8 +32,16 @@ export interface IStatusSource {
   gate: { kind: 'question' | 'permission' | 'plan' } | null;
   lastTurn: { status: 'live' | 'done' | 'interrupted' | 'failed'; endedAt: number | null } | null;
   seenAt: number;
-  /** Background subagents still running; absent or 0 when none. */
+  /** Background work the agent waits for (subagents, commands, monitors, a wakeup together); absent or 0 when none. */
   bgAgents?: number;
+  /** What that is made of; absent from an older server, which sends only the total. */
+  bgWait?: {
+    agents?: number;
+    commands?: number;
+    monitors?: number;
+    command?: string;
+    wakeupAt?: number;
+  };
 }
 
 /**
@@ -47,7 +56,8 @@ export const chatStatusOf = (conv: IStatusSource, machineOnline: boolean): TChat
   if (state.k === 'waiting-permission') return gate?.kind === 'plan' ? CHAT_STATUS.plan : CHAT_STATUS.perm;
   if (state.k === 'working' || state.k === 'starting') return CHAT_STATUS.thinking;
   if (state.k === 'launch-failed') return CHAT_STATUS.failed;
-  // Free at its prompt but waiting for its background agents: still at work, not finished and not to be read yet.
+  // Free at its prompt but waiting for background work (subagents, commands, monitors, its wakeup): still at work, not
+  // finished and not to be read yet.
   if (bgAgents > 0 && (state.k === 'ready' || state.k === 'idle')) return CHAT_STATUS.background;
   const unread = lastTurn !== null && lastTurn.endedAt !== null && lastTurn.endedAt > seenAt;
   if (!unread) return CHAT_STATUS.none;
@@ -55,4 +65,23 @@ export const chatStatusOf = (conv: IStatusSource, machineOnline: boolean): TChat
   if (lastTurn.status === 'interrupted') return CHAT_STATUS.stopped;
   if (lastTurn.status === 'done') return CHAT_STATUS.done;
   return CHAT_STATUS.none;
+};
+
+/**
+ * What a chat at work in the background waits for, in words: «Ждёт: 2 сабагента, команда npm test, пробуждение в
+ * 12:30». With `now`, a wakeup whose time has come is left out. Null when the server did not say what (an older one sends only
+ * the total).
+ */
+export const waitsForOf = (conv: Pick<IStatusSource, 'bgWait'>, now?: number): string | null => {
+  const wait = conv.bgWait;
+  if (!wait) return null;
+  const parts: string[] = [];
+  if (wait.agents) parts.push(plural(wait.agents, 'next.chatStatus.wait.agents'));
+  if (wait.command) parts.push(t('next.chatStatus.wait.command', { title: wait.command }));
+  else if (wait.commands) parts.push(plural(wait.commands, 'next.chatStatus.wait.commands'));
+  if (wait.monitors) parts.push(plural(wait.monitors, 'next.chatStatus.wait.monitors'));
+  if (wait.wakeupAt && (now === undefined || wait.wakeupAt > now)) {
+    parts.push(t('next.chatStatus.wait.wakeup', { time: clock(wait.wakeupAt) }));
+  }
+  return parts.length > 0 ? t('next.chatStatus.waitsFor', { list: parts.join(', ') }) : null;
 };

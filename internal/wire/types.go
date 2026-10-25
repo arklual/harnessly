@@ -160,10 +160,13 @@ type Conversation struct {
 	// each where it happened. Absent when there were none.
 	ModelLog []ModelSwitch `json:"modelLog,omitempty"`
 	Recap    *Recap        `json:"recap,omitempty"` // Claude's latest «while you were away» summary; absent when it has none
-	// BgAgents is how many background subagents run beside the agent now: a chat that waits for them is still at work
-	// although its prompt is free. Absent when none does.
-	BgAgents int   `json:"bgAgents,omitempty"`
-	Rev      int64 `json:"rev"`
+	// BgAgents is how many pieces of background work the agent waits for now — subagents, commands, monitors and a
+	// scheduled wakeup together: a chat that waits for them is still at work although its prompt is free. Absent when
+	// it waits for nothing. The name is from when only subagents counted; a client that knows nothing else still
+	// draws the chat as at work. BgWait says what the number is made of.
+	BgAgents int     `json:"bgAgents,omitempty"`
+	BgWait   *BgWait `json:"bgWait,omitempty"`
+	Rev      int64   `json:"rev"`
 
 	// Server only: the tmux session, the transcript and the agent's session id.
 	Session        string `json:"-"`
@@ -542,6 +545,27 @@ type GateState struct {
 	Reason   GateCloseReason `json:"reason"`
 }
 
+// BgWait is what an agent whose prompt is free still waits for, by kind; the counts that are 0 are absent. Its parts
+// add up to Conversation.BgAgents.
+type BgWait struct {
+	Agents   int `json:"agents,omitempty"`   // background subagents running
+	Commands int `json:"commands,omitempty"` // background shell commands running
+	Monitors int `json:"monitors,omitempty"` // monitors watching
+	// Command is the title of the command when it is the only one running; absent otherwise.
+	Command string `json:"command,omitempty"`
+	// WakeupAt is when the agent's own scheduled wakeup comes (epoch ms); absent when none is pending.
+	WakeupAt *Ms `json:"wakeupAt,omitempty"`
+}
+
+// Total is how many pieces of work the wait holds.
+func (w BgWait) Total() int {
+	n := w.Agents + w.Commands + w.Monitors
+	if w.WakeupAt != nil {
+		n++
+	}
+	return n
+}
+
 // BackgroundTask is a subagent or a command running beside a conversation's turn.
 type BackgroundTask struct {
 	ID             string           `json:"id"`
@@ -554,12 +578,27 @@ type BackgroundTask struct {
 	DevServer      bool             `json:"devServer"`
 	Stoppable      bool             `json:"stoppable"`
 	OutputPath     *string          `json:"outputPath"`
+	// Monitor: a command kind that is the agent's Monitor, not a shell. Absent for the rest.
+	Monitor bool `json:"monitor,omitempty"`
 	// Subagents only: the model it runs on (the alias or the full id), the effort when the agent says it, its kind
 	// («Explore», «general-purpose») and the last thing it did, one line. Absent when unknown.
 	Model  *string `json:"model,omitempty"`
 	Effort *Effort `json:"effort,omitempty"`
 	Role   *string `json:"role,omitempty"`
 	Last   *string `json:"last,omitempty"`
+}
+
+// ShotsMax is how many pictures a conversation lists.
+const ShotsMax = 30
+
+// Shot is a picture an agent looked at: a file it read, or one a tool (a browser's screenshot) saved. Its bytes are
+// GET /api/v2/conversations/{id}/shot?id=<id>, served only for a picture listed here. Agent is the subagent that
+// looked at it (its description); absent when the agent itself did. At is when it did.
+type Shot struct {
+	ID    string  `json:"id"`
+	Name  string  `json:"name"`
+	At    Ms      `json:"at"`
+	Agent *string `json:"agent,omitempty"`
 }
 
 // Now is what a working agent is doing this moment; the page ticks the timer itself.
@@ -641,7 +680,9 @@ type ConvSnapshot struct {
 	Questions    []Question       `json:"questions"`
 	Permissions  []Permission     `json:"permissions"`
 	Background   []BackgroundTask `json:"background"`
-	Now          *Now             `json:"now"`
+	// Shots are the pictures the agent and its subagents looked at lately, newest first (see Shot); absent when none.
+	Shots []Shot `json:"shots,omitempty"`
+	Now   *Now   `json:"now"`
 }
 
 // DeviceHeader carries the device id on every HTTP request of the page, as hello does on the socket: the page makes
@@ -983,8 +1024,15 @@ func (TurnFailedEv) EventType() EventType          { return EvTurnFailed }
 func (QueueChangedEv) EventType() EventType        { return EvQueueChanged }
 func (PromptStateEv) EventType() EventType         { return EvPromptState }
 func (MessageUpsertEv) EventType() EventType       { return EvMessageUpsert }
-func (BackgroundUpsertEv) EventType() EventType    { return EvBackgroundUpsert }
-func (BackgroundRemovedEv) EventType() EventType   { return EvBackgroundRemoved }
+
+// ShotsSetEv is the whole list of pictures, newest first, when it changed.
+type ShotsSetEv struct {
+	Shots []Shot `json:"shots"`
+}
+
+func (ShotsSetEv) EventType() EventType          { return EvShotsSet }
+func (BackgroundUpsertEv) EventType() EventType  { return EvBackgroundUpsert }
+func (BackgroundRemovedEv) EventType() EventType { return EvBackgroundRemoved }
 
 // Command is the body of POST /api/v2/cmd/<op>. OpKey is its opId: the same opId with the same body gets the same
 // result, with another body refused{conflict}.
@@ -1813,10 +1861,11 @@ const (
 	EvMessageUpsert       EventType = "message_upsert"
 	EvBackgroundUpsert    EventType = "background_upsert"
 	EvBackgroundRemoved   EventType = "background_removed"
+	EvShotsSet            EventType = "shots_set"
 )
 
 // ConvEventTypes is every ConvEventType, in the schema's order.
-var ConvEventTypes = []EventType{EvTurnStarted, EvStep, EvEntryUpdate, EvEntryReplace, EvNow, EvQuestionAsked, EvPermissionRequested, EvPlanProposed, EvGateUpdated, EvCompaction, EvTurnFinished, EvTurnFailed, EvQueueChanged, EvPromptState, EvMessageUpsert, EvBackgroundUpsert, EvBackgroundRemoved}
+var ConvEventTypes = []EventType{EvTurnStarted, EvStep, EvEntryUpdate, EvEntryReplace, EvNow, EvQuestionAsked, EvPermissionRequested, EvPlanProposed, EvGateUpdated, EvCompaction, EvTurnFinished, EvTurnFailed, EvQueueChanged, EvPromptState, EvMessageUpsert, EvBackgroundUpsert, EvBackgroundRemoved, EvShotsSet}
 
 // CompactionPhase is the start or the end of a compaction.
 type CompactionPhase string

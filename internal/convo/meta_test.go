@@ -2,11 +2,13 @@ package convo
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"testing"
 
 	"github.com/ly-solutions/harnessly/internal/sessionmeta"
+	"github.com/ly-solutions/harnessly/internal/shots"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
@@ -79,5 +81,31 @@ func TestTheEffortAndTheGoalComeFromTheTranscript(t *testing.T) {
 	r.tick(metaEvery)
 	if rc := r.record().Recap; rc == nil || rc.Text != "Shipped the contract." || rc.At != 1792735200000 {
 		t.Fatalf("recap: %+v", rc)
+	}
+}
+
+// The pictures the agent read or a tool saved are listed in the conversation's snapshot, newest first, and a picture is
+// found only by an id of that list.
+func TestPicturesTheAgentLookedAtAreListed(t *testing.T) {
+	r := newRig(t)
+	r.rt.d.Shots = &shots.Reader{}
+	r.open()
+	r.settle(wire.StateReady)
+	r.user("look")
+	r.raw(`{"type":"assistant","timestamp":"2026-10-23T05:00:00.000Z","cwd":"/w","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"Read","input":{"file_path":"/w/shots/home.png"}}]}}`)
+	r.raw(`{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_1","type":"tool_result","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AAAA"}}]}]}}`)
+	r.tick(metaEvery)
+	snap, err := r.rt.Conversation(context.Background(), r.id)
+	if err != nil || len(snap.Shots) != 1 || snap.Shots[0].Name != "home.png" || snap.Shots[0].Agent != nil {
+		t.Fatalf("shots: %+v %v", snap.Shots, err)
+	}
+	path, err := r.rt.ShotPath(context.Background(), r.id, snap.Shots[0].ID)
+	if err != nil || path != "/w/shots/home.png" {
+		t.Fatalf("path: %q %v", path, err)
+	}
+	for _, id := range []string{"", "nope", "/w/shots/home.png", "/etc/passwd"} {
+		if _, err := r.rt.ShotPath(context.Background(), r.id, id); !errors.Is(err, wire.ErrNoShot) {
+			t.Fatalf("%q: %v", id, err)
+		}
 	}
 }

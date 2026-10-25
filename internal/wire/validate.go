@@ -438,6 +438,18 @@ func (s GateState) Validate() error {
 	return nil
 }
 
+func (s Shot) Validate() error {
+	return errors.Join(need("id", s.ID), need("name", s.Name))
+}
+
+func shotsValid(shots []Shot) error {
+	errs := []error{each("shots", shots)}
+	if len(shots) > ShotsMax {
+		errs = append(errs, errors.New("shots: too many"))
+	}
+	return errors.Join(errs...)
+}
+
 func (b BackgroundTask) Validate() error {
 	errs := []error{
 		need("id", b.ID), convID("conversationId", b.ConversationID), in("kind", b.Kind, BackgroundKinds),
@@ -466,7 +478,7 @@ func (s ConvSnapshot) Validate() error {
 	errs := []error{
 		each("turns", s.Turns), each("entries", s.Entries), turnIDPtr("beforeTurnId", s.BeforeTurnID),
 		under("queue", s.Queue.Validate()), each("messages", s.Messages), each("questions", s.Questions),
-		each("permissions", s.Permissions), each("background", s.Background),
+		each("permissions", s.Permissions), each("background", s.Background), shotsValid(s.Shots),
 	}
 	if s.Now != nil {
 		errs = append(errs, under("now", s.Now.Validate()))
@@ -669,6 +681,7 @@ func (e PromptStateEv) Validate() error {
 func (e MessageUpsertEv) Validate() error     { return under("message", e.Message.Validate()) }
 func (e BackgroundUpsertEv) Validate() error  { return under("task", e.Task.Validate()) }
 func (e BackgroundRemovedEv) Validate() error { return need("id", e.ID) }
+func (e ShotsSetEv) Validate() error          { return shotsValid(e.Shots) }
 
 func (c SendCmd) Validate() error {
 	errs := []error{

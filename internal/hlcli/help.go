@@ -17,6 +17,7 @@ SHOW THINGS TO THE PERSON
     4400, localhost:4400/path       a dev server on this machine, in the pane's browser
     /home/me/work/report.md         a file (relative paths are taken from the current folder)
     https://<host>/<group>/<project>/-/merge_requests/12   a merge request or commit with its diff (GitLab)
+    https://github.com/<owner>/<repo>/pull/12   a pull request, commit or issue (GitHub), same tab
     PROJ-123                        a tracker task, when the deployment has a tracker
     files|changes|terminal [path]   a tab by kind; other kinds: overview tools browser disk artifacts gitlab
                                     subagents economics plan peers design side-chat gallery task

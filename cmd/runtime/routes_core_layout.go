@@ -46,6 +46,7 @@ func panelTargets() panel.Targets {
 		ReaderHost:   os.Getenv("RUNTIME_PLATFORM_HOST"),
 		ReaderPath:   env("RUNTIME_DOCS_READER_PATH", appBase()+"/docs/"),
 		GitLabHosts:  splitList(os.Getenv("RUNTIME_GITLAB_HOSTS")),
+		GitHubHost:   strings.TrimSpace(os.Getenv("RUNTIME_GITHUB_HOST")),
 		TaskExamples: os.Getenv("RUNTIME_TASK_EXAMPLES"),
 		TrackerHosts: splitList(os.Getenv("RUNTIME_TRACKER_HOSTS")),
 	}

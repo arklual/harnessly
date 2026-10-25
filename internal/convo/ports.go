@@ -5,6 +5,7 @@ import (
 
 	"github.com/ly-solutions/harnessly/internal/feed"
 	"github.com/ly-solutions/harnessly/internal/sessionmeta"
+	"github.com/ly-solutions/harnessly/internal/shots"
 	"github.com/ly-solutions/harnessly/internal/typist"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
@@ -74,6 +75,13 @@ type Background interface {
 	Stop(c wire.Conversation, taskID string) error
 }
 
+// Waker is a Background that also knows the agent's own scheduled wakeup: the chat waits for it as for a task, but it
+// is no task a person can open or stop.
+type Waker interface {
+	// Wakeup is when the pending wakeup comes (epoch ms); 0 when the agent has none.
+	Wakeup(c wire.Conversation) wire.Ms
+}
+
 // Closer ends a conversation's pane and its tab: what a deleted conversation leaves behind.
 type Closer interface {
 	// Close kills the tmux session of the conversation and removes its tab from the layout; it returns once both are done.
@@ -126,6 +134,8 @@ type Deps struct {
 	// Titler names a conversation from its first message and the agent's first answer, for an agent that wrote no title
 	// of its own (Codex, or Claude before it did); nil never names one, and the first message stays the title.
 	Titler func(p wire.Provider, firstMessage, firstAnswer string) (string, error)
+	// Shots reads the pictures the agent and its subagents looked at off a Claude transcript; nil knows none.
+	Shots *shots.Reader
 	// Models are the models an agent CLI takes; nil knows none, and the model command then trusts the id's shape.
 	Models func(p wire.Provider) []wire.AgentModel
 	// AgentSession finds a session the agent CLI kept; nil knows none, and a conversation cannot then be opened on one.

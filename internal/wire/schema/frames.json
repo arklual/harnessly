@@ -88,7 +88,7 @@
         "turn_started", "step", "entry_update", "entry_replace", "now", "question_asked",
         "permission_requested", "plan_proposed", "gate_updated", "compaction", "turn_finished",
         "turn_failed", "queue_changed", "prompt_state", "message_upsert", "background_upsert",
-        "background_removed"
+        "background_removed", "shots_set"
       ]
     },
     "CompactionPhase": {"enum": ["started", "finished"]},
@@ -1011,6 +1011,7 @@
         "pendingModel": {"$ref": "#/$defs/PendingModel"},
         "modelLog": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/ModelSwitch"}},
         "bgAgents": {"type": "integer", "minimum": 1},
+        "bgWait": {"$ref": "#/$defs/BgWait"},
         "rev": {"type": "integer", "minimum": 1}
       }
     },
@@ -1390,6 +1391,28 @@
         "state": {"$ref": "#/$defs/GateState"}
       }
     },
+    "BgWait": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agents": {"type": "integer", "minimum": 1},
+        "commands": {"type": "integer", "minimum": 1},
+        "monitors": {"type": "integer", "minimum": 1},
+        "command": {"type": "string"},
+        "wakeupAt": {"type": "integer", "minimum": 0}
+      }
+    },
+    "Shot": {
+      "type": "object",
+      "required": ["id", "name", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "name": {"type": "string", "minLength": 1},
+        "at": {"type": "number"},
+        "agent": {"type": "string"}
+      }
+    },
     "BackgroundTask": {
       "type": "object",
       "required": [
@@ -1408,6 +1431,7 @@
         "devServer": {"type": "boolean"},
         "stoppable": {"type": "boolean"},
         "outputPath": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+        "monitor": {"const": true},
         "model": {"type": "string"},
         "effort": {"$ref": "#/$defs/Effort"},
         "role": {"type": "string"},
@@ -1521,6 +1545,7 @@
         "questions": {"type": "array", "items": {"$ref": "#/$defs/Question"}},
         "permissions": {"type": "array", "items": {"$ref": "#/$defs/Permission"}},
         "background": {"type": "array", "items": {"$ref": "#/$defs/BackgroundTask"}},
+        "shots": {"type": "array", "maxItems": 30, "items": {"$ref": "#/$defs/Shot"}},
         "now": {"oneOf": [{"$ref": "#/$defs/Now"}, {"type": "null"}]}
       }
     },
@@ -1732,6 +1757,15 @@
           "required": ["type", "id"],
           "additionalProperties": false,
           "properties": {"type": {"const": "background_removed"}, "id": {"type": "string", "minLength": 1}}
+        },
+        {
+          "type": "object",
+          "required": ["type", "shots"],
+          "additionalProperties": false,
+          "properties": {
+            "type": {"const": "shots_set"},
+            "shots": {"type": "array", "maxItems": 30, "items": {"$ref": "#/$defs/Shot"}}
+          }
         }
       ]
     },

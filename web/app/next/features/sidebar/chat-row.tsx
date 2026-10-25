@@ -143,7 +143,7 @@ const ChatRow = ({
   const [menuMount, setMenuMount] = useState<TMenuMount>(MENU_MOUNT.none);
   const look = chat.status === CHAT_STATUS.none ? null : STATUS_LOOK[chat.status];
   const busy = pending !== undefined;
-  const label = pending === PENDING.slow ? t('next.chatRow.slow') : look?.label;
+  const label = pending === PENDING.slow ? t('next.chatRow.slow') : (chat.waitsFor ?? look?.label);
   const { copyLink, terminal } = handlers;
   const showMenu = !busy && rename === RENAME.off;
   const rowClass = enter ? `${ROW_CLASS[variant]} hx-enter` : ROW_CLASS[variant];
@@ -205,8 +205,8 @@ const ChatRow = ({
             data-size="sm"
             data-status={chat.status}
             role="img"
-            aria-label={look.label}
-            title={look.label}
+            aria-label={chat.waitsFor ?? look.label}
+            title={chat.waitsFor ?? look.label}
           />
         )}
         {showMenu && menuMount === MENU_MOUNT.none && (
