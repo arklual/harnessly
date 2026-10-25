@@ -1,6 +1,8 @@
 // Designly in the right pane on made-up data, for the eye and for screenshots (TCK-3156): ?dev=panedl with the
 // installation's next-ui feature. &view=library shows the library alone, &view=design (the default) an open design;
 // &states=0 gives the page no settings, &pages=1 only one page, &pages=many eight of them (the pager's list gets its search), &loading=1 keeps the page loading, &theme=light|dark and &lang=en|ru pick the look.
+// &nav=1 gives the page an app's own bars, a header that sticks to the top and a tab bar fixed to the bottom, to see
+// that the pane's controls leave them free on a phone.
 // The chat's field on the left is the real composer: a block picked on the page lands in
 // it as a chip. The page is a blob document that speaks the slot's bridge, so picking and settings work as on a
 // machine. Never part of a production path.
@@ -44,7 +46,7 @@ const MANY_PAGES: ISitePage[] = [
 ];
 
 /** The board: a phone's screen with the blocks the person can pick, speaking the bridge as the slot's does. */
-const pageSource = (states: boolean, dark: boolean) => `<!doctype html><meta charset="utf-8">
+const pageSource = (states: boolean, dark: boolean, nav: boolean) => `<!doctype html><meta charset="utf-8">
 <style>
   body { margin: 0; font: 16px/1.4 system-ui, sans-serif; background: ${dark ? '#17171c' : '#f4f2ee'}; color: ${dark ? '#f2f2f5' : '#1b1b21'}; }
   .hero { margin: 0; padding: 40px 28px 32px; background: #b8f06a; color: #101010; }
@@ -54,7 +56,17 @@ const pageSource = (states: boolean, dark: boolean) => `<!doctype html><meta cha
   .card small { display: block; color: #777; }
   .cta { display: block; width: 100%; box-sizing: border-box; padding: 16px; border: 0; border-radius: 14px; background: #2742e8; color: #fff; font: 700 20px system-ui; }
   section { padding: 24px 28px; }
+  .top { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; background: #101010; color: #fff; font-weight: 700; }
+  .tabs { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-around; padding: 10px 0 14px; background: #101010; color: #bbb; font-size: 12px; }
+  .tabs b { color: #fff; }
+  .top ~ section { padding-bottom: 88px; }
 </style>
+${
+  nav
+    ? `<div class="top"><span>Островок</span><span>Войти</span></div>
+<nav class="tabs"><b>Поиск</b><span>Избранное</span><span>Поездки</span><span>Профиль</span></nav>`
+    : ''
+}
 <div class="hero"><h1>Островок!</h1><h2>Найдём отель<br>под вашу поездку</h2>
   <div class="card"><small>Направление</small><b>Барселона</b></div>
   <div class="card"><small>Даты</small><b>12–15 ноя</b></div>
@@ -155,12 +167,14 @@ const Viewer = ({
   single,
   many,
   loading,
+  nav,
 }: {
   states: boolean;
   dark: boolean;
   single: boolean;
   many: boolean;
   loading: boolean;
+  nav: boolean;
 }) => {
   const [tab, setTab] = useState(FIRST);
   const [reloadKey, setReloadKey] = useState(0);
@@ -168,8 +182,8 @@ const Viewer = ({
   const pages = single ? all.slice(0, 1) : all;
   // A blob page is of the gallery's own origin, which the view can post to (a data: page has the origin «null»).
   const src = useMemo(
-    () => URL.createObjectURL(new Blob([pageSource(states, dark)], { type: 'text/html' })),
-    [states, dark],
+    () => URL.createObjectURL(new Blob([pageSource(states, dark, nav)], { type: 'text/html' })),
+    [states, dark, nav],
   );
   const path = tab.hist[tab.hi];
   const { stage, chat } = usePaneChatStage({
@@ -289,6 +303,7 @@ const PanedlGallery = () => {
               single={query.pages === '1'}
               many={query.pages === 'many'}
               loading={query.loading === '1'}
+              nav={query.nav === '1'}
             />
           )}
         </ToolPane>

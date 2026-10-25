@@ -329,7 +329,10 @@ const SiteView = ({
   const paneBottomChat = pane?.chat?.mode === PANE_CHAT.bottom;
   const underField = (keys && (stage?.mode === 'island' || stage?.mode === 'notes')) || pane !== undefined;
   const paneRoom = paneBottomChat ? 2 * DOCK_ROOM : DOCK_ROOM;
-  const vp = area ? viewportOf(device, area, size, rot, pane ? VP_PAD + paneRoom : VP_PAD) : null;
+  // A phone has no floating pill and no zoom over the page (the design's mobile.css): the address switches the pages,
+  // the device's menu holds the zoom, «…» the settings, so the page's own header and tab bar stay free.
+  const dockShown = pane !== undefined && !phone;
+  const vp = area ? viewportOf(device, area, size, rot, dockShown ? VP_PAD + paneRoom : VP_PAD) : null;
   const framed = vp?.kind === VP_KIND.frame;
   const overview = vp?.kind === VP_KIND.overview;
   const phoneBrowser = framed && !vp.rot && chrome ? browserOf(device, browserId) : null;
@@ -1450,7 +1453,7 @@ const SiteView = ({
               )}
               {!failed && !overview && <div className="hx-vpshield" aria-hidden="true" />}
             </div>
-            {pane && !failed && (
+            {dockShown && !failed && (
               <PaneDock
                 pages={pages}
                 path={pagePath}
@@ -1459,7 +1462,7 @@ const SiteView = ({
                 zoom={overview ? null : canvas}
               />
             )}
-            {!pane && !failed && !overview && (
+            {!pane && !phone && !failed && !overview && (
               <div className="hx-vpzoom">
                 <ZoomControls zoom={canvas} />
               </div>
