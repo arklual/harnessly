@@ -97,3 +97,18 @@ func TestObserveSendNowPermissionPrompt(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 }
+
+func TestInterruptedLast(t *testing.T) {
+	if !InterruptedLast(StripANSI(fixture(t, "claude-2.1.296-queued-after-escape.ansi.txt"))) {
+		t.Fatal("the stopped turn is not seen")
+	}
+	for _, f := range []string{"claude-queued-after-escape-answered.ansi.txt", "claude-queued-before-escape.ansi.txt", "claude-idle-placeholder.ansi.txt"} {
+		if InterruptedLast(StripANSI(fixture(t, f))) {
+			t.Fatalf("%s: seen as interrupted", f)
+		}
+	}
+	// An interrupt of an earlier turn, with output of a later one after it, is history.
+	if InterruptedLast("  ⎿  Interrupted · What should Claude do instead?\n❯ go on\n● Done.\n") {
+		t.Fatal("an old interrupt counted")
+	}
+}

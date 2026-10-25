@@ -66,7 +66,13 @@ func (b *Box) Pump(a Agent, size int64, now time.Time) (*Job, Change) {
 	if r := b.rechecked(now); r != nil && a.Screen != nil {
 		// A steered message is Entered into a working agent too: Claude queues it, as it did not when it was typed.
 		msg := typist.Message{Text: r.Message.Text, Images: r.Images, EnterOnly: true, Steer: r.Steered}
-		if p := typist.Decide(msg, *a.Screen, a.Provider); p.Decision == typist.DecideSend && p.OwnText {
+		p := typist.Decide(msg, *a.Screen, a.Provider)
+		if r.Steered && p.OwnText && screen.InterruptedLast(a.Screen.Plain) {
+			// The screen says the turn was stopped and the text is back in the box: the person's to edit, not to send.
+			ch.Events = append(ch.Events, b.Interrupted(now).Events...)
+			return nil, ch
+		}
+		if p.Decision == typist.DecideSend && p.OwnText {
 			r.Rechecks++
 			r.RecheckAt = ms(now) + recheckEvery.Milliseconds()
 			r.recheck, b.typing, b.flight = true, true, r.Message.ClientID

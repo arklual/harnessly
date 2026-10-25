@@ -202,3 +202,27 @@ func TestASteeredMessageReturnedByAnInterruptIsNotEnteredAgain(t *testing.T) {
 		t.Fatalf("%s %+v", code, r2.state("a"))
 	}
 }
+
+// The interrupt is seen on the screen before the transcript says so: Claude's «Interrupted» mark is the newest line
+// above the box, and the box holds the steered message's text. It is not Entered: it is returned to the person.
+func TestASteeredMessageBackInTheBoxUnderAnInterruptMarkIsNotEntered(t *testing.T) {
+	r := newRig(t, tui(t, "claude-busy-spinner.ansi.txt"), wire.StateWorking)
+	r.leaves()
+	r.send("a", labText(), wire.ModeSteer)
+	r.pump()
+	r.agent.State = wire.AgentState{K: wire.StateIdle, Since: 2}
+	swallowed := tui(t, "claude-2.1.310-input-long-enter-swallowed.ansi.txt")
+	r.pane.screen = strings.Replace(swallowed, "\x1b[39m ок\n", "\x1b[39m ок\n  ⎿  Interrupted · What should Claude do instead?\n", 1)
+	if r.pane.screen == swallowed {
+		t.Fatal("the capture changed: no answer line to put the mark under")
+	}
+	for i := 0; i < 4; i++ {
+		r.advance(recheckEvery)
+	}
+	if got := r.typed(); len(got) != 1 {
+		t.Fatalf("Entered after a stop: %v", got)
+	}
+	if st := r.state("a"); st.K != wire.MsgFailed || st.Code != wire.MsgFailedReturned {
+		t.Fatalf("a: %s", r.trail("a"))
+	}
+}

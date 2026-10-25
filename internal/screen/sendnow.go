@@ -52,3 +52,22 @@ func ObserveSendNow(styled string) SendNowFrame {
 	s := Read(styled)
 	return SendNowFrame{Input: s.Input, InputLine: s.InputLine, Menu: s.Menu != nil, Queued: QueueInPromptBox(styled)}
 }
+
+// interruptedRE is Claude's mark under a turn the person stopped.
+var interruptedRE = re(`Interrupted` + sp + `·` + sp + `What should Claude do instead\?`)
+
+// InterruptedLast: the newest turn on a plain screen ended by the person's stop — Claude's «Interrupted · What should
+// Claude do instead?» comes after the last line of the agent's output (● …); the turn's summary, a spinner and the
+// prompt lines below it do not count.
+func InterruptedLast(plain string) bool {
+	lines := strings.Split(plain, "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		switch l := strings.TrimSpace(lines[i]); {
+		case interruptedRE.MatchString(l):
+			return true
+		case strings.HasPrefix(l, "● "):
+			return false
+		}
+	}
+	return false
+}
