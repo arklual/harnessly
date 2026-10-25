@@ -2,7 +2,7 @@
 // close; the bar with the tab's title and what it is about; the tab's body. The tools are the first tab of the strip,
 // always there and never closed (icon only); what is opened from them opens beside it. On the phone the strip begins
 // with «Чат», which takes the person back.
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Icon from '@/next/ui/icon';
 import Tooltip from '@/next/ui/tooltip';
 import { t } from '@/next/i18n';
@@ -56,6 +56,13 @@ const ToolPane = ({
   children,
 }: IToolPaneProps) => {
   const [closing, setClosing] = useState<string | null>(null);
+  const tabsRef = useRef<HTMLDivElement>(null);
+  // A strip fuller than its width scrolls: the open tab is kept in view.
+  useEffect(() => {
+    tabsRef.current
+      ?.querySelector<HTMLElement>('[aria-selected="true"]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+  }, [tab, tabs.length]);
   const closeTab = (id: string) => {
     setClosing(id);
     window.setTimeout(() => {
@@ -89,7 +96,7 @@ const ToolPane = ({
               <Icon name="layout-grid" size="sm" className="hx-tab__ic" />
             </div>
           </Tooltip>
-          <div className="hx-strip__tabs" role="presentation">
+          <div ref={tabsRef} className="hx-strip__tabs" role="presentation">
             {tabs.map((x) => (
               <Tooltip key={x.id} label={x.name}>
                 <div

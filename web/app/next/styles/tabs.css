@@ -10,6 +10,7 @@
 @media not all and (max-width: 900px) {
   .hx-app[data-tabs] {
     grid-template-rows: var(--hx-tabs-h) minmax(0, 1fr);
+    row-gap: 0;
   }
   .hx-app[data-tabs] > .hx-sidebar {
     grid-column: 1;
@@ -22,7 +23,9 @@
   .hx-app[data-tabs] > .hx-main {
     grid-column: 2;
     grid-row: 2;
-    margin-top: 0;
+  }
+  /* The strip runs into the top edge of both blocks beside it. */
+  .hx-app[data-tabs] .hx-main > :is(.hx-chatcard, .hx-pane) {
     border-top-left-radius: 12px;
     border-top-right-radius: 12px;
   }
@@ -367,13 +370,11 @@
   }
   .hx-app.hx-app[data-peek] > .hx-sidebar {
     position: fixed;
-    top: 0;
-    bottom: 0;
-    left: 0;
+    top: var(--hx-block-gap);
+    bottom: var(--hx-block-gap);
+    left: var(--hx-block-gap);
     z-index: 80;
     width: var(--hx-sidebar-w);
-    border-radius: 0 18px 18px 0;
-    background: var(--hx-shell);
     box-shadow: var(--hx-shadow-overlay);
     transition:
       width 260ms var(--hx-ease-out),
@@ -381,7 +382,7 @@
   }
   .hx-app.hx-app[data-peek='closing'] > .hx-sidebar {
     width: var(--hx-rail-w);
-    box-shadow: none;
+    box-shadow: var(--hx-shadow-window);
     transition:
       width 220ms var(--hx-ease-out),
       box-shadow 220ms ease;
