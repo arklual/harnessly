@@ -51,7 +51,8 @@ async function load(context) {
   const requests = new Map();
   const cached = new Set();
   cdp.on('Network.requestWillBeSent', (e) => {
-    if (!e.request.url.startsWith('data:')) requests.set(e.requestId, { url: e.request.url, bytes: 0, status: 0 });
+    if (!e.request.url.startsWith('data:'))
+      requests.set(e.requestId, { url: e.request.url, bytes: 0, status: 0 });
   });
   cdp.on('Network.requestServedFromCache', (e) => cached.add(e.requestId));
   cdp.on('Network.responseReceived', (e) => {
@@ -84,7 +85,10 @@ async function load(context) {
 const sum = (list) => list.reduce((n, r) => n + r.bytes, 0);
 let last;
 for (let run = 0; run < runs; run++) {
-  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
+  const browser = await chromium.launch({
+    headless: true,
+    executablePath: process.env.CHROME_BIN || undefined,
+  });
   const context = await browser.newContext();
   if (cookie) {
     const [name, ...value] = cookie.split('=');
@@ -98,12 +102,16 @@ for (let run = 0; run < runs; run++) {
 }
 
 if (verbose) {
-  for (const [name, load] of [['cold', last.cold], ['warm', last.warm]])
+  for (const [name, load] of [
+    ['cold', last.cold],
+    ['warm', last.warm],
+  ])
     for (const r of load.fetched) console.log(`${name} ${r.status} ${r.bytes} ${decodeURI(r.url)}`);
 }
 // A bundle downloaded twice is the same address answered with a body twice (a 304 is only a check).
 const seen = new Map();
-for (const r of last.cold.fetched.filter((r) => r.status === 200)) seen.set(r.url, (seen.get(r.url) ?? 0) + 1);
+for (const r of last.cold.fetched.filter((r) => r.status === 200))
+  seen.set(r.url, (seen.get(r.url) ?? 0) + 1);
 console.log(`cold-requests ${last.cold.fetched.length} cold-bytes ${sum(last.cold.fetched)}`);
 for (const [u, n] of seen) if (n > 1) console.log(`duplicate ${n}x ${u}`);
 
@@ -114,5 +122,8 @@ for (const r of last.cold.fetched.filter((r) => r.status === 200 && r.bytes >= 1
 }
 for (const [bytes, urls] of bySize) {
   const distinct = [...new Set(urls)];
-  if (distinct.length > 1) console.log(`same-size ${bytes} B at ${distinct.length} addresses: ${distinct.map(decodeURI).join(' | ')}`);
+  if (distinct.length > 1)
+    console.log(
+      `same-size ${bytes} B at ${distinct.length} addresses: ${distinct.map(decodeURI).join(' | ')}`,
+    );
 }
