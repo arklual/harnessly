@@ -33,7 +33,7 @@ var writingTools = map[string]bool{"Write": true, "Edit": true, "MultiEdit": tru
 
 // patchHeader matches the files an apply_patch body touches: «*** Add File: p», «*** Update File: p», «*** Delete File: p»
 // and the «*** Move to: p» of a rename.
-var patchHeader = regexp.MustCompile(`(?mi)^\s*\*\*\*\s*(?:Add File|Update File|Delete File|Move to)\s*:\s*(.+?)\s*$`)
+var patchHeader = regexp.MustCompile(`(?mi)^[ \t]*\*\*\*[ \t]*(?:Add File|Update File|Delete File|Move to)[ \t]*:[ \t]*(\S.*?)[ \t]*$`)
 
 // patchTargets: the paths an apply_patch body writes (Codex sends the patch as the command), so each is checked like a
 // Write.
