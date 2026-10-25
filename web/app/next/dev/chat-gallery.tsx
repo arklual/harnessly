@@ -2,6 +2,7 @@
 // next-ui feature. Each scene is one state of the feed, the questions, the queue and the field, including the eight of the
 // design's «chat state» tweak. ?scene=<id>&theme=light|dark&lang=en|ru pick one; &chrome=0 hides the toolbar. Answers
 // come after 700 ms, a scene that shows a failure makes its action fail. Never part of a production path.
+import '@/next/dev/chat-gallery-config';
 import '@/next/styles/tokens.css';
 import '@/next/styles/base.css';
 import '@/next/styles/shell.css';
@@ -660,6 +661,24 @@ const noteTurn = (now: Ms, detail: string): TurnItem => {
 };
 
 const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
+  rich: {
+    title: 'Диаграммы и HTML',
+    build: (now) => ({
+      items: [
+        turnOf({
+          prompt: 'Нарисуй, как запрос идёт через сервисы, и покажи макет карточки',
+          at: now - 6 * MIN,
+          minutes: 2,
+          steps: null,
+          answer:
+            'Запрос идёт так:\n\n```mermaid\nflowchart LR\n  A[Браузер] --> B[Шлюз]\n  B --> C{Кеш}\n  C -->|есть| D[Ответ]\n  C -->|нет| E[Сервис]\n  E --> D\n```\n\n' +
+            'Макет карточки:\n\n```html\n<style>.c{padding:16px;border-radius:12px;background:#eef;max-width:320px}h3{margin:0 0 6px}</style>\n<div class="c"><h3>Концерт</h3><p>12 октября, 20:00</p><button>Купить</button></div>\n```\n\n' +
+            'Если скрипт пытается достать страницу, он упирается в песочницу:\n\n```html\n<p id="o">проверка</p>\n<script>document.getElementById("o").textContent = "script ran: " + (typeof parent.document)</script>\n```\n\n' +
+            'Описание лежит здесь:\n\nhttps://docs.example.com/p/payments-flow\n\nа схема тут:\n\n[Схема оплаты](https://boards.example.com/b/abc123)\n\nА это ломаный граф:\n\n```mermaid\nflowchart LR\n  A -->\n```\n',
+        }),
+      ],
+    }),
+  },
   pictures: {
     title: 'Картинки в сообщениях',
     build: (now) => ({

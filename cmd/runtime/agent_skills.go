@@ -112,6 +112,12 @@ func workspacePromptText(agentName string, integ integrations.Config) string {
 	b.WriteString("Show the person what they should look at: after you publish a document or draw a board, or when a dev server is running, " +
 		"`harnessly open` it. Start another agent only with `tab create --prompt`; a `claude` or `codex` command typed into a shell tab " +
 		"starts it without the workspace's hooks.\n\n")
+	b.WriteString("## How your answers render\n\n")
+	b.WriteString("The conversation draws two fenced blocks instead of showing them as code: a block marked `mermaid` becomes a diagram " +
+		"(flowchart, sequence, state, ER, gantt), and a block marked `html` becomes a page in a sandboxed frame, with a toggle to its source. " +
+		"Use them when a picture or a small page explains better than text. The page is one self-contained file: inline CSS, " +
+		"images as `data:` URIs; it has no network access and your scripts do not run in it. Keep a diagram to what fits on a screen. " +
+		"A link to a document or board alone on its line shows as a card.\n\n")
 	if integ.ArtifactsURL != "" || integ.BoardsURL != "" {
 		b.WriteString("## Documents and boards\n\n")
 		if integ.ArtifactsURL != "" {
