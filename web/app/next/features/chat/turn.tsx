@@ -238,6 +238,7 @@ const TurnView = ({ item, open, machineName, handlers }: ITurnViewProps) => {
               text={entry.text}
               attachments={entry.attachments}
               outgoing={null}
+              own={entry.clientId !== null}
               steered
               offline={false}
               onRetry={handlers.onRetryMessage}

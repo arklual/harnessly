@@ -218,10 +218,10 @@
     "one": "{n} stopped",
     "other": "{n} stopped"
   },
-  "next.recap.title": "While you were away",
+  "next.recap.title": "What's happening",
   "next.recap.more": "Show all",
   "next.recap.less": "Collapse",
-  "next.header.recap": "While you were away",
+  "next.header.recap": "What's happening",
   "next.bg.waiting": {
     "one": "Waiting for {n} background agent",
     "other": "Waiting for {n} background agents"

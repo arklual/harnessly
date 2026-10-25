@@ -1,6 +1,6 @@
 // The right column of a chat (the design's .hx-side): Claude's recap of the session on top, then its subagents and the commands
 // it left running, each group folded into one line — what it is and how many run — and opened into rows. A subagent's
-// row says what it is, the model and depth it runs on, its last step and how long it has gone; a command's, how long.
+// row says what it is, how long it has gone and the model and depth it runs on, nothing of its steps; a command's, how long.
 // Of the subagents five rows show at first (the running ones, then the latest) and «Ещё N» opens the rest by height.
 // A stop waits for the runtime: the row says «Останавливаем…» until the task's own event ends it.
 import { forwardRef, useState } from 'react';
@@ -81,7 +81,8 @@ const Row = ({
   const status = statusOf(task);
   const agent = task.kind === 'subagent';
   const on = agent ? runsOn(task) : '';
-  let last = task.last ?? '';
+  // A subagent's row is quiet: no current tool or last words, only what it runs on. A command keeps its own line.
+  let last = agent ? '' : (task.last ?? '');
   if (stopping) last = t('next.bg.stopping');
   else if (task.devServer) last = t('next.bg.devServer');
   return (

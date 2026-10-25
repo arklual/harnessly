@@ -28,6 +28,17 @@ export const splitPasted = (text: string): ITextPart[] => {
   return parts;
 };
 
+/**
+ * What the bubble shows of a message. Claude Code wraps a long or fast burst in pasted_content whoever made it (a
+ * dictated text the typist types in one go looks like a paste to it), so the wrapper alone proves nothing: a message
+ * the person sent from this app (own: the outbox's clientId came back on its entry) is their own words, shown as the
+ * bubble's plain text; only one typed straight into the agent's terminal can still be a real paste.
+ */
+export const bubbleParts = (text: string, own: boolean): ITextPart[] => {
+  const parts = splitPasted(text);
+  return own ? parts.map((part) => ({ ...part, pasted: false })) : parts;
+};
+
 /** Pasted text: a quiet block, folded to a few lines, «Показать целиком» unfolds it. */
 export const Pasted = ({ text }: { text: string }) => {
   const [open, setOpen] = useState(false);

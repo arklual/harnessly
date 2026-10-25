@@ -173,6 +173,7 @@ const Row = memo(({ item, open, enter, offline, machineName, handlers, modelLabe
             text={item.prompt.text}
             attachments={item.prompt.attachments}
             outgoing={null}
+            own={item.prompt.clientId !== null}
             offline={offline}
             onRetry={handlers.onRetryMessage}
             onResend={handlers.onResendMessage}

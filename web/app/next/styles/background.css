@@ -49,7 +49,7 @@
   }
 }
 
-/* The recap: «Пока вас не было» and under it what Claude wrote, the largest thing in the column. It opens and closes
+/* The recap: «Что сейчас происходит» and under it what Claude wrote, the largest thing in the column. It opens and closes
    by height (a grid row between 0fr and 1fr) with a fade. */
 .hx-recap {
   display: grid;
