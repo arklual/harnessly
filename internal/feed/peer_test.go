@@ -223,16 +223,28 @@ func TestASubagentsHandBackIsItsReport(t *testing.T) {
 
 func TestABackgroundSubagentIsDoneWithItsHandBack(t *testing.T) {
 	report, _ := json.Marshal(handBack)
+	pointer := `{"type":"user","uuid":"00000000-0000-4000-8000-000000000005","timestamp":"2026-10-12T10:00:10.000Z","message":{"role":"user","content":"<task-notification>\n<task-id>a77</task-id>\n<tool-use-id>t-ag</tool-use-id>\n<status>completed</status>\n<summary>Agent \"Посчитать\" finished</summary>\n<result>This agent's report was delivered to you as a message from \"a77\" (its SubagentHandback call). Read it there; it is not repeated here.\n</result>\n</task-notification>"}}` + "\n"
+	for _, order := range []string{"hand-back first", "notification first"} {
+		t.Run(order, func(t *testing.T) { backgroundHandBack(t, string(report), pointer, order == "notification first") })
+	}
+}
+
+func backgroundHandBack(t *testing.T, report, pointer string, notifiedFirst bool) {
+	back := `{"type":"user","uuid":"00000000-0000-4000-8000-000000000004","timestamp":"2026-10-12T10:00:09.000Z","message":{"role":"user","content":` + report + `}}` + "\n"
+	tail := back + pointer
+	if notifiedFirst {
+		tail = pointer + back
+	}
 	text := `{"type":"user","uuid":"00000000-0000-4000-8000-000000000001","timestamp":"2026-10-12T10:00:00.000Z","message":{"role":"user","content":"count"}}` + "\n" +
 		`{"type":"assistant","uuid":"00000000-0000-4000-8000-000000000002","timestamp":"2026-10-12T10:00:01.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"t-ag","name":"Agent","input":{"description":"Посчитать","subagent_type":"general-purpose","prompt":"1+1","run_in_background":true}}]}}` + "\n" +
 		`{"type":"user","uuid":"00000000-0000-4000-8000-000000000003","timestamp":"2026-10-12T10:00:02.000Z","toolUseResult":{"isAsync":true,"status":"async_launched","agentId":"a77"},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t-ag","content":"Async agent launched successfully.\nagentId: a77"}]}}` + "\n" +
-		`{"type":"user","uuid":"00000000-0000-4000-8000-000000000004","timestamp":"2026-10-12T10:00:09.000Z","message":{"role":"user","content":` + string(report) + `}}` + "\n"
+		tail
 	f := New("c1", wire.ProviderClaude, &ClaudeSource{Path: write(t, text)})
 	f.Load()
 	validate(t, f)
 	var sub, note bool
 	for _, e := range f.b.entries {
-		if e.T == wire.EntrySubagent {
+		if e.T == wire.EntrySubagent && !sub {
 			sub = e.Status == wire.SubagentDone && e.Output != nil && strings.Contains(e.Output.Text, "всё сошлось")
 		}
 		if e.T == wire.EntryPeer && len(e.Peers) == 1 {

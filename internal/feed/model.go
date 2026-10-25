@@ -788,24 +788,30 @@ func (b *builder) teammatesSettle(s *step, notes []wire.PeerNote) []wire.PeerNot
 	for k, n := range notes {
 		finished := n.Kind == wire.PeerNoteIdle || n.Kind == wire.PeerNoteDone ||
 			n.Kind == wire.PeerNoteEvent && n.Event != nil && *n.Event == "shutdown_approved"
-		i, known := -1, false
+		i, known, handBack := -1, false, false
 		if id, named := b.teammates[n.From]; named {
 			i, known = b.byID[id]
 		} else if n.Kind == wire.PeerNoteDone {
 			for j := len(b.entries) - 1; j >= 0 && !known; j-- {
 				if b.entries[j].T == wire.EntrySubagent && b.entries[j].AgentID == n.From {
-					i, known = j, true
+					i, known, handBack = j, true, true
 				}
 			}
 			if known && b.entries[i].Description != "" {
 				notes[k].From = b.entries[i].Description
 			}
 		}
-		if !finished || !known || b.entries[i].T != wire.EntrySubagent || b.entries[i].Status != wire.SubagentRunning {
+		if !finished || !known || b.entries[i].T != wire.EntrySubagent {
+			continue
+		}
+		// A hand-back that comes after the task notification still carries the only report the agent gives.
+		if b.entries[i].Status != wire.SubagentRunning && !(handBack && b.entries[i].Output == nil) {
 			continue
 		}
 		e := b.entries[i]
-		e.Status = wire.SubagentDone
+		if e.Status == wire.SubagentRunning {
+			e.Status = wire.SubagentDone
+		}
 		if n.Kind == wire.PeerNoteDone && e.Output == nil {
 			e.Output = b.output(e.ID, n.MD)
 		}
@@ -815,6 +821,10 @@ func (b *builder) teammatesSettle(s *step, notes []wire.PeerNote) []wire.PeerNot
 	}
 	return notes
 }
+
+// handBackPointer opens a task notification's result when the agent handed its report back as a message instead: the
+// result only points there, and the report comes with the hand-back.
+const handBackPointer = "This agent's report was delivered to you as a message from"
 
 // finishSubagent is a background agent's task notification: it settles the agent's entry with what the agent returned.
 // In a turn the agent's answer opens, the notification shows as a copy of the entry, the first of the turn; in a turn
@@ -839,7 +849,11 @@ func (b *builder) finishSubagent(s *step, o *jsvalue.Object, id string, at wire.
 	case "failed", "killed", "error", "stopped":
 		e.Status = wire.SubagentFailed
 	}
-	if res := str(o, "result"); res != "" {
+	res := str(o, "result")
+	if strings.HasPrefix(res, handBackPointer) {
+		res = ""
+	}
+	if res != "" {
 		e.Output = b.output(e.ID, res)
 	}
 	if u, has := o.Get("usage"); has {
@@ -853,8 +867,10 @@ func (b *builder) finishSubagent(s *step, o *jsvalue.Object, id string, at wire.
 	if opens {
 		card := e
 		card.ID, card.At, card.Rev, card.TurnID = id, at, 1, nil
-		if res := str(o, "result"); res != "" {
+		if res != "" {
 			card.Output = b.output(id, res)
+		} else if e.Output != nil {
+			card.Output = b.output(id, b.outputs[e.ID])
 		}
 		b.push(s, card, offset)
 	}
