@@ -240,6 +240,8 @@ type Draft struct {
 	Refs []wire.MessageRef
 	Mode wire.MessageMode
 	Kind wire.MessageKind
+	// Auto: the runtime wrote it itself to go on (wire.Message.Auto).
+	Auto wire.AutoContinueWhy
 }
 
 // Send queues a message. The same client id again gives back the message it queued (its answer was lost on the
@@ -264,7 +266,7 @@ func (b *Box) Send(d Draft, agent wire.AgentState, now time.Time) (Change, wire.
 	ms := now.UnixMilli()
 	r := &Record{Message: wire.Message{
 		ClientID: d.ClientID, ConversationID: b.conv, Text: d.Text, Attachments: nonNil(d.Attachments), Refs: d.Refs,
-		Mode: d.Mode, Kind: d.Kind, CreatedAt: ms, State: wire.MessageState{K: wire.MsgQueued, Position: 1, Reason: wire.QueuedBehind}, Rev: 1,
+		Mode: d.Mode, Kind: d.Kind, Auto: d.Auto, CreatedAt: ms, State: wire.MessageState{K: wire.MsgQueued, Position: 1, Reason: wire.QueuedBehind}, Rev: 1,
 	}, Images: d.Images, WaitSince: ms}
 	b.recs[d.ClientID] = r
 	if d.Mode == wire.ModeNow || d.Mode == wire.ModeSteer {

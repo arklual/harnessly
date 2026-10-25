@@ -78,12 +78,14 @@ type builder struct {
 	calls map[string]call
 	// teammates are the entries of the named teammates the agent started (an Agent call with a name), by name.
 	teammates map[string]string
+	// limits are the notices of a usage limit the agent hit, by entry id.
+	limits map[string]Limit
 }
 
 func newBuilder(conv string, provider wire.Provider) *builder {
 	return &builder{conv: conv, provider: provider, byID: map[string]int{}, tools: map[string]string{},
 		gates: map[string]string{}, byTurn: map[string]int{}, outputs: map[string]string{}, calls: map[string]call{},
-		teammates: map[string]string{}}
+		teammates: map[string]string{}, limits: map[string]Limit{}}
 }
 
 // step is what one source entry did.
@@ -213,6 +215,9 @@ func (b *builder) add(o *jsvalue.Object, offset int64) step {
 		}
 		b.push(&s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryNotice, Level: level, Code: "agent-notice",
 			Detail: sptr(str(o, "message"))}, offset)
+		if l, ok := limitOf(o, b.provider, at); ok {
+			b.limits[id] = l
+		}
 	case "session-exit":
 		b.push(&s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryNotice, Level: wire.NoticeInfo, Code: "session-exit"}, offset)
 	case "task-notification":

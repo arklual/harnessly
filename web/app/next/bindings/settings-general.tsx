@@ -10,7 +10,7 @@ import { loadRuntimeSettings, saveRuntimeSettings, signOut } from '@/next/featur
 import { useEffect, useState } from 'react';
 import { locale, t } from '@/next/i18n';
 import { pageText } from '@/next/bindings/outcome';
-import type { IdleStop, MachineId } from '@/next/protocol/v2';
+import type { MachineId, RuntimeSettings } from '@/next/protocol/v2';
 import { goTo, ROUTE } from '@/next/routes/routes';
 import { bootNext, shutdownNext } from '@/next/boot';
 import { hasFeature, useMachines } from '@/next/stores/machines';
@@ -39,28 +39,31 @@ const savePerson = async (patch: Partial<PersonSettings>): Promise<void> => {
   if (res.r !== 'accepted') throw new Error(patchError(res));
 };
 
-/** When the machine's runtime stops idle terminals: null until it says, and on a runtime that has no such setting. */
-const useIdleStop = (machine: MachineId) => {
+/** The runtime's own settings of the machine: null until it says, and on a runtime that has none of them. */
+const useRuntimeSettings = (machine: MachineId) => {
   const supported = hasFeature(machine, 'terminal-stop');
   // Kept with the machine it came from: another machine's value is not shown while this one's is read.
-  const [read, setRead] = useState<{ machine: MachineId; value: IdleStop } | null>(null);
+  const [read, setRead] = useState<{ machine: MachineId; value: RuntimeSettings } | null>(null);
   useEffect(() => {
     if (!supported) return;
     let live = true;
     void loadRuntimeSettings(machine).then((res) => {
-      if (live && 'ok' in res) setRead({ machine, value: res.value.idleStop });
+      if (live && 'ok' in res) setRead({ machine, value: res.value });
     });
     return () => {
       live = false;
     };
   }, [machine, supported]);
-  // Pessimistic: the row moves when the runtime has kept the new value.
-  const save = async (idleStop: IdleStop): Promise<void> => {
-    const res = await saveRuntimeSettings(machine, { idleStop });
+  const value = supported && read?.machine === machine ? read.value : null;
+  // Pessimistic: the row moves when the runtime has kept the new value. It is asked for the whole as it was read with
+  // the one change; the settings it does not name are the runtime's to keep.
+  const save = async (patch: Partial<RuntimeSettings>): Promise<void> => {
+    if (!value) return;
+    const res = await saveRuntimeSettings(machine, { ...value, ...patch });
     if (!('ok' in res)) throw new Error(pageText(res));
-    setRead({ machine, value: res.value.idleStop });
+    setRead({ machine, value: res.value });
   };
-  return { value: supported && read?.machine === machine ? read.value : null, save };
+  return { value, save };
 };
 
 interface IGeneralPageProps {
@@ -77,7 +80,7 @@ export const GeneralPage = ({ machine, name, pending }: IGeneralPageProps) => {
   const topTabs = useTopTabs();
   const paneAuto = usePaneAuto();
   const feedKinds = useFeedKinds();
-  const idleStop = useIdleStop(machine);
+  const runtime = useRuntimeSettings(machine);
   const settings = me.k === 'ready' ? me.me.settings : DEFAULT_SETTINGS;
   const email = me.k === 'ready' ? me.me.email : null;
   const { run, pending: waiting } = pending;
@@ -94,7 +97,9 @@ export const GeneralPage = ({ machine, name, pending }: IGeneralPageProps) => {
       feedKinds={feedKinds}
       language={locale()}
       account={{ name, hint, canSignOut: password }}
-      idleStop={idleStop.value}
+      idleStop={runtime.value?.idleStop ?? null}
+      limitContinue={runtime.value?.limitContinue ?? null}
+      restartContinue={runtime.value?.restartContinue ?? null}
       busy={new Set(waiting.keys())}
       onTheme={setTheme}
       onTextSize={(textSize) => void run('textSize', failure, () => savePerson({ textSize }))}
@@ -102,7 +107,13 @@ export const GeneralPage = ({ machine, name, pending }: IGeneralPageProps) => {
       onTopTabs={setTopTabs}
       onPaneAuto={setPaneAuto}
       onFeedKind={setFeedKind}
-      onIdleStop={(value) => void run('idleStop', failure, () => idleStop.save(value))}
+      onIdleStop={(idleStop) => void run('idleStop', failure, () => runtime.save({ idleStop }))}
+      onLimitContinue={(on) =>
+        void run('limitContinue', failure, () => runtime.save({ limitContinue: on ? 'on' : 'off' }))
+      }
+      onRestartContinue={(on) =>
+        void run('restartContinue', failure, () => runtime.save({ restartContinue: on ? 'on' : 'off' }))
+      }
       onSignOut={() => {
         void signOut(machine).then((res) => {
           if ('ok' in res) window.location.reload();

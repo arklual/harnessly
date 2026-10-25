@@ -1,5 +1,6 @@
 import { plural, t } from '@/next/i18n';
 import { clock } from '@/next/i18n/format';
+import { limitWaitText } from '@/next/features/chat/limit';
 import { CHAT_STATUS, type TChatStatus } from '@/next/features/sidebar/types';
 
 interface IStatusLook {
@@ -18,6 +19,7 @@ export const STATUS_LOOK: Record<Exclude<TChatStatus, 'none'>, IStatusLook> = {
   failed: { icon: 'circle-alert', label: t('next.chatStatus.failed') },
   stopped: { icon: 'circle-stop', label: t('next.chatStatus.stopped') },
   'waiting-machine': { icon: 'pause', label: t('next.chatStatus.waitingMachine') },
+  limited: { icon: 'clock', label: t('next.chatStatus.limited') },
 };
 
 // The parts of a v2 Conversation (protocol/v2.ts) the status reads; structural, so the store's type fits as it is.
@@ -32,6 +34,8 @@ export interface IStatusSource {
   gate: { kind: 'question' | 'permission' | 'plan' } | null;
   lastTurn: { status: 'live' | 'done' | 'interrupted' | 'failed'; endedAt: number | null } | null;
   seenAt: number;
+  /** The chat is held on its agent's usage limit; absent when it is not. */
+  limited?: { resetsAt: number | null };
   /** Background work the agent waits for (subagents, commands, monitors, a wakeup together); absent or 0 when none. */
   bgAgents?: number;
   /** What that is made of; absent from an older server, which sends only the total. */
@@ -57,6 +61,8 @@ export const chatStatusOf = (conv: IStatusSource, machineOnline: boolean): TChat
   if (state.k === 'waiting-permission') return gate?.kind === 'plan' ? CHAT_STATUS.plan : CHAT_STATUS.perm;
   if (state.k === 'working' || state.k === 'starting') return CHAT_STATUS.thinking;
   if (state.k === 'launch-failed') return CHAT_STATUS.failed;
+  // Held on the limit: nothing to read and nothing to answer, the agent is not at work — the clock says it will be.
+  if (conv.limited) return CHAT_STATUS.limited;
   // Free at its prompt but waiting for background work (subagents, commands, monitors, its wakeup): still at work, not
   // finished and not to be read yet.
   if (bgAgents > 0 && (state.k === 'ready' || state.k === 'idle')) return CHAT_STATUS.background;
@@ -86,4 +92,11 @@ export const waitsForOf = (conv: Pick<IStatusSource, 'bgWait'>, now?: number): s
     parts.push(t('next.chatStatus.wait.wakeup', { time: clock(wait.wakeupAt) }));
   }
   return parts.length > 0 ? t('next.chatStatus.waitsFor', { list: parts.join(', ') }) : null;
+};
+
+/** What the row says beside its status when the status has more to tell: what the chat waits for, or until when. */
+export const statusNoteOf = (conv: IStatusSource, status: TChatStatus, now?: number): string | null => {
+  if (status === CHAT_STATUS.background) return waitsForOf(conv, now);
+  if (status === CHAT_STATUS.limited && conv.limited) return limitWaitText(conv.limited, now ?? Date.now());
+  return null;
 };

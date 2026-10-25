@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pinLocale } from '@/next/i18n';
-import { chatStatusOf, waitsForOf, type IStatusSource } from '@/next/features/sidebar/status';
+import { chatStatusOf, statusNoteOf, waitsForOf, type IStatusSource } from '@/next/features/sidebar/status';
 import { CHAT_STATUS } from '@/next/features/sidebar/types';
 
 const base: IStatusSource = { state: { k: 'ready' }, gate: null, lastTurn: null, seenAt: 100 };
@@ -106,5 +106,30 @@ describe('waitsForOf: what the hover says the chat waits for', () => {
       'Waiting for: 1 subagent, 2 commands',
     );
     pinLocale('ru');
+  });
+});
+
+describe('a chat held on its usage limit', () => {
+  beforeAll(() => pinLocale('ru'));
+  afterAll(() => pinLocale(null));
+  const held = { ...base, limited: { resetsAt: new Date(2026, 9, 25, 18, 0).getTime() } };
+  const morning = new Date(2026, 9, 25, 9, 0).getTime();
+
+  it('shows the clock, though its last turn is unread', () => {
+    const unread = { ...held, lastTurn: { status: 'failed' as const, endedAt: 200 } };
+    expect(chatStatusOf(unread, true)).toBe(CHAT_STATUS.limited);
+  });
+
+  it('yields to what waits for the person and to an agent that works again', () => {
+    expect(chatStatusOf({ ...held, state: { k: 'waiting-question' } }, true)).toBe(CHAT_STATUS.question);
+    expect(chatStatusOf({ ...held, state: { k: 'working' } }, true)).toBe(CHAT_STATUS.thinking);
+  });
+
+  it('says until when, or only that it waits when no time is known', () => {
+    expect(statusNoteOf(held, CHAT_STATUS.limited, morning)).toBe('Ждёт сброса лимита до 18:00');
+    expect(statusNoteOf({ ...base, limited: { resetsAt: null } }, CHAT_STATUS.limited, morning)).toBe(
+      'Ждёт сброса лимита',
+    );
+    expect(statusNoteOf(held, CHAT_STATUS.done, morning)).toBeNull();
   });
 });

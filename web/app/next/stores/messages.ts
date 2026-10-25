@@ -9,6 +9,7 @@ import {
   type AgentStateKind,
   waitPhase,
   type AttachmentRef,
+  type AutoContinueWhy,
   type ClientId,
   type ConvId,
   type LocalMessageState,
@@ -34,6 +35,8 @@ export interface MessageView {
   refs?: MessageRef[];
   mode: MessageMode;
   kind: MessageKind;
+  /** Set on a message the runtime wrote itself to go on (after a limit's reset, after a restart); absent on the person's. */
+  auto?: AutoContinueWhy;
   /**
    * Written while the agent was busy (the page's own fact, not on the wire): the message stands in the stack over the
    * field from the first moment until the agent has it, never in the feed on the way.
@@ -84,6 +87,8 @@ const GONE_FROM_STACK = new Set<LocalMessageState['k']>(['accepted', 'in-turn', 
  */
 export const waitsInQueue = (m: MessageView, agent: AgentStateKind | undefined): boolean => {
   const { state } = m;
+  // The runtime's own «go on» is not the person's to move or take back: it stands in the feed as a quiet line.
+  if (m.auto) return false;
   if (GONE_FROM_STACK.has(state.k)) return false;
   if (m.held) return true;
   if (state.k === 'queued') {
@@ -210,6 +215,7 @@ export function applyMessage(machine: MachineId, msg: Message): void {
     refs: msg.refs ?? m?.refs,
     mode: msg.mode,
     kind: msg.kind,
+    ...(msg.auto && { auto: msg.auto }),
     held: m?.held ?? false,
     createdAt: msg.createdAt,
     attempts: msg.attempts,

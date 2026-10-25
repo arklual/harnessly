@@ -154,6 +154,8 @@ type rig struct {
 	pane     *fakePane
 	n        int
 	id       string
+	// deps, when set, changes what the runtime is made with (and made again with on a restart).
+	deps func(*Deps)
 }
 
 const convID = "tab-one"
@@ -174,8 +176,12 @@ func newRig(t *testing.T) *rig {
 }
 
 func (r *rig) runtime() *Runtime {
-	return NewInline(Deps{MachineID: "m1", Publisher: r.pub, Machine: r.machine, Launcher: r.launcher, Clock: r.clock,
-		Store: NewStore(filepath.Join(r.dir, "v2")), Limits: wire.DefaultLimits})
+	d := Deps{MachineID: "m1", Publisher: r.pub, Machine: r.machine, Launcher: r.launcher, Clock: r.clock,
+		Store: NewStore(filepath.Join(r.dir, "v2")), Limits: wire.DefaultLimits}
+	if r.deps != nil {
+		r.deps(&d)
+	}
+	return NewInline(d)
 }
 
 // open imports the tab the rig plays and lets the probes settle it.

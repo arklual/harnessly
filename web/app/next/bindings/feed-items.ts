@@ -4,6 +4,7 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { toPageTime } from '@/next/core/clock';
 import type {
+  AutoMark,
   FeedItem,
   Message,
   ModelSwitchItem,
@@ -20,6 +21,7 @@ import type {
 } from '@/next/features/chat/types';
 import type {
   AgentStateKind,
+  AutoContinue,
   ConvId,
   Entry,
   MachineId,
@@ -57,6 +59,7 @@ interface ICachedTurn {
   steps: Entry[] | null;
   now: Now | null;
   wait: TurnItem['wait'];
+  auto: AutoMark | undefined;
   item: TurnItem;
 }
 
@@ -86,6 +89,31 @@ const isOutgoing = (
   !waitsInQueue(m, agent);
 
 const isRefused = (m: MessageView): boolean => m.state.k === 'failed' && m.refused !== null;
+
+/** The marks are shared, so an item whose message went on by itself is the same object while nothing changes. */
+const MARKS = {
+  'limit:own': { why: 'limit', own: true },
+  'limit:sent': { why: 'limit', own: false },
+  'restart:own': { why: 'restart', own: true },
+  'restart:sent': { why: 'restart', own: false },
+} as const satisfies Record<string, AutoMark>;
+
+/**
+ * Whether the runtime went on by itself with this message, and how: a message it wrote itself says so (`auto`, or
+ * `own` in the conversation's list of such times once the message itself is gone from the page); the person's queued
+ * message it sent at the reset is named only by that list. The words are never compared: they are the runtime's, and
+ * the person can write the same.
+ */
+export const autoMarkOf = (
+  clientId: string | null,
+  message: Pick<MessageView, 'auto'> | undefined,
+  goes: ReadonlyMap<string, AutoContinue>,
+): AutoMark | undefined => {
+  if (message?.auto) return MARKS[`${message.auto}:own`];
+  const go = clientId === null ? undefined : goes.get(clientId);
+  if (!go) return undefined;
+  return go.own ? MARKS[`${go.why}:own`] : MARKS[`${go.why}:sent`];
+};
 
 const userOf = (entry: Entry): UserEntry | null => (entry.t === 'user' ? entry : null);
 
@@ -262,6 +290,9 @@ export class ItemsBuilder {
     const stalled = away === 'stale' || away === 'offline';
     const items: FeedItem[] = [];
     const seen = new Set<string>();
+    const goes = new Map<string, AutoContinue>(
+      (conversationsStore.get(this.conv)?.autoContinues ?? []).map((a) => [a.clientId, a]),
+    );
     const prompted = new Set<string>();
     // A message the agent is taking now: the turn it opens is its own, and the turn row can come a moment before the
     // message's entry. The row waits for it, so the message always stands above the turn that answers it and the live
@@ -278,7 +309,7 @@ export class ItemsBuilder {
       if (!view?.turn) continue;
       if (taking && view.turn.status === 'live' && !entryStore.has(key(this.conv, row.id))) continue;
       seen.add(row.id);
-      const item = this.turnItem(row.id, view, now, stalled && view.turn.status === 'live');
+      const item = this.turnItem(row.id, view, now, stalled && view.turn.status === 'live', goes);
       if (item.prompt) prompted.add(item.prompt.id);
       if (item.prompt?.clientId) prompted.add(item.prompt.clientId);
       items.push(item);
@@ -302,16 +333,19 @@ export class ItemsBuilder {
     for (const id of convMessagesStore.get(this.conv) ?? []) {
       const m = messagesStore.get(id);
       if (!m || !isOutgoing(m, agent, prompted, fed)) continue;
+      // The runtime's own «go on» that failed is the runtime's to try again: it is not the person's to retry.
+      if (m.auto && m.state.k === 'failed') continue;
       const refusal = isRefused(m);
       // A refused message whose words were delivered later is answered: it does not stand there for ever.
       if ((refusal || isAwaitingEntry(m)) && deliveredSince(items, m)) continue;
       kept.add(id);
       const handed = isHanded(m) || isAwaitingEntry(m);
+      const auto = autoMarkOf(id, m, goes);
       const have = this.outgoing.get(id);
       let item: OutgoingItem;
-      if (have && have.source === m && have.handed === handed) item = have.item;
+      if (have && have.source === m && have.handed === handed && have.item.auto === auto) item = have.item;
       else {
-        item = { kind: 'outgoing', key: id, message: messageOf(m, handed) };
+        item = { kind: 'outgoing', key: id, message: messageOf(m, handed), ...(auto && { auto }) };
         this.outgoing.set(id, { source: m, handed, item });
       }
       if (refusal) items.splice(placeOfRefused(items, m), 0, item);
@@ -414,7 +448,13 @@ export class ItemsBuilder {
     return null;
   }
 
-  private turnItem(id: string, view: TurnView, now: Now | null, stalled: boolean): TurnItem {
+  private turnItem(
+    id: string,
+    view: TurnView,
+    now: Now | null,
+    stalled: boolean,
+    goes: ReadonlyMap<string, AutoContinue>,
+  ): TurnItem {
     const turn = view.turn!;
     const promptEntry = entryStore.get(key(this.conv, id));
     const prompt = promptEntry ? userOf(promptEntry) : this.sentPrompt(id);
@@ -433,6 +473,8 @@ export class ItemsBuilder {
     const steps = notLoaded ? null : entries;
     const nowOfTurn = now && now.turnId === id ? now : null;
     const wait = stalled ? 'machine' : null;
+    const promptId = prompt?.clientId ?? null;
+    const auto = autoMarkOf(promptId, promptId === null ? undefined : messagesStore.get(promptId), goes);
 
     const have = this.turns.get(id);
     if (
@@ -445,6 +487,7 @@ export class ItemsBuilder {
       have.answer === answer &&
       have.now === nowOfTurn &&
       have.wait === wait &&
+      have.auto === auto &&
       sameList(have.steps, steps)
     ) {
       return have.item;
@@ -462,8 +505,9 @@ export class ItemsBuilder {
       now: nowOfTurn,
       wait,
       endNote: null,
+      ...(auto && { auto }),
     };
-    this.turns.set(id, { view, prompt, woke, peer, note, answer, steps, now: nowOfTurn, wait, item });
+    this.turns.set(id, { view, prompt, woke, peer, note, answer, steps, now: nowOfTurn, wait, auto, item });
     return item;
   }
 }

@@ -26,7 +26,20 @@ type FileRuntimeSettings struct {
 }
 
 // DefaultRuntimeSettings are the settings of a runtime nobody set.
-func DefaultRuntimeSettings() RuntimeSettings { return RuntimeSettings{IdleStop: DefaultIdleStop} }
+func DefaultRuntimeSettings() RuntimeSettings {
+	return RuntimeSettings{IdleStop: DefaultIdleStop, LimitContinue: On, RestartContinue: On}
+}
+
+// over is s with what it leaves out taken from base: a file or a PUT from before a switch existed keeps that switch.
+func (s RuntimeSettings) over(base RuntimeSettings) RuntimeSettings {
+	if s.LimitContinue == "" {
+		s.LimitContinue = base.LimitContinue
+	}
+	if s.RestartContinue == "" {
+		s.RestartContinue = base.RestartContinue
+	}
+	return s
+}
 
 func (f *FileRuntimeSettings) RuntimeSettings() RuntimeSettings {
 	f.mu.Lock()
@@ -42,7 +55,7 @@ func (f *FileRuntimeSettings) load() RuntimeSettings {
 	}
 	var saved RuntimeSettings
 	if json.Unmarshal(raw, &saved) == nil && saved.Validate() == nil {
-		out = saved
+		out = saved.over(out)
 	}
 	return out
 }
@@ -50,6 +63,7 @@ func (f *FileRuntimeSettings) load() RuntimeSettings {
 func (f *FileRuntimeSettings) SetRuntimeSettings(s RuntimeSettings) (RuntimeSettings, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	s = s.over(f.load())
 	raw, err := json.Marshal(s)
 	if err != nil {
 		return f.load(), err
@@ -60,7 +74,8 @@ func (f *FileRuntimeSettings) SetRuntimeSettings(s RuntimeSettings) (RuntimeSett
 	return s, nil
 }
 
-// runtimeSettings serves GET /api/v2/runtime-settings and PUT {idleStop}: the settings as they are after it.
+// runtimeSettings serves GET /api/v2/runtime-settings and PUT {idleStop, limitContinue?, restartContinue?}: the settings
+// as they are after it.
 func (s *Server) runtimeSettings(w http.ResponseWriter, r *http.Request) {
 	if s.RuntimeSettings == nil {
 		refuse(w, RefuseNotFound)

@@ -35,6 +35,7 @@ import NowBlock from '@/next/features/chat/now';
 import WaitingLine from '@/next/features/chat/waiting';
 import TurnView, { type ITurnHandlers } from '@/next/features/chat/turn';
 import type { FeedDensity, FeedItem, Ms, RefInfo, RefKind } from '@/next/features/chat/types';
+import AutoLine from '@/next/features/chat/auto-line';
 import ModelSwitchRow from '@/next/features/chat/model-switch';
 import OriginRow from '@/next/features/chat/origin-row';
 import PeerNotes from '@/next/features/chat/peer-note';
@@ -110,6 +111,8 @@ export interface IFeedProps extends THandlers {
   terminalStop?: string | null;
   /** The chat's goal was reached: the divider after the last turn says what it was. */
   goalReached?: string | null;
+  /** The card of a chat held on its usage limit, under the last turn; draws nothing when the chat is not held. */
+  limit?: ReactNode;
   refs?: Readonly<Record<string, RefInfo>>;
   /** A model's id as people say it, for the lines of changed models. */
   modelLabel?: (id: string) => string;
@@ -167,34 +170,39 @@ const Row = memo(({ item, open, enter, offline, machineName, handlers, modelLabe
       {item.kind === 'switch' && <ModelSwitchRow item={item} label={modelLabel} />}
       {item.kind === 'rewound' && <RewoundRow item={item} />}
       {item.kind === 'origin' && <OriginRow item={item} />}
+      {/* The runtime went on by itself with this message: a quiet line, in place of the bubble when it wrote it. */}
+      {(item.kind === 'turn' || item.kind === 'outgoing') && item.auto && (
+        <AutoLine why={item.auto.why} pending={item.kind === 'outgoing'} />
+      )}
       {/* The bubble is the same element going out and as the turn's prompt: it settles in place. */}
-      {item.kind === 'outgoing' ? (
-        <UserMessage
-          text={item.message.text}
-          attachments={item.message.attachments}
-          outgoing={item.message}
-          offline={offline}
-          onRetry={handlers.onRetryMessage}
-          onResend={handlers.onResendMessage}
-          onDelete={handlers.onDeleteMessage}
-        />
-      ) : (
-        item.kind === 'turn' &&
-        item.prompt && (
-          <RewindablePrompt turnId={item.key} text={item.prompt.text}>
+      {item.kind === 'outgoing'
+        ? !item.auto?.own && (
             <UserMessage
-              text={item.prompt.text}
-              attachments={item.prompt.attachments}
-              outgoing={null}
-              own={item.prompt.clientId !== null}
+              text={item.message.text}
+              attachments={item.message.attachments}
+              outgoing={item.message}
               offline={offline}
               onRetry={handlers.onRetryMessage}
               onResend={handlers.onResendMessage}
               onDelete={handlers.onDeleteMessage}
             />
-          </RewindablePrompt>
-        )
-      )}
+          )
+        : item.kind === 'turn' &&
+          item.prompt &&
+          !item.auto?.own && (
+            <RewindablePrompt turnId={item.key} text={item.prompt.text}>
+              <UserMessage
+                text={item.prompt.text}
+                attachments={item.prompt.attachments}
+                outgoing={null}
+                own={item.prompt.clientId !== null}
+                offline={offline}
+                onRetry={handlers.onRetryMessage}
+                onResend={handlers.onResendMessage}
+                onDelete={handlers.onDeleteMessage}
+              />
+            </RewindablePrompt>
+          )}
       {item.kind === 'turn' && item.peer && <PeerNotes entry={item.peer} />}
       {item.kind === 'turn' && item.note && <SystemNote entry={item.note} />}
       {item.kind === 'turn' && (
@@ -627,6 +635,7 @@ const Feed = (props: IFeedProps) => {
                       <GoalNote text={goalReached} />
                     </div>
                   )}
+                  {props.limit}
                   {terminalStop !== null && (
                     <div className="hx-turnwrap">
                       <TerminalStopNote text={terminalStop} />

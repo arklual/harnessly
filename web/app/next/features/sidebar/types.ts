@@ -14,6 +14,8 @@ export const CHAT_STATUS = {
   failed: 'failed',
   stopped: 'stopped',
   waitingMachine: 'waiting-machine',
+  /** The agent hit its plan's usage limit; the chat waits for the reset and goes on by itself or by the person's word. */
+  limited: 'limited',
 } as const;
 export type TChatStatus = (typeof CHAT_STATUS)[keyof typeof CHAT_STATUS];
 
@@ -21,7 +23,7 @@ export interface ISidebarChat {
   id: string;
   title: string;
   status: TChatStatus;
-  /** For `background`: what the agent waits for, in words («Ждёт: 2 сабагента, команда npm test»); else absent. */
+  /** For `background`: what the agent waits for, in words («Ждёт: 2 сабагента, команда npm test»); for `limited`: «Ждёт сброса лимита до 18:00»; else absent. */
   waitsFor?: string;
   pinned: boolean;
   projectId: string | null;

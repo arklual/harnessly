@@ -1,7 +1,7 @@
 // One turn of the agent: live, its work is open and the «Now» block runs under it; finished, the
 // work folds into «Worked 4 min · 12 actions» with the answer below, and what it made stays at the bottom. A turn
-// that ended without an answer says how: «Turn interrupted» with the reason and Continue / Retry turn, or «Stopped by
-// you».
+// that ended without an answer says how: «Turn interrupted» with the reason and Continue / Retry turn, «Stopped by
+// you», or that it stopped on the usage limit.
 import { Fragment, memo, useEffect, useState, type ReactNode } from 'react';
 import { useSeen } from '@/next/ui/presence';
 import Md from '@/next/features/chat/md';
@@ -87,6 +87,19 @@ const TurnEnd = ({ item, handlers }: { item: TurnItem; handlers: ITurnHandlers }
   }
   if (turn.status !== 'failed') return null;
   const code = turn.failure?.code ?? 'unknown';
+  if (code === 'rate-limit') {
+    // The usage limit is no breakdown: the limit card under the feed says when the agent goes on and offers the
+    // choices, so the turn only notes where it stopped, quietly and without buttons of its own.
+    const at = turn.endedAt === null ? '' : ` · ${clock(turn.endedAt)}`;
+    return (
+      <div className="hx-turnend" data-kind="stopped" role="status">
+        <Icon name="clock" size="sm" className="hx-turnend__ic" />
+        <span className="hx-turnend__text">
+          <span className="hx-turnend__title">{t('next.turnEnd.limitHit') + at}</span>
+        </span>
+      </div>
+    );
+  }
   const why = turn.failure?.detail
     ? `${t(FAILURE_KEYS[code])}: ${turn.failure.detail}`
     : t(FAILURE_KEYS[code]);

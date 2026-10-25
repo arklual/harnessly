@@ -6,7 +6,7 @@ import { Group, LinkRow, MenuRow, SegRow, SwitchRow } from '@/next/features/sett
 import { t } from '@/next/i18n';
 import type { PersonSettings } from '@/next/stores/me';
 import type { TShownKind, TShownKinds } from '@/next/features/chat/outputs';
-import { IDLE_STOPS, type IdleStop } from '@/next/protocol/v2';
+import { IDLE_STOPS, type IdleStop, type OnOff } from '@/next/protocol/v2';
 
 /** The kinds of «Что показывать в ленте», in the order the rows go. */
 export const FEED_ROWS = [
@@ -50,6 +50,10 @@ export interface IGeneralSectionProps {
   };
   /** When the runtime stops a terminal that stands idle; null when the machine cannot, so the row is not there. */
   idleStop: IdleStop | null;
+  /** Whether a chat held on its usage limit goes on by itself at the reset; null when the runtime has no such switch. */
+  limitContinue: OnOff | null;
+  /** Whether a chat a restart cut short goes on by itself; null when the runtime has no such switch. */
+  restartContinue: OnOff | null;
   /** The keys of the rows waiting for the machine. */
   busy: ReadonlySet<string>;
   onTheme: (theme: ThemeChoice) => void;
@@ -59,6 +63,8 @@ export interface IGeneralSectionProps {
   onPaneAuto: (on: boolean) => void;
   onFeedKind: (kind: TShownKind, on: boolean) => void;
   onIdleStop: (value: IdleStop) => void;
+  onLimitContinue: (on: boolean) => void;
+  onRestartContinue: (on: boolean) => void;
   onSignOut: () => void;
 }
 
@@ -98,6 +104,8 @@ const GeneralSection = ({
   language,
   account,
   idleStop,
+  limitContinue,
+  restartContinue,
   busy,
   onTheme,
   onTextSize,
@@ -106,6 +114,8 @@ const GeneralSection = ({
   onPaneAuto,
   onFeedKind,
   onIdleStop,
+  onLimitContinue,
+  onRestartContinue,
   onSignOut,
 }: IGeneralSectionProps) => (
   <>
@@ -180,6 +190,24 @@ const GeneralSection = ({
           }))}
           busy={busy.has('idleStop')}
           onPick={onIdleStop}
+        />
+      )}
+      {limitContinue !== null && (
+        <SwitchRow
+          label={t('next.settings.general.limitContinue')}
+          hint={t('next.settings.general.limitContinue.hint')}
+          on={limitContinue === 'on'}
+          busy={busy.has('limitContinue')}
+          onChange={onLimitContinue}
+        />
+      )}
+      {restartContinue !== null && (
+        <SwitchRow
+          label={t('next.settings.general.restartContinue')}
+          hint={t('next.settings.general.restartContinue.hint')}
+          on={restartContinue === 'on'}
+          busy={busy.has('restartContinue')}
+          onChange={onRestartContinue}
         />
       )}
     </Group>

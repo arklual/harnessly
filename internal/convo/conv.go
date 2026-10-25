@@ -124,6 +124,12 @@ type conv struct {
 	rewinding bool
 	rewinds   []rewindRec
 	left      []string
+	// restartCut: the agent was at work when the runtime went down and was not running when it came back (limit.go);
+	// restartAt is when the runtime came back.
+	restartCut, restartSent bool
+	restartAt               time.Time
+	// limitLine is the line of a usage limit on Codex's screen last taken for a hold: the same line seen again is old.
+	limitLine string
 
 	// bg are the agent's background tasks as the page has them, bgStopped those we ended and the agent still lists,
 	// bgReading a read of them off the actor, bgAt when the last one began.
@@ -303,8 +309,11 @@ func (c *conv) input(in agentstate.Input, now time.Time) {
 	}
 	c.effects(effects, before, now)
 	if p := c.box.Paused(); p != nil && p.Reason == wire.PausedAgentGone && c.rec.State.K != wire.StateGone {
-		// The pause was for an agent that is gone; one that is back (found again, a restart) takes its queue.
-		if ch, ok := c.box.Resume(now); ok {
+		// The pause was for an agent that is gone; one that is back (found again, a restart) takes its queue — or, held
+		// on its usage limit, waits for the reset.
+		if c.rec.Limited != nil {
+			c.change(c.box.Pause(wire.PausedLimited, now), now)
+		} else if ch, ok := c.box.Resume(now); ok {
 			c.change(ch, now)
 			c.pump(now)
 		}
@@ -322,6 +331,10 @@ func (c *conv) effects(effects []agentstate.Effect, before wire.AgentState, now 
 		case agentstate.PromptSubmitted:
 			c.change(c.box.PromptSubmitted(c.rec.State.TurnID, before.K == wire.StateWorking, now), now)
 		case agentstate.TurnStarted:
+			if t, ok := c.fd.Turn(e.ID); ok && c.rec.Limited != nil && t.StartedAt > c.rec.Limited.At {
+				// The agent took new work after all (the person typed into its terminal): the limit is behind it.
+				c.release(now)
+			}
 			c.throttle.Reset()
 			c.change(c.box.TurnStarted(e.ID, now), now)
 		case agentstate.TurnFinished:
@@ -364,6 +377,14 @@ func (c *conv) effects(effects []agentstate.Effect, before wire.AgentState, now 
 func (c *conv) endTurn(id string, st wire.TurnStatus, failure *wire.TurnFailure, at wire.Ms, now time.Time) {
 	if id == "" {
 		id = c.fd.OpenTurn()
+	}
+	var limit *feed.Limit
+	if id != "" {
+		st, failure, limit = c.limitEnd(id, st, failure)
+	}
+	if limit != nil {
+		// Paused before the effects wake the queue: what waits goes after the reset, not into the refusal.
+		c.hold(*limit, now)
 	}
 	if id != "" {
 		if t, ok := c.fd.EndTurn(id, st, failure, at); ok {
@@ -762,6 +783,7 @@ func (c *conv) lostTmux() bool {
 
 // seeing acts on a look: the agent gone or exited, a menu up, busy or quiet.
 func (c *conv) seeing(s seen, now time.Time) {
+	defer c.restartDue(now)
 	c.probe = s.probe
 	switch {
 	case !c.probe.Session && c.rec.TerminalStop != nil:
@@ -851,6 +873,9 @@ func (c *conv) seeing(s seen, now time.Time) {
 		}
 	} else {
 		c.quietSince = time.Time{}
+	}
+	if look.PromptReady() && look.Menu == typist.NoMenu {
+		c.limitOnScreen(look.Plain, now)
 	}
 	c.updateNow(now)
 }
@@ -1099,6 +1124,8 @@ func (c *conv) tick(now time.Time) {
 		c.pump(now)
 	}
 	c.applyPending(now)
+	c.limitDue(now)
+	c.restartDue(now)
 	c.watchBackground(now)
 	c.watchMeta(now)
 	c.watchPictures(now)
@@ -1116,6 +1143,8 @@ func (c *conv) wake(now time.Time) time.Time {
 	}
 	consider(c.box.Wake())
 	consider(c.throttle.Wake())
+	consider(c.limitWake())
+	consider(c.restartWake())
 	if c.rec.PendingModel != nil {
 		consider(c.pendingAt)
 	}

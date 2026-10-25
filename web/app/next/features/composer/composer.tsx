@@ -73,6 +73,8 @@ export interface IComposerProps {
    */
   onSubmit: (mode: TSendMode) => void;
   mode: ComposerMode;
+  /** Words for the empty field in place of the mode's own (a chat held on its usage limit says when a message goes). */
+  placeholder?: string;
   /** Stops the agent; the button waits for the runtime's answer. */
   onStop: () => Promise<unknown>;
   /** The agent only waits for its background agents: the stop button says it ends the wait. */
@@ -502,7 +504,7 @@ const Composer = (props: IComposerProps) => {
               rows={1}
               disabled={props.quiet}
               value={value}
-              placeholder={bar ? t('next.voice.listening') : t(PLACEHOLDER_KEYS[mode])}
+              placeholder={bar ? t('next.voice.listening') : (props.placeholder ?? t(PLACEHOLDER_KEYS[mode]))}
               aria-label={t('next.composer.label')}
               aria-invalid={tooLong || undefined}
               onChange={(event) => {

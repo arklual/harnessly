@@ -1438,6 +1438,10 @@ button.hx-nav__add {
 .hx-chat-status[data-status='waiting-machine'] {
   color: var(--hx-fg-3);
 }
+/* Held on the usage limit: a still clock, quiet — the agent is not at work and nothing waits for the person. */
+.hx-chat-status[data-status='limited'] {
+  color: var(--hx-fg-3);
+}
 
 .hx-group__chev {
   margin-left: auto;

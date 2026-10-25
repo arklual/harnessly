@@ -223,7 +223,12 @@ func (b *Box) positions(ch *Change, reason wire.QueueReason, now time.Time) {
 		if r.Reason != why {
 			r.Reason, r.WaitSince = why, ms(now)
 		}
-		st := wire.MessageState{K: wire.MsgQueued, Position: i + 1, Reason: why, Wait: termOf(why, r.WaitSince)}
+		term := termOf(why, r.WaitSince)
+		if why == wire.QueuedPaused && b.paused != nil && b.paused.Reason == wire.PausedLimited {
+			// Held on the usage limit, a message waits for the reset however far off: the person sent it for then.
+			term = nil
+		}
+		st := wire.MessageState{K: wire.MsgQueued, Position: i + 1, Reason: why, Wait: term}
 		b.set(ch, r, st, now)
 		b.waiting(id, string(why))
 	}

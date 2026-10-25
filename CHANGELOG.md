@@ -82,6 +82,12 @@ All notable changes to this project are documented here. The format follows
   network, with a toggle to its source and a full-size view, and a link to the installation's own document or board,
   alone in its paragraph, is a card. The agents' built-in prompts say so. The diagram renderer loads with the first
   diagram, not with the page.
+- Chats that stop on the agent's usage limit go on by themselves when it resets, and chats a restart cut short go on
+  once their agent is back (TCK-3156). The feed ends with a calm card «Лимит Claude исчерпан · продолжу автоматически в
+  18:00 (через 2 ч 14 мин)» with «Продолжить сейчас» and «Не продолжать»; what the person sends meanwhile waits for the
+  reset («Отправится после сброса лимита в 18:00») and goes first. The sidebar shows a quiet clock on held chats, and the
+  feed marks where the work went on («Продолжил после сброса лимита», «Прервано перезапуском · продолжил
+  автоматически»). Settings → General has both switches, on by default (command `limit`, feature `auto-continue`).
 - Designly: who sees a design. A new design is personal; the owner opens it to the team (view, comment
   or edit), gives a person a role for an hour, a day, a week, a month, to a date or for good, takes it back one by one,
   makes a link for a logged-in colleague (up to 7 days, a number of uses) and sees the access log. A colleague without

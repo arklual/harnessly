@@ -378,6 +378,10 @@ const seedChats = (now: number): ISidebarChat[] => {
     chat('c-refunds-pin', 'Возвраты: заявка и документы', 6 * HOUR, { pinned: FAVS !== 'none' }),
     chat('c-stopped', 'Прогон Playwright по галерее', 3 * HOUR, { status: CHAT_STATUS.stopped }),
     chat('c-machine', 'Сборка образа runner-2', 4 * HOUR, { status: CHAT_STATUS.waitingMachine }),
+    chat('c-limit', 'Сверка платежей за сентябрь', 90 * MIN, {
+      status: CHAT_STATUS.limited,
+      waitsFor: 'Ждёт сброса лимита до 18:00',
+    }),
     chat('c-copy', 'Тексты экрана оплаты', 26 * HOUR),
     chat('c-posthog', 'PostHog: дашборд оплаты', 30 * HOUR),
     chat('c-angular', 'Angular 22: линт и API', 3 * DAY),

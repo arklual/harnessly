@@ -209,6 +209,15 @@ func apiErrorNotice(raw any, ts float64) *jsvalue.Object {
 	if code != "" {
 		e.Set("errorCode", code)
 	}
+	// A refusal for the plan's usage limit says when the limit resets (unix seconds) and which window it is.
+	if q, ok := get(raw, "quotaLimits").(*jsvalue.Object); ok && code == "rate_limit" && isStr(get(q, "status"), "rejected") {
+		if at, ok := get(q, "resetsAt").(float64); ok && at > 0 {
+			e.Set("limitResetsAt", at*1000)
+			if w, ok := get(q, "rateLimitType").(string); ok {
+				e.Set("limitWindow", w)
+			}
+		}
+	}
 	return e
 }
 

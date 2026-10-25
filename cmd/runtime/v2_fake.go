@@ -17,7 +17,7 @@ import (
 )
 
 // v2FakeFeatures are what the fake runtime announces: what it plays.
-var v2FakeFeatures = []wire.Feature{wire.FeatureQueue, wire.FeatureSteer, wire.FeatureQuestions, wire.FeaturePermissions, wire.FeatureBackground, wire.FeatureModel, wire.FeatureTerminal, wire.FeatureVoice, wire.FeatureDesignly, wire.FeatureMachine, wire.FeatureApps, wire.FeatureAppsHub, wire.FeatureSettings, wire.FeatureQueueMove, wire.FeatureTerminalStop, wire.FeatureFork, wire.FeatureHandoff}
+var v2FakeFeatures = []wire.Feature{wire.FeatureQueue, wire.FeatureSteer, wire.FeatureQuestions, wire.FeaturePermissions, wire.FeatureBackground, wire.FeatureModel, wire.FeatureTerminal, wire.FeatureVoice, wire.FeatureDesignly, wire.FeatureMachine, wire.FeatureApps, wire.FeatureAppsHub, wire.FeatureSettings, wire.FeatureQueueMove, wire.FeatureTerminalStop, wire.FeatureFork, wire.FeatureHandoff, wire.FeatureAutoContinue}
 
 // v2FakeTranscript is what the fake runtime hears in any recording.
 const v2FakeTranscript = "Проверь, что очередь не теряет сообщения при перезапуске"

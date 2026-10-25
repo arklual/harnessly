@@ -627,3 +627,30 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
     state or attachments), or a note the agent writes from a throwaway fork of its session with no tools that change
     anything (Claude through the side chat's fork, Codex by `codex exec fork --ephemeral` read-only); `result` is a
     fork's note for its merge. A note takes up to 3 minutes; one is written at a time per conversation (`conflict`).
+61. **Held on the usage limit, going on at the reset.** A turn whose last line is the agent's notice of its plan's usage
+    limit — Claude's refusal (`error: "rate_limit"`, the reset in `quotaLimits.resetsAt`; the words «You've hit your
+    session limit · resets 11:50pm (UTC)» when it has none), Codex's «You've hit your usage limit … try again at 6:05 PM»
+    in its transcript or, the last thing above its composer, on its screen — ends `failed{rate-limit}` with `retryAt`
+    the reset, and the record gets `limited: {provider, window: "session" | "weekly" | "other", at, resetsAt,
+    continueAt}`. `resetsAt` is the reset the notice names, else the one of the provider's exhausted window in the
+    limits it last reported, else null. The queue is paused `limited`; its messages have no term while it is (they were
+    sent for after the reset). At `continueAt` — `resetsAt` and 22–90 s of the conversation's own jitter, at least 5 min
+    from the hold when `resetsAt` was already past — the hold ends and the work goes on: the head of the queue if the
+    person queued something, else the runtime's own message «Продолжай с того места, где остановился» (`auto: "limit"`
+    on the message); either is noted in `autoContinues: [{at, why: "limit", clientId, own?}]` (the last 20; `own` when
+    the message was the runtime's). `continueAt` is null when the runtime will not go on by itself: the runtime setting
+    `limitContinue` is `off`, no reset time is known, or the person said no; such a hold ends quietly at `resetsAt` and
+    the jitter's end, and what was queued goes then. `limit {opId, id, action}` decides: `now` goes on at once (the
+    queue's head, else the same words as the person's own message, not `auto`, and no `autoContinues` entry), `cancel`
+    drops `continueAt`, `auto` sets it again; a conversation not held is `refused{not-found}`. `queue.resume` of a queue
+    paused `limited` is `limit now`. A new turn the agent takes by itself (the person typed into its terminal) ends the
+    hold. The record and the pause outlive a restart.
+62. **A restart that cut a turn short.** A conversation that was `working` when the runtime went down and whose agent is
+    not running when it comes back (no tmux session, or a shell in the pane) gets the runtime's message «Продолжай —
+    работа была прервана перезапуском» (`auto: "restart"`) once, noted in `autoContinues` with `why: "restart"`, `own`.
+    The queue brings the agent back the usual way: a stopped one is resumed on its session; a lost terminal waits for
+    the startup's resume of the tabs that were at work, and after 45 s without it the conversation resumes its agent
+    itself. An agent still running (tmux outlived the runtime) and a conversation that was not at work are left as they
+    are. The runtime setting `restartContinue: "off"` turns it off. Both switches are in `GET/PUT
+    /api/v2/runtime-settings` (`"on"` until set; a PUT that leaves one out keeps it). A runtime that does all this
+    announces `auto-continue`.

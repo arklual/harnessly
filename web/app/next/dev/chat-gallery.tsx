@@ -15,19 +15,24 @@ import '@/next/styles/questions.css';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from '@/platform/router';
 import { pinLocale } from '@/next/i18n';
+import type { LimitAction, LimitHold } from '@/next/protocol/v2';
 import Feed from '@/next/features/chat/feed';
+import { limitPlaceholder } from '@/next/features/chat/limit';
+import LimitCard from '@/next/features/chat/limit-card';
 import { MessagePictures, type IMessagePictures } from '@/next/features/chat/pictures';
 import { RewindActions, type IRewindActions } from '@/next/features/chat/rewind';
 import SelBar from '@/next/features/chat/selbar';
 import { ChatLinks, type IChatLinks } from '@/next/features/chat/handoff';
 import HandoffSheet, { SHEET_MODE, type TSheetMode } from '@/next/features/chat/handoff-sheet';
 import type {
+  AutoMark,
   Entry,
   FeedDensity,
   FeedItem,
   Message,
   Ms,
   Now,
+  OutgoingItem,
   RefInfo,
   RewoundItem,
   SayEntry,
@@ -132,6 +137,8 @@ interface ITurnSpec {
   attachments?: UserEntry['attachments'];
   /** The prompt is the page's own message (the runtime matched it to the outbox). */
   clientId?: UserEntry['clientId'];
+  /** The runtime went on by itself with the prompt. */
+  auto?: AutoMark;
 }
 
 const turnOf = (spec: ITurnSpec): TurnItem => {
@@ -170,10 +177,16 @@ const turnOf = (spec: ITurnSpec): TurnItem => {
     now: spec.now ? { ...spec.now, turnId: id } : null,
     wait: spec.wait ?? null,
     endNote: spec.endNote ?? null,
+    ...(spec.auto && { auto: spec.auto }),
   };
 };
 
-const outgoing = (text: string, state: Message['state'], createdAt: Ms, stateSince = createdAt): FeedItem => {
+const outgoing = (
+  text: string,
+  state: Message['state'],
+  createdAt: Ms,
+  stateSince = createdAt,
+): OutgoingItem => {
   const clientId = nextId('c');
   return {
     kind: 'outgoing',
@@ -560,6 +573,33 @@ const CODEX_AGENT: IPickerAgent = {
 };
 
 const GALLERY_LINKS: IChatLinks = { has: () => true, open: (id) => toast(id) };
+/** What the runtime does with the hold for each answer: goes on now (the card folds away), or the time it goes on moves. */
+const afterDecision = (scene: IScene, action: LimitAction): IScene => {
+  const hold = scene.limited;
+  if (!hold) return scene;
+  if (action === 'now') return { ...scene, limited: null, queue: [], waitingLimit: false };
+  return { ...scene, limited: { ...hold, continueAt: action === 'auto' ? hold.resetsAt : null } };
+};
+
+const limitHold = (now: Ms, patch: Partial<LimitHold> = {}): LimitHold => ({
+  provider: 'claude',
+  window: 'session',
+  at: now - 2 * MIN,
+  resetsAt: now + 134 * MIN,
+  continueAt: now + 134 * MIN,
+  ...patch,
+});
+
+/** The turn the usage limit cut short, the last one in a held chat. */
+const limitedTurn = (now: Ms) =>
+  turnOf({
+    prompt: 'Собери сверку ещё и за сентябрь',
+    at: now - 6 * MIN,
+    minutes: 4,
+    steps: [tool('Read', 'reports/august.csv', now)],
+    status: 'failed',
+    failure: { code: 'rate-limit', detail: null, retryAt: null },
+  });
 
 interface IScene {
   items: FeedItem[] | null;
@@ -575,6 +615,8 @@ interface IScene {
   queue?: QueueRow[];
   paused?: QueuePause | null;
   waitingLimit?: boolean;
+  /** The chat is held on its agent's usage limit: the card under the feed, the hint in the field. */
+  limited?: LimitHold | null;
   notice?: DockNotice | null;
   mode?: ComposerMode;
   draft?: string;
@@ -1204,6 +1246,98 @@ const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
       waitingLimit: true,
     }),
   },
+  'limit-auto': {
+    title: 'Лимит: продолжит сам',
+    build: (now) => ({ items: [...history(now), limitedTurn(now)], limited: limitHold(now) }),
+  },
+  'limit-cancelled': {
+    title: 'Лимит: не продолжать',
+    build: (now) => ({
+      items: [...history(now), limitedTurn(now)],
+      limited: limitHold(now, { continueAt: null }),
+      queue: [queued('И добавь разбивку по банкам', { k: 'queued', position: 1, reason: 'paused' })],
+      waitingLimit: true,
+    }),
+  },
+  'limit-unknown': {
+    title: 'Лимит: время неизвестно',
+    build: (now) => ({
+      items: [...history(now), limitedTurn(now)],
+      limited: limitHold(now, { resetsAt: null, continueAt: null }),
+    }),
+  },
+  'limit-weekly': {
+    title: 'Лимит: недельный',
+    build: (now) => ({
+      items: [...history(now), limitedTurn(now)],
+      limited: limitHold(now, {
+        window: 'weekly',
+        resetsAt: now + 3 * 24 * 60 * MIN,
+        continueAt: now + 3 * 24 * 60 * MIN,
+      }),
+    }),
+  },
+  'auto-limit': {
+    title: 'Продолжил после сброса лимита',
+    build: (now) => ({
+      items: [
+        ...history(now),
+        limitedTurn(now),
+        turnOf({
+          prompt: 'Продолжай с того места, где остановился',
+          at: now - 4 * MIN,
+          minutes: 3,
+          steps: [tool('Read', 'reports/september.csv', now)],
+          answer: 'Сверка за сентябрь готова: расхождений нет.',
+          auto: { why: 'limit', own: true },
+        }),
+        turnOf({
+          prompt: 'И добавь разбивку по банкам',
+          at: now - 2 * MIN,
+          minutes: 1,
+          answer: 'Разбивка добавлена в конец отчёта.',
+          clientId: 'c-own',
+          auto: { why: 'limit', own: false },
+        }),
+      ],
+    }),
+  },
+  'auto-pending': {
+    title: 'Сброс лимита: продолжаю',
+    build: (now) => ({
+      items: [
+        ...history(now),
+        limitedTurn(now),
+        {
+          ...outgoing('Продолжай с того места, где остановился', { k: 'typing' }, now),
+          auto: { why: 'limit', own: true },
+        },
+      ],
+    }),
+  },
+  'auto-restart': {
+    title: 'Продолжил после перезапуска',
+    build: (now) => ({
+      items: [
+        ...history(now),
+        turnOf({
+          prompt: 'Прогони e2e на телефоне',
+          at: now - 9 * MIN,
+          minutes: 2,
+          status: 'interrupted',
+          steps: [tool('Bash', 'npx playwright test', now, null)],
+        }),
+        turnOf({
+          prompt: 'Продолжай — работа была прервана перезапуском',
+          at: now - 5 * MIN,
+          minutes: 3,
+          steps: [tool('Bash', 'npx playwright test', now)],
+          answer: 'Прогон закончен: 42 теста прошли.',
+          auto: { why: 'restart', own: true },
+        }),
+      ],
+    }),
+  },
   'after-reload': {
     title: 'После перезагрузки',
     build: (now) => {
@@ -1552,6 +1686,7 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
         onChange={setDraft}
         onSubmit={send}
         mode={scene.mode ?? 'idle'}
+        placeholder={scene.limited ? limitPlaceholder(scene.limited, startedAt) : undefined}
         onStop={() => later()}
         picker={{
           value: { provider: 'claude', model: 'opus', effort: 'high', ultracode: false },
@@ -1656,6 +1791,16 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
             }}
             density={scene.density ?? 'compact'}
             offline={scene.offline ?? false}
+            limit={
+              <LimitCard
+                limited={scene.limited ?? null}
+                clock={Date.now}
+                controls
+                onDecide={(action) =>
+                  later().then(() => setScene((current) => afterDecision(current, action)))
+                }
+              />
+            }
             enterAfter={startedAt}
             machineName={scene.machine ?? 'runner-2'}
             refs={REFS}

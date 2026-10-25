@@ -70,6 +70,8 @@ import { designThumb } from '@/next/features/composer/attach-sources';
 import type { IPlusAttach } from '@/next/features/composer/plus-menu';
 import { openAttached } from '@/next/features/pane/open-attached';
 import { REFS_MAX } from '@/next/protocol/v2';
+import { limitPlaceholder } from '@/next/features/chat/limit';
+import { machineNow } from '@/next/core/clock';
 import { useDraftField } from '@/next/bindings/use-draft';
 import { useFieldStash } from '@/next/bindings/use-stash';
 import { limitsOf, useMachine } from '@/next/stores/machines';
@@ -154,6 +156,13 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
   else if (working) mode = 'working';
   else if (stopped) mode = 'stopped';
   const maxText = limitsOf(machine).maxText;
+  // Held on the usage limit: the queue waits for the reset by itself, so it is not a pause to resume. The card in the
+  // feed is the control; here the field and the rows only say what a message written now waits for.
+  const limitHold = record?.limited ?? null;
+  const heldOnLimit = limitHold !== null || queue?.paused?.reason === 'limited';
+  const hint = heldOnLimit
+    ? limitPlaceholder(limitHold ?? { resetsAt: null }, machineNow(machine))
+    : undefined;
 
   const agentState = record?.state.k;
   // The rows stand in the order of the machine's line; a runtime that cannot put them in another order has no grips.
@@ -342,8 +351,8 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
       />
       <Queue
         rows={rows}
-        paused={queue?.paused ?? null}
-        waitingLimit={false}
+        paused={queue?.paused?.reason === 'limited' ? null : (queue?.paused ?? null)}
+        waitingLimit={heldOnLimit}
         onRemove={(id) => settled(cancelMessage(id))}
         onEdit={onEdit}
         onSendNow={(id) => settled(promoteMessage(id, straightTo(working)))}
@@ -358,6 +367,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
         inputRef={field}
         onSubmit={onSubmit}
         mode={mode}
+        placeholder={hint}
         onStop={() => settled(interrupt(machine, conv))}
         waiting={waitingAgents.length > 0}
         picker={

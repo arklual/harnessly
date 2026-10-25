@@ -302,6 +302,18 @@ func (c Conversation) Validate() error {
 			errs = append(errs, errors.New("origin.via: a handoff carries an excerpt or a note"))
 		}
 	}
+	if l := c.Limited; l != nil {
+		errs = append(errs, in("limited.provider", l.Provider, Providers), in("limited.window", l.Window, LimitWindows))
+		if l.ContinueAt != nil && l.ResetsAt == nil {
+			errs = append(errs, errors.New("limited.continueAt: without resetsAt"))
+		}
+	}
+	if len(c.AutoContinues) > AutoContinueMax {
+		errs = append(errs, errors.New("autoContinues: too many"))
+	}
+	for _, a := range c.AutoContinues {
+		errs = append(errs, in("autoContinues.why", a.Why, AutoContinueWhys), need("autoContinues.clientId", a.ClientID))
+	}
 	if ts := c.TerminalStop; ts != nil {
 		errs = append(errs, in("terminalStop.by", ts.By, TerminalStopBys))
 		if ts.IdleMs < 0 {
@@ -453,12 +465,16 @@ func refsValid(refs []MessageRef) error {
 }
 
 func (m Message) Validate() error {
-	return errors.Join(
+	errs := []error{
 		need("clientId", m.ClientID), convID("conversationId", m.ConversationID), each("attachments", m.Attachments),
 		refsValid(m.Refs),
 		in("mode", m.Mode, MessageModes), in("kind", m.Kind, MessageKinds), under("state", m.State.Validate()),
 		positive("rev", m.Rev),
-	)
+	}
+	if m.Auto != "" {
+		errs = append(errs, in("auto", m.Auto, AutoContinueWhys))
+	}
+	return errors.Join(errs...)
 }
 
 func (s MessageState) Validate() error {
@@ -949,6 +965,10 @@ func (c RewindCmd) Validate() error {
 	}
 	return errors.Join(errs...)
 }
+
+func (c LimitCmd) Validate() error {
+	return errors.Join(byID(c.OpID, c.ID), in("action", c.Action, LimitActions))
+}
 func (c ConversationRestoreCmd) Validate() error { return byID(c.OpID, c.ID) }
 func (c ConversationResumeCmd) Validate() error {
 	if c.ID != "" {
@@ -1060,4 +1080,13 @@ func (r CmdResult) Validate() error {
 	return errors.Join(errs...)
 }
 
-func (s RuntimeSettings) Validate() error { return in("idleStop", s.IdleStop, IdleStops) }
+func (s RuntimeSettings) Validate() error {
+	errs := []error{in("idleStop", s.IdleStop, IdleStops)}
+	if s.LimitContinue != "" {
+		errs = append(errs, in("limitContinue", s.LimitContinue, OnOffs))
+	}
+	if s.RestartContinue != "" {
+		errs = append(errs, in("restartContinue", s.RestartContinue, OnOffs))
+	}
+	return errors.Join(errs...)
+}

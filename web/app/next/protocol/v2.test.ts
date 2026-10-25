@@ -142,6 +142,10 @@ describe('v2 closed lists', () => {
     OriginVia: v2.ORIGIN_VIAS,
     HandoffMode: v2.HANDOFF_MODES,
     DraftMode: v2.DRAFT_MODES,
+    OnOff: v2.ON_OFFS,
+    LimitWindow: v2.LIMIT_WINDOWS,
+    AutoContinueWhy: v2.AUTO_CONTINUE_WHYS,
+    LimitAction: v2.LIMIT_ACTIONS,
     HttpKind: Object.keys(parsePage),
   };
 
@@ -444,4 +448,17 @@ describe('v2 files pages', () => {
     expect(() =>
       parsePage.files({ path: '', entries: [{ name: 'a', path: 'a', kind: 'link' }], truncated: false }),
     ).toThrow(ProtocolError));
+});
+
+describe('v2 runtime settings', () => {
+  it('read the switches of going on by itself when the runtime has them', () =>
+    expect(
+      parsePage.runtimeSettings({ idleStop: '2h', limitContinue: 'on', restartContinue: 'off' }),
+    ).toEqual({ idleStop: '2h', limitContinue: 'on', restartContinue: 'off' }));
+  it('read the settings of an older runtime without them', () =>
+    expect(parsePage.runtimeSettings({ idleStop: '1h' })).toEqual({ idleStop: '1h' }));
+  it('refuse a switch that is neither on nor off', () =>
+    expect(() => parsePage.runtimeSettings({ idleStop: '1h', limitContinue: 'auto' })).toThrow(
+      ProtocolError,
+    ));
 });

@@ -15,6 +15,7 @@ import type {
   Effort,
   HandoffMode,
   Launch,
+  LimitAction,
   MachineId,
   Model,
   Ms,
@@ -115,6 +116,9 @@ export const resumeConversation = (m: MachineId, id: ConvId) => runCommand(m, 'c
 /** Ends the chat's terminal and all that runs in it; force stops an agent at work too. The chat stays. */
 export const stopTerminal = (m: MachineId, id: ConvId, force = false) =>
   runCommand(m, 'terminal.stop', force ? { id, force } : { id });
+/** A chat held on its usage limit: go on now, do not go on by itself, or go on by itself at the reset again. */
+export const decideLimit = (m: MachineId, id: ConvId, action: LimitAction) =>
+  runCommand(m, 'limit', { id, action });
 /** The model, its depth and ultracode for the chat; it takes at the first safe moment (pendingModel until then). */
 export const setModel = (
   m: MachineId,

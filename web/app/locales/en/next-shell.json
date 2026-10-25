@@ -821,5 +821,7 @@
   "next.site.paneChatMode.float": "Over",
   "next.site.paneChatMode.bottom": "At the bottom",
   "next.rowMenu.retitle": "Update title",
-  "next.sidebar.retitleFailed": "Could not update the title"
+  "next.sidebar.retitleFailed": "Could not update the title",
+  "next.chatStatus.limited": "Waiting for the limit to reset",
+  "next.chatStatus.limitedUntil": "Waiting for the limit to reset until {when}"
 }
