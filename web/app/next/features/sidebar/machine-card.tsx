@@ -1,6 +1,9 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
 import '@/next/styles/health.css';
 import Icon from '@/next/ui/icon';
+import { SheetGrip, SheetScrim, useSheetDrag } from '@/next/ui/sheet';
+import { usePresentFlag } from '@/next/ui/presence';
+import { usePhone } from '@/next/ui/use-media';
 import { t } from '@/next/i18n';
 import { PENDING, type TPending } from '@/next/ui/use-pending-list';
 import { useFitInViewport, useHoverIntent } from '@/next/ui/use-hover-intent';
@@ -33,7 +36,8 @@ const meterStyle = (ratio: number, index: number) =>
 /**
  * The machine at the bottom of the sidebar: a server icon with a health dot. Hover (or focus) shows its card with the
  * load and what is wrong, and keeps it while the pointer travels to it (ui/use-hover-intent.ts); a click pins the card
- * and opens the other machines under it, a second click lets it go.
+ * and opens the other machines under it, a second click lets it go. On the phone a tap opens the card as a bottom sheet
+ * (ui/sheet.tsx) over the drawer: the scrim or a swipe down closes it.
  */
 const MachineCard = ({ machine, others, switching, onPick, onManage, reveal = 0 }: IMachineCardProps) => {
   const {
@@ -47,6 +51,9 @@ const MachineCard = ({ machine, others, switching, onPick, onManage, reveal = 0 
     close,
   } = useHoverIntent();
   useFitInViewport(getFloating, shown);
+  const phone = usePhone();
+  const scrim = usePresentFlag(phone && shown, 280);
+  useSheetDrag(getFloating, close, phone && shown);
   const revealed = useRef(reveal);
   useEffect(() => {
     if (reveal === revealed.current) return;
@@ -71,14 +78,16 @@ const MachineCard = ({ machine, others, switching, onPick, onManage, reveal = 0 
         <Icon name="server" size="sm" />
         <span className="hx-machine__dot" />
       </button>
+      {scrim.mounted && <SheetScrim phoneOnly state={scrim.state} onClose={close} />}
       <div
         ref={setFloating}
-        className="hx-machine__pop hx-hover-fit"
+        className="hx-machine__pop hx-hover-fit hx-sheet-phone"
         role="dialog"
         aria-label={label}
         inert={!shown}
         {...floatingProps}
       >
+        <SheetGrip />
         <div className="hx-machine__head">
           <span className="hx-machine__title">{machine?.name ?? t('next.machine.loading')}</span>
           {others.length > 0 && <span className="hx-machine__more">{t('next.machine.clickForAll')}</span>}

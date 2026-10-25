@@ -5,7 +5,7 @@
 // A stop waits for the runtime: the row says «Останавливаем…» until the task's own event ends it. Each group's name
 // carries its icon, and the person's fold is kept per browser (the commands start folded). Under the recap stand the
 // pictures the agent looked at (shots-strip.tsx).
-import { forwardRef, useState } from 'react';
+import { forwardRef, useCallback, useState } from 'react';
 import type { BackgroundTask, Recap, Shot } from '@/next/protocol/v2';
 import { splitAgents } from '@/next/features/background/agent-order';
 import { toggleGroup, useGroupOpen } from '@/next/features/background/rail-folds';
@@ -13,6 +13,8 @@ import RecapCard from '@/next/features/background/recap-card';
 import ShotsStrip from '@/next/features/background/shots-strip';
 import { effortLabel, shortModelName } from '@/next/features/composer/agents';
 import Icon from '@/next/ui/icon';
+import { SheetGrip, useSheetDrag } from '@/next/ui/sheet';
+import { usePhone } from '@/next/ui/use-media';
 import { elapsed } from '@/next/i18n/format';
 import { plural, t } from '@/next/i18n';
 import '@/next/styles/background.css';
@@ -41,6 +43,8 @@ export interface IBackgroundPanelProps {
   /** Ids whose stop was asked and not answered yet. */
   stopping: ReadonlySet<string>;
   onStop: (task: BackgroundTask) => void;
+  /** Folds the column away: on the phone, where it is a bottom sheet, its scrim and a swipe down do it. */
+  onHide?: () => void;
 }
 
 const OVER_WORD = {
@@ -188,7 +192,18 @@ const Group = ({ group, label, rows, head, rest, renderRow }: IGroupProps) => {
 };
 
 const BackgroundPanel = forwardRef<HTMLElement, IBackgroundPanelProps>(
-  ({ tasks, recap, shots, shotSrc, shown, now, stopping, onStop }, ref) => {
+  ({ tasks, recap, shots, shotSrc, shown, now, stopping, onStop, onHide }, ref) => {
+    const phone = usePhone();
+    const [aside, setAside] = useState<HTMLElement | null>(null);
+    const setRef = useCallback(
+      (node: HTMLElement | null) => {
+        setAside(node);
+        if (typeof ref === 'function') ref(node);
+        else if (ref) ref.current = node;
+      },
+      [ref],
+    );
+    useSheetDrag(aside, () => onHide?.(), phone && shown && onHide !== undefined);
     const agents = tasks.filter((x) => x.kind === 'subagent');
     const commands = tasks.filter((x) => x.kind === 'command');
     const split = splitAgents(agents);
@@ -204,21 +219,25 @@ const BackgroundPanel = forwardRef<HTMLElement, IBackgroundPanelProps>(
     );
 
     return (
-      <aside ref={ref} className="hx-side" data-shown={shown} aria-label={t('next.header.background')}>
-        <RecapCard recap={recap} now={now} />
-        <ShotsStrip shots={shots} srcOf={shotSrc} now={now} />
-        {groups.map((g) => (
-          <Group
-            key={g.key}
-            group={g.key}
-            label={g.label}
-            rows={g.rows}
-            head={g.head}
-            rest={g.rest}
-            renderRow={row}
-          />
-        ))}
-      </aside>
+      <>
+        {onHide && <div className="hx-side__scrim" data-shown={shown} aria-hidden="true" onClick={onHide} />}
+        <aside ref={setRef} className="hx-side" data-shown={shown} aria-label={t('next.header.background')}>
+          <SheetGrip />
+          <RecapCard recap={recap} now={now} />
+          <ShotsStrip shots={shots} srcOf={shotSrc} now={now} />
+          {groups.map((g) => (
+            <Group
+              key={g.key}
+              group={g.key}
+              label={g.label}
+              rows={g.rows}
+              head={g.head}
+              rest={g.rest}
+              renderRow={row}
+            />
+          ))}
+        </aside>
+      </>
     );
   },
 );

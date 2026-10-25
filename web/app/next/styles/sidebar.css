@@ -1691,3 +1691,45 @@ button.hx-project__add {
   outline: 1.5px solid var(--hx-border-strong);
   outline-offset: 0;
 }
+
+/* The machine's card on the phone (TCK-3156): a bottom sheet (.hx-sheet-phone) that is always there and rises when the
+   chip is tapped, its meters and the other machines a finger tall. */
+@media (max-width: 900px) {
+  .hx-machine .hx-machine__pop.hx-sheet-phone {
+    padding: 4px 16px 16px;
+    filter: none;
+    animation: none !important;
+    transform: translate3d(0, calc(100% + 24px), 0) !important;
+    transition:
+      transform 280ms var(--hx-m-ease),
+      opacity 200ms ease,
+      visibility 0s linear 280ms !important;
+  }
+  .hx-machine[data-hover='true'] .hx-machine__pop.hx-sheet-phone {
+    transform: translate3d(0, var(--hx-sheet-dy), 0) !important;
+    transition:
+      transform 420ms var(--hx-m-ease),
+      opacity 200ms ease,
+      visibility 0s linear 0s !important;
+  }
+  .hx-machine[data-hover='true'] .hx-machine__pop.hx-sheet-phone[data-drag='true'] {
+    transition: none !important;
+  }
+  .hx-machine__pop::before {
+    display: none;
+  }
+  .hx-machine__chip {
+    width: 44px;
+    height: 44px;
+  }
+  .hx-machine__title {
+    font-size: var(--hx-text-lg);
+  }
+  .hx-machine__row {
+    min-height: 36px;
+  }
+  .hx-machine__other,
+  .hx-machine__manage {
+    min-height: 48px;
+  }
+}
