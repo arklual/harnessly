@@ -104,9 +104,10 @@ func execRunner(dir, program string, args ...string) result {
 	return result{stdout: out.String(), stderr: errOut.String(), err: err, timedOut: errors.Is(ctx.Err(), context.DeadlineExceeded)}
 }
 
-// tmux runs `tmux -L socket args…`.
+// tmux runs `tmux -u -L socket args…`. Without -u a runtime started under a C locale gets every tab of a -F format
+// printed as "_", so no pane line parses and every working agent looks gone.
 func (t *Tmux) tmux(socket string, args ...string) result {
-	return t.run("", "tmux", append([]string{"-L", socket}, args...)...)
+	return t.run("", "tmux", append([]string{"-u", "-L", socket}, args...)...)
 }
 
 // on runs a command for a session on the server it lives on.
