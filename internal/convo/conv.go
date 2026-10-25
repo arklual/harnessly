@@ -11,6 +11,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/agentstate"
 	"github.com/ly-solutions/harnessly/internal/feed"
 	"github.com/ly-solutions/harnessly/internal/outbox"
+	"github.com/ly-solutions/harnessly/internal/screen"
 	"github.com/ly-solutions/harnessly/internal/typist"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
@@ -24,6 +25,11 @@ const (
 	// QuietAfter is how long a working or unknown agent must look quiet — not busy, its prompt box up, no menu, the
 	// transcript not growing — before the actor takes it as done.
 	QuietAfter = 15 * time.Second
+	// QuietUnmarked is how long a Claude turn the transcript keeps open must stay quiet to count as done when the screen
+	// does not say it ended: a reply the model is slow to start writes nothing (96 s seen) and its spinner may be
+	// unread, so silence alone is a turn at work. Past it silence counts again: a lost Stop must not keep a turn open
+	// forever.
+	QuietUnmarked = 10 * time.Minute
 	// LaunchNoAgent is how long a starting agent's pane may show a bare shell before the launch counts as failed: the
 	// launch line is typed into a shell, so a shell is expected for a moment, but one that stays means the agent
 	// exited or never ran (a broken CLI). Without it the launch waited out its whole deadline, and a «Continue
@@ -830,7 +836,7 @@ func (c *conv) seeing(s seen, now time.Time) {
 			c.quietSince = time.Time{}
 		} else if c.quietSince.IsZero() || c.fd.Size() != c.quietSize {
 			c.quietSince, c.quietSize = now, c.fd.Size()
-		} else if now.Sub(c.quietSince) >= QuietAfter && !c.typing {
+		} else if now.Sub(c.quietSince) >= QuietAfter && !c.typing && c.quietOver(look, k, now) {
 			c.quietSince = time.Time{}
 			open := c.fd.OpenTurn()
 			c.input(agentstate.Input{K: agentstate.Quiet, TurnEnded: open == ""}, now)
@@ -842,6 +848,20 @@ func (c *conv) seeing(s seen, now time.Time) {
 		c.quietSince = time.Time{}
 	}
 	c.updateNow(now)
+}
+
+// quietOver: the silence ends the turn. Claude says so under the turn (its summary, its stop mark); without that the
+// turn waits on the model — no line in the transcript for a minute and more, the spinner maybe unread — and silence
+// alone ends it only past QuietUnmarked. The transcript's end, or the Stop hook, ends it before any silence.
+func (c *conv) quietOver(look typist.Screen, k wire.AgentStateKind, now time.Time) bool {
+	if k != wire.StateWorking || c.rec.Provider == wire.ProviderCodex || c.fd.OpenTurn() == "" || screen.TurnDoneLast(look.Plain) {
+		return true
+	}
+	if now.Sub(c.quietSince) < QuietUnmarked {
+		return false
+	}
+	c.d.Log.Warn("turn ended on silence without its end on screen", "conv", c.rec.ID, "quiet", now.Sub(c.quietSince).String())
+	return true
 }
 
 // compacting: the agent compacts its context, as its hooks said, within CompactHold.

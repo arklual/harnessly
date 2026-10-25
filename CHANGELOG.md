@@ -23,6 +23,11 @@ All notable changes to this project are documented here. The format follows
   box that holds only picture paths the harness pasted is cleared before the next message. A try whose text stays in
   the box is typed again, backing off, up to 10 tries (6 before) before the message fails, Enter is pressed again up
   to 10 times for a message the agent did not take, and a Stop whose Escape did not go in is pressed again.
+- A turn waiting on a slow model is no longer marked done. 15 s of silence with the box up and no spinner read ended
+  the turn while Claude was still waiting for the reply (96 s seen), so Stop was refused as «not working» and a model
+  switch hit the box. A Claude turn the transcript keeps open now ends on silence only when the screen says it ended
+  (its summary «✻ Brewed for 8s», or the stop mark), or after 10 minutes of silence; the Stop hook and the transcript
+  end it as before.
 - A message typed into the terminal no longer stays there unsent. A long line typed under load, its Enter taken into
   the text as a newline as the agent's step ended, read as sent because the box looked empty before the agent drew it;
   the message then showed «in the agent's queue» for half an hour while its text sat in the input line, and every
