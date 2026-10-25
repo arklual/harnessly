@@ -39,7 +39,7 @@ import PeerNotes from '@/next/features/chat/peer-note';
 import SystemNote from '@/next/features/chat/system-note';
 import UserMessage from '@/next/features/chat/user-message';
 import type { BackgroundTask } from '@/next/protocol/v2';
-import { boxOf, claimOrigin, flyCopy, hasOrigin, slideFrom } from '@/next/ui/flight';
+import { boxOf, claimOrigin, flyCopy, hasOrigin, retargetFlights, slideFrom } from '@/next/ui/flight';
 import Icon from '@/next/ui/icon';
 import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
 import { Skeleton, useDelayed } from '@/next/ui/skeleton';
@@ -385,6 +385,8 @@ const Feed = (props: IFeedProps) => {
         const wasBottom = atBottom.current;
         const from = lastScrollHeight.current;
         stick();
+        // A copy on its way aims at where its bubble stands after this change, in this frame.
+        retargetFlights();
         if (scroller) {
           const moved = scroller.scrollHeight - from;
           const inner = innerRef.current;
@@ -447,16 +449,17 @@ const Feed = (props: IFeedProps) => {
     } else if (!learning && wasBottom) {
       const moved = scroller.scrollHeight - from;
       const rows = [...scroller.querySelectorAll<HTMLElement>('[data-client]')];
-      // Measured before the feed slides: this is where the bubble lands.
       const lands = flying.flatMap((client) => {
         const bubble = rows
           .find((row) => row.dataset.client === client)
           ?.querySelector<HTMLElement>('.hx-msg-user');
         const origin = claimOrigin(client);
-        return bubble && origin ? [{ bubble, origin, to: boxOf(bubble) }] : [];
+        return bubble && origin ? [{ bubble, origin }] : [];
       });
       if (inner && moved >= SLIDE_MIN_PX && moved <= scroller.clientHeight) slideFrom(inner, moved);
-      for (const { bubble, origin, to } of lands) flyCopy(bubble, origin, to);
+      // The copy flies to where the bubble is drawn, read again while it flies: the feed slides, the field shrinks after
+      // its text has left and the feed keeps its bottom, so the place moves under the copy and it lands on the bubble.
+      for (const { bubble, origin } of lands) flyCopy(bubble, origin, () => boxOf(bubble));
     }
     lastScrollHeight.current = scroller.scrollHeight;
   }, [items, keys, stick, rewindow]);
