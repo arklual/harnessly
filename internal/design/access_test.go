@@ -574,6 +574,7 @@ func TestGuardCoversSearchRootsAndRelativePaths(t *testing.T) {
 		{"Bash rewrites the library root hint", "Bash", "command", "echo /tmp > " + filepath.Join(data, LibraryRootFile), "", true},
 		{"apply_patch into a hidden project", "apply_patch", "command", "*** Begin Patch\n*** Update File: " + root + "/secret/project/Main.dc.html\n@@\n-a\n+b\n*** End Patch", home, true},
 		{"apply_patch moving into a hidden project", "apply_patch", "command", "*** Begin Patch\n*** Update File: " + root + "/mine/project/a.html\n*** Move to: " + root + "/secret/project/a.html\n*** End Patch", home, true},
+		{"apply_patch with loose headers", "apply_patch", "command", "*** Begin Patch\n  ***update file:  " + root + "/secret/project/Main.dc.html\n*** End Patch", home, true},
 		{"apply_patch in a visible project", "apply_patch", "command", "*** Begin Patch\n*** Add File: " + root + "/mine/project/new.html\n+hi\n*** End Patch", home, false},
 		{"Grep with the regex only, cwd elsewhere", "Grep", "pattern", "secret|other", home, false},
 		{"Grep regex that looks like a path", "Grep", "pattern", root + "/secret", home, false},
