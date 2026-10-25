@@ -16,10 +16,11 @@ import {
   NoteStrip,
   type INote,
 } from '@/next/features/designly/site-notes';
-import type { ITweak, TTweakValue } from '@/next/features/designly/page-bridge';
+import type { TTweakValue } from '@/next/features/designly/page-bridge';
 import { boardUrl, sharedView, type IGuestConfig } from '@/next/features/designly/guest/guest-config';
 import {
   anchorFor,
+  cleanState,
   fetchComments,
   keepWho,
   postComment,
@@ -48,13 +49,6 @@ const startTabs = (config: IGuestConfig, page: string | null): ISiteTab[] => {
 };
 
 const none = (): void => {};
-
-/** The settings the board offers now as the comment keeps them: name → value. */
-const stateOf = (controls: readonly ITweak[]): Record<string, TTweakValue> => {
-  const state: Record<string, TTweakValue> = {};
-  for (const c of controls) if (c.value !== null) state[c.name] = c.value;
-  return state;
-};
 
 /** A comment as the note the pins and the strip of the owner's view know: its words with the guest's name. */
 const noteOf = (c: IGuestComment): INote | null => {
@@ -162,7 +156,7 @@ const useCommentStage = (
       setDraft({ picked, at, text: '', style: NO_EDIT });
     },
     onControls: (controls) => {
-      state.current = stateOf(controls);
+      state.current = cleanState(controls);
     },
     onPickEnd: () => setPicking(false),
     onBridge: setBridged,

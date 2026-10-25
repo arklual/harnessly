@@ -98,15 +98,41 @@ export const keepWho = (who: IGuestWho): void => {
   }
 };
 
-/** The anchor of a picked block, with the board's settings as they stand. */
-export const anchorFor = (picked: IPicked, state: IGuestAnchor['state']): IGuestAnchor => ({
-  selector: picked.selector,
-  dataId: picked.id,
-  tag: picked.tag,
-  label: (picked.text || picked.component || picked.tag).slice(0, 120),
-  rect: picked.rect,
-  state,
-});
+const MAX_SELECTOR = 400;
+const MAX_STATE_KEYS = 20;
+const MAX_COORD = 1e6;
+const TAG = /^[a-z][a-z0-9-]{0,31}$/;
+
+/** The settings of the board as a comment keeps them: scalars only, few and short; whatever else is dropped. */
+export const cleanState = (controls: readonly { name: string; value: unknown }[]): IGuestAnchor['state'] => {
+  const state: IGuestAnchor['state'] = {};
+  for (const c of controls) {
+    if (Object.keys(state).length >= MAX_STATE_KEYS) break;
+    if (typeof c.name !== 'string' || c.name === '' || c.name.length > 40) continue;
+    if (typeof c.value === 'string') state[c.name] = c.value.slice(0, 80);
+    else if (typeof c.value === 'number' && Number.isFinite(c.value)) state[c.name] = c.value;
+    else if (typeof c.value === 'boolean') state[c.name] = c.value;
+  }
+  return state;
+};
+
+const finite = (v: number) => Number.isFinite(v) && Math.abs(v) <= MAX_COORD;
+
+/** The anchor of a picked block; null where the page's word does not fit (the comment then goes without a block). */
+export const anchorFor = (picked: IPicked, state: IGuestAnchor['state']): IGuestAnchor | null => {
+  const { rect } = picked;
+  if (picked.selector === '' || picked.selector.length > MAX_SELECTOR || !TAG.test(picked.tag)) return null;
+  if (![rect.x, rect.y, rect.width, rect.height].every(finite) || rect.width < 0 || rect.height < 0)
+    return null;
+  return {
+    selector: picked.selector,
+    dataId: picked.id,
+    tag: picked.tag,
+    label: (picked.text || picked.component || picked.tag).slice(0, 120),
+    rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+    state: cleanState(Object.entries(state).map(([name, value]) => ({ name, value }))),
+  };
+};
 
 export interface INewComment {
   who: IGuestWho;

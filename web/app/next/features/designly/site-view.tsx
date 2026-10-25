@@ -51,6 +51,7 @@ import {
 import { DEV_TAB, type TDevTab } from '@/next/features/designly/devtools-data';
 import SiteDevtools from '@/next/features/designly/site-devtools';
 import type { IStyleItem } from '@/next/features/designly/element-style';
+import { fromFrame } from '@/next/features/designly/bridge-origin';
 import { AnchorContext, createAnchorStore, type IAnchorItem } from '@/next/features/designly/note-anchor';
 import { useDomBridge } from '@/next/features/designly/use-dom-bridge';
 import SiteLoader from '@/next/features/designly/site-loader';
@@ -563,7 +564,7 @@ const SiteView = ({
     // on its way says «hello» itself, and onLoad asks.
     ping();
     const onMessage = (event: MessageEvent) => {
-      if (event.source !== frame.contentWindow || (origin !== '*' && event.origin !== origin)) return;
+      if (!fromFrame(event, frame.contentWindow, origin)) return;
       const message = readBridgeMessage(event.data);
       const now = latestStage.current;
       if (message?.k === 'anchored') {

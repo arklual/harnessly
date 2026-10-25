@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   anchorFor,
+  cleanState,
   fetchComments,
   GuestError,
   keepWho,
@@ -48,6 +49,27 @@ describe('the anchor of a comment', () => {
       rect: picked.rect,
       state: { Mode: 'dark' },
     });
+  });
+});
+
+describe('what goes into a comment', () => {
+  it('keeps few short scalars of the settings', () => {
+    const controls = Array.from({ length: 50 }, (_, i) => ({ name: `k${i}`, value: i }));
+    expect(Object.keys(cleanState(controls))).toHaveLength(20);
+    expect(
+      cleanState([
+        { name: 'a', value: 'x'.repeat(200) },
+        { name: 'b', value: { deep: 1 } },
+        { name: 'c', value: Number.NaN },
+        { name: 'n'.repeat(41), value: 1 },
+      ]),
+    ).toEqual({ a: 'x'.repeat(80) });
+  });
+
+  it('has no anchor for a block the gateway would refuse', () => {
+    expect(anchorFor({ ...picked, selector: 'a'.repeat(401) }, {})).toBeNull();
+    expect(anchorFor({ ...picked, tag: 'BAD TAG' }, {})).toBeNull();
+    expect(anchorFor({ ...picked, rect: { x: 0, y: 0, width: -1, height: 1 } }, {})).toBeNull();
   });
 });
 
