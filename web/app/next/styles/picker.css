@@ -509,6 +509,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* A turn of the switch the agent has not confirmed: said under the name, in the accent. */
+.hx-picker__ultra[data-pending='true'] .hx-picker__ultra-hint {
+  color: var(--hx-accent);
+}
 @media (prefers-reduced-motion: reduce) {
   .hx-model[data-ultracode='true'] {
     animation: none;

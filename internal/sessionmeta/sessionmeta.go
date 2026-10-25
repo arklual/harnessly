@@ -18,8 +18,9 @@ import (
 	"time"
 )
 
-// tailBytes is how much of a transcript a cold read takes. A goal is restated at every check, so the tail has it.
-const tailBytes = 16 << 20
+// tailBytes is how much of a transcript a cold read takes. A goal is restated at every check, so the tail has it; the
+// ultracode mode is not, and is looked for before the tail when the tail does not say it. A var for the tests.
+var tailBytes int64 = 16 << 20
 
 // Goal statuses.
 const (
@@ -56,9 +57,11 @@ type Info struct {
 	// Effort is the level the last model request of the main thread went out with, or the one a later /effort set;
 	// "" when the transcript does not say (an agent that has no effort, a version that did not log requests).
 	Effort string
-	// Ultracode is whether ultracode was last turned on or off in this transcript (/effort ultracode on|off, the
-	// /effort dialog's toggle); Unknown when it never was (a session may still have been launched on it). Since Claude
-	// Code 2.1.310 it is a mode beside the effort: a level set leaves it as it is.
+	// Ultracode is the mode as the running process last said it, the last word winning: /effort ultracode on|off, the
+	// /effort dialog's toggle, and the reminders Claude Code itself attaches when the mode takes effect or ends
+	// (ultra_effort_enter, ultra_effort_exit). A process that started since (a SessionStart hook of startup or resume)
+	// has said nothing yet: Unknown, and what it runs on is its launch's. The whole transcript counts, not only the
+	// tail a cold read takes. Since Claude Code 2.1.310 it is a mode beside the effort: a level set leaves it as it is.
 	Ultracode Tri
 	Goal      *Goal
 	// Recap is the latest away_summary of the transcript; nil when it has none.
@@ -80,7 +83,9 @@ var (
 	stdoutOpen    = "<local-command-stdout>"
 	stdoutClose   = "</local-command-stdout>"
 	efforts       = map[string]bool{"low": true, "medium": true, "high": true, "xhigh": true, "max": true}
-	markers       = [][]byte{[]byte(`{"type":"api-request",`), []byte(`local-command-stdout>`), []byte(`goal_status`), []byte(`"Goal `), []byte(`Goal set:`), []byte(`away_summary`), []byte(`"ai-title"`), []byte(`"custom-title"`)}
+	markers       = [][]byte{[]byte(`{"type":"api-request",`), []byte(`local-command-stdout>`), []byte(`goal_status`), []byte(`"Goal `), []byte(`Goal set:`), []byte(`away_summary`), []byte(`"ai-title"`), []byte(`"custom-title"`), []byte(`"ultra_effort_`), []byte(`"SessionStart:`)}
+	// ultraNeedles find, before the tail, the lines that may say the mode; each found is read as a line to be sure.
+	ultraNeedles = [][]byte{[]byte(`"ultra_effort_enter"`), []byte(`"ultra_effort_exit"`), []byte(`<local-command-stdout>Ultracode o`), []byte(`Ultracode on</local-command-stdout>`), []byte(`Ultracode off</local-command-stdout>`), []byte(`"SessionStart:startup"`), []byte(`"SessionStart:resume"`)}
 )
 
 // scan is what the transcript has said so far.
@@ -88,6 +93,8 @@ type scan struct {
 	info Info
 	// aiTitle and customTitle are the two names a transcript may carry; the person's own beats Claude's.
 	aiTitle, customTitle string
+	// ultraSaid: a line read said the mode, or started a process that has not said it yet.
+	ultraSaid bool
 }
 
 type line struct {
@@ -111,6 +118,7 @@ type line struct {
 		Type      string `json:"type"`
 		Met       bool   `json:"met"`
 		Condition string `json:"condition"`
+		HookName  string `json:"hookName"`
 	} `json:"attachment"`
 }
 
@@ -158,6 +166,13 @@ func (s *scan) feed(raw []byte) {
 		}
 	case l.Type == "attachment" && l.Attachment.Type == "goal_status":
 		s.goalStatus(l.Attachment.Condition, l.Attachment.Met, at)
+	case l.Type == "attachment" && l.Attachment.Type == "ultra_effort_enter":
+		s.ultra(On)
+	case l.Type == "attachment" && l.Attachment.Type == "ultra_effort_exit":
+		s.ultra(Off)
+	case l.Type == "attachment" && (l.Attachment.HookName == "SessionStart:startup" || l.Attachment.HookName == "SessionStart:resume"):
+		// A new process: Claude Code keeps the mode for one process only, so what the one before said is not its.
+		s.ultra(Unknown)
 	case l.Type == "queue-operation" && l.Operation == "enqueue":
 		if text, ok := l.Content.(string); ok {
 			if m := goalSetRE.FindStringSubmatch(text); m != nil {
@@ -200,10 +215,15 @@ func (s *scan) toggle(text string) {
 	switch {
 	case m == nil:
 	case m[1] == "on":
-		s.info.Ultracode = On
+		s.ultra(On)
 	default:
-		s.info.Ultracode = Off
+		s.ultra(Off)
 	}
+}
+
+// ultra is a word of the transcript on the mode: the last one stands.
+func (s *scan) ultra(t Tri) {
+	s.info.Ultracode, s.ultraSaid = t, true
 }
 
 // output is a line of the agent's own: a command's output, wrapped in its tag, or a notice.
@@ -226,12 +246,12 @@ func (s *scan) command(text string, at int64) {
 	case strings.HasPrefix(text, "Effort level set to auto"):
 		s.toggle(text)
 	case strings.HasPrefix(text, "Ultracode on"):
-		s.info.Ultracode = On
+		s.ultra(On)
 		if m := ultraOnRE.FindStringSubmatch(text); m != nil {
 			s.level(m[1])
 		}
 	case ultraOffRE.MatchString(text):
-		s.info.Ultracode = Off
+		s.ultra(Off)
 		s.level(ultraOffRE.FindStringSubmatch(text)[1])
 	default:
 		s.notice(text, at)
@@ -373,6 +393,10 @@ func advance(path string, c *cursor) Info {
 			c.scan.info.Goal.Since = at
 		}
 	}
+	if fromTail && !c.scan.ultraSaid {
+		// The tail never said the mode: the last word before it stands (turned off hours ago, it is off).
+		c.scan.info.Ultracode, c.scan.ultraSaid = ultracodeBefore(path, tailStart), true
+	}
 	return copyOf(c.scan.info)
 }
 
@@ -464,4 +488,79 @@ func shortLineTime(f *os.File, at int64, textLen int) int64 {
 		return 0
 	}
 	return millis(l.Timestamp)
+}
+
+// ultraLineMax is the longest line that may say the mode: a command's output, an attachment, a hook's. A longer one is
+// a request's copy of the conversation, which quotes the words.
+const ultraLineMax = 64 << 10
+
+// ultracodeBefore is what the last line before the byte that says the mode says; Unknown when none does, or when the
+// last such line started a process.
+func ultracodeBefore(path string, before int64) Tri {
+	f, err := os.Open(path)
+	if err != nil {
+		return Unknown
+	}
+	defer f.Close()
+	const block = 4 << 20
+	overlap := int64(0)
+	for _, n := range ultraNeedles {
+		overlap = max(overlap, int64(len(n)))
+	}
+	for end := before; end > 0; {
+		from := max(0, end-block)
+		buf := make([]byte, end-from)
+		n, _ := f.ReadAt(buf, from)
+		buf = buf[:n]
+		for limit := len(buf); limit > 0; {
+			i := lastNeedle(buf[:limit])
+			if i < 0 {
+				break
+			}
+			limit = i
+			raw := lineAround(f, from+int64(i), before)
+			if raw == nil {
+				continue
+			}
+			s := &scan{}
+			s.feed(raw)
+			if s.ultraSaid {
+				return s.info.Ultracode
+			}
+		}
+		if from == 0 {
+			break
+		}
+		end = from + overlap // a needle across two blocks
+	}
+	return Unknown
+}
+
+// lastNeedle is where the last of the needles in buf starts, -1 when none is in it.
+func lastNeedle(buf []byte) int {
+	at := -1
+	for _, n := range ultraNeedles {
+		at = max(at, bytes.LastIndex(buf, n))
+	}
+	return at
+}
+
+// lineAround is the whole line the byte is in, ending before the byte limit; nil for a line longer than ultraLineMax
+// or one that runs on past the limit.
+func lineAround(f *os.File, at, limit int64) []byte {
+	start := max(0, at-ultraLineMax)
+	end := min(limit, at+ultraLineMax)
+	buf := make([]byte, end-start)
+	n, _ := f.ReadAt(buf, start)
+	buf = buf[:n]
+	rel := int(at - start)
+	a := bytes.LastIndexByte(buf[:rel], '\n')
+	if a < 0 && start > 0 {
+		return nil
+	}
+	b := bytes.IndexByte(buf[rel:], '\n')
+	if b < 0 {
+		return nil
+	}
+	return buf[a+1 : rel+b]
 }

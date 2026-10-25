@@ -246,8 +246,10 @@ const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
   const agent = record ? pickerAgentOf(machineView?.machine.agents ?? [], record.provider) : null;
   const status = useDockStatus(record, pending, agent);
   // The pill shows what the chat will run on: a change that waits is already the choice, the line over the field says
-  // when it takes effect.
+  // when it takes effect. Ultracode is the exception: the pill shows the mode the agent was last seen in, and an ask
+  // that waits shows only on the switch, said as waiting (the record's pendingModel), until the agent confirms it.
   const wanted = record?.pendingModel ?? record?.model;
+  const ultracodeAsked = record?.pendingModel ? record.pendingModel.ultracode === true : null;
 
   return (
     <>
@@ -294,8 +296,9 @@ const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
                   provider: record.provider,
                   model: wanted?.id ?? null,
                   effort: wanted?.effort ?? null,
-                  ultracode: wanted?.ultracode === true,
+                  ultracode: record.model?.ultracode === true,
                 },
+                ultracodeAsked,
                 busy: modelBusy,
                 blocked: modelBlocked(agent),
                 agents: [agent],

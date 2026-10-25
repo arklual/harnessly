@@ -221,6 +221,8 @@
   "next.picker.effortHint.ultra": "Выше максимума: самое долгое и дорогое",
   "next.picker.ultracode": "Ultracode",
   "next.picker.ultracodeHint": "Сабагенты на каждой задаче",
+  "next.picker.ultracodeWaitsOn": "Включится, когда агент подтвердит",
+  "next.picker.ultracodeWaitsOff": "Выключится, когда агент подтвердит",
   "next.picker.ultracodeTitle": "Динамические воркфлоу с сабагентами на каждой задаче",
   "next.ctx.title": "Контекст",
   "next.ctx.aria": "Контекст {pct}%",

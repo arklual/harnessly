@@ -2,7 +2,9 @@
 // thinking on a slider of the stops the model takes, a tap on the agent and model goes to the second, the agents in
 // segments and their models in a sideways carousel. In a created chat the agent is fixed and only its models show.
 // Ultracode (Claude Code's mode of dynamic workflows with subagents) is no stop of the slider: a switch of its own under
-// it, on the models that run it, and on the pill a glow and a mark of its own beside «model · depth».
+// it, on the models that run it, and on the pill a glow and a mark of its own beside «model · depth». The pill and the
+// row's glow are what the agent was last seen running; a turn of the switch the agent has not confirmed yet shows on the
+// switch and is said under it, never on the pill.
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   effortHint,
@@ -38,12 +40,20 @@ export interface IModelPickerProps {
   blocked?: string | null;
   /** The switch of ultracode shows (on a model that runs it); false where the start does not take the mode. */
   offersUltracode?: boolean;
+  /** The mode an ask waits for the agent to turn to; null or absent when none waits. value.ultracode is the mode seen. */
+  ultracodeAsked?: boolean | null;
   onChange: (choice: IModelChoice) => void;
 }
 
 /** The stops of a model's slider, in the order of the protocol's efforts. */
 const stopsOf = (model: AgentModel | null): Effort[] =>
   model ? EFFORTS.filter((effort) => model.efforts.includes(effort)) : [];
+
+/** What the row says under the name while a turn of the switch waits for the agent. */
+const ULTRACODE_WAITS = {
+  on: 'next.picker.ultracodeWaitsOn',
+  off: 'next.picker.ultracodeWaitsOff',
+} as const;
 
 const ModelPicker = ({
   value,
@@ -52,6 +62,7 @@ const ModelPicker = ({
   busy,
   blocked,
   offersUltracode = true,
+  ultracodeAsked = null,
   onChange,
 }: IModelPickerProps) => {
   const [open, setOpen] = useState(false);
@@ -75,6 +86,12 @@ const ModelPicker = ({
   const frozen = !!blocked || !!busy;
   const ultracodeOffered = offersUltracode && model?.ultracode === true;
   const ultracode = ultracodeOffered && value.ultracode;
+  // An ask that would turn the mode the other way and is not confirmed yet; null when none waits.
+  const asked =
+    ultracodeOffered && ultracodeAsked !== null && ultracodeAsked !== ultracode ? ultracodeAsked : null;
+  const switchOn = asked ?? ultracode;
+  const ultraHint =
+    asked === null ? t('next.picker.ultracodeHint') : t(ULTRACODE_WAITS[asked ? 'on' : 'off']);
   // Where the thumb and the stops stand, for any number of stops (each model has its own count).
   const along = (i: number) => String(stops.length > 1 ? i / (stops.length - 1) : 0);
   useLayoutEffect(() => {
@@ -255,16 +272,17 @@ const ModelPicker = ({
                 <div
                   className="hx-picker__ultra"
                   data-on={ultracode || undefined}
+                  data-pending={asked !== null || undefined}
                   title={t('next.picker.ultracodeTitle')}
                 >
                   <Icon name="workflow" size="sm" className="hx-picker__ultra-ic" />
                   <span className="hx-picker__ultra-text">
                     <span className="hx-picker__ultra-name">{t('next.picker.ultracode')}</span>
-                    <span className="hx-picker__ultra-hint">{t('next.picker.ultracodeHint')}</span>
+                    <span className="hx-picker__ultra-hint">{ultraHint}</span>
                   </span>
                   <Switch
                     label={t('next.picker.ultracode')}
-                    checked={ultracode}
+                    checked={switchOn}
                     disabled={frozen}
                     onChange={(on) => onChange({ ...value, ultracode: on })}
                   />
