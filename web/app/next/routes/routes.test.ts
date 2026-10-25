@@ -66,3 +66,27 @@ describe('routes', () => {
     });
   });
 });
+
+describe('the access addresses of a design', () => {
+  it('reads an invitation under both prefixes and writes it back', () => {
+    expect(parseRoute('/designly/invite/tok_12345678')).toEqual({
+      kind: ROUTE.invite,
+      token: 'tok_12345678',
+    });
+    expect(parseRoute('/design/invite/tok_12345678/')).toEqual({ kind: ROUTE.invite, token: 'tok_12345678' });
+    expect(routePath({ kind: ROUTE.invite, token: 'tok_12345678' })).toBe('/designly/invite/tok_12345678');
+  });
+
+  it('keeps ?access= of a design next to ?chat=', () => {
+    expect(parseRoute('/design/p1?access=requests')).toEqual({
+      kind: ROUTE.site,
+      id: 'p1',
+      access: 'requests',
+    });
+    expect(parseRoute('/designly/p1?access=nope')).toEqual({ kind: ROUTE.site, id: 'p1' });
+    expect(routePath({ kind: ROUTE.site, id: 'p1', access: 'people' })).toBe('/designly/p1?access=people');
+    expect(routePath({ kind: ROUTE.site, id: 'p1', chat: 'tab-1', access: 'people' })).toBe(
+      '/designly/p1?chat=tab-1&access=people',
+    );
+  });
+});

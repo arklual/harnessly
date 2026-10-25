@@ -149,10 +149,11 @@ func machineSliceRoutes(d deps, listen, upstream string, sender *push.Sender, ho
 			ReleaseFile:     releaseFile,
 			Alive:           alive,
 		},
-		ManifestFile:   releaseStatic("RUNTIME_MANIFEST_FILE", "manifest.json"),
-		MachineAgent:   d.MachineAgent,
-		DocsReaderPath: env("RUNTIME_DOCS_READER_PATH", "/agents/docs/"),
-		Log:            machinesLog,
+		ManifestFile:     releaseStatic("RUNTIME_MANIFEST_FILE", "manifest.json"),
+		MachineAgent:     d.MachineAgent,
+		DocsReaderPath:   env("RUNTIME_DOCS_READER_PATH", "/agents/docs/"),
+		DesignReaderPath: env("RUNTIME_DESIGN_READER_PATH", "/agents/design/"),
+		Log:              machinesLog,
 	}), stopRoute(d, stopper))
 }
 

@@ -48,8 +48,10 @@ type Config struct {
 	MachineAgent func(*http.Request) bool
 	// DocsReaderPath is where the platform's document reader lives: a document notification must lead there.
 	DocsReaderPath string
-	Log            func(level, msg string, kv ...any)
-	Now            func() time.Time
+	// DesignReaderPath is where the design library lives: a design notification must lead there.
+	DesignReaderPath string
+	Log              func(level, msg string, kv ...any)
+	Now              func() time.Time
 }
 
 // Health is the probe's answer: the app's name, and the release's version and commit.
@@ -215,6 +217,9 @@ func Routes(cfg Config) []gate.JSONRoute {
 	}
 	if cfg.MachineAgent != nil && cfg.DocsReaderPath != "" {
 		routes = append(routes, sending(cfg.PlatformAPI+"/docs/notify", s.docsNotify))
+	}
+	if cfg.MachineAgent != nil && cfg.DesignReaderPath != "" {
+		routes = append(routes, sending(cfg.PlatformAPI+"/design/notify", s.designNotify))
 	}
 	return routes
 }

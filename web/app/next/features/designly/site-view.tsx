@@ -111,6 +111,13 @@ export interface ISitePane {
   chat?: ISitePaneChat | null;
 }
 
+/** The project's access when a gateway keeps it: the bar's share button opens the dialog instead of copying the link. */
+export interface ISiteAccess {
+  /** «Поделиться» for a person who manages, «Запросить правку» for one who may only look. */
+  label: string;
+  onOpen: () => void;
+}
+
 export interface ISiteViewProps {
   title: string;
   pages: readonly ISitePage[];
@@ -142,6 +149,8 @@ export interface ISiteViewProps {
   stage?: ISiteStage;
   /** Set when the design is shown in the right pane. */
   pane?: ISitePane;
+  /** Set where the gateway keeps the project's access and the person has something to do there. */
+  access?: ISiteAccess;
   /** The page's preview slot, whose record DevTools read; without it the panel is not offered. */
   devtools?: {
     machine: MachineId;
@@ -265,6 +274,7 @@ const SiteView = ({
   maxed,
   stage,
   pane,
+  access,
   devtools,
 }: ISiteViewProps) => {
   const pop = usePop();
@@ -804,14 +814,15 @@ const SiteView = ({
           },
         }
       : null,
-    phone && pane
+    phone && (pane || access)
       ? {
           id: 'share',
           icon: 'share',
-          label: t('next.pane.designShare'),
+          label: access?.label ?? t('next.pane.designShare'),
           pick: () => {
             pop.close();
-            pane.onShare();
+            if (access) access.onOpen();
+            else pane?.onShare();
           },
         }
       : null,
@@ -1272,16 +1283,16 @@ const SiteView = ({
                 </span>
               </button>
             )}
-            {pane && (
+            {(pane || access) && (
               <button
                 type="button"
                 className="hx-head-btn hx-tipped hx-browser__share"
-                aria-label={t('next.pane.designShare')}
-                onClick={pane.onShare}
+                aria-label={access?.label ?? t('next.pane.designShare')}
+                onClick={access ? access.onOpen : pane?.onShare}
               >
                 <Icon name="share" />
                 <span className="hx-tip" data-pos="below" data-align="end">
-                  {t('next.pane.designShare')}
+                  {access?.label ?? t('next.pane.designShare')}
                 </span>
               </button>
             )}
