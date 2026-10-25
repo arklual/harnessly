@@ -894,6 +894,8 @@
   // whenever something may have moved it, as the slot's bridge does (lib/hl-preview/bridge-core.ts): the whole box, the
   // part every clipping ancestor and the viewport leave, cut by what the board lays over a whole side, and whether
   // something covers all of it. Only to and from the host that framed the board; one look per frame, sent on a change.
+  // A board shown through a preview slot has the slot's bridge too: it picks and follows the blocks, this script does not.
+  var slotBridge = !!document.querySelector('script[src*="/__tk/bridge.js"]');
   var ANCHORS_MAX = 64;
   var anchorItems = [];
   var anchorFound = {};
@@ -985,8 +987,17 @@
     function round(v) { return Math.round(v * 100) / 100; }
     return b ? [round(b.x), round(b.y), round(b.w), round(b.h)] : null;
   }
+  function anchorQuery(selector) {
+    try { return selector ? document.querySelector(selector) : null; } catch (e) { return null; }
+  }
+  // By the number of its pick while it is the block its selector names (a number from a page loaded before may name
+  // another block now), else the first that the selector finds.
   function anchorFind(item) {
-    try { return item.selector ? document.querySelector(item.selector) : null; } catch (e) { return null; }
+    var el = item.pick === null ? null : pickedBlocks.get(item.pick);
+    if (!el || !el.isConnected) return anchorQuery(item.selector);
+    var fits = true;
+    try { fits = !item.selector || el.matches(item.selector); } catch (e) { fits = true; }
+    return fits ? el : anchorQuery(item.selector) || el;
   }
   function anchorLook() {
     anchorFrame = 0;
@@ -1032,7 +1043,8 @@
     for (var i = 0; i < raw.length; i += 1) {
       var item = raw[i] || {};
       if (typeof item.key !== 'string' || !/^[\w.:~-]{1,64}$/.test(item.key) || typeof item.selector !== 'string' || item.selector.length > 512) return;
-      items.push({ key: item.key, selector: item.selector });
+      if (item.pick !== null && !(typeof item.pick === 'number' && item.pick % 1 === 0 && item.pick >= 1)) return;
+      items.push({ key: item.key, pick: item.pick === undefined ? null : item.pick, selector: item.selector });
     }
     var had = anchorItems.length > 0;
     anchorItems = items;
@@ -1055,8 +1067,214 @@
   window.addEventListener('message', function (event) {
     var data = event.data;
     if (!parentWin || event.source !== parentWin || event.origin !== hostOrigin || !data || typeof data !== 'object') return;
-    if (data.type === 'tk:anchors') setAnchors(data.items);
+    if (data.type === 'tk:anchors' && !slotBridge) setAnchors(data.items);
   });
+  // Picking a block for a note, as the slot's bridge does it (lib/hl-preview/bridge-core.ts), for a board shown without
+  // that bridge: `tk:pick {on}` arms one pick, the block under the pointer is outlined, a click answers `tk:picked` with
+  // the block (its number, selector, words, box and look) and ends the pick (`tk:pick {on: false}`), as Esc does; while
+  // picking, presses and clicks are the pick's, so no link or control of the board acts. `tk:styles` tries the notes'
+  // looks on the picked blocks by their numbers and answers `tk:styled` with the numbers it no longer has.
+  var PICKED_MAX = 64;
+  var picking = false;
+  var pickBox = null;
+  var pickLabel = null;
+  var pickSeq = 0;
+  var pickedBlocks = new Map();
+  var lookKept = new Map();
+  var LOOK_PROPS = { background: ['background-color', 'background-image'], radius: ['border-radius'], opacity: ['opacity'] };
+  function pickHide() {
+    if (pickBox) { pickBox.remove(); pickBox = null; pickLabel = null; }
+  }
+  function setPicking(on, report) {
+    if (picking === on) return;
+    picking = on;
+    if (!on) pickHide();
+    if (report && !on) tellHostDom({ type: 'tk:pick', on: false });
+  }
+  function pickHighlight(el) {
+    if (!pickBox) {
+      pickBox = document.createElement('div');
+      pickBox.style.cssText = 'position:absolute;pointer-events:none;z-index:2147483647;box-sizing:border-box;border:2px dashed #8b5cf6;background:rgba(139,92,246,.12);border-radius:2px';
+      pickLabel = document.createElement('div');
+      pickLabel.style.cssText = 'position:absolute;left:-2px;bottom:100%;margin-bottom:2px;padding:1px 6px;font:12px/18px system-ui,sans-serif;color:#fff;background:#8b5cf6;border-radius:3px;white-space:nowrap';
+      pickBox.appendChild(pickLabel);
+      document.documentElement.appendChild(pickBox);
+    }
+    var rect = el.getBoundingClientRect();
+    pickBox.style.left = rect.left + scrollX + 'px';
+    pickBox.style.top = rect.top + scrollY + 'px';
+    pickBox.style.width = rect.width + 'px';
+    pickBox.style.height = rect.height + 'px';
+    pickLabel.textContent = String(el.tagName).toLowerCase();
+  }
+  function pickable(target) {
+    return !!target && target.nodeType === 1 && typeof target.getBoundingClientRect === 'function' && target !== pickBox && target !== pickLabel;
+  }
+  // A web component keeps its content in a shadow root: the first node of the composed path is the one under the pointer.
+  function pickTarget(event) {
+    var first = typeof event.composedPath === 'function' ? event.composedPath()[0] : null;
+    return first && first.nodeType === 1 ? first : event.target;
+  }
+  /** `#id` when unique; otherwise up to four levels of `tag.class.class:nth-of-type(n)`, skipping long or hashed classes. */
+  function pickSelector(el) {
+    function escape(value) { return value.replace(/[^\w-]/g, function (c) { return '\\' + c; }); }
+    function uniqueId(node) {
+      var nodeId = node.id;
+      if (typeof nodeId !== 'string' || !nodeId) return null;
+      return document.querySelectorAll('[id="' + nodeId.replace(/["\\]/g, '\\$&') + '"]').length === 1 ? '#' + escape(nodeId) : null;
+    }
+    function hashed(name) {
+      return name.length > 20 || /^\d/.test(name) || name.split(/[-_]/).some(function (part) { return part.length >= 5 && /\d/.test(part) && /[a-z]/i.test(part); });
+    }
+    function step(node) {
+      var tag = String(node.tagName).toLowerCase();
+      var classes = Array.prototype.filter.call(node.classList || [], function (name) { return !hashed(name); }).slice(0, 2);
+      var parent = node.parentElement;
+      var same = parent ? Array.prototype.filter.call(parent.children, function (sibling) { return sibling.tagName === node.tagName; }) : [];
+      var nth = same.length > 1 ? ':nth-of-type(' + (same.indexOf(node) + 1) + ')' : '';
+      return tag + classes.map(function (name) { return '.' + escape(name); }).join('') + nth;
+    }
+    var own = uniqueId(el);
+    if (own) return own;
+    var steps = [];
+    for (var node = el; node && steps.length < 4; node = node.parentElement) {
+      var tag = String(node.tagName).toLowerCase();
+      if (tag === 'body' || tag === 'html') break;
+      var nodeId = steps.length ? uniqueId(node) : null;
+      if (nodeId) { steps.unshift(nodeId); break; }
+      steps.unshift(step(node));
+    }
+    return steps.join(' > ');
+  }
+  function colorHex(value) {
+    var context = document.createElement('canvas').getContext('2d');
+    if (!context) return null;
+    context.fillStyle = '#000000';
+    context.fillStyle = value;
+    var read = String(context.fillStyle);
+    if (/^#[0-9a-f]{6}$/i.test(read)) return read.toLowerCase();
+    var rgba = /^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/.exec(read);
+    if (!rgba || Number(rgba[4]) === 0) return null;
+    return '#' + [rgba[1], rgba[2], rgba[3]].map(function (part) { return ('0' + Number(part).toString(16)).slice(-2); }).join('');
+  }
+  function readLook(el) {
+    try {
+      var style = getComputedStyle(el);
+      var radius = /^(\d+(?:\.\d+)?)px$/.exec(String(style.borderTopLeftRadius));
+      var opacity = parseFloat(String(style.opacity));
+      return { background: colorHex(String(style.backgroundColor)), radius: radius ? Number(radius[1]) : null, opacity: isFinite(opacity) ? opacity : 1 };
+    } catch (e) { return null; }
+  }
+  /** Puts a look on the block (`!important`), keeping what the block had inline the first time a property is touched. */
+  function applyLook(el, item, kept) {
+    var values = {
+      background: item.background === null ? null : [item.background, 'none'],
+      radius: item.radius === null ? null : [item.radius + 'px'],
+      opacity: item.opacity === null ? null : [String(item.opacity)]
+    };
+    ['background', 'radius', 'opacity'].forEach(function (group) {
+      var wanted = values[group];
+      LOOK_PROPS[group].forEach(function (property, index) {
+        if (wanted === null) {
+          if (!(property in kept)) return;
+          var before = kept[property];
+          if (before.value === '') el.style.removeProperty(property); else el.style.setProperty(property, before.value, before.priority);
+          delete kept[property];
+          return;
+        }
+        if (!(property in kept)) kept[property] = { value: el.style.getPropertyValue(property), priority: el.style.getPropertyPriority(property) };
+        el.style.setProperty(property, wanted[index], 'important');
+      });
+    });
+  }
+  function restoreLook(el, kept) { applyLook(el, { background: null, radius: null, opacity: null }, kept); }
+  function rememberPicked(el) {
+    pickSeq += 1;
+    pickedBlocks.set(pickSeq, el);
+    if (pickedBlocks.size > PICKED_MAX) {
+      var oldest = pickedBlocks.keys().next().value;
+      var gone = pickedBlocks.get(oldest);
+      if (lookKept.has(gone)) restoreLook(gone, lookKept.get(gone));
+      lookKept.delete(gone);
+      pickedBlocks.delete(oldest);
+    }
+    return pickSeq;
+  }
+  /** The set of looks as the host sent it: one item that is not right drops the whole set. */
+  function readStyles(raw) {
+    if (!Array.isArray(raw) || raw.length > PICKED_MAX) return null;
+    for (var i = 0; i < raw.length; i += 1) {
+      var item = raw[i];
+      if (!item || typeof item !== 'object' || typeof item.id !== 'number' || item.id % 1 !== 0 || item.id < 1) return null;
+      if (item.background !== null && !(typeof item.background === 'string' && /^#[0-9a-f]{6}$/i.test(item.background))) return null;
+      if (item.radius !== null && !(typeof item.radius === 'number' && item.radius >= 0 && item.radius <= 1000)) return null;
+      if (item.opacity !== null && !(typeof item.opacity === 'number' && item.opacity >= 0 && item.opacity <= 1)) return null;
+    }
+    return raw;
+  }
+  function setStyles(items) {
+    var wanted = new Set();
+    var missing = [];
+    items.forEach(function (item) {
+      var el = pickedBlocks.get(item.id);
+      if (!el || !el.isConnected) { missing.push(item.id); return; }
+      wanted.add(el);
+      if (!lookKept.has(el)) lookKept.set(el, {});
+      applyLook(el, item, lookKept.get(el));
+    });
+    Array.from(lookKept.keys()).forEach(function (el) {
+      if (wanted.has(el)) return;
+      restoreLook(el, lookKept.get(el));
+      lookKept.delete(el);
+    });
+    tellHostDom({ type: 'tk:styled', gone: missing });
+  }
+  if (parentWin && !slotBridge) {
+    var swallowPick = function (event) {
+      if (!picking) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.stopImmediatePropagation) event.stopImmediatePropagation();
+    };
+    ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'dblclick', 'auxclick', 'contextmenu'].forEach(function (type) {
+      window.addEventListener(type, swallowPick, true);
+    });
+    window.addEventListener('pointermove', function (event) {
+      if (!picking) return;
+      var target = pickTarget(event);
+      if (pickable(target)) pickHighlight(target);
+    }, true);
+    window.addEventListener('click', function (event) {
+      if (!picking) return;
+      swallowPick(event);
+      var el = pickTarget(event);
+      if (!pickable(el)) return;
+      var box = el.getBoundingClientRect();
+      tellHostDom({
+        type: 'tk:picked', pick: rememberPicked(el), look: readLook(el), selector: pickSelector(el), tag: String(el.tagName).toLowerCase(),
+        text: String(el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 120),
+        rect: { x: Math.round(box.left), y: Math.round(box.top), width: Math.round(box.width), height: Math.round(box.height) },
+        outerHTML: String(el.outerHTML || '').slice(0, 2048), component: null, url: location.href, viewport: { w: innerWidth, h: innerHeight }
+      });
+      setPicking(false, true);
+    }, true);
+    window.addEventListener('keydown', function (event) {
+      if (!picking || event.key !== 'Escape') return;
+      swallowPick(event);
+      setPicking(false, true);
+    }, true);
+    // Another board or address ends the pick, as the bridge's navigation does.
+    window.addEventListener('popstate', function () { setPicking(false, true); });
+    window.addEventListener('message', function (event) {
+      var data = event.data;
+      if (event.source !== parentWin || event.origin !== hostOrigin || !data || typeof data !== 'object') return;
+      if (data.type === 'tk:pick' && typeof data.on === 'boolean') setPicking(data.on, false);
+      if (data.type === 'tk:styles') {
+        var items = readStyles(data.items);
+        if (items) setStyles(items);
+      }
+    });
+  }
   function showTweaks(open) {
     if (hosted) { try { parentWin.postMessage({ type: 'tk:tweaks-panel', open: open }, hostOrigin); } catch (e) {} return; }
     tweaksOpen = open;
