@@ -10,13 +10,22 @@ import type {
   NoticeEntry,
   OutgoingItem,
   PeerEntry,
+  RewoundItem,
   SwitchModel,
   SayEntry,
   SubagentEntry,
   TurnItem,
   UserEntry,
 } from '@/next/features/chat/types';
-import type { AgentStateKind, ConvId, Entry, MachineId, ModelSwitch, Now } from '@/next/protocol/v2';
+import type {
+  AgentStateKind,
+  ConvId,
+  Entry,
+  MachineId,
+  ModelSwitch,
+  Now,
+  RewindMark,
+} from '@/next/protocol/v2';
 import { connectionStore } from '@/next/stores/connection';
 import {
   entryStore,
@@ -164,8 +173,45 @@ export const withSwitches = (
   return out;
 };
 
+/** «Вернуть» stays this long after a rewind, fewer than the runtime allows: the page's clock may be off by a little. */
+export const REWIND_UNDO_SHOWN_MS = 10_000;
+
+/**
+ * The rewinds among the turns: each folds into its line right after the last turn it kept (null: before the first),
+ * where the turns it left behind stood. A turn of that id that started after the rewind is another turn of the same
+ * place (Codex names turns by where they are in the transcript): the line is not drawn after it. A rewind whose turn
+ * is not on screen belongs to history not loaded yet, or to a branch a later rewind left behind, and is not drawn.
+ */
+export const withRewinds = (
+  items: readonly FeedItem[],
+  marks: readonly RewindMark[],
+  hasOlder: boolean,
+  itemOf: (mark: RewindMark, n: number) => RewoundItem,
+): FeedItem[] => {
+  if (marks.length === 0) return [...items];
+  const after = new Map<string, RewoundItem[]>();
+  const head: RewoundItem[] = [];
+  marks.forEach((mark, n) => {
+    if (mark.afterTurnId === null) {
+      if (!hasOlder) head.push(itemOf(mark, n));
+      return;
+    }
+    const list = after.get(mark.afterTurnId) ?? [];
+    list.push(itemOf(mark, n));
+    after.set(mark.afterTurnId, list);
+  });
+  const out: FeedItem[] = [...head];
+  for (const item of items) {
+    out.push(item);
+    if (item.kind !== 'turn') continue;
+    for (const r of after.get(item.key) ?? []) if (item.turn.startedAt <= r.at) out.push(r);
+  }
+  return out;
+};
+
 export class ItemsBuilder {
   private switches = new Map<number, ModelSwitchItem>();
+  private rewinds = new Map<number, RewoundItem>();
   private turns = new Map<string, ICachedTurn>();
   private gateEntries = new Map<string, Entry>();
   private outgoing = new Map<string, { source: MessageView; handed: boolean; item: OutgoingItem }>();
@@ -223,7 +269,13 @@ export class ItemsBuilder {
     for (const id of [...this.turns.keys()]) if (!seen.has(id)) this.turns.delete(id);
     for (const id of [...this.sent.keys()]) if (!seen.has(id)) this.sent.delete(id);
     const log = conversationsStore.get(this.conv)?.modelLog ?? [];
-    const placed = withSwitches(items, log, feed.beforeTurnId !== null, (sw) => this.switchItem(sw));
+    const marks = conversationsStore.get(this.conv)?.rewinds ?? [];
+    const placed = withRewinds(
+      withSwitches(items, log, feed.beforeTurnId !== null, (sw) => this.switchItem(sw)),
+      marks,
+      feed.beforeTurnId !== null,
+      (mark, n) => this.rewoundItem(mark, n, n === marks.length - 1),
+    );
     items.length = 0;
     items.push(...placed);
 
@@ -251,6 +303,33 @@ export class ItemsBuilder {
     for (const id of [...this.outgoing.keys()]) if (!kept.has(id)) this.outgoing.delete(id);
 
     return this.last && sameList(this.last, items) ? this.last : items;
+  }
+
+  /** The same object for the same rewind; only the last one can be taken back. */
+  private rewoundItem(mark: RewindMark, n: number, last: boolean): RewoundItem {
+    const undoUntil = last
+      ? toPageTime(this.machine, Math.min(mark.undoUntil, mark.at + REWIND_UNDO_SHOWN_MS))
+      : null;
+    const have = this.rewinds.get(n);
+    if (
+      have &&
+      have.at === mark.at &&
+      have.turns === mark.turns &&
+      have.files === mark.files &&
+      have.undoUntil === undoUntil
+    )
+      return have;
+    const item: RewoundItem = {
+      kind: 'rewound',
+      key: `rewound:${mark.at}`,
+      n,
+      at: mark.at,
+      turns: mark.turns,
+      files: mark.files,
+      undoUntil,
+    };
+    this.rewinds.set(n, item);
+    return item;
   }
 
   /** The same object for the same change, so the feed's rows do not render again. */

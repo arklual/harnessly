@@ -394,5 +394,42 @@
   "next.stash.files": "Files: {n}",
   "next.stash.drop": "Delete the stashed draft",
   "next.picker.multiAdd": "Also run on {model}",
-  "next.picker.multiHint": "Shift or the box adds a model: the prompt starts a chat on each of them"
+  "next.picker.multiHint": "Shift or the box adds a model: the prompt starts a chat on each of them",
+  "next.rewind.edit": "Edit and continue from here",
+  "next.rewind.editLabel": "New text of the message",
+  "next.rewind.cancel": "Cancel",
+  "next.rewind.send": "Send",
+  "next.rewind.busy": "The agent is working — stop it to continue from here",
+  "next.rewind.stop": "Stop",
+  "next.rewind.stopFailed": "Did not stop, try again",
+  "next.rewind.choiceLabel": "What to rewind",
+  "next.rewind.planLoading": "Checking what will change",
+  "next.rewind.willRewind": {
+    "one": "{n} turn will be rewound",
+    "other": "{n} turns will be rewound"
+  },
+  "next.rewind.chatOnly": "Conversation only",
+  "next.rewind.chatOnlyHint": "Files stay as they are now",
+  "next.rewind.withFiles": "Conversation and files",
+  "next.rewind.noSnapshot": "No snapshot of the files from that point",
+  "next.rewind.filesSame": "Files have not changed since",
+  "next.rewind.filesWill": {
+    "one": "{n} file will change",
+    "other": "{n} files will change"
+  },
+  "next.rewind.filesMore": {
+    "one": "and {n} more file",
+    "other": "and {n} more files"
+  },
+  "next.rewind.change.restored": "comes back",
+  "next.rewind.change.changed": "changes",
+  "next.rewind.change.removed": "is removed",
+  "next.rewind.rewound": {
+    "one": "Rewound {n} turn",
+    "other": "Rewound {n} turns"
+  },
+  "next.rewind.rewoundFiles": "and files",
+  "next.rewind.branchLoading": "Loading the earlier branch",
+  "next.rewind.undo": "Undo",
+  "next.rewind.undoFailed": "Did not undo, try again"
 }

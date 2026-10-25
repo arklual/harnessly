@@ -84,6 +84,8 @@ func newV2Live(d deps, c *core) *v2Live {
 	// A chat's terminal can be stopped (terminal.stop), and idle ones stop by themselves (runtime-settings): tmux's.
 	if c.cfg.Tmux != nil {
 		features = append(features, wire.FeatureTerminalStop)
+		// A rewind stops the terminal before it forks the transcript, and the next message resumes the new session.
+		features = append(features, wire.FeatureRewind)
 	}
 	// Dictation is announced when this machine is set up for it at start: ffmpeg and the recognition service's socket.
 	var dictation *voice.Server
@@ -106,7 +108,8 @@ func newV2Live(d deps, c *core) *v2Live {
 	}
 	v.rt = convo.New(convo.Deps{AgentSession: ses.Find, MachineID: v2Machine, Publisher: publisher, Machine: v.tm, Launcher: v.starter,
 		Uploads: v2Uploads{uploads}, Refs: v2Refs{v}, Store: convo.NewStore(filepath.Join(d.DataDir, "v2")), Log: v2Log{}, Limits: wire.DefaultLimits, Models: v.machine.modelsOf, Background: v2Background{reader: c.bg}, Meta: &sessionmeta.Reader{}, Shots: &shots.Reader{}, PictureRoots: []string{shots.ScratchRoot(), uploadsDir(d), uploads.Dir}, Titler: newV2Titler(os.Getenv("RUNTIME_SIDE_CHAT_CONFIG")).Title, Closer: v2Closer{v}, DefaultCwd: d.WorkspaceRoot,
-		Terminals: terminals, IdleStop: func() time.Duration { return runtimeSettings.RuntimeSettings().IdleStop.After() }})
+		Terminals: terminals, IdleStop: func() time.Duration { return runtimeSettings.RuntimeSettings().IdleStop.After() },
+		Rewinder: v2Rewinder{c}})
 	v.srv = v2Server(d, v.hub, v.rt, v.machine, features, false)
 	v.srv.Uploads = uploads
 	if terminals != nil {
@@ -123,6 +126,9 @@ func newV2Live(d deps, c *core) *v2Live {
 	v.srv.SideChat = sc.Serve
 	v.srv.Files = &v2Files{record: v.rt.Record, touched: v.rt.Touched}
 	v.srv.Tasks = v.rt.Tasks
+	if terminals != nil {
+		v.srv.Rewind = v.rt
+	}
 	v.srv.MachineTool = v2MachineTool{ref: d.MachineKit}
 	v.srv.Apps = v2Apps{d: d}
 	handlers, _ := handlersFor(d)

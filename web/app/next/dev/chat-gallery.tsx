@@ -17,6 +17,7 @@ import { useRouter } from '@/platform/router';
 import { pinLocale } from '@/next/i18n';
 import Feed from '@/next/features/chat/feed';
 import { MessagePictures, type IMessagePictures } from '@/next/features/chat/pictures';
+import { RewindActions, type IRewindActions } from '@/next/features/chat/rewind';
 import SelBar from '@/next/features/chat/selbar';
 import type {
   Entry,
@@ -26,6 +27,7 @@ import type {
   Ms,
   Now,
   RefInfo,
+  RewoundItem,
   SayEntry,
   ToolEntry,
   Turn,
@@ -376,6 +378,28 @@ const history = (now: Ms): FeedItem[] => [
   }),
 ];
 
+/** What came after the history in the rewind scenes: turns to go back over. */
+const laterTurns = (now: Ms): FeedItem[] => [
+  turnOf({
+    prompt: 'Переименуй orderId в paymentOrderId по всему модулю',
+    at: now - 20 * MIN,
+    minutes: 3,
+    steps: null,
+    answer: 'Переименовал в 6 файлах, тесты зелёные.',
+    files: [
+      { path: 'web/app/pay/form.ts', op: 'edited' },
+      { path: 'web/app/pay/tbank.ts', op: 'edited' },
+    ],
+  }),
+  turnOf({
+    prompt: 'И добавь логирование ответа банка',
+    at: now - 12 * MIN,
+    minutes: 2,
+    steps: null,
+    answer: 'Добавил `log.debug` с телом ответа без карточных данных.',
+  }),
+];
+
 const LIVE_NOW: Omit<Now, 'turnId'> = {
   thought: 'Тесты отправки зелёные, осталось проверить свёртку на длинном чате.',
   action: { tool: 'Bash', summary: 'Запускаю тесты', command: 'npx vitest run tests/unit/delivery' },
@@ -505,6 +529,8 @@ interface IScene {
   dictate?: string[];
   /** Answers to the question and the gates fail. */
   answerFails?: boolean;
+  /** The person's messages can be edited to go on from them; busy: the agent works and is stopped first. */
+  rewind?: 'idle' | 'busy' | 'no-snapshot';
   /** Changes over time: the scene's own script, run once it is on screen. */
   script?: (set: (patch: Partial<IScene>) => void, now: Ms) => () => void;
 }
@@ -660,6 +686,9 @@ const noteTurn = (now: Ms, detail: string): TurnItem => {
   return item;
 };
 
+const firstTurnOf = (items: FeedItem[] | null): string | undefined =>
+  (items ?? []).find((x) => x.kind === 'turn')?.key;
+
 const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
   rich: {
     title: 'Диаграммы и HTML',
@@ -723,6 +752,47 @@ const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
     }),
   },
   normal: { title: 'Обычное', build: (now) => ({ items: history(now), hasOlder: true }) },
+  rewind: {
+    title: 'Продолжить с прежнего сообщения',
+    build: (now) => ({ items: [...history(now), ...laterTurns(now)], rewind: 'idle' }),
+  },
+  'rewind-busy': {
+    title: 'Продолжить отсюда — агент работает',
+    build: (now) => ({ items: [...history(now), liveTurn(now)], rewind: 'busy', mode: 'working' }),
+  },
+  'rewind-nofiles': {
+    title: 'Продолжить отсюда — без снимка файлов',
+    build: (now) => ({ items: [...history(now), ...laterTurns(now)], rewind: 'no-snapshot' }),
+  },
+  rewound: {
+    title: 'Откатено N ходов',
+    build: (now) => {
+      const [first] = history(now);
+      const mark: RewoundItem = {
+        kind: 'rewound',
+        key: 'rewound:0',
+        n: 0,
+        at: now - 4 * MIN,
+        turns: 3,
+        files: true,
+        undoUntil: now + 10_000,
+      };
+      return {
+        items: [
+          first,
+          mark,
+          turnOf({
+            prompt: 'Покажи только маппинг полей, без всего адаптера',
+            at: now - 4 * MIN,
+            minutes: 1,
+            steps: null,
+            answer: 'Маппинг в `toOrder`: `order_id` → `orderId`, остальные поля без изменений.',
+          }),
+        ],
+        rewind: 'idle',
+      };
+    },
+  },
   peers: {
     title: 'Сообщения сессий',
     build: (now) => ({
@@ -1124,6 +1194,82 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
     return () => clearInterval(timer);
   }, [dictate, recordedAt, scene.draft]);
 
+  // The rewinds of the scene, on its own items: the turns from the message on fold into one line, «Вернуть» brings them
+  // back.
+  const branches = useRef<FeedItem[][]>([]);
+  const rewindMode = scene.rewind;
+  const rewindActions = useMemo<IRewindActions | null>(() => {
+    if (!rewindMode) return null;
+    return {
+      can: (turnId) => turnId !== firstTurnOf(scene.items),
+      busy: rewindMode === 'busy',
+      plan: (turnId) =>
+        later().then(() => ({
+          entryId: turnId,
+          turns: Math.max(
+            1,
+            (scene.items ?? []).length - (scene.items ?? []).findIndex((x) => x.key === turnId),
+          ),
+          files:
+            rewindMode === 'no-snapshot'
+              ? null
+              : {
+                  at: Date.now() - 20 * MIN,
+                  changes: [
+                    { path: 'web/app/pay/form.ts', change: 'changed' },
+                    { path: 'web/app/pay/tbank.ts', change: 'changed' },
+                    { path: 'web/app/pay/log.ts', change: 'removed' },
+                  ],
+                  more: 0,
+                },
+        })),
+      rewind: (turnId, text, files) =>
+        later().then(() =>
+          setScene((current) => {
+            const items = current.items ?? [];
+            const at = items.findIndex((x) => x.key === turnId);
+            const left = items.slice(at).filter((x) => x.kind === 'turn');
+            branches.current.push(left);
+            const now = Date.now();
+            const mark: RewoundItem = {
+              kind: 'rewound',
+              key: `rewound:${now}`,
+              n: branches.current.length - 1,
+              at: now,
+              turns: left.length,
+              files,
+              undoUntil: now + 10_000,
+            };
+            return {
+              ...current,
+              items: [...items.slice(0, at), mark, liveTurn(now, { prompt: text, at: now, steps: [] })],
+              mode: 'working',
+            };
+          }),
+        ),
+      stop: () =>
+        later().then(() => setScene((current) => ({ ...current, rewind: 'idle', mode: undefined }))),
+      undo: () =>
+        later().then(() =>
+          setScene((current) => {
+            const items = current.items ?? [];
+            const at = items.findIndex((x) => x.kind === 'rewound');
+            const back = branches.current.pop() ?? [];
+            return { ...current, items: [...items.slice(0, at), ...back], mode: undefined };
+          }),
+        ),
+      rewound: (n) =>
+        later().then(() => {
+          const turns = (branches.current[n] ?? laterTurns(startedAt)).filter((x) => x.kind === 'turn');
+          return {
+            turns: turns.map((x) => x.turn),
+            entries: turns.flatMap((x): Entry[] => [x.prompt, x.answer].flatMap((e) => (e ? [e] : []))),
+            beforeTurnId: null,
+          };
+        }),
+    };
+  }, [rewindMode, scene.items, startedAt]);
+
   const fails = scene.answerFails === true;
   const dropQueued = (clientId: string) =>
     later().then(() =>
@@ -1322,74 +1468,76 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
 
   return (
     <MessagePictures.Provider value={scene.pictures ?? null}>
-      <SelBar
-        onAdd={(text, note) => {
-          const quote = { id: `q${Date.now()}`, text, note };
-          setScene((current) => ({
-            ...current,
-            quotes: [
-              ...(current.quotes ?? []),
-              { id: quote.id, label: quoteLabel(quote), title: quoteTitle(quote), remark: note !== null },
-            ],
-          }));
-        }}
-      />
-      <Feed
-        items={scene.items}
-        failed={scene.failed}
-        onRetryLoad={() => setScene((current) => ({ ...current, failed: false }))}
-        hasOlder={scene.hasOlder ?? false}
-        loadingOlder={loadingOlder}
-        onLoadOlder={() => {
-          setLoadingOlder(true);
-          setTimeout(() => {
-            setLoadingOlder(false);
+      <RewindActions value={rewindActions}>
+        <SelBar
+          onAdd={(text, note) => {
+            const quote = { id: `q${Date.now()}`, text, note };
             setScene((current) => ({
               ...current,
-              hasOlder: false,
-              items: current.items && [...history(startedAt - 300 * MIN), ...current.items],
+              quotes: [
+                ...(current.quotes ?? []),
+                { id: quote.id, label: quoteLabel(quote), title: quoteTitle(quote), remark: note !== null },
+              ],
             }));
-          }, ANSWER_MS);
-        }}
-        density={scene.density ?? 'compact'}
-        offline={scene.offline ?? false}
-        enterAfter={startedAt}
-        machineName={scene.machine ?? 'runner-2'}
-        refs={REFS}
-        onOpenRef={() => {}}
-        onOpenFile={(path) => toast(path)}
-        onOpenOutput={(output) => toast(`${output.kind}: ${output.ref}`)}
-        shown={shown}
-        onLoadSteps={(turnId) =>
-          new Promise<boolean>((done) =>
+          }}
+        />
+        <Feed
+          items={scene.items}
+          failed={scene.failed}
+          onRetryLoad={() => setScene((current) => ({ ...current, failed: false }))}
+          hasOlder={scene.hasOlder ?? false}
+          loadingOlder={loadingOlder}
+          onLoadOlder={() => {
+            setLoadingOlder(true);
             setTimeout(() => {
+              setLoadingOlder(false);
               setScene((current) => ({
                 ...current,
-                items:
-                  current.items?.map((item) =>
-                    item.kind === 'turn' && item.key === turnId
-                      ? { ...item, steps: workSteps(item.turn.startedAt) }
-                      : item,
-                  ) ?? null,
+                hasOlder: false,
+                items: current.items && [...history(startedAt - 300 * MIN), ...current.items],
               }));
-              done(true);
-            }, ANSWER_MS),
-          )
-        }
-        onContinueTurn={() => later()}
-        onRetryTurn={() => later()}
-        onRetryMessage={() => later(false)}
-        onDeleteMessage={(clientId) =>
-          later().then(() =>
-            setScene((current) => ({
-              ...current,
-              items: current.items?.filter((item) => item.key !== clientId) ?? null,
-            })),
-          )
-        }
-        renderGate={renderGate}
-        dock={dock}
-      />
+            }, ANSWER_MS);
+          }}
+          density={scene.density ?? 'compact'}
+          offline={scene.offline ?? false}
+          enterAfter={startedAt}
+          machineName={scene.machine ?? 'runner-2'}
+          refs={REFS}
+          onOpenRef={() => {}}
+          onOpenFile={(path) => toast(path)}
+          onOpenOutput={(output) => toast(`${output.kind}: ${output.ref}`)}
+          shown={shown}
+          onLoadSteps={(turnId) =>
+            new Promise<boolean>((done) =>
+              setTimeout(() => {
+                setScene((current) => ({
+                  ...current,
+                  items:
+                    current.items?.map((item) =>
+                      item.kind === 'turn' && item.key === turnId
+                        ? { ...item, steps: workSteps(item.turn.startedAt) }
+                        : item,
+                    ) ?? null,
+                }));
+                done(true);
+              }, ANSWER_MS),
+            )
+          }
+          onContinueTurn={() => later()}
+          onRetryTurn={() => later()}
+          onRetryMessage={() => later(false)}
+          onDeleteMessage={(clientId) =>
+            later().then(() =>
+              setScene((current) => ({
+                ...current,
+                items: current.items?.filter((item) => item.key !== clientId) ?? null,
+              })),
+            )
+          }
+          renderGate={renderGate}
+          dock={dock}
+        />
+      </RewindActions>
     </MessagePictures.Provider>
   );
 };

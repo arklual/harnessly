@@ -480,20 +480,51 @@ export function markFeedError(conv: ConvId, error: 'not-found'): void {
   patchFeed(conv, (f) => ({ ...f, loaded: true, error }));
 }
 
+/** Forgets the rows of a feed: its turns and their entries, the entries outside any turn. */
+function dropRows(conv: ConvId, rows: FeedRow[]): void {
+  for (const r of rows) {
+    if (r.k === 'entry') entryStore.delete(key(conv, r.id));
+    else {
+      const v = turnStore.get(key(conv, r.id));
+      for (const id of v?.entryIds ?? []) entryStore.delete(key(conv, id));
+      turnStore.delete(key(conv, r.id));
+    }
+  }
+}
+
+/**
+ * The feed as the runtime has it after a rewind or its undo (feed_reset): these turns are the feed, older pages too go.
+ * A turn it held that is not among them goes with its steps, and so does one of the same id that started at another
+ * time (Codex names a turn by its place in the transcript: the new branch's turn can have the old one's id). The turns
+ * both branches share keep their steps, and the same reset again changes nothing.
+ */
+export function resetFeed(conv: ConvId, turns: Turn[], entries: Entry[], beforeTurnId: TurnId | null): void {
+  commitAppends();
+  const f = feedStore.get(conv);
+  if (!f) return;
+  const started = new Map(turns.map((t) => [t.id, t.startedAt]));
+  const loose = new Set(entries.filter((e) => !e.turnId).map((e) => e.id));
+  const goes = (r: FeedRow): boolean =>
+    r.k === 'entry'
+      ? !loose.has(r.id)
+      : !started.has(r.id) || turnStore.get(key(conv, r.id))?.turn?.startedAt !== started.get(r.id);
+  const gone = f.rows.filter(goes);
+  const goneKeys = new Set(gone.map((r) => `${r.k} ${r.id}`));
+  dropRows(conv, gone);
+  const incoming = mergeTurnsAndEntries(conv, turns, entries, true);
+  const rows = mergeRows(f.rows, incoming, (r) => goneKeys.has(`${r.k} ${r.id}`));
+  patchFeed(conv, (v) =>
+    v.rows === rows && v.beforeTurnId === beforeTurnId && !v.older && v.loaded && v.source === 'live'
+      ? v
+      : { ...v, loaded: true, source: 'live', rows, beforeTurnId, older: false },
+  );
+}
+
 /** Forgets everything of a conversation (the cache let it go, or it was removed). */
 export function dropConversationData(conv: ConvId): void {
   commitAppends();
   const f = feedStore.get(conv);
-  if (f) {
-    for (const r of f.rows) {
-      if (r.k === 'entry') entryStore.delete(key(conv, r.id));
-      else {
-        const v = turnStore.get(key(conv, r.id));
-        for (const id of v?.entryIds ?? []) entryStore.delete(key(conv, id));
-        turnStore.delete(key(conv, r.id));
-      }
-    }
-  }
+  if (f) dropRows(conv, f.rows);
   feedStore.delete(conv);
   nowStore.delete(conv);
   gatesStore.delete(conv);

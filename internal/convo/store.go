@@ -51,6 +51,8 @@ type convFile struct {
 	Questions      []wire.Question   `json:"questions"`
 	Permissions    []wire.Permission `json:"permissions"`
 	DeletedAt      wire.Ms           `json:"deletedAt"`
+	Rewinds        []rewindRec       `json:"rewinds,omitempty"`
+	Left           []string          `json:"left,omitempty"`
 }
 
 func (s *Store) convPath(id string) string { return filepath.Join(s.dir, "convs", id+".json") }

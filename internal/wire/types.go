@@ -189,7 +189,10 @@ type Conversation struct {
 	// TerminalStop says the conversation's terminal was stopped — by the person or for standing idle — while the agent
 	// is not running again; the feed ends with a quiet row about it. Absent otherwise.
 	TerminalStop *TerminalStop `json:"terminalStop,omitempty"`
-	Rev          int64         `json:"rev"`
+	// Rewinds are the person's rewinds of the conversation to an earlier message of theirs, oldest first, the last
+	// RewindsMax of them: the feed folds what each left behind where it was cut. Absent when there were none.
+	Rewinds []RewindMark `json:"rewinds,omitempty"`
+	Rev     int64        `json:"rev"`
 
 	// Server only: the tmux session, the transcript and the agent's session id.
 	Session        string `json:"-"`
@@ -204,6 +207,67 @@ type TerminalStop struct {
 	By     TerminalStopBy `json:"by"`
 	IdleMs int64          `json:"idleMs,omitempty"`
 }
+
+// RewindMark is one rewind: the conversation went on from before one of the person's messages, with other words, and
+// the turns from that message on were left behind (they stay readable: GET .../rewinds/{n}/turns).
+type RewindMark struct {
+	At Ms `json:"at"`
+	// AfterTurnID is the last turn kept, after which the feed draws what was left; null when the cut kept none of the
+	// turns the transcript showed (they were before the first one read).
+	AfterTurnID *string `json:"afterTurnId"`
+	// Turns is how many turns were left behind: the message's own and every one after it.
+	Turns int `json:"turns"`
+	// Files: the chat's folder was returned to how it was before the message too.
+	Files bool `json:"files"`
+	// UndoUntil is until when rewind.undo takes the conversation back to where it was.
+	UndoUntil Ms `json:"undoUntil"`
+}
+
+// RewindsMax is how many rewinds a conversation keeps on its record.
+const RewindsMax = 10
+
+// RewindUndoMs is how long a rewind can be undone.
+const RewindUndoMs = 15_000
+
+// RewindPlan is what a rewind to one of the person's messages would do, before the person chooses: GET
+// /api/v2/conversations/{id}/rewind?entryId=.
+type RewindPlan struct {
+	EntryID string `json:"entryId"`
+	// Turns is how many turns the rewind leaves behind.
+	Turns int `json:"turns"`
+	// Files is the snapshot of the chat's folder from before the message and what returning to it changes; null when
+	// there is none (the snapshots are taken when a turn ends).
+	Files *RewindFiles `json:"files"`
+}
+
+// RewindFiles is the folder's snapshot a rewind can return to.
+type RewindFiles struct {
+	At Ms `json:"at"`
+	// Changes are the files that would change, at most RewindChangesMax of them; More is how many more.
+	Changes []RewindChange `json:"changes"`
+	More    int            `json:"more"`
+}
+
+// RewindChangesMax is how many changed files a plan names.
+const RewindChangesMax = 50
+
+// RewindChange is one file a rewind of the folder changes.
+type RewindChange struct {
+	Path   string     `json:"path"`
+	Change FileChange `json:"change"`
+}
+
+// FileChange is what returning to a snapshot does to a file.
+type FileChange string
+
+const (
+	FileRestored FileChange = "restored" // it is not there now, the snapshot had it
+	FileChanged  FileChange = "changed"
+	FileRemoved  FileChange = "removed" // it is there now, the snapshot did not have it
+)
+
+// FileChanges is every FileChange, in the schema's order.
+var FileChanges = []FileChange{FileRestored, FileChanged, FileRemoved}
 
 // TerminalStopBy is who stopped a terminal: the person (terminal.stop) or the runtime, for standing idle.
 type TerminalStopBy string
@@ -1210,6 +1274,17 @@ type ShotsSetEv struct {
 
 func (ShotsSetEv) EventType() EventType { return EvShotsSet }
 
+// FeedResetEv is the feed as it is now, after a rewind or its undo replaced the transcript under it: the page drops the
+// turns and entries it holds and takes these (the newest turns, as a snapshot's), with BeforeTurnID the cursor for
+// older ones.
+type FeedResetEv struct {
+	Turns        []Turn  `json:"turns"`
+	Entries      []Entry `json:"entries"`
+	BeforeTurnID *string `json:"beforeTurnId"`
+}
+
+func (FeedResetEv) EventType() EventType { return EvFeedReset }
+
 // PicturesSetEv is the whole list of pictures the messages name, when it changed.
 type PicturesSetEv struct {
 	Pictures []Picture `json:"pictures"`
@@ -1399,6 +1474,24 @@ type TerminalStopCmd struct {
 	Force *bool  `json:"force,omitempty"`
 }
 
+// RewindCmd goes on from before one of the person's messages (EntryID, a turn's opening user entry) with Text in its
+// place: the agent starts again on the conversation as it was before that message, and the turns from it on are left
+// behind. Files returns the chat's folder to its snapshot from before the message too. Only while the agent is idle.
+type RewindCmd struct {
+	OpID    string `json:"opId"`
+	ID      string `json:"id"`
+	EntryID string `json:"entryId"`
+	Text    string `json:"text"`
+	Files   bool   `json:"files"`
+}
+
+// RewindUndoCmd takes the conversation back to where the last rewind took it from (and the folder, when that rewind
+// returned it), while the rewind's UndoUntil has not passed.
+type RewindUndoCmd struct {
+	OpID string `json:"opId"`
+	ID   string `json:"id"`
+}
+
 // ConversationRestoreCmd brings a deleted conversation back within its 7 days.
 type ConversationRestoreCmd struct {
 	OpID string `json:"opId"`
@@ -1505,6 +1598,8 @@ func (ConversationRetitleCmd) Op() Op { return OpConversationRetitle }
 func (ConversationMoveCmd) Op() Op    { return OpConversationMove }
 func (ConversationDeleteCmd) Op() Op  { return OpConversationDelete }
 func (TerminalStopCmd) Op() Op        { return OpTerminalStop }
+func (RewindCmd) Op() Op              { return OpRewind }
+func (RewindUndoCmd) Op() Op          { return OpRewindUndo }
 func (ConversationRestoreCmd) Op() Op { return OpConversationRestore }
 func (ConversationResumeCmd) Op() Op  { return OpConversationResume }
 func (ModelCmd) Op() Op               { return OpModel }
@@ -1535,6 +1630,8 @@ func (c ConversationRetitleCmd) OpKey() string { return c.OpID }
 func (c ConversationMoveCmd) OpKey() string    { return c.OpID }
 func (c ConversationDeleteCmd) OpKey() string  { return c.OpID }
 func (c TerminalStopCmd) OpKey() string        { return c.OpID }
+func (c RewindCmd) OpKey() string              { return c.OpID }
+func (c RewindUndoCmd) OpKey() string          { return c.OpID }
 func (c ConversationRestoreCmd) OpKey() string { return c.OpID }
 func (c ConversationResumeCmd) OpKey() string  { return c.OpID }
 func (c ModelCmd) OpKey() string               { return c.OpID }
@@ -1609,10 +1706,13 @@ const (
 	// GET/PUT /api/v2/runtime-settings say after how long.
 	FeatureTerminalStop Feature = "terminal-stop"
 	FeatureAppsHub      Feature = "apps-hub"
+	// FeatureRewind: rewind and rewind.undo go on from before one of the person's messages, GET .../rewind?entryId=
+	// says what that would do and GET .../rewinds/{n}/turns shows what a rewind left behind.
+	FeatureRewind Feature = "rewind"
 )
 
 // Features is every Feature, in the schema's order.
-var Features = []Feature{FeatureQueue, FeatureSteer, FeatureQuestions, FeaturePermissions, FeatureBackground, FeatureModel, FeatureVoice, FeatureFiles, FeatureCheckpoints, FeatureDesignly, FeatureSearch, FeatureVault, FeaturePush, FeatureTerminal, FeatureMachine, FeatureApps, FeatureSettings, FeatureDrafts, FeatureQueueMove, FeatureAppsHub, FeatureTerminalStop}
+var Features = []Feature{FeatureQueue, FeatureSteer, FeatureQuestions, FeaturePermissions, FeatureBackground, FeatureModel, FeatureVoice, FeatureFiles, FeatureCheckpoints, FeatureDesignly, FeatureSearch, FeatureVault, FeaturePush, FeatureTerminal, FeatureMachine, FeatureApps, FeatureSettings, FeatureDrafts, FeatureQueueMove, FeatureAppsHub, FeatureTerminalStop, FeatureRewind}
 
 // Reach is whether the cluster hears a machine; standalone it is always online.
 type Reach string
@@ -2169,10 +2269,11 @@ const (
 	EvBackgroundRemoved   EventType = "background_removed"
 	EvShotsSet            EventType = "shots_set"
 	EvPicturesSet         EventType = "pictures_set"
+	EvFeedReset           EventType = "feed_reset"
 )
 
 // ConvEventTypes is every ConvEventType, in the schema's order.
-var ConvEventTypes = []EventType{EvTurnStarted, EvStep, EvEntryUpdate, EvEntryReplace, EvNow, EvQuestionAsked, EvPermissionRequested, EvPlanProposed, EvGateUpdated, EvCompaction, EvTurnFinished, EvTurnFailed, EvQueueChanged, EvPromptState, EvMessageUpsert, EvBackgroundUpsert, EvBackgroundRemoved, EvShotsSet, EvPicturesSet}
+var ConvEventTypes = []EventType{EvTurnStarted, EvStep, EvEntryUpdate, EvEntryReplace, EvNow, EvQuestionAsked, EvPermissionRequested, EvPlanProposed, EvGateUpdated, EvCompaction, EvTurnFinished, EvTurnFailed, EvQueueChanged, EvPromptState, EvMessageUpsert, EvBackgroundUpsert, EvBackgroundRemoved, EvShotsSet, EvPicturesSet, EvFeedReset}
 
 // CompactionPhase is the start or the end of a compaction.
 type CompactionPhase string
@@ -2218,10 +2319,12 @@ const (
 	OpDraftSet            Op = "draft.set"
 	OpQueueMove           Op = "queue.move"
 	OpTerminalStop        Op = "terminal.stop"
+	OpRewind              Op = "rewind"
+	OpRewindUndo          Op = "rewind.undo"
 )
 
 // Ops is every Op, in the schema's order.
-var Ops = []Op{OpSend, OpCancel, OpRetry, OpPromote, OpAnswer, OpDecide, OpInterrupt, OpQueueResume, OpSeen, OpConversationCreate, OpConversationRename, OpConversationPin, OpConversationMove, OpConversationDelete, OpConversationRestore, OpConversationResume, OpModel, OpBgStop, OpProjectCreate, OpFavGroupCreate, OpFavGroupRename, OpFavGroupDelete, OpFavGroupMove, OpFavPlace, OpGoal, OpConversationRetitle, OpDraftSet, OpQueueMove, OpTerminalStop}
+var Ops = []Op{OpSend, OpCancel, OpRetry, OpPromote, OpAnswer, OpDecide, OpInterrupt, OpQueueResume, OpSeen, OpConversationCreate, OpConversationRename, OpConversationPin, OpConversationMove, OpConversationDelete, OpConversationRestore, OpConversationResume, OpModel, OpBgStop, OpProjectCreate, OpFavGroupCreate, OpFavGroupRename, OpFavGroupDelete, OpFavGroupMove, OpFavPlace, OpGoal, OpConversationRetitle, OpDraftSet, OpQueueMove, OpTerminalStop, OpRewind, OpRewindUndo}
 
 // PromoteTo is where promote moves a queued message.
 type PromoteTo string

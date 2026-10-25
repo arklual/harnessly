@@ -14,7 +14,7 @@
     "Feature": {
       "enum": [
         "queue", "steer", "questions", "permissions", "background", "model", "voice", "files", "checkpoints",
-        "designly", "search", "vault", "push", "terminal", "machine", "apps", "settings", "drafts", "queue-move", "apps-hub", "terminal-stop"
+        "designly", "search", "vault", "push", "terminal", "machine", "apps", "settings", "drafts", "queue-move", "apps-hub", "terminal-stop", "rewind"
       ]
     },
     "Reach": {"enum": ["online", "unreachable", "unknown"]},
@@ -61,6 +61,52 @@
         "at": {"type": "integer", "minimum": 0},
         "by": {"$ref": "#/$defs/TerminalStopBy"},
         "idleMs": {"type": "integer", "minimum": 1}
+      }
+    },
+    "RewindMark": {
+      "type": "object",
+      "required": ["at", "afterTurnId", "turns", "files", "undoUntil"],
+      "additionalProperties": false,
+      "properties": {
+        "at": {"type": "integer", "minimum": 0},
+        "afterTurnId": {"oneOf": [{"$ref": "#/$defs/TurnId"}, {"type": "null"}]},
+        "turns": {"type": "integer", "minimum": 1},
+        "files": {"type": "boolean"},
+        "undoUntil": {"type": "integer", "minimum": 0}
+      }
+    },
+    "FileChange": {"enum": ["restored", "changed", "removed"]},
+    "RewindPlan": {
+      "type": "object",
+      "required": ["entryId", "turns", "files"],
+      "additionalProperties": false,
+      "properties": {
+        "entryId": {"$ref": "#/$defs/TurnId"},
+        "turns": {"type": "integer", "minimum": 1},
+        "files": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["at", "changes", "more"],
+              "additionalProperties": false,
+              "properties": {
+                "at": {"type": "integer", "minimum": 0},
+                "changes": {
+                  "type": "array",
+                  "maxItems": 50,
+                  "items": {
+                    "type": "object",
+                    "required": ["path", "change"],
+                    "additionalProperties": false,
+                    "properties": {"path": {"type": "string", "minLength": 1}, "change": {"$ref": "#/$defs/FileChange"}}
+                  }
+                },
+                "more": {"type": "integer", "minimum": 0}
+              }
+            },
+            {"type": "null"}
+          ]
+        }
       }
     },
     "IdleStop": {"enum": ["off", "1h", "2h", "6h"]},
@@ -122,7 +168,7 @@
         "turn_started", "step", "entry_update", "entry_replace", "now", "question_asked",
         "permission_requested", "plan_proposed", "gate_updated", "compaction", "turn_finished",
         "turn_failed", "queue_changed", "prompt_state", "message_upsert", "background_upsert",
-        "background_removed", "shots_set", "pictures_set"
+        "background_removed", "shots_set", "pictures_set", "feed_reset"
       ]
     },
     "CompactionPhase": {"enum": ["started", "finished"]},
@@ -132,7 +178,7 @@
         "conversation.create", "conversation.rename", "conversation.pin", "conversation.move",
         "conversation.delete", "conversation.restore", "conversation.resume", "model", "bg.stop",
         "project.create", "favorites.group.create", "favorites.group.rename", "favorites.group.delete",
-        "favorites.group.move", "favorites.place", "goal", "conversation.retitle", "draft.set", "queue.move", "terminal.stop"
+        "favorites.group.move", "favorites.place", "goal", "conversation.retitle", "draft.set", "queue.move", "terminal.stop", "rewind", "rewind.undo"
       ]
     },
     "PromoteTo": {"enum": ["now", "steer"]},
@@ -146,7 +192,7 @@
       ]
     },
     "RetryableRefuseCode": {"enum": ["machine-offline", "rate-limited", "internal", "timeout"]},
-    "HttpKind": {"enum": ["hello", "turns", "entries", "output", "upload", "dirs", "sessions", "terminals", "terminal", "voice", "designlyCreate", "designlyLibrary", "designlySystems", "designlyPin", "files", "file", "tasks", "legacy", "open", "openRefs", "context", "machineStats", "machineStop", "apps", "agentSettings", "runtimeSettings"]},
+    "HttpKind": {"enum": ["hello", "turns", "entries", "output", "upload", "dirs", "sessions", "terminals", "terminal", "voice", "designlyCreate", "designlyLibrary", "designlySystems", "designlyPin", "files", "file", "tasks", "legacy", "open", "openRefs", "context", "machineStats", "machineStop", "apps", "agentSettings", "runtimeSettings", "rewindPlan"]},
     "Channel": {"type": "string", "pattern": "^(machine|convs|conv:tab-[A-Za-z0-9_-]+)$"},
     "EntryId": {"type": "string", "pattern": "^((c:[0-9a-f-]+|x:[0-9]+)#[0-9]+|live:(c:[0-9a-f-]+|x:[0-9]+)#[0-9]+)$"},
     "TurnId": {"type": "string", "pattern": "^(c:[0-9a-f-]+|x:[0-9]+)#[0-9]+$"},
@@ -1085,6 +1131,7 @@
         "bgAgents": {"type": "integer", "minimum": 1},
         "bgWait": {"$ref": "#/$defs/BgWait"},
         "terminalStop": {"$ref": "#/$defs/TerminalStop"},
+        "rewinds": {"type": "array", "maxItems": 10, "items": {"$ref": "#/$defs/RewindMark"}},
         "rev": {"type": "integer", "minimum": 1}
       }
     },
@@ -1903,6 +1950,17 @@
             "type": {"const": "pictures_set"},
             "pictures": {"type": "array", "maxItems": 60, "items": {"$ref": "#/$defs/Picture"}}
           }
+        },
+        {
+          "type": "object",
+          "required": ["type", "turns", "entries", "beforeTurnId"],
+          "additionalProperties": false,
+          "properties": {
+            "type": {"const": "feed_reset"},
+            "turns": {"type": "array", "items": {"$ref": "#/$defs/Turn"}},
+            "entries": {"type": "array", "items": {"$ref": "#/$defs/Entry"}},
+            "beforeTurnId": {"oneOf": [{"$ref": "#/$defs/TurnId"}, {"type": "null"}]}
+          }
         }
       ]
     },
@@ -2283,6 +2341,27 @@
         "force": {"type": "boolean"}
       }
     },
+    "Cmd_rewind": {
+      "type": "object",
+      "required": ["opId", "id", "entryId", "text", "files"],
+      "additionalProperties": false,
+      "properties": {
+        "opId": {"type": "string", "minLength": 1},
+        "id": {"$ref": "#/$defs/ConvId"},
+        "entryId": {"$ref": "#/$defs/TurnId"},
+        "text": {"type": "string", "minLength": 1},
+        "files": {"type": "boolean"}
+      }
+    },
+    "Cmd_rewind_undo": {
+      "type": "object",
+      "required": ["opId", "id"],
+      "additionalProperties": false,
+      "properties": {
+        "opId": {"type": "string", "minLength": 1},
+        "id": {"$ref": "#/$defs/ConvId"}
+      }
+    },
     "Cmd_terminal_stop": {
       "type": "object",
       "required": ["opId", "id"],
@@ -2611,6 +2690,18 @@
           "required": ["op", "body"],
           "additionalProperties": false,
           "properties": {"op": {"const": "terminal.stop"}, "body": {"$ref": "#/$defs/Cmd_terminal_stop"}}
+        },
+        {
+          "type": "object",
+          "required": ["op", "body"],
+          "additionalProperties": false,
+          "properties": {"op": {"const": "rewind"}, "body": {"$ref": "#/$defs/Cmd_rewind"}}
+        },
+        {
+          "type": "object",
+          "required": ["op", "body"],
+          "additionalProperties": false,
+          "properties": {"op": {"const": "rewind.undo"}, "body": {"$ref": "#/$defs/Cmd_rewind_undo"}}
         }
       ]
     },
@@ -2927,6 +3018,26 @@
             "body": {"$ref": "#/$defs/Cmd_terminal_stop"},
             "result": {"$ref": "#/$defs/CmdResult"}
           }
+        },
+        {
+          "type": "object",
+          "required": ["op", "body", "result"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"const": "rewind"},
+            "body": {"$ref": "#/$defs/Cmd_rewind"},
+            "result": {"$ref": "#/$defs/CmdResult"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "body", "result"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"const": "rewind.undo"},
+            "body": {"$ref": "#/$defs/Cmd_rewind_undo"},
+            "result": {"$ref": "#/$defs/CmdResult"}
+          }
         }
       ]
     },
@@ -3202,6 +3313,15 @@
           "properties": {
             "http": {"const": "runtimeSettings"},
             "response": {"oneOf": [{"$ref": "#/$defs/RuntimeSettings"}, {"$ref": "#/$defs/Refusal"}]}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["http", "response"],
+          "additionalProperties": false,
+          "properties": {
+            "http": {"const": "rewindPlan"},
+            "response": {"oneOf": [{"$ref": "#/$defs/RewindPlan"}, {"$ref": "#/$defs/Refusal"}]}
           }
         }
       ]
