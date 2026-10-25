@@ -207,4 +207,10 @@ type Deps struct {
 	// Rewinder binds a rewound chat to its new session and keeps the folder's snapshots; nil (or no Terminals): rewind
 	// is refused{unsupported}.
 	Rewinder Rewinder
+	// AutoContinue says which of the runtime's own continuations are on, read each time one is due: after a usage
+	// limit resets, after a restart cut a turn short. nil: both on.
+	AutoContinue func() (limit, restart bool)
+	// LimitReset is when the provider's usage limit resets by the limits it last reported — the window it ran out of —
+	// for a notice that names no time; 0 when they say nothing. nil: never known.
+	LimitReset func(p wire.Provider, now time.Time) wire.Ms
 }

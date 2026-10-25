@@ -640,6 +640,7 @@ var commands = map[Op]func([]byte) (Command, error){
 	OpConversationFork:    as[ConversationForkCmd, Command],
 	OpConversationHandoff: as[ConversationHandoffCmd, Command],
 	OpConversationMerge:   as[ConversationMergeCmd, Command],
+	OpLimit:               as[LimitCmd, Command],
 }
 
 // DecodeCommand reads and checks the body of POST /api/v2/cmd/<op>; an unknown op or field is an error.

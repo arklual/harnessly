@@ -195,7 +195,13 @@ type Conversation struct {
 	// Origin is the conversation this one came out of: a fork of it, or its context handed to another agent or model.
 	// Absent for a conversation started anew.
 	Origin *Origin `json:"origin,omitempty"`
-	Rev    int64   `json:"rev"`
+	// Limited says the agent's last turn ended on its plan's usage limit: the runtime holds the queue until the limit
+	// resets and then goes on by itself (LimitHold). Absent otherwise.
+	Limited *LimitHold `json:"limited,omitempty"`
+	// AutoContinues are the times the runtime went on by itself — after a limit reset, after a restart cut a turn —
+	// oldest first, the last AutoContinueMax of them: the feed draws each at the message it sent. Absent when none.
+	AutoContinues []AutoContinue `json:"autoContinues,omitempty"`
+	Rev           int64          `json:"rev"`
 
 	// Server only: the tmux session, the transcript and the agent's session id.
 	Session        string `json:"-"`
@@ -370,6 +376,67 @@ type HandoffDraftRequest struct {
 	Model    string    `json:"model,omitempty"`
 }
 
+// LimitHold is a conversation held on its agent's usage limit. At is when the turn ended on it; ResetsAt is when the
+// limit resets, as the agent said or the limits it last reported (nil when neither names a time). ContinueAt is when the
+// runtime goes on by itself — ResetsAt and a short jitter — nil when it will not: the person said no (limit cancel), the
+// setting is off, or no time is known. Until then the queue is paused{limited}: what the person sends waits for it.
+type LimitHold struct {
+	Provider   Provider    `json:"provider"`
+	Window     LimitWindow `json:"window"`
+	At         Ms          `json:"at"`
+	ResetsAt   *Ms         `json:"resetsAt"`
+	ContinueAt *Ms         `json:"continueAt"`
+}
+
+// LimitWindow is which limit an agent hit: the five-hour session, the weekly one, or one it did not name.
+type LimitWindow string
+
+const (
+	LimitSession LimitWindow = "session"
+	LimitWeekly  LimitWindow = "weekly"
+	LimitOther   LimitWindow = "other"
+)
+
+// LimitWindows is every LimitWindow, in the schema's order.
+var LimitWindows = []LimitWindow{LimitSession, LimitWeekly, LimitOther}
+
+// AutoContinue is one time the runtime went on by itself: why, when, and the message that went — its own (Own, the
+// message's Auto set) or the one the person had queued meanwhile.
+type AutoContinue struct {
+	At       Ms              `json:"at"`
+	Why      AutoContinueWhy `json:"why"`
+	ClientID string          `json:"clientId"`
+	Own      bool            `json:"own,omitempty"`
+}
+
+// AutoContinueWhy is why the runtime went on: the usage limit reset, or a restart of the runtime cut a turn short.
+type AutoContinueWhy string
+
+const (
+	AutoAfterLimit   AutoContinueWhy = "limit"
+	AutoAfterRestart AutoContinueWhy = "restart"
+)
+
+// AutoContinueWhys is every AutoContinueWhy, in the schema's order.
+var AutoContinueWhys = []AutoContinueWhy{AutoAfterLimit, AutoAfterRestart}
+
+// AutoContinueMax is how many of its own continuations a conversation keeps.
+const AutoContinueMax = 20
+
+// LimitJitterMax is how far past ResetsAt the runtime goes on at most: chats held on one limit do not all start at once.
+const LimitJitterMax = 90 * time.Second
+
+// OnOff is a switch of the runtime's settings.
+type OnOff string
+
+const (
+	On  OnOff = "on"
+	Off OnOff = "off"
+)
+
+// OnOffs is every OnOff, in the schema's order.
+var OnOffs = []OnOff{On, Off}
+
 // IdleStop is after how long without work the runtime stops a conversation's terminal by itself; off never.
 type IdleStop string
 
@@ -401,8 +468,13 @@ func (s IdleStop) After() time.Duration {
 
 // RuntimeSettings are the settings of the runtime itself, the machine's and not the person's: GET and PUT
 // /api/v2/runtime-settings, kept in <data>/v2/runtime-settings.json.
+//
+// LimitContinue: a chat held on its usage limit goes on by itself when the limit resets. RestartContinue: a chat whose
+// turn a restart of the runtime cut short goes on by itself once its agent is back. A PUT that leaves one out keeps it.
 type RuntimeSettings struct {
-	IdleStop IdleStop `json:"idleStop"`
+	IdleStop        IdleStop `json:"idleStop"`
+	LimitContinue   OnOff    `json:"limitContinue,omitempty"`
+	RestartContinue OnOff    `json:"restartContinue,omitempty"`
 }
 
 // ModelLogMax is how many applied changes of model a conversation keeps.
@@ -744,13 +816,16 @@ type Message struct {
 	Text           string          `json:"text"`
 	Attachments    []AttachmentRef `json:"attachments"`
 	// Refs are the places it points at; Text already ends with their block. Absent when none.
-	Refs      []MessageRef `json:"refs,omitempty"`
-	Mode      MessageMode  `json:"mode"`
-	Kind      MessageKind  `json:"kind"`
-	CreatedAt Ms           `json:"createdAt"`
-	Attempts  int          `json:"attempts"`
-	State     MessageState `json:"state"`
-	Rev       int64        `json:"rev"`
+	Refs []MessageRef `json:"refs,omitempty"`
+	Mode MessageMode  `json:"mode"`
+	Kind MessageKind  `json:"kind"`
+	// Auto is set on a message the runtime wrote itself to go on (AutoContinue): the feed draws it as a quiet line,
+	// not as the person's words. Absent on the person's messages.
+	Auto      AutoContinueWhy `json:"auto,omitempty"`
+	CreatedAt Ms              `json:"createdAt"`
+	Attempts  int             `json:"attempts"`
+	State     MessageState    `json:"state"`
+	Rev       int64           `json:"rev"`
 
 	// Server only: when the text was typed and how long the transcript was then, to find its user entry.
 	TypedAt     Ms    `json:"-"`
@@ -1613,6 +1688,27 @@ type RewindUndoCmd struct {
 	ID   string `json:"id"`
 }
 
+// LimitCmd decides what a conversation held on its usage limit does: now goes on at once (the person's queued message,
+// or the runtime's own word to go on), cancel leaves the chat to wait without going on by itself, auto goes on by
+// itself at the reset again. Refused{not-found} when the conversation is not held.
+type LimitCmd struct {
+	OpID   string      `json:"opId"`
+	ID     string      `json:"id"`
+	Action LimitAction `json:"action"`
+}
+
+// LimitAction is what limit asks.
+type LimitAction string
+
+const (
+	LimitNow    LimitAction = "now"
+	LimitCancel LimitAction = "cancel"
+	LimitAuto   LimitAction = "auto"
+)
+
+// LimitActions is every LimitAction, in the schema's order.
+var LimitActions = []LimitAction{LimitNow, LimitCancel, LimitAuto}
+
 // ConversationRestoreCmd brings a deleted conversation back within its 7 days.
 type ConversationRestoreCmd struct {
 	OpID string `json:"opId"`
@@ -1721,6 +1817,7 @@ func (ConversationDeleteCmd) Op() Op  { return OpConversationDelete }
 func (TerminalStopCmd) Op() Op        { return OpTerminalStop }
 func (RewindCmd) Op() Op              { return OpRewind }
 func (RewindUndoCmd) Op() Op          { return OpRewindUndo }
+func (LimitCmd) Op() Op               { return OpLimit }
 func (ConversationRestoreCmd) Op() Op { return OpConversationRestore }
 func (ConversationResumeCmd) Op() Op  { return OpConversationResume }
 func (ModelCmd) Op() Op               { return OpModel }
@@ -1756,6 +1853,7 @@ func (c ConversationDeleteCmd) OpKey() string  { return c.OpID }
 func (c TerminalStopCmd) OpKey() string        { return c.OpID }
 func (c RewindCmd) OpKey() string              { return c.OpID }
 func (c RewindUndoCmd) OpKey() string          { return c.OpID }
+func (c LimitCmd) OpKey() string               { return c.OpID }
 func (c ConversationRestoreCmd) OpKey() string { return c.OpID }
 func (c ConversationResumeCmd) OpKey() string  { return c.OpID }
 func (c ModelCmd) OpKey() string               { return c.OpID }
@@ -1842,10 +1940,14 @@ const (
 	// FeatureHandoff: conversation.handoff opens a conversation on another agent with this one's context, drafted by
 	// POST …/handoff-draft.
 	FeatureHandoff Feature = "handoff"
+	// FeatureAutoContinue: a chat held on its usage limit (Conversation.Limited) goes on by itself at the reset, limit
+	// moves or cancels that, and a turn a restart cut short goes on by itself (runtime settings limitContinue,
+	// restartContinue).
+	FeatureAutoContinue Feature = "auto-continue"
 )
 
 // Features is every Feature, in the schema's order.
-var Features = []Feature{FeatureQueue, FeatureSteer, FeatureQuestions, FeaturePermissions, FeatureBackground, FeatureModel, FeatureVoice, FeatureFiles, FeatureCheckpoints, FeatureDesignly, FeatureSearch, FeatureVault, FeaturePush, FeatureTerminal, FeatureMachine, FeatureApps, FeatureSettings, FeatureDrafts, FeatureQueueMove, FeatureAppsHub, FeatureTerminalStop, FeatureRewind, FeatureFork, FeatureHandoff}
+var Features = []Feature{FeatureQueue, FeatureSteer, FeatureQuestions, FeaturePermissions, FeatureBackground, FeatureModel, FeatureVoice, FeatureFiles, FeatureCheckpoints, FeatureDesignly, FeatureSearch, FeatureVault, FeaturePush, FeatureTerminal, FeatureMachine, FeatureApps, FeatureSettings, FeatureDrafts, FeatureQueueMove, FeatureAppsHub, FeatureTerminalStop, FeatureRewind, FeatureFork, FeatureHandoff, FeatureAutoContinue}
 
 // Reach is whether the cluster hears a machine; standalone it is always online.
 type Reach string
@@ -2203,10 +2305,11 @@ const (
 	PausedUser         PauseReason = "user"
 	PausedLaunchFailed PauseReason = "launch-failed"
 	PausedAgentGone    PauseReason = "agent-gone"
+	PausedLimited      PauseReason = "limited" // the agent hit its usage limit: the queue waits for the reset
 )
 
 // PauseReasons is every PauseReason, in the schema's order.
-var PauseReasons = []PauseReason{PausedInterrupted, PausedUser, PausedLaunchFailed, PausedAgentGone}
+var PauseReasons = []PauseReason{PausedInterrupted, PausedUser, PausedLaunchFailed, PausedAgentGone, PausedLimited}
 
 // GateKind is the kind of an open gate on a conversation.
 type GateKind string
@@ -2457,10 +2560,11 @@ const (
 	OpConversationFork    Op = "conversation.fork"
 	OpConversationHandoff Op = "conversation.handoff"
 	OpConversationMerge   Op = "conversation.merge"
+	OpLimit               Op = "limit"
 )
 
 // Ops is every Op, in the schema's order.
-var Ops = []Op{OpSend, OpCancel, OpRetry, OpPromote, OpAnswer, OpDecide, OpInterrupt, OpQueueResume, OpSeen, OpConversationCreate, OpConversationRename, OpConversationPin, OpConversationMove, OpConversationDelete, OpConversationRestore, OpConversationResume, OpModel, OpBgStop, OpProjectCreate, OpFavGroupCreate, OpFavGroupRename, OpFavGroupDelete, OpFavGroupMove, OpFavPlace, OpGoal, OpConversationRetitle, OpDraftSet, OpQueueMove, OpTerminalStop, OpRewind, OpRewindUndo, OpConversationFork, OpConversationHandoff, OpConversationMerge}
+var Ops = []Op{OpSend, OpCancel, OpRetry, OpPromote, OpAnswer, OpDecide, OpInterrupt, OpQueueResume, OpSeen, OpConversationCreate, OpConversationRename, OpConversationPin, OpConversationMove, OpConversationDelete, OpConversationRestore, OpConversationResume, OpModel, OpBgStop, OpProjectCreate, OpFavGroupCreate, OpFavGroupRename, OpFavGroupDelete, OpFavGroupMove, OpFavPlace, OpGoal, OpConversationRetitle, OpDraftSet, OpQueueMove, OpTerminalStop, OpRewind, OpRewindUndo, OpConversationFork, OpConversationHandoff, OpConversationMerge, OpLimit}
 
 // PromoteTo is where promote moves a queued message.
 type PromoteTo string

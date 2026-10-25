@@ -17,6 +17,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/convo"
 	"github.com/ly-solutions/harnessly/internal/design"
 	"github.com/ly-solutions/harnessly/internal/launch"
+	"github.com/ly-solutions/harnessly/internal/limits"
 	"github.com/ly-solutions/harnessly/internal/locale"
 	"github.com/ly-solutions/harnessly/internal/machine"
 	"github.com/ly-solutions/harnessly/internal/outbox"
@@ -91,6 +92,8 @@ func newV2Live(d deps, c *core) *v2Live {
 	if c.launcher != nil && c.agents != nil {
 		features = append(features, wire.FeatureFork, wire.FeatureHandoff)
 	}
+	// A chat held on its usage limit goes on at the reset, and one a restart cut short goes on (runtime-settings).
+	features = append(features, wire.FeatureAutoContinue)
 	// Dictation is announced when this machine is set up for it at start: ffmpeg and the recognition service's socket.
 	var dictation *voice.Server
 	if dv := newVoice(); dv.Available() {
@@ -113,7 +116,14 @@ func newV2Live(d deps, c *core) *v2Live {
 	v.rt = convo.New(convo.Deps{AgentSession: ses.Find, MachineID: v2Machine, Publisher: publisher, Machine: v.tm, Launcher: v.starter,
 		Uploads: v2Uploads{uploads}, Refs: v2Refs{v}, Store: convo.NewStore(filepath.Join(d.DataDir, "v2")), Log: v2Log{}, Limits: wire.DefaultLimits, Models: v.machine.modelsOf, Background: v2Background{reader: c.bg}, Meta: &sessionmeta.Reader{}, Shots: &shots.Reader{}, PictureRoots: []string{shots.ScratchRoot(), uploadsDir(d), uploads.Dir}, Titler: newV2Titler(os.Getenv("RUNTIME_SIDE_CHAT_CONFIG")).Title, Closer: v2Closer{v}, DefaultCwd: d.WorkspaceRoot,
 		Terminals: terminals, IdleStop: func() time.Duration { return runtimeSettings.RuntimeSettings().IdleStop.After() },
-		Rewinder: v2Rewinder{c}})
+		Rewinder: v2Rewinder{c},
+		AutoContinue: func() (bool, bool) {
+			s := runtimeSettings.RuntimeSettings()
+			return s.LimitContinue != wire.Off, s.RestartContinue != wire.Off
+		},
+		LimitReset: func(p wire.Provider, now time.Time) wire.Ms {
+			return wire.Ms(limits.ExhaustedReset(c.limits.Read()[string(p)], float64(now.Unix())) * 1000)
+		}})
 	v.srv = v2Server(d, v.hub, v.rt, v.machine, features, false)
 	v.srv.Uploads = uploads
 	if terminals != nil {

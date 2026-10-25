@@ -275,5 +275,9 @@
   "next.settings.beta.retitle": "Перегенерация названия",
   "next.settings.beta.retitle.hint": "В меню чата появится «Обновить название»: модель придумает его заново по содержимому",
   "next.settings.beta.multiModel": "Запуск на нескольких моделях",
-  "next.settings.beta.multiModel.hint": "В новом чате можно выбрать несколько моделей: один запрос запустит по чату на каждую"
+  "next.settings.beta.multiModel.hint": "В новом чате можно выбрать несколько моделей: один запрос запустит по чату на каждую",
+  "next.settings.general.limitContinue": "Продолжать после сброса лимита",
+  "next.settings.general.limitContinue.hint": "Когда лимит подписки кончается посреди работы, чат сам продолжит, как только лимит сбросится",
+  "next.settings.general.restartContinue": "Продолжать после перезапуска",
+  "next.settings.general.restartContinue.hint": "Работа, которую оборвал перезапуск, продолжится сама"
 }

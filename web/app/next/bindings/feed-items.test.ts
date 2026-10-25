@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { isHanded, ItemsBuilder, withOrigin, withRewinds, withSwitches } from '@/next/bindings/feed-items';
+import {
+  autoMarkOf,
+  isHanded,
+  ItemsBuilder,
+  withOrigin,
+  withRewinds,
+  withSwitches,
+} from '@/next/bindings/feed-items';
 import type {
   FeedItem,
   ModelSwitchItem,
@@ -24,11 +31,13 @@ import {
   waitsInQueue,
   type MessageView,
 } from '@/next/stores/messages';
-import type { Entry, Message, Permission, RewindMark, Turn } from '@/next/protocol/v2';
+import { conversationsStore } from '@/next/stores/conversations';
+import type { Conversation, Entry, Message, Permission, RewindMark, Turn } from '@/next/protocol/v2';
 
 const CONV = 'tab-1';
 
 afterEach(() => {
+  conversationsStore.delete(CONV);
   dropConversationData(CONV);
   convMessagesStore.delete(CONV);
   messagesStore.delete('m-steer');
@@ -581,5 +590,102 @@ describe('where the chat came from', () => {
 
   it('leaves the items as they are for a chat started anew', () => {
     expect(withOrigin(turns, null, null, false)).toBe(turns);
+  });
+});
+
+describe('where the runtime went on by itself', () => {
+  const ownEntry: Extract<Entry, { t: 'user' }> = { ...prompt0, clientId: 'm-auto' };
+  const wrote = (patch: Partial<Message>): Message => ({
+    clientId: 'm-auto',
+    conversationId: CONV,
+    text: 'Continue from where you stopped',
+    attachments: [],
+    mode: 'queue',
+    kind: 'prompt',
+    createdAt: 10,
+    attempts: 0,
+    state: { k: 'in-turn', turnId: TURN },
+    rev: 1,
+    ...patch,
+  });
+  const record = (autoContinues: Conversation['autoContinues']) =>
+    conversationsStore.set(CONV, {
+      id: CONV,
+      state: { k: 'idle' },
+      autoContinues,
+    } as unknown as Conversation);
+  const withPrompt = (entry: Extract<Entry, { t: 'user' }>) => {
+    loaded([]);
+    applyStep(CONV, entry, null);
+  };
+  const turnOfFeed = (builder: ItemsBuilder) => builder.snapshot()?.find((x) => x.kind === 'turn');
+
+  afterEach(() => messagesStore.delete('m-auto'));
+
+  const go = (why: 'limit' | 'restart', own?: true) =>
+    new Map([['m-1', { at: 1, why, clientId: 'm-1', ...(own && { own }) }]]);
+
+  it('marks a message the runtime wrote, by its flag and not by its words', () => {
+    expect(autoMarkOf('m-1', { auto: 'limit' }, new Map())).toEqual({ why: 'limit', own: true });
+    expect(autoMarkOf('m-1', { auto: 'restart' }, go('limit'))).toEqual({ why: 'restart', own: true });
+    expect(autoMarkOf('m-1', {}, new Map())).toBeUndefined();
+    expect(autoMarkOf(null, undefined, go('limit'))).toBeUndefined();
+  });
+
+  it("marks the runtime's own message by the list once the message itself is gone from the page", () => {
+    expect(autoMarkOf('m-1', undefined, go('restart', true))).toEqual({ why: 'restart', own: true });
+  });
+
+  it("marks the person's own queued message that the runtime sent, as theirs", () => {
+    expect(autoMarkOf('m-1', {}, go('limit'))).toEqual({ why: 'limit', own: false });
+  });
+
+  it('shares the marks, so a row whose message is the same does not draw again', () => {
+    const goes = go('limit');
+    expect(autoMarkOf('m-1', {}, goes)).toBe(autoMarkOf('m-1', undefined, goes));
+  });
+
+  it("puts the line on the turn the runtime's own message opened, in place of the bubble", () => {
+    withPrompt(ownEntry);
+    applyMessage('local', wrote({ auto: 'limit' }));
+    record([{ at: 12, why: 'limit', clientId: 'm-auto' }]);
+    const item = turnOfFeed(new ItemsBuilder(CONV, 'local'));
+    expect(item?.kind === 'turn' ? item.auto : null).toEqual({ why: 'limit', own: true });
+  });
+
+  it("puts the line above the bubble of the person's message the runtime sent", () => {
+    withPrompt(ownEntry);
+    applyMessage('local', wrote({}));
+    record([{ at: 12, why: 'restart', clientId: 'm-auto' }]);
+    const item = turnOfFeed(new ItemsBuilder(CONV, 'local'));
+    expect(item?.kind === 'turn' ? item.auto : null).toEqual({ why: 'restart', own: false });
+  });
+
+  it('leaves a turn the runtime did not start by itself without a line', () => {
+    withPrompt({ ...ownEntry, clientId: 'm-other' });
+    record([{ at: 12, why: 'limit', clientId: 'm-auto' }]);
+    const item = turnOfFeed(new ItemsBuilder(CONV, 'local'));
+    expect(item?.kind === 'turn' ? item.auto : 'x').toBeUndefined();
+  });
+
+  it("draws the runtime's own message on its way as a line, and not in the queue strip", () => {
+    loaded([]);
+    applyMessage(
+      'local',
+      wrote({ auto: 'limit', state: { k: 'queued', position: 1, reason: 'paused', wait: null } }),
+    );
+    const own = messagesStore.get('m-auto');
+    expect(own && waitsInQueue(own, 'idle')).toBe(false);
+    const out = new ItemsBuilder(CONV, 'local').snapshot()?.find((x) => x.kind === 'outgoing');
+    expect(out?.kind === 'outgoing' ? out.auto : null).toEqual({ why: 'limit', own: true });
+  });
+
+  it("does not offer a retry of the runtime's own message that failed", () => {
+    loaded([]);
+    applyMessage(
+      'local',
+      wrote({ auto: 'restart', state: { k: 'failed', code: 'type-failed', retryable: true, at: 11 } }),
+    );
+    expect(new ItemsBuilder(CONV, 'local').snapshot()?.some((x) => x.kind === 'outgoing')).toBe(false);
   });
 });

@@ -966,6 +966,26 @@ func (s *Service) Do(ctx context.Context, device string, cmd wire.Command) wire.
 			cv.rec.Goal = &wire.Goal{Text: text, Status: wire.GoalActive, Since: s.now()}
 		}
 		return wire.Accepted(wire.ChannelConvs, s.upsert(cv))
+	case wire.LimitCmd:
+		cv, err := s.get(c.ID)
+		if err != nil || cv.rec.Limited == nil {
+			return wire.Refused(wire.RefuseNotFound)
+		}
+		held := *cv.rec.Limited
+		switch c.Action {
+		case wire.LimitNow:
+			cv.rec.Limited = nil
+		case wire.LimitCancel:
+			held.ContinueAt = nil
+			cv.rec.Limited = &held
+		case wire.LimitAuto:
+			if held.ResetsAt != nil {
+				at := *held.ResetsAt + wire.LimitJitterMax.Milliseconds()/2
+				held.ContinueAt = &at
+			}
+			cv.rec.Limited = &held
+		}
+		return wire.Accepted(wire.ChannelConvs, s.upsert(cv))
 	case wire.ProjectCreateCmd:
 		if c.Path == "" && s.defaultCwd != "" {
 			p := wire.Project{ID: projectID(s.opt.Machine, "name:"+strings.TrimSpace(c.Name)), MachineID: s.opt.Machine,

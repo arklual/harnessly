@@ -33,6 +33,7 @@ export const FEATURES = [
   'rewind',
   'fork',
   'handoff',
+  'auto-continue',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 export const REACHES = ['online', 'unreachable', 'unknown'] as const;
@@ -72,6 +73,18 @@ export const DRAFT_MODES = ['excerpt', 'note', 'result'] as const;
 export type DraftMode = (typeof DRAFT_MODES)[number];
 /** The longest text a handoff or a merge carries, in characters. */
 export const HANDOFF_TEXT_MAX = 90_000;
+/** A switch of the runtime's settings. */
+export const ON_OFFS = ['on', 'off'] as const;
+export type OnOff = (typeof ON_OFFS)[number];
+/** Which usage limit an agent hit: the five-hour session, the weekly one, or one it did not name. */
+export const LIMIT_WINDOWS = ['session', 'weekly', 'other'] as const;
+export type LimitWindow = (typeof LIMIT_WINDOWS)[number];
+/** Why the runtime went on by itself: the usage limit reset, or a restart cut a turn short. */
+export const AUTO_CONTINUE_WHYS = ['limit', 'restart'] as const;
+export type AutoContinueWhy = (typeof AUTO_CONTINUE_WHYS)[number];
+/** What `limit` asks of a chat held on its usage limit: go on now, do not go on by itself, go on by itself again. */
+export const LIMIT_ACTIONS = ['now', 'cancel', 'auto'] as const;
+export type LimitAction = (typeof LIMIT_ACTIONS)[number];
 export const AGENT_STATE_KINDS = [
   'starting',
   'working',
@@ -186,7 +199,7 @@ export const MESSAGE_FAILURES = [
   'returned-to-input',
 ] as const;
 export type MessageFailure = (typeof MESSAGE_FAILURES)[number];
-export const PAUSE_REASONS = ['interrupted', 'user', 'launch-failed', 'agent-gone'] as const;
+export const PAUSE_REASONS = ['interrupted', 'user', 'launch-failed', 'agent-gone', 'limited'] as const;
 export type PauseReason = (typeof PAUSE_REASONS)[number];
 export const GATE_KINDS = ['question', 'permission', 'plan'] as const;
 export type GateKind = (typeof GATE_KINDS)[number];
@@ -291,6 +304,7 @@ export const OPS = [
   'conversation.fork',
   'conversation.handoff',
   'conversation.merge',
+  'limit',
 ] as const;
 export type Op = (typeof OPS)[number];
 export const PROMOTE_TOS = ['now', 'steer'] as const;
@@ -963,7 +977,29 @@ export interface Conversation {
   terminalStop?: TerminalStop; // the terminal was stopped and the agent is not up again; absent otherwise
   rewinds?: RewindMark[]; // the rewinds to an earlier message, oldest first (the last 10); absent when there were none
   origin?: Origin; // the conversation this one was forked or handed off from; absent for one started anew
+  limited?: LimitHold; // the last turn ended on the usage limit and the chat waits for its reset; absent otherwise
+  autoContinues?: AutoContinue[]; // the times the runtime went on by itself, oldest first (the last 20); absent when none
   rev: number;
+}
+/**
+ * A chat held on its agent's usage limit. `resetsAt` is when the limit resets (null: unknown); `continueAt` is when the
+ * runtime goes on by itself (null: it will not — the person said no, the setting is off, or no time is known). The
+ * queue is paused `limited` until then: what the person sends waits for it.
+ */
+export interface LimitHold {
+  provider: Provider;
+  window: LimitWindow;
+  at: Ms;
+  resetsAt: Ms | null;
+  continueAt: Ms | null;
+}
+/** One time the runtime went on by itself, and the message that went (its own `auto` one, or the person's queued one). */
+export interface AutoContinue {
+  at: Ms;
+  why: AutoContinueWhy;
+  clientId: ClientId;
+  /** The message was the runtime's own word to go on (not the person's queued one). */
+  own?: true;
 }
 /**
  * A rewind: the chat went on from before one of the person's messages with other words. The turns from that message
@@ -1021,6 +1057,10 @@ export interface TerminalStop {
 /** GET and PUT /api/v2/runtime-settings: the runtime's own settings, the machine's and not the person's. */
 export interface RuntimeSettings {
   idleStop: IdleStop;
+  /** A chat held on its usage limit goes on by itself at the reset; absent from an older runtime (it has no such). */
+  limitContinue?: OnOff;
+  /** A chat whose turn a restart cut short goes on by itself; absent from an older runtime. */
+  restartContinue?: OnOff;
 }
 
 export type AgentState =
@@ -1147,6 +1187,8 @@ export interface Message {
   refs?: MessageRef[];
   mode: MessageMode;
   kind: MessageKind;
+  /** Set on a message the runtime wrote itself to go on: drawn as a quiet line, not as the person's words. */
+  auto?: AutoContinueWhy;
   createdAt: Ms;
   attempts: number;
   state: MessageState;
@@ -1496,6 +1538,8 @@ export interface CommandBodies {
   };
   /** Sends a fork's result into the queue of the conversation it came from. */
   'conversation.merge': OpBody & { id: ConvId; text: string };
+  /** Decides what a chat held on its usage limit does (refused not-found when it is not held). */
+  limit: OpBody & { id: ConvId; action: LimitAction };
 }
 export interface FirstMessage {
   clientId: ClientId;
@@ -2073,7 +2117,10 @@ const bgWait: Decoder<BgWait> = object(
   { agents: int, teammates: int, commands: int, monitors: int, command: str, wakeupAt: ms },
 );
 const terminalStop: Decoder<TerminalStop> = object({ at: ms, by: oneOf(TERMINAL_STOP_BYS) }, { idleMs: int });
-const runtimeSettings: Decoder<RuntimeSettings> = object({ idleStop: oneOf(IDLE_STOPS) });
+const runtimeSettings: Decoder<RuntimeSettings> = object(
+  { idleStop: oneOf(IDLE_STOPS) },
+  { limitContinue: oneOf(ON_OFFS), restartContinue: oneOf(ON_OFFS) },
+);
 const rewindMark: Decoder<RewindMark> = object({
   at: ms,
   afterTurnId: nullable(turnId),
@@ -2108,6 +2155,17 @@ const handoffDraft: Decoder<HandoffDraft> = object({
   tokens: int,
   turns: int,
 });
+const limitHold: Decoder<LimitHold> = object({
+  provider: oneOf(PROVIDERS),
+  window: oneOf(LIMIT_WINDOWS),
+  at: ms,
+  resetsAt: nullable(ms),
+  continueAt: nullable(ms),
+});
+const autoContinue: Decoder<AutoContinue> = object(
+  { at: ms, why: oneOf(AUTO_CONTINUE_WHYS), clientId: id },
+  { own: constant(true) },
+);
 const conversation: Decoder<Conversation> = object(
   {
     id: convId,
@@ -2140,6 +2198,8 @@ const conversation: Decoder<Conversation> = object(
     terminalStop,
     rewinds: array(rewindMark),
     origin,
+    limited: limitHold,
+    autoContinues: array(autoContinue),
   },
 );
 
@@ -2253,7 +2313,7 @@ const message: Decoder<Message> = object(
     state: messageState,
     rev: seq,
   },
-  { refs: messageRefs },
+  { refs: messageRefs, auto: oneOf(AUTO_CONTINUE_WHYS) },
 );
 const queue: Decoder<Queue> = object({
   conversationId: convId,
@@ -2570,6 +2630,7 @@ const commandBodies: { [K in Op]: Decoder<CommandBodies[K]> } = {
     text: handoffText,
   }),
   'conversation.merge': object({ opId: id, id: convId, text: handoffText }),
+  limit: object({ opId: id, id: convId, action: oneOf(LIMIT_ACTIONS) }),
 };
 
 const effectShape = { ch: channel, seq };

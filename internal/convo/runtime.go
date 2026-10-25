@@ -240,7 +240,9 @@ func (c *conv) restarted(now time.Time) {
 		again.Applying = false
 		c.rec.PendingModel = &again
 	}
+	was := c.rec.State
 	c.input(agentstate.Input{K: agentstate.Restart}, now)
+	c.cutAtRestart(was, now)
 	c.feedUpdate(c.fd.Load(), false, now)
 	for _, m := range c.box.Messages(now) {
 		if m.State.EntryID != nil {
@@ -1004,6 +1006,8 @@ func convOf(cmd wire.Command) string {
 	case wire.RewindCmd:
 		return m.ID
 	case wire.RewindUndoCmd:
+		return m.ID
+	case wire.LimitCmd:
 		return m.ID
 	}
 	return ""

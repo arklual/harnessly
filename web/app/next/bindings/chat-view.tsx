@@ -6,6 +6,7 @@ import { addQuote } from '@/next/stores/quotes';
 import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react';
 import {
   cancelMessage,
+  decideLimit,
   decidePermission,
   interrupt,
   loadEntries,
@@ -18,6 +19,7 @@ import {
   sendMessage,
   undoRewind,
 } from '@/next/commands';
+import { machineNow } from '@/next/core/clock';
 import { deviceId } from '@/next/core/device';
 import { pageText, settled } from '@/next/bindings/outcome';
 import ChatDock, { type IDockExtra } from '@/next/bindings/chat-dock';
@@ -29,6 +31,7 @@ import { ChatLinks } from '@/next/features/chat/handoff';
 import { terminalStopText } from '@/next/bindings/shell-model';
 import { modelName, pickerAgentOf } from '@/next/features/composer/agents';
 import Feed from '@/next/features/chat/feed';
+import LimitCard from '@/next/features/chat/limit-card';
 import type { FeedItem } from '@/next/features/chat/types';
 import GateCard from '@/next/features/questions/gate-card';
 import type { PermissionScope } from '@/next/features/questions/types';
@@ -130,6 +133,8 @@ const ChatView = ({
   const waitingAgents = useWaitingAgents(conv);
   const workingSince = record?.state.k === 'working' ? record.state.since : null;
   const terminalStop = record ? terminalStopText(record) : null;
+  const limited = record?.limited ?? null;
+  const machineClock = useCallback(() => machineNow(machine), [machine]);
   const me = useMe();
   const shown = useFeedKinds();
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -311,6 +316,14 @@ const ChatView = ({
                 workingSince={workingSince}
                 terminalStop={terminalStop}
                 goalReached={record?.goal?.status === 'met' ? record.goal.text : null}
+                limit={
+                  <LimitCard
+                    limited={limited}
+                    clock={machineClock}
+                    controls={machineView?.features.includes('auto-continue') ?? false}
+                    onDecide={(action) => settled(decideLimit(machine, conv, action))}
+                  />
+                }
                 waiting={
                   waitingAgents.length > 0 ? { agents: waitingAgents, onOpen: onShowBackground } : null
                 }

@@ -22,9 +22,8 @@ import {
 import { failureText, settled } from '@/next/bindings/outcome';
 import type { IMachineNotice } from '@/next/features/notifications/from-machines';
 import { hub } from '@/next/core/realtime/hub';
-import { chatStatusOf, waitsForOf } from '@/next/features/sidebar/status';
+import { chatStatusOf, statusNoteOf } from '@/next/features/sidebar/status';
 import {
-  CHAT_STATUS,
   MACHINE_HEALTH,
   MACHINE_TONE,
   type IChatActions,
@@ -285,7 +284,7 @@ export function useShellModel(): IShellModel {
       convs.map((c) => {
         const terminal = terminalRuns(c);
         const status = chatStatusOf(c, !linkDown);
-        const waitsFor = status === CHAT_STATUS.background ? waitsForOf(c) : null;
+        const waitsFor = statusNoteOf(c, status);
         return {
           id: c.id,
           title: c.title || t('next.shellData.untitled'),

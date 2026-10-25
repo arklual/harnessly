@@ -14,7 +14,8 @@
     "Feature": {
       "enum": [
         "queue", "steer", "questions", "permissions", "background", "model", "voice", "files", "checkpoints",
-        "designly", "search", "vault", "push", "terminal", "machine", "apps", "settings", "drafts", "queue-move", "apps-hub", "terminal-stop", "rewind", "fork", "handoff"
+        "designly", "search", "vault", "push", "terminal", "machine", "apps", "settings", "drafts", "queue-move", "apps-hub", "terminal-stop", "rewind", "fork", "handoff",
+        "auto-continue"
       ]
     },
     "Reach": {"enum": ["online", "unreachable", "unknown"]},
@@ -140,12 +141,43 @@
         "turns": {"type": "integer", "minimum": 0}
       }
     },
+    "OnOff": {"enum": ["on", "off"]},
     "RuntimeSettings": {
       "type": "object",
       "required": ["idleStop"],
       "additionalProperties": false,
-      "properties": {"idleStop": {"$ref": "#/$defs/IdleStop"}}
+      "properties": {
+        "idleStop": {"$ref": "#/$defs/IdleStop"},
+        "limitContinue": {"$ref": "#/$defs/OnOff"},
+        "restartContinue": {"$ref": "#/$defs/OnOff"}
+      }
     },
+    "LimitWindow": {"enum": ["session", "weekly", "other"]},
+    "LimitHold": {
+      "type": "object",
+      "required": ["provider", "window", "at", "resetsAt", "continueAt"],
+      "additionalProperties": false,
+      "properties": {
+        "provider": {"$ref": "#/$defs/Provider"},
+        "window": {"$ref": "#/$defs/LimitWindow"},
+        "at": {"type": "integer", "minimum": 0},
+        "resetsAt": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+        "continueAt": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]}
+      }
+    },
+    "AutoContinueWhy": {"enum": ["limit", "restart"]},
+    "AutoContinue": {
+      "type": "object",
+      "required": ["at", "why", "clientId"],
+      "additionalProperties": false,
+      "properties": {
+        "at": {"type": "integer", "minimum": 0},
+        "why": {"$ref": "#/$defs/AutoContinueWhy"},
+        "clientId": {"type": "string", "minLength": 1},
+        "own": {"const": true}
+      }
+    },
+    "LimitAction": {"enum": ["now", "cancel", "auto"]},
     "AgentStateKind": {
       "enum": [
         "starting", "working", "waiting-question", "waiting-permission", "ready", "idle", "stopped",
@@ -178,7 +210,7 @@
         "unconfirmed", "expired", "returned-to-input"
       ]
     },
-    "PauseReason": {"enum": ["interrupted", "user", "launch-failed", "agent-gone"]},
+    "PauseReason": {"enum": ["interrupted", "user", "launch-failed", "agent-gone", "limited"]},
     "GateKind": {"enum": ["question", "permission", "plan"]},
     "PermissionKind": {"enum": ["tool", "plan"]},
     "PermissionScope": {"enum": ["once", "always", "deny", "plan-auto", "plan-ask", "revise"]},
@@ -209,7 +241,8 @@
         "conversation.delete", "conversation.restore", "conversation.resume", "model", "bg.stop",
         "project.create", "favorites.group.create", "favorites.group.rename", "favorites.group.delete",
         "favorites.group.move", "favorites.place", "goal", "conversation.retitle", "draft.set", "queue.move", "terminal.stop", "rewind", "rewind.undo",
-        "conversation.fork", "conversation.handoff", "conversation.merge"
+        "conversation.fork", "conversation.handoff", "conversation.merge",
+        "limit"
       ]
     },
     "PromoteTo": {"enum": ["now", "steer"]},
@@ -1164,6 +1197,8 @@
         "terminalStop": {"$ref": "#/$defs/TerminalStop"},
         "rewinds": {"type": "array", "maxItems": 10, "items": {"$ref": "#/$defs/RewindMark"}},
         "origin": {"$ref": "#/$defs/Origin"},
+        "limited": {"$ref": "#/$defs/LimitHold"},
+        "autoContinues": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/AutoContinue"}},
         "rev": {"type": "integer", "minimum": 1}
       }
     },
@@ -1466,6 +1501,7 @@
         "refs": {"type": "array", "maxItems": 10, "items": {"$ref": "#/$defs/MessageRef"}},
         "mode": {"$ref": "#/$defs/MessageMode"},
         "kind": {"$ref": "#/$defs/MessageKind"},
+        "auto": {"$ref": "#/$defs/AutoContinueWhy"},
         "createdAt": {"type": "integer", "minimum": 0},
         "attempts": {"type": "integer", "minimum": 0},
         "state": {"$ref": "#/$defs/MessageState"},
@@ -2437,6 +2473,16 @@
         "text": {"type": "string", "minLength": 1, "maxLength": 90000}
       }
     },
+    "Cmd_limit": {
+      "type": "object",
+      "required": ["opId", "id", "action"],
+      "additionalProperties": false,
+      "properties": {
+        "opId": {"type": "string", "minLength": 1},
+        "id": {"$ref": "#/$defs/ConvId"},
+        "action": {"$ref": "#/$defs/LimitAction"}
+      }
+    },
     "Cmd_conversation_restore": {
       "type": "object",
       "required": ["opId", "id"],
@@ -2785,6 +2831,12 @@
           "required": ["op", "body"],
           "additionalProperties": false,
           "properties": {"op": {"const": "conversation.merge"}, "body": {"$ref": "#/$defs/Cmd_conversation_merge"}}
+        },
+        {
+          "type": "object",
+          "required": ["op", "body"],
+          "additionalProperties": false,
+          "properties": {"op": {"const": "limit"}, "body": {"$ref": "#/$defs/Cmd_limit"}}
         }
       ]
     },
@@ -3149,6 +3201,16 @@
           "properties": {
             "op": {"const": "conversation.merge"},
             "body": {"$ref": "#/$defs/Cmd_conversation_merge"},
+            "result": {"$ref": "#/$defs/CmdResult"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "body", "result"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"const": "limit"},
+            "body": {"$ref": "#/$defs/Cmd_limit"},
             "result": {"$ref": "#/$defs/CmdResult"}
           }
         }

@@ -61,3 +61,15 @@ export const duration = (ms: number): string => {
 /** «16:50»: a clock time of the person's day. */
 export const clock = (at: number): string =>
   new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).format(at);
+
+/** A moment ahead to plan by: «18:00» today, «пн 09:00» within the week, «26 окт, 09:00» later; `dated` for the last. */
+export const moment = (at: number, now: number): { text: string; dated: boolean } => {
+  const today = startOfDay(now);
+  if (at < today + DAY) return { text: clock(at), dated: false };
+  if (at < today + 7 * DAY) {
+    const day = new Intl.DateTimeFormat(locale(), { weekday: 'short' }).format(at);
+    return { text: `${day} ${clock(at)}`, dated: false };
+  }
+  const date = new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short' }).format(at);
+  return { text: `${date}, ${clock(at)}`, dated: true };
+};

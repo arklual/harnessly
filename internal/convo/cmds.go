@@ -56,6 +56,10 @@ func (c *conv) do(device string, cmd wire.Command, now time.Time) wire.CmdResult
 		c.pump(now)
 		return r
 	case wire.QueueResumeCmd:
+		if p := c.box.Paused(); p != nil && p.Reason == wire.PausedLimited {
+			// The queue held on the usage limit goes on as the limit's «now» does.
+			return c.limitCmd(wire.LimitCmd{OpID: m.OpID, ID: c.rec.ID, Action: wire.LimitNow}, now)
+		}
 		ch, ok := c.box.Resume(now)
 		if !ok {
 			return wire.Refused(wire.RefuseNotFound)
@@ -100,6 +104,8 @@ func (c *conv) do(device string, cmd wire.Command, now time.Time) wire.CmdResult
 		return wire.Accepted(wire.ChannelConvs, c.convsSeq())
 	case wire.GoalCmd:
 		return c.goal(m, now)
+	case wire.LimitCmd:
+		return c.limitCmd(m, now)
 	case wire.ModelCmd, wire.BgStopCmd, wire.TerminalStopCmd, wire.ConversationRetitleCmd:
 		// The runtime routes these to model, bgStop and stopTerminal, which answer when the work is done.
 		return wire.Refused(wire.RefuseUnsupported)

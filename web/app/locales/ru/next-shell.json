@@ -865,5 +865,7 @@
   "next.site.paneChatMode.float": "Поверх",
   "next.site.paneChatMode.bottom": "Снизу",
   "next.rowMenu.retitle": "Обновить название",
-  "next.sidebar.retitleFailed": "Не удалось обновить название"
+  "next.sidebar.retitleFailed": "Не удалось обновить название",
+  "next.chatStatus.limited": "Ждёт сброса лимита",
+  "next.chatStatus.limitedUntil": "Ждёт сброса лимита до {when}"
 }

@@ -1,7 +1,7 @@
 // What the conversation view draws, as plain props. The wire types are a copy of the shapes in protocol/v2.ts (the v2
 // contract, internal/wire on the Go side) that this view reads; once protocol/v2.ts is on this branch they become
 // re-exports from it and nothing here changes shape. The view types below them are what the stores hand the feed.
-import type { Effort, MessageRef, TurnOutput } from '@/next/protocol/v2';
+import type { AutoContinueWhy, Effort, MessageRef, TurnOutput } from '@/next/protocol/v2';
 
 export type { OutputKind, TurnOutput } from '@/next/protocol/v2';
 
@@ -193,7 +193,7 @@ export interface Message {
   resendable?: boolean;
 }
 
-export type PauseReason = 'interrupted' | 'user' | 'launch-failed' | 'agent-gone';
+export type PauseReason = 'interrupted' | 'user' | 'launch-failed' | 'agent-gone' | 'limited';
 
 export interface QueuePause {
   reason: PauseReason;
@@ -201,6 +201,16 @@ export interface QueuePause {
 }
 
 // ---- view: what the feed lists
+
+/**
+ * The runtime went on by itself with this message: the feed draws a quiet line at it. `own`: the runtime wrote the
+ * message itself, so the line stands in place of a bubble; otherwise it is the person's queued message and the line
+ * stands right above its bubble.
+ */
+export interface AutoMark {
+  why: AutoContinueWhy;
+  own: boolean;
+}
 
 /** Why a live turn stands still: the machine stopped answering, it waits for it rather than failing. */
 export type TurnWait = 'machine' | null;
@@ -225,6 +235,8 @@ export interface TurnItem {
   wait: TurnWait;
   /** What went with a stop or a failure, e.g. «the question was withdrawn». */
   endNote: string | null;
+  /** The prompt is a message the runtime sent to go on by itself; absent for any other turn. */
+  auto?: AutoMark;
 }
 
 /** A message of the person that has no turn yet: going out, refused, or waiting for the network. */
@@ -232,6 +244,8 @@ export interface OutgoingItem {
   kind: 'outgoing';
   key: ClientId;
   message: Message;
+  /** The message is one the runtime sends to go on by itself; absent for any other. */
+  auto?: AutoMark;
 }
 
 /** A model the conversation ran on, as the feed names it. */
