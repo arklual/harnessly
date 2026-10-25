@@ -181,13 +181,16 @@ const Sheet = ({ open, onClose, label, className, children }: ISheetProps) => {
   const close = useEffectEvent(onClose);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !sheet) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') close();
+      if (event.key !== 'Escape') return;
+      // A sheet opened from a sheet (a menu in a dialog) closes alone: Esc is for the one on top.
+      const shown = [...document.querySelectorAll('.hx-sheet:not([data-state="closing"])')];
+      if (shown[shown.length - 1] === sheet) close();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [open]);
+  }, [open, sheet]);
   useSheetDrag(sheet, onClose, open);
   useFocusTrap(sheet, open);
 

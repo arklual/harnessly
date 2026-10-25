@@ -12,11 +12,13 @@ export interface IModalProps {
   /** The box's own class: its width and parts (hx-create, hx-resume). */
   boxClass: string;
   initialFocus?: RefObject<HTMLElement | null>;
+  /** Buttons of the head before the close (a «…» menu). */
+  actions?: ReactNode;
   children: ReactNode;
 }
 
 /** A dialog of the design (.hx-modal): a dimmed page, a box that rises in and sinks out, a sheet from below on the phone. */
-const Modal = ({ open, onClose, title, lead, boxClass, initialFocus, children }: IModalProps) => {
+const Modal = ({ open, onClose, title, lead, boxClass, initialFocus, actions, children }: IModalProps) => {
   const container = usePortalContainer();
   return (
     <Dialog.Root
@@ -34,6 +36,7 @@ const Modal = ({ open, onClose, title, lead, boxClass, initialFocus, children }:
                 <Dialog.Title className="hx-modal__title">{title}</Dialog.Title>
                 {lead && <Dialog.Description className="hx-modal__lead">{lead}</Dialog.Description>}
               </div>
+              {actions}
               <Dialog.Close className="hx-head-btn" aria-label={t('next.modal.close')}>
                 <Icon name="x" />
               </Dialog.Close>

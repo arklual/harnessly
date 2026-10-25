@@ -6,8 +6,8 @@ import Icon from '@/next/ui/icon';
 import Popover from '@/next/ui/popover';
 import { t } from '@/next/i18n';
 
-const STEPS = [TTL.hour, TTL.day, TTL.week, TTL.month] as const;
-const STEP_KEY: Record<(typeof STEPS)[number], string> = {
+export const STEPS = [TTL.hour, TTL.day, TTL.week, TTL.month] as const;
+export const STEP_KEY: Record<(typeof STEPS)[number], string> = {
   '1h': 'next.access.ttl.hour',
   '1d': 'next.access.ttl.day',
   '7d': 'next.access.ttl.week',
@@ -31,7 +31,7 @@ export const ttlLabel = (value: TTtlValue): string | null => {
   return day === null ? null : t('next.access.ttl.until', { date: day });
 };
 
-const today = () => {
+export const today = () => {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 };
@@ -45,6 +45,8 @@ interface ITtlPickerProps {
   withDate?: boolean;
   withForever?: boolean;
   disabled?: boolean;
+  /** Quiet words before the term on the button («Ссылка живёт 7 дней»). */
+  prefix?: string;
 }
 
 const TtlPicker = ({
@@ -55,6 +57,7 @@ const TtlPicker = ({
   withDate = true,
   withForever = true,
   disabled = false,
+  prefix,
 }: ITtlPickerProps) => {
   const [open, setOpen] = useState(false);
   const [dating, setDating] = useState(false);
@@ -75,6 +78,7 @@ const TtlPicker = ({
       className="hx-acc-pop"
       trigger={
         <button type="button" className="hx-acc-pick" aria-label={label} disabled={disabled}>
+          {prefix && <span className="hx-acc-pick__pre">{prefix}</span>}
           <span>{ttlLabel(value)}</span>
           <Icon name="chevron-down" size="sm" />
         </button>
