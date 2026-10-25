@@ -51,6 +51,7 @@ import {
 import { DEV_TAB, type TDevTab } from '@/next/features/designly/devtools-data';
 import SiteDevtools from '@/next/features/designly/site-devtools';
 import type { IStyleItem } from '@/next/features/designly/element-style';
+import { AnchorContext, createAnchorStore, type IAnchorItem } from '@/next/features/designly/note-anchor';
 import { useDomBridge } from '@/next/features/designly/use-dom-bridge';
 import SiteLoader from '@/next/features/designly/site-loader';
 import { loadStageOf, type ILoadProgress } from '@/next/features/designly/site-load';
@@ -192,6 +193,8 @@ export interface ISiteStage {
   styles: IStyleItem[];
   /** The bridge answered the looks: these blocks it no longer has. */
   onStyled: (gone: number[]) => void;
+  /** The blocks the pins stand on: the view asks the bridge to follow them and hands its word to the pins. */
+  anchors: IAnchorItem[];
   /** Whether the page is being picked from (the mode of edits always picks); null while there is no bridge to pick with. */
   picking: boolean | null;
   /** Turns picking on or off: the same switch as the island's button. */
@@ -312,6 +315,8 @@ const SiteView = ({
   useHScroll(tabsRef);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const anchorsRef = useRef<HTMLDivElement>(null);
+  // Where the page says the pinned blocks are: the pins read it in the frame it comes, without a render.
+  const [anchorStore] = useState(createAnchorStore);
   const area = useAreaSize(areaRef);
 
   const current = tabs.find((x) => x.id === tab) ?? tabs[0];
@@ -489,6 +494,13 @@ const SiteView = ({
       slot.origin,
     );
   };
+  const sendAnchors = () => {
+    const slot = slotOf();
+    slot?.frame.contentWindow?.postMessage(
+      { type: 'tk:anchors', items: latestStage.current?.anchors ?? [] },
+      slot.origin,
+    );
+  };
   const arm = (on: boolean) => {
     const slot = slotOf();
     slot?.frame.contentWindow?.postMessage({ type: 'tk:pick', on }, slot.origin);
@@ -515,6 +527,7 @@ const SiteView = ({
     if (!slot) return;
     const { frame, origin } = slot;
     latestStage.current?.onBridge(false);
+    anchorStore.set(null);
     // Asked again when the page of this frame has loaded already (the effect runs for other reasons too); a page still
     // on its way says «hello» itself, and onLoad asks.
     ping();
@@ -522,6 +535,10 @@ const SiteView = ({
       if (event.source !== frame.contentWindow || event.origin !== origin) return;
       const message = readBridgeMessage(event.data);
       const now = latestStage.current;
+      if (message?.k === 'anchored') {
+        anchorStore.set(message.report);
+        return;
+      }
       if (message?.k === 'scroll') {
         latestScroll.current(message.y);
         return;
@@ -579,6 +596,8 @@ const SiteView = ({
       if (message.k === 'hello') {
         frame.contentWindow?.postMessage({ type: 'tk:pick', on: now.pick }, origin);
         sendStyles();
+        anchorStore.set(null);
+        sendAnchors();
         now.onBridge(true);
         track.current = SCROLL_START;
         setBars(BARS.full);
@@ -613,6 +632,13 @@ const SiteView = ({
     // sendStyles reads the frame of this src and the latest stage; the set's key says when it changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stylesKey, src, reloadKey]);
+  // The blocks the pins stand on: the set goes again whenever it changes.
+  const anchorsKey = JSON.stringify(stage?.anchors ?? []);
+  useEffect(() => {
+    sendAnchors();
+    // sendAnchors reads the frame of this src and the latest stage; the set's key says when it changed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [anchorsKey, src, reloadKey]);
   useEffect(() => {
     hostTweaks();
     // hostTweaks reads the frame of this src.
@@ -1462,7 +1488,11 @@ const SiteView = ({
                                   />
                                 )}
                               </Swap>
-                              {stage && <div className="hx-site__pins">{stage.pins}</div>}
+                              {stage && (
+                                <AnchorContext.Provider value={anchorStore}>
+                                  <div className="hx-site__pins">{stage.pins}</div>
+                                </AnchorContext.Provider>
+                              )}
                             </div>
                             {phoneBrowser && (
                               <PhoneBottom browser={phoneBrowser} host={host} onUnfold={unfoldBars} />

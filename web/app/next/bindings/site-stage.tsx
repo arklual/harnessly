@@ -43,6 +43,7 @@ import {
 import type { IFloat, TDock, TZone } from '@/next/features/designly/site-drag';
 import type { ISiteStage } from '@/next/features/designly/site-view';
 import { formatAnnotation, withAnnotations } from '@/next/features/designly/annotation';
+import { anchorItems } from '@/next/features/designly/note-anchor';
 import { itemsOf, NO_EDIT } from '@/next/features/designly/element-style';
 import {
   NotePins,
@@ -593,6 +594,7 @@ export const useSiteStage = ({
     onBridge: setBridged,
     // What the page wears: the look of every note, the card's own edit in place of its note's.
     styles: itemsOf(pageNotes, noteDraft),
+    anchors: anchorItems(pageNotes, noteDraft),
     onStyled: setGoneBlocks,
     sview,
     onSview: setSview,

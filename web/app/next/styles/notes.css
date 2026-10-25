@@ -1057,28 +1057,50 @@
 }
 
 /* ── Метки на странице ── */
+/* The pin rides its block: the box is the whole block (--x/--y/--w/--h, written by the page's word on every scroll), the
+   frame is cut to what is on screen (--ct/--cr/--cb/--cl), the number stands at the visible part's corner (--mkx/--mky). */
 .hx-npin {
   position: absolute;
   z-index: 3;
-  left: var(--x);
-  top: var(--y);
+  left: 0;
+  top: 0;
   width: var(--w);
   height: var(--h);
+  translate: var(--x) var(--y);
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+.hx-npin__frame {
+  position: absolute;
+  inset: 0;
   border-radius: 10px;
   outline: 1.5px dashed color-mix(in srgb, var(--hx-accent) 85%, transparent);
   outline-offset: 2px;
-  pointer-events: none;
+  clip-path: inset(var(--ct, -6px) var(--cr, -6px) var(--cb, -6px) var(--cl, -6px));
   animation: hx-npin-in 320ms var(--site-ease) backwards;
   transition:
     outline-color 200ms ease,
-    background 200ms ease;
+    background 200ms ease,
+    opacity 160ms ease;
 }
-.hx-npin[data-region='true'] {
+.hx-npin__mark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  translate: var(--mkx, 0) var(--mky, 0);
+}
+.hx-npin[data-place='hidden'] {
+  opacity: 0;
+}
+.hx-npin[data-place='hidden'] .hx-npin__dot {
+  pointer-events: none;
+}
+.hx-npin[data-region='true'] .hx-npin__frame {
   border-radius: 6px;
   outline-offset: 0;
   background: color-mix(in srgb, var(--hx-accent) 10%, transparent);
 }
-.hx-npin[data-open='true'] {
+.hx-npin[data-open='true'] .hx-npin__frame {
   outline-style: solid;
   outline-width: 2px;
   outline-color: var(--hx-accent);
@@ -1153,13 +1175,15 @@
 .hx-lasso {
   position: absolute;
   z-index: 5;
-  left: var(--lx);
-  top: var(--ly);
-  width: var(--lw);
-  height: var(--lh);
+  left: 0;
+  top: 0;
+  width: var(--w);
+  height: var(--h);
+  translate: var(--x) var(--y);
   border: 1.5px solid var(--hx-accent);
   border-radius: 6px;
   background: color-mix(in srgb, var(--hx-accent) 12%, transparent);
+  clip-path: inset(var(--ct, -6px) var(--cr, -6px) var(--cb, -6px) var(--cl, -6px));
   opacity: 0;
   pointer-events: none;
   transition: opacity 160ms ease;
@@ -1167,6 +1191,9 @@
 .hx-lasso[data-on='true'] {
   opacity: 1;
   transition: none;
+}
+.hx-lasso[data-on='true'][data-place='hidden'] {
+  opacity: 0;
 }
 
 /* The pins ride the page's viewport (so they scale with it) in a layer of their own that lets the page take the clicks. */
