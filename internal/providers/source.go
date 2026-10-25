@@ -26,6 +26,8 @@ type Source struct {
 	// BaseURL gives the address a test goes to; nil is the preset's own. It is for tests, which point it at a fake
 	// server; the runtime never takes an address from a person.
 	BaseURL func(Preset) string
+	// OnChange is told after a key is saved or removed, so a machine can show the profile offered or not.
+	OnChange func()
 }
 
 var _ wire.ProfilesSource = (*Source)(nil)
@@ -40,11 +42,21 @@ func (s *Source) Profiles(context.Context) (wire.ProfileList, error) {
 }
 
 func (s *Source) SetProfileKey(_ context.Context, id, key string) (wire.ProfileKey, error) {
-	return s.Store.Set(id, key)
+	st, err := s.Store.Set(id, key)
+	s.changed(err)
+	return st, err
 }
 
 func (s *Source) RemoveProfileKey(_ context.Context, id string) (wire.ProfileKey, error) {
-	return s.Store.Remove(id)
+	st, err := s.Store.Remove(id)
+	s.changed(err)
+	return st, err
+}
+
+func (s *Source) changed(err error) {
+	if err == nil && s.OnChange != nil {
+		s.OnChange()
+	}
 }
 
 func (s *Source) client() *http.Client {

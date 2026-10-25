@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1150,6 +1151,11 @@ func (r *Runtime) create(m wire.ConversationCreateCmd) wire.CmdResult {
 	if r.d.Launcher == nil {
 		return wire.Refused(wire.RefuseUnsupported)
 	}
+	model, code := r.onProfile(m.Provider, m.Model, m.Profile)
+	if code != "" {
+		return wire.Refused(code)
+	}
+	m.Model = model
 	id := "tab-" + newID()
 	if m.Worktree {
 		// One of several chats started by a prompt works in a tree of its own, so they do not step on each other.
@@ -1179,6 +1185,38 @@ func (r *Runtime) create(m wire.ConversationCreateCmd) wire.CmdResult {
 		rec.Title, rec.TitleSource = t, wire.TitleFromUser
 	}
 	return r.openConv(rec, LaunchRequest{Cwd: cwd, Provider: m.Provider, Model: m.Model}, m.First)
+}
+
+// onProfile is the model a conversation starts with: model, with the profile on it when one is named. The profile has to
+// be one the machine knows, run through the CLI of the provider and have a key saved; the model has to be one of its own
+// (and takes no effort and no ultracode). Without a profile the model must not be one a profile owns: a conversation on
+// the CLI's own account asking for a vendor's model would run on the wrong account.
+func (r *Runtime) onProfile(p wire.Provider, model *wire.Model, profile string) (*wire.Model, wire.RefuseCode) {
+	if profile == "" {
+		if model != nil && r.d.Profiles != nil && r.d.Profiles.OwnsModel(model.ID) {
+			return nil, wire.RefuseOptionUnknown
+		}
+		return model, ""
+	}
+	if r.d.Profiles == nil {
+		return nil, wire.RefuseUnsupported
+	}
+	via, configured, models, ok := r.d.Profiles.Lookup(profile)
+	switch {
+	case !ok:
+		return nil, wire.RefuseNotFound
+	case via != p || !configured || len(models) == 0:
+		return nil, wire.RefuseUnsupported
+	}
+	if model == nil {
+		model = &wire.Model{ID: models[0]}
+	}
+	if !slices.Contains(models, model.ID) || model.Effort != nil || model.Ultracode {
+		return nil, wire.RefuseOptionUnknown
+	}
+	on := *model
+	on.Profile = profile
+	return &on, ""
 }
 
 // openConv adds a conversation and asks the launcher for its agent: a fresh one whose first message (first, when
