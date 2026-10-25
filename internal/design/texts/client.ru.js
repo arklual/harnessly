@@ -834,6 +834,173 @@
     if (data.type === 'tk:dom-inspect' && typeof data.on === 'boolean') domInspect(data.on);
     if (data.type === 'tk:dom-watch' && typeof data.on === 'boolean') domWatch(data.on);
   });
+  // The blocks the host's notes are pinned to (`tk:anchors`, by selector): the board tells where each shows (`tk:anchored`)
+  // whenever something may have moved it, as the slot's bridge does (lib/hl-preview/bridge-core.ts): the whole box, the
+  // part every clipping ancestor and the viewport leave, cut by what the board lays over a whole side, and whether
+  // something covers all of it. Only to and from the host that framed the board; one look per frame, sent on a change.
+  var ANCHORS_MAX = 64;
+  var anchorItems = [];
+  var anchorFound = {};
+  var anchorFrame = 0;
+  var anchorLast = '';
+  var anchorRunning = 0;
+  var anchorBusyUntil = 0;
+  var anchorSlow = 0;
+  var anchorSizes = window.ResizeObserver ? new ResizeObserver(function () { anchorQueue(); }) : null;
+  var anchorChanges = window.MutationObserver ? new MutationObserver(function () { anchorQueue(); }) : null;
+  function anchorMeet(a, b) {
+    var x = Math.max(a.x, b.x), y = Math.max(a.y, b.y);
+    var right = Math.min(a.x + a.w, b.x + b.w), bottom = Math.min(a.y + a.h, b.y + b.h);
+    return right > x && bottom > y ? { x: x, y: y, w: right - x, h: bottom - y } : null;
+  }
+  function anchorTrim(a, b) {
+    var x = a.x, y = a.y, right = a.x + a.w, bottom = a.y + a.h;
+    if (b.x <= x + 0.5 && b.x + b.w >= right - 0.5) {
+      if (b.y <= y + 0.5 && b.y + b.h > y) y = b.y + b.h;
+      else if (b.y + b.h >= bottom - 0.5 && b.y < bottom) bottom = b.y;
+    } else if (b.y <= y + 0.5 && b.y + b.h >= bottom - 0.5) {
+      if (b.x <= x + 0.5 && b.x + b.w > x) x = b.x + b.w;
+      else if (b.x + b.w >= right - 0.5 && b.x < right) right = b.x;
+    }
+    return right > x && bottom > y ? { x: x, y: y, w: right - x, h: bottom - y } : null;
+  }
+  function anchorParent(node) { return node.assignedSlot || node.parentElement || (node.parentNode && node.parentNode.host) || null; }
+  function anchorHolds(outer, inner) {
+    for (var node = inner; node; node = anchorParent(node)) if (node === outer) return true;
+    return false;
+  }
+  function anchorHoldsFixed(style) {
+    return (style.transform && style.transform !== 'none') || (style.filter && style.filter !== 'none') ||
+      (style.perspective && style.perspective !== 'none') || /paint|layout|strict|content/.test(String(style.contain || ''));
+  }
+  function anchorClip(el, box) {
+    var far = 1e7, left = box, escape = getComputedStyle(el).position;
+    for (var node = anchorParent(el); node && left; node = anchorParent(node)) {
+      if (node === document.documentElement || node === document.body || node.nodeType !== 1) continue;
+      var style = getComputedStyle(node);
+      if (escape === 'fixed' && !anchorHoldsFixed(style)) continue;
+      if (escape === 'absolute' && style.position === 'static' && !anchorHoldsFixed(style)) continue;
+      escape = style.position;
+      var cutX = style.overflowX !== 'visible', cutY = style.overflowY !== 'visible';
+      if (!cutX && !cutY) continue;
+      var rect = node.getBoundingClientRect();
+      var kx = node.offsetWidth > 0 ? rect.width / node.offsetWidth : 1;
+      var ky = node.offsetHeight > 0 ? rect.height / node.offsetHeight : 1;
+      left = anchorMeet(left, {
+        x: cutX ? rect.left + node.clientLeft * kx : -far, y: cutY ? rect.top + node.clientTop * ky : -far,
+        w: cutX ? node.clientWidth * kx : 2 * far, h: cutY ? node.clientHeight * ky : 2 * far
+      });
+    }
+    return left;
+  }
+  function anchorUncover(el, shown) {
+    function own(hit) { return !hit || anchorHolds(el, hit) || anchorHolds(hit, el); }
+    function layer(hit) {
+      var top = hit;
+      for (var node = anchorParent(hit); node; node = anchorParent(node)) {
+        if (node === document.body || node === document.documentElement || anchorHolds(node, el)) break;
+        if (getComputedStyle(node).pointerEvents === 'none') break;
+        top = node;
+      }
+      return top;
+    }
+    if (getComputedStyle(el).pointerEvents === 'none') return { shown: shown, covered: false };
+    var left = shown;
+    for (var round = 0; round < 4; round += 1) {
+      var xs = left.w < 3 ? [left.x + left.w / 2] : [left.x + 1, left.x + left.w / 2, left.x + left.w - 1];
+      var ys = left.h < 3 ? [left.y + left.h / 2] : [left.y + 1, left.y + left.h / 2, left.y + left.h - 1];
+      var hits = [];
+      ys.forEach(function (y) { xs.forEach(function (x) { hits.push(document.elementFromPoint(x, y)); }); });
+      var others = hits.filter(function (hit, i) { return !own(hit) && hits.indexOf(hit) === i; });
+      if (!others.length) return { shown: left, covered: false };
+      var cut = false;
+      for (var i = 0; i < others.length; i += 1) {
+        var r = layer(others[i]).getBoundingClientRect();
+        var next = anchorTrim(left, { x: r.left, y: r.top, w: r.width, h: r.height });
+        if (!next) return { shown: null, covered: true };
+        if (next.x !== left.x || next.y !== left.y || next.w !== left.w || next.h !== left.h) cut = true;
+        left = next;
+      }
+      if (!cut) return hits.every(function (hit) { return !own(hit); }) ? { shown: null, covered: true } : { shown: left, covered: false };
+    }
+    return { shown: left, covered: false };
+  }
+  function anchorPack(b) {
+    function round(v) { return Math.round(v * 100) / 100; }
+    return b ? [round(b.x), round(b.y), round(b.w), round(b.h)] : null;
+  }
+  function anchorFind(item) {
+    try { return item.selector ? document.querySelector(item.selector) : null; } catch (e) { return null; }
+  }
+  function anchorLook() {
+    anchorFrame = 0;
+    if (!anchorItems.length || !parentWin) return;
+    var root = document.documentElement;
+    var view = { x: 0, y: 0, w: root.clientWidth || innerWidth, h: root.clientHeight || innerHeight };
+    var out = anchorItems.map(function (item) {
+      var el = anchorFound[item.key];
+      if (!el || !el.isConnected) {
+        el = anchorFind(item);
+        if (el) { anchorFound[item.key] = el; if (anchorSizes) anchorSizes.observe(el); } else delete anchorFound[item.key];
+      }
+      if (!el) return { key: item.key, box: null, shown: null, covered: false };
+      try {
+        var r = el.getBoundingClientRect();
+        var box = { x: r.left, y: r.top, w: r.width, h: r.height };
+        var reach = anchorClip(el, box);
+        var inView = reach ? anchorMeet(reach, view) : null;
+        var seen = inView ? anchorUncover(el, inView) : { shown: null, covered: false };
+        return { key: item.key, box: anchorPack(box), shown: anchorPack(seen.shown), covered: seen.covered };
+      } catch (e) {
+        return { key: item.key, box: null, shown: null, covered: false };
+      }
+    });
+    var message = { type: 'tk:anchored', vw: view.w, vh: view.h, items: out };
+    var text = JSON.stringify(message);
+    if (text !== anchorLast) { anchorLast = text; try { parentWin.postMessage(message, hostOrigin); } catch (e) {} }
+    // While something animates, every frame is looked at; a lost end event stops it after a while.
+    if (anchorRunning > 0 && Date.now() < anchorBusyUntil) anchorQueue(); else anchorRunning = 0;
+  }
+  function anchorQueue() { if (!anchorFrame && anchorItems.length) anchorFrame = requestAnimationFrame(anchorLook); }
+  window.addEventListener('scroll', anchorQueue, { capture: true, passive: true });
+  window.addEventListener('resize', anchorQueue);
+  ['transitionrun', 'animationstart'].forEach(function (type) {
+    window.addEventListener(type, function () { anchorRunning += 1; anchorBusyUntil = Date.now() + 3000; anchorQueue(); }, true);
+  });
+  ['transitionend', 'transitioncancel', 'animationend', 'animationcancel'].forEach(function (type) {
+    window.addEventListener(type, function () { anchorRunning = Math.max(0, anchorRunning - 1); anchorQueue(); }, true);
+  });
+  function setAnchors(raw) {
+    if (!Array.isArray(raw) || raw.length > ANCHORS_MAX) return;
+    var items = [];
+    for (var i = 0; i < raw.length; i += 1) {
+      var item = raw[i] || {};
+      if (typeof item.key !== 'string' || !/^[\w.:~-]{1,64}$/.test(item.key) || typeof item.selector !== 'string' || item.selector.length > 512) return;
+      items.push({ key: item.key, selector: item.selector });
+    }
+    var had = anchorItems.length > 0;
+    anchorItems = items;
+    anchorFound = {};
+    anchorLast = '';
+    if (anchorSizes) anchorSizes.disconnect();
+    if (anchorChanges) anchorChanges.disconnect();
+    clearInterval(anchorSlow);
+    anchorSlow = 0;
+    if (!items.length) {
+      if (had && parentWin) { try { parentWin.postMessage({ type: 'tk:anchored', vw: 0, vh: 0, items: [] }, hostOrigin); } catch (e) {} }
+      return;
+    }
+    if (anchorSizes) anchorSizes.observe(document.documentElement);
+    if (anchorChanges) anchorChanges.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+    // What moves without an event or an observer seeing it is caught by a slow look.
+    anchorSlow = setInterval(anchorQueue, 500);
+    anchorQueue();
+  }
+  window.addEventListener('message', function (event) {
+    var data = event.data;
+    if (!parentWin || event.source !== parentWin || event.origin !== hostOrigin || !data || typeof data !== 'object') return;
+    if (data.type === 'tk:anchors') setAnchors(data.items);
+  });
   function showTweaks(open) {
     if (hosted) { try { parentWin.postMessage({ type: 'tk:tweaks-panel', open: open }, hostOrigin); } catch (e) {} return; }
     tweaksOpen = open;

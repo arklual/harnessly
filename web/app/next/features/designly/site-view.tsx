@@ -581,6 +581,9 @@ const SiteView = ({
       }
       if (message?.k === 'lib-ready') {
         hostTweaks();
+        // A board of the library follows the pinned blocks itself (its script, not the slot's bridge, which says hello).
+        anchorStore.set(null);
+        sendAnchors();
         return;
       }
       if (message?.k === 'hello') {
@@ -1484,6 +1487,8 @@ const SiteView = ({
                                       setLoadedFor(frameKey);
                                       ping();
                                       hostTweaks();
+                                      anchorStore.set(null);
+                                      sendAnchors();
                                     }}
                                   />
                                 )}
