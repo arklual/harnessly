@@ -80,6 +80,10 @@ func newV2Live(d deps, c *core) *v2Live {
 	features = append(features, wire.FeatureDrafts)
 	// The queue's messages can be put in another order (queue.move).
 	features = append(features, wire.FeatureQueueMove)
+	// A chat's terminal can be stopped (terminal.stop), and idle ones stop by themselves (runtime-settings): tmux's.
+	if c.cfg.Tmux != nil {
+		features = append(features, wire.FeatureTerminalStop)
+	}
 	// Dictation is announced when this machine is set up for it at start: ffmpeg and the recognition service's socket.
 	var dictation *voice.Server
 	if dv := newVoice(); dv.Available() {
@@ -93,10 +97,20 @@ func newV2Live(d deps, c *core) *v2Live {
 	uploads := &wire.Uploads{Dir: filepath.Join(d.DataDir, "v2", "uploads"), Limits: wire.DefaultLimits}
 	ses := newV2Sessions(d.Home, func() map[string]string { return v.rt.AttachedSessions() })
 	publisher := autoOpenPublisher{hub: v.hub, watch: v.newPaneWatcher()}
+	// The terminals are stopped by tmux and /proc; without tmux there is nothing to stop.
+	runtimeSettings := &wire.FileRuntimeSettings{Path: filepath.Join(d.DataDir, "v2", "runtime-settings.json")}
+	var terminals convo.Terminals
+	if c.cfg.Tmux != nil {
+		terminals = newV2Stopper(v, c.cfg.Tmux)
+	}
 	v.rt = convo.New(convo.Deps{AgentSession: ses.Find, MachineID: v2Machine, Publisher: publisher, Machine: v.tm, Launcher: v.starter,
-		Uploads: v2Uploads{uploads}, Store: convo.NewStore(filepath.Join(d.DataDir, "v2")), Log: v2Log{}, Limits: wire.DefaultLimits, Models: v.machine.modelsOf, Background: v2Background{reader: c.bg}, Meta: &sessionmeta.Reader{}, Shots: &shots.Reader{}, PictureRoots: []string{shots.ScratchRoot(), uploadsDir(d), uploads.Dir}, Titler: newV2Titler(os.Getenv("RUNTIME_SIDE_CHAT_CONFIG")).Title, Closer: v2Closer{v}, DefaultCwd: d.WorkspaceRoot})
+		Uploads: v2Uploads{uploads}, Store: convo.NewStore(filepath.Join(d.DataDir, "v2")), Log: v2Log{}, Limits: wire.DefaultLimits, Models: v.machine.modelsOf, Background: v2Background{reader: c.bg}, Meta: &sessionmeta.Reader{}, Shots: &shots.Reader{}, PictureRoots: []string{shots.ScratchRoot(), uploadsDir(d), uploads.Dir}, Titler: newV2Titler(os.Getenv("RUNTIME_SIDE_CHAT_CONFIG")).Title, Closer: v2Closer{v}, DefaultCwd: d.WorkspaceRoot,
+		Terminals: terminals, IdleStop: func() time.Duration { return runtimeSettings.RuntimeSettings().IdleStop.After() }})
 	v.srv = v2Server(d, v.hub, v.rt, v.machine, features, false)
 	v.srv.Uploads = uploads
+	if terminals != nil {
+		v.srv.RuntimeSettings = runtimeSettings
+	}
 	v.srv.Sessions = ses.List
 	if dictation != nil {
 		v.srv.Voice = v2Voice(dictation)

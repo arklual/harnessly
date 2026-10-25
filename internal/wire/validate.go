@@ -283,6 +283,12 @@ func (c Conversation) Validate() error {
 	if c.Recap != nil {
 		errs = append(errs, need("recap.text", c.Recap.Text))
 	}
+	if ts := c.TerminalStop; ts != nil {
+		errs = append(errs, in("terminalStop.by", ts.By, TerminalStopBys))
+		if ts.IdleMs < 0 {
+			errs = append(errs, errors.New("terminalStop.idleMs: negative"))
+		}
+	}
 	if p := c.PendingModel; p != nil {
 		errs = append(errs, need("pendingModel.id", p.ID))
 		if p.Effort != nil {
@@ -846,6 +852,7 @@ func (c ConversationMoveCmd) Validate() error {
 }
 
 func (c ConversationDeleteCmd) Validate() error  { return byID(c.OpID, c.ID) }
+func (c TerminalStopCmd) Validate() error        { return byID(c.OpID, c.ID) }
 func (c ConversationRestoreCmd) Validate() error { return byID(c.OpID, c.ID) }
 func (c ConversationResumeCmd) Validate() error {
 	if c.ID != "" {
@@ -908,3 +915,5 @@ func (r CmdResult) Validate() error {
 	}
 	return errors.Join(errs...)
 }
+
+func (s RuntimeSettings) Validate() error { return in("idleStop", s.IdleStop, IdleStops) }

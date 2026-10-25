@@ -77,6 +77,7 @@ export interface IRowHandlers {
   shift: (chat: ISidebarChat, direction: -1 | 1) => void;
   copyLink: ((id: string) => void) | undefined;
   terminal: ((id: string) => void) | undefined;
+  stopTerminal: ((id: string) => void) | undefined;
 }
 
 export const RENAME = { off: 'off', editing: 'editing', saving: 'saving' } as const;
@@ -144,7 +145,7 @@ const ChatRow = ({
   const look = chat.status === CHAT_STATUS.none ? null : STATUS_LOOK[chat.status];
   const busy = pending !== undefined;
   const label = pending === PENDING.slow ? t('next.chatRow.slow') : (chat.waitsFor ?? look?.label);
-  const { copyLink, terminal } = handlers;
+  const { copyLink, terminal, stopTerminal } = handlers;
   const showMenu = !busy && rename === RENAME.off;
   const rowClass = enter ? `${ROW_CLASS[variant]} hx-enter` : ROW_CLASS[variant];
 
@@ -155,6 +156,7 @@ const ChatRow = ({
       data-eb={enter && !fresh ? enter.base : undefined}
       data-i={enter && !fresh ? Math.min(enter.index, 24) : undefined}
       data-status={chat.status}
+      data-terminal={chat.terminal ? undefined : 'off'}
       data-chat={chat.id}
       data-busy={busy || undefined}
       data-slow={pending === PENDING.slow || undefined}
@@ -241,6 +243,7 @@ const ChatRow = ({
             onDelete={() => handlers.remove(chat.id)}
             onCopyLink={copyLink ? () => copyLink(chat.id) : undefined}
             onTerminal={terminal ? () => terminal(chat.id) : undefined}
+            onStopTerminal={stopTerminal && chat.canStopTerminal ? () => stopTerminal(chat.id) : undefined}
             onOpenChange={setMenuOpen}
             trigger={
               <button

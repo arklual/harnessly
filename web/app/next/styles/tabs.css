@@ -363,6 +363,17 @@
 .hx-railchat[aria-current='page'] {
   background: var(--hx-shell-active);
 }
+.hx-railchat__mark {
+  transition: opacity var(--hx-dur-sm);
+}
+/* A chat whose agent has no terminal running is quieter, as in the open sidebar. */
+.hx-railchat[data-terminal='off'] .hx-railchat__mark {
+  opacity: 0.55;
+}
+.hx-railchat[data-terminal='off']:hover .hx-railchat__mark,
+.hx-railchat[data-terminal='off'][aria-current='page'] .hx-railchat__mark {
+  opacity: 1;
+}
 .hx-railchat:focus-visible {
   outline: 2px solid var(--hx-focus);
   outline-offset: -2px;

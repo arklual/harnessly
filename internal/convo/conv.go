@@ -105,6 +105,8 @@ type conv struct {
 	pumping, pumpAgain bool
 	// busyGate: keys of a dialog are on their way; nothing else types meanwhile.
 	busyGate bool
+	// stoppingTerm: the terminal is being stopped off the actor (reap.go).
+	stoppingTerm bool
 
 	// bg are the agent's background tasks as the page has them, bgStopped those we ended and the agent still lists,
 	// bgReading a read of them off the actor, bgAt when the last one began.
@@ -275,6 +277,11 @@ func (c *conv) input(in agentstate.Input, now time.Time) {
 		}
 		if st.Compacting && !before.Compacting {
 			c.compactAt = now
+		}
+		if c.rec.TerminalStop != nil && agentUp(st.K) {
+			// The agent runs again: the stop is history.
+			c.rec.TerminalStop = nil
+			c.touch()
 		}
 	}
 	c.effects(effects, before, now)
@@ -704,6 +711,13 @@ func (c *conv) lostTmux() bool {
 func (c *conv) seeing(s seen, now time.Time) {
 	c.probe = s.probe
 	switch {
+	case !c.probe.Session && c.rec.TerminalStop != nil:
+		// The terminal was stopped on purpose: no session is what a stopped chat has, and its agent resumes on the next
+		// message (the resume makes the session again).
+		if c.rec.State.K != wire.StateStarting {
+			c.input(agentstate.Input{K: agentstate.Shell, Resumable: true}, now)
+		}
+		return
 	case !c.probe.Session:
 		if c.rec.State.K != wire.StateStarting {
 			c.input(agentstate.Input{K: agentstate.Gone, GoneReason: wire.GoneTmuxLost}, now)
@@ -1094,4 +1108,13 @@ func itoa(n int64) string {
 		n /= 10
 	}
 	return string(b[i:])
+}
+
+// agentUp: the agent of a state runs in its terminal (at its prompt, at work or asking).
+func agentUp(k wire.AgentStateKind) bool {
+	switch k {
+	case wire.StateIdle, wire.StateReady, wire.StateWorking, wire.StateWaitingQuestion, wire.StateWaitingPermission:
+		return true
+	}
+	return false
 }

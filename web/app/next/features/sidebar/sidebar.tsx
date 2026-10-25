@@ -325,9 +325,10 @@ const Sidebar = ({
   useLayoutEffect(() => {
     latest.current = { actions, run, onOpen, renameEnd, favView };
   });
-  const { onCopyLink, onTerminal } = actions;
+  const { onCopyLink, onTerminal, onStopTerminal } = actions;
   const hasCopyLink = onCopyLink !== undefined;
   const hasTerminal = onTerminal !== undefined;
+  const hasStopTerminal = onStopTerminal !== undefined;
   const handlers = useMemo<IRowHandlers>(() => {
     const act = (id: string, failure: string, action: (now: IChatActions) => Promise<unknown> | undefined) =>
       void latest.current.run(id, failure, () => action(latest.current.actions) ?? Promise.resolve());
@@ -354,8 +355,11 @@ const Sidebar = ({
         ? (id) => act(id, t('next.sidebar.copyFailed'), (now) => now.onCopyLink?.(id))
         : undefined,
       terminal: hasTerminal ? (id) => latest.current.actions.onTerminal?.(id) : undefined,
+      stopTerminal: hasStopTerminal
+        ? (id) => act(id, t('next.sidebar.stopTerminalFailed'), (now) => now.onStopTerminal?.(id))
+        : undefined,
     };
-  }, [hasCopyLink, hasTerminal]);
+  }, [hasCopyLink, hasTerminal, hasStopTerminal]);
 
   const renderRow = (chat: ISidebarChat, variant: TRowVariant, enter?: IRowEnter) => (
     <ChatRow

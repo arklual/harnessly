@@ -46,6 +46,10 @@ type Runtime struct {
 	drafts      draftBook
 	draftsDirty bool
 
+	// reapMu keeps one sweep at a time; idle is what the sweeps saw of the chats idle so far (reap.go).
+	reapMu sync.Mutex
+	idle   map[string]*idleTrack
+
 	opsMu    sync.Mutex
 	ops      map[string]opRecord
 	inflight map[string]chan struct{}
@@ -163,8 +167,9 @@ func (r *Runtime) Start(ctx context.Context) error {
 		if s := r.d.Store; s != nil {
 			s.Async(func(path string, err error) { r.d.Log.Warn("conversation not saved", "path", path, "err", err) })
 		}
-		r.wg.Add(1)
+		r.wg.Add(2)
 		go r.opsSaver()
+		go r.reaper()
 	}
 	return errors.Join(errs...)
 }
@@ -909,6 +914,14 @@ func (r *Runtime) route(device string, cmd wire.Command, finish func(wire.CmdRes
 		return r.on(a, func(c *conv, now time.Time) { c.model(m, finish, now) })
 	case wire.BgStopCmd:
 		return r.on(a, func(c *conv, now time.Time) { c.bgStop(m, finish, now) })
+	case wire.TerminalStopCmd:
+		return r.on(a, func(c *conv, now time.Time) {
+			if c.deletedAt != 0 {
+				finish(wire.Refused(wire.RefuseNotFound))
+				return
+			}
+			c.stopTerminal(wire.TerminalStopPerson, 0, m.Force != nil && *m.Force, finish)
+		})
 	}
 	// A mailbox that stays full ends the command here: its answer is refused{timeout}, and a retry may go.
 	return r.on(a, func(c *conv, now time.Time) { finish(c.do(device, cmd, now)) })
@@ -948,6 +961,8 @@ func convOf(cmd wire.Command) string {
 	case wire.ConversationRestoreCmd:
 		return m.ID
 	case wire.ConversationResumeCmd:
+		return m.ID
+	case wire.TerminalStopCmd:
 		return m.ID
 	case wire.ModelCmd:
 		return m.ID

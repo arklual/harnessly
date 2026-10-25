@@ -1,8 +1,14 @@
 // The Settings screen's requests: the agent CLIs' settings files (GET and PATCH /api/v2/agent-settings/<provider>), the
 // skills the CLIs find (the composer's command catalog), and the sign-in of a runtime that asks for a password.
-import { getPage, sendJson, sendPage } from '@/next/core/net/http';
+import { getPage, sendBody, sendJson, sendPage } from '@/next/core/net/http';
 import { machineApi, platformPath, runtimePath } from '@/next/core/net/machine';
-import { parsePage, type AgentSettingsPatch, type MachineId, type Provider } from '@/next/protocol/v2';
+import {
+  parsePage,
+  type AgentSettingsPatch,
+  type MachineId,
+  type Provider,
+  type RuntimeSettings,
+} from '@/next/protocol/v2';
 
 const SETTINGS_TIMEOUT_MS = 10_000;
 const CATALOG_TIMEOUT_MS = 15_000;
@@ -25,6 +31,20 @@ export const patchAgentSettings = (
     machineApi(machine).http(`/agent-settings/${provider}`),
     { rev, patch },
     parsePage.agentSettings,
+    SETTINGS_TIMEOUT_MS,
+  );
+
+/** The settings of the runtime itself (GET /api/v2/runtime-settings): when it stops terminals that stand idle. */
+export const loadRuntimeSettings = (machine: MachineId) =>
+  getPage(machineApi(machine).http('/runtime-settings'), parsePage.runtimeSettings, SETTINGS_TIMEOUT_MS);
+
+/** Puts the runtime's settings; the answer is them as they are now. */
+export const saveRuntimeSettings = (machine: MachineId, next: RuntimeSettings) =>
+  sendBody(
+    'PUT',
+    machineApi(machine).http('/runtime-settings'),
+    next,
+    parsePage.runtimeSettings,
     SETTINGS_TIMEOUT_MS,
   );
 

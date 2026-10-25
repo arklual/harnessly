@@ -14,6 +14,8 @@ const chat = (id: string, hoursAgo: number, extra: Partial<ISidebarChat> = {}): 
   createdAt: NOW - hoursAgo * HOUR,
   lastPromptAt: NOW - hoursAgo * HOUR,
   lastActivityAt: NOW - hoursAgo * HOUR,
+  terminal: true,
+  canStopTerminal: true,
   ...extra,
 });
 

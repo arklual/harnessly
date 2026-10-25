@@ -627,6 +627,7 @@ var commands = map[Op]func([]byte) (Command, error){
 	OpGoal:                as[GoalCmd, Command],
 	OpDraftSet:            as[DraftSetCmd, Command],
 	OpQueueMove:           as[QueueMoveCmd, Command],
+	OpTerminalStop:        as[TerminalStopCmd, Command],
 }
 
 // DecodeCommand reads and checks the body of POST /api/v2/cmd/<op>; an unknown op or field is an error.

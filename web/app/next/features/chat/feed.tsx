@@ -37,7 +37,7 @@ import TurnView, { type ITurnHandlers } from '@/next/features/chat/turn';
 import type { FeedDensity, FeedItem, Ms, RefInfo, RefKind } from '@/next/features/chat/types';
 import ModelSwitchRow from '@/next/features/chat/model-switch';
 import PeerNotes from '@/next/features/chat/peer-note';
-import SystemNote from '@/next/features/chat/system-note';
+import SystemNote, { TerminalStopNote } from '@/next/features/chat/system-note';
 import UserMessage from '@/next/features/chat/user-message';
 import type { BackgroundTask } from '@/next/protocol/v2';
 import { boxOf, claimOrigin, flyCopy, hasOrigin, retargetFlights, slideFrom } from '@/next/ui/flight';
@@ -103,6 +103,8 @@ export interface IFeedProps extends THandlers {
   workingSince?: Ms | null;
   /** The agent is done talking and waits for this many background agents; a tap shows them. Shown in place of the timer. */
   waiting?: { agents: readonly BackgroundTask[]; onOpen: () => void } | null;
+  /** The chat's terminal was ended and nothing runs it since: what the quiet line at the bottom says. */
+  terminalStop?: string | null;
   refs?: Readonly<Record<string, RefInfo>>;
   /** A model's id as people say it, for the lines of changed models. */
   modelLabel?: (id: string) => string;
@@ -248,6 +250,7 @@ const Feed = (props: IFeedProps) => {
     machineName,
     workingSince = null,
     waiting = null,
+    terminalStop = null,
     modelLabel = shortModelName,
   } = props;
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -607,6 +610,11 @@ const Feed = (props: IFeedProps) => {
                         <NowBlock now={null} startedAt={workingSince} wait={null} machineName={machineName} />
                       </div>
                     )}
+                  {terminalStop !== null && (
+                    <div className="hx-turnwrap">
+                      <TerminalStopNote text={terminalStop} />
+                    </div>
+                  )}
                 </div>
               </OutputsContext>
             </RefContext>

@@ -67,5 +67,7 @@
   "next.peers.note.event": "событие",
   "next.peers.note.more": "Показать целиком",
   "next.peers.note.less": "Свернуть",
-  "next.systemNote.title": "Системное уведомление"
+  "next.systemNote.title": "Системное уведомление",
+  "next.terminalStop.idle": "Терминал остановлен: {n} ч без работы",
+  "next.terminalStop.person": "Терминал остановлен"
 }

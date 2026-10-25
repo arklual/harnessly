@@ -132,6 +132,8 @@ describe('v2 closed lists', () => {
     MachineProcKind: v2.MACHINE_PROC_KINDS,
     MachineStopReason: v2.MACHINE_STOP_REASONS,
     TaskStatus: v2.TASK_STATUSES,
+    TerminalStopBy: v2.TERMINAL_STOP_BYS,
+    IdleStop: v2.IDLE_STOPS,
     HttpKind: Object.keys(parsePage),
   };
 

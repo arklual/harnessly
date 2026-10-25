@@ -7,7 +7,7 @@ import type { IChatActions, ISidebarProject } from '@/next/features/sidebar/type
 
 const NO_GROUPS: readonly { id: string; name: string }[] = [];
 
-const VIEW = { root: 'root', move: 'move', favorite: 'favorite', remove: 'remove' } as const;
+const VIEW = { root: 'root', move: 'move', favorite: 'favorite', remove: 'remove', stop: 'stop' } as const;
 type TView = (typeof VIEW)[keyof typeof VIEW];
 
 export interface IChatMenuProps {
@@ -35,6 +35,8 @@ export interface IChatMenuProps {
   onDelete: () => void;
   onCopyLink?: () => void;
   onTerminal?: () => void;
+  /** «Завершить терминал»: set while the chat's terminal runs; asks first, in the menu itself. */
+  onStopTerminal?: () => void;
   /** «Цель…»: the header's menu of a Claude chat opens the goal's dialog. */
   onGoal?: () => void;
   onOpenChange?: (open: boolean) => void;
@@ -46,7 +48,7 @@ export interface IChatMenuProps {
 
 /**
  * «…» of a chat, as in the design: rename, pin, move to a project (a second view with a way back), copy the link,
- * delete (asks first, in the menu itself). On the phone it also opens the agent's terminal.
+ * end the chat's terminal and delete (both ask first, in the menu itself). On the phone it also opens the agent's terminal.
  */
 const ChatMenu = ({
   trigger,
@@ -65,6 +67,7 @@ const ChatMenu = ({
   onDelete,
   onCopyLink,
   onTerminal,
+  onStopTerminal,
   onGoal,
   onOpenChange,
   defaultOpen = false,
@@ -167,9 +170,20 @@ const ChatMenu = ({
                 <span className="hx-cmenu__txt">{t('next.rowMenu.copyLink')}</span>
               </Menu.Item>
             )}
+            {(actions.onDelete || onStopTerminal) && <Menu.Separator className="hx-cmenu__sep" />}
+            {onStopTerminal && (
+              <Menu.Item
+                className="hx-cmenu__item"
+                data-danger="true"
+                closeOnClick={false}
+                onClick={() => setView(VIEW.stop)}
+              >
+                <Icon name="circle-stop" size="sm" />
+                <span className="hx-cmenu__txt">{t('next.rowMenu.stopTerminal')}</span>
+              </Menu.Item>
+            )}
             {actions.onDelete && (
               <>
-                <Menu.Separator className="hx-cmenu__sep" />
                 <Menu.Item
                   className="hx-cmenu__item"
                   data-danger="true"
@@ -265,6 +279,23 @@ const ChatMenu = ({
                 </Menu.Item>
               </>
             )}
+          </>
+        )}
+
+        {view === VIEW.stop && onStopTerminal && (
+          <>
+            <div className="hx-cmenu__ask">
+              <b>{t('next.rowMenu.stopTerminalAsk')}</b>
+              <span>{t('next.rowMenu.stopTerminalNote')}</span>
+            </div>
+            <div className="hx-cmenu__row">
+              <Menu.Item className="hx-cmenu__btn" closeOnClick={false} onClick={() => setView(VIEW.root)}>
+                {t('next.rowMenu.cancel')}
+              </Menu.Item>
+              <Menu.Item className="hx-cmenu__btn" data-danger="true" onClick={onStopTerminal}>
+                {t('next.rowMenu.stopTerminalYes')}
+              </Menu.Item>
+            </div>
           </>
         )}
 

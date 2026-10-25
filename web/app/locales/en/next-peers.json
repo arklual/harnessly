@@ -67,5 +67,7 @@
   "next.peers.note.event": "event",
   "next.peers.note.more": "Show all",
   "next.peers.note.less": "Collapse",
-  "next.systemNote.title": "System notice"
+  "next.systemNote.title": "System notice",
+  "next.terminalStop.idle": "Terminal stopped: {n} h without work",
+  "next.terminalStop.person": "Terminal stopped"
 }

@@ -22,6 +22,8 @@ const chat = (id: string, at: number, extra: Partial<ISidebarChat> = {}): ISideb
   createdAt: at,
   lastPromptAt: at,
   lastActivityAt: at,
+  terminal: true,
+  canStopTerminal: true,
   ...extra,
 });
 
