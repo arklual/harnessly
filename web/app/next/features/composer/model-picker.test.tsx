@@ -1,10 +1,19 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ModelPicker from '@/next/features/composer/model-picker';
 import { withModel, type IModelChoice, type IPickerAgent } from '@/next/features/composer/agents';
 import type { AgentModel, Effort } from '@/next/protocol/v2';
 
+// The wide window: the picker is a popover over the field, not the phone's sheet.
+beforeEach(() => {
+  window.matchMedia = ((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  })) as unknown as typeof window.matchMedia;
+});
 afterEach(cleanup);
 
 const levels: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max'];

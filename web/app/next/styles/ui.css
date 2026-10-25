@@ -485,6 +485,9 @@
 }
 
 /* ── Bottom sheet (phone) ────────────────────────────── */
+/* ui/sheet.tsx. .hx-sheet is the sheet everywhere; .hx-sheet-phone is a popover that becomes the same sheet only below
+   the phone breakpoint (its wide look stays its own). As tall as the content up to 90% of the screen; the content
+   scrolls inside, the grip stays. */
 .hx-sheet-scrim {
   position: fixed;
   inset: 0;
@@ -504,19 +507,36 @@
   right: calc(8px + env(safe-area-inset-right));
   bottom: calc(8px + env(safe-area-inset-bottom));
   z-index: 95;
-  max-height: 82dvh;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  max-height: 90dvh;
+  overflow: hidden;
   padding: 6px 8px 8px;
   border-radius: 26px;
   border: 1px solid var(--hx-border-strong);
   background: var(--hx-bg-raised);
   box-shadow: var(--hx-shadow-overlay);
+  outline: none;
+  font-size: var(--hx-text-md);
   transform: translate3d(0, var(--hx-sheet-dy), 0);
   animation: hx-msheet-in 420ms var(--hx-m-ease) backwards;
   transition: transform 280ms var(--hx-m-ease);
 }
-.hx-sheet[data-drag='true'] {
+.hx-sheet.hx-sheet--pop {
+  position: fixed;
+  top: auto;
+  width: auto;
+  max-width: none;
+  height: auto;
+  margin: 0;
+}
+.hx-sheet__body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.hx-sheet[data-drag='true'],
+.hx-sheet-phone[data-drag='true'] {
   transition: none;
 }
 .hx-sheet[data-state='closing'] {
@@ -524,12 +544,70 @@
   pointer-events: none;
 }
 .hx-sheet__grip {
+  flex: none;
   display: block;
   width: 36px;
   height: 5px;
   margin: 2px auto 10px;
   border-radius: 3px;
   background: var(--hx-border-strong);
+}
+/* The grip of a popover that is a sheet only on the phone. */
+:not(.hx-sheet) > .hx-sheet__grip {
+  display: none;
+}
+@media not all and (max-width: 900px) {
+  .hx-sheet-scrim[data-phone='true'] {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .hx-sheet-phone {
+    --hx-sheet-dy: 0px;
+    position: fixed !important;
+    top: auto !important;
+    left: calc(8px + env(safe-area-inset-left)) !important;
+    right: calc(8px + env(safe-area-inset-right)) !important;
+    bottom: calc(8px + env(safe-area-inset-bottom)) !important;
+    z-index: 95 !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    max-height: 90dvh !important;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    box-sizing: border-box;
+    border-radius: 26px;
+    border: 1px solid var(--hx-border-strong);
+    background: var(--hx-bg-raised);
+    box-shadow: var(--hx-shadow-overlay);
+    transform: translate3d(0, var(--hx-sheet-dy), 0) !important;
+    transform-origin: 50% 100%;
+    animation: hx-msheet-in 420ms var(--hx-m-ease) backwards !important;
+    transition: transform 280ms var(--hx-m-ease) !important;
+  }
+  .hx-sheet-phone[data-state='closing'],
+  .hx-sheet-phone[data-ending-style] {
+    animation: hx-msheet-out 280ms var(--hx-m-ease) forwards !important;
+    pointer-events: none;
+  }
+  .hx-sheet-phone[data-drag='true'] {
+    transition: none !important;
+  }
+  .hx-sheet-phone > .hx-sheet__grip {
+    display: block;
+    position: sticky;
+    top: 0;
+    margin: 6px auto 6px;
+  }
+  /* A positioner of Base UI holding a sheet: the sheet places itself, the positioner only stops moving it. */
+  .hx-sheet-pos {
+    position: fixed !important;
+    inset: auto 0 0 0 !important;
+    z-index: 95 !important;
+    transform: none !important;
+    width: 100% !important;
+  }
 }
 
 /* ── Toasts ──────────────────────────────────────────── */
@@ -629,6 +707,43 @@
 .hx-toast__action:focus-visible {
   outline: 2px solid var(--hx-focus);
   outline-offset: 2px;
+}
+
+/* On the phone the notices stand above the chat's field (and the safe area under it), never over the field or the
+   header, as wide as the screen allows; the newest is the lowest, nearest the thumb, and a swipe sideways takes it away. */
+@media (max-width: 900px) {
+  .hx-toasts {
+    top: auto;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    width: calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  }
+  .hx-root:has(.hx-dock .hx-composer) .hx-toasts {
+    bottom: calc(132px + env(safe-area-inset-bottom));
+  }
+  .hx-toast {
+    min-height: 52px;
+    border-radius: 16px;
+    touch-action: pan-y;
+    transform: translateX(var(--hx-toast-dx, 0px));
+    animation-name: hx-toast-up;
+  }
+  .hx-toast[data-drag='true'] {
+    transition: none;
+  }
+  .hx-toast[data-leaving='true'] {
+    transform: translate(var(--hx-toast-dx, 0px), 8px) scale(0.98);
+  }
+  .hx-toast__action {
+    min-height: 36px;
+    padding: 0 14px;
+    font-size: var(--hx-text-sm);
+  }
+}
+@keyframes hx-toast-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

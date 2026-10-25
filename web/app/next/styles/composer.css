@@ -1856,3 +1856,38 @@
 .hx-composer[data-quiet] .hx-composer__bar {
   pointer-events: none;
 }
+
+/* The command palette on the phone (TCK-3156): it stays over the field — typing goes on in the field, the keyboard stays
+   up and the list narrows as the person types, so it is no sheet — but its rows are a finger tall, its words readable,
+   and the keyboard's hints (↑ ↓ Tab Esc) go. */
+@media (max-width: 900px) {
+  .hx-slash {
+    max-height: min(56dvh, 440px);
+    padding: 6px 4px;
+    border-radius: 20px;
+  }
+  .hx-slash__row {
+    min-height: 48px;
+    gap: 12px;
+    padding: 0 12px;
+  }
+  .hx-slash__name {
+    font-size: 14px;
+  }
+  .hx-slash__desc {
+    font-size: var(--hx-text-sm);
+  }
+  .hx-slash__label,
+  .hx-slash__arg,
+  .hx-slash__note,
+  .hx-slash__empty,
+  .hx-slash__more {
+    font-size: 13px;
+  }
+  .hx-slash__head {
+    font-size: var(--hx-text-sm);
+  }
+  .hx-slash__foot {
+    display: none;
+  }
+}

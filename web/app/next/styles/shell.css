@@ -419,14 +419,17 @@ html:has(.hx-app) body {
   flex: none;
   color: var(--hx-fg-3);
 }
-.hx-notif__ic[data-tone='warn'] {
+.hx-notif__row[data-tone='warn'] .hx-notif__ic {
   color: var(--hx-warning);
 }
-.hx-notif__ic[data-tone='ok'] {
+.hx-notif__row[data-tone='ok'] .hx-notif__ic {
   color: var(--hx-success);
 }
-.hx-notif__ic[data-tone='bad'] {
+.hx-notif__row[data-tone='bad'] .hx-notif__ic {
   color: var(--hx-danger);
+}
+.hx-notif__count {
+  display: none;
 }
 .hx-notif__main {
   display: flex;
@@ -1613,4 +1616,92 @@ html:has(.hx-app) body {
 }
 .hx-hello__into + .hx-hello__resume {
   margin-left: 8px;
+}
+
+/* The notification centre on the phone (TCK-3156): a bottom sheet (ui/sheet.tsx). The title is the largest line, each
+   section says how many it holds, a row is a finger tall with its whole name and two lines of what happened, an unread
+   row is tinted besides its dot, and the machines' section (a machine about to fail its work) stands first, in red. */
+.hx-notif-sheet .hx-notif__pane {
+  min-height: 0;
+}
+.hx-notif-sheet .hx-notif__head {
+  min-height: 44px;
+  padding: 0 4px 6px 12px;
+}
+.hx-notif-sheet .hx-notif__title {
+  margin: 0;
+  font-size: var(--hx-text-lg);
+  font-weight: var(--hx-weight-semibold);
+}
+.hx-notif-sheet .hx-notif__link {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  color: var(--hx-accent);
+  font-size: var(--hx-text-sm);
+  font-weight: var(--hx-weight-medium);
+}
+.hx-notif-sheet .hx-notif__body {
+  padding: 0 0 4px;
+}
+.hx-notif-sheet .hx-notif__label {
+  display: flex;
+  gap: 6px;
+  padding: 14px 12px 6px;
+  color: var(--hx-fg-2);
+  font-size: var(--hx-text-xs);
+  font-weight: var(--hx-weight-medium);
+}
+.hx-notif-sheet .hx-notif__count {
+  display: inline;
+  color: var(--hx-fg-3);
+  font-variant-numeric: tabular-nums;
+}
+.hx-notif-sheet .hx-notif__row {
+  min-height: 64px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 10px 26px;
+  border-radius: 14px;
+}
+.hx-notif-sheet .hx-notif__row + .hx-notif__row {
+  margin-top: 2px;
+}
+.hx-notif-sheet .hx-notif__row[data-unread='true'] {
+  background: color-mix(in srgb, var(--hx-accent) 7%, transparent);
+}
+.hx-notif-sheet .hx-notif__section[data-kind='machine'] .hx-notif__row {
+  background: color-mix(in srgb, var(--hx-danger) 8%, transparent);
+}
+.hx-notif-sheet .hx-notif__row::before {
+  left: 11px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
+}
+.hx-notif-sheet .hx-notif__ic {
+  margin-top: 0;
+  width: 20px;
+  height: 20px;
+}
+.hx-notif-sheet .hx-notif__main {
+  gap: 2px;
+}
+.hx-notif-sheet .hx-notif__name {
+  font-size: var(--hx-text-md);
+  line-height: 20px;
+}
+.hx-notif-sheet .hx-notif__text {
+  font-size: var(--hx-text-sm);
+  line-height: 19px;
+}
+.hx-notif-sheet .hx-notif__when {
+  align-self: flex-start;
+  margin-top: 2px;
+  font-size: var(--hx-text-xs);
+}
+.hx-notif-sheet .hx-notif__empty {
+  padding: 40px 16px 48px;
+  font-size: var(--hx-text-md);
 }

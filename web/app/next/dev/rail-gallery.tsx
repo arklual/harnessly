@@ -176,6 +176,7 @@ const RailGallery = () => {
         now={NOW}
         stopping={NO_STOPPING}
         onStop={() => undefined}
+        onHide={() => undefined}
       />
     </div>
   );

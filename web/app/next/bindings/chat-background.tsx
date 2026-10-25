@@ -89,6 +89,7 @@ export const useChatBackground = (
       now={now}
       stopping={stopping}
       onStop={onStop}
+      onHide={shown ? toggle : undefined}
     />
   ) : null;
 

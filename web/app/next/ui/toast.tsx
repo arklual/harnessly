@@ -1,6 +1,7 @@
 // Quiet notices at the top of the window (after lib/hx/toast.js of the design): at most three on screen, 4 s each by
 // default, an optional action, and an exit animation. The store lives outside React so anything may call toast().
-import { useSyncExternalStore } from 'react';
+// On the phone they stand above the chat's field and the safe area instead (styles/ui.css), and a finger swipes one away.
+import { useSyncExternalStore, type TouchEvent } from 'react';
 import Icon, { type TIconName } from '@/next/ui/icon';
 import '@/next/styles/ui.css';
 
@@ -62,6 +63,50 @@ export const toast = (
   return () => dismiss(id);
 };
 
+/** A swipe sideways past this, or a quick flick, takes a notice away, px and px/ms. */
+const SWIPE_PX = 72;
+const SWIPE_VELOCITY = 0.45;
+
+/** Follows a finger moving a notice sideways (straight into --hx-toast-dx, no state per frame); far or fast enough, it goes. */
+const swipeAway = (id: number) => {
+  let start: { x: number; y: number; t: number } | null = null;
+  let dx = 0;
+  let dragging = false;
+  return {
+    onTouchStart: (event: TouchEvent<HTMLElement>) => {
+      const touch = event.touches[0];
+      start = { x: touch.clientX, y: touch.clientY, t: event.timeStamp };
+      dx = 0;
+      dragging = false;
+    },
+    onTouchMove: (event: TouchEvent<HTMLElement>) => {
+      if (!start) return;
+      const touch = event.touches[0];
+      dx = touch.clientX - start.x;
+      if (!dragging && Math.abs(touch.clientY - start.y) > Math.abs(dx)) {
+        start = null;
+        return;
+      }
+      dragging = true;
+      event.currentTarget.dataset.drag = 'true';
+      event.currentTarget.style.setProperty('--hx-toast-dx', `${dx}px`);
+    },
+    onTouchEnd: (event: TouchEvent<HTMLElement>) => {
+      if (!start) return;
+      const fast = Math.abs(dx) / Math.max(1, event.timeStamp - start.t) > SWIPE_VELOCITY;
+      start = null;
+      const el = event.currentTarget;
+      delete el.dataset.drag;
+      if (dragging && (Math.abs(dx) > SWIPE_PX || fast)) {
+        el.style.setProperty('--hx-toast-dx', `${Math.sign(dx) * window.innerWidth}px`);
+        dismiss(id);
+        return;
+      }
+      el.style.removeProperty('--hx-toast-dx');
+    },
+  };
+};
+
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
@@ -87,7 +132,12 @@ export const ToastHost = () => {
         // The slot folds to nothing as its notice leaves, so the ones under it slide up instead of jumping.
         <li key={item.id} className="hx-toast-slot" data-leaving={item.leaving || undefined}>
           <div className="hx-toast-slot__clip">
-            <div className="hx-toast" data-tone={item.tone} data-leaving={item.leaving || undefined}>
+            <div
+              className="hx-toast"
+              data-tone={item.tone}
+              data-leaving={item.leaving || undefined}
+              {...swipeAway(item.id)}
+            >
               <Icon name={ICONS[item.tone]} size="sm" className="hx-toast__icon" />
               <span className="hx-toast__text">
                 {item.text}

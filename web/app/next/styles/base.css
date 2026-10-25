@@ -60,3 +60,43 @@
     transition-duration: 1ms !important;
   }
 }
+
+/* Touch targets on the phone (TCK-3156): what a finger presses is at least 40–44px, whatever the wide window draws. The
+   small buttons inside a row (×, «…», «+») grow their pressable box, not their glyph; the rest grow outright. Scoped to
+   .hx-root so it outweighs the components' own sizes. */
+@media (max-width: 900px) {
+  .hx-root :is(.hx-head-btn, .hx-hdr__btn) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .hx-root :is(.hx-round, .hx-model) {
+    min-height: 40px;
+  }
+  .hx-root .hx-round {
+    min-width: 40px;
+  }
+  .hx-root :is(.hx-btn, .hx-gate__btn) {
+    min-height: 44px;
+  }
+  .hx-root :is(.hx-work__head, .hx-tool__head, .hx-sysnote__head, .hx-pnote__more) {
+    min-height: 40px;
+  }
+  .hx-root :is(.hx-code__copy, .hx-ask__tab, .hx-dl__tab, .hx-set__seg-item, .hx-tonew, .hx-notechip) {
+    min-height: 36px;
+  }
+  .hx-root :is(.hx-queue__del, .hx-dl-card__pin, .hx-gtabs__add, .hx-ask__min) {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  .hx-root :is(.hx-gtab) {
+    min-height: 40px;
+  }
+  .hx-root :is(.hx-item__more, .hx-nav__add, .hx-attach__x, .hx-gtab__x, .hx-tab__x) {
+    position: relative;
+  }
+  .hx-root :is(.hx-item__more, .hx-nav__add, .hx-attach__x, .hx-gtab__x)::after {
+    content: '';
+    position: absolute;
+    inset: -10px;
+  }
+}
