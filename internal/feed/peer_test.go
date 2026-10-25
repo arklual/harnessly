@@ -2,6 +2,7 @@ package feed
 
 import (
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 
@@ -139,5 +140,70 @@ func TestTheRecordedTeammateMessagesArePeerEntries(t *testing.T) {
 	}
 	if len(counts) != 3 || counts[2] != 2 {
 		t.Fatalf("peer entries: %v\n%s", counts, shape(f))
+	}
+}
+
+// A named teammate (an Agent call with a name) shows running from its launch, whose result only names it, until it
+// goes idle or shuts down: then its call is done, with the words it finished with (TCK-3156, found on the live stand).
+// The teammate's message the lead takes mid-turn comes as Claude 2.1.310's «<agent-message>» prompt: a peer note, never
+// the person's message.
+func TestANamedTeammateIsDoneWhenItGoesIdle(t *testing.T) {
+	line := func(s string) string { return s + "\n" }
+	idle, _ := json.Marshal(peerLeadIn + "\n<teammate-message teammate_id=\"scout\" color=\"blue\">\n" +
+		`{"type":"idle_notification","from":"scout","timestamp":"2026-10-25T06:10:38.810Z","result":"Привет отправлен."}` +
+		"\n</teammate-message>\n")
+	text := line(`{"type":"user","uuid":"00000000-0000-4000-8000-000000000001","timestamp":"2026-10-25T06:10:00.000Z","message":{"role":"user","content":"start a teammate"}}`) +
+		line(`{"type":"assistant","uuid":"00000000-0000-4000-8000-000000000002","timestamp":"2026-10-25T06:10:01.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_scout","name":"Agent","input":{"description":"Scout","name":"scout","subagent_type":"general-purpose","prompt":"say hi"}}]}}`) +
+		line(`{"type":"user","uuid":"00000000-0000-4000-8000-000000000003","timestamp":"2026-10-25T06:10:02.000Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_scout","content":[{"type":"text","text":"Spawned successfully."}]}]},"toolUseResult":{"status":"teammate_spawned","agentId":"ascout-1","name":"scout"}}`) +
+		line(`{"parentUuid":"00000000-0000-4000-8000-000000000003","isSidechain":false,"attachment":{"type":"queued_command","prompt":"<agent-message from=\"scout\">\nпривет\n</agent-message>","commandMode":"prompt","origin":{"kind":"peer","from":"scout","name":"scout","body":"привет"},"timestamp":"2026-10-25T06:10:03.000Z","isMeta":true},"type":"attachment","uuid":"00000000-0000-4000-8000-000000000004","timestamp":"2026-10-25T06:10:03.000Z"}`) +
+		line(`{"type":"assistant","uuid":"00000000-0000-4000-8000-000000000005","timestamp":"2026-10-25T06:10:04.000Z","message":{"role":"assistant","content":[{"type":"text","text":"scout is at work"}]}}`)
+	path := write(t, text)
+	f := New("c1", wire.ProviderClaude, &ClaudeSource{Path: path})
+	f.Load()
+	scout := func() wire.Entry {
+		for _, e := range f.b.entries {
+			if e.T == wire.EntrySubagent {
+				return e
+			}
+		}
+		t.Fatalf("no subagent:\n%s", shape(f))
+		return wire.Entry{}
+	}
+	if s := scout().Status; s != wire.SubagentRunning {
+		t.Fatalf("launched: %s", s)
+	}
+	for _, e := range f.b.entries {
+		if e.T == wire.EntryUser && strings.Contains(e.Text, "agent-message") {
+			t.Fatalf("the teammate's message is the person's:\n%s", shape(f))
+		}
+	}
+	peers := 0
+	for _, e := range f.b.entries {
+		if e.T == wire.EntryPeer && len(e.Peers) == 1 && e.Peers[0].From == "scout" && e.Peers[0].MD == "привет" {
+			peers++
+		}
+	}
+	if peers != 1 {
+		t.Fatalf("the teammate's message as a note:\n%s", shape(f))
+	}
+	fh, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = fh.WriteString(line(`{"type":"user","uuid":"00000000-0000-4000-8000-000000000006","timestamp":"2026-10-25T06:10:38.900Z","message":{"role":"user","content":` + string(idle) + `}}`))
+	_ = fh.Close()
+	f.Poll()
+	validate(t, f)
+	if e := scout(); e.Status != wire.SubagentDone || e.Output == nil || e.Output.Text != "Привет отправлен." {
+		t.Fatalf("idle: %+v", e)
+	}
+}
+
+func TestAShutdownNoticeSaysNoIds(t *testing.T) {
+	notes := peerNotes(peerLeadIn + "\n<teammate-message teammate_id=\"scout\">\n" +
+		`{"type":"shutdown_approved","requestId":"shutdown-1@scout","from":"scout","paneId":"[invalid id]","backendType":"in-process"}` +
+		"\n</teammate-message>\n")
+	if len(notes) != 1 || notes[0].Kind != wire.PeerNoteEvent || notes[0].MD != "" {
+		t.Fatalf("%+v", notes)
 	}
 }

@@ -34,7 +34,16 @@ const FOLD_CHARS = 420;
 /** «shutdown_request» → «shutdown request»: the protocol's name of a notice the feed has no words for. */
 const eventName = (event: string | null): string => (event ?? '').replace(/[_-]+/g, ' ').trim();
 
+/** The team's own notices the feed has words for. */
+const EVENT_KEYS: Readonly<Record<string, string>> = {
+  shutdown_request: 'next.peers.note.shutdownRequest',
+  shutdown_approved: 'next.peers.note.shutdownApproved',
+  shutdown_rejected: 'next.peers.note.shutdownRejected',
+} as const;
+
 const kindLabel = (note: PeerNote): string => {
+  const known = note.event ? EVENT_KEYS[note.event] : undefined;
+  if (note.kind === 'event' && known) return t(known);
   if (note.kind === 'event') return eventName(note.event) || t('next.peers.note.event');
   return t(`next.peers.note.${note.kind}`);
 };

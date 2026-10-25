@@ -76,11 +76,14 @@ type builder struct {
 	tasks taskList
 	// calls are the calls waiting for their results to tell what they made (outputs.go), by tool use id.
 	calls map[string]call
+	// teammates are the entries of the named teammates the agent started (an Agent call with a name), by name.
+	teammates map[string]string
 }
 
 func newBuilder(conv string, provider wire.Provider) *builder {
 	return &builder{conv: conv, provider: provider, byID: map[string]int{}, tools: map[string]string{},
-		gates: map[string]string{}, byTurn: map[string]int{}, outputs: map[string]string{}, calls: map[string]call{}}
+		gates: map[string]string{}, byTurn: map[string]int{}, outputs: map[string]string{}, calls: map[string]call{},
+		teammates: map[string]string{}}
 }
 
 // step is what one source entry did.
@@ -145,6 +148,7 @@ func (b *builder) add(o *jsvalue.Object, offset int64) step {
 			return s // Claude's own queue: the message is ours to show, the agent's copy would double it
 		}
 		if notes := peerNotes(str(o, "text")); len(notes) > 0 {
+			b.teammatesSettle(&s, notes)
 			b.injected(&s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryPeer, Peers: notes}, truthy(o, "queued"), offset)
 			return s
 		}
@@ -737,6 +741,9 @@ func (b *builder) subagent(s *step, call *jsvalue.Object, id, use string, at wir
 	if m := str(call, "model"); m != "" {
 		e.Model = sptr(m)
 	}
+	if name := str(call, "name"); name != "" {
+		b.teammates[name] = id
+	}
 	b.tools[use] = id
 	b.push(s, e, offset)
 }
@@ -771,6 +778,32 @@ func (b *builder) settleSubagent(e *wire.Entry, id string, o *jsvalue.Object, ok
 	}
 	e.DurationMs = ptrNum(agent, "durationMs")
 	return true
+}
+
+// teammatesSettle: a named teammate that went idle or shut down is done with what it was sent. Its Agent call's
+// entry, running since the launch (a teammate's launch result only names it), shows it done, with the words it
+// finished with when it said any.
+func (b *builder) teammatesSettle(s *step, notes []wire.PeerNote) {
+	for _, n := range notes {
+		finished := n.Kind == wire.PeerNoteIdle || n.Kind == wire.PeerNoteDone ||
+			n.Kind == wire.PeerNoteEvent && n.Event != nil && *n.Event == "shutdown_approved"
+		id, known := b.teammates[n.From]
+		if !finished || !known {
+			continue
+		}
+		i, ok := b.byID[id]
+		if !ok || b.entries[i].T != wire.EntrySubagent || b.entries[i].Status != wire.SubagentRunning {
+			continue
+		}
+		e := b.entries[i]
+		e.Status = wire.SubagentDone
+		if n.Kind == wire.PeerNoteDone && e.Output == nil {
+			e.Output = b.output(e.ID, n.MD)
+		}
+		e.Rev++
+		b.entries[i] = e
+		s.updated = append(s.updated, i)
+	}
 }
 
 // finishSubagent is a background agent's task notification: it settles the agent's entry with what the agent returned.
