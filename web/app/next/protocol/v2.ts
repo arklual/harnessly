@@ -1457,6 +1457,10 @@ export interface OutputPage {
 //
 // Every frame from the runtime goes through parseServerFrame: an unknown kind, an unknown field, a missing field
 // or a value outside a closed list is a ProtocolError, never a silent skip.
+//
+// In a production build the page may be older than the runtime (a tab left open over a deploy), so there it reads
+// what it knows: a field it has no name for is dropped, and an optional field it cannot read is dropped. A field it
+// needs but cannot read still fails the frame. Dev and tests stay strict so schema drift is caught before release.
 
 export class ProtocolError extends Error {
   readonly path: string;
@@ -1465,6 +1469,13 @@ export class ProtocolError extends Error {
     this.name = 'ProtocolError';
     this.path = path;
   }
+}
+
+let lenient = import.meta.env.PROD;
+
+/** Switches between the production reading (unknown things dropped) and the strict one; tests use it. */
+export function setLenientDecoding(on: boolean): void {
+  lenient = on;
 }
 
 type Decoder<T> = (v: unknown, path: string) => T;
@@ -1519,8 +1530,20 @@ function object<S extends Shape, O extends Shape = Record<never, never>>(
     const o = record(v, p);
     const out: Record<string, unknown> = {};
     for (const k of Object.keys(o)) {
-      const d = Object.hasOwn(req, k) ? req[k] : opt && Object.hasOwn(opt, k) ? opt[k] : undefined;
-      if (!d) return fail(p, `unknown field ${JSON.stringify(k)}`);
+      const inReq = Object.hasOwn(req, k);
+      const d = inReq ? req[k] : opt && Object.hasOwn(opt, k) ? opt[k] : undefined;
+      if (!d) {
+        if (lenient) continue;
+        return fail(p, `unknown field ${JSON.stringify(k)}`);
+      }
+      if (lenient && !inReq) {
+        try {
+          out[k] = d(o[k], `${p}.${k}`);
+        } catch (e) {
+          if (!(e instanceof ProtocolError)) throw e;
+        }
+        continue;
+      }
       out[k] = d(o[k], `${p}.${k}`);
     }
     for (const k of Object.keys(req)) if (!Object.hasOwn(o, k)) fail(p, `no ${JSON.stringify(k)}`);
