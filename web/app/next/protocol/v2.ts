@@ -28,6 +28,7 @@ export const FEATURES = [
   'settings',
   'drafts',
   'queue-move',
+  'apps-hub',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 export const REACHES = ['online', 'unreachable', 'unknown'] as const;
@@ -544,15 +545,57 @@ export const APP_STATES = ['ready', 'off', 'failed'] as const;
 export type AppState = (typeof APP_STATES)[number];
 export const APP_REASONS = ['not-configured', 'no-token', 'denied', 'unreachable'] as const;
 export type AppReason = (typeof APP_REASONS)[number];
-export const APP_SECTION_IDS = ['epics', 'review', 'stale'] as const;
+export const APP_SECTION_IDS = ['epics', 'tasks', 'mrs'] as const;
 export type AppSectionId = (typeof APP_SECTION_IDS)[number];
 /** What a merge request waits for or is stuck on. */
 export const APP_FLAGS = ['review', 'conflict', 'ci-failed', 'no-reviewer', 'open'] as const;
 export type AppFlag = (typeof APP_FLAGS)[number];
 export const APP_TONES = ['accent', 'warn'] as const;
 export type AppTone = (typeof APP_TONES)[number];
-/** A task or a merge request of the Apps screen. `key` is unique on the screen, `id` is what the person reads
- *  (`TCK-2628`, `!502`); a task has the tracker's own `state` name, an epic its `progress`, a merge request a `flag`. */
+/** How a row concerns the person who reads: they wrote it, it is on them, they are asked to review it. */
+export const APP_ROLES = ['author', 'assignee', 'reviewer'] as const;
+export type AppRole = (typeof APP_ROLES)[number];
+/** The state of a merge request's latest pipeline. */
+export const APP_PIPELINES = [
+  'success',
+  'failed',
+  'running',
+  'pending',
+  'canceled',
+  'skipped',
+  'manual',
+] as const;
+export type AppPipeline = (typeof APP_PIPELINES)[number];
+/** A task named from another: the epic a task belongs to. */
+export interface AppRef {
+  id: string;
+  title: string;
+  url: string;
+}
+/** A subtask of an epic. */
+export interface AppChild {
+  id: string;
+  title: string;
+  url: string;
+  state: string | null;
+  done: boolean;
+  person: string | null;
+}
+/** What GitLab says of a merge request beyond what every row has. */
+export interface AppMR {
+  source: string | null;
+  draft: boolean;
+  conflicts: boolean;
+  needsRebase: boolean;
+  ready: boolean;
+  unresolved: boolean;
+  comments: number;
+  pipeline: AppPipeline | null;
+  approvals: { given: number; required: number } | null;
+}
+/** A task, an epic or a merge request of the Apps screen. `key` is unique on the screen, `id` is what the person reads
+ *  (`TCK-2628`, `!502`); a task has the tracker's own `state` name (a merge request `opened`, `merged`, `closed`), an
+ *  epic its `progress` and `children`, a merge request a `flag` and its `mr`. */
 export interface AppRow {
   key: string;
   id: string;
@@ -564,22 +607,36 @@ export interface AppRow {
   project: string | null;
   person: string | null;
   target: string | null;
+  createdAt: number;
   updatedAt: number;
+  closedAt: number | null;
+  author: string | null;
+  assignees: string[];
+  reviewers: string[];
+  me: AppRole[];
+  labels: string[];
+  priority: string | null;
+  kind: string | null;
+  parent: AppRef | null;
   progress: { done: number; total: number } | null;
+  children: AppChild[];
+  mr: AppMR | null;
 }
 export interface AppSection {
   id: AppSectionId;
   rows: AppRow[];
 }
-/** One app's answer; `reason` is null exactly when it is `ready`, and an app that is not has no sections. */
+/** One app's answer; `reason` is null exactly when it is `ready`, and an app that is not has no sections. `me` is how
+ *  the service names the person whose token the machine reads with. */
 export interface AppFeed {
   id: AppId;
   state: AppState;
   reason: AppReason | null;
   host: string | null;
+  me: string | null;
   sections: AppSection[];
 }
-/** GET /api/v2/apps: every app of the screen; `staleDays` is how long a row stands still to be stale. */
+/** GET /api/v2/apps: every app of the screen; `staleDays` is how long a row stands still to be stale by default. */
 export interface AppsFeed {
   at: number;
   staleDays: number;
@@ -1575,6 +1632,26 @@ const machineStopped: Decoder<MachineStopped> = object({
 });
 const WEB_LINK = /^https?:\/\/[^/]+/;
 const webLink: Decoder<string> = (v, p) => (WEB_LINK.test(str(v, p)) ? (v as string) : fail(p, 'not a link'));
+const appRef: Decoder<AppRef> = object({ id, title: id, url: webLink });
+const appChild: Decoder<AppChild> = object({
+  id,
+  title: id,
+  url: webLink,
+  state: nullable(id),
+  done: bool,
+  person: nullable(id),
+});
+const appMr: Decoder<AppMR> = object({
+  source: nullable(id),
+  draft: bool,
+  conflicts: bool,
+  needsRebase: bool,
+  ready: bool,
+  unresolved: bool,
+  comments: int,
+  pipeline: nullable(oneOf(APP_PIPELINES)),
+  approvals: nullable(object({ given: int, required: int })),
+});
 const appRow: Decoder<AppRow> = object({
   key: id,
   id,
@@ -1586,8 +1663,20 @@ const appRow: Decoder<AppRow> = object({
   project: nullable(id),
   person: nullable(id),
   target: nullable(id),
+  createdAt: ms,
   updatedAt: ms,
+  closedAt: nullable(ms),
+  author: nullable(id),
+  assignees: array(id),
+  reviewers: array(id),
+  me: array(oneOf(APP_ROLES)),
+  labels: array(id),
+  priority: nullable(id),
+  kind: nullable(id),
+  parent: nullable(appRef),
   progress: nullable(object({ done: int, total: int })),
+  children: array(appChild),
+  mr: nullable(appMr),
 });
 const appFeed: Decoder<AppFeed> = (v, p) => {
   const feed = object({
@@ -1595,6 +1684,7 @@ const appFeed: Decoder<AppFeed> = (v, p) => {
     state: oneOf(APP_STATES),
     reason: nullable(oneOf(APP_REASONS)),
     host: nullable(id),
+    me: nullable(id),
     sections: array(object({ id: oneOf(APP_SECTION_IDS), rows: array(appRow) })),
   })(v, p);
   if ((feed.state === 'ready') !== (feed.reason === null)) fail(p, 'reason does not go with the state');
