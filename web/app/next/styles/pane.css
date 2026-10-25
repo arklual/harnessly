@@ -223,6 +223,13 @@
 .hx-tl__tile[aria-selected='true'] .hx-tl__kbd {
   opacity: 1;
 }
+/* A phone has no keyboard to press them on: the shortcuts are not told. */
+@media (max-width: 900px), (hover: none) {
+  .hx-tl__kbd,
+  .hx-tl__search .hx-tl__hint {
+    display: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .hx-tl__tile,
   .hx-tl__group {
