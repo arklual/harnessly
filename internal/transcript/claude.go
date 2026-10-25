@@ -41,6 +41,27 @@ func ReadBefore(path string, beforeByte int64, max int) Chunk {
 	return out
 }
 
+// ReadTailBytes is the entries of the last window bytes of a transcript, whole lines from the first line that starts
+// in it, the last max of them: one read from the end, where ReadTail reads ever larger tails until it has max entries.
+// A transcript whose lines are large (tool outputs, pictures) is read only as far back as asked.
+func ReadTailBytes(path string, window int64, max int) Chunk {
+	var out Chunk
+	if claudeCatch(func() { out = readTailBytes(path, window, max) }) {
+		return Chunk{Entries: []*jsvalue.Object{}}
+	}
+	return out
+}
+
+// ReadBeforeBytes is ReadTailBytes of what precedes beforeByte: the entries whose lines start in the window bytes
+// before it.
+func ReadBeforeBytes(path string, beforeByte, window int64, max int) Chunk {
+	var out Chunk
+	if claudeCatch(func() { out = readBeforeBytes(path, beforeByte, window, max) }) {
+		return Chunk{Entries: []*jsvalue.Object{}}
+	}
+	return out
+}
+
 // ParseIncremental is what the file gained after offset (parseIncremental).
 func ParseIncremental(path string, offset int64, pending string) Incremental {
 	return ParseIncrementalCarry(path, offset, pending, Carry{})
@@ -238,6 +259,131 @@ func readBefore(path string, beforeByte int64, max int) Chunk {
 			return empty
 		}
 	}
+}
+
+// contextLines is how many lines before a read by bytes are parsed with it: what a line is can depend on the lines
+// before it (a slash command's expanded body follows the command, a skill's body its local command), so a window is
+// parsed with them, and only the entries whose lines start in the window are kept. contextMax caps how far back.
+const (
+	contextLines = 256
+	contextMax   = 1 << 20
+)
+
+// contextStart is the start of the line contextLines lines before the one at from (from itself may be inside a
+// line), at most contextMax bytes before it; 0 at the file's start.
+func contextStart(path string, from int64) int64 {
+	if from <= 0 {
+		return 0
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return from
+	}
+	defer f.Close()
+	const block = 4096
+	buf := make([]byte, block)
+	floor := max64(0, from-contextMax)
+	seen := 0
+	for end := from; end > floor; {
+		lo := max64(floor, end-block)
+		n, _ := f.ReadAt(buf[:end-lo], lo)
+		for i := n - 1; i >= 0; i-- {
+			if buf[i] != '\n' {
+				continue
+			}
+			if seen++; seen > contextLines {
+				return lo + int64(i) + 1
+			}
+		}
+		end = lo
+	}
+	return floor
+}
+
+// readWindow parses the whole lines of [from, to) with the lines before it as context, and keeps the entries whose
+// lines start at from or later; their offsets are where their lines start in the file. partial is the length of a
+// last line still being written.
+func readWindow(path string, from, to int64) (r claudeResult, partial int64, ok bool) {
+	ctx := contextStart(path, from)
+	readFrom := ctx
+	if ctx > 0 && ctx < from {
+		readFrom = ctx - 1 // its newline: readChunk drops what precedes the first one, so the text starts at ctx
+	}
+	raw, validFrom, start, err := readChunk(path, readFrom, to)
+	if err != nil {
+		return claudeResult{}, 0, false
+	}
+	content, partial := wholeLines(raw)
+	if content == "" {
+		return claudeResult{}, partial, true
+	}
+	r = parseClaude(content, textAt{start: start, firstLine: -1})
+	keep := len(r.entries)
+	for i := range r.offsets {
+		r.offsets[i] += validFrom
+		if keep == len(r.entries) && r.offsets[i] >= from {
+			keep = i
+		}
+	}
+	r.entries, r.offsets = r.entries[keep:], r.offsets[keep:]
+	return r, partial, true
+}
+
+func readTailBytes(path string, window int64, max int) Chunk {
+	empty := Chunk{Entries: []*jsvalue.Object{}}
+	st, err := os.Stat(path)
+	if err != nil || st.Size() == 0 {
+		return empty
+	}
+	size := st.Size()
+	from := max64(0, size-window)
+	r, partial, ok := readWindow(path, from, size)
+	if !ok {
+		return empty
+	}
+	if len(r.entries) == 0 {
+		// No line starts and ends in the window (one longer than it): nothing read, a larger window is asked.
+		return Chunk{Entries: []*jsvalue.Object{}, StartByteOffset: size - partial, HasMore: from > 0, FileSize: size - partial,
+			Summary: r.summary, CustomTitle: r.customTitle, Carry: r.carry}
+	}
+	c := r.window(max, from == 0)
+	c.FileSize = size - partial
+	c.Summary, c.CustomTitle, c.Carry = r.summary, r.customTitle, r.carry
+	return c
+}
+
+func readBeforeBytes(path string, beforeByte, window int64, max int) Chunk {
+	empty := Chunk{Entries: []*jsvalue.Object{}}
+	if beforeByte <= 0 {
+		return empty
+	}
+	st, err := os.Stat(path)
+	if err != nil {
+		return empty
+	}
+	from := max64(0, beforeByte-window)
+	r, _, ok := readWindow(path, from, beforeByte)
+	if !ok {
+		return empty
+	}
+	if len(r.entries) == 0 {
+		return Chunk{Entries: []*jsvalue.Object{}, StartByteOffset: beforeByte, HasMore: from > 0, FileSize: st.Size()}
+	}
+	c := r.window(max, from == 0)
+	c.FileSize = st.Size()
+	return c
+}
+
+// window is the chunk of a read by bytes: the last max entries, from the line the first of them starts at.
+func (r claudeResult) window(max int, fromStart bool) Chunk {
+	entries, start := r.entries, int64(0)
+	if len(entries) > max {
+		cut := len(entries) - max
+		entries, start = entries[cut:], r.offsets[cut]
+	} else if !fromStart {
+		start = r.offsets[0]
+	}
+	return Chunk{Entries: entries, StartByteOffset: start, HasMore: start > 0, ErrorCount: r.errorCount}
 }
 
 func parseIncremental(path string, offset int64, pending string, carry Carry) Incremental {

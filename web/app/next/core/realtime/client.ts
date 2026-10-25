@@ -306,7 +306,8 @@ export class RealtimeClient {
     if (epochChanged) this.settleWaiters(() => true, 'gone');
     for (const [ch, sub] of this.subs) {
       // A channel resumes from where this page stopped: the cursor it had on the last connection, or the one the
-      // cache kept. The runtime decides between a replay, a snapshot after afterEntryId, and a full one.
+      // cache kept. The runtime decides between a replay, a snapshot after afterEntryId, and a full one; a
+      // conversation's replay ends with a snapshot "after" it that adds nothing, so the page knows it caught up.
       sub.resyncing = false;
       if (!sub.cursor) sub.cursor = this.o.sink.resumeOf(this.machine, ch).cursor;
       this.sendSub(ch);

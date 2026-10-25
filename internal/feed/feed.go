@@ -25,6 +25,16 @@ type Source interface {
 	Since() transcript.Incremental
 }
 
+// windowed is a Source that also reads by bytes from the end (Claude): the first read takes the last bytes of the
+// transcript, however few entries they hold, so a transcript of large lines (tool outputs, pictures) shows its newest
+// turns without being parsed from far back; older bytes are read when the person scrolls up to them.
+type windowed interface {
+	// TailWindow is the last max entries of the last window bytes; it sets where Since goes on from.
+	TailWindow(window int64, max int) transcript.Chunk
+	// BeforeWindow is the last max entries whose lines start in the window bytes before the byte.
+	BeforeWindow(beforeByte, window int64, max int) transcript.Chunk
+}
+
 // ClaudeSource reads a Claude Code transcript.
 type ClaudeSource struct {
 	Path    string
@@ -41,6 +51,16 @@ func (s *ClaudeSource) Tail(max int) transcript.Chunk {
 
 func (s *ClaudeSource) Before(beforeByte int64, max int) transcript.Chunk {
 	return transcript.ReadBefore(s.Path, beforeByte, max)
+}
+
+func (s *ClaudeSource) TailWindow(window int64, max int) transcript.Chunk {
+	c := transcript.ReadTailBytes(s.Path, window, max)
+	s.offset, s.pending, s.carry = c.FileSize, "", c.Carry
+	return c
+}
+
+func (s *ClaudeSource) BeforeWindow(beforeByte, window int64, max int) transcript.Chunk {
+	return transcript.ReadBeforeBytes(s.Path, beforeByte, window, max)
 }
 
 func (s *ClaudeSource) Since() transcript.Incremental {
@@ -70,8 +90,16 @@ func (s *CodexSource) Before(beforeByte int64, max int) transcript.Chunk {
 
 func (s *CodexSource) Since() transcript.Incremental { return s.parser().ParseIncremental() }
 
-// TailEntries is how many timeline entries the first read takes from the end; older ones come page by page.
+// TailEntries is how many timeline entries the first read takes from the end at most; older ones come page by page.
 const TailEntries = 2000
+
+// TailBytes is how much of a transcript read by bytes the first read takes from its end, and each read of older
+// bytes before what the feed holds; a window that holds fewer than TailTurns turns is doubled until it does.
+const TailBytes = 4 << 20
+
+// TailTurns is how many turns the first read wants whole: the last three a snapshot holds with their steps, and one
+// more, so the newest turns are never cut at their start.
+const TailTurns = 4
 
 // Update is what a read added to the feed.
 type Update struct {
@@ -94,8 +122,9 @@ type Feed struct {
 	provider wire.Provider
 	src      Source
 	b        *builder
-	// tail is how many entries one read of the past takes.
-	tail int
+	// tail is how many entries one read of the past takes; window, how many bytes (a windowed source).
+	tail   int
+	window int64
 	// raws are the source entries read, with the offset each was read at: a page of older ones builds the feed
 	// again over all of them, ids do not move.
 	raws []raw
@@ -122,14 +151,30 @@ type end struct {
 
 // New is the feed of a conversation over its transcript source.
 func New(conv string, provider wire.Provider, src Source) *Feed {
-	return &Feed{conv: conv, provider: provider, src: src, tail: TailEntries, b: newBuilder(conv, provider), clients: map[string]string{},
-		ends: map[string]end{}}
+	return &Feed{conv: conv, provider: provider, src: src, tail: TailEntries, window: TailBytes, b: newBuilder(conv, provider),
+		clients: map[string]string{}, ends: map[string]end{}}
 }
 
 // Load reads the transcript's tail. Its signals are the state of the transcript as it is now (an open question, an
 // open turn): the caller weighs them as a look at the past, not as news.
+//
+// A windowed source is read from its end by bytes: the window doubles until it holds TailTurns turns, TailEntries
+// entries or the whole file, so the newest turns are there at once however large the transcript is.
 func (f *Feed) Load() Update {
-	c := f.src.Tail(f.tail)
+	w, ok := f.src.(windowed)
+	if !ok {
+		return f.loadFrom(f.src.Tail(f.tail))
+	}
+	for window := f.window; ; window *= 2 {
+		c := w.TailWindow(window, f.tail)
+		u := f.loadFrom(c)
+		if !c.HasMore || len(c.Entries) >= f.tail || len(f.b.turns)-f.lead() >= TailTurns {
+			return u
+		}
+	}
+}
+
+func (f *Feed) loadFrom(c transcript.Chunk) Update {
 	f.start, f.more, f.size, f.loaded = c.StartByteOffset, c.HasMore, c.FileSize, true
 	f.raws = nil
 	for _, o := range c.Entries {
@@ -381,10 +426,25 @@ func (f *Feed) Snapshot(turns int) (ts []wire.Turn, es []wire.Entry, before *str
 	return f.page(len(f.b.turns), turns, 3)
 }
 
+// lead is the index of the first turn the feed holds for sure: when the read began in the middle of the file, the
+// turns before the first one a typed message opened may be the middle of a turn whose start is further back (a
+// message delivered into it, a task's notification), and are not shown until that start is read.
+func (f *Feed) lead() int {
+	if !f.more {
+		return 0
+	}
+	for i, t := range f.b.turns {
+		if t.sure {
+			return i
+		}
+	}
+	return len(f.b.turns)
+}
+
 // page is the turns [end-limit, end) with the steps of the last full of them; entries outside any turn that fall
 // within the page go with it.
 func (f *Feed) page(end, limit, full int) ([]wire.Turn, []wire.Entry, *string) {
-	from := max(0, end-limit)
+	from := min(end, max(f.lead(), end-limit))
 	ts := []wire.Turn{}
 	es := []wire.Entry{}
 	keep := map[string]bool{}
@@ -399,12 +459,18 @@ func (f *Feed) page(end, limit, full int) ([]wire.Turn, []wire.Entry, *string) {
 			keep[*t.rec.AnswerEntryID] = true
 		}
 	}
-	lo, hi := 0, len(f.b.entries)
-	if from > 0 && from < len(f.b.turns) {
-		lo = f.b.byID[f.b.turns[from].rec.ID]
+	// at is where turn i's entries begin, the end of the entries for the turn after the last.
+	at := func(i int) int {
+		if i < len(f.b.turns) {
+			return f.b.byID[f.b.turns[i].rec.ID]
+		}
+		return len(f.b.entries)
 	}
-	if end < len(f.b.turns) {
-		hi = f.b.byID[f.b.turns[end].rec.ID]
+	lo, hi := 0, at(end)
+	// The entries before the first turn read are the end of a turn whose start is further back (the read began in
+	// the middle of it): they join it when it is read, and are not shown as lines outside any turn meanwhile.
+	if from > 0 || f.more {
+		lo = at(from)
 	}
 	for _, e := range f.b.entries[lo:hi] {
 		if keep[e.ID] || e.TurnID == nil {
@@ -412,10 +478,8 @@ func (f *Feed) page(end, limit, full int) ([]wire.Turn, []wire.Entry, *string) {
 		}
 	}
 	var before *string
-	if from > 0 {
+	if (from > 0 || f.more) && from < len(f.b.turns) {
 		before = sptr(f.b.turns[from].rec.ID)
-	} else if f.more && len(f.b.turns) > 0 {
-		before = sptr(f.b.turns[0].rec.ID)
 	}
 	return ts, es, before
 }
@@ -466,7 +530,7 @@ func (f *Feed) Turns(before string, limit int) (wire.TurnsPage, bool) {
 // older reads the page of the transcript before what the feed holds and builds the feed again over both; the
 // number of turns it gained.
 func (f *Feed) older() int {
-	c := f.src.Before(f.start, f.tail)
+	c := f.before()
 	if len(c.Entries) == 0 {
 		f.more = false
 		return 0
@@ -480,6 +544,21 @@ func (f *Feed) older() int {
 	f.start, f.more = c.StartByteOffset, c.HasMore
 	f.rebuild()
 	return len(f.b.turns) - had
+}
+
+// before is the read of what precedes the feed: the window of bytes before it (doubled while no line fits in it) for
+// a windowed source, else up to tail entries.
+func (f *Feed) before() transcript.Chunk {
+	w, ok := f.src.(windowed)
+	if !ok {
+		return f.src.Before(f.start, f.tail)
+	}
+	for window := f.window; ; window *= 2 {
+		c := w.BeforeWindow(f.start, window, f.tail)
+		if len(c.Entries) > 0 || !c.HasMore {
+			return c
+		}
+	}
 }
 
 // TurnEntries is every entry of one turn.

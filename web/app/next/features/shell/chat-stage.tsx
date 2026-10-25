@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { t } from '@/next/i18n';
 import { useDelayed as useDelayedFlag } from '@/next/ui/skeleton';
+import Spinner from '@/next/ui/spinner';
 
 export interface IChatStageProps {
   /** The chat's feed and composer from the chat feature; null while the chat is not there yet. */
@@ -17,23 +18,14 @@ export interface IChatStageProps {
   fromHome?: boolean;
 }
 
-/** A skeleton of a feed for the time a chat is not in memory: two exchanges, after 150 ms. */
-const FeedSkeleton = () => {
+/** The chat is not in memory yet: a ring and a line in the middle, as the feed shows them (feed-status.tsx), after 150 ms. */
+const FeedLoading = () => {
   const shown = useDelayedFlag(true);
   if (!shown) return null;
   return (
-    <div className="hx-chatsk" role="status" aria-label={t('next.chatStage.loading')}>
-      <span className="hx-sk hx-chatsk__user" />
-      <span className="hx-chatsk__agent">
-        <span className="hx-sk" />
-        <span className="hx-sk" />
-        <span className="hx-sk" />
-      </span>
-      <span className="hx-sk hx-chatsk__user" />
-      <span className="hx-chatsk__agent">
-        <span className="hx-sk" />
-        <span className="hx-sk" />
-      </span>
+    <div className="hx-feed__loading" role="status" data-busy="true">
+      <Spinner />
+      <span>{t('next.chatStage.loading')}</span>
     </div>
   );
 };
@@ -74,7 +66,7 @@ const ChatStage = ({ children, paneOpen, side, missing, leaving, fromHome }: ICh
         (children ?? (
           <div className="hx-feed">
             <div className="hx-feed__inner">
-              <FeedSkeleton />
+              <FeedLoading />
             </div>
           </div>
         ))}

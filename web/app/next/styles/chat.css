@@ -1,4 +1,4 @@
-/* An opened conversation, after components.css of the design: the feed with its skeleton, the turns and the steps. */
+/* An opened conversation, after components.css of the design: the feed with its loading states, the turns and the steps. */
 
 /* ── Feed ────────────────────────────────────────────── */
 .hx-chat {
@@ -27,43 +27,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--hx-space-6);
-}
-
-.hx-chatsk {
-  display: flex;
-  flex-direction: column;
-  gap: var(--hx-space-6);
-  padding-top: var(--hx-space-2);
-  animation: hx-fade-in var(--hx-dur-md) var(--hx-ease-out) both;
-}
-.hx-chatsk__user {
-  align-self: flex-end;
-  width: min(58%, 340px);
-  height: 46px;
-  border-radius: var(--hx-radius-xl);
-}
-.hx-chatsk__user[data-short] {
-  width: min(38%, 220px);
-}
-.hx-chatsk__agent {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.hx-chatsk__agent .hx-sk {
-  width: 94%;
-  height: 12px;
-}
-.hx-chatsk__agent .hx-sk:nth-child(2) {
-  width: 80%;
-}
-.hx-chatsk__agent .hx-sk:nth-child(3) {
-  width: 52%;
-}
-.hx-chatsk__turn {
-  width: 200px;
-  height: 28px;
-  border-radius: 999px;
 }
 
 /* A conversation drawn elsewhere, or nothing to show. */
@@ -199,6 +162,80 @@
   width: 46%;
   height: 12px;
   margin: 0 auto;
+}
+/* The conversation on its way: a ring and a line in the middle of the feed. */
+.hx-feed__loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--hx-space-2);
+  margin: 30vh auto 0;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-sm);
+  animation: hx-fade-in var(--hx-dur-md) var(--hx-ease-out) both;
+}
+/* Older turns on their way, at the top. */
+.hx-feed__olderspin {
+  display: flex;
+  justify-content: center;
+  color: var(--hx-fg-3);
+  animation: hx-fade-in var(--hx-dur-md) var(--hx-ease-out) both;
+}
+/* Nothing older: where the conversation begins. */
+.hx-feed__start {
+  padding-bottom: var(--hx-space-4);
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+  text-align: center;
+}
+/* The feed on screen is still being brought up to date: a thin bar runs along its top, and fades when it ends. */
+.hx-feed__progress {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  height: 2px;
+  overflow: hidden;
+  pointer-events: none;
+  animation: hx-feed-progress-in var(--hx-dur-md) var(--hx-ease-out) both;
+}
+.hx-feed__progress::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 30%;
+  border-radius: 2px;
+  background: var(--hx-accent);
+  animation: hx-feed-progress-run 1.4s var(--hx-ease-out) infinite;
+}
+.hx-feed__progress[data-state='closing'] {
+  animation: hx-feed-progress-out 240ms var(--hx-ease-out) both;
+}
+@keyframes hx-feed-progress-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes hx-feed-progress-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes hx-feed-progress-run {
+  from {
+    left: -30%;
+  }
+  to {
+    left: 100%;
+  }
 }
 .hx-feed__failed {
   display: flex;

@@ -129,6 +129,8 @@ func (h *Hub) subscribe(c *client, ch Channel, epoch string, afterSeq *int64) (s
 			c.subs[ch] = s
 			hc.subs[s] = struct{}{}
 			c.enqueue(frames...)
+			// A conversation's replay ends with a snapshot "after" it (Server.sub): what comes meanwhile waits for it.
+			_, s.hold = ch.ConvID()
 			return s, hc.seq, true
 		}
 	}
@@ -145,7 +147,9 @@ func (h *Hub) release(s *subscription, snapshot []byte) {
 	if !s.hold {
 		return
 	}
-	s.c.enqueueLocked(snapshot)
+	if snapshot != nil {
+		s.c.enqueueLocked(snapshot)
+	}
 	s.c.enqueueLocked(s.held...)
 	s.hold, s.held = false, nil
 }
