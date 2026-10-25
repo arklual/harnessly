@@ -91,7 +91,37 @@ ${
     if (m.type === 'tk:ping') send({ type: 'tk:hello' });
     if (m.type === 'tk:tweaks-host') send({ type: 'tk:tweaks', controls: tweaks });
     if (m.type === 'tk:pick') picking = !!m.on;
+    if (m.type === 'tk:canvas') canvas = !!m.on;
   });
+  // The canvas's keys, wheel and middle drag, as the slot's bridge tells them (lib/hl-preview/bridge-core.ts).
+  var canvas = false, spaceDown = false, mid = null;
+  addEventListener('keydown', function (e) {
+    if (!canvas || e.code !== 'Space' || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    e.preventDefault();
+    if (!e.repeat && !spaceDown) { spaceDown = true; send({ type: 'tk:space', down: true }); }
+  }, true);
+  addEventListener('keyup', function (e) {
+    if (e.code === 'Space' && spaceDown) { spaceDown = false; send({ type: 'tk:space', down: false }); }
+  }, true);
+  addEventListener('wheel', function (e) {
+    if (e.ctrlKey || e.metaKey) { e.preventDefault(); send({ type: 'tk:wheel', x: e.clientX, y: e.clientY, dy: e.deltaY }); return; }
+    if (!canvas) return;
+    var s = document.scrollingElement;
+    var room = (e.deltaY > 0 && s.scrollTop + s.clientHeight < s.scrollHeight - 1) || (e.deltaY < 0 && s.scrollTop > 0);
+    if (room) return;
+    e.preventDefault();
+    send({ type: 'tk:pan', dx: -e.deltaX, dy: -e.deltaY, by: 'wheel' });
+  }, { passive: false });
+  addEventListener('pointerdown', function (e) {
+    if (!canvas || e.button !== 1) return;
+    e.preventDefault(); mid = { x: e.screenX, y: e.screenY };
+  }, true);
+  addEventListener('pointermove', function (e) {
+    if (!mid) return;
+    send({ type: 'tk:pan', dx: e.screenX - mid.x, dy: e.screenY - mid.y, by: 'drag' });
+    mid = { x: e.screenX, y: e.screenY };
+  }, true);
+  addEventListener('pointerup', function () { mid = null; }, true);
   document.addEventListener('click', function (e) {
     if (!picking) return;
     e.preventDefault(); e.stopPropagation();

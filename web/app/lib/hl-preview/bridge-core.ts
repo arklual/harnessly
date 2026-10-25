@@ -37,7 +37,12 @@ export type TParentMessage =
    * The whole set of looks the person is trying on the blocks they picked, by the number `tk:picked` gave each. A block
    * that is no longer in the set gets back what it had; the answer is `tk:styled`.
    */
-  | { type: 'tk:styles'; items: IStyleItem[] };
+  | { type: 'tk:styles'; items: IStyleItem[] }
+  /**
+   * The page stands on a canvas (a design): Space held over it (`tk:space`), a drag with the middle button and a wheel
+   * nothing on the page can scroll by (`tk:pan`) are the canvas's, and are told to the parent.
+   */
+  | { type: 'tk:canvas'; on: boolean };
 
 /** What is tried on one picked block; null leaves that property as the page has it. */
 export interface IStyleItem {
@@ -142,11 +147,49 @@ export const parseParentMessage = (data: unknown): TParentMessage | null => {
     return { type: 'tk:fill', token: message.token };
   }
   if (message.type === 'tk:probe-login') return { type: 'tk:probe-login' };
+  if (message.type === 'tk:canvas' && typeof message.on === 'boolean')
+    return { type: 'tk:canvas', on: message.on };
   if (message.type === 'tk:styles') {
     const items = parseStyleItems(message.items);
     return items ? { type: 'tk:styles', items } : null;
   }
   return null;
+};
+
+/** Where Space is the page's own: a field being typed in. */
+export const isTypingTarget = (target: any): boolean =>
+  !!target &&
+  typeof target.closest === 'function' &&
+  target.closest(
+    'input:not([type="button"]):not([type="checkbox"]):not([type="radio"]):not([type="submit"]), textarea, select, [contenteditable]:not([contenteditable="false"])',
+  ) !== null;
+
+/**
+ * Whether the wheel's turn (dx, dy) scrolls something under `target`: an element of it with room left that way (its
+ * overflow lets it scroll), or the document itself when neither the root nor the body hides its overflow.
+ */
+export const scrollsBy = (win: any, doc: any, target: any, dx: number, dy: number): boolean => {
+  const room = (el: any, ok: (axis: 'x' | 'y') => boolean) =>
+    (dy > 0 && ok('y') && el.scrollTop + el.clientHeight < el.scrollHeight - 1) ||
+    (dy < 0 && ok('y') && el.scrollTop > 0) ||
+    (dx > 0 && ok('x') && el.scrollLeft + el.clientWidth < el.scrollWidth - 1) ||
+    (dx < 0 && ok('x') && el.scrollLeft > 0);
+  const root = doc.scrollingElement ?? doc.documentElement;
+  for (let el = target && target.nodeType === 1 ? target : target?.parentElement; el; el = el.parentElement) {
+    if (el === root || el === doc.body) continue;
+    const style = win.getComputedStyle(el);
+    const scrolls = (axis: 'x' | 'y') =>
+      /auto|scroll|overlay/.test(axis === 'y' ? style.overflowY : style.overflowX);
+    if (room(el, scrolls)) return true;
+  }
+  if (!root) return false;
+  const html = win.getComputedStyle(doc.documentElement);
+  const body = doc.body ? win.getComputedStyle(doc.body) : null;
+  const open = (axis: 'x' | 'y') => {
+    const of = (style: any) => (axis === 'y' ? style.overflowY : style.overflowX);
+    return !/hidden|clip/.test(of(html)) && !(body && /hidden|clip/.test(of(body)));
+  };
+  return room(root, open);
 };
 
 export const clip = (text: string, max: number): string =>
@@ -844,6 +887,77 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
     { capture: true, passive: false },
   );
 
+  // On a canvas (`tk:canvas` from the parent), what moves the canvas is told to the parent instead of being the page's:
+  // Space held (the canvas's hand, which lays a shield over this frame there), a drag with the middle button and a
+  // wheel nothing here can scroll by (after the page's own listeners, which may take it first).
+  let canvas = false;
+  let spaceDown = false;
+  let middle: { x: number; y: number } | null = null;
+  const postSpace = (down: boolean) => {
+    if (spaceDown === down) return;
+    spaceDown = down;
+    post({ type: 'tk:space', down });
+  };
+  win.addEventListener(
+    'keydown',
+    (event: any) => {
+      if (!canvas || event.code !== 'Space' || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (core.isTypingTarget(event.target)) return;
+      event.preventDefault();
+      if (!event.repeat) postSpace(true);
+    },
+    true,
+  );
+  win.addEventListener(
+    'keyup',
+    (event: any) => {
+      if (event.code !== 'Space' || !spaceDown) return;
+      event.preventDefault();
+      postSpace(false);
+    },
+    true,
+  );
+  win.addEventListener('blur', () => postSpace(false));
+  win.addEventListener(
+    'wheel',
+    (event: any) => {
+      if (!canvas || event.defaultPrevented || event.ctrlKey || event.metaKey) return;
+      const k = event.deltaMode === 1 ? 16 : 1;
+      const dx = (Number(event.deltaX) || 0) * k;
+      const dy = (Number(event.deltaY) || 0) * k;
+      if (core.scrollsBy(win, doc, event.target, dx, dy)) return;
+      event.preventDefault();
+      post({ type: 'tk:pan', dx: -dx, dy: -dy, by: 'wheel' });
+    },
+    { passive: false },
+  );
+  const onMiddleDown = (event: any) => {
+    if (!canvas || event.button !== 1) return;
+    // No autoscroll and no paste of the selection: the press is the canvas's.
+    event.preventDefault();
+    if (event.type === 'pointerdown')
+      middle = { x: Number(event.screenX) || 0, y: Number(event.screenY) || 0 };
+  };
+  win.addEventListener('pointerdown', onMiddleDown, true);
+  win.addEventListener('mousedown', onMiddleDown, true);
+  win.addEventListener(
+    'pointermove',
+    (event: any) => {
+      if (!middle) return;
+      // On the screen: the page moves under the pointer with the canvas, its own coordinates would not.
+      const x = Number(event.screenX) || 0;
+      const y = Number(event.screenY) || 0;
+      post({ type: 'tk:pan', dx: x - middle.x, dy: y - middle.y, by: 'drag' });
+      middle = { x, y };
+    },
+    true,
+  );
+  const endMiddle = (event: any) => {
+    if (middle && (event.type !== 'pointerup' || event.button === 1)) middle = null;
+  };
+  win.addEventListener('pointerup', endMiddle, true);
+  win.addEventListener('pointercancel', endMiddle, true);
+
   // A page can dispatch its own MessageEvent naming any source and origin, or patch the getters: only a trusted event,
   // read through the accessors taken now, comes from the parent.
   const isTrusted = (event: any) =>
@@ -861,7 +975,10 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
       else if (message.type === 'tk:highlight') flash(message.selector);
       else if (message.type === 'tk:pick') setPicking(message.on, false);
       else if (message.type === 'tk:styles') setStyles(message.items);
-      else if (message.type === 'tk:fill') {
+      else if (message.type === 'tk:canvas') {
+        canvas = message.on;
+        if (!canvas) postSpace(false);
+      } else if (message.type === 'tk:fill') {
         // No listener of the page sees the token: this one runs first (capture, registered before any script of the page).
         bound.stopImmediately.call(event);
         const result = core.redeemAndFill(win, doc, message.token, nonce, bound, core);

@@ -103,3 +103,50 @@ export const gestureOf = (event: Event): { scale: number; at: IPoint } => {
   const g = event as Event & { scale?: number; clientX?: number; clientY?: number };
   return { scale: g.scale ?? 1, at: { x: g.clientX ?? 0, y: g.clientY ?? 0 } };
 };
+
+/**
+ * How the view fits the box into the area, kept as the area or the device changes until the person moves the view:
+ * `auto` is the layout's own fit (never larger than the page's size), `width` and `height` fill one side of the area,
+ * `whole` is the largest view that shows all of the box.
+ */
+export const FIT = { auto: 'auto', width: 'width', height: 'height', whole: 'whole' } as const;
+export type TFit = (typeof FIT)[keyof typeof FIT];
+
+/** The area's padding, the room the layout keeps around the box (and under it for the pill). */
+export interface IInset {
+  l: number;
+  t: number;
+  r: number;
+  b: number;
+}
+
+/**
+ * The view of a fit: `box` is the box's size at the layout's fit, which the layout puts in the middle of the area's
+ * padded inside. Fitted by its width a page taller than the area shows its top; otherwise the box stands in the middle.
+ */
+export const fitView = (
+  mode: TFit,
+  box: { w: number; h: number },
+  area: { w: number; h: number },
+  pad: IInset,
+): IZoom => {
+  if (mode === FIT.auto || box.w <= 0 || box.h <= 0) return ZOOM_FIT;
+  const iw = Math.max(1, area.w - pad.l - pad.r);
+  const ih = Math.max(1, area.h - pad.t - pad.b);
+  const scales = { width: iw / box.w, height: ih / box.h, whole: Math.min(iw / box.w, ih / box.h) } as const;
+  const s = clamp(ZOOM.min, ZOOM.max, scales[mode]);
+  const w = box.w * s;
+  const h = box.h * s;
+  const left = pad.l + (iw - box.w) / 2;
+  const top = pad.t + (ih - box.h) / 2;
+  const toTop = mode === FIT.width && h > ih;
+  return { s, x: pad.l + (iw - w) / 2 - left, y: (toTop ? pad.t : pad.t + (ih - h) / 2) - top };
+};
+
+/**
+ * Whether a pan told by the page (a wheel nothing on it could scroll by, a drag with the middle button) moves the
+ * canvas: never while the view is locked, and a wheel leaves alone a page that fills the area at its fit — there it
+ * would only push the page away.
+ */
+export const takesPagePan = (o: { locked: boolean; drag: boolean; fill: boolean; atFit: boolean }): boolean =>
+  !o.locked && (o.drag || !(o.fill && o.atFit));

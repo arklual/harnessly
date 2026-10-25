@@ -135,6 +135,8 @@ html[data-theme='light'] {
   --hx-bg-window: #ffffff;
   /* The right pane: set apart from the window by its tone, never by a frame. */
   --hx-bg-pane: var(--hx-bg-rail);
+  /* The canvas a design stands on (Designly): a neutral a step under the pane, so the page's edges read. */
+  --hx-bg-canvas: var(--hx-p-gray-100);
   --hx-shadow-window: 0 1px 3px rgba(12, 14, 34, 0.04);
   --hx-scrollbar: rgba(12, 14, 34, 0.16);
   --hx-scrollbar-hover: rgba(12, 14, 34, 0.32);
@@ -174,6 +176,7 @@ html[data-theme='dark'] {
   --hx-shell-active: oklch(1 0 0 / 0.08);
   --hx-bg-window: oklch(0.155 0 0);
   --hx-bg-pane: var(--hx-bg-raised);
+  --hx-bg-canvas: oklch(0.115 0 0);
   --hx-shadow-window: 0 16px 40px rgba(0, 0, 0, 0.5);
   --hx-scrollbar: oklch(1 0 0 / 0.16);
   --hx-scrollbar-hover: oklch(1 0 0 / 0.3);
