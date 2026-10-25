@@ -11,7 +11,6 @@
 @media not all and (max-width: 900px) {
   .hx-app[data-tabs] {
     grid-template-rows: var(--hx-tabs-h) minmax(0, 1fr);
-    row-gap: 0;
   }
   .hx-app[data-tabs] > .hx-sidebar {
     grid-column: 1;
@@ -24,9 +23,7 @@
   .hx-app[data-tabs] > .hx-main {
     grid-column: 2;
     grid-row: 2;
-  }
-  /* The strip runs into the top edge of both blocks beside it. */
-  .hx-app[data-tabs] .hx-main > :is(.hx-chatcard, .hx-pane) {
+    margin-top: 0;
     border-top-left-radius: 12px;
     border-top-right-radius: 12px;
   }
@@ -406,22 +403,31 @@
   }
   .hx-app.hx-app[data-peek] > .hx-sidebar {
     position: fixed;
-    top: var(--hx-block-gap);
-    bottom: var(--hx-block-gap);
-    left: var(--hx-block-gap);
+    top: 0;
+    bottom: 0;
+    left: 0;
     z-index: 80;
     width: var(--hx-sidebar-w);
-    box-shadow: var(--hx-shadow-overlay);
-    transition:
-      width 260ms var(--hx-ease-out),
-      box-shadow 260ms ease;
+    border-radius: 0 18px 18px 0;
+    background: var(--hx-shell);
+    box-shadow: var(--hx-shadow-window);
+    /* It is laid out open at once and uncovered from the rail's edge (clip-path on the compositor): its rows are never
+       laid out narrower on the way, and it has no frame, only its tone and a soft shadow (TCK-3156). */
+    clip-path: inset(0 -64px 0 0);
+    animation: hx-peek-in 240ms var(--hx-ease-out) backwards;
   }
   .hx-app.hx-app[data-peek='closing'] > .hx-sidebar {
-    width: var(--hx-rail-w);
-    box-shadow: var(--hx-shadow-window);
-    transition:
-      width 220ms var(--hx-ease-out),
-      box-shadow 220ms ease;
+    animation: hx-peek-out 220ms var(--hx-ease-out) forwards;
+  }
+  @keyframes hx-peek-in {
+    from {
+      clip-path: inset(0 calc(100% - var(--hx-rail-w)) 0 0);
+    }
+  }
+  @keyframes hx-peek-out {
+    to {
+      clip-path: inset(0 calc(100% - var(--hx-rail-w)) 0 0);
+    }
   }
   /* The toggle pins the sidebar open here, it does not fold it: its «fold» tip would say the opposite. */
   .hx-app[data-peek] .hx-brand__close .hx-tip {

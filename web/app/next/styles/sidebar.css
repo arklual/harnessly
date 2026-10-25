@@ -629,7 +629,7 @@
   transition: opacity 200ms ease;
 }
 .hx-brand {
-  transition: padding 460ms var(--hx-side-ease);
+  transition: padding var(--hx-side-dur) var(--hx-side-ease);
 }
 .hx-brand__mark {
   position: relative;
@@ -685,8 +685,8 @@
   opacity: 0;
   overflow: hidden;
   transition:
-    width 460ms var(--hx-side-ease),
-    margin 460ms var(--hx-side-ease),
+    width var(--hx-side-dur) var(--hx-side-ease),
+    margin var(--hx-side-dur) var(--hx-side-ease),
     opacity 200ms ease;
 }
 .hx-project__mark {
@@ -696,7 +696,7 @@
   width: 15px;
   height: 18px;
   flex: none;
-  transition: width 460ms var(--hx-side-ease);
+  transition: width var(--hx-side-dur) var(--hx-side-ease);
 }
 .hx-project__mark > * {
   grid-area: 1 / 1;
@@ -707,7 +707,7 @@
 }
 .hx-user {
   transition:
-    padding 460ms var(--hx-side-ease),
+    padding var(--hx-side-dur) var(--hx-side-ease),
     background var(--hx-dur-sm);
 }
 .hx-railtip {
