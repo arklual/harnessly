@@ -494,6 +494,11 @@ const SiteView = ({
       slot.origin,
     );
   };
+  /** The page is on a canvas: its script tells Space and the middle button's drag (a board's says no hello). */
+  const onCanvas = () => {
+    const slot = slotOf();
+    slot?.frame.contentWindow?.postMessage({ type: 'tk:canvas', on: true }, slot.origin);
+  };
   const sendAnchors = () => {
     const slot = slotOf();
     slot?.frame.contentWindow?.postMessage(
@@ -581,6 +586,11 @@ const SiteView = ({
       }
       if (message?.k === 'lib-ready') {
         hostTweaks();
+        // A board of the library follows the pinned blocks itself (its script, not the slot's bridge, which says hello).
+        anchorStore.set(null);
+        sendAnchors();
+        // Its script tells Space and the middle button's drag on a canvas too.
+        frame.contentWindow?.postMessage({ type: 'tk:canvas', on: true }, origin);
         return;
       }
       if (message?.k === 'hello') {
@@ -1484,6 +1494,9 @@ const SiteView = ({
                                       setLoadedFor(frameKey);
                                       ping();
                                       hostTweaks();
+                                      anchorStore.set(null);
+                                      sendAnchors();
+                                      onCanvas();
                                     }}
                                   />
                                 )}
