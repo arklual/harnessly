@@ -9,13 +9,20 @@
 .hx-term[data-open='true'] {
   height: var(--term-h);
 }
+/* The open pane lies over the right of the window: the panel steps aside for it as the feed and the composer do. */
+.hx-main__body:has(.hx-stage[data-pane='true']) .hx-term {
+  padding-right: calc(var(--pane-w) + 12px);
+}
 .hx-term[data-drag='true'] {
   transition: none;
   user-select: none;
 }
 .hx-term__inner {
   height: calc(var(--term-h) - 10px);
-  margin: 0 10px 10px;
+  /* The panel keeps the composer's column: centred and no wider than it, so on a wide window it does not run
+     across the whole stage. */
+  width: min(100% - 20px, calc(var(--hx-feed-max) + 120px));
+  margin: 0 auto 10px;
   display: flex;
   flex-direction: column;
   border-radius: 16px;
@@ -137,6 +144,9 @@
 @media (max-width: 900px) {
   .hx-header__term {
     display: none;
+  }
+  .hx-main__body:has(.hx-stage[data-pane='true']) .hx-term {
+    padding-right: 0;
   }
 }
 /* xterm draws the session in the body; the design's lines were a picture of it. xterm is given the box's own colour
