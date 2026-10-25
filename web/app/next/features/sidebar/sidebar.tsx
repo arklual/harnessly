@@ -568,7 +568,7 @@ const Sidebar = ({
         {onDesignly && (
           <NavItem
             icon="palette"
-            label="Designly"
+            label={t('next.sidebar.designly')}
             current={view === SIDEBAR_VIEW.designly}
             index={2}
             onClick={onDesignly}
