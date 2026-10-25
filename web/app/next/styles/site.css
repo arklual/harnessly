@@ -2168,16 +2168,16 @@
     padding-inline: 0;
   }
 }
-/* The board itself: the design draws a picture in .hx-site__frame, here the frame holds the board's page. Its document
-   is light unless it says otherwise: the frame says so too, or a dark theme here would give it the browser's opaque
-   white backdrop past the board's edges instead of the canvas. */
+/* The board itself: the design draws a picture in .hx-site__frame, here the frame holds the board's page. It shows as a
+   browser would show it, whatever the theme here: light, on white where the page draws no background of its own. The
+   themed canvas is the area round the box. */
 .hx-site__iframe {
   display: block;
   width: 100%;
   height: 100%;
   border: 0;
   color-scheme: light;
-  background: var(--hx-bg-canvas);
+  background: #fff;
 }
 .hx-vp .hx-site__frame:has(.hx-site__iframe) {
   position: relative;
