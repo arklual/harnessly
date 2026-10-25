@@ -12,6 +12,8 @@ package delegation
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -203,7 +205,13 @@ func (s *Service) Delegate(ctx context.Context, callerID string, t Task) (wire.C
 	if title := []rune(cmd.Title); len(title) > wire.RefTitleMax {
 		cmd.Title = string(title[:wire.RefTitleMax])
 	}
-	switch cwd := strings.TrimSpace(t.Cwd); {
+	cwd := strings.TrimSpace(t.Cwd)
+	if cwd != "" && cwd != caller.Cwd {
+		if cwd, err = s.folder(ctx, caller, cwd); err != nil {
+			return wire.Conversation{}, err
+		}
+	}
+	switch {
 	case cwd != "" && cwd != caller.Cwd:
 		cmd.Cwd = cwd
 	case caller.ProjectID != nil:
@@ -223,6 +231,48 @@ func (s *Service) Delegate(ctx context.Context, callerID string, t Task) (wire.C
 		return wire.Conversation{}, refuse("not-found", "the chat went right after it started")
 	}
 	return rec, nil
+}
+
+// folder is the folder a task names for its chat, as it is on disk: an absolute path to a directory inside the
+// caller's folder or project, or inside a project the machine knows. Anywhere else only when the person let agents
+// write to any chat.
+func (s *Service) folder(ctx context.Context, caller wire.Conversation, cwd string) (string, error) {
+	if !filepath.IsAbs(cwd) {
+		return "", refuse("bad-cwd", "cwd must be an absolute path")
+	}
+	real, err := filepath.EvalSymlinks(filepath.Clean(cwd))
+	if err != nil {
+		return "", refuse("bad-cwd", "cwd %s does not exist", cwd)
+	}
+	if info, err := os.Stat(real); err != nil || !info.IsDir() {
+		return "", refuse("bad-cwd", "cwd %s is not a folder", cwd)
+	}
+	if s.settings().AnyChat {
+		return real, nil
+	}
+	roots := []string{caller.Cwd}
+	snap, err := s.Convs.Conversations(ctx)
+	if err != nil {
+		return "", refuse("unavailable", "the machine's chats did not answer: %v", err)
+	}
+	for _, p := range snap.Projects {
+		roots = append(roots, p.Path)
+	}
+	for _, root := range roots {
+		if root == "" {
+			continue
+		}
+		if r, err := filepath.EvalSymlinks(root); err == nil && inside(r, real) {
+			return real, nil
+		}
+	}
+	return "", refuse("bad-cwd", "cwd %s is outside this chat's folder and the machine's projects; the person can allow it in the settings", cwd)
+}
+
+// inside tells whether path is root or below it; both are clean absolute paths.
+func inside(root, path string) bool {
+	rel, err := filepath.Rel(root, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, "../")
 }
 
 // model is the task's model as the wire has it: nil for the default with the default effort.

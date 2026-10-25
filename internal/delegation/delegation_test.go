@@ -2,6 +2,7 @@ package delegation
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -18,14 +19,15 @@ import (
 // fakeConvs is the machine's conversations with scripted agents: a created chat starts working on its first message,
 // and the test finishes its turns.
 type fakeConvs struct {
-	mu    sync.Mutex
-	recs  map[string]wire.Conversation
-	order []string
-	feeds map[string][]wire.Entry
-	turns map[string][]wire.Turn
-	sent  map[string][]string // the texts DeliverPeer queued, by conversation
-	n     int
-	now   func() time.Time
+	mu       sync.Mutex
+	recs     map[string]wire.Conversation
+	order    []string
+	feeds    map[string][]wire.Entry
+	turns    map[string][]wire.Turn
+	sent     map[string][]string // the texts DeliverPeer queued, by conversation
+	projects []wire.Project
+	n        int
+	now      func() time.Time
 }
 
 func newFake(now func() time.Time) *fakeConvs {
@@ -53,7 +55,7 @@ func (f *fakeConvs) Record(id string) (wire.Conversation, bool) {
 func (f *fakeConvs) Conversations(context.Context) (wire.ConvsSnapshot, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	out := wire.ConvsSnapshot{}
+	out := wire.ConvsSnapshot{Projects: f.projects}
 	for _, id := range f.order {
 		if r, ok := f.recs[id]; ok {
 			out.Conversations = append(out.Conversations, r)
@@ -343,6 +345,56 @@ func TestDelegationLimits(t *testing.T) {
 }
 
 // A chat wakes its parent at most MaxWakes times, and a chat whose parent did not ask never.
+func TestDelegatedFolderIsChecked(t *testing.T) {
+	r := newTestRig(t)
+	base := t.TempDir()
+	mk := func(name string) string {
+		dir := filepath.Join(base, name)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	own, project, outside := mk("own"), mk("project"), mk("outside")
+	sub := mk("own/sub")
+	if err := os.Symlink(outside, filepath.Join(own, "escape")); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(own, "notes.txt")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r.convs.add(wire.Conversation{ID: "tab-here", Title: "Here", Cwd: own, Provider: wire.ProviderClaude})
+	r.convs.projects = []wire.Project{{ID: "p1", Path: project}}
+	delegate := func(cwd string) (string, bool) {
+		return r.call("tab-here", "delegate_task", map[string]any{"provider": "claude", "prompt": "do it", "cwd": cwd})
+	}
+	for _, cwd := range []string{sub, own + "/sub/../sub", project, filepath.Join(project)} {
+		if text, isErr := delegate(cwd); isErr {
+			t.Fatalf("%s: %s", cwd, text)
+		}
+	}
+	for cwd, want := range map[string]string{
+		"sub":                               "absolute",
+		outside:                             "outside",
+		filepath.Join(own, "escape"):        "outside", // a link out of the folder is where it leads
+		filepath.Join(own, "missing"):       "does not exist",
+		file:                                "not a folder",
+		filepath.Join(own, "..", "outside"): "outside",
+	} {
+		if text, isErr := delegate(cwd); !isErr || !strings.Contains(text, "bad-cwd") || !strings.Contains(text, want) {
+			t.Fatalf("%s: %s", cwd, text)
+		}
+	}
+	r.svc.Settings = func() wire.DelegationSettings { return wire.DelegationSettings{MaxChildren: 10, AnyChat: true} }
+	if text, isErr := delegate(outside); isErr {
+		t.Fatalf("the person let agents anywhere: %s", text)
+	}
+	if text, isErr := delegate("relative"); !isErr || !strings.Contains(text, "absolute") {
+		t.Fatalf("relative even so: %s", text)
+	}
+}
+
 func TestWakeUpsAreBounded(t *testing.T) {
 	r := newTestRig(t)
 	text, _ := r.call("tab-root", "delegate_task", map[string]any{"provider": "claude", "prompt": "a", "notify": true})

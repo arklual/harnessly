@@ -88,3 +88,34 @@ func TestDelegationCallerIsFoundByTheConnection(t *testing.T) {
 		t.Fatalf("from outside on the pane's port: %q (%s)", got[0], got[1])
 	}
 }
+
+// A conversation kept for a socket holds only while the process it was found in still holds the socket.
+func TestDelegationCallerIsRecheckedOnEveryCall(t *testing.T) {
+	cache := &callerCache{panes: tmux.New(tmux.Names{Socket: fmt.Sprintf("hs-test-none-%d", rand.IntN(1_000_000_000)), Prefix: "hs-"}),
+		convOf: func(string) string { return "" }}
+	got := make(chan [2]string, 2)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		inode, why := socketOf(r)
+		if inode == "" {
+			got <- [2]string{"", why}
+			return
+		}
+		var ids [2]string
+		for i, pid := range []int{os.Getpid(), 1} {
+			cache.mu.Lock()
+			cache.seen = map[string]cachedCaller{inode: {conv: "tab-kept", pid: pid, at: time.Now()}}
+			cache.mu.Unlock()
+			ids[i], _ = cache.of(r)
+		}
+		got <- ids
+	}))
+	defer srv.Close()
+	res, err := http.Get(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if ids := <-got; ids != [2]string{"tab-kept", ""} {
+		t.Fatalf("kept while held, looked up anew when not: %q", ids)
+	}
+}

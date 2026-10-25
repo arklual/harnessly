@@ -78,8 +78,9 @@ func (v *v2Live) serveDelegation(done <-chan struct{}) {
 }
 
 // callerCache finds the conversation whose agent made a request, by the connection. Each call reads which socket the
-// connection is again; what is kept is the conversation found for that socket (its inode), so a later connection
-// over the same addresses, a socket of its own, is looked up anew.
+// connection is again; what is kept is the conversation found for that socket (its inode) and the process below the
+// chat's pane that held it, checked to still hold it on every call. A later connection over the same addresses, a
+// socket of its own, is looked up anew.
 type callerCache struct {
 	panes  *tmux.Tmux
 	convOf func(session string) string
@@ -90,6 +91,7 @@ type callerCache struct {
 
 type cachedCaller struct {
 	conv string
+	pid  int // the process below the conversation's pane that holds the socket
 	at   time.Time
 }
 
@@ -106,12 +108,12 @@ func (c *callerCache) of(r *http.Request) (string, string) {
 		return "", why
 	}
 	c.mu.Lock()
-	if hit, ok := c.seen[inode]; ok && time.Since(hit.at) < callerKept {
-		c.mu.Unlock()
+	hit, ok := c.seen[inode]
+	c.mu.Unlock()
+	if ok && time.Since(hit.at) < callerKept && proc.HoldsSocket(hit.pid, inode) {
 		return hit.conv, ""
 	}
-	c.mu.Unlock()
-	conv, why := c.find(inode)
+	conv, pid, why := c.find(inode)
 	if conv == "" {
 		return "", why
 	}
@@ -120,7 +122,7 @@ func (c *callerCache) of(r *http.Request) (string, string) {
 	if c.seen == nil || len(c.seen) > 256 {
 		c.seen = map[string]cachedCaller{}
 	}
-	c.seen[inode] = cachedCaller{conv: conv, at: time.Now()}
+	c.seen[inode] = cachedCaller{conv: conv, pid: pid, at: time.Now()}
 	return conv, ""
 }
 
@@ -139,11 +141,11 @@ func socketOf(r *http.Request) (string, string) {
 	return inode, ""
 }
 
-// find is the conversation below whose pane a process holds the socket.
-func (c *callerCache) find(inode string) (string, string) {
+// find is the conversation below whose pane a process holds the socket, and that process.
+func (c *callerCache) find(inode string) (string, int, string) {
 	panes, ok := c.panes.ReadAllPanes()
 	if !ok {
-		return "", "tmux did not answer"
+		return "", 0, "tmux did not answer"
 	}
 	for session, p := range panes {
 		conv := c.convOf(session)
@@ -152,9 +154,9 @@ func (c *callerCache) find(inode string) (string, string) {
 		}
 		for _, pid := range proc.Descendants(p.PID) {
 			if proc.HoldsSocket(pid, inode) {
-				return conv, ""
+				return conv, pid, ""
 			}
 		}
 	}
-	return "", "the call comes from a process outside the machine's chats"
+	return "", 0, "the call comes from a process outside the machine's chats"
 }
