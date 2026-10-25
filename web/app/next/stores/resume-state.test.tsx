@@ -10,7 +10,7 @@ import { resetCore } from '@/next/core/testing/reset';
 import type { FakeRuntime } from '@/next/core/testing/fake-runtime';
 import { bootFake, settle, useFakeTime } from '@/next/core/testing/setup';
 import type { ClientId, ConvId, Message } from '@/next/protocol/v2';
-import { gatesStore, nowStore, openGates, queueStore } from '@/next/stores/conversation';
+import { feedStore, gatesStore, nowStore, openGates, queueStore } from '@/next/stores/conversation';
 import { putMachines } from '@/next/stores/machines';
 import { messagesStore } from '@/next/stores/messages';
 
@@ -47,7 +47,7 @@ async function save(close: () => void): Promise<object> {
   return {};
 }
 
-/** F5: every store is empty, the runtime is the same one (it replays, it sends no snapshot). */
+/** F5: every store is empty, the runtime is the same one (it replays, then an empty snapshot "after" says it is done). */
 async function reload(rt: FakeRuntime, kv: KV, m: string): Promise<() => void> {
   persistence!.stop();
   resetCore();
@@ -127,6 +127,19 @@ describe('F5 on a chat the runtime resumes by replay', () => {
     await settle();
     await settle();
     expect(nowStore.get(CONV)?.thought).toBe('Дальше');
+    again();
+  });
+
+  it('takes the cached feed for caught up once the replay ends, even a replay of nothing', async () => {
+    const kv = memoryKV();
+    const { rt, m } = await openAndSave(kv);
+    const rows = feedStore.get(CONV)!.rows;
+
+    const again = await reload(rt, kv, m);
+    await settle();
+    await settle();
+    expect(feedStore.get(CONV)?.source).toBe('live');
+    expect(feedStore.get(CONV)?.rows).toEqual(rows);
     again();
   });
 

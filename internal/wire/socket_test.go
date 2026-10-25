@@ -321,7 +321,7 @@ func TestSendPlaysTheWholeWay(t *testing.T) {
 }
 
 // The network goes away mid-stream: the page comes back on a new socket with its epoch and seq, and gets exactly
-// the events it missed, no snapshot, no gap.
+// the events it missed, no gap, and then a snapshot "after" them that adds no turns or entries: it has caught up.
 func TestResumeAfterTheConnectionDrops(t *testing.T) {
 	g := newRig(t, 30*time.Millisecond)
 	s := g.dial()
@@ -342,9 +342,52 @@ func TestResumeAfterTheConnectionDrops(t *testing.T) {
 		t.Fatal("the same runtime keeps its epoch")
 	}
 	s.send(wire.SubFrame{Ch: ch, Epoch: epoch, AfterSeq: &last})
-	rest := s.until(ch, last, isType(wire.EvTurnFinished))
-	if len(rest) == 0 {
-		t.Fatal("nothing replayed")
+	var rest []wire.EvFrame
+	for {
+		f := s.read()
+		if ev, ok := f.(wire.EvFrame); ok && ev.Ch == ch {
+			if ev.Seq != last+1 {
+				t.Fatalf("seq %d after %d: a gap", ev.Seq, last)
+			}
+			last = ev.Seq
+			rest = append(rest, ev)
+			continue
+		}
+		snap, ok := f.(wire.SnapshotFrame)
+		if !ok || snap.Ch != ch {
+			continue
+		}
+		if len(rest) == 0 {
+			t.Fatal("nothing replayed before the snapshot")
+		}
+		if snap.Mode != wire.SnapshotAfter || snap.Seq != last || len(snap.Conv.Turns) != 0 || len(snap.Conv.Entries) != 0 {
+			t.Fatalf("after the replay: %s seq %d (last %d), %d turns, %d entries", snap.Mode, snap.Seq, last,
+				len(snap.Conv.Turns), len(snap.Conv.Entries))
+		}
+		break
+	}
+}
+
+// A page that comes back with nothing missed gets no events, and a snapshot "after" its cursor all the same: without
+// it, it could not tell a replay of nothing from one still on its way, and would show its cached feed as complete.
+func TestResumeWithNothingMissedSaysCaughtUp(t *testing.T) {
+	g := newRig(t, time.Hour)
+	s := g.dial()
+	s.hello()
+	ch := wire.ConvChannel("tab-s4Qrea")
+	s.send(wire.SubFrame{Ch: ch})
+	snap := s.snapshot(ch)
+	epoch := g.hub.Epoch()
+	s.send(wire.UnsubFrame{Ch: ch})
+	seq := snap.Seq
+	s.send(wire.SubFrame{Ch: ch, Epoch: epoch, AfterSeq: &seq})
+	again := s.snapshot(ch)
+	if again.Mode != wire.SnapshotAfter || again.Seq != seq || len(again.Conv.Turns) != 0 || len(again.Conv.Entries) != 0 {
+		t.Fatalf("resume: %s seq %d (cursor %d), %d turns, %d entries", again.Mode, again.Seq, seq, len(again.Conv.Turns),
+			len(again.Conv.Entries))
+	}
+	if again.Conv.Queue.Rev != snap.Conv.Queue.Rev {
+		t.Fatalf("queue rev %d, the first snapshot had %d", again.Conv.Queue.Rev, snap.Conv.Queue.Rev)
 	}
 }
 
