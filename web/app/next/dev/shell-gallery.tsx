@@ -516,6 +516,10 @@ const Gallery = () => {
   const [now] = useState(() => Date.now());
   const [chats, setChats] = useState<ISidebarChat[]>(() => seedChats(now));
   const [projects, setProjects] = useState<readonly ISidebarProject[]>(PROJECTS);
+  // The strip keeps its own order, as the tabs store does: a carried tab stays where it is put.
+  const [stripTabs, setStripTabs] = useState<readonly IStripTab[]>(
+    TABS === 'many' ? MANY_STRIP_TABS : STRIP_TABS,
+  );
   const [favorites, setFavorites] = useState<ISidebarFavorites>(
     FAVS === 'none' ? { groups: [], loose: [] } : SEED_FAVORITES,
   );
@@ -735,12 +739,19 @@ const Gallery = () => {
       tabs={
         TABS ? (
           <TabStrip
-            tabs={TABS === 'many' ? MANY_STRIP_TABS : STRIP_TABS}
+            tabs={stripTabs}
             active={currentId ?? 'c-plan'}
             onActivate={setCurrentId}
             onClose={() => {}}
             onNew={() => setCurrentId(null)}
-            onMove={() => {}}
+            onMove={(id, index) =>
+              setStripTabs((current) => {
+                const tab = current.find((item) => item.id === id);
+                if (!tab) return current;
+                const rest = current.filter((item) => item.id !== id);
+                return [...rest.slice(0, index), tab, ...rest.slice(index)];
+              })
+            }
             onCloseOthers={() => {}}
             onCloseRight={() => {}}
           />

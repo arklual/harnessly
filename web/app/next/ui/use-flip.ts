@@ -17,6 +17,13 @@ const useFlip = (root: RefObject<HTMLElement | null>, onlyReorder = false, axis:
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
+    // A row carried by ui/use-drag is placed by it, and so are its neighbours, up to the render that brings the new
+    // order: what moved then is where it was drawn already. The places are forgotten, and the next render starts anew.
+    const carried = '[data-drag-held]';
+    if (el.closest(carried) || el.querySelector(carried)) {
+      tops.current = new Map();
+      return;
+    }
     // Places are measured in the root's own content, so a root that scrolls between renders moves nothing.
     const across = axis === AXIS.x;
     const rootRect = el.getBoundingClientRect();
@@ -44,7 +51,6 @@ const useFlip = (root: RefObject<HTMLElement | null>, onlyReorder = false, axis:
     for (const [node, delta] of moved) {
       const parent = node.parentElement?.closest<HTMLElement>('[data-flip]');
       if (parent && moved.has(parent)) continue;
-      if (node.hasAttribute('data-dragging')) continue;
       const shift = across ? 'translateX' : 'translateY';
       node.animate([{ transform: `${shift}(${delta}px)` }, { transform: `${shift}(0)` }], {
         duration: DURATION_MS,

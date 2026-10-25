@@ -22,7 +22,6 @@ import {
   type TDirection,
 } from '@/next/features/composer/queue-order';
 import type { QueuePause, QueueRow } from '@/next/features/composer/types';
-import DragGhost from '@/next/ui/drag-ghost';
 import { boxOf, markEdit, noteExit, rowStands } from '@/next/ui/flight';
 import Icon, { type TIconName } from '@/next/ui/icon';
 import { PRESENCE, useLeavingList, usePresence } from '@/next/ui/presence';
@@ -112,8 +111,6 @@ const Row = ({
   // Where the words stood when the row went: a bubble that takes the message into the feed flies out of this place.
   // A design's notes ride in the text as `<annotation>` blocks for the agent; the row shows the words and a line per note.
   const { text: words, notes } = useMemo(() => readAnnotated(row.text), [row.text]);
-  const label =
-    words || notes.map((note) => note.page || note.element).join(', ') || t('next.queue.attachmentsOnly');
   useLayoutEffect(() => {
     if (leaving && mainRef.current) noteExit(row.clientId, boxOf(mainRef.current), words);
   }, [leaving, row.clientId, words]);
@@ -157,7 +154,7 @@ const Row = ({
             className="hx-queue__grip"
             data-drag={grip?.locked ? undefined : QUEUED}
             data-drag-id={row.clientId}
-            data-drag-label={label}
+            data-drag-box="drop"
             aria-label={t('next.queue.reorder')}
             aria-keyshortcuts="ArrowUp ArrowDown Alt+ArrowUp Alt+ArrowDown"
             onKeyDown={onGripKey}
@@ -290,7 +287,7 @@ const Stack = ({ props, closing }: { props: IQueueProps; closing: boolean }) => 
     },
     [onMove],
   );
-  const drag = useDrag({
+  useDrag({
     listRef,
     dragKinds: QUEUED_KINDS,
     dropKinds: QUEUED_KINDS,
@@ -339,7 +336,6 @@ const Stack = ({ props, closing }: { props: IQueueProps; closing: boolean }) => 
           </div>
         </div>
       </div>
-      <DragGhost ghost={drag.ghost} nodeRef={drag.ghostRef} iconOf={() => 'grip-vertical'} />
     </>
   );
 };
