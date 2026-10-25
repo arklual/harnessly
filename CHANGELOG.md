@@ -14,7 +14,8 @@ All notable changes to this project are documented here. The format follows
   message after it waited on that text until it expired. The typist now counts a message sent only once the box stayed
   free of it for 600 ms, a message typed into the turn is looked for in the box while it waits, and its own text there
   gets its Enter again (or fails it, the box cleared); a message held by someone else's text says «the terminal's
-  input line holds text».
+  input line holds text». A steered message the person pulled back by stopping the turn (Claude returns it to the box
+  for editing) is not Entered again: it shows «back in the terminal's input line», to retry or remove.
 - A message sent while the agent works is never lost and does not jump: it stands once in the stack over the
   field — «sending» at once, with a pencil (back into the field) and a bin — until the agent has it, then once in the
   feed at its place; a message typed into the turn (⌃↵) stands in the stack «the agent reads it after the current step»

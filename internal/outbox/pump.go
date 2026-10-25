@@ -454,6 +454,24 @@ func (b *Box) TurnStarted(turnID string, now time.Time) Change {
 	return ch
 }
 
+// Interrupted: the person stopped the turn (Escape in the terminal, stop from the page). Claude puts what waited in
+// its own queue back into the input box for editing: a steered message not read yet is there now, pulled back on
+// purpose, and is never Entered again by itself — it fails as returned-to-input, its retry (which finds the text in the
+// box and presses only its Enter) and its removal the person's to choose.
+func (b *Box) Interrupted(now time.Time) Change {
+	var ch Change
+	for _, r := range b.sorted() {
+		if !r.Steered || r.Message.State.K != wire.MsgInInput || r.recheck {
+			continue
+		}
+		if b.flight == r.Message.ClientID {
+			b.flight = ""
+		}
+		b.fail(&ch, r, wire.MsgFailedReturned, true, now)
+	}
+	return ch
+}
+
 // TurnEnded ends the messages of a turn that finished, failed or was interrupted.
 func (b *Box) TurnEnded(turnID string, now time.Time) Change {
 	var ch Change

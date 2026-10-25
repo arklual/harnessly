@@ -157,3 +157,48 @@ func TestASteeredMessageStuckInTheBoxFailsAndLeavesItClean(t *testing.T) {
 		t.Fatal("the text was left in the box")
 	}
 }
+
+// The person stops the turn while a steered message waits in Claude's queue: Claude puts it back into the input box
+// to be edited. It is not Entered again by itself — it fails as returned-to-input and is no longer looked for; its
+// retry presses only its Enter (the text is in the box, never typed twice), and it can be removed instead.
+func TestASteeredMessageReturnedByAnInterruptIsNotEnteredAgain(t *testing.T) {
+	r := newRig(t, tui(t, "claude-busy-spinner.ansi.txt"), wire.StateWorking)
+	r.leaves()
+	r.send("a", labText(), wire.ModeSteer)
+	r.pump()
+	if st := r.state("a"); st.K != wire.MsgInInput {
+		t.Fatalf("a: %+v", st)
+	}
+	// Escape: the turn ends interrupted, the queued text is back in the box.
+	r.agent.State = wire.AgentState{K: wire.StateIdle, Since: 2}
+	r.pane.screen = tui(t, "claude-2.1.310-input-long-enter-swallowed.ansi.txt")
+	r.record(r.box.Interrupted(r.clock.Now()))
+	if st := r.state("a"); st.K != wire.MsgFailed || st.Code != wire.MsgFailedReturned || !st.Retryable {
+		t.Fatalf("a: %s", r.trail("a"))
+	}
+	for i := 0; i < 6; i++ {
+		r.advance(steerRecheckEvery)
+	}
+	if got := r.typed(); len(got) != 1 || r.box.NeedsLook(r.clock.Now()) {
+		t.Fatalf("pressed into the person's edit: %v", got)
+	}
+	// The person retries it: only its Enter goes in.
+	ch, code := r.box.Retry("a", nil, r.clock.Now())
+	if code != "" {
+		t.Fatal(code)
+	}
+	r.record(ch)
+	r.pump()
+	if got := r.typed(); len(got) != 2 || got[1] != "keys:Enter" {
+		t.Fatalf("retry typed: %v", got)
+	}
+	// Or removes it.
+	r2 := newRig(t, tui(t, "claude-busy-spinner.ansi.txt"), wire.StateWorking)
+	r2.leaves()
+	r2.send("a", "now", wire.ModeSteer)
+	r2.pump()
+	r2.record(r2.box.Interrupted(r2.clock.Now()))
+	if _, code := r2.box.Cancel("a", r2.clock.Now()); code != "" || r2.state("a").K != wire.MsgCancelled {
+		t.Fatalf("%s %+v", code, r2.state("a"))
+	}
+}

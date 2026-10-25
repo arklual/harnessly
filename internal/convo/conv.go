@@ -364,6 +364,9 @@ func (c *conv) endTurn(id string, st wire.TurnStatus, failure *wire.TurnFailure,
 		}
 		c.change(c.box.TurnEnded(id, now), now)
 	}
+	if st == wire.TurnInterrupted {
+		c.change(c.box.Interrupted(now), now)
+	}
 	c.nowVal = nil
 	c.throttle.Reset()
 	c.lastTurn()

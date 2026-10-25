@@ -63,6 +63,7 @@ const FAILURE_KEYS: Partial<Record<MessageFailure, string>> = {
   'launch-failed': 'next.queue.failLaunch',
   'agent-gone': 'next.queue.failGone',
   'stuck-in-input': 'next.queue.failStuck',
+  'returned-to-input': 'next.queue.failReturned',
 };
 
 /** A queue held by a launch that failed or an agent that left says so; a pause of the person's is only a pause. */

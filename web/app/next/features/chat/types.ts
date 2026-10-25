@@ -152,7 +152,8 @@ export type MessageFailure =
   | 'type-failed'
   | 'stuck-in-input'
   | 'unconfirmed'
-  | 'expired';
+  | 'expired'
+  | 'returned-to-input';
 
 export type MessageState =
   | { k: 'queued'; position: number; reason: QueueReason }
