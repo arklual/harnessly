@@ -4,7 +4,7 @@
 // ⌘T, ⌘W, ⌘1…9, Ctrl+Tab.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import Router from '@/platform/router';
-import TabStrip, { type IStripTab } from '@/next/features/shell/tab-strip';
+import TabStrip, { PACE, type IStripTab, type TPace } from '@/next/features/shell/tab-strip';
 import { STATUS_LOOK } from '@/next/features/sidebar/status';
 import { CHAT_STATUS, type ISidebarChat } from '@/next/features/sidebar/types';
 import { t } from '@/next/i18n';
@@ -23,6 +23,13 @@ const SCROLLERS = ['.hx-feed', '.hx-set__page', '.hx-dl', '.hx-apps'] as const;
 /** A screen that comes back is waited for this long to have its scroller (a chat leaves first, then comes in). */
 const RESTORE_MS = 1500;
 const WAITING = new Set<string>([CHAT_STATUS.question, CHAT_STATUS.perm, CHAT_STATUS.plan]);
+
+/** A chat at work turns its icon: quickly for a turn, slowly while only its background agents run (as the sidebar). */
+const paceOf = (status: string): TPace | null => {
+  if (status === CHAT_STATUS.thinking) return PACE.working;
+  if (status === CHAT_STATUS.background) return PACE.background;
+  return null;
+};
 
 const FIXED: Record<Exclude<TRoute['kind'], 'chat' | 'site'>, { icon: string; title: () => string }> = {
   [ROUTE.home]: { icon: 'house', title: () => t('next.tabs.home') },
@@ -44,14 +51,14 @@ export const stripTabOf = (tab: ITab, chats: ReadonlyMap<string, ISidebarChat>):
       id: tab.id,
       title: chat?.title ?? tab.title ?? t('next.tabs.chat'),
       icon: look?.icon ?? 'message-square',
-      busy: status === CHAT_STATUS.thinking,
+      busy: paceOf(status),
       attention: WAITING.has(status),
     };
   }
   if (route.kind === ROUTE.site)
-    return { id: tab.id, title: tab.title ?? route.id, icon: 'pen-tool', busy: false, attention: false };
+    return { id: tab.id, title: tab.title ?? route.id, icon: 'pen-tool', busy: null, attention: false };
   const fixed = FIXED[route.kind];
-  return { id: tab.id, title: fixed.title(), icon: fixed.icon, busy: false, attention: false };
+  return { id: tab.id, title: fixed.title(), icon: fixed.icon, busy: null, attention: false };
 };
 
 /** The scroll of the screen on view, by scroller. */
@@ -192,6 +199,27 @@ export const useShellTabs = (chats: readonly ISidebarChat[] | null, enabled: boo
     [switchTo],
   );
 
+  // The tabs that stay after «close others» / «close right» include the one the menu is of: the window moves to it
+  // first when the one on view is among those that go, so its scroll and address are handled as for any switch.
+  const closeOthers = useCallback(
+    (id: string) => {
+      if (tabsSnapshot().active !== id) switchTo(id);
+      tabsStore.closeOthers(id);
+    },
+    [switchTo],
+  );
+
+  const closeRight = useCallback(
+    (id: string) => {
+      const now = tabsSnapshot();
+      const at = now.tabs.findIndex((tab) => tab.id === id);
+      const goes = now.tabs.slice(at + 1).some((tab) => tab.id === now.active);
+      if (goes) switchTo(id);
+      tabsStore.closeRight(id);
+    },
+    [switchTo],
+  );
+
   const newTab = useCallback(() => open({ kind: ROUTE.home }, false, 'end'), [open]);
 
   // The browser's shortcuts. In a plain browser tab Chrome keeps ⌘T, ⌘W and Ctrl+Tab for itself; in the installed
@@ -243,6 +271,8 @@ export const useShellTabs = (chats: readonly ISidebarChat[] | null, enabled: boo
         active={active.id}
         onActivate={switchTo}
         onClose={close}
+        onCloseOthers={closeOthers}
+        onCloseRight={closeRight}
         onNew={newTab}
         onMove={tabsStore.move}
       />

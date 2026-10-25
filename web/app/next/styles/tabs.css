@@ -1,6 +1,7 @@
 /* The tabs over the window (TCK-3156), the start page's places under its field, and the folded sidebar: its live
    chats and the sidebar opening over the window under a resting pointer. After the design's .hx-strip / .hx-tab
-   (lib/hx/components.css), drawn as a browser's strip: the active tab is the window's own colour and runs into it. */
+   (lib/hx/components.css), drawn as a browser's strip: the active tab is the window's own colour and runs into it. A tab
+   is as wide as its title between a least and a most; only a crowded strip narrows them, then it scrolls. */
 
 .hx-app {
   --hx-tabs-h: 42px;
@@ -63,11 +64,10 @@
 }
 
 .hx-gtab {
-  --dx: 0px;
   position: relative;
-  flex: 0 1 200px;
-  min-width: 56px;
-  max-width: 220px;
+  flex: 0 1 auto;
+  min-width: 120px;
+  max-width: 320px;
   height: 34px;
   display: flex;
   align-items: center;
@@ -78,13 +78,14 @@
   color: var(--hx-fg-3);
   font-size: var(--hx-text-sm);
   white-space: nowrap;
+  cursor: default;
   user-select: none;
   -webkit-user-select: none;
-  transform: translateX(var(--dx));
+  -webkit-touch-callout: none;
   transition:
     color 160ms ease,
     background 160ms ease,
-    transform 200ms var(--hx-ease-out);
+    opacity 160ms ease;
   animation: hx-gtab-in 260ms var(--hx-ease-out) backwards;
 }
 /* The hover of a quiet tab: a pill inside it, as a browser's. */
@@ -108,7 +109,7 @@
 }
 .hx-gtab[aria-selected='true'] {
   z-index: 1;
-  min-width: 108px;
+  min-width: 144px;
   background: var(--hx-bg-window);
   color: var(--hx-fg-1);
 }
@@ -133,9 +134,17 @@
 .hx-gtab[aria-selected='true'] .hx-gtab__ic {
   color: var(--hx-fg-2);
 }
-.hx-gtab .hx-gtab__ic--busy {
+/* An agent at work: the icon turns, as the sidebar's does (the same two paces and colours). The selector is as long as
+   the active tab's icon colour above, which would otherwise keep it grey. */
+.hx-gtab .hx-gtab__ic--working,
+.hx-gtab[aria-selected='true'] .hx-gtab__ic--working {
   color: var(--hx-accent);
-  animation: hx-gtab-spin 1.1s linear infinite;
+  animation: hx-spin 1.1s linear infinite;
+}
+.hx-gtab .hx-gtab__ic--background,
+.hx-gtab[aria-selected='true'] .hx-gtab__ic--background {
+  color: var(--hx-fg-3);
+  animation: hx-spin 2.4s linear infinite;
 }
 .hx-gtab__dot {
   position: absolute;
@@ -150,8 +159,7 @@
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
-  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent);
-  mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent);
+  text-overflow: ellipsis;
 }
 .hx-gtab__x {
   flex: none;
@@ -178,11 +186,34 @@
   background: var(--hx-bg-active);
   color: var(--hx-fg-1);
 }
-.hx-gtab[data-drag] {
-  z-index: 2;
-  transition:
-    color 160ms ease,
-    background 160ms ease;
+/* Carried: the tab stays where it was, quiet, while the ghost follows the pointer and a line marks the place. */
+.hx-gtabs__list[data-dragging],
+.hx-gtabs__list[data-dragging] .hx-gtab {
+  cursor: grabbing;
+}
+.hx-gtab[data-dragging] {
+  opacity: 0.38;
+}
+.hx-gtab__bar {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: -1px;
+  z-index: 3;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--hx-accent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+.hx-gtab[data-drop-edge='before'] > .hx-gtab__bar {
+  opacity: 1;
+}
+.hx-gtab[data-drop-edge='after'] > .hx-gtab__bar {
+  right: -1px;
+  left: auto;
+  opacity: 1;
 }
 .hx-gtab[data-state='closing'] {
   animation: hx-gtab-out 180ms cubic-bezier(0.4, 0, 1, 1) forwards;
@@ -205,10 +236,15 @@
     opacity: 0;
   }
 }
-@keyframes hx-gtab-spin {
-  to {
-    transform: rotate(360deg);
-  }
+
+/* The tab's menu is the sidebar's (sidebar.css); a choice that has nothing to do waits, dimmed. */
+.hx-cmenu-pos > .hx-cmenu[data-menu='tab'] {
+  min-width: 208px;
+}
+.hx-cmenu__item[data-disabled] {
+  opacity: 0.4;
+  cursor: default;
+  pointer-events: none;
 }
 
 .hx-gtabs__add {
@@ -392,6 +428,13 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  /* The interface stops endless motion for this setting (motion.css), but a turning icon is how a tab says that an agent
+     is at work: it keeps turning, slowly. Longhands, so the pause of a window in the background still holds. */
+  .hx-root .hx-gtab .hx-gtab__ic--working,
+  .hx-root .hx-gtab .hx-gtab__ic--background {
+    animation-duration: 2.8s !important;
+    animation-iteration-count: infinite !important;
+  }
   .hx-gtab,
   .hx-railchat,
   .hx-app.hx-app[data-peek] > .hx-sidebar {
