@@ -1733,3 +1733,14 @@ button.hx-project__add {
     min-height: 48px;
   }
 }
+
+/* A menu that is a bottom sheet on the phone (ui/menu-panel.tsx): its items a finger tall, their words body-sized. */
+@media (max-width: 900px) {
+  .hx-cmenu.hx-sheet-phone {
+    padding: 0 6px 6px;
+  }
+  .hx-cmenu.hx-sheet-phone .hx-cmenu__item {
+    min-height: 48px;
+    font-size: var(--hx-text-md);
+  }
+}
