@@ -281,17 +281,17 @@
     flex: none;
     height: 15px;
   }
+  /* Варианты делят ширину; не влезают в строку — переносятся на вторую целиком, ни один не обрезается и не уходит за
+     край карточки */
   .hx-set__row[data-type='seg'] .hx-set__seg {
     display: flex;
     flex: 1 1 100%;
+    flex-wrap: wrap;
+    border-radius: 17px;
   }
-  /* Как в макете: варианты делят ширину и сокращаются многоточием, ни один не уходит за край карточки */
   .hx-set__row[data-type='seg'] .hx-set__seg-item {
     flex: 1 1 auto;
-    min-width: 0;
-    padding: 0 8px;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    padding: 0 10px;
   }
 }
 

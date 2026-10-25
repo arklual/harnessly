@@ -378,6 +378,7 @@ const Shell = ({ owner }: IShellProps) => {
   );
   const chatActions = {
     ...model.actions,
+    onOpenInNewTab: tabs.enabled ? (id: string) => openInNewTab({ kind: ROUTE.chat, id }, true) : undefined,
     onNewProject: projectDialog.show,
     onNewChatIn: (projectId: string) => {
       newChatProjectStore.set(projectId);

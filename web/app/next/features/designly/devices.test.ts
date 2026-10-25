@@ -3,6 +3,7 @@ import {
   BARS,
   browserOf,
   deviceOf,
+  FILL_INSET,
   overviewOf,
   SCROLL_START,
   trackScroll,
@@ -14,11 +15,11 @@ import {
 const AREA = { w: 1172, h: 776 };
 
 describe('viewportOf', () => {
-  it('«Резина» is the area itself', () => {
+  it('«Резина» is the area with a margin of canvas round it', () => {
     expect(viewportOf(deviceOf('fill'), AREA, null, false)).toMatchObject({
       kind: VP_KIND.fill,
-      vw: 1172,
-      vh: 776,
+      vw: 1172 - 2 * FILL_INSET,
+      vh: 776 - 2 * FILL_INSET,
       fit: 1,
     });
   });

@@ -158,6 +158,8 @@ export interface IChatActions {
   /** A new chat in a project: the start page opens with the project chosen. */
   onNewChatIn?: (projectId: string) => void;
   onCopyLink?: (id: string) => Promise<void>;
+  /** The chat in a tab of its own behind the one on screen; absent where there is no strip of tabs. */
+  onOpenInNewTab?: (id: string) => void;
   /** The agent's terminal of a conversation (the phone shows it in the menu). */
   onTerminal?: (id: string) => void;
   /** Ends the chat's terminal and everything in it; the chat stays and the next message starts the agent again. */

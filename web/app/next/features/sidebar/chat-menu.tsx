@@ -34,6 +34,7 @@ export interface IChatMenuProps {
   onMove: (projectId: string | null) => void;
   onDelete: () => void;
   onCopyLink?: () => void;
+  onOpenInNewTab?: () => void;
   onTerminal?: () => void;
   /** «Завершить терминал»: set while the chat's terminal runs; asks first, in the menu itself. */
   onStopTerminal?: () => void;
@@ -66,6 +67,7 @@ const ChatMenu = ({
   onMove,
   onDelete,
   onCopyLink,
+  onOpenInNewTab,
   onTerminal,
   onStopTerminal,
   onGoal,
@@ -108,6 +110,12 @@ const ChatMenu = ({
                 </Menu.Item>
                 <Menu.Separator className="hx-cmenu__sep hx-cmenu__term" />
               </>
+            )}
+            {onOpenInNewTab && (
+              <Menu.Item className="hx-cmenu__item" onClick={onOpenInNewTab}>
+                <Icon name="external-link" size="sm" />
+                <span className="hx-cmenu__txt">{t('next.rowMenu.openInNewTab')}</span>
+              </Menu.Item>
             )}
             {actions.onRename && onStartRename && (
               <Menu.Item className="hx-cmenu__item" onClick={onStartRename}>

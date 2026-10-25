@@ -20,9 +20,10 @@ const tree = {
 };
 
 /** A frame whose window records what the bridge posts to it. */
-const setup = (active = true) => {
+const setup = (active = true, blank = false) => {
   const posted: { message: Record<string, unknown>; target: string }[] = [];
   const win = {
+    ...(blank ? { location: { href: 'about:blank' } } : {}),
     postMessage: (message: Record<string, unknown>, target: string) => posted.push({ message, target }),
   };
   const frameRef = { current: { contentWindow: win } as unknown as HTMLIFrameElement };
@@ -162,5 +163,11 @@ describe('useDomBridge', () => {
     await s.say({ type: 'tk:dom-changed' });
     await act(async () => void vi.advanceTimersByTime(400));
     expect(s.posted.filter((p) => p.message.type === 'tk:dom-tree').length).toBe(before + 1);
+  });
+
+  it('says nothing to a frame whose page has not come yet: it is still a blank page of this window', () => {
+    const s = setup(false, true);
+    s.view.rerender({ active: true });
+    expect(s.posted).toEqual([]);
   });
 });

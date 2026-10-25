@@ -353,13 +353,20 @@ export const useTabState = <T>(key: string, initial: T): [T, (next: T | ((curren
   return [value, set];
 };
 
-/** Names the active tab while it shows `path` (a design's title, once its library has come). */
+/**
+ * Names the active tab while it shows `path` (a design's title, once its library has come). The tab may take the path
+ * after the title is known (the shell moves it in an effect of its own, which runs after this one): the tab that is due
+ * a name is watched, not read once.
+ */
 export const useTabTitle = (path: string, title: string | null) => {
-  useEffect(() => {
-    if (!title) return;
+  const dueOf = () => {
     const current = activeTab(tabsSnapshot());
-    if (current.path === path) tabs.patch(current.id, { title });
-  }, [path, title]);
+    return title && current.path === path && current.title !== title ? current.id : null;
+  };
+  const due = useSyncExternalStore(subscribe, dueOf, dueOf);
+  useEffect(() => {
+    if (due !== null && title) tabs.patch(due, { title });
+  }, [due, title]);
 };
 
 // ── Whether the strip is on (Settings → General; this browser's, as the theme is) ──

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   activateTab,
@@ -25,6 +26,7 @@ import {
   tabs,
   tabsSnapshot,
   TABS_KEY,
+  useTabTitle,
   type ITabsState,
 } from '@/next/stores/tabs';
 
@@ -232,6 +234,15 @@ describe('tabs: persist', () => {
       expect(paths(tabsSnapshot())).toEqual(['/b', '/a']);
       for (const tab of [...tabsSnapshot().tabs]) tabs.close(tab.id);
       expect(paths(tabsSnapshot())).toEqual([HOME_PATH]);
+    });
+
+    it('names the tab that takes the path after the title came', () => {
+      startTabs(HOME_PATH, true);
+      const { unmount } = renderHook(() => useTabTitle('/designly/afisha', 'Афиша'));
+      expect(activeTab(tabsSnapshot()).title).toBeNull();
+      act(() => tabs.navigate('/designly/afisha'));
+      expect(activeTab(tabsSnapshot()).title).toBe('Афиша');
+      unmount();
     });
   });
 });

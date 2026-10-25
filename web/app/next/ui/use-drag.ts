@@ -45,6 +45,25 @@ export const SETTLE_MS = 180;
 /** After the owner has had the drop (and its promise, when it gives one, has settled), the new order has this long to come. */
 export const COMMIT_WAIT_MS = 1500;
 
+/** The longest wait for the click a touch ends with, before what follows a hold goes on without it. */
+const TOUCH_CLICK_MS = 450;
+
+/**
+ * Runs `then` after a finger that held a row has let go. The release is followed by the mouse events a browser makes of a
+ * touch, and a menu opened at once would take their press for one outside it: it opens after the click that ends them
+ * (or, when none comes, a moment later).
+ */
+export const afterTouchClick = (then: () => void) => {
+  let timer = 0;
+  const run = () => {
+    window.removeEventListener('click', run, true);
+    window.clearTimeout(timer);
+    then();
+  };
+  window.addEventListener('click', run, { capture: true, once: true });
+  timer = window.setTimeout(run, TOUCH_CLICK_MS);
+};
+
 const kindOf = <K extends string>(kinds: readonly K[], value: string | undefined): K | null =>
   kinds.find((kind) => kind === value) ?? null;
 
