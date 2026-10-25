@@ -2877,6 +2877,11 @@
     width 420ms var(--site-ease),
     height 420ms var(--site-ease);
 }
+/* Moving, the box is its own layer and keeps its raster; settled (use-canvas-zoom.ts, 150 ms after the last step), the
+   hint goes and the page is drawn again at its scale — sharp text at 125 % or 200 %, not a stretched bitmap. */
+.hx-vparea[data-zmoving='true'] .hx-vpbox {
+  will-change: transform;
+}
 .hx-vparea[data-zoomed='true'] .hx-vpgrab {
   display: none;
 }

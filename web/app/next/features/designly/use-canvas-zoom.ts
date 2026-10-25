@@ -62,6 +62,10 @@ export interface ICanvasZoom {
   fromPage: { space: (down: boolean) => void; pan: (dx: number, dy: number, drag: boolean) => void };
 }
 
+/** The smooth step of the view (site.css, .hx-vparea[data-zsmooth]) and the quiet after a move that counts as settled. */
+const SMOOTH_MS = 320;
+const SETTLE_MS = 150;
+
 /** What a press on the canvas must leave alone: its controls, the handles of «Резина», the pins. */
 const CONTROLS = 'button, a, input, textarea, select, [role="button"], .hx-vpgrab, .hx-ovw';
 
@@ -99,6 +103,7 @@ export const useCanvasZoom = (
   const shift = useRef<IPoint>({ x: 0, y: 0 });
   const fitRef = useRef<TFit | null>(FIT.auto);
   const lockedRef = useRef(false);
+  const settle = useRef(0);
   const [shown, setShown] = useState<IShown>(shownOf(ZOOM_FIT));
   const [fitMode, setFitMode] = useState<TFit | null>(FIT.auto);
   const [locked, setLocked] = useState(false);
@@ -152,6 +157,16 @@ export const useCanvasZoom = (
       ? shiftOf(next, { x: origin.x - home.left, y: origin.y - home.top })
       : { x: 0, y: 0 };
     area.dataset.zsmooth = String(smooth);
+    // While the view moves the box is a layer of its own, moved without a new raster each frame; once it settles it is
+    // drawn again at its scale, so a zoomed page is sharp and not a stretched picture of itself.
+    area.dataset.zmoving = 'true';
+    window.clearTimeout(settle.current);
+    settle.current = window.setTimeout(
+      () => {
+        area.dataset.zmoving = 'false';
+      },
+      smooth ? SMOOTH_MS + SETTLE_MS : SETTLE_MS,
+    );
     section.dataset.zsmooth = String(smooth);
     area.dataset.zoomed = String(!isFit(next));
     area.style.setProperty('--zx', `${next.x}px`);
@@ -196,6 +211,8 @@ export const useCanvasZoom = (
     if (on && fitRef.current !== null && fitRef.current !== FIT.auto)
       latestFitTo.current(fitRef.current, false);
   }, [box.w, box.h, on]);
+
+  useEffect(() => () => window.clearTimeout(settle.current), []);
 
   // The area changes its size (the pane is dragged wider): a kept fit is counted again, the box's corner moved, the
   // card's carry is counted again.

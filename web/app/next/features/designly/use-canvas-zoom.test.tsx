@@ -186,4 +186,22 @@ describe('useCanvasZoom', () => {
     act(() => view.result.current.fromPage.pan(0, -40, true));
     expect(area.style.getPropertyValue('--zy')).toBe('-40px');
   });
+  it('is a layer of its own while it moves, and drawn again at its scale once settled', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const { area } = setup();
+      vi.advanceTimersByTime(1000);
+      expect(area.dataset.zmoving).toBe('false');
+      wheel(area, { deltaX: -30, deltaY: 0 });
+      expect(area.dataset.zmoving).toBe('true');
+      vi.advanceTimersByTime(100);
+      wheel(area, { deltaX: -30, deltaY: 0 });
+      vi.advanceTimersByTime(100);
+      expect(area.dataset.zmoving).toBe('true');
+      vi.advanceTimersByTime(60);
+      expect(area.dataset.zmoving).toBe('false');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
