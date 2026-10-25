@@ -430,6 +430,11 @@ func (r *Runtime) Hook(id string, h Hook) error {
 			in.K = agentstate.PromptSubmit
 		case "stop":
 			in.K = agentstate.Stop
+			// Claude ends a turn whose call to the model was refused (its login expired) with a plain stop and the
+			// refusal as its last line: that turn failed, it did not answer.
+			if detail, ok := c.fd.ErrorEnd(""); ok {
+				in.K, in.TurnFailure, in.TurnDetail = agentstate.StopFailure, wire.TurnFailedApiError, detail
+			}
 		case "stop-failure":
 			in.K, in.TurnFailure = agentstate.StopFailure, h.Failure
 			if in.TurnFailure == "" {

@@ -310,7 +310,11 @@ func (c *conv) effects(effects []agentstate.Effect, before wire.AgentState, now 
 		case agentstate.TurnInterrupted:
 			c.endTurn(e.ID, wire.TurnInterrupted, nil, at, now)
 		case agentstate.TurnFailed:
-			c.endTurn(e.ID, wire.TurnFailed, &wire.TurnFailure{Code: e.Turn}, at, now)
+			failure := &wire.TurnFailure{Code: e.Turn}
+			if e.Detail != "" {
+				failure.Detail = &e.Detail
+			}
+			c.endTurn(e.ID, wire.TurnFailed, failure, at, now)
 		case agentstate.AskQuestion:
 			if g := c.gates[e.ID]; g != nil && g.q != nil {
 				c.emit(wire.QuestionAskedEv{Question: *g.q})
