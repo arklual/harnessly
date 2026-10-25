@@ -21,6 +21,7 @@ import {
   isPassingRefusal,
   isRetryableRefusal,
   messagesStore,
+  forgetMessage,
   moveLocally,
   putLocal,
   type MessageView,
@@ -227,21 +228,42 @@ export function cancelMessage(clientId: ClientId): OpHandle | null {
     if (unanswered) void runCommand(m.machineId, 'cancel', { conversationId: m.conversationId, clientId });
     return null;
   }
-  const handle = runCommand(m.machineId, 'cancel', { conversationId: m.conversationId, clientId });
-  void handle.done.then((st) => {
-    // The runtime never had it: the page's copy is all there is.
-    if (st.k === 'failed' && st.failure.r === 'refused' && st.failure.code === 'not-found') {
+  const conv = m.conversationId;
+  return forgetIfUnknown(
+    clientId,
+    conv,
+    runCommand(m.machineId, 'cancel', { conversationId: conv, clientId }),
+  );
+}
+
+/**
+ * The runtime does not know the message: it never had it (the page's copy is all there is, and it is cancelled), or it
+ * had it and let its finished record go (the page kept a stale copy, TCK-3156) — then the copy goes. Either way the
+ * person's Delete, «Сразу» or Изменить of it is done, not «не получилось».
+ */
+export function forgetIfUnknown(clientId: ClientId, conv: ConvId, handle: OpHandle): OpHandle {
+  const done = handle.done.then((st): Awaited<OpHandle['done']> => {
+    if (st.k !== 'failed' || st.failure.r !== 'refused' || st.failure.code !== 'not-found') return st;
+    const m = messagesStore.get(clientId);
+    if (m && m.rev === 0)
       moveLocally(clientId, () => ({ state: { k: 'cancelled', by: 'user' }, wait: null, issue: null }));
-    }
+    else forgetMessage(clientId);
+    const { op, machine, at } = st;
+    return { k: 'done', op, machine, at, result: { r: 'accepted', ch: `conv:${conv}`, seq: 0 } };
   });
-  return handle;
+  return { ...handle, done };
 }
 
 /** «Сразу»: the queued message goes next (now) or into the running turn (steer). */
 export function promoteMessage(clientId: ClientId, to: PromoteTo): OpHandle | null {
   const m = messagesStore.get(clientId);
   if (!m || !m.conversationId || m.rev === 0) return null;
-  return runCommand(m.machineId, 'promote', { conversationId: m.conversationId, clientId, to });
+  const conv = m.conversationId;
+  return forgetIfUnknown(
+    clientId,
+    conv,
+    runCommand(m.machineId, 'promote', { conversationId: conv, clientId, to }),
+  );
 }
 
 /** Sends an unanswered message again, keeping what the page said of the last try until the new one is answered. */

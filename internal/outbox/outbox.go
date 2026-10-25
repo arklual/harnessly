@@ -305,15 +305,29 @@ func nonNil[T any](s []T) []T {
 
 func blankText(s string) bool { return jscompat.Trim(s) == "" }
 
-// Cancel takes a queued message out; one already typed is too late.
+// over: the message has left the line for good — the agent answered it or the person took it back. A page that still
+// shows it in the queue missed the frames that said so (TCK-3156: a chat cached in the browser came back after its
+// messages were answered).
+func over(k wire.MessageStateKind) bool { return k == wire.MsgDone || k == wire.MsgCancelled }
+
+// resync answers a command on a message that is over with the message as it is, so the page that asked takes its true
+// state and the row leaves the queue: Delete, «Сразу», a move or Изменить of a delivered message is not refused, and
+// nothing is sent again.
+func resync(r *Record) Change {
+	var ch Change
+	ch.add(wire.MessageUpsertEv{Message: r.Message})
+	return ch
+}
+
+// Cancel takes a queued message out; one already typed is too late, one that is over is only shown as it is.
 func (b *Box) Cancel(clientID string, now time.Time) (Change, wire.RefuseCode) {
 	var ch Change
 	r, ok := b.recs[clientID]
 	switch {
 	case !ok:
 		return ch, wire.RefuseNotFound
-	case r.Message.State.K == wire.MsgCancelled:
-		return ch, ""
+	case over(r.Message.State.K):
+		return resync(r), ""
 	case r.Message.State.K != wire.MsgQueued && r.Message.State.K != wire.MsgFailed:
 		return ch, wire.RefuseTooLate
 	}
@@ -361,6 +375,8 @@ func (b *Box) Promote(clientID string, to wire.PromoteTo, agent wire.AgentState,
 	switch {
 	case !ok:
 		return ch, wire.RefuseNotFound
+	case over(r.Message.State.K):
+		return resync(r), ""
 	case r.Message.State.K != wire.MsgQueued:
 		return ch, wire.RefuseTooLate
 	case to == wire.PromoteToSteer && agent.K != wire.StateWorking:
@@ -386,6 +402,9 @@ func (b *Box) Move(clientID, before string, now time.Time) (Change, wire.RefuseC
 	r, ok := b.recs[clientID]
 	if !ok || (before != "" && b.recs[before] == nil) {
 		return ch, wire.RefuseNotFound
+	}
+	if over(r.Message.State.K) {
+		return resync(r), ""
 	}
 	from := slices.Index(b.items, clientID)
 	if r.Message.State.K != wire.MsgQueued || from < 0 {

@@ -236,8 +236,11 @@ export function startPersistence(kv: KV, o: PersistOptions = {}): Persistence {
       }
       // The least recent first, so the most recent ends at the head of the cache as it was before the reload.
       for (const [, f] of feeds.sort((a, b) => b[1].rank - a[1].rank)) {
+        // A chat whose snapshot came first has the runtime's word on its messages: the cached ones would bring back
+        // what the runtime has finished since (TCK-3156), so they are taken only before it.
+        const before = !feedStore.get(f.convId)?.loaded;
         importFeed(f);
-        for (const m of f.messages ?? []) if (!messagesStore.has(m.clientId)) putLocal(m);
+        if (before) for (const m of f.messages ?? []) if (!messagesStore.has(m.clientId)) putLocal(m);
         setResume(f.machineId, `conv:${f.convId}`, cachedResume(f));
         touchConversation(f.convId);
       }

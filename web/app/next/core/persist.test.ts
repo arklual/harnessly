@@ -11,7 +11,7 @@ import { sendMessage, startOutbox } from '@/next/commands';
 import { MEMORY_CHATS, recentConversations, touchConversation } from '@/next/stores/cache';
 import { applyStep, ensureFeed, entryStore, feedStore, key } from '@/next/stores/conversation';
 import { draftsStore, setDraft } from '@/next/stores/drafts';
-import { messagesStore } from '@/next/stores/messages';
+import { applyMessage, messagesStore } from '@/next/stores/messages';
 import type { ClientFrame, ConvId } from '@/next/protocol/v2';
 
 const CONV = 'tab-k3Jx9QmZ' as ConvId;
@@ -87,6 +87,57 @@ describe('F5', () => {
     expect(rt.ring(CH).events.filter((e) => e.e.type === 'message_upsert')).toHaveLength(1);
     await persistence.flushNow();
     expect(kv.dump().outbox.has(id)).toBe(false);
+    rel();
+  });
+
+  it('a message cached as queued that the runtime finished meanwhile is gone once the chat is back (TCK-3156)', async () => {
+    const kv = memoryKV();
+    const rt = new FakeRuntime();
+    const { m } = await bootFake({ rt });
+    const cachedIds = () =>
+      ((kv.dump().feeds.get(CONV) as { messages?: { clientId: string }[] } | undefined)?.messages ?? []).map(
+        (x) => x.clientId,
+      );
+    persistence = startPersistence(kv);
+    await persistence.ready;
+    const release = hub.openConversation(m, CONV);
+    await settle();
+    // As on prod: sent with a picture while the agent was busy, the page kept it queued{agent-busy} and went away.
+    const id = '01a170d2-4226-7110-a953-4ec030b1c0cc';
+    applyMessage(m, {
+      clientId: id,
+      conversationId: CONV,
+      text: 'И ещё, у меня почти полностью закончилась память',
+      attachments: [{ id: 'up_5GURGK5YLFFX2MQ4', name: 'CleanShot.png', kind: 'image', mime: 'image/png' }],
+      mode: 'queue',
+      kind: 'prompt',
+      createdAt: 1792894190386,
+      attempts: 0,
+      state: { k: 'queued', position: 2, reason: 'behind', wait: null },
+      rev: 4,
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    await persistence.flushNow();
+    expect(cachedIds()).toContain(id);
+    release();
+
+    persistence.stop();
+    resetCore();
+    persistence = startPersistence(kv);
+    await persistence.ready;
+    // The browser's cache brings it back into the queue before the network.
+    expect(messagesStore.get(id)?.state.k).toBe('queued');
+
+    // The runtime answered it long ago: its snapshot lists only the messages not over, and this one is not among them.
+    setFetch(rt.fetch);
+    putMachines([rt.machine]);
+    hub.start([m], m);
+    const rel = hub.openConversation(m, CONV);
+    await settle();
+    await settle();
+    expect(messagesStore.get(id)).toBeUndefined();
+    await persistence.flushNow();
+    expect(cachedIds()).not.toContain(id);
     rel();
   });
 
