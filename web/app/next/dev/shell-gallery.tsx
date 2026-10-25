@@ -239,15 +239,10 @@ const GalleryPane = ({
           ]}
           error={null}
           now={stamp}
-          systems={[]}
-          onCreate={() => Promise.resolve()}
           onPin={() => Promise.resolve()}
           onOpen={() => {}}
           onRetry={() => {}}
-          brief=""
-          onBrief={() => {}}
-          picker={null}
-          voice={{ recording: null, onCancel: () => {}, onFinish: () => {} }}
+          compose={null}
         />
       )}
       {tab === 'b1' && (

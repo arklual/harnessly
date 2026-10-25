@@ -53,6 +53,7 @@ import SiteSkeleton from '@/next/features/designly/site-skeleton';
 import { loadStageOf, type ILoadProgress } from '@/next/features/designly/site-load';
 import { useSiteLoad } from '@/next/features/designly/use-site-load';
 import SiteTweaks from '@/next/features/designly/site-tweaks';
+import { PaneDock } from '@/next/features/designly/site-dock';
 import type { MachineId } from '@/next/protocol/v2';
 import Icon from '@/next/ui/icon';
 import Swap from '@/next/ui/swap';
@@ -65,6 +66,7 @@ import '@/next/styles/designly.css';
 import '@/next/styles/vendor-devices.css';
 import '@/next/styles/site.css';
 import '@/next/styles/site-tools.css';
+import '@/next/styles/site-pane.css';
 
 const POP_MS = 200;
 const TAB_OUT_MS = 200;
@@ -83,6 +85,12 @@ export interface ISiteTab {
   /** The page on screen in this tab and its history. */
   hist: readonly string[];
   hi: number;
+}
+
+/** A design shown in the right pane: the bar has a way back to the library and a share, there is no strip of tabs, no chat. */
+export interface ISitePane {
+  onBack: () => void;
+  onShare: () => void;
 }
 
 export interface ISiteViewProps {
@@ -114,6 +122,8 @@ export interface ISiteViewProps {
   maxed: boolean;
   /** The chat beside the site and the field over it; without it the design is only looked at. */
   stage?: ISiteStage;
+  /** Set when the design is shown in the right pane. */
+  pane?: ISitePane;
   /** The page's preview slot, whose record DevTools read; without it the panel is not offered. */
   devtools?: {
     machine: MachineId;
@@ -236,6 +246,7 @@ const SiteView = ({
   onToggleMax,
   maxed,
   stage,
+  pane,
   devtools,
 }: ISiteViewProps) => {
   const pop = usePop();
@@ -283,7 +294,9 @@ const SiteView = ({
     reloadKey,
     dev && devTab === DEV_TAB.elements && devtools !== undefined,
   );
-  const underField = stage?.mode === 'island' || stage?.mode === 'notes';
+  // The pane's keys are the page's alone: its chat is beside it, and a key there must not act on the page.
+  const keys = pane === undefined;
+  const underField = keys && (stage?.mode === 'island' || stage?.mode === 'notes');
   const vp = area ? viewportOf(device, area, size, rot) : null;
   const framed = vp?.kind === VP_KIND.frame;
   const overview = vp?.kind === VP_KIND.overview;
@@ -487,7 +500,7 @@ const SiteView = ({
   });
 
   // «V» turns picking on and off, as the tip of the bar's button says; typing in a field is not for it.
-  const canPick = stage !== undefined && stage.picking !== null;
+  const canPick = keys && stage !== undefined && stage.picking !== null;
   useEffect(() => {
     if (!canPick) return;
     const onKey = (event: globalThis.KeyboardEvent) => {
@@ -501,7 +514,7 @@ const SiteView = ({
   }, [canPick]);
 
   // ⌥⌘I turns DevTools on and off, ⇧⌘C inspects an element on the page, Esc stops that; as the tips of the buttons say.
-  const canDev = devtools !== undefined;
+  const canDev = keys && devtools !== undefined;
   useEffect(() => {
     if (!canDev) return;
     const onKey = (event: globalThis.KeyboardEvent) => {
@@ -522,6 +535,7 @@ const SiteView = ({
 
   // ⌘R reloads the page of the design, ⇧⌘R clears the cache first, as the tips say; the browser's own reload is not wanted here.
   useEffect(() => {
+    if (!keys) return;
     const onKey = (event: globalThis.KeyboardEvent) => {
       if (event.code !== 'KeyR' || !(event.metaKey || event.ctrlKey) || event.altKey) return;
       event.preventDefault();
@@ -529,7 +543,7 @@ const SiteView = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [keys]);
 
   const closeTab = (id: string) => {
     setClosing(id);
@@ -717,7 +731,8 @@ const SiteView = ({
     <section
       className="hx-site"
       ref={sectionRef}
-      data-mode={stage?.mode ?? 'island'}
+      data-mode={pane ? 'pane' : (stage?.mode ?? 'island')}
+      data-variant={pane ? 'pane' : 'site'}
       data-dock={phone ? 'left' : (stage?.dock ?? 'left')}
       data-min={stage?.min ?? false}
       data-run={stage?.run ?? 'idle'}
@@ -728,141 +743,157 @@ const SiteView = ({
       {stage?.chat}
       <div className="hx-site__view">
         <div className="hx-browser">
-          <div className="hx-strip">
-            <button
-              type="button"
-              className="hx-head-btn hx-site__menu"
-              aria-label={t('next.header.openMenu')}
-              onClick={onOpenDrawer}
-            >
-              <Icon name="menu" />
-            </button>
-            {stage && (
+          {!pane && (
+            <div className="hx-strip">
               <button
                 type="button"
-                className="hx-tochat hx-site__back"
-                aria-label={t('next.site.toChat')}
-                onClick={() => stage.onSview(false)}
+                className="hx-head-btn hx-site__menu"
+                aria-label={t('next.header.openMenu')}
+                onClick={onOpenDrawer}
               >
-                <Icon name="message-square" size="sm" />
-                <span>{t('next.pane.chat')}</span>
+                <Icon name="menu" />
               </button>
-            )}
-            <div className="hx-strip__tabs" ref={tabsRef} role="tablist" aria-label={t('next.site.tabs')}>
-              {tabs.map((x) => {
-                const on = x.id === current?.id;
-                const path = x.hist[x.hi] ?? '';
-                return (
-                  <div
-                    key={x.id}
-                    className="hx-tab"
-                    role="tab"
-                    tabIndex={0}
-                    aria-selected={on}
-                    data-kind="page"
-                    data-state={closing === x.id ? 'closing' : 'open'}
-                    title={`${pageName(path)} — ${title}`}
-                    onClick={(event) => {
-                      if ((event.target as Element).closest('.hx-tab__x') || on) return;
-                      pop.close();
-                      onPickTab(x.id);
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' && event.target === event.currentTarget) onPickTab(x.id);
-                    }}
-                  >
-                    <Icon name="app-window" size="sm" className="hx-tab__ic" />
-                    <span className="hx-tab__name">{pageName(path)}</span>
-                    {tabs.length > 1 && (
-                      <button
-                        type="button"
-                        className="hx-tab__x"
-                        aria-label={t('next.site.closeTab')}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          closeTab(x.id);
-                        }}
-                      >
-                        <Icon name="x" size="sm" />
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-              <div className="hx-browser__anchor hx-tabs__add-anchor">
+              {stage && (
                 <button
                   type="button"
-                  className="hx-head-btn hx-tipped hx-tabs__add"
-                  aria-label={t('next.site.newTab')}
-                  aria-expanded={pop.pop === POP.add}
-                  onClick={() => pop.toggle(POP.add)}
+                  className="hx-tochat hx-site__back"
+                  aria-label={t('next.site.toChat')}
+                  onClick={() => stage.onSview(false)}
                 >
-                  <Icon name="plus" />
-                  <span className="hx-tip" data-pos="below">
-                    {t('next.site.newTab')}
-                  </span>
+                  <Icon name="message-square" size="sm" />
+                  <span>{t('next.pane.chat')}</span>
                 </button>
-                {pop.shownPop === POP.add && (
-                  <div className="hx-site-menu hx-site-menu--start" data-state={pop.state} role="menu">
-                    <div className="hx-dl-pop__label">{t('next.site.pages')}</div>
-                    {pages.map((p) => (
-                      <button
-                        key={p.path}
-                        type="button"
-                        role="menuitem"
-                        className="hx-option"
-                        onClick={() => {
-                          pop.close();
-                          onNewTab(p.path);
-                        }}
-                      >
-                        <span className="hx-option__text">
-                          <span className="hx-option__name">{p.name}</span>
-                          <span className="hx-option__desc">{p.path}</span>
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
+              )}
+              <div className="hx-strip__tabs" ref={tabsRef} role="tablist" aria-label={t('next.site.tabs')}>
+                {tabs.map((x) => {
+                  const on = x.id === current?.id;
+                  const path = x.hist[x.hi] ?? '';
+                  return (
+                    <div
+                      key={x.id}
+                      className="hx-tab"
+                      role="tab"
+                      tabIndex={0}
+                      aria-selected={on}
+                      data-kind="page"
+                      data-state={closing === x.id ? 'closing' : 'open'}
+                      title={`${pageName(path)} — ${title}`}
+                      onClick={(event) => {
+                        if ((event.target as Element).closest('.hx-tab__x') || on) return;
+                        pop.close();
+                        onPickTab(x.id);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' && event.target === event.currentTarget) onPickTab(x.id);
+                      }}
+                    >
+                      <Icon name="app-window" size="sm" className="hx-tab__ic" />
+                      <span className="hx-tab__name">{pageName(path)}</span>
+                      {tabs.length > 1 && (
+                        <button
+                          type="button"
+                          className="hx-tab__x"
+                          aria-label={t('next.site.closeTab')}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            closeTab(x.id);
+                          }}
+                        >
+                          <Icon name="x" size="sm" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+                <div className="hx-browser__anchor hx-tabs__add-anchor">
+                  <button
+                    type="button"
+                    className="hx-head-btn hx-tipped hx-tabs__add"
+                    aria-label={t('next.site.newTab')}
+                    aria-expanded={pop.pop === POP.add}
+                    onClick={() => pop.toggle(POP.add)}
+                  >
+                    <Icon name="plus" />
+                    <span className="hx-tip" data-pos="below">
+                      {t('next.site.newTab')}
+                    </span>
+                  </button>
+                  {pop.shownPop === POP.add && (
+                    <div className="hx-site-menu hx-site-menu--start" data-state={pop.state} role="menu">
+                      <div className="hx-dl-pop__label">{t('next.site.pages')}</div>
+                      {pages.map((p) => (
+                        <button
+                          key={p.path}
+                          type="button"
+                          role="menuitem"
+                          className="hx-option"
+                          onClick={() => {
+                            pop.close();
+                            onNewTab(p.path);
+                          }}
+                        >
+                          <span className="hx-option__text">
+                            <span className="hx-option__name">{p.name}</span>
+                            <span className="hx-option__desc">{p.path}</span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-            {stage && (
-              <SiteModes
-                mode={stage.mode}
-                onMode={(mode) => {
-                  const rect = sectionRef.current?.getBoundingClientRect();
-                  stage.onMode(mode, { width: rect?.width ?? 0, height: rect?.height ?? 0 });
-                }}
-              />
-            )}
-            {stage && (
+              {stage && (
+                <SiteModes
+                  mode={stage.mode}
+                  onMode={(mode) => {
+                    const rect = sectionRef.current?.getBoundingClientRect();
+                    stage.onMode(mode, { width: rect?.width ?? 0, height: rect?.height ?? 0 });
+                  }}
+                />
+              )}
+              {stage && (
+                <button
+                  type="button"
+                  className="hx-head-btn hx-site__swap"
+                  aria-label={stage.mode === 'chat' ? t('next.site.siteFull') : t('next.site.chatFull')}
+                  onClick={() => {
+                    const rect = sectionRef.current?.getBoundingClientRect();
+                    const size = { width: rect?.width ?? 0, height: rect?.height ?? 0 };
+                    stage.onMode(stage.mode === 'chat' ? 'island' : 'chat', size);
+                  }}
+                >
+                  <Icon name={stage.mode === 'chat' ? 'maximize-2' : 'message-square'} />
+                </button>
+              )}
               <button
                 type="button"
-                className="hx-head-btn hx-site__swap"
-                aria-label={stage.mode === 'chat' ? t('next.site.siteFull') : t('next.site.chatFull')}
-                onClick={() => {
-                  const rect = sectionRef.current?.getBoundingClientRect();
-                  const size = { width: rect?.width ?? 0, height: rect?.height ?? 0 };
-                  stage.onMode(stage.mode === 'chat' ? 'island' : 'chat', size);
-                }}
+                className="hx-head-btn hx-tipped hx-strip__max"
+                aria-label={maxed ? t('next.site.showSide') : t('next.site.fullWidth')}
+                onClick={onToggleMax}
               >
-                <Icon name={stage.mode === 'chat' ? 'maximize-2' : 'message-square'} />
+                <Icon name={maxed ? 'minimize-2' : 'maximize-2'} />
+                <span className="hx-tip" data-pos="below" data-align="end">
+                  {maxed ? t('next.site.showSide') : t('next.site.fullWidth')}
+                </span>
               </button>
-            )}
-            <button
-              type="button"
-              className="hx-head-btn hx-tipped hx-strip__max"
-              aria-label={maxed ? t('next.site.showSide') : t('next.site.fullWidth')}
-              onClick={onToggleMax}
-            >
-              <Icon name={maxed ? 'minimize-2' : 'maximize-2'} />
-              <span className="hx-tip" data-pos="below" data-align="end">
-                {maxed ? t('next.site.showSide') : t('next.site.fullWidth')}
-              </span>
-            </button>
-          </div>
+            </div>
+          )}
 
           <div className="hx-browser__bar" ref={anchorsRef}>
+            {pane && (
+              <button
+                type="button"
+                className="hx-browser__tool hx-browser__lib hx-tipped"
+                aria-label={t('next.pane.designBack')}
+                onClick={pane.onBack}
+              >
+                <Icon name="chevron-left" size="sm" />
+                <span className="hx-browser__tool-label">{t('next.pane.designLibrary')}</span>
+                <span className="hx-tip" data-pos="below" data-align="start">
+                  {t('next.pane.designBack')}
+                </span>
+              </button>
+            )}
             <button
               type="button"
               className="hx-head-btn hx-tipped"
@@ -897,7 +928,7 @@ const SiteView = ({
               <Icon name="rotate-cw" />
               <span className="hx-tip" data-pos="below">
                 {t('next.site.reload')}
-                <kbd>⌘R</kbd>
+                {keys && <kbd>⌘R</kbd>}
               </span>
             </button>
             <div className="hx-browser__addr">
@@ -950,7 +981,7 @@ const SiteView = ({
                 <span className="hx-browser__tool-label">{t('next.site.pick')}</span>
                 <span className="hx-tip" data-pos="below">
                   {t('next.site.pickTip')}
-                  <kbd>V</kbd>
+                  {keys && <kbd>V</kbd>}
                 </span>
               </button>
             )}
@@ -1093,20 +1124,22 @@ const SiteView = ({
                 </div>
               )}
             </div>
-            <button
-              type="button"
-              className="hx-head-btn hx-tipped hx-browser__opt"
-              aria-pressed={tweaksOpen}
-              aria-disabled={noTweaks && !tweaksOpen}
-              aria-label={t('next.site.tweaks')}
-              onClick={toggleTweaks}
-            >
-              <Icon name="sliders-horizontal" />
-              <span className="hx-tip" data-pos="below">
-                {noTweaks ? t('next.site.tweaksNone') : t('next.site.tweaksTip')}
-              </span>
-            </button>
-            {devtools && (
+            {!pane && (
+              <button
+                type="button"
+                className="hx-head-btn hx-tipped hx-browser__opt"
+                aria-pressed={tweaksOpen}
+                aria-disabled={noTweaks && !tweaksOpen}
+                aria-label={t('next.site.tweaks')}
+                onClick={toggleTweaks}
+              >
+                <Icon name="sliders-horizontal" />
+                <span className="hx-tip" data-pos="below">
+                  {noTweaks ? t('next.site.tweaksNone') : t('next.site.tweaksTip')}
+                </span>
+              </button>
+            )}
+            {devtools && !pane && (
               <button
                 type="button"
                 className="hx-head-btn hx-tipped hx-browser__opt"
@@ -1117,7 +1150,20 @@ const SiteView = ({
                 <Icon name="panel-bottom" />
                 <span className="hx-tip" data-pos="below" data-align="end">
                   {t('next.site.devtools')}
-                  <kbd>⌥⌘I</kbd>
+                  {keys && <kbd>⌥⌘I</kbd>}
+                </span>
+              </button>
+            )}
+            {pane && (
+              <button
+                type="button"
+                className="hx-head-btn hx-tipped"
+                aria-label={t('next.pane.designShare')}
+                onClick={pane.onShare}
+              >
+                <Icon name="share" />
+                <span className="hx-tip" data-pos="below" data-align="end">
+                  {t('next.pane.designShare')}
                 </span>
               </button>
             )}
@@ -1149,7 +1195,7 @@ const SiteView = ({
                       >
                         <Icon name={item.icon} size="sm" />
                         <span className="hx-more__label">{item.label}</span>
-                        <kbd className="hx-more__kbd">{item.kbd}</kbd>
+                        {keys && <kbd className="hx-more__kbd">{item.kbd}</kbd>}
                       </button>
                     </Fragment>
                   ))}
@@ -1208,7 +1254,7 @@ const SiteView = ({
                               <Swap
                                 ready={!loading}
                                 mounted={src !== null}
-                                className="hx-site__swap"
+                                className="hx-site__fswap"
                                 contentClassName="hx-site__held"
                                 skeleton={<SiteSkeleton stage={loadStage} progress={frameProgress} />}
                               >
@@ -1258,6 +1304,14 @@ const SiteView = ({
                 </div>
               )}
             </div>
+            {pane && !failed && (pages.length > 1 || !noTweaks || tweaksOpen) && (
+              <PaneDock
+                pages={pages}
+                path={pagePath}
+                onGo={onNavigate}
+                tweaks={{ on: tweaksOpen, disabled: noTweaks && !tweaksOpen, onToggle: toggleTweaks }}
+              />
+            )}
           </div>
           {tweaksPanel.mounted && tweaks && (
             <SiteTweaks
