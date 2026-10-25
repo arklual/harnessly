@@ -29,6 +29,7 @@ export const FEATURES = [
   'drafts',
   'queue-move',
   'apps-hub',
+  'terminal-stop',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 export const REACHES = ['online', 'unreachable', 'unknown'] as const;
@@ -46,6 +47,12 @@ export const GOAL_STATUSES = ['active', 'paused', 'met'] as const;
 export type GoalStatus = (typeof GOAL_STATUSES)[number];
 export const TITLE_SOURCES = ['user', 'agent', 'first-message'] as const;
 export type TitleSource = (typeof TITLE_SOURCES)[number];
+/** Who stopped a chat's terminal: the person (terminal.stop) or the runtime, for standing idle. */
+export const TERMINAL_STOP_BYS = ['person', 'idle'] as const;
+export type TerminalStopBy = (typeof TERMINAL_STOP_BYS)[number];
+/** After how long without work the runtime stops a chat's terminal by itself. */
+export const IDLE_STOPS = ['off', '1h', '2h', '6h'] as const;
+export type IdleStop = (typeof IDLE_STOPS)[number];
 export const AGENT_STATE_KINDS = [
   'starting',
   'working',
@@ -251,6 +258,7 @@ export const OPS = [
   'goal',
   'draft.set',
   'queue.move',
+  'terminal.stop',
 ] as const;
 export type Op = (typeof OPS)[number];
 export const PROMOTE_TOS = ['now', 'steer'] as const;
@@ -909,7 +917,18 @@ export interface Conversation {
   bgWait?: BgWait; // what bgAgents is made of; absent when it waits for nothing
   pendingModel?: PendingModel; // a model change that waits for the agent; absent when none does
   modelLog?: ModelSwitch[]; // the changes applied, oldest first (the last 20); absent when there were none
+  terminalStop?: TerminalStop; // the terminal was stopped and the agent is not up again; absent otherwise
   rev: number;
+}
+/** When and why a chat's terminal was stopped; `idleMs` is how long it had stood idle (`by: idle` only). */
+export interface TerminalStop {
+  at: Ms;
+  by: TerminalStopBy;
+  idleMs?: number;
+}
+/** GET and PUT /api/v2/runtime-settings: the runtime's own settings, the machine's and not the person's. */
+export interface RuntimeSettings {
+  idleStop: IdleStop;
 }
 
 export type AgentState =
@@ -1341,6 +1360,8 @@ export interface CommandBodies {
   };
   /** Puts a queued message before another queued one (null: at the end of the line). */
   'queue.move': OpBody & { conversationId: ConvId; clientId: ClientId; beforeClientId: ClientId | null };
+  /** Ends the chat's terminal (the agent and all under its pane); the chat stays and the next message resumes it. */
+  'terminal.stop': OpBody & { id: ConvId; force?: boolean };
 }
 export interface FirstMessage {
   clientId: ClientId;
@@ -1890,6 +1911,8 @@ const bgWait: Decoder<BgWait> = object(
   {},
   { agents: int, teammates: int, commands: int, monitors: int, command: str, wakeupAt: ms },
 );
+const terminalStop: Decoder<TerminalStop> = object({ at: ms, by: oneOf(TERMINAL_STOP_BYS) }, { idleMs: int });
+const runtimeSettings: Decoder<RuntimeSettings> = object({ idleStop: oneOf(IDLE_STOPS) });
 const conversation: Decoder<Conversation> = object(
   {
     id: convId,
@@ -1911,7 +1934,7 @@ const conversation: Decoder<Conversation> = object(
     gate: nullable(object({ kind: oneOf(GATE_KINDS), id: gateId })),
     rev: seq,
   },
-  { goal, recap, pendingModel, modelLog: array(modelSwitch), bgAgents: int, bgWait },
+  { goal, recap, pendingModel, modelLog: array(modelSwitch), bgAgents: int, bgWait, terminalStop },
 );
 
 const draftKey: Decoder<Draft['key']> = (v, p) => (v === DRAFT_NEW ? DRAFT_NEW : convId(v, p));
@@ -2299,6 +2322,7 @@ const commandBodies: { [K in Op]: Decoder<CommandBodies[K]> } = {
   goal: object({ opId: id, id: convId, text: str }),
   'draft.set': object({ opId: id, key: draftKey, text: draftText, rev: seq }, { attachments: draftFiles }),
   'queue.move': object({ ...scoped, clientId: id, beforeClientId: nullable(id) }),
+  'terminal.stop': object({ opId: id, id: convId }, { force: bool }),
 };
 
 const effectShape = { ch: channel, seq };
@@ -2387,4 +2411,5 @@ export const parsePage = {
   machineStop: (v: unknown): MachineStopped => machineStopped(v, '$'),
   apps: (v: unknown): AppsFeed => appsFeed(v, '$'),
   agentSettings: (v: unknown): AgentSettings => agentSettings(v, '$'),
+  runtimeSettings: (v: unknown): RuntimeSettings => runtimeSettings(v, '$'),
 };

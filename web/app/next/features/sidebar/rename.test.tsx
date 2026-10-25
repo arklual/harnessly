@@ -33,6 +33,8 @@ const chat: ISidebarChat = {
   createdAt: 1,
   lastPromptAt: 1,
   lastActivityAt: 1,
+  terminal: true,
+  canStopTerminal: true,
 };
 
 const renameOf = (renaming: { saving: boolean } | null): TRename => {
@@ -46,6 +48,7 @@ const Harness = ({ onRename }: { onRename: (id: string, title: string) => Promis
   const [title, setTitle] = useState(chat.title);
   const handlers: IRowHandlers = {
     open: vi.fn(),
+    stopTerminal: undefined,
     renameStart: () => setRenaming({ saving: false }),
     renameEnd: (c, next) => {
       if (next === null) {

@@ -189,6 +189,14 @@ const ChatHeader = ({
                 : undefined
             }
             onTerminal={actions.onTerminal ? () => actions.onTerminal?.(chat.id) : undefined}
+            onStopTerminal={
+              actions.onStopTerminal && chat.canStopTerminal
+                ? () => {
+                    const onStop = actions.onStopTerminal;
+                    if (onStop) chatAction(t('next.sidebar.stopTerminalFailed'), onStop);
+                  }
+                : undefined
+            }
             onGoal={goal ? () => setGoalOpen(true) : undefined}
             trigger={
               <button

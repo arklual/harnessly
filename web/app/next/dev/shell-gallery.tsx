@@ -334,10 +334,12 @@ const seedChats = (now: number): ISidebarChat[] => {
     createdAt: now - ago,
     lastPromptAt: now - ago,
     lastActivityAt: now - ago,
+    terminal: true,
+    canStopTerminal: true,
     ...extra,
   });
   return [
-    chat('c-release', 'Чеклист релиза 1.80', 3 * DAY, { pinned: FAVS !== 'none' }),
+    chat('c-release', 'Чеклист релиза 1.80', 3 * DAY, { pinned: FAVS !== 'none', terminal: false }),
     chat('c-onboarding', 'Онбординг в legalize', 5 * DAY, { pinned: FAVS !== 'none' }),
     chat('c-sidebar', 'Сайдбар нового интерфейса', 2 * MIN, {
       status: CHAT_STATUS.thinking,
@@ -573,6 +575,8 @@ const Gallery = () => {
             createdAt: Date.now(),
             lastPromptAt: Date.now(),
             lastActivityAt: Date.now(),
+            terminal: true,
+            canStopTerminal: true,
           },
           ...current,
         ]),

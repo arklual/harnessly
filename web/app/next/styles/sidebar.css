@@ -251,7 +251,9 @@
   color: var(--hx-fg-1);
   cursor: pointer;
   font-size: var(--hx-text-sm);
-  transition: background var(--hx-dur-sm);
+  transition:
+    background var(--hx-dur-sm),
+    color var(--hx-dur-sm);
 }
 .hx-item:hover {
   background: var(--hx-shell-hover);
@@ -259,6 +261,15 @@
 .hx-item[aria-current='page'] {
   background: var(--hx-shell-active);
   box-shadow: var(--hx-shadow-sm);
+}
+/* A chat whose agent has no terminal running is quieter; pointed at or open it reads as any other. */
+.hx-item[data-terminal='off'] {
+  color: var(--hx-fg-3);
+}
+.hx-item[data-terminal='off']:hover,
+.hx-item[data-terminal='off'][aria-current='page'],
+.hx-item[data-terminal='off'][data-menu='true'] {
+  color: var(--hx-fg-1);
 }
 .hx-item__title {
   flex: 1;

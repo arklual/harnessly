@@ -43,6 +43,14 @@ All notable changes to this project are documented here. The format follows
 - Boards load faster: React and Babel are served by the runtime instead of unpkg, the design's heavy files get
   hashed addresses cached for good, and a page switch inside a design moves the frame without a new slot login.
 
+- Chat terminals can be ended and stop by themselves when idle (TCK-3156). «Завершить терминал» in the chat's menus
+  (sidebar, header «…», the phone sheet) asks first, then kills the chat's tmux session and everything under it; the
+  chat and its history stay and the next message resumes the agent (command `terminal.stop`, feature `terminal-stop`).
+  The runtime also stops a terminal that has stood idle for the window of «Останавливать простаивающие терминалы»
+  (off, 1 h, 2 h by default, 6 h; `GET/PUT /api/v2/runtime-settings`): only when the agent is idle with no background
+  work, gate, queue or viewer, nothing but the agent and its helpers runs in the pane, the pane's screen has not changed
+  and the tree has used next to no CPU. The feed says «Терминал остановлен: 2 ч без работы»; chats without a running terminal
+  are dimmed in the sidebar and the rail.
 - The «More → Apps» screen is a left list of the connected apps with the chosen one open as a page on the right, and it
   scales to many apps (TCK-3156): the tracker page lists all the epics and tasks assigned to the person (the list used to
   keep only the task-card keys, 8 epics and the stale ones of anyone), an epic opens into its subtasks with progress, and

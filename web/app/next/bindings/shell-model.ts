@@ -6,6 +6,7 @@ import { appBasePath } from '@/platform/config';
 import {
   createFavGroup,
   deleteConversation,
+  stopTerminal,
   deleteFavGroup,
   moveConversation,
   moveFavGroup,
@@ -224,6 +225,24 @@ const machineOfChat = (id: string): MachineId => {
   return record.machineId;
 };
 
+/** The agent's terminal runs, or is starting: a chat stopped, gone or never started has none, nor one whose terminal
+ *  was stopped and not started again. */
+export const terminalRuns = (c: Pick<Conversation, 'state' | 'terminalStop'>): boolean =>
+  c.terminalStop === undefined &&
+  c.state.k !== 'stopped' &&
+  c.state.k !== 'gone' &&
+  c.state.k !== 'launch-failed';
+
+const HOUR_MS = 3_600_000;
+
+/** What the feed says under a chat whose terminal was ended and is not back: null while one runs. */
+export const terminalStopText = (c: Pick<Conversation, 'state' | 'terminalStop'>): string | null => {
+  const stop = c.terminalStop;
+  if (!stop || c.state.k !== 'stopped') return null;
+  if (stop.by !== 'idle') return t('next.terminalStop.person');
+  return t('next.terminalStop.idle', { n: Math.max(1, Math.round((stop.idleMs ?? 0) / HOUR_MS)) });
+};
+
 /** The chat's address in the new interface, for «Скопировать ссылку». */
 const chatUrl = (id: string) =>
   `${window.location.origin}${appBasePath()}${routePath({ kind: ROUTE.chat, id })}`;
@@ -251,10 +270,12 @@ export function useShellModel(): IShellModel {
   const connection = useConnection(active);
   const linkDown = connection?.k === 'stale' || connection?.k === 'offline';
 
+  const canStop = machines?.find((v) => v.machine.id === active)?.features.includes('terminal-stop') ?? false;
   const chats = useMemo<readonly ISidebarChat[] | null>(
     () =>
       convs &&
       convs.map((c) => {
+        const terminal = terminalRuns(c);
         const status = chatStatusOf(c, !linkDown);
         const waitsFor = status === CHAT_STATUS.background ? waitsForOf(c) : null;
         return {
@@ -267,9 +288,11 @@ export function useShellModel(): IShellModel {
           createdAt: c.createdAt,
           lastPromptAt: c.lastPromptAt,
           lastActivityAt: c.lastActivityAt,
+          terminal,
+          canStopTerminal: canStop && terminal && c.state.k !== 'starting',
         };
       }),
-    [convs, linkDown],
+    [convs, linkDown, canStop],
   );
   const favorites = useFavorites(active);
   const listedProjects = useProjects(active);
@@ -319,6 +342,8 @@ export function useShellModel(): IShellModel {
       onMove: (id, projectId) =>
         settled(moveConversation(machineOfChat(id), id as Conversation['id'], projectId)),
       onDelete: (id) => settled(deleteConversation(machineOfChat(id), id as Conversation['id'])),
+      // The person confirmed in the menu, which says that work going on stops too.
+      onStopTerminal: (id) => settled(stopTerminal(machineOfChat(id), id as Conversation['id'], true)),
       onCopyLink: (id) => copyText(chatUrl(id)),
     };
   }, [active]);
