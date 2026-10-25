@@ -23,7 +23,9 @@ var (
 	// agentMessageRE: Claude 2.1.310 hands a teammate's message the lead takes mid-turn over as a queued prompt of
 	// its own, «<agent-message from="scout">…</agent-message>», not as a teammate-message block.
 	agentMessageRE = regexp.MustCompile(`^<agent-message\b([^>]*)>([\s\S]*?)</agent-message>\s*$`)
-	peerAttrRE     = regexp.MustCompile(`([A-Za-z_][\w-]*)="([^"]*)"`)
+	// agentBlockRE: the same block in a delivery under the lead-in line, beside the harness's own paragraph.
+	agentBlockRE = regexp.MustCompile(`<agent-message\b([^>]*)>([\s\S]*?)</agent-message>`)
+	peerAttrRE   = regexp.MustCompile(`([A-Za-z_][\w-]*)="([^"]*)"`)
 )
 
 // peerTextFields are the fields of a JSON notice of an unknown type that hold its words, by preference.
@@ -49,12 +51,11 @@ var peerMetaFields = map[string]bool{"type": true, "from": true, "timestamp": tr
 func peerNotes(text string) []wire.PeerNote {
 	head := strings.TrimLeft(text, " \t\r\n")
 	if m := agentMessageRE.FindStringSubmatch(head); m != nil {
-		attrs := peerAttrs(m[1])
-		if attrs["from"] == "" {
+		n, ok := agentNote(m[1], m[2])
+		if !ok {
 			return nil
 		}
-		attrs["teammate_id"] = attrs["from"]
-		return []wire.PeerNote{peerNote(attrs, strings.TrimSpace(m[2]))}
+		return []wire.PeerNote{n}
 	}
 	if !strings.HasPrefix(head, peerLeadIn) && !strings.HasPrefix(head, "<teammate-message") {
 		return nil
@@ -63,7 +64,42 @@ func peerNotes(text string) []wire.PeerNote {
 	for _, m := range teammateRE.FindAllStringSubmatch(head, -1) {
 		notes = append(notes, peerNote(peerAttrs(m[1]), strings.TrimSpace(m[2])))
 	}
+	if !strings.HasPrefix(head, peerLeadIn) {
+		return notes
+	}
+	for _, m := range agentBlockRE.FindAllStringSubmatch(head, -1) {
+		if n, ok := agentNote(m[1], m[2]); ok {
+			notes = append(notes, n)
+		}
+	}
 	return notes
+}
+
+// handBackLead opens what a subagent hands back: the harness's frame, then the report with every line indented.
+const (
+	handBackLead   = "[Subagent hand-back]"
+	handBackReport = "The report follows:"
+)
+
+// agentNote is an «<agent-message from=…>» block: a teammate's words, or a background subagent's report under the
+// harness's frame, which is left out with the report's indent.
+func agentNote(rawAttrs, body string) (wire.PeerNote, bool) {
+	attrs := peerAttrs(rawAttrs)
+	if attrs["from"] == "" {
+		return wire.PeerNote{}, false
+	}
+	attrs["teammate_id"] = attrs["from"]
+	body = strings.TrimSpace(body)
+	if strings.HasPrefix(body, handBackLead) {
+		_, report, _ := strings.Cut(body, handBackReport)
+		lines := strings.Split(strings.Trim(report, "\r\n"), "\n")
+		for i, l := range lines {
+			lines[i] = strings.TrimPrefix(l, "  ")
+		}
+		n := wire.PeerNote{From: attrs["from"], Kind: wire.PeerNoteDone, MD: strings.TrimSpace(strings.Join(lines, "\n"))}
+		return n, true
+	}
+	return peerNote(attrs, body), true
 }
 
 func peerAttrs(raw string) map[string]string {
