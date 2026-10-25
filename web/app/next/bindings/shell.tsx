@@ -29,6 +29,8 @@ import { BackgroundButton, TerminalButton } from '@/next/features/header/header-
 import { notificationsFromChats } from '@/next/features/notifications/from-chats';
 import { notificationsFromMachines } from '@/next/features/notifications/from-machines';
 import NotificationCenter from '@/next/features/notifications/notification-center';
+import NoticeStack from '@/next/features/notifications/notice-stack';
+import { useNotices } from '@/next/bindings/notices';
 import { CHAT_SCOPES, recentChats, searchChats } from '@/next/features/search/search-chats';
 import type { ISearchRow } from '@/next/features/search/search-dialog';
 import AppFrame, { type IAppFrameProps } from '@/next/features/shell/app-frame';
@@ -272,6 +274,8 @@ const Shell = ({ owner }: IShellProps) => {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [drawerOpen]);
+
+  const notices = useNotices({ person: owner || 'local', currentId, onOpenChat: openChat });
 
   const chat = useMemo(
     () => (currentId === null ? null : (model.chats?.find((item) => item.id === currentId) ?? null)),
@@ -530,6 +534,13 @@ const Shell = ({ owner }: IShellProps) => {
           }}
         />
       )}
+      <NoticeStack
+        notices={notices.notices}
+        now={now}
+        onOpen={notices.onOpen}
+        onDismiss={notices.onDismiss}
+        onDismissAll={notices.onDismissAll}
+      />
       <ToastHost />
       <UpdateBanner available={update.available} onReload={update.reload} onDismiss={update.dismiss} />
     </>

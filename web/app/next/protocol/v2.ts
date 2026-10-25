@@ -979,6 +979,7 @@ export type TurnSummary = Pick<
   'id' | 'status' | 'startedAt' | 'endedAt' | 'durationMs' | 'toolCount'
 > & {
   snippet: string; // ≤ 160 characters
+  failure?: TurnFailureCode; // why a failed turn failed (a limit is told from an error); absent otherwise
 };
 export interface TurnCounts {
   toolCount: number;
@@ -1672,15 +1673,18 @@ const turn: Decoder<Turn> = (v, p) => {
 };
 const snippet: Decoder<string> = (v, p) =>
   [...str(v, p)].length <= 160 ? (v as string) : fail(p, 'over 160');
-const turnSummary: Decoder<TurnSummary> = object({
-  id: turnId,
-  status: turnStatus,
-  startedAt: ms,
-  endedAt: nullable(ms),
-  durationMs: nullable(int),
-  toolCount: int,
-  snippet,
-});
+const turnSummary: Decoder<TurnSummary> = object(
+  {
+    id: turnId,
+    status: turnStatus,
+    startedAt: ms,
+    endedAt: nullable(ms),
+    durationMs: nullable(int),
+    toolCount: int,
+    snippet,
+  },
+  { failure: oneOf(TURN_FAILURE_CODES) },
+);
 const turnCounts: Decoder<TurnCounts> = object({ toolCount: int, stepCount: int });
 const queuePause: Decoder<QueuePause> = object({ reason: oneOf(PAUSE_REASONS), at: ms });
 
