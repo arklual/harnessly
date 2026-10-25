@@ -33,7 +33,15 @@ import { machineApi } from '@/next/core/net/machine';
 import { fetchPorts, openPreview, type IListeningPort } from '@/next/core/net/preview';
 import { useLinkRestored } from '@/next/stores/connection';
 import { hasFeature, useMachines } from '@/next/stores/machines';
-import type { ConvId, Conversation, DirListing, FileContent, OpenTarget, Task, TurnOutput } from '@/next/protocol/v2';
+import type {
+  ConvId,
+  Conversation,
+  DirListing,
+  FileContent,
+  OpenTarget,
+  Task,
+  TurnOutput,
+} from '@/next/protocol/v2';
 import { toast } from '@/next/ui/toast';
 import { usePresence } from '@/next/ui/presence';
 import { plural, t } from '@/next/i18n';
