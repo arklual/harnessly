@@ -46,7 +46,6 @@ import { toast } from '@/next/ui/toast';
 import { usePresence } from '@/next/ui/presence';
 import { plural, t } from '@/next/i18n';
 import { isLegacyTab, useLegacyPane, type ILegacyPane, type TLegacyHandoff } from '@/next/legacy/pane';
-import { parseAddress } from '@/next/features/pane/address';
 import { browserAt, placeRequest, type IPaneTabs, type TTab } from '@/next/features/pane/pane-tabs';
 import { requestOf, type IPaneIntent, type IPaneRequest } from '@/next/features/pane/intents';
 import { usePaneIntents } from '@/next/bindings/pane-intents';
