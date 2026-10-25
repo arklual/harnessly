@@ -51,6 +51,8 @@ type Targets struct {
 	ReaderPath                string
 	// GitLabHosts are the GitLab servers whose merge requests and commits a tab shows; the first is named in hints.
 	GitLabHosts []string
+	// GitHubHost is the GitHub whose pull requests, commits and issues the same tab shows ("" is github.com).
+	GitHubHost string
 	// TaskKey matches a key of the tracker; TaskExamples are named in the hint.
 	TaskKey      *regexp.Regexp
 	TaskExamples string
@@ -308,15 +310,37 @@ func (t Targets) docTarget(text string) string {
 var (
 	mrPath     = regexp.MustCompile(`^/(.+?)/-/merge_requests/(\d+)`)
 	commitPath = regexp.MustCompile(`^/(.+?)/-/commit/([0-9a-f]{7,40})(?:/|$)`)
+
+	// GitHub: /owner/repo/pull/12 (and its /files, /commits/…), /owner/repo/commit/<sha>, /owner/repo/issues/12.
+	githubName       = `[A-Za-z0-9._-]{1,100}`
+	githubPullPath   = regexp.MustCompile(`^/` + githubName + `/` + githubName + `/pull/[1-9][0-9]{0,8}(?:/.*)?$`)
+	githubIssuePath  = regexp.MustCompile(`^/` + githubName + `/` + githubName + `/issues/[1-9][0-9]{0,8}/?$`)
+	githubCommitPath = regexp.MustCompile(`^/` + githubName + `/` + githubName + `/commits?/[0-9a-fA-F]{7,40}/?$`)
 )
 
-func (t Targets) gitlabTarget(text string) string {
+func (t Targets) githubHost() string {
+	if t.GitHubHost != "" {
+		return strings.ToLower(t.GitHubHost)
+	}
+	return "github.com"
+}
+
+// changeTarget is a link to a merge request or a commit of a GitLab of the deployment, or to a pull request, a commit
+// or an issue of its GitHub: all of them open in the one tab that shows a change through the service's API, as the
+// services refuse frames.
+func (t Targets) changeTarget(text string) string {
 	raw := urlTarget(text)
 	u := httpsURL(raw)
 	if u == nil || u.User != nil || u.Port() != "" {
 		return ""
 	}
 	host := strings.ToLower(u.Hostname())
+	if host == t.githubHost() {
+		if githubPullPath.MatchString(u.Path) || githubIssuePath.MatchString(u.Path) || githubCommitPath.MatchString(u.Path) {
+			return raw
+		}
+		return ""
+	}
 	known := false
 	for _, h := range t.GitLabHosts {
 		known = known || h == host
@@ -383,8 +407,8 @@ func (t Targets) hint(tab string, k targetKind) string {
 		if len(t.GitLabHosts) > 0 {
 			first = t.GitLabHosts[0]
 		}
-		return locale.Pick("open gitlab: a link to a GitLab merge request or commit is required (https://"+first+"/…)",
-			"open gitlab: нужна ссылка на merge request или коммит GitLab (https://"+first+"/…)")
+		return locale.Pick("open gitlab: a link to a GitLab merge request or commit (https://"+first+"/…), or to a GitHub pull request, commit or issue (https://"+t.githubHost()+"/…) is required",
+			"open gitlab: нужна ссылка на merge request или коммит GitLab (https://"+first+"/…), либо на pull request, коммит или задачу GitHub (https://"+t.githubHost()+"/…)")
 	case task:
 		return locale.Pick("open task: a tracker task key is required ("+t.TaskExamples+")", "open task: нужен ключ задачи трекера ("+t.TaskExamples+")")
 	case designRef:
@@ -422,7 +446,7 @@ func (t Targets) parseOpen(tab, target any) (Command, string) {
 	case doc:
 		c = t.docTarget(text)
 	case gitlab:
-		c = t.gitlabTarget(text)
+		c = t.changeTarget(text)
 	case task:
 		c = t.taskTarget(text)
 	case designRef:
@@ -523,7 +547,7 @@ func RateDecision(stamps []int64, now int64, limit int, windowMs int64) (bool, [
 }
 
 // Classify is the tab a link or a name the agent wrote opens in, by the rules of open: a tracker key is the task tab, a
-// GitLab merge request or commit the gitlab tab, a document or a board of the portal the artifacts tab, and any other
+// GitLab merge request or commit or a GitHub pull request, commit or issue the gitlab tab, a document or a board of the portal the artifacts tab, and any other
 // http(s) address the browser. "" for what opens nothing. The chat's chips and the pane's links ask it, so the pane has
 // one set of rules for the agent's open command and for what the person clicks.
 func (t Targets) Classify(text string) (tab, target string) {
@@ -536,7 +560,7 @@ func (t Targets) Classify(text string) (tab, target string) {
 	if c := t.trackerTask(text); c != "" {
 		return "task", c
 	}
-	if c := t.gitlabTarget(text); c != "" {
+	if c := t.changeTarget(text); c != "" {
 		return "gitlab", c
 	}
 	if c := t.docTarget(text); c != "" {

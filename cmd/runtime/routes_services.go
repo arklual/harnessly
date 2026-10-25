@@ -52,6 +52,8 @@ func serviceConfig(d deps) services.Config {
 		SecretDirs:    splitList(os.Getenv("RUNTIME_SECRET_CONFIG_DIRS")),
 		GitLabHosts:   splitList(os.Getenv("RUNTIME_GITLAB_HOSTS")),
 		GitLabAPI:     strings.TrimRight(os.Getenv("RUNTIME_GITLAB_API_ORIGIN"), "/"),
+		GitHubHost:    strings.TrimSpace(os.Getenv("RUNTIME_GITHUB_HOST")),
+		GitHubAPI:     strings.TrimRight(strings.TrimSpace(os.Getenv("RUNTIME_GITHUB_API")), "/"),
 		TrackerURL:    os.Getenv("RUNTIME_TRACKER_URL"),
 		TrackerHosts:  splitList(os.Getenv("RUNTIME_TRACKER_HOSTS")),
 		DocsHost:      os.Getenv("RUNTIME_DOCS_HOST"),
@@ -190,6 +192,7 @@ func serviceRoutes(d deps) []gate.JSONRoute {
 			gate.JSONRoute{Slice: "services", Match: routeAt(platformAPI + "/gitlab-view"), Compute: viaMemory(d, h.GitLabView)},
 		)
 	}
+	out = append(out, gate.JSONRoute{Slice: "services", Match: routeAt(platformAPI + "/change-view"), Compute: viaMemory(d, h.ChangeView)})
 	if cfg.TrackerURL != "" && len(cfg.GitLabHosts) > 0 && (cfg.DocsHost != "" || len(cfg.PortalOrigins) > 0) {
 		out = append(out,
 			gate.JSONRoute{Slice: "services", Match: routeAt(platformAPI + "/link-meta"), Compute: viaMemory(d, h.LinkMeta)},

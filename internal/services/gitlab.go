@@ -742,6 +742,13 @@ func (s *Service) ProjectPaths(ctx context.Context, host, name string) []string 
 
 // GitLabView is what a tab shows of a merge request or a commit; nil when GitLab does not give it to this token.
 func (s *Service) GitLabView(ctx context.Context, raw string) (*jsvalue.Object, error) {
+	return s.gitlabView(ctx, raw, nil)
+}
+
+// gitlabExtra adds to a finished view what the richer change view carries; it sees the item GitLab answered with.
+type gitlabExtra func(view *jsvalue.Object, item any, a *access, project any, ref *mrRef)
+
+func (s *Service) gitlabView(ctx context.Context, raw string, extra gitlabExtra) (*jsvalue.Object, error) {
 	ref := s.gitlabRefOf(raw)
 	if ref == nil {
 		return nil, nil
@@ -807,12 +814,16 @@ func (s *Service) GitLabView(ctx context.Context, raw string) (*jsvalue.Object, 
 		if err != nil {
 			return nil, err
 		}
-		return obj("kind", "mr", "url", opt(item, "web_url"), "host", ref.host, "project", project, "ref", "!"+str(opt(item, "iid")),
+		view := obj("kind", "mr", "url", opt(item, "web_url"), "host", ref.host, "project", project, "ref", "!"+str(opt(item, "iid")),
 			"title", opt(item, "title"), "description", description, "author", orNull(opt(opt(item, "author"), "name")),
 			"at", orNull(opt(item, "updated_at")), "state", opt(item, "state"), "draft", truthy(opt(item, "draft")),
 			"sourceBranch", orNull(opt(item, "source_branch")), "targetBranch", orNull(opt(item, "target_branch")),
 			"pipeline", pipelineOf(opt(item, "head_pipeline")), "diff", diff,
-			"truncated", cut || list == nil || total > float64(count) || strings.HasSuffix(changesText, "+")), nil
+			"truncated", cut || list == nil || total > float64(count) || strings.HasSuffix(changesText, "+"))
+		if extra != nil {
+			extra(view, item, a, project, ref)
+		}
+		return view, nil
 	}
 	msg := opt(item, "message")
 	if nullish(msg) {
@@ -843,10 +854,14 @@ func (s *Service) GitLabView(ctx context.Context, raw string) (*jsvalue.Object, 
 	if err != nil {
 		return nil, err
 	}
-	return obj("kind", "commit", "url", opt(item, "web_url"), "host", ref.host, "project", project, "ref", short,
+	view := obj("kind", "commit", "url", opt(item, "web_url"), "host", ref.host, "project", project, "ref", short,
 		"title", title, "description", description, "author", orNull(opt(item, "author_name")), "at", orNull(opt(item, "created_at")),
 		"state", nil, "draft", false, "sourceBranch", nil, "targetBranch", nil, "pipeline", pipelineOf(opt(item, "last_pipeline")),
-		"diff", diff, "truncated", cut || list == nil || count >= viewFiles), nil
+		"diff", diff, "truncated", cut || list == nil || count >= viewFiles)
+	if extra != nil {
+		extra(view, item, a, project, ref)
+	}
+	return view, nil
 }
 
 // sliceFrom is s.slice(n) in UTF-16 units.
