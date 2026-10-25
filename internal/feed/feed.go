@@ -504,6 +504,18 @@ func (f *Feed) Output(entryID string) (wire.OutputPage, bool) {
 	return wire.OutputPage{EntryID: entryID, Output: wire.ToolOutput{Text: f.b.outputs[entryID]}}, true
 }
 
+// Touched is whether a turn of the feed wrote, edited or read the file at this path, as the transcript names it.
+func (f *Feed) Touched(p string) bool {
+	for _, t := range f.b.turns {
+		for _, file := range t.rec.Files {
+			if file.Path == p {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Tasks is the agent's task list as the entries read so far make it, in the order the tasks were made.
 func (f *Feed) Tasks() []wire.Task { return f.b.tasks.all() }
 

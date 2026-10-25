@@ -287,6 +287,9 @@ type Turn struct {
 	Failure       *TurnFailure `json:"failure"`
 	AnswerEntryID *string      `json:"answerEntryId"` // the last reply, shown in the folded turn
 	Files         []TurnFile   `json:"files"`
+	// Outputs are the things the turn made that the person opens: a published document, a design, a document of the
+	// repository, a merge request, a stand. Absent when there are none.
+	Outputs []TurnOutput `json:"outputs,omitempty"`
 }
 
 // TurnAuthor is who answered in a turn.
@@ -306,6 +309,15 @@ type TurnFailure struct {
 type TurnFile struct {
 	Path string `json:"path"`
 	Op   FileOp `json:"op"`
+}
+
+// TurnOutput is a thing a turn made: what it is, whether it is new, what it is called and what opens it — a link (an
+// artifact, a merge request, a stand), a design's id, or a file's path (a document).
+type TurnOutput struct {
+	Kind  OutputKind `json:"kind"`
+	Op    OutputOp   `json:"op"`
+	Title string     `json:"title"`
+	Ref   string     `json:"ref"`
 }
 
 // TurnSummary is a turn as the sidebar row and the notifications need it.
@@ -1635,6 +1647,32 @@ const (
 
 // FileOps is every FileOp, in the schema's order.
 var FileOps = []FileOp{FileCreated, FileEdited, FileRead}
+
+// OutputKind is what a turn made: a published document or board, a design, a document of the repository, a merge
+// request, a stand (a preview or a dev server).
+type OutputKind string
+
+const (
+	OutputArtifact OutputKind = "artifact"
+	OutputDesign   OutputKind = "design"
+	OutputDoc      OutputKind = "doc"
+	OutputMR       OutputKind = "mr"
+	OutputStand    OutputKind = "stand"
+)
+
+// OutputKinds is every OutputKind, in the schema's order.
+var OutputKinds = []OutputKind{OutputArtifact, OutputDesign, OutputDoc, OutputMR, OutputStand}
+
+// OutputOp is whether the turn made the thing or changed one there was.
+type OutputOp string
+
+const (
+	OutputCreated OutputOp = "created"
+	OutputChanged OutputOp = "changed"
+)
+
+// OutputOps is every OutputOp, in the schema's order.
+var OutputOps = []OutputOp{OutputCreated, OutputChanged}
 
 // EntryKind is the kind of a feed Entry.
 type EntryKind string

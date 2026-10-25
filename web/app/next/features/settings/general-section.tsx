@@ -5,6 +5,17 @@ import { useEffect, useState } from 'react';
 import { Group, LinkRow, MenuRow, SegRow, SwitchRow } from '@/next/features/settings/rows';
 import { t } from '@/next/i18n';
 import type { PersonSettings } from '@/next/stores/me';
+import type { TShownKind, TShownKinds } from '@/next/features/chat/outputs';
+
+/** The kinds of «Что показывать в ленте», in the order the rows go. */
+export const FEED_ROWS = [
+  'artifact',
+  'design',
+  'doc',
+  'mr',
+  'stand',
+  'file',
+] as const satisfies readonly TShownKind[];
 
 export const THEMES = ['light', 'dark', 'system'] as const;
 export type ThemeChoice = (typeof THEMES)[number];
@@ -25,6 +36,8 @@ export interface IGeneralSectionProps {
   topTabs: boolean;
   /** The pane opens by itself what the agent works on: a design, a document, a board (this browser's). */
   paneAuto: boolean;
+  /** Which things a turn made get a card under its answer (this browser's). */
+  feedKinds: TShownKinds;
   /** The language of the page; it is the installation's, so the row only shows it. */
   language: 'ru' | 'en';
   account: {
@@ -41,6 +54,7 @@ export interface IGeneralSectionProps {
   onEnterSends: (on: boolean) => void;
   onTopTabs: (on: boolean) => void;
   onPaneAuto: (on: boolean) => void;
+  onFeedKind: (kind: TShownKind, on: boolean) => void;
   onSignOut: () => void;
 }
 
@@ -76,6 +90,7 @@ const GeneralSection = ({
   enterSends,
   topTabs,
   paneAuto,
+  feedKinds,
   language,
   account,
   busy,
@@ -84,6 +99,7 @@ const GeneralSection = ({
   onEnterSends,
   onTopTabs,
   onPaneAuto,
+  onFeedKind,
   onSignOut,
 }: IGeneralSectionProps) => (
   <>
@@ -147,6 +163,17 @@ const GeneralSection = ({
         busy={busy.has('enterSends')}
         onChange={onEnterSends}
       />
+    </Group>
+    <Group title={t('next.settings.general.feed')}>
+      {FEED_ROWS.map((kind) => (
+        <SwitchRow
+          key={kind}
+          label={t(`next.settings.general.feed.${kind}`)}
+          hint={t(`next.settings.general.feed.${kind}.hint`)}
+          on={feedKinds[kind]}
+          onChange={(on) => onFeedKind(kind, on)}
+        />
+      ))}
     </Group>
     <Group title={t('next.settings.general.account')}>
       <SignOutRow account={account} onSignOut={onSignOut} />

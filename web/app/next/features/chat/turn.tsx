@@ -1,5 +1,5 @@
 // One turn of the agent (Sergey's decisions): live, its work is open and the «Now» block runs under it; finished, the
-// work folds into «Worked 4 min · 12 actions» with the answer below, and the files it made stay at the bottom. A turn
+// work folds into «Worked 4 min · 12 actions» with the answer below, and what it made stays at the bottom. A turn
 // that ended without an answer says how: «Turn interrupted» with the reason and Continue / Retry turn, or «Stopped by
 // you».
 import { memo, useEffect, useState, type ReactNode } from 'react';
@@ -9,7 +9,8 @@ import NowBlock from '@/next/features/chat/now';
 import Steps from '@/next/features/chat/steps';
 import SubsBlock from '@/next/features/subagents/subs-block';
 import UserMessage from '@/next/features/chat/user-message';
-import type { FileOp, TurnFailureCode, TurnItem } from '@/next/features/chat/types';
+import Outputs from '@/next/features/chat/outputs';
+import type { TurnFailureCode, TurnItem } from '@/next/features/chat/types';
 import Icon from '@/next/ui/icon';
 import { Skeleton, useDelayed } from '@/next/ui/skeleton';
 import Spinner from '@/next/ui/spinner';
@@ -25,17 +26,10 @@ const FAILURE_KEYS: Record<TurnFailureCode, string> = {
   unknown: 'next.turnEnd.unknown',
 };
 
-const OP_KEYS: Record<FileOp, string> = {
-  created: 'next.files.created',
-  edited: 'next.files.edited',
-  read: 'next.files.read',
-};
-
 export interface ITurnHandlers {
   onToggle: (turnId: string) => void;
   /** Loads a finished turn's steps; resolves true once they are in the store, false when the load failed. */
   onLoadSteps?: (turnId: string) => Promise<boolean>;
-  onOpenFile?: (path: string) => void;
   onContinueTurn: (turnId: string) => Promise<unknown>;
   onRetryTurn: (turnId: string) => Promise<unknown>;
   onRetryMessage: (clientId: string) => Promise<unknown>;
@@ -111,47 +105,6 @@ const StepsLoading = () =>
       <Skeleton />
     </div>
   ) : null;
-
-const Files = ({ item, onOpen }: { item: TurnItem; onOpen?: (path: string) => void }) => {
-  const files = item.turn.files.filter((file) => file.op !== 'read');
-  if (files.length === 0) return null;
-  return (
-    <div className="hx-files">
-      {files.map((file, index) => {
-        const slash = file.path.lastIndexOf('/');
-        return (
-          <div
-            key={file.path}
-            className="hx-file"
-            data-j={index}
-            data-open={onOpen ? 'true' : undefined}
-            role={onOpen ? 'button' : undefined}
-            tabIndex={onOpen ? 0 : undefined}
-            onClick={onOpen ? () => onOpen(file.path) : undefined}
-            onKeyDown={
-              onOpen
-                ? (event) => {
-                    if (event.key === 'Enter') onOpen(file.path);
-                  }
-                : undefined
-            }
-          >
-            <span className="hx-file__ico" data-tone={file.op === 'created' ? 'accent' : undefined}>
-              <Icon name={file.op === 'created' ? 'file-plus' : 'file-pen'} />
-            </span>
-            <span className="hx-file__text">
-              <span className="hx-file__name">{file.path.slice(slash + 1)}</span>
-              <span className="hx-file__meta">
-                {t(OP_KEYS[file.op])}
-                {slash > 0 && ` · ${file.path.slice(0, slash)}`}
-              </span>
-            </span>
-          </div>
-        );
-      })}
-    </div>
-  );
-};
 
 interface ITurnViewProps {
   item: TurnItem;
@@ -253,7 +206,7 @@ const TurnView = ({ item, open, machineName, handlers }: ITurnViewProps) => {
             />
           ))}
         {item.answer && <Md md={item.answer.md} />}
-        <Files item={item} onOpen={handlers.onOpenFile} />
+        <Outputs item={item} />
         <TurnEnd item={item} handlers={handlers} />
       </div>
     </>

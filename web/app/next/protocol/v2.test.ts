@@ -79,6 +79,8 @@ describe('v2 closed lists', () => {
     TurnStatus: v2.TURN_STATUSES,
     TurnFailureCode: v2.TURN_FAILURE_CODES,
     FileOp: v2.FILE_OPS,
+    OutputKind: v2.OUTPUT_KINDS,
+    OutputOp: v2.OUTPUT_OPS,
     EntryKind: v2.ENTRY_KINDS,
     SubagentStatus: v2.SUBAGENT_STATUSES,
     NoticeLevel: v2.NOTICE_LEVELS,

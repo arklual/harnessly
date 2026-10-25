@@ -248,5 +248,18 @@
   "next.settings.general.topTabs": "Вкладки сверху",
   "next.settings.general.topTabs.hint": "Открытые чаты, дизайны и страницы остаются вкладками над окном",
   "next.settings.general.paneAuto": "Открывать то, над чем работает агент",
-  "next.settings.general.paneAuto.hint": "Дизайн, документ или доска, над которыми работает агент, сами открываются в панели справа"
+  "next.settings.general.paneAuto.hint": "Дизайн, документ или доска, над которыми работает агент, сами открываются в панели справа",
+  "next.settings.general.feed": "Что показывать в ленте",
+  "next.settings.general.feed.artifact": "Артефакты",
+  "next.settings.general.feed.artifact.hint": "Опубликованные документы и доски",
+  "next.settings.general.feed.design": "Дизайны",
+  "next.settings.general.feed.design.hint": "Дизайны, которые агент создал или изменил",
+  "next.settings.general.feed.doc": "Документация",
+  "next.settings.general.feed.doc.hint": "Документы репозитория: docs/, .knowledge/",
+  "next.settings.general.feed.mr": "Merge requests",
+  "next.settings.general.feed.mr.hint": "Открытые агентом MR и PR",
+  "next.settings.general.feed.stand": "Стенды",
+  "next.settings.general.feed.stand.hint": "Фича-стенды и dev-серверы, которые показал агент",
+  "next.settings.general.feed.file": "Файлы",
+  "next.settings.general.feed.file.hint": "Каждый файл, который агент создал или изменил"
 }

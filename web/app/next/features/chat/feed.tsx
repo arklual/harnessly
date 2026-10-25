@@ -23,6 +23,13 @@ import {
 } from '@/next/features/chat/feed-window';
 import { shortModelName } from '@/next/features/composer/agents';
 import { RefContext, type IRefContext } from '@/next/features/chat/ref-chip';
+import {
+  OutputsContext,
+  SHOWN_BY_DEFAULT,
+  type IOutputsContext,
+  type TShownKinds,
+} from '@/next/features/chat/outputs';
+import type { TurnOutput } from '@/next/features/chat/types';
 import NowBlock from '@/next/features/chat/now';
 import WaitingLine from '@/next/features/chat/waiting';
 import TurnView, { type ITurnHandlers } from '@/next/features/chat/turn';
@@ -94,6 +101,12 @@ export interface IFeedProps extends THandlers {
   /** A model's id as people say it, for the lines of changed models. */
   modelLabel?: (id: string) => string;
   onOpenRef?: (kind: RefKind, label: string, href: string | null) => void;
+  /** A plain file of a turn, in the right pane. */
+  onOpenFile?: (path: string) => void;
+  /** A thing a turn made (a page, a design, a document, a merge request, a stand), in the right pane. */
+  onOpenOutput?: (output: TurnOutput) => void;
+  /** Which kinds of what a turn made get a card (Settings); everything but the plain files when not given. */
+  shown?: TShownKinds;
   /** The chat the chips ask where a merge request opens; without it they ask nothing. */
   /** What stands over the bottom of the feed: questions, queue, composer. */
   dock?: ReactNode;
@@ -493,7 +506,6 @@ const Feed = (props: IFeedProps) => {
     () => ({
       onToggle: toggle,
       onLoadSteps: (turnId) => latest.current.onLoadSteps?.(turnId) ?? Promise.resolve(false),
-      onOpenFile: (path) => latest.current.onOpenFile?.(path),
       onContinueTurn: (turnId) => latest.current.onContinueTurn(turnId),
       onRetryTurn: (turnId) => latest.current.onRetryTurn(turnId),
       onRetryMessage: (clientId) => latest.current.onRetryMessage(clientId),
@@ -502,6 +514,16 @@ const Feed = (props: IFeedProps) => {
       renderGate: (permissionId) => latest.current.renderGate?.(permissionId) ?? null,
     }),
     [toggle],
+  );
+
+  const shown = props.shown ?? SHOWN_BY_DEFAULT;
+  const outputsContext = useMemo<IOutputsContext>(
+    () => ({
+      shown,
+      onOpen: (output) => latest.current.onOpenOutput?.(output),
+      onOpenFile: (path) => latest.current.onOpenFile?.(path),
+    }),
+    [shown],
   );
 
   const refContext = useMemo<IRefContext>(
@@ -529,48 +551,50 @@ const Feed = (props: IFeedProps) => {
           )}
           {items !== null && (
             <RefContext value={refContext}>
-              <div className="hx-thread" data-density={density}>
-                {hasOlder && (
-                  <div className="hx-feed__older" role="status" aria-label={t('next.feed.older')}>
-                    {loadingOlder && <Skeleton />}
-                    {props.olderFailed && !loadingOlder && (
-                      <LoadFailed
-                        size={LOAD_FAILED_SIZE.inline}
-                        title={t('next.load.older')}
-                        reason={props.olderFailed}
-                        onRetry={props.onLoadOlder}
-                      />
-                    )}
-                  </div>
-                )}
-                {win.top > 0 && <Spacer px={win.top} />}
-                {drawn.map((item) => (
-                  <Row
-                    key={rowKey(item)}
-                    item={item}
-                    open={item.kind === 'turn' && (density === 'full') !== toggled.has(item.key)}
-                    enter={isNew(item, enterAfter)}
-                    offline={offline}
-                    machineName={machineName}
-                    handlers={handlers}
-                    modelLabel={modelLabel}
-                    measure={measure}
-                  />
-                ))}
-                {win.bottom > 0 && <Spacer px={win.bottom} />}
-                {!items.some((x) => x.kind === 'turn' && x.turn.status === 'live') && waiting && (
-                  <div className="hx-msg" data-kind="turn">
-                    <WaitingLine agents={waiting.agents} onOpen={waiting.onOpen} />
-                  </div>
-                )}
-                {!items.some((x) => x.kind === 'turn' && x.turn.status === 'live') &&
-                  !waiting &&
-                  workingSince !== null && (
-                    <div className="hx-msg" data-kind="turn">
-                      <NowBlock now={null} startedAt={workingSince} wait={null} machineName={machineName} />
+              <OutputsContext value={outputsContext}>
+                <div className="hx-thread" data-density={density}>
+                  {hasOlder && (
+                    <div className="hx-feed__older" role="status" aria-label={t('next.feed.older')}>
+                      {loadingOlder && <Skeleton />}
+                      {props.olderFailed && !loadingOlder && (
+                        <LoadFailed
+                          size={LOAD_FAILED_SIZE.inline}
+                          title={t('next.load.older')}
+                          reason={props.olderFailed}
+                          onRetry={props.onLoadOlder}
+                        />
+                      )}
                     </div>
                   )}
-              </div>
+                  {win.top > 0 && <Spacer px={win.top} />}
+                  {drawn.map((item) => (
+                    <Row
+                      key={rowKey(item)}
+                      item={item}
+                      open={item.kind === 'turn' && (density === 'full') !== toggled.has(item.key)}
+                      enter={isNew(item, enterAfter)}
+                      offline={offline}
+                      machineName={machineName}
+                      handlers={handlers}
+                      modelLabel={modelLabel}
+                      measure={measure}
+                    />
+                  ))}
+                  {win.bottom > 0 && <Spacer px={win.bottom} />}
+                  {!items.some((x) => x.kind === 'turn' && x.turn.status === 'live') && waiting && (
+                    <div className="hx-msg" data-kind="turn">
+                      <WaitingLine agents={waiting.agents} onOpen={waiting.onOpen} />
+                    </div>
+                  )}
+                  {!items.some((x) => x.kind === 'turn' && x.turn.status === 'live') &&
+                    !waiting &&
+                    workingSince !== null && (
+                      <div className="hx-msg" data-kind="turn">
+                        <NowBlock now={null} startedAt={workingSince} wait={null} machineName={machineName} />
+                      </div>
+                    )}
+                </div>
+              </OutputsContext>
             </RefContext>
           )}
         </div>

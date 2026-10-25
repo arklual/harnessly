@@ -246,5 +246,18 @@
   "next.settings.general.topTabs": "Tabs on top",
   "next.settings.general.topTabs.hint": "Open chats, designs and pages stay as tabs above the window",
   "next.settings.general.paneAuto": "Open what the agent works on",
-  "next.settings.general.paneAuto.hint": "A design, document or board the agent works on opens in the right pane by itself"
+  "next.settings.general.paneAuto.hint": "A design, document or board the agent works on opens in the right pane by itself",
+  "next.settings.general.feed": "What the feed shows",
+  "next.settings.general.feed.artifact": "Artifacts",
+  "next.settings.general.feed.artifact.hint": "Published documents and boards",
+  "next.settings.general.feed.design": "Designs",
+  "next.settings.general.feed.design.hint": "Designs the agent created or changed",
+  "next.settings.general.feed.doc": "Documentation",
+  "next.settings.general.feed.doc.hint": "Repository documents: docs/, .knowledge/",
+  "next.settings.general.feed.mr": "Merge requests",
+  "next.settings.general.feed.mr.hint": "MRs and PRs the agent opened",
+  "next.settings.general.feed.stand": "Stands",
+  "next.settings.general.feed.stand.hint": "Feature stands and dev servers the agent showed",
+  "next.settings.general.feed.file": "Files",
+  "next.settings.general.feed.file.hint": "Every file the agent created or changed"
 }

@@ -269,6 +269,54 @@ func summarizeToolResult(content any, isError any) string {
 	return ""
 }
 
+// resultLinksMax is the most links a tool's result hands on: the feed finds among them what the call made (the page an
+// Artifact published, the merge request a command opened).
+const resultLinksMax = 8
+
+var resultLinkRE = regexp.MustCompile("https?://[^\\s\"'<>()\\[\\]{}`]+")
+
+// resultLinks are the links a tool's result names, in order, each once; nil for none and for a failed call.
+func resultLinks(content any, isError any) []any {
+	if truthy(isError) {
+		return nil
+	}
+	var texts []string
+	switch c := content.(type) {
+	case string:
+		texts = append(texts, c)
+	case []any:
+		for _, item := range c {
+			if o, ok := item.(*jsvalue.Object); ok && isStr(get(o, "type"), "text") {
+				texts = append(texts, jsString(coalesce(get(o, "text"), "")))
+			}
+		}
+	}
+	var out []any
+	for _, text := range texts {
+		for _, link := range resultLinkRE.FindAllString(text, -1) {
+			link = strings.TrimRight(link, ".,;:!?*")
+			if len(out) == resultLinksMax {
+				return out
+			}
+			if !slices.Contains(out, any(link)) {
+				out = append(out, link)
+			}
+		}
+	}
+	return out
+}
+
+// artifactPublish is what an Artifact call that publishes a page says of it (the page's file, its title, the address
+// it updates); nil for its other actions.
+func artifactPublish(input any) *jsvalue.Object {
+	action := jsString(coalesce(get(input, "action"), ""))
+	if action != "" && action != "publish" || truthy(get(input, "asset")) {
+		return nil
+	}
+	return obj("file", jsString(coalesce(get(input, "file_path"), "")), "title", jsString(coalesce(get(input, "title"), "")),
+		"url", jsString(coalesce(get(input, "url"), "")))
+}
+
 type claudePrompt struct {
 	text   string
 	images []any
@@ -631,6 +679,11 @@ func toolUseEntry(c *jsvalue.Object, b *claudeBase, ts float64) *jsvalue.Object 
 	if sent != nil {
 		e.Set("sentFiles", sent)
 	}
+	if isStr(toolName, "Artifact") {
+		if pub := artifactPublish(input); pub != nil {
+			e.Set("publish", pub)
+		}
+	}
 	e.Set("status", "pending")
 	if isStr(toolName, "Agent") || isStr(toolName, "Task") {
 		e.Set("agent", subagentCall(input))
@@ -729,6 +782,9 @@ func (p *claudeParse) user(raw any, ts float64) []*jsvalue.Object {
 			"isError", coalesce(get(item, "is_error"), false), "summary", summary)
 		if answers != nil {
 			e.Set("answers", answers)
+		}
+		if links := resultLinks(get(item, "content"), coalesce(get(item, "is_error"), false)); len(links) > 0 {
+			e.Set("links", links)
 		}
 		if a := agentResult(get(raw, "toolUseResult"), get(item, "content")); a != nil {
 			e.Set("agent", a)

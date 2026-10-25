@@ -25,7 +25,8 @@ import type { FeedItem } from '@/next/features/chat/types';
 import GateCard from '@/next/features/questions/gate-card';
 import type { PermissionScope } from '@/next/features/questions/types';
 import { useConversationChannel } from '@/next/core/realtime/hub';
-import type { ConvId, MachineId } from '@/next/protocol/v2';
+import type { ConvId, MachineId, TurnOutput } from '@/next/protocol/v2';
+import { useFeedKinds } from '@/next/stores/feed-kinds';
 import { linkReason, useConnection, useLinkRestored } from '@/next/stores/connection';
 import { useFeed, useGates, usePictures } from '@/next/stores/conversation';
 import { machineApi } from '@/next/core/net/machine';
@@ -48,6 +49,8 @@ interface IChatViewProps {
   onRetryLoad: () => void;
   /** A file of a turn, in the right pane. */
   onOpenFile?: (path: string) => void;
+  /** A thing a turn made (a page, a design, a document, a merge request, a stand), in the right pane. */
+  onOpenOutput?: (output: TurnOutput) => void;
   /** A task, a merge request or a link of the text, in the right pane: the runtime says which of its tabs shows it. */
   onOpenRef?: (ref: string) => void;
   /** Brings up the right column, with the background agents the finished answer waits for. */
@@ -89,6 +92,7 @@ const ChatView = ({
   machine,
   onRetryLoad,
   onOpenFile,
+  onOpenOutput,
   onOpenRef,
   onShowBackground,
   dockExtra = null,
@@ -104,6 +108,7 @@ const ChatView = ({
   const waitingAgents = useWaitingAgents(conv);
   const workingSince = record?.state.k === 'working' ? record.state.since : null;
   const me = useMe();
+  const shown = useFeedKinds();
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [olderFailed, setOlderFailed] = useState<string | null>(null);
   const [openedAt] = useState(() => Date.now());
@@ -240,6 +245,8 @@ const ChatView = ({
             waiting={waitingAgents.length > 0 ? { agents: waitingAgents, onOpen: onShowBackground } : null}
             modelLabel={modelLabel}
             onOpenFile={onOpenFile}
+            onOpenOutput={onOpenOutput}
+            shown={shown}
             onOpenRef={(kind, label, href) => {
               if (kind === 'file' && !href) onOpenFile?.(label.replace(/:\d+$/, ''));
               else onOpenRef?.(href ?? label);

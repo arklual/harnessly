@@ -84,6 +84,18 @@ export const TURN_FAILURE_CODES = [
 export type TurnFailureCode = (typeof TURN_FAILURE_CODES)[number];
 export const FILE_OPS = ['created', 'edited', 'read'] as const;
 export type FileOp = (typeof FILE_OPS)[number];
+/** What a turn made that the person opens: a published page, a design, a document, a merge request, a stand. */
+export const OUTPUT_KINDS = ['artifact', 'design', 'doc', 'mr', 'stand'] as const;
+export type OutputKind = (typeof OUTPUT_KINDS)[number];
+export const OUTPUT_OPS = ['created', 'changed'] as const;
+export type OutputOp = (typeof OUTPUT_OPS)[number];
+/** ref is a link (artifact, mr, stand), a design's id, or a file's path (doc). */
+export interface TurnOutput {
+  kind: OutputKind;
+  op: OutputOp;
+  title: string;
+  ref: string;
+}
 export const ENTRY_KINDS = [
   'user',
   'say',
@@ -916,6 +928,8 @@ export interface Turn {
   failure: TurnFailure | null;
   answerEntryId: EntryId | null; // the last reply, shown in the folded turn
   files: { path: string; op: FileOp }[];
+  /** Absent when the turn made nothing to open. */
+  outputs?: TurnOutput[];
 }
 export interface TurnFailure {
   code: TurnFailureCode;
@@ -1570,19 +1584,24 @@ const turnFailure: Decoder<TurnFailure> = object({
   retryAt: nullable(ms),
 });
 const turn: Decoder<Turn> = (v, p) => {
-  const t = object({
-    id: turnId,
-    author: object({ provider, role: nullable(str) }),
-    startedAt: ms,
-    endedAt: nullable(ms),
-    durationMs: nullable(int),
-    toolCount: int,
-    stepCount: int,
-    status: turnStatus,
-    failure: nullable(turnFailure),
-    answerEntryId: nullable(entryId),
-    files: array(object({ path: str, op: oneOf(FILE_OPS) })),
-  })(v, p);
+  const t = object(
+    {
+      id: turnId,
+      author: object({ provider, role: nullable(str) }),
+      startedAt: ms,
+      endedAt: nullable(ms),
+      durationMs: nullable(int),
+      toolCount: int,
+      stepCount: int,
+      status: turnStatus,
+      failure: nullable(turnFailure),
+      answerEntryId: nullable(entryId),
+      files: array(object({ path: str, op: oneOf(FILE_OPS) })),
+    },
+    {
+      outputs: array(object({ kind: oneOf(OUTPUT_KINDS), op: oneOf(OUTPUT_OPS), title: str, ref: str })),
+    },
+  )(v, p);
   if ((t.status === 'failed') !== (t.failure !== null))
     fail(`${p}.failure`, `does not fit a ${t.status} turn`);
   if (t.status === 'live' && t.endedAt !== null) fail(`${p}.endedAt`, 'on a live turn');

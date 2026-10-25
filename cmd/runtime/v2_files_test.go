@@ -197,3 +197,36 @@ func TestV2FilesSave(t *testing.T) {
 		}
 	}
 }
+
+// A file the agent made outside the chat's folder (a worktree beside it) opens from its card by its absolute path;
+// another file there, one the turns never touched, stays refused, and so does a path that is not clean.
+func TestV2FilesOpenAFileATurnTouchedOutsideTheFolder(t *testing.T) {
+	cwd, worktree := t.TempDir(), t.TempDir()
+	made := filepath.Join(worktree, "turn.tsx")
+	if err := os.WriteFile(made, []byte("export {};\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(worktree, "other.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f := &v2Files{
+		record: func(id string) (wire.Conversation, bool) { return wire.Conversation{ID: id, Cwd: cwd}, true },
+		touched: func(_ context.Context, _ string, p string) (bool, error) {
+			return p == made, nil
+		},
+	}
+	ctx := context.Background()
+	got, err := f.File(ctx, "tab-ok", made)
+	if err != nil || got.Content != "export {};\n" || got.Path != made {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if _, err := f.Save(ctx, "tab-ok", made, "export const a = 1;\n", got.Revision); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{filepath.Join(worktree, "other.txt"), worktree + "/./turn.tsx"} {
+		var fe *wire.FileError
+		if _, err := f.File(ctx, "tab-ok", p); !errors.As(err, &fe) || fe.Code != wire.RefuseForbidden {
+			t.Fatalf("%s: %v", p, err)
+		}
+	}
+}

@@ -70,11 +70,13 @@ type builder struct {
 	outputs map[string]string
 	// tasks is the agent's task list, from the task-progress entries.
 	tasks taskList
+	// calls are the calls waiting for their results to tell what they made (outputs.go), by tool use id.
+	calls map[string]call
 }
 
 func newBuilder(conv string, provider wire.Provider) *builder {
 	return &builder{conv: conv, provider: provider, byID: map[string]int{}, tools: map[string]string{},
-		gates: map[string]string{}, byTurn: map[string]int{}, outputs: map[string]string{}}
+		gates: map[string]string{}, byTurn: map[string]int{}, outputs: map[string]string{}, calls: map[string]call{}}
 }
 
 // step is what one source entry did.
@@ -426,6 +428,10 @@ func (b *builder) tool(s *step, o *jsvalue.Object, typ, id string, at wire.Ms, o
 	b.push(s, e, offset)
 	if typ == "tool-call" {
 		b.touch(o, name)
+		b.remember(o, use, name, summary)
+	}
+	if typ == "exec-command-stream" {
+		b.ran(summary, str(o, "stdout"))
 	}
 }
 
@@ -456,6 +462,11 @@ func (b *builder) touch(o *jsvalue.Object, tool string) {
 		op = wire.FileRead
 	default:
 		return
+	}
+	if op != wire.FileRead {
+		if out, made := wrote(p, op == wire.FileCreated); made {
+			addOutput(cur, out)
+		}
 	}
 	files := cur.rec.Files
 	for i, f := range files {
@@ -559,6 +570,7 @@ func (b *builder) approval(s *step, o *jsvalue.Object, id string, at wire.Ms, of
 func (b *builder) result(s *step, o *jsvalue.Object, id string, at wire.Ms, offset int64) {
 	use := str(o, "toolUseId")
 	b.tasks.result(use, str(o, "summary"))
+	b.settle(use, o, !truthy(o, "isError"))
 	target, ok := b.tools[use]
 	if !ok {
 		return
