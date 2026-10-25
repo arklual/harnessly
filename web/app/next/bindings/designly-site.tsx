@@ -2,7 +2,7 @@
 // history, and the page on screen opened in a preview slot — every load asks the runtime for a fresh entry, so the
 // slot's own login never stands between the person and the board.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import SiteView, { type ISitePage, type ISiteStage, type ISiteTab } from '@/next/features/designly/site-view';
+import SiteView, { type ISitePage, type ISiteTab } from '@/next/features/designly/site-view';
 import {
   boardHref,
   fetchLibrary,
@@ -12,8 +12,8 @@ import {
   type IDesignLibrary,
 } from '@/next/features/designly/api';
 import { openPreview } from '@/next/core/net/preview';
-import { useSiteStage, type IStageOptions } from '@/next/bindings/site-stage';
-import { usePaneStage } from '@/next/bindings/pane-stage';
+import type { IStageOptions } from '@/next/bindings/site-stage';
+import { usePaneChatStage, useSiteOnlyStage, type IStageWithChat } from '@/next/bindings/pane-stage';
 import { useTabState, useTabTitle } from '@/next/stores/tabs';
 import { ROUTE, routePath } from '@/next/routes/routes';
 import { useLinkRestored } from '@/next/stores/connection';
@@ -152,8 +152,8 @@ const DesignlySiteBody = ({
   const shownTab = tabs.find((x) => x.id === tab) ?? tabs[0];
   const shownPath = shownTab?.hist[shownTab.hi] ?? '';
   // A design is on its own page or in a pane for as long as it is open: which stage it has never changes.
-  const useStage: (options: IStageOptions) => ISiteStage = pane ? usePaneStage : useSiteStage;
-  const stage = useStage({
+  const useStage: (options: IStageOptions) => IStageWithChat = pane ? usePaneChatStage : useSiteOnlyStage;
+  const { stage, chat: paneChat } = useStage({
     machine,
     design: id,
     fromChat: chat,
@@ -286,7 +286,7 @@ const DesignlySiteBody = ({
       onToggleMax={onToggleMax}
       maxed={maxed}
       stage={stage}
-      pane={pane && { onBack: pane.onBack, onShare: copyLink }}
+      pane={pane && { onShare: copyLink, chat: paneChat }}
       devtools={{ machine, slot: slotOrigin, artifact: id }}
     />
   );

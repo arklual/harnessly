@@ -1,6 +1,6 @@
 // Designly in the right pane on made-up data, for the eye and for screenshots (TCK-3156): ?dev=panedl with the
 // installation's next-ui feature. &view=library shows the library alone, &view=design (the default) an open design;
-// &states=0 gives the page no settings, &pages=1 only one page, &theme=light|dark and &lang=en|ru pick the look.
+// &states=0 gives the page no settings, &pages=1 only one page, &loading=1 keeps the page loading, &theme=light|dark and &lang=en|ru pick the look.
 // The chat's field on the left is the real composer: a block picked on the page lands in
 // it as a chip. The page is a blob document that speaks the slot's bridge, so picking and settings work as on a
 // machine. Never part of a production path.
@@ -22,7 +22,7 @@ import DesignlyHome, { type IDesignCard } from '@/next/features/designly/designl
 import SiteView, { type ISitePage, type ISiteTab } from '@/next/features/designly/site-view';
 import Composer from '@/next/features/composer/composer';
 import { noteQuote } from '@/next/features/designly/site-notes';
-import { usePaneStage } from '@/next/bindings/pane-stage';
+import { usePaneChatStage } from '@/next/bindings/pane-stage';
 import { patchDesignNotes, useDesignNotes } from '@/next/stores/design-notes';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
 
@@ -141,7 +141,17 @@ const cards = (now: number): IDesignCard[] => [
 const FIRST: ISiteTab = { id: 't1', hist: [PAGES[0].path], hi: 0 };
 
 /** The viewer as the pane gives it, on the made-up page. */
-const Viewer = ({ states, dark, single }: { states: boolean; dark: boolean; single: boolean }) => {
+const Viewer = ({
+  states,
+  dark,
+  single,
+  loading,
+}: {
+  states: boolean;
+  dark: boolean;
+  single: boolean;
+  loading: boolean;
+}) => {
   const [tab, setTab] = useState(FIRST);
   const [reloadKey, setReloadKey] = useState(0);
   const pages = single ? PAGES.slice(0, 1) : PAGES;
@@ -151,7 +161,7 @@ const Viewer = ({ states, dark, single }: { states: boolean; dark: boolean; sing
     [states, dark],
   );
   const path = tab.hist[tab.hi];
-  const stage = usePaneStage({
+  const { stage, chat } = usePaneChatStage({
     machine: MACHINE,
     design: DESIGN,
     fromChat: CONV,
@@ -167,7 +177,7 @@ const Viewer = ({ states, dark, single }: { states: boolean; dark: boolean; sing
       pages={pages}
       tabs={[tab]}
       tab={tab.id}
-      src={src}
+      src={loading ? null : src}
       error={null}
       reloadKey={reloadKey}
       onPickTab={() => {}}
@@ -187,7 +197,7 @@ const Viewer = ({ states, dark, single }: { states: boolean; dark: boolean; sing
       onToggleMax={() => {}}
       maxed={false}
       stage={stage}
-      pane={{ onBack: () => {}, onShare: () => {} }}
+      pane={{ onShare: () => {}, chat }}
     />
   );
 };
@@ -261,7 +271,12 @@ const PanedlGallery = () => {
               compose={null}
             />
           ) : (
-            <Viewer states={query.states !== '0'} dark={dark} single={query.pages === '1'} />
+            <Viewer
+              states={query.states !== '0'}
+              dark={dark}
+              single={query.pages === '1'}
+              loading={query.loading === '1'}
+            />
           )}
         </ToolPane>
       </div>

@@ -24,10 +24,6 @@
   height: 44px;
   padding: 0 6px;
 }
-.hx-site[data-variant='pane'] .hx-browser__lib {
-  flex: none;
-  padding: 0 10px 0 6px;
-}
 .hx-site[data-variant='pane'] .hx-browser__addr {
   margin: 0 4px;
 }
@@ -35,18 +31,24 @@
 .hx-site[data-variant='pane'] .hx-browser__path {
   display: none;
 }
+/* The device keeps the pill's room under it (site-view's DOCK_ROOM). */
+.hx-site[data-variant='pane'] .hx-vparea:not([data-dev='fill']) {
+  padding-bottom: calc(24px + 64px);
+}
 @container (max-width: 520px) {
   .hx-site[data-variant='pane'] .hx-browser__tool-label {
     display: none;
   }
 }
 
-/* The pager of the pages and the switch of the live settings: a pill over the foot of the page. */
+/* The pager of the pages, the canvas's zoom and the switch of the live settings: one floating pill at the foot of the
+   page; a device keeps room above it (site-view's DOCK_ROOM), so it never sits on the case. */
 .hx-pdock {
   position: absolute;
   left: 50%;
-  bottom: 14px;
+  bottom: 12px;
   z-index: 8;
+  max-width: calc(100% - 24px);
   translate: -50% 0;
   display: flex;
   flex-direction: column;
@@ -56,8 +58,9 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  height: 44px;
-  padding: 0 6px;
+  height: 40px;
+  padding: 0 4px;
+  box-sizing: border-box;
   border: 1px solid var(--hx-border-strong);
   border-radius: var(--hx-radius-full);
   background: var(--hx-bg-raised);
@@ -75,7 +78,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
+  height: 30px;
   padding: 0 8px;
   border: 0;
   border-radius: var(--hx-radius-full);
@@ -100,11 +103,25 @@
   color: var(--hx-fg-3);
   font-variant-numeric: tabular-nums;
 }
-.hx-pdock__sep {
-  width: 1px;
-  height: 20px;
-  margin: 0 4px;
-  background: var(--hx-border);
+.hx-pdock__group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.hx-pdock__group + .hx-pdock__group {
+  margin-left: 4px;
+  padding-left: 6px;
+  border-left: 1px solid var(--hx-border);
+}
+.hx-pdock__pill .hx-head-btn {
+  width: 30px;
+  height: 30px;
+}
+/* A narrow pane: the page's name gives way to its number. */
+@container (max-width: 420px) {
+  .hx-pdock__name {
+    display: none;
+  }
 }
 .hx-pdock__menu {
   top: auto;
@@ -112,4 +129,25 @@
   left: 50%;
   translate: -50% 0;
   transform-origin: 50% 100%;
+}
+
+/* The chat «Поверх» or «Снизу» in the pane (TCK-3156): the full view's window and field over the design. The column
+   of the docked chat has no room here, so the chat is out of the flow unless it is the window; the field and its pill
+   stand above the pager. */
+.hx-site[data-variant='pane']:not([data-mode='float']) .hx-site__chat {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.hx-site[data-variant='pane'] .hx-island,
+.hx-site[data-variant='pane'][data-mode][data-min] .hx-island {
+  left: max(12px, calc(50% - 300px));
+  bottom: 64px;
+  width: min(600px, calc(100% - 24px));
+}
+.hx-site[data-variant='pane'][data-mode='island'] .hx-vparea:not([data-dev='fill']) {
+  padding-bottom: calc(24px + 64px + 64px);
 }

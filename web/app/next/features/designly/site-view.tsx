@@ -29,7 +29,8 @@ import {
 } from '@/next/features/designly/devices';
 import { Overview, PhoneBottom, PhonePopover, PhoneTop } from '@/next/features/designly/site-device';
 import { qrModules } from '@/next/features/designly/qr';
-import { SiteModes, type TSiteMode } from '@/next/features/designly/site-chat';
+import { PaneChatModes, SiteModes, type TSiteMode } from '@/next/features/designly/site-chat';
+import { PANE_CHAT, type TPaneChat } from '@/next/features/designly/pane-chat';
 import {
   DEV_H,
   dragDevtools,
@@ -49,11 +50,12 @@ import { DEV_TAB, type TDevTab } from '@/next/features/designly/devtools-data';
 import SiteDevtools from '@/next/features/designly/site-devtools';
 import type { IStyleItem } from '@/next/features/designly/element-style';
 import { useDomBridge } from '@/next/features/designly/use-dom-bridge';
-import SiteSkeleton from '@/next/features/designly/site-skeleton';
+import SiteLoader from '@/next/features/designly/site-loader';
 import { loadStageOf, type ILoadProgress } from '@/next/features/designly/site-load';
 import { useSiteLoad } from '@/next/features/designly/use-site-load';
 import SiteTweaks from '@/next/features/designly/site-tweaks';
-import { PaneDock } from '@/next/features/designly/site-dock';
+import { PaneDock, ZoomControls } from '@/next/features/designly/site-dock';
+import { useCanvasZoom } from '@/next/features/designly/use-canvas-zoom';
 import type { MachineId } from '@/next/protocol/v2';
 import Icon from '@/next/ui/icon';
 import Swap from '@/next/ui/swap';
@@ -69,6 +71,9 @@ import '@/next/styles/site-tools.css';
 import '@/next/styles/site-pane.css';
 
 const POP_MS = 200;
+/** The pill under the page in the pane: a device keeps this much free under it (the pill, its gap and its margin). */
+const DOCK_ROOM = 64;
+const VP_PAD = 48;
 const TAB_OUT_MS = 200;
 const TWEAKS_OUT_MS = 200;
 /** The island stays narrow this long after the page's last scroll message. */
@@ -87,10 +92,21 @@ export interface ISiteTab {
   hi: number;
 }
 
-/** A design shown in the right pane: the bar has a way back to the library and a share, there is no strip of tabs, no chat. */
+/** Where the chat stands for a design in the right pane, and its switch (in «Ещё»). */
+export interface ISitePaneChat {
+  mode: TPaneChat;
+  onMode: (mode: TPaneChat, section: { width: number; height: number }) => void;
+  /** The stage's mode changed (a drag put the chat where the pane has no room for it): the pane puts it back. */
+  sync: (section: { width: number; height: number }) => void;
+  /** The pane opened: the kept choice is applied once the section has its size. */
+  start: (section: { width: number; height: number }) => void;
+}
+
+/** A design shown in the right pane: the bar has a share, there is no strip of tabs; the chat is the left one, or
+ *  also over the design or at its foot (`chat`). */
 export interface ISitePane {
-  onBack: () => void;
   onShare: () => void;
+  chat?: ISitePaneChat | null;
 }
 
 export interface ISiteViewProps {
@@ -296,14 +312,30 @@ const SiteView = ({
   );
   // The pane's keys are the page's alone: its chat is beside it, and a key there must not act on the page.
   const keys = pane === undefined;
-  const underField = keys && (stage?.mode === 'island' || stage?.mode === 'notes');
-  const vp = area ? viewportOf(device, area, size, rot) : null;
+  // The pane's pill stands under the page like the field over the site's: a device keeps room for it (and for the
+  // field over the pill when the pane's chat is «Снизу»).
+  const paneBottomChat = pane?.chat?.mode === PANE_CHAT.bottom;
+  const underField = (keys && (stage?.mode === 'island' || stage?.mode === 'notes')) || pane !== undefined;
+  const paneRoom = paneBottomChat ? 2 * DOCK_ROOM : DOCK_ROOM;
+  const vp = area ? viewportOf(device, area, size, rot, pane ? VP_PAD + paneRoom : VP_PAD) : null;
   const framed = vp?.kind === VP_KIND.frame;
   const overview = vp?.kind === VP_KIND.overview;
   const phoneBrowser = framed && !vp.rot && chrome ? browserOf(device, browserId) : null;
   const browsers = phoneBrowser && device.os ? BROWSERS[device.os] : [];
   const cards = vp && overview ? overviewOf({ w: vp.vw, h: vp.vh }, underField) : [];
   const qr = useMemo(() => (phoneUrl ? qrModules(phoneUrl) : null), [phoneUrl]);
+  // The canvas: the page's box zooms and pans over its area; another device or size starts at the fit again.
+  const canvas = useCanvasZoom(
+    areaRef,
+    sectionRef,
+    vp?.fit ?? 1,
+    vp !== null && !overview && error === null,
+    `${deviceId}|${size?.w ?? 0}x${size?.h ?? 0}|${rot}`,
+  );
+  const latestCanvas = useRef(canvas);
+  useEffect(() => {
+    latestCanvas.current = canvas;
+  });
 
   // The viewport's sizes go to the CSS through custom properties on its element.
   useLayoutEffect(() => {
@@ -333,6 +365,26 @@ const SiteView = ({
     el.style.setProperty('--fw', `${float.w}px`);
     el.style.setProperty('--fh', `${float.h}px`);
   }, [float]);
+
+  // The pane's choice of the chat's place: applied once the section has its size, kept when a drag moves the chat.
+  const paneChat = pane?.chat ?? null;
+  const sectionSize = () => {
+    const rect = sectionRef.current?.getBoundingClientRect();
+    return { width: rect?.width ?? 0, height: rect?.height ?? 0 };
+  };
+  const latestPaneChat = useRef(paneChat);
+  useEffect(() => {
+    latestPaneChat.current = paneChat;
+  });
+  useLayoutEffect(() => {
+    // Once, when the pane opens.
+    latestPaneChat.current?.start(sectionSize());
+  }, []);
+  const stageMode = stage?.mode;
+  useEffect(() => {
+    latestPaneChat.current?.sync(sectionSize());
+  }, [stageMode]);
+  const paneOwnChat = paneChat !== null && paneChat.mode !== PANE_CHAT.left;
 
   // The slot's bridge: the pick goes to the page while it is wanted (again after the page loads anew), its answers come
   // only from the slot's window and origin.
@@ -455,7 +507,9 @@ const SiteView = ({
         const x = box.left - (home?.left ?? 0) + rect.x * k;
         const y = box.top - (home?.top ?? 0) + (rect.y + rect.height) * k;
         const width = home?.width ?? 0;
-        now.onPicked(message.picked, { x: Math.min(x, width - 24), y, right: x > width / 2 });
+        // The card keeps the corner as it is at the canvas's fit and follows the zoom from there (its CSS clamps it in).
+        const at = latestCanvas.current.toFit({ x, y });
+        now.onPicked(message.picked, { x: at.x, y: at.y, right: x > width / 2 });
       }
     };
     window.addEventListener('message', onMessage);
@@ -645,7 +699,6 @@ const SiteView = ({
   const noBack = !current || current.hi <= 0;
   const noFwd = !current || current.hi >= current.hist.length - 1;
   const sizeText = vp ? `${vp.vw} × ${vp.vh}` : '';
-  const zoomText = vp && vp.fit < 0.995 ? `${Math.round(vp.fit * 100)}%` : '';
   const fillOn = device.id === 'fill';
   /** The host the phone's address bar shows. */
   const host = window.location.hostname;
@@ -726,12 +779,15 @@ const SiteView = ({
     },
   ];
   const moreItems = offered.filter((item) => item != null);
+  // In the pane the section is the pane's own unless its chat is over the design or at its foot.
+  const ownMode = stage?.mode ?? 'island';
+  const paneMode = pane && !paneOwnChat ? 'pane' : ownMode;
 
   return (
     <section
       className="hx-site"
       ref={sectionRef}
-      data-mode={pane ? 'pane' : (stage?.mode ?? 'island')}
+      data-mode={paneMode}
       data-variant={pane ? 'pane' : 'site'}
       data-dock={phone ? 'left' : (stage?.dock ?? 'left')}
       data-min={stage?.min ?? false}
@@ -880,20 +936,6 @@ const SiteView = ({
           )}
 
           <div className="hx-browser__bar" ref={anchorsRef}>
-            {pane && (
-              <button
-                type="button"
-                className="hx-browser__tool hx-browser__lib hx-tipped"
-                aria-label={t('next.pane.designBack')}
-                onClick={pane.onBack}
-              >
-                <Icon name="chevron-left" size="sm" />
-                <span className="hx-browser__tool-label">{t('next.pane.designLibrary')}</span>
-                <span className="hx-tip" data-pos="below" data-align="start">
-                  {t('next.pane.designBack')}
-                </span>
-              </button>
-            )}
             <button
               type="button"
               className="hx-head-btn hx-tipped"
@@ -1026,7 +1068,6 @@ const SiteView = ({
                       onKeyDown={onSizeKey}
                       onBlur={applySize}
                     />
-                    <span className="hx-devsize__zoom">{zoomText}</span>
                     <button
                       type="button"
                       className="hx-head-btn hx-tipped"
@@ -1060,6 +1101,12 @@ const SiteView = ({
                       </span>
                     </button>
                   </div>
+                  {!overview && (
+                    <div className="hx-devzoom">
+                      <span className="hx-devsize__label">{t('next.site.zoom')}</span>
+                      <ZoomControls zoom={canvas} />
+                    </div>
+                  )}
                   {framed && !vp.rot && (
                     <button
                       type="button"
@@ -1182,6 +1229,15 @@ const SiteView = ({
               </button>
               {pop.shownPop === POP.more && (
                 <div className="hx-site-menu hx-site-menu--end hx-more" data-state={pop.state} role="menu">
+                  {paneChat && (
+                    <div className="hx-more__chat">
+                      <span className="hx-more__label">{t('next.site.paneChat')}</span>
+                      <PaneChatModes
+                        mode={paneChat.mode}
+                        onMode={(mode) => paneChat.onMode(mode, sectionSize())}
+                      />
+                    </div>
+                  )}
                   {moreItems.map((item) => (
                     <Fragment key={item.id}>
                       {item.sep && <div className="hx-more__sep" />}
@@ -1256,7 +1312,7 @@ const SiteView = ({
                                 mounted={src !== null}
                                 className="hx-site__fswap"
                                 contentClassName="hx-site__held"
-                                skeleton={<SiteSkeleton stage={loadStage} progress={frameProgress} />}
+                                skeleton={<SiteLoader stage={loadStage} />}
                               >
                                 {src !== null && (
                                   <iframe
@@ -1303,14 +1359,21 @@ const SiteView = ({
                   ))}
                 </div>
               )}
+              {!failed && !overview && <div className="hx-vpshield" aria-hidden="true" />}
             </div>
-            {pane && !failed && (pages.length > 1 || !noTweaks || tweaksOpen) && (
+            {pane && !failed && (
               <PaneDock
                 pages={pages}
                 path={pagePath}
                 onGo={onNavigate}
                 tweaks={{ on: tweaksOpen, disabled: noTweaks && !tweaksOpen, onToggle: toggleTweaks }}
+                zoom={overview ? null : canvas}
               />
+            )}
+            {!pane && !failed && !overview && (
+              <div className="hx-vpzoom">
+                <ZoomControls zoom={canvas} />
+              </div>
             )}
           </div>
           {tweaksPanel.mounted && tweaks && (

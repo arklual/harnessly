@@ -329,12 +329,9 @@
   "next.site.failed": "The mockup did not open",
   "next.site.stalled": "The mockup did not load",
   "next.site.stalledReason": "The page did not answer within a minute. Another try usually helps.",
-  "next.site.loadOpening": "Opening the mockup…",
-  "next.site.loadResources": "Loading resources…",
-  "next.site.loadResourcesN": {
-    "one": "Loading resources… {n} file received",
-    "other": "Loading resources… {n} files received"
-  },
+  "next.site.loadDesign": "Loading the design…",
+  "next.site.loadPages": "Preparing the pages…",
+  "next.site.loadFiles": "Fetching fonts and images…",
   "next.site.loadSlow": "A heavy mockup, just a little longer…",
   "next.site.devices.fill": "Responsive",
   "next.site.devices.bare": "Phone, no case",
@@ -413,8 +410,6 @@
   "next.pane.hint.disk": "What takes space on the machine",
   "next.pane.hint.gitlab": "Merge requests and tasks",
   "next.pane.hint.vault": "The project's secrets and access",
-  "next.pane.designBack": "Back to the library",
-  "next.pane.designLibrary": "Library",
   "next.pane.designShare": "Share",
   "next.pane.designPrevPage": "Previous page",
   "next.pane.designNextPage": "Next page",
@@ -770,5 +765,13 @@
   "next.tabs.home": "Home",
   "next.tabs.chat": "Chat",
   "next.tabs.tools": "Open",
-  "next.rail.active": "Active chats"
+  "next.rail.active": "Active chats",
+  "next.site.zoom": "Zoom",
+  "next.site.zoomIn": "Zoom in",
+  "next.site.zoomOut": "Zoom out",
+  "next.site.zoomFit": "Fit",
+  "next.site.paneChat": "Chat",
+  "next.site.paneChatMode.left": "On the left",
+  "next.site.paneChatMode.float": "Over",
+  "next.site.paneChatMode.bottom": "At the bottom"
 }
