@@ -245,7 +245,9 @@ export const useCanvasZoom = (
       }
     }
     latestFitTo.current(fitRef.current ?? FIT.auto, false);
-  }, [areaRef, resetKey, on]);
+    // The area is read when the device or the offer changes, not whenever a caller hands in a new ref object.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetKey, on]);
 
   // The kept lock is put on the area (the CSS reads it there).
   useLayoutEffect(() => {
