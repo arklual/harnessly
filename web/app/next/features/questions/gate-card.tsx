@@ -37,6 +37,8 @@ interface IGateCardProps {
   /** What was chosen, when the page knows it (its own answer). */
   decided: PermissionScope | null;
   onDecide: (permissionId: string, optionId: string) => Promise<unknown>;
+  /** Opens the chat's terminal on the agent's pane; null while the chat has none. */
+  onOpenTerminal?: (() => void) | null;
 }
 
 /** The first option leads (allow once), a refusal is quiet. */
@@ -48,7 +50,7 @@ const toolVariant = (index: number, scope: PermissionScope): 'primary' | 'ghost'
 
 type TPlanMode = 'plan-ask' | 'plan-auto';
 
-const Done = ({ permission, device, decided }: Omit<IGateCardProps, 'onDecide'>) => {
+const Done = ({ permission, device, decided }: Omit<IGateCardProps, 'onDecide' | 'onOpenTerminal'>) => {
   const { state } = permission;
   if (state.k === 'closed') {
     return (
@@ -77,9 +79,10 @@ const Done = ({ permission, device, decided }: Omit<IGateCardProps, 'onDecide'>)
   );
 };
 
-const GateCard = ({ permission, device, decided, onDecide }: IGateCardProps) => {
+const GateCard = ({ permission, device, decided, onDecide, onOpenTerminal = null }: IGateCardProps) => {
   const action = usePending<string>();
   const waiting = permission.state.k === 'open' || permission.state.k === 'answering';
+  const refused = permission.state.k === 'open' && permission.state.refused === 'menu-unmatched';
   const busy = isBusy(action.phase) || permission.state.k === 'answering';
   const plan = permission.kind === 'plan';
   const [mode, setMode] = useState<TPlanMode>('plan-ask');
@@ -186,6 +189,17 @@ const GateCard = ({ permission, device, decided, onDecide }: IGateCardProps) => 
         </div>
       )}
       {waiting && action.phase === PENDING.slow && <div className="hx-gate__slow">{t('next.gate.slow')}</div>}
+      {refused && (
+        <div className="hx-gate__refused" role="status">
+          <Icon name="square-terminal" size="sm" />
+          <span className="hx-gate__refused-txt">{t('next.gate.refused')}</span>
+          {onOpenTerminal && (
+            <button type="button" className="hx-gate__btn" data-variant="ghost" onClick={onOpenTerminal}>
+              <span className="hx-gate__btxt">{t('next.gate.openTerminal')}</span>
+            </button>
+          )}
+        </div>
+      )}
       {!waiting && <Done permission={permission} device={device} decided={decided} />}
     </div>
   );

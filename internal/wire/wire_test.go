@@ -303,7 +303,7 @@ func TestClosedListsMatchTheSchema(t *testing.T) {
 		"QueueReason": strs(QueueReasons), "MessageFailure": strs(MessageFailures),
 		"PauseReason": strs(PauseReasons), "GateKind": strs(GateKinds), "PermissionKind": strs(PermissionKinds),
 		"PermissionScope": strs(PermissionScopes), "GateStateKind": strs(GateStateKinds),
-		"GateCloseReason": strs(GateCloseReasons), "BackgroundKind": strs(BackgroundKinds),
+		"GateCloseReason": strs(GateCloseReasons), "GateRefusal": strs(GateRefusals), "BackgroundKind": strs(BackgroundKinds),
 		"BackgroundStatus": strs(BackgroundStatuses), "SnapshotMode": strs(SnapshotModes),
 		"FrameErrorCode": strs(FrameErrorCodes), "ClientFrameKind": strs(ClientFrameKinds),
 		"ServerFrameKind": strs(ServerFrameKinds), "MachineEventType": strs(MachineEventTypes),

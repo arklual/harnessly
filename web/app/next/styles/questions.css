@@ -595,6 +595,19 @@
   color: var(--hx-fg-3);
   animation: hx-sk-in 220ms ease backwards;
 }
+.hx-gate__refused {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  color: var(--hx-fg-2);
+  font-size: 13px;
+  animation: hx-gate-in 300ms var(--hx-ease-out) backwards;
+}
+.hx-gate__refused-txt {
+  flex: 1;
+  min-width: 0;
+}
 .hx-gate__done {
   display: flex;
   align-items: center;

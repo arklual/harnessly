@@ -529,3 +529,9 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
     `machine_status` without `health` leaves the health the page holds. The page draws what the runtime said and keeps no
     lines of its own: the machine's dot and the header's machine amber or red, a reason under each line of the card past
     its line, and for `critical` a banner at the top of the sidebar and a row in the notification centre.
+55. **A decision the page could not deliver.** An open gate may carry `refused` (absent otherwise), one of
+    `menu-unmatched`. The runtime presses an option only when the menu on the agent's screen is the one the person
+    decided on, read by the strict rules of `internal/typist/gates.go`. When the same call still asks but the screen
+    cannot be matched (an unknown dialog layout, a cut call), no key goes in and the gate opens again with
+    `refused: "menu-unmatched"`. The card then says «decide in the terminal» and offers to open the chat's terminal on
+    the agent's pane. The next state of the gate drops the field.

@@ -77,6 +77,8 @@
   "next.files.edited": "изменён",
   "next.files.read": "прочитан",
   "next.gate.closedChat": "Вы решили ответить в чате",
+  "next.gate.refused": "Не удалось сопоставить запрос на экране — решите в терминале",
+  "next.gate.openTerminal": "Открыть терминал",
   "next.gate.closedGone": "Агента нет, отвечать некому",
   "next.gate.closedMovedOn": "Агент пошёл дальше без ответа",
   "next.gate.closedTurnEnded": "Ход закончился раньше ответа",

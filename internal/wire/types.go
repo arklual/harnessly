@@ -602,6 +602,9 @@ type GateState struct {
 	At       Ms              `json:"at"`
 	ByDevice string          `json:"byDevice"`
 	Reason   GateCloseReason `json:"reason"`
+	// Refused: an open gate the page decided on whose menu the machine could not match on the agent's screen; no key
+	// went in, the person decides in the terminal. Absent otherwise.
+	Refused *GateRefusal `json:"refused"`
 }
 
 // BgWait is what an agent whose prompt is free still waits for, by kind; the counts that are 0 are absent. Its parts
@@ -1879,6 +1882,17 @@ const (
 	ClosedTurnEnded    GateCloseReason = "turn-ended"
 	ClosedAgentGone    GateCloseReason = "agent-gone"
 )
+
+// GateRefusal is why a decision taken on the page did not reach the agent's menu.
+type GateRefusal string
+
+const (
+	// GateRefusedMenuUnmatched: the menu on the screen could not be matched with the one decided on.
+	GateRefusedMenuUnmatched GateRefusal = "menu-unmatched"
+)
+
+// GateRefusals is every GateRefusal, in the schema's order.
+var GateRefusals = []GateRefusal{GateRefusedMenuUnmatched}
 
 // GateCloseReasons is every GateCloseReason, in the schema's order.
 var GateCloseReasons = []GateCloseReason{ClosedAgentMovedOn, ClosedChatAbout, ClosedTurnEnded, ClosedAgentGone}

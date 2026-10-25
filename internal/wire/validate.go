@@ -465,6 +465,10 @@ func (s GateState) Validate() error {
 		return err
 	}
 	switch s.K {
+	case GateStateOpen:
+		if s.Refused != nil {
+			return in("refused", *s.Refused, GateRefusals)
+		}
 	case GateStateAnswering:
 		return errors.Join(need("opId", s.OpID), wait(s.Wait, true))
 	case GateStateAnswered:

@@ -98,6 +98,7 @@ describe('v2 closed lists', () => {
     GateStateKind: v2.GATE_STATE_KINDS,
     GoalStatus: v2.GOAL_STATUSES,
     GateCloseReason: v2.GATE_CLOSE_REASONS,
+    GateRefusal: v2.GATE_REFUSALS,
     BackgroundKind: v2.BACKGROUND_KINDS,
     BackgroundStatus: v2.BACKGROUND_STATUSES,
     SnapshotMode: v2.SNAPSHOT_MODES,

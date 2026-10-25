@@ -638,6 +638,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
               onOpenOutput={pane.openOutput}
               onOpenRef={pane.openRef}
               onShowBackground={bg.show}
+              onOpenTerminal={term.reveal}
               onRetryLoad={() => {
                 // The channel is asked again: the feed's own error is cleared by the next snapshot.
                 hub.client(chatMachine)?.reconnectNow();

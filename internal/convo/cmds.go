@@ -242,7 +242,9 @@ func (c *conv) keys(g *gate, work func(p typist.Pane) error, ok func(now time.Ti
 					c.input(agentstate.Input{K: agentstate.GateResolved}, now)
 					c.observe(now)
 				} else if g.state().K == wire.GateStateAnswering {
-					c.setGateState(g, wire.GateState{K: wire.GateStateOpen}, now)
+					// The same call still asks: the person decides in the terminal, and the page says so.
+					refused := wire.GateRefusedMenuUnmatched
+					c.setGateState(g, wire.GateState{K: wire.GateStateOpen, Refused: &refused}, now)
 				}
 			case g.state().K == wire.GateStateAnswering:
 				c.setGateState(g, wire.GateState{K: wire.GateStateOpen}, now)
