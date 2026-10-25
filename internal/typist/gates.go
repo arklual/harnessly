@@ -81,23 +81,9 @@ func optionOf(options []string, n int) (string, bool) {
 
 // commandKeys are the pieces of a tool call's summary a dialog shows: the start of its first line, and, for a path the
 // dialog shortens from the left, its end. A dialog that wraps or truncates a long command still carries one of them.
-// A summary that names its tool first ("Read /a/b.png", "Update /a/b.go (+1, -2)") has the call's argument as keys
-// too: the dialog draws the tool around it («Read(/a/b.png)»), never as the summary spells it.
 func commandKeys(summary string) []string {
 	line, _, _ := strings.Cut(strings.TrimSpace(summary), "\n")
-	line = strings.Join(strings.Fields(strings.TrimPrefix(strings.TrimSpace(line), "$ ")), " ")
-	keys := lineKeys(line)
-	if m := toolSummaryRE.FindStringSubmatch(line); m != nil {
-		keys = append(keys, lineKeys(strings.Trim(m[1], `"`))...)
-	}
-	return keys
-}
-
-// toolSummaryRE is a summary that names its tool first, its argument the group (an edit's line counts left out).
-var toolSummaryRE = regexp.MustCompile(`^[A-Z][A-Za-z]+ (.+?)(?: \(\+\d+, -\d+\))?$`)
-
-func lineKeys(line string) []string {
-	rs := []rune(line)
+	rs := []rune(strings.Join(strings.Fields(strings.TrimPrefix(strings.TrimSpace(line), "$ ")), " "))
 	if len(rs) == 0 {
 		return nil
 	}
@@ -106,6 +92,72 @@ func lineKeys(line string) []string {
 		return []string{head}
 	}
 	return []string{head, string(rs[len(rs)-25:])}
+}
+
+// A summary that names its tool first ("Read /a/b.png") is not what the dialog draws: Claude draws the call as
+// «Read(/a/b.png)», cut with «…» when it is long. Such a call is found only in that drawn form, its tool the summary's,
+// inside the dialog (below the screen's last solid rule), and only when the dialog draws exactly one such call.
+var (
+	toolSummaryRE = regexp.MustCompile(`^([A-Z][A-Za-z]+) (.+)$`)
+	solidRuleRE   = regexp.MustCompile(`^` + sp + `*─{20,}` + sp + `*$`)
+)
+
+const (
+	// drawnShortArg: an argument shorter than this is found only drawn whole, «Tool(arg)».
+	drawnShortArg = 8
+	// drawnCutMin: a call the dialog cuts with «…» shows at least this much of its argument.
+	drawnCutMin = 20
+)
+
+// toolCall is the tool and the argument of a summary that names its tool first; false for a shell command's.
+func toolCall(summary string) (tool, arg string, ok bool) {
+	line, _, _ := strings.Cut(strings.TrimSpace(summary), "\n")
+	line = strings.TrimSpace(line)
+	if strings.HasPrefix(line, "$") {
+		return "", "", false
+	}
+	m := toolSummaryRE.FindStringSubmatch(line)
+	if m == nil || strings.TrimSpace(m[2]) == "" {
+		return "", "", false
+	}
+	return m[1], strings.TrimSpace(m[2]), true
+}
+
+// dialogLines are the lines below the screen's last solid rule: the permission dialog Claude draws; nil without one.
+func dialogLines(plain string) []string {
+	lines := strings.Split(plain, "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if solidRuleRE.MatchString(lines[i]) {
+			return lines[i+1:]
+		}
+	}
+	return nil
+}
+
+// drawnCalls counts the calls of a tool a dialog draws with the argument: whole («Tool(arg)»), or cut with «…» after
+// at least drawnCutMin of its characters.
+func drawnCalls(lines []string, tool, arg string) int {
+	n := 0
+	open := tool + "("
+	for _, line := range lines {
+		rest := line
+		for {
+			i := strings.Index(rest, open)
+			if i < 0 {
+				break
+			}
+			rest = rest[i+len(open):]
+			if strings.HasPrefix(rest, arg+")") {
+				n++
+				continue
+			}
+			if cut, _, isCut := strings.Cut(rest, "…"); isCut && !strings.Contains(cut, ")") &&
+				len([]rune(arg)) >= drawnShortArg && len([]rune(cut)) >= drawnCutMin && strings.HasPrefix(arg, cut) {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 // matches: the screen shows the menu the person decided on.
@@ -121,7 +173,11 @@ func (w PickWant) matches(s Screen) error {
 	if !ok || strings.Join(strings.Fields(label), " ") != strings.Join(strings.Fields(w.Label), " ") {
 		return ErrMenuChanged
 	}
-	if keys := commandKeys(w.Command); len(keys) > 0 {
+	if tool, arg, ok := toolCall(w.Command); ok {
+		if drawnCalls(dialogLines(s.Plain), tool, arg) != 1 {
+			return ErrMenuChanged
+		}
+	} else if keys := commandKeys(w.Command); len(keys) > 0 {
 		plain := strings.Join(strings.Fields(s.Plain), " ")
 		if !slices.ContainsFunc(keys, func(k string) bool { return strings.Contains(plain, k) }) {
 			return ErrMenuChanged

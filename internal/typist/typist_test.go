@@ -487,21 +487,46 @@ func TestLiveReplyIsTheLastTextBullet(t *testing.T) {
 	}
 }
 
-// Claude 2.1.310 draws a call it asks about as «Read(/path)» while its summary is «Read /path»: the call's argument
-// is what the screen is checked for, so the person's decision reaches the menu (TCK-3156, found on the live stand).
-func TestPickFindsTheCallByItsArgument(t *testing.T) {
-	screen := tui(t, "claude-2.1.310-read-outside-dirs.ansi.txt")
-	want := PickWant{N: 4, Label: "Yes, but ask again next time", Command: "Read /home/coder/shot.png"}
-	p := newPane(screen)
-	p.onSend = func(string) { p.set(tui(t, "claude-idle-placeholder.ansi.txt")) }
-	if err := Pick(p, newClock(), claude, want); err != nil || len(p.sent()) != 1 {
-		t.Fatalf("%v %v", err, p.sent())
+// Claude 2.1.310 draws a call it asks about as «Read(/path)» while its summary is «Read /path»: the call is found in
+// that drawn form, its tool the summary's, inside the dialog, exactly once (TCK-3156, found on the live stand).
+func TestPickFindsTheCallInItsDrawnForm(t *testing.T) {
+	live := tui(t, "claude-2.1.310-read-outside-dirs.ansi.txt")
+	dialog := func(call string) string {
+		return strings.Replace(live, "Read(/home/coder/shot.png)", call, 1)
 	}
-	other := PickWant{N: 4, Label: want.Label, Command: "Read /home/coder/secret.png"}
-	if err := Pick(newPane(screen), newClock(), claude, other); !errors.Is(err, ErrMenuChanged) {
-		t.Fatalf("another file's read: %v", err)
+	label := "Yes, but ask again next time"
+	long := "/home/coder/projects/harnessly/web/app/next/features/designly/frame.png"
+	cases := []struct {
+		name    string
+		screen  string
+		command string
+		keys    bool
+	}{
+		{"the call drawn whole", live, "Read /home/coder/shot.png", true},
+		{"another file", live, "Read /home/coder/secret.png", false},
+		{"a prefix of the drawn argument", live, "Read /home/coder/shot", false},
+		{"the same argument under another tool", live, "Write /home/coder/shot.png", false},
+		{"a degenerate argument", dialog("Read(/)"), "Read /home", false},
+		{"a short argument drawn whole", dialog("Read(a.md)"), "Read a.md", true},
+		{"a short argument cut", dialog("Read(a.…"), "Read a.md", false},
+		{"a long argument cut by the dialog", dialog("Read(" + long[:30] + "…"), "Read " + long, true},
+		{"a cut too short to tell", dialog("Read(" + long[:10] + "…"), "Read " + long, false},
+		{"the call above the dialog only", strings.Replace(live, "  ⎿  /home/coder/shot.png",
+			"● Read(/home/coder/other.png)", 1), "Read /home/coder/other.png", false},
+		{"two such calls in the dialog", dialog("Read(/home/coder/shot.png) Read(/home/coder/shot.png)"),
+			"Read /home/coder/shot.png", false},
+		{"a shell command is not a tool's call", live, "$ Read /home/coder/shot.png", false},
 	}
-	if got := commandKeys("Update /home/coder/app/main.go (+3, -1)"); !slices.Contains(got, "/home/coder/app/main.go") {
-		t.Fatalf("an edit's keys %q", got)
+	for _, c := range cases {
+		p := newPane(c.screen)
+		p.onSend = func(string) { p.set(tui(t, "claude-idle-placeholder.ansi.txt")) }
+		err := Pick(p, newClock(), claude, PickWant{N: 4, Label: label, Command: c.command})
+		switch {
+		case c.keys && err != nil, !c.keys && !errors.Is(err, ErrMenuChanged):
+			t.Errorf("%s: %v", c.name, err)
+		}
+		if got := len(p.sent()) > 0; got != c.keys {
+			t.Errorf("%s: keys %v", c.name, p.sent())
+		}
 	}
 }
