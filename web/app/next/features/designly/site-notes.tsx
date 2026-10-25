@@ -75,6 +75,19 @@ export interface INoteMic {
   onToggle: () => void;
 }
 
+/**
+ * The card of a guest of a link: it asks the name once, has no block settings and no trash, and sends the comment to the
+ * link's gateway: the card waits for the answer and stays, with its words, where it was refused.
+ */
+export interface INoteGuest {
+  /** Asked for the first time only: the name the guest comments under. */
+  askName: boolean;
+  name: string;
+  onName: (name: string) => void;
+  /** True when the comment was taken. */
+  submit: (text: string) => Promise<boolean>;
+}
+
 export interface INotePopoverProps {
   n: number;
   draft: INoteDraft;
@@ -92,6 +105,7 @@ export interface INotePopoverProps {
   gone: boolean;
   /** Another page is on screen: the card steps away (it comes back with its page). */
   hidden?: boolean;
+  guest?: INoteGuest;
 }
 
 /** The colour of a swatch reaches the CSS through a custom property of its own, not through a style attribute. */
@@ -277,15 +291,19 @@ export const NotePopover = ({
   onStyle,
   gone,
   hidden = false,
+  guest,
 }: INotePopoverProps) => {
   const ref = useRef<HTMLDivElement>(null);
   const [closing, setClosing] = useState(false);
+  const [sending, setSending] = useState(false);
   // The block's settings are folded until asked for: the card opens small, over less of the page.
   const [tune, setTune] = useState(false);
   // Where the person moved the card (this session's); null while it stands at its block.
   const [moved, setMoved] = useState<IPoint | null>(readNotePos);
   const { look } = draft.picked;
-  const wants = needsText && !text.trim() && !hasEdit(draft.style);
+  const wants =
+    (needsText && !text.trim() && !hasEdit(draft.style)) ||
+    (guest !== undefined && guest.askName && !guest.name.trim());
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -316,8 +334,16 @@ export const NotePopover = ({
     window.setTimeout(then, NOTE_OUT_MS);
   };
   const ok = () => {
-    if (wants) return;
-    leave(() => onOk(text.trim()));
+    if (wants || sending) return;
+    if (!guest) {
+      leave(() => onOk(text.trim()));
+      return;
+    }
+    setSending(true);
+    void guest.submit(text.trim()).then((taken) => {
+      setSending(false);
+      if (taken) leave(onCancel);
+    });
   };
 
   return (
@@ -352,6 +378,21 @@ export const NotePopover = ({
           text={draft.picked.text || draft.picked.component || ''}
         />
       </div>
+      {guest?.askName && (
+        <div className="hx-ann__row">
+          <input
+            className="hx-ann__input"
+            type="text"
+            autoFocus
+            maxLength={60}
+            placeholder={t('next.guest.name')}
+            aria-label={t('next.guest.name')}
+            value={guest.name}
+            disabled={sending}
+            onChange={(event) => guest.onName(event.target.value)}
+          />
+        </div>
+      )}
       <div className="hx-ann__row">
         {look ? (
           <button
@@ -371,9 +412,10 @@ export const NotePopover = ({
         )}
         <textarea
           className="hx-ann__input"
-          autoFocus
+          autoFocus={!guest?.askName}
           rows={1}
-          placeholder={t('next.notes.placeholder')}
+          disabled={sending}
+          placeholder={guest ? t('next.guest.placeholder') : t('next.notes.placeholder')}
           value={text}
           onChange={(event) => onText(event.target.value)}
           onKeyDown={(event) => {
@@ -394,17 +436,19 @@ export const NotePopover = ({
         <button type="button" className="hx-ann__cancel" onClick={() => leave(onCancel)}>
           {t('next.notes.revert')}
         </button>
-        <button
-          type="button"
-          className="hx-ann__icon hx-tipped"
-          aria-label={t('next.notes.delete')}
-          onClick={() => leave(onDelete)}
-        >
-          <Icon name="trash-2" size="sm" />
-          <span className="hx-tip" data-pos="below">
-            {t('next.notes.deleteTip')}
-          </span>
-        </button>
+        {!guest && (
+          <button
+            type="button"
+            className="hx-ann__icon hx-tipped"
+            aria-label={t('next.notes.delete')}
+            onClick={() => leave(onDelete)}
+          >
+            <Icon name="trash-2" size="sm" />
+            <span className="hx-tip" data-pos="below">
+              {t('next.notes.deleteTip')}
+            </span>
+          </button>
+        )}
         <span className="hx-spacer" />
         {mic && (
           <button
@@ -423,13 +467,14 @@ export const NotePopover = ({
         <button
           type="button"
           className="hx-ann__ok hx-tipped"
-          aria-label={t('next.notes.toMessage')}
+          aria-label={guest ? t('next.guest.send') : t('next.notes.toMessage')}
           disabled={wants}
+          data-busy={sending || undefined}
           onClick={ok}
         >
           <Icon name="arrow-up" />
           <span className="hx-tip" data-pos="below" data-align="end">
-            {t('next.notes.toMessage')}
+            {guest ? t('next.guest.send') : t('next.notes.toMessage')}
             <kbd>↵</kbd>
           </span>
         </button>
