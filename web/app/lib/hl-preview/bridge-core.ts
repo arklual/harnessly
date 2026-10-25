@@ -39,8 +39,8 @@ export type TParentMessage =
    */
   | { type: 'tk:styles'; items: IStyleItem[] }
   /**
-   * The page stands on a canvas (a design): Space held over it (`tk:space`), a drag with the middle button and a wheel
-   * nothing on the page can scroll by (`tk:pan`) are the canvas's, and are told to the parent.
+   * The page stands on a canvas (a design): Space held over it (`tk:space`) and a drag with the middle button (`tk:pan`)
+   * are the canvas's, and are told to the parent. The wheel stays the page's: at the end of its scroll nothing moves.
    */
   | { type: 'tk:canvas'; on: boolean };
 
@@ -888,8 +888,8 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
   );
 
   // On a canvas (`tk:canvas` from the parent), what moves the canvas is told to the parent instead of being the page's:
-  // Space held (the canvas's hand, which lays a shield over this frame there), a drag with the middle button and a
-  // wheel nothing here can scroll by (after the page's own listeners, which may take it first).
+  // Space held (the canvas's hand, which lays a shield over this frame there) and a drag with the middle button. The
+  // wheel stays the page's: at the end of its scroll nothing moves.
   let canvas = false;
   let spaceDown = false;
   let middle: { x: number; y: number } | null = null;
@@ -918,19 +918,6 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
     true,
   );
   win.addEventListener('blur', () => postSpace(false));
-  win.addEventListener(
-    'wheel',
-    (event: any) => {
-      if (!canvas || event.defaultPrevented || event.ctrlKey || event.metaKey) return;
-      const k = event.deltaMode === 1 ? 16 : 1;
-      const dx = (Number(event.deltaX) || 0) * k;
-      const dy = (Number(event.deltaY) || 0) * k;
-      if (core.scrollsBy(win, doc, event.target, dx, dy)) return;
-      event.preventDefault();
-      post({ type: 'tk:pan', dx: -dx, dy: -dy, by: 'wheel' });
-    },
-    { passive: false },
-  );
   const onMiddleDown = (event: any) => {
     if (!canvas || event.button !== 1) return;
     // No autoscroll and no paste of the selection: the press is the canvas's.

@@ -105,12 +105,6 @@ ${
   }, true);
   addEventListener('wheel', function (e) {
     if (e.ctrlKey || e.metaKey) { e.preventDefault(); send({ type: 'tk:wheel', x: e.clientX, y: e.clientY, dy: e.deltaY }); return; }
-    if (!canvas) return;
-    var s = document.scrollingElement;
-    var room = (e.deltaY > 0 && s.scrollTop + s.clientHeight < s.scrollHeight - 1) || (e.deltaY < 0 && s.scrollTop > 0);
-    if (room) return;
-    e.preventDefault();
-    send({ type: 'tk:pan', dx: -e.deltaX, dy: -e.deltaY, by: 'wheel' });
   }, { passive: false });
   addEventListener('pointerdown', function (e) {
     if (!canvas || e.button !== 1) return;
