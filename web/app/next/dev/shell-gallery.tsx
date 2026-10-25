@@ -7,6 +7,7 @@
 //   &list=loading|empty|error          the sidebar's list states
 //   &rail=1                            the desktop sidebar folded
 //   &open=search|notif|newproject|resume|pane|drawer|toast   a layer open on load
+//   &term=1                           the agent's terminal panel under the chat
 //   &slow=1                            every action takes 4 s (the «longer than usual» state)
 //   &favs=none                         the favorites with nothing pinned (the empty state)
 //   &tabs=1|many                       the strip of chat tabs over the window (many: more than fit)
@@ -57,6 +58,7 @@ import '@/next/styles/base.css';
 import '@/next/styles/icons.css';
 import '@/next/styles/ui.css';
 import '@/next/styles/shell.css';
+import AgentTerminal from '@/next/features/terminal/agent-terminal';
 import '@/next/styles/sidebar.css';
 import '@/next/styles/header.css';
 import '@/next/styles/tabs.css';
@@ -71,6 +73,7 @@ const params = new URLSearchParams(window.location.search);
 const LIST = params.get('list');
 const OPEN = params.get('open');
 const SLOW = params.get('slow') === '1';
+const TERM = params.get('term') === '1';
 const FAVS = params.get('favs');
 const TABS = params.get('tabs');
 const PANE_TABS_MANY = params.get('paneTabs') === 'many';
@@ -850,6 +853,16 @@ const Gallery = () => {
             </div>
           )}
         </ChatStage>
+      )}
+      {currentId !== null && TERM && (
+        <AgentTerminal
+          open
+          url="ws://127.0.0.1:9/terminal"
+          cwd="/home/coder/workspace/harnessly"
+          title={chat?.title ?? ''}
+          provider="claude"
+          onClose={() => undefined}
+        />
       )}
     </AppFrame>
   );
