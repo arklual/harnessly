@@ -295,9 +295,11 @@
   gap: var(--hx-space-3);
   min-width: 0;
 }
-.hx-msg[data-kind='user'],
-.hx-msg[data-kind='answers'] {
+.hx-msg[data-kind='user'] {
   align-items: flex-end;
+}
+.hx-msg[data-kind='answers'] {
+  align-items: flex-start;
 }
 .hx-bubble {
   max-width: 100%;
@@ -709,9 +711,9 @@
 }
 .hx-tools__icons {
   display: inline-flex;
-}
-.hx-tools__icons .hx-icon + .hx-icon {
-  margin-left: -3px;
+  align-items: center;
+  gap: 4px;
+  flex: none;
 }
 .hx-tools__chev {
   transition: transform 460ms var(--hx-ease-out);
@@ -1483,20 +1485,59 @@ html[data-theme='dark'] .hx-ref[data-type='link'] {
   color: var(--hx-fg-3);
 }
 
-/* The person's answers to the agent's questions, as a bubble of rows. */
-.hx-answers {
+/* The person's answers to the agent's questions: a card of question → answer pairs, never a squeezed side column. */
+.hx-qa {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  white-space: normal;
+  gap: var(--hx-space-3);
+  width: 100%;
+  max-width: 560px;
+  padding: var(--hx-space-3) var(--hx-space-5) var(--hx-space-4);
+  border: 1px solid var(--hx-border);
+  border-radius: var(--hx-radius-xl);
+  background: var(--hx-bg-bubble);
+  font-size: var(--hx-text-md);
+  line-height: 22px;
+  overflow-wrap: anywhere;
 }
-.hx-answers__row {
+.hx-qa__head {
   display: flex;
-  gap: 12px;
-}
-.hx-answers__q {
-  min-width: 86px;
+  align-items: center;
+  gap: var(--hx-space-2);
+  min-height: 24px;
   color: var(--hx-fg-3);
+  font-size: var(--hx-text-sm);
+}
+.hx-qa__via {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hx-space-1);
+  margin-left: auto;
+}
+.hx-qa__pair {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hx-space-1);
+}
+.hx-qa__pair + .hx-qa__pair {
+  padding-top: var(--hx-space-3);
+  border-top: 1px solid var(--hx-border);
+}
+.hx-qa__q {
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-sm);
+  line-height: 20px;
+}
+.hx-qa__a {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--hx-space-2);
+  color: var(--hx-fg-1);
+  font-weight: 600;
+}
+.hx-qa__a .hx-icon {
+  margin-top: 3px;
+  color: var(--hx-success);
 }
 
 /* The dock: the questions, the bars, the queue and the field over the feed's bottom. */
