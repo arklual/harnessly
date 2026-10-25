@@ -1375,3 +1375,32 @@ func TestATurnThatStopsOnTheModelsRefusalFailed(t *testing.T) {
 		t.Fatalf("%d turn_failed", n)
 	}
 }
+
+// The same refusal when the transcript ends the turn itself (its turn_duration line) before any Stop hook.
+func TestATurnTheTranscriptEndsOnTheModelsRefusalFailed(t *testing.T) {
+	r := newRig(t)
+	r.open()
+	r.settle(wire.StateReady)
+	r.agentTakes()
+	r.send("m1", "read a file", wire.ModeQueue)
+	r.tick(time.Second)
+	r.hook("prompt-submit")
+	r.line(`"type":"assistant","isApiErrorMessage":true,"error":"authentication_failed","message":{"role":"assistant","model":"<synthetic>","content":[{"type":"text","text":"Login expired · Please run /login"}]}`)
+	r.line(`"type":"system","subtype":"turn_duration","durationMs":400`)
+	r.idle()
+	r.tick(time.Second)
+	if k := r.state().K; k != wire.StateReady {
+		t.Fatalf("after stop: %s", k)
+	}
+	snap := r.snap()
+	if len(snap.Turns) != 1 || snap.Turns[0].Status != wire.TurnFailed || snap.Turns[0].Failure == nil {
+		t.Fatalf("turns: %+v", snap.Turns)
+	}
+	f := snap.Turns[0].Failure
+	if f.Code != wire.TurnFailedApiError || f.Detail == nil || *f.Detail != "Login expired · Please run /login" {
+		t.Fatalf("failure: %+v", f)
+	}
+	if n := len(r.events(wire.EvTurnFailed)); n != 1 {
+		t.Fatalf("%d turn_failed", n)
+	}
+}

@@ -636,13 +636,23 @@ func (c *conv) signal(s feed.Signal, now time.Time) {
 			c.moveOn(s.GateID, now)
 		}
 	case feed.SignalTurnEnded:
-		c.input(agentstate.Input{K: agentstate.Stop}, now)
+		c.input(c.stopInput(s.TurnID), now)
 		c.armTitle(now)
 	case feed.SignalInterrupt:
 		pause := c.interrupting
 		c.interrupting = false
 		c.input(agentstate.Input{K: agentstate.Interrupted, PauseQueue: pause}, now)
 	}
+}
+
+// stopInput is the end of a turn ("" the open one), by the Stop hook or by the transcript's own line. Claude ends a
+// turn whose call to the model was refused (its login expired) as any other, with the refusal as its last line: that
+// turn failed with what Claude said, it did not answer.
+func (c *conv) stopInput(turnID string) agentstate.Input {
+	if detail, ok := c.fd.ErrorEnd(turnID); ok {
+		return agentstate.Input{K: agentstate.StopFailure, TurnFailure: wire.TurnFailedApiError, TurnDetail: detail}
+	}
+	return agentstate.Input{K: agentstate.Stop}
 }
 
 // lookStale is how long a look may take before another is allowed to start beside it.
