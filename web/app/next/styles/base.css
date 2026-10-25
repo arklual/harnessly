@@ -100,3 +100,12 @@
     inset: -10px;
   }
 }
+
+/* iOS Safari zooms the page in when a field under 16px takes the focus. On a touch screen every field types at 16px
+   or more, whatever a component's own rule says (hence !important); the viewport's maximum-scale=1 keeps the person's
+   own pinch zoom. */
+@media (pointer: coarse) {
+  .hx-root :is(input, textarea, select, [contenteditable='true'], [contenteditable='']) {
+    font-size: max(16px, 1em) !important;
+  }
+}
