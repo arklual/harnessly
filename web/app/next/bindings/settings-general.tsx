@@ -110,7 +110,7 @@ export const MachinesPage = ({ now, pending }: IMachinesPageProps) => {
 export const AppsPage = ({ machine }: { machine: MachineId }) => {
   const feed = useAppsFeed(machine, true);
   let error: string | null = null;
-  if (!hasFeature(machine, 'apps')) error = t('next.apps.unsupported');
+  if (!hasFeature(machine, 'apps-hub')) error = t('next.apps.unsupported');
   else if (feed.state.k === 'failed') error = feed.state.text;
   return (
     <AppsSection

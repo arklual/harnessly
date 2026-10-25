@@ -117,6 +117,8 @@ describe('v2 closed lists', () => {
     AppSectionID: v2.APP_SECTION_IDS,
     AppFlag: v2.APP_FLAGS,
     AppTone: v2.APP_TONES,
+    AppRole: v2.APP_ROLES,
+    AppPipeline: v2.APP_PIPELINES,
     AgentOptionKey: v2.AGENT_OPTION_KEYS,
     AgentMcpKind: v2.AGENT_MCP_KINDS,
     AgentAccountMethod: v2.AGENT_ACCOUNT_METHODS,
@@ -325,6 +327,39 @@ describe('v2 apps page', () => {
     expect(() => parsePage.apps(rows({ url: 'javascript:alert(1)' }))).toThrow(ProtocolError);
     expect(() => parsePage.apps(rows({ flag: 'merged' }))).toThrow(ProtocolError);
     expect(() => parsePage.apps({ ...ready.response, staleDays: 0 })).toThrow(ProtocolError);
+  });
+  it('reads an epic with its subtasks and a merge request with what GitLab says of it', () => {
+    const [tracker, gitlab] = parsePage.apps(ready.response).apps;
+    const epic = tracker!.sections[0]!.rows[0]!;
+    expect(epic.children.map((child) => [child.id, child.done])).toEqual([
+      ['TCK-13', true],
+      ['TCK-14', false],
+    ]);
+    expect(tracker!.sections[1]!.rows[0]!.parent?.id).toBe('TCK-12');
+    expect(tracker!.me).toBe('Ann Lee');
+    const mr = gitlab!.sections[0]!.rows[0]!;
+    expect(mr.mr).toMatchObject({ ready: true, pipeline: 'success', approvals: { given: 1, required: 2 } });
+    expect(mr.me).toEqual(['reviewer']);
+  });
+  it('refuses a pipeline, a role and a subtask link it does not know', () => {
+    const patched = (section: number, patch: (row: Record<string, unknown>) => Record<string, unknown>) => {
+      const feeds = ready.response.apps as { sections: { rows: Record<string, unknown>[] }[] }[];
+      const app = feeds[section]!;
+      const part = app.sections[0]!;
+      return {
+        ...ready.response,
+        apps: ready.response.apps.map((feed) =>
+          feed === app ? { ...app, sections: [{ ...part, rows: [patch(part.rows[0]!)] }] } : feed,
+        ),
+      };
+    };
+    expect(() =>
+      parsePage.apps(patched(1, (row) => ({ ...row, mr: { ...(row.mr as object), pipeline: 'green' } }))),
+    ).toThrow(ProtocolError);
+    expect(() => parsePage.apps(patched(1, (row) => ({ ...row, me: ['boss'] })))).toThrow(ProtocolError);
+    expect(() =>
+      parsePage.apps(patched(0, (row) => ({ ...row, children: [{ id: 'TCK-1', title: 't', url: '/x' }] }))),
+    ).toThrow(ProtocolError);
   });
 });
 

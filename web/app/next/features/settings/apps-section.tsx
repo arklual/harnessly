@@ -2,7 +2,7 @@
 // its address and token are kept — in the machine's environment — so the page says what it found and why an app is
 // off; it has no connect button to press.
 import { Group, SetButton } from '@/next/features/settings/rows';
-import { APP_TABS } from '@/next/features/apps/model';
+import { APP_REGISTRY } from '@/next/features/apps/model';
 import { t } from '@/next/i18n';
 import type { AppFeed, AppsFeed } from '@/next/protocol/v2';
 import Icon from '@/next/ui/icon';
@@ -50,7 +50,7 @@ const AppsSection = ({ feed, error, onOpen, onRetry }: IAppsSectionProps) => (
       <Swap ready={feed !== null} skeleton={<Skeleton className="hx-set__sk" />}>
         {feed && (
           <div className="hx-apps">
-            {APP_TABS.map((tab) => {
+            {APP_REGISTRY.map((tab) => {
               const app = feed.apps.find((item) => item.id === tab.id);
               if (!app) return null;
               const ready = app.state === 'ready';

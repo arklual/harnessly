@@ -162,7 +162,7 @@ export const useCatalog = (
 
 export const useAppsFeed = (machine: MachineId, enabled: boolean) =>
   useLoaded<AppsFeed>(
-    enabled && hasFeature(machine, 'apps'),
+    enabled && hasFeature(machine, 'apps-hub'),
     useCallback(() => loadApps(machine), [machine]),
     machine,
   );
