@@ -199,8 +199,14 @@ export const useShellTabs = (chats: readonly ISidebarChat[] | null, enabled: boo
       const target = routePath(next);
       const now = tabsSnapshot();
       const plan = planOpen(now, target, { background });
+      if (plan.did === OPEN.create) {
+        open(next, background);
+        return;
+      }
+      // The place is open already; a tab shows it as asked (another board, another section).
+      for (const tab of plan.state.tabs) tabsStore.patch(tab.id, { path: tab.path });
       if (plan.did === OPEN.focus) switchTo(plan.state.active);
-      else if (plan.did === OPEN.create) open(next, background);
+      else if (!background) goTo(parseRoute(activeTab(tabsSnapshot()).path), { replace: true });
     },
     [enabled, open, switchTo],
   );

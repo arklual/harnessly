@@ -130,6 +130,43 @@ export const routePath = (route: TRoute): string => {
   }
 };
 
+/** An address that is no route of ours, as one key: no query, no hash, no trailing slash, escapes read. */
+const plainPathname = (path: string): string => {
+  const raw = path.split(/[?#]/)[0] || '/';
+  let decoded = raw;
+  try {
+    decoded = decodeURIComponent(raw);
+  } catch {
+    // A broken escape stays as it was written.
+  }
+  return decoded.replace(/\/+$/, '') || '/';
+};
+
+/**
+ * The place an address is, as one key (TCK-3156): two addresses with the same key show the same thing, so a tab
+ * strip keeps one tab for them. A chat is `chat:<id>`; a design `design:<id>`, with `+chat:<id>` when it was opened
+ * with a chat; Designly's library `designly`; every section of Settings `settings`; the start page `home`. Query
+ * (page, board, panes, view), hash, a trailing slash, escapes and the `/design/` spelling do not make a place; an
+ * address that is none of ours is its plain pathname.
+ */
+export const placeKeyOf = (path: string): string => {
+  const route = parseRoute(path);
+  switch (route.kind) {
+    case ROUTE.chat:
+      return `chat:${route.id}`;
+    case ROUTE.site:
+      return route.chat ? `design:${route.id}+chat:${route.chat}` : `design:${route.id}`;
+    case ROUTE.invite:
+      return `invite:${route.token}`;
+    case ROUTE.home: {
+      const pathname = plainPathname(path);
+      return pathname === '/' ? 'home' : pathname;
+    }
+    default:
+      return route.kind;
+  }
+};
+
 export const sameRoute = (a: TRoute, b: TRoute) => routePath(a) === routePath(b);
 
 /** Moves the screen: a push per chat (Back and Forward go between chats), replace on request. */
