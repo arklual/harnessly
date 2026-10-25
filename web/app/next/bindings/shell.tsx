@@ -455,7 +455,7 @@ const Shell = ({ owner }: IShellProps) => {
     },
   });
   const homeTools: readonly IHomeTool[] = [
-    toolOf('designly', 'palette', 'Designly', { kind: ROUTE.designly }),
+    toolOf('designly', 'palette', t('next.sidebar.designly'), { kind: ROUTE.designly }),
     toolOf('apps', 'app-window', t('next.sidebar.apps'), { kind: ROUTE.apps }),
     {
       id: 'search',
