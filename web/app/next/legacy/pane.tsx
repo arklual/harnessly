@@ -24,6 +24,7 @@ import {
 import type { ITab } from '@/types/terminal';
 import { loadLegacyTab } from '@/next/commands/pages';
 import ArtifactsView from '@/next/features/artifacts/artifacts-view';
+import { changeLookOf } from '@/next/legacy/change-tab';
 import { artifactItemOf, artifactRequestOf } from '@/next/legacy/artifacts';
 import { useLinkRestored } from '@/next/stores/connection';
 import type { Conversation, LegacyTab } from '@/next/protocol/v2';
@@ -238,14 +239,17 @@ export const useLegacyPane = (conv: Conversation | null, options: ILegacyPaneOpt
   return {
     on: tab !== null,
     tabId: key,
-    tabs: shown.map((x) => ({
-      id: idOf(x),
-      icon: ICONS[x.kind],
-      name: x.title ?? (x.target ? baseName(x.target) : PANE_KINDS[x.kind].title),
-      sub: x.target ?? '',
-      pinned: x.id === OVERVIEW_TAB_ID,
-      unread: !!x.unread,
-    })),
+    tabs: shown.map((x) => {
+      const change = x.kind === 'gitlab' ? changeLookOf(x.target) : null;
+      return {
+        id: idOf(x),
+        icon: change?.icon ?? ICONS[x.kind],
+        name: x.title ?? change?.name ?? (x.target ? baseName(x.target) : PANE_KINDS[x.kind].title),
+        sub: x.target ?? '',
+        pinned: x.id === OVERVIEW_TAB_ID,
+        unread: !!x.unread,
+      };
+    }),
     tools: tab
       ? TOOLS.filter((x) => contents.tools.includes(x.kind)).map((x) => ({
           id: `${PREFIX}${x.kind}`,
