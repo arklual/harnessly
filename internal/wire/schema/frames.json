@@ -149,7 +149,17 @@
       "properties": {
         "idleStop": {"$ref": "#/$defs/IdleStop"},
         "limitContinue": {"$ref": "#/$defs/OnOff"},
-        "restartContinue": {"$ref": "#/$defs/OnOff"}
+        "restartContinue": {"$ref": "#/$defs/OnOff"},
+        "delegation": {"$ref": "#/$defs/DelegationSettings"}
+      }
+    },
+    "DelegationSettings": {
+      "type": "object",
+      "required": ["maxChildren", "anyChat"],
+      "additionalProperties": false,
+      "properties": {
+        "maxChildren": {"type": "integer", "minimum": 1, "maximum": 10},
+        "anyChat": {"type": "boolean"}
       }
     },
     "LimitWindow": {"enum": ["session", "weekly", "other"]},
@@ -1199,6 +1209,7 @@
         "origin": {"$ref": "#/$defs/Origin"},
         "limited": {"$ref": "#/$defs/LimitHold"},
         "autoContinues": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/AutoContinue"}},
+        "parentId": {"$ref": "#/$defs/ConvId"},
         "rev": {"type": "integer", "minimum": 1}
       }
     },
@@ -2323,6 +2334,8 @@
             "model": {"oneOf": [{"$ref": "#/$defs/Model"}, {"type": "null"}]},
             "worktree": {"type": "boolean"},
             "launch": {"$ref": "#/$defs/Launch"},
+            "parentId": {"$ref": "#/$defs/ConvId"},
+            "title": {"type": "string", "minLength": 1, "maxLength": 200},
             "first": {
               "type": "object",
               "required": ["clientId", "text", "attachmentIds"],
@@ -2346,6 +2359,8 @@
             "model": {"oneOf": [{"$ref": "#/$defs/Model"}, {"type": "null"}]},
             "worktree": {"type": "boolean"},
             "launch": {"$ref": "#/$defs/Launch"},
+            "parentId": {"$ref": "#/$defs/ConvId"},
+            "title": {"type": "string", "minLength": 1, "maxLength": 200},
             "first": {
               "type": "object",
               "required": ["clientId", "text", "attachmentIds"],

@@ -6,7 +6,13 @@ import { Group, LinkRow, MenuRow, SegRow, SwitchRow } from '@/next/features/sett
 import { t } from '@/next/i18n';
 import type { PersonSettings } from '@/next/stores/me';
 import type { TShownKind, TShownKinds } from '@/next/features/chat/outputs';
-import { IDLE_STOPS, type IdleStop, type OnOff } from '@/next/protocol/v2';
+import {
+  DELEGATION_MAX_CHILDREN,
+  IDLE_STOPS,
+  type DelegationSettings,
+  type IdleStop,
+  type OnOff,
+} from '@/next/protocol/v2';
 
 /** The kinds of «Что показывать в ленте», in the order the rows go. */
 export const FEED_ROWS = [
@@ -54,6 +60,8 @@ export interface IGeneralSectionProps {
   limitContinue: OnOff | null;
   /** Whether a chat a restart cut short goes on by itself; null when the runtime has no such switch. */
   restartContinue: OnOff | null;
+  /** What the machine's agents may delegate; null when the machine cannot say, so the group is not there. */
+  delegation: DelegationSettings | null;
   /** The keys of the rows waiting for the machine. */
   busy: ReadonlySet<string>;
   onTheme: (theme: ThemeChoice) => void;
@@ -65,6 +73,7 @@ export interface IGeneralSectionProps {
   onIdleStop: (value: IdleStop) => void;
   onLimitContinue: (on: boolean) => void;
   onRestartContinue: (on: boolean) => void;
+  onDelegation: (value: DelegationSettings) => void;
   onSignOut: () => void;
 }
 
@@ -116,6 +125,8 @@ const GeneralSection = ({
   onIdleStop,
   onLimitContinue,
   onRestartContinue,
+  delegation,
+  onDelegation,
   onSignOut,
 }: IGeneralSectionProps) => (
   <>
@@ -211,6 +222,25 @@ const GeneralSection = ({
         />
       )}
     </Group>
+    {delegation !== null && (
+      <Group title={t('next.settings.delegation.title')}>
+        <SegRow
+          label={t('next.settings.delegation.maxChildren')}
+          hint={t('next.settings.delegation.hint')}
+          value={delegation.maxChildren}
+          choices={DELEGATION_MAX_CHILDREN.map((value) => ({ value, label: String(value) }))}
+          busy={busy.has('delegation')}
+          onPick={(maxChildren) => onDelegation({ ...delegation, maxChildren })}
+        />
+        <SwitchRow
+          label={t('next.settings.delegation.anyChat')}
+          hint={t('next.settings.delegation.anyChatHint')}
+          on={delegation.anyChat}
+          busy={busy.has('delegation')}
+          onChange={(anyChat) => onDelegation({ ...delegation, anyChat })}
+        />
+      </Group>
+    )}
     <Group title={t('next.settings.general.feed')}>
       {FEED_ROWS.map((kind) => (
         <SwitchRow

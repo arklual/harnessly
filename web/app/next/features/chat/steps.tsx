@@ -22,6 +22,12 @@ import { plural, t } from '@/next/i18n';
 
 /** How a tool reads in the feed: an icon and a verb, by the tool's name in the agent (Claude and Codex). */
 const TOOL_KINDS = [
+  // Delegating a chat and following it up (the runtime's MCP tools): before «read», which would take read_conversation.
+  {
+    re: /^(delegate_task|read_conversation|send_to_conversation|wait_conversation|list_children)$/,
+    icon: 'workflow',
+    key: 'next.tool.delegated',
+  },
   { re: /^(bash|shell|exec|local_shell|run)/i, icon: 'terminal', key: 'next.tool.run' },
   { re: /^(read|view|cat|notebookread)/i, icon: 'eye', key: 'next.tool.read' },
   {

@@ -21,6 +21,8 @@ import { limitPlaceholder } from '@/next/features/chat/limit';
 import LimitCard from '@/next/features/chat/limit-card';
 import { MessagePictures, type IMessagePictures } from '@/next/features/chat/pictures';
 import { RewindActions, type IRewindActions } from '@/next/features/chat/rewind';
+import { DelegatedChats } from '@/next/features/chat/delegation';
+import type { Conversation } from '@/next/protocol/v2';
 import SelBar from '@/next/features/chat/selbar';
 import { ChatLinks, type IChatLinks } from '@/next/features/chat/handoff';
 import HandoffSheet, { SHEET_MODE, type TSheetMode } from '@/next/features/chat/handoff-sheet';
@@ -632,6 +634,8 @@ interface IScene {
   rewind?: 'idle' | 'busy' | 'no-snapshot';
   /** The handoff's preview (a model of the other agent picked) or a fork's «Влить обратно», open from the start. */
   sheet?: TSheetKind | null;
+  /** The chats the scene's agent delegated (their cards stand under the turns that started them). */
+  delegated?: readonly Conversation[];
   /** Changes over time: the scene's own script, run once it is on screen. */
   script?: (set: (patch: Partial<IScene>) => void, now: Ms) => () => void;
 }
@@ -790,6 +794,38 @@ const noteTurn = (now: Ms, detail: string): TurnItem => {
 const firstTurnOf = (items: FeedItem[] | null): string | undefined =>
   (items ?? []).find((x) => x.kind === 'turn')?.key;
 
+const NO_DELEGATED: readonly Conversation[] = [];
+
+/** A chat the scene's agent delegated, as the runtime lists it. */
+const delegatedChat = (
+  id: string,
+  title: string,
+  createdAt: Ms,
+  provider: Conversation['provider'],
+  model: string,
+  state: Conversation['state'],
+): Conversation => ({
+  id: `tab-${id}`,
+  machineId: 'runner-2',
+  projectId: null,
+  cwd: '/home/coder/workspace/harnessly',
+  provider,
+  model: { id: model, effort: null },
+  title,
+  titleSource: 'user',
+  pinned: false,
+  createdAt,
+  lastActivityAt: createdAt,
+  lastPromptAt: createdAt,
+  state,
+  seenAt: createdAt,
+  lastTurn: null,
+  queue: { count: 0, paused: null },
+  gate: null,
+  parentId: 'tab-parent',
+  rev: 1,
+});
+
 const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
   rich: {
     title: 'Диаграммы и HTML',
@@ -805,6 +841,32 @@ const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
             'Макет карточки:\n\n```html\n<style>.c{padding:16px;border-radius:12px;background:#eef;max-width:320px}h3{margin:0 0 6px}</style>\n<div class="c"><h3>Концерт</h3><p>12 октября, 20:00</p><button>Купить</button></div>\n```\n\n' +
             'Если скрипт пытается достать страницу, он упирается в песочницу:\n\n```html\n<p id="o">проверка</p>\n<script>document.getElementById("o").textContent = "script ran: " + (typeof parent.document)</script>\n```\n\n' +
             'Описание лежит здесь:\n\nhttps://docs.example.com/p/payments-flow\n\nа схема тут:\n\n[Схема оплаты](https://boards.example.com/b/abc123)\n\nА это ломаный граф:\n\n```mermaid\nflowchart LR\n  A -->\n```\n',
+        }),
+      ],
+    }),
+  },
+  delegated: {
+    title: 'Поручения другим агентам',
+    build: (now) => ({
+      items: [
+        turnOf({
+          prompt: 'Пусть Codex посмотрит дифф сайдбара, а тесты прогонит отдельный агент',
+          at: now - 6 * MIN,
+          minutes: 3,
+          steps: null,
+          answer: 'Поручил ревью Codex и прогон тестов отдельному чату — пришлю итог, когда оба закончат.',
+        }),
+      ],
+      delegated: [
+        delegatedChat('review', 'Ревью диффа сайдбара', now - 5 * MIN, 'codex', 'gpt-5.5', {
+          k: 'working',
+          since: now - 5 * MIN,
+          turnId: null,
+          compacting: false,
+        }),
+        delegatedChat('tests', 'Прогон тестов сайдбара', now - 4 * MIN, 'claude', 'claude-sonnet-5-5', {
+          k: 'idle',
+          since: now - MIN,
         }),
       ],
     }),
@@ -1772,73 +1834,75 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
               }));
             }}
           />
-          <Feed
-            items={scene.items}
-            failed={scene.failed}
-            onRetryLoad={() => setScene((current) => ({ ...current, failed: false }))}
-            hasOlder={scene.hasOlder ?? false}
-            loadingOlder={loadingOlder}
-            onLoadOlder={() => {
-              setLoadingOlder(true);
-              setTimeout(() => {
-                setLoadingOlder(false);
-                setScene((current) => ({
-                  ...current,
-                  hasOlder: false,
-                  items: current.items && [...history(startedAt - 300 * MIN), ...current.items],
-                }));
-              }, ANSWER_MS);
-            }}
-            density={scene.density ?? 'compact'}
-            offline={scene.offline ?? false}
-            limit={
-              <LimitCard
-                limited={scene.limited ?? null}
-                clock={Date.now}
-                controls
-                onDecide={(action) =>
-                  later().then(() => setScene((current) => afterDecision(current, action)))
-                }
-              />
-            }
-            enterAfter={startedAt}
-            machineName={scene.machine ?? 'runner-2'}
-            refs={REFS}
-            onOpenRef={() => {}}
-            onOpenFile={(path) => toast(path)}
-            onOpenOutput={(output) => toast(`${output.kind}: ${output.ref}`)}
-            shown={shown}
-            onLoadSteps={(turnId) =>
-              new Promise<boolean>((done) =>
+          <DelegatedChats.Provider value={scene.delegated ?? NO_DELEGATED}>
+            <Feed
+              items={scene.items}
+              failed={scene.failed}
+              onRetryLoad={() => setScene((current) => ({ ...current, failed: false }))}
+              hasOlder={scene.hasOlder ?? false}
+              loadingOlder={loadingOlder}
+              onLoadOlder={() => {
+                setLoadingOlder(true);
                 setTimeout(() => {
+                  setLoadingOlder(false);
                   setScene((current) => ({
                     ...current,
-                    items:
-                      current.items?.map((item) =>
-                        item.kind === 'turn' && item.key === turnId
-                          ? { ...item, steps: workSteps(item.turn.startedAt) }
-                          : item,
-                      ) ?? null,
+                    hasOlder: false,
+                    items: current.items && [...history(startedAt - 300 * MIN), ...current.items],
                   }));
-                  done(true);
-                }, ANSWER_MS),
-              )
-            }
-            onContinueTurn={() => later()}
-            onRetryTurn={() => later()}
-            onRetryMessage={() => later(false)}
-            onDeleteMessage={(clientId) =>
-              later().then(() =>
-                setScene((current) => ({
-                  ...current,
-                  items: current.items?.filter((item) => item.key !== clientId) ?? null,
-                })),
-              )
-            }
-            renderGate={renderGate}
-            onForkTurn={() => later().then(() => toast('fork'))}
-            dock={dock}
-          />
+                }, ANSWER_MS);
+              }}
+              density={scene.density ?? 'compact'}
+              offline={scene.offline ?? false}
+              limit={
+                <LimitCard
+                  limited={scene.limited ?? null}
+                  clock={Date.now}
+                  controls
+                  onDecide={(action) =>
+                    later().then(() => setScene((current) => afterDecision(current, action)))
+                  }
+                />
+              }
+              enterAfter={startedAt}
+              machineName={scene.machine ?? 'runner-2'}
+              refs={REFS}
+              onOpenRef={() => {}}
+              onOpenFile={(path) => toast(path)}
+              onOpenOutput={(output) => toast(`${output.kind}: ${output.ref}`)}
+              shown={shown}
+              onLoadSteps={(turnId) =>
+                new Promise<boolean>((done) =>
+                  setTimeout(() => {
+                    setScene((current) => ({
+                      ...current,
+                      items:
+                        current.items?.map((item) =>
+                          item.kind === 'turn' && item.key === turnId
+                            ? { ...item, steps: workSteps(item.turn.startedAt) }
+                            : item,
+                        ) ?? null,
+                    }));
+                    done(true);
+                  }, ANSWER_MS),
+                )
+              }
+              onContinueTurn={() => later()}
+              onRetryTurn={() => later()}
+              onRetryMessage={() => later(false)}
+              onDeleteMessage={(clientId) =>
+                later().then(() =>
+                  setScene((current) => ({
+                    ...current,
+                    items: current.items?.filter((item) => item.key !== clientId) ?? null,
+                  })),
+                )
+              }
+              renderGate={renderGate}
+              onForkTurn={() => later().then(() => toast('fork'))}
+              dock={dock}
+            />
+          </DelegatedChats.Provider>
         </RewindActions>
         <HandoffSheet
           open={sheet === SHEET_KIND.handoff}

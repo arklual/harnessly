@@ -33,14 +33,23 @@ export interface ISidebarSections {
   pinned: readonly ISidebarChat[];
   projects: readonly IProjectGroup[];
   days: readonly IDayGroup[];
+  /** The chats each chat delegated, in the order they were started; they are drawn under it, not in the lists. */
+  children: ReadonlyMap<string, readonly ISidebarChat[]>;
 }
+
+const NO_CHILDREN: readonly ISidebarChat[] = [];
+
+/** The delegated chats under a chat, none for one that delegated nothing. */
+export const childrenOf = (sections: ISidebarSections, id: string): readonly ISidebarChat[] =>
+  sections.children.get(id) ?? NO_CHILDREN;
 
 /** Newest message of the person first; chats written at the same moment stay in the order of their creation. */
 export const byPrompt = (a: ISidebarChat, b: ISidebarChat) =>
   b.lastPromptAt - a.lastPromptAt || b.createdAt - a.createdAt;
 
 /**
- * Where each chat goes: a pinned one to «Закреплённые» only, one in a known project under it, the rest by day. Within
+ * Where each chat goes: a pinned one to «Закреплённые» only, a delegated one under the chat that delegated it, one in a
+ * known project under it, the rest by day. Within
  * a section the one the person wrote to last is first (an agent's reply does not move a chat); empty day groups are left out, empty projects are kept (they can be filled).
  */
 export const sectionsOf = (
@@ -49,9 +58,20 @@ export const sectionsOf = (
   now: number,
 ): ISidebarSections => {
   const known = new Set(projects.map((project) => project.id));
+  const ids = new Set(chats.map((chat) => chat.id));
+  // A delegated chat goes under its parent while the parent is in the list; one whose parent went stands on its own.
+  const nested = (chat: ISidebarChat) => chat.parentId !== undefined && ids.has(chat.parentId);
+  const children = new Map<string, ISidebarChat[]>();
+  for (const chat of [...chats].sort((a, b) => a.createdAt - b.createdAt)) {
+    const parent = chat.parentId;
+    if (parent === undefined || !ids.has(parent)) continue;
+    const kids = children.get(parent);
+    if (kids) kids.push(chat);
+    else children.set(parent, [chat]);
+  }
   const sorted = [...chats].sort(byPrompt);
   const pinned = sorted.filter((chat) => chat.pinned);
-  const rest = sorted.filter((chat) => !chat.pinned);
+  const rest = sorted.filter((chat) => !chat.pinned && !nested(chat));
   const inProject = (chat: ISidebarChat) => chat.projectId !== null && known.has(chat.projectId);
   const loose = rest.filter((chat) => !inProject(chat));
   return {
@@ -64,5 +84,6 @@ export const sectionsOf = (
       group,
       chats: loose.filter((chat) => dayGroupOf(chat.lastPromptAt, now) === group),
     })).filter((day) => day.chats.length > 0),
+    children,
   };
 };

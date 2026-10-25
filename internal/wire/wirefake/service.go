@@ -1396,9 +1396,16 @@ func (s *Service) create(c wire.ConversationCreateCmd) wire.CmdResult {
 			}
 		}
 	}
+	var parent *string
+	if c.ParentID != "" {
+		if s.convs[c.ParentID] == nil {
+			return wire.Refused(wire.RefuseNotFound)
+		}
+		parent = &c.ParentID
+	}
 	now := s.now()
 	id := newConvID()
-	cv := &conv{rec: wire.Conversation{ID: id, MachineID: s.opt.Machine, ProjectID: pid, Cwd: cwd, Provider: c.Provider, Model: c.Model, Launch: c.Launch,
+	cv := &conv{rec: wire.Conversation{ID: id, ParentID: parent, MachineID: s.opt.Machine, ProjectID: pid, Cwd: cwd, Provider: c.Provider, Model: c.Model, Launch: c.Launch,
 		TitleSource: wire.TitleFromFirstMessage, CreatedAt: now, LastActivityAt: now, LastPromptAt: now, SeenAt: now,
 		State: wire.AgentState{K: wire.StateStarting, Since: now, Step: wire.StepMachine, Wait: s.wait(wire.LaunchSlowMs, wire.LaunchDeadline)}},
 		snap: wire.ConvSnapshot{Turns: []wire.Turn{}, Entries: []wire.Entry{}, Messages: []wire.Message{}, Questions: []wire.Question{},

@@ -370,7 +370,18 @@ const seedChats = (now: number): ISidebarChat[] => {
       waitsFor: 'Ждёт: 2 сабагента, команда npm test, пробуждение в 12:30',
       projectId: 'p-harnessly',
     }),
+    chat('c-sidebar-review', 'Ревью диффа сайдбара', MIN, {
+      status: CHAT_STATUS.thinking,
+      projectId: 'p-harnessly',
+      parentId: 'c-sidebar',
+    }),
+    chat('c-sidebar-tests', 'Прогон тестов сайдбара', 90 * 1000, {
+      status: CHAT_STATUS.done,
+      projectId: 'p-harnessly',
+      parentId: 'c-sidebar',
+    }),
     chat('c-images', 'Пропажа картинок S3', 25 * MIN, { status: CHAT_STATUS.done }),
+    chat('c-images-logs', 'Логи S3 за неделю', 20 * MIN, { status: CHAT_STATUS.done, parentId: 'c-images' }),
     chat('c-deploy', 'Выкат на прод упал на миграции', 70 * MIN, {
       status: CHAT_STATUS.failed,
       pinned: FAVS !== 'none',
@@ -670,6 +681,7 @@ const Gallery = () => {
 
   const listChats = listOf(chats);
   const chat = chats.find((item) => item.id === currentId) ?? null;
+  const parentChat = chats.find((item) => item.id === chat?.parentId) ?? null;
   const fromChats = notificationsFromChats(listChats);
   const notifications: readonly INotification[] | null = fromChats && [
     ...notificationsFromMachines(MACHINE_NOTICES),
@@ -829,6 +841,7 @@ const Gallery = () => {
     >
       <ChatHeader
         chat={chat}
+        parent={parentChat && { title: parentChat.title, onOpen: () => setCurrentId(parentChat.id) }}
         projects={projects}
         actions={actions}
         machine={{ name: MACHINE.name, health: MACHINE.health, issue: MACHINE.issue?.text ?? null }}

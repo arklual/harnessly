@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DAY_GROUP, dayGroupOf, sectionsOf } from '@/next/features/sidebar/group';
+import { DAY_GROUP, childrenOf, dayGroupOf, sectionsOf } from '@/next/features/sidebar/group';
 import { CHAT_STATUS, type ISidebarChat } from '@/next/features/sidebar/types';
 
 const NOW = new Date(2026, 9, 22, 15, 0).getTime();
@@ -34,6 +34,18 @@ describe('sectionsOf', () => {
     { id: 'p2', name: 'empty' },
   ];
 
+  it('shows a delegated chat under its parent, not in the day groups', () => {
+    const chats = [
+      chat('parent', 3),
+      chat('kid-b', 1, { parentId: 'parent' }),
+      chat('kid-a', 2, { parentId: 'parent' }),
+      chat('orphan', 1.5, { parentId: 'deleted' }),
+    ];
+    const sections = sectionsOf(chats, projects, NOW);
+    expect(sections.days.flatMap((d) => d.chats.map((c) => c.id))).toEqual(['orphan', 'parent']);
+    expect(childrenOf(sections, 'parent').map((c) => c.id)).toEqual(['kid-a', 'kid-b']);
+    expect(childrenOf(sections, 'orphan')).toEqual([]);
+  });
   it('puts a chat in exactly one section, newest first', () => {
     const chats = [
       chat('old', 30),

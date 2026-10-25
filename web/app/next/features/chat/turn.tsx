@@ -10,6 +10,7 @@ import Steps from '@/next/features/chat/steps';
 import SubsBlock from '@/next/features/subagents/subs-block';
 import UserMessage from '@/next/features/chat/user-message';
 import Outputs from '@/next/features/chat/outputs';
+import DelegationCards from '@/next/features/chat/delegation-card';
 import type { Entry, TurnFailureCode, TurnItem, UserEntry } from '@/next/features/chat/types';
 import Icon from '@/next/ui/icon';
 import { Skeleton, useDelayed } from '@/next/ui/skeleton';
@@ -254,6 +255,7 @@ const TurnView = ({ item, open, machineName, handlers }: ITurnViewProps) => {
         />
       )}
       {item.answer && <Md md={item.answer.md} />}
+      <DelegationCards startedAt={turn.startedAt} endedAt={turn.endedAt} />
       <Outputs item={item} />
       <TurnEnd item={item} handlers={handlers} />
       {handlers.onForkTurn && turn.status === 'done' && item.answer && (

@@ -1138,6 +1138,13 @@ func (r *Runtime) create(m wire.ConversationCreateCmd) wire.CmdResult {
 		}
 		cwd, projectID = p.Path, &p.ID
 	}
+	var parentID *string
+	if m.ParentID != "" {
+		if _, ok := r.Record(m.ParentID); !ok {
+			return wire.Refused(wire.RefuseNotFound)
+		}
+		parentID = &m.ParentID
+	}
 	if r.d.Launcher == nil {
 		return wire.Refused(wire.RefuseUnsupported)
 	}
@@ -1161,9 +1168,13 @@ func (r *Runtime) create(m wire.ConversationCreateCmd) wire.CmdResult {
 	now := r.d.Clock.Now()
 	rec := wire.Conversation{ID: id, MachineID: r.d.MachineID, ProjectID: projectID, Cwd: cwd, Launch: m.Launch,
 		Provider: m.Provider, Model: m.Model, TitleSource: wire.TitleFromFirstMessage, CreatedAt: ms(now),
-		LastActivityAt: ms(now), LastPromptAt: ms(now), SeenAt: ms(now), State: wire.AgentState{K: wire.StateUnknown, Since: ms(now)}, Rev: 1}
+		LastActivityAt: ms(now), LastPromptAt: ms(now), SeenAt: ms(now), State: wire.AgentState{K: wire.StateUnknown, Since: ms(now)},
+		ParentID: parentID, Rev: 1}
 	if m.First != nil {
 		rec.Title = titleOf(firstMessageTitle(m.First.Text))
+	}
+	if t := strings.TrimSpace(m.Title); t != "" {
+		rec.Title, rec.TitleSource = t, wire.TitleFromUser
 	}
 	return r.openConv(rec, LaunchRequest{Cwd: cwd, Provider: m.Provider, Model: m.Model}, m.First)
 }

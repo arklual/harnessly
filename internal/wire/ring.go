@@ -9,11 +9,21 @@ const (
 	RingAge  = 5 * time.Minute
 )
 
-// ringItem is one event as it went out: its seq, when, and the whole encoded ev frame.
+// ringItem is one event as it went out: its seq, when, and the whole encoded ev frame. Older holds the frame a page
+// without every Cap gets, for the caps it differs for (eventFor); nil when it is the same for all.
 type ringItem struct {
 	seq   int64
 	at    time.Time
 	frame []byte
+	older map[Caps][]byte
+}
+
+// forCaps is the frame a page with caps gets.
+func (it ringItem) forCaps(caps Caps) []byte {
+	if b, ok := it.older[caps]; ok {
+		return b
+	}
+	return it.frame
 }
 
 // ring is a fixed buffer of a channel's last events, oldest first. Not safe for concurrent use: the hub holds it under
@@ -48,9 +58,10 @@ func (r *ring) trim(now time.Time) {
 	}
 }
 
-// since is the frames after seq after, given that last is the channel's last seq; ok is false when the ring no
-// longer holds all of them (or after is not a seq of this channel), and the page needs a snapshot.
-func (r *ring) since(after, last int64, now time.Time) (frames [][]byte, ok bool) {
+// since is the frames after seq after, as a page with caps gets them, given that last is the channel's last seq; ok
+// is false when the ring no longer holds all of them (or after is not a seq of this channel), and the page needs a
+// snapshot.
+func (r *ring) since(after, last int64, now time.Time, caps Caps) (frames [][]byte, ok bool) {
 	if after < 0 || after > last {
 		return nil, false
 	}
@@ -63,7 +74,7 @@ func (r *ring) since(after, last int64, now time.Time) (frames [][]byte, ok bool
 	}
 	for i := 0; i < r.n; i++ {
 		if it := r.at(i); it.seq > after {
-			frames = append(frames, it.frame)
+			frames = append(frames, it.forCaps(caps))
 		}
 	}
 	return frames, true

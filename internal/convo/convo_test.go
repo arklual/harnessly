@@ -1404,3 +1404,25 @@ func TestATurnTheTranscriptEndsOnTheModelsRefusalFailed(t *testing.T) {
 		t.Fatalf("%d turn_failed", n)
 	}
 }
+
+// A conversation delegated by another one names it as its parent and takes the title it was given; a parent the
+// runtime does not have is refused.
+func TestCreateUnderAParent(t *testing.T) {
+	r := newRig(t)
+	parent := r.do(wire.ConversationCreateCmd{OpID: "p", Cwd: "/w", Provider: wire.ProviderClaude})
+	res := r.do(wire.ConversationCreateCmd{OpID: "c", Cwd: "/w", Provider: wire.ProviderCodex, ParentID: *parent.ID,
+		Title: "  Review the parser  ", First: &wire.FirstMessage{ClientID: "f", Text: "look at parse.go", AttachmentIDs: []string{}}})
+	rec, ok := r.rt.Record(*res.ID)
+	if !ok || rec.ParentID == nil || *rec.ParentID != *parent.ID {
+		t.Fatalf("parent: %+v", rec.ParentID)
+	}
+	if rec.Title != "Review the parser" || rec.TitleSource != wire.TitleFromUser {
+		t.Fatalf("title: %q %s", rec.Title, rec.TitleSource)
+	}
+	if err := rec.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.do(wire.ConversationCreateCmd{OpID: "x", Cwd: "/w", Provider: wire.ProviderClaude, ParentID: "tab-nope"}); got.R != wire.ResultRefused || got.Code != wire.RefuseNotFound {
+		t.Fatalf("unknown parent: %+v", got)
+	}
+}
