@@ -118,6 +118,37 @@ export const openTab = (state: ITabsState, path: string, options: IOpenOptions =
   return { tabs, active: options.background ? state.active : tab.id };
 };
 
+/** What opening a place from the menus does (see planOpen). */
+export const OPEN = { focus: 'focus', create: 'create', keep: 'keep' } as const;
+export type TOpen = (typeof OPEN)[keyof typeof OPEN];
+
+export interface IOpenPlan {
+  state: ITabsState;
+  /** focus: a tab that had the place was activated; create: a new tab after the active one; keep: nothing changed. */
+  did: TOpen;
+}
+
+/**
+ * Opening a place from the sidebar, a search result or a notification never replaces what a tab shows: the tab that
+ * already has the place is switched to, otherwise a new tab opens right after the active one. `background` (⌘-click)
+ * leaves the active tab active in both cases.
+ */
+export const planOpen = (
+  state: ITabsState,
+  path: string,
+  options: { background?: boolean; id?: string } = {},
+): IOpenPlan => {
+  const same = state.tabs.find((tab) => tab.path === path);
+  if (same) {
+    if (options.background || same.id === state.active) return { state, did: OPEN.keep };
+    return { state: activateTab(state, same.id), did: OPEN.focus };
+  }
+  return {
+    state: openTab(state, path, { background: options.background, id: options.id }),
+    did: OPEN.create,
+  };
+};
+
 /** The active tab goes to `path` (any navigation that is not a new tab); a new place starts at its top. */
 export const navigateTab = (state: ITabsState, path: string): ITabsState => {
   const current = activeTab(state);

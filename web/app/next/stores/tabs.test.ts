@@ -13,7 +13,9 @@ import {
   navigateTab,
   nthTab,
   openTab,
+  OPEN,
   parseSaved,
+  planOpen,
   patchTab,
   resetTabs,
   serialize,
@@ -52,6 +54,40 @@ describe('tabs: open and navigate', () => {
     expect(paths(s)).toEqual(['/designly/afisha', '/settings']);
     expect(activeTab(s)).toMatchObject({ title: null, scroll: null });
     expect(navigateTab(s, '/designly/afisha')).toBe(s);
+  });
+});
+
+describe('tabs: opening from a menu', () => {
+  it('switches to the tab that already has the place', () => {
+    const plan = planOpen(state('/designly/afisha', '/c/tab-a', '/settings'), '/c/tab-a');
+    expect(plan.did).toBe(OPEN.focus);
+    expect(plan.state.active).toBe('t2');
+    expect(paths(plan.state)).toEqual(['/designly/afisha', '/c/tab-a', '/settings']);
+  });
+
+  it('opens a new place as a new active tab right after the current one, and never replaces it', () => {
+    const plan = planOpen(activateTab(state('/designly/afisha', '/settings'), 't1'), '/c/tab-a', { id: 'n' });
+    expect(plan.did).toBe(OPEN.create);
+    expect(paths(plan.state)).toEqual(['/designly/afisha', '/c/tab-a', '/settings']);
+    expect(plan.state.active).toBe('n');
+  });
+
+  it('keeps the active tab for a background open, and changes nothing for the place already on view', () => {
+    const behind = planOpen(state('/a', '/b'), '/c', { background: true });
+    expect(paths(behind.state)).toEqual(['/a', '/c', '/b']);
+    expect(behind.state.active).toBe('t1');
+    const known = planOpen(state('/a', '/b'), '/b', { background: true });
+    expect(known.did).toBe(OPEN.keep);
+    expect(known.state.active).toBe('t1');
+    const same = state('/a', '/b');
+    expect(planOpen(same, '/a').state).toBe(same);
+  });
+
+  it('opening a chat from a design tab leaves the design tab as it was', () => {
+    const s = patchTab(state('/designly/afisha'), 't1', { title: 'Афиша', view: { pane: 1 } });
+    const plan = planOpen(s, '/c/tab-a');
+    expect(plan.state.tabs[0]).toBe(s.tabs[0]);
+    expect(plan.state.tabs).toHaveLength(2);
   });
 });
 
