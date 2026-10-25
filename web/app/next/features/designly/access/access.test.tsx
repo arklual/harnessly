@@ -10,12 +10,10 @@ import NoAccess from '@/next/features/designly/access/no-access';
 import ShareDialog from '@/next/features/designly/access/share-dialog';
 import TtlPicker from '@/next/features/designly/access/ttl-picker';
 import { fetchAccess, type IProjectAccess } from '@/next/features/designly/access/api';
-import { forgetShareLinks } from '@/next/features/designly/access/copy-link';
 import { untilLabel } from '@/next/features/designly/access/labels';
 
 afterEach(() => {
   cleanup();
-  forgetShareLinks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -268,60 +266,15 @@ describe('the share dialog', () => {
     );
   });
 
-  it('copy link makes a link with the team role once, then copies the same one', async () => {
-    const fetchMock = vi.fn((url: string, init?: RequestInit) => {
-      if (url.includes('/invites') && init?.method === 'POST')
-        return json({
-          id: 'n1',
-          token: 'tok_n1',
-          url: 'https://x.ru/i/tok_n1',
-          expiresAt: '2099-01-01T00:00:00Z',
-        });
-      return json(withLink);
-    });
-    const withLink: IProjectAccess = {
-      ...manager,
-      invites: [
-        ...(manager.invites ?? []),
-        {
-          id: 'n1',
-          title: t('next.access.commonLink'),
-          role: 'view',
-          roleTtl: null,
-          expiresAt: '2099-01-01T00:00:00Z',
-          maxUses: null,
-          uses: 0,
-          revokedAt: null,
-        },
-      ],
-    };
-    const writeText = vi.fn(() => Promise.resolve());
+  it('copy link copies the design address and makes no invite, even for only invited people', async () => {
+    const fetchMock = gateway();
     vi.stubGlobal('fetch', fetchMock);
-    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
-    const onNext = vi.fn();
-    const view = inRoot(<ShareDialog {...shareProps(manager, { onNext })} />);
+    const onCopyLink = vi.fn();
+    inRoot(<ShareDialog {...shareProps({ ...manager, team: 'none' }, { onCopyLink })} />);
     fireEvent.click(await screen.findByRole('button', { name: t('next.access.copyLink') }));
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith('https://x.ru/i/tok_n1'));
-    const made = calls(fetchMock).find(([u, m]) => String(u).includes('/invites') && m === 'POST');
-    expect(made?.[2]).toEqual({
-      title: t('next.access.commonLink'),
-      role: 'view',
-      roleTtl: null,
-      ttl: '7d',
-      maxUses: null,
-    });
-    await waitFor(() => expect(onNext).toHaveBeenCalledWith(withLink));
-    view.rerender(
-      <PortalContext.Provider value={host}>
-        <div className="hx-root" ref={host} />
-        <ShareDialog {...shareProps(withLink, { onNext })} />
-      </PortalContext.Provider>,
-    );
-    fetchMock.mockClear();
-    fireEvent.click(screen.getByRole('button', { name: t('next.access.copyLink') }));
-    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
-    expect(writeText).toHaveBeenLastCalledWith('https://x.ru/i/tok_n1');
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(onCopyLink).toHaveBeenCalledTimes(1);
+    await act(async () => {});
+    expect(calls(fetchMock).some(([u]) => String(u).includes('/invites'))).toBe(false);
   });
 
   it('closing access to everyone asks first, in the menu', async () => {

@@ -108,8 +108,6 @@
   "next.access.linkMade": "Адрес новой ссылки",
   "next.access.linkRole": "Что даёт ссылка",
   "next.access.linkLives": "Ссылка живёт",
-  "next.access.commonLink": "Общая ссылка",
-  "next.access.linkGives": "{role} · ссылка на 7 дней",
   "next.access.revokeAllAsk": "Закрыть доступ всем, кроме вас?",
   "next.access.revokeAllLead": "Люди, команда и ссылки-приглашения потеряют доступ к проекту.",
   "next.access.transferItem": "Передать владение…",

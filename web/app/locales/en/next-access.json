@@ -108,8 +108,6 @@
   "next.access.linkMade": "Address of the new link",
   "next.access.linkRole": "What the link gives",
   "next.access.linkLives": "Link lives",
-  "next.access.commonLink": "Shared link",
-  "next.access.linkGives": "{role} · link for 7 days",
   "next.access.revokeAllAsk": "Remove access for everyone but you?",
   "next.access.revokeAllLead": "People, the team and invite links lose access to the project.",
   "next.access.transferItem": "Transfer ownership…",

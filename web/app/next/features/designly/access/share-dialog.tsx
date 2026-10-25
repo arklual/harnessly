@@ -1,6 +1,7 @@
 // «Поделиться» of Sinopia Design, the Google Docs / Figma way: simple by default, the rest on demand. A person who
 // manages sees one field to add people (the role and its term at the field's end), who has access with each one's role
-// menu, the requests when there are any, the team's «Общий доступ», and «Копировать ссылку» / «Готово» at the foot.
+// menu, the requests when there are any, the team's «Общий доступ», and «Копировать ссылку» (the design's own address,
+// it gives nobody access) / «Готово» at the foot.
 // What is needed rarely or is dangerous sits in «…» of the head; the journal, the link settings and the hand-over are
 // views that slide in inside the dialog with a way back. One who may only look sees their own role and a way to ask
 // for more. Every change waits for the gateway and shows what it answered. On the phone it is a bottom sheet.
@@ -13,8 +14,7 @@ import AccessPeople from '@/next/features/designly/access/access-people';
 import AccessRequests from '@/next/features/designly/access/access-requests';
 import AccessTransfer from '@/next/features/designly/access/access-transfer';
 import { atLeast, isUnowned, type IProjectAccess } from '@/next/features/designly/access/api';
-import { copyText, shareLink } from '@/next/features/designly/access/copy-link';
-import { canLabel, roleLabel } from '@/next/features/designly/access/labels';
+import { roleLabel } from '@/next/features/designly/access/labels';
 import RequestForm from '@/next/features/designly/access/request-form';
 import ShareMenu, { SUB_VIEW, type TSubView } from '@/next/features/designly/access/share-menu';
 import { useAction } from '@/next/features/designly/access/use-action';
@@ -23,7 +23,6 @@ import { useMe } from '@/next/stores/me';
 import Icon from '@/next/ui/icon';
 import { usePresence } from '@/next/ui/presence';
 import Sheet from '@/next/ui/sheet';
-import { toast } from '@/next/ui/toast';
 import Tooltip from '@/next/ui/tooltip';
 import { usePhone } from '@/next/ui/use-media';
 import type { TAccessFocus } from '@/next/routes/routes';
@@ -40,7 +39,9 @@ export interface IShareDialogProps {
   /** `?access=` of the address: the block to bring into view. */
   focus?: TAccessFocus | null;
   onNext: (next: IProjectAccess) => void;
-  /** The address of the design, for a person who may not share it further. */
+  /** Copies the design's own address, like Google Docs: it opens for whoever already has access (the people, the
+   *  team per «Общий доступ»), anyone else lands on «запросить доступ». Invite links are made only in «Настройки
+   *  ссылок». */
   onCopyLink: () => void;
   /** The runtime takes the project for the person; resolves when the gateway knows the owner. */
   onClaim: () => Promise<void>;
@@ -139,18 +140,6 @@ const ShareDialog = ({
     setView(next);
   };
 
-  // The link is copied in the click (Safari keeps the permission only there) and arrives when the gateway gives it.
-  const copyInvite = () =>
-    void action.run('copy', async () => {
-      const link = shareLink(project, access);
-      await copyText(link.then((made) => made.url));
-      const made = await link;
-      if (made.next) onNext(made.next);
-      toast(t('next.access.copied'), {
-        description: t('next.access.linkGives', { role: canLabel(made.role) }),
-      });
-    });
-
   const shareTitle = t('next.access.shareTitle', { name: title || t('next.access.untitled') });
 
   return (
@@ -221,18 +210,9 @@ const ShareDialog = ({
       </div>
       <div className="hx-modal__foot hx-acc-foot">
         <div className="hx-acc-foot__left">
-          <button
-            type="button"
-            className="hx-btn"
-            data-variant="ghost"
-            data-size="sm"
-            data-busy={action.busy === 'copy'}
-            disabled={manages && !idle}
-            onClick={manages ? copyInvite : onCopyLink}
-          >
+          <button type="button" className="hx-btn" data-variant="ghost" data-size="sm" onClick={onCopyLink}>
             <Icon name="link" size="sm" />
             <span>{t('next.access.copyLink')}</span>
-            <span className="hx-gate__spin" aria-hidden="true" />
           </button>
           {manages && (
             <Tooltip label={t('next.access.linkSettings')}>
