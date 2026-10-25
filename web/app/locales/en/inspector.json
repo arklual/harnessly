@@ -136,6 +136,7 @@
   "inspector.gitlabTab.unpushedHint": "Local commits that are not in GitLab",
   "inspector.gitlabTab.unpushed": "+{count} not pushed",
   "inspector.gitlabTab.loading": "Checking GitLab…",
+  "inspector.gitlabTab.failed": "GitLab is not reachable from this machine right now",
   "inspector.gitlabTab.empty": "No pushes or merge requests in this session yet.",
   "inspector.gitlabTab.pushes": "Pushes",
   "inspector.economicsIsland.sourceStatusline": "Claude Code status",
