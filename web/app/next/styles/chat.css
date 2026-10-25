@@ -985,6 +985,178 @@
   border-bottom: 0;
 }
 
+/* A diagram or an HTML answer: a raised box with a head of controls; both open full size over the feed. */
+.hx-rich {
+  border: 1px solid var(--hx-border-strong);
+  border-radius: var(--hx-radius-lg);
+  overflow: hidden;
+  background: var(--hx-bg-raised);
+}
+.hx-rich__head {
+  display: flex;
+  align-items: center;
+  gap: var(--hx-space-2);
+  min-height: 44px;
+  padding: 0 var(--hx-space-3) 0 var(--hx-space-5);
+  border-bottom: 1px solid var(--hx-border);
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+}
+.hx-rich[data-kind='page'] .hx-rich__head {
+  padding-left: var(--hx-space-3);
+}
+.hx-rich__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hx-space-2);
+  min-width: 30px;
+  height: 30px;
+  justify-content: center;
+  padding: 0 var(--hx-space-3);
+  border: 0;
+  border-radius: var(--hx-radius-sm);
+  background: transparent;
+  color: var(--hx-fg-2);
+  font: inherit;
+  font-size: var(--hx-text-sm);
+  cursor: pointer;
+  transition: background var(--hx-dur-sm);
+}
+.hx-rich__btn {
+  white-space: nowrap;
+}
+@media (max-width: 520px) {
+  .hx-rich__lbl {
+    display: none;
+  }
+}
+.hx-rich__btn:hover:not(:disabled) {
+  background: var(--hx-bg-hover);
+}
+.hx-rich__btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.hx-rich__btn[data-copied='true'] {
+  color: var(--hx-success);
+}
+.hx-rich__diagram {
+  display: grid;
+  place-items: center;
+  padding: var(--hx-space-4);
+  overflow-x: auto;
+  cursor: zoom-in;
+  animation: hx-in-fade var(--hx-dur-md) var(--hx-ease-out) backwards;
+}
+.hx-rich__diagram svg {
+  max-width: 100%;
+  height: auto;
+}
+.hx-rich__wait {
+  display: grid;
+  place-items: center;
+  min-height: 140px;
+}
+.hx-rich__frame {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color-scheme: normal;
+  transition: height var(--hx-dur-md) var(--hx-ease-out);
+}
+.hx-rich__frame:not([data-fit]) {
+  flex: 1;
+  min-height: 0;
+}
+.hx-richview__body[data-kind='page'] {
+  display: flex;
+}
+.hx-rich__code {
+  max-height: 420px;
+  margin: 0;
+  padding: var(--hx-space-4) var(--hx-space-5);
+  overflow: auto;
+  color: var(--hx-fg-1);
+  font-family: var(--hx-font-mono);
+  font-size: 13px;
+  line-height: 22px;
+  white-space: pre;
+}
+.hx-richview {
+  position: fixed;
+  inset: 0;
+  z-index: 96;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--hx-scrim);
+  backdrop-filter: blur(6px);
+  animation: hx-in-fade 240ms var(--hx-ease-out) backwards;
+  transition: opacity 200ms ease-in;
+}
+.hx-richview[data-state='closing'] {
+  opacity: 0;
+  pointer-events: none;
+}
+.hx-richview__panel {
+  display: flex;
+  flex-direction: column;
+  width: min(1200px, 100%);
+  height: min(900px, 100%);
+  overflow: hidden;
+  border-radius: var(--hx-radius-lg);
+  background: var(--hx-bg-raised);
+  box-shadow: var(--hx-shadow-overlay);
+  animation: hx-in-scale 240ms var(--hx-ease-out) backwards;
+  transition: transform 200ms ease-in;
+}
+.hx-richview[data-state='closing'] .hx-richview__panel {
+  transform: scale(0.96);
+}
+.hx-richview__head {
+  display: flex;
+  align-items: center;
+  gap: var(--hx-space-3);
+  height: 44px;
+  flex: none;
+  padding: 0 var(--hx-space-3) 0 var(--hx-space-5);
+  border-bottom: 1px solid var(--hx-border);
+}
+.hx-richview__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--hx-text-sm);
+  color: var(--hx-fg-1);
+}
+.hx-richview__body {
+  flex: 1;
+  min-height: 0;
+}
+.hx-richview__body[data-kind='diagram'] {
+  display: grid;
+  place-items: center;
+  padding: var(--hx-space-5);
+  overflow: auto;
+}
+.hx-rich__big {
+  width: 100%;
+}
+.hx-rich__big svg {
+  width: 100%;
+  max-width: none !important;
+  height: auto;
+}
+.hx-file.hx-linkcard {
+  width: 100%;
+  max-width: 420px;
+  flex: none;
+  margin: var(--hx-space-3) 0;
+}
+
 /* A code block: dark in both themes, folds after 14 lines. */
 .hx-code {
   --c-bg: #0d0d10;

@@ -49,6 +49,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The agent's answer draws what it writes: a `mermaid` block is a diagram (themed, a click opens it full size, the
+  source copies), an `html` block is a page in a sandboxed frame that has no access to the page, its cookies or the
+  network, with a toggle to its source and a full-size view, and a link to the installation's own document or board,
+  alone in its paragraph, is a card. The agents' built-in prompts say so. The diagram renderer loads with the first
+  diagram, not with the page.
 - Designly: who sees a design. A new design is personal; the owner opens it to the team (view, comment
   or edit), gives a person a role for an hour, a day, a week, a month, to a date or for good, takes it back one by one,
   makes a link for a logged-in colleague (up to 7 days, a number of uses) and sees the access log. A colleague without

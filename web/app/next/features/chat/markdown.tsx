@@ -1,9 +1,13 @@
 // The agent's markdown (lazy chunk with react-markdown and remark-gfm, spec §6): paragraphs, lists, headings, code
-// with a copy button, tables, and references turned into chips in place. Raw HTML is never rendered.
+// with a copy button, tables, and references turned into chips in place. Raw HTML is never rendered; a ```mermaid fence is
+// drawn as a diagram and an ```html fence is shown in a sandboxed frame (html-doc.ts).
 import type { Parent, PhrasingContent, Root, RootContent, Text } from 'mdast';
 import { useContext, useState, type ReactElement, type ReactNode } from 'react';
 import renderTree, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import HtmlBlock from '@/next/features/chat/html-block';
+import LinkCard, { cardKindOf } from '@/next/features/chat/link-card';
+import MermaidBlock from '@/next/features/chat/mermaid-block';
 import { changeLinkLabel, docOfCode, splitRefs } from '@/next/features/chat/refs';
 import RefChip, { RefContext } from '@/next/features/chat/ref-chip';
 import type { RefKind } from '@/next/features/chat/types';
@@ -124,7 +128,22 @@ const components = {
     const lang = /language-([\w+-]+)/.exec(className)?.[1] ?? '';
     const value =
       code && 'children' in code ? code.children.map((c) => ('value' in c ? c.value : '')).join('') : '';
+    if (lang === 'mermaid')
+      return <MermaidBlock source={value} fallback={<CodeBlock lang={lang} text={value} />} />;
+    if (lang === 'html') return <HtmlBlock source={value} />;
     return <CodeBlock lang={lang} text={value} />;
+  },
+  // A link to our own document or board, alone in its paragraph, is a card.
+  p: ({ node, children }) => {
+    const only = node?.children.filter((c) => c.type !== 'text' || c.value.trim() !== '');
+    const link = only?.length === 1 && only[0].type === 'element' && only[0].tagName === 'a' ? only[0] : null;
+    const href = link ? String(link.properties.href ?? '') : '';
+    const kind = href ? cardKindOf(href) : null;
+    if (kind) {
+      const text = link?.children.map((c) => ('value' in c ? c.value : '')).join('') ?? '';
+      return <LinkCard kind={kind} href={href} text={text} />;
+    }
+    return <p>{children}</p>;
   },
   code: ({ children }) => <InlineCode>{children}</InlineCode>,
   table: ({ children }) => (
