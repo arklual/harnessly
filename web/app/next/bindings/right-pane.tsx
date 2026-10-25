@@ -32,16 +32,18 @@ import { machineApi } from '@/next/core/net/machine';
 import { fetchPorts, openPreview, type IListeningPort } from '@/next/core/net/preview';
 import { useLinkRestored } from '@/next/stores/connection';
 import { hasFeature, useMachines } from '@/next/stores/machines';
-import type { Conversation, DirListing, FileContent, OpenTarget, Task } from '@/next/protocol/v2';
+import type { ConvId, Conversation, DirListing, FileContent, OpenTarget, Task } from '@/next/protocol/v2';
 import { toast } from '@/next/ui/toast';
 import { usePresence } from '@/next/ui/presence';
 import { plural, t } from '@/next/i18n';
 import { isLegacyTab, useLegacyPane, type ILegacyPane, type TLegacyHandoff } from '@/next/legacy/pane';
 import { parseAddress } from '@/next/features/pane/address';
 import { placeRequest, type IPaneTabs, type TTab } from '@/next/features/pane/pane-tabs';
-import { requestOf, type IPaneIntent } from '@/next/features/pane/intents';
+import { requestOf, type IPaneIntent, type IPaneRequest } from '@/next/features/pane/intents';
 import { usePaneIntents } from '@/next/bindings/pane-intents';
 import { usePhone } from '@/next/ui/use-media';
+import { chatPaneOf, chatPanes, useChatPane, type IChatPane } from '@/next/stores/pane-state';
+import { conversationsStore, convsLoadedStore } from '@/next/stores/conversations';
 
 /** The launcher's tools in the design's order; one not named keeps its place after them. */
 const TOOL_ORDER = [
@@ -79,7 +81,8 @@ const FLOAT_SWAP_MS = 120;
 const LEAVE_EXIT_MS = 220;
 
 let tabSeq = 0;
-const nextId = () => `p${++tabSeq}`;
+/** Unique across reloads too: a chat's pane keeps its tabs (stores/pane-state.ts). */
+const nextId = () => `p${Date.now().toString(36)}${(++tabSeq).toString(36)}`;
 
 /** One line about each tool that comes from Legacy's pane, under its name in the tools. */
 const LEGACY_HINTS: Record<string, string> = {
@@ -414,7 +417,8 @@ const PaneBody = (props: IPaneBodyProps) => {
   const legacyTab = isLegacyTab(active) ? legacy.tabs.find((x) => x.id === active) : undefined;
   // Neither is open: the tools, the permanent first tab (it is not among the pane's own).
   const tab = legacyTab ? undefined : tabs.find((x) => x.id === active);
-  const launcher = !legacyTab && !tab;
+  // A kept Legacy tab in front waits for Legacy's pane to come, rather than the tools showing for a moment.
+  const launcher = !legacyTab && !tab && !(isLegacyTab(active) && !legacy.on);
 
   const groups: IToolGroup[] = [
     { id: 'chat', label: t('next.pane.chatGroup') },
@@ -749,9 +753,13 @@ const PaneBody = (props: IPaneBodyProps) => {
   );
 };
 
+/** How long the kept panes wait after the lists moved before the chats that went are forgotten. */
+const PRUNE_MS = 2000;
+
 /**
- * The pane of the open chat. Its tabs belong to the chat: another chat opens with its own, and the shells the
- * machine still keeps for a chat come back as tabs when its pane opens.
+ * The pane of the open chat. Its tabs belong to the chat and are kept with it (stores/pane-state.ts): another chat
+ * opens with its own, coming back finds the pane as it was left, and the shells the machine still keeps for a chat
+ * come back as tabs when its pane opens.
  */
 export const useRightPane = (
   conv: Conversation | null,
@@ -761,16 +769,23 @@ export const useRightPane = (
 ) => {
   useMachines();
   const side = useSideChat(conv?.machineId ?? null, conv?.id ?? null);
-  const [open, setOpen] = useState(false);
-  const [maxed, setMaxed] = useState(false);
-  const [state, setState] = useState<{ conv: string | null } & IPaneTabs>({
-    conv: null,
-    tabs: [],
-    active: '',
-    unread: [],
-  });
+  const convId = conv?.id ?? null;
+  const machineId = conv?.machineId ?? null;
+  // The chat's pane is read as the chat is: the first frame of another chat already draws its own pane.
+  const state = useChatPane(convId);
+  const { open, maxed } = state;
+  const setState = (change: (pane: IChatPane) => IChatPane) => {
+    if (convId) chatPanes.update(convId, machineId, change);
+  };
+  const setOpen = (next: boolean) => setState((s) => (s.open === next ? s : { ...s, open: next }));
+  // The chat on screen now, for what answers after the person went to another one.
+  const shownConv = useRef(convId);
+  useEffect(() => {
+    shownConv.current = convId;
+  }, [convId]);
   // The side chat over the window: open, leaving (its exit plays), or not there; docked, it is a tab of the pane.
   const [float, setFloat] = useState<'open' | 'closing' | null>(null);
+  const [floatConv, setFloatConv] = useState(convId);
   const [docked, setDocked] = useState(false);
   const floatTimer = useRef(0);
   const restored = useRef<string | null>(null);
@@ -778,19 +793,39 @@ export const useRightPane = (
   // Giving up unsaved text asks first: what is asked, and what happens once the person agrees.
   const [leaving, setLeaving] = useState<{ tabs: string[]; run: () => void } | null>(null);
   const [leaveBusy, setLeaveBusy] = useState(false);
-  const convId = conv?.id ?? null;
   // What has to give way to the pane reads it from the store (pane-open.ts).
   useEffect(() => {
     setPaneOpen(open);
     return () => setPaneOpen(false);
   }, [open]);
-  // Another chat: its pane starts closed and empty.
-  if (state.conv !== convId) {
-    setState({ conv: convId, tabs: [], active: '', unread: [] });
-    setOpen(false);
+  // Another chat: the side chat's window was the other chat's.
+  if (floatConv !== convId) {
+    setFloatConv(convId);
     setFloat(null);
   }
   useEffect(() => () => window.clearTimeout(floatTimer.current), []);
+  // The chats their machine no longer lists take their kept panes with them.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const prune = () => {
+      timer = null;
+      chatPanes.prune({
+        listed: (machine) => convsLoadedStore.get(machine) === true,
+        exists: (id) => id === shownConv.current || conversationsStore.get(id as ConvId) !== undefined,
+      });
+    };
+    const later = () => {
+      timer ??= setTimeout(prune, PRUNE_MS);
+    };
+    later();
+    const offLoaded = convsLoadedStore.subscribeAll(later);
+    const offConvs = conversationsStore.subscribeAll(later);
+    return () => {
+      if (timer !== null) clearTimeout(timer);
+      offLoaded();
+      offConvs();
+    };
+  }, []);
 
   const leaveFloat = () => {
     setFloat('closing');
@@ -803,6 +838,7 @@ export const useRightPane = (
   };
 
   const setTabs = (change: (list: TTab[]) => TTab[]) => setState((s) => ({ ...s, tabs: change(s.tabs) }));
+  const setMaxed = (next: boolean) => setState((s) => (s.maxed === next ? s : { ...s, maxed: next }));
   const setActive = (id: string) =>
     setState((s) => ({ ...s, active: id, unread: s.unread.filter((x) => x !== id) }));
 
@@ -837,6 +873,7 @@ export const useRightPane = (
     if (restored.current === asked) return;
     restored.current = asked;
     const forConv = conv.id;
+    const ours = new Set(chatPaneOf(forConv).tabs.flatMap((x) => (x.kind === 'shell' ? [x.terminal] : [])));
     void loadTerminals(conv.machineId, conv.id).then((res) => {
       if (!('ok' in res)) {
         toast(t('next.load.terminals'), {
@@ -846,14 +883,21 @@ export const useRightPane = (
         });
         return;
       }
-      if (res.value.length === 0) return;
-      setState((s) => {
-        if (s.conv !== forConv) return s;
+      const live = new Set(res.value.map((x) => x.id));
+      chatPanes.update(forConv, conv.machineId, (s) => {
+        // A kept shell tab whose shell the machine ended (a restart, a timeout) goes; a shell opened since the question
+        // went out stays.
+        const dead = s.tabs.filter(
+          (x) => x.kind === 'shell' && ours.has(x.terminal) && !live.has(x.terminal),
+        );
         const known = new Set(s.tabs.flatMap((x) => (x.kind === 'shell' ? [x.terminal] : [])));
         const back: TTab[] = res.value
           .filter((x) => !known.has(x.id))
           .map((x) => ({ id: nextId(), kind: 'shell', terminal: x.id }));
-        return { ...s, tabs: [...back, ...s.tabs] };
+        if (back.length === 0 && dead.length === 0) return s;
+        const tabs = [...back, ...s.tabs.filter((x) => !dead.includes(x))];
+        const active = dead.some((x) => x.id === s.active) ? (tabs[0]?.id ?? '') : s.active;
+        return { ...s, tabs, active, unread: s.unread.filter((id) => tabs.some((x) => x.id === id)) };
       });
     });
   }, [open, conv, terminalsAttempt, linkBack]);
@@ -937,7 +981,10 @@ export const useRightPane = (
   };
   const legacy = useLegacyPane(conv, {
     open,
-    onForward: setActive,
+    // Coming to a chat, its kept front stays; Legacy's front comes only where nothing was kept.
+    onForward: (id, switched) => {
+      if (!switched || state.active === '') setActive(id);
+    },
     onHandoff: handoff,
   });
 
@@ -946,16 +993,13 @@ export const useRightPane = (
   // the pane comes out for it with its motion. On the phone the pane is a sheet over the chat: it is not thrown over
   // what the person reads, the tabs wait under its button.
   const phone = usePhone();
-  // A plain function: the hook below calls the newest one from its own effect event.
-  const applyIntents = (intents: IPaneIntent[]) => {
+  const applyRequests = (requests: readonly IPaneRequest[]) => {
     if (!conv) return;
     const busy = open && state.active !== '' && state.active !== TOOLS_TAB;
     let tabs: IPaneTabs = state;
     let front: string | null = null;
     let show = false;
-    for (const intent of intents) {
-      const request = requestOf(intent.command);
-      if (!request) continue;
+    for (const request of requests) {
       const placed = placeRequest(tabs, request, { busy, cwd: conv.cwd, nextId });
       tabs = placed.next;
       show = show || placed.show;
@@ -981,7 +1025,25 @@ export const useRightPane = (
     }));
     if (show && !phone) setOpen(true);
   };
+  // A plain function: the hook below calls the newest one from its own effect event.
+  const applyIntents = (intents: IPaneIntent[]) =>
+    applyRequests(intents.flatMap((intent) => requestOf(intent.command) ?? []));
   usePaneIntents(conv?.machineId ?? null, legacy.tabId, applyIntents);
+  // What was asked for this chat while the person was in another one is placed now that they are back; a tab of
+  // Legacy's pane waits for it to come.
+  const applyPending = useEffectEvent(applyRequests);
+  const legacyOn = legacy.on;
+  useEffect(() => {
+    if (!convId) return;
+    // After the chat's first frame, which draws the pane as it was kept; what waited then moves in like a request.
+    const timer = setTimeout(() => {
+      const now = chatPaneOf(convId).pending.filter((x) => x.k !== 'legacy' || legacyOn);
+      if (now.length === 0) return;
+      chatPanes.update(convId, null, (s) => ({ ...s, pending: s.pending.filter((x) => !now.includes(x)) }));
+      applyPending(now);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [convId, legacyOn]);
 
   // A subagent the feed or the column names opens in the pane's own tab of subagents, on its card.
   const showSubagent = useEffectEvent((taskId: string) => {
@@ -1031,7 +1093,15 @@ export const useRightPane = (
   // fits several places opens the best; a merge request chip asks the person first (its own list, before this).
   const openRef = (ref: string) => {
     if (!conv) return;
+    const forConv = conv.id;
+    const forMachine = conv.machineId;
     void loadOpenTarget(conv.machineId, conv.id, ref).then((res) => {
+      if ('ok' in res && shownConv.current !== forConv) {
+        // The person went to another chat meanwhile: the place waits for them in the chat it was asked from.
+        const request = requestOf({ kind: 'open', tab: res.value.tab, target: res.value.target });
+        if (request) chatPanes.queue(forConv, forMachine, request);
+        return;
+      }
       if (!('ok' in res)) {
         const nothing = res.r === 'refused' && res.code === 'not-found';
         if (nothing) {
@@ -1051,7 +1121,13 @@ export const useRightPane = (
 
   const header = conv ? { open, onToggle: () => (open ? setOpen(false) : show()) } : null;
   const drawer = conv && (
-    <PaneDrawer open={open} onClose={closePane} wide={maxed}>
+    <PaneDrawer
+      open={open}
+      onClose={closePane}
+      wide={maxed}
+      width={state.width}
+      onWidth={(width) => setState((s) => (s.width === width ? s : { ...s, width }))}
+    >
       <PaneBody
         conv={conv}
         machineName={machineName}
@@ -1061,7 +1137,7 @@ export const useRightPane = (
         active={state.active}
         setActive={setActive}
         maxed={maxed}
-        onToggleMax={() => setMaxed((m) => !m)}
+        onToggleMax={() => setMaxed(!maxed)}
         onClose={() => setOpen(false)}
         revealAgentTerminal={revealAgentTerminal}
         side={side}

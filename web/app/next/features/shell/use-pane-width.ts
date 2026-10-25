@@ -1,6 +1,13 @@
 // The right pane's width, dragged by its left edge (the design's .hx-pane__split): the stage's --pane-w follows the
-// pointer once a frame and data-pdrag holds the feed still meanwhile; the width is kept per device.
-import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+// pointer once a frame and data-pdrag holds the feed still meanwhile; the width is kept per device, and the pane's owner
+// may keep its own (a chat's) over it.
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type PointerEvent as ReactPointerEvent,
+  type RefObject,
+} from 'react';
 
 const KEY = 'hx-pane-width';
 const MIN_W = 340;
@@ -28,16 +35,23 @@ const write = (width: number) => {
 const stageOf = (pane: HTMLElement | null): HTMLElement | null =>
   pane?.closest<HTMLElement>('.hx-main__body') ?? null;
 
-/** Answers the split's pointerdown; the stage gets the kept width when the pane mounts. */
-const usePaneWidth = (paneRef: RefObject<HTMLElement | null>, mounted: boolean) => {
+/** Answers the split's pointerdown; the stage gets the kept width when the pane mounts and when `own` changes. */
+const usePaneWidth = (
+  paneRef: RefObject<HTMLElement | null>,
+  mounted: boolean,
+  own: number | null = null,
+  onWidth?: (width: number) => void,
+) => {
   const frame = useRef(0);
 
-  useEffect(() => {
+  // Before the pane's motion measures it (use-pane-motion.ts): an opening pane slides in at its own width.
+  useLayoutEffect(() => {
     const stage = stageOf(paneRef.current);
-    const kept = read();
-    if (stage && kept)
-      stage.style.setProperty('--pane-w', `${Math.min(kept, stage.clientWidth - CHAT_MIN_W)}px`);
-  }, [paneRef, mounted]);
+    if (!stage) return;
+    const kept = own ?? read();
+    if (kept) stage.style.setProperty('--pane-w', `${Math.min(kept, stage.clientWidth - CHAT_MIN_W)}px`);
+    else stage.style.removeProperty('--pane-w');
+  }, [paneRef, mounted, own]);
 
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
@@ -66,6 +80,7 @@ const usePaneWidth = (paneRef: RefObject<HTMLElement | null>, mounted: boolean) 
       if (width) {
         stage.style.setProperty('--pane-w', `${width}px`);
         write(width);
+        onWidth?.(width);
       }
     };
     handle.addEventListener('pointermove', move);

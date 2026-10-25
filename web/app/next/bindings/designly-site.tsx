@@ -15,6 +15,7 @@ import { openPreview } from '@/next/core/net/preview';
 import { useSiteStage, type IStageOptions } from '@/next/bindings/site-stage';
 import { usePaneStage } from '@/next/bindings/pane-stage';
 import { useTabState, useTabTitle } from '@/next/stores/tabs';
+import { useChatPaneView } from '@/next/stores/pane-state';
 import { ROUTE, routePath } from '@/next/routes/routes';
 import { useLinkRestored } from '@/next/stores/connection';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
@@ -97,9 +98,15 @@ const DesignlySiteBody = ({
   });
   const [project, setProject] = useState<IProject | null>(start.project);
   const [loadError, setLoadError] = useState<string | null>(null);
-  // The design's own tabs and their history belong to the window's tab: switching back finds the same page.
-  const [tabs, setTabs] = useTabState<ISiteTab[]>(`site:${id}:tabs`, start.tab ? [start.tab] : []);
-  const [tab, setTab] = useTabState(`site:${id}:tab`, start.tab?.id ?? '');
+  // The design's own tabs and their history belong to the window's tab, in a pane to the chat beside it: switching
+  // back finds the same page.
+  const paneConv = pane?.conv ?? null;
+  const windowTabs = useTabState<ISiteTab[]>(`site:${id}:tabs`, start.tab ? [start.tab] : []);
+  const windowTab = useTabState(`site:${id}:tab`, start.tab?.id ?? '');
+  const chatTabs = useChatPaneView<ISiteTab[]>(paneConv, `site:${id}:tabs`, start.tab ? [start.tab] : []);
+  const chatTab = useChatPaneView(paneConv, `site:${id}:tab`, start.tab?.id ?? '');
+  const [tabs, setTabs] = paneConv === null ? windowTabs : chatTabs;
+  const [tab, setTab] = paneConv === null ? windowTab : chatTab;
   /** The slot's answer for the page it was asked for; a stale one (another page, a reload) does not count. */
   const [slot, setSlot] = useState<{
     key: string;
