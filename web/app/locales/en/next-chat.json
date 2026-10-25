@@ -148,6 +148,7 @@
   "next.upload.noMachine": "No machine is chosen yet, so the file was not sent. Choose a machine and attach it again",
   "next.queue.actionFailed": "did not work, try again",
   "next.queue.attachmentsOnly": "Attachments",
+  "next.queue.blockedText": "the terminal's input line holds text",
   "next.queue.edit": "Edit",
   "next.queue.failGone": "Not sent · the agent is gone",
   "next.queue.failLaunch": "Not sent · the agent did not start",

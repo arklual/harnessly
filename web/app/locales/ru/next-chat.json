@@ -150,6 +150,7 @@
   "next.upload.noMachine": "Машина ещё не выбрана — файл не отправлен. Выберите машину и прикрепите снова",
   "next.queue.actionFailed": "не получилось, попробуйте ещё раз",
   "next.queue.attachmentsOnly": "Вложения",
+  "next.queue.blockedText": "в поле ввода терминала есть текст",
   "next.queue.edit": "Изменить",
   "next.queue.failGone": "Не удалось отправить · агента нет",
   "next.queue.failLaunch": "Не удалось отправить · агент не запустился",

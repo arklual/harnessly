@@ -63,15 +63,20 @@ func (b *Box) Pump(a Agent, size int64, now time.Time) (*Job, Change) {
 		return &Job{ClientID: r.Message.ClientID, Attempt: r.Message.Attempts,
 			Message: typist.Message{Text: r.Message.Text, Images: r.Images, EnterOnly: true}}, ch
 	}
-	if r := b.recs[b.flight]; r != nil && b.recheckDue(r, now) && a.Screen != nil {
-		msg := typist.Message{Text: r.Message.Text, Images: r.Images, EnterOnly: true}
+	if r := b.rechecked(now); r != nil && a.Screen != nil {
+		// A steered message is Entered into a working agent too: Claude queues it, as it did not when it was typed.
+		msg := typist.Message{Text: r.Message.Text, Images: r.Images, EnterOnly: true, Steer: r.Steered}
 		if p := typist.Decide(msg, *a.Screen, a.Provider); p.Decision == typist.DecideSend && p.OwnText {
 			r.Rechecks++
 			r.RecheckAt = ms(now) + recheckEvery.Milliseconds()
-			r.recheck, b.typing = true, true
+			r.recheck, b.typing, b.flight = true, true, r.Message.ClientID
+			if b.log != nil {
+				b.log.Info("message found in the input box; Enter pressed again", "conversationId", b.conv,
+					"clientId", r.Message.ClientID, "steered", r.Steered, "recheck", r.Rechecks)
+			}
 			return &Job{ClientID: r.Message.ClientID, Attempt: r.Message.Attempts, Message: msg}, ch
 		}
-		r.RecheckAt = ms(now) + recheckEvery.Milliseconds()
+		r.RecheckAt = ms(now) + r.recheckPace().Milliseconds()
 	}
 	if len(b.items) == 0 {
 		return nil, ch
@@ -145,10 +150,36 @@ func (b *Box) recheckDue(r *Record, now time.Time) bool {
 		r.RecheckAt > 0 && ms(now) >= r.RecheckAt
 }
 
+// rechecked is the in-input message whose box is to be looked at now: the one on its way, or — the line free — the
+// oldest steered one. A steered message left the line once its Enter seemed to go in, but Claude may not have
+// queued it (the Enter came as the turn ended, or went into the text as a newline): its text then sits in the box,
+// unsubmitted, «in the agent's queue» on the page and in the way of every message after it.
+func (b *Box) rechecked(now time.Time) *Record {
+	if r := b.recs[b.flight]; r != nil {
+		if b.recheckDue(r, now) {
+			return r
+		}
+		return nil
+	}
+	for _, r := range b.sorted() {
+		if r.Steered && b.recheckDue(r, now) {
+			return r
+		}
+	}
+	return nil
+}
+
+// recheckPace: a steered message waits in Claude's queue for minutes, its box empty; it is looked for less often.
+func (r *Record) recheckPace() time.Duration {
+	if r.Steered {
+		return steerRecheckEvery
+	}
+	return recheckEvery
+}
+
 // NeedsLook says the box wants a look at the pane even with nothing queued: a message in-input is due its recheck.
 func (b *Box) NeedsLook(now time.Time) bool {
-	r := b.recs[b.flight]
-	return r != nil && b.recheckDue(r, now)
+	return b.rechecked(now) != nil
 }
 
 // blocked: a menu or someone's text stops the head; it is looked at again 1.5 → 3 → 6 → 10 s later.
@@ -201,12 +232,24 @@ func (b *Box) Typed(clientID string, res typist.Result, now time.Time) Change {
 	}
 	b.typing = false
 	if r.recheck {
-		// Its Enter again for a message in-input: whatever came of it, the message is still waiting for the agent. A
-		// try that pressed it restarts the wait; one that did not (the screen changed, a key failed) leaves it be.
+		// Its Enter again for a message in-input: the message is still waiting for the agent. A try that pressed it
+		// restarts the wait; one that did not (the screen changed, a key failed) leaves it be; one whose Enters all
+		// left the text in the box failed it — the typist took the text out, so nothing is left there for the next one.
 		r.recheck = false
-		if res.Outcome == typist.Sent && res.Typed {
+		if r.Steered {
+			b.flight = ""
+		}
+		switch {
+		case res.Outcome == typist.Stuck:
+			b.flight = ""
+			b.fail(&ch, r, wire.MsgFailedStuckInInput, true, now)
+		case res.Outcome == typist.Sent && res.Typed:
 			r.TypedAt = ms(now)
-			b.set(&ch, r, wire.MessageState{K: wire.MsgInInput, Wait: wait(r.TypedAt, wire.ConfirmDeadline*time.Millisecond)}, now)
+			term := wire.ConfirmDeadline * time.Millisecond
+			if r.Steered {
+				term = SteerDeadline
+			}
+			b.set(&ch, r, wire.MessageState{K: wire.MsgInInput, Wait: wait(r.TypedAt, term)}, now)
 		}
 		return ch
 	}
@@ -220,9 +263,9 @@ func (b *Box) Typed(clientID string, res typist.Result, now time.Time) Change {
 		}
 		r.RecheckAt = ms(now) + recheckEvery.Milliseconds()
 		if r.Steered && !r.Submitted {
-			// In Claude's queue, not read: the text left the box, so nothing is looked for in it again, and the line is
-			// free for the next message — the entry that says it was read comes whenever the agent's step ends.
-			r.Rechecks = maxRechecks
+			// In Claude's queue, not read: the line is free for the next message — the entry that says it was read
+			// comes whenever the agent's step ends. The box is still looked at for it now and then: an Enter Claude did
+			// not take leaves the text there, and its Enter is pressed again.
 			b.flight = ""
 			b.set(&ch, r, wire.MessageState{K: wire.MsgInInput, Wait: wait(r.TypedAt, SteerDeadline)}, now)
 			return ch
@@ -314,7 +357,10 @@ func (b *Box) PromptSubmitted(turn *string, working bool, now time.Time) Change 
 // of an ordinary confirmation, and does not hold the line. The pages are told by the whole message, for its mode
 // changed; an old page knows a steer already.
 func (b *Box) handOver(ch *Change, r *Record, now time.Time) {
-	r.Steered, r.Rechecks = true, maxRechecks
+	r.Steered = true
+	if r.RecheckAt == 0 {
+		r.RecheckAt = ms(now) + recheckEvery.Milliseconds()
+	}
 	r.Message.Mode = wire.ModeSteer
 	if r.Message.State.K == wire.MsgInInput { // still typing: the outcome of the try sets the state
 		r.Message.State = wire.MessageState{K: wire.MsgInInput, Wait: wait(r.TypedAt, SteerDeadline)}
@@ -462,8 +508,11 @@ func (b *Box) Wake() time.Time {
 	if len(b.items) > 0 {
 		soon(b.recs[b.items[0]].NextTry)
 	}
-	if r := b.recs[b.flight]; r != nil && r.Message.State.K == wire.MsgInInput && r.Rechecks < maxRechecks {
-		soon(r.RecheckAt)
+	for _, r := range b.recs {
+		if (r.Message.ClientID == b.flight || r.Steered && b.flight == "") && r.Message.State.K == wire.MsgInInput &&
+			r.Rechecks < maxRechecks {
+			soon(r.RecheckAt)
+		}
 	}
 	if at == 0 {
 		return time.Time{}

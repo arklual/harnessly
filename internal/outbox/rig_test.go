@@ -59,10 +59,19 @@ type fakePane struct {
 	calls  []string
 	onSend func(call string)
 	fail   string
+	// view, when set, is what a look sees instead of screen: a TUI that draws late.
+	view func() string
 }
 
-func (p *fakePane) CaptureStyled() (string, bool) { return p.screen, true }
-func (p *fakePane) Capture() (string, bool)       { return screen.StripANSI(p.screen), true }
+func (p *fakePane) shown() string {
+	if p.view != nil {
+		return p.view()
+	}
+	return p.screen
+}
+
+func (p *fakePane) CaptureStyled() (string, bool) { return p.shown(), true }
+func (p *fakePane) Capture() (string, bool)       { return screen.StripANSI(p.shown()), true }
 func (p *fakePane) send(call string) error {
 	if p.fail != "" && strings.HasPrefix(call, p.fail) {
 		return fmt.Errorf("tmux: %s failed", call)
