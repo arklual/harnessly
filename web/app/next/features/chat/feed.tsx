@@ -23,6 +23,7 @@ import {
 } from '@/next/features/chat/feed-window';
 import { shortModelName } from '@/next/features/composer/agents';
 import { RefContext, type IRefContext } from '@/next/features/chat/ref-chip';
+import { docPathsOf } from '@/next/features/chat/refs';
 import {
   OutputsContext,
   SHOWN_BY_DEFAULT,
@@ -535,12 +536,14 @@ const Feed = (props: IFeedProps) => {
     [shown],
   );
 
+  const docs = useMemo(() => docPathsOf(items ?? []), [items]);
   const refContext = useMemo<IRefContext>(
     () => ({
       refs: props.refs ?? {},
       onOpen: (kind, label, href) => latest.current.onOpenRef?.(kind, label, href),
+      docs,
     }),
-    [props.refs],
+    [props.refs, docs],
   );
 
   const drawn = items === null ? [] : items.slice(win.start, win.end);
