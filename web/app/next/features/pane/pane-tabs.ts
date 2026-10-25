@@ -132,6 +132,14 @@ const placeSingle = (
     const next = design !== null && have.design !== design ? replaced(state, { ...have, design }) : state;
     return { next: front(next, have.id, ctx.busy), effect: null, show: true };
   }
+  if (have?.kind === 'subagent' && have.focus !== null) {
+    // Asked for the list of subagents: a card an earlier «Открыть» put in focus does not stay open under it.
+    return {
+      next: front(replaced(state, { ...have, focus: null }), have.id, ctx.busy),
+      effect: null,
+      show: true,
+    };
+  }
   if (have) return { next: front(state, have.id, ctx.busy), effect: null, show: true };
   return { next: added(state, singleTab(kind, ctx.nextId(), design), ctx.busy), effect: null, show: true };
 };

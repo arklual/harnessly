@@ -224,8 +224,11 @@ func agentsNow(r preflight.Result, models func(wire.Provider) []wire.AgentModel)
 	}
 	codex := wire.MachineAgent{Provider: wire.ProviderCodex, Version: r.Codex.Version, Status: wire.InstallReady,
 		Models: list(wire.ProviderCodex)}
-	if !r.Codex.Installed {
+	switch {
+	case !r.Codex.Installed:
 		codex.Status = wire.InstallMissing
+	case !r.Codex.LoggedIn:
+		codex.Status = wire.InstallLoginRequired
 	}
 	return []wire.MachineAgent{claude, codex}
 }

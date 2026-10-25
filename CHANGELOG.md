@@ -33,6 +33,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The «More → Apps» screen is a left list of the connected apps with the chosen one open as a page on the right, and it
+  scales to many apps (TCK-3156): the tracker page lists all the epics and tasks assigned to the person (the list used to
+  keep only the task-card keys, 8 epics and the stale ones of anyone), an epic opens into its subtasks with progress, and
+  both are searched, filtered by status, tag, type and epic, sorted and grouped; the GitLab page shows the pipeline,
+  approvals, draft, conflicts, open threads, author, assignee, labels and how long a request stands still, with filters by
+  state, author, assignee, project, pipeline and condition and a search; each page has its own settings kept in the
+  browser, and «To chat» still takes rows into a new chat as mentions. Wire: the feature `apps-hub`; the sections are
+  `epics`/`tasks` and `mrs`, and a row carries the fields above (see internal/wire/README.md, item 47).
 - The messages waiting in the queue over the field can be put in another order (TCK-3156): the grip on the left of a row
   carries it (the mouse, or a finger after it rests; ↑ ↓ with the grip focused move it a place at a time), a line shows
   where it would land, and the order changes when the runtime has said so — the other rows then slide to their places.

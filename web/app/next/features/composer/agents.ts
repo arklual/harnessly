@@ -52,11 +52,17 @@ const pickerAgent = (agent: MachineAgent): IPickerAgent => ({
 export const pickerAgents = (agents: readonly MachineAgent[]): IPickerAgent[] =>
   PROVIDERS.flatMap((provider) => agents.filter((a) => a.provider === provider)).map(pickerAgent);
 
+/** What signs an agent in on the machine, typed in a terminal there. */
+export const LOGIN_COMMANDS = { claude: 'claude auth login', codex: 'codex login' } as const satisfies Record<
+  Provider,
+  string
+>;
+
 /** Why an agent cannot start a chat, in its segment. */
 export const unavailableNote = (agent: IPickerAgent): string =>
-  t(agent.status === 'login-required' ? 'next.picker.loginRequired' : 'next.picker.notInstalled', {
-    agent: agent.name,
-  });
+  agent.status === 'login-required'
+    ? t('next.picker.loginRequired', { agent: agent.name, command: LOGIN_COMMANDS[agent.provider] })
+    : t('next.picker.notInstalled', { agent: agent.name });
 
 /** One agent of the machine, for a chat that already runs it; null when the machine does not report it. */
 export const pickerAgentOf = (agents: readonly MachineAgent[], provider: Provider): IPickerAgent | null => {

@@ -25,6 +25,8 @@ interface ITooltipProps {
   keys?: string[];
   /** The preferred side; the hint flips when there is no room there. */
   side?: TSide;
+  /** No hint now (a menu is open over the control, a drag is on): an open one leaves. */
+  disabled?: boolean;
   children: ReactElement;
 }
 
@@ -52,14 +54,14 @@ const assign = <T,>(ref: Ref<T> | undefined, value: T | null) => {
   else if (ref) ref.current = value;
 };
 
-const Tooltip = ({ label, keys, side = SIDE.top, children }: ITooltipProps) => {
+const Tooltip = ({ label, keys, side = SIDE.top, disabled = false, children }: ITooltipProps) => {
   const container = usePortalContainer();
   const { open, getTrigger, setTrigger, triggerProps } = useHoverIntent({
     openDelay: HOVER.tipDelay,
     interactive: false,
     warmth: TIP_WARMTH,
   });
-  const { mounted, state } = usePresentFlag(open, EXIT_MS);
+  const { mounted, state } = usePresentFlag(open && !disabled, EXIT_MS);
   const posRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
   const id = useId();

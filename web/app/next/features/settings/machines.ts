@@ -1,5 +1,6 @@
 // The machines list of the Settings screen: what the fleet's records say about each machine, in words.
 import { agoText } from '@/next/features/apps/model';
+import { LOGIN_COMMANDS } from '@/next/features/composer/agents';
 import { t } from '@/next/i18n';
 import type { MachineAgent, MachineId, Provider } from '@/next/protocol/v2';
 import type { MachineView } from '@/next/stores/machines';
@@ -21,7 +22,8 @@ export interface IMachineRow {
 const agentText = (agent: MachineAgent): string => {
   const name = t(`next.settings.agentName.${agent.provider satisfies Provider}`);
   if (agent.status === 'missing') return t('next.settings.machines.missing', { name });
-  if (agent.status === 'login-required') return t('next.settings.machines.loginRequired', { name });
+  if (agent.status === 'login-required')
+    return t('next.settings.machines.loginRequired', { name, command: LOGIN_COMMANDS[agent.provider] });
   return agent.version ? `${name} ${agent.version}` : name;
 };
 

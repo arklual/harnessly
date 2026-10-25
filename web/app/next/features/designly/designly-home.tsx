@@ -1,7 +1,7 @@
 // Designly's start (the design's .hx-dl): «Что нарисуем?» with the field on top, what to make under it, and the
 // library below — the machine's designs as cards with their pictures. Scrolled, the field goes up and the library's
 // row sticks. A card opens the design; a brief sent starts a project and its agent, and its card draws while it works.
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import Icon from '@/next/ui/icon';
 import DsPicker from '@/next/features/designly/ds-picker';
 import { RecordingTime, RecordingWave } from '@/next/features/composer/composer';
@@ -50,19 +50,12 @@ export interface IDesignCard {
   owner: DesignOwner | null;
 }
 
-export interface IDesignlyHomeProps {
-  /** null while the library loads; an error string when it did not. */
-  cards: readonly IDesignCard[] | null;
-  error: string | null;
-  now: number;
+/** The start of a project: the brief's field, the kinds, the model and the design system. */
+export interface IDesignlyCompose {
   /** The design systems a new project can take; null while they load. */
   systems: readonly IDesignSystem[] | null;
   /** Sending a brief: resolves once the project and its agent exist (the card is in the list then). */
   onCreate: (brief: string, kind: TDesignKind, designSystem: string | null) => Promise<void>;
-  /** Pins or unpins a card; resolves once the machine kept it. */
-  onPin: (id: string, pinned: boolean) => Promise<void>;
-  onOpen: (id: string) => void;
-  onRetry: () => void;
   /** The brief in the field; the screen keeps it so dictation can write into it. */
   brief: string;
   onBrief: (value: string) => void;
@@ -70,6 +63,19 @@ export interface IDesignlyHomeProps {
   picker: IModelPickerProps | null;
   /** Dictation into the brief; without onMic the microphone is not offered. */
   voice: IDesignlyVoice;
+}
+
+export interface IDesignlyHomeProps {
+  /** null while the library loads; an error string when it did not. */
+  cards: readonly IDesignCard[] | null;
+  error: string | null;
+  now: number;
+  /** Pins or unpins a card; resolves once the machine kept it. */
+  onPin: (id: string, pinned: boolean) => Promise<void>;
+  onOpen: (id: string) => void;
+  onRetry: () => void;
+  /** Where a project is started; null is the library alone (the right pane's: its chat is the field). */
+  compose: IDesignlyCompose | null;
 }
 
 export interface IDesignlyVoice {
@@ -158,70 +164,19 @@ const LibrarySkeleton = () => (
   </div>
 );
 
-const DesignlyHome = ({
-  cards,
-  error,
-  now,
-  systems,
-  onCreate,
-  onPin,
-  onOpen,
-  onRetry,
-  brief,
-  onBrief,
-  picker,
-  voice,
-}: IDesignlyHomeProps) => {
+interface IHeroProps extends IDesignlyCompose {
+  /** The field takes focus when the library's «Новый» scrolls back to it. */
+  inputRef: RefObject<HTMLTextAreaElement | null>;
+}
+
+/** «Что нарисуем?»: the field with its model, design system and microphone, and the kinds under it. */
+const Hero = ({ systems, onCreate, brief, onBrief, picker, voice, inputRef }: IHeroProps) => {
   const [kind, setKind] = useState<TDesignKind>(DESIGN_KIND.site);
   const [ds, setDs] = useState<string | null>(null);
-  const [pinning, setPinning] = useState<string | null>(null);
   const { value: bar, state: barState } = usePresence(voice.recording, REC_EXIT_MS);
   const [sending, setSending] = useState(false);
-  const [query, setQuery] = useState('');
-  const [scope, setScope] = useState<TDesignScope>(DESIGN_SCOPE.all);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
   const startsRef = useRef<HTMLDivElement>(null);
-  const gridRef = useRef<HTMLDivElement>(null);
-  const flipFrom = useRef<ReadonlyMap<string, DOMRect> | null>(null);
   const hsStep = useHScroll(startsRef);
-  const rootRef = useRef<HTMLElement>(null);
-
-  // Scrolled: --p is how far the field went (0…1), data-stuck says the library's row is at the top. Once a frame,
-  // reads first, then writes; --p goes on the hero only, so the cards are not recomputed.
-  useEffect(() => {
-    const el = rootRef.current;
-    if (!el) return;
-    let frame = 0;
-    let last = '';
-    const measure = () => {
-      frame = 0;
-      const hero = el.querySelector<HTMLElement>('.hx-dl__hero');
-      const bar = el.querySelector<HTMLElement>('.hx-dl__toolbar');
-      if (!hero || !bar) return;
-      const top = el.scrollTop;
-      const stuck = top > 0 && bar.getBoundingClientRect().top - el.getBoundingClientRect().top <= 0.5;
-      const p = Math.min(1, Math.max(0, top / Math.max(1, hero.offsetHeight))).toFixed(3);
-      if (p !== last) {
-        last = p;
-        hero.style.setProperty('--p', p);
-      }
-      if (el.dataset.stuck !== String(stuck)) el.dataset.stuck = String(stuck);
-    };
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(measure);
-    };
-    el.addEventListener('scroll', onScroll, { passive: true });
-    measure();
-    return () => {
-      el.removeEventListener('scroll', onScroll);
-      cancelAnimationFrame(frame);
-    };
-  }, []);
-
-  const toTop = () => {
-    rootRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-    window.setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 420);
-  };
 
   const send = () => {
     const text = brief.trim();
@@ -245,6 +200,175 @@ const DesignlyHome = ({
       event.preventDefault();
       send();
     }
+  };
+
+  return (
+    <div className="hx-dl__hero">
+      <div className="hx-dl__title">{t('next.designly.title')}</div>
+      <div className="hx-dl__sub">{t('next.designly.sub')}</div>
+      <div className="hx-dl__composer">
+        <textarea
+          ref={inputRef}
+          className="hx-dl__input"
+          rows={2}
+          value={brief}
+          placeholder={t(`next.designly.hint.${kind}`)}
+          disabled={sending}
+          onChange={(event) => onBrief(event.target.value)}
+          onKeyDown={onKey}
+        />
+        {bar && (
+          <div className="hx-dl__bar hx-recbar" data-state={barState}>
+            <RoundButton
+              icon="x"
+              label={t('next.composer.cancelRecording')}
+              variant="ghost"
+              size="sm"
+              onClick={voice.onCancel}
+            />
+            <span className="hx-recbar__live">
+              <span className="hx-recbar__dot" />
+              {bar.busy ? (
+                <span className="hx-recbar__time">{t('next.voice.recognizing')}</span>
+              ) : (
+                <RecordingTime startedAt={bar.startedAt} />
+              )}
+            </span>
+            <RecordingWave level={bar.level} listening={!bar.busy} />
+            <RoundButton
+              icon="square"
+              iconSize="sm"
+              label={t('next.composer.finishRecording')}
+              className="hx-recbar__stop"
+              busy={bar.busy}
+              disabled={bar.busy}
+              onClick={voice.onFinish}
+            />
+          </div>
+        )}
+        <div className="hx-dl__bar" hidden={bar !== null}>
+          {picker && (
+            <div className="hx-dl__model">
+              <ModelPicker {...picker} />
+            </div>
+          )}
+          <span className="hx-spacer" />
+          {systems && systems.length > 0 && (
+            <DsPicker systems={systems} value={ds} shown={kind !== DESIGN_KIND.ds} onChange={setDs} />
+          )}
+          {voice.onMic && <RoundButton icon="mic" label={t('next.composer.voice')} onClick={voice.onMic} />}
+          <button
+            type="button"
+            className="hx-round"
+            data-variant="accent"
+            aria-label={t('next.designly.send')}
+            aria-busy={sending || undefined}
+            disabled={sending}
+            onClick={send}
+          >
+            <Icon name={sending ? 'loader-circle' : 'arrow-up'} />
+          </button>
+        </div>
+      </div>
+      <div className="hx-hs">
+        <button
+          type="button"
+          className="hx-hs__arrow"
+          data-dir="prev"
+          aria-label={t('next.designly.hsPrev')}
+          tabIndex={-1}
+          onClick={() => hsStep(HSCROLL_DIR.prev)}
+        >
+          <Icon name="chevron-left" size="sm" />
+        </button>
+        <button
+          type="button"
+          className="hx-hs__arrow"
+          data-dir="next"
+          aria-label={t('next.designly.hsNext')}
+          tabIndex={-1}
+          onClick={() => hsStep(HSCROLL_DIR.next)}
+        >
+          <Icon name="chevron-right" size="sm" />
+        </button>
+        <div
+          ref={startsRef}
+          className="hx-dl__starts hx-hs__track"
+          role="radiogroup"
+          aria-label={t('next.designly.kind')}
+        >
+          {KINDS.map((k) => (
+            <button
+              key={k}
+              type="button"
+              className="hx-dl-start"
+              role="radio"
+              aria-checked={k === kind}
+              onClick={() => {
+                setKind(k);
+                inputRef.current?.focus();
+              }}
+            >
+              <span className="hx-dl-start__ic">
+                <Icon name={KIND_ICON[k]} />
+              </span>
+              <span className="hx-dl-start__text">
+                <span className="hx-dl-start__name">{t(`next.designly.kinds.${k}`)}</span>
+                <span className="hx-dl-start__desc">{t(`next.designly.kindsDesc.${k}`)}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const DesignlyHome = ({ cards, error, now, onPin, onOpen, onRetry, compose }: IDesignlyHomeProps) => {
+  const [pinning, setPinning] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [scope, setScope] = useState<TDesignScope>(DESIGN_SCOPE.all);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const flipFrom = useRef<ReadonlyMap<string, DOMRect> | null>(null);
+  const rootRef = useRef<HTMLElement>(null);
+
+  // Scrolled: --p is how far the field went (0…1), data-stuck says the library's row is at the top. Once a frame,
+  // reads first, then writes; --p goes on the hero only, so the cards are not recomputed.
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    let frame = 0;
+    let last = '';
+    const measure = () => {
+      frame = 0;
+      const hero = el.querySelector<HTMLElement>('.hx-dl__hero');
+      const bar = el.querySelector<HTMLElement>('.hx-dl__toolbar');
+      if (!bar) return;
+      const top = el.scrollTop;
+      const stuck = top > 0 && bar.getBoundingClientRect().top - el.getBoundingClientRect().top <= 0.5;
+      // The library alone (the pane's) has no field to move away.
+      const p = hero ? Math.min(1, Math.max(0, top / Math.max(1, hero.offsetHeight))).toFixed(3) : '0';
+      if (hero && p !== last) {
+        last = p;
+        hero.style.setProperty('--p', p);
+      }
+      if (el.dataset.stuck !== String(stuck)) el.dataset.stuck = String(stuck);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(measure);
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    measure();
+    return () => {
+      el.removeEventListener('scroll', onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  const toTop = () => {
+    rootRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    window.setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 420);
   };
 
   const q = query.trim().toLowerCase();
@@ -300,125 +424,8 @@ const DesignlyHome = ({
   };
 
   return (
-    <section className="hx-dl" ref={rootRef}>
-      <div className="hx-dl__hero">
-        <div className="hx-dl__title">{t('next.designly.title')}</div>
-        <div className="hx-dl__sub">{t('next.designly.sub')}</div>
-        <div className="hx-dl__composer">
-          <textarea
-            ref={inputRef}
-            className="hx-dl__input"
-            rows={2}
-            value={brief}
-            placeholder={t(`next.designly.hint.${kind}`)}
-            disabled={sending}
-            onChange={(event) => onBrief(event.target.value)}
-            onKeyDown={onKey}
-          />
-          {bar && (
-            <div className="hx-dl__bar hx-recbar" data-state={barState}>
-              <RoundButton
-                icon="x"
-                label={t('next.composer.cancelRecording')}
-                variant="ghost"
-                size="sm"
-                onClick={voice.onCancel}
-              />
-              <span className="hx-recbar__live">
-                <span className="hx-recbar__dot" />
-                {bar.busy ? (
-                  <span className="hx-recbar__time">{t('next.voice.recognizing')}</span>
-                ) : (
-                  <RecordingTime startedAt={bar.startedAt} />
-                )}
-              </span>
-              <RecordingWave level={bar.level} listening={!bar.busy} />
-              <RoundButton
-                icon="square"
-                iconSize="sm"
-                label={t('next.composer.finishRecording')}
-                className="hx-recbar__stop"
-                busy={bar.busy}
-                disabled={bar.busy}
-                onClick={voice.onFinish}
-              />
-            </div>
-          )}
-          <div className="hx-dl__bar" hidden={bar !== null}>
-            {picker && (
-              <div className="hx-dl__model">
-                <ModelPicker {...picker} />
-              </div>
-            )}
-            <span className="hx-spacer" />
-            {systems && systems.length > 0 && (
-              <DsPicker systems={systems} value={ds} shown={kind !== DESIGN_KIND.ds} onChange={setDs} />
-            )}
-            {voice.onMic && <RoundButton icon="mic" label={t('next.composer.voice')} onClick={voice.onMic} />}
-            <button
-              type="button"
-              className="hx-round"
-              data-variant="accent"
-              aria-label={t('next.designly.send')}
-              aria-busy={sending || undefined}
-              disabled={sending}
-              onClick={send}
-            >
-              <Icon name={sending ? 'loader-circle' : 'arrow-up'} />
-            </button>
-          </div>
-        </div>
-        <div className="hx-hs">
-          <button
-            type="button"
-            className="hx-hs__arrow"
-            data-dir="prev"
-            aria-label={t('next.designly.hsPrev')}
-            tabIndex={-1}
-            onClick={() => hsStep(HSCROLL_DIR.prev)}
-          >
-            <Icon name="chevron-left" size="sm" />
-          </button>
-          <button
-            type="button"
-            className="hx-hs__arrow"
-            data-dir="next"
-            aria-label={t('next.designly.hsNext')}
-            tabIndex={-1}
-            onClick={() => hsStep(HSCROLL_DIR.next)}
-          >
-            <Icon name="chevron-right" size="sm" />
-          </button>
-          <div
-            ref={startsRef}
-            className="hx-dl__starts hx-hs__track"
-            role="radiogroup"
-            aria-label={t('next.designly.kind')}
-          >
-            {KINDS.map((k) => (
-              <button
-                key={k}
-                type="button"
-                className="hx-dl-start"
-                role="radio"
-                aria-checked={k === kind}
-                onClick={() => {
-                  setKind(k);
-                  inputRef.current?.focus();
-                }}
-              >
-                <span className="hx-dl-start__ic">
-                  <Icon name={KIND_ICON[k]} />
-                </span>
-                <span className="hx-dl-start__text">
-                  <span className="hx-dl-start__name">{t(`next.designly.kinds.${k}`)}</span>
-                  <span className="hx-dl-start__desc">{t(`next.designly.kindsDesc.${k}`)}</span>
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
+    <section className="hx-dl" ref={rootRef} data-library={compose === null}>
+      {compose && <Hero {...compose} inputRef={inputRef} />}
 
       <div className="hx-dl__body">
         <div className="hx-dl__toolbar">
@@ -448,10 +455,12 @@ const DesignlyHome = ({
               onChange={(event) => setQuery(event.target.value)}
             />
           </label>
-          <button type="button" className="hx-dl__new" tabIndex={-1} onClick={toTop}>
-            <Icon name="plus" size="sm" />
-            {t('next.designly.new')}
-          </button>
+          {compose && (
+            <button type="button" className="hx-dl__new" tabIndex={-1} onClick={toTop}>
+              <Icon name="plus" size="sm" />
+              {t('next.designly.new')}
+            </button>
+          )}
         </div>
 
         {cards === null && error !== null && (

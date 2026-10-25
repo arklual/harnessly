@@ -1,0 +1,115 @@
+/* An open design in the right pane (data-variant='pane' of .hx-site): the same browser as the site's page, without its
+   frame, strip and chat, with the pager of the pages at its foot. */
+.hx-pane__body:has(> .hx-site[data-variant='pane']) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.hx-site[data-variant='pane'] {
+  display: flex;
+  container-type: inline-size;
+  padding: 0;
+  transition: none;
+  animation: hx-dl-in 420ms var(--site-ease) backwards;
+}
+.hx-site[data-variant='pane'] .hx-site__view {
+  flex: 1;
+}
+.hx-site[data-variant='pane'] .hx-browser {
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.hx-site[data-variant='pane'] .hx-browser__bar {
+  height: 44px;
+  padding: 0 6px;
+}
+.hx-site[data-variant='pane'] .hx-browser__lib {
+  flex: none;
+  padding: 0 10px 0 6px;
+}
+.hx-site[data-variant='pane'] .hx-browser__addr {
+  margin: 0 4px;
+}
+/* The pane is narrow: the address keeps the page's name, the path and the tool's words give way. */
+.hx-site[data-variant='pane'] .hx-browser__path {
+  display: none;
+}
+@container (max-width: 520px) {
+  .hx-site[data-variant='pane'] .hx-browser__tool-label {
+    display: none;
+  }
+}
+
+/* The pager of the pages and the switch of the live settings: a pill over the foot of the page. */
+.hx-pdock {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  z-index: 8;
+  translate: -50% 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.hx-pdock__pill {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 44px;
+  padding: 0 6px;
+  border: 1px solid var(--hx-border-strong);
+  border-radius: var(--hx-radius-full);
+  background: var(--hx-bg-raised);
+  box-shadow: var(--hx-shadow-overlay);
+}
+.hx-pdock__pill .hx-head-btn[aria-disabled='true'] {
+  opacity: 0.35;
+  pointer-events: none;
+}
+.hx-pdock__pill .hx-head-btn[aria-pressed='true'] {
+  background: var(--hx-accent-soft);
+  color: var(--hx-accent);
+}
+.hx-pdock__pages {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--hx-radius-full);
+  background: none;
+  color: var(--hx-fg-1);
+  font: inherit;
+  font-size: var(--hx-text-sm);
+  cursor: pointer;
+  transition: background 200ms ease;
+}
+.hx-pdock__pages:hover,
+.hx-pdock__pages[aria-expanded='true'] {
+  background: var(--hx-bg-hover);
+}
+.hx-pdock__name {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hx-pdock__n {
+  color: var(--hx-fg-3);
+  font-variant-numeric: tabular-nums;
+}
+.hx-pdock__sep {
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  background: var(--hx-border);
+}
+.hx-pdock__menu {
+  top: auto;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  translate: -50% 0;
+  transform-origin: 50% 100%;
+}

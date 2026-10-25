@@ -4,6 +4,7 @@ import {
   activateTab,
   activeTab,
   closeOtherTabs,
+  closeRightTabs,
   closeTab,
   createTab,
   HOME_PATH,
@@ -77,6 +78,17 @@ describe('tabs: close', () => {
 
   it('closes the others', () => {
     expect(paths(closeOtherTabs(state('/a', '/b', '/c'), 't2'))).toEqual(['/b']);
+  });
+
+  it('closes the tabs to the right, and the active one among them hands over to the one kept', () => {
+    const three = state('/a', '/b', '/c');
+    expect(paths(closeRightTabs(three, 't1'))).toEqual(['/a']);
+    expect(closeRightTabs(three, 't1').active).toBe('t1');
+    expect(closeRightTabs(activateTab(three, 't2'), 't3').tabs).toHaveLength(3);
+    const kept = closeRightTabs(activateTab(three, 't1'), 't2');
+    expect(paths(kept)).toEqual(['/a', '/b']);
+    expect(kept.active).toBe('t1');
+    expect(closeRightTabs(three, 'nope')).toBe(three);
   });
 });
 

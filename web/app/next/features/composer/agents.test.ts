@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { modelName, modelOf, type IPickerAgent } from './agents';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { pinLocale } from '@/next/i18n';
+import { effortLabel, modelName, modelOf, unavailableNote, type IPickerAgent } from './agents';
+
+beforeAll(() => pinLocale('en'));
 
 const agent = {
   provider: 'claude',
@@ -22,5 +25,18 @@ describe('the model a chat names', () => {
   it('is the agent when no one said', () => {
     expect(modelName(agent, null)).toBe('Claude Code');
     expect(modelName(agent, 'gpt-x')).toBe('gpt-x');
+  });
+});
+
+describe('an agent that cannot start a chat', () => {
+  const codex = { provider: 'codex', name: 'Codex', status: 'login-required' } as unknown as IPickerAgent;
+  it('says how to sign in', () => {
+    expect(unavailableNote(codex)).toBe('Sign in to Codex on this machine: run codex login in its terminal');
+  });
+  it('says it is not installed', () => {
+    expect(unavailableNote({ ...codex, status: 'missing' })).toBe('Codex is not installed on this machine');
+  });
+  it('names the ultra depth', () => {
+    expect(effortLabel('ultra')).toBe('Ultra');
   });
 });

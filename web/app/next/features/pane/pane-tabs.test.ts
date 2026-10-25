@@ -40,6 +40,21 @@ describe('placeRequest: a request becomes the pane’s state', () => {
     expect(other.next.active).toBe('t1');
   });
 
+  it('the subagents tile opens the list: a card put in focus earlier is let go', () => {
+    const was: IPaneTabs = {
+      tabs: [{ id: 't1', kind: 'subagent', focus: 'agent-1' }],
+      active: '',
+      unread: [],
+    };
+    const placed = place(was, { kind: 'open', tab: 'subagents' });
+    expect(placed.next).toEqual({
+      tabs: [{ id: 't1', kind: 'subagent', focus: null }],
+      active: 't1',
+      unread: [],
+    });
+    expect(placed.show).toBe(true);
+  });
+
   it('a stand opens as a site in the browser', () => {
     const placed = place(empty, {
       kind: 'open',

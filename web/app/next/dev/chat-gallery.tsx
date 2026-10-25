@@ -64,7 +64,12 @@ let seq = 0;
 const nextId = (prefix: string) => `${prefix}${++seq}`;
 const MIN = 60_000;
 
-const userEntry = (text: string, at: Ms, attachments: UserEntry['attachments'] = []): UserEntry => ({
+const userEntry = (
+  text: string,
+  at: Ms,
+  attachments: UserEntry['attachments'] = [],
+  clientId: UserEntry['clientId'] = null,
+): UserEntry => ({
   id: nextId('u'),
   turnId: null,
   at,
@@ -72,7 +77,7 @@ const userEntry = (text: string, at: Ms, attachments: UserEntry['attachments'] =
   t: 'user',
   text,
   attachments,
-  clientId: null,
+  clientId,
 });
 const say = (md: string, at: Ms): SayEntry => ({ id: nextId('s'), turnId: null, at, rev: 1, t: 'say', md });
 const think = (text: string, at: Ms): Entry => ({
@@ -116,10 +121,13 @@ interface ITurnSpec {
   endNote?: string | null;
   role?: string | null;
   attachments?: UserEntry['attachments'];
+  /** The prompt is the page's own message (the runtime matched it to the outbox). */
+  clientId?: UserEntry['clientId'];
 }
 
 const turnOf = (spec: ITurnSpec): TurnItem => {
-  const prompt = spec.prompt === null ? null : userEntry(spec.prompt, spec.at, spec.attachments);
+  const prompt =
+    spec.prompt === null ? null : userEntry(spec.prompt, spec.at, spec.attachments, spec.clientId ?? null);
   const id = prompt?.id ?? nextId('turn');
   const steps = spec.steps === undefined ? [] : spec.steps;
   const status = spec.status ?? 'done';
@@ -548,6 +556,30 @@ const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
       ],
     }),
   },
+  // Claude Code wraps a burst it takes for a paste in pasted_content whoever made it: the dictated message from this page
+  // stays a plain bubble, the same wrapper typed into the agent's own terminal is a pasted block.
+  dictated: {
+    title: 'Диктовка и вставка',
+    build: (now) => ({
+      items: [
+        turnOf({
+          prompt: `<pasted_content id="d1">\n${DICTATED}\n</pasted_content id="d1">`,
+          clientId: 'c-dictated',
+          at: now - 12 * MIN,
+          minutes: 1,
+          steps: null,
+          answer: 'Понял, убираю макеты со страницы дизайнли.',
+        }),
+        turnOf({
+          prompt: `Вот лог:\n<pasted_content id="d2">\n${LOG}\n</pasted_content id="d2">`,
+          at: now - 5 * MIN,
+          minutes: 1,
+          steps: null,
+          answer: 'В логе упал шаг 4.',
+        }),
+      ],
+    }),
+  },
   recording: {
     title: 'Запись голоса',
     build: (now) => ({ items: history(now), recording: { startedAt: now - 7000, busy: false, level: null } }),
@@ -767,6 +799,13 @@ const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
 };
 
 // ---- the voice: a level like speech (phrases of syllables with pauses) and the words it recognizes
+
+const DICTATED =
+  'Братан, ну это вот жопа, что ты сделал справа, потому что на данный момент мне вообще не нравится. То есть ты взял просто и айфрейм условно вставил сюда страницу дизайнли. Но это полная фигня. Тут именно надо просто выкинуть макеты. Всё. Что вот поиск нужно? И макеты вставить. Зачем здесь ещё одно поле ввода, что нарисуем? И так далее.';
+const LOG = Array.from(
+  { length: 8 },
+  (_, i) => `step ${i + 1}: ${i < 3 ? 'ok' : 'FAILED'} in ${i * 7 + 12} ms`,
+).join('\n');
 
 const speech = () => {
   const t = performance.now() / 1000;

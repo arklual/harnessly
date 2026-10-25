@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/screen"
+	"github.com/ly-solutions/harnessly/internal/typist"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
@@ -184,5 +185,71 @@ func TestASteeredEntryIsMatchedByItsText(t *testing.T) {
 	r.record(ch)
 	if id != "m2" || r.state("m2").K != wire.MsgInTurn || r.state("m1").K != wire.MsgInInput {
 		t.Fatalf("%s %s / %s", id, r.trail("m1"), r.trail("m2"))
+	}
+}
+
+// TCK-3156: a normal message typed just as the agent began a turn of its own (a background task's notice) reaches Claude's
+// queue, and the hook that fires at the Enter finds the agent already working. It is not accepted: it is in the agent's
+// queue, shown as a steered message is (mode steer, in-input, the long term), until the transcript delivers it.
+func TestAMessageTypedAsTheAgentBeganItsOwnTurnIsInTheAgentsQueue(t *testing.T) {
+	r := newRig(t, tui(t, "claude-idle-placeholder.ansi.txt"), wire.StateIdle)
+	r.leaves()
+	r.send("m1", "look at the build", wire.ModeQueue)
+	r.pump()
+	if st := r.state("m1"); st.K != wire.MsgInInput {
+		t.Fatalf("typed: %+v", st)
+	}
+	r.record(r.box.PromptSubmitted(turn("c:aa#0"), true, r.clock.Now()))
+	st := r.state("m1")
+	if st.K != wire.MsgInInput || st.Wait == nil || st.Wait.DeadlineAt-st.Wait.SlowAt < SteerDeadline.Milliseconds()/2 {
+		t.Fatalf("the hook accepted a message that is only in Claude's queue: %+v", st)
+	}
+	m, _ := r.box.Message("m1")
+	if m.Mode != wire.ModeSteer {
+		t.Fatalf("the pages are not told it was handed over: %s", m.Mode)
+	}
+	var told *wire.Message
+	for _, e := range r.events {
+		if up, ok := e.(wire.MessageUpsertEv); ok && up.Message.ClientID == "m1" && up.Message.Mode == wire.ModeSteer {
+			told = &up.Message
+		}
+	}
+	if told == nil || told.Rev != m.Rev || told.State.K != wire.MsgInInput {
+		t.Fatalf("upsert %+v, message %+v", told, m)
+	}
+	// A long step: nothing failed, and the line is free.
+	r.advance(time.Minute)
+	if r.state("m1").K != wire.MsgInInput {
+		t.Fatalf("%s", r.trail("m1"))
+	}
+	// The step ends and Claude reads its queue: the queued_command is the message's entry.
+	_, ch := r.box.UserEntryText("c:bb#0", "look at the build", 10, turn("c:aa#0"), r.clock.Now())
+	r.record(ch)
+	if st := r.state("m1"); st.K != wire.MsgInTurn || st.TurnID != "c:aa#0" {
+		t.Fatalf("%s", r.trail("m1"))
+	}
+}
+
+// The same when the hook comes while the keys are still going in: the outcome of the try then sets the state.
+func TestTheHookInTheMiddleOfTypingIntoARunningTurnHandsTheMessageOver(t *testing.T) {
+	r := newRig(t, tui(t, "claude-idle-placeholder.ansi.txt"), wire.StateIdle)
+	r.leaves()
+	r.send("m1", "look at the build", wire.ModeQueue)
+	look := typist.Look(r.pane, r.agent.Provider)
+	r.agent.Screen = &look
+	job, ch := r.box.Pump(r.agent, r.size, r.clock.Now())
+	r.record(ch)
+	if job == nil {
+		t.Fatal("not typed")
+	}
+	r.record(r.box.PromptSubmitted(turn("c:aa#0"), true, r.clock.Now()))
+	res := typist.Type(job.Message, r.agent.Provider, r.pane, r.clock)
+	r.record(r.box.Typed(job.ClientID, res, r.clock.Now()))
+	st := r.state("m1")
+	if st.K != wire.MsgInInput || st.Wait == nil || st.Wait.DeadlineAt-st.Wait.SlowAt < SteerDeadline.Milliseconds()/2 {
+		t.Fatalf("%+v (%s)", st, r.trail("m1"))
+	}
+	if m, _ := r.box.Message("m1"); m.Mode != wire.ModeSteer {
+		t.Fatalf("mode %s", m.Mode)
 	}
 }

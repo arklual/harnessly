@@ -1,4 +1,4 @@
-// «Пока вас не было»: what Claude Code wrote, when the person came back, about where the session stands. It is the
+// «Что сейчас происходит»: what Claude Code wrote, when the person came back, about where the session stands. It is the
 // first thing of the right column when there is one; its words are the largest thing in it, under them how long ago
 // it was written. A long recap folds to a few lines with a button to open it. It comes and goes with the recap.
 import { useState } from 'react';

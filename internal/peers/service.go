@@ -243,7 +243,12 @@ func (s *Service) Receive(ctx context.Context, sender Sender, in Inbound) Result
 	if r, ok := s.remembered(key); ok {
 		return r
 	}
+	// "person" is the owner typing in the card of this machine's own page (Send says so itself); another machine's
+	// word for it is no proof, whatever the token vouches for, so what comes from there is the agent's.
 	in.Via = via(in.Via)
+	if !strings.EqualFold(sender.Machine, s.Self.Machine) {
+		in.Via = "agent"
+	}
 	if !convID.MatchString(in.FromConv) {
 		in.FromConv = ""
 	}

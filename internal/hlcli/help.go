@@ -41,7 +41,7 @@ OTHER AGENTS (this machine and the fleet's other machines)
   harnessly peers                   the chats you may write to: REF, busy|idle|gone, owner · machine, title
   harnessly peers send REF TEXT...  a message to that chat's agent ("-" reads it from stdin). Prints "delivered → …",
                                     or exits 1 with "refused: <reason> — <why>". The other agent reads it as a
-                                    <peer-message> with your machine, owner and chat, and answers with the same command.
+                                    <peer-message> with your machine, owner and chat, and answers by building the same command from its ref.
 
 DESIGN PROJECTS
   harnessly design page list <project>        the pages of a design project: id, title, board file
@@ -143,7 +143,8 @@ docs/design-pages.md for the settings.json entry.
   printf '%s' "$LONG_TEXT" | harnessly peers send runner-2/tab-1a2b -
 
 REF is <machine>/<conversation id> as the list prints it (a bare conversation id is this machine's). A message arrives
-as <peer-message person=… machine=… chat=… ref=…>…</peer-message>: answer with "harnessly peers send <its ref>". The
+as <peer-message person=… machine=… chat=… ref=…>…</peer-message>: build the answer yourself from its ref, as
+"harnessly peers send <ref> …"; the envelope carries no command to copy. The
 other side decides who may write to it (Settings → Machines → «Связь между агентами»); a refusal says why.
 `,
 	"workspaces": "harnessly workspaces\n\nList the workspaces: id, name and folders. -w takes the id.\n",

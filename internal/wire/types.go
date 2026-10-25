@@ -1336,10 +1336,11 @@ const (
 	FeatureSettings    Feature = "settings"
 	FeatureDrafts      Feature = "drafts"
 	FeatureQueueMove   Feature = "queue-move"
+	FeatureAppsHub     Feature = "apps-hub"
 )
 
 // Features is every Feature, in the schema's order.
-var Features = []Feature{FeatureQueue, FeatureSteer, FeatureQuestions, FeaturePermissions, FeatureBackground, FeatureModel, FeatureVoice, FeatureFiles, FeatureCheckpoints, FeatureDesignly, FeatureSearch, FeatureVault, FeaturePush, FeatureTerminal, FeatureMachine, FeatureApps, FeatureSettings, FeatureDrafts, FeatureQueueMove}
+var Features = []Feature{FeatureQueue, FeatureSteer, FeatureQuestions, FeaturePermissions, FeatureBackground, FeatureModel, FeatureVoice, FeatureFiles, FeatureCheckpoints, FeatureDesignly, FeatureSearch, FeatureVault, FeaturePush, FeatureTerminal, FeatureMachine, FeatureApps, FeatureSettings, FeatureDrafts, FeatureQueueMove, FeatureAppsHub}
 
 // Reach is whether the cluster hears a machine; standalone it is always online.
 type Reach string
@@ -1374,13 +1375,15 @@ const (
 	EffortHigh   Effort = "high"
 	EffortXHigh  Effort = "xhigh"
 	EffortMax    Effort = "max"
+	// EffortUltra is above max: the deepest level of the Codex models that have it (gpt-5.6-sol, gpt-5.6-terra).
+	EffortUltra Effort = "ultra"
 	// EffortUltracode is no effort of the wire any more: records and asks from before ultracode became a mode of its
 	// own (Model.Ultracode) said it as one. They are read as xhigh with ultracode on: what `--effort ultracode` runs.
 	EffortUltracode Effort = "ultracode"
 )
 
 // Efforts is every Effort, in the schema's order.
-var Efforts = []Effort{EffortLow, EffortMedium, EffortHigh, EffortXHigh, EffortMax}
+var Efforts = []Effort{EffortLow, EffortMedium, EffortHigh, EffortXHigh, EffortMax, EffortUltra}
 
 // TitleSource is who named a conversation.
 type TitleSource string

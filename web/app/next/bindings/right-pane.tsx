@@ -533,8 +533,13 @@ const PaneBody = (props: IPaneBodyProps) => {
     }
     if (id === 'subagents') {
       const have = tabs.find((x) => x.kind === 'subagent');
-      if (have) setActive(have.id);
-      else add({ id: nextId(), kind: 'subagent', focus: null });
+      // The tile asks for the list: a card an earlier «Открыть» put in focus does not stay open under it.
+      if (have) {
+        setTabs((list) =>
+          list.map((x) => (x.id === have.id && x.kind === 'subagent' ? { ...x, focus: null } : x)),
+        );
+        setActive(have.id);
+      } else add({ id: nextId(), kind: 'subagent', focus: null });
       return;
     }
     if (id === 'side' || id === 'plan' || id === 'files' || id === 'machine') {

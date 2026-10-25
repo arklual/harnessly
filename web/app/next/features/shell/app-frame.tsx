@@ -15,8 +15,10 @@ export interface IAppFrameProps {
   sidebar: ReactNode;
   /** The strip of tabs over the window (null: none, the window takes the whole height). */
   tabs?: ReactNode;
-  /** The main window: header, stage, pane. */
+  /** The chat block's content: header, stage. */
   children: ReactNode;
+  /** The right pane: its own block at the chat block's side (null: closed). */
+  aside?: ReactNode;
   /** Layers over everything: dialogs, the search, toasts. */
   overlays?: ReactNode;
   /** The person's text size (Settings): the chat's messages and field are scaled by it, see chat.css. */
@@ -29,8 +31,9 @@ type TPlay = (typeof PLAY)[keyof typeof PLAY];
 const ENTRANCE_MS = 2400;
 
 /**
- * The page of the new interface: the sidebar beside a rounded window on desktop; on the phone the sidebar is a drawer
- * over a full-screen window, pulled by a finger and dimmed behind. Popups mount into its own portal, inside `.hx-root`.
+ * The page of the new interface: on desktop three blocks, each a rounded card with the same gap between them and
+ * around them: the sidebar, the chat and, when it is open, the right pane. On the phone the sidebar is a drawer
+ * over a full-screen chat, pulled by a finger and dimmed behind, and the pane is a sheet. Popups mount into its own portal, inside `.hx-root`.
  */
 const AppFrame = ({
   rail,
@@ -39,17 +42,18 @@ const AppFrame = ({
   sidebar,
   tabs = null,
   children,
+  aside = null,
   overlays,
   textSize = 'm',
 }: IAppFrameProps) => {
   const appRef = useRef<HTMLDivElement>(null);
   const scrimRef = useRef<HTMLDivElement>(null);
   const portalRef = useRef<HTMLDivElement>(null);
-  const mainRef = useRef<HTMLElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
   useDrawerSwipe({ app: appRef, scrim: scrimRef }, drawerOpen, onDrawerChange);
-  useSideMotion({ app: appRef, main: mainRef, body: bodyRef, strip: stripRef }, rail);
+  useSideMotion({ app: appRef, card: cardRef, body: bodyRef, strip: stripRef }, rail);
   // The folded sidebar opens over the window under a resting pointer: it is drawn open (data-side) while the grid
   // keeps the rail's column (data-peek); folding back, it is the rail again, narrowing over the window.
   const peek = useRailPeek(appRef, rail);
@@ -95,16 +99,13 @@ const AppFrame = ({
             {tabs}
           </div>
         )}
-        <main
-          ref={mainRef}
-          className="hx-main hx-enter"
-          data-eb="120"
-          data-ed="700"
-          inert={drawerOpen || undefined}
-        >
-          <div ref={bodyRef} className="hx-main__body">
-            {children}
+        <main className="hx-main hx-enter" data-eb="120" data-ed="700" inert={drawerOpen || undefined}>
+          <div ref={cardRef} className="hx-chatcard">
+            <div ref={bodyRef} className="hx-main__body">
+              {children}
+            </div>
           </div>
+          {aside}
         </main>
         {overlays}
         <div ref={portalRef} className="hx-portal" />

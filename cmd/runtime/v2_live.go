@@ -72,7 +72,7 @@ func newV2Live(d deps, c *core) *v2Live {
 	// The Machine tool reads what the machine slice looks at the machine with; it is up a moment after the start.
 	features = append(features, wire.FeatureMachine)
 	// The Apps screen says for each app whether this machine reads it, so it is always offered.
-	features = append(features, wire.FeatureApps)
+	features = append(features, wire.FeatureApps, wire.FeatureAppsHub)
 	// The Settings screen reads the agent CLIs' files of this machine, which are there to read or to make.
 	features = append(features, wire.FeatureSettings)
 	// The composers' drafts are kept here for every device of the person (draft.set, drafts.json).
@@ -93,7 +93,7 @@ func newV2Live(d deps, c *core) *v2Live {
 	ses := newV2Sessions(d.Home, func() map[string]string { return v.rt.AttachedSessions() })
 	publisher := autoOpenPublisher{hub: v.hub, watch: v.newPaneWatcher()}
 	v.rt = convo.New(convo.Deps{AgentSession: ses.Find, MachineID: v2Machine, Publisher: publisher, Machine: v.tm, Launcher: v.starter,
-		Uploads: v2Uploads{uploads}, Store: convo.NewStore(filepath.Join(d.DataDir, "v2")), Log: v2Log{}, Limits: wire.DefaultLimits, Models: v.machine.modelsOf, Background: v2Background{reader: c.bg}, Meta: &sessionmeta.Reader{}, Closer: v2Closer{v}, DefaultCwd: d.WorkspaceRoot})
+		Uploads: v2Uploads{uploads}, Store: convo.NewStore(filepath.Join(d.DataDir, "v2")), Log: v2Log{}, Limits: wire.DefaultLimits, Models: v.machine.modelsOf, Background: v2Background{reader: c.bg}, Meta: &sessionmeta.Reader{}, Titler: newV2Titler(os.Getenv("RUNTIME_SIDE_CHAT_CONFIG")).Title, Closer: v2Closer{v}, DefaultCwd: d.WorkspaceRoot})
 	v.srv = v2Server(d, v.hub, v.rt, v.machine, features, false)
 	v.srv.Uploads = uploads
 	v.srv.Sessions = ses.List

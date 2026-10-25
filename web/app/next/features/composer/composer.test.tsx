@@ -109,7 +109,7 @@ describe('Queue rows', () => {
         onRetry={vi.fn()}
       />,
     );
-    expect(screen.getByText('The agent reads it after the current step')).toBeTruthy();
+    expect(screen.getByText("In the agent's queue — read after the current step")).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
   });
 });
@@ -334,5 +334,46 @@ describe('Composer files', () => {
     render(<Composer {...props({ attachments: [file], onRetryAttachment })} />);
     fireEvent.click(screen.getByRole('button', { name: 'Retry shot.png' }));
     expect(onRetryAttachment).toHaveBeenCalledWith('up-1');
+  });
+});
+
+describe('Composer field height', () => {
+  it('recalculates the height when the field changes width, not only when the text changes', () => {
+    let notify: () => void = () => undefined;
+    let width = 120;
+    let height = 400;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: () => void) {
+          notify = cb;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      cb(0);
+      return 1;
+    });
+    const widthSpy = vi
+      .spyOn(HTMLTextAreaElement.prototype, 'clientWidth', 'get')
+      .mockImplementation(() => width);
+    const heightSpy = vi
+      .spyOn(HTMLTextAreaElement.prototype, 'scrollHeight', 'get')
+      .mockImplementation(() => height);
+    try {
+      render(<Composer {...props({ mode: 'idle', value: '' })} />);
+      const field = screen.getByRole('textbox') as HTMLTextAreaElement;
+      expect(field.style.height).toBe('400px');
+      width = 480;
+      height = 44;
+      act(() => notify());
+      expect(field.style.height).toBe('44px');
+    } finally {
+      widthSpy.mockRestore();
+      heightSpy.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 });

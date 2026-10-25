@@ -24,7 +24,7 @@ func TestSendToAnIdleAgent(t *testing.T) {
 	if st.K != wire.MsgInInput || st.Wait == nil || st.Wait.DeadlineAt-st.Wait.SlowAt != wire.ConfirmDeadline-wire.WaitSlowMs {
 		t.Fatalf("%+v", st)
 	}
-	r.record(r.box.PromptSubmitted(nil, r.clock.Now()))
+	r.record(r.box.PromptSubmitted(nil, false, r.clock.Now()))
 	if st := r.state("m1"); st.K != wire.MsgAccepted || st.EntryID != nil {
 		t.Fatalf("%+v", st)
 	}
@@ -72,7 +72,7 @@ func TestSendToABusyAgentWaitsForTheTurn(t *testing.T) {
 	if st := r.state("m2"); st.K != wire.MsgQueued || st.Reason != wire.QueuedAgentBusy || st.Position != 1 {
 		t.Fatalf("%+v", st)
 	}
-	r.record(r.box.PromptSubmitted(nil, r.clock.Now()))
+	r.record(r.box.PromptSubmitted(nil, false, r.clock.Now()))
 	r.agent.State = wire.AgentState{K: wire.StateWorking, Since: 3}
 	r.pump()
 	if st := r.state("m2"); st.Reason != wire.QueuedAgentBusy {
@@ -586,7 +586,7 @@ func TestAnEnterTheAgentDroppedIsPressedAgain(t *testing.T) {
 	if r.state("m1").K != wire.MsgInInput {
 		t.Fatalf("%+v", r.state("m1"))
 	}
-	r.record(r.box.PromptSubmitted(nil, r.clock.Now()))
+	r.record(r.box.PromptSubmitted(nil, false, r.clock.Now()))
 	if r.state("m1").K != wire.MsgAccepted {
 		t.Fatalf("%+v", r.state("m1"))
 	}
@@ -635,7 +635,7 @@ func TestASteeredMessageIsReadWhenTheTranscriptSaysSo(t *testing.T) {
 		t.Fatalf("typed: %+v", st)
 	}
 	// The Enter reached Claude's queue and the hook fired: that is not the agent reading it.
-	r.record(r.box.PromptSubmitted(turn("c:aa#0"), r.clock.Now()))
+	r.record(r.box.PromptSubmitted(turn("c:aa#0"), false, r.clock.Now()))
 	if st := r.state("m1"); st.K != wire.MsgInInput {
 		t.Fatalf("the hook accepted a steered message: %+v", st)
 	}
@@ -711,7 +711,7 @@ func TestAQueuedMessageNeverSwingsBetweenItsReasons(t *testing.T) {
 	// The screen frees: m2 is typed and waits for the agent to take it, m1 stays behind it; the agent works on m2.
 	r.pane.screen = tui(t, "claude-idle-placeholder.ansi.txt")
 	r.pump()
-	r.record(r.box.PromptSubmitted(nil, r.clock.Now()))
+	r.record(r.box.PromptSubmitted(nil, false, r.clock.Now()))
 	r.agent.State = wire.AgentState{K: wire.StateWorking, Since: 3}
 	r.advance(5 * time.Second)
 	if got, want := r.trail("m1"), "queued{agent-busy}"; got != want {
@@ -731,7 +731,7 @@ func TestAMessageToABusyAgentGoesTheRoadOnce(t *testing.T) {
 	r.agent.State = wire.AgentState{K: wire.StateReady, Since: 2}
 	r.pane.screen = tui(t, "claude-idle-placeholder.ansi.txt")
 	r.pump()
-	r.record(r.box.PromptSubmitted(nil, r.clock.Now()))
+	r.record(r.box.PromptSubmitted(nil, false, r.clock.Now()))
 	r.agent.State = wire.AgentState{K: wire.StateWorking, Since: 3}
 	for i := 0; i < 3; i++ {
 		r.advance(time.Second)

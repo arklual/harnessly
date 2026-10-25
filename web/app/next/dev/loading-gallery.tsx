@@ -113,18 +113,20 @@ const DesignlyScene = ({ fail }: { fail: boolean }) => {
       cards={list}
       error={error}
       now={now}
-      systems={[]}
-      onCreate={() => later(undefined)}
       onPin={() => later(undefined)}
       onOpen={noop}
       onRetry={() => {
         setError(null);
         void later(null).then(() => setList(cards(now)));
       }}
-      brief=""
-      onBrief={noop}
-      picker={null}
-      voice={VOICE}
+      compose={{
+        systems: [],
+        onCreate: () => later(undefined),
+        brief: '',
+        onBrief: noop,
+        picker: null,
+        voice: VOICE,
+      }}
     />
   );
 };

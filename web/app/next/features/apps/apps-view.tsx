@@ -1,35 +1,57 @@
-// The Apps screen of «More» (the design's .hx-feedapp): the tasks and merge requests worth taking into work, from the
-// apps the machine reads. A row is picked with its check; the bar under the list takes the picked ones into a new chat,
-// and so does the row's own «To chat». An app the machine cannot read says why instead of an empty list.
+// The Apps screen of «More» (after the design's settings frame, .hx-set): the connected apps in a list on the left, the
+// chosen one open as a whole page on the right — its own search, filters and settings. On a phone the list is the screen
+// and the page slides over it. A row is picked with its check; the bar under the list takes the picked ones into a new
+// chat, and so does the row's own «To chat». An app the machine cannot read says why instead of an empty list.
 import '@/next/styles/apps.css';
 
-import type { KeyboardEvent, ReactNode } from 'react';
-import { barText, APP_TABS, rowMeta, rowsOf, rowTag } from '@/next/features/apps/model';
-import { plural, t } from '@/next/i18n';
-import type { AppFeed, AppId, AppRow, AppSection, AppsFeed } from '@/next/protocol/v2';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import GitlabPage from '@/next/features/apps/gitlab-page';
+import { appNote, Note, PageSkeleton } from '@/next/features/apps/list';
+import {
+  appIcon,
+  appsOf,
+  barText,
+  DEFAULT_MR_QUERY,
+  DEFAULT_TRACKER_QUERY,
+  rowsOf,
+  type IMrQuery,
+  type ITrackerQuery,
+} from '@/next/features/apps/model';
+import { type IPageHeadProps } from '@/next/features/apps/page-head';
+import { SearchField } from '@/next/features/apps/controls';
+import { usePrefs } from '@/next/features/apps/prefs';
+import TrackerPage from '@/next/features/apps/tracker-page';
+import { t } from '@/next/i18n';
+import type { AppFeed, AppId, AppRow, AppsFeed } from '@/next/protocol/v2';
 import { Button } from '@/next/ui/button';
 import Icon from '@/next/ui/icon';
 import { usePresence } from '@/next/ui/presence';
 import { Skeleton } from '@/next/ui/skeleton';
 import Swap from '@/next/ui/swap';
 
-/** The bar's exit, as long as hx-feedapp-bar-out in apps.css. */
+/** The bar's exit, as long as hx-hubbar-out in apps.css. */
 const BAR_EXIT_MS = 220;
-/** Rows of a section take this many places of the cascade (--j of the design). */
-const SECTION_PLACES = 3;
+/** A list of more apps than this gets a field to narrow it. */
+const NARROW_FROM = 7;
 
 export interface IAppsViewProps {
   /** What the machine read; null while it is asked. */
   feed: AppsFeed | null;
   /** Why the machine could not be asked at all, in words. */
   error: string | null;
-  tab: AppId;
-  onTab: (tab: AppId) => void;
+  /** True while the machine is asked again with a feed already on the screen. */
+  refreshing: boolean;
+  /** The open app. */
+  app: AppId;
+  onApp: (app: AppId) => void;
+  /** On a phone: the page is over the list. */
+  pageOpen: boolean;
+  onBack: () => void;
   /** The keys of the picked rows. */
   picked: ReadonlySet<string>;
   onToggle: (key: string) => void;
   onClear: () => void;
-  /** Takes rows of the tab into a new chat. */
+  /** Takes rows of the open app into a new chat. */
   onChat: (rows: AppRow[]) => void;
   onRetry: () => void;
   onOpenDrawer: () => void;
@@ -38,139 +60,93 @@ export interface IAppsViewProps {
   now: number;
 }
 
-interface IRowProps {
+/** What an app says under its name in the list. */
+const appSub = (app: AppFeed): string => {
+  if (app.state === 'ready') return app.host ?? t('next.settings.apps.ready');
+  return t(app.state === 'off' ? 'next.apps.list.off' : 'next.apps.list.failed');
+};
+
+interface INavProps {
+  feed: AppsFeed | null;
   app: AppId;
-  section: AppSection;
-  row: AppRow;
-  place: number;
-  on: boolean;
-  now: number;
-  onToggle: (key: string) => void;
-  onChat: (row: AppRow) => void;
+  onApp: (app: AppId) => void;
+  onOpenDrawer: () => void;
+  onSettings: () => void;
 }
 
-const Row = ({ app, section, row, place, on, now, onToggle, onChat }: IRowProps) => {
-  const meta = rowMeta(app, section.id, row, now);
-  const tag = rowTag(row);
-  const toggle = () => onToggle(row.key);
-  const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
-    event.preventDefault();
-    toggle();
-  };
+const Nav = ({ feed, app, onApp, onOpenDrawer, onSettings }: INavProps) => {
+  const [text, setText] = useState('');
+  const apps = useMemo(() => (feed ? appsOf(feed) : []), [feed]);
+  const words = text.trim().toLowerCase();
+  const shown =
+    words === '' ? apps : apps.filter((item) => t(`next.apps.tab.${item.id}`).toLowerCase().includes(words));
   return (
-    <div
-      className="hx-feedapp__row"
-      role="checkbox"
-      tabIndex={0}
-      aria-checked={on}
-      ref={(element) => element?.style.setProperty('--j', String(place))}
-      onClick={toggle}
-      onKeyDown={onKey}
-    >
-      <span className="hx-feedapp__check" aria-hidden="true">
-        <Icon name="check" size="sm" />
-      </span>
-      <span className="hx-feedapp__txt">
-        <span className="hx-feedapp__name">
-          <span className="hx-feedapp__id">{row.id}</span>
-          <span className="hx-feedapp__t">{row.title}</span>
-        </span>
-        {meta && <span className="hx-feedapp__meta">{meta}</span>}
-      </span>
-      {tag && (
-        <span className="hx-feedapp__tag" data-tone={row.tone ?? undefined}>
-          {tag}
-        </span>
+    <nav className="hx-hub__nav" aria-label={t('next.apps.nav')}>
+      <div className="hx-hub__nav-head">
+        <button
+          type="button"
+          className="hx-head-btn hx-hub__menu"
+          aria-label={t('next.apps.menu')}
+          onClick={onOpenDrawer}
+        >
+          <Icon name="menu" />
+        </button>
+        <h1 className="hx-hub__h1">{t('next.apps.title')}</h1>
+      </div>
+      {apps.length >= NARROW_FROM && (
+        <SearchField value={text} onChange={setText} placeholder={t('next.apps.list.find')} />
       )}
-      <button
-        type="button"
-        className="hx-feedapp__go"
-        aria-label={t('next.apps.chatAria')}
-        onClick={(event) => {
-          event.stopPropagation();
-          onChat(row);
-        }}
+      <Swap
+        ready={feed !== null}
+        skeleton={
+          <div className="hx-hub__sk" aria-hidden="true">
+            <Skeleton className="hx-hub__sk-item" />
+            <Skeleton className="hx-hub__sk-item" />
+          </div>
+        }
       >
-        <Icon name="message-square-plus" size="sm" />
-        <span>{t('next.apps.chat')}</span>
+        <div className="hx-hub__list">
+          {shown.map((item, index) => (
+            <button
+              key={item.id}
+              type="button"
+              className="hx-hub__item"
+              aria-current={item.id === app ? true : undefined}
+              data-state={item.state}
+              ref={(element) => element?.style.setProperty('--i', String(index))}
+              onClick={() => onApp(item.id)}
+            >
+              <span className="hx-hub__mark" aria-hidden="true">
+                <Icon name={appIcon(item.id)} />
+              </span>
+              <span className="hx-hub__item-text">
+                <span className="hx-hub__item-name">{t(`next.apps.tab.${item.id}`)}</span>
+                <span className="hx-hub__item-sub">{appSub(item)}</span>
+              </span>
+              <Icon name="chevron-right" size="sm" className="hx-hub__chev" />
+            </button>
+          ))}
+          {shown.length === 0 && apps.length > 0 && (
+            <p className="hx-hub__none">{t('next.apps.menu.none')}</p>
+          )}
+        </div>
+      </Swap>
+      <button type="button" className="hx-hub__connect" onClick={onSettings}>
+        <Icon name="settings-2" size="sm" />
+        {t('next.apps.settings')}
       </button>
-    </div>
+    </nav>
   );
 };
-
-interface INoteProps {
-  icon: string;
-  title: string;
-  text: string;
-  onRetry?: () => void;
-}
-
-/** In place of the list: the app is not connected, or the answer did not come. */
-const Note = ({ icon, title, text, onRetry }: INoteProps) => (
-  <div className="hx-feedapp__note" role="status">
-    <span className="hx-feedapp__note-icon" aria-hidden="true">
-      <Icon name={icon} />
-    </span>
-    <span className="hx-feedapp__note-title">{title}</span>
-    <p className="hx-feedapp__note-text">{text}</p>
-    {onRetry && (
-      <Button size="sm" icon="rotate-ccw" onClick={onRetry}>
-        {t('next.apps.retry')}
-      </Button>
-    )}
-  </div>
-);
-
-/** What an app that is not ready says: no address, no token, a refused token, or no answer. */
-const appNote = (app: AppFeed, onRetry: () => void) => {
-  const host = app.host ?? t(`next.apps.tab.${app.id}`);
-  switch (app.reason) {
-    case 'not-configured':
-      return (
-        <Note
-          icon="app-window"
-          title={t('next.apps.off.title')}
-          text={t(`next.apps.off.notConfigured.${app.id}`)}
-        />
-      );
-    case 'no-token':
-      return (
-        <Note
-          icon="key-round"
-          title={t('next.apps.off.title')}
-          text={t(`next.apps.off.noToken.${app.id}`, { host })}
-          onRetry={onRetry}
-        />
-      );
-    case 'denied':
-    case 'unreachable':
-      return (
-        <Note
-          icon="triangle-alert"
-          title={t('next.apps.failed.title')}
-          text={t(`next.apps.failed.${app.reason}`, { host })}
-          onRetry={onRetry}
-        />
-      );
-    default:
-      return null;
-  }
-};
-
-const Loading = () => (
-  <div className="hx-feedapp__sk-list" aria-hidden="true">
-    <Skeleton className="hx-feedapp__sk" />
-    <Skeleton className="hx-feedapp__sk" />
-    <Skeleton className="hx-feedapp__sk" />
-  </div>
-);
 
 const AppsView = ({
   feed,
   error,
-  tab,
-  onTab,
+  refreshing,
+  app,
+  onApp,
+  pageOpen,
+  onBack,
   picked,
   onToggle,
   onClear,
@@ -180,113 +156,86 @@ const AppsView = ({
   onSettings,
   now,
 }: IAppsViewProps) => {
-  const app = feed?.apps.find((item) => item.id === tab) ?? null;
-  const rows = app ? rowsOf(app) : [];
+  const prefs = usePrefs();
+  const page = useRef<HTMLDivElement>(null);
+  const [tracker, setTracker] = useState<ITrackerQuery>(DEFAULT_TRACKER_QUERY);
+  const [mrs, setMrs] = useState<IMrQuery>({ ...DEFAULT_MR_QUERY, scope: prefs.scope });
+  const open = feed?.apps.find((item) => item.id === app) ?? null;
+  const rows = open ? rowsOf(open) : [];
   const chosen = rows.filter((row) => picked.has(row.key));
-  const bar = usePresence(chosen.length > 0 ? barText(tab, chosen) : null, BAR_EXIT_MS);
+  const bar = usePresence(chosen.length > 0 ? barText(app, chosen) : null, BAR_EXIT_MS);
+  const staleDays = prefs.staleDays ?? feed?.staleDays ?? 5;
 
-  // null is loading: the skeleton stands where the list will be and gives way to it.
+  // A page opens from its top.
+  useEffect(() => {
+    page.current?.scrollTo({ top: 0 });
+  }, [app]);
+
+  const head: Omit<IPageHeadProps, 'children'> = {
+    app,
+    host: open?.host ?? null,
+    refreshing,
+    onBack,
+    onRefresh: onRetry,
+  };
+
+  // null is loading: the skeleton stands where the page will be and gives way to it.
   let body: ReactNode = null;
   if (error)
     body = <Note icon="triangle-alert" title={t('next.apps.loadFailed')} text={error} onRetry={onRetry} />;
-  else if (app && app.state !== 'ready') body = appNote(app, onRetry);
-  else if (app && feed)
-    body = (
-      <>
-        {app.sections.map((section, si) => (
-          <div className="hx-feedapp__sec" key={section.id}>
-            <div className="hx-feedapp__sec-head">
-              <span className="hx-feedapp__sec-title">{t(`next.apps.section.${section.id}`)}</span>
-              {section.id === 'stale' && (
-                <span className="hx-feedapp__sec-hint">{plural(feed.staleDays, 'next.apps.hint.stale')}</span>
-              )}
-            </div>
-            <div className="hx-feedapp__list">
-              {section.rows.length === 0 && (
-                <p className="hx-feedapp__empty">{t(`next.apps.empty.${section.id}`)}</p>
-              )}
-              {section.rows.map((row, j) => (
-                <Row
-                  key={row.key}
-                  app={tab}
-                  section={section}
-                  row={row}
-                  place={si * SECTION_PLACES + j}
-                  on={picked.has(row.key)}
-                  now={now}
-                  onToggle={onToggle}
-                  onChat={(one) => onChat([one])}
-                />
-              ))}
-            </div>
+  else if (open && feed) {
+    const common = { app: open, head, now, staleDays, prefs, picked, onToggle, onChat };
+    if (open.state !== 'ready')
+      body = (
+        <>
+          <div className="hx-hubhead">
+            <button
+              type="button"
+              className="hx-head-btn hx-hubhead__back"
+              aria-label={t('next.apps.back')}
+              onClick={onBack}
+            >
+              <Icon name="chevron-left" />
+            </button>
+            <span className="hx-hubhead__mark" aria-hidden="true">
+              <Icon name={appIcon(app)} />
+            </span>
+            <h2 className="hx-hubhead__title">{t(`next.apps.tab.${app}`)}</h2>
           </div>
-        ))}
-      </>
-    );
+          {appNote(open, onRetry)}
+        </>
+      );
+    else if (app === 'tracker') body = <TrackerPage {...common} query={tracker} onQuery={setTracker} />;
+    else body = <GitlabPage {...common} query={mrs} onQuery={setMrs} />;
+  }
 
   return (
-    <section className="hx-feedapp">
-      <div className="hx-feedapp__in">
-        <div className="hx-feedapp__head">
-          <button
-            type="button"
-            className="hx-head-btn hx-feedapp__menu"
-            aria-label={t('next.apps.menu')}
-            onClick={onOpenDrawer}
-          >
-            <Icon name="menu" />
-          </button>
-          <h1 className="hx-feedapp__title">{t('next.apps.title')}</h1>
-          <span className="hx-spacer" />
-          <button
-            type="button"
-            className="hx-head-btn hx-tipped"
-            aria-label={t('next.apps.settings')}
-            onClick={onSettings}
-          >
-            <Icon name="settings-2" size="sm" />
-            <span className="hx-tip" data-pos="below" data-align="end">
-              {t('next.apps.settings')}
-            </span>
-          </button>
+    <section className="hx-hub" data-page={pageOpen}>
+      <Nav feed={feed} app={app} onApp={onApp} onOpenDrawer={onOpenDrawer} onSettings={onSettings} />
+      <div className="hx-hub__page" ref={page}>
+        <div className="hx-hub__page-in" key={app}>
+          <Swap ready={body !== null} skeleton={<PageSkeleton />}>
+            {body}
+          </Swap>
         </div>
-        <div className="hx-feedapp__tabs" role="tablist">
-          {APP_TABS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className="hx-feedapp__tab"
-              role="tab"
-              aria-selected={item.id === tab}
-              onClick={() => onTab(item.id)}
-            >
-              <Icon name={item.icon} size="sm" />
-              {t(`next.apps.tab.${item.id}`)}
+        {bar.value !== null && (
+          <div
+            className="hx-hubbar"
+            data-state={bar.state}
+            role="region"
+            aria-label={t('next.apps.selected')}
+            inert={bar.state === 'closing' || undefined}
+          >
+            <span className="hx-hubbar__txt">{bar.value}</span>
+            <button type="button" className="hx-hubbar__x" onClick={onClear}>
+              {t('next.apps.clear')}
             </button>
-          ))}
-        </div>
-        <p className="hx-feedapp__lead">{t(`next.apps.lead.${tab}`)}</p>
-        <Swap ready={body !== null} skeleton={<Loading />}>
-          {body}
-        </Swap>
+            <Button variant="primary" icon="message-square-plus" onClick={() => onChat(chosen)}>
+              {t('next.apps.discuss')}
+            </Button>
+          </div>
+        )}
       </div>
-      {bar.value !== null && (
-        <div
-          className="hx-feedapp__bar"
-          data-state={bar.state}
-          role="region"
-          aria-label={t('next.apps.selected')}
-          inert={bar.state === 'closing' || undefined}
-        >
-          <span className="hx-feedapp__bar-txt">{bar.value}</span>
-          <button type="button" className="hx-feedapp__bar-x" onClick={onClear}>
-            {t('next.apps.clear')}
-          </button>
-          <Button variant="primary" icon="message-square-plus" onClick={() => onChat(chosen)}>
-            {t('next.apps.discuss')}
-          </Button>
-        </div>
-      )}
     </section>
   );
 };

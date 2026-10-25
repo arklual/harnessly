@@ -51,6 +51,28 @@ describe('machineRows', () => {
     });
   });
 
+  it('tells an agent that waits for a sign-in, and what to run', () => {
+    const [row] = machineRows(
+      [
+        view({
+          agents: [
+            { provider: 'claude', version: '2.1.0', status: 'ready', models: [], canSwitchModel: false },
+            {
+              provider: 'codex',
+              version: '0.152.0',
+              status: 'login-required',
+              models: [],
+              canSwitchModel: false,
+            },
+          ],
+        }),
+      ],
+      null,
+      NOW,
+    );
+    expect(row?.agents).toBe('Claude Code 2.1.0 · Codex: sign-in needed (run codex login)');
+  });
+
   it('lets only a machine that answers become the main one', () => {
     const rows = machineRows(
       [view({ id: 'a' }), view({ id: 'b' }), view({ id: 'c', reach: 'unreachable', lastSeenAt: null })],

@@ -14,12 +14,12 @@
     "Feature": {
       "enum": [
         "queue", "steer", "questions", "permissions", "background", "model", "voice", "files", "checkpoints",
-        "designly", "search", "vault", "push", "terminal", "machine", "apps", "settings", "drafts", "queue-move"
+        "designly", "search", "vault", "push", "terminal", "machine", "apps", "settings", "drafts", "queue-move", "apps-hub"
       ]
     },
     "Reach": {"enum": ["online", "unreachable", "unknown"]},
     "AgentInstallStatus": {"enum": ["ready", "missing", "login-required"]},
-    "Effort": {"enum": ["low", "medium", "high", "xhigh", "max"]},
+    "Effort": {"enum": ["low", "medium", "high", "xhigh", "max", "ultra"]},
     "GoalStatus": {"enum": ["active", "paused", "met"]},
     "Goal": {
       "type": "object",
@@ -402,12 +402,67 @@
     "AppID": {"enum": ["tracker", "gitlab"]},
     "AppState": {"enum": ["ready", "off", "failed"]},
     "AppReason": {"enum": ["not-configured", "no-token", "denied", "unreachable"]},
-    "AppSectionID": {"enum": ["epics", "review", "stale"]},
+    "AppSectionID": {"enum": ["epics", "tasks", "mrs"]},
     "AppFlag": {"enum": ["review", "conflict", "ci-failed", "no-reviewer", "open"]},
     "AppTone": {"enum": ["accent", "warn"]},
+    "AppRole": {"enum": ["author", "assignee", "reviewer"]},
+    "AppPipeline": {"enum": ["success", "failed", "running", "pending", "canceled", "skipped", "manual"]},
+    "AppChild": {
+      "type": "object",
+      "required": ["id", "title", "url", "state", "done", "person"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "title": {"type": "string", "minLength": 1},
+        "url": {"type": "string", "pattern": "^https?://[^/]+"},
+        "state": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
+        "done": {"type": "boolean"},
+        "person": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "null"}]}
+      }
+    },
+    "AppRef": {
+      "type": "object",
+      "required": ["id", "title", "url"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "title": {"type": "string", "minLength": 1},
+        "url": {"type": "string", "pattern": "^https?://[^/]+"}
+      }
+    },
+    "AppMR": {
+      "type": "object",
+      "required": ["source", "draft", "conflicts", "needsRebase", "ready", "unresolved", "comments", "pipeline", "approvals"],
+      "additionalProperties": false,
+      "properties": {
+        "source": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
+        "draft": {"type": "boolean"},
+        "conflicts": {"type": "boolean"},
+        "needsRebase": {"type": "boolean"},
+        "ready": {"type": "boolean"},
+        "unresolved": {"type": "boolean"},
+        "comments": {"type": "integer", "minimum": 0},
+        "pipeline": {"oneOf": [{"$ref": "#/$defs/AppPipeline"}, {"type": "null"}]},
+        "approvals": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["given", "required"],
+              "additionalProperties": false,
+              "properties": {"given": {"type": "integer", "minimum": 0}, "required": {"type": "integer", "minimum": 0}}
+            },
+            {"type": "null"}
+          ]
+        }
+      }
+    },
     "AppRow": {
       "type": "object",
-      "required": ["key", "id", "title", "url", "state", "flag", "tone", "project", "person", "target", "updatedAt", "progress"],
+      "required": [
+        "key", "id", "title", "url", "state", "flag", "tone", "project", "person", "target", "createdAt", "updatedAt",
+        "closedAt", "author", "assignees", "reviewers", "me", "labels", "priority", "kind", "parent", "progress",
+        "children", "mr"
+      ],
       "additionalProperties": false,
       "properties": {
         "key": {"type": "string", "minLength": 1},
@@ -420,7 +475,17 @@
         "project": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
         "person": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
         "target": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
+        "createdAt": {"type": "integer", "minimum": 0},
         "updatedAt": {"type": "integer", "minimum": 0},
+        "closedAt": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+        "author": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
+        "assignees": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "reviewers": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "me": {"type": "array", "items": {"$ref": "#/$defs/AppRole"}},
+        "labels": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "priority": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
+        "kind": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
+        "parent": {"oneOf": [{"$ref": "#/$defs/AppRef"}, {"type": "null"}]},
         "progress": {
           "oneOf": [
             {
@@ -431,7 +496,9 @@
             },
             {"type": "null"}
           ]
-        }
+        },
+        "children": {"type": "array", "items": {"$ref": "#/$defs/AppChild"}},
+        "mr": {"oneOf": [{"$ref": "#/$defs/AppMR"}, {"type": "null"}]}
       }
     },
     "AppSection": {
@@ -442,13 +509,14 @@
     },
     "AppFeed": {
       "type": "object",
-      "required": ["id", "state", "reason", "host", "sections"],
+      "required": ["id", "state", "reason", "host", "me", "sections"],
       "additionalProperties": false,
       "properties": {
         "id": {"$ref": "#/$defs/AppID"},
         "state": {"$ref": "#/$defs/AppState"},
         "reason": {"oneOf": [{"$ref": "#/$defs/AppReason"}, {"type": "null"}]},
         "host": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
+        "me": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
         "sections": {"type": "array", "items": {"$ref": "#/$defs/AppSection"}}
       }
     },

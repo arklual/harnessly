@@ -126,7 +126,7 @@ func TestValidateLaunch(t *testing.T) {
 		{"claude", nil, "high", ""},
 		{"claude", "haiku", "high", "Модель haiku не поддерживает глубину «High»"},
 		{"claude", "gpt-5", nil, "Модель «gpt-5» недоступна для Claude на этой машине"},
-		{"codex", "gpt-5.4", nil, "Модель «gpt-5.4» недоступна для Codex на этой машине"},
+		{"codex", "gpt-4o", nil, "Модель «gpt-4o» недоступна для Codex на этой машине"},
 		{"codex", nil, "xhigh", "Модель по умолчанию не поддерживает глубину «Extra high»"},
 	} {
 		_, got := a.ValidateLaunch(c.provider, c.model, c.effort)

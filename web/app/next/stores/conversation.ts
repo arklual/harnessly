@@ -504,8 +504,13 @@ export function exportFeed(conv: ConvId, turns: number, resume: Resume): CachedF
     turns: [],
     entries: [],
   };
-  const background = backgroundStore.get(conv);
-  if (background && background.length > 0) out.background = background;
+  out.state = {
+    now: nowStore.get(conv) ?? null,
+    queue: queueStore.get(conv) ?? null,
+    questions: gatesStore.get(conv)?.questions ?? [],
+    permissions: gatesStore.get(conv)?.permissions ?? [],
+    background: backgroundStore.get(conv) ?? [],
+  };
   for (const r of rows) {
     if (r.k === 'entry') {
       const e = entryStore.get(key(conv, r.id));
@@ -537,11 +542,29 @@ export interface CachedFeed {
   turns: Turn[];
   entries: Entry[];
   /**
-   * The background tasks at that cursor. The runtime answers a page that comes back from its cursor with the events it
-   * missed, not a snapshot, so what the page keeps of a task's start is all it has of it; a cache from before this field
-   * has none.
+   * The parts of the conversation that only the snapshot carries, as they were at that cursor. The runtime answers a
+   * page that comes back from its cursor with the events it missed, not a snapshot, so what lives only in a snapshot
+   * (a gate's start, the queue, «Сейчас», a task's start) is lost on F5 unless the cache keeps it with the cursor. A
+   * cache from before this field has no such state, so its cursor is not trusted (see cachedResume).
    */
-  background?: BackgroundTask[];
+  state?: CachedState;
+}
+
+/** The snapshot-only parts of a conversation (see CachedFeed.state). */
+export interface CachedState {
+  now: Now | null;
+  queue: Queue | null;
+  questions: Question[];
+  permissions: Permission[];
+  background: BackgroundTask[];
+}
+
+/**
+ * Where a cached feed resumes from. A feed kept without its state resumes by its last entry only, so the runtime
+ * answers with a snapshot after it, which carries the state: a cursor alone would replay events over nothing.
+ */
+export function cachedResume(c: CachedFeed): { cursor: Cursor | null; lastEntryId: EntryId | null } {
+  return { cursor: c.state ? c.cursor : null, lastEntryId: c.lastEntryId };
 }
 
 /** Draws a cached feed before the network: source stays 'cached' until the channel's snapshot or events. */
@@ -557,6 +580,11 @@ export function importFeed(c: CachedFeed): void {
     beforeTurnId: c.beforeTurnId,
   }));
   // What the channel has said since is replayed over it; a snapshot that came first has the last word.
-  if (Array.isArray(c.background) && !backgroundStore.has(c.convId))
-    backgroundStore.set(c.convId, c.background);
+  const st = c.state;
+  if (!st) return;
+  if (st.now && !nowStore.has(c.convId)) nowStore.set(c.convId, st.now);
+  if (st.queue && !queueStore.has(c.convId)) queueStore.set(c.convId, st.queue);
+  if (!gatesStore.has(c.convId))
+    gatesStore.set(c.convId, { questions: st.questions ?? [], permissions: st.permissions ?? [] });
+  if (!backgroundStore.has(c.convId)) backgroundStore.set(c.convId, st.background ?? []);
 }

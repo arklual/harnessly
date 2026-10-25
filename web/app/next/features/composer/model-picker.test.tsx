@@ -66,6 +66,9 @@ describe('ultracode in the picker', () => {
     const toggle = view.getByRole('switch', { name: 'Ultracode' });
     expect(toggle.getAttribute('aria-checked')).toBe('false');
     expect(view.container.querySelector('.hx-picker__ultra-hint')?.textContent).toBe(
+      'Subagents on every task',
+    );
+    expect(view.container.querySelector('.hx-picker__ultra')?.getAttribute('title')).toBe(
       'Dynamic workflows with subagents on every task',
     );
     act(() => toggle.click());

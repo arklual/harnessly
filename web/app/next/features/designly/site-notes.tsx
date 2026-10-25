@@ -45,6 +45,15 @@ export interface INote {
   style: IStyleEdit;
 }
 
+/** A note as a chip of the field: its number and what it says, or the block it is on. */
+export const noteQuote = (note: INote, n: number) => ({
+  id: note.id,
+  label: `#${n} ${note.text || note.picked.component || note.picked.text || note.picked.tag}`,
+  title: note.text || note.picked.selector,
+  remark: true,
+  icon: 'square-dashed-mouse-pointer',
+});
+
 export interface INoteDraft {
   picked: IPicked;
   at: INoteAt;
