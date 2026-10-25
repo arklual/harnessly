@@ -123,11 +123,11 @@
   font-weight: var(--hx-weight-medium);
   letter-spacing: 0.02em;
 }
-/* One column in a narrow pane, two in a wide one: a row always has room for its whole name. */
+/* Tiles as the design has them: three across a usual pane, two on a phone. */
 .hx-tl__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 248px), 1fr));
-  gap: 2px 8px;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 6px;
 }
 .hx-tl__cell {
   display: contents;
@@ -136,30 +136,30 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
-  min-height: 52px;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: 12px;
-  background: transparent;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 10px;
+  border: 1px solid var(--hx-border);
+  border-radius: 10px;
+  background: var(--hx-bg-raised);
   color: var(--hx-fg-1);
   font: inherit;
   font-size: var(--hx-text-sm);
   text-align: left;
   cursor: pointer;
   animation: hx-in-up var(--hx-dur-md) var(--hx-ease-out) backwards;
-  animation-delay: calc(var(--i, 0) * 28ms);
+  animation-delay: calc(var(--i, 0) * 25ms);
   transition:
     background 160ms ease,
+    border-color 160ms ease,
     transform 160ms var(--hx-ease-out);
 }
 .hx-tl__tile:hover,
 .hx-tl__tile[aria-selected='true'] {
   background: var(--hx-bg-hover);
-}
-.hx-tl__tile[aria-selected='true'] {
-  box-shadow: inset 0 0 0 1.5px var(--hx-accent-soft);
+  border-color: var(--hx-border-strong);
 }
 .hx-tl__tile:active {
   transform: scale(0.985);
@@ -173,9 +173,9 @@
   flex: none;
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
   background: var(--hx-bg-active);
   color: var(--hx-fg-2);
   transition:
@@ -183,7 +183,7 @@
     color 160ms ease;
 }
 .hx-tl__ico .hx-icon {
-  --hx-icon-size: 17px;
+  --hx-icon-size: 15px;
 }
 .hx-tl__tile:hover .hx-tl__ico,
 .hx-tl__tile[aria-selected='true'] .hx-tl__ico {
@@ -198,8 +198,9 @@
   min-width: 0;
 }
 .hx-tl__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: var(--hx-weight-medium);
 }
 .hx-tl__about {
   overflow: hidden;
@@ -1213,59 +1214,55 @@ input.hx-tbrowser__url:focus {
 /* The servers of a new browser tab: a card each, with the page's own icon and name; the process is a footnote. */
 .hx-srv {
   display: grid;
-  gap: 8px;
 }
+/* The servers as the design's flat rows (.hx-tv__row): an icon, the name and where it listens under it. */
 .hx-srv__card {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
-  min-height: 56px;
-  padding: 10px 12px;
-  border: 1px solid var(--hx-border);
-  border-radius: 12px;
-  background: var(--hx-bg-raised);
+  min-height: 40px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
   color: var(--hx-fg-1);
   font: inherit;
   text-align: left;
   cursor: pointer;
   transition:
     background 160ms ease,
-    border-color 160ms ease,
     transform 160ms var(--hx-ease-out);
   animation: hx-in-up var(--hx-dur-md) var(--hx-ease-out) backwards;
   animation-delay: calc(var(--i, 0) * 40ms);
 }
 .hx-srv__card:hover {
   background: var(--hx-bg-hover);
-  border-color: var(--hx-border-strong);
 }
 .hx-srv__card:active {
   transform: scale(0.99);
 }
 .hx-srv__card:focus-visible {
   outline: 2px solid var(--hx-accent);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 .hx-srv__ico {
   flex: none;
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 9px;
-  background: var(--hx-bg-hover);
+  width: 16px;
+  height: 16px;
   color: var(--hx-fg-3);
 }
 .hx-srv__ico img {
-  width: 20px;
-  height: 20px;
+  width: 16px;
+  height: 16px;
   object-fit: contain;
 }
 .hx-srv__main {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
 }
 .hx-srv__name {
@@ -1288,7 +1285,7 @@ input.hx-tbrowser__url:focus {
   white-space: nowrap;
   color: var(--hx-fg-3);
   font-family: var(--hx-font-mono);
-  font-size: 11.5px;
+  font-size: var(--hx-text-xs);
 }
 .hx-srv__where b {
   font-family: inherit;

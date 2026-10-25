@@ -129,7 +129,11 @@ const BrowserView = (props: IBrowserViewProps) => {
                       onClick={() => next && props.onGo(next)}
                     >
                       <span className="hx-srv__ico">
-                        {p.icon ? <img src={p.icon} alt="" width={20} height={20} /> : <Icon name="globe" />}
+                        {p.icon ? (
+                          <img src={p.icon} alt="" width={16} height={16} />
+                        ) : (
+                          <Icon name="globe" size="sm" />
+                        )}
                       </span>
                       <span className="hx-srv__main">
                         <span className="hx-srv__name">{name}</span>

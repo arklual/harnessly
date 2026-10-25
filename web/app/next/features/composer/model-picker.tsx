@@ -4,15 +4,9 @@
 // Ultracode (Claude Code's mode of dynamic workflows with subagents) is no stop of the slider: a switch of its own under
 // it, on the models that run it, and on the pill a glow and a mark of its own beside «model · depth». The pill and the
 // row's glow are what the agent was last seen running; a turn of the switch the agent has not confirmed yet shows on the
-// switch and is said under it, never on the pill.
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type PointerEvent as ReactPointerEvent,
-} from 'react';
+// switch and is said under it, never on the pill. On the phone it stays the same compact popover over the pill (the
+// design's mobile.css keeps it one), its rows a finger tall.
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   effortHint,
   effortLabel,
@@ -25,8 +19,6 @@ import {
 } from '@/next/features/composer/agents';
 import { EFFORTS, type AgentModel, type Effort } from '@/next/protocol/v2';
 import Icon from '@/next/ui/icon';
-import { SheetGrip, SheetScrim, useSheetDrag } from '@/next/ui/sheet';
-import { usePhone } from '@/next/ui/use-media';
 import Switch from '@/next/ui/switch';
 import { usePresentFlag } from '@/next/ui/presence';
 import { t } from '@/next/i18n';
@@ -113,10 +105,6 @@ const ModelPicker = ({
     setOpen(false);
     window.setTimeout(() => setView(VIEW.effort), EXIT_MS);
   };
-  // On the phone the picker is a bottom sheet (ui/sheet.tsx): a swipe down closes it.
-  const phone = usePhone();
-  const popOf = useCallback(() => popRef.current, []);
-  useSheetDrag(popOf, close, phone && open && mounted);
   const toggle = () => {
     if (open) {
       close();
@@ -218,16 +206,14 @@ const ModelPicker = ({
         {effort && <span className="hx-model__effort">{effortLabel(effort)}</span>}
         <Icon name="chevron-down" size="sm" className="hx-model__chev" />
       </button>
-      {mounted && phone && <SheetScrim phoneOnly state={state} onClose={close} />}
       {mounted && (
         <div
           ref={popRef}
-          className="hx-picker hx-sheet-phone"
+          className="hx-picker"
           data-state={state}
           role="dialog"
           aria-label={t('next.composer.modelTip')}
         >
-          <SheetGrip />
           <div className="hx-picker__panes">
             <div className="hx-picker__pane" data-pane="effort" data-active={view === VIEW.effort}>
               <div className="hx-picker__top">

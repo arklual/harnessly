@@ -1,6 +1,7 @@
-// «Инструменты» (.hx-tl): what the pane can open, in groups of rows — an icon, a name that is never cut, a line about
-// the tool (or about what it holds now) and its shortcut, quietly at the end. The search takes an address too: ↑↓ walk
-// the rows, Enter opens the one under the cursor (the first found while typing), or the address in the browser.
+// «Инструменты» (.hx-tl): what the pane can open, in groups of tiles, three across a usual pane (the design's grid) — an
+// icon, the name, what the tool holds now under it when there is something to say (3 running, 2 open) and its shortcut,
+// quietly at the end; the line about the tool is its tooltip. The search takes an address too: ↑↓ walk the tiles, Enter
+// opens the one under the cursor (the first found while typing), or the address in the browser.
 import { useEffect, useId, useState } from 'react';
 import Icon from '@/next/ui/icon';
 import Tooltip from '@/next/ui/tooltip';
@@ -14,7 +15,7 @@ export interface ITool {
   name: string;
   hint: string;
   kbd?: string;
-  /** What the tool holds right now (3 running, 2 open): replaces the hint while there is something to say. */
+  /** What the tool holds right now (3 running, 2 open): a line under the name while there is something to say. */
   live?: string;
 }
 
@@ -136,7 +137,7 @@ const ToolsLauncher = ({ tools, groups, onOpen, onAddress }: IToolsLauncherProps
                     </span>
                     <span className="hx-tl__text">
                       <span className="hx-tl__name">{x.name}</span>
-                      {(x.live ?? x.hint) && <span className="hx-tl__about">{x.live ?? x.hint}</span>}
+                      {x.live && <span className="hx-tl__about">{x.live}</span>}
                     </span>
                     {x.kbd && <kbd className="hx-tl__kbd">{x.kbd}</kbd>}
                   </button>

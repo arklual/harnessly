@@ -35,6 +35,12 @@
 .hx-site[data-variant='pane'] .hx-vparea:not([data-dev='fill']) {
   padding-bottom: calc(24px + 64px);
 }
+/* A phone has no pill (site-view's dockShown): the device keeps only the area's own margin. */
+@media (max-width: 900px) {
+  .hx-site[data-variant='pane'] .hx-vparea:not([data-dev='fill']) {
+    padding-bottom: 24px;
+  }
+}
 @container (max-width: 520px) {
   .hx-site[data-variant='pane'] .hx-browser__tool-label {
     display: none;

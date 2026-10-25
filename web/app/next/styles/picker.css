@@ -519,30 +519,17 @@
   }
 }
 
-/* On the phone the picker is a bottom sheet (ui/sheet.tsx, .hx-sheet-phone): the whole width, its rows a finger tall,
-   the depth's stops easy to hit. Its height still follows the open screen (the script sets it), the grip sits on top. */
+/* On the phone the picker stays the popover over the pill (the design's mobile.css keeps it one): its rows a finger
+   tall, the depth's stops easy to hit. */
 @media (max-width: 900px) {
-  .hx-picker.hx-sheet-phone {
-    box-sizing: content-box;
-    overflow: hidden;
-    padding-top: 18px;
-  }
-  .hx-picker.hx-sheet-phone > .hx-sheet__grip {
-    position: absolute;
-    top: 0;
-    left: 50%;
-    margin: 7px 0 0 -18px;
-  }
   .hx-picker .hx-option {
-    min-height: 48px;
+    min-height: 44px;
   }
   .hx-picker__center {
-    min-height: 56px;
-    padding: 8px 12px;
+    min-height: 44px;
   }
   .hx-picker__ultra {
-    min-height: 52px;
-    padding: 10px 10px;
+    min-height: 48px;
   }
   .hx-picker__ultra-hint {
     font-size: 13px;
