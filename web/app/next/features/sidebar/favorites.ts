@@ -16,18 +16,18 @@ export interface IFavView {
 
 export const EMPTY_VIEW: IFavView = { groups: [], loose: [] };
 
-const byActivity = (a: ISidebarChat, b: ISidebarChat) => b.lastActivityAt - a.lastActivityAt;
+const byCreation = (a: ISidebarChat, b: ISidebarChat) => b.createdAt - a.createdAt;
 
 /**
  * The favorites as they are drawn, the way the machine reads them: a chat stands where the layout puts it (the first
- * place it names), one the layout does not name comes first among the loose, newest first, and a name of a chat that
+ * place it names), one the layout does not name comes first among the loose, newest created first, and a name of a chat that
  * is not pinned (or gone) is skipped.
  */
 export const favoritesOf = (chats: readonly ISidebarChat[], layout: ISidebarFavorites): IFavView => {
   const pinned = new Map(
     chats
       .filter((chat) => chat.pinned)
-      .sort(byActivity)
+      .sort(byCreation)
       .map((chat) => [chat.id, chat]),
   );
   const seen = new Set<string>();

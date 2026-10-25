@@ -23,7 +23,9 @@ export interface ISidebarChat {
   status: TChatStatus;
   pinned: boolean;
   projectId: string | null;
-  /** Unix ms of the last activity; it puts the chat into a day group. */
+  /** Unix ms the chat was created; it fixes the chat's place (newest first) and its day group, and never changes. */
+  createdAt: number;
+  /** Unix ms of the last activity; it does not move the chat in the lists. */
   lastActivityAt: number;
 }
 

@@ -11,6 +11,7 @@ const chat = (id: string, hoursAgo: number, extra: Partial<ISidebarChat> = {}): 
   status: CHAT_STATUS.none,
   pinned: false,
   projectId: null,
+  createdAt: NOW - hoursAgo * HOUR,
   lastActivityAt: NOW - hoursAgo * HOUR,
   ...extra,
 });
@@ -48,5 +49,37 @@ describe('sectionsOf', () => {
       [DAY_GROUP.today, ['new', 'lost']],
       [DAY_GROUP.yesterday, ['old']],
     ]);
+  });
+  it('keeps the order and the day group when an agent replies (lastActivityAt moves, createdAt does not)', () => {
+    const before = [chat('a', 30), chat('b', 20), chat('c', 2)];
+    const after = before.map((c) => (c.id === 'a' ? { ...c, lastActivityAt: NOW } : c));
+    const order = (list: readonly ISidebarChat[]) =>
+      sectionsOf(list, projects, NOW).days.map((d) => [d.group, d.chats.map((c) => c.id)]);
+    expect(order(after)).toEqual(order(before));
+    expect(order(after)).toEqual([
+      [DAY_GROUP.today, ['c']],
+      [DAY_GROUP.yesterday, ['b', 'a']],
+    ]);
+  });
+
+  it('groups by the creation day, not by the last activity', () => {
+    const old = chat('old', 30, { lastActivityAt: NOW });
+    const { days } = sectionsOf([old, chat('new', 1)], projects, NOW);
+    expect(days.map((d) => [d.group, d.chats.map((c) => c.id)])).toEqual([
+      [DAY_GROUP.today, ['new']],
+      [DAY_GROUP.yesterday, ['old']],
+    ]);
+  });
+
+  it('orders a project and the pinned by creation too', () => {
+    const chats = [
+      chat('p-old', 40, { projectId: 'p1', lastActivityAt: NOW }),
+      chat('p-new', 3, { projectId: 'p1' }),
+      chat('f-old', 50, { pinned: true, lastActivityAt: NOW }),
+      chat('f-new', 5, { pinned: true }),
+    ];
+    const { pinned, projects: inProjects } = sectionsOf(chats, projects, NOW);
+    expect(inProjects[0]?.chats.map((c) => c.id)).toEqual(['p-new', 'p-old']);
+    expect(pinned.map((c) => c.id)).toEqual(['f-new', 'f-old']);
   });
 });
