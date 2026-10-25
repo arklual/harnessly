@@ -2,6 +2,7 @@ package typist
 
 import (
 	"errors"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -80,9 +81,23 @@ func optionOf(options []string, n int) (string, bool) {
 
 // commandKeys are the pieces of a tool call's summary a dialog shows: the start of its first line, and, for a path the
 // dialog shortens from the left, its end. A dialog that wraps or truncates a long command still carries one of them.
+// A summary that names its tool first ("Read /a/b.png", "Update /a/b.go (+1, -2)") has the call's argument as keys
+// too: the dialog draws the tool around it («Read(/a/b.png)»), never as the summary spells it.
 func commandKeys(summary string) []string {
 	line, _, _ := strings.Cut(strings.TrimSpace(summary), "\n")
-	rs := []rune(strings.Join(strings.Fields(strings.TrimPrefix(strings.TrimSpace(line), "$ ")), " "))
+	line = strings.Join(strings.Fields(strings.TrimPrefix(strings.TrimSpace(line), "$ ")), " ")
+	keys := lineKeys(line)
+	if m := toolSummaryRE.FindStringSubmatch(line); m != nil {
+		keys = append(keys, lineKeys(strings.Trim(m[1], `"`))...)
+	}
+	return keys
+}
+
+// toolSummaryRE is a summary that names its tool first, its argument the group (an edit's line counts left out).
+var toolSummaryRE = regexp.MustCompile(`^[A-Z][A-Za-z]+ (.+?)(?: \(\+\d+, -\d+\))?$`)
+
+func lineKeys(line string) []string {
+	rs := []rune(line)
 	if len(rs) == 0 {
 		return nil
 	}

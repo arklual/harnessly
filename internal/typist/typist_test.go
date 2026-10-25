@@ -486,3 +486,22 @@ func TestLiveReplyIsTheLastTextBullet(t *testing.T) {
 		t.Fatalf("a long reply is cut to %d characters, it is %d", liveReplyMax, len([]rune(got)))
 	}
 }
+
+// Claude 2.1.310 draws a call it asks about as «Read(/path)» while its summary is «Read /path»: the call's argument
+// is what the screen is checked for, so the person's decision reaches the menu (TCK-3156, found on the live stand).
+func TestPickFindsTheCallByItsArgument(t *testing.T) {
+	screen := tui(t, "claude-2.1.310-read-outside-dirs.ansi.txt")
+	want := PickWant{N: 4, Label: "Yes, but ask again next time", Command: "Read /home/coder/shot.png"}
+	p := newPane(screen)
+	p.onSend = func(string) { p.set(tui(t, "claude-idle-placeholder.ansi.txt")) }
+	if err := Pick(p, newClock(), claude, want); err != nil || len(p.sent()) != 1 {
+		t.Fatalf("%v %v", err, p.sent())
+	}
+	other := PickWant{N: 4, Label: want.Label, Command: "Read /home/coder/secret.png"}
+	if err := Pick(newPane(screen), newClock(), claude, other); !errors.Is(err, ErrMenuChanged) {
+		t.Fatalf("another file's read: %v", err)
+	}
+	if got := commandKeys("Update /home/coder/app/main.go (+3, -1)"); !slices.Contains(got, "/home/coder/app/main.go") {
+		t.Fatalf("an edit's keys %q", got)
+	}
+}
