@@ -559,8 +559,19 @@ func FitConv(s ConvSnapshot) ConvSnapshot {
 	}
 	last := s.Turns[len(s.Turns)-1].ID
 	inLast := func(e Entry) bool { return e.TurnID != nil && *e.TurnID == last }
-	// The older full turns keep only their answers.
-	keep(func(e Entry) bool { return e.TurnID == nil || inLast(e) || answers[e.ID] })
+	// The older full turns keep only what opened them and their answers, as a folded turn shows them; an opening
+	// message's pictures carried inline in the transcript (data: URLs, the bulk of such a turn) go, and the turn's page
+	// brings them back when it opens.
+	opens := func(e Entry) bool { return e.T == EntryUser && e.TurnID != nil && *e.TurnID == e.ID }
+	keep(func(e Entry) bool { return e.TurnID == nil || inLast(e) || answers[e.ID] || opens(e) })
+	for i, e := range entries {
+		if inLast(e) || !opens(e) || !slices.ContainsFunc(e.Attachments, inlinePicture) {
+			continue
+		}
+		e.Attachments = slices.DeleteFunc(slices.Clone(e.Attachments), inlinePicture)
+		total += size(e) + 1 - sizes[i]
+		entries[i], sizes[i] = e, size(e)+1
+	}
 	if total <= budget {
 		return done()
 	}
@@ -606,6 +617,9 @@ func FitConv(s ConvSnapshot) ConvSnapshot {
 	dropSteps(0)
 	return done()
 }
+
+// inlinePicture is a picture the transcript carries in the message itself, its bytes in its id.
+func inlinePicture(a AttachmentRef) bool { return strings.HasPrefix(a.ID, "data:") }
 
 // trimOutputs cuts every tool output past n bytes (on a character boundary) and says how much was shown of how much.
 func trimOutputs(es []Entry, n int) []Entry {

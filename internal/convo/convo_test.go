@@ -663,6 +663,33 @@ func TestResumeAfterAFailedFirstLaunchStartsFresh(t *testing.T) {
 	}
 }
 
+// A launch whose CLI exits at once leaves a bare shell in its pane: the launch fails once that shell stays past
+// LaunchNoAgent, not at the far deadline, so «Continue sending» finds it failed and starts the agent anew.
+func TestLaunchWithAShellLeftFailsAndResumeStartsFresh(t *testing.T) {
+	r := newRig(t)
+	res := r.do(wire.ConversationCreateCmd{OpID: "c1", Cwd: "/w", Provider: wire.ProviderClaude,
+		First: &wire.FirstMessage{ClientID: "first", Text: "start here", AttachmentIDs: []string{}}})
+	r.id = *res.ID
+	if err := r.rt.Attach(r.id, "s1", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	r.machine.probes["s1"] = Probe{Session: true, Shell: true}
+	r.tick(5 * time.Second)
+	if st := r.state(); st.K != wire.StateStarting {
+		t.Fatalf("a shell for a moment is the launch line: %+v", st)
+	}
+	r.tick(LaunchNoAgent)
+	if st := r.state(); st.K != wire.StateLaunchFailed || st.Reason != string(wire.LaunchFailedExited) {
+		t.Fatalf("state: %+v", st)
+	}
+	if res := r.do(wire.QueueResumeCmd{OpID: "r1", ConversationID: r.id}); res.R != wire.ResultAccepted {
+		t.Fatalf("resume: %+v", res)
+	}
+	if n := len(r.launcher.launched); n != 2 || r.launcher.launched[1].First != "start here" {
+		t.Fatalf("launched %+v", r.launcher.launched)
+	}
+}
+
 // A new message to such a conversation starts it fresh too, with the oldest message of the line.
 func TestMessageAfterAFailedFirstLaunchStartsFresh(t *testing.T) {
 	r := newRig(t)
@@ -1317,5 +1344,63 @@ func TestASendRepeatedByThePageIsTheSameMessage(t *testing.T) {
 	}
 	if count != 1 {
 		t.Fatalf("%d copies of the message", count)
+	}
+}
+
+// Claude ends a turn whose call to the model was refused (the login expired) with a plain stop and the refusal as its
+// last line: the turn failed with what Claude said, it is not a finished turn with nothing in it.
+func TestATurnThatStopsOnTheModelsRefusalFailed(t *testing.T) {
+	r := newRig(t)
+	r.open()
+	r.settle(wire.StateReady)
+	r.agentTakes()
+	r.send("m1", "read a file", wire.ModeQueue)
+	r.tick(time.Second)
+	r.hook("prompt-submit")
+	r.line(`"type":"assistant","isApiErrorMessage":true,"error":"authentication_failed","message":{"role":"assistant","model":"<synthetic>","content":[{"type":"text","text":"Login expired · Please run /login"}]}`)
+	r.idle()
+	r.hook("stop")
+	if k := r.state().K; k != wire.StateReady {
+		t.Fatalf("after stop: %s", k)
+	}
+	snap := r.snap()
+	if len(snap.Turns) != 1 || snap.Turns[0].Status != wire.TurnFailed || snap.Turns[0].Failure == nil {
+		t.Fatalf("turns: %+v", snap.Turns)
+	}
+	f := snap.Turns[0].Failure
+	if f.Code != wire.TurnFailedApiError || f.Detail == nil || *f.Detail != "Login expired · Please run /login" {
+		t.Fatalf("failure: %+v", f)
+	}
+	if n := len(r.events(wire.EvTurnFailed)); n != 1 {
+		t.Fatalf("%d turn_failed", n)
+	}
+}
+
+// The same refusal when the transcript ends the turn itself (its turn_duration line) before any Stop hook.
+func TestATurnTheTranscriptEndsOnTheModelsRefusalFailed(t *testing.T) {
+	r := newRig(t)
+	r.open()
+	r.settle(wire.StateReady)
+	r.agentTakes()
+	r.send("m1", "read a file", wire.ModeQueue)
+	r.tick(time.Second)
+	r.hook("prompt-submit")
+	r.line(`"type":"assistant","isApiErrorMessage":true,"error":"authentication_failed","message":{"role":"assistant","model":"<synthetic>","content":[{"type":"text","text":"Login expired · Please run /login"}]}`)
+	r.line(`"type":"system","subtype":"turn_duration","durationMs":400`)
+	r.idle()
+	r.tick(time.Second)
+	if k := r.state().K; k != wire.StateReady {
+		t.Fatalf("after stop: %s", k)
+	}
+	snap := r.snap()
+	if len(snap.Turns) != 1 || snap.Turns[0].Status != wire.TurnFailed || snap.Turns[0].Failure == nil {
+		t.Fatalf("turns: %+v", snap.Turns)
+	}
+	f := snap.Turns[0].Failure
+	if f.Code != wire.TurnFailedApiError || f.Detail == nil || *f.Detail != "Login expired · Please run /login" {
+		t.Fatalf("failure: %+v", f)
+	}
+	if n := len(r.events(wire.EvTurnFailed)); n != 1 {
+		t.Fatalf("%d turn_failed", n)
 	}
 }

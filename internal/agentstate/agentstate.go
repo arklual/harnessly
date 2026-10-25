@@ -63,6 +63,7 @@ type Input struct {
 	TurnID      string               // turn-opened
 	GateID      string               // question-asked, permission-prompt, plan-proposed
 	TurnFailure wire.TurnFailureCode // stop-failure
+	TurnDetail  string               // stop-failure: what the agent said about it, "" nothing
 	TurnEnded   bool                 // quiet: the transcript ends with the turn's end
 	Resumable   bool                 // shell: the agent has a session to resume
 	GoneReason  wire.GoneReason      // gone
@@ -95,6 +96,7 @@ type Effect struct {
 	K      EffectKind
 	ID     string
 	Turn   wire.TurnFailureCode // turn-failed
+	Detail string               // turn-failed: what the agent said about it
 	Pause  wire.PauseReason     // pause-queue
 	Reason wire.GateCloseReason // gate-closed
 }
@@ -299,7 +301,7 @@ func effect(k EffectKind, st wire.AgentState, in Input) Effect {
 		e.ID = turnOf(st)
 	case TurnFailed:
 		e.ID = turnOf(st)
-		e.Turn = in.TurnFailure
+		e.Turn, e.Detail = in.TurnFailure, in.TurnDetail
 		if in.K != StopFailure {
 			e.Turn = wire.TurnFailedAgentExited
 		}

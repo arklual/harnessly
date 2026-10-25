@@ -323,6 +323,12 @@
   font: inherit;
   font-size: 11px;
 }
+/* A phone has no keyboard to press «/» on: the shortcut is not told. */
+@media (max-width: 900px), (hover: none) {
+  .hx-island__mini kbd {
+    display: none;
+  }
+}
 .hx-island__orb {
   flex: none;
   width: 18px;

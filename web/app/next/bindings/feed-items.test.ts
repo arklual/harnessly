@@ -154,6 +154,25 @@ describe('a steered message', () => {
   });
 });
 
+describe('a turn whose prompt the snapshot left out', () => {
+  it('shows the message that opened it, with the pictures as they were sent', () => {
+    const picture = { id: 'up_1', name: 'home.png', kind: 'image', mime: 'image/png' } as const;
+    loaded([]);
+    applyMessage('local', {
+      ...steered({ k: 'done', turnId: TURN }, 4),
+      clientId: 'm-next',
+      text: 'describe the pictures',
+      attachments: [picture],
+      mode: 'queue',
+    });
+    const item = new ItemsBuilder(CONV, 'local').snapshot()?.find((x) => x.kind === 'turn');
+    const prompt = item?.kind === 'turn' ? item.prompt : null;
+    expect(prompt?.text).toBe('describe the pictures');
+    expect(prompt?.attachments).toEqual([picture]);
+    expect(prompt?.clientId).toBe('m-next');
+  });
+});
+
 describe('order in the feed', () => {
   const prompt: Entry = {
     t: 'user',

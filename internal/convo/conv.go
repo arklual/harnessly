@@ -24,6 +24,11 @@ const (
 	// QuietAfter is how long a working or unknown agent must look quiet — not busy, its prompt box up, no menu, the
 	// transcript not growing — before the actor takes it as done.
 	QuietAfter = 15 * time.Second
+	// LaunchNoAgent is how long a starting agent's pane may show a bare shell before the launch counts as failed: the
+	// launch line is typed into a shell, so a shell is expected for a moment, but one that stays means the agent
+	// exited or never ran (a broken CLI). Without it the launch waited out its whole deadline, and a «Continue
+	// sending» pressed meanwhile found the conversation still starting and launched nothing.
+	LaunchNoAgent = 15 * time.Second
 	// CompactHold is how long a compaction (PreCompact, and neither PostCompact nor the transcript's compaction line
 	// yet) keeps a working agent from counting as quiet. Claude writes nothing to the transcript while it compacts
 	// (45–95 s seen), and its screen may not read busy. Past the hold silence counts again: a lost PostCompact must not
@@ -313,7 +318,11 @@ func (c *conv) effects(effects []agentstate.Effect, before wire.AgentState, now 
 		case agentstate.TurnInterrupted:
 			c.endTurn(e.ID, wire.TurnInterrupted, nil, at, now)
 		case agentstate.TurnFailed:
-			c.endTurn(e.ID, wire.TurnFailed, &wire.TurnFailure{Code: e.Turn}, at, now)
+			failure := &wire.TurnFailure{Code: e.Turn}
+			if e.Detail != "" {
+				failure.Detail = &e.Detail
+			}
+			c.endTurn(e.ID, wire.TurnFailed, failure, at, now)
 		case agentstate.AskQuestion:
 			if g := c.gates[e.ID]; g != nil && g.q != nil {
 				c.emit(wire.QuestionAskedEv{Question: *g.q})
@@ -654,13 +663,23 @@ func (c *conv) signal(s feed.Signal, now time.Time) {
 			c.moveOn(s.GateID, now)
 		}
 	case feed.SignalTurnEnded:
-		c.input(agentstate.Input{K: agentstate.Stop}, now)
+		c.input(c.stopInput(s.TurnID), now)
 		c.armTitle(now)
 	case feed.SignalInterrupt:
 		pause := c.interrupting
 		c.interrupting = false
 		c.input(agentstate.Input{K: agentstate.Interrupted, PauseQueue: pause}, now)
 	}
+}
+
+// stopInput is the end of a turn ("" the open one), by the Stop hook or by the transcript's own line. Claude ends a
+// turn whose call to the model was refused (its login expired) as any other, with the refusal as its last line: that
+// turn failed with what Claude said, it did not answer.
+func (c *conv) stopInput(turnID string) agentstate.Input {
+	if detail, ok := c.fd.ErrorEnd(turnID); ok {
+		return agentstate.Input{K: agentstate.StopFailure, TurnFailure: wire.TurnFailedApiError, TurnDetail: detail}
+	}
+	return agentstate.Input{K: agentstate.Stop}
 }
 
 // lookStale is how long a look may take before another is allowed to start beside it.
@@ -747,6 +766,11 @@ func (c *conv) seeing(s seen, now time.Time) {
 		// The pane was taken for lost (tmux that failed to answer twice) and is there after all: the agent is back,
 		// unchecked, and the queue paused for it goes on.
 		c.input(agentstate.Input{K: agentstate.Restart}, now)
+	case c.probe.Shell && c.rec.State.K == wire.StateStarting:
+		if ms(now)-c.rec.State.Since >= LaunchNoAgent.Milliseconds() {
+			c.input(agentstate.Input{K: agentstate.LaunchFailed, Failure: wire.LaunchFailedExited}, now)
+		}
+		return
 	case c.probe.Shell:
 		c.input(agentstate.Input{K: agentstate.Shell, Resumable: c.probe.Resumable || c.rec.AgentSessionID != ""}, now)
 		return

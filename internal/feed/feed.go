@@ -371,6 +371,27 @@ func (f *Feed) end(id string, e end) {
 	}
 }
 
+// ErrorEnd is the error a turn ends on ("" the open one): its last line is the agent's own error notice (a call to
+// its model refused: the login expired, the service failed). A turn that stops on it answered nothing, it failed.
+func (f *Feed) ErrorEnd(id string) (string, bool) {
+	if id == "" {
+		id = f.b.openID()
+	}
+	i, ok := f.b.byTurn[id]
+	if !ok {
+		return "", false
+	}
+	t := f.b.turns[i]
+	if len(t.entries) == 0 {
+		return "", false
+	}
+	e, ok := f.Entry(t.entries[len(t.entries)-1])
+	if !ok || e.T != wire.EntryNotice || e.Code != "agent-notice" || e.Level != wire.NoticeError || e.Detail == nil {
+		return "", false
+	}
+	return *e.Detail, true
+}
+
 // Resume opens again a turn the runtime ended on silence that the transcript has not ended: the agent was working
 // all along (its spinner off the screen) and writes on. The record as it is now; false when it is not that turn.
 func (f *Feed) Resume(id string) (wire.Turn, bool) {

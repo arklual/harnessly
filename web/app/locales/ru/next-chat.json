@@ -162,6 +162,8 @@
   "next.message.pastedLess": "Свернуть",
   "next.queue.sendNow": "Отправить сейчас",
   "next.queue.paused": "на паузе",
+  "next.queue.pausedLaunch": "агент не запустился",
+  "next.queue.pausedGone": "агента нет",
   "next.queue.moveFailed": "Не получилось поменять порядок",
   "next.queue.reorder": "Перетащить, чтобы поменять порядок",
   "next.queue.remove": "Убрать из очереди",

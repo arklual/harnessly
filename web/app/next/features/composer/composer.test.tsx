@@ -114,6 +114,36 @@ describe('Queue rows', () => {
   });
 });
 
+describe('A paused queue row', () => {
+  const row: QueueRow = {
+    clientId: 'c1',
+    text: 'start',
+    attachments: [],
+    state: { k: 'queued', position: 1, reason: 'paused' },
+  };
+  const paused = (reason: 'launch-failed' | 'user') =>
+    render(
+      <Queue
+        rows={[row]}
+        paused={{ reason, at: 1 }}
+        waitingLimit={false}
+        onRemove={vi.fn()}
+        onResume={vi.fn()}
+        onRetry={vi.fn()}
+      />,
+    );
+
+  it('says the agent did not start when a failed launch holds it', () => {
+    paused('launch-failed');
+    expect(screen.getByText('the agent did not start')).toBeTruthy();
+  });
+
+  it('is only paused when the person paused it', () => {
+    paused('user');
+    expect(screen.getByText('paused')).toBeTruthy();
+  });
+});
+
 describe("Queue row with a design's notes", () => {
   it('shows the words and a line per note, never the <annotation> markup', () => {
     const page = `/a/d/p/${encodeURIComponent('Главная')}.html`;

@@ -434,7 +434,7 @@ func (r *Runtime) Hook(id string, h Hook) error {
 		case "prompt-submit":
 			in.K = agentstate.PromptSubmit
 		case "stop":
-			in.K = agentstate.Stop
+			in = c.stopInput("")
 		case "stop-failure":
 			in.K, in.TurnFailure = agentstate.StopFailure, h.Failure
 			if in.TurnFailure == "" {

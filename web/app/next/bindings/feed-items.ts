@@ -77,6 +77,8 @@ const isOutgoing = (
 
 const isRefused = (m: MessageView): boolean => m.state.k === 'failed' && m.refused !== null;
 
+const userOf = (entry: Entry): UserEntry | null => (entry.t === 'user' ? entry : null);
+
 const sameWords = (a: string, b: string): boolean => a.trim() === b.trim();
 
 /** Whether a turn that began after the message was written opened with the same words: it was delivered after all. */
@@ -160,6 +162,7 @@ export class ItemsBuilder {
   private turns = new Map<string, ICachedTurn>();
   private gateEntries = new Map<string, Entry>();
   private outgoing = new Map<string, { source: MessageView; handed: boolean; item: OutgoingItem }>();
+  private sent = new Map<string, { source: MessageView; entry: UserEntry }>();
   private last: FeedItem[] | null = null;
   private stale = true;
 
@@ -211,6 +214,7 @@ export class ItemsBuilder {
       items.push(item);
     }
     for (const id of [...this.turns.keys()]) if (!seen.has(id)) this.turns.delete(id);
+    for (const id of [...this.sent.keys()]) if (!seen.has(id)) this.sent.delete(id);
     const log = conversationsStore.get(this.conv)?.modelLog ?? [];
     const placed = withSwitches(items, log, feed.beforeTurnId !== null, (sw) => this.switchItem(sw));
     items.length = 0;
@@ -281,10 +285,36 @@ export class ItemsBuilder {
     return out;
   }
 
+  /**
+   * The prompt of a turn whose user entry the snapshot left out to keep within its size (a message with pictures the
+   * transcript holds inline): our own message that opened the turn stands for it, with the pictures as they were sent.
+   */
+  private sentPrompt(turnId: string): UserEntry | null {
+    for (const clientId of convMessagesStore.get(this.conv) ?? []) {
+      const m = messagesStore.get(clientId);
+      if (!m || m.state.k !== 'done' || m.state.turnId !== turnId) continue;
+      const have = this.sent.get(turnId);
+      if (have && have.source === m) return have.entry;
+      const entry: UserEntry = {
+        t: 'user',
+        id: turnId,
+        turnId,
+        at: m.createdAt,
+        rev: 0,
+        text: m.text,
+        attachments: m.attachments,
+        clientId: m.clientId,
+      };
+      this.sent.set(turnId, { source: m, entry });
+      return entry;
+    }
+    return null;
+  }
+
   private turnItem(id: string, view: TurnView, now: Now | null, stalled: boolean): TurnItem {
     const turn = view.turn!;
     const promptEntry = entryStore.get(key(this.conv, id));
-    const prompt = promptEntry?.t === 'user' ? promptEntry : null;
+    const prompt = promptEntry ? userOf(promptEntry) : this.sentPrompt(id);
     const answerEntry = turn.answerEntryId ? entryStore.get(key(this.conv, turn.answerEntryId)) : undefined;
     const answer = answerEntry?.t === 'say' ? answerEntry : null;
     const woke = promptEntry?.t === 'subagent' ? promptEntry : null;

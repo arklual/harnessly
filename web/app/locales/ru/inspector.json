@@ -143,6 +143,7 @@
   "inspector.gitlabTab.unpushedHint": "Локальные коммиты, которых нет в GitLab",
   "inspector.gitlabTab.unpushed": "+{count} не запушено",
   "inspector.gitlabTab.loading": "Смотрим GitLab…",
+  "inspector.gitlabTab.failed": "GitLab сейчас недоступен с этой машины",
   "inspector.gitlabTab.empty": "Пушей и merge requests в этой сессии пока нет.",
   "inspector.gitlabTab.pushes": "Пуши",
   "inspector.economicsIsland.sourceStatusline": "статус Claude Code",
