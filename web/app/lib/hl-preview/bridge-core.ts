@@ -42,7 +42,38 @@ export type TParentMessage =
    * The page stands on a canvas (a design): Space held over it (`tk:space`) and a drag with the middle button (`tk:pan`)
    * are the canvas's, and are told to the parent. The wheel stays the page's: at the end of its scroll nothing moves.
    */
-  | { type: 'tk:canvas'; on: boolean };
+  | { type: 'tk:canvas'; on: boolean }
+  /**
+   * The blocks the parent pins its notes to: the bridge keeps telling where each one shows (`tk:anchored`) while the page
+   * scrolls, moves or covers it. An empty set stops it.
+   */
+  | { type: 'tk:anchors'; items: IAnchorItem[] };
+
+/** A block a note is pinned to: by the number `tk:picked` gave it, else by its selector (a page loaded again). */
+export interface IAnchorItem {
+  /** The parent's name for it, given back in `tk:anchored`. */
+  key: string;
+  pick: number | null;
+  selector: string;
+}
+
+/** A box in the page's viewport, in its CSS pixels. */
+export interface IAnchorBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Where a pinned block shows. */
+export interface IAnchorGeometry {
+  /** The whole block. */
+  box: IAnchorBox;
+  /** The part on screen: inside the viewport, the ancestors and from under what the page lays over it; null for none. */
+  shown: IAnchorBox | null;
+  /** Something of the page lies over all of what is left of it. */
+  covered: boolean;
+}
 
 /** What is tried on one picked block; null leaves that property as the page has it. */
 export interface IStyleItem {
@@ -153,7 +184,281 @@ export const parseParentMessage = (data: unknown): TParentMessage | null => {
     const items = parseStyleItems(message.items);
     return items ? { type: 'tk:styles', items } : null;
   }
+  if (message.type === 'tk:anchors') {
+    const items = parseAnchorItems(message.items);
+    return items ? { type: 'tk:anchors', items } : null;
+  }
   return null;
+};
+
+const MAX_ANCHORS = 64;
+
+/** The pinned blocks as the parent sent them: one item that is not right drops the whole set. */
+export const parseAnchorItems = (value: unknown): IAnchorItem[] | null => {
+  if (!Array.isArray(value) || value.length > MAX_ANCHORS) return null;
+  const items: IAnchorItem[] = [];
+  for (const raw of value) {
+    if (!raw || typeof raw !== 'object') return null;
+    const { key, pick, selector } = raw as Record<string, unknown>;
+    if (typeof key !== 'string' || !/^[\w.:~-]{1,64}$/.test(key)) return null;
+    if (pick !== null && !(typeof pick === 'number' && Number.isInteger(pick) && pick >= 1)) return null;
+    if (typeof selector !== 'string' || selector.length > 512) return null;
+    items.push({ key, pick, selector });
+  }
+  return items;
+};
+
+/** The part of `a` inside `b`; null when nothing of it is. */
+export const meetBoxes = (a: IAnchorBox, b: IAnchorBox): IAnchorBox | null => {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const right = Math.min(a.x + a.w, b.x + b.w);
+  const bottom = Math.min(a.y + a.h, b.y + b.h);
+  return right > x && bottom > y ? { x, y, w: right - x, h: bottom - y } : null;
+};
+
+/** What `b` leaves of `a` when it lies over a whole side of it (a sticky bar, a sheet, a sidebar); `a` itself otherwise. */
+export const trimBox = (a: IAnchorBox, b: IAnchorBox): IAnchorBox | null => {
+  const edge = 0.5;
+  let { x, y } = a;
+  let right = a.x + a.w;
+  let bottom = a.y + a.h;
+  if (b.x <= x + edge && b.x + b.w >= right - edge) {
+    if (b.y <= y + edge && b.y + b.h > y) y = b.y + b.h;
+    else if (b.y + b.h >= bottom - edge && b.y < bottom) bottom = b.y;
+  } else if (b.y <= y + edge && b.y + b.h >= bottom - edge) {
+    if (b.x <= x + edge && b.x + b.w > x) x = b.x + b.w;
+    else if (b.x + b.w >= right - edge && b.x < right) right = b.x;
+  }
+  return right > x && bottom > y ? { x, y, w: right - x, h: bottom - y } : null;
+};
+
+/** The element a box hangs from in the page's layout: a slot it is shown in, its parent, a shadow root's host. */
+export const layoutParent = (node: any): any =>
+  node.assignedSlot || node.parentElement || (node.parentNode && node.parentNode.host) || null;
+
+/**
+ * The part of a box its ancestors leave: every ancestor that clips its overflow (hidden, scroll, auto, clip; each axis on
+ * its own) cuts it to its padding box. A fixed box escapes them up to an ancestor that holds fixed boxes (a transform, a
+ * filter, a containment), an absolute one up to a positioned ancestor. The root and the body are the viewport's.
+ */
+export const clipByAncestors = (
+  el: any,
+  box: IAnchorBox,
+  win: any,
+  doc: any,
+  core: any,
+): IAnchorBox | null => {
+  const far = 1e7;
+  const holdsFixed = (style: any) =>
+    (style.transform && style.transform !== 'none') ||
+    (style.filter && style.filter !== 'none') ||
+    (style.perspective && style.perspective !== 'none') ||
+    /paint|layout|strict|content/.test(String(style.contain || ''));
+  let left: IAnchorBox | null = box;
+  let escape = String(win.getComputedStyle(el).position);
+  for (let node = core.layoutParent(el); node && left; node = core.layoutParent(node)) {
+    if (node === doc.documentElement || node === doc.body || node.nodeType !== 1) continue;
+    const style = win.getComputedStyle(node);
+    if (escape === 'fixed' && !holdsFixed(style)) continue;
+    if (escape === 'absolute' && style.position === 'static' && !holdsFixed(style)) continue;
+    escape = String(style.position);
+    const cutX = style.overflowX !== 'visible';
+    const cutY = style.overflowY !== 'visible';
+    if (!cutX && !cutY) continue;
+    const rect = node.getBoundingClientRect();
+    // A scaled ancestor: its client sizes are its own pixels, its rect the viewport's.
+    const kx = node.offsetWidth > 0 ? rect.width / node.offsetWidth : 1;
+    const ky = node.offsetHeight > 0 ? rect.height / node.offsetHeight : 1;
+    left = core.meetBoxes(left, {
+      x: cutX ? rect.left + node.clientLeft * kx : -far,
+      y: cutY ? rect.top + node.clientTop * ky : -far,
+      w: cutX ? node.clientWidth * kx : 2 * far,
+      h: cutY ? node.clientHeight * ky : 2 * far,
+    });
+  }
+  return left;
+};
+
+/**
+ * What the page lays over a block: the points of a grid on its visible part are hit-tested. What answers there and is
+ * neither the block, inside it nor under it (an ancestor) lies over it; taken up to the widest of its ancestors that is
+ * not the block's, it cuts the part off when it spans a whole side. Covered when every point is another's and nothing
+ * can be cut off. A block that lets the pointer through (`pointer-events: none`) is not tested: what is under it answers.
+ */
+export const uncover = (el: any, shown: IAnchorBox, win: any, doc: any, core: any) => {
+  const holds = (outer: any, inner: any) => {
+    for (let node = inner; node; node = core.layoutParent(node)) if (node === outer) return true;
+    return false;
+  };
+  const own = (hit: any) => !hit || holds(el, hit) || holds(hit, el);
+  if (win.getComputedStyle(el).pointerEvents === 'none' || typeof doc.elementFromPoint !== 'function')
+    return { shown, covered: false };
+  const layer = (hit: any) => {
+    let top = hit;
+    for (let node = core.layoutParent(hit); node; node = core.layoutParent(node)) {
+      if (node === doc.body || node === doc.documentElement || holds(node, el)) break;
+      if (win.getComputedStyle(node).pointerEvents === 'none') break;
+      top = node;
+    }
+    return top;
+  };
+  let left: IAnchorBox = shown;
+  for (let round = 0; round < 4; round += 1) {
+    const xs = left.w < 3 ? [left.x + left.w / 2] : [left.x + 1, left.x + left.w / 2, left.x + left.w - 1];
+    const ys = left.h < 3 ? [left.y + left.h / 2] : [left.y + 1, left.y + left.h / 2, left.y + left.h - 1];
+    const hits: any[] = [];
+    for (const y of ys) for (const x of xs) hits.push(doc.elementFromPoint(x, y));
+    const others = [...new Set(hits.filter((hit) => !own(hit)))];
+    if (others.length === 0) return { shown: left, covered: false };
+    let cut = false;
+    for (const other of others) {
+      const rect = layer(other).getBoundingClientRect();
+      const next = core.trimBox(left, { x: rect.left, y: rect.top, w: rect.width, h: rect.height });
+      if (!next) return { shown: null, covered: true };
+      if (next.x !== left.x || next.y !== left.y || next.w !== left.w || next.h !== left.h) cut = true;
+      left = next;
+    }
+    if (!cut) {
+      const all = hits.every((hit) => !own(hit));
+      return all ? { shown: null, covered: true } : { shown: left, covered: false };
+    }
+  }
+  return { shown: left, covered: false };
+};
+
+/** Where a pinned block shows now: its box, what is on screen and whether it is covered. */
+export const anchorGeometry = (el: any, win: any, doc: any, core: any): IAnchorGeometry => {
+  const rect = el.getBoundingClientRect();
+  const box = { x: rect.left, y: rect.top, w: rect.width, h: rect.height };
+  const root = doc.documentElement;
+  const view = {
+    x: 0,
+    y: 0,
+    w: (root && root.clientWidth) || win.innerWidth,
+    h: (root && root.clientHeight) || win.innerHeight,
+  };
+  const reach = core.clipByAncestors(el, box, win, doc, core);
+  const inView = reach ? core.meetBoxes(reach, view) : null;
+  if (!inView) return { box, shown: null, covered: false };
+  const { shown, covered } = core.uncover(el, inView, win, doc, core);
+  return { box, shown, covered };
+};
+
+/**
+ * The pinned blocks followed: whatever may move one (a scroll of the page or of any scroller in it, a resize, a change of
+ * the DOM, a size a block takes, a transition or an animation running) asks for one look in the next frame, and the
+ * parent hears `tk:anchored` when something changed. `find` gives the element of an item or null.
+ */
+export const installAnchors = (
+  win: any,
+  doc: any,
+  post: (message: Record<string, unknown>) => void,
+  find: (item: IAnchorItem) => any,
+  core: any,
+) => {
+  let items: IAnchorItem[] = [];
+  const found = new Map<string, any>();
+  let frame = 0;
+  let last = '';
+  let running = 0;
+  let busyUntil = 0;
+  const round = (v: number) => Math.round(v * 100) / 100;
+  const pack = (b: IAnchorBox | null) => (b ? [round(b.x), round(b.y), round(b.w), round(b.h)] : null);
+  const Resize = win.ResizeObserver;
+  const Mutation = win.MutationObserver;
+  const sizes = Resize ? new Resize(() => queue()) : null;
+  const changes = Mutation ? new Mutation(() => queue()) : null;
+  const look = () => {
+    frame = 0;
+    if (items.length === 0) return;
+    const root = doc.documentElement;
+    const out: Record<string, unknown>[] = [];
+    for (const item of items) {
+      let el = found.get(item.key);
+      if (!el || !el.isConnected) {
+        el = find(item);
+        if (el) {
+          found.set(item.key, el);
+          sizes?.observe(el);
+        } else found.delete(item.key);
+      }
+      if (!el) {
+        out.push({ key: item.key, box: null, shown: null, covered: false });
+        continue;
+      }
+      let g: IAnchorGeometry | null = null;
+      try {
+        g = core.anchorGeometry(el, win, doc, core);
+      } catch {
+        g = null;
+      }
+      out.push(
+        g
+          ? { key: item.key, box: pack(g.box), shown: pack(g.shown), covered: g.covered }
+          : { key: item.key, box: null, shown: null, covered: false },
+      );
+    }
+    const message = {
+      type: 'tk:anchored',
+      vw: (root && root.clientWidth) || win.innerWidth,
+      vh: (root && root.clientHeight) || win.innerHeight,
+      items: out,
+    };
+    const text = JSON.stringify(message);
+    if (text !== last) {
+      last = text;
+      post(message);
+    }
+    // While something animates, every frame is looked at; a lost end event stops it after a while.
+    if (running > 0 && Date.now() < busyUntil) queue();
+    else running = 0;
+  };
+  const queue = () => {
+    if (!frame && items.length > 0) frame = win.requestAnimationFrame(look);
+  };
+  const start = () => {
+    running += 1;
+    busyUntil = Date.now() + 3000;
+    queue();
+  };
+  const stop = () => {
+    running = Math.max(0, running - 1);
+    queue();
+  };
+  win.addEventListener('scroll', queue, { capture: true, passive: true });
+  win.addEventListener('resize', queue);
+  for (const type of ['transitionrun', 'animationstart']) win.addEventListener(type, start, true);
+  for (const type of ['transitionend', 'transitioncancel', 'animationend', 'animationcancel'])
+    win.addEventListener(type, stop, true);
+  // What moves without a word (a change of the page's own timers' making that no event or observer sees) is caught by a
+  // slow look while there is anything to follow.
+  let slow = 0;
+  return (next: IAnchorItem[]) => {
+    const had = items.length > 0;
+    items = next;
+    found.clear();
+    sizes?.disconnect();
+    changes?.disconnect();
+    win.clearInterval(slow);
+    slow = 0;
+    last = '';
+    if (items.length === 0) {
+      if (had) post({ type: 'tk:anchored', vw: 0, vh: 0, items: [] });
+      return;
+    }
+    slow = win.setInterval(queue, 500);
+    if (doc.documentElement) {
+      sizes?.observe(doc.documentElement);
+      changes?.observe(doc.documentElement, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        characterData: true,
+      });
+    }
+    queue();
+  };
 };
 
 /** Where Space is the page's own: a field being typed in. */
@@ -753,6 +1058,28 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
     post({ type: 'tk:styled', gone: missing });
   };
 
+  // The blocks the parent's notes are pinned to: by number while it is the block its selector names (a number from a page
+  // loaded before may name another block now), else the first that the selector finds.
+  const query = (selector: string) => {
+    try {
+      return selector ? doc.querySelector(selector) : null;
+    } catch {
+      return null;
+    }
+  };
+  const findAnchor = (item: any) => {
+    const el = item.pick === null ? null : pickedBlocks.get(item.pick);
+    if (!el || !el.isConnected) return query(item.selector);
+    let fits = true;
+    try {
+      fits = !item.selector || el.matches(item.selector);
+    } catch {
+      fits = true;
+    }
+    return fits ? el : (query(item.selector) ?? el);
+  };
+  const setAnchors = core.installAnchors(win, doc, post, findAnchor, core);
+
   const nav = () => {
     if (win.location.href === lastUrl) return;
     lastUrl = win.location.href;
@@ -962,6 +1289,7 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
       else if (message.type === 'tk:highlight') flash(message.selector);
       else if (message.type === 'tk:pick') setPicking(message.on, false);
       else if (message.type === 'tk:styles') setStyles(message.items);
+      else if (message.type === 'tk:anchors') setAnchors(message.items);
       else if (message.type === 'tk:canvas') {
         canvas = message.on;
         if (!canvas) postSpace(false);

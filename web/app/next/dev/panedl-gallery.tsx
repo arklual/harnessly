@@ -2,7 +2,10 @@
 // installation's next-ui feature. &view=library shows the library alone, &view=design (the default) an open design;
 // &states=0 gives the page no settings, &pages=1 only one page, &pages=many eight of them (the pager's list gets its search), &loading=1 keeps the page loading, &theme=light|dark and &lang=en|ru pick the look.
 // &nav=1 gives the page an app's own bars, a header that sticks to the top and a tab bar fixed to the bottom, to see
-// that the pane's controls leave them free on a phone.
+// that the pane's controls leave them free on a phone. &bridge=1 puts the slot's real bridge into the page (its script is
+// asked for at /__tk/bridge.js of the gallery, which a test answers with the built dist/preview-bridge.js): the pins
+// then follow their blocks. The page has a row of chips that scrolls sideways, a list that scrolls in its own box and a
+// sidebar «Фильтры» that slides over the page, to see a pin cut, followed and hidden.
 // The chat's field on the left is the real composer: a block picked on the page lands in
 // it as a chip. The page is a blob document that speaks the slot's bridge, so picking and settings work as on a
 // machine. Never part of a production path.
@@ -45,35 +48,8 @@ const MANY_PAGES: ISitePage[] = [
   })),
 ];
 
-/** The board: a phone's screen with the blocks the person can pick, speaking the bridge as the slot's does. */
-const pageSource = (states: boolean, dark: boolean, nav: boolean) => `<!doctype html><meta charset="utf-8">
-<style>
-  body { margin: 0; font: 16px/1.4 system-ui, sans-serif; background: ${dark ? '#17171c' : '#f4f2ee'}; color: ${dark ? '#f2f2f5' : '#1b1b21'}; }
-  .hero { margin: 0; padding: 40px 28px 32px; background: #b8f06a; color: #101010; }
-  .hero h1 { margin: 0 0 6px; color: #2742e8; font-size: 30px; }
-  .hero h2 { margin: 0 0 20px; font-size: 28px; line-height: 1.1; }
-  .card { background: #fff; border-radius: 16px; padding: 14px 16px; margin: 0 0 10px; color: #222; }
-  .card small { display: block; color: #777; }
-  .cta { display: block; width: 100%; box-sizing: border-box; padding: 16px; border: 0; border-radius: 14px; background: #2742e8; color: #fff; font: 700 20px system-ui; }
-  section { padding: 24px 28px; }
-  .top { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; background: #101010; color: #fff; font-weight: 700; }
-  .tabs { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-around; padding: 10px 0 14px; background: #101010; color: #bbb; font-size: 12px; }
-  .tabs b { color: #fff; }
-  .top ~ section { padding-bottom: 88px; }
-</style>
-${
-  nav
-    ? `<div class="top"><span>Островок</span><span>Войти</span></div>
-<nav class="tabs"><b>Поиск</b><span>Избранное</span><span>Поездки</span><span>Профиль</span></nav>`
-    : ''
-}
-<div class="hero"><h1>Островок!</h1><h2>Найдём отель<br>под вашу поездку</h2>
-  <div class="card"><small>Направление</small><b>Барселона</b></div>
-  <div class="card"><small>Даты</small><b>12–15 ноя</b></div>
-  <button class="cta">Найти</button></div>
-<section><h3>Для семьи с малышом</h3><p>Барселона, 12–15 ноября · ребёнку 1 год</p>
-  <div class="card"><b>Отель у Рамбла-де-Каталунья</b><small>Эшампле · 6 мин до пл. Каталонии</small></div></section>
-<script>
+/** The bridge of the slot as the made-up page speaks it: picking, settings and the canvas's keys, no following of pins. */
+const fakeBridge = (states: boolean) => `<script>
   var picking = false, seq = 0, ids = new WeakMap();
   var send = function (m) { parent.postMessage(m, '*'); };
   var tweaks = ${
@@ -129,6 +105,56 @@ ${
   }, true);
   send({ type: 'tk:hello' });
 </script>`;
+
+/** The board: a phone's screen with the blocks the person can pick, speaking the bridge as the slot's does. */
+const pageSource = (
+  states: boolean,
+  dark: boolean,
+  nav: boolean,
+  bridge: boolean,
+) => `<!doctype html><meta charset="utf-8">
+${bridge ? `<script src="${window.location.origin}/__tk/bridge.js" data-parent="${window.location.origin}"></script>` : ''}
+<style>
+  body { margin: 0; font: 16px/1.4 system-ui, sans-serif; background: ${dark ? '#17171c' : '#f4f2ee'}; color: ${dark ? '#f2f2f5' : '#1b1b21'}; }
+  .hero { margin: 0; padding: 40px 28px 32px; background: #b8f06a; color: #101010; }
+  .hero h1 { margin: 0 0 6px; color: #2742e8; font-size: 30px; }
+  .hero h2 { margin: 0 0 20px; font-size: 28px; line-height: 1.1; }
+  .card { background: #fff; border-radius: 16px; padding: 14px 16px; margin: 0 0 10px; color: #222; }
+  .card small { display: block; color: #777; }
+  .cta { display: block; width: 100%; box-sizing: border-box; padding: 16px; border: 0; border-radius: 14px; background: #2742e8; color: #fff; font: 700 20px system-ui; }
+  section { padding: 24px 28px; }
+  .top { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; background: #101010; color: #fff; font-weight: 700; }
+  .tabs { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-around; padding: 10px 0 14px; background: #101010; color: #bbb; font-size: 12px; }
+  .tabs b { color: #fff; }
+  .top ~ section { padding-bottom: 88px; }
+  .chips { display: flex; gap: 8px; overflow-x: auto; padding: 12px 20px; scrollbar-width: none; }
+  .chip { flex: none; padding: 8px 14px; border-radius: 999px; background: #fff; color: #222; font-weight: 600; }
+  .chip.on { background: #222; color: #fff; }
+  .list { height: 220px; overflow-y: auto; margin: 0 20px; padding: 10px; border-radius: 18px; background: rgba(0,0,0,.06); }
+  .list .card { height: 64px; }
+  .side { position: fixed; top: 0; bottom: 0; right: 0; width: 70%; z-index: 5; padding: 24px; box-sizing: border-box; background: #fff; color: #222; box-shadow: -8px 0 24px rgba(0,0,0,.2); transform: translateX(110%); transition: transform 240ms ease; }
+  .side.open { transform: none; }
+  .filters { margin: 12px 20px; padding: 10px 14px; border: 0; border-radius: 12px; background: #222; color: #fff; font: 600 15px system-ui; }
+  .more .card { height: 90px; }
+</style>
+${
+  nav
+    ? `<div class="top"><span>Островок</span><span>Войти</span></div>
+<nav class="tabs"><b>Поиск</b><span>Избранное</span><span>Поездки</span><span>Профиль</span></nav>`
+    : ''
+}
+<div class="hero"><h1>Островок!</h1><h2>Найдём отель<br>под вашу поездку</h2>
+  <div class="card"><small>Направление</small><b>Барселона</b></div>
+  <div class="card"><small>Даты</small><b>12–15 ноя</b></div>
+  <button class="cta">Найти</button></div>
+<section><h3>Для семьи с малышом</h3><p>Барселона, 12–15 ноября · ребёнку 1 год</p>
+  <div class="card"><b>Отель у Рамбла-де-Каталунья</b><small>Эшампле · 6 мин до пл. Каталонии</small></div></section>
+<div class="chips"><span class="chip on">Все 64</span><span class="chip">Номера 22</span><span class="chip">Ванная 8</span><span class="chip">Завтрак 11</span><span class="chip">Бассейн 4</span><span class="chip">Парковка 9</span><span class="chip">Терраса 3</span><span class="chip">Кухня 5</span><span class="chip">Вид на море 7</span><span class="chip">Тишина 12</span></div>
+<button class="filters" onclick="document.querySelector('.side').classList.toggle('open')">Фильтры</button>
+<div class="list">${Array.from({ length: 8 }, (_, i) => `<div class="card"><b>Номер ${i + 1}</b><small>${2 + (i % 3)} гостя · ${7900 + i * 650} ₽</small></div>`).join('')}</div>
+<section class="more">${Array.from({ length: 6 }, (_, i) => `<div class="card"><b>Отель ${i + 2}</b><small>${i + 3} мин до моря</small></div>`).join('')}</section>
+<aside class="side"><h3>Фильтры</h3><p>Цена, удобства, рейтинг</p></aside>
+${bridge ? '' : fakeBridge(states)}`;
 
 const shot = (a: string, b: string) =>
   `data:image/svg+xml;utf8,${encodeURIComponent(
@@ -192,6 +218,7 @@ const Viewer = ({
   many,
   loading,
   nav,
+  bridge,
 }: {
   states: boolean;
   dark: boolean;
@@ -199,6 +226,7 @@ const Viewer = ({
   many: boolean;
   loading: boolean;
   nav: boolean;
+  bridge: boolean;
 }) => {
   const [tab, setTab] = useState(FIRST);
   const [reloadKey, setReloadKey] = useState(0);
@@ -206,8 +234,8 @@ const Viewer = ({
   const pages = single ? all.slice(0, 1) : all;
   // A blob page is of the gallery's own origin, which the view can post to (a data: page has the origin «null»).
   const src = useMemo(
-    () => URL.createObjectURL(new Blob([pageSource(states, dark, nav)], { type: 'text/html' })),
-    [states, dark, nav],
+    () => URL.createObjectURL(new Blob([pageSource(states, dark, nav, bridge)], { type: 'text/html' })),
+    [states, dark, nav, bridge],
   );
   const path = tab.hist[tab.hi];
   const { stage, chat } = usePaneChatStage({
@@ -329,6 +357,7 @@ const PanedlGallery = () => {
               many={query.pages === 'many'}
               loading={query.loading === '1'}
               nav={query.nav === '1'}
+              bridge={query.bridge === '1'}
             />
           )}
         </ToolPane>

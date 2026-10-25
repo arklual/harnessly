@@ -16,6 +16,7 @@ import {
   type TStyleKey,
 } from '@/next/features/designly/element-style';
 import { pickedLabel, type IPicked, type IPickedLook } from '@/next/features/designly/page-bridge';
+import { DRAFT_ANCHOR, useNoteAnchor } from '@/next/features/designly/note-anchor';
 import { dragNote, keepNotePos, readNotePos } from '@/next/features/designly/note-drag';
 import type { IPoint } from '@/next/features/designly/site-drag';
 import { plural, t } from '@/next/i18n';
@@ -478,15 +479,7 @@ const NotePin = ({
   onOpen: () => void;
 }) => {
   const ref = useRef<HTMLDivElement>(null);
-  const { rect } = note.picked;
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.setProperty('--x', `${rect.x}px`);
-    el.style.setProperty('--y', `${rect.y}px`);
-    el.style.setProperty('--w', `${rect.width}px`);
-    el.style.setProperty('--h', `${rect.height}px`);
-  }, [rect.x, rect.y, rect.width, rect.height]);
+  useNoteAnchor(ref, note.id, note.picked.rect);
   return (
     <div
       ref={ref}
@@ -494,15 +487,18 @@ const NotePin = ({
       data-open={open}
       data-state={leaving ? PRESENCE.closing : PRESENCE.open}
     >
-      <button
-        type="button"
-        className="hx-npin__dot"
-        aria-label={t('next.notes.pin', { n, label: pickedLabel(note.picked) })}
-        onClick={onOpen}
-      >
-        {n}
-      </button>
-      {note.text && <span className="hx-npin__tip">{note.text}</span>}
+      <span className="hx-npin__frame" />
+      <span className="hx-npin__mark">
+        <button
+          type="button"
+          className="hx-npin__dot"
+          aria-label={t('next.notes.pin', { n, label: pickedLabel(note.picked) })}
+          onClick={onOpen}
+        >
+          {n}
+        </button>
+        {note.text && <span className="hx-npin__tip">{note.text}</span>}
+      </span>
     </div>
   );
 };
@@ -511,14 +507,7 @@ const NotePin = ({
 const NoteLasso = ({ rect }: { rect: IPicked['rect'] | null }) => {
   const ref = useRef<HTMLDivElement>(null);
   const { value, state } = usePresence(rect, LASSO_OUT_MS);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el || !value) return;
-    el.style.setProperty('--lx', `${value.x}px`);
-    el.style.setProperty('--ly', `${value.y}px`);
-    el.style.setProperty('--lw', `${value.width}px`);
-    el.style.setProperty('--lh', `${value.height}px`);
-  }, [value]);
+  useNoteAnchor(ref, DRAFT_ANCHOR, value);
   if (!value) return null;
   return <div ref={ref} className="hx-lasso" data-on={state === PRESENCE.open} aria-hidden="true" />;
 };

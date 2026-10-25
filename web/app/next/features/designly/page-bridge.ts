@@ -2,7 +2,7 @@
 // framed it: `tk:pick {on}` arms one pick, the person's click answers `tk:picked` with the block and `tk:pick {on:false}`
 // ends it; a page that loaded says `tk:hello`, a page that is on its way says `tk:progress {state, resources}` (its
 // document's state and the files taken so far, throttled), a page that is scrolled says `tk:scroll {y}` (the bridge
-// throttles it).
+// throttles it), and while the site pins notes to blocks (`tk:anchors`) the page tells where they show (`tk:anchored`).
 // The library's script in a board speaks for its settings: `tk:lib-ready` when it is there, `tk:tweaks {controls}` with
 // what the board offers; the site answers `tk:tweaks-host {on, open}` (it draws the panel) and sends `tk:tweak {name,
 // value}` for a change, and the page's own `tk:tweaks-panel {open}` asks the site to show or hide its panel.
@@ -36,6 +36,31 @@ export interface IPicked {
   component: string | null;
   /** The block's markup, clipped by the bridge: the agent finds the block in the board by it. */
   html: string;
+}
+
+/** A box in the page's viewport, in its CSS pixels. */
+export interface IAnchorBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Where a block a note is pinned to shows on the page, as its bridge tells it. */
+export interface IAnchorGeo {
+  /** The whole block; null when the page has no such block now. */
+  box: IAnchorBox | null;
+  /** What is on screen: in the viewport, in its ancestors, from under what the page lays over it. */
+  shown: IAnchorBox | null;
+  /** The page lays something over all of it. */
+  covered: boolean;
+}
+
+/** The pinned blocks at one moment, by the site's keys, and the page's viewport. */
+export interface IAnchorReport {
+  vw: number;
+  vh: number;
+  items: ReadonlyMap<string, IAnchorGeo>;
 }
 
 /** A value a setting holds: a board's settings are plain words, numbers and switches. */
@@ -83,7 +108,9 @@ export type TBridgeMessage =
   /** Space held (or let go) over the page: the canvas's hand. */
   | { k: 'space'; down: boolean }
   /** A pan of the canvas from the page, in the screen's pixels: a wheel it cannot scroll by, a drag with the middle button. */
-  | { k: 'pan'; dx: number; dy: number; drag: boolean };
+  | { k: 'pan'; dx: number; dy: number; drag: boolean }
+  /** Where the pinned blocks show now. */
+  | { k: 'anchored'; report: IAnchorReport };
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const clip = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
@@ -138,6 +165,31 @@ const readTweak = (raw: unknown): ITweak | null => {
   };
 };
 
+const MAX_ANCHORS = 64;
+/** A page's pixels are clipped to a sane range: the page's word is data. */
+const MAX_COORD = 1e6;
+
+const readBox = (raw: unknown): IAnchorBox | null => {
+  if (!Array.isArray(raw) || raw.length !== 4 || !raw.every(isNum)) return null;
+  const [x, y, w, h] = raw.map((v: number) => Math.max(-MAX_COORD, Math.min(MAX_COORD, v)));
+  return w >= 0 && h >= 0 ? { x, y, w, h } : null;
+};
+
+const readAnchored = (m: Record<string, unknown>): IAnchorReport | null => {
+  if (!isNum(m.vw) || !isNum(m.vh) || !Array.isArray(m.items)) return null;
+  const items = new Map<string, IAnchorGeo>();
+  for (const raw of m.items.slice(0, MAX_ANCHORS)) {
+    const a = (raw ?? {}) as Record<string, unknown>;
+    if (typeof a.key !== 'string' || a.key.length > 64) continue;
+    items.set(a.key, {
+      box: readBox(a.box),
+      shown: readBox(a.shown),
+      covered: a.covered === true,
+    });
+  }
+  return { vw: Math.max(0, m.vw), vh: Math.max(0, m.vh), items };
+};
+
 /** A forwarded wheel is clipped: the page's word is data, not a command to jump. */
 const MAX_WHEEL = 2000;
 
@@ -180,6 +232,10 @@ export const readBridgeMessage = (data: unknown): TBridgeMessage | null => {
           drag: m.by === 'drag',
         }
       : null;
+  if (m.type === 'tk:anchored') {
+    const report = readAnchored(m);
+    return report ? { k: 'anchored', report } : null;
+  }
   if (m.type !== 'tk:picked' || typeof m.selector !== 'string' || typeof m.tag !== 'string') return null;
   const r = (m.rect ?? {}) as Record<string, unknown>;
   if (!isNum(r.x) || !isNum(r.y) || !isNum(r.width) || !isNum(r.height)) return null;

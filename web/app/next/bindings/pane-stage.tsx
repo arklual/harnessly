@@ -4,6 +4,7 @@
 // chat's draft. The page itself changes when the agent writes the board's file.
 import { useState } from 'react';
 import { NoteCard, useSiteStage, type IStageOptions } from '@/next/bindings/site-stage';
+import { anchorItems } from '@/next/features/designly/note-anchor';
 import { itemsOf, NO_EDIT } from '@/next/features/designly/element-style';
 import type { ISitePaneChat, ISiteStage } from '@/next/features/designly/site-view';
 import {
@@ -67,6 +68,7 @@ export const usePaneStage = ({ machine, fromChat, pageUrl, port }: IStageOptions
     onPickEnd: () => setPicking(false),
     onBridge: setBridged,
     styles: itemsOf(notes, noteDraft),
+    anchors: anchorItems(notes, noteDraft),
     onStyled: setGoneBlocks,
     sview: false,
     onSview: () => undefined,
