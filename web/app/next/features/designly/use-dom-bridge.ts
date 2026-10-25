@@ -64,6 +64,18 @@ export interface IDomBridge {
   reload: () => void;
 }
 
+/**
+ * Before its page has loaded the frame holds a blank page of this window's own origin: a message to the slot's origin
+ * would be refused there (WebKit logs it). The page says it is ready once it has come, and is asked then.
+ */
+const ownBlank = (win: Window): boolean => {
+  try {
+    return win.location.href === 'about:blank';
+  } catch {
+    return false;
+  }
+};
+
 /** The frame is the page's slot: its window, and the origin its messages must come from. */
 export const useDomBridge = (
   frameRef: RefObject<HTMLIFrameElement | null>,
@@ -95,8 +107,8 @@ export const useDomBridge = (
 
   const send = (message: Record<string, unknown>) => {
     const target = frameRef.current;
-    if (!target || src === null) return;
-    target.contentWindow?.postMessage(message, new URL(src, window.location.href).origin);
+    if (!target?.contentWindow || src === null || ownBlank(target.contentWindow)) return;
+    target.contentWindow.postMessage(message, new URL(src, window.location.href).origin);
   };
 
   /** A request the page answers by its number; no answer in time is null. */

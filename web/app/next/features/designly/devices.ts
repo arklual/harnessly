@@ -154,6 +154,8 @@ export interface IViewport {
 
 // The field (island, notes) floats over the page: a device keeps the whole area, its bottom as narrow as the sides.
 const PAD = 48;
+/** «Адаптивно» leaves this much canvas round the page (the area's padding in site.css): there is always some to grab. */
+export const FILL_INSET = 12;
 
 /** The viewport for a device in an area; `size` is the person's own size of «Резина», `rot` turns a device. */
 export const viewportOf = (
@@ -177,17 +179,9 @@ export const viewportOf = (
     };
   }
   if (device.id === 'fill' && !size) {
-    return {
-      kind: VP_KIND.fill,
-      rot: false,
-      vw: area.w,
-      vh: area.h,
-      cvh: area.h,
-      bw: area.w,
-      bh: area.h,
-      fit: 1,
-      k: 1,
-    };
+    const w = Math.max(0, area.w - 2 * FILL_INSET);
+    const h = Math.max(0, area.h - 2 * FILL_INSET);
+    return { kind: VP_KIND.fill, rot: false, vw: w, vh: h, cvh: h, bw: w, bh: h, fit: 1, k: 1 };
   }
   const custom = device.id === 'fill';
   const turned = !custom && rot;

@@ -76,6 +76,7 @@ export interface IRowHandlers {
   /** A favorite one place up (-1) or down (1). */
   shift: (chat: ISidebarChat, direction: -1 | 1) => void;
   copyLink: ((id: string) => void) | undefined;
+  openInNewTab: ((id: string) => void) | undefined;
   terminal: ((id: string) => void) | undefined;
   stopTerminal: ((id: string) => void) | undefined;
 }
@@ -145,7 +146,7 @@ const ChatRow = ({
   const look = chat.status === CHAT_STATUS.none ? null : STATUS_LOOK[chat.status];
   const busy = pending !== undefined;
   const label = pending === PENDING.slow ? t('next.chatRow.slow') : (chat.waitsFor ?? look?.label);
-  const { copyLink, terminal, stopTerminal } = handlers;
+  const { copyLink, openInNewTab, terminal, stopTerminal } = handlers;
   const showMenu = !busy && rename === RENAME.off;
   const rowClass = enter ? `${ROW_CLASS[variant]} hx-enter` : ROW_CLASS[variant];
 
@@ -248,6 +249,7 @@ const ChatRow = ({
             onMove={(projectId) => handlers.move(chat.id, projectId)}
             onDelete={() => handlers.remove(chat.id)}
             onCopyLink={copyLink ? () => copyLink(chat.id) : undefined}
+            onOpenInNewTab={openInNewTab ? () => openInNewTab(chat.id) : undefined}
             onTerminal={terminal ? () => terminal(chat.id) : undefined}
             onStopTerminal={stopTerminal && chat.canStopTerminal ? () => stopTerminal(chat.id) : undefined}
             onOpenChange={(open) => {

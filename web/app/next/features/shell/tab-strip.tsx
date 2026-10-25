@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type 
 import Icon from '@/next/ui/icon';
 import Tooltip from '@/next/ui/tooltip';
 import { useLeavingList } from '@/next/ui/presence';
-import useDrag, { AXIS } from '@/next/ui/use-drag';
+import useDrag, { afterTouchClick, AXIS } from '@/next/ui/use-drag';
 import useFlip from '@/next/ui/use-flip';
 import TabMenu, { type ITabMenuAt } from '@/next/features/shell/tab-menu';
 import { planTabMove, TAB, TAB_KINDS } from '@/next/features/shell/tab-order';
@@ -16,9 +16,6 @@ import { t } from '@/next/i18n';
 
 /** A tab's exit, as long as hx-gtab-out in tabs.css. */
 const TAB_EXIT_MS = 180;
-
-/** The longest wait for the click a touch ends with, before the menu opens without it. */
-const TOUCH_CLICK_MS = 450;
 
 /** How an agent at work shows on a tab: its icon turns, quickly for a turn, slowly for what runs in the background. */
 export const PACE = { working: 'working', background: 'background' } as const;
@@ -74,19 +71,6 @@ const TabStrip = ({
     setMenuOpen(true);
   };
 
-  // A finger let go is followed by the mouse events a browser makes of a touch, and the menu would take their press for
-  // one outside it: it opens after the click that ends them (or, when none comes, a moment later).
-  const openAfterTouch = (tabId: string, x: number, y: number) => {
-    let timer = 0;
-    const show = () => {
-      window.removeEventListener('click', show, true);
-      window.clearTimeout(timer);
-      openMenu(tabId, x, y);
-    };
-    window.addEventListener('click', show, { capture: true, once: true });
-    timer = window.setTimeout(show, TOUCH_CLICK_MS);
-  };
-
   const drag = useDrag({
     listRef,
     dragKinds: TAB_KINDS,
@@ -100,7 +84,7 @@ const TabStrip = ({
         target,
       ),
     onDrop: (plan) => onMove(plan.id, plan.index),
-    onHoldRelease: (source, point) => openAfterTouch(source.id, point.x, point.y),
+    onHoldRelease: (source, point) => afterTouchClick(() => openMenu(source.id, point.x, point.y)),
   });
   useFlip(listRef, true, AXIS.x);
 

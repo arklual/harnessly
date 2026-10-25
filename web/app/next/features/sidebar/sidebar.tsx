@@ -39,7 +39,7 @@ import {
 } from '@/next/features/sidebar/favorites';
 import { DAY_GROUP, sectionsOf, type TDayGroup } from '@/next/features/sidebar/group';
 import MenuPanel, { useMenuActions } from '@/next/ui/menu-panel';
-import useDrag from '@/next/ui/use-drag';
+import useDrag, { afterTouchClick } from '@/next/ui/use-drag';
 import MachineAlert from '@/next/features/sidebar/machine-alert';
 import MachineCard from '@/next/features/sidebar/machine-card';
 import useRailTip, { isRail } from '@/next/features/sidebar/use-rail-tip';
@@ -321,8 +321,9 @@ const Sidebar = ({
   useLayoutEffect(() => {
     latest.current = { actions, run, onOpen, renameEnd, favView };
   });
-  const { onCopyLink, onTerminal, onStopTerminal } = actions;
+  const { onCopyLink, onOpenInNewTab, onTerminal, onStopTerminal } = actions;
   const hasCopyLink = onCopyLink !== undefined;
+  const hasNewTab = onOpenInNewTab !== undefined;
   const hasTerminal = onTerminal !== undefined;
   const hasStopTerminal = onStopTerminal !== undefined;
   const handlers = useMemo<IRowHandlers>(() => {
@@ -350,12 +351,13 @@ const Sidebar = ({
       copyLink: hasCopyLink
         ? (id) => act(id, t('next.sidebar.copyFailed'), (now) => now.onCopyLink?.(id))
         : undefined,
+      openInNewTab: hasNewTab ? (id) => latest.current.actions.onOpenInNewTab?.(id) : undefined,
       terminal: hasTerminal ? (id) => latest.current.actions.onTerminal?.(id) : undefined,
       stopTerminal: hasStopTerminal
         ? (id) => act(id, t('next.sidebar.stopTerminalFailed'), (now) => now.onStopTerminal?.(id))
         : undefined,
     };
-  }, [hasCopyLink, hasTerminal, hasStopTerminal]);
+  }, [hasCopyLink, hasNewTab, hasTerminal, hasStopTerminal]);
 
   const renderRow = (chat: ISidebarChat, variant: TRowVariant, enter?: IRowEnter) => (
     <ChatRow
@@ -465,6 +467,15 @@ const Sidebar = ({
       return can[plan.op] ? plan : null;
     },
     onDrop: runPlan,
+    // A finger held on a chat and let go where it was: its «…» menu, as a long press opens one elsewhere.
+    onHoldRelease: (source) => {
+      if (source.kind !== DRAG.chat) return;
+      afterTouchClick(() =>
+        listRef.current
+          ?.querySelector<HTMLElement>(`[data-chat="${CSS.escape(source.id)}"] .hx-item__menu`)
+          ?.click(),
+      );
+    },
   });
 
   const projectOpen = (id: string, chatsOfProject: readonly ISidebarChat[]) =>

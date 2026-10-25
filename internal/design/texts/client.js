@@ -599,6 +599,27 @@
   setInterval(function () { tellHost(false); }, 1000);
   if (parentWin) { try { parentWin.postMessage({ type: 'tk:lib-ready' }, hostOrigin); } catch (e) {} }
 
+  // The canvas's zoom lives in the host: a pinch (a wheel with ctrl on a trackpad), ⌘/Ctrl + wheel and Safari's gesture
+  // over the board would zoom the browser's page or nothing. They are told to the host as a wheel's delta at the cursor
+  // (`tk:wheel`); the plain wheel stays the board's own scroll.
+  if (parentWin) {
+    var tellCanvas = function (message) { try { parentWin.postMessage(message, hostOrigin); } catch (e) {} };
+    var wheelOf = function (event, dy) { tellCanvas({ type: 'tk:wheel', x: Number(event.clientX) || 0, y: Number(event.clientY) || 0, dy: dy }); };
+    window.addEventListener('wheel', function (event) {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      wheelOf(event, Number(event.deltaY) || 0);
+    }, { capture: true, passive: false });
+    var gestureScale = 1;
+    window.addEventListener('gesturestart', function (event) { event.preventDefault(); gestureScale = 1; }, { capture: true, passive: false });
+    window.addEventListener('gesturechange', function (event) {
+      event.preventDefault();
+      var scale = Number(event.scale) || 1;
+      wheelOf(event, -Math.log(scale / gestureScale) / 0.01);
+      gestureScale = scale;
+    }, { capture: true, passive: false });
+  }
+
   // The host's DevTools read the page's DOM through this bridge: a branch of the tree asked for by a path of element
   // indices (bounded in depth and size), a node's box and computed styles, a frame drawn over a node, and one click that
   // picks a node. Only the host that framed the page is answered (the origin check above), and what goes back is tags,

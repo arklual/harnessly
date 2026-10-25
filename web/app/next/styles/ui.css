@@ -1094,9 +1094,11 @@ button[data-pic='true']:focus-visible {
 [data-drag-held] [data-dragging='true'][data-drag-settle] {
   transition: transform var(--hx-drag-ms, 180ms) var(--hx-ease-out);
 }
+/* Without its clip a box in a grid or a flex would grow to its longest line: it keeps its width, the rows their «…». */
 [data-drag-held] [data-drag-host] {
   position: relative;
   z-index: 5;
+  min-width: 0;
   overflow: visible;
 }
 @media (prefers-reduced-motion: reduce) {

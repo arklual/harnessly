@@ -29,6 +29,7 @@
   "next.rowMenu.move": "Перенести в проект",
   "next.rowMenu.unassign": "Убрать из проекта",
   "next.rowMenu.newProject": "Новый проект…",
+  "next.rowMenu.openInNewTab": "Открыть в новой вкладке",
   "next.rowMenu.copyLink": "Скопировать ссылку",
   "next.rowMenu.delete": "Удалить",
   "next.rowMenu.deleteAsk": "Удалить «{title}»?",

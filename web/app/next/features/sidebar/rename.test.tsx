@@ -66,6 +66,7 @@ const Harness = ({ onRename }: { onRename: (id: string, title: string) => Promis
     place: vi.fn(),
     shift: vi.fn(),
     copyLink: undefined,
+    openInNewTab: undefined,
     terminal: undefined,
   };
   return (
