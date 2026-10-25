@@ -14,6 +14,7 @@
 // view. The lock leaves the view as it is: no pan, no zoom, only a fit can be picked (and is kept).
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { IPoint } from '@/next/features/designly/site-drag';
+import { startView, type IViewMemory } from '@/next/features/designly/view-memory';
 import {
   FIT,
   fitView,
@@ -35,6 +36,12 @@ import {
   type IZoom,
   type TFit,
 } from '@/next/features/designly/site-zoom';
+
+/** The view a design kept and the way to keep it again; without it the canvas starts at its fit and keeps nothing. */
+export interface ICanvasMemory {
+  start: Pick<IViewMemory, 'fit' | 'zoom' | 'box' | 'locked'>;
+  onChange: (view: Pick<IViewMemory, 'fit' | 'zoom' | 'box' | 'locked'>) => void;
+}
 
 export interface ICanvasZoom {
   /** The scale the person reads, in percent. */
@@ -98,16 +105,37 @@ export const useCanvasZoom = (
   resetKey: string,
   /** The box's size at the layout's fit, which a fit counts from (the box's own size may still be on its way there). */
   box: { w: number; h: number },
+  memory?: ICanvasMemory,
 ): ICanvasZoom => {
   const view = useRef<IZoom>(ZOOM_FIT);
   const shift = useRef<IPoint>({ x: 0, y: 0 });
-  const fitRef = useRef<TFit | null>(FIT.auto);
-  const lockedRef = useRef(false);
+  const startFit = memory ? memory.start.fit : FIT.auto;
+  const startLocked = memory?.start.locked ?? false;
+  const fitRef = useRef<TFit | null>(startFit);
+  const lockedRef = useRef(startLocked);
   const settle = useRef(0);
+  // A free view kept from before waits for the box to have its size (and the area its own) to be put back over it.
+  const restore = useRef<ICanvasMemory['start'] | null>(
+    memory && memory.start.fit === null ? memory.start : null,
+  );
   const [shown, setShown] = useState<IShown>(shownOf(ZOOM_FIT));
-  const [fitMode, setFitMode] = useState<TFit | null>(FIT.auto);
-  const [locked, setLocked] = useState(false);
+  const [fitMode, setFitMode] = useState<TFit | null>(startFit);
+  const [locked, setLocked] = useState(startLocked);
   const boxRef = useRef(box);
+  const onChange = useRef(memory?.onChange);
+  useLayoutEffect(() => {
+    onChange.current = memory?.onChange;
+  });
+  /** Tells what the view is now (not while a kept free view is still to come back). */
+  const report = () => {
+    if (restore.current !== null) return;
+    onChange.current?.({
+      fit: fitRef.current,
+      zoom: view.current,
+      box: boxRef.current,
+      locked: lockedRef.current,
+    });
+  };
   useLayoutEffect(() => {
     boxRef.current = box;
   });
@@ -177,6 +205,7 @@ export const useCanvasZoom = (
     section.style.setProperty('--zcy', `${shift.current.y}px`);
     const nextShown = shownOf(next);
     setShown((was) => (was.s === nextShown.s && was.zoomed === nextShown.zoomed ? was : nextShown));
+    report();
   };
   /** The view moved by the person: it no longer keeps a fit. */
   const move = (want: IZoom, smooth: boolean) => {
@@ -203,8 +232,27 @@ export const useCanvasZoom = (
 
   // Another device or size, or the canvas is not offered: the view takes its fit again (the auto one after a free view).
   useLayoutEffect(() => {
+    const kept = restore.current;
+    const area = areaRef.current;
+    if (kept !== null && on && area && boxRef.current.w > 0) {
+      restore.current = null;
+      const start = startView(kept, boxRef.current);
+      fitRef.current = start.fit;
+      setFitMode(start.fit);
+      if (start.fit === null) {
+        latestApply.current(start.zoom, false);
+        return;
+      }
+    }
     latestFitTo.current(fitRef.current ?? FIT.auto, false);
+    // The area is read when the device or the offer changes, not whenever a caller hands in a new ref object.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetKey, on]);
+
+  // The kept lock is put on the area (the CSS reads it there).
+  useLayoutEffect(() => {
+    if (areaRef.current) areaRef.current.dataset.locked = String(lockedRef.current);
+  }, [areaRef]);
 
   // The layout fitted the box to another size: a kept fit follows it.
   useLayoutEffect(() => {
@@ -429,6 +477,7 @@ export const useCanvasZoom = (
       setLocked(lockedRef.current);
       if (areaRef.current) areaRef.current.dataset.locked = String(lockedRef.current);
       if (lockedRef.current) spaceRef.current(false);
+      report();
     },
     toFit: (at) => unzoomed(view.current, shift.current, at),
     fromPage: {

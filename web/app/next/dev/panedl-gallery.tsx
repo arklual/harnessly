@@ -248,6 +248,7 @@ const Viewer = ({
       maxed={false}
       stage={stage}
       pane={{ onShare: () => {}, chat }}
+      memoryKey={new URLSearchParams(window.location.search).get('design') ?? DESIGN}
     />
   );
 };
