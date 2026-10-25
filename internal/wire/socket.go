@@ -67,6 +67,9 @@ type Server struct {
 	Tasks func(ctx context.Context, conv string) ([]Task, error)
 	// Context is how full a conversation's agent window is; nil: .../context is a 404.
 	Context func(ctx context.Context, conv string) (ConvContext, error)
+	// MessageStatus is the runtime's word on a conversation's messages by their client ids, one per id in order; nil:
+	// .../messages is a 404.
+	MessageStatus func(ctx context.Context, conv string, ids []string) (MessageStatuses, error)
 	// Legacy is the Legacy tab a conversation runs in; nil: .../legacy is a 404.
 	Legacy func(ctx context.Context, conv string) (LegacyTab, error)
 	// Files reads the folders of the conversations: .../files lists a folder, .../file reads a text file. nil: both are

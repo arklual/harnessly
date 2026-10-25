@@ -134,3 +134,45 @@ func TestASnapshotKeepsProfilesFromAPageThatDoesNotReadThem(t *testing.T) {
 		t.Fatal("MachineFor")
 	}
 }
+
+// A stalled message is failed{unconfirmed} for a page that does not read a stall, with the same rev, and its queue does
+// not list it; a page with the cap gets it as it is. The status answer is cut the same way.
+func TestAnOlderPageGetsAStallAsAnUnconfirmedFailure(t *testing.T) {
+	stalled := MessageState{K: MsgQueued, Position: 1, Reason: QueuedStalled, At: 1700}
+	older := Caps{Delegation: true, Workflows: true, Profiles: true}
+	e, changed := eventFor(PromptStateEv{ClientID: "m1", State: stalled, Rev: 4}, older)
+	ps, _ := e.(PromptStateEv)
+	if !changed || ps.Rev != 4 || ps.State.K != MsgFailed || ps.State.Code != MsgFailedUnconfirmed || !ps.State.Retryable || ps.State.At != 1700 {
+		t.Fatalf("prompt_state: %v %#v", changed, e)
+	}
+	if _, changed := eventFor(PromptStateEv{ClientID: "m1", State: stalled, Rev: 4}, AllCaps); changed {
+		t.Fatal("a page with the cap gets the stall")
+	}
+	msg := Message{ClientID: "m1", ConversationID: "tab-a0000001", State: stalled, Rev: 4}
+	if e, changed := eventFor(MessageUpsertEv{Message: msg}, older); !changed || e.(MessageUpsertEv).Message.State.K != MsgFailed {
+		t.Fatalf("message_upsert: %#v", e)
+	}
+	q := Queue{ConversationID: "tab-a0000001", Items: []string{"m1", "m2"}, Rev: 3, Stalled: []string{"m1"}}
+	e, changed = eventFor(QueueChangedEv{Queue: q}, older)
+	if items := e.(QueueChangedEv).Queue.Items; !changed || len(items) != 1 || items[0] != "m2" || len(q.Items) != 2 {
+		t.Fatalf("queue: %v %v", changed, items)
+	}
+	if _, changed := eventFor(MessageUpsertEv{Message: Message{State: MessageState{K: MsgQueued, Reason: QueuedBehind}}}, Caps{}); changed {
+		t.Fatal("a message that is not stalled is the same for every page")
+	}
+
+	snap := SnapshotFrame{Ch: "conv:tab-a0000001", Conv: &ConvSnapshot{Queue: q, Messages: []Message{msg}}}
+	got := snapshotFor(snap, older)
+	if got.Conv.Messages[0].State.K != MsgFailed || len(got.Conv.Queue.Items) != 1 {
+		t.Fatalf("snapshot: %#v", got.Conv)
+	}
+	if snap.Conv.Messages[0].State.K != MsgQueued || len(snap.Conv.Queue.Items) != 2 {
+		t.Fatal("the snapshot itself is never changed")
+	}
+	if got := snapshotFor(snap, AllCaps); got.Conv != snap.Conv {
+		t.Fatal("a page with the cap gets the snapshot as it is")
+	}
+	if !CapsOf(httptest.NewRequest("GET", "/api/v2/socket?caps=delegation,workflows,profiles,msgstatus", nil)).MsgStatus {
+		t.Fatal("the cap is read")
+	}
+}

@@ -893,6 +893,9 @@ type Queue struct {
 	Items          []string    `json:"items"`
 	Paused         *QueuePause `json:"paused"`
 	Rev            int64       `json:"rev"`
+	// Stalled are the items that wait stalled, for the older form of the queue (a page without CapMsgStatus does not
+	// list them: it holds them as failed). Server only.
+	Stalled []string `json:"-"`
 }
 
 // QueuePause is why and since when a queue is paused.
@@ -1112,9 +1115,11 @@ type Wait struct {
 
 // The terms of the waits of the runtime: §12 of the spec asks for "дольше обычного" at 3 s and an error by 10–15 s.
 const (
-	WaitSlowMs      = 3000
-	TypingDeadline  = 12_000 // typing → in-input, else queued again or failed{type-failed}
-	ConfirmDeadline = 15_000 // in-input → accepted, else failed{unconfirmed}
+	WaitSlowMs     = 3000
+	TypingDeadline = 12_000 // typing → in-input, else queued again or failed{type-failed}
+	// ConfirmDeadline: in-input → accepted, else the message goes back to the head of the queue, stalled (a steered
+	// one, which may sit in Claude's own queue, fails unconfirmed instead).
+	ConfirmDeadline = 30_000
 	AnswerDeadline  = 10_000 // answering → answered or back to open
 	LaunchSlowMs    = 15_000
 	LaunchDeadline  = 150_000 // starting → idle, else launch-failed (prompts/rules.go: 150 s without a prompt box)
@@ -2348,10 +2353,15 @@ const (
 	QueuedPaused      QueueReason = "paused"
 	QueuedBlockedMenu QueueReason = "blocked-menu"
 	QueuedBlockedText QueueReason = "blocked-text"
+	// QueuedStalled: typed, and the agent did not take it within ConfirmDeadline — something is wrong beyond this
+	// message. It is back at the head of the line, its text out of the agent's input box, and waits for the person
+	// (retry or promote) instead of being typed again by itself: it is never typed twice. Only for a page with
+	// CapMsgStatus; any other page gets it as failed{unconfirmed}.
+	QueuedStalled QueueReason = "stalled"
 )
 
 // QueueReasons is every QueueReason, in the schema's order.
-var QueueReasons = []QueueReason{QueuedBehind, QueuedAgentBusy, QueuedLaunching, QueuedResuming, QueuedPaused, QueuedBlockedMenu, QueuedBlockedText}
+var QueueReasons = []QueueReason{QueuedBehind, QueuedAgentBusy, QueuedLaunching, QueuedResuming, QueuedPaused, QueuedBlockedMenu, QueuedBlockedText, QueuedStalled}
 
 // MessageFailure is why a message failed.
 type MessageFailure string

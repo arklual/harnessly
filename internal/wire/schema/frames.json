@@ -213,7 +213,7 @@
     "MessageMode": {"enum": ["queue", "now", "steer"]},
     "MessageKind": {"enum": ["prompt", "command"]},
     "MessageStateKind": {"enum": ["queued", "typing", "in-input", "accepted", "in-turn", "done", "failed", "cancelled"]},
-    "QueueReason": {"enum": ["behind", "agent-busy", "launching", "resuming", "paused", "blocked-menu", "blocked-text"]},
+    "QueueReason": {"enum": ["behind", "agent-busy", "launching", "resuming", "paused", "blocked-menu", "blocked-text", "stalled"]},
     "MessageFailure": {
       "enum": [
         "upload-failed", "refused", "launch-failed", "agent-gone", "type-failed", "stuck-in-input",
@@ -266,7 +266,7 @@
       ]
     },
     "RetryableRefuseCode": {"enum": ["machine-offline", "rate-limited", "internal", "timeout"]},
-    "HttpKind": {"enum": ["hello", "turns", "entries", "output", "upload", "dirs", "sessions", "terminals", "terminal", "voice", "designlyCreate", "designlyLibrary", "designlySystems", "designlyPin", "files", "file", "tasks", "legacy", "open", "openRefs", "context", "machineStats", "machineStop", "apps", "agentSettings", "runtimeSettings", "rewindPlan", "handoffDraft", "profiles", "profileKey", "profileTest"]},
+    "HttpKind": {"enum": ["hello", "turns", "entries", "output", "upload", "dirs", "sessions", "terminals", "terminal", "voice", "designlyCreate", "designlyLibrary", "designlySystems", "designlyPin", "files", "file", "tasks", "legacy", "open", "openRefs", "messageStatus", "context", "machineStats", "machineStop", "apps", "agentSettings", "runtimeSettings", "rewindPlan", "handoffDraft", "profiles", "profileKey", "profileTest"]},
     "Channel": {"type": "string", "pattern": "^(machine|convs|conv:tab-[A-Za-z0-9_-]+)$"},
     "EntryId": {"type": "string", "pattern": "^((c:[0-9a-f-]+|x:[0-9]+)#[0-9]+|live:(c:[0-9a-f-]+|x:[0-9]+)#[0-9]+)$"},
     "TurnId": {"type": "string", "pattern": "^(c:[0-9a-f-]+|x:[0-9]+)#[0-9]+$"},
@@ -563,6 +563,55 @@
         "usedTokens": {"type": "integer", "minimum": 0},
         "limitTokens": {"type": "integer", "minimum": 1}
       }
+    },
+    "MessageStatusKind": {"enum": ["known", "unknown", "expired"]},
+    "HandedWhere": {"enum": ["input-box", "agent-queue", "agent", "transcript"]},
+    "MessageHanded": {
+      "type": "object",
+      "required": ["at", "where", "entryId"],
+      "additionalProperties": false,
+      "properties": {
+        "at": {"type": "integer", "minimum": 1},
+        "where": {"$ref": "#/$defs/HandedWhere"},
+        "entryId": {"oneOf": [{"$ref": "#/$defs/EntryId"}, {"type": "null"}]}
+      }
+    },
+    "MessageStatus": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["clientId", "k", "message"],
+          "additionalProperties": false,
+          "properties": {
+            "clientId": {"type": "string", "minLength": 1},
+            "k": {"const": "known"},
+            "message": {"$ref": "#/$defs/Message"},
+            "handed": {"$ref": "#/$defs/MessageHanded"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["clientId", "k"],
+          "additionalProperties": false,
+          "properties": {"clientId": {"type": "string", "minLength": 1}, "k": {"const": "unknown"}}
+        },
+        {
+          "type": "object",
+          "required": ["clientId", "k", "at"],
+          "additionalProperties": false,
+          "properties": {
+            "clientId": {"type": "string", "minLength": 1},
+            "k": {"const": "expired"},
+            "at": {"type": "integer", "minimum": 1}
+          }
+        }
+      ]
+    },
+    "MessageStatuses": {
+      "type": "object",
+      "required": ["messages"],
+      "additionalProperties": false,
+      "properties": {"messages": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/MessageStatus"}}}
     },
     "DiskPartID": {"enum": ["workspace", "caches", "agents", "other", "free"]},
     "MachineDiskPart": {
@@ -3553,6 +3602,15 @@
           "properties": {
             "http": {"const": "openRefs"},
             "response": {"oneOf": [{"$ref": "#/$defs/OpenedRefs"}, {"$ref": "#/$defs/Refusal"}]}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["http", "response"],
+          "additionalProperties": false,
+          "properties": {
+            "http": {"const": "messageStatus"},
+            "response": {"oneOf": [{"$ref": "#/$defs/MessageStatuses"}, {"$ref": "#/$defs/Refusal"}]}
           }
         },
         {
