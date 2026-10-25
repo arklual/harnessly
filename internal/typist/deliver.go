@@ -26,6 +26,9 @@ type Message struct {
 	HandOverOK func() bool
 	// EnterOnly: a restart found the text in the box; only its Enter is pressed, and a box without it types nothing.
 	EnterOnly bool
+	// Leftovers are the picture paths the harness pasted for its messages (this one's and earlier ones'). Claude reads
+	// a big picture late: a paste the typist gave up on lands after it, as path text, and is ours to clear.
+	Leftovers []string
 }
 
 // Outcome is how one try ended.
@@ -84,7 +87,8 @@ type Plan struct {
 	Nothing bool
 	// ChatAbout: the question dialog is to be closed by «Chat about this» before the text goes in as the answer.
 	ChatAbout bool
-	// Clear: the box holds a setting command of the harness that did not go through; it is cleared first.
+	// Clear: the box holds a setting command of the harness that did not go through, or picture paths the harness
+	// pasted that never became pictures; it is cleared first.
 	Clear string
 }
 
@@ -110,7 +114,8 @@ func Decide(m Message, s Screen, provider wire.Provider) Plan {
 	// A message an earlier try typed whose Enter was lost sits in the box (behind its pictures when it has them): it
 	// is ours too, and only its Enter is pressed again — it is never typed twice.
 	ownText := s.Readable && s.Input != "" && StillInBox(s, provider, m.Text)
-	leftover := !ownPictures && !ownText && !m.EnterOnly && HarnessLeftover(s, provider)
+	leftover := !ownPictures && !ownText && !m.EnterOnly &&
+		(HarnessLeftover(s, provider) || PathLeftover(s, provider, m.Leftovers))
 	view := s
 	if ownPictures || ownText || leftover {
 		view.Input = ""
@@ -151,7 +156,7 @@ func Type(m Message, provider wire.Provider, p Pane, c Clock) Result {
 	}
 	if plan.Clear != "" && plan.Decision == DecideSend {
 		// A command of ours that did not go through sits in the box: it goes, then the box is looked at again.
-		if !ClearOwn(p, c, provider, plan.Clear, false) {
+		if !ClearOwn(p, c, provider, plan.Clear, CountImageRefs(plan.Clear) > 0) {
 			res.Outcome = BlockedText
 			return res
 		}

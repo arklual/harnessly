@@ -4,7 +4,8 @@
 // &nav=1 gives the page an app's own bars, a header that sticks to the top and a tab bar fixed to the bottom, to see
 // that the pane's controls leave them free on a phone. &bridge=1 puts the slot's real bridge into the page (its script is
 // asked for at /__tk/bridge.js of the gallery, which a test answers with the built dist/preview-bridge.js): the pins
-// then follow their blocks. The page has a row of chips that scrolls sideways, a list that scrolls in its own box and a
+// then follow their blocks. &lib=1 puts the library's board script in instead (/__lib/client.js, which a test answers
+// with internal/design/texts/client.js), as a real design page has it: picking, looks and pins come from it. The page has a row of chips that scrolls sideways, a list that scrolls in its own box and a
 // sidebar «Фильтры» that slides over the page, to see a pin cut, followed and hidden.
 // The chat's field on the left is the real composer: a block picked on the page lands in
 // it as a chip. The page is a blob document that speaks the slot's bridge, so picking and settings work as on a
@@ -106,14 +107,27 @@ const fakeBridge = (states: boolean) => `<script>
   send({ type: 'tk:hello' });
 </script>`;
 
+/** What speaks for the page: the made-up bridge, the slot's real bridge or the library's board script. */
+const PAGE_SCRIPT = { fake: 'fake', slot: 'slot', lib: 'lib' } as const;
+type TPageScript = (typeof PAGE_SCRIPT)[keyof typeof PAGE_SCRIPT];
+
+const scriptTag = (script: TPageScript) => {
+  const origin = window.location.origin;
+  if (script === PAGE_SCRIPT.slot)
+    return `<script src="${origin}/__tk/bridge.js" data-parent="${origin}"></script>`;
+  if (script === PAGE_SCRIPT.lib)
+    return `<script src="${origin}/__lib/client.js" data-artifact="ostrovok"></script>`;
+  return '';
+};
+
 /** The board: a phone's screen with the blocks the person can pick, speaking the bridge as the slot's does. */
 const pageSource = (
   states: boolean,
   dark: boolean,
   nav: boolean,
-  bridge: boolean,
+  script: TPageScript,
 ) => `<!doctype html><meta charset="utf-8">
-${bridge ? `<script src="${window.location.origin}/__tk/bridge.js" data-parent="${window.location.origin}"></script>` : ''}
+${scriptTag(script)}
 <style>
   body { margin: 0; font: 16px/1.4 system-ui, sans-serif; background: ${dark ? '#17171c' : '#f4f2ee'}; color: ${dark ? '#f2f2f5' : '#1b1b21'}; }
   .hero { margin: 0; padding: 40px 28px 32px; background: #b8f06a; color: #101010; }
@@ -154,7 +168,7 @@ ${
 <div class="list">${Array.from({ length: 8 }, (_, i) => `<div class="card"><b>Номер ${i + 1}</b><small>${2 + (i % 3)} гостя · ${7900 + i * 650} ₽</small></div>`).join('')}</div>
 <section class="more">${Array.from({ length: 6 }, (_, i) => `<div class="card"><b>Отель ${i + 2}</b><small>${i + 3} мин до моря</small></div>`).join('')}</section>
 <aside class="side"><h3>Фильтры</h3><p>Цена, удобства, рейтинг</p></aside>
-${bridge ? '' : fakeBridge(states)}`;
+${script === PAGE_SCRIPT.fake ? fakeBridge(states) : ''}`;
 
 const shot = (a: string, b: string) =>
   `data:image/svg+xml;utf8,${encodeURIComponent(
@@ -218,7 +232,7 @@ const Viewer = ({
   many,
   loading,
   nav,
-  bridge,
+  script,
 }: {
   states: boolean;
   dark: boolean;
@@ -226,7 +240,7 @@ const Viewer = ({
   many: boolean;
   loading: boolean;
   nav: boolean;
-  bridge: boolean;
+  script: TPageScript;
 }) => {
   const [tab, setTab] = useState(FIRST);
   const [reloadKey, setReloadKey] = useState(0);
@@ -234,8 +248,8 @@ const Viewer = ({
   const pages = single ? all.slice(0, 1) : all;
   // A blob page is of the gallery's own origin, which the view can post to (a data: page has the origin «null»).
   const src = useMemo(
-    () => URL.createObjectURL(new Blob([pageSource(states, dark, nav, bridge)], { type: 'text/html' })),
-    [states, dark, nav, bridge],
+    () => URL.createObjectURL(new Blob([pageSource(states, dark, nav, script)], { type: 'text/html' })),
+    [states, dark, nav, script],
   );
   const path = tab.hist[tab.hi];
   const { stage, chat } = usePaneChatStage({
@@ -312,6 +326,12 @@ const ChatField = () => {
   );
 };
 
+const pageScriptOf = (slot: boolean, lib: boolean): TPageScript => {
+  if (slot) return PAGE_SCRIPT.slot;
+  if (lib) return PAGE_SCRIPT.lib;
+  return PAGE_SCRIPT.fake;
+};
+
 const PanedlGallery = () => {
   const { query } = useRouter();
   const dark = query.theme === 'dark';
@@ -357,7 +377,7 @@ const PanedlGallery = () => {
               many={query.pages === 'many'}
               loading={query.loading === '1'}
               nav={query.nav === '1'}
-              bridge={query.bridge === '1'}
+              script={pageScriptOf(query.bridge === '1', query.lib === '1')}
             />
           )}
         </ToolPane>

@@ -383,5 +383,13 @@
   "next.attach.kindBoard": "доска",
   "next.attach.kindFile": "файл проекта",
   "next.attach.kindMr": "merge request",
-  "next.attach.kindTask": "задача"
+  "next.attach.kindTask": "задача",
+  "next.rich.diagram": "Диаграмма",
+  "next.rich.page": "Страница",
+  "next.rich.preview": "Просмотр",
+  "next.rich.code": "Код",
+  "next.rich.expand": "Открыть на весь экран",
+  "next.rich.close": "Закрыть",
+  "next.rich.link.doc": "Документ",
+  "next.rich.link.board": "Доска"
 }

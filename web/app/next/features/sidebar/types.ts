@@ -125,6 +125,12 @@ export interface ISidebarPerson {
   name: string;
 }
 
+/** The footer's theme switch: dark is on now; the owner flips it. */
+export interface ISidebarTheme {
+  dark: boolean;
+  onToggle: () => void;
+}
+
 /** One entry under «Ещё». */
 export interface IMoreItem {
   id: string;

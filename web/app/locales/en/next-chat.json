@@ -377,5 +377,13 @@
   "next.attach.kindBoard": "board",
   "next.attach.kindFile": "project file",
   "next.attach.kindMr": "merge request",
-  "next.attach.kindTask": "task"
+  "next.attach.kindTask": "task",
+  "next.rich.diagram": "Diagram",
+  "next.rich.page": "Page",
+  "next.rich.preview": "Preview",
+  "next.rich.code": "Code",
+  "next.rich.expand": "Open full size",
+  "next.rich.close": "Close",
+  "next.rich.link.doc": "Document",
+  "next.rich.link.board": "Board"
 }

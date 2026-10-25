@@ -1,4 +1,4 @@
-// The Settings screen (the design's «Настройки»): the person's and the machine's settings in seven sections. Each page
+// The Settings screen (the design's «Настройки»): the person's and the machine's settings in eight sections. Each page
 // works on what is really there — the person's settings record, the CLIs' own files on the machine, the fleet's list,
 // the apps the machine reads — and says plainly what it cannot change from here.
 import { useEffect, useState } from 'react';
@@ -10,6 +10,7 @@ import {
   useAgentPages,
 } from '@/next/bindings/settings-agents';
 import { AppsPage, GeneralPage, MachinesPage } from '@/next/bindings/settings-general';
+import { NoticesPage } from '@/next/bindings/settings-notices';
 import { PeersPage } from '@/next/bindings/settings-peers';
 import SettingsShell from '@/next/features/settings/settings-shell';
 import { t } from '@/next/i18n';
@@ -65,6 +66,7 @@ const SettingsScreen = ({ machine, section, name, onOpenDrawer }: ISettingsScree
 
   let body = null;
   if (active === 'general') body = <GeneralPage machine={machine} name={name} pending={pending} />;
+  else if (active === 'notifications') body = <NoticesPage />;
   else if (active === 'accounts') body = <AccountsPage pages={pages} pending={pending} />;
   else if (active === 'claude' || active === 'codex')
     body = (

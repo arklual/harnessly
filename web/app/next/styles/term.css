@@ -21,7 +21,7 @@
   height: calc(var(--term-h) - 10px);
   /* The panel keeps the composer's column: centred and no wider than it, so on a wide window it does not run
      across the whole stage. */
-  width: min(100% - 20px, calc(var(--hx-feed-max) + 120px));
+  width: min(100% - 20px, var(--hx-term-col));
   margin: 0 auto 10px;
   display: flex;
   flex-direction: column;

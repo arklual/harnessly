@@ -1,6 +1,6 @@
 import { Menu } from '@base-ui/react/menu';
 import Logo from '@/next/ui/logo';
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { cloneElement, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Skeleton } from '@/next/ui/skeleton';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
@@ -56,6 +56,7 @@ import {
   type ISidebarFavorites,
   type ISidebarPerson,
   type ISidebarProject,
+  type ISidebarTheme,
   type TSidebarView,
 } from '@/next/features/sidebar/types';
 
@@ -116,6 +117,8 @@ export interface ISidebarProps {
   more: readonly IMoreItem[];
   /** The profile's menu (settings, the way back to the current interface). */
   profile: readonly IMoreItem[];
+  /** The theme's switch in the footer; none where the owner has no theme. */
+  theme?: ISidebarTheme;
   actions: IChatActions;
   onOpen: (id: string) => void;
   onNewChat: () => void;
@@ -176,6 +179,27 @@ const NavItem = ({ icon, label, current, dot, expanded, index, onClick, children
   </div>
 );
 
+/** The theme's switch of the footer: the moon in a light page, the sun in a dark one. */
+const ThemeButton = ({ theme }: { theme: ISidebarTheme }) => {
+  const label = theme.dark ? t('next.sidebar.themeLight') : t('next.sidebar.themeDark');
+  return (
+    <button
+      type="button"
+      className="hx-btn hx-tipped hx-user__theme"
+      data-variant="ghost"
+      data-size="sm"
+      data-shape="icon"
+      aria-label={label}
+      onClick={theme.onToggle}
+    >
+      <Icon name={theme.dark ? 'sun' : 'moon'} />
+      <span className="hx-tip" data-pos="above" data-align="end">
+        {label}
+      </span>
+    </button>
+  );
+};
+
 const ProfileButton = ({
   person,
   items,
@@ -199,10 +223,13 @@ const ProfileButton = ({
       </span>
       <span className="hx-user__text">
         {person ? <span className="hx-user__name">{person.name}</span> : <Skeleton className="hx-user__sk" />}
+        {person && items.length === 1 && <span className="hx-user__sub">{items[0].label}</span>}
       </span>
     </button>
   );
   if (items.length === 0) return button;
+  // One entry (settings) is a link: the person goes there at once, without a menu of one.
+  if (items.length === 1) return cloneElement(button, { onClick: items[0].onSelect });
   return (
     <Menu.Root actionsRef={menuActions}>
       <Menu.Trigger render={button} />
@@ -247,6 +274,7 @@ const Sidebar = ({
   searchOpen,
   more,
   profile,
+  theme,
   actions,
   onOpen,
   onNewChat,
@@ -764,6 +792,7 @@ const Sidebar = ({
 
       <div className="hx-user hx-enter" data-enter="up" data-eb="820" data-health={machine?.health}>
         <ProfileButton person={person} items={profile} current={view === SIDEBAR_VIEW.settings} />
+        {theme && <ThemeButton theme={theme} />}
         <MachineCard
           machine={machine}
           others={otherMachines}

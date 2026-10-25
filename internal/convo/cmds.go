@@ -458,11 +458,11 @@ func (c *conv) interrupt(m wire.InterruptCmd, now time.Time) wire.CmdResult {
 		c.interrupting = true
 		c.change(c.box.Pause(wire.PausedInterrupted, now), now)
 	}
-	session := c.rec.Session
+	session, clock := c.rec.Session, c.d.Clock
 	c.spawn(func() any {
 		unlock := typist.Lock(session)
 		defer unlock()
-		return typist.Interrupt(pane)
+		return typist.Interrupt(pane, clock)
 	}, func(r any) {
 		if err, _ := r.(error); err != nil {
 			c.d.Log.Warn("interrupt failed", "conv", c.rec.ID, "err", err)

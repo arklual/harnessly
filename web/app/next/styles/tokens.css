@@ -67,6 +67,8 @@
   --hx-sidebar-w: 232px;
   --hx-header-h: 64px;
   --hx-feed-max: 760px;
+  /* The column a terminal keeps on a wide window: the composer's, with room for the panel's margins. */
+  --hx-term-col: calc(var(--hx-feed-max) + 120px);
 
   /* Motion */
   --hx-dur-xs: 120ms;

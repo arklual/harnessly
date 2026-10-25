@@ -1729,3 +1729,16 @@ button.hx-project__add {
     font-size: var(--hx-text-md);
   }
 }
+
+/* The line under the name (the settings the footer leads to) and the theme's switch beside the machine chip. */
+.hx-user__sub {
+  font-size: var(--hx-text-xs);
+  color: var(--hx-fg-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hx-user__theme {
+  flex: none;
+  transition: opacity 260ms ease 120ms;
+}

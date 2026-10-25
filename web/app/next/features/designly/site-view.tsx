@@ -591,6 +591,12 @@ const SiteView = ({
         sendAnchors();
         // Its script tells Space and the middle button's drag on a canvas too.
         frame.contentWindow?.postMessage({ type: 'tk:canvas', on: true }, origin);
+        // And it picks blocks and wears the notes' looks, as the slot's bridge does.
+        if (now) {
+          frame.contentWindow?.postMessage({ type: 'tk:pick', on: now.pick }, origin);
+          frame.contentWindow?.postMessage({ type: 'tk:styles', items: now.styles }, origin);
+          now.onBridge(true);
+        }
         return;
       }
       if (message?.k === 'hello') {
@@ -1497,6 +1503,8 @@ const SiteView = ({
                                       anchorStore.set(null);
                                       sendAnchors();
                                       onCanvas();
+                                      arm(latestStage.current?.pick === true);
+                                      sendStyles();
                                     }}
                                   />
                                 )}

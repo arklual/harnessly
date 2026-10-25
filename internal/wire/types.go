@@ -388,6 +388,19 @@ type TurnSummary struct {
 	DurationMs *int64     `json:"durationMs"`
 	ToolCount  int        `json:"toolCount"`
 	Snippet    string     `json:"snippet"` // at most SnippetMax characters
+	// Failure is why a failed turn failed, so a notification can tell a limit from an error; absent otherwise.
+	// Not filled yet: a page built before this field rejects a record with a field it does not know, and open tabs keep
+	// their build for days (the update banner asks, it does not reload). Pages read it since TCK-3156; a later release
+	// fills it (FailureCode) once those builds are gone.
+	Failure TurnFailureCode `json:"failure,omitempty"`
+}
+
+// FailureCode is the code of t's failure, or "" when it did not fail.
+func FailureCode(t Turn) TurnFailureCode {
+	if t.Failure == nil {
+		return ""
+	}
+	return t.Failure.Code
 }
 
 // SnippetMax is the longest TurnSummary.Snippet, in characters.

@@ -13,6 +13,7 @@ import '@/next/styles/tabs.css';
 
 import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { appConfig } from '@/platform/config';
+import { useTheme } from '@/platform/theme';
 import { useAgentTerminal } from '@/next/bindings/agent-terminal';
 import { useRightPane } from '@/next/bindings/right-pane';
 import { useChatBackground } from '@/next/bindings/chat-background';
@@ -29,6 +30,8 @@ import { BackgroundButton, TerminalButton } from '@/next/features/header/header-
 import { notificationsFromChats } from '@/next/features/notifications/from-chats';
 import { notificationsFromMachines } from '@/next/features/notifications/from-machines';
 import NotificationCenter from '@/next/features/notifications/notification-center';
+import NoticeStack from '@/next/features/notifications/notice-stack';
+import { useNotices } from '@/next/bindings/notices';
 import { CHAT_SCOPES, recentChats, searchChats } from '@/next/features/search/search-chats';
 import type { ISearchRow } from '@/next/features/search/search-dialog';
 import AppFrame, { type IAppFrameProps } from '@/next/features/shell/app-frame';
@@ -52,6 +55,7 @@ import {
 } from '@/next/features/sidebar/types';
 import Icon from '@/next/ui/icon';
 import LazyView from '@/next/ui/lazy-view';
+import { usePresentFlag } from '@/next/ui/presence';
 import { t } from '@/next/i18n';
 import { goTo, HOME, ROUTE, useRoute, type TRoute } from '@/next/routes/routes';
 import AppsScreen from '@/next/bindings/apps';
@@ -90,6 +94,8 @@ const useLeaving = (value: string | null, ms: number): string | null => {
   }, [swap, value, ms]);
   return shown;
 };
+/** Longer than the search dialog's slowest exit (styles/shell.css: the scrim 180 ms, the box 160 ms). */
+const SEARCH_EXIT_MS = 260;
 const loadSearchDialog = () => import('@/next/features/search/search-dialog');
 
 /** A chat named by the address that the list does not have yet (a tab started a second ago) is waited for this long. */
@@ -176,6 +182,8 @@ const Shell = ({ owner }: IShellProps) => {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [notifications, setNotifications] = useState<INotificationsState | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  // The dialog stays mounted through its exit (the scrim and the box fade out in CSS), then goes.
+  const search = usePresentFlag(searchOpen, SEARCH_EXIT_MS);
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState(CHAT_SCOPES[0]?.id ?? 'all');
   const login = owner.split('@')[0] ?? '';
@@ -273,6 +281,8 @@ const Shell = ({ owner }: IShellProps) => {
     return () => document.removeEventListener('keydown', onKey);
   }, [drawerOpen]);
 
+  const notices = useNotices({ person: owner || 'local', currentId, onOpenChat: openChat });
+
   const chat = useMemo(
     () => (currentId === null ? null : (model.chats?.find((item) => item.id === currentId) ?? null)),
     [currentId, model.chats],
@@ -303,6 +313,7 @@ const Shell = ({ owner }: IShellProps) => {
     navigate(next);
     setDrawerOpen(false);
   };
+  const { resolvedTheme, setTheme } = useTheme();
   const profile: readonly IMoreItem[] = [
     {
       id: 'settings',
@@ -411,6 +422,10 @@ const Shell = ({ owner }: IShellProps) => {
       searchOpen={searchOpen}
       more={more}
       profile={profile}
+      theme={{
+        dark: resolvedTheme === 'dark',
+        onToggle: () => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark'),
+      }}
       actions={chatActions}
       onOpen={openChat}
       onNewChat={() => {
@@ -492,7 +507,7 @@ const Shell = ({ owner }: IShellProps) => {
           else setMachineReveal((n) => n + 1);
         }}
       />
-      {searchOpen && (
+      {search.mounted && (
         <LazyView
           load={loadSearchDialog}
           fallback={null}
@@ -530,6 +545,13 @@ const Shell = ({ owner }: IShellProps) => {
           }}
         />
       )}
+      <NoticeStack
+        notices={notices.notices}
+        now={now}
+        onOpen={notices.onOpen}
+        onDismiss={notices.onDismiss}
+        onDismissAll={notices.onDismissAll}
+      />
       <ToastHost />
       <UpdateBanner available={update.available} onReload={update.reload} onDismiss={update.dismiss} />
     </>
