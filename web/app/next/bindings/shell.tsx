@@ -58,6 +58,7 @@ import AppsScreen from '@/next/bindings/apps';
 import SettingsScreen from '@/next/bindings/settings';
 import DesignlyView from '@/next/bindings/designly';
 import DesignlySite from '@/next/bindings/designly-site';
+import InviteAccept from '@/next/features/designly/access/invite-accept';
 import { useProjectDialog, useResumeDialog } from '@/next/bindings/shell-dialogs';
 import { useAppUpdate } from '@/next/bindings/use-app-update';
 import UpdateBanner from '@/next/features/update/update-banner';
@@ -124,7 +125,8 @@ const isConvId = (id: string): id is ConvId => id.startsWith('tab-');
 
 /** Which of the sidebar's screens is on: Designly and its designs, Settings, or the chats. */
 const sidebarView = (route: TRoute) => {
-  if (route.kind === ROUTE.designly || route.kind === ROUTE.site) return SIDEBAR_VIEW.designly;
+  if (route.kind === ROUTE.designly || route.kind === ROUTE.site || route.kind === ROUTE.invite)
+    return SIDEBAR_VIEW.designly;
   return route.kind === ROUTE.settings ? SIDEBAR_VIEW.settings : SIDEBAR_VIEW.chat;
 };
 
@@ -387,7 +389,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
   );
   const projectDialog = useProjectDialog(model.active);
   const resumeDialog = useResumeDialog(model.active, machineName, now, (id) =>
-    goTo({ kind: ROUTE.chat, id }),
+    navigate({ kind: ROUTE.chat, id }),
   );
   // «/resume» in the field opens the same list of earlier sessions as the start page's link.
   useUiRequest(UI_REQUEST.resume, resumeDialog.show);
@@ -404,7 +406,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
     onNewProject: projectDialog.show,
     onNewChatIn: (projectId: string) => {
       newChatProjectStore.set(projectId);
-      goTo(HOME);
+      navigate(HOME);
       setDrawerOpen(false);
     },
   };
@@ -433,7 +435,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       onNewChat={() => {
         newChatProjectStore.set(null);
         // From Designly the field flies back down to the start page's.
-        if (route.kind === ROUTE.designly && !wantsNewTab())
+        if (!tabs.enabled && route.kind === ROUTE.designly && !wantsNewTab())
           flyComposer(FLY_FIELD.designly, FLY_FIELD.home, () => goTo(HOME));
         else navigate(HOME);
         setDrawerOpen(false);
@@ -444,7 +446,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       }}
       onDesignly={() => {
         // From the start page the field flies up to Designly's.
-        if (route.kind === ROUTE.home && !wantsNewTab())
+        if (!tabs.enabled && route.kind === ROUTE.home && !wantsNewTab())
           flyComposer(FLY_FIELD.home, FLY_FIELD.designly, () => goTo({ kind: ROUTE.designly }));
         else navigate({ kind: ROUTE.designly });
         setDrawerOpen(false);
@@ -578,26 +580,29 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       textSize={me.k === 'ready' ? me.me.settings.textSize : undefined}
     >
       {/* The open design, the Apps screen and Settings have their own strip at the top: no header over them. */}
-      {route.kind !== ROUTE.site && route.kind !== ROUTE.apps && route.kind !== ROUTE.settings && (
-        <ChatHeader
-          chat={chat}
-          projects={model.projects}
-          actions={model.actions}
-          machine={headerMachine}
-          drawerOpen={drawerOpen}
-          onOpenDrawer={() => setDrawerOpen(true)}
-          onNewChat={() => goTo(HOME)}
-          pane={pane.header}
-          terminal={term.header}
-          background={bg.header}
-          goal={headerGoal}
-          bell={{
-            unread,
-            open: notifications !== null,
-            onToggle: (anchor) => toggleNotifications(anchor, 'bottom'),
-          }}
-        />
-      )}
+      {route.kind !== ROUTE.site &&
+        route.kind !== ROUTE.invite &&
+        route.kind !== ROUTE.apps &&
+        route.kind !== ROUTE.settings && (
+          <ChatHeader
+            chat={chat}
+            projects={model.projects}
+            actions={model.actions}
+            machine={headerMachine}
+            drawerOpen={drawerOpen}
+            onOpenDrawer={() => setDrawerOpen(true)}
+            onNewChat={() => navigate(HOME)}
+            pane={pane.header}
+            terminal={term.header}
+            background={bg.header}
+            goal={headerGoal}
+            bell={{
+              unread,
+              open: notifications !== null,
+              onToggle: (anchor) => toggleNotifications(anchor, 'bottom'),
+            }}
+          />
+        )}
       {(boot.k === 'failed' || noV2) && (
         <BootNotice
           kind={boot.k === 'failed' ? 'failed' : 'no-v2'}
@@ -671,12 +676,14 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       )}
       {route.kind === ROUTE.stats && <LegacyScreen screen={LEGACY_SCREEN.stats} />}
       {route.kind === ROUTE.efficiency && <LegacyScreen screen={LEGACY_SCREEN.efficiency} />}
+      {route.kind === ROUTE.invite && <InviteAccept key={route.token} token={route.token} />}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.site && model.active && (
         <RailSite
           key={`${model.active}/${route.id}/${tabs.activeId}`}
           machine={model.active}
           id={route.id}
           chat={route.chat ?? null}
+          access={route.access ?? null}
           onToggleMax={toggleRail}
           onOpenDrawer={() => setDrawerOpen(true)}
           onMissing={() => goTo({ kind: ROUTE.designly }, { replace: true })}

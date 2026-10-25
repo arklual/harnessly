@@ -5,7 +5,7 @@
 import { pageClock } from '@/next/core/clock';
 import { uuidv7 } from '@/next/core/ids';
 import { hub } from '@/next/core/realtime/hub';
-import { newView, settleSubmit } from '@/next/commands/messages';
+import { forgetIfUnknown, newView, settleSubmit } from '@/next/commands/messages';
 import { runCommand, type Body, type OpHandle } from '@/next/commands/run';
 import { machinesStore } from '@/next/stores/machines';
 import { putLocal, setConversationOf } from '@/next/stores/messages';
@@ -59,7 +59,12 @@ export const moveQueued = (
   conversationId: ConvId,
   clientId: string,
   beforeClientId: string | null,
-) => runCommand(m, 'queue.move', { conversationId, clientId, beforeClientId });
+) =>
+  forgetIfUnknown(
+    clientId,
+    conversationId,
+    runCommand(m, 'queue.move', { conversationId, clientId, beforeClientId }),
+  );
 
 export const markSeen = (m: MachineId, conversationId: ConvId | 'all', upTo: Ms) =>
   runCommand(m, 'seen', { conversationId, upTo });

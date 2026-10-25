@@ -523,8 +523,13 @@ type PeerNote struct {
 	// Summary is the sender's one-line gist of the message, when it gave one.
 	Summary *string `json:"summary"`
 	// SentAt is when the sender wrote it, by its own clock; null: not said.
-	SentAt *Ms    `json:"sentAt"`
-	MD     string `json:"md"`
+	SentAt *Ms `json:"sentAt"`
+	// AgentID is the id of the background subagent of this session that wrote it, null for a teammate or another session.
+	// From is then the subagent's task as the Agent call gave it, empty when the feed has no such call.
+	AgentID *string `json:"agentId"`
+	// Model is the model that subagent was asked to run on, when it said.
+	Model *string `json:"model"`
+	MD    string  `json:"md"`
 }
 
 // PeerNoteKind is what a peer note is.

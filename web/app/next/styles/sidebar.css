@@ -1575,7 +1575,8 @@ button.hx-project__add {
   display: block;
 }
 
-/* Carrying a chat or a group: rows give way, the ghost follows the pointer, the place it would land in lights up. */
+/* Carrying a chat or a group (ui/use-drag, ui.css): the row itself follows the pointer, its neighbours step aside, a
+   place elsewhere (a group, a project, the recent chats) lights up. */
 [data-drag] {
   touch-action: pan-y;
   -webkit-touch-callout: none;
@@ -1594,8 +1595,11 @@ button.hx-project__add {
 .hx-sidebar__list[data-dragging] .hx-item__more {
   opacity: 0;
 }
-[data-dragging='true'] {
-  opacity: 0.35;
+/* The carried row is a card lifted off the list: the same row on the raised colour, a shadow under it. */
+.hx-sidebar__list [data-dragging='true'] {
+  border-radius: var(--hx-radius-sm);
+  background: var(--hx-bg-raised);
+  box-shadow: var(--hx-shadow-md);
 }
 
 /* A container takes the drop: the whole project or group, the favorites, the recent chats. */
@@ -1649,45 +1653,6 @@ button.hx-project__add {
   from {
     opacity: 0;
     transform: scaleX(0.4);
-  }
-}
-
-.hx-dragghost {
-  position: fixed;
-  left: 0;
-  top: 0;
-  z-index: 70;
-  display: flex;
-  align-items: center;
-  gap: var(--hx-space-2);
-  max-width: 220px;
-  height: 32px;
-  padding: 0 var(--hx-space-3);
-  border: 1px solid var(--hx-border-strong);
-  border-radius: var(--hx-radius-sm);
-  background: var(--hx-bg-raised);
-  color: var(--hx-fg-1);
-  box-shadow: var(--hx-shadow-overlay);
-  font-size: var(--hx-text-sm);
-  pointer-events: none;
-  transform: translate(calc(var(--gx, 0px) + 14px), calc(var(--gy, 0px) + 10px));
-  animation: hx-ghost-in var(--hx-dur-sm) var(--hx-ease-out) both;
-}
-.hx-dragghost[data-state='closing'] {
-  opacity: 0;
-  transition: opacity 160ms ease-out;
-  animation: none;
-}
-.hx-dragghost__title {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-@keyframes hx-ghost-in {
-  from {
-    opacity: 0;
-    scale: 0.92;
   }
 }
 

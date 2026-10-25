@@ -5,6 +5,8 @@ import useSideMotion from '@/next/features/shell/use-side-motion';
 import useRailPeek from '@/next/features/shell/use-rail-peek';
 import { PRESENCE } from '@/next/ui/presence';
 import { useCssTips } from '@/next/ui/css-tips';
+import { usePhone } from '@/next/ui/use-media';
+import { drawerState } from '@/next/features/shell/drawer-state';
 
 export interface IAppFrameProps {
   /** The desktop sidebar is folded to its rail. */
@@ -37,7 +39,7 @@ const ENTRANCE_MS = 2400;
  * Popups mount into its own portal, inside `.hx-root`.
  */
 const AppFrame = ({
-  rail,
+  rail: wantRail,
   drawerOpen,
   onDrawerChange,
   sidebar,
@@ -47,13 +49,15 @@ const AppFrame = ({
   overlays,
   textSize = 'm',
 }: IAppFrameProps) => {
+  const phone = usePhone();
+  const { drawer, inert, rail } = drawerState(drawerOpen, phone, wantRail);
   const appRef = useRef<HTMLDivElement>(null);
   const scrimRef = useRef<HTMLDivElement>(null);
   const portalRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
-  useDrawerSwipe({ app: appRef, scrim: scrimRef }, drawerOpen, onDrawerChange);
+  useDrawerSwipe({ app: appRef, scrim: scrimRef }, drawer === 'open', onDrawerChange);
   useSideMotion({ app: appRef, main: mainRef, body: bodyRef, strip: stripRef }, rail);
   // The folded sidebar opens over the window under a resting pointer: it is drawn open (data-side) while the grid
   // keeps the rail's column (data-peek); folding back, it is the rail again, narrowing over the window.
@@ -85,7 +89,7 @@ const AppFrame = ({
       <div
         ref={appRef}
         className="hx-root hx-app"
-        data-drawer={drawerOpen ? 'open' : 'closed'}
+        data-drawer={drawer}
         data-side={side}
         data-peek={peek ?? undefined}
         data-tabs={tabs ? 'on' : undefined}
@@ -105,7 +109,7 @@ const AppFrame = ({
           className="hx-main hx-enter"
           data-eb="120"
           data-ed="700"
-          inert={drawerOpen || undefined}
+          inert={inert || undefined}
         >
           <div ref={bodyRef} className="hx-main__body">
             {children}

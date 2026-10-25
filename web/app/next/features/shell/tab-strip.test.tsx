@@ -75,8 +75,16 @@ const press = (id: string, x: number, pointerType = 'mouse') =>
   act(
     () => void tab(id).dispatchEvent(pointer('pointerdown', x, { pointerType, button: 0, isPrimary: true })),
   );
+// A move is drawn on the next frame.
 const moveTo = (x: number, pointerType = 'mouse') =>
-  act(() => void window.dispatchEvent(pointer('pointermove', x, { pointerType, isPrimary: true })));
+  act(() => {
+    window.dispatchEvent(pointer('pointermove', x, { pointerType, isPrimary: true }));
+    vi.advanceTimersByTime(16);
+  });
+/** The let-go tab eases into its place (or back to its own) before anything else happens. */
+const settle = () => act(() => void vi.advanceTimersByTime(200));
+/** A drop the owner did not follow with a new order: the tab goes back and the strip is free again. */
+const giveUp = () => act(() => void vi.advanceTimersByTime(2000));
 const release = (x: number, pointerType = 'mouse') =>
   act(() => void window.dispatchEvent(pointer('pointerup', x, { pointerType, isPrimary: true })));
 
@@ -171,7 +179,7 @@ describe('TabStrip: the menu of a tab', () => {
 });
 
 describe('TabStrip: carrying a tab', () => {
-  it('drops the tab where the pointer leaves it, a line showing the place meanwhile', () => {
+  it('carries the tab itself with the pointer, the others stepping aside, and moves it once it has settled', () => {
     const on = mount();
     layOut();
     press('a', 50);
@@ -180,13 +188,25 @@ describe('TabStrip: carrying a tab', () => {
     moveTo(80);
     moveTo(275);
     expect(list().getAttribute('data-dragging')).toBe('tab');
-    expect(tab('a').hasAttribute('data-dragging')).toBe(true);
-    expect(tab('c').getAttribute('data-drop-edge')).toBe('after');
-    expect(document.querySelector('.hx-dragghost')?.textContent).toBe('Chat a');
+    expect(tab('a').getAttribute('data-dragging')).toBe('true');
+    // Held where it was taken: the pointer went 225 px along, so did the tab; b and c made room for it.
+    expect(tab('a').style.transform).toBe('translate3d(225px, 0, 0)');
+    expect(tab('b').style.transform).toBe('translate3d(-100px, 0, 0)');
+    expect(tab('c').style.transform).toBe('translate3d(-100px, 0, 0)');
+    expect(tab('d').style.transform).toBe('');
+    expect(document.querySelector('.hx-dragghost')).toBeNull();
     release(275);
-    expect(on.onMove).toHaveBeenCalledExactlyOnceWith('a', 2);
     expect(list().hasAttribute('data-dragging')).toBe(false);
+    // It eases into the place of c, and only then does the order change.
+    expect(tab('a').style.transform).toBe('translate3d(200px, 0, 0)');
+    expect(on.onMove).not.toHaveBeenCalled();
+    settle();
+    expect(on.onMove).toHaveBeenCalledExactlyOnceWith('a', 2);
     expect(document.querySelector('[data-drop-over]')).toBeNull();
+    giveUp();
+    expect(tab('a').style.transform).toBe('');
+    expect(tab('b').style.transform).toBe('');
+    expect(document.querySelector('[data-dragging]')).toBeNull();
   });
 
   it('drops at the end when the pointer is past the last tab, and at the start before the first', () => {
@@ -197,11 +217,14 @@ describe('TabStrip: carrying a tab', () => {
     moveTo(200);
     moveTo(395);
     release(395);
+    settle();
     expect(on.onMove).toHaveBeenLastCalledWith('b', 3);
+    giveUp();
     press('c', 250);
     moveTo(200);
     moveTo(2);
     release(2);
+    settle();
     expect(on.onMove).toHaveBeenLastCalledWith('c', 0);
   });
 
@@ -212,8 +235,10 @@ describe('TabStrip: carrying a tab', () => {
     moveTo(170);
     moveTo(120);
     release(120);
+    settle();
     expect(on.onMove).not.toHaveBeenCalled();
     expect(list().hasAttribute('data-dragging')).toBe(false);
+    expect(tab('b').style.transform).toBe('');
   });
 
   it('leaves nothing picked up after Escape, a cancelled pointer or a lost window', () => {
@@ -227,6 +252,9 @@ describe('TabStrip: carrying a tab', () => {
     moveTo(275);
     expect(list().hasAttribute('data-dragging')).toBe(true);
     act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    // It eases back to its own place.
+    expect(tab('a').style.transform).toBe('');
+    settle();
     expect(stuck()).toBeFalsy();
     release(275);
 
@@ -234,12 +262,14 @@ describe('TabStrip: carrying a tab', () => {
     moveTo(80);
     moveTo(275);
     act(() => void window.dispatchEvent(pointer('pointercancel', 275, { pointerType: 'mouse' })));
+    settle();
     expect(stuck()).toBeFalsy();
 
     press('a', 50);
     moveTo(80);
     moveTo(275);
     act(() => void window.dispatchEvent(new Event('blur')));
+    settle();
     expect(stuck()).toBeFalsy();
     release(275);
 

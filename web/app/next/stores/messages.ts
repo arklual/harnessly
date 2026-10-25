@@ -244,3 +244,39 @@ export function dropConversationMessages(conv: ConvId): void {
   if (keep.length) convMessagesStore.set(conv, keep);
   else convMessagesStore.delete(conv);
 }
+
+/**
+ * A conversation snapshot lists every message of the runtime that is not over, and the finished ones of the last minutes
+ * only (outbox.FinalKept). A message the runtime had (rev > 0) that the page still holds as not over and that the snapshot
+ * no longer lists has ended while the page was away — a chat kept in the browser through a sleep or a reload that came
+ * back after its messages were answered. It leaves the page; otherwise it would stand in the queue over the field for
+ * ever, since no later frame ever names it again.
+ */
+export function forgetEndedElsewhere(conv: ConvId, machine: MachineId, listed: ReadonlySet<ClientId>): void {
+  const ids = convMessagesStore.get(conv) ?? [];
+  const keep = ids.filter((id) => {
+    const m = messagesStore.get(id);
+    const ended =
+      !!m &&
+      m.machineId === machine &&
+      m.conversationId === conv &&
+      m.rev > 0 &&
+      !isTerminal(m.state) &&
+      !listed.has(id);
+    if (ended) messagesStore.delete(id);
+    return !ended;
+  });
+  if (keep.length !== ids.length) convMessagesStore.set(conv, keep);
+}
+
+/**
+ * A message of the runtime it no longer has (refused not-found): it ended long enough ago that the runtime let its record
+ * go. The page's copy is the only thing left of it, and it goes.
+ */
+export function forgetMessage(id: ClientId): void {
+  const m = messagesStore.get(id);
+  if (!m) return;
+  messagesStore.delete(id);
+  if (m.conversationId)
+    convMessagesStore.patch(m.conversationId, (list = []) => list.filter((x) => x !== id));
+}

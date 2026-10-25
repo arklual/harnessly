@@ -2,7 +2,10 @@
 // ticket; and the ports that listen on the machine (/api/platform/preview/ports), a chat's own first, under the runtime's platform prefix.
 import { postJson, runtimeJson } from '@/next/core/net/runtime-json';
 import { platformPath } from '@/next/core/net/machine';
+import { stampSlot } from '@/next/core/net/preview-stamp';
 import type { MachineId } from '@/next/protocol/v2';
+
+export { slotNonce } from '@/next/core/net/preview-stamp';
 
 export interface IPreviewSlot {
   slot: number;
@@ -16,7 +19,10 @@ export type TPreviewTarget = { kind: 'port'; port: number } | { kind: 'url'; ori
 
 /** Slots 1–6 take ports, 7–8 sites: the runtime refuses the other way round. */
 export const openPreview = (m: MachineId, target: TPreviewTarget, slot: number, path = '/') =>
-  runtimeJson<IPreviewSlot>(m, '/api/preview/open', postJson({ target, slot, path }));
+  runtimeJson<IPreviewSlot>(m, '/api/preview/open', postJson({ target, slot, path })).then((opened) => ({
+    ...opened,
+    nonce: stampSlot(slot),
+  }));
 
 export interface IListeningPort {
   port: number;

@@ -1,11 +1,10 @@
 // The strip of tabs over the main window, as a browser draws it: the active tab is the window's own colour and runs
 // into it; the others are quiet until hovered. A tab is pressed to switch (a mouse on the press, a finger on the tap),
 // closed by its × or the middle button, and opens a menu at the pointer (right click, two-finger tap, a held finger, the
-// menu key). A tab is carried along the strip on the shared drag (ui/use-drag: the pointer is captured, a ghost follows
-// it, a line shows the place, the neighbours slide with ui/use-flip) and the order is kept by the owner. A tab has the
+// menu key). A tab is carried along the strip on the shared drag (ui/use-drag: the tab itself follows the pointer, its
+// neighbours step aside, it settles into its place on the drop) and the order is kept by the owner. A tab has the
 // width of its title between a least and a most; only a crowded strip narrows them, then it scrolls sideways.
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
-import DragGhost from '@/next/ui/drag-ghost';
 import Icon from '@/next/ui/icon';
 import Tooltip from '@/next/ui/tooltip';
 import { useLeavingList } from '@/next/ui/presence';
@@ -166,7 +165,7 @@ const TabStrip = ({
 
   // A tab that goes while its menu is open takes the menu with it.
   const menuShown = menuOpen && menu !== null && ids.includes(menu.tabId);
-  const hintOff = drag.ghost !== null || menuShown;
+  const hintOff = drag.dragging || menuShown;
 
   return (
     <div className="hx-gtabs" data-nogesture>
@@ -186,7 +185,6 @@ const TabStrip = ({
                 data-state={leaving ? 'closing' : undefined}
                 data-drag={leaving ? undefined : TAB}
                 data-drag-id={tab.id}
-                data-drag-label={tab.title}
                 data-drop={leaving ? undefined : TAB}
                 data-drop-id={tab.id}
                 data-flip={leaving ? undefined : tab.id}
@@ -254,7 +252,6 @@ const TabStrip = ({
         onCloseRight={onCloseRight}
         returnTo={(id) => tabOf(listRef.current, id) ?? tabOf(listRef.current, active)}
       />
-      <DragGhost ghost={drag.ghost} nodeRef={drag.ghostRef} iconOf={() => 'app-window'} />
     </div>
   );
 };

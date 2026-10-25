@@ -84,7 +84,7 @@ Where the spec was silent or two readings were possible, the simpler one:
 19. **A `peer` entry is what other agents' sessions wrote** (Claude Code's `<teammate-message>`, which reaches the
     agent as a user line): `peers` holds each message of the line — `from`, `kind` (`message`, `done` for an idle
     notice with a result, `idle` for one without, `event` for any other JSON notice, its type in `event`), `color`,
-    `summary`, `sentAt` and the body as `md`. The harness's lead-in and the paragraph after the messages are not
+    `summary`, `sentAt` and the body as `md`. A background subagent of the session writing to it (`<agent-message from=<hex id>>`) has `agentId` and `model`, and `from` is its task as the Agent call named it (empty when unknown). The harness's lead-in and the paragraph after the messages are not
     carried. It opens a turn like a user entry but is not the person's (no client id, never the outbox's) and is not
     counted in `stepCount` of the turn it opens. The body is the sender's words: the page draws it as Markdown text, never as markup.
 20. **The harness's own lines are `notice` entries with code `system-note`**, never `user`: a `<task-notification>`

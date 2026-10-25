@@ -11,6 +11,8 @@ import { t } from '@/next/i18n';
 import { goTo, parseRoute, ROUTE, routePath, useRoute, type TRoute } from '@/next/routes/routes';
 import {
   activeTab,
+  OPEN,
+  planOpen,
   startTabs,
   tabs as tabsStore,
   tabsSnapshot,
@@ -33,7 +35,8 @@ const paceOf = (status: string): TPace | null => {
 
 const FIXED: Record<Exclude<TRoute['kind'], 'chat' | 'site'>, { icon: string; title: () => string }> = {
   [ROUTE.home]: { icon: 'house', title: () => t('next.tabs.home') },
-  [ROUTE.designly]: { icon: 'palette', title: () => 'Designly' },
+  [ROUTE.designly]: { icon: 'palette', title: () => t('next.tabs.designly') },
+  [ROUTE.invite]: { icon: 'palette', title: () => t('next.tabs.sinopia') },
   [ROUTE.apps]: { icon: 'app-window', title: () => t('next.sidebar.apps') },
   [ROUTE.settings]: { icon: 'settings', title: () => t('next.shell.settings') },
   [ROUTE.stats]: { icon: 'chart-column', title: () => t('next.sidebar.stats') },
@@ -119,7 +122,9 @@ export interface IShellTabs {
   strip: ReactNode;
   /** The active tab's id (a view that keeps a tab's state is drawn anew for another tab). */
   activeId: string;
-  /** Goes to `route`: in the active tab, or in a new one behind it when the click asked for that. */
+  /** Whether the strip is on: opening a place then keeps the tabs; without it the single view goes there. */
+  enabled: boolean;
+  /** Opens `route` from a menu: its tab if open, else a new tab after the active one (behind it for a ⌘-click). */
   navigate: (route: TRoute) => void;
   /** Opens `route` in a new tab (`background`: behind the active one). */
   openInNewTab: (route: TRoute, background?: boolean) => void;
@@ -180,16 +185,24 @@ export const useShellTabs = (chats: readonly ISidebarChat[] | null, enabled: boo
     if (!background) goTo(next, { replace: true });
   }, []);
 
+  // A place opened from a menu (sidebar, search, notifications) never replaces what the active tab shows: the tab that
+  // has it is switched to, else a new one opens after the active tab. Where there is no strip (phone, switched off) the
+  // single view goes there, as there is no tab to close.
   const navigate = useCallback(
     (next: TRoute) => {
-      if (enabled && newTabClick) {
-        newTabClick = false;
-        open(next, true);
+      const background = newTabClick;
+      newTabClick = false;
+      if (!enabled) {
+        goTo(next);
         return;
       }
-      goTo(next);
+      const target = routePath(next);
+      const now = tabsSnapshot();
+      const plan = planOpen(now, target, { background });
+      if (plan.did === OPEN.focus) switchTo(plan.state.active);
+      else if (plan.did === OPEN.create) open(next, background);
     },
-    [enabled, open],
+    [enabled, open, switchTo],
   );
 
   const close = useCallback(
@@ -279,6 +292,7 @@ export const useShellTabs = (chats: readonly ISidebarChat[] | null, enabled: boo
       />
     ) : null,
     activeId: active.id,
+    enabled,
     navigate,
     openInNewTab: open,
   };

@@ -33,6 +33,16 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Sinopia Design: who sees a design (TCK-3177). A new design is personal; the owner opens it to the team (view, comment
+  or edit), gives a person a role for an hour, a day, a week, a month, to a date or for good, takes it back one by one,
+  makes a link for a logged-in colleague (up to 7 days, a number of uses) and sees the access log. A colleague without
+  access asks for it from the page and the owner gets a push to allow for a term or refuse. The platform keeps the
+  rights; the runtime gets a snapshot per person and hides closed projects everywhere — the library, its pages and
+  files, the CLI and the agent's tools answer as if the project were not there. Projects made before stay open to the
+  team; an ownerless one can be taken. Without the platform nothing changes.
+- Boards load faster: React and Babel are served by the runtime instead of unpkg, the design's heavy files get
+  hashed addresses cached for good, and a page switch inside a design moves the frame without a new slot login.
+
 - Chat terminals can be ended and stop by themselves when idle (TCK-3156). «Завершить терминал» in the chat's menus
   (sidebar, header «…», the phone sheet) asks first, then kills the chat's tmux session and everything under it; the
   chat and its history stay and the next message resumes the agent (command `terminal.stop`, feature `terminal-stop`).

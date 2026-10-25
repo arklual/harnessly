@@ -423,6 +423,9 @@ export interface Terminal {
 }
 export type DesignKind = 'site' | 'slides' | 'ds';
 export const DESIGN_KINDS: readonly DesignKind[] = ['site', 'slides', 'ds'];
+/** What a person may do in a project, weakest first. Absent from a runtime that does not restrict access. */
+export type DesignRole = 'view' | 'comment' | 'edit' | 'manage' | 'owner';
+export const DESIGN_ROLES: readonly DesignRole[] = ['view', 'comment', 'edit', 'manage', 'owner'];
 /** The body of POST /api/v2/designly/create. */
 export interface DesignlyCreate {
   title: string;
@@ -463,6 +466,7 @@ export interface DesignArtifact {
   boards: DesignBoard[];
   convs: string[];
   owner?: DesignOwner;
+  role?: DesignRole;
 }
 /** The library: the port of its server on the machine, its folder, its projects. */
 export interface DesignLibrary {
@@ -1014,6 +1018,8 @@ export interface PeerNote {
   event: string | null; // the type of a notice the feed has no kind for
   summary: string | null;
   sentAt: Ms | null;
+  agentId: string | null; // a background subagent of this session wrote it: `from` is its task
+  model: string | null;
   md: string;
 }
 export interface ToolOutput {
@@ -1693,6 +1699,7 @@ const terminal: Decoder<Terminal> = object({
 });
 
 const designKind = oneOf(DESIGN_KINDS);
+const designRole = oneOf(DESIGN_ROLES);
 const designBoard: Decoder<DesignBoard> = object({ title: id, path: id });
 const designOwner: Decoder<DesignOwner> = object({ name: id, me: bool });
 const designArtifact: Decoder<DesignArtifact> = object(
@@ -1707,7 +1714,7 @@ const designArtifact: Decoder<DesignArtifact> = object(
     boards: array(designBoard),
     convs: array(convId),
   },
-  { owner: designOwner },
+  { owner: designOwner, role: designRole },
 );
 const designSystemInfo: Decoder<DesignSystemInfo> = object({ id, label: id, desc: str });
 const designlyPin: Decoder<DesignlyPin> = object({ id, pinned: bool });
@@ -1984,6 +1991,8 @@ const entryKinds = {
         event: nullable(str),
         summary: nullable(str),
         sentAt: nullable(ms),
+        agentId: nullable(str),
+        model: nullable(str),
         md: str,
       }),
     ),
