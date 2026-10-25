@@ -122,6 +122,12 @@ type conv struct {
 	metaAt          time.Time
 	launchUltracode bool
 
+	// titleDueAt is when a conversation still named by its first message gets a title made for it (the agent had until
+	// then to write its own); titling is that work off the actor, titleTried that it was done once.
+	titleDueAt time.Time
+	titling    bool
+	titleTried bool
+
 	deletedAt wire.Ms
 
 	// recDirty/stateDirty: the record changed since the last conversation_upsert/conversation_state.
@@ -592,6 +598,7 @@ func (c *conv) signal(s feed.Signal, now time.Time) {
 		}
 	case feed.SignalTurnEnded:
 		c.input(agentstate.Input{K: agentstate.Stop}, now)
+		c.armTitle(now)
 	case feed.SignalInterrupt:
 		pause := c.interrupting
 		c.interrupting = false
@@ -946,6 +953,7 @@ func (c *conv) tick(now time.Time) {
 	c.applyPending(now)
 	c.watchBackground(now)
 	c.watchMeta(now)
+	c.watchTitle(now)
 	c.flush(now, false)
 }
 
@@ -972,6 +980,9 @@ func (c *conv) wake(now time.Time) time.Time {
 	}
 	if c.recDirty || c.stateDirty {
 		consider(c.flushedAt.Add(StateCoalesce))
+	}
+	if !c.titling {
+		consider(c.titleDueAt)
 	}
 	if next.Before(now) {
 		return now

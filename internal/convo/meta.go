@@ -2,6 +2,7 @@ package convo
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/sessionmeta"
@@ -71,10 +72,24 @@ func (c *conv) metaApply(info sessionmeta.Info, now time.Time) {
 		c.rec.Recap = recap
 		changed = true
 	}
+	if c.setAgentTitle(info.Title) {
+		changed = true
+	}
 	if changed {
 		c.touch()
 		c.flush(now, false)
 	}
+}
+
+// setAgentTitle names the conversation by the agent's own title. A title the person typed (a rename) stays whatever the
+// agent says; one taken from the first message, or an earlier agent title, gives way. Reports whether the record changed.
+func (c *conv) setAgentTitle(text string) bool {
+	title := titleOf(strings.TrimSpace(text))
+	if title == "" || c.rec.TitleSource == wire.TitleFromUser || c.rec.Title == title && c.rec.TitleSource == wire.TitleFromAgent {
+		return false
+	}
+	c.rec.Title, c.rec.TitleSource = title, wire.TitleFromAgent
+	return true
 }
 
 func sameEffort(a, b *wire.Effort) bool { return a == b || a != nil && b != nil && *a == *b }

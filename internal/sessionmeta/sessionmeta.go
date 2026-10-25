@@ -63,6 +63,9 @@ type Info struct {
 	Goal      *Goal
 	// Recap is the latest away_summary of the transcript; nil when it has none.
 	Recap *Recap
+	// Title is the session's own name: the title the person gave it in the agent (/rename, a custom-title line), else
+	// the one Claude wrote after the first answer (the last ai-title line); "" when the transcript has neither yet.
+	Title string
 }
 
 var (
@@ -77,12 +80,14 @@ var (
 	stdoutOpen    = "<local-command-stdout>"
 	stdoutClose   = "</local-command-stdout>"
 	efforts       = map[string]bool{"low": true, "medium": true, "high": true, "xhigh": true, "max": true}
-	markers       = [][]byte{[]byte(`{"type":"api-request",`), []byte(`local-command-stdout>`), []byte(`goal_status`), []byte(`"Goal `), []byte(`Goal set:`), []byte(`away_summary`)}
+	markers       = [][]byte{[]byte(`{"type":"api-request",`), []byte(`local-command-stdout>`), []byte(`goal_status`), []byte(`"Goal `), []byte(`Goal set:`), []byte(`away_summary`), []byte(`"ai-title"`), []byte(`"custom-title"`)}
 )
 
 // scan is what the transcript has said so far.
 type scan struct {
 	info Info
+	// aiTitle and customTitle are the two names a transcript may carry; the person's own beats Claude's.
+	aiTitle, customTitle string
 }
 
 type line struct {
@@ -92,6 +97,8 @@ type line struct {
 	Timestamp   string `json:"timestamp"`
 	QuerySource string `json:"querySource"`
 	Content     any    `json:"content"`
+	AITitle     string `json:"aiTitle"`
+	CustomTitle string `json:"customTitle"`
 	Message     struct {
 		Content any `json:"content"`
 	} `json:"message"`
@@ -135,6 +142,16 @@ func (s *scan) feed(raw []byte) {
 	}
 	at := millis(l.Timestamp)
 	switch {
+	case l.Type == "ai-title":
+		if t := strings.TrimSpace(l.AITitle); t != "" {
+			s.aiTitle = t
+			s.setTitle()
+		}
+	case l.Type == "custom-title":
+		if t := strings.TrimSpace(l.CustomTitle); t != "" {
+			s.customTitle = t
+			s.setTitle()
+		}
 	case l.Type == "api-request":
 		if l.QuerySource == "repl_main_thread" {
 			s.info.Effort = l.Params.OutputConfig.Effort
@@ -159,6 +176,13 @@ func (s *scan) feed(raw []byte) {
 		if text, ok := l.Message.Content.(string); ok && strings.HasPrefix(text, stdoutOpen) {
 			s.output(text, at)
 		}
+	}
+}
+
+func (s *scan) setTitle() {
+	s.info.Title = s.aiTitle
+	if s.customTitle != "" {
+		s.info.Title = s.customTitle
 	}
 }
 
