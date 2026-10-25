@@ -36,6 +36,10 @@ Where the spec was silent or two readings were possible, the simpler one:
 5. **`MessageState` on the wire has no `draft`, `uploading`, `submitting`**: they live on the page
    (`LocalMessageState` in TS). `MessageFailure` stays one closed list, page-side codes included.
 6. `queued.position` starts at 1 (the head).
+   `Conversation.lastPromptAt` is when the person last wrote to the chat (`createdAt` until then): the last real
+   human message, not the agent's lines, meta lines, compaction summaries, hook or task notifications, tool results
+   or reminders. A send from a client sets it at once. The sidebar orders and groups by it, so the agent's work
+   never moves a chat.
 7. `step` carries `counts: {toolCount, stepCount} | null` — the turn's counters after the entry, null outside a
    turn. `conversation_seen` carries `rev`, like `conversation_state`.
 8. **Snapshots.** `seq` is the last seq the snapshot includes, 0 before any event; event seqs start at 1. The
@@ -178,7 +182,7 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
 30. **Socket.** `hello` within 10 s or the socket closes; ping every 15 s, a socket silent for 35 s closes; at most
     64 channels; a client 8 MB behind is closed with 1008. Each channel keeps 2000 events or 5 minutes for resume
     (`RingSize`, `RingAge`); a cursor of another epoch or past the ring gets a snapshot.
-31. **Budgets.** `FitConvs` keeps the convs snapshot within 64 KB per 100 conversations (snippets, then titles,
+31. **Budgets.** `FitConvs` keeps the convs snapshot within 72 KB per 100 conversations (snippets, then titles,
     shortened); `FitConv` keeps a conversation snapshot within 256 KB: outputs shortened, older turns folded to
     their answers, the last turn's oldest steps, the oldest turns. The user entry, the answer and the live reply
     of the last turn always stay.

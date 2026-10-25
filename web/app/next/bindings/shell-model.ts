@@ -265,6 +265,7 @@ export function useShellModel(): IShellModel {
           pinned: c.pinned,
           projectId: c.projectId,
           createdAt: c.createdAt,
+          lastPromptAt: c.lastPromptAt,
           lastActivityAt: c.lastActivityAt,
         };
       }),

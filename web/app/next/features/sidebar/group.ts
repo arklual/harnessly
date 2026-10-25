@@ -35,11 +35,13 @@ export interface ISidebarSections {
   days: readonly IDayGroup[];
 }
 
-const byCreation = (a: ISidebarChat, b: ISidebarChat) => b.createdAt - a.createdAt;
+/** Newest message of the person first; chats written at the same moment stay in the order of their creation. */
+export const byPrompt = (a: ISidebarChat, b: ISidebarChat) =>
+  b.lastPromptAt - a.lastPromptAt || b.createdAt - a.createdAt;
 
 /**
  * Where each chat goes: a pinned one to «Закреплённые» only, one in a known project under it, the rest by day. Within
- * a section the newest created is first (an agent's reply does not move a chat); empty day groups are left out, empty projects are kept (they can be filled).
+ * a section the one the person wrote to last is first (an agent's reply does not move a chat); empty day groups are left out, empty projects are kept (they can be filled).
  */
 export const sectionsOf = (
   chats: readonly ISidebarChat[],
@@ -47,7 +49,7 @@ export const sectionsOf = (
   now: number,
 ): ISidebarSections => {
   const known = new Set(projects.map((project) => project.id));
-  const sorted = [...chats].sort(byCreation);
+  const sorted = [...chats].sort(byPrompt);
   const pinned = sorted.filter((chat) => chat.pinned);
   const rest = sorted.filter((chat) => !chat.pinned);
   const inProject = (chat: ISidebarChat) => chat.projectId !== null && known.has(chat.projectId);
@@ -60,7 +62,7 @@ export const sectionsOf = (
     })),
     days: DAY_GROUPS.map((group) => ({
       group,
-      chats: loose.filter((chat) => dayGroupOf(chat.createdAt, now) === group),
+      chats: loose.filter((chat) => dayGroupOf(chat.lastPromptAt, now) === group),
     })).filter((day) => day.chats.length > 0),
   };
 };

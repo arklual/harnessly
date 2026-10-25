@@ -893,6 +893,7 @@ export interface Conversation {
   pinned: boolean;
   createdAt: Ms;
   lastActivityAt: Ms;
+  lastPromptAt: Ms; // the last real human message; createdAt until then — the sidebar orders by it
   state: AgentState;
   seenAt: Ms; // read up to; unread when lastTurn.endedAt > seenAt — not an agent state
   lastTurn: TurnSummary | null;
@@ -1895,6 +1896,7 @@ const conversation: Decoder<Conversation> = object(
     pinned: bool,
     createdAt: ms,
     lastActivityAt: ms,
+    lastPromptAt: ms,
     state: agentState,
     seenAt: ms,
     lastTurn: nullable(turnSummary),

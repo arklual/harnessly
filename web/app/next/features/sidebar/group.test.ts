@@ -12,6 +12,7 @@ const chat = (id: string, hoursAgo: number, extra: Partial<ISidebarChat> = {}): 
   pinned: false,
   projectId: null,
   createdAt: NOW - hoursAgo * HOUR,
+  lastPromptAt: NOW - hoursAgo * HOUR,
   lastActivityAt: NOW - hoursAgo * HOUR,
   ...extra,
 });
@@ -50,7 +51,7 @@ describe('sectionsOf', () => {
       [DAY_GROUP.yesterday, ['old']],
     ]);
   });
-  it('keeps the order and the day group when an agent replies (lastActivityAt moves, createdAt does not)', () => {
+  it('keeps the order and the day group when an agent replies (lastActivityAt moves, lastPromptAt does not)', () => {
     const before = [chat('a', 30), chat('b', 20), chat('c', 2)];
     const after = before.map((c) => (c.id === 'a' ? { ...c, lastActivityAt: NOW } : c));
     const order = (list: readonly ISidebarChat[]) =>
@@ -62,7 +63,27 @@ describe('sectionsOf', () => {
     ]);
   });
 
-  it('groups by the creation day, not by the last activity', () => {
+  it('puts a chat the person just wrote to above a newer one, and in the day of that message', () => {
+    const oldButWritten = chat('old', 30, { lastPromptAt: NOW - HOUR / 2 });
+    const { days } = sectionsOf([chat('new', 1), oldButWritten, chat('older', 20)], projects, NOW);
+    expect(days.map((d) => [d.group, d.chats.map((c) => c.id)])).toEqual([
+      [DAY_GROUP.today, ['old', 'new']],
+      [DAY_GROUP.yesterday, ['older']],
+    ]);
+  });
+
+  it('breaks a tie of messages by the creation, and does not depend on the status', () => {
+    const at = NOW - HOUR;
+    const chats = [
+      chat('a', 30, { lastPromptAt: at, status: CHAT_STATUS.done }),
+      chat('b', 20, { lastPromptAt: at, status: CHAT_STATUS.thinking }),
+      chat('c', 40, { lastPromptAt: at, status: CHAT_STATUS.question }),
+    ];
+    const { days } = sectionsOf(chats, projects, NOW);
+    expect(days[0]?.chats.map((c) => c.id)).toEqual(['b', 'a', 'c']);
+  });
+
+  it('groups by the day of the last message, not by the last activity or the creation', () => {
     const old = chat('old', 30, { lastActivityAt: NOW });
     const { days } = sectionsOf([old, chat('new', 1)], projects, NOW);
     expect(days.map((d) => [d.group, d.chats.map((c) => c.id)])).toEqual([
@@ -71,7 +92,7 @@ describe('sectionsOf', () => {
     ]);
   });
 
-  it('orders a project and the pinned by creation too', () => {
+  it('orders a project and the pinned by the last message too', () => {
     const chats = [
       chat('p-old', 40, { projectId: 'p1', lastActivityAt: NOW }),
       chat('p-new', 3, { projectId: 'p1' }),

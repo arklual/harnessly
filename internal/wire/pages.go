@@ -449,7 +449,7 @@ func newUploadID() string {
 // The budgets of the snapshots (§2), in bytes of raw JSON: a convs snapshot ConvsBudget per 100 conversations (never
 // less than that), a conv snapshot ConvBudget.
 const (
-	ConvsBudget = 64 << 10
+	ConvsBudget = 72 << 10 // was 64: lastPromptAt is 30 B a record
 	ConvBudget  = 256 << 10
 )
 

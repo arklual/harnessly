@@ -1082,7 +1082,7 @@ func (r *Runtime) create(m wire.ConversationCreateCmd) wire.CmdResult {
 	now := r.d.Clock.Now()
 	rec := wire.Conversation{ID: "tab-" + newID(), MachineID: r.d.MachineID, ProjectID: projectID, Cwd: cwd,
 		Provider: m.Provider, Model: m.Model, TitleSource: wire.TitleFromFirstMessage, CreatedAt: ms(now),
-		LastActivityAt: ms(now), SeenAt: ms(now), State: wire.AgentState{K: wire.StateUnknown, Since: ms(now)}, Rev: 1}
+		LastActivityAt: ms(now), LastPromptAt: ms(now), SeenAt: ms(now), State: wire.AgentState{K: wire.StateUnknown, Since: ms(now)}, Rev: 1}
 	if m.First != nil {
 		rec.Title = titleOf(firstMessageTitle(m.First.Text))
 	}
@@ -1165,7 +1165,7 @@ func (r *Runtime) resumeSession(m wire.ConversationResumeCmd) wire.CmdResult {
 	}
 	now := r.d.Clock.Now()
 	rec := wire.Conversation{ID: "tab-" + newID(), MachineID: r.d.MachineID, Cwd: cwd, Provider: m.Provider,
-		Title: titleOf(s.Title), TitleSource: wire.TitleFromFirstMessage, CreatedAt: ms(now), LastActivityAt: ms(now), SeenAt: ms(now),
+		Title: titleOf(s.Title), TitleSource: wire.TitleFromFirstMessage, CreatedAt: ms(now), LastActivityAt: ms(now), LastPromptAt: ms(now), SeenAt: ms(now),
 		State: wire.AgentState{K: wire.StateUnknown, Since: ms(now)}, Rev: 1,
 		TranscriptPath: s.TranscriptPath, AgentSessionID: m.SessionID}
 	r.mu.Lock()

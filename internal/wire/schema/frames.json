@@ -1024,7 +1024,7 @@
       "type": "object",
       "required": [
         "id", "machineId", "projectId", "cwd", "provider", "model", "title", "titleSource", "pinned",
-        "createdAt", "lastActivityAt", "state", "seenAt", "lastTurn", "queue", "gate", "rev"
+        "createdAt", "lastActivityAt", "lastPromptAt", "state", "seenAt", "lastTurn", "queue", "gate", "rev"
       ],
       "additionalProperties": false,
       "properties": {
@@ -1039,6 +1039,7 @@
         "pinned": {"type": "boolean"},
         "createdAt": {"type": "integer", "minimum": 0},
         "lastActivityAt": {"type": "integer", "minimum": 0},
+        "lastPromptAt": {"type": "integer", "minimum": 0},
         "state": {"$ref": "#/$defs/AgentState"},
         "seenAt": {"type": "integer", "minimum": 0},
         "lastTurn": {"oneOf": [{"$ref": "#/$defs/TurnSummary"}, {"type": "null"}]},

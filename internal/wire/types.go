@@ -164,6 +164,7 @@ type Conversation struct {
 	Pinned         bool         `json:"pinned"`
 	CreatedAt      Ms           `json:"createdAt"`
 	LastActivityAt Ms           `json:"lastActivityAt"`
+	LastPromptAt   Ms           `json:"lastPromptAt"` // the person's last real message (createdAt until then); the sidebar orders by it
 	State          AgentState   `json:"state"`
 	SeenAt         Ms           `json:"seenAt"` // read up to; unread when LastTurn.EndedAt > SeenAt — not an agent state
 	LastTurn       *TurnSummary `json:"lastTurn"`
