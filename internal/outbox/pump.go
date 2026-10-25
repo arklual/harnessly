@@ -61,11 +61,11 @@ func (b *Box) Pump(a Agent, size int64, now time.Time) (*Job, Change) {
 	if r := b.recs[b.flight]; r != nil && r.EnterOnly && !b.typing && b.paused == nil {
 		b.typing = true
 		return &Job{ClientID: r.Message.ClientID, Attempt: r.Message.Attempts,
-			Message: typist.Message{Text: r.Message.Text, Images: r.Images, EnterOnly: true}}, ch
+			Message: typist.Message{Text: r.Message.Text, Images: r.Images, EnterOnly: true, Leftovers: b.pasted()}}, ch
 	}
 	if r := b.rechecked(now); r != nil && a.Screen != nil {
 		// A steered message is Entered into a working agent too: Claude queues it, as it did not when it was typed.
-		msg := typist.Message{Text: r.Message.Text, Images: r.Images, EnterOnly: true, Steer: r.Steered}
+		msg := typist.Message{Text: r.Message.Text, Images: r.Images, EnterOnly: true, Steer: r.Steered, Leftovers: b.pasted()}
 		p := typist.Decide(msg, *a.Screen, a.Provider)
 		if r.Steered && p.OwnText && screen.InterruptedLast(a.Screen.Plain) {
 			// The screen says the turn was stopped and the text is back in the box: the person's to edit, not to send.
@@ -124,7 +124,8 @@ func (b *Box) Pump(a Agent, size int64, now time.Time) (*Job, Change) {
 			return nil, ch
 		}
 	}
-	msg := typist.Message{Text: head.Message.Text, Images: head.Images, Steer: p.steer, HandOver: p.steer && a.HandOver}
+	msg := typist.Message{Text: head.Message.Text, Images: head.Images, Steer: p.steer, HandOver: p.steer && a.HandOver,
+		Leftovers: b.pasted()}
 	if a.Screen != nil {
 		switch typist.Decide(msg, *a.Screen, a.Provider).Decision {
 		case typist.DecideBlockedMenu:
@@ -148,6 +149,18 @@ func (b *Box) Pump(a Agent, size int64, now time.Time) (*Job, Change) {
 	ch.add(wire.QueueChangedEv{Queue: b.Queue()})
 	b.positions(&ch, p.reason, now)
 	return &Job{ClientID: head.Message.ClientID, Attempt: head.Message.Attempts, Message: msg}, ch
+}
+
+// pasted is every picture path a try of this box pasted, of the messages it still keeps: a paste Claude read too late
+// for its try lands as path text afterwards, and is the harness's to clear, whichever message it was for.
+func (b *Box) pasted() []string {
+	var paths []string
+	for _, r := range b.sorted() {
+		if r.TypedAt > 0 || r.Message.Attempts > 0 {
+			paths = append(paths, r.Images...)
+		}
+	}
+	return paths
 }
 
 // recheckDue: the message waits in-input and its box is to be looked at for it now.
@@ -240,15 +253,15 @@ func (b *Box) Typed(clientID string, res typist.Result, now time.Time) Change {
 	if r.recheck {
 		// Its Enter again for a message in-input: the message is still waiting for the agent. A try that pressed it
 		// restarts the wait; one that did not (the screen changed, a key failed) leaves it be; one whose Enters all
-		// left the text in the box failed it — the typist took the text out, so nothing is left there for the next one.
+		// left the text in the box is typed again from the head (the typist took the text out, so nothing is left there
+		// for the next one), MaxTries in all before it fails.
 		r.recheck = false
 		if r.Steered {
 			b.flight = ""
 		}
 		switch {
 		case res.Outcome == typist.Stuck:
-			b.flight = ""
-			b.fail(&ch, r, wire.MsgFailedStuckInInput, true, now)
+			b.stuck(&ch, r, now)
 		case res.Outcome == typist.Sent && res.Typed:
 			r.TypedAt = ms(now)
 			term := wire.ConfirmDeadline * time.Millisecond
@@ -283,8 +296,7 @@ func (b *Box) Typed(clientID string, res typist.Result, now time.Time) Change {
 		b.set(&ch, r, wire.MessageState{K: wire.MsgInInput, Wait: wait(r.TypedAt, wire.ConfirmDeadline*time.Millisecond)}, now)
 		return ch
 	case typist.Stuck:
-		b.flight = ""
-		b.fail(&ch, r, wire.MsgFailedStuckInInput, true, now)
+		b.stuck(&ch, r, now)
 		return ch
 	case typist.Failed:
 		r.Tries++
@@ -326,6 +338,29 @@ func (b *Box) Typed(clientID string, res typist.Result, now time.Time) Change {
 	ch.add(wire.QueueChangedEv{Queue: b.Queue()})
 	b.positions(&ch, reason, now)
 	return ch
+}
+
+// stuck: a try's Enters all left the text in the box, and the typist took it out. It is typed again from the head of
+// the line, backing off like a failed try; MaxTries in a row fail it, retryable.
+func (b *Box) stuck(ch *Change, r *Record, now time.Time) {
+	b.flight = ""
+	r.Tries++
+	r.Message.Attempts++
+	if r.Tries >= MaxTries {
+		b.fail(ch, r, wire.MsgFailedStuckInInput, true, now)
+		return
+	}
+	r.NextTry = ms(now) + min(retryBase<<(r.Tries-1), retryMax).Milliseconds()
+	if b.log != nil {
+		b.log.Warn("message stuck in the input box; it is typed again", "conversationId", b.conv,
+			"clientId", r.Message.ClientID, "try", r.Tries, "nextMs", r.NextTry-ms(now))
+	}
+	if !slices.Contains(b.items, r.Message.ClientID) {
+		b.items = append([]string{r.Message.ClientID}, b.items...)
+		b.rev++
+	}
+	ch.add(wire.QueueChangedEv{Queue: b.Queue()})
+	b.positions(ch, wire.QueuedAgentBusy, now)
 }
 
 func errText(err error) string {

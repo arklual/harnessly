@@ -410,11 +410,12 @@ func TestFailedTriesBackOffAndGiveUp(t *testing.T) {
 		gaps = append(gaps, next.Sub(last))
 		r.clock.now, last = next, next
 		r.pump()
-		if len(gaps) > 10 {
+		if len(gaps) > MaxTries+2 {
 			t.Fatal("never gives up")
 		}
 	}
-	want := []time.Duration{1500 * time.Millisecond, 3 * time.Second, 6 * time.Second, 12 * time.Second, 24 * time.Second}
+	want := []time.Duration{1500 * time.Millisecond, 3 * time.Second, 6 * time.Second, 12 * time.Second, 24 * time.Second,
+		30 * time.Second, 30 * time.Second, 30 * time.Second, 30 * time.Second}
 	if !reflect.DeepEqual(gaps, want) {
 		t.Fatalf("%v", gaps)
 	}
@@ -436,13 +437,24 @@ func TestFailedTriesBackOffAndGiveUp(t *testing.T) {
 	}
 }
 
-// Text stuck in the box fails the message, retryable; the retry presses only its Enter.
+// Text stuck in the box is tried again, backing off, MaxTries in all; then the message fails, retryable, and the retry
+// presses only its Enter.
 func TestStuckInInputThenRetry(t *testing.T) {
 	r := newRig(t, tui(t, "claude-idle-placeholder.ansi.txt"), wire.StateIdle)
 	typed := withInput(t, "hello there")
 	r.pane.onSend = func(string) { r.pane.screen = typed }
 	r.send("m1", "hello there", wire.ModeQueue)
 	r.pump()
+	if st := r.state("m1"); st.K != wire.MsgQueued {
+		t.Fatalf("failed at the first stuck try: %+v", st)
+	}
+	for i := 0; i < 4*MaxTries && r.state("m1").K != wire.MsgFailed; i++ {
+		r.clock.now = r.box.Wake()
+		r.pump()
+	}
+	if m, _ := r.box.Message("m1"); m.Attempts != MaxTries {
+		t.Fatalf("attempts %d", m.Attempts)
+	}
 	if st := r.state("m1"); st.Code != wire.MsgFailedStuckInInput || !st.Retryable {
 		t.Fatalf("%+v", st)
 	}
@@ -602,11 +614,8 @@ func TestAnEnterPressedAgainIsBounded(t *testing.T) {
 	r.pump()
 	r.pane.screen = withInput(t, "run the build and tell me")
 	r.pane.onSend = func(string) {}
-	for i := 0; i < 12; i++ {
+	for i := 0; i < 400 && r.state("m1").K != wire.MsgFailed; i++ {
 		r.advance(recheckEvery)
-		if r.state("m1").K != wire.MsgInInput {
-			break
-		}
 	}
 	enters := 0
 	for _, c := range r.typed() {
@@ -614,7 +623,7 @@ func TestAnEnterPressedAgainIsBounded(t *testing.T) {
 			enters++
 		}
 	}
-	if enters > maxRechecks+3 { // the typist's own Enters of each try, three at most
+	if enters > 3*(maxRechecks+MaxTries) { // the typist's own Enters of each try, three at most
 		t.Fatalf("%d Enters: %v", enters, r.typed())
 	}
 	if st := r.state("m1"); st.K != wire.MsgFailed {

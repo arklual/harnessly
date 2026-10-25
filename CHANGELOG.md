@@ -16,6 +16,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A picture's path no longer stays in the agent's input line. Claude can read a big picture after the typist gave up on
+  it, and the path then landed as plain text, holding up the next message as «text in the terminal's input line». A
+  box that holds only picture paths the harness pasted is cleared before the next message. A try whose text stays in
+  the box is typed again, backing off, up to 10 tries (6 before) before the message fails, Enter is pressed again up
+  to 10 times for a message the agent did not take, and a Stop whose Escape did not go in is pressed again.
 - A message typed into the terminal no longer stays there unsent. A long line typed under load, its Enter taken into
   the text as a newline as the agent's step ended, read as sent because the box looked empty before the agent drew it;
   the message then showed «in the agent's queue» for half an hour while its text sat in the input line, and every

@@ -131,8 +131,8 @@ func TestASteeredMessageNeverEntersSomeoneElsesText(t *testing.T) {
 	}
 }
 
-// Its Enters pressed again and the text still in the box: the message fails, retryable, and the typist takes its text
-// out — the box is not left holding it for the next message to wait on.
+// Its Enters pressed again and the text still in the box: the typist takes its text out and it is typed again, backing
+// off; a box that never takes it fails it after MaxTries, retryable — never left holding it for the next message.
 func TestASteeredMessageStuckInTheBoxFailsAndLeavesItClean(t *testing.T) {
 	r := newRig(t, tui(t, "claude-busy-spinner.ansi.txt"), wire.StateWorking)
 	r.pane.onSend = func(string) {}
@@ -143,11 +143,14 @@ func TestASteeredMessageStuckInTheBoxFailsAndLeavesItClean(t *testing.T) {
 	idle := tui(t, "claude-idle-placeholder.ansi.txt")
 	r.pane.screen = swallowed
 	r.pane.onSend = func(call string) {
-		if call != "keys:Enter" && strings.HasPrefix(call, "keys:") {
+		switch {
+		case strings.HasPrefix(call, "line:"):
+			r.pane.screen = swallowed // typed again, its Enter swallowed again
+		case call != "keys:Enter" && strings.HasPrefix(call, "keys:"):
 			r.pane.screen = idle // clearing the box takes it out
 		}
 	}
-	for i := 0; i < 8 && r.state("a").K == wire.MsgInInput; i++ {
+	for i := 0; i < 400 && r.state("a").K != wire.MsgFailed; i++ {
 		r.advance(recheckEvery)
 	}
 	if st := r.state("a"); st.K != wire.MsgFailed || st.Code != wire.MsgFailedStuckInInput || !st.Retryable {
@@ -155,6 +158,15 @@ func TestASteeredMessageStuckInTheBoxFailsAndLeavesItClean(t *testing.T) {
 	}
 	if r.pane.screen != idle {
 		t.Fatal("the text was left in the box")
+	}
+	lines := 0
+	for _, c := range r.typed() {
+		if strings.HasPrefix(c, "line:") {
+			lines++
+		}
+	}
+	if m, _ := r.box.Message("a"); lines < MaxTries-1 || m.Attempts != MaxTries {
+		t.Fatalf("typed %d times, %d attempts", lines, m.Attempts)
 	}
 }
 

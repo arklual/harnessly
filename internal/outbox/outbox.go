@@ -27,7 +27,7 @@ const (
 	FinalStored = 24 * time.Hour
 	// MaxTries: a message whose typing failed this many times in a row has failed{type-failed}; the tries back off
 	// from retryBase, doubling up to retryMax (1.5 → 3 → 6 → 12 → 24 s).
-	MaxTries  = 6
+	MaxTries  = 10
 	retryBase = 1500 * time.Millisecond
 	retryMax  = 30 * time.Second
 	// A menu or foreign text is looked at again 1.5 → 3 → 6 → 10 s.
@@ -43,7 +43,7 @@ const (
 	// was still starting can drop the Enter, or show the text only after the look. The box holding the message's text
 	// with the prompt idle gets its Enter pressed again, every recheckEvery, at most maxRechecks times.
 	recheckEvery = 2500 * time.Millisecond
-	maxRechecks  = 3
+	maxRechecks  = 10
 	// A steered message is looked for in the box this often while it waits in Claude's queue.
 	steerRecheckEvery = 5 * time.Second
 
