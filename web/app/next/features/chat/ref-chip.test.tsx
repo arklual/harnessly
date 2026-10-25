@@ -27,7 +27,7 @@ describe('a merge request', () => {
     expect(changeLinkLabel('https://gitlab.example.com/team/harnessly/-/merge_requests/80')).toBe(
       'harnessly !80',
     );
-    expect(changeLinkLabel('https://github.com/ly-solutions/harnessly/pull/12')).toBe('harnessly !12');
+    expect(changeLinkLabel('https://github.com/ly-solutions/harnessly/pull/12')).toBe('harnessly #12');
     expect(changeLinkLabel('https://gitlab.example.com/team/harnessly/-/commit/1a2b3c4d5e6f')).toBe(
       'harnessly 1a2b3c4',
     );

@@ -76,6 +76,7 @@ func TestServiceRoutesThroughTheGate(t *testing.T) {
 		{"POST", "/api/platform/link-meta/projects", "", asPerson, 200, `{"keys":[]}`},
 		{"GET", "/api/platform/link-meta?url=https%3A%2F%2Fexample.com%2F", "", asPerson, 400, `{"error":"Unsupported url"}`},
 		{"GET", "/api/platform/gitlab-view?url=x", "", asPerson, 400, `{"error":"Нужна ссылка на merge request или коммит GitLab"}`},
+		{"GET", "/api/platform/change-view?url=x", "", asPerson, 400, `{"error":"Нужна ссылка на merge request, pull request, коммит или задачу"}`},
 		{"POST", "/api/platform/gitlab", `{"paths":[],"mrs":[]}`, append([]string{"Content-Type", "application/json"}, asPerson...), 200, `{"pushes":[],"mrs":[]}`},
 		{"GET", "/api/platform/gitlab", "", asPerson, 405, ""},
 		{"GET", "/api/platform/favicon?host=127.0.0.1", "", asPerson, 400, ""},

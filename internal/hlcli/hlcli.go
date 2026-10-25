@@ -741,6 +741,8 @@ var (
 	portRe     = regexp.MustCompile(`(?i)^(?:(?:https?://)?(?:localhost|127\.0\.0\.1|0\.0\.0\.0)?:)?\d{1,5}(?:/.*)?$`)
 	portalRe   = regexp.MustCompile(`^/[ab]/[\w-]+/?$`)
 	gitlabPath = regexp.MustCompile(`/-/(merge_requests/\d+|commit/[0-9a-f]{7,40})`)
+	// githubPath: a pull request, a commit or an issue of GitHub, which the pane shows through the API like GitLab's.
+	githubPath = regexp.MustCompile(`^/[\w.-]+/[\w.-]+/(pull/[1-9]\d*(/.*)?|issues/[1-9]\d*/?|commits?/[0-9a-fA-F]{7,40}/?)$`)
 )
 
 // resolveOpen turns what the agent typed into the pane's tab kind and target.
@@ -785,6 +787,8 @@ func (c *cli) resolveOpen(args []string) (tab, target string, err error) {
 		case strings.Contains(u.Path, "/docs/") && !strings.Contains(u.Path, "/-/"):
 			return "artifacts", t, nil
 		case gitlabPath.MatchString(u.Path):
+			return "gitlab", t, nil
+		case strings.EqualFold(u.Hostname(), "github.com") && githubPath.MatchString(u.Path):
 			return "gitlab", t, nil
 		}
 		return "browser", t, nil
