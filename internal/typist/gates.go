@@ -211,8 +211,25 @@ func Pick(p Pane, c Clock, provider wire.Provider, want PickWant) error {
 	return ErrDialogStayed
 }
 
-// Interrupt presses Escape once.
-func Interrupt(p Pane) error { return p.Keys("Escape") }
+// interruptTries bounds the presses of an Escape whose key did not go in (tmux failing under load), backing off from
+// interruptBase to interruptMax between them.
+const (
+	interruptTries = 10
+	interruptBase  = 100 * time.Millisecond
+	interruptMax   = time.Second
+)
+
+// Interrupt presses Escape once; a key that did not go in is pressed again, interruptTries in all.
+func Interrupt(p Pane, c Clock) error {
+	var err error
+	for try := 0; try < interruptTries; try++ {
+		if err = p.Keys("Escape"); err == nil {
+			return nil
+		}
+		c.Sleep(min(interruptBase<<try, interruptMax))
+	}
+	return err
+}
 
 type keyIO struct {
 	p Pane

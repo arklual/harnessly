@@ -30,6 +30,33 @@ func HarnessLeftover(s Screen, provider wire.Provider) bool {
 
 func isSpaceRune(r rune) bool { return blank(string(r)) }
 
+// PathLeftover: the box holds nothing but picture paths the harness pasted (escaped as pasted, or bare; the box wraps
+// them anywhere), with picture references among them or not — a paste the typist gave up on that landed later.
+func PathLeftover(s Screen, provider wire.Provider, paths []string) bool {
+	if provider == wire.ProviderCodex || !s.Readable || s.Input == "" || len(paths) == 0 {
+		return false
+	}
+	rest := noSpace(imageRef.ReplaceAllString(unwrapRefs(s.Box), " "))
+	found := false
+	for _, path := range paths {
+		for _, form := range []string{EscapePathForPrompt(path), path} {
+			if f := noSpace(form); f != "" && strings.Contains(rest, f) {
+				rest, found = strings.ReplaceAll(rest, f, ""), true
+			}
+		}
+	}
+	return found && rest == ""
+}
+
+func noSpace(s string) string { return strings.Map(dropSpace, s) }
+
+func dropSpace(r rune) rune {
+	if isSpaceRune(r) {
+		return -1
+	}
+	return r
+}
+
 // ClearOwn empties Claude's box of text — what it holds must be a piece of text (with pictures: picture references of
 // ours too), else nothing is pressed — row by row with ctrl+u, a reference ctrl+u leaves by Backspace, looking after
 // every key: it stops as soon as the box holds anything that is not ours (the person started typing). Never while
