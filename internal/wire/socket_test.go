@@ -1047,6 +1047,7 @@ func TestCrossSiteRequestsAreRefused(t *testing.T) {
 		{"POST", "/api/v2/designly/create"}, {"POST", "/api/v2/designly/pin"}, {"POST", "/api/v2/conversations/" + conv + "/side-chat"},
 		{"POST", "/api/v2/conversations/" + conv + "/terminals"}, {"DELETE", "/api/v2/conversations/" + conv + "/terminals/abcdef"},
 		{"POST", "/api/v2/machine/processes/stop"}, {"PATCH", "/api/v2/agent-settings/claude"}, {"PATCH", "/api/v2/me/settings"},
+		{"PUT", "/api/v2/providers/kimi/key"}, {"DELETE", "/api/v2/providers/kimi/key"}, {"POST", "/api/v2/providers/kimi/test"},
 	}
 	foreign := []map[string]string{
 		{"Origin": "https://evil.example"},

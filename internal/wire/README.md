@@ -672,3 +672,20 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
     a page that names the cap (`/api/v2/socket?caps=delegation`, and `?caps=delegation` on `/api/v2/runtime-settings`):
     any other page gets the record without `parentId` (an event's older form is encoded with the same seq) and the
     settings without `delegation`.
+64. **Backend profiles (Kimi, GLM, Grok).** A profile is another vendor's models behind one of the agent CLIs, not a new
+    `Provider`: a Kimi or GLM chat is `provider: claude`, a Grok chat `provider: codex`. A profile id is
+    `^[a-z][a-z0-9-]{0,31}$` and the runtime owns the list. `conversation.create` and `conversation.handoff` may carry
+    `profile` beside `model` (a model of the profile; `model.profile` in a command is refused), and the record carries
+    `model.profile` for as long as it lives; it cannot be changed in a chat (a handoff starts another one).
+    `MachineAgent.profiles` lists `{id, label, vendor, configured, models}` under the CLI the profile runs through;
+    a page draws only the `configured` ones. All of it goes only to a page that names the cap
+    (`/api/v2/socket?caps=profiles`, and `?caps=profiles` on `/api/v2/machines`): any other page gets the agents
+    without `profiles` and the models without `profile` (an event's older form is encoded with the same seq, a
+    snapshot is cut the same way).
+    The Settings screen reads and writes the keys over HTTP, same origin only for a write: `GET /api/v2/providers` →
+    `{profiles: [{id, label, vendor, via, host, hint, key: {configured, tail}, models}]}` (every preset of the
+    runtime); `PUT /api/v2/providers/<id>/key` `{key}` → `{configured, tail}` (the key is 8–512 printable characters
+    without a space); `DELETE /api/v2/providers/<id>/key` → `{configured: false, tail: null}`;
+    `POST /api/v2/providers/<id>/test` → `{ok, reason, status, ms}`, one minimal request to the vendor with the saved
+    key. An unknown id is `not-found`, a bad key `bad-request`. The key never comes back: `tail` is «…» and its last
+    four characters. The key is not logged, not on the wire and not in a tab's metadata.

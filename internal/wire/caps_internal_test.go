@@ -93,3 +93,44 @@ func TestTheWorkflowsCapIsReadFromTheAddress(t *testing.T) {
 		}
 	}
 }
+
+func TestTheProfilesCapIsReadFromTheAddress(t *testing.T) {
+	for addr, want := range map[string]bool{
+		"/api/v2/socket?machine=local&caps=delegation,workflows,profiles": true,
+		"/api/v2/machines?caps=profiles":                                  true,
+		"/api/v2/socket?caps=delegation,workflows":                        false,
+		"/api/v2/socket?caps=profilesx":                                   false,
+	} {
+		if got := CapsOf(httptest.NewRequest("GET", addr, nil)).Profiles; got != want {
+			t.Errorf("%s: %v", addr, got)
+		}
+	}
+}
+
+func TestASnapshotKeepsProfilesFromAPageThatDoesNotReadThem(t *testing.T) {
+	prof := &Model{ID: "kimi-k3.1-pro", Profile: "kimi"}
+	from := &Origin{K: OriginHandoff, FromModel: &Model{ID: "grok-build-0.1", Profile: "xai"}}
+	log := []ModelSwitch{{From: &Model{ID: "a", Profile: "kimi"}, To: Model{ID: "b", Profile: "kimi"}}}
+	convs := &ConvsSnapshot{Conversations: []Conversation{{ID: "tab-a", Model: prof, Origin: from, ModelLog: log}, {ID: "tab-b", Model: &Model{ID: "opus"}}}}
+	machine := &MachineSnapshot{Machine: Machine{Agents: []MachineAgent{{Provider: ProviderClaude, Profiles: []ProfileOffer{{ID: "kimi"}}}}}}
+	snap := SnapshotFrame{Ch: ChannelConvs, Convs: convs, Machine: machine}
+
+	old := snapshotFor(snap, Caps{Delegation: true, Workflows: true})
+	a := old.Convs.Conversations[0]
+	if a.Model.Profile != "" || a.Origin.FromModel.Profile != "" || a.ModelLog[0].To.Profile != "" || a.ModelLog[0].From.Profile != "" ||
+		a.Model.ID != prof.ID || old.Machine.Machine.Agents[0].Profiles != nil {
+		t.Fatalf("snapshot for an older page: %+v %+v", a, old.Machine.Machine.Agents)
+	}
+	if prof.Profile != "kimi" || from.FromModel.Profile != "xai" || log[0].To.Profile != "kimi" || machine.Machine.Agents[0].Profiles == nil {
+		t.Fatal("the snapshot itself changed")
+	}
+	if got := snapshotFor(snap, AllCaps); got.Convs != convs || got.Machine != machine {
+		t.Fatal("a page that reads profiles gets the snapshot as it is")
+	}
+	if _, changed := eventFor(ConversationUpsertEv{Conv: Conversation{ID: "tab-b", Model: &Model{ID: "opus"}}}, Caps{Delegation: true, Workflows: true}); changed {
+		t.Fatal("a chat without a profile is the same for every page")
+	}
+	if got := MachineFor(machine.Machine, Caps{}); got.Agents[0].Profiles != nil || machine.Machine.Agents[0].Profiles == nil {
+		t.Fatal("MachineFor")
+	}
+}
