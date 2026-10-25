@@ -698,7 +698,7 @@ func (s *Service) finish(c *conv, status wire.TurnStatus, failure *wire.TurnFail
 		snippet = string([]rune(snippet)[:wire.SnippetMax])
 	}
 	c.rec.LastTurn = &wire.TurnSummary{ID: t.ID, Status: t.Status, StartedAt: t.StartedAt, EndedAt: t.EndedAt, DurationMs: t.DurationMs,
-		ToolCount: t.ToolCount, Snippet: snippet, Failure: wire.FailureCode(*t)}
+		ToolCount: t.ToolCount, Snippet: snippet}
 	c.rec.LastActivityAt = now
 	c.rec.Gate = nil
 	st := wire.AgentState{K: wire.StateReady, Since: now}

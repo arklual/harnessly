@@ -389,6 +389,9 @@ type TurnSummary struct {
 	ToolCount  int        `json:"toolCount"`
 	Snippet    string     `json:"snippet"` // at most SnippetMax characters
 	// Failure is why a failed turn failed, so a notification can tell a limit from an error; absent otherwise.
+	// Not filled yet: a page built before this field rejects a record with a field it does not know, and open tabs keep
+	// their build for days (the update banner asks, it does not reload). Pages read it since TCK-3156; a later release
+	// fills it (FailureCode) once those builds are gone.
 	Failure TurnFailureCode `json:"failure,omitempty"`
 }
 
