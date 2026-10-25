@@ -240,29 +240,68 @@ func TestMorePicturesThanTheMessageHasAreSomeoneElses(t *testing.T) {
 	}
 }
 
-// Claude kept the path as text (no reference came): the try fails and takes its path text out of the box, so no later
-// Enter sends a message of paths.
-func TestAPictureThatDoesNotShowUpFails(t *testing.T) {
+// Claude never shows the picture as [Image #1] (a loaded machine, a big file): the message goes with the path as text,
+// one Enter for path and text, and counts as sent once that line left the box. A box that lost the path gets it again.
+func TestAPictureThatDoesNotShowUpGoesAsItsPath(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		after string // the box once the path was pasted
+		want  []string
+	}{
+		{"kept as text", "/u/1.png", []string{"paste:/u/1.png", "paste: look", "keys:Enter"}},
+		{"lost", "", []string{"paste:/u/1.png", "paste:/u/1.png", "paste: look", "keys:Enter"}},
+	} {
+		idle := tui(t, "claude-idle-placeholder.ansi.txt")
+		p := newPane(idle)
+		pasted := 0
+		p.onSend = func(call string) {
+			switch call {
+			case "paste:/u/1.png":
+				pasted++
+				if pasted == 1 && c.after == "" {
+					return
+				}
+				p.set(withInput(t, "/u/1.png"))
+			case "paste: look":
+				p.set(withInput(t, "/u/1.png look"))
+			case "keys:Enter":
+				p.set(idle)
+			}
+		}
+		clock := newClock()
+		res := Type(Message{Text: "look", Images: []string{"/u/1.png"}}, claude, p, clock)
+		if res.Outcome != Sent || !res.Typed || !res.AsPath {
+			t.Fatalf("%s: %+v", c.name, res)
+		}
+		if clock.slept < imageConfirmBase {
+			t.Fatalf("%s: gave the picture %v", c.name, clock.slept)
+		}
+		if sent := p.sent(); !reflect.DeepEqual(sent, c.want) {
+			t.Fatalf("%s: %q", c.name, sent)
+		}
+	}
+}
+
+// The path and text that stay in the box after their Enters are stuck, and taken out of it: the retry types them whole.
+func TestAPathAndTextThatStayInTheBoxAreStuck(t *testing.T) {
 	idle := tui(t, "claude-idle-placeholder.ansi.txt")
 	p := newPane(idle)
 	p.onSend = func(call string) {
 		switch call {
 		case "paste:/u/1.png":
 			p.set(withInput(t, "/u/1.png"))
+		case "paste: look":
+			p.set(withInput(t, "/u/1.png look"))
 		case "keys:C-u":
 			p.set(idle)
 		}
 	}
-	clock := newClock()
-	res := Type(Message{Text: "look", Images: []string{"/u/1.png"}}, claude, p, clock)
-	if res.Outcome != Failed || !res.Typed || res.Err != errPicture {
+	res := Type(Message{Text: "look", Images: []string{"/u/1.png"}}, claude, p, newClock())
+	if res.Outcome != Stuck || !res.AsPath {
 		t.Fatalf("%+v", res)
 	}
-	if clock.slept > imageConfirmBase+clearStep {
-		t.Fatalf("waited %v", clock.slept)
-	}
-	if sent := p.sent(); !reflect.DeepEqual(sent, []string{"paste:/u/1.png", "keys:C-u"}) {
-		t.Fatalf("the pasted paths stay in the box: %q", sent)
+	if v := Look(p, claude); !blank(v.Input) {
+		t.Fatalf("the box keeps %q", v.Input)
 	}
 }
 

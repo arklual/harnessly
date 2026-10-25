@@ -16,6 +16,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A message with a picture Claude does not show as «[Image #1]» in 8 s (5 s before) no longer fails try after try: it goes
+  with the picture's path as text, path and text under one Enter, and Claude reads the file by its path.
 - A picture's path no longer stays in the agent's input line. Claude can read a big picture after the typist gave up on
   it, and the path then landed as plain text, holding up the next message as «text in the terminal's input line». A
   box that holds only picture paths the harness pasted is cleared before the next message. A try whose text stays in
