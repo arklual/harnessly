@@ -185,6 +185,8 @@ export const QUEUE_REASONS = [
   'paused',
   'blocked-menu',
   'blocked-text',
+  // Typed, and the agent did not take it in 30 s: back at the head of the queue, waiting for the person (caps=msgstatus).
+  'stalled',
 ] as const;
 export type QueueReason = (typeof QUEUE_REASONS)[number];
 export const MESSAGE_FAILURES = [
@@ -620,6 +622,24 @@ export interface Task {
 export interface ConvContext {
   usedTokens: number;
   limitTokens: number;
+}
+/** What the runtime knows of a message by its clientId (GET /api/v2/conversations/{id}/messages?ids=a,b). */
+export const MESSAGE_STATUS_KINDS = ['known', 'unknown', 'expired'] as const;
+export type MessageStatusKind = (typeof MESSAGE_STATUS_KINDS)[number];
+/** Where a message typed into the agent is: its input box, its own queue (a steer), with the agent, in the transcript. */
+export const HANDED_WHERES = ['input-box', 'agent-queue', 'agent', 'transcript'] as const;
+export type HandedWhere = (typeof HANDED_WHERES)[number];
+export interface MessageHanded {
+  at: Ms;
+  where: HandedWhere;
+  entryId: EntryId | null;
+}
+export type MessageStatus =
+  | { clientId: ClientId; k: 'known'; message: Message; handed?: MessageHanded }
+  | { clientId: ClientId; k: 'unknown' }
+  | { clientId: ClientId; k: 'expired'; at: Ms };
+export interface MessageStatuses {
+  messages: MessageStatus[];
 }
 /** The parts of the disk layout, in the order they are drawn; `other` is the used part none of the named folders
  *  accounts for. */
@@ -2472,6 +2492,22 @@ const message: Decoder<Message> = object(
   },
   { refs: messageRefs, auto: oneOf(AUTO_CONTINUE_WHYS) },
 );
+const messageHanded: Decoder<MessageHanded> = object({
+  at: ms,
+  where: oneOf(HANDED_WHERES),
+  entryId: nullable(entryId),
+});
+const messageStatusKinds = {
+  known: { message },
+  unknown: {},
+  expired: { at: ms },
+} satisfies Record<MessageStatusKind, Shape>;
+const messageStatus: Decoder<MessageStatus> = variants(
+  'k',
+  messageStatusKinds,
+  { clientId: id },
+  { known: { handed: messageHanded } },
+);
 const queue: Decoder<Queue> = object({
   conversationId: convId,
   items: array(id),
@@ -2901,6 +2937,7 @@ export const parsePage = {
   legacy: (v: unknown): LegacyTab => legacyTab(v, '$'),
   open: (v: unknown): OpenTarget => openTarget(v, '$'),
   openRefs: (v: unknown): OpenedRefs => openedRefs(v, '$'),
+  messageStatus: (v: unknown): MessageStatuses => object({ messages: array(messageStatus) })(v, '$'),
   context: (v: unknown): ConvContext => convContext(v, '$'),
   machineStats: (v: unknown): MachineStats => machineStats(v, '$'),
   machineStop: (v: unknown): MachineStopped => machineStopped(v, '$'),

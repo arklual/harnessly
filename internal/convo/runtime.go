@@ -751,6 +751,14 @@ func (r *Runtime) Context(ctx context.Context, id string) (wire.ConvContext, err
 	})
 }
 
+// MessageStatus is the conversation's word on its messages by their client ids, one per id in order: known (the record
+// and where a typed message went), unknown, or expired (its record let go long ago).
+func (r *Runtime) MessageStatus(ctx context.Context, id string, ids []string) (wire.MessageStatuses, error) {
+	return live(r, ctx, id, func(c *conv, now time.Time) (wire.MessageStatuses, error) {
+		return wire.MessageStatuses{Messages: c.box.Status(ids)}, nil
+	})
+}
+
 // ShotPath is the file of a picture the conversation lists in its snapshot, and nothing else: an id it does not list is
 // wire.ErrNoShot, whatever the caller meant.
 func (r *Runtime) ShotPath(ctx context.Context, id, shot string) (string, error) {

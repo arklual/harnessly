@@ -148,6 +148,8 @@ describe('v2 closed lists', () => {
     LimitAction: v2.LIMIT_ACTIONS,
     ProfileVendor: v2.PROFILE_VENDORS,
     ProfileTestReason: v2.PROFILE_TEST_REASONS,
+    MessageStatusKind: v2.MESSAGE_STATUS_KINDS,
+    HandedWhere: v2.HANDED_WHERES,
     HttpKind: Object.keys(parsePage),
   };
 
