@@ -726,3 +726,9 @@
     translate: 24px 0;
   }
 }
+
+/* «Ссылка без входа» above the invite links */
+.hx-acc-guest {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--hx-border);
+}

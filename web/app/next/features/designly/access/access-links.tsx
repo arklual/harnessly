@@ -1,4 +1,5 @@
-// «Настройки ссылок», a view of the share dialog: the live links (a name, the role and its term, the link's own term,
+// «Настройки ссылок», a view of the share dialog: the links without sign-in (access-guest) above the invite links, and
+// of these the live links (a name, the role and its term, the link's own term,
 // «первые N», «Отозвать») and a form for a new one. The address of a link is only given when it is made, so «Скопировать»
 // sits on that answer.
 import { useEffect, useMemo, useState } from 'react';
@@ -11,6 +12,7 @@ import {
   type TInviteRole,
   type TTtlValue,
 } from '@/next/features/designly/access/api';
+import AccessGuest from '@/next/features/designly/access/access-guest';
 import { copyText, isAlive } from '@/next/features/designly/access/copy-link';
 import { canLabel, INVITE_ROLES } from '@/next/features/designly/access/labels';
 import RoleMenu from '@/next/features/designly/access/role-menu';
@@ -82,6 +84,8 @@ const AccessLinks = (props: ISectionProps) => {
 
   return (
     <div className="hx-acc-stack" data-section="invites">
+      {access.canManage && <AccessGuest {...props} />}
+      <h3 className="hx-acc-sec__title">{t('next.access.invitesTitle')}</h3>
       <p className="hx-acc-note">{t('next.access.linksLead')}</p>
       {rows.length === 0 && <p className="hx-acc-note hx-acc-note--quiet">{t('next.access.linksNone')}</p>}
       {rows.length > 0 && (

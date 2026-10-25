@@ -82,6 +82,27 @@ export interface IInviteMade {
   expiresAt: string;
 }
 
+export type TGuestRights = 'view' | 'comment';
+
+/** A link that opens the design without signing in (`…/shares`); `comments` is how many guests wrote under it. */
+export interface IGuestLink {
+  id: string;
+  title: string;
+  rights: TGuestRights;
+  expiresAt: string | null;
+  revokedAt: string | null;
+  opens: number;
+  createdAt: string;
+  url: string;
+  comments: number;
+}
+
+export interface IGuestLinkInput {
+  title: string;
+  rights: TGuestRights;
+  ttl: TTtlValue;
+}
+
 export interface IPersonHit {
   id: string;
   name: string;
@@ -201,6 +222,47 @@ export const createInvite = async (project: string, input: IInviteInput): Promis
 
 export const revokeInvite = (project: string, id: string) =>
   fresh(send('DELETE', `${at(project)}/invites/${encodeURIComponent(id)}`));
+
+const isGuestLink = (v: unknown): v is IGuestLink =>
+  typeof v === 'object' &&
+  v !== null &&
+  'id' in v &&
+  'rights' in v &&
+  typeof (v as IGuestLink).url === 'string';
+
+const guestLink = (answer: unknown): IGuestLink => {
+  if (!isGuestLink(answer)) throw new AccessError(t('next.failure.http'), 'unknown', 0);
+  return answer;
+};
+
+/** The links without sign-in, or null where the gateway has none (an old one, no answer): the block stays away then. */
+export const fetchGuestLinks = async (
+  project: string,
+  signal?: AbortSignal,
+): Promise<IGuestLink[] | null> => {
+  try {
+    const answer = await send('GET', `${at(project)}/shares`, undefined, signal);
+    return Array.isArray(answer) ? answer.filter(isGuestLink) : null;
+  } catch (failure) {
+    if (signal?.aborted) throw failure;
+    return null;
+  }
+};
+
+export const createGuestLink = async (project: string, input: IGuestLinkInput): Promise<IGuestLink> =>
+  guestLink(await send('POST', `${at(project)}/shares`, input));
+
+/** A change of a link keeps its address; the answer is the link as it is now. */
+export const changeGuestLink = async (
+  project: string,
+  id: string,
+  change: Partial<IGuestLinkInput>,
+): Promise<IGuestLink> =>
+  guestLink(await send('PATCH', `${at(project)}/shares/${encodeURIComponent(id)}`, change));
+
+export const revokeGuestLink = async (project: string, id: string): Promise<void> => {
+  await send('DELETE', `${at(project)}/shares/${encodeURIComponent(id)}`);
+};
 
 /** Takes a link: the project it opens. 410 is a link that ran out, was revoked or is spent. */
 export const acceptInvite = async (

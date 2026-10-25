@@ -114,5 +114,15 @@
   "next.access.transferTitle": "Передать владение",
   "next.access.transferLead": "Проект перейдёт к новому владельцу целиком. Вернуть его сможет только он.",
   "next.access.transferNext": "Дальше",
-  "next.access.transferAsk": "Передать проект {who}?"
+  "next.access.transferAsk": "Передать проект {who}?",
+  "next.access.invitesTitle": "Приглашение по ссылке",
+  "next.access.guest.title": "Ссылка без входа",
+  "next.access.guest.lead": "Откроется без входа в Ticksly — для заказчиков и всех, у кого нет аккаунта.",
+  "next.access.guest.untitled": "Ссылка",
+  "next.access.guest.name": "Название ссылки",
+  "next.access.guest.ran": "Срок истёк",
+  "next.access.guest.actions": "Действия со ссылкой",
+  "next.access.guest.extend": "Продлить на 7 дней",
+  "next.access.guest.make.view": "Сделать «смотреть»",
+  "next.access.guest.make.comment": "Сделать «комментировать»"
 }
