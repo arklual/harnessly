@@ -276,6 +276,9 @@ func (b *Box) Typed(clientID string, res typist.Result, now time.Time) Change {
 	r.EnterOnly = false
 	switch res.Outcome {
 	case typist.Sent:
+		if res.AsPath && b.log != nil {
+			b.log.Warn("picture sent as a path", "conversationId", b.conv, "clientId", clientID)
+		}
 		r.Tries, r.Blocked, r.Rechecks, r.Waits = 0, 0, 0, 0
 		if !enterOnly || res.Typed {
 			r.TypedAt = ms(now)

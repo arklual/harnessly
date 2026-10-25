@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	imageConfirmBase     = 5 * time.Second
+	imageConfirmBase     = 8 * time.Second
 	imageConfirmPerImage = 1500 * time.Millisecond
 	imagePoll            = 80 * time.Millisecond
 )
@@ -23,8 +23,8 @@ func EscapePathForPrompt(path string) string { return pathSpecialChar.ReplaceAll
 // one paste into its own reference; Codex reads one path per paste). landed are the references of this message the box
 // held before. While Claude still reads the paste («Pasting…» under the box — big pictures on a loaded machine take
 // seconds) nothing is pressed and the wait goes on, up to imagePastingMax: keys pressed meanwhile take nothing, and the
-// references land after them. A paste that ends without its references (Claude kept the paths as text) is taken out
-// of the box — references and path text, ours only — so no later Enter sends it as a message of paths.
+// references land after them. A paste that ends without its references (Claude kept the paths as text) is left in
+// Claude's box: the message goes with the paths as text (typeRest), and the agent reads the files by them.
 func pasteImages(paths []string, batch bool, landed int, p Pane, c Clock, provider wire.Provider) error {
 	groups := [][]string{paths}
 	if !batch {
@@ -54,7 +54,6 @@ func pasteImages(paths []string, batch bool, landed int, p Pane, c Clock, provid
 			continue
 		}
 		if !waitForBoxImages(p, landed+attached, timeout, c) {
-			ClearOwn(p, c, provider, strings.Join(all, " "), true)
 			return errPicture
 		}
 	}

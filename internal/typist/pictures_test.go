@@ -46,8 +46,8 @@ func TestAPasteClaudeStillReadsIsWaitedFor(t *testing.T) {
 	}
 }
 
-// References that land after the try gave up (no «Pasting…» seen, a slow screen) are ours: they are taken out, by
-// Backspace where ctrl+u takes nothing, and the try fails clean.
+// References that land after the wait gave up (no «Pasting…» seen, a slow screen) are ours: the paths are not pasted
+// again, and the text goes with them.
 func TestLateReferencesAreTakenOut(t *testing.T) {
 	idle := tui(t, "claude-idle-placeholder.ansi.txt")
 	refs := []string{"[Image #7]", "[Image #8]"}
@@ -75,7 +75,8 @@ func TestLateReferencesAreTakenOut(t *testing.T) {
 		}
 	}
 	res := Type(Message{Text: "x", Images: []string{"/u/a.png", "/u/b.png"}}, claude, p, clock)
-	if res.Outcome != Failed || Read(p.screen, claude).Input != "" {
+	want := []string{"paste:/u/a.png /u/b.png", "paste: x", "keys:Enter"}
+	if res.Outcome != Sent || !res.AsPath || !reflect.DeepEqual(p.sent(), want) {
 		t.Fatalf("%s %q box=%q", res.Outcome, p.sent(), Read(p.screen, claude).Box)
 	}
 }

@@ -11,8 +11,8 @@ import (
 // The picture path of the capture claude-2.1.310-picture-path-left-in-box.
 const leftPath = "/home/user/.acme-ai/v2/uploads/up_OHCCK3DYVHEK5WVG.png"
 
-// The prod case: a message with a picture whose paste Claude read too late for its try. The try gave up (the picture
-// did not show up), the path landed afterwards as plain text, and the next message waited on «text in the terminal's
+// The prod case: a message with a picture whose paste Claude read too late for its try. The try did not end (here its
+// Enter failed), the path landed afterwards as plain text, and the next message waited on «text in the terminal's
 // input line». The path is one the harness pasted: it is cleared, and the next message goes in.
 func TestAPicturePathLeftInTheBoxIsClearedNotWaitedOn(t *testing.T) {
 	idle := tui(t, "claude-idle-placeholder.ansi.txt")
@@ -26,7 +26,10 @@ func TestAPicturePathLeftInTheBoxIsClearedNotWaitedOn(t *testing.T) {
 		t.Fatal(code)
 	}
 	r.record(ch)
+	// The try ends without its Enter.
+	r.pane.fail = "keys:Enter"
 	r.pump()
+	r.pane.fail = ""
 	if st := r.state("m1"); st.K != wire.MsgQueued {
 		t.Fatalf("m1: %+v", st)
 	}

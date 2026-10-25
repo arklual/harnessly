@@ -57,7 +57,9 @@ type Result struct {
 	// text from an earlier try, and only the rest was typed. ChatAbout: the question dialog was closed first.
 	Typed, ChatAbout, HandedOver bool
 	Own                          bool
-	Err                          error
+	// AsPath: Claude did not show a picture as a reference, and the message went with its path as text.
+	AsPath bool
+	Err    error
 }
 
 const (
@@ -178,7 +180,7 @@ func Type(m Message, provider wire.Provider, p Pane, c Clock) Result {
 		res.Outcome = Sent
 		return res
 	}
-	res.Outcome, res.Err = typeRest(m, provider, p, c, plan.Landed, plan.OwnText, &res.Typed)
+	res.Outcome, res.Err = typeRest(m, provider, p, c, plan.Landed, plan.OwnText, &res.Typed, &res.AsPath)
 	if res.Outcome == Sent && m.Steer && m.HandOver && provider != wire.ProviderCodex && (m.HandOverOK == nil || m.HandOverOK()) {
 		res.HandedOver = handOver(p, c)
 	}
@@ -187,10 +189,14 @@ func Type(m Message, provider wire.Provider, p Pane, c Clock) Result {
 
 // typeRest types what the box does not have yet: landed pictures of the message are there already, and ownText says
 // the text is too.
-func typeRest(m Message, provider wire.Provider, p Pane, c Clock, landed int, ownText bool, typed *bool) (Outcome, error) {
+func typeRest(m Message, provider wire.Provider, p Pane, c Clock, landed int, ownText bool, typed, asPath *bool) (Outcome, error) {
 	if len(m.Images) > landed && !ownText {
 		*typed = true
 		if err := pasteImages(m.Images[landed:], provider != wire.ProviderCodex, landed, p, c, provider); err != nil {
+			if errors.Is(err, errPicture) && provider != wire.ProviderCodex {
+				*asPath = true
+				return sendAsPath(m, landed, p, c)
+			}
 			if errors.Is(err, errPicture) && provider == wire.ProviderCodex {
 				// The paths stay in the box as text otherwise, and the next message finds the box taken by someone
 				// else's text: the box held nothing of anyone's before (else it was blocked), so it is wiped whole.
@@ -229,6 +235,36 @@ func typeRest(m Message, provider wire.Provider, p Pane, c Clock, landed int, ow
 		return Failed, err
 	}
 	return confirmLeftBox(m.Text, len(m.Images) > 0, provider, p, c, true)
+}
+
+// sendAsPath sends a Claude message whose pictures did not show as references with their paths as text: Claude reads
+// a file by its path all the same, and a reference it makes of one late is as good. Paths the box lost (no path text,
+// no late reference) are pasted again, then the text, one Enter, and the whole line is what must leave the box.
+func sendAsPath(m Message, landed int, p Pane, c Clock) (Outcome, error) {
+	escaped := make([]string, 0, len(m.Images)-landed)
+	for _, path := range m.Images[landed:] {
+		escaped = append(escaped, EscapePathForPrompt(path))
+	}
+	paths := strings.Join(escaped, " ")
+	view := Look(p, wire.ProviderClaude)
+	if !strings.Contains(noSpace(view.Box), noSpace(paths)) && CountImageRefs(view.Box) <= landed {
+		if err := p.Paste(paths); err != nil {
+			return Failed, err
+		}
+		c.Sleep(pasteSettle)
+	}
+	full := paths
+	if !blank(m.Text) {
+		full = paths + " " + m.Text
+		if err := p.Paste(" " + m.Text); err != nil {
+			return Failed, err
+		}
+		c.Sleep(pasteSettle)
+	}
+	if err := p.Keys("Enter"); err != nil {
+		return Failed, err
+	}
+	return confirmLeftBox(full, true, wire.ProviderClaude, p, c, true)
 }
 
 // confirmLeftBox: a message counts as sent only once it has left the input box. The box is read every 150 ms for up
