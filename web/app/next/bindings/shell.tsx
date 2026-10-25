@@ -13,6 +13,7 @@ import '@/next/styles/tabs.css';
 
 import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { appConfig } from '@/platform/config';
+import { useTheme } from '@/platform/theme';
 import { useAgentTerminal } from '@/next/bindings/agent-terminal';
 import { useRightPane } from '@/next/bindings/right-pane';
 import { useChatBackground } from '@/next/bindings/chat-background';
@@ -303,6 +304,7 @@ const Shell = ({ owner }: IShellProps) => {
     navigate(next);
     setDrawerOpen(false);
   };
+  const { resolvedTheme, setTheme } = useTheme();
   const profile: readonly IMoreItem[] = [
     {
       id: 'settings',
@@ -411,6 +413,10 @@ const Shell = ({ owner }: IShellProps) => {
       searchOpen={searchOpen}
       more={more}
       profile={profile}
+      theme={{
+        dark: resolvedTheme === 'dark',
+        onToggle: () => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark'),
+      }}
       actions={chatActions}
       onOpen={openChat}
       onNewChat={() => {

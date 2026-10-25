@@ -22,7 +22,7 @@ import {
 } from '@/next/features/designly/owners';
 import type { DesignOwner } from '@/next/protocol/v2';
 import { plural, t } from '@/next/i18n';
-import { formatAgo } from '@/next/i18n/format';
+import { formatAgoFull } from '@/next/i18n/format';
 import '@/next/styles/designly.css';
 
 export const DESIGN_KIND = { site: 'site', slides: 'slides', ds: 'ds' } as const;
@@ -253,9 +253,7 @@ const Hero = ({ systems, onCreate, brief, onBrief, picker, voice, inputRef }: IH
             </div>
           )}
           <span className="hx-spacer" />
-          {systems && systems.length > 0 && (
-            <DsPicker systems={systems} value={ds} shown={kind !== DESIGN_KIND.ds} onChange={setDs} />
-          )}
+          <DsPicker systems={systems ?? []} value={ds} shown={kind !== DESIGN_KIND.ds} onChange={setDs} />
           {voice.onMic && <RoundButton icon="mic" label={t('next.composer.voice')} onClick={voice.onMic} />}
           <button
             type="button"
@@ -523,7 +521,7 @@ const DesignlyHome = ({ cards, error, now, onPin, onOpen, onRetry, compose }: ID
                           <Icon name={KIND_ICON[card.kind]} size="sm" />
                           {card.drawing
                             ? t('next.designly.drawingShort')
-                            : `${plural(card.boards, `next.designly.units.${card.kind}`)} · ${formatAgo(card.updatedAt, now)}`}
+                            : `${plural(card.boards, `next.designly.units.${card.kind}`)} · ${formatAgoFull(card.updatedAt, now)}`}
                         </span>
                       </span>
                       {card.owner && (

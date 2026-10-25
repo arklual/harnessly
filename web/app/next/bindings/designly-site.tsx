@@ -101,6 +101,11 @@ interface IBodyProps extends IDesignlySiteProps {
 /** The address a design is opened at on its own page: what «Поделиться» gives and the phone's code points to. */
 const designAddress = (id: string) => new URL(routePath({ kind: ROUTE.site, id }), window.location.href).href;
 
+/** The design's first pages are its tabs from the start, as in the design; the rest are opened with «+». */
+const SEED_TABS = 6;
+const seedTabs = (boards: readonly { path: string }[]): ISiteTab[] =>
+  boards.slice(0, SEED_TABS).map((b) => newTab(b.path));
+
 const DesignlySiteBody = ({
   machine,
   id,
@@ -116,17 +121,17 @@ const DesignlySiteBody = ({
   const [start] = useState(() => {
     const kept = keptLibrary(machine);
     const known = kept ? projectIn(kept, id) : null;
-    const board = known?.design.boards[0];
-    return { project: known, tab: board ? newTab(board.path) : null };
+    const seeded = known ? seedTabs(known.design.boards) : [];
+    return { project: known, tabs: seeded, tab: seeded[0] ?? null };
   });
   const [project, setProject] = useState<IProject | null>(start.project);
   const [loadError, setLoadError] = useState<string | null>(null);
   // The design's own tabs and their history belong to the window's tab, in a pane to the chat beside it: switching
   // back finds the same page.
   const paneConv = pane?.conv ?? null;
-  const windowTabs = useTabState<ISiteTab[]>(`site:${id}:tabs`, start.tab ? [start.tab] : []);
+  const windowTabs = useTabState<ISiteTab[]>(`site:${id}:tabs`, start.tabs);
   const windowTab = useTabState(`site:${id}:tab`, start.tab?.id ?? '');
-  const chatTabs = useChatPaneView<ISiteTab[]>(paneConv, `site:${id}:tabs`, start.tab ? [start.tab] : []);
+  const chatTabs = useChatPaneView<ISiteTab[]>(paneConv, `site:${id}:tabs`, start.tabs);
   const chatTab = useChatPaneView(paneConv, `site:${id}:tab`, start.tab?.id ?? '');
   const [tabs, setTabs] = paneConv === null ? windowTabs : chatTabs;
   const [tab, setTab] = paneConv === null ? windowTab : chatTab;
@@ -176,12 +181,11 @@ const DesignlySiteBody = ({
         }
         setMissing(false);
         setProject(read);
-        const board = read.design.boards[0];
-        if (!seeded.current && board) {
+        const first = seedTabs(read.design.boards);
+        if (!seeded.current && first.length > 0) {
           seeded.current = true;
-          const first = newTab(board.path);
-          setTabs([first]);
-          setTab(first.id);
+          setTabs(first);
+          setTab(first[0].id);
         }
       },
       (failure: Error) => {
