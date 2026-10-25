@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   deltaOfScale,
+  FIT,
+  fitView,
+  takesPagePan,
   isFit,
   keptInView,
   panBy,
@@ -82,5 +85,33 @@ describe('site zoom', () => {
     expect(wheelFactor(deltaOfScale(1.1))).toBeCloseTo(1.1);
     expect(wheelFactor(deltaOfScale(0.9))).toBeCloseTo(0.9);
     expect(deltaOfScale(0)).toBe(0);
+  });
+  it('fits the box by width, by height and whole, from where the layout put it', () => {
+    const pad = { l: 24, t: 24, r: 24, b: 88 };
+    const area = { w: 748, h: 712 };
+    // Inside: 700 × 600; a phone 300 × 600 at the layout's fit stands at (224, 24).
+    const box = { w: 300, h: 600 };
+    expect(fitView(FIT.auto, box, area, pad)).toEqual(ZOOM_FIT);
+    const width = fitView(FIT.width, box, area, pad);
+    expect(width.s).toBeCloseTo(700 / 300);
+    // Its left edge at the padding, its top at the top: taller than the area, its top shows.
+    expect(224 + width.x).toBeCloseTo(24);
+    expect(24 + width.y).toBeCloseTo(24);
+    const height = fitView(FIT.height, box, area, pad);
+    expect(height).toEqual({ s: 1, x: 0, y: 0 });
+    const wide = { w: 700, h: 200 };
+    const whole = fitView(FIT.whole, wide, area, pad);
+    expect(whole.s).toBe(1);
+    expect(fitView(FIT.height, wide, area, pad).s).toBe(3);
+    // A strip fitted by its height would be larger than the canvas goes.
+    expect(fitView(FIT.height, { w: 700, h: 100 }, area, pad).s).toBe(ZOOM.max);
+  });
+
+  it('takes a pan from the page unless locked, or a wheel over a page that fills the area at its fit', () => {
+    expect(takesPagePan({ locked: false, drag: false, fill: false, atFit: true })).toBe(true);
+    expect(takesPagePan({ locked: false, drag: false, fill: true, atFit: true })).toBe(false);
+    expect(takesPagePan({ locked: false, drag: false, fill: true, atFit: false })).toBe(true);
+    expect(takesPagePan({ locked: false, drag: true, fill: true, atFit: true })).toBe(true);
+    expect(takesPagePan({ locked: true, drag: true, fill: false, atFit: false })).toBe(false);
   });
 });

@@ -79,7 +79,11 @@ export type TBridgeMessage =
   /** The page was scrolled to `y` CSS pixels. */
   | { k: 'scroll'; y: number }
   /** A pinch or ⌘/Ctrl + wheel over the page, in the page's pixels: the canvas zooms by it. */
-  | { k: 'wheel'; x: number; y: number; dy: number };
+  | { k: 'wheel'; x: number; y: number; dy: number }
+  /** Space held (or let go) over the page: the canvas's hand. */
+  | { k: 'space'; down: boolean }
+  /** A pan of the canvas from the page, in the screen's pixels: a wheel it cannot scroll by, a drag with the middle button. */
+  | { k: 'pan'; dx: number; dy: number; drag: boolean };
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const clip = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
@@ -165,6 +169,16 @@ export const readBridgeMessage = (data: unknown): TBridgeMessage | null => {
   if (m.type === 'tk:wheel')
     return isNum(m.x) && isNum(m.y) && isNum(m.dy)
       ? { k: 'wheel', x: m.x, y: m.y, dy: Math.max(-MAX_WHEEL, Math.min(MAX_WHEEL, m.dy)) }
+      : null;
+  if (m.type === 'tk:space') return typeof m.down === 'boolean' ? { k: 'space', down: m.down } : null;
+  if (m.type === 'tk:pan')
+    return isNum(m.dx) && isNum(m.dy)
+      ? {
+          k: 'pan',
+          dx: Math.max(-MAX_WHEEL, Math.min(MAX_WHEEL, m.dx)),
+          dy: Math.max(-MAX_WHEEL, Math.min(MAX_WHEEL, m.dy)),
+          drag: m.by === 'drag',
+        }
       : null;
   if (m.type !== 'tk:picked' || typeof m.selector !== 'string' || typeof m.tag !== 'string') return null;
   const r = (m.rect ?? {}) as Record<string, unknown>;

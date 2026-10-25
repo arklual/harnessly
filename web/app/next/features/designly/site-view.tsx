@@ -346,6 +346,7 @@ const SiteView = ({
     vp?.fit ?? 1,
     vp !== null && !overview && error === null,
     `${deviceId}|${size?.w ?? 0}x${size?.h ?? 0}|${rot}`,
+    { w: vp ? vp.bw * vp.fit : 0, h: vp ? vp.bh * vp.fit : 0 },
   );
   const latestCanvas = useRef(canvas);
   useEffect(() => {
@@ -512,6 +513,14 @@ const SiteView = ({
         );
         return;
       }
+      if (message?.k === 'space') {
+        latestCanvas.current.fromPage.space(message.down);
+        return;
+      }
+      if (message?.k === 'pan') {
+        latestCanvas.current.fromPage.pan(message.dx, message.dy, message.drag);
+        return;
+      }
       if (message?.k === 'progress') {
         setProgress({ key: `${src}#${reloadKey}`, state: message.state, resources: message.resources });
         return;
@@ -528,7 +537,11 @@ const SiteView = ({
         hostTweaks();
         return;
       }
-      if (message?.k === 'hello') hostTweaks();
+      if (message?.k === 'hello') {
+        hostTweaks();
+        // The page is on a canvas: its bridge tells Space, the middle button's drag and the wheel it cannot scroll by.
+        frame.contentWindow?.postMessage({ type: 'tk:canvas', on: true }, origin);
+      }
       if (!message || !now) return;
       if (message.k === 'styled') {
         now.onStyled(message.gone);

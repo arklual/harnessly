@@ -96,6 +96,21 @@ describe('readBridgeMessage', () => {
       dy: 2000,
     });
     expect(readBridgeMessage({ type: 'tk:wheel', x: 'a', y: 1, dy: 1 })).toBeNull();
+    expect(readBridgeMessage({ type: 'tk:space', down: true })).toEqual({ k: 'space', down: true });
+    expect(readBridgeMessage({ type: 'tk:space', down: 1 })).toBeNull();
+    expect(readBridgeMessage({ type: 'tk:pan', dx: -3, dy: 1e9, by: 'drag' })).toEqual({
+      k: 'pan',
+      dx: -3,
+      dy: 2000,
+      drag: true,
+    });
+    expect(readBridgeMessage({ type: 'tk:pan', dx: 1, dy: 2, by: 'wheel' })).toEqual({
+      k: 'pan',
+      dx: 1,
+      dy: 2,
+      drag: false,
+    });
+    expect(readBridgeMessage({ type: 'tk:pan', dx: '1', dy: 2 })).toBeNull();
     expect(readBridgeMessage({ type: 'tk:scroll', y: '240' })).toBeNull();
     expect(readBridgeMessage({ type: 'tk:scroll' })).toBeNull();
   });

@@ -1,5 +1,5 @@
 // The foot of a design opened in the right pane (the Legacy pane's pager): one floating pill under the page with the way
-// through the design's pages — back, «Главная 1/2» with the list of them, forward — the canvas's zoom (−, 72 %, +, fit)
+// through the design's pages — back, «Главная 1/2» with the list of them, forward — the canvas's zoom (−, 72 %, +, the fits, the lock)
 // and the switch of the page's live settings (the «Состояния» panel). It is only a control: the pages, the canvas and
 // the panel are the view's.
 import { useEffect, useRef, useState } from 'react';
@@ -9,6 +9,7 @@ import { usePresence } from '@/next/ui/presence';
 import { SheetScrim, useSheetDrag } from '@/next/ui/sheet';
 import { usePhone } from '@/next/ui/use-media';
 import PagePicker from '@/next/features/designly/page-picker';
+import { FIT, type TFit } from '@/next/features/designly/site-zoom';
 import { t } from '@/next/i18n';
 
 const MENU_MS = 200;
@@ -24,27 +25,42 @@ export interface IZoomControls {
   fit: () => void;
   reset: () => void;
   zoomTo: (pct: number) => void;
+  /** The fit the view keeps; null once it was moved. */
+  fitMode: TFit | null;
+  fitTo: (mode: TFit) => void;
+  locked: boolean;
+  onLock: () => void;
 }
 
-/** What the scale's menu offers besides the fit. */
+/** What the scale's menu offers. */
 const ZOOM_PRESETS = [50, 100, 200] as const;
+/** The fits of the fit's menu, as it lists them. */
+const FITS = [
+  { mode: FIT.width, label: 'next.site.fitWidth' },
+  { mode: FIT.height, label: 'next.site.fitHeight' },
+  { mode: FIT.whole, label: 'next.site.fitWhole' },
+] as const;
 const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
-/** −, the scale, +, fit: a compact group for the pill, the device menu or the corner of the canvas. The scale opens a
- *  small menu of the usual scales and the reset of the view. */
+const ZOOM_MENU = { scale: 'scale', fit: 'fit' } as const;
+type TZoomMenu = (typeof ZOOM_MENU)[keyof typeof ZOOM_MENU];
+
+/** −, the scale, +, the fits, the lock: a compact group for the pill, the device menu or the corner of the canvas. The
+ *  scale opens a small menu of the usual scales, the fit one of the fits (by width, by height, whole); either ends with
+ *  the reset of the view. Locked, the view neither pans nor zooms: only a fit can be picked, and it is kept. */
 export const ZoomControls = ({ zoom }: { zoom: IZoomControls }) => {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<TZoomMenu | null>(null);
   const root = useRef<HTMLSpanElement>(null);
-  const menu = usePresence(open ? true : null, MENU_MS);
+  const menu = usePresence(open, MENU_MS);
   const cmd = isMac() ? '⌘' : 'Ctrl';
 
   useEffect(() => {
-    if (!open) return;
+    if (open === null) return;
     const onDown = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
+      if (!root.current?.contains(event.target as Node)) setOpen(null);
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key === 'Escape') setOpen(null);
     };
     window.addEventListener('pointerdown', onDown);
     window.addEventListener('keydown', onKey);
@@ -55,15 +71,17 @@ export const ZoomControls = ({ zoom }: { zoom: IZoomControls }) => {
   }, [open]);
 
   const pick = (action: () => void) => {
-    setOpen(false);
+    setOpen(null);
     action();
   };
+  const toggle = (which: TZoomMenu) => setOpen((now) => (now === which ? null : which));
+  const lockLabel = zoom.locked ? t('next.site.unlockView') : t('next.site.lockView');
 
   return (
     <span className="hx-zoomctl" role="group" aria-label={t('next.site.zoom')} ref={root}>
       <button
         type="button"
-        className="hx-head-btn hx-tipped"
+        className="hx-head-btn hx-tipped hx-zoomctl__step"
         aria-label={t('next.site.zoomOut')}
         aria-disabled={!zoom.canOut}
         onClick={() => zoom.canOut && zoom.zoomOut()}
@@ -75,16 +93,17 @@ export const ZoomControls = ({ zoom }: { zoom: IZoomControls }) => {
         type="button"
         className="hx-zoomctl__pct"
         aria-haspopup="menu"
-        aria-expanded={open}
+        aria-expanded={open === ZOOM_MENU.scale}
+        aria-disabled={zoom.locked}
         aria-label={t('next.site.zoomMenu')}
         aria-live="polite"
-        onClick={() => setOpen((on) => !on)}
+        onClick={() => !zoom.locked && toggle(ZOOM_MENU.scale)}
       >
         {zoom.pct}%
       </button>
       <button
         type="button"
-        className="hx-head-btn hx-tipped"
+        className="hx-head-btn hx-tipped hx-zoomctl__step"
         aria-label={t('next.site.zoomIn')}
         aria-disabled={!zoom.canIn}
         onClick={() => zoom.canIn && zoom.zoomIn()}
@@ -95,21 +114,32 @@ export const ZoomControls = ({ zoom }: { zoom: IZoomControls }) => {
       <button
         type="button"
         className="hx-head-btn hx-tipped"
+        aria-haspopup="menu"
+        aria-expanded={open === ZOOM_MENU.fit}
         aria-label={t('next.site.zoomFit')}
-        aria-disabled={!zoom.zoomed}
-        onClick={() => zoom.zoomed && zoom.fit()}
+        onClick={() => toggle(ZOOM_MENU.fit)}
       >
         <Icon name="maximize-2" size="sm" />
+        {open !== ZOOM_MENU.fit && (
+          <span className="hx-tip" data-align="end">
+            {t('next.site.zoomFit')}
+          </span>
+        )}
+      </button>
+      <button
+        type="button"
+        className="hx-head-btn hx-tipped"
+        aria-label={lockLabel}
+        aria-pressed={zoom.locked}
+        onClick={zoom.onLock}
+      >
+        <Icon name={zoom.locked ? 'lock' : 'lock-open'} size="sm" />
         <span className="hx-tip" data-align="end">
-          {t('next.site.zoomFit')}
+          {lockLabel}
         </span>
       </button>
-      {menu.value !== null && (
+      {menu.value === ZOOM_MENU.scale && (
         <div className="hx-site-menu hx-zoomctl__menu" data-state={menu.state} role="menu">
-          <button type="button" role="menuitem" className="hx-zoomctl__item" onClick={() => pick(zoom.fit)}>
-            <span>{t('next.site.zoomFit')}</span>
-            <kbd>⇧1</kbd>
-          </button>
           {ZOOM_PRESETS.map((pct) => (
             <button
               key={pct}
@@ -120,6 +150,28 @@ export const ZoomControls = ({ zoom }: { zoom: IZoomControls }) => {
               onClick={() => pick(() => zoom.zoomTo(pct))}
             >
               <span>{pct}%</span>
+            </button>
+          ))}
+          <div className="hx-zoomctl__sep" role="separator" />
+          <button type="button" role="menuitem" className="hx-zoomctl__item" onClick={() => pick(zoom.reset)}>
+            <span>{t('next.site.zoomReset')}</span>
+            <kbd>{cmd}+0</kbd>
+          </button>
+        </div>
+      )}
+      {menu.value === ZOOM_MENU.fit && (
+        <div className="hx-site-menu hx-zoomctl__menu" data-state={menu.state} role="menu">
+          {FITS.map((item) => (
+            <button
+              key={item.mode}
+              type="button"
+              role="menuitemradio"
+              className="hx-zoomctl__item"
+              aria-checked={zoom.fitMode === item.mode}
+              onClick={() => pick(() => zoom.fitTo(item.mode))}
+            >
+              <span>{t(item.label)}</span>
+              {zoom.fitMode === item.mode && <Icon name="check" size="sm" />}
             </button>
           ))}
           <div className="hx-zoomctl__sep" role="separator" />

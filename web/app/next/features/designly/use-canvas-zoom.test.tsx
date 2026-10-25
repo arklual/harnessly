@@ -26,7 +26,9 @@ const setup = () => {
     offsetHeight: { value: 300 },
   });
   Object.defineProperties(area, { clientWidth: { value: 800 }, clientHeight: { value: 600 } });
-  const view = renderHook(() => useCanvasZoom({ current: area }, { current: section }, 1, true, 'device'));
+  const view = renderHook(() =>
+    useCanvasZoom({ current: area }, { current: section }, 1, true, 'device', { w: 400, h: 300 }),
+  );
   return { area, view };
 };
 
@@ -126,5 +128,62 @@ describe('useCanvasZoom', () => {
       );
     });
     expect(view.result.current.pct).toBe(100);
+  });
+  it('fits the box by width, height or whole, and a pan lets the fit go', () => {
+    const { area, view } = setup();
+    act(() => view.result.current.fitTo('width'));
+    expect(view.result.current.fitMode).toBe('width');
+    expect(view.result.current.pct).toBe(200);
+    expect(area.style.getPropertyValue('--zx')).toBe('-200px');
+    expect(area.dataset.zsmooth).toBe('true');
+    act(() => view.result.current.fitTo('height'));
+    expect(view.result.current.pct).toBe(200);
+    wheel(area, { deltaX: 0, deltaY: 40 });
+    expect(view.result.current.fitMode).toBeNull();
+    act(() => view.result.current.reset());
+    expect(view.result.current.fitMode).toBe('auto');
+    expect(view.result.current.zoomed).toBe(false);
+  });
+
+  it('locked, neither pans nor zooms, but still fits', () => {
+    const { area, view } = setup();
+    act(() => view.result.current.onLock());
+    expect(view.result.current.locked).toBe(true);
+    expect(area.dataset.locked).toBe('true');
+    expect(view.result.current.canIn).toBe(false);
+    const event = wheel(area, { ctrlKey: true, deltaY: -10 });
+    expect(event.defaultPrevented).toBe(true);
+    wheel(area, { deltaX: -30, deltaY: 0 });
+    act(() => view.result.current.zoomIn());
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '=', metaKey: true, cancelable: true }));
+    });
+    act(() => view.result.current.fromPage.pan(30, 30, true));
+    expect(view.result.current.pct).toBe(100);
+    expect(area.style.getPropertyValue('--zx')).toBe('0px');
+    act(() => view.result.current.fitTo('whole'));
+    expect(view.result.current.pct).toBe(200);
+    act(() => view.result.current.onLock());
+    expect(view.result.current.canIn).toBe(true);
+  });
+
+  it("takes Space and the pans the page's bridge tells", () => {
+    const { area, view } = setup();
+    act(() => view.result.current.fromPage.space(true));
+    expect(area.dataset.space).toBe('true');
+    act(() => view.result.current.fromPage.space(false));
+    expect(area.dataset.space).toBe('false');
+    act(() => view.result.current.fromPage.pan(-20, 10, false));
+    expect(area.style.getPropertyValue('--zx')).toBe('-20px');
+    expect(area.style.getPropertyValue('--zy')).toBe('10px');
+  });
+
+  it("leaves a page that fills the area at its fit to the page's wheel", () => {
+    const { area, view } = setup();
+    area.dataset.dev = 'fill';
+    act(() => view.result.current.fromPage.pan(0, -40, false));
+    expect(area.style.getPropertyValue('--zy')).toBe('0px');
+    act(() => view.result.current.fromPage.pan(0, -40, true));
+    expect(area.style.getPropertyValue('--zy')).toBe('-40px');
   });
 });
