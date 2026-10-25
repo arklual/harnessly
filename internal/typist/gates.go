@@ -94,20 +94,20 @@ func commandKeys(summary string) []string {
 	return []string{head, string(rs[len(rs)-25:])}
 }
 
-// A summary that names its tool first ("Read /a/b.png") is not what the dialog draws: Claude draws the call as
-// «Read(/a/b.png)», cut with «…» when it is long. Such a call is found only in that drawn form, its tool the summary's,
-// inside the dialog (below the screen's last solid rule), and only when the dialog draws exactly one such call.
+// A summary that names its tool first ("Read /a/b.png") is not what the dialog draws. Claude 2.1.310 draws such a
+// dialog in a fixed layout below the screen's last solid rule: a title that names the tool's kind ("Read outside the
+// working directories"), a dashed rule, the call alone on its line («Read(/a/b.png)», cut with «…» when long), a
+// dashed rule, then a body the agent's call may fill with any text. The call is taken only from that layout: its line
+// must be the call and nothing else, the title must name the tool, and a cut call needs its whole argument on the
+// call's own output line («⎿  /a/b.png») just above the dialog. Anything else is not decided from the page.
 var (
 	toolSummaryRE = regexp.MustCompile(`^([A-Z][A-Za-z]+) (.+)$`)
 	solidRuleRE   = regexp.MustCompile(`^` + sp + `*─{20,}` + sp + `*$`)
+	dashedRuleRE  = regexp.MustCompile(`^` + sp + `*╌{20,}` + sp + `*$`)
 )
 
-const (
-	// drawnShortArg: an argument shorter than this is found only drawn whole, «Tool(arg)».
-	drawnShortArg = 8
-	// drawnCutMin: a call the dialog cuts with «…» shows at least this much of its argument.
-	drawnCutMin = 20
-)
+// drawnCutMin: a call the dialog cuts with «…» shows at least this much of its argument.
+const drawnCutMin = 40
 
 // toolCall is the tool and the argument of a summary that names its tool first; false for a shell command's.
 func toolCall(summary string) (tool, arg string, ok bool) {
@@ -123,41 +123,53 @@ func toolCall(summary string) (tool, arg string, ok bool) {
 	return m[1], strings.TrimSpace(m[2]), true
 }
 
-// dialogLines are the lines below the screen's last solid rule: the permission dialog Claude draws; nil without one.
-func dialogLines(plain string) []string {
-	lines := strings.Split(plain, "\n")
-	for i := len(lines) - 1; i >= 0; i-- {
-		if solidRuleRE.MatchString(lines[i]) {
-			return lines[i+1:]
-		}
+// nextLine is the index of the first non-blank line at or after i, len(lines) when none.
+func nextLine(lines []string, i int) int {
+	for i < len(lines) && blank(lines[i]) {
+		i++
 	}
-	return nil
+	return i
 }
 
-// drawnCalls counts the calls of a tool a dialog draws with the argument: whole («Tool(arg)»), or cut with «…» after
-// at least drawnCutMin of its characters.
-func drawnCalls(lines []string, tool, arg string) int {
-	n := 0
-	open := tool + "("
-	for _, line := range lines {
-		rest := line
-		for {
-			i := strings.Index(rest, open)
-			if i < 0 {
-				break
-			}
-			rest = rest[i+len(open):]
-			if strings.HasPrefix(rest, arg+")") {
-				n++
-				continue
-			}
-			if cut, _, isCut := strings.Cut(rest, "…"); isCut && !strings.Contains(cut, ")") &&
-				len([]rune(arg)) >= drawnShortArg && len([]rune(cut)) >= drawnCutMin && strings.HasPrefix(arg, cut) {
-				n++
-			}
+// drawnCall: the dialog below the screen's last solid rule asks about this very call, in the layout above.
+func drawnCall(plain, tool, arg string) bool {
+	lines := strings.Split(plain, "\n")
+	rule := -1
+	for i := len(lines) - 1; i >= 0 && rule < 0; i-- {
+		if solidRuleRE.MatchString(lines[i]) {
+			rule = i
 		}
 	}
-	return n
+	if rule < 0 {
+		return false
+	}
+	title := nextLine(lines, rule+1)
+	if title >= len(lines) || !strings.Contains(strings.ToLower(lines[title]), strings.ToLower(tool)) ||
+		title+3 >= len(lines) || !dashedRuleRE.MatchString(lines[title+1]) || !dashedRuleRE.MatchString(lines[title+3]) {
+		return false
+	}
+	call := strings.TrimSpace(lines[title+2])
+	inner, isCall := strings.CutPrefix(call, tool+"(")
+	if !isCall {
+		return false
+	}
+	if inner == arg+")" {
+		return true
+	}
+	cut, isCut := strings.CutSuffix(inner, "…")
+	if !isCut || strings.Contains(cut, ")") || len([]rune(cut)) < drawnCutMin || !strings.HasPrefix(arg, cut) {
+		return false
+	}
+	// A cut call could be the start of another one: its whole argument must be the call's output line above.
+	detail := rule - 1
+	for detail >= 0 && blank(lines[detail]) {
+		detail--
+	}
+	if detail < 0 {
+		return false
+	}
+	shown, isDetail := strings.CutPrefix(strings.TrimSpace(lines[detail]), "⎿")
+	return isDetail && strings.TrimSpace(shown) == arg
 }
 
 // matches: the screen shows the menu the person decided on.
@@ -174,7 +186,7 @@ func (w PickWant) matches(s Screen) error {
 		return ErrMenuChanged
 	}
 	if tool, arg, ok := toolCall(w.Command); ok {
-		if drawnCalls(dialogLines(s.Plain), tool, arg) != 1 {
+		if !drawnCall(s.Plain, tool, arg) {
 			return ErrMenuChanged
 		}
 	} else if keys := commandKeys(w.Command); len(keys) > 0 {

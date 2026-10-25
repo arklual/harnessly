@@ -487,15 +487,17 @@ func TestLiveReplyIsTheLastTextBullet(t *testing.T) {
 	}
 }
 
-// Claude 2.1.310 draws a call it asks about as «Read(/path)» while its summary is «Read /path»: the call is found in
-// that drawn form, its tool the summary's, inside the dialog, exactly once (TCK-3156, found on the live stand).
+// Claude 2.1.310 draws a call it asks about as «Read(/path)» while its summary is «Read /path»: the call is taken
+// only from the dialog's fixed layout — the title names the tool, the call is alone on its line, a cut call has its
+// whole argument on its output line — and nothing else on the screen decides (TCK-3156, found on the live stand).
 func TestPickFindsTheCallInItsDrawnForm(t *testing.T) {
 	live := tui(t, "claude-2.1.310-read-outside-dirs.ansi.txt")
-	dialog := func(call string) string {
-		return strings.Replace(live, "Read(/home/coder/shot.png)", call, 1)
-	}
+	const drawn, detail = "Read(/home/coder/shot.png)", "  ⎿  /home/coder/shot.png"
+	with := func(pairs ...string) string { return strings.NewReplacer(pairs...).Replace(live) }
 	label := "Yes, but ask again next time"
 	long := "/home/coder/projects/harnessly/web/app/next/features/designly/frame.png"
+	other := "/home/coder/projects/harnessly/web/app/next/features/designly/other.png"
+	cut := "Read(" + long[:45] + "…"
 	cases := []struct {
 		name    string
 		screen  string
@@ -506,16 +508,25 @@ func TestPickFindsTheCallInItsDrawnForm(t *testing.T) {
 		{"another file", live, "Read /home/coder/secret.png", false},
 		{"a prefix of the drawn argument", live, "Read /home/coder/shot", false},
 		{"the same argument under another tool", live, "Write /home/coder/shot.png", false},
-		{"a degenerate argument", dialog("Read(/)"), "Read /home", false},
-		{"a short argument drawn whole", dialog("Read(a.md)"), "Read a.md", true},
-		{"a short argument cut", dialog("Read(a.…"), "Read a.md", false},
-		{"a long argument cut by the dialog", dialog("Read(" + long[:30] + "…"), "Read " + long, true},
-		{"a cut too short to tell", dialog("Read(" + long[:10] + "…"), "Read " + long, false},
-		{"the call above the dialog only", strings.Replace(live, "  ⎿  /home/coder/shot.png",
-			"● Read(/home/coder/other.png)", 1), "Read /home/coder/other.png", false},
-		{"two such calls in the dialog", dialog("Read(/home/coder/shot.png) Read(/home/coder/shot.png)"),
+		{"a degenerate argument", with(drawn, "Read(/)"), "Read /home", false},
+		{"an identifier before the tool", with(drawn, "xRead(/home/coder/shot.png)"), "Read /home/coder/shot.png", false},
+		{"more than the call on its line", with(drawn, "Bash(ls) Read(/home/coder/shot.png)"), "Read /home/coder/shot.png", false},
+		{"the call crafted into the body", with(drawn, "Read(/home/coder/a.png)",
+			"Auto mode and the sandbox read", "Read(/home/coder/shot.png)"), "Read /home/coder/shot.png", false},
+		{"a title of another kind", with("Read outside the working directories", "Bash command"),
 			"Read /home/coder/shot.png", false},
+		{"the call above the dialog only", with(drawn, "Read(/home/coder/a.png)", detail, "● Read(/home/coder/shot.png)"),
+			"Read /home/coder/shot.png", false},
+		{"cut, its whole argument on the output line", with(drawn, cut, detail, "  ⎿  "+long), "Read " + long, true},
+		{"cut, no output line", with(drawn, cut, detail, ""), "Read " + long, false},
+		{"cut, another call sharing the start", with(drawn, cut, detail, "  ⎿  "+other), "Read " + long, false},
+		{"cut too short to tell", with(drawn, "Read("+long[:30]+"…", detail, "  ⎿  "+long), "Read " + long, false},
 		{"a shell command is not a tool's call", live, "$ Read /home/coder/shot.png", false},
+	}
+	for _, c := range cases[4:14] {
+		if c.screen == live {
+			t.Fatalf("%s: the fixture has nothing to replace", c.name)
+		}
 	}
 	for _, c := range cases {
 		p := newPane(c.screen)
