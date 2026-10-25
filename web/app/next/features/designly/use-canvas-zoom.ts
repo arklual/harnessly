@@ -9,12 +9,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { IPoint } from '@/next/features/designly/site-drag';
 import {
+  gestureOf,
   isFit,
   keptInView,
   panBy,
   shiftOf,
   unzoomed,
   wheelFactor,
+  zoomKeyOf,
+  ZOOM_KEY,
   ZOOM,
   ZOOM_FIT,
   zoomAt,
@@ -31,6 +34,10 @@ export interface ICanvasZoom {
   zoomIn: () => void;
   zoomOut: () => void;
   fit: () => void;
+  /** Back to the fit, as the keys do (⌘0, Shift+1). */
+  reset: () => void;
+  /** The scale the person reads set to this many percent around the middle of the area (smoothly). */
+  zoomTo: (pct: number) => void;
   /** A point of the section picked on the zoomed page, carried back to the fit (where the edit card keeps it). */
   toFit: (at: IPoint) => IPoint;
 }
@@ -136,6 +143,11 @@ export const useCanvasZoom = (
       const origin = originOf(area);
       return origin ? { x: client.x - origin.x, y: client.y - origin.y } : client;
     };
+    /** The middle of the area, in the box's own pixels: where the keys and the buttons zoom around. */
+    const centerOf = (el: HTMLElement): IPoint => {
+      const r = el.getBoundingClientRect();
+      return local({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+    };
 
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
@@ -143,6 +155,20 @@ export const useCanvasZoom = (
         const z = view.current;
         schedule(zoomAt(z, local({ x: event.clientX, y: event.clientY }), z.s * wheelFactor(event.deltaY)));
       } else schedule(panBy(view.current, -event.deltaX, -event.deltaY));
+    };
+
+    // Safari's pinch is a gesture, not a wheel: its scale is counted from the start, the view follows its steps.
+    let gestureScale = 1;
+    const onGestureStart = (event: Event) => {
+      event.preventDefault();
+      gestureScale = 1;
+    };
+    const onGestureChange = (event: Event) => {
+      event.preventDefault();
+      const next = gestureOf(event);
+      const z = view.current;
+      schedule(zoomAt(z, local(next.at), z.s * (next.scale / gestureScale)));
+      gestureScale = next.scale;
     };
 
     // Space held over the canvas: the shield covers the page, the cursor is a hand.
@@ -159,6 +185,18 @@ export const useCanvasZoom = (
       over = false;
     };
     const onKeyDown = (event: KeyboardEvent) => {
+      const key = zoomKeyOf(event);
+      if (key !== null && !typing(event.target)) {
+        event.preventDefault();
+        const z = view.current;
+        if (key === ZOOM_KEY.reset) latestApply.current(ZOOM_FIT, true);
+        else
+          latestApply.current(
+            zoomAt(z, centerOf(area), z.s * (key === ZOOM_KEY.in ? ZOOM.step : 1 / ZOOM.step)),
+            true,
+          );
+        return;
+      }
       if (event.code !== 'Space' || !over || typing(event.target) || event.repeat) {
         if (event.code === 'Space' && space) event.preventDefault();
         return;
@@ -214,6 +252,8 @@ export const useCanvasZoom = (
     };
 
     area.addEventListener('wheel', onWheel, { passive: false });
+    area.addEventListener('gesturestart', onGestureStart);
+    area.addEventListener('gesturechange', onGestureChange);
     area.addEventListener('pointerenter', onEnter);
     area.addEventListener('pointerleave', onLeave);
     area.addEventListener('pointerdown', onDown);
@@ -226,6 +266,8 @@ export const useCanvasZoom = (
     return () => {
       cancelAnimationFrame(frame);
       area.removeEventListener('wheel', onWheel);
+      area.removeEventListener('gesturestart', onGestureStart);
+      area.removeEventListener('gesturechange', onGestureChange);
       area.removeEventListener('pointerenter', onEnter);
       area.removeEventListener('pointerleave', onLeave);
       area.removeEventListener('pointerdown', onDown);
@@ -240,15 +282,16 @@ export const useCanvasZoom = (
     };
   }, [areaRef, on]);
 
-  /** A step of the buttons, around the middle of the area. */
-  const step = (factor: number) => {
+  /** The view zoomed around the middle of the area, as the buttons and the menu do it: smoothly. */
+  const aroundMiddle = (scale: number) => {
     const area = areaRef.current;
     const origin = area ? originOf(area) : null;
     if (!area || !origin) return;
     const r = area.getBoundingClientRect();
     const at = { x: r.left + r.width / 2 - origin.x, y: r.top + r.height / 2 - origin.y };
-    apply(zoomAt(view.current, at, view.current.s * factor), true);
+    apply(zoomAt(view.current, at, scale), true);
   };
+  const step = (factor: number) => aroundMiddle(view.current.s * factor);
 
   return {
     pct: zoomPct(fit, shown),
@@ -258,6 +301,8 @@ export const useCanvasZoom = (
     zoomIn: () => step(ZOOM.step),
     zoomOut: () => step(1 / ZOOM.step),
     fit: () => apply(ZOOM_FIT, true),
+    reset: () => apply(ZOOM_FIT, true),
+    zoomTo: (pct) => aroundMiddle(pct / 100 / fit),
     toFit: (at) => unzoomed(view.current, shift.current, at),
   };
 };

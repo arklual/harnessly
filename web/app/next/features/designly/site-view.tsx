@@ -483,6 +483,22 @@ const SiteView = ({
         latestScroll.current(message.y);
         return;
       }
+      if (message?.k === 'wheel') {
+        // A pinch or ⌘-wheel over the page: the canvas takes it as its own wheel at the same spot of the screen.
+        const at = frame.getBoundingClientRect();
+        const k = frame.offsetWidth > 0 ? at.width / frame.offsetWidth : 1;
+        areaRef.current?.dispatchEvent(
+          new WheelEvent('wheel', {
+            bubbles: true,
+            cancelable: true,
+            ctrlKey: true,
+            deltaY: message.dy,
+            clientX: at.left + message.x * k,
+            clientY: at.top + message.y * k,
+          }),
+        );
+        return;
+      }
       if (message?.k === 'progress') {
         setProgress({ key: `${src}#${reloadKey}`, state: message.state, resources: message.resources });
         return;
