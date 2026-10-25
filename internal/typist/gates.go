@@ -94,20 +94,25 @@ func commandKeys(summary string) []string {
 	return []string{head, string(rs[len(rs)-25:])}
 }
 
-// A summary that names its tool first ("Read /a/b.png") is not what the dialog draws. Claude 2.1.310 draws such a
-// dialog in a fixed layout below the screen's last solid rule: a title that names the tool's kind ("Read outside the
-// working directories"), a dashed rule, the call alone on its line («Read(/a/b.png)», cut with «…» when long), a
-// dashed rule, then a body the agent's call may fill with any text. The call is taken only from that layout: its line
-// must be the call and nothing else, the title must name the tool, and a cut call needs its whole argument on the
-// call's own output line («⎿  /a/b.png») just above the dialog. Anything else is not decided from the page.
+// A summary that names its tool first ("Read /a/b.png") is not what the dialog draws. Claude 2.1.310 draws the
+// dialog of such a call in a fixed layout: a solid rule, the dialog's title in bold in the rule's colour, a dashed
+// rule, the call alone on its line («Read(/a/b.png)»), a dashed rule, then a body. The agent's own text can draw
+// rules and words, not that styling, so the call is taken only when the styled screen holds exactly one solid rule,
+// exactly two dashed rules, the layout right below the rule, a title known for the tool word for word, and the call
+// whole. A call the dialog cuts («Read(/a/b…») is never decided from the page: the person decides in the terminal.
 var (
 	toolSummaryRE = regexp.MustCompile(`^([A-Z][A-Za-z]+) (.+)$`)
 	solidRuleRE   = regexp.MustCompile(`^` + sp + `*─{20,}` + sp + `*$`)
 	dashedRuleRE  = regexp.MustCompile(`^` + sp + `*╌{20,}` + sp + `*$`)
+	ansiRE        = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+	// ruleStyleRE is the colour a dialog's solid rule is drawn in; the title is bold in the same colour.
+	ruleStyleRE = regexp.MustCompile(`^\x1b\[38;5;(\d+)m─`)
 )
 
-// drawnCutMin: a call the dialog cuts with «…» shows at least this much of its argument.
-const drawnCutMin = 40
+// dialogTitles are the titles of the permission dialogs Claude 2.1.310 draws for a tool's call, by tool.
+var dialogTitles = map[string][]string{
+	"Read": {"Read outside the working directories"},
+}
 
 // toolCall is the tool and the argument of a summary that names its tool first; false for a shell command's.
 func toolCall(summary string) (tool, arg string, ok bool) {
@@ -123,53 +128,38 @@ func toolCall(summary string) (tool, arg string, ok bool) {
 	return m[1], strings.TrimSpace(m[2]), true
 }
 
-// nextLine is the index of the first non-blank line at or after i, len(lines) when none.
-func nextLine(lines []string, i int) int {
-	for i < len(lines) && blank(lines[i]) {
-		i++
+// drawnCall: the styled screen shows Claude's dialog about this very call, in the layout above, and nothing that
+// looks like a second one.
+func drawnCall(styled, tool, arg string) bool {
+	titles := dialogTitles[tool]
+	if len(titles) == 0 {
+		return false
 	}
-	return i
-}
-
-// drawnCall: the dialog below the screen's last solid rule asks about this very call, in the layout above.
-func drawnCall(plain, tool, arg string) bool {
-	lines := strings.Split(plain, "\n")
-	rule := -1
-	for i := len(lines) - 1; i >= 0 && rule < 0; i-- {
-		if solidRuleRE.MatchString(lines[i]) {
-			rule = i
+	raw := strings.Split(styled, "\n")
+	plain := make([]string, len(raw))
+	rule, rules, dashed := -1, 0, 0
+	for i, l := range raw {
+		plain[i] = ansiRE.ReplaceAllString(l, "")
+		switch {
+		case solidRuleRE.MatchString(plain[i]):
+			rule, rules = i, rules+1
+		case dashedRuleRE.MatchString(plain[i]):
+			dashed++
 		}
 	}
-	if rule < 0 {
+	if rules != 1 || dashed != 2 || rule+4 >= len(raw) {
 		return false
 	}
-	title := nextLine(lines, rule+1)
-	if title >= len(lines) || !strings.Contains(strings.ToLower(lines[title]), strings.ToLower(tool)) ||
-		title+3 >= len(lines) || !dashedRuleRE.MatchString(lines[title+1]) || !dashedRuleRE.MatchString(lines[title+3]) {
+	color := ruleStyleRE.FindStringSubmatch(strings.TrimLeft(raw[rule], " "))
+	if color == nil || !dashedRuleRE.MatchString(plain[rule+2]) || !dashedRuleRE.MatchString(plain[rule+4]) {
 		return false
 	}
-	call := strings.TrimSpace(lines[title+2])
-	inner, isCall := strings.CutPrefix(call, tool+"(")
-	if !isCall {
+	title := strings.TrimSpace(plain[rule+1])
+	styledTitle := "\x1b[1m\x1b[38;5;" + color[1] + "m" + title + "\x1b[0m"
+	if !slices.Contains(titles, title) || !strings.Contains(raw[rule+1], styledTitle) {
 		return false
 	}
-	if inner == arg+")" {
-		return true
-	}
-	cut, isCut := strings.CutSuffix(inner, "…")
-	if !isCut || strings.Contains(cut, ")") || len([]rune(cut)) < drawnCutMin || !strings.HasPrefix(arg, cut) {
-		return false
-	}
-	// A cut call could be the start of another one: its whole argument must be the call's output line above.
-	detail := rule - 1
-	for detail >= 0 && blank(lines[detail]) {
-		detail--
-	}
-	if detail < 0 {
-		return false
-	}
-	shown, isDetail := strings.CutPrefix(strings.TrimSpace(lines[detail]), "⎿")
-	return isDetail && strings.TrimSpace(shown) == arg
+	return strings.TrimSpace(plain[rule+3]) == tool+"("+arg+")"
 }
 
 // matches: the screen shows the menu the person decided on.
@@ -186,7 +176,7 @@ func (w PickWant) matches(s Screen) error {
 		return ErrMenuChanged
 	}
 	if tool, arg, ok := toolCall(w.Command); ok {
-		if !drawnCall(s.Plain, tool, arg) {
+		if !drawnCall(s.styled, tool, arg) {
 			return ErrMenuChanged
 		}
 	} else if keys := commandKeys(w.Command); len(keys) > 0 {

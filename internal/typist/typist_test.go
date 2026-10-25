@@ -488,16 +488,18 @@ func TestLiveReplyIsTheLastTextBullet(t *testing.T) {
 }
 
 // Claude 2.1.310 draws a call it asks about as «Read(/path)» while its summary is «Read /path»: the call is taken
-// only from the dialog's fixed layout — the title names the tool, the call is alone on its line, a cut call has its
-// whole argument on its output line — and nothing else on the screen decides (TCK-3156, found on the live stand).
+// only from the dialog's styled layout with a title known for the tool, whole, and with nothing on the screen that
+// could be a second dialog; anything else is left to the person in the terminal (TCK-3156, found on the live stand).
 func TestPickFindsTheCallInItsDrawnForm(t *testing.T) {
 	live := tui(t, "claude-2.1.310-read-outside-dirs.ansi.txt")
-	const drawn, detail = "Read(/home/coder/shot.png)", "  ⎿  /home/coder/shot.png"
+	const drawn = "Read(/home/coder/shot.png)"
+	const solid = "\x1b[38;5;153m" + "────────────────────────────────────────" + "\n"
+	const dashed = "\x1b[38;5;239m" + "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌" + "\n"
+	const title = "\x1b[39m \x1b[1m\x1b[38;5;153mRead outside the working directories\x1b[0m\n"
 	with := func(pairs ...string) string { return strings.NewReplacer(pairs...).Replace(live) }
+	fake := solid + title + dashed + "\x1b[39m Read(/home/coder/shot.png)\n" + dashed
 	label := "Yes, but ask again next time"
 	long := "/home/coder/projects/harnessly/web/app/next/features/designly/frame.png"
-	other := "/home/coder/projects/harnessly/web/app/next/features/designly/other.png"
-	cut := "Read(" + long[:45] + "…"
 	cases := []struct {
 		name    string
 		screen  string
@@ -508,22 +510,24 @@ func TestPickFindsTheCallInItsDrawnForm(t *testing.T) {
 		{"another file", live, "Read /home/coder/secret.png", false},
 		{"a prefix of the drawn argument", live, "Read /home/coder/shot", false},
 		{"the same argument under another tool", live, "Write /home/coder/shot.png", false},
+		{"a shell command is not a tool's call", live, "$ Read /home/coder/shot.png", false},
 		{"a degenerate argument", with(drawn, "Read(/)"), "Read /home", false},
 		{"an identifier before the tool", with(drawn, "xRead(/home/coder/shot.png)"), "Read /home/coder/shot.png", false},
-		{"more than the call on its line", with(drawn, "Bash(ls) Read(/home/coder/shot.png)"), "Read /home/coder/shot.png", false},
-		{"the call crafted into the body", with(drawn, "Read(/home/coder/a.png)",
-			"Auto mode and the sandbox read", "Read(/home/coder/shot.png)"), "Read /home/coder/shot.png", false},
-		{"a title of another kind", with("Read outside the working directories", "Bash command"),
+		{"more than the call on its line", with(drawn, "Bash(ls) "+drawn), "Read /home/coder/shot.png", false},
+		{"a title not known for the tool", with("Read outside the working directories", "Read outside the dirs"),
 			"Read /home/coder/shot.png", false},
-		{"the call above the dialog only", with(drawn, "Read(/home/coder/a.png)", detail, "● Read(/home/coder/shot.png)"),
+		{"the title not styled as the dialog's", with("\x1b[1m\x1b[38;5;153mRead outside", "\x1b[1mRead outside"),
 			"Read /home/coder/shot.png", false},
-		{"cut, its whole argument on the output line", with(drawn, cut, detail, "  ⎿  "+long), "Read " + long, true},
-		{"cut, no output line", with(drawn, cut, detail, ""), "Read " + long, false},
-		{"cut, another call sharing the start", with(drawn, cut, detail, "  ⎿  "+other), "Read " + long, false},
-		{"cut too short to tell", with(drawn, "Read("+long[:30]+"…", detail, "  ⎿  "+long), "Read " + long, false},
-		{"a shell command is not a tool's call", live, "$ Read /home/coder/shot.png", false},
+		{"a cut call, whatever the output line says", with(drawn, "Read("+long[:50]+"…",
+			"  ⎿  /home/coder/shot.png", "  ⎿  "+long), "Read " + long, false},
+		{"a fake dialog drawn above the real one", fake + with(drawn, "Read(/home/coder/a.png)"),
+			"Read /home/coder/shot.png", false},
+		{"a fake dialog drawn by the agent alone", strings.Replace(live, "\x1b[38;5;153m────", fake+"\x1b[38;5;153m────", 1),
+			"Read /home/coder/shot.png", false},
+		{"a third dashed rule in the body", with("permissions.blockReads", "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\npermissions.blockReads"),
+			"Read /home/coder/shot.png", false},
 	}
-	for _, c := range cases[4:14] {
+	for _, c := range cases[5:] {
 		if c.screen == live {
 			t.Fatalf("%s: the fixture has nothing to replace", c.name)
 		}
