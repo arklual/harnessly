@@ -145,12 +145,30 @@ export const useTerminalSocket = (
 
     // The size follows the box once per frame, and the session hears of it only when the grid changed: a dock
     // dragged by its grip or a window resized no longer sends a size for every pixel.
+    // A layout change (the pane widened, a tab moved) can take the focus out from under the terminal without the user
+    // leaving it: the terminal keeps wanting it until the focus goes to another element, and takes it back after a fit.
+    let wantsFocus = false;
+    const onFocusOut = (event: FocusEvent) => {
+      if (event.relatedTarget) wantsFocus = false;
+    };
+    const onFocusIn = () => {
+      wantsFocus = true;
+    };
+    const onPointerDown = () => {
+      wantsFocus = true;
+      term.focus();
+    };
+    el.addEventListener('focusout', onFocusOut);
+    el.addEventListener('focusin', onFocusIn);
+    el.addEventListener('pointerdown', onPointerDown);
     let frameId = 0;
     const observer = new ResizeObserver(() => {
       if (frameId) return;
       frameId = window.requestAnimationFrame(() => {
         frameId = 0;
-        if (canFit(el)) fit.fit();
+        if (!canFit(el)) return;
+        fit.fit();
+        if (wantsFocus && !el.contains(document.activeElement)) term.focus();
       });
     });
     observer.observe(el);
@@ -163,6 +181,9 @@ export const useTerminalSocket = (
       window.cancelAnimationFrame(frameId);
       observer.disconnect();
       el.removeEventListener('keydown', keepKeys);
+      el.removeEventListener('focusout', onFocusOut);
+      el.removeEventListener('focusin', onFocusIn);
+      el.removeEventListener('pointerdown', onPointerDown);
       input.dispose();
       resized.dispose();
       socket?.close();

@@ -126,7 +126,7 @@
 /* Tiles as the design has them: three across a usual pane, two on a phone. */
 .hx-tl__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(max(132px, calc((100% - 12px) / 3)), 1fr));
   gap: 6px;
 }
 .hx-tl__cell {

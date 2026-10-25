@@ -1,6 +1,7 @@
 import { Menu } from '@base-ui/react/menu';
 import Logo from '@/next/ui/logo';
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { Skeleton } from '@/next/ui/skeleton';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
 import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
@@ -104,7 +105,8 @@ export interface ISidebarProps {
   view: TSidebarView;
   /** The clock of the day groups; the owner moves it on (a minute is enough). */
   now: number;
-  person: ISidebarPerson;
+  /** null while the profile loads: a placeholder of the same size stands in, not a fallback name. */
+  person: ISidebarPerson | null;
   machine: IMachineCard | null;
   otherMachines: readonly IMachineChoice[];
   /** Something in the notification centre is unread. */
@@ -179,7 +181,7 @@ const ProfileButton = ({
   items,
   current,
 }: {
-  person: ISidebarPerson;
+  person: ISidebarPerson | null;
   items: readonly IMoreItem[];
   /** Settings is on screen. */
   current: boolean;
@@ -189,14 +191,14 @@ const ProfileButton = ({
     <button
       type="button"
       className="hx-user__open"
-      data-tip={person.name}
+      data-tip={person?.name}
       aria-current={current ? 'page' : undefined}
     >
       <span className="hx-avatar" aria-hidden="true">
-        {person.name.slice(0, 1).toUpperCase()}
+        {person ? person.name.slice(0, 1).toUpperCase() : <Skeleton className="hx-avatar__sk" />}
       </span>
       <span className="hx-user__text">
-        <span className="hx-user__name">{person.name}</span>
+        {person ? <span className="hx-user__name">{person.name}</span> : <Skeleton className="hx-user__sk" />}
       </span>
     </button>
   );
