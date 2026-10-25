@@ -725,6 +725,17 @@ func (r *Runtime) Context(ctx context.Context, id string) (wire.ConvContext, err
 	})
 }
 
+// ShotPath is the file of a picture the conversation lists in its snapshot, and nothing else: an id it does not list is
+// wire.ErrNoShot, whatever the caller meant.
+func (r *Runtime) ShotPath(ctx context.Context, id, shot string) (string, error) {
+	return live(r, ctx, id, func(c *conv, now time.Time) (string, error) {
+		if p, ok := c.shotPaths[shot]; ok {
+			return p, nil
+		}
+		return "", wire.ErrNoShot
+	})
+}
+
 func (r *Runtime) Tasks(ctx context.Context, id string) ([]wire.Task, error) {
 	return live(r, ctx, id, func(c *conv, now time.Time) ([]wire.Task, error) { return c.fd.Tasks(), nil })
 }

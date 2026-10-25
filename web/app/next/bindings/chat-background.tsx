@@ -1,5 +1,5 @@
-// The chat's right column: Claude's recap of the session and its background tasks (ConvSnapshot.background and its
-// events, and the conversation's recap). It is open by itself while there is something in it, there is room for it beside
+// The chat's right column: Claude's recap of the session, the pictures the agent looked at (ConvSnapshot.shots) and its
+// background tasks (ConvSnapshot.background and its events, and the conversation's recap). It is open by itself while there is something in it, there is room for it beside
 // the chat's column (the left sidebar takes its width off the stage, so it counts too) and the right pane is shut.
 // The pane opening always takes it away, even when the person had opened it; the pane shutting gives back what the room
 // says. The header's button shows it or folds it, and a fold stays until the chat is changed. A stop goes to the
@@ -10,8 +10,9 @@ import { stopBackground } from '@/next/commands';
 import BackgroundPanel from '@/next/features/background/background-panel';
 import { useRailRoom } from '@/next/features/background/rail-room';
 import type { IHeaderBackground } from '@/next/features/header/chat-header';
-import type { BackgroundTask, ConvId, MachineId } from '@/next/protocol/v2';
-import { useBackground } from '@/next/stores/conversation';
+import { machineApi } from '@/next/core/net/machine';
+import type { BackgroundTask, ConvId, MachineId, Shot } from '@/next/protocol/v2';
+import { useBackground, useShots } from '@/next/stores/conversation';
 import { useConversation } from '@/next/stores/conversations';
 import { toast } from '@/next/ui/toast';
 import { t } from '@/next/i18n';
@@ -23,12 +24,13 @@ export const useChatBackground = (
 ): { header: IHeaderBackground | null; panel: React.ReactNode; show: () => void } => {
   const tasks = useBackground(conv);
   const recap = useConversation(conv)?.recap ?? null;
+  const shots = useShots(conv);
   // What the person asked of the column in this chat: null leaves it to the room there is.
   const [asked, setAsked] = useState<{ conv: ConvId | null; shown: boolean } | null>(null);
   const [rail, setRail] = useState<HTMLElement | null>(null);
   const [stopping, setStopping] = useState<ReadonlySet<string>>(() => new Set());
   const { room, pane } = useRailRoom(rail);
-  const has = tasks.length > 0 || recap !== null;
+  const has = tasks.length > 0 || recap !== null || (shots?.length ?? 0) > 0;
   // The pane opening takes back a column the person had opened (a fold they made stays); this runs in render, once per change.
   const [paneWas, setPaneWas] = useState(pane);
   if (pane !== paneWas) {
@@ -60,6 +62,11 @@ export const useChatBackground = (
       );
   };
 
+  const shotSrc = (shot: Shot): string =>
+    conv && machine
+      ? machineApi(machine).http(`/conversations/${conv}/shot?id=${encodeURIComponent(shot.id)}`)
+      : '';
+
   const header: IHeaderBackground | null =
     conv && has
       ? {
@@ -76,6 +83,8 @@ export const useChatBackground = (
       ref={setRail}
       tasks={tasks}
       recap={recap}
+      shots={shots}
+      shotSrc={shotSrc}
       shown={shown}
       now={now}
       stopping={stopping}

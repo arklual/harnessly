@@ -5,6 +5,7 @@ import (
 
 	"github.com/ly-solutions/harnessly/internal/feed"
 	"github.com/ly-solutions/harnessly/internal/sessionmeta"
+	"github.com/ly-solutions/harnessly/internal/shots"
 	"github.com/ly-solutions/harnessly/internal/typist"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
@@ -133,6 +134,8 @@ type Deps struct {
 	// Titler names a conversation from its first message and the agent's first answer, for an agent that wrote no title
 	// of its own (Codex, or Claude before it did); nil never names one, and the first message stays the title.
 	Titler func(p wire.Provider, firstMessage, firstAnswer string) (string, error)
+	// Shots reads the pictures the agent and its subagents looked at off a Claude transcript; nil knows none.
+	Shots *shots.Reader
 	// Models are the models an agent CLI takes; nil knows none, and the model command then trusts the id's shape.
 	Models func(p wire.Provider) []wire.AgentModel
 	// AgentSession finds a session the agent CLI kept; nil knows none, and a conversation cannot then be opened on one.

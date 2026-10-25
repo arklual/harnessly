@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/ly-solutions/harnessly/internal/agent"
@@ -167,6 +168,50 @@ func (s *Server) files(ctx context.Context, w http.ResponseWriter, r *http.Reque
 		refuse(w, RefuseTimeout)
 	default:
 		agent.Log("warn", "v2: files failed", agent.F{K: "path", V: r.URL.Path}, agent.F{K: "error", V: err.Error()})
+		refuse(w, RefuseInternal)
+	}
+}
+
+// ShotFile is a listed picture opened to be sent.
+type ShotFile struct {
+	Body    io.ReadSeekCloser
+	Mime    string
+	ModTime time.Time
+}
+
+// ErrNoShot is what Server.Shot answers for an id the conversation does not list, and for a listed picture that
+// cannot be sent (gone, too big, not a picture).
+var ErrNoShot = errors.New("no such shot")
+
+// shot serves GET /api/v2/conversations/{id}/shot?id=<shot id>: the bytes of a picture of the conversation's shots.
+// The request names an id of the list the conversation keeps, never a path.
+func (s *Server) shot(ctx context.Context, w http.ResponseWriter, r *http.Request, conv string) {
+	id := r.URL.Query().Get("id")
+	if s.Shot == nil || r.Method != http.MethodGet && r.Method != http.MethodHead {
+		refuse(w, RefuseNotFound)
+		return
+	}
+	if id == "" || len(id) > 64 {
+		refuse(w, RefuseBadRequest)
+		return
+	}
+	file, err := s.Shot(ctx, conv, id)
+	switch {
+	case err == nil:
+		defer file.Body.Close()
+		h := w.Header()
+		h.Set("Content-Type", file.Mime)
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+		// The id changes when the picture is looked at again, so the answer to one id may be kept.
+		h.Set("Cache-Control", "private, max-age=3600")
+		http.ServeContent(w, r, "", file.ModTime, file.Body)
+	case errors.Is(err, ErrNoShot), s.NotFound != nil && s.NotFound(err):
+		refuse(w, RefuseNotFound)
+	case ctx.Err() != nil:
+		refuse(w, RefuseTimeout)
+	default:
+		agent.Log("warn", "v2: shot failed", agent.F{K: "path", V: r.URL.Path}, agent.F{K: "error", V: err.Error()})
 		refuse(w, RefuseInternal)
 	}
 }

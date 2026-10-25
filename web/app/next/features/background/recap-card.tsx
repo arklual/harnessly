@@ -5,6 +5,7 @@ import { useState } from 'react';
 import type { Recap } from '@/next/protocol/v2';
 import { age } from '@/next/i18n/format';
 import { t } from '@/next/i18n';
+import Icon from '@/next/ui/icon';
 import { usePresence } from '@/next/ui/presence';
 
 /** A recap longer than this many characters folds, with a button to open it. */
@@ -21,7 +22,10 @@ const RecapText = ({ recap, now }: IRecapTextProps) => {
   const long = recap.text.length > FOLD_AT;
   return (
     <>
-      <h3 className="hx-recap__title">{t('next.recap.title')}</h3>
+      <h3 className="hx-side__ttl">
+        <Icon name="sparkles" size="sm" />
+        {t('next.recap.title')}
+      </h3>
       <p className="hx-recap__text" data-open={open || !long}>
         {recap.text}
       </p>

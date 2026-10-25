@@ -2,11 +2,15 @@
 // it left running, each group folded into one line — what it is and how many run — and opened into rows. A subagent's
 // row says what it is, how long it has gone and the model and depth it runs on, nothing of its steps; a command's, how long.
 // Of the subagents five rows show at first (the running ones, then the latest) and «Ещё N» opens the rest by height.
-// A stop waits for the runtime: the row says «Останавливаем…» until the task's own event ends it.
+// A stop waits for the runtime: the row says «Останавливаем…» until the task's own event ends it. Each group's name
+// carries its icon, and the person's fold is kept per browser (the commands start folded). Under the recap stand the
+// pictures the agent looked at (shots-strip.tsx).
 import { forwardRef, useState } from 'react';
-import type { BackgroundTask, Recap } from '@/next/protocol/v2';
+import type { BackgroundTask, Recap, Shot } from '@/next/protocol/v2';
 import { splitAgents } from '@/next/features/background/agent-order';
+import { toggleGroup, useGroupOpen } from '@/next/features/background/rail-folds';
 import RecapCard from '@/next/features/background/recap-card';
+import ShotsStrip from '@/next/features/background/shots-strip';
 import { effortLabel, shortModelName } from '@/next/features/composer/agents';
 import Icon from '@/next/ui/icon';
 import { elapsed } from '@/next/i18n/format';
@@ -15,6 +19,7 @@ import '@/next/styles/background.css';
 
 const GROUP = { subagent: 'subagent', command: 'command' } as const;
 type TGroup = (typeof GROUP)[keyof typeof GROUP];
+const GROUP_ICON = { subagent: 'workflow', command: 'terminal' } as const;
 
 /** The design's row states: run, done, stopped (a failed task reads as stopped with its own word). */
 const statusOf = (task: BackgroundTask): 'run' | 'done' | 'stopped' => {
@@ -26,6 +31,10 @@ const statusOf = (task: BackgroundTask): 'run' | 'done' | 'stopped' => {
 export interface IBackgroundPanelProps {
   tasks: readonly BackgroundTask[];
   recap: Recap | null;
+  /** The pictures the agent looked at, newest first; null while the conversation's snapshot has not said. */
+  shots: readonly Shot[] | null;
+  /** Where a picture's bytes are. */
+  shotSrc: (shot: Shot) => string;
   /** The column is on screen (it has room, or the person asked for it); off, it waits out of sight with its width. */
   shown: boolean;
   now: number;
@@ -48,12 +57,16 @@ const stateLabel = (task: BackgroundTask, now: number): string => {
   return `${word} · ${elapsed(task.endedAt - task.startedAt)}`;
 };
 
+/** «3 из 8 работают» while some run, «8 работают» when all do; once none runs, how the others ended. */
 const summaryOf = (group: TGroup, tasks: readonly BackgroundTask[]): string => {
+  const agents = group === GROUP.subagent;
   const run = tasks.filter((x) => x.status === 'running').length;
   const done = tasks.filter((x) => x.status === 'done').length;
   const stopped = tasks.length - run - done;
+  if (run === tasks.length) return plural(run, agents ? 'next.bg.agentsRun' : 'next.bg.commandsRun');
+  if (run > 0)
+    return plural(run, agents ? 'next.bg.agentsRunOf' : 'next.bg.commandsRunOf', { total: tasks.length });
   const parts: string[] = [];
-  if (run) parts.push(plural(run, group === GROUP.subagent ? 'next.bg.agentsRun' : 'next.bg.commandsRun'));
   if (done) parts.push(plural(done, 'next.bg.countDone'));
   if (stopped) parts.push(plural(stopped, 'next.bg.countStopped'));
   return parts.join(' · ');
@@ -122,12 +135,60 @@ const Row = ({
   );
 };
 
+interface IGroupProps {
+  group: TGroup;
+  label: string;
+  rows: readonly BackgroundTask[];
+  head: readonly BackgroundTask[];
+  rest: readonly BackgroundTask[];
+  renderRow: (task: BackgroundTask) => React.ReactNode;
+}
+
+const Group = ({ group, label, rows, head, rest, renderRow }: IGroupProps) => {
+  const open = useGroupOpen(group);
+  // The subagents past the fifth row: folded until «Ещё N» is pressed.
+  const [more, setMore] = useState(false);
+  return (
+    <div className="hx-side__sec" aria-expanded={open}>
+      <button type="button" className="hx-side__head" onClick={() => toggleGroup(group)}>
+        <span className="hx-side__ttl">
+          <Icon name={GROUP_ICON[group]} size="sm" />
+          {label}
+        </span>
+        <span className="hx-side__text" data-run={rows.some((x) => x.status === 'running')}>
+          {summaryOf(group, rows)}
+        </span>
+        <Icon name="chevron-down" size="sm" className="hx-side__chev" />
+      </button>
+      <div className="hx-side__body">
+        <div className="hx-side__clip" inert={!open || undefined}>
+          {head.map(renderRow)}
+          {rest.length > 0 && (
+            <>
+              <div className="hx-side__rest" data-open={more}>
+                <div className="hx-side__rest-clip" inert={!more || undefined}>
+                  {rest.map(renderRow)}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="hx-side__more"
+                aria-expanded={more}
+                onClick={() => setMore((v) => !v)}
+              >
+                {more ? t('next.bg.moreLess') : t('next.bg.more', { n: rest.length })}
+                <Icon name="chevron-down" size="sm" className="hx-side__more-chev" />
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const BackgroundPanel = forwardRef<HTMLElement, IBackgroundPanelProps>(
-  ({ tasks, recap, shown, now, stopping, onStop }, ref) => {
-    // Every group starts open: the column is there to be read, a fold is the person's.
-    const [folded, setFolded] = useState<ReadonlySet<TGroup>>(() => new Set());
-    // The subagents past the fifth row: folded until «Ещё N» is pressed.
-    const [more, setMore] = useState(false);
+  ({ tasks, recap, shots, shotSrc, shown, now, stopping, onStop }, ref) => {
     const agents = tasks.filter((x) => x.kind === 'subagent');
     const commands = tasks.filter((x) => x.kind === 'command');
     const split = splitAgents(agents);
@@ -142,50 +203,20 @@ const BackgroundPanel = forwardRef<HTMLElement, IBackgroundPanelProps>(
       <Row key={task.id} task={task} now={now} stopping={stopping.has(task.id)} onStop={() => onStop(task)} />
     );
 
-    const toggle = (key: TGroup) =>
-      setFolded((current) => {
-        const next = new Set(current);
-        if (next.has(key)) next.delete(key);
-        else next.add(key);
-        return next;
-      });
-
     return (
       <aside ref={ref} className="hx-side" data-shown={shown} aria-label={t('next.header.background')}>
         <RecapCard recap={recap} now={now} />
+        <ShotsStrip shots={shots} srcOf={shotSrc} now={now} />
         {groups.map((g) => (
-          <div key={g.key} className="hx-side__sec" aria-expanded={!folded.has(g.key)}>
-            <button type="button" className="hx-side__head" onClick={() => toggle(g.key)}>
-              <span className="hx-side__label">{g.label}</span>
-              <span className="hx-side__text" data-run={g.rows.some((x) => x.status === 'running')}>
-                {summaryOf(g.key, g.rows)}
-              </span>
-              <Icon name="chevron-down" size="sm" className="hx-side__chev" />
-            </button>
-            <div className="hx-side__body">
-              <div className="hx-side__clip">
-                {g.head.map(row)}
-                {g.rest.length > 0 && (
-                  <>
-                    <div className="hx-side__rest" data-open={more}>
-                      <div className="hx-side__rest-clip" inert={!more || undefined}>
-                        {g.rest.map(row)}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      className="hx-side__more"
-                      aria-expanded={more}
-                      onClick={() => setMore((v) => !v)}
-                    >
-                      {more ? t('next.bg.moreLess') : t('next.bg.more', { n: g.rest.length })}
-                      <Icon name="chevron-down" size="sm" className="hx-side__more-chev" />
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
+          <Group
+            key={g.key}
+            group={g.key}
+            label={g.label}
+            rows={g.rows}
+            head={g.head}
+            rest={g.rest}
+            renderRow={row}
+          />
         ))}
       </aside>
     );

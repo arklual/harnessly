@@ -217,6 +217,11 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
     runs and leaves the list (`background_removed`) when it ends. `bg.stop {conversationId, taskId}` stops a command
     (SIGTERM, SIGKILL after 3 s) and answers `accepted` on `conv:<id>`; a task already stopped is `accepted` again, a
     subagent or an unknown id is `refused{unsupported}` / `refused{not-found}`.
+    **Shots.** The same snapshot lists `shots` (newest first, at most 30: `id`, `name`, `at`, and `agent`, the subagent's
+    description, absent for the agent itself): the pictures the agent and its subagents read or a tool saved, taken from
+    the transcripts. A change goes out whole as `shots_set {shots}`. `GET /api/v2/conversations/{id}/shot?id=<id>` sends
+    the bytes of a listed picture only (PNG, JPEG, GIF or WebP by its first bytes, at most 12 MB); any other id, a path in
+    its place, a file gone or not a picture is a 404 `not-found`.
 35. **Deleting closes the pane.** `conversation.delete` ends the conversation's tmux session and takes its tab out of
     the layout; a deleted conversation restored later is `gone`, as its tab is not there any more.
 36. **Projects.** A folder of the machine becomes a project with `project.create {path}` (an absolute path to a

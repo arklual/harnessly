@@ -240,6 +240,20 @@
     "many": "{n} идут",
     "other": "{n} идут"
   },
+  "next.bg.agentsRunOf": {
+    "one": "{n} из {total} работает",
+    "few": "{n} из {total} работают",
+    "many": "{n} из {total} работают",
+    "other": "{n} из {total} работают"
+  },
+  "next.bg.commandsRunOf": {
+    "one": "{n} из {total} идёт",
+    "few": "{n} из {total} идут",
+    "many": "{n} из {total} идут",
+    "other": "{n} из {total} идут"
+  },
+  "next.shots.title": "Скриншоты",
+  "next.shots.byAgent": "Агент",
   "next.bg.countDone": {
     "one": "{n} готов",
     "few": "{n} готовы",
@@ -256,6 +270,7 @@
   "next.recap.more": "Показать целиком",
   "next.recap.less": "Свернуть",
   "next.header.recap": "Что сейчас происходит",
+  "next.header.shots": "Скриншоты",
   "next.bg.waiting": {
     "one": "Ждёт {n} фонового агента",
     "few": "Ждёт {n} фоновых агентов",

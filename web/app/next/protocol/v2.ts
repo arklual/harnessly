@@ -194,6 +194,7 @@ export const CONV_EVENT_TYPES = [
   'message_upsert',
   'background_upsert',
   'background_removed',
+  'shots_set',
 ] as const;
 export type ConvEventType = (typeof CONV_EVENT_TYPES)[number];
 export const COMPACTION_PHASES = ['started', 'finished'] as const;
@@ -1055,6 +1056,14 @@ export interface BackgroundTask {
   role?: string;
   last?: string;
 }
+/** A picture the agent or a subagent looked at (a file it read, a screenshot a tool saved); its bytes are GET
+ *  /api/v2/conversations/{id}/shot?id={id}. `agent` is the subagent that looked at it, absent for the agent itself. */
+export interface Shot {
+  id: string;
+  name: string;
+  at: Ms;
+  agent?: string;
+}
 export interface Now {
   turnId: TurnId;
   thought: string | null;
@@ -1127,6 +1136,7 @@ export interface ConvSnapshot {
   questions: Question[];
   permissions: Permission[];
   background: BackgroundTask[];
+  shots?: Shot[]; // newest first, at most 30; absent when none
   now: Now | null;
 }
 // The snapshot invariant: the hub subscribes the channel before it takes the snapshot, so nothing is lost between
@@ -1169,7 +1179,8 @@ export type ConvEvent =
   | { type: 'prompt_state'; clientId: ClientId; state: MessageState; rev: number }
   | { type: 'message_upsert'; message: Message }
   | { type: 'background_upsert'; task: BackgroundTask }
-  | { type: 'background_removed'; id: string };
+  | { type: 'background_removed'; id: string }
+  | { type: 'shots_set'; shots: Shot[] };
 export type Event = MachineEvent | ConvsEvent | ConvEvent;
 export type EvFrame =
   | { f: 'ev'; ch: 'machine'; seq: number; e: MachineEvent }
@@ -1950,6 +1961,7 @@ const backgroundTask: Decoder<BackgroundTask> = object(
   },
   { monitor: constant(true), model: str, effort, role: str, last: str },
 );
+const shot: Decoder<Shot> = object({ id, name: str, at: ms }, { agent: str });
 const nowShape = {
   turnId,
   thought: nullable(str),
@@ -1978,17 +1990,20 @@ const convsSnapshot: Decoder<ConvsSnapshot> = object(
   },
   { favorites, drafts: array(draft) },
 );
-const convSnapshot: Decoder<ConvSnapshot> = object({
-  turns: array(turn),
-  entries: array(entry),
-  beforeTurnId: nullable(turnId),
-  queue,
-  messages: array(message),
-  questions: array(question),
-  permissions: array(permissionOf()),
-  background: array(backgroundTask),
-  now: nullable(now),
-});
+const convSnapshot: Decoder<ConvSnapshot> = object(
+  {
+    turns: array(turn),
+    entries: array(entry),
+    beforeTurnId: nullable(turnId),
+    queue,
+    messages: array(message),
+    questions: array(question),
+    permissions: array(permissionOf()),
+    background: array(backgroundTask),
+    now: nullable(now),
+  },
+  { shots: array(shot) },
+);
 
 const finishedTurn: Decoder<Turn> = (v, p) => {
   const t = turn(v, p);
@@ -2036,6 +2051,7 @@ const convEventKinds = {
   message_upsert: { message },
   background_upsert: { task: backgroundTask },
   background_removed: { id },
+  shots_set: { shots: array(shot) },
 } satisfies Record<ConvEventType, Shape>;
 const machineEvent: Decoder<MachineEvent> = variants('type', machineEventKinds);
 const convsEvent: Decoder<ConvsEvent> = variants('type', convsEventKinds);

@@ -588,6 +588,19 @@ type BackgroundTask struct {
 	Last   *string `json:"last,omitempty"`
 }
 
+// ShotsMax is how many pictures a conversation lists.
+const ShotsMax = 30
+
+// Shot is a picture an agent looked at: a file it read, or one a tool (a browser's screenshot) saved. Its bytes are
+// GET /api/v2/conversations/{id}/shot?id=<id>, served only for a picture listed here. Agent is the subagent that
+// looked at it (its description); absent when the agent itself did. At is when it did.
+type Shot struct {
+	ID    string  `json:"id"`
+	Name  string  `json:"name"`
+	At    Ms      `json:"at"`
+	Agent *string `json:"agent,omitempty"`
+}
+
 // Now is what a working agent is doing this moment; the page ticks the timer itself.
 type Now struct {
 	TurnID  string     `json:"turnId"`
@@ -667,7 +680,9 @@ type ConvSnapshot struct {
 	Questions    []Question       `json:"questions"`
 	Permissions  []Permission     `json:"permissions"`
 	Background   []BackgroundTask `json:"background"`
-	Now          *Now             `json:"now"`
+	// Shots are the pictures the agent and its subagents looked at lately, newest first (see Shot); absent when none.
+	Shots []Shot `json:"shots,omitempty"`
+	Now   *Now   `json:"now"`
 }
 
 // DeviceHeader carries the device id on every HTTP request of the page, as hello does on the socket: the page makes
@@ -1009,8 +1024,15 @@ func (TurnFailedEv) EventType() EventType          { return EvTurnFailed }
 func (QueueChangedEv) EventType() EventType        { return EvQueueChanged }
 func (PromptStateEv) EventType() EventType         { return EvPromptState }
 func (MessageUpsertEv) EventType() EventType       { return EvMessageUpsert }
-func (BackgroundUpsertEv) EventType() EventType    { return EvBackgroundUpsert }
-func (BackgroundRemovedEv) EventType() EventType   { return EvBackgroundRemoved }
+
+// ShotsSetEv is the whole list of pictures, newest first, when it changed.
+type ShotsSetEv struct {
+	Shots []Shot `json:"shots"`
+}
+
+func (ShotsSetEv) EventType() EventType          { return EvShotsSet }
+func (BackgroundUpsertEv) EventType() EventType  { return EvBackgroundUpsert }
+func (BackgroundRemovedEv) EventType() EventType { return EvBackgroundRemoved }
 
 // Command is the body of POST /api/v2/cmd/<op>. OpKey is its opId: the same opId with the same body gets the same
 // result, with another body refused{conflict}.
@@ -1839,10 +1861,11 @@ const (
 	EvMessageUpsert       EventType = "message_upsert"
 	EvBackgroundUpsert    EventType = "background_upsert"
 	EvBackgroundRemoved   EventType = "background_removed"
+	EvShotsSet            EventType = "shots_set"
 )
 
 // ConvEventTypes is every ConvEventType, in the schema's order.
-var ConvEventTypes = []EventType{EvTurnStarted, EvStep, EvEntryUpdate, EvEntryReplace, EvNow, EvQuestionAsked, EvPermissionRequested, EvPlanProposed, EvGateUpdated, EvCompaction, EvTurnFinished, EvTurnFailed, EvQueueChanged, EvPromptState, EvMessageUpsert, EvBackgroundUpsert, EvBackgroundRemoved}
+var ConvEventTypes = []EventType{EvTurnStarted, EvStep, EvEntryUpdate, EvEntryReplace, EvNow, EvQuestionAsked, EvPermissionRequested, EvPlanProposed, EvGateUpdated, EvCompaction, EvTurnFinished, EvTurnFailed, EvQueueChanged, EvPromptState, EvMessageUpsert, EvBackgroundUpsert, EvBackgroundRemoved, EvShotsSet}
 
 // CompactionPhase is the start or the end of a compaction.
 type CompactionPhase string

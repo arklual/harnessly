@@ -58,6 +58,9 @@ type Server struct {
 	// Files reads the folders of the conversations: .../files lists a folder, .../file reads a text file. nil: both are
 	// 404s.
 	Files FilesSource
+	// Shot opens a picture the conversation lists in its snapshot's shots; ErrNoShot for any other id. nil: .../shot is
+	// a 404.
+	Shot func(ctx context.Context, conv, id string) (ShotFile, error)
 	// Designly is the machine's design library; nil: /api/v2/designly/* are 404s.
 	Designly DesignlySource
 	// MachineTool serves the Machine tool: GET /api/v2/machine/stats and POST .../machine/processes/stop; nil: both are
