@@ -40,7 +40,7 @@ import {
 } from '@/next/features/sidebar/favorites';
 import { DAY_GROUP, sectionsOf, type TDayGroup } from '@/next/features/sidebar/group';
 import DragGhost from '@/next/ui/drag-ghost';
-import { usePortalContainer } from '@/next/ui/portal';
+import MenuPanel, { useMenuActions } from '@/next/ui/menu-panel';
 import useDrag from '@/next/ui/use-drag';
 import MachineAlert from '@/next/features/sidebar/machine-alert';
 import MachineCard from '@/next/features/sidebar/machine-card';
@@ -188,7 +188,7 @@ const ProfileButton = ({
   /** Settings is on screen. */
   current: boolean;
 }) => {
-  const container = usePortalContainer();
+  const menuActions = useMenuActions();
   const button = (
     <button
       type="button"
@@ -206,26 +206,22 @@ const ProfileButton = ({
   );
   if (items.length === 0) return button;
   return (
-    <Menu.Root>
+    <Menu.Root actionsRef={menuActions}>
       <Menu.Trigger render={button} />
-      <Menu.Portal container={container}>
-        <Menu.Positioner
-          className="hx-cmenu-pos"
-          side="top"
-          align="start"
-          sideOffset={8}
-          collisionPadding={8}
-        >
-          <Menu.Popup className="hx-cmenu" aria-label={t('next.sidebar.profile')}>
-            {items.map((item) => (
-              <Menu.Item key={item.id} className="hx-cmenu__item" onClick={item.onSelect}>
-                <Icon name={item.icon} size="sm" />
-                <span className="hx-cmenu__txt">{item.label}</span>
-              </Menu.Item>
-            ))}
-          </Menu.Popup>
-        </Menu.Positioner>
-      </Menu.Portal>
+      <MenuPanel
+        actions={menuActions}
+        className="hx-cmenu"
+        label={t('next.sidebar.profile')}
+        side="top"
+        sideOffset={8}
+      >
+        {items.map((item) => (
+          <Menu.Item key={item.id} className="hx-cmenu__item" onClick={item.onSelect}>
+            <Icon name={item.icon} size="sm" />
+            <span className="hx-cmenu__txt">{item.label}</span>
+          </Menu.Item>
+        ))}
+      </MenuPanel>
     </Menu.Root>
   );
 };

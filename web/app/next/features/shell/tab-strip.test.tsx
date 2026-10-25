@@ -80,7 +80,19 @@ const moveTo = (x: number, pointerType = 'mouse') =>
 const release = (x: number, pointerType = 'mouse') =>
   act(() => void window.dispatchEvent(pointer('pointerup', x, { pointerType, isPrimary: true })));
 
+
+/** The wide window: the panels are popovers, not the phone's sheets. */
+const wide = () => {
+  window.matchMedia = ((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  })) as unknown as typeof window.matchMedia;
+};
+
 beforeEach(() => {
+  wide();
   pinLocale('en');
   // jsdom has no scrolling.
   Element.prototype.scrollIntoView = () => undefined;

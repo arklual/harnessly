@@ -3,7 +3,7 @@
 import { Menu } from '@base-ui/react/menu';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
-import { usePortalContainer } from '@/next/ui/portal';
+import MenuPanel, { useMenuActions } from '@/next/ui/menu-panel';
 
 /** Where the menu opens: a point of the window; a tab opened from the keys is its own box. */
 export interface ITabMenuAt {
@@ -36,52 +36,43 @@ const TabMenu = ({
   onCloseRight,
   returnTo,
 }: ITabMenuProps) => {
-  const container = usePortalContainer();
+  const menuActions = useMenuActions();
   if (!at) return null;
   const index = ids.indexOf(at.tabId);
   const anchor = {
     getBoundingClientRect: () => new DOMRect(at.x, at.y, 0, 0),
   };
   return (
-    <Menu.Root open={open} onOpenChange={onOpenChange}>
-      <Menu.Portal container={container}>
-        <Menu.Positioner
-          className="hx-cmenu-pos"
-          anchor={anchor}
-          side="bottom"
-          align="start"
-          sideOffset={4}
-          collisionPadding={8}
+    <Menu.Root open={open} onOpenChange={onOpenChange} actionsRef={menuActions}>
+      <MenuPanel
+        actions={menuActions}
+        className="hx-cmenu"
+        menu="tab"
+        label={t('next.tabs.menu')}
+        anchor={anchor}
+        finalFocus={() => returnTo(at.tabId) ?? true}
+      >
+        <Menu.Item className="hx-cmenu__item" onClick={() => onClose(at.tabId)}>
+          <Icon name="x" size="sm" />
+          <span className="hx-cmenu__txt">{t('next.tabs.menuClose')}</span>
+        </Menu.Item>
+        <Menu.Item
+          className="hx-cmenu__item"
+          disabled={ids.length < 2}
+          onClick={() => onCloseOthers(at.tabId)}
         >
-          <Menu.Popup
-            className="hx-cmenu"
-            data-menu="tab"
-            aria-label={t('next.tabs.menu')}
-            finalFocus={() => returnTo(at.tabId) ?? true}
-          >
-            <Menu.Item className="hx-cmenu__item" onClick={() => onClose(at.tabId)}>
-              <Icon name="x" size="sm" />
-              <span className="hx-cmenu__txt">{t('next.tabs.menuClose')}</span>
-            </Menu.Item>
-            <Menu.Item
-              className="hx-cmenu__item"
-              disabled={ids.length < 2}
-              onClick={() => onCloseOthers(at.tabId)}
-            >
-              <Icon name="list-x" size="sm" />
-              <span className="hx-cmenu__txt">{t('next.tabs.menuCloseOthers')}</span>
-            </Menu.Item>
-            <Menu.Item
-              className="hx-cmenu__item"
-              disabled={index < 0 || index === ids.length - 1}
-              onClick={() => onCloseRight(at.tabId)}
-            >
-              <Icon name="arrow-right-to-line" size="sm" />
-              <span className="hx-cmenu__txt">{t('next.tabs.menuCloseRight')}</span>
-            </Menu.Item>
-          </Menu.Popup>
-        </Menu.Positioner>
-      </Menu.Portal>
+          <Icon name="list-x" size="sm" />
+          <span className="hx-cmenu__txt">{t('next.tabs.menuCloseOthers')}</span>
+        </Menu.Item>
+        <Menu.Item
+          className="hx-cmenu__item"
+          disabled={index < 0 || index === ids.length - 1}
+          onClick={() => onCloseRight(at.tabId)}
+        >
+          <Icon name="arrow-right-to-line" size="sm" />
+          <span className="hx-cmenu__txt">{t('next.tabs.menuCloseRight')}</span>
+        </Menu.Item>
+      </MenuPanel>
     </Menu.Root>
   );
 };
