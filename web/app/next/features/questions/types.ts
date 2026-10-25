@@ -4,8 +4,10 @@ import type { EntryId, Ms } from '@/next/features/chat/types';
 
 export type GateCloseReason = 'agent-moved-on' | 'chat-about' | 'turn-ended' | 'agent-gone';
 
+export type GateRefusal = 'menu-unmatched';
+
 export type GateState =
-  | { k: 'open' }
+  | { k: 'open'; refused?: GateRefusal }
   | { k: 'answering'; opId: string }
   | { k: 'answered'; at: Ms; byDevice: string }
   | { k: 'closed'; reason: GateCloseReason };

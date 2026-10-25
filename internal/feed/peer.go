@@ -20,11 +20,29 @@ const peerLeadIn = "Another Claude session sent a message:"
 
 var (
 	teammateRE = regexp.MustCompile(`<teammate-message\b([^>]*)>([\s\S]*?)</teammate-message>`)
-	peerAttrRE = regexp.MustCompile(`([A-Za-z_][\w-]*)="([^"]*)"`)
+	// agentMessageRE: Claude 2.1.310 hands a teammate's message the lead takes mid-turn over as a queued prompt of
+	// its own, «<agent-message from="scout">…</agent-message>», not as a teammate-message block.
+	agentMessageRE = regexp.MustCompile(`^<agent-message\b([^>]*)>([\s\S]*?)</agent-message>\s*$`)
+	// agentBlockRE: the same block in a delivery under the lead-in line, beside the harness's own paragraph.
+	agentBlockRE = regexp.MustCompile(`<agent-message\b([^>]*)>([\s\S]*?)</agent-message>`)
+	peerAttrRE   = regexp.MustCompile(`([A-Za-z_][\w-]*)="([^"]*)"`)
 )
 
 // peerTextFields are the fields of a JSON notice of an unknown type that hold its words, by preference.
 var peerTextFields = []string{"result", "message", "text", "content", "reason", "summary", "planContent", "plan"}
+
+// quietEvents are the notices of the team's protocol whose fields besides their words are ids and handles.
+var quietEvents = map[string]bool{"shutdown_request": true, "shutdown_approved": true, "shutdown_rejected": true}
+
+// textField is a notice's words by preference, "" without any.
+func textField(fields map[string]any) string {
+	for _, k := range peerTextFields {
+		if s := strings.TrimSpace(stringField(fields, k)); s != "" {
+			return s
+		}
+	}
+	return ""
+}
 
 // peerMetaFields are the fields of a JSON notice the note carries elsewhere, not in its body.
 var peerMetaFields = map[string]bool{"type": true, "from": true, "timestamp": true}
@@ -32,6 +50,13 @@ var peerMetaFields = map[string]bool{"type": true, "from": true, "timestamp": tr
 // peerNotes reads the messages of other sessions out of a user line; nil when the line is not such a delivery.
 func peerNotes(text string) []wire.PeerNote {
 	head := strings.TrimLeft(text, " \t\r\n")
+	if m := agentMessageRE.FindStringSubmatch(head); m != nil {
+		n, ok := agentNote(m[1], m[2])
+		if !ok {
+			return nil
+		}
+		return []wire.PeerNote{n}
+	}
 	if !strings.HasPrefix(head, peerLeadIn) && !strings.HasPrefix(head, "<teammate-message") {
 		return nil
 	}
@@ -39,7 +64,42 @@ func peerNotes(text string) []wire.PeerNote {
 	for _, m := range teammateRE.FindAllStringSubmatch(head, -1) {
 		notes = append(notes, peerNote(peerAttrs(m[1]), strings.TrimSpace(m[2])))
 	}
+	if !strings.HasPrefix(head, peerLeadIn) {
+		return notes
+	}
+	for _, m := range agentBlockRE.FindAllStringSubmatch(head, -1) {
+		if n, ok := agentNote(m[1], m[2]); ok {
+			notes = append(notes, n)
+		}
+	}
 	return notes
+}
+
+// handBackLead opens what a subagent hands back: the harness's frame, then the report with every line indented.
+const (
+	handBackLead   = "[Subagent hand-back]"
+	handBackReport = "The report follows:"
+)
+
+// agentNote is an «<agent-message from=…>» block: a teammate's words, or a background subagent's report under the
+// harness's frame, which is left out with the report's indent.
+func agentNote(rawAttrs, body string) (wire.PeerNote, bool) {
+	attrs := peerAttrs(rawAttrs)
+	if attrs["from"] == "" {
+		return wire.PeerNote{}, false
+	}
+	attrs["teammate_id"] = attrs["from"]
+	body = strings.TrimSpace(body)
+	if strings.HasPrefix(body, handBackLead) {
+		_, report, _ := strings.Cut(body, handBackReport)
+		lines := strings.Split(strings.Trim(report, "\r\n"), "\n")
+		for i, l := range lines {
+			lines[i] = strings.TrimPrefix(l, "  ")
+		}
+		n := wire.PeerNote{From: attrs["from"], Kind: wire.PeerNoteDone, MD: strings.TrimSpace(strings.Join(lines, "\n"))}
+		return n, true
+	}
+	return peerNote(attrs, body), true
 }
 
 func peerAttrs(raw string) map[string]string {
@@ -83,6 +143,10 @@ func peerNote(attrs map[string]string, body string) wire.PeerNote {
 		return n
 	}
 	n.Kind, n.Event, n.MD = wire.PeerNoteEvent, &typ, noticeBody(fields)
+	if quietEvents[typ] {
+		// A notice of the team's protocol says it all by its type: its other fields are ids, not words.
+		n.MD = textField(fields)
+	}
 	return n
 }
 

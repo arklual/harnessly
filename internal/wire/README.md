@@ -40,8 +40,9 @@ Where the spec was silent or two readings were possible, the simpler one:
    turn. `conversation_seen` carries `rev`, like `conversation_state`.
 8. **Snapshots.** `seq` is the last seq the snapshot includes, 0 before any event; event seqs start at 1. The
    `machine` channel's data is `{machine}`. `conv:<id>`: `turns` are full `Turn` records (≤ 33, oldest first);
-   `entries` hold the steps of the last three and the answer entry of each older one, so a folded turn always
-   renders from `answerEntryId`. The turns page has the same shape: `{turns, entries, beforeTurnId}`.
+   `entries` hold the steps of the last three and, of each older one, the entry that opened it (the turn's own id:
+   the person's message, a teammate's note) and its answer entry, so a folded turn always renders its question and
+   its `answerEntryId`. The turns page has the same shape: `{turns, entries, beforeTurnId}`.
 9. `PUT /api/v2/uploads` answers an `AttachmentRef`, not only `{id}`.
 10. **Events are bound to their channel** (schema, Go and TS): machine events only on `machine`, and so on.
 11. Invariants beyond the shape: a `failed` turn has a `failure` and no other turn does; `turn_finished` is
@@ -529,3 +530,9 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
     `machine_status` without `health` leaves the health the page holds. The page draws what the runtime said and keeps no
     lines of its own: the machine's dot and the header's machine amber or red, a reason under each line of the card past
     its line, and for `critical` a banner at the top of the sidebar and a row in the notification centre.
+55. **A decision the page could not deliver.** An open gate may carry `refused` (absent otherwise), one of
+    `menu-unmatched`. The runtime presses an option only when the menu on the agent's screen is the one the person
+    decided on, read by the strict rules of `internal/typist/gates.go`. When the same call still asks but the screen
+    cannot be matched (an unknown dialog layout, a cut call), no key goes in and the gate opens again with
+    `refused: "menu-unmatched"`. The card then says «decide in the terminal» and offers to open the chat's terminal on
+    the agent's pane. The next state of the gate drops the field.

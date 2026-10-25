@@ -283,17 +283,13 @@
     display: flex;
     flex: 1 1 100%;
   }
-  /* Варианты не сокращаются: не влезли — сегменты прокручиваются вбок */
-  .hx-set__row[data-type='seg'] .hx-set__seg {
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .hx-set__row[data-type='seg'] .hx-set__seg::-webkit-scrollbar {
-    display: none;
-  }
+  /* Как в макете: варианты делят ширину и сокращаются многоточием, ни один не уходит за край карточки */
   .hx-set__row[data-type='seg'] .hx-set__seg-item {
-    flex: 1 0 auto;
-    padding: 0 10px;
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0 8px;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 

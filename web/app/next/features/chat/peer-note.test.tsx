@@ -42,6 +42,26 @@ describe('PeerNotes', () => {
     expect(screen.getByRole('button', { name: 'Collapse' })).toBeTruthy();
   });
 
+  it('names a shutdown in words, without its ids', () => {
+    const shut: PeerEntry = {
+      ...entry(''),
+      peers: [
+        {
+          from: 'scout',
+          kind: 'event',
+          color: 'blue',
+          event: 'shutdown_approved',
+          summary: null,
+          sentAt: null,
+          md: '',
+        },
+      ],
+    };
+    const { container } = render(<PeerNotes entry={shut} />);
+    expect(screen.getByText('shut down')).toBeTruthy();
+    expect(container.querySelector('.hx-pnote__body')).toBeNull();
+  });
+
   it('never renders markup from the body', async () => {
     const { container } = render(<PeerNotes entry={entry('<img src=x onerror=alert(1)><b>bold</b> text')} />);
     await screen.findByText(/text/, {}, { timeout: 5000 });

@@ -258,6 +258,8 @@ const Feed = (props: IFeedProps) => {
   const [away, setAway] = useState(false);
   const atBottom = useRef(true);
   const lastScrollHeight = useRef(0);
+  /** The scroll position the last scroll event saw: the reader leaves the bottom only by moving up from it. */
+  const lastTop = useRef(0);
   /** The messages whose rows the feed has seen: one that is not here yet is new, and may fly in. */
   const seenClients = useRef<Set<string> | null>(null);
   const firstKey = useRef<string | null>(null);
@@ -464,7 +466,14 @@ const Feed = (props: IFeedProps) => {
   const onScroll = useCallback(() => {
     const scroller = scrollerRef.current;
     if (!scroller) return;
-    const bottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < BOTTOM_SLACK_PX;
+    const top = scroller.scrollTop;
+    const near = scroller.scrollHeight - top - scroller.clientHeight < BOTTOM_SLACK_PX;
+    // The event of a scroll the feed made to its bottom can come after the rows grew under it (a picture loaded, a
+    // turn was drawn): it reads short of the bottom though the reader never moved. Only a move up leaves the bottom.
+    const held = !near && atBottom.current && top >= lastTop.current - 1;
+    const bottom = near || held;
+    lastTop.current = top;
+    if (held) scroller.scrollTop = scroller.scrollHeight;
     if (bottom !== atBottom.current) {
       atBottom.current = bottom;
       setAway(!bottom);

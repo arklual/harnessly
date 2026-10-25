@@ -2935,6 +2935,13 @@
   background: var(--hx-bg-raised);
   box-shadow: var(--hx-shadow-overlay);
 }
+/* A narrow canvas (a phone): the field's pill «Ask the agent» takes the bottom's middle, the zoom goes to the top. */
+@container (max-width: 560px) {
+  .hx-vpzoom {
+    top: 12px;
+    bottom: auto;
+  }
+}
 .hx-devzoom {
   display: flex;
   align-items: center;

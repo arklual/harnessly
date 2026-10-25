@@ -46,6 +46,8 @@ type Screen struct {
 	Queued bool
 	// Word: the reply Claude is writing, off the screen, while it works (empty: none shown).
 	Word string
+	// styled is the capture the screen was read from, colours and all.
+	styled string
 }
 
 // PromptReady: the agent shows an input line and is not working.
@@ -63,7 +65,8 @@ var (
 // Read classifies a styled capture of an agent's pane.
 func Read(styled string, provider wire.Provider) Screen {
 	st := screen.Read(styled)
-	s := Screen{Readable: true, Plain: st.Plain, Busy: st.Busy, Panel: st.Panel, Input: st.Input, InputLine: st.InputLine}
+	s := Screen{Readable: true, Plain: st.Plain, Busy: st.Busy, Panel: st.Panel, Input: st.Input, InputLine: st.InputLine,
+		styled: styled}
 	s.Menu, s.Options = menuOf(st)
 	if st.Busy && provider != wire.ProviderCodex {
 		s.Word = liveReply(st.Plain)

@@ -166,6 +166,9 @@ export const GATE_STATE_KINDS = ['open', 'answering', 'answered', 'closed'] as c
 export type GateStateKind = (typeof GATE_STATE_KINDS)[number];
 export const GATE_CLOSE_REASONS = ['agent-moved-on', 'chat-about', 'turn-ended', 'agent-gone'] as const;
 export type GateCloseReason = (typeof GATE_CLOSE_REASONS)[number];
+/** Why a decision taken on the page did not reach the agent's menu: the person decides in the terminal. */
+export const GATE_REFUSALS = ['menu-unmatched'] as const;
+export type GateRefusal = (typeof GATE_REFUSALS)[number];
 export const BACKGROUND_KINDS = ['subagent', 'command'] as const;
 export type BackgroundKind = (typeof BACKGROUND_KINDS)[number];
 export const BACKGROUND_STATUSES = ['running', 'done', 'stopped', 'failed', 'idle'] as const;
@@ -1071,7 +1074,7 @@ export interface Permission {
   state: GateState;
 }
 export type GateState =
-  | { k: 'open' }
+  | { k: 'open'; refused?: GateRefusal } // refused: the page's decision did not reach the menu, decide in the terminal
   | { k: 'answering'; opId: string; wait: Wait }
   | { k: 'answered'; at: Ms; byDevice: string } // «Вы ответили с другого устройства»
   | { k: 'closed'; reason: GateCloseReason };
@@ -2004,7 +2007,9 @@ const gateStateKinds = {
   answered: { at: ms, byDevice: id },
   closed: { reason: oneOf(GATE_CLOSE_REASONS) },
 } satisfies Record<GateStateKind, Shape>;
-const gateState: Decoder<GateState> = variants('k', gateStateKinds);
+const gateState: Decoder<GateState> = variants('k', gateStateKinds, undefined, {
+  open: { refused: oneOf(GATE_REFUSALS) },
+});
 const question: Decoder<Question> = object({
   id: questionId,
   conversationId: convId,

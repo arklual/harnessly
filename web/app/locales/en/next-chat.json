@@ -77,6 +77,8 @@
   "next.files.edited": "changed",
   "next.files.read": "read",
   "next.gate.closedChat": "You chose to answer in the chat",
+  "next.gate.refused": "Could not match the request on the screen — decide in the terminal",
+  "next.gate.openTerminal": "Open the terminal",
   "next.gate.closedGone": "The agent is gone, nothing to answer",
   "next.gate.closedMovedOn": "The agent moved on without an answer",
   "next.gate.closedTurnEnded": "The turn ended before an answer",

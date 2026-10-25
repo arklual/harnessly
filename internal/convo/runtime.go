@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -1083,7 +1084,7 @@ func (r *Runtime) create(m wire.ConversationCreateCmd) wire.CmdResult {
 		Provider: m.Provider, Model: m.Model, TitleSource: wire.TitleFromFirstMessage, CreatedAt: ms(now),
 		LastActivityAt: ms(now), SeenAt: ms(now), State: wire.AgentState{K: wire.StateUnknown, Since: ms(now)}, Rev: 1}
 	if m.First != nil {
-		rec.Title = titleOf(m.First.Text)
+		rec.Title = titleOf(firstMessageTitle(m.First.Text))
 	}
 	c := newConv(&r.d, rec)
 	r.add(c)
@@ -1195,6 +1196,36 @@ func (r *Runtime) resumeSession(m wire.ConversationResumeCmd) wire.CmdResult {
 	})
 	res.ID = &id
 	return res
+}
+
+// annotationRE is a note on a design's page as a message carries it (web/app/next/features/designly/annotation.ts):
+// the opening tag on its own line, the note's lines, the closing tag.
+var annotationRE = regexp.MustCompile(`(?s)^<annotation\b[^>]*>\n(.*?)\n</annotation>\s*`)
+
+// firstMessageTitle is what names a conversation started by a message: the words typed, or, for a message that is
+// only notes on a design's page, the first note's comment, else the block it is on. The notes' markup is never a title.
+func firstMessageTitle(text string) string {
+	text = strings.TrimSpace(text)
+	var element string
+	for {
+		m := annotationRE.FindStringSubmatchIndex(text)
+		if m == nil {
+			break
+		}
+		for _, line := range strings.Split(text[m[2]:m[3]], "\n") {
+			if c, ok := strings.CutPrefix(line, "comment: "); ok && strings.TrimSpace(c) != "" {
+				return strings.TrimSpace(c)
+			}
+			if e, ok := strings.CutPrefix(line, "element: "); ok && element == "" {
+				element = strings.TrimSpace(e)
+			}
+		}
+		text = text[m[1]:]
+	}
+	if text == "" {
+		return element
+	}
+	return text
 }
 
 // titleOf is a first message's first line, cut to a title.

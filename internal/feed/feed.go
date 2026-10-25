@@ -455,8 +455,12 @@ func (f *Feed) page(end, limit, full int) ([]wire.Turn, []wire.Entry, *string) {
 			for _, id := range t.entries {
 				keep[id] = true
 			}
-		} else if t.rec.AnswerEntryID != nil {
-			keep[*t.rec.AnswerEntryID] = true
+		} else {
+			// A turn read by its face: what opened it (the person's message, a teammate's note) and its answer.
+			keep[t.rec.ID] = true
+			if t.rec.AnswerEntryID != nil {
+				keep[*t.rec.AnswerEntryID] = true
+			}
 		}
 	}
 	// at is where turn i's entries begin, the end of the entries for the turn after the last.

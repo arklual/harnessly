@@ -76,11 +76,14 @@ type builder struct {
 	tasks taskList
 	// calls are the calls waiting for their results to tell what they made (outputs.go), by tool use id.
 	calls map[string]call
+	// teammates are the entries of the named teammates the agent started (an Agent call with a name), by name.
+	teammates map[string]string
 }
 
 func newBuilder(conv string, provider wire.Provider) *builder {
 	return &builder{conv: conv, provider: provider, byID: map[string]int{}, tools: map[string]string{},
-		gates: map[string]string{}, byTurn: map[string]int{}, outputs: map[string]string{}, calls: map[string]call{}}
+		gates: map[string]string{}, byTurn: map[string]int{}, outputs: map[string]string{}, calls: map[string]call{},
+		teammates: map[string]string{}}
 }
 
 // step is what one source entry did.
@@ -145,6 +148,7 @@ func (b *builder) add(o *jsvalue.Object, offset int64) step {
 			return s // Claude's own queue: the message is ours to show, the agent's copy would double it
 		}
 		if notes := peerNotes(str(o, "text")); len(notes) > 0 {
+			notes = b.teammatesSettle(&s, notes)
 			b.injected(&s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryPeer, Peers: notes}, truthy(o, "queued"), offset)
 			return s
 		}
@@ -737,6 +741,9 @@ func (b *builder) subagent(s *step, call *jsvalue.Object, id, use string, at wir
 	if m := str(call, "model"); m != "" {
 		e.Model = sptr(m)
 	}
+	if name := str(call, "name"); name != "" {
+		b.teammates[name] = id
+	}
 	b.tools[use] = id
 	b.push(s, e, offset)
 }
@@ -773,6 +780,52 @@ func (b *builder) settleSubagent(e *wire.Entry, id string, o *jsvalue.Object, ok
 	return true
 }
 
+// teammatesSettle: a named teammate that went idle or shut down is done with what it was sent, and a background
+// subagent that handed its report back is done. Its Agent call's entry, running since the launch (the launch result
+// only names it), shows it done, with the words it finished with when it said any. A subagent's note is signed with
+// what it was started for, not its id.
+func (b *builder) teammatesSettle(s *step, notes []wire.PeerNote) []wire.PeerNote {
+	for k, n := range notes {
+		finished := n.Kind == wire.PeerNoteIdle || n.Kind == wire.PeerNoteDone ||
+			n.Kind == wire.PeerNoteEvent && n.Event != nil && *n.Event == "shutdown_approved"
+		i, known, handBack := -1, false, false
+		if id, named := b.teammates[n.From]; named {
+			i, known = b.byID[id]
+		} else if n.Kind == wire.PeerNoteDone {
+			for j := len(b.entries) - 1; j >= 0 && !known; j-- {
+				if b.entries[j].T == wire.EntrySubagent && b.entries[j].AgentID == n.From {
+					i, known, handBack = j, true, true
+				}
+			}
+			if known && b.entries[i].Description != "" {
+				notes[k].From = b.entries[i].Description
+			}
+		}
+		if !finished || !known || b.entries[i].T != wire.EntrySubagent {
+			continue
+		}
+		// A hand-back that comes after the task notification still carries the only report the agent gives.
+		if b.entries[i].Status != wire.SubagentRunning && !(handBack && b.entries[i].Output == nil) {
+			continue
+		}
+		e := b.entries[i]
+		if e.Status == wire.SubagentRunning {
+			e.Status = wire.SubagentDone
+		}
+		if n.Kind == wire.PeerNoteDone && e.Output == nil {
+			e.Output = b.output(e.ID, n.MD)
+		}
+		e.Rev++
+		b.entries[i] = e
+		s.updated = append(s.updated, i)
+	}
+	return notes
+}
+
+// handBackPointer opens a task notification's result when the agent handed its report back as a message instead: the
+// result only points there, and the report comes with the hand-back.
+const handBackPointer = "This agent's report was delivered to you as a message from"
+
 // finishSubagent is a background agent's task notification: it settles the agent's entry with what the agent returned.
 // In a turn the agent's answer opens, the notification shows as a copy of the entry, the first of the turn; in a turn
 // that is running, the entry above is the one that changed. It reports whether the notification found an agent.
@@ -796,7 +849,11 @@ func (b *builder) finishSubagent(s *step, o *jsvalue.Object, id string, at wire.
 	case "failed", "killed", "error", "stopped":
 		e.Status = wire.SubagentFailed
 	}
-	if res := str(o, "result"); res != "" {
+	res := str(o, "result")
+	if strings.HasPrefix(res, handBackPointer) {
+		res = ""
+	}
+	if res != "" {
 		e.Output = b.output(e.ID, res)
 	}
 	if u, has := o.Get("usage"); has {
@@ -810,8 +867,10 @@ func (b *builder) finishSubagent(s *step, o *jsvalue.Object, id string, at wire.
 	if opens {
 		card := e
 		card.ID, card.At, card.Rev, card.TurnID = id, at, 1, nil
-		if res := str(o, "result"); res != "" {
+		if res != "" {
 			card.Output = b.output(id, res)
+		} else if e.Output != nil {
+			card.Output = b.output(id, b.outputs[e.ID])
 		}
 		b.push(s, card, offset)
 	}

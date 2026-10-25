@@ -742,7 +742,8 @@ func TestDecideOnAMenuThatChangedPressesNothing(t *testing.T) {
 	}
 }
 
-// The same call asks with other options: no key goes in either, and its gate opens again for a new decision.
+// The same call asks with other options: no key goes in either, and its gate opens again, saying the page's decision
+// did not reach the menu so the person decides in the terminal.
 func TestDecideOnTheSameCallWithOtherOptionsOpensTheGateAgain(t *testing.T) {
 	r := newRig(t)
 	r.user("clean up")
@@ -759,7 +760,7 @@ func TestDecideOnTheSameCallWithOtherOptionsOpensTheGateAgain(t *testing.T) {
 			t.Fatalf("a key went in: %v", r.pane.calls)
 		}
 	}
-	if g := r.snap().Permissions[0].State; g.K != wire.GateStateOpen {
+	if g := r.snap().Permissions[0].State; g.K != wire.GateStateOpen || g.Refused == nil || *g.Refused != wire.GateRefusedMenuUnmatched {
 		t.Fatalf("gate: %+v", g)
 	}
 }

@@ -173,7 +173,7 @@ func (s *MessageState) UnmarshalJSON(b []byte) error {
 }
 
 var gateStateFields = map[string]fieldSet{
-	string(GateStateOpen):      {},
+	string(GateStateOpen):      {"refused?"},
 	string(GateStateAnswering): {"opId", "wait"},
 	string(GateStateAnswered):  {"at", "byDevice"},
 	string(GateStateClosed):    {"reason"},

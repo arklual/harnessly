@@ -2,6 +2,7 @@ package typist
 
 import (
 	"errors"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -93,6 +94,74 @@ func commandKeys(summary string) []string {
 	return []string{head, string(rs[len(rs)-25:])}
 }
 
+// A summary that names its tool first ("Read /a/b.png") is not what the dialog draws. Claude 2.1.310 draws the
+// dialog of such a call in a fixed layout: a solid rule, the dialog's title in bold in the rule's colour, a dashed
+// rule, the call alone on its line («Read(/a/b.png)»), a dashed rule, then a body. The agent's own text can draw
+// rules and words, not that styling, so the call is taken only when the styled screen holds exactly one solid rule,
+// exactly two dashed rules, the layout right below the rule, a title known for the tool word for word, and the call
+// whole. A call the dialog cuts («Read(/a/b…») is never decided from the page: the person decides in the terminal.
+var (
+	toolSummaryRE = regexp.MustCompile(`^([A-Z][A-Za-z]+) (.+)$`)
+	solidRuleRE   = regexp.MustCompile(`^` + sp + `*─{20,}` + sp + `*$`)
+	dashedRuleRE  = regexp.MustCompile(`^` + sp + `*╌{20,}` + sp + `*$`)
+	ansiRE        = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+	// ruleStyleRE is the colour a dialog's solid rule is drawn in; the title is bold in the same colour.
+	ruleStyleRE = regexp.MustCompile(`^\x1b\[38;5;(\d+)m─`)
+)
+
+// dialogTitles are the titles of the permission dialogs Claude 2.1.310 draws for a tool's call, by tool.
+var dialogTitles = map[string][]string{
+	"Read": {"Read outside the working directories"},
+}
+
+// toolCall is the tool and the argument of a summary that names its tool first; false for a shell command's.
+func toolCall(summary string) (tool, arg string, ok bool) {
+	line, _, _ := strings.Cut(strings.TrimSpace(summary), "\n")
+	line = strings.TrimSpace(line)
+	if strings.HasPrefix(line, "$") {
+		return "", "", false
+	}
+	m := toolSummaryRE.FindStringSubmatch(line)
+	if m == nil || strings.TrimSpace(m[2]) == "" {
+		return "", "", false
+	}
+	return m[1], strings.TrimSpace(m[2]), true
+}
+
+// drawnCall: the styled screen shows Claude's dialog about this very call, in the layout above, and nothing that
+// looks like a second one.
+func drawnCall(styled, tool, arg string) bool {
+	titles := dialogTitles[tool]
+	if len(titles) == 0 {
+		return false
+	}
+	raw := strings.Split(styled, "\n")
+	plain := make([]string, len(raw))
+	rule, rules, dashed := -1, 0, 0
+	for i, l := range raw {
+		plain[i] = ansiRE.ReplaceAllString(l, "")
+		switch {
+		case solidRuleRE.MatchString(plain[i]):
+			rule, rules = i, rules+1
+		case dashedRuleRE.MatchString(plain[i]):
+			dashed++
+		}
+	}
+	if rules != 1 || dashed != 2 || rule+4 >= len(raw) {
+		return false
+	}
+	color := ruleStyleRE.FindStringSubmatch(strings.TrimLeft(raw[rule], " "))
+	if color == nil || !dashedRuleRE.MatchString(plain[rule+2]) || !dashedRuleRE.MatchString(plain[rule+4]) {
+		return false
+	}
+	title := strings.TrimSpace(plain[rule+1])
+	styledTitle := "\x1b[1m\x1b[38;5;" + color[1] + "m" + title + "\x1b[0m"
+	if !slices.Contains(titles, title) || !strings.Contains(raw[rule+1], styledTitle) {
+		return false
+	}
+	return strings.TrimSpace(plain[rule+3]) == tool+"("+arg+")"
+}
+
 // matches: the screen shows the menu the person decided on.
 func (w PickWant) matches(s Screen) error {
 	kind := MenuPermission
@@ -106,7 +175,11 @@ func (w PickWant) matches(s Screen) error {
 	if !ok || strings.Join(strings.Fields(label), " ") != strings.Join(strings.Fields(w.Label), " ") {
 		return ErrMenuChanged
 	}
-	if keys := commandKeys(w.Command); len(keys) > 0 {
+	if tool, arg, ok := toolCall(w.Command); ok {
+		if !drawnCall(s.styled, tool, arg) {
+			return ErrMenuChanged
+		}
+	} else if keys := commandKeys(w.Command); len(keys) > 0 {
 		plain := strings.Join(strings.Fields(s.Plain), " ")
 		if !slices.ContainsFunc(keys, func(k string) bool { return strings.Contains(plain, k) }) {
 			return ErrMenuChanged

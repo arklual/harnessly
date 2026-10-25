@@ -59,16 +59,19 @@ interface IChatViewProps {
   dockExtra?: IDockExtra | null;
   /** Drawn while the feed is not read yet instead of its skeleton: a chat just created shows its first message. */
   pendingItems?: FeedItem[] | null;
+  /** Opens the chat's terminal on the agent's pane (a gate the page could not decide); null while it has none. */
+  onOpenTerminal?: (() => void) | null;
 }
 
 interface IGateOfProps {
   machine: MachineId;
   conv: ConvId;
   permissionId: string;
+  onOpenTerminal: (() => void) | null;
 }
 
 /** A permission's card in the steps of its turn: the answer it was given stays on it as the person's choice. */
-const GateOf = ({ machine, conv, permissionId }: IGateOfProps) => {
+const GateOf = ({ machine, conv, permissionId, onOpenTerminal }: IGateOfProps) => {
   const gates = useGates(conv);
   const [decided, setDecided] = useState<PermissionScope | null>(null);
   const permission = gates?.permissions.find((p) => p.id === permissionId);
@@ -78,6 +81,7 @@ const GateOf = ({ machine, conv, permissionId }: IGateOfProps) => {
       permission={permission}
       device={deviceId()}
       decided={decided}
+      onOpenTerminal={onOpenTerminal}
       onDecide={async (id, optionId) => {
         await settled(decidePermission(machine, conv, id, optionId));
         const scope = permission.options.find((o) => o.id === optionId)?.scope;
@@ -97,6 +101,7 @@ const ChatView = ({
   onShowBackground,
   dockExtra = null,
   pendingItems = null,
+  onOpenTerminal = null,
 }: IChatViewProps) => {
   useConversationChannel(machine, conv);
   const read = useFeedItems(conv, machine);
@@ -173,9 +178,15 @@ const ChatView = ({
   // The feed calls this from a row's render through a stable function, so the card reads its gate itself.
   const renderGate = useCallback(
     (permissionId: string) => (
-      <GateOf key={permissionId} machine={machine} conv={conv} permissionId={permissionId} />
+      <GateOf
+        key={permissionId}
+        machine={machine}
+        conv={conv}
+        permissionId={permissionId}
+        onOpenTerminal={onOpenTerminal}
+      />
     ),
-    [machine, conv],
+    [machine, conv, onOpenTerminal],
   );
 
   const turnPrompt = useMemo(() => {

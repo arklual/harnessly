@@ -486,3 +486,62 @@ func TestLiveReplyIsTheLastTextBullet(t *testing.T) {
 		t.Fatalf("a long reply is cut to %d characters, it is %d", liveReplyMax, len([]rune(got)))
 	}
 }
+
+// Claude 2.1.310 draws a call it asks about as «Read(/path)» while its summary is «Read /path»: the call is taken
+// only from the dialog's styled layout with a title known for the tool, whole, and with nothing on the screen that
+// could be a second dialog; anything else is left to the person in the terminal (TCK-3156, found on the live stand).
+func TestPickFindsTheCallInItsDrawnForm(t *testing.T) {
+	live := tui(t, "claude-2.1.310-read-outside-dirs.ansi.txt")
+	const drawn = "Read(/home/coder/shot.png)"
+	const solid = "\x1b[38;5;153m" + "────────────────────────────────────────" + "\n"
+	const dashed = "\x1b[38;5;239m" + "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌" + "\n"
+	const title = "\x1b[39m \x1b[1m\x1b[38;5;153mRead outside the working directories\x1b[0m\n"
+	with := func(pairs ...string) string { return strings.NewReplacer(pairs...).Replace(live) }
+	fake := solid + title + dashed + "\x1b[39m Read(/home/coder/shot.png)\n" + dashed
+	label := "Yes, but ask again next time"
+	long := "/home/coder/projects/harnessly/web/app/next/features/designly/frame.png"
+	cases := []struct {
+		name    string
+		screen  string
+		command string
+		keys    bool
+	}{
+		{"the call drawn whole", live, "Read /home/coder/shot.png", true},
+		{"another file", live, "Read /home/coder/secret.png", false},
+		{"a prefix of the drawn argument", live, "Read /home/coder/shot", false},
+		{"the same argument under another tool", live, "Write /home/coder/shot.png", false},
+		{"a shell command is not a tool's call", live, "$ Read /home/coder/shot.png", false},
+		{"a degenerate argument", with(drawn, "Read(/)"), "Read /home", false},
+		{"an identifier before the tool", with(drawn, "xRead(/home/coder/shot.png)"), "Read /home/coder/shot.png", false},
+		{"more than the call on its line", with(drawn, "Bash(ls) "+drawn), "Read /home/coder/shot.png", false},
+		{"a title not known for the tool", with("Read outside the working directories", "Read outside the dirs"),
+			"Read /home/coder/shot.png", false},
+		{"the title not styled as the dialog's", with("\x1b[1m\x1b[38;5;153mRead outside", "\x1b[1mRead outside"),
+			"Read /home/coder/shot.png", false},
+		{"a cut call, whatever the output line says", with(drawn, "Read("+long[:50]+"…",
+			"  ⎿  /home/coder/shot.png", "  ⎿  "+long), "Read " + long, false},
+		{"a fake dialog drawn above the real one", fake + with(drawn, "Read(/home/coder/a.png)"),
+			"Read /home/coder/shot.png", false},
+		{"a fake dialog drawn by the agent alone", strings.Replace(live, "\x1b[38;5;153m────", fake+"\x1b[38;5;153m────", 1),
+			"Read /home/coder/shot.png", false},
+		{"a third dashed rule in the body", with("permissions.blockReads", "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\npermissions.blockReads"),
+			"Read /home/coder/shot.png", false},
+	}
+	for _, c := range cases[5:] {
+		if c.screen == live {
+			t.Fatalf("%s: the fixture has nothing to replace", c.name)
+		}
+	}
+	for _, c := range cases {
+		p := newPane(c.screen)
+		p.onSend = func(string) { p.set(tui(t, "claude-idle-placeholder.ansi.txt")) }
+		err := Pick(p, newClock(), claude, PickWant{N: 4, Label: label, Command: c.command})
+		switch {
+		case c.keys && err != nil, !c.keys && !errors.Is(err, ErrMenuChanged):
+			t.Errorf("%s: %v", c.name, err)
+		}
+		if got := len(p.sent()) > 0; got != c.keys {
+			t.Errorf("%s: keys %v", c.name, p.sent())
+		}
+	}
+}

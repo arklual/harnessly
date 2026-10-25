@@ -162,3 +162,20 @@ func TestATitleThatCouldNotBeMadeLeavesTheFirstMessage(t *testing.T) {
 		t.Fatalf("%q %q", rec.Title, rec.TitleSource)
 	}
 }
+
+func TestAMessageOfNotesIsNamedByItsComment(t *testing.T) {
+	note := func(lines string) string {
+		return "<annotation n=\"1\" url=\"/a/ticksly-post-4x5/Main.dc.html\" target=\"port:4471\">\n" + lines + "\n</annotation>"
+	}
+	for text, want := range map[string]string{
+		note("element: span.badge — «СКОРО»\ncomment: Сделай плашку крупнее"):                           "Сделай плашку крупнее",
+		note("element: span.badge — «СКОРО»") + "\n\n" + note("element: h1\ncomment: Заголовок короче"): "Заголовок короче",
+		note("element: span.badge — «СКОРО»"):                                                           "span.badge — «СКОРО»",
+		"Поправь отступы\n\n" + note("element: h1\ncomment: x"):                                         "Поправь отступы",
+		"Просто вопрос": "Просто вопрос",
+	} {
+		if got := titleOf(firstMessageTitle(text)); got != want {
+			t.Errorf("%q: %q, want %q", text, got, want)
+		}
+	}
+}
