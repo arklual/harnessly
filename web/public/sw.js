@@ -24,12 +24,8 @@ const ownsPage = (client) => {
 };
 
 // A push payload is attacker-controlled the moment a subscription leaks: a click goes only to a page of this app.
-// The one exception is a guest link of a design (https://<host>/s/<22 characters>, nothing else): the owner's push for
-// a guest comment opens it in a new window.
-const GUEST_LINK = /^https:\/\/[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\/s\/[A-Za-z0-9_-]{22}$/;
 const trustedUrl = (value) => {
   if (typeof value !== 'string' || !value) return null;
-  if (GUEST_LINK.test(value)) return value;
   try {
     const url = new URL(value, self.location.origin);
     if (url.origin !== self.location.origin || !url.pathname.startsWith(BASE)) return null;
@@ -129,9 +125,6 @@ self.addEventListener('notificationclick', (event) => {
       }
       await updateBadge();
       const tops = (await windows()).filter((c) => isTop(c) && ownsPage(c));
-
-      // A page of another origin cannot be navigated to from a window of the app: it opens in a window of its own.
-      if (safeUrl && GUEST_LINK.test(safeUrl)) return self.clients.openWindow(safeUrl);
 
       if (safeUrl) {
         const existing = tops.find((c) => {

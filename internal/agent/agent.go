@@ -315,8 +315,7 @@ func (a *Agent) handle(l *link, req map[string]json.RawMessage) (any, func(), er
 		res, err := a.callRuntime(route("design/access"), body(req))
 		return res, nil, err
 	case "design.notify":
-		// Marked as the gateway's own call: the runtime lets a guest link in the push only for it.
-		res, err := a.callRuntime(route("design/notify"), body(req), [2]string{GatewayCallHeader, "1"})
+		res, err := a.callRuntime(route("design/notify"), body(req))
 		return res, nil, err
 	case "eval.start":
 		res, err := a.callRuntime(route("eval/start"), body(req))
@@ -364,11 +363,7 @@ func (a *Agent) runtimeCookie() string {
 }
 
 // callRuntime posts to the runtime next door over loopback, signed with the pair's secret as a page session would be.
-// GatewayCallHeader marks a runtime call the agent makes for the platform's gateway (an RPC from the cluster), as
-// opposed to one a process on the machine makes with the agent's session.
-const GatewayCallHeader = "x-gateway-call"
-
-func (a *Agent) callRuntime(route string, payload any, headers ...[2]string) (json.RawMessage, error) {
+func (a *Agent) callRuntime(route string, payload any) (json.RawMessage, error) {
 	if a.cfg.RuntimePort == 0 {
 		return nil, errors.New("this runtime has no local API port configured")
 	}
@@ -384,9 +379,6 @@ func (a *Agent) callRuntime(route string, payload any, headers ...[2]string) (js
 	}
 	req.Header.Set("cookie", a.runtimeCookie())
 	req.Header.Set("content-type", "application/json")
-	for _, h := range headers {
-		req.Header.Set(h[0], h[1])
-	}
 	res, err := a.client.Do(req)
 	if err != nil {
 		return nil, err

@@ -77,6 +77,11 @@ describe('the access addresses of a design', () => {
     expect(routePath({ kind: ROUTE.invite, token: 'tok_12345678' })).toBe('/designly/invite/tok_12345678');
   });
 
+  it('takes a guest-link push address that reached the app (an old gateway) for the greeting', () => {
+    expect(parseRoute('/design/guest/aaaaaaaaaaaaaaaaaaaaaa')).toEqual({ kind: ROUTE.home });
+    expect(parseRoute('/designly/guest/aaaaaaaaaaaaaaaaaaaaaa/')).toEqual({ kind: ROUTE.home });
+  });
+
   it('keeps ?access= of a design next to ?chat=', () => {
     expect(parseRoute('/design/p1?access=requests')).toEqual({
       kind: ROUTE.site,

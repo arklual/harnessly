@@ -269,8 +269,6 @@ func (s *service) designNotify(r *http.Request, body any) (int, any, http.Header
 	return s.agentNotify(r, body, s.cfg.DesignReaderPath, "design")
 }
 
-var guestLinkRe = regexp.MustCompile(`^https://[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?/s/[A-Za-z0-9_-]{22}$`)
-
 // hasDotDotSegment: some path segment is exactly "..". A file named a..b is not a traversal.
 func hasDotDotSegment(v string) bool {
 	for _, seg := range strings.FieldsFunc(v, func(r rune) bool { return r == '/' || r == '\\' }) {
@@ -299,10 +297,7 @@ func (s *service) agentNotify(r *http.Request, body any, readerPath, kind string
 	if decoded, err := neturl.PathUnescape(url); err != nil || hasDotDotSegment(decoded) {
 		url = ""
 	}
-	inReader := strings.HasPrefix(url, readerPath) && !hasDotDotSegment(url) && strings.HasPrefix(path.Clean(url), strings.TrimSuffix(readerPath, "/")+"/")
-	// A guest's comment leads to the guest link itself (the ingest checks its host): https://<host>/s/<22 characters>.
-	// Only the gateway's own call (the agent marks it) may name one; a process using the agent's session may not.
-	if !inReader && !(kind == "design" && r.Header.Get("x-gateway-call") == "1" && guestLinkRe.MatchString(url)) {
+	if !strings.HasPrefix(url, readerPath) || hasDotDotSegment(url) || !strings.HasPrefix(path.Clean(url), strings.TrimSuffix(readerPath, "/")+"/") {
 		url = ""
 	}
 	title, detail := text("title", 120), text("body", 240)
