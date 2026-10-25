@@ -1917,10 +1917,13 @@ const (
 	MsgFailedStuckInInput MessageFailure = "stuck-in-input"
 	MsgFailedUnconfirmed  MessageFailure = "unconfirmed"
 	MsgFailedExpired      MessageFailure = "expired"
+	// MsgFailedReturned: the turn was interrupted while the message waited in Claude's queue, and Claude put it back
+	// into the input box for the person to edit; it is not Entered again by itself.
+	MsgFailedReturned MessageFailure = "returned-to-input"
 )
 
 // MessageFailures is every MessageFailure, in the schema's order.
-var MessageFailures = []MessageFailure{MsgFailedUploadFailed, MsgFailedRefused, MsgFailedLaunchFailed, MsgFailedAgentGone, MsgFailedTypeFailed, MsgFailedStuckInInput, MsgFailedUnconfirmed, MsgFailedExpired}
+var MessageFailures = []MessageFailure{MsgFailedUploadFailed, MsgFailedRefused, MsgFailedLaunchFailed, MsgFailedAgentGone, MsgFailedTypeFailed, MsgFailedStuckInInput, MsgFailedUnconfirmed, MsgFailedExpired, MsgFailedReturned}
 
 // PauseReason is why a queue is paused.
 type PauseReason string

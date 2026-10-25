@@ -63,8 +63,12 @@ const (
 	confirmRetry     = 700 * time.Millisecond
 	confirmMaxEnters = 3
 	confirmLimit     = 4000 * time.Millisecond
-	chatAboutMoves   = 8
-	chatAboutStep    = 120 * time.Millisecond
+	// confirmUnseen: a box that never showed the message is not yet proof that it left. Under load Claude draws a long
+	// typed line late, its Enter taken into it as a newline: the box reads empty for the first looks, then holds the
+	// text. Only a box free of it this long after the Enter counts as sent.
+	confirmUnseen  = 600 * time.Millisecond
+	chatAboutMoves = 8
+	chatAboutStep  = 120 * time.Millisecond
 )
 
 // errPicture: the agent did not show a reference for every picture pasted.
@@ -223,7 +227,8 @@ func typeRest(m Message, provider wire.Provider, p Pane, c Clock, landed int, ow
 }
 
 // confirmLeftBox: a message counts as sent only once it has left the input box. The box is read every 150 ms for up
-// to 4 s; while the message is still there, Enter is pressed again 700 ms after the last one, three Enters in all.
+// to 4 s; while the message is still there, Enter is pressed again 700 ms after the last one, three Enters in all. A
+// message the box never showed is sent only once the box stayed free of it for confirmUnseen.
 // Still there after that: stuck — the next try finds the text as its own and presses only its Enter. A screen that
 // cannot be read is not held against the send: whether the agent took it is for the hook and the transcript to say.
 // A stuck text is cleared out of the box, row by row (ClearOwn), and the retry types it whole.
@@ -231,7 +236,7 @@ func confirmLeftBox(text string, pictures bool, provider wire.Provider, p Pane, 
 	if blank(text) {
 		return Sent, nil
 	}
-	enters, sinceEnter, read := 0, time.Duration(0), false
+	enters, sinceEnter, read, seen := 0, time.Duration(0), false, false
 	if entered {
 		enters = 1
 	}
@@ -244,8 +249,12 @@ func confirmLeftBox(text string, pictures bool, provider wire.Provider, p Pane, 
 		}
 		read = true
 		if !StillInBox(view, provider, text) {
-			return Sent, nil
+			if seen || waited+confirmPoll >= confirmUnseen {
+				return Sent, nil
+			}
+			continue
 		}
+		seen = true
 		if sinceEnter >= confirmRetry && enters < confirmMaxEnters {
 			if err := p.Keys("Enter"); err != nil {
 				return Failed, err

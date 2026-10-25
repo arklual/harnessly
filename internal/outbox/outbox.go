@@ -44,6 +44,8 @@ const (
 	// with the prompt idle gets its Enter pressed again, every recheckEvery, at most maxRechecks times.
 	recheckEvery = 2500 * time.Millisecond
 	maxRechecks  = 3
+	// A steered message is looked for in the box this often while it waits in Claude's queue.
+	steerRecheckEvery = 5 * time.Second
 
 	// A message carried by the launch of the agent (its first prompt) is waited for this long: a start can be slow.
 	CarryDeadline = 90 * time.Second

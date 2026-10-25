@@ -164,6 +164,7 @@ export const MESSAGE_FAILURES = [
   'stuck-in-input',
   'unconfirmed',
   'expired',
+  'returned-to-input',
 ] as const;
 export type MessageFailure = (typeof MESSAGE_FAILURES)[number];
 export const PAUSE_REASONS = ['interrupted', 'user', 'launch-failed', 'agent-gone'] as const;

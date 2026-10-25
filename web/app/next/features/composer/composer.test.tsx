@@ -112,6 +112,28 @@ describe('Queue rows', () => {
     expect(screen.getByText("In the agent's queue — read after the current step")).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
   });
+
+  it('a message held by text in the terminal\u2019s input line says so, steered or not', () => {
+    render(
+      <Queue
+        rows={[
+          { ...row, state: { k: 'queued', position: 1, reason: 'blocked-text' } },
+          {
+            ...row,
+            clientId: 'c2',
+            steer: true,
+            state: { k: 'queued', position: 2, reason: 'blocked-text' },
+          },
+        ]}
+        paused={null}
+        waitingLimit={false}
+        onRemove={vi.fn()}
+        onResume={vi.fn()}
+        onRetry={vi.fn()}
+      />,
+    );
+    expect(screen.getAllByText("the terminal's input line holds text")).toHaveLength(2);
+  });
 });
 
 describe('A paused queue row', () => {

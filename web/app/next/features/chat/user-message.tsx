@@ -28,6 +28,7 @@ const FAILURE_KEYS: Record<MessageFailure, string> = {
   'stuck-in-input': 'next.message.failStuck',
   unconfirmed: 'next.message.failUnconfirmed',
   expired: 'next.message.failExpired',
+  'returned-to-input': 'next.message.failReturned',
 };
 
 /** «Not sent» and why: for a refusal the runtime's own reason, in the person's words. */

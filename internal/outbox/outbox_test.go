@@ -770,6 +770,15 @@ func TestAMessageToAFreeAgentIsTypedAsSoonAsItsScreenFrees(t *testing.T) {
 	// The screen frees now; the box is looked at on its own wake, a poll at a time.
 	r.pane.screen = tui(t, "claude-idle-placeholder.ansi.txt")
 	freed := r.clock.Now()
+	// The moment the line goes in, not the end of the typist's watch over the box after it.
+	var typedAt time.Time
+	leave := r.pane.onSend
+	r.pane.onSend = func(call string) {
+		if typedAt.IsZero() {
+			typedAt = r.clock.Now()
+		}
+		leave(call)
+	}
 	var delay time.Duration
 	for delay = 0; delay <= 3*time.Second && len(r.typed()) == 0; delay += 50 * time.Millisecond {
 		r.advance(50 * time.Millisecond)
@@ -777,7 +786,7 @@ func TestAMessageToAFreeAgentIsTypedAsSoonAsItsScreenFrees(t *testing.T) {
 	if len(r.typed()) == 0 {
 		t.Fatal("never typed")
 	}
-	if took := r.clock.Now().Sub(freed); took > 300*time.Millisecond {
+	if took := typedAt.Sub(freed); took > 300*time.Millisecond {
 		t.Fatalf("typed %v after the screen freed, want under 300 ms", took)
 	}
 	if st := r.state("m1"); st.K != wire.MsgInInput {

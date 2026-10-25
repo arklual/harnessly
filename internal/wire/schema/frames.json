@@ -90,7 +90,7 @@
     "MessageFailure": {
       "enum": [
         "upload-failed", "refused", "launch-failed", "agent-gone", "type-failed", "stuck-in-input",
-        "unconfirmed", "expired"
+        "unconfirmed", "expired", "returned-to-input"
       ]
     },
     "PauseReason": {"enum": ["interrupted", "user", "launch-failed", "agent-gone"]},

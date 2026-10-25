@@ -63,6 +63,7 @@ const FAILURE_KEYS: Partial<Record<MessageFailure, string>> = {
   'launch-failed': 'next.queue.failLaunch',
   'agent-gone': 'next.queue.failGone',
   'stuck-in-input': 'next.queue.failStuck',
+  'returned-to-input': 'next.queue.failReturned',
 };
 
 /** A queue held by a launch that failed or an agent that left says so; a pause of the person's is only a pause. */
@@ -147,6 +148,8 @@ const Row = ({
   if (state === 'paused') note = pauseNote(props.paused);
   if (state === 'limit') note = t('next.queue.limit');
   if (state === 'sending') note = row.handed ? t('next.message.handed') : t('next.queue.sending');
+  // Text in the terminal's input line that is not this message holds it back: the person sees why, not a silent wait.
+  if (row.state.k === 'queued' && row.state.reason === 'blocked-text') note = t('next.queue.blockedText');
   if (state === 'failed' && row.state.k === 'failed')
     note = t(FAILURE_KEYS[row.state.code] ?? 'next.queue.failed');
   if (action.phase === PENDING.failed) note = t('next.queue.actionFailed');
