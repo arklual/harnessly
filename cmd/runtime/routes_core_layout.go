@@ -172,7 +172,7 @@ const sessionMaxAge = 7 * 24 * time.Hour
 // carrying the cli-token, are never asked for a session, so theirs is not refreshed either.
 func openOrToken(cliToken func(*http.Request) bool) func(*http.Request, string) bool {
 	open := []string{"/api/auth", "/api/install", "/api/cli/", "/api/status/hook", platformAPI + "/share-read/",
-		platformAPI + "/design/library/import", "/api/health", "/api/manifest"}
+		platformAPI + "/design-public/", platformAPI + "/design/library/import", "/api/health", "/api/manifest"}
 	return func(r *http.Request, p string) bool {
 		for _, o := range open {
 			if strings.HasPrefix(p, o) {

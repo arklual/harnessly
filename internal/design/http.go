@@ -33,7 +33,9 @@ type API struct {
 	Push func(PushRequest) []int
 	// AppBase is the platform pages' mount point (a pushed board's link).
 	AppBase string
-	Log     func(level, msg string, err error)
+	// PublicToken checks the tokens of the public read (design-public).
+	PublicToken PublicConfig
+	Log         func(level, msg string, err error)
 }
 
 // Answer is a route's answer: status, value (JSON, gate.Raw, or nil for no body) and headers.

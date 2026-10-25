@@ -87,6 +87,7 @@ func designAPI(d deps) *design.API {
 		CLIToken:     cliTokenFirst(d.DataDir, d.TokenHeaders),
 		APIRefusal:   d.APIRefusal,
 		PlatformAPI:  platformAPI,
+		PublicToken:  design.PublicConfig{Secret: d.Secret, Salt: env("RUNTIME_SHARE_TOKEN_SALT", "ticksly")},
 		Log: func(level, msg string, err error) {
 			fields := []agent.F{{K: "module", V: "design-library"}}
 			if err != nil {
@@ -105,7 +106,16 @@ func designRoute(path string, compute func(*http.Request) design.Answer) gate.JS
 		Compute: func(r *http.Request) (int, any, http.Header) { return compute(r).Split() }}
 }
 
-func init() { routeGroups = append(routeGroups, designRoutes) }
+func init() {
+	routeGroups = append(routeGroups, designRoutes)
+	bodyRouteGroups = append(bodyRouteGroups, designPublicRoutes)
+}
+
+// designPublicRoutes: the guest links' read of a design, which the platform's gateway makes with a token, no session.
+func designPublicRoutes(d deps) []gate.BodyRoute {
+	a := designAPI(d)
+	return []gate.BodyRoute{{Slice: "design", Match: a.PublicMatch, Serve: a.Public}}
+}
 
 // designRoutes are the library's routes that need neither the tab keeper nor the library server's memory.
 func designRoutes(d deps) []gate.JSONRoute {
