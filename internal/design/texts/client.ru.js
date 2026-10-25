@@ -617,6 +617,56 @@
       wheelOf(event, -Math.log(scale / gestureScale) / 0.01);
       gestureScale = scale;
     }, { capture: true, passive: false });
+
+    // On a canvas (`tk:canvas` from the host), what moves the canvas is told to the host instead of being the board's, as
+    // the slot's bridge does: Space held (the canvas's hand; not in a field being typed in) and a drag with the middle
+    // button, in the screen's pixels. The wheel stays the board's own scroll.
+    var onCanvas = false;
+    var spaceDown = false;
+    var middle = null;
+    var typing = function (target) {
+      return !!target && typeof target.closest === 'function' &&
+        target.closest('input:not([type="button"]):not([type="checkbox"]):not([type="radio"]):not([type="submit"]), textarea, select, [contenteditable]:not([contenteditable="false"])') !== null;
+    };
+    var tellSpace = function (down) {
+      if (spaceDown === down) return;
+      spaceDown = down;
+      tellCanvas({ type: 'tk:space', down: down });
+    };
+    window.addEventListener('message', function (event) {
+      var data = event.data;
+      if (event.source !== parentWin || event.origin !== hostOrigin || !data || data.type !== 'tk:canvas' || typeof data.on !== 'boolean') return;
+      onCanvas = data.on;
+      if (!onCanvas) { tellSpace(false); middle = null; }
+    });
+    window.addEventListener('keydown', function (event) {
+      if (!onCanvas || event.code !== 'Space' || event.ctrlKey || event.metaKey || event.altKey || typing(event.target)) return;
+      event.preventDefault();
+      if (!event.repeat) tellSpace(true);
+    }, true);
+    window.addEventListener('keyup', function (event) {
+      if (event.code !== 'Space' || !spaceDown) return;
+      event.preventDefault();
+      tellSpace(false);
+    }, true);
+    window.addEventListener('blur', function () { tellSpace(false); });
+    var middleDown = function (event) {
+      if (!onCanvas || event.button !== 1) return;
+      // No autoscroll and no paste of the selection: the press is the canvas's.
+      event.preventDefault();
+      if (event.type === 'pointerdown') middle = { x: Number(event.screenX) || 0, y: Number(event.screenY) || 0 };
+    };
+    window.addEventListener('pointerdown', middleDown, true);
+    window.addEventListener('mousedown', middleDown, true);
+    window.addEventListener('pointermove', function (event) {
+      if (!middle) return;
+      var x = Number(event.screenX) || 0, y = Number(event.screenY) || 0;
+      tellCanvas({ type: 'tk:pan', dx: x - middle.x, dy: y - middle.y, by: 'drag' });
+      middle = { x: x, y: y };
+    }, true);
+    var middleUp = function (event) { if (middle && (event.type !== 'pointerup' || event.button === 1)) middle = null; };
+    window.addEventListener('pointerup', middleUp, true);
+    window.addEventListener('pointercancel', middleUp, true);
   }
 
   // The host's DevTools read the page's DOM through this bridge: a branch of the tree asked for by a path of element
