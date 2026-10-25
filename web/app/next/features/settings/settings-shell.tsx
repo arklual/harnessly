@@ -10,6 +10,7 @@ import Icon from '@/next/ui/icon';
 /** What a section's entry in the list draws: a glyph of the icon set, or the logo of an agent. */
 const SECTION_MARK: Readonly<Record<SettingsSection, { icon: string } | { agent: 'claude' | 'codex' }>> = {
   general: { icon: 'sliders-horizontal' },
+  notifications: { icon: 'bell' },
   accounts: { icon: 'key-round' },
   claude: { agent: 'claude' },
   codex: { agent: 'codex' },

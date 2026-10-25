@@ -379,7 +379,7 @@ func (c *conv) lastTurn() {
 		return
 	}
 	s := &wire.TurnSummary{ID: t.ID, Status: t.Status, StartedAt: t.StartedAt, EndedAt: t.EndedAt, DurationMs: t.DurationMs,
-		ToolCount: t.ToolCount, Snippet: c.fd.Snippet(*t)}
+		ToolCount: t.ToolCount, Snippet: c.fd.Snippet(*t), Failure: wire.FailureCode(*t)}
 	if !reflect.DeepEqual(s, c.rec.LastTurn) {
 		c.rec.LastTurn = s
 		c.touch()

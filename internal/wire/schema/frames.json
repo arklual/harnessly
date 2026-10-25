@@ -1012,7 +1012,8 @@
         "endedAt": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
         "durationMs": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
         "toolCount": {"type": "integer", "minimum": 0},
-        "snippet": {"type": "string", "maxLength": 160}
+        "snippet": {"type": "string", "maxLength": 160},
+        "failure": {"$ref": "#/$defs/TurnFailureCode"}
       }
     },
     "TurnCounts": {
