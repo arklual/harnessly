@@ -618,6 +618,18 @@ type Shot struct {
 	Agent *string `json:"agent,omitempty"`
 }
 
+// PicturesMax is how many pictures named in messages a conversation lists.
+const PicturesMax = 60
+
+// Picture is a picture a message of the conversation names by its path (the agent's «Скриншот: /tmp/…/home.png», a
+// pasted upload's path in the person's words): Text is the path exactly as the message writes it, so the page finds it
+// in the text. Listed only while the file is there, inside the conversation's folder, a Claude scratchpad or the
+// uploads, and a picture by its first bytes. Its bytes are GET /api/v2/conversations/{id}/shot?id=<id>, as a shot's.
+type Picture struct {
+	ID   string `json:"id"`
+	Text string `json:"text"`
+}
+
 // Now is what a working agent is doing this moment; the page ticks the timer itself.
 type Now struct {
 	TurnID  string     `json:"turnId"`
@@ -699,7 +711,9 @@ type ConvSnapshot struct {
 	Background   []BackgroundTask `json:"background"`
 	// Shots are the pictures the agent and its subagents looked at lately, newest first (see Shot); absent when none.
 	Shots []Shot `json:"shots,omitempty"`
-	Now   *Now   `json:"now"`
+	// Pictures are the pictures the conversation's messages name, the latest named last (see Picture); absent when none.
+	Pictures []Picture `json:"pictures,omitempty"`
+	Now      *Now      `json:"now"`
 }
 
 // DeviceHeader carries the device id on every HTTP request of the page, as hello does on the socket: the page makes
@@ -1049,7 +1063,14 @@ type ShotsSetEv struct {
 	Shots []Shot `json:"shots"`
 }
 
-func (ShotsSetEv) EventType() EventType          { return EvShotsSet }
+func (ShotsSetEv) EventType() EventType { return EvShotsSet }
+
+// PicturesSetEv is the whole list of pictures the messages name, when it changed.
+type PicturesSetEv struct {
+	Pictures []Picture `json:"pictures"`
+}
+
+func (PicturesSetEv) EventType() EventType       { return EvPicturesSet }
 func (BackgroundUpsertEv) EventType() EventType  { return EvBackgroundUpsert }
 func (BackgroundRemovedEv) EventType() EventType { return EvBackgroundRemoved }
 
@@ -1905,10 +1926,11 @@ const (
 	EvBackgroundUpsert    EventType = "background_upsert"
 	EvBackgroundRemoved   EventType = "background_removed"
 	EvShotsSet            EventType = "shots_set"
+	EvPicturesSet         EventType = "pictures_set"
 )
 
 // ConvEventTypes is every ConvEventType, in the schema's order.
-var ConvEventTypes = []EventType{EvTurnStarted, EvStep, EvEntryUpdate, EvEntryReplace, EvNow, EvQuestionAsked, EvPermissionRequested, EvPlanProposed, EvGateUpdated, EvCompaction, EvTurnFinished, EvTurnFailed, EvQueueChanged, EvPromptState, EvMessageUpsert, EvBackgroundUpsert, EvBackgroundRemoved, EvShotsSet}
+var ConvEventTypes = []EventType{EvTurnStarted, EvStep, EvEntryUpdate, EvEntryReplace, EvNow, EvQuestionAsked, EvPermissionRequested, EvPlanProposed, EvGateUpdated, EvCompaction, EvTurnFinished, EvTurnFailed, EvQueueChanged, EvPromptState, EvMessageUpsert, EvBackgroundUpsert, EvBackgroundRemoved, EvShotsSet, EvPicturesSet}
 
 // CompactionPhase is the start or the end of a compaction.
 type CompactionPhase string

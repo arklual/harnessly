@@ -222,6 +222,12 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
     the transcripts. A change goes out whole as `shots_set {shots}`. `GET /api/v2/conversations/{id}/shot?id=<id>` sends
     the bytes of a listed picture only (PNG, JPEG, GIF or WebP by its first bytes, at most 12 MB); any other id, a path in
     its place, a file gone or not a picture is a 404 `not-found`.
+    **Pictures.** The same snapshot lists `pictures` (at most 60, the latest named last: `id`, `text`): the pictures the
+    conversation's own messages (the person's and the agent's answers) name by an absolute path, `text` being the path
+    as the message writes it. A path is listed only while it is a plain PNG, JPEG, GIF or WebP file of at most 12 MB
+    that, links followed, lies inside the conversation's folder, a Claude scratchpad (`/tmp/claude-<uid>`) or the
+    uploads; a change goes out whole as `pictures_set {pictures}`. Its bytes come from the same `shot?id=<id>`, which
+    checks the roots, the links and the first bytes again at every request; the page never sends a path.
 35. **Deleting closes the pane.** `conversation.delete` ends the conversation's tmux session and takes its tab out of
     the layout; a deleted conversation restored later is `gone`, as its tab is not there any more.
 36. **Projects.** A folder of the machine becomes a project with `project.create {path}` (an absolute path to a

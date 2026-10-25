@@ -15,6 +15,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from '@/platform/router';
 import { pinLocale } from '@/next/i18n';
 import Feed from '@/next/features/chat/feed';
+import { MessagePictures, type IMessagePictures } from '@/next/features/chat/pictures';
 import SelBar from '@/next/features/chat/selbar';
 import type {
   Entry,
@@ -453,6 +454,8 @@ const PLAN = (now: Ms): Permission => ({
 
 interface IScene {
   items: FeedItem[] | null;
+  /** The pictures the messages name (ConvSnapshot.pictures), with their bytes. */
+  pictures?: IMessagePictures;
   failed?: boolean;
   hasOlder?: boolean;
   density?: FeedDensity;
@@ -490,7 +493,64 @@ const limitNotice = (now: Ms, waiting: boolean): DockNotice => ({
   onWait: () => {},
 });
 
+/** A mock screenshot: a page of the given size, its header, a card and lines, as an SVG. */
+const mockShot = (w: number, h: number, hue: number, label: string): string => {
+  const card = Math.round(w * 0.82);
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">` +
+    `<rect width="${w}" height="${h}" fill="hsl(${hue} 30% 96%)"/>` +
+    `<rect width="${w}" height="${Math.round(h * 0.09)}" fill="hsl(${hue} 55% 42%)"/>` +
+    `<rect x="${(w - card) / 2}" y="${Math.round(h * 0.18)}" width="${card}" height="${Math.round(h * 0.42)}" rx="18" fill="#fff" stroke="hsl(${hue} 20% 86%)"/>` +
+    `<rect x="${(w - card) / 2 + 28}" y="${Math.round(h * 0.24)}" width="${Math.round(card * 0.5)}" height="22" rx="6" fill="hsl(${hue} 20% 80%)"/>` +
+    `<rect x="${(w - card) / 2 + 28}" y="${Math.round(h * 0.24) + 44}" width="${Math.round(card * 0.7)}" height="14" rx="5" fill="hsl(${hue} 15% 88%)"/>` +
+    `<rect x="${(w - card) / 2 + 28}" y="${Math.round(h * 0.24) + 72}" width="${Math.round(card * 0.6)}" height="14" rx="5" fill="hsl(${hue} 15% 88%)"/>` +
+    `<rect x="${(w - card) / 2}" y="${Math.round(h * 0.7)}" width="${card}" height="${Math.round(h * 0.08)}" rx="14" fill="hsl(${hue} 60% 50%)"/>` +
+    `<text x="${w / 2}" y="${Math.round(h * 0.7 + h * 0.05)}" font-family="sans-serif" font-size="${Math.round(h * 0.03)}" fill="#fff" text-anchor="middle">${label}</text>` +
+    `</svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+};
+
+const SCRATCH = '/tmp/claude-1001/-home-coder-workspace-ticksly/503cb9c6/scratchpad';
+const PICTURE_SRC: Record<string, string> = {
+  desk: mockShot(1440, 900, 220, 'Оплатить'),
+  phone: mockShot(390, 844, 150, 'Оплатить'),
+  paste: mockShot(800, 600, 20, 'Ошибка'),
+};
+const GALLERY_PICTURES: IMessagePictures = {
+  pictures: [
+    { id: 'paste', text: '/home/coder/.ticksly-ai/uploads/unknown/unknown/1792894270382-e2af4dde-image.png' },
+    { id: 'desk', text: `${SCRATCH}/checkout-desktop.png` },
+    { id: 'phone', text: `${SCRATCH}/checkout-phone.png` },
+  ],
+  srcOf: (picture) => PICTURE_SRC[picture.id] ?? '',
+};
+
 const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
+  pictures: {
+    title: 'Картинки в сообщениях',
+    build: (now) => ({
+      pictures: GALLERY_PICTURES,
+      items: [
+        turnOf({
+          prompt:
+            'Вот что видит покупатель после оплаты\n/home/coder/.ticksly-ai/uploads/unknown/unknown/1792894270382-e2af4dde-image.png',
+          at: now - 6 * MIN,
+          minutes: 3,
+          steps: null,
+          answer:
+            'Поправил отступы у кнопки оплаты и проверил на телефоне и на десктопе.\n\n' +
+            `Скриншот: ${SCRATCH}/checkout-desktop.png\n\nНа телефоне: ${SCRATCH}/checkout-phone.png`,
+        }),
+        turnOf({
+          prompt: 'А этот файл? /tmp/claude-1001/gone.png',
+          at: now - 2 * MIN,
+          minutes: 1,
+          steps: null,
+          answer: 'Такого файла нет — путь остаётся текстом, карточки нет.',
+        }),
+      ],
+    }),
+  },
   annotate: {
     title: 'Аннотирование',
     build: (now) => ({
@@ -1078,7 +1138,7 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
   );
 
   return (
-    <>
+    <MessagePictures.Provider value={scene.pictures ?? null}>
       <SelBar
         onAdd={(text, note) => {
           const quote = { id: `q${Date.now()}`, text, note };
@@ -1145,7 +1205,7 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
         renderGate={renderGate}
         dock={dock}
       />
-    </>
+    </MessagePictures.Provider>
   );
 };
 

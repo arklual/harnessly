@@ -252,6 +252,7 @@
   },
   "next.shots.title": "Screenshots",
   "next.shots.byAgent": "Agent",
+  "next.pictures.open": "Open the picture {name}",
   "next.bg.countDone": {
     "one": "{n} done",
     "other": "{n} done"
