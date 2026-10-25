@@ -148,6 +148,14 @@ export const closeOtherTabs = (state: ITabsState, id: string): ITabsState => {
   return kept ? { tabs: [kept], active: kept.id } : state;
 };
 
+/** Every tab to the right of this one goes. */
+export const closeRightTabs = (state: ITabsState, id: string): ITabsState => {
+  const at = state.tabs.findIndex((tab) => tab.id === id);
+  if (at < 0 || at === state.tabs.length - 1) return state;
+  const tabs = state.tabs.slice(0, at + 1);
+  return { tabs, active: tabs.some((tab) => tab.id === state.active) ? state.active : id };
+};
+
 export const moveTab = (state: ITabsState, id: string, index: number): ITabsState => {
   const from = state.tabs.findIndex((tab) => tab.id === id);
   const to = Math.max(0, Math.min(state.tabs.length - 1, index));
@@ -244,6 +252,7 @@ export const tabs = {
   activate: (id: string) => commit(activateTab(tabsSnapshot(), id)),
   close: (id: string) => commit(closeTab(tabsSnapshot(), id)),
   closeOthers: (id: string) => commit(closeOtherTabs(tabsSnapshot(), id)),
+  closeRight: (id: string) => commit(closeRightTabs(tabsSnapshot(), id)),
   move: (id: string, index: number) => commit(moveTab(tabsSnapshot(), id, index)),
   patch: (id: string, patch: Partial<Omit<ITab, 'id'>>) => commit(patchTab(tabsSnapshot(), id, patch)),
   step: (step: number) => commit(stepTab(tabsSnapshot(), step)),

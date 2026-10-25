@@ -507,3 +507,9 @@
 .hx-icon[data-i='zap'] {
   --hx-i: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.75%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 %3E%3Cpath d=%22M15.914 4a1.5 1.5 0 00-2.474-1.561l-9 9A1.5 1.5 0 005.5 14h4.002a.5.5 0 01.471.666L8.086 20a1.5 1.5 0 002.475 1.56l9-9A1.5 1.5 0 0018.5 10h-3.997a.5.5 0 01-.472-.667z%22 /%3E%3C/svg%3E');
 }
+.hx-icon[data-i='arrow-right-to-line'] {
+  --hx-i: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.75%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 %3E%3Cpath d=%22M17 12H3%22 /%3E%3Cpath d=%22m11 18 6-6-6-6%22 /%3E%3Cpath d=%22M21 5v14%22 /%3E%3C/svg%3E');
+}
+.hx-icon[data-i='list-x'] {
+  --hx-i: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.75%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 %3E%3Cpath d=%22M16 5H3%22 /%3E%3Cpath d=%22M11 12H3%22 /%3E%3Cpath d=%22M16 19H3%22 /%3E%3Cpath d=%22m15.5 9.5 5 5%22 /%3E%3Cpath d=%22m20.5 9.5-5 5%22 /%3E%3C/svg%3E');
+}

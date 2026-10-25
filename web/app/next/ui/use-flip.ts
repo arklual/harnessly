@@ -1,28 +1,32 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { AXIS, type TAxis } from '@/next/ui/use-drag';
 
 const DURATION_MS = 280;
 const EASING = 'cubic-bezier(0.16, 1, 0.3, 1)';
 
 /**
- * Rows that change place slide there instead of jumping (FLIP). Every element under `root` that carries `data-flip`
+ * Rows (or, with `axis: 'x'`, the tabs of a strip) that change place slide there instead of jumping (FLIP). Every element under `root` that carries `data-flip`
  * (an id) is measured after each render against the root's top; one whose place moved since the last render is drawn
  * from its old place back to the new one by the Web Animations API. An id is followed across a remount, so a chat that
  * goes from the loose into a group still flies there. An element inside another that moved too is left to its parent.
  * `onlyReorder`: only the render that keeps the very same ids and changes their order animates; a row that comes or goes,
  * or grows, has an opening or folding of its own, and what that moves is not a reorder.
  */
-const useFlip = (root: RefObject<HTMLElement | null>, onlyReorder = false) => {
+const useFlip = (root: RefObject<HTMLElement | null>, onlyReorder = false, axis: TAxis = AXIS.y) => {
   const tops = useRef<ReadonlyMap<string, number>>(new Map());
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
     // Places are measured in the root's own content, so a root that scrolls between renders moves nothing.
-    const base = el.getBoundingClientRect().top - el.scrollTop;
+    const across = axis === AXIS.x;
+    const rootRect = el.getBoundingClientRect();
+    const base = across ? rootRect.left - el.scrollLeft : rootRect.top - el.scrollTop;
     const next = new Map<string, number>();
     const moved = new Map<HTMLElement, number>();
     for (const node of el.querySelectorAll<HTMLElement>('[data-flip]')) {
       const id = node.dataset.flip ?? '';
-      const top = node.getBoundingClientRect().top - base;
+      const nodeRect = node.getBoundingClientRect();
+      const top = (across ? nodeRect.left : nodeRect.top) - base;
       next.set(id, top);
       const was = tops.current.get(id);
       if (was !== undefined && Math.abs(was - top) > 1) moved.set(node, was - top);
@@ -41,7 +45,8 @@ const useFlip = (root: RefObject<HTMLElement | null>, onlyReorder = false) => {
       const parent = node.parentElement?.closest<HTMLElement>('[data-flip]');
       if (parent && moved.has(parent)) continue;
       if (node.hasAttribute('data-dragging')) continue;
-      node.animate([{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }], {
+      const shift = across ? 'translateX' : 'translateY';
+      node.animate([{ transform: `${shift}(${delta}px)` }, { transform: `${shift}(0)` }], {
         duration: DURATION_MS,
         easing: EASING,
       });

@@ -6,11 +6,15 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 // The pointer is followed on the window; what is under it is found with elementFromPoint, so a row needs no handlers of
 // its own and a long list renders nothing while the drag goes. The highlight is written straight to the DOM
 // (`data-drop-over`, `data-drop-edge`), the ghost moves by two CSS variables; React hears of the drag twice, when it
-// starts and when it ends.
+// starts and when it ends. A list can run along the page (`axis: 'x'`, a strip of tabs): the halves of a row are then its
+// left and right, the list scrolls sideways, and a pointer in the list but between rows drops at the nearest one.
 
 /** Which half of a row the pointer is over: the drop goes before the row or after it. */
 export const EDGE = { before: 'before', after: 'after' } as const;
 export type TEdge = (typeof EDGE)[keyof typeof EDGE];
+
+export const AXIS = { x: 'x', y: 'y' } as const;
+export type TAxis = (typeof AXIS)[keyof typeof AXIS];
 
 export interface IDragSource<K extends string = string> {
   kind: K;
@@ -52,6 +56,8 @@ interface IOptions<TDrag extends string, TDrop extends string, TPlan> {
   listRef: RefObject<HTMLElement | null>;
   dragKinds: readonly TDrag[];
   dropKinds: readonly TDrop[];
+  /** The way the rows run: down the page (default) or along it. */
+  axis?: TAxis;
   /** Whether a drop here is a place between rows, drawn as a line at the row's edge, and not the row as a whole. */
   lined?: (source: IDragSource<TDrag>, target: IDropTarget<TDrop>) => boolean;
   /** The words of the ghost; by default the picked element's `data-drag-label`. */
@@ -59,6 +65,8 @@ interface IOptions<TDrag extends string, TDrop extends string, TPlan> {
   /** What dropping `source` on `target` asks for; null: nothing, the place is not highlighted. */
   resolve: (source: IDragSource<TDrag>, target: IDropTarget<TDrop>) => TPlan | null;
   onDrop: (plan: TPlan) => void;
+  /** A finger that held a row and let go where it was, without carrying it: the place of the release. */
+  onHoldRelease?: (source: IDragSource<TDrag>, point: { x: number; y: number }) => void;
 }
 
 interface ITracking<TDrag extends string, TPlan> {
@@ -72,6 +80,8 @@ interface ITracking<TDrag extends string, TPlan> {
   label: string;
   el: HTMLElement;
   active: boolean;
+  /** The pointer went farther than a finger's wobble since it was taken. */
+  moved: boolean;
   hold: number | undefined;
   plan: TPlan | null;
   box: HTMLElement | null;
@@ -91,17 +101,19 @@ const useDrag = <TDrag extends string, TDrop extends string, TPlan>({
   listRef,
   dragKinds,
   dropKinds,
+  axis = AXIS.y,
   lined,
   labelOf = defaultLabel,
   resolve,
   onDrop,
+  onHoldRelease,
 }: IOptions<TDrag, TDrop, TPlan>): IUseDrag<TDrag> => {
   const [ghost, setGhost] = useState<IGhost<TDrag> | null>(null);
   const node = useRef<HTMLElement | null>(null);
   const pos = useRef({ x: 0, y: 0 });
-  const latest = useRef({ resolve, onDrop, lined, labelOf, dragKinds, dropKinds });
+  const latest = useRef({ resolve, onDrop, onHoldRelease, lined, labelOf, dragKinds, dropKinds });
   useEffect(() => {
-    latest.current = { resolve, onDrop, lined, labelOf, dragKinds, dropKinds };
+    latest.current = { resolve, onDrop, onHoldRelease, lined, labelOf, dragKinds, dropKinds };
   });
 
   const place = useCallback(() => {
@@ -121,15 +133,36 @@ const useDrag = <TDrag extends string, TDrop extends string, TPlan>({
     if (!list) return;
     let track: ITracking<TDrag, TPlan> | null = null;
 
+    const across = axis === AXIS.x;
+
+    // What is under the pointer; along a strip, a pointer in it but between the rows is at the nearest row.
+    const dropAt = (x: number, y: number): HTMLElement | null => {
+      const under = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-drop]') ?? null;
+      if (under || !across) return under;
+      const box = list.getBoundingClientRect();
+      if (y < box.top || y > box.bottom || x < box.left || x > box.right) return null;
+      let near: HTMLElement | null = null;
+      let gap = Infinity;
+      for (const row of list.querySelectorAll<HTMLElement>('[data-drop]')) {
+        const rect = row.getBoundingClientRect();
+        const away = x < rect.left ? rect.left - x : Math.max(0, x - rect.right);
+        if (away < gap) {
+          gap = away;
+          near = row;
+        }
+      }
+      return near;
+    };
+
     const hit = (t: ITracking<TDrag, TPlan>) => {
-      const under = document.elementFromPoint(t.x, t.y);
-      const el = under?.closest<HTMLElement>('[data-drop]') ?? null;
+      const el = dropAt(t.x, t.y);
       let box: HTMLElement | null = null;
       let plan: TPlan | null = null;
       const kind = kindOf(latest.current.dropKinds, el?.dataset.drop);
       if (el && kind && list.contains(el)) {
         const rect = el.getBoundingClientRect();
-        const edge = t.y < rect.top + rect.height / 2 ? EDGE.before : EDGE.after;
+        const before = across ? t.x < rect.left + rect.width / 2 : t.y < rect.top + rect.height / 2;
+        const edge = before ? EDGE.before : EDGE.after;
         const target: IDropTarget<TDrop> = { kind, id: el.dataset.dropId, edge };
         plan = latest.current.resolve(t.source, target);
         if (plan) {
@@ -148,16 +181,20 @@ const useDrag = <TDrag extends string, TDrop extends string, TPlan>({
 
     const autoscroll = (t: ITracking<TDrag, TPlan>) => {
       // A list that does not scroll has nothing to wait for at its edges.
-      if (list.scrollHeight <= list.clientHeight) {
+      const room = across ? list.scrollWidth > list.clientWidth : list.scrollHeight > list.clientHeight;
+      if (!room) {
         t.scroll = 0;
         return;
       }
       const rect = list.getBoundingClientRect();
+      const at = across ? t.x : t.y;
+      const start = across ? rect.left : rect.top;
+      const finish = across ? rect.right : rect.bottom;
       let speed = 0;
-      if (t.y < rect.top + SCROLL_ZONE)
-        speed = -SCROLL_STEP * Math.min(1, (rect.top + SCROLL_ZONE - t.y) / SCROLL_ZONE);
-      else if (t.y > rect.bottom - SCROLL_ZONE)
-        speed = SCROLL_STEP * Math.min(1, (t.y - (rect.bottom - SCROLL_ZONE)) / SCROLL_ZONE);
+      if (at < start + SCROLL_ZONE)
+        speed = -SCROLL_STEP * Math.min(1, (start + SCROLL_ZONE - at) / SCROLL_ZONE);
+      else if (at > finish - SCROLL_ZONE)
+        speed = SCROLL_STEP * Math.min(1, (at - (finish - SCROLL_ZONE)) / SCROLL_ZONE);
       t.scroll = speed;
       if (speed !== 0 && t.frame === undefined) {
         const step = () => {
@@ -165,7 +202,8 @@ const useDrag = <TDrag extends string, TDrop extends string, TPlan>({
             if (track) track.frame = undefined;
             return;
           }
-          list.scrollTop += track.scroll;
+          if (across) list.scrollLeft += track.scroll;
+          else list.scrollTop += track.scroll;
           hit(track);
           track.frame = requestAnimationFrame(step);
         };
@@ -192,7 +230,13 @@ const useDrag = <TDrag extends string, TDrop extends string, TPlan>({
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', cancel);
       window.removeEventListener('keydown', key, true);
+      window.removeEventListener('blur', lost);
       if (!t.active) return;
+      try {
+        t.el.releasePointerCapture(t.pointerId);
+      } catch {
+        // The pointer is gone already (a cancel, or the element left the page).
+      }
       document.removeEventListener('touchmove', keepFromScrolling);
       document.removeEventListener('contextmenu', noMenu);
       clear(t.box);
@@ -202,7 +246,10 @@ const useDrag = <TDrag extends string, TDrop extends string, TPlan>({
       window.addEventListener('click', eatClick, { capture: true, once: true });
       window.setTimeout(() => window.removeEventListener('click', eatClick, { capture: true }), 0);
       setGhost(null);
-      if (drop && t.plan) latest.current.onDrop(t.plan);
+      if (!drop) return;
+      if (t.pointerType === 'touch' && !t.moved && latest.current.onHoldRelease)
+        latest.current.onHoldRelease(t.source, { x: t.x, y: t.y });
+      else if (t.plan) latest.current.onDrop(t.plan);
     };
 
     const activate = (t: ITracking<TDrag, TPlan>) => {
@@ -216,6 +263,12 @@ const useDrag = <TDrag extends string, TDrop extends string, TPlan>({
       place();
       setGhost({ kind: t.source.kind, label: t.label });
       if (t.pointerType === 'touch') navigator.vibrate?.(8);
+      // The element keeps the pointer's events, so a pointer that leaves the window still ends the drag here.
+      try {
+        t.el.setPointerCapture(t.pointerId);
+      } catch {
+        // A pointer that is already gone has nothing to capture.
+      }
       hit(t);
     };
 
@@ -230,6 +283,7 @@ const useDrag = <TDrag extends string, TDrop extends string, TPlan>({
         else if (t.pointerType !== 'touch' && far >= MOUSE_SLOP) activate(t);
         return;
       }
+      if (!t.moved && Math.hypot(t.x - t.x0, t.y - t.y0) > TOUCH_SLOP) t.moved = true;
       pos.current = { x: t.x, y: t.y };
       place();
       hit(t);
@@ -240,6 +294,10 @@ const useDrag = <TDrag extends string, TDrop extends string, TPlan>({
     }
     function cancel(event: PointerEvent) {
       if (track && event.pointerId === track.pointerId) end(false);
+    }
+    // The window lost the pointer (another window, a dialog of the system): nothing stays picked up.
+    function lost() {
+      end(false);
     }
     function key(event: KeyboardEvent) {
       if (event.key !== 'Escape' || !track?.active) return;
@@ -266,6 +324,7 @@ const useDrag = <TDrag extends string, TDrop extends string, TPlan>({
         label: latest.current.labelOf(el),
         el,
         active: false,
+        moved: false,
         hold: undefined,
         plan: null,
         box: null,
@@ -278,6 +337,7 @@ const useDrag = <TDrag extends string, TDrop extends string, TPlan>({
       window.addEventListener('pointerup', up);
       window.addEventListener('pointercancel', cancel);
       window.addEventListener('keydown', key, true);
+      window.addEventListener('blur', lost);
     };
 
     list.addEventListener('pointerdown', down);
@@ -285,7 +345,7 @@ const useDrag = <TDrag extends string, TDrop extends string, TPlan>({
       list.removeEventListener('pointerdown', down);
       end(false);
     };
-  }, [listRef, place]);
+  }, [listRef, place, axis]);
 
   return { ghost, ghostRef };
 };
