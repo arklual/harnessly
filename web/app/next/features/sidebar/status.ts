@@ -37,6 +37,7 @@ export interface IStatusSource {
   /** What that is made of; absent from an older server, which sends only the total. */
   bgWait?: {
     agents?: number;
+    teammates?: number;
     commands?: number;
     monitors?: number;
     command?: string;
@@ -77,6 +78,7 @@ export const waitsForOf = (conv: Pick<IStatusSource, 'bgWait'>, now?: number): s
   if (!wait) return null;
   const parts: string[] = [];
   if (wait.agents) parts.push(plural(wait.agents, 'next.chatStatus.wait.agents'));
+  if (wait.teammates) parts.push(plural(wait.teammates, 'next.chatStatus.wait.teammates'));
   if (wait.command) parts.push(t('next.chatStatus.wait.command', { title: wait.command }));
   else if (wait.commands) parts.push(plural(wait.commands, 'next.chatStatus.wait.commands'));
   if (wait.monitors) parts.push(plural(wait.monitors, 'next.chatStatus.wait.monitors'));

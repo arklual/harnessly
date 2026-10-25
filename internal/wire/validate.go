@@ -511,6 +511,12 @@ func (b BackgroundTask) Validate() error {
 	if b.Effort != nil {
 		errs = append(errs, in("effort", *b.Effort, Efforts))
 	}
+	if b.Teammate && b.Kind != BgSubagent {
+		errs = append(errs, errors.New("teammate: only a subagent is one"))
+	}
+	if b.Status == BgStatusIdle && !b.Teammate {
+		errs = append(errs, errors.New("status: only a teammate is idle"))
+	}
 	return errors.Join(errs...)
 }
 

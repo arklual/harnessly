@@ -39,9 +39,10 @@
       },
       "gate": null,
       "rev": 8,
-      "bgAgents": 4,
+      "bgAgents": 6,
       "bgWait": {
         "agents": 2,
+        "teammates": 2,
         "commands": 1,
         "command": "npm test",
         "wakeupAt": 1792657800000

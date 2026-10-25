@@ -70,7 +70,54 @@ func (b v2Background) Tasks(c wire.Conversation, pane string) []wire.BackgroundT
 		}
 		out = append(out, task)
 	}
+	out = append(out, b.teammateTasks(c, b.reader.Teammates(c.TranscriptPath))...)
 	return append(out, b.endedTasks(c, ended)...)
+}
+
+// teammateTasks are the named teammates as subagent rows: the name for a title, what it was started for as its role.
+// One at work runs since its current stretch began, an idle one waits since it said so, and one that shut down is done
+// and listed as long as an ended subagent would be.
+func (b v2Background) teammateTasks(c wire.Conversation, team []background.Teammate) []wire.BackgroundTask {
+	clock := b.now
+	if clock == nil {
+		clock = time.Now
+	}
+	oldest := clock().Add(-endedFor).UnixMilli()
+	var out []wire.BackgroundTask
+	gone := 0
+	for _, m := range team {
+		task := wire.BackgroundTask{ID: m.ID, ConversationID: c.ID, Kind: wire.BgSubagent, Teammate: true, Title: m.Name,
+			Status: wire.BgStatusRunning}
+		if m.WorkFrom > 0 {
+			task.StartedAt = wire.Ms(m.WorkFrom)
+		}
+		if m.State != background.TeammateWorking {
+			task.Status = wire.BgStatusIdle
+			if m.Since > 0 {
+				at := wire.Ms(m.Since)
+				task.EndedAt = &at
+			}
+		}
+		if m.State == background.TeammateShutDown {
+			if gone == endedMax || int64(m.Since) < oldest {
+				continue
+			}
+			gone++
+			task.Status = wire.BgStatusDone
+		}
+		describeSubagent(&task, sessionmeta.ReadAgent(c.TranscriptPath, m.ID))
+		if task.Model == nil && m.Model != "" {
+			model := m.Model
+			task.Model = &model
+		}
+		task.Role = nil // its kind is its own name
+		if m.Description != "" {
+			desc := m.Description
+			task.Role = &desc
+		}
+		out = append(out, task)
+	}
+	return out
 }
 
 // Wakeup is when the agent's own scheduled wakeup comes, or 0: the transcript says it was scheduled and for when, and

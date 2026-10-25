@@ -16,6 +16,11 @@ describe('orderAgents', () => {
     expect(orderAgents(list).map((x) => x.id)).toEqual(['new-run', 'old-run', 'new-done', 'old-done']);
   });
 
+  it('puts an idle teammate after the running and before the ones over', () => {
+    const list = [task('done', 'done', 9), task('idle', 'idle', 1), task('run', 'running', 2)];
+    expect(orderAgents(list).map((x) => x.id)).toEqual(['run', 'idle', 'done']);
+  });
+
   it('does not touch the list it was given', () => {
     const list = [task('a', 'done', 1), task('b', 'running', 2)];
     orderAgents(list);
