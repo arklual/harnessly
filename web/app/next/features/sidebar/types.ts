@@ -34,6 +34,10 @@ export interface ISidebarChat {
   lastPromptAt: number;
   /** Unix ms of the last activity; it does not move the chat in the lists. */
   lastActivityAt: number;
+  /** The agent's terminal runs (or is starting); a chat without one is drawn muted. */
+  terminal: boolean;
+  /** «Завершить терминал» can end it now: it runs and the machine can stop terminals. */
+  canStopTerminal: boolean;
 }
 
 export interface ISidebarProject {
@@ -156,5 +160,7 @@ export interface IChatActions {
   onCopyLink?: (id: string) => Promise<void>;
   /** The agent's terminal of a conversation (the phone shows it in the menu). */
   onTerminal?: (id: string) => void;
+  /** Ends the chat's terminal and everything in it; the chat stays and the next message starts the agent again. */
+  onStopTerminal?: (id: string) => Promise<void>;
   onNewProject?: () => void;
 }

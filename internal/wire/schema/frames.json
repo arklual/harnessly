@@ -14,7 +14,7 @@
     "Feature": {
       "enum": [
         "queue", "steer", "questions", "permissions", "background", "model", "voice", "files", "checkpoints",
-        "designly", "search", "vault", "push", "terminal", "machine", "apps", "settings", "drafts", "queue-move", "apps-hub"
+        "designly", "search", "vault", "push", "terminal", "machine", "apps", "settings", "drafts", "queue-move", "apps-hub", "terminal-stop"
       ]
     },
     "Reach": {"enum": ["online", "unreachable", "unknown"]},
@@ -43,6 +43,24 @@
       }
     },
     "TitleSource": {"enum": ["user", "agent", "first-message"]},
+    "TerminalStopBy": {"enum": ["person", "idle"]},
+    "TerminalStop": {
+      "type": "object",
+      "required": ["at", "by"],
+      "additionalProperties": false,
+      "properties": {
+        "at": {"type": "integer", "minimum": 0},
+        "by": {"$ref": "#/$defs/TerminalStopBy"},
+        "idleMs": {"type": "integer", "minimum": 1}
+      }
+    },
+    "IdleStop": {"enum": ["off", "1h", "2h", "6h"]},
+    "RuntimeSettings": {
+      "type": "object",
+      "required": ["idleStop"],
+      "additionalProperties": false,
+      "properties": {"idleStop": {"$ref": "#/$defs/IdleStop"}}
+    },
     "AgentStateKind": {
       "enum": [
         "starting", "working", "waiting-question", "waiting-permission", "ready", "idle", "stopped",
@@ -105,7 +123,7 @@
         "conversation.create", "conversation.rename", "conversation.pin", "conversation.move",
         "conversation.delete", "conversation.restore", "conversation.resume", "model", "bg.stop",
         "project.create", "favorites.group.create", "favorites.group.rename", "favorites.group.delete",
-        "favorites.group.move", "favorites.place", "goal", "draft.set", "queue.move"
+        "favorites.group.move", "favorites.place", "goal", "draft.set", "queue.move", "terminal.stop"
       ]
     },
     "PromoteTo": {"enum": ["now", "steer"]},
@@ -119,7 +137,7 @@
       ]
     },
     "RetryableRefuseCode": {"enum": ["machine-offline", "rate-limited", "internal", "timeout"]},
-    "HttpKind": {"enum": ["hello", "turns", "entries", "output", "upload", "dirs", "sessions", "terminals", "terminal", "voice", "designlyCreate", "designlyLibrary", "designlySystems", "designlyPin", "files", "file", "tasks", "legacy", "open", "openRefs", "context", "machineStats", "machineStop", "apps", "agentSettings"]},
+    "HttpKind": {"enum": ["hello", "turns", "entries", "output", "upload", "dirs", "sessions", "terminals", "terminal", "voice", "designlyCreate", "designlyLibrary", "designlySystems", "designlyPin", "files", "file", "tasks", "legacy", "open", "openRefs", "context", "machineStats", "machineStop", "apps", "agentSettings", "runtimeSettings"]},
     "Channel": {"type": "string", "pattern": "^(machine|convs|conv:tab-[A-Za-z0-9_-]+)$"},
     "EntryId": {"type": "string", "pattern": "^((c:[0-9a-f-]+|x:[0-9]+)#[0-9]+|live:(c:[0-9a-f-]+|x:[0-9]+)#[0-9]+)$"},
     "TurnId": {"type": "string", "pattern": "^(c:[0-9a-f-]+|x:[0-9]+)#[0-9]+$"},
@@ -293,9 +311,11 @@
         "projectPath": {"type": "string"},
         "boards": {"type": "array", "maxItems": 200, "items": {"$ref": "#/$defs/DesignBoard"}},
         "convs": {"type": "array", "items": {"type": "string", "pattern": "^tab-"}},
-        "owner": {"$ref": "#/$defs/DesignOwner"}
+        "owner": {"$ref": "#/$defs/DesignOwner"},
+        "role": {"$ref": "#/$defs/DesignRole"}
       }
     },
+    "DesignRole": {"enum": ["view", "comment", "edit", "manage", "owner"]},
     "DesignOwner": {
       "type": "object",
       "required": ["name", "me"],
@@ -1052,6 +1072,7 @@
         "modelLog": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/ModelSwitch"}},
         "bgAgents": {"type": "integer", "minimum": 1},
         "bgWait": {"$ref": "#/$defs/BgWait"},
+        "terminalStop": {"$ref": "#/$defs/TerminalStop"},
         "rev": {"type": "integer", "minimum": 1}
       }
     },
@@ -2237,6 +2258,16 @@
         "force": {"type": "boolean"}
       }
     },
+    "Cmd_terminal_stop": {
+      "type": "object",
+      "required": ["opId", "id"],
+      "additionalProperties": false,
+      "properties": {
+        "opId": {"type": "string", "minLength": 1},
+        "id": {"$ref": "#/$defs/ConvId"},
+        "force": {"type": "boolean"}
+      }
+    },
     "Cmd_conversation_restore": {
       "type": "object",
       "required": ["opId", "id"],
@@ -2543,6 +2574,12 @@
           "required": ["op", "body"],
           "additionalProperties": false,
           "properties": {"op": {"const": "queue.move"}, "body": {"$ref": "#/$defs/Cmd_queue_move"}}
+        },
+        {
+          "type": "object",
+          "required": ["op", "body"],
+          "additionalProperties": false,
+          "properties": {"op": {"const": "terminal.stop"}, "body": {"$ref": "#/$defs/Cmd_terminal_stop"}}
         }
       ]
     },
@@ -2839,6 +2876,16 @@
             "body": {"$ref": "#/$defs/Cmd_queue_move"},
             "result": {"$ref": "#/$defs/CmdResult"}
           }
+        },
+        {
+          "type": "object",
+          "required": ["op", "body", "result"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"const": "terminal.stop"},
+            "body": {"$ref": "#/$defs/Cmd_terminal_stop"},
+            "result": {"$ref": "#/$defs/CmdResult"}
+          }
         }
       ]
     },
@@ -3105,6 +3152,15 @@
           "properties": {
             "http": {"const": "agentSettings"},
             "response": {"oneOf": [{"$ref": "#/$defs/AgentSettings"}, {"$ref": "#/$defs/Refusal"}]}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["http", "response"],
+          "additionalProperties": false,
+          "properties": {
+            "http": {"const": "runtimeSettings"},
+            "response": {"oneOf": [{"$ref": "#/$defs/RuntimeSettings"}, {"$ref": "#/$defs/Refusal"}]}
           }
         }
       ]

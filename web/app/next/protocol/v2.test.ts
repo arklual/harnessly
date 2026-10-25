@@ -116,6 +116,7 @@ describe('v2 closed lists', () => {
     RefuseCode: v2.REFUSE_CODES,
     RetryableRefuseCode: v2.RETRYABLE_REFUSE_CODES,
     DesignKind: v2.DESIGN_KINDS,
+    DesignRole: v2.DESIGN_ROLES,
     FileKind: v2.FILE_KINDS,
     AppID: v2.APP_IDS,
     OpenTab: v2.OPEN_TABS,
@@ -133,6 +134,8 @@ describe('v2 closed lists', () => {
     MachineProcKind: v2.MACHINE_PROC_KINDS,
     MachineStopReason: v2.MACHINE_STOP_REASONS,
     TaskStatus: v2.TASK_STATUSES,
+    TerminalStopBy: v2.TERMINAL_STOP_BYS,
+    IdleStop: v2.IDLE_STOPS,
     HttpKind: Object.keys(parsePage),
   };
 

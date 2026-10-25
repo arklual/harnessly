@@ -565,3 +565,27 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
     cannot be matched (an unknown dialog layout, a cut call), no key goes in and the gate opens again with
     `refused: "menu-unmatched"`. The card then says «decide in the terminal» and offers to open the chat's terminal on
     the agent's pane. The next state of the gate drops the field.
+56. **Stopping a chat's terminal.** `terminal.stop {opId, id, force?}` ends the conversation's terminal: the agent and
+    everything under its pane get SIGTERM, what stays SIGKILL after 3 s, then the tmux session goes. The conversation
+    and its history stay: the record goes out as a `conversation_upsert` on `convs` with `state` `stopped`
+    (`resumable: true`) and `terminalStop: {at, by: "person"}`, and the answer is `accepted` from that seq. The next
+    message resumes the agent on its session the way any stopped agent resumes (the resume makes the session again in
+    the tab's folder); once the agent is up again, `terminalStop` is gone from the record. A terminal that does not run
+    (`stopped`, `gone`, `launch-failed`, `starting`, or one being stopped) is `refused{agent-gone}`; a working or asking
+    agent without `force: true` is `refused{agent-working}`; a session the runtime does not own (the one it runs in
+    itself, one of no tab) and a conversation with no agent session to resume on are `refused{unsupported}`; a stop
+    that failed is `refused{internal}` and the agent keeps running. A runtime that has the command announces
+    `terminal-stop` in `hello`; the page offers «Завершить терминал» only then.
+57. **Idle terminals stop by themselves.** Every 5 minutes the runtime looks at its chats and stops the terminal of one
+    that stood idle for the whole window, as `terminal.stop` does, with `terminalStop: {at, by: "idle", idleMs}`. Idle is
+    every one of these at every look of the window: the agent at its prompt (`idle`, `ready`) with no gate, nothing
+    queued, typed or waiting to be applied; no background work (`bgAgents`, a running background task, a scheduled
+    wakeup); nobody holding `conv:<id>` or attached to the pane; nothing in the pane's process tree but the agent, its
+    helpers (what it started outside a tool shell: MCP servers, the status line) and shells — a tool shell of the agent
+    (Claude's `-c … shell-snapshots … eval`, Codex's `bash -lc`) or any other process in the pane is work; the tree's
+    processor time under 2 % of a core for the helpers and 5 % for the agent between two looks; the agent's screen the
+    same (digits aside); no activity on the record (a prompt, a turn's end, the state's change, a read) after the
+    window began. Any of them failing starts the window again. The window is `GET /api/v2/runtime-settings`
+    `{idleStop: "off" | "1h" | "2h" | "6h"}` (`2h` until set), changed by `PUT` of the same object and kept in
+    `<data>/v2/runtime-settings.json`; a bad value is 400 `bad-request`. The runtime logs each stop with the
+    conversation, how long it stood idle and the memory freed.

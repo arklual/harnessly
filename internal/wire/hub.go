@@ -154,6 +154,16 @@ func (h *Hub) release(s *subscription, snapshot []byte) {
 	s.hold, s.held = false, nil
 }
 
+// Subscribers is how many sockets hold ch now: a conv:<id> with any is a chat someone has open.
+func (h *Hub) Subscribers(ch Channel) int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if c := h.chans[ch]; c != nil {
+		return len(c.subs)
+	}
+	return 0
+}
+
 // unsubscribe takes c off ch; false when c was not on it.
 func (h *Hub) unsubscribe(c *client, ch Channel) bool {
 	h.mu.Lock()

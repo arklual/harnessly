@@ -55,6 +55,12 @@ describe('tabs: open and navigate', () => {
     expect(activeTab(s)).toMatchObject({ title: null, scroll: null });
     expect(navigateTab(s, '/designly/afisha')).toBe(s);
   });
+
+  it('an accepted invitation leaves no token in the tab path or in what is kept', () => {
+    const s = navigateTab(state('/designly/invite/tok_12345678'), '/designly/p1');
+    expect(paths(s)).toEqual(['/designly/p1']);
+    expect(serialize(s)).not.toContain('tok_12345678');
+  });
 });
 
 describe('tabs: opening from a menu', () => {

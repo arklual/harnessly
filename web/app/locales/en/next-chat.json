@@ -1,6 +1,10 @@
 {
   "next.agent.claude": "Claude",
   "next.agent.codex": "Codex",
+  "next.answers.title": {
+    "one": "Your answer",
+    "other": "Your answers"
+  },
   "next.answers.via": "From {device}",
   "next.ask.answeredElsewhere": "You answered on {device}",
   "next.ask.back": "Back",

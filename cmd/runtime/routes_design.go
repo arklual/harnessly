@@ -38,22 +38,23 @@ func people(v string) map[string]string {
 func designConfig(d deps) design.Config {
 	port, _ := strconv.Atoi(os.Getenv("RUNTIME_DESIGN_LIBRARY_PORT"))
 	return design.Config{
-		DataDir:         d.DataDir,
-		ConfigFile:      d.ConfigFile,
-		LibraryDir:      os.Getenv("RUNTIME_DESIGN_LIBRARY_DIR"),
-		WorkspaceDir:    os.Getenv("RUNTIME_WORKSPACE_DIR"),
-		AltWorkspaceDir: os.Getenv("RUNTIME_WORKSPACE"),
-		WorkspaceConfig: env("RUNTIME_WORKSPACE_CONFIG", os.Getenv("RUNTIME_SIDE_CHAT_CONFIG")),
-		HistoryDir:      os.Getenv("RUNTIME_DESIGN_HISTORY_DIR"),
-		KitsDir:         os.Getenv("RUNTIME_DESIGN_KITS_DIR"),
-		KitOrigins:      splitList(os.Getenv("RUNTIME_DESIGN_KIT_ORIGINS")),
-		ReleasesDir:     os.Getenv("RUNTIME_DESIGN_RELEASES_DIR"),
-		Port:            port,
-		Chrome:          os.Getenv("RUNTIME_DESIGN_CHROME"),
-		PlatformAPI:     platformAPI,
-		OwnerEmail:      os.Getenv("RUNTIME_OWNER_EMAIL"),
-		CanvasKey:       os.Getenv("RUNTIME_DESIGN_CANVAS_KEY"),
-		EngineFile:      os.Getenv("RUNTIME_DESIGN_ENGINE_FILE"),
+		DataDir:          d.DataDir,
+		AgentTokenHeader: os.Getenv("RUNTIME_AGENT_TOKEN_HEADER"),
+		ConfigFile:       d.ConfigFile,
+		LibraryDir:       os.Getenv("RUNTIME_DESIGN_LIBRARY_DIR"),
+		WorkspaceDir:     os.Getenv("RUNTIME_WORKSPACE_DIR"),
+		AltWorkspaceDir:  os.Getenv("RUNTIME_WORKSPACE"),
+		WorkspaceConfig:  env("RUNTIME_WORKSPACE_CONFIG", os.Getenv("RUNTIME_SIDE_CHAT_CONFIG")),
+		HistoryDir:       os.Getenv("RUNTIME_DESIGN_HISTORY_DIR"),
+		KitsDir:          os.Getenv("RUNTIME_DESIGN_KITS_DIR"),
+		KitOrigins:       splitList(os.Getenv("RUNTIME_DESIGN_KIT_ORIGINS")),
+		ReleasesDir:      os.Getenv("RUNTIME_DESIGN_RELEASES_DIR"),
+		Port:             port,
+		Chrome:           os.Getenv("RUNTIME_DESIGN_CHROME"),
+		PlatformAPI:      platformAPI,
+		OwnerEmail:       os.Getenv("RUNTIME_OWNER_EMAIL"),
+		CanvasKey:        os.Getenv("RUNTIME_DESIGN_CANVAS_KEY"),
+		EngineFile:       os.Getenv("RUNTIME_DESIGN_ENGINE_FILE"),
 		// The transcripts the listing reads to see who works on what: the agents' own folders under the home.
 		ClaudeProjects: filepath.Join(d.Home, ".claude", "projects"),
 		CodexSessions:  filepath.Join(d.Home, ".codex", "sessions"),
@@ -80,11 +81,12 @@ func designAPI(d deps) *design.API {
 		return a
 	}
 	a := &design.API{
-		L:           design.New(designConfig(d)),
-		Session:     d.SessionOK,
-		CLIToken:    cliTokenFirst(d.DataDir, d.TokenHeaders),
-		APIRefusal:  d.APIRefusal,
-		PlatformAPI: platformAPI,
+		L:            design.New(designConfig(d)),
+		Session:      d.SessionOK,
+		MachineAgent: d.MachineAgent,
+		CLIToken:     cliTokenFirst(d.DataDir, d.TokenHeaders),
+		APIRefusal:   d.APIRefusal,
+		PlatformAPI:  platformAPI,
 		Log: func(level, msg string, err error) {
 			fields := []agent.F{{K: "module", V: "design-library"}}
 			if err != nil {
@@ -114,6 +116,8 @@ func designRoutes(d deps) []gate.JSONRoute {
 		designRoute(platformAPI+"/design/library/send", a.Send),
 		designRoute("/api/cli/design/pages", a.CLIPages),
 		designRoute(platformAPI+"/design/library/releases", a.Releases),
+		designRoute(platformAPI+"/design/access", a.PostAccess),
+		designRoute(platformAPI+"/design/library/claim", a.ClaimProject),
 	}
 }
 
@@ -130,6 +134,7 @@ func startDesign(f *gate.Gate, d deps) {
 		return a.L.Config().Port
 	}
 	if f.SliceOn("design") {
+		a.L.WriteRootHint()
 		a.L.StartBackground()
 	}
 }

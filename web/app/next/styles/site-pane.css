@@ -130,6 +130,135 @@
   translate: -50% 0;
   transform-origin: 50% 100%;
 }
+/* The pages' list (page-picker.tsx): a quiet search, rows with an icon, the name and the path as a muted word, the
+   current page ticked, the one the arrows stand on lit; it scrolls inside its height. */
+.hx-pgpick {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: min(320px, calc(100vw - 24px));
+  max-height: min(380px, calc(100dvh - 140px));
+  padding: 6px;
+  outline: none;
+}
+.hx-pgpick__search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--hx-radius-sm);
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-3);
+  transition: background 200ms ease;
+}
+.hx-pgpick__search:focus-within {
+  background: var(--hx-bg-active);
+  color: var(--hx-fg-2);
+}
+.hx-pgpick__search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--hx-fg-1);
+  font: inherit;
+  font-size: var(--hx-text-sm);
+}
+.hx-pgpick__search input::placeholder {
+  color: var(--hx-fg-3);
+}
+.hx-pgpick__list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.hx-pgpick__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  min-height: 38px;
+  padding: 0 10px 0 8px;
+  border: 0;
+  border-radius: var(--hx-radius-sm);
+  background: none;
+  color: var(--hx-fg-1);
+  font: inherit;
+  font-size: var(--hx-text-sm);
+  text-align: left;
+  cursor: pointer;
+  transition: background 160ms ease;
+}
+.hx-pgpick__row[data-active='true'] {
+  background: var(--hx-bg-hover);
+}
+.hx-pgpick__ic {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-3);
+}
+.hx-pgpick__row[aria-selected='true'] .hx-pgpick__ic {
+  background: var(--hx-accent-soft);
+  color: var(--hx-accent);
+}
+.hx-pgpick__name {
+  flex: none;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--hx-weight-medium);
+}
+.hx-pgpick__meta {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+}
+.hx-pgpick__check {
+  flex: none;
+  color: var(--hx-accent);
+  opacity: 0;
+}
+.hx-pgpick__row[aria-selected='true'] .hx-pgpick__check {
+  opacity: 1;
+}
+.hx-pgpick__empty {
+  padding: 14px 10px;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-sm);
+  text-align: center;
+}
+@media (max-width: 900px) {
+  .hx-pgpick.hx-sheet-phone {
+    translate: none;
+    width: auto;
+    max-height: 90dvh;
+    padding-top: 22px;
+  }
+  .hx-pgpick__row {
+    min-height: 48px;
+  }
+  .hx-pgpick__search {
+    height: 42px;
+  }
+}
 
 /* The chat «Поверх» or «Снизу» in the pane (TCK-3156): the full view's window and field over the design. The column
    of the docked chat has no room here, so the chat is out of the flow unless it is the window; the field and its pill

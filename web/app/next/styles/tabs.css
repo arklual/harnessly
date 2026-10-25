@@ -187,13 +187,15 @@
   background: var(--hx-bg-active);
   color: var(--hx-fg-1);
 }
-/* Carried: the tab stays where it was, quiet, while the ghost follows the pointer and a line marks the place. */
+/* Carried (ui/use-drag): the tab itself follows the pointer, lifted on the window's colour; the others step aside. */
 .hx-gtabs__list[data-dragging],
 .hx-gtabs__list[data-dragging] .hx-gtab {
   cursor: grabbing;
 }
-.hx-gtab[data-dragging] {
-  opacity: 0.38;
+.hx-gtabs__list .hx-gtab[data-dragging='true'] {
+  background: var(--hx-bg-window);
+  color: var(--hx-fg-1);
+  box-shadow: var(--hx-shadow-md);
 }
 .hx-gtab__bar {
   position: absolute;
@@ -362,6 +364,17 @@
 }
 .hx-railchat[aria-current='page'] {
   background: var(--hx-shell-active);
+}
+.hx-railchat__mark {
+  transition: opacity var(--hx-dur-sm);
+}
+/* A chat whose agent has no terminal running is quieter, as in the open sidebar. */
+.hx-railchat[data-terminal='off'] .hx-railchat__mark {
+  opacity: 0.55;
+}
+.hx-railchat[data-terminal='off']:hover .hx-railchat__mark,
+.hx-railchat[data-terminal='off'][aria-current='page'] .hx-railchat__mark {
+  opacity: 1;
 }
 .hx-railchat:focus-visible {
   outline: 2px solid var(--hx-focus);

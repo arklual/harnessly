@@ -24,7 +24,6 @@ import {
   type TDirection,
 } from '@/next/features/composer/queue-order';
 import type { QueuePause, QueueRow } from '@/next/features/composer/types';
-import DragGhost from '@/next/ui/drag-ghost';
 import { boxOf, markEdit, noteExit, rowStands } from '@/next/ui/flight';
 import Icon, { type TIconName } from '@/next/ui/icon';
 import { PRESENCE, useLeavingList, usePresence } from '@/next/ui/presence';
@@ -128,12 +127,6 @@ const Row = ({
   // The places attached to it ride in the text as an `<attached>` block: the row shows a line of their names.
   const placed = useMemo(() => attachedOf(row.text, row.refs), [row.text, row.refs]);
   const { text: words, notes } = useMemo(() => readAnnotated(placed.text), [placed.text]);
-  const places = placed.refs.map((ref) => ref.title || ref.id).join(', ');
-  const label =
-    words ||
-    notes.map((note) => note.page || note.element).join(', ') ||
-    places ||
-    t('next.queue.attachmentsOnly');
   useLayoutEffect(() => {
     if (leaving && mainRef.current) noteExit(row.clientId, boxOf(mainRef.current), words);
   }, [leaving, row.clientId, words]);
@@ -177,7 +170,7 @@ const Row = ({
             className="hx-queue__grip"
             data-drag={grip?.locked ? undefined : QUEUED}
             data-drag-id={row.clientId}
-            data-drag-label={label}
+            data-drag-box="drop"
             aria-label={t('next.queue.reorder')}
             aria-keyshortcuts="ArrowUp ArrowDown Alt+ArrowUp Alt+ArrowDown"
             onKeyDown={onGripKey}
@@ -313,7 +306,7 @@ const Stack = ({ props, closing }: { props: IQueueProps; closing: boolean }) => 
     },
     [onMove],
   );
-  const drag = useDrag({
+  useDrag({
     listRef,
     dragKinds: QUEUED_KINDS,
     dropKinds: QUEUED_KINDS,
@@ -362,7 +355,6 @@ const Stack = ({ props, closing }: { props: IQueueProps; closing: boolean }) => 
           </div>
         </div>
       </div>
-      <DragGhost ghost={drag.ghost} nodeRef={drag.ghostRef} iconOf={() => 'grip-vertical'} />
     </>
   );
 };

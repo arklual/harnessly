@@ -88,6 +88,42 @@ type Closer interface {
 	Close(c wire.Conversation) error
 }
 
+// Terminals end the conversations' terminals and say what runs in them: terminal.stop and the idle stop (reap.go).
+// Every call may touch tmux and /proc, so none runs on an actor.
+type Terminals interface {
+	// Owned: the session is the agent pane of a chat of this runtime, which it may end — never the session the runtime
+	// itself runs in, nor one of a Legacy tab that is no chat, nor one of another program.
+	Owned(session string) bool
+	// Sample is the process tree under the session's pane now; false when it cannot be read.
+	Sample(session string) (PaneSample, bool)
+	// Watched: someone has the chat or its terminal open now (a page subscribed to the conversation, a terminal
+	// attached to the pane).
+	Watched(convID, session string) bool
+	// Stop ends the agent and everything under the pane, then the tmux session, and returns once they are gone, with
+	// the resident memory they held (0 when unknown).
+	Stop(session string) (freedBytes int64, err error)
+}
+
+// PaneSample is the process tree under a pane at one moment.
+type PaneSample struct {
+	// Root is the pane's own process (its shell).
+	Root int
+	// Procs are every process of the tree, Root included.
+	Procs []Proc
+}
+
+// Proc is one process of a pane's tree as /proc tells it.
+type Proc struct {
+	PID, PPID int
+	// Comm is the process's name (/proc/<pid>/comm), Argv its command line.
+	Comm string
+	Argv []string
+	// CPU is the processor time it has used so far (user and system).
+	CPU time.Duration
+	// RSS is its resident memory in bytes.
+	RSS int64
+}
+
 // Uploads finds the files the page uploaded before it sent.
 type Uploads interface {
 	// Resolve is the attachments of ids and the paths of their pictures; a refuse code when one is missing or wrong.
@@ -156,4 +192,10 @@ type Deps struct {
 	// projects. Empty offers none.
 	DefaultCwd string
 	Limits     wire.Limits
+	// Terminals end the conversations' terminals; nil: terminal.stop is refused{unsupported} and nothing is stopped
+	// for standing idle.
+	Terminals Terminals
+	// IdleStop is after how long without work a chat's terminal is stopped by itself, read at every sweep; nil or 0
+	// never.
+	IdleStop func() time.Duration
 }

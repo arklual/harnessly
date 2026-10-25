@@ -238,3 +238,17 @@ func TestProcsFallbacks(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 }
+
+func TestParseUsage(t *testing.T) {
+	line := "4242 (node (mcp) x) S 4200 4242 4200 0 -1 4194560 1234 0 0 0 150 50 0 0 20 0 11 0 98765 1048576000 2560 18446744073709551615"
+	u, ok := parseUsage(line)
+	if !ok || u.PPID != 4200 || u.Comm != "node (mcp) x" || u.CPU != 2*time.Second || u.RSS != 2560*int64(os.Getpagesize()) {
+		t.Fatalf("%+v %v", u, ok)
+	}
+	if _, ok := parseUsage("4242 (short) S 1"); ok {
+		t.Fatal("a short line read")
+	}
+	if u, ok := UsageOf(os.Getpid()); !ok || u.PPID != os.Getppid() || u.RSS <= 0 {
+		t.Fatalf("this process: %+v %v", u, ok)
+	}
+}

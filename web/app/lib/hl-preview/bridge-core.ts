@@ -807,6 +807,43 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
     { capture: true, passive: true },
   );
 
+  // The canvas's zoom lives in the parent: a pinch (a wheel with ctrl on a trackpad), ⌘/Ctrl + wheel and Safari's gesture
+  // over this page would zoom the browser's page or nothing. They are taken here and told to the parent as a wheel's delta
+  // at the cursor (`tk:wheel`); the plain wheel stays the page's own scroll.
+  const postWheel = (x: number, y: number, dy: number) => post({ type: 'tk:wheel', x, y, dy });
+  win.addEventListener(
+    'wheel',
+    (event: any) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      postWheel(Number(event.clientX) || 0, Number(event.clientY) || 0, Number(event.deltaY) || 0);
+    },
+    { capture: true, passive: false },
+  );
+  let gestureScale = 1;
+  win.addEventListener(
+    'gesturestart',
+    (event: any) => {
+      event.preventDefault();
+      gestureScale = 1;
+    },
+    { capture: true, passive: false },
+  );
+  win.addEventListener(
+    'gesturechange',
+    (event: any) => {
+      event.preventDefault();
+      const scale = Number(event.scale) || 1;
+      postWheel(
+        Number(event.clientX) || 0,
+        Number(event.clientY) || 0,
+        -Math.log(scale / gestureScale) / 0.01,
+      );
+      gestureScale = scale;
+    },
+    { capture: true, passive: false },
+  );
+
   // A page can dispatch its own MessageEvent naming any source and origin, or patch the getters: only a trusted event,
   // read through the accessors taken now, comes from the parent.
   const isTrusted = (event: any) =>

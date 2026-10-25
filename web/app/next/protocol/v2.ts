@@ -29,6 +29,7 @@ export const FEATURES = [
   'drafts',
   'queue-move',
   'apps-hub',
+  'terminal-stop',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 export const REACHES = ['online', 'unreachable', 'unknown'] as const;
@@ -46,6 +47,12 @@ export const GOAL_STATUSES = ['active', 'paused', 'met'] as const;
 export type GoalStatus = (typeof GOAL_STATUSES)[number];
 export const TITLE_SOURCES = ['user', 'agent', 'first-message'] as const;
 export type TitleSource = (typeof TITLE_SOURCES)[number];
+/** Who stopped a chat's terminal: the person (terminal.stop) or the runtime, for standing idle. */
+export const TERMINAL_STOP_BYS = ['person', 'idle'] as const;
+export type TerminalStopBy = (typeof TERMINAL_STOP_BYS)[number];
+/** After how long without work the runtime stops a chat's terminal by itself. */
+export const IDLE_STOPS = ['off', '1h', '2h', '6h'] as const;
+export type IdleStop = (typeof IDLE_STOPS)[number];
 export const AGENT_STATE_KINDS = [
   'starting',
   'working',
@@ -256,6 +263,7 @@ export const OPS = [
   'goal',
   'draft.set',
   'queue.move',
+  'terminal.stop',
 ] as const;
 export type Op = (typeof OPS)[number];
 export const PROMOTE_TOS = ['now', 'steer'] as const;
@@ -422,6 +430,9 @@ export interface Terminal {
 }
 export type DesignKind = 'site' | 'slides' | 'ds';
 export const DESIGN_KINDS: readonly DesignKind[] = ['site', 'slides', 'ds'];
+/** What a person may do in a project, weakest first. Absent from a runtime that does not restrict access. */
+export type DesignRole = 'view' | 'comment' | 'edit' | 'manage' | 'owner';
+export const DESIGN_ROLES: readonly DesignRole[] = ['view', 'comment', 'edit', 'manage', 'owner'];
 /** The body of POST /api/v2/designly/create. */
 export interface DesignlyCreate {
   title: string;
@@ -462,6 +473,7 @@ export interface DesignArtifact {
   boards: DesignBoard[];
   convs: string[];
   owner?: DesignOwner;
+  role?: DesignRole;
 }
 /** The library: the port of its server on the machine, its folder, its projects. */
 export interface DesignLibrary {
@@ -912,7 +924,18 @@ export interface Conversation {
   bgWait?: BgWait; // what bgAgents is made of; absent when it waits for nothing
   pendingModel?: PendingModel; // a model change that waits for the agent; absent when none does
   modelLog?: ModelSwitch[]; // the changes applied, oldest first (the last 20); absent when there were none
+  terminalStop?: TerminalStop; // the terminal was stopped and the agent is not up again; absent otherwise
   rev: number;
+}
+/** When and why a chat's terminal was stopped; `idleMs` is how long it had stood idle (`by: idle` only). */
+export interface TerminalStop {
+  at: Ms;
+  by: TerminalStopBy;
+  idleMs?: number;
+}
+/** GET and PUT /api/v2/runtime-settings: the runtime's own settings, the machine's and not the person's. */
+export interface RuntimeSettings {
+  idleStop: IdleStop;
 }
 
 export type AgentState =
@@ -1361,6 +1384,8 @@ export interface CommandBodies {
   };
   /** Puts a queued message before another queued one (null: at the end of the line). */
   'queue.move': OpBody & { conversationId: ConvId; clientId: ClientId; beforeClientId: ClientId | null };
+  /** Ends the chat's terminal (the agent and all under its pane); the chat stays and the next message resumes it. */
+  'terminal.stop': OpBody & { id: ConvId; force?: boolean };
 }
 export interface FirstMessage {
   clientId: ClientId;
@@ -1698,6 +1723,7 @@ const terminal: Decoder<Terminal> = object({
 });
 
 const designKind = oneOf(DESIGN_KINDS);
+const designRole = oneOf(DESIGN_ROLES);
 const designBoard: Decoder<DesignBoard> = object({ title: id, path: id });
 const designOwner: Decoder<DesignOwner> = object({ name: id, me: bool });
 const designArtifact: Decoder<DesignArtifact> = object(
@@ -1712,7 +1738,7 @@ const designArtifact: Decoder<DesignArtifact> = object(
     boards: array(designBoard),
     convs: array(convId),
   },
-  { owner: designOwner },
+  { owner: designOwner, role: designRole },
 );
 const designSystemInfo: Decoder<DesignSystemInfo> = object({ id, label: id, desc: str });
 const designlyPin: Decoder<DesignlyPin> = object({ id, pinned: bool });
@@ -1909,6 +1935,8 @@ const bgWait: Decoder<BgWait> = object(
   {},
   { agents: int, teammates: int, commands: int, monitors: int, command: str, wakeupAt: ms },
 );
+const terminalStop: Decoder<TerminalStop> = object({ at: ms, by: oneOf(TERMINAL_STOP_BYS) }, { idleMs: int });
+const runtimeSettings: Decoder<RuntimeSettings> = object({ idleStop: oneOf(IDLE_STOPS) });
 const conversation: Decoder<Conversation> = object(
   {
     id: convId,
@@ -1930,7 +1958,7 @@ const conversation: Decoder<Conversation> = object(
     gate: nullable(object({ kind: oneOf(GATE_KINDS), id: gateId })),
     rev: seq,
   },
-  { goal, recap, pendingModel, modelLog: array(modelSwitch), bgAgents: int, bgWait },
+  { goal, recap, pendingModel, modelLog: array(modelSwitch), bgAgents: int, bgWait, terminalStop },
 );
 
 const REF_TITLE_MAX = 200;
@@ -2345,6 +2373,7 @@ const commandBodies: { [K in Op]: Decoder<CommandBodies[K]> } = {
     { attachments: draftFiles, refs: messageRefs },
   ),
   'queue.move': object({ ...scoped, clientId: id, beforeClientId: nullable(id) }),
+  'terminal.stop': object({ opId: id, id: convId }, { force: bool }),
 };
 
 const effectShape = { ch: channel, seq };
@@ -2433,4 +2462,5 @@ export const parsePage = {
   machineStop: (v: unknown): MachineStopped => machineStopped(v, '$'),
   apps: (v: unknown): AppsFeed => appsFeed(v, '$'),
   agentSettings: (v: unknown): AgentSettings => agentSettings(v, '$'),
+  runtimeSettings: (v: unknown): RuntimeSettings => runtimeSettings(v, '$'),
 };

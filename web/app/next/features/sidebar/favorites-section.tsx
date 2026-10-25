@@ -187,6 +187,7 @@ const FavoritesSection = ({
               className="hx-item hx-project hx-favgroup"
               data-drag={busy || state !== GROUP_STATE.off ? undefined : 'group'}
               data-drag-id={group.id}
+              data-drag-box="parent"
               data-drop="group"
               data-drop-id={group.id}
               data-drop-box="parent"

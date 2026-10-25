@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { alertOf, cardOf, choiceOf } from '@/next/bindings/shell-model';
+import { alertOf, cardOf, choiceOf, terminalRuns, terminalStopText } from '@/next/bindings/shell-model';
 import { applyMachineEvent } from '@/next/core/realtime/apply';
 import { pinLocale } from '@/next/i18n';
 import { MACHINE_HEALTH, MACHINE_TONE } from '@/next/features/sidebar/types';
@@ -116,5 +116,42 @@ describe("the machine's health", () => {
       health: health(),
     });
     expect(machinesStore.get(m.id)?.machine.health?.level).toBe('ok');
+  });
+});
+
+describe("a chat's terminal", () => {
+  afterEach(() => pinLocale(null));
+
+  it('runs while the agent is up, and not once it was ended or is gone', () => {
+    expect(terminalRuns({ state: { k: 'idle', since: 1 } })).toBe(true);
+    expect(terminalRuns({ state: { k: 'gone', since: 1, reason: 'tmux-lost' } })).toBe(false);
+    expect(
+      terminalRuns({
+        state: { k: 'stopped', since: 1, resumable: true },
+        terminalStop: { at: 1, by: 'person' },
+      }),
+    ).toBe(false);
+  });
+
+  it('a stopped chat says why under its last turn, in whole hours for the idle stop', () => {
+    pinLocale('ru');
+    const stopped = { k: 'stopped', since: 1, resumable: true } as const;
+    expect(
+      terminalStopText({ state: stopped, terminalStop: { at: 1, by: 'idle', idleMs: 2 * 3_600_000 + 9 } }),
+    ).toBe('Терминал остановлен: 2 ч без работы');
+    expect(terminalStopText({ state: stopped, terminalStop: { at: 1, by: 'person' } })).toBe(
+      'Терминал остановлен',
+    );
+    pinLocale('en');
+    expect(terminalStopText({ state: stopped, terminalStop: { at: 1, by: 'idle', idleMs: 3_600_000 } })).toBe(
+      'Terminal stopped: 1 h without work',
+    );
+  });
+
+  it('says nothing once the agent is back, or when nobody ended it', () => {
+    expect(
+      terminalStopText({ state: { k: 'idle', since: 1 }, terminalStop: { at: 1, by: 'idle', idleMs: 1 } }),
+    ).toBe(null);
+    expect(terminalStopText({ state: { k: 'stopped', since: 1, resumable: true } })).toBe(null);
   });
 });

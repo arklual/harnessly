@@ -81,6 +81,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.terminalSocket(w, r)
 	case p == "apps":
 		s.apps(w, r)
+	case p == "runtime-settings":
+		s.runtimeSettings(w, r)
 	case strings.HasPrefix(p, "agent-settings/"):
 		s.agentSettings(w, r, strings.TrimPrefix(p, "agent-settings/"))
 	case strings.HasPrefix(p, "machine/"):

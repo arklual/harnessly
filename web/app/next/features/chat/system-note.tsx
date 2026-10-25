@@ -49,3 +49,13 @@ const SystemNote = ({ entry }: { entry: NoticeEntry }) => {
 };
 
 export default memo(SystemNote);
+
+/** The quiet line under the last turn of a chat whose terminal was ended: by the person, or after so long idle. */
+export const TerminalStopNote = ({ text }: { text: string }) => (
+  <div className="hx-sysnote" role="status">
+    <div className="hx-sysnote__head">
+      <Icon name="circle-stop" size="sm" className="hx-sysnote__ic" />
+      <span className="hx-sysnote__text">{text}</span>
+    </div>
+  </div>
+);

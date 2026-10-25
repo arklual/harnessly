@@ -1,6 +1,12 @@
 {
   "next.agent.claude": "Claude",
   "next.agent.codex": "Codex",
+  "next.answers.title": {
+    "one": "Ваш ответ",
+    "few": "Ваши ответы",
+    "many": "Ваши ответы",
+    "other": "Ваши ответы"
+  },
   "next.answers.via": "С {device}",
   "next.ask.answeredElsewhere": "Вы ответили с {device}",
   "next.ask.back": "Назад",

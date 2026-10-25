@@ -801,7 +801,7 @@
   color: var(--hx-fg-3);
 }
 /* The grip carries a row to another place (use-drag): it takes the room of the status icon and a little more to be
-   hit, a line where the row would land shows on the edge of the row it is over, the carried row steps back. */
+   hit; the row itself follows the pointer and the others step aside for it (ui/use-drag, ui.css). */
 .hx-queue__grip {
   flex: none;
   width: 24px;
@@ -830,10 +830,6 @@
   outline: 1.5px solid var(--hx-border-strong);
   outline-offset: 0;
 }
-.hx-queue__grip[data-dragging='true'] {
-  opacity: 1;
-  cursor: grabbing;
-}
 .hx-queue[data-dragging] {
   user-select: none;
   -webkit-user-select: none;
@@ -842,8 +838,10 @@
 .hx-queue[data-dragging] :is(.hx-queue__grip, .hx-queue__del) {
   cursor: grabbing;
 }
-.hx-queue__row:has(.hx-queue__grip[data-dragging='true']) {
-  opacity: 0.4;
+.hx-queue__slot[data-dragging='true'] {
+  border-radius: var(--hx-radius-sm);
+  background: var(--hx-bg-raised);
+  box-shadow: var(--hx-shadow-md);
 }
 /* Dropped, and the runtime has not answered yet: the row waits where it was. */
 .hx-queue__row[data-moving='true'] {
@@ -867,9 +865,6 @@
 }
 .hx-queue__slot[data-drop-edge='after']::before {
   bottom: -1px;
-}
-.hx-dragghost[data-kind='queued'] {
-  max-width: min(420px, 78vw);
 }
 .hx-queue__main {
   flex: 1;

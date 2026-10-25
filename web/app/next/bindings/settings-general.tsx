@@ -5,9 +5,11 @@ import AppsSection from '@/next/features/settings/apps-section';
 import GeneralSection from '@/next/features/settings/general-section';
 import { machineRows } from '@/next/features/settings/machines';
 import MachinesSection from '@/next/features/settings/machines-section';
-import { signOut } from '@/next/features/settings/api';
+import { loadRuntimeSettings, saveRuntimeSettings, signOut } from '@/next/features/settings/api';
+import { useEffect, useState } from 'react';
 import { locale, t } from '@/next/i18n';
-import type { MachineId } from '@/next/protocol/v2';
+import { pageText } from '@/next/bindings/outcome';
+import type { IdleStop, MachineId } from '@/next/protocol/v2';
 import { goTo, ROUTE } from '@/next/routes/routes';
 import { bootNext, shutdownNext } from '@/next/boot';
 import { hasFeature, useMachines } from '@/next/stores/machines';
@@ -35,6 +37,30 @@ const savePerson = async (patch: Partial<PersonSettings>): Promise<void> => {
   if (res.r !== 'accepted') throw new Error(patchError(res));
 };
 
+/** When the machine's runtime stops idle terminals: null until it says, and on a runtime that has no such setting. */
+const useIdleStop = (machine: MachineId) => {
+  const supported = hasFeature(machine, 'terminal-stop');
+  // Kept with the machine it came from: another machine's value is not shown while this one's is read.
+  const [read, setRead] = useState<{ machine: MachineId; value: IdleStop } | null>(null);
+  useEffect(() => {
+    if (!supported) return;
+    let live = true;
+    void loadRuntimeSettings(machine).then((res) => {
+      if (live && 'ok' in res) setRead({ machine, value: res.value.idleStop });
+    });
+    return () => {
+      live = false;
+    };
+  }, [machine, supported]);
+  // Pessimistic: the row moves when the runtime has kept the new value.
+  const save = async (idleStop: IdleStop): Promise<void> => {
+    const res = await saveRuntimeSettings(machine, { idleStop });
+    if (!('ok' in res)) throw new Error(pageText(res));
+    setRead({ machine, value: res.value.idleStop });
+  };
+  return { value: supported && read?.machine === machine ? read.value : null, save };
+};
+
 interface IGeneralPageProps {
   machine: MachineId;
   /** The name the sidebar shows for the person. */
@@ -49,6 +75,7 @@ export const GeneralPage = ({ machine, name, pending }: IGeneralPageProps) => {
   const topTabs = useTopTabs();
   const paneAuto = usePaneAuto();
   const feedKinds = useFeedKinds();
+  const idleStop = useIdleStop(machine);
   const settings = me.k === 'ready' ? me.me.settings : DEFAULT_SETTINGS;
   const email = me.k === 'ready' ? me.me.email : null;
   const { run, pending: waiting } = pending;
@@ -65,6 +92,7 @@ export const GeneralPage = ({ machine, name, pending }: IGeneralPageProps) => {
       feedKinds={feedKinds}
       language={locale()}
       account={{ name, hint, canSignOut: password }}
+      idleStop={idleStop.value}
       busy={new Set(waiting.keys())}
       onTheme={setTheme}
       onTextSize={(textSize) => void run('textSize', failure, () => savePerson({ textSize }))}
@@ -72,6 +100,7 @@ export const GeneralPage = ({ machine, name, pending }: IGeneralPageProps) => {
       onTopTabs={setTopTabs}
       onPaneAuto={setPaneAuto}
       onFeedKind={setFeedKind}
+      onIdleStop={(value) => void run('idleStop', failure, () => idleStop.save(value))}
       onSignOut={() => {
         void signOut(machine).then((res) => {
           if ('ok' in res) window.location.reload();

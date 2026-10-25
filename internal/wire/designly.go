@@ -112,7 +112,15 @@ type DesignArtifact struct {
 	Boards      []DesignBoard `json:"boards"`
 	Convs       []string      `json:"convs"`
 	Owner       *DesignOwner  `json:"owner,omitempty"`
+	// Role is what the person may do in the project; absent from a runtime that does not restrict access.
+	Role DesignRole `json:"role,omitempty"`
 }
+
+// DesignRole is a person's role in a project, weakest first.
+type DesignRole string
+
+// DesignRoles is every DesignRole, in the schema's order.
+var DesignRoles = []DesignRole{"view", "comment", "edit", "manage", "owner"}
 
 func (a DesignArtifact) Validate() error {
 	errs := []error{need("id", a.ID), need("title", a.Title), nonNegative("updatedAt", int64(a.UpdatedAt)), in("kind", a.Kind, DesignKinds),
@@ -122,6 +130,9 @@ func (a DesignArtifact) Validate() error {
 	}
 	if a.Owner != nil {
 		errs = append(errs, a.Owner.Validate())
+	}
+	if a.Role != "" {
+		errs = append(errs, in("role", a.Role, DesignRoles))
 	}
 	for _, c := range a.Convs {
 		if !ValidConvID(c) {

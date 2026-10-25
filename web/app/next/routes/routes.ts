@@ -7,6 +7,7 @@ export const ROUTE = {
   chat: 'chat',
   designly: 'designly',
   site: 'site',
+  invite: 'invite',
   stats: 'stats',
   efficiency: 'efficiency',
   apps: 'apps',
@@ -25,12 +26,18 @@ export const SETTINGS_SECTIONS = [
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
+/** `?access=` of a design: the share dialog opens on its people or on its requests (a push says which). */
+export const ACCESS_FOCUS = ['people', 'requests'] as const;
+export type TAccessFocus = (typeof ACCESS_FOCUS)[number];
+
 export type TRoute =
   | { kind: typeof ROUTE.home }
   | { kind: typeof ROUTE.chat; id: string }
   | { kind: typeof ROUTE.designly }
   /** A design of the library opened: `/designly/:id`, `?chat=` the chat it was opened from (its column shows it). */
-  | { kind: typeof ROUTE.site; id: string; chat?: string }
+  | { kind: typeof ROUTE.site; id: string; chat?: string; access?: TAccessFocus }
+  /** A link-invitation to a design, `/designly/invite/:token` (a push or a letter says `/design/invite/:token`). */
+  | { kind: typeof ROUTE.invite; token: string }
   /** The screens of «More»: `/stats`, `/efficiency`, `/apps`. */
   | { kind: typeof ROUTE.stats }
   | { kind: typeof ROUTE.efficiency }
@@ -42,18 +49,19 @@ export const HOME: TRoute = { kind: ROUTE.home };
 
 const CHAT_RE = /^\/c\/([^/]+)\/?$/;
 const DESIGNLY_RE = /^\/designly\/?$/;
-const SITE_RE = /^\/designly\/([a-z0-9][a-z0-9-]{0,62})\/?$/;
+const SITE_RE = /^\/design(?:ly)?\/([a-z0-9][a-z0-9-]{0,62})\/?$/;
+const INVITE_RE = /^\/design(?:ly)?\/invite\/([A-Za-z0-9_-]{8,200})\/?$/;
 const STATS_RE = /^\/stats\/?$/;
 const EFFICIENCY_RE = /^\/efficiency\/?$/;
 const APPS_RE = /^\/apps\/?$/;
 const SETTINGS_RE = /^\/settings(?:\/([a-z]+))?\/?$/;
 
-/** The `chat` of an address's query, when it names one. */
-const chatParam = (path: string): string | null => {
+/** One parameter of an address's query, when it names one. */
+const queryParam = (path: string, name: string): string | null => {
   const query = path.split('#')[0]?.split('?')[1];
   if (!query) return null;
   try {
-    return new URLSearchParams(query).get('chat') || null;
+    return new URLSearchParams(query).get(name) || null;
   } catch {
     return null;
   }
@@ -72,10 +80,18 @@ export const parseRoute = (path: string): TRoute => {
     if (!settings[1]) return { kind: ROUTE.settings, section: null };
     return section ? { kind: ROUTE.settings, section } : HOME;
   }
+  const invite = INVITE_RE.exec(pathname);
+  if (invite?.[1]) return { kind: ROUTE.invite, token: invite[1] };
   const site = SITE_RE.exec(pathname);
   if (site?.[1]) {
-    const chat = chatParam(path);
-    return chat ? { kind: ROUTE.site, id: site[1], chat } : { kind: ROUTE.site, id: site[1] };
+    const chat = queryParam(path, 'chat');
+    const focus = ACCESS_FOCUS.find((x) => x === queryParam(path, 'access'));
+    return {
+      kind: ROUTE.site,
+      id: site[1],
+      ...(chat ? { chat } : {}),
+      ...(focus ? { access: focus } : {}),
+    };
   }
   const match = CHAT_RE.exec(pathname);
   if (!match?.[1]) return HOME;
@@ -93,10 +109,14 @@ export const routePath = (route: TRoute): string => {
       return `/c/${encodeURIComponent(route.id).replace(/%3A/gi, ':')}`;
     case ROUTE.designly:
       return '/designly';
-    case ROUTE.site:
-      return route.chat
-        ? `/designly/${route.id}?chat=${encodeURIComponent(route.chat)}`
-        : `/designly/${route.id}`;
+    case ROUTE.site: {
+      const query = new URLSearchParams();
+      if (route.chat) query.set('chat', route.chat);
+      if (route.access) query.set('access', route.access);
+      return query.size > 0 ? `/designly/${route.id}?${query}` : `/designly/${route.id}`;
+    }
+    case ROUTE.invite:
+      return `/designly/invite/${route.token}`;
     case ROUTE.stats:
       return '/stats';
     case ROUTE.efficiency:

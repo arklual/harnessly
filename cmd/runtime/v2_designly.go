@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/ly-solutions/harnessly/internal/design"
 	"github.com/ly-solutions/harnessly/internal/designkit"
@@ -156,12 +157,9 @@ func (d *v2Designly) Create(ctx context.Context, c wire.DesignlyCreate) (wire.De
 		return designlyFail(wire.RefuseInternal, locale.Pick("Project \""+project.Title+"\" was created, but the conversation did not start: ",
 			"Проект «"+project.Title+"» создан, но диалог не запустился: ")+why, project.ID)
 	}
-	// The owner is a note for the library's other runtimes: the project is made without it, nothing stops for it.
-	if err := lib.SetOwner(project.ID); err != nil {
-		if log := lib.Config().Log; log != nil {
-			log("warn", "design: the owner of a new project was not recorded", err)
-		}
-	}
+	// The owner file (personal, v2) is a note for the library's other runtimes and the gateway hears of the project:
+	// the project is made without them, nothing stops for it.
+	lib.AnnounceNew(project.ID)
 	if err := d.change(func(st *designlyState) { st.Kinds[project.ID] = c.Kind }); err != nil {
 		return wire.DesignlyCreated{}, notStarted(err.Error())
 	}
@@ -233,7 +231,8 @@ func (d *v2Designly) systemLine(sys string) (string, bool) {
 }
 
 func (d *v2Designly) Pin(_ context.Context, id string, pinned bool) error {
-	if d.api.L.ReadArtifact(id) == nil {
+	// A project the person has no role in answers as a missing one.
+	if d.api.L.ReadArtifact(id) == nil || !d.api.L.Can(id, design.RoleView) {
 		return designlyFail(wire.RefuseNotFound, locale.Pick("The design is gone", "Макета больше нет"), "")
 	}
 	return d.change(func(st *designlyState) {
@@ -285,19 +284,21 @@ func (d *v2Designly) Library(ctx context.Context) (wire.DesignLibrary, error) {
 		return wire.DesignLibrary{}, err
 	}
 	st := d.state()
-	arts := lib.ListArtifacts()
+	arts := lib.VisibleTo(lib.ListArtifacts())
 	out := wire.DesignLibrary{Port: port, Root: lib.Root(), Artifacts: make([]wire.DesignArtifact, 0, len(arts))}
 	// Without an identity nobody is "me": the owners still show.
 	me, _ := lib.Identity()
+	now := time.Now()
 	for _, a := range arts {
 		dir := lib.ArtifactDir(a.ID)
 		item := wire.DesignArtifact{ID: a.ID, Title: a.Title, UpdatedAt: wire.Ms(a.UpdatedAt), Kind: kindOf(st, a.ID), Pinned: st.Pinned[a.ID],
-			ProjectPath: a.ProjectPath, Boards: []wire.DesignBoard{}, Convs: []string{}}
+			ProjectPath: a.ProjectPath, Boards: []wire.DesignBoard{}, Convs: []string{}, Role: wire.DesignRole(lib.RoleOf(a.ID, me, now))}
 		if a.Cover != nil && *a.Cover != "" {
 			item.Cover = a.Cover
 		}
 		if owner, ok := lib.ReadOwner(a.ID); ok {
 			item.Owner = &wire.DesignOwner{Name: owner.Name, Me: owner.Mine(me)}
+			lib.ClaimOnce(a.ID, owner, me)
 		}
 		for _, b := range a.Boards {
 			title := b.Title
@@ -405,7 +406,7 @@ func (d *v2Designly) systems() []designSystem {
 	sort.Strings(ds)
 	for _, id := range ds {
 		a := lib.ReadArtifact(id)
-		if a == nil {
+		if a == nil || !lib.Can(id, design.RoleView) {
 			continue
 		}
 		scan(lib.ArtifactDir(id))

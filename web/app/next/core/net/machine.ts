@@ -52,5 +52,9 @@ export const runtimeSocket = (path: Path, m: MachineId) => {
  *  /api/ticksly), the default /api/platform. */
 export const platformPath = (path: Path): Path => `${platformApi()}${path}` as Path;
 
+/** A route of the cluster's gateway (/agents/api/ticksly/...: docs, design access). Standalone there is none: the
+ *  runtime answers such a path with 404, and the screens read that as «not here». */
+export const gatewayPath = (path: Path): Path => `${base()}/api/ticksly${path}` as Path;
+
 /** me, machines, search, vault, push: the cluster's (standalone: the runtime's) paths, no machine. */
 export const clusterApi = (path: Path) => `${base()}/api/v2${path}`;

@@ -192,23 +192,34 @@ const Notice = ({ entry }: { entry: NoticeEntry }) => (
   </div>
 );
 
+/** The answered question: a card of stacked question → answer pairs; a multi-choice answer is one line per choice. */
 export const Answers = ({ entry, via }: { entry: AnswersEntry; via?: string | null }) => (
   <div className="hx-msg" data-kind="answers">
-    <div className="hx-msg-user">
-      <div className="hx-bubble hx-answers">
-        {entry.pairs.map((pair, index) => (
-          <div key={index} className="hx-answers__row">
-            <span className="hx-answers__q">{pair.q}</span>
-            <span>{pair.a}</span>
-          </div>
-        ))}
+    <div className="hx-qa">
+      <div className="hx-qa__head">
+        <Icon name="message-square-text" size="sm" />
+        {plural(entry.pairs.length, 'next.answers.title')}
+        {via && (
+          <span className="hx-qa__via">
+            <Icon name="laptop" size="sm" />
+            {t('next.answers.via', { device: via })}
+          </span>
+        )}
       </div>
-      {via && (
-        <div className="hx-msg-user__state">
-          <Icon name="laptop" size="sm" />
-          {t('next.answers.via', { device: via })}
+      {entry.pairs.map((pair, index) => (
+        <div key={index} className="hx-qa__pair">
+          <div className="hx-qa__q">{pair.q}</div>
+          {pair.a
+            .split('\n')
+            .filter((line) => line.trim() !== '')
+            .map((line, lineIndex) => (
+              <div key={lineIndex} className="hx-qa__a">
+                <Icon name="check" size="sm" />
+                <span>{line}</span>
+              </div>
+            ))}
         </div>
-      )}
+      ))}
     </div>
   </div>
 );
