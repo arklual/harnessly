@@ -3,6 +3,7 @@
 // the device has one. The page is the board on the machine's library server, opened in a preview slot of its own.
 import {
   Fragment,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -58,6 +59,7 @@ import { PaneDock, ZoomControls } from '@/next/features/designly/site-dock';
 import { useCanvasZoom } from '@/next/features/designly/use-canvas-zoom';
 import type { MachineId } from '@/next/protocol/v2';
 import Icon from '@/next/ui/icon';
+import { SheetGrip, SheetScrim, useSheetDrag } from '@/next/ui/sheet';
 import Swap from '@/next/ui/swap';
 import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
 import { usePhone } from '@/next/ui/use-media';
@@ -762,6 +764,30 @@ const SiteView = ({
         onReload(true);
       },
     },
+    // The phone's bar keeps back, reload, the page, picking, the device and «…»: the rest comes here.
+    phone
+      ? {
+          id: 'forward',
+          icon: 'arrow-right',
+          label: t('next.site.forward'),
+          disabled: noFwd,
+          pick: () => {
+            pop.close();
+            onHistory(1);
+          },
+        }
+      : null,
+    phone && pane
+      ? {
+          id: 'share',
+          icon: 'share',
+          label: t('next.pane.designShare'),
+          pick: () => {
+            pop.close();
+            pane.onShare();
+          },
+        }
+      : null,
     qr && {
       id: 'phone',
       icon: 'qr-code',
@@ -779,6 +805,13 @@ const SiteView = ({
     },
   ];
   const moreItems = offered.filter((item) => item != null);
+  // On the phone the bar's menus (pages, device, «…») are bottom sheets: a scrim under them, a swipe down closes them.
+  const barMenu = pop.shownPop === POP.pages || pop.shownPop === POP.device || pop.shownPop === POP.more;
+  const barMenuOf = useCallback(
+    () => anchorsRef.current?.querySelector<HTMLElement>('.hx-site-menu') ?? null,
+    [],
+  );
+  useSheetDrag(barMenuOf, pop.close, phone && barMenu);
   // In the pane the section is the pane's own unless its chat is over the design or at its foot.
   const ownMode = stage?.mode ?? 'island';
   const paneMode = pane && !paneOwnChat ? 'pane' : ownMode;
@@ -935,6 +968,7 @@ const SiteView = ({
             </div>
           )}
 
+          {phone && barMenu && <SheetScrim phoneOnly state={pop.state} onClose={pop.close} />}
           <div className="hx-browser__bar" ref={anchorsRef}>
             <button
               type="button"
@@ -950,7 +984,7 @@ const SiteView = ({
             </button>
             <button
               type="button"
-              className="hx-head-btn hx-tipped"
+              className="hx-head-btn hx-tipped hx-browser__fwd"
               aria-disabled={noFwd}
               aria-label={t('next.site.forward')}
               onClick={() => !noFwd && onHistory(1)}
@@ -986,7 +1020,12 @@ const SiteView = ({
                 <span className="hx-browser__load" data-on={loading} />
               </button>
               {pop.shownPop === POP.pages && (
-                <div className="hx-site-menu hx-site-menu--center" data-state={pop.state} role="menu">
+                <div
+                  className="hx-site-menu hx-site-menu--center hx-sheet-phone"
+                  data-state={pop.state}
+                  role="menu"
+                >
+                  <SheetGrip />
                   <div className="hx-dl-pop__label">{t('next.site.pages')}</div>
                   {pages.map((p) => (
                     <button
@@ -1044,7 +1083,12 @@ const SiteView = ({
                 </span>
               </button>
               {pop.shownPop === POP.device && (
-                <div className="hx-site-menu hx-site-menu--end hx-devmenu" data-state={pop.state} role="menu">
+                <div
+                  className="hx-site-menu hx-site-menu--end hx-devmenu hx-sheet-phone"
+                  data-state={pop.state}
+                  role="menu"
+                >
+                  <SheetGrip />
                   <div className="hx-devsize" data-on={fillOn}>
                     <span className="hx-devsize__label">{t('next.site.size')}</span>
                     <input
@@ -1204,7 +1248,7 @@ const SiteView = ({
             {pane && (
               <button
                 type="button"
-                className="hx-head-btn hx-tipped"
+                className="hx-head-btn hx-tipped hx-browser__share"
                 aria-label={t('next.pane.designShare')}
                 onClick={pane.onShare}
               >
@@ -1228,7 +1272,12 @@ const SiteView = ({
                 </span>
               </button>
               {pop.shownPop === POP.more && (
-                <div className="hx-site-menu hx-site-menu--end hx-more" data-state={pop.state} role="menu">
+                <div
+                  className="hx-site-menu hx-site-menu--end hx-more hx-sheet-phone"
+                  data-state={pop.state}
+                  role="menu"
+                >
+                  <SheetGrip />
                   {paneChat && (
                     <div className="hx-more__chat">
                       <span className="hx-more__label">{t('next.site.paneChat')}</span>

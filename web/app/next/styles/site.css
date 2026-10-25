@@ -1705,20 +1705,6 @@
   padding: 2px;
   flex: 0 1 auto;
 }
-/* On the phone a crowded strip keeps its icons (the sheet is narrow): the active tab has its name, the rest not. */
-@media (max-width: 900px) {
-  .hx-pane .hx-tab[aria-selected='true'] {
-    flex: 0 0 auto;
-    min-width: 0;
-    max-width: 240px;
-  }
-  .hx-pane .hx-tab[aria-selected='true'] .hx-tab__name {
-    max-width: none;
-  }
-  .hx-pane .hx-tab:not([aria-selected='true']) {
-    max-width: 150px;
-  }
-}
 .hx-pane .hx-tabs__add {
   margin-right: auto;
 }
@@ -1942,20 +1928,6 @@
 }
 .hx-site[data-mode='float'] .hx-site__chat {
   grid-column: 1 / -1;
-}
-@media (max-width: 900px) {
-  .hx-pane .hx-strip__tabs:has(> .hx-tab:nth-of-type(3)) .hx-tab:not([aria-selected='true']) {
-    flex: none;
-    min-width: 0;
-    padding: 0 9px;
-  }
-  .hx-pane .hx-strip__tabs:has(> .hx-tab:nth-of-type(3)) .hx-tab:not([aria-selected='true']) .hx-tab__name {
-    display: none;
-  }
-  .hx-pane .hx-strip__tabs:has(> .hx-tab:nth-of-type(3)) .hx-tab[aria-selected='true'] {
-    flex: 0 1 auto;
-    min-width: 0;
-  }
 }
 :is(.hx-hs__track, .hx-ask__tabs, .hx-strip__tabs)[data-hs-r] {
   -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent);
@@ -3051,4 +3023,124 @@
 }
 .hx-more__chat .hx-site-modes {
   margin-left: auto;
+}
+
+/* The pane's strip on the phone (TCK-3156): every tab is a chip with its icon and its name, never an icon alone, and
+   the strip scrolls sideways under the finger with its edges faded (use-h-scroll.ts). The open tab is the only one
+   with its close button; «Чат» on the left takes the person back, so the pane's own close and «во всю ширину» go. */
+@media (max-width: 900px) {
+  .hx-toolpane .hx-strip {
+    gap: 4px;
+    height: 56px;
+    padding: 0 calc(6px + env(safe-area-inset-right)) 0 calc(8px + env(safe-area-inset-left));
+  }
+  .hx-toolpane .hx-tochat {
+    height: 44px;
+    padding: 0 14px 0 12px;
+    font-size: var(--hx-text-md);
+  }
+  .hx-toolpane .hx-strip__nav {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .hx-toolpane .hx-strip__tabs {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 4px;
+    padding: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x;
+  }
+  .hx-toolpane .hx-strip .hx-tab,
+  .hx-toolpane .hx-strip .hx-tab[aria-selected='true'],
+  .hx-toolpane .hx-strip .hx-tab:not([aria-selected='true']) {
+    flex: none;
+    display: flex;
+    min-width: 44px;
+    max-width: 168px;
+    height: 44px;
+    gap: 7px;
+    padding: 0 12px;
+    border-radius: 12px;
+    font-size: var(--hx-text-md);
+    animation: none;
+  }
+  .hx-toolpane .hx-strip .hx-tab[aria-selected='true'] {
+    padding-right: 2px;
+  }
+  .hx-toolpane .hx-strip .hx-tab .hx-tab__name,
+  .hx-toolpane .hx-strip .hx-tab[aria-selected] .hx-tab__name {
+    display: block;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: none;
+  }
+  .hx-toolpane .hx-strip .hx-tab:not([aria-selected='true']) .hx-tab__x {
+    display: none;
+  }
+  .hx-toolpane .hx-strip .hx-tab[aria-selected='true'] .hx-tab__x,
+  .hx-toolpane .hx-strip .hx-tab[aria-selected='true']:not(:hover, :focus-within) .hx-tab__x {
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    margin-left: -4px;
+    opacity: 1;
+  }
+  .hx-toolpane .hx-strip__max,
+  .hx-toolpane .hx-strip .hx-pane__x {
+    display: none;
+  }
+}
+
+/* Designly's bar on the phone (TCK-3156): back, reload, the page's name, picking, the device and «…» stay, a finger
+   wide each; forward and «Поделиться» are in «…». The page's name has the room that is left. The bar's menus are
+   sheets (.hx-sheet-phone) with their rows a finger tall. */
+@media (max-width: 900px) {
+  .hx-browser__bar > .hx-browser__fwd,
+  .hx-browser__bar > .hx-browser__share {
+    display: none;
+  }
+  .hx-browser__bar {
+    gap: 2px;
+    height: 52px;
+  }
+  .hx-browser__bar > .hx-head-btn,
+  .hx-browser__bar .hx-browser__anchor > .hx-head-btn,
+  .hx-browser__bar > .hx-browser__tool,
+  .hx-browser__bar .hx-browser__dev {
+    flex: none;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+  }
+  .hx-browser__bar .hx-browser__dev-size,
+  .hx-browser__bar .hx-browser__tool-label {
+    display: none;
+  }
+  .hx-browser__bar > .hx-browser__addr {
+    flex: 1 1 auto;
+    min-width: 96px;
+  }
+  .hx-browser__bar .hx-browser__url {
+    width: 100%;
+    min-width: 0;
+    height: 40px;
+    font-size: var(--hx-text-md);
+  }
+  .hx-browser__bar .hx-browser__path {
+    display: none;
+  }
+  .hx-site-menu.hx-sheet-phone .hx-option,
+  .hx-site-menu.hx-sheet-phone .hx-devopt,
+  .hx-site-menu.hx-sheet-phone .hx-more__item {
+    min-height: 48px;
+  }
+  .hx-site-menu.hx-sheet-phone .hx-devopt__name,
+  .hx-site-menu.hx-sheet-phone .hx-more__label {
+    font-size: var(--hx-text-md);
+  }
 }
