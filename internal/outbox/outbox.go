@@ -483,6 +483,14 @@ func (b *Box) Resume(now time.Time) (Change, bool) {
 // Paused is the queue's pause, nil none.
 func (b *Box) Paused() *wire.QueuePause { return b.paused }
 
+// Head is the client id of the message first in the line, "" for an empty line.
+func (b *Box) Head() string {
+	if len(b.items) == 0 {
+		return ""
+	}
+	return b.items[0]
+}
+
 func (b *Box) dropItem(id string) {
 	if i := slices.Index(b.items, id); i >= 0 {
 		b.items = slices.Delete(b.items, i, i+1)

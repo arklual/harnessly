@@ -68,7 +68,8 @@ const replaced = (state: IPaneTabs, tab: TTab): IPaneTabs => ({
   tabs: state.tabs.map((x) => (x.id === tab.id ? tab : x)),
 });
 
-const browserAt = (tab: TTab, text: string): boolean =>
+/** The tab is a browser that stands on this address now. */
+export const browserAt = (tab: TTab, text: string): boolean =>
   tab.kind === 'browser' && tab.hist[tab.hi]?.text === text;
 
 const nothing = (state: IPaneTabs): IPlaced => ({ next: state, effect: null, show: false });
@@ -86,6 +87,9 @@ const placeBrowser = (
     return { next: reload ? next : front(next, have.id, ctx.busy), effect: null, show: !reload };
   }
   if (reload) return nothing(state);
+  // Asked for a browser with no page: the new tab that is there already is looked at, not stacked on.
+  const blank = address ? undefined : state.tabs.find((x) => x.kind === 'browser' && x.hi < 0);
+  if (blank) return { next: front(state, blank.id, ctx.busy), effect: null, show: true };
   const tab: TTab = {
     id: ctx.nextId(),
     kind: 'browser',

@@ -2,7 +2,7 @@
 // cards). This finds them in plain text; links become chips in markdown.tsx — a merge request, a pull request or a commit
 // only from its link: a bare `!80` names no project and stays a word (Roman, TCK-3156: the page does not guess).
 import { appConfig } from '@/platform/config';
-import type { RefInfo, RefKind } from '@/next/features/chat/types';
+import type { FeedItem, RefInfo, RefKind } from '@/next/features/chat/types';
 
 export type TSegment = { text: string } | { ref: RefKind; label: string };
 
@@ -60,3 +60,31 @@ export const bareRef = (kind: RefKind, label: string): RefInfo => ({
   tone: null,
   meta: null,
 });
+
+const MD_PATH = /^[\w@./~-]+\.md$/i;
+const LINE_SUFFIX = /:\d+$/;
+
+/** The Markdown files the conversation's turns touched or made (a read, a write, a document card): the only ones a
+ *  path in the agent's text opens, since the page cannot tell a file that is there from one that is only named. */
+export const docPathsOf = (items: readonly FeedItem[]): ReadonlySet<string> => {
+  const out = new Set<string>();
+  for (const item of items) {
+    if (item.kind !== 'turn') continue;
+    for (const file of item.turn.files) if (MD_PATH.test(file.path)) out.add(file.path);
+    for (const output of item.turn.outputs ?? []) if (output.kind === 'doc') out.add(output.ref);
+  }
+  return out;
+};
+
+/**
+ * The touched path an inline `code` of the agent's text opens, as the turn wrote it (`docs/plan.md` is
+ * /home/x/app/docs/plan.md when that is the file touched); null for any other code.
+ */
+export const docOfCode = (code: string, docs: ReadonlySet<string> | undefined): string | null => {
+  if (!docs || docs.size === 0) return null;
+  const path = code.replace(LINE_SUFFIX, '');
+  if (!MD_PATH.test(path)) return null;
+  const rel = path.replace(/^\.\//, '');
+  for (const have of docs) if (have === rel || have.endsWith(`/${rel}`)) return have;
+  return null;
+};

@@ -949,6 +949,13 @@
 .hx-more__kbd:empty {
   display: none;
 }
+/* A phone has no keyboard to press them on: the shortcuts are not told. */
+@media (max-width: 900px), (hover: none) {
+  .hx-more__kbd,
+  .hx-newtab__keys {
+    display: none;
+  }
+}
 .hx-browser__page[data-kind='new'] {
   background: var(--hx-bg-raised);
 }

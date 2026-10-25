@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 const config = vi.hoisted(() => ({ taskKeyPattern: '[A-Z][A-Z0-9]{1,9}-\\d{1,6}' }));
 vi.mock('@/platform/config', () => ({ appConfig: () => config }));
 
-import { splitRefs } from '@/next/features/chat/refs';
+import { docOfCode, splitRefs } from '@/next/features/chat/refs';
 
 describe('splitRefs', () => {
   it('finds tasks and paths in place; a bare merge request number stays a word', () => {
@@ -28,5 +28,22 @@ describe('splitRefs', () => {
       { text: 'admin-beeff !9 and ' },
       { ref: 'task', label: 'OPS-244' },
     ]);
+  });
+});
+
+describe('docOfCode', () => {
+  const docs = new Set(['/home/dev/app/docs/plan.md', '/home/dev/app/notes.txt']);
+
+  it('opens the touched Markdown file a path in code names, however much of its path is written', () => {
+    expect(docOfCode('docs/plan.md', docs)).toBe('/home/dev/app/docs/plan.md');
+    expect(docOfCode('/home/dev/app/docs/plan.md:12', docs)).toBe('/home/dev/app/docs/plan.md');
+    expect(docOfCode('plan.md', docs)).toBe('/home/dev/app/docs/plan.md');
+  });
+
+  it('leaves code that is not such a path alone', () => {
+    expect(docOfCode('docs/other.md', docs)).toBeNull();
+    expect(docOfCode('notes.txt', docs)).toBeNull();
+    expect(docOfCode('docs/plan.md and more', docs)).toBeNull();
+    expect(docOfCode('docs/plan.md', undefined)).toBeNull();
   });
 });

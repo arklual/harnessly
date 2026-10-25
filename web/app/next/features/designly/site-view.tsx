@@ -425,10 +425,19 @@ const SiteView = ({
     track.current = SCROLL_START;
     setBars(BARS.full);
   };
-  /** The slot's window and origin, or null while there is no page. */
-  const slotOf = () => {
+  /** The frame that has been loaded for this page: before its first load it is a blank page of this window's own origin,
+   *  and a message to the slot's origin would be refused there (a console error in WebKit at every new page). */
+  const loadedKey = useRef<string | null>(null);
+  /** The slot's frame and origin, or null while there is no page. */
+  const frameOf = () => {
     const frame = frameRef.current;
     return frame && src !== null ? { frame, origin: new URL(src, window.location.href).origin } : null;
+  };
+  /** The slot's window and origin once its page has loaded, or null before. */
+  const slotOf = () => (loadedKey.current === `${src}#${reloadKey}` ? frameOf() : null);
+  const ping = () => {
+    const slot = slotOf();
+    slot?.frame.contentWindow?.postMessage({ type: 'tk:ping' }, slot.origin);
   };
   const sendStyles = () => {
     const slot = slotOf();
@@ -459,11 +468,13 @@ const SiteView = ({
     slot?.frame.contentWindow?.postMessage({ type: 'tk:tweak', name, value }, slot.origin);
   };
   useEffect(() => {
-    const slot = slotOf();
+    const slot = frameOf();
     if (!slot) return;
     const { frame, origin } = slot;
     latestStage.current?.onBridge(false);
-    frame.contentWindow?.postMessage({ type: 'tk:ping' }, origin);
+    // Asked again when the page of this frame has loaded already (the effect runs for other reasons too); a page still
+    // on its way says «hello» itself, and onLoad asks.
+    ping();
     const onMessage = (event: MessageEvent) => {
       if (event.source !== frame.contentWindow || event.origin !== origin) return;
       const message = readBridgeMessage(event.data);
@@ -1371,7 +1382,9 @@ const SiteView = ({
                                     src={src}
                                     title={page?.name ?? title}
                                     onLoad={() => {
+                                      loadedKey.current = frameKey;
                                       setLoadedFor(frameKey);
+                                      ping();
                                       hostTweaks();
                                     }}
                                   />

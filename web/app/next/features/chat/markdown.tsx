@@ -1,11 +1,11 @@
 // The agent's markdown (lazy chunk with react-markdown and remark-gfm, spec §6): paragraphs, lists, headings, code
 // with a copy button, tables, and references turned into chips in place. Raw HTML is never rendered.
 import type { Parent, PhrasingContent, Root, RootContent, Text } from 'mdast';
-import { useState, type ReactElement, type ReactNode } from 'react';
+import { useContext, useState, type ReactElement, type ReactNode } from 'react';
 import renderTree, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { changeLinkLabel, splitRefs } from '@/next/features/chat/refs';
-import RefChip from '@/next/features/chat/ref-chip';
+import { changeLinkLabel, docOfCode, splitRefs } from '@/next/features/chat/refs';
+import RefChip, { RefContext } from '@/next/features/chat/ref-chip';
 import type { RefKind } from '@/next/features/chat/types';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
@@ -90,6 +90,15 @@ const textOf = (node: ReactNode): string => {
   return '';
 };
 
+// Inline code: the path of a Markdown file the conversation touched opens like the document's card; any other code stays code.
+const InlineCode = ({ children }: { children?: ReactNode }) => {
+  const { docs } = useContext(RefContext);
+  const text = textOf(children);
+  const doc = docOfCode(text, docs);
+  if (doc) return <RefChip kind="file" label={doc} text={text} />;
+  return <code className="hx-md__code">{children}</code>;
+};
+
 const components = {
   [REF_TAG]: (props: { 'data-kind'?: RefKind; 'data-label'?: string }) => (
     <RefChip kind={props['data-kind'] ?? 'file'} label={props['data-label'] ?? ''} />
@@ -117,7 +126,7 @@ const components = {
       code && 'children' in code ? code.children.map((c) => ('value' in c ? c.value : '')).join('') : '';
     return <CodeBlock lang={lang} text={value} />;
   },
-  code: ({ children }) => <code className="hx-md__code">{children}</code>,
+  code: ({ children }) => <InlineCode>{children}</InlineCode>,
   table: ({ children }) => (
     <div className="hx-md__table">
       <table>{children}</table>

@@ -12,6 +12,8 @@ import { t } from '@/next/i18n';
 export interface IRefContext {
   refs: Readonly<Record<string, RefInfo>>;
   onOpen: ((kind: RefKind, label: string, href: string | null) => void) | null;
+  /** The Markdown files the conversation touched: a path to one in inline code is a chip. */
+  docs?: ReadonlySet<string>;
 }
 
 export const RefContext = createContext<IRefContext>({ refs: {}, onOpen: null });

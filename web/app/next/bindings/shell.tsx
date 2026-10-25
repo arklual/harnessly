@@ -293,8 +293,11 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
     [model.chats, model.projects],
   );
 
-  const toggleNotifications = (anchor: HTMLElement, side: INotificationsState['side']) =>
+  const toggleNotifications = (anchor: HTMLElement, side: INotificationsState['side']) => {
+    // On the phone the list is a sheet over the page: the side menu it was asked from lets go of the page first.
+    if (notifications === null && phone) setDrawerOpen(false);
     setNotifications((current) => (current ? null : { anchor, side }));
+  };
 
   const backToLegacy = () => {
     if (!onBackToLegacy) return;
