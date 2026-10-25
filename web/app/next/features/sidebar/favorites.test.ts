@@ -19,6 +19,7 @@ const chat = (id: string, at: number, extra: Partial<ISidebarChat> = {}): ISideb
   status: CHAT_STATUS.none,
   pinned: false,
   projectId: null,
+  createdAt: at,
   lastActivityAt: at,
   ...extra,
 });
@@ -37,6 +38,16 @@ describe('favoritesOf', () => {
   it('shows a pinned chat the layout does not name first among the loose, newest first', () => {
     const view = favoritesOf(chats, { groups: [], loose: ['a'] });
     expect(ids(view.loose)).toEqual(['d', 'c', 'b', 'a']);
+  });
+
+  it('keeps the manual order and the unnamed order when the activity moves', () => {
+    const layout = { groups: [{ id: 'fg-1', name: 'Релизы', chats: ['b', 'a'] }], loose: ['d', 'c'] };
+    const moved = chats.map((c) => (c.id === 'a' ? { ...c, lastActivityAt: 999 } : c));
+    const view = favoritesOf(moved, layout);
+    expect(ids(view.groups[0]?.chats ?? [])).toEqual(['b', 'a']);
+    expect(ids(view.loose)).toEqual(['d', 'c']);
+    const fresh = favoritesOf(moved, { groups: [], loose: [] });
+    expect(ids(fresh.loose)).toEqual(['d', 'c', 'b', 'a']);
   });
 
   it('puts a chat where the layout says and skips the names of chats that are not pinned', () => {

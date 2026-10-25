@@ -201,6 +201,7 @@ export function useShellModel(): IShellModel {
         status: chatStatusOf(c, !linkDown),
         pinned: c.pinned,
         projectId: c.projectId,
+        createdAt: c.createdAt,
         lastActivityAt: c.lastActivityAt,
       })),
     [convs, linkDown],

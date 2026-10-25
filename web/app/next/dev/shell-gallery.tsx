@@ -326,6 +326,7 @@ const seedChats = (now: number): ISidebarChat[] => {
     status: CHAT_STATUS.none,
     pinned: false,
     projectId: null,
+    createdAt: now - ago,
     lastActivityAt: now - ago,
     ...extra,
   });
@@ -496,6 +497,7 @@ const Gallery = () => {
             status: CHAT_STATUS.thinking,
             pinned: false,
             projectId: null,
+            createdAt: Date.now(),
             lastActivityAt: Date.now(),
           },
           ...current,
