@@ -29,16 +29,7 @@ import '@/styles/hl-gallery.css';
 import '@/styles/hl-timeline-items.css';
 import '@xterm/xterm/css/xterm.css';
 
-import {
-  createElement,
-  lazy,
-  StrictMode,
-  Suspense,
-  useCallback,
-  useEffect,
-  useState,
-  type ComponentType,
-} from 'react';
+import { createElement, lazy, StrictMode, Suspense, useEffect, useState, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Toaster } from 'sonner';
 import dayjs from 'dayjs';
@@ -48,27 +39,19 @@ import 'dayjs/locale/ru';
 import { ThemeProvider, useTheme } from '@/platform/theme';
 import { locale } from '@/lib/i18n';
 import { useRouter } from '@/platform/router';
-import { appBasePath } from '@/platform/config';
-import { conversationSearch } from '@/lib/hl-conversation-url';
-import { agentConversationKey } from '@/lib/hl-conversations';
 import { appFetch } from '@/lib/app-path';
 import { auth } from '@/runtime/endpoints';
 import SignIn from '@/components/auth/sign-in';
 import useWorkspaceStore, { type IWorkspaceInitialData } from '@/hooks/use-workspace-store';
 import useConfigStore, { type IConfigInitialData } from '@/hooks/use-config-store';
-import Workspace from '@/pages/workspace';
 import PushBridge from '@/components/agents/push-bridge';
 import { captureInstallPrompt } from '@/hooks/use-install-prompt';
-import { UI_VERSION } from '@/hooks/use-config-store';
-import useUiVersion, { nextUiInstalled } from '@/hooks/use-ui-version';
 import DocViewerPage from '@/pages/docs/[slug]';
 
 const Docs = DocViewerPage as unknown as ComponentType<Record<string, unknown>>;
-const Shell = Workspace as unknown as ComponentType<Record<string, unknown>>;
-// The new interface is its own chunk: the current one does not load it until a person switches to it.
+// The interface is its own chunk, loaded once the person is signed in.
 const NextShell = lazy(() => import('@/next/entry'));
-// The new interface's states on mock data (?dev=<name> opens next/dev/<name>-gallery.tsx), only where the new
-// interface is installed.
+// The interface's states on mock data (?dev=<name> opens next/dev/<name>-gallery.tsx).
 const GALLERIES: Record<string, ComponentType> = Object.fromEntries(
   Object.entries(import.meta.glob<{ default: ComponentType }>('./next/dev/*-gallery.tsx')).map(
     ([path, load]) => [path.replace(/^.*\/([^/]+)-gallery\.tsx$/, '$1'), lazy(load)],
@@ -135,36 +118,10 @@ const ThemedToaster = () => {
   );
 };
 
-/** The current interface, or the new one when the installation offers it and the person chose it. A fleet machine's
- *  frame (`?runtime=1`) is part of the current interface and stays in it. */
-const Root = ({ props }: { props: Record<string, unknown> }) => {
-  const { query } = useRouter();
-  const { shown, switchTo } = useUiVersion();
-  // The current interface keeps the chat in `?c=`: the address is put its way before it mounts.
-  const backToLegacy = useCallback(
-    async (chat: { machineId: string; convId: string } | null) => {
-      const key =
-        chat && agentConversationKey(chat.convId, chat.machineId === 'local' ? undefined : chat.machineId);
-      const search = key ? conversationSearch(key) : '';
-      window.history.replaceState(window.history.state, '', `${appBasePath()}/${search}`);
-      await switchTo(UI_VERSION.legacy);
-    },
-    [switchTo],
-  );
-  if (shown === UI_VERSION.next && query.runtime !== '1') {
-    return (
-      <Suspense fallback={null}>
-        <NextShell owner={typeof props.owner === 'string' ? props.owner : ''} onBackToLegacy={backToLegacy} />
-      </Suspense>
-    );
-  }
-  return <Shell {...props} />;
-};
-
 /** The development gallery needs no runtime, so it comes before signing in and loading. */
 const Entry = () => {
   const { query } = useRouter();
-  const gallery = typeof query.dev === 'string' && nextUiInstalled() ? GALLERIES[query.dev] : undefined;
+  const gallery = typeof query.dev === 'string' ? GALLERIES[query.dev] : undefined;
   if (gallery) return <Suspense fallback={null}>{createElement(gallery)}</Suspense>;
   return <App />;
 };
@@ -180,7 +137,13 @@ const App = () => {
   const props = ((boot.props as Record<string, unknown> | undefined) ?? boot) as Record<string, unknown>;
   return (
     <>
-      {pathname === '/docs/[slug]' ? <Docs {...props} /> : <Root props={props} />}
+      {pathname === '/docs/[slug]' ? (
+        <Docs {...props} />
+      ) : (
+        <Suspense fallback={null}>
+          <NextShell owner={typeof props.owner === 'string' ? props.owner : ''} />
+        </Suspense>
+      )}
       <ThemedToaster />
       <PushBridge />
     </>

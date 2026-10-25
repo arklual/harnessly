@@ -137,12 +137,10 @@ interface INotificationsState {
 
 export interface IShellProps {
   owner: string;
-  /** The way back to the current interface, on the same chat (main.tsx owns the page's interface choice). */
-  onBackToLegacy?: (chat: { machineId: string; convId: string } | null) => Promise<void>;
 }
 
 /** The interface cannot start: said the way the start page speaks, with the one thing to do under it. */
-const BootNotice = ({ kind, onBackToLegacy }: { kind: 'failed' | 'no-v2'; onBackToLegacy?: () => void }) => (
+const BootNotice = ({ kind }: { kind: 'failed' | 'no-v2' }) => (
   <div className="hx-stage" data-phase="home">
     <div className="hx-hello">
       <div className="hx-enter" data-enter="up" data-eb="420" role="status">
@@ -162,18 +160,12 @@ const BootNotice = ({ kind, onBackToLegacy }: { kind: 'failed' | 'no-v2'; onBack
             {t('next.boot.retry')}
           </button>
         )}
-        {kind === 'no-v2' && onBackToLegacy && (
-          <button type="button" className="hx-hello__resume" onClick={onBackToLegacy}>
-            <Icon name="undo-2" size="sm" />
-            {t('next.shell.backToLegacy')}
-          </button>
-        )}
       </div>
     </div>
   </div>
 );
 
-const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
+const Shell = ({ owner }: IShellProps) => {
   const model = useShellModel();
   const boot = useBoot();
   const route = useRoute();
@@ -301,12 +293,6 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
     setNotifications((current) => (current ? null : { anchor, side }));
   };
 
-  const backToLegacy = () => {
-    if (!onBackToLegacy) return;
-    const target = currentId && chatMachine ? { machineId: chatMachine, convId: currentId } : null;
-    void onBackToLegacy(target).catch(() => toast(t('next.shell.switchFailed'), { tone: 'error' }));
-  };
-
   // «More» of the design: its screens, opened as pages of the new interface; on the phone the drawer lets go of the page.
   const openScreen = (next: TRoute) => {
     navigate(next);
@@ -320,17 +306,6 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       current: route.kind === ROUTE.settings,
       onSelect: () => openScreen({ kind: ROUTE.settings, section: null }),
     },
-    ...(onBackToLegacy
-      ? [
-          {
-            id: 'legacy',
-            icon: 'undo-2',
-            label: t('next.shell.backToLegacy'),
-            current: false,
-            onSelect: backToLegacy,
-          },
-        ]
-      : []),
   ];
   const more: readonly IMoreItem[] = [
     {
@@ -603,12 +578,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
             }}
           />
         )}
-      {(boot.k === 'failed' || noV2) && (
-        <BootNotice
-          kind={boot.k === 'failed' ? 'failed' : 'no-v2'}
-          onBackToLegacy={onBackToLegacy ? backToLegacy : undefined}
-        />
-      )}
+      {(boot.k === 'failed' || noV2) && <BootNotice kind={boot.k === 'failed' ? 'failed' : 'no-v2'} />}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.home && (
         <Greeting
           name={name}
