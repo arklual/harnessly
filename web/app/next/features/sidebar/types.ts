@@ -27,6 +27,8 @@ export interface ISidebarChat {
   waitsFor?: string;
   pinned: boolean;
   projectId: string | null;
+  /** The chat whose agent delegated this one: it is drawn under that chat. Absent for a chat the person started. */
+  parentId?: string;
   /** Unix ms the chat was created. */
   createdAt: number;
   /**

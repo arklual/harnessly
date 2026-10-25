@@ -314,6 +314,9 @@ func (c Conversation) Validate() error {
 	for _, a := range c.AutoContinues {
 		errs = append(errs, in("autoContinues.why", a.Why, AutoContinueWhys), need("autoContinues.clientId", a.ClientID))
 	}
+	if c.ParentID != nil {
+		errs = append(errs, convID("parentId", *c.ParentID))
+	}
 	if ts := c.TerminalStop; ts != nil {
 		errs = append(errs, in("terminalStop.by", ts.By, TerminalStopBys))
 		if ts.IdleMs < 0 {
@@ -940,6 +943,12 @@ func (c ConversationCreateCmd) Validate() error {
 			errs = append(errs, errors.New("launch.prompt: at most 200 characters"))
 		}
 	}
+	if c.ParentID != "" {
+		errs = append(errs, convID("parentId", c.ParentID))
+	}
+	if utf8.RuneCountInString(c.Title) > RefTitleMax {
+		errs = append(errs, fmt.Errorf("title: longer than %d characters", RefTitleMax))
+	}
 	return errors.Join(errs...)
 }
 
@@ -1087,6 +1096,9 @@ func (s RuntimeSettings) Validate() error {
 	}
 	if s.RestartContinue != "" {
 		errs = append(errs, in("restartContinue", s.RestartContinue, OnOffs))
+	}
+	if d := s.Delegation; d != nil && (d.MaxChildren < 1 || d.MaxChildren > DelegationMaxChildren) {
+		errs = append(errs, errors.New("delegation.maxChildren: 1 to "+strconv.Itoa(DelegationMaxChildren)))
 	}
 	return errors.Join(errs...)
 }

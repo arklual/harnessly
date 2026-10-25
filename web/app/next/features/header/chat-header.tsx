@@ -18,6 +18,7 @@ import {
   type ISidebarProject,
   type TMachineHealth,
 } from '@/next/features/sidebar/types';
+import '@/next/styles/delegation.css';
 
 const HEALTH_LABEL: Record<TMachineHealth, string> = {
   [MACHINE_HEALTH.ok]: t('next.machine.ok'),
@@ -51,6 +52,8 @@ export interface IChatHeaderProps {
   background: IHeaderBackground | null;
   /** The chat's /goal and how to set it; null for an agent that has no such command. */
   goal?: IHeaderGoal | null;
+  /** The chat whose agent delegated this one, before the title as the way back to it; null for any other chat. */
+  parent?: { title: string; onOpen: () => void } | null;
   bell: { unread: boolean; open: boolean; onToggle: (anchor: HTMLElement) => void };
 }
 
@@ -71,6 +74,7 @@ const ChatHeader = ({
   terminal,
   background,
   goal = null,
+  parent = null,
   bell,
 }: IChatHeaderProps) => {
   const { pending, run } = usePendingList();
@@ -142,6 +146,18 @@ const ChatHeader = ({
             onKeyDown={onRenameKey}
             onBlur={saveRename}
           />
+        )}
+        {chat && !rename && parent && (
+          <button
+            type="button"
+            className="hx-header__parent"
+            title={t('next.delegation.from', { title: parent.title })}
+            aria-label={t('next.delegation.from', { title: parent.title })}
+            onClick={parent.onOpen}
+          >
+            <span className="hx-header__parent-name">{parent.title}</span>
+            <Icon name="chevron-right" size="sm" className="hx-header__parent-sep" />
+          </button>
         )}
         {chat && !rename && (
           <h1 className="hx-header__name" title={chat.title}>

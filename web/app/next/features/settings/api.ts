@@ -3,6 +3,7 @@
 import { getPage, sendBody, sendJson, sendPage } from '@/next/core/net/http';
 import { machineApi, platformPath, runtimePath } from '@/next/core/net/machine';
 import {
+  CAPS_QUERY,
   parsePage,
   type AgentSettingsPatch,
   type MachineId,
@@ -36,13 +37,17 @@ export const patchAgentSettings = (
 
 /** The settings of the runtime itself (GET /api/v2/runtime-settings): when it stops terminals that stand idle. */
 export const loadRuntimeSettings = (machine: MachineId) =>
-  getPage(machineApi(machine).http('/runtime-settings'), parsePage.runtimeSettings, SETTINGS_TIMEOUT_MS);
+  getPage(
+    machineApi(machine).http(`/runtime-settings?${CAPS_QUERY}`),
+    parsePage.runtimeSettings,
+    SETTINGS_TIMEOUT_MS,
+  );
 
 /** Puts the runtime's settings; the answer is them as they are now. */
 export const saveRuntimeSettings = (machine: MachineId, next: RuntimeSettings) =>
   sendBody(
     'PUT',
-    machineApi(machine).http('/runtime-settings'),
+    machineApi(machine).http(`/runtime-settings?${CAPS_QUERY}`),
     next,
     parsePage.runtimeSettings,
     SETTINGS_TIMEOUT_MS,

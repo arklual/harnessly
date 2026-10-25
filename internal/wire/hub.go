@@ -104,10 +104,27 @@ func (h *Hub) Publish(ch Channel, e Event) (seq int64) {
 		agent.Log("error", "v2: event dropped, does not encode", agent.F{K: "ch", V: string(ch)}, agent.F{K: "error", V: err.Error()})
 		return 0
 	}
+	var older map[Caps][]byte
+	for _, caps := range olderCaps {
+		old, changed := eventFor(e, caps)
+		if !changed {
+			continue
+		}
+		b, err := Marshal(EvFrame{Ch: ch, Seq: c.seq + 1, E: old})
+		if err != nil {
+			agent.Log("error", "v2: event dropped, its older form does not encode", agent.F{K: "ch", V: string(ch)}, agent.F{K: "error", V: err.Error()})
+			return 0
+		}
+		if older == nil {
+			older = map[Caps][]byte{}
+		}
+		older[caps] = b
+	}
 	c.seq++
-	c.ring.push(ringItem{seq: c.seq, at: h.now(), frame: frame})
+	it := ringItem{seq: c.seq, at: h.now(), frame: frame, older: older}
+	c.ring.push(it)
 	for s := range c.subs {
-		s.c.deliver(s, frame)
+		s.c.deliver(s, it.forCaps(s.c.caps))
 	}
 	return c.seq
 }
@@ -125,7 +142,7 @@ func (h *Hub) subscribe(c *client, ch Channel, epoch string, afterSeq *int64) (s
 	hc := h.channel(ch)
 	s = &subscription{c: c, ch: ch}
 	if epoch == h.epoch && afterSeq != nil {
-		if frames, ok := hc.ring.since(*afterSeq, hc.seq, h.now()); ok {
+		if frames, ok := hc.ring.since(*afterSeq, hc.seq, h.now(), c.caps); ok {
 			c.subs[ch] = s
 			hc.subs[s] = struct{}{}
 			c.enqueue(frames...)

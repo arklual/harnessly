@@ -10,7 +10,12 @@ import { loadRuntimeSettings, saveRuntimeSettings, signOut } from '@/next/featur
 import { useEffect, useState } from 'react';
 import { locale, t } from '@/next/i18n';
 import { pageText } from '@/next/bindings/outcome';
-import type { MachineId, RuntimeSettings } from '@/next/protocol/v2';
+import {
+  DEFAULT_DELEGATION,
+  type DelegationSettings,
+  type MachineId,
+  type RuntimeSettings,
+} from '@/next/protocol/v2';
 import { goTo, ROUTE } from '@/next/routes/routes';
 import { bootNext, shutdownNext } from '@/next/boot';
 import { hasFeature, useMachines } from '@/next/stores/machines';
@@ -100,6 +105,7 @@ export const GeneralPage = ({ machine, name, pending }: IGeneralPageProps) => {
       idleStop={runtime.value?.idleStop ?? null}
       limitContinue={runtime.value?.limitContinue ?? null}
       restartContinue={runtime.value?.restartContinue ?? null}
+      delegation={runtime.value ? (runtime.value.delegation ?? DEFAULT_DELEGATION) : null}
       busy={new Set(waiting.keys())}
       onTheme={setTheme}
       onTextSize={(textSize) => void run('textSize', failure, () => savePerson({ textSize }))}
@@ -113,6 +119,9 @@ export const GeneralPage = ({ machine, name, pending }: IGeneralPageProps) => {
       }
       onRestartContinue={(on) =>
         void run('restartContinue', failure, () => runtime.save({ restartContinue: on ? 'on' : 'off' }))
+      }
+      onDelegation={(delegation: DelegationSettings) =>
+        void run('delegation', failure, () => runtime.save({ delegation }))
       }
       onSignOut={() => {
         void signOut(machine).then((res) => {

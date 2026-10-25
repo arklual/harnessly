@@ -47,14 +47,16 @@ import {
   type IFavGroupView,
   type TDropPlan,
 } from '@/next/features/sidebar/favorites';
-import { DAY_GROUP, sectionsOf, type TDayGroup } from '@/next/features/sidebar/group';
+import { childrenOf, DAY_GROUP, sectionsOf, type TDayGroup } from '@/next/features/sidebar/group';
 import MenuPanel, { useMenuActions } from '@/next/ui/menu-panel';
 import useDrag, { afterTouchClick } from '@/next/ui/use-drag';
 import MachineAlert from '@/next/features/sidebar/machine-alert';
 import MachineCard from '@/next/features/sidebar/machine-card';
 import useRailTip, { isRail } from '@/next/features/sidebar/use-rail-tip';
 import useRowCard from '@/next/features/sidebar/row-card';
+import '@/next/styles/delegation.css';
 import {
+  CHAT_STATUS,
   NO_FAVORITES,
   SIDEBAR_VIEW,
   type IChatActions,
@@ -66,8 +68,19 @@ import {
   type ISidebarPerson,
   type ISidebarProject,
   type ISidebarTheme,
+  type TChatStatus,
   type TSidebarView,
 } from '@/next/features/sidebar/types';
+
+/** The delegated chats show under their parent, unless the person folded them, while one of them is in this state. */
+const KIDS_SHOWN_BY: ReadonlySet<TChatStatus> = new Set([
+  CHAT_STATUS.thinking,
+  CHAT_STATUS.background,
+  CHAT_STATUS.question,
+  CHAT_STATUS.perm,
+  CHAT_STATUS.plan,
+  CHAT_STATUS.waitingMachine,
+]);
 
 const DAY_LABEL: Record<TDayGroup, string> = {
   [DAY_GROUP.today]: t('next.sidebar.today'),
@@ -303,6 +316,8 @@ const Sidebar = ({
   const [moreOpen, setMoreOpen] = useState(false);
   const [projectChoice, setProjectChoice] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [foldedDays, setFoldedDays] = useState<ReadonlySet<TDayGroup>>(new Set());
+  // The person's choice of showing the chats a chat delegated; without one they show while one of them is at work.
+  const [kidsChoice, setKidsChoice] = useState<ReadonlyMap<string, boolean>>(new Map());
   // Ids the list has drawn; one that comes in later is fresh and slides in. null until the first list.
   const [known, setKnown] = useState<ReadonlySet<string> | null>(null);
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
@@ -355,10 +370,22 @@ const Sidebar = ({
     );
   };
 
+  // Whether a chat's delegated chats show: undefined for a chat that delegated none.
+  const kidsOpen = (id: string): boolean | undefined => {
+    const kids = sections ? childrenOf(sections, id) : [];
+    if (kids.length === 0) return undefined;
+    return kidsChoice.get(id) ?? kids.some((kid) => KIDS_SHOWN_BY.has(kid.status));
+  };
+  const toggleKids = (id: string) => {
+    const open = kidsOpen(id);
+    if (open === undefined) return;
+    setKidsChoice((current) => new Map(current).set(id, !open));
+  };
+
   // The rows get one handlers object for the life of the list (they are memoized); it reads the latest props here.
-  const latest = useRef({ actions, run, onOpen, renameEnd, favView });
+  const latest = useRef({ actions, run, onOpen, renameEnd, favView, toggleKids });
   useLayoutEffect(() => {
-    latest.current = { actions, run, onOpen, renameEnd, favView };
+    latest.current = { actions, run, onOpen, renameEnd, favView, toggleKids };
   });
   const { onCopyLink, onOpenInNewTab, onTerminal, onStopTerminal, onFork } = actions;
   const hasCopyLink = onCopyLink !== undefined;
@@ -397,10 +424,11 @@ const Sidebar = ({
         ? (id) => act(id, t('next.sidebar.stopTerminalFailed'), (now) => now.onStopTerminal?.(id))
         : undefined,
       fork: hasFork ? (id) => act(id, t('next.handoff.forkFailed'), (now) => now.onFork?.(id)) : undefined,
+      toggleKids: (id) => latest.current.toggleKids(id),
     };
   }, [hasCopyLink, hasNewTab, hasTerminal, hasStopTerminal, hasFork]);
 
-  const renderRow = (chat: ISidebarChat, variant: TRowVariant, enter?: IRowEnter) => (
+  const renderRow = (chat: ISidebarChat, variant: TRowVariant, enter?: IRowEnter, open?: boolean) => (
     <ChatRow
       key={chat.id}
       enter={enter}
@@ -415,8 +443,23 @@ const Sidebar = ({
       favGroups={favGroups}
       slot={slots.get(chat.id) ?? null}
       handlers={handlers}
+      kidsOpen={open}
     />
   );
+
+  // A chat with the chats it delegated under it, folded or shown; a delegated chat that delegated in turn the same.
+  const renderTree = (chat: ISidebarChat, variant: TRowVariant, enter?: IRowEnter): ReactNode => {
+    const open = kidsOpen(chat.id);
+    if (open === undefined || !sections) return renderRow(chat, variant, enter);
+    return (
+      <div key={chat.id} className="hx-tree" aria-expanded={open}>
+        {renderRow(chat, variant, enter, open)}
+        <div className="hx-tree__kids" inert={!open}>
+          <div>{childrenOf(sections, chat.id).map((kid) => renderTree(kid, ROW_VARIANT.delegated))}</div>
+        </div>
+      </div>
+    );
+  };
 
   // The chats of one launch (a prompt on several models) stand together under the prompt, which names the group.
   const renderRows = (
@@ -425,7 +468,7 @@ const Sidebar = ({
     enterOf?: (index: number) => IRowEnter,
   ) =>
     list.map((chat, i) => {
-      const row = renderRow(chat, variant, enterOf?.(i));
+      const row = renderTree(chat, variant, enterOf?.(i));
       if (!chat.launch || list[i - 1]?.launch?.id === chat.launch.id) return row;
       return (
         <Fragment key={chat.id}>

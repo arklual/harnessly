@@ -15,6 +15,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/agents"
 	"github.com/ly-solutions/harnessly/internal/catalog"
 	"github.com/ly-solutions/harnessly/internal/convo"
+	"github.com/ly-solutions/harnessly/internal/delegation"
 	"github.com/ly-solutions/harnessly/internal/design"
 	"github.com/ly-solutions/harnessly/internal/launch"
 	"github.com/ly-solutions/harnessly/internal/limits"
@@ -51,6 +52,8 @@ type v2Live struct {
 	starter  *v2Launcher
 	terms    *v2Terminals // nil when the core has no terminal server
 	designly *v2Designly  // nil when the core cannot start agents
+	// delegation is the agents' delegation of chats to other agents (v2_delegate.go).
+	delegation *delegation.Service
 
 	ready    atomic.Bool
 	kick     chan struct{}
@@ -124,6 +127,7 @@ func newV2Live(d deps, c *core) *v2Live {
 		LimitReset: func(p wire.Provider, now time.Time) wire.Ms {
 			return wire.Ms(limits.ExhaustedReset(c.limits.Read()[string(p)], float64(now.Unix())) * 1000)
 		}})
+	v.delegation = newDelegation(v, runtimeSettings)
 	v.srv = v2Server(d, v.hub, v.rt, v.machine, features, false)
 	v.srv.Uploads = uploads
 	if terminals != nil {
@@ -293,6 +297,8 @@ func (v *v2Live) start(ctx context.Context) {
 		v.wg.Add(1)
 		go func() { defer v.wg.Done(); v.designly.backfill(ctx) }()
 	}
+	v.wg.Add(1)
+	go func() { defer v.wg.Done(); v.serveDelegation(ctx.Done()) }()
 	agent.Log("info", "v2 started")
 }
 

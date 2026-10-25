@@ -127,11 +127,14 @@ type sock struct {
 	ws *websocket.Conn
 }
 
-func (g *rig) dial() *sock {
+func (g *rig) dial() *sock { return g.dialWith("") }
+
+// dialWith opens a page socket whose address names caps (a comma list, "" for none).
+func (g *rig) dialWith(caps string) *sock {
 	g.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	ws, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(g.http.URL, "http")+"/api/v2/socket?machine=local", nil)
+	ws, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(g.http.URL, "http")+"/api/v2/socket?machine=local&caps="+caps, nil)
 	if err != nil {
 		g.t.Fatal(err)
 	}

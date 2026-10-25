@@ -20,7 +20,7 @@ import { holdConversation } from '@/next/stores/cache';
 import { onReconnectNow } from '@/next/stores/connection';
 import { ensureFeed, startEmptyFeed } from '@/next/stores/conversation';
 import { activeMachineStore } from '@/next/stores/machines';
-import { parsePage, type Channel, type ConvId, type MachineId } from '@/next/protocol/v2';
+import { CAPS_QUERY, parsePage, type Channel, type ConvId, type MachineId } from '@/next/protocol/v2';
 
 export const APP = 'next/0.1.0';
 export const HIDDEN_CLOSE_MS = 10 * 60 * 1000;
@@ -74,7 +74,7 @@ class Hub {
     const clock = pageClock();
     c = new RealtimeClient({
       machine: m,
-      url: machineApi(m).ws(),
+      url: machineApi(m).ws(`/socket?${CAPS_QUERY}`),
       device: deviceId(),
       app: APP,
       sink: this.o.sink ?? storeSink,

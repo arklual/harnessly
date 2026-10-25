@@ -38,6 +38,9 @@ func (s RuntimeSettings) over(base RuntimeSettings) RuntimeSettings {
 	if s.RestartContinue == "" {
 		s.RestartContinue = base.RestartContinue
 	}
+	if s.Delegation == nil {
+		s.Delegation = base.Delegation
+	}
 	return s
 }
 
@@ -74,8 +77,8 @@ func (f *FileRuntimeSettings) SetRuntimeSettings(s RuntimeSettings) (RuntimeSett
 	return s, nil
 }
 
-// runtimeSettings serves GET /api/v2/runtime-settings and PUT {idleStop, limitContinue?, restartContinue?}: the settings
-// as they are after it.
+// runtimeSettings serves GET /api/v2/runtime-settings and PUT {idleStop, limitContinue?, restartContinue?, delegation?}:
+// the settings as they are after it.
 func (s *Server) runtimeSettings(w http.ResponseWriter, r *http.Request) {
 	if s.RuntimeSettings == nil {
 		refuse(w, RefuseNotFound)
@@ -83,7 +86,7 @@ func (s *Server) runtimeSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.Method {
 	case http.MethodGet:
-		writeJSON(w, http.StatusOK, s.RuntimeSettings.RuntimeSettings())
+		writeJSON(w, http.StatusOK, settingsFor(s.RuntimeSettings.RuntimeSettings(), CapsOf(r)))
 	case http.MethodPut:
 		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxRuntimeSettingsBody))
 		var next RuntimeSettings
@@ -102,7 +105,7 @@ func (s *Server) runtimeSettings(w http.ResponseWriter, r *http.Request) {
 			refuse(w, RefuseInternal)
 			return
 		}
-		writeJSON(w, http.StatusOK, got)
+		writeJSON(w, http.StatusOK, settingsFor(got, CapsOf(r)))
 	default:
 		w.Header().Set("Allow", "GET, PUT")
 		w.WriteHeader(http.StatusMethodNotAllowed)

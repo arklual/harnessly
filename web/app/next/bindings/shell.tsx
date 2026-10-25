@@ -287,6 +287,10 @@ const Shell = ({ owner }: IShellProps) => {
     () => (currentId === null ? null : (model.chats?.find((item) => item.id === currentId) ?? null)),
     [currentId, model.chats],
   );
+  const parentChat = useMemo(
+    () => (chat?.parentId ? (model.chats?.find((item) => item.id === chat.parentId) ?? null) : null),
+    [chat, model.chats],
+  );
   const notificationItems = useMemo(() => {
     const fromChats = notificationsFromChats(model.chats);
     return fromChats && [...notificationsFromMachines(model.machineNotices), ...fromChats];
@@ -599,6 +603,11 @@ const Shell = ({ owner }: IShellProps) => {
             terminal={term.header}
             background={bg.header}
             goal={headerGoal}
+            parent={
+              parentChat
+                ? { title: parentChat.title, onOpen: () => navigate({ kind: ROUTE.chat, id: parentChat.id }) }
+                : null
+            }
             bell={{
               unread,
               open: notifications !== null,

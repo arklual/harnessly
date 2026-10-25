@@ -290,6 +290,7 @@ export function useShellModel(): IShellModel {
           title: c.title || t('next.shellData.untitled'),
           status,
           ...(waitsFor ? { waitsFor } : {}),
+          ...(c.parentId ? { parentId: c.parentId } : {}),
           pinned: c.pinned,
           projectId: c.projectId,
           createdAt: c.createdAt,

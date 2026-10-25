@@ -138,6 +138,7 @@ const (
 type client struct {
 	ws     *websocket.Conn
 	device string
+	caps   Caps                      // what the page reads of the optional parts (Cap), from the socket's address
 	subs   map[Channel]*subscription // under the hub's lock
 
 	mu     sync.Mutex
@@ -287,7 +288,7 @@ func (s *Server) Socket(w http.ResponseWriter, r *http.Request) {
 	ws.SetReadLimit(readLimit)
 	ctx, cancel := context.WithCancel(context.WithoutCancel(r.Context()))
 	defer cancel()
-	c := &client{ws: ws, subs: map[Channel]*subscription{}, wake: make(chan struct{}, 1), done: make(chan struct{}),
+	c := &client{ws: ws, caps: CapsOf(r), subs: map[Channel]*subscription{}, wake: make(chan struct{}, 1), done: make(chan struct{}),
 		ops: make(chan func(), 4*MaxSubs)}
 	go func() {
 		<-c.done
@@ -416,7 +417,7 @@ func (s *Server) sub(ctx context.Context, c *client, f SubFrame) {
 		c.send(ErrorFrame{Ch: f.Ch, Code: code})
 		return
 	}
-	b, err := Marshal(snap)
+	b, err := Marshal(snapshotFor(snap, c.caps))
 	if err != nil {
 		agent.Log("error", "v2: snapshot does not encode", agent.F{K: "ch", V: string(f.Ch)}, agent.F{K: "error", V: err.Error()})
 		s.Hub.unsubscribe(c, f.Ch)
@@ -439,7 +440,7 @@ func (s *Server) caughtUp(ctx context.Context, sub *subscription, ch Channel, se
 	}
 	cv.Turns, cv.Entries, cv.BeforeTurnID = []Turn{}, []Entry{}, nil
 	cv = FitConv(cv)
-	b, err := Marshal(SnapshotFrame{Ch: ch, Seq: seq, Mode: SnapshotAfter, Conv: &cv})
+	b, err := Marshal(snapshotFor(SnapshotFrame{Ch: ch, Seq: seq, Mode: SnapshotAfter, Conv: &cv}, sub.c.caps))
 	if err != nil {
 		b = nil
 	}

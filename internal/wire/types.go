@@ -201,7 +201,10 @@ type Conversation struct {
 	// AutoContinues are the times the runtime went on by itself — after a limit reset, after a restart cut a turn —
 	// oldest first, the last AutoContinueMax of them: the feed draws each at the message it sent. Absent when none.
 	AutoContinues []AutoContinue `json:"autoContinues,omitempty"`
-	Rev           int64          `json:"rev"`
+	// ParentID is the conversation whose agent delegated this one (an agent's delegate_task): the sidebar nests it under
+	// that one, the parent's feed shows it as a card. Absent for a chat the person started.
+	ParentID *string `json:"parentId,omitempty"`
+	Rev      int64   `json:"rev"`
 
 	// Server only: the tmux session, the transcript and the agent's session id.
 	Session        string `json:"-"`
@@ -475,6 +478,29 @@ type RuntimeSettings struct {
 	IdleStop        IdleStop `json:"idleStop"`
 	LimitContinue   OnOff    `json:"limitContinue,omitempty"`
 	RestartContinue OnOff    `json:"restartContinue,omitempty"`
+	// Delegation is what agents may do with the chats they delegate; absent is DefaultDelegation, and a PUT without it
+	// keeps what was set.
+	Delegation *DelegationSettings `json:"delegation,omitempty"`
+}
+
+// DelegationSettings bound the agents' delegation: how many chats one conversation may have delegated (not deleted),
+// and whether an agent may write to any chat of the machine rather than only to the ones it delegated.
+type DelegationSettings struct {
+	MaxChildren int  `json:"maxChildren"`
+	AnyChat     bool `json:"anyChat"`
+}
+
+// DelegationMaxChildren is the most a person may let one conversation delegate; DefaultDelegation the setting nobody set.
+const DelegationMaxChildren = 10
+
+var DefaultDelegation = DelegationSettings{MaxChildren: 5}
+
+// DelegationOf is the delegation settings in force: s.Delegation, else the defaults.
+func (s RuntimeSettings) DelegationOf() DelegationSettings {
+	if s.Delegation == nil {
+		return DefaultDelegation
+	}
+	return *s.Delegation
 }
 
 // ModelLogMax is how many applied changes of model a conversation keeps.
@@ -1577,6 +1603,10 @@ type ConversationCreateCmd struct {
 	Worktree bool `json:"worktree,omitempty"`
 	// Launch marks the conversation as one of several started by the same prompt on different models.
 	Launch *Launch `json:"launch,omitempty"`
+	// ParentID makes the new conversation a delegated one of that conversation (see Conversation.ParentID).
+	ParentID string `json:"parentId,omitempty"`
+	// Title names the conversation from the start (as a rename would); empty takes the first message's line.
+	Title string `json:"title,omitempty"`
 }
 
 // Launch is what the conversations of one prompt started on several models share: the id of the launch and the prompt.

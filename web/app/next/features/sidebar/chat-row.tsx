@@ -6,13 +6,14 @@ import ChatMenu, { type IChatMenuProps } from '@/next/features/sidebar/chat-menu
 import { STATUS_LOOK } from '@/next/features/sidebar/status';
 import { CHAT_STATUS, type ISidebarChat } from '@/next/features/sidebar/types';
 
-export const ROW_VARIANT = { item: 'item', kid: 'kid', pinned: 'pinned' } as const;
+export const ROW_VARIANT = { item: 'item', kid: 'kid', pinned: 'pinned', delegated: 'delegated' } as const;
 export type TRowVariant = (typeof ROW_VARIANT)[keyof typeof ROW_VARIANT];
 
 const ROW_CLASS: Record<TRowVariant, string> = {
   item: 'hx-item',
   kid: 'hx-item hx-nav__kid',
   pinned: 'hx-item hx-pinned',
+  delegated: 'hx-item hx-item--delegated',
 };
 
 /** The rename field: its own text while it is open, saved on Enter or when it loses focus, dropped on Escape. */
@@ -80,6 +81,8 @@ export interface IRowHandlers {
   terminal: ((id: string) => void) | undefined;
   stopTerminal: ((id: string) => void) | undefined;
   fork: ((id: string) => void) | undefined;
+  /** Shows or hides the chats a chat delegated. */
+  toggleKids?: (id: string) => void;
 }
 
 export const RENAME = { off: 'off', editing: 'editing', saving: 'saving' } as const;
@@ -117,6 +120,8 @@ export interface IChatRowProps {
   handlers: IRowHandlers;
   /** Its place in the sidebar's entrance: the group's delay and the index in its cascade. */
   enter?: IRowEnter;
+  /** Set on a chat that delegated chats: whether they show under it. */
+  kidsOpen?: boolean;
 }
 
 export interface IRowEnter {
@@ -141,6 +146,7 @@ const ChatRow = ({
   slot,
   handlers,
   enter,
+  kidsOpen,
 }: IChatRowProps) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuMount, setMenuMount] = useState<TMenuMount>(MENU_MOUNT.none);
@@ -190,6 +196,18 @@ const ChatRow = ({
           saving={rename === RENAME.saving}
           onDone={(title) => handlers.renameEnd(chat, title)}
         />
+      )}
+      {kidsOpen !== undefined && rename === RENAME.off && (
+        <button
+          type="button"
+          className="hx-item__fold"
+          aria-expanded={kidsOpen}
+          aria-label={kidsOpen ? t('next.sidebar.hideDelegated') : t('next.sidebar.showDelegated')}
+          title={kidsOpen ? t('next.sidebar.hideDelegated') : t('next.sidebar.showDelegated')}
+          onClick={() => handlers.toggleKids?.(chat.id)}
+        >
+          <Icon name="chevron-right" size="sm" />
+        </button>
       )}
       <span className="hx-item__end">
         {busy && (

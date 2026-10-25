@@ -14,16 +14,16 @@ func TestRingReplaysWhatItHolds(t *testing.T) {
 	for seq := int64(1); seq <= 10; seq++ {
 		r.push(ringItem{seq: seq, at: now, frame: []byte(fmt.Sprint(seq))})
 	}
-	if frames, ok := r.since(7, 10, now); !ok || len(frames) != 3 || string(frames[0]) != "8" {
+	if frames, ok := r.since(7, 10, now, AllCaps); !ok || len(frames) != 3 || string(frames[0]) != "8" {
 		t.Fatalf("after 7: %q %v", frames, ok)
 	}
-	if frames, ok := r.since(10, 10, now); !ok || len(frames) != 0 {
+	if frames, ok := r.since(10, 10, now, AllCaps); !ok || len(frames) != 0 {
 		t.Fatalf("after the last: %q %v", frames, ok)
 	}
-	if _, ok := r.since(11, 10, now); ok {
+	if _, ok := r.since(11, 10, now, AllCaps); ok {
 		t.Fatal("a seq past the channel's is not a cursor of it")
 	}
-	if frames, ok := r.since(0, 10, now); !ok || len(frames) != 10 {
+	if frames, ok := r.since(0, 10, now, AllCaps); !ok || len(frames) != 10 {
 		t.Fatalf("from the start: %d %v", len(frames), ok)
 	}
 }
@@ -34,16 +34,16 @@ func TestRingForgetsPastItsSizeAndAge(t *testing.T) {
 	for seq := int64(1); seq <= RingSize+5; seq++ {
 		r.push(ringItem{seq: seq, at: now, frame: []byte{'x'}})
 	}
-	if _, ok := r.since(4, RingSize+5, now); ok {
+	if _, ok := r.since(4, RingSize+5, now, AllCaps); ok {
 		t.Fatal("seq 5 was pushed out: a snapshot is due")
 	}
-	if frames, ok := r.since(5, RingSize+5, now); !ok || len(frames) != RingSize {
+	if frames, ok := r.since(5, RingSize+5, now, AllCaps); !ok || len(frames) != RingSize {
 		t.Fatalf("from the oldest kept: %d %v", len(frames), ok)
 	}
-	if _, ok := r.since(RingSize, RingSize+5, now.Add(RingAge+time.Second)); ok {
+	if _, ok := r.since(RingSize, RingSize+5, now.Add(RingAge+time.Second), AllCaps); ok {
 		t.Fatal("events older than the ring's age do not replay")
 	}
-	if frames, ok := r.since(RingSize+5, RingSize+5, now.Add(time.Hour)); !ok || len(frames) != 0 {
+	if frames, ok := r.since(RingSize+5, RingSize+5, now.Add(time.Hour), AllCaps); !ok || len(frames) != 0 {
 		t.Fatal("a page that missed nothing needs nothing, however old the ring")
 	}
 }

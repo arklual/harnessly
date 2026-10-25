@@ -229,6 +229,12 @@ export const FRAME_ERROR_CODES = [
 ] as const;
 export type FrameErrorCode = (typeof FRAME_ERROR_CODES)[number];
 export const CLIENT_FRAME_KINDS = ['hello', 'sub', 'unsub', 'ping'] as const;
+/** The optional parts of the frames this page reads, named in its socket's address (?caps=…) and in the HTTP calls
+ *  that carry them: the runtime sends them only to a page that names them, so a tab left on an older build never meets
+ *  a field it refuses. Not in hello: a runtime older than the page refuses a field of hello it does not know. */
+export const CLIENT_CAPS = ['delegation'] as const;
+/** CLIENT_CAPS as a query: `caps=…`. */
+export const CAPS_QUERY = `caps=${CLIENT_CAPS.join(',')}`;
 export type ClientFrameKind = (typeof CLIENT_FRAME_KINDS)[number];
 export const SERVER_FRAME_KINDS = ['welcome', 'snapshot', 'ev', 'pong', 'error'] as const;
 export type ServerFrameKind = (typeof SERVER_FRAME_KINDS)[number];
@@ -979,6 +985,7 @@ export interface Conversation {
   origin?: Origin; // the conversation this one was forked or handed off from; absent for one started anew
   limited?: LimitHold; // the last turn ended on the usage limit and the chat waits for its reset; absent otherwise
   autoContinues?: AutoContinue[]; // the times the runtime went on by itself, oldest first (the last 20); absent when none
+  parentId?: ConvId; // the chat whose agent delegated this one; absent for a chat the person started
   rev: number;
 }
 /**
@@ -1061,7 +1068,18 @@ export interface RuntimeSettings {
   limitContinue?: OnOff;
   /** A chat whose turn a restart cut short goes on by itself; absent from an older runtime. */
   restartContinue?: OnOff;
+  /** What agents may do with the chats they delegate; absent: 5 chats each, only their own. */
+  delegation?: DelegationSettings;
 }
+/** How many chats one chat's agent may have delegated at a time (1–10), and whether agents may write to any chat. */
+export interface DelegationSettings {
+  maxChildren: number;
+  anyChat: boolean;
+}
+/** The delegation a runtime keeps when it was never set (wire.DefaultDelegation). */
+export const DEFAULT_DELEGATION: DelegationSettings = { maxChildren: 5, anyChat: false };
+/** The counts «Поручений на один чат» offers. */
+export const DELEGATION_MAX_CHILDREN = [1, 2, 3, 5, 10] as const;
 
 export type AgentState =
   | { k: 'starting'; since: Ms; step: LaunchStep; wait: Wait }
@@ -2119,7 +2137,11 @@ const bgWait: Decoder<BgWait> = object(
 const terminalStop: Decoder<TerminalStop> = object({ at: ms, by: oneOf(TERMINAL_STOP_BYS) }, { idleMs: int });
 const runtimeSettings: Decoder<RuntimeSettings> = object(
   { idleStop: oneOf(IDLE_STOPS) },
-  { limitContinue: oneOf(ON_OFFS), restartContinue: oneOf(ON_OFFS) },
+  {
+    limitContinue: oneOf(ON_OFFS),
+    restartContinue: oneOf(ON_OFFS),
+    delegation: object({ maxChildren: int, anyChat: bool }),
+  },
 );
 const rewindMark: Decoder<RewindMark> = object({
   at: ms,
@@ -2200,6 +2222,7 @@ const conversation: Decoder<Conversation> = object(
     origin,
     limited: limitHold,
     autoContinues: array(autoContinue),
+    parentId: convId,
   },
 );
 

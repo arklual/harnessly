@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"math"
 	"net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"runtime"
@@ -250,5 +251,49 @@ func TestParseUsage(t *testing.T) {
 	}
 	if u, ok := UsageOf(os.Getpid()); !ok || u.PPID != os.Getppid() || u.RSS <= 0 {
 		t.Fatalf("this process: %+v %v", u, ok)
+	}
+}
+
+func TestSocketOwner(t *testing.T) {
+	for _, listen := range []string{"127.0.0.1:0", "[::]:0"} {
+		// On [::] (both stacks) the socket accepted from 127.0.0.1 is listed in tcp6 with v4-mapped addresses.
+		ln, err := net.Listen("tcp", listen)
+		if err != nil {
+			t.Skip(listen, err)
+		}
+		defer ln.Close()
+		conn, err := net.Dial("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		accepted, err := ln.Accept()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer accepted.Close()
+		client := conn.LocalAddr().(*net.TCPAddr).AddrPort()
+		server := conn.RemoteAddr().(*net.TCPAddr).AddrPort()
+		inode, ok := SocketInode(client, server)
+		if !ok {
+			t.Fatalf("%s: no socket %s → %s", listen, client, server)
+		}
+		if !HoldsSocket(os.Getpid(), inode) {
+			t.Fatalf("%s: this process holds the client's end", listen)
+		}
+		if HoldsSocket(1, inode) || HoldsSocket(-1, inode) {
+			t.Fatalf("%s: another process does not", listen)
+		}
+		// The server's end (the accepted socket; on [::] a tcp6 row with v4-mapped addresses) is the same pair the
+		// other way round, another socket.
+		if other, ok := SocketInode(server, client); !ok || other == inode || !HoldsSocket(os.Getpid(), other) {
+			t.Fatalf("%s: the server's end %q, ok %v", listen, other, ok)
+		}
+		if _, ok := SocketInode(netip.AddrPortFrom(netip.MustParseAddr("127.0.0.2"), client.Port()), server); ok {
+			t.Fatalf("%s: another client address does not match", listen)
+		}
+		if _, ok := SocketInode(client, netip.AddrPortFrom(server.Addr(), server.Port()+1)); ok {
+			t.Fatalf("%s: another server port does not match", listen)
+		}
 	}
 }
