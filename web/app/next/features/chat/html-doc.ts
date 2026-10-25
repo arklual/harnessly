@@ -45,6 +45,23 @@ const reporter = (key: string): string =>
   `const send=()=>parent.postMessage({hxFrame:${JSON.stringify(key)},height:Math.ceil(document.documentElement.getBoundingClientRect().height)},'*');` +
   'new ResizeObserver(send).observe(document.documentElement);addEventListener("load",send);send();';
 
+const FORBIDDEN = 'meta, base, form, iframe, frame, frameset, object, embed, link, script, noscript, portal';
+
+/**
+ * What the agent wrote, parsed and stripped of what can steer the frame: its own policy or refresh, a base address,
+ * forms, nested documents, linked files and scripts; links lose their target. Styles and markup stay.
+ */
+export const cleanHtml = (html: string): string => {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  doc.querySelectorAll(FORBIDDEN).forEach((node) => node.remove());
+  doc.querySelectorAll('[target], [ping], [formaction]').forEach((node) => {
+    node.removeAttribute('target');
+    node.removeAttribute('ping');
+    node.removeAttribute('formaction');
+  });
+  return doc.head.innerHTML + doc.body.innerHTML;
+};
+
 /** The whole srcdoc: our policy and base styles first, so nothing the agent wrote can come before them. */
 export const frameDocument = (
   html: string,
@@ -55,6 +72,6 @@ export const frameDocument = (
     `<meta http-equiv="Content-Security-Policy" content="${policyOf(nonce)}">` +
     `<style>${BASE}</style>` +
     (fit ? `<script nonce="${nonce}">${reporter(key)}</script>` : '') +
-    `</head><body>${html}</body></html>`
+    `</head><body>${cleanHtml(html)}</body></html>`
   );
 };

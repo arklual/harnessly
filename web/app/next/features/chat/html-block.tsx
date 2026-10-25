@@ -1,6 +1,6 @@
 // An ```html answer: the page the agent wrote, in a sandboxed frame (html-doc.ts) that grows to its content, with the
 // source one toggle away and the page full size over the feed.
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { frameDocument, FRAME_SANDBOX, isFrameHeight, newNonce } from '@/next/features/chat/html-doc';
 import RichView from '@/next/features/chat/rich-view';
 import Icon from '@/next/ui/icon';
@@ -21,7 +21,8 @@ interface IPageFrameProps {
 
 /** The frame itself. Its document is rebuilt only when the source changes. */
 const PageFrame = ({ html, fit, height, onHeight }: IPageFrameProps) => {
-  const key = useId();
+  // Random per frame: another frame (or the agent's page) cannot guess it to forge a height.
+  const [key] = useState(() => crypto.randomUUID());
   const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
   const doc = useMemo(() => frameDocument(html, { key, nonce: newNonce(), fit }), [html, key, fit]);
 

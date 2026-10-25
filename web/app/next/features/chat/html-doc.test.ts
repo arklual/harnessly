@@ -1,5 +1,12 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { frameDocument, FRAME_SANDBOX, isFrameHeight, policyOf } from '@/next/features/chat/html-doc';
+import {
+  cleanHtml,
+  frameDocument,
+  FRAME_SANDBOX,
+  isFrameHeight,
+  policyOf,
+} from '@/next/features/chat/html-doc';
 
 describe('the sandbox of an HTML answer', () => {
   it('never shares the page origin and grants no way out', () => {
@@ -29,10 +36,11 @@ describe('the sandbox of an HTML answer', () => {
       nonce: 'n0nce',
       fit: true,
     });
-    expect(doc.indexOf('Content-Security-Policy')).toBeLessThan(doc.indexOf('fetch("/api")'));
-    // The only script that carries the nonce is ours; the agent's has none.
-    expect(doc.match(/<script nonce="n0nce">/g)).toHaveLength(1);
-    expect(doc).toContain('<script>fetch("/api")</script>');
+    // The only script left is ours, with the nonce; the agent's is gone.
+    expect(doc.match(/<script/g)).toHaveLength(1);
+    expect(doc).toContain('<script nonce="n0nce">');
+    expect(doc).not.toContain('fetch("/api")');
+    expect(doc).toContain('<p>hi</p>');
   });
 
   it('reports no height when the frame fills the viewer', () => {
@@ -46,5 +54,42 @@ describe('the sandbox of an HTML answer', () => {
     expect(isFrameHeight({ hxFrame: 'k', height: '120' }, 'k')).toBe(false);
     expect(isFrameHeight({ hxFrame: 'k', height: Infinity }, 'k')).toBe(false);
     expect(isFrameHeight(null, 'k')).toBe(false);
+  });
+
+  it("strips what could steer the frame out of the agent's page", () => {
+    const out = cleanHtml(
+      '<meta http-equiv="refresh" content="0;url=https://x.example"><base href="https://x.example/">' +
+        '<link rel="stylesheet" href="https://x.example/a.css"><style>p{color:red}</style>' +
+        '<form action="https://x.example"><button formaction="https://y.example">go</button></form>' +
+        '<iframe src="https://x.example"></iframe><object data="x"></object><embed src="x">' +
+        '<a href="https://x.example" target="_blank" ping="https://y.example">link</a><script>1</script><p>kept</p>',
+    );
+    for (const gone of [
+      '<meta',
+      '<base',
+      '<link',
+      '<form',
+      '<iframe',
+      '<object',
+      '<embed',
+      '<script',
+      'target=',
+      'ping=',
+      'formaction',
+    ])
+      expect(out).not.toContain(gone);
+    expect(out).toContain('<style>p{color:red}</style>');
+    expect(out).toContain('<p>kept</p>');
+    expect(out).toContain('>link</a>');
+  });
+
+  it('puts the cleaned page in the document, not the raw one', () => {
+    const doc = frameDocument('<meta http-equiv="refresh" content="0;url=https://x.example"><p>hi</p>', {
+      key: 'k',
+      nonce: 'n',
+      fit: false,
+    });
+    expect(doc).not.toContain('refresh');
+    expect(doc).toContain('<p>hi</p>');
   });
 });
