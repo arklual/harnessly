@@ -156,6 +156,7 @@ const ToolPane = ({
         <button
           type="button"
           className="hx-head-btn hx-tipped hx-strip__max"
+          data-keeps-term-focus=""
           aria-label={maxLabel}
           onClick={onToggleMax}
         >
