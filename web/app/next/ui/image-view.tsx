@@ -1,11 +1,13 @@
 // A picture opened from its square: full size over a scrim, it grows in and shrinks out; Esc, the scrim and the cross close it.
 // With its neighbours (the other pictures of the same message) ← and →, the side buttons and a swipe sideways step
-// through them (a swipe is a touch or a pen moving mostly sideways by at least SWIPE_PX).
-import { useEffect, useRef, type PointerEvent } from 'react';
+// through them (a swipe is a touch or a pen moving mostly sideways by at least SWIPE_PX, and only while the picture
+// is fitted). The picture zooms: wheel, pinch, double click or tap, and a drag pans it (ui/use-image-zoom.ts).
+import { useEffect, useRef, type MouseEvent, type PointerEvent } from 'react';
 import { t } from '@/next/i18n';
 import Icon from '@/next/ui/icon';
 import { usePortalContainer } from '@/next/ui/portal';
 import { usePresence } from '@/next/ui/presence';
+import useImageZoom from '@/next/ui/use-image-zoom';
 import { createPortal } from 'react-dom';
 
 export const IMAGE_VIEW_EXIT_MS = 200;
@@ -32,7 +34,9 @@ const ImageView = ({ item, onClose, position, onStep }: IImageViewProps) => {
   const { value, state } = usePresence(item, IMAGE_VIEW_EXIT_MS);
   const container = usePortalContainer();
   const ref = useRef<HTMLDivElement>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
   const open = item !== null;
+  const zoom = useImageZoom(ref, imgRef, value !== null, value?.src);
   const start = useRef<{ x: number; y: number } | null>(null);
   // The click that ends a swipe is not a tap on the scrim.
   const swiped = useRef(false);
@@ -58,15 +62,17 @@ const ImageView = ({ item, onClose, position, onStep }: IImageViewProps) => {
   const onUp = (event: PointerEvent) => {
     const from = start.current;
     start.current = null;
-    if (!from || !many) return;
+    if (!from || !many || !zoom.current.swipeOk) return;
     const dx = event.clientX - from.x;
     const dy = event.clientY - from.y;
     if (Math.abs(dx) < SWIPE_PX || Math.abs(dx) < Math.abs(dy) * 1.5) return;
     swiped.current = true;
     onStep(dx < 0 ? 1 : -1);
   };
-  const onTap = () => {
-    if (swiped.current) {
+  const onTap = (event: MouseEvent) => {
+    // The picture itself is for zooming (a double click is two clicks), the scrim around it closes.
+    const onPicture = event.target instanceof Element && event.target.closest('.hx-imgview__img') !== null;
+    if (swiped.current || zoom.current.dragged || onPicture) {
       swiped.current = false;
       return;
     }
@@ -86,7 +92,14 @@ const ImageView = ({ item, onClose, position, onStep }: IImageViewProps) => {
       onPointerUp={onUp}
       onPointerCancel={() => (start.current = null)}
     >
-      <img key={value.src} className="hx-imgview__img" src={value.src} alt={value.name} />
+      <img
+        ref={imgRef}
+        key={value.src}
+        draggable={false}
+        className="hx-imgview__img"
+        src={value.src}
+        alt={value.name}
+      />
       {value.caption && <span className="hx-imgview__cap">{value.caption}</span>}
       <span className="hx-imgview__name">
         {value.name}
