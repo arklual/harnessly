@@ -429,21 +429,32 @@ func scopeOf(label string, plan bool) wire.PermissionScope {
 
 // --- stop ---
 
+// interrupt presses Escape in the agent's pane. Nothing on the screen stands in its way, the box's text least of all:
+// a Stop is the person's, and the state on record may be behind the screen (a turn taken for ended while the agent
+// waits on its model with nothing drawn, a short pane that hid the spinner). Only an agent that is not running, or a
+// second Stop on the heels of the first, is refused — and the refusal is logged.
 func (c *conv) interrupt(m wire.InterruptCmd, now time.Time) wire.CmdResult {
+	working := false
 	switch c.rec.State.K {
 	case wire.StateWorking, wire.StateWaitingQuestion, wire.StateWaitingPermission:
+		working = true
+	case wire.StateIdle, wire.StateReady, wire.StateUnknown:
 	default:
-		return wire.Refused(wire.RefuseNotWorking)
+		return c.refuseInterrupt(wire.RefuseNotWorking, "agent not running")
 	}
 	if !c.interruptAt.IsZero() && now.Sub(c.interruptAt) < interruptHold {
-		return wire.Refused(wire.RefuseNotWorking)
+		return c.refuseInterrupt(wire.RefuseNotWorking, "stopped a moment ago")
 	}
 	pane := c.d.Machine.Pane(c.rec.Session)
 	if pane == nil {
-		return wire.Refused(wire.RefuseAgentGone)
+		return c.refuseInterrupt(wire.RefuseAgentGone, "no pane")
 	}
 	c.interruptAt = now
-	if m.Pauses() {
+	if !working {
+		c.d.Log.Info("interrupt of an agent not on record as working", "conv", c.rec.ID, "state", string(c.rec.State.K))
+	}
+	// The queue waits for the interrupt to end the turn; a turn not on record ends nothing, so its queue is not held.
+	if m.Pauses() && working {
 		c.interrupting = true
 		c.change(c.box.Pause(wire.PausedInterrupted, now), now)
 	}
@@ -464,4 +475,9 @@ func (c *conv) interrupt(m wire.InterruptCmd, now time.Time) wire.CmdResult {
 		return wire.Accepted(wire.ConvChannel(c.rec.ID), c.seq+1)
 	}
 	return wire.Accepted(wire.ConvChannel(c.rec.ID), c.mark)
+}
+
+func (c *conv) refuseInterrupt(code wire.RefuseCode, why string) wire.CmdResult {
+	c.d.Log.Warn("interrupt refused", "conv", c.rec.ID, "state", string(c.rec.State.K), "code", string(code), "why", why)
+	return wire.Refused(code)
 }

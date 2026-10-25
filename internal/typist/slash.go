@@ -2,6 +2,7 @@ package typist
 
 import (
 	"errors"
+	"fmt"
 	"regexp"
 	"time"
 
@@ -79,10 +80,22 @@ func (a answers) refusals(plain string) int {
 // lost, a question closed) is cleared out of the box, never left for the next message to find.
 func slash(p Pane, c Clock, line string, a answers) error {
 	err := slashOnce(p, c, line, a)
-	if err != nil && err != ErrNotAtPrompt && err != ErrInputOccupied {
+	if err != nil && !errors.Is(err, ErrNotAtPrompt) && !errors.Is(err, ErrInputOccupied) {
 		ClearOwn(p, c, wire.ProviderClaude, line, false)
 	}
 	return err
+}
+
+// occupied is ErrInputOccupied with what the box was read to hold, for the journal to say what stood in the way.
+func occupied(s Screen) error {
+	text := s.Box
+	if text == "" {
+		text = s.Input
+	}
+	if rs := []rune(text); len(rs) > 80 {
+		text = string(rs[:80]) + "…"
+	}
+	return fmt.Errorf("%w: %q", ErrInputOccupied, text)
 }
 
 func slashOnce(p Pane, c Clock, line string, a answers) error {
@@ -93,11 +106,11 @@ func slashOnce(p Pane, c Clock, line string, a answers) error {
 	case before.Input != "" && HarnessLeftover(before, wire.ProviderClaude):
 		// An earlier command of ours left in the box: it goes first.
 		if !ClearOwn(p, c, wire.ProviderClaude, before.Box, false) {
-			return ErrInputOccupied
+			return occupied(before)
 		}
 		before = Look(p, wire.ProviderClaude)
 	case before.Input != "":
-		return ErrInputOccupied
+		return occupied(before)
 	}
 	was, kept, refused := a.applied(before.Plain), screen.CountKept(before.Plain), a.refusals(before.Plain)
 	_, echoed := screen.LastEcho(before.Plain, line)
