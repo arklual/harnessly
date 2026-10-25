@@ -18,6 +18,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
 	"github.com/ly-solutions/harnessly/internal/launch"
 	"github.com/ly-solutions/harnessly/internal/locale"
+	"github.com/ly-solutions/harnessly/internal/oomguard"
 	"github.com/ly-solutions/harnessly/internal/sidechat"
 	"github.com/ly-solutions/harnessly/internal/status"
 )
@@ -307,7 +308,8 @@ func (a *api) evalStart(c *call) {
 	if node == "" {
 		node = "node"
 	}
-	cmd := exec.Command(node, a.l.EvalRunner, runID)
+	program, args := oomguard.Unprotected(node, a.l.EvalRunner, runID)
+	cmd := exec.Command(program, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
 		agent.Log("warn", "eval runner did not start", agent.F{K: "err", V: err.Error()})
