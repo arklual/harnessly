@@ -1,6 +1,7 @@
 // A picture opened from its square: full size over a scrim, it grows in and shrinks out; Esc, the scrim and the cross close it.
-// With its neighbours (the other pictures of the same message) ← and → and the side buttons step through them.
-import { useEffect, useRef } from 'react';
+// With its neighbours (the other pictures of the same message) ← and →, the side buttons and a swipe sideways step
+// through them (a swipe is a touch or a pen moving mostly sideways by at least SWIPE_PX).
+import { useEffect, useRef, type PointerEvent } from 'react';
 import { t } from '@/next/i18n';
 import Icon from '@/next/ui/icon';
 import { usePortalContainer } from '@/next/ui/portal';
@@ -9,9 +10,14 @@ import { createPortal } from 'react-dom';
 
 export const IMAGE_VIEW_EXIT_MS = 200;
 
+/** How far a finger has to travel sideways to step to the next picture. */
+export const SWIPE_PX = 48;
+
 export interface IImageViewItem {
   src: string;
   name: string;
+  /** A line under the name: where the picture comes from, when. */
+  caption?: string;
 }
 
 interface IImageViewProps {
@@ -27,6 +33,9 @@ const ImageView = ({ item, onClose, position, onStep }: IImageViewProps) => {
   const container = usePortalContainer();
   const ref = useRef<HTMLDivElement>(null);
   const open = item !== null;
+  const start = useRef<{ x: number; y: number } | null>(null);
+  // The click that ends a swipe is not a tap on the scrim.
+  const swiped = useRef(false);
 
   useEffect(() => {
     if (!open) return;
@@ -42,6 +51,27 @@ const ImageView = ({ item, onClose, position, onStep }: IImageViewProps) => {
   const many = position !== undefined && position.of > 1 && onStep !== undefined;
 
   if (!value) return null;
+  const onDown = (event: PointerEvent) => {
+    start.current = { x: event.clientX, y: event.clientY };
+    swiped.current = false;
+  };
+  const onUp = (event: PointerEvent) => {
+    const from = start.current;
+    start.current = null;
+    if (!from || !many) return;
+    const dx = event.clientX - from.x;
+    const dy = event.clientY - from.y;
+    if (Math.abs(dx) < SWIPE_PX || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    swiped.current = true;
+    onStep(dx < 0 ? 1 : -1);
+  };
+  const onTap = () => {
+    if (swiped.current) {
+      swiped.current = false;
+      return;
+    }
+    onClose();
+  };
   const body = (
     <div
       ref={ref}
@@ -51,9 +81,13 @@ const ImageView = ({ item, onClose, position, onStep }: IImageViewProps) => {
       aria-modal="true"
       aria-label={value.name}
       tabIndex={-1}
-      onClick={onClose}
+      onClick={onTap}
+      onPointerDown={onDown}
+      onPointerUp={onUp}
+      onPointerCancel={() => (start.current = null)}
     >
       <img key={value.src} className="hx-imgview__img" src={value.src} alt={value.name} />
+      {value.caption && <span className="hx-imgview__cap">{value.caption}</span>}
       <span className="hx-imgview__name">
         {value.name}
         {many && <span className="hx-imgview__pos">{` · ${position.at} / ${position.of}`}</span>}

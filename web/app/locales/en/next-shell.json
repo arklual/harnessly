@@ -210,6 +210,16 @@
     "one": "{n} running",
     "other": "{n} running"
   },
+  "next.bg.agentsRunOf": {
+    "one": "{n} of {total} running",
+    "other": "{n} of {total} running"
+  },
+  "next.bg.commandsRunOf": {
+    "one": "{n} of {total} running",
+    "other": "{n} of {total} running"
+  },
+  "next.shots.title": "Screenshots",
+  "next.shots.byAgent": "Agent",
   "next.bg.countDone": {
     "one": "{n} done",
     "other": "{n} done"
@@ -222,6 +232,7 @@
   "next.recap.more": "Show all",
   "next.recap.less": "Collapse",
   "next.header.recap": "What's happening",
+  "next.header.shots": "Screenshots",
   "next.bg.waiting": {
     "one": "Waiting for {n} background agent",
     "other": "Waiting for {n} background agents"

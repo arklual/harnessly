@@ -216,6 +216,9 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, parts []string) {
 	case len(parts) == 2 && (parts[1] == "files" || parts[1] == "file"):
 		s.files(ctx, w, r, id, parts[1] == "file")
 		return
+	case len(parts) == 2 && parts[1] == "shot":
+		s.shot(ctx, w, r, id)
+		return
 	case len(parts) == 2 && parts[1] == "tasks":
 		s.tasks(ctx, w, r, id)
 		return

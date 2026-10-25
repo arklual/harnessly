@@ -88,7 +88,7 @@
         "turn_started", "step", "entry_update", "entry_replace", "now", "question_asked",
         "permission_requested", "plan_proposed", "gate_updated", "compaction", "turn_finished",
         "turn_failed", "queue_changed", "prompt_state", "message_upsert", "background_upsert",
-        "background_removed"
+        "background_removed", "shots_set"
       ]
     },
     "CompactionPhase": {"enum": ["started", "finished"]},
@@ -1322,6 +1322,17 @@
         "state": {"$ref": "#/$defs/GateState"}
       }
     },
+    "Shot": {
+      "type": "object",
+      "required": ["id", "name", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "name": {"type": "string", "minLength": 1},
+        "at": {"type": "number"},
+        "agent": {"type": "string"}
+      }
+    },
     "BackgroundTask": {
       "type": "object",
       "required": [
@@ -1453,6 +1464,7 @@
         "questions": {"type": "array", "items": {"$ref": "#/$defs/Question"}},
         "permissions": {"type": "array", "items": {"$ref": "#/$defs/Permission"}},
         "background": {"type": "array", "items": {"$ref": "#/$defs/BackgroundTask"}},
+        "shots": {"type": "array", "maxItems": 30, "items": {"$ref": "#/$defs/Shot"}},
         "now": {"oneOf": [{"$ref": "#/$defs/Now"}, {"type": "null"}]}
       }
     },
@@ -1664,6 +1676,15 @@
           "required": ["type", "id"],
           "additionalProperties": false,
           "properties": {"type": {"const": "background_removed"}, "id": {"type": "string", "minLength": 1}}
+        },
+        {
+          "type": "object",
+          "required": ["type", "shots"],
+          "additionalProperties": false,
+          "properties": {
+            "type": {"const": "shots_set"},
+            "shots": {"type": "array", "maxItems": 30, "items": {"$ref": "#/$defs/Shot"}}
+          }
         }
       ]
     },

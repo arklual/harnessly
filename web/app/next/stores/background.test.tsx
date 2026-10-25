@@ -52,7 +52,16 @@ const Rail = () => {
   const tasks = useBackground(CONV);
   if (tasks.length === 0) return null;
   return (
-    <BackgroundPanel tasks={tasks} recap={null} shown now={70_000} stopping={new Set()} onStop={vi.fn()} />
+    <BackgroundPanel
+      tasks={tasks}
+      recap={null}
+      shots={[]}
+      shotSrc={() => ''}
+      shown
+      now={70_000}
+      stopping={new Set()}
+      onStop={vi.fn()}
+    />
   );
 };
 

@@ -121,6 +121,9 @@ type conv struct {
 	metaReading     bool
 	metaAt          time.Time
 	launchUltracode bool
+	// shots are the pictures the agent looked at, newest first, and shotPaths the files they are, by id.
+	shots     []wire.Shot
+	shotPaths map[string]string
 
 	deletedAt wire.Ms
 
@@ -1005,7 +1008,7 @@ func (c *conv) snapshot(now time.Time) wire.ConvSnapshot {
 	c.bgOpened = true
 	ts, es, before := c.fd.Snapshot(snapshotTurns)
 	return wire.ConvSnapshot{Turns: ts, Entries: es, BeforeTurnID: before, Queue: c.box.Queue(), Messages: c.box.Messages(now),
-		Questions: c.questions(), Permissions: c.permissions(), Background: c.background(), Now: c.nowVal}
+		Questions: c.questions(), Permissions: c.permissions(), Background: c.background(), Shots: slices.Clone(c.shots), Now: c.nowVal}
 }
 
 func itoa(n int64) string {

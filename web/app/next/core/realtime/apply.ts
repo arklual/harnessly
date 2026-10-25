@@ -21,6 +21,7 @@ import {
   feedStore,
   markFeedError,
   removeBackground,
+  setShots,
 } from '@/next/stores/conversation';
 import { conversationsStore, convsCachedStore, convsLoadedStore } from '@/next/stores/conversations';
 import { favoritesStore } from '@/next/stores/favorites';
@@ -158,6 +159,9 @@ export function applyConvEvent(machine: MachineId, conv: ConvId, e: ConvEvent): 
       return;
     case 'background_removed':
       removeBackground(conv, e.id);
+      return;
+    case 'shots_set':
+      setShots(conv, e.shots);
   }
 }
 

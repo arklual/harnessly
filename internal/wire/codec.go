@@ -396,6 +396,7 @@ var events = map[EventType]func([]byte) (Event, error){
 	EvMessageUpsert:       as[MessageUpsertEv, Event],
 	EvBackgroundUpsert:    as[BackgroundUpsertEv, Event],
 	EvBackgroundRemoved:   as[BackgroundRemovedEv, Event],
+	EvShotsSet:            as[ShotsSetEv, Event],
 }
 
 // as decodes a T strictly and hands it over as its union U.
@@ -583,6 +584,11 @@ func (e BackgroundUpsertEv) MarshalJSON() ([]byte, error) {
 
 func (e BackgroundRemovedEv) MarshalJSON() ([]byte, error) {
 	type plain BackgroundRemovedEv
+	return eventJSON(e, plain(e))
+}
+
+func (e ShotsSetEv) MarshalJSON() ([]byte, error) {
+	type plain ShotsSetEv
 	return eventJSON(e, plain(e))
 }
 

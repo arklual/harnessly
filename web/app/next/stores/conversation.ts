@@ -10,6 +10,7 @@ import { createKeyedStore, inBatch, onBatchEnd, sameItems, useKey, useSlice } fr
 import type { Cursor } from '@/next/core/realtime/client';
 import type {
   BackgroundTask,
+  Shot,
   ClientId,
   ConvId,
   ConvSnapshot,
@@ -66,6 +67,7 @@ export const nowStore = createKeyedStore<ConvId, Now>();
 export const gatesStore = createKeyedStore<ConvId, GatesView>();
 export const queueStore = createKeyedStore<ConvId, Queue>();
 export const backgroundStore = createKeyedStore<ConvId, BackgroundTask[]>();
+export const shotsStore = createKeyedStore<ConvId, Shot[]>();
 /**
  * The client ids of the person's messages the feed already holds as entries (a turn's prompt or a steered message
  * inside it): such a message stands in the feed and nowhere else, so the stack over the field and the bubbles of
@@ -88,6 +90,8 @@ export const useNow = (conv: ConvId | null) => useKey(nowStore, conv) ?? null;
 export const useQueue = (conv: ConvId | null) => useKey(queueStore, conv) ?? null;
 export const useBackground = (conv: ConvId | null): BackgroundTask[] => useKey(backgroundStore, conv) ?? NONE;
 export const useGates = (conv: ConvId | null): GatesView => useKey(gatesStore, conv) ?? EMPTY_GATES;
+/** The pictures the agent looked at, newest first; null until the conversation's snapshot has come. */
+export const useShots = (conv: ConvId | null): Shot[] | null => useKey(shotsStore, conv) ?? null;
 const NONE: BackgroundTask[] = [];
 
 /** The rows of the feed only: re-renders when a row comes or goes, not when a turn's insides change. */
@@ -336,6 +340,10 @@ export function applyBackground(conv: ConvId, task: BackgroundTask): void {
   backgroundStore.patch(conv, (list = []) => upsertById(list, task));
 }
 
+export function setShots(conv: ConvId, shots: Shot[]): void {
+  shotsStore.patch(conv, (have) => (have && same(have, shots) ? have : shots));
+}
+
 export function removeBackground(conv: ConvId, id: string): void {
   backgroundStore.patch(conv, (list) =>
     list?.some((x) => x.id === id) ? list.filter((x) => x.id !== id) : list,
@@ -418,6 +426,7 @@ export function applyConvSnapshot(
   const gates = { questions: data.questions, permissions: data.permissions };
   gatesStore.patch(conv, (have) => (have && same(have, gates) ? have : gates));
   backgroundStore.patch(conv, (have) => (have && same(have, data.background) ? have : data.background));
+  setShots(conv, data.shots ?? []);
 }
 
 /**
@@ -481,6 +490,7 @@ export function dropConversationData(conv: ConvId): void {
   gatesStore.delete(conv);
   queueStore.delete(conv);
   backgroundStore.delete(conv);
+  shotsStore.delete(conv);
   fedStore.delete(conv);
 }
 

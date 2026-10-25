@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/sessionmeta"
+	"github.com/ly-solutions/harnessly/internal/shots"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
@@ -15,19 +16,67 @@ const metaEvery = 3 * time.Second
 // watchMeta reads, off the actor and now and then, the effort the agent really runs on its /goal and its recap, and gives them
 // back on the actor. The transcript is the only place that says them: the box shows them, the hooks do not.
 func (c *conv) watchMeta(now time.Time) {
-	if c.d.Meta == nil || c.deletedAt != 0 || c.rec.Provider != wire.ProviderClaude || c.rec.TranscriptPath == "" {
+	if c.d.Meta == nil && c.d.Shots == nil || c.deletedAt != 0 || c.rec.Provider != wire.ProviderClaude || c.rec.TranscriptPath == "" {
 		return
 	}
 	if c.metaReading || now.Sub(c.metaAt) < metaEvery {
 		return
 	}
 	c.metaReading, c.metaAt = true, now
-	meta, path := c.d.Meta, c.rec.TranscriptPath
-	c.spawn(func() any { return meta.Read(path) }, func(r any) {
+	meta, pics, path := c.d.Meta, c.d.Shots, c.rec.TranscriptPath
+	c.spawn(func() any {
+		var out metaRead
+		if meta != nil {
+			out.info = meta.Read(path)
+		}
+		if pics != nil {
+			out.shots = pics.Read(path)
+		}
+		return out
+	}, func(r any) {
 		c.metaReading = false
-		info, _ := r.(sessionmeta.Info)
-		c.metaApply(info, c.d.Clock.Now())
+		got, _ := r.(metaRead)
+		now := c.d.Clock.Now()
+		if c.d.Meta != nil {
+			c.metaApply(got.info, now)
+		}
+		c.shotsApply(got.shots)
 	})
+}
+
+// metaRead is what one look at the transcripts found.
+type metaRead struct {
+	info  sessionmeta.Info
+	shots []shots.Shot
+}
+
+// shotsApply makes the list of pictures the transcripts' latest: a change goes out whole. Where the files are stays
+// here, off the wire: a picture is asked for by its id and found in this list or not at all.
+func (c *conv) shotsApply(list []shots.Shot) {
+	if c.deletedAt != 0 {
+		return
+	}
+	next := make([]wire.Shot, len(list))
+	paths := make(map[string]string, len(list))
+	for i, s := range list {
+		w := wire.Shot{ID: s.ID, Name: s.Name(), At: wire.Ms(s.At)}
+		if s.Agent != "" {
+			agent := s.Agent
+			w.Agent = &agent
+		}
+		next[i] = w
+		paths[s.ID] = s.Path
+	}
+	c.shotPaths = paths
+	if len(next) == len(c.shots) && slices.EqualFunc(next, c.shots, sameShot) {
+		return
+	}
+	c.shots = next
+	c.emit(wire.ShotsSetEv{Shots: slices.Clone(next)})
+}
+
+func sameShot(a, b wire.Shot) bool {
+	return a.ID == b.ID && a.Name == b.Name && a.At == b.At && (a.Agent == nil) == (b.Agent == nil) && (a.Agent == nil || *a.Agent == *b.Agent)
 }
 
 // metaApply makes the record say what the transcript says. An effort the transcript does not state stays as it was

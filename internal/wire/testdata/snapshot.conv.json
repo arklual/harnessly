@@ -325,6 +325,10 @@
         "outputPath": "/tmp/claude-1001/tasks/bash_3.output"
       }
     ],
+    "shots": [
+      {"id": "5d41402abc4b", "name": "checkout-mobile.png", "at": 1792656100000, "agent": "Найти точки сборки id"},
+      {"id": "7d793037a076", "name": "home.png", "at": 1792656000000}
+    ],
     "now": {
       "turnId": "c:3f1d2a9e-7c41-4b8e-9a51-0d6c2b7e8f10#0",
       "thought": "Сверяю коды отказов",
