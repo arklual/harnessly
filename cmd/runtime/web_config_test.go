@@ -25,11 +25,12 @@ func TestPageConfigFromEnv(t *testing.T) {
 		"RUNTIME_WEB_COPY_FILE":       "",
 		"RUNTIME_LAYOUT_KEY":          "",
 		"RUNTIME_LAUNCH_DEFAULTS_KEY": "",
+		"RUNTIME_DESIGN_NAME":         "",
 	} {
 		t.Setenv(k, v)
 	}
 	c := pageConfigFromEnv()
-	if c.ProductName != "Acme" || c.Locale != "ru" || c.LayoutKey != "layout" || c.LaunchDefaultsKey != "launchDefaults" {
+	if c.ProductName != "Acme" || c.DesignName != "Designly" || c.Locale != "ru" || c.LayoutKey != "layout" || c.LaunchDefaultsKey != "launchDefaults" {
 		t.Fatalf("%+v", c)
 	}
 	if c.ArtifactsURL == nil || *c.ArtifactsURL != "https://docs.example.com" || c.BoardsURL == nil || *c.BoardsURL != "https://boards.example.com" {

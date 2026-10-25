@@ -18,8 +18,8 @@ const testHost = "gitlab.example.org"
 
 // updated is when the merge requests of a project last changed; searchable the projects the GitLab's search finds.
 var (
-	updated    = map[string]string{"team/harnessly": "2026-10-20T10:00:00Z", "other/harnessly": "2026-10-23T10:00:00Z", "ai/llm-platform": "2026-10-01T10:00:00Z"}
-	searchable = map[string][]string{"tickets": {"ticksly/tickets", "elsewhere/tickets"}, "empty": nil}
+	updated    = map[string]string{"team/harnessly": "2026-10-20T10:00:00Z", "other/harnessly": "2026-10-23T10:00:00Z", "ai/model-gateway": "2026-10-01T10:00:00Z"}
+	searchable = map[string][]string{"tickets": {"acme/tickets", "elsewhere/tickets"}, "empty": nil}
 )
 
 // openFixture is a runtime whose GitLab holds the merge requests in have ("group/proj!iid"), and whose chats stand in
@@ -28,7 +28,7 @@ func openFixture(have map[string]string, asked *atomic.Int32) v2Open {
 	remotes := map[string][]string{
 		"/w/repo":               {"https://github.com/o/r.git", "git@" + testHost + ":group/sub/proj.git"},
 		"/w/umbrella/harnessly": {"git@" + testHost + ":team/harnessly.git"},
-		"/w/umbrella/llm":       {"https://" + testHost + "/ai/llm-platform.git"},
+		"/w/umbrella/llm":       {"https://" + testHost + "/ai/model-gateway.git"},
 		"/w/umbrella/mirror":    {"https://github.com/o/mirror.git"},
 		"/w/umbrella/twin":      {"git@" + testHost + ":other/harnessly.git"},
 	}
@@ -45,7 +45,7 @@ func openFixture(have map[string]string, asked *atomic.Int32) v2Open {
 			}
 			return []sources.MRMention{m("a/old", "9"), m("a/b", "42"), m("a/new", "9"), {Host: "evil.example", Project: "x/y", IID: "9"}}
 		},
-		targets: panel.Targets{GitLabHosts: []string{testHost}, TrackerHosts: []string{"tracker.example.org"}, TaskKey: regexp.MustCompile(`^TCK-\d+$`)},
+		targets: panel.Targets{GitLabHosts: []string{testHost}, TrackerHosts: []string{"tracker.example.org"}, TaskKey: regexp.MustCompile(`^ABC-\d+$`)},
 		remotes: func(_ context.Context, dir string) []string { return remotes[dir] },
 		repos: func(dir string) []string {
 			if dir == "/w/umbrella" {
@@ -86,8 +86,8 @@ func TestV2OpenTakesTheMergeRequestOfTheChatsCheckout(t *testing.T) {
 		{"repo", "!42", "gitlab", mrURL("group/sub/proj", 42)},
 		// What the chat's own texts link wins over the checkout, the latest first; both are offered.
 		{"talk", "!42", "gitlab", mrURL("a/b", 42)},
-		{"repo", "TCK-7", "task", "TCK-7"},
-		{"repo", "https://tracker.example.org/issue/TCK-7", "task", "TCK-7"},
+		{"repo", "ABC-7", "task", "ABC-7"},
+		{"repo", "https://tracker.example.org/issue/ABC-7", "task", "ABC-7"},
 		{"repo", "https://example.com/", "browser", "https://example.com/"},
 	}
 	for _, c := range cases {
@@ -106,7 +106,7 @@ func TestV2OpenTakesTheMergeRequestOfTheChatsCheckout(t *testing.T) {
 	if got := opens(t, o, "repo", "WORD-1"); got != nil {
 		t.Errorf("an unknown key opens %+v", got)
 	}
-	if _, err := o.Open(context.Background(), "gone", "TCK-1"); err == nil || errors.Is(err, wire.ErrNothingToOpen) {
+	if _, err := o.Open(context.Background(), "gone", "ABC-1"); err == nil || errors.Is(err, wire.ErrNothingToOpen) {
 		t.Errorf("a conversation that is not here opens: %v", err)
 	}
 }
@@ -136,29 +136,29 @@ func TestV2OpenIgnoresLinksOfOtherServers(t *testing.T) {
 
 func TestV2OpenFindsTheProjectInAFolderOfRepositories(t *testing.T) {
 	have := map[string]string{
-		"team/harnessly!80":   "Chips that open",
-		"other/harnessly!80":  "",
-		"ai/llm-platform!104": "Models",
-		"team/harnessly!5":    "Five",
+		"team/harnessly!80":    "Chips that open",
+		"other/harnessly!80":   "",
+		"ai/model-gateway!104": "Models",
+		"team/harnessly!5":     "Five",
 	}
 	o := openFixture(have, nil)
 	o.state = &mrState{}
 
 	// The name before the number picks the project: by the last segment, by the whole path or by the folder's name.
 	single := map[string]string{
-		"llm-platform !104":    mrURL("ai/llm-platform", 104),
-		"ai/llm-platform !104": mrURL("ai/llm-platform", 104),
-		"llm !104":             mrURL("ai/llm-platform", 104),
-		"!104":                 mrURL("ai/llm-platform", 104),
-		"team/harnessly !80":   mrURL("team/harnessly", 80),
-		"other/harnessly !80":  mrURL("other/harnessly", 80),
-		"!5":                   mrURL("team/harnessly", 5),
-		"a word before !104":   "",
-		"Harnessly !5":         mrURL("team/harnessly", 5),
-		"unknown/project !104": mrURL("ai/llm-platform", 104),
-		"harnessly !104":       "",
-		"llm-platform !999":    "",
-		"!999":                 "",
+		"model-gateway !104":    mrURL("ai/model-gateway", 104),
+		"ai/model-gateway !104": mrURL("ai/model-gateway", 104),
+		"llm !104":              mrURL("ai/model-gateway", 104),
+		"!104":                  mrURL("ai/model-gateway", 104),
+		"team/harnessly !80":    mrURL("team/harnessly", 80),
+		"other/harnessly !80":   mrURL("other/harnessly", 80),
+		"!5":                    mrURL("team/harnessly", 5),
+		"a word before !104":    "",
+		"Harnessly !5":          mrURL("team/harnessly", 5),
+		"unknown/project !104":  mrURL("ai/model-gateway", 104),
+		"harnessly !104":        "",
+		"model-gateway !999":    "",
+		"!999":                  "",
 	}
 	for ref, want := range single {
 		if !mrRef.MatchString(ref) {
@@ -192,16 +192,16 @@ func TestV2OpenFindsTheProjectInAFolderOfRepositories(t *testing.T) {
 // The project a text names need not be checked out in the chat's folder: the GitLab's own search knows the projects
 // called so, and a path is a project by itself; a word of the sentence is none.
 func TestV2OpenAsksTheGitLabForAProjectNoCheckoutHas(t *testing.T) {
-	have := map[string]string{"ticksly/tickets!7": "Seven", "elsewhere/tickets!7": "", "elsewhere/tickets!8": "Eight", "team/harnessly!5": "Five"}
+	have := map[string]string{"acme/tickets!7": "Seven", "elsewhere/tickets!7": "", "elsewhere/tickets!8": "Eight", "team/harnessly!5": "Five"}
 	o := openFixture(have, nil)
-	if got := opens(t, o, "umbrella", "tickets !7"); got == nil || len(got.Choices) != 2 || got.Choices[0].Label != "ticksly/tickets" {
+	if got := opens(t, o, "umbrella", "tickets !7"); got == nil || len(got.Choices) != 2 || got.Choices[0].Label != "acme/tickets" {
 		t.Errorf("tickets !7 opens %+v", got)
 	}
 	if got := opens(t, o, "umbrella", "tickets !8"); got == nil || got.Target != mrURL("elsewhere/tickets", 8) || len(got.Choices) != 0 {
 		t.Errorf("tickets !8 opens %+v", got)
 	}
 	// Path of a project nobody checked out.
-	if got := opens(t, o, "umbrella", "Ticksly/Tickets !7"); got == nil || got.Target != mrURL("ticksly/tickets", 7) {
+	if got := opens(t, o, "umbrella", "Acme/Tickets !7"); got == nil || got.Target != mrURL("acme/tickets", 7) {
 		t.Errorf("a path opens %+v", got)
 	}
 	// A name the search finds nothing for goes on as if it was not written.
@@ -216,10 +216,10 @@ func TestV2OpenAsksTheGitLabForAProjectNoCheckoutHas(t *testing.T) {
 
 // Where many checkouts have the number, the merge request changed last is the first.
 func TestV2OpenPutsTheRecentlyChangedFirst(t *testing.T) {
-	o := openFixture(map[string]string{"team/harnessly!80": "Old", "other/harnessly!80": "New", "ai/llm-platform!80": "Oldest"}, nil)
+	o := openFixture(map[string]string{"team/harnessly!80": "Old", "other/harnessly!80": "New", "ai/model-gateway!80": "Oldest"}, nil)
 	got := opens(t, o, "umbrella", "!80")
 	if got == nil || len(got.Choices) != 3 || got.Choices[0].Label != "other/harnessly" || got.Choices[1].Label != "team/harnessly" ||
-		got.Choices[2].Label != "ai/llm-platform" || got.Target != got.Choices[0].Target {
+		got.Choices[2].Label != "ai/model-gateway" || got.Target != got.Choices[0].Target {
 		t.Errorf("%+v", got)
 	}
 }
@@ -234,13 +234,13 @@ func TestV2OpenOpensNothingItCannotVerify(t *testing.T) {
 }
 
 func TestV2OpenAllAnswersEveryRefInOrder(t *testing.T) {
-	o := openFixture(map[string]string{"ai/llm-platform!104": "Models", "team/harnessly!80": ""}, nil)
-	refs := []string{"harnessly !80", "!404", "llm-platform !104", "TCK-3", "example.com/not-a-ref"}
+	o := openFixture(map[string]string{"ai/model-gateway!104": "Models", "team/harnessly!80": ""}, nil)
+	refs := []string{"harnessly !80", "!404", "model-gateway !104", "ABC-3", "example.com/not-a-ref"}
 	got, err := o.OpenAll(context.Background(), "umbrella", refs)
 	if err != nil || len(got) != len(refs) {
 		t.Fatalf("%v %d", err, len(got))
 	}
-	want := []string{mrURL("team/harnessly", 80), "", mrURL("ai/llm-platform", 104), "TCK-3", ""}
+	want := []string{mrURL("team/harnessly", 80), "", mrURL("ai/model-gateway", 104), "ABC-3", ""}
 	for i, w := range want {
 		switch {
 		case w == "" && got[i] != nil:

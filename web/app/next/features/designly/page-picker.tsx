@@ -1,4 +1,4 @@
-// The list of a design's pages that opens from the pane's pager (TCK-3156): a search where there are many pages, a row
+// The list of a design's pages that opens from the pane's pager: a search where there are many pages, a row
 // per page with its icon, name and path as a muted word, the current page ticked, the arrows moving the highlight
 // and Enter going there. On the phone it is a sheet like the bar's menus.
 import { useEffect, useRef, useState } from 'react';

@@ -243,8 +243,8 @@ func (g *guardCtx) refuseBelow(root string, min Role) string {
 	}
 	l := g.lib(root)
 	// The words name no project: a search that was not aimed at one must not tell which ones exist.
-	generic := locale.Pick("The search touches closed Sinopia Design projects. Point it at the folder of a project you have access to.",
-		"Поиск задевает закрытые проекты Sinopia Design. Укажите папку проекта, к которому есть доступ.")
+	generic := locale.Pick("The search touches closed Designly projects. Point it at the folder of a project you have access to.",
+		"Поиск задевает закрытые проекты Designly. Укажите папку проекта, к которому есть доступ.")
 	for _, e := range entries {
 		id := e.Name()
 		if !e.IsDir() || !IsLibraryID(id) || !exists(filepath.Join(root, id, ProjectDirname)) {

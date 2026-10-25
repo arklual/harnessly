@@ -17,7 +17,7 @@
       "answerEntryId": "c:7d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6#0",
       "files": [{"path": "internal/wire/codec.go", "op": "edited"}],
       "outputs": [
-        {"kind": "artifact", "op": "created", "title": "Разбор кодека", "ref": "https://a.ticksly.ru/a/codec"},
+        {"kind": "artifact", "op": "created", "title": "Разбор кодека", "ref": "https://docs.example.com/a/codec"},
         {"kind": "mr", "op": "created", "title": "harnessly !80", "ref": "https://gitlab.example.com/ly/harnessly/-/merge_requests/80"}
       ]
     }

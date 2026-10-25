@@ -101,7 +101,7 @@ func TestOnlySuccessfulFreshCallsOfKnownConversations(t *testing.T) {
 func TestDocumentOpensThenReloads(t *testing.T) {
 	r := newRig(t)
 	publish := func() wire.Entry {
-		return r.tool("Bash", "$ ticksly-artifact publish /tmp/plan.html --title Plan", "Опубликовано: https://a.example.org/a/plan-x.\n", &yes)
+		return r.tool("Bash", "$ acme-artifact publish /tmp/plan.html --title Plan", "Опубликовано: https://a.example.org/a/plan-x.\n", &yes)
 	}
 	r.w.Entry("c1", publish())
 	r.now = r.now.Add(time.Minute)
@@ -131,7 +131,7 @@ func TestDocumentOpensThenReloads(t *testing.T) {
 func TestTheAgentsOwnOpenCounts(t *testing.T) {
 	r := newRig(t)
 	r.store.Add("tab-1", panel.Command{Kind: "open", Tab: "artifacts", Target: "/agents/docs/plan-x"}.JSON())
-	r.w.Entry("c1", r.tool("Bash", "$ ticksly-artifact publish x.html", "https://a.example.org/a/plan-x", &yes))
+	r.w.Entry("c1", r.tool("Bash", "$ acme-artifact publish x.html", "https://a.example.org/a/plan-x", &yes))
 	got := r.commands()
 	if len(got) != 2 || !strings.Contains(got[1], `"reload":true`) {
 		t.Fatal(got)
@@ -140,9 +140,9 @@ func TestTheAgentsOwnOpenCounts(t *testing.T) {
 
 func TestBoards(t *testing.T) {
 	r := newRig(t)
-	r.w.Entry("c1", r.tool("Bash", `$ ticksly-board create --title "Путь" --graph /tmp/g.json`, "https://a.example.org/b/path-1?k=Key_1\n", &yes))
-	r.w.Entry("c1", r.tool("Bash", `$ ticksly-board edit 'https://a.example.org/b/path-1?k=Key_1' --graph -`, "ok", &yes))
-	r.w.Entry("c1", r.tool("Bash", `$ ticksly-board read 'https://a.example.org/b/other?k=Key_2'`, "…", &yes))
+	r.w.Entry("c1", r.tool("Bash", `$ acme-board create --title "Путь" --graph /tmp/g.json`, "https://a.example.org/b/path-1?k=Key_1\n", &yes))
+	r.w.Entry("c1", r.tool("Bash", `$ acme-board edit 'https://a.example.org/b/path-1?k=Key_1' --graph -`, "ok", &yes))
+	r.w.Entry("c1", r.tool("Bash", `$ acme-board read 'https://a.example.org/b/other?k=Key_2'`, "…", &yes))
 	r.w.Entry("c1", r.tool("Bash", `$ curl https://a.example.org/a/plan-x`, "…", &yes))
 	got := r.commands()
 	if len(got) != 1 || got[0] != `{"kind":"open","tab":"artifacts","target":"https://a.example.org/b/path-1?k=Key_1","auto":true}` {
@@ -152,7 +152,7 @@ func TestBoards(t *testing.T) {
 
 func TestAnEntryIsLookedAtOnce(t *testing.T) {
 	r := newRig(t)
-	e := r.tool("Bash", "$ ticksly-artifact publish x.html", "https://a.example.org/a/plan-x", &yes)
+	e := r.tool("Bash", "$ acme-artifact publish x.html", "https://a.example.org/a/plan-x", &yes)
 	r.w.Entry("c1", e)
 	r.now = r.now.Add(time.Minute)
 	e.Rev = 2

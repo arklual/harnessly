@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DESIGN_SCOPE, initialOf, inScope } from '@/next/features/designly/owners';
 
-const me = { name: 'Сергей', me: true };
-const other = { name: 'Кирилл', me: false };
+const me = { name: 'Пётр', me: true };
+const other = { name: 'Олег', me: false };
 
 describe('inScope', () => {
   it('shows every card under «Все», the owner known or not', () => {
@@ -20,8 +20,8 @@ describe('inScope', () => {
 
 describe('initialOf', () => {
   it('is the first letter, upper case, whole for a letter outside the basic plane', () => {
-    expect(initialOf('сергей')).toBe('С');
-    expect(initialOf('  Kirill')).toBe('K');
+    expect(initialOf('пётр')).toBe('П');
+    expect(initialOf('  Oleg')).toBe('O');
     expect(initialOf('𝒜da')).toBe('𝒜');
     expect(initialOf('  ')).toBe('');
   });

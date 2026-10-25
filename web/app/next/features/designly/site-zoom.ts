@@ -1,4 +1,4 @@
-// The canvas of a design (TCK-3156): the viewport's box is zoomed and panned freely over its area, like a canvas in a
+// The canvas of a design: the viewport's box is zoomed and panned freely over its area, like a canvas in a
 // design tool. The view is a scale and a shift of the box from where the layout put it (transform-origin at its corner);
 // zooming keeps the point under the cursor in place. Pure: the hook in use-canvas-zoom.ts applies it.
 import type { IPoint } from '@/next/features/designly/site-drag';

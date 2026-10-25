@@ -1,4 +1,4 @@
-// The v2 bootstrap of the new interface (TCK-3142): what IndexedDB kept for the person seen last, me, then the
+// The v2 bootstrap of the new interface: what IndexedDB kept for the person seen last, me, then the
 // outbox of the confirmed person, machines and one socket per machine. A different person on this page is a clean
 // start: nothing of the previous one stays in memory, and an outbox is never sent under another's name.
 

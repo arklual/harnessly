@@ -27,9 +27,9 @@ const NOW = new Date(2026, 9, 24, 15, 0, 0).getTime();
 
 const row = (patch: Partial<AppRow>): AppRow => ({
   key: 'k',
-  id: 'TCK-1',
+  id: 'PRJ-1',
   title: 'A title',
-  url: 'https://tracker.example.com/issue/TCK-1',
+  url: 'https://tracker.example.com/issue/PRJ-1',
   state: null,
   flag: null,
   tone: null,
@@ -91,17 +91,17 @@ describe('apps model: words', () => {
   });
 
   it('names the picked rows for the bar and makes a chip of a row', () => {
-    const rows = [task('TCK-1'), task('TCK-2')];
-    expect(barText('tracker', [rows[0]!])).toBe('TCK-1');
+    const rows = [task('PRJ-1'), task('PRJ-2')];
+    expect(barText('tracker', [rows[0]!])).toBe('PRJ-1');
     expect(barText('tracker', rows)).toBe('2 tasks');
     expect(barText('gitlab', rows)).toBe('2 MR');
     expect(
-      mentionOf('tracker', task('TCK-2628', { title: 'Epic', url: 'https://t.example/issue/TCK-2628' })),
+      mentionOf('tracker', task('PRJ-2628', { title: 'Epic', url: 'https://t.example/issue/PRJ-2628' })),
     ).toEqual({
-      id: 'TCK-2628',
+      id: 'PRJ-2628',
       kind: 'task',
-      label: 'TCK-2628 · Epic',
-      url: 'https://t.example/issue/TCK-2628',
+      label: 'PRJ-2628 · Epic',
+      url: 'https://t.example/issue/PRJ-2628',
     });
     expect(mentionOf('gitlab', mrRow('!5')).kind).toBe('mr');
   });
@@ -139,24 +139,24 @@ describe('apps model: stale work', () => {
 
 describe('apps model: search', () => {
   it('splits a query into the words that all have to be found, folding case and ё', () => {
-    expect(tokens('  Ёлка  TCK-12 ')).toEqual(['елка', 'tck-12']);
+    expect(tokens('  Ёлка  PRJ-12 ')).toEqual(['елка', 'prj-12']);
     expect(tokens('')).toEqual([]);
   });
 
   it('finds a row by its id, title, tag, person, epic and branch', () => {
     const rows = [
-      task('TCK-1', { title: 'Refund filter', labels: ['repo:admin'], person: 'Ann Lee' }),
-      task('TCK-2', {
+      task('PRJ-1', { title: 'Refund filter', labels: ['repo:admin'], person: 'Ann Lee' }),
+      task('PRJ-2', {
         title: 'Cart',
-        parent: { id: 'TCK-9', title: 'Checkout', url: 'https://t.example/issue/TCK-9' },
+        parent: { id: 'PRJ-9', title: 'Checkout', url: 'https://t.example/issue/PRJ-9' },
       }),
     ];
     const find = (q: string) =>
       filterTracker(rows, { ...DEFAULT_TRACKER_QUERY, view: 'tasks', q }, false).map((r) => r.id);
-    expect(find('tck-1')).toEqual(['TCK-1']);
-    expect(find('refund admin')).toEqual(['TCK-1']);
-    expect(find('ann')).toEqual(['TCK-1']);
-    expect(find('checkout')).toEqual(['TCK-2']);
+    expect(find('prj-1')).toEqual(['PRJ-1']);
+    expect(find('refund admin')).toEqual(['PRJ-1']);
+    expect(find('ann')).toEqual(['PRJ-1']);
+    expect(find('checkout')).toEqual(['PRJ-2']);
     expect(find('nothing here')).toEqual([]);
     const branch = mrRow('!7', {}, { source: 'fix/login' });
     expect(filterMrs([branch], { ...DEFAULT_MR_QUERY, q: 'login' }, false)).toHaveLength(1);
@@ -164,23 +164,23 @@ describe('apps model: search', () => {
 
   it('finds an epic by one of its subtasks and keeps only the subtasks the words find', () => {
     const epic = row({
-      id: 'TCK-5',
-      key: 'TCK-5',
+      id: 'PRJ-5',
+      key: 'PRJ-5',
       title: 'Big epic',
       state: 'In Progress',
       children: [
         {
-          id: 'TCK-6',
+          id: 'PRJ-6',
           title: 'Write the schema',
-          url: 'https://t.example/issue/TCK-6',
+          url: 'https://t.example/issue/PRJ-6',
           state: 'New',
           done: false,
           person: null,
         },
         {
-          id: 'TCK-7',
+          id: 'PRJ-7',
           title: 'Ship it',
-          url: 'https://t.example/issue/TCK-7',
+          url: 'https://t.example/issue/PRJ-7',
           state: 'Done',
           done: true,
           person: 'Bob',
@@ -188,8 +188,8 @@ describe('apps model: search', () => {
       ],
     });
     expect(filterTracker([epic], { ...DEFAULT_TRACKER_QUERY, q: 'schema' }, false)).toHaveLength(1);
-    expect(matchingChildren(epic, tokens('schema')).map((kid) => kid.id)).toEqual(['TCK-6']);
-    expect(matchingChildren(epic, tokens('bob')).map((kid) => kid.id)).toEqual(['TCK-7']);
+    expect(matchingChildren(epic, tokens('schema')).map((kid) => kid.id)).toEqual(['PRJ-6']);
+    expect(matchingChildren(epic, tokens('bob')).map((kid) => kid.id)).toEqual(['PRJ-7']);
     expect(matchingChildren(epic, [])).toHaveLength(2);
     expect(filterTracker([epic], { ...DEFAULT_TRACKER_QUERY, q: 'unrelated' }, false)).toHaveLength(0);
   });
@@ -197,50 +197,50 @@ describe('apps model: search', () => {
 
 describe('apps model: the tracker`s lists', () => {
   const rows = [
-    task('TCK-1', {
+    task('PRJ-1', {
       state: 'In Progress',
       labels: ['repo:a'],
       kind: 'Bug',
       updatedAt: NOW - 1 * DAY,
       priority: 'Major',
     }),
-    task('TCK-2', {
+    task('PRJ-2', {
       state: 'New',
       labels: ['repo:b', 'waiting:external'],
       kind: 'Feature',
       updatedAt: NOW - 3 * DAY,
     }),
     task('OPS-3', { state: 'Новая', labels: [], kind: null, updatedAt: NOW - 2 * DAY, priority: 'Critical' }),
-    task('TCK-4', { state: 'Done', closedAt: NOW - DAY, updatedAt: NOW - DAY, kind: 'Bug' }),
+    task('PRJ-4', { state: 'Done', closedAt: NOW - DAY, updatedAt: NOW - DAY, kind: 'Bug' }),
   ];
   const ids = (list: AppRow[]) => list.map((r) => r.id);
   const q = { ...DEFAULT_TRACKER_QUERY, view: 'tasks' } as const;
 
   it('lists open work first and finished work only when asked for', () => {
-    expect(ids(filterTracker(rows, q, false))).toEqual(['TCK-1', 'OPS-3', 'TCK-2']);
-    expect(ids(filterTracker(rows, q, true))).toEqual(['TCK-1', 'TCK-4', 'OPS-3', 'TCK-2']);
+    expect(ids(filterTracker(rows, q, false))).toEqual(['PRJ-1', 'OPS-3', 'PRJ-2']);
+    expect(ids(filterTracker(rows, q, true))).toEqual(['PRJ-1', 'PRJ-4', 'OPS-3', 'PRJ-2']);
   });
 
   it('lists the states that were named, finished ones too', () => {
-    expect(ids(filterTracker(rows, { ...q, states: ['Done'] }, false))).toEqual(['TCK-4']);
-    expect(ids(filterTracker(rows, { ...q, states: ['New', 'Новая'] }, false))).toEqual(['OPS-3', 'TCK-2']);
+    expect(ids(filterTracker(rows, { ...q, states: ['Done'] }, false))).toEqual(['PRJ-4']);
+    expect(ids(filterTracker(rows, { ...q, states: ['New', 'Новая'] }, false))).toEqual(['OPS-3', 'PRJ-2']);
   });
 
   it('narrows by any of the tags, by kind and by epic', () => {
     expect(ids(filterTracker(rows, { ...q, labels: ['repo:b', 'repo:a'] }, false))).toEqual([
-      'TCK-1',
-      'TCK-2',
+      'PRJ-1',
+      'PRJ-2',
     ]);
-    expect(ids(filterTracker(rows, { ...q, kinds: ['Bug'] }, false))).toEqual(['TCK-1']);
-    const child = task('TCK-9', {
-      parent: { id: 'TCK-5', title: 'Epic', url: 'https://t.example/issue/TCK-5' },
+    expect(ids(filterTracker(rows, { ...q, kinds: ['Bug'] }, false))).toEqual(['PRJ-1']);
+    const child = task('PRJ-9', {
+      parent: { id: 'PRJ-5', title: 'Epic', url: 'https://t.example/issue/PRJ-5' },
     });
-    expect(ids(filterTracker([...rows, child], { ...q, epics: ['TCK-5'] }, false))).toEqual(['TCK-9']);
+    expect(ids(filterTracker([...rows, child], { ...q, epics: ['PRJ-5'] }, false))).toEqual(['PRJ-9']);
   });
 
   it('sorts by the day it moved, the urgency, or the title', () => {
-    expect(ids(filterTracker(rows, { ...q, sort: 'priority' }, false))).toEqual(['OPS-3', 'TCK-1', 'TCK-2']);
-    expect(ids(filterTracker(rows, { ...q, sort: 'title' }, false))).toEqual(['OPS-3', 'TCK-1', 'TCK-2']);
+    expect(ids(filterTracker(rows, { ...q, sort: 'priority' }, false))).toEqual(['OPS-3', 'PRJ-1', 'PRJ-2']);
+    expect(ids(filterTracker(rows, { ...q, sort: 'title' }, false))).toEqual(['OPS-3', 'PRJ-1', 'PRJ-2']);
     const born = [
       task('A', { createdAt: NOW - 3 * DAY }),
       task('B', { createdAt: NOW - DAY }),

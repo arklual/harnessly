@@ -1,4 +1,4 @@
-// The wait for a design's page (TCK-3156): in the middle of the screen where the page will be, the design's icon dimmed,
+// The wait for a design's page: in the middle of the screen where the page will be, the design's icon dimmed,
 // a spinner round it and one short line that changes while the wait goes on («Загружаем дизайн…», «Готовим страницы…»).
 // A long wait says so instead. Swap (ui/swap.tsx) shows it only after its usual delay and crossfades it with the page;
 // it fades in itself, so a quick load never flashes it.

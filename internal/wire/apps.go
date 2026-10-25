@@ -189,7 +189,7 @@ func (m AppMR) Validate() error {
 }
 
 // AppRow is a task, an epic or a merge request. `key` tells it from every other row of the screen (a merge request's
-// link: `!12` repeats across projects), `id` is what the person reads (`TCK-2628`, `!502`). A task has the tracker's
+// link: `!12` repeats across projects), `id` is what the person reads (`ABC-2628`, `!502`). A task has the tracker's
 // own `state` name (a merge request `opened`, `merged` or `closed`), a merge request a `flag`; `project` is the
 // repository, `person` the assignee or the author, `target` the branch a merge request goes to, `progress` an epic's
 // tasks, `children` the epic's subtasks (empty for the others). `author` wrote it, `assignees` and `reviewers` are

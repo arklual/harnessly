@@ -266,7 +266,7 @@
   }
 }
 
-/* The chat «Поверх» or «Снизу» in the pane (TCK-3156): the full view's window and field over the design. The column
+/* The chat «Поверх» or «Снизу» in the pane: the full view's window and field over the design. The column
    of the docked chat has no room here, so the chat is out of the flow unless it is the window; the field and its pill
    stand above the pager. */
 .hx-site[data-variant='pane']:not([data-mode='float']) .hx-site__chat {

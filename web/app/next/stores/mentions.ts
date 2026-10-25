@@ -12,7 +12,7 @@ export interface Mention {
   /** Tells it from the others of the field: the key of the row it was taken from. */
   id: string;
   kind: TMentionKind;
-  /** What the chip says: `TCK-2628 · Title`. */
+  /** What the chip says: `ABC-2628 · Title`. */
   label: string;
   /** Where it is, for the agent. */
   url: string;

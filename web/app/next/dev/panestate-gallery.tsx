@@ -1,4 +1,4 @@
-// The right pane kept per chat (TCK-3156), on the real pane hook and made-up chats: ?dev=panestate with the
+// The right pane kept per chat, on the real pane hook and made-up chats: ?dev=panestate with the
 // installation's next-ui feature. Two chats on a machine that does not answer (the tabs' contents say so, their places
 // and the strip are what matters here). &seed=1 starts chat A with the pane open, wide, on a browser tab beside a
 // files tab, and chat B with nothing kept; «Ждать в другом чате» asks the other chat's pane for a site, which it shows

@@ -1,4 +1,4 @@
-// The tabs over the main window (TCK-3156): every place the main area can show — a chat, Designly or one of its
+// The tabs over the main window: every place the main area can show — a chat, Designly or one of its
 // designs, Settings, Apps — is a tab, the way a browser keeps its pages. The address is the active tab's place: going
 // anywhere moves the active tab there, a new tab is opened on purpose (⌘-click, the middle button, «+»). Each tab keeps
 // what it is cheap to keep: its place, the scroll of its page and the little a view asks to keep (useTabState). The

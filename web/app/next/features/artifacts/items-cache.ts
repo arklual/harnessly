@@ -1,4 +1,4 @@
-// The links of the conversations last opened, kept in localStorage (TCK-3156): the tool draws them at once on the next
+// The links of the conversations last opened, kept in localStorage: the tool draws them at once on the next
 // load of the page while the runtime reads the whole transcript again (the first read of a long one takes seconds).
 import { ARTIFACT_KIND, type IArtifactItem, type TArtifactKind } from '@/next/features/artifacts/model';
 

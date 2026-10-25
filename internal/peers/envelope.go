@@ -21,7 +21,7 @@ const Tag = "peer-message"
 // Envelope is a message from another agent as it is typed into the receiving agent.
 type Envelope struct {
 	ID string
-	// Person is the sender's owner as people call them (Роман), Machine the sender's machine (dev-department), Chat the
+	// Person is the sender's owner as people call them (Иван), Machine the sender's machine (dev-department), Chat the
 	// sender's chat title.
 	Person  string
 	Machine string

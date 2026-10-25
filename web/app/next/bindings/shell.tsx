@@ -1,4 +1,4 @@
-// The new interface's shell on the v2 stores (TCK-3142): the frame, the sidebar, the header and the open chat. The
+// The new interface's shell on the v2 stores: the frame, the sidebar, the header and the open chat. The
 // components take props; the models in this folder turn the stores into them. A conversation is drawn from the
 // moment its id is in the address — its feed is the store's, whatever the sockets do.
 import '@/next/styles/tokens.css';

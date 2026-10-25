@@ -77,15 +77,15 @@ func v2Fake(d deps) (*wire.Server, func(http.Handler) http.Handler) {
 	}
 }
 
-// v2FakeOpen is the fake's opens: a chat in a folder of two checkouts, harnessly and llm-platform, on the GitLab of the
-// deployment (gitlab.example.com when it names none), where harnessly has the merge request !80 and llm-platform !104.
+// v2FakeOpen is the fake's opens: a chat in a folder of two checkouts, harnessly and model-gateway, on the GitLab of the
+// deployment (gitlab.example.com when it names none), where harnessly has the merge request !80 and model-gateway !104.
 func v2FakeOpen() v2Open {
 	targets := panelTargets()
 	if len(targets.GitLabHosts) == 0 {
 		targets.GitLabHosts = []string{"gitlab.example.com"}
 	}
 	host := targets.GitLabHosts[0]
-	merge := map[string]string{"group/harnessly!80": "Open the merge requests of a message", "group/llm-platform!104": "Queue the models"}
+	merge := map[string]string{"group/harnessly!80": "Open the merge requests of a message", "group/model-gateway!104": "Queue the models"}
 	return v2Open{
 		record:  func(string) (wire.Conversation, bool) { return wire.Conversation{Cwd: "/fake/workspace"}, true },
 		targets: targets,
@@ -95,7 +95,7 @@ func v2FakeOpen() v2Open {
 			}
 			return nil
 		},
-		repos: func(string) []string { return []string{"harnessly", "llm-platform"} },
+		repos: func(string) []string { return []string{"harnessly", "model-gateway"} },
 		mr: func(_ context.Context, h, project string, iid int) (mrInfo, bool) {
 			title, ok := merge[project+"!"+strconv.Itoa(iid)]
 			return mrInfo{url: "https://" + h + "/" + project + "/-/merge_requests/" + strconv.Itoa(iid), title: title}, ok && h == host

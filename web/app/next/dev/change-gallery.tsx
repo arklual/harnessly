@@ -1,5 +1,5 @@
 // The right pane's tab of a change (a merge request, a pull request, a commit, an issue of GitLab or GitHub) for the eye
-// and for screenshots (TCK-3156): ?dev=change&url=<link> with the installation's next-ui feature. It asks the page's own
+// and for screenshots: ?dev=change&url=<link> with the installation's next-ui feature. It asks the page's own
 // route for the link (/api/platform/change-view), so a browser test answers that with what it wants shown.
 // &theme=light|dark and &lang=en|ru pick the look. Never part of a production path.
 import '@/next/styles/tokens.css';

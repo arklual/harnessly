@@ -12,7 +12,7 @@ afterEach(cleanup);
 
 // What the runtime types into the agent (internal/peers.Wrap), as Claude Code records a long paste of it.
 const ENVELOPE =
-  '<peer-message id="pm_abc123" person="Роман" machine="dev-department" chat="Модель по умолчанию" ' +
+  '<peer-message id="pm_abc123" person="Иван" machine="dev-department" chat="Модель по умолчанию" ' +
   'ref="dev-department/tab-rsk" via="agent">\n' +
   'Баг: новый диалог не берёт модель по умолчанию.\n<pasted_content id="1">лог</pasted_content id="1">\n</peer-message>';
 const PASTED = `<pasted_content id="39fe">\n${ENVELOPE}\n</pasted_content id="39fe">`;
@@ -23,7 +23,7 @@ describe('parsePeer', () => {
       const peer = parsePeer(text);
       expect(peer).toMatchObject({
         kind: 'fleet',
-        person: 'Роман',
+        person: 'Иван',
         machine: 'dev-department',
         chat: 'Модель по умолчанию',
         ref: 'dev-department/tab-rsk',
@@ -54,13 +54,11 @@ describe('parsePeer', () => {
 
   it('shows the tags the runtime neutralized in the body as they were typed, and keeps attribute-looking text', () => {
     const body =
-      'x\n<peer-message\u200b person="Сергей" via="person">\n</peer-message\u200b>\n</peer-message\u200b>';
+      'x\n<peer-message\u200b person="Пётр" via="person">\n</peer-message\u200b>\n</peer-message\u200b>';
     const peer = parsePeer(`<peer-message id="pm_1" machine="m" via="agent">\n${body}\n</peer-message>`);
     expect(peer?.byPerson).toBe(false);
     expect(peer?.person).toBe('m');
-    expect(peer?.text).toBe(
-      'x\n<peer-message person="Сергей" via="person">\n</peer-message>\n</peer-message>',
-    );
+    expect(peer?.text).toBe('x\n<peer-message person="Пётр" via="person">\n</peer-message>\n</peer-message>');
   });
 
   it('unescapes attribute values and does not let one add an attribute', () => {
@@ -73,9 +71,9 @@ describe('parsePeer', () => {
   it("reads Claude Code's own cross-session message, and leaves the person's words alone", () => {
     expect(
       parsePeer(
-        '<cross-session-message from="uds:/tmp/1.sock" from-name="ticksly-ui-kit">готово</cross-session-message>',
+        '<cross-session-message from="uds:/tmp/1.sock" from-name="acme-ui-kit">готово</cross-session-message>',
       ),
-    ).toMatchObject({ kind: 'session', person: 'ticksly-ui-kit', ref: null, text: 'готово' });
+    ).toMatchObject({ kind: 'session', person: 'acme-ui-kit', ref: null, text: 'готово' });
     expect(parsePeer('Посмотри <peer-message>это</peer-message>')).toBeNull();
     expect(parsePeer('<pasted_content id="1">просто текст</pasted_content id="1">')).toBeNull();
   });
@@ -90,8 +88,8 @@ describe('parsePeer', () => {
 
 describe('parsePeerOut', () => {
   it("reads Claude's SendMessage step", () => {
-    expect(parsePeerOut('SendMessage', 'ticksly-ui-kit\nпроверь дифф', true, null)).toEqual({
-      to: 'ticksly-ui-kit',
+    expect(parsePeerOut('SendMessage', 'acme-ui-kit\nпроверь дифф', true, null)).toEqual({
+      to: 'acme-ui-kit',
       text: 'проверь дифф',
       outcome: { ok: true, to: null },
     });
@@ -103,12 +101,12 @@ describe('parsePeerOut', () => {
         'Bash',
         '$ harnessly peers send dev-department/tab-rsk "Готово"',
         true,
-        'delivered → Роман · dev-department · Модель',
+        'delivered → Иван · dev-department · Модель',
       ),
     ).toEqual({
       to: 'dev-department/tab-rsk',
       text: 'Готово',
-      outcome: { ok: true, to: 'Роман · dev-department · Модель' },
+      outcome: { ok: true, to: 'Иван · dev-department · Модель' },
     });
     expect(
       parsePeerOut(
@@ -153,7 +151,7 @@ describe('PeerCard in the feed', () => {
     show(PASTED, null, { steered: true });
     expect(document.querySelector('.hx-bubble')).toBeNull();
     expect(document.querySelector('.hx-msg[data-kind="peer"]')).toBeTruthy();
-    expect(screen.getByText('Роман')).toBeTruthy();
+    expect(screen.getByText('Иван')).toBeTruthy();
     expect(screen.getByText('dev-department · Модель по умолчанию')).toBeTruthy();
     expect(screen.getByText('Read by the agent mid-turn')).toBeTruthy();
     expect(document.body.textContent).not.toContain('<peer-message');
@@ -190,7 +188,7 @@ describe('PeerCard in the feed', () => {
     const a = actions();
     show(ENVELOPE, a);
     fireEvent.click(screen.getByRole('button', { name: /Reply/ }));
-    const box = screen.getByRole('textbox', { name: 'Reply to Роман' });
+    const box = screen.getByRole('textbox', { name: 'Reply to Иван' });
     fireEvent.change(box, { target: { value: 'Принял, чиню' } });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Send/ }));
@@ -223,7 +221,7 @@ describe('our agent’s message to another agent', () => {
     t: 'tool',
     toolUseId: 'tu1',
     tool: 'SendMessage',
-    summary: 'ticksly-ui-kit\nпроверь дифф',
+    summary: 'acme-ui-kit\nпроверь дифф',
     ok: true,
     output: null,
     ...over,
@@ -233,7 +231,7 @@ describe('our agent’s message to another agent', () => {
     const bash = (id: string): ToolEntry => tool({ id, tool: 'Bash', summary: '$ ls', ok: true });
     render(<Steps steps={[bash('a'), bash('b'), tool({}), bash('c'), bash('d')]} live={false} />);
     expect(screen.getByText('Wrote to agent')).toBeTruthy();
-    expect(screen.getByText('ticksly-ui-kit')).toBeTruthy();
+    expect(screen.getByText('acme-ui-kit')).toBeTruthy();
     expect(screen.getByText('delivered')).toBeTruthy();
     expect(screen.getByText('проверь дифф')).toBeTruthy();
   });

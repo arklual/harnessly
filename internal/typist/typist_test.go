@@ -367,7 +367,7 @@ func TestASteerIntoBashIsHandedOver(t *testing.T) {
 	}
 }
 
-// TCK-3156: the tool may end while the text is typed; the chord then would cut the model's answer short, so it is
+// the tool may end while the text is typed; the chord then would cut the model's answer short, so it is
 // asked for again right before the keys.
 func TestTheChordWaitsForTheToolToStillRun(t *testing.T) {
 	queued := tui(t, "claude-2.1.296-queued-bash.ansi.txt")
@@ -420,7 +420,7 @@ func TestTheLockIsOnePerPane(t *testing.T) {
 
 func strip(s string) string { p := newPane(s); out, _ := p.Capture(); return out }
 
-// Security review (TCK-3142): Pick looks at the screen under the lock and presses nothing on a menu other than the
+// Security review: Pick looks at the screen under the lock and presses nothing on a menu other than the
 // one decided on.
 func TestPickPressesOnlyTheMenuDecidedOn(t *testing.T) {
 	want := PickWant{N: 1, Label: "Yes", Command: "rm -rf build"}
@@ -489,7 +489,7 @@ func TestLiveReplyIsTheLastTextBullet(t *testing.T) {
 
 // Claude 2.1.310 draws a call it asks about as «Read(/path)» while its summary is «Read /path»: the call is taken
 // only from the dialog's styled layout with a title known for the tool, whole, and with nothing on the screen that
-// could be a second dialog; anything else is left to the person in the terminal (TCK-3156, found on the live stand).
+// could be a second dialog; anything else is left to the person in the terminal (found on the live stand).
 func TestPickFindsTheCallInItsDrawnForm(t *testing.T) {
 	live := tui(t, "claude-2.1.310-read-outside-dirs.ansi.txt")
 	const drawn = "Read(/home/coder/shot.png)"

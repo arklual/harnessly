@@ -1,4 +1,4 @@
-/* The new interface's frame (TCK-3142): icons, buttons, the app grid, stage, pane, notification centre, search,
+/* The new interface's frame: icons, buttons, the app grid, stage, pane, notification centre, search,
    dialogs and toasts. Rules come from the design (harnessly/project/lib/hx); the parts its prototype script draws are
    at the end. */
 
@@ -1534,7 +1534,7 @@ html:has(.hx-app) body {
   }
 }
 
-/* ── The sidebar and the window on the compositor (TCK-3156) ──
+/* ── The sidebar and the window on the compositor ──
    The design moves the grid column and the window re-flows on every frame of the slide; with a long chat that is a
    re-layout and a re-paint of the whole window ~60 times, and the sidebar seemed to open over the chat, which jumped
    after it. Now the grid takes the new columns at once and use-side-motion.ts slides the window from the old edge to
@@ -1572,7 +1572,7 @@ html:has(.hx-app) body {
   }
 }
 
-/* The project the next chat starts in, picked with «+» on a project of the sidebar (TCK-3156). */
+/* The project the next chat starts in, picked with «+» on a project of the sidebar. */
 .hx-hello__into {
   display: inline-flex;
   align-items: center;
@@ -1618,7 +1618,7 @@ html:has(.hx-app) body {
   margin-left: 8px;
 }
 
-/* The notification centre on the phone (TCK-3156): a bottom sheet (ui/sheet.tsx). The title is the largest line, each
+/* The notification centre on the phone: a bottom sheet (ui/sheet.tsx). The title is the largest line, each
    section says how many it holds, a row is a finger tall with its whole name and two lines of what happened, an unread
    row is tinted besides its dot, and the machines' section (a machine about to fail its work) stands first, in red. */
 .hx-notif-sheet .hx-notif__pane {

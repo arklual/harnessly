@@ -1,4 +1,4 @@
-// The list of a design's pages in the pane's picker (TCK-3156): the search by name or path, and the row the arrows stand on.
+// The list of a design's pages in the pane's picker: the search by name or path, and the row the arrows stand on.
 import type { ISitePage } from '@/next/features/designly/site-view';
 
 /** More pages than this get a search field. */

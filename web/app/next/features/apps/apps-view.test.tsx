@@ -28,10 +28,10 @@ const NOW = 1_792_656_000_000;
 const DAY = 86_400_000;
 
 const row = (patch: Partial<AppRow>): AppRow => ({
-  key: 'TCK-1',
-  id: 'TCK-1',
+  key: 'ABC-1',
+  id: 'ABC-1',
   title: 'First',
-  url: 'https://tracker.example.com/issue/TCK-1',
+  url: 'https://tracker.example.com/issue/ABC-1',
   state: 'In Progress',
   flag: null,
   tone: 'accent',
@@ -62,17 +62,17 @@ const epic = (patch: Partial<AppRow> = {}): AppRow =>
     progress: { done: 1, total: 2 },
     children: [
       {
-        id: 'TCK-11',
+        id: 'ABC-11',
         title: 'Write the schema',
-        url: 'https://tracker.example.com/issue/TCK-11',
+        url: 'https://tracker.example.com/issue/ABC-11',
         state: 'Done',
         done: true,
         person: 'Ann',
       },
       {
-        id: 'TCK-12',
+        id: 'ABC-12',
         title: 'Wire the screen',
-        url: 'https://tracker.example.com/issue/TCK-12',
+        url: 'https://tracker.example.com/issue/ABC-12',
         state: 'In Progress',
         done: false,
         person: null,
@@ -134,8 +134,8 @@ const feedOf = (...apps: AppFeed[]): AppsFeed => ({ at: NOW, staleDays: 5, apps 
 
 const TASKS = [
   row({
-    key: 'TCK-21',
-    id: 'TCK-21',
+    key: 'ABC-21',
+    id: 'ABC-21',
     title: 'Fix the cart',
     kind: 'Bug',
     labels: ['repo:web'],
@@ -147,7 +147,7 @@ const TASKS = [
     title: 'Renew the certificate',
     state: 'Новая',
     labels: [],
-    parent: { id: 'TCK-1', title: 'First', url: 'https://tracker.example.com/issue/TCK-1' },
+    parent: { id: 'ABC-1', title: 'First', url: 'https://tracker.example.com/issue/ABC-1' },
   }),
 ];
 
@@ -156,7 +156,7 @@ const props = (patch: Partial<IAppsViewProps> = {}): IAppsViewProps => ({
     tracker(
       [
         epic(),
-        epic({ key: 'TCK-2', id: 'TCK-2', title: 'Second', labels: [], children: [], progress: null }),
+        epic({ key: 'ABC-2', id: 'ABC-2', title: 'Second', labels: [], children: [], progress: null }),
       ],
       TASKS,
     ),
@@ -257,7 +257,7 @@ describe('AppsView: the tracker', () => {
     render(<AppsView {...props()} />);
     expect(screen.getByRole('heading', { name: 'Tracker' })).toBeTruthy();
     const first = screen.getAllByRole('checkbox')[0]!;
-    expect(within(first).getByText('TCK-1')).toBeTruthy();
+    expect(within(first).getByText('ABC-1')).toBeTruthy();
     expect(within(first).getByText('1 of 2')).toBeTruthy();
     expect(within(first).getByText('In progress')).toBeTruthy();
     expect(within(first).getByText('repo:admin')).toBeTruthy();
@@ -271,7 +271,7 @@ describe('AppsView: the tracker', () => {
     fireEvent.click(fold);
     expect(fold.getAttribute('aria-expanded')).toBe('true');
     const link = screen.getByText('Write the schema').closest('a')!;
-    expect(link.getAttribute('href')).toBe('https://tracker.example.com/issue/TCK-11');
+    expect(link.getAttribute('href')).toBe('https://tracker.example.com/issue/ABC-11');
     expect(screen.getByText('Wire the screen')).toBeTruthy();
     fireEvent.click(fold);
     expect(fold.getAttribute('aria-expanded')).toBe('false');
@@ -291,8 +291,8 @@ describe('AppsView: the tracker', () => {
     render(<AppsView {...props()} />);
     fireEvent.click(screen.getByRole('radio', { name: 'Tasks' }));
     const rows = screen.getAllByRole('checkbox');
-    expect(rows.map((one) => one.querySelector('.hx-hubrow__id')!.textContent)).toEqual(['TCK-21', 'OPS-3']);
-    expect(within(rows[1]!).getByText('TCK-1')).toBeTruthy();
+    expect(rows.map((one) => one.querySelector('.hx-hubrow__id')!.textContent)).toEqual(['ABC-21', 'OPS-3']);
+    expect(within(rows[1]!).getByText('ABC-1')).toBeTruthy();
     expect(within(rows[0]!).getByText('Bug')).toBeTruthy();
   });
 
@@ -319,7 +319,7 @@ describe('AppsView: the tracker', () => {
   });
 
   it('keeps finished work out until the page`s setting asks for it', () => {
-    const done = row({ key: 'TCK-30', id: 'TCK-30', title: 'Shipped', state: 'Done', closedAt: NOW - DAY });
+    const done = row({ key: 'ABC-30', id: 'ABC-30', title: 'Shipped', state: 'Done', closedAt: NOW - DAY });
     const { rerender } = render(
       <AppsView {...props({ feed: feedOf(tracker([], [done, ...TASKS]), gitlab()) })} />,
     );
@@ -332,8 +332,8 @@ describe('AppsView: the tracker', () => {
 
   it('marks work that stands still with the days', () => {
     const old = row({
-      key: 'TCK-40',
-      id: 'TCK-40',
+      key: 'ABC-40',
+      id: 'ABC-40',
       title: 'Old',
       state: 'In Progress',
       updatedAt: NOW - 9 * DAY,
@@ -425,9 +425,9 @@ describe('AppsView: picking and the chat', () => {
     const [first, second] = screen.getAllByRole('checkbox');
     fireEvent.click(first!);
     fireEvent.keyDown(second!, { key: ' ' });
-    expect(onToggle.mock.calls).toEqual([['TCK-1'], ['TCK-2']]);
+    expect(onToggle.mock.calls).toEqual([['ABC-1'], ['ABC-2']]);
     expect(first!.getAttribute('aria-checked')).toBe('false');
-    rerender(<AppsView {...props({ onToggle, picked: new Set(['TCK-1']) })} />);
+    rerender(<AppsView {...props({ onToggle, picked: new Set(['ABC-1']) })} />);
     expect(screen.getAllByRole('checkbox')[0]!.getAttribute('aria-checked')).toBe('true');
   });
 
@@ -437,7 +437,7 @@ describe('AppsView: picking and the chat', () => {
     render(<AppsView {...props({ onChat, onToggle })} />);
     fireEvent.click(screen.getAllByRole('button', { name: 'Discuss in a new chat' })[1]!);
     expect(onChat).toHaveBeenCalledTimes(1);
-    expect((onChat.mock.calls[0]![0] as AppRow[]).map((r) => r.id)).toEqual(['TCK-2']);
+    expect((onChat.mock.calls[0]![0] as AppRow[]).map((r) => r.id)).toEqual(['ABC-2']);
     expect(onToggle).not.toHaveBeenCalled();
   });
 
@@ -453,14 +453,14 @@ describe('AppsView: picking and the chat', () => {
     try {
       const onChat = vi.fn();
       const onClear = vi.fn();
-      const open = props({ onChat, onClear, picked: new Set(['TCK-1', 'TCK-2']) });
+      const open = props({ onChat, onClear, picked: new Set(['ABC-1', 'ABC-2']) });
       const { rerender } = render(<AppsView {...open} />);
       const bar = screen.getByRole('region', { name: 'Selected' });
       expect(within(bar).getByText('2 tasks')).toBeTruthy();
       fireEvent.click(within(bar).getByRole('button', { name: 'Clear selection' }));
       expect(onClear).toHaveBeenCalled();
       fireEvent.click(within(bar).getByRole('button', { name: 'Discuss in a new chat' }));
-      expect((onChat.mock.calls[0]![0] as AppRow[]).map((r) => r.id)).toEqual(['TCK-1', 'TCK-2']);
+      expect((onChat.mock.calls[0]![0] as AppRow[]).map((r) => r.id)).toEqual(['ABC-1', 'ABC-2']);
 
       rerender(<AppsView {...props({ onChat, onClear })} />);
       const leaving = screen.getByRole('region', { name: 'Selected' });
@@ -476,8 +476,8 @@ describe('AppsView: picking and the chat', () => {
   });
 
   it('names a single picked row by its id and merge requests by their count', () => {
-    const { rerender } = render(<AppsView {...props({ picked: new Set(['TCK-2']) })} />);
-    expect(within(screen.getByRole('region', { name: 'Selected' })).getByText('TCK-2')).toBeTruthy();
+    const { rerender } = render(<AppsView {...props({ picked: new Set(['ABC-2']) })} />);
+    expect(within(screen.getByRole('region', { name: 'Selected' })).getByText('ABC-2')).toBeTruthy();
     rerender(<AppsView {...props({ app: 'gitlab', picked: new Set(['!1', '!2']) })} />);
     expect(within(screen.getByRole('region', { name: 'Selected' })).getByText('2 MR')).toBeTruthy();
   });

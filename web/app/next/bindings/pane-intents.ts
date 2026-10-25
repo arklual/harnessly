@@ -1,5 +1,5 @@
 // The conversation's pane intents on its machine (the runtime's /pane-intents, under its Legacy tab), asked while the
-// conversation is on screen: what the agent asked with `ticksly open` and what the runtime asked on seeing it work.
+// conversation is on screen: what the agent asked with `harnessly open` and what the runtime asked on seeing it work.
 // Each acts once in this browser (the ids it settled are kept here), and the machine hears which ones a page showed.
 import { useEffect, useEffectEvent } from 'react';
 import { platformPath } from '@/next/core/net/machine';

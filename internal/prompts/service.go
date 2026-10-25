@@ -315,7 +315,7 @@ func (s *Service) tabMissing(tabID string) {
 // continue while the queue holds messages; the keeper's watchdog restarts any chain that stopped.
 func (s *Service) deliverHead(tabID string) {
 	s.expire(tabID)
-	// TCK-3156: what the agent's transcript already holds (steered, sent now, typed into its own box) leaves the queue
+	// what the agent's transcript already holds (steered, sent now, typed into its own box) leaves the queue
 	// before anything is typed — on every look, so a working agent's queue is cleaned by the keeper's watchdog too.
 	s.dropRecorded(tabID)
 	if !s.queue.Waiting(tabID) {
@@ -562,7 +562,7 @@ func (s *Service) Steer(tabID, id string) SteerResult {
 			res = SteerResult{Status: 409, Message: msgNotQueued.String(), Code: CodeNotQueued}
 			return
 		}
-		// TCK-3156: the agent holds it already (a repeated press, or it was typed into its own box): a second copy is not typed.
+		// the agent holds it already (a repeated press, or it was typed into its own box): a second copy is not typed.
 		if s.isRecorded(tabID, item) {
 			s.info("steered prompt already with the agent", "tabId", tabID, "promptId", item.ID)
 			res = SteerResult{OK: true, Outcome: SteerDelivered}

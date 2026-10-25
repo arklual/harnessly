@@ -77,7 +77,7 @@ func TestIsBusy(t *testing.T) {
 		{"effort applied", fixture(t, "claude-effort-applied.txt"), false},
 		{"model confirmation", fixture(t, "claude-switch-model-confirm.txt"), false},
 		{"codex working", "• Working (3s • esc to interrupt)", true},
-		// TCK-3156: Claude 2.1.310 compacting (real captures). At 40 columns the footer has no "esc to interrupt": the
+		// Claude 2.1.310 compacting (real captures). At 40 columns the footer has no "esc to interrupt": the
 		// spinner of two words is all that says busy.
 		{"compacting", StripANSI(fixture(t, "claude-2.1.310-compacting.ansi.txt")), true},
 		{"compacting, narrow", StripANSI(fixture(t, "claude-2.1.310-compacting-narrow.ansi.txt")), true},

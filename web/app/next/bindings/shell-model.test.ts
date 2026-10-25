@@ -9,8 +9,8 @@ import type { HealthIssue, Machine, MachineHealth } from '@/next/protocol/v2';
 const view = (reach: Machine['reach'], runtime: MachineView['runtime']): MachineView => ({
   machine: {
     id: 'dev-department',
-    name: 'ticksly-dev-department',
-    host: 'ticksly-dev-department',
+    name: 'acme-dev-department',
+    host: 'acme-dev-department',
     reach,
     lastSeenAt: null,
     runtime: null,

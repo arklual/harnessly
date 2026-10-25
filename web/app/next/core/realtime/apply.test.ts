@@ -226,7 +226,7 @@ describe('the favorites layout comes with the convs channel', () => {
   });
 });
 
-describe('a snapshot settles the messages that ended while the page was away (TCK-3156)', () => {
+describe('a snapshot settles the messages that ended while the page was away', () => {
   // The shape of the four messages that stood in the queue for hours on prod (tab-dBSEBV): sent with pictures while the
   // agent was busy, kept in the browser's chat cache as queued{agent-busy}, answered meanwhile. The runtime had them as
   // done, but its snapshot lists the finished ones of the last ten minutes only, so no frame ever named them again.

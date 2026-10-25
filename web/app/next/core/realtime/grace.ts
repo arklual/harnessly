@@ -1,4 +1,4 @@
-// The first connection after a page load (TCK-3156). A socket that is still on its way — or whose first try did not
+// The first connection after a page load. A socket that is still on its way — or whose first try did not
 // make it and the second is a few seconds off — is not a machine that went away: «Машина не отвечает», «Ожидание
 // машины» and the «Нет связи» pill would claim a loss that is only the page starting. For FIRST_LINK_GRACE_MS from the
 // first word about a machine's link, and only until it has been live once, a failed try of the network or of the

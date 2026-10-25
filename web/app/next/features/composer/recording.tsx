@@ -1,4 +1,4 @@
-// What the composer shows while the voice is recorded (TCK-3156): the time, the wave that breathes with the voice, and
+// What the composer shows while the voice is recorded: the time, the wave that breathes with the voice, and
 // the field's text with the words just recognized fading in. The numbers of the wave are in wave.ts; here are the canvas
 // that draws them and the layer over the field that shows what was said.
 import { useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react';

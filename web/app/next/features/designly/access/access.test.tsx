@@ -188,7 +188,7 @@ describe('the share dialog', () => {
     fireEvent.click(screen.getByRole('button', { name: t('next.access.invite') }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const [url, method, body] = calls(fetchMock).find(([u]) => String(u).includes('/people/'))!;
-    expect(url).toContain('/api/ticksly/design/access/p1/people/new%40x.ru');
+    expect(url).toContain('/api/platform/design/access/p1/people/new%40x.ru');
     expect(method).toBe('PUT');
     expect(body).toEqual({ role: 'edit', ttl: '7d' });
     // Nothing is shown and nothing is taken for done until the gateway has answered.
@@ -432,7 +432,7 @@ describe('an invite link', () => {
     render(<InviteAccept token="tok_12345678" onOpen={onOpen} />);
     await waitFor(() => expect(onOpen).toHaveBeenCalledWith('p1'));
     expect((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[0]).toContain(
-      '/api/ticksly/design/access/invites/tok_12345678/accept',
+      '/api/platform/design/access/invites/tok_12345678/accept',
     );
   });
 

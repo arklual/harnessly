@@ -1,4 +1,4 @@
-// Where the chat stands when a design is open in the right pane (TCK-3156): «Слева» — the conversation the pane is
+// Where the chat stands when a design is open in the right pane: «Слева» — the conversation the pane is
 // beside is the editor, as it is; «Поверх» — that conversation also in a compact window over the design, moved by its
 // head and folded; «Снизу» — its field docked at the foot of the design. The last two are the full view's window and
 // field (site-stage.tsx), the left chat stays where it is. The choice is this browser's: kept in its storage.

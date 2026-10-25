@@ -1,4 +1,4 @@
-// What an agent asked its right pane to show (`ticksly open …`), and what the runtime asked for it on seeing what the
+// What an agent asked its right pane to show (`harnessly open …`), and what the runtime asked for it on seeing what the
 // agent works on (a design it edits, a document it publishes): kept with the conversation on the machine, applied by
 // the page that shows the conversation, now or when the person comes, once per device. Pure: the binding asks the
 // machine and keeps what this device has settled.

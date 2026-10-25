@@ -165,7 +165,7 @@ func TestATitleThatCouldNotBeMadeLeavesTheFirstMessage(t *testing.T) {
 
 func TestAMessageOfNotesIsNamedByItsComment(t *testing.T) {
 	note := func(lines string) string {
-		return "<annotation n=\"1\" url=\"/a/ticksly-post-4x5/Main.dc.html\" target=\"port:4471\">\n" + lines + "\n</annotation>"
+		return "<annotation n=\"1\" url=\"/a/acme-post-4x5/Main.dc.html\" target=\"port:4471\">\n" + lines + "\n</annotation>"
 	}
 	for text, want := range map[string]string{
 		note("element: span.badge — «СКОРО»\ncomment: Сделай плашку крупнее"):                           "Сделай плашку крупнее",

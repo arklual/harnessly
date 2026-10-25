@@ -1,4 +1,4 @@
-// Designly in the right pane on made-up data, for the eye and for screenshots (TCK-3156): ?dev=panedl with the
+// Designly in the right pane on made-up data, for the eye and for screenshots: ?dev=panedl with the
 // installation's next-ui feature. &view=library shows the library alone, &view=design (the default) an open design;
 // &states=0 gives the page no settings, &pages=1 only one page, &pages=many eight of them (the pager's list gets its search), &loading=1 keeps the page loading, &theme=light|dark and &lang=en|ru pick the look.
 // &nav=1 gives the page an app's own bars, a header that sticks to the top and a tab bar fixed to the bottom, to see

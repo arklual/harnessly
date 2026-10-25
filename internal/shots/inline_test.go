@@ -11,13 +11,13 @@ import (
 func TestNamedFindsThePicturesAMessageWrites(t *testing.T) {
 	text := "Готово.\n\nСкриншот: /tmp/claude-1001/-home-x/s1/scratchpad/home.png, ещё `/w/app/a b.png` и (/w/app/two.JPG).\n" +
 		"Ссылка https://host/x.png, ./rel.png, ~/home.png, /w/a.png.bak, /w/c.pngx, /w/d.webp: и снова /tmp/claude-1001/-home-x/s1/scratchpad/home.png.\n" +
-		"/home/coder/.ticksly-ai/uploads/unknown/unknown/1792894270382-e2af4dde-image.png"
+		"/home/coder/.harnessly/uploads/unknown/unknown/1792894270382-e2af4dde-image.png"
 	got := Named(text)
 	want := []string{
 		"/tmp/claude-1001/-home-x/s1/scratchpad/home.png",
 		"/w/app/two.JPG",
 		"/w/d.webp",
-		"/home/coder/.ticksly-ai/uploads/unknown/unknown/1792894270382-e2af4dde-image.png",
+		"/home/coder/.harnessly/uploads/unknown/unknown/1792894270382-e2af4dde-image.png",
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got %q", got)

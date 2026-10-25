@@ -1,5 +1,5 @@
 // «Что показывать в ленте» (Settings → General): which things a turn made get a card under its answer. This browser's,
-// as the theme and the pane's own switch are. The plain files are off unless the person turns them on (Sergey: what
+// as the theme and the pane's own switch are. The plain files are off unless the person turns them on (what
 // the agent made matters, not that it wrote a file).
 import { useSyncExternalStore } from 'react';
 import { OUTPUT_KINDS } from '@/next/protocol/v2';

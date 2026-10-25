@@ -96,7 +96,7 @@ func TestTrustAcceptKeys(t *testing.T) {
 func TestAFolderClaudeWrapsIsReadWhole(t *testing.T) {
 	// Claude Code 2.1.310 in an 80-column pane: the folder runs onto a second line.
 	got := MatchTrustPrompt(fixture(t, "claude-2.1.310-trust-folder-wrapped.txt"))
-	want := "/home/coder/.cache/showcase-4401/home/.harnessly/design-artifacts/ticksly-post-4x5"
+	want := "/home/coder/.cache/showcase-4401/home/.harnessly/design-artifacts/acme-post-4x5"
 	if got == nil || got.FolderPath != want {
 		t.Fatalf("got %+v", got)
 	}

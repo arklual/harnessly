@@ -29,14 +29,14 @@ func newLinksRig(t *testing.T) linksRig {
 			t.Fatal(err)
 		}
 	}
-	r.lib = New(Config{LibraryDir: r.root, ClaudeProjects: r.claude, CodexSessions: r.codex, Texts: Texts{CLI: "ticksly"}})
+	r.lib = New(Config{LibraryDir: r.root, ClaudeProjects: r.claude, CodexSessions: r.codex, Texts: Texts{CLI: "acme"}})
 	return r
 }
 
 // toolUse is a Claude transcript line of one tool use, as Claude Code writes it.
 func toolUse(t *testing.T, name string, input map[string]any) string {
 	t.Helper()
-	line := map[string]any{"parentUuid": "p", "isSidechain": false, "type": "assistant", "cwd": "/home/coder/workspace/ticksly",
+	line := map[string]any{"parentUuid": "p", "isSidechain": false, "type": "assistant", "cwd": "/home/coder/workspace/acme",
 		"sessionId": "s", "timestamp": "2026-10-24T23:31:00.000Z",
 		"message": map[string]any{"role": "assistant", "content": []any{
 			map[string]any{"type": "tool_use", "id": "toolu_1", "name": name, "input": input}}}}
@@ -79,22 +79,22 @@ func writeLines(t *testing.T, p string, lines ...string) {
 
 func TestChatLinksClaudeTools(t *testing.T) {
 	r := newLinksRig(t)
-	p := filepath.Join(r.claude, "-home-coder-workspace-ticksly", "564bd724.jsonl")
+	p := filepath.Join(r.claude, "-home-coder-workspace-acme", "564bd724.jsonl")
 	board := filepath.Join(r.root, "ostrovok-dossier", "project", "Главная.dc.html")
 	writeLines(t, p,
 		`{"type":"last-prompt","sessionId":"s"}`+"\n",
 		// Read only: what it looked at is no work on the design.
 		toolUse(t, "Read", map[string]any{"file_path": filepath.Join(r.root, "harnessly", "project", "Главная.dc.html")}),
-		toolUse(t, "Bash", map[string]any{"command": "cd " + r.root + "; ls -la; cat harnessly/artifact.json; ls " + r.root + "/ticksly-admin/project"}),
+		toolUse(t, "Bash", map[string]any{"command": "cd " + r.root + "; ls -la; cat harnessly/artifact.json; ls " + r.root + "/acme-admin/project"}),
 		toolUse(t, "Bash", map[string]any{"command": "ls " + r.root + "/quiet/project 2>&1 | head; cat " + r.root + "/quiet/a.json 2>/dev/null >/dev/null"}),
 		toolResult(t, "written "+filepath.Join(r.root, "pitch-q4", "project", "a.dc.html")),
 		toolUse(t, "Write", map[string]any{"file_path": board, "content": "<!DOCTYPE html>\n<html>…"}),
 		toolUse(t, "Edit", map[string]any{"file_path": filepath.Join(r.root, "landing", "project", "Меню.dc.html"), "old_string": "a", "new_string": "b"}),
-		toolUse(t, "Bash", map[string]any{"command": "ticksly open design cafe-menu 2>&1 | tail -3"}),
-		toolUse(t, "Bash", map[string]any{"command": "ticksly design panel promo show --board \"Главная\" --set loading=true"}),
+		toolUse(t, "Bash", map[string]any{"command": "harnessly open design cafe-menu 2>&1 | tail -3"}),
+		toolUse(t, "Bash", map[string]any{"command": "acme design panel promo show --board \"Главная\" --set loading=true"}),
 		toolUse(t, "Bash", map[string]any{"command": "cp /tmp/x.png " + r.root + "/assets-only/project/assets/x.png"}),
-		toolUse(t, "Bash", map[string]any{"command": "ticksly design page create new-pages --title \"Меню\" 2>&1 | tail -2"}),
-		toolUse(t, "Bash", map[string]any{"command": "ticksly design check checked --board \"Главная\""}),
+		toolUse(t, "Bash", map[string]any{"command": "acme design page create new-pages --title \"Меню\" 2>&1 | tail -2"}),
+		toolUse(t, "Bash", map[string]any{"command": "acme design check checked --board \"Главная\""}),
 		toolUse(t, "Write", map[string]any{"file_path": "/home/coder/notes.md", "content": "Главная.dc.html " + board}),
 	)
 	l := NewChatLinks(r.lib, "")

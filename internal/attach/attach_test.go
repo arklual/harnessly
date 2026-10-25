@@ -43,9 +43,10 @@ func TestWordsCannotForgeTheBlock(t *testing.T) {
 
 func TestLineOfEveryKind(t *testing.T) {
 	t.Setenv("RUNTIME_LOCALE", "")
+	t.Setenv("RUNTIME_BOARDS_CLI", "acme-board")
 	cases := map[wire.RefKind]string{
 		wire.RefDoc:   `Document "T" — https://x/a/t (read it before you answer).`,
-		wire.RefBoard: `Board "T" — https://x/a/t (read it as text: ` + "`ticksly-board read <link>`).",
+		wire.RefBoard: `Board "T" — https://x/a/t (read it as text: ` + "`acme-board read <link>`).",
 		wire.RefFile:  "Project file — https://x/a/t",
 		wire.RefMR:    `Merge request "T" — https://x/a/t`,
 		wire.RefTask:  `Task "T" — https://x/a/t`,
@@ -58,10 +59,14 @@ func TestLineOfEveryKind(t *testing.T) {
 	if got := LineOf(wire.MessageRef{Kind: wire.RefDoc, ID: "docs/arch.md", Title: "arch.md", Target: "docs/arch.md"}); got != `Project document "arch.md" — docs/arch.md` {
 		t.Errorf("local doc: %q", got)
 	}
+	t.Setenv("RUNTIME_BOARDS_CLI", "")
+	if got := LineOf(wire.MessageRef{Kind: wire.RefBoard, ID: "t", Title: "T", Target: "https://x/a/t"}); got != `Board "T" — https://x/a/t` {
+		t.Errorf("board without a boards CLI: %q", got)
+	}
 }
 
 func TestStripLeavesTheWords(t *testing.T) {
-	block := Block([]Item{{Ref: wire.MessageRef{Kind: wire.RefTask, ID: "TCK-1", Title: "TCK-1"}, Line: "Task"}})
+	block := Block([]Item{{Ref: wire.MessageRef{Kind: wire.RefTask, ID: "ABC-1", Title: "ABC-1"}, Line: "Task"}})
 	if got := Strip(With("Fix it", block)); got != "Fix it" {
 		t.Fatalf("%q", got)
 	}

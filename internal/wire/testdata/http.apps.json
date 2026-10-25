@@ -15,14 +15,14 @@
             "id": "epics",
             "rows": [
               {
-                "key": "TCK-12", "id": "TCK-12", "title": "An epic on the person", "url": "https://tracker.example.com/issue/TCK-12",
+                "key": "ABC-12", "id": "ABC-12", "title": "An epic on the person", "url": "https://tracker.example.com/issue/ABC-12",
                 "state": "In Progress", "flag": null, "tone": "accent", "project": null, "person": "Ann Lee", "target": null,
                 "createdAt": 1790000000000, "updatedAt": 1792800000000, "closedAt": null, "author": "Bob Ray",
                 "assignees": ["Ann Lee"], "reviewers": [], "me": ["assignee"], "labels": ["repo:api"], "priority": "Major", "kind": "Epic",
                 "parent": null, "progress": {"done": 1, "total": 2},
                 "children": [
-                  {"id": "TCK-13", "title": "A subtask that is done", "url": "https://tracker.example.com/issue/TCK-13", "state": "Done", "done": true, "person": "Ann Lee"},
-                  {"id": "TCK-14", "title": "A subtask in work", "url": "https://tracker.example.com/issue/TCK-14", "state": "In Progress", "done": false, "person": null}
+                  {"id": "ABC-13", "title": "A subtask that is done", "url": "https://tracker.example.com/issue/ABC-13", "state": "Done", "done": true, "person": "Ann Lee"},
+                  {"id": "ABC-14", "title": "A subtask in work", "url": "https://tracker.example.com/issue/ABC-14", "state": "In Progress", "done": false, "person": null}
                 ],
                 "mr": null
               }
@@ -32,11 +32,11 @@
             "id": "tasks",
             "rows": [
               {
-                "key": "TCK-14", "id": "TCK-14", "title": "A subtask in work", "url": "https://tracker.example.com/issue/TCK-14",
+                "key": "ABC-14", "id": "ABC-14", "title": "A subtask in work", "url": "https://tracker.example.com/issue/ABC-14",
                 "state": "In Progress", "flag": null, "tone": "accent", "project": null, "person": "Ann Lee", "target": null,
                 "createdAt": 1791000000000, "updatedAt": 1792700000000, "closedAt": null, "author": "Bob Ray",
                 "assignees": ["Ann Lee"], "reviewers": [], "me": ["assignee"], "labels": [], "priority": "Normal", "kind": "Feature",
-                "parent": {"id": "TCK-12", "title": "An epic on the person", "url": "https://tracker.example.com/issue/TCK-12"},
+                "parent": {"id": "ABC-12", "title": "An epic on the person", "url": "https://tracker.example.com/issue/ABC-12"},
                 "progress": null, "children": [], "mr": null
               }
             ]

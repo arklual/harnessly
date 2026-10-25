@@ -1,4 +1,4 @@
-// What does not load, and what takes the place of a skeleton (TCK-3156): ?dev=loading with the installation's next-ui
+// What does not load, and what takes the place of a skeleton: ?dev=loading with the installation's next-ui
 // feature. ?scene=<id>&theme=light|dark&lang=en|ru pick one; the scenes without an id show the failure variants.
 //
 //   variants        the three sizes of the failed state (page, pane, inline) with their «Повторить»
@@ -59,7 +59,7 @@ const cards = (now: number): IDesignCard[] =>
   [
     'Лендинг для фестиваля',
     'Слайды: итоги квартала',
-    'Дизайн-система Ticksly',
+    'Дизайн-система Acme',
     'Личный кабинет организатора',
     'Мобильное меню',
     'Письмо-приглашение',
@@ -205,10 +205,10 @@ const ARTIFACT_ITEMS: IArtifactItem[] = [
   ...['3156', '3142', '3098', '3077', '2990'].map((n, i) =>
     link(
       {
-        url: `https://tracker.example.com/issue/TCK-${n}`,
+        url: `https://tracker.example.com/issue/ABC-${n}`,
         kind: ARTIFACT_KIND.task,
-        key: `TCK-${n}`,
-        fallback: `TCK-${n}`,
+        key: `ABC-${n}`,
+        fallback: `ABC-${n}`,
       },
       6 - i,
     ),
@@ -244,45 +244,45 @@ const ARTIFACT_META: Record<string, unknown> = {
     description: null,
   },
   [`${DOCS}/b/flow`]: { kind: 'artifact', title: 'Путь покупателя', description: null },
-  'https://tracker.example.com/issue/TCK-3156': {
+  'https://tracker.example.com/issue/ABC-3156': {
     kind: 'issue',
-    key: 'TCK-3156',
+    key: 'ABC-3156',
     title: 'Новый интерфейс: доводка правой панели',
     state: 'In Progress',
     resolved: false,
-    assignee: { name: 'Сергей Иванов', avatar: null },
+    assignee: { name: 'Пётр Иванов', avatar: null },
   },
-  'https://tracker.example.com/issue/TCK-3142': {
+  'https://tracker.example.com/issue/ABC-3142': {
     kind: 'issue',
-    key: 'TCK-3142',
+    key: 'ABC-3142',
     title: 'Переезд чата на v2-протокол',
     state: 'Testing',
     resolved: false,
-    assignee: { name: 'Рома Петров', avatar: null },
+    assignee: { name: 'Ваня Петров', avatar: null },
   },
-  'https://tracker.example.com/issue/TCK-3098': {
+  'https://tracker.example.com/issue/ABC-3098': {
     kind: 'issue',
-    key: 'TCK-3098',
+    key: 'ABC-3098',
     title: 'Возвраты: заявка и документы',
     state: 'Done',
     resolved: true,
-    assignee: { name: 'Кирилл Орлов', avatar: null },
+    assignee: { name: 'Олег Орлов', avatar: null },
   },
-  'https://tracker.example.com/issue/TCK-3077': {
+  'https://tracker.example.com/issue/ABC-3077': {
     kind: 'issue',
-    key: 'TCK-3077',
+    key: 'ABC-3077',
     title: 'Лимиты подписки в шапке',
     state: 'Open',
     resolved: false,
     assignee: null,
   },
-  'https://tracker.example.com/issue/TCK-2990': {
+  'https://tracker.example.com/issue/ABC-2990': {
     kind: 'issue',
-    key: 'TCK-2990',
+    key: 'ABC-2990',
     title: 'Сканер: офлайн-режим',
     state: 'Done',
     resolved: true,
-    assignee: { name: 'Сергей Иванов', avatar: null },
+    assignee: { name: 'Пётр Иванов', avatar: null },
   },
   'https://git.example.com/web/app/-/merge_requests/491': {
     kind: 'mr',

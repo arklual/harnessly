@@ -235,7 +235,7 @@
   }
 }
 
-/* A spinner slows down under reduced motion but never stops: a ring that stands still reads as a hang (TCK-3156).
+/* A spinner slows down under reduced motion but never stops: a ring that stands still reads as a hang.
    Every rule that runs the hx-spin keyframes is listed here; styles/spinners.test.ts keeps the list complete. */
 @media (prefers-reduced-motion: reduce) {
   .hx-root

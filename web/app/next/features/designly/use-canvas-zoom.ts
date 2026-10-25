@@ -1,4 +1,4 @@
-// The canvas of a design on screen (TCK-3156): ⌘/Ctrl + wheel or a trackpad's pinch zooms around the cursor, the wheel
+// The canvas of a design on screen: ⌘/Ctrl + wheel or a trackpad's pinch zooms around the cursor, the wheel
 // alone and a two-finger swipe pan, a drag of the empty area (or of anything while Space is held, or with the middle
 // button) pans, two fingers pinch on a touch screen. The view is written to custom properties on the area (--zx, --zy,
 // --zs: the box's transform) and on the section (--zs, --zcx, --zcy: how a point of the section moves with it, which

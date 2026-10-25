@@ -13,13 +13,13 @@ const NOW = 1_800_000_000_000;
 
 // GET <platform>/peers/settings as the runtime answers it (cmd/runtime/routes_peers.go).
 const answer = {
-  self: { person: 'sergey@ticksly.ru', personName: 'Сергей', machine: 'runner-2', machineName: 'runner-2' },
+  self: { person: 'peter@example.com', personName: 'Пётр', machine: 'runner-2', machineName: 'runner-2' },
   settings: { accept: true, scope: 'team', delivery: 'step', rules: [], rev: 3 },
   relay: true,
   senders: [
     {
-      person: 'roman@ticksly.ru',
-      personName: 'Роман',
+      person: 'ivan@example.com',
+      personName: 'Иван',
       machine: 'dev-department',
       machineName: 'dev-department',
     },
@@ -30,16 +30,16 @@ const answer = {
       at: NOW - 5 * 60_000,
       dir: 'in',
       from: {
-        person: 'roman@ticksly.ru',
-        personName: 'Роман',
+        person: 'ivan@example.com',
+        personName: 'Иван',
         machine: 'dev-department',
         machineName: 'dev-department',
         conversationId: 'tab-rsk',
         title: 'Модель по умолчанию',
       },
       to: {
-        person: 'sergey@ticksly.ru',
-        personName: 'Сергей',
+        person: 'peter@example.com',
+        personName: 'Пётр',
         machine: 'runner-2',
         machineName: 'runner-2',
         conversationId: 'tab-a',
@@ -55,10 +55,10 @@ const answer = {
       at: NOW - 60 * 60_000,
       dir: 'in',
       from: {
-        person: 'kirill@ticksly.ru',
-        personName: 'Кирилл',
-        machine: 'kirill-vm',
-        machineName: 'kirill-vm',
+        person: 'oleg@example.com',
+        personName: 'Олег',
+        machine: 'oleg-vm',
+        machineName: 'oleg-vm',
         conversationId: '',
         title: '',
       },
@@ -103,11 +103,11 @@ describe('the rules', () => {
       false,
     );
     expect(allowedFor(blocked, 'machine', 'DEV-department')).toBe(false);
-    expect(allowedFor({ ...settings, scope: 'list' }, 'person', 'roman@ticksly.ru')).toBe(false);
-    expect(parseWho(' roman@ticksly.ru ')).toEqual({
+    expect(allowedFor({ ...settings, scope: 'list' }, 'person', 'ivan@example.com')).toBe(false);
+    expect(parseWho(' ivan@example.com ')).toEqual({
       kind: 'person',
-      id: 'roman@ticksly.ru',
-      name: 'roman@ticksly.ru',
+      id: 'ivan@example.com',
+      name: 'ivan@example.com',
     });
     expect(parseWho('dev-department')?.kind).toBe('machine');
     expect(parseWho('a b')).toBeNull();
@@ -123,7 +123,7 @@ describe('«Agent-to-agent messages» in Settings → Machines', () => {
 
   it('shows this machine, everyone who wrote here, and the audit with the refusals in words', () => {
     show(view());
-    for (const name of ['runner-2', 'dev-department', 'Роман'])
+    for (const name of ['runner-2', 'dev-department', 'Иван'])
       expect(screen.getAllByText(name).length).toBeGreaterThan(0);
     expect(screen.getByText('this machine')).toBeTruthy();
     expect(
@@ -132,9 +132,9 @@ describe('«Agent-to-agent messages» in Settings → Machines', () => {
       ).getAttribute('aria-checked'),
     ).toBe('true');
     expect(
-      screen.getByText('Роман · dev-department · Модель по умолчанию → Сергей · runner-2 · Релиз'),
+      screen.getByText('Иван · dev-department · Модель по умолчанию → Пётр · runner-2 · Релиз'),
     ).toBeTruthy();
-    expect(screen.getByText('Кирилл · kirill-vm → runner-2')).toBeTruthy();
+    expect(screen.getByText('Олег · oleg-vm → runner-2')).toBeTruthy();
     expect(
       screen.getByText('they take messages only from their list, and this machine is not on it'),
     ).toBeTruthy();
@@ -161,13 +161,13 @@ describe('«Agent-to-agent messages» in Settings → Machines', () => {
     const add = screen.getByRole('button', { name: /Allow/ }) as HTMLButtonElement;
     expect(add.disabled).toBe(true);
     fireEvent.change(screen.getByRole('textbox', { name: 'Machine or email' }), {
-      target: { value: 'kirill@ticksly.ru' },
+      target: { value: 'oleg@example.com' },
     });
     fireEvent.click(screen.getByRole('button', { name: /Allow/ }));
     expect(onChange).toHaveBeenLastCalledWith(
       'add',
       expect.objectContaining({
-        rules: [{ kind: 'person', id: 'kirill@ticksly.ru', name: 'kirill@ticksly.ru', allow: true }],
+        rules: [{ kind: 'person', id: 'oleg@example.com', name: 'oleg@example.com', allow: true }],
       }),
     );
   });

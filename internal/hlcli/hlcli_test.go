@@ -51,12 +51,12 @@ func (f *fakeRuntime) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/api/cli/peers":
 		_, _ = w.Write([]byte(`{"chats":[{"ref":"dev-department/tab-rsk","title":"Модель по умолчанию","machine":"dev-department",` +
-			`"machineName":"dev-department","owner":"Роман","state":"busy"}],"errors":["no-relay"]}`))
+			`"machineName":"dev-department","owner":"Иван","state":"busy"}],"errors":["no-relay"]}`))
 	case r.URL.Path == "/api/cli/peers/send" && body["to"] == "dev-department/tab-blocked":
 		_, _ = w.Write([]byte(`{"id":"pm_1","state":"refused","reason":"blocked"}`))
 	case r.URL.Path == "/api/cli/peers/send":
 		_, _ = w.Write([]byte(`{"id":"pm_1","state":"delivered","to":{"ref":"dev-department/tab-rsk","title":"Модель по умолчанию",` +
-			`"machineName":"dev-department","owner":"Роман","state":"busy"}}`))
+			`"machineName":"dev-department","owner":"Иван","state":"busy"}}`))
 	case r.URL.Path == "/api/cli/workspaces":
 		_, _ = w.Write([]byte(`{"workspaces":[{"id":"ws-1","name":"Work","directories":["/home/a/work"]}]}`))
 	case r.URL.Path == "/api/cli/tabs" && r.Method == "GET":
@@ -373,12 +373,12 @@ func TestOpenDesign(t *testing.T) {
 func TestPeersListAndSend(t *testing.T) {
 	f := newFake(t)
 	r := f.run(t, "hs-me", "peers")
-	if r.code != 0 || !strings.Contains(r.out, "dev-department/tab-rsk\tbusy\tРоман · dev-department\tМодель по умолчанию") ||
+	if r.code != 0 || !strings.Contains(r.out, "dev-department/tab-rsk\tbusy\tИван · dev-department\tМодель по умолчанию") ||
 		!strings.Contains(r.out, "! no-relay") {
 		t.Fatalf("list: %+v", r)
 	}
 	r = f.run(t, "hs-me", "peers", "send", "dev-department/tab-rsk", "готово,", "выкатил")
-	if r.code != 0 || !strings.Contains(r.out, "delivered → Роман · dev-department · Модель по умолчанию (dev-department/tab-rsk)") {
+	if r.code != 0 || !strings.Contains(r.out, "delivered → Иван · dev-department · Модель по умолчанию (dev-department/tab-rsk)") {
 		t.Fatalf("send: %+v", r)
 	}
 	if c := f.last(); c.Body["session"] != "hs-me" || c.Body["text"] != "готово, выкатил" {

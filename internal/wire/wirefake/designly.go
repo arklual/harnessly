@@ -8,12 +8,12 @@ import (
 )
 
 // The fake machine's design library: a few projects, two design systems, and conversations opened in the folders of the
-// projects made here. Nothing is written to disk. The person asking is Сергей: one project is theirs, one is
-// Кирилл's, and the third is older than owners, with none.
+// projects made here. Nothing is written to disk. The person asking is Пётр: one project is theirs, one is
+// Олег's, and the third is older than owners, with none.
 const (
 	fakeLibraryRoot = "/srv/fake-design"
-	fakeMe          = "Сергей"
-	fakeOther       = "Кирилл"
+	fakeMe          = "Пётр"
+	fakeOther       = "Олег"
 )
 
 type fakeDesign struct {
@@ -39,7 +39,7 @@ func fakeDesigns(now int64) []fakeDesign {
 	return []fakeDesign{
 		mk("lending-dlya-kofeini", "Лендинг для кофейни", wire.DesignSite, true, 3600_000, &wire.DesignOwner{Name: fakeMe, Me: true}, "Главная", "Меню"),
 		mk("pitch-q4", "Питч Q4", wire.DesignSlides, false, 86400_000, &wire.DesignOwner{Name: fakeOther}, "Титул", "Рынок", "Продукт"),
-		mk("ticksly-ui", "Ticksly UI", wire.DesignDS, false, 3*86400_000, nil, "Кнопки", "Формы"),
+		mk("acme-ui", "Acme UI", wire.DesignDS, false, 3*86400_000, nil, "Кнопки", "Формы"),
 	}
 }
 
@@ -120,9 +120,9 @@ func (s designly) Library(context.Context) (wire.DesignLibrary, error) {
 
 func (s designly) Systems(context.Context) ([]wire.DesignSystemInfo, error) {
 	return []wire.DesignSystemInfo{
-		{ID: "ticksly-design-system", Label: "Ticksly Design System", Desc: "Компоненты, токены и правила витрины"},
-		{ID: "ticksly-ui", Label: "Ticksly UI", Desc: "Проект-дизайн-система из библиотеки"},
-		{ID: "kit:ticksly-ui", Label: "ticksly-ui", Desc: "UI-кит, версия 1.4.0"},
+		{ID: "acme-design-system", Label: "Acme Design System", Desc: "Компоненты, токены и правила витрины"},
+		{ID: "acme-ui", Label: "Acme UI", Desc: "Проект-дизайн-система из библиотеки"},
+		{ID: "kit:acme-ui", Label: "acme-ui", Desc: "UI-кит, версия 1.4.0"},
 	}, nil
 }
 

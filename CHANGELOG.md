@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
-- A message sent while the agent works is never lost and does not jump (TCK-3156): it stands once in the stack over the
+- A message sent while the agent works is never lost and does not jump: it stands once in the stack over the
   field — «sending» at once, with a pencil (back into the field) and a bin — until the agent has it, then once in the
   feed at its place; a message typed into the turn (⌃↵) stands in the stack «the agent reads it after the current step»
   and, once read, among the turn's steps and under its fold (it used to vanish when the agent read it). The live
@@ -16,7 +16,7 @@ All notable changes to this project are documented here. The format follows
   the queue, a queued message keeps its reason instead of swinging between «agent busy» and «behind», and a message to
   a free agent whose screen still draws the last turn's spinner is typed within 300 ms of the screen freeing, not 1.5 s.
 - A message sent during a rollout (the runtime or the machine restarting, a gateway's 502/503, a lost answer, a dropped
-  socket) is no longer «not sent: the machine refused it» (TCK-3156): the road failing is not a refusal. The bubble
+  socket) is no longer «not sent: the machine refused it»: the road failing is not a refusal. The bubble
   waits, quietly and without red («waiting for the machine»), and goes by itself with the same client id — after 1, 2, 4 …
   30 s, at once when the socket is back, after a reload too — and the runtime answers a repeat with what it answered
   before, so it never lands twice. Red «not sent» with its reason in words («the message is too long», «the queue is
@@ -33,7 +33,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- Sinopia Design: who sees a design (TCK-3177). A new design is personal; the owner opens it to the team (view, comment
+- Designly: who sees a design. A new design is personal; the owner opens it to the team (view, comment
   or edit), gives a person a role for an hour, a day, a week, a month, to a date or for good, takes it back one by one,
   makes a link for a logged-in colleague (up to 7 days, a number of uses) and sees the access log. A colleague without
   access asks for it from the page and the owner gets a push to allow for a term or refuse. The platform keeps the
@@ -43,7 +43,7 @@ All notable changes to this project are documented here. The format follows
 - Boards load faster: React and Babel are served by the runtime instead of unpkg, the design's heavy files get
   hashed addresses cached for good, and a page switch inside a design moves the frame without a new slot login.
 
-- Chat terminals can be ended and stop by themselves when idle (TCK-3156). «Завершить терминал» in the chat's menus
+- Chat terminals can be ended and stop by themselves when idle. «Завершить терминал» in the chat's menus
   (sidebar, header «…», the phone sheet) asks first, then kills the chat's tmux session and everything under it; the
   chat and its history stay and the next message resumes the agent (command `terminal.stop`, feature `terminal-stop`).
   The runtime also stops a terminal that has stood idle for the window of «Останавливать простаивающие терминалы»
@@ -52,14 +52,14 @@ All notable changes to this project are documented here. The format follows
   and the tree has used next to no CPU. The feed says «Терминал остановлен: 2 ч без работы»; chats without a running terminal
   are dimmed in the sidebar and the rail.
 - The «More → Apps» screen is a left list of the connected apps with the chosen one open as a page on the right, and it
-  scales to many apps (TCK-3156): the tracker page lists all the epics and tasks assigned to the person (the list used to
+  scales to many apps: the tracker page lists all the epics and tasks assigned to the person (the list used to
   keep only the task-card keys, 8 epics and the stale ones of anyone), an epic opens into its subtasks with progress, and
   both are searched, filtered by status, tag, type and epic, sorted and grouped; the GitLab page shows the pipeline,
   approvals, draft, conflicts, open threads, author, assignee, labels and how long a request stands still, with filters by
   state, author, assignee, project, pipeline and condition and a search; each page has its own settings kept in the
   browser, and «To chat» still takes rows into a new chat as mentions. Wire: the feature `apps-hub`; the sections are
   `epics`/`tasks` and `mrs`, and a row carries the fields above (see internal/wire/README.md, item 47).
-- The messages waiting in the queue over the field can be put in another order (TCK-3156): the grip on the left of a row
+- The messages waiting in the queue over the field can be put in another order: the grip on the left of a row
   carries it (the mouse, or a finger after it rests; ↑ ↓ with the grip focused move it a place at a time), a line shows
   where it would land, and the order changes when the runtime has said so — the other rows then slide to their places.
   Wire: `queue.move {opId, conversationId, clientId, beforeClientId | null}` and the feature `queue-move` (only a queued

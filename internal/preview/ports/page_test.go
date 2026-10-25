@@ -14,14 +14,14 @@ import (
 func TestParsePage(t *testing.T) {
 	doc := `<!doctype html><html><head>
 <title>
-  Ticksly &amp; Files </title>
+  Acme &amp; Files </title>
 <meta name="viewport" content="width=device-width">
 <meta name='description' content='Files of the VM'>
 <link rel="apple-touch-icon" href="/touch.png">
 <link rel="shortcut icon" href="/fav.svg?v=1&amp;x=2">
 </head><body></body></html>`
 	title, description, icon := ParsePage(doc)
-	if title != "Ticksly & Files" || description != "Files of the VM" || icon != "/fav.svg?v=1&x=2" {
+	if title != "Acme & Files" || description != "Files of the VM" || icon != "/fav.svg?v=1&x=2" {
 		t.Fatalf("got %q %q %q", title, description, icon)
 	}
 	title, description, icon = ParsePage(`<html><meta property="og:title" content="Shared"><body>`)

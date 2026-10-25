@@ -342,10 +342,10 @@ describe('v2 apps page', () => {
     const [tracker, gitlab] = parsePage.apps(ready.response).apps;
     const epic = tracker!.sections[0]!.rows[0]!;
     expect(epic.children.map((child) => [child.id, child.done])).toEqual([
-      ['TCK-13', true],
-      ['TCK-14', false],
+      ['ABC-13', true],
+      ['ABC-14', false],
     ]);
-    expect(tracker!.sections[1]!.rows[0]!.parent?.id).toBe('TCK-12');
+    expect(tracker!.sections[1]!.rows[0]!.parent?.id).toBe('ABC-12');
     expect(tracker!.me).toBe('Ann Lee');
     const mr = gitlab!.sections[0]!.rows[0]!;
     expect(mr.mr).toMatchObject({ ready: true, pipeline: 'success', approvals: { given: 1, required: 2 } });
@@ -368,7 +368,7 @@ describe('v2 apps page', () => {
     ).toThrow(ProtocolError);
     expect(() => parsePage.apps(patched(1, (row) => ({ ...row, me: ['boss'] })))).toThrow(ProtocolError);
     expect(() =>
-      parsePage.apps(patched(0, (row) => ({ ...row, children: [{ id: 'TCK-1', title: 't', url: '/x' }] }))),
+      parsePage.apps(patched(0, (row) => ({ ...row, children: [{ id: 'ABC-1', title: 't', url: '/x' }] }))),
     ).toThrow(ProtocolError);
   });
 });

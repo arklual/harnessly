@@ -1,4 +1,4 @@
-// The titles and states of the conversation's links (TCK-3156). The runtime reads each one on its own (GET
+// The titles and states of the conversation's links. The runtime reads each one on its own (GET
 // …/link-meta?url=: the tracker, GitLab, the page of a document), so the page asks for them side by side, six at a
 // time, in the order the rows stand; each answer reaches its row the moment it comes. What was read stays: in memory
 // for the next opening, in localStorage for the next load of the page, and an old answer is shown while a new one is

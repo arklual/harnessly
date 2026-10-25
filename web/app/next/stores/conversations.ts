@@ -9,7 +9,7 @@ export const conversationsStore = createKeyedStore<ConvId, Conversation>();
 export const convsLoadedStore = createKeyedStore<MachineId, true>();
 
 /**
- * Machines whose chat list on screen is what the browser kept last time, not yet the machine's own snapshot (TCK-3156):
+ * Machines whose chat list on screen is what the browser kept last time, not yet the machine's own snapshot:
  * the sidebar draws it with the cached feed, so the page does not come up half drawn. The snapshot replaces it.
  */
 export const convsCachedStore = createKeyedStore<MachineId, true>();

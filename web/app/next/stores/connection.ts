@@ -29,7 +29,7 @@ export const reconnectNow = (m: MachineId): void => reconnect(m);
 /**
  * How many times the machine's link came back (stale or offline, then live) while this component was mounted. A load
  * that listed this in its dependencies asks again by itself when the link returns, quietly: what was on screen stays
- * until the new answer is there (TCK-3156).
+ * until the new answer is there.
  */
 export function useLinkRestored(m: MachineId | null): number {
   const connection = useConnection(m);

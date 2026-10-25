@@ -80,7 +80,7 @@ pinLocale(params.get('lang') === 'en' ? 'en' : 'ru');
 const STRIP_TABS: readonly IStripTab[] = [
   {
     id: 'c-plan',
-    title: 'Доступ к dev-машине Ticksly Admin',
+    title: 'Доступ к dev-машине Acme Admin',
     icon: 'message-square',
     busy: PACE.working,
     attention: false,
@@ -108,7 +108,7 @@ const MANY_STRIP_TABS: readonly IStripTab[] = [
 
 const PROJECTS: readonly ISidebarProject[] = [
   { id: 'p-harnessly', name: 'harnessly' },
-  { id: 'p-legalize', name: 'legalize' },
+  { id: 'p-payments', name: 'payments' },
 ];
 
 /** The favorites as the machine would keep them: two groups, one chat of none; the third pinned chat is unplaced. */
@@ -170,7 +170,7 @@ const PANE_TOOLS: ITool[] = [
     group: 'vm',
     icon: 'terminal',
     name: 'Терминал',
-    hint: 'Своя оболочка на ticksly-runner-2 — сколько угодно вкладок',
+    hint: 'Своя оболочка на acme-runner-2 — сколько угодно вкладок',
     live: 'Открыто: 2',
   },
   { id: 'browser', group: 'vm', icon: 'globe', name: 'Браузер', hint: 'Любой адрес, дев-серверы и стенды' },
@@ -179,7 +179,7 @@ const PANE_TOOLS: ITool[] = [
 ];
 const PANE_GROUPS = [
   { id: 'chat', label: 'Этот чат' },
-  { id: 'vm', label: 'Машина ticksly-runner-2' },
+  { id: 'vm', label: 'Машина acme-runner-2' },
   { id: 'links', label: 'Сервисы' },
 ];
 const PANE_PORTS = [
@@ -190,7 +190,7 @@ const PANE_PORTS = [
     group: 'other',
     kind: 'site',
     responding: true,
-    title: 'Ticksly Files',
+    title: 'Acme Files',
     description: 'VM ↔ Mac через локальный Teleport-туннель',
     icon: null,
   },
@@ -340,7 +340,7 @@ const seedChats = (now: number): ISidebarChat[] => {
   });
   return [
     chat('c-release', 'Чеклист релиза 1.80', 3 * DAY, { pinned: FAVS !== 'none', terminal: false }),
-    chat('c-onboarding', 'Онбординг в legalize', 5 * DAY, { pinned: FAVS !== 'none' }),
+    chat('c-onboarding', 'Онбординг в payments', 5 * DAY, { pinned: FAVS !== 'none' }),
     chat('c-sidebar', 'Сайдбар нового интерфейса', 2 * MIN, {
       status: CHAT_STATUS.thinking,
       projectId: 'p-harnessly',
@@ -351,7 +351,7 @@ const seedChats = (now: number): ISidebarChat[] => {
     }),
     chat('c-refunds', 'Возвраты: акт сверки', 2 * HOUR, {
       status: CHAT_STATUS.perm,
-      projectId: 'p-legalize',
+      projectId: 'p-payments',
     }),
     chat('c-plan', 'План миграции на сторы', 12 * MIN, { status: CHAT_STATUS.plan }),
     chat('c-bg', 'Прогон тестов в фоне', 8 * MIN, {
@@ -420,7 +420,7 @@ const viewOf = (
   machine: {
     id,
     name,
-    host: `${id}.tl.ticksly.ru`,
+    host: `${id}.machines.example.com`,
     reach,
     lastSeenAt: BOOTED,
     runtime: { version: '1.82.0', proto: 2, features: [] },
@@ -464,7 +464,7 @@ const sessionsOf = (now: number): IResumeSession[] => [
     first: 'Почини падение e2e на очереди',
     last: 'Готово: тест зелёный, причина — гонка в outbox',
     dir: '~/workspace/harnessly',
-    branch: 'tck-3143-delivery',
+    branch: 'abc-3143-delivery',
     machine: 'Моя ВМ',
     at: now - 20 * MIN,
     off: false,
@@ -474,7 +474,7 @@ const sessionsOf = (now: number): IResumeSession[] => [
     provider: 'codex',
     first: 'Разбери отчёт Т-Банка за сентябрь',
     last: 'Сверил 1 204 строки, расхождений 3',
-    dir: '~/workspace/legalize',
+    dir: '~/workspace/payments',
     branch: null,
     machine: 'Ромина ВМ',
     at: now - 5 * HOUR,
@@ -485,7 +485,7 @@ const sessionsOf = (now: number): IResumeSession[] => [
     provider: 'claude',
     first: 'Свёрстай карточку мероприятия',
     last: 'Жду ответа: какой вариант обложки',
-    dir: '~/workspace/aphrodite',
+    dir: '~/workspace/storefront',
     branch: 'feat/event-card',
     machine: 'MacBook',
     at: now - 2 * DAY,
@@ -679,7 +679,7 @@ const Gallery = () => {
       currentId={currentId}
       view={SIDEBAR_VIEW.chat}
       now={now}
-      person={{ name: 'Сергей' }}
+      person={{ name: 'Пётр' }}
       machine={MACHINE}
       otherMachines={OTHERS}
       machineReveal={machineReveal}
@@ -835,7 +835,7 @@ const Gallery = () => {
           onToggle: (anchor) => setNotif((current) => (current ? null : { anchor, side: 'bottom' })),
         }}
       />
-      {currentId === null && <Greeting name="Сергей" onResume={() => setResume(true)} />}
+      {currentId === null && <Greeting name="Пётр" onResume={() => setResume(true)} />}
       {currentId !== null && (
         <ChatStage key={currentId} paneOpen={pane}>
           {chat?.status === CHAT_STATUS.thinking ? null : (

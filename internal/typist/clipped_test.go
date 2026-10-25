@@ -13,7 +13,7 @@ func labText() string {
 	return strings.TrimRight(string(rs), " ") + " Ответь одним словом: ок."
 }
 
-// TCK-3156, tab-dBSEBV: a long line typed with its Enter right behind it; Claude read the burst as a paste and the
+// A recorded case, tab-dBSEBV: a long line typed with its Enter right behind it; Claude read the burst as a paste and the
 // Enter as a newline, and the pane, short, shows only the box's last rows. The text did not leave the box: it must not
 // count as sent, and the Enter is pressed again until it goes (the second Enter after a swallowed one submits).
 func TestASwallowedEnterUnderAClippedBoxIsPressedAgain(t *testing.T) {

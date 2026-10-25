@@ -286,7 +286,7 @@ func TestStandaloneFallback(t *testing.T) {
 }
 
 // In front of the old runtime, a socket upgrade no route took does not reach it unless a page session or the cli-token
-// stands behind it, and the first-run install shell never does (security review, TCK-3142).
+// stands behind it, and the first-run install shell never does (security review).
 func TestUpstreamGuardRefusesBeforeProxying(t *testing.T) {
 	var reached atomic.Int32
 	guard := upstreamGuard(func(r *http.Request) bool { return r.Header.Get("x-cli-token") == "ok" },

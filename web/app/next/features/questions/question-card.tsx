@@ -1,4 +1,4 @@
-// The agent's questions over the field (Sergey's decisions, as in Codex): one card, a step per question with tabs, one
+// The agent's questions over the field (as in Codex): one card, a step per question with tabs, one
 // or several choices, a text preview beside the options, digits 1–9 to pick, and the person's own answer typed in the
 // field below. «Answer in chat» folds the card into a one-line bar (a morph of one card) and a click unfolds it.
 // Sending waits for the agent: the button turns busy, a failure keeps the choices and offers Retry. Answered on

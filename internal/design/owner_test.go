@@ -9,7 +9,7 @@ import (
 func ownerLibrary(t *testing.T, root, user, email string) *Library {
 	t.Helper()
 	l := New(Config{LibraryDir: root, DataDir: t.TempDir(), OwnerEmail: email,
-		Texts: Texts{People: map[string]string{"se.chernyshev": "Сергей", "k.ionko": "Кирилл"}}})
+		Texts: Texts{People: map[string]string{"p.smirnov": "Пётр", "o.orlov": "Олег"}}})
 	l.osUser = func() string { return user }
 	return l
 }
@@ -20,8 +20,8 @@ func TestOwnerIsRecordedAndReadByOtherRuntimes(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, "site", ProjectDirname), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	mine := ownerLibrary(t, root, "se", "se.chernyshev@example.com")
-	other := ownerLibrary(t, root, "ki", "k.ionko@example.com")
+	mine := ownerLibrary(t, root, "se", "p.smirnov@example.com")
+	other := ownerLibrary(t, root, "ki", "o.orlov@example.com")
 
 	if _, ok := mine.ReadOwner("site"); ok {
 		t.Fatal("an owner before anyone made it")
@@ -34,7 +34,7 @@ func TestOwnerIsRecordedAndReadByOtherRuntimes(t *testing.T) {
 		t.Fatal(err)
 	}
 	owner, ok := other.ReadOwner("site")
-	if !ok || owner.Name != "Сергей" || owner.User != "se" {
+	if !ok || owner.Name != "Пётр" || owner.User != "se" {
 		t.Fatalf("owner = %+v, %v", owner, ok)
 	}
 	idMine, _ := mine.Identity()
@@ -50,12 +50,12 @@ func TestOwnerIsRecordedAndReadByOtherRuntimes(t *testing.T) {
 // What the shared folder holds is untrusted: a link, a blank or a wrong-typed field is no owner.
 func TestOwnerFileIsReadWithDistrust(t *testing.T) {
 	root := t.TempDir()
-	l := ownerLibrary(t, root, "se", "se.chernyshev@example.com")
+	l := ownerLibrary(t, root, "se", "p.smirnov@example.com")
 	write := func(id, body string) {
 		writeFile(t, filepath.Join(root, id, OwnerFile), body)
 	}
 	write("blank", `{"v":1,"user":"se","name":"  "}`)
-	write("typed", `{"v":1,"user":7,"name":"Сергей"}`)
+	write("typed", `{"v":1,"user":7,"name":"Пётр"}`)
 	write("broken", `{"user":`)
 	writeFile(t, filepath.Join(root, "outside.json"), `{"user":"x","name":"Чужой"}`)
 	if err := os.MkdirAll(filepath.Join(root, "linked"), 0o777); err != nil {

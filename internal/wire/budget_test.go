@@ -47,7 +47,7 @@ func hundred(t *testing.T, worst bool) ConvsSnapshot {
 		c.LastTurn = &TurnSummary{ID: ClaudeEntryID("3f1d2a9e-7c41-4b8e-9a51-0d6c2b7e8f10", 0), Status: TurnDone,
 			StartedAt: 1792655880000, Snippet: strings.Repeat("ж", SnippetMax), ToolCount: 12}
 		if worst {
-			c.Cwd = "/home/coder/workspace/harnessly/.worktrees/tck-3142-b-wire/web/app"
+			c.Cwd = "/home/coder/workspace/harnessly/.worktrees/abc-3142-b-wire/web/app"
 			pid := "p7k2m9x4q1aa"
 			c.ProjectID = &pid
 			effort := EffortHigh

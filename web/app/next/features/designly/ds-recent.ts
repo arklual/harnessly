@@ -8,7 +8,7 @@ export const RECENT_MAX = 3;
 export const DOT_TONES = 8;
 
 /** The systems whose dot the stylesheet colours by id. */
-const NAMED_DS = ['ticksly', 'shop', 'charts', 'hx', 'marketing', 'legacy', 'none'] as const;
+const NAMED_DS = ['acme', 'shop', 'charts', 'hx', 'marketing', 'legacy', 'none'] as const;
 
 /** FNV-1a: stable for an id, spread well enough for eight tones. */
 const hashOf = (id: string) => {

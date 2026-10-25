@@ -42,7 +42,7 @@ const tab = (
 
 const SETS: Record<string, readonly IStripTab[]> = {
   default: [
-    tab('a', 'Доступ к dev-машине Ticksly Admin', 'loader-circle', PACE.working),
+    tab('a', 'Доступ к dev-машине Acme Admin', 'loader-circle', PACE.working),
     tab('b', 'Вкладки сверху: правки', 'message-square'),
     tab('c', 'Designly: афиша фестиваля', 'palette'),
     tab('d', 'Главная', 'house'),
@@ -51,7 +51,7 @@ const SETS: Record<string, readonly IStripTab[]> = {
     tab('f', 'Настройки', 'settings'),
   ],
   long: [
-    tab('a', 'Доступ к dev-машине Ticksly Admin', 'loader-circle', PACE.working),
+    tab('a', 'Доступ к dev-машине Acme Admin', 'loader-circle', PACE.working),
     tab(
       'b',
       'Разобрать, почему падает сборка Angular 22 при SSR на стенде и что с этим делать дальше',

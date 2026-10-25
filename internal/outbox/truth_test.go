@@ -11,7 +11,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
-// TCK-3156, tab-dBSEBV: the transcript, not a timeout, says whether the agent has a message.
+// A recorded case, tab-dBSEBV: the transcript, not a timeout, says whether the agent has a message.
 
 // labText is the message of the claude-2.1.310-input-long-* captures.
 func labText() string {
@@ -188,7 +188,7 @@ func TestASteeredEntryIsMatchedByItsText(t *testing.T) {
 	}
 }
 
-// TCK-3156: a normal message typed just as the agent began a turn of its own (a background task's notice) reaches Claude's
+// a normal message typed just as the agent began a turn of its own (a background task's notice) reaches Claude's
 // queue, and the hook that fires at the Enter finds the agent already working. It is not accepted: it is in the agent's
 // queue, shown as a steered message is (mode steer, in-input, the long term), until the transcript delivers it.
 func TestAMessageTypedAsTheAgentBeganItsOwnTurnIsInTheAgentsQueue(t *testing.T) {

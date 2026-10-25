@@ -11,10 +11,10 @@ import {
 } from '@/next/stores/mentions';
 
 const task: Mention = {
-  id: 'TCK-2628',
+  id: 'ABC-2628',
   kind: MENTION_KIND.task,
-  label: 'TCK-2628 · An epic',
-  url: 'https://tracker.example.com/issue/TCK-2628',
+  label: 'ABC-2628 · An epic',
+  url: 'https://tracker.example.com/issue/ABC-2628',
 };
 const mr: Mention = {
   id: 'https://gitlab.example.com/team/api/-/merge_requests/502',

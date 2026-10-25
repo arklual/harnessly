@@ -373,7 +373,7 @@ describe('gates', () => {
   });
 });
 
-describe('a stale queued row of a message that was delivered (TCK-3156)', () => {
+describe('a stale queued row of a message that was delivered', () => {
   // As the four rows on prod: kept in the browser as queued{agent-busy} with pictures, answered meanwhile.
   const record = (clientId: string): Message => ({
     clientId,
@@ -444,7 +444,7 @@ describe('a stale queued row of a message that was delivered (TCK-3156)', () => 
   });
 });
 
-describe('the snapshot is the runtime word on what is pending (TCK-3156)', () => {
+describe('the snapshot is the runtime word on what is pending', () => {
   it('a message the runtime never had survives a snapshot that does not list it and goes once, by its clientId', async () => {
     const { rt, m } = await openChat();
     rt.gatewayErrors = 1;

@@ -1,4 +1,4 @@
-// The recording's wave as numbers (TCK-3156), apart from the canvas that draws it: the microphone's loudness is smoothed
+// The recording's wave as numbers, apart from the canvas that draws it: the microphone's loudness is smoothed
 // like an envelope (it rises fast and falls slowly, so the bars breathe with the voice instead of jumping), a new bar
 // is taken at a steady pace and the older ones glide left between those moments, and a quiet room still breathes a
 // little. Nothing here reads the clock or the page: `step` is told the time, so the same input gives the same bars.

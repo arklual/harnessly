@@ -83,9 +83,9 @@ turn() {
   for h in "${held[@]}"; do reply="$reply"$'\n\n'"Fake agent reply: $h"; done
   # Asked for links, it answers with a document and a merge request, as an agent reports its work.
   # Asked for its references, it names a task, a site and, in a folder of many repositories, merge requests by their
-  # project («llm-platform !104», «harnessly !80» that two projects have) and one that no project has (!999); a
+  # project («model-gateway !104», «harnessly !80» that two projects have) and one that no project has (!999); a
   # link a tool printed (the grep) does not make a merge request of anyone.
-  case "$1" in *references*) reply="Fake agent reply: TCK-12 is done, notes at https://example.com/notes. Merged llm-platform !104 and harnessly !80, !999 and !502 are typos." ;; esac
+  case "$1" in *references*) reply="Fake agent reply: ABC-12 is done, notes at https://example.com/notes. Merged model-gateway !104 and harnessly !80, !999 and !502 are typos." ;; esac
   case "$1" in *links*) reply="Fake agent reply: see [the release notes](https://docs.example.com/notes) and https://gitlab.com/acme/app/-/merge_requests/7" ;; esac
   # Asked to draw, it does what the boards and artifacts skills do with the environment the runtime gave it: a board
   # from a graph and a document of this conversation, and it answers with their links.

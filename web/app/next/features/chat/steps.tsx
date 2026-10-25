@@ -1,4 +1,4 @@
-// The agent's work inside a turn, compact (Sergey's decision: not a log): a thought, one line per tool with its output
+// The agent's work inside a turn, compact (not a log): a thought, one line per tool with its output
 // on a click, a run of tools folded into «K actions», subagents, a compaction divider and notices.
 import { memo, useState, type ReactNode } from 'react';
 import Md from '@/next/features/chat/md';

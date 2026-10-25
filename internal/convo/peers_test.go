@@ -19,7 +19,7 @@ func TestPeerMessageGoesThroughTheOutbox(t *testing.T) {
 	r.settle(wire.StateReady)
 	r.agentTakes()
 
-	text := peers.Wrap(peers.Envelope{ID: "pm_abcdef", Person: "Роман", Machine: "dev-department",
+	text := peers.Wrap(peers.Envelope{ID: "pm_abcdef", Person: "Иван", Machine: "dev-department",
 		Chat: "Модель по умолчанию", Ref: "dev-department/tab-rsk", Via: "agent", Text: "Проверь модель по умолчанию."})
 	res := r.rt.DeliverPeer(context.Background(), r.id, "peer-pm_abcdef", text, true)
 	if res.R != wire.ResultQueued {
@@ -41,7 +41,7 @@ func TestPeerMessageGoesThroughTheOutbox(t *testing.T) {
 		t.Fatal("no user entry for the peer message")
 	}
 	env, ok := peers.Parse(user.Text)
-	if !ok || env.Person != "Роман" || env.Machine != "dev-department" || env.Ref != "dev-department/tab-rsk" ||
+	if !ok || env.Person != "Иван" || env.Machine != "dev-department" || env.Ref != "dev-department/tab-rsk" ||
 		!strings.Contains(env.Text, "модель по умолчанию") {
 		t.Fatalf("the entry is not the envelope: %q", user.Text)
 	}

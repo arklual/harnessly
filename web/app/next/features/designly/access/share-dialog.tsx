@@ -1,4 +1,4 @@
-// «Поделиться» of Sinopia Design, the Google Docs / Figma way: simple by default, the rest on demand. A person who
+// «Поделиться» of Designly, the Google Docs / Figma way: simple by default, the rest on demand. A person who
 // manages sees one field to add people (the role and its term at the field's end), who has access with each one's role
 // menu, the requests when there are any, the team's «Общий доступ», and «Копировать ссылку» (the design's own address,
 // it gives nobody access) / «Готово» at the foot.

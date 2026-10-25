@@ -1,4 +1,4 @@
-// What the person is told while a design opens (TCK-3156). Three steps, said calmly in one line: the machine opens the
+// What the person is told while a design opens. Three steps, said calmly in one line: the machine opens the
 // page («Открываю макет»); the page's document has arrived and its runtime pulls files («Загружаю ресурсы», known from
 // the bridge's progress); and, when that goes on longer than usual, that it is still going («Макет большой»). A page
 // that never loads is given up after STALL_MS: a failure with «Повторить», not a wait without end.

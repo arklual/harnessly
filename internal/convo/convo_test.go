@@ -775,7 +775,7 @@ func TestTabFromLayout(t *testing.T) {
 	}
 }
 
-// Security review (TCK-3142): a decision presses a number only on the menu the person saw. The screen changed to
+// Security review: a decision presses a number only on the menu the person saw. The screen changed to
 // another tool call's menu under the gate: no key goes in, the stale gate closes, and the screen's own menu opens a
 // gate of its own.
 func TestDecideOnAMenuThatChangedPressesNothing(t *testing.T) {
@@ -914,13 +914,13 @@ func TestAnswerReadAfterTheStopHookStaysInItsTurn(t *testing.T) {
 // A Legacy tab keeps the title Legacy showed for it: not the tab's name «Claude Code». One an earlier import named after
 // the tab gets that title too; a title the person typed in v2 stays.
 func TestImportedTitlesAreLegacys(t *testing.T) {
-	tab := jsvalue.NewObject("id", "tab-x1", "name", "Claude Code", "title", "ticksly", "panelType", "claude-code",
+	tab := jsvalue.NewObject("id", "tab-x1", "name", "Claude Code", "title", "acme", "panelType", "claude-code",
 		"agentState", jsvalue.NewObject("providerId", "claude", "summary", "Доступ к dev-машине"))
 	if got, _ := TabFromLayout(tab, "/w"); got.Title != "Доступ к dev-машине" || got.Name != "Claude Code" {
 		t.Fatalf("from the summary: %+v", got)
 	}
-	bare := jsvalue.NewObject("id", "tab-x2", "name", "Claude Code", "title", "ticksly", "panelType", "claude-code")
-	if got, _ := TabFromLayout(bare, "/w"); got.Title != "ticksly" {
+	bare := jsvalue.NewObject("id", "tab-x2", "name", "Claude Code", "title", "acme", "panelType", "claude-code")
+	if got, _ := TabFromLayout(bare, "/w"); got.Title != "acme" {
 		t.Fatalf("from the tab's title: %+v", got)
 	}
 
@@ -953,7 +953,7 @@ func (r *rig) rec() wire.Conversation {
 	return wire.Conversation{}
 }
 
-// TCK-3156: a working agent whose spinner the screen does not show (a long todo list pushed it up) goes quiet for the
+// a working agent whose spinner the screen does not show (a long todo list pushed it up) goes quiet for the
 // runtime. Its turn ends as done, never as stopped by the person, and the lines the agent writes on open it again.
 func TestQuietAgentThatWritesOnWorksAgain(t *testing.T) {
 	r := newRig(t)
@@ -1079,7 +1079,7 @@ func (r *rig) assertNoSummaryAsUser() {
 	}
 }
 
-// TCK-3156: auto-compact посреди хода. Claude compacts for ~50 s: PreCompact, nothing written to the transcript, the
+// auto-compact посреди хода. Claude compacts for ~50 s: PreCompact, nothing written to the transcript, the
 // screen showing only "✻ Compacting conversation…" (a narrow pane: no "esc to interrupt"). Then compact_boundary, the
 // summary and the agent's new lines. The turn stays open throughout, the new lines land in it, and Stop ends it.
 func TestAutoCompactMidTurn(t *testing.T) {
@@ -1311,7 +1311,7 @@ func TestContextIsTheLastAnswersInput(t *testing.T) {
 
 // A send the page repeats — its answer was lost, a gateway answered 502 in front of the runtime, the runtime restarted
 // in a rollout — is the same message: the same answer, no second copy in the queue, no second event. A refusal that is
-// only «no time» or «not now» (timeout, internal) is not kept as the answer, so the repeat is tried again (TCK-3156).
+// only «no time» or «not now» (timeout, internal) is not kept as the answer, so the repeat is tried again.
 func TestASendRepeatedByThePageIsTheSameMessage(t *testing.T) {
 	r := newRig(t)
 	r.open()

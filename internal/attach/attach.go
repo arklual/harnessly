@@ -5,6 +5,7 @@
 package attach
 
 import (
+	"os"
 	"regexp"
 	"strings"
 
@@ -88,8 +89,12 @@ func LineOf(r wire.MessageRef) string {
 		}
 		return locale.Pick("Project document ", "Документ проекта ") + quoted(r.Title) + " — " + target
 	case wire.RefBoard:
-		return locale.Pick("Board ", "Доска ") + quoted(r.Title) + " — " + target +
-			locale.Pick(" (read it as text: `ticksly-board read <link>`).", " (текстом: `ticksly-board read <ссылка>`).")
+		// The boards CLI of the deployment (RUNTIME_BOARDS_CLI) reads a board as text; without one the link is all.
+		line := locale.Pick("Board ", "Доска ") + quoted(r.Title) + " — " + target
+		if cli := strings.TrimSpace(os.Getenv("RUNTIME_BOARDS_CLI")); cli != "" {
+			return line + locale.Pick(" (read it as text: `"+cli+" read <link>`).", " (текстом: `"+cli+" read <ссылка>`).")
+		}
+		return line
 	case wire.RefFile:
 		return locale.Pick("Project file — ", "Файл проекта — ") + target
 	case wire.RefMR:

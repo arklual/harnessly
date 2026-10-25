@@ -15,7 +15,7 @@ import (
 )
 
 // The golden cases are the previous runtime's own parser run on the same bytes (testdata/claude/gen), ids aside: its
-// random ids became the ones made of the transcript's bytes (TCK-3142), and HARNESSLY_UPDATE_GOLDEN=1 rewrote the file;
+// random ids became the ones made of the transcript's bytes, and HARNESSLY_UPDATE_GOLDEN=1 rewrote the file;
 // every case had been checked equal id-blind first. The mass runs below (CLAUDE_TRANSCRIPT_MASS) still carry the old
 // counter's ids and cannot pass until the generator is run again.
 

@@ -20,16 +20,16 @@ describe('linkRef', () => {
   });
 
   it('reads a tracker issue link as its key', () => {
-    const url = 'https://tracker.example/issue/tck-3156';
-    expect(linkRef(url)).toEqual({ kind: 'task', id: 'TCK-3156', title: 'TCK-3156', target: url });
+    const url = 'https://tracker.example/issue/abc-3156';
+    expect(linkRef(url)).toEqual({ kind: 'task', id: 'ABC-3156', title: 'ABC-3156', target: url });
   });
 
   it('reads a bare key and points it at the tracker', () => {
-    expect(linkRef('tck-12')).toEqual({
+    expect(linkRef('abc-12')).toEqual({
       kind: 'task',
-      id: 'TCK-12',
-      title: 'TCK-12',
-      target: 'https://tracker.example/issue/TCK-12',
+      id: 'ABC-12',
+      title: 'ABC-12',
+      target: 'https://tracker.example/issue/ABC-12',
     });
   });
 
@@ -43,7 +43,7 @@ describe('the link source', () => {
   it('answers one row for a key and none for words', async () => {
     const load = attachSource(ATTACH_KIND.link, { machine: 'm1' as never, cwd: null });
     const signal = new AbortController().signal;
-    expect((await load('TCK-1', signal)).map((r) => r.key)).toEqual(['task:TCK-1']);
+    expect((await load('ABC-1', signal)).map((r) => r.key)).toEqual(['task:ABC-1']);
     expect(await load('nothing', signal)).toEqual([]);
   });
 });

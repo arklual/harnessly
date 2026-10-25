@@ -9,7 +9,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
-// TCK-3156: four messages with pictures, sent while the agent was busy, were delivered and answered — on disk they are
+// four messages with pictures, sent while the agent was busy, were delivered and answered — on disk they are
 // done with the turn of their transcript line — yet a page that had cached them as queued showed them in the queue for
 // hours. A snapshot lists every message not over and the finished ones of the last FinalKept only; the page takes a
 // message of the runtime that the snapshot no longer names as ended. These are the records of prod's tab-dBSEBV (texts
@@ -62,7 +62,7 @@ func TestASnapshotNamesEveryMessageNotOverAndDropsTheLongFinished(t *testing.T) 
 
 func stuckBox(t *testing.T) (*Box, State) {
 	t.Helper()
-	raw, err := os.ReadFile("testdata/tck3156-delivered-with-pictures.json")
+	raw, err := os.ReadFile("testdata/delivered-with-pictures.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func stuckBox(t *testing.T) (*Box, State) {
 // command on a message that is over is accepted and answers with the message as it is (done, its turn), so the page
 // drops the row; the line, the record and the box's revision stay as they were — nothing is sent again.
 func TestACommandOnADeliveredMessageShowsItAsItIsInsteadOfRefusing(t *testing.T) {
-	const delivered = "01a170db-b45b-769c-a4ab-0236cf95cf75" // «Давай сделаем что Базово настройки…», 4 pictures
+	const delivered = "01a170db-b45b-769c-a4ab-0236cf95cf75" // «Вот четыре макета карточки…», 4 pictures
 	now := time.UnixMilli(1792917400000)
 	cmds := map[string]func(b *Box) (Change, wire.RefuseCode){
 		"cancel": func(b *Box) (Change, wire.RefuseCode) { return b.Cancel(delivered, now) },
