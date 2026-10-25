@@ -8,7 +8,9 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 248px minmax(0, 1fr);
+  /* Разделы и раздел — одним блоком по центру окна, а не прижатыми к левому краю */
+  grid-template-columns: 248px minmax(0, 760px);
+  justify-content: center;
   animation: hx-set-in 360ms var(--hx-ease-out) backwards;
 }
 @keyframes hx-set-in {
