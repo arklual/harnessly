@@ -9,6 +9,7 @@ import Icon from '@/next/ui/icon';
 import usePending, { isBusy, PENDING } from '@/next/ui/use-pending';
 import { t } from '@/next/i18n';
 import { readAnnotated, type ISentNote } from '@/next/features/designly/annotation';
+import { NoteChip } from '@/next/features/designly/note-chip';
 import { bubbleParts, Pasted, splitPasted } from '@/next/features/chat/pasted';
 import { parsePeer } from '@/next/features/chat/peer';
 import { PEER_DELIVERY, PeerCard, type TPeerDelivery } from '@/next/features/chat/peer-card';
@@ -72,14 +73,9 @@ const Attachments = ({ items }: { items: AttachmentRef[] }) => (
 
 /** A design's notes on its blocks that went with the words (features/designly/annotation.ts): chips under the bubble. */
 const Notes = ({ notes }: { notes: readonly ISentNote[] }) => (
-  <div className="hx-msg-user__files">
+  <div className="hx-msg-user__notes">
     {notes.map((note) => (
-      <span key={note.n} className="hx-attach" data-kind="quote" title={note.comment || note.label}>
-        <span className="hx-attach__thumb">
-          <Icon name="square-dashed-mouse-pointer" size="sm" />
-        </span>
-        <span className="hx-attach__name">{note.label}</span>
-      </span>
+      <NoteChip key={note.n} note={note} />
     ))}
   </div>
 );

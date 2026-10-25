@@ -12,6 +12,7 @@ import { SideFloat } from '@/next/features/pane/side-float';
 import PlanView from '@/next/features/pane/plan-view';
 import SubagentView from '@/next/features/pane/subagent-view';
 import { onOpenSubagent, openSubagent } from '@/next/features/subagents/open';
+import { onOpenNotePage } from '@/next/features/designly/open-note';
 import { useSubagents } from '@/next/bindings/subagents';
 import MachineTab from '@/next/bindings/machine-tab';
 import DesignlyPane from '@/next/bindings/designly-pane';
@@ -1059,6 +1060,21 @@ export const useRightPane = (
     });
   });
   useEffect(() => onOpenSubagent(showSubagent), []);
+
+  // A sent note's chip opens its design in the pane's Designly tab; the viewer turns to the note's page itself.
+  const showNotePage = useEffectEvent((design: string) => {
+    setOpen(true);
+    setState((s) => {
+      const have = s.tabs.find((x) => x.kind === 'designly');
+      if (have) {
+        const tabs = s.tabs.map((x) => (x.id === have.id ? { ...have, design } : x));
+        return { ...s, tabs, active: have.id };
+      }
+      const added: TTab = { id: nextId(), kind: 'designly', design };
+      return { ...s, tabs: [...s.tabs, added], active: added.id };
+    });
+  });
+  useEffect(() => onOpenNotePage((place) => showNotePage(place.design)), []);
 
   // What the feed names opens here (the design's paneOpenFile, openLink): a file of the turn in the chat's folder, a
   // link in a browser tab.

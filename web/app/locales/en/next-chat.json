@@ -310,5 +310,7 @@
   "next.slash.choose": "choose",
   "next.slash.complete": "complete",
   "next.slash.apply": "apply",
-  "next.slash.close": "close"
+  "next.slash.close": "close",
+  "next.noteChip.open": "Open the page «{page}» at note {n}",
+  "next.noteChip.noPage": "Note {n}"
 }

@@ -229,7 +229,13 @@ const TurnView = ({ item, open, machineName, handlers }: ITurnViewProps) => {
           </div>
         )}
         {live && (
-          <NowBlock now={item.now} startedAt={turn.startedAt} wait={item.wait} machineName={machineName} />
+          <NowBlock
+            now={item.now}
+            startedAt={turn.startedAt}
+            wait={item.wait}
+            machineName={machineName}
+            steps={seen ? steps : null}
+          />
         )}
         {!live &&
           steered.map((entry) => (

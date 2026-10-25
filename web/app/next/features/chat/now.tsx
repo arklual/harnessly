@@ -2,7 +2,8 @@
 // «✻ Working · 2 min 14 s» that ticks by itself once a second. While the machine does not answer the turn waits for it
 // instead of failing, and says so.
 import { useEffect, useState } from 'react';
-import type { Ms, Now, TurnWait } from '@/next/features/chat/types';
+import type { Entry, Ms, Now, TurnWait } from '@/next/features/chat/types';
+import { tailThought } from '@/next/features/chat/now-thought';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
 import { elapsed } from '@/next/i18n/format';
@@ -28,9 +29,11 @@ interface INowBlockProps {
   startedAt: Ms;
   wait: TurnWait;
   machineName: string;
+  /** The turn's steps over the tail: a thought they show is not repeated (now-thought.ts); null not loaded. */
+  steps?: readonly Entry[] | null;
 }
 
-const NowBlock = ({ now, startedAt, wait, machineName }: INowBlockProps) => {
+const NowBlock = ({ now, startedAt, wait, machineName, steps = null }: INowBlockProps) => {
   const clockNow = useTick(wait === null);
   // It comes in softly; but when it only changes owner (the line under the feed becomes the turn's) it is already there.
   const [continued] = useState(() => linesShown > 0 || Date.now() - lineGoneAt < SAME_LINE_MS);
@@ -47,6 +50,7 @@ const NowBlock = ({ now, startedAt, wait, machineName }: INowBlockProps) => {
   let word = now?.word ?? t('next.now.working');
   if (machineWait) word = t('next.now.waitMachine');
   const command = machineWait ? null : (now?.action?.command ?? null);
+  const thought = tailThought(now?.thought, steps);
   return (
     <div
       className="hx-now"
@@ -55,10 +59,10 @@ const NowBlock = ({ now, startedAt, wait, machineName }: INowBlockProps) => {
       role="status"
     >
       <div className="hx-now__rail">
-        {now?.thought && (
+        {thought && (
           <div className="hx-now__think">
             <Icon name="lightbulb" size="sm" />
-            <span>{now.thought}</span>
+            <span>{thought}</span>
           </div>
         )}
         <div className="hx-now__step">

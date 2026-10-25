@@ -69,7 +69,44 @@ export interface ISentNote {
   /** As the chip shows it: `#1 Hero · «Куда сходить»`. */
   label: string;
   comment: string;
+  /** The block the note is on, for a quiet hint: `Hero · «Куда сходить»`. */
+  element: string;
+  /** The page as a person names it: the board's file name, decoded, without its extension. */
+  page: string;
+  /** The design the page belongs to and its board (a path inside it), null for an address that is not a design's. */
+  design: string | null;
+  board: string | null;
+  /** The block as it was sent: what goes to the agent again when the message comes back into the field. */
+  raw: string;
 }
+
+const unescapeMarkup = (text: string) =>
+  text.replace(
+    /&(amp|lt|gt|quot);/g,
+    (_, name: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"' })[name] ?? '',
+  );
+
+const decode = (text: string) => {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+};
+
+/** The design and board of a library address (boardHref's `/a/<design>/p/<board>`), or nulls. */
+export const placeOf = (url: string): { design: string | null; board: string | null; page: string } => {
+  const found = url.match(/^\/a\/([^/?#]+)\/p\/([^?#]*)([?#].*)?$/);
+  const path = found ? found[2].split('/').map(decode).join('/') : decode(url.split(/[?#]/)[0]);
+  const file = path.split('/').filter(Boolean).at(-1) ?? '';
+  const page = file.replace(/\.html?$/i, '') || path || url;
+  if (!found) return { design: null, board: null, page };
+  return { design: decode(found[1]), board: `${path}${found[3] ?? ''}`, page };
+};
+
+/** The same block under another number: the field numbers the notes it sends 1, 2, 3 again. */
+export const renumberBlock = (block: string, n: number) =>
+  block.replace(/^(<annotation\b[^>]*?\bn=")\d+"/, `$1${n}"`);
 
 const selectorTag = (selector: string) =>
   selector
@@ -92,7 +129,9 @@ const readBlock = (block: string): ISentNote | null => {
   const title = component ?? selectorTag(element?.[1] ?? '') ?? markupTag ?? 'element';
   const short = clip(element?.[2] ?? '', MAX_LABEL_TEXT);
   const comment = commentAt < 0 ? '' : [lines[commentAt].slice(9), ...lines.slice(commentAt + 1)].join('\n');
-  return { n, label: short ? `#${n} ${title} · «${short}»` : `#${n} ${title}`, comment };
+  const blockName = short ? `${title} · «${short}»` : title;
+  const url = unescapeMarkup(head[1].match(/\burl="([^"]*)"/)?.[1] ?? '');
+  return { n, label: `#${n} ${blockName}`, comment, element: blockName, ...placeOf(url), raw: block };
 };
 
 /** A sent message split back into the person's words and its notes. */
