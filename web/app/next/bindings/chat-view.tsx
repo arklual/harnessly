@@ -140,6 +140,9 @@ const ChatView = ({
   const notFound = feed?.error === 'not-found';
   const wait = useDeadline(items === null && !notFound);
   const failedReason = linkReason(connection) ?? t('next.load.noAnswer');
+  // The feed drawn from the browser's copy until the runtime's snapshot (or the end of its replay) comes; while the
+  // machine is offline the strip over the field says why nothing comes, the bar does not run for ever.
+  const catchingUp = feed?.source === 'cached' && !feed.error && connection?.k !== 'offline';
 
   const onLoadSteps = useCallback(
     (turnId: string) => {
@@ -236,6 +239,7 @@ const ChatView = ({
             olderFailed={olderFailed}
             hasOlder={before !== null}
             loadingOlder={loadingOlder}
+            catchingUp={catchingUp}
             onLoadOlder={onLoadOlder}
             density={density}
             offline={connection !== undefined && connection.k !== 'live'}
