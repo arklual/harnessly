@@ -110,6 +110,9 @@ export interface PeerNote {
   event: string | null;
   summary: string | null;
   sentAt: Ms | null;
+  /** Set when a background subagent of this session wrote it; `from` is then its task ("" when unknown). */
+  agentId: string | null;
+  model: string | null;
   md: string;
 }
 export type PeerEntry = EntryBase & { t: 'peer'; peers: PeerNote[] };

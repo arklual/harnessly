@@ -39,8 +39,11 @@ export const subagentMeta = (entry: SubagentEntry): string =>
   [entry.model, entry.durationMs === null ? '' : duration(entry.durationMs)].filter(Boolean).join(' · ');
 
 /** The glyph of the provider the agent runs on: Codex's models are the only others the feed knows. */
+export const providerOf = (...hints: (string | null)[]): 'claude' | 'codex' =>
+  /codex|gpt/i.test(hints.join(' ')) ? 'codex' : 'claude';
+
 export const subagentProvider = (entry: SubagentEntry): 'claude' | 'codex' =>
-  /codex|gpt/i.test(`${entry.model ?? ''} ${entry.agentType}`) ? 'codex' : 'claude';
+  providerOf(entry.model, entry.agentType);
 
 const Report = ({ entry, open }: { entry: SubagentEntry; open: boolean }) => {
   const { mounted, state } = usePresentFlag(open, FOLD_MS);

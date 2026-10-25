@@ -791,14 +791,18 @@ func (b *builder) teammatesSettle(s *step, notes []wire.PeerNote) []wire.PeerNot
 		i, known, handBack := -1, false, false
 		if id, named := b.teammates[n.From]; named {
 			i, known = b.byID[id]
-		} else if n.Kind == wire.PeerNoteDone {
+			notes[k].AgentID = nil
+		} else if n.AgentID != nil {
 			for j := len(b.entries) - 1; j >= 0 && !known; j-- {
 				if b.entries[j].T == wire.EntrySubagent && b.entries[j].AgentID == n.From {
-					i, known, handBack = j, true, true
+					i, known = j, true
+					handBack = n.Kind == wire.PeerNoteDone
 				}
 			}
-			if known && b.entries[i].Description != "" {
+			notes[k].From = ""
+			if known {
 				notes[k].From = b.entries[i].Description
+				notes[k].Model = b.entries[i].Model
 			}
 		}
 		if !finished || !known || b.entries[i].T != wire.EntrySubagent {

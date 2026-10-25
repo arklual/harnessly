@@ -1088,7 +1088,7 @@
     },
     "PeerNote": {
       "type": "object",
-      "required": ["from", "kind", "color", "event", "summary", "sentAt", "md"],
+      "required": ["from", "kind", "color", "event", "summary", "sentAt", "agentId", "model", "md"],
       "additionalProperties": false,
       "properties": {
         "from": {"type": "string"},
@@ -1097,6 +1097,8 @@
         "event": {"oneOf": [{"type": "string"}, {"type": "null"}]},
         "summary": {"oneOf": [{"type": "string"}, {"type": "null"}]},
         "sentAt": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+        "agentId": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+        "model": {"oneOf": [{"type": "string"}, {"type": "null"}]},
         "md": {"type": "string"}
       }
     },
