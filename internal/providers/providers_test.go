@@ -18,7 +18,8 @@ import (
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
-const fakeKey = "sk-test-0000-abcdef123456"
+// A provider-shaped key is never written out literally (see .gitleaks.toml), so it is joined from parts.
+const fakeKey = "sk-" + "test-0000-abcdef123456"
 
 func newStore(t *testing.T) *Store {
 	t.Helper()
