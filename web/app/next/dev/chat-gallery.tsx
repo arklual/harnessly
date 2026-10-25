@@ -341,6 +341,8 @@ const liveTurn = (now: Ms, extra: Partial<ITurnSpec> = {}): TurnItem =>
       think('Свёртка уже есть в ленте, проверю её на длинном чате.', now - 3 * MIN),
       tool('Read', 'web/app/next/features/chat/turn.tsx', now - 3 * MIN),
       tool('Edit', 'web/app/next/features/chat/turn.tsx', now - 2 * MIN),
+      // The machine's "now" carries the turn's latest thought, which is a step too: the tail must not show it twice.
+      think(LIVE_NOW.thought ?? '', now - MIN - 2000),
       tool('Bash', 'npx vitest run tests/unit/delivery', now - MIN, null),
     ],
     now: LIVE_NOW,
