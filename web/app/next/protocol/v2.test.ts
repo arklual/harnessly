@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import * as v2 from './v2';
 import {
   parseClientFrame,
@@ -9,6 +9,7 @@ import {
   parseRefusal,
   parseServerFrame,
   ProtocolError,
+  setLenientDecoding,
   CLIENT_FRAME_KINDS,
 } from './v2';
 
@@ -267,6 +268,58 @@ describe('v2 parser', () => {
       return;
     }
     throw new Error('parsed');
+  });
+});
+
+describe('v2 parser in a production build', () => {
+  const welcome = Object.entries(fixtures).find(([p]) => name(p) === 'frame.server.welcome')![1] as Record<
+    string,
+    unknown
+  >;
+  afterEach(() => setLenientDecoding(false));
+
+  it('drops a field it has no name for', () => {
+    setLenientDecoding(true);
+    const frame = parseServerFrame({ ...welcome, fromTheFuture: 1 }) as unknown as Record<string, unknown>;
+    expect('fromTheFuture' in frame).toBe(false);
+    expect(frame.f).toBe('welcome');
+  });
+  it('drops an unknown field inside a nested object', () => {
+    setLenientDecoding(true);
+    const limits = { ...(welcome.limits as object), fromTheFuture: 1 };
+    const frame = parseServerFrame({ ...welcome, limits }) as unknown as { limits: Record<string, unknown> };
+    expect('fromTheFuture' in frame.limits).toBe(false);
+  });
+  it('drops an optional field whose value it does not know', () => {
+    const upsert = Object.entries(fixtures).find(
+      ([p]) => name(p) === 'ev.conversation_upsert-ultracode',
+    )![1] as {
+      e: { conv: { lastTurn: Record<string, unknown> } };
+    };
+    const moved = structuredClone(upsert);
+    moved.e.conv.lastTurn.failure = 'from-the-future';
+    expect(() => parseServerFrame(moved)).toThrow(ProtocolError);
+    setLenientDecoding(true);
+    const frame = parseServerFrame(moved) as unknown as typeof upsert;
+    expect('failure' in frame.e.conv.lastTurn).toBe(false);
+    expect(frame.e.conv.lastTurn.status).toBe('done');
+  });
+  it('still refuses a missing field', () => {
+    setLenientDecoding(true);
+    const { limits: _, ...rest } = welcome;
+    expect(() => parseServerFrame(rest)).toThrow(ProtocolError);
+  });
+  it('still refuses an unknown frame or event', () => {
+    setLenientDecoding(true);
+    expect(() => parseServerFrame({ f: 'evt', t: 1 })).toThrow(ProtocolError);
+  });
+  it('still refuses an unknown value in a required field', () => {
+    setLenientDecoding(true);
+    expect(() => parseServerFrame({ f: 'error', code: 'from-the-future' })).toThrow(ProtocolError);
+  });
+  it('is strict again when switched off', () => {
+    setLenientDecoding(false);
+    expect(() => parseServerFrame({ ...welcome, fromTheFuture: 1 })).toThrow(ProtocolError);
   });
 });
 
