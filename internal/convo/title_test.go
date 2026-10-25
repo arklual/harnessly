@@ -1,0 +1,164 @@
+package convo
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/ly-solutions/harnessly/internal/sessionmeta"
+	"github.com/ly-solutions/harnessly/internal/wire"
+)
+
+// named opens the rig's chat as v2 makes a new one: named by the person's first message.
+func (r *rig) named(title string) {
+	r.t.Helper()
+	r.open()
+	if err := r.rt.call(context.Background(), r.id, func(c *conv, now time.Time) {
+		c.rec.Title, c.rec.TitleSource = title, wire.TitleFromFirstMessage
+	}); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+func TestTheAgentsTitleReplacesTheFirstMessageAndTheSidebarHearsOfIt(t *testing.T) {
+	r := newRig(t)
+	r.rt.d.Meta = &sessionmeta.Reader{}
+	r.named("Привет. Слушай, а у меня есть идея, как модернизировать…")
+	r.settle(wire.StateReady)
+	r.user("Привет. Слушай, а у меня есть идея, как модернизировать дизайн")
+	r.say("Расскажи подробнее")
+	r.tick(metaEvery)
+	if rec := r.record(); rec.TitleSource != wire.TitleFromFirstMessage {
+		t.Fatalf("no title written yet, the first message stays: %q %q", rec.Title, rec.TitleSource)
+	}
+	upserts := len(r.events(wire.EvConversationUpsert))
+	r.raw(`{"type":"ai-title","aiTitle":"Редизайн дашборда","sessionId":"s"}`)
+	r.tick(metaEvery)
+	rec := r.record()
+	if rec.Title != "Редизайн дашборда" || rec.TitleSource != wire.TitleFromAgent {
+		t.Fatalf("the agent's title: %q %q", rec.Title, rec.TitleSource)
+	}
+	if n := len(r.events(wire.EvConversationUpsert)); n != upserts+1 {
+		t.Fatalf("one upsert tells the sidebar, tabs and header: %d -> %d", upserts, n)
+	}
+	// The agent rewrites its title as the talk goes on; the person's own rename in Claude (/rename) goes before it.
+	r.raw(`{"type":"ai-title","aiTitle":"Редизайн дашборда организатора","sessionId":"s"}`)
+	r.tick(metaEvery)
+	if got := r.record().Title; got != "Редизайн дашборда организатора" {
+		t.Fatalf("a newer ai-title: %q", got)
+	}
+	r.raw(`{"type":"custom-title","customTitle":"dash","sessionId":"s"}`)
+	r.tick(metaEvery)
+	if got := r.record().Title; got != "dash" {
+		t.Fatalf("custom-title: %q", got)
+	}
+}
+
+func TestATitleTheUserTypedWinsOverTheAgents(t *testing.T) {
+	r := newRig(t)
+	r.rt.d.Meta = &sessionmeta.Reader{}
+	r.named("first words")
+	r.settle(wire.StateReady)
+	r.user("first words")
+	r.say("ok")
+	r.raw(`{"type":"ai-title","aiTitle":"Agent's title","sessionId":"s"}`)
+	r.tick(metaEvery)
+	if got := r.record().Title; got != "Agent's title" {
+		t.Fatalf("the agent names it first: %q", got)
+	}
+	r.do(wire.ConversationRenameCmd{OpID: "ren", ID: r.id, Title: "Моё имя"})
+	r.raw(`{"type":"ai-title","aiTitle":"Agent's newer title","sessionId":"s"}`)
+	r.raw(`{"type":"custom-title","customTitle":"claude rename","sessionId":"s"}`)
+	r.tick(metaEvery)
+	rec := r.record()
+	if rec.Title != "Моё имя" || rec.TitleSource != wire.TitleFromUser {
+		t.Fatalf("the person's rename: %q %q", rec.Title, rec.TitleSource)
+	}
+	// And it stays through a restart of the runtime.
+	r.rt.Stop()
+	r.rt = r.runtime()
+	r.rt.d.Meta = &sessionmeta.Reader{}
+	r.rt.Start(context.Background())
+	r.tick(metaEvery)
+	if rec := r.record(); rec.Title != "Моё имя" || rec.TitleSource != wire.TitleFromUser {
+		t.Fatalf("after a restart: %q %q", rec.Title, rec.TitleSource)
+	}
+}
+
+func TestAChatTheAgentNamedNotIsNamedOnceFromItsFirstExchange(t *testing.T) {
+	r := newRig(t)
+	var asked [][2]string
+	r.rt.d.Titler = func(p wire.Provider, message, answer string) (string, error) {
+		asked = append(asked, [2]string{message, answer})
+		return "Доступ к dev-машине", nil
+	}
+	r.named("Привет, дай доступ")
+	r.settle(wire.StateReady)
+	r.user("Привет, дай доступ к dev-машине")
+	r.say("Выдал ключ")
+	r.turnEnd()
+	r.tick(time.Second)
+	if len(asked) != 0 {
+		t.Fatalf("the agent has its time to write a title: %v", asked)
+	}
+	r.tick(titleWait)
+	if len(asked) != 1 || asked[0][0] != "Привет, дай доступ к dev-машине" || asked[0][1] != "Выдал ключ" {
+		t.Fatalf("asked: %v", asked)
+	}
+	rec := r.record()
+	if rec.Title != "Доступ к dev-машине" || rec.TitleSource != wire.TitleFromAgent {
+		t.Fatalf("made title: %q %q", rec.Title, rec.TitleSource)
+	}
+	r.user("ещё")
+	r.say("да")
+	r.turnEnd()
+	r.tick(titleWait * 2)
+	if len(asked) != 1 {
+		t.Fatalf("once: %v", asked)
+	}
+}
+
+func TestNoTitleIsMadeWhenTheAgentOrThePersonNamedTheChatMeanwhile(t *testing.T) {
+	for _, who := range []string{"agent", "person"} {
+		t.Run(who, func(t *testing.T) {
+			r := newRig(t)
+			r.rt.d.Meta = &sessionmeta.Reader{}
+			calls := 0
+			r.rt.d.Titler = func(wire.Provider, string, string) (string, error) { calls++; return "made", nil }
+			r.named("first")
+			r.settle(wire.StateReady)
+			r.user("first")
+			r.say("answer")
+			r.turnEnd()
+			r.tick(time.Second)
+			if who == "agent" {
+				r.raw(`{"type":"ai-title","aiTitle":"Agent","sessionId":"s"}`)
+			} else {
+				r.do(wire.ConversationRenameCmd{OpID: "ren", ID: r.id, Title: "Mine"})
+			}
+			r.tick(titleWait * 2)
+			r.tick(metaEvery)
+			r.tick(metaEvery)
+			rec := r.record()
+			want := map[string]string{"agent": "Agent", "person": "Mine"}[who]
+			if calls != 0 || rec.Title != want {
+				t.Fatalf("calls %d, title %q", calls, rec.Title)
+			}
+		})
+	}
+}
+
+func TestATitleThatCouldNotBeMadeLeavesTheFirstMessage(t *testing.T) {
+	r := newRig(t)
+	r.rt.d.Titler = func(wire.Provider, string, string) (string, error) { return "", errors.New("no claude") }
+	r.named("first")
+	r.settle(wire.StateReady)
+	r.user("first")
+	r.say("answer")
+	r.turnEnd()
+	r.tick(titleWait + time.Second)
+	if rec := r.record(); rec.Title != "first" || rec.TitleSource != wire.TitleFromFirstMessage {
+		t.Fatalf("%q %q", rec.Title, rec.TitleSource)
+	}
+}

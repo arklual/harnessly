@@ -203,3 +203,24 @@ func TestReaderCarriesTheRecapOnFromTheTail(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+func TestTitleIsTheLatestAITitleAndAPersonsOwnBeatsIt(t *testing.T) {
+	ai := func(s string) string { return `{"type":"ai-title","aiTitle":"` + s + `","sessionId":"s"}` }
+	custom := `{"type":"custom-title","customTitle":"ticksly-ui-kit","sessionId":"s"}`
+	if got := feedAll(`{"type":"user","message":{"content":"hi"}}`).Title; got != "" {
+		t.Fatalf("a title out of nowhere: %q", got)
+	}
+	if got := feedAll(ai("Доступ к dev-машине"), ai("Доступ к dev-машине Ticksly Admin")).Title; got != "Доступ к dev-машине Ticksly Admin" {
+		t.Fatalf("latest ai-title: %q", got)
+	}
+	if got := feedAll(ai("A"), custom, ai("B")).Title; got != "ticksly-ui-kit" {
+		t.Fatalf("custom title: %q", got)
+	}
+	if got := feedAll(ai("A"), `{"type":"ai-title","aiTitle":"  ","sessionId":"s"}`).Title; got != "A" {
+		t.Fatalf("a blank title replaces nothing: %q", got)
+	}
+	// Quoted inside a message the words are not a title line.
+	if got := feedAll(`{"type":"user","message":{"content":"{\"type\":\"ai-title\",\"aiTitle\":\"x\"}"}}`).Title; got != "" {
+		t.Fatalf("quoted: %q", got)
+	}
+}
