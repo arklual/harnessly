@@ -24,6 +24,8 @@
   "next.sidebar.copyFailed": "Не удалось скопировать ссылку",
   "next.sidebar.machineFailed": "Не удалось переключить машину",
   "next.rowMenu.label": "Действия с чатом",
+  "next.rowMenu.fork": "Ответвить",
+  "next.rowMenu.merge": "Влить обратно",
   "next.rowMenu.terminal": "Терминал агента",
   "next.rowMenu.rename": "Переименовать",
   "next.rowMenu.pin": "Закрепить",

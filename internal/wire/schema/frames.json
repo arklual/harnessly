@@ -14,7 +14,7 @@
     "Feature": {
       "enum": [
         "queue", "steer", "questions", "permissions", "background", "model", "voice", "files", "checkpoints",
-        "designly", "search", "vault", "push", "terminal", "machine", "apps", "settings", "drafts", "queue-move", "apps-hub", "terminal-stop", "rewind"
+        "designly", "search", "vault", "push", "terminal", "machine", "apps", "settings", "drafts", "queue-move", "apps-hub", "terminal-stop", "rewind", "fork", "handoff"
       ]
     },
     "Reach": {"enum": ["online", "unreachable", "unknown"]},
@@ -110,6 +110,36 @@
       }
     },
     "IdleStop": {"enum": ["off", "1h", "2h", "6h"]},
+    "OriginKind": {"enum": ["fork", "handoff"]},
+    "OriginVia": {"enum": ["session", "excerpt", "note"]},
+    "HandoffMode": {"enum": ["excerpt", "note"]},
+    "DraftMode": {"enum": ["excerpt", "note", "result"]},
+    "Origin": {
+      "type": "object",
+      "required": ["k", "fromId", "fromTitle", "fromProvider", "fromModel", "via", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "k": {"$ref": "#/$defs/OriginKind"},
+        "fromId": {"$ref": "#/$defs/ConvId"},
+        "fromTitle": {"type": "string"},
+        "fromProvider": {"$ref": "#/$defs/Provider"},
+        "fromModel": {"oneOf": [{"$ref": "#/$defs/Model"}, {"type": "null"}]},
+        "atTurn": {"$ref": "#/$defs/TurnId"},
+        "via": {"$ref": "#/$defs/OriginVia"},
+        "at": {"type": "integer", "minimum": 0}
+      }
+    },
+    "HandoffDraft": {
+      "type": "object",
+      "required": ["mode", "text", "tokens", "turns"],
+      "additionalProperties": false,
+      "properties": {
+        "mode": {"$ref": "#/$defs/DraftMode"},
+        "text": {"type": "string", "minLength": 1},
+        "tokens": {"type": "integer", "minimum": 0},
+        "turns": {"type": "integer", "minimum": 0}
+      }
+    },
     "RuntimeSettings": {
       "type": "object",
       "required": ["idleStop"],
@@ -178,7 +208,8 @@
         "conversation.create", "conversation.rename", "conversation.pin", "conversation.move",
         "conversation.delete", "conversation.restore", "conversation.resume", "model", "bg.stop",
         "project.create", "favorites.group.create", "favorites.group.rename", "favorites.group.delete",
-        "favorites.group.move", "favorites.place", "goal", "conversation.retitle", "draft.set", "queue.move", "terminal.stop", "rewind", "rewind.undo"
+        "favorites.group.move", "favorites.place", "goal", "conversation.retitle", "draft.set", "queue.move", "terminal.stop", "rewind", "rewind.undo",
+        "conversation.fork", "conversation.handoff", "conversation.merge"
       ]
     },
     "PromoteTo": {"enum": ["now", "steer"]},
@@ -192,7 +223,7 @@
       ]
     },
     "RetryableRefuseCode": {"enum": ["machine-offline", "rate-limited", "internal", "timeout"]},
-    "HttpKind": {"enum": ["hello", "turns", "entries", "output", "upload", "dirs", "sessions", "terminals", "terminal", "voice", "designlyCreate", "designlyLibrary", "designlySystems", "designlyPin", "files", "file", "tasks", "legacy", "open", "openRefs", "context", "machineStats", "machineStop", "apps", "agentSettings", "runtimeSettings", "rewindPlan"]},
+    "HttpKind": {"enum": ["hello", "turns", "entries", "output", "upload", "dirs", "sessions", "terminals", "terminal", "voice", "designlyCreate", "designlyLibrary", "designlySystems", "designlyPin", "files", "file", "tasks", "legacy", "open", "openRefs", "context", "machineStats", "machineStop", "apps", "agentSettings", "runtimeSettings", "rewindPlan", "handoffDraft"]},
     "Channel": {"type": "string", "pattern": "^(machine|convs|conv:tab-[A-Za-z0-9_-]+)$"},
     "EntryId": {"type": "string", "pattern": "^((c:[0-9a-f-]+|x:[0-9]+)#[0-9]+|live:(c:[0-9a-f-]+|x:[0-9]+)#[0-9]+)$"},
     "TurnId": {"type": "string", "pattern": "^(c:[0-9a-f-]+|x:[0-9]+)#[0-9]+$"},
@@ -1132,6 +1163,7 @@
         "bgWait": {"$ref": "#/$defs/BgWait"},
         "terminalStop": {"$ref": "#/$defs/TerminalStop"},
         "rewinds": {"type": "array", "maxItems": 10, "items": {"$ref": "#/$defs/RewindMark"}},
+        "origin": {"$ref": "#/$defs/Origin"},
         "rev": {"type": "integer", "minimum": 1}
       }
     },
@@ -2372,6 +2404,39 @@
         "force": {"type": "boolean"}
       }
     },
+    "Cmd_conversation_fork": {
+      "type": "object",
+      "required": ["opId", "id"],
+      "additionalProperties": false,
+      "properties": {
+        "opId": {"type": "string", "minLength": 1},
+        "id": {"$ref": "#/$defs/ConvId"},
+        "atTurn": {"$ref": "#/$defs/TurnId"}
+      }
+    },
+    "Cmd_conversation_handoff": {
+      "type": "object",
+      "required": ["opId", "id", "provider", "model", "mode", "text"],
+      "additionalProperties": false,
+      "properties": {
+        "opId": {"type": "string", "minLength": 1},
+        "id": {"$ref": "#/$defs/ConvId"},
+        "provider": {"$ref": "#/$defs/Provider"},
+        "model": {"oneOf": [{"$ref": "#/$defs/Model"}, {"type": "null"}]},
+        "mode": {"$ref": "#/$defs/HandoffMode"},
+        "text": {"type": "string", "minLength": 1, "maxLength": 90000}
+      }
+    },
+    "Cmd_conversation_merge": {
+      "type": "object",
+      "required": ["opId", "id", "text"],
+      "additionalProperties": false,
+      "properties": {
+        "opId": {"type": "string", "minLength": 1},
+        "id": {"$ref": "#/$defs/ConvId"},
+        "text": {"type": "string", "minLength": 1, "maxLength": 90000}
+      }
+    },
     "Cmd_conversation_restore": {
       "type": "object",
       "required": ["opId", "id"],
@@ -2702,6 +2767,24 @@
           "required": ["op", "body"],
           "additionalProperties": false,
           "properties": {"op": {"const": "rewind.undo"}, "body": {"$ref": "#/$defs/Cmd_rewind_undo"}}
+        },
+        {
+          "type": "object",
+          "required": ["op", "body"],
+          "additionalProperties": false,
+          "properties": {"op": {"const": "conversation.fork"}, "body": {"$ref": "#/$defs/Cmd_conversation_fork"}}
+        },
+        {
+          "type": "object",
+          "required": ["op", "body"],
+          "additionalProperties": false,
+          "properties": {"op": {"const": "conversation.handoff"}, "body": {"$ref": "#/$defs/Cmd_conversation_handoff"}}
+        },
+        {
+          "type": "object",
+          "required": ["op", "body"],
+          "additionalProperties": false,
+          "properties": {"op": {"const": "conversation.merge"}, "body": {"$ref": "#/$defs/Cmd_conversation_merge"}}
         }
       ]
     },
@@ -3038,6 +3121,36 @@
             "body": {"$ref": "#/$defs/Cmd_rewind_undo"},
             "result": {"$ref": "#/$defs/CmdResult"}
           }
+        },
+        {
+          "type": "object",
+          "required": ["op", "body", "result"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"const": "conversation.fork"},
+            "body": {"$ref": "#/$defs/Cmd_conversation_fork"},
+            "result": {"$ref": "#/$defs/CmdResult"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "body", "result"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"const": "conversation.handoff"},
+            "body": {"$ref": "#/$defs/Cmd_conversation_handoff"},
+            "result": {"$ref": "#/$defs/CmdResult"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "body", "result"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"const": "conversation.merge"},
+            "body": {"$ref": "#/$defs/Cmd_conversation_merge"},
+            "result": {"$ref": "#/$defs/CmdResult"}
+          }
         }
       ]
     },
@@ -3322,6 +3435,15 @@
           "properties": {
             "http": {"const": "rewindPlan"},
             "response": {"oneOf": [{"$ref": "#/$defs/RewindPlan"}, {"$ref": "#/$defs/Refusal"}]}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["http", "response"],
+          "additionalProperties": false,
+          "properties": {
+            "http": {"const": "handoffDraft"},
+            "response": {"oneOf": [{"$ref": "#/$defs/HandoffDraft"}, {"$ref": "#/$defs/Refusal"}]}
           }
         }
       ]

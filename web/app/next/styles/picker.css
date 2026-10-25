@@ -421,6 +421,19 @@
   opacity: 1;
   transform: none;
 }
+/* A model of another agent: a handoff to a new chat, not a switch; the arrow shows on hover and focus. */
+.hx-option__go {
+  color: var(--hx-fg-3);
+  opacity: 0.55;
+  transition:
+    opacity 200ms var(--hx-ease-out),
+    color 200ms var(--hx-ease-out);
+}
+.hx-option[data-handoff]:hover .hx-option__go,
+.hx-option[data-handoff]:focus-visible .hx-option__go {
+  color: var(--hx-accent);
+  opacity: 1;
+}
 
 @media (max-width: 900px) {
   /* Blur on a phone is raster work every frame: the same motion without it */

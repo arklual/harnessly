@@ -34,6 +34,7 @@ import { isHanded } from '@/next/bindings/feed-items';
 import { useUploads } from '@/next/bindings/use-uploads';
 import ConnectionBanner from '@/next/features/connection/banner';
 import { pickerAgentOf, type IModelChoice, type IPickerAgent } from '@/next/features/composer/agents';
+import type { IModelPickerProps } from '@/next/features/composer/model-picker';
 import Composer, { type IComposerQuote, type TSendMode } from '@/next/features/composer/composer';
 import {
   formatAnnotation,
@@ -113,6 +114,8 @@ interface IChatDockProps {
   /** The machine of the chat: known from the cached feed before the conversation's record has come. */
   machine: MachineId;
   extra?: IDockExtra | null;
+  /** The other agents the picker hands the chat's context to (a new chat); null where it cannot. */
+  handoff?: IModelPickerProps['handoff'];
 }
 
 /**
@@ -124,7 +127,7 @@ const keepText = (text: string) => text;
 const modelBlocked = (agent: IPickerAgent): string | null =>
   agent.canSwitch ? null : t('next.picker.cantSwitch', { agent: agent.name });
 
-const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
+const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProps) => {
   const enterSends = useEnterSends();
   const record = useConversation(conv);
   const machineView = useMachine(machine);
@@ -371,6 +374,7 @@ const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
                 blocked: modelBlocked(agent),
                 agents: [agent],
                 locked: true,
+                handoff,
                 onChange: (choice) => void onModel(choice),
               }
             : null

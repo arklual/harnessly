@@ -60,6 +60,9 @@ type Server struct {
 	// Rewind says what a rewind to one of the person's messages would do and shows what a rewind left behind; nil:
 	// .../rewind and .../rewinds/{n}/turns are 404s.
 	Rewind RewindSource
+	// HandoffDraft writes the text a handoff or a merge of a conversation carries (an excerpt, a note, a fork's result);
+	// ErrDraftUnsupported when there is nothing to make it of. nil: POST …/handoff-draft is a 404.
+	HandoffDraft func(ctx context.Context, conv string, req HandoffDraftRequest) (HandoffDraft, error)
 	// Tasks is the agent's task list of a conversation; nil: .../tasks is a 404.
 	Tasks func(ctx context.Context, conv string) ([]Task, error)
 	// Context is how full a conversation's agent window is; nil: .../context is a 404.

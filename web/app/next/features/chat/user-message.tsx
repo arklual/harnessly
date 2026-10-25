@@ -12,6 +12,8 @@ import { readAnnotated, type ISentNote } from '@/next/features/designly/annotati
 import { NoteChip } from '@/next/features/designly/note-chip';
 import { bubbleParts, Pasted, splitPasted } from '@/next/features/chat/pasted';
 import { parsePeer } from '@/next/features/chat/peer';
+import { parseContextBlock } from '@/next/features/chat/handoff';
+import { ContextCard } from '@/next/features/chat/handoff-card';
 import { PEER_DELIVERY, PeerCard, type TPeerDelivery } from '@/next/features/chat/peer-card';
 import { PictureCards, useNamedPictures, withoutPaths } from '@/next/features/chat/pictures';
 import { attachedOf } from '@/next/features/chat/attached';
@@ -234,6 +236,25 @@ const UserMessage = ({
   // Another agent's words are never the person's bubble (internal/peers delivers them as an envelope).
   const peer = parsePeer(text);
   if (peer) return <PeerCard peer={peer} delivery={peerDelivery(phase, outgoing, steered)} />;
+  // The context another chat handed over, or a fork's result: a card that says where it comes from.
+  const block = parseContextBlock(text);
+  if (block)
+    return (
+      <ContextCard
+        block={block}
+        state={
+          outgoing && (
+            <OutgoingState
+              message={outgoing}
+              phase={phase}
+              onRetry={onRetry}
+              onResend={onResend}
+              onDelete={onDelete}
+            />
+          )
+        }
+      />
+    );
   let tag: string | undefined;
   if (steered) tag = STEER_TAG.sent;
   else if (outgoing?.mode === 'steer') tag = STEER_TAG[phase];

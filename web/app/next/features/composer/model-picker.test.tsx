@@ -201,3 +201,45 @@ describe('several models for one prompt', () => {
     expect(onChange).toHaveBeenCalledWith(withModel(choice(), agent, sonnet));
   });
 });
+
+describe('a handoff from the picker', () => {
+  const gpt: AgentModel = {
+    id: 'gpt-5.5',
+    label: 'GPT-5.5',
+    hint: '',
+    efforts: levels,
+    defaultEffort: 'high',
+  };
+  const codex: IPickerAgent = { ...agent, provider: 'codex', name: 'Codex', short: 'Codex', models: [gpt] };
+
+  it('offers the other agent’s models as a handoff, and the chat’s own as the switch they were', () => {
+    const onChange = vi.fn();
+    const onPick = vi.fn();
+    const view = render(
+      <ModelPicker
+        value={choice()}
+        agents={[agent]}
+        locked
+        onChange={onChange}
+        handoff={{ agents: [codex], onPick }}
+      />,
+    );
+    act(() => view.container.querySelector<HTMLButtonElement>('.hx-model')?.click());
+    act(() => view.container.querySelector<HTMLButtonElement>('.hx-picker__center')?.click());
+    const segments = [...view.container.querySelectorAll<HTMLButtonElement>('.hx-seg__item')];
+    expect(segments.map((s) => s.textContent)).toEqual(['Claude', 'Codex']);
+    const handoff = view.container.querySelector<HTMLButtonElement>('.hx-option[data-handoff]');
+    expect(handoff?.textContent).toContain('Hand over to Codex');
+    act(() => handoff?.click());
+    expect(onPick).toHaveBeenCalledWith(codex, gpt);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('shows only the chat’s own agent without one', () => {
+    const view = render(<ModelPicker value={choice()} agents={[agent]} locked onChange={vi.fn()} />);
+    act(() => view.container.querySelector<HTMLButtonElement>('.hx-model')?.click());
+    act(() => view.container.querySelector<HTMLButtonElement>('.hx-picker__center')?.click());
+    expect(view.container.querySelector('.hx-seg')).toBeNull();
+    expect(view.container.querySelector('.hx-option[data-handoff]')).toBeNull();
+  });
+});

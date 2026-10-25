@@ -1,7 +1,7 @@
 // The HTTP pages of a conversation (spec §2): older turns above the feed, a turn's steps when it unfolds, a tool's
 // full output. Each merges into the stores by id, so what is on screen keeps its place.
 
-import { getPage, sendPage, type PageOutcome } from '@/next/core/net/http';
+import { getPage, sendBody, sendPage, type PageOutcome } from '@/next/core/net/http';
 import { machineApi } from '@/next/core/net/machine';
 import { batch } from '@/next/core/store';
 import { applyOlderTurns, applyTurnEntries, entryStore, key } from '@/next/stores/conversation';
@@ -16,6 +16,8 @@ import {
   type LegacyTab,
   type OpenTarget,
   type ConvContext,
+  type HandoffDraft,
+  type HandoffDraftRequest,
   type OutputPage,
   type RewindPlan,
   type Task,
@@ -142,4 +144,22 @@ export const loadLegacyTab = (m: MachineId, conv: ConvId): Promise<PageOutcome<L
     machineApi(m).http(`/conversations/${enc(conv)}/legacy`),
     parsePage.legacy,
     limitsOf(m).cmdTimeoutMs,
+  );
+
+/** How long a draft may take: an excerpt is at once, a note is written by the agent (the runtime gives it 200 s). */
+export const HANDOFF_DRAFT_MS = 210_000;
+
+/** The text a handoff (an excerpt or the agent's note) or a fork's merge (its result) would carry, to read and edit. */
+export const loadHandoffDraft = (
+  m: MachineId,
+  conv: ConvId,
+  req: HandoffDraftRequest,
+  timeoutMs = HANDOFF_DRAFT_MS,
+): Promise<PageOutcome<HandoffDraft>> =>
+  sendBody(
+    'POST',
+    machineApi(m).http(`/conversations/${enc(conv)}/handoff-draft`),
+    req,
+    parsePage.handoffDraft,
+    timeoutMs,
   );

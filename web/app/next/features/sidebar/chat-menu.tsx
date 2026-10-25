@@ -40,6 +40,10 @@ export interface IChatMenuProps {
   onStopTerminal?: () => void;
   /** «Обновить название»: a model names the chat anew (a beta function). */
   onRetitle?: () => void;
+  /** «Ответвить»: a new chat with the history up to the last finished turn. */
+  onFork?: () => void;
+  /** «Влить обратно»: a fork's result into the chat it came from (the open chat's sheet). */
+  onMerge?: () => void;
   /** «Цель…»: the header's menu of a Claude chat opens the goal's dialog. */
   onGoal?: () => void;
   onOpenChange?: (open: boolean) => void;
@@ -72,6 +76,8 @@ const ChatMenu = ({
   onOpenInNewTab,
   onTerminal,
   onStopTerminal,
+  onFork,
+  onMerge,
   onGoal,
   onRetitle,
   onOpenChange,
@@ -130,6 +136,18 @@ const ChatMenu = ({
               <Menu.Item className="hx-cmenu__item" onClick={onRetitle}>
                 <Icon name="sparkles" size="sm" />
                 <span className="hx-cmenu__txt">{t('next.rowMenu.retitle')}</span>
+              </Menu.Item>
+            )}
+            {onFork && (
+              <Menu.Item className="hx-cmenu__item" onClick={onFork}>
+                <Icon name="git-fork" size="sm" />
+                <span className="hx-cmenu__txt">{t('next.rowMenu.fork')}</span>
+              </Menu.Item>
+            )}
+            {onMerge && (
+              <Menu.Item className="hx-cmenu__item" onClick={onMerge}>
+                <Icon name="git-merge" size="sm" />
+                <span className="hx-cmenu__txt">{t('next.rowMenu.merge')}</span>
               </Menu.Item>
             )}
             {onGoal && (

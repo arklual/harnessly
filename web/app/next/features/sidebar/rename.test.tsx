@@ -49,6 +49,7 @@ const Harness = ({ onRename }: { onRename: (id: string, title: string) => Promis
   const handlers: IRowHandlers = {
     open: vi.fn(),
     stopTerminal: undefined,
+    fork: undefined,
     renameStart: () => setRenaming({ saving: false }),
     renameEnd: (c, next) => {
       if (next === null) {

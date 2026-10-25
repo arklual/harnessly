@@ -271,7 +271,22 @@ export interface RewoundItem {
   undoUntil: Ms | null;
 }
 
-export type FeedItem = TurnItem | OutgoingItem | ModelSwitchItem | RewoundItem;
+/**
+ * Where the conversation came from, drawn where it starts being its own: after the turn a fork branched at, or above
+ * all for a handoff. `from` and `to` are the models as people say them; null when not on record.
+ */
+export interface OriginItem {
+  kind: 'origin';
+  key: string;
+  at: Ms;
+  fork: boolean;
+  fromId: string;
+  title: string;
+  from: string | null;
+  to: string | null;
+}
+
+export type FeedItem = TurnItem | OutgoingItem | ModelSwitchItem | RewoundItem | OriginItem;
 
 /** A reference the agent's text mentions: a task, a merge request, a file or a link. */
 export type RefKind = 'task' | 'mr' | 'file' | 'link';

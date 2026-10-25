@@ -79,6 +79,7 @@ export interface IRowHandlers {
   openInNewTab: ((id: string) => void) | undefined;
   terminal: ((id: string) => void) | undefined;
   stopTerminal: ((id: string) => void) | undefined;
+  fork: ((id: string) => void) | undefined;
 }
 
 export const RENAME = { off: 'off', editing: 'editing', saving: 'saving' } as const;
@@ -146,7 +147,7 @@ const ChatRow = ({
   const look = chat.status === CHAT_STATUS.none ? null : STATUS_LOOK[chat.status];
   const busy = pending !== undefined;
   const label = pending === PENDING.slow ? t('next.chatRow.slow') : (chat.waitsFor ?? look?.label);
-  const { copyLink, openInNewTab, terminal, stopTerminal } = handlers;
+  const { copyLink, openInNewTab, terminal, stopTerminal, fork } = handlers;
   const showMenu = !busy && rename === RENAME.off;
   const rowClass = enter ? `${ROW_CLASS[variant]} hx-enter` : ROW_CLASS[variant];
 
@@ -253,6 +254,7 @@ const ChatRow = ({
             onOpenInNewTab={openInNewTab ? () => openInNewTab(chat.id) : undefined}
             onTerminal={terminal ? () => terminal(chat.id) : undefined}
             onStopTerminal={stopTerminal && chat.canStopTerminal ? () => stopTerminal(chat.id) : undefined}
+            onFork={fork && chat.canFork ? () => fork(chat.id) : undefined}
             onOpenChange={(open) => {
               setMenuOpen(open);
               // Opened by a tap, it opened once: coming back after a rename or an action it stays shut.

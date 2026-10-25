@@ -870,6 +870,12 @@ func (s *Service) Do(ctx context.Context, device string, cmd wire.Command) wire.
 		return s.seen(c)
 	case wire.ConversationCreateCmd:
 		return s.create(c)
+	case wire.ConversationForkCmd:
+		return s.fork(c)
+	case wire.ConversationHandoffCmd:
+		return s.handoffTo(c)
+	case wire.ConversationMergeCmd:
+		return s.merge(c)
 	case wire.ConversationRenameCmd:
 		return s.edit(c.ID, func(cv *conv) { cv.rec.Title, cv.rec.TitleSource = c.Title, wire.TitleFromUser })
 	case wire.ConversationRetitleCmd:

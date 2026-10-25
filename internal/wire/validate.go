@@ -289,6 +289,19 @@ func (c Conversation) Validate() error {
 	if c.Recap != nil {
 		errs = append(errs, need("recap.text", c.Recap.Text))
 	}
+	if o := c.Origin; o != nil {
+		errs = append(errs, in("origin.k", o.K, OriginKinds), convID("origin.fromId", o.FromID),
+			in("origin.fromProvider", o.FromProvider, Providers), in("origin.via", o.Via, OriginVias))
+		if o.FromModel != nil {
+			errs = append(errs, under("origin.fromModel", o.FromModel.Validate()))
+		}
+		if o.AtTurn != nil && !ValidTurnID(*o.AtTurn) {
+			errs = append(errs, fmt.Errorf("origin.atTurn: %q is not a turn id", *o.AtTurn))
+		}
+		if o.K == OriginHandoff && o.Via == ViaSession {
+			errs = append(errs, errors.New("origin.via: a handoff carries an excerpt or a note"))
+		}
+	}
 	if ts := c.TerminalStop; ts != nil {
 		errs = append(errs, in("terminalStop.by", ts.By, TerminalStopBys))
 		if ts.IdleMs < 0 {
@@ -947,6 +960,54 @@ func (c ConversationResumeCmd) Validate() error {
 	errs := []error{need("opId", c.OpID), in("provider", c.Provider, Providers), sessionID("sessionId", c.SessionID), need("cwd", c.Cwd)}
 	if c.Cwd != "" && !strings.HasPrefix(c.Cwd, "/") {
 		errs = append(errs, errors.New("cwd: must be absolute"))
+	}
+	return errors.Join(errs...)
+}
+
+func (c ConversationForkCmd) Validate() error {
+	errs := []error{byID(c.OpID, c.ID)}
+	if c.AtTurn != nil && !ValidTurnID(*c.AtTurn) {
+		errs = append(errs, fmt.Errorf("atTurn: %q is not a turn id", *c.AtTurn))
+	}
+	return errors.Join(errs...)
+}
+
+// handoffText: a handoff's or a merge's text is not empty and fits its message.
+func handoffText(text string) error {
+	if strings.TrimSpace(text) == "" {
+		return errors.New("text: required")
+	}
+	if utf8.RuneCountInString(text) > HandoffTextMax {
+		return fmt.Errorf("text: longer than %d characters", HandoffTextMax)
+	}
+	return nil
+}
+
+func (c ConversationHandoffCmd) Validate() error {
+	errs := []error{byID(c.OpID, c.ID), in("provider", c.Provider, Providers), in("mode", c.Mode, HandoffModes),
+		handoffText(c.Text)}
+	if c.Model != nil {
+		errs = append(errs, under("model", c.Model.Validate()))
+	}
+	return errors.Join(errs...)
+}
+
+func (c ConversationMergeCmd) Validate() error {
+	return errors.Join(byID(c.OpID, c.ID), handoffText(c.Text))
+}
+
+func (d HandoffDraft) Validate() error {
+	errs := []error{in("mode", d.Mode, DraftModes), need("text", d.Text)}
+	if d.Tokens < 0 || d.Turns < 0 {
+		errs = append(errs, errors.New("tokens: negative"))
+	}
+	return errors.Join(errs...)
+}
+
+func (r HandoffDraftRequest) Validate() error {
+	errs := []error{in("mode", r.Mode, DraftModes)}
+	if r.Provider != "" {
+		errs = append(errs, in("provider", r.Provider, Providers))
 	}
 	return errors.Join(errs...)
 }

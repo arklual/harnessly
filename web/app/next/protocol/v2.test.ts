@@ -138,6 +138,10 @@ describe('v2 closed lists', () => {
     TerminalStopBy: v2.TERMINAL_STOP_BYS,
     IdleStop: v2.IDLE_STOPS,
     FileChange: v2.FILE_CHANGES,
+    OriginKind: v2.ORIGIN_KINDS,
+    OriginVia: v2.ORIGIN_VIAS,
+    HandoffMode: v2.HANDOFF_MODES,
+    DraftMode: v2.DRAFT_MODES,
     HttpKind: Object.keys(parsePage),
   };
 

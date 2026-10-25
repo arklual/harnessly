@@ -1,9 +1,9 @@
 // Things the field's palette asks of the screen, which owns them: the goal dialog is the header's, the list of earlier
-// sessions to resume is the shell's. A screen that owns one listens to its kind while it is on the page; a request
+// sessions to resume is the shell's, a fork's «Влить обратно» sheet is the chat view's. A screen that owns one listens to its kind while it is on the page; a request
 // with nobody listening is lost, which is right: there is nothing to open.
 import { useEffect, useRef } from 'react';
 
-export const UI_REQUEST = { goal: 'goal', resume: 'resume' } as const;
+export const UI_REQUEST = { goal: 'goal', resume: 'resume', merge: 'merge' } as const;
 export type TUiRequest = (typeof UI_REQUEST)[keyof typeof UI_REQUEST];
 
 const listeners = new Map<TUiRequest, Set<() => void>>();

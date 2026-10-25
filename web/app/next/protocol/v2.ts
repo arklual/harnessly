@@ -31,6 +31,8 @@ export const FEATURES = [
   'apps-hub',
   'terminal-stop',
   'rewind',
+  'fork',
+  'handoff',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 export const REACHES = ['online', 'unreachable', 'unknown'] as const;
@@ -57,6 +59,19 @@ export type IdleStop = (typeof IDLE_STOPS)[number];
 /** What returning the folder to a snapshot does to a file: brings it back, changes it, or takes it away. */
 export const FILE_CHANGES = ['restored', 'changed', 'removed'] as const;
 export type FileChange = (typeof FILE_CHANGES)[number];
+/** Where a conversation came from: a fork of another one, or a handoff of its context to another agent or model. */
+export const ORIGIN_KINDS = ['fork', 'handoff'] as const;
+export type OriginKind = (typeof ORIGIN_KINDS)[number];
+/** How the context came over: the agent's own session copied, a budgeted excerpt of the turns, or a note the agent wrote. */
+export const ORIGIN_VIAS = ['session', 'excerpt', 'note'] as const;
+export type OriginVia = (typeof ORIGIN_VIAS)[number];
+export const HANDOFF_MODES = ['excerpt', 'note'] as const;
+export type HandoffMode = (typeof HANDOFF_MODES)[number];
+/** What a draft is: an excerpt or a note for a handoff, or a fork's result to merge back. */
+export const DRAFT_MODES = ['excerpt', 'note', 'result'] as const;
+export type DraftMode = (typeof DRAFT_MODES)[number];
+/** The longest text a handoff or a merge carries, in characters. */
+export const HANDOFF_TEXT_MAX = 90_000;
 export const AGENT_STATE_KINDS = [
   'starting',
   'working',
@@ -273,6 +288,9 @@ export const OPS = [
   'terminal.stop',
   'rewind',
   'rewind.undo',
+  'conversation.fork',
+  'conversation.handoff',
+  'conversation.merge',
 ] as const;
 export type Op = (typeof OPS)[number];
 export const PROMOTE_TOS = ['now', 'steer'] as const;
@@ -944,6 +962,7 @@ export interface Conversation {
   modelLog?: ModelSwitch[]; // the changes applied, oldest first (the last 20); absent when there were none
   terminalStop?: TerminalStop; // the terminal was stopped and the agent is not up again; absent otherwise
   rewinds?: RewindMark[]; // the rewinds to an earlier message, oldest first (the last 10); absent when there were none
+  origin?: Origin; // the conversation this one was forked or handed off from; absent for one started anew
   rev: number;
 }
 /**
@@ -963,6 +982,35 @@ export interface RewindPlan {
   entryId: TurnId;
   turns: number;
   files: { at: Ms; changes: { path: string; change: FileChange }[]; more: number } | null;
+}
+/**
+ * Where a conversation came from. `atTurn` is the turn of the source a fork branches after; `fromModel` is what the
+ * source ran then. The source is not changed by either.
+ */
+export interface Origin {
+  k: OriginKind;
+  fromId: ConvId;
+  fromTitle: string;
+  fromProvider: Provider;
+  fromModel: Model | null;
+  atTurn?: TurnId;
+  via: OriginVia;
+  at: Ms;
+}
+/**
+ * POST /conversations/{id}/handoff-draft: the text a handoff or a merge would carry, for the person to read and edit
+ * before it goes. `tokens` is an estimate; `turns` is how many turns an excerpt kept (0 for a note).
+ */
+export interface HandoffDraft {
+  mode: DraftMode;
+  text: string;
+  tokens: number;
+  turns: number;
+}
+export interface HandoffDraftRequest {
+  mode: DraftMode;
+  provider?: Provider;
+  model?: string;
 }
 /** When and why a chat's terminal was stopped; `idleMs` is how long it had stood idle (`by: idle` only). */
 export interface TerminalStop {
@@ -1436,6 +1484,18 @@ export interface CommandBodies {
   rewind: OpBody & { id: ConvId; entryId: TurnId; text: string; files: boolean };
   /** Takes the chat back to where its last rewind took it from, while that rewind's undoUntil has not passed. */
   'rewind.undo': OpBody & { id: ConvId };
+  /** Branches the conversation off after a finished turn (the last one when absent) into a new conversation. */
+  'conversation.fork': OpBody & { id: ConvId; atTurn?: TurnId };
+  /** Opens a conversation on another agent or model whose first message is `text`, the approved context. */
+  'conversation.handoff': OpBody & {
+    id: ConvId;
+    provider: Provider;
+    model: Model | null;
+    mode: HandoffMode;
+    text: string;
+  };
+  /** Sends a fork's result into the queue of the conversation it came from. */
+  'conversation.merge': OpBody & { id: ConvId; text: string };
 }
 export interface FirstMessage {
   clientId: ClientId;
@@ -2028,6 +2088,26 @@ const rewindPlan: Decoder<RewindPlan> = object({
     object({ at: ms, changes: array(object({ path: id, change: oneOf(FILE_CHANGES) })), more: int }),
   ),
 });
+const origin: Decoder<Origin> = object(
+  {
+    k: oneOf(ORIGIN_KINDS),
+    fromId: convId,
+    fromTitle: str,
+    fromProvider: provider,
+    fromModel: nullable(model),
+    via: oneOf(ORIGIN_VIAS),
+    at: ms,
+  },
+  { atTurn: turnId },
+);
+const handoffText: Decoder<string> = (v, p) =>
+  [...id(v, p)].length <= HANDOFF_TEXT_MAX ? (v as string) : fail(p, 'too long');
+const handoffDraft: Decoder<HandoffDraft> = object({
+  mode: oneOf(DRAFT_MODES),
+  text: id,
+  tokens: int,
+  turns: int,
+});
 const conversation: Decoder<Conversation> = object(
   {
     id: convId,
@@ -2059,6 +2139,7 @@ const conversation: Decoder<Conversation> = object(
     bgWait,
     terminalStop,
     rewinds: array(rewindMark),
+    origin,
   },
 );
 
@@ -2479,6 +2560,16 @@ const commandBodies: { [K in Op]: Decoder<CommandBodies[K]> } = {
   'terminal.stop': object({ opId: id, id: convId }, { force: bool }),
   rewind: object({ opId: id, id: convId, entryId: turnId, text: id, files: bool }),
   'rewind.undo': object({ opId: id, id: convId }),
+  'conversation.fork': object({ opId: id, id: convId }, { atTurn: turnId }),
+  'conversation.handoff': object({
+    opId: id,
+    id: convId,
+    provider,
+    model: nullable(model),
+    mode: oneOf(HANDOFF_MODES),
+    text: handoffText,
+  }),
+  'conversation.merge': object({ opId: id, id: convId, text: handoffText }),
 };
 
 const effectShape = { ch: channel, seq };
@@ -2569,4 +2660,5 @@ export const parsePage = {
   agentSettings: (v: unknown): AgentSettings => agentSettings(v, '$'),
   runtimeSettings: (v: unknown): RuntimeSettings => runtimeSettings(v, '$'),
   rewindPlan: (v: unknown): RewindPlan => rewindPlan(v, '$'),
+  handoffDraft: (v: unknown): HandoffDraft => handoffDraft(v, '$'),
 };

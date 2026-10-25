@@ -38,6 +38,10 @@ export interface ISidebarChat {
   terminal: boolean;
   /** «Завершить терминал» can end it now: it runs and the machine can stop terminals. */
   canStopTerminal: boolean;
+  /** «Ответвить»: the chat has a turn to branch off after and the machine can fork. */
+  canFork?: boolean;
+  /** «Влить обратно»: the chat is a fork of another one, which its result can go back to. */
+  canMerge?: boolean;
   /** Set on a chat started with others by one prompt on several models: they stand together under the prompt. */
   launch?: ISidebarLaunch;
 }
@@ -183,5 +187,9 @@ export interface IChatActions {
   onTerminal?: (id: string) => void;
   /** Ends the chat's terminal and everything in it; the chat stays and the next message starts the agent again. */
   onStopTerminal?: (id: string) => Promise<void>;
+  /** A new chat that branches off after the chat's last finished turn; the new chat opens. */
+  onFork?: (id: string) => Promise<void>;
+  /** Opens the open chat's «Влить обратно» sheet (a fork's result back into the chat it came from). */
+  onMerge?: (id: string) => void;
   onNewProject?: () => void;
 }

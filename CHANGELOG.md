@@ -61,6 +61,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Chats branch and hand over. «Ответвить» in a chat's menu, or the fork mark under a finished answer, opens a new chat
+  with the history up to that turn (Claude's session is copied and resumed; Codex forks its whole session at the last
+  turn, or starts from an excerpt); the new chat says where it branched off and links back. «Влить обратно» has the
+  fork's agent write a short result, editable before it goes, and sends it into the original chat's queue. A model of
+  the other agent in the field's picker hands the chat over: a preview of an excerpt (the first request, the latest
+  turns, key command results, within the new model's window) or of a note the agent writes, editable, starts a new
+  chat in the same folder; the old chat stays as it is, and the new one shows «Передача контекста · A → B».
+
 - Going on from an earlier message in the new interface. A message of the person's offers «Edit and continue from
   here» on hover (a long press on the phone) and becomes an editor in place; sending asks «Conversation only» or
   «Conversation and files» — the folder back to the snapshot taken after the turn before, with the files that would
