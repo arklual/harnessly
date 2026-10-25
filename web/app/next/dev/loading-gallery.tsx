@@ -8,6 +8,7 @@
 //   artifacts       the Artifacts tool: a skeleton, then the rows, the titles arriving one by one (?ms= sets the skeleton's length)
 //   artifacts-error the links did not come, then they do; artifacts-titles: the titles did not come
 //   older           the feed's top after an older page failed
+//   feed-states     the feed on its way, older turns on their way, the start of the conversation, a feed catching up
 //   limits          the composer's chip with limits that did not come
 // Each retry answers after a pause and the scene goes on to its loaded state. Never part of a production path.
 import '@/next/styles/tokens.css';
@@ -35,6 +36,7 @@ import ArtifactsView from '@/next/features/artifacts/artifacts-view';
 import { ARTIFACT_KIND, type IArtifactItem } from '@/next/features/artifacts/model';
 import { resetMetaStore, setMetaFetch } from '@/next/features/artifacts/meta-store';
 import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
+import type { FeedItem } from '@/next/features/chat/types';
 import type { MachineProc } from '@/next/protocol/v2';
 import type { TPending } from '@/next/ui/use-pending-list';
 
@@ -420,6 +422,45 @@ const Variants = () => (
   </div>
 );
 
+const switchRow = (n: number): FeedItem => ({
+  kind: 'switch',
+  key: `switch:${n}`,
+  at: n,
+  from: { id: 'claude-opus-5-5', effort: null },
+  to: { id: 'claude-sonnet-5-5', effort: n % 2 === 0 ? 'high' : null },
+});
+const ROWS: FeedItem[] = [switchRow(1), switchRow(2), switchRow(3)];
+
+const FeedState = ({
+  items,
+  hasOlder = false,
+  loadingOlder = false,
+  catchingUp = false,
+}: {
+  items: FeedItem[] | null;
+  hasOlder?: boolean;
+  loadingOlder?: boolean;
+  catchingUp?: boolean;
+}) => (
+  <div className="hx-lg__body">
+    <Feed
+      items={items}
+      hasOlder={hasOlder}
+      loadingOlder={loadingOlder}
+      catchingUp={catchingUp}
+      onLoadOlder={noop}
+      density="compact"
+      offline={false}
+      enterAfter={Number.MAX_SAFE_INTEGER}
+      machineName="runner-2"
+      onContinueTurn={() => Promise.resolve()}
+      onRetryTurn={() => Promise.resolve()}
+      onRetryMessage={() => Promise.resolve()}
+      onDeleteMessage={() => Promise.resolve()}
+    />
+  </div>
+);
+
 const Gallery = () => {
   const { setTheme } = useTheme();
   useEffect(() => {
@@ -442,6 +483,23 @@ const Gallery = () => {
       <div className="hx-lg">
         <Box label={SCENE} tall>
           <ArtifactsScene mode={ARTIFACT_SCENES[SCENE]} />
+        </Box>
+      </div>
+    );
+  if (SCENE === 'feed-states')
+    return (
+      <div className="hx-lg" data-cols="2">
+        <Box label="loading" tall>
+          <FeedState items={null} />
+        </Box>
+        <Box label="older loading" tall>
+          <FeedState items={ROWS} hasOlder loadingOlder />
+        </Box>
+        <Box label="start" tall>
+          <FeedState items={ROWS} />
+        </Box>
+        <Box label="catching up" tall>
+          <FeedState items={ROWS} hasOlder catchingUp />
         </Box>
       </div>
     );

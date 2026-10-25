@@ -92,10 +92,12 @@ func (c *conv) metaApply(info sessionmeta.Info, now time.Time) {
 		if e := wire.Effort(info.Effort); slices.Contains(wire.Efforts, e) {
 			next.Effort = &e
 		}
-		// Ultracode as the transcript last said it (/effort ultracode on|off, the /effort dialog's toggle); a session
-		// it never mentions keeps the record's (a launch with the `ultracode` setting, a Legacy tab launched with
-		// --effort ultracode). A change that waits is the runtime's to make: the transcript of before is not believed
-		// over it (a resumed agent starts without the mode, while the old «Ultracode on» is still in its transcript).
+		// Ultracode is what the running agent last said of it (its commands' answers and Claude Code's own reminders
+		// of the mode, over the whole transcript, not only the tail read). Only while the process has said nothing
+		// does the launch stand (a launch with the `ultracode` setting, a Legacy tab launched with --effort ultracode):
+		// the ask is not the observation. A change that waits is the runtime's to make: the transcript of before is not
+		// believed over it (a resumed agent starts without the mode, while the old «Ultracode on» is still in its
+		// transcript).
 		if c.rec.PendingModel == nil {
 			switch {
 			case info.Ultracode == sessionmeta.On:

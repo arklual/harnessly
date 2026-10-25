@@ -42,6 +42,10 @@ type Signal struct {
 type turn struct {
 	rec     wire.Turn
 	entries []string
+	// sure: a message the person (or another session) typed opened it. A turn opened by a message delivered into
+	// the queue or by a task's notification only because no turn was open may be the middle of a turn whose start a
+	// read from the middle of the file has not reached (feed.lead).
+	sure bool
 }
 
 // builder turns the transcript's timeline entries (the shape the Legacy view draws) into the feed: wire entries with
@@ -157,6 +161,7 @@ func (b *builder) add(o *jsvalue.Object, offset int64) step {
 			b.endTurn(&s, at, wire.TurnDone)
 			b.late = nil
 			b.openTurn(&s, id, at)
+			b.open.sure = !truthy(o, "queued")
 			b.push(&s, e, offset)
 			s.signals = append(s.signals, Signal{K: SignalTurnOpened, EntryID: id, TurnID: id, Offset: offset, At: at})
 		}
@@ -282,6 +287,7 @@ func (b *builder) injected(s *step, e wire.Entry, queued bool, offset int64) {
 	b.endTurn(s, at, wire.TurnDone)
 	b.late = nil
 	b.openTurn(s, id, at)
+	b.open.sure = !queued
 	b.push(s, e, offset)
 	s.signals = append(s.signals, Signal{K: SignalTurnOpened, EntryID: id, TurnID: id, Offset: offset, At: at})
 }

@@ -22,6 +22,7 @@ type cursor struct {
 	scan    *scan
 	tasks   []Task
 	ended   []Ended
+	team    []Teammate
 	reading sync.Mutex
 }
 
@@ -61,6 +62,22 @@ func (r *Reader) Read(path string) []Task {
 // ReadAll is Read and the agents that ended, the latest first: a person who comes back to a chat sees what its
 // subagents did, not only the ones still running.
 func (r *Reader) ReadAll(path string) ([]Task, []Ended) {
+	c := r.cursorOf(path)
+	c.reading.Lock()
+	defer c.reading.Unlock()
+	return r.advance(path, c)
+}
+
+// Teammates are the named teammates the transcript started, the latest first, in the state its lead last saw them.
+func (r *Reader) Teammates(path string) []Teammate {
+	c := r.cursorOf(path)
+	c.reading.Lock()
+	defer c.reading.Unlock()
+	r.advance(path, c)
+	return c.team
+}
+
+func (r *Reader) cursorOf(path string) *cursor {
 	r.mu.Lock()
 	if r.cursors == nil {
 		r.cursors = map[string]*cursor{}
@@ -71,9 +88,7 @@ func (r *Reader) ReadAll(path string) ([]Task, []Ended) {
 		r.cursors[path] = c
 	}
 	r.mu.Unlock()
-	c.reading.Lock()
-	defer c.reading.Unlock()
-	return r.advance(path, c)
+	return c
 }
 
 // Forget drops the cursor of a transcript no tab shows any more.
@@ -103,7 +118,7 @@ func (r *Reader) advance(path string, c *cursor) ([]Task, []Ended) {
 	// A rewritten or replaced transcript, or more new text than a cold read takes, starts over from the tail.
 	fromTail := false
 	if c.scan == nil || c.ino != inode(st) || st.Size() < c.offset || st.Size()-c.offset > tailBytes {
-		c.ino, c.offset, c.scan, c.tasks, c.ended = inode(st), max(0, st.Size()-tailBytes), newScan(), nil, nil
+		c.ino, c.offset, c.scan, c.tasks, c.ended, c.team = inode(st), max(0, st.Size()-tailBytes), newScan(), nil, nil, nil
 		c.mtime, c.size = time.Time{}, 0
 		fromTail = c.offset > 0
 	}
@@ -126,6 +141,7 @@ func (r *Reader) advance(path string, c *cursor) ([]Task, []Ended) {
 	c.mtime, c.size = st.ModTime(), st.Size()
 	c.tasks = r.aliveOnly(c.scan.tasks(now), path)
 	c.ended = c.scan.endedAgents()
+	c.team = c.scan.team.list()
 	return c.tasks, c.ended
 }
 

@@ -1,6 +1,8 @@
 // The right column of a chat (the design's .hx-side): Claude's recap of the session on top, then its subagents and the commands
 // it left running, each group folded into one line — what it is and how many run — and opened into rows. A subagent's
 // row says what it is, how long it has gone and the model and depth it runs on, nothing of its steps; a command's, how long.
+// A named teammate is a subagent row with its name, a muted «напарник» and what it was started for; it works, waits for
+// a message (idle: not counted as at work) or is done. A subagent's row opens it in the right pane.
 // Of the subagents five rows show at first (the running ones, then the latest) and «Ещё N» opens the rest by height.
 // A stop waits for the runtime: the row says «Останавливаем…» until the task's own event ends it. Each group's name
 // carries its icon, and the person's fold is kept per browser (the commands start folded). Under the recap stand the
@@ -8,6 +10,7 @@
 import { forwardRef, useState } from 'react';
 import type { BackgroundTask, Recap, Shot } from '@/next/protocol/v2';
 import { splitAgents } from '@/next/features/background/agent-order';
+import { openSubagent } from '@/next/features/subagents/open';
 import { toggleGroup, useGroupOpen } from '@/next/features/background/rail-folds';
 import RecapCard from '@/next/features/background/recap-card';
 import ShotsStrip from '@/next/features/background/shots-strip';
@@ -21,12 +24,14 @@ const GROUP = { subagent: 'subagent', command: 'command' } as const;
 type TGroup = (typeof GROUP)[keyof typeof GROUP];
 const GROUP_ICON = { subagent: 'workflow', command: 'terminal' } as const;
 
-/** The design's row states: run, done, stopped (a failed task reads as stopped with its own word). */
-const statusOf = (task: BackgroundTask): 'run' | 'done' | 'stopped' => {
-  if (task.status === 'running') return 'run';
-  if (task.status === 'done') return 'done';
-  return 'stopped';
-};
+/** The design's row states: run, wait (an idle teammate), done, stopped (a failed task reads as stopped with its own word). */
+const ROW_STATUS = {
+  running: 'run',
+  idle: 'wait',
+  done: 'done',
+  stopped: 'stopped',
+  failed: 'stopped',
+} as const satisfies Record<BackgroundTask['status'], string>;
 
 export interface IBackgroundPanelProps {
   tasks: readonly BackgroundTask[];
@@ -44,6 +49,7 @@ export interface IBackgroundPanelProps {
 }
 
 const OVER_WORD = {
+  idle: 'next.bg.idle',
   done: 'next.bg.done',
   failed: 'next.bg.failed',
   stopped: 'next.bg.stopped',
@@ -61,12 +67,14 @@ const stateLabel = (task: BackgroundTask, now: number): string => {
 const summaryOf = (group: TGroup, tasks: readonly BackgroundTask[]): string => {
   const agents = group === GROUP.subagent;
   const run = tasks.filter((x) => x.status === 'running').length;
+  const idle = tasks.filter((x) => x.status === 'idle').length;
   const done = tasks.filter((x) => x.status === 'done').length;
-  const stopped = tasks.length - run - done;
+  const stopped = tasks.length - run - idle - done;
   if (run === tasks.length) return plural(run, agents ? 'next.bg.agentsRun' : 'next.bg.commandsRun');
   if (run > 0)
     return plural(run, agents ? 'next.bg.agentsRunOf' : 'next.bg.commandsRunOf', { total: tasks.length });
   const parts: string[] = [];
+  if (idle) parts.push(plural(idle, 'next.bg.countIdle'));
   if (done) parts.push(plural(done, 'next.bg.countDone'));
   if (stopped) parts.push(plural(stopped, 'next.bg.countStopped'));
   return parts.join(' · ');
@@ -91,32 +99,43 @@ const Row = ({
   stopping: boolean;
   onStop: () => void;
 }) => {
-  const status = statusOf(task);
+  const status = ROW_STATUS[task.status];
   const agent = task.kind === 'subagent';
+  const mate = task.teammate === true;
   const on = agent ? runsOn(task) : '';
-  // A subagent's row is quiet: no current tool or last words, only what it runs on. A command keeps its own line.
+  // A subagent's row is quiet: no current tool or last words, only what it runs on; a teammate's says what it was
+  // started for. A command keeps its own line.
   let last = agent ? '' : (task.last ?? '');
+  if (mate) last = task.role ?? '';
   if (stopping) last = t('next.bg.stopping');
   else if (task.devServer) last = t('next.bg.devServer');
+  const txt = (
+    <span className="hx-bg__txt">
+      <span className="hx-bg__top">
+        <span className="hx-bg__name">{task.title}</span>
+        {mate && <span className="hx-bg__mate">{t('next.bg.teammate')}</span>}
+        <span className="hx-bg__state">
+          <span className="hx-bg__dot" />
+          {stateLabel(task, now)}
+        </span>
+      </span>
+      {(on || last) && (
+        <span className="hx-bg__sub">
+          {on && <span className="hx-bg__on">{on}</span>}
+          {last && <span className="hx-bg__last">{last}</span>}
+        </span>
+      )}
+    </span>
+  );
   return (
     <div className="hx-bg__row" data-status={status}>
-      <div className="hx-bg__main">
-        <span className="hx-bg__txt">
-          <span className="hx-bg__top">
-            <span className="hx-bg__name">{task.title}</span>
-            <span className="hx-bg__state">
-              <span className="hx-bg__dot" />
-              {stateLabel(task, now)}
-            </span>
-          </span>
-          {(on || last) && (
-            <span className="hx-bg__sub">
-              {on && <span className="hx-bg__on">{on}</span>}
-              {last && <span className="hx-bg__last">{last}</span>}
-            </span>
-          )}
-        </span>
-      </div>
+      {agent ? (
+        <button type="button" className="hx-bg__main" onClick={() => openSubagent(task.id)}>
+          {txt}
+        </button>
+      ) : (
+        <div className="hx-bg__main">{txt}</div>
+      )}
       {status === 'run' && task.stoppable && (
         <button
           type="button"

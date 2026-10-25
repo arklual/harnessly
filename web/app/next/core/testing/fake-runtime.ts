@@ -199,6 +199,16 @@ export class FakeRuntime {
       const oldest = ring.events[0]?.seq ?? ring.seq + 1;
       if (f.afterSeq >= oldest - 1 && f.afterSeq <= ring.seq) {
         for (const ev of ring.events) if (ev.seq > f.afterSeq) this.deliverEv(s, f.ch, ev.seq, ev.e);
+        // A conversation's replay ends with a snapshot "after" it that adds nothing: the page has caught up.
+        const replayed = f.ch.startsWith('conv:') ? this.convs.get(f.ch.slice(5)) : undefined;
+        if (replayed)
+          s.deliver({
+            f: 'snapshot',
+            ch: f.ch as ConvChannel,
+            seq: ring.seq,
+            mode: 'after',
+            data: { ...replayed, turns: [], entries: [], beforeTurnId: null },
+          });
         return;
       }
     }

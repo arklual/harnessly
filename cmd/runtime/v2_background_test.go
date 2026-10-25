@@ -214,3 +214,52 @@ func TestAMonitorAndAWakeupAreWhatTheAgentWaitsFor(t *testing.T) {
 		t.Fatalf("no reader: %d", got)
 	}
 }
+
+// The lead's transcript of internal/background/testdata/teammates.jsonl, read through the runtime: the teammates are
+// subagent rows that say they are teammates, titled with their names, at work or idle, the one that shut down done;
+// the model comes from their own files when those say it, else from the spawn.
+func TestTeammatesBecomeSubagentRows(t *testing.T) {
+	raw, err := os.ReadFile("../../internal/background/testdata/teammates.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	tr := filepath.Join(dir, "lead.jsonl")
+	if err := os.WriteFile(tr, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	subs := filepath.Join(dir, "lead", "subagents")
+	if err := os.MkdirAll(subs, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	meta := `{"agentType":"impl-h1","description":"H1: access API","name":"impl-h1","model":"opus","taskKind":"in_process_teammate"}`
+	if err := os.WriteFile(filepath.Join(subs, "agent-aimpl-h1-9dedc0ca6bb25a46.meta.json"), []byte(meta), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 10, 25, 3, 10, 0, 0, time.UTC)
+	b := v2Background{reader: &background.Reader{TempDir: dir, UID: os.Getuid(), Now: func() float64 { return float64(now.UnixMilli()) }},
+		now: func() time.Time { return now }}
+	got := b.Tasks(wire.Conversation{ID: "tab-x", Provider: wire.ProviderClaude, TranscriptPath: tr}, "")
+	if len(got) != 2 {
+		t.Fatalf("%+v", got)
+	}
+	h1, g1 := got[0], got[1]
+	if h1.ID != "aimpl-h1-9dedc0ca6bb25a46" || h1.Title != "impl-h1" || !h1.Teammate || h1.Kind != wire.BgSubagent ||
+		h1.Status != wire.BgStatusRunning || h1.EndedAt != nil || h1.Model == nil || *h1.Model != "opus" ||
+		h1.Role == nil || *h1.Role != "H1: access API" || h1.Stoppable {
+		t.Errorf("%+v", h1)
+	}
+	if g1.Title != "impl-g1" || g1.Status != wire.BgStatusDone || g1.EndedAt == nil || g1.Model == nil || *g1.Model != "sonnet" {
+		t.Errorf("%+v", g1)
+	}
+	for _, task := range got {
+		if err := task.Validate(); err != nil {
+			t.Errorf("%s: %v", task.ID, err)
+		}
+	}
+	// An hour after it shut down the teammate is no longer listed; the one at work is.
+	now = now.Add(2 * time.Hour)
+	if got := b.Tasks(wire.Conversation{ID: "tab-x", Provider: wire.ProviderClaude, TranscriptPath: tr}, ""); len(got) != 1 || got[0].Title != "impl-h1" {
+		t.Fatalf("%+v", got)
+	}
+}

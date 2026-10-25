@@ -42,7 +42,7 @@ import type { BackgroundTask } from '@/next/protocol/v2';
 import { boxOf, claimOrigin, flyCopy, hasOrigin, retargetFlights, slideFrom } from '@/next/ui/flight';
 import Icon from '@/next/ui/icon';
 import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
-import { Skeleton, useDelayed } from '@/next/ui/skeleton';
+import { CatchingUp, FeedLoading, FeedStart, OlderLoading } from '@/next/features/chat/feed-status';
 import { t } from '@/next/i18n';
 import useFeedAnchor from '@/next/features/chat/use-feed-anchor';
 import '@/next/styles/ui.css';
@@ -85,6 +85,11 @@ export interface IFeedProps extends THandlers {
   onRetryLoad?: () => void;
   hasOlder: boolean;
   loadingOlder: boolean;
+  /**
+   * The feed on screen is a copy (the browser's, from before a reload) that the runtime has not brought up to date
+   * yet: newer turns may still come. A thin bar over the feed says so until it has.
+   */
+  catchingUp?: boolean;
   /** The last page of older turns did not come: the top says why and offers to try again, nothing asks it by scroll. */
   olderFailed?: string | null;
   onLoadOlder: () => void;
@@ -111,24 +116,6 @@ export interface IFeedProps extends THandlers {
   /** What stands over the bottom of the feed: questions, queue, composer. */
   dock?: ReactNode;
 }
-
-const FeedSkeleton = () =>
-  useDelayed(true) ? (
-    <div className="hx-chatsk" role="status" aria-label={t('next.feed.loading')}>
-      <Skeleton className="hx-chatsk__user" />
-      <div className="hx-chatsk__agent">
-        <Skeleton />
-        <Skeleton />
-        <Skeleton />
-      </div>
-      <Skeleton className="hx-chatsk__turn" />
-      <span className="hx-sk hx-chatsk__user" data-short="true" aria-hidden="true" />
-      <div className="hx-chatsk__agent">
-        <Skeleton />
-        <Skeleton />
-      </div>
-    </div>
-  ) : null;
 
 /**
  * A turn that one of the person's messages started keeps that message's row: the bubble that went out becomes the
@@ -253,6 +240,7 @@ const Feed = (props: IFeedProps) => {
     onRetryLoad,
     hasOlder,
     loadingOlder,
+    catchingUp = false,
     density,
     offline,
     enterAfter,
@@ -464,6 +452,15 @@ const Feed = (props: IFeedProps) => {
     lastScrollHeight.current = scroller.scrollHeight;
   }, [items, keys, stick, rewindow]);
 
+  // The first page holds only the newest turns: a feed that does not reach OLDER_AHEAD_PX above the viewport never
+  // scrolls there, so older turns are asked without a scroll, page after page, until it does or there are none.
+  const olderFailed = props.olderFailed ?? null;
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    if (!scroller || items === null || !hasOlder || loadingOlder || olderFailed) return;
+    if (scroller.scrollTop < OLDER_AHEAD_PX) latest.current.onLoadOlder();
+  }, [items, hasOlder, loadingOlder, olderFailed]);
+
   const onScroll = useCallback(() => {
     const scroller = scrollerRef.current;
     if (!scroller) return;
@@ -541,9 +538,10 @@ const Feed = (props: IFeedProps) => {
 
   return (
     <div className="hx-chat">
+      <CatchingUp on={catchingUp && items !== null} />
       <div ref={scrollerRef} className="hx-feed" onScroll={onScroll} data-virtual={virtual || undefined}>
         <div ref={innerRef} className="hx-feed__inner">
-          {items === null && !failed && <FeedSkeleton />}
+          {items === null && !failed && <FeedLoading />}
           {items === null && failed && onRetryLoad && (
             <LoadFailed
               size={LOAD_FAILED_SIZE.page}
@@ -556,9 +554,10 @@ const Feed = (props: IFeedProps) => {
             <RefContext value={refContext}>
               <OutputsContext value={outputsContext}>
                 <div className="hx-thread" data-density={density}>
+                  {!hasOlder && items.length > 0 && <FeedStart />}
                   {hasOlder && (
-                    <div className="hx-feed__older" role="status" aria-label={t('next.feed.older')}>
-                      {loadingOlder && <Skeleton />}
+                    <div className="hx-feed__older" aria-label={t('next.feed.older')}>
+                      {loadingOlder && <OlderLoading />}
                       {props.olderFailed && !loadingOlder && (
                         <LoadFailed
                           size={LOAD_FAILED_SIZE.inline}

@@ -368,7 +368,9 @@ func (s *Server) frame(ctx context.Context, c *client, b []byte) {
 }
 
 // sub subscribes c to a channel: the missed events from the ring when the cursor allows, else a snapshot — "after"
-// the entry cursor of a conversation when the transcript has it, else whole.
+// the entry cursor of a conversation when the transcript has it, else whole. A conversation's replay is followed by a
+// snapshot "after" it that adds no turns and no entries: the page learns that it has caught up (a replay of nothing
+// is otherwise silent) and gets the state of now with it.
 func (s *Server) sub(ctx context.Context, c *client, f SubFrame) {
 	s.Hub.unsubscribe(c, f.Ch)
 	s.Hub.mu.Lock()
@@ -387,6 +389,9 @@ func (s *Server) sub(ctx context.Context, c *client, f SubFrame) {
 		s.Hub.machineDemand(sub, true, load)
 	}
 	if replayed {
+		if _, conv := f.Ch.ConvID(); conv {
+			s.caughtUp(ctx, sub, f.Ch, seq)
+		}
 		return
 	}
 	snap, code := s.snapshot(ctx, f, seq, load)
@@ -401,6 +406,26 @@ func (s *Server) sub(ctx context.Context, c *client, f SubFrame) {
 		s.Hub.unsubscribe(c, f.Ch)
 		c.send(ErrorFrame{Ch: f.Ch, Code: FrameErrNotFound})
 		return
+	}
+	s.Hub.release(sub, b)
+}
+
+// caughtUp ends a conversation's replay with its snapshot "after" the events replayed; when the conversation does not
+// answer, the replay stands alone, as before.
+func (s *Server) caughtUp(ctx context.Context, sub *subscription, ch Channel, seq int64) {
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(s.Limits.CmdBudgetMs)*time.Millisecond)
+	defer cancel()
+	id, _ := ch.ConvID()
+	cv, err := s.Service.Conversation(ctx, id)
+	if err != nil {
+		s.Hub.release(sub, nil)
+		return
+	}
+	cv.Turns, cv.Entries, cv.BeforeTurnID = []Turn{}, []Entry{}, nil
+	cv = FitConv(cv)
+	b, err := Marshal(SnapshotFrame{Ch: ch, Seq: seq, Mode: SnapshotAfter, Conv: &cv})
+	if err != nil {
+		b = nil
 	}
 	s.Hub.release(sub, b)
 }

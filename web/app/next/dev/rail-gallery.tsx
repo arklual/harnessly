@@ -1,7 +1,8 @@
 // The chat's right column on made-up data, for the eye and for screenshots (TCK-3156): ?dev=rail with the installation's
 // next-ui feature. ?theme=light|dark&lang=en|ru pick the look; ?shots=0 (none), loading or a number of
-// pictures (default 7). The recap, the pictures the agent looked at, five subagents (two running, three over) and a
-// command, as the column draws them. Never part of a production path.
+// pictures (default 7). The recap, the pictures the agent looked at, five subagents (two running, three over), four
+// named teammates (two at work, one waiting for a message, one shut down) and a command, as the column draws them.
+// Never part of a production path.
 import '@/next/styles/tokens.css';
 import '@/next/styles/base.css';
 import '@/next/styles/shell.css';
@@ -64,6 +65,42 @@ const TASKS: BackgroundTask[] = [
     startedAt: NOW - 70 * MIN,
     endedAt: null,
     last: 'Сделаны пункты 1, 3 и 4',
+  }),
+  task('aimpl-g1-28a3', 'impl-g1', {
+    teammate: true,
+    startedAt: NOW - 13 * MIN - 4_000,
+    stoppable: false,
+    model: 'sonnet',
+    effort: undefined,
+    role: 'G1: access tables + data layer',
+  }),
+  task('aimpl-h1-9ded', 'impl-h1', {
+    teammate: true,
+    startedAt: NOW - 12 * MIN - 20_000,
+    stoppable: false,
+    model: 'sonnet',
+    effort: undefined,
+    role: 'H1: agent ops + snapshot',
+  }),
+  task('arev-t4-9fa9', 'rev-t4', {
+    teammate: true,
+    status: 'idle',
+    startedAt: NOW - 18 * MIN,
+    endedAt: NOW - 17 * MIN,
+    stoppable: false,
+    model: 'sonnet',
+    effort: undefined,
+    role: 'Review Task 4',
+  }),
+  task('aimpl-t3-85e5', 'impl-t3', {
+    teammate: true,
+    status: 'done',
+    startedAt: NOW - 40 * MIN,
+    endedAt: NOW - 24 * MIN,
+    stoppable: false,
+    model: 'sonnet',
+    effort: undefined,
+    role: 'Task 3: board load measurement',
   }),
   task('c1', 'npm run dev', {
     kind: 'command',

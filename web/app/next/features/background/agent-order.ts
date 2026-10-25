@@ -5,13 +5,15 @@ import type { BackgroundTask } from '@/next/protocol/v2';
 /** The rows of subagents shown before the fold. */
 export const AGENTS_FIRST = 5;
 
-/** Running first, then the newest start; a copy, the store's list is not touched. */
+/** How high a row stands: at work, then an idle teammate (alive, waiting for a message), then the ones over. */
+const RANK = { running: 2, idle: 1, done: 0, stopped: 0, failed: 0 } as const satisfies Record<
+  BackgroundTask['status'],
+  number
+>;
+
+/** Running first, then idle teammates, then the newest start; a copy, the store's list is not touched. */
 export const orderAgents = (tasks: readonly BackgroundTask[]): BackgroundTask[] =>
-  [...tasks].sort((a, b) => {
-    const runA = a.status === 'running' ? 1 : 0;
-    const runB = b.status === 'running' ? 1 : 0;
-    return runB - runA || b.startedAt - a.startedAt;
-  });
+  [...tasks].sort((a, b) => RANK[b.status] - RANK[a.status] || b.startedAt - a.startedAt);
 
 /** The rows that show at once and the rest behind the fold. */
 export const splitAgents = (

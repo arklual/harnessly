@@ -3,6 +3,7 @@ package sessionmeta
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -222,5 +223,83 @@ func TestTitleIsTheLatestAITitleAndAPersonsOwnBeatsIt(t *testing.T) {
 	// Quoted inside a message the words are not a title line.
 	if got := feedAll(`{"type":"user","message":{"content":"{\"type\":\"ai-title\",\"aiTitle\":\"x\"}"}}`).Title; got != "" {
 		t.Fatalf("quoted: %q", got)
+	}
+}
+
+// recorded is the ultracode lines of a Claude Code 2.1.309–2.1.310 transcript, in their order: turned on by the
+// command and confirmed by its reminder, kept over a compaction, turned off by the /effort dialog's toggle and its exit
+// reminder, turned on again by the command.
+func recorded(t *testing.T) []string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("testdata", "recorded-2.1.310-ultracode.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Split(strings.TrimSpace(string(raw)), "\n")
+}
+
+// The mode is the last word of the transcript on it, Claude Code's own reminders among them: on, off, on again.
+func TestUltracodeIsTheLastWordOnIt(t *testing.T) {
+	lines := recorded(t)
+	wants := []Tri{Unknown, Unknown, On, On, On, On, Off, Off, On}
+	for i, want := range wants {
+		if got := feedAll(lines[:i+1]...).Ultracode; got != want {
+			t.Errorf("after line %d: got %v, want %v", i+1, got, want)
+		}
+	}
+	exit := `{"type":"attachment","attachment":{"type":"ultra_effort_exit"},"timestamp":"2026-10-25T01:31:00.000Z"}`
+	if got := feedAll(append(lines, exit)...).Ultracode; got != Off {
+		t.Fatalf("the exit reminder turns it off: %v", got)
+	}
+	// A skill's text that names the mode is no word on it.
+	skill := `{"type":"attachment","attachment":{"type":"skill_listing","content":"Ultracode is on for the session (a system-reminder confirms it)"}}`
+	if got := feedAll(lines[6], skill).Ultracode; got != Off {
+		t.Fatalf("quoted: %v", got)
+	}
+}
+
+// Claude Code keeps the mode for one process: a resumed or started process has not said it yet, a compaction keeps it.
+func TestANewProcessHasNotSaidTheMode(t *testing.T) {
+	lines := recorded(t)
+	resume := strings.Replace(lines[0], "SessionStart:startup", "SessionStart:resume", 1)
+	if got := feedAll(lines[2], resume).Ultracode; got != Unknown {
+		t.Fatalf("after a resume: %v", got)
+	}
+	if got := feedAll(lines[2], lines[4]).Ultracode; got != On {
+		t.Fatalf("after a compaction: %v", got)
+	}
+}
+
+// A cold read takes the tail; the mode said only before it is still the mode (turned off hours ago, it is off), and
+// what a process started in the tail has not said is not taken from the one before.
+func TestAColdReadFindsTheModeBeforeTheTail(t *testing.T) {
+	old := tailBytes
+	tailBytes = 4 << 10
+	t.Cleanup(func() { tailBytes = old })
+	lines := recorded(t)
+	// A request's copy of the conversation quotes the command's output: a long line, no word on the mode.
+	blob := `{"type":"api-request-blob","content":"<local-command-stdout>Ultracode on (this session only): x. Effort stays high.</local-command-stdout>` + strings.Repeat("x", ultraLineMax) + `"}`
+	pad := strings.Repeat(request("high")+"\n", 64)
+	cases := map[string]struct {
+		before []string
+		tail   string
+		want   Tri
+	}{
+		"off before the tail":            {lines[:8], pad, Off},
+		"on again before the tail":       {lines, pad, On},
+		"a quote after it is not a word": {append(slices.Clone(lines[:8]), blob), pad, Off},
+		"never said":                     {lines[:2], pad, Unknown},
+		"a process started in the tail":  {lines[:3], pad + strings.Replace(lines[0], "startup", "resume", 1) + "\n" + pad, Unknown},
+	}
+	for name, c := range cases {
+		path := filepath.Join(t.TempDir(), "s.jsonl")
+		body := strings.Join(c.before, "\n") + "\n" + c.tail
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var r Reader
+		if got := r.Read(path); got.Ultracode != c.want || got.Effort != "high" {
+			t.Errorf("%s: got %v %q, want %v", name, got.Ultracode, got.Effort, c.want)
+		}
 	}
 }

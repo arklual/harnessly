@@ -90,6 +90,11 @@ describe('waitsForOf: what the hover says the chat waits for', () => {
     );
   });
 
+  it('names the teammates at work apart from the subagents', () => {
+    expect(waitsForOf({ bgWait: { teammates: 2 } }, now)).toBe('Ждёт: 2 напарника');
+    expect(waitsForOf({ bgWait: { agents: 1, teammates: 5 } }, now)).toBe('Ждёт: 1 сабагент, 5 напарников');
+  });
+
   it('forgets a wakeup whose time has come, and says nothing when the server did not say what', () => {
     expect(waitsForOf({ bgWait: { wakeupAt: at } }, at + 1)).toBeNull();
     expect(waitsForOf({}, now)).toBeNull();
