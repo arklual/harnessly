@@ -28,8 +28,9 @@
     border-top-right-radius: 12px;
   }
 }
+/* The phone switches chats in the drawer: no strip of tabs over the window (the grid has no row for it there). */
 @media (max-width: 900px) {
-  .hx-app__tabs {
+  .hx-app > .hx-app__tabs {
     display: none;
   }
 }
