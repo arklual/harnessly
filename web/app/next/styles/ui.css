@@ -935,6 +935,20 @@ button[data-pic='true']:focus-visible {
 .hx-imgview__step:active {
   transform: translateY(-50%) scale(0.94);
 }
+/* On a touch screen a zoomed picture is the whole stage: the side buttons step aside so a pinch that starts at
+   the edge reaches the picture (a swipe steps again once it is fitted). */
+@media (pointer: coarse) {
+  .hx-imgview__step {
+    transition:
+      background var(--hx-dur-sm),
+      transform 160ms var(--hx-ease-out),
+      opacity 160ms var(--hx-ease-out);
+  }
+  .hx-imgview[data-zoomed] .hx-imgview__step {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
 
 /* ── Load failed: why, and «Повторить» (ui/load-failed.tsx) ── */
 .hx-lf {
