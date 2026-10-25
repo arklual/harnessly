@@ -826,7 +826,8 @@ button[data-pic='true']:focus-visible {
   backdrop-filter: blur(6px);
   outline: 0;
   cursor: zoom-out;
-  touch-action: pan-y;
+  /* Pinch, pan and the double tap are ours (ui/use-image-zoom.ts). */
+  touch-action: none;
   animation: hx-in-fade 240ms var(--hx-ease-out) backwards;
   transition: opacity 200ms ease-in;
 }
@@ -842,6 +843,18 @@ button[data-pic='true']:focus-visible {
   object-fit: contain;
   animation: hx-in-scale 240ms var(--hx-ease-out) backwards;
   transition: transform 200ms ease-in;
+}
+.hx-imgview__img {
+  cursor: zoom-in;
+}
+.hx-imgview[data-zoomed] .hx-imgview__img {
+  cursor: grab;
+}
+.hx-imgview__img[data-ease] {
+  transition:
+    transform 200ms ease-in,
+    translate 180ms var(--hx-ease-out),
+    scale 180ms var(--hx-ease-out);
 }
 .hx-imgview[data-state='closing'] .hx-imgview__img {
   transform: scale(0.96);
