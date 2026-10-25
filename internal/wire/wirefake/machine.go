@@ -107,7 +107,20 @@ func (m *Machine) SetAgent(p wire.Provider, st wire.AgentInstallStatus) {
 			m.machine.Agents[i].Status = st
 		}
 	}
-	ev := wire.MachineStatusEv{Reach: m.machine.Reach, Runtime: m.machine.Runtime, Agents: clone(m.machine.Agents)}
+	m.tellLocked()
+}
+
+// SetHealth changes the machine's health and tells the subscribers, as the live runtime's judgement would.
+func (m *Machine) SetHealth(h wire.MachineHealth) {
+	m.mu.Lock()
+	m.machine.Health = &h
+	m.tellLocked()
+}
+
+// tellLocked sends machine_status to every subscriber and lets m.mu go.
+func (m *Machine) tellLocked() {
+	ev := wire.MachineStatusEv{Reach: m.machine.Reach, Runtime: m.machine.Runtime, Agents: clone(m.machine.Agents),
+		Health: m.machine.Health}
 	subs := make([]func(wire.Event), 0, len(m.subs))
 	for _, fn := range m.subs {
 		subs = append(subs, fn)

@@ -125,6 +125,7 @@ type liveMachine struct {
 	busy    func() int
 	check   func() preflight.Result
 	models  func(wire.Provider) []wire.AgentModel
+	health  *machines.HealthMonitor
 
 	mu      sync.Mutex
 	machine wire.Machine
@@ -136,6 +137,7 @@ func newLiveMachine(id, version string, features []wire.Feature, dataDir string,
 	models func(wire.Provider) []wire.AgentModel) *liveMachine {
 	host, _ := os.Hostname()
 	return &liveMachine{dataDir: dataDir, busy: busy, check: check, models: models, subs: map[int]func(wire.Event){},
+		health: machines.NewHealthMonitor(machines.HealthDeps{Path: dataDir}),
 		machine: wire.Machine{ID: id, Name: host, Host: host, Reach: wire.ReachOnline, Agents: []wire.MachineAgent{},
 			Runtime: &wire.RuntimeInfo{Version: version, Proto: wire.Proto, Features: features}}}
 }
@@ -242,16 +244,43 @@ func (m *liveMachine) refresh() {
 	m.mu.Lock()
 	changed := !reflect.DeepEqual(agents, m.machine.Agents)
 	m.machine.Agents = agents
-	ev := wire.MachineStatusEv{Reach: m.machine.Reach, Runtime: m.machine.Runtime, Agents: append([]wire.MachineAgent{}, agents...)}
-	subs := make([]func(wire.Event), 0, len(m.subs))
-	for _, fn := range m.subs {
-		subs = append(subs, fn)
-	}
+	ev, subs := m.statusLocked()
 	m.mu.Unlock()
 	if changed {
 		for _, fn := range subs {
 			fn(ev)
 		}
+	}
+}
+
+// statusLocked is the machine_status of the record and the sockets to tell it; m.mu is held.
+func (m *liveMachine) statusLocked() (wire.MachineStatusEv, []func(wire.Event)) {
+	ev := wire.MachineStatusEv{Reach: m.machine.Reach, Runtime: m.machine.Runtime,
+		Agents: append([]wire.MachineAgent{}, m.machine.Agents...), Health: m.machine.Health}
+	subs := make([]func(wire.Event), 0, len(m.subs))
+	for _, fn := range m.subs {
+		subs = append(subs, fn)
+	}
+	return ev, subs
+}
+
+// judgeHealth samples the health and tells the sockets when it changed. Every socket of the machine channel hears it,
+// with load or without: a page shows the health of the machines it does not have open too.
+func (m *liveMachine) judgeHealth() {
+	if m.health == nil {
+		return
+	}
+	h := m.health.Sample()
+	m.mu.Lock()
+	if m.machine.Health != nil && reflect.DeepEqual(*m.machine.Health, h) {
+		m.mu.Unlock()
+		return
+	}
+	m.machine.Health = &h
+	ev, subs := m.statusLocked()
+	m.mu.Unlock()
+	for _, fn := range subs {
+		fn(ev)
 	}
 }
 
@@ -267,8 +296,26 @@ func (m *liveMachine) modelsOf(p wire.Provider) []wire.AgentModel {
 	return nil
 }
 
-// run refreshes the agents' state every 30 s until ctx ends; the first look is at once.
+// run refreshes the agents' state every 30 s and the health every 5 s until ctx ends; the first looks are at once.
+// The preflight takes seconds on a loaded machine: the health is judged beside it, never behind it.
 func (m *liveMachine) run(ctx context.Context) {
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		m.judgeHealth()
+		t := time.NewTicker(machines.HealthEvery)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				m.judgeHealth()
+			}
+		}
+	}()
+	defer wg.Wait()
 	m.refresh()
 	t := time.NewTicker(30 * time.Second)
 	defer t.Stop()

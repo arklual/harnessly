@@ -14,6 +14,7 @@
       {"provider": "codex", "version": "0.152.0", "status": "login-required", "canSwitchModel": false, "models": [
           {"id": "gpt-5.6-sol", "label": "GPT-5.6-Sol", "hint": "", "efforts": ["low", "medium", "high", "xhigh", "max", "ultra"], "defaultEffort": "low"}
         ]}
-    ]
+    ],
+    "health": {"level": "critical", "since": 1792655990000, "issues": [{"metric": "disk", "level": "critical"}, {"metric": "cpu", "level": "warn"}]}
   }
 }

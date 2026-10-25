@@ -54,10 +54,17 @@ export interface ISidebarFavorites {
 
 export const NO_FAVORITES: ISidebarFavorites = { groups: [], loose: [] };
 
-export const MACHINE_HEALTH = { ok: 'ok', warn: 'warn', bad: 'bad', off: 'off' } as const;
+/** warn and critical are the machine's own verdict on its disk, memory and CPU; bad is a machine that does not answer. */
+export const MACHINE_HEALTH = {
+  ok: 'ok',
+  warn: 'warn',
+  critical: 'critical',
+  bad: 'bad',
+  off: 'off',
+} as const;
 export type TMachineHealth = (typeof MACHINE_HEALTH)[keyof typeof MACHINE_HEALTH];
 
-export const MACHINE_TONE = { normal: 'normal', warn: 'warn' } as const;
+export const MACHINE_TONE = { normal: 'normal', warn: 'warn', critical: 'critical' } as const;
 export type TMachineTone = (typeof MACHINE_TONE)[keyof typeof MACHINE_TONE];
 
 /** One line of the machine card: an icon, a label, a value and a bar of `ratio` (0…1). */
@@ -68,6 +75,15 @@ export interface IMachineMeter {
   value: string;
   ratio: number;
   tone: TMachineTone;
+  /** Why the line is in its tone, in a few words; null when it is fine. */
+  reason: string | null;
+}
+
+/** The machine is about to fail its work: the one line of the sidebar's banner. The key changes when it worsens. */
+export interface IMachineAlert {
+  key: string;
+  icon: string;
+  text: string;
 }
 
 export interface IMachineCard {
@@ -80,6 +96,8 @@ export interface IMachineCard {
   meters: readonly IMachineMeter[] | null;
   /** The two short notes under the meters (open apps, running agents). */
   notes: readonly string[];
+  /** The banner of a critical machine; null while it is not critical. */
+  alert: IMachineAlert | null;
 }
 
 /** Another machine in the card's list. */

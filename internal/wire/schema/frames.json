@@ -18,6 +18,8 @@
       ]
     },
     "Reach": {"enum": ["online", "unreachable", "unknown"]},
+    "HealthLevel": {"enum": ["ok", "warn", "critical"]},
+    "HealthMetric": {"enum": ["disk", "mem", "cpu"]},
     "AgentInstallStatus": {"enum": ["ready", "missing", "login-required"]},
     "Effort": {"enum": ["low", "medium", "high", "xhigh", "max", "ultra"]},
     "GoalStatus": {"enum": ["active", "paused", "met"]},
@@ -137,6 +139,25 @@
         "busyAgents": {"type": "integer", "minimum": 0}
       }
     },
+    "HealthIssue": {
+      "type": "object",
+      "required": ["metric", "level"],
+      "additionalProperties": false,
+      "properties": {
+        "metric": {"$ref": "#/$defs/HealthMetric"},
+        "level": {"enum": ["warn", "critical"]}
+      }
+    },
+    "MachineHealth": {
+      "type": "object",
+      "required": ["level", "since", "issues"],
+      "additionalProperties": false,
+      "properties": {
+        "level": {"$ref": "#/$defs/HealthLevel"},
+        "since": {"type": "integer", "minimum": 0},
+        "issues": {"type": "array", "items": {"$ref": "#/$defs/HealthIssue"}}
+      }
+    },
     "MachineRuntime": {
       "type": "object",
       "required": ["version", "proto", "features"],
@@ -184,7 +205,8 @@
         "lastSeenAt": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
         "runtime": {"oneOf": [{"$ref": "#/$defs/MachineRuntime"}, {"type": "null"}]},
         "agents": {"type": "array", "items": {"$ref": "#/$defs/MachineAgent"}},
-        "load": {"$ref": "#/$defs/MachineLoad"}
+        "load": {"$ref": "#/$defs/MachineLoad"},
+        "health": {"$ref": "#/$defs/MachineHealth"}
       }
     },
     "Project": {
@@ -1559,7 +1581,8 @@
             "type": {"const": "machine_status"},
             "reach": {"$ref": "#/$defs/Reach"},
             "runtime": {"oneOf": [{"$ref": "#/$defs/MachineRuntime"}, {"type": "null"}]},
-            "agents": {"type": "array", "items": {"$ref": "#/$defs/MachineAgent"}}
+            "agents": {"type": "array", "items": {"$ref": "#/$defs/MachineAgent"}},
+            "health": {"$ref": "#/$defs/MachineHealth"}
           }
         },
         {

@@ -67,6 +67,8 @@ describe('v2 closed lists', () => {
     Provider: v2.PROVIDERS,
     Feature: v2.FEATURES,
     Reach: v2.REACHES,
+    HealthLevel: v2.HEALTH_LEVELS,
+    HealthMetric: v2.HEALTH_METRICS,
     AgentInstallStatus: v2.AGENT_INSTALL_STATUSES,
     Effort: v2.EFFORTS,
     TitleSource: v2.TITLE_SOURCES,

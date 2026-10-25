@@ -8,16 +8,23 @@ import { useDelayed as useDelayedFlag } from '@/next/ui/skeleton';
 import usePendingList from '@/next/ui/use-pending-list';
 import { formatAgo } from '@/next/i18n/format';
 
-export const NOTIFICATION_KIND = { waiting: 'waiting', done: 'done', failed: 'failed' } as const;
+export const NOTIFICATION_KIND = {
+  machine: 'machine',
+  waiting: 'waiting',
+  done: 'done',
+  failed: 'failed',
+} as const;
 export type TNotificationKind = (typeof NOTIFICATION_KIND)[keyof typeof NOTIFICATION_KIND];
 
 const KIND_LOOK: Record<TNotificationKind, { label: string; tone: string }> = {
+  machine: { label: t('next.notifications.machines'), tone: 'bad' },
   waiting: { label: t('next.notifications.waiting'), tone: 'warn' },
   done: { label: t('next.notifications.done'), tone: 'ok' },
   failed: { label: t('next.notifications.failed'), tone: 'bad' },
 };
 
 const KINDS: readonly TNotificationKind[] = [
+  NOTIFICATION_KIND.machine,
   NOTIFICATION_KIND.waiting,
   NOTIFICATION_KIND.done,
   NOTIFICATION_KIND.failed,
@@ -27,13 +34,14 @@ export interface INotification {
   id: string;
   kind: TNotificationKind;
   icon: string;
-  /** The chat's title. */
+  /** The chat's title, or the machine's name. */
   title: string;
   /** What happened: the question, «Готово · 4 мин», the failure. */
   text: string;
   at: number;
   unread: boolean;
-  chatId: string;
+  /** The chat a row opens; null for a machine's row, which opens the machine's card. */
+  chatId: string | null;
 }
 
 export interface INotificationCenterProps {
@@ -54,8 +62,8 @@ export interface INotificationCenterProps {
 const READ_ALL_KEY = 'read-all';
 
 /**
- * The notification centre: what waits for the person (questions, permissions), what finished, what failed. A row
- * opens its chat; «Прочитать все» waits for the server; with nothing in it, it says «Тишина».
+ * The notification centre: a machine about to fail its work, what waits for the person (questions, permissions), what
+ * finished, what failed. A row opens its chat (a machine's row its card); «Прочитать все» waits for the server; with nothing in it, it says «Тишина».
  */
 const NotificationCenter = ({
   open,

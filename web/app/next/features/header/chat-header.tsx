@@ -22,6 +22,7 @@ import {
 const HEALTH_LABEL: Record<TMachineHealth, string> = {
   [MACHINE_HEALTH.ok]: t('next.machine.ok'),
   [MACHINE_HEALTH.warn]: t('next.machine.warn'),
+  [MACHINE_HEALTH.critical]: t('next.machine.critical'),
   [MACHINE_HEALTH.bad]: t('next.machine.bad'),
   [MACHINE_HEALTH.off]: t('next.machine.off'),
 };

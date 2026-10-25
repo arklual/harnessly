@@ -15,6 +15,7 @@ import {
   renameFavGroup,
 } from '@/next/commands';
 import { failureText, settled } from '@/next/bindings/outcome';
+import type { IMachineNotice } from '@/next/features/notifications/from-machines';
 import { hub } from '@/next/core/realtime/hub';
 import { chatStatusOf, waitsForOf } from '@/next/features/sidebar/status';
 import {
@@ -22,29 +23,33 @@ import {
   MACHINE_HEALTH,
   MACHINE_TONE,
   type IChatActions,
+  type IMachineAlert,
   type IMachineCard,
   type IMachineChoice,
   type ISidebarChat,
   type ISidebarFavorites,
   type ISidebarProject,
   type TMachineHealth,
+  type TMachineTone,
 } from '@/next/features/sidebar/types';
 import { locale, plural, t } from '@/next/i18n';
 import { routePath, ROUTE } from '@/next/routes/routes';
-import type { Conversation, MachineId, Project } from '@/next/protocol/v2';
+import type {
+  Conversation,
+  HealthIssue,
+  HealthMetric,
+  Machine,
+  MachineId,
+  MachineLoad,
+  Project,
+} from '@/next/protocol/v2';
 import { useConnection } from '@/next/stores/connection';
 import { conversationsStore, useConversationList } from '@/next/stores/conversations';
 import { useActiveMachine, useMachines, type MachineView } from '@/next/stores/machines';
 import { useFavorites } from '@/next/stores/favorites';
 import { useProjects } from '@/next/stores/projects';
 
-/** A load above this share of the machine is shown in the warning tone. */
-const BUSY_SHARE = 0.85;
 const GB = 1024 ** 3;
-
-/** Less free disk than this share (or than LOW_DISK) is shown in the warning tone: builds fail there. */
-const LOW_DISK_SHARE = 0.1;
-const LOW_DISK = 10 * GB;
 const AGENT_NAME = { claude: 'Claude Code', codex: 'Codex' } as const;
 
 /** Gigabytes the way the card reads them: one decimal under ten, whole above. */
@@ -74,21 +79,71 @@ export const projectsOf = (
   return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
 };
 
-const healthOf = (view: MachineView, linkDown: boolean): TMachineHealth => {
-  if (view.machine.reach === 'unreachable' || linkDown) return MACHINE_HEALTH.bad;
-  if (view.machine.reach === 'unknown') return MACHINE_HEALTH.warn;
-  return MACHINE_HEALTH.ok;
+/** The tone of a level of the machine's verdict, for its dot and its lines. */
+const HEALTH_OF_LEVEL = {
+  ok: MACHINE_HEALTH.ok,
+  warn: MACHINE_HEALTH.warn,
+  critical: MACHINE_HEALTH.critical,
+} as const;
+const TONE_OF_LEVEL = { warn: MACHINE_TONE.warn, critical: MACHINE_TONE.critical } as const;
+
+/** The reason under a line of the card, per metric and level. */
+const REASON_KEY = {
+  disk: { warn: 'next.health.reason.diskWarn', critical: 'next.health.reason.diskCritical' },
+  mem: { warn: 'next.health.reason.memWarn', critical: 'next.health.reason.memCritical' },
+  cpu: { warn: 'next.health.reason.cpuWarn', critical: 'next.health.reason.cpuWarn' },
+} as const;
+const METRIC_ICON = { disk: 'hard-drive', mem: 'memory-stick', cpu: 'cpu' } as const;
+
+const issueOf = (machine: Machine, metric: HealthMetric): HealthIssue | undefined =>
+  machine.health?.issues.find((i) => i.metric === metric);
+
+/** A machine that answers is as healthy as it says; one the page cannot hear is bad, one not asked yet is warn. */
+const healthOf = (machine: Machine, linkDown: boolean): TMachineHealth => {
+  if (machine.reach === 'unreachable' || linkDown) return MACHINE_HEALTH.bad;
+  if (machine.reach === 'unknown') return MACHINE_HEALTH.warn;
+  return HEALTH_OF_LEVEL[machine.health?.level ?? 'ok'];
 };
 
-const cardOf = (view: MachineView, linkDown: boolean): IMachineCard => {
+const lineOf = (machine: Machine, metric: HealthMetric): { tone: TMachineTone; reason: string | null } => {
+  const issue = issueOf(machine, metric);
+  if (!issue) return { tone: MACHINE_TONE.normal, reason: null };
+  return { tone: TONE_OF_LEVEL[issue.level], reason: t(REASON_KEY[metric][issue.level]) };
+};
+
+/** The banner's line of a critical issue: with the figure when the load is here, without it otherwise. */
+const alertText = (issue: HealthIssue, load: MachineLoad | undefined): string => {
+  if (issue.metric === 'disk')
+    return load && load.diskTotal > 0
+      ? t('next.health.alert.diskFree', { free: gb(load.diskFree) })
+      : t('next.health.alert.disk');
+  if (issue.metric === 'mem')
+    return load && load.memTotal > 0
+      ? t('next.health.alert.memOf', { used: gb(load.memUsed), total: gb(load.memTotal) })
+      : t('next.health.alert.mem');
+  return t('next.health.alert.cpu');
+};
+
+/** The first critical issue of a machine that answers, as the banner and the notification say it. */
+export const alertOf = (machine: Machine, linkDown: boolean): IMachineAlert | null => {
+  if (linkDown || machine.reach !== 'online' || machine.health?.level !== 'critical') return null;
+  const critical = machine.health.issues.filter((i) => i.level === 'critical');
+  const first = critical[0];
+  if (!first) return null;
+  return {
+    key: `${machine.id}:${critical.map((i) => i.metric).join(',')}`,
+    icon: METRIC_ICON[first.metric],
+    text: alertText(first, machine.load),
+  };
+};
+
+export const cardOf = (view: MachineView, linkDown: boolean): IMachineCard => {
   const { machine } = view;
-  const health = healthOf(view, linkDown);
+  const health = healthOf(machine, linkDown);
   const load = machine.load;
   const away = health === MACHINE_HEALTH.bad;
   const mem = load ? load.memUsed / load.memTotal : 0;
   const diskUsed = load && load.diskTotal > 0 ? 1 - load.diskFree / load.diskTotal : 0;
-  const diskLow =
-    load !== undefined && load.diskTotal > 0 && (load.diskFree < LOW_DISK || 1 - diskUsed < LOW_DISK_SHARE);
   const apps = machine.agents
     .filter((a) => a.status !== 'missing' && a.version)
     .map((a) => `${AGENT_NAME[a.provider]} ${a.version}`)
@@ -107,35 +162,36 @@ const cardOf = (view: MachineView, linkDown: boolean): IMachineCard => {
         ? [
             {
               id: 'cpu',
-              icon: 'cpu',
+              icon: METRIC_ICON.cpu,
               label: t('next.shellData.cpu'),
               value: `${Math.round(load.cpu * 100)}%`,
               ratio: load.cpu,
-              tone: load.cpu > BUSY_SHARE ? MACHINE_TONE.warn : MACHINE_TONE.normal,
+              ...lineOf(machine, 'cpu'),
             },
             {
               id: 'mem',
-              icon: 'memory-stick',
+              icon: METRIC_ICON.mem,
               label: t('next.shellData.memory'),
               value: t('next.shellData.memoryOf', { used: gb(load.memUsed), total: gb(load.memTotal) }),
               ratio: mem,
-              tone: mem > BUSY_SHARE ? MACHINE_TONE.warn : MACHINE_TONE.normal,
+              ...lineOf(machine, 'mem'),
             },
             ...(load.diskTotal > 0
               ? [
                   {
                     id: 'disk',
-                    icon: 'hard-drive',
+                    icon: METRIC_ICON.disk,
                     label: t('next.shellData.disk'),
                     value: t('next.shellData.diskFree', { free: gb(load.diskFree) }),
                     ratio: diskUsed,
-                    tone: diskLow ? MACHINE_TONE.warn : MACHINE_TONE.normal,
+                    ...lineOf(machine, 'disk'),
                   },
                 ]
               : []),
           ]
         : null,
     notes: notes.filter(Boolean),
+    alert: alertOf(machine, linkDown),
   };
 };
 
@@ -151,7 +207,7 @@ export const choiceOf = (view: MachineView): IMachineChoice => {
   return {
     id: view.machine.id,
     name: machineName(view.machine),
-    health: off ? MACHINE_HEALTH.off : MACHINE_HEALTH.ok,
+    health: off ? MACHINE_HEALTH.off : HEALTH_OF_LEVEL[view.machine.health?.level ?? 'ok'],
     note: noteOf(view),
     off,
   };
@@ -179,6 +235,8 @@ export interface IShellModel {
   favorites: ISidebarFavorites;
   machine: IMachineCard | null;
   otherMachines: readonly IMachineChoice[];
+  /** The machines about to fail their work, the open one first, for the notification centre. */
+  machineNotices: readonly IMachineNotice[];
   actions: IChatActions;
   conversations: readonly Conversation[] | null;
   /** The machine and the connection of the active machine, for banners. */
@@ -221,6 +279,16 @@ export function useShellModel(): IShellModel {
   const otherMachines = useMemo(
     () => (machines ?? []).filter((v) => v.machine.id !== active).map(choiceOf),
     [machines, active],
+  );
+  const machineNotices = useMemo(
+    () =>
+      [...(activeView ? [activeView] : []), ...(machines ?? []).filter((v) => v !== activeView)].flatMap(
+        ({ machine: m }): IMachineNotice[] => {
+          const alert = alertOf(m, m.id === active && linkDown);
+          return alert && m.health ? [{ id: m.id, name: machineName(m), alert, since: m.health.since }] : [];
+        },
+      ),
+    [machines, activeView, active, linkDown],
   );
 
   const actions = useMemo<IChatActions>(() => {
@@ -266,6 +334,7 @@ export function useShellModel(): IShellModel {
     favorites,
     machine,
     otherMachines,
+    machineNotices,
     actions,
     conversations: convs,
     linkDown,

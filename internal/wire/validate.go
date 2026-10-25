@@ -146,6 +146,31 @@ func (m Machine) Validate() error {
 		errs = append(errs, under("runtime", m.Runtime.Validate()))
 	}
 	errs = append(errs, each("agents", m.Agents))
+	if m.Health != nil {
+		errs = append(errs, under("health", m.Health.Validate()))
+	}
+	return errors.Join(errs...)
+}
+
+func (h MachineHealth) Validate() error {
+	errs := []error{in("level", h.Level, HealthLevels), nonNegative("since", h.Since), each("issues", h.Issues)}
+	worst := HealthOK
+	for _, i := range h.Issues {
+		if slices.Index(HealthLevels, i.Level) > slices.Index(HealthLevels, worst) {
+			worst = i.Level
+		}
+	}
+	if worst != h.Level {
+		errs = append(errs, fmt.Errorf("level: %s, the worst issue is %s", h.Level, worst))
+	}
+	return errors.Join(errs...)
+}
+
+func (i HealthIssue) Validate() error {
+	errs := []error{in("metric", i.Metric, HealthMetrics), in("level", i.Level, HealthLevels)}
+	if i.Level == HealthOK {
+		errs = append(errs, errors.New("level: an issue is warn or critical"))
+	}
 	return errors.Join(errs...)
 }
 
@@ -600,6 +625,9 @@ func (e MachineStatusEv) Validate() error {
 	errs := []error{in("reach", e.Reach, Reaches), each("agents", e.Agents)}
 	if e.Runtime != nil {
 		errs = append(errs, under("runtime", e.Runtime.Validate()))
+	}
+	if e.Health != nil {
+		errs = append(errs, under("health", e.Health.Validate()))
 	}
 	return errors.Join(errs...)
 }

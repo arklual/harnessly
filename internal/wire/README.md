@@ -493,3 +493,16 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
     across them, or before a message that has left the line meanwhile, is `refused{conflict}`; a move that changes
     nothing is `accepted` at once. A runtime that has the command announces the feature `queue-move` in `hello`; the page
     draws no drag handle without it.
+54. **Machine health.** `machine.health` (absent where a source does not judge it, as a gateway's own record) is the
+    machine's verdict on its load: `{level, since, issues}`, `level` one of `ok`, `warn`, `critical` and the worst of
+    `issues`, `since` the epoch ms it came to that level, `issues` `[{metric, level}]` with `metric` one of `disk`, `mem`,
+    `cpu` and `level` `warn` or `critical`, worst first and then in that order (empty when ok). The runtime judges it
+    every 5 s (`internal/machines/health.go`, one table of lines): disk of the data folder warn under 10 % or 10 GiB free,
+    critical under 5 % or 3 GiB; memory (MemAvailable) warn from 85 %, critical from 95 %, or a swap-in of 50 / 500
+    pages a second; CPU warn only, busy 90 % over the last two minutes, never one sample. A level is left only past a
+    margin (disk 20 % above the line, memory 3 points below, swap-in at half, CPU under 80 %). A change goes out as a
+    `machine_status` carrying `health` to every subscriber of the machine channel, with load or without: the page holds
+    the channel of every machine (without load, the open one with it) so the other machines' dots are live. A
+    `machine_status` without `health` leaves the health the page holds. The page draws what the runtime said and keeps no
+    lines of its own: the machine's dot and the header's machine amber or red, a reason under each line of the card past
+    its line, and for `critical` a banner at the top of the sidebar and a row in the notification centre.
