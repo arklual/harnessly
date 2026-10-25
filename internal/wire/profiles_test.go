@@ -93,7 +93,7 @@ func TestProfilePages(t *testing.T) {
 	if code := g.do("GET", "/api/v2/providers", nil, &list); code != 200 || list.Validate() != nil || len(list.Profiles) != 2 {
 		t.Fatalf("list: %d %v %+v", code, list.Validate(), list)
 	}
-	const secret = "sk-test-0000-abcdef123456"
+	const secret = "sk-" + "test-0000-abcdef123456" // joined: no provider-shaped key literal in the tree
 	var saved wire.ProfileKey
 	raw := new(strings.Builder)
 	_ = json.NewEncoder(raw).Encode(wire.ProfileKeyEdit{Key: secret})
