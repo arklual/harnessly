@@ -387,7 +387,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
   );
   const projectDialog = useProjectDialog(model.active);
   const resumeDialog = useResumeDialog(model.active, machineName, now, (id) =>
-    goTo({ kind: ROUTE.chat, id }),
+    navigate({ kind: ROUTE.chat, id }),
   );
   // «/resume» in the field opens the same list of earlier sessions as the start page's link.
   useUiRequest(UI_REQUEST.resume, resumeDialog.show);
@@ -404,7 +404,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
     onNewProject: projectDialog.show,
     onNewChatIn: (projectId: string) => {
       newChatProjectStore.set(projectId);
-      goTo(HOME);
+      navigate(HOME);
       setDrawerOpen(false);
     },
   };
@@ -433,7 +433,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       onNewChat={() => {
         newChatProjectStore.set(null);
         // From Designly the field flies back down to the start page's.
-        if (route.kind === ROUTE.designly && !wantsNewTab())
+        if (!tabs.enabled && route.kind === ROUTE.designly && !wantsNewTab())
           flyComposer(FLY_FIELD.designly, FLY_FIELD.home, () => goTo(HOME));
         else navigate(HOME);
         setDrawerOpen(false);
@@ -444,7 +444,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       }}
       onDesignly={() => {
         // From the start page the field flies up to Designly's.
-        if (route.kind === ROUTE.home && !wantsNewTab())
+        if (!tabs.enabled && route.kind === ROUTE.home && !wantsNewTab())
           flyComposer(FLY_FIELD.home, FLY_FIELD.designly, () => goTo({ kind: ROUTE.designly }));
         else navigate({ kind: ROUTE.designly });
         setDrawerOpen(false);
@@ -586,7 +586,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
           machine={headerMachine}
           drawerOpen={drawerOpen}
           onOpenDrawer={() => setDrawerOpen(true)}
-          onNewChat={() => goTo(HOME)}
+          onNewChat={() => navigate(HOME)}
           pane={pane.header}
           terminal={term.header}
           background={bg.header}
