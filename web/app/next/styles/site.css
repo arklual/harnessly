@@ -1181,9 +1181,6 @@
   overscroll-behavior: contain;
   background: #0f0f13;
 }
-.hx-site:is([data-mode='island'], [data-mode='notes']) .hx-vparea[data-dev='fill'] .hx-site__frame {
-  padding-bottom: 120px;
-}
 .hx-vparea:not([data-dev='fill']) .hx-site__frame {
   scrollbar-width: none;
 }
