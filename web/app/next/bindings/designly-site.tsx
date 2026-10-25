@@ -416,6 +416,7 @@ const DesignlySiteBody = ({
   return (
     <>
       <SiteView
+        key={id}
         title={project?.design.title ?? ''}
         pages={project ? pagesOf(project.design) : []}
         tabs={tabs}
@@ -472,6 +473,7 @@ const DesignlySiteBody = ({
         pane={pane && { onShare: copyLink, chat: paneChat }}
         access={shareButton}
         devtools={{ machine, slot: slotOrigin, artifact: id }}
+        memoryKey={id}
       />
       {gated !== null && (
         <ShareDialog

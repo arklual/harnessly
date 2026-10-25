@@ -5,6 +5,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -56,6 +57,7 @@ import { loadStageOf, type ILoadProgress } from '@/next/features/designly/site-l
 import { useSiteLoad } from '@/next/features/designly/use-site-load';
 import SiteTweaks from '@/next/features/designly/site-tweaks';
 import { PaneDock, ZoomControls } from '@/next/features/designly/site-dock';
+import { useViewMemory } from '@/next/features/designly/use-view-memory';
 import { useCanvasZoom } from '@/next/features/designly/use-canvas-zoom';
 import type { MachineId } from '@/next/protocol/v2';
 import Icon from '@/next/ui/icon';
@@ -149,6 +151,8 @@ export interface ISiteViewProps {
   stage?: ISiteStage;
   /** Set when the design is shown in the right pane. */
   pane?: ISitePane;
+  /** The design whose view (device, canvas, page) is kept in the browser; without it nothing is. */
+  memoryKey?: string;
   /** Set where the gateway keeps the project's access and the person has something to do there. */
   access?: ISiteAccess;
   /** The page's preview slot, whose record DevTools read; without it the panel is not offered. */
@@ -276,16 +280,18 @@ const SiteView = ({
   pane,
   access,
   devtools,
+  memoryKey,
 }: ISiteViewProps) => {
   const pop = usePop();
   // A phone has one column: the chat docked to the right is stacked like the left one there.
   const phone = usePhone();
-  const [deviceId, setDeviceId] = useState('fill');
-  const [size, setSize] = useState<ISize | null>(null);
-  const [rot, setRot] = useState(false);
+  const memory = useViewMemory(memoryKey ?? null);
+  const [deviceId, setDeviceId] = useState(memory.initial.device);
+  const [size, setSize] = useState<ISize | null>(memory.initial.size);
+  const [rot, setRot] = useState(memory.initial.rot);
   // A phone in a case draws its interface (the status bar, the browser's bars); the bars fold as the page is scrolled.
-  const [chrome, setChrome] = useState(true);
-  const [browserId, setBrowserId] = useState<string | null>(null);
+  const [chrome, setChrome] = useState(memory.initial.chrome);
+  const [browserId, setBrowserId] = useState<string | null>(memory.initial.browser);
   const [bars, setBars] = useState<TBars>(BARS.full);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   /** What the page of a frame said of its way (the bridge's progress); a frame of another page starts without. */
@@ -347,7 +353,30 @@ const SiteView = ({
     vp !== null && !overview && error === null,
     `${deviceId}|${size?.w ?? 0}x${size?.h ?? 0}|${rot}`,
     { w: vp ? vp.bw * vp.fit : 0, h: vp ? vp.bh * vp.fit : 0 },
+    { start: memory.initial, onChange: memory.save },
   );
+  // What the device says is kept with the canvas's view; the page is restored once, then followed.
+  const { save } = memory;
+  useEffect(() => {
+    save({ device: deviceId, size, rot, chrome, browser: browserId });
+  }, [save, deviceId, size, rot, chrome, browserId]);
+  const pageRestored = useRef(memory.initial.page === null);
+  const keepPage = useEffectEvent((path: string) => {
+    if (!pageRestored.current) {
+      pageRestored.current = true;
+      const wanted = memory.initial.page;
+      // Only a design opened on its first page is taken back: a link to another page (a note's chip) wins.
+      const first = path === pages[0]?.path;
+      if (wanted !== null && wanted !== path && first && pages.some((p) => p.path === wanted)) {
+        onNavigate(wanted);
+        return;
+      }
+    }
+    memory.save({ page: path });
+  });
+  useEffect(() => {
+    if (memoryKey !== undefined && pagePath) keepPage(pagePath);
+  }, [memoryKey, pagePath]);
   const latestCanvas = useRef(canvas);
   useEffect(() => {
     latestCanvas.current = canvas;
