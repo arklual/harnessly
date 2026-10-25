@@ -87,7 +87,7 @@ func designAPI(d deps) *design.API {
 		CLIToken:     cliTokenFirst(d.DataDir, d.TokenHeaders),
 		APIRefusal:   d.APIRefusal,
 		PlatformAPI:  platformAPI,
-		PublicToken:  design.PublicConfig{Secret: d.Secret, Salt: env("RUNTIME_SHARE_TOKEN_SALT", "ticksly")},
+		PublicToken:  designPublic(d.Secret),
 		Log: func(level, msg string, err error) {
 			fields := []agent.F{{K: "module", V: "design-library"}}
 			if err != nil {
@@ -146,5 +146,17 @@ func startDesign(f *gate.Gate, d deps) {
 	if f.SliceOn("design") {
 		a.L.WriteRootHint()
 		a.L.StartBackground()
+	}
+}
+
+// designPublic is how a guest link's token is checked. The audience and the header follow the design tag, the salt is the
+// share salt, so a deployment that names its design tag and share salt needs no other setting.
+func designPublic(secret []byte) design.PublicConfig {
+	tag := env("RUNTIME_DESIGN_TAG", "harnessly-design")
+	return design.PublicConfig{
+		Secret:   secret,
+		Salt:     env("RUNTIME_SHARE_TOKEN_SALT", "harnessly"),
+		Audience: tag + "-public",
+		Header:   "x-" + tag + "-token",
 	}
 }

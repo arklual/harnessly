@@ -17,13 +17,18 @@ import (
 
 var publicNow = time.Unix(1_800_000_000, 0)
 
+const (
+	testAudience = "acme-design-public"
+	testHeader   = "x-acme-design-token"
+)
+
 func publicToken(t *testing.T, secret, salt, project string, mutate func(map[string]any)) string {
 	t.Helper()
 	key, err := hkdf.Key(sha256.New, []byte(secret), []byte(salt), "design-public/v1", 32)
 	if err != nil {
 		t.Fatal(err)
 	}
-	claims := map[string]any{"aud": PublicAudience, "prj": project, "iat": publicNow.Unix() - 5, "exp": publicNow.Unix() + 55}
+	claims := map[string]any{"aud": testAudience, "prj": project, "iat": publicNow.Unix() - 5, "exp": publicNow.Unix() + 55}
 	if mutate != nil {
 		mutate(claims)
 	}
@@ -58,7 +63,7 @@ func publicAPI(t *testing.T, mirror string) (*API, string) {
 	}
 	l := New(Config{LibraryDir: root, ReleasesDir: mirror, Texts: Texts{Tag: "test-design", CLI: "acme"}})
 	t.Cleanup(l.StopWatching)
-	a := &API{L: l, PlatformAPI: "/api/acme", PublicToken: PublicConfig{Secret: []byte("pair-secret"), Salt: "ticksly", Now: func() time.Time { return publicNow }}}
+	a := &API{L: l, PlatformAPI: "/api/acme", PublicToken: PublicConfig{Secret: []byte("pair-secret"), Salt: "acme", Audience: testAudience, Header: testHeader, Now: func() time.Time { return publicNow }}}
 	return a, root
 }
 
@@ -66,7 +71,7 @@ func publicGet(a *API, method, path, token string) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest(method, "/agents/api/acme/design-public/"+path, nil)
 	if token != "" {
-		r.Header.Set(PublicTokenHeader, token)
+		r.Header.Set(testHeader, token)
 	}
 	if !a.PublicMatch(r) {
 		panic("no match")
@@ -77,7 +82,7 @@ func publicGet(a *API, method, path, token string) *httptest.ResponseRecorder {
 
 func TestPublicTokenChecks(t *testing.T) {
 	a, _ := publicAPI(t, "")
-	good := publicToken(t, "pair-secret", "ticksly", "p1", nil)
+	good := publicToken(t, "pair-secret", "acme", "p1", nil)
 	if w := publicGet(a, "GET", "p1", good); w.Code != 200 {
 		t.Fatalf("good token: %d", w.Code)
 	}
@@ -86,14 +91,14 @@ func TestPublicTokenChecks(t *testing.T) {
 		want  int
 	}{
 		"none":          {"", 401},
-		"foreign key":   {publicToken(t, "other-secret", "ticksly", "p1", nil), 401},
-		"foreign salt":  {publicToken(t, "pair-secret", "acme", "p1", nil), 401},
-		"expired":       {publicToken(t, "pair-secret", "ticksly", "p1", func(c map[string]any) { c["exp"] = publicNow.Unix() - 1 }), 401},
-		"too long":      {publicToken(t, "pair-secret", "ticksly", "p1", func(c map[string]any) { c["exp"] = publicNow.Unix() + 600 }), 401},
-		"aud":           {publicToken(t, "pair-secret", "ticksly", "p1", func(c map[string]any) { c["aud"] = "ticksly-share-read" }), 401},
-		"iat 20s ahead": {publicToken(t, "pair-secret", "ticksly", "p1", func(c map[string]any) { c["iat"] = publicNow.Unix() + 20; c["exp"] = publicNow.Unix() + 80 }), 200},
-		"iat 40s ahead": {publicToken(t, "pair-secret", "ticksly", "p1", func(c map[string]any) { c["iat"] = publicNow.Unix() + 40; c["exp"] = publicNow.Unix() + 100 }), 401},
-		"foreign prj":   {publicToken(t, "pair-secret", "ticksly", "p2", nil), 403},
+		"foreign key":   {publicToken(t, "other-secret", "acme", "p1", nil), 401},
+		"foreign salt":  {publicToken(t, "pair-secret", "other", "p1", nil), 401},
+		"expired":       {publicToken(t, "pair-secret", "acme", "p1", func(c map[string]any) { c["exp"] = publicNow.Unix() - 1 }), 401},
+		"too long":      {publicToken(t, "pair-secret", "acme", "p1", func(c map[string]any) { c["exp"] = publicNow.Unix() + 600 }), 401},
+		"aud":           {publicToken(t, "pair-secret", "acme", "p1", func(c map[string]any) { c["aud"] = "acme-share-read" }), 401},
+		"iat 20s ahead": {publicToken(t, "pair-secret", "acme", "p1", func(c map[string]any) { c["iat"] = publicNow.Unix() + 20; c["exp"] = publicNow.Unix() + 80 }), 200},
+		"iat 40s ahead": {publicToken(t, "pair-secret", "acme", "p1", func(c map[string]any) { c["iat"] = publicNow.Unix() + 40; c["exp"] = publicNow.Unix() + 100 }), 401},
+		"foreign prj":   {publicToken(t, "pair-secret", "acme", "p2", nil), 403},
 		"garbage":       {"a.b.c", 401},
 	}
 	for name, c := range cases {
@@ -108,7 +113,7 @@ func TestPublicTokenChecks(t *testing.T) {
 
 func TestPublicIndexListsBoards(t *testing.T) {
 	a, _ := publicAPI(t, "")
-	w := publicGet(a, "GET", "p1", publicToken(t, "pair-secret", "ticksly", "p1", nil))
+	w := publicGet(a, "GET", "p1", publicToken(t, "pair-secret", "acme", "p1", nil))
 	var got struct {
 		Title  string
 		Boards []struct{ ID, Title, Path string }
@@ -130,7 +135,7 @@ func TestPublicIndexListsBoards(t *testing.T) {
 
 func TestPublicFilesStayInTheProject(t *testing.T) {
 	a, _ := publicAPI(t, "")
-	tok := publicToken(t, "pair-secret", "ticksly", "p1", nil)
+	tok := publicToken(t, "pair-secret", "acme", "p1", nil)
 	for path, want := range map[string]int{
 		"p1/index.html":              200,
 		"p1/assets/a.css":            200,
@@ -150,10 +155,10 @@ func TestPublicFilesStayInTheProject(t *testing.T) {
 		}
 	}
 	// A project the token names but the library does not have, and a project segment that is not a project.
-	if w := publicGet(a, "GET", "ghost/index.html", publicToken(t, "pair-secret", "ticksly", "ghost", nil)); w.Code != 404 {
+	if w := publicGet(a, "GET", "ghost/index.html", publicToken(t, "pair-secret", "acme", "ghost", nil)); w.Code != 404 {
 		t.Errorf("unknown project: %d", w.Code)
 	}
-	if w := publicGet(a, "GET", "..%2fp1", publicToken(t, "pair-secret", "ticksly", "../p1", nil)); w.Code != 404 {
+	if w := publicGet(a, "GET", "..%2fp1", publicToken(t, "pair-secret", "acme", "../p1", nil)); w.Code != 404 {
 		t.Errorf("project path: %d", w.Code)
 	}
 	w := publicGet(a, "GET", "p1/index.html", tok)
@@ -170,7 +175,7 @@ func TestPublicFilesStayInTheProject(t *testing.T) {
 
 func TestPublicSizeCap(t *testing.T) {
 	a, root := publicAPI(t, "")
-	tok := publicToken(t, "pair-secret", "ticksly", "p1", nil)
+	tok := publicToken(t, "pair-secret", "acme", "p1", nil)
 	f, err := os.Create(filepath.Join(root, "p1", "project", "big.txt"))
 	if err != nil {
 		t.Fatal(err)
@@ -185,7 +190,7 @@ func TestPublicSizeCap(t *testing.T) {
 func TestPublicSupportJSIsTheReleaseEngine(t *testing.T) {
 	mirror := releasesMirror(t, relEntry{ID: "legacy", Status: "stable", Engine: "legacy engine"}, relEntry{ID: "r2", Status: "stable", Engine: "r2 engine"})
 	a, root := publicAPI(t, mirror)
-	tok := publicToken(t, "pair-secret", "ticksly", "p1", nil)
+	tok := publicToken(t, "pair-secret", "acme", "p1", nil)
 	if w := publicGet(a, "GET", "p1/support.js", tok); w.Body.String() != "/* own engine */" {
 		t.Fatalf("own engine: %q", w.Body.String())
 	}

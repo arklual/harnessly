@@ -114,7 +114,7 @@
   "next.access.transferLead": "The whole project goes to the new owner. Only they can give it back.",
   "next.access.transferNext": "Next",
   "next.access.transferAsk": "Transfer the project to {who}?",
-  "next.access.guest.lead": "Opens without signing in to Ticksly, for clients and anyone without an account.",
+  "next.access.guest.lead": "Opens without signing in, for clients and anyone without an account.",
   "next.access.guest.untitled": "Link",
   "next.access.guest.ran": "Expired",
   "next.access.guest.actions": "Link actions",
@@ -124,7 +124,7 @@
   "next.access.linksTitle": "Links",
   "next.access.linkWho": "Who can open it",
   "next.access.linkWho.guest": "Anyone, no sign-in",
-  "next.access.linkWho.member": "Signed in to Ticksly",
+  "next.access.linkWho.member": "Signed-in people only",
   "next.access.linkKind.guest": "No sign-in",
   "next.access.linkKind.member": "For signed-in"
 }

@@ -67,7 +67,7 @@ const link = (over: Partial<IGuestLink> = {}): IGuestLink => ({
   revokedAt: null,
   opens: 3,
   createdAt: '2026-10-20T10:00:00Z',
-  url: 'https://sinopia.example/s/tok1',
+  url: 'https://acme.example/s/tok1',
   comments: 2,
   ...over,
 });
@@ -104,7 +104,7 @@ const gateway = (start: IGuestLink[]) => {
         id: 'g2',
         title: body.title,
         rights: body.rights,
-        url: 'https://sinopia.example/s/tok2',
+        url: 'https://acme.example/s/tok2',
       });
       state.unshift(made);
       return json(made, 201);
@@ -192,7 +192,7 @@ describe('the links screen', () => {
     await screen.findByRole('radiogroup', { name: t('next.access.linkWho') });
     fireEvent.change(screen.getByLabelText(t('next.access.linkTitle')), { target: { value: 'Agency' } });
     fireEvent.click(screen.getByRole('button', { name: t('next.access.linkMake') }));
-    await waitFor(() => expect(written).toHaveBeenCalledWith('https://sinopia.example/s/tok2'));
+    await waitFor(() => expect(written).toHaveBeenCalledWith('https://acme.example/s/tok2'));
     const post = calls(fetchMock).find(
       ([url, method]) => String(url).includes('/p1/shares') && method === 'POST',
     );
@@ -291,7 +291,7 @@ describe('the links screen', () => {
     await openLinks();
     await screen.findByText('Client');
     fireEvent.click(screen.getByRole('button', { name: t('next.access.copy') }));
-    await waitFor(() => expect(written).toHaveBeenCalledWith('https://sinopia.example/s/tok1'));
+    await waitFor(() => expect(written).toHaveBeenCalledWith('https://acme.example/s/tok1'));
     fireEvent.click(screen.getByRole('button', { name: t('next.access.guest.actions') }));
     fireEvent.click(
       within(await screen.findByRole('menu')).getByRole('menuitem', { name: t('next.access.revoke') }),
