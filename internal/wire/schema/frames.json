@@ -1011,6 +1011,7 @@
         "pendingModel": {"$ref": "#/$defs/PendingModel"},
         "modelLog": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/ModelSwitch"}},
         "bgAgents": {"type": "integer", "minimum": 1},
+        "bgWait": {"$ref": "#/$defs/BgWait"},
         "rev": {"type": "integer", "minimum": 1}
       }
     },
@@ -1390,6 +1391,17 @@
         "state": {"$ref": "#/$defs/GateState"}
       }
     },
+    "BgWait": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agents": {"type": "integer", "minimum": 1},
+        "commands": {"type": "integer", "minimum": 1},
+        "monitors": {"type": "integer", "minimum": 1},
+        "command": {"type": "string"},
+        "wakeupAt": {"type": "integer", "minimum": 0}
+      }
+    },
     "BackgroundTask": {
       "type": "object",
       "required": [
@@ -1408,6 +1420,7 @@
         "devServer": {"type": "boolean"},
         "stoppable": {"type": "boolean"},
         "outputPath": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+        "monitor": {"const": true},
         "model": {"type": "string"},
         "effort": {"$ref": "#/$defs/Effort"},
         "role": {"type": "string"},

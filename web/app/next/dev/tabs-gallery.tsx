@@ -30,12 +30,14 @@ const tab = (
   icon = 'message-square',
   busy: TPace | null = null,
   attention = false,
+  note?: string,
 ): IStripTab => ({
   id,
   title,
   icon,
   busy,
   attention,
+  ...(note ? { note } : {}),
 });
 
 const SETS: Record<string, readonly IStripTab[]> = {
@@ -45,7 +47,7 @@ const SETS: Record<string, readonly IStripTab[]> = {
     tab('c', 'Designly: афиша фестиваля', 'palette'),
     tab('d', 'Главная', 'house'),
     tab('e', 'Нужно разрешение на запуск', 'shield-question', null, true),
-    tab('g', 'Фоновые агенты ещё работают', 'loader-circle', PACE.background),
+    tab('g', 'Фоновая работа ещё идёт', 'loader-circle', PACE.background, false, 'Ждёт: команда npm test'),
     tab('f', 'Настройки', 'settings'),
   ],
   long: [

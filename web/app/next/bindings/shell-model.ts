@@ -16,8 +16,9 @@ import {
 } from '@/next/commands';
 import { failureText, settled } from '@/next/bindings/outcome';
 import { hub } from '@/next/core/realtime/hub';
-import { chatStatusOf } from '@/next/features/sidebar/status';
+import { chatStatusOf, waitsForOf } from '@/next/features/sidebar/status';
 import {
+  CHAT_STATUS,
   MACHINE_HEALTH,
   MACHINE_TONE,
   type IChatActions,
@@ -195,14 +196,19 @@ export function useShellModel(): IShellModel {
   const chats = useMemo<readonly ISidebarChat[] | null>(
     () =>
       convs &&
-      convs.map((c) => ({
-        id: c.id,
-        title: c.title || t('next.shellData.untitled'),
-        status: chatStatusOf(c, !linkDown),
-        pinned: c.pinned,
-        projectId: c.projectId,
-        lastActivityAt: c.lastActivityAt,
-      })),
+      convs.map((c) => {
+        const status = chatStatusOf(c, !linkDown);
+        const waitsFor = status === CHAT_STATUS.background ? waitsForOf(c) : null;
+        return {
+          id: c.id,
+          title: c.title || t('next.shellData.untitled'),
+          status,
+          ...(waitsFor ? { waitsFor } : {}),
+          pinned: c.pinned,
+          projectId: c.projectId,
+          lastActivityAt: c.lastActivityAt,
+        };
+      }),
     [convs, linkDown],
   );
   const favorites = useFavorites(active);

@@ -74,6 +74,13 @@ type Background interface {
 	Stop(c wire.Conversation, taskID string) error
 }
 
+// Waker is a Background that also knows the agent's own scheduled wakeup: the chat waits for it as for a task, but it
+// is no task a person can open or stop.
+type Waker interface {
+	// Wakeup is when the pending wakeup comes (epoch ms); 0 when the agent has none.
+	Wakeup(c wire.Conversation) wire.Ms
+}
+
 // Closer ends a conversation's pane and its tab: what a deleted conversation leaves behind.
 type Closer interface {
 	// Close kills the tmux session of the conversation and removes its tab from the layout; it returns once both are done.

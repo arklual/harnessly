@@ -862,7 +862,8 @@ export interface Conversation {
   gate: { kind: GateKind; id: string } | null; // the open gate; its details are in the conv channel
   goal?: Goal; // the agent's /goal; absent when it has none
   recap?: Recap; // Claude's latest recap; absent when it has none
-  bgAgents?: number; // background subagents running now; absent when none — the chat waits for them, it is not done
+  bgAgents?: number; // background work it waits for, all kinds together (subagents, commands, monitors, a wakeup); absent when none — the chat is at work, not done
+  bgWait?: BgWait; // what bgAgents is made of; absent when it waits for nothing
   pendingModel?: PendingModel; // a model change that waits for the agent; absent when none does
   modelLog?: ModelSwitch[]; // the changes applied, oldest first (the last 20); absent when there were none
   rev: number;
@@ -1027,6 +1028,14 @@ export type GateState =
   | { k: 'answered'; at: Ms; byDevice: string } // «Вы ответили с другого устройства»
   | { k: 'closed'; reason: GateCloseReason };
 
+/** What an agent whose prompt is free still waits for; the parts that are 0 are absent, they add up to bgAgents. */
+export interface BgWait {
+  agents?: number; // background subagents running
+  commands?: number; // background shell commands running
+  monitors?: number; // monitors watching
+  command?: string; // the title of the command, when it is the only one
+  wakeupAt?: Ms; // when the agent's own scheduled wakeup comes
+}
 export interface BackgroundTask {
   id: string;
   conversationId: ConvId;
@@ -1038,6 +1047,8 @@ export interface BackgroundTask {
   devServer: boolean;
   stoppable: boolean;
   outputPath: string | null;
+  /** A command that is the agent's Monitor, not a shell; absent for the rest. */
+  monitor?: true;
   /** A subagent's model (the alias or the full id), effort when known, kind and last action; absent when unknown. */
   model?: string;
   effort?: Effort;
@@ -1772,6 +1783,10 @@ const modelSwitch: Decoder<ModelSwitch> = object(
   { at: ms, from: nullable(model), to: model },
   { refused: oneOf(REFUSE_CODES) },
 );
+const bgWait: Decoder<BgWait> = object(
+  {},
+  { agents: int, commands: int, monitors: int, command: str, wakeupAt: ms },
+);
 const conversation: Decoder<Conversation> = object(
   {
     id: convId,
@@ -1792,7 +1807,7 @@ const conversation: Decoder<Conversation> = object(
     gate: nullable(object({ kind: oneOf(GATE_KINDS), id: gateId })),
     rev: seq,
   },
-  { goal, recap, pendingModel, modelLog: array(modelSwitch), bgAgents: int },
+  { goal, recap, pendingModel, modelLog: array(modelSwitch), bgAgents: int, bgWait },
 );
 
 const draftKey: Decoder<Draft['key']> = (v, p) => (v === DRAFT_NEW ? DRAFT_NEW : convId(v, p));
@@ -1933,7 +1948,7 @@ const backgroundTask: Decoder<BackgroundTask> = object(
     stoppable: bool,
     outputPath: nullable(str),
   },
-  { model: str, effort, role: str, last: str },
+  { monitor: constant(true), model: str, effort, role: str, last: str },
 );
 const nowShape = {
   turnId,
