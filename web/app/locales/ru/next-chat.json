@@ -399,5 +399,50 @@
   "next.stash.files": "Файлов: {n}",
   "next.stash.drop": "Удалить отложенный черновик",
   "next.picker.multiAdd": "Запустить и на модели {model}",
-  "next.picker.multiHint": "Shift или галочка добавляет модель: запрос запустится в отдельном чате на каждую"
+  "next.picker.multiHint": "Shift или галочка добавляет модель: запрос запустится в отдельном чате на каждую",
+  "next.rewind.edit": "Изменить и продолжить отсюда",
+  "next.rewind.editLabel": "Новый текст сообщения",
+  "next.rewind.cancel": "Отмена",
+  "next.rewind.send": "Отправить",
+  "next.rewind.busy": "Агент сейчас работает — остановите его, чтобы продолжить отсюда",
+  "next.rewind.stop": "Остановить",
+  "next.rewind.stopFailed": "Не остановился, ещё раз",
+  "next.rewind.choiceLabel": "Что вернуть",
+  "next.rewind.planLoading": "Смотрим, что изменится",
+  "next.rewind.willRewind": {
+    "one": "Откатится {n} ход",
+    "few": "Откатится {n} хода",
+    "many": "Откатится {n} ходов",
+    "other": "Откатится {n} хода"
+  },
+  "next.rewind.chatOnly": "Только разговор",
+  "next.rewind.chatOnlyHint": "Файлы останутся как сейчас",
+  "next.rewind.withFiles": "Разговор и файлы",
+  "next.rewind.noSnapshot": "Нет снимка файлов с того момента",
+  "next.rewind.filesSame": "Файлы с тех пор не менялись",
+  "next.rewind.filesWill": {
+    "one": "Изменится {n} файл",
+    "few": "Изменятся {n} файла",
+    "many": "Изменятся {n} файлов",
+    "other": "Изменятся {n} файла"
+  },
+  "next.rewind.filesMore": {
+    "one": "и ещё {n} файл",
+    "few": "и ещё {n} файла",
+    "many": "и ещё {n} файлов",
+    "other": "и ещё {n} файла"
+  },
+  "next.rewind.change.restored": "вернётся",
+  "next.rewind.change.changed": "изменится",
+  "next.rewind.change.removed": "удалится",
+  "next.rewind.rewound": {
+    "one": "Откатен {n} ход",
+    "few": "Откатено {n} хода",
+    "many": "Откатено {n} ходов",
+    "other": "Откатено {n} хода"
+  },
+  "next.rewind.rewoundFiles": "и файлы",
+  "next.rewind.branchLoading": "Загружаем прежнюю ветку",
+  "next.rewind.undo": "Вернуть",
+  "next.rewind.undoFailed": "Не вернулось, ещё раз"
 }

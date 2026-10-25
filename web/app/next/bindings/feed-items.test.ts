@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { isHanded, ItemsBuilder, withSwitches } from '@/next/bindings/feed-items';
-import type { FeedItem, ModelSwitchItem, TurnItem } from '@/next/features/chat/types';
+import { isHanded, ItemsBuilder, withRewinds, withSwitches } from '@/next/bindings/feed-items';
+import type { FeedItem, ModelSwitchItem, RewoundItem, TurnItem } from '@/next/features/chat/types';
 import {
   applyConvSnapshot,
   applyPermission,
@@ -18,7 +18,7 @@ import {
   waitsInQueue,
   type MessageView,
 } from '@/next/stores/messages';
-import type { Entry, Message, Permission, Turn } from '@/next/protocol/v2';
+import type { Entry, Message, Permission, RewindMark, Turn } from '@/next/protocol/v2';
 
 const CONV = 'tab-1';
 
@@ -465,5 +465,53 @@ describe('applied changes of model among the turns', () => {
   it('is the same list when there is nothing to add', () => {
     const turns = [turnAt('a', 10)];
     expect(keys(withSwitches(turns, [], false, itemOf))).toEqual(['a']);
+  });
+});
+
+describe('rewinds among the turns', () => {
+  const turnAt = (id: string, startedAt: number): TurnItem =>
+    ({ kind: 'turn', key: id, turn: { ...turn, id, startedAt } }) as TurnItem;
+  const mark = (afterTurnId: string | null, at: number): RewindMark => ({
+    at,
+    afterTurnId,
+    turns: 2,
+    files: false,
+    undoUntil: at + 15_000,
+  });
+  const itemOf = (m: RewindMark, n: number): RewoundItem => ({
+    kind: 'rewound',
+    key: `rewound:${m.at}`,
+    n,
+    at: m.at,
+    turns: m.turns,
+    files: m.files,
+    undoUntil: null,
+  });
+  const keys = (items: FeedItem[]) => items.map((x) => x.key);
+
+  it('folds into one line right after the last turn it kept', () => {
+    const turns = [turnAt('a', 10), turnAt('b', 30)];
+    expect(keys(withRewinds(turns, [mark('a', 20)], false, itemOf))).toEqual(['a', 'rewound:20', 'b']);
+  });
+
+  it('stands above the first turn when it kept none, once the feed has no older turns', () => {
+    const turns = [turnAt('b', 30)];
+    expect(keys(withRewinds(turns, [mark(null, 20)], false, itemOf))).toEqual(['rewound:20', 'b']);
+    expect(keys(withRewinds(turns, [mark(null, 20)], true, itemOf))).toEqual(['b']);
+  });
+
+  it('is not drawn after another turn of the same id that started after it', () => {
+    // A Codex turn is named by where it is in the transcript: the turn that took its place has its id.
+    const turns = [turnAt('a', 10), turnAt('b', 50)];
+    expect(keys(withRewinds(turns, [mark('b', 40)], false, itemOf))).toEqual(['a', 'b']);
+  });
+
+  it('is not drawn when its turn is not on screen (a later rewind left it behind)', () => {
+    const turns = [turnAt('a', 10), turnAt('c', 60)];
+    expect(keys(withRewinds(turns, [mark('b', 40), mark('a', 50)], false, itemOf))).toEqual([
+      'a',
+      'rewound:50',
+      'c',
+    ]);
   });
 });

@@ -27,6 +27,14 @@ type Service interface {
 	Do(ctx context.Context, device string, cmd Command) CmdResult
 }
 
+// RewindSource is the rewinds of the conversations (convo.Runtime).
+type RewindSource interface {
+	// Plan is what a rewind to the person's message entryID would do.
+	Plan(ctx context.Context, conv, entryID string) (RewindPlan, error)
+	// Rewound is the turns the conversation's rewind n (an index into its Rewinds) left behind, oldest first.
+	Rewound(ctx context.Context, conv string, n int) (TurnsPage, error)
+}
+
 // Server serves /api/v2: hello, the socket, the commands, the pages and the uploads, on a Service and a machine
 // source. Its fields are set before it serves.
 type Server struct {
@@ -49,6 +57,9 @@ type Server struct {
 	// to w, and the refusals of its own (unsupported, no-session, busy); it returns nil once it has written anything.
 	// convo.ErrNotFound: the conversation is not here. nil: POST /api/v2/conversations/{id}/side-chat is a 404.
 	SideChat func(w http.ResponseWriter, r *http.Request, conv string) error
+	// Rewind says what a rewind to one of the person's messages would do and shows what a rewind left behind; nil:
+	// .../rewind and .../rewinds/{n}/turns are 404s.
+	Rewind RewindSource
 	// Tasks is the agent's task list of a conversation; nil: .../tasks is a 404.
 	Tasks func(ctx context.Context, conv string) ([]Task, error)
 	// Context is how full a conversation's agent window is; nil: .../context is a 404.

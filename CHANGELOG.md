@@ -56,6 +56,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Going on from an earlier message in the new interface. A message of the person's offers «Edit and continue from
+  here» on hover (a long press on the phone) and becomes an editor in place; sending asks «Conversation only» or
+  «Conversation and files» — the folder back to the snapshot taken after the turn before, with the files that would
+  change listed, disabled when there is none. The turns from that message on fold into «Rewound N turns», which opens
+  to show them read only, and «Undo» takes the rewind back for 10 s. The runtime forks the agent's transcript before
+  the message into a new session (Claude Code and Codex both resume it as their own) and resumes the chat there, so
+  the old branch stays whole; an agent at work is stopped first, and the first message of a chat has nothing to go on
+  from.
 - The agent's answer draws what it writes: a `mermaid` block is a diagram (themed, a click opens it full size, the
   source copies), an `html` block is a page in a sandboxed frame that has no access to the page, its cookies or the
   network, with a toggle to its source and a full-size view, and a link to the installation's own document or board,

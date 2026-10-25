@@ -254,7 +254,24 @@ export interface ModelSwitchItem {
   refused?: string;
 }
 
-export type FeedItem = TurnItem | OutgoingItem | ModelSwitchItem;
+/**
+ * The turns a rewind left behind, folded into one line where they were: «Откатено 3 хода». It opens to show them
+ * as they were (read only); the last rewind can be taken back for a few seconds.
+ */
+export interface RewoundItem {
+  kind: 'rewound';
+  key: string;
+  /** Which of the conversation's rewinds it is (oldest first): the page of its turns is asked by it. */
+  n: number;
+  at: Ms;
+  turns: number;
+  /** The folder went back too. */
+  files: boolean;
+  /** Until when, by the page's clock, «Вернуть» takes the rewind back; null: it cannot (not the last one). */
+  undoUntil: Ms | null;
+}
+
+export type FeedItem = TurnItem | OutgoingItem | ModelSwitchItem | RewoundItem;
 
 /** A reference the agent's text mentions: a task, a merge request, a file or a link. */
 export type RefKind = 'task' | 'mr' | 'file' | 'link';

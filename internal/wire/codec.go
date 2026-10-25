@@ -399,6 +399,7 @@ var events = map[EventType]func([]byte) (Event, error){
 	EvBackgroundRemoved:   as[BackgroundRemovedEv, Event],
 	EvShotsSet:            as[ShotsSetEv, Event],
 	EvPicturesSet:         as[PicturesSetEv, Event],
+	EvFeedReset:           as[FeedResetEv, Event],
 }
 
 // as decodes a T strictly and hands it over as its union U.
@@ -594,6 +595,11 @@ func (e ShotsSetEv) MarshalJSON() ([]byte, error) {
 	return eventJSON(e, plain(e))
 }
 
+func (e FeedResetEv) MarshalJSON() ([]byte, error) {
+	type plain FeedResetEv
+	return eventJSON(e, plain(e))
+}
+
 func (e PicturesSetEv) MarshalJSON() ([]byte, error) {
 	type plain PicturesSetEv
 	return eventJSON(e, plain(e))
@@ -629,6 +635,8 @@ var commands = map[Op]func([]byte) (Command, error){
 	OpDraftSet:            as[DraftSetCmd, Command],
 	OpQueueMove:           as[QueueMoveCmd, Command],
 	OpTerminalStop:        as[TerminalStopCmd, Command],
+	OpRewind:              as[RewindCmd, Command],
+	OpRewindUndo:          as[RewindUndoCmd, Command],
 }
 
 // DecodeCommand reads and checks the body of POST /api/v2/cmd/<op>; an unknown op or field is an error.

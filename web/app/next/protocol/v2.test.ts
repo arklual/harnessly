@@ -136,6 +136,7 @@ describe('v2 closed lists', () => {
     TaskStatus: v2.TASK_STATUSES,
     TerminalStopBy: v2.TERMINAL_STOP_BYS,
     IdleStop: v2.IDLE_STOPS,
+    FileChange: v2.FILE_CHANGES,
     HttpKind: Object.keys(parsePage),
   };
 

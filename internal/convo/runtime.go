@@ -81,10 +81,11 @@ type actor struct {
 type recView struct {
 	rec     wire.Conversation
 	deleted bool
+	left    []string
 }
 
 func (a *actor) publish() {
-	a.last.Store(&recView{rec: a.c.rec, deleted: a.c.deletedAt != 0})
+	a.last.Store(&recView{rec: a.c.rec, deleted: a.c.deletedAt != 0, left: a.c.left})
 }
 
 // listWait is how long a list waits for one actor before it takes that actor's last published record.
@@ -216,6 +217,8 @@ func (r *Runtime) restore(f convFile) {
 	}
 	c := newConv(&r.d, rec)
 	c.deletedAt = f.DeletedAt
+	c.rewinds, c.left = f.Rewinds, f.Left
+	c.rec.Rewinds = c.marks()
 	c.box.Restore(f.Outbox)
 	for i := range f.Questions {
 		q := f.Questions[i]
@@ -553,7 +556,7 @@ func (r *Runtime) Attach(id, session, transcriptPath, agentSessionID string) err
 func (c *conv) file() convFile {
 	return convFile{Conv: c.rec, Session: c.rec.Session, TranscriptPath: c.rec.TranscriptPath,
 		AgentSessionID: c.rec.AgentSessionID, Outbox: c.box.State(), Questions: c.questions(), Permissions: c.permissions(),
-		DeletedAt: c.deletedAt}
+		DeletedAt: c.deletedAt, Rewinds: c.rewinds, Left: c.left}
 }
 
 // save writes the conversation when it changed, at most every SaveEvery; a conversation deleted longer than
@@ -606,7 +609,7 @@ func (r *Runtime) Conversations(ctx context.Context) (wire.ConvsSnapshot, error)
 	out := []wire.Conversation{}
 	for _, a := range r.all() {
 		wait, cancel := context.WithTimeout(ctx, listWait)
-		v, err := live(r, wait, a.c.rec.ID, func(c *conv, now time.Time) (recView, error) { return recView{c.rec, false}, nil })
+		v, err := live(r, wait, a.c.rec.ID, func(c *conv, now time.Time) (recView, error) { return recView{rec: c.rec}, nil })
 		cancel()
 		switch {
 		case errors.Is(err, ErrNotFound):
@@ -924,6 +927,22 @@ func (r *Runtime) route(device string, cmd wire.Command, finish func(wire.CmdRes
 			}
 			c.stopTerminal(wire.TerminalStopPerson, 0, m.Force != nil && *m.Force, finish)
 		})
+	case wire.RewindCmd:
+		return r.on(a, func(c *conv, now time.Time) {
+			if c.deletedAt != 0 {
+				finish(wire.Refused(wire.RefuseNotFound))
+				return
+			}
+			c.rewind(m, finish, now)
+		})
+	case wire.RewindUndoCmd:
+		return r.on(a, func(c *conv, now time.Time) {
+			if c.deletedAt != 0 {
+				finish(wire.Refused(wire.RefuseNotFound))
+				return
+			}
+			c.rewindUndo(finish, now)
+		})
 	}
 	// A mailbox that stays full ends the command here: its answer is refused{timeout}, and a retry may go.
 	return r.on(a, func(c *conv, now time.Time) { finish(c.do(device, cmd, now)) })
@@ -973,6 +992,10 @@ func convOf(cmd wire.Command) string {
 	case wire.GoalCmd:
 		return m.ID
 	case wire.ConversationRetitleCmd:
+		return m.ID
+	case wire.RewindCmd:
+		return m.ID
+	case wire.RewindUndoCmd:
 		return m.ID
 	}
 	return ""
@@ -1186,6 +1209,9 @@ func (r *Runtime) AttachedSessions() map[string]string {
 		}
 		if v.rec.TranscriptPath != "" {
 			out[strings.TrimSuffix(filepath.Base(v.rec.TranscriptPath), ".jsonl")] = v.rec.ID
+		}
+		for _, s := range v.left {
+			out[s] = v.rec.ID
 		}
 	}
 	return out

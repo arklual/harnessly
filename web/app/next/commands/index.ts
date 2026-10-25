@@ -18,6 +18,7 @@ import type {
   Model,
   Ms,
   Provider,
+  TurnId,
 } from '@/next/protocol/v2';
 
 export { retryCommand, runCommand, type OpHandle } from '@/next/commands/run';
@@ -32,7 +33,7 @@ export {
   type Outgoing,
 } from '@/next/commands/messages';
 export { uploadFile, type UploadOutcome } from '@/next/commands/uploads';
-export { loadEntries, loadOlderTurns, loadOutput } from '@/next/commands/pages';
+export { loadEntries, loadOlderTurns, loadOutput, loadRewindPlan, loadRewound } from '@/next/commands/pages';
 
 /** Per item the chosen options, or the person's own text with choices [] — never both. */
 export type Answers = { i: number; choices: number[]; text?: string }[];
@@ -58,6 +59,16 @@ export const decidePermission = (
 /** Stop: one Escape; the queue pauses unless pauseQueue is false. */
 export const interrupt = (m: MachineId, conversationId: ConvId, pauseQueue = true) =>
   runCommand(m, 'interrupt', { conversationId, pauseQueue });
+
+/**
+ * Goes on from before the message that opened turn `entryId` with `text` instead; `files` returns the folder to how it
+ * was then too. The feed after it comes as feed_reset.
+ */
+export const rewind = (m: MachineId, id: ConvId, entryId: TurnId, text: string, files: boolean) =>
+  runCommand(m, 'rewind', { id, entryId, text, files });
+
+/** Takes back the last rewind while its undoUntil has not passed. */
+export const undoRewind = (m: MachineId, id: ConvId) => runCommand(m, 'rewind.undo', { id });
 
 export const resumeQueue = (m: MachineId, conversationId: ConvId) =>
   runCommand(m, 'queue.resume', { conversationId });

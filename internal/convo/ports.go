@@ -201,4 +201,7 @@ type Deps struct {
 	// IdleStop is after how long without work a chat's terminal is stopped by itself, read at every sweep; nil or 0
 	// never.
 	IdleStop func() time.Duration
+	// Rewinder binds a rewound chat to its new session and keeps the folder's snapshots; nil (or no Terminals): rewind
+	// is refused{unsupported}.
+	Rewinder Rewinder
 }

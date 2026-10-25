@@ -21,6 +21,7 @@ import {
   feedStore,
   markFeedError,
   removeBackground,
+  resetFeed,
   setShots,
   setPictures,
 } from '@/next/stores/conversation';
@@ -173,6 +174,9 @@ export function applyConvEvent(machine: MachineId, conv: ConvId, e: ConvEvent): 
       return;
     case 'pictures_set':
       setPictures(conv, e.pictures);
+      return;
+    case 'feed_reset':
+      resetFeed(conv, e.turns, e.entries, e.beforeTurnId);
   }
 }
 

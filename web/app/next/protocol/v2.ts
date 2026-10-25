@@ -30,6 +30,7 @@ export const FEATURES = [
   'queue-move',
   'apps-hub',
   'terminal-stop',
+  'rewind',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 export const REACHES = ['online', 'unreachable', 'unknown'] as const;
@@ -53,6 +54,9 @@ export type TerminalStopBy = (typeof TERMINAL_STOP_BYS)[number];
 /** After how long without work the runtime stops a chat's terminal by itself. */
 export const IDLE_STOPS = ['off', '1h', '2h', '6h'] as const;
 export type IdleStop = (typeof IDLE_STOPS)[number];
+/** What returning the folder to a snapshot does to a file: brings it back, changes it, or takes it away. */
+export const FILE_CHANGES = ['restored', 'changed', 'removed'] as const;
+export type FileChange = (typeof FILE_CHANGES)[number];
 export const AGENT_STATE_KINDS = [
   'starting',
   'working',
@@ -232,6 +236,7 @@ export const CONV_EVENT_TYPES = [
   'background_removed',
   'shots_set',
   'pictures_set',
+  'feed_reset',
 ] as const;
 export type ConvEventType = (typeof CONV_EVENT_TYPES)[number];
 export const COMPACTION_PHASES = ['started', 'finished'] as const;
@@ -266,6 +271,8 @@ export const OPS = [
   'draft.set',
   'queue.move',
   'terminal.stop',
+  'rewind',
+  'rewind.undo',
 ] as const;
 export type Op = (typeof OPS)[number];
 export const PROMOTE_TOS = ['now', 'steer'] as const;
@@ -936,7 +943,26 @@ export interface Conversation {
   pendingModel?: PendingModel; // a model change that waits for the agent; absent when none does
   modelLog?: ModelSwitch[]; // the changes applied, oldest first (the last 20); absent when there were none
   terminalStop?: TerminalStop; // the terminal was stopped and the agent is not up again; absent otherwise
+  rewinds?: RewindMark[]; // the rewinds to an earlier message, oldest first (the last 10); absent when there were none
   rev: number;
+}
+/**
+ * A rewind: the chat went on from before one of the person's messages with other words. The turns from that message
+ * on were left behind after `afterTurnId` (null: before the first turn the feed read); GET .../rewinds/{n}/turns shows
+ * them. rewind.undo takes the chat back until `undoUntil`.
+ */
+export interface RewindMark {
+  at: Ms;
+  afterTurnId: TurnId | null;
+  turns: number;
+  files: boolean;
+  undoUntil: Ms;
+}
+/** GET .../rewind?entryId=: what a rewind to that message would do; `files` null when the folder has no snapshot. */
+export interface RewindPlan {
+  entryId: TurnId;
+  turns: number;
+  files: { at: Ms; changes: { path: string; change: FileChange }[]; more: number } | null;
 }
 /** When and why a chat's terminal was stopped; `idleMs` is how long it had stood idle (`by: idle` only). */
 export interface TerminalStop {
@@ -1309,7 +1335,9 @@ export type ConvEvent =
   | { type: 'background_upsert'; task: BackgroundTask }
   | { type: 'background_removed'; id: string }
   | { type: 'shots_set'; shots: Shot[] }
-  | { type: 'pictures_set'; pictures: Picture[] };
+  | { type: 'pictures_set'; pictures: Picture[] }
+  // the feed as it is after a rewind or its undo: the page drops what it holds of the feed and takes this
+  | { type: 'feed_reset'; turns: Turn[]; entries: Entry[]; beforeTurnId: TurnId | null };
 export type Event = MachineEvent | ConvsEvent | ConvEvent;
 export type EvFrame =
   | { f: 'ev'; ch: 'machine'; seq: number; e: MachineEvent }
@@ -1404,6 +1432,10 @@ export interface CommandBodies {
   'queue.move': OpBody & { conversationId: ConvId; clientId: ClientId; beforeClientId: ClientId | null };
   /** Ends the chat's terminal (the agent and all under its pane); the chat stays and the next message resumes it. */
   'terminal.stop': OpBody & { id: ConvId; force?: boolean };
+  /** Goes on from before the person's message entryId with text in its place; files returns the folder too. */
+  rewind: OpBody & { id: ConvId; entryId: TurnId; text: string; files: boolean };
+  /** Takes the chat back to where its last rewind took it from, while that rewind's undoUntil has not passed. */
+  'rewind.undo': OpBody & { id: ConvId };
 }
 export interface FirstMessage {
   clientId: ClientId;
@@ -1959,6 +1991,20 @@ const bgWait: Decoder<BgWait> = object(
 );
 const terminalStop: Decoder<TerminalStop> = object({ at: ms, by: oneOf(TERMINAL_STOP_BYS) }, { idleMs: int });
 const runtimeSettings: Decoder<RuntimeSettings> = object({ idleStop: oneOf(IDLE_STOPS) });
+const rewindMark: Decoder<RewindMark> = object({
+  at: ms,
+  afterTurnId: nullable(turnId),
+  turns: int,
+  files: bool,
+  undoUntil: ms,
+});
+const rewindPlan: Decoder<RewindPlan> = object({
+  entryId: turnId,
+  turns: int,
+  files: nullable(
+    object({ at: ms, changes: array(object({ path: id, change: oneOf(FILE_CHANGES) })), more: int }),
+  ),
+});
 const conversation: Decoder<Conversation> = object(
   {
     id: convId,
@@ -1980,7 +2026,17 @@ const conversation: Decoder<Conversation> = object(
     gate: nullable(object({ kind: oneOf(GATE_KINDS), id: gateId })),
     rev: seq,
   },
-  { goal, launch, recap, pendingModel, modelLog: array(modelSwitch), bgAgents: int, bgWait, terminalStop },
+  {
+    goal,
+    launch,
+    recap,
+    pendingModel,
+    modelLog: array(modelSwitch),
+    bgAgents: int,
+    bgWait,
+    terminalStop,
+    rewinds: array(rewindMark),
+  },
 );
 
 const REF_TITLE_MAX = 200;
@@ -2254,6 +2310,7 @@ const convEventKinds = {
   background_removed: { id },
   shots_set: { shots: array(shot) },
   pictures_set: { pictures: array(picture) },
+  feed_reset: { turns: array(turn), entries: array(entry), beforeTurnId: nullable(turnId) },
 } satisfies Record<ConvEventType, Shape>;
 const machineEvent: Decoder<MachineEvent> = variants('type', machineEventKinds, undefined, {
   machine_status: { health: machineHealth },
@@ -2397,6 +2454,8 @@ const commandBodies: { [K in Op]: Decoder<CommandBodies[K]> } = {
   ),
   'queue.move': object({ ...scoped, clientId: id, beforeClientId: nullable(id) }),
   'terminal.stop': object({ opId: id, id: convId }, { force: bool }),
+  rewind: object({ opId: id, id: convId, entryId: turnId, text: id, files: bool }),
+  'rewind.undo': object({ opId: id, id: convId }),
 };
 
 const effectShape = { ch: channel, seq };
@@ -2486,4 +2545,5 @@ export const parsePage = {
   apps: (v: unknown): AppsFeed => appsFeed(v, '$'),
   agentSettings: (v: unknown): AgentSettings => agentSettings(v, '$'),
   runtimeSettings: (v: unknown): RuntimeSettings => runtimeSettings(v, '$'),
+  rewindPlan: (v: unknown): RewindPlan => rewindPlan(v, '$'),
 };

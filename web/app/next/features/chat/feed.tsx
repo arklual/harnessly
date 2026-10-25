@@ -37,6 +37,7 @@ import TurnView, { type ITurnHandlers } from '@/next/features/chat/turn';
 import type { FeedDensity, FeedItem, Ms, RefInfo, RefKind } from '@/next/features/chat/types';
 import ModelSwitchRow from '@/next/features/chat/model-switch';
 import PeerNotes from '@/next/features/chat/peer-note';
+import { RewindablePrompt, RewoundRow } from '@/next/features/chat/rewind';
 import SystemNote, { TerminalStopNote } from '@/next/features/chat/system-note';
 import GoalNote from '@/next/features/chat/goal-note';
 import UserMessage from '@/next/features/chat/user-message';
@@ -163,6 +164,7 @@ const Row = memo(({ item, open, enter, offline, machineName, handlers, modelLabe
       data-flight={flies || undefined}
     >
       {item.kind === 'switch' && <ModelSwitchRow item={item} label={modelLabel} />}
+      {item.kind === 'rewound' && <RewoundRow item={item} />}
       {/* The bubble is the same element going out and as the turn's prompt: it settles in place. */}
       {item.kind === 'outgoing' ? (
         <UserMessage
@@ -177,16 +179,18 @@ const Row = memo(({ item, open, enter, offline, machineName, handlers, modelLabe
       ) : (
         item.kind === 'turn' &&
         item.prompt && (
-          <UserMessage
-            text={item.prompt.text}
-            attachments={item.prompt.attachments}
-            outgoing={null}
-            own={item.prompt.clientId !== null}
-            offline={offline}
-            onRetry={handlers.onRetryMessage}
-            onResend={handlers.onResendMessage}
-            onDelete={handlers.onDeleteMessage}
-          />
+          <RewindablePrompt turnId={item.key} text={item.prompt.text}>
+            <UserMessage
+              text={item.prompt.text}
+              attachments={item.prompt.attachments}
+              outgoing={null}
+              own={item.prompt.clientId !== null}
+              offline={offline}
+              onRetry={handlers.onRetryMessage}
+              onResend={handlers.onResendMessage}
+              onDelete={handlers.onDeleteMessage}
+            />
+          </RewindablePrompt>
         )
       )}
       {item.kind === 'turn' && item.peer && <PeerNotes entry={item.peer} />}
@@ -209,7 +213,7 @@ const Spacer = ({ px }: { px: number }) => (
 
 const startOf = (item: FeedItem): Ms => {
   if (item.kind === 'turn') return item.turn.startedAt;
-  if (item.kind === 'switch') return item.at;
+  if (item.kind === 'switch' || item.kind === 'rewound') return item.at;
   return item.message.createdAt;
 };
 

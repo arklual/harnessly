@@ -17,7 +17,9 @@ import {
   type OpenTarget,
   type ConvContext,
   type OutputPage,
+  type RewindPlan,
   type Task,
+  type TurnsPage,
   type Terminal,
   type TurnId,
 } from '@/next/protocol/v2';
@@ -58,6 +60,26 @@ export async function loadOutput(
   }
   return res;
 }
+
+/** What going on from before the message that opened turn `entryId` would leave behind: the turns, the files. */
+export const loadRewindPlan = (
+  m: MachineId,
+  conv: ConvId,
+  entryId: TurnId,
+): Promise<PageOutcome<RewindPlan>> =>
+  getPage(
+    machineApi(m).http(`/conversations/${enc(conv)}/rewind?entryId=${enc(entryId)}`),
+    parsePage.rewindPlan,
+    limitsOf(m).cmdTimeoutMs,
+  );
+
+/** The turns the conversation's rewind n (of its rewinds, oldest first) left behind, by their faces; not in the stores. */
+export const loadRewound = (m: MachineId, conv: ConvId, n: number): Promise<PageOutcome<TurnsPage>> =>
+  getPage(
+    machineApi(m).http(`/conversations/${enc(conv)}/rewinds/${n}/turns`),
+    parsePage.turns,
+    limitsOf(m).cmdTimeoutMs,
+  );
 
 /** The folders the machine offers for a new project. */
 export const loadDirs = (m: MachineId): Promise<PageOutcome<Dir[]>> =>

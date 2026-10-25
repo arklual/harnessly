@@ -271,6 +271,12 @@ func (c Conversation) Validate() error {
 	if c.Model != nil {
 		errs = append(errs, under("model", c.Model.Validate()))
 	}
+	if len(c.Rewinds) > RewindsMax {
+		errs = append(errs, fmt.Errorf("rewinds: more than %d", RewindsMax))
+	}
+	for i, m := range c.Rewinds {
+		errs = append(errs, under(fmt.Sprintf("rewinds[%d]", i), m.Validate()))
+	}
 	if c.LastTurn != nil {
 		errs = append(errs, under("lastTurn", c.LastTurn.Validate()))
 	}
@@ -586,6 +592,33 @@ func (s ConvSnapshot) Validate() error {
 
 func (h Hello) Validate() error { return allIn("features", h.Features, Features) }
 
+func (m RewindMark) Validate() error {
+	errs := []error{turnIDPtr("afterTurnId", m.AfterTurnID)}
+	if m.Turns < 1 {
+		errs = append(errs, errors.New("turns: less than 1"))
+	}
+	if m.UndoUntil < m.At {
+		errs = append(errs, errors.New("undoUntil: before at"))
+	}
+	return errors.Join(errs...)
+}
+
+func (p RewindPlan) Validate() error {
+	errs := []error{turnID("entryId", p.EntryID)}
+	if p.Turns < 1 {
+		errs = append(errs, errors.New("turns: less than 1"))
+	}
+	if f := p.Files; f != nil {
+		if len(f.Changes) > RewindChangesMax || f.More < 0 {
+			errs = append(errs, errors.New("files: changes out of bounds"))
+		}
+		for i, c := range f.Changes {
+			errs = append(errs, need(fmt.Sprintf("files.changes[%d].path", i), c.Path), in(fmt.Sprintf("files.changes[%d].change", i), c.Change, FileChanges))
+		}
+	}
+	return errors.Join(errs...)
+}
+
 func (p TurnsPage) Validate() error {
 	return errors.Join(each("turns", p.Turns), each("entries", p.Entries), turnIDPtr("beforeTurnId", p.BeforeTurnID))
 }
@@ -784,6 +817,9 @@ func (e BackgroundUpsertEv) Validate() error  { return under("task", e.Task.Vali
 func (e BackgroundRemovedEv) Validate() error { return need("id", e.ID) }
 func (e ShotsSetEv) Validate() error          { return shotsValid(e.Shots) }
 func (e PicturesSetEv) Validate() error       { return picturesValid(e.Pictures) }
+func (e FeedResetEv) Validate() error {
+	return TurnsPage{Turns: e.Turns, Entries: e.Entries, BeforeTurnID: e.BeforeTurnID}.Validate()
+}
 
 func (c SendCmd) Validate() error {
 	errs := []error{
@@ -889,8 +925,17 @@ func (c ConversationMoveCmd) Validate() error {
 	return errors.Join(byID(c.OpID, c.ID), needPtr("projectId", c.ProjectID))
 }
 
-func (c ConversationDeleteCmd) Validate() error  { return byID(c.OpID, c.ID) }
-func (c TerminalStopCmd) Validate() error        { return byID(c.OpID, c.ID) }
+func (c ConversationDeleteCmd) Validate() error { return byID(c.OpID, c.ID) }
+func (c TerminalStopCmd) Validate() error       { return byID(c.OpID, c.ID) }
+func (c RewindUndoCmd) Validate() error         { return byID(c.OpID, c.ID) }
+
+func (c RewindCmd) Validate() error {
+	errs := []error{byID(c.OpID, c.ID), turnID("entryId", c.EntryID)}
+	if strings.TrimSpace(c.Text) == "" {
+		errs = append(errs, errors.New("text: empty"))
+	}
+	return errors.Join(errs...)
+}
 func (c ConversationRestoreCmd) Validate() error { return byID(c.OpID, c.ID) }
 func (c ConversationResumeCmd) Validate() error {
 	if c.ID != "" {

@@ -113,6 +113,11 @@ type conv struct {
 	busyGate bool
 	// stoppingTerm: the terminal is being stopped off the actor (reap.go).
 	stoppingTerm bool
+	// rewinding: a rewind or its undo is under way off the actor (rewind.go); rewinds are the rewinds kept, left the
+	// agent sessions the conversation left behind by them (no conversation of their own).
+	rewinding bool
+	rewinds   []rewindRec
+	left      []string
 
 	// bg are the agent's background tasks as the page has them, bgStopped those we ended and the agent still lists,
 	// bgReading a read of them off the actor, bgAt when the last one began.

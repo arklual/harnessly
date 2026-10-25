@@ -255,6 +255,23 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, parts []string) {
 		page, err = s.Service.Turns(ctx, id, before, limit)
 		page.Entries = trimOutputs(page.Entries, ToolOutputMax)
 		v = page
+	case len(parts) == 2 && parts[1] == "rewind" && s.Rewind != nil:
+		entry := r.URL.Query().Get("entryId")
+		if !ValidTurnID(entry) {
+			refuse(w, RefuseBadRequest)
+			return
+		}
+		v, err = s.Rewind.Plan(ctx, id, entry)
+	case len(parts) == 4 && parts[1] == "rewinds" && parts[3] == "turns" && s.Rewind != nil:
+		n, perr := strconv.Atoi(parts[2])
+		if perr != nil || n < 0 || n >= RewindsMax {
+			refuse(w, RefuseBadRequest)
+			return
+		}
+		var page TurnsPage
+		page, err = s.Rewind.Rewound(ctx, id, n)
+		page.Entries = trimOutputs(page.Entries, ToolOutputMax)
+		v = page
 	case len(parts) == 4 && parts[1] == "turns" && parts[3] == "entries":
 		if !ValidTurnID(parts[2]) {
 			refuse(w, RefuseBadRequest)
