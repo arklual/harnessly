@@ -252,7 +252,11 @@ const ModelPicker = ({
               )}
               <div className="hx-picker__hint">{hint()}</div>
               {ultracodeOffered && (
-                <div className="hx-picker__ultra" data-on={ultracode || undefined}>
+                <div
+                  className="hx-picker__ultra"
+                  data-on={ultracode || undefined}
+                  title={t('next.picker.ultracodeTitle')}
+                >
                   <Icon name="workflow" size="sm" className="hx-picker__ultra-ic" />
                   <span className="hx-picker__ultra-text">
                     <span className="hx-picker__ultra-name">{t('next.picker.ultracode')}</span>

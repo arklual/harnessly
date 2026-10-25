@@ -166,6 +166,30 @@ const Composer = (props: IComposerProps) => {
     if (field.selectionStart === field.value.length) field.scrollTop = field.scrollHeight;
   }, [value]);
 
+  // The field can be laid out narrow first (a column that is still opening) and wide later: the text then wraps
+  // otherwise, and the height computed for the old width is wrong. Recalculate on a width change too, once per frame.
+  useEffect(() => {
+    const field = fieldRef.current;
+    if (!field || typeof ResizeObserver === 'undefined') return;
+    let width = field.clientWidth;
+    let frame = 0;
+    const fit = () => {
+      frame = 0;
+      field.style.height = 'auto';
+      field.style.height = `${field.scrollHeight}px`;
+    };
+    const watcher = new ResizeObserver(() => {
+      if (field.clientWidth === width) return;
+      width = field.clientWidth;
+      if (frame === 0) frame = requestAnimationFrame(fit);
+    });
+    watcher.observe(field);
+    return () => {
+      watcher.disconnect();
+      if (frame !== 0) cancelAnimationFrame(frame);
+    };
+  }, []);
+
   // While it listens the layer over the field shows the same text: the newest words are in view, the layer scrolls with
   // the field and wraps where the field's scrollbar leaves room.
   const listening = bar !== null;

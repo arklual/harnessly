@@ -1,6 +1,7 @@
 // What the conversation view draws, as plain props. The wire types are a copy of the shapes in protocol/v2.ts (the v2
 // contract, internal/wire on the Go side) that this view reads; once protocol/v2.ts is on this branch they become
 // re-exports from it and nothing here changes shape. The view types below them are what the stores hand the feed.
+import type { Effort } from '@/next/protocol/v2';
 
 export type Ms = number;
 export type EntryId = string;
@@ -210,7 +211,7 @@ export interface OutgoingItem {
 /** A model the conversation ran on, as the feed names it. */
 export interface SwitchModel {
   id: string;
-  effort: string | null;
+  effort: Effort | null;
   /** Claude Code's ultracode mode; absent is off. */
   ultracode?: boolean;
 }

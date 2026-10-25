@@ -4,6 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const create = vi.hoisted(() => vi.fn());
 vi.mock('@/next/commands', () => ({ createConversation: create }));
+const goTo = vi.hoisted(() => vi.fn());
+vi.mock('@/next/routes/routes', async (original) => ({
+  ...(await original<typeof import('@/next/routes/routes')>()),
+  goTo,
+}));
 
 import {
   bindDesignConv,
@@ -105,6 +110,21 @@ describe("the design's current chat", () => {
     expect(JSON.parse(localStorage.getItem(STORAGE) ?? '{}')[KEY].last).toBe('tab-b');
     act(() => result.current.pick(null));
     expect(result.current.picked).toEqual({ k: DESIGN_CONV.none });
+  });
+
+  it('takes ?chat= off the address on a pick, so a reload does not bring the old chat back', () => {
+    putList([conv('tab-from', 20)]);
+    const { result } = renderHook(() => useDesignConv(M, 'abc', 'tab-from'));
+    act(() => result.current.pick(null));
+    expect(goTo).toHaveBeenCalledWith({ kind: 'site', id: 'abc' }, { replace: true });
+  });
+
+  it('leaves the address alone when it names no chat', () => {
+    putList([conv('tab-b', 10)]);
+    goTo.mockClear();
+    const { result } = renderHook(() => useDesignConv(M, 'abc', null));
+    act(() => result.current.pick('tab-b'));
+    expect(goTo).not.toHaveBeenCalled();
   });
 });
 

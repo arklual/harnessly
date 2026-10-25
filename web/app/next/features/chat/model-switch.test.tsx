@@ -19,11 +19,11 @@ const item = (over: Partial<ModelSwitchItem> = {}): ModelSwitchItem => ({
 });
 
 describe('a change of model in the feed', () => {
-  it('reads «Model: Opus 5.5 → Sonnet 5.5 · effort high»', () => {
+  it('reads «Model: Opus 5.5 → Sonnet 5.5 · effort: High»', () => {
     const view = render(<ModelSwitchRow item={item()} label={label} />);
     expect(view.container.textContent).toContain('Model');
     expect(view.container.textContent).toContain('Opus 5.5 → Sonnet 5.5');
-    expect(view.container.textContent).toContain('effort high');
+    expect(view.container.textContent).toContain('effort: High');
   });
 
   it('names only the new model when none was known, and no effort when none was asked', () => {
