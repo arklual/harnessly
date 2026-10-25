@@ -180,6 +180,28 @@ const queued = (
   state,
 });
 
+/** A design's notes as the field sends them (features/designly/annotation.ts): the raw blocks the agent reads. */
+const NOTES_PAGE = `/a/ostrovok-dossier/p/${encodeURIComponent('Главная')}.html`;
+const annotationBlock = (n: number, selector: string, text: string, comment: string, page = NOTES_PAGE) =>
+  [
+    `<annotation n="${n}" url="${page}" target="port:4100">`,
+    `element: ${selector} — «${text}»`,
+    `html: &lt;span class=&quot;hero__title&quot;&gt;${text}&lt;/span&gt;`,
+    `comment: ${comment}`,
+    '</annotation>',
+  ].join('\n');
+const ANNOTATED = [
+  'Поправь шапку по заметкам',
+  annotationBlock(1, 'main > section.hero > span', 'Острова Петербурга', 'Крупнее и жирнее, как в макете'),
+  annotationBlock(
+    2,
+    'nav > a:nth-child(3)',
+    'Контакты',
+    'Убрать пункт',
+    `/a/ostrovok-dossier/p/${encodeURIComponent('О проекте')}.html`,
+  ),
+].join('\n\n');
+
 const ANSWER_MD = `Нашёл: после вчерашнего выката TCK-3101 форма оплаты ждёт \`orderId\`, а виджет Т-Банка шлёт \`order_id\`. Поправил маппинг в web/app/pay/form.ts и добавил тест, MR !214.
 
 Что сделал:
@@ -497,6 +519,17 @@ const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
       items: [...history(now), liveTurn(now)],
       mode: 'working',
       queue: [queued('И проверь свёртку на чате из 300 сообщений'), queued('Потом обнови README')],
+    }),
+  },
+  notes: {
+    title: 'Заметки дизайна',
+    build: (now) => ({
+      items: [
+        ...history(now),
+        turnOf({ prompt: ANNOTATED, at: now - 5 * MIN, minutes: 1, answer: 'Сделал крупнее, пункт убрал.' }),
+      ],
+      mode: 'working',
+      queue: [queued(ANNOTATED), queued(annotationBlock(1, 'footer > p', 'Подвал', 'Светлее'))],
     }),
   },
   questions: {

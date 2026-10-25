@@ -6,7 +6,9 @@
 // with the grip focused do it a place at a time), a line shows where it would land, and the order changes when the
 // runtime has said so — the other rows then slide to their new places.
 import AttachmentThumb from '@/next/ui/attachment-thumb';
-import { memo, useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { readAnnotated } from '@/next/features/designly/annotation';
+import { NoteLine } from '@/next/features/designly/note-chip';
 import type { MessageFailure } from '@/next/features/chat/types';
 import {
   DIRECTION,
@@ -108,9 +110,13 @@ const Row = ({
   const mainRef = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => rowStands(row.clientId), [row.clientId]);
   // Where the words stood when the row went: a bubble that takes the message into the feed flies out of this place.
+  // A design's notes ride in the text as `<annotation>` blocks for the agent; the row shows the words and a line per note.
+  const { text: words, notes } = useMemo(() => readAnnotated(row.text), [row.text]);
+  const label =
+    words || notes.map((note) => note.page || note.element).join(', ') || t('next.queue.attachmentsOnly');
   useLayoutEffect(() => {
-    if (leaving && mainRef.current) noteExit(row.clientId, boxOf(mainRef.current), row.text);
-  }, [leaving, row.clientId, row.text]);
+    if (leaving && mainRef.current) noteExit(row.clientId, boxOf(mainRef.current), words);
+  }, [leaving, row.clientId, words]);
   const busy = isBusy(action.phase);
   const { onEdit, onSendNow } = props;
   let note = '';
@@ -151,7 +157,7 @@ const Row = ({
             className="hx-queue__grip"
             data-drag={grip?.locked ? undefined : QUEUED}
             data-drag-id={row.clientId}
-            data-drag-label={row.text || t('next.queue.attachmentsOnly')}
+            data-drag-label={label}
             aria-label={t('next.queue.reorder')}
             aria-keyshortcuts="ArrowUp ArrowDown Alt+ArrowUp Alt+ArrowDown"
             onKeyDown={onGripKey}
@@ -163,7 +169,10 @@ const Row = ({
         <Icon name={ICONS[state]} size="sm" className="hx-queue__ic" />
       )}
       <span ref={mainRef} className="hx-queue__main">
-        <span className="hx-queue__text">{row.text || t('next.queue.attachmentsOnly')}</span>
+        <span className="hx-queue__text">
+          {(words || notes.length === 0) && <span>{words || t('next.queue.attachmentsOnly')}</span>}
+          <NoteLine notes={notes} />
+        </span>
         {note && <span className="hx-queue__note">{note}</span>}
       </span>
       {row.attachments.length > 0 && (
@@ -228,7 +237,7 @@ const Row = ({
             disabled={busy}
             onClick={() => {
               // The words go back down into the field: it is told where they stood.
-              if (mainRef.current) markEdit(boxOf(mainRef.current), row.text);
+              if (mainRef.current) markEdit(boxOf(mainRef.current), words);
               action.run('edit', () => onEdit(row.clientId));
             }}
           >

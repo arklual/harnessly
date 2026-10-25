@@ -114,6 +114,39 @@ describe('Queue rows', () => {
   });
 });
 
+describe("Queue row with a design's notes", () => {
+  it('shows the words and a line per note, never the <annotation> markup', () => {
+    const page = `/a/d/p/${encodeURIComponent('Главная')}.html`;
+    const text = [
+      'Поправь шапку',
+      `<annotation n="1" url="${page}" target="port:1">\nelement: main > span — «Шапка»\nhtml: &lt;span&gt;Шапка&lt;/span&gt;\ncomment: крупнее\n</annotation>`,
+    ].join('\n\n');
+    const { container } = render(
+      <Queue
+        rows={[
+          {
+            clientId: 'c1',
+            text,
+            attachments: [],
+            state: { k: 'queued', position: 1, reason: 'agent-busy' },
+          },
+        ]}
+        paused={null}
+        waitingLimit={false}
+        onEdit={vi.fn()}
+        onRemove={vi.fn()}
+        onResume={vi.fn()}
+        onRetry={vi.fn()}
+      />,
+    );
+    const shown = container.querySelector('.hx-queue__text')?.textContent ?? '';
+    expect(shown).toContain('Поправь шапку');
+    expect(shown).toContain('Главная — крупнее');
+    expect(shown).not.toContain('<annotation');
+    expect(shown).not.toContain('span');
+  });
+});
+
 describe('Queue row controls', () => {
   const waiting = (clientId: string, over: Partial<QueueRow> = {}): QueueRow => ({
     clientId,

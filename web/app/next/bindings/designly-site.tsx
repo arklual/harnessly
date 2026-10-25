@@ -1,7 +1,7 @@
 // An open design over the machine: the project from the library, its boards as the pages, tabs with their own
 // history, and the page on screen opened in a preview slot — every load asks the runtime for a fresh entry, so the
 // slot's own login never stands between the person and the board.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import SiteView, { type ISitePage, type ISiteStage, type ISiteTab } from '@/next/features/designly/site-view';
 import {
   boardHref,
@@ -20,6 +20,7 @@ import { useLinkRestored } from '@/next/stores/connection';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
 import { toast } from '@/next/ui/toast';
 import { t } from '@/next/i18n';
+import { onOpenNotePage, takeNoteBoard } from '@/next/features/designly/open-note';
 
 /** The slot the open design's page lives in; «open outside» takes the next one so the two do not fight. */
 const PAGE_SLOT = 1;
@@ -210,6 +211,31 @@ const DesignlySiteBody = ({
       setTabs((list) => list.map((x) => (x.id === (current?.id ?? '') ? change(x) : x))),
     [current?.id, setTabs],
   );
+
+  // A sent note's chip asked for one of this design's pages (open-note.ts): the open tab turns to it, or the first tab
+  // is that page.
+  const turnTo = useEffectEvent((board: string) => {
+    seeded.current = true;
+    if (!current) {
+      const first = newTab(board);
+      setTabs([first]);
+      setTab(first.id);
+      return;
+    }
+    updateTab((x) =>
+      x.hist[x.hi] === board ? x : { ...x, hist: [...x.hist.slice(0, x.hi + 1), board], hi: x.hi + 1 },
+    );
+  });
+  useEffect(() => {
+    const take = () => {
+      const board = takeNoteBoard(id);
+      if (board !== null) turnTo(board);
+    };
+    take();
+    return onOpenNotePage((place) => {
+      if (place.design === id) take();
+    });
+  }, [id]);
 
   if (loadError !== null && project === null) {
     return (

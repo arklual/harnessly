@@ -314,5 +314,7 @@
   "next.slash.choose": "выбрать",
   "next.slash.complete": "дополнить",
   "next.slash.apply": "применить",
-  "next.slash.close": "закрыть"
+  "next.slash.close": "закрыть",
+  "next.noteChip.open": "Открыть страницу «{page}» с заметкой {n}",
+  "next.noteChip.noPage": "Заметка {n}"
 }

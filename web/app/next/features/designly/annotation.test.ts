@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { formatAnnotation, readAnnotated, withAnnotations } from '@/next/features/designly/annotation';
+import {
+  formatAnnotation,
+  placeOf,
+  readAnnotated,
+  renumberBlock,
+  withAnnotations,
+} from '@/next/features/designly/annotation';
 import { NO_EDIT } from '@/next/features/designly/element-style';
 import type { IPicked } from '@/next/features/designly/page-bridge';
 
@@ -91,8 +97,26 @@ describe('readAnnotated', () => {
     expect(readAnnotated(withAnnotations('Поправь шапку', blocks))).toEqual({
       text: 'Поправь шапку',
       notes: [
-        { n: 1, label: '#1 Hero · «Куда сходить»', comment: 'крупнее' },
-        { n: 2, label: '#2 h1', comment: '' },
+        {
+          n: 1,
+          label: '#1 Hero · «Куда сходить»',
+          comment: 'крупнее',
+          element: 'Hero · «Куда сходить»',
+          page: 'x',
+          design: null,
+          board: null,
+          raw: blocks[0],
+        },
+        {
+          n: 2,
+          label: '#2 h1',
+          comment: '',
+          element: 'h1',
+          page: 'x',
+          design: null,
+          board: null,
+          raw: blocks[1],
+        },
       ],
     });
   });
@@ -111,5 +135,65 @@ describe('readAnnotated', () => {
 
   it('leaves a message without blocks as it is', () => {
     expect(readAnnotated('просто текст')).toEqual({ text: 'просто текст', notes: [] });
+  });
+
+  const PAGE = `/a/ostrovok-dossier/p/${encodeURIComponent('Главная')}.html`;
+  const note = (n: number, comment: string, url = PAGE) =>
+    formatAnnotation({ n, picked, comment, style: NO_EDIT, url, port: 4100 });
+
+  it('reads several notes between the words: the page by its name, the design and board to open', () => {
+    const message = [
+      'Глянь две вещи',
+      note(1, 'крупнее'),
+      'и ещё',
+      note(2, 'другой цвет', '/a/d/p/about/team.html?v=2'),
+    ].join('\n\n');
+    const read = readAnnotated(message);
+    expect(read.text).toBe('Глянь две вещи\n\n\n\nи ещё');
+    expect(read.notes.map((x) => [x.n, x.page, x.comment, x.design, x.board])).toEqual([
+      [1, 'Главная', 'крупнее', 'ostrovok-dossier', 'Главная.html'],
+      [2, 'team', 'другой цвет', 'd', 'about/team.html?v=2'],
+    ]);
+    expect(read.notes[0].raw).toBe(note(1, 'крупнее'));
+  });
+
+  it('keeps a comment of several lines whole', () => {
+    expect(readAnnotated(note(1, 'первая\nвторая')).notes[0].comment).toBe('первая\nвторая');
+  });
+
+  it('leaves a malformed block in the words: no number, not closed, not on its own lines', () => {
+    const noNumber = '<annotation url="/x">\ncomment: a\n</annotation>';
+    const open = '<annotation n="1" url="/x">\ncomment: a';
+    const inline = 'смотри <annotation n="1">comment: a</annotation>';
+    for (const bad of [noNumber, open, inline]) expect(readAnnotated(bad)).toEqual({ text: bad, notes: [] });
+    const mixed = readAnnotated(`${noNumber}\n\n${note(3, 'ok')}`);
+    expect(mixed.text).toBe(noNumber);
+    expect(mixed.notes.map((x) => x.n)).toEqual([3]);
+  });
+
+  it('leaves a quote of the agent\'s text (kind="text") as it is', () => {
+    const quote = '<annotation n="1" kind="text" intent="ask">\nquote:\n> abc\ncomment: да\n</annotation>';
+    expect(readAnnotated(quote).notes).toEqual([]);
+  });
+});
+
+describe('placeOf', () => {
+  it('decodes the page of a design and survives a broken escape', () => {
+    expect(placeOf('/a/x/p/%D0%93%D0%BB%D0%B0%D0%B2%D0%BD%D0%B0%D1%8F.html')).toEqual({
+      design: 'x',
+      board: 'Главная.html',
+      page: 'Главная',
+    });
+    expect(placeOf('/a/x/p/%E0%A4%A.html').page).toBe('%E0%A4%A');
+    expect(placeOf('/elsewhere/page.htm')).toEqual({ design: null, board: null, page: 'page' });
+  });
+});
+
+describe('renumberBlock', () => {
+  it('changes the number of the block only', () => {
+    const block = formatAnnotation({ n: 4, picked, comment: 'n="4"', style: NO_EDIT, url: '/x', port: 1 });
+    const again = renumberBlock(block, 1);
+    expect(again.split('\n')[0]).toBe('<annotation n="1" url="/x" target="port:4000">'.replace('4000', '1'));
+    expect(again).toContain('comment: n="4"');
   });
 });
