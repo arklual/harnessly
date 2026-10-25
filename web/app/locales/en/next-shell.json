@@ -24,6 +24,8 @@
   "next.sidebar.copyFailed": "Could not copy the link",
   "next.sidebar.machineFailed": "Could not switch the machine",
   "next.rowMenu.label": "Chat actions",
+  "next.rowMenu.fork": "Branch off",
+  "next.rowMenu.merge": "Merge back",
   "next.rowMenu.terminal": "Agent terminal",
   "next.rowMenu.rename": "Rename",
   "next.rowMenu.pin": "Pin",

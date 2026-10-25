@@ -87,6 +87,10 @@ func newV2Live(d deps, c *core) *v2Live {
 		// A rewind stops the terminal before it forks the transcript, and the next message resumes the new session.
 		features = append(features, wire.FeatureRewind)
 	}
+	// A conversation can be forked, merged back and handed to another agent: the agents are started here.
+	if c.launcher != nil && c.agents != nil {
+		features = append(features, wire.FeatureFork, wire.FeatureHandoff)
+	}
 	// Dictation is announced when this machine is set up for it at start: ffmpeg and the recognition service's socket.
 	var dictation *voice.Server
 	if dv := newVoice(); dv.Available() {
@@ -124,6 +128,7 @@ func newV2Live(d deps, c *core) *v2Live {
 		sc.cwdOf = func(session string) string { return machine.SessionDir(c.cfg.Tmux, session) }
 	}
 	v.srv.SideChat = sc.Serve
+	v.srv.HandoffDraft = (&v2Handoff{rt: v.rt, runtimeFile: os.Getenv("RUNTIME_SIDE_CHAT_CONFIG")}).Draft
 	v.srv.Files = &v2Files{record: v.rt.Record, touched: v.rt.Touched}
 	v.srv.Tasks = v.rt.Tasks
 	if terminals != nil {
@@ -529,7 +534,7 @@ func (l *v2Launcher) start(req convo.LaunchRequest, chosen *agents.Launch, promp
 	v, rt := l.v, l.v.rt
 	rt.LaunchStep(req.ID, wire.StepCli)
 	opts := launch.Options{Provider: string(req.Provider), Cwd: req.Cwd, CwdRoots: []string{req.Cwd}, Launch: chosen,
-		ResumeSessionID: req.ResumeSessionID, PromptFiles: promptFiles}
+		ResumeSessionID: req.ResumeSessionID, ForkSession: req.Fork, PromptFiles: promptFiles}
 	if req.First != "" {
 		opts.Prompt = &req.First
 	}

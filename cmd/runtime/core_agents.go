@@ -159,6 +159,12 @@ func (a *coreAgents) CodexArgs(workspaceID, resumeID string, launch *agents.Laun
 	return args, err
 }
 
+// CodexForkArgs are the arguments of codex on a fork of the session.
+func (a *coreAgents) CodexForkArgs(workspaceID, sessionID string, launch *agents.Launch) ([]string, error) {
+	args, _, err := a.codexArgs.ForkArgs(workspaceID, sessionID, launch)
+	return args, err
+}
+
 // Availability is the previous runtime's agent-availability over the preflight's answer.
 func (a *coreAgents) Availability(panelType string) *layoutapi.Unavailable {
 	if agents.ProviderOfPanel(panelType) == "" {
@@ -290,15 +296,24 @@ func (a *coreAgents) ValidateLaunch(provider string, model, effort any) (*agents
 }
 
 func (a *coreAgents) codexLine(workspaceID, resumeID string, launch *agents.Launch) (string, error) {
+	content, err := a.codexLauncherContent()
+	if err != nil {
+		return "", err
+	}
+	return codex.LaunchConfig{LauncherScript: a.codexLauncher, LauncherContent: content}.LauncherLine(workspaceID, resumeID, launch)
+}
+
+// codexLauncherContent is the Codex launcher script as the pane runs it.
+func (a *coreAgents) codexLauncherContent() ([]byte, error) {
 	content, err := os.ReadFile(a.codexLauncher)
 	if err != nil && a.launcherScript != nil {
 		content, err = codex.LauncherScript(*a.launcherScript), nil
 	}
 	if err != nil {
-		return "", errors.New("the Codex launcher " + a.codexLauncher + " is not written yet (a runtime in front of a previous one leaves it to that one, " +
+		return nil, errors.New("the Codex launcher " + a.codexLauncher + " is not written yet (a runtime in front of a previous one leaves it to that one, " +
 			"or needs RUNTIME_SCRIPT_DATA_DIRS and RUNTIME_MCP_TOKEN_ENV to write it)")
 	}
-	return codex.LaunchConfig{LauncherScript: a.codexLauncher, LauncherContent: content}.LauncherLine(workspaceID, resumeID, launch)
+	return content, nil
 }
 
 // LaunchLine is the line that starts a new conversation.
@@ -317,6 +332,22 @@ func (a *coreAgents) ResumeLine(provider, sessionID, workspaceID string, launch 
 	return a.claude.ResumeCommand(sessionID, workspaceID, launch)
 }
 
+// ForkLine is the line that starts the agent on a fork of a session: Codex's `fork`, Claude's `--fork-session`.
+func (a *coreAgents) ForkLine(provider, sessionID, workspaceID string, launch *agents.Launch) (string, error) {
+	if provider == agents.Codex {
+		content, err := a.codexLauncherContent()
+		if err != nil {
+			return "", err
+		}
+		return codex.LaunchConfig{LauncherScript: a.codexLauncher, LauncherContent: content}.ForkLauncherLine(workspaceID, sessionID, launch)
+	}
+	line, err := a.claude.ResumeCommand(sessionID, workspaceID, launch)
+	if err != nil {
+		return "", err
+	}
+	return line + " --fork-session", nil
+}
+
 func (a *coreAgents) launching() bool { return a.launchOn != nil && a.launchOn() && a.starter != nil }
 
 // lines are the launch lines as the starter asks for them.
@@ -331,6 +362,10 @@ func (l lines) Launch(provider, workspaceID string, launch *agents.Launch, promp
 
 func (l lines) Resume(provider, sessionID, workspaceID string, launch *agents.Launch) (string, error) {
 	return l.a.ResumeLine(provider, sessionID, workspaceID, launch)
+}
+
+func (l lines) Fork(provider, sessionID, workspaceID string, launch *agents.Launch) (string, error) {
+	return l.a.ForkLine(provider, sessionID, workspaceID, launch)
 }
 
 func optionalText(v any) *string {

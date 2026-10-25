@@ -889,6 +889,14 @@ func (r *Runtime) route(device string, cmd wire.Command, finish func(wire.CmdRes
 	case wire.FavPlaceCmd:
 		finish(r.favPlace(m))
 		return nil
+	case wire.ConversationForkCmd:
+		finish(r.fork(m))
+		return nil
+	case wire.ConversationHandoffCmd:
+		finish(r.handoff(m))
+		return nil
+	case wire.ConversationMergeCmd:
+		return r.merge(device, m, finish)
 	case wire.ConversationResumeCmd:
 		if m.ID == "" {
 			finish(r.resumeSession(m))
@@ -1153,25 +1161,36 @@ func (r *Runtime) create(m wire.ConversationCreateCmd) wire.CmdResult {
 	if m.First != nil {
 		rec.Title = titleOf(firstMessageTitle(m.First.Text))
 	}
+	return r.openConv(rec, LaunchRequest{Cwd: cwd, Provider: m.Provider, Model: m.Model}, m.First)
+}
+
+// openConv adds a conversation and asks the launcher for its agent: a fresh one whose first message (first, when
+// given) waits in the queue as queued{launching} and goes with the launch, or one resumed on a session it kept, whose
+// history the feed shows at once.
+func (r *Runtime) openConv(rec wire.Conversation, req LaunchRequest, first *wire.FirstMessage) wire.CmdResult {
 	c := newConv(&r.d, rec)
 	r.add(c)
+	id := rec.ID
+	req.ID = id
 	var res wire.CmdResult
 	r.call(context.Background(), id, func(c *conv, now time.Time) {
 		c.mark, c.markConvs = 0, 0
 		c.input(agentstate.Input{K: agentstate.LaunchRequested}, now)
+		if rec.TranscriptPath != "" {
+			c.feedUpdate(c.fd.Load(), false, now)
+		}
 		c.recDirty = true
 		c.flush(now, true)
 		res = wire.Accepted(wire.ChannelConvs, c.convsSeq())
-		req := LaunchRequest{ID: id, Cwd: cwd, Provider: m.Provider, Model: m.Model}
-		if m.First != nil {
-			c.send(wire.SendCmd{OpID: m.First.ClientID, ClientID: m.First.ClientID, ConversationID: id, Text: m.First.Text,
-				AttachmentIDs: m.First.AttachmentIDs, Mode: wire.ModeQueue, Kind: wire.KindPrompt}, now)
+		if first != nil {
+			c.send(wire.SendCmd{OpID: first.ClientID, ClientID: first.ClientID, ConversationID: id, Text: first.Text,
+				AttachmentIDs: first.AttachmentIDs, Mode: wire.ModeQueue, Kind: wire.KindPrompt}, now)
 			// The first message goes with the launch, as the agent's first prompt: the starting terminal takes no keys
 			// for a while and drops what is typed into it, a prompt of the command line it does not.
-			ch, carried := c.box.Carry(m.First.ClientID, now)
+			ch, carried := c.box.Carry(first.ClientID, now)
 			c.change(ch, now)
 			if carried {
-				req.First = m.First.Text
+				req.First = first.Text
 			}
 		}
 		if err := r.d.Launcher.Launch(req); err != nil {
@@ -1257,26 +1276,8 @@ func (r *Runtime) resumeSession(m wire.ConversationResumeCmd) wire.CmdResult {
 		}
 	}
 	r.mu.Unlock()
-	c := newConv(&r.d, rec)
-	r.add(c)
-	id := rec.ID
-	var res wire.CmdResult
-	r.call(context.Background(), id, func(c *conv, now time.Time) {
-		c.mark, c.markConvs = 0, 0
-		c.input(agentstate.Input{K: agentstate.LaunchRequested}, now)
-		c.feedUpdate(c.fd.Load(), false, now)
-		c.recDirty = true
-		c.flush(now, true)
-		res = wire.Accepted(wire.ChannelConvs, c.convsSeq())
-		if err := r.d.Launcher.Launch(LaunchRequest{ID: id, Cwd: cwd, Provider: m.Provider, ResumeSessionID: m.SessionID,
-			TranscriptPath: s.TranscriptPath}); err != nil {
-			c.d.Log.Warn("launch failed", "conv", id, "err", err)
-			c.input(agentstate.Input{K: agentstate.LaunchFailed, Failure: wire.LaunchFailedNoProcess}, now)
-		}
-		c.save(now, true)
-	})
-	res.ID = &id
-	return res
+	return r.openConv(rec, LaunchRequest{Cwd: cwd, Provider: m.Provider, ResumeSessionID: m.SessionID,
+		TranscriptPath: s.TranscriptPath}, nil)
 }
 
 // annotationRE is a note on a design's page as a message carries it (web/app/next/features/designly/annotation.ts):

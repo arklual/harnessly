@@ -19,6 +19,8 @@ import Feed from '@/next/features/chat/feed';
 import { MessagePictures, type IMessagePictures } from '@/next/features/chat/pictures';
 import { RewindActions, type IRewindActions } from '@/next/features/chat/rewind';
 import SelBar from '@/next/features/chat/selbar';
+import { ChatLinks, type IChatLinks } from '@/next/features/chat/handoff';
+import HandoffSheet, { SHEET_MODE, type TSheetMode } from '@/next/features/chat/handoff-sheet';
 import type {
   Entry,
   FeedDensity,
@@ -35,6 +37,7 @@ import type {
   UserEntry,
 } from '@/next/features/chat/types';
 import Composer, { type IComposerQuote } from '@/next/features/composer/composer';
+import type { IPickerAgent } from '@/next/features/composer/agents';
 import DockBar from '@/next/features/composer/dock-bar';
 import Queue from '@/next/features/composer/queue';
 import type {
@@ -504,6 +507,60 @@ const PLAN = (now: Ms): Permission => ({
 
 // ---- scenes
 
+const SHEET_KIND = { handoff: 'handoff', merge: 'merge' } as const;
+type TSheetKind = (typeof SHEET_KIND)[keyof typeof SHEET_KIND];
+
+/** A context block as the runtime writes it (internal/handoff): the feed draws it as a card. */
+const contextBlock = (tag: 'handoff' | 'fork-result', attrs: Record<string, string>, text: string): string =>
+  `<${tag}${Object.entries(attrs)
+    .map(([k, v]) => ` ${k}="${v}"`)
+    .join('')}>\n<instructions>Read it and wait for the person.</instructions>\n\n${text}\n</${tag}>`;
+
+const HANDOFF_NOTE =
+  '## Goal\nПочинить падение оплаты заказа после вчерашнего выката.\n\n' +
+  '## Decisions\n- Таймаут шлюза вынесен в конфиг, по умолчанию 15 с.\n- Повтор только для сетевых ошибок.\n\n' +
+  '## Current state\nФикс в ветке, юнит-тесты зелёные, e2e не гонялся.\n\n' +
+  '## Next steps\n1. Прогнать e2e оплаты.\n2. Открыть MR.\n\n' +
+  '## Files\n- `internal/pay/gateway.go`\n- `internal/pay/gateway_test.go`\n\n' +
+  '## Verify\n`go test ./internal/pay/...`\n\n## Gotchas\nСтенд отвечает медленно по утрам: таймаут не трогать.';
+
+const SHEET_DRAFTS: Record<TSheetMode, { text: string; tokens: number; turns: number }> = {
+  [SHEET_MODE.excerpt]: {
+    text:
+      '### The person (first request)\nНайди, почему после вчерашнего выката падает оплата заказа\n\n' +
+      '_… 4 turns in between are left out …_\n\n### The person\nА повтор запроса нужен?\n\n' +
+      '### Claude\nТолько для сетевых ошибок: на 4xx повтор опасен.\n\nCommands:\n- `go test ./internal/pay/...` → ok',
+    tokens: 2140,
+    turns: 3,
+  },
+  [SHEET_MODE.note]: { text: HANDOFF_NOTE, tokens: 160, turns: 0 },
+  [SHEET_MODE.result]: {
+    text: 'Сделано: повтор запроса к шлюзу только для сетевых ошибок.\nФайлы: `internal/pay/retry.go`.\nОсталось: e2e.',
+    tokens: 40,
+    turns: 0,
+  },
+};
+
+const CODEX_AGENT: IPickerAgent = {
+  provider: 'codex',
+  name: 'Codex',
+  short: 'Codex',
+  canSwitch: true,
+  available: true,
+  status: 'ready',
+  models: [
+    {
+      id: 'gpt-5.5',
+      label: 'GPT-5.5',
+      hint: 'Codex',
+      efforts: ['low', 'medium', 'high', 'xhigh'],
+      defaultEffort: 'high',
+    },
+  ],
+};
+
+const GALLERY_LINKS: IChatLinks = { has: () => true, open: (id) => toast(id) };
+
 interface IScene {
   items: FeedItem[] | null;
   /** The pictures the messages name (ConvSnapshot.pictures), with their bytes. */
@@ -531,6 +588,8 @@ interface IScene {
   answerFails?: boolean;
   /** The person's messages can be edited to go on from them; busy: the agent works and is stopped first. */
   rewind?: 'idle' | 'busy' | 'no-snapshot';
+  /** The handoff's preview (a model of the other agent picked) or a fork's «Влить обратно», open from the start. */
+  sheet?: TSheetKind | null;
   /** Changes over time: the scene's own script, run once it is on screen. */
   script?: (set: (patch: Partial<IScene>) => void, now: Ms) => () => void;
 }
@@ -792,6 +851,90 @@ const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
         rewind: 'idle',
       };
     },
+  },
+  fork: {
+    title: 'Ответвление',
+    build: (now) => {
+      const [first, ...rest] = history(now);
+      return {
+        items: [
+          first,
+          {
+            kind: 'origin',
+            key: 'origin',
+            at: now - 30 * MIN,
+            fork: true,
+            fromId: 'tab-gallery',
+            title: 'Падает оплата заказа',
+            from: null,
+            to: null,
+          },
+          ...rest,
+        ],
+      };
+    },
+  },
+  handoff: {
+    title: 'Передача контекста',
+    build: (now) => ({
+      items: [
+        {
+          kind: 'origin',
+          key: 'origin',
+          at: now - 20 * MIN,
+          fork: false,
+          fromId: 'tab-gallery',
+          title: 'Падает оплата заказа',
+          from: 'Opus 5.5',
+          to: 'GPT-5.5',
+        },
+        turnOf({
+          prompt: contextBlock(
+            'handoff',
+            {
+              from: 'tab-gallery',
+              title: 'Падает оплата заказа',
+              agent: 'claude',
+              model: 'claude-opus-5-5',
+              mode: 'note',
+            },
+            HANDOFF_NOTE,
+          ),
+          at: now - 20 * MIN,
+          minutes: 1,
+          steps: null,
+          answer:
+            'Принял: фикс таймаута в ветке, осталось прогнать e2e оплаты и открыть MR. Жду следующего сообщения.',
+        }),
+      ],
+    }),
+  },
+  merged: {
+    title: 'Итог ответвления',
+    build: (now) => ({
+      items: [
+        ...history(now).slice(0, 1),
+        turnOf({
+          prompt: contextBlock(
+            'fork-result',
+            { from: 'tab-gallery', title: 'Повтор запроса', agent: 'claude' },
+            SHEET_DRAFTS.result.text,
+          ),
+          at: now - 4 * MIN,
+          minutes: 1,
+          steps: null,
+          answer: 'Учёл: повтор только для сетевых ошибок уже в ветке, e2e остаётся за нами.',
+        }),
+      ],
+    }),
+  },
+  'handoff-sheet': {
+    title: 'Передать в Codex',
+    build: (now) => ({ items: history(now), sheet: SHEET_KIND.handoff }),
+  },
+  'merge-sheet': {
+    title: 'Влить обратно',
+    build: (now) => ({ items: history(now), sheet: SHEET_KIND.merge }),
   },
   peers: {
     title: 'Сообщения сессий',
@@ -1433,6 +1576,10 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
           ],
           locked: true,
           onChange: () => {},
+          handoff: {
+            agents: [CODEX_AGENT],
+            onPick: () => setScene((current) => ({ ...current, sheet: SHEET_KIND.handoff })),
+          },
         }}
         attachments={scene.attachments ?? []}
         quotes={scene.quotes}
@@ -1466,79 +1613,110 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
     </>
   );
 
+  const sheet = scene.sheet ?? null;
+  const closeSheet = () => setScene((current) => ({ ...current, sheet: null }));
+  const draftOf = (mode: TSheetMode) =>
+    later(true, mode === SHEET_MODE.excerpt ? ANSWER_MS : 1600).then(() => ({
+      ok: true as const,
+      draft: SHEET_DRAFTS[mode],
+    }));
+
   return (
-    <MessagePictures.Provider value={scene.pictures ?? null}>
-      <RewindActions value={rewindActions}>
-        <SelBar
-          onAdd={(text, note) => {
-            const quote = { id: `q${Date.now()}`, text, note };
-            setScene((current) => ({
-              ...current,
-              quotes: [
-                ...(current.quotes ?? []),
-                { id: quote.id, label: quoteLabel(quote), title: quoteTitle(quote), remark: note !== null },
-              ],
-            }));
-          }}
-        />
-        <Feed
-          items={scene.items}
-          failed={scene.failed}
-          onRetryLoad={() => setScene((current) => ({ ...current, failed: false }))}
-          hasOlder={scene.hasOlder ?? false}
-          loadingOlder={loadingOlder}
-          onLoadOlder={() => {
-            setLoadingOlder(true);
-            setTimeout(() => {
-              setLoadingOlder(false);
+    <ChatLinks.Provider value={GALLERY_LINKS}>
+      <MessagePictures.Provider value={scene.pictures ?? null}>
+        <RewindActions value={rewindActions}>
+          <SelBar
+            onAdd={(text, note) => {
+              const quote = { id: `q${Date.now()}`, text, note };
               setScene((current) => ({
                 ...current,
-                hasOlder: false,
-                items: current.items && [...history(startedAt - 300 * MIN), ...current.items],
+                quotes: [
+                  ...(current.quotes ?? []),
+                  { id: quote.id, label: quoteLabel(quote), title: quoteTitle(quote), remark: note !== null },
+                ],
               }));
-            }, ANSWER_MS);
-          }}
-          density={scene.density ?? 'compact'}
-          offline={scene.offline ?? false}
-          enterAfter={startedAt}
-          machineName={scene.machine ?? 'runner-2'}
-          refs={REFS}
-          onOpenRef={() => {}}
-          onOpenFile={(path) => toast(path)}
-          onOpenOutput={(output) => toast(`${output.kind}: ${output.ref}`)}
-          shown={shown}
-          onLoadSteps={(turnId) =>
-            new Promise<boolean>((done) =>
+            }}
+          />
+          <Feed
+            items={scene.items}
+            failed={scene.failed}
+            onRetryLoad={() => setScene((current) => ({ ...current, failed: false }))}
+            hasOlder={scene.hasOlder ?? false}
+            loadingOlder={loadingOlder}
+            onLoadOlder={() => {
+              setLoadingOlder(true);
               setTimeout(() => {
+                setLoadingOlder(false);
                 setScene((current) => ({
                   ...current,
-                  items:
-                    current.items?.map((item) =>
-                      item.kind === 'turn' && item.key === turnId
-                        ? { ...item, steps: workSteps(item.turn.startedAt) }
-                        : item,
-                    ) ?? null,
+                  hasOlder: false,
+                  items: current.items && [...history(startedAt - 300 * MIN), ...current.items],
                 }));
-                done(true);
-              }, ANSWER_MS),
-            )
-          }
-          onContinueTurn={() => later()}
-          onRetryTurn={() => later()}
-          onRetryMessage={() => later(false)}
-          onDeleteMessage={(clientId) =>
-            later().then(() =>
-              setScene((current) => ({
-                ...current,
-                items: current.items?.filter((item) => item.key !== clientId) ?? null,
-              })),
-            )
-          }
-          renderGate={renderGate}
-          dock={dock}
+              }, ANSWER_MS);
+            }}
+            density={scene.density ?? 'compact'}
+            offline={scene.offline ?? false}
+            enterAfter={startedAt}
+            machineName={scene.machine ?? 'runner-2'}
+            refs={REFS}
+            onOpenRef={() => {}}
+            onOpenFile={(path) => toast(path)}
+            onOpenOutput={(output) => toast(`${output.kind}: ${output.ref}`)}
+            shown={shown}
+            onLoadSteps={(turnId) =>
+              new Promise<boolean>((done) =>
+                setTimeout(() => {
+                  setScene((current) => ({
+                    ...current,
+                    items:
+                      current.items?.map((item) =>
+                        item.kind === 'turn' && item.key === turnId
+                          ? { ...item, steps: workSteps(item.turn.startedAt) }
+                          : item,
+                      ) ?? null,
+                  }));
+                  done(true);
+                }, ANSWER_MS),
+              )
+            }
+            onContinueTurn={() => later()}
+            onRetryTurn={() => later()}
+            onRetryMessage={() => later(false)}
+            onDeleteMessage={(clientId) =>
+              later().then(() =>
+                setScene((current) => ({
+                  ...current,
+                  items: current.items?.filter((item) => item.key !== clientId) ?? null,
+                })),
+              )
+            }
+            renderGate={renderGate}
+            onForkTurn={() => later().then(() => toast('fork'))}
+            dock={dock}
+          />
+        </RewindActions>
+        <HandoffSheet
+          open={sheet === SHEET_KIND.handoff}
+          onClose={closeSheet}
+          title="Передать в Codex · GPT-5.5"
+          lead="Новый чат в той же папке начнёт с этого текста. Чат на Opus 5.5 останется как есть."
+          modes={[SHEET_MODE.excerpt, SHEET_MODE.note]}
+          sendLabel="Передать"
+          onDraft={draftOf}
+          onSend={() => later()}
         />
-      </RewindActions>
-    </MessagePictures.Provider>
+        <HandoffSheet
+          open={sheet === SHEET_KIND.merge}
+          onClose={closeSheet}
+          title="Влить обратно в «Падает оплата заказа»"
+          lead="Итог этого ответвления уйдёт сообщением в исходный чат — в его очередь."
+          modes={[SHEET_MODE.result]}
+          sendLabel="Влить"
+          onDraft={draftOf}
+          onSend={() => later()}
+        />
+      </MessagePictures.Provider>
+    </ChatLinks.Provider>
   );
 };
 

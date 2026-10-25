@@ -36,6 +36,7 @@ import WaitingLine from '@/next/features/chat/waiting';
 import TurnView, { type ITurnHandlers } from '@/next/features/chat/turn';
 import type { FeedDensity, FeedItem, Ms, RefInfo, RefKind } from '@/next/features/chat/types';
 import ModelSwitchRow from '@/next/features/chat/model-switch';
+import OriginRow from '@/next/features/chat/origin-row';
 import PeerNotes from '@/next/features/chat/peer-note';
 import { RewindablePrompt, RewoundRow } from '@/next/features/chat/rewind';
 import SystemNote, { TerminalStopNote } from '@/next/features/chat/system-note';
@@ -165,6 +166,7 @@ const Row = memo(({ item, open, enter, offline, machineName, handlers, modelLabe
     >
       {item.kind === 'switch' && <ModelSwitchRow item={item} label={modelLabel} />}
       {item.kind === 'rewound' && <RewoundRow item={item} />}
+      {item.kind === 'origin' && <OriginRow item={item} />}
       {/* The bubble is the same element going out and as the turn's prompt: it settles in place. */}
       {item.kind === 'outgoing' ? (
         <UserMessage
@@ -213,7 +215,7 @@ const Spacer = ({ px }: { px: number }) => (
 
 const startOf = (item: FeedItem): Ms => {
   if (item.kind === 'turn') return item.turn.startedAt;
-  if (item.kind === 'switch' || item.kind === 'rewound') return item.at;
+  if (item.kind === 'switch' || item.kind === 'rewound' || item.kind === 'origin') return item.at;
   return item.message.createdAt;
 };
 
@@ -522,6 +524,7 @@ const Feed = (props: IFeedProps) => {
     });
   }, []);
 
+  const canFork = props.onForkTurn !== undefined;
   // Stable handlers for memoized rows: they call the latest props.
   const handlers = useMemo<ITurnHandlers>(
     () => ({
@@ -533,8 +536,9 @@ const Feed = (props: IFeedProps) => {
       onDeleteMessage: (clientId) => latest.current.onDeleteMessage(clientId),
       onResendMessage: (clientId) => latest.current.onResendMessage?.(clientId) ?? Promise.resolve(),
       renderGate: (permissionId) => latest.current.renderGate?.(permissionId) ?? null,
+      onForkTurn: canFork ? (turnId) => latest.current.onForkTurn?.(turnId) ?? Promise.resolve() : undefined,
     }),
-    [toggle],
+    [toggle, canFork],
   );
 
   const shown = props.shown ?? SHOWN_BY_DEFAULT;

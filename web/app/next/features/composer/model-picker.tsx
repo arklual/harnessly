@@ -51,6 +51,14 @@ export interface IModelPickerProps {
    * is the one model, as ever.
    */
   multi?: { chosen: readonly IModelChoice[]; onToggle: (choice: IModelChoice) => void };
+  /**
+   * A created chat offers the other agents too: a model of one of them is no switch but a handoff of the context to a
+   * new chat (`onPick` opens its preview). Absent: only the chat's own agent shows.
+   */
+  handoff?: {
+    agents: readonly IPickerAgent[];
+    onPick: (target: IPickerAgent, model: AgentModel) => void;
+  } | null;
 }
 
 /** The stops of a model's slider, in the order of the protocol's efforts. */
@@ -73,6 +81,7 @@ const ModelPicker = ({
   ultracodeAsked = null,
   onChange,
   multi,
+  handoff = null,
 }: IModelPickerProps) => {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<TView>(VIEW.effort);
@@ -83,6 +92,11 @@ const ModelPicker = ({
   const sliderRef = useRef<HTMLDivElement>(null);
 
   const agent = agents.find((a) => a.provider === value.provider) ?? agents[0];
+  // The agents of the second screen: the chat's own, then those a handoff goes to.
+  const listed = handoff
+    ? [...agents, ...handoff.agents.filter((a) => !agents.some((own) => own.provider === a.provider))]
+    : agents;
+  const segmented = !locked || listed.length > 1;
   const model = modelOf(agent, value.model);
   // The depth is the one the chat is known to run at: a model's default is not made up for a chat that never said.
   const effort = value.effort;
@@ -90,7 +104,7 @@ const ModelPicker = ({
   const step = effort ? stops.indexOf(effort) : -1;
   const browseIndex = Math.max(
     0,
-    agents.findIndex((a) => a.provider === browse),
+    listed.findIndex((a) => a.provider === browse),
   );
   const frozen = !!blocked || !!busy;
   const ultracodeOffered = offersUltracode && model?.ultracode === true;
@@ -177,7 +191,14 @@ const ModelPicker = ({
     if (event.currentTarget.hasPointerCapture(event.pointerId)) stepAt(event.clientX);
   };
 
+  // Another agent of a created chat is a handoff: the preview opens, the chat stays as it is.
+  const crosses = (target: IPickerAgent) => locked && target.provider !== value.provider;
   const pick = (target: IPickerAgent, next: AgentModel, add = false) => {
+    if (handoff && crosses(target)) {
+      close();
+      handoff.onPick(target, next);
+      return;
+    }
     if (frozen) return;
     if (add && multi) {
       multi.onToggle(withModel(value, target, next));
@@ -320,13 +341,13 @@ const ModelPicker = ({
                   onClick={() => setView(VIEW.effort)}
                 >
                   <Icon name="chevron-left" size="sm" />
-                  <span>{locked ? t('next.picker.modelTitle') : t('next.picker.agentModelTitle')}</span>
+                  <span>{segmented ? t('next.picker.agentModelTitle') : t('next.picker.modelTitle')}</span>
                 </button>
               </div>
-              {!locked && (
-                <div className="hx-seg" data-n={agents.length} data-a={browseIndex}>
+              {segmented && (
+                <div className="hx-seg" data-n={listed.length} data-a={browseIndex}>
                   <span className="hx-seg__glider" />
-                  {agents.map((a) => (
+                  {listed.map((a) => (
                     <button
                       key={a.provider}
                       type="button"
@@ -341,16 +362,22 @@ const ModelPicker = ({
                 </div>
               )}
               <div className="hx-carousel">
-                <div className="hx-carousel__track" data-n={agents.length} data-a={browseIndex}>
-                  {agents.map((a, index) => {
+                <div className="hx-carousel__track" data-n={listed.length} data-a={browseIndex}>
+                  {listed.map((a, index) => {
                     const active = index === browseIndex;
+                    const across = crosses(a);
                     return (
                       <div key={a.provider} className="hx-options" data-active={active} role="listbox">
                         {!a.available && <div className="hx-options__note">{unavailableNote(a)}</div>}
+                        {a.available && across && (
+                          <div className="hx-options__note">
+                            {t('next.handoff.pickNote', { agent: a.short })}
+                          </div>
+                        )}
                         {a.available &&
                           a.models.map((m) => (
                             <div key={m.id} className="hx-option-row" data-multi={multi ? '' : undefined}>
-                              {multi && (
+                              {multi && !across && (
                                 <button
                                   type="button"
                                   role="checkbox"
@@ -369,7 +396,8 @@ const ModelPicker = ({
                                 role="option"
                                 className="hx-option"
                                 tabIndex={active ? 0 : -1}
-                                disabled={frozen}
+                                disabled={frozen && !across}
+                                data-handoff={across || undefined}
                                 aria-selected={isChosen(a, m)}
                                 onClick={(event) =>
                                   pick(a, m, event.shiftKey || event.ctrlKey || event.metaKey)
@@ -377,9 +405,18 @@ const ModelPicker = ({
                               >
                                 <span className="hx-option__text">
                                   <span className="hx-option__name">{m.label}</span>
-                                  {m.hint && <span className="hx-option__desc">{m.hint}</span>}
+                                  {across && (
+                                    <span className="hx-option__desc">
+                                      {t('next.handoff.pickOption', { agent: a.short })}
+                                    </span>
+                                  )}
+                                  {!across && m.hint && <span className="hx-option__desc">{m.hint}</span>}
                                 </span>
-                                <Icon name="check" size="sm" className="hx-option__check" />
+                                {across ? (
+                                  <Icon name="arrow-left-right" size="sm" className="hx-option__go" />
+                                ) : (
+                                  <Icon name="check" size="sm" className="hx-option__check" />
+                                )}
                               </button>
                             </div>
                           ))}

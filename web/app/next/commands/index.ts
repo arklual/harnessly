@@ -13,6 +13,7 @@ import type {
   AttachmentRef,
   ConvId,
   Effort,
+  HandoffMode,
   Launch,
   MachineId,
   Model,
@@ -33,7 +34,14 @@ export {
   type Outgoing,
 } from '@/next/commands/messages';
 export { uploadFile, type UploadOutcome } from '@/next/commands/uploads';
-export { loadEntries, loadOlderTurns, loadOutput, loadRewindPlan, loadRewound } from '@/next/commands/pages';
+export {
+  loadEntries,
+  loadHandoffDraft,
+  loadOlderTurns,
+  loadOutput,
+  loadRewindPlan,
+  loadRewound,
+} from '@/next/commands/pages';
 
 /** Per item the chosen options, or the person's own text with choices [] — never both. */
 export type Answers = { i: number; choices: number[]; text?: string }[];
@@ -141,7 +149,11 @@ export function resumeSession(
   m: MachineId,
   session: { provider: Provider; sessionId: string; cwd: string },
 ): OpHandle & { conversation: Promise<ConvId | null> } {
-  const handle = runCommand(m, 'conversation.resume', session);
+  return opening(m, runCommand(m, 'conversation.resume', session));
+}
+
+/** A command that opens a new conversation: resolves with its id, its channel held from its first event meanwhile. */
+function opening(m: MachineId, handle: OpHandle): OpHandle & { conversation: Promise<ConvId | null> } {
   const conversation = handle.done.then((st) => {
     if (st.k !== 'done' || !st.result.id) return null;
     const id = st.result.id as ConvId;
@@ -154,6 +166,27 @@ export function resumeSession(
   });
   return { ...handle, conversation };
 }
+
+/** A branch of the conversation after a finished turn (the last one without `atTurn`), as a new conversation. */
+export const forkConversation = (m: MachineId, id: ConvId, atTurn?: TurnId) =>
+  opening(m, runCommand(m, 'conversation.fork', atTurn ? { id, atTurn } : { id }));
+
+/** A new conversation on another agent or model that starts from `text`, the context the person approved. */
+export const handoffConversation = (
+  m: MachineId,
+  id: ConvId,
+  to: { provider: Provider; model: Model | null },
+  mode: HandoffMode,
+  text: string,
+) =>
+  opening(
+    m,
+    runCommand(m, 'conversation.handoff', { id, provider: to.provider, model: to.model, mode, text }),
+  );
+
+/** A fork's result into the queue of the conversation it came from; the result's id is that conversation. */
+export const mergeConversation = (m: MachineId, id: ConvId, text: string) =>
+  runCommand(m, 'conversation.merge', { id, text });
 
 export interface NewConversation {
   where: { projectId: string } | { cwd: string };

@@ -8,6 +8,7 @@ import type {
   Message,
   ModelSwitchItem,
   NoticeEntry,
+  OriginItem,
   OutgoingItem,
   PeerEntry,
   RewoundItem,
@@ -207,6 +208,22 @@ export const withRewinds = (
     for (const r of after.get(item.key) ?? []) if (item.turn.startedAt <= r.at) out.push(r);
   }
   return out;
+};
+
+/**
+ * Where the conversation came from, in its place: after the turn a fork branched at when that turn is in the feed (a
+ * fork of the agent's own session has the history up to it), else above everything once the feed reaches its start.
+ */
+export const withOrigin = (
+  items: readonly FeedItem[],
+  origin: OriginItem | null,
+  atTurn: string | null,
+  hasOlder: boolean,
+): readonly FeedItem[] => {
+  if (!origin) return items;
+  const at = atTurn === null ? -1 : items.findIndex((item) => item.kind === 'turn' && item.key === atTurn);
+  if (at >= 0) return [...items.slice(0, at + 1), origin, ...items.slice(at + 1)];
+  return hasOlder ? items : [origin, ...items];
 };
 
 export class ItemsBuilder {

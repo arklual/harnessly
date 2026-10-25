@@ -23,7 +23,9 @@ import { pageText, settled } from '@/next/bindings/outcome';
 import ChatDock, { type IDockExtra } from '@/next/bindings/chat-dock';
 import { uploadSrc } from '@/next/commands/uploads';
 import { AttachmentSrc } from '@/next/ui/attachment-thumb';
-import { useFeedItems } from '@/next/bindings/feed-items';
+import { useFeedItems, withOrigin } from '@/next/bindings/feed-items';
+import { useChatHandoff } from '@/next/bindings/chat-handoff';
+import { ChatLinks } from '@/next/features/chat/handoff';
 import { terminalStopText } from '@/next/bindings/shell-model';
 import { modelName, pickerAgentOf } from '@/next/features/composer/agents';
 import Feed from '@/next/features/chat/feed';
@@ -115,11 +117,16 @@ const ChatView = ({
 }: IChatViewProps) => {
   useConversationChannel(machine, conv);
   const read = useFeedItems(conv, machine);
-  const items = read ?? pendingItems;
   const feed = useFeed(conv);
   const connection = useConnection(machine);
   const machineView = useMachine(machine);
   const record = useConversation(conv);
+  const handoff = useChatHandoff(machine, conv, record);
+  const hasOlderTurns = (feed?.beforeTurnId ?? null) !== null;
+  const items = useMemo(
+    () => (read ? [...withOrigin(read, handoff.origin, handoff.originTurn, hasOlderTurns)] : pendingItems),
+    [read, pendingItems, handoff.origin, handoff.originTurn, hasOlderTurns],
+  );
   const waitingAgents = useWaitingAgents(conv);
   const workingSince = record?.state.k === 'working' ? record.state.since : null;
   const terminalStop = record ? terminalStopText(record) : null;
@@ -280,57 +287,63 @@ const ChatView = ({
 
   return (
     <AttachmentSrc.Provider value={srcOf}>
-      <MessagePictures.Provider value={pictures}>
-        <PeerActions.Provider value={peerActions}>
-          <RewindActions value={rewindActions}>
-            <Feed
-              items={items}
-              failed={notFound || wait.expired}
-              failedReason={notFound ? null : failedReason}
-              onRetryLoad={() => {
-                onRetryLoad();
-                wait.restart();
-              }}
-              olderFailed={olderFailed}
-              hasOlder={before !== null}
-              loadingOlder={loadingOlder}
-              catchingUp={catchingUp}
-              onLoadOlder={onLoadOlder}
-              density={density}
-              offline={connection !== undefined && connection.k !== 'live'}
-              enterAfter={feed?.subscribedAt ?? openedAt}
-              machineName={machineView?.machine.name ?? machine}
-              workingSince={workingSince}
-              terminalStop={terminalStop}
-              goalReached={record?.goal?.status === 'met' ? record.goal.text : null}
-              waiting={waitingAgents.length > 0 ? { agents: waitingAgents, onOpen: onShowBackground } : null}
-              modelLabel={modelLabel}
-              onOpenFile={onOpenFile}
-              onOpenOutput={onOpenOutput}
-              shown={shown}
-              onOpenRef={(kind, label, href) => {
-                if (kind === 'file' && !href) onOpenFile?.(label.replace(/:\d+$/, ''));
-                else onOpenRef?.(href ?? label);
-              }}
-              onLoadSteps={onLoadSteps}
-              onContinueTurn={() => resend(t('next.turnEnd.continueText'))}
-              onRetryTurn={(turnId) => resend(turnPrompt.get(turnId) ?? t('next.turnEnd.continueText'))}
-              onRetryMessage={(clientId) => settled(retryMessage(clientId))}
-              onResendMessage={(clientId) => {
-                resendRefused(clientId);
-                return Promise.resolve();
-              }}
-              onDeleteMessage={(clientId) => {
-                const m = messagesStore.get(clientId);
-                if (!m) return Promise.resolve();
-                return settled(cancelMessage(clientId));
-              }}
-              renderGate={renderGate}
-              dock={<ChatDock conv={conv} machine={machine} extra={dockExtra} />}
-            />
-          </RewindActions>
-        </PeerActions.Provider>
-      </MessagePictures.Provider>
+      <ChatLinks.Provider value={handoff.links}>
+        <MessagePictures.Provider value={pictures}>
+          <PeerActions.Provider value={peerActions}>
+            <RewindActions value={rewindActions}>
+              <Feed
+                items={items}
+                failed={notFound || wait.expired}
+                failedReason={notFound ? null : failedReason}
+                onRetryLoad={() => {
+                  onRetryLoad();
+                  wait.restart();
+                }}
+                olderFailed={olderFailed}
+                hasOlder={before !== null}
+                loadingOlder={loadingOlder}
+                catchingUp={catchingUp}
+                onLoadOlder={onLoadOlder}
+                density={density}
+                offline={connection !== undefined && connection.k !== 'live'}
+                enterAfter={feed?.subscribedAt ?? openedAt}
+                machineName={machineView?.machine.name ?? machine}
+                workingSince={workingSince}
+                terminalStop={terminalStop}
+                goalReached={record?.goal?.status === 'met' ? record.goal.text : null}
+                waiting={
+                  waitingAgents.length > 0 ? { agents: waitingAgents, onOpen: onShowBackground } : null
+                }
+                modelLabel={modelLabel}
+                onOpenFile={onOpenFile}
+                onOpenOutput={onOpenOutput}
+                shown={shown}
+                onOpenRef={(kind, label, href) => {
+                  if (kind === 'file' && !href) onOpenFile?.(label.replace(/:\d+$/, ''));
+                  else onOpenRef?.(href ?? label);
+                }}
+                onLoadSteps={onLoadSteps}
+                onContinueTurn={() => resend(t('next.turnEnd.continueText'))}
+                onRetryTurn={(turnId) => resend(turnPrompt.get(turnId) ?? t('next.turnEnd.continueText'))}
+                onRetryMessage={(clientId) => settled(retryMessage(clientId))}
+                onResendMessage={(clientId) => {
+                  resendRefused(clientId);
+                  return Promise.resolve();
+                }}
+                onDeleteMessage={(clientId) => {
+                  const m = messagesStore.get(clientId);
+                  if (!m) return Promise.resolve();
+                  return settled(cancelMessage(clientId));
+                }}
+                renderGate={renderGate}
+                onForkTurn={handoff.onForkTurn}
+                dock={<ChatDock conv={conv} machine={machine} extra={dockExtra} handoff={handoff.handoff} />}
+              />
+            </RewindActions>
+          </PeerActions.Provider>
+        </MessagePictures.Provider>
+      </ChatLinks.Provider>
+      {handoff.sheets}
       <SelBar onAdd={(text, note) => addQuote(conv, text, note)} />
     </AttachmentSrc.Provider>
   );

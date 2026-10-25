@@ -17,6 +17,7 @@ import Spinner from '@/next/ui/spinner';
 import usePending, { isBusy, PENDING } from '@/next/ui/use-pending';
 import { plural, t } from '@/next/i18n';
 import { clock, duration } from '@/next/i18n/format';
+import '@/next/styles/handoff.css';
 
 const FAILURE_KEYS: Record<TurnFailureCode, string> = {
   'api-error': 'next.turnEnd.apiError',
@@ -37,7 +38,36 @@ export interface ITurnHandlers {
   /** A refused message sent again, as a new one; the refused one goes. */
   onResendMessage?: (clientId: string) => Promise<unknown>;
   renderGate?: (permissionId: string) => ReactNode;
+  /** A new chat that branches off after this finished turn; absent where the machine cannot fork. */
+  onForkTurn?: (turnId: string) => Promise<unknown>;
 }
+
+/** Under a finished answer: «Ответвить отсюда», a new chat with the history up to here. */
+const TurnActions = ({
+  turnId,
+  onFork,
+}: {
+  turnId: string;
+  onFork: (turnId: string) => Promise<unknown>;
+}) => {
+  const action = usePending<'fork'>();
+  const busy = isBusy(action.phase);
+  return (
+    <div className="hx-turnacts">
+      <button
+        type="button"
+        className="hx-turnacts__btn hx-tipped"
+        aria-label={t('next.handoff.forkHere')}
+        aria-busy={busy || undefined}
+        disabled={busy}
+        onClick={() => void action.run('fork', () => onFork(turnId))}
+      >
+        {busy ? <Spinner /> : <Icon name="git-fork" size="sm" />}
+        <span className="hx-tip">{t('next.handoff.forkHere')}</span>
+      </button>
+    </div>
+  );
+};
 
 const TurnEnd = ({ item, handlers }: { item: TurnItem; handlers: ITurnHandlers }) => {
   const action = usePending<'continue' | 'retry'>();
@@ -213,6 +243,9 @@ const TurnView = ({ item, open, machineName, handlers }: ITurnViewProps) => {
       {item.answer && <Md md={item.answer.md} />}
       <Outputs item={item} />
       <TurnEnd item={item} handlers={handlers} />
+      {handlers.onForkTurn && turn.status === 'done' && item.answer && (
+        <TurnActions turnId={turn.id} onFork={handlers.onForkTurn} />
+      )}
     </>
   );
   return (

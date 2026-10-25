@@ -607,3 +607,23 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
     (kept out of `git status` by the repository's exclude file) and the record's `cwd` is the matching folder in it. A
     folder that is no repository, or has no commit yet, is used as it is; a worktree that could not be made is
     `refused{internal}`.
+60. **Forks, handoffs and merges.** Features `fork` and `handoff`. `conversation.fork {opId, id, atTurn?}` opens a new
+    conversation that branches off after a finished turn (`atTurn`, the last finished one when absent; a live turn is
+    refused `agent-working`, an unknown one `not-found`). Claude forks its own session: the runtime copies the
+    transcript up to the cut under a new session id and resumes the copy, so the new chat has the history up to there.
+    Codex forks with its CLI, which takes the whole session: at the last turn of an agent at rest; anywhere else the
+    fork starts with an excerpt up to the turn as its first message. `conversation.handoff {opId, id, provider, model,
+    mode: "excerpt" | "note", text}` opens a conversation on another agent or model in the same folder and project
+    whose first message is `text` (at most 90 000 characters), the context the person approved. Both answer `accepted`
+    on `convs` with the new id; the source is not changed. The new record carries `origin {k: "fork" | "handoff",
+    fromId, fromTitle, fromProvider, fromModel, atTurn?, via: "session" | "excerpt" | "note", at}`.
+    `conversation.merge {opId, id, text}` sends a fork's result into the queue of the conversation it came from, as a
+    queued message on that conversation's channel; its result's `id` is that conversation (`unsupported` for a
+    conversation with no origin). The texts travel in blocks the page draws as cards: a handoff's first message is
+    `<handoff from title agent model mode [kind="fork"]>` with instructions for the agent and the text, a merge is
+    `<fork-result from title agent>`. `POST /conversations/{id}/handoff-draft {mode: "excerpt" | "note" | "result",
+    provider?, model?}` answers `{mode, text, tokens, turns}`: an excerpt (the first request, the newest turns whole,
+    the results of key commands, within 16k tokens and a quarter of the target model's window, no reasoning, tool
+    state or attachments), or a note the agent writes from a throwaway fork of its session with no tools that change
+    anything (Claude through the side chat's fork, Codex by `codex exec fork --ephemeral` read-only); `result` is a
+    fork's note for its merge. A note takes up to 3 minutes; one is written at a time per conversation (`conflict`).

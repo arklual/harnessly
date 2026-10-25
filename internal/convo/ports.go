@@ -53,6 +53,9 @@ type LaunchRequest struct {
 	// session's transcript, which the conversation already shows.
 	ResumeSessionID string
 	TranscriptPath  string
+	// Fork starts the agent on a fork of ResumeSessionID made by its CLI (Codex's `fork`): a session of its own with the
+	// other's history, found as a fresh one's is. TranscriptPath is "" then.
+	Fork bool
 	// First is the text the agent starts with as its first prompt (a message the conversation carries by the launch,
 	// never typed); "" for none.
 	First string

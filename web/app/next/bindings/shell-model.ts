@@ -9,6 +9,7 @@ import {
   createFavGroup,
   deleteConversation,
   stopTerminal,
+  forkConversation,
   deleteFavGroup,
   moveConversation,
   moveFavGroup,
@@ -37,7 +38,8 @@ import {
   type TMachineTone,
 } from '@/next/features/sidebar/types';
 import { locale, plural, t } from '@/next/i18n';
-import { routePath, ROUTE } from '@/next/routes/routes';
+import { goTo, routePath, ROUTE } from '@/next/routes/routes';
+import { requestUi, UI_REQUEST } from '@/next/stores/ui-requests';
 import type {
   Conversation,
   HealthIssue,
@@ -274,7 +276,9 @@ export function useShellModel(): IShellModel {
   const connection = useConnection(active);
   const linkDown = connection?.k === 'stale' || connection?.k === 'offline';
 
-  const canStop = machines?.find((v) => v.machine.id === active)?.features.includes('terminal-stop') ?? false;
+  const features = machines?.find((v) => v.machine.id === active)?.features;
+  const canStop = features?.includes('terminal-stop') ?? false;
+  const canFork = features?.includes('fork') ?? false;
   const chats = useMemo<readonly ISidebarChat[] | null>(
     () =>
       convs &&
@@ -303,9 +307,11 @@ export function useShellModel(): IShellModel {
                 },
               }
             : {}),
+          canFork: canFork && c.lastTurn !== null,
+          canMerge: canFork && c.origin?.k === 'fork',
         };
       }),
-    [convs, linkDown, canStop],
+    [convs, linkDown, canStop, canFork],
   );
   const favorites = useFavorites(active);
   const listedProjects = useProjects(active);
@@ -361,6 +367,13 @@ export function useShellModel(): IShellModel {
       // The person confirmed in the menu, which says that work going on stops too.
       onStopTerminal: (id) => settled(stopTerminal(machineOfChat(id), id as Conversation['id'], true)),
       onCopyLink: (id) => copyText(chatUrl(id)),
+      onFork: async (id) => {
+        const handle = forkConversation(machineOfChat(id), chat(id));
+        await settled(handle);
+        const conv = await handle.conversation;
+        if (conv) goTo({ kind: ROUTE.chat, id: conv });
+      },
+      onMerge: () => requestUi(UI_REQUEST.merge),
     };
   }, [active, retitle]);
 

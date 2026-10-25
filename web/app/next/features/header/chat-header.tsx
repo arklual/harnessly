@@ -201,6 +201,15 @@ const ChatHeader = ({
               const onRetitle = actions.onRetitle;
               if (onRetitle) chatAction(t('next.sidebar.retitleFailed'), onRetitle);
             }}
+            onFork={
+              actions.onFork && chat.canFork
+                ? () => {
+                    const onFork = actions.onFork;
+                    if (onFork) chatAction(t('next.handoff.forkFailed'), onFork);
+                  }
+                : undefined
+            }
+            onMerge={actions.onMerge && chat.canMerge ? () => actions.onMerge?.(chat.id) : undefined}
             onGoal={goal ? () => setGoalOpen(true) : undefined}
             trigger={
               <button

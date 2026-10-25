@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { isHanded, ItemsBuilder, withRewinds, withSwitches } from '@/next/bindings/feed-items';
-import type { FeedItem, ModelSwitchItem, RewoundItem, TurnItem } from '@/next/features/chat/types';
+import { isHanded, ItemsBuilder, withOrigin, withRewinds, withSwitches } from '@/next/bindings/feed-items';
+import type {
+  FeedItem,
+  ModelSwitchItem,
+  OriginItem,
+  RewoundItem,
+  TurnItem,
+} from '@/next/features/chat/types';
 import {
   applyConvSnapshot,
   applyPermission,
@@ -546,5 +552,34 @@ describe('rewinds among the turns', () => {
       'rewound:50',
       'c',
     ]);
+  });
+});
+
+describe('where the chat came from', () => {
+  const turnAt = (id: string): TurnItem => ({ kind: 'turn', key: id, turn: { ...turn, id } }) as TurnItem;
+  const origin: OriginItem = {
+    kind: 'origin',
+    key: 'origin',
+    at: 5,
+    fork: true,
+    fromId: 'tab-a',
+    title: 'Source',
+    from: null,
+    to: null,
+  };
+  const keys = (items: readonly FeedItem[]) => items.map((x) => x.key);
+  const turns = [turnAt('a'), turnAt('b'), turnAt('c')];
+
+  it('stands after the turn a fork branched at', () => {
+    expect(keys(withOrigin(turns, origin, 'b', false))).toEqual(['a', 'b', 'origin', 'c']);
+  });
+
+  it('stands above everything when that turn is not in the feed, once the feed reaches its start', () => {
+    expect(keys(withOrigin(turns, origin, 'x:1#0', false))).toEqual(['origin', 'a', 'b', 'c']);
+    expect(keys(withOrigin(turns, origin, null, true))).toEqual(['a', 'b', 'c']);
+  });
+
+  it('leaves the items as they are for a chat started anew', () => {
+    expect(withOrigin(turns, null, null, false)).toBe(turns);
   });
 });

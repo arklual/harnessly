@@ -192,7 +192,10 @@ type Conversation struct {
 	// Rewinds are the person's rewinds of the conversation to an earlier message of theirs, oldest first, the last
 	// RewindsMax of them: the feed folds what each left behind where it was cut. Absent when there were none.
 	Rewinds []RewindMark `json:"rewinds,omitempty"`
-	Rev     int64        `json:"rev"`
+	// Origin is the conversation this one came out of: a fork of it, or its context handed to another agent or model.
+	// Absent for a conversation started anew.
+	Origin *Origin `json:"origin,omitempty"`
+	Rev    int64   `json:"rev"`
 
 	// Server only: the tmux session, the transcript and the agent's session id.
 	Session        string `json:"-"`
@@ -279,6 +282,93 @@ const (
 
 // TerminalStopBys is every TerminalStopBy, in the schema's order.
 var TerminalStopBys = []TerminalStopBy{TerminalStopPerson, TerminalStopIdle}
+
+// Origin is the conversation another one came out of, as it was then. A fork (K fork) holds the other's history up to
+// AtTurn (its last finished turn when absent): in an agent session of its own (Via session), or, where the agent CLI
+// cannot fork there, as an excerpt of it in its first message (Via excerpt). A handoff (K handoff) runs on another
+// agent or model and starts with the other's context in its first message: an excerpt of the transcript or a note the
+// other's agent wrote (Via). At is when it was made.
+type Origin struct {
+	K            OriginKind `json:"k"`
+	FromID       string     `json:"fromId"`
+	FromTitle    string     `json:"fromTitle"`
+	FromProvider Provider   `json:"fromProvider"`
+	FromModel    *Model     `json:"fromModel"`
+	AtTurn       *string    `json:"atTurn,omitempty"`
+	Via          OriginVia  `json:"via"`
+	At           Ms         `json:"at"`
+}
+
+// OriginKind is how a conversation came out of another one.
+type OriginKind string
+
+const (
+	OriginFork    OriginKind = "fork"
+	OriginHandoff OriginKind = "handoff"
+)
+
+// OriginKinds is every OriginKind, in the schema's order.
+var OriginKinds = []OriginKind{OriginFork, OriginHandoff}
+
+// OriginVia is what carried the other conversation's context: the agent's own forked session, an excerpt of the
+// transcript, or a note the agent wrote.
+type OriginVia string
+
+const (
+	ViaSession OriginVia = "session"
+	ViaExcerpt OriginVia = "excerpt"
+	ViaNote    OriginVia = "note"
+)
+
+// OriginVias is every OriginVia, in the schema's order.
+var OriginVias = []OriginVia{ViaSession, ViaExcerpt, ViaNote}
+
+// HandoffMode is how a conversation's context goes to a new one on another agent or model: an excerpt of its
+// transcript, or a note its own agent writes for the next one.
+type HandoffMode string
+
+const (
+	HandoffExcerpt HandoffMode = "excerpt"
+	HandoffNote    HandoffMode = "note"
+)
+
+// HandoffModes is every HandoffMode, in the schema's order.
+var HandoffModes = []HandoffMode{HandoffExcerpt, HandoffNote}
+
+// DraftMode is the text a handoff draft is: an excerpt or a note for a handoff, or the result note a fork sends back
+// into the conversation it came from.
+type DraftMode string
+
+const (
+	DraftExcerpt DraftMode = "excerpt"
+	DraftNote    DraftMode = "note"
+	DraftResult  DraftMode = "result"
+)
+
+// DraftModes is every DraftMode, in the schema's order.
+var DraftModes = []DraftMode{DraftExcerpt, DraftNote, DraftResult}
+
+// HandoffDraft answers POST /api/v2/conversations/{id}/handoff-draft {mode, provider?, model?}: the text a handoff
+// or a merge would carry, for the page to show and the person to edit before it goes. Tokens is its size as the
+// runtime estimates it (about four characters a token); Turns is how many of the conversation's turns an excerpt holds.
+type HandoffDraft struct {
+	Mode   DraftMode `json:"mode"`
+	Text   string    `json:"text"`
+	Tokens int       `json:"tokens"`
+	Turns  int       `json:"turns"`
+}
+
+// HandoffTextMax is the longest text a handoff or a merge carries, in characters: the message it goes in, with its
+// wrapping, stays under Limits.MaxText.
+const HandoffTextMax = 90_000
+
+// HandoffDraftRequest is the body of POST /api/v2/conversations/{id}/handoff-draft. Provider and Model name the agent
+// the context goes to: an excerpt is cut to fit its window.
+type HandoffDraftRequest struct {
+	Mode     DraftMode `json:"mode"`
+	Provider Provider  `json:"provider,omitempty"`
+	Model    string    `json:"model,omitempty"`
+}
 
 // IdleStop is after how long without work the runtime stops a conversation's terminal by itself; off never.
 type IdleStop string
@@ -1465,6 +1555,37 @@ type ConversationDeleteCmd struct {
 	Force *bool  `json:"force,omitempty"`
 }
 
+// ConversationForkCmd branches a conversation off another one after a finished turn (AtTurn; the last finished one
+// when absent). The new conversation keeps the other's folder, project, agent and model, and holds its history up to
+// there; the other stays as it is. The accepted result's ID is the new conversation's id, on convs.
+type ConversationForkCmd struct {
+	OpID   string  `json:"opId"`
+	ID     string  `json:"id"`
+	AtTurn *string `json:"atTurn,omitempty"`
+}
+
+// ConversationHandoffCmd opens a conversation on Provider and Model, in the folder and project of conversation ID, with
+// that conversation's context: Text is the excerpt or the note (the draft the page showed, as the person left it),
+// which the runtime wraps into the new conversation's first message. The conversation it came from stays as it is.
+// The accepted result's ID is the new conversation's id, on convs.
+type ConversationHandoffCmd struct {
+	OpID     string      `json:"opId"`
+	ID       string      `json:"id"`
+	Provider Provider    `json:"provider"`
+	Model    *Model      `json:"model"`
+	Mode     HandoffMode `json:"mode"`
+	Text     string      `json:"text"`
+}
+
+// ConversationMergeCmd sends a fork's result back into the conversation it came from: Text (the note the fork's agent
+// wrote, as the person left it), wrapped with where it comes from, goes into that conversation's queue as a message
+// whose client id is OpID. The answer is that message's, on the other conversation's channel, with its id.
+type ConversationMergeCmd struct {
+	OpID string `json:"opId"`
+	ID   string `json:"id"`
+	Text string `json:"text"`
+}
+
 // TerminalStopCmd ends the terminal of a conversation: its tmux session and everything that runs in it (the agent and
 // what the agent started). The conversation and its history stay; the next message starts the agent again on its
 // session. Force stops a working agent too.
@@ -1603,6 +1724,9 @@ func (RewindUndoCmd) Op() Op          { return OpRewindUndo }
 func (ConversationRestoreCmd) Op() Op { return OpConversationRestore }
 func (ConversationResumeCmd) Op() Op  { return OpConversationResume }
 func (ModelCmd) Op() Op               { return OpModel }
+func (ConversationForkCmd) Op() Op    { return OpConversationFork }
+func (ConversationHandoffCmd) Op() Op { return OpConversationHandoff }
+func (ConversationMergeCmd) Op() Op   { return OpConversationMerge }
 func (BgStopCmd) Op() Op              { return OpBgStop }
 func (ProjectCreateCmd) Op() Op       { return OpProjectCreate }
 func (FavGroupCreateCmd) Op() Op      { return OpFavGroupCreate }
@@ -1635,6 +1759,9 @@ func (c RewindUndoCmd) OpKey() string          { return c.OpID }
 func (c ConversationRestoreCmd) OpKey() string { return c.OpID }
 func (c ConversationResumeCmd) OpKey() string  { return c.OpID }
 func (c ModelCmd) OpKey() string               { return c.OpID }
+func (c ConversationForkCmd) OpKey() string    { return c.OpID }
+func (c ConversationHandoffCmd) OpKey() string { return c.OpID }
+func (c ConversationMergeCmd) OpKey() string   { return c.OpID }
 func (c BgStopCmd) OpKey() string              { return c.OpID }
 func (c ProjectCreateCmd) OpKey() string       { return c.OpID }
 func (c FavGroupCreateCmd) OpKey() string      { return c.OpID }
@@ -1709,10 +1836,16 @@ const (
 	// FeatureRewind: rewind and rewind.undo go on from before one of the person's messages, GET .../rewind?entryId=
 	// says what that would do and GET .../rewinds/{n}/turns shows what a rewind left behind.
 	FeatureRewind Feature = "rewind"
+	// FeatureFork: conversation.fork branches a conversation off another one, and conversation.merge sends a fork's
+	// result back (POST …/handoff-draft {mode: result} writes it).
+	FeatureFork Feature = "fork"
+	// FeatureHandoff: conversation.handoff opens a conversation on another agent with this one's context, drafted by
+	// POST …/handoff-draft.
+	FeatureHandoff Feature = "handoff"
 )
 
 // Features is every Feature, in the schema's order.
-var Features = []Feature{FeatureQueue, FeatureSteer, FeatureQuestions, FeaturePermissions, FeatureBackground, FeatureModel, FeatureVoice, FeatureFiles, FeatureCheckpoints, FeatureDesignly, FeatureSearch, FeatureVault, FeaturePush, FeatureTerminal, FeatureMachine, FeatureApps, FeatureSettings, FeatureDrafts, FeatureQueueMove, FeatureAppsHub, FeatureTerminalStop, FeatureRewind}
+var Features = []Feature{FeatureQueue, FeatureSteer, FeatureQuestions, FeaturePermissions, FeatureBackground, FeatureModel, FeatureVoice, FeatureFiles, FeatureCheckpoints, FeatureDesignly, FeatureSearch, FeatureVault, FeaturePush, FeatureTerminal, FeatureMachine, FeatureApps, FeatureSettings, FeatureDrafts, FeatureQueueMove, FeatureAppsHub, FeatureTerminalStop, FeatureRewind, FeatureFork, FeatureHandoff}
 
 // Reach is whether the cluster hears a machine; standalone it is always online.
 type Reach string
@@ -2321,10 +2454,13 @@ const (
 	OpTerminalStop        Op = "terminal.stop"
 	OpRewind              Op = "rewind"
 	OpRewindUndo          Op = "rewind.undo"
+	OpConversationFork    Op = "conversation.fork"
+	OpConversationHandoff Op = "conversation.handoff"
+	OpConversationMerge   Op = "conversation.merge"
 )
 
 // Ops is every Op, in the schema's order.
-var Ops = []Op{OpSend, OpCancel, OpRetry, OpPromote, OpAnswer, OpDecide, OpInterrupt, OpQueueResume, OpSeen, OpConversationCreate, OpConversationRename, OpConversationPin, OpConversationMove, OpConversationDelete, OpConversationRestore, OpConversationResume, OpModel, OpBgStop, OpProjectCreate, OpFavGroupCreate, OpFavGroupRename, OpFavGroupDelete, OpFavGroupMove, OpFavPlace, OpGoal, OpConversationRetitle, OpDraftSet, OpQueueMove, OpTerminalStop, OpRewind, OpRewindUndo}
+var Ops = []Op{OpSend, OpCancel, OpRetry, OpPromote, OpAnswer, OpDecide, OpInterrupt, OpQueueResume, OpSeen, OpConversationCreate, OpConversationRename, OpConversationPin, OpConversationMove, OpConversationDelete, OpConversationRestore, OpConversationResume, OpModel, OpBgStop, OpProjectCreate, OpFavGroupCreate, OpFavGroupRename, OpFavGroupDelete, OpFavGroupMove, OpFavPlace, OpGoal, OpConversationRetitle, OpDraftSet, OpQueueMove, OpTerminalStop, OpRewind, OpRewindUndo, OpConversationFork, OpConversationHandoff, OpConversationMerge}
 
 // PromoteTo is where promote moves a queued message.
 type PromoteTo string
