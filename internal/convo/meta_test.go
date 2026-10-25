@@ -73,6 +73,23 @@ func TestTheEffortAndTheGoalComeFromTheTranscript(t *testing.T) {
 	if m := r.record().Model; m.Ultracode || *m.Effort != wire.EffortMedium {
 		t.Fatalf("%+v", m)
 	}
+	// Claude Code's own reminders are its word too: on, then off again.
+	r.raw(`{"type":"attachment","timestamp":"2026-10-23T05:02:00.000Z","attachment":{"type":"ultra_effort_enter","reminderType":"sparse"}}`)
+	r.tick(metaEvery)
+	if m := r.record().Model; !m.Ultracode {
+		t.Fatalf("enter: %+v", m)
+	}
+	r.raw(`{"type":"attachment","timestamp":"2026-10-23T05:03:00.000Z","attachment":{"type":"ultra_effort_exit"}}`)
+	r.tick(metaEvery)
+	if m := r.record().Model; m.Ultracode {
+		t.Fatalf("exit: %+v", m)
+	}
+	// The tab's process started again: it has said nothing yet, and runs what it was launched with.
+	r.raw(`{"type":"attachment","timestamp":"2026-10-23T05:04:00.000Z","attachment":{"type":"hook_success","hookName":"SessionStart:resume","hookEvent":"SessionStart"}}`)
+	r.tick(metaEvery)
+	if m := r.record().Model; !m.Ultracode {
+		t.Fatalf("relaunched: %+v", m)
+	}
 	// The recap Claude wrote for the person who came back, without its hint about turning recaps off.
 	if rec.Recap != nil {
 		t.Fatalf("a recap out of nowhere: %+v", rec.Recap)

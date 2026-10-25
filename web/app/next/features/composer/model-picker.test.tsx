@@ -44,7 +44,12 @@ const choice = (over: Partial<IModelChoice> = {}): IModelChoice => ({
   ...over,
 });
 
-const open = (value: IModelChoice, onChange = vi.fn(), offersUltracode?: boolean) => {
+const open = (
+  value: IModelChoice,
+  onChange = vi.fn(),
+  offersUltracode?: boolean,
+  ultracodeAsked?: boolean | null,
+) => {
   const view = render(
     <ModelPicker
       value={value}
@@ -52,6 +57,7 @@ const open = (value: IModelChoice, onChange = vi.fn(), offersUltracode?: boolean
       locked
       onChange={onChange}
       offersUltracode={offersUltracode}
+      ultracodeAsked={ultracodeAsked}
     />,
   );
   const pill = view.container.querySelector<HTMLButtonElement>('.hx-model');
@@ -104,6 +110,36 @@ describe('ultracode in the picker', () => {
     expect(slider.style.getPropertyValue('--p')).toBe('0.25');
     fireEvent.keyDown(window, { key: 'ArrowRight' });
     expect(onChange).toHaveBeenCalledWith(choice({ effort: 'high', ultracode: true }));
+  });
+
+  it('shows on the pill the mode the agent was seen in, and an ask that waits only on the switch, said as waiting', () => {
+    // Seen off, asked on: the pill stays plain, the switch is on and says it waits for the agent.
+    const { view, pill } = open(choice(), vi.fn(), true, true);
+    expect(pill.dataset.ultracode).toBeUndefined();
+    expect(pill.querySelector('.hx-model__ultra')).toBeNull();
+    const row = view.container.querySelector<HTMLElement>('.hx-picker__ultra');
+    expect(row?.dataset.on).toBeUndefined();
+    expect(row?.dataset.pending).toBe('true');
+    expect(view.getByRole('switch', { name: 'Ultracode' }).getAttribute('aria-checked')).toBe('true');
+    expect(row?.querySelector('.hx-picker__ultra-hint')?.textContent).toBe(
+      'Turns on once the agent confirms',
+    );
+    cleanup();
+    // Seen on, asked off: the pill still glows until the agent says it is off.
+    const off = open(choice({ ultracode: true }), vi.fn(), true, false);
+    expect(off.pill.dataset.ultracode).toBe('true');
+    expect(off.view.getByRole('switch', { name: 'Ultracode' }).getAttribute('aria-checked')).toBe('false');
+    expect(off.view.container.querySelector('.hx-picker__ultra-hint')?.textContent).toBe(
+      'Turns off once the agent confirms',
+    );
+  });
+
+  it('says nothing waits once the agent is seen in the mode asked', () => {
+    const { view, pill } = open(choice({ ultracode: true }), vi.fn(), true, true);
+    expect(pill.dataset.ultracode).toBe('true');
+    const row = view.container.querySelector<HTMLElement>('.hx-picker__ultra');
+    expect(row?.dataset.pending).toBeUndefined();
+    expect(row?.querySelector('.hx-picker__ultra-hint')?.textContent).toBe('Subagents on every task');
   });
 
   it('keeps the mode on to a model that runs it and drops it on one that does not', () => {

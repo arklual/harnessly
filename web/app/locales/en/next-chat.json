@@ -223,6 +223,8 @@
   "next.picker.effortHint.ultra": "Beyond maximum: the slowest and the priciest",
   "next.picker.ultracode": "Ultracode",
   "next.picker.ultracodeHint": "Subagents on every task",
+  "next.picker.ultracodeWaitsOn": "Turns on once the agent confirms",
+  "next.picker.ultracodeWaitsOff": "Turns off once the agent confirms",
   "next.picker.ultracodeTitle": "Dynamic workflows with subagents on every task",
   "next.ctx.title": "Context",
   "next.ctx.aria": "Context {pct}%",
