@@ -1,12 +1,12 @@
 // Which groups of the right column the person has open, kept per browser (like the sidebar's fold in bindings/rail.ts).
-// The subagents start open, the commands in the background folded: they are mostly a dev server nobody needs to read.
+// The subagents and the workflows start open, the commands in the background folded: they are mostly a dev server nobody needs to read.
 import { useSyncExternalStore } from 'react';
 
-export const FOLD_GROUP = { subagent: 'subagent', command: 'command' } as const;
+export const FOLD_GROUP = { subagent: 'subagent', workflow: 'workflow', command: 'command' } as const;
 export type TFoldGroup = (typeof FOLD_GROUP)[keyof typeof FOLD_GROUP];
 
 const KEY = 'hx-rail-groups';
-const OPEN_AT_FIRST: Record<TFoldGroup, boolean> = { subagent: true, command: false };
+const OPEN_AT_FIRST: Record<TFoldGroup, boolean> = { subagent: true, workflow: true, command: false };
 
 type TChoices = Partial<Record<TFoldGroup, boolean>>;
 

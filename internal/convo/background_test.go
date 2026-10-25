@@ -240,11 +240,13 @@ func TestTheRecordCountsAllTheBackgroundWorkTheAgentWaitsFor(t *testing.T) {
 	if got := rec(); got.BgAgents != 1 || got.BgWait == nil || got.BgWait.Commands != 1 || got.BgWait.Command != "npm test" {
 		t.Fatalf("a command: %d %+v", got.BgAgents, got.BgWait)
 	}
+	flow := shell("w1", "Review the checkout", 1_800_000_000_700)
+	flow.Kind, flow.Workflow = wire.BgWorkflow, &wire.WorkflowRun{Name: "review", Phases: []wire.WorkflowPhase{}}
 	// Everything at once: the total is the sum, the parts say what it is made of.
-	f.set(cmd, shell("b2", "tail -f log", 1_800_000_000_450), sub("a1"), sub("a2"), mon("m1"))
+	f.set(cmd, shell("b2", "tail -f log", 1_800_000_000_450), sub("a1"), sub("a2"), mon("m1"), flow)
 	r.tick(bgEvery)
 	got := rec()
-	if got.BgAgents != 5 || got.BgWait == nil || *got.BgWait != (wire.BgWait{Agents: 2, Commands: 2, Monitors: 1}) {
+	if got.BgAgents != 6 || got.BgWait == nil || *got.BgWait != (wire.BgWait{Agents: 2, Commands: 2, Monitors: 1, Workflows: 1}) {
 		t.Fatalf("a mix: %d %+v", got.BgAgents, got.BgWait)
 	}
 	// A wakeup counts too, with its time; only the subagents' count is kept when they alone are left.

@@ -227,7 +227,7 @@
     "GateStateKind": {"enum": ["open", "answering", "answered", "closed"]},
     "GateCloseReason": {"enum": ["agent-moved-on", "chat-about", "turn-ended", "agent-gone"]},
     "GateRefusal": {"enum": ["menu-unmatched"]},
-    "BackgroundKind": {"enum": ["subagent", "command"]},
+    "BackgroundKind": {"enum": ["subagent", "command", "workflow"]},
     "BackgroundStatus": {"enum": ["running", "done", "stopped", "failed", "idle"]},
     "SnapshotMode": {"enum": ["replace", "after"]},
     "FrameErrorCode": {"enum": ["proto", "bad-channel", "not-found", "too-many-subs", "unauthorized"]},
@@ -1639,6 +1639,7 @@
         "teammates": {"type": "integer", "minimum": 1},
         "commands": {"type": "integer", "minimum": 1},
         "monitors": {"type": "integer", "minimum": 1},
+        "workflows": {"type": "integer", "minimum": 1},
         "command": {"type": "string"},
         "wakeupAt": {"type": "integer", "minimum": 0}
       }
@@ -1686,7 +1687,43 @@
         "model": {"type": "string"},
         "effort": {"$ref": "#/$defs/Effort"},
         "role": {"type": "string"},
-        "last": {"type": "string"}
+        "last": {"type": "string"},
+        "workflow": {"$ref": "#/$defs/WorkflowRun"}
+      }
+    },
+    "WorkflowRun": {
+      "type": "object",
+      "required": ["name", "description", "toolUseId", "phases"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string"},
+        "description": {"type": "string"},
+        "toolUseId": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
+        "phases": {"type": "array", "items": {"$ref": "#/$defs/WorkflowPhase"}}
+      }
+    },
+    "WorkflowPhase": {
+      "type": "object",
+      "required": ["title", "agents"],
+      "additionalProperties": false,
+      "properties": {
+        "title": {"type": "string"},
+        "agents": {"type": "array", "items": {"$ref": "#/$defs/WorkflowAgent"}}
+      }
+    },
+    "WorkflowAgent": {
+      "type": "object",
+      "required": ["id", "label", "status", "startedAt", "endedAt", "model", "last", "result"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "label": {"type": "string"},
+        "status": {"$ref": "#/$defs/BackgroundStatus"},
+        "startedAt": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+        "endedAt": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+        "model": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+        "last": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+        "result": {"oneOf": [{"type": "string"}, {"type": "null"}]}
       }
     },
     "NowAction": {

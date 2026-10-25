@@ -64,6 +64,10 @@
     "one": "{n} teammate",
     "other": "{n} teammates"
   },
+  "next.chatStatus.wait.workflows": {
+    "one": "{n} workflow",
+    "other": "{n} workflows"
+  },
   "next.chatStatus.wait.commands": {
     "one": "{n} command",
     "other": "{n} commands"
@@ -241,6 +245,7 @@
   "next.shellData.untitled": "New conversation",
   "next.bg.agents": "Subagents",
   "next.bg.commands": "Background commands",
+  "next.bg.workflows": "Workflows",
   "next.bg.done": "done",
   "next.bg.failed": "failed",
   "next.bg.stopped": "stopped",
@@ -291,6 +296,16 @@
     "one": "Waiting for {n} background agent",
     "other": "Waiting for {n} background agents"
   },
+  "next.bg.waitingFlow": "Waiting for a workflow",
+  "next.bg.waitingFlows": {
+    "one": "Waiting for {n} workflow",
+    "other": "Waiting for {n} workflows"
+  },
+  "next.bg.flowsCount": {
+    "one": "{n} workflow",
+    "other": "{n} workflows"
+  },
+  "next.bg.waitingBoth": "{agents} and {flows}",
   "next.bg.waitingTip": "The agent has answered and waits for its background agents to finish. Click to see them.",
   "next.bg.more": "{n} more",
   "next.bg.moreLess": "Collapse",

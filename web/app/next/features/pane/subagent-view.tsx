@@ -1,11 +1,14 @@
 // The subagents of the chat (.hx-subcard): one card for each agent the open chat started — where it is, its topic and
 // model, and what it returned. The card asked for (the feed's «Открыть») comes open and into view. The agents'
-// own steps are not shown: the runtime does not keep them in the chat's transcript.
+// own steps are not shown: the runtime does not keep them in the chat's transcript. The agents of its dynamic workflows
+// follow, grouped by workflow and phase (workflow-pane.tsx).
 import { useState } from 'react';
 import Md from '@/next/features/chat/md';
 import type { SubagentEntry } from '@/next/features/chat/types';
 import { excerptOf } from '@/next/features/subagents/excerpt';
 import { subagentName, subagentNote } from '@/next/features/subagents/subs-block';
+import type { TWorkflowTask } from '@/next/features/workflows/run';
+import WorkflowPane from '@/next/features/workflows/workflow-pane';
 import { t } from '@/next/i18n';
 
 const CARD_STATUS = { running: 'run', done: 'done', failed: 'failed' } as const satisfies Record<
@@ -57,12 +60,14 @@ const Result = ({ entry, focused }: { entry: SubagentEntry; focused: boolean }) 
 
 export interface ISubagentViewProps {
   agents: readonly SubagentEntry[];
-  /** The agent asked for: its id. */
+  /** The chat's dynamic workflows, whose agents are listed after its subagents. */
+  workflows?: readonly TWorkflowTask[];
+  /** The agent asked for: its id (or a workflow's). */
   focus: string | null;
 }
 
-const SubagentView = ({ agents, focus }: ISubagentViewProps) => {
-  if (agents.length === 0)
+const SubagentView = ({ agents, workflows = [], focus }: ISubagentViewProps) => {
+  if (agents.length === 0 && workflows.length === 0)
     return (
       <div className="hx-tv" data-tool="subagents">
         <div className="hx-tv__empty">{t('next.subs.empty')}</div>
@@ -91,6 +96,7 @@ const SubagentView = ({ agents, focus }: ISubagentViewProps) => {
           </div>
         );
       })}
+      <WorkflowPane workflows={workflows} focus={focus} />
     </div>
   );
 };

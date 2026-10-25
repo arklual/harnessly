@@ -1,5 +1,5 @@
 // The agent's work inside a turn, compact (not a log): a thought, one line per tool with its output
-// on a click, a run of tools folded into «K actions», subagents, a compaction divider and notices.
+// on a click, a run of tools folded into «K actions», subagents, dynamic workflows, a compaction divider and notices.
 import { memo, useState, type ReactNode } from 'react';
 import Md from '@/next/features/chat/md';
 import type {
@@ -12,6 +12,7 @@ import type {
   ToolEntry,
 } from '@/next/features/chat/types';
 import SubsBlock from '@/next/features/subagents/subs-block';
+import WorkflowCard from '@/next/features/workflows/workflow-card';
 import PeerNotes from '@/next/features/chat/peer-note';
 import SystemNote, { SYSTEM_NOTE } from '@/next/features/chat/system-note';
 import { parsePeerOut } from '@/next/features/chat/peer';
@@ -236,7 +237,12 @@ const GROUP_FROM = 3;
 type TStepNode =
   | { kind: 'entry'; entry: Entry }
   | { kind: 'tools'; tools: ToolEntry[] }
-  | { kind: 'subs'; agents: SubagentEntry[] };
+  | { kind: 'subs'; agents: SubagentEntry[] }
+  | { kind: 'workflow'; entry: ToolEntry };
+
+/** Claude's Workflow call: a dynamic workflow, drawn as its own card and never folded with the tools. */
+export const isWorkflowCall = (entry: Entry): entry is ToolEntry & { tool: 'Workflow' } =>
+  entry.t === 'tool' && entry.tool === 'Workflow';
 
 /** Our agent's message to another agent, read off its tool step; null for any other step. */
 const peerOutOf = (entry: ToolEntry) =>
@@ -251,6 +257,11 @@ export const groupSteps = (steps: Entry[], live: boolean): TStepNode[] => {
     run = [];
   };
   steps.forEach((entry) => {
+    if (isWorkflowCall(entry)) {
+      flush(false);
+      out.push({ kind: 'workflow', entry });
+      return;
+    }
     // A message to another agent stays in view: it is not folded into «K actions».
     if (entry.t === 'tool' && !peerOutOf(entry)) {
       run.push(entry);
@@ -309,6 +320,7 @@ const Steps = ({ steps, live, renderGate }: IStepsProps) => (
     {groupSteps(steps, live).map((node) => {
       if (node.kind === 'tools') return <ToolGroup key={node.tools[0].id} tools={node.tools} />;
       if (node.kind === 'subs') return <SubsBlock key={node.agents[0].id} agents={node.agents} />;
+      if (node.kind === 'workflow') return <WorkflowCard key={node.entry.id} entry={node.entry} />;
       return <Step key={node.entry.id} entry={node.entry} renderGate={renderGate} />;
     })}
   </>

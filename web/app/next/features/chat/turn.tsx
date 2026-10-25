@@ -6,7 +6,8 @@ import { Fragment, memo, useEffect, useState, type ReactNode } from 'react';
 import { useSeen } from '@/next/ui/presence';
 import Md from '@/next/features/chat/md';
 import NowBlock from '@/next/features/chat/now';
-import Steps from '@/next/features/chat/steps';
+import Steps, { isWorkflowCall } from '@/next/features/chat/steps';
+import WorkflowCard from '@/next/features/workflows/workflow-card';
 import SubsBlock from '@/next/features/subagents/subs-block';
 import UserMessage from '@/next/features/chat/user-message';
 import Outputs from '@/next/features/chat/outputs';
@@ -179,6 +180,8 @@ const TurnView = ({ item, open, machineName, handlers }: ITurnViewProps) => {
   // The messages steered into the turn are messages of the feed, as any: the work is cut where each of them stands.
   const { parts, messages: steered } = splitAtMessages(steps ?? []);
   const worked = parts.flat();
+  // A finished turn keeps its dynamic workflows in view under the folded work: they run on after the turn.
+  const flows = live ? [] : worked.filter(isWorkflowCall);
   const expanded = live || open;
   const seen = useSeen(expanded);
   // A turn whose steps loaded empty has nothing to unfold: no «0 actions» header over a skeleton that never fills.
@@ -234,7 +237,11 @@ const TurnView = ({ item, open, machineName, handlers }: ITurnViewProps) => {
                 {part === null ? (
                   <StepsLoading />
                 ) : (
-                  <Steps steps={part} live={live && last} renderGate={handlers.renderGate} />
+                  <Steps
+                    steps={live ? part : part.filter((entry) => !isWorkflowCall(entry))}
+                    live={live && last}
+                    renderGate={handlers.renderGate}
+                  />
                 )}
               </div>
             )}
@@ -254,6 +261,9 @@ const TurnView = ({ item, open, machineName, handlers }: ITurnViewProps) => {
           steps={seen ? steps : null}
         />
       )}
+      {flows.map((entry) => (
+        <WorkflowCard key={entry.id} entry={entry} />
+      ))}
       {item.answer && <Md md={item.answer.md} />}
       <DelegationCards startedAt={turn.startedAt} endedAt={turn.endedAt} />
       <Outputs item={item} />

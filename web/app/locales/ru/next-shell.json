@@ -68,6 +68,12 @@
     "many": "{n} напарников",
     "other": "{n} напарника"
   },
+  "next.chatStatus.wait.workflows": {
+    "one": "{n} workflow",
+    "few": "{n} workflow",
+    "many": "{n} workflow",
+    "other": "{n} workflow"
+  },
   "next.chatStatus.wait.commands": {
     "one": "{n} команда",
     "few": "{n} команды",
@@ -251,6 +257,7 @@
   "next.shellData.untitled": "Новый разговор",
   "next.bg.agents": "Сабагенты",
   "next.bg.commands": "Команды в фоне",
+  "next.bg.workflows": "Workflow",
   "next.bg.done": "готово",
   "next.bg.failed": "ошибка",
   "next.bg.stopped": "остановлен",
@@ -317,6 +324,20 @@
     "many": "Ждёт {n} фоновых агентов",
     "other": "Ждёт {n} фоновых агентов"
   },
+  "next.bg.waitingFlow": "Ждёт workflow",
+  "next.bg.waitingFlows": {
+    "one": "Ждёт {n} workflow",
+    "few": "Ждёт {n} workflow",
+    "many": "Ждёт {n} workflow",
+    "other": "Ждёт {n} workflow"
+  },
+  "next.bg.flowsCount": {
+    "one": "{n} workflow",
+    "few": "{n} workflow",
+    "many": "{n} workflow",
+    "other": "{n} workflow"
+  },
+  "next.bg.waitingBoth": "{agents} и {flows}",
   "next.bg.waitingTip": "Агент ответил и ждёт, пока фоновые агенты закончат. Нажмите, чтобы посмотреть их.",
   "next.bg.more": "Ещё {n}",
   "next.bg.moreLess": "Свернуть",

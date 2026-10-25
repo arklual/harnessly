@@ -10,5 +10,17 @@
   "next.subs.stateDone": "готов",
   "next.subs.stateFailed": "не удался",
   "next.subs.waiting": "Ответа пока нет, агент ещё работает",
-  "next.subs.noAnswer": "Агент ничего не вернул"
+  "next.subs.noAnswer": "Агент ничего не вернул",
+  "next.flow.kind": "Workflow",
+  "next.flow.stateRun": "идёт",
+  "next.flow.stateDone": "готов",
+  "next.flow.stateFailed": "ошибка",
+  "next.flow.stateStopped": "остановлен",
+  "next.flow.noPhase": "Без фазы",
+  "next.flow.flowsRun": {
+    "one": "{n} идёт",
+    "few": "{n} идут",
+    "many": "{n} идут",
+    "other": "{n} идут"
+  }
 }

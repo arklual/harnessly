@@ -1,5 +1,5 @@
 // Package background tells which background work an agent conversation still has running — shells, monitors, async
-// agents and pending wakeups started from its transcript — reconciled with the agent's own footer, and keeps that list
+// agents, dynamic workflows and pending wakeups started from its transcript — reconciled with the agent's own footer, and keeps that list
 // current for every live tab.
 package background
 
@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/jscompat"
+	"github.com/ly-solutions/harnessly/internal/workflows"
 )
 
 // Kinds of background work.
@@ -19,6 +20,8 @@ const (
 	Monitor = "monitor"
 	Agent   = "agent"
 	Wakeup  = "wakeup"
+	// Workflow is a dynamic workflow (Claude Code's Workflow tool): a script that starts subagents in the background.
+	Workflow = "workflow"
 )
 
 // Task is one piece of background work. Times are epoch milliseconds.
@@ -29,6 +32,9 @@ type Task struct {
 	StartedAt Ms      `json:"startedAt"`
 	Until     *Ms     `json:"until,omitempty"`      // wakeups and expiring monitors are pending only until then
 	Output    *string `json:"outputPath,omitempty"` // gone means the task is over
+	// A workflow's run (wf_…, which names its folder) and the Workflow call that started it.
+	RunID     string `json:"-"`
+	ToolUseID string `json:"-"`
 }
 
 // Ms is a time in epoch milliseconds; an unparsable time is NaN and written as null.
@@ -59,8 +65,8 @@ var (
 	units        = map[string]float64{"s": 1_000, "m": 60_000, "h": 3_600_000}
 )
 
-// Ended is a background agent that is over: how the agent said it ended ("completed", "failed", "killed", ...) and
-// when. Only agents are kept: a shell or a monitor that ended has nothing left to read.
+// Ended is a background agent or workflow that is over: how the agent said it ended ("completed", "failed", "killed",
+// ...) and when. Only those are kept: a shell or a monitor that ended has nothing left to read.
 type Ended struct {
 	Task
 	Status  string
@@ -172,7 +178,7 @@ func or(a, b any) any {
 
 // finish closes a task the transcript says is over; an agent is remembered with how and when it ended.
 func (s *scan) finish(id, status string, at float64) {
-	if t, has := s.open.tasks[id]; has && t.Kind == Agent {
+	if t, has := s.open.tasks[id]; has && (t.Kind == Agent || t.Kind == Workflow) {
 		s.ended = append(s.ended, Ended{Task: t, Status: status, EndedAt: Ms(at)})
 		if len(s.ended) > endedKeep {
 			s.ended = s.ended[len(s.ended)-endedKeep:]
@@ -296,6 +302,11 @@ func (s *scan) result(use toolUse, useID, text string) {
 			}
 		}
 		s.open.set(t)
+	case use.name == "Workflow":
+		// "Workflow launched in background. Task ID: wiz1hwzah\nSummary: …\nRun ID: wf_e177b21c-af3 …"
+		if l, ok := workflows.ParseLaunch(text); ok {
+			s.open.set(Task{ID: l.TaskID, Kind: Workflow, Label: clip(l.Summary), StartedAt: started, RunID: l.RunID, ToolUseID: useID})
+		}
 	case use.name == "ScheduleWakeup" && wakeupIn.MatchString(text):
 		n, _ := strconv.ParseFloat(wakeupIn.FindStringSubmatch(text)[1], 64)
 		until := Ms(use.at + n*1000)

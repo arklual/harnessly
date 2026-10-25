@@ -14,8 +14,10 @@ import '@/next/styles/questions.css';
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from '@/platform/router';
-import { pinLocale } from '@/next/i18n';
 import type { LimitAction, LimitHold } from '@/next/protocol/v2';
+import { pinLocale, t } from '@/next/i18n';
+import { runsByCall, WorkflowRuns, type TWorkflowTask } from '@/next/features/workflows/run';
+import { sampleWorkflow } from '@/next/dev/workflow-sample';
 import Feed from '@/next/features/chat/feed';
 import { limitPlaceholder } from '@/next/features/chat/limit';
 import LimitCard from '@/next/features/chat/limit-card';
@@ -43,6 +45,7 @@ import type {
   TurnItem,
   UserEntry,
 } from '@/next/features/chat/types';
+import type { ConvId } from '@/next/protocol/v2';
 import Composer, { type IComposerQuote } from '@/next/features/composer/composer';
 import type { IPickerAgent } from '@/next/features/composer/agents';
 import DockBar from '@/next/features/composer/dock-bar';
@@ -78,6 +81,9 @@ const later = (ok = true, ms = ANSWER_MS): Promise<void> =>
 let seq = 0;
 const nextId = (prefix: string) => `${prefix}${++seq}`;
 const MIN = 60_000;
+const CONV = 'tab-gallery' as ConvId;
+/** The Workflow call of the workflow scene: its step in the feed draws the sample's run. */
+const WORKFLOW_CALL = 'toolu_gallery_workflow';
 
 const userEntry = (
   text: string,
@@ -636,6 +642,8 @@ interface IScene {
   sheet?: TSheetKind | null;
   /** The chats the scene's agent delegated (their cards stand under the turns that started them). */
   delegated?: readonly Conversation[];
+  /** The chat's dynamic workflows (its background tasks of kind workflow); the running ones are waited for. */
+  workflows?: TWorkflowTask[];
   /** Changes over time: the scene's own script, run once it is on screen. */
   script?: (set: (patch: Partial<IScene>) => void, now: Ms) => () => void;
 }
@@ -1028,6 +1036,38 @@ const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
           minutes: 1,
           steps: null,
           answer: 'Учёл: повтор только для сетевых ошибок уже в ветке, e2e остаётся за нами.',
+        }),
+      ],
+    }),
+  },
+  workflow: {
+    title: 'Workflow',
+    build: (now) => ({
+      workflows: [sampleWorkflow(CONV, now, WORKFLOW_CALL)],
+      items: [
+        ...history(now).slice(0, 1),
+        turnOf({
+          prompt: 'Проверь оплату целиком и поправь всё, что найдут ревьюеры',
+          at: now - 15 * MIN,
+          minutes: 1,
+          steps: [
+            think(
+              'Запущу workflow: три ревьюера, потом починка по каждой находке и проверка.',
+              now - 15 * MIN,
+            ),
+            {
+              ...tool(
+                'Workflow',
+                'Workflow checkout-review',
+                now - 15 * MIN,
+                true,
+                'Workflow launched in background. Task ID: wq7m2kx4d',
+              ),
+              toolUseId: WORKFLOW_CALL,
+            },
+          ],
+          answer:
+            'Запустил workflow `wq7m2kx4d`: ревью идёт в три потока, потом починка и проверка. Напишу, когда закончится.',
         }),
       ],
     }),
@@ -1688,6 +1728,12 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
       if (row) setDraft((have) => [row.text, have].filter(Boolean).join('\n\n'));
     });
 
+  const flowRuns = useMemo(() => runsByCall(scene.workflows ?? []), [scene.workflows]);
+  const flowsAtWork = useMemo(
+    () => (scene.workflows ?? []).filter((x) => x.status === 'running'),
+    [scene.workflows],
+  );
+
   const gates = scene.gates ?? [];
   const renderGate = (permissionId: string): ReactNode => {
     const permission = gates.find((gate) => gate.id === permissionId);
@@ -1821,109 +1867,121 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
   return (
     <ChatLinks.Provider value={GALLERY_LINKS}>
       <MessagePictures.Provider value={scene.pictures ?? null}>
-        <RewindActions value={rewindActions}>
-          <SelBar
-            onAdd={(text, note) => {
-              const quote = { id: `q${Date.now()}`, text, note };
-              setScene((current) => ({
-                ...current,
-                quotes: [
-                  ...(current.quotes ?? []),
-                  { id: quote.id, label: quoteLabel(quote), title: quoteTitle(quote), remark: note !== null },
-                ],
-              }));
-            }}
-          />
-          <DelegatedChats.Provider value={scene.delegated ?? NO_DELEGATED}>
-            <Feed
-              items={scene.items}
-              failed={scene.failed}
-              onRetryLoad={() => setScene((current) => ({ ...current, failed: false }))}
-              hasOlder={scene.hasOlder ?? false}
-              loadingOlder={loadingOlder}
-              onLoadOlder={() => {
-                setLoadingOlder(true);
-                setTimeout(() => {
-                  setLoadingOlder(false);
-                  setScene((current) => ({
-                    ...current,
-                    hasOlder: false,
-                    items: current.items && [...history(startedAt - 300 * MIN), ...current.items],
-                  }));
-                }, ANSWER_MS);
+        <WorkflowRuns value={flowRuns}>
+          <RewindActions value={rewindActions}>
+            <SelBar
+              onAdd={(text, note) => {
+                const quote = { id: `q${Date.now()}`, text, note };
+                setScene((current) => ({
+                  ...current,
+                  quotes: [
+                    ...(current.quotes ?? []),
+                    {
+                      id: quote.id,
+                      label: quoteLabel(quote),
+                      title: quoteTitle(quote),
+                      remark: note !== null,
+                    },
+                  ],
+                }));
               }}
-              density={scene.density ?? 'compact'}
-              offline={scene.offline ?? false}
-              limit={
-                <LimitCard
-                  limited={scene.limited ?? null}
-                  clock={Date.now}
-                  controls
-                  onDecide={(action) =>
-                    later().then(() => setScene((current) => afterDecision(current, action)))
-                  }
-                />
-              }
-              enterAfter={startedAt}
-              machineName={scene.machine ?? 'runner-2'}
-              refs={REFS}
-              onOpenRef={() => {}}
-              onOpenFile={(path) => toast(path)}
-              onOpenOutput={(output) => toast(`${output.kind}: ${output.ref}`)}
-              shown={shown}
-              onLoadSteps={(turnId) =>
-                new Promise<boolean>((done) =>
+            />
+            <DelegatedChats.Provider value={scene.delegated ?? NO_DELEGATED}>
+              <Feed
+                items={scene.items}
+                failed={scene.failed}
+                onRetryLoad={() => setScene((current) => ({ ...current, failed: false }))}
+                hasOlder={scene.hasOlder ?? false}
+                loadingOlder={loadingOlder}
+                onLoadOlder={() => {
+                  setLoadingOlder(true);
                   setTimeout(() => {
+                    setLoadingOlder(false);
                     setScene((current) => ({
                       ...current,
-                      items:
-                        current.items?.map((item) =>
-                          item.kind === 'turn' && item.key === turnId
-                            ? { ...item, steps: workSteps(item.turn.startedAt) }
-                            : item,
-                        ) ?? null,
+                      hasOlder: false,
+                      items: current.items && [...history(startedAt - 300 * MIN), ...current.items],
                     }));
-                    done(true);
-                  }, ANSWER_MS),
-                )
-              }
-              onContinueTurn={() => later()}
-              onRetryTurn={() => later()}
-              onRetryMessage={() => later(false)}
-              onDeleteMessage={(clientId) =>
-                later().then(() =>
-                  setScene((current) => ({
-                    ...current,
-                    items: current.items?.filter((item) => item.key !== clientId) ?? null,
-                  })),
-                )
-              }
-              renderGate={renderGate}
-              onForkTurn={() => later().then(() => toast('fork'))}
-              dock={dock}
-            />
-          </DelegatedChats.Provider>
-        </RewindActions>
-        <HandoffSheet
-          open={sheet === SHEET_KIND.handoff}
-          onClose={closeSheet}
-          title="Передать в Codex · GPT-5.5"
-          lead="Новый чат в той же папке начнёт с этого текста. Чат на Opus 5.5 останется как есть."
-          modes={[SHEET_MODE.excerpt, SHEET_MODE.note]}
-          sendLabel="Передать"
-          onDraft={draftOf}
-          onSend={() => later()}
-        />
-        <HandoffSheet
-          open={sheet === SHEET_KIND.merge}
-          onClose={closeSheet}
-          title="Влить обратно в «Падает оплата заказа»"
-          lead="Итог этого ответвления уйдёт сообщением в исходный чат — в его очередь."
-          modes={[SHEET_MODE.result]}
-          sendLabel="Влить"
-          onDraft={draftOf}
-          onSend={() => later()}
-        />
+                  }, ANSWER_MS);
+                }}
+                density={scene.density ?? 'compact'}
+                offline={scene.offline ?? false}
+                limit={
+                  <LimitCard
+                    limited={scene.limited ?? null}
+                    clock={Date.now}
+                    controls
+                    onDecide={(action) =>
+                      later().then(() => setScene((current) => afterDecision(current, action)))
+                    }
+                  />
+                }
+                enterAfter={startedAt}
+                machineName={scene.machine ?? 'runner-2'}
+                refs={REFS}
+                onOpenRef={() => {}}
+                onOpenFile={(path) => toast(path)}
+                onOpenOutput={(output) => toast(`${output.kind}: ${output.ref}`)}
+                shown={shown}
+                onLoadSteps={(turnId) =>
+                  new Promise<boolean>((done) =>
+                    setTimeout(() => {
+                      setScene((current) => ({
+                        ...current,
+                        items:
+                          current.items?.map((item) =>
+                            item.kind === 'turn' && item.key === turnId
+                              ? { ...item, steps: workSteps(item.turn.startedAt) }
+                              : item,
+                          ) ?? null,
+                      }));
+                      done(true);
+                    }, ANSWER_MS),
+                  )
+                }
+                onContinueTurn={() => later()}
+                onRetryTurn={() => later()}
+                onRetryMessage={() => later(false)}
+                onDeleteMessage={(clientId) =>
+                  later().then(() =>
+                    setScene((current) => ({
+                      ...current,
+                      items: current.items?.filter((item) => item.key !== clientId) ?? null,
+                    })),
+                  )
+                }
+                renderGate={renderGate}
+                onForkTurn={() => later().then(() => toast('fork'))}
+                dock={dock}
+                waiting={
+                  flowsAtWork.length > 0
+                    ? { agents: flowsAtWork, onOpen: () => toast(t('next.bg.waitingTip')) }
+                    : null
+                }
+              />
+            </DelegatedChats.Provider>
+          </RewindActions>
+          <HandoffSheet
+            open={sheet === SHEET_KIND.handoff}
+            onClose={closeSheet}
+            title="Передать в Codex · GPT-5.5"
+            lead="Новый чат в той же папке начнёт с этого текста. Чат на Opus 5.5 останется как есть."
+            modes={[SHEET_MODE.excerpt, SHEET_MODE.note]}
+            sendLabel="Передать"
+            onDraft={draftOf}
+            onSend={() => later()}
+          />
+          <HandoffSheet
+            open={sheet === SHEET_KIND.merge}
+            onClose={closeSheet}
+            title="Влить обратно в «Падает оплата заказа»"
+            lead="Итог этого ответвления уйдёт сообщением в исходный чат — в его очередь."
+            modes={[SHEET_MODE.result]}
+            sendLabel="Влить"
+            onDraft={draftOf}
+            onSend={() => later()}
+          />
+        </WorkflowRuns>
       </MessagePictures.Provider>
     </ChatLinks.Provider>
   );

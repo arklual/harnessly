@@ -2,6 +2,7 @@ package transcript
 
 import (
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -9,7 +10,11 @@ import (
 
 	"github.com/ly-solutions/harnessly/internal/jscompat"
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
+	"github.com/ly-solutions/harnessly/internal/workflows"
 )
+
+// workflowScriptName is what a workflow script's file adds to the workflow's name: «checkout-review-wf_3c9e1a7b-5d2.js».
+var workflowScriptName = regexp.MustCompile(`(-wf_[\w-]+)?\.js$`)
 
 // One transcript line into timeline entries (parseSingleEntry and its helpers in the previous runtime).
 
@@ -242,6 +247,15 @@ func summarizeToolCall(name any, input any) string {
 		return "$ " + cmd
 	case isStr(name, "Grep"), isStr(name, "Glob"):
 		return jsString(name) + ` "` + jsString(coalesce(get(input, "pattern"), "")) + `"`
+	case isStr(name, "Workflow"):
+		// The script's own name, not its first 60 characters: «Workflow checkout-review».
+		if n := workflows.ParseMeta(jsString(coalesce(get(input, "script"), ""))).Name; n != "" {
+			return "Workflow " + n
+		}
+		if p := jsString(coalesce(get(input, "scriptPath"), "")); p != "" {
+			return "Workflow " + workflowScriptName.ReplaceAllString(filepath.Base(p), "")
+		}
+		return "Workflow"
 	}
 	firstVal := ""
 	if ks := keys(input); len(ks) > 0 && ks[0] != "" {

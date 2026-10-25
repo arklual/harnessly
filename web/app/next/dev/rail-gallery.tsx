@@ -1,7 +1,8 @@
 // The chat's right column on made-up data, for the eye and for screenshots: ?dev=rail with the installation's
 // next-ui feature. ?theme=light|dark&lang=en|ru pick the look; ?shots=0 (none), loading or a number of
 // pictures (default 7). The recap, the pictures the agent looked at, five subagents (two running, three over), four
-// named teammates (two at work, one waiting for a message, one shut down) and a command, as the column draws them.
+// named teammates (two at work, one waiting for a message, one shut down), a dynamic workflow and a command, as the
+// column draws them. ?pane=flows draws the pane's tab of subagents instead, with the workflow's agents by phase.
 // Never part of a production path.
 import '@/next/styles/tokens.css';
 import '@/next/styles/base.css';
@@ -15,6 +16,10 @@ import { useEffect } from 'react';
 import { useRouter } from '@/platform/router';
 import { pinLocale } from '@/next/i18n';
 import BackgroundPanel from '@/next/features/background/background-panel';
+import SubagentView from '@/next/features/pane/subagent-view';
+import { sampleWorkflow } from '@/next/dev/workflow-sample';
+import '@/next/styles/subagents.css';
+import '@/next/styles/pane.css';
 import type { BackgroundTask, ConvId, Effort, Shot } from '@/next/protocol/v2';
 
 type TTheme = 'light' | 'dark';
@@ -110,6 +115,9 @@ const TASKS: BackgroundTask[] = [
   }),
 ];
 
+const FLOW = sampleWorkflow(CONV, NOW, 'toolu_gallery_workflow');
+TASKS.push(FLOW);
+
 const RECAP = {
   text: 'Выкатываем большой релиз 0.15.19 со всеми фичами. MR !107 стоит на автомерже, после зелёного CI тег и выкат в прод пойдут сами, ориентир по времени около часа.',
   at: NOW - 60 * MIN,
@@ -165,6 +173,16 @@ const RailGallery = () => {
     root.classList.toggle('dark', theme === 'dark');
     root.style.colorScheme = theme;
   }, [theme]);
+  if (query.pane === 'flows')
+    return (
+      <div className="hx-root hx-rail-gallery">
+        <SubagentView
+          agents={[]}
+          workflows={[FLOW]}
+          focus={typeof query.focus === 'string' ? query.focus : null}
+        />
+      </div>
+    );
   return (
     <div className="hx-root hx-rail-gallery">
       <BackgroundPanel

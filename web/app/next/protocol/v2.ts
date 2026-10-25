@@ -214,7 +214,7 @@ export type GateCloseReason = (typeof GATE_CLOSE_REASONS)[number];
 /** Why a decision taken on the page did not reach the agent's menu: the person decides in the terminal. */
 export const GATE_REFUSALS = ['menu-unmatched'] as const;
 export type GateRefusal = (typeof GATE_REFUSALS)[number];
-export const BACKGROUND_KINDS = ['subagent', 'command'] as const;
+export const BACKGROUND_KINDS = ['subagent', 'command', 'workflow'] as const;
 export type BackgroundKind = (typeof BACKGROUND_KINDS)[number];
 export const BACKGROUND_STATUSES = ['running', 'done', 'stopped', 'failed', 'idle'] as const;
 export type BackgroundStatus = (typeof BACKGROUND_STATUSES)[number];
@@ -232,7 +232,7 @@ export const CLIENT_FRAME_KINDS = ['hello', 'sub', 'unsub', 'ping'] as const;
 /** The optional parts of the frames this page reads, named in its socket's address (?caps=…) and in the HTTP calls
  *  that carry them: the runtime sends them only to a page that names them, so a tab left on an older build never meets
  *  a field it refuses. Not in hello: a runtime older than the page refuses a field of hello it does not know. */
-export const CLIENT_CAPS = ['delegation'] as const;
+export const CLIENT_CAPS = ['delegation', 'workflows'] as const;
 /** CLIENT_CAPS as a query: `caps=…`. */
 export const CAPS_QUERY = `caps=${CLIENT_CAPS.join(',')}`;
 export type ClientFrameKind = (typeof CLIENT_FRAME_KINDS)[number];
@@ -1278,6 +1278,7 @@ export interface BgWait {
   teammates?: number; // named teammates at work (an idle one waits for a message and is not counted)
   commands?: number; // background shell commands running
   monitors?: number; // monitors watching
+  workflows?: number; // dynamic workflows running
   command?: string; // the title of the command, when it is the only one
   wakeupAt?: Ms; // when the agent's own scheduled wakeup comes
 }
@@ -1302,6 +1303,31 @@ export interface BackgroundTask {
   effort?: Effort;
   role?: string;
   last?: string;
+  /** A workflow's run: its phases and the agents it started in each. Only a workflow has it. */
+  workflow?: WorkflowRun;
+}
+/** A dynamic workflow: the name and description of its script, the Workflow call that started it (its tool entry in
+ *  the feed) and its phases in the script's order, each with the agents started in it so far. */
+export interface WorkflowRun {
+  name: string;
+  description: string;
+  toolUseId: string | null;
+  phases: WorkflowPhase[];
+}
+export interface WorkflowPhase {
+  title: string;
+  agents: WorkflowAgent[];
+}
+/** An agent a workflow started; its id names its transcript, so it opens in the pane as a subagent. Never `idle`. */
+export interface WorkflowAgent {
+  id: string;
+  label: string;
+  status: BackgroundStatus;
+  startedAt: Ms | null;
+  endedAt: Ms | null;
+  model: string | null;
+  last: string | null; // its last step, one line
+  result: string | null; // the first words of what it returned
 }
 /** A picture the agent or a subagent looked at (a file it read, a screenshot a tool saved); its bytes are GET
  *  /api/v2/conversations/{id}/shot?id={id}. `agent` is the subagent that looked at it, absent for the agent itself. */
@@ -2132,7 +2158,7 @@ const modelSwitch: Decoder<ModelSwitch> = object(
 );
 const bgWait: Decoder<BgWait> = object(
   {},
-  { agents: int, teammates: int, commands: int, monitors: int, command: str, wakeupAt: ms },
+  { agents: int, teammates: int, commands: int, monitors: int, workflows: int, command: str, wakeupAt: ms },
 );
 const terminalStop: Decoder<TerminalStop> = object({ at: ms, by: oneOf(TERMINAL_STOP_BYS) }, { idleMs: int });
 const runtimeSettings: Decoder<RuntimeSettings> = object(
@@ -2389,6 +2415,22 @@ const permissionOf = (kind?: PermissionKind): Decoder<Permission> => {
     return perm;
   };
 };
+const workflowAgent: Decoder<WorkflowAgent> = object({
+  id,
+  label: str,
+  status: oneOf(BACKGROUND_STATUSES),
+  startedAt: nullable(ms),
+  endedAt: nullable(ms),
+  model: nullable(str),
+  last: nullable(str),
+  result: nullable(str),
+});
+const workflowRun: Decoder<WorkflowRun> = object({
+  name: str,
+  description: str,
+  toolUseId: nullable(id),
+  phases: array(object({ title: str, agents: array(workflowAgent) })),
+});
 const backgroundTask: Decoder<BackgroundTask> = object(
   {
     id,
@@ -2402,7 +2444,15 @@ const backgroundTask: Decoder<BackgroundTask> = object(
     stoppable: bool,
     outputPath: nullable(str),
   },
-  { monitor: constant(true), teammate: constant(true), model: str, effort, role: str, last: str },
+  {
+    monitor: constant(true),
+    teammate: constant(true),
+    model: str,
+    effort,
+    role: str,
+    last: str,
+    workflow: workflowRun,
+  },
 );
 const shot: Decoder<Shot> = object({ id, name: str, at: ms }, { agent: str });
 const picture: Decoder<Picture> = object({ id, text: str });
