@@ -123,8 +123,31 @@ export { RecordingTime, RecordingWave };
 /** The text that left the field fades up and away over this long, while the bubble takes it over. */
 const LIFT_MS = 200;
 const LIFT_PX = 10;
-/** The field eases to its new height as the text grows. */
-const GROW_MS = 200;
+/** The field eases to its new height as the text grows or goes (sent, cleared): ease-out, this long. */
+const GROW_MS = 180;
+
+/**
+ * Sets the field's height from its text and eases it there from the height it shows now. A height animation still running
+ * (the text grew a moment ago: dictation that ends with «send», a paste sent at once) is cancelled before the text is
+ * measured: while it runs it holds the field at its in-between height, scrollHeight reads that height and an emptied
+ * field would keep it. Returns the new animation, or null where the field jumps (no change, no motion, `animate` off).
+ */
+const fitHeight = (
+  field: HTMLTextAreaElement,
+  running: Animation | null,
+  animate: boolean,
+): Animation | null => {
+  const was = field.offsetHeight;
+  running?.cancel();
+  field.style.height = 'auto';
+  field.style.height = `${field.scrollHeight}px`;
+  const target = field.offsetHeight;
+  if (!animate || was <= 0 || Math.abs(target - was) <= 1 || !canAnimate(field)) return null;
+  return field.animate([{ height: `${was}px` }, { height: `${target}px` }], {
+    duration: GROW_MS,
+    easing: FLIGHT_EASE,
+  });
+};
 
 const Composer = (props: IComposerProps) => {
   const { value, onChange, onSubmit, mode, picker, attachments, recording, maxText } = props;
@@ -150,19 +173,13 @@ const Composer = (props: IComposerProps) => {
   // The field's height follows its text; CSS caps it at 40% of the screen and scrolls past that.
   // It grows by easing from the old height to the new, and a text that is set from outside (dictation, a message taken
   // back from the queue) shows its end: the caret stays in sight.
+  // It shrinks the same way when the text leaves (into the queue, into the agent's turn, deleted): the measure never
+  // reads a height an earlier animation still holds (fitHeight).
+  const growRef = useRef<Animation | null>(null);
   useLayoutEffect(() => {
     const field = fieldRef.current;
     if (!field) return;
-    const was = field.offsetHeight;
-    field.style.height = 'auto';
-    field.style.height = `${field.scrollHeight}px`;
-    const target = field.offsetHeight;
-    if (was > 0 && Math.abs(target - was) > 1 && canAnimate(field)) {
-      field.animate([{ height: `${was}px` }, { height: `${target}px` }], {
-        duration: GROW_MS,
-        easing: FLIGHT_EASE,
-      });
-    }
+    growRef.current = fitHeight(field, growRef.current, true);
     if (field.selectionStart === field.value.length) field.scrollTop = field.scrollHeight;
   }, [value]);
 
@@ -173,10 +190,11 @@ const Composer = (props: IComposerProps) => {
     if (!field || typeof ResizeObserver === 'undefined') return;
     let width = field.clientWidth;
     let frame = 0;
+    // A width change mid-ease goes on easing to the height of the new width; otherwise the field just takes it.
     const fit = () => {
       frame = 0;
-      field.style.height = 'auto';
-      field.style.height = `${field.scrollHeight}px`;
+      const easing = growRef.current?.playState === 'running';
+      growRef.current = fitHeight(field, growRef.current, easing);
     };
     const watcher = new ResizeObserver(() => {
       if (field.clientWidth === width) return;

@@ -338,6 +338,60 @@ describe('Composer files', () => {
 });
 
 describe('Composer field height', () => {
+  it('shrinks back to the text when it is cleared while the grow animation still holds the field', () => {
+    // A layout model of the field: the text's own height, and the height a running WAAPI animation holds it at (an
+    // animation outranks the inline height, so scrollHeight cannot read below it while it runs).
+    const lineOf = (text: string) => Math.max(26, Math.ceil(text.length / 40) * 26);
+    let held: number | null = null;
+    const started: { from: string; to: string; cancel: ReturnType<typeof vi.fn> }[] = [];
+    const animate = vi.fn(function (this: HTMLTextAreaElement, frames: Keyframe[]) {
+      const from = String(frames[0].height);
+      const to = String(frames[1].height);
+      // Caught halfway: the field shows the height between the two.
+      held = Math.round((parseInt(from, 10) + parseInt(to, 10)) / 2);
+      const cancel = vi.fn(() => {
+        held = null;
+      });
+      started.push({ from, to, cancel });
+      return { cancel, playState: 'running' } as unknown as Animation;
+    });
+    const real = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'animate');
+    Object.defineProperty(HTMLTextAreaElement.prototype, 'animate', { configurable: true, value: animate });
+    const scroll = vi
+      .spyOn(HTMLTextAreaElement.prototype, 'scrollHeight', 'get')
+      .mockImplementation(function (this: HTMLTextAreaElement) {
+        return Math.max(lineOf(this.value), held ?? 0);
+      });
+    const offset = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return held ?? (parseInt(this.style.height, 10) || 0);
+    });
+    try {
+      const long = 'слово '.repeat(60);
+      const view = render(<Composer {...props({ mode: 'working', value: '' })} />);
+      const field = screen.getByRole('textbox') as HTMLTextAreaElement;
+      expect(field.style.height).toBe('26px');
+      // Dictation puts a long text in: the field eases up from one line.
+      view.rerender(<Composer {...props({ mode: 'working', value: long })} />);
+      expect(field.style.height).toBe(`${lineOf(long)}px`);
+      expect(started.at(-1)).toMatchObject({ from: '26px', to: `${lineOf(long)}px` });
+      // Sent into the queue a moment later, mid-ease: the running ease is dropped, the field measures its empty text
+      // and eases down from where it stood to one line.
+      const mid = Math.round((26 + lineOf(long)) / 2);
+      view.rerender(<Composer {...props({ mode: 'working', value: '' })} />);
+      expect(started[0].cancel).toHaveBeenCalled();
+      expect(field.style.height).toBe('26px');
+      expect(started).toHaveLength(2);
+      expect(started[1]).toMatchObject({ from: `${mid}px`, to: '26px' });
+    } finally {
+      scroll.mockRestore();
+      offset.mockRestore();
+      if (real) Object.defineProperty(HTMLTextAreaElement.prototype, 'animate', real);
+      else delete (HTMLTextAreaElement.prototype as { animate?: unknown }).animate;
+    }
+  });
+
   it('recalculates the height when the field changes width, not only when the text changes', () => {
     let notify: () => void = () => undefined;
     let width = 120;
