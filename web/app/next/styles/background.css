@@ -35,10 +35,7 @@
     transform 420ms var(--hx-ease-out),
     visibility 0s linear 0s;
 }
-.hx-stage[data-pane='true'] .hx-side {
-  right: calc(var(--pane-w) + 28px);
-}
-.hx-main__body[data-pdrag='true'] :is(.hx-feed, .hx-dock, .hx-side) {
+.hx-main[data-pdrag='true'] :is(.hx-feed, .hx-dock, .hx-side) {
   transition: none;
 }
 @container (max-width: 1100px) {

@@ -24,9 +24,9 @@ const write = (width: number) => {
   }
 };
 
-/** The window's body holds the pane and the stage side by side: the width is theirs both. */
+/** The chat's column holds the chat block and the pane side by side: the width is theirs both. */
 const stageOf = (pane: HTMLElement | null): HTMLElement | null =>
-  pane?.closest<HTMLElement>('.hx-main__body') ?? null;
+  pane?.closest<HTMLElement>('.hx-main') ?? null;
 
 /** Answers the split's pointerdown; the stage gets the kept width when the pane mounts. */
 const usePaneWidth = (paneRef: RefObject<HTMLElement | null>, mounted: boolean) => {

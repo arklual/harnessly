@@ -563,6 +563,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       onDrawerChange={setDrawerOpen}
       sidebar={sidebar}
       tabs={tabs.strip}
+      aside={boot.k !== 'failed' && !noV2 && route.kind === ROUTE.chat ? pane.drawer : null}
       overlays={overlays}
       textSize={me.k === 'ready' ? me.me.settings.textSize : undefined}
     >
@@ -639,7 +640,6 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
           )}
         </ChatStage>
       )}
-      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.chat && pane.drawer}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.chat && term.panel}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.chat && pane.sideFloat}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.designly && model.active && (

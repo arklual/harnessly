@@ -43,21 +43,38 @@ html:has(.hx-app) body {
   flex: 1 1 auto;
 }
 .hx-app {
+  /* Three blocks on the page: the sidebar, the chat and the right pane, each a card; one gap between them and
+     around them, drawn by the page's own background. */
+  --hx-block-gap: 10px;
+  --hx-block-r: 22px;
   display: grid;
   grid-template-columns: var(--hx-sidebar-w) minmax(0, 1fr);
+  gap: var(--hx-block-gap);
   height: 100vh;
+  padding: var(--hx-block-gap);
   background: var(--hx-shell);
   overflow: clip;
 }
+/* The chat's column: the chat block and, beside it, the pane block. It has no look of its own. */
 .hx-main {
   --hx-bg-stage: var(--hx-bg-window);
+  --pane-w: clamp(360px, 46cqw, 760px);
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  container-type: inline-size;
+}
+/* The chat block: a card. While the pane is open its right margin is the pane's width and the gap to it. */
+.hx-chatcard {
+  flex: 1 1 0;
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  overflow: hidden;
-  margin: 10px 10px 10px 0;
-  border-radius: 22px;
+  overflow: clip;
+  border: 1px solid var(--hx-border);
+  border-radius: var(--hx-block-r);
   background: var(--hx-bg-window);
   box-shadow: var(--hx-shadow-window);
 }
@@ -114,14 +131,18 @@ html:has(.hx-app) body {
 @media (max-width: 900px) {
   .hx-app {
     grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding: 0;
   }
   .hx-main {
-    margin: 0;
+    container-type: normal;
+  }
+  .hx-chatcard {
+    border: 0;
     border-radius: 0;
     box-shadow: none;
   }
 }
-.hx-main,
 .hx-stage {
   overflow: clip;
 }
@@ -238,35 +259,28 @@ html:has(.hx-app) body {
 .hx-app[data-side='closed'] .hx-sbsk__label {
   opacity: 0;
 }
-/* The pane stands on the window's body, not on the stage: it takes the window's whole height from its top edge, the
-   header's buttons of the right moving into its strip. The body is the container its width is measured against. */
-.hx-main__body {
-  --pane-w: clamp(360px, 46cqw, 760px);
-  position: relative;
-  container-type: inline-size;
-}
+/* The pane is the third block: it stands at the right of the chat's column, as tall as the chat block, a card of its
+   own. While it is open the chat block leaves its column free (margin) and the gap beside it; use-pane-motion.ts
+   narrows the chat block and brings the pane in on the same curve, so they never touch. */
 .hx-pane {
   --site-ease: var(--hx-ease-out);
   position: absolute;
   top: 0;
-  right: 12px;
-  bottom: 12px;
+  right: 0;
+  bottom: 0;
   z-index: 25;
   display: flex;
   width: var(--pane-w);
+  border: 1px solid var(--hx-border);
+  border-radius: var(--hx-block-r);
+  background: var(--hx-bg-window);
+  box-shadow: var(--hx-shadow-window);
 }
-/* The header leaves the pane's column to the pane: its title narrows, its buttons stand at the pane's edge. */
 @media (min-width: 901px) {
-  .hx-main__body:has(.hx-stage[data-pane='true']) .hx-header {
-    padding-right: calc(var(--pane-w) + 12px + var(--hx-space-4));
-  }
-  /* A pane over the whole window covers the header too. */
-  .hx-main__body:has(.hx-pane[data-max='true']) .hx-header {
-    visibility: hidden;
+  .hx-main:has(.hx-stage[data-pane='true']) > .hx-chatcard {
+    margin-right: calc(var(--pane-w) + var(--hx-block-gap));
   }
 }
-/* On desktop the pane slides on the compositor with the chat (use-pane-motion.ts); the phone's sheet has its own
-   keyframes below. */
 .hx-pane[data-state='closing'] {
   pointer-events: none;
 }
@@ -275,10 +289,11 @@ html:has(.hx-app) body {
     display: none;
   }
 }
+/* «Во всю ширину»: the pane covers the chat's column; the chat block under it keeps its place. */
 .hx-pane[data-max='true'] {
-  width: calc(100% - 24px);
+  width: 100%;
 }
-.hx-main__body[data-pdrag='true'] {
+.hx-main[data-pdrag='true'] {
   cursor: col-resize;
   user-select: none;
 }
@@ -288,20 +303,6 @@ html:has(.hx-app) body {
     inset: 0;
     z-index: 60;
     width: auto;
-  }
-}
-.hx-hello {
-  transition:
-    opacity var(--hx-dur-md) var(--hx-ease-out),
-    transform var(--hx-dur-lg) var(--hx-ease-out),
-    right 380ms var(--hx-ease-out);
-}
-.hx-stage[data-pane='true'] .hx-hello {
-  right: calc(var(--pane-w) + 12px);
-}
-@media (max-width: 900px) {
-  .hx-stage[data-pane='true'] .hx-hello {
-    right: 0;
   }
 }
 .hx-notif {
@@ -1241,11 +1242,6 @@ html:has(.hx-app) body {
   .hx-app[data-ddrag] :is(.hx-sidebar, .hx-scrim) {
     transition: none;
   }
-  .hx-main {
-    margin: 0;
-    border-radius: 0;
-    box-shadow: none;
-  }
   .hx-notif {
     transform-origin: 100% 0;
   }
@@ -1283,6 +1279,7 @@ html:has(.hx-app) body {
     width: auto;
     padding-top: env(safe-area-inset-top);
     flex-direction: column;
+    border: 0;
     border-radius: 0;
     overflow: hidden;
     background: var(--hx-bg-window);
@@ -1530,12 +1527,12 @@ html:has(.hx-app) body {
   }
 }
 
-/* ── The sidebar and the window on the compositor (TCK-3156) ──
+/* ── The blocks on the compositor (TCK-3156) ──
    The design moves the grid column and the window re-flows on every frame of the 460ms; with a long chat that is a
-   re-layout and a re-paint of the whole window ~60 times, and the sidebar seemed to open over the chat, which jumped
-   after it. Now the grid takes the new columns at once and use-side-motion.ts slides the window from the old edge to
-   the new one by transform and clip-path, from one start and one curve. The sidebar keeps its width under the
-   window's edge until the slide is over, and the window covers and uncovers it. */
+   re-layout and a re-paint of the whole window ~60 times. Now the grid takes the new columns at once and
+   use-side-motion.ts slides the chat block from the old edge to the new one by transform and clip-path, from one
+   start and one curve, while the sidebar block's own width goes by the same curve (nothing of the chat is laid out
+   for it). The pane does the same for the chat block's other edge (use-pane-motion.ts). */
 .hx-main__body {
   display: flex;
   flex: 1;
@@ -1545,26 +1542,26 @@ html:has(.hx-app) body {
   background: inherit;
 }
 @media not all and (max-width: 900px) {
+  /* The sidebar block: a card, as the chat's. Its rows rest on its own colour, not on the page's. */
   .hx-sidebar {
+    --hx-shell-hover: var(--hx-bg-hover);
+    --hx-shell-active: var(--hx-bg-active);
     width: var(--hx-sidebar-w);
+    border: 1px solid var(--hx-border);
+    border-radius: var(--hx-block-r);
+    background: var(--hx-bg-window);
+    box-shadow: var(--hx-shadow-window);
   }
-  /* The rail takes its narrow width when the window's edge has got there, not at the first frame. */
   .hx-app[data-side='closed'] .hx-sidebar {
     width: var(--hx-rail-w);
-    transition: width 0s linear var(--hx-side-dur);
   }
   /* A layer of its own at rest, so that sliding it moves a finished picture instead of painting the chat again. */
   .hx-main__body {
     will-change: opacity;
   }
-  /* The clip-path is the window while it slides; its own box is where the slide ends. */
-  .hx-app[data-move] .hx-main {
+  /* The clip-path is the chat block while it slides; its own box is where the slide ends. */
+  .hx-app[data-move] .hx-chatcard {
     overflow: visible;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .hx-app[data-side='closed'] .hx-sidebar {
-    transition: none;
   }
 }
 

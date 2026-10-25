@@ -9,6 +9,9 @@
 //   &open=search|notif|newproject|resume|pane|drawer|toast   a layer open on load
 //   &slow=1                            every action takes 4 s (the «longer than usual» state)
 //   &favs=none                         the favorites with nothing pinned (the empty state)
+//   &tabs=1|many                       the strip of chat tabs over the window (many: more than fit)
+//   &max=1                             the pane open «во всю ширину»
+//   &paneTabs=many                     more tabs in the pane's strip, one with a long title
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import ChatHeader from '@/next/features/header/chat-header';
 import NotificationCenter, { type INotification } from '@/next/features/notifications/notification-center';
@@ -18,6 +21,7 @@ import SearchDialog from '@/next/features/search/search-dialog';
 import { CHAT_SCOPES, recentChats, searchChats } from '@/next/features/search/search-chats';
 import AppFrame from '@/next/features/shell/app-frame';
 import ChatStage from '@/next/features/shell/chat-stage';
+import TabStrip, { type IStripTab } from '@/next/features/shell/tab-strip';
 import Greeting from '@/next/features/shell/greeting';
 import PaneDrawer from '@/next/features/shell/pane-drawer';
 import ToolPane, { TOOLS_TAB } from '@/next/features/pane/tool-pane';
@@ -52,6 +56,7 @@ import '@/next/styles/ui.css';
 import '@/next/styles/shell.css';
 import '@/next/styles/sidebar.css';
 import '@/next/styles/header.css';
+import '@/next/styles/tabs.css';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -64,6 +69,37 @@ const LIST = params.get('list');
 const OPEN = params.get('open');
 const SLOW = params.get('slow') === '1';
 const FAVS = params.get('favs');
+const TABS = params.get('tabs');
+const PANE_TABS_MANY = params.get('paneTabs') === 'many';
+
+const STRIP_TABS: readonly IStripTab[] = [
+  {
+    id: 'c-plan',
+    title: 'Доступ к dev-машине Ticksly Admin',
+    icon: 'message-square',
+    busy: true,
+    attention: false,
+  },
+  { id: 'c-release', title: 'Релиз 0.15.20', icon: 'message-square', busy: false, attention: false },
+  {
+    id: 'c-onboarding',
+    title: 'Онбординг организаторов и первый платёж',
+    icon: 'message-square',
+    busy: false,
+    attention: true,
+  },
+  { id: 'c-deploy', title: 'Выкат', icon: 'message-square', busy: false, attention: false },
+];
+const MANY_STRIP_TABS: readonly IStripTab[] = [
+  ...STRIP_TABS,
+  ...Array.from({ length: 8 }, (_, i) => ({
+    id: `x${i}`,
+    title: `Длинное название беседы номер ${i + 1}`,
+    icon: 'message-square',
+    busy: false,
+    attention: false,
+  })),
+];
 
 const PROJECTS: readonly ISidebarProject[] = [
   { id: 'p-harnessly', name: 'harnessly' },
@@ -195,6 +231,17 @@ const GalleryPane = ({
         { id: 'b1', icon: 'globe', name: 'Новая вкладка' },
         { id: 'p1', icon: 'list-checks', name: 'План' },
         { id: 'd1', icon: 'palette', name: 'Designly' },
+        ...(PANE_TABS_MANY
+          ? [
+              { id: 'f1', icon: 'file-text', name: 'Редизайн оболочки: блоки и вкладки' },
+              { id: 'f2', icon: 'sparkles', name: 'Аудит состояний интерфейса' },
+              { id: 'f3', icon: 'terminal', name: 'Терминал' },
+              { id: 'f4', icon: 'file-text', name: 'README.md' },
+            ]
+          : [
+              { id: 'f1', icon: 'sparkles', name: 'Аудит состояний' },
+              { id: 'f2', icon: 'file-text', name: 'План выката' },
+            ]),
       ]}
       tab={tab}
       maxed={maxed}
@@ -418,8 +465,8 @@ const Gallery = () => {
   const [scope, setScope] = useState('all');
   const [newProject, setNewProject] = useState(OPEN === 'newproject');
   const [resume, setResume] = useState(OPEN === 'resume');
-  const [pane, setPane] = useState(OPEN === 'pane');
-  const [paneMax, setPaneMax] = useState(false);
+  const [pane, setPane] = useState(OPEN === 'pane' || params.get('max') === '1');
+  const [paneMax, setPaneMax] = useState(params.get('max') === '1');
   const [background, setBackground] = useState(false);
   const [failOnce] = useState(() => new Set(['delete:c-copy', 'pin:c-angular']));
 
@@ -595,6 +642,29 @@ const Gallery = () => {
       drawerOpen={drawerOpen}
       onDrawerChange={setDrawerOpen}
       sidebar={sidebar}
+      aside={
+        currentId !== null ? (
+          <PaneDrawer open={pane} onClose={() => setPane(false)} wide={paneMax}>
+            <GalleryPane
+              maxed={paneMax}
+              onToggleMax={() => setPaneMax((m) => !m)}
+              onClose={() => setPane(false)}
+            />
+          </PaneDrawer>
+        ) : null
+      }
+      tabs={
+        TABS ? (
+          <TabStrip
+            tabs={TABS === 'many' ? MANY_STRIP_TABS : STRIP_TABS}
+            active={currentId ?? 'c-plan'}
+            onActivate={setCurrentId}
+            onClose={() => {}}
+            onNew={() => setCurrentId(null)}
+            onMove={() => {}}
+          />
+        ) : undefined
+      }
       overlays={
         <>
           <ToastHost />
@@ -683,15 +753,6 @@ const Gallery = () => {
             </div>
           )}
         </ChatStage>
-      )}
-      {currentId !== null && (
-        <PaneDrawer open={pane} onClose={() => setPane(false)} wide={paneMax}>
-          <GalleryPane
-            maxed={paneMax}
-            onToggleMax={() => setPaneMax((m) => !m)}
-            onClose={() => setPane(false)}
-          />
-        </PaneDrawer>
       )}
     </AppFrame>
   );

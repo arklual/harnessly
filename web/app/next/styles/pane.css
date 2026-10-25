@@ -14,15 +14,15 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  left: -12px;
+  left: calc(-1 * var(--hx-block-gap));
   z-index: 2;
-  width: 12px;
+  width: var(--hx-block-gap);
   cursor: col-resize;
 }
 .hx-pane__split span {
   position: absolute;
   top: 50%;
-  left: 4px;
+  left: 3px;
   width: 4px;
   height: 40px;
   border-radius: 2px;
@@ -32,7 +32,7 @@
   transition: opacity 160ms ease;
 }
 .hx-pane__split:hover span,
-.hx-main__body[data-pdrag='true'] .hx-pane__split span {
+.hx-main[data-pdrag='true'] .hx-pane__split span {
   opacity: 1;
 }
 .hx-pane[data-max='true'] .hx-pane__split {
@@ -775,29 +775,7 @@ input.hx-tbrowser__url:focus {
 .hx-tl__tile[data-i='11'] {
   --i: 11;
 }
-/* The feed and the composer step aside for the pane. Their columns change at once and use-pane-motion.ts moves them
-   from the old place to the new one with the pane's edge (the design transitions `right`, which lays the chat out
-   again on every frame). */
-.hx-dock {
-  transition: transform var(--hx-dur-xl) var(--hx-ease-in-out);
-}
-.hx-stage[data-pane='true'] .hx-feed {
-  right: calc(var(--pane-w) + 12px);
-}
-.hx-stage[data-pane='true'] .hx-dock {
-  right: calc(var(--pane-w) + 12px + var(--hx-space-8));
-}
-.hx-stage[data-pane='true'] .hx-side {
-  right: calc(var(--pane-w) + 28px);
-}
-@media (max-width: 900px) {
-  .hx-stage[data-pane='true'] .hx-feed {
-    right: 0;
-  }
-  .hx-stage[data-pane='true'] .hx-dock {
-    right: var(--hx-space-8);
-  }
-}
+/* The chat block narrows for the pane by itself (shell.css), so the feed and the composer keep to their own stage. */
 /* site.css draws .hx-browser__bar after this file: the pane's own bar keeps its padding. */
 .hx-pane .hx-pane__bar {
   gap: 8px;
@@ -1362,24 +1340,13 @@ input.hx-tbrowser__url:focus {
 }
 
 /* While the width slides (use-pane-motion.ts) what is inside keeps the wider of the two widths and the pane's edge
-   clips it; the frame is drawn on the pane so that it does not go with the clipped box. */
+   clips it; the frame is the pane's own border, which goes with the box. */
 .hx-pane[data-resizing] {
   overflow: clip;
-  border-radius: 16px;
 }
 .hx-pane[data-resizing] > .hx-browser {
   flex: none;
   width: var(--hx-inner-w);
-  border-color: transparent;
-}
-.hx-pane[data-resizing]::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  border: 1px solid var(--hx-border);
-  border-radius: 16px;
-  pointer-events: none;
 }
 
 /* The header's buttons that move into the strip are as big as its own. */
@@ -1399,5 +1366,37 @@ input.hx-tbrowser__url:focus {
 @media (max-width: 900px) {
   .hx-strip__extra {
     display: none;
+  }
+}
+
+/* The strip's tabs on desktop (TCK-3156): each one is its icon and its whole title. A tab is as wide as its title,
+   up to its largest; only when the strip is full do they all narrow together towards their smallest, the title
+   ending in an ellipsis (the whole one is in the tooltip). Past that the strip scrolls and keeps the open tab in view. */
+@media (min-width: 901px) {
+  .hx-pane .hx-strip__nav > .hx-strip__tabs {
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    scroll-padding-inline: 8px;
+  }
+  .hx-pane .hx-strip__nav > .hx-strip__tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .hx-pane .hx-strip__nav > .hx-strip__tabs > .hx-tab {
+    flex: 0 1 auto;
+    min-width: 96px;
+    max-width: 200px;
+    padding: 0 6px 0 10px;
+  }
+  .hx-pane .hx-strip__nav > .hx-strip__tabs > .hx-tab[aria-selected='true'] {
+    max-width: 240px;
+  }
+  .hx-pane .hx-strip__nav > .hx-strip__tabs > .hx-tab .hx-tab__name {
+    display: block;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }

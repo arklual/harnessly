@@ -15,17 +15,17 @@ const setup = (media: Record<string, boolean> = {}) => {
   const app = document.createElement('div');
   app.style.setProperty('--hx-sidebar-w', '232px');
   app.style.setProperty('--hx-rail-w', '58px');
-  const main = document.createElement('main');
+  const card = document.createElement('div');
   const body = document.createElement('div');
-  main.append(body);
-  app.append(main);
+  card.append(body);
+  app.append(card);
   document.body.append(app);
   vi.stubGlobal(
     'matchMedia',
     vi.fn((query: string) => ({ matches: media[query] ?? false })),
   );
-  const refs = { app: { current: app }, main: { current: main }, body: { current: body } };
-  return { app, main, body, refs };
+  const refs = { app: { current: app }, card: { current: card }, body: { current: body } };
+  return { app, card, body, refs };
 };
 
 beforeEach(() => {
@@ -58,14 +58,14 @@ describe('useSideMotion', () => {
     expect(fakes).toHaveLength(0);
   });
 
-  it('folding slides the body and clips the window from where the edge was', () => {
+  it('folding slides the body and clips the chat block from where the edge was', () => {
     const { app, refs } = setup();
     const { rerender } = renderHook(({ rail }) => useSideMotion(refs, rail), {
       initialProps: { rail: false },
     });
     rerender({ rail: true });
     expect(fakes).toHaveLength(2);
-    // The column went 174px to the left: the window's edge starts there and comes home.
+    // The column went 174px to the left: the chat block's edge starts there and comes home.
     expect(fakes[0].keyframes).toEqual([
       { transform: 'translateX(174px)' },
       { transform: 'translateX(0px)' },
@@ -120,13 +120,13 @@ describe('useSideMotion', () => {
     expect(fakes[2].keyframes[0]).toEqual({ transform: 'translateX(-87px)' });
   });
 
-  it('holds the right pane in place and takes the centred column half the way', () => {
+  it("holds the header's buttons in place and takes the centred column half the way", () => {
     const { body, refs } = setup();
-    const pane = document.createElement('aside');
-    pane.className = 'hx-pane';
+    const headerEnd = document.createElement('div');
+    headerEnd.className = 'hx-header__end';
     const column = document.createElement('div');
     column.className = 'hx-feed__inner';
-    body.append(pane, column);
+    body.append(headerEnd, column);
     const targets: Element[] = [];
     HTMLElement.prototype.animate = vi.fn(function (this: HTMLElement, keyframes: Keyframe[]) {
       targets.push(this);
@@ -139,7 +139,7 @@ describe('useSideMotion', () => {
     });
     rerender({ rail: true });
     const of = (el: Element) => fakes[targets.indexOf(el)].keyframes[0];
-    expect(of(pane)).toEqual({ translate: '-174px 0' });
+    expect(of(headerEnd)).toEqual({ translate: '-174px 0' });
     expect(of(column)).toEqual({ translate: '-87px 0' });
     expect(of(body)).toEqual({ transform: 'translateX(174px)' });
   });

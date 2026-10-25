@@ -1499,6 +1499,9 @@
 }
 .hx-pane > .hx-browser {
   flex: 1;
+  border: 0;
+  border-radius: calc(var(--hx-block-r) - 1px);
+  background: transparent;
 }
 @media (max-width: 900px) {
   .hx-pane > .hx-browser {
@@ -1703,16 +1706,19 @@
   padding: 2px;
   flex: 0 1 auto;
 }
-.hx-pane .hx-tab[aria-selected='true'] {
-  flex: 0 0 auto;
-  min-width: 0;
-  max-width: 240px;
-}
-.hx-pane .hx-tab[aria-selected='true'] .hx-tab__name {
-  max-width: none;
-}
-.hx-pane .hx-tab:not([aria-selected='true']) {
-  max-width: 150px;
+/* On the phone a crowded strip keeps its icons (the sheet is narrow): the active tab has its name, the rest not. */
+@media (max-width: 900px) {
+  .hx-pane .hx-tab[aria-selected='true'] {
+    flex: 0 0 auto;
+    min-width: 0;
+    max-width: 240px;
+  }
+  .hx-pane .hx-tab[aria-selected='true'] .hx-tab__name {
+    max-width: none;
+  }
+  .hx-pane .hx-tab:not([aria-selected='true']) {
+    max-width: 150px;
+  }
 }
 .hx-pane .hx-tabs__add {
   margin-right: auto;
@@ -1938,17 +1944,19 @@
 .hx-site[data-mode='float'] .hx-site__chat {
   grid-column: 1 / -1;
 }
-.hx-pane .hx-strip__tabs:has(> .hx-tab:nth-of-type(3)) .hx-tab:not([aria-selected='true']) {
-  flex: none;
-  min-width: 0;
-  padding: 0 9px;
-}
-.hx-pane .hx-strip__tabs:has(> .hx-tab:nth-of-type(3)) .hx-tab:not([aria-selected='true']) .hx-tab__name {
-  display: none;
-}
-.hx-pane .hx-strip__tabs:has(> .hx-tab:nth-of-type(3)) .hx-tab[aria-selected='true'] {
-  flex: 0 1 auto;
-  min-width: 0;
+@media (max-width: 900px) {
+  .hx-pane .hx-strip__tabs:has(> .hx-tab:nth-of-type(3)) .hx-tab:not([aria-selected='true']) {
+    flex: none;
+    min-width: 0;
+    padding: 0 9px;
+  }
+  .hx-pane .hx-strip__tabs:has(> .hx-tab:nth-of-type(3)) .hx-tab:not([aria-selected='true']) .hx-tab__name {
+    display: none;
+  }
+  .hx-pane .hx-strip__tabs:has(> .hx-tab:nth-of-type(3)) .hx-tab[aria-selected='true'] {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
 }
 :is(.hx-hs__track, .hx-ask__tabs, .hx-strip__tabs)[data-hs-r] {
   -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent);
