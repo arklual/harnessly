@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Designly: a link without sign-in. «Настройки ссылок» of the share dialog has a «Ссылка без входа» block above the invite
+  links: a name, «Может смотреть» or «Может комментировать», a term (1 hour to 30 days, or none); making a link copies
+  it at once, and a menu extends it by 7 days, changes what it allows or revokes it. The runtime answers the gateway
+  at `design-public/<project>` (the board list, the project files, `support.js` of the project's release) for a
+  60-second token only; hidden files, paths out of the project and symlinks out of it are not served.
+
 ### Fixed
 
 - A message typed into the terminal no longer stays there unsent. A long line typed under load, its Enter taken into
