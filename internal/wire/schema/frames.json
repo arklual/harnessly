@@ -209,7 +209,7 @@
     "SubagentStatus": {"enum": ["running", "done", "failed"]},
     "NoticeLevel": {"enum": ["info", "warn", "error"]},
     "AttachmentKind": {"enum": ["image", "file"]},
-    "RefKind": {"enum": ["design", "doc", "board", "file", "mr", "task"]},
+    "RefKind": {"enum": ["design", "doc", "board", "file", "mr", "task", "chat"]},
     "MessageMode": {"enum": ["queue", "now", "steer"]},
     "MessageKind": {"enum": ["prompt", "command"]},
     "MessageStateKind": {"enum": ["queued", "typing", "in-input", "accepted", "in-turn", "done", "failed", "cancelled"]},
@@ -266,7 +266,7 @@
       ]
     },
     "RetryableRefuseCode": {"enum": ["machine-offline", "rate-limited", "internal", "timeout"]},
-    "HttpKind": {"enum": ["hello", "turns", "entries", "output", "upload", "dirs", "sessions", "terminals", "terminal", "voice", "designlyCreate", "designlyLibrary", "designlySystems", "designlyPin", "files", "file", "tasks", "legacy", "open", "openRefs", "messageStatus", "context", "machineStats", "machineStop", "apps", "agentSettings", "runtimeSettings", "rewindPlan", "handoffDraft", "profiles", "profileKey", "profileTest", "login", "loginOK"]},
+    "HttpKind": {"enum": ["hello", "turns", "entries", "output", "upload", "dirs", "sessions", "terminals", "terminal", "voice", "designlyCreate", "designlyLibrary", "designlySystems", "designlyPin", "files", "file", "tasks", "legacy", "open", "openRefs", "messageStatus", "context", "search", "digest", "machineStats", "machineStop", "apps", "agentSettings", "runtimeSettings", "rewindPlan", "handoffDraft", "profiles", "profileKey", "profileTest", "login", "loginOK"]},
     "Channel": {"type": "string", "pattern": "^(machine|convs|conv:tab-[A-Za-z0-9_-]+)$"},
     "EntryId": {"type": "string", "pattern": "^((c:[0-9a-f-]+|x:[0-9]+)#[0-9]+|live:(c:[0-9a-f-]+|x:[0-9]+)#[0-9]+)$"},
     "TurnId": {"type": "string", "pattern": "^(c:[0-9a-f-]+|x:[0-9]+)#[0-9]+$"},
@@ -645,6 +645,42 @@
       "required": ["messages"],
       "additionalProperties": false,
       "properties": {"messages": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/MessageStatus"}}}
+    },
+    "MessageRole": {"enum": ["user", "agent"]},
+    "MessageHit": {
+      "type": "object",
+      "required": ["convId", "entryId", "turnId", "at", "role", "snippet"],
+      "additionalProperties": false,
+      "properties": {
+        "convId": {"type": "string", "minLength": 1},
+        "entryId": {"type": "string", "minLength": 1},
+        "turnId": {"oneOf": [{"type": "null"}, {"type": "string", "minLength": 1}]},
+        "at": {"type": "integer", "minimum": 0},
+        "role": {"$ref": "#/$defs/MessageRole"},
+        "snippet": {"type": "string"}
+      }
+    },
+    "MessageSearch": {
+      "type": "object",
+      "required": ["query", "hits", "indexing"],
+      "additionalProperties": false,
+      "properties": {
+        "query": {"type": "string"},
+        "hits": {"type": "array", "items": {"$ref": "#/$defs/MessageHit"}},
+        "indexing": {"type": "boolean"}
+      }
+    },
+    "ChatDigest": {
+      "type": "object",
+      "required": ["convId", "title", "text", "path", "truncated"],
+      "additionalProperties": false,
+      "properties": {
+        "convId": {"type": "string", "minLength": 1},
+        "title": {"type": "string"},
+        "text": {"type": "string"},
+        "path": {"type": "string", "minLength": 1},
+        "truncated": {"type": "boolean"}
+      }
     },
     "DiskPartID": {"enum": ["workspace", "caches", "agents", "other", "free"]},
     "MachineDiskPart": {
@@ -3653,6 +3689,24 @@
           "properties": {
             "http": {"const": "context"},
             "response": {"oneOf": [{"$ref": "#/$defs/ConvContext"}, {"$ref": "#/$defs/Refusal"}]}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["http", "response"],
+          "additionalProperties": false,
+          "properties": {
+            "http": {"const": "search"},
+            "response": {"oneOf": [{"$ref": "#/$defs/MessageSearch"}, {"$ref": "#/$defs/Refusal"}]}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["http", "response"],
+          "additionalProperties": false,
+          "properties": {
+            "http": {"const": "digest"},
+            "response": {"oneOf": [{"$ref": "#/$defs/ChatDigest"}, {"$ref": "#/$defs/Refusal"}]}
           }
         },
         {

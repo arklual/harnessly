@@ -73,6 +73,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.dirs(w, r)
 	case p == "sessions":
 		s.sessions(w, r)
+	case p == "search":
+		s.search(w, r)
 	case p == "voice":
 		s.voice(w, r)
 	case strings.HasPrefix(p, "designly/"):
@@ -230,6 +232,9 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, parts []string) {
 		return
 	case len(parts) == 2 && parts[1] == "shot":
 		s.shot(ctx, w, r, id)
+		return
+	case len(parts) == 2 && parts[1] == "digest":
+		s.digest(ctx, w, r, id)
 		return
 	case len(parts) == 2 && parts[1] == "tasks":
 		s.tasks(ctx, w, r, id)

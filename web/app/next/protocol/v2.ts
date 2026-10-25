@@ -158,7 +158,7 @@ export type PeerNoteKind = (typeof PEER_NOTE_KINDS)[number];
 export const ATTACHMENT_KINDS = ['image', 'file'] as const;
 export type AttachmentKind = (typeof ATTACHMENT_KINDS)[number];
 /** What a message's reference points at (MessageRef): nothing is uploaded, the runtime writes a line for it. */
-export const REF_KINDS = ['design', 'doc', 'board', 'file', 'mr', 'task'] as const;
+export const REF_KINDS = ['design', 'doc', 'board', 'file', 'mr', 'task', 'chat'] as const;
 export type RefKind = (typeof REF_KINDS)[number];
 /** How many references one message or draft carries. */
 export const REFS_MAX = 10;
@@ -693,6 +693,35 @@ export type MessageStatus =
   | { clientId: ClientId; k: 'expired'; at: Ms };
 export interface MessageStatuses {
   messages: MessageStatus[];
+}
+/** Who wrote a message the search found. */
+export const MESSAGE_ROLES = ['user', 'agent'] as const;
+export type MessageRole = (typeof MESSAGE_ROLES)[number];
+/** One message found (GET /api/v2/search): its conversation, its entry, the turn the entry is in (null for one outside
+ *  any), and the words around the match. */
+export interface MessageHit {
+  convId: ConvId;
+  entryId: EntryId;
+  turnId: TurnId | null;
+  at: Ms;
+  role: MessageRole;
+  snippet: string;
+}
+/** The messages that hold every word of the query, the newest first. `indexing`: the runtime is still reading the
+ *  older conversations, so the answer may lack some. */
+export interface MessageSearch {
+  query: string;
+  hits: MessageHit[];
+  indexing: boolean;
+}
+/** What a chat said, cut to the size of a context block (GET /api/v2/conversations/{id}/digest); `path` is the whole
+ *  conversation as Markdown on the machine. */
+export interface ChatDigest {
+  convId: ConvId;
+  title: string;
+  text: string;
+  path: string;
+  truncated: boolean;
 }
 /** The parts of the disk layout, in the order they are drawn; `other` is the used part none of the named folders
  *  accounts for. */
@@ -2167,6 +2196,16 @@ const designlyPin: Decoder<DesignlyPin> = object({ id, pinned: bool });
 const taskStatus = oneOf(TASK_STATUSES);
 const task: Decoder<Task> = object({ id, subject: str, status: taskStatus });
 const convContext: Decoder<ConvContext> = object({ usedTokens: int, limitTokens: int });
+const messageHit: Decoder<MessageHit> = object({
+  convId,
+  entryId,
+  turnId: nullable(turnId),
+  at: ms,
+  role: oneOf(MESSAGE_ROLES),
+  snippet: str,
+});
+const messageSearch: Decoder<MessageSearch> = object({ query: str, hits: array(messageHit), indexing: bool });
+const chatDigest: Decoder<ChatDigest> = object({ convId, title: str, text: str, path: id, truncated: bool });
 const share: Decoder<number> = (v, p) => (num(v, p) <= 1 ? (v as number) : fail(p, 'above 1'));
 const diskPartId = oneOf(DISK_PART_IDS);
 const machineDiskPart: Decoder<MachineDiskPart> = object({ id: diskPartId, bytes: int });
@@ -3008,6 +3047,8 @@ export const parsePage = {
   openRefs: (v: unknown): OpenedRefs => openedRefs(v, '$'),
   messageStatus: (v: unknown): MessageStatuses => object({ messages: array(messageStatus) })(v, '$'),
   context: (v: unknown): ConvContext => convContext(v, '$'),
+  search: (v: unknown): MessageSearch => messageSearch(v, '$'),
+  digest: (v: unknown): ChatDigest => chatDigest(v, '$'),
   machineStats: (v: unknown): MachineStats => machineStats(v, '$'),
   machineStop: (v: unknown): MachineStopped => machineStopped(v, '$'),
   apps: (v: unknown): AppsFeed => appsFeed(v, '$'),
