@@ -118,7 +118,12 @@ describe('Queue rows', () => {
       <Queue
         rows={[
           { ...row, state: { k: 'queued', position: 1, reason: 'blocked-text' } },
-          { ...row, clientId: 'c2', steer: true, state: { k: 'queued', position: 2, reason: 'blocked-text' } },
+          {
+            ...row,
+            clientId: 'c2',
+            steer: true,
+            state: { k: 'queued', position: 2, reason: 'blocked-text' },
+          },
         ]}
         paused={null}
         waitingLimit={false}
