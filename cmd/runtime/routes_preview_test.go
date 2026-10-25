@@ -136,7 +136,8 @@ func TestPreviewDevtoolsGolden(t *testing.T) {
 	cli := &gate.CLIToken{DataDir: dir, Headers: []string{"x-acme-token"}}
 	sessionOK := func(r *http.Request) bool {
 		c, err := r.Cookie("session-token")
-		// The golden's session was signed when it was generated: it is checked at the golden's own clock, not today's.
+		// The page session in the goldens was signed when they were taken: it is checked at the goldens' clock, not
+		// today's, or the test fails once that session expires.
 		return err == nil && agent.VerifySession(secret, c.Value, time.UnixMilli(g.Start)) == nil
 	}
 	d := deps{Home: home, DataDir: dir, CLI: cli, SessionOK: sessionOK, Tmux: tmux.New(tmux.Names{Socket: "hs-test-preview", Prefix: "hs-"}),
