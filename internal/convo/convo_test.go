@@ -634,6 +634,55 @@ func TestCarriedMessageGoesBackWhenTheLaunchFails(t *testing.T) {
 	}
 }
 
+// A conversation whose first launch failed has no session to resume: «Continue sending» launches the agent anew with
+// the first message of the line as its first prompt, instead of pausing the queue again.
+func TestResumeAfterAFailedFirstLaunchStartsFresh(t *testing.T) {
+	r := newRig(t)
+	res := r.do(wire.ConversationCreateCmd{OpID: "c1", Cwd: "/w", Provider: wire.ProviderClaude,
+		First: &wire.FirstMessage{ClientID: "first", Text: "start here", AttachmentIDs: []string{}}})
+	r.id = *res.ID
+	r.rt.LaunchFailed(r.id, wire.LaunchFailedCliMissing)
+	r.tick(time.Second)
+	if st := r.state(); st.K != wire.StateLaunchFailed || r.snap().Queue.Paused == nil {
+		t.Fatalf("not failed and paused: %+v %+v", st, r.snap().Queue)
+	}
+	if res := r.do(wire.QueueResumeCmd{OpID: "r1", ConversationID: r.id}); res.R != wire.ResultAccepted {
+		t.Fatalf("resume: %+v", res)
+	}
+	if st := r.state(); st.K != wire.StateStarting {
+		t.Fatalf("state after resume: %+v", st)
+	}
+	if n := len(r.launcher.launched); n != 2 || r.launcher.launched[1].First != "start here" || len(r.launcher.resumed) != 0 {
+		t.Fatalf("launched %+v resumed %v", r.launcher.launched, r.launcher.resumed)
+	}
+	if m := r.message("first"); m.State.K != wire.MsgInInput {
+		t.Fatalf("first: %+v", m.State)
+	}
+	if r.snap().Queue.Paused != nil {
+		t.Fatalf("queue still paused: %+v", r.snap().Queue)
+	}
+}
+
+// A new message to such a conversation starts it fresh too, with the oldest message of the line.
+func TestMessageAfterAFailedFirstLaunchStartsFresh(t *testing.T) {
+	r := newRig(t)
+	res := r.do(wire.ConversationCreateCmd{OpID: "c1", Cwd: "/w", Provider: wire.ProviderClaude,
+		First: &wire.FirstMessage{ClientID: "first", Text: "start here", AttachmentIDs: []string{}}})
+	r.id = *res.ID
+	r.rt.LaunchFailed(r.id, wire.LaunchFailedCliMissing)
+	r.tick(time.Second)
+	r.send("m2", "and this", wire.ModeQueue)
+	if st := r.state(); st.K != wire.StateStarting {
+		t.Fatalf("state after a message: %+v", st)
+	}
+	if n := len(r.launcher.launched); n != 2 || r.launcher.launched[1].First != "start here" {
+		t.Fatalf("launched %+v", r.launcher.launched)
+	}
+	if m := r.message("m2"); m.State.K != wire.MsgQueued || m.State.Reason != wire.QueuedLaunching {
+		t.Fatalf("m2: %+v", m.State)
+	}
+}
+
 // A launch whose prompt box never shows fails at its deadline: launch-failed, the queue paused.
 func TestLaunchDeadline(t *testing.T) {
 	r := newRig(t)

@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react';
 import Md from '@/next/features/chat/md';
 import type { GateCloseReason, Permission, PermissionScope } from '@/next/features/questions/types';
+import { permTitleKey } from '@/next/features/questions/gate-title';
 import useDigitKeys from '@/next/features/questions/use-digit-keys';
 import Icon, { type TIconName } from '@/next/ui/icon';
 import Segmented from '@/next/ui/segmented';
@@ -112,7 +113,9 @@ const GateCard = ({ permission, device, decided, onDecide, onOpenTerminal = null
         <span className="hx-gate__ic">
           <Icon name={plan ? 'list-checks' : 'shield-question'} size="sm" />
         </span>
-        <span className="hx-gate__title">{plan ? t('next.gate.planTitle') : t('next.gate.permTitle')}</span>
+        <span className="hx-gate__title">
+          {plan ? t('next.gate.planTitle') : t(permTitleKey(permission.tool, permission.command))}
+        </span>
         <span className="hx-gate__where">
           {plan ? '' : [permission.tool, permission.cwd].filter(Boolean).join(' · ')}
         </span>

@@ -34,6 +34,9 @@ func (c *conv) do(device string, cmd wire.Command, now time.Time) wire.CmdResult
 	case wire.RetryCmd:
 		ch, code := c.box.Retry(m.ClientID, c.fd.FindUser, now)
 		r := c.result(ch, code, wire.ResultQueued, now)
+		if code == "" {
+			c.freshLaunch(now)
+		}
 		c.pump(now)
 		return r
 	case wire.PromoteCmd:
@@ -56,6 +59,7 @@ func (c *conv) do(device string, cmd wire.Command, now time.Time) wire.CmdResult
 			return wire.Refused(wire.RefuseNotFound)
 		}
 		r := c.result(ch, "", wire.ResultAccepted, now)
+		c.freshLaunch(now)
 		c.pump(now)
 		return r
 	case wire.AnswerCmd:
@@ -184,6 +188,7 @@ func (c *conv) send(m wire.SendCmd, now time.Time) wire.CmdResult {
 	if code == "" {
 		// The person wrote: the chat rises in the sidebar now, not when the transcript shows the line.
 		c.promptedAt(ms(now))
+		c.freshLaunch(now)
 		c.pump(now)
 	}
 	if c.lostTmux() {

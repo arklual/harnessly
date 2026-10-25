@@ -935,6 +935,38 @@ func (c *conv) resume(now time.Time) {
 	c.input(agentstate.Input{K: agentstate.LaunchRequested}, now)
 }
 
+// freshLaunch starts the agent anew for a conversation whose first launch failed: it has no session to resume (the
+// agent never got as far as keeping one), so the queue's pause, which only a running agent lifts, would hold the
+// messages for good. «Continue sending», a retry and a new message all come here: the pause of the failed launch is
+// lifted and the agent is launched again with the first message of the line as its first prompt, the way a new
+// conversation starts. Nothing happens for any other state, a conversation with a session (that one is resumed) or a
+// queue paused by the person.
+func (c *conv) freshLaunch(now time.Time) {
+	if c.d.Launcher == nil || c.rec.State.K != wire.StateLaunchFailed || c.rec.AgentSessionID != "" || c.rec.TranscriptPath != "" {
+		return
+	}
+	if p := c.box.Paused(); p != nil {
+		if p.Reason != wire.PausedLaunchFailed {
+			return
+		}
+		ch, _ := c.box.Resume(now)
+		c.change(ch, now)
+	}
+	c.input(agentstate.Input{K: agentstate.LaunchRequested}, now)
+	req := LaunchRequest{ID: c.rec.ID, Cwd: c.rec.Cwd, Provider: c.rec.Provider, Model: c.rec.Model}
+	if head := c.box.Head(); head != "" {
+		ch, carried := c.box.Carry(head, now)
+		c.change(ch, now)
+		if m, ok := c.box.Message(head); ok && carried {
+			req.First = m.Text
+		}
+	}
+	if err := c.d.Launcher.Launch(req); err != nil {
+		c.d.Log.Warn("launch failed", "conv", c.rec.ID, "err", err)
+		c.input(agentstate.Input{K: agentstate.LaunchFailed, Failure: wire.LaunchFailedNoProcess}, now)
+	}
+}
+
 // ultracodeAgain: Claude Code keeps ultracode for one process only (it never saves it), and a resumed agent starts
 // without it. The record says so, and the mode is asked of the agent again as a waiting change, applied before the
 // next message like any other.
