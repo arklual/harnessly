@@ -14,15 +14,15 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  left: calc(-1 * var(--hx-block-gap));
+  left: -12px;
   z-index: 2;
-  width: var(--hx-block-gap);
+  width: 12px;
   cursor: col-resize;
 }
 .hx-pane__split span {
   position: absolute;
   top: 50%;
-  left: 3px;
+  left: 4px;
   width: 4px;
   height: 40px;
   border-radius: 2px;
@@ -32,7 +32,7 @@
   transition: opacity 160ms ease;
 }
 .hx-pane__split:hover span,
-.hx-main[data-pdrag='true'] .hx-pane__split span {
+.hx-main__body[data-pdrag='true'] .hx-pane__split span {
   opacity: 1;
 }
 .hx-pane[data-max='true'] .hx-pane__split {
@@ -775,7 +775,29 @@ input.hx-tbrowser__url:focus {
 .hx-tl__tile[data-i='11'] {
   --i: 11;
 }
-/* The chat block narrows for the pane by itself (shell.css), so the feed and the composer keep to their own stage. */
+/* The feed and the composer step aside for the pane. Their columns change at once and use-pane-motion.ts moves them
+   from the old place to the new one with the pane's edge (the design transitions `right`, which lays the chat out
+   again on every frame). */
+.hx-dock {
+  transition: transform var(--hx-dur-xl) var(--hx-ease-in-out);
+}
+.hx-stage[data-pane='true'] .hx-feed {
+  right: calc(var(--pane-w) + 12px);
+}
+.hx-stage[data-pane='true'] .hx-dock {
+  right: calc(var(--pane-w) + 12px + var(--hx-space-8));
+}
+.hx-stage[data-pane='true'] .hx-side {
+  right: calc(var(--pane-w) + 28px);
+}
+@media (max-width: 900px) {
+  .hx-stage[data-pane='true'] .hx-feed {
+    right: 0;
+  }
+  .hx-stage[data-pane='true'] .hx-dock {
+    right: var(--hx-space-8);
+  }
+}
 /* site.css draws .hx-browser__bar after this file: the pane's own bar keeps its padding. */
 .hx-pane .hx-pane__bar {
   gap: 8px;
@@ -1315,9 +1337,10 @@ input.hx-tbrowser__url:focus {
 }
 
 /* While the width slides (use-pane-motion.ts) what is inside keeps the wider of the two widths and the pane's edge
-   clips it; the frame is the pane's own border, which goes with the box. */
+   clips it. The pane has no frame of its own (TCK-3156): its tone is all that sets it apart from the window. */
 .hx-pane[data-resizing] {
   overflow: clip;
+  border-radius: 16px;
 }
 .hx-pane[data-resizing] > .hx-browser {
   flex: none;
@@ -1374,4 +1397,9 @@ input.hx-tbrowser__url:focus {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+}
+
+/* The tabs the pane opens with are there already (tool-pane.tsx useStillTabs): they do not grow in with it. */
+.hx-pane .hx-tab[data-still]:not([data-state='closing']) {
+  animation: none;
 }

@@ -1500,8 +1500,7 @@
 .hx-pane > .hx-browser {
   flex: 1;
   border: 0;
-  border-radius: calc(var(--hx-block-r) - 1px);
-  background: transparent;
+  background: var(--hx-bg-pane);
 }
 @media (max-width: 900px) {
   .hx-pane > .hx-browser {

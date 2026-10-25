@@ -9,6 +9,8 @@ import { t } from '@/next/i18n';
 import '@/next/styles/pane.css';
 
 const TAB_OUT_MS = 200;
+/** The tabs there while the pane slides in (and its first list loads) do not grow into the strip. */
+const SETTLE_MS = 400;
 
 /** The id of the permanent first tab, «Инструменты». */
 export const TOOLS_TAB = 'tools';
@@ -42,6 +44,21 @@ export interface IToolPaneProps {
   children: ReactNode;
 }
 
+/**
+ * The tabs the pane opens with, or that arrive while it slides in, are already there: only a tab opened later grows
+ * into the strip (site.css hx-tab-in), so the strip does not re-lay its titles on every frame of the pane's slide.
+ */
+const useStillTabs = (ids: readonly string[]): ReadonlySet<string> => {
+  const [still, setStill] = useState<ReadonlySet<string>>(() => new Set(ids));
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(true), SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+  if (!settled && ids.some((id) => !still.has(id))) setStill(new Set([...still, ...ids]));
+  return still;
+};
+
 const ToolPane = ({
   tabs,
   tab,
@@ -57,6 +74,7 @@ const ToolPane = ({
 }: IToolPaneProps) => {
   const [closing, setClosing] = useState<string | null>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
+  const still = useStillTabs(tabs.map((x) => x.id));
   // A strip fuller than its width scrolls: the open tab is kept in view.
   useEffect(() => {
     tabsRef.current
@@ -86,6 +104,7 @@ const ToolPane = ({
               role="tab"
               tabIndex={0}
               data-home="true"
+              data-still="true"
               aria-selected={tab === TOOLS_TAB}
               aria-label={t('next.pane.tools')}
               onClick={() => onPick(TOOLS_TAB)}
@@ -105,6 +124,7 @@ const ToolPane = ({
                   tabIndex={0}
                   aria-selected={x.id === tab}
                   data-state={closing === x.id ? 'closing' : 'open'}
+                  data-still={still.has(x.id) || undefined}
                   data-unread={x.unread || undefined}
                   data-dirty={x.dirty || undefined}
                   onClick={(event) => {
