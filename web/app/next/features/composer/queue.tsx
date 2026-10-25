@@ -52,6 +52,17 @@ const FAILURE_KEYS: Partial<Record<MessageFailure, string>> = {
   'stuck-in-input': 'next.queue.failStuck',
 };
 
+/** A queue held by a launch that failed or an agent that left says so; a pause of the person's is only a pause. */
+const PAUSE_KEYS: Partial<Record<QueuePause['reason'], string>> = {
+  'launch-failed': 'next.queue.pausedLaunch',
+  'agent-gone': 'next.queue.pausedGone',
+} as const;
+
+const pauseNote = (pause: QueuePause | null): string => {
+  const key = pause ? PAUSE_KEYS[pause.reason] : undefined;
+  return t(key ?? 'next.queue.paused');
+};
+
 const rowState = (row: QueueRow, paused: boolean, limit: boolean): TRowState => {
   const k = row.state.k;
   if (k === 'failed') return 'failed';
@@ -120,7 +131,7 @@ const Row = ({
   const busy = isBusy(action.phase);
   const { onEdit, onSendNow } = props;
   let note = '';
-  if (state === 'paused') note = t('next.queue.paused');
+  if (state === 'paused') note = pauseNote(props.paused);
   if (state === 'limit') note = t('next.queue.limit');
   if (state === 'sending') note = row.handed ? t('next.message.handed') : t('next.queue.sending');
   if (state === 'failed' && row.state.k === 'failed')

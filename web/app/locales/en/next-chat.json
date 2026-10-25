@@ -156,6 +156,8 @@
   "next.message.pastedLess": "Show less",
   "next.queue.sendNow": "Send now",
   "next.queue.paused": "paused",
+  "next.queue.pausedLaunch": "the agent did not start",
+  "next.queue.pausedGone": "the agent is gone",
   "next.queue.moveFailed": "Could not change the order",
   "next.queue.reorder": "Drag to change the order",
   "next.queue.remove": "Remove from the queue",
