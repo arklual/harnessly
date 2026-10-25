@@ -95,10 +95,18 @@ interface IOutgoingStateProps {
 const OutgoingState = ({ message, phase, onRetry, onResend, onDelete }: IOutgoingStateProps) => {
   const action = usePending<'retry' | 'resend' | 'delete'>();
   const busy = isBusy(action.phase);
-  if (phase === MESSAGE_PHASE.handed) {
+  if (phase === MESSAGE_PHASE.handed && message.state.k === 'accepted') {
     return (
       <div className="hx-msg-user__state" data-busy="true" role="status">
         <span className="hx-spin" aria-hidden="true" />
+        {t('next.message.queuedAtAgent')}
+      </div>
+    );
+  }
+  if (phase === MESSAGE_PHASE.handed) {
+    return (
+      <div className="hx-msg-user__state" role="status">
+        <Icon name="corner-down-right" size="sm" />
         {t('next.message.handed')}
       </div>
     );
