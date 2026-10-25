@@ -36,7 +36,7 @@ describe('readMeta', () => {
     expect(
       readMeta({
         kind: 'issue',
-        key: 'TCK-1',
+        key: 'ABC-1',
         title: 'Fix',
         state: 'In Progress',
         resolved: false,
@@ -90,10 +90,10 @@ describe('rowOf', () => {
 
   it('a task says its key and state, rests when done and brings its assignee', () => {
     const open = rowOf(
-      item({ kind: ARTIFACT_KIND.task, key: 'TCK-7', fallback: 'TCK-7' }),
+      item({ kind: ARTIFACT_KIND.task, key: 'ABC-7', fallback: 'ABC-7' }),
       {
         kind: 'issue',
-        key: 'TCK-7',
+        key: 'ABC-7',
         title: 'Fix it',
         state: 'In Progress',
         resolved: false,
@@ -104,14 +104,14 @@ describe('rowOf', () => {
     );
     expect(open).toMatchObject({
       title: 'Fix it',
-      sub: 'TCK-7 · In Progress',
+      sub: 'ABC-7 · In Progress',
       tone: 'progress',
       rest: false,
     });
     expect(open.person?.name).toBe('Ann');
     const done = rowOf(
-      item({ kind: ARTIFACT_KIND.task, key: 'TCK-7' }),
-      { kind: 'issue', key: 'TCK-7', title: 'Fix it', state: 'Done', resolved: true, assignee: null },
+      item({ kind: ARTIFACT_KIND.task, key: 'ABC-7' }),
+      { kind: 'issue', key: 'ABC-7', title: 'Fix it', state: 'Done', resolved: true, assignee: null },
       LOOK.got,
       MR,
     );
@@ -119,8 +119,8 @@ describe('rowOf', () => {
   });
 
   it('a pending task shows its key while the title is read', () => {
-    const row = rowOf(item({ kind: ARTIFACT_KIND.task, key: 'TCK-7' }), null, LOOK.wait, MR);
-    expect(row).toMatchObject({ title: null, sub: 'TCK-7' });
+    const row = rowOf(item({ kind: ARTIFACT_KIND.task, key: 'ABC-7' }), null, LOOK.wait, MR);
+    expect(row).toMatchObject({ title: null, sub: 'ABC-7' });
   });
 
   it('a merge request says its state in words, a draft says draft', () => {

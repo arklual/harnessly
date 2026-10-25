@@ -1,4 +1,4 @@
-// Sinopia Design access over the cluster's gateway (/agents/api/ticksly/design/access/*), the same base the docs ask
+// Designly access over the cluster's gateway (<base><platform api>/design/access/*), the same base the docs ask
 // (`gatewayPath`). Standalone there is no gateway: the project's access then reads as `null` and the screens stay
 // quiet. Every change waits for the gateway and answers with the project's fresh state.
 import { gatewayPath, platformPath } from '@/next/core/net/machine';

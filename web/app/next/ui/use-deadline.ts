@@ -1,4 +1,4 @@
-// A wait that does not go on for ever (TCK-3156): `expired` turns true when `loading` has held for `ms`, and the screen
+// A wait that does not go on for ever: `expired` turns true when `loading` has held for `ms`, and the screen
 // then says it did not load with a «Повторить» instead of a skeleton that spins for ever. `restart` waits again.
 import { useCallback, useEffect, useState } from 'react';
 

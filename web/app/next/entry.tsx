@@ -1,4 +1,4 @@
-// The new interface's lazy root (TCK-3142): it boots v2 (boot.ts: cache → me → machines → sockets) and draws the shell on
+// The new interface's lazy root: it boots v2 (boot.ts: cache → me → machines → sockets) and draws the shell on
 // its stores. main.tsx loads this chunk only for a person who chose the new interface; when the person goes (another
 // account, sign-out) the boot lets everything of theirs go.
 

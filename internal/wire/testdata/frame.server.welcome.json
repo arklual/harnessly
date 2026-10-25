@@ -6,7 +6,7 @@
   "machine": {
     "id": "runner-2",
     "name": "Моя ВМ",
-    "host": "runner-2.tl.ticksly.ru",
+    "host": "runner-2.machines.example.com",
     "reach": "online",
     "lastSeenAt": 1792655996000,
     "runtime": {

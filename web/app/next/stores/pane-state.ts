@@ -1,4 +1,4 @@
-// The right pane of each chat, as the person left it (TCK-3156): whether it is out and how wide, its tabs in their
+// The right pane of each chat, as the person left it: whether it is out and how wide, its tabs in their
 // order, the one in front and where each tab is (a browser tab's history, the folder of the files tab, the design open
 // in Designly and the page in it, a shell's terminal). Going to another chat and back finds the pane as it was. This
 // browser's only: localStorage, read once, written a moment after a change; the most recent chats are kept, the ones

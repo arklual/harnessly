@@ -1436,7 +1436,7 @@ var fakeSessions = []wire.AgentSession{
 	{Provider: wire.ProviderClaude, SessionID: "d4618428-ad72-4227-8e97-f77e8c0f8c17", Title: "Починить гонку в очереди",
 		Cwd: "/home/coder/workspace/harnessly", Turns: 14},
 	{Provider: wire.ProviderClaude, SessionID: "5c0a3f1e-8b2d-4e6a-9f47-2d1b7c8e9a03", Title: "Разобрать падение сборки",
-		Cwd: "/home/coder/workspace/ticksly", Turns: 3},
+		Cwd: "/home/coder/workspace/acme", Turns: 3},
 }
 
 // Sessions is what GET /api/v2/sessions answers: the scripted sessions no conversation was opened on, the newest first.

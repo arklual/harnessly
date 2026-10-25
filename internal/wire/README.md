@@ -67,7 +67,7 @@ Where the spec was silent or two readings were possible, the simpler one:
     the runtime. Terms: `wire.WaitSlowMs` 3 s, typing 12 s, confirm 15 s, answer 10 s, launch 150 s
     (slow at 15 s), queued TTL 15 min as before.
 16. **`in-input → failed{unconfirmed}` after 15 s**, not the 30 s of §4.3, to fit «ошибка за 10–15 с».
-    TCK-3156: the exception is a message typed into a working agent (mode `steer`): Claude holds it in its own queue
+    The exception is a message typed into a working agent (mode `steer`): Claude holds it in its own queue
     until the agent's next step (a Bash call or a long answer: minutes), and its prompt-submit hook fires at the Enter,
     not when the agent reads it. It stays `in-input` until its transcript entry arrives (`accepted` → `in-turn`), with
     `deadlineAt` 30 min away (`outbox.SteerDeadline`); the page says «agent reads it after the current step», not
@@ -92,7 +92,7 @@ Where the spec was silent or two readings were possible, the simpler one:
     `[SYSTEM NOTIFICATION - NOT USER INPUT]`. `detail` is the note's first line, then its other fields one a line. Like
     a `peer` entry it opens a turn when none runs and is not counted in that turn's `stepCount`.
 
-## Message states: one road (TCK-3156)
+## Message states: one road
 
 A message goes one way, and every state is one event, sent only when the state really changes:
 
@@ -120,7 +120,7 @@ queued{position, reason} → typing → in-input → accepted → in-turn → do
 - Delivery to a free agent is event-driven: the send command pumps the queue at once; a screen that still shows the
   last turn's spinner while the state says idle is looked at again every 100 ms (40 looks), then every 1.5 s.
 
-## References: designs, documents, boards, files, MRs, tasks (TCK-3156)
+## References: designs, documents, boards, files, MRs, tasks
 
 A message can point the agent at places instead of carrying files: `send.refs` (and `Message.refs`, `Draft.refs`,
 `draft.set.refs`), at most 10 `MessageRef {kind, id, title, target}` of kind `design | doc | board | file | mr | task`.
@@ -145,7 +145,7 @@ URL or key), `title` is the chip, `target` the URL or path the agent opens (`""`
   block. A repeat of the `clientId` is the same message: the block is not appended twice.
 - The first message of `conversation.create` takes no references yet.
 
-## The road is not a refusal (TCK-3156)
+## The road is not a refusal
 
 Who leads a message's delivery — this runtime, or a cluster's outbox in front of machines — says where it is by an
 event (`prompt_state`, `message_upsert`); the page never decides that a message failed or went.
@@ -442,7 +442,7 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
       ready is kept for 30 s, one that is not is asked again at once.
     - A row is `{key, id, title, url, state, flag, tone, project, person, target, createdAt, updatedAt, closedAt, author,
       assignees, reviewers, me, labels, priority, kind, parent, progress, children, mr}`. `key` is unique on the screen,
-      `id` is what the person reads (`TCK-2628`, `!502`), `url` opens it in the service. `state` is the service's own name
+      `id` is what the person reads (`ABC-2628`, `!502`), `url` opens it in the service. `state` is the service's own name
       (the tracker's, in the space's own language; a merge request's `opened`, `merged`, `closed`); `person` is the assignee
       or the author as the service names them; `labels` are the tracker's tags or the merge request's labels; `me` says in
       which roles the person stands on it (`author`, `assignee`, `reviewer`). A task has a `kind` (its `Type`), a `priority`

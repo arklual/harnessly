@@ -1,4 +1,4 @@
-/* The tabs over the window (TCK-3156), the start page's places under its field, and the folded sidebar: its live
+/* The tabs over the window, the start page's places under its field, and the folded sidebar: its live
    chats and the sidebar opening over the window under a resting pointer. After the design's .hx-strip / .hx-tab
    (lib/hx/components.css), drawn as a browser's strip: the active tab is the window's own colour and runs into it. A tab
    is as wide as its title between a least and a most; only a crowded strip narrows them, then it scrolls. */
@@ -426,7 +426,7 @@
     background: var(--hx-shell);
     box-shadow: var(--hx-shadow-window);
     /* It is laid out open at once and uncovered from the rail's edge (clip-path on the compositor): its rows are never
-       laid out narrower on the way, and it has no frame, only its tone and a soft shadow (TCK-3156). */
+       laid out narrower on the way, and it has no frame, only its tone and a soft shadow. */
     clip-path: inset(0 -64px 0 0);
     animation: hx-peek-in 240ms var(--hx-ease-out) backwards;
   }

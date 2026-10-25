@@ -7,9 +7,9 @@ import { docOfCode, splitRefs } from '@/next/features/chat/refs';
 
 describe('splitRefs', () => {
   it('finds tasks and paths in place; a bare merge request number stays a word', () => {
-    expect(splitRefs('Fixed TCK-3142 in !87, see web/app/next/feed.tsx:12.')).toEqual([
+    expect(splitRefs('Fixed ABC-3142 in !87, see web/app/next/feed.tsx:12.')).toEqual([
       { text: 'Fixed ' },
-      { ref: 'task', label: 'TCK-3142' },
+      { ref: 'task', label: 'ABC-3142' },
       { text: ' in !87, see ' },
       { ref: 'file', label: 'web/app/next/feed.tsx:12' },
       { text: '.' },
@@ -23,9 +23,9 @@ describe('splitRefs', () => {
   });
 
   it("finds tasks when the tracker's key pattern has groups of its own", () => {
-    config.taskKeyPattern = '(TCK|EXP|OPS)-[0-9]{1,6}';
-    expect(splitRefs('admin-beeff !9 and OPS-244')).toEqual([
-      { text: 'admin-beeff !9 and ' },
+    config.taskKeyPattern = '(ABC|EXP|OPS)-[0-9]{1,6}';
+    expect(splitRefs('admin-api !9 and OPS-244')).toEqual([
+      { text: 'admin-api !9 and ' },
       { ref: 'task', label: 'OPS-244' },
     ]);
   });

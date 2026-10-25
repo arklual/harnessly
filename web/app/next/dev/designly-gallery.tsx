@@ -1,4 +1,4 @@
-// The card of a block on a design's page, on made-up data, for the eye and for screenshots (TCK-3156): ?dev=designly with
+// The card of a block on a design's page, on made-up data, for the eye and for screenshots: ?dev=designly with
 // the installation's next-ui feature. &look=0 is a block the page gave no settings for, &tune=0 folds the settings,
 // &theme=light|dark and &lang=en|ru pick the look; &chrome=0 hides the toolbar. &view=island shows the folded chat over
 // the site instead, &status=run|wait|done|none its state (the open chat is the usual one, see ?dev=chat). Never part of

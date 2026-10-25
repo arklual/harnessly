@@ -236,7 +236,7 @@ describe('tabs: persist', () => {
   });
 });
 
-describe('tabs: one tab per place (TCK-3156)', () => {
+describe('tabs: one tab per place', () => {
   it('opening a chat that is open in a tab (any spelling) switches to it', () => {
     const s = state('/designly', '/c/tab-a', '/settings');
     for (const path of ['/c/tab-a/', '/c/tab-a?pane=1', '/c/tab-a#x']) {

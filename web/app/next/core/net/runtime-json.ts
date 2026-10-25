@@ -1,6 +1,6 @@
 // The runtime's own JSON routes (the platform's and preview's, older than v2): a body on success, the runtime's
 // refusal in its own words as a thrown RuntimeError otherwise. A route that does not answer within its term fails
-// with words too (TCK-3156): nothing waits for ever, so every screen that reads one ends in data or in a retry.
+// with words too: nothing waits for ever, so every screen that reads one ends in data or in a retry.
 import { pageClock } from '@/next/core/clock';
 import { runtimePath } from '@/next/core/net/machine';
 import { t } from '@/next/i18n';

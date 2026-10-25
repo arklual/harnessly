@@ -61,7 +61,7 @@ func TestPeerRoutesAuth(t *testing.T) {
 	if code, out := call("POST", "/agents/api/peers/inbox", `{"conversationId":"tab-a","text":"x"}`, nil); code != http.StatusForbidden || out["reason"] != "unverified" {
 		t.Fatalf("inbox without a token: %d %v", code, out)
 	}
-	token := peers.SignInbox(secret, peers.Sender{Person: "roman@ticksly.ru", Machine: "dev-department"})
+	token := peers.SignInbox(secret, peers.Sender{Person: "ivan@example.com", Machine: "dev-department"})
 	if code, out := call("POST", "/agents/api/peers/inbox", `{"conversationId":"tab-a","text":"x"}`, map[string]string{"Authorization": "Bearer " + token}); code != http.StatusOK || out["reason"] != "unknown-chat" {
 		t.Fatalf("a verified message to a missing chat: %d %v", code, out)
 	}
@@ -75,7 +75,7 @@ func TestPeerRoutesAuth(t *testing.T) {
 	if len(audit) != 1 {
 		t.Fatalf("the refused inbox message is in the audit: %v", out["audit"])
 	}
-	put := `{"accept":true,"scope":"list","delivery":"turn","rules":[{"kind":"person","id":"roman@ticksly.ru","name":"Роман","allow":true}],"rev":0}`
+	put := `{"accept":true,"scope":"list","delivery":"turn","rules":[{"kind":"person","id":"ivan@example.com","name":"Иван","allow":true}],"rev":0}`
 	if code, out := call("PUT", "/agents/api/platform/peers/settings", put, session); code != http.StatusOK || out["settings"].(map[string]any)["rev"] != float64(1) {
 		t.Fatalf("put: %d %v", code, out)
 	}
@@ -88,9 +88,9 @@ func TestPeerRoutesAuth(t *testing.T) {
 }
 
 func TestPeerSelf(t *testing.T) {
-	env := map[string]string{"RUNTIME_FLEET_ID": "runner-2", "RUNTIME_OWNER_NAME": "Сергей", "RUNTIME_OWNER_EMAIL": "s@t.ru"}
+	env := map[string]string{"RUNTIME_FLEET_ID": "runner-2", "RUNTIME_OWNER_NAME": "Пётр", "RUNTIME_OWNER_EMAIL": "s@t.ru"}
 	s := peerSelf(func(k string) string { return env[k] })
-	if s.Machine != "runner-2" || s.PersonName != "Сергей" || s.Person != "s@t.ru" {
+	if s.Machine != "runner-2" || s.PersonName != "Пётр" || s.Person != "s@t.ru" {
 		t.Fatalf("self: %+v", s)
 	}
 	s = peerSelf(func(string) string { return "" })

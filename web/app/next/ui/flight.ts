@@ -1,4 +1,4 @@
-// A sent message travels instead of appearing (TCK-3156): the text leaves the field and the bubble grows out of the place
+// A sent message travels instead of appearing: the text leaves the field and the bubble grows out of the place
 // it left, in the feed or in the queue's row, and a message handed over from the queue flies from its row. The pieces
 // that do not know each other meet here: the field says where the text was (launchFrom), the dock binds it to the
 // message's client id (bindLaunch), a queue row says where it was when it left (noteExit), the feed claims the place of

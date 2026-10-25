@@ -45,7 +45,7 @@ const REPLY_EXIT_MS = 180;
 const FOLD_LINES = 8;
 const FOLD_CHARS = 640;
 
-/** «Роман · dev-department · Модель по умолчанию» without the parts it does not know. */
+/** «Иван · dev-department · Модель по умолчанию» without the parts it does not know. */
 export const peerLine = (peer: Pick<IPeerMessage, 'person' | 'machine' | 'chat'>): string =>
   [peer.person, peer.machine, peer.chat].filter((part) => part && part.length > 0).join(' · ');
 

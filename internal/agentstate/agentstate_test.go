@@ -258,7 +258,7 @@ func TestNotificationsOtherThanPermissionChangeNothing(t *testing.T) {
 	}
 }
 
-// TCK-3156: Claude's SessionStart(compact) ends a compaction whose PostCompact was lost; the turn goes on.
+// Claude's SessionStart(compact) ends a compaction whose PostCompact was lost; the turn goes on.
 func TestSessionStartEndsACompaction(t *testing.T) {
 	id := "c:aa#0"
 	st := wire.AgentState{K: wire.StateWorking, TurnID: &id, Compacting: true, Since: 1}

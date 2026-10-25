@@ -1,5 +1,5 @@
 // The Artifacts tool (.hx-tv): what the agent made and named in the chat — documents and boards, tasks, merge requests —
-// as calm rows, each with the real title and, for a task or a merge request, its state (TCK-3156). The rows stand as soon
+// as calm rows, each with the real title and, for a task or a merge request, its state. The rows stand as soon
 // as the links are known; titles and states fill in as the runtime reads them, a bar in the title's place until then,
 // and what was read before is on screen at once. A skeleton gives way to the list through Swap; what did not load says so
 // with «Повторить».

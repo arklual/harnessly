@@ -207,14 +207,14 @@ func TestReaderCarriesTheRecapOnFromTheTail(t *testing.T) {
 
 func TestTitleIsTheLatestAITitleAndAPersonsOwnBeatsIt(t *testing.T) {
 	ai := func(s string) string { return `{"type":"ai-title","aiTitle":"` + s + `","sessionId":"s"}` }
-	custom := `{"type":"custom-title","customTitle":"ticksly-ui-kit","sessionId":"s"}`
+	custom := `{"type":"custom-title","customTitle":"acme-ui-kit","sessionId":"s"}`
 	if got := feedAll(`{"type":"user","message":{"content":"hi"}}`).Title; got != "" {
 		t.Fatalf("a title out of nowhere: %q", got)
 	}
-	if got := feedAll(ai("Доступ к dev-машине"), ai("Доступ к dev-машине Ticksly Admin")).Title; got != "Доступ к dev-машине Ticksly Admin" {
+	if got := feedAll(ai("Доступ к dev-машине"), ai("Доступ к dev-машине Acme Admin")).Title; got != "Доступ к dev-машине Acme Admin" {
 		t.Fatalf("latest ai-title: %q", got)
 	}
-	if got := feedAll(ai("A"), custom, ai("B")).Title; got != "ticksly-ui-kit" {
+	if got := feedAll(ai("A"), custom, ai("B")).Title; got != "acme-ui-kit" {
 		t.Fatalf("custom title: %q", got)
 	}
 	if got := feedAll(ai("A"), `{"type":"ai-title","aiTitle":"  ","sessionId":"s"}`).Title; got != "A" {

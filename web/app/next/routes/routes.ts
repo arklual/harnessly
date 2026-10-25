@@ -143,7 +143,7 @@ const plainPathname = (path: string): string => {
 };
 
 /**
- * The place an address is, as one key (TCK-3156): two addresses with the same key show the same thing, so a tab
+ * The place an address is, as one key: two addresses with the same key show the same thing, so a tab
  * strip keeps one tab for them. A chat is `chat:<id>`; a design `design:<id>`, with `+chat:<id>` when it was opened
  * with a chat; Designly's library `designly`; every section of Settings `settings`; the start page `home`. Query
  * (page, board, panes, view), hash, a trailing slash, escapes and the `/design/` spelling do not make a place; an

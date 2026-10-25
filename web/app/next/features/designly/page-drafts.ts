@@ -1,4 +1,4 @@
-// The block being noted is the page's (TCK-3156): each page of a design keeps its own picked block and card, so a
+// The block being noted is the page's: each page of a design keeps its own picked block and card, so a
 // switch to another page hides them (with their exit) and a return brings them back where they were, the words typed
 // in the card included — never the frame of one page over another page's block.
 import { useState } from 'react';

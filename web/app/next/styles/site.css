@@ -2679,7 +2679,7 @@
   inset: 0;
   pointer-events: none;
 }
-/* The open chat is the usual chat (TCK-3156): its feed and its field fill the column or the window under the head, and
+/* The open chat is the usual chat: its feed and its field fill the column or the window under the head, and
    the island — the folded chat — steps away while it is open and comes back when it folds. */
 .hx-site__conv {
   position: relative;
@@ -2804,7 +2804,7 @@
   }
 }
 
-/* The wait for a page (TCK-3156): the design's icon dimmed in a spinning ring and one line under it, in the middle of
+/* The wait for a page: the design's icon dimmed in a spinning ring and one line under it, in the middle of
    the screen; it fades in late, so a quick load never flashes it, and Swap crossfades it with the page. */
 .hx-site-load {
   display: flex;
@@ -2865,7 +2865,7 @@
   }
 }
 
-/* The canvas (TCK-3156): the page's box is zoomed and panned by a transform alone (use-canvas-zoom.ts writes
+/* The canvas: the page's box is zoomed and panned by a transform alone (use-canvas-zoom.ts writes
    --zx/--zy/--zs on the area), smoothly for the buttons, at once under the fingers and the wheel. */
 .hx-vparea[data-dev] .hx-vpbox {
   transform: translate(var(--zx, 0px), var(--zy, 0px)) scale(var(--zs, 1));
@@ -3030,7 +3030,7 @@
   margin-left: auto;
 }
 
-/* The edit card over the site or the pane (TCK-3156): it opens at its block as the canvas is zoomed now and follows
+/* The edit card over the site or the pane: it opens at its block as the canvas is zoomed now and follows
    the zoom (--zs/--zcx/--zcy of the section), is moved by its head (--mx/--my once moved), and always stays 8 px
    inside the view whatever its height (--nh) — it can never be left over the controls. */
 .hx-site > .hx-note.hx-ann {
@@ -3110,7 +3110,7 @@
   margin-left: auto;
 }
 
-/* The pane's strip on the phone (TCK-3156): every tab is a chip with its icon and its name, never an icon alone, and
+/* The pane's strip on the phone: every tab is a chip with its icon and its name, never an icon alone, and
    the strip scrolls sideways under the finger with its edges faded (use-h-scroll.ts). The open tab is the only one
    with its close button; «Чат» on the left takes the person back, so the pane's own close and «во всю ширину» go. */
 @media (max-width: 900px) {
@@ -3181,7 +3181,7 @@
   }
 }
 
-/* Designly's bar on the phone (TCK-3156): back, reload, the page's name, picking, the device and «…» stay, a finger
+/* Designly's bar on the phone: back, reload, the page's name, picking, the device and «…» stay, a finger
    wide each; forward and «Поделиться» are in «…». The page's name has the room that is left. The bar's menus are
    sheets (.hx-sheet-phone) with their rows a finger tall. */
 @media (max-width: 900px) {

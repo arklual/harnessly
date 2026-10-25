@@ -14,7 +14,7 @@ import type { ConvId, MachineId, Message } from '@/next/protocol/v2';
 import { draftText } from '@/next/stores/drafts';
 import { applyMessage, messagesStore } from '@/next/stores/messages';
 
-// TCK-3156: the queue over the field showed messages that were delivered hours ago (a chat cached in the browser as
+// the queue over the field showed messages that were delivered hours ago (a chat cached in the browser as
 // queued{agent-busy}); Изменить and Delete on them said «не получилось». The runtime now answers a command on a
 // message that is over with the message as it is; the row leaves and nothing comes back into the field to be sent again.
 
@@ -66,7 +66,7 @@ const myRow = () =>
     .find((el) => el.textContent?.includes('Смотри, отправил') && el.dataset.leaving === undefined);
 const edit = () => fireEvent.click(within(myRow()!).getByRole('button', { name: t('next.queue.edit') }));
 
-describe('a stale row in the queue (TCK-3156)', () => {
+describe('a stale row in the queue', () => {
   it('Изменить of a delivered message clears the row and leaves the field empty', async () => {
     act(() => applyMessage(machine, record()));
     render(<ChatDock conv={CONV} machine={machine} />);

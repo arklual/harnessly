@@ -1,0 +1,39 @@
+# The words of the internal deployment that must not reach the public tree, for tools/oss-leak-check.sh: one extended
+# regex per line, matched case-insensitively against every file's contents and path. A line led by `warn:` is reported
+# and does not fail the check; a `strip:` line is no pattern but a tracker key prefix for tools/oss-export.sh. This file
+# itself is left out of the export (tools/oss-exclude.txt).
+
+# The company, its products and services.
+ticksly
+neposvyat
+sinopia
+purplemux
+aphrodite
+sadist
+beeff
+harita
+clientka
+eventos
+ticket-hub
+tic-tac
+pixela
+parsetka
+forzum
+llm-platform
+legalize
+
+# People: logins, handles and family names.
+dev1alone
+potomuchto
+nekiric
+chernyshev
+kalmykov
+ionko
+
+# Task keys of the internal tracker. `strip:` makes tools/oss-export.sh drop them as provenance tags from comments and
+# Markdown before the check (`(TCK-12)` and the like), so they may stay in the internal line; any left (a string, a
+# fixture) fails the check.
+strip:TCK
+\bTCK-[0-9]+
+# First names of the team in fixtures.
+Роман|Сергей|Кирилл

@@ -1,4 +1,4 @@
-// What a turn made, at the bottom of its answer (Sergey, TCK-3156): the things the person opens — a published page,
+// What a turn made, at the bottom of its answer: the things the person opens — a published page,
 // a design, a document, a merge request, a stand — not «I created a file». Each card is the thing's name and what it
 // is; a tap opens it in the right pane. Which kinds get a card is the person's choice (Settings → General); the plain
 // files the turn wrote are one of them, off by default.

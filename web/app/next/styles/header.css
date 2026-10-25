@@ -1,4 +1,4 @@
-/* The new interface's chat header (TCK-3142): the title first, then the machine, «⋯», the pane, «В фоне», the bell. */
+/* The new interface's chat header: the title first, then the machine, «⋯», the pane, «В фоне», the bell. */
 
 /* ── From the design ── */
 .hx-header {
@@ -234,7 +234,7 @@
   font-size: var(--hx-text-lg);
 }
 
-/* The phone's header (TCK-3156): the chat's name is the largest thing in it and gets the room the buttons leave; every
+/* The phone's header: the chat's name is the largest thing in it and gets the room the buttons leave; every
    button (the machine's mark too) is a 40px square side by side, the touch box of each reaching the bar's full height. */
 @media (max-width: 900px) {
   .hx-header {

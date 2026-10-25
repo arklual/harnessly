@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// TCK-3156, tab-dBSEBV 21:31–21:37: four big pictures on a loaded machine; Claude reads the paste («Pasting…», a real
+// A recorded case, tab-dBSEBV 21:31–21:37: four big pictures on a loaded machine; Claude reads the paste («Pasting…», a real
 // 2.1.310 capture) for longer than the old 9.5 s, the try gave up, pressed ctrl+u into a box Claude was still filling
 // (it takes nothing then) and the references landed after it: the box was left dirty, the message retried, the
 // pictures doubled. Now a paste Claude still reads is waited for, and no key goes in meanwhile.

@@ -1,6 +1,7 @@
 // The new interface's texts without the current interface's lib/i18n: the dictionaries app/locales/<lang>/next*.json
 // (flat `{ "next.<component>.<name>": "text" }`), a missing Russian text is the English one, a missing English text is
-// the key, `{name}` placeholders are filled, a counted text keeps one form per plural category and takes {n}.
+// the key, `{name}` placeholders are filled, a counted text keeps one form per plural category and takes {n}. `{design}`
+// is the installation's name of the design tool (RUNTIME_DESIGN_NAME) unless the call gives one.
 import { appConfig } from '@/platform/config';
 
 type TEntry = string | Partial<Record<Intl.LDMLPluralRule, string>>;
@@ -31,12 +32,13 @@ export const pinLocale = (lang: TLang | null) => {
   override = lang;
 };
 
-const fill = (text: string, params?: TParams): string =>
-  params
-    ? text.replace(/\{(\w+)\}/g, (all, name: string) =>
-        params[name] === undefined ? all : String(params[name]),
-      )
-    : text;
+const fill = (text: string, given?: TParams): string => {
+  if (!text.includes('{')) return text;
+  const params: TParams = { design: appConfig().designName, ...given };
+  return text.replace(/\{(\w+)\}/g, (all, name: string) =>
+    params[name] === undefined ? all : String(params[name]),
+  );
+};
 
 /** The text of a key with `{name}` placeholders filled; a missing key shows itself, which is a bug to fix. */
 export const t = (key: string, params?: TParams): string => {

@@ -1,4 +1,4 @@
-// The chat's right column on made-up data, for the eye and for screenshots (TCK-3156): ?dev=rail with the installation's
+// The chat's right column on made-up data, for the eye and for screenshots: ?dev=rail with the installation's
 // next-ui feature. ?theme=light|dark&lang=en|ru pick the look; ?shots=0 (none), loading or a number of
 // pictures (default 7). The recap, the pictures the agent looked at, five subagents (two running, three over), four
 // named teammates (two at work, one waiting for a message, one shut down) and a command, as the column draws them.
@@ -41,7 +41,7 @@ const task = (
   outputPath: null,
   model: 'claude-sonnet-5-5',
   effort: 'high',
-  last: 'Bash · cd /home/coder/workspace/harnessly/.worktrees/tck-3156-railmin',
+  last: 'Bash · cd /home/coder/workspace/harnessly/.worktrees/abc-3156-railmin',
   ...patch,
 });
 

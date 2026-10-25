@@ -28,12 +28,12 @@ const doc: IArtifactItem = {
   at: 3,
 };
 const task: IArtifactItem = {
-  url: 'https://tracker.example.com/issue/TCK-7',
+  url: 'https://tracker.example.com/issue/ABC-7',
   kind: ARTIFACT_KIND.task,
-  key: 'TCK-7',
+  key: 'ABC-7',
   label: null,
-  fallback: 'TCK-7',
-  where: 'tracker.example.com/issue/TCK-7',
+  fallback: 'ABC-7',
+  where: 'tracker.example.com/issue/ABC-7',
   github: false,
   readable: true,
   at: 2,
@@ -61,7 +61,7 @@ const answers = (delayed: Record<string, Promise<void>> = {}) =>
     return new Response(
       JSON.stringify({
         kind: 'issue',
-        key: 'TCK-7',
+        key: 'ABC-7',
         title: 'Fix the cart',
         state: 'In Progress',
         resolved: false,
@@ -80,13 +80,13 @@ describe('ArtifactsView', () => {
     expect(screen.getByText('Tasks')).toBeTruthy();
     expect(await screen.findByText('Release plan')).toBeTruthy();
     // the task is still being read: its key stands, its title is a bar, not a made-up word
-    const row = screen.getByText('TCK-7').closest('a') as HTMLElement;
+    const row = screen.getByText('ABC-7').closest('a') as HTMLElement;
     expect(row.getAttribute('aria-busy')).toBe('true');
     expect(row.querySelector('.hx-sk')).not.toBeNull();
     expect(screen.queryByText('Document')).toBeNull();
     await act(async () => release());
     expect(await screen.findByText('Fix the cart')).toBeTruthy();
-    expect(screen.getByText('TCK-7 · In Progress')).toBeTruthy();
+    expect(screen.getByText('ABC-7 · In Progress')).toBeTruthy();
     expect(row.getAttribute('aria-busy')).toBeNull();
   });
 

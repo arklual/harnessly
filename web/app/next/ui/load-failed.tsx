@@ -1,4 +1,4 @@
-// What did not load, said the one way everywhere (TCK-3156): why, and a «Повторить» that asks for exactly this again.
+// What did not load, said the one way everywhere: why, and a «Повторить» that asks for exactly this again.
 // It stands where the data would have been; the data already on screen is never replaced by it (the caller shows it
 // only where there is nothing to keep). The retry is pessimistic: pressed, it turns busy until the ask ends.
 import { useState } from 'react';

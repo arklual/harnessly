@@ -1,4 +1,4 @@
-// One turn of the agent (Sergey's decisions): live, its work is open and the «Now» block runs under it; finished, the
+// One turn of the agent: live, its work is open and the «Now» block runs under it; finished, the
 // work folds into «Worked 4 min · 12 actions» with the answer below, and what it made stays at the bottom. A turn
 // that ended without an answer says how: «Turn interrupted» with the reason and Continue / Retry turn, or «Stopped by
 // you».

@@ -425,7 +425,7 @@
   color: var(--hx-fg-3);
   font-size: var(--hx-text-sm);
 }
-/* The folded chat's status (TCK-3156): the agent's last line over what it does now. It unfolds by its rows, so a status
+/* The folded chat's status: the agent's last line over what it does now. It unfolds by its rows, so a status
    with the line and one without come and go the same way. */
 .hx-island__status {
   display: grid;

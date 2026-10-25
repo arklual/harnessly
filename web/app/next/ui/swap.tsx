@@ -1,4 +1,4 @@
-// A skeleton that gives way to its content on the same spot (TCK-3156): both are in the same place for the length of a
+// A skeleton that gives way to its content on the same spot: both are in the same place for the length of a
 // crossfade, the skeleton fading out over the content fading in, so nothing jumps and nothing enters twice. The entrance
 // of the content's own (a card sliding up, .hx-enter) belongs to a content that came with no skeleton before it; after a
 // skeleton it does not play again — the features' css switches theirs off under .hx-swap[data-phase='swapping'|'swapped'].

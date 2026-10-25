@@ -654,7 +654,7 @@ export interface AppMR {
   approvals: { given: number; required: number } | null;
 }
 /** A task, an epic or a merge request of the Apps screen. `key` is unique on the screen, `id` is what the person reads
- *  (`TCK-2628`, `!502`); a task has the tracker's own `state` name (a merge request `opened`, `merged`, `closed`), an
+ *  (`ABC-2628`, `!502`); a task has the tracker's own `state` name (a merge request `opened`, `merged`, `closed`), an
  *  epic its `progress` and `children`, a merge request a `flag` and its `mr`. */
 export interface AppRow {
   key: string;

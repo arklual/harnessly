@@ -244,7 +244,7 @@ export function cancelMessage(clientId: ClientId): OpHandle | null {
 
 /**
  * The runtime does not know the message: it never had it (the page's copy is all there is, and it is cancelled), or it
- * had it and let its finished record go (the page kept a stale copy, TCK-3156) — then the copy goes. Either way the
+ * had it and let its finished record go (the page kept a stale copy) — then the copy goes. Either way the
  * person's Delete, «Сразу» or Изменить of it is done, not «не получилось».
  */
 export function forgetIfUnknown(clientId: ClientId, conv: ConvId, handle: OpHandle): OpHandle {

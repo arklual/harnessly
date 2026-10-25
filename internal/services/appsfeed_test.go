@@ -25,27 +25,27 @@ type appsRig struct {
 }
 
 const trackerOpen = `[
-	{"idReadable":"TCK-2628","summary":"  An epic \u0007with\n   noise ","created":1790000000000,"updated":1792800000000,"resolved":null,
+	{"idReadable":"ABC-2628","summary":"  An epic \u0007with\n   noise ","created":1790000000000,"updated":1792800000000,"resolved":null,
 	 "reporter":{"login":"bob","fullName":"Bob Ray"},"tags":[{"name":"repo:api"}],
 	 "customFields":[{"name":"Type","value":{"name":"Epic"}},{"name":"State","value":{"name":"In Progress"}},{"name":"Priority","value":{"name":"Major"}},{"name":"Assignee","value":{"name":"Ann Lee","fullName":"Ann Lee","login":"ann"}}],
 	 "parent":{"issues":[]},
 	 "subtasks":{"issues":[
-		{"idReadable":"TCK-2630","summary":"Done one","resolved":1,"customFields":[{"name":"State","value":{"name":"Done"}},{"name":"Assignee","value":{"name":"Ann Lee","fullName":"Ann Lee"}}]},
-		{"idReadable":"TCK-2631","summary":"Open one","resolved":null,"customFields":[{"name":"State","value":{"name":"New"}},{"name":"Assignee","value":null}]},
-		{"idReadable":"TCK-2632","summary":"Done two","resolved":2,"customFields":[]}]}},
+		{"idReadable":"ABC-2630","summary":"Done one","resolved":1,"customFields":[{"name":"State","value":{"name":"Done"}},{"name":"Assignee","value":{"name":"Ann Lee","fullName":"Ann Lee"}}]},
+		{"idReadable":"ABC-2631","summary":"Open one","resolved":null,"customFields":[{"name":"State","value":{"name":"New"}},{"name":"Assignee","value":null}]},
+		{"idReadable":"ABC-2632","summary":"Done two","resolved":2,"customFields":[]}]}},
 	{"idReadable":"OPS-214","summary":"A task of another space","created":1791000000000,"updated":1792700000000,"resolved":null,
 	 "reporter":{"login":"ann","fullName":"Ann Lee"},"tags":[],
 	 "customFields":[{"name":"Subsystem","value":[{"name":"a"},{"name":"b"}]},{"name":"Note","value":"free text"},{"name":"State","value":{"name":"Новая"}},{"name":"Assignee","value":{"name":"Ann Lee","fullName":"Ann Lee","login":"ann"}}],"parent":{"issues":[]}},
-	{"idReadable":"TCK-3039","summary":"Task of an epic","created":1791000000000,"updated":1791900000000,"resolved":null,
+	{"idReadable":"ABC-3039","summary":"Task of an epic","created":1791000000000,"updated":1791900000000,"resolved":null,
 	 "reporter":{"login":"bob","fullName":"Bob Ray"},"tags":[{"name":"waiting:decision"},{"name":"repo:api"}],
 	 "customFields":[{"name":"Type","value":{"name":"Bug"}},{"name":"State","value":{"name":"Testing"}},{"name":"Assignee","value":{"name":"Ann Lee","fullName":"Ann Lee","login":"ann"}}],
-	 "parent":{"issues":[{"idReadable":"TCK-2628","summary":"An epic"}]}},
+	 "parent":{"issues":[{"idReadable":"ABC-2628","summary":"An epic"}]}},
 	{"idReadable":"not a key","summary":"Rubbish","created":1,"updated":1,"customFields":[]}
 ]`
 
 const trackerDone = `[
-	{"idReadable":"TCK-3039","summary":"Task of an epic","created":1791000000000,"updated":1791900000000,"resolved":null,"customFields":[]},
-	{"idReadable":"TCK-2559","summary":"Finished","created":1791000000000,"updated":1792000000000,"resolved":1792000000000,
+	{"idReadable":"ABC-3039","summary":"Task of an epic","created":1791000000000,"updated":1791900000000,"resolved":null,"customFields":[]},
+	{"idReadable":"ABC-2559","summary":"Finished","created":1791000000000,"updated":1792000000000,"resolved":1792000000000,
 	 "customFields":[{"name":"Type","value":{"name":"Engineering"}},{"name":"State","value":{"name":"Done"}},{"name":"Assignee","value":{"name":"Ann Lee","fullName":"Ann Lee","login":"ann"}}]}
 ]`
 
@@ -123,10 +123,10 @@ func newAppsRig(t *testing.T) *appsRig {
 				_, _ = w.Write([]byte(`[
 					{"iid":502,"project_id":1,"title":"Review me","state":"opened","web_url":"https://gitlab.example.com/team/sub/api/-/merge_requests/502","created_at":"2026-10-20T00:00:00Z","updated_at":"2026-10-24T01:00:00.000+03:00","source_branch":"feature/x","target_branch":"main","detailed_merge_status":"mergeable","blocking_discussions_resolved":false,"user_notes_count":4,"labels":["backend","urgent"],"author":{"username":"bob","name":"Bob"},"assignees":[{"username":"me","name":"Me Myself"}],"reviewers":[{"username":"me","name":"Me Myself"}],"references":{"full":"team/sub/api!502"}},
 					{"iid":7,"project_id":2,"title":"My own","state":"opened","web_url":"https://gitlab.example.com/team/web/-/merge_requests/7","created_at":"2026-10-01T00:00:00Z","updated_at":"2026-10-23T00:00:00Z","draft":true,"detailed_merge_status":"draft_status","labels":[],"author":{"username":"me","name":"Me Myself"},"reviewers":[{"username":"me","name":"Me Myself"}],"references":{"full":"team/web!7"}},
-					{"iid":478,"project_id":4,"title":"Conflicting","state":"opened","web_url":"https://gitlab.example.com/team/clientka/-/merge_requests/478","created_at":"2026-10-01T00:00:00Z","updated_at":"2026-10-01T00:00:00Z","target_branch":"main","has_conflicts":true,"detailed_merge_status":"need_rebase","labels":[],"author":{"username":"ann","name":""},"reviewers":[],"references":{"full":"team/clientka!478"}},
-					{"iid":471,"project_id":5,"title":"Red pipeline","state":"opened","web_url":"https://gitlab.example.com/team/legalize/-/merge_requests/471","created_at":"2026-10-01T00:00:00Z","updated_at":"2026-10-01T00:00:00Z","labels":[],"author":{"username":"ann","name":"Ann"},"reviewers":[{"username":"zed","name":"Zed"}],"references":{"full":"team/legalize!471"}},
-					{"iid":466,"project_id":6,"title":"Nobody looks","state":"opened","web_url":"https://gitlab.example.com/team/aphrodite/-/merge_requests/466","created_at":"2026-10-01T00:00:00Z","updated_at":"2026-10-01T00:00:00Z","labels":[],"author":{"username":"ann","name":"Ann"},"reviewers":[],"references":{"full":"team/aphrodite!466"}},
-					{"iid":465,"project_id":6,"title":"Waits for a verdict","state":"opened","web_url":"https://gitlab.example.com/team/aphrodite/-/merge_requests/465","created_at":"2026-10-01T00:00:00Z","updated_at":"2026-10-01T00:00:00Z","labels":[],"author":{"username":"ann","name":"Ann"},"reviewers":[{"username":"zed","name":"Zed"}],"references":{"full":"team/aphrodite!465"}}
+					{"iid":478,"project_id":4,"title":"Conflicting","state":"opened","web_url":"https://gitlab.example.com/team/webapp/-/merge_requests/478","created_at":"2026-10-01T00:00:00Z","updated_at":"2026-10-01T00:00:00Z","target_branch":"main","has_conflicts":true,"detailed_merge_status":"need_rebase","labels":[],"author":{"username":"ann","name":""},"reviewers":[],"references":{"full":"team/webapp!478"}},
+					{"iid":471,"project_id":5,"title":"Red pipeline","state":"opened","web_url":"https://gitlab.example.com/team/payments/-/merge_requests/471","created_at":"2026-10-01T00:00:00Z","updated_at":"2026-10-01T00:00:00Z","labels":[],"author":{"username":"ann","name":"Ann"},"reviewers":[{"username":"zed","name":"Zed"}],"references":{"full":"team/payments!471"}},
+					{"iid":466,"project_id":6,"title":"Nobody looks","state":"opened","web_url":"https://gitlab.example.com/team/storefront/-/merge_requests/466","created_at":"2026-10-01T00:00:00Z","updated_at":"2026-10-01T00:00:00Z","labels":[],"author":{"username":"ann","name":"Ann"},"reviewers":[],"references":{"full":"team/storefront!466"}},
+					{"iid":465,"project_id":6,"title":"Waits for a verdict","state":"opened","web_url":"https://gitlab.example.com/team/storefront/-/merge_requests/465","created_at":"2026-10-01T00:00:00Z","updated_at":"2026-10-01T00:00:00Z","labels":[],"author":{"username":"ann","name":"Ann"},"reviewers":[{"username":"zed","name":"Zed"}],"references":{"full":"team/storefront!465"}}
 				]`))
 			}
 		default:
@@ -142,7 +142,7 @@ func (r *appsRig) service(t *testing.T, mutate func(*Config)) *Service {
 	t.Setenv("YOUTRACK_TOKEN", "tracker-secret")
 	t.Setenv("GITLAB_SELF_TOKEN", "gitlab-secret")
 	cfg := Config{Transport: tlsTo(r.srv), TrackerURL: "https://tracker.example.com", GitLabHosts: []string{"gitlab.example.com"},
-		TaskKey: regexp.MustCompile(`^(TCK|EXP)-[0-9]+$`)}
+		TaskKey: regexp.MustCompile(`^(ABC|EXP)-[0-9]+$`)}
 	if mutate != nil {
 		mutate(&cfg)
 	}
@@ -191,7 +191,7 @@ func TestAppsReadTheTrackerAndGitLab(t *testing.T) {
 		t.Fatalf("one epic: %+v", epics)
 	}
 	epic := epics[0]
-	if epic.ID != "TCK-2628" || epic.Title != "An epic with noise" || epic.URL != "https://tracker.example.com/issue/TCK-2628" {
+	if epic.ID != "ABC-2628" || epic.Title != "An epic with noise" || epic.URL != "https://tracker.example.com/issue/ABC-2628" {
 		t.Errorf("%+v", epic)
 	}
 	if epic.State == nil || *epic.State != "In Progress" || *epic.Person != "Ann Lee" || *epic.Priority != "Major" || *epic.Kind != "Epic" || *epic.Author != "Bob Ray" {
@@ -200,7 +200,7 @@ func TestAppsReadTheTrackerAndGitLab(t *testing.T) {
 	if epic.Progress == nil || epic.Progress.Done != 2 || epic.Progress.Total != 3 || len(epic.Children) != 3 || epic.Tone == nil || *epic.Tone != wire.ToneAccent {
 		t.Errorf("progress and subtasks: %+v", epic)
 	}
-	if kid := epic.Children[1]; kid.ID != "TCK-2631" || kid.Done || kid.Person != nil || *kid.State != "New" || kid.URL != "https://tracker.example.com/issue/TCK-2631" {
+	if kid := epic.Children[1]; kid.ID != "ABC-2631" || kid.Done || kid.Person != nil || *kid.State != "New" || kid.URL != "https://tracker.example.com/issue/ABC-2631" {
 		t.Errorf("a subtask: %+v", kid)
 	}
 	if len(epic.Labels) != 1 || epic.Labels[0] != "repo:api" || len(epic.Me) != 1 || epic.Me[0] != wire.RoleAssignee || epic.ClosedAt != nil {
@@ -218,11 +218,11 @@ func TestAppsReadTheTrackerAndGitLab(t *testing.T) {
 	if ops := byID["OPS-214"]; *ops.State != "Новая" || ops.Kind != nil || len(ops.Me) != 2 {
 		t.Errorf("the person wrote and holds it: %+v", ops)
 	}
-	task := byID["TCK-3039"]
-	if task.Parent == nil || task.Parent.ID != "TCK-2628" || task.Parent.URL != "https://tracker.example.com/issue/TCK-2628" || len(task.Labels) != 2 || *task.Kind != "Bug" || task.Progress != nil {
+	task := byID["ABC-3039"]
+	if task.Parent == nil || task.Parent.ID != "ABC-2628" || task.Parent.URL != "https://tracker.example.com/issue/ABC-2628" || len(task.Labels) != 2 || *task.Kind != "Bug" || task.Progress != nil {
 		t.Errorf("%+v", task)
 	}
-	if done := byID["TCK-2559"]; done.ClosedAt == nil || *done.ClosedAt != 1792000000000 || done.Tone != nil {
+	if done := byID["ABC-2559"]; done.ClosedAt == nil || *done.ClosedAt != 1792000000000 || done.Tone != nil {
 		t.Errorf("a finished task: %+v", done)
 	}
 	r.mu.Lock()

@@ -92,7 +92,7 @@ describe('designChats', () => {
   });
 
   it('lists a chat that worked on the design before it was opened anywhere', () => {
-    const list = [row('tab-hackathon', 30, '/home/coder/workspace/ticksly')];
+    const list = [row('tab-hackathon', 30, '/home/coder/workspace/acme')];
     const ids = designChats({ list, dir: DIR, seen: [], touched: ['tab-hackathon'], current: null }).map(
       (c) => c.id,
     );

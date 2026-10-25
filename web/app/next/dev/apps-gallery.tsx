@@ -1,4 +1,4 @@
-// The Apps screen on made-up data, for the eye and for screenshots (TCK-3156): ?dev=apps with the installation's next-ui
+// The Apps screen on made-up data, for the eye and for screenshots: ?dev=apps with the installation's next-ui
 // feature. &app=tracker|gitlab picks the open app, &page=0 leaves the list over the page (a phone), &state=ready|off|
 // failed|loading|error the machine's answer, &picked=2 picks that many rows, &theme=light|dark and &lang=en|ru pick the
 // look. Never part of a production path.
@@ -20,10 +20,10 @@ import type { AppChild, AppFeed, AppId, AppMR, AppPipeline, AppRow, AppsFeed } f
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
 const NOW = Date.now();
-const TRACKER = 'https://tracker.ticksly.ru/issue/';
-const GITLAB = 'https://gitlab.ticksly.ru/ticksly/';
+const TRACKER = 'https://tracker.example.com/issue/';
+const GITLAB = 'https://gitlab.example.com/team/';
 
-const PEOPLE = ['Sergey C.', 'Roman K.', 'Kirill N.', 'Anna V.'] as const;
+const PEOPLE = ['Peter S.', 'Ivan K.', 'Oleg N.', 'Anna V.'] as const;
 const STATES = ['New', 'In Progress', 'Testing', 'Done'] as const;
 const TONE_OF = { New: null, 'In Progress': 'accent', Testing: 'warn', Done: null } as const;
 const EPIC_NAMES = [
@@ -32,7 +32,7 @@ const EPIC_NAMES = [
   'Scanner offline trust',
   'Order pay page observability',
   'Admin analytics dashboard',
-  'Aphrodite bundle budget',
+  'Storefront bundle budget',
   'Machine agent sandbox',
   'Marketing links redesign',
   'Platform revenue reconciliation',
@@ -45,12 +45,12 @@ const TASK_NAMES = [
   'Renew the TLS certificate of the preview stand',
   'Add the filter by tag to the tracker list',
   'Show the pipeline status in the merge request row',
-  'Move the sadist collect contract to a batch of 50',
+  'Move the metrics collect contract to a batch of 50',
   'Write the e2e for the payment form events',
   'Check the iOS 17 install prompt',
   'Clean the stale runners',
   'Document the worktree policy',
-  'Rename the ticket-hub availability field',
+  'Rename the inventory availability field',
 ] as const;
 const LABELS = [
   ['repo:admin'],
@@ -63,9 +63,9 @@ const LABELS = [
 const kid = (id: number, n: number): AppChild => {
   const done = n % 3 === 0;
   return {
-    id: `TCK-${id}`,
+    id: `ABC-${id}`,
     title: `${['Write the schema', 'Wire the screen', 'Cover with tests', 'Review the copy', 'Roll out', 'Measure'][n % 6]} (${n + 1})`,
-    url: `${TRACKER}TCK-${id}`,
+    url: `${TRACKER}ABC-${id}`,
     state: done ? 'Done' : n % 3 === 1 ? 'In Progress' : 'New',
     done,
     person: n % 2 === 0 ? PEOPLE[n % PEOPLE.length]! : null,
@@ -80,14 +80,14 @@ const epics = (): AppRow[] =>
     const done = children.filter((one) => one.done).length;
     const state = STATES[index % 3]!;
     return {
-      key: `TCK-${id}`,
-      id: `TCK-${id}`,
+      key: `ABC-${id}`,
+      id: `ABC-${id}`,
       title,
-      url: `${TRACKER}TCK-${id}`,
+      url: `${TRACKER}ABC-${id}`,
       state,
       flag: null,
       tone: TONE_OF[state],
-      project: 'TCK',
+      project: 'ABC',
       person: PEOPLE[index % PEOPLE.length]!,
       target: null,
       createdAt: NOW - (60 + index * 4) * DAY,
@@ -115,14 +115,14 @@ const tasks = (): AppRow[] =>
     const parent = index % 3 === 0 ? undefined : EPIC_NAMES[index % EPIC_NAMES.length]!;
     const epicId = 2600 + (index % EPIC_NAMES.length) * 7;
     return {
-      key: ops ? `OPS-${id}` : `TCK-${id}`,
-      id: ops ? `OPS-${id}` : `TCK-${id}`,
+      key: ops ? `OPS-${id}` : `ABC-${id}`,
+      id: ops ? `OPS-${id}` : `ABC-${id}`,
       title: TASK_NAMES[index % TASK_NAMES.length]!,
-      url: `${TRACKER}TCK-${id}`,
+      url: `${TRACKER}ABC-${id}`,
       state,
       flag: null,
       tone: ops ? 'accent' : TONE_OF[STATES[index % 3]!],
-      project: ops ? 'OPS' : 'TCK',
+      project: ops ? 'OPS' : 'ABC',
       person: PEOPLE[0],
       target: null,
       createdAt: NOW - (20 + index) * DAY,
@@ -135,7 +135,7 @@ const tasks = (): AppRow[] =>
       labels: [...LABELS[index % LABELS.length]!],
       priority: index % 6 === 0 ? 'Critical' : 'Normal',
       kind: ops ? null : (['Bug', 'Feature', 'Engineering'][index % 3] ?? null),
-      parent: parent ? { id: `TCK-${epicId}`, title: parent, url: `${TRACKER}TCK-${epicId}` } : null,
+      parent: parent ? { id: `ABC-${epicId}`, title: parent, url: `${TRACKER}ABC-${epicId}` } : null,
       progress: null,
       children: [],
       mr: null,
@@ -161,7 +161,7 @@ const MR_NAMES = [
   'Chat feed: do not remount on probes',
   'Release guard: record the last green main',
   'Add the T-Pay iframe guard',
-  'Sadist: batch of 50',
+  'Metrics: batch of 50',
   'Design library ACL',
   'Marketing links: names on the link',
 ] as const;
@@ -192,7 +192,7 @@ const mrs = (): AppRow[] =>
       state,
       flag: index === 0 ? 'review' : index === 1 ? 'conflict' : index === 2 ? 'ci-failed' : null,
       tone: index === 1 ? 'warn' : index === 0 ? 'accent' : null,
-      project: ['harnessly', 'legalize', 'aphrodite', 'ticksly-design'][index % 4]!,
+      project: ['harnessly', 'payments', 'storefront', 'acme-design'][index % 4]!,
       person: PEOPLE[index % PEOPLE.length]!,
       target: 'main',
       createdAt: NOW - (3 + index) * DAY,
@@ -227,8 +227,8 @@ const feedOf = (state: TState): AppsFeed => {
     id: 'tracker',
     state: 'ready',
     reason: null,
-    host: 'tracker.ticksly.ru',
-    me: 'se.chernyshev',
+    host: 'tracker.example.com',
+    me: 'p.smirnov',
     sections: [
       { id: 'epics', rows: epics() },
       { id: 'tasks', rows: tasks() },
@@ -238,14 +238,14 @@ const feedOf = (state: TState): AppsFeed => {
     id: 'gitlab',
     state: 'ready',
     reason: null,
-    host: 'gitlab.ticksly.ru',
-    me: 'se.chernyshev',
+    host: 'gitlab.example.com',
+    me: 'p.smirnov',
     sections: [{ id: 'mrs', rows: mrs() }],
   };
   if (state === 'off')
-    return { at: NOW, staleDays: 5, apps: [tracker, broken('gitlab', 'gitlab.ticksly.ru', 'no-token')] };
+    return { at: NOW, staleDays: 5, apps: [tracker, broken('gitlab', 'gitlab.example.com', 'no-token')] };
   if (state === 'failed')
-    return { at: NOW, staleDays: 5, apps: [tracker, broken('gitlab', 'gitlab.ticksly.ru', 'unreachable')] };
+    return { at: NOW, staleDays: 5, apps: [tracker, broken('gitlab', 'gitlab.example.com', 'unreachable')] };
   return { at: NOW, staleDays: 5, apps: [tracker, gitlab] };
 };
 

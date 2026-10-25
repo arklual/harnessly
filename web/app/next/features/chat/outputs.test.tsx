@@ -10,7 +10,7 @@ const page: TurnOutput = {
   kind: 'artifact',
   op: 'created',
   title: 'Разбор выката',
-  ref: 'https://a.ticksly.ru/a/razbor',
+  ref: 'https://docs.example.com/a/razbor',
 };
 const design: TurnOutput = { kind: 'design', op: 'changed', title: 'landing-v2', ref: 'landing-v2' };
 

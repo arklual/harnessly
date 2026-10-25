@@ -90,7 +90,7 @@ describe('F5', () => {
     rel();
   });
 
-  it('a message cached as queued that the runtime finished meanwhile is gone once the chat is back (TCK-3156)', async () => {
+  it('a message cached as queued that the runtime finished meanwhile is gone once the chat is back', async () => {
     const kv = memoryKV();
     const rt = new FakeRuntime();
     const { m } = await bootFake({ rt });

@@ -1,4 +1,4 @@
-// The person and their settings (spec §5): the cluster's person_settings on Ticksly, <data>/v2/me.json standalone,
+// The person and their settings (spec §5): the cluster's person_settings on Acme, <data>/v2/me.json standalone,
 // both behind GET /api/v2/me and PATCH /api/v2/me/settings{rev, patch}. Until the gateway (stage E) serves them the
 // source is a stub behind the same interface: defaults, kept in memory.
 
@@ -117,7 +117,7 @@ export function setMeSource(next: MeSource): void {
   source = next;
 }
 
-/** Finished turns fold (Sergey's decision); «full» was the old default, saved with every other setting, and no page
+/** Finished turns fold; «full» was the old default, saved with every other setting, and no page
  *  offers the switch yet: a saved «full» is that default. Goes when the settings get the switch. */
 const folded = (st: MeState): MeState =>
   st.k === 'ready' && st.me.settings.density === 'full'

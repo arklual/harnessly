@@ -1,4 +1,4 @@
-/* The new interface's sidebar (TCK-3142): brand, actions, pinned, projects, day groups, chat rows and their menu,
+/* The new interface's sidebar: brand, actions, pinned, projects, day groups, chat rows and their menu,
    the person and the machine, the rail and the phone drawer. Rules from the design, then the parts it leaves to script. */
 
 /* ── From the design ── */
@@ -1518,7 +1518,7 @@ button.hx-nav__add {
   max-width: min(340px, var(--available-width));
 }
 
-/* ── Favorites, groups and the new chat of a project (TCK-3156) ── */
+/* ── Favorites, groups and the new chat of a project ── */
 
 /* A project's head is a row: the button that folds it, then «+» for a new chat in it. */
 .hx-project__open {
@@ -1668,7 +1668,7 @@ button.hx-project__add {
   outline-offset: 0;
 }
 
-/* The machine's card on the phone (TCK-3156): a bottom sheet (.hx-sheet-phone) that is always there and rises when the
+/* The machine's card on the phone: a bottom sheet (.hx-sheet-phone) that is always there and rises when the
    chip is tapped, its meters and the other machines a finger tall. */
 @media (max-width: 900px) {
   .hx-machine .hx-machine__pop.hx-sheet-phone {

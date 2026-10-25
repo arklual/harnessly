@@ -1,5 +1,5 @@
 // What a person types as an address in the pane: «4400» or «:4400» (a port of this machine), «localhost:3000/x»,
-// «stand-2.preview.ticksly.ru/adminpanel», «https://…». A port opens in a port slot, anything else as a site.
+// «stand-2.preview.example.com/adminpanel», «https://…». A port opens in a port slot, anything else as a site.
 import type { TPreviewTarget } from '@/next/core/net/preview';
 
 export interface IAddress {

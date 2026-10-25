@@ -236,7 +236,7 @@ const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
       const row = rows.find((r) => r.clientId === clientId);
       if (!row) return;
       await settled(cancelMessage(clientId));
-      // A message that was delivered after all (the row was stale, TCK-3156) only leaves the queue: its words do not come
+      // A message that was delivered after all (the row was stale) only leaves the queue: its words do not come
       // back into the field to be sent a second time.
       const after = messagesStore.get(clientId);
       if (!after || after.state.k === 'done') return;

@@ -8,7 +8,7 @@ const block = [
   '<attached>',
   'Attached to the message:',
   '<ref kind="design" id="d1" title="Checkout &quot;v2&quot;"/> Design "Checkout" — folder …',
-  '<ref kind="doc" id="https://a.ticksly.ru/d/spec" title="Spec &lt;draft&gt; &amp; notes"/> Document …',
+  '<ref kind="doc" id="https://docs.example.com/d/spec" title="Spec &lt;draft&gt; &amp; notes"/> Document …',
   '<ref kind="file" id="src/app.ts" title="app.ts"/> Project file — src/app.ts',
   '<ref kind="nope" id="x" title="x"/> not a kind',
   '</attached>',
@@ -22,9 +22,9 @@ describe('readAttached', () => {
       { kind: 'design', id: 'd1', title: 'Checkout "v2"', target: '' },
       {
         kind: 'doc',
-        id: 'https://a.ticksly.ru/d/spec',
+        id: 'https://docs.example.com/d/spec',
         title: 'Spec <draft> & notes',
-        target: 'https://a.ticksly.ru/d/spec',
+        target: 'https://docs.example.com/d/spec',
       },
       { kind: 'file', id: 'src/app.ts', title: 'app.ts', target: 'src/app.ts' },
     ]);
@@ -32,10 +32,10 @@ describe('readAttached', () => {
 
   it('reads a message of places alone', () => {
     const read = readAttached(
-      '<attached>\nAttached:\n<ref kind="task" id="TCK-1" title="TCK-1"/> Task\n</attached>',
+      '<attached>\nAttached:\n<ref kind="task" id="ABC-1" title="ABC-1"/> Task\n</attached>',
     );
     expect(read.text).toBe('');
-    expect(read.refs.map((r) => r.id)).toEqual(['TCK-1']);
+    expect(read.refs.map((r) => r.id)).toEqual(['ABC-1']);
   });
 
   it('leaves the words alone when the block is not at the end', () => {

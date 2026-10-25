@@ -1,5 +1,5 @@
 // The one resolver of where a machine's API and socket are (spec §5). Standalone the runtime answers both kinds of
-// path and ignores machine=local; on Ticksly the gateway answers the cluster paths itself and proxies the rest only
+// path and ignores machine=local; in a cluster the gateway answers the cluster paths itself and proxies the rest only
 // with machine — a machine is never picked implicitly.
 
 import type { MachineId } from '@/next/protocol/v2';
@@ -49,12 +49,13 @@ export const runtimeSocket = (path: Path, m: MachineId) => {
 };
 
 /** A path of the runtime's platform API: the runtime serves it under its own prefix (RUNTIME_PLATFORM_API, e.g.
- *  /api/ticksly), the default /api/platform. */
+ *  /api/acme), the default /api/platform. */
 export const platformPath = (path: Path): Path => `${platformApi()}${path}` as Path;
 
-/** A route of the cluster's gateway (/agents/api/ticksly/...: docs, design access). Standalone there is none: the
- *  runtime answers such a path with 404, and the screens read that as «not here». */
-export const gatewayPath = (path: Path): Path => `${base()}/api/ticksly${path}` as Path;
+/** A route of the cluster's gateway (docs, design access), under the base and the platform's prefix the runtime
+ *  serves too (/agents/api/acme/...). Standalone there is none: the runtime answers such a path with 404, and the
+ *  screens read that as «not here». */
+export const gatewayPath = (path: Path): Path => `${base()}${platformApi()}${path}` as Path;
 
 /** me, machines, search, vault, push: the cluster's (standalone: the runtime's) paths, no machine. */
 export const clusterApi = (path: Path) => `${base()}/api/v2${path}`;

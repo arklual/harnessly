@@ -31,6 +31,6 @@ describe('a merge request', () => {
     expect(changeLinkLabel('https://gitlab.example.com/team/harnessly/-/commit/1a2b3c4d5e6f')).toBe(
       'harnessly 1a2b3c4',
     );
-    expect(changeLinkLabel('https://a.ticksly.ru/a/plan')).toBeNull();
+    expect(changeLinkLabel('https://docs.example.com/a/plan')).toBeNull();
   });
 });

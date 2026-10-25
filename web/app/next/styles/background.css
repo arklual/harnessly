@@ -644,7 +644,7 @@ button.hx-bg__main:hover {
   }
 }
 
-/* The column on the phone (TCK-3156): there is no room beside the chat, so it is a bottom sheet over a scrim — the
+/* The column on the phone: there is no room beside the chat, so it is a bottom sheet over a scrim — the
    header's button raises it, the scrim or a swipe down folds it. «Что сейчас происходит», the pictures, the subagents
    and the commands keep their order; rows and their stop buttons are a finger tall, the secondary lines 13px. */
 .hx-side > .hx-sheet__grip {

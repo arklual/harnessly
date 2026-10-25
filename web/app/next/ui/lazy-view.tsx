@@ -1,4 +1,4 @@
-// A screen or a tool that arrives in its own chunk (React.lazy), with the two ways it can fail told (TCK-3156): while
+// A screen or a tool that arrives in its own chunk (React.lazy), with the two ways it can fail told: while
 // the chunk comes the fallback shows, and a chunk that does not come — a link that dropped, a build that moved on — is
 // said with a «Повторить» that fetches it again, instead of a blank page. Nothing else the page shows is touched.
 import {

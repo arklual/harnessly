@@ -11,7 +11,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/jscompat"
 )
 
-// TCK-3156. A message of the queue can already be with the agent while it is still listed: it was steered or sent now,
+// A message of the queue can already be with the agent while it is still listed: it was steered or sent now,
 // typed into the agent's own prompt box, or the runtime restarted before the removal reached the disk. When the agent
 // stopped, the queue typed it again and the same message stood twice in the conversation.
 //

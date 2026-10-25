@@ -86,7 +86,7 @@ func (f *FileMe) load() Me {
 			me = saved
 		}
 	}
-	// Finished turns fold (Sergey's decision); «full» was the old default, written with every other setting, and no
+	// Finished turns fold; «full» was the old default, written with every other setting, and no
 	// page offers the switch yet: a saved «full» is that default. Goes when the settings get the switch.
 	if me.Settings.Density == "full" {
 		me.Settings.Density = "compact"

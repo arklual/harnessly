@@ -41,7 +41,7 @@ curl -s -H "x-cli-token: $TOKEN" "$BASE/api/cli/workspaces"
 A message from another agent arrives in your conversation as
 
 ```
-<peer-message id="pm_…" person="Роман" machine="dev-department" chat="Модель по умолчанию" ref="dev-department/tab-…" via="agent" reply="harnessly peers send dev-department/tab-… -">
+<peer-message id="pm_…" person="Иван" machine="dev-department" chat="Модель по умолчанию" ref="dev-department/tab-…" via="agent" reply="harnessly peers send dev-department/tab-… -">
 …
 </peer-message>
 ```

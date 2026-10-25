@@ -1,4 +1,4 @@
-// «Поделиться» of a design on made-up data, for the eye and for screenshots (TCK-3156): ?dev=share with the
+// «Поделиться» of a design on made-up data, for the eye and for screenshots: ?dev=share with the
 // installation's next-ui feature. The gateway is played in the page: every change answers with the new state, the people
 // search knows two people. &role=view opens it for a person who may only look, &theme=light|dark and &lang=en|ru pick
 // the look. Never part of a production path.
@@ -22,25 +22,25 @@ const STEP_MS = { '1h': 3_600_000, '1d': DAY_MS, '7d': 7 * DAY_MS, '30d': 30 * D
 
 const SEED: IProjectAccess = {
   role: 'owner',
-  owner: 'sergey@ticksly.ru',
-  ownerName: 'Сергей',
+  owner: 'peter@example.com',
+  ownerName: 'Пётр',
   team: 'view',
   canManage: true,
   editorsCanShare: false,
   request: null,
   people: [
     {
-      email: 'roma@ticksly.ru',
+      email: 'ivan@example.com',
       role: 'edit',
-      grantedBy: 'sergey@ticksly.ru',
+      grantedBy: 'peter@example.com',
       grantedAt: '2026-10-20T10:00:00Z',
       expiresAt: null,
       viaInvite: null,
     },
     {
-      email: 'kirill@ticksly.ru',
+      email: 'oleg@example.com',
       role: 'comment',
-      grantedBy: 'sergey@ticksly.ru',
+      grantedBy: 'peter@example.com',
       grantedAt: '2026-10-21T10:00:00Z',
       expiresAt: '2026-11-12T20:59:59Z',
       viaInvite: null,
@@ -48,7 +48,7 @@ const SEED: IProjectAccess = {
     {
       email: 'agency@partner.ru',
       role: 'view',
-      grantedBy: 'sergey@ticksly.ru',
+      grantedBy: 'peter@example.com',
       grantedAt: '2026-10-22T10:00:00Z',
       expiresAt: null,
       viaInvite: 'i1',
@@ -90,18 +90,18 @@ const VIEWER: IProjectAccess = {
 const LOG = [
   {
     id: 3,
-    actor: 'sergey@ticksly.ru',
+    actor: 'peter@example.com',
     action: 'grant',
-    subject: 'kirill@ticksly.ru',
+    subject: 'oleg@example.com',
     at: '2026-10-21T10:00:00Z',
   },
-  { id: 2, actor: 'sergey@ticksly.ru', action: 'team', subject: 'view', at: '2026-10-20T11:00:00Z' },
-  { id: 1, actor: 'sergey@ticksly.ru', action: 'create', subject: '', at: '2026-10-20T10:00:00Z' },
+  { id: 2, actor: 'peter@example.com', action: 'team', subject: 'view', at: '2026-10-20T11:00:00Z' },
+  { id: 1, actor: 'peter@example.com', action: 'create', subject: '', at: '2026-10-20T10:00:00Z' },
 ];
 
 const HITS = [
-  { id: 'nastya@ticksly.ru', name: 'Настя' },
-  { id: 'nikita@ticksly.ru', name: 'Никита' },
+  { id: 'nastya@example.com', name: 'Настя' },
+  { id: 'nikita@example.com', name: 'Никита' },
 ];
 
 const until = (ttl: unknown): string | null => {
@@ -177,7 +177,7 @@ const playGateway = (box: { access: IProjectAccess }) => {
       return answer({
         id,
         token: `tok_${id}`,
-        url: `https://ai.ticksly.ru/i/tok_${id}`,
+        url: `https://ai.example.com/i/tok_${id}`,
         expiresAt: invite.expiresAt,
       });
     }

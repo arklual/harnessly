@@ -132,7 +132,7 @@ address, which skips the preview slot.
 
 Targets: warm load <= 2 s, warm bytes <= 300 KB, no bundle downloaded twice when cold.
 
-Numbers of 25.10.2026, the `ticksly-admin` copy, the board «Выплаты - Выплата» (a wrapper around the page
+Numbers of 25.10.2026, the `acme-admin` copy, the board «Выплаты - Выплата» (a wrapper around the page
 `lib/page.html?id=payout-detail`), headless Chromium on a shared machine at load average 8-14 on 12 cores, medians of
 10 runs. Before is `main` at f876279, after is this branch:
 

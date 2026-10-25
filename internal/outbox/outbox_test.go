@@ -622,7 +622,7 @@ func TestAnEnterPressedAgainIsBounded(t *testing.T) {
 	}
 }
 
-// TCK-3156: a message typed into a working agent sits in Claude's own queue until the agent's next step. The hook fires
+// a message typed into a working agent sits in Claude's own queue until the agent's next step. The hook fires
 // at the Enter and says nothing of that; only the transcript entry means the agent read it, so the message waits
 // in-input for it — past the 15 s of an ordinary confirmation — and does not hold the line for the next steer.
 func TestASteeredMessageIsReadWhenTheTranscriptSaysSo(t *testing.T) {
@@ -692,7 +692,7 @@ func TestARestartKeepsASteeredMessageInInput(t *testing.T) {
 	}
 }
 
-// TCK-3156: a message's states are one road with no way back. A message that waits on the agent (agent-busy) and is
+// a message's states are one road with no way back. A message that waits on the agent (agent-busy) and is
 // pushed down the line by one that jumps ahead («now»), or has a message in flight ahead of it, does not go back to
 // «behind» and up again: the pages and the journal saw agent-busy → behind → agent-busy for one client id, a state
 // that only seemed to change.
@@ -755,7 +755,7 @@ func TestAMessageToABusyAgentGoesTheRoadOnce(t *testing.T) {
 	}
 }
 
-// TCK-3156: the agent is free (its state says idle) but its screen still draws the last turn's spinner for a moment:
+// the agent is free (its state says idle) but its screen still draws the last turn's spinner for a moment:
 // nothing is typed, and the head is looked at again soon — not after seconds. From the moment the screen frees to the
 // paste is a few polls, under 300 ms; waiting for a retry of 1.5 s made «send» take 2–3 s on an agent that was free.
 func TestAMessageToAFreeAgentIsTypedAsSoonAsItsScreenFrees(t *testing.T) {

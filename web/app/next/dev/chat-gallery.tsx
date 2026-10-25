@@ -1,4 +1,4 @@
-// The conversation's states on mock data, for the eye and for screenshots (TCK-3142): ?dev=chat with the installation's
+// The conversation's states on mock data, for the eye and for screenshots: ?dev=chat with the installation's
 // next-ui feature. Each scene is one state of the feed, the questions, the queue and the field, including the eight of the
 // design's «chat state» tweak. ?scene=<id>&theme=light|dark&lang=en|ru pick one; &chrome=0 hides the toolbar. Answers
 // come after 700 ms, a scene that shows a failure makes its action fail. Never part of a production path.
@@ -208,7 +208,7 @@ const ANNOTATED = [
   ),
 ].join('\n\n');
 
-const ANSWER_MD = `Нашёл: после вчерашнего выката TCK-3101 форма оплаты ждёт \`orderId\`, а виджет Т-Банка шлёт \`order_id\`. Поправил маппинг в web/app/pay/form.ts и добавил тест, MR !214.
+const ANSWER_MD = `Нашёл: после вчерашнего выката ABC-3101 форма оплаты ждёт \`orderId\`, а виджет Т-Банка шлёт \`order_id\`. Поправил маппинг в web/app/pay/form.ts и добавил тест, MR !214.
 
 Что сделал:
 
@@ -235,13 +235,13 @@ ${Array.from({ length: 22 }, (_, index) => `const field${index + 1} = read(raw, 
 \`\`\``;
 
 const REFS: Record<string, RefInfo> = {
-  'TCK-3101': {
+  'ABC-3101': {
     kind: 'task',
-    label: 'TCK-3101',
+    label: 'ABC-3101',
     title: 'Новая форма оплаты заказа',
     status: 'Testing',
     tone: 'accent',
-    meta: 'Роман',
+    meta: 'Иван',
   },
   '!214': {
     kind: 'mr',
@@ -348,7 +348,7 @@ const history = (now: Ms): FeedItem[] => [
         kind: 'artifact',
         op: 'created',
         title: 'Разбор: оплата после выката',
-        ref: 'https://a.ticksly.ru/a/pay-razbor',
+        ref: 'https://docs.example.com/a/pay-razbor',
       },
       { kind: 'design', op: 'changed', title: 'checkout-v2', ref: 'checkout-v2' },
       { kind: 'doc', op: 'created', title: 'payments', ref: 'docs/payments.md' },
@@ -361,8 +361,8 @@ const history = (now: Ms): FeedItem[] => [
       {
         kind: 'stand',
         op: 'created',
-        title: 'tck-3156.preview.ticksly.ru',
-        ref: 'https://tck-3156.preview.ticksly.ru/',
+        title: 'abc-3156.preview.example.com',
+        ref: 'https://abc-3156.preview.example.com/',
       },
     ],
   }),
@@ -537,7 +537,7 @@ const mockShot = (w: number, h: number, hue: number, label: string): string => {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 };
 
-const SCRATCH = '/tmp/claude-1001/-home-coder-workspace-ticksly/503cb9c6/scratchpad';
+const SCRATCH = '/tmp/claude-1001/-home-coder-workspace-acme/503cb9c6/scratchpad';
 const PICTURE_SRC: Record<string, string> = {
   desk: mockShot(1440, 900, 220, 'Оплатить'),
   phone: mockShot(390, 844, 150, 'Оплатить'),
@@ -545,7 +545,7 @@ const PICTURE_SRC: Record<string, string> = {
 };
 const GALLERY_PICTURES: IMessagePictures = {
   pictures: [
-    { id: 'paste', text: '/home/coder/.ticksly-ai/uploads/unknown/unknown/1792894270382-e2af4dde-image.png' },
+    { id: 'paste', text: '/home/coder/.harnessly/uploads/unknown/unknown/1792894270382-e2af4dde-image.png' },
     { id: 'desk', text: `${SCRATCH}/checkout-desktop.png` },
     { id: 'phone', text: `${SCRATCH}/checkout-phone.png` },
   ],
@@ -553,7 +553,7 @@ const GALLERY_PICTURES: IMessagePictures = {
 };
 
 // What other agents' sessions and the harness wrote: the cards a delivery of Claude Code's teammates becomes, and the
-// harness's quiet notes (TCK-3156).
+// harness's quiet notes.
 const REVIEW_MD =
   'Spec ❌, quality needs fixes. Full review: `/home/coder/workspace/harnessly/task-4-review.md`\n\n' +
   '**Findings**\n' +
@@ -631,7 +631,7 @@ const peerTurn = (now: Ms): TurnItem => {
         sentAt: now - 10 * MIN,
         agentId: 'a68d2e2f655d5c31e',
         model: 'sonnet',
-        md: 'Root cause of the 4 stuck queue rows (TCK-3156): they come from the browser IndexedDB `feeds` store, not from `outbox`.',
+        md: 'Root cause of the 4 stuck queue rows: they come from the browser IndexedDB `feeds` store, not from `outbox`.',
       },
     ],
   };
@@ -667,7 +667,7 @@ const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
       items: [
         turnOf({
           prompt:
-            'Вот что видит покупатель после оплаты\n/home/coder/.ticksly-ai/uploads/unknown/unknown/1792894270382-e2af4dde-image.png',
+            'Вот что видит покупатель после оплаты\n/home/coder/.harnessly/uploads/unknown/unknown/1792894270382-e2af4dde-image.png',
           at: now - 6 * MIN,
           minutes: 3,
           steps: null,
@@ -1042,7 +1042,7 @@ const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
           steps: null,
           answer:
             index % 3 === 0
-              ? `Готово, шаг ${index + 1} сходится с TCK-${3000 + (index % 90)}.`
+              ? `Готово, шаг ${index + 1} сходится с ABC-${3000 + (index % 90)}.`
               : `Шаг ${index + 1} проверен.`,
         }),
       ),

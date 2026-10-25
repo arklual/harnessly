@@ -2,7 +2,7 @@
 // opens it. What the page knows about it comes from the feed's refs; otherwise only the label shows.
 //
 // A merge request, a pull request or a commit is a chip only from its link (markdown.tsx): the page never guesses the
-// project of a bare `!80` (Roman, TCK-3156), so no chip opens the wrong place or nothing.
+// project of a bare `!80`, so no chip opens the wrong place or nothing.
 import { createContext, useContext } from 'react';
 import { bareRef } from '@/next/features/chat/refs';
 import type { RefInfo, RefKind } from '@/next/features/chat/types';

@@ -10,9 +10,9 @@
     "kind": "prompt",
     "refs": [
       {"kind": "design", "id": "landing", "title": "Лендинг", "target": ""},
-      {"kind": "doc", "id": "pay-razbor", "title": "Разбор оплаты", "target": "https://a.ticksly.ru/a/pay-razbor"},
+      {"kind": "doc", "id": "pay-razbor", "title": "Разбор оплаты", "target": "https://docs.example.com/a/pay-razbor"},
       {"kind": "file", "id": "web/app/main.tsx", "title": "main.tsx", "target": "web/app/main.tsx"},
-      {"kind": "task", "id": "TCK-3156", "title": "TCK-3156", "target": "https://tracker.ticksly.ru/issue/TCK-3156"}
+      {"kind": "task", "id": "ABC-3156", "title": "ABC-3156", "target": "https://tracker.example.com/issue/ABC-3156"}
     ]
   },
   "result": {"r": "queued", "ch": "conv:tab-k3Jx9QmZ", "seq": 521}

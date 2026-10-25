@@ -35,7 +35,7 @@ export type TPeerKind = (typeof PEER_KIND)[keyof typeof PEER_KIND];
 export interface IPeerMessage {
   kind: TPeerKind;
   id: string | null;
-  /** The sender's owner (Роман), or the session's name. */
+  /** The sender's owner (Иван), or the session's name. */
   person: string;
   machine: string | null;
   /** The sender's chat title. */
@@ -142,7 +142,8 @@ export interface IPeerOut {
   outcome: TPeerOutcome | null;
 }
 
-const CLI_SEND = /^\$\s*(?:harnessly|ticksly)\s+peers?\s+send\s+(\S+)\s*([\s\S]*)$/;
+// The deployment may ship the CLI under its own name: any command word before `peers send`.
+const CLI_SEND = /^\$\s*[\w.-]+\s+peers?\s+send\s+(\S+)\s*([\s\S]*)$/;
 const DELIVERED = /^delivered → (.+)$/m;
 const REFUSED = /refused: ([a-z-]+)/;
 

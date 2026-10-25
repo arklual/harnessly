@@ -20,10 +20,10 @@ describe('parseAddress', () => {
   });
 
   it('reads a host as a site over https unless http is typed', () => {
-    expect(parseAddress('stand-2.preview.ticksly.ru/adminpanel')).toEqual({
-      target: { kind: 'url', origin: 'https://stand-2.preview.ticksly.ru' },
+    expect(parseAddress('stand-2.preview.example.com/adminpanel')).toEqual({
+      target: { kind: 'url', origin: 'https://stand-2.preview.example.com' },
       path: '/adminpanel',
-      text: 'stand-2.preview.ticksly.ru/adminpanel',
+      text: 'stand-2.preview.example.com/adminpanel',
     });
     expect(parseAddress('http://10.0.0.5:8080')?.target).toEqual({
       kind: 'url',

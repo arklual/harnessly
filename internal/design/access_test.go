@@ -20,7 +20,7 @@ func timeP(t time.Time) *time.Time { return &t }
 // accessLibrary is a library of one runtime ("se") whose clock stands at accessNow.
 func accessLibrary(t *testing.T, root string) *Library {
 	t.Helper()
-	l := ownerLibrary(t, root, "se", "se.chernyshev@example.com")
+	l := ownerLibrary(t, root, "se", "p.smirnov@example.com")
 	l.now = func() time.Time { return accessNow }
 	return l
 }
@@ -39,10 +39,10 @@ func snapshot(grants map[string]Grant, team map[string]string) AccessSnapshot {
 }
 
 const (
-	mineV1    = `{"v":1,"user":"se","name":"Сергей"}`
-	mineV2    = `{"v":2,"user":"se","name":"Сергей","private":true}`
-	otherV1   = `{"v":1,"user":"ki","name":"Кирилл"}`
-	otherV2   = `{"v":2,"user":"ki","name":"Кирилл","private":true}`
+	mineV1    = `{"v":1,"user":"se","name":"Пётр"}`
+	mineV2    = `{"v":2,"user":"se","name":"Пётр","private":true}`
+	otherV1   = `{"v":1,"user":"ki","name":"Олег"}`
+	otherV2   = `{"v":2,"user":"ki","name":"Олег","private":true}`
 	otherNone = ""
 )
 
@@ -57,10 +57,10 @@ func TestRoleOfFollowsTheOrder(t *testing.T) {
 	who, _ := l.Identity()
 	future, past := accessNow.Add(time.Hour), accessNow.Add(-time.Hour)
 	snap := snapshot(map[string]Grant{
-		"g":         {Role: "comment", Owner: "k@x", OwnerName: "Кирилл", Until: timeP(future)},
-		"expired":   {Role: "edit", Owner: "k@x", OwnerName: "Кирилл", Until: timeP(past)},
-		"both":      {Role: "view", Owner: "k@x", OwnerName: "Кирилл"},
-		"grantmine": {Role: "view", Owner: "k@x", OwnerName: "Кирилл"},
+		"g":         {Role: "comment", Owner: "k@x", OwnerName: "Олег", Until: timeP(future)},
+		"expired":   {Role: "edit", Owner: "k@x", OwnerName: "Олег", Until: timeP(past)},
+		"both":      {Role: "view", Owner: "k@x", OwnerName: "Олег"},
+		"grantmine": {Role: "view", Owner: "k@x", OwnerName: "Олег"},
 	}, map[string]string{"g": "none", "expired": "none", "teamed": "view", "closed": "none", "both": "edit", "mine": "none", "grantmine": "none"})
 
 	check := func(label, id string, want Role) {
@@ -101,7 +101,7 @@ func TestExpiredGrantIsRefusedBeforeTheNextSnapshot(t *testing.T) {
 	l := accessLibrary(t, root)
 	who, _ := l.Identity()
 	until := accessNow.Add(30 * time.Minute)
-	if err := l.SetAccess(snapshot(map[string]Grant{"p1": {Role: "edit", Owner: "k@x", OwnerName: "Кирилл", Until: &until}}, map[string]string{"p1": "none"})); err != nil {
+	if err := l.SetAccess(snapshot(map[string]Grant{"p1": {Role: "edit", Owner: "k@x", OwnerName: "Олег", Until: &until}}, map[string]string{"p1": "none"})); err != nil {
 		t.Fatal(err)
 	}
 	if got := l.RoleOf("p1", who, accessNow); got != RoleEdit {
@@ -151,7 +151,7 @@ func TestBoardRoute403AfterRevoke(t *testing.T) {
 	root := t.TempDir()
 	makeProject(t, root, "p1", "Secret plan", otherV2)
 	l := accessLibrary(t, root)
-	grant := snapshot(map[string]Grant{"p1": {Role: "view", Owner: "k@x", OwnerName: "Кирилл"}}, map[string]string{"p1": "none"})
+	grant := snapshot(map[string]Grant{"p1": {Role: "view", Owner: "k@x", OwnerName: "Олег"}}, map[string]string{"p1": "none"})
 	if err := l.SetAccess(grant); err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +174,7 @@ func TestBoardRoute403AfterRevoke(t *testing.T) {
 		if w.Code != 404 {
 			t.Errorf("%s after revoke: %d %s", p, w.Code, w.Body)
 		}
-		if strings.Contains(w.Body.String(), "Secret plan") || strings.Contains(w.Body.String(), "Кирилл") {
+		if strings.Contains(w.Body.String(), "Secret plan") || strings.Contains(w.Body.String(), "Олег") {
 			t.Errorf("%s: the refusal names the project: %s", p, w.Body)
 		}
 		// The same body as an id that does not exist.
@@ -210,7 +210,7 @@ func TestPageEditNeedsEdit(t *testing.T) {
 	a := pagesAPI(l)
 	set := func(role string) {
 		t.Helper()
-		s := snapshot(map[string]Grant{"p1": {Role: role, Owner: "k@x", OwnerName: "Кирилл"}}, map[string]string{"p1": "none"})
+		s := snapshot(map[string]Grant{"p1": {Role: role, Owner: "k@x", OwnerName: "Олег"}}, map[string]string{"p1": "none"})
 		s.At = s.At.Add(time.Duration(len(role)) * time.Second)
 		if err := l.SetAccess(s); err != nil {
 			t.Fatal(err)
@@ -220,7 +220,7 @@ func TestPageEditNeedsEdit(t *testing.T) {
 		set(role)
 		ans := pagePost(a, `{"action":"create","project":"p1","title":"New"}`)
 		raw, _ := json.Marshal(ans.Body)
-		if ans.Status != 403 || !strings.Contains(string(raw), `"code":"no_access"`) || !strings.Contains(string(raw), `"ownerName":"Кирилл"`) || !strings.Contains(string(raw), `"owner":"k@x"`) {
+		if ans.Status != 403 || !strings.Contains(string(raw), `"code":"no_access"`) || !strings.Contains(string(raw), `"ownerName":"Олег"`) || !strings.Contains(string(raw), `"owner":"k@x"`) {
 			t.Errorf("%s may create a page: %d %s", role, ans.Status, raw)
 		}
 		r := httptest.NewRequest(http.MethodGet, "/api/cli/design/pages?project=p1", nil)
@@ -299,7 +299,7 @@ func TestCreateMarksPrivateAndEmitsCreated(t *testing.T) {
 		t.Fatal(err)
 	}
 	var f map[string]any
-	if json.Unmarshal(raw, &f) != nil || f["v"] != float64(2) || f["private"] != true || f["user"] != "se" || f["name"] != "Сергей" {
+	if json.Unmarshal(raw, &f) != nil || f["v"] != float64(2) || f["private"] != true || f["user"] != "se" || f["name"] != "Пётр" {
 		t.Fatalf("owner file: %s", raw)
 	}
 	if len(events) != 1 || events[0] != "design.created "+p.ID {
@@ -335,7 +335,7 @@ func TestV1OwnFileEmitsClaimOnce(t *testing.T) {
 	if len(events) != 0 {
 		t.Fatalf("without a snapshot: %v", events)
 	}
-	if err := l.SetAccess(snapshot(map[string]Grant{"known": {Role: "owner", Owner: "s@x", OwnerName: "Сергей"}}, map[string]string{"known": "edit"})); err != nil {
+	if err := l.SetAccess(snapshot(map[string]Grant{"known": {Role: "owner", Owner: "s@x", OwnerName: "Пётр"}}, map[string]string{"known": "edit"})); err != nil {
 		t.Fatal(err)
 	}
 	sweep()
@@ -393,7 +393,7 @@ func TestGuardRefusesReadOfAHiddenProjectAndWriteWithView(t *testing.T) {
 	if deny, _ := hookRaw(t, env, []byte("not json")); deny {
 		t.Fatal("broken input refused without a snapshot")
 	}
-	if err := l.SetAccess(snapshot(map[string]Grant{"shared": {Role: "view", Owner: "k@x", OwnerName: "Кирилл"}}, map[string]string{"secret": "none", "shared": "none"})); err != nil {
+	if err := l.SetAccess(snapshot(map[string]Grant{"shared": {Role: "view", Owner: "k@x", OwnerName: "Олег"}}, map[string]string{"secret": "none", "shared": "none"})); err != nil {
 		t.Fatal(err)
 	}
 	// No role at all: the plain words, no title and no owner.
@@ -435,7 +435,7 @@ func TestGuardRefusesReadOfAHiddenProjectAndWriteWithView(t *testing.T) {
 	}
 	// The grant ending is felt by the hook with no new snapshot.
 	until := accessNow.Add(time.Minute)
-	if err := l.SetAccess(snapshot(map[string]Grant{"shared": {Role: "edit", Owner: "k@x", OwnerName: "Кирилл", Until: &until}}, map[string]string{"shared": "none"})); err != nil {
+	if err := l.SetAccess(snapshot(map[string]Grant{"shared": {Role: "edit", Owner: "k@x", OwnerName: "Олег", Until: &until}}, map[string]string{"shared": "none"})); err != nil {
 		t.Fatal(err)
 	}
 	if deny, _ := hookCall(t, env, "Write", "file_path", shared, ""); deny {
@@ -490,7 +490,7 @@ func TestStateAndLogNeedEdit(t *testing.T) {
 	makeProject(t, root, "p1", "Plan", otherV2)
 	l := accessLibrary(t, root)
 	put := func(role string, at time.Duration) {
-		s := snapshot(map[string]Grant{"p1": {Role: role, Owner: "k@x", OwnerName: "Кирилл"}}, map[string]string{"p1": "none"})
+		s := snapshot(map[string]Grant{"p1": {Role: role, Owner: "k@x", OwnerName: "Олег"}}, map[string]string{"p1": "none"})
 		s.At = s.At.Add(at)
 		if err := l.SetAccess(s); err != nil {
 			t.Fatal(err)
@@ -524,7 +524,7 @@ func TestOwnerFileOnlyBeforeRegistration(t *testing.T) {
 	if got := l.RoleNow("p1"); got != RoleOwner {
 		t.Fatalf("before the gateway has a row: %q", got)
 	}
-	s := snapshot(map[string]Grant{"p1": {Role: "owner", Owner: "k@x", OwnerName: "Кирилл"}}, map[string]string{"p1": "none"})
+	s := snapshot(map[string]Grant{"p1": {Role: "owner", Owner: "k@x", OwnerName: "Олег"}}, map[string]string{"p1": "none"})
 	s.At = accessNow
 	if err := l.SetAccess(s); err != nil {
 		t.Fatal(err)
@@ -630,10 +630,10 @@ func TestGuardSearchRefusalNamesNoProjectAndFindsTheLibrary(t *testing.T) {
 			t.Errorf("%s let through", c.tool)
 			continue
 		}
-		if reason != "Поиск задевает закрытые проекты Sinopia Design. Укажите папку проекта, к которому есть доступ." {
+		if reason != "Поиск задевает закрытые проекты Designly. Укажите папку проекта, к которому есть доступ." {
 			t.Errorf("%s: %q", c.tool, reason)
 		}
-		for _, leak := range []string{"secret", "Тайный", "Кирилл"} {
+		for _, leak := range []string{"secret", "Тайный", "Олег"} {
 			if strings.Contains(reason, leak) {
 				t.Errorf("%s: the refusal names %q", c.tool, leak)
 			}
@@ -654,7 +654,7 @@ func TestGateWithoutARoleAnswersAsMissing(t *testing.T) {
 	makeProject(t, root, "seen", "Видимый", otherV2)
 	l := accessLibrary(t, root)
 	a := pagesAPI(l)
-	if err := l.SetAccess(snapshot(map[string]Grant{"seen": {Role: "view", Owner: "k@x", OwnerName: "Кирилл"}}, map[string]string{"hidden": "none", "seen": "none"})); err != nil {
+	if err := l.SetAccess(snapshot(map[string]Grant{"seen": {Role: "view", Owner: "k@x", OwnerName: "Олег"}}, map[string]string{"hidden": "none", "seen": "none"})); err != nil {
 		t.Fatal(err)
 	}
 	no := a.gate(httptest.NewRequest(http.MethodGet, "/x", nil), "hidden", RoleView)
@@ -662,7 +662,7 @@ func TestGateWithoutARoleAnswersAsMissing(t *testing.T) {
 		t.Fatalf("hidden: %+v", no)
 	}
 	raw, _ := json.Marshal(no.Body)
-	for _, leak := range []string{"owner", "Кирилл", "no_access", "Тайный"} {
+	for _, leak := range []string{"owner", "Олег", "no_access", "Тайный"} {
 		if strings.Contains(string(raw), leak) {
 			t.Errorf("the 404 says %q: %s", leak, raw)
 		}
@@ -692,7 +692,7 @@ func TestReannounceOwnProjectsAbsentFromTheSnapshot(t *testing.T) {
 	if len(events) != 0 {
 		t.Fatalf("without a snapshot: %v", events)
 	}
-	if err := l.SetAccess(snapshot(map[string]Grant{"known": {Role: "owner", Owner: "s@x", OwnerName: "Сергей"}}, map[string]string{"teamed": "none"})); err != nil {
+	if err := l.SetAccess(snapshot(map[string]Grant{"known": {Role: "owner", Owner: "s@x", OwnerName: "Пётр"}}, map[string]string{"teamed": "none"})); err != nil {
 		t.Fatal(err)
 	}
 	l.ReannounceOwn()
@@ -712,7 +712,7 @@ func TestHashedNotServedAfterRevoke(t *testing.T) {
 	writeFile(t, filepath.Join(p, "Main.dc.html"), hashedHTML)
 	writeFile(t, filepath.Join(p, "lib", "_ds_bundle.js"), heavyBody("ds"))
 	writeFile(t, filepath.Join(p, "_ds", "x", "_ds_bundle.js"), heavyBody("ds"))
-	if err := l.SetAccess(snapshot(map[string]Grant{"one": {Role: "view", Owner: "k@x", OwnerName: "Кирилл"}}, map[string]string{"one": "none"})); err != nil {
+	if err := l.SetAccess(snapshot(map[string]Grant{"one": {Role: "view", Owner: "k@x", OwnerName: "Олег"}}, map[string]string{"one": "none"})); err != nil {
 		t.Fatal(err)
 	}
 	url := hashedURLRe.FindString(hashedBoard(t, l, "one"))

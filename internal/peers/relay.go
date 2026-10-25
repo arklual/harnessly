@@ -12,8 +12,8 @@ import (
 	"time"
 )
 
-// HTTPRelay is the way to the other machines through the fleet's gateway. Its contract (the gateway's side is the
-// fleet's, deploy/ticksly in llm-platform):
+// HTTPRelay is the way to the other machines through the fleet's gateway. Its contract (the gateway's side belongs to
+// the fleet's deployment):
 //
 //	POST <URL>/send       Authorization: Bearer SignRelay(own secret, self); body Outbound
 //	  the gateway checks the token with the secret of the machine it claims, finds the machine of Outbound.To in the

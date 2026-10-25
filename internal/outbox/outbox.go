@@ -308,7 +308,7 @@ func nonNil[T any](s []T) []T {
 func blankText(s string) bool { return jscompat.Trim(s) == "" }
 
 // over: the message has left the line for good — the agent answered it or the person took it back. A page that still
-// shows it in the queue missed the frames that said so (TCK-3156: a chat cached in the browser came back after its
+// shows it in the queue missed the frames that said so (a chat cached in the browser came back after its
 // messages were answered).
 func over(k wire.MessageStateKind) bool { return k == wire.MsgDone || k == wire.MsgCancelled }
 

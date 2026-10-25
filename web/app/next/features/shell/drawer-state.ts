@@ -1,4 +1,4 @@
-// The phone drawer's state as the page lives it (TCK-3156): the drawer is a phone's layer, so on a wide window an
+// The phone drawer's state as the page lives it: the drawer is a phone's layer, so on a wide window an
 // «open» flag left over from a narrower one dims nothing and shuts nothing: it must not make the window inert (the
 // scrim and the sidebar it stands for are not there to close it).
 export interface IDrawerState {

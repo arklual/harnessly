@@ -1341,7 +1341,7 @@ input.hx-tbrowser__url:focus {
 }
 
 /* While the width slides (use-pane-motion.ts) what is inside keeps the wider of the two widths and the pane's edge
-   clips it. The pane has no frame of its own (TCK-3156): its tone is all that sets it apart from the window. */
+   clips it. The pane has no frame of its own: its tone is all that sets it apart from the window. */
 .hx-pane[data-resizing] {
   overflow: clip;
   border-radius: 16px;
@@ -1371,7 +1371,7 @@ input.hx-tbrowser__url:focus {
   }
 }
 
-/* The strip's tabs on desktop (TCK-3156): each one is its icon and its whole title. A tab is as wide as its title,
+/* The strip's tabs on desktop: each one is its icon and its whole title. A tab is as wide as its title,
    up to its largest; only when the strip is full do they all narrow together towards their smallest, the title
    ending in an ellipsis (the whole one is in the tooltip). Past that the strip scrolls and keeps the open tab in view. */
 @media (min-width: 901px) {

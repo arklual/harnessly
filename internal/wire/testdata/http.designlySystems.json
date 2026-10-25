@@ -1,7 +1,7 @@
 {
   "http": "designlySystems",
   "response": [
-    {"id": "ticksly-design-system", "label": "Ticksly Design System", "desc": "Компоненты, токены и правила витрины"},
-    {"id": "kit:ticksly-ui", "label": "ticksly-ui", "desc": "UI-кит, версия 1.4.0"}
+    {"id": "acme-design-system", "label": "Acme Design System", "desc": "Компоненты, токены и правила витрины"},
+    {"id": "kit:acme-ui", "label": "acme-ui", "desc": "UI-кит, версия 1.4.0"}
   ]
 }

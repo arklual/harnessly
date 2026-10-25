@@ -1852,7 +1852,7 @@
   pointer-events: none;
 }
 
-/* The command palette on the phone (TCK-3156): it stays over the field — typing goes on in the field, the keyboard stays
+/* The command palette on the phone: it stays over the field — typing goes on in the field, the keyboard stays
    up and the list narrows as the person types, so it is no sheet — but its rows are a finger tall, its words readable,
    and the keyboard's hints (↑ ↓ Tab Esc) go. */
 @media (max-width: 900px) {
@@ -1887,7 +1887,7 @@
   }
 }
 
-/* «+» in a chat: groups with a quiet label, and the picker of a place in the same panel (TCK-3156). */
+/* «+» in a chat: groups with a quiet label, and the picker of a place in the same panel. */
 .hx-plus__group {
   display: flex;
   flex-direction: column;

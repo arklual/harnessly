@@ -1,7 +1,7 @@
 // The bridge to the Legacy interface: the only place of app/next that imports it (eslint.config.js). The pane's tools
 // Legacy already has (artifacts, diff, merge requests, subagents, spend, agents' correspondence, gallery, the overview
 // with its islands) are drawn here with Legacy's contents (`usePaneContents`), over the Legacy tab the conversation
-// runs in. What the agent asks its pane to show (`ticksly open`, the runtime's own auto-open) is the new pane's
+// runs in. What the agent asks its pane to show (`harnessly open`, the runtime's own auto-open) is the new pane's
 // (bindings/pane-intents.ts): it opens these tools through `show`. When Legacy goes, these tools are written for the new
 // interface and this folder goes with it.
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';

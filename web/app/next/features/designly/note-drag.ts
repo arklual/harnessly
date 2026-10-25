@@ -1,4 +1,4 @@
-// The edit card of a picked block is moved by its head (TCK-3156), with a mouse or a finger, so the person can see what
+// The edit card of a picked block is moved by its head, with a mouse or a finger, so the person can see what
 // it covered. It stays 8 px inside the view (its CSS clamps it there again when the view shrinks); where it was put is
 // kept for the browser's session, and the next card opens there. A double press on the head brings it back to its block.
 import type { PointerEvent as ReactPointerEvent } from 'react';

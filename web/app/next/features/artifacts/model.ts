@@ -1,4 +1,4 @@
-// What the Artifacts tool shows (TCK-3156): the links of the conversation as plain items, the title and state the
+// What the Artifacts tool shows: the links of the conversation as plain items, the title and state the
 // runtime read for each of them (GET …/link-meta), and the row each item becomes. No React, no network: the store that
 // fetches is meta-store.ts, the view is artifacts-view.tsx.
 
@@ -15,7 +15,7 @@ export type TArtifactKind = (typeof ARTIFACT_KIND)[keyof typeof ARTIFACT_KIND];
 export interface IArtifactItem {
   url: string;
   kind: TArtifactKind;
-  /** A task's key (TCK-3156), a merge request's «repo !12»; null for the rest. */
+  /** A task's key, a merge request's «repo !12»; null for the rest. */
   key: string | null;
   /** The agent's own words for the link, when it gave any. */
   label: string | null;

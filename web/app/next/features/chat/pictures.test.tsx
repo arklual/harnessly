@@ -8,7 +8,7 @@ import type { Picture } from '@/next/protocol/v2';
 afterEach(cleanup);
 
 const SHOT = '/tmp/claude-1001/-home-x/s1/scratchpad/home.png';
-const PASTE = '/home/coder/.ticksly-ai/uploads/unknown/unknown/1792894270382-e2af4dde-image.png';
+const PASTE = '/home/coder/.harnessly/uploads/unknown/unknown/1792894270382-e2af4dde-image.png';
 const LISTED: Picture[] = [
   { id: 'p1', text: PASTE },
   { id: 'p2', text: SHOT },

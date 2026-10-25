@@ -1,6 +1,6 @@
  Accessing workspace:
 
- /home/coder/.cache/showcase-4401/home/.harnessly/design-artifacts/ticksly-post
+ /home/coder/.cache/showcase-4401/home/.harnessly/design-artifacts/acme-post
  -4x5
 
  Quick safety check: Is this a project you created or one you trust? (Like your

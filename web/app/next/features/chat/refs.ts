@@ -1,6 +1,6 @@
-// Tasks and files that the agent's text names become chips in place (Sergey's decision: marks in the text, no link
+// Tasks and files that the agent's text names become chips in place (marks in the text, no link
 // cards). This finds them in plain text; links become chips in markdown.tsx — a merge request, a pull request or a commit
-// only from its link: a bare `!80` names no project and stays a word (Roman, TCK-3156: the page does not guess).
+// only from its link: a bare `!80` names no project and stays a word (the page does not guess).
 import { appConfig } from '@/platform/config';
 import type { FeedItem, RefInfo, RefKind } from '@/next/features/chat/types';
 
@@ -15,7 +15,7 @@ let cached: { source: string; re: RegExp } | null = null;
 const pattern = (): RegExp => {
   const task = appConfig().taskKeyPattern;
   if (cached?.source === task) return cached.re;
-  // Named: the tracker's pattern may hold groups of its own ((TCK|EXP)-\d+), which would shift numbered ones.
+  // Named: the tracker's pattern may hold groups of its own ((ABC|EXP)-\d+), which would shift numbered ones.
   const re = new RegExp(String.raw`(?<task>\b(?:${task})\b)|(?<file>${FILE})`, 'g');
   cached = { source: task, re };
   return re;

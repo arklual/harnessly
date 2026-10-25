@@ -41,10 +41,10 @@ const issue = (
   ...(subtasks ? { subtasks: { issues: subtasks.map((done) => ({ resolved: done ? 1 : null })) } } : {}),
 });
 const TRACKER_EPICS = [
-  issue('TCK-2628', 'Assistant releases', 'In Progress', 'Sergey', 1, [true, true, false, false]),
-  issue('TCK-2486', 'Parser hub', 'New', null, 4, []),
+  issue('ABC-2628', 'Assistant releases', 'In Progress', 'Peter', 1, [true, true, false, false]),
+  issue('ABC-2486', 'Parser hub', 'New', null, 4, []),
 ];
-const TRACKER_STALE = [issue('TCK-3039', 'Skeletons in the order list', 'Testing', 'Sergey', 9)];
+const TRACKER_STALE = [issue('ABC-3039', 'Skeletons in the order list', 'Testing', 'Peter', 9)];
 
 test.describe.configure({ mode: 'serial' });
 
@@ -64,11 +64,11 @@ const GITLAB_TOKEN = 'e2e-gitlab-token';
 const GITLAB_MRS: Record<string, string> = {
   'team/harnessly!80': 'Chips that open',
   'other/harnessly!80': 'A fork of the chips',
-  'ai/llm-platform!104': 'Queue the models',
+  'ai/model-gateway!104': 'Queue the models',
 };
 const GITLAB_CHECKOUTS: Record<string, string> = {
   harnessly: 'team/harnessly',
-  'llm-platform': 'ai/llm-platform',
+  'model-gateway': 'ai/model-gateway',
   'harnessly-fork': 'other/harnessly',
 };
 /** The machine's recognition service is only a socket the runtime finds at start (it announces dictation); the page's
@@ -145,7 +145,7 @@ test.beforeAll(async ({ browser }) => {
       RUNTIME_WEB_FEATURES: 'chats,design',
       RUNTIME_VOICE_SOCKET: asrSocket,
       RUNTIME_TRACKER_URL: `http://127.0.0.1:${trackerPort}`,
-      RUNTIME_TASK_KEY_RE: '^(TCK|EXP)-[0-9]{1,6}$',
+      RUNTIME_TASK_KEY_RE: '^(ABC|EXP)-[0-9]{1,6}$',
       YOUTRACK_TOKEN: TRACKER_TOKEN,
     },
   });
@@ -1374,7 +1374,7 @@ test("7d. the Legacy pane's tools open as tabs: artifacts, the diff, merge reque
   await expect(pane).toHaveCount(0);
 });
 
-test('7e. what the agent asks its pane to show (`ticksly open`) opens there: a dev server in the browser, a tool by its kind', async () => {
+test('7e. what the agent asks its pane to show (`harnessly open`) opens there: a dev server in the browser, a tool by its kind', async () => {
   const conv = new URL(page.url()).pathname.split('/').pop() ?? '';
   const legacy = await page.request.get(`${rt.url}/api/v2/conversations/${conv}/legacy`);
   expect(legacy.ok()).toBe(true);
@@ -1413,17 +1413,17 @@ test('7f. a chip opens what it names in its own view: a task, a merge request of
   const input = page.locator('.hx-stage .hx-composer__input');
   await input.fill('your references');
   await input.press('Enter');
-  const answer = feed().locator('.hx-ref').filter({ hasText: 'TCK-12' }).last();
+  const answer = feed().locator('.hx-ref').filter({ hasText: 'ABC-12' }).last();
   await expect(answer).toBeVisible({ timeout: 60_000 });
 
   await answer.click();
   const pane = page.locator('.hx-pane');
   await expect(pane.locator('.tw-rpane-panel-task')).toBeVisible({ timeout: 15_000 });
-  await expect(pane.locator('.hx-tab[aria-selected="true"]')).toContainText('TCK-12');
+  await expect(pane.locator('.hx-tab[aria-selected="true"]')).toContainText('ABC-12');
   await expect(pane.locator('.hx-tbrowser')).toHaveCount(0);
 
   // The merge requests of the answer in a folder of many repositories: the project is the word before the number.
-  // «llm-platform !104» is one project's, «harnessly !80» is two projects' (they ask which), and what no project
+  // «model-gateway !104» is one project's, «harnessly !80» is two projects' (they ask which), and what no project
   // has («!999») or a tool's output made up («!502») is text, not a chip that opens nothing.
   const merge = (label: string) => feed().locator('.hx-ref[data-type="mr"]').filter({ hasText: label });
   await expect(merge('!104')).toBeVisible({ timeout: 15_000 });
@@ -2047,19 +2047,19 @@ test('11. «Apps» is the first of «More»: the tracker’s epics and stale tas
   await expect(rows).toHaveCount(3);
   await expect(apps.locator('.hx-feedapp__sec-title')).toHaveText(['My epics', 'Standing still']);
   await expect(apps.locator('.hx-feedapp__sec-hint')).toHaveText('More than 5 days without a move');
-  await expect(rows.nth(0)).toContainText('TCK-2628');
+  await expect(rows.nth(0)).toContainText('ABC-2628');
   await expect(rows.nth(0)).toContainText('Assistant releases');
   await expect(rows.nth(0)).toContainText('2 of 4 tasks done');
   await expect(rows.nth(0).locator('.hx-feedapp__tag')).toHaveText('In progress');
   await expect(rows.nth(1)).toContainText('The epic has no tasks yet');
-  await expect(rows.nth(2)).toContainText('Sergey · 9 days without a move');
+  await expect(rows.nth(2)).toContainText('Peter · 9 days without a move');
   await expect(rows.nth(2).locator('.hx-feedapp__tag')).toHaveAttribute('data-tone', 'warn');
 
   // Picking: the bar names one row by its id and several by their number; clearing lets it go.
   await rows.nth(0).click();
   await expect(rows.nth(0)).toHaveAttribute('aria-checked', 'true');
   const bar = apps.locator('.hx-feedapp__bar');
-  await expect(bar).toContainText('TCK-2628');
+  await expect(bar).toContainText('ABC-2628');
   await rows.nth(2).press(' ');
   await expect(bar).toContainText('2 tasks');
   await bar.getByRole('button', { name: 'Clear selection' }).click();
@@ -2080,7 +2080,7 @@ test('11. «Apps» is the first of «More»: the tracker’s epics and stale tas
   await expect(page).toHaveURL(/\/$/);
   const chips = page.locator('.hx-composer .hx-attach[data-kind="quote"]');
   await expect(chips).toHaveCount(1);
-  await expect(chips).toContainText('TCK-2486 · Parser hub');
+  await expect(chips).toContainText('ABC-2486 · Parser hub');
   await expect(page.locator('.hx-composer__input')).toBeFocused();
 
   await openApps();
@@ -2088,8 +2088,8 @@ test('11. «Apps» is the first of «More»: the tracker’s epics and stale tas
   await rows.nth(2).click();
   await apps.locator('.hx-feedapp__bar').getByRole('button', { name: 'Discuss in a new chat' }).click();
   await expect(chips).toHaveCount(2);
-  await expect(chips.nth(0)).toContainText('TCK-2628 · Assistant releases');
-  await expect(chips.nth(1)).toContainText('TCK-3039 · Skeletons in the order list');
+  await expect(chips.nth(0)).toContainText('ABC-2628 · Assistant releases');
+  await expect(chips.nth(1)).toContainText('ABC-3039 · Skeletons in the order list');
   await chips.nth(1).locator('.hx-attach__x').click();
   await expect(chips).toHaveCount(1);
   await page.locator('.hx-composer__input').fill('which first?');
@@ -2098,7 +2098,7 @@ test('11. «Apps» is the first of «More»: the tracker’s epics and stale tas
   await expect(page).toHaveURL(/\/c\//);
   await expect(
     feed()
-      .getByText(/TCK-2628 · Assistant releases — http:\/\/127\.0\.0\.1:\d+\/issue\/TCK-2628/)
+      .getByText(/ABC-2628 · Assistant releases — http:\/\/127\.0\.0\.1:\d+\/issue\/ABC-2628/)
       .first(),
   ).toBeVisible({
     timeout: 60_000,

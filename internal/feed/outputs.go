@@ -2,6 +2,7 @@ package feed
 
 import (
 	"net/url"
+	"os"
 	"path"
 	"regexp"
 	"strings"
@@ -11,7 +12,7 @@ import (
 )
 
 // What a turn made that the person opens (wire.TurnOutput), read off its calls: a page the Artifact tool or
-// ticksly-artifact published, a design of the library the agent wrote into, a document of the repository, a merge
+// the artifacts CLI published, a design of the library the agent wrote into, a document of the repository, a merge
 // request a command opened, a stand. A plain file is not one: it stays in the turn's files.
 
 // outputTitleMax is the longest title a card gets, in runes.
@@ -20,10 +21,12 @@ const outputTitleMax = 120
 var (
 	// A merge request on GitLab, a pull request on GitHub.
 	mrLinkRe = regexp.MustCompile(`^https?://[^/]+/.+?/(?:-/)?(?:merge_requests|pull)/\d+$`)
-	// A page of the team's catalogue, a claude.ai artifact.
-	artifactLinkRe = regexp.MustCompile(`^https?://(?:a\.ticksly\.ru/|claude\.ai/(?:code/)?artifact/)`)
-	// A feature stand, a preview of a branch.
-	standLinkRe = regexp.MustCompile(`^https?://[\w-]+\.preview\.ticksly\.ru(?:[/?#]|$)`)
+	// A claude.ai artifact; a page of the team's catalogue is told by its host (artifactLink).
+	claudeArtifactRe = regexp.MustCompile(`^https?://claude\.ai/(?:code/)?artifact/`)
+	// The artifacts CLI publishing a page: `<name>-artifact publish …`, `harnessly artifact publish …`.
+	artifactCmdRe = regexp.MustCompile(`(?:^|[\s;&|(/-])artifacts?\s+publish\b`)
+	// The name of one feature stand under the stands' domain.
+	standNameRe = regexp.MustCompile(`^[\w-]+$`)
 	// A dev server the agent shows: `harnessly open http://localhost:5173`.
 	openCmdRe = regexp.MustCompile(`(?:^|[\s;&|(])harnessly\s+open\s+['"]?(https?://[^\s'"]+)`)
 	// --title "…", --title='…', -t "…".
@@ -110,12 +113,12 @@ func made(c call, links []string) []wire.TurnOutput {
 	}
 	cmd := c.command
 	switch {
-	case strings.Contains(cmd, "ticksly-artifact") && strings.Contains(cmd, " publish"):
-		if link := first(links, artifactLinkRe); link != "" {
+	case artifactCmdRe.MatchString(cmd):
+		if link := first(links, artifactLink); link != "" {
 			return []wire.TurnOutput{{Kind: wire.OutputArtifact, Op: wire.OutputCreated, Ref: link, Title: titleOr(cmd, link)}}
 		}
 	case strings.Contains(cmd, "glab mr create") || strings.Contains(cmd, "gh pr create"):
-		if link := first(links, mrLinkRe); link != "" {
+		if link := first(links, mrLinkRe.MatchString); link != "" {
 			return []wire.TurnOutput{{Kind: wire.OutputMR, Op: wire.OutputCreated, Ref: link, Title: titleOr(cmd, mrName(link))}}
 		}
 	}
@@ -124,7 +127,7 @@ func made(c call, links []string) []wire.TurnOutput {
 		out = append(out, opened(m[1]))
 	}
 	if !strings.HasPrefix(strings.TrimSpace(cmd), "curl") {
-		if link := first(links, standLinkRe); link != "" {
+		if link := first(links, standLink); link != "" {
 			out = append(out, wire.TurnOutput{Kind: wire.OutputStand, Op: wire.OutputCreated, Ref: link, Title: hostOf(link)})
 		}
 	}
@@ -133,7 +136,7 @@ func made(c call, links []string) []wire.TurnOutput {
 
 // artifactOf is the page an Artifact call published: the address in its result, its title or its file's name.
 func artifactOf(pub *jsvalue.Object, links []string) []wire.TurnOutput {
-	link := first(links, artifactLinkRe)
+	link := first(links, artifactLink)
 	op := wire.OutputCreated
 	if updated := pub.String("url"); updated != "" {
 		op = wire.OutputChanged
@@ -159,7 +162,7 @@ func artifactOf(pub *jsvalue.Object, links []string) []wire.TurnOutput {
 // opened is what `harnessly open <link>` showed: a page of the catalogue, a merge request, or a stand.
 func opened(link string) wire.TurnOutput {
 	switch {
-	case artifactLinkRe.MatchString(link):
+	case artifactLink(link):
 		return wire.TurnOutput{Kind: wire.OutputArtifact, Op: wire.OutputCreated, Ref: link, Title: slugOf(link)}
 	case mrLinkRe.MatchString(link):
 		return wire.TurnOutput{Kind: wire.OutputMR, Op: wire.OutputCreated, Ref: link, Title: mrName(link)}
@@ -210,13 +213,34 @@ func addOutput(t *turn, out wire.TurnOutput) {
 	t.rec.Outputs = append(t.rec.Outputs, out)
 }
 
-func first(links []string, re *regexp.Regexp) string {
+func first(links []string, is func(string) bool) string {
 	for _, l := range links {
-		if re.MatchString(l) {
+		if is(l) {
 			return l
 		}
 	}
 	return ""
+}
+
+// artifactLink tells a claude.ai artifact or a page of the team's catalogue, the host RUNTIME_DOCS_HOST names.
+func artifactLink(link string) bool {
+	if claudeArtifactRe.MatchString(link) {
+		return true
+	}
+	host := strings.TrimSpace(os.Getenv("RUNTIME_DOCS_HOST"))
+	u, err := url.Parse(link)
+	return host != "" && err == nil && (u.Scheme == "https" || u.Scheme == "http") && strings.EqualFold(u.Host, host)
+}
+
+// standLink tells a feature stand, a preview of a branch: one name under RUNTIME_STAND_DOMAIN (`.preview.example.com`).
+func standLink(link string) bool {
+	domain := strings.TrimPrefix(strings.TrimSpace(os.Getenv("RUNTIME_STAND_DOMAIN")), ".")
+	u, err := url.Parse(link)
+	if domain == "" || err != nil || (u.Scheme != "https" && u.Scheme != "http") {
+		return false
+	}
+	name, ok := strings.CutSuffix(strings.ToLower(u.Hostname()), "."+strings.ToLower(domain))
+	return ok && standNameRe.MatchString(name)
 }
 
 // titleOr is the --title the command gives, else the fallback.
