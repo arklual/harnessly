@@ -332,6 +332,7 @@ const seedChats = (now: number): ISidebarChat[] => {
     pinned: false,
     projectId: null,
     createdAt: now - ago,
+    lastPromptAt: now - ago,
     lastActivityAt: now - ago,
     ...extra,
   });
@@ -566,6 +567,7 @@ const Gallery = () => {
             pinned: false,
             projectId: null,
             createdAt: Date.now(),
+            lastPromptAt: Date.now(),
             lastActivityAt: Date.now(),
           },
           ...current,

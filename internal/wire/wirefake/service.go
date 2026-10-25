@@ -555,6 +555,7 @@ func (s *Service) accept(c *conv, m *wire.Message) {
 	entryID := s.newID()
 	s.setMsg(c, m, wire.MessageState{K: wire.MsgAccepted, EntryID: &entryID})
 	clientID := m.ClientID
+	c.rec.LastPromptAt = s.now()
 	if live := c.live(); live != nil && c.rec.State.K == wire.StateWorking {
 		tid := live.ID
 		s.step(c, wire.Entry{ID: entryID, TurnID: &tid, At: s.now(), Rev: 1, T: wire.EntryUser, Text: m.Text,
@@ -1358,7 +1359,7 @@ func (s *Service) create(c wire.ConversationCreateCmd) wire.CmdResult {
 	now := s.now()
 	id := newConvID()
 	cv := &conv{rec: wire.Conversation{ID: id, MachineID: s.opt.Machine, ProjectID: pid, Cwd: cwd, Provider: c.Provider, Model: c.Model,
-		TitleSource: wire.TitleFromFirstMessage, CreatedAt: now, LastActivityAt: now, SeenAt: now,
+		TitleSource: wire.TitleFromFirstMessage, CreatedAt: now, LastActivityAt: now, LastPromptAt: now, SeenAt: now,
 		State: wire.AgentState{K: wire.StateStarting, Since: now, Step: wire.StepMachine, Wait: s.wait(wire.LaunchSlowMs, wire.LaunchDeadline)}},
 		snap: wire.ConvSnapshot{Turns: []wire.Turn{}, Entries: []wire.Entry{}, Messages: []wire.Message{}, Questions: []wire.Question{},
 			Permissions: []wire.Permission{}, Background: []wire.BackgroundTask{},

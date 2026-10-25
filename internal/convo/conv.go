@@ -446,6 +446,28 @@ func (c *conv) read(now time.Time) {
 	c.handable.Store(c.probe.HandOver || c.handOverTool())
 }
 
+// promptedAt moves lastPromptAt forward to at: the time of the person's last message only grows.
+func (c *conv) promptedAt(at wire.Ms) {
+	if at > c.rec.LastPromptAt {
+		c.rec.LastPromptAt = at
+		c.touch()
+	}
+}
+
+// promptsOf takes the person's messages of a feed update: a user entry is a real human line (the feed leaves out
+// meta lines, compaction summaries, hook and task notifications, tool results and reminders). A conversation that has
+// none yet keeps its creation time.
+func (c *conv) promptsOf(u feed.Update) {
+	for _, st := range u.Steps {
+		if st.Entry.T == wire.EntryUser {
+			c.promptedAt(st.Entry.At)
+		}
+	}
+	if c.rec.LastPromptAt == 0 {
+		c.promptedAt(c.rec.CreatedAt)
+	}
+}
+
 func (c *conv) feedUpdate(u feed.Update, live bool, now time.Time) {
 	c.feedUpdateOf(u, live, !live, now)
 }
@@ -453,6 +475,7 @@ func (c *conv) feedUpdate(u feed.Update, live bool, now time.Time) {
 // feedUpdateOf: live says whether the entries may be our messages on their way (the user entries go to the outbox);
 // past, that the update is a transcript read as a whole, whose turns that are over open nothing and end nothing now.
 func (c *conv) feedUpdateOf(u feed.Update, live, past bool, now time.Time) {
+	c.promptsOf(u)
 	// The user entries first: an entry that is our message goes out carrying its client id.
 	var signals []feed.Signal
 	var changes []outbox.Change

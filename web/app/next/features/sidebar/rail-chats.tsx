@@ -2,6 +2,7 @@
 // person, a turn finished and not read yet — as small marks with their status, instead of the projects' letters (the
 // projects are a hover away, in the sidebar that opens over the window). The name comes as the rail's tip.
 import { memo } from 'react';
+import { byPrompt } from '@/next/features/sidebar/group';
 import { STATUS_LOOK } from '@/next/features/sidebar/status';
 import { CHAT_STATUS, type ISidebarChat, type TChatStatus } from '@/next/features/sidebar/types';
 import { t } from '@/next/i18n';
@@ -9,11 +10,11 @@ import { t } from '@/next/i18n';
 /** The rail has room for this many; the rest are in the open sidebar. */
 export const RAIL_CHATS_MAX = 8;
 
-/** Newest created first: a mark never changes its place while its chat works or finishes. */
+/** The chat the person wrote to last first: a mark never changes its place while its chat works or finishes. */
 export const activeChats = (chats: readonly ISidebarChat[] | null): ISidebarChat[] =>
   (chats ?? [])
     .filter((chat) => chat.status !== CHAT_STATUS.none)
-    .sort((a, b) => b.createdAt - a.createdAt)
+    .sort(byPrompt)
     .slice(0, RAIL_CHATS_MAX);
 
 export interface IRailChatsProps {

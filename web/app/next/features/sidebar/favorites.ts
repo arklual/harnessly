@@ -1,5 +1,6 @@
 // The favorites of the sidebar: how the pinned chats stand (groups, order) and what a drop of a chat or a group on
 // a place of the list asks of the machine. Pure: the pointer and the DOM are use-drag's, the commands are the owner's.
+import { byPrompt } from '@/next/features/sidebar/group';
 import type { ISidebarChat, ISidebarFavorites } from '@/next/features/sidebar/types';
 import { EDGE, type TEdge } from '@/next/ui/use-drag';
 
@@ -16,18 +17,16 @@ export interface IFavView {
 
 export const EMPTY_VIEW: IFavView = { groups: [], loose: [] };
 
-const byCreation = (a: ISidebarChat, b: ISidebarChat) => b.createdAt - a.createdAt;
-
 /**
  * The favorites as they are drawn, the way the machine reads them: a chat stands where the layout puts it (the first
- * place it names), one the layout does not name comes first among the loose, newest created first, and a name of a chat that
+ * place it names), one the layout does not name comes first among the loose, the one written to last first, and a name of a chat that
  * is not pinned (or gone) is skipped.
  */
 export const favoritesOf = (chats: readonly ISidebarChat[], layout: ISidebarFavorites): IFavView => {
   const pinned = new Map(
     chats
       .filter((chat) => chat.pinned)
-      .sort(byCreation)
+      .sort(byPrompt)
       .map((chat) => [chat.id, chat]),
   );
   const seen = new Set<string>();

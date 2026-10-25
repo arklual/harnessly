@@ -34,6 +34,7 @@ const chat = (id: string, title: string): Conversation => ({
   titleSource: 'user',
   pinned: false,
   createdAt: 0,
+  lastPromptAt: 0,
   lastActivityAt: 0,
   state: { k: 'ready', since: 0 },
   seenAt: 0,

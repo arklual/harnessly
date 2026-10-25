@@ -25,8 +25,13 @@ export interface ISidebarChat {
   waitsFor?: string;
   pinned: boolean;
   projectId: string | null;
-  /** Unix ms the chat was created; it fixes the chat's place (newest first) and its day group, and never changes. */
+  /** Unix ms the chat was created. */
   createdAt: number;
+  /**
+   * Unix ms of the person's last message (the creation time of a chat with none): it fixes the chat's place (newest
+   * first) and its day group. The agent's replies, its work and its status do not move it.
+   */
+  lastPromptAt: number;
   /** Unix ms of the last activity; it does not move the chat in the lists. */
   lastActivityAt: number;
 }

@@ -17,6 +17,7 @@
         "pinned": false,
         "createdAt": 1792652400000,
         "lastActivityAt": 1792655999000,
+        "lastPromptAt": 1792655999000,
         "state": {
           "k": "starting",
           "since": 1792655995000,
@@ -41,6 +42,7 @@
         "pinned": false,
         "createdAt": 1792652400000,
         "lastActivityAt": 1792655999000,
+        "lastPromptAt": 1792655999000,
         "state": {
           "k": "working",
           "since": 1792655970000,
@@ -73,6 +75,7 @@
         "pinned": false,
         "createdAt": 1792652400000,
         "lastActivityAt": 1792655999000,
+        "lastPromptAt": 1792655999000,
         "state": {"k": "waiting-question", "since": 1792655991000, "questionId": "q:toolu_01AskQ"},
         "seenAt": 1792655940000,
         "lastTurn": {
@@ -100,6 +103,7 @@
         "pinned": false,
         "createdAt": 1792652400000,
         "lastActivityAt": 1792655999000,
+        "lastPromptAt": 1792655999000,
         "state": {"k": "waiting-permission", "since": 1792655992000, "permissionId": "p:tab-k3Jx9QmZ:41"},
         "seenAt": 1792655940000,
         "lastTurn": {
@@ -127,6 +131,7 @@
         "pinned": false,
         "createdAt": 1792652400000,
         "lastActivityAt": 1792655999000,
+        "lastPromptAt": 1792655999000,
         "state": {"k": "ready", "since": 1792655998000},
         "seenAt": 1792655940000,
         "lastTurn": {
@@ -154,6 +159,7 @@
         "pinned": true,
         "createdAt": 1792652400000,
         "lastActivityAt": 1792655999000,
+        "lastPromptAt": 1792655999000,
         "state": {"k": "idle", "since": 1792655400000},
         "seenAt": 1792655940000,
         "lastTurn": {
@@ -181,6 +187,7 @@
         "pinned": false,
         "createdAt": 1792652400000,
         "lastActivityAt": 1792655999000,
+        "lastPromptAt": 1792655999000,
         "state": {"k": "stopped", "since": 1792655100000, "resumable": true},
         "seenAt": 1792655940000,
         "lastTurn": {
@@ -208,6 +215,7 @@
         "pinned": false,
         "createdAt": 1792652400000,
         "lastActivityAt": 1792655999000,
+        "lastPromptAt": 1792655999000,
         "state": {"k": "launch-failed", "since": 1792655850000, "reason": "no-prompt-box"},
         "seenAt": 1792655940000,
         "lastTurn": null,
@@ -227,6 +235,7 @@
         "pinned": false,
         "createdAt": 1792652400000,
         "lastActivityAt": 1792655999000,
+        "lastPromptAt": 1792655999000,
         "state": {"k": "gone", "since": 1792652400000, "reason": "tmux-lost"},
         "seenAt": 1792655940000,
         "lastTurn": {
@@ -254,6 +263,7 @@
         "pinned": false,
         "createdAt": 1792652400000,
         "lastActivityAt": 1792655999000,
+        "lastPromptAt": 1792655999000,
         "state": {"k": "unknown", "since": 1792656000000},
         "seenAt": 1792655940000,
         "lastTurn": {

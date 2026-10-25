@@ -16,6 +16,7 @@
       "pinned": false,
       "createdAt": 1792652400000,
       "lastActivityAt": 1792655999000,
+      "lastPromptAt": 1792655999000,
       "state": {"k": "ready", "since": 1792655998000},
       "seenAt": 1792655940000,
       "lastTurn": {

@@ -186,6 +186,8 @@ func (c *conv) send(m wire.SendCmd, now time.Time) wire.CmdResult {
 	ch, code := c.box.Send(d, c.rec.State, now)
 	r := c.result(ch, code, wire.ResultQueued, now)
 	if code == "" {
+		// The person wrote: the chat rises in the sidebar now, not when the transcript shows the line.
+		c.promptedAt(ms(now))
 		c.freshLaunch(now)
 		c.pump(now)
 	}

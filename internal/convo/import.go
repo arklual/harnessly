@@ -180,7 +180,7 @@ func (r *Runtime) Import(tabs []ImportTab, queues map[string][]outbox.LegacyItem
 			created = ms(now)
 		}
 		rec := wire.Conversation{ID: t.ID, MachineID: r.d.MachineID, Cwd: t.Cwd, Provider: t.Provider, Title: titleOf(t.Title),
-			TitleSource: wire.TitleFromAgent, CreatedAt: created, LastActivityAt: created, SeenAt: ms(now),
+			TitleSource: wire.TitleFromAgent, CreatedAt: created, LastActivityAt: created, LastPromptAt: created, SeenAt: ms(now),
 			State: wire.AgentState{K: wire.StateUnknown, Since: ms(now)}, Rev: 1,
 			Session: t.Session, TranscriptPath: t.TranscriptPath, AgentSessionID: t.AgentSessionID}
 		c := newConv(&r.d, rec)

@@ -20,6 +20,7 @@ const chat = (id: string, at: number, extra: Partial<ISidebarChat> = {}): ISideb
   pinned: false,
   projectId: null,
   createdAt: at,
+  lastPromptAt: at,
   lastActivityAt: at,
   ...extra,
 });
@@ -48,6 +49,11 @@ describe('favoritesOf', () => {
     expect(ids(view.loose)).toEqual(['d', 'c']);
     const fresh = favoritesOf(moved, { groups: [], loose: [] });
     expect(ids(fresh.loose)).toEqual(['d', 'c', 'b', 'a']);
+  });
+
+  it('puts a pinned chat the person wrote to last first among the unnamed', () => {
+    const written = chats.map((c) => (c.id === 'a' ? { ...c, lastPromptAt: 999 } : c));
+    expect(ids(favoritesOf(written, { groups: [], loose: [] }).loose)).toEqual(['a', 'd', 'c', 'b']);
   });
 
   it('puts a chat where the layout says and skips the names of chats that are not pinned', () => {
