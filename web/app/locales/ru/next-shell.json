@@ -254,6 +254,7 @@
   },
   "next.shots.title": "Скриншоты",
   "next.shots.byAgent": "Агент",
+  "next.pictures.open": "Открыть картинку {name}",
   "next.bg.countDone": {
     "one": "{n} готов",
     "few": "{n} готовы",

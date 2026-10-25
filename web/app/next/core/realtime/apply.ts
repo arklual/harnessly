@@ -22,6 +22,7 @@ import {
   markFeedError,
   removeBackground,
   setShots,
+  setPictures,
 } from '@/next/stores/conversation';
 import { conversationsStore, convsCachedStore, convsLoadedStore } from '@/next/stores/conversations';
 import { favoritesStore } from '@/next/stores/favorites';
@@ -162,6 +163,9 @@ export function applyConvEvent(machine: MachineId, conv: ConvId, e: ConvEvent): 
       return;
     case 'shots_set':
       setShots(conv, e.shots);
+      return;
+    case 'pictures_set':
+      setPictures(conv, e.pictures);
   }
 }
 

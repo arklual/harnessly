@@ -304,6 +304,7 @@ export class FakeRuntime {
       data.background = [...data.background.filter((t) => t.id !== e.task.id), e.task];
     if (e.type === 'background_removed') data.background = data.background.filter((t) => t.id !== e.id);
     if (e.type === 'shots_set') data.shots = e.shots;
+    if (e.type === 'pictures_set') data.pictures = e.pictures;
   }
 
   /** Every socket stops hearing the runtime (no close). */

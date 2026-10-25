@@ -136,6 +136,9 @@ type Deps struct {
 	Titler func(p wire.Provider, firstMessage, firstAnswer string) (string, error)
 	// Shots reads the pictures the agent and its subagents looked at off a Claude transcript; nil knows none.
 	Shots *shots.Reader
+	// PictureRoots are the folders, besides a conversation's own, a picture its messages name may be shown from (Claude's
+	// scratchpads, the uploads); nil shows none, the conversation's folder included.
+	PictureRoots []string
 	// Models are the models an agent CLI takes; nil knows none, and the model command then trusts the id's shape.
 	Models func(p wire.Provider) []wire.AgentModel
 	// AgentSession finds a session the agent CLI kept; nil knows none, and a conversation cannot then be opened on one.

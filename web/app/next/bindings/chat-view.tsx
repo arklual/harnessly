@@ -27,7 +27,9 @@ import type { PermissionScope } from '@/next/features/questions/types';
 import { useConversationChannel } from '@/next/core/realtime/hub';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
 import { linkReason, useConnection, useLinkRestored } from '@/next/stores/connection';
-import { useFeed, useGates } from '@/next/stores/conversation';
+import { useFeed, useGates, usePictures } from '@/next/stores/conversation';
+import { machineApi } from '@/next/core/net/machine';
+import { MessagePictures, type IMessagePictures } from '@/next/features/chat/pictures';
 import { conversationsStore, useConversation } from '@/next/stores/conversations';
 import { convOfRef, PeerActions, type IPeerActions } from '@/next/features/chat/peer';
 import { sendPeer } from '@/next/features/peers/api';
@@ -176,6 +178,19 @@ const ChatView = ({
   }, [items]);
 
   const srcOf = useCallback((item: { id: string }) => uploadSrc(machine, item), [machine]);
+  // The pictures the messages name, by their id on the machine (never by their path).
+  const listedPictures = usePictures(conv);
+  const pictures = useMemo<IMessagePictures | null>(
+    () =>
+      listedPictures && listedPictures.length > 0
+        ? {
+            pictures: listedPictures,
+            srcOf: (picture) =>
+              machineApi(machine).http(`/conversations/${conv}/shot?id=${encodeURIComponent(picture.id)}`),
+          }
+        : null,
+    [listedPictures, machine, conv],
+  );
 
   // A model as the machine's agent names it («Sonnet 5.5»), for the lines of changed models in the feed.
   const agents = machineView?.machine.agents;
@@ -203,48 +218,50 @@ const ChatView = ({
 
   return (
     <AttachmentSrc.Provider value={srcOf}>
-      <PeerActions.Provider value={peerActions}>
-        <Feed
-          items={items}
-          failed={notFound || wait.expired}
-          failedReason={notFound ? null : failedReason}
-          onRetryLoad={() => {
-            onRetryLoad();
-            wait.restart();
-          }}
-          olderFailed={olderFailed}
-          hasOlder={before !== null}
-          loadingOlder={loadingOlder}
-          onLoadOlder={onLoadOlder}
-          density={density}
-          offline={connection !== undefined && connection.k !== 'live'}
-          enterAfter={feed?.subscribedAt ?? openedAt}
-          machineName={machineView?.machine.name ?? machine}
-          workingSince={workingSince}
-          waiting={waitingAgents.length > 0 ? { agents: waitingAgents, onOpen: onShowBackground } : null}
-          modelLabel={modelLabel}
-          onOpenFile={onOpenFile}
-          onOpenRef={(kind, label, href) => {
-            if (kind === 'file' && !href) onOpenFile?.(label.replace(/:\d+$/, ''));
-            else onOpenRef?.(href ?? label);
-          }}
-          onLoadSteps={onLoadSteps}
-          onContinueTurn={() => resend(t('next.turnEnd.continueText'))}
-          onRetryTurn={(turnId) => resend(turnPrompt.get(turnId) ?? t('next.turnEnd.continueText'))}
-          onRetryMessage={(clientId) => settled(retryMessage(clientId))}
-          onResendMessage={(clientId) => {
-            resendRefused(clientId);
-            return Promise.resolve();
-          }}
-          onDeleteMessage={(clientId) => {
-            const m = messagesStore.get(clientId);
-            if (!m) return Promise.resolve();
-            return settled(cancelMessage(clientId));
-          }}
-          renderGate={renderGate}
-          dock={<ChatDock conv={conv} machine={machine} extra={dockExtra} />}
-        />
-      </PeerActions.Provider>
+      <MessagePictures.Provider value={pictures}>
+        <PeerActions.Provider value={peerActions}>
+          <Feed
+            items={items}
+            failed={notFound || wait.expired}
+            failedReason={notFound ? null : failedReason}
+            onRetryLoad={() => {
+              onRetryLoad();
+              wait.restart();
+            }}
+            olderFailed={olderFailed}
+            hasOlder={before !== null}
+            loadingOlder={loadingOlder}
+            onLoadOlder={onLoadOlder}
+            density={density}
+            offline={connection !== undefined && connection.k !== 'live'}
+            enterAfter={feed?.subscribedAt ?? openedAt}
+            machineName={machineView?.machine.name ?? machine}
+            workingSince={workingSince}
+            waiting={waitingAgents.length > 0 ? { agents: waitingAgents, onOpen: onShowBackground } : null}
+            modelLabel={modelLabel}
+            onOpenFile={onOpenFile}
+            onOpenRef={(kind, label, href) => {
+              if (kind === 'file' && !href) onOpenFile?.(label.replace(/:\d+$/, ''));
+              else onOpenRef?.(href ?? label);
+            }}
+            onLoadSteps={onLoadSteps}
+            onContinueTurn={() => resend(t('next.turnEnd.continueText'))}
+            onRetryTurn={(turnId) => resend(turnPrompt.get(turnId) ?? t('next.turnEnd.continueText'))}
+            onRetryMessage={(clientId) => settled(retryMessage(clientId))}
+            onResendMessage={(clientId) => {
+              resendRefused(clientId);
+              return Promise.resolve();
+            }}
+            onDeleteMessage={(clientId) => {
+              const m = messagesStore.get(clientId);
+              if (!m) return Promise.resolve();
+              return settled(cancelMessage(clientId));
+            }}
+            renderGate={renderGate}
+            dock={<ChatDock conv={conv} machine={machine} extra={dockExtra} />}
+          />
+        </PeerActions.Provider>
+      </MessagePictures.Provider>
       <SelBar onAdd={(text, note) => addQuote(conv, text, note)} />
     </AttachmentSrc.Provider>
   );

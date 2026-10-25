@@ -442,6 +442,22 @@ func (s Shot) Validate() error {
 	return errors.Join(need("id", s.ID), need("name", s.Name))
 }
 
+func (p Picture) Validate() error {
+	errs := []error{need("id", p.ID), need("text", p.Text)}
+	if !strings.HasPrefix(p.Text, "/") {
+		errs = append(errs, errors.New("text: not an absolute path"))
+	}
+	return errors.Join(errs...)
+}
+
+func picturesValid(pictures []Picture) error {
+	errs := []error{each("pictures", pictures)}
+	if len(pictures) > PicturesMax {
+		errs = append(errs, errors.New("pictures: too many"))
+	}
+	return errors.Join(errs...)
+}
+
 func shotsValid(shots []Shot) error {
 	errs := []error{each("shots", shots)}
 	if len(shots) > ShotsMax {
@@ -478,7 +494,7 @@ func (s ConvSnapshot) Validate() error {
 	errs := []error{
 		each("turns", s.Turns), each("entries", s.Entries), turnIDPtr("beforeTurnId", s.BeforeTurnID),
 		under("queue", s.Queue.Validate()), each("messages", s.Messages), each("questions", s.Questions),
-		each("permissions", s.Permissions), each("background", s.Background), shotsValid(s.Shots),
+		each("permissions", s.Permissions), each("background", s.Background), shotsValid(s.Shots), picturesValid(s.Pictures),
 	}
 	if s.Now != nil {
 		errs = append(errs, under("now", s.Now.Validate()))
@@ -682,6 +698,7 @@ func (e MessageUpsertEv) Validate() error     { return under("message", e.Messag
 func (e BackgroundUpsertEv) Validate() error  { return under("task", e.Task.Validate()) }
 func (e BackgroundRemovedEv) Validate() error { return need("id", e.ID) }
 func (e ShotsSetEv) Validate() error          { return shotsValid(e.Shots) }
+func (e PicturesSetEv) Validate() error       { return picturesValid(e.Pictures) }
 
 func (c SendCmd) Validate() error {
 	errs := []error{

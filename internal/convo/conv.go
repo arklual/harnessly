@@ -126,6 +126,8 @@ type conv struct {
 	// shots are the pictures the agent looked at, newest first, and shotPaths the files they are, by id.
 	shots     []wire.Shot
 	shotPaths map[string]string
+	// pics is what the messages name and may be shown (pictures.go).
+	pics pictureState
 
 	// titleDueAt is when a conversation still named by its first message gets a title made for it (the agent had until
 	// then to write its own); titling is that work off the actor, titleTried that it was done once.
@@ -958,6 +960,7 @@ func (c *conv) tick(now time.Time) {
 	c.applyPending(now)
 	c.watchBackground(now)
 	c.watchMeta(now)
+	c.watchPictures(now)
 	c.watchTitle(now)
 	c.flush(now, false)
 }
@@ -1021,7 +1024,7 @@ func (c *conv) snapshot(now time.Time) wire.ConvSnapshot {
 	c.bgOpened = true
 	ts, es, before := c.fd.Snapshot(snapshotTurns)
 	return wire.ConvSnapshot{Turns: ts, Entries: es, BeforeTurnID: before, Queue: c.box.Queue(), Messages: c.box.Messages(now),
-		Questions: c.questions(), Permissions: c.permissions(), Background: c.background(), Shots: slices.Clone(c.shots), Now: c.nowVal}
+		Questions: c.questions(), Permissions: c.permissions(), Background: c.background(), Shots: slices.Clone(c.shots), Pictures: slices.Clone(c.pics.list), Now: c.nowVal}
 }
 
 func itoa(n int64) string {
