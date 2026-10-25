@@ -7,5 +7,9 @@
   "next.guest.sent": "Comment sent",
   "next.guest.failed": "The comment was not sent",
   "next.guest.empty": "Nothing to show here yet",
-  "next.guest.noLink": "This page opens from a link"
+  "next.guest.noLink": "This page opens from a link",
+  "next.guest.nameTitle": "What is your name?",
+  "next.guest.nameLead": "Your comments are signed with it. It is asked once.",
+  "next.guest.nameGo": "Continue",
+  "next.guest.account": "Your name: {name}"
 }

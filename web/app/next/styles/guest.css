@@ -33,3 +33,15 @@ body,
   color: var(--hx-fg-2);
   font-size: var(--hx-text-md);
 }
+
+/* The list of the comments sits over the page, at the bottom, where the owner's island is. */
+.hx-guest__strip {
+  position: absolute;
+  inset: auto 0 12px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.hx-guest__strip > * {
+  pointer-events: auto;
+}

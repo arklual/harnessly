@@ -131,6 +131,8 @@ export interface ISiteGuest {
   /** What the bar's pick button is called and its tip («Комментировать»): the block picked becomes a comment. */
   pickLabel: string;
   pickTip: string;
+  /** «Your name: Ann» in «Ещё»: the guest changes the name they comment under; null until there is one. */
+  account?: { label: string; onOpen: () => void } | null;
 }
 
 export interface ISiteViewProps {
@@ -869,6 +871,17 @@ const SiteView = ({
             onOpenOutside();
           },
         },
+    guest?.account
+      ? {
+          id: 'guest-name',
+          icon: 'user',
+          label: guest.account.label,
+          pick: () => {
+            pop.close();
+            guest.account?.onOpen();
+          },
+        }
+      : null,
     devtools && {
       id: 'devtools',
       sep: true,

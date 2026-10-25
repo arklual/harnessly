@@ -7,5 +7,9 @@
   "next.guest.sent": "Комментарий отправлен",
   "next.guest.failed": "Комментарий не отправился",
   "next.guest.empty": "Здесь пока нечего показать",
-  "next.guest.noLink": "Эта страница открывается по ссылке"
+  "next.guest.noLink": "Эта страница открывается по ссылке",
+  "next.guest.nameTitle": "Как вас зовут?",
+  "next.guest.nameLead": "Под этим именем будут ваши комментарии. Спрашиваем один раз.",
+  "next.guest.nameGo": "Продолжить",
+  "next.guest.account": "Ваше имя: {name}"
 }

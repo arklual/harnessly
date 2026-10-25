@@ -4,6 +4,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnnotateQuote } from '@/next/ui/annotate/parts';
 import Icon from '@/next/ui/icon';
+import Sheet from '@/next/ui/sheet';
+import { usePhone } from '@/next/ui/use-media';
 import {
   changedKeys,
   hasEdit,
@@ -76,14 +78,10 @@ export interface INoteMic {
 }
 
 /**
- * The card of a guest of a link: it asks the name once, has no block settings and no trash, and sends the comment to the
+ * The card of a guest of a link: it has only the words (the name was asked when commenting began), no block settings and no trash, and sends the comment to the
  * link's gateway: the card waits for the answer and stays, with its words, where it was refused.
  */
 export interface INoteGuest {
-  /** Asked for the first time only: the name the guest comments under. */
-  askName: boolean;
-  name: string;
-  onName: (name: string) => void;
   /** True when the comment was taken. */
   submit: (text: string) => Promise<boolean>;
 }
@@ -301,9 +299,7 @@ export const NotePopover = ({
   // Where the person moved the card (this session's); null while it stands at its block.
   const [moved, setMoved] = useState<IPoint | null>(readNotePos);
   const { look } = draft.picked;
-  const wants =
-    (needsText && !text.trim() && !hasEdit(draft.style)) ||
-    (guest !== undefined && guest.askName && !guest.name.trim());
+  const wants = needsText && !text.trim() && !hasEdit(draft.style);
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -378,21 +374,6 @@ export const NotePopover = ({
           text={draft.picked.text || draft.picked.component || ''}
         />
       </div>
-      {guest?.askName && (
-        <div className="hx-ann__row">
-          <input
-            className="hx-ann__input"
-            type="text"
-            autoFocus
-            maxLength={60}
-            placeholder={t('next.guest.name')}
-            aria-label={t('next.guest.name')}
-            value={guest.name}
-            disabled={sending}
-            onChange={(event) => guest.onName(event.target.value)}
-          />
-        </div>
-      )}
       <div className="hx-ann__row">
         {look ? (
           <button
@@ -412,7 +393,7 @@ export const NotePopover = ({
         )}
         <textarea
           className="hx-ann__input"
-          autoFocus={!guest?.askName}
+          autoFocus
           rows={1}
           disabled={sending}
           placeholder={guest ? t('next.guest.placeholder') : t('next.notes.placeholder')}
@@ -609,6 +590,7 @@ const AnnRow = ({
   leaving,
   onEdit,
   onRemove,
+  readOnly,
 }: {
   note: INote;
   n: number;
@@ -616,6 +598,7 @@ const AnnRow = ({
   leaving: boolean;
   onEdit: () => void;
   onRemove: () => void;
+  readOnly: boolean;
 }) => {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -635,31 +618,33 @@ const AnnRow = ({
         {note.text && <div className="hx-anns__text">{note.text}</div>}
         <StyleChips edit={note.style} />
       </div>
-      <div className="hx-anns__acts">
-        <button
-          type="button"
-          className="hx-anns__act hx-tipped"
-          aria-label={t('next.notes.edit')}
-          onClick={onEdit}
-        >
-          <Icon name="pencil" size="sm" />
-          <span className="hx-tip" data-align="end">
-            {t('next.notes.edit')}
-          </span>
-        </button>
-        <button
-          type="button"
-          className="hx-anns__act hx-tipped"
-          data-danger="true"
-          aria-label={t('next.notes.remove')}
-          onClick={onRemove}
-        >
-          <Icon name="trash-2" size="sm" />
-          <span className="hx-tip" data-align="end">
-            {t('next.notes.remove')}
-          </span>
-        </button>
-      </div>
+      {!readOnly && (
+        <div className="hx-anns__acts">
+          <button
+            type="button"
+            className="hx-anns__act hx-tipped"
+            aria-label={t('next.notes.edit')}
+            onClick={onEdit}
+          >
+            <Icon name="pencil" size="sm" />
+            <span className="hx-tip" data-align="end">
+              {t('next.notes.edit')}
+            </span>
+          </button>
+          <button
+            type="button"
+            className="hx-anns__act hx-tipped"
+            data-danger="true"
+            aria-label={t('next.notes.remove')}
+            onClick={onRemove}
+          >
+            <Icon name="trash-2" size="sm" />
+            <span className="hx-tip" data-align="end">
+              {t('next.notes.remove')}
+            </span>
+          </button>
+        </div>
+      )}
     </div>
   );
 };
@@ -671,20 +656,25 @@ export const NoteStrip = ({
   onEdit,
   onRemove,
   onClear,
+  readOnly = false,
 }: {
   notes: readonly INote[];
   onEdit: (id: string) => void;
   onRemove: (id: string) => void;
   onClear: () => void;
+  /** A guest's list of the comments: only read; on the phone it is a bottom sheet. */
+  readOnly?: boolean;
 }) => {
+  const phone = usePhone();
+  const sheeted = readOnly && phone;
   const [open, setOpen] = useState(false);
   const kept = usePresence(notes.length > 0 ? notes : null, LIST_OUT_MS);
   const list = usePresentFlag(open && notes.length > 0, LIST_OUT_MS);
   const rows = useLeavingList(kept.value ?? EMPTY_NOTES, (note) => note.id, LIST_OUT_MS);
 
-  // A press outside the strip and Esc close the list.
+  // A press outside the strip and Esc close the list (a sheet closes itself).
   useEffect(() => {
-    if (!open) return;
+    if (!open || sheeted) return;
     const onDown = (event: PointerEvent) => {
       if (!(event.target as Element).closest('.hx-anns')) setOpen(false);
     };
@@ -697,37 +687,44 @@ export const NoteStrip = ({
       window.removeEventListener('pointerdown', onDown);
       window.removeEventListener('keydown', onKey);
     };
-  }, [open]);
+  }, [open, sheeted]);
 
   if (kept.value === null) return null;
+  const listBox = (
+    <div
+      className="hx-anns__list"
+      data-state={sheeted ? PRESENCE.open : list.state}
+      role="dialog"
+      aria-label={t('next.notes.annotations')}
+    >
+      {rows.map(({ item, leaving }, index) => (
+        <AnnRow
+          key={item.id}
+          note={item}
+          n={numberAt(rows, index)}
+          index={index}
+          leaving={leaving}
+          readOnly={readOnly}
+          onEdit={() => {
+            setOpen(false);
+            onEdit(item.id);
+          }}
+          onRemove={() => {
+            if (notes.length <= 1) setOpen(false);
+            onRemove(item.id);
+          }}
+        />
+      ))}
+    </div>
+  );
   return (
     <div className="hx-island__chips">
       <div className="hx-anns" data-gone={kept.state === PRESENCE.closing}>
-        {list.mounted && (
-          <div
-            className="hx-anns__list"
-            data-state={list.state}
-            role="dialog"
-            aria-label={t('next.notes.annotations')}
-          >
-            {rows.map(({ item, leaving }, index) => (
-              <AnnRow
-                key={item.id}
-                note={item}
-                n={numberAt(rows, index)}
-                index={index}
-                leaving={leaving}
-                onEdit={() => {
-                  setOpen(false);
-                  onEdit(item.id);
-                }}
-                onRemove={() => {
-                  if (notes.length <= 1) setOpen(false);
-                  onRemove(item.id);
-                }}
-              />
-            ))}
-          </div>
+        {list.mounted && !sheeted && listBox}
+        {sheeted && (
+          <Sheet open={open} onClose={() => setOpen(false)} label={t('next.notes.annotations')}>
+            {listBox}
+          </Sheet>
         )}
         <span className="hx-anns__chip" data-open={open}>
           <button
@@ -740,17 +737,19 @@ export const NoteStrip = ({
             <span>{plural(kept.value.length, 'next.notes.annotationsCount')}</span>
             <Icon name="chevron-up" size="sm" className="hx-anns__chev" />
           </button>
-          <button
-            type="button"
-            className="hx-anns__x"
-            aria-label={t('next.notes.clear')}
-            onClick={() => {
-              setOpen(false);
-              onClear();
-            }}
-          >
-            <Icon name="x" size="sm" />
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              className="hx-anns__x"
+              aria-label={t('next.notes.clear')}
+              onClick={() => {
+                setOpen(false);
+                onClear();
+              }}
+            >
+              <Icon name="x" size="sm" />
+            </button>
+          )}
         </span>
       </div>
     </div>

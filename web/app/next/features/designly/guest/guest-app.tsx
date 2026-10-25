@@ -9,7 +9,13 @@ import { PRESENCE, usePresence } from '@/next/ui/presence';
 import { NO_EDIT } from '@/next/features/designly/element-style';
 import { anchorItems } from '@/next/features/designly/note-anchor';
 import { usePageDraft } from '@/next/features/designly/page-drafts';
-import { NOTE_OUT_MS, NotePins, NotePopover, type INote } from '@/next/features/designly/site-notes';
+import {
+  NOTE_OUT_MS,
+  NotePins,
+  NotePopover,
+  NoteStrip,
+  type INote,
+} from '@/next/features/designly/site-notes';
 import type { ITweak, TTweakValue } from '@/next/features/designly/page-bridge';
 import { boardUrl, sharedView, type IGuestConfig } from '@/next/features/designly/guest/guest-config';
 import {
@@ -18,8 +24,10 @@ import {
   keepWho,
   postComment,
   readWho,
+  type IGuestWho,
   type IGuestComment,
 } from '@/next/features/designly/guest/guest-comments';
+import GuestNameDialog from '@/next/features/designly/guest/guest-name-dialog';
 import { t } from '@/next/i18n';
 
 const SEED_TABS = 6;
@@ -91,10 +99,19 @@ const useComments = (config: IGuestConfig) => {
   return [comments, setComments] as const;
 };
 
-const useCommentStage = (config: IGuestConfig, pageUrl: string): ISiteStage => {
+interface ICommentStage {
+  stage: ISiteStage;
+  /** Turns picking on: the first thing a guest does after saying the name. */
+  startPicking: () => void;
+}
+
+const useCommentStage = (
+  config: IGuestConfig,
+  pageUrl: string,
+  who: IGuestWho,
+  askName: () => void,
+): ICommentStage => {
   const [comments, setComments] = useComments(config);
-  const [who, setWho] = useState(readWho);
-  const [asked] = useState(() => who.name === '');
   const state = useRef<Record<string, TTweakValue>>({});
   const notes = comments.flatMap((c) => noteOf(c) ?? []);
   const pageNotes = notes.filter((n) => n.page === pageUrl);
@@ -114,7 +131,6 @@ const useCommentStage = (config: IGuestConfig, pageUrl: string): ISiteStage => {
         board: pageUrl,
         anchor: anchorFor(shown.picked, state.current),
       });
-      keepWho({ ...who, name });
       setComments((list) => [...list, taken]);
       toast(t('next.guest.sent'), { tone: 'success' });
       setDraft(null);
@@ -125,7 +141,7 @@ const useCommentStage = (config: IGuestConfig, pageUrl: string): ISiteStage => {
     }
   };
 
-  return {
+  const stage: ISiteStage = {
     mode: 'island',
     onMode: none,
     min: true,
@@ -137,7 +153,10 @@ const useCommentStage = (config: IGuestConfig, pageUrl: string): ISiteStage => {
     island: null,
     pick: bridged && draft === null && picking,
     picking: bridged ? picking : null,
-    onPick: () => setPicking((on) => !on),
+    onPick: () => {
+      if (!picking && who.name === '') askName();
+      else setPicking((on) => !on);
+    },
     onPicked: (picked, at) => {
       setPicking(false);
       setDraft({ picked, at, text: '', style: NO_EDIT });
@@ -162,30 +181,33 @@ const useCommentStage = (config: IGuestConfig, pageUrl: string): ISiteStage => {
         }}
       />
     ),
-    overlay: shown && (
-      <NotePopover
-        key={`${shown.picked.selector}@${shown.at.x},${shown.at.y}`}
-        n={notes.length + 1}
-        draft={shown}
-        text={shown.text}
-        onText={(text) => setDraft({ ...shown, text })}
-        mic={null}
-        needsText
-        onOk={none}
-        onCancel={() => setDraft(null)}
-        onDelete={() => setDraft(null)}
-        onStyle={none}
-        gone={false}
-        hidden={card.state === PRESENCE.closing}
-        guest={{
-          askName: asked,
-          name: who.name,
-          onName: (name) => setWho((w) => ({ ...w, name })),
-          submit,
-        }}
-      />
+    overlay: (
+      <>
+        <div className="hx-guest__strip">
+          <NoteStrip notes={notes} readOnly onEdit={none} onRemove={none} onClear={none} />
+        </div>
+        {shown && (
+          <NotePopover
+            key={`${shown.picked.selector}@${shown.at.x},${shown.at.y}`}
+            n={notes.length + 1}
+            draft={shown}
+            text={shown.text}
+            onText={(text) => setDraft({ ...shown, text })}
+            mic={null}
+            needsText
+            onOk={none}
+            onCancel={() => setDraft(null)}
+            onDelete={() => setDraft(null)}
+            onStyle={none}
+            gone={false}
+            hidden={card.state === PRESENCE.closing}
+            guest={{ submit }}
+          />
+        )}
+      </>
     ),
   };
+  return { stage, startPicking: () => setPicking(true) };
 };
 
 const GuestBody = ({ config }: { config: IGuestConfig }) => {
@@ -200,52 +222,78 @@ const GuestBody = ({ config }: { config: IGuestConfig }) => {
   const current = tabs.find((x) => x.id === tab) ?? tabs[0];
   const path = current ? current.hist[current.hi] : null;
   const src = path === null ? null : boardUrl(config.filesBase, path);
-  const stage = useCommentStage(config, path ?? '');
+  const [who, setWho] = useState(readWho);
+  const [naming, setNaming] = useState(false);
+  const { stage, startPicking } = useCommentStage(config, path ?? '', who, () => setNaming(true));
   const updateTab = (change: (x: ISiteTab) => ISiteTab) =>
     setTabs((list) => list.map((x) => (x.id === current?.id ? change(x) : x)));
 
   return (
-    <SiteView
-      title={config.title}
-      pages={config.boards.map((b) => ({ path: b.path, name: b.title || b.path }))}
-      tabs={tabs}
-      tab={current?.id ?? ''}
-      src={src}
-      plainSrc={src}
-      error={tabs.length === 0 ? t('next.guest.empty') : null}
-      reloadKey={reloadKey}
-      onPickTab={setTab}
-      onCloseTab={(closing) => {
-        const at = tabs.findIndex((x) => x.id === closing);
-        const next = tabs.filter((x) => x.id !== closing);
-        setTabs(next);
-        if (closing === current?.id && next.length > 0) setTab(next[Math.max(0, at - 1)].id);
-      }}
-      onNewTab={(page) => {
-        const added = newTab(page);
-        setTabs((list) => [...list, added]);
-        setTab(added.id);
-      }}
-      onNavigate={(page) =>
-        updateTab((x) =>
-          x.hist[x.hi] === page ? x : { ...x, hist: [...x.hist.slice(0, x.hi + 1), page], hi: x.hi + 1 },
-        )
-      }
-      onHistory={(step) =>
-        updateTab((x) => ({ ...x, hi: Math.max(0, Math.min(x.hist.length - 1, x.hi + step)) }))
-      }
-      onReload={() => setReloadKey((n) => n + 1)}
-      onOpenOutside={none}
-      onCopyLink={() => void navigator.clipboard?.writeText(location.href).catch(none)}
-      onRetry={() => setReloadKey((n) => n + 1)}
-      onOpenDrawer={none}
-      onToggleMax={none}
-      maxed={false}
-      stage={config.rights === 'comment' ? stage : undefined}
-      memoryKey={`guest:${config.token}`}
-      viewSeed={view}
-      guest={{ pickLabel: t('next.guest.pick'), pickTip: t('next.guest.pickTip') }}
-    />
+    <>
+      <SiteView
+        title={config.title}
+        pages={config.boards.map((b) => ({ path: b.path, name: b.title || b.path }))}
+        tabs={tabs}
+        tab={current?.id ?? ''}
+        src={src}
+        plainSrc={src}
+        error={tabs.length === 0 ? t('next.guest.empty') : null}
+        reloadKey={reloadKey}
+        onPickTab={setTab}
+        onCloseTab={(closing) => {
+          const at = tabs.findIndex((x) => x.id === closing);
+          const next = tabs.filter((x) => x.id !== closing);
+          setTabs(next);
+          if (closing === current?.id && next.length > 0) setTab(next[Math.max(0, at - 1)].id);
+        }}
+        onNewTab={(page) => {
+          const added = newTab(page);
+          setTabs((list) => [...list, added]);
+          setTab(added.id);
+        }}
+        onNavigate={(page) =>
+          updateTab((x) =>
+            x.hist[x.hi] === page ? x : { ...x, hist: [...x.hist.slice(0, x.hi + 1), page], hi: x.hi + 1 },
+          )
+        }
+        onHistory={(step) =>
+          updateTab((x) => ({ ...x, hi: Math.max(0, Math.min(x.hist.length - 1, x.hi + step)) }))
+        }
+        onReload={() => setReloadKey((n) => n + 1)}
+        onOpenOutside={none}
+        onCopyLink={() => void navigator.clipboard?.writeText(location.href).catch(none)}
+        onRetry={() => setReloadKey((n) => n + 1)}
+        onOpenDrawer={none}
+        onToggleMax={none}
+        maxed={false}
+        stage={config.rights === 'comment' ? stage : undefined}
+        memoryKey={`guest:${config.token}`}
+        viewSeed={view}
+        guest={{
+          pickLabel: t('next.guest.pick'),
+          pickTip: t('next.guest.pickTip'),
+          account:
+            config.rights === 'comment' && who.name !== ''
+              ? { label: t('next.guest.account', { name: who.name }), onOpen: () => setNaming(true) }
+              : null,
+        }}
+      />
+      {config.rights === 'comment' && (
+        <GuestNameDialog
+          key={naming ? 'open' : 'shut'}
+          open={naming}
+          name={who.name}
+          onClose={() => setNaming(false)}
+          onSave={(name) => {
+            const next = { ...who, name };
+            keepWho(next);
+            setWho(next);
+            setNaming(false);
+            if (who.name === '') startPicking();
+          }}
+        />
+      )}
+    </>
   );
 };
 
