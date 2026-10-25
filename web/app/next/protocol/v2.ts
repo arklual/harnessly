@@ -148,7 +148,7 @@ export const GATE_CLOSE_REASONS = ['agent-moved-on', 'chat-about', 'turn-ended',
 export type GateCloseReason = (typeof GATE_CLOSE_REASONS)[number];
 export const BACKGROUND_KINDS = ['subagent', 'command'] as const;
 export type BackgroundKind = (typeof BACKGROUND_KINDS)[number];
-export const BACKGROUND_STATUSES = ['running', 'done', 'stopped', 'failed'] as const;
+export const BACKGROUND_STATUSES = ['running', 'done', 'stopped', 'failed', 'idle'] as const;
 export type BackgroundStatus = (typeof BACKGROUND_STATUSES)[number];
 export const SNAPSHOT_MODES = ['replace', 'after'] as const;
 export type SnapshotMode = (typeof SNAPSHOT_MODES)[number];
@@ -1032,6 +1032,7 @@ export type GateState =
 /** What an agent whose prompt is free still waits for; the parts that are 0 are absent, they add up to bgAgents. */
 export interface BgWait {
   agents?: number; // background subagents running
+  teammates?: number; // named teammates at work (an idle one waits for a message and is not counted)
   commands?: number; // background shell commands running
   monitors?: number; // monitors watching
   command?: string; // the title of the command, when it is the only one
@@ -1050,6 +1051,9 @@ export interface BackgroundTask {
   outputPath: string | null;
   /** A command that is the agent's Monitor, not a shell; absent for the rest. */
   monitor?: true;
+  /** A subagent that is a named teammate: the title is its name, the role what it was started for; only it is ever
+   *  `idle` (done with what it was sent, waiting for the next message). Absent for the rest. */
+  teammate?: true;
   /** A subagent's model (the alias or the full id), effort when known, kind and last action; absent when unknown. */
   model?: string;
   effort?: Effort;
@@ -1796,7 +1800,7 @@ const modelSwitch: Decoder<ModelSwitch> = object(
 );
 const bgWait: Decoder<BgWait> = object(
   {},
-  { agents: int, commands: int, monitors: int, command: str, wakeupAt: ms },
+  { agents: int, teammates: int, commands: int, monitors: int, command: str, wakeupAt: ms },
 );
 const conversation: Decoder<Conversation> = object(
   {
@@ -1959,7 +1963,7 @@ const backgroundTask: Decoder<BackgroundTask> = object(
     stoppable: bool,
     outputPath: nullable(str),
   },
-  { monitor: constant(true), model: str, effort, role: str, last: str },
+  { monitor: constant(true), teammate: constant(true), model: str, effort, role: str, last: str },
 );
 const shot: Decoder<Shot> = object({ id, name: str, at: ms }, { agent: str });
 const nowShape = {

@@ -50,6 +50,10 @@
     "one": "{n} subagent",
     "other": "{n} subagents"
   },
+  "next.chatStatus.wait.teammates": {
+    "one": "{n} teammate",
+    "other": "{n} teammates"
+  },
   "next.chatStatus.wait.commands": {
     "one": "{n} command",
     "other": "{n} commands"
@@ -215,6 +219,8 @@
   "next.bg.done": "done",
   "next.bg.failed": "failed",
   "next.bg.stopped": "stopped",
+  "next.bg.idle": "waiting",
+  "next.bg.teammate": "teammate",
   "next.bg.stopping": "Stopping…",
   "next.bg.devServer": "dev server",
   "next.bg.stopAgent": "Stop subagent",
@@ -245,6 +251,10 @@
   "next.bg.countStopped": {
     "one": "{n} stopped",
     "other": "{n} stopped"
+  },
+  "next.bg.countIdle": {
+    "one": "{n} waiting",
+    "other": "{n} waiting"
   },
   "next.recap.title": "What's happening",
   "next.recap.more": "Show all",

@@ -354,3 +354,68 @@ func TestTheEndedSubagentsOutliveTheAgent(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+// A teammate at work keeps the chat at work and is counted as one; an idle one waits for a message and nothing waits
+// for it, until a message sends it back to work. With the agent gone its teammates are over and stay as done.
+func TestTeammatesAtWorkAreWaitedForAndIdleOnesAreNot(t *testing.T) {
+	r := newRig(t)
+	f := &fakeBackground{}
+	r.withBackground(f)
+	r.open()
+	r.settle(wire.StateReady)
+	rec := func() wire.Conversation {
+		cs, err := r.rt.Conversations(t.Context())
+		if err != nil || len(cs.Conversations) != 1 {
+			t.Fatalf("%v %+v", err, cs.Conversations)
+		}
+		return cs.Conversations[0]
+	}
+	mate := func(id string, status wire.BackgroundStatus) wire.BackgroundTask {
+		task := wire.BackgroundTask{ID: id, ConversationID: convID, Kind: wire.BgSubagent, Teammate: true, Title: id,
+			StartedAt: 1_800_000_000_100, Status: status}
+		if status != wire.BgStatusRunning {
+			end := wire.Ms(1_800_000_000_900)
+			task.EndedAt = &end
+		}
+		return task
+	}
+	sub := shell("a1", "Explore", 1_800_000_000_500)
+	sub.Kind = wire.BgSubagent
+
+	f.set(mate("impl-g1", wire.BgStatusRunning), mate("impl-h1", wire.BgStatusRunning), mate("rev-t4", wire.BgStatusIdle), sub)
+	r.tick(bgEvery)
+	if got := rec(); got.BgAgents != 3 || got.BgWait == nil || *got.BgWait != (wire.BgWait{Agents: 1, Teammates: 2}) {
+		t.Fatalf("two at work: %d %+v", got.BgAgents, got.BgWait)
+	}
+	f.set(mate("impl-g1", wire.BgStatusIdle), mate("impl-h1", wire.BgStatusIdle), mate("rev-t4", wire.BgStatusIdle))
+	r.tick(bgEvery)
+	if got := rec(); got.BgAgents != 0 || got.BgWait != nil {
+		t.Fatalf("all idle: %d %+v", got.BgAgents, got.BgWait)
+	}
+	f.set(mate("impl-g1", wire.BgStatusRunning), mate("impl-h1", wire.BgStatusIdle), mate("rev-t4", wire.BgStatusDone))
+	r.tick(bgEvery)
+	if got := rec(); got.BgAgents != 1 || got.BgWait == nil || got.BgWait.Teammates != 1 {
+		t.Fatalf("one sent a message: %d %+v", got.BgAgents, got.BgWait)
+	}
+	r.machine.probes["s1"] = Probe{}
+	for range 5 {
+		r.tick(10 * time.Second)
+	}
+	if st := r.state(); st.K != wire.StateGone {
+		t.Fatalf("%+v", st)
+	}
+	_ = r.snap()
+	r.tick(bgEvery)
+	got := r.snap().Background
+	if len(got) != 3 {
+		t.Fatalf("%+v", got)
+	}
+	for _, task := range got {
+		if task.Status != wire.BgStatusDone {
+			t.Errorf("%s is %s with the agent gone", task.ID, task.Status)
+		}
+	}
+	if c := rec(); c.BgAgents != 0 || c.BgWait != nil {
+		t.Fatalf("the agent gone: %d %+v", c.BgAgents, c.BgWait)
+	}
+}

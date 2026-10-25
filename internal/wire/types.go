@@ -548,9 +548,10 @@ type GateState struct {
 // BgWait is what an agent whose prompt is free still waits for, by kind; the counts that are 0 are absent. Its parts
 // add up to Conversation.BgAgents.
 type BgWait struct {
-	Agents   int `json:"agents,omitempty"`   // background subagents running
-	Commands int `json:"commands,omitempty"` // background shell commands running
-	Monitors int `json:"monitors,omitempty"` // monitors watching
+	Agents    int `json:"agents,omitempty"`    // background subagents running
+	Teammates int `json:"teammates,omitempty"` // named teammates at work (one idle waits for a message, it is not waited for)
+	Commands  int `json:"commands,omitempty"`  // background shell commands running
+	Monitors  int `json:"monitors,omitempty"`  // monitors watching
 	// Command is the title of the command when it is the only one running; absent otherwise.
 	Command string `json:"command,omitempty"`
 	// WakeupAt is when the agent's own scheduled wakeup comes (epoch ms); absent when none is pending.
@@ -559,7 +560,7 @@ type BgWait struct {
 
 // Total is how many pieces of work the wait holds.
 func (w BgWait) Total() int {
-	n := w.Agents + w.Commands + w.Monitors
+	n := w.Agents + w.Teammates + w.Commands + w.Monitors
 	if w.WakeupAt != nil {
 		n++
 	}
@@ -580,6 +581,9 @@ type BackgroundTask struct {
 	OutputPath     *string          `json:"outputPath"`
 	// Monitor: a command kind that is the agent's Monitor, not a shell. Absent for the rest.
 	Monitor bool `json:"monitor,omitempty"`
+	// Teammate: a subagent that is a named teammate of the agent (its title is the name, its role what it was started
+	// for). Only a teammate is ever idle. Absent for the rest.
+	Teammate bool `json:"teammate,omitempty"`
 	// Subagents only: the model it runs on (the alias or the full id), the effort when the agent says it, its kind
 	// («Explore», «general-purpose») and the last thing it did, one line. Absent when unknown.
 	Model  *string `json:"model,omitempty"`
@@ -1765,10 +1769,12 @@ const (
 	BgStatusDone    BackgroundStatus = "done"
 	BgStatusStopped BackgroundStatus = "stopped"
 	BgStatusFailed  BackgroundStatus = "failed"
+	// BgStatusIdle: a teammate that finished what it was sent and waits for the next message; no work running.
+	BgStatusIdle BackgroundStatus = "idle"
 )
 
 // BackgroundStatuses is every BackgroundStatus, in the schema's order.
-var BackgroundStatuses = []BackgroundStatus{BgStatusRunning, BgStatusDone, BgStatusStopped, BgStatusFailed}
+var BackgroundStatuses = []BackgroundStatus{BgStatusRunning, BgStatusDone, BgStatusStopped, BgStatusFailed, BgStatusIdle}
 
 // SnapshotMode is a whole snapshot or what follows a cursor.
 type SnapshotMode string

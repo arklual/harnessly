@@ -108,6 +108,7 @@ type scan struct {
 	open  openTasks
 	done  map[string]bool
 	ended []Ended // oldest first
+	team  team
 }
 
 func newScan() *scan {
@@ -117,7 +118,7 @@ func newScan() *scan {
 // pickInput keeps only what labels need: a Write or Edit input can hold a whole file, and a scan lives with its tab.
 func pickInput(input map[string]any) map[string]any {
 	picked := map[string]any{}
-	for _, k := range []string{"description", "command", "reason", "prompt", "run_in_background"} {
+	for _, k := range []string{"description", "command", "reason", "prompt", "run_in_background", "name", "model"} {
 		if v, has := input[k]; has {
 			if s, ok := v.(string); ok {
 				v = jscompat.Slice(s, 200)
@@ -202,8 +203,9 @@ func (s *scan) lines(lines []string, now float64) {
 			}
 		}
 		var entry struct {
-			IsSidechain any `json:"isSidechain"`
-			Timestamp   any `json:"timestamp"`
+			Type        string `json:"type"`
+			IsSidechain any    `json:"isSidechain"`
+			Timestamp   any    `json:"timestamp"`
 			Message     struct {
 				Content any `json:"content"`
 			} `json:"message"`
@@ -211,13 +213,17 @@ func (s *scan) lines(lines []string, now float64) {
 		if json.Unmarshal([]byte(line), &entry) != nil || jscompat.Truthy(entry.IsSidechain) {
 			continue
 		}
-		blocks, ok := entry.Message.Content.([]any)
-		if !ok {
-			continue
-		}
 		at := now
 		if jscompat.Truthy(entry.Timestamp) {
 			at = jscompat.DateValue(entry.Timestamp)
+		}
+		lead := leadLine(entry.Type)
+		if lead && entry.Type != "assistant" {
+			s.team.messages(userText(entry.Message.Content), at)
+		}
+		blocks, ok := entry.Message.Content.([]any)
+		if !ok {
+			continue
 		}
 		for _, raw := range blocks {
 			block, _ := raw.(map[string]any)
@@ -236,6 +242,9 @@ func (s *scan) lines(lines []string, now float64) {
 				}
 				if sid, ok := stopped.(string); ok && (name == "TaskStop" || name == "KillShell" || name == "KillBash") {
 					s.finish(sid, "stopped", at)
+				}
+				if name == "SendMessage" && lead {
+					s.team.poke(teammateTo(input), at)
 				}
 				continue
 			}
@@ -263,6 +272,8 @@ func (s *scan) result(use toolUse, useID, text string) {
 	case use.name == "Bash" && use.input["run_in_background"] == true && shellID.MatchString(text):
 		id := shellID.FindStringSubmatch(text)[1]
 		s.open.set(Task{ID: id, Kind: Shell, Label: clip(or(use.input["description"], use.input["command"])), StartedAt: started, Output: output})
+	case (use.name == "Agent" || use.name == "Task") && spawned.MatchString(text):
+		s.team.spawn(use, text)
 	case (use.name == "Agent" || use.name == "Task") && agentID.MatchString(text):
 		id := agentID.FindStringSubmatch(text)[1]
 		s.open.set(Task{ID: id, Kind: Agent, Label: clip(use.input["description"]), StartedAt: started})

@@ -52,6 +52,12 @@
     "many": "{n} сабагентов",
     "other": "{n} сабагента"
   },
+  "next.chatStatus.wait.teammates": {
+    "one": "{n} напарник",
+    "few": "{n} напарника",
+    "many": "{n} напарников",
+    "other": "{n} напарника"
+  },
   "next.chatStatus.wait.commands": {
     "one": "{n} команда",
     "few": "{n} команды",
@@ -223,6 +229,8 @@
   "next.bg.done": "готово",
   "next.bg.failed": "ошибка",
   "next.bg.stopped": "остановлен",
+  "next.bg.idle": "ждёт",
+  "next.bg.teammate": "напарник",
   "next.bg.stopping": "Останавливаем…",
   "next.bg.devServer": "сервер разработки",
   "next.bg.stopAgent": "Остановить сабагента",
@@ -265,6 +273,12 @@
     "few": "{n} остановлены",
     "many": "{n} остановлены",
     "other": "{n} остановлены"
+  },
+  "next.bg.countIdle": {
+    "one": "{n} ждёт",
+    "few": "{n} ждут",
+    "many": "{n} ждут",
+    "other": "{n} ждут"
   },
   "next.recap.title": "Что сейчас происходит",
   "next.recap.more": "Показать целиком",

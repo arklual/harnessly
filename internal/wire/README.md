@@ -479,9 +479,16 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
 52. **Background work.** A conversation record carries `bgAgents` (absent when 0): how many pieces of background work the
     agent waits for — subagents, commands, monitors and its own scheduled wakeup together (the name is from when only
     subagents counted; a client that knows nothing else still draws the chat as at work). `bgWait` (absent when 0) says
-    what it is made of: `agents`, `commands`, `monitors` (each absent when 0), `command` (the title, when one command
+    what it is made of: `agents`, `teammates`, `commands`, `monitors` (each absent when 0), `command` (the title, when one command
     runs) and `wakeupAt` (epoch ms, absent when none pends; a wakeup whose time has come is no longer waited for). A
-    `BackgroundTask` of kind `command` that is a Monitor carries `monitor: true`; a wakeup is no task. A chat whose
+    `BackgroundTask` of kind `command` that is a Monitor carries `monitor: true`; a wakeup is no task. A named teammate
+    (an Agent call with a `name`, Claude Code's agent teams) is a `subagent` with `teammate: true`: its `title` is the
+    name, its `role` what it was started for, its id the agent id that names its transcript (so it opens in the pane as
+    a subagent does). It is `running` from its spawn or from the lead's next `SendMessage` to it (`startedAt` is when
+    that stretch began), `idle` from its `idle_notification` (`endedAt` is then; an idle notice written before the last
+    message sent to it is about the work before it) and `done` once it shut down (`shutdown_approved` or the system's
+    `teammate_terminated`) or its agent is gone; only a teammate is ever `idle`. A teammate at work counts in `bgWait`
+    as `teammates` (and in `bgAgents`); an idle one waits for a message and nothing waits for it. A chat whose
     prompt is free but waits for any of it is still at work; the sidebar, the rail and the top tab draw it so and say
     what it waits for, and it becomes finished (and unread, with a notification) only when all of it is over.
 53. **Reordering the queue.** `queue.move {opId, conversationId, clientId, beforeClientId}` puts the queued message

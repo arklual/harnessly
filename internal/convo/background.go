@@ -57,12 +57,24 @@ func (c *conv) watchBackground(now time.Time) {
 		c.bgDeadRead = dead
 		got, _ := r.(bgRead)
 		if dead { // what ran with the agent is over, its wakeup too; the subagents that ended stay
-			got.tasks = slices.DeleteFunc(got.tasks, func(t wire.BackgroundTask) bool { return t.Status == wire.BgStatusRunning })
+			got.tasks = slices.DeleteFunc(got.tasks, func(t wire.BackgroundTask) bool { return !t.Teammate && t.Status == wire.BgStatusRunning })
+			got.tasks = teammatesOver(got.tasks)
 			got.wakeup = 0
 		}
 		c.bgWake = got.wakeup
 		c.bgApply(got.tasks, c.d.Clock.Now())
 	})
+}
+
+// teammatesOver: the named teammates live in the agent's process, so with it gone the ones at work or idle are over
+// too — done, and listed for a person to read like a subagent that ended.
+func teammatesOver(tasks []wire.BackgroundTask) []wire.BackgroundTask {
+	for i, t := range tasks {
+		if t.Teammate && (t.Status == wire.BgStatusRunning || t.Status == wire.BgStatusIdle) {
+			tasks[i].Status = wire.BgStatusDone
+		}
+	}
+	return tasks
 }
 
 // bgRead is what one read of the agent's background work brings.
@@ -121,8 +133,8 @@ func (c *conv) bgApply(list []wire.BackgroundTask, now time.Time) {
 	})
 }
 
-// bgAgents keeps the record's account of what the agent still waits for — subagents, commands, monitors and its
-// scheduled wakeup: the sidebar draws a chat that waits for any of them as at work, not as finished. A wakeup whose
+// bgAgents keeps the record's account of what the agent still waits for — subagents, teammates at work (an idle one
+// waits for a message, nothing waits for it), commands, monitors and its scheduled wakeup: the sidebar draws a chat that waits for any of them as at work, not as finished. A wakeup whose
 // time has come is no longer waited for.
 func (c *conv) bgAgents(now time.Time) {
 	var w wire.BgWait
@@ -132,6 +144,8 @@ func (c *conv) bgAgents(now time.Time) {
 			continue
 		}
 		switch {
+		case t.Teammate:
+			w.Teammates++
 		case t.Kind == wire.BgSubagent:
 			w.Agents++
 		case t.Monitor:

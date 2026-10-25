@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { pinLocale } from '@/next/i18n';
 import BackgroundPanel from '@/next/features/background/background-panel';
 import { forgetFolds } from '@/next/features/background/rail-folds';
+import { onOpenSubagent } from '@/next/features/subagents/open';
 import type { BackgroundTask, ConvId } from '@/next/protocol/v2';
 
 beforeAll(() => pinLocale('en'));
@@ -66,6 +67,41 @@ describe('BackgroundPanel subagent rows', () => {
   it('keeps a command its own line', () => {
     const { container } = draw([agent({ kind: 'command', title: 'npm run dev', last: 'ready in 412 ms' })]);
     expect(container.querySelector('.hx-bg__last')?.textContent).toBe('ready in 412 ms');
+  });
+});
+
+describe('BackgroundPanel teammate rows', () => {
+  const mate = (patch: Partial<BackgroundTask>) =>
+    agent({ teammate: true, stoppable: false, role: 'G1: access tables + data layer', ...patch });
+
+  it('shows the name, a teammate mark and what it was started for', () => {
+    const { container } = draw([mate({ id: 'aimpl-g1', title: 'impl-g1' })]);
+    expect(container.querySelector('.hx-bg__name')?.textContent).toBe('impl-g1');
+    expect(container.querySelector('.hx-bg__mate')?.textContent).toBe('teammate');
+    expect(container.querySelector('.hx-bg__last')?.textContent).toBe('G1: access tables + data layer');
+    expect(container.querySelector('.hx-bg__row')?.getAttribute('data-status')).toBe('run');
+    expect(container.querySelector('.hx-bg__stop')).toBeNull();
+  });
+
+  it('an idle teammate waits and does not count as running', () => {
+    const run = mate({ id: 'a', title: 'impl-g1' });
+    const idle = mate({ id: 'b', title: 'rev-t4', status: 'idle', endedAt: NOW });
+    const { container } = draw([run, idle]);
+    const rows = [...container.querySelectorAll('.hx-bg__row')];
+    expect(rows.map((r) => r.getAttribute('data-status'))).toEqual(['run', 'wait']);
+    expect(rows[1].querySelector('.hx-bg__state')?.textContent).toMatch(/^waiting/);
+    expect(container.querySelector('.hx-side__text')?.textContent).toBe('1 of 2 running');
+    cleanup();
+    expect(draw([idle]).container.querySelector('.hx-side__text')?.textContent).toBe('1 waiting');
+  });
+
+  it('opens a subagent or a teammate in the pane by its id', () => {
+    const asked: string[] = [];
+    const stop = onOpenSubagent((id) => asked.push(id));
+    const { container } = draw([mate({ id: 'aimpl-g1', title: 'impl-g1' }), agent({ id: 'a2', title: 'x' })]);
+    container.querySelectorAll<HTMLButtonElement>('button.hx-bg__main').forEach((b) => fireEvent.click(b));
+    stop();
+    expect(asked.sort()).toEqual(['a2', 'aimpl-g1']);
   });
 });
 
