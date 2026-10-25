@@ -21,7 +21,7 @@ import SearchDialog from '@/next/features/search/search-dialog';
 import { CHAT_SCOPES, recentChats, searchChats } from '@/next/features/search/search-chats';
 import AppFrame from '@/next/features/shell/app-frame';
 import ChatStage from '@/next/features/shell/chat-stage';
-import TabStrip, { type IStripTab } from '@/next/features/shell/tab-strip';
+import TabStrip, { PACE, type IStripTab } from '@/next/features/shell/tab-strip';
 import Greeting from '@/next/features/shell/greeting';
 import PaneDrawer from '@/next/features/shell/pane-drawer';
 import ToolPane, { TOOLS_TAB } from '@/next/features/pane/tool-pane';
@@ -77,18 +77,18 @@ const STRIP_TABS: readonly IStripTab[] = [
     id: 'c-plan',
     title: 'Доступ к dev-машине Ticksly Admin',
     icon: 'message-square',
-    busy: true,
+    busy: PACE.working,
     attention: false,
   },
-  { id: 'c-release', title: 'Релиз 0.15.20', icon: 'message-square', busy: false, attention: false },
+  { id: 'c-release', title: 'Релиз 0.15.20', icon: 'message-square', busy: null, attention: false },
   {
     id: 'c-onboarding',
     title: 'Онбординг организаторов и первый платёж',
     icon: 'message-square',
-    busy: false,
+    busy: null,
     attention: true,
   },
-  { id: 'c-deploy', title: 'Выкат', icon: 'message-square', busy: false, attention: false },
+  { id: 'c-deploy', title: 'Выкат', icon: 'message-square', busy: null, attention: false },
 ];
 const MANY_STRIP_TABS: readonly IStripTab[] = [
   ...STRIP_TABS,
@@ -96,7 +96,7 @@ const MANY_STRIP_TABS: readonly IStripTab[] = [
     id: `x${i}`,
     title: `Длинное название беседы номер ${i + 1}`,
     icon: 'message-square',
-    busy: false,
+    busy: null,
     attention: false,
   })),
 ];
@@ -657,6 +657,8 @@ const Gallery = () => {
             onClose={() => {}}
             onNew={() => setCurrentId(null)}
             onMove={() => {}}
+            onCloseOthers={() => {}}
+            onCloseRight={() => {}}
           />
         ) : undefined
       }
