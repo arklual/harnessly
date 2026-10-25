@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import {
   defaultPreset,
+  presetName,
   presetsOfVendor,
   type IPresetActions,
   type IPresetState,
@@ -17,14 +18,12 @@ import Segmented from '@/next/ui/segmented';
 
 /** What the card says under the vendor's name. */
 export const vendorStatus = (vendor: Vendor, states: readonly IPresetState[]): string => {
-  const have = presetsOfVendor(vendor, states).filter((s) => s.configured);
-  if (have.length === 0) return t('next.providers.off');
-  const first = have[0];
-  if (presetsOfVendor(vendor, states).length === 1) return t('next.providers.on', { tail: first.tail ?? '' });
-  return t('next.providers.onPreset', {
-    preset: t(`next.providers.preset.${first.id}`),
-    tail: first.tail ?? '',
-  });
+  const own = presetsOfVendor(vendor, states);
+  const first = own.find((s) => s.key.configured);
+  if (!first) return t('next.providers.off');
+  const tail = first.key.tail ?? '';
+  if (own.length === 1) return t('next.providers.on', { tail });
+  return t('next.providers.onPreset', { preset: presetName(first), tail });
 };
 
 interface IVendorCardProps extends IPresetActions {
@@ -36,7 +35,7 @@ interface IVendorCardProps extends IPresetActions {
 
 const VendorCard = ({ vendor, states, open, onToggle, ...actions }: IVendorCardProps) => {
   const presets = presetsOfVendor(vendor, states);
-  const [picked, setPicked] = useState<PresetId>(() => defaultPreset(vendor, states));
+  const [picked, setPicked] = useState<PresetId | null>(() => defaultPreset(vendor, states));
   const current = presets.find((p) => p.id === picked) ?? presets[0];
   const name = t(`next.providers.vendor.${vendor}`);
   return (
@@ -58,7 +57,7 @@ const VendorCard = ({ vendor, states, open, onToggle, ...actions }: IVendorCardP
               <Segmented
                 label={t('next.providers.presetAria')}
                 value={current.id}
-                options={presets.map((p) => ({ value: p.id, label: t(`next.providers.preset.${p.id}`) }))}
+                options={presets.map((p) => ({ value: p.id, label: presetName(p) }))}
                 onChange={setPicked}
               />
             )}

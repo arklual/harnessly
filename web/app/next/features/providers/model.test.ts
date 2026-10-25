@@ -2,43 +2,57 @@ import { describe, expect, it } from 'vitest';
 import {
   defaultPreset,
   isKeyShape,
+  presetName,
   presetsOfVendor,
-  vendorOf,
+  vendorsOf,
   type IPresetState,
 } from '@/next/features/providers/model';
 
-const on = (id: IPresetState['id'], vendor: IPresetState['vendor']): IPresetState => ({
-  id,
-  vendor,
-  configured: true,
-  tail: '…3456',
-});
+const preset = (id: string, vendor: IPresetState['vendor'], label: string, tail: string | null = null) =>
+  ({
+    id,
+    label,
+    vendor,
+    via: vendor === 'grok' ? 'codex' : 'claude',
+    host: 'example.test',
+    hint: '',
+    key: { configured: tail !== null, tail },
+    models: [],
+  }) satisfies IPresetState;
+
+const LIST = [
+  preset('kimi', 'kimi', 'Kimi · платформа'),
+  preset('kimi-code', 'kimi', 'Kimi · Kimi Code', '…3456'),
+  preset('xai', 'grok', 'Grok'),
+];
 
 describe('presets', () => {
-  it('knows the vendor of each preset', () => {
-    expect(vendorOf('kimi-code')).toBe('kimi');
-    expect(vendorOf('glm-cn')).toBe('glm');
-    expect(vendorOf('xai')).toBe('grok');
+  it('groups the runtime’s presets by vendor in the runtime’s order', () => {
+    expect(presetsOfVendor('kimi', LIST).map((p) => p.id)).toEqual(['kimi', 'kimi-code']);
   });
 
-  it('lists the presets of a vendor in their order, not connected where the runtime said nothing', () => {
-    const list = presetsOfVendor('kimi', [on('kimi-code', 'kimi')]);
-    expect(list.map((p) => [p.id, p.configured])).toEqual([
-      ['kimi', false],
-      ['kimi-code', true],
-    ]);
+  it('lists only the vendors the runtime has presets of, in the page’s order', () => {
+    expect(vendorsOf(LIST)).toEqual(['kimi', 'grok']);
+    expect(vendorsOf([])).toEqual([]);
   });
 
-  it('opens a card on the preset that has a key, else on the first', () => {
-    expect(defaultPreset('kimi', [on('kimi-code', 'kimi')])).toBe('kimi-code');
-    expect(defaultPreset('glm', [])).toBe('glm');
+  it('opens a card on the preset that has a key, else on the first, else on none', () => {
+    expect(defaultPreset('kimi', LIST)).toBe('kimi-code');
+    expect(defaultPreset('grok', LIST)).toBe('xai');
+    expect(defaultPreset('glm', LIST)).toBeNull();
+  });
+
+  it('names a preset by what tells it from its vendor’s others', () => {
+    expect(presetName(LIST[0])).toBe('Платформа');
+    expect(presetName(LIST[2])).toBe('Grok');
   });
 });
 
 describe('a key as typed', () => {
-  it('takes a long key without spaces and refuses a short one or one with spaces in it', () => {
+  it('takes 8 to 512 printable characters without a space', () => {
     expect(isKeyShape('sk-test-1234567890')).toBe(true);
     expect(isKeyShape('sk-123')).toBe(false);
     expect(isKeyShape('sk-test 1234567890')).toBe(false);
+    expect(isKeyShape('k'.repeat(513))).toBe(false);
   });
 });

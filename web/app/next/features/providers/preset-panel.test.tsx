@@ -8,8 +8,17 @@ import { pinLocale } from '@/next/i18n';
 beforeAll(() => pinLocale('en'));
 afterEach(cleanup);
 
-const OFF: IPresetState = { id: 'kimi', vendor: 'kimi', configured: false, tail: null };
-const ON: IPresetState = { ...OFF, configured: true, tail: '…3456' };
+const OFF: IPresetState = {
+  id: 'kimi',
+  label: 'Kimi · platform',
+  vendor: 'kimi',
+  via: 'claude',
+  host: 'api.moonshot.ai',
+  hint: 'A key from platform.kimi.ai',
+  key: { configured: false, tail: null },
+  models: [],
+};
+const ON: IPresetState = { ...OFF, key: { configured: true, tail: '…3456' } };
 
 const setup = (state: IPresetState, over: Partial<Parameters<typeof PresetPanel>[0]> = {}) => {
   const onSave = vi.fn(() => Promise.resolve(null as string | null));
@@ -69,6 +78,11 @@ describe('the key form', () => {
 });
 
 describe('a saved key', () => {
+  it('shows the runtime’s one line about the preset', () => {
+    setup(OFF);
+    expect(screen.getByText('A key from platform.kimi.ai')).toBeTruthy();
+  });
+
   it('shows only its last digits and never a field holding it', () => {
     setup(ON);
     expect(screen.getByText('Key saved · …3456')).toBeTruthy();
@@ -81,16 +95,16 @@ describe('a saved key', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Check connection' }));
     });
     expect(screen.getByRole('status').textContent).toBe('The connection works');
-    onTest.mockResolvedValueOnce({ k: 'failed', reason: 'auth', message: null });
+    onTest.mockResolvedValueOnce({ k: 'failed', reason: 'unauthorized' });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Check connection' }));
     });
     expect(screen.getByRole('status').textContent).toContain('did not accept the key');
-    onTest.mockResolvedValueOnce({ k: 'failed', reason: 'rejected', message: 'quota exceeded' });
+    onTest.mockResolvedValueOnce({ k: 'failed', reason: 'rate-limited' });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Check connection' }));
     });
-    expect(screen.getByRole('status').textContent).toContain('quota exceeded');
+    expect(screen.getByRole('status').textContent).toContain('limited the requests');
   });
 
   it('deletes only on the second press', async () => {

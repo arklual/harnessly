@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import VendorCard from '@/next/features/providers/vendor-card';
 import {
-  VENDORS,
+  vendorsOf,
   type IPresetActions,
   type IPresetState,
   type Vendor,
@@ -19,7 +19,7 @@ const ModelsSection = ({ states, ...actions }: IModelsSectionProps) => {
   const [open, setOpen] = useState<Vendor | null>(null);
   return (
     <Group foot={`${t('next.providers.foot')} ${t('next.providers.note')}`}>
-      {VENDORS.map((vendor) => (
+      {vendorsOf(states).map((vendor) => (
         <VendorCard
           key={vendor}
           vendor={vendor}

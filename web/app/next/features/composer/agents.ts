@@ -11,19 +11,6 @@ import {
 import type { Vendor } from '@/next/features/providers/model';
 import { t } from '@/next/i18n';
 
-/**
- * A backend profile of an agent (Kimi and GLM run on Claude Code, Grok on Codex): the runtime lists those with a key
- * and models under their agent. Until the wire contract carries the type, it is read from here.
- */
-export interface IAgentProfile {
-  id: string;
-  label: string;
-  vendor: Vendor;
-  configured: boolean;
-  models: AgentModel[];
-}
-type TMachineAgent = MachineAgent & { profiles?: readonly IAgentProfile[] };
-
 export interface IPickerAgent {
   provider: Provider;
   /** The profile this group runs: null for Claude and Codex themselves. */
@@ -84,7 +71,7 @@ export const pickerAgents = (agents: readonly MachineAgent[]): IPickerAgent[] =>
 };
 
 /** The groups of the agent's profiles that have a key and models, after Claude and Codex. */
-const profileAgents = (agent: TMachineAgent): IPickerAgent[] =>
+const profileAgents = (agent: MachineAgent): IPickerAgent[] =>
   (agent.profiles ?? [])
     .filter((p) => p.configured && p.models.length > 0)
     .map((p) => ({

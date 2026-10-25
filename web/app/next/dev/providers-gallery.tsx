@@ -1,6 +1,6 @@
 // The extra model vendors on made-up data, for the eye and for screenshots: ?dev=providers. Never a real key: the keys
-// typed here go nowhere and only their last digits are kept. ?scene=settings|picker picks the page, ?state=empty|kimi|
-// all the keys on the machine, ?check=ok|auth|network|rejected what the check of a connection finds,
+// typed here go nowhere and only their last digits are kept. ?scene=settings|picker|chat picks the page, ?state=empty|kimi|
+// all the keys on the machine, ?check=ok|auth|network|limit what the check of a connection finds,
 // ?theme=light|dark&lang=en|ru the look. Never part of a production path.
 import '@/next/styles/tokens.css';
 import '@/next/styles/base.css';
@@ -91,18 +91,64 @@ const MACHINE_AGENTS = [
   },
 ] as unknown as MachineAgent[];
 
+const model = (id: string, label: string) => ({ id, label, hint: '', efforts: [], defaultEffort: null });
 const PRESETS: readonly IPresetState[] = [
-  { id: 'kimi', vendor: 'kimi', configured: false, tail: null },
-  { id: 'kimi-code', vendor: 'kimi', configured: false, tail: null },
-  { id: 'glm', vendor: 'glm', configured: false, tail: null },
-  { id: 'glm-cn', vendor: 'glm', configured: false, tail: null },
-  { id: 'xai', vendor: 'grok', configured: false, tail: null },
+  {
+    id: 'kimi',
+    label: 'Kimi · платформа',
+    vendor: 'kimi',
+    via: 'claude',
+    host: 'api.moonshot.ai',
+    hint: 'Ключ с platform.kimi.ai, оплата за токены',
+    key: { configured: false, tail: null },
+    models: [model('kimi-k3.1-pro', 'K3.1 Pro')],
+  },
+  {
+    id: 'kimi-code',
+    label: 'Kimi · Kimi Code',
+    vendor: 'kimi',
+    via: 'claude',
+    host: 'api.kimi.com',
+    hint: 'Ключ подписки Kimi Code',
+    key: { configured: false, tail: null },
+    models: [model('kimi-for-coding', 'Kimi for coding')],
+  },
+  {
+    id: 'glm',
+    label: 'GLM · Z.ai',
+    vendor: 'glm',
+    via: 'claude',
+    host: 'api.z.ai',
+    hint: 'Ключ с z.ai: тарифа Coding Plan или обычный ключ API. Они не взаимозаменяемы',
+    key: { configured: false, tail: null },
+    models: [model('glm-5.3', 'GLM 5.3')],
+  },
+  {
+    id: 'glm-cn',
+    label: 'GLM · bigmodel.cn',
+    vendor: 'glm',
+    via: 'claude',
+    host: 'open.bigmodel.cn',
+    hint: 'Ключ с open.bigmodel.cn, для китайского сервиса',
+    key: { configured: false, tail: null },
+    models: [model('glm-5.3', 'GLM 5.3')],
+  },
+  {
+    id: 'xai',
+    label: 'Grok',
+    vendor: 'grok',
+    via: 'codex',
+    host: 'api.x.ai',
+    hint: 'Ключ API с console.x.ai',
+    key: { configured: false, tail: null },
+    models: [model('grok-build-0.1', 'Grok Build')],
+  },
 ];
 
 const startStates = (state: string | undefined): IPresetState[] =>
   PRESETS.map((p) => {
     const on = state === 'all' || (state === 'kimi' && p.id === 'kimi');
-    return on ? { ...p, configured: true, tail: '…3456' } : { ...p };
+    return on ? { ...p, key: { configured: true, tail: '…3456' } } : { ...p };
   });
 
 const tailOf = (key: string) => `…${key.slice(-4)}`;
@@ -112,9 +158,9 @@ const SettingsScene = ({ state, check }: { state?: string; check?: string }) => 
   const change = (id: PresetId, patch: Partial<IPresetState>) =>
     setStates((have) => have.map((p) => (p.id === id ? { ...p, ...patch } : p)));
   const result = (): TestState => {
-    if (check === 'auth') return { k: 'failed', reason: 'auth', message: null };
-    if (check === 'network') return { k: 'failed', reason: 'network', message: null };
-    if (check === 'rejected') return { k: 'failed', reason: 'rejected', message: 'quota exceeded' };
+    if (check === 'auth') return { k: 'failed', reason: 'unauthorized' };
+    if (check === 'network') return { k: 'failed', reason: 'unreachable' };
+    if (check === 'limit') return { k: 'failed', reason: 'rate-limited' };
     return { k: 'ok' };
   };
   return (
@@ -124,12 +170,12 @@ const SettingsScene = ({ state, check }: { state?: string; check?: string }) => 
           states={states}
           onSave={async (id, key) => {
             await new Promise((resolve) => setTimeout(resolve, 500));
-            change(id, { configured: true, tail: tailOf(key) });
+            change(id, { key: { configured: true, tail: tailOf(key) } });
             return null;
           }}
           onRemove={async (id) => {
             await new Promise((resolve) => setTimeout(resolve, 400));
-            change(id, { configured: false, tail: null });
+            change(id, { key: { configured: false, tail: null } });
             return null;
           }}
           onTest={async () => {
@@ -142,9 +188,11 @@ const SettingsScene = ({ state, check }: { state?: string; check?: string }) => 
   );
 };
 
-const PickerScene = () => {
+const PickerScene = ({ locked = false }: { locked?: boolean }) => {
   const portalRef = useRef<HTMLDivElement>(null);
-  const agents = pickerAgents(MACHINE_AGENTS);
+  const all = pickerAgents(MACHINE_AGENTS);
+  // A created chat shows only its own group.
+  const agents = locked ? all.filter((a) => a.profile === 'kimi') : all;
   const [choice, setChoice] = useState<IModelChoice>({
     provider: 'claude',
     profile: 'kimi',
@@ -162,7 +210,7 @@ const PickerScene = () => {
           onSubmit={() => setDraft('')}
           mode="new"
           onStop={() => Promise.resolve()}
-          picker={{ value: choice, agents, locked: false, onChange: setChoice }}
+          picker={{ value: choice, agents, locked, onChange: setChoice }}
           attachments={[]}
           onFiles={() => undefined}
           onRemoveAttachment={() => undefined}
@@ -189,6 +237,7 @@ const ProvidersGallery = () => {
     root.style.colorScheme = theme;
   }, [theme]);
   if (query.scene === 'picker') return <PickerScene />;
+  if (query.scene === 'chat') return <PickerScene locked />;
   return <SettingsScene state={String(query.state ?? '')} check={String(query.check ?? '')} />;
 };
 

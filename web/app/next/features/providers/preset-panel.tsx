@@ -7,6 +7,7 @@ import {
   isKeyShape,
   type IPresetActions,
   type IPresetState,
+  type TestFailure,
   type TestState,
 } from '@/next/features/providers/model';
 import { FormError, SetButton } from '@/next/features/settings/rows';
@@ -17,18 +18,21 @@ import SecretField from '@/next/ui/secret-field';
 /** «Точно удалить?» waits this long for the second press. */
 const SURE_MS = 4000;
 
+/** What each reason says, in the words of what the person does about it. */
 const TEST_TEXT = {
-  auth: 'next.providers.testAuth',
-  network: 'next.providers.testNetwork',
-  rejected: 'next.providers.testRejected',
-} as const;
+  'no-key': 'next.providers.test.noKey',
+  unauthorized: 'next.providers.test.unauthorized',
+  forbidden: 'next.providers.test.forbidden',
+  'rate-limited': 'next.providers.test.rateLimited',
+  unreachable: 'next.providers.test.unreachable',
+  timeout: 'next.providers.test.timeout',
+  rejected: 'next.providers.test.rejected',
+  page: 'next.providers.test.page',
+} as const satisfies Record<TestFailure, string>;
 
 const testLine = (test: TestState): string | null => {
   if (test.k === 'ok') return t('next.providers.testOk');
-  if (test.k !== 'failed') return null;
-  if (test.reason === 'rejected' && test.message)
-    return t('next.providers.testRejectedWith', { message: test.message });
-  return t(TEST_TEXT[test.reason]);
+  return test.k === 'failed' ? t(TEST_TEXT[test.reason]) : null;
 };
 
 interface IPresetPanelProps extends IPresetActions {
@@ -49,7 +53,8 @@ const PresetPanel = ({ state, vendor, onSave, onRemove, onTest, onSaved }: IPres
   const [test, setTest] = useState<TestState>({ k: 'idle' });
   const field = useRef<HTMLInputElement>(null);
   const alive = useRef(true);
-  const form = !state.configured || replacing;
+  const configured = state.key.configured;
+  const form = !configured || replacing;
 
   useEffect(() => {
     alive.current = true;
@@ -114,14 +119,15 @@ const PresetPanel = ({ state, vendor, onSave, onRemove, onTest, onSaved }: IPres
   };
 
   const line = testLine(test);
-  // The line stays on screen while its row closes.
-  const kept = useRef<{ text: string; ok: boolean }>({ text: '', ok: false });
-  if (line !== null) kept.current = { text: line, ok: test.k === 'ok' };
-  const lastError = useRef('');
-  if (error !== null) lastError.current = error;
+  // The lines stay on screen while their rows close.
+  const [kept, setKept] = useState({ text: '', ok: false });
+  const [keptError, setKeptError] = useState('');
+  const ok = test.k === 'ok';
+  if (line !== null && (kept.text !== line || kept.ok !== ok)) setKept({ text: line, ok });
+  if (error !== null && keptError !== error) setKeptError(error);
   return (
     <div className="hx-preset">
-      <p className="hx-preset__hint">{t(`next.providers.hint.${state.id}`)}</p>
+      {state.hint !== '' && <p className="hx-preset__hint">{state.hint}</p>}
       <div className="hx-reveal" data-open={form}>
         <div className="hx-reveal__in" inert={!form || undefined}>
           <div className="hx-preset__form" data-state={saving ? 'busy' : undefined}>
@@ -147,7 +153,7 @@ const PresetPanel = ({ state, vendor, onSave, onRemove, onTest, onSaved }: IPres
               >
                 {t('next.providers.connect')}
               </SetButton>
-              {state.configured && (
+              {configured && (
                 <SetButton tone="ghost" onClick={stopReplacing}>
                   {t('next.providers.cancel')}
                 </SetButton>
@@ -160,7 +166,7 @@ const PresetPanel = ({ state, vendor, onSave, onRemove, onTest, onSaved }: IPres
         <div className="hx-reveal__in" inert={form || undefined}>
           <div className="hx-preset__saved">
             <Icon name="circle-check" size="sm" />
-            <span>{t('next.providers.keySaved', { tail: state.tail ?? '' })}</span>
+            <span>{t('next.providers.keySaved', { tail: state.key.tail ?? '' })}</span>
           </div>
           <div className="hx-preset__row">
             <SetButton tone="primary" busy={test.k === 'testing'} onClick={() => void check()}>
@@ -177,15 +183,15 @@ const PresetPanel = ({ state, vendor, onSave, onRemove, onTest, onSaved }: IPres
       </div>
       <div className="hx-reveal" data-open={line !== null && !form}>
         <div className="hx-reveal__in">
-          <div className="hx-preset__test" data-ok={kept.current.ok || undefined} role="status">
-            <Icon name={kept.current.ok ? 'circle-check' : 'triangle-alert'} size="sm" />
-            <span>{kept.current.text}</span>
+          <div className="hx-preset__test" data-ok={kept.ok || undefined} role="status">
+            <Icon name={kept.ok ? 'circle-check' : 'triangle-alert'} size="sm" />
+            <span>{kept.text}</span>
           </div>
         </div>
       </div>
       <div className="hx-reveal" data-open={error !== null}>
         <div className="hx-reveal__in">
-          <FormError>{lastError.current}</FormError>
+          <FormError>{keptError}</FormError>
         </div>
       </div>
     </div>

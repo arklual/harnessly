@@ -12,45 +12,42 @@ import ModelsSection from '@/next/features/providers/models-section';
 import type { IPresetState, PresetId, TestState } from '@/next/features/providers/model';
 import { Note } from '@/next/features/settings/rows';
 import { t } from '@/next/i18n';
-import type { Feature, MachineId } from '@/next/protocol/v2';
-import { hasFeature } from '@/next/stores/machines';
+import type { MachineId, ProfileKey } from '@/next/protocol/v2';
 import { Button } from '@/next/ui/button';
 import { Skeleton } from '@/next/ui/skeleton';
 
-/** The capability of a runtime that connects the extra vendors. */
-const PROFILES_FEATURE = 'profiles' as Feature;
-
 type TState = { k: 'loading' } | { k: 'failed'; text: string } | { k: 'ready'; presets: IPresetState[] };
+
+/** An older runtime has no such address: said as that, not as a failure to load. */
+const isMissing = (res: Exclude<Awaited<ReturnType<typeof loadProviders>>, { ok: true }>): boolean =>
+  res.r === 'refused' ? res.code === 'not-found' : res.code === 'http' && res.status === 404;
 
 /** The presets of a machine and the actions on them; the first-run step uses the same hook. */
 export const useProviders = (machine: MachineId, enabled = true) => {
-  const supported = hasFeature(machine, PROFILES_FEATURE);
   const [state, setState] = useState<TState>({ k: 'loading' });
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (!enabled || !supported) return;
+    if (!enabled) return;
     let live = true;
     void loadProviders(machine).then((res) => {
       if (!live) return;
-      if ('ok' in res) setState({ k: 'ready', presets: res.value });
-      else setState((now) => (now.k === 'ready' ? now : { k: 'failed', text: pageText(res) }));
+      if ('ok' in res) setState({ k: 'ready', presets: res.value.profiles });
+      else {
+        const text = isMissing(res) ? t('next.providers.unsupported') : pageText(res);
+        setState((now) => (now.k === 'ready' ? now : { k: 'failed', text }));
+      }
     });
     return () => {
       live = false;
     };
-  }, [enabled, supported, machine, attempt]);
+  }, [enabled, machine, attempt]);
 
-  const change = useCallback((preset: PresetId, patch: Partial<IPresetState>) => {
+  const change = useCallback((preset: PresetId, key: ProfileKey) => {
     setState((now) =>
       now.k !== 'ready'
         ? now
-        : {
-            k: 'ready',
-            presets: now.presets.some((p) => p.id === preset)
-              ? now.presets.map((p) => (p.id === preset ? { ...p, ...patch } : p))
-              : now.presets,
-          },
+        : { k: 'ready', presets: now.presets.map((p) => (p.id === preset ? { ...p, key } : p)) },
     );
   }, []);
 
@@ -58,7 +55,7 @@ export const useProviders = (machine: MachineId, enabled = true) => {
     async (preset: PresetId, key: string): Promise<string | null> => {
       const res = await putProviderKey(machine, preset, key);
       if (!('ok' in res)) return t('next.providers.saveFailed');
-      change(preset, { configured: res.value.configured, tail: res.value.tail });
+      change(preset, res.value);
       return null;
     },
     [machine, change],
@@ -67,7 +64,7 @@ export const useProviders = (machine: MachineId, enabled = true) => {
     async (preset: PresetId): Promise<string | null> => {
       const res = await deleteProviderKey(machine, preset);
       if (!('ok' in res)) return t('next.providers.removeFailed');
-      change(preset, { configured: false, tail: null });
+      change(preset, res.value);
       return null;
     },
     [machine, change],
@@ -75,8 +72,10 @@ export const useProviders = (machine: MachineId, enabled = true) => {
   const onTest = useCallback(
     async (preset: PresetId): Promise<TestState> => {
       const res = await testProvider(machine, preset);
-      if ('ok' in res) return res.value;
-      return { k: 'failed', reason: 'network', message: null };
+      if (!('ok' in res)) return { k: 'failed', reason: 'page' };
+      const { ok, reason } = res.value;
+      if (ok) return { k: 'ok' };
+      return { k: 'failed', reason: reason ?? 'rejected' };
     },
     [machine],
   );
@@ -85,8 +84,7 @@ export const useProviders = (machine: MachineId, enabled = true) => {
     setAttempt((n) => n + 1);
   }, []);
 
-  const view: TState = enabled && !supported ? { k: 'failed', text: t('next.providers.unsupported') } : state;
-  return { state: view, supported, onSave, onRemove, onTest, retry };
+  return { state, onSave, onRemove, onTest, retry };
 };
 
 export const ModelsPage = ({ machine }: { machine: MachineId }) => {
