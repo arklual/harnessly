@@ -33,6 +33,11 @@ export const FEATURES = [
 export type Feature = (typeof FEATURES)[number];
 export const REACHES = ['online', 'unreachable', 'unknown'] as const;
 export type Reach = (typeof REACHES)[number];
+/** How a machine stands, worse later: warn is worth a look, critical is work about to fail. */
+export const HEALTH_LEVELS = ['ok', 'warn', 'critical'] as const;
+export type HealthLevel = (typeof HEALTH_LEVELS)[number];
+export const HEALTH_METRICS = ['disk', 'mem', 'cpu'] as const;
+export type HealthMetric = (typeof HEALTH_METRICS)[number];
 export const AGENT_INSTALL_STATUSES = ['ready', 'missing', 'login-required'] as const;
 export type AgentInstallStatus = (typeof AGENT_INSTALL_STATUSES)[number];
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] as const;
@@ -286,6 +291,19 @@ export interface Machine {
   runtime: RuntimeInfo | null; // null: the runtime did not answer /api/v2/hello
   agents: MachineAgent[];
   load?: MachineLoad; // only while subscribed with {load: true}
+  /** The machine's own judgement of its disk, memory and CPU; absent where the source does not judge it. */
+  health?: MachineHealth;
+}
+/** Level is the worst of issues; issues are worst first, then disk, mem, cpu, and empty when ok. */
+export interface MachineHealth {
+  level: HealthLevel;
+  /** When the machine came to this level. */
+  since: Ms;
+  issues: HealthIssue[];
+}
+export interface HealthIssue {
+  metric: HealthMetric;
+  level: Exclude<HealthLevel, 'ok'>;
 }
 export interface RuntimeInfo {
   version: string;
@@ -1152,7 +1170,14 @@ export type SnapshotFrame =
   | (SnapshotBase & { ch: ConvChannel; data: ConvSnapshot });
 
 export type MachineEvent =
-  | { type: 'machine_status'; reach: Reach; runtime: RuntimeInfo | null; agents: MachineAgent[] }
+  | {
+      type: 'machine_status';
+      reach: Reach;
+      runtime: RuntimeInfo | null;
+      agents: MachineAgent[];
+      /** Absent: the health the page holds stays as it was. */
+      health?: MachineHealth;
+    }
   | { type: 'machine_load'; load: MachineLoad };
 export type ConvsEvent =
   | { type: 'conversation_upsert'; conv: Conversation }
@@ -1393,9 +1418,13 @@ function variants<D extends string, M extends Record<string, Shape>, B extends S
   disc: D,
   kinds: M,
   base?: B,
+  optional?: Partial<Record<keyof M, Shape>>,
 ): Decoder<{ [K in keyof M & string]: { [P in D]: K } & Out<B> & Out<M[K]> }[keyof M & string]> {
   const decoders = new Map(
-    Object.entries(kinds).map(([k, shape]) => [k, object({ [disc]: constant(k), ...base, ...shape })]),
+    Object.entries(kinds).map(([k, shape]) => [
+      k,
+      object({ [disc]: constant(k), ...base, ...shape }, optional?.[k]),
+    ]),
   );
   return (v, p) => {
     const kind = record(v, p)[disc];
@@ -1469,6 +1498,11 @@ const machineLoad: Decoder<MachineLoad> = object({
   diskTotal: int,
   busyAgents: int,
 });
+const machineHealth: Decoder<MachineHealth> = object({
+  level: oneOf(HEALTH_LEVELS),
+  since: ms,
+  issues: array(object({ metric: oneOf(HEALTH_METRICS), level: oneOf(['warn', 'critical'] as const) })),
+});
 const machine: Decoder<Machine> = object(
   {
     id,
@@ -1479,7 +1513,7 @@ const machine: Decoder<Machine> = object(
     runtime: nullable(runtimeInfo),
     agents: array(machineAgent),
   },
-  { load: machineLoad },
+  { load: machineLoad, health: machineHealth },
 );
 /** Ultracode was a level of the effort before it became a mode: an effort "ultracode" is xhigh with the mode on. */
 const LEGACY_ULTRACODE = 'ultracode';
@@ -2053,7 +2087,9 @@ const convEventKinds = {
   background_removed: { id },
   shots_set: { shots: array(shot) },
 } satisfies Record<ConvEventType, Shape>;
-const machineEvent: Decoder<MachineEvent> = variants('type', machineEventKinds);
+const machineEvent: Decoder<MachineEvent> = variants('type', machineEventKinds, undefined, {
+  machine_status: { health: machineHealth },
+});
 const convsEvent: Decoder<ConvsEvent> = variants('type', convsEventKinds);
 const convEvent: Decoder<ConvEvent> = variants('type', convEventKinds);
 

@@ -55,7 +55,7 @@ class Hub {
     this.o = o;
   }
 
-  /** Opens a socket for each machine; the active one holds machine and convs, the rest convs. */
+  /** Opens a socket for each machine; each holds convs and its record, the active one its record with load. */
   start(machines: MachineId[], active: MachineId | null): void {
     batch(() => {
       for (const m of machines) this.ensure(m);
@@ -85,7 +85,8 @@ class Hub {
       probe: () => (this.o.probe ?? probeMachine)(m),
     });
     this.clients.set(m, c);
-    this.held.set(m, [c.subscribe('convs')]);
+    // Every machine holds its record too (without load): its health colours its dot among the other machines.
+    this.held.set(m, [c.subscribe('convs'), c.subscribe('machine')]);
     c.start();
     return c;
   }
@@ -93,18 +94,19 @@ class Hub {
   setActive(m: MachineId | null): void {
     const prev = activeMachineStore.get();
     if (prev === m) return;
-    if (prev) {
-      const list = this.held.get(prev) ?? [];
-      // The previous machine keeps only convs.
-      list.slice(1).forEach((release) => release());
-      this.held.set(prev, list.slice(0, 1));
-    }
+    if (prev) this.holdMachine(prev, false);
     activeMachineStore.set(m);
-    if (m) {
-      const c = this.ensure(m);
-      // The machine card at the bottom of the sidebar shows its load: the active machine reports it every 2 s.
-      this.held.get(m)?.push(c.subscribe('machine', { load: true }));
-    }
+    // The machine card at the bottom of the sidebar shows its load: the active machine reports it every 2 s.
+    if (m) this.holdMachine(m, true);
+  }
+
+  /** The machine keeps convs and holds its record anew, with load or without (a channel's options are its first
+   *  holder's, so the record is let go before it is held the other way). */
+  private holdMachine(m: MachineId, load: boolean): void {
+    const c = this.ensure(m);
+    const list = this.held.get(m) ?? [];
+    list.slice(1).forEach((release) => release());
+    this.held.set(m, [...list.slice(0, 1), c.subscribe('machine', load ? { load: true } : undefined)]);
   }
 
   /** Holds a conversation's channel and its place in the cache; the release lets both go. */

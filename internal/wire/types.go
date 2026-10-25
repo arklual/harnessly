@@ -28,6 +28,8 @@ type Machine struct {
 	Runtime    *RuntimeInfo   `json:"runtime"` // nil: the runtime did not answer /api/v2/hello
 	Agents     []MachineAgent `json:"agents"`
 	Load       *MachineLoad   `json:"load,omitempty"` // only while a subscriber asked for {load: true}
+	// Health is the machine's own judgement of its disk, memory and CPU; absent where the source does not judge it.
+	Health *MachineHealth `json:"health,omitempty"`
 }
 
 // RuntimeInfo is what a machine's runtime says of itself.
@@ -71,6 +73,21 @@ type MachineLoad struct {
 	DiskFree   int64   `json:"diskFree"`
 	DiskTotal  int64   `json:"diskTotal"`
 	BusyAgents int     `json:"busyAgents"`
+}
+
+// MachineHealth is how the machine judges its own load (internal/machines/health.go): ok, or what runs short and how
+// badly. Level is the worst of Issues; Issues are worst first, then disk, mem, cpu, and empty when ok. Since is when the
+// machine came to this level.
+type MachineHealth struct {
+	Level  HealthLevel   `json:"level"`
+	Since  Ms            `json:"since"`
+	Issues []HealthIssue `json:"issues"`
+}
+
+// HealthIssue is one metric past its line: warn or critical, never ok.
+type HealthIssue struct {
+	Metric HealthMetric `json:"metric"`
+	Level  HealthLevel  `json:"level"`
 }
 
 // Project is a folder on a machine made a project; its id is the machine's own and is not to be parsed.
@@ -863,11 +880,13 @@ type Event interface {
 	Validate() error
 }
 
-// MachineStatusEv: the machine's reach, runtime or agents changed.
+// MachineStatusEv: the machine's reach, runtime, agents or health changed. An event without health leaves the health
+// the page holds as it was.
 type MachineStatusEv struct {
 	Reach   Reach          `json:"reach"`
 	Runtime *RuntimeInfo   `json:"runtime"`
 	Agents  []MachineAgent `json:"agents"`
+	Health  *MachineHealth `json:"health,omitempty"`
 }
 
 // MachineLoadEv is the machine's load, every 2 s while a subscriber asked for it.
@@ -1401,6 +1420,30 @@ const (
 
 // Reaches is every Reach, in the schema's order.
 var Reaches = []Reach{ReachOnline, ReachUnreachable, ReachUnknown}
+
+// HealthLevel is how a machine stands: ok, warn (worth a look) or critical (work is about to fail).
+type HealthLevel string
+
+const (
+	HealthOK       HealthLevel = "ok"
+	HealthWarn     HealthLevel = "warn"
+	HealthCritical HealthLevel = "critical"
+)
+
+// HealthLevels is every HealthLevel, in the schema's order (worse later).
+var HealthLevels = []HealthLevel{HealthOK, HealthWarn, HealthCritical}
+
+// HealthMetric is what a health issue is about: the data folder's disk, memory (with swap-in), sustained CPU.
+type HealthMetric string
+
+const (
+	HealthDisk HealthMetric = "disk"
+	HealthMem  HealthMetric = "mem"
+	HealthCPU  HealthMetric = "cpu"
+)
+
+// HealthMetrics is every HealthMetric, in the schema's order.
+var HealthMetrics = []HealthMetric{HealthDisk, HealthMem, HealthCPU}
 
 // AgentInstallStatus is whether an agent CLI can run on a machine.
 type AgentInstallStatus string

@@ -12,10 +12,17 @@
 //   &tabs=1|many                       the strip of chat tabs over the window (many: more than fit)
 //   &max=1                             the pane open «во всю ширину»
 //   &paneTabs=many                     more tabs in the pane's strip, one with a long title
+//   &health=ok|warn|critical           the machine's own verdict (default warn): its dot, banner, card and notification
+//   &theme=light|dark&lang=ru|en       the look and the language of the texts that are keys
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import ChatHeader from '@/next/features/header/chat-header';
 import NotificationCenter, { type INotification } from '@/next/features/notifications/notification-center';
 import { notificationsFromChats } from '@/next/features/notifications/from-chats';
+import { notificationsFromMachines } from '@/next/features/notifications/from-machines';
+import { alertOf, cardOf, choiceOf } from '@/next/bindings/shell-model';
+import { pinLocale } from '@/next/i18n';
+import type { HealthIssue, HealthLevel, MachineLoad } from '@/next/protocol/v2';
+import type { MachineView } from '@/next/stores/machines';
 import { toast, ToastHost } from '@/next/ui/toast';
 import SearchDialog from '@/next/features/search/search-dialog';
 import { CHAT_SCOPES, recentChats, searchChats } from '@/next/features/search/search-chats';
@@ -34,12 +41,8 @@ import NewProjectDialog from '@/next/features/sidebar/new-project-dialog';
 import Sidebar from '@/next/features/sidebar/sidebar';
 import {
   CHAT_STATUS,
-  MACHINE_HEALTH,
-  MACHINE_TONE,
   SIDEBAR_VIEW,
   type IChatActions,
-  type IMachineCard,
-  type IMachineChoice,
   type ISidebarChat,
   type ISidebarFavorites,
   type ISidebarProject,
@@ -71,6 +74,8 @@ const SLOW = params.get('slow') === '1';
 const FAVS = params.get('favs');
 const TABS = params.get('tabs');
 const PANE_TABS_MANY = params.get('paneTabs') === 'many';
+const THEME = params.get('theme') === 'dark' ? 'dark' : 'light';
+pinLocale(params.get('lang') === 'en' ? 'en' : 'ru');
 
 const STRIP_TABS: readonly IStripTab[] = [
   {
@@ -366,30 +371,88 @@ const seedChats = (now: number): ISidebarChat[] => {
   ];
 };
 
-const MACHINE: IMachineCard = {
-  id: 'runner-2',
-  name: 'Моя ВМ',
-  health: MACHINE_HEALTH.warn,
-  issue: { title: 'Мало места на диске.', text: 'Осталось 6 ГБ — сборки могут падать.' },
-  meters: [
-    { id: 'cpu', icon: 'cpu', label: 'Процессор', value: '38%', ratio: 0.38, tone: MACHINE_TONE.normal },
-    {
-      id: 'mem',
-      icon: 'memory-stick',
-      label: 'Память · 32 ГБ',
-      value: '61%',
-      ratio: 0.61,
-      tone: MACHINE_TONE.normal,
-    },
-    { id: 'disk', icon: 'hard-drive', label: 'Диск', value: '6 ГБ', ratio: 0.94, tone: MACHINE_TONE.warn },
-  ],
-  notes: ['2 приложения', '3 агента работают'],
-};
+const GB = 1024 ** 3;
+const BOOTED = Date.now();
 
-const OTHERS: readonly IMachineChoice[] = [
-  { id: 'dev-department', name: 'Ромина ВМ', health: MACHINE_HEALTH.ok, note: 'dev-department', off: false },
-  { id: 'macbook', name: 'MacBook', health: MACHINE_HEALTH.off, note: 'не в сети 2 ч', off: true },
+/** The machine's load and its verdict per state of `&health`, the way the runtime sends them. */
+const HEALTH_STATES = {
+  ok: {
+    load: { cpu: 0.38, memUsed: 12.4 * GB, memTotal: 32 * GB, diskFree: 120 * GB, diskTotal: 260 * GB },
+    issues: [],
+    other: [],
+  },
+  warn: {
+    load: { cpu: 0.42, memUsed: 19.6 * GB, memTotal: 32 * GB, diskFree: 21 * GB, diskTotal: 260 * GB },
+    issues: [{ metric: 'disk', level: 'warn' }],
+    other: [{ metric: 'mem', level: 'warn' }],
+  },
+  critical: {
+    load: { cpu: 0.96, memUsed: 28.9 * GB, memTotal: 32 * GB, diskFree: 2.6 * GB, diskTotal: 260 * GB },
+    issues: [
+      { metric: 'disk', level: 'critical' },
+      { metric: 'mem', level: 'warn' },
+      { metric: 'cpu', level: 'warn' },
+    ],
+    other: [{ metric: 'mem', level: 'critical' }],
+  },
+} as const satisfies Record<
+  HealthLevel,
+  {
+    load: Omit<MachineLoad, 'at' | 'busyAgents'>;
+    issues: readonly HealthIssue[];
+    other: readonly HealthIssue[];
+  }
+>;
+const HEALTH_PARAM = params.get('health');
+const HEALTH: HealthLevel = HEALTH_PARAM === 'ok' || HEALTH_PARAM === 'critical' ? HEALTH_PARAM : 'warn';
+const levelOf = (issues: readonly HealthIssue[]): HealthLevel => issues[0]?.level ?? 'ok';
+
+const viewOf = (
+  id: string,
+  name: string,
+  issues: readonly HealthIssue[],
+  load?: Omit<MachineLoad, 'at' | 'busyAgents'>,
+  reach: MachineView['machine']['reach'] = 'online',
+): MachineView => ({
+  machine: {
+    id,
+    name,
+    host: `${id}.tl.ticksly.ru`,
+    reach,
+    lastSeenAt: BOOTED,
+    runtime: { version: '1.82.0', proto: 2, features: [] },
+    agents: [
+      {
+        provider: 'claude',
+        version: '2.3.1',
+        status: 'ready',
+        models: [],
+        canSwitchModel: true,
+      },
+    ],
+    ...(load ? { load: { ...load, at: BOOTED, busyAgents: 3 } } : {}),
+    health: { level: levelOf(issues), since: BOOTED - 4 * MIN, issues: [...issues] },
+  },
+  runtime: 'v2',
+  epoch: null,
+  features: [],
+  limits: null,
+});
+
+const STATE = HEALTH_STATES[HEALTH];
+const MACHINE_VIEW = viewOf('runner-2', 'Моя ВМ', STATE.issues, STATE.load);
+const OTHER_VIEWS = [
+  viewOf('dev-department', 'Ромина ВМ', STATE.other),
+  viewOf('macbook', 'MacBook', [], undefined, 'unreachable'),
 ];
+const MACHINE = cardOf(MACHINE_VIEW, false);
+const OTHERS = OTHER_VIEWS.map(choiceOf);
+const MACHINE_NOTICES = [MACHINE_VIEW, ...OTHER_VIEWS].flatMap(({ machine }) => {
+  const alert = alertOf(machine, false);
+  return alert && machine.health
+    ? [{ id: machine.id, name: machine.name, alert, since: machine.health.since }]
+    : [];
+});
 
 const sessionsOf = (now: number): IResumeSession[] => [
   {
@@ -582,7 +645,18 @@ const Gallery = () => {
 
   const listChats = listOf(chats);
   const chat = chats.find((item) => item.id === currentId) ?? null;
-  const notifications: readonly INotification[] | null = notificationsFromChats(listChats);
+  const fromChats = notificationsFromChats(listChats);
+  const notifications: readonly INotification[] | null = fromChats && [
+    ...notificationsFromMachines(MACHINE_NOTICES),
+    ...fromChats,
+  ];
+  const [machineReveal, setMachineReveal] = useState(0);
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = THEME;
+    root.classList.toggle('dark', THEME === 'dark');
+    root.style.colorScheme = THEME;
+  }, []);
 
   const sidebar = (
     <Sidebar
@@ -598,6 +672,7 @@ const Gallery = () => {
       person={{ name: 'Сергей' }}
       machine={MACHINE}
       otherMachines={OTHERS}
+      machineReveal={machineReveal}
       unread={(notifications ?? []).length > 0}
       notificationsOpen={notif !== null}
       searchOpen={searchOpen}
@@ -681,7 +756,8 @@ const Gallery = () => {
             onClose={() => setNotif(null)}
             onOpenItem={(item) => {
               setNotif(null);
-              setCurrentId(item.chatId);
+              if (item.chatId) setCurrentId(item.chatId);
+              else setMachineReveal((n) => n + 1);
             }}
             onReadAll={() => answer(failOnce, 'read-all')}
           />
