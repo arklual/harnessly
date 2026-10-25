@@ -1,0 +1,263 @@
+// The canvas of a design on screen (TCK-3156): ⌘/Ctrl + wheel or a trackpad's pinch zooms around the cursor, the wheel
+// alone and a two-finger swipe pan, a drag of the empty area (or of anything while Space is held, or with the middle
+// button) pans, two fingers pinch on a touch screen. The view is written to custom properties on the area (--zx, --zy,
+// --zs: the box's transform) and on the section (--zs, --zcx, --zcy: how a point of the section moves with it, which
+// the edit card follows), once a frame, without a render; the scale the person reads is state.
+//
+// The page itself is a frame of another document: a wheel over it scrolls the page, as it should, and never reaches
+// here. Holding Space lays a shield over the frame, so the canvas takes the wheel and the drag there too.
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import type { IPoint } from '@/next/features/designly/site-drag';
+import {
+  isFit,
+  keptInView,
+  panBy,
+  shiftOf,
+  unzoomed,
+  wheelFactor,
+  ZOOM,
+  ZOOM_FIT,
+  zoomAt,
+  zoomPct,
+  type IZoom,
+} from '@/next/features/designly/site-zoom';
+
+export interface ICanvasZoom {
+  /** The scale the person reads, in percent. */
+  pct: number;
+  zoomed: boolean;
+  canIn: boolean;
+  canOut: boolean;
+  zoomIn: () => void;
+  zoomOut: () => void;
+  fit: () => void;
+  /** A point of the section picked on the zoomed page, carried back to the fit (where the edit card keeps it). */
+  toFit: (at: IPoint) => IPoint;
+}
+
+/** What a press on the canvas must leave alone: its controls, the handles of «Резина», the pins. */
+const CONTROLS = 'button, a, input, textarea, select, [role="button"], .hx-vpgrab, .hx-ovw';
+
+const typing = (target: EventTarget | null) =>
+  (target as Element | null)?.closest?.('input, textarea, select, [contenteditable]') != null;
+
+export const useCanvasZoom = (
+  areaRef: RefObject<HTMLElement | null>,
+  sectionRef: RefObject<HTMLElement | null>,
+  fit: number,
+  on: boolean,
+  /** A new device, size or turn: the view goes back to the fit. */
+  resetKey: string,
+): ICanvasZoom => {
+  const view = useRef<IZoom>(ZOOM_FIT);
+  const shift = useRef<IPoint>({ x: 0, y: 0 });
+  const [shown, setShown] = useState<IZoom>(ZOOM_FIT);
+
+  /** The box's corner as the layout put it, in the client's pixels (a transform does not move offsets). */
+  const originOf = (area: HTMLElement): IPoint | null => {
+    const box = area.querySelector<HTMLElement>('.hx-vpbox');
+    if (!box) return null;
+    const r = area.getBoundingClientRect();
+    return { x: r.left + box.offsetLeft, y: r.top + box.offsetTop };
+  };
+
+  /** The view as the canvas can take it: the box never leaves the area entirely. */
+  const bound = (z: IZoom): IZoom => {
+    const area = areaRef.current;
+    const box = area?.querySelector<HTMLElement>('.hx-vpbox');
+    if (!area || !box) return z;
+    return keptInView(
+      z,
+      { x: box.offsetLeft, y: box.offsetTop, w: box.offsetWidth, h: box.offsetHeight },
+      { w: area.clientWidth, h: area.clientHeight },
+    );
+  };
+
+  const apply = (want: IZoom, smooth: boolean) => {
+    const next = bound(want);
+    view.current = next;
+    const area = areaRef.current;
+    const section = sectionRef.current;
+    if (!area || !section) return;
+    const origin = originOf(area);
+    const home = section.getBoundingClientRect();
+    shift.current = origin
+      ? shiftOf(next, { x: origin.x - home.left, y: origin.y - home.top })
+      : { x: 0, y: 0 };
+    area.dataset.zsmooth = String(smooth);
+    section.dataset.zsmooth = String(smooth);
+    area.dataset.zoomed = String(!isFit(next));
+    area.style.setProperty('--zx', `${next.x}px`);
+    area.style.setProperty('--zy', `${next.y}px`);
+    area.style.setProperty('--zs', String(next.s));
+    section.style.setProperty('--zs', String(next.s));
+    section.style.setProperty('--zcx', `${shift.current.x}px`);
+    section.style.setProperty('--zcy', `${shift.current.y}px`);
+    setShown(next);
+  };
+  const latestApply = useRef(apply);
+  const latestBound = useRef(bound);
+  useLayoutEffect(() => {
+    latestApply.current = apply;
+    latestBound.current = bound;
+  });
+
+  // Another device or size, or the canvas is not offered: the view is the fit.
+  useLayoutEffect(() => {
+    latestApply.current(ZOOM_FIT, false);
+  }, [resetKey, on]);
+
+  // The area changes its size (the pane is dragged wider): the box's corner moved, the card's carry is counted again.
+  useEffect(() => {
+    const area = areaRef.current;
+    if (!area || !on) return;
+    const observer = new ResizeObserver(() => latestApply.current(view.current, false));
+    observer.observe(area);
+    return () => observer.disconnect();
+  }, [areaRef, on]);
+
+  useEffect(() => {
+    const area = areaRef.current;
+    if (!area || !on) return;
+    let frame = 0;
+    let pending: IZoom | null = null;
+    const schedule = (want: IZoom) => {
+      const next = latestBound.current(want);
+      pending = next;
+      view.current = next;
+      if (frame !== 0) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (pending) latestApply.current(pending, false);
+        pending = null;
+      });
+    };
+    const local = (client: IPoint): IPoint => {
+      const origin = originOf(area);
+      return origin ? { x: client.x - origin.x, y: client.y - origin.y } : client;
+    };
+
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      if (event.ctrlKey || event.metaKey) {
+        const z = view.current;
+        schedule(zoomAt(z, local({ x: event.clientX, y: event.clientY }), z.s * wheelFactor(event.deltaY)));
+      } else schedule(panBy(view.current, -event.deltaX, -event.deltaY));
+    };
+
+    // Space held over the canvas: the shield covers the page, the cursor is a hand.
+    let over = false;
+    let space = false;
+    const setSpace = (value: boolean) => {
+      space = value;
+      area.dataset.space = String(value);
+    };
+    const onEnter = () => {
+      over = true;
+    };
+    const onLeave = () => {
+      over = false;
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code !== 'Space' || !over || typing(event.target) || event.repeat) {
+        if (event.code === 'Space' && space) event.preventDefault();
+        return;
+      }
+      event.preventDefault();
+      setSpace(true);
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.code === 'Space' && space) setSpace(false);
+    };
+    const onBlur = () => setSpace(false);
+
+    // The pointers on the canvas: one pans, two pinch.
+    const pointers = new Map<number, IPoint>();
+    let pinch: { dist: number; mid: IPoint } | null = null;
+    const pinchOf = (): { dist: number; mid: IPoint } | null => {
+      const [a, b] = [...pointers.values()];
+      if (!a || !b) return null;
+      return { dist: Math.hypot(a.x - b.x, a.y - b.y), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
+    };
+    const onDown = (event: PointerEvent) => {
+      const target = event.target as Element;
+      const free = space || event.button === 1 || pointers.size > 0;
+      if (!free && (event.button !== 0 || target.closest(CONTROLS))) return;
+      // A left press on the page's case (not on its empty area) is the page's: only Space or the middle button pan it.
+      if (!free && event.pointerType === 'mouse' && target.closest('.hx-vpbox')) return;
+      event.preventDefault();
+      area.setPointerCapture(event.pointerId);
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      pinch = pinchOf();
+      area.dataset.panning = 'true';
+    };
+    const onMove = (event: PointerEvent) => {
+      const was = pointers.get(event.pointerId);
+      if (!was) return;
+      const now = { x: event.clientX, y: event.clientY };
+      pointers.set(event.pointerId, now);
+      if (pointers.size >= 2 && pinch) {
+        const next = pinchOf();
+        if (!next) return;
+        const z = view.current;
+        const zoomed = pinch.dist > 0 ? zoomAt(z, local(next.mid), (z.s * next.dist) / pinch.dist) : z;
+        schedule(panBy(zoomed, next.mid.x - pinch.mid.x, next.mid.y - pinch.mid.y));
+        pinch = next;
+        return;
+      }
+      schedule(panBy(view.current, now.x - was.x, now.y - was.y));
+    };
+    const onUp = (event: PointerEvent) => {
+      if (!pointers.delete(event.pointerId)) return;
+      pinch = pinchOf();
+      if (pointers.size === 0) area.dataset.panning = 'false';
+    };
+
+    area.addEventListener('wheel', onWheel, { passive: false });
+    area.addEventListener('pointerenter', onEnter);
+    area.addEventListener('pointerleave', onLeave);
+    area.addEventListener('pointerdown', onDown);
+    area.addEventListener('pointermove', onMove);
+    area.addEventListener('pointerup', onUp);
+    area.addEventListener('pointercancel', onUp);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      cancelAnimationFrame(frame);
+      area.removeEventListener('wheel', onWheel);
+      area.removeEventListener('pointerenter', onEnter);
+      area.removeEventListener('pointerleave', onLeave);
+      area.removeEventListener('pointerdown', onDown);
+      area.removeEventListener('pointermove', onMove);
+      area.removeEventListener('pointerup', onUp);
+      area.removeEventListener('pointercancel', onUp);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+      area.dataset.space = 'false';
+      area.dataset.panning = 'false';
+    };
+  }, [areaRef, on]);
+
+  /** A step of the buttons, around the middle of the area. */
+  const step = (factor: number) => {
+    const area = areaRef.current;
+    const origin = area ? originOf(area) : null;
+    if (!area || !origin) return;
+    const r = area.getBoundingClientRect();
+    const at = { x: r.left + r.width / 2 - origin.x, y: r.top + r.height / 2 - origin.y };
+    apply(zoomAt(view.current, at, view.current.s * factor), true);
+  };
+
+  return {
+    pct: zoomPct(fit, shown),
+    zoomed: !isFit(shown),
+    canIn: shown.s < ZOOM.max,
+    canOut: shown.s > ZOOM.min,
+    zoomIn: () => step(ZOOM.step),
+    zoomOut: () => step(1 / ZOOM.step),
+    fit: () => apply(ZOOM_FIT, true),
+    toFit: (at) => unzoomed(view.current, shift.current, at),
+  };
+};

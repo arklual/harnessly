@@ -16,17 +16,20 @@ import {
   type TStyleKey,
 } from '@/next/features/designly/element-style';
 import { pickedLabel, type IPicked, type IPickedLook } from '@/next/features/designly/page-bridge';
+import { dragNote, keepNotePos, readNotePos } from '@/next/features/designly/note-drag';
+import type { IPoint } from '@/next/features/designly/site-drag';
 import { plural, t } from '@/next/i18n';
 import { PRESENCE, useLeavingList, usePresence, usePresentFlag } from '@/next/ui/presence';
 import '@/next/styles/notes.css';
 
-const NOTE_OUT_MS = 180;
+export const NOTE_OUT_MS = 180;
 const LIST_OUT_MS = 200;
 const PIN_OUT_MS = 200;
 const LASSO_OUT_MS = 160;
 const SWATCHES_OUT_MS = 160;
 
-/** Where a note opens: the block's bottom-left corner in the section's pixels, and the side it opens to. */
+/** Where a note opens: the block's bottom-left corner in the section's pixels with the canvas at its fit (the card
+ *  follows the canvas's zoom through --zs/--zcx/--zcy), and the side it opens to. */
 export interface INoteAt {
   x: number;
   y: number;
@@ -86,6 +89,8 @@ export interface INotePopoverProps {
   onStyle: (style: IStyleEdit) => void;
   /** The page no longer has the block: the look cannot be shown on it. */
   gone: boolean;
+  /** Another page is on screen: the card steps away (it comes back with its page). */
+  hidden?: boolean;
 }
 
 /** The colour of a swatch reaches the CSS through a custom property of its own, not through a style attribute. */
@@ -270,10 +275,14 @@ export const NotePopover = ({
   onDelete,
   onStyle,
   gone,
+  hidden = false,
 }: INotePopoverProps) => {
   const ref = useRef<HTMLDivElement>(null);
   const [closing, setClosing] = useState(false);
-  const [tune, setTune] = useState(true);
+  // The block's settings are folded until asked for: the card opens small, over less of the page.
+  const [tune, setTune] = useState(false);
+  // Where the person moved the card (this session's); null while it stands at its block.
+  const [moved, setMoved] = useState<IPoint | null>(readNotePos);
   const { look } = draft.picked;
   const wants = needsText && !text.trim() && !hasEdit(draft.style);
 
@@ -283,6 +292,23 @@ export const NotePopover = ({
     el.style.setProperty('--nx', `${draft.at.x}px`);
     el.style.setProperty('--ny', `${draft.at.y}px`);
   }, [draft.at.x, draft.at.y]);
+
+  useLayoutEffect(() => {
+    if (!moved) return;
+    ref.current?.style.setProperty('--mx', `${moved.x}px`);
+    ref.current?.style.setProperty('--my', `${moved.y}px`);
+  }, [moved]);
+
+  // Its height goes to the CSS, which keeps the whole card inside the view as the settings unfold.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => el.style.setProperty('--nh', `${el.offsetHeight}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   const leave = (then: () => void) => {
     setClosing(true);
@@ -298,12 +324,28 @@ export const NotePopover = ({
       ref={ref}
       className="hx-note hx-ann"
       data-side={draft.at.right ? 'end' : 'start'}
-      data-state={closing ? 'closing' : 'open'}
+      data-state={closing || hidden ? 'closing' : 'open'}
       data-tune={look !== null && tune}
+      data-moved={moved !== null}
       role="dialog"
       aria-label={t('next.notes.dialog')}
+      aria-hidden={hidden}
+      inert={hidden}
     >
-      <div className="hx-ann__plate">
+      <div
+        className="hx-ann__plate"
+        onPointerDown={(event) =>
+          dragNote(event, (at) => {
+            setMoved(at);
+            keepNotePos(at);
+          })
+        }
+        onDoubleClick={() => {
+          setMoved(null);
+          keepNotePos(null);
+        }}
+      >
+        <span className="hx-ann__grip" aria-hidden="true" />
         <AnnotateQuote
           lead={`<${draft.picked.tag}>`}
           text={draft.picked.text || draft.picked.component || ''}
@@ -358,7 +400,9 @@ export const NotePopover = ({
           onClick={() => leave(onDelete)}
         >
           <Icon name="trash-2" size="sm" />
-          <span className="hx-tip">{t('next.notes.deleteTip')}</span>
+          <span className="hx-tip" data-pos="below">
+            {t('next.notes.deleteTip')}
+          </span>
         </button>
         <span className="hx-spacer" />
         {mic && (
@@ -370,7 +414,7 @@ export const NotePopover = ({
             onClick={mic.onToggle}
           >
             <Icon name="mic" />
-            <span className="hx-tip" data-align="end">
+            <span className="hx-tip" data-pos="below" data-align="end">
               {t('next.notes.dictate')}
             </span>
           </button>
@@ -383,7 +427,7 @@ export const NotePopover = ({
           onClick={ok}
         >
           <Icon name="arrow-up" />
-          <span className="hx-tip" data-align="end">
+          <span className="hx-tip" data-pos="below" data-align="end">
             {t('next.notes.toMessage')}
             <kbd>↵</kbd>
           </span>

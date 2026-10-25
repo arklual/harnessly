@@ -2704,117 +2704,6 @@
   inset: 0;
   pointer-events: none;
 }
-.hx-site-sk {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  background: #0f0f13;
-}
-.hx-site-sk__page {
-  display: flex;
-  flex-direction: column;
-  gap: var(--hx-space-4);
-  height: 100%;
-  padding: var(--hx-space-4);
-  box-sizing: border-box;
-}
-.hx-site-sk .hx-sk {
-  flex: none;
-  border-radius: 10px;
-  background: rgb(255 255 255 / 0.055);
-}
-.hx-site-sk .hx-sk::after {
-  background: linear-gradient(100deg, transparent 35%, rgb(255 255 255 / 0.05) 50%, transparent 65%);
-}
-.hx-site-sk__bar {
-  display: flex;
-  align-items: center;
-  gap: var(--hx-space-3);
-  flex: none;
-  height: 40px;
-}
-.hx-site-sk .hx-site-sk__logo {
-  width: 88px;
-  height: 22px;
-  margin-right: auto;
-}
-.hx-site-sk .hx-site-sk__nav {
-  width: 52px;
-  height: 12px;
-}
-.hx-site-sk .hx-site-sk__avatar {
-  width: 28px;
-  height: 28px;
-  border-radius: var(--hx-radius-full);
-}
-.hx-site-sk .hx-site-sk__title {
-  width: 38%;
-  min-width: 120px;
-  height: 26px;
-}
-.hx-site-sk__cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
-  gap: var(--hx-space-3);
-  flex: none;
-}
-.hx-site-sk .hx-site-sk__card {
-  height: 84px;
-}
-.hx-site-sk .hx-site-sk__chart {
-  flex: 1;
-  min-height: 120px;
-}
-.hx-site-sk__rows {
-  display: flex;
-  flex-direction: column;
-  gap: var(--hx-space-3);
-  flex: none;
-}
-.hx-site-sk .hx-site-sk__row {
-  height: 14px;
-}
-.hx-site-sk__status {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--hx-space-2);
-  max-width: calc(100% - 2 * var(--hx-space-4));
-  padding: var(--hx-space-2) var(--hx-space-4);
-  border: 1px solid rgb(255 255 255 / 0.09);
-  border-radius: var(--hx-radius-full);
-  background: rgb(20 20 26 / 0.86);
-  color: var(--hx-p-gray-300);
-  font-size: var(--hx-text-sm);
-  transform: translate(-50%, -50%);
-  backdrop-filter: blur(8px);
-}
-.hx-site-sk__dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: var(--hx-radius-full);
-  background: var(--hx-accent);
-  animation: hx-site-sk-pulse 1.6s ease-in-out infinite;
-}
-.hx-site-sk__text {
-  animation: hx-fade-in var(--hx-dur-md) ease backwards;
-}
-@keyframes hx-site-sk-pulse {
-  50% {
-    opacity: 0.35;
-    transform: scale(0.8);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .hx-site-sk__dot,
-  .hx-site-sk__text {
-    animation: none;
-  }
-}
 /* The open chat is the usual chat (TCK-3156): its feed and its field fill the column or the window under the head, and
    the island — the folded chat — steps away while it is open and comes back when it folds. */
 .hx-site__conv {
@@ -2938,4 +2827,228 @@
   .hx-site__conv > .hx-chat {
     animation: none;
   }
+}
+
+/* The wait for a page (TCK-3156): the design's icon dimmed in a spinning ring and one line under it, in the middle of
+   the screen; it fades in late, so a quick load never flashes it, and Swap crossfades it with the page. */
+.hx-site-load {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  width: 100%;
+  height: 100%;
+  padding: 16px;
+  box-sizing: border-box;
+  background: #0f0f13;
+  color: var(--hx-p-gray-300);
+  font-size: var(--hx-text-sm);
+  text-align: center;
+  animation: hx-fade-in 260ms ease 150ms backwards;
+}
+.hx-site-load__mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+}
+.hx-site-load__icon {
+  opacity: 0.4;
+}
+.hx-site-load__spin {
+  position: absolute;
+  inset: 0;
+  border: 2px solid rgb(255 255 255 / 0.08);
+  border-top-color: var(--hx-accent);
+  border-radius: 50%;
+  animation: hx-site-load-spin 900ms linear infinite;
+}
+.hx-site-load__text {
+  min-height: 20px;
+  animation: hx-site-load-line 320ms var(--hx-ease-out) backwards;
+}
+@keyframes hx-site-load-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes hx-site-load-line {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-site-load,
+  .hx-site-load__text {
+    animation: none;
+  }
+  .hx-site-load__spin {
+    animation-duration: 2.4s;
+  }
+}
+
+/* The canvas (TCK-3156): the page's box is zoomed and panned by a transform alone (use-canvas-zoom.ts writes
+   --zx/--zy/--zs on the area), smoothly for the buttons, at once under the fingers and the wheel. */
+.hx-vparea[data-dev] .hx-vpbox {
+  transform: translate(var(--zx, 0px), var(--zy, 0px)) scale(var(--zs, 1));
+  transform-origin: 0 0;
+}
+.hx-vparea[data-zsmooth='true'] .hx-vpbox {
+  transition:
+    transform 320ms var(--hx-ease-out),
+    width 420ms var(--site-ease),
+    height 420ms var(--site-ease);
+}
+.hx-vparea[data-zoomed='true'] .hx-vpgrab {
+  display: none;
+}
+.hx-vparea:not([data-dev='fill']) {
+  touch-action: none;
+}
+.hx-vparea:not([data-dev='fill']):not([data-dev='overview']) {
+  cursor: grab;
+}
+.hx-vparea:not([data-dev='fill']) .hx-vpbox {
+  cursor: auto;
+}
+/* Space held, or a pan going on: a shield over the page takes the wheel and the drag the page's frame would keep. */
+.hx-vpshield {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: none;
+  touch-action: none;
+}
+.hx-vparea:is([data-space='true'], [data-panning='true']) .hx-vpshield {
+  display: block;
+  cursor: grab;
+}
+.hx-vparea[data-panning='true'] .hx-vpshield {
+  cursor: grabbing;
+}
+/* −, the scale, +, fit: one compact group, in the pane's pill, in the device menu and in the canvas's corner. */
+.hx-zoomctl {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.hx-zoomctl .hx-head-btn {
+  width: 28px;
+  height: 28px;
+}
+.hx-zoomctl .hx-head-btn[aria-disabled='true'] {
+  opacity: 0.35;
+  pointer-events: none;
+}
+.hx-zoomctl__pct {
+  min-width: 40px;
+  color: var(--hx-fg-2);
+  font-size: var(--hx-text-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.hx-vpzoom {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 6;
+  display: flex;
+  height: 36px;
+  padding: 0 4px;
+  border: 1px solid var(--hx-border-strong);
+  border-radius: var(--hx-radius-full);
+  background: var(--hx-bg-raised);
+  box-shadow: var(--hx-shadow-overlay);
+}
+.hx-devzoom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 10px;
+}
+.hx-devzoom .hx-zoomctl {
+  margin-left: auto;
+}
+
+/* The edit card over the site or the pane (TCK-3156): it opens at its block as the canvas is zoomed now and follows
+   the zoom (--zs/--zcx/--zcy of the section), is moved by its head (--mx/--my once moved), and always stays 8 px
+   inside the view whatever its height (--nh) — it can never be left over the controls. */
+.hx-site > .hx-note.hx-ann {
+  --nw: 344px;
+  z-index: 12;
+  width: var(--nw);
+  translate: none;
+  left: clamp(8px, calc(var(--zs, 1) * var(--nx) + var(--zcx, 0px)), calc(100% - var(--nw) - 8px));
+  top: clamp(8px, calc(var(--zs, 1) * var(--ny) + var(--zcy, 0px) + 12px), calc(100% - var(--nh, 0px) - 8px));
+}
+.hx-site > .hx-note.hx-ann[data-side='end'] {
+  left: clamp(
+    8px,
+    calc(var(--zs, 1) * var(--nx) + var(--zcx, 0px) - var(--nw)),
+    calc(100% - var(--nw) - 8px)
+  );
+}
+.hx-site[data-zsmooth='true'] > .hx-note.hx-ann {
+  transition:
+    left 320ms var(--hx-ease-out),
+    top 320ms var(--hx-ease-out);
+}
+.hx-site > .hx-note.hx-ann[data-moved='true'] {
+  left: clamp(8px, var(--mx), calc(100% - var(--nw) - 8px));
+  top: clamp(8px, var(--my), calc(100% - var(--nh, 0px) - 8px));
+  transform-origin: 50% 0;
+}
+.hx-site > .hx-note.hx-ann[data-dragging='true'] {
+  transition: none;
+  box-shadow:
+    0 36px 80px -16px rgba(8, 10, 24, 0.5),
+    0 6px 18px rgba(8, 10, 24, 0.18);
+}
+.hx-site > .hx-note .hx-ann__plate {
+  position: relative;
+  padding-top: 14px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.hx-site > .hx-note[data-dragging='true'] .hx-ann__plate {
+  cursor: grabbing;
+}
+.hx-ann__grip {
+  position: absolute;
+  top: 5px;
+  left: 50%;
+  width: 28px;
+  height: 4px;
+  margin-left: -14px;
+  border-radius: var(--hx-radius-full);
+  background: color-mix(in srgb, var(--hx-fg-1) 16%, transparent);
+  transition: background 160ms ease;
+}
+.hx-ann__plate:hover .hx-ann__grip {
+  background: color-mix(in srgb, var(--hx-fg-1) 32%, transparent);
+}
+@media (max-width: 600px) {
+  .hx-site > .hx-note.hx-ann {
+    --nw: min(344px, calc(100vw - 24px));
+  }
+}
+/* The frame of the picked block comes back with its page as softly as it left. */
+.hx-site .hx-lasso[data-on='true'] {
+  animation: hx-fade-in 200ms ease backwards;
+}
+/* «Ещё» in the pane: where the chat stands, as a small segmented switch over the items. */
+.hx-more__chat {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 4px 8px 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--hx-border);
+}
+.hx-more__chat .hx-site-modes {
+  margin-left: auto;
 }
