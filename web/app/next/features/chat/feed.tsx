@@ -38,6 +38,7 @@ import type { FeedDensity, FeedItem, Ms, RefInfo, RefKind } from '@/next/feature
 import ModelSwitchRow from '@/next/features/chat/model-switch';
 import PeerNotes from '@/next/features/chat/peer-note';
 import SystemNote, { TerminalStopNote } from '@/next/features/chat/system-note';
+import GoalNote from '@/next/features/chat/goal-note';
 import UserMessage from '@/next/features/chat/user-message';
 import type { BackgroundTask } from '@/next/protocol/v2';
 import { boxOf, claimOrigin, flyCopy, hasOrigin, retargetFlights, slideFrom } from '@/next/ui/flight';
@@ -105,6 +106,8 @@ export interface IFeedProps extends THandlers {
   waiting?: { agents: readonly BackgroundTask[]; onOpen: () => void } | null;
   /** The chat's terminal was ended and nothing runs it since: what the quiet line at the bottom says. */
   terminalStop?: string | null;
+  /** The chat's goal was reached: the divider after the last turn says what it was. */
+  goalReached?: string | null;
   refs?: Readonly<Record<string, RefInfo>>;
   /** A model's id as people say it, for the lines of changed models. */
   modelLabel?: (id: string) => string;
@@ -251,6 +254,7 @@ const Feed = (props: IFeedProps) => {
     workingSince = null,
     waiting = null,
     terminalStop = null,
+    goalReached = null,
     modelLabel = shortModelName,
   } = props;
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -610,6 +614,11 @@ const Feed = (props: IFeedProps) => {
                         <NowBlock now={null} startedAt={workingSince} wait={null} machineName={machineName} />
                       </div>
                     )}
+                  {goalReached !== null && (
+                    <div className="hx-turnwrap">
+                      <GoalNote text={goalReached} />
+                    </div>
+                  )}
                   {terminalStop !== null && (
                     <div className="hx-turnwrap">
                       <TerminalStopNote text={terminalStop} />

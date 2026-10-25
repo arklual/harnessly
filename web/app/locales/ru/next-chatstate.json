@@ -11,5 +11,11 @@
   "next.goal.active": "Активна",
   "next.goal.paused": "На паузе",
   "next.goal.met": "Достигнута",
-  "next.goal.since": "задана {when}"
+  "next.goal.since": "задана {when}",
+  "next.goalBar.active": "Цель:",
+  "next.goalBar.paused": "Цель на паузе:",
+  "next.goalBar.met": "Цель достигнута:",
+  "next.goalBar.stop": "Остановить",
+  "next.goalBar.hide": "Скрыть",
+  "next.goalBar.reached": "Цель достигнута: {goal}"
 }

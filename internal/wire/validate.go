@@ -869,13 +869,21 @@ func (c ConversationCreateCmd) Validate() error {
 	if c.First != nil {
 		errs = append(errs, need("first.clientId", c.First.ClientID))
 	}
+	if c.Launch != nil {
+		errs = append(errs, need("launch.id", c.Launch.ID))
+		if utf8.RuneCountInString(c.Launch.Prompt) > LaunchPromptMax {
+			errs = append(errs, errors.New("launch.prompt: at most 200 characters"))
+		}
+	}
 	return errors.Join(errs...)
 }
 
 func byID(opID, id string) error { return errors.Join(need("opId", opID), convID("id", id)) }
 
 func (c ConversationRenameCmd) Validate() error { return byID(c.OpID, c.ID) }
-func (c ConversationPinCmd) Validate() error    { return byID(c.OpID, c.ID) }
+
+func (c ConversationRetitleCmd) Validate() error { return byID(c.OpID, c.ID) }
+func (c ConversationPinCmd) Validate() error     { return byID(c.OpID, c.ID) }
 
 func (c ConversationMoveCmd) Validate() error {
 	return errors.Join(byID(c.OpID, c.ID), needPtr("projectId", c.ProjectID))

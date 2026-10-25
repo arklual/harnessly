@@ -15,11 +15,12 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
-import { KEY_ACTION, keyAction } from '@/next/features/composer/keys';
+import { isStashKey, KEY_ACTION, keyAction } from '@/next/features/composer/keys';
 import LimitsChip from '@/next/features/limits/limits-chip';
 import type { LimitsView } from '@/next/features/limits/model';
 import ModelPicker, { type IModelPickerProps } from '@/next/features/composer/model-picker';
 import PlusMenu, { type IPlusAttach } from '@/next/features/composer/plus-menu';
+import type { IStash } from '@/next/features/composer/stash-list';
 import { RefChips, type IRefChip } from '@/next/features/chat/ref-chips';
 import { usePromptHistory } from '@/next/features/composer/prompt-history';
 import { useSlashPalette, type ISlashSource } from '@/next/features/composer/slash-palette';
@@ -99,6 +100,8 @@ export interface IComposerProps {
   onRemoveRef?: (ref: IRefChip) => void;
   /** What «+» can attach besides files; without it only files, prompts and contexts. */
   attach?: IPlusAttach | null;
+  /** Drafts put aside («Отложить черновик», ⌘⇧S); without it the field has no such thing. */
+  stash?: IStash | null;
   recording: Recording | null;
   /** Voice input; without it the microphone is not offered. */
   onMic?: () => void;
@@ -363,6 +366,11 @@ const Composer = (props: IComposerProps) => {
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (props.stash && isStashKey(event.nativeEvent)) {
+      event.preventDefault();
+      if (props.stash.canStash && !recording) props.stash.onStash();
+      return;
+    }
     if (palette.onKeyDown(event) || history.onKeyDown(event)) return;
     const action = keyAction(event.nativeEvent, touch, props.enterSends ?? true);
     if (action === KEY_ACTION.send) {
@@ -571,6 +579,7 @@ const Composer = (props: IComposerProps) => {
               onContext={(id) => props.onContext?.(id)}
               onPrompts={history.show}
               attach={props.attach}
+              stash={props.stash}
             />
             {picker && <ModelPicker {...picker} />}
             {props.limits && <LimitsChip view={props.limits} />}

@@ -38,6 +38,17 @@ export interface ISidebarChat {
   terminal: boolean;
   /** «Завершить терминал» can end it now: it runs and the machine can stop terminals. */
   canStopTerminal: boolean;
+  /** Set on a chat started with others by one prompt on several models: they stand together under the prompt. */
+  launch?: ISidebarLaunch;
+}
+
+/** One of the chats a prompt started on several models: the launch it belongs to and the model it runs. */
+export interface ISidebarLaunch {
+  id: string;
+  /** The prompt, as the group's name. */
+  prompt: string;
+  /** The model's name, as the chat's name inside the group. */
+  model: string;
 }
 
 export interface ISidebarProject {
@@ -149,6 +160,8 @@ export type TSidebarView = (typeof SIDEBAR_VIEW)[keyof typeof SIDEBAR_VIEW];
  */
 export interface IChatActions {
   onRename?: (id: string, title: string) => Promise<void>;
+  /** The chat is named anew by a model (a beta function: absent while it is off). */
+  onRetitle?: (id: string) => Promise<void>;
   onPin?: (id: string, pinned: boolean) => Promise<void>;
   onMove?: (id: string, projectId: string | null) => Promise<void>;
   onDelete?: (id: string) => Promise<void>;

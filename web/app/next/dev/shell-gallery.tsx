@@ -356,6 +356,14 @@ const seedChats = (now: number): ISidebarChat[] => {
       status: CHAT_STATUS.perm,
       projectId: 'p-payments',
     }),
+    chat('c-l1', 'Форма оплаты с проверкой карты', 20 * MIN, {
+      status: CHAT_STATUS.thinking,
+      launch: { id: 'l1', prompt: 'Форма оплаты с проверкой карты', model: 'Opus 5.5' },
+    }),
+    chat('c-l2', 'Форма оплаты с проверкой карты', 20 * MIN, {
+      status: CHAT_STATUS.done,
+      launch: { id: 'l1', prompt: 'Форма оплаты с проверкой карты', model: 'Sonnet 5.5' },
+    }),
     chat('c-plan', 'План миграции на сторы', 12 * MIN, { status: CHAT_STATUS.plan }),
     chat('c-bg', 'Прогон тестов в фоне', 8 * MIN, {
       status: CHAT_STATUS.background,

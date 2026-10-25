@@ -62,6 +62,100 @@ func (c *conv) watchTitle(now time.Time) {
 	})
 }
 
+// retitleWait is how long a «name it anew» holds its answer for the title: a cheap model answers in a few seconds, and
+// a slower one is answered as accepted, the title coming with the record when it is made.
+const retitleWait = 8 * time.Second
+
+// retitleDone is what the model made, or why it did not.
+type retitleDone struct {
+	title string
+	err   error
+}
+
+// retitle names the conversation anew from its first message and the agent's latest answer, whatever named it before.
+// The answer is the title's when it comes in time.
+func (c *conv) retitle(finish func(wire.CmdResult), now time.Time) {
+	c.mark, c.markConvs = 0, 0
+	if c.deletedAt != 0 {
+		finish(wire.Refused(wire.RefuseNotFound))
+		return
+	}
+	if c.d.Titler == nil {
+		finish(wire.Refused(wire.RefuseUnsupported))
+		return
+	}
+	if c.titling {
+		finish(wire.Refused(wire.RefuseConflict))
+		return
+	}
+	first, answer := c.firstExchange()
+	if latest := c.latestAnswer(); latest != "" {
+		answer = latest
+	}
+	if first == "" || answer == "" {
+		finish(wire.Refused(wire.RefuseBadRequest)) // nothing to name it from yet
+		return
+	}
+	c.titling = true
+	titler, provider := c.d.Titler, c.rec.Provider
+	made := make(chan retitleDone, 1)
+	go func() {
+		t, err := titler(provider, first, answer)
+		made <- retitleDone{t, err}
+	}()
+	apply := func(r retitleDone) bool {
+		c.titling = false
+		if r.err != nil || strings.TrimSpace(r.title) == "" {
+			if r.err != nil {
+				c.d.Log.Warn("chat title not made", "conv", c.rec.ID, "err", r.err)
+			}
+			return false
+		}
+		c.rec.Title, c.rec.TitleSource = titleOf(r.title), wire.TitleFromAgent
+		c.touch()
+		c.flush(c.d.Clock.Now(), true)
+		return true
+	}
+	c.spawn(func() any {
+		select {
+		case r := <-made:
+			return r
+		case <-time.After(retitleWait):
+			return nil
+		}
+	}, func(v any) {
+		if r, ok := v.(retitleDone); ok {
+			if !apply(r) {
+				finish(wire.Refused(wire.RefuseInternal))
+				return
+			}
+			finish(c.recResult(c.d.Clock.Now()))
+			return
+		}
+		// Slow: the person has the answer, the title follows on the record.
+		finish(c.recResult(c.d.Clock.Now()))
+		c.spawn(func() any { return <-made }, func(v any) {
+			if r, ok := v.(retitleDone); ok {
+				apply(r)
+			}
+		})
+	})
+}
+
+// latestAnswer is the last thing the agent said in the chat.
+func (c *conv) latestAnswer() string {
+	_, entries, _ := c.fd.Snapshot(1 << 20)
+	answer := ""
+	for _, e := range entries {
+		if e.T == wire.EntrySay {
+			if md := strings.TrimSpace(e.MD); md != "" {
+				answer = md
+			}
+		}
+	}
+	return answer
+}
+
 // firstExchange is the first message of the chat and the first thing the agent said back.
 func (c *conv) firstExchange() (message, answer string) {
 	_, entries, _ := c.fd.Snapshot(1 << 20)

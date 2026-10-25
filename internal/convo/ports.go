@@ -179,6 +179,9 @@ type Deps struct {
 	// Titler names a conversation from its first message and the agent's first answer, for an agent that wrote no title
 	// of its own (Codex, or Claude before it did); nil never names one, and the first message stays the title.
 	Titler func(p wire.Provider, firstMessage, firstAnswer string) (string, error)
+	// Worktree makes a git worktree for a conversation and returns its folder; nil: a git worktree off the HEAD of the
+	// repository the folder is in (a folder that is none is used as it is).
+	Worktree func(cwd, name string) (string, error)
 	// Shots reads the pictures the agent and its subagents looked at off a Claude transcript; nil knows none.
 	Shots *shots.Reader
 	// PictureRoots are the folders, besides a conversation's own, a picture its messages name may be shown from (Claude's

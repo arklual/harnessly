@@ -32,6 +32,7 @@ import {
   byActivity,
 } from '@/next/stores/conversations';
 import { draftsStore, emptyDraft, type Draft, type DraftKey } from '@/next/stores/drafts';
+import { stashStore, type StashItem } from '@/next/stores/stash';
 import { draftBaseStore, type DraftBase } from '@/next/stores/draft-sync';
 import { activeMachineStore } from '@/next/stores/machines';
 import { defaultCwdStore, projectsStore } from '@/next/stores/projects';
@@ -45,8 +46,8 @@ import {
 import { resumeOf } from '@/next/core/realtime/cursors';
 import type { Conversation, ConvId, MachineId, Project } from '@/next/protocol/v2';
 
-export type Area = 'drafts' | 'outbox' | 'feeds' | 'convs';
-const AREAS: Area[] = ['drafts', 'outbox', 'feeds', 'convs'];
+export type Area = 'drafts' | 'outbox' | 'feeds' | 'convs' | 'stash';
+const AREAS: Area[] = ['drafts', 'outbox', 'feeds', 'convs', 'stash'];
 
 /** A key-value store per area; never throws, a failure reads as nothing. */
 export interface KV {
@@ -62,6 +63,7 @@ export function memoryKV(): KV & { dump(): Record<Area, Map<string, unknown>> } 
     outbox: new Map(),
     feeds: new Map(),
     convs: new Map(),
+    stash: new Map(),
   };
   const clone = <T>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T));
   return {
@@ -84,7 +86,7 @@ export function idbKV(name = dbNameOf(LOCAL_PERSON)): KV {
   const open = () =>
     (db ??= new Promise<IDBDatabase | null>((resolve) => {
       try {
-        const req = indexedDB.open(name, 2);
+        const req = indexedDB.open(name, 3);
         req.onupgradeneeded = () => {
           for (const a of AREAS)
             if (!req.result.objectStoreNames.contains(a)) req.result.createObjectStore(a);
@@ -212,10 +214,11 @@ export function startPersistence(kv: KV, o: PersistOptions = {}): Persistence {
   const enableOutbox = () => (outboxLoaded ??= loadOutbox().catch(() => {}));
 
   const ready = (async () => {
-    const [drafts, feeds, list] = await Promise.all([
+    const [drafts, feeds, list, stashed] = await Promise.all([
       kv.all<KeptDraft>('drafts'),
       kv.all<KeptFeed>('feeds'),
       kv.get<CachedList>('convs', LIST_KEY),
+      kv.all<StashItem[]>('stash'),
     ]);
     if (o.outbox !== false) await enableOutbox();
     draftsLoaded = true;
@@ -244,6 +247,10 @@ export function startPersistence(kv: KV, o: PersistOptions = {}): Persistence {
         touchConversation(f.convId);
       }
       if (list) importList(list);
+      // A draft put aside before the page opened; one put aside since is the newer word.
+      for (const [k, items] of stashed)
+        if (!stashStore.has(k as DraftKey) && Array.isArray(items) && items.length > 0)
+          stashStore.set(k as DraftKey, items);
     });
   })().catch(() => {});
 
@@ -298,6 +305,12 @@ export function startPersistence(kv: KV, o: PersistOptions = {}): Persistence {
       writeDraftLater(k);
     }
   });
+  const unStash = stashStore.subscribeAll((changed) => {
+    for (const k of changed) {
+      const items = stashStore.get(k);
+      track(items ? kv.set('stash', k, items) : kv.del('stash', k));
+    }
+  });
   const unDraftBase = draftBaseStore.subscribeAll((changed) => changed.forEach(writeDraftLater));
   const unDrafts = () => {
     unDraftText();
@@ -335,6 +348,7 @@ export function startPersistence(kv: KV, o: PersistOptions = {}): Persistence {
     stop() {
       stopped = true;
       unDrafts();
+      unStash();
       unOutbox?.();
       unRecent();
       unFeeds();

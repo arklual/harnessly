@@ -44,6 +44,15 @@
     },
     "TitleSource": {"enum": ["user", "agent", "first-message"]},
     "TerminalStopBy": {"enum": ["person", "idle"]},
+    "Launch": {
+      "type": "object",
+      "required": ["id", "prompt"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "prompt": {"type": "string", "maxLength": 200}
+      }
+    },
     "TerminalStop": {
       "type": "object",
       "required": ["at", "by"],
@@ -123,7 +132,7 @@
         "conversation.create", "conversation.rename", "conversation.pin", "conversation.move",
         "conversation.delete", "conversation.restore", "conversation.resume", "model", "bg.stop",
         "project.create", "favorites.group.create", "favorites.group.rename", "favorites.group.delete",
-        "favorites.group.move", "favorites.place", "goal", "draft.set", "queue.move", "terminal.stop"
+        "favorites.group.move", "favorites.place", "goal", "conversation.retitle", "draft.set", "queue.move", "terminal.stop"
       ]
     },
     "PromoteTo": {"enum": ["now", "steer"]},
@@ -1069,6 +1078,7 @@
         "queue": {"$ref": "#/$defs/QueueSummary"},
         "gate": {"oneOf": [{"$ref": "#/$defs/GateRef"}, {"type": "null"}]},
         "goal": {"$ref": "#/$defs/Goal"},
+        "launch": {"$ref": "#/$defs/Launch"},
         "recap": {"$ref": "#/$defs/Recap"},
         "pendingModel": {"$ref": "#/$defs/PendingModel"},
         "modelLog": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/ModelSwitch"}},
@@ -2185,6 +2195,8 @@
             "projectId": {"type": "string", "minLength": 1},
             "provider": {"$ref": "#/$defs/Provider"},
             "model": {"oneOf": [{"$ref": "#/$defs/Model"}, {"type": "null"}]},
+            "worktree": {"type": "boolean"},
+            "launch": {"$ref": "#/$defs/Launch"},
             "first": {
               "type": "object",
               "required": ["clientId", "text", "attachmentIds"],
@@ -2206,6 +2218,8 @@
             "cwd": {"type": "string", "minLength": 1},
             "provider": {"$ref": "#/$defs/Provider"},
             "model": {"oneOf": [{"$ref": "#/$defs/Model"}, {"type": "null"}]},
+            "worktree": {"type": "boolean"},
+            "launch": {"$ref": "#/$defs/Launch"},
             "first": {
               "type": "object",
               "required": ["clientId", "text", "attachmentIds"],
@@ -2228,6 +2242,15 @@
         "opId": {"type": "string", "minLength": 1},
         "id": {"$ref": "#/$defs/ConvId"},
         "title": {"type": "string"}
+      }
+    },
+    "Cmd_conversation_retitle": {
+      "type": "object",
+      "required": ["opId", "id"],
+      "additionalProperties": false,
+      "properties": {
+        "opId": {"type": "string", "minLength": 1},
+        "id": {"$ref": "#/$defs/ConvId"}
       }
     },
     "Cmd_conversation_pin": {
@@ -2569,6 +2592,12 @@
           "type": "object",
           "required": ["op", "body"],
           "additionalProperties": false,
+          "properties": {"op": {"const": "conversation.retitle"}, "body": {"$ref": "#/$defs/Cmd_conversation_retitle"}}
+        },
+        {
+          "type": "object",
+          "required": ["op", "body"],
+          "additionalProperties": false,
           "properties": {"op": {"const": "draft.set"}, "body": {"$ref": "#/$defs/Cmd_draft_set"}}
         },
         {
@@ -2856,6 +2885,16 @@
           "properties": {
             "op": {"const": "goal"},
             "body": {"$ref": "#/$defs/Cmd_goal"},
+            "result": {"$ref": "#/$defs/CmdResult"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "body", "result"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"const": "conversation.retitle"},
+            "body": {"$ref": "#/$defs/Cmd_conversation_retitle"},
             "result": {"$ref": "#/$defs/CmdResult"}
           }
         },

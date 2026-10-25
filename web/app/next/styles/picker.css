@@ -537,3 +537,53 @@
     white-space: normal;
   }
 }
+
+/* Several models for one prompt (a beta function): a box before each model; Shift or the box adds it to the set. */
+.hx-option-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.hx-option-row > .hx-option {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.hx-option__box {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--hx-border-strong);
+  border-radius: 6px;
+  background: transparent;
+  color: transparent;
+  cursor: pointer;
+  transition:
+    background 160ms var(--hx-ease-out),
+    border-color 160ms var(--hx-ease-out),
+    color 160ms var(--hx-ease-out);
+}
+.hx-option__box[aria-checked='true'] {
+  border-color: var(--hx-accent);
+  background: var(--hx-accent);
+  color: var(--hx-bg-app);
+}
+.hx-option__box:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.hx-option-row[data-multi] .hx-option__check {
+  display: none;
+}
+.hx-model__more {
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+}
+@media (pointer: coarse) {
+  .hx-option__box {
+    width: 32px;
+    height: 32px;
+  }
+}

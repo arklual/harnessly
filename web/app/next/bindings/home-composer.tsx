@@ -4,6 +4,10 @@
 import { uploadSrc } from '@/next/commands/uploads';
 import { AttachmentSrc } from '@/next/ui/attachment-thumb';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { uuidv7 } from '@/next/core/ids';
+import { useBeta } from '@/next/stores/beta';
+import type { IModelChoice } from '@/next/features/composer/agents';
+import { choiceKey, launchPrompt, toggleChoice } from '@/next/features/composer/multi-model';
 import { createConversation, type NewConversation } from '@/next/commands';
 import { failureText } from '@/next/bindings/outcome';
 import { useAgentLimits } from '@/next/bindings/use-limits';
@@ -17,6 +21,7 @@ import Composer from '@/next/features/composer/composer';
 import type { Conversation, ConvId, MachineId } from '@/next/protocol/v2';
 import { clearDraft, NEW_CHAT } from '@/next/stores/drafts';
 import { useDraftField } from '@/next/bindings/use-draft';
+import { useFieldStash } from '@/next/bindings/use-stash';
 import {
   clearMentions,
   MENTION_KIND,
@@ -57,6 +62,7 @@ const HomeComposer = ({ machine, conversations, projectId = null, onCreated }: I
   const field = useRef<HTMLTextAreaElement>(null);
   const { text, files, setText, read } = useDraftField(NEW_CHAT, field);
   const mentions = useMentions(NEW_CHAT);
+  const stash = useFieldStash(NEW_CHAT);
   const uploads = useUploads(machine, NEW_CHAT, files);
   const voice = useVoice(machine, text, setText, read);
   const [creating, setCreating] = useState(false);
@@ -68,6 +74,27 @@ const HomeComposer = ({ machine, conversations, projectId = null, onCreated }: I
   const defaultCwd = useDefaultCwd(machine);
   const cwd = machine ? startFolder(conversations, machine, defaultCwd ?? null) : null;
   const { choice, agents, onPick } = useStartChoice(machine);
+  // Several models for one prompt (a beta function): the pill's choice and its companions.
+  const { multiModel } = useBeta();
+  const [more, setMore] = useState<IModelChoice[]>([]);
+  const companions = useMemo(() => (multiModel ? more : []), [multiModel, more]);
+  const multi = useMemo(() => {
+    if (!multiModel || !choice) return undefined;
+    const chosen = [choice, ...more];
+    return {
+      chosen,
+      onToggle: (next: IModelChoice) => {
+        const set = toggleChoice(chosen, next);
+        if (choiceKey(set[0]) !== choiceKey(choice)) onPick(set[0]);
+        setMore(set.slice(1));
+      },
+    };
+  }, [multiModel, choice, more, onPick]);
+  // Another model on the pill is the one model again; a change of depth keeps the companions.
+  const onPickOne = (next: IModelChoice) => {
+    if (!choice || choiceKey(next) !== choiceKey(choice)) setMore([]);
+    onPick(next);
+  };
   const limits = useAgentLimits(machine, choice?.provider ?? null);
   // «/» on the start page: the commands that may start a chat, the model and depth of the pill, the earlier sessions.
   const slashActions = useMemo<ISlashActions>(() => ({ resume: () => requestUi(UI_REQUEST.resume) }), []);
@@ -98,6 +125,42 @@ const HomeComposer = ({ machine, conversations, projectId = null, onCreated }: I
     }
     setCreating(true);
     if (choice) rememberChoice(choice);
+    if (choice && companions.length > 0) {
+      // One chat on each model, each in a worktree of its own, grouped under the prompt.
+      const launch = { id: uuidv7(), prompt: launchPrompt(text) };
+      const first = { text: withMentions(mentions, text.trim()), attachments: uploads.ready };
+      const started = [choice, ...companions].map((pick) =>
+        createConversation(machine, {
+          where,
+          provider: pick.provider,
+          model: pick.model ? { id: pick.model, effort: pick.effort, ultracode: pick.ultracode } : null,
+          first,
+          launch,
+          worktree: true,
+        }),
+      );
+      void Promise.all(
+        started.map(async (one) => {
+          const [st, id] = await Promise.all([one.done, one.conversation]);
+          if (st.k === 'failed')
+            toast(t('next.newChat.failed'), { tone: 'error', description: failureText(st.failure) });
+          return id;
+        }),
+      ).then((ids) => {
+        const opened = ids.find((id): id is ConvId => !!id);
+        if (!opened) {
+          setCreating(false);
+          return;
+        }
+        clearDraft(NEW_CHAT);
+        clearMentions(NEW_CHAT);
+        uploads.reset();
+        setMore([]);
+        setCreating(false);
+        onCreated(opened);
+      });
+      return;
+    }
     const created = createConversation(machine, {
       where,
       provider: choice?.provider ?? 'claude',
@@ -121,7 +184,19 @@ const HomeComposer = ({ machine, conversations, projectId = null, onCreated }: I
       setCreating(false);
       onCreated(id);
     });
-  }, [machine, creating, cwd, projectId, text, mentions, uploads, onCreated, choice, conversations]);
+  }, [
+    machine,
+    creating,
+    cwd,
+    projectId,
+    text,
+    mentions,
+    uploads,
+    onCreated,
+    choice,
+    companions,
+    conversations,
+  ]);
 
   const srcOf = useCallback((item: { id: string }) => (machine ? uploadSrc(machine, item) : null), [machine]);
 
@@ -136,7 +211,7 @@ const HomeComposer = ({ machine, conversations, projectId = null, onCreated }: I
             onSubmit={onSubmit}
             mode="new"
             onStop={() => Promise.resolve()}
-            picker={choice && { value: choice, agents, locked: false, onChange: onPick }}
+            picker={choice && { value: choice, agents, locked: false, onChange: onPickOne, multi }}
             slash={slash}
             quotes={mentions.map((m) => ({
               id: m.id,
@@ -146,6 +221,7 @@ const HomeComposer = ({ machine, conversations, projectId = null, onCreated }: I
             }))}
             onRemoveQuote={(id) => removeMention(NEW_CHAT, id)}
             inputRef={field}
+            stash={stash}
             attachments={uploads.attachments}
             onFiles={uploads.onFiles}
             onRemoveAttachment={uploads.onRemove}

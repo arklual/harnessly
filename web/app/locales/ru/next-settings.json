@@ -267,5 +267,13 @@
   "next.settings.general.feed.stand": "Стенды",
   "next.settings.general.feed.stand.hint": "Фича-стенды и dev-серверы, которые показал агент",
   "next.settings.general.feed.file": "Файлы",
-  "next.settings.general.feed.file.hint": "Каждый файл, который агент создал или изменил"
+  "next.settings.general.feed.file.hint": "Каждый файл, который агент создал или изменил",
+  "next.settings.section.beta": "Бета",
+  "next.settings.lead.beta": "Возможности, которые ещё дорабатываются. По умолчанию выключены",
+  "next.settings.beta.group": "Бета-функции",
+  "next.settings.beta.foot": "Включается только в этом браузере.",
+  "next.settings.beta.retitle": "Перегенерация названия",
+  "next.settings.beta.retitle.hint": "В меню чата появится «Обновить название»: модель придумает его заново по содержимому",
+  "next.settings.beta.multiModel": "Запуск на нескольких моделях",
+  "next.settings.beta.multiModel.hint": "В новом чате можно выбрать несколько моделей: один запрос запустит по чату на каждую"
 }

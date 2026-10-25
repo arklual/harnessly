@@ -9,7 +9,16 @@ import { forgetIfUnknown, newView, settleSubmit } from '@/next/commands/messages
 import { runCommand, type Body, type OpHandle } from '@/next/commands/run';
 import { machinesStore } from '@/next/stores/machines';
 import { putLocal, setConversationOf } from '@/next/stores/messages';
-import type { AttachmentRef, ConvId, Effort, MachineId, Model, Ms, Provider } from '@/next/protocol/v2';
+import type {
+  AttachmentRef,
+  ConvId,
+  Effort,
+  Launch,
+  MachineId,
+  Model,
+  Ms,
+  Provider,
+} from '@/next/protocol/v2';
 
 export { retryCommand, runCommand, type OpHandle } from '@/next/commands/run';
 export {
@@ -68,6 +77,10 @@ export const moveQueued = (
 
 export const markSeen = (m: MachineId, conversationId: ConvId | 'all', upTo: Ms) =>
   runCommand(m, 'seen', { conversationId, upTo });
+
+/** The cheap model names the chat anew from its content; the title follows on the record. */
+export const retitleConversation = (m: MachineId, id: ConvId) =>
+  runCommand(m, 'conversation.retitle', { id });
 
 export const renameConversation = (m: MachineId, id: ConvId, title: string) =>
   runCommand(m, 'conversation.rename', { id, title });
@@ -136,6 +149,9 @@ export interface NewConversation {
   provider: Provider;
   model: Model | null;
   first?: { text: string; attachments?: AttachmentRef[] };
+  /** Several chats of one prompt on different models: each works in a git worktree of its own and they are grouped. */
+  launch?: Launch;
+  worktree?: boolean;
 }
 
 /** How long the create flow itself holds the new chat's channel, for the page to open it in the meantime. */
@@ -153,6 +169,8 @@ export function createConversation(
     ...req.where,
     provider: req.provider,
     model: req.model,
+    ...(req.launch ? { launch: req.launch } : {}),
+    ...(req.worktree ? { worktree: true } : {}),
     ...(req.first && firstClientId
       ? {
           first: {

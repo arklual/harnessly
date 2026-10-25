@@ -21,6 +21,7 @@ import {
   resumeQueue,
   retryMessage,
   sendMessage,
+  setGoal,
   setModel,
 } from '@/next/commands';
 import { deviceId } from '@/next/core/device';
@@ -51,6 +52,7 @@ import { noteQuote } from '@/next/features/designly/site-notes';
 import { clearDesignNotes, patchDesignNotes, useDesignNotes } from '@/next/stores/design-notes';
 import DockBar from '@/next/features/composer/dock-bar';
 import { refusalReason } from '@/next/features/chat/model-switch';
+import GoalBar from '@/next/features/composer/goal-bar';
 import DockStatus from '@/next/features/composer/dock-status';
 import { useDockStatus } from '@/next/bindings/use-dock-status';
 import Queue from '@/next/features/composer/queue';
@@ -68,6 +70,7 @@ import type { IPlusAttach } from '@/next/features/composer/plus-menu';
 import { openAttached } from '@/next/features/pane/open-attached';
 import { REFS_MAX } from '@/next/protocol/v2';
 import { useDraftField } from '@/next/bindings/use-draft';
+import { useFieldStash } from '@/next/bindings/use-stash';
 import { limitsOf, useMachine } from '@/next/stores/machines';
 import { useVoice } from '@/next/bindings/use-voice';
 import { messagesStore, usePendingMessages, waitsInQueue, type MessageView } from '@/next/stores/messages';
@@ -132,6 +135,7 @@ const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
   const fed = useFedClients(conv);
   const { text, files, refs, setText: onChange, read, field } = useDraftField(conv);
   const uploads = useUploads(machine, conv, files);
+  const stash = useFieldStash(conv);
   const quotes = useQuotes(conv);
   // The notes made on a design in the pane beside this chat ride in its field like quotes and go with the message.
   const designNotes = useDesignNotes(conv);
@@ -329,6 +333,10 @@ const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
       />
       <DockBar notice={null} />
       <DockStatus pending={status.pending} steps={status.steps} />
+      <GoalBar
+        goal={provider === 'claude' ? (record?.goal ?? null) : null}
+        onStop={() => settled(setGoal(machine, conv, ''))}
+      />
       <Queue
         rows={rows}
         paused={queue?.paused ?? null}
@@ -375,6 +383,7 @@ const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
         refs={refChips}
         onRemoveRef={(ref) => removeDraftRef(conv, ref)}
         attach={attach}
+        stash={stash}
         quotes={[
           ...quotes.map((q) => ({
             id: q.id,

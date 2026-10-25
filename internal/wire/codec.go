@@ -611,6 +611,7 @@ var commands = map[Op]func([]byte) (Command, error){
 	OpSeen:                as[SeenCmd, Command],
 	OpConversationCreate:  as[ConversationCreateCmd, Command],
 	OpConversationRename:  as[ConversationRenameCmd, Command],
+	OpConversationRetitle: as[ConversationRetitleCmd, Command],
 	OpConversationPin:     as[ConversationPinCmd, Command],
 	OpConversationMove:    as[ConversationMoveCmd, Command],
 	OpConversationDelete:  as[ConversationDeleteCmd, Command],

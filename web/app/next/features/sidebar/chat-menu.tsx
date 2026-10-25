@@ -38,6 +38,8 @@ export interface IChatMenuProps {
   onTerminal?: () => void;
   /** «Завершить терминал»: set while the chat's terminal runs; asks first, in the menu itself. */
   onStopTerminal?: () => void;
+  /** «Обновить название»: a model names the chat anew (a beta function). */
+  onRetitle?: () => void;
   /** «Цель…»: the header's menu of a Claude chat opens the goal's dialog. */
   onGoal?: () => void;
   onOpenChange?: (open: boolean) => void;
@@ -71,6 +73,7 @@ const ChatMenu = ({
   onTerminal,
   onStopTerminal,
   onGoal,
+  onRetitle,
   onOpenChange,
   defaultOpen = false,
   side = 'bottom',
@@ -121,6 +124,12 @@ const ChatMenu = ({
               <Menu.Item className="hx-cmenu__item" onClick={onStartRename}>
                 <Icon name="pencil" size="sm" />
                 <span className="hx-cmenu__txt">{t('next.rowMenu.rename')}</span>
+              </Menu.Item>
+            )}
+            {actions.onRetitle && onRetitle && (
+              <Menu.Item className="hx-cmenu__item" onClick={onRetitle}>
+                <Icon name="sparkles" size="sm" />
+                <span className="hx-cmenu__txt">{t('next.rowMenu.retitle')}</span>
               </Menu.Item>
             )}
             {onGoal && (

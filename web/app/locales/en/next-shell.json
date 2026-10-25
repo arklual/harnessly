@@ -817,5 +817,7 @@
   "next.site.paneChat": "Chat",
   "next.site.paneChatMode.left": "On the left",
   "next.site.paneChatMode.float": "Over",
-  "next.site.paneChatMode.bottom": "At the bottom"
+  "next.site.paneChatMode.bottom": "At the bottom",
+  "next.rowMenu.retitle": "Update title",
+  "next.sidebar.retitleFailed": "Could not update the title"
 }

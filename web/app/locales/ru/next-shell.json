@@ -861,5 +861,7 @@
   "next.site.paneChat": "Чат",
   "next.site.paneChatMode.left": "Слева",
   "next.site.paneChatMode.float": "Поверх",
-  "next.site.paneChatMode.bottom": "Снизу"
+  "next.site.paneChatMode.bottom": "Снизу",
+  "next.rowMenu.retitle": "Обновить название",
+  "next.sidebar.retitleFailed": "Не удалось обновить название"
 }

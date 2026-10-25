@@ -170,8 +170,9 @@ type Conversation struct {
 	SeenAt         Ms           `json:"seenAt"` // read up to; unread when LastTurn.EndedAt > SeenAt — not an agent state
 	LastTurn       *TurnSummary `json:"lastTurn"`
 	Queue          QueueSummary `json:"queue"`
-	Gate           *GateRef     `json:"gate"`           // the open gate; its details are in the conv channel
-	Goal           *Goal        `json:"goal,omitempty"` // the agent's /goal; absent when it has none
+	Gate           *GateRef     `json:"gate"`             // the open gate; its details are in the conv channel
+	Goal           *Goal        `json:"goal,omitempty"`   // the agent's /goal; absent when it has none
+	Launch         *Launch      `json:"launch,omitempty"` // set on a conversation started with others by one prompt
 	// PendingModel is a change of model or effort the person asked for that the agent has not taken yet: the runtime
 	// holds it and applies it at the first moment the agent can (see PendingModel). Absent when none waits.
 	PendingModel *PendingModel `json:"pendingModel,omitempty"`
@@ -1331,7 +1332,21 @@ type ConversationCreateCmd struct {
 	Provider  Provider      `json:"provider"`
 	Model     *Model        `json:"model"` // nil: the agent's default
 	First     *FirstMessage `json:"first,omitempty"`
+	// Worktree starts the conversation in a git worktree of its own, on a new branch off the folder's HEAD; a folder
+	// that is no git repository is used as it is.
+	Worktree bool `json:"worktree,omitempty"`
+	// Launch marks the conversation as one of several started by the same prompt on different models.
+	Launch *Launch `json:"launch,omitempty"`
 }
+
+// Launch is what the conversations of one prompt started on several models share: the id of the launch and the prompt.
+type Launch struct {
+	ID     string `json:"id"`
+	Prompt string `json:"prompt"`
+}
+
+// LaunchPromptMax is the longest prompt a launch keeps, in characters.
+const LaunchPromptMax = 200
 
 // FirstMessage is the message a new conversation starts with.
 type FirstMessage struct {
@@ -1345,6 +1360,13 @@ type ConversationRenameCmd struct {
 	OpID  string `json:"opId"`
 	ID    string `json:"id"`
 	Title string `json:"title"`
+}
+
+// ConversationRetitleCmd asks the agent's cheap model to name the conversation anew from what it holds. The title
+// comes back on the record (source «agent»), a name the person typed gives way to it: they asked.
+type ConversationRetitleCmd struct {
+	OpID string `json:"opId"`
+	ID   string `json:"id"`
 }
 
 // ConversationPinCmd pins or unpins a conversation.
@@ -1479,6 +1501,7 @@ func (SeenCmd) Op() Op                { return OpSeen }
 func (ConversationCreateCmd) Op() Op  { return OpConversationCreate }
 func (ConversationRenameCmd) Op() Op  { return OpConversationRename }
 func (ConversationPinCmd) Op() Op     { return OpConversationPin }
+func (ConversationRetitleCmd) Op() Op { return OpConversationRetitle }
 func (ConversationMoveCmd) Op() Op    { return OpConversationMove }
 func (ConversationDeleteCmd) Op() Op  { return OpConversationDelete }
 func (TerminalStopCmd) Op() Op        { return OpTerminalStop }
@@ -1508,6 +1531,7 @@ func (c SeenCmd) OpKey() string                { return c.OpID }
 func (c ConversationCreateCmd) OpKey() string  { return c.OpID }
 func (c ConversationRenameCmd) OpKey() string  { return c.OpID }
 func (c ConversationPinCmd) OpKey() string     { return c.OpID }
+func (c ConversationRetitleCmd) OpKey() string { return c.OpID }
 func (c ConversationMoveCmd) OpKey() string    { return c.OpID }
 func (c ConversationDeleteCmd) OpKey() string  { return c.OpID }
 func (c TerminalStopCmd) OpKey() string        { return c.OpID }
@@ -2177,6 +2201,7 @@ const (
 	OpConversationCreate  Op = "conversation.create"
 	OpConversationRename  Op = "conversation.rename"
 	OpConversationPin     Op = "conversation.pin"
+	OpConversationRetitle Op = "conversation.retitle"
 	OpConversationMove    Op = "conversation.move"
 	OpConversationDelete  Op = "conversation.delete"
 	OpConversationRestore Op = "conversation.restore"
@@ -2196,7 +2221,7 @@ const (
 )
 
 // Ops is every Op, in the schema's order.
-var Ops = []Op{OpSend, OpCancel, OpRetry, OpPromote, OpAnswer, OpDecide, OpInterrupt, OpQueueResume, OpSeen, OpConversationCreate, OpConversationRename, OpConversationPin, OpConversationMove, OpConversationDelete, OpConversationRestore, OpConversationResume, OpModel, OpBgStop, OpProjectCreate, OpFavGroupCreate, OpFavGroupRename, OpFavGroupDelete, OpFavGroupMove, OpFavPlace, OpGoal, OpDraftSet, OpQueueMove, OpTerminalStop}
+var Ops = []Op{OpSend, OpCancel, OpRetry, OpPromote, OpAnswer, OpDecide, OpInterrupt, OpQueueResume, OpSeen, OpConversationCreate, OpConversationRename, OpConversationPin, OpConversationMove, OpConversationDelete, OpConversationRestore, OpConversationResume, OpModel, OpBgStop, OpProjectCreate, OpFavGroupCreate, OpFavGroupRename, OpFavGroupDelete, OpFavGroupMove, OpFavPlace, OpGoal, OpConversationRetitle, OpDraftSet, OpQueueMove, OpTerminalStop}
 
 // PromoteTo is where promote moves a queued message.
 type PromoteTo string

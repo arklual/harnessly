@@ -2135,3 +2135,40 @@
     animation: none;
   }
 }
+
+/* A stashed draft in «+»: the row that brings it back and the cross that forgets it. */
+.hx-stash__row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.hx-stash__row > .hx-pick__row {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.hx-stash__x {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--hx-fg-3);
+  cursor: pointer;
+}
+.hx-stash__x:hover,
+.hx-stash__x:focus-visible {
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-1);
+  outline: none;
+}
+.hx-plus__item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.hx-plus__item:disabled:hover {
+  background: transparent;
+}

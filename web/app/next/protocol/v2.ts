@@ -262,6 +262,7 @@ export const OPS = [
   'favorites.group.move',
   'favorites.place',
   'goal',
+  'conversation.retitle',
   'draft.set',
   'queue.move',
   'terminal.stop',
@@ -872,6 +873,11 @@ export interface Model {
   effort: Effort | null;
   ultracode?: boolean;
 }
+/** What the chats started by one prompt on several models share: the launch's id and the prompt (at most 200 characters). */
+export interface Launch {
+  id: string;
+  prompt: string;
+}
 /** The agent's /goal: the condition it works toward; `since` is when it was set. */
 export interface Goal {
   text: string;
@@ -923,6 +929,7 @@ export interface Conversation {
   queue: { count: number; paused: QueuePause | null };
   gate: { kind: GateKind; id: string } | null; // the open gate; its details are in the conv channel
   goal?: Goal; // the agent's /goal; absent when it has none
+  launch?: Launch; // set on a chat started with others by one prompt on several models
   recap?: Recap; // Claude's latest recap; absent when it has none
   bgAgents?: number; // background work it waits for, all kinds together (subagents, commands, monitors, a wakeup); absent when none — the chat is at work, not done
   bgWait?: BgWait; // what bgAgents is made of; absent when it waits for nothing
@@ -1358,10 +1365,16 @@ export interface CommandBodies {
   interrupt: OpBody & { conversationId: ConvId; pauseQueue?: boolean }; // pauseQueue defaults to true
   'queue.resume': OpBody & { conversationId: ConvId };
   seen: OpBody & { conversationId: ConvId | 'all'; upTo: Ms };
-  'conversation.create': OpBody & { provider: Provider; model: Model | null; first?: FirstMessage } & (
-      { projectId: string } | { cwd: string }
-    );
+  'conversation.create': OpBody & {
+    provider: Provider;
+    model: Model | null;
+    first?: FirstMessage;
+    /** A git worktree of its own, on a new branch off the folder's HEAD (a folder that is no repository is used as it is). */
+    worktree?: boolean;
+    launch?: Launch;
+  } & ({ projectId: string } | { cwd: string });
   'conversation.rename': OpBody & { id: ConvId; title: string };
+  'conversation.retitle': OpBody & { id: ConvId };
   'conversation.pin': OpBody & { id: ConvId; pinned: boolean };
   'conversation.move': OpBody & { id: ConvId; projectId: string | null };
   'conversation.delete': OpBody & { id: ConvId; force?: boolean };
@@ -1922,6 +1935,7 @@ const fileEntry: Decoder<FileEntry> = object({ name: id, path: id, kind: fileKin
 
 const dir: Decoder<Dir> = object({ path: id, name: id, git: bool, branch: nullable(id), empty: bool });
 
+const launch: Decoder<Launch> = object({ id, prompt: str });
 const goal: Decoder<Goal> = object({ text: str, status: oneOf(GOAL_STATUSES), since: ms });
 const recap: Decoder<Recap> = object({ text: str, at: ms });
 const pendingModel: Decoder<PendingModel> = legacyUltracode(
@@ -1966,7 +1980,7 @@ const conversation: Decoder<Conversation> = object(
     gate: nullable(object({ kind: oneOf(GATE_KINDS), id: gateId })),
     rev: seq,
   },
-  { goal, recap, pendingModel, modelLog: array(modelSwitch), bgAgents: int, bgWait, terminalStop },
+  { goal, launch, recap, pendingModel, modelLog: array(modelSwitch), bgAgents: int, bgWait, terminalStop },
 );
 
 const REF_TITLE_MAX = 200;
@@ -2347,10 +2361,11 @@ const commandBodies: { [K in Op]: Decoder<CommandBodies[K]> } = {
   }),
   'conversation.create': byKey(
     'cwd',
-    object({ ...createBase, cwd: id }, { first: firstMessage }),
-    object({ ...createBase, projectId: id }, { first: firstMessage }),
+    object({ ...createBase, cwd: id }, { first: firstMessage, worktree: bool, launch }),
+    object({ ...createBase, projectId: id }, { first: firstMessage, worktree: bool, launch }),
   ),
   'conversation.rename': object({ opId: id, id: convId, title: str }),
+  'conversation.retitle': object({ opId: id, id: convId }),
   'conversation.pin': object({ opId: id, id: convId, pinned: bool }),
   'conversation.move': object({ opId: id, id: convId, projectId: nullable(id) }),
   'conversation.delete': object({ opId: id, id: convId }, { force: bool }),

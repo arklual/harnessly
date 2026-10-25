@@ -9,7 +9,7 @@ import {
   SkillsPage,
   useAgentPages,
 } from '@/next/bindings/settings-agents';
-import { AppsPage, GeneralPage, MachinesPage } from '@/next/bindings/settings-general';
+import { AppsPage, BetaPage, GeneralPage, MachinesPage } from '@/next/bindings/settings-general';
 import { NoticesPage } from '@/next/bindings/settings-notices';
 import { PeersPage } from '@/next/bindings/settings-peers';
 import SettingsShell from '@/next/features/settings/settings-shell';
@@ -86,6 +86,7 @@ const SettingsScreen = ({ machine, section, name, onOpenDrawer }: ISettingsScree
         <PeersPage machine={machine} now={now} pending={pending} />
       </>
     );
+  else if (active === 'beta') body = <BetaPage />;
   else body = <AppsPage machine={machine} />;
 
   return (

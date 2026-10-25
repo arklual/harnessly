@@ -265,5 +265,13 @@
   "next.settings.general.feed.stand": "Stands",
   "next.settings.general.feed.stand.hint": "Feature stands and dev servers the agent showed",
   "next.settings.general.feed.file": "Files",
-  "next.settings.general.feed.file.hint": "Every file the agent created or changed"
+  "next.settings.general.feed.file.hint": "Every file the agent created or changed",
+  "next.settings.section.beta": "Beta",
+  "next.settings.lead.beta": "Features still being worked on. Off by default",
+  "next.settings.beta.group": "Beta features",
+  "next.settings.beta.foot": "Turned on in this browser only.",
+  "next.settings.beta.retitle": "Regenerate the title",
+  "next.settings.beta.retitle.hint": "The chat menu gets “Update title”: a model names the chat again from its content",
+  "next.settings.beta.multiModel": "Launch on several models",
+  "next.settings.beta.multiModel.hint": "A new chat can pick several models: one prompt starts one chat per model"
 }

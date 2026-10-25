@@ -3,6 +3,7 @@ package convo
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -177,5 +178,81 @@ func TestAMessageOfNotesIsNamedByItsComment(t *testing.T) {
 		if got := titleOf(firstMessageTitle(text)); got != want {
 			t.Errorf("%q: %q, want %q", text, got, want)
 		}
+	}
+}
+
+func TestRetitleNamesTheChatAnewFromItsFirstMessageAndLatestAnswer(t *testing.T) {
+	r := newRig(t)
+	var asked [][2]string
+	r.rt.d.Titler = func(_ wire.Provider, message, answer string) (string, error) {
+		asked = append(asked, [2]string{message, answer})
+		return "Платёжная форма", nil
+	}
+	r.named("first")
+	r.settle(wire.StateReady)
+	r.user("Сделай форму оплаты")
+	r.say("Форма готова")
+	r.user("Теперь возвраты")
+	r.say("Возвраты добавлены")
+	r.turnEnd()
+	r.tick(time.Second)
+	r.do(wire.ConversationRenameCmd{OpID: "ren", ID: r.id, Title: "Моё имя"})
+	res := r.do(wire.ConversationRetitleCmd{OpID: "rt1", ID: r.id})
+	if res.R != wire.ResultAccepted {
+		t.Fatalf("result: %+v", res)
+	}
+	if len(asked) != 1 || asked[0][0] != "Сделай форму оплаты" || asked[0][1] != "Возвраты добавлены" {
+		t.Fatalf("asked: %v", asked)
+	}
+	// The person asked, so even a title they typed gives way.
+	if rec := r.record(); rec.Title != "Платёжная форма" || rec.TitleSource != wire.TitleFromAgent {
+		t.Fatalf("%q %q", rec.Title, rec.TitleSource)
+	}
+}
+
+func TestRetitleRefusesWhatCannotBeNamed(t *testing.T) {
+	r := newRig(t)
+	r.rt.d.Titler = func(wire.Provider, string, string) (string, error) { return "", errors.New("no claude") }
+	r.named("first")
+	r.settle(wire.StateReady)
+	if res := r.do(wire.ConversationRetitleCmd{OpID: "rt0", ID: r.id}); res.R != wire.ResultRefused || res.Code != wire.RefuseBadRequest {
+		t.Fatalf("nothing to name it from: %+v", res)
+	}
+	r.user("ask")
+	r.say("answer")
+	r.turnEnd()
+	r.tick(time.Second)
+	if res := r.do(wire.ConversationRetitleCmd{OpID: "rt1", ID: r.id}); res.R != wire.ResultRefused || res.Code != wire.RefuseInternal {
+		t.Fatalf("no title made: %+v", res)
+	}
+	if rec := r.record(); rec.Title != "first" {
+		t.Fatalf("the title stays: %q", rec.Title)
+	}
+}
+
+func TestAConversationOfALaunchWorksInAWorktreeOfItsOwn(t *testing.T) {
+	r := newRig(t)
+	var made [][2]string
+	r.rt.d.Worktree = func(cwd, name string) (string, error) {
+		made = append(made, [2]string{cwd, name})
+		return cwd + "/.worktrees/" + name, nil
+	}
+	launch := &wire.Launch{ID: "l1", Prompt: "Сделай форму"}
+	res := r.do(wire.ConversationCreateCmd{OpID: "c1", Cwd: "/w", Provider: wire.ProviderClaude,
+		Model: &wire.Model{ID: "opus"}, Worktree: true, Launch: launch})
+	if res.R != wire.ResultAccepted || res.ID == nil {
+		t.Fatalf("%+v", res)
+	}
+	if len(made) != 1 || made[0][0] != "/w" || !strings.HasPrefix(made[0][1], "l1-opus-") {
+		t.Fatalf("made: %v", made)
+	}
+	r.id = *res.ID
+	rec := r.record()
+	if rec.Cwd != "/w/.worktrees/"+made[0][1] || rec.Launch == nil || rec.Launch.ID != "l1" {
+		t.Fatalf("record: %q %+v", rec.Cwd, rec.Launch)
+	}
+	r.rt.d.Worktree = func(string, string) (string, error) { return "", errors.New("no git") }
+	if res := r.do(wire.ConversationCreateCmd{OpID: "c2", Cwd: "/w", Provider: wire.ProviderClaude, Worktree: true}); res.R != wire.ResultRefused || res.Code != wire.RefuseInternal {
+		t.Fatalf("a tree that could not be made is no reason to share the folder: %+v", res)
 	}
 }
