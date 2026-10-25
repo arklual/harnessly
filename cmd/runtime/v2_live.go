@@ -24,6 +24,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/outbox"
 	"github.com/ly-solutions/harnessly/internal/preflight"
 	"github.com/ly-solutions/harnessly/internal/prompts"
+	"github.com/ly-solutions/harnessly/internal/providers"
 	"github.com/ly-solutions/harnessly/internal/sessionmeta"
 	"github.com/ly-solutions/harnessly/internal/shots"
 	"github.com/ly-solutions/harnessly/internal/state"
@@ -55,6 +56,8 @@ type v2Live struct {
 	designly *v2Designly  // nil when the core cannot start agents
 	// delegation is the agents' delegation of chats to other agents (v2_delegate.go).
 	delegation *delegation.Service
+	// profiles keeps the keys of the backend profiles (Kimi, GLM, Grok) in <DataDir>/providers.
+	profiles *providers.Store
 
 	ready    atomic.Bool
 	kick     chan struct{}
@@ -157,6 +160,10 @@ func newV2Live(d deps, c *core) *v2Live {
 	v.srv.Open = open.Open
 	v.srv.OpenAll = open.OpenAll
 	v.srv.AgentSettings = newV2AgentSettings(d)
+	v.profiles = &providers.Store{Dir: filepath.Join(d.DataDir, "providers")}
+	v.srv.Profiles = &providers.Source{Store: v.profiles}
+	// A key an agent printed (a `cat` of its file, an environment dump) leaves the machine masked.
+	wire.SetRedactor(v.profiles.Redact)
 	v.srv.Context = v.rt.Context
 	v.srv.Shot = func(ctx context.Context, conv, id string) (wire.ShotFile, error) {
 		var f shots.File
