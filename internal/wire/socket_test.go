@@ -1357,7 +1357,7 @@ func TestAppsPage(t *testing.T) {
 		t.Fatalf("apps: %d %v %+v", code, feed.Validate(), feed)
 	}
 	for _, app := range feed.Apps {
-		if app.State != wire.AppReady || len(app.Sections) != 2 {
+		if want := map[wire.AppID]int{wire.AppTracker: 2, wire.AppGitLab: 1}[app.ID]; app.State != wire.AppReady || len(app.Sections) != want {
 			t.Fatalf("%+v", app)
 		}
 		for _, s := range app.Sections {

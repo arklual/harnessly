@@ -364,31 +364,37 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
       refused to other origins (item 41): it ends a process. A machine without the tool answers 404 to both.
     The fake serves eight cores on slow waves, an hour of history, a disk of 128 GB and five processes (two guarded); a stop
     ends a process until `POST /api/v2/fake/reset`.
-47. **Apps.** The feature `apps` is announced by a runtime that serves the Apps screen of «More» (the live runtime and the
-    fake). `GET /api/v2/apps` answers `{at, staleDays, apps}`; the page asks when the screen opens and again every minute
-    while it is on screen. It reads and changes nothing, so it is not refused to other origins. `apps` has the tracker and
-    GitLab, in the order of the tabs; each is `{id, state, reason, host, sections}`:
+47. **Apps.** The feature `apps` is announced by a runtime that serves the Apps screen of «More»; `apps-hub` by one that
+    serves the screen's present shape (a left list of apps, each a page of its own), and a page that needs it tells an older
+    runtime to be updated instead of failing to decode. `GET /api/v2/apps` answers `{at, staleDays, apps}`; the page asks
+    when the screen opens and again every minute while it is on screen. It reads and changes nothing, so it is not refused
+    to other origins. `apps` has the tracker and GitLab, in the order of the list; each is `{id, state, reason, host, me,
+    sections}`:
     - `state` is `ready` (the sections are the app's answer, any of them may be empty), `off` (the machine is not set up
       for it: `reason` `not-configured` when no address is named, `no-token` when the person's token is not on the machine)
       or `failed` (it is set up and did not answer: `reason` `denied` when the service refused the token, `unreachable`
       otherwise). `reason` is null exactly when `state` is `ready`, and an app that is not ready has no sections. `host` is the
-      service read (null while none is named); the page words the explanation of `off` and `failed` with it.
-    - The tracker's `sections` are `epics` (unresolved epics assigned to the person, most recently moved first, at most 8)
-      and `stale` (unresolved tasks, not epics or ideas, `In Progress` or `Testing`, that last moved between 60 days and
-      `staleDays` days ago, most recent first, at most 6; any assignee). GitLab's are `review` (open merge requests that
-      name the person as reviewer, the person's own left out) and `stale` (open merge requests, not drafts, that last moved
-      between 60 days and `staleDays` days ago, any author, none of which is already under `review`; at most 6 each).
-      The tokens are the ones the task card and the merge request pane read (`YOUTRACK_TOKEN`, `GITLAB_SELF_TOKEN`), and
-      the first of `RUNTIME_GITLAB_HOSTS` is the GitLab read; an answer that is ready is kept for 30 s, one that is not is
-      asked again at once.
-    - A row is `{key, id, title, url, state, flag, tone, project, person, target, updatedAt, progress}`. `key` is unique on
-      the screen (the tracker's key; a merge request's link, as `!12` repeats across repositories), `id` is what the person
-      reads (`TCK-2628`, `!502`), `url` opens it in the service. A task has the tracker's own `state` name and an epic its
-      `progress` `{done, total}` over its subtasks; a merge request has a `flag` (`review`, `conflict`, `ci-failed`,
-      `no-reviewer`, `open`), its `project` (the repository's name), `target` (the branch it goes to). `person` is the
-      assignee or the author as the service names them. `tone` is how the status is coloured: `accent` for what goes on
-      (a merge request to review, an epic in progress), `warn` for what is stuck (a stale task, a merge request with a
-      conflict or a red pipeline), null otherwise. Titles are one line, without control characters, cut at 300.
+      service read (null while none is named); `me` is the person's login there (null when not read).
+    - The tracker's `sections` are `epics` (every epic assigned to the person, any space, unresolved ones and those resolved in
+      the last 30 days) and `tasks` (every other issue assigned to the person, the same window). Nothing is filtered by who
+      made it or by the task-card key, so other spaces (`OPS-…`) are there; an epic is told by its `Type`. GitLab's only
+      section is `mrs`: the open merge requests (any author, up to 200) and the last merged and closed ones. The page does
+      the search, filters and sorting over them. A merge request's pipeline and approvals are read per request for the first
+      40 open ones; a failed read leaves them null. The tokens are the ones the task card and the merge request pane read
+      (`YOUTRACK_TOKEN`, `GITLAB_SELF_TOKEN`), and the first of `RUNTIME_GITLAB_HOSTS` is the GitLab read; an answer that is
+      ready is kept for 30 s, one that is not is asked again at once.
+    - A row is `{key, id, title, url, state, flag, tone, project, person, target, createdAt, updatedAt, closedAt, author,
+      assignees, reviewers, me, labels, priority, kind, parent, progress, children, mr}`. `key` is unique on the screen,
+      `id` is what the person reads (`TCK-2628`, `!502`), `url` opens it in the service. `state` is the service's own name
+      (the tracker's, in the space's own language; a merge request's `opened`, `merged`, `closed`); `person` is the assignee
+      or the author as the service names them; `labels` are the tracker's tags or the merge request's labels; `me` says in
+      which roles the person stands on it (`author`, `assignee`, `reviewer`). A task has a `kind` (its `Type`), a `priority`
+      and a `parent` `{id, title, url}` (its epic); an epic has `progress` `{done, total}` over its subtasks and `children`
+      `{id, title, url, state, done, person}` (at most 60). A merge request has a `flag` (`review`, `conflict`, `ci-failed`,
+      `no-reviewer`, `open`), its `project`, `target`, and `mr` `{source, draft, conflicts, needsRebase, ready, unresolved,
+      comments, pipeline, approvals}`: `pipeline` is `success|failed|running|pending|canceled|skipped|manual` or null,
+      `approvals` is `{given, required}` or null. `tone` is how the status is coloured. Titles are one line, without
+      control characters, cut at 300; every list is an array, never null.
     The fake gives both apps their rows and, on `POST /api/v2/fake/apps` `{app, state}`, turns one of them `off` (without a
     token), `failed` (unreachable) or `ready` again; `POST /api/v2/fake/reset` makes both ready.
 48. **Settings.** The feature `settings` is announced by a runtime that serves the Settings screen's agent files (the live
