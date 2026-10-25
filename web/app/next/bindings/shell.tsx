@@ -52,6 +52,7 @@ import {
 } from '@/next/features/sidebar/types';
 import Icon from '@/next/ui/icon';
 import LazyView from '@/next/ui/lazy-view';
+import { usePresentFlag } from '@/next/ui/presence';
 import { t } from '@/next/i18n';
 import { goTo, HOME, ROUTE, useRoute, type TRoute } from '@/next/routes/routes';
 import AppsScreen from '@/next/bindings/apps';
@@ -90,6 +91,8 @@ const useLeaving = (value: string | null, ms: number): string | null => {
   }, [swap, value, ms]);
   return shown;
 };
+/** Longer than the search dialog's slowest exit (styles/shell.css: the scrim 180 ms, the box 160 ms). */
+const SEARCH_EXIT_MS = 260;
 const loadSearchDialog = () => import('@/next/features/search/search-dialog');
 
 /** A chat named by the address that the list does not have yet (a tab started a second ago) is waited for this long. */
@@ -176,6 +179,8 @@ const Shell = ({ owner }: IShellProps) => {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [notifications, setNotifications] = useState<INotificationsState | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  // The dialog stays mounted through its exit (the scrim and the box fade out in CSS), then goes.
+  const search = usePresentFlag(searchOpen, SEARCH_EXIT_MS);
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState(CHAT_SCOPES[0]?.id ?? 'all');
   const login = owner.split('@')[0] ?? '';
@@ -492,7 +497,7 @@ const Shell = ({ owner }: IShellProps) => {
           else setMachineReveal((n) => n + 1);
         }}
       />
-      {searchOpen && (
+      {search.mounted && (
         <LazyView
           load={loadSearchDialog}
           fallback={null}
