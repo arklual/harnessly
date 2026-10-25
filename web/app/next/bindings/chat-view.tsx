@@ -260,6 +260,7 @@ const ChatView = ({
             machineName={machineView?.machine.name ?? machine}
             workingSince={workingSince}
             terminalStop={terminalStop}
+            goalReached={record?.goal?.status === 'met' ? record.goal.text : null}
             waiting={waitingAgents.length > 0 ? { agents: waitingAgents, onOpen: onShowBackground } : null}
             modelLabel={modelLabel}
             onOpenFile={onOpenFile}

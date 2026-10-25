@@ -1742,3 +1742,16 @@ button.hx-project__add {
   flex: none;
   transition: opacity 260ms ease 120ms;
 }
+
+/* Chats started by one prompt on several models: the prompt names the group, each chat below it is a model. */
+.hx-launch {
+  margin: 6px var(--hx-space-2) 0;
+  overflow: hidden;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hx-item[data-launch] {
+  margin-left: 10px;
+}

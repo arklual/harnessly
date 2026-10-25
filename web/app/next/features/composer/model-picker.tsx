@@ -17,6 +17,7 @@ import {
   type IModelChoice,
   type IPickerAgent,
 } from '@/next/features/composer/agents';
+import { choiceKey } from '@/next/features/composer/multi-model';
 import { EFFORTS, type AgentModel, type Effort } from '@/next/protocol/v2';
 import Icon from '@/next/ui/icon';
 import Switch from '@/next/ui/switch';
@@ -44,6 +45,12 @@ export interface IModelPickerProps {
   /** The mode an ask waits for the agent to turn to; null or absent when none waits. value.ultracode is the mode seen. */
   ultracodeAsked?: boolean | null;
   onChange: (choice: IModelChoice) => void;
+  /**
+   * Several models for one prompt (a beta function, a new chat only): `chosen` is every model of the set, the pill's own
+   * first; Shift, Ctrl or ⌘ with a click, or the box before a model, adds it to the set or takes it out; a plain click
+   * is the one model, as ever.
+   */
+  multi?: { chosen: readonly IModelChoice[]; onToggle: (choice: IModelChoice) => void };
 }
 
 /** The stops of a model's slider, in the order of the protocol's efforts. */
@@ -65,6 +72,7 @@ const ModelPicker = ({
   offersUltracode = true,
   ultracodeAsked = null,
   onChange,
+  multi,
 }: IModelPickerProps) => {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<TView>(VIEW.effort);
@@ -169,10 +177,21 @@ const ModelPicker = ({
     if (event.currentTarget.hasPointerCapture(event.pointerId)) stepAt(event.clientX);
   };
 
-  const pick = (target: IPickerAgent, next: AgentModel) => {
-    if (!frozen) onChange(withModel(value, target, next));
+  const pick = (target: IPickerAgent, next: AgentModel, add = false) => {
+    if (frozen) return;
+    if (add && multi) {
+      multi.onToggle(withModel(value, target, next));
+      return;
+    }
+    onChange(withModel(value, target, next));
     setView(VIEW.effort);
   };
+  const chosenKeys = new Set((multi?.chosen ?? []).map(choiceKey));
+  const isChosen = (target: IPickerAgent, m: AgentModel) =>
+    multi
+      ? chosenKeys.has(choiceKey({ provider: target.provider, model: m.id }))
+      : target.provider === value.provider && m.id === value.model;
+  const more = multi ? multi.chosen.length - 1 : 0;
 
   const hint = (): string => {
     if (blocked) return blocked;
@@ -204,6 +223,7 @@ const ModelPicker = ({
         )}
         <span className="hx-model__name">{modelName(agent, value.model)}</span>
         {effort && <span className="hx-model__effort">{effortLabel(effort)}</span>}
+        {more > 0 && <span className="hx-model__more">{`+${more}`}</span>}
         <Icon name="chevron-down" size="sm" className="hx-model__chev" />
       </button>
       {mounted && (
@@ -329,28 +349,46 @@ const ModelPicker = ({
                         {!a.available && <div className="hx-options__note">{unavailableNote(a)}</div>}
                         {a.available &&
                           a.models.map((m) => (
-                            <button
-                              key={m.id}
-                              type="button"
-                              role="option"
-                              className="hx-option"
-                              tabIndex={active ? 0 : -1}
-                              disabled={frozen}
-                              aria-selected={a.provider === value.provider && m.id === value.model}
-                              onClick={() => pick(a, m)}
-                            >
-                              <span className="hx-option__text">
-                                <span className="hx-option__name">{m.label}</span>
-                                {m.hint && <span className="hx-option__desc">{m.hint}</span>}
-                              </span>
-                              <Icon name="check" size="sm" className="hx-option__check" />
-                            </button>
+                            <div key={m.id} className="hx-option-row" data-multi={multi ? '' : undefined}>
+                              {multi && (
+                                <button
+                                  type="button"
+                                  role="checkbox"
+                                  className="hx-option__box"
+                                  tabIndex={active ? 0 : -1}
+                                  disabled={frozen}
+                                  aria-checked={isChosen(a, m)}
+                                  aria-label={t('next.picker.multiAdd', { model: m.label })}
+                                  onClick={() => pick(a, m, true)}
+                                >
+                                  <Icon name="check" size="sm" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                role="option"
+                                className="hx-option"
+                                tabIndex={active ? 0 : -1}
+                                disabled={frozen}
+                                aria-selected={isChosen(a, m)}
+                                onClick={(event) =>
+                                  pick(a, m, event.shiftKey || event.ctrlKey || event.metaKey)
+                                }
+                              >
+                                <span className="hx-option__text">
+                                  <span className="hx-option__name">{m.label}</span>
+                                  {m.hint && <span className="hx-option__desc">{m.hint}</span>}
+                                </span>
+                                <Icon name="check" size="sm" className="hx-option__check" />
+                              </button>
+                            </div>
                           ))}
                       </div>
                     );
                   })}
                 </div>
               </div>
+              {multi && <div className="hx-picker__hint">{t('next.picker.multiHint')}</div>}
               {blocked && <div className="hx-picker__hint">{blocked}</div>}
             </div>
           </div>

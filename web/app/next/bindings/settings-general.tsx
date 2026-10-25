@@ -2,6 +2,7 @@
 import { useAppsFeed, useSignIn } from '@/next/bindings/settings-data';
 import type { Pending } from '@/next/bindings/settings-agents';
 import AppsSection from '@/next/features/settings/apps-section';
+import BetaSection from '@/next/features/settings/beta-section';
 import GeneralSection from '@/next/features/settings/general-section';
 import { machineRows } from '@/next/features/settings/machines';
 import MachinesSection from '@/next/features/settings/machines-section';
@@ -23,6 +24,7 @@ import {
 } from '@/next/stores/me';
 import { toast } from '@/next/ui/toast';
 import { setTopTabs, useTopTabs } from '@/next/stores/tabs';
+import { setBeta, useBeta } from '@/next/stores/beta';
 import { setPaneAuto, usePaneAuto } from '@/next/stores/pane-auto';
 import { setFeedKind, useFeedKinds } from '@/next/stores/feed-kinds';
 import { useTheme } from '@/platform/theme';
@@ -154,3 +156,5 @@ export const AppsPage = ({ machine }: { machine: MachineId }) => {
     />
   );
 };
+
+export const BetaPage = () => <BetaSection flags={useBeta()} onChange={setBeta} />;

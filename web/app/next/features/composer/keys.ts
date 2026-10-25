@@ -22,3 +22,15 @@ export const keyAction = (event: IKeyLike, touch: boolean, enterSends = true): T
   if (event.shiftKey || touch || !enterSends) return KEY_ACTION.newline;
   return KEY_ACTION.send;
 };
+
+/** ⌘⇧S (Ctrl+Shift+S): put the draft aside. */
+export const isStashKey = (event: IKeyLike): boolean =>
+  event.key.toLowerCase() === 's' &&
+  event.shiftKey &&
+  !event.altKey &&
+  (event.ctrlKey || event.metaKey) &&
+  !event.isComposing;
+
+/** The shortcut as the person's keyboard writes it. */
+export const stashHint = (): string =>
+  typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘⇧S' : 'Ctrl+Shift+S';

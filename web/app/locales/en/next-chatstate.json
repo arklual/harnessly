@@ -11,5 +11,11 @@
   "next.goal.active": "Active",
   "next.goal.paused": "Paused",
   "next.goal.met": "Met",
-  "next.goal.since": "set {when}"
+  "next.goal.since": "set {when}",
+  "next.goalBar.active": "Goal:",
+  "next.goalBar.paused": "Goal paused:",
+  "next.goalBar.met": "Goal reached:",
+  "next.goalBar.stop": "Stop",
+  "next.goalBar.hide": "Hide",
+  "next.goalBar.reached": "Goal reached: {goal}"
 }

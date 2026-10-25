@@ -162,3 +162,42 @@ describe('ultracode in the picker', () => {
     });
   });
 });
+
+describe('several models for one prompt', () => {
+  const openMulti = (chosen: IModelChoice[]) => {
+    const onChange = vi.fn();
+    const onToggle = vi.fn();
+    const view = render(
+      <ModelPicker
+        value={chosen[0]}
+        agents={[agent]}
+        locked={false}
+        onChange={onChange}
+        multi={{ chosen, onToggle }}
+      />,
+    );
+    const pill = view.container.querySelector<HTMLButtonElement>('.hx-model');
+    if (!pill) throw new Error('no pill');
+    act(() => pill.click());
+    act(() => view.container.querySelector<HTMLButtonElement>('.hx-picker__center')?.click());
+    return { view, pill, onChange, onToggle };
+  };
+
+  it('shows how many more the prompt starts on, and marks the chosen models', () => {
+    const { view, pill } = openMulti([choice(), choice({ model: 'sonnet' })]);
+    expect(pill.querySelector('.hx-model__more')?.textContent).toBe('+1');
+    const boxes = view.getAllByRole('checkbox');
+    expect(boxes.map((box) => box.getAttribute('aria-checked'))).toEqual(['true', 'true', 'false']);
+  });
+
+  it('adds a model with the box or with Shift, and a plain click is the one model', () => {
+    const { view, onChange, onToggle } = openMulti([choice()]);
+    fireEvent.click(view.getByRole('checkbox', { name: 'Also run on Sonnet 5.5' }));
+    expect(onToggle).toHaveBeenLastCalledWith(withModel(choice(), agent, sonnet));
+    fireEvent.click(view.getByRole('option', { name: /Haiku 4.5/ }), { shiftKey: true });
+    expect(onToggle).toHaveBeenLastCalledWith(withModel(choice(), agent, haiku));
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(view.getByRole('option', { name: /Sonnet 5.5/ }));
+    expect(onChange).toHaveBeenCalledWith(withModel(choice(), agent, sonnet));
+  });
+});

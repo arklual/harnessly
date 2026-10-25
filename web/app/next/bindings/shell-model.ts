@@ -2,6 +2,8 @@
 // components take plain props; this is where the stores become them. Every action is a command that settles with
 // words (outcome.ts), so a row is busy until the machine answers and says why when it does not.
 import { useCallback, useMemo } from 'react';
+import { shortModelName } from '@/next/features/composer/agents';
+import { useBeta } from '@/next/stores/beta';
 import { appBasePath } from '@/platform/config';
 import {
   createFavGroup,
@@ -13,6 +15,7 @@ import {
   pinConversation,
   placeFavorite,
   renameConversation,
+  retitleConversation,
   renameFavGroup,
 } from '@/next/commands';
 import { failureText, settled } from '@/next/bindings/outcome';
@@ -264,6 +267,7 @@ export interface IShellModel {
 }
 
 export function useShellModel(): IShellModel {
+  const { retitle } = useBeta();
   const active = useActiveMachine();
   const machines = useMachines();
   const convs = useConversationList(active);
@@ -290,6 +294,15 @@ export function useShellModel(): IShellModel {
           lastActivityAt: c.lastActivityAt,
           terminal,
           canStopTerminal: canStop && terminal && c.state.k !== 'starting',
+          ...(c.launch
+            ? {
+                launch: {
+                  id: c.launch.id,
+                  prompt: c.launch.prompt,
+                  model: c.model ? shortModelName(c.model.id) : c.provider,
+                },
+              }
+            : {}),
         };
       }),
     [convs, linkDown, canStop],
@@ -338,6 +351,9 @@ export function useShellModel(): IShellModel {
       ...groups,
       onRename: (id, title) =>
         settled(renameConversation(machineOfChat(id), id as Conversation['id'], title)),
+      onRetitle: retitle
+        ? (id) => settled(retitleConversation(machineOfChat(id), id as Conversation['id']))
+        : undefined,
       onPin: (id, pinned) => settled(pinConversation(machineOfChat(id), id as Conversation['id'], pinned)),
       onMove: (id, projectId) =>
         settled(moveConversation(machineOfChat(id), id as Conversation['id'], projectId)),
@@ -346,7 +362,7 @@ export function useShellModel(): IShellModel {
       onStopTerminal: (id) => settled(stopTerminal(machineOfChat(id), id as Conversation['id'], true)),
       onCopyLink: (id) => copyText(chatUrl(id)),
     };
-  }, [active]);
+  }, [active, retitle]);
 
   const pickMachine = useCallback((id: string) => {
     hub.setActive(id);

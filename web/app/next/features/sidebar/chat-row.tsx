@@ -159,6 +159,7 @@ const ChatRow = ({
       data-status={chat.status}
       data-terminal={chat.terminal ? undefined : 'off'}
       data-chat={chat.id}
+      data-launch={chat.launch ? '' : undefined}
       data-busy={busy || undefined}
       data-slow={pending === PENDING.slow || undefined}
       data-menu={menuOpen || undefined}
@@ -180,7 +181,7 @@ const ChatRow = ({
       )}
       {rename === RENAME.off ? (
         <button type="button" className="hx-item__open" onClick={() => handlers.open(chat.id)}>
-          <span className="hx-item__title">{chat.title}</span>
+          <span className="hx-item__title">{chat.launch ? chat.launch.model : chat.title}</span>
         </button>
       ) : (
         <RenameField

@@ -914,6 +914,8 @@ func (r *Runtime) route(device string, cmd wire.Command, finish func(wire.CmdRes
 		return r.on(a, func(c *conv, now time.Time) { c.model(m, finish, now) })
 	case wire.BgStopCmd:
 		return r.on(a, func(c *conv, now time.Time) { c.bgStop(m, finish, now) })
+	case wire.ConversationRetitleCmd:
+		return r.on(a, func(c *conv, now time.Time) { c.retitle(finish, now) })
 	case wire.TerminalStopCmd:
 		return r.on(a, func(c *conv, now time.Time) {
 			if c.deletedAt != 0 {
@@ -969,6 +971,8 @@ func convOf(cmd wire.Command) string {
 	case wire.BgStopCmd:
 		return m.ConversationID
 	case wire.GoalCmd:
+		return m.ID
+	case wire.ConversationRetitleCmd:
 		return m.ID
 	}
 	return ""
@@ -1081,6 +1085,14 @@ func (r *Runtime) addProject(want wire.Project) (wire.Project, int64) {
 
 // create opens a conversation and asks the launcher for its agent; its first message waits in the queue as
 // queued{launching}.
+// worktree makes the folder a conversation of a launch on several models works in.
+func (r *Runtime) worktree(cwd, name string) (string, error) {
+	if r.d.Worktree != nil {
+		return r.d.Worktree(cwd, name)
+	}
+	return makeWorktree(cwd, name)
+}
+
 func (r *Runtime) create(m wire.ConversationCreateCmd) wire.CmdResult {
 	cwd := m.Cwd
 	var projectID *string
@@ -1094,8 +1106,25 @@ func (r *Runtime) create(m wire.ConversationCreateCmd) wire.CmdResult {
 	if r.d.Launcher == nil {
 		return wire.Refused(wire.RefuseUnsupported)
 	}
+	id := "tab-" + newID()
+	if m.Worktree {
+		// One of several chats started by a prompt works in a tree of its own, so they do not step on each other.
+		parts := []string{newID()[:6]}
+		if m.Launch != nil {
+			parts = []string{m.Launch.ID}
+		}
+		if m.Model != nil {
+			parts = append(parts, m.Model.ID)
+		}
+		made, err := r.worktree(cwd, worktreeName(append(parts, id[len(id)-4:])...))
+		if err != nil {
+			r.d.Log.Warn("worktree not made", "cwd", cwd, "err", err)
+			return wire.Refused(wire.RefuseInternal)
+		}
+		cwd = made
+	}
 	now := r.d.Clock.Now()
-	rec := wire.Conversation{ID: "tab-" + newID(), MachineID: r.d.MachineID, ProjectID: projectID, Cwd: cwd,
+	rec := wire.Conversation{ID: id, MachineID: r.d.MachineID, ProjectID: projectID, Cwd: cwd, Launch: m.Launch,
 		Provider: m.Provider, Model: m.Model, TitleSource: wire.TitleFromFirstMessage, CreatedAt: ms(now),
 		LastActivityAt: ms(now), LastPromptAt: ms(now), SeenAt: ms(now), State: wire.AgentState{K: wire.StateUnknown, Since: ms(now)}, Rev: 1}
 	if m.First != nil {
@@ -1103,7 +1132,6 @@ func (r *Runtime) create(m wire.ConversationCreateCmd) wire.CmdResult {
 	}
 	c := newConv(&r.d, rec)
 	r.add(c)
-	id := rec.ID
 	var res wire.CmdResult
 	r.call(context.Background(), id, func(c *conv, now time.Time) {
 		c.mark, c.markConvs = 0, 0

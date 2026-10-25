@@ -10,6 +10,8 @@ import {
   type IAttachScope,
   type TAttachKind,
 } from '@/next/features/composer/attach-sources';
+import StashList, { type IStash } from '@/next/features/composer/stash-list';
+import { stashHint } from '@/next/features/composer/keys';
 import type { ComposerContext } from '@/next/features/composer/types';
 import Icon from '@/next/ui/icon';
 import Popover from '@/next/ui/popover';
@@ -64,6 +66,8 @@ interface IPlusMenuProps {
   onPrompts: () => void;
   /** The places of the machine and the team; without it «+» offers only files, prompts and contexts. */
   attach?: IPlusAttach | null;
+  /** The drafts put aside in this field and the way to put one more; without it «+» has no such items. */
+  stash?: IStash | null;
   disabled?: boolean;
 }
 
@@ -73,12 +77,16 @@ const PlusMenu = ({
   onContext,
   onPrompts,
   attach = null,
+  stash = null,
   disabled = false,
 }: IPlusMenuProps) => {
   const phone = usePhone();
   const [open, setOpen] = useState(false);
   // The picker shown in the panel in place of the menu; null: the menu.
   const [view, setView] = useState<TAttachKind | null>(null);
+  // The list of stashed drafts, shown in the panel in the same place.
+  const [stashOpen, setStashOpen] = useState(false);
+  const [now, setNow] = useState(0);
   const [pickers, setPickers] = useState<Partial<Record<TFileKind, HTMLInputElement | null>>>({});
   const bindPhoto = useCallback(
     (node: HTMLInputElement | null) => setPickers((all) => ({ ...all, photo: node })),
@@ -95,7 +103,11 @@ const PlusMenu = ({
   const binders = { photo: bindPhoto, camera: bindCamera, file: bindFile };
   // Every opening starts at the menu; the picker that was open stays drawn while the panel leaves.
   const toggle = (next: boolean) => {
-    if (next) setView(null);
+    if (next) {
+      setView(null);
+      setStashOpen(false);
+      setNow(Date.now());
+    }
     setOpen(next);
   };
   const pick = (what: () => void) => () => {
@@ -176,19 +188,65 @@ const PlusMenu = ({
       ))}
     </div>
   );
-  const picker = attach && view && (
-    <AttachPicker
-      key={view}
-      kind={view}
-      scope={attach.scope}
-      attached={attach.attached}
-      onBack={() => setView(null)}
-      onPick={(row) => {
+  const stashItems = stash && (
+    <>
+      <button
+        type="button"
+        className="hx-plus__item"
+        role="menuitem"
+        data-stash="put"
+        disabled={!stash.canStash}
+        onClick={pick(stash.onStash)}
+      >
+        <Icon name="bookmark-plus" size="sm" />
+        <span className="hx-plus__name">{t('next.stash.put')}</span>
+        {!phone && <span className="hx-plus__hint">{stashHint()}</span>}
+      </button>
+      {stash.rows.length > 0 && (
+        <button
+          type="button"
+          className="hx-plus__item"
+          role="menuitem"
+          data-stash="list"
+          onClick={() => setStashOpen(true)}
+        >
+          <Icon name="history" size="sm" />
+          <span className="hx-plus__name">{t('next.stash.list', { n: stash.rows.length })}</span>
+          <Icon name="chevron-right" size="sm" className="hx-plus__chev" />
+        </button>
+      )}
+    </>
+  );
+  const stashPane = stash && stashOpen && (
+    <StashList
+      rows={stash.rows}
+      now={now}
+      onBack={() => setStashOpen(false)}
+      onRestore={(id) => {
         setOpen(false);
-        attach.onAttach(row);
+        stash.onRestore(id);
+      }}
+      onDrop={(id) => {
+        stash.onDrop(id);
+        if (stash.rows.length <= 1) setStashOpen(false);
       }}
     />
   );
+  const picker =
+    stashPane ||
+    (attach && view && (
+      <AttachPicker
+        key={view}
+        kind={view}
+        scope={attach.scope}
+        attached={attach.attached}
+        onBack={() => setView(null)}
+        onPick={(row) => {
+          setOpen(false);
+          attach.onAttach(row);
+        }}
+      />
+    ));
 
   if (phone) {
     const menu = (
@@ -227,6 +285,7 @@ const PlusMenu = ({
           <Icon name="history" size="sm" />
           <span className="hx-plus__name">{t('next.plus.prompts')}</span>
         </button>
+        {stashItems}
         {contextItems.length > 0 && <div className="hx-plus__sep" />}
         {contextItems}
       </>
@@ -278,6 +337,7 @@ const PlusMenu = ({
         <span className="hx-plus__name">{t('next.plus.prompts')}</span>
         <span className="hx-plus__hint">{t('next.plus.promptsHint')}</span>
       </button>
+      {stashItems}
       {contextItems.length > 0 && <div className="hx-plus__sep" />}
       {contextItems}
     </div>

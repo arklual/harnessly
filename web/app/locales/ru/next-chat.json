@@ -391,5 +391,13 @@
   "next.rich.expand": "Открыть на весь экран",
   "next.rich.close": "Закрыть",
   "next.rich.link.doc": "Документ",
-  "next.rich.link.board": "Доска"
+  "next.rich.link.board": "Доска",
+  "next.stash.put": "Отложить черновик",
+  "next.stash.list": "Отложенные ({n})",
+  "next.stash.title": "Отложенные",
+  "next.stash.empty": "Ничего не отложено",
+  "next.stash.files": "Файлов: {n}",
+  "next.stash.drop": "Удалить отложенный черновик",
+  "next.picker.multiAdd": "Запустить и на модели {model}",
+  "next.picker.multiHint": "Shift или галочка добавляет модель: запрос запустится в отдельном чате на каждую"
 }

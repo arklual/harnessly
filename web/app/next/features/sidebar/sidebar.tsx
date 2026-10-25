@@ -1,6 +1,15 @@
 import { Menu } from '@base-ui/react/menu';
 import Logo from '@/next/ui/logo';
-import { cloneElement, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import {
+  cloneElement,
+  Fragment,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import { Skeleton } from '@/next/ui/skeleton';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
@@ -407,6 +416,25 @@ const Sidebar = ({
     />
   );
 
+  // The chats of one launch (a prompt on several models) stand together under the prompt, which names the group.
+  const renderRows = (
+    list: readonly ISidebarChat[],
+    variant: TRowVariant,
+    enterOf?: (index: number) => IRowEnter,
+  ) =>
+    list.map((chat, i) => {
+      const row = renderRow(chat, variant, enterOf?.(i));
+      if (!chat.launch || list[i - 1]?.launch?.id === chat.launch.id) return row;
+      return (
+        <Fragment key={chat.id}>
+          <div className="hx-launch" title={chat.launch.prompt}>
+            {chat.launch.prompt}
+          </div>
+          {row}
+        </Fragment>
+      );
+    });
+
   // ── The favorites' groups: every change waits for the machine, as a chat's does ──
   const toggleGroup = (id: string) =>
     setFoldedGroups((current) => {
@@ -748,7 +776,7 @@ const Sidebar = ({
                   </div>
                   <div className="hx-nav__kids" inert={!open}>
                     <div>
-                      {inProject.map((chat) => renderRow(chat, ROW_VARIANT.kid))}
+                      {renderRows(inProject, ROW_VARIANT.kid)}
                       {inProject.length === 0 && <p className="hx-snote">{t('next.sidebar.projectEmpty')}</p>}
                     </div>
                   </div>
@@ -779,9 +807,7 @@ const Sidebar = ({
                 </button>
                 <div className="hx-group__body" inert={!open}>
                   <div>
-                    {ofDay.map((chat, i) =>
-                      renderRow(chat, ROW_VARIANT.item, { base: '560', index: head + 1 + i }),
-                    )}
+                    {renderRows(ofDay, ROW_VARIANT.item, (i) => ({ base: '560', index: head + 1 + i }))}
                   </div>
                 </div>
               </section>

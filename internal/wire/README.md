@@ -595,3 +595,15 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
     `{idleStop: "off" | "1h" | "2h" | "6h"}` (`2h` until set), changed by `PUT` of the same object and kept in
     `<data>/v2/runtime-settings.json`; a bad value is 400 `bad-request`. The runtime logs each stop with the
     conversation, how long it stood idle and the memory freed.
+58. **Naming a chat anew.** `conversation.retitle {opId, id}` asks the cheap model of the chat's agent to name it again
+    from its first message and the agent's latest answer. The answer comes when the title is made (the record's `title`,
+    `titleSource: "agent"`, replaces even a title the person typed: they asked); a title that takes longer than 8 s
+    is answered `accepted` all the same and arrives with the record when it is made. A title that could not be made is
+    `refused{internal}`; a chat already being named is `refused{conflict}`, one with no answer of the agent yet `refused{bad-request}`.
+59. **One prompt, several models.** `conversation.create` may carry `worktree: true` and `launch {id, prompt}`. `launch` marks
+    the conversation as one of those a prompt started on different models (the same `id` and `prompt`, at most 200
+    characters, on each; it shows on the record as `launch`). `worktree` starts it in a git worktree of its own: the
+    runtime adds `<repo>/.worktrees/<name>` on a new branch `agent/<name>` off the HEAD of the repository the folder is in
+    (kept out of `git status` by the repository's exclude file) and the record's `cwd` is the matching folder in it. A
+    folder that is no repository, or has no commit yet, is used as it is; a worktree that could not be made is
+    `refused{internal}`.

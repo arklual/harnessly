@@ -17,6 +17,7 @@ const SECTION_MARK: Readonly<Record<SettingsSection, { icon: string } | { agent:
   skills: { icon: 'blocks' },
   machines: { icon: 'server' },
   apps: { icon: 'layout-grid' },
+  beta: { icon: 'sparkles' },
 };
 
 interface ISettingsShellProps {

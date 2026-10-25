@@ -24,6 +24,7 @@ export const SETTINGS_SECTIONS = [
   'skills',
   'machines',
   'apps',
+  'beta',
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 

@@ -197,6 +197,10 @@ const ChatHeader = ({
                   }
                 : undefined
             }
+            onRetitle={() => {
+              const onRetitle = actions.onRetitle;
+              if (onRetitle) chatAction(t('next.sidebar.retitleFailed'), onRetitle);
+            }}
             onGoal={goal ? () => setGoalOpen(true) : undefined}
             trigger={
               <button
