@@ -89,6 +89,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.profiles(w, r, "")
 	case strings.HasPrefix(p, "providers/"):
 		s.profiles(w, r, strings.TrimPrefix(p, "providers/"))
+	case strings.HasPrefix(p, "agents/"):
+		s.logins(w, r, strings.TrimPrefix(p, "agents/"))
 	case strings.HasPrefix(p, "machine/"):
 		s.machineTool(w, r, strings.TrimPrefix(p, "machine/"))
 	case strings.HasPrefix(p, "conversations/"):

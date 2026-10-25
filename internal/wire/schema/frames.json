@@ -266,7 +266,7 @@
       ]
     },
     "RetryableRefuseCode": {"enum": ["machine-offline", "rate-limited", "internal", "timeout"]},
-    "HttpKind": {"enum": ["hello", "turns", "entries", "output", "upload", "dirs", "sessions", "terminals", "terminal", "voice", "designlyCreate", "designlyLibrary", "designlySystems", "designlyPin", "files", "file", "tasks", "legacy", "open", "openRefs", "messageStatus", "context", "machineStats", "machineStop", "apps", "agentSettings", "runtimeSettings", "rewindPlan", "handoffDraft", "profiles", "profileKey", "profileTest"]},
+    "HttpKind": {"enum": ["hello", "turns", "entries", "output", "upload", "dirs", "sessions", "terminals", "terminal", "voice", "designlyCreate", "designlyLibrary", "designlySystems", "designlyPin", "files", "file", "tasks", "legacy", "open", "openRefs", "messageStatus", "context", "machineStats", "machineStop", "apps", "agentSettings", "runtimeSettings", "rewindPlan", "handoffDraft", "profiles", "profileKey", "profileTest", "login", "loginOK"]},
     "Channel": {"type": "string", "pattern": "^(machine|convs|conv:tab-[A-Za-z0-9_-]+)$"},
     "EntryId": {"type": "string", "pattern": "^((c:[0-9a-f-]+|x:[0-9]+)#[0-9]+|live:(c:[0-9a-f-]+|x:[0-9]+)#[0-9]+)$"},
     "TurnId": {"type": "string", "pattern": "^(c:[0-9a-f-]+|x:[0-9]+)#[0-9]+$"},
@@ -396,6 +396,39 @@
       "required": ["key"],
       "additionalProperties": false,
       "properties": {"key": {"type": "string", "pattern": "^[!-~]{8,512}$"}}
+    },
+    "LoginMode": {"enum": ["subscription", "console", "device"]},
+    "LoginState": {"enum": ["starting", "awaiting", "checking", "done", "failed", "cancelled", "expired"]},
+    "LoginInput": {"enum": ["code", "none"]},
+    "LoginReason": {"enum": ["not-installed", "start-failed", "code-rejected", "refused", "timeout"]},
+    "LoginFlow": {
+      "type": "object",
+      "required": ["id", "provider", "mode", "state", "input", "url", "userCode", "startedAt", "expiresAt", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+        "provider": {"$ref": "#/$defs/Provider"},
+        "mode": {"$ref": "#/$defs/LoginMode"},
+        "state": {"$ref": "#/$defs/LoginState"},
+        "input": {"$ref": "#/$defs/LoginInput"},
+        "url": {"oneOf": [{"type": "string", "pattern": "^https://"}, {"type": "null"}]},
+        "userCode": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
+        "startedAt": {"type": "integer", "minimum": 0},
+        "expiresAt": {"type": "integer", "minimum": 0},
+        "reason": {"oneOf": [{"$ref": "#/$defs/LoginReason"}, {"type": "null"}]}
+      }
+    },
+    "LoginStatus": {
+      "type": "object",
+      "required": ["flow"],
+      "additionalProperties": false,
+      "properties": {"flow": {"oneOf": [{"$ref": "#/$defs/LoginFlow"}, {"type": "null"}]}}
+    },
+    "LoginOK": {
+      "type": "object",
+      "required": ["ok"],
+      "additionalProperties": false,
+      "properties": {"ok": {"type": "boolean"}}
     },
     "ProfileTest": {
       "type": "object",
@@ -3710,6 +3743,24 @@
           "properties": {
             "http": {"const": "profileTest"},
             "response": {"oneOf": [{"$ref": "#/$defs/ProfileTest"}, {"$ref": "#/$defs/Refusal"}]}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["http", "response"],
+          "additionalProperties": false,
+          "properties": {
+            "http": {"const": "login"},
+            "response": {"oneOf": [{"$ref": "#/$defs/LoginStatus"}, {"$ref": "#/$defs/Refusal"}]}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["http", "response"],
+          "additionalProperties": false,
+          "properties": {
+            "http": {"const": "loginOK"},
+            "response": {"oneOf": [{"$ref": "#/$defs/LoginOK"}, {"$ref": "#/$defs/Refusal"}]}
           }
         }
       ]

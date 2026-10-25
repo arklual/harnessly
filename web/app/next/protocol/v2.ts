@@ -460,6 +460,59 @@ export interface ProfileTest {
   status: number | null;
   ms: number;
 }
+export const LOGIN_MODES = ['subscription', 'console', 'device'] as const;
+export type LoginMode = (typeof LOGIN_MODES)[number];
+export const LOGIN_STATES = [
+  'starting',
+  'awaiting',
+  'checking',
+  'done',
+  'failed',
+  'cancelled',
+  'expired',
+] as const;
+export type LoginState = (typeof LOGIN_STATES)[number];
+export const LOGIN_INPUTS = ['code', 'none'] as const;
+export type LoginInput = (typeof LOGIN_INPUTS)[number];
+export const LOGIN_REASONS = [
+  'not-installed',
+  'start-failed',
+  'code-rejected',
+  'refused',
+  'timeout',
+] as const;
+export type LoginReason = (typeof LOGIN_REASONS)[number];
+/** One sign-in of an agent CLI, driven by the runtime. `url` is the vendor's link; `userCode` the one-time code to type
+ *  there (device mode); `input: 'code'` asks the page to paste back the code the vendor's site showed. */
+export interface LoginFlow {
+  id: string;
+  provider: Provider;
+  mode: LoginMode;
+  state: LoginState;
+  input: LoginInput;
+  url: string | null;
+  userCode: string | null;
+  startedAt: number;
+  expiresAt: number;
+  reason: LoginReason | null;
+}
+/** Answer of the sign-in routes under /api/v2/agents/{provider}/login: null when none was started. */
+export interface LoginStatus {
+  flow: LoginFlow | null;
+}
+/** The body of POST /api/v2/agents/{provider}/login. */
+export interface LoginStart {
+  mode: LoginMode;
+}
+/** The body of POST /api/v2/agents/{provider}/login/code. */
+export interface LoginCode {
+  id: string;
+  code: string;
+}
+/** PUT .../key (an API key to the CLI's stdin; the body is {@link ProfileKeyEdit}) and POST .../logout. */
+export interface LoginOK {
+  ok: boolean;
+}
 export interface AgentModel {
   id: string;
   label: string;
@@ -1933,6 +1986,20 @@ const profileTest: Decoder<ProfileTest> = object({
   status: nullable(int),
   ms: int,
 });
+const loginFlow: Decoder<LoginFlow> = object({
+  id: str,
+  provider,
+  mode: oneOf(LOGIN_MODES),
+  state: oneOf(LOGIN_STATES),
+  input: oneOf(LOGIN_INPUTS),
+  url: nullable(str),
+  userCode: nullable(str),
+  startedAt: ms,
+  expiresAt: ms,
+  reason: nullable(oneOf(LOGIN_REASONS)),
+});
+const loginStatus: Decoder<LoginStatus> = object({ flow: nullable(loginFlow) });
+const loginOK: Decoder<LoginOK> = object({ ok: bool });
 const machineLoad: Decoder<MachineLoad> = object({
   at: ms,
   cpu: num,
@@ -2949,4 +3016,6 @@ export const parsePage = {
   profiles: (v: unknown): ProfileList => profileList(v, '$'),
   profileKey: (v: unknown): ProfileKey => profileKey(v, '$'),
   profileTest: (v: unknown): ProfileTest => profileTest(v, '$'),
+  login: (v: unknown): LoginStatus => loginStatus(v, '$'),
+  loginOK: (v: unknown): LoginOK => loginOK(v, '$'),
 };
