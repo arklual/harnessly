@@ -52,26 +52,34 @@ export const pickDesignConv = ({ arrived, bound, list, answered }: IPickInput): 
 };
 
 /**
- * The chats that worked on the design, for the column's switch: the ones in its folder and the ones it was opened
- * from or worked in (`seen`, newest first), the latest activity first. A chat the list does not have yet (made a moment
- * ago, or the list still loading) stays in when it is the current one.
+ * The chats that worked on the design, for the column's switch. First the ones tied to it — in its folder, or the ones
+ * it was opened from or worked in (`seen`) — then the others the machine found worked on it (`touched`: their agent
+ * wrote its files or named it to the design CLI, the chats from before included); each group the latest activity
+ * first. A chat the list does not have yet (made a moment ago, or the list still loading) stays in when it is the
+ * current one.
  */
 export const designChats = <T extends IDesignConvRow>({
   list,
   dir,
   seen,
+  touched,
   current,
 }: {
   list: readonly T[] | null;
   dir: string | null;
   seen: readonly string[];
+  touched: readonly string[];
   current: string | null;
 }): T[] => {
   const known = new Set(seen);
   if (current) known.add(current);
-  return (list ?? [])
-    .filter((c) => known.has(c.id) || (dir !== null && inFolder(c.cwd, dir)))
-    .sort((a, b) => b.lastActivityAt - a.lastActivityAt);
+  const worked = new Set(touched);
+  const latest = (a: T, b: T) => b.lastActivityAt - a.lastActivityAt;
+  const all = list ?? [];
+  const tied = all.filter((c) => known.has(c.id) || (dir !== null && inFolder(c.cwd, dir)));
+  const tiedIds = new Set(tied.map((c) => c.id));
+  const others = all.filter((c) => worked.has(c.id) && !tiedIds.has(c.id));
+  return [...tied.sort(latest), ...others.sort(latest)];
 };
 
 /** The key a design's chats are kept under: a design is per machine. */

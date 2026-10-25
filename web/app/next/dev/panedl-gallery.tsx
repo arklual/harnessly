@@ -166,6 +166,7 @@ const Viewer = ({
     design: DESIGN,
     fromChat: CONV,
     dir: '/home/coder/design/ostrovok',
+    touched: [],
     title: 'Досье отеля — хакатон Островка',
     pageUrl: `/d/${DESIGN}/${path}`,
     port: 5555,

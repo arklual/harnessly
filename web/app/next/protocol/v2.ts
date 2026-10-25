@@ -441,8 +441,10 @@ export interface DesignOwner {
   me: boolean;
 }
 /**
- * A project of the library; convs are the v2 conversations whose folder is the project's. The owner is there for a
- * project made after owners were recorded: an older one has none.
+ * A project of the library; convs are the v2 conversations whose folder is the project's, touchedBy the others that
+ * worked on it from any folder (their agent wrote its files or named it to the design CLI, read from the transcripts:
+ * the chats from before count too), the latest activity first; an older runtime leaves it out. The owner is there for
+ * a project made after owners were recorded: an older one has none.
  */
 export interface DesignArtifact {
   id: string;
@@ -454,6 +456,7 @@ export interface DesignArtifact {
   projectPath: string;
   boards: DesignBoard[];
   convs: string[];
+  touchedBy?: string[];
   owner?: DesignOwner;
 }
 /** The library: the port of its server on the machine, its folder, its projects. */
@@ -1688,7 +1691,7 @@ const designArtifact: Decoder<DesignArtifact> = object(
     boards: array(designBoard),
     convs: array(convId),
   },
-  { owner: designOwner },
+  { touchedBy: array(convId), owner: designOwner },
 );
 const designSystemInfo: Decoder<DesignSystemInfo> = object({ id, label: id, desc: str });
 const designlyPin: Decoder<DesignlyPin> = object({ id, pinned: bool });

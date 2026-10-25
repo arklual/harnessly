@@ -40,6 +40,9 @@ interface IProject {
 const pagesOf = (design: IDesign): ISitePage[] =>
   design.boards.map((b) => ({ path: b.path, name: b.title || b.path }));
 
+/** An older runtime does not say which other chats worked on a design. */
+const NO_TOUCHED: readonly string[] = [];
+
 let tabSeq = 0;
 /** Unique across reloads too: the window's tab keeps the design's tabs (useTabState). */
 const newTab = (path: string): ISiteTab => ({
@@ -166,6 +169,7 @@ const DesignlySiteBody = ({
     design: id,
     fromChat: chat,
     dir: project?.dir ?? null,
+    touched: project?.design.touchedBy ?? NO_TOUCHED,
     title: project?.design.title ?? '',
     pageUrl: boardHref(id, shownPath),
     port: project?.port ?? null,

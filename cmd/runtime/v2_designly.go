@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -26,6 +27,8 @@ type v2Designly struct {
 	v    *v2Live
 	api  *design.API
 	file string
+	// links are the designs each conversation's transcript worked on, whatever its folder.
+	links *design.ChatLinks
 
 	mu sync.Mutex
 }
@@ -233,6 +236,7 @@ func (d *v2Designly) Library(ctx context.Context) (wire.DesignLibrary, error) {
 	st := d.state()
 	arts := lib.ListArtifacts()
 	out := wire.DesignLibrary{Port: port, Root: lib.Root(), Artifacts: make([]wire.DesignArtifact, 0, len(arts))}
+	touched := d.touched(convs.Conversations)
 	// Without an identity nobody is "me": the owners still show.
 	me, _ := lib.Identity()
 	for _, a := range arts {
@@ -259,9 +263,42 @@ func (d *v2Designly) Library(ctx context.Context) (wire.DesignLibrary, error) {
 				item.Convs = append(item.Convs, c.ID)
 			}
 		}
+		for _, id := range touched[a.ID] {
+			if !slices.Contains(item.Convs, id) {
+				item.TouchedBy = append(item.TouchedBy, id)
+			}
+		}
 		out.Artifacts = append(out.Artifacts, item)
 	}
 	return out, nil
+}
+
+// touched are, by design, the conversations whose transcripts worked on it, the latest activity first.
+func (d *v2Designly) touched(convs []wire.Conversation) map[string][]string {
+	if d.links == nil {
+		return nil
+	}
+	transcriptOf := map[string]string{}
+	last := map[string]int64{}
+	paths := make([]string, 0, len(convs))
+	for _, c := range convs {
+		if c.TranscriptPath == "" {
+			continue
+		}
+		transcriptOf[c.ID] = c.TranscriptPath
+		last[c.ID] = int64(c.LastActivityAt)
+		paths = append(paths, c.TranscriptPath)
+	}
+	return design.ChatsOf(d.links.Designs(paths), transcriptOf, last)
+}
+
+// backfill reads behind the transcripts of every conversation, for the links of the chats from before; until ctx ends.
+func (d *v2Designly) backfill(ctx context.Context) {
+	if d.links == nil {
+		return
+	}
+	d.links.Backfill(d.v.rt.Transcripts())
+	d.links.Run(ctx)
 }
 
 // designSystem is a design system of the machine and where its files are.

@@ -292,6 +292,7 @@
         "projectPath": {"type": "string"},
         "boards": {"type": "array", "maxItems": 200, "items": {"$ref": "#/$defs/DesignBoard"}},
         "convs": {"type": "array", "items": {"type": "string", "pattern": "^tab-"}},
+        "touchedBy": {"type": "array", "items": {"type": "string", "pattern": "^tab-"}},
         "owner": {"$ref": "#/$defs/DesignOwner"}
       }
     },

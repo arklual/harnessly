@@ -99,8 +99,11 @@ type DesignOwner struct {
 
 func (o DesignOwner) Validate() error { return need("name", o.Name) }
 
-// DesignArtifact is a project of the library. Convs are the v2 conversations whose folder is the project's. Owner is
-// there for a project made after owners were recorded; an older one has none, and none is guessed.
+// DesignArtifact is a project of the library. Convs are the v2 conversations whose folder is the project's. TouchedBy are
+// the other conversations that worked on it, from any folder: their agent wrote its files or named it to the design CLI
+// (read from their transcripts, so it holds for the chats from before), the latest activity first; absent from an
+// older runtime. Owner is there for a project made after owners were recorded; an older one has none, and none is
+// guessed.
 type DesignArtifact struct {
 	ID          string        `json:"id"`
 	Title       string        `json:"title"`
@@ -111,6 +114,7 @@ type DesignArtifact struct {
 	ProjectPath string        `json:"projectPath"`
 	Boards      []DesignBoard `json:"boards"`
 	Convs       []string      `json:"convs"`
+	TouchedBy   []string      `json:"touchedBy,omitempty"`
 	Owner       *DesignOwner  `json:"owner,omitempty"`
 }
 
@@ -126,6 +130,11 @@ func (a DesignArtifact) Validate() error {
 	for _, c := range a.Convs {
 		if !ValidConvID(c) {
 			errs = append(errs, errors.New("convs: not a conversation id"))
+		}
+	}
+	for _, c := range a.TouchedBy {
+		if !ValidConvID(c) {
+			errs = append(errs, errors.New("touchedBy: not a conversation id"))
 		}
 	}
 	return errors.Join(errs...)

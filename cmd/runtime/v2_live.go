@@ -15,6 +15,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/agents"
 	"github.com/ly-solutions/harnessly/internal/catalog"
 	"github.com/ly-solutions/harnessly/internal/convo"
+	"github.com/ly-solutions/harnessly/internal/design"
 	"github.com/ly-solutions/harnessly/internal/launch"
 	"github.com/ly-solutions/harnessly/internal/locale"
 	"github.com/ly-solutions/harnessly/internal/machine"
@@ -145,7 +146,9 @@ func newV2Live(d deps, c *core) *v2Live {
 		}
 	}
 	if c.launcher != nil && c.agents != nil {
-		v.designly = &v2Designly{v: v, api: designAPI(d), file: filepath.Join(d.DataDir, "v2", "designly.json")}
+		api := designAPI(d)
+		v.designly = &v2Designly{v: v, api: api, file: filepath.Join(d.DataDir, "v2", "designly.json"),
+			links: design.NewChatLinks(api.L, filepath.Join(d.DataDir, "v2", "designly-chats.json"))}
 		v.srv.Designly = v.designly
 	}
 	if slices.Contains(features, wire.FeatureTerminal) {
@@ -251,6 +254,10 @@ func (v *v2Live) start(ctx context.Context) {
 	v.wg.Add(2)
 	go func() { defer v.wg.Done(); v.machine.run(ctx) }()
 	go func() { defer v.wg.Done(); v.syncLoop(ctx) }()
+	if v.designly != nil {
+		v.wg.Add(1)
+		go func() { defer v.wg.Done(); v.designly.backfill(ctx) }()
+	}
 	agent.Log("info", "v2 started")
 }
 
