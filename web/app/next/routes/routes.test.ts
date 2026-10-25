@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOME, ROUTE, SETTINGS_SECTIONS, parseRoute, routePath } from '@/next/routes/routes';
+import { HOME, ROUTE, SETTINGS_SECTIONS, parseRoute, placeKeyOf, routePath } from '@/next/routes/routes';
 
 describe('routes', () => {
   it('reads a chat address and writes it back the same', () => {
@@ -88,5 +88,41 @@ describe('the access addresses of a design', () => {
     expect(routePath({ kind: ROUTE.site, id: 'p1', chat: 'tab-1', access: 'people' })).toBe(
       '/designly/p1?chat=tab-1&access=people',
     );
+  });
+});
+
+describe('placeKeyOf', () => {
+  it('a chat is one place whatever its query, hash, slash or escapes', () => {
+    const key = 'chat:agent:runner-2:tab-1';
+    for (const path of [
+      '/c/agent:runner-2:tab-1',
+      '/c/agent:runner-2:tab-1/',
+      '/c/agent%3Arunner-2%3Atab-1?pane=1&x=2',
+      '/c/agent:runner-2:tab-1#top',
+    ])
+      expect(placeKeyOf(path)).toBe(key);
+  });
+
+  it('a design is one place, with its chat when opened with one', () => {
+    expect(placeKeyOf('/designly/afisha')).toBe('design:afisha');
+    expect(placeKeyOf('/design/afisha/?page=2&board=b')).toBe('design:afisha');
+    expect(placeKeyOf('/designly/afisha?access=people')).toBe('design:afisha');
+    expect(placeKeyOf('/designly/afisha?chat=tab-1&page=2')).toBe('design:afisha+chat:tab-1');
+    expect(placeKeyOf('/designly/afisha?chat=tab-2')).not.toBe(placeKeyOf('/designly/afisha?chat=tab-1'));
+  });
+
+  it('the library, settings, the start page and the screens of More are one place each', () => {
+    expect(placeKeyOf('/designly/')).toBe('designly');
+    expect(placeKeyOf('/settings')).toBe('settings');
+    expect(placeKeyOf('/settings/claude?x=1')).toBe('settings');
+    expect(placeKeyOf('/')).toBe('home');
+    expect(placeKeyOf('/?c=1')).toBe('home');
+    expect(placeKeyOf('/apps/')).toBe('apps');
+    expect(placeKeyOf('/stats')).toBe('stats');
+  });
+
+  it('an address that is none of ours is its plain pathname', () => {
+    expect(placeKeyOf('/somewhere/else/?a=1#b')).toBe('/somewhere/else');
+    expect(placeKeyOf('/caf%C3%A9/')).toBe('/café');
   });
 });

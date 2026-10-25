@@ -7,6 +7,7 @@ import {
   closeRightTabs,
   closeTab,
   createTab,
+  dedupeTabs,
   HOME_PATH,
   initTabs,
   moveTab,
@@ -232,5 +233,78 @@ describe('tabs: persist', () => {
       for (const tab of [...tabsSnapshot().tabs]) tabs.close(tab.id);
       expect(paths(tabsSnapshot())).toEqual([HOME_PATH]);
     });
+  });
+});
+
+describe('tabs: one tab per place (TCK-3156)', () => {
+  it('opening a chat that is open in a tab (any spelling) switches to it', () => {
+    const s = state('/designly', '/c/tab-a', '/settings');
+    for (const path of ['/c/tab-a/', '/c/tab-a?pane=1', '/c/tab-a#x']) {
+      const plan = planOpen(s, path);
+      expect(plan.did).toBe(OPEN.focus);
+      expect(plan.state.active).toBe('t2');
+      expect(plan.state.tabs).toHaveLength(3);
+    }
+  });
+
+  it('the same design is one tab, another board shows as asked; another chat is another tab', () => {
+    const s = state('/c/x', '/designly/afisha?page=1');
+    const plan = planOpen(s, '/design/afisha?page=2');
+    expect(plan.did).toBe(OPEN.focus);
+    expect(plan.state.tabs[1].path).toBe('/design/afisha?page=2');
+    expect(plan.state.tabs).toHaveLength(2);
+    const withChat = planOpen(s, '/designly/afisha?chat=tab-a', { id: 'n' });
+    expect(withChat.did).toBe(OPEN.create);
+    expect(planOpen(withChat.state, '/designly/afisha?chat=tab-a&page=3').did).toBe(OPEN.keep);
+  });
+
+  it('settings sections share a tab', () => {
+    const plan = planOpen(state('/', '/settings/general'), '/settings/claude');
+    expect(plan.did).toBe(OPEN.focus);
+    expect(plan.state.tabs.map((tab) => tab.path)).toEqual(['/', '/settings/claude']);
+  });
+
+  it('navigating to a place open in another tab switches to it and leaves the active tab as it was', () => {
+    const s0 = patchTab(state('/c/tab-a', '/c/tab-b'), 't1', { title: 'A', scroll: { '.hx-feed': 5 } });
+    const s = navigateTab(s0, '/c/tab-b/');
+    expect(s.active).toBe('t2');
+    expect(s.tabs[0]).toBe(s0.tabs[0]);
+    expect(s.tabs[1].path).toBe('/c/tab-b/');
+    expect(s.tabs).toHaveLength(2);
+  });
+
+  it('navigating inside the same place keeps the tab, its title and its scroll', () => {
+    const s0 = patchTab(state('/designly/afisha', '/settings'), 't1', {
+      title: 'Афиша',
+      scroll: { '.hx-dl': 9 },
+    });
+    const s = navigateTab(s0, '/designly/afisha?board=2');
+    expect(s.tabs).toHaveLength(2);
+    expect(activeTab(s)).toMatchObject({
+      path: '/designly/afisha?board=2',
+      title: 'Афиша',
+      scroll: { '.hx-dl': 9 },
+    });
+  });
+
+  it('collapses duplicates on load, keeping the first; the active twin hands over to it', () => {
+    const list = ['/c/tab-a', '/settings/general', '/c/tab-a/', '/settings/claude', '/designly'].map(
+      (path, i) => createTab(path, `t${i + 1}`),
+    );
+    const out = dedupeTabs({ tabs: list, active: 't3' });
+    expect(out.tabs.map((tab) => tab.id)).toEqual(['t1', 't2', 't5']);
+    expect(out.active).toBe('t1');
+    const parsed = parseSaved(JSON.stringify({ v: 1, tabs: list, active: 't4' }));
+    expect(parsed?.tabs.map((tab) => tab.id)).toEqual(['t1', 't2', 't5']);
+    expect(parsed?.active).toBe('t2');
+    const clean = state('/a', '/b');
+    expect(dedupeTabs(clean)).toBe(clean);
+  });
+
+  it('a reload on a place with another query keeps the one tab', () => {
+    const saved = activateTab(state('/c/tab-a', '/designly/afisha'), 't2');
+    const init = initTabs(saved, '/designly/afisha?page=4');
+    expect(init.state.tabs).toHaveLength(2);
+    expect(activeTab(init.state).path).toBe('/designly/afisha?page=4');
   });
 });

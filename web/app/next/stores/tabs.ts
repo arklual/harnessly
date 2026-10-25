@@ -4,6 +4,7 @@
 // what it is cheap to keep: its place, the scroll of its page and the little a view asks to keep (useTabState). The
 // list is this browser's: localStorage, read once, written a moment after a change; private mode only forgets it.
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { placeKeyOf } from '@/next/routes/routes';
 
 export interface ITab {
   id: string;
@@ -51,6 +52,23 @@ const homeState = (path: string = HOME_PATH): ITabsState => {
   return { tabs: [tab], active: tab.id };
 };
 
+/**
+ * One tab per place: of the tabs with the same place key (placeKeyOf) the first stays. When the active tab was one of
+ * those that went, its kept twin is active.
+ */
+export const dedupeTabs = (state: ITabsState): ITabsState => {
+  const kept = new Map<string, ITab>();
+  let active = state.active;
+  for (const tab of state.tabs) {
+    const key = placeKeyOf(tab.path);
+    const first = kept.get(key);
+    if (!first) kept.set(key, tab);
+    else if (tab.id === state.active) active = first.id;
+  }
+  if (kept.size === state.tabs.length) return state;
+  return { tabs: [...kept.values()], active };
+};
+
 const isTab = (raw: unknown): raw is ITab => {
   if (typeof raw !== 'object' || raw === null) return false;
   const tab = raw as Record<string, unknown>;
@@ -72,7 +90,7 @@ export const parseSaved = (raw: string | null): ITabsState | null => {
     }));
     if (tabs.length === 0) return null;
     const active = tabs.some((tab) => tab.id === data.active) ? String(data.active) : tabs[0].id;
-    return { tabs, active };
+    return dedupeTabs({ tabs, active });
   } catch {
     return null;
   }
@@ -95,10 +113,11 @@ export interface IInit {
 export const initTabs = (saved: ITabsState | null, path: string, restore = true): IInit => {
   if (!saved) return { state: homeState(path), go: null };
   const current = activeTab(saved);
-  if (current.path === path) return { state: saved, go: null };
+  const key = placeKeyOf(path);
+  if (placeKeyOf(current.path) === key) return { state: patchTab(saved, current.id, { path }), go: null };
   if (path === HOME_PATH && restore) return { state: saved, go: current.path };
-  const same = saved.tabs.find((tab) => tab.path === path);
-  if (same) return { state: { ...saved, active: same.id }, go: null };
+  const same = saved.tabs.find((tab) => placeKeyOf(tab.path) === key);
+  if (same) return { state: { ...patchTab(saved, same.id, { path }), active: same.id }, go: null };
   return { state: openTab(saved, path), go: null };
 };
 
@@ -138,10 +157,13 @@ export const planOpen = (
   path: string,
   options: { background?: boolean; id?: string } = {},
 ): IOpenPlan => {
-  const same = state.tabs.find((tab) => tab.path === path);
+  const key = placeKeyOf(path);
+  const same = state.tabs.find((tab) => placeKeyOf(tab.path) === key);
   if (same) {
-    if (options.background || same.id === state.active) return { state, did: OPEN.keep };
-    return { state: activateTab(state, same.id), did: OPEN.focus };
+    // The same place in another state (a board, a section) shows what was asked.
+    const shown = patchTab(state, same.id, { path });
+    if (options.background || same.id === state.active) return { state: shown, did: OPEN.keep };
+    return { state: activateTab(shown, same.id), did: OPEN.focus };
   }
   return {
     state: openTab(state, path, { background: options.background, id: options.id }),
@@ -153,6 +175,12 @@ export const planOpen = (
 export const navigateTab = (state: ITabsState, path: string): ITabsState => {
   const current = activeTab(state);
   if (current.path === path) return state;
+  const key = placeKeyOf(path);
+  // The same place in another state of its own: the tab stays, with its title and its scroll.
+  if (placeKeyOf(current.path) === key) return patchTab(state, current.id, { path });
+  // A place another tab has: that tab is switched to, the active one stays as it was.
+  const other = state.tabs.find((tab) => tab.id !== current.id && placeKeyOf(tab.path) === key);
+  if (other) return activateTab(patchTab(state, other.id, { path }), other.id);
   return patchTab(state, current.id, { path, title: null, scroll: null });
 };
 
