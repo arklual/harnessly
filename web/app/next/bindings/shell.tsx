@@ -184,6 +184,11 @@ const Shell = ({ owner }: IShellProps) => {
   const tabs = useShellTabs(model.chats, useTopTabs() && !phone);
   const name = (me.k === 'ready' ? me.me.name : null) ?? appConfig().people[login] ?? null;
 
+  // While the profile loads there is no name to show: the footer draws a placeholder, not the login.
+  const loginName = me.k === 'loading' ? null : login;
+  const personName = name ?? loginName;
+  const person = personName === null ? null : { name: personName };
+
   const { navigate, openInNewTab } = tabs;
   const openChat = useCallback(
     (id: string) => {
@@ -397,7 +402,7 @@ const Shell = ({ owner }: IShellProps) => {
       currentId={currentId}
       view={sidebarView(route)}
       now={now}
-      person={{ name: name ?? login }}
+      person={person}
       machine={model.machine}
       otherMachines={model.otherMachines}
       machineReveal={machineReveal}
