@@ -298,7 +298,8 @@ export const NotePopover = ({
   const [tune, setTune] = useState(false);
   // Where the person moved the card (this session's); null while it stands at its block.
   const [moved, setMoved] = useState<IPoint | null>(readNotePos);
-  const { look } = draft.picked;
+  // A guest only writes: the look of the block (its settings) is the owner's to try.
+  const look = guest ? null : draft.picked.look;
   const wants = needsText && !text.trim() && !hasEdit(draft.style);
 
   useLayoutEffect(() => {
