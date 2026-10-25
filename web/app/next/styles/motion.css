@@ -235,6 +235,40 @@
   }
 }
 
+/* A spinner slows down under reduced motion but never stops: a ring that stands still reads as a hang (TCK-3156).
+   Every rule that runs the hx-spin keyframes is listed here; styles/spinners.test.ts keeps the list complete. */
+@media (prefers-reduced-motion: reduce) {
+  .hx-root
+    :is(
+      .hx-spin,
+      .hx-tool__spin,
+      .hx-now__spin,
+      .hx-now__star,
+      .hx-dockstat__step[data-state='active'] .hx-dockstat__mark,
+      .hx-queue__row[data-st='sending'] .hx-queue__ic,
+      .hx-ctx__foot[data-state='live'] .hx-icon,
+      .hx-dl-card[data-state='gen'] .hx-dl-card__gen .hx-icon,
+      .hx-header__busy,
+      .hx-island__spin,
+      .hx-plan__row[data-st='run'] .hx-plan__mark,
+      .hx-set__spin i,
+      .hx-set__btn-spin,
+      .hx-gate__spin,
+      .hx-chat-status[data-status='thinking'],
+      .hx-chat-status[data-status='background'],
+      .hx-chat-status[data-status='busy'],
+      .hx-machine__other .hx-machine__ospin,
+      .hx-browser__reload[data-spin='true'] .hx-icon,
+      .hx-gtab .hx-gtab__ic--working,
+      .hx-gtab[aria-selected='true'] .hx-gtab__ic--working,
+      .hx-gtab .hx-gtab__ic--background,
+      .hx-gtab[aria-selected='true'] .hx-gtab__ic--background
+    ) {
+    animation-duration: 2.4s !important;
+    animation-iteration-count: infinite !important;
+  }
+}
+
 /* A tab in the background: endless animations stand still */
 .hx-root[data-hidden] *,
 .hx-root[data-hidden] *::before,

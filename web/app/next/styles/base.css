@@ -52,14 +52,7 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .hx-root *,
-  .hx-root *::before,
-  .hx-root *::after {
-    animation-duration: 1ms !important;
-    transition-duration: 1ms !important;
-  }
-}
+/* Reduced motion is handled once, in motion.css. */
 
 /* Touch targets on the phone (TCK-3156): what a finger presses is at least 40–44px, whatever the wide window draws. The
    small buttons inside a row (×, «…», «+») grow their pressable box, not their glyph; the rest grow outright. Scoped to
