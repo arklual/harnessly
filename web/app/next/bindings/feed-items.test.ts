@@ -154,6 +154,39 @@ describe('a steered message', () => {
   });
 });
 
+describe('a message the hook accepted before the transcript shows it', () => {
+  const queued = (): Message => ({ ...steered({ k: 'accepted', entryId: null }, 1), mode: 'queue' });
+
+  it('stays in the feed as a pending bubble, once, and gives way to the user turn that carries its words', () => {
+    loaded([]);
+    applyMessage('local', queued());
+    const builder = new ItemsBuilder(CONV, 'local');
+    const pending = builder.snapshot()?.filter((item) => item.kind === 'outgoing');
+    expect(pending).toHaveLength(1);
+    const first = pending?.[0];
+    expect(first?.kind === 'outgoing' && first.message.handed).toBe(true);
+
+    // The agent took it: a turn whose prompt has the same words (no client id on the entry) replaces the bubble.
+    applyTurn(CONV, { ...turn, id: 'c:9#0', startedAt: 21 });
+    applyStep(CONV, { ...prompt0, id: 'c:9#0', turnId: 'c:9#0', at: 21, clientId: null }, null);
+    builder.invalidate();
+    const items = builder.snapshot();
+    expect(items?.some((item) => item.kind === 'outgoing')).toBe(false);
+    expect(
+      items?.filter((item) => item.kind === 'turn' && item.prompt?.text === 'also check the logs'),
+    ).toHaveLength(1);
+  });
+
+  it('is replaced by its entry by client id as well', () => {
+    loaded([]);
+    applyMessage('local', queued());
+    applyTurn(CONV, { ...turn, id: 'c:9#0', startedAt: 21 });
+    applyStep(CONV, { ...readEntry, id: 'c:9#0', turnId: 'c:9#0', at: 21, text: 'reworded' }, null);
+    const items = new ItemsBuilder(CONV, 'local').snapshot();
+    expect(items?.some((item) => item.kind === 'outgoing')).toBe(false);
+  });
+});
+
 describe('a turn whose prompt the snapshot left out', () => {
   it('shows the message that opened it, with the pictures as they were sent', () => {
     const picture = { id: 'up_1', name: 'home.png', kind: 'image', mime: 'image/png' } as const;
