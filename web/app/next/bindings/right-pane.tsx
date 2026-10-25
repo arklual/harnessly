@@ -1165,6 +1165,13 @@ export const useRightPane = (
     else openRef(output.ref);
   };
 
+  // On the phone the pane is a sheet over the chat: the agent's terminal opens under the chat, so the sheet goes.
+  const revealTerminalOver =
+    revealAgentTerminal &&
+    (() => {
+      if (phone) setOpen(false);
+      revealAgentTerminal();
+    });
   const header = conv ? { open, onToggle: () => (open ? setOpen(false) : show()) } : null;
   const drawer = conv && (
     <PaneDrawer
@@ -1185,7 +1192,7 @@ export const useRightPane = (
         maxed={maxed}
         onToggleMax={() => setMaxed(!maxed)}
         onClose={() => setOpen(false)}
-        revealAgentTerminal={revealAgentTerminal}
+        revealAgentTerminal={revealTerminalOver}
         side={side}
         sideDocked={docked}
         onFloatSide={floatSide}
