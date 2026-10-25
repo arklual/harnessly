@@ -736,6 +736,28 @@ func (r *Runtime) ShotPath(ctx context.Context, id, shot string) (string, error)
 	})
 }
 
+// PicturePath is the file of a picture the conversation's messages name, as its snapshot lists it, and the folders it
+// may be shown from: the file is checked against them again when it is opened. An id it does not list is
+// wire.ErrNoShot.
+func (r *Runtime) PicturePath(ctx context.Context, id, picture string) (string, []string, error) {
+	type found struct {
+		path  string
+		roots []string
+	}
+	got, err := live(r, ctx, id, func(c *conv, now time.Time) (found, error) {
+		if p, ok := c.pics.paths[picture]; ok {
+			return found{p, c.pictureRoots()}, nil
+		}
+		return found{}, wire.ErrNoShot
+	})
+	return got.path, got.roots, err
+}
+
+// Touched is whether the conversation's agent wrote, edited or read the file at this path in one of its turns.
+func (r *Runtime) Touched(ctx context.Context, id, path string) (bool, error) {
+	return live(r, ctx, id, func(c *conv, now time.Time) (bool, error) { return c.fd.Touched(path), nil })
+}
+
 func (r *Runtime) Tasks(ctx context.Context, id string) ([]wire.Task, error) {
 	return live(r, ctx, id, func(c *conv, now time.Time) ([]wire.Task, error) { return c.fd.Tasks(), nil })
 }

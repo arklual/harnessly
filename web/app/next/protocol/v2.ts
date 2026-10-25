@@ -33,6 +33,11 @@ export const FEATURES = [
 export type Feature = (typeof FEATURES)[number];
 export const REACHES = ['online', 'unreachable', 'unknown'] as const;
 export type Reach = (typeof REACHES)[number];
+/** How a machine stands, worse later: warn is worth a look, critical is work about to fail. */
+export const HEALTH_LEVELS = ['ok', 'warn', 'critical'] as const;
+export type HealthLevel = (typeof HEALTH_LEVELS)[number];
+export const HEALTH_METRICS = ['disk', 'mem', 'cpu'] as const;
+export type HealthMetric = (typeof HEALTH_METRICS)[number];
 export const AGENT_INSTALL_STATUSES = ['ready', 'missing', 'login-required'] as const;
 export type AgentInstallStatus = (typeof AGENT_INSTALL_STATUSES)[number];
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] as const;
@@ -79,6 +84,18 @@ export const TURN_FAILURE_CODES = [
 export type TurnFailureCode = (typeof TURN_FAILURE_CODES)[number];
 export const FILE_OPS = ['created', 'edited', 'read'] as const;
 export type FileOp = (typeof FILE_OPS)[number];
+/** What a turn made that the person opens: a published page, a design, a document, a merge request, a stand. */
+export const OUTPUT_KINDS = ['artifact', 'design', 'doc', 'mr', 'stand'] as const;
+export type OutputKind = (typeof OUTPUT_KINDS)[number];
+export const OUTPUT_OPS = ['created', 'changed'] as const;
+export type OutputOp = (typeof OUTPUT_OPS)[number];
+/** ref is a link (artifact, mr, stand), a design's id, or a file's path (doc). */
+export interface TurnOutput {
+  kind: OutputKind;
+  op: OutputOp;
+  title: string;
+  ref: string;
+}
 export const ENTRY_KINDS = [
   'user',
   'say',
@@ -90,12 +107,15 @@ export const ENTRY_KINDS = [
   'compaction',
   'notice',
   'interrupt',
+  'peer',
 ] as const;
 export type EntryKind = (typeof ENTRY_KINDS)[number];
 export const SUBAGENT_STATUSES = ['running', 'done', 'failed'] as const;
 export type SubagentStatus = (typeof SUBAGENT_STATUSES)[number];
 export const NOTICE_LEVELS = ['info', 'warn', 'error'] as const;
 export type NoticeLevel = (typeof NOTICE_LEVELS)[number];
+export const PEER_NOTE_KINDS = ['message', 'done', 'idle', 'event'] as const;
+export type PeerNoteKind = (typeof PEER_NOTE_KINDS)[number];
 export const ATTACHMENT_KINDS = ['image', 'file'] as const;
 export type AttachmentKind = (typeof ATTACHMENT_KINDS)[number];
 export const MESSAGE_MODES = ['queue', 'now', 'steer'] as const;
@@ -195,6 +215,7 @@ export const CONV_EVENT_TYPES = [
   'background_upsert',
   'background_removed',
   'shots_set',
+  'pictures_set',
 ] as const;
 export type ConvEventType = (typeof CONV_EVENT_TYPES)[number];
 export const COMPACTION_PHASES = ['started', 'finished'] as const;
@@ -286,6 +307,19 @@ export interface Machine {
   runtime: RuntimeInfo | null; // null: the runtime did not answer /api/v2/hello
   agents: MachineAgent[];
   load?: MachineLoad; // only while subscribed with {load: true}
+  /** The machine's own judgement of its disk, memory and CPU; absent where the source does not judge it. */
+  health?: MachineHealth;
+}
+/** Level is the worst of issues; issues are worst first, then disk, mem, cpu, and empty when ok. */
+export interface MachineHealth {
+  level: HealthLevel;
+  /** When the machine came to this level. */
+  since: Ms;
+  issues: HealthIssue[];
+}
+export interface HealthIssue {
+  metric: HealthMetric;
+  level: Exclude<HealthLevel, 'ok'>;
 }
 export interface RuntimeInfo {
   version: string;
@@ -894,6 +928,8 @@ export interface Turn {
   failure: TurnFailure | null;
   answerEntryId: EntryId | null; // the last reply, shown in the folded turn
   files: { path: string; op: FileOp }[];
+  /** Absent when the turn made nothing to open. */
+  outputs?: TurnOutput[];
 }
 export interface TurnFailure {
   code: TurnFailureCode;
@@ -945,7 +981,18 @@ export type Entry = EntryBase &
     | { t: 'compaction'; tokensBefore: number | null; tokensAfter: number | null; keep: string[] }
     | { t: 'notice'; level: NoticeLevel; code: string; detail: string | null }
     | { t: 'interrupt' }
+    | { t: 'peer'; peers: PeerNote[] }
   );
+/** A message another agent's session wrote to this one (Claude Code's teammate); `md` is its words, shown as text. */
+export interface PeerNote {
+  from: string;
+  kind: PeerNoteKind;
+  color: string | null;
+  event: string | null; // the type of a notice the feed has no kind for
+  summary: string | null;
+  sentAt: Ms | null;
+  md: string;
+}
 export interface ToolOutput {
   text: string;
   truncated: { shown: number; total: number } | null; // over 4 KB the rest is fetched on request
@@ -1064,6 +1111,13 @@ export interface Shot {
   at: Ms;
   agent?: string;
 }
+/** A picture a message of the conversation names by its path (the agent's «Скриншот: /tmp/…/home.png», a pasted
+ *  upload's path): `text` is the path exactly as the message writes it. Listed only while the file may be shown; its
+ *  bytes are GET /api/v2/conversations/{id}/shot?id={id}, as a shot's. */
+export interface Picture {
+  id: string;
+  text: string;
+}
 export interface Now {
   turnId: TurnId;
   thought: string | null;
@@ -1137,6 +1191,7 @@ export interface ConvSnapshot {
   permissions: Permission[];
   background: BackgroundTask[];
   shots?: Shot[]; // newest first, at most 30; absent when none
+  pictures?: Picture[]; // named in the messages, the latest last, at most 60; absent when none
   now: Now | null;
 }
 // The snapshot invariant: the hub subscribes the channel before it takes the snapshot, so nothing is lost between
@@ -1152,7 +1207,14 @@ export type SnapshotFrame =
   | (SnapshotBase & { ch: ConvChannel; data: ConvSnapshot });
 
 export type MachineEvent =
-  | { type: 'machine_status'; reach: Reach; runtime: RuntimeInfo | null; agents: MachineAgent[] }
+  | {
+      type: 'machine_status';
+      reach: Reach;
+      runtime: RuntimeInfo | null;
+      agents: MachineAgent[];
+      /** Absent: the health the page holds stays as it was. */
+      health?: MachineHealth;
+    }
   | { type: 'machine_load'; load: MachineLoad };
 export type ConvsEvent =
   | { type: 'conversation_upsert'; conv: Conversation }
@@ -1180,7 +1242,8 @@ export type ConvEvent =
   | { type: 'message_upsert'; message: Message }
   | { type: 'background_upsert'; task: BackgroundTask }
   | { type: 'background_removed'; id: string }
-  | { type: 'shots_set'; shots: Shot[] };
+  | { type: 'shots_set'; shots: Shot[] }
+  | { type: 'pictures_set'; pictures: Picture[] };
 export type Event = MachineEvent | ConvsEvent | ConvEvent;
 export type EvFrame =
   | { f: 'ev'; ch: 'machine'; seq: number; e: MachineEvent }
@@ -1393,9 +1456,13 @@ function variants<D extends string, M extends Record<string, Shape>, B extends S
   disc: D,
   kinds: M,
   base?: B,
+  optional?: Partial<Record<keyof M, Shape>>,
 ): Decoder<{ [K in keyof M & string]: { [P in D]: K } & Out<B> & Out<M[K]> }[keyof M & string]> {
   const decoders = new Map(
-    Object.entries(kinds).map(([k, shape]) => [k, object({ [disc]: constant(k), ...base, ...shape })]),
+    Object.entries(kinds).map(([k, shape]) => [
+      k,
+      object({ [disc]: constant(k), ...base, ...shape }, optional?.[k]),
+    ]),
   );
   return (v, p) => {
     const kind = record(v, p)[disc];
@@ -1469,6 +1536,11 @@ const machineLoad: Decoder<MachineLoad> = object({
   diskTotal: int,
   busyAgents: int,
 });
+const machineHealth: Decoder<MachineHealth> = object({
+  level: oneOf(HEALTH_LEVELS),
+  since: ms,
+  issues: array(object({ metric: oneOf(HEALTH_METRICS), level: oneOf(['warn', 'critical'] as const) })),
+});
 const machine: Decoder<Machine> = object(
   {
     id,
@@ -1479,7 +1551,7 @@ const machine: Decoder<Machine> = object(
     runtime: nullable(runtimeInfo),
     agents: array(machineAgent),
   },
-  { load: machineLoad },
+  { load: machineLoad, health: machineHealth },
 );
 /** Ultracode was a level of the effort before it became a mode: an effort "ultracode" is xhigh with the mode on. */
 const LEGACY_ULTRACODE = 'ultracode';
@@ -1512,19 +1584,24 @@ const turnFailure: Decoder<TurnFailure> = object({
   retryAt: nullable(ms),
 });
 const turn: Decoder<Turn> = (v, p) => {
-  const t = object({
-    id: turnId,
-    author: object({ provider, role: nullable(str) }),
-    startedAt: ms,
-    endedAt: nullable(ms),
-    durationMs: nullable(int),
-    toolCount: int,
-    stepCount: int,
-    status: turnStatus,
-    failure: nullable(turnFailure),
-    answerEntryId: nullable(entryId),
-    files: array(object({ path: str, op: oneOf(FILE_OPS) })),
-  })(v, p);
+  const t = object(
+    {
+      id: turnId,
+      author: object({ provider, role: nullable(str) }),
+      startedAt: ms,
+      endedAt: nullable(ms),
+      durationMs: nullable(int),
+      toolCount: int,
+      stepCount: int,
+      status: turnStatus,
+      failure: nullable(turnFailure),
+      answerEntryId: nullable(entryId),
+      files: array(object({ path: str, op: oneOf(FILE_OPS) })),
+    },
+    {
+      outputs: array(object({ kind: oneOf(OUTPUT_KINDS), op: oneOf(OUTPUT_OPS), title: str, ref: str })),
+    },
+  )(v, p);
   if ((t.status === 'failed') !== (t.failure !== null))
     fail(`${p}.failure`, `does not fit a ${t.status} turn`);
   if (t.status === 'live' && t.endedAt !== null) fail(`${p}.endedAt`, 'on a live turn');
@@ -1866,6 +1943,19 @@ const entryKinds = {
   compaction: { tokensBefore: nullable(int), tokensAfter: nullable(int), keep: array(str) },
   notice: { level: oneOf(NOTICE_LEVELS), code: id, detail: nullable(str) },
   interrupt: {},
+  peer: {
+    peers: array(
+      object({
+        from: str,
+        kind: oneOf(PEER_NOTE_KINDS),
+        color: nullable(str),
+        event: nullable(str),
+        summary: nullable(str),
+        sentAt: nullable(ms),
+        md: str,
+      }),
+    ),
+  },
 } satisfies Record<EntryKind, Shape>;
 const entry: Decoder<Entry> = variants('t', entryKinds, {
   id: entryId,
@@ -1962,6 +2052,7 @@ const backgroundTask: Decoder<BackgroundTask> = object(
   { monitor: constant(true), model: str, effort, role: str, last: str },
 );
 const shot: Decoder<Shot> = object({ id, name: str, at: ms }, { agent: str });
+const picture: Decoder<Picture> = object({ id, text: str });
 const nowShape = {
   turnId,
   thought: nullable(str),
@@ -2002,7 +2093,7 @@ const convSnapshot: Decoder<ConvSnapshot> = object(
     background: array(backgroundTask),
     now: nullable(now),
   },
-  { shots: array(shot) },
+  { shots: array(shot), pictures: array(picture) },
 );
 
 const finishedTurn: Decoder<Turn> = (v, p) => {
@@ -2052,8 +2143,11 @@ const convEventKinds = {
   background_upsert: { task: backgroundTask },
   background_removed: { id },
   shots_set: { shots: array(shot) },
+  pictures_set: { pictures: array(picture) },
 } satisfies Record<ConvEventType, Shape>;
-const machineEvent: Decoder<MachineEvent> = variants('type', machineEventKinds);
+const machineEvent: Decoder<MachineEvent> = variants('type', machineEventKinds, undefined, {
+  machine_status: { health: machineHealth },
+});
 const convsEvent: Decoder<ConvsEvent> = variants('type', convsEventKinds);
 const convEvent: Decoder<ConvEvent> = variants('type', convEventKinds);
 

@@ -34,7 +34,19 @@ import { useUploads } from '@/next/bindings/use-uploads';
 import ConnectionBanner from '@/next/features/connection/banner';
 import { pickerAgentOf, type IModelChoice, type IPickerAgent } from '@/next/features/composer/agents';
 import Composer, { type IComposerQuote, type TSendMode } from '@/next/features/composer/composer';
-import { formatAnnotation, withAnnotations } from '@/next/features/designly/annotation';
+import {
+  formatAnnotation,
+  readAnnotated,
+  renumberBlock,
+  withAnnotations,
+} from '@/next/features/designly/annotation';
+import {
+  CARRIED_PREFIX,
+  carryNotes,
+  clearCarriedNotes,
+  dropCarriedNote,
+  useCarriedNotes,
+} from '@/next/stores/carried-notes';
 import { noteQuote } from '@/next/features/designly/site-notes';
 import { clearDesignNotes, patchDesignNotes, useDesignNotes } from '@/next/stores/design-notes';
 import DockBar from '@/next/features/composer/dock-bar';
@@ -117,6 +129,8 @@ const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
   const quotes = useQuotes(conv);
   // The notes made on a design in the pane beside this chat ride in its field like quotes and go with the message.
   const designNotes = useDesignNotes(conv);
+  // The notes of a queued message taken back into the field: chips before the new ones, numbered first.
+  const carried = useCarriedNotes(conv);
   const open = useMemo(() => openGates(gates), [gates]);
   const question = open.questions[0] ?? null;
   const working = record?.state.k === 'working';
@@ -180,11 +194,11 @@ const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
       }
       const clientId = sendMessage(machine, {
         conversationId: conv,
-        text: withAnnotations(
-          (extra?.wrap ?? keepText)(withQuotes(quotes, text.trim())),
-          designNotes.map((note, i) =>
+        text: withAnnotations((extra?.wrap ?? keepText)(withQuotes(quotes, text.trim())), [
+          ...carried.map((note, i) => renumberBlock(note.raw, i + 1)),
+          ...designNotes.map((note, i) =>
             formatAnnotation({
-              n: i + 1,
+              n: carried.length + i + 1,
               picked: note.picked,
               comment: note.text,
               style: note.style,
@@ -192,7 +206,7 @@ const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
               port: note.port,
             }),
           ),
-        ),
+        ]),
         attachments: uploads.ready,
         mode: sendMode === 'now' ? straightTo(working) : 'queue',
       });
@@ -203,9 +217,10 @@ const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
       clearDraft(conv);
       clearQuotes(conv);
       clearDesignNotes(conv);
+      clearCarriedNotes(conv);
       uploads.reset();
     },
-    [machine, conv, text, quotes, designNotes, uploads, question, working, extra],
+    [machine, conv, text, quotes, designNotes, carried, uploads, question, working, extra],
   );
 
   // «Изменить»: the runtime lets the message go (pessimistic), and only then its text is back in the field.
@@ -215,8 +230,11 @@ const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
       if (!row) return;
       await settled(cancelMessage(clientId));
       const have = draftsStore.get(conv);
+      // The words come back into the text, the design's notes as chips: nobody edits the `<annotation>` markup by hand.
+      const back = readAnnotated(row.text);
+      carryNotes(conv, back.notes);
       setDraft(conv, {
-        text: [row.text, have?.text ?? ''].filter(Boolean).join('\n\n'),
+        text: [back.text, have?.text ?? ''].filter(Boolean).join('\n\n'),
         attachments: [...row.attachments, ...(have?.attachments ?? [])],
       });
     },
@@ -316,11 +334,19 @@ const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
             title: quoteTitle(q),
             remark: q.note !== null,
           })),
-          ...designNotes.map((note, i) => noteQuote(note, i + 1)),
+          ...carried.map((note, i) => ({
+            id: `${CARRIED_PREFIX}${i}`,
+            label: [`#${i + 1}`, note.page, note.comment || note.element].filter(Boolean).join(' '),
+            title: [note.comment, note.element].filter(Boolean).join('\n'),
+            remark: true,
+            icon: 'map-pin',
+          })),
+          ...designNotes.map((note, i) => noteQuote(note, carried.length + i + 1)),
           ...(extra?.quotes ?? []),
         ]}
         onRemoveQuote={(id) => {
-          if (extra?.quotes.some((q) => q.id === id)) extra.onRemoveQuote(id);
+          if (id.startsWith(CARRIED_PREFIX)) dropCarriedNote(conv, Number(id.slice(CARRIED_PREFIX.length)));
+          else if (extra?.quotes.some((q) => q.id === id)) extra.onRemoveQuote(id);
           else if (designNotes.some((n) => n.id === id)) {
             patchDesignNotes(conv, (have) => have.filter((n) => n.id !== id));
           } else removeQuote(conv, id);

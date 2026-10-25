@@ -292,11 +292,12 @@ func TestClosedListsMatchTheSchema(t *testing.T) {
 	sc := mustSchema(t)
 	lists := map[string][]string{
 		"Provider": strs(Providers), "Feature": strs(Features), "Reach": strs(Reaches),
+		"HealthLevel": strs(HealthLevels), "HealthMetric": strs(HealthMetrics),
 		"AgentInstallStatus": strs(AgentInstallStatuses), "Effort": strs(Efforts),
 		"TitleSource": strs(TitleSources), "GoalStatus": strs(GoalStatuses), "AgentStateKind": strs(AgentStateKinds), "LaunchStep": strs(LaunchSteps),
 		"LaunchFailure": strs(LaunchFailures), "GoneReason": strs(GoneReasons), "TurnStatus": strs(TurnStatuses),
-		"TurnFailureCode": strs(TurnFailureCodes), "FileOp": strs(FileOps), "EntryKind": strs(EntryKinds),
-		"SubagentStatus": strs(SubagentStatuses), "NoticeLevel": strs(NoticeLevels),
+		"TurnFailureCode": strs(TurnFailureCodes), "FileOp": strs(FileOps), "OutputKind": strs(OutputKinds), "OutputOp": strs(OutputOps), "EntryKind": strs(EntryKinds),
+		"SubagentStatus": strs(SubagentStatuses), "NoticeLevel": strs(NoticeLevels), "PeerNoteKind": strs(PeerNoteKinds),
 		"AttachmentKind": strs(AttachmentKinds), "MessageMode": strs(MessageModes),
 		"MessageKind": strs(MessageKinds), "MessageStateKind": strs(MessageStateKinds),
 		"QueueReason": strs(QueueReasons), "MessageFailure": strs(MessageFailures),

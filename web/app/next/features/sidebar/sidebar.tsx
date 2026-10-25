@@ -42,6 +42,7 @@ import { DAY_GROUP, sectionsOf, type TDayGroup } from '@/next/features/sidebar/g
 import DragGhost from '@/next/ui/drag-ghost';
 import { usePortalContainer } from '@/next/ui/portal';
 import useDrag from '@/next/ui/use-drag';
+import MachineAlert from '@/next/features/sidebar/machine-alert';
 import MachineCard from '@/next/features/sidebar/machine-card';
 import useRailTip, { isRail } from '@/next/features/sidebar/use-rail-tip';
 import useRowCard from '@/next/features/sidebar/row-card';
@@ -125,6 +126,8 @@ export interface ISidebarProps {
   onCloseDrawer: () => void;
   onPickMachine?: (id: string) => Promise<void>;
   onManageMachines?: () => void;
+  /** Each new value opens the machine's card (a notification about the machine). */
+  machineReveal?: number;
   /** What the folded rail lists in place of the projects (the live chats); shown only on the rail. */
   rail?: ReactNode;
   ref?: Ref<HTMLElement>;
@@ -260,6 +263,7 @@ const Sidebar = ({
   onCloseDrawer,
   onPickMachine,
   onManageMachines,
+  machineReveal = 0,
   rail,
   ref,
 }: ISidebarProps) => {
@@ -272,6 +276,7 @@ const Sidebar = ({
   const [known, setKnown] = useState<ReadonlySet<string> | null>(null);
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   const [pickedMachine, setPickedMachine] = useState<string | null>(null);
+  const [alertReveal, setAlertReveal] = useState(0);
   const [foldedGroups, setFoldedGroups] = useState<ReadonlySet<string>>(new Set());
   const [creatingGroup, setCreatingGroup] = useState<TGroupState>(GROUP_STATE.off);
   const [renamingGroup, setRenamingGroup] = useState<{ id: string; state: TGroupState } | null>(null);
@@ -609,6 +614,8 @@ const Sidebar = ({
         )}
       </nav>
 
+      <MachineAlert alert={machine?.alert ?? null} onMore={() => setAlertReveal((n) => n + 1)} />
+
       <div className="hx-sidebar__list" ref={listRef}>
         {rail}
         {showSkeleton && <ListSkeleton />}
@@ -762,6 +769,7 @@ const Sidebar = ({
               : undefined
           }
           onManage={onManageMachines}
+          reveal={machineReveal + alertReveal}
         />
       </div>
       {railTip.tip}

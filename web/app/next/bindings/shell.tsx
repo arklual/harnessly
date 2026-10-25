@@ -27,6 +27,7 @@ import type { IHeaderGoal } from '@/next/features/header/goal-dialog';
 import { settled } from '@/next/bindings/outcome';
 import { BackgroundButton, TerminalButton } from '@/next/features/header/header-buttons';
 import { notificationsFromChats } from '@/next/features/notifications/from-chats';
+import { notificationsFromMachines } from '@/next/features/notifications/from-machines';
 import NotificationCenter from '@/next/features/notifications/notification-center';
 import { CHAT_SCOPES, recentChats, searchChats } from '@/next/features/search/search-chats';
 import type { ISearchRow } from '@/next/features/search/search-dialog';
@@ -277,7 +278,11 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
     () => (currentId === null ? null : (model.chats?.find((item) => item.id === currentId) ?? null)),
     [currentId, model.chats],
   );
-  const notificationItems = useMemo(() => notificationsFromChats(model.chats), [model.chats]);
+  const notificationItems = useMemo(() => {
+    const fromChats = notificationsFromChats(model.chats);
+    return fromChats && [...notificationsFromMachines(model.machineNotices), ...fromChats];
+  }, [model.chats, model.machineNotices]);
+  const [machineReveal, setMachineReveal] = useState(0);
   const unread = notificationItems?.some((item) => item.unread) ?? false;
   const searchResults = useMemo(
     () => (model.chats === null ? null : searchChats(model.chats, model.projects ?? [], query)),
@@ -414,6 +419,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
       person={{ name: name ?? login }}
       machine={model.machine}
       otherMachines={model.otherMachines}
+      machineReveal={machineReveal}
       unread={unread}
       notificationsOpen={notifications !== null}
       searchOpen={searchOpen}
@@ -496,7 +502,8 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
         onClose={() => setNotifications(null)}
         onOpenItem={(item) => {
           setNotifications(null);
-          openChat(item.chatId);
+          if (item.chatId) openChat(item.chatId);
+          else setMachineReveal((n) => n + 1);
         }}
       />
       {searchOpen && (
@@ -554,7 +561,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
   const headerMachine = model.machine && {
     name: model.machine.name,
     health: model.machine.health,
-    issue: model.machine.issue?.text ?? null,
+    issue: model.machine.issue?.text ?? model.machine.alert?.text ?? null,
   };
 
   return (
@@ -628,6 +635,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
               conv={stageId}
               machine={chatMachine}
               onOpenFile={pane.openFile}
+              onOpenOutput={pane.openOutput}
               onOpenRef={pane.openRef}
               onShowBackground={bg.show}
               onRetryLoad={() => {

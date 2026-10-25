@@ -76,6 +76,16 @@ Where the spec was silent or two readings were possible, the simpler one:
     `live:<turnId>`, and every turn id one of the first two — schema patterns, `ValidEntryID`/`ValidTurnID` and the
     TS parser refuse anything else, so a random id cannot reach the feed. Builders: `ClaudeEntryID`,
     `OffsetEntryID`, `LiveEntryID`.
+19. **A `peer` entry is what other agents' sessions wrote** (Claude Code's `<teammate-message>`, which reaches the
+    agent as a user line): `peers` holds each message of the line — `from`, `kind` (`message`, `done` for an idle
+    notice with a result, `idle` for one without, `event` for any other JSON notice, its type in `event`), `color`,
+    `summary`, `sentAt` and the body as `md`. The harness's lead-in and the paragraph after the messages are not
+    carried. It opens a turn like a user entry but is not the person's (no client id, never the outbox's) and is not
+    counted in `stepCount` of the turn it opens. The body is the sender's words: the page draws it as Markdown text, never as markup.
+20. **The harness's own lines are `notice` entries with code `system-note`**, never `user`: a `<task-notification>`
+    of any shape (a goal check-in has only `<summary>`), `<system-reminder>` blocks alone, a line under
+    `[SYSTEM NOTIFICATION - NOT USER INPUT]`. `detail` is the note's first line, then its other fields one a line. Like
+    a `peer` entry it opens a turn when none runs and is not counted in that turn's `stepCount`.
 
 ## Message states: one road (TCK-3156)
 
@@ -222,6 +232,12 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
     the transcripts. A change goes out whole as `shots_set {shots}`. `GET /api/v2/conversations/{id}/shot?id=<id>` sends
     the bytes of a listed picture only (PNG, JPEG, GIF or WebP by its first bytes, at most 12 MB); any other id, a path in
     its place, a file gone or not a picture is a 404 `not-found`.
+    **Pictures.** The same snapshot lists `pictures` (at most 60, the latest named last: `id`, `text`): the pictures the
+    conversation's own messages (the person's and the agent's answers) name by an absolute path, `text` being the path
+    as the message writes it. A path is listed only while it is a plain PNG, JPEG, GIF or WebP file of at most 12 MB
+    that, links followed, lies inside the conversation's folder, a Claude scratchpad (`/tmp/claude-<uid>`) or the
+    uploads; a change goes out whole as `pictures_set {pictures}`. Its bytes come from the same `shot?id=<id>`, which
+    checks the roots, the links and the first bytes again at every request; the page never sends a path.
 35. **Deleting closes the pane.** `conversation.delete` ends the conversation's tmux session and takes its tab out of
     the layout; a deleted conversation restored later is `gone`, as its tab is not there any more.
 36. **Projects.** A folder of the machine becomes a project with `project.create {path}` (an absolute path to a
@@ -493,3 +509,16 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
     across them, or before a message that has left the line meanwhile, is `refused{conflict}`; a move that changes
     nothing is `accepted` at once. A runtime that has the command announces the feature `queue-move` in `hello`; the page
     draws no drag handle without it.
+54. **Machine health.** `machine.health` (absent where a source does not judge it, as a gateway's own record) is the
+    machine's verdict on its load: `{level, since, issues}`, `level` one of `ok`, `warn`, `critical` and the worst of
+    `issues`, `since` the epoch ms it came to that level, `issues` `[{metric, level}]` with `metric` one of `disk`, `mem`,
+    `cpu` and `level` `warn` or `critical`, worst first and then in that order (empty when ok). The runtime judges it
+    every 5 s (`internal/machines/health.go`, one table of lines): disk of the data folder warn under 10 % or 10 GiB free,
+    critical under 5 % or 3 GiB; memory (MemAvailable) warn from 85 %, critical from 95 %, or a swap-in of 50 / 500
+    pages a second; CPU warn only, busy 90 % over the last two minutes, never one sample. A level is left only past a
+    margin (disk 20 % above the line, memory 3 points below, swap-in at half, CPU under 80 %). A change goes out as a
+    `machine_status` carrying `health` to every subscriber of the machine channel, with load or without: the page holds
+    the channel of every machine (without load, the open one with it) so the other machines' dots are live. A
+    `machine_status` without `health` leaves the health the page holds. The page draws what the runtime said and keeps no
+    lines of its own: the machine's dot and the header's machine amber or red, a reason under each line of the card past
+    its line, and for `critical` a banner at the top of the sidebar and a row in the notification centre.

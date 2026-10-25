@@ -22,6 +22,7 @@ import {
   markFeedError,
   removeBackground,
   setShots,
+  setPictures,
 } from '@/next/stores/conversation';
 import { conversationsStore, convsCachedStore, convsLoadedStore } from '@/next/stores/conversations';
 import { favoritesStore } from '@/next/stores/favorites';
@@ -70,7 +71,14 @@ const ownRecord = (machine: MachineId, id: ConvId): boolean =>
 
 export function applyMachineEvent(machine: MachineId, e: MachineEvent): void {
   if (e.type === 'machine_status') {
-    patchMachine(machine, (m) => ({ ...m, reach: e.reach, runtime: e.runtime, agents: e.agents }));
+    // A source that does not judge the health (a gateway telling a reach) leaves the one the page holds.
+    patchMachine(machine, (m) => ({
+      ...m,
+      reach: e.reach,
+      runtime: e.runtime,
+      agents: e.agents,
+      ...(e.health ? { health: e.health } : {}),
+    }));
   } else {
     patchMachine(machine, (m) => ({ ...m, load: e.load }));
   }
@@ -162,6 +170,9 @@ export function applyConvEvent(machine: MachineId, conv: ConvId, e: ConvEvent): 
       return;
     case 'shots_set':
       setShots(conv, e.shots);
+      return;
+    case 'pictures_set':
+      setPictures(conv, e.pictures);
   }
 }
 

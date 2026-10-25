@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"net/http"
+	"path/filepath"
+	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/convo"
 	"github.com/ly-solutions/harnessly/internal/files"
@@ -14,6 +16,9 @@ import (
 // are not listed. A save is whole (a temporary file renamed over) and names the revision it read.
 type v2Files struct {
 	record func(conv string) (wire.Conversation, bool)
+	// touched is whether a turn of the conversation wrote, edited or read the file at an absolute path: such a file
+	// opens from its card in the feed although it lies outside the conversation's folder (a worktree beside it).
+	touched func(ctx context.Context, conv, path string) (bool, error)
 }
 
 var _ wire.FilesSource = (*v2Files)(nil)
@@ -81,12 +86,26 @@ func (f *v2Files) Dir(_ context.Context, conv, dir string) (wire.DirListing, err
 	return out, nil
 }
 
-func (f *v2Files) File(_ context.Context, conv, file string) (wire.FileContent, error) {
-	root, err := f.root(conv)
+// place is the folder and the name a file is read and saved under: the conversation's folder and the path in it, or,
+// for an absolute path a turn of the conversation touched, the file's own folder and its name.
+func (f *v2Files) place(ctx context.Context, conv, file string) (root, rel string, err error) {
+	root, err = f.root(conv)
+	if err != nil || !strings.HasPrefix(file, "/") || f.touched == nil || filepath.Clean(file) != file {
+		return root, file, err
+	}
+	ok, err := f.touched(ctx, conv, file)
+	if err != nil || !ok {
+		return root, file, err
+	}
+	return filepath.Dir(file), filepath.Base(file), nil
+}
+
+func (f *v2Files) File(ctx context.Context, conv, file string) (wire.FileContent, error) {
+	root, rel, err := f.place(ctx, conv, file)
 	if err != nil {
 		return wire.FileContent{}, err
 	}
-	obj, ee := files.ReadProjectFile(root, file)
+	obj, ee := files.ReadProjectFile(root, rel)
 	if ee != nil {
 		return wire.FileContent{}, fileError(ee)
 	}
@@ -94,12 +113,12 @@ func (f *v2Files) File(_ context.Context, conv, file string) (wire.FileContent, 
 }
 
 // Save writes the text over the revision the page read; a file that changed since is a conflict.
-func (f *v2Files) Save(_ context.Context, conv, file, content, revision string) (wire.FileContent, error) {
-	root, err := f.root(conv)
+func (f *v2Files) Save(ctx context.Context, conv, file, content, revision string) (wire.FileContent, error) {
+	root, rel, err := f.place(ctx, conv, file)
 	if err != nil {
 		return wire.FileContent{}, err
 	}
-	obj, ee := files.SaveProjectFile(root, file, content, revision)
+	obj, ee := files.SaveProjectFile(root, rel, content, revision)
 	if ee != nil {
 		return wire.FileContent{}, fileError(ee)
 	}

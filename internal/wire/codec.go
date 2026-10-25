@@ -205,6 +205,7 @@ var entryFields = func() map[string]fieldSet {
 		EntryCompaction: {"tokensBefore", "tokensAfter", "keep"},
 		EntryNotice:     {"level", "code", "detail"},
 		EntryInterrupt:  {},
+		EntryPeer:       {"peers"},
 	}
 	out := make(map[string]fieldSet, len(kinds))
 	for k, f := range kinds {
@@ -397,6 +398,7 @@ var events = map[EventType]func([]byte) (Event, error){
 	EvBackgroundUpsert:    as[BackgroundUpsertEv, Event],
 	EvBackgroundRemoved:   as[BackgroundRemovedEv, Event],
 	EvShotsSet:            as[ShotsSetEv, Event],
+	EvPicturesSet:         as[PicturesSetEv, Event],
 }
 
 // as decodes a T strictly and hands it over as its union U.
@@ -589,6 +591,11 @@ func (e BackgroundRemovedEv) MarshalJSON() ([]byte, error) {
 
 func (e ShotsSetEv) MarshalJSON() ([]byte, error) {
 	type plain ShotsSetEv
+	return eventJSON(e, plain(e))
+}
+
+func (e PicturesSetEv) MarshalJSON() ([]byte, error) {
+	type plain PicturesSetEv
 	return eventJSON(e, plain(e))
 }
 

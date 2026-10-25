@@ -1,4 +1,5 @@
-import type { CSSProperties } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
+import '@/next/styles/health.css';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
 import { PENDING, type TPending } from '@/next/ui/use-pending-list';
@@ -8,6 +9,7 @@ import { MACHINE_HEALTH, type IMachineCard, type IMachineChoice } from '@/next/f
 const HEALTH_LABEL = {
   [MACHINE_HEALTH.ok]: t('next.machine.ok'),
   [MACHINE_HEALTH.warn]: t('next.machine.warn'),
+  [MACHINE_HEALTH.critical]: t('next.machine.critical'),
   [MACHINE_HEALTH.bad]: t('next.machine.bad'),
   [MACHINE_HEALTH.off]: t('next.machine.off'),
 } as const;
@@ -20,6 +22,8 @@ export interface IMachineCardProps {
   switching: { id: string; pending: TPending } | null;
   onPick?: (id: string) => void;
   onManage?: () => void;
+  /** Each new value opens the card pinned (the banner's «Подробнее», a notification); 0 opens nothing. */
+  reveal?: number;
 }
 
 // A meter's bar length and its place in the cascade are geometry: the one thing the shell writes into `style`.
@@ -31,7 +35,7 @@ const meterStyle = (ratio: number, index: number) =>
  * load and what is wrong, and keeps it while the pointer travels to it (ui/use-hover-intent.ts); a click pins the card
  * and opens the other machines under it, a second click lets it go.
  */
-const MachineCard = ({ machine, others, switching, onPick, onManage }: IMachineCardProps) => {
+const MachineCard = ({ machine, others, switching, onPick, onManage, reveal = 0 }: IMachineCardProps) => {
   const {
     open: shown,
     pinned,
@@ -43,6 +47,12 @@ const MachineCard = ({ machine, others, switching, onPick, onManage }: IMachineC
     close,
   } = useHoverIntent();
   useFitInViewport(getFloating, shown);
+  const revealed = useRef(reveal);
+  useEffect(() => {
+    if (reveal === revealed.current) return;
+    revealed.current = reveal;
+    if (!pinned) triggerProps.onClick();
+  }, [reveal, pinned, triggerProps]);
   const health = machine?.health ?? MACHINE_HEALTH.off;
   const label = machine
     ? t('next.machine.aria', { name: machine.name, health: HEALTH_LABEL[health] })
@@ -96,6 +106,7 @@ const MachineCard = ({ machine, others, switching, onPick, onManage }: IMachineC
                   <i />
                 </span>
                 <span className="hx-machine__val">{meter.value}</span>
+                {meter.reason && <span className="hx-machine__why">{meter.reason}</span>}
               </div>
             ))}
           </div>

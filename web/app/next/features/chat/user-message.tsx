@@ -9,9 +9,11 @@ import Icon from '@/next/ui/icon';
 import usePending, { isBusy, PENDING } from '@/next/ui/use-pending';
 import { t } from '@/next/i18n';
 import { readAnnotated, type ISentNote } from '@/next/features/designly/annotation';
+import { NoteChip } from '@/next/features/designly/note-chip';
 import { bubbleParts, Pasted, splitPasted } from '@/next/features/chat/pasted';
 import { parsePeer } from '@/next/features/chat/peer';
 import { PEER_DELIVERY, PeerCard, type TPeerDelivery } from '@/next/features/chat/peer-card';
+import { PictureCards, useNamedPictures, withoutPaths } from '@/next/features/chat/pictures';
 
 export { splitPasted };
 
@@ -72,14 +74,9 @@ const Attachments = ({ items }: { items: AttachmentRef[] }) => (
 
 /** A design's notes on its blocks that went with the words (features/designly/annotation.ts): chips under the bubble. */
 const Notes = ({ notes }: { notes: readonly ISentNote[] }) => (
-  <div className="hx-msg-user__files">
+  <div className="hx-msg-user__notes">
     {notes.map((note) => (
-      <span key={note.n} className="hx-attach" data-kind="quote" title={note.comment || note.label}>
-        <span className="hx-attach__thumb">
-          <Icon name="square-dashed-mouse-pointer" size="sm" />
-        </span>
-        <span className="hx-attach__name">{note.label}</span>
-      </span>
+      <NoteChip key={note.n} note={note} />
     ))}
   </div>
 );
@@ -219,13 +216,16 @@ const UserMessage = ({
     outgoing?.handed ?? false,
     outgoing?.waitsMachine ?? false,
   );
+  // A picture's path in the words (a paste of the old view) is the picture itself, without the path.
+  const pictures = useNamedPictures(text);
   // Another agent's words are never the person's bubble (internal/peers delivers them as an envelope).
   const peer = parsePeer(text);
   if (peer) return <PeerCard peer={peer} delivery={peerDelivery(phase, outgoing, steered)} />;
   let tag: string | undefined;
   if (steered) tag = STEER_TAG.sent;
   else if (outgoing?.mode === 'steer') tag = STEER_TAG[phase];
-  const { text: shown, notes } = readAnnotated(text.replace(IMAGE_TOKEN, '').trim());
+  const words = pictures.named.length > 0 ? withoutPaths(text, pictures.named) : text;
+  const { text: shown, notes } = readAnnotated(words.replace(IMAGE_TOKEN, '').trim());
   return (
     <div className="hx-msg" data-kind="user">
       <div className="hx-msg-user" data-send={SEND_LOOK[phase]}>
@@ -236,6 +236,7 @@ const UserMessage = ({
           </div>
         )}
         {attachments.length > 0 && <Attachments items={attachments} />}
+        <PictureCards pictures={pictures.named} srcOf={pictures.srcOf} side="user" />
         {shown && (
           <div className="hx-bubble">
             {bubbleParts(shown, own || outgoing !== null).map((part) =>

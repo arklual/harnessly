@@ -33,7 +33,8 @@
         "diskFree": 41000000000,
         "diskTotal": 100000000000,
         "busyAgents": 2
-      }
+      },
+      "health": {"level": "ok", "since": 1792650000000, "issues": []}
     }
   }
 }

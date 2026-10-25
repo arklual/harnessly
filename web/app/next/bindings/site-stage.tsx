@@ -50,10 +50,11 @@ import {
   noteQuote,
   NotesBar,
   NoteStrip,
+  NOTE_OUT_MS,
   type INote,
-  type INoteDraft,
   type INotePopoverProps,
 } from '@/next/features/designly/site-notes';
+import { usePageDraft } from '@/next/features/designly/page-drafts';
 import type { Conversation, ConvId, MachineId, Now } from '@/next/protocol/v2';
 import { goTo, ROUTE } from '@/next/routes/routes';
 import { useConnection } from '@/next/stores/connection';
@@ -66,6 +67,7 @@ import { useMessage } from '@/next/stores/messages';
 import { AttachmentSrc } from '@/next/ui/attachment-thumb';
 import { bindLaunch } from '@/next/ui/flight';
 import Icon from '@/next/ui/icon';
+import { PRESENCE, usePresence } from '@/next/ui/presence';
 import { t } from '@/next/i18n';
 import { toast } from '@/next/ui/toast';
 
@@ -122,12 +124,21 @@ const ConvLast = ({
   return <IslandLast text={lastAnswer(items)} onExpand={onExpand} />;
 };
 
-/** The card of a note with its own microphone: what is dictated lands in the card's field. */
+/** The card of a note with its own microphone: what is dictated lands in the card's field; `onTextChange` keeps the
+ *  words with the page's card, so they are there again when its page comes back. */
 export const NoteCard = ({
   machine,
+  onTextChange,
   ...props
-}: { machine: MachineId } & Omit<INotePopoverProps, 'text' | 'onText' | 'mic'>) => {
-  const [text, setText] = useState(props.draft.text);
+}: { machine: MachineId; onTextChange?: (text: string) => void } & Omit<
+  INotePopoverProps,
+  'text' | 'onText' | 'mic'
+>) => {
+  const [text, setTextHere] = useState(props.draft.text);
+  const setText = (value: string) => {
+    setTextHere(value);
+    onTextChange?.(value);
+  };
   const voice = useVoice(machine, text, setText);
   const start = voice.onMic;
   const mic = start && {
@@ -373,7 +384,10 @@ export const useSiteStage = ({
   const voice = useVoice(machine, text, setText);
 
   const [notes, setNotes] = useState<INote[]>([]);
-  const [noteDraft, setNoteDraft] = useState<INoteDraft | null>(null);
+  // The card is the page's: another page hides it, the return brings it back.
+  const [noteDraft, setNoteDraft] = usePageDraft(pageUrl);
+  const card = usePresence(noteDraft, NOTE_OUT_MS);
+  const shown = card.value;
   const [picking, setPicking] = useState(false);
   const [bridged, setBridged] = useState(false);
   // The blocks the page said it no longer has: a look cannot be shown on them.
@@ -442,6 +456,8 @@ export const useSiteStage = ({
   };
 
   const removeNote = (id: string) => setNotes((list) => list.filter((n) => n.id !== id));
+  // The pins and the looks are of the page on screen; the strip over the field lists the notes of every page.
+  const pageNotes = notes.filter((note) => note.page === pageUrl);
   // A note opens in its card again from its pin or from the list.
   const editNote = (id: string) => {
     const note = notes.find((n) => n.id === id);
@@ -573,7 +589,7 @@ export const useSiteStage = ({
     onPickEnd: () => setPicking(false),
     onBridge: setBridged,
     // What the page wears: the look of every note, the card's own edit in place of its note's.
-    styles: itemsOf(notes, noteDraft),
+    styles: itemsOf(pageNotes, noteDraft),
     onStyled: setGoneBlocks,
     sview,
     onSview: setSview,
@@ -582,35 +598,35 @@ export const useSiteStage = ({
       setText(text.trim() === '' ? words : `${text.trimEnd()}\n${words}`);
       setMin(false);
     },
-    pins: <NotePins notes={notes} draft={noteDraft} onOpen={editNote} />,
+    pins: <NotePins notes={pageNotes} draft={noteDraft} onOpen={editNote} />,
     overlay: (
       <>
-        {noteDraft && (
+        {shown && (
           <NoteCard
-            key={`${noteDraft.id ?? noteDraft.picked.selector}@${noteDraft.at.x},${noteDraft.at.y}`}
+            key={`${shown.id ?? shown.picked.selector}@${shown.at.x},${shown.at.y}`}
             machine={machine}
             n={noteNumber}
-            draft={noteDraft}
+            draft={shown}
+            hidden={card.state === PRESENCE.closing}
+            onTextChange={(text) => setNoteDraft({ ...shown, text })}
             needsText={mode === 'notes'}
-            gone={noteDraft.picked.id !== null && goneBlocks.includes(noteDraft.picked.id)}
-            onStyle={(style) => setNoteDraft({ ...noteDraft, style })}
+            gone={shown.picked.id !== null && goneBlocks.includes(shown.picked.id)}
+            onStyle={(style) => setNoteDraft({ ...shown, style })}
             onOk={(words) => {
-              if (noteDraft.id) {
+              if (shown.id) {
                 setNotes((list) =>
-                  list.map((n) =>
-                    n.id === noteDraft.id ? { ...n, text: words, style: noteDraft.style } : n,
-                  ),
+                  list.map((n) => (n.id === shown.id ? { ...n, text: words, style: shown.style } : n)),
                 );
               } else {
                 setNotes((list) => [
                   ...list,
                   {
                     id: `n${++noteSeq}`,
-                    picked: noteDraft.picked,
+                    picked: shown.picked,
                     page: pageUrl,
                     text: words,
-                    at: noteDraft.at,
-                    style: noteDraft.style,
+                    at: shown.at,
+                    style: shown.style,
                   },
                 ]);
               }
@@ -619,7 +635,7 @@ export const useSiteStage = ({
             }}
             onCancel={() => setNoteDraft(null)}
             onDelete={() => {
-              if (noteDraft.id) removeNote(noteDraft.id);
+              if (shown.id) removeNote(shown.id);
               setNoteDraft(null);
             }}
           />

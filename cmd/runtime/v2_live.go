@@ -94,7 +94,7 @@ func newV2Live(d deps, c *core) *v2Live {
 	ses := newV2Sessions(d.Home, func() map[string]string { return v.rt.AttachedSessions() })
 	publisher := autoOpenPublisher{hub: v.hub, watch: v.newPaneWatcher()}
 	v.rt = convo.New(convo.Deps{AgentSession: ses.Find, MachineID: v2Machine, Publisher: publisher, Machine: v.tm, Launcher: v.starter,
-		Uploads: v2Uploads{uploads}, Store: convo.NewStore(filepath.Join(d.DataDir, "v2")), Log: v2Log{}, Limits: wire.DefaultLimits, Models: v.machine.modelsOf, Background: v2Background{reader: c.bg}, Meta: &sessionmeta.Reader{}, Shots: &shots.Reader{}, Titler: newV2Titler(os.Getenv("RUNTIME_SIDE_CHAT_CONFIG")).Title, Closer: v2Closer{v}, DefaultCwd: d.WorkspaceRoot})
+		Uploads: v2Uploads{uploads}, Store: convo.NewStore(filepath.Join(d.DataDir, "v2")), Log: v2Log{}, Limits: wire.DefaultLimits, Models: v.machine.modelsOf, Background: v2Background{reader: c.bg}, Meta: &sessionmeta.Reader{}, Shots: &shots.Reader{}, PictureRoots: []string{shots.ScratchRoot(), uploadsDir(d), uploads.Dir}, Titler: newV2Titler(os.Getenv("RUNTIME_SIDE_CHAT_CONFIG")).Title, Closer: v2Closer{v}, DefaultCwd: d.WorkspaceRoot})
 	v.srv = v2Server(d, v.hub, v.rt, v.machine, features, false)
 	v.srv.Uploads = uploads
 	v.srv.Sessions = ses.List
@@ -106,7 +106,7 @@ func newV2Live(d deps, c *core) *v2Live {
 		sc.cwdOf = func(session string) string { return machine.SessionDir(c.cfg.Tmux, session) }
 	}
 	v.srv.SideChat = sc.Serve
-	v.srv.Files = &v2Files{record: v.rt.Record}
+	v.srv.Files = &v2Files{record: v.rt.Record, touched: v.rt.Touched}
 	v.srv.Tasks = v.rt.Tasks
 	v.srv.MachineTool = v2MachineTool{ref: d.MachineKit}
 	v.srv.Apps = v2Apps{d: d}
@@ -118,11 +118,21 @@ func newV2Live(d deps, c *core) *v2Live {
 	v.srv.AgentSettings = newV2AgentSettings(d)
 	v.srv.Context = v.rt.Context
 	v.srv.Shot = func(ctx context.Context, conv, id string) (wire.ShotFile, error) {
+		var f shots.File
 		path, err := v.rt.ShotPath(ctx, conv, id)
-		if err != nil {
+		switch {
+		case err == nil:
+			f, err = shots.Open(path)
+		case errors.Is(err, wire.ErrNoShot):
+			// A picture a message names: checked against the conversation's folders again, as it is opened.
+			var roots []string
+			if path, roots, err = v.rt.PicturePath(ctx, conv, id); err != nil {
+				return wire.ShotFile{}, err
+			}
+			f, err = shots.OpenIn(path, roots)
+		default:
 			return wire.ShotFile{}, err
 		}
-		f, err := shots.Open(path)
 		if err != nil {
 			return wire.ShotFile{}, wire.ErrNoShot
 		}

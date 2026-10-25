@@ -18,6 +18,8 @@
       ]
     },
     "Reach": {"enum": ["online", "unreachable", "unknown"]},
+    "HealthLevel": {"enum": ["ok", "warn", "critical"]},
+    "HealthMetric": {"enum": ["disk", "mem", "cpu"]},
     "AgentInstallStatus": {"enum": ["ready", "missing", "login-required"]},
     "Effort": {"enum": ["low", "medium", "high", "xhigh", "max", "ultra"]},
     "GoalStatus": {"enum": ["active", "paused", "met"]},
@@ -53,9 +55,12 @@
     "TurnStatus": {"enum": ["live", "done", "interrupted", "failed"]},
     "TurnFailureCode": {"enum": ["api-error", "rate-limit", "context-overflow", "agent-exited", "unknown"]},
     "FileOp": {"enum": ["created", "edited", "read"]},
+    "OutputKind": {"enum": ["artifact", "design", "doc", "mr", "stand"]},
+    "OutputOp": {"enum": ["created", "changed"]},
     "EntryKind": {
-      "enum": ["user", "say", "think", "tool", "subagent", "answers", "gate", "compaction", "notice", "interrupt"]
+      "enum": ["user", "say", "think", "tool", "subagent", "answers", "gate", "compaction", "notice", "interrupt", "peer"]
     },
+    "PeerNoteKind": {"enum": ["message", "done", "idle", "event"]},
     "SubagentStatus": {"enum": ["running", "done", "failed"]},
     "NoticeLevel": {"enum": ["info", "warn", "error"]},
     "AttachmentKind": {"enum": ["image", "file"]},
@@ -88,7 +93,7 @@
         "turn_started", "step", "entry_update", "entry_replace", "now", "question_asked",
         "permission_requested", "plan_proposed", "gate_updated", "compaction", "turn_finished",
         "turn_failed", "queue_changed", "prompt_state", "message_upsert", "background_upsert",
-        "background_removed", "shots_set"
+        "background_removed", "shots_set", "pictures_set"
       ]
     },
     "CompactionPhase": {"enum": ["started", "finished"]},
@@ -135,6 +140,25 @@
         "diskFree": {"type": "integer", "minimum": 0},
         "diskTotal": {"type": "integer", "minimum": 0},
         "busyAgents": {"type": "integer", "minimum": 0}
+      }
+    },
+    "HealthIssue": {
+      "type": "object",
+      "required": ["metric", "level"],
+      "additionalProperties": false,
+      "properties": {
+        "metric": {"$ref": "#/$defs/HealthMetric"},
+        "level": {"enum": ["warn", "critical"]}
+      }
+    },
+    "MachineHealth": {
+      "type": "object",
+      "required": ["level", "since", "issues"],
+      "additionalProperties": false,
+      "properties": {
+        "level": {"$ref": "#/$defs/HealthLevel"},
+        "since": {"type": "integer", "minimum": 0},
+        "issues": {"type": "array", "items": {"$ref": "#/$defs/HealthIssue"}}
       }
     },
     "MachineRuntime": {
@@ -184,7 +208,8 @@
         "lastSeenAt": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
         "runtime": {"oneOf": [{"$ref": "#/$defs/MachineRuntime"}, {"type": "null"}]},
         "agents": {"type": "array", "items": {"$ref": "#/$defs/MachineAgent"}},
-        "load": {"$ref": "#/$defs/MachineLoad"}
+        "load": {"$ref": "#/$defs/MachineLoad"},
+        "health": {"$ref": "#/$defs/MachineHealth"}
       }
     },
     "Project": {
@@ -920,6 +945,17 @@
       "additionalProperties": false,
       "properties": {"path": {"type": "string"}, "op": {"$ref": "#/$defs/FileOp"}}
     },
+    "TurnOutput": {
+      "type": "object",
+      "required": ["kind", "op", "title", "ref"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"$ref": "#/$defs/OutputKind"},
+        "op": {"$ref": "#/$defs/OutputOp"},
+        "title": {"type": "string", "minLength": 1},
+        "ref": {"type": "string", "minLength": 1}
+      }
+    },
     "Turn": {
       "type": "object",
       "required": [
@@ -938,7 +974,8 @@
         "status": {"$ref": "#/$defs/TurnStatus"},
         "failure": {"oneOf": [{"$ref": "#/$defs/TurnFailure"}, {"type": "null"}]},
         "answerEntryId": {"oneOf": [{"$ref": "#/$defs/EntryId"}, {"type": "null"}]},
-        "files": {"type": "array", "items": {"$ref": "#/$defs/TurnFile"}}
+        "files": {"type": "array", "items": {"$ref": "#/$defs/TurnFile"}},
+        "outputs": {"type": "array", "items": {"$ref": "#/$defs/TurnOutput"}}
       }
     },
     "TurnSummary": {
@@ -1046,6 +1083,20 @@
       "required": ["q", "a"],
       "additionalProperties": false,
       "properties": {"q": {"type": "string"}, "a": {"type": "string"}}
+    },
+    "PeerNote": {
+      "type": "object",
+      "required": ["from", "kind", "color", "event", "summary", "sentAt", "md"],
+      "additionalProperties": false,
+      "properties": {
+        "from": {"type": "string"},
+        "kind": {"$ref": "#/$defs/PeerNoteKind"},
+        "color": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+        "event": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+        "summary": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+        "sentAt": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+        "md": {"type": "string"}
+      }
     },
     "Entry": {
       "oneOf": [
@@ -1193,6 +1244,19 @@
             "turnId": {"oneOf": [{"$ref": "#/$defs/TurnId"}, {"type": "null"}]},
             "at": {"type": "integer", "minimum": 0},
             "rev": {"type": "integer", "minimum": 1}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["t", "id", "turnId", "at", "rev", "peers"],
+          "additionalProperties": false,
+          "properties": {
+            "t": {"const": "peer"},
+            "id": {"$ref": "#/$defs/EntryId"},
+            "turnId": {"oneOf": [{"$ref": "#/$defs/TurnId"}, {"type": "null"}]},
+            "at": {"type": "integer", "minimum": 0},
+            "rev": {"type": "integer", "minimum": 1},
+            "peers": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/PeerNote"}}
           }
         }
       ]
@@ -1413,6 +1477,15 @@
         "agent": {"type": "string"}
       }
     },
+    "Picture": {
+      "type": "object",
+      "required": ["id", "text"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "text": {"type": "string", "pattern": "^/"}
+      }
+    },
     "BackgroundTask": {
       "type": "object",
       "required": [
@@ -1546,6 +1619,7 @@
         "permissions": {"type": "array", "items": {"$ref": "#/$defs/Permission"}},
         "background": {"type": "array", "items": {"$ref": "#/$defs/BackgroundTask"}},
         "shots": {"type": "array", "maxItems": 30, "items": {"$ref": "#/$defs/Shot"}},
+        "pictures": {"type": "array", "maxItems": 60, "items": {"$ref": "#/$defs/Picture"}},
         "now": {"oneOf": [{"$ref": "#/$defs/Now"}, {"type": "null"}]}
       }
     },
@@ -1559,7 +1633,8 @@
             "type": {"const": "machine_status"},
             "reach": {"$ref": "#/$defs/Reach"},
             "runtime": {"oneOf": [{"$ref": "#/$defs/MachineRuntime"}, {"type": "null"}]},
-            "agents": {"type": "array", "items": {"$ref": "#/$defs/MachineAgent"}}
+            "agents": {"type": "array", "items": {"$ref": "#/$defs/MachineAgent"}},
+            "health": {"$ref": "#/$defs/MachineHealth"}
           }
         },
         {
@@ -1765,6 +1840,15 @@
           "properties": {
             "type": {"const": "shots_set"},
             "shots": {"type": "array", "maxItems": 30, "items": {"$ref": "#/$defs/Shot"}}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "pictures"],
+          "additionalProperties": false,
+          "properties": {
+            "type": {"const": "pictures_set"},
+            "pictures": {"type": "array", "maxItems": 60, "items": {"$ref": "#/$defs/Picture"}}
           }
         }
       ]

@@ -1,26 +1,26 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { PHONE_QUERY } from '@/next/features/shell/gestures';
 
-/** The design's 460ms and its curve (`--hx-side-dur`, `--hx-side-ease` in styles/shell.css). */
-export const SIDE_MOTION_MS = 460;
-export const SIDE_MOTION_EASING = 'cubic-bezier(0.45, 0, 0.2, 1)';
+/** The slide's length and curve, easing out (`--hx-side-dur`, `--hx-side-ease` in styles/shell.css). */
+export const SIDE_MOTION_MS = 240;
+export const SIDE_MOTION_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const DURATION_MS = SIDE_MOTION_MS;
 const EASING = SIDE_MOTION_EASING;
-/** The blocks' corner (`--hx-block-r`). */
+/** The window's corner (`.hx-main`). */
 const RADIUS_PX = 22;
 
 export interface ISideMotionRefs {
   app: RefObject<HTMLElement | null>;
-  /** The chat block: its box is the clip of the motion. */
-  card: RefObject<HTMLElement | null>;
-  /** What is inside the chat block: it slides with its edge. */
+  /** The window: its box is the clip of the motion. */
+  main: RefObject<HTMLElement | null>;
+  /** What is inside the window: it slides with the window's edge. */
   body: RefObject<HTMLElement | null>;
   /** The strip of tabs over the window: it slides with the window's edge. */
   strip?: RefObject<HTMLElement | null>;
 }
 
-/** What hangs on the chat block's right edge stays where the layout put it: the header's buttons and the column at the top right. */
-const GLUE_END = '.hx-header__end, .hx-side';
+/** What hangs on the window's right edge stays where the layout put it: the header's buttons and the right pane. */
+const GLUE_END = '.hx-header__end, .hx-pane, .hx-side';
 /** What is centred in the window goes half the way, as it would with the window growing from its middle. */
 const GLUE_MID = '.hx-feed__inner, .hx-dock';
 /** Positioned against the screen: a sliding body would carry them off their place, so the slide is skipped. */
@@ -44,7 +44,7 @@ const currentShift = (body: HTMLElement): number => {
  * A toggle in the middle of a slide starts from where the edge is now. Reduced motion and the phone's drawer (own
  * motion) skip it.
  */
-const useSideMotion = ({ app, card, body, strip }: ISideMotionRefs, rail: boolean): void => {
+const useSideMotion = ({ app, main, body, strip }: ISideMotionRefs, rail: boolean): void => {
   const previous = useRef(rail);
   const running = useRef<Animation[]>([]);
 
@@ -52,14 +52,10 @@ const useSideMotion = ({ app, card, body, strip }: ISideMotionRefs, rail: boolea
     if (previous.current === rail) return;
     previous.current = rail;
     const appEl = app.current;
-    const cardEl = card.current;
+    const mainEl = main.current;
     const bodyEl = body.current;
-    if (!appEl || !cardEl || !bodyEl) return;
+    if (!appEl || !mainEl || !bodyEl) return;
     const shift = currentShift(bodyEl);
-    const sidebarEl = appEl.querySelector<HTMLElement>(':scope > .hx-sidebar');
-    const sliding = running.current.length > 0;
-    // Where the sidebar block's own width is now, if a slide is running.
-    const sidebarNow = sliding && sidebarEl ? sidebarEl.getBoundingClientRect().width : null;
     for (const animation of running.current) animation.cancel();
     running.current = [];
     appEl.removeAttribute('data-move');
@@ -70,29 +66,12 @@ const useSideMotion = ({ app, card, body, strip }: ISideMotionRefs, rail: boolea
     const from = shift + (rail ? span : -span);
     if (from === 0 || bodyEl.querySelector(SCREEN_BOUND)) return;
     const timing: KeyframeAnimationOptions = { duration: DURATION_MS, easing: EASING };
-    // The sidebar block goes from its old width to the new on the same curve, so the gap between it and the chat block
-    // stays the same all the way (the peeking sidebar, over the chat, has its own motion).
-    const sidebarSlide =
-      sidebarEl && getComputedStyle(sidebarEl).position !== 'fixed'
-        ? [
-            sidebarEl.animate(
-              [
-                {
-                  width: `${sidebarNow ?? px(styles.getPropertyValue(rail ? '--hx-sidebar-w' : '--hx-rail-w'))}px`,
-                },
-                { width: `${px(styles.getPropertyValue(rail ? '--hx-rail-w' : '--hx-sidebar-w'))}px` },
-              ],
-              timing,
-            ),
-          ]
-        : [];
     const glue = (selector: string, share: number): Animation[] =>
       Array.from(bodyEl.querySelectorAll<HTMLElement>(selector), (el) =>
         el.animate([{ translate: `${-from * share}px 0` }, { translate: '0px 0' }], timing),
       );
     const stripEl = strip?.current;
     const slides = [
-      ...sidebarSlide,
       ...(stripEl
         ? [
             stripEl.animate(
@@ -104,7 +83,7 @@ const useSideMotion = ({ app, card, body, strip }: ISideMotionRefs, rail: boolea
       ...glue(GLUE_END, 1),
       ...glue(GLUE_MID, 0.5),
       bodyEl.animate([{ transform: `translateX(${from}px)` }, { transform: 'translateX(0px)' }], timing),
-      cardEl.animate(
+      mainEl.animate(
         [
           { clipPath: `inset(0 0 0 ${from}px round ${RADIUS_PX}px)` },
           { clipPath: `inset(0 0 0 0px round ${RADIUS_PX}px)` },
@@ -119,7 +98,7 @@ const useSideMotion = ({ app, card, body, strip }: ISideMotionRefs, rail: boolea
       running.current = [];
       appEl.removeAttribute('data-move');
     });
-  }, [rail, app, card, body, strip]);
+  }, [rail, app, main, body, strip]);
 
   useLayoutEffect(
     () => () => {

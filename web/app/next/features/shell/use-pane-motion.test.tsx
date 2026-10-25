@@ -14,36 +14,32 @@ interface IFake {
 const fakes: IFake[] = [];
 
 const setup = (media: Record<string, boolean> = {}) => {
-  const column = document.createElement('main');
-  column.className = 'hx-main';
-  column.style.setProperty('--hx-block-gap', '10px');
-  Object.defineProperty(column, 'clientWidth', { value: 1000 });
-  const card = document.createElement('div');
-  card.className = 'hx-chatcard';
-  const body = document.createElement('div');
-  body.className = 'hx-main__body';
-  const headerEnd = document.createElement('div');
-  headerEnd.className = 'hx-header__end';
+  const stage = document.createElement('div');
+  stage.className = 'hx-main__body';
+  const feed = document.createElement('div');
+  feed.className = 'hx-feed';
+  const dock = document.createElement('div');
+  dock.className = 'hx-dock';
   const side = document.createElement('div');
   side.className = 'hx-side';
-  body.append(headerEnd, side);
-  card.append(body);
   const pane = document.createElement('aside');
   pane.className = 'hx-pane';
-  column.append(card, pane);
-  document.body.append(column);
+  Object.defineProperty(pane, 'offsetWidth', { value: 400 });
+  pane.style.setProperty('right', '12px');
+  stage.append(feed, dock, side, pane);
+  document.body.append(stage);
   vi.stubGlobal(
     'matchMedia',
     vi.fn((query: string) => ({ matches: media[query] ?? false })),
   );
-  // The pane is 400 wide, and so is the probe sized by --pane-w.
+  // The probe sized by --pane-w measures as the pane does.
   Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
     configurable: true,
     get() {
       return this === pane || this.style?.getPropertyValue('width') === 'var(--pane-w)' ? 400 : 0;
     },
   });
-  return { column, card, body, headerEnd, side, pane, ref: { current: pane } };
+  return { stage, feed, dock, side, pane, ref: { current: pane } };
 };
 
 beforeEach(() => {
@@ -73,47 +69,35 @@ describe('usePaneMotion', () => {
     expect(fakes).toHaveLength(0);
   });
 
-  it('opening narrows the chat block, keeps its contents at the final width and brings the pane in beside it', () => {
-    const { ref, card, body, headerEnd, side, pane } = setup();
+  it('opening slides the pane in from beyond the stage and brings the chat from where it stood', () => {
+    const { ref, feed, dock, side, pane } = setup();
     const { rerender } = renderHook(({ open }) => usePaneMotion(ref, open), {
       initialProps: { open: false },
     });
     rerender({ open: true });
     const of = (el: HTMLElement) => fakes.find((x) => x.target === el);
-    // 1000 wide column, pane 400 and a 10px gap: the chat block goes from 1000 to 590.
-    expect(of(card)?.keyframes).toEqual([
-      { flex: '0 0 auto', width: '1000px' },
-      { flex: '0 0 auto', width: '590px' },
-    ]);
-    expect(of(body)?.keyframes).toEqual([
-      { width: '590px', translate: '205px 0' },
-      { width: '590px', translate: '0px 0' },
-    ]);
-    expect(of(headerEnd)?.keyframes[0]).toEqual({ translate: '205px 0' });
-    expect(of(side)?.keyframes[0]).toEqual({ translate: '205px 0' });
-    // The pane's edge keeps the gap to the chat block's: it travels 410px.
+    // 400 wide and 12 from the edge: 412 to travel.
     expect(of(pane)?.keyframes).toEqual([
-      { transform: 'translateX(410px)' },
+      { transform: 'translateX(412px)' },
       { transform: 'translateX(0px)' },
     ]);
-    expect(of(pane)?.options).toMatchObject({ duration: 460, easing: 'cubic-bezier(0.45, 0, 0.2, 1)' });
+    expect(of(feed)?.keyframes[0]).toEqual({ translate: '206px 0' });
+    expect(of(dock)?.keyframes[0]).toEqual({ translate: '206px 0' });
+    expect(of(side)?.keyframes[0]).toEqual({ translate: '412px 0' });
+    expect(of(pane)?.options).toMatchObject({ duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
   });
 
-  it('closing widens the chat block and sends the pane out', () => {
-    const { ref, card, body, pane } = setup();
+  it('closing sends the pane out and starts the chat the other way round', () => {
+    const { ref, feed, pane } = setup();
     const { rerender } = renderHook(({ open }) => usePaneMotion(ref, open), { initialProps: { open: true } });
     rerender({ open: false });
     const of = (el: HTMLElement) => fakes.find((x) => x.target === el);
-    expect(of(card)?.keyframes).toEqual([
-      { flex: '0 0 auto', width: '590px' },
-      { flex: '0 0 auto', width: '1000px' },
-    ]);
-    expect(of(body)?.keyframes[0]).toEqual({ width: '1000px', translate: '-205px 0' });
     expect(of(pane)?.keyframes).toEqual([
       { transform: 'translateX(0px)' },
-      { transform: 'translateX(410px)' },
+      { transform: 'translateX(412px)' },
     ]);
     expect(of(pane)?.options.fill).toBe('forwards');
+    expect(of(feed)?.keyframes[0]).toEqual({ translate: '-206px 0' });
   });
 
   it('a toggle in the middle cancels the slide that runs', () => {
@@ -142,7 +126,7 @@ describe('usePaneMotion', () => {
 
   it('keeps the closing pane as long as its way out takes', () => {
     setup();
-    expect(paneExitMs()).toBe(460);
+    expect(paneExitMs()).toBe(240);
     setup({ '(max-width: 900px)': true });
     expect(paneExitMs()).toBe(300);
     setup({ '(prefers-reduced-motion: reduce)': true });

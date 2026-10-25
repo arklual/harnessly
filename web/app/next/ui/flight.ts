@@ -119,35 +119,86 @@ export const forgetFlights = () => {
 };
 
 /**
- * A copy of `source` flies over the screen from `from` to `to` (its place in the layout, now), while the real one waits
- * invisible in that place and is there when the copy lands. Returns false when nothing flies.
+ * Where a copy that stands at `to` starts when it leaves `from` and how it gets there: the text is where it was (left
+ * edges, centres) and the bubble gathers itself around it, a little smaller at first. The last frame has no transform:
+ * the copy ends exactly on `to`, and the ease-out never carries it past.
  */
-export const flyCopy = (source: HTMLElement, from: IBox, to: IBox): boolean => {
+export const flightFrames = (from: IBox, to: IBox): Keyframe[] => {
+  const dx = from.left - to.left;
+  const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+  return [
+    { transform: `translate(${dx}px, ${dy}px) scale(0.96)`, opacity: 0, offset: 0 },
+    { opacity: 1, offset: 0.35 },
+    { transform: 'none', opacity: 1, offset: 1 },
+  ];
+};
+
+/** The copies on their way: each one looks again where its bubble stands. */
+const following = new Set<() => void>();
+
+/**
+ * The layout under the copies changed (the field shrank once its text left, a picture took its size, the feed kept its
+ * bottom): they aim at where their bubbles stand now, in this frame, before it is painted.
+ */
+export const retargetFlights = () => {
+  for (const follow of following) follow();
+};
+
+const SAME_PX = 0.5;
+const differs = (a: IBox, b: IBox): boolean =>
+  Math.abs(a.left - b.left) > SAME_PX ||
+  Math.abs(a.top - b.top) > SAME_PX ||
+  Math.abs(a.width - b.width) > SAME_PX ||
+  Math.abs(a.height - b.height) > SAME_PX;
+
+const standAt = (copy: HTMLElement, to: IBox) => {
+  copy.style.setProperty('--fly-x', `${to.left}px`);
+  copy.style.setProperty('--fly-y', `${to.top}px`);
+  copy.style.setProperty('--fly-w', `${to.width}px`);
+};
+
+/**
+ * A copy of `source` flies over the screen from `from` to where the real one stands, while the real one waits
+ * invisible in that place and is there when the copy lands. `place` says where that is; it is asked again every frame
+ * and whenever the feed's layout changes, because the place moves while the copy is on its way (the field shrinks
+ * after its text has left and the feed keeps its bottom, a picture in the bubble loads): a place measured once is
+ * stale by the time the copy arrives. Returns false when nothing flies.
+ */
+export const flyCopy = (source: HTMLElement, from: IBox, place: () => IBox): boolean => {
   const root = source.closest<HTMLElement>('.hx-root');
+  let to = place();
   if (!root || !canAnimate(source) || to.width === 0) return false;
   const copy = source.cloneNode(true) as HTMLElement;
   copy.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'));
   copy.setAttribute('aria-hidden', 'true');
   copy.classList.add('hx-flight');
-  copy.style.setProperty('--fly-x', `${to.left}px`);
-  copy.style.setProperty('--fly-y', `${to.top}px`);
-  copy.style.setProperty('--fly-w', `${to.width}px`);
+  standAt(copy, to);
   root.appendChild(copy);
 
-  // The text is where it was (left edges, centres) and the bubble gathers itself around it: a little smaller at first.
-  const dx = from.left - to.left;
-  const dy = from.top + from.height / 2 - (to.top + to.height / 2);
-  const flight = copy.animate(
-    [
-      { transform: `translate(${dx}px, ${dy}px) scale(0.96)`, opacity: 0, offset: 0 },
-      { opacity: 1, offset: 0.35 },
-      { transform: 'none', opacity: 1, offset: 1 },
-    ],
-    { duration: FLIGHT_MS, easing: FLIGHT_EASE },
-  );
+  const flight = copy.animate(flightFrames(from, to), { duration: FLIGHT_MS, easing: FLIGHT_EASE });
   // The real bubble is not drawn while the copy is on its way.
   source.animate([{ opacity: 0 }, { opacity: 0 }], { duration: FLIGHT_MS });
-  const land = () => copy.remove();
+
+  let frame = 0;
+  const follow = () => {
+    if (!source.isConnected) return;
+    const next = place();
+    if (next.width === 0 || !differs(next, to)) return;
+    to = next;
+    standAt(copy, to);
+    (flight.effect as KeyframeEffect | null)?.setKeyframes(flightFrames(from, to));
+  };
+  const tick = () => {
+    follow();
+    frame = requestAnimationFrame(tick);
+  };
+  frame = requestAnimationFrame(tick);
+  following.add(follow);
+  const land = () => {
+    cancelAnimationFrame(frame);
+    following.delete(follow);
+    copy.remove();
+  };
   flight.finished.then(land, land);
   return true;
 };

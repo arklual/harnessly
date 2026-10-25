@@ -57,5 +57,12 @@
   "next.settings.peers.yourMachine": "your machine",
   "next.settings.peers.machineOf": "machine · {who}",
   "next.settings.peers.machine": "machine",
-  "next.settings.peers.conflict": "The settings were just changed elsewhere; showing them as they are now"
+  "next.settings.peers.conflict": "The settings were just changed elsewhere; showing them as they are now",
+  "next.peers.note.message": "message",
+  "next.peers.note.done": "finished",
+  "next.peers.note.idle": "waiting",
+  "next.peers.note.event": "event",
+  "next.peers.note.more": "Show all",
+  "next.peers.note.less": "Collapse",
+  "next.systemNote.title": "System notice"
 }

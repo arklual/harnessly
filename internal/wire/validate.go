@@ -146,6 +146,31 @@ func (m Machine) Validate() error {
 		errs = append(errs, under("runtime", m.Runtime.Validate()))
 	}
 	errs = append(errs, each("agents", m.Agents))
+	if m.Health != nil {
+		errs = append(errs, under("health", m.Health.Validate()))
+	}
+	return errors.Join(errs...)
+}
+
+func (h MachineHealth) Validate() error {
+	errs := []error{in("level", h.Level, HealthLevels), nonNegative("since", h.Since), each("issues", h.Issues)}
+	worst := HealthOK
+	for _, i := range h.Issues {
+		if slices.Index(HealthLevels, i.Level) > slices.Index(HealthLevels, worst) {
+			worst = i.Level
+		}
+	}
+	if worst != h.Level {
+		errs = append(errs, fmt.Errorf("level: %s, the worst issue is %s", h.Level, worst))
+	}
+	return errors.Join(errs...)
+}
+
+func (i HealthIssue) Validate() error {
+	errs := []error{in("metric", i.Metric, HealthMetrics), in("level", i.Level, HealthLevels)}
+	if i.Level == HealthOK {
+		errs = append(errs, errors.New("level: an issue is warn or critical"))
+	}
 	return errors.Join(errs...)
 }
 
@@ -328,6 +353,11 @@ func (t Turn) Validate() error {
 	for i, f := range t.Files {
 		errs = append(errs, in(fmt.Sprintf("files[%d].op", i), f.Op, FileOps))
 	}
+	for i, o := range t.Outputs {
+		errs = append(errs, in(fmt.Sprintf("outputs[%d].kind", i), o.Kind, OutputKinds),
+			in(fmt.Sprintf("outputs[%d].op", i), o.Op, OutputOps), need(fmt.Sprintf("outputs[%d].title", i), o.Title),
+			need(fmt.Sprintf("outputs[%d].ref", i), o.Ref))
+	}
 	return errors.Join(errs...)
 }
 
@@ -354,6 +384,13 @@ func (e Entry) Validate() error {
 		errs = append(errs, permissionID("permissionId", e.PermissionID))
 	case EntryNotice:
 		errs = append(errs, in("level", e.Level, NoticeLevels), need("code", e.Code))
+	case EntryPeer:
+		if len(e.Peers) == 0 {
+			errs = append(errs, errors.New("peers: none"))
+		}
+		for i, n := range e.Peers {
+			errs = append(errs, in(fmt.Sprintf("peers[%d].kind", i), n.Kind, PeerNoteKinds))
+		}
 	}
 	return errors.Join(errs...)
 }
@@ -442,6 +479,22 @@ func (s Shot) Validate() error {
 	return errors.Join(need("id", s.ID), need("name", s.Name))
 }
 
+func (p Picture) Validate() error {
+	errs := []error{need("id", p.ID), need("text", p.Text)}
+	if !strings.HasPrefix(p.Text, "/") {
+		errs = append(errs, errors.New("text: not an absolute path"))
+	}
+	return errors.Join(errs...)
+}
+
+func picturesValid(pictures []Picture) error {
+	errs := []error{each("pictures", pictures)}
+	if len(pictures) > PicturesMax {
+		errs = append(errs, errors.New("pictures: too many"))
+	}
+	return errors.Join(errs...)
+}
+
 func shotsValid(shots []Shot) error {
 	errs := []error{each("shots", shots)}
 	if len(shots) > ShotsMax {
@@ -478,7 +531,7 @@ func (s ConvSnapshot) Validate() error {
 	errs := []error{
 		each("turns", s.Turns), each("entries", s.Entries), turnIDPtr("beforeTurnId", s.BeforeTurnID),
 		under("queue", s.Queue.Validate()), each("messages", s.Messages), each("questions", s.Questions),
-		each("permissions", s.Permissions), each("background", s.Background), shotsValid(s.Shots),
+		each("permissions", s.Permissions), each("background", s.Background), shotsValid(s.Shots), picturesValid(s.Pictures),
 	}
 	if s.Now != nil {
 		errs = append(errs, under("now", s.Now.Validate()))
@@ -601,6 +654,9 @@ func (e MachineStatusEv) Validate() error {
 	if e.Runtime != nil {
 		errs = append(errs, under("runtime", e.Runtime.Validate()))
 	}
+	if e.Health != nil {
+		errs = append(errs, under("health", e.Health.Validate()))
+	}
 	return errors.Join(errs...)
 }
 
@@ -682,6 +738,7 @@ func (e MessageUpsertEv) Validate() error     { return under("message", e.Messag
 func (e BackgroundUpsertEv) Validate() error  { return under("task", e.Task.Validate()) }
 func (e BackgroundRemovedEv) Validate() error { return need("id", e.ID) }
 func (e ShotsSetEv) Validate() error          { return shotsValid(e.Shots) }
+func (e PicturesSetEv) Validate() error       { return picturesValid(e.Pictures) }
 
 func (c SendCmd) Validate() error {
 	errs := []error{

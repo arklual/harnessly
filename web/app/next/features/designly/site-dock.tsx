@@ -1,6 +1,7 @@
-// The foot of a design opened in the right pane (the Legacy pane's pager): a pill over the page with the way through the
-// design's pages — back, «Главная 1/2» with the list of them, forward — and the switch of the page's live settings
-// beside it (the «Состояния» panel). It is only a control: the pages and the panel are the view's.
+// The foot of a design opened in the right pane (the Legacy pane's pager): one floating pill under the page with the way
+// through the design's pages — back, «Главная 1/2» with the list of them, forward — the canvas's zoom (−, 72 %, +, fit)
+// and the switch of the page's live settings (the «Состояния» panel). It is only a control: the pages, the canvas and
+// the panel are the view's.
 import { useEffect, useRef, useState } from 'react';
 import type { ISitePage } from '@/next/features/designly/site-view';
 import Icon from '@/next/ui/icon';
@@ -9,6 +10,58 @@ import { t } from '@/next/i18n';
 
 const MENU_MS = 200;
 
+/** The zoom of the canvas as its buttons need it. */
+export interface IZoomControls {
+  pct: number;
+  zoomed: boolean;
+  canIn: boolean;
+  canOut: boolean;
+  zoomIn: () => void;
+  zoomOut: () => void;
+  fit: () => void;
+}
+
+/** −, the scale, +, fit: a compact group for the pill, the device menu or the corner of the canvas. */
+export const ZoomControls = ({ zoom }: { zoom: IZoomControls }) => (
+  <span className="hx-zoomctl" role="group" aria-label={t('next.site.zoom')}>
+    <button
+      type="button"
+      className="hx-head-btn hx-tipped"
+      aria-label={t('next.site.zoomOut')}
+      aria-disabled={!zoom.canOut}
+      onClick={() => zoom.canOut && zoom.zoomOut()}
+    >
+      <Icon name="minus" size="sm" />
+      <span className="hx-tip">{t('next.site.zoomOut')}</span>
+    </button>
+    <span className="hx-zoomctl__pct" aria-live="polite">
+      {zoom.pct}%
+    </span>
+    <button
+      type="button"
+      className="hx-head-btn hx-tipped"
+      aria-label={t('next.site.zoomIn')}
+      aria-disabled={!zoom.canIn}
+      onClick={() => zoom.canIn && zoom.zoomIn()}
+    >
+      <Icon name="plus" size="sm" />
+      <span className="hx-tip">{t('next.site.zoomIn')}</span>
+    </button>
+    <button
+      type="button"
+      className="hx-head-btn hx-tipped"
+      aria-label={t('next.site.zoomFit')}
+      aria-disabled={!zoom.zoomed}
+      onClick={() => zoom.zoomed && zoom.fit()}
+    >
+      <Icon name="maximize-2" size="sm" />
+      <span className="hx-tip" data-align="end">
+        {t('next.site.zoomFit')}
+      </span>
+    </button>
+  </span>
+);
+
 interface IPaneDockProps {
   pages: readonly ISitePage[];
   /** The page on screen; null while there is none. */
@@ -16,9 +69,11 @@ interface IPaneDockProps {
   onGo: (path: string) => void;
   /** The panel of the page's live settings: its switch. */
   tweaks: { on: boolean; disabled: boolean; onToggle: () => void };
+  /** The canvas's zoom; null where the page is not a canvas («Обзор»). */
+  zoom: IZoomControls | null;
 }
 
-export const PaneDock = ({ pages, path, onGo, tweaks }: IPaneDockProps) => {
+export const PaneDock = ({ pages, path, onGo, tweaks, zoom }: IPaneDockProps) => {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const menu = usePresence(open ? true : null, MENU_MS);
@@ -72,7 +127,7 @@ export const PaneDock = ({ pages, path, onGo, tweaks }: IPaneDockProps) => {
       )}
       <div className="hx-pdock__pill">
         {pages.length > 1 && (
-          <>
+          <span className="hx-pdock__group">
             <button
               type="button"
               className="hx-head-btn"
@@ -106,22 +161,29 @@ export const PaneDock = ({ pages, path, onGo, tweaks }: IPaneDockProps) => {
             >
               <Icon name="chevron-right" size="sm" />
             </button>
-            <span className="hx-pdock__sep" />
-          </>
-        )}
-        <button
-          type="button"
-          className="hx-head-btn hx-tipped"
-          aria-pressed={tweaks.on}
-          aria-disabled={tweaks.disabled}
-          aria-label={t('next.pane.designStates')}
-          onClick={tweaks.onToggle}
-        >
-          <Icon name="sliders-horizontal" size="sm" />
-          <span className="hx-tip">
-            {tweaks.disabled ? t('next.site.tweaksNone') : t('next.pane.designStates')}
           </span>
-        </button>
+        )}
+        {zoom && (
+          <span className="hx-pdock__group">
+            <ZoomControls zoom={zoom} />
+          </span>
+        )}
+        {!tweaks.disabled && (
+          <span className="hx-pdock__group">
+            <button
+              type="button"
+              className="hx-head-btn hx-tipped"
+              aria-pressed={tweaks.on}
+              aria-label={t('next.pane.designStates')}
+              onClick={tweaks.onToggle}
+            >
+              <Icon name="sliders-horizontal" size="sm" />
+              <span className="hx-tip" data-align="end">
+                {t('next.pane.designStates')}
+              </span>
+            </button>
+          </span>
+        )}
       </div>
     </div>
   );

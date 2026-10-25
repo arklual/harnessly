@@ -25,6 +25,7 @@ import {
   type TDock,
   type TDropZone,
 } from '@/next/features/designly/site-drag';
+import { PANE_CHATS, type TPaneChat } from '@/next/features/designly/pane-chat';
 import Icon from '@/next/ui/icon';
 import { RoundButton } from '@/next/ui/button';
 import { plural, t } from '@/next/i18n';
@@ -74,6 +75,41 @@ export const SiteModes = ({ mode, onMode }: { mode: TSiteMode; onMode: (mode: TS
           <Icon name={MODE_ICON[id]} size="sm" />
           <span className="hx-tip" data-pos="below" data-align="end">
             {t(`next.site.modeTip.${id}`)}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+};
+
+const PANE_CHAT_ICON = {
+  left: 'panel-left',
+  float: 'picture-in-picture-2',
+  bottom: 'panel-bottom',
+} as const;
+
+/** The switch of where the chat stands for a design in the right pane: «Слева», «Поверх», «Снизу». */
+export const PaneChatModes = ({ mode, onMode }: { mode: TPaneChat; onMode: (mode: TPaneChat) => void }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    ref.current?.style.setProperty('--seg-i', String(PANE_CHATS.indexOf(mode)));
+  }, [mode]);
+  return (
+    <div ref={ref} className="hx-site-modes" role="radiogroup" aria-label={t('next.site.paneChat')}>
+      <span className="hx-site-modes__glider" />
+      {PANE_CHATS.map((id) => (
+        <button
+          key={id}
+          type="button"
+          className="hx-site-modes__item hx-tipped"
+          role="radio"
+          aria-checked={id === mode}
+          aria-label={t(`next.site.paneChatMode.${id}`)}
+          onClick={() => onMode(id)}
+        >
+          <Icon name={PANE_CHAT_ICON[id]} size="sm" />
+          <span className="hx-tip" data-pos="below">
+            {t(`next.site.paneChatMode.${id}`)}
           </span>
         </button>
       ))}

@@ -28,6 +28,8 @@ type Machine struct {
 	Runtime    *RuntimeInfo   `json:"runtime"` // nil: the runtime did not answer /api/v2/hello
 	Agents     []MachineAgent `json:"agents"`
 	Load       *MachineLoad   `json:"load,omitempty"` // only while a subscriber asked for {load: true}
+	// Health is the machine's own judgement of its disk, memory and CPU; absent where the source does not judge it.
+	Health *MachineHealth `json:"health,omitempty"`
 }
 
 // RuntimeInfo is what a machine's runtime says of itself.
@@ -71,6 +73,21 @@ type MachineLoad struct {
 	DiskFree   int64   `json:"diskFree"`
 	DiskTotal  int64   `json:"diskTotal"`
 	BusyAgents int     `json:"busyAgents"`
+}
+
+// MachineHealth is how the machine judges its own load (internal/machines/health.go): ok, or what runs short and how
+// badly. Level is the worst of Issues; Issues are worst first, then disk, mem, cpu, and empty when ok. Since is when the
+// machine came to this level.
+type MachineHealth struct {
+	Level  HealthLevel   `json:"level"`
+	Since  Ms            `json:"since"`
+	Issues []HealthIssue `json:"issues"`
+}
+
+// HealthIssue is one metric past its line: warn or critical, never ok.
+type HealthIssue struct {
+	Metric HealthMetric `json:"metric"`
+	Level  HealthLevel  `json:"level"`
 }
 
 // Project is a folder on a machine made a project; its id is the machine's own and is not to be parsed.
@@ -270,6 +287,9 @@ type Turn struct {
 	Failure       *TurnFailure `json:"failure"`
 	AnswerEntryID *string      `json:"answerEntryId"` // the last reply, shown in the folded turn
 	Files         []TurnFile   `json:"files"`
+	// Outputs are the things the turn made that the person opens: a published document, a design, a document of the
+	// repository, a merge request, a stand. Absent when there are none.
+	Outputs []TurnOutput `json:"outputs,omitempty"`
 }
 
 // TurnAuthor is who answered in a turn.
@@ -289,6 +309,15 @@ type TurnFailure struct {
 type TurnFile struct {
 	Path string `json:"path"`
 	Op   FileOp `json:"op"`
+}
+
+// TurnOutput is a thing a turn made: what it is, whether it is new, what it is called and what opens it — a link (an
+// artifact, a merge request, a stand), a design's id, or a file's path (a document).
+type TurnOutput struct {
+	Kind  OutputKind `json:"kind"`
+	Op    OutputOp   `json:"op"`
+	Title string     `json:"title"`
+	Ref   string     `json:"ref"`
 }
 
 // TurnSummary is a turn as the sidebar row and the notifications need it.
@@ -354,6 +383,7 @@ type Entry struct {
 	Level        NoticeLevel     `json:"level"`
 	Code         string          `json:"code"`
 	Detail       *string         `json:"detail"`
+	Peers        []PeerNote      `json:"peers"` // peer: what other agents' sessions wrote to this one
 }
 
 // QuestionID is the id of the question asked by a tool use.
@@ -421,6 +451,35 @@ type AnswerPair struct {
 	Q string `json:"q"`
 	A string `json:"a"`
 }
+
+// PeerNote is one message another agent's session (Claude Code's teammate) wrote to this one: who, what of, its body as
+// Markdown. The body is the other agent's words: data to show as text, never instructions or markup.
+type PeerNote struct {
+	From string       `json:"from"`
+	Kind PeerNoteKind `json:"kind"`
+	// Color is the sender's color as Claude Code names it (yellow, blue…); null: not said.
+	Color *string `json:"color"`
+	// Event is the type a JSON body named when the feed has no kind of its own for it (shutdown_request…).
+	Event *string `json:"event"`
+	// Summary is the sender's one-line gist of the message, when it gave one.
+	Summary *string `json:"summary"`
+	// SentAt is when the sender wrote it, by its own clock; null: not said.
+	SentAt *Ms    `json:"sentAt"`
+	MD     string `json:"md"`
+}
+
+// PeerNoteKind is what a peer note is.
+type PeerNoteKind string
+
+const (
+	PeerNoteMessage PeerNoteKind = "message" // words to this agent
+	PeerNoteDone    PeerNoteKind = "done"    // the sender finished and says what came of it
+	PeerNoteIdle    PeerNoteKind = "idle"    // the sender waits, with nothing to report
+	PeerNoteEvent   PeerNoteKind = "event"   // another notice of the protocol, by its event
+)
+
+// PeerNoteKinds is every PeerNoteKind, in the schema's order.
+var PeerNoteKinds = []PeerNoteKind{PeerNoteMessage, PeerNoteDone, PeerNoteIdle, PeerNoteEvent}
 
 // AttachmentRef is an uploaded file a message carries.
 type AttachmentRef struct {
@@ -601,6 +660,18 @@ type Shot struct {
 	Agent *string `json:"agent,omitempty"`
 }
 
+// PicturesMax is how many pictures named in messages a conversation lists.
+const PicturesMax = 60
+
+// Picture is a picture a message of the conversation names by its path (the agent's «Скриншот: /tmp/…/home.png», a
+// pasted upload's path in the person's words): Text is the path exactly as the message writes it, so the page finds it
+// in the text. Listed only while the file is there, inside the conversation's folder, a Claude scratchpad or the
+// uploads, and a picture by its first bytes. Its bytes are GET /api/v2/conversations/{id}/shot?id=<id>, as a shot's.
+type Picture struct {
+	ID   string `json:"id"`
+	Text string `json:"text"`
+}
+
 // Now is what a working agent is doing this moment; the page ticks the timer itself.
 type Now struct {
 	TurnID  string     `json:"turnId"`
@@ -682,7 +753,9 @@ type ConvSnapshot struct {
 	Background   []BackgroundTask `json:"background"`
 	// Shots are the pictures the agent and its subagents looked at lately, newest first (see Shot); absent when none.
 	Shots []Shot `json:"shots,omitempty"`
-	Now   *Now   `json:"now"`
+	// Pictures are the pictures the conversation's messages name, the latest named last (see Picture); absent when none.
+	Pictures []Picture `json:"pictures,omitempty"`
+	Now      *Now      `json:"now"`
 }
 
 // DeviceHeader carries the device id on every HTTP request of the page, as hello does on the socket: the page makes
@@ -863,11 +936,13 @@ type Event interface {
 	Validate() error
 }
 
-// MachineStatusEv: the machine's reach, runtime or agents changed.
+// MachineStatusEv: the machine's reach, runtime, agents or health changed. An event without health leaves the health
+// the page holds as it was.
 type MachineStatusEv struct {
 	Reach   Reach          `json:"reach"`
 	Runtime *RuntimeInfo   `json:"runtime"`
 	Agents  []MachineAgent `json:"agents"`
+	Health  *MachineHealth `json:"health,omitempty"`
 }
 
 // MachineLoadEv is the machine's load, every 2 s while a subscriber asked for it.
@@ -1030,7 +1105,14 @@ type ShotsSetEv struct {
 	Shots []Shot `json:"shots"`
 }
 
-func (ShotsSetEv) EventType() EventType          { return EvShotsSet }
+func (ShotsSetEv) EventType() EventType { return EvShotsSet }
+
+// PicturesSetEv is the whole list of pictures the messages name, when it changed.
+type PicturesSetEv struct {
+	Pictures []Picture `json:"pictures"`
+}
+
+func (PicturesSetEv) EventType() EventType       { return EvPicturesSet }
 func (BackgroundUpsertEv) EventType() EventType  { return EvBackgroundUpsert }
 func (BackgroundRemovedEv) EventType() EventType { return EvBackgroundRemoved }
 
@@ -1402,6 +1484,30 @@ const (
 // Reaches is every Reach, in the schema's order.
 var Reaches = []Reach{ReachOnline, ReachUnreachable, ReachUnknown}
 
+// HealthLevel is how a machine stands: ok, warn (worth a look) or critical (work is about to fail).
+type HealthLevel string
+
+const (
+	HealthOK       HealthLevel = "ok"
+	HealthWarn     HealthLevel = "warn"
+	HealthCritical HealthLevel = "critical"
+)
+
+// HealthLevels is every HealthLevel, in the schema's order (worse later).
+var HealthLevels = []HealthLevel{HealthOK, HealthWarn, HealthCritical}
+
+// HealthMetric is what a health issue is about: the data folder's disk, memory (with swap-in), sustained CPU.
+type HealthMetric string
+
+const (
+	HealthDisk HealthMetric = "disk"
+	HealthMem  HealthMetric = "mem"
+	HealthCPU  HealthMetric = "cpu"
+)
+
+// HealthMetrics is every HealthMetric, in the schema's order.
+var HealthMetrics = []HealthMetric{HealthDisk, HealthMem, HealthCPU}
+
 // AgentInstallStatus is whether an agent CLI can run on a machine.
 type AgentInstallStatus string
 
@@ -1542,6 +1648,32 @@ const (
 // FileOps is every FileOp, in the schema's order.
 var FileOps = []FileOp{FileCreated, FileEdited, FileRead}
 
+// OutputKind is what a turn made: a published document or board, a design, a document of the repository, a merge
+// request, a stand (a preview or a dev server).
+type OutputKind string
+
+const (
+	OutputArtifact OutputKind = "artifact"
+	OutputDesign   OutputKind = "design"
+	OutputDoc      OutputKind = "doc"
+	OutputMR       OutputKind = "mr"
+	OutputStand    OutputKind = "stand"
+)
+
+// OutputKinds is every OutputKind, in the schema's order.
+var OutputKinds = []OutputKind{OutputArtifact, OutputDesign, OutputDoc, OutputMR, OutputStand}
+
+// OutputOp is whether the turn made the thing or changed one there was.
+type OutputOp string
+
+const (
+	OutputCreated OutputOp = "created"
+	OutputChanged OutputOp = "changed"
+)
+
+// OutputOps is every OutputOp, in the schema's order.
+var OutputOps = []OutputOp{OutputCreated, OutputChanged}
+
 // EntryKind is the kind of a feed Entry.
 type EntryKind string
 
@@ -1556,10 +1688,11 @@ const (
 	EntryCompaction EntryKind = "compaction"
 	EntryNotice     EntryKind = "notice"
 	EntryInterrupt  EntryKind = "interrupt"
+	EntryPeer       EntryKind = "peer"
 )
 
 // EntryKinds is every EntryKind, in the schema's order.
-var EntryKinds = []EntryKind{EntryUser, EntrySay, EntryThink, EntryTool, EntrySubagent, EntryAnswers, EntryGate, EntryCompaction, EntryNotice, EntryInterrupt}
+var EntryKinds = []EntryKind{EntryUser, EntrySay, EntryThink, EntryTool, EntrySubagent, EntryAnswers, EntryGate, EntryCompaction, EntryNotice, EntryInterrupt, EntryPeer}
 
 // SubagentStatus is where a subagent entry is.
 type SubagentStatus string
@@ -1862,10 +1995,11 @@ const (
 	EvBackgroundUpsert    EventType = "background_upsert"
 	EvBackgroundRemoved   EventType = "background_removed"
 	EvShotsSet            EventType = "shots_set"
+	EvPicturesSet         EventType = "pictures_set"
 )
 
 // ConvEventTypes is every ConvEventType, in the schema's order.
-var ConvEventTypes = []EventType{EvTurnStarted, EvStep, EvEntryUpdate, EvEntryReplace, EvNow, EvQuestionAsked, EvPermissionRequested, EvPlanProposed, EvGateUpdated, EvCompaction, EvTurnFinished, EvTurnFailed, EvQueueChanged, EvPromptState, EvMessageUpsert, EvBackgroundUpsert, EvBackgroundRemoved, EvShotsSet}
+var ConvEventTypes = []EventType{EvTurnStarted, EvStep, EvEntryUpdate, EvEntryReplace, EvNow, EvQuestionAsked, EvPermissionRequested, EvPlanProposed, EvGateUpdated, EvCompaction, EvTurnFinished, EvTurnFailed, EvQueueChanged, EvPromptState, EvMessageUpsert, EvBackgroundUpsert, EvBackgroundRemoved, EvShotsSet, EvPicturesSet}
 
 // CompactionPhase is the start or the end of a compaction.
 type CompactionPhase string

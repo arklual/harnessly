@@ -25,6 +25,9 @@ export interface IFilesViewProps {
 }
 
 const crumbsOf = (path: string) => {
+  // A file outside the folder (one the agent made in a worktree beside it) is shown by its name: its folders are not
+  // the chat's to browse.
+  if (path.startsWith('/')) return [{ name: path.split('/').pop() ?? path, path }];
   const parts = path.split('/').filter(Boolean);
   return parts.map((name, i) => ({ name, path: parts.slice(0, i + 1).join('/') }));
 };

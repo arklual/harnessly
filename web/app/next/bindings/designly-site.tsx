@@ -1,8 +1,8 @@
 // An open design over the machine: the project from the library, its boards as the pages, tabs with their own
 // history, and the page on screen opened in a preview slot — every load asks the runtime for a fresh entry, so the
 // slot's own login never stands between the person and the board.
-import { useCallback, useEffect, useRef, useState } from 'react';
-import SiteView, { type ISitePage, type ISiteStage, type ISiteTab } from '@/next/features/designly/site-view';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import SiteView, { type ISitePage, type ISiteTab } from '@/next/features/designly/site-view';
 import {
   boardHref,
   fetchLibrary,
@@ -12,14 +12,16 @@ import {
   type IDesignLibrary,
 } from '@/next/features/designly/api';
 import { openPreview } from '@/next/core/net/preview';
-import { useSiteStage, type IStageOptions } from '@/next/bindings/site-stage';
-import { usePaneStage } from '@/next/bindings/pane-stage';
+import type { IStageOptions } from '@/next/bindings/site-stage';
+import { usePaneChatStage, useSiteOnlyStage, type IStageWithChat } from '@/next/bindings/pane-stage';
 import { useTabState, useTabTitle } from '@/next/stores/tabs';
+import { useChatPaneView } from '@/next/stores/pane-state';
 import { ROUTE, routePath } from '@/next/routes/routes';
 import { useLinkRestored } from '@/next/stores/connection';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
 import { toast } from '@/next/ui/toast';
 import { t } from '@/next/i18n';
+import { onOpenNotePage, takeNoteBoard } from '@/next/features/designly/open-note';
 
 /** The slot the open design's page lives in; «open outside» takes the next one so the two do not fight. */
 const PAGE_SLOT = 1;
@@ -97,9 +99,15 @@ const DesignlySiteBody = ({
   });
   const [project, setProject] = useState<IProject | null>(start.project);
   const [loadError, setLoadError] = useState<string | null>(null);
-  // The design's own tabs and their history belong to the window's tab: switching back finds the same page.
-  const [tabs, setTabs] = useTabState<ISiteTab[]>(`site:${id}:tabs`, start.tab ? [start.tab] : []);
-  const [tab, setTab] = useTabState(`site:${id}:tab`, start.tab?.id ?? '');
+  // The design's own tabs and their history belong to the window's tab, in a pane to the chat beside it: switching
+  // back finds the same page.
+  const paneConv = pane?.conv ?? null;
+  const windowTabs = useTabState<ISiteTab[]>(`site:${id}:tabs`, start.tab ? [start.tab] : []);
+  const windowTab = useTabState(`site:${id}:tab`, start.tab?.id ?? '');
+  const chatTabs = useChatPaneView<ISiteTab[]>(paneConv, `site:${id}:tabs`, start.tab ? [start.tab] : []);
+  const chatTab = useChatPaneView(paneConv, `site:${id}:tab`, start.tab?.id ?? '');
+  const [tabs, setTabs] = paneConv === null ? windowTabs : chatTabs;
+  const [tab, setTab] = paneConv === null ? windowTab : chatTab;
   /** The slot's answer for the page it was asked for; a stale one (another page, a reload) does not count. */
   const [slot, setSlot] = useState<{
     key: string;
@@ -152,8 +160,8 @@ const DesignlySiteBody = ({
   const shownTab = tabs.find((x) => x.id === tab) ?? tabs[0];
   const shownPath = shownTab?.hist[shownTab.hi] ?? '';
   // A design is on its own page or in a pane for as long as it is open: which stage it has never changes.
-  const useStage: (options: IStageOptions) => ISiteStage = pane ? usePaneStage : useSiteStage;
-  const stage = useStage({
+  const useStage: (options: IStageOptions) => IStageWithChat = pane ? usePaneChatStage : useSiteOnlyStage;
+  const { stage, chat: paneChat } = useStage({
     machine,
     design: id,
     fromChat: chat,
@@ -210,6 +218,31 @@ const DesignlySiteBody = ({
       setTabs((list) => list.map((x) => (x.id === (current?.id ?? '') ? change(x) : x))),
     [current?.id, setTabs],
   );
+
+  // A sent note's chip asked for one of this design's pages (open-note.ts): the open tab turns to it, or the first tab
+  // is that page.
+  const turnTo = useEffectEvent((board: string) => {
+    seeded.current = true;
+    if (!current) {
+      const first = newTab(board);
+      setTabs([first]);
+      setTab(first.id);
+      return;
+    }
+    updateTab((x) =>
+      x.hist[x.hi] === board ? x : { ...x, hist: [...x.hist.slice(0, x.hi + 1), board], hi: x.hi + 1 },
+    );
+  });
+  useEffect(() => {
+    const take = () => {
+      const board = takeNoteBoard(id);
+      if (board !== null) turnTo(board);
+    };
+    take();
+    return onOpenNotePage((place) => {
+      if (place.design === id) take();
+    });
+  }, [id]);
 
   if (loadError !== null && project === null) {
     return (
@@ -286,7 +319,7 @@ const DesignlySiteBody = ({
       onToggleMax={onToggleMax}
       maxed={maxed}
       stage={stage}
-      pane={pane && { onBack: pane.onBack, onShare: copyLink }}
+      pane={pane && { onShare: copyLink, chat: paneChat }}
       devtools={{ machine, slot: slotOrigin, artifact: id }}
     />
   );

@@ -6,7 +6,7 @@ import { usePresentFlag, PRESENCE, type TPresenceState } from '@/next/ui/presenc
 export const PEEK_OPEN_MS = 280;
 /** Leaving it, the sidebar waits this long for the pointer to come back before it folds. */
 export const PEEK_GRACE_MS = 240;
-/** The fold back to the rail, as long as the width's transition in tabs.css. */
+/** The fold back to the rail, as long as its clip's animation in tabs.css (hx-peek-out). */
 export const PEEK_EXIT_MS = 220;
 
 /** Something of the sidebar is open in the portal (a row's menu, the profile's): the peek holds while it is. */

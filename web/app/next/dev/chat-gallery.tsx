@@ -15,6 +15,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from '@/platform/router';
 import { pinLocale } from '@/next/i18n';
 import Feed from '@/next/features/chat/feed';
+import { MessagePictures, type IMessagePictures } from '@/next/features/chat/pictures';
 import SelBar from '@/next/features/chat/selbar';
 import type {
   Entry,
@@ -45,10 +46,11 @@ import GateCard from '@/next/features/questions/gate-card';
 import QuestionCard from '@/next/features/questions/question-card';
 import type { Permission, PermissionScope, Question } from '@/next/features/questions/types';
 import { quoteLabel, quoteTitle } from '@/next/stores/quotes';
+import { useFeedKinds } from '@/next/stores/feed-kinds';
 import { bindLaunch } from '@/next/ui/flight';
 import { PortalContext } from '@/next/ui/portal';
 import Segmented from '@/next/ui/segmented';
-import { ToastHost } from '@/next/ui/toast';
+import { toast, ToastHost } from '@/next/ui/toast';
 
 const DEVICE = 'this-browser';
 const ANSWER_MS = 700;
@@ -116,6 +118,7 @@ interface ITurnSpec {
   status?: Turn['status'];
   failure?: Turn['failure'];
   files?: Turn['files'];
+  outputs?: Turn['outputs'];
   now?: Omit<Now, 'turnId'> | null;
   wait?: TurnItem['wait'];
   endNote?: string | null;
@@ -150,9 +153,12 @@ const turnOf = (spec: ITurnSpec): TurnItem => {
       failure: spec.failure ?? null,
       answerEntryId: answer?.id ?? null,
       files: spec.files ?? [],
+      outputs: spec.outputs,
     },
     prompt,
     woke: null,
+    peer: null,
+    note: null,
     steps,
     answer,
     now: spec.now ? { ...spec.now, turnId: id } : null,
@@ -179,6 +185,28 @@ const queued = (
   attachments: [],
   state,
 });
+
+/** A design's notes as the field sends them (features/designly/annotation.ts): the raw blocks the agent reads. */
+const NOTES_PAGE = `/a/ostrovok-dossier/p/${encodeURIComponent('Главная')}.html`;
+const annotationBlock = (n: number, selector: string, text: string, comment: string, page = NOTES_PAGE) =>
+  [
+    `<annotation n="${n}" url="${page}" target="port:4100">`,
+    `element: ${selector} — «${text}»`,
+    `html: &lt;span class=&quot;hero__title&quot;&gt;${text}&lt;/span&gt;`,
+    `comment: ${comment}`,
+    '</annotation>',
+  ].join('\n');
+const ANNOTATED = [
+  'Поправь шапку по заметкам',
+  annotationBlock(1, 'main > section.hero > span', 'Острова Петербурга', 'Крупнее и жирнее, как в макете'),
+  annotationBlock(
+    2,
+    'nav > a:nth-child(3)',
+    'Контакты',
+    'Убрать пункт',
+    `/a/ostrovok-dossier/p/${encodeURIComponent('О проекте')}.html`,
+  ),
+].join('\n\n');
 
 const ANSWER_MD = `Нашёл: после вчерашнего выката TCK-3101 форма оплаты ждёт \`orderId\`, а виджет Т-Банка шлёт \`order_id\`. Поправил маппинг в web/app/pay/form.ts и добавил тест, MR !214.
 
@@ -315,6 +343,28 @@ const history = (now: Ms): FeedItem[] => [
       { path: 'web/app/pay/form.ts', op: 'edited' },
       { path: 'tests/pay/form.test.ts', op: 'created' },
     ],
+    outputs: [
+      {
+        kind: 'artifact',
+        op: 'created',
+        title: 'Разбор: оплата после выката',
+        ref: 'https://a.ticksly.ru/a/pay-razbor',
+      },
+      { kind: 'design', op: 'changed', title: 'checkout-v2', ref: 'checkout-v2' },
+      { kind: 'doc', op: 'created', title: 'payments', ref: 'docs/payments.md' },
+      {
+        kind: 'mr',
+        op: 'created',
+        title: 'Оплата: маппинг order_id',
+        ref: 'https://gitlab.example.com/ly/client/-/merge_requests/412',
+      },
+      {
+        kind: 'stand',
+        op: 'created',
+        title: 'tck-3156.preview.ticksly.ru',
+        ref: 'https://tck-3156.preview.ticksly.ru/',
+      },
+    ],
   }),
   turnOf({
     prompt: 'Покажи весь адаптер',
@@ -341,6 +391,8 @@ const liveTurn = (now: Ms, extra: Partial<ITurnSpec> = {}): TurnItem =>
       think('Свёртка уже есть в ленте, проверю её на длинном чате.', now - 3 * MIN),
       tool('Read', 'web/app/next/features/chat/turn.tsx', now - 3 * MIN),
       tool('Edit', 'web/app/next/features/chat/turn.tsx', now - 2 * MIN),
+      // The machine's "now" carries the turn's latest thought, which is a step too: the tail must not show it twice.
+      think(LIVE_NOW.thought ?? '', now - MIN - 2000),
       tool('Bash', 'npx vitest run tests/unit/delivery', now - MIN, null),
     ],
     now: LIVE_NOW,
@@ -429,6 +481,8 @@ const PLAN = (now: Ms): Permission => ({
 
 interface IScene {
   items: FeedItem[] | null;
+  /** The pictures the messages name (ConvSnapshot.pictures), with their bytes. */
+  pictures?: IMessagePictures;
   failed?: boolean;
   hasOlder?: boolean;
   density?: FeedDensity;
@@ -466,7 +520,144 @@ const limitNotice = (now: Ms, waiting: boolean): DockNotice => ({
   onWait: () => {},
 });
 
+/** A mock screenshot: a page of the given size, its header, a card and lines, as an SVG. */
+const mockShot = (w: number, h: number, hue: number, label: string): string => {
+  const card = Math.round(w * 0.82);
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">` +
+    `<rect width="${w}" height="${h}" fill="hsl(${hue} 30% 96%)"/>` +
+    `<rect width="${w}" height="${Math.round(h * 0.09)}" fill="hsl(${hue} 55% 42%)"/>` +
+    `<rect x="${(w - card) / 2}" y="${Math.round(h * 0.18)}" width="${card}" height="${Math.round(h * 0.42)}" rx="18" fill="#fff" stroke="hsl(${hue} 20% 86%)"/>` +
+    `<rect x="${(w - card) / 2 + 28}" y="${Math.round(h * 0.24)}" width="${Math.round(card * 0.5)}" height="22" rx="6" fill="hsl(${hue} 20% 80%)"/>` +
+    `<rect x="${(w - card) / 2 + 28}" y="${Math.round(h * 0.24) + 44}" width="${Math.round(card * 0.7)}" height="14" rx="5" fill="hsl(${hue} 15% 88%)"/>` +
+    `<rect x="${(w - card) / 2 + 28}" y="${Math.round(h * 0.24) + 72}" width="${Math.round(card * 0.6)}" height="14" rx="5" fill="hsl(${hue} 15% 88%)"/>` +
+    `<rect x="${(w - card) / 2}" y="${Math.round(h * 0.7)}" width="${card}" height="${Math.round(h * 0.08)}" rx="14" fill="hsl(${hue} 60% 50%)"/>` +
+    `<text x="${w / 2}" y="${Math.round(h * 0.7 + h * 0.05)}" font-family="sans-serif" font-size="${Math.round(h * 0.03)}" fill="#fff" text-anchor="middle">${label}</text>` +
+    `</svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+};
+
+const SCRATCH = '/tmp/claude-1001/-home-coder-workspace-ticksly/503cb9c6/scratchpad';
+const PICTURE_SRC: Record<string, string> = {
+  desk: mockShot(1440, 900, 220, 'Оплатить'),
+  phone: mockShot(390, 844, 150, 'Оплатить'),
+  paste: mockShot(800, 600, 20, 'Ошибка'),
+};
+const GALLERY_PICTURES: IMessagePictures = {
+  pictures: [
+    { id: 'paste', text: '/home/coder/.ticksly-ai/uploads/unknown/unknown/1792894270382-e2af4dde-image.png' },
+    { id: 'desk', text: `${SCRATCH}/checkout-desktop.png` },
+    { id: 'phone', text: `${SCRATCH}/checkout-phone.png` },
+  ],
+  srcOf: (picture) => PICTURE_SRC[picture.id] ?? '',
+};
+
+// What other agents' sessions and the harness wrote: the cards a delivery of Claude Code's teammates becomes, and the
+// harness's quiet notes (TCK-3156).
+const REVIEW_MD =
+  'Spec ❌, quality needs fixes. Full review: `/home/coder/workspace/harnessly/task-4-review.md`\n\n' +
+  '**Findings**\n' +
+  '- **Important:** the retry path drops the error and reports success (`internal/outbox/retry.go:88`).\n' +
+  '- **Important:** no test covers a refused retry.\n' +
+  '- Minor: the log line repeats the conversation id.\n' +
+  '- Minor: `peers.css` keeps an unused selector.\n\n' +
+  'Fix the two important ones first; the minor ones can go with the next change.';
+
+const peerTurn = (now: Ms): TurnItem => {
+  const item = turnOf({
+    prompt: null,
+    at: now - 6 * MIN,
+    minutes: 1,
+    steps: null,
+    answer: 'Беру ревью в работу: сначала путь повтора.',
+  });
+  item.peer = {
+    id: nextId('p'),
+    turnId: item.turn.id,
+    at: now - 6 * MIN,
+    rev: 1,
+    t: 'peer',
+    peers: [
+      {
+        from: 'rev-t4',
+        kind: 'done',
+        color: 'yellow',
+        event: null,
+        summary: null,
+        sentAt: now - 6 * MIN,
+        md: REVIEW_MD,
+      },
+      {
+        from: 'build-codex-pane',
+        kind: 'message',
+        color: 'blue',
+        event: null,
+        summary: 'ABC-2656: панель готова',
+        sentAt: now - 7 * MIN,
+        md: 'Промежуточный отчёт: панель собрана, осталось проверить тёмную тему.',
+      },
+      { from: 'w1', kind: 'idle', color: 'green', event: null, summary: null, sentAt: now - 8 * MIN, md: '' },
+      {
+        from: 'lead',
+        kind: 'event',
+        color: null,
+        event: 'shutdown_request',
+        summary: null,
+        sentAt: now - 9 * MIN,
+        md: 'Работа закончена, сворачивайся.',
+      },
+    ],
+  };
+  return item;
+};
+
+const noteTurn = (now: Ms, detail: string): TurnItem => {
+  const item = turnOf({
+    prompt: null,
+    at: now - 3 * MIN,
+    minutes: 1,
+    steps: null,
+    answer: 'CI ещё идёт, жду.',
+  });
+  item.note = {
+    id: nextId('n'),
+    turnId: item.turn.id,
+    at: now - 3 * MIN,
+    rev: 1,
+    t: 'notice',
+    level: 'info',
+    code: 'system-note',
+    detail,
+  };
+  return item;
+};
+
 const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
+  pictures: {
+    title: 'Картинки в сообщениях',
+    build: (now) => ({
+      pictures: GALLERY_PICTURES,
+      items: [
+        turnOf({
+          prompt:
+            'Вот что видит покупатель после оплаты\n/home/coder/.ticksly-ai/uploads/unknown/unknown/1792894270382-e2af4dde-image.png',
+          at: now - 6 * MIN,
+          minutes: 3,
+          steps: null,
+          answer:
+            'Поправил отступы у кнопки оплаты и проверил на телефоне и на десктопе.\n\n' +
+            `Скриншот: ${SCRATCH}/checkout-desktop.png\n\nНа телефоне: ${SCRATCH}/checkout-phone.png`,
+        }),
+        turnOf({
+          prompt: 'А этот файл? /tmp/claude-1001/gone.png',
+          at: now - 2 * MIN,
+          minutes: 1,
+          steps: null,
+          answer: 'Такого файла нет — путь остаётся текстом, карточки нет.',
+        }),
+      ],
+    }),
+  },
   annotate: {
     title: 'Аннотирование',
     build: (now) => ({
@@ -486,6 +677,17 @@ const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
     }),
   },
   normal: { title: 'Обычное', build: (now) => ({ items: history(now), hasOlder: true }) },
+  peers: {
+    title: 'Сообщения сессий',
+    build: (now) => ({
+      items: [
+        ...history(now).slice(0, 1),
+        peerTurn(now),
+        noteTurn(now, 'Goal check-in: background work still running'),
+        noteTurn(now, 'Monitor fired\ntask-id: b9\noutput-file: /tmp/b9.out\nThe goal is not met yet.'),
+      ],
+    }),
+  },
   full: { title: 'Полный вид', build: (now) => ({ items: history(now), density: 'full' }) },
   loading: { title: 'Загрузка', build: () => ({ items: null }) },
   'load-failed': { title: 'Не загрузилась', build: () => ({ items: null, failed: true }) },
@@ -495,6 +697,17 @@ const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
       items: [...history(now), liveTurn(now)],
       mode: 'working',
       queue: [queued('И проверь свёртку на чате из 300 сообщений'), queued('Потом обнови README')],
+    }),
+  },
+  notes: {
+    title: 'Заметки дизайна',
+    build: (now) => ({
+      items: [
+        ...history(now),
+        turnOf({ prompt: ANNOTATED, at: now - 5 * MIN, minutes: 1, answer: 'Сделал крупнее, пункт убрал.' }),
+      ],
+      mode: 'working',
+      queue: [queued(ANNOTATED), queued(annotationBlock(1, 'footer > p', 'Подвал', 'Светлее'))],
     }),
   },
   questions: {
@@ -554,6 +767,15 @@ const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
         { id: 'a2', name: 'лог-оплаты.txt', kind: 'file', status: 'uploading', error: null },
         { id: 'a3', name: 'запись-экрана.mov', kind: 'file', status: 'error', error: 'больше 50 МБ' },
       ],
+    }),
+  },
+  // A message with a picture: the field loses its file row as well as its text when it sends, and the bubble brings it.
+  picture: {
+    title: 'Поле: картинка',
+    build: (now) => ({
+      items: history(now),
+      draft: 'Вот как выглядит оплата',
+      attachments: [{ id: 'p1', name: 'оплата.png', kind: 'image', status: 'ready', error: null }],
     }),
   },
   // Claude Code wraps a burst it takes for a paste in pasted_content whoever made it: the dictated message from this page
@@ -824,6 +1046,7 @@ const DICTATION =
 const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
   const [startedAt] = useState(() => Date.now());
   const [scene, setScene] = useState<IScene>(() => build(startedAt));
+  const shown = useFeedKinds();
   const [draft, setDraft] = useState(scene.draft ?? '');
   const [decided, setDecided] = useState<Record<string, PermissionScope>>({});
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -868,6 +1091,11 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
     const clientId = nextId('c');
     bindLaunch(clientId);
     setDraft('');
+    // What was attached goes with the words and leaves the field.
+    const files = (scene.attachments ?? [])
+      .filter((file) => file.status === 'ready')
+      .map((file) => ({ id: file.id, name: file.name, kind: file.kind, mime: `${file.kind}/*` }));
+    if (files.length > 0) setScene((current) => ({ ...current, attachments: [] }));
     const at = Date.now();
     const message = (state: Message['state']): FeedItem => ({
       kind: 'outgoing',
@@ -875,7 +1103,7 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
       message: {
         clientId,
         text,
-        attachments: [],
+        attachments: files,
         mode: 'queue',
         createdAt: at,
         stateSince: Date.now(),
@@ -1043,7 +1271,7 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
   );
 
   return (
-    <>
+    <MessagePictures.Provider value={scene.pictures ?? null}>
       <SelBar
         onAdd={(text, note) => {
           const quote = { id: `q${Date.now()}`, text, note };
@@ -1079,7 +1307,9 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
         machineName={scene.machine ?? 'runner-2'}
         refs={REFS}
         onOpenRef={() => {}}
-        onOpenFile={() => {}}
+        onOpenFile={(path) => toast(path)}
+        onOpenOutput={(output) => toast(`${output.kind}: ${output.ref}`)}
+        shown={shown}
         onLoadSteps={(turnId) =>
           new Promise<boolean>((done) =>
             setTimeout(() => {
@@ -1110,7 +1340,7 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
         renderGate={renderGate}
         dock={dock}
       />
-    </>
+    </MessagePictures.Provider>
   );
 };
 

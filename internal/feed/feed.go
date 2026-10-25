@@ -239,6 +239,15 @@ func (f *Feed) Entry(id string) (wire.Entry, bool) {
 	return f.b.entries[i], true
 }
 
+// Messages calls fn with each of the person's messages and the agent's answers (user and say entries), oldest first.
+func (f *Feed) Messages(fn func(wire.Entry)) {
+	for _, e := range f.b.entries {
+		if e.T == wire.EntryUser || e.T == wire.EntrySay {
+			fn(e)
+		}
+	}
+}
+
 // SetClientID marks a user entry as the page's message.
 func (f *Feed) SetClientID(entryID, clientID string) (wire.Entry, bool) {
 	i, ok := f.b.byID[entryID]
@@ -493,6 +502,18 @@ func (f *Feed) Output(entryID string) (wire.OutputPage, bool) {
 		return wire.OutputPage{}, false
 	}
 	return wire.OutputPage{EntryID: entryID, Output: wire.ToolOutput{Text: f.b.outputs[entryID]}}, true
+}
+
+// Touched is whether a turn of the feed wrote, edited or read the file at this path, as the transcript names it.
+func (f *Feed) Touched(p string) bool {
+	for _, t := range f.b.turns {
+		for _, file := range t.rec.Files {
+			if file.Path == p {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Tasks is the agent's task list as the entries read so far make it, in the order the tasks were made.
