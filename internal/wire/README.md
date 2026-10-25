@@ -76,6 +76,16 @@ Where the spec was silent or two readings were possible, the simpler one:
     `live:<turnId>`, and every turn id one of the first two — schema patterns, `ValidEntryID`/`ValidTurnID` and the
     TS parser refuse anything else, so a random id cannot reach the feed. Builders: `ClaudeEntryID`,
     `OffsetEntryID`, `LiveEntryID`.
+19. **A `peer` entry is what other agents' sessions wrote** (Claude Code's `<teammate-message>`, which reaches the
+    agent as a user line): `peers` holds each message of the line — `from`, `kind` (`message`, `done` for an idle
+    notice with a result, `idle` for one without, `event` for any other JSON notice, its type in `event`), `color`,
+    `summary`, `sentAt` and the body as `md`. The harness's lead-in and the paragraph after the messages are not
+    carried. It opens a turn like a user entry but is not the person's (no client id, never the outbox's) and is not
+    counted in `stepCount` of the turn it opens. The body is the sender's words: the page draws it as Markdown text, never as markup.
+20. **The harness's own lines are `notice` entries with code `system-note`**, never `user`: a `<task-notification>`
+    of any shape (a goal check-in has only `<summary>`), `<system-reminder>` blocks alone, a line under
+    `[SYSTEM NOTIFICATION - NOT USER INPUT]`. `detail` is the note's first line, then its other fields one a line. Like
+    a `peer` entry it opens a turn when none runs and is not counted in that turn's `stepCount`.
 
 ## Message states: one road (TCK-3156)
 

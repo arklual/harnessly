@@ -7,7 +7,9 @@ import type {
   FeedItem,
   Message,
   ModelSwitchItem,
+  NoticeEntry,
   OutgoingItem,
+  PeerEntry,
   SwitchModel,
   SayEntry,
   SubagentEntry,
@@ -39,6 +41,8 @@ interface ICachedTurn {
   view: TurnView;
   prompt: UserEntry | null;
   woke: SubagentEntry | null;
+  peer: PeerEntry | null;
+  note: NoticeEntry | null;
   answer: SayEntry | null;
   steps: Entry[] | null;
   now: Now | null;
@@ -283,6 +287,8 @@ export class ItemsBuilder {
     const answerEntry = turn.answerEntryId ? entryStore.get(key(this.conv, turn.answerEntryId)) : undefined;
     const answer = answerEntry?.t === 'say' ? answerEntry : null;
     const woke = promptEntry?.t === 'subagent' ? promptEntry : null;
+    const peer = promptEntry?.t === 'peer' ? promptEntry : null;
+    const note = promptEntry?.t === 'notice' ? promptEntry : null;
     const entries = view.entryIds
       .filter((x) => x !== id && x !== turn.answerEntryId)
       .map((x) => entryStore.get(key(this.conv, x)))
@@ -300,6 +306,8 @@ export class ItemsBuilder {
       have.view.turn === turn &&
       have.prompt === prompt &&
       have.woke === woke &&
+      have.peer === peer &&
+      have.note === note &&
       have.answer === answer &&
       have.now === nowOfTurn &&
       have.wait === wait &&
@@ -313,13 +321,15 @@ export class ItemsBuilder {
       turn,
       prompt,
       woke,
+      peer,
+      note,
       steps,
       answer,
       now: nowOfTurn,
       wait,
       endNote: null,
     };
-    this.turns.set(id, { view, prompt, woke, answer, steps, now: nowOfTurn, wait, item });
+    this.turns.set(id, { view, prompt, woke, peer, note, answer, steps, now: nowOfTurn, wait, item });
     return item;
   }
 }

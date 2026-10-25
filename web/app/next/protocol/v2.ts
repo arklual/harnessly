@@ -90,12 +90,15 @@ export const ENTRY_KINDS = [
   'compaction',
   'notice',
   'interrupt',
+  'peer',
 ] as const;
 export type EntryKind = (typeof ENTRY_KINDS)[number];
 export const SUBAGENT_STATUSES = ['running', 'done', 'failed'] as const;
 export type SubagentStatus = (typeof SUBAGENT_STATUSES)[number];
 export const NOTICE_LEVELS = ['info', 'warn', 'error'] as const;
 export type NoticeLevel = (typeof NOTICE_LEVELS)[number];
+export const PEER_NOTE_KINDS = ['message', 'done', 'idle', 'event'] as const;
+export type PeerNoteKind = (typeof PEER_NOTE_KINDS)[number];
 export const ATTACHMENT_KINDS = ['image', 'file'] as const;
 export type AttachmentKind = (typeof ATTACHMENT_KINDS)[number];
 export const MESSAGE_MODES = ['queue', 'now', 'steer'] as const;
@@ -945,7 +948,18 @@ export type Entry = EntryBase &
     | { t: 'compaction'; tokensBefore: number | null; tokensAfter: number | null; keep: string[] }
     | { t: 'notice'; level: NoticeLevel; code: string; detail: string | null }
     | { t: 'interrupt' }
+    | { t: 'peer'; peers: PeerNote[] }
   );
+/** A message another agent's session wrote to this one (Claude Code's teammate); `md` is its words, shown as text. */
+export interface PeerNote {
+  from: string;
+  kind: PeerNoteKind;
+  color: string | null;
+  event: string | null; // the type of a notice the feed has no kind for
+  summary: string | null;
+  sentAt: Ms | null;
+  md: string;
+}
 export interface ToolOutput {
   text: string;
   truncated: { shown: number; total: number } | null; // over 4 KB the rest is fetched on request
@@ -1866,6 +1880,19 @@ const entryKinds = {
   compaction: { tokensBefore: nullable(int), tokensAfter: nullable(int), keep: array(str) },
   notice: { level: oneOf(NOTICE_LEVELS), code: id, detail: nullable(str) },
   interrupt: {},
+  peer: {
+    peers: array(
+      object({
+        from: str,
+        kind: oneOf(PEER_NOTE_KINDS),
+        color: nullable(str),
+        event: nullable(str),
+        summary: nullable(str),
+        sentAt: nullable(ms),
+        md: str,
+      }),
+    ),
+  },
 } satisfies Record<EntryKind, Shape>;
 const entry: Decoder<Entry> = variants('t', entryKinds, {
   id: entryId,

@@ -153,6 +153,8 @@ const turnOf = (spec: ITurnSpec): TurnItem => {
     },
     prompt,
     woke: null,
+    peer: null,
+    note: null,
     steps,
     answer,
     now: spec.now ? { ...spec.now, turnId: id } : null,
@@ -466,6 +468,86 @@ const limitNotice = (now: Ms, waiting: boolean): DockNotice => ({
   onWait: () => {},
 });
 
+// What other agents' sessions and the harness wrote: the cards a delivery of Claude Code's teammates becomes, and the
+// harness's quiet notes (TCK-3156).
+const REVIEW_MD =
+  'Spec ❌, quality needs fixes. Full review: `/home/coder/workspace/harnessly/task-4-review.md`\n\n' +
+  '**Findings**\n' +
+  '- **Important:** the retry path drops the error and reports success (`internal/outbox/retry.go:88`).\n' +
+  '- **Important:** no test covers a refused retry.\n' +
+  '- Minor: the log line repeats the conversation id.\n' +
+  '- Minor: `peers.css` keeps an unused selector.\n\n' +
+  'Fix the two important ones first; the minor ones can go with the next change.';
+
+const peerTurn = (now: Ms): TurnItem => {
+  const item = turnOf({
+    prompt: null,
+    at: now - 6 * MIN,
+    minutes: 1,
+    steps: null,
+    answer: 'Беру ревью в работу: сначала путь повтора.',
+  });
+  item.peer = {
+    id: nextId('p'),
+    turnId: item.turn.id,
+    at: now - 6 * MIN,
+    rev: 1,
+    t: 'peer',
+    peers: [
+      {
+        from: 'rev-t4',
+        kind: 'done',
+        color: 'yellow',
+        event: null,
+        summary: null,
+        sentAt: now - 6 * MIN,
+        md: REVIEW_MD,
+      },
+      {
+        from: 'build-codex-pane',
+        kind: 'message',
+        color: 'blue',
+        event: null,
+        summary: 'ABC-2656: панель готова',
+        sentAt: now - 7 * MIN,
+        md: 'Промежуточный отчёт: панель собрана, осталось проверить тёмную тему.',
+      },
+      { from: 'w1', kind: 'idle', color: 'green', event: null, summary: null, sentAt: now - 8 * MIN, md: '' },
+      {
+        from: 'lead',
+        kind: 'event',
+        color: null,
+        event: 'shutdown_request',
+        summary: null,
+        sentAt: now - 9 * MIN,
+        md: 'Работа закончена, сворачивайся.',
+      },
+    ],
+  };
+  return item;
+};
+
+const noteTurn = (now: Ms, detail: string): TurnItem => {
+  const item = turnOf({
+    prompt: null,
+    at: now - 3 * MIN,
+    minutes: 1,
+    steps: null,
+    answer: 'CI ещё идёт, жду.',
+  });
+  item.note = {
+    id: nextId('n'),
+    turnId: item.turn.id,
+    at: now - 3 * MIN,
+    rev: 1,
+    t: 'notice',
+    level: 'info',
+    code: 'system-note',
+    detail,
+  };
+  return item;
+};
+
 const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
   annotate: {
     title: 'Аннотирование',
@@ -486,6 +568,17 @@ const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
     }),
   },
   normal: { title: 'Обычное', build: (now) => ({ items: history(now), hasOlder: true }) },
+  peers: {
+    title: 'Сообщения сессий',
+    build: (now) => ({
+      items: [
+        ...history(now).slice(0, 1),
+        peerTurn(now),
+        noteTurn(now, 'Goal check-in: background work still running'),
+        noteTurn(now, 'Monitor fired\ntask-id: b9\noutput-file: /tmp/b9.out\nThe goal is not met yet.'),
+      ],
+    }),
+  },
   full: { title: 'Полный вид', build: (now) => ({ items: history(now), density: 'full' }) },
   loading: { title: 'Загрузка', build: () => ({ items: null }) },
   'load-failed': { title: 'Не загрузилась', build: () => ({ items: null, failed: true }) },

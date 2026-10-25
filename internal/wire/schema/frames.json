@@ -54,8 +54,9 @@
     "TurnFailureCode": {"enum": ["api-error", "rate-limit", "context-overflow", "agent-exited", "unknown"]},
     "FileOp": {"enum": ["created", "edited", "read"]},
     "EntryKind": {
-      "enum": ["user", "say", "think", "tool", "subagent", "answers", "gate", "compaction", "notice", "interrupt"]
+      "enum": ["user", "say", "think", "tool", "subagent", "answers", "gate", "compaction", "notice", "interrupt", "peer"]
     },
+    "PeerNoteKind": {"enum": ["message", "done", "idle", "event"]},
     "SubagentStatus": {"enum": ["running", "done", "failed"]},
     "NoticeLevel": {"enum": ["info", "warn", "error"]},
     "AttachmentKind": {"enum": ["image", "file"]},
@@ -1047,6 +1048,20 @@
       "additionalProperties": false,
       "properties": {"q": {"type": "string"}, "a": {"type": "string"}}
     },
+    "PeerNote": {
+      "type": "object",
+      "required": ["from", "kind", "color", "event", "summary", "sentAt", "md"],
+      "additionalProperties": false,
+      "properties": {
+        "from": {"type": "string"},
+        "kind": {"$ref": "#/$defs/PeerNoteKind"},
+        "color": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+        "event": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+        "summary": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+        "sentAt": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+        "md": {"type": "string"}
+      }
+    },
     "Entry": {
       "oneOf": [
         {
@@ -1193,6 +1208,19 @@
             "turnId": {"oneOf": [{"$ref": "#/$defs/TurnId"}, {"type": "null"}]},
             "at": {"type": "integer", "minimum": 0},
             "rev": {"type": "integer", "minimum": 1}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["t", "id", "turnId", "at", "rev", "peers"],
+          "additionalProperties": false,
+          "properties": {
+            "t": {"const": "peer"},
+            "id": {"$ref": "#/$defs/EntryId"},
+            "turnId": {"oneOf": [{"$ref": "#/$defs/TurnId"}, {"type": "null"}]},
+            "at": {"type": "integer", "minimum": 0},
+            "rev": {"type": "integer", "minimum": 1},
+            "peers": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/PeerNote"}}
           }
         }
       ]

@@ -57,5 +57,12 @@
   "next.settings.peers.yourMachine": "ваша машина",
   "next.settings.peers.machineOf": "машина · {who}",
   "next.settings.peers.machine": "машина",
-  "next.settings.peers.conflict": "Настройки только что изменили в другом месте, показываю, что сейчас"
+  "next.settings.peers.conflict": "Настройки только что изменили в другом месте, показываю, что сейчас",
+  "next.peers.note.message": "сообщение",
+  "next.peers.note.done": "закончил",
+  "next.peers.note.idle": "ждёт",
+  "next.peers.note.event": "событие",
+  "next.peers.note.more": "Показать целиком",
+  "next.peers.note.less": "Свернуть",
+  "next.systemNote.title": "Системное уведомление"
 }

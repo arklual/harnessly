@@ -138,6 +138,15 @@ func (b *builder) add(o *jsvalue.Object, offset int64) step {
 		if truthy(o, "pending") {
 			return s // Claude's own queue: the message is ours to show, the agent's copy would double it
 		}
+		if notes := peerNotes(str(o, "text")); len(notes) > 0 {
+			b.injected(&s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryPeer, Peers: notes}, truthy(o, "queued"), offset)
+			return s
+		}
+		if note, ok := systemNote(str(o, "text")); ok {
+			b.injected(&s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryNotice, Level: wire.NoticeInfo, Code: systemNoteCode,
+				Detail: sptr(note)}, truthy(o, "queued"), offset)
+			return s
+		}
 		e := wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryUser, Text: str(o, "text"), Attachments: images(o)}
 		if truthy(o, "queued") && b.open != nil {
 			// A message delivered into the running turn (steered) is part of it.
@@ -257,6 +266,22 @@ func (b *builder) add(o *jsvalue.Object, offset int64) step {
 		b.tool(&s, o, typ, id, at, offset)
 	}
 	return s
+}
+
+// injected is a user line someone other than the person wrote — another agent's session, the harness: delivered into
+// the running turn it is a step of it, else it opens a turn as a message does. It is never the person's message, so
+// it is not the outbox's to claim.
+func (b *builder) injected(s *step, e wire.Entry, queued bool, offset int64) {
+	id, at := e.ID, e.At
+	if queued && b.open != nil {
+		b.push(s, e, offset)
+		return
+	}
+	b.endTurn(s, at, wire.TurnDone)
+	b.late = nil
+	b.openTurn(s, id, at)
+	b.push(s, e, offset)
+	s.signals = append(s.signals, Signal{K: SignalTurnOpened, EntryID: id, TurnID: id, Offset: offset, At: at})
 }
 
 func okOf(ok bool) *bool { return &ok }
@@ -634,7 +659,8 @@ func (b *builder) push(s *step, e wire.Entry, offset int64) {
 		id := t.rec.ID
 		e.TurnID = &id
 		t.entries = append(t.entries, e.ID)
-		if e.T != wire.EntryUser {
+		// The person's message, another agent's or the harness's note that woke the turn, is its opener, not a step.
+		if e.T != wire.EntryUser && (e.ID != id || e.T != wire.EntryPeer && e.T != wire.EntryNotice) {
 			t.rec.StepCount++
 		}
 		// The agent that woke the turn is its opener, not an action of it.

@@ -28,6 +28,8 @@ import WaitingLine from '@/next/features/chat/waiting';
 import TurnView, { type ITurnHandlers } from '@/next/features/chat/turn';
 import type { FeedDensity, FeedItem, Ms, RefInfo, RefKind } from '@/next/features/chat/types';
 import ModelSwitchRow from '@/next/features/chat/model-switch';
+import PeerNotes from '@/next/features/chat/peer-note';
+import SystemNote from '@/next/features/chat/system-note';
 import UserMessage from '@/next/features/chat/user-message';
 import type { BackgroundTask } from '@/next/protocol/v2';
 import { boxOf, claimOrigin, flyCopy, hasOrigin, slideFrom } from '@/next/ui/flight';
@@ -181,6 +183,8 @@ const Row = memo(({ item, open, enter, offline, machineName, handlers, modelLabe
           />
         )
       )}
+      {item.kind === 'turn' && item.peer && <PeerNotes entry={item.peer} />}
+      {item.kind === 'turn' && item.note && <SystemNote entry={item.note} />}
       {item.kind === 'turn' && (
         <TurnView item={item} open={open} machineName={machineName} handlers={handlers} />
       )}

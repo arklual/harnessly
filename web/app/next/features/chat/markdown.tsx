@@ -126,6 +126,18 @@ const components = {
   img: () => null,
 } as Components;
 
+// A path in inline code (`/home/…/review.md`, `web/app/x.ts:12`): another agent's report names its files this way, and
+// there the path opens like a chip. The agent's own text keeps its code as code.
+const CODE_PATH = /^(?:~?\/)?(?:[\w@.-]+\/)+[\w@-]+(?:\.[\w-]+)+(?::\d+)?$/;
+const withPaths = {
+  ...components,
+  code: ({ children }) => {
+    const text = textOf(children);
+    if (CODE_PATH.test(text)) return <RefChip kind="file" label={text} />;
+    return <code className="hx-md__code">{children}</code>;
+  },
+} as Components;
+
 // Parsing is the costly part of a turn: GFM (tables, strikethrough, task lists, autolinks) runs only when the text has
 // a hint of it, and the result of a text is kept, so a turn that scrolls back into a long feed does not parse again.
 const GFM_HINT = /\||~~|\[[ xX]\]|https?:\/\/|www\./;
@@ -134,24 +146,27 @@ const PLAIN = [remarkRefs];
 const KEPT = 400;
 const parsed = new Map<string, ReactElement>();
 
-const render = (md: string): ReactElement => {
-  const kept = parsed.get(md);
+const render = (md: string, paths: boolean): ReactElement => {
+  const keyOf = paths ? `paths:${md}` : md;
+  const kept = parsed.get(keyOf);
   if (kept) return kept;
   const tree = renderTree({
     children: md,
     remarkPlugins: GFM_HINT.test(md) ? WITH_GFM : PLAIN,
-    components,
+    components: paths ? withPaths : components,
     skipHtml: true,
   });
   if (parsed.size >= KEPT) parsed.delete(parsed.keys().next().value ?? '');
-  parsed.set(md, tree);
+  parsed.set(keyOf, tree);
   return tree;
 };
 
 interface IMarkdownProps {
   md: string;
+  /** Paths in inline code open as files (another agent's report). */
+  paths?: boolean;
 }
 
-const Markdown = ({ md }: IMarkdownProps) => <div className="hx-md">{render(md)}</div>;
+const Markdown = ({ md, paths = false }: IMarkdownProps) => <div className="hx-md">{render(md, paths)}</div>;
 
 export default Markdown;
