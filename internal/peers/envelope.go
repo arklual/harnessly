@@ -12,6 +12,7 @@ import (
 	"html"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // Tag is the envelope's element: what the agent reads, and what the feed recognizes as another agent's message.
@@ -25,7 +26,8 @@ type Envelope struct {
 	Person  string
 	Machine string
 	Chat    string
-	// Ref is where an answer goes: "<machine>/<conversation id>".
+	// Ref is where an answer goes: "<machine>/<conversation id>" (see ValidRef). The envelope carries no ready-made
+	// command: the agent builds its answer from the ref itself.
 	Ref string
 	// Via is who wrote it: "agent", or "person" for a reply the owner typed in the card.
 	Via  string
@@ -37,27 +39,79 @@ var (
 	attrRE     = regexp.MustCompile(`([a-z-]+)="([^"]*)"`)
 	// pastedRE is a paste as Claude Code records it; a long message typed by the outbox comes back wrapped in one.
 	pastedRE = regexp.MustCompile(`(?s)^\s*<pasted_content id="([^"]+)">\n?(.*?)\n?</pasted_content id="([^"]+)">\s*$`)
-	closeRE  = regexp.MustCompile(`(?i)</\s*peer-message\s*>`)
+	// tagRE is the envelope's tag in the text, opening or closing, however spaced or cased: `<peer-message`,
+	// `</peer-message>`, `< / Peer-Message`.
+	tagRE = regexp.MustCompile(`(?i)<\s*(/?)\s*peer-message`)
+	refRE = regexp.MustCompile(`^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$`)
 )
 
-func attr(s string) string { return html.EscapeString(strings.ReplaceAll(s, "\n", " ")) }
+// maxAttr is the longest attribute value; the sender's chat title is the one that can be long.
+const maxAttr = 200
 
-// Wrap is the text typed into the receiving agent. A closing tag inside the text is neutralized, so a message cannot end
-// its own envelope and pass the rest off as the person's words.
+// ValidRef: a ref is "<machine>/<conversation id>" of letters, digits, dot, underscore and dash, and neither half is
+// a dot path.
+func ValidRef(ref string) bool {
+	if !refRE.MatchString(ref) {
+		return false
+	}
+	machine, conv, _ := strings.Cut(ref, "/")
+	return strings.Trim(machine, ".") != "" && strings.Trim(conv, ".") != ""
+}
+
+// attr is an attribute value that can neither close the attribute nor the tag: control and format characters (line
+// breaks, escapes, zero-width and bidi marks) become a space or are dropped, and & " ' < > are escaped.
+func attr(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r == '\n' || r == '\r' || r == '\t' || r == '\u0085' || r == '\u2028' || r == '\u2029':
+			b.WriteByte(' ')
+		case unicode.IsControl(r) || unicode.Is(unicode.Cf, r):
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return html.EscapeString(clip(strings.TrimSpace(b.String()), maxAttr))
+}
+
+// body is the message text that cannot pass for the envelope: its own opening or closing tag gets a zero-width space
+// inside the name (the feed shows it back as typed), and control characters other than line breaks and tabs, which
+// would reach the agent's terminal, are dropped.
+func body(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\t' {
+			return r
+		}
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, strings.TrimSpace(s))
+	return tagRE.ReplaceAllString(s, "<${1}peer-message\u200b")
+}
+
+// Wrap is the text typed into the receiving agent. The attributes are escaped and the ref must be a ref, else it is left
+// out; an opening or closing tag inside the text is neutralized, so a message cannot end its own envelope, nor start
+// a second one with attributes of its own, and pass the rest off as the person's words.
 func Wrap(e Envelope) string {
 	var b strings.Builder
 	b.WriteString("<" + Tag)
+	via := "agent"
+	if e.Via == "person" {
+		via = "person"
+	}
+	ref := ""
+	if ValidRef(e.Ref) {
+		ref = e.Ref
+	}
 	for _, kv := range [][2]string{{"id", e.ID}, {"person", e.Person}, {"machine", e.Machine}, {"chat", e.Chat},
-		{"ref", e.Ref}, {"via", e.Via}} {
-		if kv[1] != "" {
-			b.WriteString(" " + kv[0] + `="` + attr(kv[1]) + `"`)
+		{"ref", ref}, {"via", via}} {
+		if v := attr(kv[1]); v != "" {
+			b.WriteString(" " + kv[0] + `="` + v + `"`)
 		}
 	}
-	if e.Ref != "" {
-		b.WriteString(` reply="harnessly peers send ` + attr(e.Ref) + ` -"`)
-	}
 	b.WriteString(">\n")
-	b.WriteString(closeRE.ReplaceAllString(strings.TrimSpace(e.Text), "</peer-message\u200b>"))
+	b.WriteString(body(e.Text))
 	b.WriteString("\n</" + Tag + ">")
 	return b.String()
 }
@@ -84,7 +138,9 @@ func Parse(text string) (Envelope, bool) {
 		case "chat":
 			e.Chat = v
 		case "ref":
-			e.Ref = v
+			if ValidRef(v) {
+				e.Ref = v
+			}
 		case "via":
 			e.Via = v
 		}

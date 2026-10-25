@@ -51,6 +51,8 @@ const PASTED = /^\s*<pasted_content id="([^"]+)">\n?([\s\S]*?)\n?<\/pasted_conte
 const ENVELOPE = /^\s*<peer-message\b([^>]*)>\n?([\s\S]*?)\n?<\/peer-message>\s*$/;
 const SESSION = /^\s*<cross-session-message\b([^>]*)>\n?([\s\S]*?)\n?<\/cross-session-message>\s*$/;
 const SUBAGENT = /^\s*<agent-message\b([^>]*)>\n?([\s\S]*?)\n?<\/agent-message>\s*$/;
+/** A tag of the envelope inside the text, which the runtime marked with a zero-width space (internal/peers.Wrap). */
+const NEUTRALIZED_TAG = /<(\/?)peer-message\u200b/g;
 const REF = /^[a-z][a-z0-9-]{0,63}\/tab-[A-Za-z0-9_-]+$/;
 
 const ENTITIES = {
@@ -70,7 +72,11 @@ const attrs = (raw: string): Record<string, string> => {
   return out;
 };
 
-/** The message of another agent this text is, or null for the person's own words. */
+/**
+ * The message of another agent this text is, or null for the person's own words. The envelope's attributes are the
+ * runtime's id, person, machine, chat, ref and via; the answer is built from `ref` alone, so an envelope of an older
+ * runtime that also carries `reply="…"` reads the same as one without it.
+ */
 export const parsePeer = (input: string): IPeerMessage | null => {
   const pasted = PASTED.exec(input);
   const text = pasted ? pasted[2] : input;
@@ -86,7 +92,7 @@ export const parsePeer = (input: string): IPeerMessage | null => {
       chat: a.chat ?? null,
       ref,
       byPerson: a.via === 'person',
-      text: envelope[2].replace(/<\/peer-message\u200b>/g, '</peer-message>').trim(),
+      text: envelope[2].replace(NEUTRALIZED_TAG, '<$1peer-message').trim(),
     };
   }
   const session = SESSION.exec(text);
