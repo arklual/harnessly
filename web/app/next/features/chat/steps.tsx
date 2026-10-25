@@ -284,6 +284,7 @@ const Step = ({ entry, renderGate }: { entry: Entry; renderGate?: (permissionId:
           text={entry.text}
           attachments={entry.attachments}
           outgoing={null}
+          own={entry.clientId !== null}
           steered
           offline={false}
           onRetry={NO_ACTION}

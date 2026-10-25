@@ -9,7 +9,7 @@ import Icon from '@/next/ui/icon';
 import usePending, { isBusy, PENDING } from '@/next/ui/use-pending';
 import { t } from '@/next/i18n';
 import { readAnnotated, type ISentNote } from '@/next/features/designly/annotation';
-import { Pasted, splitPasted } from '@/next/features/chat/pasted';
+import { bubbleParts, Pasted, splitPasted } from '@/next/features/chat/pasted';
 import { parsePeer } from '@/next/features/chat/peer';
 import { PEER_DELIVERY, PeerCard, type TPeerDelivery } from '@/next/features/chat/peer-card';
 
@@ -180,6 +180,8 @@ interface IUserMessageProps {
   attachments: AttachmentRef[];
   /** The message while it is not a confirmed entry yet; null for a turn's confirmed prompt. */
   outgoing: Message | null;
+  /** The entry is the page's own message (it carries the clientId of ours): its words are never shown as a paste. */
+  own?: boolean;
   /** Steered into the running turn and read by the agent: the bubble says so above itself. */
   steered?: boolean;
   offline: boolean;
@@ -203,6 +205,7 @@ const UserMessage = ({
   text,
   attachments,
   outgoing,
+  own = false,
   steered = false,
   offline,
   onRetry,
@@ -235,7 +238,7 @@ const UserMessage = ({
         {attachments.length > 0 && <Attachments items={attachments} />}
         {shown && (
           <div className="hx-bubble">
-            {splitPasted(shown).map((part) =>
+            {bubbleParts(shown, own || outgoing !== null).map((part) =>
               part.pasted ? <Pasted key={part.key} text={part.text} /> : <p key={part.key}>{part.text}</p>,
             )}
           </div>

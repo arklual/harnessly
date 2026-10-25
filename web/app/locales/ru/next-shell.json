@@ -226,10 +226,10 @@
     "many": "{n} остановлены",
     "other": "{n} остановлены"
   },
-  "next.recap.title": "Пока вас не было",
+  "next.recap.title": "Что сейчас происходит",
   "next.recap.more": "Показать целиком",
   "next.recap.less": "Свернуть",
-  "next.header.recap": "Пока вас не было",
+  "next.header.recap": "Что сейчас происходит",
   "next.bg.waiting": {
     "one": "Ждёт {n} фонового агента",
     "few": "Ждёт {n} фоновых агентов",
