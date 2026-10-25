@@ -53,6 +53,8 @@
     "TurnStatus": {"enum": ["live", "done", "interrupted", "failed"]},
     "TurnFailureCode": {"enum": ["api-error", "rate-limit", "context-overflow", "agent-exited", "unknown"]},
     "FileOp": {"enum": ["created", "edited", "read"]},
+    "OutputKind": {"enum": ["artifact", "design", "doc", "mr", "stand"]},
+    "OutputOp": {"enum": ["created", "changed"]},
     "EntryKind": {
       "enum": ["user", "say", "think", "tool", "subagent", "answers", "gate", "compaction", "notice", "interrupt"]
     },
@@ -920,6 +922,17 @@
       "additionalProperties": false,
       "properties": {"path": {"type": "string"}, "op": {"$ref": "#/$defs/FileOp"}}
     },
+    "TurnOutput": {
+      "type": "object",
+      "required": ["kind", "op", "title", "ref"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"$ref": "#/$defs/OutputKind"},
+        "op": {"$ref": "#/$defs/OutputOp"},
+        "title": {"type": "string", "minLength": 1},
+        "ref": {"type": "string", "minLength": 1}
+      }
+    },
     "Turn": {
       "type": "object",
       "required": [
@@ -938,7 +951,8 @@
         "status": {"$ref": "#/$defs/TurnStatus"},
         "failure": {"oneOf": [{"$ref": "#/$defs/TurnFailure"}, {"type": "null"}]},
         "answerEntryId": {"oneOf": [{"$ref": "#/$defs/EntryId"}, {"type": "null"}]},
-        "files": {"type": "array", "items": {"$ref": "#/$defs/TurnFile"}}
+        "files": {"type": "array", "items": {"$ref": "#/$defs/TurnFile"}},
+        "outputs": {"type": "array", "items": {"$ref": "#/$defs/TurnOutput"}}
       }
     },
     "TurnSummary": {

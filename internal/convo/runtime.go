@@ -736,6 +736,11 @@ func (r *Runtime) ShotPath(ctx context.Context, id, shot string) (string, error)
 	})
 }
 
+// Touched is whether the conversation's agent wrote, edited or read the file at this path in one of its turns.
+func (r *Runtime) Touched(ctx context.Context, id, path string) (bool, error) {
+	return live(r, ctx, id, func(c *conv, now time.Time) (bool, error) { return c.fd.Touched(path), nil })
+}
+
 func (r *Runtime) Tasks(ctx context.Context, id string) ([]wire.Task, error) {
 	return live(r, ctx, id, func(c *conv, now time.Time) ([]wire.Task, error) { return c.fd.Tasks(), nil })
 }

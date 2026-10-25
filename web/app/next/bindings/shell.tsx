@@ -628,6 +628,7 @@ const Shell = ({ owner, onBackToLegacy }: IShellProps) => {
               conv={stageId}
               machine={chatMachine}
               onOpenFile={pane.openFile}
+              onOpenOutput={pane.openOutput}
               onOpenRef={pane.openRef}
               onShowBackground={bg.show}
               onRetryLoad={() => {

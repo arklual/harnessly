@@ -1,7 +1,9 @@
 // What the conversation view draws, as plain props. The wire types are a copy of the shapes in protocol/v2.ts (the v2
 // contract, internal/wire on the Go side) that this view reads; once protocol/v2.ts is on this branch they become
 // re-exports from it and nothing here changes shape. The view types below them are what the stores hand the feed.
-import type { Effort } from '@/next/protocol/v2';
+import type { Effort, TurnOutput } from '@/next/protocol/v2';
+
+export type { OutputKind, TurnOutput } from '@/next/protocol/v2';
 
 export type Ms = number;
 export type EntryId = string;
@@ -32,6 +34,8 @@ export interface Turn {
   failure: TurnFailure | null;
   answerEntryId: EntryId | null;
   files: { path: string; op: FileOp }[];
+  /** What the turn made to open; absent when nothing. */
+  outputs?: TurnOutput[];
 }
 
 export interface AttachmentRef {

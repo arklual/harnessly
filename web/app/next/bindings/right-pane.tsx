@@ -32,7 +32,7 @@ import { machineApi } from '@/next/core/net/machine';
 import { fetchPorts, openPreview, type IListeningPort } from '@/next/core/net/preview';
 import { useLinkRestored } from '@/next/stores/connection';
 import { hasFeature, useMachines } from '@/next/stores/machines';
-import type { Conversation, DirListing, FileContent, OpenTarget, Task } from '@/next/protocol/v2';
+import type { Conversation, DirListing, FileContent, OpenTarget, Task, TurnOutput } from '@/next/protocol/v2';
 import { toast } from '@/next/ui/toast';
 import { usePresence } from '@/next/ui/presence';
 import { plural, t } from '@/next/i18n';
@@ -1049,6 +1049,28 @@ export const useRightPane = (
     });
   };
 
+  // A design the turn changed opens in the pane's Designly tab, on the design itself.
+  const openDesign = (design: string) => {
+    if (!conv) return;
+    setOpen(true);
+    setState((s) => {
+      const have = s.tabs.find((x) => x.kind === 'designly');
+      if (have) {
+        const tabs = s.tabs.map((x) => (x.id === have.id ? { ...have, design } : x));
+        return { ...s, tabs, active: have.id };
+      }
+      const added: TTab = { id: nextId(), kind: 'designly', design };
+      return { ...s, tabs: [...s.tabs, added], active: added.id };
+    });
+  };
+  // A card of what a turn made opens where its kind lives: a design in Designly, a document of the repository in the
+  // Files, a page, a merge request or a stand where the runtime says (the catalogue's tab, GitLab, the browser).
+  const openOutput = (output: TurnOutput) => {
+    if (output.kind === 'design') openDesign(output.ref);
+    else if (output.kind === 'doc') openFile(output.ref);
+    else openRef(output.ref);
+  };
+
   const header = conv ? { open, onToggle: () => (open ? setOpen(false) : show()) } : null;
   const drawer = conv && (
     <PaneDrawer open={open} onClose={closePane} wide={maxed}>
@@ -1150,6 +1172,7 @@ export const useRightPane = (
     sideFloat,
     openFile,
     openRef,
+    openOutput,
     openTarget,
     /** Opens a subagent (its id, a background task's id) in the pane: for the rows of the column of background work. */
     openSubagent,

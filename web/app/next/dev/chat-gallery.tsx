@@ -45,10 +45,11 @@ import GateCard from '@/next/features/questions/gate-card';
 import QuestionCard from '@/next/features/questions/question-card';
 import type { Permission, PermissionScope, Question } from '@/next/features/questions/types';
 import { quoteLabel, quoteTitle } from '@/next/stores/quotes';
+import { useFeedKinds } from '@/next/stores/feed-kinds';
 import { bindLaunch } from '@/next/ui/flight';
 import { PortalContext } from '@/next/ui/portal';
 import Segmented from '@/next/ui/segmented';
-import { ToastHost } from '@/next/ui/toast';
+import { toast, ToastHost } from '@/next/ui/toast';
 
 const DEVICE = 'this-browser';
 const ANSWER_MS = 700;
@@ -116,6 +117,7 @@ interface ITurnSpec {
   status?: Turn['status'];
   failure?: Turn['failure'];
   files?: Turn['files'];
+  outputs?: Turn['outputs'];
   now?: Omit<Now, 'turnId'> | null;
   wait?: TurnItem['wait'];
   endNote?: string | null;
@@ -150,6 +152,7 @@ const turnOf = (spec: ITurnSpec): TurnItem => {
       failure: spec.failure ?? null,
       answerEntryId: answer?.id ?? null,
       files: spec.files ?? [],
+      outputs: spec.outputs,
     },
     prompt,
     woke: null,
@@ -314,6 +317,28 @@ const history = (now: Ms): FeedItem[] => [
     files: [
       { path: 'web/app/pay/form.ts', op: 'edited' },
       { path: 'tests/pay/form.test.ts', op: 'created' },
+    ],
+    outputs: [
+      {
+        kind: 'artifact',
+        op: 'created',
+        title: 'Разбор: оплата после выката',
+        ref: 'https://a.ticksly.ru/a/pay-razbor',
+      },
+      { kind: 'design', op: 'changed', title: 'checkout-v2', ref: 'checkout-v2' },
+      { kind: 'doc', op: 'created', title: 'payments', ref: 'docs/payments.md' },
+      {
+        kind: 'mr',
+        op: 'created',
+        title: 'Оплата: маппинг order_id',
+        ref: 'https://gitlab.example.com/ly/client/-/merge_requests/412',
+      },
+      {
+        kind: 'stand',
+        op: 'created',
+        title: 'tck-3156.preview.ticksly.ru',
+        ref: 'https://tck-3156.preview.ticksly.ru/',
+      },
     ],
   }),
   turnOf({
@@ -824,6 +849,7 @@ const DICTATION =
 const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
   const [startedAt] = useState(() => Date.now());
   const [scene, setScene] = useState<IScene>(() => build(startedAt));
+  const shown = useFeedKinds();
   const [draft, setDraft] = useState(scene.draft ?? '');
   const [decided, setDecided] = useState<Record<string, PermissionScope>>({});
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -1079,7 +1105,9 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
         machineName={scene.machine ?? 'runner-2'}
         refs={REFS}
         onOpenRef={() => {}}
-        onOpenFile={() => {}}
+        onOpenFile={(path) => toast(path)}
+        onOpenOutput={(output) => toast(`${output.kind}: ${output.ref}`)}
+        shown={shown}
         onLoadSteps={(turnId) =>
           new Promise<boolean>((done) =>
             setTimeout(() => {

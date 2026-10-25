@@ -328,6 +328,11 @@ func (t Turn) Validate() error {
 	for i, f := range t.Files {
 		errs = append(errs, in(fmt.Sprintf("files[%d].op", i), f.Op, FileOps))
 	}
+	for i, o := range t.Outputs {
+		errs = append(errs, in(fmt.Sprintf("outputs[%d].kind", i), o.Kind, OutputKinds),
+			in(fmt.Sprintf("outputs[%d].op", i), o.Op, OutputOps), need(fmt.Sprintf("outputs[%d].title", i), o.Title),
+			need(fmt.Sprintf("outputs[%d].ref", i), o.Ref))
+	}
 	return errors.Join(errs...)
 }
 
