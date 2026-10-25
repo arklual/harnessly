@@ -162,6 +162,21 @@ func TestStateSliceOnTheWholeGate(t *testing.T) {
 	if code, _, body := do("POST", platformAPI+"/design/notify", `{"url":"/agents/design/p1","title":"A","body":"b"}`, agentCookie); code != 200 || body != `{"sent":0}` {
 		t.Errorf("design notify: %d %s", code, body)
 	}
+	tok := strings.Repeat("a", 22)
+	for url, want := range map[string]int{
+		"https://sinopia.example/s/" + tok:          200,
+		"https://sinopia.example/s/" + tok[:21]:     400,
+		"https://sinopia.example/s/" + tok + "a":    400,
+		"https://sinopia.example/s/" + tok + "?x=1": 400,
+		"https://sinopia.example:8443/s/" + tok:     400,
+		"https://u@sinopia.example/s/" + tok:        400,
+		"http://sinopia.example/s/" + tok:           400,
+		"https://sinopia.example/x/" + tok:          400,
+	} {
+		if code, _, body := do("POST", platformAPI+"/design/notify", `{"url":"`+url+`","title":"A"}`, agentCookie); code != want {
+			t.Fatalf("guest link %s: %d %s", url, code, body)
+		}
+	}
 	if code, _, body := do("POST", platformAPI+"/design/notify", `{"url":"/agents/docs/a","title":"A"}`, agentCookie); code != 400 {
 		t.Errorf("design notify into the documents: %d %s", code, body)
 	}
