@@ -556,6 +556,15 @@ const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
       ],
     }),
   },
+  // A message with a picture: the field loses its file row as well as its text when it sends, and the bubble brings it.
+  picture: {
+    title: 'Поле: картинка',
+    build: (now) => ({
+      items: history(now),
+      draft: 'Вот как выглядит оплата',
+      attachments: [{ id: 'p1', name: 'оплата.png', kind: 'image', status: 'ready', error: null }],
+    }),
+  },
   // Claude Code wraps a burst it takes for a paste in pasted_content whoever made it: the dictated message from this page
   // stays a plain bubble, the same wrapper typed into the agent's own terminal is a pasted block.
   dictated: {
@@ -868,6 +877,11 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
     const clientId = nextId('c');
     bindLaunch(clientId);
     setDraft('');
+    // What was attached goes with the words and leaves the field.
+    const files = (scene.attachments ?? [])
+      .filter((file) => file.status === 'ready')
+      .map((file) => ({ id: file.id, name: file.name, kind: file.kind, mime: `${file.kind}/*` }));
+    if (files.length > 0) setScene((current) => ({ ...current, attachments: [] }));
     const at = Date.now();
     const message = (state: Message['state']): FeedItem => ({
       kind: 'outgoing',
@@ -875,7 +889,7 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
       message: {
         clientId,
         text,
-        attachments: [],
+        attachments: files,
         mode: 'queue',
         createdAt: at,
         stateSince: Date.now(),
