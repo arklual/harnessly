@@ -233,7 +233,13 @@ const ChatRow = ({
             actions={actions}
             favGroups={favGroups}
             slot={slot}
-            onStartRename={() => handlers.renameStart(chat.id)}
+            onStartRename={() => {
+              // The menu goes with the rename field (it is not drawn while the field is): it must not come back
+              // open, nor leave its row marked as holding a menu, when the field is done.
+              setMenuMount(MENU_MOUNT.none);
+              setMenuOpen(false);
+              handlers.renameStart(chat.id);
+            }}
             onPin={() => handlers.pin(chat)}
             onPlace={(groupId) => handlers.place(chat, groupId)}
             onShift={(direction) => handlers.shift(chat, direction)}
@@ -241,7 +247,11 @@ const ChatRow = ({
             onDelete={() => handlers.remove(chat.id)}
             onCopyLink={copyLink ? () => copyLink(chat.id) : undefined}
             onTerminal={terminal ? () => terminal(chat.id) : undefined}
-            onOpenChange={setMenuOpen}
+            onOpenChange={(open) => {
+              setMenuOpen(open);
+              // Opened by a tap, it opened once: coming back after a rename or an action it stays shut.
+              if (!open) setMenuMount((now) => (now === MENU_MOUNT.open ? MENU_MOUNT.ready : now));
+            }}
             trigger={
               <button
                 type="button"

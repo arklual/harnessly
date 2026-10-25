@@ -119,6 +119,9 @@ func (c *conv) metaApply(info sessionmeta.Info, now time.Time) {
 		changed = true
 	}
 	recap := recapOf(info.Recap)
+	if !c.recapStands(recap) {
+		recap = nil // the person wrote after it: it is the recap of an earlier absence, not of what happens now
+	}
 	if (recap == nil) != (c.rec.Recap == nil) || recap != nil && *recap != *c.rec.Recap {
 		c.rec.Recap = recap
 		changed = true
