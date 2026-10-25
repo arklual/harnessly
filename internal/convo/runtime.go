@@ -730,8 +730,21 @@ func (r *Runtime) Context(ctx context.Context, id string) (wire.ConvContext, err
 	return live(r, ctx, id, func(c *conv, now time.Time) (wire.ConvContext, error) {
 		used := c.fd.Context()
 		limit := int64(wire.ContextWindow)
-		if m := c.rec.Model; m != nil && strings.HasSuffix(m.ID, "[1m]") || used > limit {
+		if m := c.rec.Model; m != nil && strings.HasSuffix(m.ID, "[1m]") {
 			limit = wire.ContextWindowLong
+		}
+		if r.d.Window != nil {
+			// What the agent reports is its real window (a model may run with the long one without the suffix).
+			reportedUsed, reported := r.d.Window(c.rec.Provider, c.rec.AgentSessionID, c.rec.TranscriptPath)
+			if reported > 0 {
+				limit = reported
+			}
+			if used == 0 {
+				used = reportedUsed
+			}
+		}
+		if used > limit {
+			limit = max(wire.ContextWindowLong, used)
 		}
 		return wire.ConvContext{UsedTokens: used, LimitTokens: limit}, nil
 	})
