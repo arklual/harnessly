@@ -162,7 +162,7 @@ func (ix *Index) load() error {
 			if err == io.EOF {
 				// A last line without its newline was cut by a stop: it is dropped, the file is cut back to the last whole line.
 				if len(raw) > 0 && raw[len(raw)-1] != '\n' {
-					os.Truncate(ix.path, off)
+					return os.Truncate(ix.path, off)
 				}
 				return nil
 			}

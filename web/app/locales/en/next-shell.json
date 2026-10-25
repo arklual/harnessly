@@ -196,6 +196,9 @@
   "next.search.keySelect": "select",
   "next.search.keyOpen": "open",
   "next.search.groupChats": "Chats",
+  "next.search.you": "You",
+  "next.search.agent": "Agent",
+  "next.search.indexing": "Older chats are still being read — more may turn up",
   "next.greeting.title": "What shall we work on, {name}?",
   "next.greeting.titleNoName": "What shall we work on?",
   "next.greeting.sub": "The agent starts on your machine and shows every step.",
@@ -839,8 +842,5 @@
   "next.sidebar.retitleFailed": "Could not update the title",
   "next.chatStatus.limited": "Waiting for the limit to reset",
   "next.chatStatus.limitedUntil": "Waiting for the limit to reset until {when}",
-  "next.rowMenu.continue": "Continue in another model",
-  "next.search.you": "You",
-  "next.search.agent": "Agent",
-  "next.search.indexing": "Older chats are still being read — more may turn up"
+  "next.rowMenu.continue": "Continue in another model"
 }

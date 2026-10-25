@@ -107,9 +107,16 @@ func TestCutLastLineIsDropped(t *testing.T) {
 	ix, dir := open(t)
 	ix.Put(Doc{Conv: "a", Entry: "1", At: 1, Role: RoleUser, Text: "kept"})
 	ix.Close()
-	f, _ := os.OpenFile(filepath.Join(dir, "messages.jsonl"), os.O_APPEND|os.O_WRONLY, 0)
-	f.WriteString(`{"k":"p","c":"a","e":"2","x":"cu`)
-	f.Close()
+	f, err := os.OpenFile(filepath.Join(dir, "messages.jsonl"), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(`{"k":"p","c":"a","e":"2","x":"cu`); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
 	again, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)
