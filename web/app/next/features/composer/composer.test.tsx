@@ -464,3 +464,17 @@ describe('Composer field height', () => {
     }
   });
 });
+
+describe('Composer with attached places', () => {
+  const refs = [{ kind: 'task', id: 'TCK-1', title: 'TCK-1' }] as const;
+
+  it('sends places alone, and each has its ×', () => {
+    const onSubmit = vi.fn();
+    const onRemoveRef = vi.fn();
+    render(<Composer {...props({ value: '', mode: 'idle', onSubmit, refs: [...refs], onRemoveRef })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(onSubmit).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove TCK-1' }));
+    expect(onRemoveRef).toHaveBeenCalledWith(expect.objectContaining({ id: 'TCK-1' }));
+  });
+});

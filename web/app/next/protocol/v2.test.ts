@@ -86,6 +86,7 @@ describe('v2 closed lists', () => {
     NoticeLevel: v2.NOTICE_LEVELS,
     PeerNoteKind: v2.PEER_NOTE_KINDS,
     AttachmentKind: v2.ATTACHMENT_KINDS,
+    RefKind: v2.REF_KINDS,
     MessageMode: v2.MESSAGE_MODES,
     MessageKind: v2.MESSAGE_KINDS,
     MessageStateKind: v2.MESSAGE_STATE_KINDS,

@@ -15,6 +15,7 @@ import {
   type MachineId,
   type Message,
   type MessageKind,
+  type MessageRef,
   type MessageMode,
   type MessageState,
   type Ms,
@@ -29,6 +30,8 @@ export interface MessageView {
   conversationId: ConvId | null;
   text: string;
   attachments: AttachmentRef[];
+  /** The places it points at; once the runtime has it, `text` ends with their block (features/chat/attached.ts). */
+  refs?: MessageRef[];
   mode: MessageMode;
   kind: MessageKind;
   /**
@@ -204,6 +207,7 @@ export function applyMessage(machine: MachineId, msg: Message): void {
     conversationId: msg.conversationId,
     text: msg.text,
     attachments: msg.attachments,
+    refs: msg.refs ?? m?.refs,
     mode: msg.mode,
     kind: msg.kind,
     held: m?.held ?? false,

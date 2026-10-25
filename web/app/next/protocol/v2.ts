@@ -118,6 +118,11 @@ export const PEER_NOTE_KINDS = ['message', 'done', 'idle', 'event'] as const;
 export type PeerNoteKind = (typeof PEER_NOTE_KINDS)[number];
 export const ATTACHMENT_KINDS = ['image', 'file'] as const;
 export type AttachmentKind = (typeof ATTACHMENT_KINDS)[number];
+/** What a message's reference points at (MessageRef): nothing is uploaded, the runtime writes a line for it. */
+export const REF_KINDS = ['design', 'doc', 'board', 'file', 'mr', 'task'] as const;
+export type RefKind = (typeof REF_KINDS)[number];
+/** How many references one message or draft carries. */
+export const REFS_MAX = 10;
 export const MESSAGE_MODES = ['queue', 'now', 'steer'] as const;
 export type MessageMode = (typeof MESSAGE_MODES)[number];
 export const MESSAGE_KINDS = ['prompt', 'command'] as const;
@@ -395,6 +400,8 @@ export interface Draft {
   text: string;
   /** The files already uploaded for the field; absent when none (a clear after a send empties them with the text). */
   attachments?: AttachmentRef[];
+  /** The places the field points at; absent when none. */
+  refs?: MessageRef[];
   rev: number;
   deviceId: string;
   at: Ms;
@@ -1009,12 +1016,26 @@ export interface AttachmentRef {
   kind: AttachmentKind;
   mime: string;
 }
+/**
+ * A place a message points the agent at: a design (its id; target ''), a document (slug or path), a board, a file of
+ * the project, a merge request, a task. The runtime appends their `<attached>` block to the message's text.
+ */
+export interface MessageRef {
+  kind: RefKind;
+  id: string;
+  /** What the chip says. */
+  title: string;
+  /** Where it is for the agent: a URL or a path; '' for a design. */
+  target: string;
+}
 
 export interface Message {
   clientId: ClientId; // UUIDv7 from the page; the idempotency key
   conversationId: ConvId;
   text: string;
   attachments: AttachmentRef[];
+  /** The places it points at; `text` already ends with their block. Absent when none. */
+  refs?: MessageRef[];
   mode: MessageMode;
   kind: MessageKind;
   createdAt: Ms;
@@ -1295,6 +1316,8 @@ export interface CommandBodies {
     attachmentIds: string[];
     mode: MessageMode;
     kind: MessageKind;
+    /** The places it points at; the runtime appends their block to the text. */
+    refs?: MessageRef[];
   };
   cancel: OpBody & { conversationId: ConvId; clientId: ClientId };
   retry: OpBody & { conversationId: ConvId; clientId: ClientId };
@@ -1333,6 +1356,7 @@ export interface CommandBodies {
     key: ConvId | typeof DRAFT_NEW;
     text: string;
     attachments?: AttachmentRef[];
+    refs?: MessageRef[];
     rev: number;
   };
   /** Puts a queued message before another queued one (null: at the end of the line). */
@@ -1909,6 +1933,24 @@ const conversation: Decoder<Conversation> = object(
   { goal, recap, pendingModel, modelLog: array(modelSwitch), bgAgents: int, bgWait },
 );
 
+const REF_TITLE_MAX = 200;
+const REF_TARGET_MAX = 4096;
+const bounded =
+  (max: number, d: Decoder<string>): Decoder<string> =>
+  (v, p) => {
+    const s = d(v, p);
+    return [...s].length <= max ? s : fail(p, `longer than ${max} characters`);
+  };
+const messageRef: Decoder<MessageRef> = object({
+  kind: oneOf(REF_KINDS),
+  id: bounded(REF_TARGET_MAX, id),
+  title: bounded(REF_TITLE_MAX, str),
+  target: bounded(REF_TARGET_MAX, str),
+});
+const messageRefs: Decoder<MessageRef[]> = (v, p) => {
+  const refs = array(messageRef)(v, p);
+  return refs.length <= REFS_MAX ? refs : fail(p, `more than ${REFS_MAX}`);
+};
 const draftKey: Decoder<Draft['key']> = (v, p) => (v === DRAFT_NEW ? DRAFT_NEW : convId(v, p));
 const draftText: Decoder<string> = (v, p) =>
   [...str(v, p)].length <= DRAFT_TEXT_MAX
@@ -1922,7 +1964,7 @@ const draftFiles: Decoder<AttachmentRef[]> = (v, p) => {
 };
 const draft: Decoder<Draft> = object(
   { key: draftKey, text: draftText, rev: seq, deviceId: id, at: ms },
-  { attachments: draftFiles },
+  { attachments: draftFiles, refs: messageRefs },
 );
 
 const attachmentRef: Decoder<AttachmentRef> = object({
@@ -1988,18 +2030,21 @@ const messageStateKinds = {
   cancelled: { by: constant('user') },
 } satisfies Record<MessageStateKind, Shape>;
 const messageState: Decoder<MessageState> = variants('k', messageStateKinds);
-const message: Decoder<Message> = object({
-  clientId: id,
-  conversationId: convId,
-  text: str,
-  attachments: array(attachmentRef),
-  mode: oneOf(MESSAGE_MODES),
-  kind: oneOf(MESSAGE_KINDS),
-  createdAt: ms,
-  attempts: int,
-  state: messageState,
-  rev: seq,
-});
+const message: Decoder<Message> = object(
+  {
+    clientId: id,
+    conversationId: convId,
+    text: str,
+    attachments: array(attachmentRef),
+    mode: oneOf(MESSAGE_MODES),
+    kind: oneOf(MESSAGE_KINDS),
+    createdAt: ms,
+    attempts: int,
+    state: messageState,
+    rev: seq,
+  },
+  { refs: messageRefs },
+);
 const queue: Decoder<Queue> = object({
   conversationId: convId,
   items: array(id),
@@ -2234,15 +2279,18 @@ const firstMessage: Decoder<FirstMessage> = object({ clientId: id, text: str, at
 const createBase = { opId: id, provider, model: nullable(model) };
 const commandBodies: { [K in Op]: Decoder<CommandBodies[K]> } = {
   send: (v, p) => {
-    const body = object({
-      opId: id,
-      clientId: id,
-      conversationId: convId,
-      text: str,
-      attachmentIds: array(id),
-      mode: oneOf(MESSAGE_MODES),
-      kind: oneOf(MESSAGE_KINDS),
-    })(v, p);
+    const body = object(
+      {
+        opId: id,
+        clientId: id,
+        conversationId: convId,
+        text: str,
+        attachmentIds: array(id),
+        mode: oneOf(MESSAGE_MODES),
+        kind: oneOf(MESSAGE_KINDS),
+      },
+      { refs: messageRefs },
+    )(v, p);
     return body.opId === body.clientId ? body : fail(`${p}.opId`, 'not the clientId');
   },
   cancel: object({ ...scoped, clientId: id }),
@@ -2292,7 +2340,10 @@ const commandBodies: { [K in Op]: Decoder<CommandBodies[K]> } = {
     beforeId: nullable(convId),
   }),
   goal: object({ opId: id, id: convId, text: str }),
-  'draft.set': object({ opId: id, key: draftKey, text: draftText, rev: seq }, { attachments: draftFiles }),
+  'draft.set': object(
+    { opId: id, key: draftKey, text: draftText, rev: seq },
+    { attachments: draftFiles, refs: messageRefs },
+  ),
   'queue.move': object({ ...scoped, clientId: id, beforeClientId: nullable(id) }),
 };
 

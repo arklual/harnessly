@@ -1,7 +1,7 @@
 // What the conversation view draws, as plain props. The wire types are a copy of the shapes in protocol/v2.ts (the v2
 // contract, internal/wire on the Go side) that this view reads; once protocol/v2.ts is on this branch they become
 // re-exports from it and nothing here changes shape. The view types below them are what the stores hand the feed.
-import type { Effort, TurnOutput } from '@/next/protocol/v2';
+import type { Effort, MessageRef, TurnOutput } from '@/next/protocol/v2';
 
 export type { OutputKind, TurnOutput } from '@/next/protocol/v2';
 
@@ -172,6 +172,8 @@ export interface Message {
   clientId: ClientId;
   text: string;
   attachments: AttachmentRef[];
+  /** The places it points at, while the runtime has not written their block into the text yet. */
+  refs?: MessageRef[];
   mode: MessageMode;
   createdAt: Ms;
   /** When the message entered its current state, by the page's clock: the «takes longer» timer counts from it. */

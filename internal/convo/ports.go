@@ -94,6 +94,13 @@ type Uploads interface {
 	Resolve(ids []string) ([]wire.AttachmentRef, []string, wire.RefuseCode)
 }
 
+// Refs describes the places a message points at that only the machine knows how to name (a design of the library), and
+// notes that the conversation points at them (the design lists the chat among its own).
+type Refs interface {
+	// Line is the agent's line for r, said of conversation conv; a refuse code when r is not there (not-found).
+	Line(conv string, r wire.MessageRef) (string, wire.RefuseCode)
+}
+
 // Clock is the actors' time: now, and a timer the runner waits on. Tests move it by hand.
 type Clock interface {
 	typist.Clock
@@ -119,8 +126,10 @@ type Deps struct {
 	Machine   Machine
 	Launcher  Launcher
 	Uploads   Uploads
-	Clock     Clock
-	Log       Logger
+	// Refs names the designs a message points at; nil refuses a design reference (unsupported), the other kinds need none.
+	Refs  Refs
+	Clock Clock
+	Log   Logger
 	// Store keeps the conversations and the op answers; nil keeps nothing (tests).
 	Store *Store
 	// Source opens a conversation's transcript; nil reads the files of internal/transcript.

@@ -13,6 +13,8 @@ import PlanView from '@/next/features/pane/plan-view';
 import SubagentView from '@/next/features/pane/subagent-view';
 import { onOpenSubagent, openSubagent } from '@/next/features/subagents/open';
 import { onOpenNotePage } from '@/next/features/designly/open-note';
+import { onOpenAttached } from '@/next/features/pane/open-attached';
+import type { MessageRef } from '@/next/protocol/v2';
 import { useSubagents } from '@/next/bindings/subagents';
 import MachineTab from '@/next/bindings/machine-tab';
 import DesignlyPane from '@/next/bindings/designly-pane';
@@ -1174,6 +1176,15 @@ export const useRightPane = (
     else if (output.kind === 'doc') openFile(output.ref);
     else openRef(output.ref);
   };
+
+  // A place attached to a message (its chip in the field or the feed, a design as it is attached) opens where its kind
+  // lives: a design in Designly, a file or a document of the project in the Files, the rest where the runtime says.
+  const showAttached = useEffectEvent((ref: Pick<MessageRef, 'kind' | 'id'>) => {
+    if (ref.kind === 'design') openDesign(ref.id);
+    else if (ref.kind === 'file' || (ref.kind === 'doc' && !/^https?:\/\//.test(ref.id))) openFile(ref.id);
+    else openRef(ref.id);
+  });
+  useEffect(() => onOpenAttached(showAttached), []);
 
   // On the phone the pane is a sheet over the chat: the agent's terminal opens under the chat, so the sheet goes.
   const revealTerminalOver =

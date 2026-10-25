@@ -188,3 +188,24 @@ describe('UserMessage', () => {
     expect(screen.getByText('Delete').closest('button')?.getAttribute('data-busy')).toBeNull();
   });
 });
+
+describe('UserMessage with attached places', () => {
+  it('shows the words without the block and the places as chips', () => {
+    const text =
+      'Look\n\n<attached>\nAttached to the message:\n<ref kind="design" id="d1" title="Checkout"/> Design …\n</attached>';
+    render(
+      <UserMessage
+        text={text}
+        attachments={[]}
+        outgoing={null}
+        offline={false}
+        onRetry={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    expect(document.body.textContent).not.toContain('<attached>');
+    expect(document.body.textContent).not.toContain('Design …');
+    expect(screen.getByText('Look')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open design “Checkout”' })).toBeTruthy();
+  });
+});

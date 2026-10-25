@@ -1,6 +1,7 @@
 // What the dock under the feed draws, as plain props: the composer's attachments and model, the queue's rows, the
 // notices over the field. Message and queue shapes follow protocol/v2.ts (see features/chat/types.ts).
 import type { AttachmentRef, LocalMessageState, Ms, Provider, QueuePause } from '@/next/features/chat/types';
+import type { MessageRef } from '@/next/protocol/v2';
 
 export type { QueuePause };
 
@@ -33,6 +34,8 @@ export interface QueueRow {
   clientId: string;
   text: string;
   attachments: AttachmentRef[];
+  /** The places it points at, while the runtime has not written their block into the text yet. */
+  refs?: MessageRef[];
   state: LocalMessageState;
   /** Typed into the working agent's turn (Now / ⌃↵), not left for the end of it. */
   steer?: boolean;

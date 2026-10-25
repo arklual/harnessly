@@ -298,7 +298,7 @@ func TestClosedListsMatchTheSchema(t *testing.T) {
 		"LaunchFailure": strs(LaunchFailures), "GoneReason": strs(GoneReasons), "TurnStatus": strs(TurnStatuses),
 		"TurnFailureCode": strs(TurnFailureCodes), "FileOp": strs(FileOps), "OutputKind": strs(OutputKinds), "OutputOp": strs(OutputOps), "EntryKind": strs(EntryKinds),
 		"SubagentStatus": strs(SubagentStatuses), "NoticeLevel": strs(NoticeLevels), "PeerNoteKind": strs(PeerNoteKinds),
-		"AttachmentKind": strs(AttachmentKinds), "MessageMode": strs(MessageModes),
+		"AttachmentKind": strs(AttachmentKinds), "RefKind": strs(RefKinds), "MessageMode": strs(MessageModes),
 		"MessageKind": strs(MessageKinds), "MessageStateKind": strs(MessageStateKinds),
 		"QueueReason": strs(QueueReasons), "MessageFailure": strs(MessageFailures),
 		"PauseReason": strs(PauseReasons), "GateKind": strs(GateKinds), "PermissionKind": strs(PermissionKinds),

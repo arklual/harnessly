@@ -115,6 +115,33 @@ func (l *Library) ContinueInstructions(a *Artifact) string {
 	}, "\n")
 }
 
+// AttachedLine is what a chat outside the design's folder reads when the person attaches the design to a message: where
+// the project and its boards are, and the rules a design dialog works by (the file PrepareDialog wrote).
+func (l *Library) AttachedLine(a *Artifact, rules string) string {
+	title, dir := plain(a.Title, 120), l.ArtifactDir(a.ID)
+	board := ""
+	if len(a.Boards) > 0 && a.Boards[0].Path != "" {
+		board = plain(a.Boards[0].Path, 200)
+	}
+	cli := l.cfg.Texts.CLI
+	if !locale.Russian() {
+		line := "Design \"" + title + "\" of the library (id " + a.ID + ", " + boardsLabel(len(a.Boards)) + "): the folder " + dir +
+			", the boards are in " + filepath.Join(dir, ProjectDirname)
+		if board != "" {
+			line += " (the first: " + board + ")"
+		}
+		return line + ". Before you change it, read the rules " + rules + "; pages are made and renamed with `" + cli +
+			" design page … " + a.ID + "`. The person sees it in the pane beside this chat."
+	}
+	line := "Дизайн «" + title + "» из библиотеки (id " + a.ID + ", " + strconv.Itoa(len(a.Boards)) + " досок): папка " + dir +
+		", доски — в " + filepath.Join(dir, ProjectDirname)
+	if board != "" {
+		line += " (первая: " + board + ")"
+	}
+	return line + ". Прежде чем менять, прочитай правила " + rules + "; страницы заводи и переименовывай командой `" + cli +
+		" design page … " + a.ID + "`. Человек видит его в панели рядом с этим чатом."
+}
+
 // ContinuePrompt is the dialog's first message: what the person asked, or to introduce the design and wait.
 func ContinuePrompt(a *Artifact, task string) string {
 	if !locale.Russian() {
