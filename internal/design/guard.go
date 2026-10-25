@@ -31,6 +31,20 @@ type GuardInput struct {
 
 var writingTools = map[string]bool{"Write": true, "Edit": true, "MultiEdit": true, "NotebookEdit": true, "apply_patch": true}
 
+// patchHeader matches the files an apply_patch body touches: «*** Add File: p», «*** Update File: p», «*** Delete File: p»
+// and the «*** Move to: p» of a rename.
+var patchHeader = regexp.MustCompile(`(?m)^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+?)\s*$`)
+
+// patchTargets: the paths an apply_patch body writes (Codex sends the patch as the command), so each is checked like a
+// Write.
+func patchTargets(patch string) []string {
+	var out []string
+	for _, m := range patchHeader.FindAllStringSubmatch(patch, -1) {
+		out = append(out, m[1])
+	}
+	return out
+}
+
 // isLibraryCanvas: file is <project>/project/canvas.json of a design project (relative paths are taken from cwd).
 func isLibraryCanvas(file, cwd string) bool {
 	if file == "" {
@@ -330,7 +344,7 @@ func guardAccess(in GuardInput, l *Library, env GuardEnv) string {
 	tool, ti := in.ToolName, in.ToolInput
 	switch {
 	case writingTools[tool]:
-		for _, f := range []string{ti.FilePath, ti.NotebookPath, ti.Path} {
+		for _, f := range append([]string{ti.FilePath, ti.NotebookPath, ti.Path}, patchTargets(ti.Command)...) {
 			if f == "" {
 				continue
 			}
@@ -340,7 +354,7 @@ func guardAccess(in GuardInput, l *Library, env GuardEnv) string {
 					return locale.Pick(guardOwnerFileText, "Файл владельца проекта дизайна ведёт платформа, агенты его не правят.")
 				}
 			}
-			if filepath.Base(p) == AccessFile {
+			if base := filepath.Base(p); base == AccessFile || base == LibraryRootFile {
 				return guardAccessFileReason()
 			}
 			if reason := g.path(p, RoleEdit, false, false); reason != "" {
@@ -397,7 +411,7 @@ func (g *guardCtx) bash(cwd string) string {
 	if strings.Contains(cmd, OwnerFile) && writes {
 		return locale.Pick(guardOwnerFileText, "Файл владельца проекта дизайна ведёт платформа, агенты его не правят.")
 	}
-	if strings.Contains(cmd, AccessFile) && writes {
+	if (strings.Contains(cmd, AccessFile) || strings.Contains(cmd, LibraryRootFile)) && writes {
 		return guardAccessFileReason()
 	}
 	searches := shellSearches.MatchString(cmd)
