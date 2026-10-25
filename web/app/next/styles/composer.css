@@ -277,7 +277,10 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-width: 0;
+  /* In a crowded bar (the window over a site) the pill gives way to a point, but never to an icon without its name:
+     the others in the bar give way first. */
+  flex: 0 1 auto;
+  min-width: 72px;
   max-width: 100%;
   height: 34px;
   padding: 0 10px 0 var(--hx-space-3);
@@ -313,6 +316,12 @@
 }
 @container (max-width: 440px) {
   .hx-model__effort {
+    display: none;
+  }
+  /* A narrow field keeps «+», the model, the microphone and one main button, as on a phone: the context ring goes, the
+     limits stay only when a window runs low. */
+  .hx-composer__bar .hx-ctx,
+  .hx-composer__bar .hx-lim:not(:has([data-level='low'], [data-level='out'])) {
     display: none;
   }
 }
