@@ -1296,31 +1296,6 @@ input.hx-tbrowser__url:focus {
   }
 }
 
-/* A design in the pane: its bar, its pages, the page's frame. */
-.hx-dlpane {
-  max-width: none;
-  height: 100%;
-  box-sizing: border-box;
-}
-.hx-dlpane__title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: var(--hx-weight-medium);
-}
-.hx-dlpane__pages {
-  display: flex;
-  gap: 6px;
-  padding: 8px 0 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.hx-dlpane__pages .hx-tv__btn[data-on='true'] {
-  background: var(--hx-bg-active);
-  border-color: var(--hx-accent-soft);
-}
 /* The library of designs scrolls by itself (its hero and its sticky row follow that scroll): the body only holds it. */
 .hx-pane__body:has(> .hx-dl) {
   display: flex;

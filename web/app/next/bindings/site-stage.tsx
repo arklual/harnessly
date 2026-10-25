@@ -47,6 +47,7 @@ import { itemsOf, NO_EDIT } from '@/next/features/designly/element-style';
 import {
   NotePins,
   NotePopover,
+  noteQuote,
   NotesBar,
   NoteStrip,
   type INote,
@@ -122,7 +123,7 @@ const ConvLast = ({
 };
 
 /** The card of a note with its own microphone: what is dictated lands in the card's field. */
-const NoteCard = ({
+export const NoteCard = ({
   machine,
   ...props
 }: { machine: MachineId } & Omit<INotePopoverProps, 'text' | 'onText' | 'mic'>) => {
@@ -304,16 +305,7 @@ let noteSeq = 0;
 
 const CHAT_WIDTH = 372;
 
-/** A note as a chip of the field: its number and what it says, or the block it is on. */
-const noteQuote = (note: INote, n: number) => ({
-  id: note.id,
-  label: `#${n} ${note.text || note.picked.component || note.picked.text || note.picked.tag}`,
-  title: note.text || note.picked.selector,
-  remark: true,
-  icon: 'square-dashed-mouse-pointer',
-});
-
-interface IStageOptions {
+export interface IStageOptions {
   machine: MachineId;
   /** The design's id in the library. */
   design: string;

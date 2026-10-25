@@ -2695,12 +2695,12 @@
 /* ── A design that is opening (features/designly/site-skeleton.tsx) ──
    The frame holds the page where it will be: the bars of a page, and a calm line of what is going on. The page
    itself loads in the same place, unseen, and takes it by the crossfade of ui/swap.tsx. */
-.hx-site__swap,
+.hx-site__fswap,
 .hx-site__held {
   width: 100%;
   height: 100%;
 }
-.hx-site__swap.hx-swap[data-phase] > .hx-swap__sk {
+.hx-site__fswap.hx-swap[data-phase] > .hx-swap__sk {
   position: absolute;
   inset: 0;
   pointer-events: none;

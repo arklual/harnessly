@@ -61,16 +61,10 @@ const useNow = (ms: number) => {
   return now;
 };
 
-interface IDesignlyViewProps {
-  machine: MachineId;
-  /** A card was picked; without it the design opens on its own page. */
-  onOpen?: (id: string) => void;
-}
-
-const DesignlyView = ({ machine, onOpen }: IDesignlyViewProps) => {
+/** The machine's library as the cards show it: read on open and again when the link returns, kept while an agent draws. */
+const useDesignLibrary = (machine: MachineId) => {
   const [designs, setDesigns] = useState<IDesign[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [systems, setSystems] = useState<IDesignSystem[] | null>(null);
   const convs = useConversationList(machine);
   const [attempt, setAttempt] = useState(0);
   const now = useNow(60_000);
@@ -101,16 +95,6 @@ const DesignlyView = ({ machine, onOpen }: IDesignlyViewProps) => {
     return () => abort.abort();
   }, [load, attempt, restored]);
 
-  // The systems are only an offer: without them the field has no chip, nothing else changes.
-  useEffect(() => {
-    const abort = new AbortController();
-    fetchSystems(machine, abort.signal).then(setSystems, () => {
-      // Without a list the field simply has no chip; a returning link asks again.
-      if (!abort.signal.aborted) setSystems((have) => have ?? []);
-    });
-    return () => abort.abort();
-  }, [machine, restored]);
-
   const working = useMemo(() => workingOf(convs), [convs]);
 
   const drawing = designs?.some((d) => isDrawing(d, working)) ?? false;
@@ -124,6 +108,66 @@ const DesignlyView = ({ machine, onOpen }: IDesignlyViewProps) => {
     () => designs?.map((design) => cardOf(machine, design, working)) ?? null,
     [designs, machine, working],
   );
+
+  const onPin = async (id: string, pinned: boolean) => {
+    try {
+      await pinDesign(machine, id, pinned);
+    } catch (failure) {
+      toast(t('next.designly.pinFailed'), { tone: 'error', description: (failure as Error).message });
+      throw failure;
+    }
+    setDesigns((list) => list?.map((d) => (d.id === id ? { ...d, pinned } : d)) ?? null);
+  };
+
+  const onRetry = () => {
+    loaded.current = false;
+    setDesigns(null);
+    setError(null);
+    setAttempt((n) => n + 1);
+  };
+
+  return { cards, error, now, load, onPin, onRetry };
+};
+
+interface IDesignlyLibraryProps {
+  machine: MachineId;
+  onOpen: (id: string) => void;
+}
+
+/** The library alone, for the right pane: its chat is the field that starts a design, so there is none here. */
+export const DesignlyLibrary = ({ machine, onOpen }: IDesignlyLibraryProps) => {
+  const { cards, error, now, onPin, onRetry } = useDesignLibrary(machine);
+  return (
+    <DesignlyHome
+      cards={cards}
+      error={error}
+      now={now}
+      onPin={onPin}
+      onOpen={onOpen}
+      onRetry={onRetry}
+      compose={null}
+    />
+  );
+};
+
+interface IDesignlyViewProps {
+  machine: MachineId;
+}
+
+const DesignlyView = ({ machine }: IDesignlyViewProps) => {
+  const { cards, error, now, load, onPin, onRetry } = useDesignLibrary(machine);
+  const [systems, setSystems] = useState<IDesignSystem[] | null>(null);
+  const restored = useLinkRestored(machine);
+
+  // The systems are only an offer: without them the field has no chip, nothing else changes.
+  useEffect(() => {
+    const abort = new AbortController();
+    fetchSystems(machine, abort.signal).then(setSystems, () => {
+      // Without a list the field simply has no chip; a returning link asks again.
+      if (!abort.signal.aborted) setSystems((have) => have ?? []);
+    });
+    return () => abort.abort();
+  }, [machine, restored]);
 
   // The agent that draws: the person's pick, else the first ready agent's first model, as a new chat does.
   const machineView = useMachine(machine);
@@ -159,39 +203,32 @@ const DesignlyView = ({ machine, onOpen }: IDesignlyViewProps) => {
     await load();
   };
 
-  const onPin = async (id: string, pinned: boolean) => {
-    try {
-      await pinDesign(machine, id, pinned);
-    } catch (failure) {
-      toast(t('next.designly.pinFailed'), { tone: 'error', description: (failure as Error).message });
-      throw failure;
-    }
-    setDesigns((list) => list?.map((d) => (d.id === id ? { ...d, pinned } : d)) ?? null);
-  };
-
   return (
     <DesignlyHome
       cards={cards}
       error={error}
       now={now}
-      systems={systems}
-      onCreate={onCreate}
       onPin={onPin}
-      onOpen={(id) => (onOpen ? onOpen(id) : goTo({ kind: ROUTE.site, id }))}
-      brief={brief}
-      onBrief={setBrief}
-      picker={choice && { value: choice, agents, locked: false, offersUltracode: false, onChange: setPicked }}
-      voice={{
-        recording: voice.recording,
-        onMic: voice.onMic,
-        onCancel: voice.onCancelRecording,
-        onFinish: voice.onFinishRecording,
-      }}
-      onRetry={() => {
-        loaded.current = false;
-        setDesigns(null);
-        setError(null);
-        setAttempt((n) => n + 1);
+      onOpen={(id) => goTo({ kind: ROUTE.site, id })}
+      onRetry={onRetry}
+      compose={{
+        systems,
+        onCreate,
+        brief,
+        onBrief: setBrief,
+        picker: choice && {
+          value: choice,
+          agents,
+          locked: false,
+          offersUltracode: false,
+          onChange: setPicked,
+        },
+        voice: {
+          recording: voice.recording,
+          onMic: voice.onMic,
+          onCancel: voice.onCancelRecording,
+          onFinish: voice.onFinishRecording,
+        },
       }}
     />
   );

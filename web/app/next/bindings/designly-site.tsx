@@ -2,7 +2,7 @@
 // history, and the page on screen opened in a preview slot — every load asks the runtime for a fresh entry, so the
 // slot's own login never stands between the person and the board.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import SiteView, { type ISitePage, type ISiteTab } from '@/next/features/designly/site-view';
+import SiteView, { type ISitePage, type ISiteStage, type ISiteTab } from '@/next/features/designly/site-view';
 import {
   boardHref,
   fetchLibrary,
@@ -12,17 +12,21 @@ import {
   type IDesignLibrary,
 } from '@/next/features/designly/api';
 import { openPreview } from '@/next/core/net/preview';
-import { useSiteStage } from '@/next/bindings/site-stage';
+import { useSiteStage, type IStageOptions } from '@/next/bindings/site-stage';
+import { usePaneStage } from '@/next/bindings/pane-stage';
 import { useTabState, useTabTitle } from '@/next/stores/tabs';
 import { ROUTE, routePath } from '@/next/routes/routes';
 import { useLinkRestored } from '@/next/stores/connection';
-import type { MachineId } from '@/next/protocol/v2';
+import type { ConvId, MachineId } from '@/next/protocol/v2';
 import { toast } from '@/next/ui/toast';
 import { t } from '@/next/i18n';
 
 /** The slot the open design's page lives in; «open outside» takes the next one so the two do not fight. */
 const PAGE_SLOT = 1;
 const OUTSIDE_SLOT = 2;
+/** In the pane the chat's own browser tabs take the first slots of ports (3 is theirs): the pane's design takes these. */
+const PANE_PAGE_SLOT = 4;
+const PANE_OUTSIDE_SLOT = 5;
 
 interface IProject {
   design: IDesign;
@@ -61,7 +65,20 @@ export interface IDesignlySiteProps {
   onMissing: () => void;
 }
 
-const DesignlySite = ({
+/** The design in the right pane: the chat it sits beside edits it; the way back is to the library. */
+interface IPane {
+  conv: ConvId;
+  onBack: () => void;
+}
+
+interface IBodyProps extends IDesignlySiteProps {
+  pane?: IPane;
+}
+
+/** The address a design is opened at on its own page: what «Поделиться» gives and the phone's code points to. */
+const designAddress = (id: string) => new URL(routePath({ kind: ROUTE.site, id }), window.location.href).href;
+
+const DesignlySiteBody = ({
   machine,
   id,
   chat = null,
@@ -69,7 +86,8 @@ const DesignlySite = ({
   onToggleMax,
   onOpenDrawer,
   onMissing,
-}: IDesignlySiteProps) => {
+  pane,
+}: IBodyProps) => {
   // The library the home has just read starts the design: its page is asked for at once, the library is read anew behind.
   const [start] = useState(() => {
     const kept = keptLibrary(machine);
@@ -97,7 +115,12 @@ const DesignlySite = ({
   const seeded = useRef(tabs.length > 0);
   // The link coming back reads the library again, quietly: the open design stays as it is.
   const restored = useLinkRestored(machine);
-  useTabTitle(routePath({ kind: ROUTE.site, id }), project?.design.title ?? null);
+  // The window's tab is named by the page a design is open on; in a pane the chat names it.
+  useTabTitle(routePath({ kind: ROUTE.site, id }), pane ? null : (project?.design.title ?? null));
+  const pageSlot = pane ? PANE_PAGE_SLOT : PAGE_SLOT;
+  const outsideSlot = pane ? PANE_OUTSIDE_SLOT : OUTSIDE_SLOT;
+  // What a share and the phone's code give: the design's own page, not the chat the pane is in.
+  const shareUrl = pane ? designAddress(id) : window.location.href;
 
   useEffect(() => {
     const abort = new AbortController();
@@ -122,13 +145,15 @@ const DesignlySite = ({
       },
     );
     return () => abort.abort();
-    // onMissing is the shell's; a new one each render must not load the library again.
+    // onMissing is the host's; a new one each render must not load the library again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [machine, id, attempt, restored]);
 
   const shownTab = tabs.find((x) => x.id === tab) ?? tabs[0];
   const shownPath = shownTab?.hist[shownTab.hi] ?? '';
-  const stage = useSiteStage({
+  // A design is on its own page or in a pane for as long as it is open: which stage it has never changes.
+  const useStage: (options: IStageOptions) => ISiteStage = pane ? usePaneStage : useSiteStage;
+  const stage = useStage({
     machine,
     design: id,
     fromChat: chat,
@@ -153,7 +178,7 @@ const DesignlySite = ({
     if (port === null || path === null) return;
     let live = true;
     const key = `${port}|${path}|${reloadKey}`;
-    openPreview(machine, { kind: 'port', port }, PAGE_SLOT, boardHref(id, path)).then(
+    openPreview(machine, { kind: 'port', port }, pageSlot, boardHref(id, path)).then(
       (opened) =>
         live &&
         setSlot({
@@ -169,7 +194,16 @@ const DesignlySite = ({
     return () => {
       live = false;
     };
-  }, [machine, port, id, path, reloadKey]);
+  }, [machine, port, id, path, reloadKey, pageSlot]);
+
+  const copyLink = () => {
+    navigator.clipboard
+      ?.writeText(shareUrl)
+      .then(() => toast(t('next.site.linkCopied')))
+      .catch((failure: Error) =>
+        toast(t('next.site.copyFailed'), { tone: 'error', description: failure.message }),
+      );
+  };
 
   const updateTab = useCallback(
     (change: (x: ISiteTab) => ISiteTab) =>
@@ -214,7 +248,7 @@ const DesignlySite = ({
       tab={current?.id ?? ''}
       src={src}
       plainSrc={plainSrc}
-      phoneUrl={isPublicAddress(window.location.href) ? window.location.href : null}
+      phoneUrl={isPublicAddress(shareUrl) ? shareUrl : null}
       error={slotError}
       reloadKey={reloadKey}
       onPickTab={setTab}
@@ -240,28 +274,46 @@ const DesignlySite = ({
       onReload={() => setReloadKey((n) => n + 1)}
       onOpenOutside={() => {
         if (port === null || path === null) return;
-        openPreview(machine, { kind: 'port', port }, OUTSIDE_SLOT, boardHref(id, path)).then(
+        openPreview(machine, { kind: 'port', port }, outsideSlot, boardHref(id, path)).then(
           (slot) => window.open(slot.enterUrl, '_blank', 'noopener'),
           (failure: Error) =>
             toast(t('next.site.openFailed'), { tone: 'error', description: failure.message }),
         );
       }}
-      onCopyLink={() => {
-        navigator.clipboard
-          ?.writeText(window.location.href)
-          .then(() => toast(t('next.site.linkCopied')))
-          .catch((failure: Error) =>
-            toast(t('next.site.copyFailed'), { tone: 'error', description: failure.message }),
-          );
-      }}
+      onCopyLink={copyLink}
       onRetry={() => setReloadKey((n) => n + 1)}
       onOpenDrawer={onOpenDrawer}
       onToggleMax={onToggleMax}
       maxed={maxed}
       stage={stage}
+      pane={pane && { onBack: pane.onBack, onShare: copyLink }}
       devtools={{ machine, slot: slotOrigin, artifact: id }}
     />
   );
 };
+
+const DesignlySite = (props: IDesignlySiteProps) => <DesignlySiteBody {...props} />;
+
+export interface IDesignlyPaneSiteProps {
+  machine: MachineId;
+  id: string;
+  /** The chat the pane is beside: it edits the design, its field gets the notes. */
+  conv: ConvId;
+  onBack: () => void;
+}
+
+/** A design opened in the right pane: the full viewer, with the chat on its left as the one that edits it. */
+export const DesignlyPaneSite = ({ machine, id, conv, onBack }: IDesignlyPaneSiteProps) => (
+  <DesignlySiteBody
+    machine={machine}
+    id={id}
+    chat={conv}
+    maxed={false}
+    onToggleMax={() => undefined}
+    onOpenDrawer={() => undefined}
+    onMissing={onBack}
+    pane={{ conv, onBack }}
+  />
+);
 
 export default DesignlySite;

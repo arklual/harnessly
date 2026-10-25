@@ -34,6 +34,9 @@ import { useUploads } from '@/next/bindings/use-uploads';
 import ConnectionBanner from '@/next/features/connection/banner';
 import { pickerAgentOf, type IModelChoice, type IPickerAgent } from '@/next/features/composer/agents';
 import Composer, { type IComposerQuote, type TSendMode } from '@/next/features/composer/composer';
+import { formatAnnotation, withAnnotations } from '@/next/features/designly/annotation';
+import { noteQuote } from '@/next/features/designly/site-notes';
+import { clearDesignNotes, patchDesignNotes, useDesignNotes } from '@/next/stores/design-notes';
 import DockBar from '@/next/features/composer/dock-bar';
 import { refusalReason } from '@/next/features/chat/model-switch';
 import DockStatus from '@/next/features/composer/dock-status';
@@ -112,6 +115,8 @@ const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
   const { text, files, setText: onChange, read, field } = useDraftField(conv);
   const uploads = useUploads(machine, conv, files);
   const quotes = useQuotes(conv);
+  // The notes made on a design in the pane beside this chat ride in its field like quotes and go with the message.
+  const designNotes = useDesignNotes(conv);
   const open = useMemo(() => openGates(gates), [gates]);
   const question = open.questions[0] ?? null;
   const working = record?.state.k === 'working';
@@ -175,7 +180,19 @@ const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
       }
       const clientId = sendMessage(machine, {
         conversationId: conv,
-        text: (extra?.wrap ?? keepText)(withQuotes(quotes, text.trim())),
+        text: withAnnotations(
+          (extra?.wrap ?? keepText)(withQuotes(quotes, text.trim())),
+          designNotes.map((note, i) =>
+            formatAnnotation({
+              n: i + 1,
+              picked: note.picked,
+              comment: note.text,
+              style: note.style,
+              url: note.page,
+              port: note.port,
+            }),
+          ),
+        ),
         attachments: uploads.ready,
         mode: sendMode === 'now' ? straightTo(working) : 'queue',
       });
@@ -185,9 +202,10 @@ const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
       // The message is on its way as its own record (submitting), the field is free for the next one.
       clearDraft(conv);
       clearQuotes(conv);
+      clearDesignNotes(conv);
       uploads.reset();
     },
-    [machine, conv, text, quotes, uploads, question, working, extra],
+    [machine, conv, text, quotes, designNotes, uploads, question, working, extra],
   );
 
   // «Изменить»: the runtime lets the message go (pessimistic), and only then its text is back in the field.
@@ -298,11 +316,14 @@ const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
             title: quoteTitle(q),
             remark: q.note !== null,
           })),
+          ...designNotes.map((note, i) => noteQuote(note, i + 1)),
           ...(extra?.quotes ?? []),
         ]}
         onRemoveQuote={(id) => {
           if (extra?.quotes.some((q) => q.id === id)) extra.onRemoveQuote(id);
-          else removeQuote(conv, id);
+          else if (designNotes.some((n) => n.id === id)) {
+            patchDesignNotes(conv, (have) => have.filter((n) => n.id !== id));
+          } else removeQuote(conv, id);
         }}
         tools={extra?.tools}
         {...voice}
