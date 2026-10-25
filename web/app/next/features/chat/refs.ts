@@ -37,14 +37,15 @@ export const splitRefs = (text: string): TSegment[] => {
 };
 
 // A merge request on GitLab (/-/merge_requests/80), a pull request on GitHub (/pull/80), a commit on either.
-const MR_LINK = /^https?:\/\/[^/]+\/(.+?)(?:\/-)?\/(?:merge_requests|pull)\/(\d+)(?:[/?#].*)?$/;
+const MR_LINK = /^https?:\/\/[^/]+\/(.+?)(?:\/-)?\/(merge_requests|pull)\/(\d+)(?:[/?#].*)?$/;
 const COMMIT_LINK = /^https?:\/\/[^/]+\/(.+?)(?:\/-)?\/commits?\/([0-9a-f]{7,40})(?:[/?#].*)?$/i;
 
 /** What a link to a merge request, a pull request or a commit is called on its chip («harnessly !80», «harnessly
  *  1a2b3c4»); null for any other link. */
 export const changeLinkLabel = (href: string): string | null => {
   const mr = MR_LINK.exec(href);
-  if (mr?.[1] && mr[2]) return `${mr[1].split('/').pop()} !${mr[2]}`;
+  // GitLab writes a merge request !80, GitHub a pull request #80.
+  if (mr?.[1] && mr[2] && mr[3]) return `${mr[1].split('/').pop()} ${mr[2] === 'pull' ? '#' : '!'}${mr[3]}`;
   const commit = COMMIT_LINK.exec(href);
   if (commit?.[1] && commit[2]) return `${commit[1].split('/').pop()} ${commit[2].slice(0, 7)}`;
   return null;
