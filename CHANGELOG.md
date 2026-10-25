@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Designly: «Ссылки» is one screen with one form. «Кто откроет» chooses between a link for anyone without sign-in and an
+  invite for the signed-in; one list shows both kinds, each marked, and a made link is copied at once. A link without
+  sign-in carries the look the owner gave the design (device, browser bars, fit, lock, page) so a guest opens it the
+  same way.
 - Designly: a link without sign-in. «Настройки ссылок» of the share dialog has a «Ссылка без входа» block above the invite
   links: a name, «Может смотреть» or «Может комментировать», a term (1 hour to 30 days, or none); making a link copies
   it at once, and a menu extends it by 7 days, changes what it allows or revokes it. The runtime answers the gateway

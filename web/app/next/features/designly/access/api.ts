@@ -97,10 +97,29 @@ export interface IGuestLink {
   comments: number;
 }
 
+/** How the owner looks at the design, for a guest link to open the same way (the contract is in access/guest-view.ts). */
+export interface IGuestView {
+  v: 1;
+  device: string;
+  rotated: boolean;
+  width: number | null;
+  height: number | null;
+  chrome: boolean;
+  browser: string | null;
+  fit: string | null;
+  zoom: number | null;
+  panX: number | null;
+  panY: number | null;
+  locked: boolean;
+  page: string | null;
+}
+
 export interface IGuestLinkInput {
   title: string;
   rights: TGuestRights;
   ttl: TTtlValue;
+  /** The owner's remembered look; absent when the design has none. */
+  view?: IGuestView;
 }
 
 export interface IPersonHit {

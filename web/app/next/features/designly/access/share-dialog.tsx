@@ -52,7 +52,7 @@ const VIEW_OUT_MS = 220;
 
 const VIEW_TITLE: Record<TSubView, string> = {
   log: 'next.access.history',
-  links: 'next.access.linkSettings',
+  links: 'next.access.linksTitle',
   transfer: 'next.access.transferTitle',
 };
 
