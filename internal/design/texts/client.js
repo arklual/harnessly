@@ -554,6 +554,12 @@
     } catch (e) { return null; }
   })();
   if (!hostOrigin) parentWin = null;
+  // Only a platform page is talked to. On this machine's address the board is framed by the platform on another loopback
+  // port, by a configured platform host or by the library itself (the server's frame-ancestors says the same); shown
+  // through a preview slot (any other address), the slot's own frame-ancestors lets only the apps that opened it frame it.
+  var PLATFORM_HOSTS = {{hosts}};
+  var LOOPBACK = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
+  if (hostOrigin && hostOrigin !== location.origin && LOOPBACK.test(location.origin) && !LOOPBACK.test(hostOrigin) && PLATFORM_HOSTS.indexOf(hostOrigin) < 0) parentWin = null;
   var hosted = false;
   var told = '';
   var HOST_TEXT_MAX = 2000;
