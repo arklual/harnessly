@@ -159,6 +159,26 @@ func HostAllowed(host string, port int) bool {
 	return host == "localhost:"+p || host == "127.0.0.1:"+p || host == "[::1]:"+p
 }
 
+// frameAncestors is the policy of every answer of the library server: a board is framed by the library's own pages, by
+// the platform on this machine (another loopback port) and by the configured platform hosts. A board shown through a
+// preview slot gets the slot's own policy instead (the proxy drops this one and names the apps that opened the slot).
+func (l *Library) frameAncestors() string {
+	sources := []string{"'self'", "http://localhost:*", "http://127.0.0.1:*"}
+	sources = append(sources, l.platformOrigins()...)
+	return "frame-ancestors " + strings.Join(sources, " ")
+}
+
+// platformOrigins are the configured platform hosts that show boards, normalized; what is not an origin is left out.
+func (l *Library) platformOrigins() []string {
+	out := []string{}
+	for _, o := range l.cfg.KitOrigins {
+		if o = NormalizeOrigin(o); o != "" && o != "null" {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
 // search is URLSearchParams.get: the first value, ok false when absent.
 func search(q url.Values, k string) (string, bool) {
 	vs, ok := q[k]
@@ -230,6 +250,8 @@ func (l *Library) serveLibrary(w http.ResponseWriter, r *http.Request, port int)
 		send(w, 403, "text/plain; charset=utf-8", []byte("Forbidden"), false)
 		return
 	}
+	// Only the platform may frame a board: a page of another site would read it through the board script's messages.
+	w.Header().Set("Content-Security-Policy", l.frameAncestors())
 	head := r.Method == http.MethodHead
 	pathname := r.URL.EscapedPath()
 	if pathname == "" {
