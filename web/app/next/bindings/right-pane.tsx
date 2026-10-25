@@ -1,7 +1,7 @@
 // The open chat's right pane over the machine: the header's button, the tabs and what each shows. A tab is the
 // launcher, the side chat (questions about this chat, the agent is not disturbed), an own terminal of the chat (a shell
 // the machine keeps until the tab closes it) or a browser tab with its own history. Only tools the machine really has are offered; the rest of the design's list waits for its API.
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import PaneDrawer from '@/next/features/shell/pane-drawer';
 import ToolPane, { TOOLS_TAB, type IPaneTab } from '@/next/features/pane/tool-pane';
 import ToolsLauncher, { type ITool, type IToolGroup } from '@/next/features/pane/tools-launcher';
@@ -12,6 +12,7 @@ import { SideFloat } from '@/next/features/pane/side-float';
 import PlanView from '@/next/features/pane/plan-view';
 import SubagentView from '@/next/features/pane/subagent-view';
 import { onOpenSubagent, openSubagent } from '@/next/features/subagents/open';
+import { workflowsOf } from '@/next/features/workflows/run';
 import { onOpenNotePage } from '@/next/features/designly/open-note';
 import { onOpenAttached } from '@/next/features/pane/open-attached';
 import type { MessageRef } from '@/next/protocol/v2';
@@ -34,6 +35,7 @@ import { closeTerminal, loadOpenTarget, loadTasks, loadTerminals, openTerminal }
 import { machineApi } from '@/next/core/net/machine';
 import { fetchPorts, openPreview, type IListeningPort } from '@/next/core/net/preview';
 import { useLinkRestored } from '@/next/stores/connection';
+import { useBackground } from '@/next/stores/conversation';
 import { hasFeature, useMachines } from '@/next/stores/machines';
 import type {
   ConvId,
@@ -279,9 +281,11 @@ const PlanTab = ({ conv }: { conv: Conversation }) => {
 };
 
 /** The subagents the chat started, drawn off the stores; the one asked for comes open. */
-const SubagentTab = ({ conv, focus }: { conv: Conversation; focus: string | null }) => (
-  <SubagentView agents={useSubagents(conv.id)} focus={focus} />
-);
+const SubagentTab = ({ conv, focus }: { conv: Conversation; focus: string | null }) => {
+  const tasks = useBackground(conv.id);
+  const workflows = useMemo(() => workflowsOf(tasks), [tasks]);
+  return <SubagentView agents={useSubagents(conv.id)} workflows={workflows} focus={focus} />;
+};
 
 interface IShownFile {
   key: string;
@@ -420,7 +424,9 @@ interface IPaneBodyProps {
 const PaneBody = (props: IPaneBodyProps) => {
   const { conv, machineName, tabs, setTabs, active, setActive, edits, guard } = props;
   const [opening, setOpening] = useState(false);
-  const running = useSubagents(conv.id).filter((x) => x.status === 'running').length;
+  const running =
+    useSubagents(conv.id).filter((x) => x.status === 'running').length +
+    useBackground(conv.id).filter((x) => x.kind === 'workflow' && x.status === 'running').length;
   const shells = hasFeature(conv.machineId, 'terminal');
   const machineTool = hasFeature(conv.machineId, 'machine');
   const { legacy } = props;

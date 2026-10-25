@@ -15,6 +15,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/convo"
 	"github.com/ly-solutions/harnessly/internal/sessionmeta"
 	"github.com/ly-solutions/harnessly/internal/wire"
+	"github.com/ly-solutions/harnessly/internal/workflows"
 )
 
 // v2Background is the live runtime's view of an agent's background work: what the transcript says runs (read
@@ -22,7 +23,8 @@ import (
 // monitor, ended by their output file.
 type v2Background struct {
 	reader *background.Reader
-	now    func() time.Time // nil for the clock
+	flows  *workflows.Reader // nil reads no workflow's run: it is listed by what the transcript says
+	now    func() time.Time  // nil for the clock
 }
 
 // Subagents that ended stay in the list for a while, so a person who comes back sees what they did: at most this many,
@@ -65,6 +67,8 @@ func (b v2Background) Tasks(c wire.Conversation, pane string) []wire.BackgroundT
 				task.Title = "Subagent"
 			}
 			describeSubagent(&task, sessionmeta.ReadAgent(c.TranscriptPath, t.ID))
+		case background.Workflow:
+			b.describeWorkflow(&task, c.TranscriptPath, t, "")
 		default:
 			continue // a wakeup is no work running beside the turn
 		}
@@ -153,6 +157,11 @@ func (b v2Background) endedTasks(c wire.Conversation, ended []background.Ended) 
 		if e.StartedAt > 0 {
 			task.StartedAt = wire.Ms(e.StartedAt)
 		}
+		if e.Kind == background.Workflow {
+			b.describeWorkflow(&task, c.TranscriptPath, e.Task, e.Status)
+			out = append(out, task)
+			continue
+		}
 		if task.Title == "" {
 			task.Title = "Subagent"
 		}
@@ -160,6 +169,90 @@ func (b v2Background) endedTasks(c wire.Conversation, ended []background.Ended) 
 		out = append(out, task)
 	}
 	return out
+}
+
+// describeWorkflow makes a task a workflow's: its run as its files tell it, the script's name for a title when the
+// launch gave no summary. A run whose final state is written is over though the agent has not been told yet; ended is
+// how the agent's notification said it ended, "" while it has not.
+func (b v2Background) describeWorkflow(task *wire.BackgroundTask, transcript string, t background.Task, ended string) {
+	task.Kind = wire.BgWorkflow
+	run := &wire.WorkflowRun{Phases: []wire.WorkflowPhase{}}
+	if t.ToolUseID != "" {
+		use := t.ToolUseID
+		run.ToolUseID = &use
+	}
+	task.Workflow = run
+	var view workflows.View
+	ok := false
+	if b.flows != nil && t.RunID != "" {
+		view, ok = b.flows.Read(transcript, t.RunID)
+	}
+	if ok && (ended != "" || view.Over()) {
+		if ended == "" {
+			ended = view.Status
+		}
+		view = view.Settle(ended)
+		task.Status = endedStatus(ended)
+		if task.EndedAt == nil && view.EndedAt > 0 {
+			at := wire.Ms(view.EndedAt)
+			task.EndedAt = &at
+		}
+	}
+	run.Name, run.Description = view.Name, view.Description
+	if task.Title == "" {
+		task.Title = or(view.Description, view.Name, "Workflow")
+	}
+	for _, p := range view.Phases {
+		phase := wire.WorkflowPhase{Title: p.Title, Agents: []wire.WorkflowAgent{}}
+		for _, a := range p.Agents {
+			phase.Agents = append(phase.Agents, workflowAgent(a))
+		}
+		run.Phases = append(run.Phases, phase)
+	}
+}
+
+// workflowAgent is an agent of a run as the page draws it.
+func workflowAgent(a workflows.Agent) wire.WorkflowAgent {
+	set := func(s string, n int) *string {
+		if s = strings.TrimSpace(s); s == "" {
+			return nil
+		}
+		if r := []rune(s); len(r) > n {
+			s = string(r[:n-1]) + "…"
+		}
+		return &s
+	}
+	at := func(ms float64) *wire.Ms {
+		if ms <= 0 {
+			return nil
+		}
+		m := wire.Ms(ms)
+		return &m
+	}
+	status := wire.BgStatusRunning
+	switch a.State {
+	case workflows.Done:
+		status = wire.BgStatusDone
+	case workflows.Failed:
+		status = wire.BgStatusFailed
+	case workflows.Stopped:
+		status = wire.BgStatusStopped
+	}
+	label := a.Label
+	if label == "" {
+		label = a.ID
+	}
+	return wire.WorkflowAgent{ID: a.ID, Label: label, Status: status, StartedAt: at(a.StartedAt), EndedAt: at(a.EndedAt),
+		Model: set(a.Model, 60), Last: set(a.Last, 140), Result: set(a.Result, 300)}
+}
+
+func or(s ...string) string {
+	for _, x := range s {
+		if strings.TrimSpace(x) != "" {
+			return x
+		}
+	}
+	return ""
 }
 
 // endedStatus maps what the agent's notification said to the page's status.

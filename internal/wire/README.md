@@ -531,7 +531,7 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
 52. **Background work.** A conversation record carries `bgAgents` (absent when 0): how many pieces of background work the
     agent waits for — subagents, commands, monitors and its own scheduled wakeup together (the name is from when only
     subagents counted; a client that knows nothing else still draws the chat as at work). `bgWait` (absent when 0) says
-    what it is made of: `agents`, `teammates`, `commands`, `monitors` (each absent when 0), `command` (the title, when one command
+    what it is made of: `agents`, `teammates`, `workflows`, `commands`, `monitors` (each absent when 0), `command` (the title, when one command
     runs) and `wakeupAt` (epoch ms, absent when none pends; a wakeup whose time has come is no longer waited for). A
     `BackgroundTask` of kind `command` that is a Monitor carries `monitor: true`; a wakeup is no task. A named teammate
     (an Agent call with a `name`, Claude Code's agent teams) is a `subagent` with `teammate: true`: its `title` is the
@@ -540,7 +540,18 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
     that stretch began), `idle` from its `idle_notification` (`endedAt` is then; an idle notice written before the last
     message sent to it is about the work before it) and `done` once it shut down (`shutdown_approved` or the system's
     `teammate_terminated`) or its agent is gone; only a teammate is ever `idle`. A teammate at work counts in `bgWait`
-    as `teammates` (and in `bgAgents`); an idle one waits for a message and nothing waits for it. A chat whose
+    as `teammates` (and in `bgAgents`); an idle one waits for a message and nothing waits for it. A dynamic workflow
+    (Claude Code's `Workflow` tool: a script that starts subagents in the background, phase by phase) is a task of kind
+    `workflow`, its id the task id the launch named; only it carries `workflow`: the `name` and `description` of the
+    script's `meta`, the `toolUseId` of the Workflow call (its tool entry in the feed, null when unknown) and its
+    `phases` in the script's order, each with the `agents` its journal started in it so far — `id` (names the agent's
+    transcript), `label`, `status` (never `idle`; one left at work by a run that ended is `stopped`), `startedAt`,
+    `endedAt`, `model`, `last` (its last step) and `result` (the first words of what it returned), the unknown ones
+    null. It is `running` until its task notification or its final state says how it ended, listed as long as an
+    ended subagent would be, and one at work counts in `bgWait` as `workflows` (and in `bgAgents`). All of it goes only to
+    a page whose socket address names the cap (`/api/v2/socket?caps=workflows`, a comma list; not in `hello`, which an
+    older runtime would refuse): to any other page a workflow's `background_upsert` is a `background_removed` of its id
+    (same seq), a snapshot leaves workflow tasks out, and `bgWait.workflows` is taken out of `bgAgents`. A chat whose
     prompt is free but waits for any of it is still at work; the sidebar, the rail and the top tab draw it so and say
     what it waits for, and it becomes finished (and unread, with a notification) only when all of it is over.
 53. **Reordering the queue.** `queue.move {opId, conversationId, clientId, beforeClientId}` puts the queued message

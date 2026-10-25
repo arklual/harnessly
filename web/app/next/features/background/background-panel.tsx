@@ -3,13 +3,16 @@
 // row says what it is, how long it has gone and the model and depth it runs on, nothing of its steps; a command's, how long.
 // A named teammate is a subagent row with its name, a muted «напарник» and what it was started for; it works, waits for
 // a message (idle: not counted as at work) or is done. A subagent's row opens it in the right pane.
+// A dynamic workflow is a row of its own group: its name, how far its phases are («Review 3/5 · Fix 1/4») and how long
+// it has gone; the row opens its agents in the right pane.
 // Of the subagents five rows show at first (the running ones, then the latest) and «Ещё N» opens the rest by height.
 // A stop waits for the runtime: the row says «Останавливаем…» until the task's own event ends it. Each group's name
 // carries its icon, and the person's fold is kept per browser (the commands start folded). Under the recap stand the
 // pictures the agent looked at (shots-strip.tsx).
 import { forwardRef, useCallback, useState } from 'react';
 import type { BackgroundTask, Recap, Shot } from '@/next/protocol/v2';
-import { splitAgents } from '@/next/features/background/agent-order';
+import { orderAgents, splitAgents } from '@/next/features/background/agent-order';
+import { isWorkflow, progressOf, workflowName } from '@/next/features/workflows/run';
 import { openSubagent } from '@/next/features/subagents/open';
 import { toggleGroup, useGroupOpen } from '@/next/features/background/rail-folds';
 import RecapCard from '@/next/features/background/recap-card';
@@ -22,9 +25,15 @@ import { elapsed } from '@/next/i18n/format';
 import { plural, t } from '@/next/i18n';
 import '@/next/styles/background.css';
 
-const GROUP = { subagent: 'subagent', command: 'command' } as const;
+const GROUP = { subagent: 'subagent', workflow: 'workflow', command: 'command' } as const;
 type TGroup = (typeof GROUP)[keyof typeof GROUP];
-const GROUP_ICON = { subagent: 'workflow', command: 'terminal' } as const;
+const GROUP_ICON = { subagent: 'workflow', workflow: 'layers', command: 'terminal' } as const;
+
+const RUN_KEY = {
+  subagent: { all: 'next.bg.agentsRun', of: 'next.bg.agentsRunOf' },
+  workflow: { all: 'next.flow.flowsRun', of: 'next.bg.agentsRunOf' },
+  command: { all: 'next.bg.commandsRun', of: 'next.bg.commandsRunOf' },
+} as const satisfies Record<TGroup, { all: string; of: string }>;
 
 /** The design's row states: run, wait (an idle teammate), done, stopped (a failed task reads as stopped with its own word). */
 const ROW_STATUS = {
@@ -69,14 +78,12 @@ const stateLabel = (task: BackgroundTask, now: number): string => {
 
 /** «3 из 8 работают» while some run, «8 работают» when all do; once none runs, how the others ended. */
 const summaryOf = (group: TGroup, tasks: readonly BackgroundTask[]): string => {
-  const agents = group === GROUP.subagent;
   const run = tasks.filter((x) => x.status === 'running').length;
   const idle = tasks.filter((x) => x.status === 'idle').length;
   const done = tasks.filter((x) => x.status === 'done').length;
   const stopped = tasks.length - run - idle - done;
-  if (run === tasks.length) return plural(run, agents ? 'next.bg.agentsRun' : 'next.bg.commandsRun');
-  if (run > 0)
-    return plural(run, agents ? 'next.bg.agentsRunOf' : 'next.bg.commandsRunOf', { total: tasks.length });
+  if (run === tasks.length) return plural(run, RUN_KEY[group].all);
+  if (run > 0) return plural(run, RUN_KEY[group].of, { total: tasks.length });
   const parts: string[] = [];
   if (idle) parts.push(plural(idle, 'next.bg.countIdle'));
   if (done) parts.push(plural(done, 'next.bg.countDone'));
@@ -104,19 +111,21 @@ const Row = ({
   onStop: () => void;
 }) => {
   const status = ROW_STATUS[task.status];
-  const agent = task.kind === 'subagent';
+  const flow = isWorkflow(task) ? task : null;
+  const agent = task.kind === 'subagent' || flow !== null;
   const mate = task.teammate === true;
-  const on = agent ? runsOn(task) : '';
+  const on = task.kind === 'subagent' ? runsOn(task) : '';
   // A subagent's row is quiet: no current tool or last words, only what it runs on; a teammate's says what it was
   // started for. A command keeps its own line.
   let last = agent ? '' : (task.last ?? '');
   if (mate) last = task.role ?? '';
+  if (flow) last = progressOf(flow.workflow);
   if (stopping) last = t('next.bg.stopping');
   else if (task.devServer) last = t('next.bg.devServer');
   const txt = (
     <span className="hx-bg__txt">
       <span className="hx-bg__top">
-        <span className="hx-bg__name">{task.title}</span>
+        <span className="hx-bg__name">{flow ? workflowName(flow) : task.title}</span>
         {mate && <span className="hx-bg__mate">{t('next.bg.teammate')}</span>}
         <span className="hx-bg__state">
           <span className="hx-bg__dot" />
@@ -224,10 +233,12 @@ const BackgroundPanel = forwardRef<HTMLElement, IBackgroundPanelProps>(
     );
     useSheetDrag(aside, () => onHide?.(), phone && shown && onHide !== undefined);
     const agents = tasks.filter((x) => x.kind === 'subagent');
+    const flows = orderAgents(tasks.filter((x) => x.kind === 'workflow'));
     const commands = tasks.filter((x) => x.kind === 'command');
     const split = splitAgents(agents);
     const groups = (
       [
+        { key: GROUP.workflow, label: t('next.bg.workflows'), rows: flows, head: flows, rest: [] },
         { key: GROUP.subagent, label: t('next.bg.agents'), rows: agents, head: split.head, rest: split.rest },
         { key: GROUP.command, label: t('next.bg.commands'), rows: commands, head: commands, rest: [] },
       ] as const

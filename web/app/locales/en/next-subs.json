@@ -10,5 +10,15 @@
   "next.subs.stateDone": "done",
   "next.subs.stateFailed": "failed",
   "next.subs.waiting": "No answer yet, the agent is still working",
-  "next.subs.noAnswer": "The agent returned nothing"
+  "next.subs.noAnswer": "The agent returned nothing",
+  "next.flow.kind": "Workflow",
+  "next.flow.stateRun": "running",
+  "next.flow.stateDone": "done",
+  "next.flow.stateFailed": "failed",
+  "next.flow.stateStopped": "stopped",
+  "next.flow.noPhase": "No phase",
+  "next.flow.flowsRun": {
+    "one": "{n} running",
+    "other": "{n} running"
+  }
 }

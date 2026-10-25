@@ -27,8 +27,6 @@ type Agent struct {
 	Done bool
 }
 
-type agentKey struct{ transcript, id string }
-
 type agentCache struct {
 	mtime time.Time
 	size  int64
@@ -36,7 +34,7 @@ type agentCache struct {
 }
 
 var (
-	agents   = map[agentKey]agentCache{}
+	agents   = map[string]agentCache{} // by the subagent's transcript
 	agentsMu sync.Mutex
 )
 
@@ -48,14 +46,18 @@ func AgentFiles(transcript, id string) (jsonl, meta string) {
 
 // ReadAgent reads a subagent of a session. A read of files that did not change since the last one is free.
 func ReadAgent(transcript, id string) Agent {
-	jsonl, metaFile := AgentFiles(transcript, id)
+	return ReadAgentFiles(AgentFiles(transcript, id))
+}
+
+// ReadAgentFiles reads a subagent from its transcript and meta file wherever they are (a workflow keeps its agents in
+// a folder of the run). A read of files that did not change since the last one is free.
+func ReadAgentFiles(jsonl, metaFile string) Agent {
 	st, err := os.Stat(jsonl)
 	if err != nil {
 		return readMeta(metaFile)
 	}
-	key := agentKey{transcript, id}
 	agentsMu.Lock()
-	c, ok := agents[key]
+	c, ok := agents[jsonl]
 	agentsMu.Unlock()
 	if ok && c.mtime.Equal(st.ModTime()) && c.size == st.Size() {
 		return c.agent
@@ -63,7 +65,7 @@ func ReadAgent(transcript, id string) Agent {
 	a := readMeta(metaFile)
 	scanAgent(jsonl, st.Size(), &a)
 	agentsMu.Lock()
-	agents[key] = agentCache{st.ModTime(), st.Size(), a}
+	agents[jsonl] = agentCache{st.ModTime(), st.Size(), a}
 	agentsMu.Unlock()
 	return a
 }

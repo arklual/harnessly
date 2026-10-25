@@ -6,12 +6,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/background"
 	"github.com/ly-solutions/harnessly/internal/wire"
+	"github.com/ly-solutions/harnessly/internal/workflows"
 )
 
 func TestTheWritersOfAnOutputFileEndAndOnlyThey(t *testing.T) {
@@ -261,5 +263,50 @@ func TestTeammatesBecomeSubagentRows(t *testing.T) {
 	now = now.Add(2 * time.Hour)
 	if got := b.Tasks(wire.Conversation{ID: "tab-x", Provider: wire.ProviderClaude, TranscriptPath: tr}, ""); len(got) != 1 || got[0].Title != "impl-h1" {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// A dynamic workflow is one task with its run: the phases of its script and the agents its journal started in each.
+// testdata is a scrubbed copy of two runs: one at work and one whose notification and final state say it is over.
+func TestAWorkflowListsItsPhasesAndAgents(t *testing.T) {
+	tr, err := filepath.Abs(filepath.Join("..", "..", "internal", "workflows", "testdata", "conv.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 10, 25, 10, 5, 0, 0, time.UTC)
+	b := v2Background{reader: &background.Reader{TempDir: t.TempDir(), UID: os.Getuid(), Now: func() float64 { return float64(now.UnixMilli()) }},
+		flows: &workflows.Reader{}, now: func() time.Time { return now }}
+	got := b.Tasks(wire.Conversation{ID: "tab-x", Provider: wire.ProviderClaude, TranscriptPath: tr}, "")
+	if len(got) != 2 {
+		t.Fatalf("%+v", got)
+	}
+	run, done := got[0], got[1]
+	for _, task := range got {
+		if err := task.Validate(); err != nil {
+			t.Errorf("%s: %v", task.ID, err)
+		}
+	}
+	if run.ID != "wq7m2kx4d" || run.Kind != wire.BgWorkflow || run.Status != wire.BgStatusRunning || run.EndedAt != nil ||
+		run.Title != "Review the checkout flow, then fix what the reviewers found" || run.Stoppable {
+		t.Fatalf("running %+v", run)
+	}
+	w := run.Workflow
+	if w.Name != "checkout-review" || w.ToolUseID == nil || *w.ToolUseID != "toolu_01Checkout" || len(w.Phases) != 3 {
+		t.Fatalf("run %+v", w)
+	}
+	var states []wire.BackgroundStatus
+	for _, a := range w.Phases[0].Agents {
+		states = append(states, a.Status)
+	}
+	if !slices.Equal(states, []wire.BackgroundStatus{wire.BgStatusDone, wire.BgStatusDone, wire.BgStatusFailed}) ||
+		w.Phases[1].Agents[0].Status != wire.BgStatusRunning || len(w.Phases[2].Agents) != 0 {
+		t.Fatalf("phases %+v", w.Phases)
+	}
+	if a := w.Phases[0].Agents[0]; a.Label != "review:payments" || a.Model == nil || *a.Model != "claude-sonnet-5-5" || a.Result == nil {
+		t.Fatalf("agent %+v", a)
+	}
+	if done.ID != "wz5n8rt1c" || done.Kind != wire.BgWorkflow || done.Status != wire.BgStatusDone || done.EndedAt == nil ||
+		done.Workflow.Name != "pricing-research" || len(done.Workflow.Phases[0].Agents) != 2 {
+		t.Fatalf("over %+v", done)
 	}
 }

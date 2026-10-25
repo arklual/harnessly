@@ -594,6 +594,26 @@ func (b BackgroundTask) Validate() error {
 	if b.Status == BgStatusIdle && !b.Teammate {
 		errs = append(errs, errors.New("status: only a teammate is idle"))
 	}
+	if (b.Workflow != nil) != (b.Kind == BgWorkflow) {
+		errs = append(errs, errors.New("workflow: a workflow and only it has one"))
+	}
+	if b.Workflow != nil {
+		errs = append(errs, under("workflow", b.Workflow.Validate()))
+	}
+	return errors.Join(errs...)
+}
+
+func (w WorkflowRun) Validate() error {
+	var errs []error
+	for i, p := range w.Phases {
+		for k, a := range p.Agents {
+			path := fmt.Sprintf("phases[%d].agents[%d]", i, k)
+			errs = append(errs, under(path, errors.Join(need("id", a.ID), in("status", a.Status, BackgroundStatuses))))
+			if a.Status == BgStatusIdle {
+				errs = append(errs, errors.New(path+".status: a workflow's agent is never idle"))
+			}
+		}
+	}
 	return errors.Join(errs...)
 }
 

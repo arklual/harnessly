@@ -44,6 +44,7 @@ export interface IStatusSource {
     teammates?: number;
     commands?: number;
     monitors?: number;
+    workflows?: number;
     command?: string;
     wakeupAt?: number;
   };
@@ -85,6 +86,7 @@ export const waitsForOf = (conv: Pick<IStatusSource, 'bgWait'>, now?: number): s
   const parts: string[] = [];
   if (wait.agents) parts.push(plural(wait.agents, 'next.chatStatus.wait.agents'));
   if (wait.teammates) parts.push(plural(wait.teammates, 'next.chatStatus.wait.teammates'));
+  if (wait.workflows) parts.push(plural(wait.workflows, 'next.chatStatus.wait.workflows'));
   if (wait.command) parts.push(t('next.chatStatus.wait.command', { title: wait.command }));
   else if (wait.commands) parts.push(plural(wait.commands, 'next.chatStatus.wait.commands'));
   if (wait.monitors) parts.push(plural(wait.monitors, 'next.chatStatus.wait.monitors'));

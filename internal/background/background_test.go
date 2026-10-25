@@ -311,3 +311,29 @@ func TestEndedAgentsAreKept(t *testing.T) {
 		t.Fatalf("%+v", ended[1])
 	}
 }
+
+// A Workflow call that started a run in the background is a task until its notification says it is over; then it is
+// remembered as ended, like a background agent. The transcript is a scrubbed copy of a real one.
+func TestAWorkflowRunsUntilItsNotification(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "workflows", "testdata", "conv.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newScan()
+	s.lines(strings.Split(strings.TrimSpace(string(raw)), "\n"), 0)
+	tasks := s.tasks(0)
+	if len(tasks) != 1 {
+		t.Fatalf("%+v", tasks)
+	}
+	if w := tasks[0]; w.ID != "wq7m2kx4d" || w.Kind != Workflow || w.RunID != "wf_3c9e1a7b-5d2" || w.ToolUseID != "toolu_01Checkout" ||
+		w.Label != "Review the checkout flow, then fix what the reviewers found" {
+		t.Fatalf("%+v", w)
+	}
+	ended := s.endedAgents()
+	if len(ended) != 1 || ended[0].ID != "wz5n8rt1c" || ended[0].Kind != Workflow || ended[0].Status != "completed" {
+		t.Fatalf("%+v", ended)
+	}
+	if got := Reconcile(tasks, &Counts{}); len(got) != 1 || got[0].Kind != Workflow {
+		t.Fatalf("the footer does not count workflows: %+v", got)
+	}
+}

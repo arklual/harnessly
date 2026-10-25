@@ -174,7 +174,7 @@ func (r *Reader) OutputFile(transcript string, t Task) string {
 func (r *Reader) aliveOnly(tasks []Task, transcript string) []Task {
 	out := []Task{}
 	for _, t := range tasks {
-		if t.Kind == Wakeup || t.Kind == Agent {
+		if t.Kind == Wakeup || t.Kind == Agent || t.Kind == Workflow {
 			out = append(out, t)
 			continue
 		}

@@ -134,7 +134,7 @@ func (c *conv) bgApply(list []wire.BackgroundTask, now time.Time) {
 }
 
 // bgAgents keeps the record's account of what the agent still waits for — subagents, teammates at work (an idle one
-// waits for a message, nothing waits for it), commands, monitors and its scheduled wakeup: the sidebar draws a chat that waits for any of them as at work, not as finished. A wakeup whose
+// waits for a message, nothing waits for it), workflows, commands, monitors and its scheduled wakeup: the sidebar draws a chat that waits for any of them as at work, not as finished. A wakeup whose
 // time has come is no longer waited for.
 func (c *conv) bgAgents(now time.Time) {
 	var w wire.BgWait
@@ -148,6 +148,8 @@ func (c *conv) bgAgents(now time.Time) {
 			w.Teammates++
 		case t.Kind == wire.BgSubagent:
 			w.Agents++
+		case t.Kind == wire.BgWorkflow:
+			w.Workflows++
 		case t.Monitor:
 			w.Monitors++
 		case t.Kind == wire.BgCommand:

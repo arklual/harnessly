@@ -965,6 +965,7 @@ type BgWait struct {
 	Teammates int `json:"teammates,omitempty"` // named teammates at work (one idle waits for a message, it is not waited for)
 	Commands  int `json:"commands,omitempty"`  // background shell commands running
 	Monitors  int `json:"monitors,omitempty"`  // monitors watching
+	Workflows int `json:"workflows,omitempty"` // dynamic workflows running
 	// Command is the title of the command when it is the only one running; absent otherwise.
 	Command string `json:"command,omitempty"`
 	// WakeupAt is when the agent's own scheduled wakeup comes (epoch ms); absent when none is pending.
@@ -973,7 +974,7 @@ type BgWait struct {
 
 // Total is how many pieces of work the wait holds.
 func (w BgWait) Total() int {
-	n := w.Agents + w.Teammates + w.Commands + w.Monitors
+	n := w.Agents + w.Teammates + w.Commands + w.Monitors + w.Workflows
 	if w.WakeupAt != nil {
 		n++
 	}
@@ -1003,6 +1004,37 @@ type BackgroundTask struct {
 	Effort *Effort `json:"effort,omitempty"`
 	Role   *string `json:"role,omitempty"`
 	Last   *string `json:"last,omitempty"`
+	// Workflow: what a workflow's run says — its phases and the agents it started in each. Only a workflow has it.
+	Workflow *WorkflowRun `json:"workflow,omitempty"`
+}
+
+// WorkflowRun is a dynamic workflow as its files tell it: the name and description of its script, the Workflow call
+// that started it (its tool entry in the feed) and its phases in the script's order, each with the agents started in
+// it so far.
+type WorkflowRun struct {
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	ToolUseID   *string         `json:"toolUseId"`
+	Phases      []WorkflowPhase `json:"phases"`
+}
+
+// WorkflowPhase is a stage of a workflow; a phase no agent has started in yet has none.
+type WorkflowPhase struct {
+	Title  string          `json:"title"`
+	Agents []WorkflowAgent `json:"agents"`
+}
+
+// WorkflowAgent is an agent a workflow started: its label in the script, the model it runs on, where it is, its last
+// step and the first words of what it returned. Its id names its transcript, so it opens in the pane as a subagent.
+type WorkflowAgent struct {
+	ID        string           `json:"id"`
+	Label     string           `json:"label"`
+	Status    BackgroundStatus `json:"status"`
+	StartedAt *Ms              `json:"startedAt"`
+	EndedAt   *Ms              `json:"endedAt"`
+	Model     *string          `json:"model"`
+	Last      *string          `json:"last"`
+	Result    *string          `json:"result"`
 }
 
 // ShotsMax is how many pictures a conversation lists.
@@ -2416,16 +2448,18 @@ var GateRefusals = []GateRefusal{GateRefusedMenuUnmatched}
 // GateCloseReasons is every GateCloseReason, in the schema's order.
 var GateCloseReasons = []GateCloseReason{ClosedAgentMovedOn, ClosedChatAbout, ClosedTurnEnded, ClosedAgentGone}
 
-// BackgroundKind is a subagent or a command.
+// BackgroundKind is a subagent, a command or a dynamic workflow.
 type BackgroundKind string
 
 const (
 	BgSubagent BackgroundKind = "subagent"
 	BgCommand  BackgroundKind = "command"
+	// BgWorkflow: a dynamic workflow, a script of the agent that starts subagents in the background phase by phase.
+	BgWorkflow BackgroundKind = "workflow"
 )
 
 // BackgroundKinds is every BackgroundKind, in the schema's order.
-var BackgroundKinds = []BackgroundKind{BgSubagent, BgCommand}
+var BackgroundKinds = []BackgroundKind{BgSubagent, BgCommand, BgWorkflow}
 
 // BackgroundStatus is where a background task is.
 type BackgroundStatus string
