@@ -26,6 +26,12 @@ describe('pictures a message names', () => {
     expect(withoutPaths(`до ${PASTE} после`, LISTED)).toBe('до после');
   });
 
+  it('drops the label and the empty code a path leaves', () => {
+    expect(withoutPaths(`Готово.\n\nСкриншот: ${SHOT}`, LISTED)).toBe('Готово.');
+    expect(withoutPaths(`Готово.\n- Screenshot: \`${SHOT}\``, LISTED)).toBe('Готово.');
+    expect(withoutPaths(`Сравни: было ${SHOT}, стало лучше`, LISTED)).toBe('Сравни: было , стало лучше');
+  });
+
   it('shows a card under the agent text, and a picture that does not load leaves none', () => {
     render(
       <MessagePictures.Provider value={{ pictures: LISTED, srcOf }}>

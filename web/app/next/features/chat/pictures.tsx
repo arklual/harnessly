@@ -41,14 +41,28 @@ export const namedIn = (text: string, pictures: readonly Picture[]): Picture[] =
     .sort((a, b) => a.at - b.at)
     .map((one) => one.picture);
 
-/** The text without the paths of its pictures, and without the blank lines and the spaces they leave. */
+/** A line left with only its label once the path went: «Скриншот:», «- Screenshot:». */
+const BARE_LABEL = /^[ \t]*(?:[-*][ \t]+)?[\p{L}\p{N} ]{1,40}:[ \t]*$/u;
+
+/**
+ * The text without the paths of its pictures, and without what they leave: an empty `code`, a line with only its
+ * label, the blank lines and the spaces.
+ */
 export const withoutPaths = (text: string, pictures: readonly Picture[]): string => {
   let out = text;
   for (const picture of pictures) {
     for (let at = indexOfPath(out, picture.text); at >= 0; at = indexOfPath(out, picture.text, at)) {
-      out = out.slice(0, at) + out.slice(at + picture.text.length);
+      out = out.slice(0, at) + '\u0000' + out.slice(at + picture.text.length);
     }
   }
+  out = out
+    .split('\n')
+    .map((line) => {
+      if (!line.includes('\u0000')) return line;
+      const left = line.replaceAll('`\u0000`', '').replaceAll('\u0000', '');
+      return BARE_LABEL.test(left) ? '' : left;
+    })
+    .join('\n');
   return out
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
