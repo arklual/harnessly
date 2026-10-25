@@ -19,6 +19,8 @@ type API struct {
 	L *Library
 	// Session: the request carries a page session. CLIToken: it carries the runtime's cli-token.
 	Session, CLIToken func(*http.Request) bool
+	// MachineAgent: the request is the machine agent's own (the access snapshot is taken from nobody else).
+	MachineAgent func(*http.Request) bool
 	// APIRefusal is the dispatcher's answer to a caller with neither; refused false for anyone else.
 	APIRefusal func(*http.Request) (status int, body any, h http.Header, refused bool)
 	// PlatformAPI prefixes the platform's routes.
