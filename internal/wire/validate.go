@@ -283,6 +283,12 @@ func (c Conversation) Validate() error {
 	if c.Recap != nil {
 		errs = append(errs, need("recap.text", c.Recap.Text))
 	}
+	if ts := c.TerminalStop; ts != nil {
+		errs = append(errs, in("terminalStop.by", ts.By, TerminalStopBys))
+		if ts.IdleMs < 0 {
+			errs = append(errs, errors.New("terminalStop.idleMs: negative"))
+		}
+	}
 	if p := c.PendingModel; p != nil {
 		errs = append(errs, need("pendingModel.id", p.ID))
 		if p.Effort != nil {
@@ -399,9 +405,38 @@ func (a AttachmentRef) Validate() error {
 	return errors.Join(need("id", a.ID), in("kind", a.Kind, AttachmentKinds))
 }
 
+// RefTitleMax and RefTargetMax bound a reference's words, in characters.
+const (
+	RefTitleMax  = 200
+	RefTargetMax = 4096
+)
+
+func (r MessageRef) Validate() error {
+	errs := []error{in("kind", r.Kind, RefKinds), need("id", r.ID)}
+	if utf8.RuneCountInString(r.ID) > RefTargetMax {
+		errs = append(errs, fmt.Errorf("id: longer than %d characters", RefTargetMax))
+	}
+	if utf8.RuneCountInString(r.Title) > RefTitleMax {
+		errs = append(errs, fmt.Errorf("title: longer than %d characters", RefTitleMax))
+	}
+	if utf8.RuneCountInString(r.Target) > RefTargetMax {
+		errs = append(errs, fmt.Errorf("target: longer than %d characters", RefTargetMax))
+	}
+	return errors.Join(errs...)
+}
+
+// refsValid checks a message's or a draft's references: at most RefsMax, each well formed.
+func refsValid(refs []MessageRef) error {
+	if len(refs) > RefsMax {
+		return fmt.Errorf("refs: more than %d", RefsMax)
+	}
+	return each("refs", refs)
+}
+
 func (m Message) Validate() error {
 	return errors.Join(
 		need("clientId", m.ClientID), convID("conversationId", m.ConversationID), each("attachments", m.Attachments),
+		refsValid(m.Refs),
 		in("mode", m.Mode, MessageModes), in("kind", m.Kind, MessageKinds), under("state", m.State.Validate()),
 		positive("rev", m.Rev),
 	)
@@ -761,6 +796,7 @@ func (c SendCmd) Validate() error {
 	for i, id := range c.AttachmentIDs {
 		errs = append(errs, need(fmt.Sprintf("attachmentIds[%d]", i), id))
 	}
+	errs = append(errs, refsValid(c.Refs))
 	return errors.Join(errs...)
 }
 
@@ -846,6 +882,7 @@ func (c ConversationMoveCmd) Validate() error {
 }
 
 func (c ConversationDeleteCmd) Validate() error  { return byID(c.OpID, c.ID) }
+func (c TerminalStopCmd) Validate() error        { return byID(c.OpID, c.ID) }
 func (c ConversationRestoreCmd) Validate() error { return byID(c.OpID, c.ID) }
 func (c ConversationResumeCmd) Validate() error {
 	if c.ID != "" {
@@ -908,3 +945,5 @@ func (r CmdResult) Validate() error {
 	}
 	return errors.Join(errs...)
 }
+
+func (s RuntimeSettings) Validate() error { return in("idleStop", s.IdleStop, IdleStops) }

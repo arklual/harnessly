@@ -16,12 +16,19 @@ import (
 const OwnerFile = ".owner.json"
 
 // Owner is the runtime and the person that made a project.
-type Owner struct{ User, Name string }
+// V is the version of the file (1 before projects were personal, 2 with "private"); Private: the project is personal
+// until the gateway says otherwise.
+type Owner struct {
+	User, Name string
+	V          int
+	Private    bool
+}
 
 // Mine: the project was made by the runtime asking.
 func (o Owner) Mine(id Identity) bool { return o.User != "" && o.User == id.Runtime }
 
-// SetOwner records the runtime's person as the owner of a project that has none yet; an existing record stays.
+// SetOwner records the runtime's person as the owner of a project that has none yet; an existing record stays. A new
+// project is personal: the file says so (v 2, "private").
 func (l *Library) SetOwner(id string) error {
 	file := l.ownerPath(id)
 	if file == "" {
@@ -34,7 +41,7 @@ func (l *Library) SetOwner(id string) error {
 	if err != nil {
 		return err
 	}
-	_, err = writeIfChanged(file, append(jsvalue.Stringify(jsvalue.NewObject("v", 1, "user", who.Runtime, "name", who.Person), "  "), '\n'))
+	_, err = writeIfChanged(file, append(jsvalue.Stringify(jsvalue.NewObject("v", 2, "user", who.Runtime, "name", who.Person, "private", true), "  "), '\n'))
 	return err
 }
 
@@ -60,5 +67,10 @@ func (l *Library) ReadOwner(id string) (Owner, bool) {
 	if !okUser || !okName {
 		return Owner{}, false
 	}
-	return Owner{User: user, Name: name}, true
+	out := Owner{User: user, Name: name, V: 1}
+	if v, ok := get(o, "v").(float64); ok && v >= 2 {
+		out.V = 2
+		out.Private = get(o, "private") == true
+	}
+	return out, true
 }

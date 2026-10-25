@@ -83,6 +83,19 @@ describe('readBridgeMessage', () => {
   it('reads where the page was scrolled to', () => {
     expect(readBridgeMessage({ type: 'tk:scroll', y: 240 })).toEqual({ k: 'scroll', y: 240 });
     expect(readBridgeMessage({ type: 'tk:scroll', y: -3 })).toEqual({ k: 'scroll', y: 0 });
+    expect(readBridgeMessage({ type: 'tk:wheel', x: 10, y: 20, dy: -8 })).toEqual({
+      k: 'wheel',
+      x: 10,
+      y: 20,
+      dy: -8,
+    });
+    expect(readBridgeMessage({ type: 'tk:wheel', x: 1, y: 1, dy: 1e9 })).toEqual({
+      k: 'wheel',
+      x: 1,
+      y: 1,
+      dy: 2000,
+    });
+    expect(readBridgeMessage({ type: 'tk:wheel', x: 'a', y: 1, dy: 1 })).toBeNull();
     expect(readBridgeMessage({ type: 'tk:scroll', y: '240' })).toBeNull();
     expect(readBridgeMessage({ type: 'tk:scroll' })).toBeNull();
   });

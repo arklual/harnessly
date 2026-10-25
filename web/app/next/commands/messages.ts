@@ -33,6 +33,7 @@ import type {
   MachineId,
   MessageKind,
   MessageMode,
+  MessageRef,
   PromoteTo,
 } from '@/next/protocol/v2';
 
@@ -40,6 +41,8 @@ export interface Outgoing {
   conversationId: ConvId;
   text: string;
   attachments?: AttachmentRef[];
+  /** The places it points at (a design, a document…): the runtime writes their block under the text. */
+  refs?: MessageRef[];
   mode?: MessageMode;
   kind?: MessageKind;
 }
@@ -103,6 +106,7 @@ export function newView(
     conversationId,
     text: out.text,
     attachments: out.attachments ?? [],
+    refs: out.refs ?? [],
     mode: out.mode ?? 'queue',
     kind: out.kind ?? 'prompt',
     // Written to a busy agent: it stands in the stack over the field from the first moment, not in the feed.
@@ -134,6 +138,7 @@ async function submit(clientId: ClientId): Promise<void> {
         attachmentIds: m.attachments.map((a) => a.id),
         mode: m.mode,
         kind: m.kind,
+        ...(m.refs && m.refs.length > 0 ? { refs: m.refs } : {}),
       },
       clientId,
     );
@@ -205,6 +210,7 @@ export function resendRefused(clientId: ClientId): ClientId | null {
     conversationId: m.conversationId,
     text: m.text,
     attachments: m.attachments,
+    refs: m.refs,
     mode: m.mode,
     kind: m.kind,
   });

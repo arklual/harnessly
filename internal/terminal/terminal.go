@@ -515,6 +515,9 @@ func (s *Server) find(session string) *conn {
 	return nil
 }
 
+// Attached: a page has the session's terminal open now.
+func (s *Server) Attached(session string) bool { return s.find(session) != nil }
+
 // Size is the size the page gave the session's terminal.
 func (s *Server) Size(session string) (cols, rows int, ok bool) {
 	c := s.find(session)

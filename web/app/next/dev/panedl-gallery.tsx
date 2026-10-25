@@ -1,6 +1,6 @@
 // Designly in the right pane on made-up data, for the eye and for screenshots (TCK-3156): ?dev=panedl with the
 // installation's next-ui feature. &view=library shows the library alone, &view=design (the default) an open design;
-// &states=0 gives the page no settings, &pages=1 only one page, &loading=1 keeps the page loading, &theme=light|dark and &lang=en|ru pick the look.
+// &states=0 gives the page no settings, &pages=1 only one page, &pages=many eight of them (the pager's list gets its search), &loading=1 keeps the page loading, &theme=light|dark and &lang=en|ru pick the look.
 // The chat's field on the left is the real composer: a block picked on the page lands in
 // it as a chip. The page is a blob document that speaks the slot's bridge, so picking and settings work as on a
 // machine. Never part of a production path.
@@ -33,6 +33,14 @@ const DESIGN = 'ostrovok';
 const PAGES: ISitePage[] = [
   { path: 'home.html', name: 'Главная' },
   { path: 'offer.html', name: 'Выдача' },
+];
+
+const MANY_PAGES: ISitePage[] = [
+  ...PAGES,
+  ...['Поиск', 'Отель', 'Бронь', 'Оплата', 'Профиль', 'Помощь'].map((name, i) => ({
+    path: `screens/${i + 1}.html`,
+    name,
+  })),
 ];
 
 /** The board: a phone's screen with the blocks the person can pick, speaking the bridge as the slot's does. */
@@ -145,16 +153,19 @@ const Viewer = ({
   states,
   dark,
   single,
+  many,
   loading,
 }: {
   states: boolean;
   dark: boolean;
   single: boolean;
+  many: boolean;
   loading: boolean;
 }) => {
   const [tab, setTab] = useState(FIRST);
   const [reloadKey, setReloadKey] = useState(0);
-  const pages = single ? PAGES.slice(0, 1) : PAGES;
+  const all = many ? MANY_PAGES : PAGES;
+  const pages = single ? all.slice(0, 1) : all;
   // A blob page is of the gallery's own origin, which the view can post to (a data: page has the origin «null»).
   const src = useMemo(
     () => URL.createObjectURL(new Blob([pageSource(states, dark)], { type: 'text/html' })),
@@ -276,6 +287,7 @@ const PanedlGallery = () => {
               states={query.states !== '0'}
               dark={dark}
               single={query.pages === '1'}
+              many={query.pages === 'many'}
               loading={query.loading === '1'}
             />
           )}

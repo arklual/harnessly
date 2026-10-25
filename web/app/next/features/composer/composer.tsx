@@ -19,7 +19,8 @@ import { KEY_ACTION, keyAction } from '@/next/features/composer/keys';
 import LimitsChip from '@/next/features/limits/limits-chip';
 import type { LimitsView } from '@/next/features/limits/model';
 import ModelPicker, { type IModelPickerProps } from '@/next/features/composer/model-picker';
-import PlusMenu from '@/next/features/composer/plus-menu';
+import PlusMenu, { type IPlusAttach } from '@/next/features/composer/plus-menu';
+import { RefChips, type IRefChip } from '@/next/features/chat/ref-chips';
 import { usePromptHistory } from '@/next/features/composer/prompt-history';
 import { useSlashPalette, type ISlashSource } from '@/next/features/composer/slash-palette';
 import type {
@@ -93,6 +94,11 @@ export interface IComposerProps {
   onRemoveQuote?: (id: string) => void;
   contexts?: ComposerContext[];
   onContext?: (id: string) => void;
+  /** The places attached to the message (a design, a document, a board, a file, an MR, a task): chips before the files. */
+  refs?: readonly IRefChip[];
+  onRemoveRef?: (ref: IRefChip) => void;
+  /** What «+» can attach besides files; without it only files, prompts and contexts. */
+  attach?: IPlusAttach | null;
   recording: Recording | null;
   /** Voice input; without it the microphone is not offered. */
   onMic?: () => void;
@@ -300,6 +306,7 @@ const Composer = (props: IComposerProps) => {
   const hasContent =
     value.trim().length > 0 ||
     (props.quotes?.length ?? 0) > 0 ||
+    (props.refs?.length ?? 0) > 0 ||
     attachments.some((file) => file.status !== 'error');
   const canSend = hasContent && !tooLong && !failedFile;
   const working = mode === 'working';
@@ -447,6 +454,7 @@ const Composer = (props: IComposerProps) => {
               </button>
             </span>
           ))}
+          {props.refs && <RefChips refs={props.refs} onRemove={props.onRemoveRef} />}
           {attachments.map((file) => (
             <span
               key={file.id}
@@ -562,6 +570,7 @@ const Composer = (props: IComposerProps) => {
               onFiles={props.onFiles}
               onContext={(id) => props.onContext?.(id)}
               onPrompts={history.show}
+              attach={props.attach}
             />
             {picker && <ModelPicker {...picker} />}
             {props.limits && <LimitsChip view={props.limits} />}

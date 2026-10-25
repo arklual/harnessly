@@ -19,6 +19,7 @@ import ChatDock, { type IDockExtra } from '@/next/bindings/chat-dock';
 import { uploadSrc } from '@/next/commands/uploads';
 import { AttachmentSrc } from '@/next/ui/attachment-thumb';
 import { useFeedItems } from '@/next/bindings/feed-items';
+import { terminalStopText } from '@/next/bindings/shell-model';
 import { modelName, pickerAgentOf } from '@/next/features/composer/agents';
 import Feed from '@/next/features/chat/feed';
 import type { FeedItem } from '@/next/features/chat/types';
@@ -112,6 +113,7 @@ const ChatView = ({
   const record = useConversation(conv);
   const waitingAgents = useWaitingAgents(conv);
   const workingSince = record?.state.k === 'working' ? record.state.since : null;
+  const terminalStop = record ? terminalStopText(record) : null;
   const me = useMe();
   const shown = useFeedKinds();
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -257,6 +259,7 @@ const ChatView = ({
             enterAfter={feed?.subscribedAt ?? openedAt}
             machineName={machineView?.machine.name ?? machine}
             workingSince={workingSince}
+            terminalStop={terminalStop}
             waiting={waitingAgents.length > 0 ? { agents: waitingAgents, onOpen: onShowBackground } : null}
             modelLabel={modelLabel}
             onOpenFile={onOpenFile}

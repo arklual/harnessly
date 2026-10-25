@@ -35,7 +35,8 @@ const paceOf = (status: string): TPace | null => {
 
 const FIXED: Record<Exclude<TRoute['kind'], 'chat' | 'site'>, { icon: string; title: () => string }> = {
   [ROUTE.home]: { icon: 'house', title: () => t('next.tabs.home') },
-  [ROUTE.designly]: { icon: 'palette', title: () => 'Designly' },
+  [ROUTE.designly]: { icon: 'palette', title: () => t('next.tabs.designly') },
+  [ROUTE.invite]: { icon: 'palette', title: () => t('next.tabs.sinopia') },
   [ROUTE.apps]: { icon: 'app-window', title: () => t('next.sidebar.apps') },
   [ROUTE.settings]: { icon: 'settings', title: () => t('next.shell.settings') },
   [ROUTE.stats]: { icon: 'chart-column', title: () => t('next.sidebar.stats') },

@@ -61,7 +61,12 @@ import type { ConvId, MachineId, PromoteTo } from '@/next/protocol/v2';
 import { reconnectNow, useConnection } from '@/next/stores/connection';
 import { openGates, useFedClients, useGates, useQueue } from '@/next/stores/conversation';
 import { useConversation } from '@/next/stores/conversations';
-import { clearDraft, draftsStore, setDraft } from '@/next/stores/drafts';
+import { addDraftRef, clearDraft, draftsStore, removeDraftRef, setDraft } from '@/next/stores/drafts';
+import { attachedOf, refKey } from '@/next/features/chat/attached';
+import { designThumb } from '@/next/features/composer/attach-sources';
+import type { IPlusAttach } from '@/next/features/composer/plus-menu';
+import { openAttached } from '@/next/features/pane/open-attached';
+import { REFS_MAX } from '@/next/protocol/v2';
 import { useDraftField } from '@/next/bindings/use-draft';
 import { limitsOf, useMachine } from '@/next/stores/machines';
 import { useVoice } from '@/next/bindings/use-voice';
@@ -76,6 +81,7 @@ const rowOf = (m: MessageView): QueueRow => ({
   clientId: m.clientId,
   text: m.text,
   attachments: m.attachments,
+  refs: m.refs,
   state: m.state,
   steer: m.mode === 'steer',
   ahead: m.mode === 'now',
@@ -124,7 +130,7 @@ const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
   const gates = useGates(conv);
   const pending = usePendingMessages(conv);
   const fed = useFedClients(conv);
-  const { text, files, setText: onChange, read, field } = useDraftField(conv);
+  const { text, files, refs, setText: onChange, read, field } = useDraftField(conv);
   const uploads = useUploads(machine, conv, files);
   const quotes = useQuotes(conv);
   // The notes made on a design in the pane beside this chat ride in its field like quotes and go with the message.
@@ -208,6 +214,7 @@ const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
           ),
         ]),
         attachments: uploads.ready,
+        refs,
         mode: sendMode === 'now' ? straightTo(working) : 'queue',
       });
       extra?.onSent();
@@ -220,7 +227,7 @@ const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
       clearCarriedNotes(conv);
       uploads.reset();
     },
-    [machine, conv, text, quotes, designNotes, carried, uploads, question, working, extra],
+    [machine, conv, text, refs, quotes, designNotes, carried, uploads, question, working, extra],
   );
 
   // «Изменить»: the runtime lets the message go (pessimistic), and only then its text is back in the field.
@@ -234,15 +241,46 @@ const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
       const after = messagesStore.get(clientId);
       if (!after || after.state.k === 'done') return;
       const have = draftsStore.get(conv);
-      // The words come back into the text, the design's notes as chips: nobody edits the `<annotation>` markup by hand.
-      const back = readAnnotated(row.text);
+      // The words come back into the text, the design's notes and the attached places as chips: nobody edits the
+      // `<annotation>` or `<attached>` markup by hand.
+      const places = attachedOf(row.text, row.refs);
+      const back = readAnnotated(places.text);
       carryNotes(conv, back.notes);
+      const kept = have?.refs ?? [];
+      const keys = new Set(kept.map(refKey));
       setDraft(conv, {
         text: [back.text, have?.text ?? ''].filter(Boolean).join('\n\n'),
         attachments: [...row.attachments, ...(have?.attachments ?? [])],
+        refs: [
+          ...(row.refs?.length ? row.refs : places.refs).filter((r) => !keys.has(refKey(r))),
+          ...kept,
+        ].slice(0, REFS_MAX),
       });
     },
     [rows, conv],
+  );
+
+  // What «+» attaches besides files: places of the machine and the team, kept in the draft like the files. A design
+  // opens at once in this chat's pane, so the person sees what the agent is pointed at.
+  const cwd = record?.cwd ?? null;
+  const attachedKeys = useMemo(() => new Set(refs.map(refKey)), [refs]);
+  const attach = useMemo<IPlusAttach | null>(
+    () =>
+      record
+        ? {
+            scope: { machine, cwd },
+            attached: attachedKeys,
+            onAttach: (row) => {
+              addDraftRef(conv, row.ref, REFS_MAX);
+              if (row.ref.kind === 'design') openAttached(row.ref);
+            },
+          }
+        : null,
+    [record, machine, cwd, attachedKeys, conv],
+  );
+  const refChips = useMemo(
+    () => refs.map((r) => ({ ...r, thumb: r.kind === 'design' ? designThumb(machine, r.id) : null })),
+    [refs, machine],
   );
 
   // The pill shows what the agent last said; a change waits for its answer and a refusal says why.
@@ -334,6 +372,9 @@ const ChatDock = ({ conv, machine, extra = null }: IChatDockProps) => {
         onFiles={uploads.onFiles}
         onRemoveAttachment={uploads.onRemove}
         onRetryAttachment={uploads.onRetry}
+        refs={refChips}
+        onRemoveRef={(ref) => removeDraftRef(conv, ref)}
+        attach={attach}
         quotes={[
           ...quotes.map((q) => ({
             id: q.id,

@@ -29,6 +29,7 @@ export const FEATURES = [
   'drafts',
   'queue-move',
   'apps-hub',
+  'terminal-stop',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 export const REACHES = ['online', 'unreachable', 'unknown'] as const;
@@ -46,6 +47,12 @@ export const GOAL_STATUSES = ['active', 'paused', 'met'] as const;
 export type GoalStatus = (typeof GOAL_STATUSES)[number];
 export const TITLE_SOURCES = ['user', 'agent', 'first-message'] as const;
 export type TitleSource = (typeof TITLE_SOURCES)[number];
+/** Who stopped a chat's terminal: the person (terminal.stop) or the runtime, for standing idle. */
+export const TERMINAL_STOP_BYS = ['person', 'idle'] as const;
+export type TerminalStopBy = (typeof TERMINAL_STOP_BYS)[number];
+/** After how long without work the runtime stops a chat's terminal by itself. */
+export const IDLE_STOPS = ['off', '1h', '2h', '6h'] as const;
+export type IdleStop = (typeof IDLE_STOPS)[number];
 export const AGENT_STATE_KINDS = [
   'starting',
   'working',
@@ -118,6 +125,11 @@ export const PEER_NOTE_KINDS = ['message', 'done', 'idle', 'event'] as const;
 export type PeerNoteKind = (typeof PEER_NOTE_KINDS)[number];
 export const ATTACHMENT_KINDS = ['image', 'file'] as const;
 export type AttachmentKind = (typeof ATTACHMENT_KINDS)[number];
+/** What a message's reference points at (MessageRef): nothing is uploaded, the runtime writes a line for it. */
+export const REF_KINDS = ['design', 'doc', 'board', 'file', 'mr', 'task'] as const;
+export type RefKind = (typeof REF_KINDS)[number];
+/** How many references one message or draft carries. */
+export const REFS_MAX = 10;
 export const MESSAGE_MODES = ['queue', 'now', 'steer'] as const;
 export type MessageMode = (typeof MESSAGE_MODES)[number];
 export const MESSAGE_KINDS = ['prompt', 'command'] as const;
@@ -251,6 +263,7 @@ export const OPS = [
   'goal',
   'draft.set',
   'queue.move',
+  'terminal.stop',
 ] as const;
 export type Op = (typeof OPS)[number];
 export const PROMOTE_TOS = ['now', 'steer'] as const;
@@ -395,6 +408,8 @@ export interface Draft {
   text: string;
   /** The files already uploaded for the field; absent when none (a clear after a send empties them with the text). */
   attachments?: AttachmentRef[];
+  /** The places the field points at; absent when none. */
+  refs?: MessageRef[];
   rev: number;
   deviceId: string;
   at: Ms;
@@ -415,6 +430,9 @@ export interface Terminal {
 }
 export type DesignKind = 'site' | 'slides' | 'ds';
 export const DESIGN_KINDS: readonly DesignKind[] = ['site', 'slides', 'ds'];
+/** What a person may do in a project, weakest first. Absent from a runtime that does not restrict access. */
+export type DesignRole = 'view' | 'comment' | 'edit' | 'manage' | 'owner';
+export const DESIGN_ROLES: readonly DesignRole[] = ['view', 'comment', 'edit', 'manage', 'owner'];
 /** The body of POST /api/v2/designly/create. */
 export interface DesignlyCreate {
   title: string;
@@ -458,6 +476,7 @@ export interface DesignArtifact {
   convs: string[];
   touchedBy?: string[];
   owner?: DesignOwner;
+  role?: DesignRole;
 }
 /** The library: the port of its server on the machine, its folder, its projects. */
 export interface DesignLibrary {
@@ -908,7 +927,18 @@ export interface Conversation {
   bgWait?: BgWait; // what bgAgents is made of; absent when it waits for nothing
   pendingModel?: PendingModel; // a model change that waits for the agent; absent when none does
   modelLog?: ModelSwitch[]; // the changes applied, oldest first (the last 20); absent when there were none
+  terminalStop?: TerminalStop; // the terminal was stopped and the agent is not up again; absent otherwise
   rev: number;
+}
+/** When and why a chat's terminal was stopped; `idleMs` is how long it had stood idle (`by: idle` only). */
+export interface TerminalStop {
+  at: Ms;
+  by: TerminalStopBy;
+  idleMs?: number;
+}
+/** GET and PUT /api/v2/runtime-settings: the runtime's own settings, the machine's and not the person's. */
+export interface RuntimeSettings {
+  idleStop: IdleStop;
 }
 
 export type AgentState =
@@ -1012,12 +1042,26 @@ export interface AttachmentRef {
   kind: AttachmentKind;
   mime: string;
 }
+/**
+ * A place a message points the agent at: a design (its id; target ''), a document (slug or path), a board, a file of
+ * the project, a merge request, a task. The runtime appends their `<attached>` block to the message's text.
+ */
+export interface MessageRef {
+  kind: RefKind;
+  id: string;
+  /** What the chip says. */
+  title: string;
+  /** Where it is for the agent: a URL or a path; '' for a design. */
+  target: string;
+}
 
 export interface Message {
   clientId: ClientId; // UUIDv7 from the page; the idempotency key
   conversationId: ConvId;
   text: string;
   attachments: AttachmentRef[];
+  /** The places it points at; `text` already ends with their block. Absent when none. */
+  refs?: MessageRef[];
   mode: MessageMode;
   kind: MessageKind;
   createdAt: Ms;
@@ -1298,6 +1342,8 @@ export interface CommandBodies {
     attachmentIds: string[];
     mode: MessageMode;
     kind: MessageKind;
+    /** The places it points at; the runtime appends their block to the text. */
+    refs?: MessageRef[];
   };
   cancel: OpBody & { conversationId: ConvId; clientId: ClientId };
   retry: OpBody & { conversationId: ConvId; clientId: ClientId };
@@ -1336,10 +1382,13 @@ export interface CommandBodies {
     key: ConvId | typeof DRAFT_NEW;
     text: string;
     attachments?: AttachmentRef[];
+    refs?: MessageRef[];
     rev: number;
   };
   /** Puts a queued message before another queued one (null: at the end of the line). */
   'queue.move': OpBody & { conversationId: ConvId; clientId: ClientId; beforeClientId: ClientId | null };
+  /** Ends the chat's terminal (the agent and all under its pane); the chat stays and the next message resumes it. */
+  'terminal.stop': OpBody & { id: ConvId; force?: boolean };
 }
 export interface FirstMessage {
   clientId: ClientId;
@@ -1677,6 +1726,7 @@ const terminal: Decoder<Terminal> = object({
 });
 
 const designKind = oneOf(DESIGN_KINDS);
+const designRole = oneOf(DESIGN_ROLES);
 const designBoard: Decoder<DesignBoard> = object({ title: id, path: id });
 const designOwner: Decoder<DesignOwner> = object({ name: id, me: bool });
 const designArtifact: Decoder<DesignArtifact> = object(
@@ -1691,7 +1741,7 @@ const designArtifact: Decoder<DesignArtifact> = object(
     boards: array(designBoard),
     convs: array(convId),
   },
-  { touchedBy: array(convId), owner: designOwner },
+  { touchedBy: array(convId), owner: designOwner, role: designRole },
 );
 const designSystemInfo: Decoder<DesignSystemInfo> = object({ id, label: id, desc: str });
 const designlyPin: Decoder<DesignlyPin> = object({ id, pinned: bool });
@@ -1888,6 +1938,8 @@ const bgWait: Decoder<BgWait> = object(
   {},
   { agents: int, teammates: int, commands: int, monitors: int, command: str, wakeupAt: ms },
 );
+const terminalStop: Decoder<TerminalStop> = object({ at: ms, by: oneOf(TERMINAL_STOP_BYS) }, { idleMs: int });
+const runtimeSettings: Decoder<RuntimeSettings> = object({ idleStop: oneOf(IDLE_STOPS) });
 const conversation: Decoder<Conversation> = object(
   {
     id: convId,
@@ -1909,9 +1961,27 @@ const conversation: Decoder<Conversation> = object(
     gate: nullable(object({ kind: oneOf(GATE_KINDS), id: gateId })),
     rev: seq,
   },
-  { goal, recap, pendingModel, modelLog: array(modelSwitch), bgAgents: int, bgWait },
+  { goal, recap, pendingModel, modelLog: array(modelSwitch), bgAgents: int, bgWait, terminalStop },
 );
 
+const REF_TITLE_MAX = 200;
+const REF_TARGET_MAX = 4096;
+const bounded =
+  (max: number, d: Decoder<string>): Decoder<string> =>
+  (v, p) => {
+    const s = d(v, p);
+    return [...s].length <= max ? s : fail(p, `longer than ${max} characters`);
+  };
+const messageRef: Decoder<MessageRef> = object({
+  kind: oneOf(REF_KINDS),
+  id: bounded(REF_TARGET_MAX, id),
+  title: bounded(REF_TITLE_MAX, str),
+  target: bounded(REF_TARGET_MAX, str),
+});
+const messageRefs: Decoder<MessageRef[]> = (v, p) => {
+  const refs = array(messageRef)(v, p);
+  return refs.length <= REFS_MAX ? refs : fail(p, `more than ${REFS_MAX}`);
+};
 const draftKey: Decoder<Draft['key']> = (v, p) => (v === DRAFT_NEW ? DRAFT_NEW : convId(v, p));
 const draftText: Decoder<string> = (v, p) =>
   [...str(v, p)].length <= DRAFT_TEXT_MAX
@@ -1925,7 +1995,7 @@ const draftFiles: Decoder<AttachmentRef[]> = (v, p) => {
 };
 const draft: Decoder<Draft> = object(
   { key: draftKey, text: draftText, rev: seq, deviceId: id, at: ms },
-  { attachments: draftFiles },
+  { attachments: draftFiles, refs: messageRefs },
 );
 
 const attachmentRef: Decoder<AttachmentRef> = object({
@@ -1991,18 +2061,21 @@ const messageStateKinds = {
   cancelled: { by: constant('user') },
 } satisfies Record<MessageStateKind, Shape>;
 const messageState: Decoder<MessageState> = variants('k', messageStateKinds);
-const message: Decoder<Message> = object({
-  clientId: id,
-  conversationId: convId,
-  text: str,
-  attachments: array(attachmentRef),
-  mode: oneOf(MESSAGE_MODES),
-  kind: oneOf(MESSAGE_KINDS),
-  createdAt: ms,
-  attempts: int,
-  state: messageState,
-  rev: seq,
-});
+const message: Decoder<Message> = object(
+  {
+    clientId: id,
+    conversationId: convId,
+    text: str,
+    attachments: array(attachmentRef),
+    mode: oneOf(MESSAGE_MODES),
+    kind: oneOf(MESSAGE_KINDS),
+    createdAt: ms,
+    attempts: int,
+    state: messageState,
+    rev: seq,
+  },
+  { refs: messageRefs },
+);
 const queue: Decoder<Queue> = object({
   conversationId: convId,
   items: array(id),
@@ -2237,15 +2310,18 @@ const firstMessage: Decoder<FirstMessage> = object({ clientId: id, text: str, at
 const createBase = { opId: id, provider, model: nullable(model) };
 const commandBodies: { [K in Op]: Decoder<CommandBodies[K]> } = {
   send: (v, p) => {
-    const body = object({
-      opId: id,
-      clientId: id,
-      conversationId: convId,
-      text: str,
-      attachmentIds: array(id),
-      mode: oneOf(MESSAGE_MODES),
-      kind: oneOf(MESSAGE_KINDS),
-    })(v, p);
+    const body = object(
+      {
+        opId: id,
+        clientId: id,
+        conversationId: convId,
+        text: str,
+        attachmentIds: array(id),
+        mode: oneOf(MESSAGE_MODES),
+        kind: oneOf(MESSAGE_KINDS),
+      },
+      { refs: messageRefs },
+    )(v, p);
     return body.opId === body.clientId ? body : fail(`${p}.opId`, 'not the clientId');
   },
   cancel: object({ ...scoped, clientId: id }),
@@ -2295,8 +2371,12 @@ const commandBodies: { [K in Op]: Decoder<CommandBodies[K]> } = {
     beforeId: nullable(convId),
   }),
   goal: object({ opId: id, id: convId, text: str }),
-  'draft.set': object({ opId: id, key: draftKey, text: draftText, rev: seq }, { attachments: draftFiles }),
+  'draft.set': object(
+    { opId: id, key: draftKey, text: draftText, rev: seq },
+    { attachments: draftFiles, refs: messageRefs },
+  ),
   'queue.move': object({ ...scoped, clientId: id, beforeClientId: nullable(id) }),
+  'terminal.stop': object({ opId: id, id: convId }, { force: bool }),
 };
 
 const effectShape = { ch: channel, seq };
@@ -2385,4 +2465,5 @@ export const parsePage = {
   machineStop: (v: unknown): MachineStopped => machineStopped(v, '$'),
   apps: (v: unknown): AppsFeed => appsFeed(v, '$'),
   agentSettings: (v: unknown): AgentSettings => agentSettings(v, '$'),
+  runtimeSettings: (v: unknown): RuntimeSettings => runtimeSettings(v, '$'),
 };

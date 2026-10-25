@@ -794,7 +794,7 @@
   color: var(--hx-fg-3);
 }
 /* The grip carries a row to another place (use-drag): it takes the room of the status icon and a little more to be
-   hit, a line where the row would land shows on the edge of the row it is over, the carried row steps back. */
+   hit; the row itself follows the pointer and the others step aside for it (ui/use-drag, ui.css). */
 .hx-queue__grip {
   flex: none;
   width: 24px;
@@ -823,10 +823,6 @@
   outline: 1.5px solid var(--hx-border-strong);
   outline-offset: 0;
 }
-.hx-queue__grip[data-dragging='true'] {
-  opacity: 1;
-  cursor: grabbing;
-}
 .hx-queue[data-dragging] {
   user-select: none;
   -webkit-user-select: none;
@@ -835,8 +831,10 @@
 .hx-queue[data-dragging] :is(.hx-queue__grip, .hx-queue__del) {
   cursor: grabbing;
 }
-.hx-queue__row:has(.hx-queue__grip[data-dragging='true']) {
-  opacity: 0.4;
+.hx-queue__slot[data-dragging='true'] {
+  border-radius: var(--hx-radius-sm);
+  background: var(--hx-bg-raised);
+  box-shadow: var(--hx-shadow-md);
 }
 /* Dropped, and the runtime has not answered yet: the row waits where it was. */
 .hx-queue__row[data-moving='true'] {
@@ -860,9 +858,6 @@
 }
 .hx-queue__slot[data-drop-edge='after']::before {
   bottom: -1px;
-}
-.hx-dragghost[data-kind='queued'] {
-  max-width: min(420px, 78vw);
 }
 .hx-queue__main {
   flex: 1;
@@ -1889,5 +1884,254 @@
   }
   .hx-slash__foot {
     display: none;
+  }
+}
+
+/* «+» in a chat: groups with a quiet label, and the picker of a place in the same panel (TCK-3156). */
+.hx-plus__group {
+  display: flex;
+  flex-direction: column;
+}
+.hx-plus__label {
+  padding: 6px 10px 2px;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+  font-weight: var(--hx-weight-medium);
+}
+.hx-plus .hx-plus__pane {
+  animation: hx-pick-back 160ms var(--hx-ease-out) backwards;
+}
+.hx-plus .hx-plus__pane[data-sub='true'] {
+  animation-name: hx-pick-in;
+}
+.hx-plus.hx-plus--pick {
+  width: min(360px, calc(100vw - 32px));
+}
+.hx-pick__head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 4px 0 0;
+}
+.hx-pick__back {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--hx-fg-2);
+  cursor: pointer;
+}
+.hx-pick__back:hover,
+.hx-pick__back:focus-visible {
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-1);
+  outline: none;
+}
+.hx-pick__title {
+  font-size: var(--hx-text-sm);
+  font-weight: var(--hx-weight-medium);
+  color: var(--hx-fg-1);
+}
+.hx-pick__search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  margin: 4px 2px 6px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--hx-border);
+  background: var(--hx-bg-app);
+  color: var(--hx-fg-3);
+  transition: border-color 160ms var(--hx-ease-out);
+}
+.hx-pick__search:focus-within {
+  border-color: var(--hx-border-strong);
+}
+.hx-pick__search > input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--hx-fg-1);
+  font: inherit;
+  font-size: var(--hx-text-sm);
+}
+.hx-pick__search > input::-webkit-search-cancel-button {
+  display: none;
+}
+.hx-pick__list {
+  display: flex;
+  flex-direction: column;
+  max-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.hx-pick__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--hx-fg-1);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.hx-pick__row[aria-selected='true'] {
+  background: var(--hx-bg-hover);
+}
+.hx-pick__thumb {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--hx-bg-active);
+  color: var(--hx-fg-2);
+}
+.hx-pick[data-kind='design'] .hx-pick__thumb {
+  width: 44px;
+  aspect-ratio: 4 / 3;
+  height: auto;
+}
+.hx-pick__thumb > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+  display: block;
+}
+.hx-pick__text {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.hx-pick__name,
+.hx-pick__hint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hx-pick__name {
+  font-size: var(--hx-text-sm);
+}
+.hx-pick__hint {
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+}
+.hx-pick__check {
+  flex: none;
+  color: var(--hx-accent);
+}
+.hx-pick__state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 72px;
+  padding: 12px;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-sm);
+  text-align: center;
+}
+.hx-plus-sheet .hx-pick__list {
+  max-height: 56vh;
+}
+.hx-plus-sheet .hx-pick__row {
+  min-height: 52px;
+}
+.hx-plus-sheet .hx-pick__search {
+  height: 44px;
+}
+@media (pointer: coarse) {
+  .hx-pick__row {
+    min-height: 48px;
+  }
+}
+@keyframes hx-pick-in {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+}
+@keyframes hx-pick-back {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+}
+
+/* A place attached to the message: the chip opens it in the pane, × takes it out, and it leaves softly. */
+.hx-refchip__open {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hx-space-2);
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.hx-refchip__open:focus-visible {
+  outline: 2px solid var(--hx-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.hx-refchip .hx-attach__thumb {
+  color: var(--hx-fg-2);
+}
+.hx-refchip[data-ref='design'] .hx-attach__thumb[data-pic='true'] {
+  width: 32px;
+  height: 24px;
+  max-width: none;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 5px;
+}
+.hx-refchip .hx-attach__thumb > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+  display: block;
+}
+.hx-refchip[data-leaving] {
+  pointer-events: none;
+  animation: hx-ref-out 160ms ease-out forwards;
+}
+.hx-msg-user__refs .hx-refchip:hover {
+  background: var(--hx-bg-hover);
+}
+.hx-refline .hx-icon {
+  color: var(--hx-fg-3);
+}
+@keyframes hx-ref-out {
+  to {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-plus .hx-plus__pane,
+  .hx-refchip[data-leaving] {
+    animation: none;
   }
 }

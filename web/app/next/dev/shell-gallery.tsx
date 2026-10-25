@@ -334,10 +334,12 @@ const seedChats = (now: number): ISidebarChat[] => {
     createdAt: now - ago,
     lastPromptAt: now - ago,
     lastActivityAt: now - ago,
+    terminal: true,
+    canStopTerminal: true,
     ...extra,
   });
   return [
-    chat('c-release', 'Чеклист релиза 1.80', 3 * DAY, { pinned: FAVS !== 'none' }),
+    chat('c-release', 'Чеклист релиза 1.80', 3 * DAY, { pinned: FAVS !== 'none', terminal: false }),
     chat('c-onboarding', 'Онбординг в legalize', 5 * DAY, { pinned: FAVS !== 'none' }),
     chat('c-sidebar', 'Сайдбар нового интерфейса', 2 * MIN, {
       status: CHAT_STATUS.thinking,
@@ -516,6 +518,10 @@ const Gallery = () => {
   const [now] = useState(() => Date.now());
   const [chats, setChats] = useState<ISidebarChat[]>(() => seedChats(now));
   const [projects, setProjects] = useState<readonly ISidebarProject[]>(PROJECTS);
+  // The strip keeps its own order, as the tabs store does: a carried tab stays where it is put.
+  const [stripTabs, setStripTabs] = useState<readonly IStripTab[]>(
+    TABS === 'many' ? MANY_STRIP_TABS : STRIP_TABS,
+  );
   const [favorites, setFavorites] = useState<ISidebarFavorites>(
     FAVS === 'none' ? { groups: [], loose: [] } : SEED_FAVORITES,
   );
@@ -569,6 +575,8 @@ const Gallery = () => {
             createdAt: Date.now(),
             lastPromptAt: Date.now(),
             lastActivityAt: Date.now(),
+            terminal: true,
+            canStopTerminal: true,
           },
           ...current,
         ]),
@@ -735,12 +743,19 @@ const Gallery = () => {
       tabs={
         TABS ? (
           <TabStrip
-            tabs={TABS === 'many' ? MANY_STRIP_TABS : STRIP_TABS}
+            tabs={stripTabs}
             active={currentId ?? 'c-plan'}
             onActivate={setCurrentId}
             onClose={() => {}}
             onNew={() => setCurrentId(null)}
-            onMove={() => {}}
+            onMove={(id, index) =>
+              setStripTabs((current) => {
+                const tab = current.find((item) => item.id === id);
+                if (!tab) return current;
+                const rest = current.filter((item) => item.id !== id);
+                return [...rest.slice(0, index), tab, ...rest.slice(index)];
+              })
+            }
             onCloseOthers={() => {}}
             onCloseRight={() => {}}
           />

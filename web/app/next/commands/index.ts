@@ -80,6 +80,9 @@ export const deleteConversation = (m: MachineId, id: ConvId, force = false) =>
 export const restoreConversation = (m: MachineId, id: ConvId) =>
   runCommand(m, 'conversation.restore', { id });
 export const resumeConversation = (m: MachineId, id: ConvId) => runCommand(m, 'conversation.resume', { id });
+/** Ends the chat's terminal and all that runs in it; force stops an agent at work too. The chat stays. */
+export const stopTerminal = (m: MachineId, id: ConvId, force = false) =>
+  runCommand(m, 'terminal.stop', force ? { id, force } : { id });
 /** The model, its depth and ultracode for the chat; it takes at the first safe moment (pendingModel until then). */
 export const setModel = (
   m: MachineId,

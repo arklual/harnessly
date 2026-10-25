@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/ly-solutions/harnessly/internal/design"
 	"github.com/ly-solutions/harnessly/internal/designkit"
@@ -38,6 +39,30 @@ var _ wire.DesignlySource = (*v2Designly)(nil)
 type designlyState struct {
 	Kinds  map[string]wire.DesignKind `json:"kinds"`
 	Pinned map[string]bool            `json:"pinned"`
+	// AttachedDesigns are the designs a conversation outside their folders was pointed at from its composer, by the
+	// conversation's id: the library lists the conversation among each design's chats.
+	AttachedDesigns map[string][]string `json:"attachedDesigns,omitempty"`
+}
+
+// attachedMax is how many designs one conversation keeps linked; the oldest goes first.
+const attachedMax = 20
+
+// attachDesign links design to conv, the newest last.
+func attachDesign(st *designlyState, conv, design string) {
+	if st.AttachedDesigns == nil {
+		st.AttachedDesigns = map[string][]string{}
+	}
+	have := slices.DeleteFunc(slices.Clone(st.AttachedDesigns[conv]), func(id string) bool { return id == design })
+	have = append(have, design)
+	if len(have) > attachedMax {
+		have = have[len(have)-attachedMax:]
+	}
+	st.AttachedDesigns[conv] = have
+}
+
+// attachedTo says whether conv was pointed at design.
+func attachedTo(st designlyState, conv, design string) bool {
+	return slices.Contains(st.AttachedDesigns[conv], design)
 }
 
 func (d *v2Designly) load() designlyState {
@@ -134,12 +159,9 @@ func (d *v2Designly) Create(ctx context.Context, c wire.DesignlyCreate) (wire.De
 		return designlyFail(wire.RefuseInternal, locale.Pick("Project \""+project.Title+"\" was created, but the conversation did not start: ",
 			"Проект «"+project.Title+"» создан, но диалог не запустился: ")+why, project.ID)
 	}
-	// The owner is a note for the library's other runtimes: the project is made without it, nothing stops for it.
-	if err := lib.SetOwner(project.ID); err != nil {
-		if log := lib.Config().Log; log != nil {
-			log("warn", "design: the owner of a new project was not recorded", err)
-		}
-	}
+	// The owner file (personal, v2) is a note for the library's other runtimes and the gateway hears of the project:
+	// the project is made without them, nothing stops for it.
+	lib.AnnounceNew(project.ID)
 	if err := d.change(func(st *designlyState) { st.Kinds[project.ID] = c.Kind }); err != nil {
 		return wire.DesignlyCreated{}, notStarted(err.Error())
 	}
@@ -211,7 +233,8 @@ func (d *v2Designly) systemLine(sys string) (string, bool) {
 }
 
 func (d *v2Designly) Pin(_ context.Context, id string, pinned bool) error {
-	if d.api.L.ReadArtifact(id) == nil {
+	// A project the person has no role in answers as a missing one.
+	if d.api.L.ReadArtifact(id) == nil || !d.api.L.Can(id, design.RoleView) {
 		return designlyFail(wire.RefuseNotFound, locale.Pick("The design is gone", "Макета больше нет"), "")
 	}
 	return d.change(func(st *designlyState) {
@@ -221,6 +244,35 @@ func (d *v2Designly) Pin(_ context.Context, id string, pinned bool) error {
 			delete(st.Pinned, id)
 		}
 	})
+}
+
+// Line is a design attached to a message of conversation conv (convo.Refs): where the project is and the rules a
+// design dialog works by. The conversation is linked to the design, so the library lists it among the design's chats.
+func (d *v2Designly) Line(conv string, r wire.MessageRef) (string, wire.RefuseCode) {
+	lib := d.api.L
+	art, rules, _, err := lib.PrepareDialog(r.ID)
+	switch {
+	case errors.Is(err, design.ErrGone):
+		return "", wire.RefuseNotFound
+	case err != nil:
+		return "", wire.RefuseInternal
+	}
+	if err := d.change(func(st *designlyState) { attachDesign(st, conv, art.ID) }); err != nil {
+		if log := lib.Config().Log; log != nil {
+			log("warn", "design: the chat a design was attached to was not recorded", err)
+		}
+	}
+	return lib.AttachedLine(art, rules), ""
+}
+
+// v2Refs gives the conversations the library's designs once it is there (it is made after the runtime).
+type v2Refs struct{ v *v2Live }
+
+func (r v2Refs) Line(conv string, ref wire.MessageRef) (string, wire.RefuseCode) {
+	if r.v.designly == nil {
+		return "", wire.RefuseUnsupported
+	}
+	return r.v.designly.Line(conv, ref)
 }
 
 func (d *v2Designly) Library(ctx context.Context) (wire.DesignLibrary, error) {
@@ -234,20 +286,22 @@ func (d *v2Designly) Library(ctx context.Context) (wire.DesignLibrary, error) {
 		return wire.DesignLibrary{}, err
 	}
 	st := d.state()
-	arts := lib.ListArtifacts()
+	arts := lib.VisibleTo(lib.ListArtifacts())
 	out := wire.DesignLibrary{Port: port, Root: lib.Root(), Artifacts: make([]wire.DesignArtifact, 0, len(arts))}
 	touched := d.touched(convs.Conversations)
 	// Without an identity nobody is "me": the owners still show.
 	me, _ := lib.Identity()
+	now := time.Now()
 	for _, a := range arts {
 		dir := lib.ArtifactDir(a.ID)
 		item := wire.DesignArtifact{ID: a.ID, Title: a.Title, UpdatedAt: wire.Ms(a.UpdatedAt), Kind: kindOf(st, a.ID), Pinned: st.Pinned[a.ID],
-			ProjectPath: a.ProjectPath, Boards: []wire.DesignBoard{}, Convs: []string{}}
+			ProjectPath: a.ProjectPath, Boards: []wire.DesignBoard{}, Convs: []string{}, Role: wire.DesignRole(lib.RoleOf(a.ID, me, now))}
 		if a.Cover != nil && *a.Cover != "" {
 			item.Cover = a.Cover
 		}
 		if owner, ok := lib.ReadOwner(a.ID); ok {
 			item.Owner = &wire.DesignOwner{Name: owner.Name, Me: owner.Mine(me)}
+			lib.ClaimOnce(a.ID, owner, me)
 		}
 		for _, b := range a.Boards {
 			title := b.Title
@@ -259,7 +313,7 @@ func (d *v2Designly) Library(ctx context.Context) (wire.DesignLibrary, error) {
 			}
 		}
 		for _, c := range convs.Conversations {
-			if c.Cwd == dir || strings.HasPrefix(c.Cwd, dir+string(filepath.Separator)) {
+			if c.Cwd == dir || strings.HasPrefix(c.Cwd, dir+string(filepath.Separator)) || attachedTo(st, c.ID, a.ID) {
 				item.Convs = append(item.Convs, c.ID)
 			}
 		}
@@ -388,7 +442,7 @@ func (d *v2Designly) systems() []designSystem {
 	sort.Strings(ds)
 	for _, id := range ds {
 		a := lib.ReadArtifact(id)
-		if a == nil {
+		if a == nil || !lib.Can(id, design.RoleView) {
 			continue
 		}
 		scan(lib.ArtifactDir(id))

@@ -38,6 +38,7 @@ const RailChats = ({ chats, currentId, onOpen }: IRailChatsProps) => {
             type="button"
             className="hx-railchat"
             data-status={chat.status}
+            data-terminal={chat.terminal ? undefined : 'off'}
             data-tip={`${chat.title} · ${what}`}
             aria-label={`${chat.title} · ${what}`}
             aria-current={chat.id === currentId ? 'page' : undefined}

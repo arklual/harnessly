@@ -86,6 +86,7 @@ describe('v2 closed lists', () => {
     NoticeLevel: v2.NOTICE_LEVELS,
     PeerNoteKind: v2.PEER_NOTE_KINDS,
     AttachmentKind: v2.ATTACHMENT_KINDS,
+    RefKind: v2.REF_KINDS,
     MessageMode: v2.MESSAGE_MODES,
     MessageKind: v2.MESSAGE_KINDS,
     MessageStateKind: v2.MESSAGE_STATE_KINDS,
@@ -115,6 +116,7 @@ describe('v2 closed lists', () => {
     RefuseCode: v2.REFUSE_CODES,
     RetryableRefuseCode: v2.RETRYABLE_REFUSE_CODES,
     DesignKind: v2.DESIGN_KINDS,
+    DesignRole: v2.DESIGN_ROLES,
     FileKind: v2.FILE_KINDS,
     AppID: v2.APP_IDS,
     OpenTab: v2.OPEN_TABS,
@@ -132,6 +134,8 @@ describe('v2 closed lists', () => {
     MachineProcKind: v2.MACHINE_PROC_KINDS,
     MachineStopReason: v2.MACHINE_STOP_REASONS,
     TaskStatus: v2.TASK_STATUSES,
+    TerminalStopBy: v2.TERMINAL_STOP_BYS,
+    IdleStop: v2.IDLE_STOPS,
     HttpKind: Object.keys(parsePage),
   };
 

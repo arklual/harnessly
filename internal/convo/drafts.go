@@ -98,6 +98,9 @@ func (r *Runtime) draftSet(device string, m wire.DraftSetCmd) wire.CmdResult {
 	if len(m.Attachments) > 0 {
 		d.Attachments = slices.Clone(m.Attachments)
 	}
+	if len(m.Refs) > 0 {
+		d.Refs = slices.Clone(m.Refs)
+	}
 	seq := r.d.Publisher.Publish(wire.ChannelConvs, wire.DraftUpsertEv{Draft: d})
 	r.drafts[m.Key] = keptDraft{Draft: d, Seq: seq}
 	r.drafts.prune()

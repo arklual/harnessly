@@ -6,6 +6,7 @@ import { Group, LinkRow, MenuRow, SegRow, SwitchRow } from '@/next/features/sett
 import { t } from '@/next/i18n';
 import type { PersonSettings } from '@/next/stores/me';
 import type { TShownKind, TShownKinds } from '@/next/features/chat/outputs';
+import { IDLE_STOPS, type IdleStop } from '@/next/protocol/v2';
 
 /** The kinds of «Что показывать в ленте», in the order the rows go. */
 export const FEED_ROWS = [
@@ -47,6 +48,8 @@ export interface IGeneralSectionProps {
     /** The runtime signs the person in with a password, so there is a session to end. */
     canSignOut: boolean;
   };
+  /** When the runtime stops a terminal that stands idle; null when the machine cannot, so the row is not there. */
+  idleStop: IdleStop | null;
   /** The keys of the rows waiting for the machine. */
   busy: ReadonlySet<string>;
   onTheme: (theme: ThemeChoice) => void;
@@ -55,6 +58,7 @@ export interface IGeneralSectionProps {
   onTopTabs: (on: boolean) => void;
   onPaneAuto: (on: boolean) => void;
   onFeedKind: (kind: TShownKind, on: boolean) => void;
+  onIdleStop: (value: IdleStop) => void;
   onSignOut: () => void;
 }
 
@@ -93,6 +97,7 @@ const GeneralSection = ({
   feedKinds,
   language,
   account,
+  idleStop,
   busy,
   onTheme,
   onTextSize,
@@ -100,6 +105,7 @@ const GeneralSection = ({
   onTopTabs,
   onPaneAuto,
   onFeedKind,
+  onIdleStop,
   onSignOut,
 }: IGeneralSectionProps) => (
   <>
@@ -163,6 +169,19 @@ const GeneralSection = ({
         busy={busy.has('enterSends')}
         onChange={onEnterSends}
       />
+      {idleStop !== null && (
+        <SegRow
+          label={t('next.settings.general.idleStop')}
+          hint={t('next.settings.general.idleStop.hint')}
+          value={idleStop}
+          choices={IDLE_STOPS.map((value) => ({
+            value,
+            label: t(`next.settings.general.idleStop.${value}`),
+          }))}
+          busy={busy.has('idleStop')}
+          onPick={onIdleStop}
+        />
+      )}
     </Group>
     <Group title={t('next.settings.general.feed')}>
       {FEED_ROWS.map((kind) => (

@@ -10,6 +10,7 @@ package wire
 import (
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Proto is the protocol version of this package.
@@ -184,12 +185,69 @@ type Conversation struct {
 	// draws the chat as at work. BgWait says what the number is made of.
 	BgAgents int     `json:"bgAgents,omitempty"`
 	BgWait   *BgWait `json:"bgWait,omitempty"`
-	Rev      int64   `json:"rev"`
+	// TerminalStop says the conversation's terminal was stopped — by the person or for standing idle — while the agent
+	// is not running again; the feed ends with a quiet row about it. Absent otherwise.
+	TerminalStop *TerminalStop `json:"terminalStop,omitempty"`
+	Rev          int64         `json:"rev"`
 
 	// Server only: the tmux session, the transcript and the agent's session id.
 	Session        string `json:"-"`
 	TranscriptPath string `json:"-"`
 	AgentSessionID string `json:"-"`
+}
+
+// TerminalStop is when and why a conversation's terminal was stopped. IdleMs is how long it had stood idle when the
+// runtime stopped it (By idle); absent for a stop the person asked for.
+type TerminalStop struct {
+	At     Ms             `json:"at"`
+	By     TerminalStopBy `json:"by"`
+	IdleMs int64          `json:"idleMs,omitempty"`
+}
+
+// TerminalStopBy is who stopped a terminal: the person (terminal.stop) or the runtime, for standing idle.
+type TerminalStopBy string
+
+const (
+	TerminalStopPerson TerminalStopBy = "person"
+	TerminalStopIdle   TerminalStopBy = "idle"
+)
+
+// TerminalStopBys is every TerminalStopBy, in the schema's order.
+var TerminalStopBys = []TerminalStopBy{TerminalStopPerson, TerminalStopIdle}
+
+// IdleStop is after how long without work the runtime stops a conversation's terminal by itself; off never.
+type IdleStop string
+
+const (
+	IdleStopOff IdleStop = "off"
+	IdleStop1h  IdleStop = "1h"
+	IdleStop2h  IdleStop = "2h"
+	IdleStop6h  IdleStop = "6h"
+)
+
+// IdleStops is every IdleStop, in the schema's order; DefaultIdleStop is the one of a runtime nobody set.
+var (
+	IdleStops       = []IdleStop{IdleStopOff, IdleStop1h, IdleStop2h, IdleStop6h}
+	DefaultIdleStop = IdleStop2h
+)
+
+// After is the time an IdleStop names; 0 for off or a value it does not know.
+func (s IdleStop) After() time.Duration {
+	switch s {
+	case IdleStop1h:
+		return time.Hour
+	case IdleStop2h:
+		return 2 * time.Hour
+	case IdleStop6h:
+		return 6 * time.Hour
+	}
+	return 0
+}
+
+// RuntimeSettings are the settings of the runtime itself, the machine's and not the person's: GET and PUT
+// /api/v2/runtime-settings, kept in <data>/v2/runtime-settings.json.
+type RuntimeSettings struct {
+	IdleStop IdleStop `json:"idleStop"`
 }
 
 // ModelLogMax is how many applied changes of model a conversation keeps.
@@ -495,18 +553,36 @@ type AttachmentRef struct {
 	Mime string         `json:"mime"`
 }
 
+// MessageRef is a place a message points the agent at instead of carrying a file: a design of the library, a document
+// of the catalogue or of the project, a board, a file of the project, a merge request or a task. Nothing is uploaded:
+// the runtime writes a line for each under the person's words (internal/attach), so the agent knows where to look.
+type MessageRef struct {
+	Kind RefKind `json:"kind"`
+	// ID names it for the page and the runtime: a design's id, a document's slug or URL, a path, an MR's URL, a task key.
+	ID string `json:"id"`
+	// Title is what the chip says.
+	Title string `json:"title"`
+	// Target is where it is for the agent: a URL or a path; "" for a design, which the runtime finds by its id.
+	Target string `json:"target"`
+}
+
+// RefsMax is how many references one message or draft carries.
+const RefsMax = 10
+
 // Message is one message to an agent; ClientID, set by the page, is its idempotency key.
 type Message struct {
 	ClientID       string          `json:"clientId"`
 	ConversationID string          `json:"conversationId"`
 	Text           string          `json:"text"`
 	Attachments    []AttachmentRef `json:"attachments"`
-	Mode           MessageMode     `json:"mode"`
-	Kind           MessageKind     `json:"kind"`
-	CreatedAt      Ms              `json:"createdAt"`
-	Attempts       int             `json:"attempts"`
-	State          MessageState    `json:"state"`
-	Rev            int64           `json:"rev"`
+	// Refs are the places it points at; Text already ends with their block. Absent when none.
+	Refs      []MessageRef `json:"refs,omitempty"`
+	Mode      MessageMode  `json:"mode"`
+	Kind      MessageKind  `json:"kind"`
+	CreatedAt Ms           `json:"createdAt"`
+	Attempts  int          `json:"attempts"`
+	State     MessageState `json:"state"`
+	Rev       int64        `json:"rev"`
 
 	// Server only: when the text was typed and how long the transcript was then, to find its user entry.
 	TypedAt     Ms    `json:"-"`
@@ -1146,6 +1222,8 @@ type SendCmd struct {
 	AttachmentIDs  []string    `json:"attachmentIds"`
 	Mode           MessageMode `json:"mode"`
 	Kind           MessageKind `json:"kind"`
+	// Refs are the places the message points at; the runtime appends their block to Text. Absent when none.
+	Refs []MessageRef `json:"refs,omitempty"`
 }
 
 // CancelCmd takes a queued message out of the queue.
@@ -1277,6 +1355,15 @@ type ConversationDeleteCmd struct {
 	Force *bool  `json:"force,omitempty"`
 }
 
+// TerminalStopCmd ends the terminal of a conversation: its tmux session and everything that runs in it (the agent and
+// what the agent started). The conversation and its history stay; the next message starts the agent again on its
+// session. Force stops a working agent too.
+type TerminalStopCmd struct {
+	OpID  string `json:"opId"`
+	ID    string `json:"id"`
+	Force *bool  `json:"force,omitempty"`
+}
+
 // ConversationRestoreCmd brings a deleted conversation back within its 7 days.
 type ConversationRestoreCmd struct {
 	OpID string `json:"opId"`
@@ -1381,6 +1468,7 @@ func (ConversationRenameCmd) Op() Op  { return OpConversationRename }
 func (ConversationPinCmd) Op() Op     { return OpConversationPin }
 func (ConversationMoveCmd) Op() Op    { return OpConversationMove }
 func (ConversationDeleteCmd) Op() Op  { return OpConversationDelete }
+func (TerminalStopCmd) Op() Op        { return OpTerminalStop }
 func (ConversationRestoreCmd) Op() Op { return OpConversationRestore }
 func (ConversationResumeCmd) Op() Op  { return OpConversationResume }
 func (ModelCmd) Op() Op               { return OpModel }
@@ -1409,6 +1497,7 @@ func (c ConversationRenameCmd) OpKey() string  { return c.OpID }
 func (c ConversationPinCmd) OpKey() string     { return c.OpID }
 func (c ConversationMoveCmd) OpKey() string    { return c.OpID }
 func (c ConversationDeleteCmd) OpKey() string  { return c.OpID }
+func (c TerminalStopCmd) OpKey() string        { return c.OpID }
 func (c ConversationRestoreCmd) OpKey() string { return c.OpID }
 func (c ConversationResumeCmd) OpKey() string  { return c.OpID }
 func (c ModelCmd) OpKey() string               { return c.OpID }
@@ -1479,11 +1568,14 @@ const (
 	FeatureSettings    Feature = "settings"
 	FeatureDrafts      Feature = "drafts"
 	FeatureQueueMove   Feature = "queue-move"
-	FeatureAppsHub     Feature = "apps-hub"
+	// FeatureTerminalStop: terminal.stop ends a conversation's terminal, the runtime stops idle ones by itself, and
+	// GET/PUT /api/v2/runtime-settings say after how long.
+	FeatureTerminalStop Feature = "terminal-stop"
+	FeatureAppsHub      Feature = "apps-hub"
 )
 
 // Features is every Feature, in the schema's order.
-var Features = []Feature{FeatureQueue, FeatureSteer, FeatureQuestions, FeaturePermissions, FeatureBackground, FeatureModel, FeatureVoice, FeatureFiles, FeatureCheckpoints, FeatureDesignly, FeatureSearch, FeatureVault, FeaturePush, FeatureTerminal, FeatureMachine, FeatureApps, FeatureSettings, FeatureDrafts, FeatureQueueMove, FeatureAppsHub}
+var Features = []Feature{FeatureQueue, FeatureSteer, FeatureQuestions, FeaturePermissions, FeatureBackground, FeatureModel, FeatureVoice, FeatureFiles, FeatureCheckpoints, FeatureDesignly, FeatureSearch, FeatureVault, FeaturePush, FeatureTerminal, FeatureMachine, FeatureApps, FeatureSettings, FeatureDrafts, FeatureQueueMove, FeatureAppsHub, FeatureTerminalStop}
 
 // Reach is whether the cluster hears a machine; standalone it is always online.
 type Reach string
@@ -1741,6 +1833,21 @@ const (
 
 // AttachmentKinds is every AttachmentKind, in the schema's order.
 var AttachmentKinds = []AttachmentKind{AttachmentImage, AttachmentFile}
+
+// RefKind is what a MessageRef points at.
+type RefKind string
+
+const (
+	RefDesign RefKind = "design"
+	RefDoc    RefKind = "doc"
+	RefBoard  RefKind = "board"
+	RefFile   RefKind = "file"
+	RefMR     RefKind = "mr"
+	RefTask   RefKind = "task"
+)
+
+// RefKinds is every RefKind, in the schema's order.
+var RefKinds = []RefKind{RefDesign, RefDoc, RefBoard, RefFile, RefMR, RefTask}
 
 // MessageMode is when a message should reach the agent.
 type MessageMode string
@@ -2069,10 +2176,11 @@ const (
 	OpGoal                Op = "goal"
 	OpDraftSet            Op = "draft.set"
 	OpQueueMove           Op = "queue.move"
+	OpTerminalStop        Op = "terminal.stop"
 )
 
 // Ops is every Op, in the schema's order.
-var Ops = []Op{OpSend, OpCancel, OpRetry, OpPromote, OpAnswer, OpDecide, OpInterrupt, OpQueueResume, OpSeen, OpConversationCreate, OpConversationRename, OpConversationPin, OpConversationMove, OpConversationDelete, OpConversationRestore, OpConversationResume, OpModel, OpBgStop, OpProjectCreate, OpFavGroupCreate, OpFavGroupRename, OpFavGroupDelete, OpFavGroupMove, OpFavPlace, OpGoal, OpDraftSet, OpQueueMove}
+var Ops = []Op{OpSend, OpCancel, OpRetry, OpPromote, OpAnswer, OpDecide, OpInterrupt, OpQueueResume, OpSeen, OpConversationCreate, OpConversationRename, OpConversationPin, OpConversationMove, OpConversationDelete, OpConversationRestore, OpConversationResume, OpModel, OpBgStop, OpProjectCreate, OpFavGroupCreate, OpFavGroupRename, OpFavGroupDelete, OpFavGroupMove, OpFavPlace, OpGoal, OpDraftSet, OpQueueMove, OpTerminalStop}
 
 // PromoteTo is where promote moves a queued message.
 type PromoteTo string

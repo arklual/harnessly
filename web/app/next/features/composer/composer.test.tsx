@@ -212,12 +212,12 @@ describe('Queue row controls', () => {
     expect(screen.queryAllByRole('button', { name: 'Drag to change the order' })).toHaveLength(0);
   });
 
-  it('a grip is picked up as the queue\u2019s own kind, carrying the row\u2019s words', () => {
+  it('a grip is picked up as the queue\u2019s own kind, carrying its whole row', () => {
     rowsOf(waiting('a'), waiting('b'))(vi.fn(() => Promise.resolve()));
     const [grip] = screen.getAllByRole('button', { name: 'Drag to change the order' });
     expect(grip.getAttribute('data-drag')).toBe('queued');
     expect(grip.getAttribute('data-drag-id')).toBe('a');
-    expect(grip.getAttribute('data-drag-label')).toBe('message a');
+    expect(grip.getAttribute('data-drag-box')).toBe('drop');
   });
 
   it('↓ on a grip moves the row one place down, ↑ one up, and the ends of the line do not move', async () => {
@@ -259,14 +259,19 @@ describe('Queue rows carried by the grip', () => {
     });
   };
   const slotOf = (id: string) => document.querySelector<HTMLElement>(`[data-drop-id="${id}"]`) as HTMLElement;
-  let under: Element | null = null;
+  // A move is drawn on the next frame; a let-go row eases into its place before the move goes out.
+  const frame = () => act(() => void vi.advanceTimersByTime(16));
+  const settle = () => act(() => void vi.advanceTimersByTime(200));
 
   beforeEach(() => {
-    under = null;
-    document.elementFromPoint = () => under;
+    vi.useFakeTimers();
   });
-  // The click that ends a drag is eaten until the next task; no test hands it on to the next one.
-  afterEach(() => new Promise((done) => setTimeout(done, 0)));
+  // The click that ends a drag is eaten until the next task, and a drop waits a while for its order; no test hands
+  // either on to the next one.
+  afterEach(() => {
+    act(() => void vi.advanceTimersByTime(3000));
+    vi.useRealTimers();
+  });
 
   const setup = (onMove = vi.fn(() => Promise.resolve())) => {
     render(
@@ -288,48 +293,54 @@ describe('Queue rows carried by the grip', () => {
     return { onMove, grip: screen.getAllByRole('button', { name: 'Drag to change the order' })[0] };
   };
 
-  it('drops the row under the pointer after the row it is over: a line shows where, the move goes on the drop', () => {
+  it('carries the row itself past the one it is over, which steps aside; the move goes out once it has settled', () => {
     const { onMove, grip } = setup();
     pointer('pointerdown', grip, 10, 110);
     pointer('pointermove', window, 10, 170);
-    under = slotOf('b');
-    pointer('pointermove', window, 10, 170);
-    expect(slotOf('b').getAttribute('data-drop-edge')).toBe('after');
-    expect(grip.getAttribute('data-dragging')).toBe('true');
+    frame();
+    expect(slotOf('a').getAttribute('data-dragging')).toBe('true');
+    expect(slotOf('a').style.transform).toBe('translate3d(0, 60px, 0)');
+    expect(slotOf('b').style.transform).toBe('translate3d(0, -40px, 0)');
+    expect(slotOf('c').style.transform).toBe('');
     expect(onMove).not.toHaveBeenCalled();
     pointer('pointerup', window, 10, 170);
+    expect(slotOf('a').style.transform).toBe('translate3d(0, 40px, 0)');
+    settle();
     expect(onMove).toHaveBeenCalledWith('a', 'c');
-    expect(slotOf('b').hasAttribute('data-drop-edge')).toBe(false);
   });
 
-  it('puts the row last when it is dropped on the lower half of the last one', () => {
+  it('puts the row last when it is carried past the middle of the last one', () => {
     const { onMove, grip } = setup();
     pointer('pointerdown', grip, 10, 110);
-    under = slotOf('c');
     pointer('pointermove', window, 10, 205);
     pointer('pointerup', window, 10, 205);
+    settle();
     expect(onMove).toHaveBeenCalledWith('a', null);
   });
 
-  it('shows no line over the row\u2019s own place and moves nothing', () => {
+  it('moves nothing and nobody steps aside while the row stays over its own place', () => {
     const { onMove, grip } = setup();
     pointer('pointerdown', grip, 10, 110);
-    under = slotOf('a');
     pointer('pointermove', window, 10, 130);
-    expect(slotOf('a').hasAttribute('data-drop-edge')).toBe(false);
+    frame();
+    expect(slotOf('b').style.transform).toBe('');
     pointer('pointerup', window, 10, 130);
+    settle();
     expect(onMove).not.toHaveBeenCalled();
+    expect(slotOf('a').style.transform).toBe('');
   });
 
-  it('Escape puts the row down where it was', () => {
+  it('Escape eases the row back where it was', () => {
     const { onMove, grip } = setup();
     pointer('pointerdown', grip, 10, 110);
-    under = slotOf('c');
     pointer('pointermove', window, 10, 170);
     fireEvent.keyDown(window, { key: 'Escape' });
     pointer('pointerup', window, 10, 170);
+    settle();
     expect(onMove).not.toHaveBeenCalled();
-    expect(grip.hasAttribute('data-dragging')).toBe(false);
+    expect(slotOf('a').hasAttribute('data-dragging')).toBe(false);
+    expect(slotOf('a').style.transform).toBe('');
+    expect(slotOf('b').style.transform).toBe('');
   });
 });
 
@@ -462,5 +473,19 @@ describe('Composer field height', () => {
       heightSpy.mockRestore();
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('Composer with attached places', () => {
+  const refs = [{ kind: 'task', id: 'TCK-1', title: 'TCK-1' }] as const;
+
+  it('sends places alone, and each has its ×', () => {
+    const onSubmit = vi.fn();
+    const onRemoveRef = vi.fn();
+    render(<Composer {...props({ value: '', mode: 'idle', onSubmit, refs: [...refs], onRemoveRef })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(onSubmit).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove TCK-1' }));
+    expect(onRemoveRef).toHaveBeenCalledWith(expect.objectContaining({ id: 'TCK-1' }));
   });
 });

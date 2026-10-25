@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/ly-solutions/harnessly/internal/attach"
 	"github.com/ly-solutions/harnessly/internal/convo"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
@@ -888,6 +889,8 @@ func (s *Service) Do(ctx context.Context, device string, cmd wire.Command) wire.
 		}
 		cv.deleted = true
 		return wire.Accepted(wire.ChannelConvs, s.pub(wire.ChannelConvs, wire.ConversationRemovedEv{ID: cv.rec.ID}))
+	case wire.TerminalStopCmd:
+		return s.terminalStop(c)
 	case wire.ConversationRestoreCmd:
 		cv := s.convs[c.ID]
 		if cv == nil || !cv.deleted {
@@ -1076,7 +1079,16 @@ func (s *Service) send(c wire.SendCmd) wire.CmdResult {
 		}
 		atts = append(atts, ref)
 	}
-	m := wire.Message{ClientID: c.ClientID, ConversationID: cv.rec.ID, Text: c.Text, Attachments: atts, Mode: c.Mode, Kind: c.Kind,
+	text := c.Text
+	if len(c.Refs) > 0 {
+		// The fake names a design by its id only: it has no library.
+		items := make([]attach.Item, 0, len(c.Refs))
+		for _, r := range c.Refs {
+			items = append(items, attach.Item{Ref: r, Line: attach.LineOf(r)})
+		}
+		text = attach.With(text, attach.Block(items))
+	}
+	m := wire.Message{ClientID: c.ClientID, ConversationID: cv.rec.ID, Text: text, Attachments: atts, Refs: slices.Clone(c.Refs), Mode: c.Mode, Kind: c.Kind,
 		CreatedAt: s.now(), State: wire.MessageState{K: wire.MsgQueued, Position: 1, Reason: wire.QueuedBehind}, Rev: 1}
 	cv.snap.Messages = append(cv.snap.Messages, m)
 	if c.Mode == wire.ModeSteer && cv.rec.State.K == wire.StateWorking && cv.typing == "" {
@@ -1486,6 +1498,7 @@ func (s *Service) resume(c wire.ConversationResumeCmd) wire.CmdResult {
 	case cv.rec.State.K != wire.StateStopped && cv.rec.State.K != wire.StateLaunchFailed:
 		return wire.Accepted(wire.ChannelConvs, s.opt.Hub.Seq(wire.ChannelConvs))
 	}
+	cv.rec.TerminalStop = nil
 	seq := s.setState(cv, wire.AgentState{K: wire.StateStarting, Since: s.now(), Step: wire.StepPrompt, Wait: s.wait(wire.LaunchSlowMs, wire.LaunchDeadline)})
 	if p := cv.snap.Queue.Paused; p != nil && (p.Reason == wire.PausedLaunchFailed || p.Reason == wire.PausedAgentGone) {
 		cv.snap.Queue.Paused = nil
@@ -1493,6 +1506,26 @@ func (s *Service) resume(c wire.ConversationResumeCmd) wire.CmdResult {
 	}
 	s.launch(cv, nil, false)
 	return wire.Accepted(wire.ChannelConvs, seq)
+}
+
+// terminalStop is terminal.stop by the runtime's rules: a running agent's terminal ends (a working one only with
+// force), the conversation stays stopped and resumable, and its record says who stopped it.
+func (s *Service) terminalStop(c wire.TerminalStopCmd) wire.CmdResult {
+	cv, err := s.get(c.ID)
+	if err != nil {
+		return wire.Refused(wire.RefuseNotFound)
+	}
+	switch cv.rec.State.K {
+	case wire.StateStopped, wire.StateGone, wire.StateLaunchFailed, wire.StateStarting:
+		return wire.Refused(wire.RefuseAgentGone)
+	}
+	if working(cv) && (c.Force == nil || !*c.Force) {
+		return wire.Refused(wire.RefuseAgentWorking)
+	}
+	now := s.now()
+	cv.rec.State = wire.AgentState{K: wire.StateStopped, Since: now, Resumable: true}
+	cv.rec.TerminalStop = &wire.TerminalStop{At: now, By: wire.TerminalStopPerson}
+	return wire.Accepted(wire.ChannelConvs, s.upsert(cv))
 }
 
 func (s *Service) bgStop(c wire.BgStopCmd) wire.CmdResult {

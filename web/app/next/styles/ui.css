@@ -1041,3 +1041,42 @@ button[data-pic='true']:focus-visible {
 :is(.hx-attach__thumb, .hx-queue__file)[data-broken='true']:hover {
   background: var(--hx-bg-hover);
 }
+
+/* ── A row carried by hand (ui/use-drag) ──
+   The list says it is carrying (`data-dragging="<kind>"`) and holds the drag until the new order has come
+   (`data-drag-held`). The carried row (`data-dragging="true"`) moves by a transform written once a frame, so it has no
+   easing of its own until it is let go (`data-drag-settle`); its neighbours (`data-drag-shift`) ease aside. The boxes
+   around it (`data-drag-host`) let it out of their clip and over what follows them. While it is carried nothing under
+   the pointer hovers, tips or opens: the list alone takes the pointer. */
+.hx-root {
+  --hx-drag-ms: 180ms;
+}
+[data-drag-held][data-dragging] {
+  cursor: grabbing;
+  user-select: none;
+  -webkit-user-select: none;
+}
+[data-drag-held][data-dragging] * {
+  pointer-events: none;
+}
+[data-drag-held] [data-dragging='true'] {
+  position: relative;
+  z-index: 5;
+  transition: none;
+  will-change: transform;
+}
+[data-drag-held] [data-drag-shift],
+[data-drag-held] [data-dragging='true'][data-drag-settle] {
+  transition: transform var(--hx-drag-ms, 180ms) var(--hx-ease-out);
+}
+[data-drag-held] [data-drag-host] {
+  position: relative;
+  z-index: 5;
+  overflow: visible;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-drag-held] [data-drag-shift],
+  [data-drag-held] [data-dragging='true'][data-drag-settle] {
+    transition: none;
+  }
+}

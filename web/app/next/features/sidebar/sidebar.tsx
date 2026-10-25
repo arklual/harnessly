@@ -35,11 +35,9 @@ import {
   shiftGroupPlan,
   shiftPlan,
   type IFavGroupView,
-  type TDragKind,
   type TDropPlan,
 } from '@/next/features/sidebar/favorites';
 import { DAY_GROUP, sectionsOf, type TDayGroup } from '@/next/features/sidebar/group';
-import DragGhost from '@/next/ui/drag-ghost';
 import MenuPanel, { useMenuActions } from '@/next/ui/menu-panel';
 import useDrag from '@/next/ui/use-drag';
 import MachineAlert from '@/next/features/sidebar/machine-alert';
@@ -175,8 +173,6 @@ const NavItem = ({ icon, label, current, dot, expanded, index, onClick, children
     )}
   </div>
 );
-
-const ghostIcon = (kind: TDragKind) => (kind === DRAG.group ? 'folder' : 'message-square');
 
 const ProfileButton = ({
   person,
@@ -325,9 +321,10 @@ const Sidebar = ({
   useLayoutEffect(() => {
     latest.current = { actions, run, onOpen, renameEnd, favView };
   });
-  const { onCopyLink, onTerminal } = actions;
+  const { onCopyLink, onTerminal, onStopTerminal } = actions;
   const hasCopyLink = onCopyLink !== undefined;
   const hasTerminal = onTerminal !== undefined;
+  const hasStopTerminal = onStopTerminal !== undefined;
   const handlers = useMemo<IRowHandlers>(() => {
     const act = (id: string, failure: string, action: (now: IChatActions) => Promise<unknown> | undefined) =>
       void latest.current.run(id, failure, () => action(latest.current.actions) ?? Promise.resolve());
@@ -354,8 +351,11 @@ const Sidebar = ({
         ? (id) => act(id, t('next.sidebar.copyFailed'), (now) => now.onCopyLink?.(id))
         : undefined,
       terminal: hasTerminal ? (id) => latest.current.actions.onTerminal?.(id) : undefined,
+      stopTerminal: hasStopTerminal
+        ? (id) => act(id, t('next.sidebar.stopTerminalFailed'), (now) => now.onStopTerminal?.(id))
+        : undefined,
     };
-  }, [hasCopyLink, hasTerminal]);
+  }, [hasCopyLink, hasTerminal, hasStopTerminal]);
 
   const renderRow = (chat: ISidebarChat, variant: TRowVariant, enter?: IRowEnter) => (
     <ChatRow
@@ -447,13 +447,12 @@ const Sidebar = ({
     }
   };
 
-  const drag = useDrag({
+  useDrag({
     listRef,
     dragKinds: DRAG_KINDS,
     dropKinds: DROP_KINDS,
     lined: (source, target) =>
       target.kind === DROP.chat || (target.kind === DROP.group && source.kind === DRAG.group),
-    labelOf: (el) => el.querySelector('.hx-item__title')?.textContent ?? '',
     resolve: (source, target) => {
       const plan = resolveDrop(source, target, favView, chats ?? []);
       if (!plan) return null;
@@ -769,7 +768,6 @@ const Sidebar = ({
         />
       </div>
       {railTip.tip}
-      <DragGhost ghost={drag.ghost} nodeRef={drag.ghostRef} iconOf={ghostIcon} />
     </aside>
   );
 };

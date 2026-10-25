@@ -11,6 +11,8 @@ const chat = (id: string, at: number, status: ISidebarChat['status']): ISidebarC
   createdAt: at,
   lastPromptAt: at,
   lastActivityAt: at,
+  terminal: true,
+  canStopTerminal: true,
 });
 
 describe('activeChats', () => {
