@@ -2,7 +2,7 @@
 // work folds into «Worked 4 min · 12 actions» with the answer below, and what it made stays at the bottom. A turn
 // that ended without an answer says how: «Turn interrupted» with the reason and Continue / Retry turn, or «Stopped by
 // you».
-import { memo, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, memo, useEffect, useState, type ReactNode } from 'react';
 import { useSeen } from '@/next/ui/presence';
 import Md from '@/next/features/chat/md';
 import NowBlock from '@/next/features/chat/now';
@@ -10,7 +10,7 @@ import Steps from '@/next/features/chat/steps';
 import SubsBlock from '@/next/features/subagents/subs-block';
 import UserMessage from '@/next/features/chat/user-message';
 import Outputs from '@/next/features/chat/outputs';
-import type { TurnFailureCode, TurnItem } from '@/next/features/chat/types';
+import type { Entry, TurnFailureCode, TurnItem, UserEntry } from '@/next/features/chat/types';
 import Icon from '@/next/ui/icon';
 import { Skeleton, useDelayed } from '@/next/ui/skeleton';
 import Spinner from '@/next/ui/spinner';
@@ -106,6 +106,22 @@ const StepsLoading = () =>
     </div>
   ) : null;
 
+/**
+ * The turn's steps cut at the messages the person steered into it: they are messages of the feed, not steps. The
+ * work before the first one, the message, the work after it, and so on: `parts` is one longer than `messages`.
+ */
+export const splitAtMessages = (steps: Entry[]): { parts: Entry[][]; messages: UserEntry[] } => {
+  const parts: Entry[][] = [[]];
+  const messages: UserEntry[] = [];
+  steps.forEach((entry) => {
+    if (entry.t === 'user') {
+      messages.push(entry);
+      parts.push([]);
+    } else parts[parts.length - 1].push(entry);
+  });
+  return { parts, messages };
+};
+
 interface ITurnViewProps {
   item: TurnItem;
   open: boolean;
@@ -116,9 +132,9 @@ interface ITurnViewProps {
 const TurnView = ({ item, open, machineName, handlers }: ITurnViewProps) => {
   const { turn, steps } = item;
   const live = turn.status === 'live';
-  // The messages steered into the turn: among its steps while it works; once it is folded they stay in view under it.
-  const steered = steps?.filter((entry) => entry.t === 'user') ?? [];
-  const worked = steps?.filter((entry) => entry.t !== 'user') ?? [];
+  // The messages steered into the turn are messages of the feed, as any: the work is cut where each of them stands.
+  const { parts, messages: steered } = splitAtMessages(steps ?? []);
+  const worked = parts.flat();
   const expanded = live || open;
   const seen = useSeen(expanded);
   // A turn whose steps loaded empty has nothing to unfold: no «0 actions» header over a skeleton that never fills.
@@ -148,6 +164,57 @@ const TurnView = ({ item, open, machineName, handlers }: ITurnViewProps) => {
       actions: plural(turn.toolCount, 'next.work.actions'),
     });
   }
+  const folded = (
+    <button type="button" className="hx-work__head" aria-expanded={expanded} onClick={toggle}>
+      <span>{label}</span>
+      <Icon name="chevron-right" size="sm" className="hx-work__chev" />
+    </button>
+  );
+  // Each part of the work stands under the message it follows; the last one carries the answer and what ends the turn.
+  const headAt = Math.max(
+    0,
+    parts.findIndex((part) => part.length > 0),
+  );
+  const work = (part: Entry[] | null, index: number) => {
+    const last = index === steered.length;
+    const first = index === headAt;
+    const shown = first ? hasWork : part !== null && part.length > 0 && expanded;
+    if (!shown) return null;
+    return (
+      <div className="hx-work" data-live={live || undefined} aria-expanded={expanded}>
+        {first && !live && folded}
+        <div className="hx-work__body">
+          <div>
+            {seen && (
+              <div className="hx-work__inner">
+                {part === null ? (
+                  <StepsLoading />
+                ) : (
+                  <Steps steps={part} live={live && last} renderGate={handlers.renderGate} />
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+  const ends = (
+    <>
+      {live && (
+        <NowBlock
+          now={item.now}
+          startedAt={turn.startedAt}
+          wait={item.wait}
+          machineName={machineName}
+          steps={seen ? steps : null}
+        />
+      )}
+      {item.answer && <Md md={item.answer.md} />}
+      <Outputs item={item} />
+      <TurnEnd item={item} handlers={handlers} />
+    </>
+  );
   return (
     <>
       <div className="hx-msg" data-kind="turn">
@@ -158,57 +225,28 @@ const TurnView = ({ item, open, machineName, handlers }: ITurnViewProps) => {
           </div>
         )}
         {item.woke && <SubsBlock agents={[item.woke]} />}
-        {hasWork && (
-          <div className="hx-work" data-live={live || undefined} aria-expanded={expanded}>
-            {!live && (
-              <button type="button" className="hx-work__head" aria-expanded={expanded} onClick={toggle}>
-                <span>{label}</span>
-                <Icon name="chevron-right" size="sm" className="hx-work__chev" />
-              </button>
-            )}
-            <div className="hx-work__body">
-              <div>
-                {seen && (
-                  <div className="hx-work__inner">
-                    {steps === null ? (
-                      <StepsLoading />
-                    ) : (
-                      <Steps steps={steps} live={live} renderGate={handlers.renderGate} />
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-        {live && (
-          <NowBlock
-            now={item.now}
-            startedAt={turn.startedAt}
-            wait={item.wait}
-            machineName={machineName}
-            steps={seen ? steps : null}
-          />
-        )}
-        {!live &&
-          steered.map((entry) => (
-            <UserMessage
-              key={entry.id}
-              text={entry.text}
-              attachments={entry.attachments}
-              outgoing={null}
-              own={entry.clientId !== null}
-              steered
-              offline={false}
-              onRetry={handlers.onRetryMessage}
-              onResend={handlers.onResendMessage}
-              onDelete={handlers.onDeleteMessage}
-            />
-          ))}
-        {item.answer && <Md md={item.answer.md} />}
-        <Outputs item={item} />
-        <TurnEnd item={item} handlers={handlers} />
+        {work(steps === null ? null : parts[0], 0)}
+        {steered.length === 0 && ends}
       </div>
+      {steered.map((entry, index) => (
+        <Fragment key={entry.id}>
+          <UserMessage
+            text={entry.text}
+            attachments={entry.attachments}
+            outgoing={null}
+            own={entry.clientId !== null}
+            steered
+            offline={false}
+            onRetry={handlers.onRetryMessage}
+            onResend={handlers.onResendMessage}
+            onDelete={handlers.onDeleteMessage}
+          />
+          <div className="hx-msg" data-kind="turn">
+            {work(parts[index + 1], index + 1)}
+            {index === steered.length - 1 && ends}
+          </div>
+        </Fragment>
+      ))}
     </>
   );
 };

@@ -12,7 +12,6 @@ import type {
   ToolEntry,
 } from '@/next/features/chat/types';
 import SubsBlock from '@/next/features/subagents/subs-block';
-import UserMessage from '@/next/features/chat/user-message';
 import PeerNotes from '@/next/features/chat/peer-note';
 import SystemNote, { SYSTEM_NOTE } from '@/next/features/chat/system-note';
 import { parsePeerOut } from '@/next/features/chat/peer';
@@ -260,9 +259,7 @@ interface IStepsProps {
   renderGate?: (permissionId: string) => ReactNode;
 }
 
-const NO_ACTION = () => Promise.resolve();
-
-/** One step of the work, by kind; answers are drawn by the turn, and so are the steered messages once the turn is over. */
+/** One step of the work, by kind; answers and the messages steered into the turn are drawn by the turn (see splitAtMessages). */
 const Step = ({ entry, renderGate }: { entry: Entry; renderGate?: (permissionId: string) => ReactNode }) => {
   switch (entry.t) {
     case 'say':
@@ -280,20 +277,6 @@ const Step = ({ entry, renderGate }: { entry: Entry; renderGate?: (permissionId:
       return <Notice entry={entry} />;
     case 'answers':
       return <Answers entry={entry} />;
-    case 'user':
-      // A message steered into the running turn stands where the agent read it, among its steps.
-      return (
-        <UserMessage
-          text={entry.text}
-          attachments={entry.attachments}
-          outgoing={null}
-          own={entry.clientId !== null}
-          steered
-          offline={false}
-          onRetry={NO_ACTION}
-          onDelete={NO_ACTION}
-        />
-      );
     case 'peer':
       // Another agent's message delivered into the running turn stands where the agent read it.
       return <PeerNotes entry={entry} />;
@@ -306,7 +289,7 @@ const Step = ({ entry, renderGate }: { entry: Entry; renderGate?: (permissionId:
 
 const Steps = ({ steps, live, renderGate }: IStepsProps) => (
   <>
-    {groupSteps(live ? steps : steps.filter((entry) => entry.t !== 'user'), live).map((node) => {
+    {groupSteps(steps, live).map((node) => {
       if (node.kind === 'tools') return <ToolGroup key={node.tools[0].id} tools={node.tools} />;
       if (node.kind === 'subs') return <SubsBlock key={node.agents[0].id} agents={node.agents} />;
       return <Step key={node.entry.id} entry={node.entry} renderGate={renderGate} />;
