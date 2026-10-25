@@ -6,6 +6,9 @@ import { useEffect, useRef, useState } from 'react';
 import type { ISitePage } from '@/next/features/designly/site-view';
 import Icon from '@/next/ui/icon';
 import { usePresence } from '@/next/ui/presence';
+import { SheetScrim, useSheetDrag } from '@/next/ui/sheet';
+import { usePhone } from '@/next/ui/use-media';
+import PagePicker from '@/next/features/designly/page-picker';
 import { t } from '@/next/i18n';
 
 const MENU_MS = 200;
@@ -19,48 +22,116 @@ export interface IZoomControls {
   zoomIn: () => void;
   zoomOut: () => void;
   fit: () => void;
+  reset: () => void;
+  zoomTo: (pct: number) => void;
 }
 
-/** −, the scale, +, fit: a compact group for the pill, the device menu or the corner of the canvas. */
-export const ZoomControls = ({ zoom }: { zoom: IZoomControls }) => (
-  <span className="hx-zoomctl" role="group" aria-label={t('next.site.zoom')}>
-    <button
-      type="button"
-      className="hx-head-btn hx-tipped"
-      aria-label={t('next.site.zoomOut')}
-      aria-disabled={!zoom.canOut}
-      onClick={() => zoom.canOut && zoom.zoomOut()}
-    >
-      <Icon name="minus" size="sm" />
-      <span className="hx-tip">{t('next.site.zoomOut')}</span>
-    </button>
-    <span className="hx-zoomctl__pct" aria-live="polite">
-      {zoom.pct}%
+/** What the scale's menu offers besides the fit. */
+const ZOOM_PRESETS = [50, 100, 200] as const;
+const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+
+/** −, the scale, +, fit: a compact group for the pill, the device menu or the corner of the canvas. The scale opens a
+ *  small menu of the usual scales and the reset of the view. */
+export const ZoomControls = ({ zoom }: { zoom: IZoomControls }) => {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLSpanElement>(null);
+  const menu = usePresence(open ? true : null, MENU_MS);
+  const cmd = isMac() ? '⌘' : 'Ctrl';
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('pointerdown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const pick = (action: () => void) => {
+    setOpen(false);
+    action();
+  };
+
+  return (
+    <span className="hx-zoomctl" role="group" aria-label={t('next.site.zoom')} ref={root}>
+      <button
+        type="button"
+        className="hx-head-btn hx-tipped"
+        aria-label={t('next.site.zoomOut')}
+        aria-disabled={!zoom.canOut}
+        onClick={() => zoom.canOut && zoom.zoomOut()}
+      >
+        <Icon name="minus" size="sm" />
+        <span className="hx-tip">{t('next.site.zoomOut')}</span>
+      </button>
+      <button
+        type="button"
+        className="hx-zoomctl__pct"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={t('next.site.zoomMenu')}
+        aria-live="polite"
+        onClick={() => setOpen((on) => !on)}
+      >
+        {zoom.pct}%
+      </button>
+      <button
+        type="button"
+        className="hx-head-btn hx-tipped"
+        aria-label={t('next.site.zoomIn')}
+        aria-disabled={!zoom.canIn}
+        onClick={() => zoom.canIn && zoom.zoomIn()}
+      >
+        <Icon name="plus" size="sm" />
+        <span className="hx-tip">{t('next.site.zoomIn')}</span>
+      </button>
+      <button
+        type="button"
+        className="hx-head-btn hx-tipped"
+        aria-label={t('next.site.zoomFit')}
+        aria-disabled={!zoom.zoomed}
+        onClick={() => zoom.zoomed && zoom.fit()}
+      >
+        <Icon name="maximize-2" size="sm" />
+        <span className="hx-tip" data-align="end">
+          {t('next.site.zoomFit')}
+        </span>
+      </button>
+      {menu.value !== null && (
+        <div className="hx-site-menu hx-zoomctl__menu" data-state={menu.state} role="menu">
+          <button type="button" role="menuitem" className="hx-zoomctl__item" onClick={() => pick(zoom.fit)}>
+            <span>{t('next.site.zoomFit')}</span>
+            <kbd>⇧1</kbd>
+          </button>
+          {ZOOM_PRESETS.map((pct) => (
+            <button
+              key={pct}
+              type="button"
+              role="menuitem"
+              className="hx-zoomctl__item"
+              aria-current={zoom.pct === pct}
+              onClick={() => pick(() => zoom.zoomTo(pct))}
+            >
+              <span>{pct}%</span>
+            </button>
+          ))}
+          <div className="hx-zoomctl__sep" role="separator" />
+          <button type="button" role="menuitem" className="hx-zoomctl__item" onClick={() => pick(zoom.reset)}>
+            <span>{t('next.site.zoomReset')}</span>
+            <kbd>{cmd}+0</kbd>
+          </button>
+        </div>
+      )}
     </span>
-    <button
-      type="button"
-      className="hx-head-btn hx-tipped"
-      aria-label={t('next.site.zoomIn')}
-      aria-disabled={!zoom.canIn}
-      onClick={() => zoom.canIn && zoom.zoomIn()}
-    >
-      <Icon name="plus" size="sm" />
-      <span className="hx-tip">{t('next.site.zoomIn')}</span>
-    </button>
-    <button
-      type="button"
-      className="hx-head-btn hx-tipped"
-      aria-label={t('next.site.zoomFit')}
-      aria-disabled={!zoom.zoomed}
-      onClick={() => zoom.zoomed && zoom.fit()}
-    >
-      <Icon name="maximize-2" size="sm" />
-      <span className="hx-tip" data-align="end">
-        {t('next.site.zoomFit')}
-      </span>
-    </button>
-  </span>
-);
+  );
+};
 
 interface IPaneDockProps {
   pages: readonly ISitePage[];
@@ -77,6 +148,12 @@ export const PaneDock = ({ pages, path, onGo, tweaks, zoom }: IPaneDockProps) =>
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const menu = usePresence(open ? true : null, MENU_MS);
+  const phone = usePhone();
+  useSheetDrag(
+    () => root.current?.querySelector<HTMLElement>('.hx-pgpick') ?? null,
+    () => setOpen(false),
+    phone && menu.value !== null,
+  );
   const at = pages.findIndex((p) => p.path === path);
   const page = at >= 0 ? pages[at] : null;
   const prev = at > 0 ? pages[at - 1] : null;
@@ -102,28 +179,19 @@ export const PaneDock = ({ pages, path, onGo, tweaks, zoom }: IPaneDockProps) =>
   return (
     <div className="hx-pdock" ref={root}>
       {menu.value !== null && (
-        <div className="hx-site-menu hx-pdock__menu" data-state={menu.state} role="menu">
-          <div className="hx-dl-pop__label">{t('next.site.pages')}</div>
-          {pages.map((p) => (
-            <button
-              key={p.path}
-              type="button"
-              role="menuitem"
-              className="hx-option"
-              aria-selected={p.path === path}
-              onClick={() => {
-                setOpen(false);
-                onGo(p.path);
-              }}
-            >
-              <span className="hx-option__text">
-                <span className="hx-option__name">{p.name}</span>
-                <span className="hx-option__desc">{p.path}</span>
-              </span>
-              <Icon name="check" size="sm" className="hx-option__check" />
-            </button>
-          ))}
-        </div>
+        <>
+          <SheetScrim state={menu.state} onClose={() => setOpen(false)} phoneOnly />
+          <PagePicker
+            pages={pages}
+            path={path}
+            state={menu.state}
+            onGo={(to) => {
+              setOpen(false);
+              onGo(to);
+            }}
+            onClose={() => setOpen(false)}
+          />
+        </>
       )}
       <div className="hx-pdock__pill">
         {pages.length > 1 && (

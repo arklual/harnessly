@@ -69,3 +69,37 @@ export const keptInView = (
     y: clamp(keepY - box.y - box.h * z.s, area.h - keepY - box.y, z.y),
   };
 };
+
+/** The keys of the canvas: ⌘/Ctrl with «+», «−» or «0», and Shift+1 (fit), as a design tool has them. */
+export const ZOOM_KEY = { in: 'in', out: 'out', reset: 'reset' } as const;
+export type TZoomKey = (typeof ZOOM_KEY)[keyof typeof ZOOM_KEY];
+
+export const zoomKeyOf = (event: {
+  key: string;
+  code?: string;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+}): TZoomKey | null => {
+  if (event.altKey) return null;
+  if (event.metaKey || event.ctrlKey) {
+    if (event.key === '=' || event.key === '+') return ZOOM_KEY.in;
+    if (event.key === '-' || event.key === '_') return ZOOM_KEY.out;
+    if (event.key === '0') return ZOOM_KEY.reset;
+    return null;
+  }
+  // Shift+1 is «!» on most layouts: the physical key tells it.
+  if (event.shiftKey && (event.code === 'Digit1' || event.key === '1')) return ZOOM_KEY.reset;
+  return null;
+};
+
+/** A forwarded pinch or ⌘-wheel from the page's frame as a wheel's delta: what `wheelFactor` turns back into it. */
+export const deltaOfScale = (ratio: number): number =>
+  ratio > 0 && Number.isFinite(ratio) ? -Math.log(ratio) / 0.01 : 0;
+
+/** What Safari's gesture event carries: the scale since its start and where the fingers are. */
+export const gestureOf = (event: Event): { scale: number; at: IPoint } => {
+  const g = event as Event & { scale?: number; clientX?: number; clientY?: number };
+  return { scale: g.scale ?? 1, at: { x: g.clientX ?? 0, y: g.clientY ?? 0 } };
+};

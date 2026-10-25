@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  deltaOfScale,
   isFit,
   keptInView,
   panBy,
@@ -8,7 +9,9 @@ import {
   wheelFactor,
   ZOOM,
   ZOOM_FIT,
+  ZOOM_KEY,
   zoomAt,
+  zoomKeyOf,
   zoomPct,
 } from '@/next/features/designly/site-zoom';
 
@@ -59,5 +62,25 @@ describe('site zoom', () => {
     expect(keptInView({ s: 1, x: -5000, y: 0 }, box, area).x).toBe(80 - 100 - 400);
     expect(keptInView({ s: 1, x: 0, y: -5000 }, box, area).y).toBe(80 - 50 - 800);
     expect(keptInView({ s: 1, x: 10, y: 10 }, box, area)).toEqual({ s: 1, x: 10, y: 10 });
+  });
+
+  it('reads the zoom keys: ⌘/Ctrl with + − 0, and Shift+1', () => {
+    const key = (k: string, extra: Partial<Parameters<typeof zoomKeyOf>[0]> = {}) =>
+      zoomKeyOf({ key: k, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...extra });
+    expect(key('=', { metaKey: true })).toBe(ZOOM_KEY.in);
+    expect(key('+', { ctrlKey: true, shiftKey: true })).toBe(ZOOM_KEY.in);
+    expect(key('-', { ctrlKey: true })).toBe(ZOOM_KEY.out);
+    expect(key('0', { metaKey: true })).toBe(ZOOM_KEY.reset);
+    expect(key('!', { shiftKey: true, code: 'Digit1' })).toBe(ZOOM_KEY.reset);
+    expect(key('=')).toBeNull();
+    expect(key('0')).toBeNull();
+    expect(key('0', { metaKey: true, altKey: true })).toBeNull();
+  });
+
+  it('turns a gesture step back into the wheel delta the zoom reads', () => {
+    expect(deltaOfScale(1)).toBeCloseTo(0);
+    expect(wheelFactor(deltaOfScale(1.1))).toBeCloseTo(1.1);
+    expect(wheelFactor(deltaOfScale(0.9))).toBeCloseTo(0.9);
+    expect(deltaOfScale(0)).toBe(0);
   });
 });
