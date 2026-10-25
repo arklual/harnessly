@@ -40,8 +40,9 @@ Where the spec was silent or two readings were possible, the simpler one:
    turn. `conversation_seen` carries `rev`, like `conversation_state`.
 8. **Snapshots.** `seq` is the last seq the snapshot includes, 0 before any event; event seqs start at 1. The
    `machine` channel's data is `{machine}`. `conv:<id>`: `turns` are full `Turn` records (≤ 33, oldest first);
-   `entries` hold the steps of the last three and the answer entry of each older one, so a folded turn always
-   renders from `answerEntryId`. The turns page has the same shape: `{turns, entries, beforeTurnId}`.
+   `entries` hold the steps of the last three and, of each older one, the entry that opened it (the turn's own id:
+   the person's message, a teammate's note) and its answer entry, so a folded turn always renders its question and
+   its `answerEntryId`. The turns page has the same shape: `{turns, entries, beforeTurnId}`.
 9. `PUT /api/v2/uploads` answers an `AttachmentRef`, not only `{id}`.
 10. **Events are bound to their channel** (schema, Go and TS): machine events only on `machine`, and so on.
 11. Invariants beyond the shape: a `failed` turn has a `failure` and no other turn does; `turn_finished` is

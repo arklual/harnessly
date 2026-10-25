@@ -207,8 +207,8 @@ func TestTurnPagesGoBackPastTheTail(t *testing.T) {
 		if e.TurnID != nil && !full[*e.TurnID] && (ts[0].ID > *e.TurnID) {
 			t.Fatalf("snapshot entry %s of a turn outside it", e.ID)
 		}
-		if e.TurnID != nil && !full[*e.TurnID] && e.T != wire.EntrySay {
-			t.Fatalf("snapshot keeps %s of an older turn %s; only its answer is kept", e.T, *e.TurnID)
+		if e.TurnID != nil && !full[*e.TurnID] && e.T != wire.EntrySay && e.ID != *e.TurnID {
+			t.Fatalf("snapshot keeps %s of an older turn %s; only its opening and its answer are kept", e.T, *e.TurnID)
 		}
 	}
 
@@ -229,9 +229,19 @@ func TestTurnPagesGoBackPastTheTail(t *testing.T) {
 				t.Fatalf("turn %s without its answer", tr.ID)
 			}
 		}
+		opened := map[string]bool{}
 		for _, e := range page.Entries {
+			if e.TurnID != nil && e.ID == *e.TurnID {
+				opened[e.ID] = true
+				continue
+			}
 			if e.T != wire.EntrySay {
-				t.Fatalf("page carries %s; a page of turns has their answers only", e.T)
+				t.Fatalf("page carries %s; a page of turns has their openings and answers only", e.T)
+			}
+		}
+		for _, tr := range page.Turns {
+			if !opened[tr.ID] {
+				t.Fatalf("turn %s without the message that opened it", tr.ID)
 			}
 		}
 		got = append(ids, got...)
