@@ -376,6 +376,11 @@ func (r *rig) idle() {
 	r.pane.screen = tui(r.t, "claude-idle-placeholder.ansi.txt")
 }
 
+// done: Claude's summary under its finished turn, the box empty.
+func (r *rig) done() {
+	r.pane.screen = tui(r.t, "claude-2.1.310-turn-done.ansi.txt")
+}
+
 func (r *rig) busy() {
 	r.pane.screen = tui(r.t, "claude-busy-spinner.ansi.txt")
 }

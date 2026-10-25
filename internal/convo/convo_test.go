@@ -954,7 +954,7 @@ func (r *rig) rec() wire.Conversation {
 }
 
 // a working agent whose spinner the screen does not show (a long todo list pushed it up) goes quiet for the
-// runtime. Its turn ends as done, never as stopped by the person, and the lines the agent writes on open it again.
+// runtime, its summary under the turn. Its turn ends as done, never as stopped by the person, and the lines the agent writes on open it again.
 func TestQuietAgentThatWritesOnWorksAgain(t *testing.T) {
 	r := newRig(t)
 	r.user("build it")
@@ -963,7 +963,7 @@ func TestQuietAgentThatWritesOnWorksAgain(t *testing.T) {
 	r.open()
 	r.settle(wire.StateWorking)
 
-	r.idle()
+	r.done()
 	for range 20 {
 		r.tick(time.Second)
 	}
@@ -1154,7 +1154,7 @@ func TestAutoCompactMidTurn(t *testing.T) {
 func TestCompactingHoldsQuietUntilTheBoundary(t *testing.T) {
 	r := compactTurn(t)
 	r.hook("pre-compact")
-	r.idle()
+	r.done()
 	for range 60 {
 		r.tick(time.Second)
 	}
@@ -1192,7 +1192,7 @@ func TestSessionStartEndsCompaction(t *testing.T) {
 func TestCompactHoldLetsGo(t *testing.T) {
 	r := compactTurn(t)
 	r.hook("pre-compact")
-	r.idle()
+	r.done()
 	for range 9 {
 		r.tick(time.Minute)
 	}
@@ -1208,12 +1208,12 @@ func TestCompactHoldLetsGo(t *testing.T) {
 	}
 }
 
-// No compaction hooks and no spinner read (an older Claude, a pane that hides it): the silence ends the turn, and the
+// No compaction hooks and no spinner read (an older Claude, a pane that hides it): the silence and a summary end the turn, and the
 // lines after the compaction open it again — the same turn, every line shown.
 func TestQuietTurnReopensAfterCompaction(t *testing.T) {
 	r := compactTurn(t)
 	turn := r.snap().Turns[0].ID
-	r.idle()
+	r.done()
 	for range 50 {
 		r.tick(time.Second)
 	}
@@ -1257,7 +1257,7 @@ func TestQuietTurnReopensAfterCompaction(t *testing.T) {
 func TestPreCompactReopensQuietTurn(t *testing.T) {
 	r := compactTurn(t)
 	turn := r.snap().Turns[0].ID
-	r.idle()
+	r.done()
 	for range 20 {
 		r.tick(time.Second)
 	}

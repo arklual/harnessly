@@ -7,8 +7,8 @@ import (
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
-// The page's Stop on an agent the record took for done — its turn ended by silence while the agent waited on its model
-// with nothing drawn, or a short pane hid the spinner — while the screen says it works, with text in the box: Escape
+// The page's Stop on an agent the record took for done — its turn ended by silence and a summary on screen while the
+// agent went on, or a short pane hid the spinner — while the screen says it works, with text in the box: Escape
 // goes in all the same, once. The box is never asked to be free for it, and a queue no interrupt will end is not held.
 func TestStopIsNeverRefusedForTheRecordOrTheBox(t *testing.T) {
 	r := newRig(t)
@@ -16,7 +16,7 @@ func TestStopIsNeverRefusedForTheRecordOrTheBox(t *testing.T) {
 	r.busy()
 	r.open()
 	r.settle(wire.StateWorking)
-	r.idle()
+	r.done()
 	for i := 0; i < 40 && r.state().K == wire.StateWorking; i++ {
 		r.tick(time.Second)
 	}
