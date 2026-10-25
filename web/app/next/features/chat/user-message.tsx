@@ -97,8 +97,8 @@ const OutgoingState = ({ message, phase, onRetry, onResend, onDelete }: IOutgoin
   const busy = isBusy(action.phase);
   if (phase === MESSAGE_PHASE.handed) {
     return (
-      <div className="hx-msg-user__state" role="status">
-        <Icon name="corner-down-right" size="sm" />
+      <div className="hx-msg-user__state" data-busy="true" role="status">
+        <span className="hx-spin" aria-hidden="true" />
         {t('next.message.handed')}
       </div>
     );

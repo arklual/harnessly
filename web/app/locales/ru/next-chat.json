@@ -295,7 +295,7 @@
   "next.prompts.saved": "Быстрый промпт /{name} сохранён",
   "next.composer.sendNow": "Сразу",
   "next.composer.sendNowTip": "Сразу в ход работы — агент прочитает после текущего шага",
-  "next.message.handed": "В очереди агента — прочитает после текущего шага",
+  "next.message.handed": "ждёт своей очереди у агента",
   "next.message.steerRead": "Прочитано агентом в ходе работы",
   "next.modelSwitch.label": "Модель",
   "next.modelSwitch.fromTo": "{from} → {to}",

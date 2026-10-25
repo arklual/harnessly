@@ -106,6 +106,13 @@ const placeOfRefused = (items: readonly FeedItem[], m: MessageView): number => {
  */
 export const isHanded = (m: MessageView): boolean => m.mode === 'steer' && m.state.k === 'in-input';
 
+/**
+ * Delivered, but the transcript has not shown it yet (the hook accepted it, no entry): it sits in the agent's own queue
+ * and is read after the current step, minutes later. It stays in the feed, pending, until its user turn arrives.
+ */
+export const isAwaitingEntry = (m: MessageView): boolean =>
+  m.state.k === 'accepted' && m.state.entryId === null;
+
 const messageOf = (m: MessageView, handed: boolean): Message => ({
   clientId: m.clientId,
   text: m.text,
@@ -228,9 +235,9 @@ export class ItemsBuilder {
       if (!m || !isOutgoing(m, agent, prompted, fed)) continue;
       const refusal = isRefused(m);
       // A refused message whose words were delivered later is answered: it does not stand there for ever.
-      if (refusal && deliveredSince(items, m)) continue;
+      if ((refusal || isAwaitingEntry(m)) && deliveredSince(items, m)) continue;
       kept.add(id);
-      const handed = isHanded(m);
+      const handed = isHanded(m) || isAwaitingEntry(m);
       const have = this.outgoing.get(id);
       let item: OutgoingItem;
       if (have && have.source === m && have.handed === handed) item = have.item;

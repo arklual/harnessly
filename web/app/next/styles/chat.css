@@ -475,6 +475,7 @@
   cursor: default;
   opacity: 0.5;
 }
+.hx-msg-user__state > .hx-spin,
 .hx-msg-user__act > .hx-spin {
   width: 10px;
   height: 10px;

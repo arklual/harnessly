@@ -45,6 +45,8 @@ export const messagePhase = (
   if (state.k === 'queued') return MESSAGE_PHASE.queued;
   if (state.k === 'failed') return MESSAGE_PHASE.failed;
   if (state.k === 'cancelled') return MESSAGE_PHASE.cancelled;
+  // Accepted without its entry: in the agent's own queue, not read yet — pending like a steer.
+  if (handed && state.k === 'accepted' && state.entryId === null) return MESSAGE_PHASE.handed;
   if (!isGoingOut(state)) return MESSAGE_PHASE.sent;
   if (handed && state.k === 'in-input') return MESSAGE_PHASE.handed;
   // Before the runtime has it, a lost network is the reason; once it types, the machine is.
