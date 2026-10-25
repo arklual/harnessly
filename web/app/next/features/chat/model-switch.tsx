@@ -2,6 +2,7 @@
 // the answer to the line over the field («Модель сменится на … после хода»): the runtime applied it, and here it stands
 // at the place in the conversation where the agent took it. A change the agent did not take says so in its place:
 // «Модель не сменилась на Sonnet 5.5: агент оставил прежнюю».
+import { effortLabel } from '@/next/features/composer/agents';
 import type { ModelSwitchItem } from '@/next/features/chat/types';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
@@ -53,7 +54,11 @@ const ModelSwitchRow = ({ item, label }: IModelSwitchProps) => {
       <span className="hx-modelswitch__text">
         <span className="hx-modelswitch__label">{t('next.modelSwitch.label')}</span>
         <span className="hx-modelswitch__models">{switchModels(item, label)}</span>
-        {effort && <span className="hx-modelswitch__effort">{t('next.modelSwitch.effort', { effort })}</span>}
+        {effort && (
+          <span className="hx-modelswitch__effort">
+            {t('next.modelSwitch.effort', { effort: effortLabel(effort) })}
+          </span>
+        )}
         {ultracode !== null && (
           <span className="hx-modelswitch__effort" data-ultracode={ultracode || undefined}>
             {t(ultracode ? 'next.modelSwitch.ultracodeOn' : 'next.modelSwitch.ultracodeOff')}

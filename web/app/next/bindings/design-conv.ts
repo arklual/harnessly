@@ -17,6 +17,7 @@ import {
 import type { IModelChoice } from '@/next/features/composer/agents';
 import type { AttachmentRef, ClientId, ConvId, MachineId } from '@/next/protocol/v2';
 import { useConversationList, useConvsAnswered } from '@/next/stores/conversations';
+import { goTo, ROUTE } from '@/next/routes/routes';
 import { t } from '@/next/i18n';
 import { toast } from '@/next/ui/toast';
 
@@ -157,7 +158,8 @@ export interface IDesignConv {
 /**
  * The design's current chat: the one the person came from (`fromChat`, until they pick another), else the design's
  * last one, else none. Nothing else moves it: not a list read again, not another chat's activity. The chat came from
- * becomes the design's last; a chat made here stops being fresh once the machine's list has it.
+ * becomes the design's last; a chat made here stops being fresh once the machine's list has it. A pick takes `?chat=`
+ * off the address.
  */
 export const useDesignConv = (machine: MachineId, design: string, fromChat: string | null): IDesignConv => {
   restore();
@@ -180,6 +182,8 @@ export const useDesignConv = (machine: MachineId, design: string, fromChat: stri
   }, [key, settled, boundId]);
   const pick = (id: string | null) => {
     setOverridden(fromChat);
+    // The address stops naming the chat it came from: a reload shows the pick (the design's last chat), not the old one.
+    if (fromChat !== null) goTo({ kind: ROUTE.site, id: design }, { replace: true });
     bindDesignConv(key, id === null ? null : { id, fresh: false });
   };
   return { picked, pick };

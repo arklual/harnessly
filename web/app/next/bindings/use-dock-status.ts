@@ -1,7 +1,7 @@
 // What the server does by itself for the open chat, as the dock over the field shows it: the model change that waits
 // for the agent (conversation.pendingModel) and the steps of an agent that starts for a message. Everything comes from
 // the stores the runtime fills; nothing here asks the server again.
-import { modelName, type IPickerAgent } from '@/next/features/composer/agents';
+import { effortLabel, modelName, type IPickerAgent } from '@/next/features/composer/agents';
 import {
   pendingLine,
   WHEN,
@@ -19,11 +19,11 @@ const NOT_TAKEN: ReadonlySet<string> = new Set(['queued', 'typing', 'in-input', 
 export const countWaiting = (messages: readonly MessageView[]): number =>
   messages.filter((m) => NOT_TAKEN.has(m.state.k)).length;
 
-/** «Sonnet 5.5 · effort high», or only «effort high» when the model stays. */
+/** «Sonnet 5.5 · effort High», or only «effort High» when the model stays; the depth is named as the picker names it. */
 const target = (line: IPendingLine, agent: IPickerAgent | null): string => {
   const parts: string[] = [];
   if (line.model) parts.push(agent ? modelName(agent, line.model) : line.model);
-  if (line.effort) parts.push(t('next.modelSwitch.effort', { effort: line.effort }));
+  if (line.effort) parts.push(t('next.modelSwitch.effort', { effort: effortLabel(line.effort) }));
   if (line.ultracode !== null) parts.push(ultracodeWord(line.ultracode));
   return parts.join(' · ');
 };
@@ -48,7 +48,7 @@ export const pendingSentence = (line: IPendingLine, agent: IPickerAgent | null):
   if (!line.effort && line.ultracode !== null)
     return t(ULTRACODE_SENTENCE[launch ? 'launch' : 'turn'][line.ultracode ? 'on' : 'off']);
   return t(launch ? 'next.modelSwitch.pendingLaunchEffort' : 'next.modelSwitch.pendingTurnEffort', {
-    effort: line.effort ?? '',
+    effort: line.effort ? effortLabel(line.effort) : '',
   });
 };
 
