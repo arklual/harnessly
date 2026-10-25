@@ -23,22 +23,21 @@ import (
 // key is derived from the pair's secret under its own info, so it is never a session or a share-read token.
 
 const (
-	// PublicAudience is the audience the gateway signs the token with.
-	PublicAudience = "ticksly-design-public"
-	publicInfo     = "design-public/v1"
-	publicMaxAge   = 120
+	publicInfo   = "design-public/v1"
+	publicMaxAge = 120
 	// publicSkew is how far in the future an iat may be: the runtime's clock may lag the gateway's.
 	publicSkew = 30
 	// PublicFileLimit is the largest file the public route sends.
 	PublicFileLimit = 32 << 20
-	// PublicTokenHeader carries the token.
-	PublicTokenHeader = "x-ticksly-design-token"
 )
 
-// PublicConfig names how the public token is checked: the pair's secret and the HKDF salt (the share salt).
+// PublicConfig names how the public token is checked: the pair's secret, the HKDF salt (the share salt), the audience
+// the gateway signs the token with and the header it carries the token in.
 type PublicConfig struct {
-	Secret []byte
-	Salt   string
+	Secret   []byte
+	Salt     string
+	Audience string
+	Header   string
 	// Now is the clock (tests freeze it); nil is the real one.
 	Now func() time.Time
 }
@@ -103,7 +102,7 @@ func (c PublicConfig) verify(token, project string) int {
 	if !ok1 || !ok2 || exp <= epoch || epoch-iat > publicMaxAge || epoch-iat < -publicSkew || exp-iat > publicMaxAge {
 		return 401
 	}
-	if aud, ok := payload["aud"].(string); !ok || aud != PublicAudience {
+	if aud, ok := payload["aud"].(string); !ok || aud != c.Audience {
 		return 401
 	}
 	if prj, ok := payload["prj"].(string); !ok || prj != project {
@@ -170,7 +169,7 @@ func (a *API) Public(w http.ResponseWriter, r *http.Request) {
 	}
 	rest := parts[len(prefix)+1:]
 	project, segments := rest[0], rest[1:]
-	if code := a.PublicToken.verify(strings.Join(r.Header.Values(PublicTokenHeader), ", "), project); code != 0 {
+	if code := a.PublicToken.verify(strings.Join(r.Header.Values(a.PublicToken.Header), ", "), project); code != 0 {
 		publicText(w, code, http.StatusText(code))
 		return
 	}
