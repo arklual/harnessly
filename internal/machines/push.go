@@ -301,7 +301,8 @@ func (s *service) agentNotify(r *http.Request, body any, readerPath, kind string
 	}
 	inReader := strings.HasPrefix(url, readerPath) && !hasDotDotSegment(url) && strings.HasPrefix(path.Clean(url), strings.TrimSuffix(readerPath, "/")+"/")
 	// A guest's comment leads to the guest link itself (the ingest checks its host): https://<host>/s/<22 characters>.
-	if !inReader && !(kind == "design" && guestLinkRe.MatchString(url)) {
+	// Only the gateway's own call (the agent marks it) may name one; a process using the agent's session may not.
+	if !inReader && !(kind == "design" && r.Header.Get("x-gateway-call") == "1" && guestLinkRe.MatchString(url)) {
 		url = ""
 	}
 	title, detail := text("title", 120), text("body", 240)

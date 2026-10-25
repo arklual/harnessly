@@ -27,6 +27,8 @@ const (
 	PublicAudience = "ticksly-design-public"
 	publicInfo     = "design-public/v1"
 	publicMaxAge   = 120
+	// publicSkew is how far in the future an iat may be: the runtime's clock may lag the gateway's.
+	publicSkew = 30
 	// PublicFileLimit is the largest file the public route sends.
 	PublicFileLimit = 32 << 20
 	// PublicTokenHeader carries the token.
@@ -98,7 +100,7 @@ func (c PublicConfig) verify(token, project string) int {
 	epoch := math.Floor(float64(c.now().UnixMilli()) / 1000)
 	iat, ok1 := payload["iat"].(float64)
 	exp, ok2 := payload["exp"].(float64)
-	if !ok1 || !ok2 || exp <= epoch || epoch-iat > publicMaxAge || epoch-iat < 0 || exp-iat > publicMaxAge {
+	if !ok1 || !ok2 || exp <= epoch || epoch-iat > publicMaxAge || epoch-iat < -publicSkew || exp-iat > publicMaxAge {
 		return 401
 	}
 	if aud, ok := payload["aud"].(string); !ok || aud != PublicAudience {

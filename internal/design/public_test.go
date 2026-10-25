@@ -85,14 +85,16 @@ func TestPublicTokenChecks(t *testing.T) {
 		token string
 		want  int
 	}{
-		"none":         {"", 401},
-		"foreign key":  {publicToken(t, "other-secret", "ticksly", "p1", nil), 401},
-		"foreign salt": {publicToken(t, "pair-secret", "acme", "p1", nil), 401},
-		"expired":      {publicToken(t, "pair-secret", "ticksly", "p1", func(c map[string]any) { c["exp"] = publicNow.Unix() - 1 }), 401},
-		"too long":     {publicToken(t, "pair-secret", "ticksly", "p1", func(c map[string]any) { c["exp"] = publicNow.Unix() + 600 }), 401},
-		"aud":          {publicToken(t, "pair-secret", "ticksly", "p1", func(c map[string]any) { c["aud"] = "ticksly-share-read" }), 401},
-		"foreign prj":  {publicToken(t, "pair-secret", "ticksly", "p2", nil), 403},
-		"garbage":      {"a.b.c", 401},
+		"none":          {"", 401},
+		"foreign key":   {publicToken(t, "other-secret", "ticksly", "p1", nil), 401},
+		"foreign salt":  {publicToken(t, "pair-secret", "acme", "p1", nil), 401},
+		"expired":       {publicToken(t, "pair-secret", "ticksly", "p1", func(c map[string]any) { c["exp"] = publicNow.Unix() - 1 }), 401},
+		"too long":      {publicToken(t, "pair-secret", "ticksly", "p1", func(c map[string]any) { c["exp"] = publicNow.Unix() + 600 }), 401},
+		"aud":           {publicToken(t, "pair-secret", "ticksly", "p1", func(c map[string]any) { c["aud"] = "ticksly-share-read" }), 401},
+		"iat 20s ahead": {publicToken(t, "pair-secret", "ticksly", "p1", func(c map[string]any) { c["iat"] = publicNow.Unix() + 20; c["exp"] = publicNow.Unix() + 80 }), 200},
+		"iat 40s ahead": {publicToken(t, "pair-secret", "ticksly", "p1", func(c map[string]any) { c["iat"] = publicNow.Unix() + 40; c["exp"] = publicNow.Unix() + 100 }), 401},
+		"foreign prj":   {publicToken(t, "pair-secret", "ticksly", "p2", nil), 403},
+		"garbage":       {"a.b.c", 401},
 	}
 	for name, c := range cases {
 		if w := publicGet(a, "GET", "p1", c.token); w.Code != c.want {

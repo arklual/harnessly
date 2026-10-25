@@ -163,6 +163,11 @@ func TestStateSliceOnTheWholeGate(t *testing.T) {
 		t.Errorf("design notify: %d %s", code, body)
 	}
 	tok := strings.Repeat("a", 22)
+	viaGateway := map[string]string{"Cookie": agentCookie["Cookie"], "Content-Type": "application/json", "x-gateway-call": "1"}
+	// The agent's session alone (a process on the machine) never names a guest link.
+	if code, _, body := do("POST", platformAPI+"/design/notify", `{"url":"https://sinopia.example/s/`+tok+`","title":"A"}`, agentCookie); code != 400 {
+		t.Errorf("guest link without the gateway mark: %d %s", code, body)
+	}
 	for url, want := range map[string]int{
 		"https://sinopia.example/s/" + tok:          200,
 		"https://sinopia.example/s/" + tok[:21]:     400,
@@ -173,7 +178,7 @@ func TestStateSliceOnTheWholeGate(t *testing.T) {
 		"http://sinopia.example/s/" + tok:           400,
 		"https://sinopia.example/x/" + tok:          400,
 	} {
-		if code, _, body := do("POST", platformAPI+"/design/notify", `{"url":"`+url+`","title":"A"}`, agentCookie); code != want {
+		if code, _, body := do("POST", platformAPI+"/design/notify", `{"url":"`+url+`","title":"A"}`, viaGateway); code != want {
 			t.Fatalf("guest link %s: %d %s", url, code, body)
 		}
 	}
