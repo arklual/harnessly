@@ -124,7 +124,7 @@
   "next.access.linksTitle": "Links",
   "next.access.linkWho": "Who can open it",
   "next.access.linkWho.guest": "Anyone, no sign-in",
-  "next.access.linkWho.member": "Signed in to Ticksly",
+  "next.access.linkWho.member": "Signed-in people only",
   "next.access.linkKind.guest": "No sign-in",
   "next.access.linkKind.member": "For signed-in"
 }

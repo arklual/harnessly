@@ -124,7 +124,7 @@
   "next.access.linksTitle": "Ссылки",
   "next.access.linkWho": "Кто откроет",
   "next.access.linkWho.guest": "Любой, без входа",
-  "next.access.linkWho.member": "Вошедшие в Ticksly",
+  "next.access.linkWho.member": "Только вошедшие",
   "next.access.linkKind.guest": "Без входа",
   "next.access.linkKind.member": "Для вошедших"
 }
