@@ -50,6 +50,9 @@ type MachineAgent struct {
 	Models []AgentModel `json:"models"`
 	// CanSwitchModel: a running conversation of this CLI takes the model command.
 	CanSwitchModel bool `json:"canSwitchModel"`
+	// Profiles are the vendor setups (Kimi, GLM, Grok) a conversation can start on through this CLI, each with its own
+	// models. Only a page that names the `profiles` cap gets them; absent where there are none.
+	Profiles []ProfileOffer `json:"profiles,omitempty"`
 }
 
 // AgentModel is one model of an agent CLI. Efforts are the reasoning efforts it takes, empty when it has no choice;
@@ -150,6 +153,10 @@ type Model struct {
 	ID        string  `json:"id"`
 	Effort    *Effort `json:"effort"`
 	Ultracode bool    `json:"ultracode,omitempty"`
+	// Profile is the backend profile the conversation runs on (ProfileOffer.ID); absent for the CLI's own account. It
+	// is set when the conversation starts and does not change. Only a page that names the `profiles` cap gets it. A
+	// command never carries it here: it names the profile beside the model (ConversationCreateCmd.Profile).
+	Profile string `json:"profile,omitempty"`
 }
 
 // Conversation is one agent tab: its id is the runtime's tabId ("tab-…").
@@ -1624,12 +1631,15 @@ const SeenAll = "all"
 // accepted result's ID is the new conversation's id: the page subscribes to its conv channel with afterSeq 0,
 // and the ring holds that channel from its first event, so the first message's states are not lost.
 type ConversationCreateCmd struct {
-	OpID      string        `json:"opId"`
-	ProjectID string        `json:"projectId,omitempty"`
-	Cwd       string        `json:"cwd,omitempty"`
-	Provider  Provider      `json:"provider"`
-	Model     *Model        `json:"model"` // nil: the agent's default
-	First     *FirstMessage `json:"first,omitempty"`
+	OpID      string   `json:"opId"`
+	ProjectID string   `json:"projectId,omitempty"`
+	Cwd       string   `json:"cwd,omitempty"`
+	Provider  Provider `json:"provider"`
+	Model     *Model   `json:"model"` // nil: the agent's default
+	// Profile starts the conversation on a backend profile (ProfileOffer.ID) of the Provider's CLI, with one of its
+	// models; empty: the CLI's own account. The profile needs a saved key and cannot be changed later.
+	Profile string        `json:"profile,omitempty"`
+	First   *FirstMessage `json:"first,omitempty"`
 	// Worktree starts the conversation in a git worktree of its own, on a new branch off the folder's HEAD; a folder
 	// that is no git repository is used as it is.
 	Worktree bool `json:"worktree,omitempty"`
@@ -1706,12 +1716,16 @@ type ConversationForkCmd struct {
 // which the runtime wraps into the new conversation's first message. The conversation it came from stays as it is.
 // The accepted result's ID is the new conversation's id, on convs.
 type ConversationHandoffCmd struct {
-	OpID     string      `json:"opId"`
-	ID       string      `json:"id"`
-	Provider Provider    `json:"provider"`
-	Model    *Model      `json:"model"`
-	Mode     HandoffMode `json:"mode"`
-	Text     string      `json:"text"`
+	OpID     string   `json:"opId"`
+	ID       string   `json:"id"`
+	Provider Provider `json:"provider"`
+	Model    *Model   `json:"model"`
+	// Profile starts the new conversation on a backend profile (see ConversationCreateCmd.Profile); empty: the CLI's
+	// own account. A handoff never inherits the profile of the conversation it comes from: it is how a chat moves to
+	// another one.
+	Profile string      `json:"profile,omitempty"`
+	Mode    HandoffMode `json:"mode"`
+	Text    string      `json:"text"`
 }
 
 // ConversationMergeCmd sends a fork's result back into the conversation it came from: Text (the note the fork's agent
