@@ -583,12 +583,13 @@
     box-shadow: var(--hx-shadow-overlay);
     transform: translate3d(0, var(--hx-sheet-dy), 0) !important;
     transform-origin: 50% 100%;
-    animation: hx-msheet-in 420ms var(--hx-m-ease) backwards !important;
+    /* The rise and the fall move `translate`: an animation cannot override the important transform the drag needs. */
+    animation: hx-msheet-rise 420ms var(--hx-m-ease) backwards !important;
     transition: transform 280ms var(--hx-m-ease) !important;
   }
   .hx-sheet-phone[data-state='closing'],
   .hx-sheet-phone[data-ending-style] {
-    animation: hx-msheet-out 280ms var(--hx-m-ease) forwards !important;
+    animation: hx-msheet-fall 280ms var(--hx-m-ease) forwards !important;
     pointer-events: none;
   }
   .hx-sheet-phone[data-drag='true'] {
@@ -793,6 +794,16 @@
 @keyframes hx-msheet-out {
   to {
     transform: translate3d(0, 110%, 0);
+  }
+}
+@keyframes hx-msheet-rise {
+  from {
+    translate: 0 110%;
+  }
+}
+@keyframes hx-msheet-fall {
+  to {
+    translate: 0 110%;
   }
 }
 @keyframes hx-toast-in {
