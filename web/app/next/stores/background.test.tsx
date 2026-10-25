@@ -19,7 +19,16 @@ const CH = `conv:${CONV}` as const;
 
 let persistence: Persistence | null = null;
 
-beforeEach(useFakeTime);
+beforeEach(() => {
+  // The panel asks whether it is on a phone; jsdom has no matchMedia.
+  window.matchMedia = ((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  })) as unknown as typeof window.matchMedia;
+  useFakeTime();
+});
 afterEach(() => {
   cleanup();
   persistence?.stop();

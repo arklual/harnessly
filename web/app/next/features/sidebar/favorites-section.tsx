@@ -2,7 +2,7 @@ import { Menu } from '@base-ui/react/menu';
 import { useRef, useState, type ReactNode } from 'react';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
-import { usePortalContainer } from '@/next/ui/portal';
+import MenuPanel, { useMenuActions } from '@/next/ui/menu-panel';
 import type { TPending } from '@/next/ui/use-pending-list';
 import { RenameField, ROW_VARIANT, type IRowEnter, type TRowVariant } from '@/next/features/sidebar/chat-row';
 import { isFavEmpty, type IFavGroupView, type IFavView } from '@/next/features/sidebar/favorites';
@@ -37,11 +37,11 @@ const GroupMenu = ({
   onDelete,
   onShift,
 }: IGroupMenuProps) => {
-  const container = usePortalContainer();
+  const menuActions = useMenuActions();
   if (!canRename && !canDelete && !prev && !next) return null;
   return (
     <span className="hx-item__end">
-      <Menu.Root>
+      <Menu.Root actionsRef={menuActions}>
         <Menu.Trigger
           render={
             <button
@@ -53,45 +53,40 @@ const GroupMenu = ({
             </button>
           }
         />
-        <Menu.Portal container={container}>
-          <Menu.Positioner
-            className="hx-cmenu-pos"
-            side="bottom"
-            align="start"
-            sideOffset={6}
-            collisionPadding={8}
-          >
-            <Menu.Popup className="hx-cmenu" aria-label={t('next.groupMenu.label', { name })}>
-              {canRename && (
-                <Menu.Item className="hx-cmenu__item" onClick={onRename}>
-                  <Icon name="pencil" size="sm" />
-                  <span className="hx-cmenu__txt">{t('next.rowMenu.rename')}</span>
-                </Menu.Item>
-              )}
-              {prev && (
-                <Menu.Item className="hx-cmenu__item" onClick={() => onShift(-1)}>
-                  <Icon name="arrow-up" size="sm" />
-                  <span className="hx-cmenu__txt">{t('next.rowMenu.up')}</span>
-                </Menu.Item>
-              )}
-              {next && (
-                <Menu.Item className="hx-cmenu__item" onClick={() => onShift(1)}>
-                  <Icon name="arrow-down" size="sm" />
-                  <span className="hx-cmenu__txt">{t('next.rowMenu.down')}</span>
-                </Menu.Item>
-              )}
-              {canDelete && (
-                <>
-                  <Menu.Separator className="hx-cmenu__sep" />
-                  <Menu.Item className="hx-cmenu__item" data-danger="true" onClick={onDelete}>
-                    <Icon name="trash-2" size="sm" />
-                    <span className="hx-cmenu__txt">{t('next.groupMenu.delete')}</span>
-                  </Menu.Item>
-                </>
-              )}
-            </Menu.Popup>
-          </Menu.Positioner>
-        </Menu.Portal>
+        <MenuPanel
+          actions={menuActions}
+          className="hx-cmenu"
+          label={t('next.groupMenu.label', { name })}
+          sideOffset={6}
+        >
+          {canRename && (
+            <Menu.Item className="hx-cmenu__item" onClick={onRename}>
+              <Icon name="pencil" size="sm" />
+              <span className="hx-cmenu__txt">{t('next.rowMenu.rename')}</span>
+            </Menu.Item>
+          )}
+          {prev && (
+            <Menu.Item className="hx-cmenu__item" onClick={() => onShift(-1)}>
+              <Icon name="arrow-up" size="sm" />
+              <span className="hx-cmenu__txt">{t('next.rowMenu.up')}</span>
+            </Menu.Item>
+          )}
+          {next && (
+            <Menu.Item className="hx-cmenu__item" onClick={() => onShift(1)}>
+              <Icon name="arrow-down" size="sm" />
+              <span className="hx-cmenu__txt">{t('next.rowMenu.down')}</span>
+            </Menu.Item>
+          )}
+          {canDelete && (
+            <>
+              <Menu.Separator className="hx-cmenu__sep" />
+              <Menu.Item className="hx-cmenu__item" data-danger="true" onClick={onDelete}>
+                <Icon name="trash-2" size="sm" />
+                <span className="hx-cmenu__txt">{t('next.groupMenu.delete')}</span>
+              </Menu.Item>
+            </>
+          )}
+        </MenuPanel>
       </Menu.Root>
     </span>
   );

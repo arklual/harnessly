@@ -2,7 +2,7 @@ import { Menu } from '@base-ui/react/menu';
 import { useState, type ReactElement } from 'react';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
-import { usePortalContainer } from '@/next/ui/portal';
+import MenuPanel, { useMenuActions } from '@/next/ui/menu-panel';
 import type { IChatActions, ISidebarProject } from '@/next/features/sidebar/types';
 
 const NO_GROUPS: readonly { id: string; name: string }[] = [];
@@ -72,12 +72,13 @@ const ChatMenu = ({
   align = 'start',
 }: IChatMenuProps) => {
   const [view, setView] = useState<TView>(VIEW.root);
-  const container = usePortalContainer();
+  const menuActions = useMenuActions();
   // With groups in the favorites, «Избранное» is a choice of where; without, pinning is one click.
   const grouping = actions.onPlaceFavorite !== undefined && favGroups.length > 0;
 
   return (
     <Menu.Root
+      actionsRef={menuActions}
       defaultOpen={defaultOpen}
       onOpenChange={(open) => onOpenChange?.(open)}
       onOpenChangeComplete={(open) => {
@@ -85,211 +86,205 @@ const ChatMenu = ({
       }}
     >
       <Menu.Trigger render={trigger} />
-      <Menu.Portal container={container}>
-        <Menu.Positioner
-          className="hx-cmenu-pos"
-          side={side}
-          align={align}
-          sideOffset={6}
-          collisionPadding={8}
-        >
-          <Menu.Popup className="hx-cmenu" aria-label={t('next.rowMenu.label')} data-view={view}>
-            {view === VIEW.root && (
+      <MenuPanel
+        actions={menuActions}
+        className="hx-cmenu"
+        label={t('next.rowMenu.label')}
+        view={view}
+        side={side}
+        align={align}
+        sideOffset={6}
+      >
+        {view === VIEW.root && (
+          <>
+            {onTerminal && (
               <>
-                {onTerminal && (
-                  <>
-                    <Menu.Item className="hx-cmenu__item hx-cmenu__term" onClick={onTerminal}>
-                      <Icon name="square-terminal" size="sm" />
-                      <span className="hx-cmenu__txt">{t('next.rowMenu.terminal')}</span>
-                    </Menu.Item>
-                    <Menu.Separator className="hx-cmenu__sep hx-cmenu__term" />
-                  </>
-                )}
-                {actions.onRename && onStartRename && (
-                  <Menu.Item className="hx-cmenu__item" onClick={onStartRename}>
-                    <Icon name="pencil" size="sm" />
-                    <span className="hx-cmenu__txt">{t('next.rowMenu.rename')}</span>
-                  </Menu.Item>
-                )}
-                {onGoal && (
-                  <Menu.Item className="hx-cmenu__item" onClick={onGoal}>
-                    <Icon name="locate" size="sm" />
-                    <span className="hx-cmenu__txt">{t('next.rowMenu.goal')}</span>
-                  </Menu.Item>
-                )}
-                {actions.onPin && !grouping && (
-                  <Menu.Item className="hx-cmenu__item" onClick={onPin}>
-                    <Icon name={pinned ? 'pin-off' : 'pin'} size="sm" />
-                    <span className="hx-cmenu__txt">
-                      {pinned ? t('next.rowMenu.unpin') : t('next.rowMenu.pin')}
-                    </span>
-                  </Menu.Item>
-                )}
-                {grouping && (
-                  <Menu.Item
-                    className="hx-cmenu__item"
-                    closeOnClick={false}
-                    onClick={() => setView(VIEW.favorite)}
-                  >
-                    <Icon name="pin" size="sm" />
-                    <span className="hx-cmenu__txt">{t('next.rowMenu.favorites')}</span>
-                    <Icon name="chevron-right" size="sm" className="hx-cmenu__chev" />
-                  </Menu.Item>
-                )}
-                {actions.onPlaceFavorite && slot?.prev && (
-                  <Menu.Item className="hx-cmenu__item" onClick={() => onShift?.(-1)}>
-                    <Icon name="arrow-up" size="sm" />
-                    <span className="hx-cmenu__txt">{t('next.rowMenu.up')}</span>
-                  </Menu.Item>
-                )}
-                {actions.onPlaceFavorite && slot?.next && (
-                  <Menu.Item className="hx-cmenu__item" onClick={() => onShift?.(1)}>
-                    <Icon name="arrow-down" size="sm" />
-                    <span className="hx-cmenu__txt">{t('next.rowMenu.down')}</span>
-                  </Menu.Item>
-                )}
-                {actions.onMove && (
-                  <Menu.Item
-                    className="hx-cmenu__item"
-                    closeOnClick={false}
-                    disabled={projects === null}
-                    onClick={() => setView(VIEW.move)}
-                  >
-                    <Icon name="folder-input" size="sm" />
-                    <span className="hx-cmenu__txt">{t('next.rowMenu.move')}</span>
-                    <Icon name="chevron-right" size="sm" className="hx-cmenu__chev" />
-                  </Menu.Item>
-                )}
-                {onCopyLink && (
-                  <Menu.Item className="hx-cmenu__item" onClick={onCopyLink}>
-                    <Icon name="link" size="sm" />
-                    <span className="hx-cmenu__txt">{t('next.rowMenu.copyLink')}</span>
-                  </Menu.Item>
-                )}
-                {actions.onDelete && (
-                  <>
-                    <Menu.Separator className="hx-cmenu__sep" />
-                    <Menu.Item
-                      className="hx-cmenu__item"
-                      data-danger="true"
-                      closeOnClick={false}
-                      onClick={() => setView(VIEW.remove)}
-                    >
-                      <Icon name="trash-2" size="sm" />
-                      <span className="hx-cmenu__txt">{t('next.rowMenu.delete')}</span>
-                    </Menu.Item>
-                  </>
-                )}
+                <Menu.Item className="hx-cmenu__item hx-cmenu__term" onClick={onTerminal}>
+                  <Icon name="square-terminal" size="sm" />
+                  <span className="hx-cmenu__txt">{t('next.rowMenu.terminal')}</span>
+                </Menu.Item>
+                <Menu.Separator className="hx-cmenu__sep hx-cmenu__term" />
               </>
             )}
-
-            {view === VIEW.move && (
-              <>
-                <Menu.Item className="hx-cmenu__back" closeOnClick={false} onClick={() => setView(VIEW.root)}>
-                  <Icon name="chevron-left" size="sm" />
-                  {t('next.rowMenu.move')}
-                </Menu.Item>
-                {(projects ?? []).map((project) => (
-                  <Menu.Item
-                    key={project.id}
-                    className="hx-cmenu__item"
-                    role="menuitemradio"
-                    aria-checked={project.id === projectId}
-                    onClick={() => {
-                      if (project.id !== projectId) onMove(project.id);
-                    }}
-                  >
-                    <Icon name="folder" size="sm" />
-                    <span className="hx-cmenu__txt">{project.name}</span>
-                    <Icon name="check" size="sm" className="hx-cmenu__check" />
-                  </Menu.Item>
-                ))}
-                {projectId !== null && (
-                  <Menu.Item className="hx-cmenu__item" onClick={() => onMove(null)}>
-                    <Icon name="x" size="sm" />
-                    <span className="hx-cmenu__txt">{t('next.rowMenu.unassign')}</span>
-                  </Menu.Item>
-                )}
-                {actions.onNewProject && (
-                  <>
-                    <Menu.Separator className="hx-cmenu__sep" />
-                    <Menu.Item className="hx-cmenu__item" onClick={actions.onNewProject}>
-                      <Icon name="folder-plus" size="sm" />
-                      <span className="hx-cmenu__txt">{t('next.rowMenu.newProject')}</span>
-                    </Menu.Item>
-                  </>
-                )}
-              </>
+            {actions.onRename && onStartRename && (
+              <Menu.Item className="hx-cmenu__item" onClick={onStartRename}>
+                <Icon name="pencil" size="sm" />
+                <span className="hx-cmenu__txt">{t('next.rowMenu.rename')}</span>
+              </Menu.Item>
             )}
-
-            {view === VIEW.favorite && (
+            {onGoal && (
+              <Menu.Item className="hx-cmenu__item" onClick={onGoal}>
+                <Icon name="locate" size="sm" />
+                <span className="hx-cmenu__txt">{t('next.rowMenu.goal')}</span>
+              </Menu.Item>
+            )}
+            {actions.onPin && !grouping && (
+              <Menu.Item className="hx-cmenu__item" onClick={onPin}>
+                <Icon name={pinned ? 'pin-off' : 'pin'} size="sm" />
+                <span className="hx-cmenu__txt">
+                  {pinned ? t('next.rowMenu.unpin') : t('next.rowMenu.pin')}
+                </span>
+              </Menu.Item>
+            )}
+            {grouping && (
+              <Menu.Item
+                className="hx-cmenu__item"
+                closeOnClick={false}
+                onClick={() => setView(VIEW.favorite)}
+              >
+                <Icon name="pin" size="sm" />
+                <span className="hx-cmenu__txt">{t('next.rowMenu.favorites')}</span>
+                <Icon name="chevron-right" size="sm" className="hx-cmenu__chev" />
+              </Menu.Item>
+            )}
+            {actions.onPlaceFavorite && slot?.prev && (
+              <Menu.Item className="hx-cmenu__item" onClick={() => onShift?.(-1)}>
+                <Icon name="arrow-up" size="sm" />
+                <span className="hx-cmenu__txt">{t('next.rowMenu.up')}</span>
+              </Menu.Item>
+            )}
+            {actions.onPlaceFavorite && slot?.next && (
+              <Menu.Item className="hx-cmenu__item" onClick={() => onShift?.(1)}>
+                <Icon name="arrow-down" size="sm" />
+                <span className="hx-cmenu__txt">{t('next.rowMenu.down')}</span>
+              </Menu.Item>
+            )}
+            {actions.onMove && (
+              <Menu.Item
+                className="hx-cmenu__item"
+                closeOnClick={false}
+                disabled={projects === null}
+                onClick={() => setView(VIEW.move)}
+              >
+                <Icon name="folder-input" size="sm" />
+                <span className="hx-cmenu__txt">{t('next.rowMenu.move')}</span>
+                <Icon name="chevron-right" size="sm" className="hx-cmenu__chev" />
+              </Menu.Item>
+            )}
+            {onCopyLink && (
+              <Menu.Item className="hx-cmenu__item" onClick={onCopyLink}>
+                <Icon name="link" size="sm" />
+                <span className="hx-cmenu__txt">{t('next.rowMenu.copyLink')}</span>
+              </Menu.Item>
+            )}
+            {actions.onDelete && (
               <>
-                <Menu.Item className="hx-cmenu__back" closeOnClick={false} onClick={() => setView(VIEW.root)}>
-                  <Icon name="chevron-left" size="sm" />
-                  {t('next.rowMenu.favorites')}
-                </Menu.Item>
+                <Menu.Separator className="hx-cmenu__sep" />
                 <Menu.Item
                   className="hx-cmenu__item"
-                  role="menuitemradio"
-                  aria-checked={slot !== null && slot.groupId === null}
-                  onClick={() => {
-                    if (slot === null || slot.groupId !== null) onPlace?.(null);
-                  }}
+                  data-danger="true"
+                  closeOnClick={false}
+                  onClick={() => setView(VIEW.remove)}
                 >
-                  <Icon name="pin" size="sm" />
-                  <span className="hx-cmenu__txt">{t('next.rowMenu.noGroup')}</span>
-                  <Icon name="check" size="sm" className="hx-cmenu__check" />
+                  <Icon name="trash-2" size="sm" />
+                  <span className="hx-cmenu__txt">{t('next.rowMenu.delete')}</span>
                 </Menu.Item>
-                {favGroups.map((group) => (
-                  <Menu.Item
-                    key={group.id}
-                    className="hx-cmenu__item"
-                    role="menuitemradio"
-                    aria-checked={slot?.groupId === group.id}
-                    onClick={() => {
-                      if (slot?.groupId !== group.id) onPlace?.(group.id);
-                    }}
-                  >
-                    <Icon name="folder" size="sm" />
-                    <span className="hx-cmenu__txt">{group.name}</span>
-                    <Icon name="check" size="sm" className="hx-cmenu__check" />
-                  </Menu.Item>
-                ))}
-                {pinned && actions.onPin && (
-                  <>
-                    <Menu.Separator className="hx-cmenu__sep" />
-                    <Menu.Item className="hx-cmenu__item" onClick={onPin}>
-                      <Icon name="pin-off" size="sm" />
-                      <span className="hx-cmenu__txt">{t('next.rowMenu.unpin')}</span>
-                    </Menu.Item>
-                  </>
-                )}
               </>
             )}
+          </>
+        )}
 
-            {view === VIEW.remove && (
+        {view === VIEW.move && (
+          <>
+            <Menu.Item className="hx-cmenu__back" closeOnClick={false} onClick={() => setView(VIEW.root)}>
+              <Icon name="chevron-left" size="sm" />
+              {t('next.rowMenu.move')}
+            </Menu.Item>
+            {(projects ?? []).map((project) => (
+              <Menu.Item
+                key={project.id}
+                className="hx-cmenu__item"
+                role="menuitemradio"
+                aria-checked={project.id === projectId}
+                onClick={() => {
+                  if (project.id !== projectId) onMove(project.id);
+                }}
+              >
+                <Icon name="folder" size="sm" />
+                <span className="hx-cmenu__txt">{project.name}</span>
+                <Icon name="check" size="sm" className="hx-cmenu__check" />
+              </Menu.Item>
+            ))}
+            {projectId !== null && (
+              <Menu.Item className="hx-cmenu__item" onClick={() => onMove(null)}>
+                <Icon name="x" size="sm" />
+                <span className="hx-cmenu__txt">{t('next.rowMenu.unassign')}</span>
+              </Menu.Item>
+            )}
+            {actions.onNewProject && (
               <>
-                <div className="hx-cmenu__ask">
-                  <b>{t('next.rowMenu.deleteAsk', { title })}</b>
-                  <span>{t('next.rowMenu.deleteNote')}</span>
-                </div>
-                <div className="hx-cmenu__row">
-                  <Menu.Item
-                    className="hx-cmenu__btn"
-                    closeOnClick={false}
-                    onClick={() => setView(VIEW.root)}
-                  >
-                    {t('next.rowMenu.cancel')}
-                  </Menu.Item>
-                  <Menu.Item className="hx-cmenu__btn" data-danger="true" onClick={onDelete}>
-                    {t('next.rowMenu.delete')}
-                  </Menu.Item>
-                </div>
+                <Menu.Separator className="hx-cmenu__sep" />
+                <Menu.Item className="hx-cmenu__item" onClick={actions.onNewProject}>
+                  <Icon name="folder-plus" size="sm" />
+                  <span className="hx-cmenu__txt">{t('next.rowMenu.newProject')}</span>
+                </Menu.Item>
               </>
             )}
-          </Menu.Popup>
-        </Menu.Positioner>
-      </Menu.Portal>
+          </>
+        )}
+
+        {view === VIEW.favorite && (
+          <>
+            <Menu.Item className="hx-cmenu__back" closeOnClick={false} onClick={() => setView(VIEW.root)}>
+              <Icon name="chevron-left" size="sm" />
+              {t('next.rowMenu.favorites')}
+            </Menu.Item>
+            <Menu.Item
+              className="hx-cmenu__item"
+              role="menuitemradio"
+              aria-checked={slot !== null && slot.groupId === null}
+              onClick={() => {
+                if (slot === null || slot.groupId !== null) onPlace?.(null);
+              }}
+            >
+              <Icon name="pin" size="sm" />
+              <span className="hx-cmenu__txt">{t('next.rowMenu.noGroup')}</span>
+              <Icon name="check" size="sm" className="hx-cmenu__check" />
+            </Menu.Item>
+            {favGroups.map((group) => (
+              <Menu.Item
+                key={group.id}
+                className="hx-cmenu__item"
+                role="menuitemradio"
+                aria-checked={slot?.groupId === group.id}
+                onClick={() => {
+                  if (slot?.groupId !== group.id) onPlace?.(group.id);
+                }}
+              >
+                <Icon name="folder" size="sm" />
+                <span className="hx-cmenu__txt">{group.name}</span>
+                <Icon name="check" size="sm" className="hx-cmenu__check" />
+              </Menu.Item>
+            ))}
+            {pinned && actions.onPin && (
+              <>
+                <Menu.Separator className="hx-cmenu__sep" />
+                <Menu.Item className="hx-cmenu__item" onClick={onPin}>
+                  <Icon name="pin-off" size="sm" />
+                  <span className="hx-cmenu__txt">{t('next.rowMenu.unpin')}</span>
+                </Menu.Item>
+              </>
+            )}
+          </>
+        )}
+
+        {view === VIEW.remove && (
+          <>
+            <div className="hx-cmenu__ask">
+              <b>{t('next.rowMenu.deleteAsk', { title })}</b>
+              <span>{t('next.rowMenu.deleteNote')}</span>
+            </div>
+            <div className="hx-cmenu__row">
+              <Menu.Item className="hx-cmenu__btn" closeOnClick={false} onClick={() => setView(VIEW.root)}>
+                {t('next.rowMenu.cancel')}
+              </Menu.Item>
+              <Menu.Item className="hx-cmenu__btn" data-danger="true" onClick={onDelete}>
+                {t('next.rowMenu.delete')}
+              </Menu.Item>
+            </div>
+          </>
+        )}
+      </MenuPanel>
     </Menu.Root>
   );
 };

@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Icon from '@/next/ui/icon';
 import Tooltip from '@/next/ui/tooltip';
+import { useHScroll } from '@/next/ui/use-h-scroll';
 import { t } from '@/next/i18n';
 import '@/next/styles/pane.css';
 
@@ -75,12 +76,8 @@ const ToolPane = ({
   const [closing, setClosing] = useState<string | null>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const still = useStillTabs(tabs.map((x) => x.id));
-  // A strip fuller than its width scrolls: the open tab is kept in view.
-  useEffect(() => {
-    tabsRef.current
-      ?.querySelector<HTMLElement>('[aria-selected="true"]')
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
-  }, [tab, tabs.length]);
+  // A strip fuller than its width scrolls: the open tab is kept in view and the edges with more behind them fade.
+  useHScroll(tabsRef);
   const closeTab = (id: string) => {
     setClosing(id);
     window.setTimeout(() => {
@@ -91,7 +88,7 @@ const ToolPane = ({
   const maxLabel = maxed ? t('next.pane.unmax') : t('next.pane.max');
 
   return (
-    <div className="hx-browser">
+    <div className="hx-browser hx-toolpane">
       <div className="hx-strip">
         <button type="button" className="hx-tochat" aria-label={t('next.pane.toChat')} onClick={onClose}>
           <Icon name="message-square" size="sm" />

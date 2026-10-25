@@ -233,3 +233,28 @@
   height: 32px;
   font-size: var(--hx-text-lg);
 }
+
+/* The phone's header (TCK-3156): the chat's name is the largest thing in it and gets the room the buttons leave; every
+   button (the machine's mark too) is a 40px square side by side, the touch box of each reaching the bar's full height. */
+@media (max-width: 900px) {
+  .hx-header {
+    gap: 0;
+  }
+  .hx-header .hx-head-btn,
+  .hx-header .hx-headmach {
+    width: 40px;
+    min-width: 40px;
+    height: 44px;
+    margin: 0;
+  }
+  .hx-header .hx-bg-btn {
+    width: auto;
+    padding: 0 8px;
+  }
+  .hx-header .hx-bg-btn__n {
+    font-size: 14px;
+  }
+  .hx-header__title {
+    font-size: var(--hx-text-lg);
+  }
+}

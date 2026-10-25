@@ -179,3 +179,14 @@ html[data-theme='dark'] {
   --hx-scrollbar-hover: oklch(1 0 0 / 0.3);
   --hx-scrim: rgba(0, 0, 0, 0.5);
 }
+
+/* The phone reads at arm's length on a small screen: every step of the type scale one pixel up (body 15px), so the
+   secondary lines (times, paths, counts) stay at 13px and above. */
+@media (max-width: 900px) {
+  :root {
+    --hx-text-xs: 13px;
+    --hx-text-sm: 14px;
+    --hx-text-md: 15px;
+    --hx-text-lg: 17px;
+  }
+}

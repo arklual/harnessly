@@ -9,7 +9,19 @@ import { onOpenSubagent } from '@/next/features/subagents/open';
 import type { BackgroundTask, ConvId } from '@/next/protocol/v2';
 
 beforeAll(() => pinLocale('en'));
+
+/** The wide window: the panels are popovers, not the phone's sheets. */
+const wide = () => {
+  window.matchMedia = ((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  })) as unknown as typeof window.matchMedia;
+};
+
 beforeEach(() => {
+  wide();
   localStorage.clear();
   forgetFolds();
 });
