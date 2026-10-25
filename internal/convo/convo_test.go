@@ -663,6 +663,33 @@ func TestResumeAfterAFailedFirstLaunchStartsFresh(t *testing.T) {
 	}
 }
 
+// A launch whose CLI exits at once leaves a bare shell in its pane: the launch fails once that shell stays past
+// LaunchNoAgent, not at the far deadline, so «Continue sending» finds it failed and starts the agent anew.
+func TestLaunchWithAShellLeftFailsAndResumeStartsFresh(t *testing.T) {
+	r := newRig(t)
+	res := r.do(wire.ConversationCreateCmd{OpID: "c1", Cwd: "/w", Provider: wire.ProviderClaude,
+		First: &wire.FirstMessage{ClientID: "first", Text: "start here", AttachmentIDs: []string{}}})
+	r.id = *res.ID
+	if err := r.rt.Attach(r.id, "s1", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	r.machine.probes["s1"] = Probe{Session: true, Shell: true}
+	r.tick(5 * time.Second)
+	if st := r.state(); st.K != wire.StateStarting {
+		t.Fatalf("a shell for a moment is the launch line: %+v", st)
+	}
+	r.tick(LaunchNoAgent)
+	if st := r.state(); st.K != wire.StateLaunchFailed || st.Reason != string(wire.LaunchFailedExited) {
+		t.Fatalf("state: %+v", st)
+	}
+	if res := r.do(wire.QueueResumeCmd{OpID: "r1", ConversationID: r.id}); res.R != wire.ResultAccepted {
+		t.Fatalf("resume: %+v", res)
+	}
+	if n := len(r.launcher.launched); n != 2 || r.launcher.launched[1].First != "start here" {
+		t.Fatalf("launched %+v", r.launcher.launched)
+	}
+}
+
 // A new message to such a conversation starts it fresh too, with the oldest message of the line.
 func TestMessageAfterAFailedFirstLaunchStartsFresh(t *testing.T) {
 	r := newRig(t)
