@@ -219,3 +219,29 @@ func TestConvSnapshotDropsStepsLast(t *testing.T) {
 		t.Fatalf("fitting dropped far more than needed: %d B", size(fitted))
 	}
 }
+
+// An older turn opened by a message with pictures the transcript holds inline keeps that message, without the
+// pictures' bytes: a folded turn shows what opened it, and its page brings the pictures back.
+func TestConvSnapshotKeepsAnOlderPromptWithoutInlinePictures(t *testing.T) {
+	s := huge()
+	picture := AttachmentRef{ID: "data:image/png;base64," + strings.Repeat("A", ConvBudget), Name: "image-1.png", Kind: AttachmentImage, Mime: "image/png"}
+	first := s.Turns[30].ID
+	for i, e := range s.Entries {
+		if e.ID == first {
+			s.Entries[i].Text, s.Entries[i].Attachments = "Опиши картинку", []AttachmentRef{picture}
+		}
+	}
+	fitted := FitConv(s)
+	if got := frameSize(t, SnapshotFrame{Ch: ConvChannel("tab-huge"), Mode: SnapshotReplace, Conv: &fitted}); got > ConvBudget {
+		t.Fatalf("conv snapshot %d B, over %d", got, ConvBudget)
+	}
+	for _, e := range fitted.Entries {
+		if e.ID == first {
+			if e.Text != "Опиши картинку" || len(e.Attachments) != 0 {
+				t.Fatalf("prompt %q with %d attachments", e.Text, len(e.Attachments))
+			}
+			return
+		}
+	}
+	t.Fatal("the older turn lost the message that opened it")
+}
