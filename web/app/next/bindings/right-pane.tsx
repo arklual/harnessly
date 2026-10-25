@@ -47,7 +47,7 @@ import { usePresence } from '@/next/ui/presence';
 import { plural, t } from '@/next/i18n';
 import { isLegacyTab, useLegacyPane, type ILegacyPane, type TLegacyHandoff } from '@/next/legacy/pane';
 import { parseAddress } from '@/next/features/pane/address';
-import { placeRequest, type IPaneTabs, type TTab } from '@/next/features/pane/pane-tabs';
+import { browserAt, placeRequest, type IPaneTabs, type TTab } from '@/next/features/pane/pane-tabs';
 import { requestOf, type IPaneIntent, type IPaneRequest } from '@/next/features/pane/intents';
 import { usePaneIntents } from '@/next/bindings/pane-intents';
 import { usePhone } from '@/next/ui/use-media';
@@ -701,7 +701,12 @@ const PaneBody = (props: IPaneBodyProps) => {
           tools={tools}
           groups={groups}
           onOpen={openTool}
-          onAddress={(address) => add({ id: nextId(), kind: 'browser', hist: [address], hi: 0 })}
+          onAddress={(address) => {
+            // An address already open in a tab is that tab, not a second one.
+            const have = tabs.find((x) => browserAt(x, address.text));
+            if (have) setActive(have.id);
+            else add({ id: nextId(), kind: 'browser', hist: [address], hi: 0 });
+          }}
         />
       )}
       {tab?.kind === 'side' && (
@@ -973,19 +978,25 @@ export const useRightPane = (
   // What Legacy's pane got for the tools this pane has of its own comes here: an address to a browser tab, the plan
   // and the side chat to theirs.
   const handoff = (asked: TLegacyHandoff[]) => {
-    const added = asked.map((x): TTab => {
-      if (x.kind !== 'browser') return { id: nextId(), kind: x.kind };
-      const address = x.target ? parseAddress(x.target) : null;
-      return { id: nextId(), kind: 'browser', hist: address ? [address] : [], hi: address ? 0 : -1 };
-    });
     setOpen(true);
     setState((s) => {
-      const single = (x: TTab) => x.kind !== 'browser' && added.some((a) => a.kind === x.kind);
-      return {
-        ...s,
-        tabs: [...s.tabs.filter((x) => !single(x)), ...added],
-        active: added.at(-1)?.id ?? s.active,
-      };
+      // An address already open in a tab, the plan and the side chat that are there come forward instead of a second one.
+      let tabs: IPaneTabs = s;
+      for (const x of asked) {
+        const have = x.kind === 'side' ? tabs.tabs.find((y) => y.kind === 'side') : undefined;
+        if (have) tabs = { ...tabs, active: have.id, unread: tabs.unread.filter((y) => y !== have.id) };
+        else if (x.kind === 'side') {
+          const added: TTab = { id: nextId(), kind: 'side' };
+          tabs = { ...tabs, tabs: [...tabs.tabs, added], active: added.id };
+        } else {
+          const request: IPaneRequest =
+            x.kind === 'browser'
+              ? { k: 'browser', target: x.target, reload: false }
+              : { k: 'plan', reload: false };
+          tabs = placeRequest(tabs, request, { busy: false, cwd: conv?.cwd ?? '', nextId }).next;
+        }
+      }
+      return { ...s, ...tabs };
     });
   };
   const legacy = useLegacyPane(conv, {
