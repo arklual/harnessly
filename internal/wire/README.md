@@ -336,10 +336,16 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
       `internal`; with `projectId` set the project was made but the conversation did not start.
     - `GET /api/v2/designly/library` answers `{port, root, artifacts}`: `port` is the library server's on the machine
       (the boards are served there), and each artifact `{id, title, updatedAt, kind, pinned, cover, projectPath,
-      boards: [{title, path}], convs: [conversation ids], owner?: {name, me}}`; `owner` is who made the project
-      (`me`: the person asking), read from `<project>/.owner.json` that a create writes beside `meta/`; it is absent
-      for a project made before owners were recorded, and none is guessed. `convs` are the v2 conversations whose
-      folder is the project's, so a card shows the state of its chat from the conversation's own channel.
+      boards: [{title, path}], convs: [conversation ids], touchedBy?: [conversation ids], owner?: {name, me}}`;
+      `owner` is who made the project (`me`: the person asking), read from `<project>/.owner.json` that a create
+      writes beside `meta/`; it is absent for a project made before owners were recorded, and none is guessed.
+      `convs` are the v2 conversations whose folder is the project's, so a card shows the state of its chat from the
+      conversation's own channel. `touchedBy` are the other conversations, of any folder, that worked on the project:
+      their agent wrote a file under its folder (Write/Edit/MultiEdit/NotebookEdit, apply_patch, a shell command that
+      writes there) or named it to the design CLI (`open design <id>`, `design <cmd> <id>`), the latest activity
+      first. The runtime reads it from the transcripts (an index per transcript that grows with it, kept in
+      `v2/designly-chats.json`, the transcripts never read before read behind at idle priority), so the chats from
+      before the link count too; an older runtime leaves it out.
     - `GET /api/v2/designly/systems` answers `[{id, label, desc}]`: the design systems the library's template carries
       (`project/_ds/*`, named by the folder without its uuid, labelled by its README's heading), the projects of kind
       `ds`, and the UI kits installed on the machine (`kit:<id>`). `designSystem` of a create is one of these ids.

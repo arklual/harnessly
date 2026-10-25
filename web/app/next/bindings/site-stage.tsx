@@ -324,6 +324,8 @@ export interface IStageOptions {
   fromChat: string | null;
   /** The project's folder; null while the library loads. */
   dir: string | null;
+  /** The chats of other folders the machine found worked on the design (the library's `touchedBy`). */
+  touched: readonly string[];
   title: string;
   /** The page on screen, its path on the library server: its notes are on it. */
   pageUrl: string;
@@ -338,6 +340,7 @@ export const useSiteStage = ({
   design,
   fromChat,
   dir,
+  touched,
   title,
   pageUrl,
   port,
@@ -531,7 +534,7 @@ export const useSiteStage = ({
   };
 
   const online = connection === undefined || connection.k === 'live';
-  const rows = designChats({ list, dir, seen, current: convId }).map((c) => ({
+  const rows = designChats({ list, dir, seen, touched, current: convId }).map((c) => ({
     id: c.id,
     title: c.title,
     status: chatStatusOf(c, online),

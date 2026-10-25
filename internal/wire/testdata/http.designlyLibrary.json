@@ -8,7 +8,7 @@
         "id": "lending-dlya-kofeini", "title": "Лендинг для кофейни", "updatedAt": 1790096400000, "kind": "site", "pinned": true,
         "cover": "lending-dlya-kofeini/.thumbs/cover.png", "projectPath": "/srv/ticksly-design/lending-dlya-kofeini/project",
         "boards": [{"title": "Главная", "path": "Главная.dc.html"}, {"title": "Меню", "path": "Меню.dc.html"}],
-        "convs": ["tab-k3Jx9QmZ"], "owner": {"name": "Сергей", "me": true}
+        "convs": ["tab-k3Jx9QmZ"], "touchedBy": ["tab-Hk2p7Wq1"], "owner": {"name": "Сергей", "me": true}
       },
       {
         "id": "pitch-q4", "title": "Питч Q4", "updatedAt": 1790010000000, "kind": "slides", "pinned": false,

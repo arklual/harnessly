@@ -1133,6 +1133,18 @@ func (r *Runtime) create(m wire.ConversationCreateCmd) wire.CmdResult {
 	return res
 }
 
+// Transcripts are the agent transcripts of the conversations, as their actors last left them: read without asking an
+// actor anything, so a reader beside the runtime (the design links' backfill) never wakes or holds one.
+func (r *Runtime) Transcripts() []string {
+	var out []string
+	for _, a := range r.all() {
+		if v := a.last.Load(); v != nil && !v.deleted && v.rec.TranscriptPath != "" {
+			out = append(out, v.rec.TranscriptPath)
+		}
+	}
+	return out
+}
+
 // AttachedSessions are the agent sessions the conversations hold, by the agent's own session id.
 func (r *Runtime) AttachedSessions() map[string]string {
 	out := map[string]string{}

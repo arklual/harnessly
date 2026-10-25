@@ -3,13 +3,18 @@
    menu or sheet, the model pill and the recording bar. Scoped to the dock: the home page's .hx-composer in shell.css
    draws another field. */
 
+/* A field takes its look from its own width, not the window's: a narrow column (a design's chat, the side chat, a chat
+   in the right pane, a narrow window) gets the phone's field — see «A narrow field» below. */
+.hx-composer,
+.hx-dl__composer {
+  container: hx-field / inline-size;
+}
 .hx-dock .hx-composer {
   --hx-composer-h: 124px;
   position: relative;
   display: block;
   width: auto;
   max-width: none;
-  min-height: var(--hx-composer-h);
   padding: 0;
   border-radius: 28px;
   background: var(--hx-bg-raised);
@@ -81,7 +86,6 @@
   transition: opacity 140ms linear;
 }
 .hx-composer__layer {
-  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--hx-space-4);
@@ -313,17 +317,6 @@
 }
 .hx-model__chev {
   color: var(--hx-fg-3);
-}
-@container (max-width: 440px) {
-  .hx-model__effort {
-    display: none;
-  }
-  /* A narrow field keeps «+», the model, the microphone and one main button, as on a phone: the context ring goes, the
-     limits stay only when a window runs low. */
-  .hx-composer__bar .hx-ctx,
-  .hx-composer__bar .hx-lim:not(:has([data-level='low'], [data-level='out'])) {
-    display: none;
-  }
 }
 
 /* Attachments in the field: a bar runs while one uploads, a failed one says why. */
@@ -983,29 +976,12 @@
   border-radius: 0;
 }
 
-/* On a phone the bar keeps «+», the model, the microphone and one main button: the context ring stays on the desktop;
-   the limits come only when a window runs low. */
-@media (max-width: 600px) {
-  .hx-composer__bar .hx-ctx,
-  .hx-composer__bar .hx-lim:not(:has([data-level='low'], [data-level='out'])) {
-    display: none;
-  }
-  .hx-composer__bar .hx-model {
-    flex: 0 1 auto;
-    min-width: 72px;
-  }
-}
-@media (pointer: coarse) {
-  .hx-plus__item {
-    min-height: 44px;
-  }
-}
-@media (max-width: 900px) {
-  .hx-dock .hx-composer {
-    --hx-composer-h: 96px;
-    border-radius: 22px;
-  }
+/* A narrow field, on a phone or in a narrow column of a wide window, is the phone's field: lower, with tighter paddings;
+   the bar keeps «+», the model pill with its name, the microphone and one main button — the context ring goes, the
+   limits come only when a window runs low. The one place of these rules: a phone's field is narrow too. */
+@container hx-field (max-width: 580px) {
   .hx-composer__layer {
+    --hx-composer-h: 96px;
     gap: var(--hx-space-2);
     padding: var(--hx-space-3) var(--hx-space-2) var(--hx-space-2) var(--hx-space-4);
   }
@@ -1030,6 +1006,21 @@
   }
   .hx-dock .hx-composer__bar .hx-round {
     flex: none;
+  }
+  .hx-composer__bar .hx-ctx,
+  .hx-composer__bar .hx-lim:not(:has([data-level='low'], [data-level='out'])) {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .hx-plus__item {
+    min-height: 44px;
+  }
+}
+/* A phone's box is rounder (a field cannot query its own width for its own corners). */
+@media (max-width: 900px) {
+  .hx-dock .hx-composer {
+    border-radius: 22px;
   }
 
   /* On a phone a bar is one line; a tap opens its explanation and actions. */

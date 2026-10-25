@@ -67,13 +67,43 @@ describe('designChats', () => {
       row('tab-from', 50, '/x'),
       row('tab-b', 20),
     ];
-    const ids = designChats({ list, dir: DIR, seen: ['tab-from'], current: null }).map((c) => c.id);
+    const ids = designChats({ list, dir: DIR, seen: ['tab-from'], touched: [], current: null }).map(
+      (c) => c.id,
+    );
     expect(ids).toEqual(['tab-from', 'tab-b', 'tab-a']);
+  });
+
+  it('lists after them the chats of other folders that worked on the design, the latest first, each once', () => {
+    const list = [
+      row('tab-old', 5, '/home/x'),
+      row('tab-folder', 10),
+      row('tab-new', 40, '/home/y'),
+      row('tab-never', 90, '/home/z'),
+      row('tab-from', 1, '/home/w'),
+    ];
+    const ids = designChats({
+      list,
+      dir: DIR,
+      seen: ['tab-from'],
+      touched: ['tab-old', 'tab-new', 'tab-from', 'tab-gone'],
+      current: null,
+    }).map((c) => c.id);
+    expect(ids).toEqual(['tab-folder', 'tab-from', 'tab-new', 'tab-old']);
+  });
+
+  it('lists a chat that worked on the design before it was opened anywhere', () => {
+    const list = [row('tab-hackathon', 30, '/home/coder/workspace/ticksly')];
+    const ids = designChats({ list, dir: DIR, seen: [], touched: ['tab-hackathon'], current: null }).map(
+      (c) => c.id,
+    );
+    expect(ids).toEqual(['tab-hackathon']);
   });
 
   it('keeps the current chat in the list wherever it works', () => {
     const list = [row('tab-x', 5, '/x')];
-    expect(designChats({ list, dir: null, seen: [], current: 'tab-x' }).map((c) => c.id)).toEqual(['tab-x']);
+    expect(
+      designChats({ list, dir: null, seen: [], touched: [], current: 'tab-x' }).map((c) => c.id),
+    ).toEqual(['tab-x']);
   });
 });
 
