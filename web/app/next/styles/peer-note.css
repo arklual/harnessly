@@ -74,6 +74,30 @@ html[data-theme='dark'] .hx-pnote {
   font-weight: var(--hx-weight-semibold);
   color: var(--hx-fg-1);
 }
+button.hx-pnote__who {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+}
+.hx-pnote__who--link {
+  cursor: pointer;
+  transition: color var(--hx-dur-sm) var(--hx-ease-out);
+}
+.hx-pnote__who--link:hover {
+  color: var(--hx-accent);
+  text-decoration: underline;
+}
+.hx-pnote__who--link:focus-visible {
+  outline: 2px solid var(--hx-focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.hx-pnote__model {
+  flex: none;
+  color: var(--hx-fg-3);
+}
 .hx-pnote__kind {
   flex: none;
   color: var(--hx-fg-2);

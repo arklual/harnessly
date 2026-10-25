@@ -4,6 +4,8 @@
 import { memo, useEffect, useState } from 'react';
 import Md from '@/next/features/chat/md';
 import type { PeerEntry, PeerNote } from '@/next/features/chat/types';
+import { openSubagent } from '@/next/features/subagents/open';
+import { providerOf } from '@/next/features/subagents/subs-block';
 import { clock, formatAgo } from '@/next/i18n/format';
 import { t } from '@/next/i18n';
 import '@/next/styles/peer-note.css';
@@ -70,15 +72,41 @@ const Body = ({ md }: { md: string }) => {
   );
 };
 
+/** The label of a subagent's note: a plain message says who writes to whom; any other kind keeps its own word. */
+const subagentLabel = (note: PeerNote): string =>
+  note.kind === 'message' ? t('next.peers.sub.says') : kindLabel(note);
+
 const Note = ({ note, at, now }: { note: PeerNote; at: number; now: number }) => {
   const when = note.sentAt ?? at;
-  const who = note.from || t('next.peers.kind.session');
+  const agentId = note.agentId;
+  const who = note.from || t(agentId ? 'next.peers.sub.unknown' : 'next.peers.kind.session');
   return (
-    <article className="hx-pnote" data-color={colorOf(note.color)} data-kind={note.kind}>
+    <article
+      className="hx-pnote"
+      data-color={agentId ? undefined : colorOf(note.color)}
+      data-kind={note.kind}
+      data-subagent={agentId ? true : undefined}
+    >
       <header className="hx-pnote__head">
-        <span className="hx-pnote__dot" aria-hidden="true" />
-        <span className="hx-pnote__who">{who}</span>
-        <span className="hx-pnote__kind">{kindLabel(note)}</span>
+        {agentId ? (
+          <i className="hx-agent" data-agent={providerOf(note.model)} aria-hidden="true" />
+        ) : (
+          <span className="hx-pnote__dot" aria-hidden="true" />
+        )}
+        {agentId ? (
+          <button
+            type="button"
+            className="hx-pnote__who hx-pnote__who--link"
+            title={t('next.peers.sub.open')}
+            onClick={() => openSubagent(agentId)}
+          >
+            {who}
+          </button>
+        ) : (
+          <span className="hx-pnote__who">{who}</span>
+        )}
+        <span className="hx-pnote__kind">{agentId ? subagentLabel(note) : kindLabel(note)}</span>
+        {note.model && <span className="hx-pnote__model">{note.model}</span>}
         <time className="hx-pnote__at" dateTime={new Date(when).toISOString()} title={clock(when)}>
           {formatAgo(when, now)}
         </time>

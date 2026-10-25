@@ -995,6 +995,8 @@ export interface PeerNote {
   event: string | null; // the type of a notice the feed has no kind for
   summary: string | null;
   sentAt: Ms | null;
+  agentId: string | null; // a background subagent of this session wrote it: `from` is its task
+  model: string | null;
   md: string;
 }
 export interface ToolOutput {
@@ -1961,6 +1963,8 @@ const entryKinds = {
         event: nullable(str),
         summary: nullable(str),
         sentAt: nullable(ms),
+        agentId: nullable(str),
+        model: nullable(str),
         md: str,
       }),
     ),

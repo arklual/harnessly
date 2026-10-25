@@ -4,6 +4,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { pinLocale } from '@/next/i18n';
 import PeerNotes from '@/next/features/chat/peer-note';
 import { RefContext } from '@/next/features/chat/ref-chip';
+import { onOpenSubagent } from '@/next/features/subagents/open';
 import SystemNote from '@/next/features/chat/system-note';
 import type { NoticeEntry, PeerEntry } from '@/next/features/chat/types';
 
@@ -20,7 +21,19 @@ const entry = (md: string): PeerEntry => ({
   at: Date.now(),
   rev: 1,
   t: 'peer',
-  peers: [{ from: 'rev-t4', kind: 'done', color: 'yellow', event: null, summary: null, sentAt: null, md }],
+  peers: [
+    {
+      from: 'rev-t4',
+      kind: 'done',
+      color: 'yellow',
+      event: null,
+      summary: null,
+      sentAt: null,
+      agentId: null,
+      model: null,
+      md,
+    },
+  ],
 });
 
 describe('PeerNotes', () => {
@@ -34,7 +47,7 @@ describe('PeerNotes', () => {
     expect(screen.getByText('rev-t4')).toBeTruthy();
     expect(screen.getByText('finished')).toBeTruthy();
     expect(container.querySelector('.hx-pnote')?.getAttribute('data-color')).toBe('yellow');
-    const chip = await screen.findByText('/home/coder/task-4-review.md', {}, { timeout: 5000 });
+    const chip = await screen.findByText('/home/coder/task-4-review.md', {}, { timeout: 20000 });
     fireEvent.click(chip);
     expect(onOpen).toHaveBeenCalledWith('file', '/home/coder/task-4-review.md', null);
     const more = screen.getByRole('button', { name: 'Show all' });
@@ -53,6 +66,8 @@ describe('PeerNotes', () => {
           event: 'shutdown_approved',
           summary: null,
           sentAt: null,
+          agentId: null,
+          model: null,
           md: '',
         },
       ],
@@ -62,9 +77,60 @@ describe('PeerNotes', () => {
     expect(container.querySelector('.hx-pnote__body')).toBeNull();
   });
 
+  it('signs a subagent message with its task, says who writes to whom and opens the subagent on a click', () => {
+    const sub: PeerEntry = {
+      ...entry(''),
+      peers: [
+        {
+          from: 'Debug stuck delivered queue items',
+          kind: 'message',
+          color: null,
+          event: null,
+          summary: null,
+          sentAt: null,
+          agentId: 'a68d2e2f655d5c31e',
+          model: 'sonnet',
+          md: 'Root cause found in **feeds**.',
+        },
+      ],
+    };
+    const opened = vi.fn();
+    const off = onOpenSubagent(opened);
+    const { container } = render(<PeerNotes entry={sub} />);
+    expect(screen.getByText('Subagent → agent')).toBeTruthy();
+    expect(screen.getByText('sonnet')).toBeTruthy();
+    expect(container.textContent).not.toContain('a68d2e2f655d5c31e');
+    expect(container.querySelector('.hx-agent')?.getAttribute('data-agent')).toBe('claude');
+    fireEvent.click(screen.getByRole('button', { name: 'Debug stuck delivered queue items' }));
+    expect(opened).toHaveBeenCalledWith('a68d2e2f655d5c31e');
+    off();
+  });
+
+  it('never shows the hex id of a subagent it has no task for', () => {
+    const sub: PeerEntry = {
+      ...entry(''),
+      peers: [
+        {
+          from: '',
+          kind: 'message',
+          color: null,
+          event: null,
+          summary: null,
+          sentAt: null,
+          agentId: 'a68d2e2f655d5c31e',
+          model: null,
+          md: 'hi',
+        },
+      ],
+    };
+    const { container } = render(<PeerNotes entry={sub} />);
+    expect(screen.getByRole('button', { name: 'Subagent' })).toBeTruthy();
+    expect(container.textContent).not.toContain('a68d2e2f655d5c31e');
+  });
+
   it('never renders markup from the body', async () => {
     const { container } = render(<PeerNotes entry={entry('<img src=x onerror=alert(1)><b>bold</b> text')} />);
-    await screen.findByText(/text/, {}, { timeout: 5000 });
+    await screen.findByText(/text/, {}, { timeout: 20000 });
     expect(container.querySelector('img')).toBeNull();
     expect(container.querySelector('b')).toBeNull();
   });

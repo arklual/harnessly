@@ -25,6 +25,8 @@ var (
 	agentMessageRE = regexp.MustCompile(`^<agent-message\b([^>]*)>([\s\S]*?)</agent-message>\s*$`)
 	// agentBlockRE: the same block in a delivery under the lead-in line, beside the harness's own paragraph.
 	agentBlockRE = regexp.MustCompile(`<agent-message\b([^>]*)>([\s\S]*?)</agent-message>`)
+	// subagentIDRE: the id of a background subagent, not the name of a teammate.
+	subagentIDRE = regexp.MustCompile(`^[0-9a-f]{12,}$`)
 	peerAttrRE   = regexp.MustCompile(`([A-Za-z_][\w-]*)="([^"]*)"`)
 )
 
@@ -90,16 +92,22 @@ func agentNote(rawAttrs, body string) (wire.PeerNote, bool) {
 	}
 	attrs["teammate_id"] = attrs["from"]
 	body = strings.TrimSpace(body)
+	var agentID *string
+	if subagentIDRE.MatchString(attrs["from"]) {
+		agentID = optStr(attrs["from"])
+	}
 	if strings.HasPrefix(body, handBackLead) {
 		_, report, _ := strings.Cut(body, handBackReport)
 		lines := strings.Split(strings.Trim(report, "\r\n"), "\n")
 		for i, l := range lines {
 			lines[i] = strings.TrimPrefix(l, "  ")
 		}
-		n := wire.PeerNote{From: attrs["from"], Kind: wire.PeerNoteDone, MD: strings.TrimSpace(strings.Join(lines, "\n"))}
+		n := wire.PeerNote{From: attrs["from"], Kind: wire.PeerNoteDone, AgentID: agentID, MD: strings.TrimSpace(strings.Join(lines, "\n"))}
 		return n, true
 	}
-	return peerNote(attrs, body), true
+	n := peerNote(attrs, body)
+	n.AgentID = agentID
+	return n, true
 }
 
 func peerAttrs(raw string) map[string]string {
