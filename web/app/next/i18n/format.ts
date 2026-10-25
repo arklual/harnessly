@@ -23,6 +23,14 @@ export const formatAgo = (at: number, now: number): string => {
   return new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short' }).format(at);
 };
 
+/** The card's «when»: as formatAgo, with «назад» after minutes and hours («2 ч назад»). */
+export const formatAgoFull = (at: number, now: number): string => {
+  const ago = Math.max(0, now - at);
+  const short = formatAgo(at, now);
+  if (ago < MINUTE || at < startOfDay(now)) return short;
+  return t('next.time.agoFull', { when: short });
+};
+
 /** «5 min», «3 h», «2 d»: how old something is, to its biggest unit. */
 export const age = (ms: number): string => {
   if (ms < MINUTE) return t('next.time.now');
