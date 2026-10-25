@@ -156,7 +156,8 @@ var (
 	voiceEngines   = []string{"auto", "local", "browser", "server"}
 	voiceLangs     = []string{"ru", "en", "auto"}
 	voiceModes     = []string{"hold", "toggle"}
-	// uiVersions are the page's two interfaces: the current one and the new one behind the next-ui feature.
+	// uiVersions are what the retired interface switch used to save. The page ignores the key now; it is still accepted
+	// (and kept in an existing config) so that a page left open from before does not get an error.
 	uiVersions = []string{"legacy", "next"}
 )
 

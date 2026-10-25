@@ -10,10 +10,9 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import { freePort, type Runtime, startRuntime } from './runtime';
 
-// The new interface (app/next over /api/v2) as one person's session on a machine of its own: the installation offers
-// it (the next-ui feature), the person switches to it, starts a chat with the fake Claude from the home screen, talks
-// to it, opens the agent's terminal, then the right pane with its tools — an own shell and the browser — and the
-// machine dialogs, and goes back to the current interface. The steps share one page and run in order.
+// The interface (app/next over /api/v2) as one person's session on a machine of its own: the person signs in, starts a
+// chat with the fake Claude from the home screen, talks to it, opens the agent's terminal, then the right pane with its
+// tools — an own shell and the browser — and the machine dialogs. The steps share one page and run in order.
 //
 // The new interface has no test ids: it is found by the design's class names and the agent's own words.
 
@@ -143,7 +142,7 @@ test.beforeAll(async ({ browser }) => {
       RUNTIME_GITLAB_HOSTS: GITLAB_HOST,
       RUNTIME_GITLAB_API_ORIGIN: `http://127.0.0.1:${gitlabPort}`,
       GITLAB_SELF_TOKEN: GITLAB_TOKEN,
-      RUNTIME_WEB_FEATURES: 'chats,next-ui,design',
+      RUNTIME_WEB_FEATURES: 'chats,design',
       RUNTIME_VOICE_SOCKET: asrSocket,
       RUNTIME_TRACKER_URL: `http://127.0.0.1:${trackerPort}`,
       RUNTIME_TASK_KEY_RE: '^(TCK|EXP)-[0-9]{1,6}$',
@@ -177,17 +176,12 @@ test.afterAll(async () => {
 
 const feed = () => page.locator('.hx-feed');
 
-test('1. the person switches to the new interface and lands on its home screen', async () => {
+test('1. the person signs in and lands on the home screen', async () => {
   await page.goto(`${rt.url}/`);
   const setup = page.getByTestId('setup-form');
   await setup.locator('input[name=password]').fill(PASSWORD);
   await setup.locator('input[name=confirm]').fill(PASSWORD);
   await setup.locator('button[type=submit]').click();
-  await expect(page.locator('main')).toBeVisible();
-
-  const res = await page.request.patch(`${rt.url}/api/config`, { data: { uiVersion: 'next' } });
-  expect(res.ok()).toBe(true);
-  await page.reload();
 
   await expect(page.locator('.hx-app')).toBeVisible();
   await expect(page.locator('.hx-hello')).toBeVisible();
