@@ -120,6 +120,31 @@ queued{position, reason} → typing → in-input → accepted → in-turn → do
 - Delivery to a free agent is event-driven: the send command pumps the queue at once; a screen that still shows the
   last turn's spinner while the state says idle is looked at again every 100 ms (40 looks), then every 1.5 s.
 
+## References: designs, documents, boards, files, MRs, tasks (TCK-3156)
+
+A message can point the agent at places instead of carrying files: `send.refs` (and `Message.refs`, `Draft.refs`,
+`draft.set.refs`), at most 10 `MessageRef {kind, id, title, target}` of kind `design | doc | board | file | mr | task`.
+Nothing is uploaded; `id` names the place for the page (a design's id, a document's slug, a path, an MR's or a task's
+URL or key), `title` is the chip, `target` the URL or path the agent opens (`""` for a design).
+
+- **The runtime writes them into the words.** `Message.text` is the person's text, a blank line and one block
+  (internal/attach), the same block the agent reads:
+  ```
+  <attached>
+  Прикреплено к сообщению:
+  <ref kind="design" id="landing" title="Лендинг"/> Дизайн «Лендинг» из библиотеки (…): папка …, доски — в …/project. …
+  <ref kind="doc" id="pay" title="Разбор оплаты"/> Документ «Разбор оплаты» — https://… (прочитай его, прежде чем отвечать).
+  </attached>
+  ```
+  The header is in the runtime's language; every place is one line led by its `<ref …/>` tag, whose attributes are
+  escaped (`&amp; &lt; &gt; &quot;`), and nothing in a place's words can close the block or start a line of it.
+- **A design** is named by the machine's library: its folder, its boards and the rules file a design dialog gets; the
+  conversation is linked to the design (`designly.json` `attachedDesigns`), so `designly/library` lists it among the
+  design's `convs`. A design the library has not is `refused{not-found}`; a machine without a library `unsupported`.
+- **The page reads the block back**: a bubble and a queued row show the person's text and a chip per `<ref>`, never the
+  block. A repeat of the `clientId` is the same message: the block is not appended twice.
+- The first message of `conversation.create` takes no references yet.
+
 ## The road is not a refusal (TCK-3156)
 
 Who leads a message's delivery — this runtime, or a cluster's outbox in front of machines — says where it is by an

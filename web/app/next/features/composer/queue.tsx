@@ -8,6 +8,8 @@
 import AttachmentThumb from '@/next/ui/attachment-thumb';
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { readAnnotated } from '@/next/features/designly/annotation';
+import { attachedOf, REF_ICON, refKey } from '@/next/features/chat/attached';
+import type { MessageRef } from '@/next/protocol/v2';
 import { NoteLine } from '@/next/features/designly/note-chip';
 import type { MessageFailure } from '@/next/features/chat/types';
 import {
@@ -31,6 +33,18 @@ import usePending, { isBusy, PENDING } from '@/next/ui/use-pending';
 import useDrag from '@/next/ui/use-drag';
 import useFlip from '@/next/ui/use-flip';
 import { t } from '@/next/i18n';
+
+/** The places of a queued message on its one line, each with its kind's icon. */
+const RefLine = ({ refs }: { refs: readonly MessageRef[] }) => (
+  <>
+    {refs.map((ref) => (
+      <span key={refKey(ref)} className="hx-noteline hx-refline" title={ref.title || ref.id}>
+        <Icon name={REF_ICON[ref.kind]} size="sm" />
+        {ref.title || ref.id}
+      </span>
+    ))}
+  </>
+);
 
 /** A row folds away, and the whole stack when its last row goes, as long as hx-fold in composer.css. */
 const ROW_EXIT_MS = 320;
@@ -110,7 +124,9 @@ const Row = ({
   useLayoutEffect(() => rowStands(row.clientId), [row.clientId]);
   // Where the words stood when the row went: a bubble that takes the message into the feed flies out of this place.
   // A design's notes ride in the text as `<annotation>` blocks for the agent; the row shows the words and a line per note.
-  const { text: words, notes } = useMemo(() => readAnnotated(row.text), [row.text]);
+  // The places attached to it ride in the text as an `<attached>` block: the row shows a line of their names.
+  const placed = useMemo(() => attachedOf(row.text, row.refs), [row.text, row.refs]);
+  const { text: words, notes } = useMemo(() => readAnnotated(placed.text), [placed.text]);
   useLayoutEffect(() => {
     if (leaving && mainRef.current) noteExit(row.clientId, boxOf(mainRef.current), words);
   }, [leaving, row.clientId, words]);
@@ -167,8 +183,11 @@ const Row = ({
       )}
       <span ref={mainRef} className="hx-queue__main">
         <span className="hx-queue__text">
-          {(words || notes.length === 0) && <span>{words || t('next.queue.attachmentsOnly')}</span>}
+          {(words || (notes.length === 0 && placed.refs.length === 0)) && (
+            <span>{words || t('next.queue.attachmentsOnly')}</span>
+          )}
           <NoteLine notes={notes} />
+          <RefLine refs={placed.refs} />
         </span>
         {note && <span className="hx-queue__note">{note}</span>}
       </span>

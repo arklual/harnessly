@@ -405,9 +405,38 @@ func (a AttachmentRef) Validate() error {
 	return errors.Join(need("id", a.ID), in("kind", a.Kind, AttachmentKinds))
 }
 
+// RefTitleMax and RefTargetMax bound a reference's words, in characters.
+const (
+	RefTitleMax  = 200
+	RefTargetMax = 4096
+)
+
+func (r MessageRef) Validate() error {
+	errs := []error{in("kind", r.Kind, RefKinds), need("id", r.ID)}
+	if utf8.RuneCountInString(r.ID) > RefTargetMax {
+		errs = append(errs, fmt.Errorf("id: longer than %d characters", RefTargetMax))
+	}
+	if utf8.RuneCountInString(r.Title) > RefTitleMax {
+		errs = append(errs, fmt.Errorf("title: longer than %d characters", RefTitleMax))
+	}
+	if utf8.RuneCountInString(r.Target) > RefTargetMax {
+		errs = append(errs, fmt.Errorf("target: longer than %d characters", RefTargetMax))
+	}
+	return errors.Join(errs...)
+}
+
+// refsValid checks a message's or a draft's references: at most RefsMax, each well formed.
+func refsValid(refs []MessageRef) error {
+	if len(refs) > RefsMax {
+		return fmt.Errorf("refs: more than %d", RefsMax)
+	}
+	return each("refs", refs)
+}
+
 func (m Message) Validate() error {
 	return errors.Join(
 		need("clientId", m.ClientID), convID("conversationId", m.ConversationID), each("attachments", m.Attachments),
+		refsValid(m.Refs),
 		in("mode", m.Mode, MessageModes), in("kind", m.Kind, MessageKinds), under("state", m.State.Validate()),
 		positive("rev", m.Rev),
 	)
@@ -767,6 +796,7 @@ func (c SendCmd) Validate() error {
 	for i, id := range c.AttachmentIDs {
 		errs = append(errs, need(fmt.Sprintf("attachmentIds[%d]", i), id))
 	}
+	errs = append(errs, refsValid(c.Refs))
 	return errors.Join(errs...)
 }
 

@@ -31,7 +31,7 @@ import {
   convsLoadedStore,
   byActivity,
 } from '@/next/stores/conversations';
-import { draftsStore, type Draft, type DraftKey } from '@/next/stores/drafts';
+import { draftsStore, emptyDraft, type Draft, type DraftKey } from '@/next/stores/drafts';
 import { draftBaseStore, type DraftBase } from '@/next/stores/draft-sync';
 import { activeMachineStore } from '@/next/stores/machines';
 import { defaultCwdStore, projectsStore } from '@/next/stores/projects';
@@ -228,8 +228,7 @@ export function startPersistence(kv: KV, o: PersistOptions = {}): Persistence {
         // message sent in the first moments would come back into the field, files and all.
         const stale =
           touchedDrafts.has(key) || (base !== undefined && now !== undefined && base.rev < now.rev);
-        if (!stale && !draftsStore.has(key) && (d.text !== '' || d.attachments.length > 0))
-          draftsStore.set(key, d);
+        if (!stale && !draftsStore.has(key) && !emptyDraft(d)) draftsStore.set(key, d);
         // A base kept before the files went with the text has none of them.
         if (base && (!now || now.rev < base.rev))
           draftBaseStore.set(key, { ...base, attachments: base.attachments ?? [] });

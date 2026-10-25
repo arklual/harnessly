@@ -14,6 +14,8 @@ import { bubbleParts, Pasted, splitPasted } from '@/next/features/chat/pasted';
 import { parsePeer } from '@/next/features/chat/peer';
 import { PEER_DELIVERY, PeerCard, type TPeerDelivery } from '@/next/features/chat/peer-card';
 import { PictureCards, useNamedPictures, withoutPaths } from '@/next/features/chat/pictures';
+import { attachedOf } from '@/next/features/chat/attached';
+import { RefChips } from '@/next/features/chat/ref-chips';
 
 export { splitPasted };
 
@@ -216,15 +218,17 @@ const UserMessage = ({
     outgoing?.handed ?? false,
     outgoing?.waitsMachine ?? false,
   );
+  // The places the runtime wrote under the words (`<attached>`) are chips, never the block itself.
+  const placed = attachedOf(text, outgoing?.refs);
   // A picture's path in the words (a paste of the old view) is the picture itself, without the path.
-  const pictures = useNamedPictures(text);
+  const pictures = useNamedPictures(placed.text);
   // Another agent's words are never the person's bubble (internal/peers delivers them as an envelope).
   const peer = parsePeer(text);
   if (peer) return <PeerCard peer={peer} delivery={peerDelivery(phase, outgoing, steered)} />;
   let tag: string | undefined;
   if (steered) tag = STEER_TAG.sent;
   else if (outgoing?.mode === 'steer') tag = STEER_TAG[phase];
-  const words = pictures.named.length > 0 ? withoutPaths(text, pictures.named) : text;
+  const words = pictures.named.length > 0 ? withoutPaths(placed.text, pictures.named) : placed.text;
   const { text: shown, notes } = readAnnotated(words.replace(IMAGE_TOKEN, '').trim());
   return (
     <div className="hx-msg" data-kind="user">
@@ -236,6 +240,11 @@ const UserMessage = ({
           </div>
         )}
         {attachments.length > 0 && <Attachments items={attachments} />}
+        {placed.refs.length > 0 && (
+          <div className="hx-msg-user__files hx-msg-user__refs">
+            <RefChips refs={placed.refs} />
+          </div>
+        )}
         <PictureCards pictures={pictures.named} srcOf={pictures.srcOf} side="user" />
         {shown && (
           <div className="hx-bubble">

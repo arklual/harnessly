@@ -2,11 +2,13 @@ package convo
 
 import (
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/agentstate"
+	"github.com/ly-solutions/harnessly/internal/attach"
 	"github.com/ly-solutions/harnessly/internal/outbox"
 	"github.com/ly-solutions/harnessly/internal/screen"
 	"github.com/ly-solutions/harnessly/internal/typist"
@@ -183,6 +185,13 @@ func (c *conv) send(m wire.SendCmd, now time.Time) wire.CmdResult {
 		}
 		d.Attachments, d.Images = refs, images
 	}
+	if len(m.Refs) > 0 {
+		block, code := c.refsBlock(m.Refs)
+		if code != "" {
+			return wire.Refused(code)
+		}
+		d.Text, d.Refs = attach.With(m.Text, block), slices.Clone(m.Refs)
+	}
 	ch, code := c.box.Send(d, c.rec.State, now)
 	r := c.result(ch, code, wire.ResultQueued, now)
 	if code == "" {
@@ -196,6 +205,26 @@ func (c *conv) send(m wire.SendCmd, now time.Time) wire.CmdResult {
 		c.observe(now)
 	}
 	return r
+}
+
+// refsBlock is the block of the places a message points at, as the agent reads it under the person's words. A design is
+// named by the machine's library (Deps.Refs), which also notes this conversation among the design's chats.
+func (c *conv) refsBlock(refs []wire.MessageRef) (string, wire.RefuseCode) {
+	items := make([]attach.Item, 0, len(refs))
+	for _, r := range refs {
+		line := attach.LineOf(r)
+		if r.Kind == wire.RefDesign {
+			if c.d.Refs == nil {
+				return "", wire.RefuseUnsupported
+			}
+			var code wire.RefuseCode
+			if line, code = c.d.Refs.Line(c.rec.ID, r); code != "" {
+				return "", code
+			}
+		}
+		items = append(items, attach.Item{Ref: r, Line: line})
+	}
+	return attach.Block(items), ""
 }
 
 // --- gates ---

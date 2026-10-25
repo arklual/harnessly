@@ -1,6 +1,7 @@
 package convo
 
 import (
+	"github.com/ly-solutions/harnessly/internal/attach"
 	"strings"
 	"time"
 
@@ -67,7 +68,8 @@ func (c *conv) firstExchange() (message, answer string) {
 	for _, e := range entries {
 		switch {
 		case e.T == wire.EntryUser && message == "":
-			message = strings.TrimSpace(e.Text)
+			// The places attached to it are not what the chat is about.
+			message = strings.TrimSpace(attach.Strip(e.Text))
 		case e.T == wire.EntrySay && message != "" && answer == "":
 			answer = strings.TrimSpace(e.MD)
 		}

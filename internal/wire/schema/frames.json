@@ -82,6 +82,7 @@
     "SubagentStatus": {"enum": ["running", "done", "failed"]},
     "NoticeLevel": {"enum": ["info", "warn", "error"]},
     "AttachmentKind": {"enum": ["image", "file"]},
+    "RefKind": {"enum": ["design", "doc", "board", "file", "mr", "task"]},
     "MessageMode": {"enum": ["queue", "now", "steer"]},
     "MessageKind": {"enum": ["prompt", "command"]},
     "MessageStateKind": {"enum": ["queued", "typing", "in-input", "accepted", "in-turn", "done", "failed", "cancelled"]},
@@ -1086,6 +1087,17 @@
         "mime": {"type": "string"}
       }
     },
+    "MessageRef": {
+      "type": "object",
+      "required": ["kind", "id", "title", "target"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"$ref": "#/$defs/RefKind"},
+        "id": {"type": "string", "minLength": 1, "maxLength": 4096},
+        "title": {"type": "string", "maxLength": 200},
+        "target": {"type": "string", "maxLength": 4096}
+      }
+    },
     "ToolOutputTruncated": {
       "type": "object",
       "required": ["shown", "total"],
@@ -1360,6 +1372,7 @@
         "conversationId": {"$ref": "#/$defs/ConvId"},
         "text": {"type": "string"},
         "attachments": {"type": "array", "items": {"$ref": "#/$defs/AttachmentRef"}},
+        "refs": {"type": "array", "maxItems": 10, "items": {"$ref": "#/$defs/MessageRef"}},
         "mode": {"$ref": "#/$defs/MessageMode"},
         "kind": {"$ref": "#/$defs/MessageKind"},
         "createdAt": {"type": "integer", "minimum": 0},
@@ -1605,6 +1618,7 @@
         "key": {"$ref": "#/$defs/DraftKey"},
         "text": {"type": "string", "maxLength": 20000},
         "attachments": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/AttachmentRef"}},
+        "refs": {"type": "array", "maxItems": 10, "items": {"$ref": "#/$defs/MessageRef"}},
         "rev": {"type": "integer", "minimum": 1},
         "deviceId": {"type": "string", "minLength": 1},
         "at": {"type": "integer", "minimum": 0}
@@ -2034,7 +2048,8 @@
         "text": {"type": "string"},
         "attachmentIds": {"type": "array", "items": {"type": "string", "minLength": 1}},
         "mode": {"$ref": "#/$defs/MessageMode"},
-        "kind": {"$ref": "#/$defs/MessageKind"}
+        "kind": {"$ref": "#/$defs/MessageKind"},
+        "refs": {"type": "array", "maxItems": 10, "items": {"$ref": "#/$defs/MessageRef"}}
       }
     },
     "Cmd_cancel": {
@@ -2392,6 +2407,7 @@
         "key": {"$ref": "#/$defs/DraftKey"},
         "text": {"type": "string", "maxLength": 20000},
         "attachments": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/AttachmentRef"}},
+        "refs": {"type": "array", "maxItems": 10, "items": {"$ref": "#/$defs/MessageRef"}},
         "rev": {"type": "integer", "minimum": 1}
       }
     },

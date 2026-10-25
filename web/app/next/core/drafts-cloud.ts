@@ -101,6 +101,7 @@ async function push(k: DraftKey): Promise<void> {
     key: k,
     text: write.text,
     ...(write.attachments.length > 0 ? { attachments: [...write.attachments] } : {}),
+    ...(write.refs && write.refs.length > 0 ? { refs: [...write.refs] } : {}),
     rev: write.rev,
   });
   const end = await handle.done;
@@ -147,7 +148,11 @@ export function applyRemoteDraft(machine: MachineId, d: Draft): void {
     draftBaseStore.set(k, { ...remote, rev: d.rev });
     // Text and files together: a clear after a send elsewhere leaves no files here under an empty text.
     if (verdict === REMOTE.take && differs)
-      setDraft(k, { text: remote.text, attachments: [...remote.attachments] });
+      setDraft(k, {
+        text: remote.text,
+        attachments: [...remote.attachments],
+        ...(remote.refs ? { refs: [...remote.refs] } : {}),
+      });
   });
   if (verdict === REMOTE.keep && differs) schedule(k, 0);
 }

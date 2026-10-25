@@ -31,9 +31,11 @@ type Draft struct {
 	Key         string          `json:"key"`
 	Text        string          `json:"text"`
 	Attachments []AttachmentRef `json:"attachments,omitempty"`
-	Rev         int64           `json:"rev"`
-	DeviceID    string          `json:"deviceId"`
-	At          int64           `json:"at"`
+	// Refs are the places the field points at (MessageRef); absent when none.
+	Refs     []MessageRef `json:"refs,omitempty"`
+	Rev      int64        `json:"rev"`
+	DeviceID string       `json:"deviceId"`
+	At       int64        `json:"at"`
 }
 
 // DraftUpsertEv is a draft after a write of it.
@@ -48,12 +50,13 @@ type DraftSetCmd struct {
 	Key         string          `json:"key"`
 	Text        string          `json:"text"`
 	Attachments []AttachmentRef `json:"attachments,omitempty"`
+	Refs        []MessageRef    `json:"refs,omitempty"`
 	Rev         int64           `json:"rev"`
 }
 
 // SameField reports whether the command writes what d already holds (text and files).
 func (c DraftSetCmd) SameField(d Draft) bool {
-	return c.Text == d.Text && slices.Equal(c.Attachments, d.Attachments)
+	return c.Text == d.Text && slices.Equal(c.Attachments, d.Attachments) && slices.Equal(c.Refs, d.Refs)
 }
 
 // ValidDraftKey reports whether key names a draft: a conversation id or DraftNew.
@@ -81,7 +84,7 @@ func draftFiles(files []AttachmentRef) error {
 }
 
 func (d Draft) Validate() error {
-	return errors.Join(draftKey("key", d.Key), draftText(d.Text), draftFiles(d.Attachments), positive("rev", d.Rev),
+	return errors.Join(draftKey("key", d.Key), draftText(d.Text), draftFiles(d.Attachments), refsValid(d.Refs), positive("rev", d.Rev),
 		need("deviceId", d.DeviceID), nonNegative("at", d.At))
 }
 
@@ -89,5 +92,5 @@ func (e DraftUpsertEv) Validate() error { return under("draft", e.Draft.Validate
 
 func (c DraftSetCmd) Validate() error {
 	return errors.Join(need("opId", c.OpID), draftKey("key", c.Key), draftText(c.Text), draftFiles(c.Attachments),
-		positive("rev", c.Rev))
+		refsValid(c.Refs), positive("rev", c.Rev))
 }

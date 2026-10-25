@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -36,6 +37,30 @@ var _ wire.DesignlySource = (*v2Designly)(nil)
 type designlyState struct {
 	Kinds  map[string]wire.DesignKind `json:"kinds"`
 	Pinned map[string]bool            `json:"pinned"`
+	// AttachedDesigns are the designs a conversation outside their folders was pointed at from its composer, by the
+	// conversation's id: the library lists the conversation among each design's chats.
+	AttachedDesigns map[string][]string `json:"attachedDesigns,omitempty"`
+}
+
+// attachedMax is how many designs one conversation keeps linked; the oldest goes first.
+const attachedMax = 20
+
+// attachDesign links design to conv, the newest last.
+func attachDesign(st *designlyState, conv, design string) {
+	if st.AttachedDesigns == nil {
+		st.AttachedDesigns = map[string][]string{}
+	}
+	have := slices.DeleteFunc(slices.Clone(st.AttachedDesigns[conv]), func(id string) bool { return id == design })
+	have = append(have, design)
+	if len(have) > attachedMax {
+		have = have[len(have)-attachedMax:]
+	}
+	st.AttachedDesigns[conv] = have
+}
+
+// attachedTo says whether conv was pointed at design.
+func attachedTo(st designlyState, conv, design string) bool {
+	return slices.Contains(st.AttachedDesigns[conv], design)
 }
 
 func (d *v2Designly) load() designlyState {
@@ -219,6 +244,35 @@ func (d *v2Designly) Pin(_ context.Context, id string, pinned bool) error {
 	})
 }
 
+// Line is a design attached to a message of conversation conv (convo.Refs): where the project is and the rules a
+// design dialog works by. The conversation is linked to the design, so the library lists it among the design's chats.
+func (d *v2Designly) Line(conv string, r wire.MessageRef) (string, wire.RefuseCode) {
+	lib := d.api.L
+	art, rules, _, err := lib.PrepareDialog(r.ID)
+	switch {
+	case errors.Is(err, design.ErrGone):
+		return "", wire.RefuseNotFound
+	case err != nil:
+		return "", wire.RefuseInternal
+	}
+	if err := d.change(func(st *designlyState) { attachDesign(st, conv, art.ID) }); err != nil {
+		if log := lib.Config().Log; log != nil {
+			log("warn", "design: the chat a design was attached to was not recorded", err)
+		}
+	}
+	return lib.AttachedLine(art, rules), ""
+}
+
+// v2Refs gives the conversations the library's designs once it is there (it is made after the runtime).
+type v2Refs struct{ v *v2Live }
+
+func (r v2Refs) Line(conv string, ref wire.MessageRef) (string, wire.RefuseCode) {
+	if r.v.designly == nil {
+		return "", wire.RefuseUnsupported
+	}
+	return r.v.designly.Line(conv, ref)
+}
+
 func (d *v2Designly) Library(ctx context.Context) (wire.DesignLibrary, error) {
 	lib := d.api.L
 	port, err := lib.EnsureServer()
@@ -256,7 +310,7 @@ func (d *v2Designly) Library(ctx context.Context) (wire.DesignLibrary, error) {
 			}
 		}
 		for _, c := range convs.Conversations {
-			if c.Cwd == dir || strings.HasPrefix(c.Cwd, dir+string(filepath.Separator)) {
+			if c.Cwd == dir || strings.HasPrefix(c.Cwd, dir+string(filepath.Separator)) || attachedTo(st, c.ID, a.ID) {
 				item.Convs = append(item.Convs, c.ID)
 			}
 		}

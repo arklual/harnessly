@@ -108,6 +108,7 @@ const messageOf = (m: MessageView, handed: boolean): Message => ({
   clientId: m.clientId,
   text: m.text,
   attachments: m.attachments,
+  refs: m.refs,
   mode: m.mode,
   createdAt: m.createdAt,
   stateSince: toPageTime(m.machineId, m.stateAt),

@@ -3,12 +3,20 @@
 // the text also goes to the machine for the person's other devices (core/drafts-cloud).
 
 import { createKeyedStore, flush, useKey } from '@/next/core/store';
-import type { AttachmentRef, ConvId } from '@/next/protocol/v2';
+import type { AttachmentRef, ConvId, MessageRef } from '@/next/protocol/v2';
 
 export interface Draft {
   text: string;
   attachments: AttachmentRef[];
+  /** The places the field points at (a design, a document, a board, a file, an MR, a task); none when absent. */
+  refs?: MessageRef[];
 }
+
+const NO_REFS: MessageRef[] = [];
+
+/** A draft with nothing in it: no text, no files, no references. */
+export const emptyDraft = (d: Draft): boolean =>
+  d.text === '' && d.attachments.length === 0 && (d.refs ?? NO_REFS).length === 0;
 
 /** The key of a new chat's draft before it has a conversation. */
 export const NEW_CHAT = 'new' as const;
@@ -25,7 +33,8 @@ export const useDraft = (k: DraftKey | null): Draft | undefined => useKey(drafts
  * would show the old text for a moment, and a key pressed in that moment (Enter right after a paste) would act on it.
  */
 export function setDraft(k: DraftKey, d: Draft): void {
-  if (d.text === '' && d.attachments.length === 0) draftsStore.delete(k);
+  if (emptyDraft(d)) draftsStore.delete(k);
+  else if (d.refs && d.refs.length === 0) draftsStore.set(k, { text: d.text, attachments: d.attachments });
   else draftsStore.set(k, d);
   flush();
 }
@@ -40,5 +49,25 @@ export const draftText = (k: DraftKey): string => draftsStore.get(k)?.text ?? ''
  * after the person left the chat and added a file there) does not take them back.
  */
 export function setDraftText(k: DraftKey, text: string): void {
-  setDraft(k, { text, attachments: draftsStore.get(k)?.attachments ?? [] });
+  const have = draftsStore.get(k);
+  setDraft(k, { ...have, text, attachments: have?.attachments ?? [] });
+}
+
+/** The field's references as they are now. */
+export const draftRefs = (k: DraftKey): MessageRef[] => draftsStore.get(k)?.refs ?? NO_REFS;
+
+const refKey = (r: MessageRef): string => `${r.kind}:${r.id}`;
+
+/** One more place in the field; the same place again only moves to the end. At most `max`. */
+export function addDraftRef(k: DraftKey, ref: MessageRef, max: number): void {
+  const have = draftsStore.get(k);
+  const refs = [...(have?.refs ?? NO_REFS).filter((r) => refKey(r) !== refKey(ref)), ref].slice(-max);
+  setDraft(k, { text: have?.text ?? '', attachments: have?.attachments ?? [], refs });
+}
+
+export function removeDraftRef(k: DraftKey, ref: Pick<MessageRef, 'kind' | 'id'>): void {
+  const have = draftsStore.get(k);
+  if (!have?.refs) return;
+  const refs = have.refs.filter((r) => refKey(r) !== refKey(ref as MessageRef));
+  setDraft(k, { ...have, refs });
 }

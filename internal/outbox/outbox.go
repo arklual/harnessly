@@ -234,8 +234,10 @@ type Draft struct {
 	Text        string
 	Attachments []wire.AttachmentRef
 	Images      []string
-	Mode        wire.MessageMode
-	Kind        wire.MessageKind
+	// Refs are the places the message points at; Text already ends with their block.
+	Refs []wire.MessageRef
+	Mode wire.MessageMode
+	Kind wire.MessageKind
 }
 
 // Send queues a message. The same client id again gives back the message it queued (its answer was lost on the
@@ -259,7 +261,7 @@ func (b *Box) Send(d Draft, agent wire.AgentState, now time.Time) (Change, wire.
 	}
 	ms := now.UnixMilli()
 	r := &Record{Message: wire.Message{
-		ClientID: d.ClientID, ConversationID: b.conv, Text: d.Text, Attachments: nonNil(d.Attachments),
+		ClientID: d.ClientID, ConversationID: b.conv, Text: d.Text, Attachments: nonNil(d.Attachments), Refs: d.Refs,
 		Mode: d.Mode, Kind: d.Kind, CreatedAt: ms, State: wire.MessageState{K: wire.MsgQueued, Position: 1, Reason: wire.QueuedBehind}, Rev: 1,
 	}, Images: d.Images, WaitSince: ms}
 	b.recs[d.ClientID] = r

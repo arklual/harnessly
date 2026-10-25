@@ -553,18 +553,36 @@ type AttachmentRef struct {
 	Mime string         `json:"mime"`
 }
 
+// MessageRef is a place a message points the agent at instead of carrying a file: a design of the library, a document
+// of the catalogue or of the project, a board, a file of the project, a merge request or a task. Nothing is uploaded:
+// the runtime writes a line for each under the person's words (internal/attach), so the agent knows where to look.
+type MessageRef struct {
+	Kind RefKind `json:"kind"`
+	// ID names it for the page and the runtime: a design's id, a document's slug or URL, a path, an MR's URL, a task key.
+	ID string `json:"id"`
+	// Title is what the chip says.
+	Title string `json:"title"`
+	// Target is where it is for the agent: a URL or a path; "" for a design, which the runtime finds by its id.
+	Target string `json:"target"`
+}
+
+// RefsMax is how many references one message or draft carries.
+const RefsMax = 10
+
 // Message is one message to an agent; ClientID, set by the page, is its idempotency key.
 type Message struct {
 	ClientID       string          `json:"clientId"`
 	ConversationID string          `json:"conversationId"`
 	Text           string          `json:"text"`
 	Attachments    []AttachmentRef `json:"attachments"`
-	Mode           MessageMode     `json:"mode"`
-	Kind           MessageKind     `json:"kind"`
-	CreatedAt      Ms              `json:"createdAt"`
-	Attempts       int             `json:"attempts"`
-	State          MessageState    `json:"state"`
-	Rev            int64           `json:"rev"`
+	// Refs are the places it points at; Text already ends with their block. Absent when none.
+	Refs      []MessageRef `json:"refs,omitempty"`
+	Mode      MessageMode  `json:"mode"`
+	Kind      MessageKind  `json:"kind"`
+	CreatedAt Ms           `json:"createdAt"`
+	Attempts  int          `json:"attempts"`
+	State     MessageState `json:"state"`
+	Rev       int64        `json:"rev"`
 
 	// Server only: when the text was typed and how long the transcript was then, to find its user entry.
 	TypedAt     Ms    `json:"-"`
@@ -1204,6 +1222,8 @@ type SendCmd struct {
 	AttachmentIDs  []string    `json:"attachmentIds"`
 	Mode           MessageMode `json:"mode"`
 	Kind           MessageKind `json:"kind"`
+	// Refs are the places the message points at; the runtime appends their block to Text. Absent when none.
+	Refs []MessageRef `json:"refs,omitempty"`
 }
 
 // CancelCmd takes a queued message out of the queue.
@@ -1813,6 +1833,21 @@ const (
 
 // AttachmentKinds is every AttachmentKind, in the schema's order.
 var AttachmentKinds = []AttachmentKind{AttachmentImage, AttachmentFile}
+
+// RefKind is what a MessageRef points at.
+type RefKind string
+
+const (
+	RefDesign RefKind = "design"
+	RefDoc    RefKind = "doc"
+	RefBoard  RefKind = "board"
+	RefFile   RefKind = "file"
+	RefMR     RefKind = "mr"
+	RefTask   RefKind = "task"
+)
+
+// RefKinds is every RefKind, in the schema's order.
+var RefKinds = []RefKind{RefDesign, RefDoc, RefBoard, RefFile, RefMR, RefTask}
 
 // MessageMode is when a message should reach the agent.
 type MessageMode string

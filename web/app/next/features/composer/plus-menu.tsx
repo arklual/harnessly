@@ -1,6 +1,15 @@
-// «+» of the field: a photo or screenshot (up to 10 MB), a file (up to 50 MB), the earlier and quick prompts, and
-// context to mention (project, task, design). On a computer it is a small menu over the button; on a phone a sheet from the bottom with large tiles.
+// «+» of the field: a photo or screenshot (up to 10 MB), a file (up to 50 MB), the earlier and quick prompts, context to
+// mention (project, task, design), and — in a chat — what the machine and the team have: a file of the project, a
+// design, a document, a board, a merge request or a task. Each of those opens its picker in the same panel (back with
+// ←). On a computer it is a small menu over the button; on a phone a sheet from the bottom with large tiles.
 import { useCallback, useState, type ChangeEvent } from 'react';
+import AttachPicker from '@/next/features/composer/attach-picker';
+import {
+  ATTACH_KIND,
+  type IAttachRow,
+  type IAttachScope,
+  type TAttachKind,
+} from '@/next/features/composer/attach-sources';
 import type { ComposerContext } from '@/next/features/composer/types';
 import Icon from '@/next/ui/icon';
 import Popover from '@/next/ui/popover';
@@ -8,16 +17,43 @@ import Sheet from '@/next/ui/sheet';
 import { usePhone } from '@/next/ui/use-media';
 import { t } from '@/next/i18n';
 
-export type TAttachKind = 'photo' | 'file' | 'camera';
+export type TFileKind = 'photo' | 'file' | 'camera';
 
 // What each kind asks the system picker for. A photo asks for image/* and not for image/heic by name: the iPhone hands a
 // JPEG over for the first and the HEIC original for the second, and the agents read no HEIC. The camera takes one shot.
-const PICKER: Record<TAttachKind, { accept?: string; multiple: boolean; capture?: 'environment' }> = {
+const PICKER: Record<TFileKind, { accept?: string; multiple: boolean; capture?: 'environment' }> = {
   photo: { accept: 'image/*', multiple: true },
   camera: { accept: 'image/*', multiple: false, capture: 'environment' },
   file: { multiple: true },
 };
-const KINDS = Object.keys(PICKER) as TAttachKind[];
+const KINDS = Object.keys(PICKER) as TFileKind[];
+
+/** The places to attach, in the menu's order, with their icon and words. */
+export const ATTACH_ITEMS: readonly { kind: TAttachKind; icon: string; name: string; hint: string }[] = [
+  {
+    kind: ATTACH_KIND.project,
+    icon: 'file-code',
+    name: 'next.attach.project',
+    hint: 'next.attach.projectHint',
+  },
+  { kind: ATTACH_KIND.design, icon: 'palette', name: 'next.attach.design', hint: 'next.attach.designHint' },
+  { kind: ATTACH_KIND.doc, icon: 'file-text', name: 'next.attach.doc', hint: 'next.attach.docHint' },
+  { kind: ATTACH_KIND.board, icon: 'presentation', name: 'next.attach.board', hint: 'next.attach.boardHint' },
+  {
+    kind: ATTACH_KIND.link,
+    icon: 'git-pull-request',
+    name: 'next.attach.link',
+    hint: 'next.attach.linkHint',
+  },
+] as const;
+
+/** What a chat's field can attach besides files: where to look, what is already there, and where a pick goes. */
+export interface IPlusAttach {
+  scope: IAttachScope;
+  /** The keys (`kind:id`) of what the field already holds. */
+  attached: ReadonlySet<string>;
+  onAttach: (row: IAttachRow) => void;
+}
 
 interface IPlusMenuProps {
   contexts: ComposerContext[];
@@ -26,13 +62,24 @@ interface IPlusMenuProps {
   onContext: (id: string) => void;
   /** Opens the list of earlier and quick prompts over the field. */
   onPrompts: () => void;
+  /** The places of the machine and the team; without it «+» offers only files, prompts and contexts. */
+  attach?: IPlusAttach | null;
   disabled?: boolean;
 }
 
-const PlusMenu = ({ contexts, onFiles, onContext, onPrompts, disabled = false }: IPlusMenuProps) => {
+const PlusMenu = ({
+  contexts,
+  onFiles,
+  onContext,
+  onPrompts,
+  attach = null,
+  disabled = false,
+}: IPlusMenuProps) => {
   const phone = usePhone();
   const [open, setOpen] = useState(false);
-  const [pickers, setPickers] = useState<Partial<Record<TAttachKind, HTMLInputElement | null>>>({});
+  // The picker shown in the panel in place of the menu; null: the menu.
+  const [view, setView] = useState<TAttachKind | null>(null);
+  const [pickers, setPickers] = useState<Partial<Record<TFileKind, HTMLInputElement | null>>>({});
   const bindPhoto = useCallback(
     (node: HTMLInputElement | null) => setPickers((all) => ({ ...all, photo: node })),
     [],
@@ -46,13 +93,18 @@ const PlusMenu = ({ contexts, onFiles, onContext, onPrompts, disabled = false }:
     [],
   );
   const binders = { photo: bindPhoto, camera: bindCamera, file: bindFile };
+  // Every opening starts at the menu; the picker that was open stays drawn while the panel leaves.
+  const toggle = (next: boolean) => {
+    if (next) setView(null);
+    setOpen(next);
+  };
   const pick = (what: () => void) => () => {
     setOpen(false);
     what();
   };
   // The picker opens inside the tap itself: iOS opens it for nothing else, and an input that is not in the page may
   // never report the choice there.
-  const attach = (kind: TAttachKind) => {
+  const attachFile = (kind: TFileKind) => {
     pickers[kind]?.click();
   };
   const picked = (event: ChangeEvent<HTMLInputElement>) => {
@@ -86,7 +138,7 @@ const PlusMenu = ({ contexts, onFiles, onContext, onPrompts, disabled = false }:
       aria-label={t('next.plus.label')}
       aria-expanded={open}
       disabled={disabled}
-      onClick={phone ? () => setOpen(true) : undefined}
+      onClick={phone ? () => toggle(true) : undefined}
     >
       <Icon name="plus" className="hx-plus-btn__ic" />
     </button>
@@ -104,8 +156,81 @@ const PlusMenu = ({ contexts, onFiles, onContext, onPrompts, disabled = false }:
       <Icon name="chevron-right" size="sm" className="hx-plus__chev" />
     </button>
   ));
+  const placeItems = attach && (
+    <div className="hx-plus__group" role="group" aria-label={t('next.attach.group')}>
+      {!phone && <div className="hx-plus__label">{t('next.attach.group')}</div>}
+      {ATTACH_ITEMS.map((item) => (
+        <button
+          key={item.kind}
+          type="button"
+          className="hx-plus__item"
+          role="menuitem"
+          data-attach={item.kind}
+          onClick={() => setView(item.kind)}
+        >
+          <Icon name={item.icon} size="sm" />
+          <span className="hx-plus__name">{t(item.name)}</span>
+          {!phone && <span className="hx-plus__hint">{t(item.hint)}</span>}
+          <Icon name="chevron-right" size="sm" className="hx-plus__chev" />
+        </button>
+      ))}
+    </div>
+  );
+  const picker = attach && view && (
+    <AttachPicker
+      key={view}
+      kind={view}
+      scope={attach.scope}
+      attached={attach.attached}
+      onBack={() => setView(null)}
+      onPick={(row) => {
+        setOpen(false);
+        attach.onAttach(row);
+      }}
+    />
+  );
 
   if (phone) {
+    const menu = (
+      <>
+        <div className="hx-plus__tiles" role="menu">
+          <button
+            type="button"
+            className="hx-plus__tile"
+            role="menuitem"
+            onClick={pick(() => attachFile('photo'))}
+          >
+            <Icon name="image" />
+            {t('next.plus.photosFiles')}
+          </button>
+          <button
+            type="button"
+            className="hx-plus__tile"
+            role="menuitem"
+            onClick={pick(() => attachFile('camera'))}
+          >
+            <Icon name="camera" />
+            {t('next.plus.camera')}
+          </button>
+          <button
+            type="button"
+            className="hx-plus__tile"
+            role="menuitem"
+            onClick={pick(() => attachFile('file'))}
+          >
+            <Icon name="paperclip" />
+            {t('next.plus.file')}
+          </button>
+        </div>
+        {placeItems}
+        <button type="button" className="hx-plus__item" role="menuitem" onClick={pick(onPrompts)}>
+          <Icon name="history" size="sm" />
+          <span className="hx-plus__name">{t('next.plus.prompts')}</span>
+        </button>
+        {contextItems.length > 0 && <div className="hx-plus__sep" />}
+        {contextItems}
+      </>
+    );
     return (
       <>
         {trigger}
@@ -116,46 +241,47 @@ const PlusMenu = ({ contexts, onFiles, onContext, onPrompts, disabled = false }:
           label={t('next.plus.label')}
           className="hx-plus-sheet"
         >
-          <div className="hx-plus__tiles" role="menu">
-            <button
-              type="button"
-              className="hx-plus__tile"
-              role="menuitem"
-              onClick={pick(() => attach('photo'))}
-            >
-              <Icon name="image" />
-              {t('next.plus.photosFiles')}
-            </button>
-            <button
-              type="button"
-              className="hx-plus__tile"
-              role="menuitem"
-              onClick={pick(() => attach('camera'))}
-            >
-              <Icon name="camera" />
-              {t('next.plus.camera')}
-            </button>
-            <button
-              type="button"
-              className="hx-plus__tile"
-              role="menuitem"
-              onClick={pick(() => attach('file'))}
-            >
-              <Icon name="paperclip" />
-              {t('next.plus.file')}
-            </button>
-          </div>
-          <button type="button" className="hx-plus__item" role="menuitem" onClick={pick(onPrompts)}>
-            <Icon name="history" size="sm" />
-            <span className="hx-plus__name">{t('next.plus.prompts')}</span>
-          </button>
-          {contextItems.length > 0 && <div className="hx-plus__sep" />}
-          {contextItems}
+          {picker || menu}
         </Sheet>
       </>
     );
   }
 
+  const menu = (
+    <div className="hx-plus__pane" role="menu">
+      {attach && <div className="hx-plus__label">{t('next.attach.computer')}</div>}
+      <button
+        type="button"
+        className="hx-plus__item"
+        role="menuitem"
+        onClick={pick(() => attachFile('photo'))}
+      >
+        <Icon name="image" size="sm" />
+        <span className="hx-plus__name">{t('next.plus.photo')}</span>
+        <span className="hx-plus__hint">{t('next.plus.photoLimit')}</span>
+      </button>
+      <button
+        type="button"
+        className="hx-plus__item"
+        role="menuitem"
+        onClick={pick(() => attachFile('file'))}
+      >
+        <Icon name="paperclip" size="sm" />
+        <span className="hx-plus__name">{t(attach ? 'next.attach.computerFile' : 'next.plus.file')}</span>
+        <span className="hx-plus__hint">{t('next.plus.fileLimit')}</span>
+      </button>
+      {placeItems && <div className="hx-plus__sep" />}
+      {placeItems}
+      <div className="hx-plus__sep" />
+      <button type="button" className="hx-plus__item" role="menuitem" onClick={pick(onPrompts)}>
+        <Icon name="history" size="sm" />
+        <span className="hx-plus__name">{t('next.plus.prompts')}</span>
+        <span className="hx-plus__hint">{t('next.plus.promptsHint')}</span>
+      </button>
+      {contextItems.length > 0 && <div className="hx-plus__sep" />}
+      {contextItems}
+    </div>
+  );
   return (
     <>
       {inputs}
@@ -163,39 +289,11 @@ const PlusMenu = ({ contexts, onFiles, onContext, onPrompts, disabled = false }:
         trigger={trigger}
         hint={t('next.plus.tip')}
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={toggle}
         label={t('next.plus.label')}
-        className="hx-plus"
+        className={picker ? 'hx-plus hx-plus--pick' : 'hx-plus'}
       >
-        <div className="hx-plus__pane" role="menu">
-          <button
-            type="button"
-            className="hx-plus__item"
-            role="menuitem"
-            onClick={pick(() => attach('photo'))}
-          >
-            <Icon name="image" size="sm" />
-            <span className="hx-plus__name">{t('next.plus.photo')}</span>
-            <span className="hx-plus__hint">{t('next.plus.photoLimit')}</span>
-          </button>
-          <button type="button" className="hx-plus__item" role="menuitem" onClick={pick(onPrompts)}>
-            <Icon name="history" size="sm" />
-            <span className="hx-plus__name">{t('next.plus.prompts')}</span>
-            <span className="hx-plus__hint">{t('next.plus.promptsHint')}</span>
-          </button>
-          <button
-            type="button"
-            className="hx-plus__item"
-            role="menuitem"
-            onClick={pick(() => attach('file'))}
-          >
-            <Icon name="paperclip" size="sm" />
-            <span className="hx-plus__name">{t('next.plus.file')}</span>
-            <span className="hx-plus__hint">{t('next.plus.fileLimit')}</span>
-          </button>
-          {contextItems.length > 0 && <div className="hx-plus__sep" />}
-          {contextItems}
-        </div>
+        {picker || menu}
       </Popover>
     </>
   );

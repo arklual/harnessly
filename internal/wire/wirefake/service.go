@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/ly-solutions/harnessly/internal/attach"
 	"github.com/ly-solutions/harnessly/internal/convo"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
@@ -1078,7 +1079,16 @@ func (s *Service) send(c wire.SendCmd) wire.CmdResult {
 		}
 		atts = append(atts, ref)
 	}
-	m := wire.Message{ClientID: c.ClientID, ConversationID: cv.rec.ID, Text: c.Text, Attachments: atts, Mode: c.Mode, Kind: c.Kind,
+	text := c.Text
+	if len(c.Refs) > 0 {
+		// The fake names a design by its id only: it has no library.
+		items := make([]attach.Item, 0, len(c.Refs))
+		for _, r := range c.Refs {
+			items = append(items, attach.Item{Ref: r, Line: attach.LineOf(r)})
+		}
+		text = attach.With(text, attach.Block(items))
+	}
+	m := wire.Message{ClientID: c.ClientID, ConversationID: cv.rec.ID, Text: text, Attachments: atts, Refs: slices.Clone(c.Refs), Mode: c.Mode, Kind: c.Kind,
 		CreatedAt: s.now(), State: wire.MessageState{K: wire.MsgQueued, Position: 1, Reason: wire.QueuedBehind}, Rev: 1}
 	cv.snap.Messages = append(cv.snap.Messages, m)
 	if c.Mode == wire.ModeSteer && cv.rec.State.K == wire.StateWorking && cv.typing == "" {

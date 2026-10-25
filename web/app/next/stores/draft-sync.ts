@@ -8,13 +8,15 @@
 // files (a second tab, a reload from IndexedDB) does not keep them under an empty text.
 
 import { createKeyedStore } from '@/next/core/store';
-import type { AttachmentRef, Draft } from '@/next/protocol/v2';
+import type { AttachmentRef, Draft, MessageRef } from '@/next/protocol/v2';
 import type { DraftKey } from '@/next/stores/drafts';
 
 /** A field as the rules see it. */
 export interface DraftField {
   text: string;
   attachments: readonly AttachmentRef[];
+  /** The places the field points at (a design, a document…); none when absent. */
+  refs?: readonly MessageRef[];
 }
 
 export interface DraftBase extends DraftField {
@@ -29,17 +31,23 @@ const NOTHING: DraftField = { text: '', attachments: [] };
 const sameFiles = (a: readonly AttachmentRef[], b: readonly AttachmentRef[]): boolean =>
   a.length === b.length && a.every((f, i) => f.id === b[i].id);
 
+const NO_REFS: readonly MessageRef[] = [];
+const refKey = (r: MessageRef): string => `${r.kind}:${r.id}`;
+const sameRefs = (a: readonly MessageRef[] = NO_REFS, b: readonly MessageRef[] = NO_REFS): boolean =>
+  a.length === b.length && a.every((r, i) => refKey(r) === refKey(b[i]));
+
 export const sameField = (a: DraftField, b: DraftField): boolean =>
-  a.text === b.text && sameFiles(a.attachments, b.attachments);
+  a.text === b.text && sameFiles(a.attachments, b.attachments) && sameRefs(a.refs, b.refs);
 
 /** The field is as its base left it: nothing typed or attached here since. */
 export const isPristine = (local: DraftField, base: DraftBase | undefined): boolean =>
   sameField(local, base ?? NOTHING);
 
 /** A draft of the machine as a field: no `attachments` is none. */
-export const fieldOf = (d: Pick<Draft, 'text' | 'attachments'>): DraftField => ({
+export const fieldOf = (d: Pick<Draft, 'text' | 'attachments' | 'refs'>): DraftField => ({
   text: d.text,
   attachments: d.attachments ?? [],
+  ...(d.refs && d.refs.length > 0 ? { refs: d.refs } : {}),
 });
 
 export const REMOTE = {
@@ -73,5 +81,10 @@ export function nextWrite(
   base: DraftBase | undefined,
 ): (DraftField & { rev: number }) | null {
   if (isPristine(local, base)) return null;
-  return { text: local.text, attachments: [...local.attachments], rev: (base ? base.rev : 0) + 1 };
+  return {
+    text: local.text,
+    attachments: [...local.attachments],
+    ...(local.refs && local.refs.length > 0 ? { refs: [...local.refs] } : {}),
+    rev: (base ? base.rev : 0) + 1,
+  };
 }
