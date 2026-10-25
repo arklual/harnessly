@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -147,5 +148,69 @@ func TestTasksListTheSubagentsThatEndedLately(t *testing.T) {
 	}
 	if got[2].Title != "audit backend" || *got[2].EndedAt != wire.Ms(time.Date(2026, 10, 22, 10, 10, 0, 0, time.UTC).UnixMilli()) {
 		t.Errorf("%+v", got[2])
+	}
+}
+
+// A Monitor is a background command that says so, and a scheduled wakeup is no task but a time the agent waits for;
+// the wakeup is gone once its time has come, and the monitor once its own expiry has.
+func TestAMonitorAndAWakeupAreWhatTheAgentWaitsFor(t *testing.T) {
+	dir := t.TempDir()
+	tr := filepath.Join(dir, "sess.jsonl")
+	lines := `{"timestamp":"2026-10-22T10:00:00.000Z","message":{"content":[{"type":"tool_use","id":"u1","name":"Monitor","input":{"description":"watch the build","command":"tail -f build.log"}}]}}
+{"timestamp":"2026-10-22T10:00:01.000Z","message":{"content":[{"type":"tool_result","tool_use_id":"u1","content":"Monitor started (task bktwfrc6l, expires in 3m unless the source ends first)"}]}}
+{"timestamp":"2026-10-22T10:00:02.000Z","message":{"content":[{"type":"tool_use","id":"u2","name":"ScheduleWakeup","input":{"delaySeconds":600,"reason":"check the deploy","prompt":"go on"}}]}}
+{"timestamp":"2026-10-22T10:00:03.000Z","message":{"content":[{"type":"tool_result","tool_use_id":"u2","content":"Wakeup scheduled for 10:10:02 (in 600s)"}]}}
+`
+	if err := os.WriteFile(tr, []byte(lines), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The agent's task output folder: a monitor whose file is gone is over.
+	tasksDir := filepath.Join(dir, "claude-"+strconv.Itoa(os.Getuid()), filepath.Base(filepath.Dir(tr)), "sess", "tasks")
+	if err := os.MkdirAll(tasksDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tasksDir, "bktwfrc6l.output"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	conv := wire.Conversation{ID: "tab-x", Provider: wire.ProviderClaude, TranscriptPath: tr}
+	at := func(s string) time.Time {
+		v, err := time.Parse(time.RFC3339, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	reader := func(now time.Time) v2Background {
+		return v2Background{reader: &background.Reader{TempDir: dir, UID: os.Getuid(), Now: func() float64 { return float64(now.UnixMilli()) }},
+			now: func() time.Time { return now }}
+	}
+
+	b := reader(at("2026-10-22T10:01:00Z"))
+	tasks := b.Tasks(conv, "")
+	if len(tasks) != 1 || tasks[0].Kind != wire.BgCommand || !tasks[0].Monitor || tasks[0].Title != "watch the build" {
+		t.Fatalf("%+v", tasks)
+	}
+	if err := tasks[0].Validate(); err != nil {
+		t.Fatal(err)
+	}
+	// The call's time (10:00:02) and its 600s.
+	if got, want := b.Wakeup(conv), wire.Ms(at("2026-10-22T10:10:02Z").UnixMilli()); got != want {
+		t.Fatalf("wakeup at %d, want %d", got, want)
+	}
+
+	// Past the monitor's three minutes it is no longer running, and the wakeup stays until its time.
+	b = reader(at("2026-10-22T10:05:00Z"))
+	if tasks := b.Tasks(conv, ""); len(tasks) != 0 {
+		t.Fatalf("the monitor expired: %+v", tasks)
+	}
+	if b.Wakeup(conv) == 0 {
+		t.Fatal("the wakeup is still to come")
+	}
+	b = reader(at("2026-10-22T10:11:00Z"))
+	if got := b.Wakeup(conv); got != 0 {
+		t.Fatalf("the wakeup came: %d", got)
+	}
+	if got := (v2Background{}).Wakeup(conv); got != 0 {
+		t.Fatalf("no reader: %d", got)
 	}
 }

@@ -346,6 +346,11 @@ const seedChats = (now: number): ISidebarChat[] => {
       projectId: 'p-legalize',
     }),
     chat('c-plan', 'План миграции на сторы', 12 * MIN, { status: CHAT_STATUS.plan }),
+    chat('c-bg', 'Прогон тестов в фоне', 8 * MIN, {
+      status: CHAT_STATUS.background,
+      waitsFor: 'Ждёт: 2 сабагента, команда npm test, пробуждение в 12:30',
+      projectId: 'p-harnessly',
+    }),
     chat('c-images', 'Пропажа картинок S3', 25 * MIN, { status: CHAT_STATUS.done }),
     chat('c-deploy', 'Выкат на прод упал на миграции', 70 * MIN, {
       status: CHAT_STATUS.failed,

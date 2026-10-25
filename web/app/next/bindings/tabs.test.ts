@@ -20,6 +20,24 @@ describe('stripTabOf: how a chat at work shows', () => {
     expect(stripTabOf(createTab('/settings'), new Map()).busy).toBeNull();
   });
 
+  it('adds what a chat at work in the background waits for to the hint of its tab', () => {
+    const waiting = new Map([
+      [
+        'x',
+        {
+          id: 'x',
+          title: 'Чат',
+          status: CHAT_STATUS.background,
+          waitsFor: 'Ждёт: команда npm test',
+        } as ISidebarChat,
+      ],
+    ]);
+    const tab = stripTabOf(chatTab, waiting);
+    expect(tab.busy).toBe(PACE.background);
+    expect(tab.note).toBe('Ждёт: команда npm test');
+    expect(stripTabOf(chatTab, chats(CHAT_STATUS.thinking)).note).toBeUndefined();
+  });
+
   it('shows the whole title of the chat', () => {
     expect(stripTabOf(chatTab, chats(CHAT_STATUS.none)).title).toBe('Доступ к dev-машине');
   });

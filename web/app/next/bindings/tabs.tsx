@@ -52,6 +52,7 @@ export const stripTabOf = (tab: ITab, chats: ReadonlyMap<string, ISidebarChat>):
       title: chat?.title ?? tab.title ?? t('next.tabs.chat'),
       icon: look?.icon ?? 'message-square',
       busy: paceOf(status),
+      ...(chat?.waitsFor ? { note: chat.waitsFor } : {}),
       attention: WAITING.has(status),
     };
   }

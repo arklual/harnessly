@@ -29,6 +29,7 @@ func (c *conv) watchBackground(now time.Time) {
 	}
 	switch {
 	case dead && !c.bgOpened:
+		c.bgWake = 0
 		c.bgApply(nil, now)
 		return
 	case dead && c.bgDeadRead:
@@ -45,15 +46,29 @@ func (c *conv) watchBackground(now time.Time) {
 		pane = c.look.Plain
 	}
 	rec, bg := c.rec, c.d.Background
-	c.spawn(func() any { return bg.Tasks(rec, pane) }, func(r any) {
+	c.spawn(func() any {
+		got := bgRead{tasks: bg.Tasks(rec, pane)}
+		if w, ok := bg.(Waker); ok {
+			got.wakeup = w.Wakeup(rec)
+		}
+		return got
+	}, func(r any) {
 		c.bgReading = false
 		c.bgDeadRead = dead
-		list, _ := r.([]wire.BackgroundTask)
-		if dead { // what ran with the agent is over; the subagents that ended stay
-			list = slices.DeleteFunc(list, func(t wire.BackgroundTask) bool { return t.Status == wire.BgStatusRunning })
+		got, _ := r.(bgRead)
+		if dead { // what ran with the agent is over, its wakeup too; the subagents that ended stay
+			got.tasks = slices.DeleteFunc(got.tasks, func(t wire.BackgroundTask) bool { return t.Status == wire.BgStatusRunning })
+			got.wakeup = 0
 		}
-		c.bgApply(list, c.d.Clock.Now())
+		c.bgWake = got.wakeup
+		c.bgApply(got.tasks, c.d.Clock.Now())
 	})
+}
+
+// bgRead is what one read of the agent's background work brings.
+type bgRead struct {
+	tasks  []wire.BackgroundTask
+	wakeup wire.Ms
 }
 
 // bgApply makes the page's list the agent's: a task new or changed goes out whole, one gone is removed. A task we
@@ -106,18 +121,42 @@ func (c *conv) bgApply(list []wire.BackgroundTask, now time.Time) {
 	})
 }
 
-// bgAgents keeps the record's count of subagents still running: the sidebar draws a chat that waits for them as at work.
+// bgAgents keeps the record's account of what the agent still waits for — subagents, commands, monitors and its
+// scheduled wakeup: the sidebar draws a chat that waits for any of them as at work, not as finished. A wakeup whose
+// time has come is no longer waited for.
 func (c *conv) bgAgents(now time.Time) {
-	n := 0
+	var w wire.BgWait
+	commands := []string{}
 	for _, t := range c.bg {
-		if t.Kind == wire.BgSubagent && t.Status == wire.BgStatusRunning {
-			n++
+		if t.Status != wire.BgStatusRunning {
+			continue
+		}
+		switch {
+		case t.Kind == wire.BgSubagent:
+			w.Agents++
+		case t.Monitor:
+			w.Monitors++
+		case t.Kind == wire.BgCommand:
+			w.Commands++
+			commands = append(commands, t.Title)
 		}
 	}
-	if n == c.rec.BgAgents {
+	if w.Commands == 1 {
+		w.Command = commands[0]
+	}
+	if c.bgWake > 0 && int64(c.bgWake) > ms(now) {
+		at := c.bgWake
+		w.WakeupAt = &at
+	}
+	n := w.Total()
+	var next *wire.BgWait
+	if n > 0 {
+		next = &w
+	}
+	if n == c.rec.BgAgents && reflect.DeepEqual(next, c.rec.BgWait) {
 		return
 	}
-	c.rec.BgAgents = n
+	c.rec.BgAgents, c.rec.BgWait = n, next
 	c.touch()
 	c.flush(now, false)
 }

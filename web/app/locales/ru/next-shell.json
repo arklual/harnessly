@@ -37,7 +37,7 @@
   "next.chatRow.busy": "Сохраняем…",
   "next.chatRow.slow": "Дольше обычного",
   "next.chatStatus.thinking": "Думает",
-  "next.chatStatus.background": "Ждёт фоновых агентов",
+  "next.chatStatus.background": "Ждёт фоновой работы",
   "next.chatStatus.question": "Ждёт вашего ответа",
   "next.chatStatus.perm": "Ждёт разрешения",
   "next.chatStatus.plan": "Ждёт одобрения плана",
@@ -45,6 +45,27 @@
   "next.chatStatus.failed": "Ход прервался",
   "next.chatStatus.stopped": "Остановлено",
   "next.chatStatus.waitingMachine": "Ждёт машину",
+  "next.chatStatus.waitsFor": "Ждёт: {list}",
+  "next.chatStatus.wait.agents": {
+    "one": "{n} сабагент",
+    "few": "{n} сабагента",
+    "many": "{n} сабагентов",
+    "other": "{n} сабагента"
+  },
+  "next.chatStatus.wait.commands": {
+    "one": "{n} команда",
+    "few": "{n} команды",
+    "many": "{n} команд",
+    "other": "{n} команды"
+  },
+  "next.chatStatus.wait.command": "команда {title}",
+  "next.chatStatus.wait.monitors": {
+    "one": "{n} монитор",
+    "few": "{n} монитора",
+    "many": "{n} мониторов",
+    "other": "{n} монитора"
+  },
+  "next.chatStatus.wait.wakeup": "пробуждение в {time}",
   "next.machine.ok": "на связи",
   "next.machine.warn": "нужно внимание",
   "next.machine.bad": "не отвечает",

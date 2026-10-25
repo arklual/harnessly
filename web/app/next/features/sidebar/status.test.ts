@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { chatStatusOf, type IStatusSource } from '@/next/features/sidebar/status';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { pinLocale } from '@/next/i18n';
+import { chatStatusOf, waitsForOf, type IStatusSource } from '@/next/features/sidebar/status';
 import { CHAT_STATUS } from '@/next/features/sidebar/types';
 
 const base: IStatusSource = { state: { k: 'ready' }, gate: null, lastTurn: null, seenAt: 100 };
@@ -48,5 +49,57 @@ describe('chatStatusOf', () => {
     // Once the agents have reported, the finished answer shows as unread again.
     expect(chatStatusOf({ ...waiting, bgAgents: 0 }, true)).toBe(CHAT_STATUS.done);
     expect(chatStatusOf({ ...waiting, bgAgents: undefined, seenAt: 300 }, true)).toBe(CHAT_STATUS.none);
+  });
+});
+
+describe('a chat that waits for any background work', () => {
+  const finished = { ...base, lastTurn: { status: 'done' as const, endedAt: 200 } };
+
+  it('is at work for a command, a monitor or a wakeup alone, not finished', () => {
+    const waits = [
+      { bgAgents: 1, bgWait: { commands: 1, command: 'npm test' } },
+      { bgAgents: 1, bgWait: { monitors: 1 } },
+      { bgAgents: 1, bgWait: { wakeupAt: 5_000 } },
+      { bgAgents: 3 }, // a server that sends only the total
+    ];
+    for (const wait of waits) {
+      expect(chatStatusOf({ ...finished, ...wait }, true)).toBe(CHAT_STATUS.background);
+    }
+  });
+
+  it('gives its «done» only when nothing is left to wait for', () => {
+    expect(chatStatusOf({ ...finished, bgAgents: 1, bgWait: { commands: 1 } }, true)).toBe(
+      CHAT_STATUS.background,
+    );
+    expect(chatStatusOf(finished, true)).toBe(CHAT_STATUS.done);
+  });
+});
+
+describe('waitsForOf: what the hover says the chat waits for', () => {
+  beforeAll(() => pinLocale('ru'));
+  afterAll(() => pinLocale(null));
+  const at = new Date(2026, 9, 25, 12, 30).getTime();
+  const now = at - 600_000;
+
+  it('lists every kind in words', () => {
+    expect(waitsForOf({ bgWait: { agents: 2, commands: 1, command: 'npm test', wakeupAt: at } }, now)).toBe(
+      'Ждёт: 2 сабагента, команда npm test, пробуждение в 12:30',
+    );
+    expect(waitsForOf({ bgWait: { agents: 1, commands: 3, monitors: 2 } }, now)).toBe(
+      'Ждёт: 1 сабагент, 3 команды, 2 монитора',
+    );
+  });
+
+  it('forgets a wakeup whose time has come, and says nothing when the server did not say what', () => {
+    expect(waitsForOf({ bgWait: { wakeupAt: at } }, at + 1)).toBeNull();
+    expect(waitsForOf({}, now)).toBeNull();
+  });
+
+  it('speaks English too', () => {
+    pinLocale('en');
+    expect(waitsForOf({ bgWait: { agents: 1, commands: 2 } }, now)).toBe(
+      'Waiting for: 1 subagent, 2 commands',
+    );
+    pinLocale('ru');
   });
 });

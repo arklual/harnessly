@@ -31,6 +31,8 @@ export interface IStripTab {
   icon: string;
   /** The icon turns (an agent at work in the chat); null: it stands still. */
   busy: TPace | null;
+  /** What the tab's hint adds to its title (what a chat at work waits for); absent when nothing. */
+  note?: string;
   /** Something waits for the person there (a question, a permission). */
   attention: boolean;
 }
@@ -172,7 +174,11 @@ const TabStrip = ({
         {shown.map(({ item: tab, leaving }) => {
           const selected = tab.id === active && !leaving;
           return (
-            <Tooltip key={tab.id} label={tab.title} disabled={hintOff || leaving}>
+            <Tooltip
+              key={tab.id}
+              label={tab.note ? `${tab.title} · ${tab.note}` : tab.title}
+              disabled={hintOff || leaving}
+            >
               <div
                 className="hx-gtab"
                 role="tab"

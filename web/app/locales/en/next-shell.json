@@ -37,7 +37,7 @@
   "next.chatRow.busy": "Saving…",
   "next.chatRow.slow": "Taking longer than usual",
   "next.chatStatus.thinking": "Thinking",
-  "next.chatStatus.background": "Waiting for background agents",
+  "next.chatStatus.background": "Waiting for background work",
   "next.chatStatus.question": "Waiting for your answer",
   "next.chatStatus.perm": "Waiting for permission",
   "next.chatStatus.plan": "Waiting for the plan's approval",
@@ -45,6 +45,21 @@
   "next.chatStatus.failed": "The turn broke off",
   "next.chatStatus.stopped": "Stopped",
   "next.chatStatus.waitingMachine": "Waiting for the machine",
+  "next.chatStatus.waitsFor": "Waiting for: {list}",
+  "next.chatStatus.wait.agents": {
+    "one": "{n} subagent",
+    "other": "{n} subagents"
+  },
+  "next.chatStatus.wait.commands": {
+    "one": "{n} command",
+    "other": "{n} commands"
+  },
+  "next.chatStatus.wait.command": "command {title}",
+  "next.chatStatus.wait.monitors": {
+    "one": "{n} monitor",
+    "other": "{n} monitors"
+  },
+  "next.chatStatus.wait.wakeup": "wakeup at {time}",
   "next.machine.ok": "connected",
   "next.machine.warn": "needs attention",
   "next.machine.bad": "not responding",
