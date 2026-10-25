@@ -103,6 +103,13 @@ const click = async (name: string) => {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  // The wide window (the share dialog asks which frame it is in): jsdom has no matchMedia.
+  window.matchMedia = ((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  })) as unknown as typeof window.matchMedia;
   n = 0;
   shown = library;
   gateway = null;

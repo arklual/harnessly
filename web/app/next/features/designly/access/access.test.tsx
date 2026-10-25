@@ -10,9 +10,12 @@ import NoAccess from '@/next/features/designly/access/no-access';
 import ShareDialog from '@/next/features/designly/access/share-dialog';
 import TtlPicker from '@/next/features/designly/access/ttl-picker';
 import { fetchAccess, type IProjectAccess } from '@/next/features/designly/access/api';
+import { forgetShareLinks } from '@/next/features/designly/access/copy-link';
+import { untilLabel } from '@/next/features/designly/access/labels';
 
 afterEach(() => {
   cleanup();
+  forgetShareLinks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -88,21 +91,62 @@ const shareProps = (
   ...over,
 });
 
+/** The calls fetch got, as [url, method, body]. */
+const calls = (mock: ReturnType<typeof vi.fn>) =>
+  (mock.mock.calls as unknown as [string, RequestInit | undefined][]).map(([url, init]) => [
+    url,
+    init?.method ?? 'GET',
+    init?.body ? JSON.parse(init.body as string) : undefined,
+  ]);
+
+/** A gateway that answers every change with the manager's state (and a link where one is made). */
+const gateway = () =>
+  vi.fn((url: string, init?: RequestInit) => {
+    if (url.includes('/invites') && init?.method === 'POST')
+      return json({
+        id: 'n1',
+        token: 'tok_n1',
+        url: 'https://x.ru/i/tok_n1',
+        expiresAt: '2099-01-01T00:00:00Z',
+      });
+    if (url.endsWith('/log'))
+      return json({
+        log: [
+          { id: 1, actor: 'boss@x.ru', action: 'grant', subject: 'ann@x.ru', at: '2026-10-20T10:00:00Z' },
+        ],
+      });
+    if (url.includes('/docs/people')) return json({ people: [] });
+    return json(manager);
+  });
+
+const openMenu = async (name: string | RegExp) => {
+  fireEvent.click(await screen.findByRole('button', { name }));
+  return screen.findByRole('menu');
+};
+
 describe('the share dialog', () => {
-  it('manager sees people, team, invites, requests', async () => {
+  it('shows the field, who has access, requests and general access; nothing dangerous on the main screen', async () => {
     inRoot(<ShareDialog {...shareProps(manager)} />);
-    expect(await screen.findByText(t('next.access.people'))).toBeTruthy();
+    expect(await screen.findByText(t('next.access.shareTitle', { name: 'Landing' }))).toBeTruthy();
+    expect(screen.getByLabelText(t('next.access.addField'))).toBeTruthy();
+    expect(screen.getByText(t('next.access.whoHas'))).toBeTruthy();
     expect(screen.getByText('ann@x.ru')).toBeTruthy();
-    expect(screen.getByText(t('next.access.teamTitle'))).toBeTruthy();
-    expect(screen.getByRole('radio', { name: t('next.access.role.view') }).getAttribute('aria-checked')).toBe(
-      'true',
-    );
-    expect(screen.getByText(t('next.access.invites'))).toBeTruthy();
-    expect(screen.getByText('Agency')).toBeTruthy();
+    expect(screen.getByText('Boss')).toBeTruthy();
+    // The owner is the person: «Вы».
+    expect(screen.getByText(t('next.access.you'))).toBeTruthy();
     expect(screen.getByText(t('next.access.requests'))).toBeTruthy();
     expect(screen.getByText('bob@x.ru')).toBeTruthy();
-    expect(screen.getByText(t('next.access.log'))).toBeTruthy();
-    expect(screen.getByText(t('next.access.danger'))).toBeTruthy();
+    expect(
+      screen.getByRole('button', {
+        name: `${t('next.access.general')}: ${t('next.access.general.view')}`,
+      }),
+    ).toBeTruthy();
+    expect(screen.getByText(t('next.access.general.view.hint'))).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('next.access.copyLink') })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('next.access.done') })).toBeTruthy();
+    expect(screen.queryByText(t('next.access.revokeAll'))).toBeNull();
+    expect(screen.queryByText(t('next.access.transferItem'))).toBeNull();
+    expect(screen.queryByText('Agency')).toBeNull();
   });
 
   it('viewer sees only own role and request button', async () => {
@@ -114,16 +158,20 @@ describe('the share dialog', () => {
       invites: undefined,
       requests: undefined,
     };
-    inRoot(<ShareDialog {...shareProps(viewer)} />);
+    const onCopyLink = vi.fn();
+    inRoot(<ShareDialog {...shareProps(viewer, { onCopyLink })} />);
     expect(
       await screen.findByText(t('next.access.yourRole', { role: t('next.access.role.view') })),
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: t('next.access.ask') })).toBeTruthy();
-    expect(screen.queryByText(t('next.access.people'))).toBeNull();
-    expect(screen.queryByText(t('next.access.invites'))).toBeNull();
+    expect(screen.queryByText(t('next.access.whoHas'))).toBeNull();
+    expect(screen.queryByRole('button', { name: t('next.access.more') })).toBeNull();
+    // The design's own address: they may not invite.
+    fireEvent.click(screen.getByRole('button', { name: t('next.access.copyLink') }));
+    expect(onCopyLink).toHaveBeenCalled();
   });
 
-  it('grant waits for the server before showing', async () => {
+  it('adds a person with the role and the term chosen in the field, after the gateway answers', async () => {
     let answer: (v: Response) => void = () => undefined;
     // Only the grant is held back; the person field's suggestions answer at once.
     const fetchMock = vi.fn((url: string) =>
@@ -132,32 +180,235 @@ describe('the share dialog', () => {
     vi.stubGlobal('fetch', fetchMock);
     const onNext = vi.fn();
     inRoot(<ShareDialog {...shareProps(manager, { onNext })} />);
-    fireEvent.change(await screen.findByLabelText(t('next.access.addPerson')), {
-      target: { value: 'new@x.ru' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: t('next.access.add') }));
+    const field = await screen.findByLabelText(t('next.access.addField'));
+    fireEvent.change(field, { target: { value: 'New@x.ru' } });
+    let menu = await openMenu(t('next.access.newRole'));
+    fireEvent.click(within(menu).getByRole('menuitemradio', { name: t('next.access.can.edit') }));
+    menu = await openMenu(t('next.access.newRole'));
+    fireEvent.click(within(menu).getByRole('menuitem', { name: new RegExp(t('next.access.until')) }));
+    fireEvent.click(within(menu).getByRole('menuitemradio', { name: t('next.access.ttl.week') }));
+    fireEvent.click(screen.getByRole('button', { name: t('next.access.invite') }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    const call = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(call[0]).toContain('/api/ticksly/design/access/p1/people/new%40x.ru');
-    expect(JSON.parse(call[1].body as string)).toEqual({ role: 'view', ttl: null });
+    const [url, method, body] = calls(fetchMock).find(([u]) => String(u).includes('/people/'))!;
+    expect(url).toContain('/api/ticksly/design/access/p1/people/new%40x.ru');
+    expect(method).toBe('PUT');
+    expect(body).toEqual({ role: 'edit', ttl: '7d' });
     // Nothing is shown and nothing is taken for done until the gateway has answered.
     expect(onNext).not.toHaveBeenCalled();
-    expect(screen.queryByText('new@x.ru', { selector: 'span' })).toBeNull();
     const next = {
       ...manager,
       people: [
         ...(manager.people ?? []),
-        { ...manager.people![0]!, email: 'new@x.ru', role: 'view' as const },
+        { ...manager.people![0]!, email: 'new@x.ru', role: 'edit' as const },
       ],
     };
     await act(async () => answer(await json(next)));
     await waitFor(() => expect(onNext).toHaveBeenCalledWith(next));
   });
 
+  it('says a half address is not one', async () => {
+    const fetchMock = gateway();
+    vi.stubGlobal('fetch', fetchMock);
+    inRoot(<ShareDialog {...shareProps(manager)} />);
+    const field = await screen.findByLabelText(t('next.access.addField'));
+    fireEvent.change(field, { target: { value: 'ann' } });
+    fireEvent.submit(field.closest('form')!);
+    expect(await screen.findByText(t('next.access.needEmail'))).toBeTruthy();
+    expect(calls(fetchMock).some(([u]) => String(u).includes('/people/'))).toBe(false);
+  });
+
+  it('changes a role keeping its term, and removes access from the same menu', async () => {
+    const fetchMock = gateway();
+    vi.stubGlobal('fetch', fetchMock);
+    inRoot(<ShareDialog {...shareProps(manager)} />);
+    let menu = await openMenu(t('next.access.roleOf', { who: 'ann@x.ru' }));
+    fireEvent.click(within(menu).getByRole('menuitemradio', { name: t('next.access.can.comment') }));
+    await waitFor(() =>
+      expect(calls(fetchMock)).toContainEqual([
+        expect.stringContaining('/people/ann%40x.ru'),
+        'PUT',
+        { role: 'comment', ttl: null },
+      ]),
+    );
+    menu = await openMenu(t('next.access.roleOf', { who: 'ann@x.ru' }));
+    fireEvent.click(within(menu).getByRole('menuitem', { name: t('next.access.removeAccess') }));
+    await waitFor(() =>
+      expect(calls(fetchMock)).toContainEqual([
+        expect.stringContaining('/people/ann%40x.ru'),
+        'DELETE',
+        undefined,
+      ]),
+    );
+  });
+
+  it('shows the end of a role as «до 12 ноя»', async () => {
+    const until: IProjectAccess = {
+      ...manager,
+      people: [{ ...manager.people![0]!, expiresAt: '2026-11-12T12:00:00Z' }],
+    };
+    inRoot(<ShareDialog {...shareProps(until)} />);
+    expect(untilLabel('2026-11-12T12:00:00Z')).toMatch(/12/);
+    expect(await screen.findByText(untilLabel('2026-11-12T12:00:00Z')!)).toBeTruthy();
+  });
+
+  it('changes the general access from its one row', async () => {
+    const fetchMock = gateway();
+    vi.stubGlobal('fetch', fetchMock);
+    inRoot(<ShareDialog {...shareProps(manager)} />);
+    const menu = await openMenu(new RegExp(`^${t('next.access.general')}`));
+    fireEvent.click(
+      within(menu).getByRole('menuitemradio', { name: new RegExp(t('next.access.general.none')) }),
+    );
+    await waitFor(() =>
+      expect(calls(fetchMock)).toContainEqual([
+        expect.stringContaining('/p1/team'),
+        'PUT',
+        { level: 'none' },
+      ]),
+    );
+  });
+
+  it('copy link makes a link with the team role once, then copies the same one', async () => {
+    const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+      if (url.includes('/invites') && init?.method === 'POST')
+        return json({
+          id: 'n1',
+          token: 'tok_n1',
+          url: 'https://x.ru/i/tok_n1',
+          expiresAt: '2099-01-01T00:00:00Z',
+        });
+      return json(withLink);
+    });
+    const withLink: IProjectAccess = {
+      ...manager,
+      invites: [
+        ...(manager.invites ?? []),
+        {
+          id: 'n1',
+          title: t('next.access.commonLink'),
+          role: 'view',
+          roleTtl: null,
+          expiresAt: '2099-01-01T00:00:00Z',
+          maxUses: null,
+          uses: 0,
+          revokedAt: null,
+        },
+      ],
+    };
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    const onNext = vi.fn();
+    const view = inRoot(<ShareDialog {...shareProps(manager, { onNext })} />);
+    fireEvent.click(await screen.findByRole('button', { name: t('next.access.copyLink') }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('https://x.ru/i/tok_n1'));
+    const made = calls(fetchMock).find(([u, m]) => String(u).includes('/invites') && m === 'POST');
+    expect(made?.[2]).toEqual({
+      title: t('next.access.commonLink'),
+      role: 'view',
+      roleTtl: null,
+      ttl: '7d',
+      maxUses: null,
+    });
+    await waitFor(() => expect(onNext).toHaveBeenCalledWith(withLink));
+    view.rerender(
+      <PortalContext.Provider value={host}>
+        <div className="hx-root" ref={host} />
+        <ShareDialog {...shareProps(withLink, { onNext })} />
+      </PortalContext.Provider>,
+    );
+    fetchMock.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: t('next.access.copyLink') }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
+    expect(writeText).toHaveBeenLastCalledWith('https://x.ru/i/tok_n1');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('closing access to everyone asks first, in the menu', async () => {
+    const fetchMock = gateway();
+    vi.stubGlobal('fetch', fetchMock);
+    inRoot(<ShareDialog {...shareProps(manager)} />);
+    const menu = await openMenu(t('next.access.more'));
+    fireEvent.click(within(menu).getByRole('menuitem', { name: t('next.access.revokeAll') }));
+    expect(await screen.findByText(t('next.access.revokeAllAsk'))).toBeTruthy();
+    expect(calls(fetchMock).some(([u]) => String(u).includes('revoke-all'))).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: t('next.access.revokeAllDo') }));
+    await waitFor(() =>
+      expect(calls(fetchMock)).toContainEqual([expect.stringContaining('/p1/revoke-all'), 'POST', {}]),
+    );
+  });
+
+  it('handing the project over names the heir before it is sent', async () => {
+    const fetchMock = gateway();
+    vi.stubGlobal('fetch', fetchMock);
+    inRoot(<ShareDialog {...shareProps(manager)} />);
+    const menu = await openMenu(t('next.access.more'));
+    fireEvent.click(within(menu).getByRole('menuitem', { name: t('next.access.transferItem') }));
+    fireEvent.change(await screen.findByLabelText(t('next.access.heir')), { target: { value: 'heir@x.ru' } });
+    fireEvent.click(screen.getByRole('button', { name: t('next.access.transferNext') }));
+    expect(screen.getByText(t('next.access.transferAsk', { who: 'heir@x.ru' }))).toBeTruthy();
+    expect(calls(fetchMock).some(([u]) => String(u).endsWith('/owner'))).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: t('next.access.transferDo') }));
+    await waitFor(() =>
+      expect(calls(fetchMock)).toContainEqual([
+        expect.stringContaining('/p1/owner'),
+        'POST',
+        { email: 'heir@x.ru' },
+      ]),
+    );
+  });
+
+  it('editors may share: a checkbox of the menu', async () => {
+    const fetchMock = gateway();
+    vi.stubGlobal('fetch', fetchMock);
+    inRoot(<ShareDialog {...shareProps(manager)} />);
+    const menu = await openMenu(t('next.access.more'));
+    const item = within(menu).getByRole('menuitemcheckbox', { name: t('next.access.editorsShare') });
+    expect(item.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(item);
+    await waitFor(() =>
+      expect(calls(fetchMock)).toContainEqual([
+        expect.stringContaining('/p1/settings'),
+        'PUT',
+        { editorsCanShare: true },
+      ]),
+    );
+  });
+
+  it('the access history is a view with a way back', async () => {
+    const fetchMock = gateway();
+    vi.stubGlobal('fetch', fetchMock);
+    inRoot(<ShareDialog {...shareProps(manager)} />);
+    const menu = await openMenu(t('next.access.more'));
+    fireEvent.click(within(menu).getByRole('menuitem', { name: t('next.access.history') }));
+    expect(await screen.findByRole('heading', { name: t('next.access.history') })).toBeTruthy();
+    expect(await screen.findByText(/boss@x\.ru · дал доступ|boss@x\.ru · gave access/)).toBeTruthy();
+    expect(calls(fetchMock)).toContainEqual([expect.stringContaining('/p1/log'), 'GET', undefined]);
+    fireEvent.click(screen.getByRole('button', { name: t('next.access.backView') }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: t('next.access.history') })).toBeNull());
+  });
+
+  it('the link settings list the links and revoke them', async () => {
+    const fetchMock = gateway();
+    vi.stubGlobal('fetch', fetchMock);
+    inRoot(<ShareDialog {...shareProps(manager)} />);
+    fireEvent.click(await screen.findByRole('button', { name: t('next.access.linkSettings') }));
+    expect(await screen.findByText('Agency')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: t('next.access.revoke') }));
+    await waitFor(() =>
+      expect(calls(fetchMock)).toContainEqual([
+        expect.stringContaining('/p1/invites/i1'),
+        'DELETE',
+        undefined,
+      ]),
+    );
+  });
+
   it('says the gateway words when a change is refused', async () => {
     vi.stubGlobal('fetch', () => json({ error: 'Только владелец', code: 'forbidden' }, 403));
     inRoot(<ShareDialog {...shareProps(manager)} />);
-    fireEvent.click(await screen.findByRole('button', { name: t('next.access.remove') }));
+    const menu = await openMenu(t('next.access.roleOf', { who: 'ann@x.ru' }));
+    fireEvent.click(within(menu).getByRole('menuitem', { name: t('next.access.removeAccess') }));
     expect(await screen.findByText('Только владелец')).toBeTruthy();
   });
 });
@@ -244,7 +495,6 @@ describe('waiting', () => {
     vi.useFakeTimers();
     vi.stubGlobal('fetch', () => new Promise(() => undefined));
     const { container } = render(<AccessLog project="p1" />);
-    fireEvent.click(screen.getByRole('button', { name: t('next.access.log') }));
     await act(() => vi.advanceTimersByTimeAsync(100));
     expect(container.querySelector('.hx-sk')).toBeNull();
     await act(() => vi.advanceTimersByTimeAsync(60));

@@ -1,16 +1,16 @@
-// «Запросы»: who asks for what and with which words; «Разрешить» takes the role (what was asked by default) and a term,
-// «Отклонить» says no. The request leaves the list when the gateway has the decision.
+// «Запросы»: only when someone asks. Who, what for and with which words; the role to give (what was asked by default,
+// 7 days under «Доступ до…»), «Разрешить» and «Отклонить». The request leaves the list when the gateway has the decision.
 import { useMemo, useState } from 'react';
-import ChoiceMenu from '@/next/features/designly/access/choice-menu';
-import { grantRoles } from '@/next/features/designly/access/labels';
-import { change, isManager, type ISectionProps } from '@/next/features/designly/access/section';
-import TtlPicker from '@/next/features/designly/access/ttl-picker';
 import {
   decideRequest,
   type IAccessRequest,
   type TGrantRole,
   type TTtlValue,
 } from '@/next/features/designly/access/api';
+import { grantRoles } from '@/next/features/designly/access/labels';
+import { Who } from '@/next/features/designly/access/access-people';
+import RoleMenu from '@/next/features/designly/access/role-menu';
+import { change, isManager, type ISectionProps } from '@/next/features/designly/access/section';
 import { useLeavingList } from '@/next/ui/presence';
 import { t } from '@/next/i18n';
 
@@ -29,25 +29,33 @@ const RequestRow = ({
   const [role, setRole] = useState<TGrantRole>(request.level);
   const [ttl, setTtl] = useState<TTtlValue>('7d');
   const idle = action.busy === null && !leaving;
+  const asks = t(`next.access.asks.${request.level}`);
   return (
-    <li className="hx-acc-req" data-leaving={leaving || undefined}>
-      <span className="hx-acc-row__who">
-        {request.email}
-        <span className="hx-acc-row__sub">
-          {request.message
-            ? `${t(`next.access.asks.${request.level}`)} · ${request.message}`
-            : t(`next.access.asks.${request.level}`)}
-        </span>
-      </span>
+    <li className="hx-acc-row hx-acc-req" data-leaving={leaving || undefined}>
+      <Who name={request.email} sub={request.message ? `${asks} · ${request.message}` : asks} you={false} />
       <div className="hx-acc-req__do">
-        <ChoiceMenu
-          label={t('next.access.role')}
-          value={role}
-          options={grantRoles(isManager(access))}
+        <RoleMenu
+          label={t('next.access.roleOf', { who: request.email })}
+          role={role}
+          roles={grantRoles(isManager(access))}
+          onRole={setRole}
+          term={{ value: ttl, onChange: setTtl }}
           disabled={!idle}
-          onChange={setRole}
         />
-        <TtlPicker label={t('next.access.term')} value={ttl} disabled={!idle} onChange={setTtl} />
+        <button
+          type="button"
+          className="hx-btn"
+          data-variant="ghost"
+          data-size="sm"
+          disabled={!idle}
+          onClick={() =>
+            change(props, `deny:${request.id}`, () =>
+              decideRequest(project, request.id, { decision: 'deny' }),
+            )
+          }
+        >
+          {t('next.access.deny')}
+        </button>
         <button
           type="button"
           className="hx-btn"
@@ -63,20 +71,6 @@ const RequestRow = ({
         >
           <span>{t('next.access.allow')}</span>
           <span className="hx-gate__spin" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          className="hx-btn"
-          data-variant="ghost"
-          data-size="sm"
-          disabled={!idle}
-          onClick={() =>
-            change(props, `deny:${request.id}`, () =>
-              decideRequest(project, request.id, { decision: 'deny' }),
-            )
-          }
-        >
-          {t('next.access.deny')}
         </button>
       </div>
     </li>
