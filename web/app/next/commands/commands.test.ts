@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { machineNow } from '@/next/core/clock';
 import { deviceId } from '@/next/core/device';
+import { storeSink } from '@/next/core/realtime/apply';
 import { hub } from '@/next/core/realtime/hub';
 import { fixture } from '@/next/core/testing/fake-runtime';
 import { bootFake, settle, useFakeTime } from '@/next/core/testing/setup';
@@ -8,6 +9,8 @@ import {
   answerQuestion,
   cancelMessage,
   createConversation,
+  moveQueued,
+  promoteMessage,
   renameConversation,
   retryCommand,
   resendRefused,
@@ -17,13 +20,22 @@ import {
   flushOutbox,
 } from '@/next/commands';
 import { answeredElsewhere, feedStore, gatesStore, openGates } from '@/next/stores/conversation';
-import { canMoveLocally, messagePhase, messagesStore } from '@/next/stores/messages';
+import {
+  applyMessage,
+  canMoveLocally,
+  convMessagesStore,
+  messagePhase,
+  messagesStore,
+} from '@/next/stores/messages';
 import { opsStore } from '@/next/stores/ops';
 import type {
   ClientFrame,
   ConvEvent,
+  ConvChannel,
   ConvId,
+  ConvSnapshot,
   Conversation,
+  Message,
   MessageState,
   Question,
 } from '@/next/protocol/v2';
@@ -358,5 +370,96 @@ describe('gates', () => {
     const st = gatesStore.get(CONV)!.questions[0].state;
     expect(st.k).toBe('answered');
     expect(answeredElsewhere(st, deviceId())).toBe(false);
+  });
+});
+
+describe('a stale queued row of a message that was delivered (TCK-3156)', () => {
+  // As the four rows on prod: kept in the browser as queued{agent-busy} with pictures, answered meanwhile.
+  const record = (clientId: string): Message => ({
+    clientId,
+    conversationId: CONV,
+    text: 'Смотри, агент мне отправил скриншот, а он у меня вообще никак не мапится в чате.',
+    attachments: [{ id: 'up_5GURGK5YLFFX2MQ4', name: 'CleanShot.png', kind: 'image', mime: 'image/png' }],
+    mode: 'queue',
+    kind: 'prompt',
+    createdAt: 1792894862307,
+    attempts: 0,
+    state: { k: 'queued', position: 1, reason: 'agent-busy', wait: null },
+    rev: 4,
+  });
+  const stale = (m: Parameters<typeof applyMessage>[0], clientId: string) =>
+    applyMessage(m, record(clientId));
+
+  it('Delete: the runtime answers with the message as it is (done) and the row leaves, no «не получилось»', async () => {
+    const { rt, m } = await openChat();
+    const id = '01a170dc-82c8-7f2c-8397-e070a29956f4';
+    stale(m, id);
+    rt.handlers.set('cancel', (_, r) => ({
+      r: 'accepted',
+      ch: CH,
+      seq: r.emit(CH, {
+        type: 'message_upsert',
+        message: {
+          ...record(id),
+          state: { k: 'done', turnId: 'c:6ae611ed-6814-4bd2-86fe-7d304937df53#0' },
+          rev: 8,
+        },
+      }),
+    }));
+    const st = await finish(cancelMessage(id)!);
+    expect(st.k).toBe('done');
+    expect(msg(id).state.k).toBe('done');
+  });
+
+  it('Delete, «Сразу» and a move of a message the runtime let go of: the page forgets its copy and the op is done', async () => {
+    const { rt, m } = await openChat();
+    const ids = [
+      '01a170d2-4226-7110-a953-4ec030b1c0cc',
+      '01a170db-b45b-769c-a4ab-0236cf95cf75',
+      '01a170dc-1403-7834-b13f-05cf994a9033',
+    ];
+    for (const id of ids) stale(m, id);
+    for (const op of ['cancel', 'promote', 'queue.move'] as const)
+      rt.handlers.set(op, () => ({ r: 'refused', code: 'not-found' }));
+    const results = [
+      await finish(cancelMessage(ids[0]!)!),
+      await finish(promoteMessage(ids[1]!, 'now')!),
+      await finish(moveQueued(m, CONV, ids[2]!, null)),
+    ];
+    expect(results.map((r) => r.k)).toEqual(['done', 'done', 'done']);
+    for (const id of ids) {
+      expect(messagesStore.get(id)).toBeUndefined();
+      expect(convMessagesStore.get(CONV) ?? []).not.toContain(id);
+    }
+  });
+
+  it('a refusal on the merits still fails: only not-found means the message is gone', async () => {
+    const { rt, m } = await openChat();
+    const id = '01a170dc-82c8-7f2c-8397-e070a29956f4';
+    stale(m, id);
+    rt.handlers.set('cancel', () => ({ r: 'refused', code: 'too-late' }));
+    const st = await finish(cancelMessage(id)!);
+    expect(st.k).toBe('failed');
+    expect(msg(id).state.k).toBe('queued');
+  });
+});
+
+describe('the snapshot is the runtime word on what is pending (TCK-3156)', () => {
+  it('a message the runtime never had survives a snapshot that does not list it and goes once, by its clientId', async () => {
+    const { rt, m } = await openChat();
+    rt.gatewayErrors = 1;
+    const id = sendMessage(m, { conversationId: CONV, text: 'Написано без связи' });
+    await settle();
+    expect(msg(id)).toMatchObject({ rev: 0, state: { k: 'submitting' } });
+    // A resync that does not know it (the runtime never had it): the page keeps its own copy.
+    const conv = fixture<{ ch: ConvChannel; data: ConvSnapshot }>('snapshot.conv');
+    storeSink.snapshot(m, { ch: CH, mode: 'replace', data: { ...conv.data, messages: [] } } as never);
+    expect(msg(id)).toMatchObject({ rev: 0, state: { k: 'submitting' } });
+    flushOutbox(m);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(msg(id)).toMatchObject({ rev: 1, state: { k: 'queued' } });
+    await vi.advanceTimersByTimeAsync(120_000);
+    const sends = rt.commands.filter((c) => c.op === 'send');
+    expect(new Set(sends.map((c) => c.body.opId))).toEqual(new Set([id]));
   });
 });

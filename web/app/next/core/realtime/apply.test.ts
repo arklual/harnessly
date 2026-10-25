@@ -3,7 +3,7 @@ import { storeSink } from '@/next/core/realtime/apply';
 import { hub } from '@/next/core/realtime/hub';
 import { fixture, fixtureNames } from '@/next/core/testing/fake-runtime';
 import { bootFake, settle, useFakeTime } from '@/next/core/testing/setup';
-import { messagesStore } from '@/next/stores/messages';
+import { applyMessage, convMessagesStore, messagesStore, putLocal } from '@/next/stores/messages';
 import {
   backgroundStore,
   entryStore,
@@ -17,7 +17,17 @@ import {
 import { conversationsStore } from '@/next/stores/conversations';
 import { favoritesStore } from '@/next/stores/favorites';
 import { defaultCwdStore, projectsStore } from '@/next/stores/projects';
-import type { ConvEvent, ConvId, ConvsEvent, Event, EvFrame, Message } from '@/next/protocol/v2';
+import type {
+  ClientId,
+  ConvChannel,
+  ConvEvent,
+  ConvId,
+  ConvSnapshot,
+  ConvsEvent,
+  Event,
+  EvFrame,
+  Message,
+} from '@/next/protocol/v2';
 
 const CONV = 'tab-k3Jx9QmZ' as ConvId;
 const CH = `conv:${CONV}` as const;
@@ -213,5 +223,80 @@ describe('the favorites layout comes with the convs channel', () => {
       data: { conversations: [], projects: [], defaultCwd: '/w' },
     } as never);
     expect(favoritesStore.get(M)).toBeUndefined();
+  });
+});
+
+describe('a snapshot settles the messages that ended while the page was away (TCK-3156)', () => {
+  // The shape of the four messages that stood in the queue for hours on prod (tab-dBSEBV): sent with pictures while the
+  // agent was busy, kept in the browser's chat cache as queued{agent-busy}, answered meanwhile. The runtime had them as
+  // done, but its snapshot lists the finished ones of the last ten minutes only, so no frame ever named them again.
+  const stuck = (clientId: string, text: string, images: number, rev: number): Message => ({
+    clientId: clientId as ClientId,
+    conversationId: CONV,
+    text,
+    attachments: Array.from({ length: images }, (_, i) => ({
+      id: `up_X6BYL6XCIC2LTT${i}L`,
+      name: `CleanShot 2026-10-25 at 5.16.3${i} AM@2x.png`,
+      kind: 'image' as const,
+      mime: 'image/png',
+    })),
+    mode: 'queue',
+    kind: 'prompt',
+    createdAt: 1792894190386,
+    attempts: 0,
+    state: { k: 'queued', position: 1, reason: 'agent-busy', wait: null },
+    rev,
+  });
+
+  it('forgets a not-over message of the runtime the snapshot no longer lists, and keeps the rest', async () => {
+    const { m } = await openChat();
+    const memory = stuck(
+      '01a170d2-4226-7110-a953-4ec030b1c0cc',
+      'И ещё, у меня почти полностью закончилась память',
+      1,
+      4,
+    );
+    const settings = stuck(
+      '01a170db-b45b-769c-a4ab-0236cf95cf75',
+      'Давай сделаем что Базово настройки',
+      4,
+      5,
+    );
+    const listed = stuck('01a1722f-9735-7006-ad75-bffbd3983ccd', 'А почему это застряло', 1, 3);
+    for (const msg of [memory, settings, listed]) applyMessage(m, msg);
+    // Written on this page, the runtime has not had it yet: it is the page's own and waits for its answer.
+    putLocal({
+      ...messagesStore.get(listed.clientId)!,
+      clientId: '01a17230-0000-7000-8000-000000000001' as ClientId,
+      rev: 0,
+      state: { k: 'submitting' },
+    });
+    const conv = fixture<{ ch: ConvChannel; data: ConvSnapshot }>('snapshot.conv');
+    storeSink.snapshot(m, { ch: CH, mode: 'replace', data: { ...conv.data, messages: [listed] } } as never);
+    expect(messagesStore.get(memory.clientId)).toBeUndefined();
+    expect(messagesStore.get(settings.clientId)).toBeUndefined();
+    expect(messagesStore.get(listed.clientId)?.state.k).toBe('queued');
+    expect(messagesStore.get('01a17230-0000-7000-8000-000000000001' as ClientId)?.state.k).toBe('submitting');
+    const left = convMessagesStore.get(CONV) ?? [];
+    expect(left).not.toContain(memory.clientId);
+    expect(left).not.toContain(settings.clientId);
+    expect(left).toContain(listed.clientId);
+  });
+
+  it('leaves the messages of another machine alone', async () => {
+    const { m } = await openChat();
+    const memory = stuck(
+      '01a170d2-4226-7110-a953-4ec030b1c0cc',
+      'И ещё, у меня почти полностью закончилась память',
+      1,
+      4,
+    );
+    applyMessage(m, memory);
+    const conv = fixture<{ ch: ConvChannel; data: ConvSnapshot }>('snapshot.conv');
+    storeSink.snapshot(
+      'laptop' as never,
+      { ch: CH, mode: 'replace', data: { ...conv.data, messages: [] } } as never,
+    );
+    expect(messagesStore.get(memory.clientId)?.state.k).toBe('queued');
   });
 });

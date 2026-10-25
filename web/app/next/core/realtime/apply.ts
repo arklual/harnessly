@@ -29,7 +29,7 @@ import { favoritesStore } from '@/next/stores/favorites';
 import { applyRemoteDraft, applyRemoteDrafts } from '@/next/core/drafts-cloud';
 import { defaultCwdStore, projectsStore } from '@/next/stores/projects';
 import { machinesStore } from '@/next/stores/machines';
-import { applyMessage, applyPromptState } from '@/next/stores/messages';
+import { applyMessage, applyPromptState, forgetEndedElsewhere } from '@/next/stores/messages';
 import { touchConversation } from '@/next/stores/cache';
 import type {
   ConvChannel,
@@ -221,6 +221,7 @@ export const storeSink: Sink = {
     if (!owns(machine, conv)) return;
     applyConvSnapshot(conv, machine, s.mode, s.data, pageClock().now());
     for (const m of s.data.messages) applyMessage(machine, m);
+    forgetEndedElsewhere(conv, machine, new Set(s.data.messages.map((m) => m.clientId)));
     const last = [...s.data.entries].reverse().find((e) => !e.id.startsWith('live:'));
     if (last) noteLastEntry(machine, s.ch, last.id);
     touchConversation(conv);
