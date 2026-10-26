@@ -90,24 +90,40 @@ func (l *Library) ReadOwner(id string) (Owner, bool) {
 		out.V = 2
 		out.Private = get(o, "private") == true
 	}
-	if out.Person == "" {
-		out.Person = l.backfillOwner(file, o, out)
-	}
 	return out, true
 }
 
-// backfillOwner adds the person to an owner file made before TCK-3195, but only when the file names this runtime's
-// own Unix user and the runtime knows its address: a file of another Unix user is never touched. The write is the
-// library's usual one (no links, a temporary file renamed over), and a failure leaves the file as it was.
-func (l *Library) backfillOwner(file string, o *jsvalue.Object, owner Owner) string {
+// BackfillOwners adds the person to the owner files made before TCK-3195, on the word of the gateway only: the
+// snapshot enforces access and lists the project with this runtime's person (the whole address) as its owner, the
+// file names no person yet, and its user is this runtime's Unix user. Reading never writes: on a self-hosted library
+// every person shares one Unix user, so a file alone cannot say whose it is. A file of another Unix user is never
+// touched; the write is the library's usual one (no links, a temporary file renamed over).
+func (l *Library) BackfillOwners(s AccessSnapshot) {
+	if !s.Enforce {
+		return
+	}
 	who, err := l.Identity()
-	if err != nil || who.PersonID == "" || owner.User != who.Runtime {
-		return ""
+	if err != nil || who.PersonID == "" {
+		return
 	}
-	o.Set("person", who.PersonID)
-	if _, err := writeIfChanged(file, append(jsvalue.Stringify(o, "  "), '\n')); err != nil && l.cfg.Log != nil {
-		l.cfg.Log("warn", "design: the person was not added to an owner file", err)
-		return ""
+	for id, g := range s.Projects {
+		if g.Role != "owner" || strings.ToLower(strings.TrimSpace(g.Owner)) != who.PersonID {
+			continue
+		}
+		file := l.ownerPath(id)
+		if file == "" {
+			continue
+		}
+		o, ok := readSmallJSON(file)
+		if !ok || get(o, "person") != nil {
+			continue
+		}
+		if user, ok := CleanText(get(o, "user"), 64); !ok || user != who.Runtime {
+			continue
+		}
+		o.Set("person", who.PersonID)
+		if _, err := writeIfChanged(file, append(jsvalue.Stringify(o, "  "), '\n')); err != nil && l.cfg.Log != nil {
+			l.cfg.Log("warn", "design: the person was not added to an owner file", err)
+		}
 	}
-	return who.PersonID
 }

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func ownerLibrary(t *testing.T, root, user, email string) *Library {
@@ -120,34 +121,76 @@ func TestOwnerIsMatchedByPersonOverUnixUser(t *testing.T) {
 	}
 }
 
-// An owner file made before TCK-3195 gets its person from the runtime that made it, once that runtime knows its
-// address; the file of another Unix user, or a runtime without an address, leaves it alone.
-func TestOwnerFileIsBackfilledWithPerson(t *testing.T) {
-	root := t.TempDir()
-	body := `{"v":2,"user":"se","name":"Пётр","private":true}`
-	for _, id := range []string{"mine", "theirs", "bare"} {
-		writeFile(t, filepath.Join(root, id, OwnerFile), body)
+// An owner file made before TCK-3195 gets its person only on the gateway's word (TCK-3195): two people share one
+// Unix user, and reading a file never writes it.
+func TestOwnerFileIsBackfilledOnlyOnGatewayWord(t *testing.T) {
+	const body = `{"v":2,"user":"harnessly","name":"harnessly","private":true}`
+	setup := func() (string, *Library, *Library) {
+		root := t.TempDir()
+		writeFile(t, filepath.Join(root, "p1", OwnerFile), body)
+		return root, ownerLibrary(t, root, "harnessly", "a@example.com"), ownerLibrary(t, root, "harnessly", "b@example.com")
 	}
-	other := ownerLibrary(t, root, "ki", "o.orlov@example.com")
-	if o, ok := other.ReadOwner("theirs"); !ok || o.Person != "" {
-		t.Fatalf("another user's file: %+v, %v", o, ok)
+	read := func(root string) string {
+		b, _ := os.ReadFile(filepath.Join(root, "p1", OwnerFile))
+		return string(b)
 	}
-	if b, _ := os.ReadFile(filepath.Join(root, "theirs", OwnerFile)); string(b) != body {
-		t.Fatalf("another user's file changed: %s", b)
+	snap := func(enforce bool, owner string) AccessSnapshot {
+		s := AccessSnapshot{Enforce: enforce, At: time.Now(),
+			Projects: map[string]Grant{"p1": {Role: "owner", Owner: owner, OwnerName: "x"}}}
+		if owner == "" {
+			s.Projects = nil
+		}
+		return s
 	}
-	noMail := ownerLibrary(t, root, "se", "")
-	if o, _ := noMail.ReadOwner("bare"); o.Person != "" {
-		t.Fatal("no address, no person")
+
+	// Reads and lists never write; neither does a runtime that has no snapshot.
+	root, a, b := setup()
+	for _, l := range []*Library{a, b} {
+		l.ReadOwner("p1")
+		l.RoleNow("p1")
 	}
-	if b, _ := os.ReadFile(filepath.Join(root, "bare", OwnerFile)); string(b) != body {
-		t.Fatalf("file changed without an address: %s", b)
+	if read(root) != body {
+		t.Fatalf("a read wrote: %s", read(root))
 	}
-	me := ownerLibrary(t, root, "se", "P.Smirnov@example.com")
-	o, ok := me.ReadOwner("mine")
-	if !ok || o.Person != "p.smirnov@example.com" || o.User != "se" || o.Name != "Пётр" || !o.Private || o.V != 2 {
-		t.Fatalf("backfilled: %+v, %v", o, ok)
+
+	// The gateway says A owns it: only A's runtime writes, with A's whole address.
+	if err := b.SetAccess(snap(true, "A@Example.com")); err != nil {
+		t.Fatal(err)
 	}
-	if again, _ := other.ReadOwner("mine"); again.Person != "p.smirnov@example.com" {
-		t.Fatalf("read back: %+v", again)
+	if read(root) != body {
+		t.Fatalf("B wrote over A's project: %s", read(root))
+	}
+	if err := a.SetAccess(snap(true, "A@Example.com")); err != nil {
+		t.Fatal(err)
+	}
+	if o, ok := b.ReadOwner("p1"); !ok || o.Person != "a@example.com" || o.User != "harnessly" || !o.Private {
+		t.Fatalf("after the gateway's word: %+v, %v", o, ok)
+	}
+	// B no longer reads it as its own, A does.
+	idA, _ := a.Identity()
+	idB, _ := b.Identity()
+	o, _ := a.ReadOwner("p1")
+	if !o.Mine(idA) || o.Mine(idB) {
+		t.Fatal("whose it is")
+	}
+
+	// No row, no enforcement, another owner, another Unix user: nothing is written.
+	for name, tc := range map[string]struct {
+		s    AccessSnapshot
+		user string
+	}{
+		"not enforced": {snap(false, "a@example.com"), "harnessly"},
+		"no row":       {snap(true, ""), "harnessly"},
+		"owner is B":   {snap(true, "b@example.com"), "harnessly"},
+		"other user":   {snap(true, "a@example.com"), "se"},
+	} {
+		root, _, _ := setup()
+		l := ownerLibrary(t, root, tc.user, "a@example.com")
+		if err := l.SetAccess(tc.s); err != nil {
+			t.Fatal(err)
+		}
+		if read(root) != body {
+			t.Fatalf("%s: wrote %s", name, read(root))
+		}
 	}
 }
