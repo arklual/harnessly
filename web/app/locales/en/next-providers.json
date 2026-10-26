@@ -48,7 +48,7 @@
   "next.providers.replaceSure": "Replace for sure?",
   "next.login.connected": "Signed in · {plan} subscription",
   "next.login.leave": "Sign out",
-  "next.login.leaveSure": "Sign out for sure?",
+  "next.login.leaveSure": "Sign out for sure? Running chats will lose the login",
   "next.login.hint": "A sign-in page opens: sign in there and this page does the rest. No terminal needed.",
   "next.login.start": "Sign in with a subscription",
   "next.login.again": "Try again",

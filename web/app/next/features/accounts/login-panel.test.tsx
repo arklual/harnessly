@@ -84,7 +84,9 @@ describe('the in-page sign-in', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(onLogout).not.toHaveBeenCalled();
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Sign out for sure?' }));
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Sign out for sure? Running chats will lose the login' }),
+      );
     });
     expect(onLogout).toHaveBeenCalled();
   });
