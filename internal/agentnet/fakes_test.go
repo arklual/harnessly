@@ -220,4 +220,3 @@ func newHTTPConnectProxy(t *testing.T, maps func(string) string) *httpConnectPro
 }
 
 func (p *httpConnectProxy) hostport() string { return strings.TrimPrefix(p.URL, "http://") }
-

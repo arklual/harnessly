@@ -10,7 +10,7 @@ func TestBashMode(t *testing.T) {
 		"!ls":                 true,
 		"! rm -rf /":          true,
 		"  \n!ls":             true,
-		"\u200b!ls":                true, // a zero-width space before it
+		"\u200b!ls":           true, // a zero-width space before it
 		" !ls":                true,
 		"!":                   true,
 		"hello !ls":           false,
