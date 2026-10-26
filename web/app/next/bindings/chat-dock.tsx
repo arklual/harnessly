@@ -75,7 +75,7 @@ import { attachedOf, refKey } from '@/next/features/chat/attached';
 import { designThumb } from '@/next/features/composer/attach-sources';
 import type { IPlusAttach } from '@/next/features/composer/plus-menu';
 import { openAttached } from '@/next/features/pane/open-attached';
-import { REFS_MAX } from '@/next/protocol/v2';
+import { REFS_MAX, type MessageRef } from '@/next/protocol/v2';
 import { limitPlaceholder } from '@/next/features/chat/limit';
 import { machineNow } from '@/next/core/clock';
 import { useDraftField } from '@/next/bindings/use-draft';
@@ -231,7 +231,15 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
     }),
     [provider, compact],
   );
-  const slash = useSlashSource({ machine, conv, provider, cwd: record?.cwd ?? null, actions: slashActions });
+  const onChat = useCallback((ref: MessageRef) => addDraftRef(conv, ref, REFS_MAX), [conv]);
+  const slash = useSlashSource({
+    machine,
+    conv,
+    provider,
+    cwd: record?.cwd ?? null,
+    actions: slashActions,
+    onChat,
+  });
 
   const onSubmit = useCallback(
     (sendMode: TSendMode) => {
@@ -431,6 +439,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
         onRemoveRef={(ref) => removeDraftRef(conv, ref)}
         attach={attach}
         stash={stash}
+        acceptsChats
         quotes={[
           ...quotes.map((q) => ({
             id: q.id,

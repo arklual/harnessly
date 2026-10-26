@@ -75,6 +75,11 @@ type Server struct {
 	// Files reads the folders of the conversations: .../files lists a folder, .../file reads a text file. nil: both are
 	// 404s.
 	Files FilesSource
+	// Search finds the messages of the conversations that hold the words of a query; nil: GET /api/v2/search is a 404.
+	Search func(ctx context.Context, query string, limit int) (MessageSearch, error)
+	// Digest cuts a conversation to a block of about budget characters for another agent's context and writes the whole
+	// of it to a file; nil: .../digest is a 404.
+	Digest func(ctx context.Context, conv string, budget int) (ChatDigest, error)
 	// Shot opens a picture the conversation lists in its snapshot's shots; ErrNoShot for any other id. nil: .../shot is
 	// a 404.
 	Shot func(ctx context.Context, conv, id string) (ShotFile, error)

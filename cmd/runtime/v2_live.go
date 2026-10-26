@@ -22,6 +22,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/limits"
 	"github.com/ly-solutions/harnessly/internal/locale"
 	"github.com/ly-solutions/harnessly/internal/machine"
+	"github.com/ly-solutions/harnessly/internal/msgindex"
 	"github.com/ly-solutions/harnessly/internal/outbox"
 	"github.com/ly-solutions/harnessly/internal/preflight"
 	"github.com/ly-solutions/harnessly/internal/prompts"
@@ -127,7 +128,19 @@ func newV2Live(d deps, c *core) *v2Live {
 	if c.cfg.Tmux != nil {
 		terminals = newV2Stopper(v, c.cfg.Tmux)
 	}
-	v.rt = convo.New(convo.Deps{AgentSession: ses.Find, MachineID: v2Machine, Publisher: publisher, Machine: v.tm, Launcher: v.starter,
+	// The search index is a cache of the transcripts: one that cannot be opened leaves the runtime without message search.
+	index, err := msgindex.Open(filepath.Join(d.DataDir, "v2", "search"))
+	if err != nil {
+		agent.Log("warn", "v2: message search is off", agent.F{K: "error", V: err.Error()})
+		index = nil
+	}
+	var digest func(ctx context.Context, conv string, budget int) (wire.ChatDigest, error)
+	if index != nil {
+		digest = func(ctx context.Context, conv string, budget int) (wire.ChatDigest, error) {
+			return v.rt.ChatDigest(ctx, conv, budget)
+		}
+	}
+	v.rt = convo.New(convo.Deps{Index: index, Digest: digest, ExportDir: filepath.Join(d.DataDir, "v2", "chat-exports"), AgentSession: ses.Find, MachineID: v2Machine, Publisher: publisher, Machine: v.tm, Launcher: v.starter,
 		Uploads: v2Uploads{uploads}, Refs: v2Refs{v}, Store: convo.NewStore(filepath.Join(d.DataDir, "v2")), Log: v2Log{}, Limits: wire.DefaultLimits, Models: v.machine.modelsOf, Background: v2Background{reader: c.bg, flows: &workflows.Reader{}}, Meta: &sessionmeta.Reader{}, Shots: &shots.Reader{}, PictureRoots: []string{shots.ScratchRoot(), uploadsDir(d), uploads.Dir}, Titler: newV2Titler(os.Getenv("RUNTIME_SIDE_CHAT_CONFIG")).Title, Closer: v2Closer{v}, DefaultCwd: d.WorkspaceRoot,
 		Terminals: terminals, IdleStop: func() time.Duration { return runtimeSettings.RuntimeSettings().IdleStop.After() },
 		Rewinder: v2Rewinder{c},
@@ -160,6 +173,10 @@ func newV2Live(d deps, c *core) *v2Live {
 	v.srv.Tasks = v.rt.Tasks
 	if terminals != nil {
 		v.srv.Rewind = v.rt
+	}
+	if index != nil {
+		v.srv.Search = v.rt.SearchMessages
+		v.srv.Digest = v.rt.ChatDigest
 	}
 	v.srv.MachineTool = v2MachineTool{ref: d.MachineKit}
 	v.srv.Apps = v2Apps{d: d}
