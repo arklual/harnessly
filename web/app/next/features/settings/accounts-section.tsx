@@ -5,10 +5,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import LoginPanel from '@/next/features/accounts/login-panel';
 import {
-  LOGIN_METHODS,
+  METHODS_OF,
   type ICredentialActions,
   type ISavedKey,
   type LoginMethod,
+  type LoginVia,
   type LoginState,
 } from '@/next/features/accounts/model';
 import KeyPanel from '@/next/features/providers/key-panel';
@@ -80,10 +81,24 @@ const statusText = (settings: AgentSettings): string => {
 
 const SignIn = ({ settings, credentials }: { settings: AgentSettings; credentials: IAgentCredentials }) => {
   const { account, provider } = settings;
+  const methods = METHODS_OF[provider];
   const [method, setMethod] = useState<LoginMethod>(
-    account.method === 'key' || credentials.key.configured ? 'key' : 'subscription',
+    account.method === 'key' && methods.some((m) => m === 'key') ? 'key' : 'subscription',
   );
   const name = t(`next.settings.accounts.name.${provider}`);
+  const open = (value: LoginMethod) => ({ 'data-open': method === value }) as const;
+  const inert = (value: LoginMethod) => (method !== value ? true : undefined);
+  const panel = (via: LoginVia) => (
+    <LoginPanel
+      via={via}
+      account={account}
+      login={credentials.login}
+      onLogin={credentials.onLogin}
+      onSubmitCode={credentials.onSubmitCode}
+      onCancel={credentials.onCancelLogin}
+      onLogout={credentials.onLogout}
+    />
+  );
   return (
     <>
       <div className="hx-acct__label">{t('next.settings.accounts.how')}</div>
@@ -91,35 +106,37 @@ const SignIn = ({ settings, credentials }: { settings: AgentSettings; credential
         <Segmented
           label={t('next.settings.accounts.how')}
           value={method}
-          options={LOGIN_METHODS.map((value) => ({
+          options={methods.map((value) => ({
             value,
             label: t(`next.settings.accounts.method.${value}`),
           }))}
           onChange={setMethod}
         />
-        <div className="hx-reveal" data-open={method === 'subscription'}>
-          <div className="hx-reveal__in" inert={method !== 'subscription' || undefined}>
-            <LoginPanel
-              account={account}
-              login={credentials.login}
-              onLogin={credentials.onLogin}
-              onSubmitCode={credentials.onSubmitCode}
-              onCancel={credentials.onCancelLogin}
-              onLogout={credentials.onLogout}
-            />
+        <div className="hx-reveal" {...open('subscription')}>
+          <div className="hx-reveal__in" inert={inert('subscription')}>
+            {panel('subscription')}
           </div>
         </div>
-        <div className="hx-reveal" data-open={method === 'key'}>
-          <div className="hx-reveal__in" inert={method !== 'key' || undefined}>
-            <KeyPanel
-              hint={t(`next.settings.accounts.keyHint.${provider}`)}
-              label={t('next.providers.keyAria', { vendor: name })}
-              saved={credentials.key}
-              onSave={credentials.onSaveKey}
-              onRemove={credentials.onRemoveKey}
-            />
+        {provider === 'claude' && (
+          <div className="hx-reveal" {...open('console')}>
+            <div className="hx-reveal__in" inert={inert('console')}>
+              {panel('console')}
+            </div>
           </div>
-        </div>
+        )}
+        {provider === 'codex' && (
+          <div className="hx-reveal" {...open('key')}>
+            <div className="hx-reveal__in" inert={inert('key')}>
+              <KeyPanel
+                hint={t('next.settings.accounts.keyHint.codex')}
+                label={t('next.providers.keyAria', { vendor: name })}
+                saved={credentials.key}
+                onSave={credentials.onSaveKey}
+                onRemove={credentials.onLogout}
+              />
+            </div>
+          </div>
+        )}
       </div>
       <p className="hx-acct__note">{t('next.settings.accounts.terminal')}</p>
     </>

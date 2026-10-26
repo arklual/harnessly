@@ -12,13 +12,14 @@ afterEach(cleanup);
 const OFF: AgentAccount = { signedIn: false, method: null, plan: null, who: null };
 const ON: AgentAccount = { signedIn: true, method: 'subscription', plan: 'Max', who: null };
 
-const setup = (login: LoginState, account = OFF) => {
+const setup = (login: LoginState, account = OFF, via: 'subscription' | 'console' = 'subscription') => {
   const onLogin = vi.fn(() => Promise.resolve(null as string | null));
   const onSubmitCode = vi.fn(() => Promise.resolve(null as string | null));
   const onCancel = vi.fn(() => Promise.resolve());
   const onLogout = vi.fn(() => Promise.resolve(null as string | null));
   render(
     <LoginPanel
+      via={via}
       account={account}
       login={login}
       onLogin={onLogin}
@@ -36,7 +37,20 @@ describe('the in-page sign-in', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Sign in with a subscription' }));
     });
-    expect(onLogin).toHaveBeenCalled();
+    expect(onLogin).toHaveBeenCalledWith('subscription');
+  });
+
+  it('starts the console login for API billing', async () => {
+    const { onLogin } = setup({ k: 'idle' }, OFF, 'console');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Sign in for API billing' }));
+    });
+    expect(onLogin).toHaveBeenCalledWith('console');
+  });
+
+  it('says the machine checks the code', () => {
+    setup({ k: 'checking' });
+    expect(screen.getByText('Checking the code on the machine…')).toBeTruthy();
   });
 
   it('shows the link in a new tab without leaking the opener, and the code to type', () => {

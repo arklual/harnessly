@@ -64,5 +64,19 @@
   "next.login.failed": "The sign-in did not finish",
   "next.login.startFailed": "Could not start the sign-in on the machine",
   "next.login.codeFailed": "The machine did not take the code",
-  "next.login.logoutFailed": "Could not sign out"
+  "next.login.logoutFailed": "Could not sign out",
+  "next.login.hintConsole": "Sign-in for API billing: a console page opens, sign in there and this page does the rest.",
+  "next.login.startConsole": "Sign in for API billing",
+  "next.login.connectedConsole": "Signed in for API billing",
+  "next.login.checking": "Checking the code on the machine…",
+  "next.providers.keySavedPlain": "Key saved",
+  "next.login.reason.not-installed": "The agent is not installed on this machine",
+  "next.login.reason.start-failed": "Could not start the sign-in on the machine",
+  "next.login.reason.code-rejected": "The code did not fit. Try signing in again",
+  "next.login.reason.refused": "The sign-in was refused",
+  "next.login.reason.timeout": "The sign-in did not finish in time. Try again",
+  "next.login.expired": "The sign-in timed out. Try again",
+  "next.login.busy": "A sign-in is already running",
+  "next.login.rateLimited": "Too often. Wait a little",
+  "next.login.unsupported": "This way of signing in is not available on this machine"
 }

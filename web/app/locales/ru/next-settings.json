@@ -283,5 +283,6 @@
   "next.settings.accounts.method.subscription": "Подписка",
   "next.settings.accounts.method.key": "Ключ API",
   "next.settings.accounts.keyHint.claude": "Ключ с console.anthropic.com, оплата с баланса",
-  "next.settings.accounts.keyHint.codex": "Ключ API OpenAI, оплата с баланса"
+  "next.settings.accounts.keyHint.codex": "Ключ API OpenAI, оплата с баланса",
+  "next.settings.accounts.method.console": "API-оплата"
 }
