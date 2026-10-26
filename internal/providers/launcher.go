@@ -81,6 +81,20 @@ func (l Launcher) Lookup(id string) (via wire.Provider, configured bool, models 
 	return p.Via, l.Store.Ready(id), models, true
 }
 
+// Model is the wire capability record of one of the profile's models.
+func (Launcher) Model(profile, id string) (wire.AgentModel, bool) {
+	p, ok := Find(profile)
+	if !ok {
+		return wire.AgentModel{}, false
+	}
+	for _, m := range p.AgentModels() {
+		if m.ID == id {
+			return m, true
+		}
+	}
+	return wire.AgentModel{}, false
+}
+
 // Window is the context window of a model of the profile; 0 for one it does not know.
 func (Launcher) Window(profile, model string) int {
 	if p, ok := Find(profile); ok {
