@@ -864,13 +864,13 @@ const SiteView = ({
   const offered: (IMoreItem | null | undefined)[] = [
     onOpenOutside
       ? {
-      id: 'outside',
-      icon: 'external-link',
-      label: t('next.site.openOutside'),
-      pick: () => {
-        pop.close();
-        onOpenOutside();
-      },
+          id: 'outside',
+          icon: 'external-link',
+          label: t('next.site.openOutside'),
+          pick: () => {
+            pop.close();
+            onOpenOutside();
+          },
         }
       : null,
     guest?.account

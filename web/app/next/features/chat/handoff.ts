@@ -56,7 +56,10 @@ export const parseContextBlock = (input: string): IContextBlock | null => {
   const mode = tag === 'fork-result' ? null : modeOf(a.mode);
   const text = m[3].replaceAll(`<\\/${tag}`, `</${tag}`);
   const privateArtifact = text.startsWith('Private context file: ');
-  if ((tag === 'fork-result' && !a.from) || (tag === 'handoff' && (mode === null || (!a.from && !privateArtifact))))
+  if (
+    (tag === 'fork-result' && !a.from) ||
+    (tag === 'handoff' && (mode === null || (!a.from && !privateArtifact)))
+  )
     return null;
   return {
     kind: kindOf(tag, a),
