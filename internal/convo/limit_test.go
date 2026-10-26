@@ -168,6 +168,31 @@ func TestTerminalQuotaChunksAndJSONLAreDeduplicated(t *testing.T) {
 	}
 }
 
+// The actor reads the pane on the server even when no browser terminal websocket is attached. A provider retry line
+// found by that look ends the turn through the same detector and sends one interrupt.
+func TestTerminalQuotaIsDetectedFromTheServerPaneWithoutABrowser(t *testing.T) {
+	r := newRig(t)
+	r.working("big job")
+	r.pane.screen = "✻ 429 You've reached your 5-hour usage limit. Your quota will reset when the current window ends. · Retrying in 23s · attempt 9/10"
+	r.tick(time.Second)
+
+	if got := r.state().K; got != wire.StateReady {
+		t.Fatalf("after server-side pane quota: %s", got)
+	}
+	if got := r.record().TerminalFailure; got == nil || got.Kind != wire.FailureQuotaExhausted || !got.NeedsTarget {
+		t.Fatalf("terminal failure marker: %+v", got)
+	}
+	interrupts := 0
+	for _, call := range r.pane.calls {
+		if call == "keys:C-c" {
+			interrupts++
+		}
+	}
+	if interrupts != 1 {
+		t.Fatalf("%d interrupts: %v", interrupts, r.pane.calls)
+	}
+}
+
 // typedLines are the texts typed into the pane since from.
 func (r *rig) typedLines(from int) []string {
 	var out []string

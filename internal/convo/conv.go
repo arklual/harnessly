@@ -366,6 +366,9 @@ func (c *conv) effects(effects []agentstate.Effect, before wire.AgentState, now 
 		case agentstate.TurnStarted:
 			c.terminalFailureTurn = ""
 			c.terminalFailures = terminalfailure.NewDetector()
+			if c.look != nil {
+				c.terminalFailures.PrimeScreen(c.look.Plain)
+			}
 			if c.rec.TerminalFailure != nil {
 				c.rec.TerminalFailure = nil
 				c.touch()
@@ -895,6 +898,15 @@ func (c *conv) seeing(s seen, now time.Time) {
 	c.look = &look
 	if !look.Readable {
 		return
+	}
+	if turnID := c.fd.OpenTurn(); turnID != "" {
+		if c.terminalFailures == nil {
+			c.terminalFailures = terminalfailure.NewDetector()
+		}
+		if failure, ok := c.terminalFailures.ObserveScreen(look.Plain); ok {
+			c.failTerminal(turnID, string(failure.Kind), failure.Detail, now)
+			return
+		}
 	}
 	k := c.rec.State.K
 	if (k == wire.StateStarting || k == wire.StateStopped || k == wire.StateLaunchFailed) && look.PromptReady() && c.probe.Foreground {

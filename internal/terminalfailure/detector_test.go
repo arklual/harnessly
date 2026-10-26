@@ -76,3 +76,31 @@ func TestTerminalDetectorCanPromoteTheFinalResponseAfterTransientRetries(t *test
 		t.Fatalf("duplicate final response: %+v", duplicate)
 	}
 }
+
+func TestTerminalDetectorDoesNotPromoteQuotedOrUserText(t *testing.T) {
+	for _, text := range []string{
+		"quota_exhausted\r\n",
+		"Please explain quota_exhausted\r\n",
+		"❯ quota_exhausted\r\n",
+		"● The string quota_exhausted is an internal error code.\r\n",
+		"❯ You've reached your 5-hour usage limit. Your quota will reset when the current window ends.\r\n",
+		"● You've reached your 5-hour usage limit. Your quota will reset when the current window ends.\r\n",
+		`❯ API Error: 429 {"error":{"type":"quota_exhausted"}}` + "\r\n",
+		`● API Error: 429 {"error":{"type":"quota_exhausted"}}` + "\r\n",
+		`{"type":"quota_exhausted"}` + "\r\n",
+	} {
+		d := NewDetector()
+		if got, ok := d.Write([]byte(text)); ok {
+			t.Errorf("%q: %+v", text, got)
+		}
+	}
+}
+
+func TestTerminalDetectorPromotesKimiUsageLimitRetry(t *testing.T) {
+	d := NewDetector()
+	text := "✻ 429 You've reached your 5-hour usage limit. Your quota will reset when the current window ends. · Retrying in 23s · attempt 9/10\r\n"
+	got, ok := d.Write([]byte(text))
+	if !ok || got.Kind != QuotaExhausted || !got.Terminal || !got.NeedsTarget {
+		t.Fatalf("screenshot quota line: %+v, %v", got, ok)
+	}
+}
