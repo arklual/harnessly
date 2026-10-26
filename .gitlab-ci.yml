@@ -72,7 +72,7 @@ include:
         # Полезная нагрузка кандидата (образ собирается из исходников целью hub, этот файл — отпечаток
         # проверенного коммита для бандла).
         - mkdir -p .ci/release/files
-        - CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o .ci/release/files/hub ./cmd/hub
+        - CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o /tmp/hub ./cmd/hub && sha256sum /tmp/hub > .ci/release/files/hub.sha256
 
   - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/candidate-image@1.0.0-rc.37.4'
     inputs:
