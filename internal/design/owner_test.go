@@ -89,16 +89,17 @@ func TestOwnerIsMatchedByPersonOverUnixUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	owner, ok := maker.ReadOwner("site")
-	if !ok || owner.Person != "p.smirnov" {
+	if !ok || owner.Person != "p.smirnov@example.com" {
 		t.Fatalf("owner = %+v, %v", owner, ok)
 	}
 	samePersonOtherUser, _ := ownerLibrary(t, root, "coder", "P.Smirnov@example.com").Identity()
 	otherPersonSameUser, _ := ownerLibrary(t, root, "se", "o.orlov@example.com").Identity()
+	sameLocalOtherDomain, _ := ownerLibrary(t, root, "se", "p.smirnov@other.org").Identity()
 	noAddressSameUser, _ := ownerLibrary(t, root, "se", "").Identity()
 	if !owner.Mine(samePersonOtherUser) {
 		t.Fatal("the same person under another Unix user is the owner")
 	}
-	if owner.Mine(otherPersonSameUser) || owner.Mine(noAddressSameUser) {
+	if owner.Mine(otherPersonSameUser) || owner.Mine(sameLocalOtherDomain) || owner.Mine(noAddressSameUser) {
 		t.Fatal("another person under the same Unix user is not the owner")
 	}
 
@@ -114,7 +115,39 @@ func TestOwnerIsMatchedByPersonOverUnixUser(t *testing.T) {
 	if err := ownerLibrary(t, root, "se", "").SetOwner("bare"); err != nil {
 		t.Fatal(err)
 	}
-	if o, ok := maker.ReadOwner("bare"); !ok || o.Person != "" {
+	if o, ok := ownerLibrary(t, root, "se", "").ReadOwner("bare"); !ok || o.Person != "" {
 		t.Fatalf("bare owner = %+v, %v", o, ok)
+	}
+}
+
+// An owner file made before TCK-3195 gets its person from the runtime that made it, once that runtime knows its
+// address; the file of another Unix user, or a runtime without an address, leaves it alone.
+func TestOwnerFileIsBackfilledWithPerson(t *testing.T) {
+	root := t.TempDir()
+	body := `{"v":2,"user":"se","name":"Пётр","private":true}`
+	for _, id := range []string{"mine", "theirs", "bare"} {
+		writeFile(t, filepath.Join(root, id, OwnerFile), body)
+	}
+	other := ownerLibrary(t, root, "ki", "o.orlov@example.com")
+	if o, ok := other.ReadOwner("theirs"); !ok || o.Person != "" {
+		t.Fatalf("another user's file: %+v, %v", o, ok)
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, "theirs", OwnerFile)); string(b) != body {
+		t.Fatalf("another user's file changed: %s", b)
+	}
+	noMail := ownerLibrary(t, root, "se", "")
+	if o, _ := noMail.ReadOwner("bare"); o.Person != "" {
+		t.Fatal("no address, no person")
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, "bare", OwnerFile)); string(b) != body {
+		t.Fatalf("file changed without an address: %s", b)
+	}
+	me := ownerLibrary(t, root, "se", "P.Smirnov@example.com")
+	o, ok := me.ReadOwner("mine")
+	if !ok || o.Person != "p.smirnov@example.com" || o.User != "se" || o.Name != "Пётр" || !o.Private || o.V != 2 {
+		t.Fatalf("backfilled: %+v, %v", o, ok)
+	}
+	if again, _ := other.ReadOwner("mine"); again.Person != "p.smirnov@example.com" {
+		t.Fatalf("read back: %+v", again)
 	}
 }

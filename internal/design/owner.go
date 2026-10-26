@@ -20,7 +20,7 @@ const OwnerFile = ".owner.json"
 // V is the version of the file (1 before projects were personal, 2 with "private"); Private: the project is personal
 // until the gateway says otherwise.
 //
-// Person is the stable key of the person (the local part of the owner's address, lower case) and beats User: one
+// Person is the stable key of the person (the owner's whole address, lower case) and beats User: one
 // person has a runtime, so a different Unix user, on every machine, and several machines share one Unix user name
 // (a self-hosted profile runs everything as "harnessly"). A file without Person (made before TCK-3195, or by a
 // runtime that does not know its person's address) is compared by the Unix user as it always was.
@@ -83,12 +83,31 @@ func (l *Library) ReadOwner(id string) (Owner, bool) {
 		return Owner{}, false
 	}
 	out := Owner{User: user, Name: name, V: 1}
-	if person, ok := CleanText(get(o, "person"), 64); ok {
+	if person, ok := CleanText(get(o, "person"), 128); ok {
 		out.Person = strings.ToLower(person)
 	}
 	if v, ok := get(o, "v").(float64); ok && v >= 2 {
 		out.V = 2
 		out.Private = get(o, "private") == true
 	}
+	if out.Person == "" {
+		out.Person = l.backfillOwner(file, o, out)
+	}
 	return out, true
+}
+
+// backfillOwner adds the person to an owner file made before TCK-3195, but only when the file names this runtime's
+// own Unix user and the runtime knows its address: a file of another Unix user is never touched. The write is the
+// library's usual one (no links, a temporary file renamed over), and a failure leaves the file as it was.
+func (l *Library) backfillOwner(file string, o *jsvalue.Object, owner Owner) string {
+	who, err := l.Identity()
+	if err != nil || who.PersonID == "" || owner.User != who.Runtime {
+		return ""
+	}
+	o.Set("person", who.PersonID)
+	if _, err := writeIfChanged(file, append(jsvalue.Stringify(o, "  "), '\n')); err != nil && l.cfg.Log != nil {
+		l.cfg.Log("warn", "design: the person was not added to an owner file", err)
+		return ""
+	}
+	return who.PersonID
 }
