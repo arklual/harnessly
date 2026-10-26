@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"io"
 	"math"
 	"net/http"
 	"os"
@@ -32,8 +31,9 @@ const (
 	PublicFileLimit = 32 << 20
 	// PublicAppDir and PublicGuestDir are first segments of a public path that are not project files: the guest page's
 	// bundle, and the script the boards load.
-	PublicAppDir   = "_app"
-	PublicGuestDir = "__guest"
+	PublicAppDir    = "_app"
+	PublicGuestDir  = "__guest"
+	PublicVendorDir = "__vendor"
 )
 
 // PublicConfig names how the public token is checked: the pair's secret, the HKDF salt (the share salt), the audience
@@ -237,18 +237,25 @@ func (a *API) Public(w http.ResponseWriter, r *http.Request) {
 		}
 		publicText(w, 404, "Not found")
 		return
+	case PublicVendorDir:
+		if len(segments) == 2 {
+			a.L.serveVendor(w, r, vendorPrefix+segments[1], head)
+			return
+		}
+		publicText(w, 404, "Not found")
+		return
 	}
 	typ := ContentType(extname(segments[len(segments)-1]))
 	if typ == "" {
 		publicText(w, 404, "Not found")
 		return
 	}
-	f, st, ok := a.openPublic(project, segments)
-	if !ok {
+	file := a.publicFile(project, segments)
+	st, err := os.Stat(file)
+	if err != nil || !st.Mode().IsRegular() {
 		publicText(w, 404, "Not found")
 		return
 	}
-	defer f.Close()
 	if st.Size() > PublicFileLimit {
 		publicText(w, 404, "Not found")
 		return
@@ -260,12 +267,19 @@ func (a *API) Public(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(typ, "text/html") {
 		// A board gets the library's board script in guest mode: the bridge to the framing page (picking a block, the
 		// board's settings, the canvas keys) without the owner's tools.
-		src, err := io.ReadAll(io.LimitReader(f, PublicFileLimit))
+		src, err := os.ReadFile(file)
 		if err != nil {
 			publicText(w, 404, "Not found")
 			return
 		}
-		body := []byte(withGuestClient(jscompat.DecodeUTF8(src), project, strings.Repeat("../", len(segments)-1)+PublicGuestDir+"/client.js"))
+		root, err := filepath.EvalSymlinks(a.L.ProjectDirOf(project))
+		if err != nil {
+			publicText(w, 404, "Not found")
+			return
+		}
+		prefix := strings.Repeat("../", len(segments)-1)
+		versioned := withAssetVersions(jscompat.DecodeUTF8(src), filepath.Dir(file), root, a.L.engineSwap(project), nil)
+		body := []byte(withGuestClient(versioned, project, prefix+PublicGuestDir+"/client.js", prefix+PublicVendorDir+"/"))
 		h.Set("Content-Length", strconv.Itoa(len(body)))
 		w.WriteHeader(200)
 		if !head {
@@ -273,57 +287,32 @@ func (a *API) Public(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	h.Set("Content-Length", strconv.FormatInt(st.Size(), 10))
-	w.WriteHeader(200)
-	if !head {
-		_, _ = io.Copy(w, io.LimitReader(f, PublicFileLimit))
-	}
+	a.L.serveStatic(w, r, file, st, typ, strings.ToLower(extname(file)), publicCachePolicy(r, FileVersion(st)), head)
 }
 
 // withGuestClient puts the board script in guest mode at the head of a board; src is relative to the board, so it
 // resolves under whatever address the board is served at.
-func withGuestClient(source, project, src string) string {
-	tag := `<script data-artifact="` + project + `" data-guest="1" src="` + src + `"></script>`
+func withGuestClient(source, project, src, vendor string) string {
+	tag := `<script data-artifact="` + project + `" data-guest="1" src="` + src + `"></script>` + resourcesScriptAt(vendor)
 	if m := headTag.FindString(source); m != "" {
 		return strings.Replace(source, m, m+tag, 1)
 	}
 	return tag + source
 }
 
-// openPublic opens a file of the project folder without leaving it, symlinks included; the project's own support.js
-// is the engine of its release when it is on one, as the board server serves it.
-func (a *API) openPublic(project string, segments []string) (*os.File, os.FileInfo, bool) {
-	if len(segments) == 1 && segments[0] == EngineFile {
-		if engine := a.L.EngineFor(project); engine != "" {
-			return openRegular(engine)
-		}
+func publicCachePolicy(r *http.Request, version string) string {
+	if v, ok := search(r.URL.Query(), versionParam); ok && v == version {
+		return "private, max-age=31536000, immutable"
 	}
-	root, err := os.OpenRoot(a.L.ProjectDirOf(project))
-	if err != nil {
-		return nil, nil, false
-	}
-	defer root.Close()
-	f, err := root.Open(filepath.Join(segments...))
-	if err != nil {
-		return nil, nil, false
-	}
-	st, err := f.Stat()
-	if err != nil || !st.Mode().IsRegular() {
-		f.Close()
-		return nil, nil, false
-	}
-	return f, st, true
+	return "private, no-cache"
 }
 
-func openRegular(path string) (*os.File, os.FileInfo, bool) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, nil, false
+// publicFile resolves a file inside the project; the project's support.js is the engine of its release when it has one.
+func (a *API) publicFile(project string, segments []string) string {
+	if len(segments) == 1 && segments[0] == EngineFile {
+		if engine := a.L.EngineFor(project); engine != "" {
+			return engine
+		}
 	}
-	st, err := f.Stat()
-	if err != nil || !st.Mode().IsRegular() {
-		f.Close()
-		return nil, nil, false
-	}
-	return f, st, true
+	return a.L.ResolveProjectFile(project, segments)
 }

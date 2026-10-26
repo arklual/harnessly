@@ -664,7 +664,13 @@ func (l *Library) serveStatic(w http.ResponseWriter, r *http.Request, file strin
 		return
 	}
 	if compressible[ext] && st.Size() >= gzipMinBytes && takesGzip(r) {
-		packed, err := l.srv.gz.get(file, st)
+		l.mu.Lock()
+		if l.srv == nil {
+			l.srv = &server{}
+		}
+		s := l.srv
+		l.mu.Unlock()
+		packed, err := s.gz.get(file, st)
 		if err == nil {
 			h.Set("Content-Type", typ)
 			h.Set("Content-Encoding", "gzip")
