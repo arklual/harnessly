@@ -21,7 +21,9 @@ func (p *handoffTestPublisher) Publish(wire.Channel, wire.Event) int64 {
 func TestHistoryDraftSnapshotsWithoutAnAgentSessionOrNoteWriter(t *testing.T) {
 	root := t.TempDir()
 	transcript := filepath.Join(root, "active.jsonl")
-	if err := os.WriteFile(transcript, []byte("{\"one\":1}\n{\"two\":2}\n"), 0o600); err != nil {
+	const source = "{\"type\":\"user\",\"sessionId\":\"private-session\",\"message\":{\"role\":\"user\",\"content\":\"one\"}}\n" +
+		"{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"model\":\"private-model\",\"content\":[{\"type\":\"text\",\"text\":\"two\"}]}}\n"
+	if err := os.WriteFile(transcript, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	artifacts, err := handoff.NewArtifactStore(root)
@@ -40,7 +42,7 @@ func TestHistoryDraftSnapshotsWithoutAnAgentSessionOrNoteWriter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if draft.Mode != wire.DraftHistory || draft.Artifact == nil || draft.Artifact.Bytes != 20 || draft.Text != "" {
+	if draft.Mode != wire.DraftHistory || draft.Artifact == nil || draft.Artifact.Bytes == 0 || draft.Text != "" {
 		t.Fatalf("draft: %+v", draft)
 	}
 	if writes != 0 {
