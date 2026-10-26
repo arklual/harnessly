@@ -87,9 +87,6 @@ type flow struct {
 	cancel context.CancelFunc
 	// done is closed when the process is reaped.
 	done chan struct{}
-	// ended says how the flow ended when the person or the clock ended it, so the exit that follows is not read as a
-	// refusal.
-	ended wire.LoginState
 }
 
 // argv are the arguments of each way of signing in. Fixed here: nothing of the page goes into them.
