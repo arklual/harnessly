@@ -484,7 +484,7 @@ func (m *Manager) claudeLink(e *entry) {
 		e.cancelled()
 		return
 	case watchExited:
-		if code == 127 {
+		if code == 127 || strings.Contains(screen, " is not installed") {
 			e.finish(hubproto.LoginFailed, "Claude Code не установлен на машине", nil)
 			return
 		}
@@ -678,7 +678,7 @@ func (m *Manager) codexScreen(e *entry) {
 		e.cancelled()
 		return
 	case watchExited:
-		if code == 127 {
+		if code == 127 || strings.Contains(screen, " is not installed") {
 			e.finish(hubproto.LoginFailed, "Codex не установлен на машине", nil)
 			return
 		}
