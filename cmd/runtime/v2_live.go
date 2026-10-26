@@ -564,10 +564,14 @@ func (l *v2Launcher) Launch(req convo.LaunchRequest) error {
 	var chosen *agents.Launch
 	switch {
 	case req.Model != nil && req.Model.Profile != "":
-		// A vendor's model is no model of this machine's catalog, so the catalog does not check it: the conversation
-		// checked it against the profile when it was asked for. It runs with the vendor's own model and no effort.
+		// A vendor's model is no model of this machine's catalog, so the conversation checked the choice against the
+		// profile when it was asked for. The launch keeps the model and the effort the vendor accepts.
 		model := req.Model.ID
 		chosen = &agents.Launch{Model: &model, Profile: req.Model.Profile}
+		if req.Model.Effort != nil {
+			effort := string(*req.Model.Effort)
+			chosen.Effort = &effort
+		}
 		if err := agents.CheckLaunch(chosen); err != nil {
 			return err
 		}
