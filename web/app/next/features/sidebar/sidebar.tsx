@@ -554,6 +554,9 @@ const Sidebar = ({
         return;
       case PLAN.unpin:
         go(plan.id, t('next.sidebar.unpinFailed'), () => now.onPin?.(plan.id, false));
+        return;
+      case PLAN.attach:
+        now.onAttachChat?.(plan.id);
     }
   };
 
@@ -571,10 +574,17 @@ const Sidebar = ({
         [PLAN.moveGroup]: actions.onMoveGroup !== undefined,
         [PLAN.move]: actions.onMove !== undefined,
         [PLAN.unpin]: actions.onPin !== undefined,
+        [PLAN.attach]: actions.onAttachChat !== undefined,
       };
       return can[plan.op] ? plan : null;
     },
     onDrop: runPlan,
+    // A chat carried onto the composer of the open chat is attached to its next message.
+    external: {
+      selector: '[data-chat-drop]',
+      resolve: (source) =>
+        source.kind === DRAG.chat && actions.onAttachChat ? { op: PLAN.attach, id: source.id } : null,
+    },
     // A finger held on a chat and let go where it was: its «…» menu, as a long press opens one elsewhere.
     onHoldRelease: (source) => {
       if (source.kind !== DRAG.chat) return;

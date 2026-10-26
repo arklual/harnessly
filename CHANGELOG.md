@@ -15,6 +15,10 @@ All notable changes to this project are documented here. The format follows
   where it was handed, unknown, expired); a `send` of an id it already has gives its record back. A page reads the
   stall with `caps=msgstatus`; any other page gets it as `failed{unconfirmed}`.
 
+- Designly: a guest link opens the same viewer the owner has (bar, devices, sizes, zoom, browser and status bars, board
+  settings) read-only, in the view the owner shared. A guest with the right to comment picks a block and comments on it.
+  The page is a second entry of the web build (`guest.html`); the runtime serves its files and the boards under
+  `design-public/<project>/` without a session, with the board bridge for picking and live settings.
 - Designly: «Ссылки» is one screen with one form. «Кто откроет» chooses between a link for anyone without sign-in and an
   invite for the signed-in; one list shows both kinds, each marked, and a made link is copied at once. A link without
   sign-in carries the look the owner gave the design (device, browser bars, fit, lock, page) so a guest opens it the
@@ -33,6 +37,16 @@ All notable changes to this project are documented here. The format follows
   switch the hub cannot change; installs of Claude Code and Codex, sign-in to them by link, in a console or with a key
   sealed in the browser, a provider network check and an optional proxy for agent launches; `deploy/install/install.sh`
   with the `dir`, `container` and `full` profiles (`docs/hub/machine.md`).
+
+### Changed
+
+- The interface opens faster on a phone and typing in it no longer stutters. It comes as one file instead of about 80
+  (124 requests at start become 42, which counts on HTTP/1.1), loads a single language, and the terminal, the right
+  pane's tabs, sign-in and docs load when first opened. On an emulated iPhone 14 the home screen is ready in about 4 s
+  instead of 5.9 s and a chat in 6.6 s instead of 8.4 s; the main-thread work while typing is halved.
+  The guest page of a design loads 10 files instead of 36 and none of the interface's, and its buttons get the styles
+  they were missing.
+- Enter pressed on the start page before the list of machines arrives waits and sends instead of being dropped.
 
 ### Fixed
 

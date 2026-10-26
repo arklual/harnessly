@@ -177,6 +177,8 @@ export interface IChatActions {
   onDelete?: (id: string) => Promise<void>;
   /** A chat into the favorites (pinned when it is not): in a group or, with null, ungrouped; before a chat or last. */
   onPlaceFavorite?: (id: string, groupId: string | null, beforeId: string | null) => Promise<void>;
+  /** A chat dropped on the composer of the open chat: its next message points at it; absent where no chat is open. */
+  onAttachChat?: (id: string) => void;
   /** A new group; resolves with its id. */
   onCreateGroup?: (name: string) => Promise<string | null>;
   onRenameGroup?: (id: string, name: string) => Promise<void>;

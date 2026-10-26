@@ -74,6 +74,8 @@ type conv struct {
 	rec         wire.Conversation
 	box         *outbox.Box
 	fd          *feed.Feed
+	// indexSeen is the size of the transcript the search index followed the feed to (see indexUpdate).
+	indexSeen int64
 
 	gates map[string]*gate
 	order []string
@@ -251,6 +253,26 @@ func (c *conv) emitConvs(e wire.Event) int64 {
 // change publishes what the box did and keeps the record's queue summary.
 func (c *conv) change(ch outbox.Change, now time.Time) {
 	c.emit(ch.Events...)
+	// A message the outbox found in the transcript by itself (a stall that looked first, a retry) marks its entry too:
+	// the feed draws the message once, and the stack over the field lets it go by the entry as well.
+	for _, e := range ch.Events {
+		var st wire.MessageState
+		var client string
+		switch ev := e.(type) {
+		case wire.MessageUpsertEv:
+			st, client = ev.Message.State, ev.Message.ClientID
+		case wire.PromptStateEv:
+			st, client = ev.State, ev.ClientID
+		default:
+			continue
+		}
+		if st.EntryID == nil {
+			continue
+		}
+		if entry, changed := c.fd.SetClientID(*st.EntryID, client); changed {
+			c.emit(wire.EntryUpdateEv{Entry: entry})
+		}
+	}
 	if len(ch.Events) > 0 {
 		c.dirty = true
 	}
@@ -554,6 +576,7 @@ func (c *conv) feedUpdate(u feed.Update, live bool, now time.Time) {
 // past, that the update is a transcript read as a whole, whose turns that are over open nothing and end nothing now.
 func (c *conv) feedUpdateOf(u feed.Update, live, past bool, now time.Time) {
 	c.promptsOf(u)
+	c.indexUpdate(u)
 	// The user entries first: an entry that is our message goes out carrying its client id.
 	var signals []feed.Signal
 	var changes []outbox.Change

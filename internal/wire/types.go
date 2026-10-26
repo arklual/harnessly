@@ -2299,10 +2299,12 @@ const (
 	RefFile   RefKind = "file"
 	RefMR     RefKind = "mr"
 	RefTask   RefKind = "task"
+	// RefChat is another conversation: ID is its id; the runtime hands the agent an excerpt and the path of the whole.
+	RefChat RefKind = "chat"
 )
 
 // RefKinds is every RefKind, in the schema's order.
-var RefKinds = []RefKind{RefDesign, RefDoc, RefBoard, RefFile, RefMR, RefTask}
+var RefKinds = []RefKind{RefDesign, RefDoc, RefBoard, RefFile, RefMR, RefTask, RefChat}
 
 // MessageMode is when a message should reach the agent.
 type MessageMode string

@@ -11,7 +11,7 @@ import {
   pickerAgents,
   type IPickerAgent,
 } from '@/next/features/composer/agents';
-import type { IChatLinks } from '@/next/features/chat/handoff';
+import { draftRequestOf, type IChatLinks } from '@/next/features/chat/handoff';
 import ContinueSheet from '@/next/features/chat/continue-sheet';
 import HandoffSheet, {
   SHEET_MODE,
@@ -187,11 +187,7 @@ export function useChatHandoff(
           modes={HANDOFF_MODES}
           sendLabel={t('next.handoff.send')}
           onDraft={(mode: TSheetMode) =>
-            draftOf(
-              machine,
-              conv,
-              target ? { mode, provider: target.agent.provider, model: target.model.id } : { mode },
-            )
+            draftOf(machine, conv, target ? draftRequestOf(mode, target.agent, target.model.id) : { mode })
           }
           onSend={async (mode, text) => {
             if (!target || mode === SHEET_MODE.result) return;
