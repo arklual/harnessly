@@ -48,7 +48,7 @@
   "next.providers.replaceSure": "Точно заменить?",
   "next.login.connected": "Вход выполнен · подписка {plan}",
   "next.login.leave": "Выйти",
-  "next.login.leaveSure": "Точно выйти?",
+  "next.login.leaveSure": "Точно выйти? Идущие чаты потеряют вход",
   "next.login.hint": "Откроется страница входа: войдите там, дальше всё сделает эта страница. Терминал не нужен.",
   "next.login.start": "Войти по подписке",
   "next.login.again": "Попробовать снова",
