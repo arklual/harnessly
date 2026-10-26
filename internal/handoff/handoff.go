@@ -99,17 +99,12 @@ func Handoff(from From, mode wire.HandoffMode, fork bool, text string) string {
 
 // Bootstrap is a short first prompt whose approved context is in a private runtime-owned file. The CLI receives the
 // path as prompt text, never as an argv substitution; the agent reads large files in bounded pieces.
-func Bootstrap(from From, mode wire.HandoffMode, fork bool, path string) string {
-	attrs := attr("from", from.ID) + attr("title", from.Title) + attr("agent", string(from.Provider)) +
-		attr("model", from.Model) + attr("mode", string(mode))
-	who := Agent(from.Provider)
-	if from.Model != "" {
-		who += " (" + from.Model + ")"
-	}
-	lead := "This conversation continues the work of another one, where " + who + " worked"
+func Bootstrap(_ From, mode wire.HandoffMode, fork bool, path string) string {
+	attrs := attr("mode", string(mode))
+	lead := "Continue the work using the approved context"
 	if fork {
 		attrs += attr("kind", "fork")
-		lead = "This conversation is a branch of another one, where " + who + " worked"
+		lead = "Continue this branch using the approved context"
 	}
 	what := "the approved handoff context"
 	if mode == wire.HandoffHistory {

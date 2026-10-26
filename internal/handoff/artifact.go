@@ -11,14 +11,16 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
 const (
-	artifactDraftTTL = 24 * time.Hour
-	artifactBuffer   = 64 * 1024
+	artifactDraftTTL   = 24 * time.Hour
+	artifactClaimedTTL = 24 * time.Hour
+	artifactBuffer     = 64 * 1024
 )
 
 var (
@@ -34,7 +36,8 @@ type ArtifactStore struct {
 	now  func() time.Time
 }
 
-// NewArtifactStore opens the private handoff store below dataDir and removes expired, unclaimed drafts.
+// NewArtifactStore opens the private handoff store below dataDir and removes expired material left by a previous
+// runtime. Claimed material is normally released when its first turn ends; its TTL bounds crash leftovers.
 func NewArtifactStore(dataDir string) (*ArtifactStore, error) {
 	s := &ArtifactStore{root: filepath.Join(dataDir, "v2", "handoffs"), now: time.Now}
 	for _, dir := range []string{s.root, s.draftsDir(), s.claimedDir()} {
@@ -42,7 +45,7 @@ func NewArtifactStore(dataDir string) (*ArtifactStore, error) {
 			return nil, err
 		}
 	}
-	if err := s.cleanupDrafts(); err != nil {
+	if err := s.cleanupStale(); err != nil {
 		return nil, err
 	}
 	return s, nil
@@ -101,13 +104,13 @@ func nextArtifactID() (string, error) {
 	return hex.EncodeToString(raw[:]), nil
 }
 
-// Snapshot copies the transcript size observed at open time, preserving every newline-terminated JSONL record and
-// discarding only an actively-written trailing record. It never loads the transcript into memory as a whole.
+// Snapshot reads the transcript size observed at open time, converts every complete record to provider-neutral
+// semantic JSONL, and discards only an actively-written trailing record. It never loads the transcript as a whole.
 func (s *ArtifactStore) Snapshot(sourceID, transcriptPath, targetID string) (wire.HandoffArtifact, error) {
 	if !wire.ValidConvID(sourceID) || !wire.ValidConvID(targetID) {
 		return wire.HandoffArtifact{}, errors.New("handoff: invalid conversation id")
 	}
-	if err := s.cleanupDrafts(); err != nil {
+	if err := s.cleanupStale(); err != nil {
 		return wire.HandoffArtifact{}, err
 	}
 	source, err := os.Open(transcriptPath)
@@ -132,37 +135,17 @@ func (s *ArtifactStore) Snapshot(sourceID, transcriptPath, targetID string) (wir
 	if err != nil {
 		return wire.HandoffArtifact{}, err
 	}
-	keep := int64(0)
+	keep, err := completeJSONLSize(source, info.Size())
 	written := int64(0)
-	buf := make([]byte, artifactBuffer)
-	limited := io.LimitReader(source, info.Size())
-	for {
-		n, readErr := limited.Read(buf)
-		if n > 0 {
-			if _, err = file.Write(buf[:n]); err != nil {
-				break
-			}
-			if at := bytes.LastIndexByte(buf[:n], '\n'); at >= 0 {
-				keep = written + int64(at) + 1
-			}
-			written += int64(n)
-		}
-		if errors.Is(readErr, io.EOF) {
-			break
-		}
-		if readErr != nil {
-			err = readErr
-			break
-		}
-	}
-	if err == nil && written != info.Size() {
-		err = io.ErrUnexpectedEOF
-	}
+	records := 0
 	if err == nil && keep == 0 {
 		err = ErrNoCompleteHistory
 	}
 	if err == nil {
-		err = file.Truncate(keep)
+		records, written, err = canonicalHistory(file, io.LimitReader(source, keep))
+		if err == nil && records == 0 {
+			err = ErrNoCompleteHistory
+		}
 	}
 	if closeErr := file.Close(); err == nil {
 		err = closeErr
@@ -176,7 +159,30 @@ func (s *ArtifactStore) Snapshot(sourceID, transcriptPath, targetID string) (wir
 		_ = os.Remove(tmp)
 		return wire.HandoffArtifact{}, err
 	}
-	return wire.HandoffArtifact{ID: id, Bytes: keep}, nil
+	return wire.HandoffArtifact{ID: id, Bytes: written}, nil
+}
+
+func completeJSONLSize(file *os.File, size int64) (int64, error) {
+	buf := make([]byte, artifactBuffer)
+	for end := size; end > 0; {
+		start := max(int64(0), end-int64(len(buf)))
+		chunk := buf[:end-start]
+		n, err := file.ReadAt(chunk, start)
+		if err != nil && !errors.Is(err, io.EOF) {
+			return 0, err
+		}
+		if n != len(chunk) {
+			return 0, io.ErrUnexpectedEOF
+		}
+		if at := bytes.LastIndexByte(chunk, '\n'); at >= 0 {
+			if _, err := file.Seek(0, io.SeekStart); err != nil {
+				return 0, err
+			}
+			return start + int64(at) + 1, nil
+		}
+		end = start
+	}
+	return 0, nil
 }
 
 // Claim atomically moves a draft to the target conversation. A draft can be claimed only once and only by the source
@@ -198,6 +204,10 @@ func (s *ArtifactStore) Claim(sourceID, artifactID, targetID string) (string, in
 		return "", 0, err
 	}
 	to := s.claimedPath(targetID, artifactID)
+	now := s.now()
+	if err := os.Chtimes(from, now, now); err != nil {
+		return "", 0, err
+	}
 	if err := os.Rename(from, to); errors.Is(err, os.ErrNotExist) {
 		return "", 0, ErrArtifactNotFound
 	} else if err != nil {
@@ -231,9 +241,35 @@ func (s *ArtifactStore) PutText(targetID, text string) (string, int64, error) {
 	return target, int64(len(text)), nil
 }
 
-func (s *ArtifactStore) cleanupDrafts() error {
-	cutoff := s.now().Add(-artifactDraftTTL)
-	return filepath.Walk(s.draftsDir(), func(path string, info os.FileInfo, err error) error {
+// Release removes claimed material after its target conversation no longer needs it. Both the target id and the exact
+// server-owned path must match, so persisted state cannot make the runtime remove an arbitrary file. It is idempotent.
+func (s *ArtifactStore) Release(targetID, path string) error {
+	if !wire.ValidConvID(targetID) {
+		return ErrArtifactNotFound
+	}
+	clean := filepath.Clean(path)
+	ownerDir := filepath.Join(s.claimedDir(), artifactOwner(targetID))
+	base := filepath.Base(clean)
+	id := strings.TrimSuffix(base, ".jsonl")
+	if filepath.Dir(clean) != ownerDir || !strings.HasSuffix(base, ".jsonl") || !validArtifactPart(id) {
+		return ErrArtifactNotFound
+	}
+	if err := os.Remove(clean); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("remove claimed handoff artifact: %w", err)
+	}
+	_ = os.Remove(ownerDir) // empty owner directories carry no state; a non-empty one is intentionally kept.
+	return nil
+}
+
+func (s *ArtifactStore) cleanupStale() error {
+	if err := cleanupBefore(s.draftsDir(), s.now().Add(-artifactDraftTTL), "draft"); err != nil {
+		return err
+	}
+	return cleanupBefore(s.claimedDir(), s.now().Add(-artifactClaimedTTL), "claimed artifact")
+}
+
+func cleanupBefore(root string, cutoff time.Time, kind string) error {
+	return filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
@@ -241,7 +277,7 @@ func (s *ArtifactStore) cleanupDrafts() error {
 			return nil
 		}
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("remove stale handoff draft: %w", err)
+			return fmt.Errorf("remove stale handoff %s: %w", kind, err)
 		}
 		return nil
 	})

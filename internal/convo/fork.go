@@ -198,9 +198,9 @@ func (r *Runtime) fork(m wire.ConversationForkCmd) wire.CmdResult {
 		rec.Origin.Via = wire.ViaExcerpt
 		first := &wire.FirstMessage{ClientID: "fork-" + newID(), Text: handoff.Handoff(fromOf(src), wire.HandoffExcerpt, true, text),
 			AttachmentIDs: []string{}}
-		return r.openConv(rec, req, first, false)
+		return r.openConv(rec, req, first, false, "")
 	}
-	return r.openConv(rec, req, nil, false)
+	return r.openConv(rec, req, nil, false, "")
 }
 
 // handoff opens a conversation on another agent or model with the context of one: the text the person approved goes
@@ -254,14 +254,15 @@ func (r *Runtime) handoff(m wire.ConversationHandoffCmd) wire.CmdResult {
 		if r.d.Handoffs == nil {
 			return wire.Refused(wire.RefuseUnsupported)
 		}
-		path, _, err := r.d.Handoffs.PutText(targetID, m.Text)
+		var err error
+		artifactPath, _, err = r.d.Handoffs.PutText(targetID, m.Text)
 		if err != nil {
 			return wire.Refused(wire.RefuseInternal)
 		}
-		firstText = handoff.Bootstrap(fromOf(src), m.Mode, false, path)
+		firstText = handoff.Bootstrap(fromOf(src), m.Mode, false, artifactPath)
 	}
 	first := &wire.FirstMessage{ClientID: m.OpID, Text: firstText, AttachmentIDs: []string{}}
-	return r.openConv(rec, LaunchRequest{Cwd: src.Cwd, Provider: m.Provider, Model: m.Model}, first, true)
+	return r.openConv(rec, LaunchRequest{Cwd: src.Cwd, Provider: m.Provider, Model: m.Model}, first, true, artifactPath)
 }
 
 // merge sends a fork's result into the conversation it came from, as a message of its queue: the answer is that

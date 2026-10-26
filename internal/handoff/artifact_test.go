@@ -2,6 +2,7 @@ package handoff
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -33,21 +34,29 @@ func newTestArtifactStore(t *testing.T, root string) *ArtifactStore {
 	return store
 }
 
+func sourceMessage(t *testing.T, role, text string) []byte {
+	t.Helper()
+	raw, err := json.Marshal(map[string]any{"type": role, "message": map[string]any{"role": role, "content": text}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return append(raw, '\n')
+}
+
 func TestArtifactSnapshotKeepsEveryCompleteRecordAndDropsOnlyTrailingPartial(t *testing.T) {
 	root := t.TempDir()
-	middle := bytes.Repeat([]byte("m"), 32*1024)
-	want := append([]byte("{\"record\":\"early\"}\n"), middle...)
-	want = append(want, '\n')
-	want = append(want, []byte("{\"record\":\"final\"}\n")...)
-	source := writeTranscript(t, root, append(append([]byte(nil), want...), []byte(`{"record":"still-writing"}`)...))
+	middle := string(bytes.Repeat([]byte("m"), 32*1024))
+	sourceData := append(sourceMessage(t, "user", "early"), sourceMessage(t, "assistant", middle)...)
+	sourceData = append(sourceData, sourceMessage(t, "assistant", "final")...)
+	source := writeTranscript(t, root, append(sourceData, []byte(`{"type":"assistant","message":{"role":"assistant","content":"still-writing"}`)...))
 	store := newTestArtifactStore(t, root)
 
 	artifact, err := store.Snapshot(artifactSource, source, artifactTarget)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if artifact.ID == "" || artifact.Bytes != int64(len(want)) {
-		t.Fatalf("artifact = %+v, want %d bytes", artifact, len(want))
+	if artifact.ID == "" || artifact.Bytes <= 0 {
+		t.Fatalf("artifact = %+v", artifact)
 	}
 	path, size, err := store.Claim(artifactSource, artifact.ID, artifactTarget)
 	if err != nil {
@@ -57,14 +66,15 @@ func TestArtifactSnapshotKeepsEveryCompleteRecordAndDropsOnlyTrailingPartial(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	if size != int64(len(want)) || !bytes.Equal(got, want) {
-		t.Fatalf("claimed %d bytes; content length %d, want %d", size, len(got), len(want))
+	if size != int64(len(got)) || artifact.Bytes != size || !bytes.Contains(got, []byte("early")) ||
+		!bytes.Contains(got, []byte(middle)) || !bytes.Contains(got, []byte("final")) || bytes.Contains(got, []byte("still-writing")) {
+		t.Fatalf("claimed %d bytes; content length %d", size, len(got))
 	}
 }
 
 func TestArtifactSnapshotStreamsLargeSourceAndUsesPrivateAtomicFiles(t *testing.T) {
 	root := t.TempDir()
-	record := append(bytes.Repeat([]byte("x"), 64*1024), '\n')
+	record := sourceMessage(t, "assistant", string(bytes.Repeat([]byte("x"), 64*1024)))
 	want := bytes.Repeat(record, 40)
 	store := newTestArtifactStore(t, root)
 	artifact, err := store.Snapshot(artifactSource, writeTranscript(t, root, want), artifactTarget)
@@ -111,7 +121,7 @@ func TestArtifactSnapshotRequiresACompleteRecord(t *testing.T) {
 func TestArtifactClaimIsBoundAndSingleUse(t *testing.T) {
 	root := t.TempDir()
 	store := newTestArtifactStore(t, root)
-	artifact, err := store.Snapshot(artifactSource, writeTranscript(t, root, []byte("{}\n")), artifactTarget)
+	artifact, err := store.Snapshot(artifactSource, writeTranscript(t, root, sourceMessage(t, "user", "one")), artifactTarget)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +147,7 @@ func TestArtifactClaimIsBoundAndSingleUse(t *testing.T) {
 func TestArtifactStoreRemovesStaleDraftsButKeepsClaimed(t *testing.T) {
 	root := t.TempDir()
 	store := newTestArtifactStore(t, root)
-	first, err := store.Snapshot(artifactSource, writeTranscript(t, root, []byte("{\"one\":1}\n")), artifactTarget)
+	first, err := store.Snapshot(artifactSource, writeTranscript(t, root, sourceMessage(t, "user", "one")), artifactTarget)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +155,7 @@ func TestArtifactStoreRemovesStaleDraftsButKeepsClaimed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := store.Snapshot(artifactSource, writeTranscript(t, root, []byte("{\"two\":2}\n")), artifactTarget)
+	second, err := store.Snapshot(artifactSource, writeTranscript(t, root, sourceMessage(t, "user", "two")), artifactTarget)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,5 +172,110 @@ func TestArtifactStoreRemovesStaleDraftsButKeepsClaimed(t *testing.T) {
 	}
 	if _, err := os.Stat(claimed); err != nil {
 		t.Fatalf("claimed artifact was removed: %v", err)
+	}
+}
+
+func TestArtifactStoreRestartRemovesStaleClaimedArtifacts(t *testing.T) {
+	root := t.TempDir()
+	store := newTestArtifactStore(t, root)
+	artifact, err := store.Snapshot(artifactSource, writeTranscript(t, root, sourceMessage(t, "user", "one")), artifactTarget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	claimed, _, err := store.Claim(artifactSource, artifact.ID, artifactTarget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-25 * time.Hour)
+	if err := os.Chtimes(claimed, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewArtifactStore(root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(claimed); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stale claimed artifact still exists: %v", err)
+	}
+}
+
+func TestArtifactReleaseIsBoundToTheTargetConversation(t *testing.T) {
+	root := t.TempDir()
+	store := newTestArtifactStore(t, root)
+	artifact, err := store.Snapshot(artifactSource, writeTranscript(t, root, sourceMessage(t, "user", "one")), artifactTarget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	claimed, _, err := store.Claim(artifactSource, artifact.ID, artifactTarget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Release("tab-other_456", claimed); !errors.Is(err, ErrArtifactNotFound) {
+		t.Fatalf("release for another target = %v, want ErrArtifactNotFound", err)
+	}
+	if _, err := os.Stat(claimed); err != nil {
+		t.Fatalf("another target removed the artifact: %v", err)
+	}
+	if err := store.Release(artifactTarget, claimed); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(claimed); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("released artifact still exists: %v", err)
+	}
+	if err := store.Release(artifactTarget, claimed); err != nil {
+		t.Fatalf("release is not idempotent: %v", err)
+	}
+}
+
+func TestArtifactSnapshotCanonicalizesClaudeAndCodexWithoutSourceIdentity(t *testing.T) {
+	tests := map[string]string{
+		"claude": strings.Join([]string{
+			`{"type":"user","sessionId":"source-session","cwd":"/source/vm","provider":"claude","message":{"role":"user","content":"Fix the parser"}}`,
+			`{"type":"assistant","sessionId":"source-session","message":{"role":"assistant","model":"claude-secret","content":[{"type":"text","text":"I will inspect it."},{"type":"tool_use","id":"tool-1","name":"Bash","input":{"command":"go test ./...","model":"sonnet"}}]}}`,
+			`{"type":"user","sessionId":"source-session","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"tool-1","content":"ok","is_error":false}]}}`,
+		}, "\n") + "\n",
+		"codex": strings.Join([]string{
+			`{"type":"session_meta","payload":{"id":"source-session","cwd":"/source/vm","cli_version":"secret"}}`,
+			`{"type":"turn_context","payload":{"cwd":"/source/vm","model":"gpt-secret","model_provider":"source-provider"}}`,
+			`{"type":"event_msg","payload":{"type":"user_message","message":"Fix the parser"}}`,
+			`{"type":"response_item","payload":{"type":"function_call","name":"shell","arguments":"{\"command\":\"go test ./...\",\"provider\":\"source-provider\"}","call_id":"call-1"}}`,
+			`{"type":"response_item","payload":{"type":"function_call_output","call_id":"call-1","output":"ok"}}`,
+			`{"type":"event_msg","payload":{"type":"agent_message","message":"Tests pass."}}`,
+		}, "\n") + "\n",
+	}
+	for name, transcript := range tests {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			store := newTestArtifactStore(t, root)
+			artifact, err := store.Snapshot(artifactSource, writeTranscript(t, root, []byte(transcript)), artifactTarget)
+			if err != nil {
+				t.Fatal(err)
+			}
+			path, _, err := store.Claim(artifactSource, artifact.ID, artifactTarget)
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := string(raw)
+			for _, secret := range []string{"source-session", "/source/vm", "claude-secret", "gpt-secret", "sonnet", "source-provider",
+				`"sessionId"`, `"session_meta"`, `"turn_context"`, `"response_item"`, `"event_msg"`, `"model"`, `"provider"`, `"cwd"`} {
+				if strings.Contains(got, secret) {
+					t.Fatalf("canonical history disclosed %q:\n%s", secret, got)
+				}
+			}
+			for _, semantic := range []string{"Fix the parser", "go test ./...", "ok"} {
+				if !strings.Contains(got, semantic) {
+					t.Fatalf("canonical history lost %q:\n%s", semantic, got)
+				}
+			}
+			if name == "claude" && (!strings.Contains(got, "I will inspect it.") || !strings.Contains(got, `"kind":"tool"`)) {
+				t.Fatalf("Claude semantics were not canonicalized:\n%s", got)
+			}
+			if name == "codex" && (!strings.Contains(got, "Tests pass.") || !strings.Contains(got, `"kind":"tool_result"`)) {
+				t.Fatalf("Codex semantics were not canonicalized:\n%s", got)
+			}
+		})
 	}
 }

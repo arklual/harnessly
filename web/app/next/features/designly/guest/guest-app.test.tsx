@@ -53,13 +53,12 @@ describe('the guest design screen', () => {
     expect(open).toHaveBeenCalledWith('/s/guest-token/f/lib/my%20page.html?Name=a b', '_blank', 'noopener');
   });
 
-  it('does not open anything where the shared design has no board', () => {
+  it('does not offer opening outside where the shared design has no board URL', () => {
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     render(<GuestApp config={{ ...config, boards: [] }} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'More' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Open in the browser' }));
-
+    expect(screen.queryByRole('menuitem', { name: 'Open in the browser' })).toBeNull();
     expect(open).not.toHaveBeenCalled();
   });
 });

@@ -74,6 +74,9 @@ type conv struct {
 	rec         wire.Conversation
 	box         *outbox.Box
 	fd          *feed.Feed
+	// handoffArtifact is private context used by the first prompt. It stays through launch and delivery retries, and is
+	// released only when that prompt's turn is terminal. Both fields are persisted for the same behavior after restart.
+	handoffArtifact, handoffArtifactClientID string
 	// indexSeen is the size of the transcript the search index followed the feed to (see indexUpdate).
 	indexSeen int64
 
@@ -270,6 +273,7 @@ func (c *conv) change(ch outbox.Change, now time.Time) {
 		default:
 			continue
 		}
+		c.releaseHandoffArtifact(client, st)
 		if st.EntryID == nil {
 			continue
 		}
@@ -287,6 +291,22 @@ func (c *conv) change(ch outbox.Change, now time.Time) {
 	if ch.Resume {
 		c.resume(now)
 	}
+}
+
+func (c *conv) releaseHandoffArtifact(client string, st wire.MessageState) {
+	if c.handoffArtifact == "" || client != c.handoffArtifactClientID || c.d.Handoffs == nil {
+		return
+	}
+	terminal := st.K == wire.MsgDone || st.K == wire.MsgCancelled || st.K == wire.MsgFailed && !st.Retryable
+	if !terminal {
+		return
+	}
+	if err := c.d.Handoffs.Release(c.rec.ID, c.handoffArtifact); err != nil {
+		c.d.Log.Warn("handoff artifact not released", "conv", c.rec.ID, "err", err)
+		return
+	}
+	c.handoffArtifact, c.handoffArtifactClientID = "", ""
+	c.dirty = true
 }
 
 // touch marks the record changed: a conversation_upsert goes within StateCoalesce.
