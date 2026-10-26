@@ -450,5 +450,7 @@
   "next.auto.limit.pending": "Limit reset · continuing…",
   "next.auto.restart.pending": "Interrupted by a restart · continuing…",
   "next.composer.placeholderLimited": "Will send when the limit resets {at}",
-  "next.composer.placeholderLimitedUnknown": "Will send when the limit resets"
+  "next.composer.placeholderLimitedUnknown": "Will send when the limit resets",
+  "next.dockBar.keyGone": "The {vendor} key was removed — add it in Models and keys or continue in another model",
+  "next.dockBar.keyOpen": "Models and keys"
 }
