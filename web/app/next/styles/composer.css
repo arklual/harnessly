@@ -1081,7 +1081,8 @@
     gap: 0;
   }
   .hx-queue__note {
-    white-space: normal;
+    overflow: hidden;
+    text-overflow: ellipsis;
     line-height: 16px;
   }
 }
