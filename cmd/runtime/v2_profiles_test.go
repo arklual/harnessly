@@ -46,3 +46,21 @@ func TestMachineOffersProfiles(t *testing.T) {
 		}
 	}
 }
+
+// A conversation on a profile whose key was removed is not resumed to fail on every request.
+func TestResumeNeedsTheProfilesKey(t *testing.T) {
+	store := &providers.Store{Dir: filepath.Join(t.TempDir(), "providers")}
+	conv := wire.Conversation{Model: &wire.Model{ID: "kimi-k3.1-pro", Profile: "kimi"}}
+	if err := profileKeyGone(store, conv); err == nil {
+		t.Fatal("no key, resumed")
+	}
+	if _, err := store.Set("kimi", "sk-test-0000-abcdef123456"); err != nil {
+		t.Fatal(err)
+	}
+	if err := profileKeyGone(store, conv); err != nil {
+		t.Fatal(err)
+	}
+	if err := profileKeyGone(store, wire.Conversation{Model: &wire.Model{ID: "opus"}}); err != nil {
+		t.Fatal("a chat on the CLI's own account needs no key")
+	}
+}

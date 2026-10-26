@@ -1190,6 +1190,8 @@ export interface HandoffDraftRequest {
   mode: DraftMode;
   provider?: Provider;
   model?: string;
+  /** The backend profile the context goes to: an excerpt is cut to that model's own window. */
+  profile?: ProfileId;
 }
 /** When and why a chat's terminal was stopped; `idleMs` is how long it had stood idle (`by: idle` only). */
 export interface TerminalStop {

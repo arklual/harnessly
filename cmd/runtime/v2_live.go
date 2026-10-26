@@ -625,6 +625,9 @@ func (l *v2Launcher) Resume(conv wire.Conversation) error {
 	if conv.Model != nil && conv.Model.Profile != "" && c.tabLaunch(conv.Session).Profile != conv.Model.Profile {
 		return errors.New("the tab does not remember the conversation's profile " + conv.Model.Profile)
 	}
+	if err := profileKeyGone(l.v.profiles, conv); err != nil {
+		return err
+	}
 	switch got := c.resumeForQueue(tab); got {
 	case prompts.ResumeResumed, prompts.ResumeRunning:
 		return nil
@@ -671,4 +674,17 @@ func profileOffers(store *providers.Store) func(wire.Provider) []wire.ProfileOff
 		}
 		return out
 	}
+}
+
+// errProfileKeyGone: the key of the conversation's profile was removed; the page shows it from the profile's offer
+// (configured: false) beside the conversation's model.profile.
+var errProfileKeyGone = errors.New("the key of the conversation's profile was removed: save it again to go on")
+
+// profileKeyGone is the reason a conversation on a backend profile can not be resumed: its key is not there. Resumed,
+// the agent would start and fail on every request.
+func profileKeyGone(store *providers.Store, conv wire.Conversation) error {
+	if conv.Model == nil || conv.Model.Profile == "" || store == nil || store.Configured(conv.Model.Profile) {
+		return nil
+	}
+	return errProfileKeyGone
 }

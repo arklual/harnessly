@@ -384,6 +384,8 @@ type HandoffDraftRequest struct {
 	Mode     DraftMode `json:"mode"`
 	Provider Provider  `json:"provider,omitempty"`
 	Model    string    `json:"model,omitempty"`
+	// Profile is the backend profile the context goes to (its models have windows of their own).
+	Profile string `json:"profile,omitempty"`
 }
 
 // LimitHold is a conversation held on its agent's usage limit. At is when the turn ended on it; ResetsAt is when the
