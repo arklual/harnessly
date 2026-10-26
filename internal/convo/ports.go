@@ -44,6 +44,8 @@ type Profiles interface {
 	// OwnsModel says whether the id is a model of some profile: a conversation on the CLI's own account is not started on
 	// it or switched to it.
 	OwnsModel(model string) bool
+	// Window is the context window of a model of the profile, in tokens; 0 when the profile or the model is not known.
+	Window(profile, model string) int
 }
 
 // Launcher starts agents. Its calls return at once; the steps, the ready and the failure come back through
