@@ -54,6 +54,8 @@ export type TitleSource = (typeof TITLE_SOURCES)[number];
 /** Who stopped a chat's terminal: the person (terminal.stop) or the runtime, for standing idle. */
 export const TERMINAL_STOP_BYS = ['person', 'idle'] as const;
 export type TerminalStopBy = (typeof TERMINAL_STOP_BYS)[number];
+export const TERMINAL_FAILURE_KINDS = ['quota_exhausted'] as const;
+export type TerminalFailureKind = (typeof TERMINAL_FAILURE_KINDS)[number];
 /** After how long without work the runtime stops a chat's terminal by itself. */
 export const IDLE_STOPS = ['off', '1h', '2h', '6h'] as const;
 export type IdleStop = (typeof IDLE_STOPS)[number];
@@ -201,7 +203,14 @@ export const MESSAGE_FAILURES = [
   'returned-to-input',
 ] as const;
 export type MessageFailure = (typeof MESSAGE_FAILURES)[number];
-export const PAUSE_REASONS = ['interrupted', 'user', 'launch-failed', 'agent-gone', 'limited'] as const;
+export const PAUSE_REASONS = [
+  'interrupted',
+  'user',
+  'launch-failed',
+  'agent-gone',
+  'limited',
+  'needs-target',
+] as const;
 export type PauseReason = (typeof PAUSE_REASONS)[number];
 export const GATE_KINDS = ['question', 'permission', 'plan'] as const;
 export type GateKind = (typeof GATE_KINDS)[number];
@@ -265,6 +274,7 @@ export const CONV_EVENT_TYPES = [
   'compaction',
   'turn_finished',
   'turn_failed',
+  'quota_exhausted',
   'queue_changed',
   'prompt_state',
   'message_upsert',
@@ -1153,6 +1163,7 @@ export interface Conversation {
   pendingModel?: PendingModel; // a model change that waits for the agent; absent when none does
   modelLog?: ModelSwitch[]; // the changes applied, oldest first (the last 20); absent when there were none
   terminalStop?: TerminalStop; // the terminal was stopped and the agent is not up again; absent otherwise
+  terminalFailure?: TerminalFailure; // the last turn cannot be retried on this target; the person chooses another
   rewinds?: RewindMark[]; // the rewinds to an earlier message, oldest first (the last 10); absent when there were none
   origin?: Origin; // the conversation this one was forked or handed off from; absent for one started anew
   limited?: LimitHold; // the last turn ended on the usage limit and the chat waits for its reset; absent otherwise
@@ -1234,6 +1245,14 @@ export interface TerminalStop {
   at: Ms;
   by: TerminalStopBy;
   idleMs?: number;
+}
+/** A provider-neutral terminal failure. The runtime does not resend or pick another target by itself. */
+export interface TerminalFailure {
+  kind: TerminalFailureKind;
+  at: Ms;
+  detail: string;
+  terminal: true;
+  needsTarget: true;
 }
 /** GET and PUT /api/v2/runtime-settings: the runtime's own settings, the machine's and not the person's. */
 export interface RuntimeSettings {
@@ -1637,6 +1656,7 @@ export type ConvEvent =
   | { type: 'compaction'; phase: CompactionPhase; entry: Entry }
   | { type: 'turn_finished'; turn: Turn }
   | { type: 'turn_failed'; turn: Turn }
+  | { type: 'quota_exhausted'; failure: TerminalFailure }
   | { type: 'queue_changed'; queue: Queue }
   | { type: 'prompt_state'; clientId: ClientId; state: MessageState; rev: number }
   | { type: 'message_upsert'; message: Message }
@@ -2407,6 +2427,13 @@ const bgWait: Decoder<BgWait> = object(
   { agents: int, teammates: int, commands: int, monitors: int, workflows: int, command: str, wakeupAt: ms },
 );
 const terminalStop: Decoder<TerminalStop> = object({ at: ms, by: oneOf(TERMINAL_STOP_BYS) }, { idleMs: int });
+const terminalFailure: Decoder<TerminalFailure> = object({
+  kind: oneOf(TERMINAL_FAILURE_KINDS),
+  at: ms,
+  detail: str,
+  terminal: constant(true),
+  needsTarget: constant(true),
+});
 const runtimeSettings: Decoder<RuntimeSettings> = object(
   { idleStop: oneOf(IDLE_STOPS) },
   {
@@ -2490,6 +2517,7 @@ const conversation: Decoder<Conversation> = object(
     bgAgents: int,
     bgWait,
     terminalStop,
+    terminalFailure,
     rewinds: array(rewindMark),
     origin,
     limited: limitHold,
@@ -2802,6 +2830,7 @@ const convEventKinds = {
   compaction: { phase: oneOf(COMPACTION_PHASES), entry: compactionEntry },
   turn_finished: { turn: finishedTurn },
   turn_failed: { turn: failedTurn },
+  quota_exhausted: { failure: terminalFailure },
   queue_changed: { queue },
   prompt_state: { clientId: id, state: messageState, rev: seq },
   message_upsert: { message },

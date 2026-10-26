@@ -95,6 +95,7 @@ describe('v2 closed lists', () => {
     QueueReason: v2.QUEUE_REASONS,
     MessageFailure: v2.MESSAGE_FAILURES,
     PauseReason: v2.PAUSE_REASONS,
+    TerminalFailureKind: v2.TERMINAL_FAILURE_KINDS,
     GateKind: v2.GATE_KINDS,
     PermissionKind: v2.PERMISSION_KINDS,
     PermissionScope: v2.PERMISSION_SCOPES,

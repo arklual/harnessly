@@ -329,6 +329,9 @@ func (c Conversation) Validate() error {
 			errs = append(errs, errors.New("terminalStop.idleMs: negative"))
 		}
 	}
+	if f := c.TerminalFailure; f != nil {
+		errs = append(errs, under("terminalFailure", f.Validate()))
+	}
 	if p := c.PendingModel; p != nil {
 		errs = append(errs, need("pendingModel.id", p.ID))
 		if p.Effort != nil {
@@ -862,6 +865,25 @@ func (e TurnFailedEv) Validate() error {
 		errs = append(errs, fmt.Errorf("turn.status: %s in turn_failed", e.Turn.Status))
 	}
 	return errors.Join(errs...)
+}
+
+func (f TerminalFailure) Validate() error {
+	errs := []error{in("kind", f.Kind, TerminalFailureKinds)}
+	if !f.Terminal {
+		errs = append(errs, errors.New("terminal: false"))
+	}
+	if !f.NeedsTarget {
+		errs = append(errs, errors.New("needsTarget: false"))
+	}
+	return errors.Join(errs...)
+}
+
+func (e QuotaExhaustedEv) Validate() error {
+	err := under("failure", e.Failure.Validate())
+	if e.Failure.Kind != FailureQuotaExhausted {
+		return errors.Join(err, fmt.Errorf("failure.kind: %s, not quota_exhausted", e.Failure.Kind))
+	}
+	return err
 }
 
 func (e QueueChangedEv) Validate() error { return under("queue", e.Queue.Validate()) }

@@ -45,6 +45,7 @@
     },
     "TitleSource": {"enum": ["user", "agent", "first-message"]},
     "TerminalStopBy": {"enum": ["person", "idle"]},
+    "TerminalFailureKind": {"enum": ["quota_exhausted"]},
     "Launch": {
       "type": "object",
       "required": ["id", "prompt"],
@@ -62,6 +63,18 @@
         "at": {"type": "integer", "minimum": 0},
         "by": {"$ref": "#/$defs/TerminalStopBy"},
         "idleMs": {"type": "integer", "minimum": 1}
+      }
+    },
+    "TerminalFailure": {
+      "type": "object",
+      "required": ["kind", "at", "detail", "terminal", "needsTarget"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"$ref": "#/$defs/TerminalFailureKind"},
+        "at": {"type": "integer", "minimum": 0},
+        "detail": {"type": "string"},
+        "terminal": {"const": true},
+        "needsTarget": {"const": true}
       }
     },
     "RewindMark": {
@@ -220,7 +233,7 @@
         "unconfirmed", "expired", "returned-to-input"
       ]
     },
-    "PauseReason": {"enum": ["interrupted", "user", "launch-failed", "agent-gone", "limited"]},
+    "PauseReason": {"enum": ["interrupted", "user", "launch-failed", "agent-gone", "limited", "needs-target"]},
     "GateKind": {"enum": ["question", "permission", "plan"]},
     "PermissionKind": {"enum": ["tool", "plan"]},
     "PermissionScope": {"enum": ["once", "always", "deny", "plan-auto", "plan-ask", "revise"]},
@@ -239,7 +252,7 @@
       "enum": [
         "turn_started", "step", "entry_update", "entry_replace", "now", "question_asked",
         "permission_requested", "plan_proposed", "gate_updated", "compaction", "turn_finished",
-        "turn_failed", "queue_changed", "prompt_state", "message_upsert", "background_upsert",
+        "turn_failed", "quota_exhausted", "queue_changed", "prompt_state", "message_upsert", "background_upsert",
         "background_removed", "shots_set", "pictures_set", "feed_reset"
       ]
     },
@@ -1394,6 +1407,7 @@
         "bgAgents": {"type": "integer", "minimum": 1},
         "bgWait": {"$ref": "#/$defs/BgWait"},
         "terminalStop": {"$ref": "#/$defs/TerminalStop"},
+        "terminalFailure": {"$ref": "#/$defs/TerminalFailure"},
         "rewinds": {"type": "array", "maxItems": 10, "items": {"$ref": "#/$defs/RewindMark"}},
         "origin": {"$ref": "#/$defs/Origin"},
         "limited": {"$ref": "#/$defs/LimitHold"},
@@ -2202,6 +2216,12 @@
           "required": ["type", "turn"],
           "additionalProperties": false,
           "properties": {"type": {"const": "turn_failed"}, "turn": {"$ref": "#/$defs/Turn"}}
+        },
+        {
+          "type": "object",
+          "required": ["type", "failure"],
+          "additionalProperties": false,
+          "properties": {"type": {"const": "quota_exhausted"}, "failure": {"$ref": "#/$defs/TerminalFailure"}}
         },
         {
           "type": "object",
