@@ -1244,6 +1244,15 @@
     tellHostDom({ type: 'tk:styled', gone: missing });
   }
   if (parentWin && !slotBridge) {
+    var tellPicked = function (el) {
+      var box = el.getBoundingClientRect();
+      tellHostDom({
+        type: 'tk:picked', pick: rememberPicked(el), look: readLook(el), selector: pickSelector(el), tag: String(el.tagName).toLowerCase(),
+        text: String(el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 120),
+        rect: { x: Math.round(box.left), y: Math.round(box.top), width: Math.round(box.width), height: Math.round(box.height) },
+        outerHTML: String(el.outerHTML || '').slice(0, 2048), component: null, url: location.href, viewport: { w: innerWidth, h: innerHeight }
+      });
+    };
     var swallowPick = function (event) {
       if (!picking) return;
       event.preventDefault();
@@ -1263,13 +1272,7 @@
       swallowPick(event);
       var el = pickTarget(event);
       if (!pickable(el)) return;
-      var box = el.getBoundingClientRect();
-      tellHostDom({
-        type: 'tk:picked', pick: rememberPicked(el), look: readLook(el), selector: pickSelector(el), tag: String(el.tagName).toLowerCase(),
-        text: String(el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 120),
-        rect: { x: Math.round(box.left), y: Math.round(box.top), width: Math.round(box.width), height: Math.round(box.height) },
-        outerHTML: String(el.outerHTML || '').slice(0, 2048), component: null, url: location.href, viewport: { w: innerWidth, h: innerHeight }
-      });
+      tellPicked(el);
       setPicking(false, true);
     }, true);
     window.addEventListener('keydown', function (event) {
@@ -1279,10 +1282,88 @@
     }, true);
     // Another board or address ends the pick, as the bridge's navigation does.
     window.addEventListener('popstate', function () { setPicking(false, true); });
+    // A guest on a touch screen comments by holding a finger on a block (`tk:hold {on}` arms it): a ring fills under the
+    // finger, and after HOLD_MS without moving the block is picked as a click picks it; the click and the menu the
+    // press would give are swallowed. Text is not selected and links give no preview while it is armed.
+    var HOLD_MS = 600;
+    var HOLD_SLOP = 10;
+    var holdOn = false;
+    var held = null;
+    var holdQuiet = 0;
+    var holdCss = null;
+    var holdRing = null;
+    function holdStyle(on) {
+      var touch = !!window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+      if (on && touch && !holdCss) {
+        holdCss = document.createElement('style');
+        holdCss.textContent = 'html{-webkit-touch-callout:none}html :not(input):not(textarea):not([contenteditable]){-webkit-user-select:none;user-select:none}'
+          + '@keyframes tk-hold{from{transform:scale(.4);opacity:.2}to{transform:scale(1);opacity:1}}';
+        document.documentElement.appendChild(holdCss);
+      }
+      if (!on && holdCss) { holdCss.remove(); holdCss = null; }
+    }
+    function holdEnd() {
+      if (!held) return;
+      clearTimeout(held.timer);
+      held = null;
+      if (holdRing) { holdRing.remove(); holdRing = null; }
+    }
+    function holdFire() {
+      if (!held) return;
+      var el = held.el;
+      holdEnd();
+      if (!pickable(el)) return;
+      holdQuiet = Date.now() + 900;
+      try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) {}
+      tellPicked(el);
+    }
+    window.addEventListener('pointerdown', function (event) {
+      holdEnd();
+      if (!holdOn || picking || event.pointerType === 'mouse' || !event.isPrimary) return;
+      var el = pickTarget(event);
+      if (!pickable(el)) return;
+      held = { x: event.clientX, y: event.clientY, el: el, timer: setTimeout(holdFire, HOLD_MS) };
+      holdRing = document.createElement('div');
+      holdRing.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;'
+        + 'border:3px solid #8b5cf6;background:rgba(139,92,246,.14);animation:tk-hold ' + HOLD_MS + 'ms ease-out both;left:' + event.clientX + 'px;top:' + event.clientY + 'px';
+      document.documentElement.appendChild(holdRing);
+    }, true);
+    window.addEventListener('pointermove', function (event) {
+      if (held && Math.abs(event.clientX - held.x) + Math.abs(event.clientY - held.y) > HOLD_SLOP) holdEnd();
+    }, true);
+    ['pointerup', 'pointercancel', 'scroll'].forEach(function (type) { window.addEventListener(type, holdEnd, true); });
+    // A phone gives its menu before the hold is done: the menu is the hold's then, and the block is picked at once.
+    window.addEventListener('contextmenu', function (event) {
+      if (!held && Date.now() > holdQuiet) return;
+      event.preventDefault();
+      holdFire();
+    }, true);
+    window.addEventListener('click', function (event) {
+      if (Date.now() > holdQuiet) return;
+      holdQuiet = 0;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.stopImmediatePropagation) event.stopImmediatePropagation();
+    }, true);
+    // A guest's keys go to the page that frames the board, where they open and close the full screen and the comments.
+    if (guest) {
+      window.addEventListener('keydown', function (event) {
+        var target = event.target;
+        if (picking || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+        if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName || ''))) return;
+        var key = { Escape: 'Escape', KeyF: 'f', KeyC: 'c' }[event.code];
+        if (key) tellHostDom({ type: 'tk:key', key: key });
+      });
+    }
     window.addEventListener('message', function (event) {
       var data = event.data;
       if (event.source !== parentWin || event.origin !== hostOrigin || !data || typeof data !== 'object') return;
       if (data.type === 'tk:pick' && typeof data.on === 'boolean') setPicking(data.on, false);
+      if (data.type === 'tk:hold' && typeof data.on === 'boolean') {
+        holdOn = data.on;
+        holdStyle(data.on);
+        if (!data.on) holdEnd();
+      }
       if (data.type === 'tk:styles') {
         var items = readStyles(data.items);
         if (items) setStyles(items);
