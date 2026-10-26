@@ -17,6 +17,7 @@ import {
   retryMessage,
   rewind,
   sendMessage,
+  setGoal,
   undoRewind,
 } from '@/next/commands';
 import { machineNow } from '@/next/core/clock';
@@ -305,6 +306,15 @@ const ChatView = ({
     [machine, conv],
   );
 
+  const metGoal = record?.goal?.status === 'met' ? record.goal : null;
+  const goalReached =
+    metGoal === null
+      ? null
+      : {
+          text: metGoal.text,
+          onContinue: () => settled(setGoal(machine, conv, metGoal.text)),
+        };
+
   return (
     <AttachmentSrc.Provider value={srcOf}>
       <ChatLinks.Provider value={handoff.links}>
@@ -334,7 +344,7 @@ const ChatView = ({
                     machineName={machineView?.machine.name ?? machine}
                     workingSince={workingSince}
                     terminalStop={terminalStop}
-                    goalReached={record?.goal?.status === 'met' ? record.goal.text : null}
+                    goalReached={goalReached}
                     limit={
                       <LimitCard
                         limited={limited}
