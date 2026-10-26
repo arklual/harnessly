@@ -157,7 +157,8 @@ export interface ISiteViewProps {
   onNavigate: (path: string) => void;
   onHistory: (step: -1 | 1) => void;
   onReload: (hard: boolean) => void;
-  onOpenOutside: () => void;
+  /** Opens the current board in its own browser tab; absent while there is no board URL to open. */
+  onOpenOutside?: () => void;
   onCopyLink: () => void;
   onRetry: () => void;
   onOpenDrawer: () => void;
@@ -861,9 +862,8 @@ const SiteView = ({
 
   /** What «Ещё» offers: only what works here. */
   const offered: (IMoreItem | null | undefined)[] = [
-    guest
-      ? null
-      : {
+    onOpenOutside
+      ? {
           id: 'outside',
           icon: 'external-link',
           label: t('next.site.openOutside'),
@@ -871,7 +871,8 @@ const SiteView = ({
             pop.close();
             onOpenOutside();
           },
-        },
+        }
+      : null,
     guest?.account
       ? {
           id: 'guest-name',

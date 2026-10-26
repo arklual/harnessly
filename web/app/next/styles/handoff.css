@@ -207,6 +207,21 @@
   color: var(--hx-fg-1);
   font-size: var(--hx-text-sm);
 }
+.hx-hsheet__history {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px;
+  border: 1px solid var(--hx-border);
+  border-radius: 12px;
+  background: var(--hx-bg-subtle);
+  color: var(--hx-fg-2);
+  font-size: var(--hx-text-sm);
+}
+.hx-hsheet__history strong {
+  color: var(--hx-fg-1);
+  font-weight: var(--hx-weight-semibold);
+}
 .hx-hsheet__text {
   width: 100%;
   min-height: 260px;

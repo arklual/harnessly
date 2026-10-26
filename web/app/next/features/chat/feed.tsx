@@ -119,10 +119,12 @@ export interface IFeedProps extends THandlers {
   waiting?: { agents: readonly BackgroundTask[]; onOpen: () => void } | null;
   /** The chat's terminal was ended and nothing runs it since: what the quiet line at the bottom says. */
   terminalStop?: string | null;
-  /** The chat's goal was reached: the divider after the last turn says what it was. */
-  goalReached?: string | null;
+  /** The chat's goal was reached: the divider after the last turn says what it was and can resume it. */
+  goalReached?: { text: string; onContinue: () => Promise<unknown> } | null;
   /** The card of a chat held on its usage limit, under the last turn; draws nothing when the chat is not held. */
   limit?: ReactNode;
+  /** A terminal provider failure which waits for a person's target choice. */
+  terminalFailure?: ReactNode;
   refs?: Readonly<Record<string, RefInfo>>;
   /** A model's id as people say it, for the lines of changed models. */
   modelLabel?: (id: string) => string;
@@ -676,10 +678,11 @@ const Feed = (props: IFeedProps) => {
                     )}
                   {goalReached !== null && (
                     <div className="hx-turnwrap">
-                      <GoalNote text={goalReached} />
+                      <GoalNote text={goalReached.text} onContinue={goalReached.onContinue} />
                     </div>
                   )}
                   {props.limit}
+                  {props.terminalFailure}
                   {terminalStop !== null && (
                     <div className="hx-turnwrap">
                       <TerminalStopNote text={terminalStop} />

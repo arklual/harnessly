@@ -71,6 +71,7 @@ const FAILURE_KEYS: Partial<Record<MessageFailure, string>> = {
 const PAUSE_KEYS: Partial<Record<QueuePause['reason'], string>> = {
   'launch-failed': 'next.queue.pausedLaunch',
   'agent-gone': 'next.queue.pausedGone',
+  'needs-target': 'next.queue.pausedTarget',
 } as const;
 
 const pauseNote = (pause: QueuePause | null): string => {
@@ -217,7 +218,7 @@ const Row = ({
           ))}
         </span>
       )}
-      {state === 'paused' && first && (
+      {state === 'paused' && first && props.paused?.reason !== 'needs-target' && (
         <button
           type="button"
           className="hx-queue__steer"

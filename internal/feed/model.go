@@ -16,14 +16,15 @@ import (
 type SignalKind string
 
 const (
-	SignalUser         SignalKind = "user"          // a user entry: maybe the message on its way
-	SignalTurnOpened   SignalKind = "turn-opened"   // a user entry (or a task's notification between turns) opened a turn
-	SignalTurnEnded    SignalKind = "turn-ended"    // the transcript's end of a turn
-	SignalQuestion     SignalKind = "question"      // an AskUserQuestion without its answer
-	SignalPlan         SignalKind = "plan"          // ExitPlanMode waiting for approval
-	SignalPermission   SignalKind = "permission"    // Codex asks to approve a command or a patch
-	SignalGateResolved SignalKind = "gate-resolved" // the tool result of a question, a plan or an approval
-	SignalInterrupt    SignalKind = "interrupt"     // the transcript shows the turn interrupted
+	SignalUser         SignalKind = "user"             // a user entry: maybe the message on its way
+	SignalTurnOpened   SignalKind = "turn-opened"      // a user entry (or a task's notification between turns) opened a turn
+	SignalTurnEnded    SignalKind = "turn-ended"       // the transcript's end of a turn
+	SignalQuestion     SignalKind = "question"         // an AskUserQuestion without its answer
+	SignalPlan         SignalKind = "plan"             // ExitPlanMode waiting for approval
+	SignalPermission   SignalKind = "permission"       // Codex asks to approve a command or a patch
+	SignalGateResolved SignalKind = "gate-resolved"    // the tool result of a question, a plan or an approval
+	SignalInterrupt    SignalKind = "interrupt"        // the transcript shows the turn interrupted
+	SignalFailure      SignalKind = "terminal-failure" // a non-retryable provider failure: the current turn must stop
 )
 
 // Signal is one such thing; Offset is a lower bound of where its line starts (-1 unknown).
@@ -36,6 +37,8 @@ type Signal struct {
 	At         wire.Ms
 	Question   *wire.Question
 	Permission *wire.Permission
+	Failure    string
+	Detail     string
 }
 
 // turn is a turn being built: its record, and where its entries are.
@@ -218,6 +221,10 @@ func (b *builder) add(o *jsvalue.Object, offset int64) step {
 			Detail: sptr(str(o, "message"))}, offset)
 		if l, ok := limitOf(o, b.provider, b.vendor, at); ok {
 			b.limits[id] = l
+		}
+		if failure := str(o, "terminalFailure"); failure != "" && b.open != nil {
+			s.signals = append(s.signals, Signal{K: SignalFailure, TurnID: b.openID(), At: at, Failure: failure,
+				Detail: str(o, "message")})
 		}
 	case "session-exit":
 		b.push(&s, wire.Entry{ID: id, At: at, Rev: 1, T: wire.EntryNotice, Level: wire.NoticeInfo, Code: "session-exit"}, offset)

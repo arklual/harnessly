@@ -684,6 +684,7 @@
   }
   .hx-gate .hx-segmented {
     align-self: stretch;
+    width: 100%;
   }
   .hx-gate .hx-segmented > button {
     flex: 1;

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/feed"
+	"github.com/ly-solutions/harnessly/internal/handoff"
 	"github.com/ly-solutions/harnessly/internal/msgindex"
 	"github.com/ly-solutions/harnessly/internal/sessionmeta"
 	"github.com/ly-solutions/harnessly/internal/shots"
@@ -188,6 +189,8 @@ type Deps struct {
 	Log   Logger
 	// Store keeps the conversations and the op answers; nil keeps nothing (tests).
 	Store *Store
+	// Handoffs keeps private full-history and oversized-text artifacts; nil does not support those handoffs.
+	Handoffs *handoff.ArtifactStore
 	// Source opens a conversation's transcript; nil reads the files of internal/transcript.
 	Source func(c wire.Conversation) feed.Source
 	// Closer closes the pane and tab of a deleted conversation; nil leaves them.

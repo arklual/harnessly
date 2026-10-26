@@ -254,7 +254,7 @@ const GuestBody = ({ config }: { config: IGuestConfig }) => {
           updateTab((x) => ({ ...x, hi: Math.max(0, Math.min(x.hist.length - 1, x.hi + step)) }))
         }
         onReload={() => setReloadKey((n) => n + 1)}
-        onOpenOutside={none}
+        onOpenOutside={src === null ? undefined : () => window.open(src, '_blank', 'noopener')}
         onCopyLink={() => void navigator.clipboard?.writeText(location.href).catch(none)}
         onRetry={() => setReloadKey((n) => n + 1)}
         onOpenDrawer={none}

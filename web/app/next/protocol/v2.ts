@@ -54,6 +54,8 @@ export type TitleSource = (typeof TITLE_SOURCES)[number];
 /** Who stopped a chat's terminal: the person (terminal.stop) or the runtime, for standing idle. */
 export const TERMINAL_STOP_BYS = ['person', 'idle'] as const;
 export type TerminalStopBy = (typeof TERMINAL_STOP_BYS)[number];
+export const TERMINAL_FAILURE_KINDS = ['quota_exhausted'] as const;
+export type TerminalFailureKind = (typeof TERMINAL_FAILURE_KINDS)[number];
 /** After how long without work the runtime stops a chat's terminal by itself. */
 export const IDLE_STOPS = ['off', '1h', '2h', '6h'] as const;
 export type IdleStop = (typeof IDLE_STOPS)[number];
@@ -64,12 +66,12 @@ export type FileChange = (typeof FILE_CHANGES)[number];
 export const ORIGIN_KINDS = ['fork', 'handoff'] as const;
 export type OriginKind = (typeof ORIGIN_KINDS)[number];
 /** How the context came over: the agent's own session copied, a budgeted excerpt of the turns, or a note the agent wrote. */
-export const ORIGIN_VIAS = ['session', 'excerpt', 'note'] as const;
+export const ORIGIN_VIAS = ['session', 'excerpt', 'note', 'history'] as const;
 export type OriginVia = (typeof ORIGIN_VIAS)[number];
-export const HANDOFF_MODES = ['excerpt', 'note'] as const;
+export const HANDOFF_MODES = ['excerpt', 'note', 'history'] as const;
 export type HandoffMode = (typeof HANDOFF_MODES)[number];
 /** What a draft is: an excerpt or a note for a handoff, or a fork's result to merge back. */
-export const DRAFT_MODES = ['excerpt', 'note', 'result'] as const;
+export const DRAFT_MODES = ['excerpt', 'note', 'result', 'history'] as const;
 export type DraftMode = (typeof DRAFT_MODES)[number];
 /** The longest text a handoff or a merge carries, in characters. */
 export const HANDOFF_TEXT_MAX = 90_000;
@@ -201,7 +203,14 @@ export const MESSAGE_FAILURES = [
   'returned-to-input',
 ] as const;
 export type MessageFailure = (typeof MESSAGE_FAILURES)[number];
-export const PAUSE_REASONS = ['interrupted', 'user', 'launch-failed', 'agent-gone', 'limited'] as const;
+export const PAUSE_REASONS = [
+  'interrupted',
+  'user',
+  'launch-failed',
+  'agent-gone',
+  'limited',
+  'needs-target',
+] as const;
 export type PauseReason = (typeof PAUSE_REASONS)[number];
 export const GATE_KINDS = ['question', 'permission', 'plan'] as const;
 export type GateKind = (typeof GATE_KINDS)[number];
@@ -265,6 +274,7 @@ export const CONV_EVENT_TYPES = [
   'compaction',
   'turn_finished',
   'turn_failed',
+  'quota_exhausted',
   'queue_changed',
   'prompt_state',
   'message_upsert',
@@ -1153,6 +1163,7 @@ export interface Conversation {
   pendingModel?: PendingModel; // a model change that waits for the agent; absent when none does
   modelLog?: ModelSwitch[]; // the changes applied, oldest first (the last 20); absent when there were none
   terminalStop?: TerminalStop; // the terminal was stopped and the agent is not up again; absent otherwise
+  terminalFailure?: TerminalFailure; // the last turn cannot be retried on this target; the person chooses another
   rewinds?: RewindMark[]; // the rewinds to an earlier message, oldest first (the last 10); absent when there were none
   origin?: Origin; // the conversation this one was forked or handed off from; absent for one started anew
   limited?: LimitHold; // the last turn ended on the usage limit and the chat waits for its reset; absent otherwise
@@ -1216,12 +1227,17 @@ export interface Origin {
  * POST /conversations/{id}/handoff-draft: the text a handoff or a merge would carry, for the person to read and edit
  * before it goes. `tokens` is an estimate; `turns` is how many turns an excerpt kept (0 for a note).
  */
-export interface HandoffDraft {
-  mode: DraftMode;
-  text: string;
+export interface HandoffArtifact {
+  id: string;
+  bytes: number;
+}
+interface HandoffDraftBase {
   tokens: number;
   turns: number;
 }
+export type HandoffDraft =
+  | (HandoffDraftBase & { mode: 'history'; artifact: HandoffArtifact })
+  | (HandoffDraftBase & { mode: Exclude<DraftMode, 'history'>; text: string });
 export interface HandoffDraftRequest {
   mode: DraftMode;
   provider?: Provider;
@@ -1234,6 +1250,14 @@ export interface TerminalStop {
   at: Ms;
   by: TerminalStopBy;
   idleMs?: number;
+}
+/** A provider-neutral terminal failure. The runtime does not resend or pick another target by itself. */
+export interface TerminalFailure {
+  kind: TerminalFailureKind;
+  at: Ms;
+  detail: string;
+  terminal: true;
+  needsTarget: true;
 }
 /** GET and PUT /api/v2/runtime-settings: the runtime's own settings, the machine's and not the person's. */
 export interface RuntimeSettings {
@@ -1637,6 +1661,7 @@ export type ConvEvent =
   | { type: 'compaction'; phase: CompactionPhase; entry: Entry }
   | { type: 'turn_finished'; turn: Turn }
   | { type: 'turn_failed'; turn: Turn }
+  | { type: 'quota_exhausted'; failure: TerminalFailure }
   | { type: 'queue_changed'; queue: Queue }
   | { type: 'prompt_state'; clientId: ClientId; state: MessageState; rev: number }
   | { type: 'message_upsert'; message: Message }
@@ -1755,9 +1780,7 @@ export interface CommandBodies {
     model: Model | null;
     /** Starts the new chat on a backend profile; a handoff never inherits the profile it comes from. */
     profile?: ProfileId;
-    mode: HandoffMode;
-    text: string;
-  };
+  } & ({ mode: 'history'; artifactId: string } | { mode: Exclude<HandoffMode, 'history'>; text: string });
   /** Sends a fork's result into the queue of the conversation it came from. */
   'conversation.merge': OpBody & { id: ConvId; text: string };
   /** Decides what a chat held on its usage limit does (refused not-found when it is not held). */
@@ -2407,6 +2430,13 @@ const bgWait: Decoder<BgWait> = object(
   { agents: int, teammates: int, commands: int, monitors: int, workflows: int, command: str, wakeupAt: ms },
 );
 const terminalStop: Decoder<TerminalStop> = object({ at: ms, by: oneOf(TERMINAL_STOP_BYS) }, { idleMs: int });
+const terminalFailure: Decoder<TerminalFailure> = object({
+  kind: oneOf(TERMINAL_FAILURE_KINDS),
+  at: ms,
+  detail: str,
+  terminal: constant(true),
+  needsTarget: constant(true),
+});
 const runtimeSettings: Decoder<RuntimeSettings> = object(
   { idleStop: oneOf(IDLE_STOPS) },
   {
@@ -2443,12 +2473,19 @@ const origin: Decoder<Origin> = object(
 );
 const handoffText: Decoder<string> = (v, p) =>
   [...id(v, p)].length <= HANDOFF_TEXT_MAX ? (v as string) : fail(p, 'too long');
-const handoffDraft: Decoder<HandoffDraft> = object({
-  mode: oneOf(DRAFT_MODES),
-  text: id,
-  tokens: int,
-  turns: int,
-});
+const artifactId: Decoder<string> = (v, p) =>
+  /^[a-f0-9]{32}$/.test(str(v, p)) ? (v as string) : fail(p, 'not an artifact id');
+const handoffArtifact: Decoder<HandoffArtifact> = object({ id: artifactId, bytes: seq });
+const handoffDraft: Decoder<HandoffDraft> = variants(
+  'mode',
+  {
+    excerpt: { text: id },
+    note: { text: id },
+    result: { text: id },
+    history: { artifact: handoffArtifact },
+  },
+  { tokens: int, turns: int },
+);
 const limitHold: Decoder<LimitHold> = object({
   provider: oneOf(PROVIDERS),
   window: oneOf(LIMIT_WINDOWS),
@@ -2490,6 +2527,7 @@ const conversation: Decoder<Conversation> = object(
     bgAgents: int,
     bgWait,
     terminalStop,
+    terminalFailure,
     rewinds: array(rewindMark),
     origin,
     limited: limitHold,
@@ -2802,6 +2840,7 @@ const convEventKinds = {
   compaction: { phase: oneOf(COMPACTION_PHASES), entry: compactionEntry },
   turn_finished: { turn: finishedTurn },
   turn_failed: { turn: failedTurn },
+  quota_exhausted: { failure: terminalFailure },
   queue_changed: { queue },
   prompt_state: { clientId: id, state: messageState, rev: seq },
   message_upsert: { message },
@@ -2959,16 +2998,11 @@ const commandBodies: { [K in Op]: Decoder<CommandBodies[K]> } = {
   rewind: object({ opId: id, id: convId, entryId: turnId, text: id, files: bool }),
   'rewind.undo': object({ opId: id, id: convId }),
   'conversation.fork': object({ opId: id, id: convId }, { atTurn: turnId }),
-  'conversation.handoff': object(
-    {
-      opId: id,
-      id: convId,
-      provider,
-      model: nullable(model),
-      mode: oneOf(HANDOFF_MODES),
-      text: handoffText,
-    },
-    { profile: profileId },
+  'conversation.handoff': variants(
+    'mode',
+    { excerpt: { text: handoffText }, note: { text: handoffText }, history: { artifactId } },
+    { opId: id, id: convId, provider, model: nullable(model) },
+    { excerpt: { profile: profileId }, note: { profile: profileId }, history: { profile: profileId } },
   ),
   'conversation.merge': object({ opId: id, id: convId, text: handoffText }),
   limit: object({ opId: id, id: convId, action: oneOf(LIMIT_ACTIONS) }),

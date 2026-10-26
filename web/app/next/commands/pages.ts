@@ -171,7 +171,7 @@ export const loadLegacyTab = (m: MachineId, conv: ConvId): Promise<PageOutcome<L
 /** How long a draft may take: an excerpt is at once, a note is written by the agent (the runtime gives it 200 s). */
 export const HANDOFF_DRAFT_MS = 210_000;
 
-/** The text a handoff (an excerpt or the agent's note) or a fork's merge (its result) would carry, to read and edit. */
+/** The editable text or private full-history metadata a handoff draft carries. */
 export const loadHandoffDraft = (
   m: MachineId,
   conv: ConvId,
