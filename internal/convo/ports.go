@@ -233,4 +233,9 @@ type Deps struct {
 	// LimitReset is when the provider's usage limit resets by the limits it last reported — the window it ran out of —
 	// for a notice that names no time; 0 when they say nothing. nil: never known.
 	LimitReset func(p wire.Provider, now time.Time) wire.Ms
+
+	// TerminalOff says that the machine's policy keeps the terminal off for the hub; nil: it is on. While it is, a
+	// message that would start Claude's bash mode ("!…") is refused{forbidden}, and one queued earlier is not typed
+	// (see internal/chatguard, which also guards the pane the typist writes to).
+	TerminalOff func() bool
 }

@@ -116,6 +116,8 @@ const renameOf = (renaming: { id: string; saving: boolean } | null, id: string):
 export interface ISidebarProps {
   /** The product's name at the top (RUNTIME_APP_NAME). */
   brand: string;
+  /** The hub the machine belongs to: the name at the top then links back to it. */
+  brandHref?: string | null;
   /** null while the list loads (a skeleton after 150 ms); [] is an empty list. */
   chats: readonly ISidebarChat[] | null;
   projects: readonly ISidebarProject[] | null;
@@ -280,6 +282,7 @@ const ProfileButton = ({
  */
 const Sidebar = ({
   brand,
+  brandHref = null,
   chats,
   projects,
   favorites = NO_FAVORITES,
@@ -636,7 +639,13 @@ const Sidebar = ({
             <Icon name="panel-left" />
           </button>
         </span>
-        <span className="hx-brand__name">{brand}</span>
+        {brandHref ? (
+          <a className="hx-brand__name" href={brandHref} title={t('next.sidebar.backToHub')}>
+            {brand}
+          </a>
+        ) : (
+          <span className="hx-brand__name">{brand}</span>
+        )}
         <span className="hx-spacer" />
         <button
           type="button"

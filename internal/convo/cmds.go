@@ -9,6 +9,7 @@ import (
 
 	"github.com/ly-solutions/harnessly/internal/agentstate"
 	"github.com/ly-solutions/harnessly/internal/attach"
+	"github.com/ly-solutions/harnessly/internal/chatguard"
 	"github.com/ly-solutions/harnessly/internal/outbox"
 	"github.com/ly-solutions/harnessly/internal/screen"
 	"github.com/ly-solutions/harnessly/internal/typist"
@@ -179,7 +180,14 @@ func (c *conv) seen(upTo wire.Ms, now time.Time) wire.CmdResult {
 	return wire.Accepted(wire.ChannelConvs, c.convsSeq())
 }
 
+// terminalOff: the machine's policy keeps the terminal off for the hub.
+func (c *conv) terminalOff() bool { return c.d.TerminalOff != nil && c.d.TerminalOff() }
+
 func (c *conv) send(m wire.SendCmd, now time.Time) wire.CmdResult {
+	if c.terminalOff() && chatguard.BashMode(m.Text) {
+		// A bash-mode line is a shell command to the agent, run without asking: the terminal's work, not the chat's.
+		return wire.Refused(wire.RefuseForbidden)
+	}
 	d := outbox.Draft{ClientID: m.ClientID, Text: m.Text, Mode: m.Mode, Kind: m.Kind, Attachments: []wire.AttachmentRef{}}
 	if len(m.AttachmentIDs) > 0 {
 		if c.d.Uploads == nil {

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/agent"
+	"github.com/ly-solutions/harnessly/internal/chatguard"
 	"github.com/ly-solutions/harnessly/internal/convo"
 	"github.com/ly-solutions/harnessly/internal/machines"
 	"github.com/ly-solutions/harnessly/internal/preflight"
@@ -38,6 +39,8 @@ func (p v2Pane) Keys(keys ...string) error     { return p.tm.SendKeySequence(p.s
 // the look before agreed: one call that failed on a loaded machine must not stop a working agent.
 type v2Tmux struct {
 	tm *tmux.Tmux
+	// guard says whether the terminal is off: then the pane takes no write while a shell is in its foreground.
+	guard *chatguard.Guard
 
 	mu    sync.Mutex
 	doubt map[string]doubt
@@ -49,7 +52,9 @@ func (m *v2Tmux) Pane(session string) typist.Pane {
 	if session == "" {
 		return nil
 	}
-	return v2Pane{tm: m.tm, session: session}
+	// While the terminal is off every write is checked against what is in the pane's foreground: text that reaches a
+	// bare shell runs as commands (see internal/chatguard).
+	return chatguard.Guarded(v2Pane{tm: m.tm, session: session}, m.guard, func() string { return m.tm.PaneCurrentCommand(session) })
 }
 
 // Probe: what runs in the session. A look that says "no session" or "a shell" is reported only when the previous look
