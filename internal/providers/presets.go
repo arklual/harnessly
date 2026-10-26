@@ -40,6 +40,9 @@ type Preset struct {
 	Env map[string]string
 	// KeyEnv is the variable the key goes to for the CLI that takes it from the environment (Codex only).
 	KeyEnv string
+	// Relayed: Codex reaches the vendor through the runtime's Relay, which holds the credential and turns Codex's
+	// requests into what the vendor takes. Without a relay on the launcher it goes straight to BaseURL with the key.
+	Relayed bool
 }
 
 const million = 1 << 20
@@ -87,13 +90,13 @@ var presets = []Preset{
 	},
 	{
 		ID: "xai", Label: "Grok", Vendor: wire.VendorGrok, Via: wire.ProviderCodex,
-		BaseURL: "https://api.x.ai/v1", Host: "api.x.ai", Hint: "Через Codex",
+		BaseURL: "https://api.x.ai/v1", Host: "api.x.ai", Hint: "Через Codex: ключ API xAI или вход Grok CLI по подписке",
 		Models: []Model{
 			{"grok-build-0.1", "Grok Build 0.1", "", 256 << 10},
 			{"grok-4.7", "Grok 4.7", "", 500_000},
 		},
 		Small: "grok-build-0.1", Test: "grok-build-0.1",
-		KeyEnv: "XAI_API_KEY",
+		KeyEnv: "XAI_API_KEY", Relayed: true,
 	},
 }
 
