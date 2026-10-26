@@ -1,7 +1,6 @@
 package agentnet
 
 import (
-	"bufio"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
