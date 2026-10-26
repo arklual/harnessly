@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/agentstate"
+	"github.com/ly-solutions/harnessly/internal/terminalfailure"
 	"github.com/ly-solutions/harnessly/internal/typist"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
@@ -532,6 +533,28 @@ func (r *Runtime) ConvOfSession(session string) string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.bySession[session]
+}
+
+// TerminalOutput gives the conversation the bytes its agent printed to its PTY. Unknown sessions are ignored.
+func (r *Runtime) TerminalOutput(session string, data []byte) {
+	r.mu.Lock()
+	id := r.bySession[session]
+	a := r.actors[id]
+	r.mu.Unlock()
+	if a == nil || len(data) == 0 {
+		return
+	}
+	chunk := append([]byte(nil), data...)
+	_ = r.on(a, func(c *conv, now time.Time) {
+		if c.terminalFailures == nil {
+			c.terminalFailures = terminalfailure.NewDetector()
+		}
+		failure, ok := c.terminalFailures.Write(chunk)
+		if !ok {
+			return
+		}
+		c.failTerminal(c.fd.OpenTurn(), string(failure.Kind), failure.Detail, now)
+	})
 }
 
 // Attach names the tmux session and the transcript of a conversation once the launcher knows them. What it is not

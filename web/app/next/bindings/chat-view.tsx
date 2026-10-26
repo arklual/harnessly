@@ -32,6 +32,7 @@ import { terminalStopText } from '@/next/bindings/shell-model';
 import { modelName, pickerAgentOf } from '@/next/features/composer/agents';
 import Feed from '@/next/features/chat/feed';
 import LimitCard from '@/next/features/chat/limit-card';
+import TerminalFailureCard from '@/next/features/chat/terminal-failure';
 import type { FeedItem } from '@/next/features/chat/types';
 import GateCard from '@/next/features/questions/gate-card';
 import type { PermissionScope } from '@/next/features/questions/types';
@@ -57,6 +58,7 @@ import { doneReveal, useReveal } from '@/next/stores/reveal';
 import { t } from '@/next/i18n';
 import { toast } from '@/next/ui/toast';
 import { useDeadline } from '@/next/ui/use-deadline';
+import { requestContinue } from '@/next/stores/ui-requests';
 
 interface IChatViewProps {
   conv: ConvId;
@@ -341,6 +343,12 @@ const ChatView = ({
                         clock={machineClock}
                         controls={machineView?.features.includes('auto-continue') ?? false}
                         onDecide={(action) => settled(decideLimit(machine, conv, action))}
+                      />
+                    }
+                    terminalFailure={
+                      <TerminalFailureCard
+                        failure={record?.terminalFailure ?? null}
+                        onChooseTarget={handoff.handoff ? () => requestContinue(conv) : null}
                       />
                     }
                     waiting={

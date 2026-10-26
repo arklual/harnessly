@@ -92,6 +92,14 @@ func (b terminalBridge) ReconcileCwd(session string) {
 	}
 }
 
+func (b terminalBridge) TerminalOutput(session string, data []byte) {
+	if c := b.core.running(); c != nil {
+		if v := c.v2.Load(); v != nil {
+			v.rt.TerminalOutput(session, data)
+		}
+	}
+}
+
 func isUpgrade(r *http.Request) bool { return strings.EqualFold(r.Header.Get("Upgrade"), "websocket") }
 
 func pathIs(r *http.Request, p string) bool {

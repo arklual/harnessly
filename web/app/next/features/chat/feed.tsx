@@ -123,6 +123,8 @@ export interface IFeedProps extends THandlers {
   goalReached?: string | null;
   /** The card of a chat held on its usage limit, under the last turn; draws nothing when the chat is not held. */
   limit?: ReactNode;
+  /** A terminal provider failure which waits for a person's target choice. */
+  terminalFailure?: ReactNode;
   refs?: Readonly<Record<string, RefInfo>>;
   /** A model's id as people say it, for the lines of changed models. */
   modelLabel?: (id: string) => string;
@@ -680,6 +682,7 @@ const Feed = (props: IFeedProps) => {
                     </div>
                   )}
                   {props.limit}
+                  {props.terminalFailure}
                   {terminalStop !== null && (
                     <div className="hx-turnwrap">
                       <TerminalStopNote text={terminalStop} />

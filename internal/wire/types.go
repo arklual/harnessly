@@ -196,6 +196,9 @@ type Conversation struct {
 	// TerminalStop says the conversation's terminal was stopped — by the person or for standing idle — while the agent
 	// is not running again; the feed ends with a quiet row about it. Absent otherwise.
 	TerminalStop *TerminalStop `json:"terminalStop,omitempty"`
+	// TerminalFailure is a provider-neutral, non-retryable failure of the last turn. NeedsTarget means the runtime
+	// will not retry or move the conversation itself: the person must choose where to continue.
+	TerminalFailure *TerminalFailure `json:"terminalFailure,omitempty"`
 	// Rewinds are the person's rewinds of the conversation to an earlier message of theirs, oldest first, the last
 	// RewindsMax of them: the feed folds what each left behind where it was cut. Absent when there were none.
 	Rewinds []RewindMark `json:"rewinds,omitempty"`
@@ -225,6 +228,15 @@ type TerminalStop struct {
 	At     Ms             `json:"at"`
 	By     TerminalStopBy `json:"by"`
 	IdleMs int64          `json:"idleMs,omitempty"`
+}
+
+// TerminalFailure is a provider failure which ended a turn and requires an explicit target choice.
+type TerminalFailure struct {
+	Kind        TerminalFailureKind `json:"kind"`
+	At          Ms                  `json:"at"`
+	Detail      string              `json:"detail"`
+	Terminal    bool                `json:"terminal"`
+	NeedsTarget bool                `json:"needsTarget"`
 }
 
 // RewindMark is one rewind: the conversation went on from before one of the person's messages, with other words, and
@@ -1452,6 +1464,12 @@ type TurnFailedEv struct {
 	Turn Turn `json:"turn"`
 }
 
+// QuotaExhaustedEv says the provider cannot accept another request on the current target. It is emitted once for the
+// failed turn; the conversation record carries the durable marker.
+type QuotaExhaustedEv struct {
+	Failure TerminalFailure `json:"failure"`
+}
+
 // QueueChangedEv is the conversation's whole queue.
 type QueueChangedEv struct {
 	Queue Queue `json:"queue"`
@@ -1500,6 +1518,7 @@ func (GateUpdatedEv) EventType() EventType         { return EvGateUpdated }
 func (CompactionEv) EventType() EventType          { return EvCompaction }
 func (TurnFinishedEv) EventType() EventType        { return EvTurnFinished }
 func (TurnFailedEv) EventType() EventType          { return EvTurnFailed }
+func (QuotaExhaustedEv) EventType() EventType      { return EvQuotaExhausted }
 func (QueueChangedEv) EventType() EventType        { return EvQueueChanged }
 func (PromptStateEv) EventType() EventType         { return EvPromptState }
 func (MessageUpsertEv) EventType() EventType       { return EvMessageUpsert }
@@ -2396,10 +2415,21 @@ const (
 	PausedLaunchFailed PauseReason = "launch-failed"
 	PausedAgentGone    PauseReason = "agent-gone"
 	PausedLimited      PauseReason = "limited" // the agent hit its usage limit: the queue waits for the reset
+	PausedNeedsTarget  PauseReason = "needs-target"
 )
 
 // PauseReasons is every PauseReason, in the schema's order.
-var PauseReasons = []PauseReason{PausedInterrupted, PausedUser, PausedLaunchFailed, PausedAgentGone, PausedLimited}
+var PauseReasons = []PauseReason{PausedInterrupted, PausedUser, PausedLaunchFailed, PausedAgentGone, PausedLimited, PausedNeedsTarget}
+
+// TerminalFailureKind is a stable, provider-neutral terminal outcome.
+type TerminalFailureKind string
+
+const (
+	FailureQuotaExhausted TerminalFailureKind = "quota_exhausted"
+)
+
+// TerminalFailureKinds is every TerminalFailureKind, in the schema's order.
+var TerminalFailureKinds = []TerminalFailureKind{FailureQuotaExhausted}
 
 // GateKind is the kind of an open gate on a conversation.
 type GateKind string
@@ -2590,6 +2620,7 @@ const (
 	EvCompaction          EventType = "compaction"
 	EvTurnFinished        EventType = "turn_finished"
 	EvTurnFailed          EventType = "turn_failed"
+	EvQuotaExhausted      EventType = "quota_exhausted"
 	EvQueueChanged        EventType = "queue_changed"
 	EvPromptState         EventType = "prompt_state"
 	EvMessageUpsert       EventType = "message_upsert"
@@ -2601,7 +2632,7 @@ const (
 )
 
 // ConvEventTypes is every ConvEventType, in the schema's order.
-var ConvEventTypes = []EventType{EvTurnStarted, EvStep, EvEntryUpdate, EvEntryReplace, EvNow, EvQuestionAsked, EvPermissionRequested, EvPlanProposed, EvGateUpdated, EvCompaction, EvTurnFinished, EvTurnFailed, EvQueueChanged, EvPromptState, EvMessageUpsert, EvBackgroundUpsert, EvBackgroundRemoved, EvShotsSet, EvPicturesSet, EvFeedReset}
+var ConvEventTypes = []EventType{EvTurnStarted, EvStep, EvEntryUpdate, EvEntryReplace, EvNow, EvQuestionAsked, EvPermissionRequested, EvPlanProposed, EvGateUpdated, EvCompaction, EvTurnFinished, EvTurnFailed, EvQuotaExhausted, EvQueueChanged, EvPromptState, EvMessageUpsert, EvBackgroundUpsert, EvBackgroundRemoved, EvShotsSet, EvPicturesSet, EvFeedReset}
 
 // CompactionPhase is the start or the end of a compaction.
 type CompactionPhase string
