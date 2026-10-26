@@ -36,6 +36,13 @@ describe('context blocks', () => {
     });
   });
 
+  it('reads a full-history bootstrap as a history card', () => {
+    const history = handoff
+      .replace('mode="note"', 'mode="history"')
+      .replace('## Goal\nx <\\/handoff> y', 'Private context file: /data/v2/handoffs/claimed/context.jsonl');
+    expect(parseContextBlock(history)).toMatchObject({ mode: 'history' });
+  });
+
   it('is null for the person’s own words, even when they mention the tag', () => {
     expect(parseContextBlock('see <handoff> in the docs')).toBeNull();
     expect(

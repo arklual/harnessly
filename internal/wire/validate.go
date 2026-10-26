@@ -1051,9 +1051,32 @@ func handoffText(text string) error {
 	return nil
 }
 
+var handoffArtifactID = regexp.MustCompile(`^[a-f0-9]{32}$`)
+
+func artifactID(name, id string) error {
+	if !handoffArtifactID.MatchString(id) {
+		return fmt.Errorf("%s: not an artifact id", name)
+	}
+	return nil
+}
+
+func (a HandoffArtifact) Validate() error {
+	return errors.Join(artifactID("artifact.id", a.ID), positive("artifact.bytes", a.Bytes))
+}
+
 func (c ConversationHandoffCmd) Validate() error {
-	errs := []error{byID(c.OpID, c.ID), in("provider", c.Provider, Providers), in("mode", c.Mode, HandoffModes),
-		handoffText(c.Text)}
+	errs := []error{byID(c.OpID, c.ID), in("provider", c.Provider, Providers), in("mode", c.Mode, HandoffModes)}
+	if c.Mode == HandoffHistory {
+		errs = append(errs, artifactID("artifactId", c.ArtifactID))
+		if c.Text != "" {
+			errs = append(errs, errors.New("text: forbidden for history"))
+		}
+	} else {
+		errs = append(errs, handoffText(c.Text))
+		if c.ArtifactID != "" {
+			errs = append(errs, errors.New("artifactId: forbidden outside history"))
+		}
+	}
 	errs = append(errs, commandModel(c.Model, c.Profile)...)
 	return errors.Join(errs...)
 }
@@ -1063,7 +1086,22 @@ func (c ConversationMergeCmd) Validate() error {
 }
 
 func (d HandoffDraft) Validate() error {
-	errs := []error{in("mode", d.Mode, DraftModes), need("text", d.Text)}
+	errs := []error{in("mode", d.Mode, DraftModes)}
+	if d.Mode == DraftHistory {
+		if d.Artifact == nil {
+			errs = append(errs, errors.New("artifact: required for history"))
+		} else {
+			errs = append(errs, d.Artifact.Validate())
+		}
+		if d.Text != "" {
+			errs = append(errs, errors.New("text: forbidden for history"))
+		}
+	} else {
+		errs = append(errs, need("text", d.Text))
+		if d.Artifact != nil {
+			errs = append(errs, errors.New("artifact: forbidden outside history"))
+		}
+	}
 	if d.Tokens < 0 || d.Turns < 0 {
 		errs = append(errs, errors.New("tokens: negative"))
 	}

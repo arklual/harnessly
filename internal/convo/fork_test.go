@@ -1,11 +1,16 @@
 package convo
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/ly-solutions/harnessly/internal/handoff"
+	"github.com/ly-solutions/harnessly/internal/outbox"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
@@ -124,6 +129,139 @@ func TestHandoffStartsTheOtherAgentWithTheContext(t *testing.T) {
 	o := r.recordOf(*res.ID).Origin
 	if o == nil || o.K != wire.OriginHandoff || o.Via != wire.ViaNote || o.FromProvider != wire.ProviderClaude {
 		t.Fatalf("origin: %+v", o)
+	}
+}
+
+func handoffRig(t *testing.T) (*rig, *handoff.ArtifactStore) {
+	t.Helper()
+	r := newRig(t)
+	store, err := handoff.NewArtifactStore(r.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.deps = func(d *Deps) { d.Handoffs = store }
+	r.rt = r.runtime()
+	return r, store
+}
+
+func claimedArtifact(t *testing.T, root string) []byte {
+	t.Helper()
+	var files []string
+	err := filepath.Walk(filepath.Join(root, "v2", "handoffs", "claimed"), func(path string, info os.FileInfo, err error) error {
+		if err == nil && !info.IsDir() {
+			files = append(files, path)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 {
+		t.Fatalf("claimed artifacts = %v", files)
+	}
+	raw, err := os.ReadFile(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+func TestHistoryHandoffCarriesAShortBootstrapAndTheCompleteTranscript(t *testing.T) {
+	r, _ := handoffRig(t)
+	r.twoTurns()
+	large := append(bytes.Repeat([]byte("m"), wire.HandoffTextMax+100), '\n')
+	if f, err := os.OpenFile(r.path, os.O_APPEND|os.O_WRONLY, 0); err != nil {
+		t.Fatal(err)
+	} else {
+		_, _ = f.Write(large)
+		_, _ = f.WriteString(`{"partial":"still-writing"}`)
+		_ = f.Close()
+	}
+	source, err := os.ReadFile(r.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := source[:bytes.LastIndexByte(source, '\n')+1]
+	draft, err := r.rt.History(r.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if draft.Mode != wire.DraftHistory || draft.Text != "" || draft.Artifact == nil || draft.Artifact.Bytes != int64(len(want)) {
+		t.Fatalf("draft: %+v", draft)
+	}
+	res := r.do(wire.ConversationHandoffCmd{OpID: "history-1", ID: r.id, Provider: wire.ProviderCodex,
+		Mode: wire.HandoffHistory, ArtifactID: draft.Artifact.ID})
+	if res.R != wire.ResultAccepted || res.ID == nil {
+		t.Fatalf("handoff: %+v", res)
+	}
+	launch := r.launcher.launched[len(r.launcher.launched)-1]
+	if launch.First == "" || len(launch.First) >= outbox.MaxCarriedText || !strings.Contains(launch.First, `mode="history"`) ||
+		strings.Contains(launch.First, strings.Repeat("m", 1000)) {
+		t.Fatalf("first prompt (%d): %q", len(launch.First), launch.First)
+	}
+	if got := claimedArtifact(t, r.dir); !bytes.Equal(got, want) {
+		t.Fatalf("claimed transcript length = %d, want %d", len(got), len(want))
+	}
+	if o := r.recordOf(*res.ID).Origin; o == nil || o.Via != wire.ViaHistory {
+		t.Fatalf("origin: %+v", o)
+	}
+}
+
+func TestLongEditableHandoffsUseAnArtifactBootstrap(t *testing.T) {
+	for _, mode := range []wire.HandoffMode{wire.HandoffExcerpt, wire.HandoffNote} {
+		t.Run(string(mode), func(t *testing.T) {
+			r, _ := handoffRig(t)
+			r.twoTurns()
+			text := strings.Repeat("approved context ", 1800)
+			res := r.do(wire.ConversationHandoffCmd{OpID: "long-1", ID: r.id, Provider: wire.ProviderCodex,
+				Mode: mode, Text: text})
+			if res.R != wire.ResultAccepted {
+				t.Fatalf("handoff: %+v", res)
+			}
+			first := r.launcher.launched[len(r.launcher.launched)-1].First
+			if first == "" || len(first) >= outbox.MaxCarriedText || strings.Contains(first, text[:1000]) {
+				t.Fatalf("first prompt (%d): %q", len(first), first)
+			}
+			if got := string(claimedArtifact(t, r.dir)); got != text {
+				t.Fatalf("artifact length = %d, want %d", len(got), len(text))
+			}
+		})
+	}
+}
+
+func TestRequiredFirstPromptRefusesCreationInsteadOfQueueing(t *testing.T) {
+	r := newRig(t)
+	now := r.clock.Now()
+	rec := wire.Conversation{ID: "tab-target_456", MachineID: "m1", Cwd: "/w", Provider: wire.ProviderClaude,
+		CreatedAt: ms(now), LastActivityAt: ms(now), LastPromptAt: ms(now), SeenAt: ms(now),
+		State: wire.AgentState{K: wire.StateUnknown, Since: ms(now)}, Rev: 1}
+	first := &wire.FirstMessage{ClientID: "first", Text: strings.Repeat("x", outbox.MaxCarriedText+1), AttachmentIDs: []string{}}
+	res := r.rt.openConv(rec, LaunchRequest{Cwd: "/w", Provider: wire.ProviderClaude}, first, true)
+	if res.R != wire.ResultRefused || len(r.launcher.launched) != 0 {
+		t.Fatalf("result %+v; launches %+v", res, r.launcher.launched)
+	}
+}
+
+func TestFailedHandoffLaunchKeepsBootstrapFirstOnRetry(t *testing.T) {
+	r, _ := handoffRig(t)
+	r.twoTurns()
+	r.launcher.err = errors.New("launcher down")
+	text := strings.Repeat("approved context ", 1800)
+	res := r.do(wire.ConversationHandoffCmd{OpID: "retry-handoff", ID: r.id, Provider: wire.ProviderCodex,
+		Mode: wire.HandoffNote, Text: text})
+	if res.R != wire.ResultAccepted || res.ID == nil {
+		t.Fatalf("handoff: %+v", res)
+	}
+	first := r.launcher.launched[len(r.launcher.launched)-1].First
+	if got := string(claimedArtifact(t, r.dir)); got != text {
+		t.Fatalf("claimed artifact lost after launch failure: %d bytes", len(got))
+	}
+	r.id, r.launcher.err = *res.ID, nil
+	if sent := r.send("urgent", "new message", wire.ModeSteer); sent.R == wire.ResultRefused {
+		t.Fatalf("send: %+v", sent)
+	}
+	if len(r.launcher.launched) != 2 || r.launcher.launched[1].First != first {
+		t.Fatalf("retry launches: %+v", r.launcher.launched)
 	}
 }
 

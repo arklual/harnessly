@@ -8,7 +8,7 @@ import type { HandoffDraftRequest, Provider } from '@/next/protocol/v2';
 export const BLOCK_KIND = { handoff: 'handoff', fork: 'fork', result: 'result' } as const;
 export type TBlockKind = (typeof BLOCK_KIND)[keyof typeof BLOCK_KIND];
 
-export const BLOCK_MODE = { excerpt: 'excerpt', note: 'note' } as const;
+export const BLOCK_MODE = { excerpt: 'excerpt', note: 'note', history: 'history' } as const;
 export type TBlockMode = (typeof BLOCK_MODE)[keyof typeof BLOCK_MODE];
 
 export interface IContextBlock {
@@ -40,7 +40,7 @@ const agentOf = (value: string | undefined): IContextBlock['agent'] =>
   value === 'claude' || value === 'codex' ? value : null;
 
 const modeOf = (value: string | undefined): TBlockMode | null =>
-  value === BLOCK_MODE.excerpt || value === BLOCK_MODE.note ? value : null;
+  value === BLOCK_MODE.excerpt || value === BLOCK_MODE.note || value === BLOCK_MODE.history ? value : null;
 
 const kindOf = (tag: string, a: Record<string, string>): TBlockKind => {
   if (tag === 'fork-result') return BLOCK_KIND.result;

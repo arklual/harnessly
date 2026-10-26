@@ -32,6 +32,7 @@ const ICON: Record<TBlockKind, string> = {
 const MODE_LABEL = {
   [BLOCK_MODE.excerpt]: 'next.handoff.mode.excerpt',
   [BLOCK_MODE.note]: 'next.handoff.mode.note',
+  [BLOCK_MODE.history]: 'next.handoff.mode.history',
 } as const;
 
 /** «Выдержка · Claude · claude-opus-5-5» without the parts the block does not say. */
