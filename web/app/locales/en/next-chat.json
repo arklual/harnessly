@@ -172,6 +172,7 @@
   "next.queue.retry": "Retry",
   "next.queue.sending": "sending",
   "next.queue.slow": "takes longer than usual…",
+  "next.queue.stalled": "didn't go through",
   "next.ref.file": "File",
   "next.ref.link": "Link",
   "next.ref.mr": "Merge request",
