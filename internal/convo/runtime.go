@@ -1302,14 +1302,8 @@ func (r *Runtime) openConv(rec wire.Conversation, req LaunchRequest, first *wire
 		c.flush(now, true)
 		res = wire.Accepted(wire.ChannelConvs, c.convsSeq())
 		if first != nil {
-			mode := wire.ModeQueue
-			if requireCarry {
-				// A failed launch uncarries this message. Keep it at the highest queue urgency so a later now/steer cannot
-				// become the retry's first prompt ahead of the handoff.
-				mode = wire.ModeSteer
-			}
 			c.send(wire.SendCmd{OpID: first.ClientID, ClientID: first.ClientID, ConversationID: id, Text: first.Text,
-				AttachmentIDs: first.AttachmentIDs, Mode: mode, Kind: wire.KindPrompt}, now)
+				AttachmentIDs: first.AttachmentIDs, Mode: wire.ModeQueue, Kind: wire.KindPrompt}, now)
 			// The first message goes with the launch, as the agent's first prompt: the starting terminal takes no keys
 			// for a while and drops what is typed into it, a prompt of the command line it does not.
 			ch, carried := c.box.Carry(first.ClientID, now)

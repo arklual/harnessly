@@ -252,11 +252,15 @@ func TestFailedHandoffLaunchKeepsBootstrapFirstOnRetry(t *testing.T) {
 	if res.R != wire.ResultAccepted || res.ID == nil {
 		t.Fatalf("handoff: %+v", res)
 	}
+	r.id = *res.ID
 	first := r.launcher.launched[len(r.launcher.launched)-1].First
+	if message := r.message("retry-handoff"); message.Mode != wire.ModeQueue {
+		t.Fatalf("the carried first prompt is exposed as %q, want an ordinary queued prompt", message.Mode)
+	}
 	if got := string(claimedArtifact(t, r.dir)); got != text {
 		t.Fatalf("claimed artifact lost after launch failure: %d bytes", len(got))
 	}
-	r.id, r.launcher.err = *res.ID, nil
+	r.launcher.err = nil
 	if sent := r.send("urgent", "new message", wire.ModeSteer); sent.R == wire.ResultRefused {
 		t.Fatalf("send: %+v", sent)
 	}
