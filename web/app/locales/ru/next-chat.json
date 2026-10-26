@@ -464,5 +464,7 @@
   "next.auto.limit.pending": "Лимит сброшен · продолжаю…",
   "next.auto.restart.pending": "Прервано перезапуском · продолжаю…",
   "next.composer.placeholderLimited": "Отправится после сброса лимита {at}",
-  "next.composer.placeholderLimitedUnknown": "Отправится после сброса лимита"
+  "next.composer.placeholderLimitedUnknown": "Отправится после сброса лимита",
+  "next.dockBar.keyGone": "Ключ {vendor} удалён — добавьте его в «Модели и ключи» или продолжите в другой модели",
+  "next.dockBar.keyOpen": "Модели и ключи"
 }
