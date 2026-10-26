@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from 'react';
 import Composer from '@/next/features/composer/composer';
 import { pickerAgents, type IModelChoice } from '@/next/features/composer/agents';
 import type { IPresetState, PresetId, TestState } from '@/next/features/providers/model';
+import ContinueSheet from '@/next/features/chat/continue-sheet';
 import AccountsSection, { type IAgentCredentials } from '@/next/features/settings/accounts-section';
 import type { LoginState } from '@/next/features/accounts/model';
 import { pinLocale } from '@/next/i18n';
@@ -291,6 +292,26 @@ const PickerScene = ({ locked = false }: { locked?: boolean }) => {
   );
 };
 
+const ContinueScene = () => {
+  const portalRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(true);
+  const others = pickerAgents(MACHINE_AGENTS).filter((a) => a.available && a.profile !== 'kimi');
+  return (
+    <PortalContext value={portalRef}>
+      <div className="hx-root hx-providers-dock">
+        <ContinueSheet
+          open={open}
+          onClose={() => setOpen(false)}
+          agents={others}
+          onPick={() => setOpen(false)}
+          onConnect={() => setOpen(false)}
+        />
+        <div ref={portalRef} className="hx-portal" />
+      </div>
+    </PortalContext>
+  );
+};
+
 const ProvidersGallery = () => {
   const { query } = useRouter();
   const theme = query.theme === 'dark' ? 'dark' : 'light';
@@ -301,6 +322,7 @@ const ProvidersGallery = () => {
     root.classList.toggle('dark', theme === 'dark');
     root.style.colorScheme = theme;
   }, [theme]);
+  if (query.scene === 'continue') return <ContinueScene />;
   if (query.scene === 'picker') return <PickerScene />;
   if (query.scene === 'chat') return <PickerScene locked />;
   return (
