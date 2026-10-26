@@ -47,6 +47,9 @@ include:
   - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/go@1.0.0-rc.37.4'
     inputs:
       job_prefix: harnessly-hub-go
+      # В истории main есть старый коммит с названием не по Conventional Commits (TCK-3156): без этого go-finalize
+      # ищет его в диапазоне до первого релизного тега и падает.
+      ignore_non_conventional_commits: true
       stage: verify
       image: docker.io/golang:1.26.5-bookworm
       runner_tags: [ticksly-general-k8s]
@@ -88,6 +91,7 @@ include:
   - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/semantic-release@1.0.0-rc.37.4'
     inputs:
       job_prefix: harnessly-hub-semantic-release
+      ignore_non_conventional_commits: true
       stage: release
       runner_tags: [ticksly-general-k8s]
       toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.37.4
