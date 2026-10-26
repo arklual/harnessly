@@ -147,13 +147,6 @@ func (c *hubConn) waitEvent(name string, after int, within time.Duration) (map[s
 	return nil, after
 }
 
-func (c *hubConn) noEvent(name string, within time.Duration) {
-	c.t.Helper()
-	if ev, _ := c.waitEvent(name, 0, within); ev != nil {
-		c.t.Fatalf("an unwanted %s event: %s", name, ev)
-	}
-}
-
 func (c *hubConn) closeError() error {
 	select {
 	case <-c.done:
@@ -322,16 +315,6 @@ func startHubAgent(t *testing.T, o rigOptions) *hubRig {
 }
 
 func (r *hubRig) connect() *hubConn { return r.hub.waitConn(20 * time.Second) }
-
-// linkState is agent-link.json as `harnessly-agent status` reads it.
-func (r *hubRig) linkState() LinkState {
-	r.t.Helper()
-	st, err := ReadLinkState(LinkStatePath(filepath.Join(r.rig.Home, ".harnessly")))
-	if err != nil {
-		r.t.Fatal(err)
-	}
-	return st
-}
 
 // waitLinkState waits for the state file to satisfy ok.
 func (r *hubRig) waitLinkState(ok func(LinkState) bool) LinkState {
@@ -737,7 +720,7 @@ func TestHubRuntimeSession(t *testing.T) {
 	if sub, ok := SessionSubject([]byte(hubTestSecret), grant.Token, time.Now()); !ok || sub != "a@example.com" {
 		t.Errorf("subject %q %v", sub, ok)
 	}
-	if left := time.UnixMilli(grant.ExpiresAt).Sub(time.Now()); left < 11*time.Hour+50*time.Minute || left > 12*time.Hour+time.Minute {
+	if left := time.Until(time.UnixMilli(grant.ExpiresAt)); left < 11*time.Hour+50*time.Minute || left > 12*time.Hour+time.Minute {
 		t.Errorf("expires in %v", left)
 	}
 	if exp, ok := SessionExpiry([]byte(hubTestSecret), grant.Token, time.Now()); !ok || time.Until(time.Unix(int64(exp), 0)) < 11*time.Hour {

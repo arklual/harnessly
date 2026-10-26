@@ -221,12 +221,3 @@ func newHTTPConnectProxy(t *testing.T, maps func(string) string) *httpConnectPro
 
 func (p *httpConnectProxy) hostport() string { return strings.TrimPrefix(p.URL, "http://") }
 
-// readAll reads a CONNECT-tunnelled TLS conversation's response: used to prove bytes flow both ways.
-func readLine(t *testing.T, r *bufio.Reader) string {
-	t.Helper()
-	line, err := r.ReadString('\n')
-	if err != nil {
-		t.Fatalf("reading: %v", err)
-	}
-	return strings.TrimRight(line, "\r\n")
-}

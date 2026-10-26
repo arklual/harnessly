@@ -23,7 +23,6 @@ type rig struct {
 	dir     string
 	s       *Service
 	changed chan wire.Provider
-	mu      sync.Mutex
 }
 
 func newRig(t *testing.T, claude, codex string) *rig {

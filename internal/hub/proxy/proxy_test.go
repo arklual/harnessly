@@ -531,7 +531,8 @@ func TestRemovingAMemberEndsWhatTheyHaveOpen(t *testing.T) {
 		t.Fatal(r)
 	}
 	select {
-	case <-ended:
+	case err := <-ended:
+		t.Logf("the removed member's stream ended: %v", err)
 	case <-time.After(5 * time.Second):
 		t.Fatal("the removed member's stream is still running")
 	}

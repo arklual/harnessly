@@ -67,7 +67,7 @@ func TestPromptTextIsNotCheckedWhileTheTerminalIsOn(t *testing.T) {
 
 // Claude's bash mode (and Codex's) runs a line that starts with "!" as a command, with the agent in front.
 func TestBashModeLineIsRefusedWhileTheTerminalIsOff(t *testing.T) {
-	for _, text := range []string{"!ls", "  !rm -rf ~", "\n!id", "​!id"} {
+	for _, text := range []string{"!ls", "  !rm -rf ~", "\n!id", "\u200b!id"} {
 		r := newRig(t, "❯ ", Tab{})
 		r.terminalOff()
 		res := promptText(r, text)
