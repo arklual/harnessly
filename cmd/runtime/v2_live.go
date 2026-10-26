@@ -172,6 +172,13 @@ func newV2Live(d deps, c *core) *v2Live {
 	v.srv.Profiles = &providers.Source{Store: v.profiles, OnChange: v.machine.republishProfiles}
 	// A key an agent printed (a `cat` of its file, an environment dump) leaves the machine masked.
 	wire.SetRedactor(v.profiles.Redact)
+	if c.agents != nil && c.agents.checker != nil {
+		v.srv.Logins = v2Logins(d.Home, cachedPath(c.agents.checker.ShellPath), func(wire.Provider) {
+			// The account changed: the next look at the CLIs is a fresh one, and the page hears it.
+			c.agents.checker.Invalidate()
+			go v.machine.refresh()
+		})
+	}
 	v.srv.Context = v.rt.Context
 	v.srv.MessageStatus = v.rt.MessageStatus
 	v.srv.Shot = func(ctx context.Context, conv, id string) (wire.ShotFile, error) {
