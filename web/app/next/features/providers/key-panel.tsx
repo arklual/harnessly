@@ -183,7 +183,11 @@ const KeyPanel = ({ hint, label, saved, onSave, onRemove, onTest, onSaved }: IKe
         <div className="hx-reveal__in" inert={form || undefined}>
           <div className="hx-preset__saved">
             <Icon name="circle-check" size="sm" />
-            <span>{t('next.providers.keySaved', { tail: saved.tail ?? '' })}</span>
+            <span>
+              {saved.tail
+                ? t('next.providers.keySaved', { tail: saved.tail })
+                : t('next.providers.keySavedPlain')}
+            </span>
           </div>
           <div className="hx-preset__row">
             {onTest && (

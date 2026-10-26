@@ -184,7 +184,7 @@ const SettingsScene = ({ state, check, login }: { state?: string; check?: string
   const [states, setStates] = useState(() => startStates(state));
   const [open, setOpen] = useState<string | null>(state === 'empty' ? 'claude' : 'kimi');
   const [loginState, setLoginState] = useState<LoginState>(LOGINS[login ?? 'idle'] ?? LOGINS.idle);
-  const [claudeKey, setClaudeKey] = useState({ configured: false, tail: null as string | null });
+  const [codexKey, setCodexKey] = useState({ configured: login === 'key', tail: null });
   const change = (id: PresetId, patch: Partial<IPresetState>) =>
     setStates((have) => have.map((p) => (p.id === id ? { ...p, ...patch } : p)));
   const result = (): TestState => {
@@ -193,7 +193,7 @@ const SettingsScene = ({ state, check, login }: { state?: string; check?: string
     if (check === 'limit') return { k: 'failed', reason: 'rate-limited' };
     return { k: 'ok' };
   };
-  const credentials = (key: { configured: boolean; tail: string | null }): IAgentCredentials => ({
+  const credentials = (key: { configured: boolean; tail: null }): IAgentCredentials => ({
     login: loginState,
     key,
     onLogin: async () => {
@@ -204,15 +204,14 @@ const SettingsScene = ({ state, check, login }: { state?: string; check?: string
     },
     onSubmitCode: async () => later(null, 700),
     onCancelLogin: async () => setLoginState(LOGINS.idle),
-    onLogout: async () => later(null),
-    onSaveKey: async (key) => {
-      await later(null, 500);
-      setClaudeKey({ configured: true, tail: tailOf(key) });
+    onLogout: async () => {
+      await later(null, 400);
+      setCodexKey({ configured: false, tail: null });
       return null;
     },
-    onRemoveKey: async () => {
-      await later(null, 400);
-      setClaudeKey({ configured: false, tail: null });
+    onSaveKey: async () => {
+      await later(null, 500);
+      setCodexKey({ configured: true, tail: null });
       return null;
     },
   });
@@ -225,8 +224,8 @@ const SettingsScene = ({ state, check, login }: { state?: string; check?: string
             { provider: 'codex', k: 'ready', settings: settingsOf('codex', false) },
           ]}
           credentials={{
-            claude: credentials(claudeKey),
-            codex: credentials({ configured: false, tail: null }),
+            claude: credentials({ configured: false, tail: null }),
+            codex: credentials(codexKey),
           }}
           vendors={{
             k: 'ready',

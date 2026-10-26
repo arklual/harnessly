@@ -418,15 +418,6 @@ export interface ProfileOffer {
   models: AgentModel[];
 }
 /** Whether a key is saved: `tail` is «…» and its last four characters, null while none is saved. The key never comes back. */
-/** The sign-in a machine runs for an agent CLI: the link and code to show, or why it did not finish. */
-export interface AgentLogin {
-  state: 'idle' | 'starting' | 'waiting' | 'failed';
-  url: string | null;
-  userCode: string | null;
-  asksCode: boolean;
-  reason: string | null;
-}
-
 export interface ProfileKey {
   configured: boolean;
   tail: string | null;
@@ -1975,16 +1966,6 @@ const profileKey: Decoder<ProfileKey> = object({
   configured: bool,
   tail: nullable((v, p) => (PROFILE_TAIL.test(str(v, p)) ? (v as string) : fail(p, 'not a key tail'))),
 });
-const AGENT_LOGIN_STATES = ['idle', 'starting', 'waiting', 'failed'] as const;
-const agentLogin: Decoder<AgentLogin> = object({
-  state: oneOf(AGENT_LOGIN_STATES),
-  url: nullable(str),
-  userCode: nullable(str),
-  asksCode: bool,
-  reason: nullable(str),
-});
-/** Reads the answer of the agent sign-in resource (not a wire HttpKind: the runtime's contract for it is its own). */
-export const readAgentLogin = (v: unknown): AgentLogin => agentLogin(v, '$');
 const profileList: Decoder<ProfileList> = object({
   profiles: array(
     object({

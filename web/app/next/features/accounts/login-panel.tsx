@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AgentAccount } from '@/next/protocol/v2';
 import { FormError, SetButton } from '@/next/features/settings/rows';
-import type { LoginState } from '@/next/features/accounts/model';
+import type { LoginState, LoginVia } from '@/next/features/accounts/model';
 import { t } from '@/next/i18n';
 import Icon from '@/next/ui/icon';
 import SecretField from '@/next/ui/secret-field';
@@ -12,22 +12,23 @@ import SecretField from '@/next/ui/secret-field';
 const SURE_MS = 4000;
 
 interface ILoginPanelProps {
+  via: LoginVia;
   account: AgentAccount;
   login: LoginState;
-  onLogin: () => Promise<string | null>;
+  onLogin: (via: LoginVia) => Promise<string | null>;
   onSubmitCode: (code: string) => Promise<string | null>;
   onCancel: () => Promise<void>;
   onLogout: () => Promise<string | null>;
 }
 
-const LoginPanel = ({ account, login, onLogin, onSubmitCode, onCancel, onLogout }: ILoginPanelProps) => {
+const LoginPanel = ({ via, account, login, onLogin, onSubmitCode, onCancel, onLogout }: ILoginPanelProps) => {
   const [code, setCode] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sure, setSure] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const alive = useRef(true);
-  const connected = account.signedIn && account.method === 'subscription';
+  const connected = account.signedIn && account.method === (via === 'console' ? 'key' : 'subscription');
 
   useEffect(() => {
     alive.current = true;
@@ -43,7 +44,7 @@ const LoginPanel = ({ account, login, onLogin, onSubmitCode, onCancel, onLogout 
 
   const start = async () => {
     setError(null);
-    const refused = await onLogin();
+    const refused = await onLogin(via);
     if (alive.current && refused !== null) setError(refused);
   };
   const submit = async () => {
@@ -84,7 +85,9 @@ const LoginPanel = ({ account, login, onLogin, onSubmitCode, onCancel, onLogout 
           <div className="hx-preset__saved">
             <Icon name="circle-check" size="sm" />
             <span>
-              {t('next.login.connected', { plan: account.plan ?? '' }).trim()}
+              {t(via === 'console' ? 'next.login.connectedConsole' : 'next.login.connected', {
+                plan: account.plan ?? '',
+              }).trim()}
               {account.who ? ` · ${account.who}` : ''}
             </span>
           </div>
@@ -97,19 +100,23 @@ const LoginPanel = ({ account, login, onLogin, onSubmitCode, onCancel, onLogout 
       </div>
       <div className="hx-reveal" data-open={shown === 'idle' || shown === 'failed'}>
         <div className="hx-reveal__in" inert={!(shown === 'idle' || shown === 'failed') || undefined}>
-          <p className="hx-preset__hint">{t('next.login.hint')}</p>
+          <p className="hx-preset__hint">
+            {t(via === 'console' ? 'next.login.hintConsole' : 'next.login.hint')}
+          </p>
           <div className="hx-preset__row">
             <SetButton tone="primary" onClick={() => void start()}>
-              {shown === 'failed' ? t('next.login.again') : t('next.login.start')}
+              {shown === 'failed'
+                ? t('next.login.again')
+                : t(via === 'console' ? 'next.login.startConsole' : 'next.login.start')}
             </SetButton>
           </div>
         </div>
       </div>
-      <div className="hx-reveal" data-open={shown === 'starting'}>
-        <div className="hx-reveal__in" inert={shown !== 'starting' || undefined}>
+      <div className="hx-reveal" data-open={shown === 'starting' || shown === 'checking'}>
+        <div className="hx-reveal__in" inert={!(shown === 'starting' || shown === 'checking') || undefined}>
           <div className="hx-preset__saved">
             <Icon name="loader-circle" size="sm" className="hx-spin-ic" />
-            <span>{t('next.login.starting')}</span>
+            <span>{t(shown === 'checking' ? 'next.login.checking' : 'next.login.starting')}</span>
           </div>
         </div>
       </div>

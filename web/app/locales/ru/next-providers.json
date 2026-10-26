@@ -64,5 +64,19 @@
   "next.login.failed": "Вход не завершился",
   "next.login.startFailed": "Не удалось начать вход на машине",
   "next.login.codeFailed": "Машина не приняла код",
-  "next.login.logoutFailed": "Не удалось выйти"
+  "next.login.logoutFailed": "Не удалось выйти",
+  "next.login.hintConsole": "Вход для оплаты по API: откроется страница консоли, войдите там, и эта страница сделает остальное.",
+  "next.login.startConsole": "Войти для API-оплаты",
+  "next.login.connectedConsole": "Вход для API-оплаты выполнен",
+  "next.login.checking": "Проверяем код на машине…",
+  "next.providers.keySavedPlain": "Ключ сохранён",
+  "next.login.reason.not-installed": "Агент не установлен на этой машине",
+  "next.login.reason.start-failed": "Не удалось начать вход на машине",
+  "next.login.reason.code-rejected": "Код не подошёл. Попробуйте войти ещё раз",
+  "next.login.reason.refused": "Вход не принят",
+  "next.login.reason.timeout": "Вход не завершился вовремя. Попробуйте ещё раз",
+  "next.login.expired": "Время входа вышло. Попробуйте ещё раз",
+  "next.login.busy": "Вход уже идёт",
+  "next.login.rateLimited": "Слишком часто. Подождите немного",
+  "next.login.unsupported": "Этот способ входа недоступен на этой машине"
 }
