@@ -2,6 +2,7 @@ package design
 
 import (
 	"path/filepath"
+	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
 )
@@ -18,14 +19,24 @@ const OwnerFile = ".owner.json"
 // Owner is the runtime and the person that made a project.
 // V is the version of the file (1 before projects were personal, 2 with "private"); Private: the project is personal
 // until the gateway says otherwise.
+//
+// Person is the stable key of the person (the local part of the owner's address, lower case) and beats User: one
+// person has a runtime, so a different Unix user, on every machine, and several machines share one Unix user name
+// (a self-hosted profile runs everything as "harnessly"). A file without Person (made before TCK-3195, or by a
+// runtime that does not know its person's address) is compared by the Unix user as it always was.
 type Owner struct {
-	User, Name string
-	V          int
-	Private    bool
+	User, Name, Person string
+	V                  int
+	Private            bool
 }
 
-// Mine: the project was made by the runtime asking.
-func (o Owner) Mine(id Identity) bool { return o.User != "" && o.User == id.Runtime }
+// Mine: the project was made by the person asking; for a file that names no person, by the runtime asking.
+func (o Owner) Mine(id Identity) bool {
+	if o.Person != "" {
+		return o.Person == id.PersonID
+	}
+	return o.User != "" && o.User == id.Runtime
+}
 
 // SetOwner records the runtime's person as the owner of a project that has none yet; an existing record stays. A new
 // project is personal: the file says so (v 2, "private").
@@ -41,7 +52,11 @@ func (l *Library) SetOwner(id string) error {
 	if err != nil {
 		return err
 	}
-	_, err = writeIfChanged(file, append(jsvalue.Stringify(jsvalue.NewObject("v", 2, "user", who.Runtime, "name", who.Person, "private", true), "  "), '\n'))
+	obj := jsvalue.NewObject("v", 2, "user", who.Runtime, "name", who.Person, "private", true)
+	if who.PersonID != "" {
+		obj.Set("person", who.PersonID)
+	}
+	_, err = writeIfChanged(file, append(jsvalue.Stringify(obj, "  "), '\n'))
 	return err
 }
 
@@ -68,6 +83,9 @@ func (l *Library) ReadOwner(id string) (Owner, bool) {
 		return Owner{}, false
 	}
 	out := Owner{User: user, Name: name, V: 1}
+	if person, ok := CleanText(get(o, "person"), 64); ok {
+		out.Person = strings.ToLower(person)
+	}
 	if v, ok := get(o, "v").(float64); ok && v >= 2 {
 		out.V = 2
 		out.Private = get(o, "private") == true

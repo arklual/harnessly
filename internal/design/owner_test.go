@@ -75,3 +75,46 @@ func TestOwnerFileIsReadWithDistrust(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// The owner is a person, not a Unix user (TCK-3195): the same person under another Unix user on another machine
+// owns the project; another person under the same Unix user (self-hosted machines all run as one) does not; a file
+// without a person keeps comparing the Unix user.
+func TestOwnerIsMatchedByPersonOverUnixUser(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "site", ProjectDirname), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	maker := ownerLibrary(t, root, "se", "p.smirnov@example.com")
+	if err := maker.SetOwner("site"); err != nil {
+		t.Fatal(err)
+	}
+	owner, ok := maker.ReadOwner("site")
+	if !ok || owner.Person != "p.smirnov" {
+		t.Fatalf("owner = %+v, %v", owner, ok)
+	}
+	samePersonOtherUser, _ := ownerLibrary(t, root, "coder", "P.Smirnov@example.com").Identity()
+	otherPersonSameUser, _ := ownerLibrary(t, root, "se", "o.orlov@example.com").Identity()
+	noAddressSameUser, _ := ownerLibrary(t, root, "se", "").Identity()
+	if !owner.Mine(samePersonOtherUser) {
+		t.Fatal("the same person under another Unix user is the owner")
+	}
+	if owner.Mine(otherPersonSameUser) || owner.Mine(noAddressSameUser) {
+		t.Fatal("another person under the same Unix user is not the owner")
+	}
+
+	legacy := Owner{User: "se", Name: "Пётр", V: 2, Private: true}
+	if !legacy.Mine(Identity{Runtime: "se"}) || legacy.Mine(samePersonOtherUser) {
+		t.Fatal("a file without a person compares the Unix user")
+	}
+
+	// A runtime that knows no address records no person, like before.
+	if err := os.MkdirAll(filepath.Join(root, "bare", ProjectDirname), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := ownerLibrary(t, root, "se", "").SetOwner("bare"); err != nil {
+		t.Fatal(err)
+	}
+	if o, ok := maker.ReadOwner("bare"); !ok || o.Person != "" {
+		t.Fatalf("bare owner = %+v, %v", o, ok)
+	}
+}
