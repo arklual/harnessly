@@ -346,10 +346,11 @@ const (
 	ViaSession OriginVia = "session"
 	ViaExcerpt OriginVia = "excerpt"
 	ViaNote    OriginVia = "note"
+	ViaHistory OriginVia = "history"
 )
 
 // OriginVias is every OriginVia, in the schema's order.
-var OriginVias = []OriginVia{ViaSession, ViaExcerpt, ViaNote}
+var OriginVias = []OriginVia{ViaSession, ViaExcerpt, ViaNote, ViaHistory}
 
 // HandoffMode is how a conversation's context goes to a new one on another agent or model: an excerpt of its
 // transcript, or a note its own agent writes for the next one.
@@ -358,10 +359,11 @@ type HandoffMode string
 const (
 	HandoffExcerpt HandoffMode = "excerpt"
 	HandoffNote    HandoffMode = "note"
+	HandoffHistory HandoffMode = "history"
 )
 
 // HandoffModes is every HandoffMode, in the schema's order.
-var HandoffModes = []HandoffMode{HandoffExcerpt, HandoffNote}
+var HandoffModes = []HandoffMode{HandoffExcerpt, HandoffNote, HandoffHistory}
 
 // DraftMode is the text a handoff draft is: an excerpt or a note for a handoff, or the result note a fork sends back
 // into the conversation it came from.
@@ -371,19 +373,28 @@ const (
 	DraftExcerpt DraftMode = "excerpt"
 	DraftNote    DraftMode = "note"
 	DraftResult  DraftMode = "result"
+	DraftHistory DraftMode = "history"
 )
 
 // DraftModes is every DraftMode, in the schema's order.
-var DraftModes = []DraftMode{DraftExcerpt, DraftNote, DraftResult}
+var DraftModes = []DraftMode{DraftExcerpt, DraftNote, DraftResult, DraftHistory}
 
 // HandoffDraft answers POST /api/v2/conversations/{id}/handoff-draft {mode, provider?, model?}: the text a handoff
 // or a merge would carry, for the page to show and the person to edit before it goes. Tokens is its size as the
 // runtime estimates it (about four characters a token); Turns is how many of the conversation's turns an excerpt holds.
 type HandoffDraft struct {
-	Mode   DraftMode `json:"mode"`
-	Text   string    `json:"text"`
-	Tokens int       `json:"tokens"`
-	Turns  int       `json:"turns"`
+	Mode     DraftMode        `json:"mode"`
+	Text     string           `json:"text,omitempty"`
+	Tokens   int              `json:"tokens"`
+	Turns    int              `json:"turns"`
+	Artifact *HandoffArtifact `json:"artifact,omitempty"`
+}
+
+// HandoffArtifact is private handoff material held by the runtime. The page receives only its opaque ID and size,
+// never the filesystem path.
+type HandoffArtifact struct {
+	ID    string `json:"id"`
+	Bytes int64  `json:"bytes"`
 }
 
 // HandoffTextMax is the longest text a handoff or a merge carries, in characters: the message it goes in, with its
@@ -1751,7 +1762,9 @@ type ConversationHandoffCmd struct {
 	// another one.
 	Profile string      `json:"profile,omitempty"`
 	Mode    HandoffMode `json:"mode"`
-	Text    string      `json:"text"`
+	Text    string      `json:"text,omitempty"`
+	// ArtifactID is the opaque server-owned history artifact. It is present only in history mode.
+	ArtifactID string `json:"artifactId,omitempty"`
 }
 
 // ConversationMergeCmd sends a fork's result back into the conversation it came from: Text (the note the fork's agent

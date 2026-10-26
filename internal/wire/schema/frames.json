@@ -125,9 +125,9 @@
     },
     "IdleStop": {"enum": ["off", "1h", "2h", "6h"]},
     "OriginKind": {"enum": ["fork", "handoff"]},
-    "OriginVia": {"enum": ["session", "excerpt", "note"]},
-    "HandoffMode": {"enum": ["excerpt", "note"]},
-    "DraftMode": {"enum": ["excerpt", "note", "result"]},
+    "OriginVia": {"enum": ["session", "excerpt", "note", "history"]},
+    "HandoffMode": {"enum": ["excerpt", "note", "history"]},
+    "DraftMode": {"enum": ["excerpt", "note", "result", "history"]},
     "Origin": {
       "type": "object",
       "required": ["k", "fromId", "fromTitle", "fromProvider", "fromModel", "via", "at"],
@@ -143,16 +143,40 @@
         "at": {"type": "integer", "minimum": 0}
       }
     },
-    "HandoffDraft": {
+    "HandoffArtifact": {
       "type": "object",
-      "required": ["mode", "text", "tokens", "turns"],
+      "required": ["id", "bytes"],
       "additionalProperties": false,
       "properties": {
-        "mode": {"$ref": "#/$defs/DraftMode"},
-        "text": {"type": "string", "minLength": 1},
-        "tokens": {"type": "integer", "minimum": 0},
-        "turns": {"type": "integer", "minimum": 0}
+        "id": {"type": "string", "pattern": "^[a-f0-9]{32}$"},
+        "bytes": {"type": "integer", "minimum": 1}
       }
+    },
+    "HandoffDraft": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["mode", "artifact", "tokens", "turns"],
+          "additionalProperties": false,
+          "properties": {
+            "mode": {"const": "history"},
+            "artifact": {"$ref": "#/$defs/HandoffArtifact"},
+            "tokens": {"type": "integer", "minimum": 0},
+            "turns": {"type": "integer", "minimum": 0}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["mode", "text", "tokens", "turns"],
+          "additionalProperties": false,
+          "properties": {
+            "mode": {"enum": ["excerpt", "note", "result"]},
+            "text": {"type": "string", "minLength": 1},
+            "tokens": {"type": "integer", "minimum": 0},
+            "turns": {"type": "integer", "minimum": 0}
+          }
+        }
+      ]
     },
     "OnOff": {"enum": ["on", "off"]},
     "RuntimeSettings": {
@@ -2714,18 +2738,36 @@
       }
     },
     "Cmd_conversation_handoff": {
-      "type": "object",
-      "required": ["opId", "id", "provider", "model", "mode", "text"],
-      "additionalProperties": false,
-      "properties": {
-        "opId": {"type": "string", "minLength": 1},
-        "id": {"$ref": "#/$defs/ConvId"},
-        "provider": {"$ref": "#/$defs/Provider"},
-        "model": {"oneOf": [{"$ref": "#/$defs/Model"}, {"type": "null"}]},
-        "profile": {"$ref": "#/$defs/ProfileId"},
-        "mode": {"$ref": "#/$defs/HandoffMode"},
-        "text": {"type": "string", "minLength": 1, "maxLength": 90000}
-      }
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["opId", "id", "provider", "model", "mode", "artifactId"],
+          "additionalProperties": false,
+          "properties": {
+            "opId": {"type": "string", "minLength": 1},
+            "id": {"$ref": "#/$defs/ConvId"},
+            "provider": {"$ref": "#/$defs/Provider"},
+            "model": {"oneOf": [{"$ref": "#/$defs/Model"}, {"type": "null"}]},
+            "profile": {"$ref": "#/$defs/ProfileId"},
+            "mode": {"const": "history"},
+            "artifactId": {"type": "string", "pattern": "^[a-f0-9]{32}$"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["opId", "id", "provider", "model", "mode", "text"],
+          "additionalProperties": false,
+          "properties": {
+            "opId": {"type": "string", "minLength": 1},
+            "id": {"$ref": "#/$defs/ConvId"},
+            "provider": {"$ref": "#/$defs/Provider"},
+            "model": {"oneOf": [{"$ref": "#/$defs/Model"}, {"type": "null"}]},
+            "profile": {"$ref": "#/$defs/ProfileId"},
+            "mode": {"enum": ["excerpt", "note"]},
+            "text": {"type": "string", "minLength": 1, "maxLength": 90000}
+          }
+        }
+      ]
     },
     "Cmd_conversation_merge": {
       "type": "object",

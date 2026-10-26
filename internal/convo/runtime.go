@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/agentstate"
+	"github.com/ly-solutions/harnessly/internal/jscompat"
+	"github.com/ly-solutions/harnessly/internal/outbox"
 	"github.com/ly-solutions/harnessly/internal/terminalfailure"
 	"github.com/ly-solutions/harnessly/internal/typist"
 	"github.com/ly-solutions/harnessly/internal/wire"
@@ -1239,7 +1241,7 @@ func (r *Runtime) create(m wire.ConversationCreateCmd) wire.CmdResult {
 	if t := strings.TrimSpace(m.Title); t != "" {
 		rec.Title, rec.TitleSource = t, wire.TitleFromUser
 	}
-	return r.openConv(rec, LaunchRequest{Cwd: cwd, Provider: m.Provider, Model: m.Model}, m.First)
+	return r.openConv(rec, LaunchRequest{Cwd: cwd, Provider: m.Provider, Model: m.Model}, m.First, false)
 }
 
 // onProfile is the model a conversation starts with: model, with the profile on it when one is named. The profile has to
@@ -1279,7 +1281,11 @@ func (r *Runtime) onProfile(p wire.Provider, model *wire.Model, profile string) 
 // openConv adds a conversation and asks the launcher for its agent: a fresh one whose first message (first, when
 // given) waits in the queue as queued{launching} and goes with the launch, or one resumed on a session it kept, whose
 // history the feed shows at once.
-func (r *Runtime) openConv(rec wire.Conversation, req LaunchRequest, first *wire.FirstMessage) wire.CmdResult {
+func (r *Runtime) openConv(rec wire.Conversation, req LaunchRequest, first *wire.FirstMessage, requireCarry bool) wire.CmdResult {
+	if requireCarry && (first == nil || strings.TrimSpace(first.Text) == "" || jscompat.Len(first.Text) > outbox.MaxCarriedText ||
+		len(first.AttachmentIDs) > 0) {
+		return wire.Refused(wire.RefuseInternal)
+	}
 	c := newConv(&r.d, rec)
 	r.add(c)
 	id := rec.ID
@@ -1296,8 +1302,14 @@ func (r *Runtime) openConv(rec wire.Conversation, req LaunchRequest, first *wire
 		c.flush(now, true)
 		res = wire.Accepted(wire.ChannelConvs, c.convsSeq())
 		if first != nil {
+			mode := wire.ModeQueue
+			if requireCarry {
+				// A failed launch uncarries this message. Keep it at the highest queue urgency so a later now/steer cannot
+				// become the retry's first prompt ahead of the handoff.
+				mode = wire.ModeSteer
+			}
 			c.send(wire.SendCmd{OpID: first.ClientID, ClientID: first.ClientID, ConversationID: id, Text: first.Text,
-				AttachmentIDs: first.AttachmentIDs, Mode: wire.ModeQueue, Kind: wire.KindPrompt}, now)
+				AttachmentIDs: first.AttachmentIDs, Mode: mode, Kind: wire.KindPrompt}, now)
 			// The first message goes with the launch, as the agent's first prompt: the starting terminal takes no keys
 			// for a while and drops what is typed into it, a prompt of the command line it does not.
 			ch, carried := c.box.Carry(first.ClientID, now)
@@ -1390,7 +1402,7 @@ func (r *Runtime) resumeSession(m wire.ConversationResumeCmd) wire.CmdResult {
 	}
 	r.mu.Unlock()
 	return r.openConv(rec, LaunchRequest{Cwd: cwd, Provider: m.Provider, ResumeSessionID: m.SessionID,
-		TranscriptPath: s.TranscriptPath}, nil)
+		TranscriptPath: s.TranscriptPath}, nil, false)
 }
 
 // annotationRE is a note on a design's page as a message carries it (web/app/next/features/designly/annotation.ts):

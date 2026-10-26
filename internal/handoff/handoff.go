@@ -97,6 +97,30 @@ func Handoff(from From, mode wire.HandoffMode, fork bool, text string) string {
 	return block(tagHandoff, attrs, instructions, text)
 }
 
+// Bootstrap is a short first prompt whose approved context is in a private runtime-owned file. The CLI receives the
+// path as prompt text, never as an argv substitution; the agent reads large files in bounded pieces.
+func Bootstrap(from From, mode wire.HandoffMode, fork bool, path string) string {
+	attrs := attr("from", from.ID) + attr("title", from.Title) + attr("agent", string(from.Provider)) +
+		attr("model", from.Model) + attr("mode", string(mode))
+	who := Agent(from.Provider)
+	if from.Model != "" {
+		who += " (" + from.Model + ")"
+	}
+	lead := "This conversation continues the work of another one, where " + who + " worked"
+	if fork {
+		attrs += attr("kind", "fork")
+		lead = "This conversation is a branch of another one, where " + who + " worked"
+	}
+	what := "the approved handoff context"
+	if mode == wire.HandoffHistory {
+		what = "the complete JSONL transcript"
+	}
+	instructions := lead + ". " + what + " is in the private file named below. Read the file in bounded parts, " +
+		"take over the work, say in a sentence or two what you took over, and wait for the person's next message; " +
+		"do not redo what is done."
+	return block(tagHandoff, attrs, instructions, "Private context file: "+path)
+}
+
 // Result is the message a fork sends back into the conversation it came from: the result note in a block that says
 // which branch it is.
 func Result(fork From, text string) string {

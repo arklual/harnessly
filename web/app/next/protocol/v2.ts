@@ -66,12 +66,12 @@ export type FileChange = (typeof FILE_CHANGES)[number];
 export const ORIGIN_KINDS = ['fork', 'handoff'] as const;
 export type OriginKind = (typeof ORIGIN_KINDS)[number];
 /** How the context came over: the agent's own session copied, a budgeted excerpt of the turns, or a note the agent wrote. */
-export const ORIGIN_VIAS = ['session', 'excerpt', 'note'] as const;
+export const ORIGIN_VIAS = ['session', 'excerpt', 'note', 'history'] as const;
 export type OriginVia = (typeof ORIGIN_VIAS)[number];
-export const HANDOFF_MODES = ['excerpt', 'note'] as const;
+export const HANDOFF_MODES = ['excerpt', 'note', 'history'] as const;
 export type HandoffMode = (typeof HANDOFF_MODES)[number];
 /** What a draft is: an excerpt or a note for a handoff, or a fork's result to merge back. */
-export const DRAFT_MODES = ['excerpt', 'note', 'result'] as const;
+export const DRAFT_MODES = ['excerpt', 'note', 'result', 'history'] as const;
 export type DraftMode = (typeof DRAFT_MODES)[number];
 /** The longest text a handoff or a merge carries, in characters. */
 export const HANDOFF_TEXT_MAX = 90_000;
@@ -1227,12 +1227,17 @@ export interface Origin {
  * POST /conversations/{id}/handoff-draft: the text a handoff or a merge would carry, for the person to read and edit
  * before it goes. `tokens` is an estimate; `turns` is how many turns an excerpt kept (0 for a note).
  */
-export interface HandoffDraft {
-  mode: DraftMode;
-  text: string;
+export interface HandoffArtifact {
+  id: string;
+  bytes: number;
+}
+interface HandoffDraftBase {
   tokens: number;
   turns: number;
 }
+export type HandoffDraft =
+  | (HandoffDraftBase & { mode: 'history'; artifact: HandoffArtifact })
+  | (HandoffDraftBase & { mode: Exclude<DraftMode, 'history'>; text: string });
 export interface HandoffDraftRequest {
   mode: DraftMode;
   provider?: Provider;
@@ -1775,9 +1780,7 @@ export interface CommandBodies {
     model: Model | null;
     /** Starts the new chat on a backend profile; a handoff never inherits the profile it comes from. */
     profile?: ProfileId;
-    mode: HandoffMode;
-    text: string;
-  };
+  } & ({ mode: 'history'; artifactId: string } | { mode: Exclude<HandoffMode, 'history'>; text: string });
   /** Sends a fork's result into the queue of the conversation it came from. */
   'conversation.merge': OpBody & { id: ConvId; text: string };
   /** Decides what a chat held on its usage limit does (refused not-found when it is not held). */
@@ -2470,12 +2473,19 @@ const origin: Decoder<Origin> = object(
 );
 const handoffText: Decoder<string> = (v, p) =>
   [...id(v, p)].length <= HANDOFF_TEXT_MAX ? (v as string) : fail(p, 'too long');
-const handoffDraft: Decoder<HandoffDraft> = object({
-  mode: oneOf(DRAFT_MODES),
-  text: id,
-  tokens: int,
-  turns: int,
-});
+const artifactId: Decoder<string> = (v, p) =>
+  /^[a-f0-9]{32}$/.test(str(v, p)) ? (v as string) : fail(p, 'not an artifact id');
+const handoffArtifact: Decoder<HandoffArtifact> = object({ id: artifactId, bytes: seq });
+const handoffDraft: Decoder<HandoffDraft> = variants(
+  'mode',
+  {
+    excerpt: { text: id },
+    note: { text: id },
+    result: { text: id },
+    history: { artifact: handoffArtifact },
+  },
+  { tokens: int, turns: int },
+);
 const limitHold: Decoder<LimitHold> = object({
   provider: oneOf(PROVIDERS),
   window: oneOf(LIMIT_WINDOWS),
@@ -2988,16 +2998,11 @@ const commandBodies: { [K in Op]: Decoder<CommandBodies[K]> } = {
   rewind: object({ opId: id, id: convId, entryId: turnId, text: id, files: bool }),
   'rewind.undo': object({ opId: id, id: convId }),
   'conversation.fork': object({ opId: id, id: convId }, { atTurn: turnId }),
-  'conversation.handoff': object(
-    {
-      opId: id,
-      id: convId,
-      provider,
-      model: nullable(model),
-      mode: oneOf(HANDOFF_MODES),
-      text: handoffText,
-    },
-    { profile: profileId },
+  'conversation.handoff': variants(
+    'mode',
+    { excerpt: { text: handoffText }, note: { text: handoffText }, history: { artifactId } },
+    { opId: id, id: convId, provider, model: nullable(model) },
+    { excerpt: { profile: profileId }, note: { profile: profileId }, history: { profile: profileId } },
   ),
   'conversation.merge': object({ opId: id, id: convId, text: handoffText }),
   limit: object({ opId: id, id: convId, action: oneOf(LIMIT_ACTIONS) }),
