@@ -6,6 +6,8 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"io"
 	"math"
 	"net/http"
 	"os"
@@ -250,12 +252,12 @@ func (a *API) Public(w http.ResponseWriter, r *http.Request) {
 		publicText(w, 404, "Not found")
 		return
 	}
-	file := a.publicFile(project, segments)
-	st, err := os.Stat(file)
-	if err != nil || !st.Mode().IsRegular() {
+	f, st, file, ok := a.openPublic(project, segments)
+	if !ok {
 		publicText(w, 404, "Not found")
 		return
 	}
+	defer f.Close()
 	if st.Size() > PublicFileLimit {
 		publicText(w, 404, "Not found")
 		return
@@ -267,7 +269,7 @@ func (a *API) Public(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(typ, "text/html") {
 		// A board gets the library's board script in guest mode: the bridge to the framing page (picking a block, the
 		// board's settings, the canvas keys) without the owner's tools.
-		src, err := os.ReadFile(file)
+		src, err := readPublicFile(f, PublicFileLimit)
 		if err != nil {
 			publicText(w, 404, "Not found")
 			return
@@ -280,6 +282,10 @@ func (a *API) Public(w http.ResponseWriter, r *http.Request) {
 		prefix := strings.Repeat("../", len(segments)-1)
 		versioned := withAssetVersions(jscompat.DecodeUTF8(src), filepath.Dir(file), root, a.L.engineSwap(project), nil)
 		body := []byte(withGuestClient(versioned, project, prefix+PublicGuestDir+"/client.js", prefix+PublicVendorDir+"/"))
+		if len(body) > PublicFileLimit {
+			publicText(w, 404, "Not found")
+			return
+		}
 		h.Set("Content-Length", strconv.Itoa(len(body)))
 		w.WriteHeader(200)
 		if !head {
@@ -287,7 +293,9 @@ func (a *API) Public(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	a.L.serveStatic(w, r, file, st, typ, strings.ToLower(extname(file)), publicCachePolicy(r, FileVersion(st)), head)
+	if !a.L.servePublicStatic(w, r, f, st, file, typ, strings.ToLower(extname(file)), publicCachePolicy(r, FileVersion(st)), head) {
+		publicText(w, 404, "Not found")
+	}
 }
 
 // withGuestClient puts the board script in guest mode at the head of a board; src is relative to the board, so it
@@ -307,12 +315,65 @@ func publicCachePolicy(r *http.Request, version string) string {
 	return "private, no-cache"
 }
 
-// publicFile resolves a file inside the project; the project's support.js is the engine of its release when it has one.
-func (a *API) publicFile(project string, segments []string) string {
+// openPublic opens one stable handle inside the project. The Root keeps every path lookup confined while it runs, and
+// the returned handle keeps serving the same inode if an attacker swaps a path after the lookup. A release engine is
+// trusted runtime state outside the project, but is likewise opened once and served from that handle.
+func (a *API) openPublic(project string, segments []string) (*os.File, os.FileInfo, string, bool) {
 	if len(segments) == 1 && segments[0] == EngineFile {
 		if engine := a.L.EngineFor(project); engine != "" {
-			return engine
+			f, st, ok := openRegular(engine)
+			return f, st, engine, ok
 		}
 	}
-	return a.L.ResolveProjectFile(project, segments)
+	dir := a.L.ProjectDirOf(project)
+	library := a.L.Root()
+	if dir == "" || library == "" {
+		return nil, nil, "", false
+	}
+	root, err := os.OpenRoot(library)
+	if err != nil {
+		return nil, nil, "", false
+	}
+	defer root.Close()
+	rel := filepath.Join(append([]string{project, ProjectDirname}, segments...)...)
+	f, err := root.Open(rel)
+	if err != nil {
+		return nil, nil, "", false
+	}
+	st, err := f.Stat()
+	if err != nil || !st.Mode().IsRegular() {
+		f.Close()
+		return nil, nil, "", false
+	}
+	return f, st, filepath.Join(append([]string{dir}, segments...)...), true
+}
+
+func openRegular(path string) (*os.File, os.FileInfo, bool) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, nil, false
+	}
+	st, err := f.Stat()
+	if err != nil || !st.Mode().IsRegular() {
+		f.Close()
+		return nil, nil, false
+	}
+	return f, st, true
+}
+
+var errPublicFileLimit = errors.New("public file exceeds limit")
+
+// readPublicFile reads at most one byte over limit from an already validated handle.
+func readPublicFile(f *os.File, limit int64) ([]byte, error) {
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return nil, err
+	}
+	body, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(body)) > limit {
+		return nil, errPublicFileLimit
+	}
+	return body, nil
 }

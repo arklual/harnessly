@@ -206,6 +206,94 @@ func TestPublicSizeCap(t *testing.T) {
 	}
 }
 
+func TestPublicOpenHandleSurvivesPathSwap(t *testing.T) {
+	a, root := publicAPI(t, "")
+	outside := filepath.Join(root, "outside", "private.txt")
+	writeFile(t, outside, "private")
+	public := filepath.Join(root, "p1", "project", "assets", "a.css")
+	want := strings.Repeat("body { color: green; }\n", 200)
+	writeFile(t, public, want)
+
+	f, st, path, ok := a.openPublic("p1", []string{"assets", "a.css"})
+	if !ok {
+		t.Fatal("open public file")
+	}
+	defer f.Close()
+	if err := os.Remove(public); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, public); err != nil {
+		t.Fatal(err)
+	}
+
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest(http.MethodGet, "/assets/a.css", nil)
+	r.Header.Set("Accept-Encoding", "gzip")
+	a.L.servePublicStatic(w, r, f, st, path, "text/css; charset=utf-8", ".css", "private, no-cache", false)
+	if w.Code != http.StatusOK || w.Header().Get("Content-Encoding") != "gzip" {
+		t.Fatalf("served swapped path: %d %v", w.Code, w.Header())
+	}
+	zr, err := gzip.NewReader(w.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(zr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(body) != want {
+		t.Fatalf("served swapped bytes: got %q", body)
+	}
+}
+
+func TestPublicProjectRootSymlinkCannotEscapeLibrary(t *testing.T) {
+	a, root := publicAPI(t, "")
+	tok := publicToken(t, "pair-secret", "acme", "p1", nil)
+	outside := filepath.Join(t.TempDir(), "outside")
+	writeFile(t, filepath.Join(outside, "index.html"), "private")
+	project := filepath.Join(root, "p1", "project")
+	if err := os.Rename(project, project+"-safe"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, project); err != nil {
+		t.Fatal(err)
+	}
+
+	w := publicGet(a, http.MethodGet, "p1/index.html", tok)
+	if w.Code != http.StatusNotFound || w.Body.String() != "Not found" {
+		t.Fatalf("project root symlink escaped library: %d %q", w.Code, w.Body.String())
+	}
+}
+
+func TestPublicHTMLReadStaysBoundedAfterOpen(t *testing.T) {
+	a, root := publicAPI(t, "")
+	path := filepath.Join(root, "p1", "project", "index.html")
+	f, _, _, ok := a.openPublic("p1", []string{"index.html"})
+	if !ok {
+		t.Fatal("open public html")
+	}
+	defer f.Close()
+	if err := os.Truncate(path, PublicFileLimit+1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readPublicFile(f, PublicFileLimit); err == nil {
+		t.Fatal("grown HTML was read past the public limit")
+	}
+}
+
+func TestPublicHTMLResponseStaysWithinFileLimit(t *testing.T) {
+	a, root := publicAPI(t, "")
+	tok := publicToken(t, "pair-secret", "acme", "p1", nil)
+	body := []byte("<html>" + strings.Repeat("x", PublicFileLimit-len("<html>")))
+	if err := os.WriteFile(filepath.Join(root, "p1", "project", "large.html"), body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w := publicGet(a, http.MethodGet, "p1/large.html", tok)
+	if w.Code != http.StatusNotFound || w.Body.String() != "Not found" {
+		t.Fatalf("expanded HTML exceeded public limit: %d bytes=%d", w.Code, w.Body.Len())
+	}
+}
+
 func TestPublicSupportJSIsTheReleaseEngine(t *testing.T) {
 	mirror := releasesMirror(t, relEntry{ID: "legacy", Status: "stable", Engine: "legacy engine"}, relEntry{ID: "r2", Status: "stable", Engine: "r2 engine"})
 	a, root := publicAPI(t, mirror)
