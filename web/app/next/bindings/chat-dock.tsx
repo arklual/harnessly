@@ -399,6 +399,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
       <Queue
         rows={rows}
         paused={queue?.paused?.reason === 'limited' ? null : (queue?.paused ?? null)}
+        launchFailure={record?.state.k === 'launch-failed' ? record.state.reason : null}
         waitingLimit={heldOnLimit}
         onRemove={(id) => settled(cancelMessage(id))}
         onEdit={onEdit}

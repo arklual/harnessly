@@ -232,7 +232,7 @@
       ]
     },
     "LaunchStep": {"enum": ["machine", "cli", "project", "prompt"]},
-    "LaunchFailure": {"enum": ["no-process", "exited", "no-prompt-box", "no-session", "cli-missing", "login-required"]},
+    "LaunchFailure": {"enum": ["no-process", "exited", "no-prompt-box", "no-session", "cli-missing", "login-required", "machine-busy"]},
     "GoneReason": {"enum": ["tab-closed", "tmux-lost"]},
     "TurnStatus": {"enum": ["live", "done", "interrupted", "failed"]},
     "TurnFailureCode": {"enum": ["api-error", "rate-limit", "context-overflow", "agent-exited", "unknown"]},

@@ -2193,10 +2193,12 @@ const (
 	LaunchFailedNoSession     LaunchFailure = "no-session"
 	LaunchFailedCliMissing    LaunchFailure = "cli-missing"
 	LaunchFailedLoginRequired LaunchFailure = "login-required"
+	// LaunchFailedMachineBusy: tmux did not answer in time, the machine is overloaded; the same launch may go later.
+	LaunchFailedMachineBusy LaunchFailure = "machine-busy"
 )
 
 // LaunchFailures is every LaunchFailure, in the schema's order.
-var LaunchFailures = []LaunchFailure{LaunchFailedNoProcess, LaunchFailedExited, LaunchFailedNoPromptBox, LaunchFailedNoSession, LaunchFailedCliMissing, LaunchFailedLoginRequired}
+var LaunchFailures = []LaunchFailure{LaunchFailedNoProcess, LaunchFailedExited, LaunchFailedNoPromptBox, LaunchFailedNoSession, LaunchFailedCliMissing, LaunchFailedLoginRequired, LaunchFailedMachineBusy}
 
 // GoneReason is why a conversation's tab is gone.
 type GoneReason string

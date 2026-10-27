@@ -144,7 +144,9 @@ func (t *Tmux) CreateSession(name string, cols, rows int, cwd string) error {
 	program := "tmux"
 	// The server this may start, and every pane on it, is what the OOM killer should take before the runtime.
 	program, args = oomguard.Unprotected(program, args...)
-	if r := t.run(cwd, program, args...); r.err != nil {
+	if r := t.runWrite(cwd, program, args...); r.timedOut {
+		return &SlowError{Command: "new-session", After: r.took}
+	} else if r.err != nil {
 		return r.err
 	}
 	if t.legacyName(name) {
