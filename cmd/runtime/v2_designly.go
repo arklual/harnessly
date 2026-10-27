@@ -177,8 +177,9 @@ func (d *v2Designly) Create(ctx context.Context, c wire.DesignlyCreate) (wire.De
 		return wire.DesignlyCreated{}, notStarted(err.Error())
 	}
 	// The settings are the deck's file before the agent starts: the page reads them, the agent is told them.
-	if c.Deck != nil {
-		if err := lib.InitDeck(project.ID, deckInit(c.Deck)); err != nil {
+	// Every deck has the file (the guest side tells a deck by it); a page that sends no settings gets the defaults.
+	if c.Kind == wire.DesignSlides {
+		if err := lib.InitDeck(project.ID, deckInitOf(c)); err != nil {
 			return wire.DesignlyCreated{}, notStarted(err.Error())
 		}
 	}
@@ -253,6 +254,15 @@ func deckInit(d *wire.DesignlyDeck) design.DeckInit {
 		in.Source, in.Layouts, in.Vars = d.Style.Source, d.Style.Layouts, d.Style.Vars
 	}
 	return in
+}
+
+// deckInitOf is the settings a create starts the deck with: the page's, or the defaults.
+func deckInitOf(c wire.DesignlyCreate) design.DeckInit {
+	if c.Deck != nil {
+		return deckInit(c.Deck)
+	}
+	d := design.DefaultDeckSettings()
+	return design.DeckInit{Minutes: d.Minutes, Tone: d.Tone, Script: d.Script}
 }
 
 // deckCreateFailure makes a refusal of the deck's settings a bad request for the page, whatever else the library said.

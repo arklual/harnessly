@@ -625,3 +625,24 @@ func TestCLINotesReadsAndSetsASlidesNotes(t *testing.T) {
 		t.Errorf("no token: %d", code)
 	}
 }
+
+// An older slides project has no meta/deck.json: the deck reads with the defaults, and the first settings write makes it.
+func TestAnOlderDeckReadsWithoutItsSettingsFileAndTheFirstWriteMakesIt(t *testing.T) {
+	g := newDeckRig(t)
+	file := filepath.Join(g.root, "admin", DeckSettingsFile)
+	if _, err := os.Stat(file); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("the fixture has a settings file")
+	}
+	if code, st := g.call(t, g.a.Deck, "GET", "/x?artifact=admin", ""); code != 200 || st["settings"].(map[string]any)["minutes"] != float64(10) {
+		t.Fatalf("%d %v", code, st)
+	}
+	if _, err := os.Stat(file); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("a read made the file")
+	}
+	if code, _ := g.call(t, g.a.DeckSettings, "PUT", "/x", `{"artifact":"admin","settings":{"minutes":12}}`); code != 200 {
+		t.Fatal(code)
+	}
+	if !strings.Contains(readFileT(t, file), `"minutes": 12`) {
+		t.Fatal("no file")
+	}
+}

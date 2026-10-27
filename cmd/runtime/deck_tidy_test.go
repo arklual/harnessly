@@ -142,3 +142,15 @@ func TestInitDeckWritesTheSettingsTheAgentAndThePageRead(t *testing.T) {
 		t.Fatalf("%s %v", css, err)
 	}
 }
+
+func TestADeckWithoutSettingsGetsTheDefaultsAndOlderOnesReadWithoutTheFile(t *testing.T) {
+	c := deckCreate()
+	c.Deck = nil
+	in := deckInitOf(c)
+	if s := design.BuildDeckSettings(in); s.Minutes != 10 || s.Tone != design.DeckToneTalk || !s.Script || s.Theme != "co" {
+		t.Fatalf("%+v", s)
+	}
+	if err := design.ValidateDeckSettings(design.BuildDeckSettings(in)); err != nil {
+		t.Fatal(err)
+	}
+}
