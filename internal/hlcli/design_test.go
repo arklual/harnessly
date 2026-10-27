@@ -3,12 +3,14 @@ package hlcli
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ly-solutions/harnessly/internal/design"
 )
@@ -124,5 +126,77 @@ func TestDesignGuardHook(t *testing.T) {
 	out.Reset()
 	if code := Run([]string{"hook", "design-guard"}, Env{Getenv: func(string) string { return "" }, Stdin: bytes.NewReader(in), Stdout: &out}); code != 0 || out.Len() != 0 {
 		t.Fatalf("allow: %d %s", code, out.String())
+	}
+}
+
+// timeline and moment read the events a page recorded, through the runtime's /api/cli/design, in the reader's zone.
+func TestDesignTimelineAndMoment(t *testing.T) {
+	root := designLibrary(t)
+	l := design.New(design.Config{LibraryDir: root, Texts: design.Texts{CLI: "harnessly"}})
+	t.Cleanup(l.StopWatching)
+	api := &design.API{L: l, CLIToken: func(r *http.Request) bool { return r.Header.Get("x-cli-token") == "tok" }}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		code, v, _ := api.CLIDesign(r).Split()
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(code)
+		_ = json.NewEncoder(w).Encode(v)
+	}))
+	t.Cleanup(srv.Close)
+
+	loc := time.FixedZone("T", 3*3600)
+	base := time.Now().In(loc).Truncate(time.Second)
+	at := func(sec int) int64 { return base.Add(time.Duration(sec) * time.Second).UnixMilli() }
+	batch := fmt.Sprintf(`[{"k":"nav","t":%d,"u":"Home.dc.html","w":390,"h":844,"dpr":3},
+	  {"k":"click","t":%d,"tag":"button","sel":"button.buy","tx":"Buy","x":5,"y":6},
+	  {"k":"scroll","t":%d,"y":10,"max":900},{"k":"scroll","t":%d,"y":400,"max":900},
+	  {"k":"lt","t":%d,"d":350},{"k":"req","t":%d,"me":"GET","u":"/api/x","st":0,"d":30}]`,
+		at(-100), at(-60), at(-50), at(-49), at(-40), at(-39))
+	var raw = batch
+	pg := "Home.dc.html"
+	l.RecordTimeline("site", &pg, &raw)
+
+	env := map[string]string{"HARNESSLY_URL": srv.URL, "HARNESSLY_CLI_TOKEN": "tok"}
+	run := func(args ...string) result {
+		var out, errs bytes.Buffer
+		code := Run(args, Env{Getenv: func(k string) string { return env[k] }, Home: t.TempDir(), Session: func() string { return "" },
+			Cwd: "/w", Stdout: &out, Stderr: &errs, Now: func() time.Time { return base }})
+		return result{code, out.String(), errs.String()}
+	}
+	clock := func(sec int) string { return base.Add(time.Duration(sec) * time.Second).Format("15:04:05") }
+
+	r := run("design", "timeline", "site")
+	if r.code != 0 || !strings.Contains(r.out, clock(-60)+`.000  click    button.buy "Buy" (5,6)`) ||
+		!strings.Contains(r.out, clock(-50)+".000  scroll   y 10 -> 400 of 900 (2 moves, 1.0 s)") ||
+		!strings.Contains(r.out, clock(-39)+".000  request  GET /api/x failed 30 ms") {
+		t.Fatalf("timeline: %d %s %s", r.code, r.out, r.errs)
+	}
+	r = run("design", "timeline", "site", "--around", clock(-40), "--window", "2s")
+	if r.code != 0 || !strings.Contains(r.out, "longtask 350 ms") || strings.Contains(r.out, "click") {
+		t.Fatalf("around: %d %s %s", r.code, r.out, r.errs)
+	}
+	r = run("design", "timeline", "site", "--from", "-1m", "--to", "-45s")
+	if r.code != 0 || !strings.Contains(r.out, "click") || strings.Contains(r.out, "longtask") {
+		t.Fatalf("from/to: %d %s %s", r.code, r.out, r.errs)
+	}
+	r = run("design", "moment", "site", "-40s")
+	if r.code != 0 || !strings.Contains(r.out, "Page: Home.dc.html") || !strings.Contains(r.out, "Viewport: 390x844 @3x") ||
+		!strings.Contains(r.out, "longtask 350 ms") || !strings.Contains(r.out, "Reading: 1 failed requests; 1 long tasks, worst 350 ms") {
+		t.Fatalf("moment: %d %s %s", r.code, r.out, r.errs)
+	}
+	r = run("design", "moment", "site", clock(-60), "--window", "1")
+	if r.code != 0 || !strings.Contains(r.out, "(window +-1s)") || !strings.Contains(r.out, "  "+clock(-60)+`.000  click`) {
+		t.Fatalf("moment by clock: %d %s %s", r.code, r.out, r.errs)
+	}
+	if r := run("--json", "design", "timeline", "site"); r.code != 0 || !strings.Contains(r.out, `"events"`) {
+		t.Fatalf("json: %d %s", r.code, r.out)
+	}
+	for _, args := range [][]string{{"design", "timeline"}, {"design", "moment", "site"}, {"design", "moment", "site", "soon"},
+		{"design", "timeline", "site", "--from", "x"}, {"design", "timeline", "site", "--from", "-1m", "--to", "-2m"}} {
+		if r := run(args...); r.code != 2 {
+			t.Errorf("%v: %d %s", args, r.code, r.errs)
+		}
+	}
+	if r := run("design", "timeline", "Bad id"); r.code != 1 {
+		t.Errorf("bad id: %d %s", r.code, r.errs)
 	}
 }

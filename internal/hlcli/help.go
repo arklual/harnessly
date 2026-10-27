@@ -54,6 +54,12 @@ DESIGN PROJECTS
                                     the board file and the page go to the library's .trash/
   harnessly design kit install ID VERSION TARBALL|URL    install a UI kit version for boards ("help design kit")
   harnessly design kit list                              the installed kits
+  harnessly design timeline DESIGN [--from T] [--to T] [--around T --window 30s]
+                                    what happened in the person's preview of the design: pages, clicks, scrolling,
+                                    tweaks, console, slow requests, long tasks, dropped frames (default: last 5 minutes)
+  harnessly design moment DESIGN T [--window 5s]
+                                    one time in detail: page, viewport, last actions, errors, requests, jank around it.
+                                    T is RFC3339, HH:MM:SS (today), -2m (ago) or now
   harnessly design migrate [--dry-run] [--library DIR] [<project>]
                                     give every project of a library its meta/ (pages with ids); board files untouched
   harnessly design kit install ID VERSION TARBALL|URL    install a UI kit version for boards ("design kit --help")
