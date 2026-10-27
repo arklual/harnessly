@@ -46,7 +46,6 @@ import type { MachineId } from '@/next/protocol/v2';
 import { useDeck } from '@/next/stores/deck';
 import { useMe } from '@/next/stores/me';
 import '@/next/styles/design-access.css';
-import '@/next/styles/deck-share.css';
 
 export interface IDeckShareProps {
   /** The machine the deck lives on: the PDF for guests is built there. */
