@@ -40,6 +40,8 @@ type Hooks struct {
 	Connected func(l *Link, m store.Machine)
 	// Event runs for each event the agent sends, in order.
 	Event func(l *Link, m store.Machine, ev Event)
+	// Unlink runs when a machine asked, signed with its own key, to be removed (DELETE /agent/v1): the hub revokes it.
+	Unlink func(r *http.Request, m store.Machine) error
 	// Disconnected runs when the link ends; current says it was still the machine's link (not replaced by a newer one).
 	Disconnected func(l *Link, m store.Machine, current bool)
 }
@@ -119,7 +121,7 @@ func (d *Dialer) Sweep() {
 }
 
 func (d *Dialer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	m, err := d.admit(r)
+	m, err := d.admit(r, hubproto.VerifyDial, true)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
@@ -153,6 +155,21 @@ func (d *Dialer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ServeUnlink is the handler of DELETE /agent/v1: the machine, proving itself with the signature of its own key,
+// asks to be removed from the hub, which is what `harnessly-agent unlink` and the installer's --uninstall do. An
+// answer of 204 means the machine is no longer the hub's; a machine already removed answers 403.
+func (d *Dialer) ServeUnlink(w http.ResponseWriter, r *http.Request) {
+	m, err := d.admit(r, hubproto.VerifyUnlink, false)
+	if err == nil && d.Hooks.Unlink != nil {
+		err = d.Hooks.Unlink(r, m)
+	}
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.NoContent(w)
+}
+
 func describe(err error) string {
 	if err == nil {
 		return ""
@@ -167,7 +184,7 @@ func describe(err error) string {
 }
 
 // admit checks the signed dial: the machine, its key, the time, the host and a nonce not seen before.
-func (d *Dialer) admit(r *http.Request) (store.Machine, error) {
+func (d *Dialer) admit(r *http.Request, verify func(ed25519.PublicKey, hubproto.DialAuth, string, time.Time) error, checkVersion bool) (store.Machine, error) {
 	ip := ratelimit.IPKey(d.ClientIP(r))
 	if ok, _ := d.Limiter.Peek("dialfail:"+ip, failedDials, failWindow); !ok {
 		return store.Machine{}, errDialFlooded
@@ -193,7 +210,7 @@ func (d *Dialer) admit(r *http.Request) (store.Machine, error) {
 		return bad("stored key", m.ID)
 	}
 	now := d.now()
-	if err := hubproto.VerifyDial(ed25519.PublicKey(pub), a, d.Host, now); err != nil {
+	if err := verify(ed25519.PublicKey(pub), a, d.Host, now); err != nil {
 		return bad(err.Error(), m.ID)
 	}
 	// The signature is good: from here on it is the machine's owner talking, and what is said may be honest.
@@ -203,7 +220,7 @@ func (d *Dialer) admit(r *http.Request) (store.Machine, error) {
 	if !d.remember(m.ID, a.Nonce, now) {
 		return bad("replayed nonce", m.ID)
 	}
-	if v := strings.TrimSpace(r.Header.Get("X-Harnessly-Agent-Version")); d.MinAgentVersion != "" && OlderThan(v, d.MinAgentVersion) {
+	if v := strings.TrimSpace(r.Header.Get("X-Harnessly-Agent-Version")); checkVersion && d.MinAgentVersion != "" && OlderThan(v, d.MinAgentVersion) {
 		return store.Machine{}, httpx.New(hubproto.StatusUpgradeAgent, "upgrade_required", "Обновите агента: нужна версия "+d.MinAgentVersion+" или новее")
 	}
 	return m, nil

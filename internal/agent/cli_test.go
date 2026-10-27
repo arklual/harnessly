@@ -81,6 +81,14 @@ func TestCLIRegisterStatusOffOn(t *testing.T) {
 		t.Errorf("the hub was asked again: %d", len(hub.got))
 	}
 
+	// --reuse keeps the registration without asking the hub, so a code that was used does not matter.
+	if code, out, errText := runCLI(t, "register", "--hub", hub.srv.URL, "--token", "hx_used", "--profile", "full", "--reuse"); code != 0 || !strings.Contains(out, "already registered as abcdefghijklmnopqrst") || errText != "" {
+		t.Errorf("%d %q %q", code, out, errText)
+	}
+	if len(hub.got) != 1 {
+		t.Errorf("--reuse asked the hub: %d", len(hub.got))
+	}
+
 	// Registered, no agent running.
 	if code, out, _ := runCLI(t, "status"); code != 1 || !strings.Contains(out, "agent is not running") {
 		t.Errorf("%d %q", code, out)

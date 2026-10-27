@@ -22,7 +22,9 @@ import (
 const cliUsage = `usage: harnessly-agent [command]
 
   (no command)   run the agent
-  register       --hub URL (--token CODE | --code-file PATH) --profile dir|container|full [--via command|ssh|local|container] [--name NAME] [--force]
+  register       --hub URL (--token CODE | --code-file PATH) --profile dir|container|full [--via command|ssh|local|container] [--name NAME] [--force | --reuse]
+  unlink         remove this machine from its hub (signed with the machine's own key); the files stay
+  gitkey-remove  take away the git key and the ssh config block the agent made (what was there before stays)
   status         one line: linked to <hub> as <machine>, off, not registered…; exit 0 when linked
   off            switch the agent off on this machine: the hub link closes and stays closed
   on             switch it on again
@@ -101,7 +103,7 @@ func RunCLI(args []string, stdout, stderr io.Writer) (code int, handled bool) {
 	}
 	cmd, rest := args[0], args[1:]
 	switch cmd {
-	case "register", "status", "off", "on", "policy":
+	case "register", "unlink", "gitkey-remove", "status", "off", "on", "policy":
 	case "version", "--version", "-version":
 		fmt.Fprintln(stdout, BuildVersion)
 		return 0, true
@@ -120,6 +122,10 @@ func RunCLI(args []string, stdout, stderr io.Writer) (code int, handled bool) {
 	switch cmd {
 	case "register":
 		return cmdRegister(rest, paths, stdout, stderr), true
+	case "unlink":
+		return cmdUnlink(paths, stdout, stderr), true
+	case "gitkey-remove":
+		return cmdGitKeyRemove(paths, stdout, stderr), true
 	case "status":
 		return cmdStatus(paths, time.Now(), stdout), true
 	case "off":
@@ -141,6 +147,7 @@ func cmdRegister(args []string, paths cliPaths, stdout, stderr io.Writer) int {
 	via := fs.String("via", "command", "command, ssh, local or container")
 	name := fs.String("name", "", "the name this machine shows in the hub (default: the host's name)")
 	force := fs.Bool("force", false, "register again over an existing registration")
+	reuse := fs.Bool("reuse", false, "keep a valid registration with this hub as it is, and register only when there is none")
 	machineFile := fs.String("machine-file", paths.machineFile, "where machine.json goes")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -148,6 +155,17 @@ func cmdRegister(args []string, paths cliPaths, stdout, stderr io.Writer) int {
 	if fs.NArg() > 0 {
 		fmt.Fprintf(stderr, "harnessly-agent register: unexpected argument %q\n", fs.Arg(0))
 		return 2
+	}
+	if *reuse && *force {
+		fmt.Fprintln(stderr, "harnessly-agent register: give --reuse or --force, not both")
+		return 2
+	}
+	if *reuse {
+		if m, ok := Reusable(*machineFile, *hub, hubproto.Profile(*profile)); ok {
+			fmt.Fprintf(stdout, "already registered as %s with %s (%s): kept, nothing sent to the hub\n", m.MachineID, m.HubURL, m.Profile)
+			return 0
+		}
+		*force = true // another hub or profile, or no file: a new registration replaces what is there
 	}
 	code := strings.TrimSpace(*token)
 	if *codeFile != "" {
@@ -198,6 +216,21 @@ func (p cliPaths) switchTargets() []string {
 		}
 	}
 	return out
+}
+
+func cmdGitKeyRemove(paths cliPaths, stdout, stderr io.Writer) int {
+	gone, err := RemoveGitKey(paths.home, paths.dataDir)
+	for _, g := range gone {
+		fmt.Fprintln(stdout, "removed", g)
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, "harnessly-agent gitkey-remove:", reason(err))
+		return 1
+	}
+	if len(gone) == 0 {
+		fmt.Fprintln(stdout, "no git key of the agent here")
+	}
+	return 0
 }
 
 func cmdOff(paths cliPaths, stdout, stderr io.Writer) int {

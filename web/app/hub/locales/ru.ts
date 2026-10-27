@@ -214,7 +214,8 @@ export const ru = {
   'machines.tip.command.t': 'Подойдёт почти всем',
   'machines.tip.command.1': 'Сервер, ВМ или ноутбук с выходом в интернет.',
   'machines.tip.command.2': 'Порты открывать не нужно, работает и за NAT.',
-  'machines.tip.command.3': 'Права администратора нужны только на установку.',
+  'machines.tip.command.3':
+    'Права администратора нужны только на установку: в режиме «В отдельной папке» команда идёт через sudo.',
   'machines.tip.ssh.t': 'Если не хочется ставить руками',
   'machines.tip.ssh.1': 'Понадобятся адрес, пользователь и наш ключ в authorized_keys.',
   'machines.tip.ssh.2': 'Порт SSH должен быть открыт для harnessly.',
@@ -247,6 +248,7 @@ export const ru = {
   'machines.cmd.run':
     'Выполните на машине. Открывать порты не нужно, работает и за NAT. Код действует до {until}.',
   'machines.cmd.copy': 'Скопировать команду',
+  'machines.cmd.used': 'Код использован — машина {name} подключена.',
   'machines.cmd.appears': 'Машина появится здесь сама.',
   'machines.cmd.waiting': 'Ждём подключения…',
   'machines.cmd.joining': '{name} подключается…',
