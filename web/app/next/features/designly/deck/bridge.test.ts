@@ -27,6 +27,8 @@ describe('readDeckMessage', () => {
         rect: [10, 20, 300, 200],
         moved: true,
         movable: true,
+        was: 'h2:' + 'x'.repeat(100),
+        px: true,
       }),
     ).toEqual({
       k: 'hover',
@@ -35,6 +37,8 @@ describe('readDeckMessage', () => {
       rect: [10, 20, 300, 200],
       moved: true,
       movable: true,
+      was: ('h2:' + 'x'.repeat(100)).slice(0, 64),
+      px: true,
     });
     expect(readDeckMessage({ type: 'tk:deck-hover', tpl: null, rect: [1, 2, 3, 4] })).toEqual({
       k: 'hover',
@@ -43,6 +47,8 @@ describe('readDeckMessage', () => {
       rect: null,
       moved: false,
       movable: false,
+      was: '',
+      px: false,
     });
   });
 
@@ -55,11 +61,13 @@ describe('readDeckMessage', () => {
         kind: 'title',
         size: 44,
         rect: [0, 0, 800, 90],
+        was: 'h1:1x2y3z',
       }),
     ).toMatchObject({
       k: 'select',
       kind: 'title',
       size: 44,
+      was: 'h1:1x2y3z',
     });
     expect(readDeckMessage({ type: 'tk:deck-select', tpl: 4, rect: [0, 0] })).toBeNull();
     expect(readDeckMessage({ type: 'tk:deck-select', tpl: -1, rect: [0, 0, 1, 1] })).toBeNull();
@@ -89,6 +97,8 @@ describe('readDeckMessage', () => {
         y: -8,
         guides: [{ v: 1, at: 960 }, { v: 2, at: 1 }, 'x'],
         end: true,
+        was: 'figure:abc',
+        px: 'yes',
       }),
     ).toEqual({
       k: 'drag',
@@ -97,6 +107,8 @@ describe('readDeckMessage', () => {
       y: -8,
       guides: [{ v: 1, at: 960 }],
       end: true,
+      was: 'figure:abc',
+      px: false,
     });
   });
 

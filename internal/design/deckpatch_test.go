@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/net/html"
+
 	"github.com/ly-solutions/harnessly/internal/locale"
 )
 
@@ -132,8 +134,37 @@ func TestDeckPatchOps(t *testing.T) {
 		{"implied element", `<p>a</p></p>`,
 			DeckPatchRequest{Op: DeckPatchStyle, Tpl: 1, Style: map[string]*string{"color": deckStrP("red")}}, 0, "!changed"},
 	}
+	// A style, move or reset says which element it means by the fingerprint the board gave: here the source's own.
+	fingerprint := func(tpl string, n int) *string {
+		b, _ := parseDcBoard(deckBoardOf(tpl))
+		if e := b.elem(n); e != nil {
+			return deckStrP(deckFingerprint(e.node))
+		}
+		return deckStrP("none:0")
+	}
+	cases = append(cases,
+		tc{"fingerprint of another element", `<h1 style="color: red">A</h1><h2>B</h2>`,
+			DeckPatchRequest{Op: DeckPatchReset, Tpl: 1, Was: fingerprint(`<h1 style="color: red">A</h1><h2>B</h2>`, 0)}, 0,
+			`<h1 style="color: red">A</h1><h2>B</h2>`},
+		tc{"numbers moved: the one element with the fingerprint", `<div class="new"><span>x</span></div><h2 style="translate: 1px 0">B</h2>`,
+			DeckPatchRequest{Op: DeckPatchReset, Tpl: 0, Was: fingerprint(`<h2 style="translate: 1px 0">B</h2>`, 0)}, 0,
+			`<div class="new"><span>x</span></div><h2>B</h2>`},
+		tc{"style changed since shown", `<h2 style="color: blue">B</h2>`,
+			DeckPatchRequest{Op: DeckPatchStyle, Tpl: 0, Was: fingerprint(`<h2 style="color: red">B</h2>`, 0), Style: map[string]*string{"color": deckStrP("green")}}, 0,
+			"!changed"},
+		tc{"words changed since shown", `<h2>C</h2>`,
+			DeckPatchRequest{Op: DeckPatchMove, Tpl: 0, Was: fingerprint(`<h2>B</h2>`, 0), X: deckNumP(1), Y: deckNumP(1)}, 0, "!changed"},
+		tc{"two elements with the fingerprint", `<h2>B</h2><p>x</p><h2>B</h2>`,
+			DeckPatchRequest{Op: DeckPatchReset, Tpl: 1, Was: fingerprint(`<h2>B</h2>`, 0)}, 0, "!changed"},
+		tc{"no fingerprint", `<h2>B</h2>`, DeckPatchRequest{Op: DeckPatchReset, Tpl: 0, Was: deckStrP("")}, 0, "!bad"},
+		tc{"move in px inside a container", `<div>x</div>`,
+			DeckPatchRequest{Op: DeckPatchMove, Tpl: 0, X: deckNumP(192), Y: deckNumP(0), Unit: "px"}, 1920, `<div style="translate: 192px 0">x</div>`},
+	)
 	for _, c := range cases {
 		src := deckBoardOf(c.tpl)
+		if c.req.Op != DeckPatchText && c.req.Was == nil {
+			c.req.Was = fingerprint(c.tpl, c.req.Tpl)
+		}
 		got, err := applyDeckPatch(src, c.req, c.w)
 		var pe *deckPatchErr
 		switch {
@@ -227,7 +258,7 @@ func TestDeckPatchRoute(t *testing.T) {
 	if code, out := post(map[string]any{"artifact": project, "page": page, "tpl": 1, "op": "text", "was": "Как агент ходит в ваши сервисы", "html": "x"}); code != 409 || out["code"] != "changed" {
 		t.Fatalf("stale: %d %v", code, out)
 	}
-	if code, out := post(map[string]any{"artifact": project, "page": page, "tpl": 1, "op": "move", "x": 96, "y": 0}); code != 200 || out["rev"] == nil {
+	if code, out := post(map[string]any{"artifact": project, "page": page, "tpl": 1, "op": "move", "x": 96, "y": 0, "was": deckFingerprint(mustElem(t, readFile(t, board), 1))}); code != 200 || out["rev"] == nil {
 		t.Fatalf("move: %d %v", code, out)
 	}
 	if got, _ := os.ReadFile(board); !strings.Contains(string(got), `<h1 data-block="Title" style="translate: 5cqw 0">`) {
@@ -239,4 +270,13 @@ func TestDeckPatchRoute(t *testing.T) {
 	if code, _ := post(map[string]any{"artifact": project, "page": page, "tpl": 1, "op": "spin"}); code != 400 {
 		t.Fatalf("unknown op: %d", code)
 	}
+}
+
+func mustElem(t *testing.T, src string, tpl int) *html.Node {
+	t.Helper()
+	b, ok := parseDcBoard(src)
+	if !ok || b.elem(tpl) == nil {
+		t.Fatalf("no element %d", tpl)
+	}
+	return b.elem(tpl).node
 }
