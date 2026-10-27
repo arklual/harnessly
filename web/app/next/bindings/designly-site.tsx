@@ -488,6 +488,7 @@ const DesignlySiteBody = ({
           access={gated}
           focus={accessFocus}
           onNext={gate.apply}
+          pages={project?.design.boards.map((b) => ({ path: b.path, title: b.title || b.path }))}
           onCopyLink={copyLink}
           onClaim={async () => {
             await claimOwnership(machine, id);

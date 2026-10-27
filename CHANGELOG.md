@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Design: the preview of the owner's own design records a timeline in the background (pages, clicks, scrolling, viewport,
+  tweaks, console errors, failed or slow requests, long tasks, dropped frames, web vitals) and the runtime keeps the last
+  six hours per design (at most 20000 events or 4 MB). Agents read it on demand with `design timeline` and
+  `design moment`; nothing is put into their context, nothing a person types is recorded, and guests record nothing.
 - A handoff can send the complete conversation history without putting it in the browser or command line. The runtime
   streams it into a private provider-neutral file, gives the new agent a short first prompt that points to it, and
   keeps that handoff ahead of messages sent while the new agent starts. Source account, model, session and machine

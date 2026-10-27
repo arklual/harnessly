@@ -46,6 +46,275 @@
     }, 0);
   });
 
+  // The timeline of this design, for the agent to read later with `{{cli}} design timeline` and `{{cli}} design moment`:
+  // what the owner did and what the page suffered, each event with its time. Nothing here reads what a person types, and
+  // nothing runs for a guest. It must not cost frames: every listener is passive, bursts are throttled, events wait in
+  // a queue and leave in small batches when the browser is idle, and the volume of one page load is capped.
+  var noteTweak = function () {};
+  if (!guest) (function () {
+    var FLUSH_MS = 2000, BATCH_EVENTS = 20, URL_CHARS = 5200, MAX_EVENTS = 3000, QUEUE_MAX = 200;
+    var SCROLL_MS = 250, RESIZE_MS = 300, SLOW_REQUEST_MS = 1500, JANK_GAP_MS = 50, JANK_MAX = 300, ACTIVE_TAIL_MS = 700;
+    var queue = [], taken = 0, flushTimer = 0;
+    function pageName() { return location.pathname.replace(/^\/a\/[^/]+\/p\//, '') + location.search; }
+    function clip(value, max) { value = String(value == null ? '' : value).replace(/\s+/g, ' ').trim(); return value.length > max ? value.slice(0, max) : value; }
+    function note(kind, fields, at) {
+      if (taken >= MAX_EVENTS) return;
+      taken += 1;
+      var event = fields || {};
+      event.k = kind;
+      event.t = Math.round(at || Date.now());
+      queue.push(event);
+      if (queue.length > QUEUE_MAX) queue.splice(0, queue.length - QUEUE_MAX);
+      if (queue.length >= BATCH_EVENTS) later(0, true); else later(FLUSH_MS, false);
+    }
+    // A full batch does not wait for the slow timer that an earlier event set.
+    function later(ms, urgent) {
+      if (flushTimer && !urgent) return;
+      clearTimeout(flushTimer);
+      flushTimer = setTimeout(function () {
+        flushTimer = 0;
+        if (window.requestIdleCallback) requestIdleCallback(function () { flush(); }, { timeout: 1000 }); else flush();
+      }, ms);
+    }
+    // The batch rides a GET like the log line does; the part that does not fit the address waits for the next request.
+    function flush() {
+      var page = encodeURIComponent(pageName());
+      while (queue.length) {
+        var count = 0, text = '[';
+        while (count < queue.length && count < BATCH_EVENTS * 2) {
+          var piece = JSON.stringify(queue[count]);
+          if (count && encodeURIComponent(text + ',' + piece).length > URL_CHARS) break;
+          text += (count ? ',' : '') + piece;
+          count += 1;
+        }
+        queue.splice(0, count);
+        try { fetch('/__lib/log?a=' + encodeURIComponent(id) + '&p=' + page + '&e=' + encodeURIComponent(text + ']'), { cache: 'no-store', keepalive: true }).catch(function () {}); } catch (e) {}
+      }
+    }
+
+    // Where an element is, as a short selector: its tag, id and first classes, with up to two parents.
+    function describe(node) {
+      var parts = [];
+      for (var depth = 0; node && node.nodeType === 1 && depth < 3; depth += 1, node = node.parentElement) {
+        var part = node.tagName.toLowerCase();
+        if (node.id) part += '#' + clip(node.id, 30);
+        else if (typeof node.className === 'string' && node.className.trim()) part += '.' + node.className.trim().split(/\s+/).slice(0, 2).map(function (name) { return clip(name, 30); }).join('.');
+        parts.unshift(part);
+        if (node.id) break;
+      }
+      return parts.join(' > ');
+    }
+    // What a person would call the element. The value of a field is never read: a field is named by its label only.
+    function label(node) {
+      var tag = node.tagName.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return clip(node.getAttribute('aria-label') || node.getAttribute('placeholder') || node.name || node.type, 80);
+      if (node.isContentEditable) return clip(node.getAttribute('aria-label'), 80);
+      return clip(node.getAttribute('aria-label') || node.textContent, 80);
+    }
+
+    // Navigation and the viewport.
+    function navigated() { note('nav', { u: pageName(), w: innerWidth, h: innerHeight, dpr: window.devicePixelRatio || 1 }); }
+    navigated();
+    window.addEventListener('popstate', navigated, { passive: true });
+    window.addEventListener('hashchange', navigated, { passive: true });
+    ['pushState', 'replaceState'].forEach(function (name) {
+      var original = history[name];
+      if (typeof original !== 'function') return;
+      history[name] = function () {
+        var result = original.apply(this, arguments);
+        try { navigated(); } catch (e) {}
+        return result;
+      };
+    });
+    var resizeTimer = 0;
+    window.addEventListener('resize', function () {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(function () { note('vp', { w: innerWidth, h: innerHeight, dpr: window.devicePixelRatio || 1 }); }, RESIZE_MS);
+    }, { passive: true });
+
+    // Clicks and taps, and scrolling (the last position of a burst).
+    document.addEventListener('click', function (event) {
+      var target = event.target;
+      if (!target || target.nodeType !== 1) return;
+      var node = target.closest ? (target.closest('a,button,input,select,textarea,label,summary,[role="button"],[role="tab"],[role="link"],[onclick]') || target) : target;
+      note('click', { tag: node.tagName.toLowerCase(), sel: describe(node), tx: label(node), x: Math.round(event.clientX), y: Math.round(event.clientY) });
+    }, { capture: true, passive: true });
+    var scrollTimer = 0, scrollTarget = null;
+    document.addEventListener('scroll', function (event) {
+      scrollTarget = event.target;
+      if (scrollTimer) return;
+      scrollTimer = setTimeout(function () {
+        scrollTimer = 0;
+        var node = scrollTarget;
+        if (!node || node === document || node === document.documentElement || node === document.body) {
+          var root = document.scrollingElement || document.documentElement;
+          note('scroll', { y: Math.round(root.scrollTop), max: Math.max(0, Math.round(root.scrollHeight - innerHeight)) });
+        } else if (node.nodeType === 1) {
+          note('scroll', { sel: describe(node), y: Math.round(node.scrollTop), max: Math.max(0, Math.round(node.scrollHeight - node.clientHeight)) });
+        }
+      }, SCROLL_MS);
+    }, { capture: true, passive: true });
+
+    // Tweak changes are noted where the board script applies them (setControl calls noteTweak).
+    noteTweak = function (name, value) { note('tweak', { n: clip(name, 40), v: clip(value, 60) }); };
+
+    // The console: errors and warnings only, with the first arguments as text.
+    ['error', 'warn'].forEach(function (level) {
+      var original = console[level];
+      if (typeof original !== 'function') return;
+      console[level] = function () {
+        try {
+          note('console', { l: level, m: clip(Array.prototype.slice.call(arguments, 0, 4).map(function (arg) {
+            if (arg && arg.stack) return arg.stack;
+            if (arg && typeof arg === 'object') { try { return JSON.stringify(arg); } catch (e) { return String(arg); } }
+            return String(arg);
+          }).join(' '), 400) });
+        } catch (e) {}
+        return original.apply(this, arguments);
+      };
+    });
+    window.addEventListener('error', function (event) {
+      var target = event.target;
+      if (target && target !== window && target.nodeType === 1) {
+        // A picture, script or style that did not load: the error event of an element does not bubble, so it is caught on the way down.
+        var source = target.currentSrc || target.src || target.href;
+        if (source) note('req', { me: 'GET', u: requestName(source), st: 0, d: 0, x: target.tagName.toLowerCase() });
+        return;
+      }
+      note('err', { l: 'error', m: clip(event.message || (event.error && event.error.message) || 'Script error', 300) });
+    }, true);
+    window.addEventListener('unhandledrejection', function (event) {
+      var reason = event.reason || {};
+      note('err', { l: 'rejection', m: clip(reason.message || reason, 300) });
+    }, { passive: true });
+
+    // Requests: those that failed or took long. The address loses its query (it may hold tokens).
+    function requestName(address) {
+      try {
+        var u = new URL(address, location.href);
+        return clip((u.origin === location.origin ? '' : u.origin) + u.pathname, 120);
+      } catch (e) { return clip(address, 120); }
+    }
+    function ours(address) { return String(address).indexOf('/__lib/') >= 0; }
+    if (typeof window.fetch === 'function') {
+      var nativeFetch = window.fetch;
+      window.fetch = function (input, init) {
+        var address = input && input.url || input;
+        var method = (init && init.method || input && input.method || 'GET').toUpperCase();
+        if (ours(address)) return nativeFetch.apply(this, arguments);
+        var began = performance.now();
+        var result = nativeFetch.apply(this, arguments);
+        result.then(function (response) {
+          var took = performance.now() - began;
+          if (!response.ok || took >= SLOW_REQUEST_MS) note('req', { me: method, u: requestName(address), st: response.status, d: Math.round(took), x: 'fetch' });
+        }, function () {
+          note('req', { me: method, u: requestName(address), st: 0, d: Math.round(performance.now() - began), x: 'fetch' });
+        });
+        return result;
+      };
+    }
+    if (window.XMLHttpRequest) {
+      var nativeOpen = XMLHttpRequest.prototype.open;
+      XMLHttpRequest.prototype.open = function (method, address) {
+        var request = this, began = 0;
+        if (!ours(address)) {
+          request.addEventListener('loadstart', function () { began = performance.now(); });
+          request.addEventListener('loadend', function () {
+            var took = performance.now() - began;
+            if (request.status === 0 || request.status >= 400 || took >= SLOW_REQUEST_MS) note('req', { me: String(method).toUpperCase(), u: requestName(address), st: request.status, d: Math.round(took), x: 'xhr' });
+          });
+        }
+        return nativeOpen.apply(this, arguments);
+      };
+    }
+
+    // Long tasks, slow input, layout shifts and the vitals, from the browser's own observers.
+    function observe(type, handler, extra) {
+      try {
+        var options = { type: type, buffered: true };
+        for (var key in extra || {}) options[key] = extra[key];
+        new PerformanceObserver(function (list) { list.getEntries().forEach(handler); }).observe(options);
+      } catch (e) {}
+    }
+    function wall(entry) { return performance.timeOrigin + entry.startTime; }
+    observe('longtask', function (entry) { note('lt', { d: Math.round(entry.duration) }, wall(entry)); });
+    observe('resource', function (entry) {
+      if (entry.initiatorType === 'fetch' || entry.initiatorType === 'xmlhttprequest' || ours(entry.name)) return;
+      var failed = typeof entry.responseStatus === 'number' && entry.responseStatus >= 400;
+      if (failed || entry.duration >= SLOW_REQUEST_MS) note('req', { me: 'GET', u: requestName(entry.name), st: entry.responseStatus || 200, d: Math.round(entry.duration), x: entry.initiatorType }, wall(entry));
+    });
+    var lcp = 0, cls = 0, worstInput = 0;
+    observe('largest-contentful-paint', function (entry) { lcp = entry.startTime; });
+    observe('layout-shift', function (entry) {
+      if (entry.hadRecentInput) return;
+      cls += entry.value;
+      if (entry.value >= 0.1) {
+        var source = entry.sources && entry.sources[0] && entry.sources[0].node;
+        note('shift', { v: Math.round(entry.value * 1000) / 1000, sel: source && source.nodeType === 1 ? describe(source) : '' }, wall(entry));
+      }
+    });
+    observe('event', function (entry) {
+      if (!entry.interactionId) return;
+      if (entry.duration > worstInput) worstInput = entry.duration;
+      if (entry.duration >= 200) note('inp', { n: entry.name, d: Math.round(entry.duration), sel: entry.target && entry.target.nodeType === 1 ? describe(entry.target) : '' }, wall(entry));
+    }, { durationThreshold: 40 });
+    var vitalsSent = false;
+    function sendVitals() {
+      if (vitalsSent) return;
+      vitalsSent = true;
+      if (lcp) note('vital', { n: 'LCP', v: Math.round(lcp) });
+      note('vital', { n: 'CLS', v: Math.round(cls * 1000) / 1000 });
+      if (worstInput) note('vital', { n: 'INP', v: Math.round(worstInput) });
+    }
+
+    // Dropped frames. A frame loop runs only while something moves: after a scroll, a pointer or key event, a resize,
+    // a transition or an animation, and stops 0.7 s after the last of them and when no animation is running.
+    var loopOn = false, lastActive = 0, lastFrame = 0, burst = null, jankCount = 0;
+    function endBurst(now) {
+      if (burst && now - burst.began >= 400 && burst.frames > 4) {
+        var fps = burst.frames / ((now - burst.began) / 1000);
+        if (burst.janky > 0 || fps < 50) note('fps', { d: Math.round(now - burst.began), f: Math.round(fps), j: burst.janky, w: Math.round(burst.worst) });
+      }
+      burst = null;
+    }
+    function frame(now) {
+      if (document.hidden) { lastFrame = 0; burst = null; loopOn = false; return; }
+      if (lastFrame) {
+        var gap = now - lastFrame;
+        if (!burst) burst = { began: lastFrame, frames: 0, janky: 0, worst: 0 };
+        burst.frames += 1;
+        if (gap > JANK_GAP_MS) {
+          burst.janky += 1;
+          if (gap > burst.worst) burst.worst = gap;
+          if (jankCount < JANK_MAX) { jankCount += 1; note('jank', { d: Math.round(gap), n: Math.max(1, Math.round(gap / 16.7) - 1) }); }
+        }
+      }
+      lastFrame = now;
+      var animating = false;
+      try { animating = !!(document.getAnimations && now - lastActive > 200 && document.getAnimations().length); } catch (e) {}
+      if (now - lastActive < ACTIVE_TAIL_MS || animating) { requestAnimationFrame(frame); return; }
+      endBurst(now);
+      lastFrame = 0;
+      loopOn = false;
+    }
+    function active() {
+      lastActive = performance.now();
+      if (loopOn) return;
+      loopOn = true;
+      lastFrame = 0;
+      requestAnimationFrame(frame);
+    }
+    ['scroll', 'pointerdown', 'pointermove', 'keydown', 'wheel', 'touchmove', 'resize', 'transitionstart', 'animationstart'].forEach(function (name) {
+      var last = 0;
+      // A busy stream of moves wakes the loop at most every 100 ms.
+      document.addEventListener(name, function () { var t = performance.now(); if (t - last > 100) { last = t; active(); } }, { capture: true, passive: true });
+    });
+
+    // The queue leaves when the page is hidden or closed, and the vitals with it.
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') { sendVitals(); flush(); } }, { passive: true });
+    window.addEventListener('pagehide', function () { sendVitals(); flush(); }, { passive: true });
+  })();
+
   var current = null;
   var scrollKey = function () { return 'tk-lib-scroll:' + location.pathname + location.search; };
   try {
@@ -437,6 +706,7 @@
     return items;
   }
   function setControl(item, value) {
+    noteTweak(item.name, value);
     if (item.live) {
       var name = window.__dcRootName();
       var entry = window.__dcRegistry && window.__dcRegistry[name];

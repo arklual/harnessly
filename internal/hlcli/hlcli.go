@@ -34,6 +34,8 @@ type Env struct {
 	Stdout io.Writer
 	Stderr io.Writer
 	Client *http.Client
+	// Now is the clock (the zone of its times is the zone times are read and written in); nil is time.Now.
+	Now func() time.Time
 }
 
 // OSEnv is the process's own environment.

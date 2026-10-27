@@ -301,7 +301,9 @@ func (l *Library) serveLibrary(w http.ResponseWriter, r *http.Request, port int)
 		if pathname == statePath {
 			l.RecordState(id, searchPtr(q, "s"))
 		} else {
+			// A batch of timeline events (`e`) rides the same request as a log line.
 			l.RecordLiveLog(id, searchPtr(q, "k"), searchPtr(q, "p"), searchPtr(q, "m"))
+			l.RecordTimeline(id, searchPtr(q, "p"), searchPtr(q, "e"))
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(204)
