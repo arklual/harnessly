@@ -76,7 +76,7 @@ func pageConfigFromEnv() pageConfig {
 	}
 	c := pageConfig{
 		ProductName:       env("RUNTIME_APP_NAME", "harnessly"),
-		DesignName:        env("RUNTIME_DESIGN_NAME", "Designly"),
+		DesignName:        env("RUNTIME_DESIGN_NAME", "Sinopia Design"),
 		MarkURL:           optional(os.Getenv("RUNTIME_APP_MARK_URL")),
 		Locale:            env("RUNTIME_LOCALE", "en"),
 		ArtifactsURL:      optional(env("RUNTIME_ARTIFACTS_URL", docsOrigin)),
