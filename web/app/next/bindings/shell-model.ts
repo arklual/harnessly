@@ -255,10 +255,7 @@ const chatUrl = (id: string) =>
 
 /** A chat's status and what it waits for: the one reading of a conversation that the sidebar's row, the tab over the
  *  window and the header all draw, so no two of them say different things about the same chat. */
-export const chatLookOf = (
-  c: Conversation,
-  online: boolean,
-): Pick<ISidebarChat, 'status' | 'waitsFor'> => {
+export const chatLookOf = (c: Conversation, online: boolean): Pick<ISidebarChat, 'status' | 'waitsFor'> => {
   const status = chatStatusOf(c, online);
   const waitsFor = statusNoteOf(c, status);
   return waitsFor ? { status, waitsFor } : { status };
@@ -290,7 +287,11 @@ export function useTabChats(): ReadonlyMap<string, ITabChat> {
     return new Map(
       convs.map((c): [string, ITabChat] => [
         c.id,
-        { id: c.id, title: c.title || t('next.shellData.untitled'), ...chatLookOf(c, !away.has(c.machineId)) },
+        {
+          id: c.id,
+          title: c.title || t('next.shellData.untitled'),
+          ...chatLookOf(c, !away.has(c.machineId)),
+        },
       ]),
     );
   }, [convs, down]);

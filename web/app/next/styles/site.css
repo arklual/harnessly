@@ -1120,7 +1120,8 @@
   border-radius: 4px;
   box-shadow: 0 0 0 1px var(--hx-border);
 }
-.hx-site:is([data-mode='island'], [data-mode='notes']) .hx-vparea:not([data-dev='fill'], [data-dev='overview']) {
+.hx-site:is([data-mode='island'], [data-mode='notes'])
+  .hx-vparea:not([data-dev='fill'], [data-dev='overview']) {
   padding-bottom: 96px;
 }
 .hx-vpbox {
