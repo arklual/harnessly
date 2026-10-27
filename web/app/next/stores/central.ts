@@ -6,7 +6,13 @@ import { gatewayPath } from '@/next/core/net/machine';
 import { getPage, type PageOutcome } from '@/next/core/net/http';
 import { connectionStore } from '@/next/stores/connection';
 import { conversationsStore, convsCachedStore, convsLoadedStore } from '@/next/stores/conversations';
-import { parseCentral, type CentralChat, type Conversation, type MachineId, type Ms } from '@/next/protocol/v2';
+import {
+  parseCentral,
+  type CentralChat,
+  type Conversation,
+  type MachineId,
+  type Ms,
+} from '@/next/protocol/v2';
 
 const TIMEOUT_MS = 15_000;
 
