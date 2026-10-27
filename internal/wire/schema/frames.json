@@ -555,10 +555,10 @@
     "DesignDeckTone": {"enum": ["talk", "biz", "short"]},
     "DesignlyDeck": {
       "type": "object",
-      "required": ["minutes", "slides", "tone", "script", "style"],
+      "required": ["slides", "tone", "script", "style"],
       "additionalProperties": false,
       "properties": {
-        "minutes": {"type": "integer", "minimum": 1, "maximum": 180},
+        "minutes": {"type": "integer", "minimum": 0, "maximum": 180},
         "slides": {"oneOf": [{"type": "integer", "minimum": 2, "maximum": 40}, {"type": "null"}]},
         "tone": {"$ref": "#/$defs/DesignDeckTone"},
         "script": {"type": "boolean"},

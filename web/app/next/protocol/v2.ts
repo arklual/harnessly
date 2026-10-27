@@ -628,7 +628,7 @@ export interface DesignlyDeckStyle {
   vars: Record<string, string>;
   layouts: number;
 }
-/** What a new deck is asked to be: minutes 1..180, slides 2..40 or null for the agent's pick. */
+/** What a new deck is asked to be: minutes 1..180 or 0 (the agent decides), slides 2..40 or null for the agent's pick. */
 export interface DesignlyDeck {
   minutes: number;
   slides: number | null;

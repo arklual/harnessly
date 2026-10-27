@@ -58,7 +58,7 @@ const DeckShow = ({ host, minutes, onExit, onRecord }: IDeckShowProps) => {
       <aside className="hx-deckm-side" aria-label={t('next.deck.show.side')}>
         <div className="hx-deckm-clock">
           <span className="hx-deckm-clock__now">{formatClock(seconds)}</span>
-          <span>{t('next.deck.show.of', { m: minutes })}</span>
+          {minutes > 0 && <span>{t('next.deck.show.of', { m: minutes })}</span>}
           <em data-pace={state}>
             {t(state === PACE.behind ? 'next.deck.show.behind' : 'next.deck.show.onTime')}
           </em>

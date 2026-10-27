@@ -16,8 +16,11 @@ func TestDesignlyCreateCarriesADeck(t *testing.T) {
 		Deck: &DesignlyDeck{Minutes: 15, Slides: &twelve, Tone: "biz", Script: true,
 			Style: &DesignlyDeckStyle{Source: "acme-template.pptx", Vars: map[string]string{"--deck-acc": "#ffdd2d"}, Layouts: 9}},
 		AttachmentIDs: []string{"att-1", "att-2"}}
+	open := good
+	openDeck := DesignlyDeck{Tone: "talk", Script: true}
+	open.Deck = &openDeck
 	plain := DesignlyCreate{Title: "Acme site", Brief: "Landing", Kind: DesignSite, Provider: ProviderClaude}
-	for name, c := range map[string]DesignlyCreate{"deck": good, "plain": plain} {
+	for name, c := range map[string]DesignlyCreate{"deck": good, "open deck": open, "plain": plain} {
 		if err := c.Validate(); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -42,7 +45,8 @@ func TestDesignlyCreateCarriesADeck(t *testing.T) {
 		"deck on a site":   func(c *DesignlyCreate) { c.Kind = DesignSite },
 		"too few slides":   func(c *DesignlyCreate) { c.Deck.Slides = &one },
 		"too many slides":  func(c *DesignlyCreate) { c.Deck.Slides = &fifty },
-		"no minutes":       func(c *DesignlyCreate) { c.Deck.Minutes = 0 },
+		"too long a talk":  func(c *DesignlyCreate) { c.Deck.Minutes = 181 },
+		"negative minutes": func(c *DesignlyCreate) { c.Deck.Minutes = -1 },
 		"unknown tone":     func(c *DesignlyCreate) { c.Deck.Tone = "loud" },
 		"foreign variable": func(c *DesignlyCreate) { c.Deck.Style.Vars = map[string]string{"color": "red"} },
 		"empty attachment": func(c *DesignlyCreate) { c.AttachmentIDs = []string{""} },

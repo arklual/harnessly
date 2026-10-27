@@ -216,6 +216,10 @@ func createTask(lib *design.Library, id, title, brief string, c wire.DesignlyCre
 	}
 	if systemLine != "" {
 		task += "\n" + systemLine
+		if c.Kind == wire.DesignSlides {
+			task += " " + locale.Pick("Use it for the slides: take its colours, type and components, and carry them into the --deck-* variables of the deck's theme.",
+				"Используй её для слайдов: бери её цвета, шрифты и компоненты и перенеси их в переменные --deck-* темы презентации.")
+		}
 	}
 	return task
 }
@@ -277,20 +281,32 @@ func deckCreateFailure(err error) error {
 // deckLine is the line of the first message that tells the agent what the person asked of the deck, and how its notes
 // are kept (meta/notes, written with the CLI).
 func deckLine(d *wire.DesignlyDeck, cli, project string) string {
-	slides := locale.Pick("the number of slides is yours to pick for that length", "число слайдов подбери сам под эту длину")
-	if d.Slides != nil {
-		slides = locale.Pick(fmt.Sprintf("exactly %d slides", *d.Slides), fmt.Sprintf("ровно %d слайдов", *d.Slides))
-	}
 	tone := map[wire.DesignDeckTone][2]string{
 		wire.DesignDeckTone("talk"):  {"a live talk: plain spoken sentences", "живое выступление: простые разговорные фразы"},
 		wire.DesignDeckTone("biz"):   {"businesslike: precise, no chatter", "по-деловому: точно, без болтовни"},
 		wire.DesignDeckTone("short"): {"short: the fewest words that carry the point", "коротко: меньше слов, та же мысль"},
 	}[d.Tone]
-	out := locale.Pick(fmt.Sprintf("The deck: %d minutes, %s; tone: %s. Keep the slide count, the tone and the length; the settings are also in "+
-		"meta/deck.json (the runtime owns that file: do not edit it).", d.Minutes, slides, tone[0]),
-		fmt.Sprintf("Презентация: %d минут, %s; тон: %s. Держи число слайдов, тон и длину; настройки лежат и в "+
-			"meta/deck.json (файл ведёт рантайм: не правь его).", d.Minutes, slides, tone[1]))
-	if d.Script {
+	// The person may not care about the length or the count: then it is said so, and the choice is the agent's.
+	var en, ru []string
+	switch {
+	case d.Minutes > 0 && d.Slides != nil:
+		en = append(en, fmt.Sprintf("%d minutes", d.Minutes), fmt.Sprintf("exactly %d slides", *d.Slides))
+		ru = append(ru, fmt.Sprintf("%d минут", d.Minutes), fmt.Sprintf("ровно %d слайдов", *d.Slides))
+	case d.Minutes > 0:
+		en = append(en, fmt.Sprintf("%d minutes", d.Minutes), "the number of slides is yours to pick for that length")
+		ru = append(ru, fmt.Sprintf("%d минут", d.Minutes), "число слайдов подбери сам под эту длину")
+	case d.Slides != nil:
+		en = append(en, fmt.Sprintf("exactly %d slides", *d.Slides), "the length of the talk is yours to choose")
+		ru = append(ru, fmt.Sprintf("ровно %d слайдов", *d.Slides), "длительность выступления выбери сам")
+	default:
+		en = append(en, "the person did not ask for a length or a slide count: choose both yourself to fit the material")
+		ru = append(ru, "длительность и число слайдов человек не задавал: выбери сами под материал")
+	}
+	out := locale.Pick(fmt.Sprintf("The deck: %s; tone: %s. Keep the tone and what is fixed above; the settings are also in "+
+		"meta/deck.json (the runtime owns that file: do not edit it).", strings.Join(en, ", "), tone[0]),
+		fmt.Sprintf("Презентация: %s; тон: %s. Держи тон и то, что задано выше; настройки лежат и в "+
+			"meta/deck.json (файл ведёт рантайм: не правь его).", strings.Join(ru, ", "), tone[1]))
+	if d.Script && d.Minutes > 0 {
 		words := d.Minutes * 130
 		out += "\n" + locale.Pick(fmt.Sprintf("Write the speaker notes of every slide at about 130 words per minute (about %d words for the whole deck), in the "+
 			"tone above, with [pause] and [click] where the speaker pauses or clicks to the next step. Save each slide's notes with "+
@@ -298,6 +314,13 @@ func deckLine(d *wire.DesignlyDeck, cli, project string) string {
 			fmt.Sprintf("Напиши заметки докладчика к каждому слайду из расчёта около 130 слов в минуту (около %d слов на всю презентацию) "+
 				"в нужном тоне, с [пауза] и [клик] там, где докладчик делает паузу или переходит к следующему шагу. Заметки слайда "+
 				"сохраняй командой `%s design notes set %s \"<слайд>\" --file -` (текст на stdin); meta/notes руками не пиши.", words, cli, project))
+	} else if d.Script {
+		out += "\n" + locale.Pick(fmt.Sprintf("Write the speaker notes of every slide at about 130 words per minute of speech, as long as each slide needs, in the "+
+			"tone above, with [pause] and [click] where the speaker pauses or clicks to the next step. Save each slide's notes with "+
+			"`%s design notes set %s \"<slide>\" --file -` (the text on stdin); never write meta/notes by hand.", cli, project),
+			fmt.Sprintf("Напиши заметки докладчика к каждому слайду из расчёта около 130 слов в минуту речи, такой длины, какая нужна слайду, "+
+				"в нужном тоне, с [пауза] и [клик] там, где докладчик делает паузу или переходит к следующему шагу. Заметки слайда "+
+				"сохраняй командой `%s design notes set %s \"<слайд>\" --file -` (текст на stdin); meta/notes руками не пиши.", cli, project))
 	} else {
 		out += "\n" + locale.Pick("No speaker notes: the person speaks without a script. Do not write notes.",
 			"Заметок докладчика не нужно: человек говорит без сценария. Заметки не пиши.")
