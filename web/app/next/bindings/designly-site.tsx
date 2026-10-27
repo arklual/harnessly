@@ -12,6 +12,7 @@ import { ACCESS, useProjectAccess } from '@/next/features/designly/access/use-ac
 import { atLeast, claimOwnership, fetchAccess, isUnowned } from '@/next/features/designly/access/api';
 import ShareDialog from '@/next/features/designly/access/share-dialog';
 import NoAccess from '@/next/features/designly/access/no-access';
+import ProjectAway from '@/next/features/designly/access/project-away';
 import {
   boardHref,
   fetchLibrary,
@@ -217,11 +218,20 @@ const DesignlySiteBody = ({
     }, step);
     return () => clearTimeout(timer);
   }, [missing, granted, attempt]);
+  // A project the gateway gives the person no place in, and no gateway at all, lead back to the library. One they have a
+  // place in but their library does not have after the waits stays on its own card (ProjectAway): it is somewhere else.
   useEffect(() => {
-    if (missing && gate.state.k !== ACCESS.loading && !turnedAway && (!granted || exhausted)) onMissing();
+    if (missing && gate.state.k !== ACCESS.loading && !turnedAway && !granted) onMissing();
     // onMissing is the host's; a new one each render must not run it again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [missing, gate.state.k, turnedAway, granted, exhausted]);
+  }, [missing, gate.state.k, turnedAway, granted]);
+  /** Looks for the project again from the start: the waits run anew. */
+  const lookAgain = () => {
+    retries.current = 0;
+    setExhausted(false);
+    setLoadError(null);
+    setAttempt((n) => n + 1);
+  };
   // Opening the dialog asks the gateway again, quietly: a request that came in meanwhile shows up.
   useEffect(() => {
     if (shareOpen) gate.reload();
@@ -378,19 +388,17 @@ const DesignlySiteBody = ({
     return undefined;
   })();
 
+  const back = pane ? pane.onBack : () => goTo({ kind: ROUTE.designly });
   if (gated !== null && gated.role === null) {
-    return (
-      <NoAccess
-        project={id}
-        access={gated}
-        onAsked={gate.apply}
-        onBack={pane ? pane.onBack : () => goTo({ kind: ROUTE.designly })}
-      />
-    );
+    return <NoAccess project={id} access={gated} onAsked={gate.apply} onBack={back} />;
   }
-  if (missing && project === null) return null;
+  if (missing && project === null && granted && exhausted) {
+    return <ProjectAway ownerName={gated?.ownerName ?? ''} onRetry={lookAgain} onBack={back} />;
+  }
 
-  if (loadError !== null && project === null) {
+  // Before the project is known (the library, the gateway's answer, the waits for a role just given) the design's
+  // frame stands with its loader, and a failed read says why with a retry: the screen is never empty.
+  if (project === null && (missing || loadError !== null)) {
     return (
       <SiteView
         title=""
@@ -398,7 +406,7 @@ const DesignlySiteBody = ({
         tabs={[]}
         tab=""
         src={null}
-        error={loadError}
+        error={missing ? null : loadError}
         reloadKey={0}
         onPickTab={() => undefined}
         onCloseTab={() => undefined}
@@ -408,10 +416,7 @@ const DesignlySiteBody = ({
         onReload={() => undefined}
         onOpenOutside={() => undefined}
         onCopyLink={() => undefined}
-        onRetry={() => {
-          setLoadError(null);
-          setAttempt((n) => n + 1);
-        }}
+        onRetry={lookAgain}
         onOpenDrawer={onOpenDrawer}
         onToggleMax={onToggleMax}
         maxed={maxed}

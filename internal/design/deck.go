@@ -62,6 +62,12 @@ func (l *Library) deckFile(id, rel string) string {
 	return filepath.Join(l.ArtifactDir(id), filepath.FromSlash(rel))
 }
 
+// IsDeck: the project is a deck. Every deck keeps its settings file from the moment it is made, and the file lives in
+// the project's folder, so every runtime of a shared library tells a deck the same way.
+func (l *Library) IsDeck(id string) bool {
+	return IsLibraryID(id) && isRealFile(l.deckFile(id, DeckSettingsFile))
+}
+
 // requireDeck: the project exists; its model may be nil (a project without meta/ has no slides).
 func (l *Library) requireDeck(id string) error {
 	if !IsLibraryID(id) || !isRealDir(l.ProjectDir(id)) {

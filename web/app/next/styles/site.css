@@ -3248,3 +3248,22 @@
     font-size: var(--hx-text-md);
   }
 }
+
+/* The wait before the machine of a design is known (features/designly/site-wait.tsx): the stage's place and loader. */
+.hx-site-wait {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 12px;
+  overflow: hidden;
+  border-radius: 14px;
+  animation: hx-site-wait-in 240ms var(--hx-ease-out) backwards;
+}
+.hx-site-wait .hx-site-load {
+  border-radius: 10px;
+}
+@keyframes hx-site-wait-in {
+  from {
+    opacity: 0;
+  }
+}
