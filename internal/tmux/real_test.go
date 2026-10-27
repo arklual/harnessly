@@ -132,6 +132,10 @@ func TestRealCreateSessionStartsTheCleanLoginShell(t *testing.T) {
 		if got, want := niceOf(t, strconv.Itoa(d.PID)), min(19, niceOf(t, "self")+3); got != want {
 			t.Fatalf("pane niceness %d, want %d", got, want)
 		}
+		server, _ := tm.Command(name, "display-message", "-p", "-t", name, "#{pid}")
+		if got, want := niceOf(t, strings.TrimSpace(server)), niceOf(t, "self"); got != want {
+			t.Fatalf("server niceness %d, want %d", got, want)
+		}
 	}
 	tm.KillSession(name)
 	if tm.HasSession(name) {

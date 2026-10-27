@@ -72,7 +72,10 @@ func (t *Tmux) sendKeys(name string, args ...string) error {
 // sendKeysInPlace is send-keys without leaving copy mode first, for the second half of a two-part send. A refusal
 // carries what tmux said (`exit status 1` alone told nothing of a «command too long»).
 func (t *Tmux) sendKeysInPlace(name string, args ...string) error {
-	r := t.on(name, append([]string{"send-keys", "-t", name}, args...)...)
+	r := t.onWrite(name, append([]string{"send-keys", "-t", name}, args...)...)
+	if r.timedOut {
+		return &SlowError{Command: "send-keys", After: r.took}
+	}
 	if said := strings.TrimSpace(r.stderr); r.err != nil && said != "" {
 		return fmt.Errorf("%w: %s", r.err, said)
 	}
