@@ -1,10 +1,12 @@
 package design
 
 import (
+	"bufio"
 	"context"
 	"fmt"
 	"html"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/locale"
@@ -18,10 +20,14 @@ func init() {
 	RegisterDeckExporter(DeckExportHTML, DeckExporter{Needs: []string{"chrome"}, Ext: "html", Run: runDeckHTML})
 }
 
-const deckHTMLMax = 256 << 20
+const (
+	// deckHTMLMax bounds the file; deckSnapshotMax one slide's page, checked in the browser before it is sent over.
+	deckHTMLMax     = 256 << 20
+	deckSnapshotMax = 64 << 20
+)
 
 // deckSnapshot runs in a slide and gives back the page as one self-contained HTML text.
-const deckSnapshot = `(async () => {
+const deckSnapshotJS = `(async () => {
   const cache = new Map();
   const dataOf = (url) => {
     if (!cache.has(url)) {
@@ -110,7 +116,20 @@ const deckSnapshot = `(async () => {
     jobs.push(inlineUrls(el.getAttribute('style'), base).then((t) => el.setAttribute('style', t)));
   });
   await Promise.all(jobs);
-  return '<!doctype html>' + root.outerHTML;
+  // The page is shown as a picture, never run: nothing in it may act.
+  const BAD_URL = /^\s*(javascript|vbscript|data\s*:\s*text\/html)/i;
+  const BAD_TAGS = 'animate,animatetransform,animatemotion,set,handler,listener,foreignobject,meta[http-equiv],form,frame,frameset,applet,portal,dialog';
+  root.querySelectorAll(BAD_TAGS).forEach((n) => n.remove());
+  for (const el of root.querySelectorAll('*')) {
+    for (const a of [...el.attributes]) {
+      const name = a.name.toLowerCase();
+      if (name.startsWith('on') || name === 'srcdoc' || name === 'formaction' || name === 'action') { el.removeAttribute(a.name); continue; }
+      if ((name === 'href' || name === 'xlink:href' || name === 'src' || name === 'poster' || name === 'data') && BAD_URL.test(a.value.replace(/[\u0000-\u0020]+/g, ''))) el.removeAttribute(a.name);
+    }
+  }
+  const html = '<!doctype html>' + root.outerHTML;
+  if (html.length > MAXLEN) throw new Error('the slide is too big for one HTML file');
+  return html;
 })()`
 
 // deckViewer is the page the slides stand in.
@@ -142,18 +161,29 @@ fs.forEach(function(f){f.style.width=f.getAttribute('data-w')+'px';f.style.heigh
 go(Math.max(0,(parseInt(location.hash.slice(1),10)||1)-1));
 })();</script></body></html>`
 
-func deckViewer(title string, snaps []string, slides []deckSlideSrc) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, deckViewerHead, locale.Pick("en", "ru"), html.EscapeString(title))
-	for i, s := range snaps {
-		fmt.Fprintf(&b, `<iframe class="f" data-w="%d" data-h="%d" title="%s" srcdoc="%s"></iframe>`, slides[i].W, slides[i].H,
-			html.EscapeString(slides[i].Title), strings.NewReplacer("&", "&amp;", `"`, "&quot;").Replace(s))
-	}
-	fmt.Fprintf(&b, deckViewerTail, locale.Pick("Previous slide", "Предыдущий слайд"), locale.Pick("Next slide", "Следующий слайд"),
-		locale.Pick("Full screen", "Во весь экран"))
-	return b.String()
+var srcdocEscape = strings.NewReplacer("&", "&amp;", `"`, "&quot;")
+
+// deckSnapshot is a slide's page, taken in the browser; a page over the limit is refused there, before it is sent.
+func deckSnapshot() string {
+	return strings.Replace(deckSnapshotJS, "MAXLEN", strconv.Itoa(deckSnapshotMax), 1)
 }
 
+// deckFrame is a slide's frame. The page in it is only to be looked at: the frame has no right to run a script.
+func deckFrame(sl deckSlideSrc, page string) string {
+	return fmt.Sprintf(`<iframe class="f" sandbox="" data-w="%d" data-h="%d" title="%s" srcdoc="%s"></iframe>`, sl.W, sl.H,
+		html.EscapeString(sl.Title), srcdocEscape.Replace(page))
+}
+
+func deckViewerOpen(title string) string {
+	return fmt.Sprintf(deckViewerHead, locale.Pick("en", "ru"), html.EscapeString(title))
+}
+
+func deckViewerClose() string {
+	return fmt.Sprintf(deckViewerTail, locale.Pick("Previous slide", "Предыдущий слайд"), locale.Pick("Next slide", "Следующий слайд"),
+		locale.Pick("Full screen", "Во весь экран"))
+}
+
+// runDeckHTML writes the file as the slides come, so that a big deck is never held whole in memory.
 func runDeckHTML(ctx context.Context, run DeckExportRun) error {
 	slides, err := run.L.deckSlides(run.Artifact)
 	if err != nil {
@@ -173,8 +203,25 @@ func runDeckHTML(ctx context.Context, run DeckExportRun) error {
 	if a := run.L.ReadArtifact(run.Artifact); a != nil {
 		title = a.Title
 	}
-	snaps := make([]string, 0, len(slides))
+	out, err := os.Create(run.Out)
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+	w := bufio.NewWriterSize(out, 1<<20)
 	total := 0
+	write := func(s string) error {
+		total += len(s)
+		if total > deckHTMLMax {
+			return fmt.Errorf("%s", locale.Pick("The deck is too big for one HTML file", "Презентация слишком велика для одного HTML-файла"))
+		}
+		_, err := w.WriteString(s)
+		return err
+	}
+	if err := write(deckViewerOpen(title)); err != nil {
+		return err
+	}
+	script := deckSnapshot()
 	for i, sl := range slides {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -182,20 +229,25 @@ func runDeckHTML(ctx context.Context, run DeckExportRun) error {
 		if err := tab.open(sl, 1); err != nil {
 			return fmt.Errorf("%s: %w", sl.Title, err)
 		}
-		v, err := tab.eval(deckSnapshot)
+		v, err := tab.eval(script)
 		if err != nil {
 			return fmt.Errorf("%s: %w", sl.Title, err)
 		}
-		s, _ := v.(string)
-		if s == "" {
+		page, _ := v.(string)
+		if page == "" {
 			return fmt.Errorf("%s: %s", sl.Title, locale.Pick("the slide gave no page", "слайд не отдал страницу"))
 		}
-		total += len(s)
-		if total > deckHTMLMax {
-			return fmt.Errorf("%s", locale.Pick("The deck is too big for one HTML file", "Презентация слишком велика для одного HTML-файла"))
+		// The size counted is the escaped one, which is what lands in the file.
+		if err := write(deckFrame(sl, page)); err != nil {
+			return err
 		}
-		snaps = append(snaps, s)
 		run.Progress(0.95 * float64(i+1) / float64(len(slides)))
 	}
-	return os.WriteFile(run.Out, []byte(deckViewer(title, snaps, slides)), 0o666)
+	if err := write(deckViewerClose()); err != nil {
+		return err
+	}
+	if err := w.Flush(); err != nil {
+		return err
+	}
+	return out.Close()
 }

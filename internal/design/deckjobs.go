@@ -49,9 +49,37 @@ type deckJobs struct {
 
 var (
 	deckJobStates sync.Map
-	// deckRunning lets one job run at a time on the machine, whatever the project.
-	deckRunning = make(chan struct{}, 1)
+	// The machine runs one job at a time, whatever the project, in the order they were made.
+	deckTurnMu   sync.Mutex
+	deckTurnBusy bool
+	deckTurnWait []chan struct{}
 )
+
+// deckTurn takes a place in the line; the channel closes when it is the job's turn. deckTurnDone gives the turn on.
+func deckTurn() chan struct{} {
+	deckTurnMu.Lock()
+	defer deckTurnMu.Unlock()
+	ch := make(chan struct{})
+	if !deckTurnBusy {
+		deckTurnBusy = true
+		close(ch)
+		return ch
+	}
+	deckTurnWait = append(deckTurnWait, ch)
+	return ch
+}
+
+func deckTurnDone() {
+	deckTurnMu.Lock()
+	defer deckTurnMu.Unlock()
+	if len(deckTurnWait) == 0 {
+		deckTurnBusy = false
+		return
+	}
+	next := deckTurnWait[0]
+	deckTurnWait = deckTurnWait[1:]
+	close(next)
+}
 
 func (l *Library) deckJobs() *deckJobs {
 	if s, ok := deckJobStates.Load(l); ok {
@@ -137,7 +165,7 @@ func (l *Library) StartDeckExport(artifact string, format DeckExportFormat, rec 
 	s.jobs[jobKey(artifact, id)] = j
 	snap := j.snapshot()
 	s.mu.Unlock()
-	go l.runDeckJob(j, exp)
+	go l.runDeckJob(j, exp, deckTurn())
 	return snap, nil
 }
 
@@ -153,10 +181,10 @@ func (l *Library) DeckExportJobOf(artifact, id string) (DeckExportJob, string, b
 	return j.snapshot(), j.path, true
 }
 
-func (l *Library) runDeckJob(j *deckJob, exp DeckExporter) {
+func (l *Library) runDeckJob(j *deckJob, exp DeckExporter, turn chan struct{}) {
 	s := l.deckJobs()
-	deckRunning <- struct{}{}
-	defer func() { <-deckRunning }()
+	<-turn
+	defer deckTurnDone()
 	set := func(fn func()) {
 		s.mu.Lock()
 		fn()

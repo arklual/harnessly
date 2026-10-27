@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -118,7 +119,7 @@ func pptxSizeAttr(px, scale float64) string {
 
 func (r pptxRun) props(tag string, scale float64, lang string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, `<a:%s lang="%s" sz="%s"`, tag, lang, pptxSizeAttr(r.Size, scale))
+	fmt.Fprintf(&b, `<a:%s lang="%s" sz="%s"`, tag, pptxEsc(lang), pptxSizeAttr(r.Size, scale))
 	if r.Bold {
 		b.WriteString(` b="1"`)
 	} else {
@@ -139,11 +140,7 @@ func (r pptxRun) props(tag string, scale float64, lang string) string {
 		fmt.Fprintf(&b, ` spc="%d"`, int(math.Round(r.Spacing*scale/12700*100)))
 	}
 	b.WriteString(` dirty="0">`)
-	color := r.Color
-	if len(color) != 6 {
-		color = "000000"
-	}
-	b.WriteString(`<a:solidFill><a:srgbClr val="` + strings.ToUpper(color) + `">`)
+	b.WriteString(`<a:solidFill><a:srgbClr val="` + strings.ToUpper(r.Color) + `">`)
 	if r.Alpha > 0 && r.Alpha < 0.995 {
 		fmt.Fprintf(&b, `<a:alpha val="%d"/>`, int(math.Round(r.Alpha*100000)))
 	}
@@ -157,6 +154,17 @@ func (r pptxRun) props(tag string, scale float64, lang string) string {
 	return b.String()
 }
 
+// alignment is the paragraph's alignment, one of the four the format has; anything else is left.
+func (t pptxText) alignment() string {
+	switch t.Align {
+	case "ctr", "r", "just":
+		return t.Align
+	}
+	return "l"
+}
+
+var pptxColor = regexp.MustCompile(`^[0-9A-Fa-f]{6}$`)
+
 func (t pptxText) xml(id int, scale float64, lang string) string {
 	var b strings.Builder
 	w := t.W
@@ -166,7 +174,7 @@ func (t pptxText) xml(id int, scale float64, lang string) string {
 		w = t.W * 1.05
 	}
 	x := t.X
-	switch t.Align {
+	switch t.alignment() {
 	case "ctr":
 		x -= (w - t.W) / 2
 	case "r":
@@ -176,10 +184,7 @@ func (t pptxText) xml(id int, scale float64, lang string) string {
 	fmt.Fprintf(&b, `<p:spPr><a:xfrm><a:off x="%d" y="%d"/><a:ext cx="%d" cy="%d"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>`,
 		emu(x, scale), emu(t.Y, scale), maxInt(emu(w, scale), 1), maxInt(emu(t.H, scale), 1))
 	fmt.Fprintf(&b, `<p:txBody><a:bodyPr wrap="%s" lIns="0" tIns="0" rIns="0" bIns="0" rtlCol="0" anchor="t"><a:noAutofit/></a:bodyPr><a:lstStyle/>`, wrap)
-	align := t.Align
-	if align == "" {
-		align = "l"
-	}
+	align := t.alignment()
 	b.WriteString(`<a:p><a:pPr marL="0" indent="0" algn="` + align + `">`)
 	if t.LineH > 0 {
 		fmt.Fprintf(&b, `<a:lnSpc><a:spcPts val="%d"/></a:lnSpc>`, int(math.Round(t.LineH*scale/12700*100)))
@@ -187,7 +192,14 @@ func (t pptxText) xml(id int, scale float64, lang string) string {
 	b.WriteString(`<a:spcBef><a:spcPts val="0"/></a:spcBef><a:spcAft><a:spcPts val="0"/></a:spcAft><a:buNone/></a:pPr>`)
 	var last pptxRun
 	for _, r := range t.Runs {
+		if !r.Br && !pptxColor.MatchString(r.Color) {
+			// A colour the format cannot hold is not written into it; the run is left out.
+			continue
+		}
 		if r.Br {
+			if last.Size == 0 {
+				continue
+			}
 			b.WriteString(`<a:br>` + last.props("rPr", scale, lang) + `</a:br>`)
 			continue
 		}
@@ -249,10 +261,10 @@ func notesXML(notes, lang string) string {
 		`<p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/>`)
 	for _, ln := range strings.Split(strings.ReplaceAll(notes, "\r\n", "\n"), "\n") {
 		if strings.TrimSpace(ln) == "" {
-			b.WriteString(`<a:p><a:endParaRPr lang="` + lang + `"/></a:p>`)
+			b.WriteString(`<a:p><a:endParaRPr lang="` + pptxEsc(lang) + `"/></a:p>`)
 			continue
 		}
-		b.WriteString(`<a:p><a:r><a:rPr lang="` + lang + `" dirty="0"/><a:t>` + pptxEsc(ln) + `</a:t></a:r></a:p>`)
+		b.WriteString(`<a:p><a:r><a:rPr lang="` + pptxEsc(lang) + `" dirty="0"/><a:t>` + pptxEsc(ln) + `</a:t></a:r></a:p>`)
 	}
 	b.WriteString(`</p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>`)
 	return b.String()

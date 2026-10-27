@@ -165,6 +165,50 @@ func TestPPTXStructure(t *testing.T) {
 	}
 }
 
+func TestPPTXRefusesInjection(t *testing.T) {
+	var buf bytes.Buffer
+	evil := `"/><a:x y="`
+	err := writePPTX(&buf, pptxDeck{Title: evil, W: 1920, H: 1080, Lang: evil, Slides: []pptxSlide{{Title: evil, Picture: tinyPNG, Notes: "n", Texts: []pptxText{
+		{X: 1, Y: 1, W: 10, H: 10, Align: evil, LineH: 20, Runs: []pptxRun{
+			{Text: "ok", Size: 20, Color: "ff0000", Alpha: 1, Font: evil},
+			{Text: "bad colour", Size: 20, Color: evil, Alpha: 1},
+		}},
+	}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts := unzipAll(t, buf.Bytes())
+	for name, b := range parts {
+		if !strings.HasSuffix(name, ".xml") && !strings.HasSuffix(name, ".rels") {
+			continue
+		}
+		d := xml.NewDecoder(bytes.NewReader(b))
+		for {
+			tok, err := d.Token()
+			if err != nil {
+				if err != io.EOF {
+					t.Fatalf("%s: %v", name, err)
+				}
+				break
+			}
+			if se, ok := tok.(xml.StartElement); ok && se.Name.Local == "x" {
+				t.Fatalf("%s: an element was injected", name)
+			}
+		}
+	}
+	s := string(parts["ppt/slides/slide1.xml"])
+	if !strings.Contains(s, `algn="l"`) || strings.Contains(s, "bad colour") || !strings.Contains(s, "<a:t>ok</a:t>") {
+		t.Errorf("slide1.xml = %s", s)
+	}
+}
+
+func TestDeckFrameIsSandboxed(t *testing.T) {
+	f := deckFrame(deckSlideSrc{W: 1920, H: 1080, Title: `a"b`}, `<p class="x">&</p>`)
+	if !strings.Contains(f, ` sandbox=""`) || !strings.Contains(f, `title="a&#34;b"`) || !strings.Contains(f, `srcdoc="<p class=&quot;x&quot;>&amp;</p>"`) {
+		t.Errorf("frame = %s", f)
+	}
+}
+
 func TestPPTXInOffice(t *testing.T) {
 	if testing.Short() {
 		t.Skip("opens the file in LibreOffice")
@@ -460,7 +504,8 @@ html,body{margin:0;width:100%%;height:100%%;background:#fff;font-family:Georgia,
 .b{position:absolute;right:100px;bottom:100px;width:300px;height:200px;background:#ffdd2d;background-image:url(pic.png)}
 </style></head><body>
 <div class="t">%s</div><p class="s">Первая строка и <b>жирная</b> вторая строка достаточно длинная, чтобы перенестись</p>
-<div class="b"></div><img src="pic.png" width="40" height="40" style="position:absolute;left:10px;top:10px">
+<div class="b" onclick="evil()"></div><a href="javascript:evil()" onmouseover="evil()">x</a>
+<svg width="10" height="10"><rect width="10" height="10"><animate attributeName="x" to="5"/></rect></svg><img src="pic.png" width="40" height="40" style="position:absolute;left:10px;top:10px">
 </body></html>`
 
 func TestExportersInChrome(t *testing.T) {
@@ -578,6 +623,10 @@ func TestExportersInChrome(t *testing.T) {
 		}
 		if bad := remoteResources(page); len(bad) > 0 {
 			t.Errorf("the page still reaches for %v", bad)
+		}
+		if strings.Count(page, ` sandbox=""`) != len(titles) || strings.Contains(page, "javascript:") ||
+			strings.Contains(page, "&lt;animate") || strings.Contains(page, "evil()") {
+			t.Error("a frame is not sandboxed, or the page kept something that acts")
 		}
 		if !strings.Contains(page, "data:image/png;base64") || strings.Contains(page, "<script src") {
 			t.Error("the picture was not written in, or a script stayed")
