@@ -1,6 +1,7 @@
 // A small, live copy of a slide: its board in a frame scaled to the width of the box it stands in. Used for the next
 // slide of the presenter's panel and for the picture of a recording. Not interactive.
 import { useLayoutEffect, useRef } from 'react';
+import { postDeck } from '@/next/features/designly/deck/bridge';
 
 interface IDeckMiniProps {
   /** The board's address; null until the slot is open (an empty box keeps the place). */
@@ -27,7 +28,17 @@ const DeckMini = ({ src, w, h, title }: IDeckMiniProps) => {
   return (
     <div className="hx-deckm-mini" ref={box}>
       {src ? (
-        <iframe className="hx-deckm-mini__frame" src={src} title={title} tabIndex={-1} loading="lazy" />
+        <iframe
+          className="hx-deckm-mini__frame"
+          src={src}
+          title={title}
+          tabIndex={-1}
+          loading="lazy"
+          // The board draws the library's boards bar unless it is told the host draws its own.
+          onLoad={(event) =>
+            postDeck(event.currentTarget, src, { type: 'tk:tweaks-host', on: true, open: false })
+          }
+        />
       ) : null}
     </div>
   );
