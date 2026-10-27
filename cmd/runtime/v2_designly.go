@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -151,6 +152,12 @@ func (d *v2Designly) Create(ctx context.Context, c wire.DesignlyCreate) (wire.De
 		}
 		systemLine = line
 	}
+	if c.Deck != nil {
+		// Refused before anything is made: a template's variables that are not plain colours leave no empty project.
+		if err := design.ValidateDeckSettings(design.BuildDeckSettings(deckInit(c.Deck))); err != nil {
+			return wire.DesignlyCreated{}, createFailure(deckCreateFailure(err))
+		}
+	}
 	project, err := lib.CreateProject(c.Title)
 	if err != nil {
 		return wire.DesignlyCreated{}, createFailure(err)
@@ -169,10 +176,13 @@ func (d *v2Designly) Create(ctx context.Context, c wire.DesignlyCreate) (wire.De
 	if err != nil {
 		return wire.DesignlyCreated{}, notStarted(err.Error())
 	}
-	task := lib.NewProjectPrompt(project.Title, brief) + "\n\n" + lib.PagesHint(project.ID) + "\n\n" + kindLine(c.Kind)
-	if systemLine != "" {
-		task += "\n" + systemLine
+	// The settings are the deck's file before the agent starts: the page reads them, the agent is told them.
+	if c.Deck != nil {
+		if err := lib.InitDeck(project.ID, deckInit(c.Deck)); err != nil {
+			return wire.DesignlyCreated{}, notStarted(err.Error())
+		}
 	}
+	task := createTask(lib, project.ID, project.Title, brief, c, systemLine)
 	prompt := design.ContinuePrompt(art, task)
 	files := []string{file}
 	if c.Provider != wire.ProviderClaude {
@@ -196,6 +206,19 @@ func (d *v2Designly) Create(ctx context.Context, c wire.DesignlyCreate) (wire.De
 	return wire.DesignlyCreated{ID: project.ID, Title: project.Title, Conv: *res.ID}, nil
 }
 
+// createTask is the task of the first message of a new project: the library's start, the pages, what the project is,
+// and for a deck what the person asked of it.
+func createTask(lib *design.Library, id, title, brief string, c wire.DesignlyCreate, systemLine string) string {
+	task := lib.NewProjectPrompt(title, brief) + "\n\n" + lib.PagesHint(id) + "\n\n" + kindLine(c.Kind)
+	if c.Deck != nil {
+		task += "\n" + deckLine(c.Deck, lib.Config().Texts.CLI, id)
+	}
+	if systemLine != "" {
+		task += "\n" + systemLine
+	}
+	return task
+}
+
 func randomToken() string {
 	var b [8]byte
 	_, _ = rand.Read(b[:])
@@ -205,11 +228,77 @@ func randomToken() string {
 func kindLine(k wire.DesignKind) string {
 	switch k {
 	case wire.DesignSlides:
-		return locale.Pick("The project is a slide deck: every board is one 16:9 slide.", "Проект — презентация: каждая доска — один слайд 16:9.")
+		return locale.Pick("The project is a slide deck: every board is one 16:9 slide. Colour and type come from the --deck-* CSS "+
+			"variables of project/deck-theme.css (link it in every board's head; the runtime writes it from the deck's theme and "+
+			"font, never edit it) and from var(--deck-font): use the variables, no hard-coded colours or fonts, so a theme change "+
+			"restyles every slide. Name the blocks of a slide with data-block=\"<Name>\" (Title, Body, Diagram: the person points "+
+			"at them) and mark what appears on a click with data-step=\"1\", \"2\" and so on. A block the person has moved or "+
+			"retyped by hand (a translate: in its style, or a \"Manual edit\" entry in the history) is changed only when asked.",
+			"Проект — презентация: каждая доска — один слайд 16:9. Цвета и шрифт берутся из CSS-переменных --deck-* файла "+
+				"project/deck-theme.css (подключи его в head каждой доски; рантайм пишет его из темы и шрифта презентации, руками "+
+				"не правь) и из var(--deck-font): используй переменные, не вписывай цвета и шрифты, чтобы смена темы перекрашивала "+
+				"все слайды. Блоки слайда называй data-block=\"<Имя>\" (Заголовок, Текст, Схема: человек указывает на них), а то, что "+
+				"появляется по клику, помечай data-step=\"1\", \"2\" и так далее. Блок, который человек подвинул или переписал "+
+				"руками (translate: в его style или «Правка вручную» в истории), меняй только по просьбе.")
 	case wire.DesignDS:
 		return locale.Pick("The project is a design system: the boards show its components, tokens and rules.", "Проект — дизайн-система: доски показывают её компоненты, токены и правила.")
 	}
 	return locale.Pick("The project is a website: the boards are its pages.", "Проект — сайт: доски — его страницы.")
+}
+
+// deckInit is the create dialog's deck as the library keeps it.
+func deckInit(d *wire.DesignlyDeck) design.DeckInit {
+	in := design.DeckInit{Minutes: d.Minutes, Slides: d.Slides, Tone: design.DeckTone(d.Tone), Script: d.Script}
+	if d.Style != nil {
+		in.Source, in.Layouts, in.Vars = d.Style.Source, d.Style.Layouts, d.Style.Vars
+	}
+	return in
+}
+
+// deckCreateFailure makes a refusal of the deck's settings a bad request for the page, whatever else the library said.
+func deckCreateFailure(err error) error {
+	var de *design.DeckError
+	if errors.As(err, &de) {
+		return &design.CreateError{Msg: de.Msg}
+	}
+	return err
+}
+
+// deckLine is the line of the first message that tells the agent what the person asked of the deck, and how its notes
+// are kept (meta/notes, written with the CLI).
+func deckLine(d *wire.DesignlyDeck, cli, project string) string {
+	slides := locale.Pick("the number of slides is yours to pick for that length", "число слайдов подбери сам под эту длину")
+	if d.Slides != nil {
+		slides = locale.Pick(fmt.Sprintf("exactly %d slides", *d.Slides), fmt.Sprintf("ровно %d слайдов", *d.Slides))
+	}
+	tone := map[wire.DesignDeckTone][2]string{
+		wire.DesignDeckTone("talk"):  {"a live talk: plain spoken sentences", "живое выступление: простые разговорные фразы"},
+		wire.DesignDeckTone("biz"):   {"businesslike: precise, no chatter", "по-деловому: точно, без болтовни"},
+		wire.DesignDeckTone("short"): {"short: the fewest words that carry the point", "коротко: меньше слов, та же мысль"},
+	}[d.Tone]
+	out := locale.Pick(fmt.Sprintf("The deck: %d minutes, %s; tone: %s. Keep the slide count, the tone and the length; the settings are also in "+
+		"meta/deck.json (the runtime owns that file: do not edit it).", d.Minutes, slides, tone[0]),
+		fmt.Sprintf("Презентация: %d минут, %s; тон: %s. Держи число слайдов, тон и длину; настройки лежат и в "+
+			"meta/deck.json (файл ведёт рантайм: не правь его).", d.Minutes, slides, tone[1]))
+	if d.Script {
+		words := d.Minutes * 130
+		out += "\n" + locale.Pick(fmt.Sprintf("Write the speaker notes of every slide at about 130 words per minute (about %d words for the whole deck), in the "+
+			"tone above, with [pause] and [click] where the speaker pauses or clicks to the next step. Save each slide's notes with "+
+			"`%s design notes set %s \"<slide>\" --file -` (the text on stdin); never write meta/notes by hand.", words, cli, project),
+			fmt.Sprintf("Напиши заметки докладчика к каждому слайду из расчёта около 130 слов в минуту (около %d слов на всю презентацию) "+
+				"в нужном тоне, с [пауза] и [клик] там, где докладчик делает паузу или переходит к следующему шагу. Заметки слайда "+
+				"сохраняй командой `%s design notes set %s \"<слайд>\" --file -` (текст на stdin); meta/notes руками не пиши.", words, cli, project))
+	} else {
+		out += "\n" + locale.Pick("No speaker notes: the person speaks without a script. Do not write notes.",
+			"Заметок докладчика не нужно: человек говорит без сценария. Заметки не пиши.")
+	}
+	if d.Style != nil {
+		out += "\n" + locale.Pick(fmt.Sprintf("The look comes from the company template %q (%d slide layouts): its colours are already the --deck-* "+
+			"variables of project/deck-theme.css; build the slides on them and keep the template's character.", d.Style.Source, d.Style.Layouts),
+			fmt.Sprintf("Оформление берётся из шаблона компании %q (макетов слайдов: %d): его цвета уже лежат в переменных --deck-* файла "+
+				"project/deck-theme.css; собирай слайды на них и держи характер шаблона.", d.Style.Source, d.Style.Layouts))
+	}
+	return out
 }
 
 // systemLine is the line of the first message that names the design system to build on.

@@ -55,6 +55,10 @@ DESIGN PROJECTS
                                     a new title (and file name); the id, and the page's claims, stay
   harnessly design page remove <project> <page>
                                     the board file and the page go to the library's .trash/
+  harnessly design notes get <project> [<page>]
+                                    a presentation's speaker notes: every slide with its length, or one slide's text
+  harnessly design notes set <project> <page> [--file PATH|-]
+                                    save a slide's speaker notes (the text from a file or stdin)
   harnessly design kit install ID VERSION TARBALL|URL    install a UI kit version for boards ("help design kit")
   harnessly design kit list                              the installed kits
   harnessly design timeline DESIGN [--from T] [--to T] [--around T --window 30s]
@@ -135,7 +139,7 @@ Show or hide the whole right pane for the person.
 What you asked the pane for in the last day (and whether the person has seen it) and, when their page is open, which
 tabs the pane has and which is in front.
 `,
-	"design": `harnessly design page list|create|rename|remove, harnessly design migrate
+	"design": `harnessly design page list|create|rename|remove, harnessly design notes get|set, harnessly design migrate
 
 A design project with meta/ keeps one file per page, meta/pages/<id>.json, under a permanent id (a ULID); its
 project/canvas.json and artifact.json are built from meta/ by the runtime. Change the pages with these commands:
@@ -145,6 +149,13 @@ project/canvas.json and artifact.json are built from meta/ by the runtime. Chang
   harnessly design page create shop-admin --title "Payouts, dark" --variant-of "Payouts"
   harnessly design page rename shop-admin 01JB8Z6E7XQ4M2N3P5R6S7T8V9 --title "Payouts list"
   harnessly design page remove shop-admin "Payouts, dark"
+
+A presentation (a project of the kind slides) keeps each slide's speaker notes in meta/notes/<page>.md. Read and write
+them with the commands, not by hand: a slide is named by its id, board file or title.
+
+  harnessly design notes get shop-deck
+  harnessly design notes get shop-deck "Pricing"
+  harnessly design notes set shop-deck "Pricing" --file -    (the text on stdin)
 
 design migrate works on the library folder itself, without the runtime: every project without meta/ gets one built
 from what the library shows now (same boards, order, titles, sizes). It writes only meta/, project/canvas.json and
