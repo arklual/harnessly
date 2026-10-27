@@ -108,6 +108,7 @@ func newCoreAgents(c coreAgentsConfig) *coreAgents {
 	}
 	// The Telegram bots go into the prompt of every agent that starts (internal/notifybots).
 	bots, promptDir := notifybots.Open(c.DataDir), filepath.Join(c.DataDir, "launch-prompts")
+	shared := notifySharedFor(c.DataDir)
 	return &coreAgents{
 		profiles: profiles,
 		checker:  preflight.New(c.Home),
@@ -116,7 +117,7 @@ func newCoreAgents(c coreAgentsConfig) *coreAgents {
 		claude: claude.LaunchConfig{
 			HooksPath:     filepath.Join(c.DataDir, "hooks.json"),
 			MCPConfigPath: filepath.Join(c.DataDir, "preview-mcp.json"),
-			WorkspacePrompt: withNotifyBots(bots, promptDir,
+			WorkspacePrompt: withNotifyBots(bots, shared, promptDir,
 				func(ws string) string { return filepath.Join(c.DataDir, "workspaces", ws, "claude-prompt.md") }),
 			PluginDir:       pluginDirOnce(c.SkillsPluginDir),
 			JoinDir:         filepath.Join(c.DataDir, "launch-prompts"),
@@ -131,7 +132,7 @@ func newCoreAgents(c coreAgentsConfig) *coreAgents {
 		codexArgs: codex.LaunchConfig{
 			Hooks: &codex.HookConfig{Script: filepath.Join(c.DataDir, "codex-hook.sh"), UserConfig: filepath.Join(c.Home, ".codex", "config.toml")},
 			MCP:   codexMCP(c),
-			WorkspacePrompt: withNotifyBots(bots, promptDir,
+			WorkspacePrompt: withNotifyBots(bots, shared, promptDir,
 				func(ws string) string { return filepath.Join(c.DataDir, "workspaces", ws, "codex-prompt.md") }),
 			SkipPermissions:  skipPermissions(c.ConfigFile),
 			PassServiceEnv:   c.PassServiceEnv,

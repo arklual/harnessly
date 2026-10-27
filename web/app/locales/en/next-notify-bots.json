@@ -46,5 +46,19 @@
   "next.notifyBots.reason.bad-instruction": "The instruction is longer than 2000 characters",
   "next.notifyBots.reason.expired": "The code expired: nobody pressed Start within 10 minutes. Bind the chat again",
   "next.notifyBots.reason.failed": "The machine could not save the bots",
-  "next.notifyBots.reason.other": "It did not work: {code}"
+  "next.notifyBots.reason.not-linked": "Connect Telegram first",
+  "next.notifyBots.reason.no-shared": "There is no shared bot here",
+  "next.notifyBots.reason.offline": "The platform did not answer — showing what was seen last. Try again",
+  "next.notifyBots.reason.disabled": "Your own bots are switched off: notifications go through the shared bot",
+  "next.notifyBots.reason.other": "It did not work: {code}",
+  "next.notifyShared.foot": "The harnessly bot writes. Disconnect here or with /stop in the bot.",
+  "next.notifyShared.none": "An agent will message you on Telegram when a long task is done or it needs your answer.",
+  "next.notifyShared.connect": "Connect Telegram",
+  "next.notifyShared.waiting": "Press Start in the chat with the bot that opened…",
+  "next.notifyShared.notOpened": "Telegram did not open?",
+  "next.notifyShared.openAgain": "Open it again",
+  "next.notifyShared.linked": "Connected: {chat}",
+  "next.notifyShared.unlink": "Disconnect",
+  "next.notifyShared.unlinkSure": "Disconnect?",
+  "next.notifyShared.instruction.hint": "Agents on all your machines see this instruction and write only as it says."
 }

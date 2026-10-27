@@ -46,5 +46,19 @@
   "next.notifyBots.reason.bad-instruction": "Инструкция длиннее 2000 символов",
   "next.notifyBots.reason.expired": "Код устарел: никто не нажал Start за 10 минут. Привяжите чат ещё раз",
   "next.notifyBots.reason.failed": "Машина не смогла сохранить ботов",
-  "next.notifyBots.reason.other": "Не получилось: {code}"
+  "next.notifyBots.reason.not-linked": "Сначала подключите Telegram",
+  "next.notifyBots.reason.no-shared": "Общего бота здесь нет",
+  "next.notifyBots.reason.offline": "Платформа не ответила — показано последнее известное. Попробуйте ещё раз",
+  "next.notifyBots.reason.disabled": "Свои боты сейчас выключены: уведомления идут через общий бот",
+  "next.notifyBots.reason.other": "Не получилось: {code}",
+  "next.notifyShared.foot": "Пишет бот harnessly. Отключить можно здесь или командой /stop в боте.",
+  "next.notifyShared.none": "Агент напишет в Telegram, когда закончит долгую задачу или понадобится ваш ответ.",
+  "next.notifyShared.connect": "Подключить Telegram",
+  "next.notifyShared.waiting": "Нажмите Start в открывшемся чате с ботом…",
+  "next.notifyShared.notOpened": "Telegram не открылся?",
+  "next.notifyShared.openAgain": "Открыть ещё раз",
+  "next.notifyShared.linked": "Подключено: {chat}",
+  "next.notifyShared.unlink": "Отключить",
+  "next.notifyShared.unlinkSure": "Точно отключить?",
+  "next.notifyShared.instruction.hint": "Агенты на всех ваших машинах видят эту инструкцию и пишут только по ней."
 }

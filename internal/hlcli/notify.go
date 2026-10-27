@@ -6,8 +6,17 @@ import (
 	"strings"
 )
 
-// The Telegram bots the person linked for notifications (internal/notifybots): the runtime holds their tokens and
-// sends; this command only names a bot and the text.
+// Telegram notifications (internal/notifybots): the person's Telegram connected to the shared bot, and bots of their
+// own where those are allowed. The runtime (or the cloud) holds the tokens and sends; this command only gives the text
+// and, for a bot of the person's own, its name.
+
+type notifyShared struct {
+	Enabled     bool   `json:"enabled"`
+	Bot         string `json:"bot"`
+	Linked      bool   `json:"linked"`
+	Chat        string `json:"chat"`
+	Instruction string `json:"instruction"`
+}
 
 type notifyBot struct {
 	ID          string `json:"id"`
@@ -31,6 +40,10 @@ var notifyReasons = map[string]string{
 	"unreachable":   "Telegram did not answer, try again later",
 	"rejected":      "Telegram refused the message",
 	"failed":        "the runtime could not read its bots",
+	"not-linked":    "the person has not connected Telegram: Settings → Notifications → «Connect Telegram»",
+	"no-shared":     "there is no shared bot here: send through a bot of the person's own with --bot (harnessly notify list)",
+	"offline":       "the platform did not answer, try again later",
+	"disabled":      "bots of the person's own are switched off: send without --bot",
 }
 
 func (c *cli) notify(args []string) error {
@@ -38,7 +51,7 @@ func (c *cli) notify(args []string) error {
 		return c.notifySend(args[1:])
 	}
 	if len(args) > 0 && args[0] != "list" && args[0] != "ls" {
-		return usageErr("notify takes list or send: harnessly notify [list], harnessly notify send --bot NAME TEXT...")
+		return usageErr("notify takes list or send: harnessly notify [list], harnessly notify send [--bot NAME] TEXT...")
 	}
 	raw, err := c.request("GET", "/api/cli/notify/bots", nil, nil)
 	if err != nil {
@@ -49,10 +62,25 @@ func (c *cli) notify(args []string) error {
 		return nil
 	}
 	var out struct {
-		Bots []notifyBot `json:"bots"`
+		Bots   []notifyBot   `json:"bots"`
+		Shared *notifyShared `json:"shared"`
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return err
+	}
+	if sh := out.Shared; sh != nil && sh.Enabled {
+		if sh.Linked {
+			c.out("Telegram\t@%s → %s\t(send without --bot)\n", sh.Bot, sh.Chat)
+		} else {
+			c.out("Telegram\t@%s (not connected: the person connects it in Settings → Notifications)\n", sh.Bot)
+		}
+		instruction := strings.TrimSpace(sh.Instruction)
+		if instruction == "" {
+			instruction = "(no instruction: only when the person asks)"
+		}
+		for _, line := range strings.Split(instruction, "\n") {
+			c.out("\t%s\n", line)
+		}
 	}
 	for _, b := range out.Bots {
 		chat := "→ " + b.Chat
@@ -68,7 +96,7 @@ func (c *cli) notify(args []string) error {
 			c.out("\t%s\n", line)
 		}
 	}
-	if len(out.Bots) == 0 {
+	if len(out.Bots) == 0 && (out.Shared == nil || !out.Shared.Enabled) {
 		c.out("no bots: the person links them in Settings → Notifications\n")
 	}
 	return nil
@@ -94,8 +122,8 @@ func (c *cli) notifySend(args []string) error {
 			words = append(words, a)
 		}
 	}
-	if bot == "" || len(words) == 0 {
-		return usageErr("notify send needs the bot and the text: harnessly notify send --bot NAME TEXT... (or - to read stdin)")
+	if len(words) == 0 {
+		return usageErr("notify send needs the text: harnessly notify send [--bot NAME] TEXT... (or - to read stdin)")
 	}
 	text := strings.Join(words, " ")
 	if text == "-" {
@@ -122,7 +150,10 @@ func (c *cli) notifySend(args []string) error {
 	_ = json.Unmarshal(raw, &r)
 	if status >= 200 && status < 300 {
 		if !c.json {
-			c.out("sent → %s (%s)", r.Chat, r.Bot)
+			c.out("sent → %s", r.Chat)
+			if r.Bot != "" {
+				c.out(" (%s)", r.Bot)
+			}
 			if r.Messages > 1 {
 				c.out(", %d messages", r.Messages)
 			}

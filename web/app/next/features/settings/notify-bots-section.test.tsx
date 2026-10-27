@@ -121,6 +121,12 @@ describe('Telegram bots in Settings', () => {
       const body = typeof init.body === 'string' ? JSON.parse(init.body) : null;
       const method = init.method ?? 'GET';
       calls.push({ method, url, body });
+      if (url.includes('/notify-shared'))
+        return json(200, {
+          shared: { enabled: false, bot: '', chat: null, instruction: '', binding: null },
+          ownBots: true,
+          problem: '',
+        });
       if (method === 'GET') return json(200, { bots });
       if (method === 'POST' && url.includes('/notify-bots?')) {
         if (body.token !== TOKEN) return json(400, { error: 'invalid-token' });

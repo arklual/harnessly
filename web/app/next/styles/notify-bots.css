@@ -178,6 +178,17 @@
   padding-top: 2px;
 }
 
+/* The shared bot (TCK-3232): the connection and the one instruction in a single card. */
+.hx-nb-shared {
+  display: grid;
+  gap: 16px;
+  padding: 16px;
+}
+.hx-nb-shared .hx-key-form__err,
+.hx-nb-shared .hx-preset__test {
+  margin-top: 10px;
+}
+
 .hx-nb-add__btn {
   display: flex;
   align-items: center;
