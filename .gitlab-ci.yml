@@ -16,7 +16,7 @@
 # The hub image (jobs `harnessly-hub-*`), whole from the shared ci-cd components like ai-landing and the other services:
 #   MR          -> harnessly-hub-go (only the hub binary fingerprint) + candidate image sha-<SHA> of the Dockerfile target `hub`
 #   merge main  -> semantic-release cuts a plain semver tag X.Y.Z from the conventional commits
-#   tag X.Y.Z   -> promotion of the same image; production is the manual gitops bridge (k8s-infra, service harnessly-hub)
+#   tag X.Y.Z   -> promotion of the same image, then the gitops bridge to production by itself (k8s-infra, service harnessly-hub)
 # The two never meet: a binary tag is `vX.Y.Z` (the build jobs), a plain `X.Y.Z` is the hub's (the components'
 # rules match only that regex; semantic-release runs on a push to the default branch only), and the project's verify
 # jobs do not run on a plain semver tag.
@@ -149,6 +149,15 @@ include:
 
 # One cache per lockfile, not per branch: keyed by ref, every branch and tag left its own ~0.5 GB archive on the
 # runner, once per concurrent slot, and filled its disk (OPS-320). Go trims build cache entries unused for 5 days.
+
+# The hub goes to production by itself on every release tag, as ai.ticksly.ru does on every merge: app.harnessly.ru
+# always runs what main has (27.10.2026). The component makes the bridge manual; this override starts it at once.
+# A bad release is undone with the manual `harnessly-hub-gitops-rollback` of the same pipeline.
+harnessly-hub-gitops-production:
+  when: on_success
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
+      when: on_success
 
 # --- The project's own pipeline -------------------------------------------------------------------------------------
 
