@@ -47,5 +47,6 @@ import '@/next/styles/settings.css';
 import '@/next/styles/providers.css';
 import '@/next/styles/notify-bots.css';
 import '@/next/styles/notices.css';
+import '@/next/styles/whats-new.css';
 import '@/next/styles/motion.css';
 import '@/next/styles/header.css';
