@@ -9,7 +9,7 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/ly-solutions/harnessly/internal/agent"
+	"github.com/ly-solutions/harnessly/internal/jsonlog"
 )
 
 // The replica socket (TCK-3194): GET /api/v2/replica, read by the machine agent next door over loopback, on the page's
@@ -139,7 +139,7 @@ func (s *Server) replicaConvs(ctx context.Context, send func([]byte)) {
 	defer cancel()
 	snap, err := s.Service.Conversations(ctx)
 	if err != nil {
-		agent.Log("warn", "v2 replica: the chat list failed", agent.F{K: "error", V: err.Error()})
+		jsonlog.Log("warn", "v2 replica: the chat list failed", jsonlog.F{K: "error", V: err.Error()})
 		return
 	}
 	b, err := json.Marshal(map[string]any{"k": "convs", "conversations": snap.Conversations})
