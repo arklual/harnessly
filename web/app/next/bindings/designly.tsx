@@ -21,6 +21,8 @@ import { goTo, ROUTE } from '@/next/routes/routes';
 import { toast } from '@/next/ui/toast';
 import { firstChoice, pickerAgents, type IModelChoice } from '@/next/features/composer/agents';
 import { useVoice } from '@/next/bindings/use-voice';
+import { DECK_NEW_DRAFT } from '@/next/features/designly/deck/deck-create';
+import { setDraftText } from '@/next/stores/drafts';
 import { useMachine } from '@/next/stores/machines';
 import { t } from '@/next/i18n';
 
@@ -223,6 +225,12 @@ const DesignlyView = ({ machine }: IDesignlyViewProps) => {
           locked: false,
           offersUltracode: false,
           onChange: setPicked,
+        },
+        onDeck: () => {
+          // The brief typed so far goes with the person to the deck's create screen.
+          if (brief.trim()) setDraftText(DECK_NEW_DRAFT, brief);
+          setBrief('');
+          goTo({ kind: ROUTE.designlyNew });
         },
         voice: {
           recording: voice.recording,

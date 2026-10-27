@@ -41,6 +41,9 @@
   "next.deck.comments.who": "{who} · слайд {n}",
   "next.deck.create.attach": "Приложить",
   "next.deck.create.brief": "О чём презентация",
+  "next.deck.create.previewBody": "Текст слайда",
+  "next.deck.create.previewFonts": "{head} · {body}",
+  "next.deck.create.previewHead": "Заголовок слайда",
   "next.deck.create.script": "Текст для суфлёра",
   "next.deck.create.settingsChip": "≈ {m} мин · {s} сл.",
   "next.deck.create.styleBody": {
@@ -51,6 +54,7 @@
   },
   "next.deck.create.styleChip": "стиль",
   "next.deck.create.styleTitle": "Стиль компании из шаблона",
+  "next.deck.create.styleUnreadable": "Не удалось прочитать стиль из «{name}»",
   "next.deck.create.styleView": "Посмотреть",
   "next.deck.create.submit": "Создать",
   "next.deck.create.title": "Новая презентация",
