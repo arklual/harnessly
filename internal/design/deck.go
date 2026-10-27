@@ -62,6 +62,12 @@ func (l *Library) deckFile(id, rel string) string {
 	return filepath.Join(l.ArtifactDir(id), filepath.FromSlash(rel))
 }
 
+// IsDeck: the project is a deck. Every deck keeps its settings file from the moment it is made, and the file lives in
+// the project's folder, so every runtime of a shared library tells a deck the same way.
+func (l *Library) IsDeck(id string) bool {
+	return IsLibraryID(id) && isRealFile(l.deckFile(id, DeckSettingsFile))
+}
+
 // requireDeck: the project exists; its model may be nil (a project without meta/ has no slides).
 func (l *Library) requireDeck(id string) error {
 	if !IsLibraryID(id) || !isRealDir(l.ProjectDir(id)) {
@@ -122,8 +128,8 @@ func ValidateDeckSettings(s DeckSettings) error {
 	if s.V != 1 {
 		return deckErr(http400, "settings.v must be 1", "settings.v должен быть 1")
 	}
-	if s.Minutes < DeckMinutesMin || s.Minutes > DeckMinutesMax {
-		return deckErr(http400, "minutes: from 1 to 180", "minutes: от 1 до 180")
+	if s.Minutes != 0 && (s.Minutes < DeckMinutesMin || s.Minutes > DeckMinutesMax) {
+		return deckErr(http400, "minutes: from 1 to 180, or 0 for any", "minutes: от 1 до 180 или 0, если не важно")
 	}
 	if s.Slides != nil && (*s.Slides < DeckSlidesMin || *s.Slides > DeckSlidesMax) {
 		return deckErr(http400, "slides: from 2 to 40, or none", "slides: от 2 до 40 или пусто")

@@ -57,7 +57,7 @@ func TestCreateCode(t *testing.T) {
 	if !codeRe.MatchString(out.Code) {
 		t.Errorf("code = %q", out.Code)
 	}
-	if want := "curl -fsSL " + f.s.URL + "/install | sh -s -- --token " + out.Code + " --profile dir"; out.Command != want {
+	if want := "curl -fsSL " + f.s.URL + "/install | sudo sh -s -- --token " + out.Code + " --profile dir"; out.Command != want {
 		t.Errorf("command = %q\nwant      %q", out.Command, want)
 	}
 	if want := f.s.Clock.Now().Add(30 * time.Minute).UTC().Format(time.RFC3339); out.ExpiresAt != want || out.Profile != "dir" {
@@ -654,6 +654,65 @@ func TestRevoke(t *testing.T) {
 	// Its key does not dial again.
 	if code, _ := a.TryConnect(); code != http.StatusForbidden {
 		t.Errorf("redial of a revoked machine: %d, want 403", code)
+	}
+}
+
+// A machine removes itself with the signature of its own key: no cookie, no person.
+func TestMachineUnlinksItself(t *testing.T) {
+	f := setup(t)
+	stream := f.owner.Events(f.spaceID)
+	a := f.owner.Machine(f.spaceID, nil)
+	other := f.owner.Machine(f.spaceID, nil)
+
+	// A dial's signature is no unlink, and a signature of another machine's key is nothing.
+	host, _ := hubproto.DialHost(f.s.Cfg.PublicURL)
+	dialAuth, _ := hubproto.SignDial(a.Priv, a.MachineID, f.s.Clock.Now(), host)
+	if code := a.UnlinkWith(dialAuth); code != http.StatusUnauthorized {
+		t.Errorf("a dial signature unlinked: %d", code)
+	}
+	strangerAuth, _ := hubproto.SignUnlink(other.Priv, a.MachineID, f.s.Clock.Now(), host)
+	if code := a.UnlinkWith(strangerAuth); code != http.StatusUnauthorized {
+		t.Errorf("another key unlinked: %d", code)
+	}
+	if r := f.owner.Do("GET", "/api/machines/"+a.MachineID, nil); r.Code != 200 {
+		t.Fatalf("machine gone after refused requests: %s", r)
+	}
+
+	if code := a.Unlink(); code != http.StatusNoContent {
+		t.Fatalf("unlink: %d", code)
+	}
+	if code := a.WaitClosed(); code != 4010 {
+		t.Errorf("close code = %d, want 4010", code)
+	}
+	ev := stream.Await("machineRemoved", func(e hubtest.Event) bool { return e.Name == "machineRemoved" })
+	if !strings.Contains(string(ev.Data), a.MachineID) {
+		t.Errorf("event = %s", ev.Data)
+	}
+	if r := f.owner.Do("GET", "/api/machines/"+a.MachineID, nil); r.Code != 404 {
+		t.Errorf("unlinked machine: %s", r)
+	}
+	// Again: the machine is gone, which the agent reads as done.
+	if code := a.Unlink(); code != http.StatusForbidden {
+		t.Errorf("second unlink: %d, want 403", code)
+	}
+	if r := f.owner.Do("GET", "/api/machines/"+other.MachineID, nil); r.Code != 200 {
+		t.Errorf("the other machine: %s", r)
+	}
+}
+
+func TestInstallCommandNeedsSudoOnlyForDir(t *testing.T) {
+	f := setup(t)
+	for profile, shell := range map[string]string{"dir": "sudo sh", "full": "sh"} {
+		body := map[string]any{"profile": profile, "confirmFull": true}
+		r := f.owner.Do("POST", "/api/spaces/"+f.spaceID+"/machines/codes", body)
+		if r.Code != 201 {
+			t.Fatal(r)
+		}
+		var out struct{ Command string }
+		r.JSON(&out)
+		if want := "/install | " + shell + " -s -- --token "; !strings.Contains(out.Command, want) {
+			t.Errorf("%s: %q lacks %q", profile, out.Command, want)
+		}
 	}
 }
 

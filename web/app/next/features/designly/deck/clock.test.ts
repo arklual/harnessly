@@ -31,6 +31,7 @@ describe('slideBudgets', () => {
   });
   it('has nothing for no slides', () => {
     expect(slideBudgets([], 10)).toEqual([]);
+    expect(slideBudgets([30, 90], 0)).toEqual([30, 90]);
   });
 });
 

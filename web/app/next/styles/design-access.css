@@ -698,6 +698,11 @@
 .hx-acc-card .hx-acc-ask {
   width: 100%;
 }
+.hx-acc-card__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 
 /* The phone: the roles in their short words, so the addresses keep their room */
 @media (max-width: 600px) {

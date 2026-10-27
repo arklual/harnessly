@@ -17,6 +17,9 @@ const (
 	DialScheme = "Harnessly-Ed25519"
 	// DialDomain is the first line of the signed message: a signature made for the dial is good for nothing else.
 	DialDomain = "harnessly-agent-dial-v1"
+	// UnlinkDomain is the first line of the message signed to unlink a machine from its hub: a signature made for the
+	// dial cannot remove a machine, nor the other way round.
+	UnlinkDomain = "harnessly-agent-unlink-v1"
 	// DialWindow is how far the dial's time may be from the hub's clock, either way.
 	DialWindow = 120 * time.Second
 	// NonceMemory is how long the hub remembers a nonce of a machine: a dial replayed inside it is refused.
@@ -45,7 +48,11 @@ type DialAuth struct {
 // DialMessage is what the agent signs: the domain, the machine, the time, the nonce and the host it dials, one per line.
 // host is the one DialHost gives.
 func DialMessage(machineID string, t int64, nonce, host string) []byte {
-	return []byte(strings.Join([]string{DialDomain, machineID, strconv.FormatInt(t, 10), nonce, host}, "\n"))
+	return signedMessage(DialDomain, machineID, t, nonce, host)
+}
+
+func signedMessage(domain, machineID string, t int64, nonce, host string) []byte {
+	return []byte(strings.Join([]string{domain, machineID, strconv.FormatInt(t, 10), nonce, host}, "\n"))
 }
 
 // DialHost is the host of a dial URL as both sides spell it in the signature: lower-case, with the port only when it is
@@ -72,6 +79,16 @@ func DialHost(rawURL string) (string, error) {
 
 // SignDial makes the Authorization header value for a dial to host (see DialHost) at now, with a fresh nonce.
 func SignDial(priv ed25519.PrivateKey, machineID string, now time.Time, host string) (string, error) {
+	return signHeader(DialDomain, priv, machineID, now, host)
+}
+
+// SignUnlink makes the Authorization header value of the request that removes the machine from its hub. It has the
+// shape of a dial's, signed under UnlinkDomain.
+func SignUnlink(priv ed25519.PrivateKey, machineID string, now time.Time, host string) (string, error) {
+	return signHeader(UnlinkDomain, priv, machineID, now, host)
+}
+
+func signHeader(domain string, priv ed25519.PrivateKey, machineID string, now time.Time, host string) (string, error) {
 	if len(priv) != ed25519.PrivateKeySize {
 		return "", errors.New("not an Ed25519 private key")
 	}
@@ -81,7 +98,7 @@ func SignDial(priv ed25519.PrivateKey, machineID string, now time.Time, host str
 	}
 	nonce := b64.EncodeToString(raw)
 	t := now.Unix()
-	sig := ed25519.Sign(priv, DialMessage(machineID, t, nonce, strings.ToLower(host)))
+	sig := ed25519.Sign(priv, signedMessage(domain, machineID, t, nonce, strings.ToLower(host)))
 	return fmt.Sprintf("%s m=%s, t=%d, n=%s, s=%s", DialScheme, machineID, t, nonce, b64.EncodeToString(sig)), nil
 }
 
@@ -145,6 +162,15 @@ func validToken(s string) bool {
 // VerifyDial checks the signature of a parsed dial against the machine's public key and the host the hub is reached
 // at, and the time window. The nonce memory is the hub's.
 func VerifyDial(pub ed25519.PublicKey, a DialAuth, host string, now time.Time) error {
+	return verifyHeader(DialDomain, pub, a, host, now)
+}
+
+// VerifyUnlink is VerifyDial for the header SignUnlink made.
+func VerifyUnlink(pub ed25519.PublicKey, a DialAuth, host string, now time.Time) error {
+	return verifyHeader(UnlinkDomain, pub, a, host, now)
+}
+
+func verifyHeader(domain string, pub ed25519.PublicKey, a DialAuth, host string, now time.Time) error {
 	if len(pub) != ed25519.PublicKeySize {
 		return errDialSig
 	}
@@ -156,7 +182,7 @@ func VerifyDial(pub ed25519.PublicKey, a DialAuth, host string, now time.Time) e
 	if err != nil || len(sig) != ed25519.SignatureSize {
 		return errDialHeader
 	}
-	if !ed25519.Verify(pub, DialMessage(a.MachineID, a.T, a.Nonce, strings.ToLower(host)), sig) {
+	if !ed25519.Verify(pub, signedMessage(domain, a.MachineID, a.T, a.Nonce, strings.ToLower(host)), sig) {
 		return errDialSig
 	}
 	return nil

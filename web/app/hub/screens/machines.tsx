@@ -638,9 +638,15 @@ const CommandCard = ({
   const expired = new Date(issued.expiresAt).getTime() <= now;
   return (
     <Card>
-      <StepLine n={1}>{t('machines.cmd.run', { until: hhmm(issued.expiresAt) })}</StepLine>
-      <CopyBox text={issued.command} label={t('machines.cmd.copy')} />
-      <StepLine n={2}>{t('machines.cmd.appears')}</StepLine>
+      {machine ? (
+        <Msg tone="success">{t('machines.cmd.used', { name: machine.name })}</Msg>
+      ) : (
+        <>
+          <StepLine n={1}>{t('machines.cmd.run', { until: hhmm(issued.expiresAt) })}</StepLine>
+          <CopyBox text={issued.command} label={t('machines.cmd.copy')} />
+        </>
+      )}
+      <StepLine n={machine ? 1 : 2}>{t('machines.cmd.appears')}</StepLine>
       {expired && !machine ? (
         <Msg
           tone="warn"

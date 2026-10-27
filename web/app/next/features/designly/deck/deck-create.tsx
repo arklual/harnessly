@@ -1,6 +1,8 @@
 // The create screen of a presentation (board scene «Создание»): the brief, files that come along, the settings chip,
-// the prompter switch, «Создать», and the card of a company template when a .pptx is attached. The settings open as a
-// popover or, on a phone, a sheet (deck-settings.tsx). A template is read by the runtime (pptx-style) for its colours,
+// the design system chip (a system of the machine, a company template from a .pptx, or none), the prompter switch,
+// «Создать», and the card of a company template when a .pptx is attached. The length and the slide count are optional:
+// the settings chip says only what was set. The settings open as a popover under the composer or, on a phone, a
+// sheet (deck-settings.tsx). A template is read by the runtime (pptx-style) for its colours,
 // fonts and layouts; the file also goes with the brief as an attachment. A brief sent waits for the runtime.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useUploads } from '@/next/bindings/use-uploads';
@@ -9,10 +11,11 @@ import {
   DEFAULT_CREATE_SETTINGS,
   deckTitleOf,
   isPptx,
-  slidesOf,
   toWireDeck,
   type IDeckCreateSettings,
 } from '@/next/features/designly/deck/create-settings';
+import DsPicker from '@/next/features/designly/ds-picker';
+import type { IDesignSystem } from '@/next/features/designly/api';
 import DeckSettings from '@/next/features/designly/deck/deck-settings';
 import type { IDeckPptxStyle } from '@/next/features/designly/deck/types';
 import type { DesignlyDeck, MachineId } from '@/next/protocol/v2';
@@ -29,11 +32,15 @@ export interface IDeckCreateInput {
   title: string;
   brief: string;
   deck: DesignlyDeck;
+  /** The machine's design system the deck is built on; null for none. */
+  designSystem: string | null;
   attachmentIds: string[];
 }
 
 interface IDeckCreateProps {
   machine: MachineId;
+  /** The design systems the machine has (the same offer as a site's start). */
+  systems: readonly IDesignSystem[];
   onBack: () => void;
   /** Sends the brief; resolves once the runtime made the project, rejects when it did not (the screen stays). */
   onCreate: (input: IDeckCreateInput) => Promise<void>;
@@ -83,24 +90,55 @@ const StylePreview = ({ style }: { style: IDeckPptxStyle }) => {
   );
 };
 
-const DeckCreate = ({ machine, onBack, onCreate }: IDeckCreateProps) => {
+/** What the settings chip says: «Настройки» alone while nothing is set, else only what was set. */
+const chipLabel = ({ minutes, slides }: IDeckCreateSettings): string => {
+  if (minutes !== null && slides !== null) return t('next.deck.create.chipBoth', { m: minutes, s: slides });
+  if (minutes !== null) return t('next.deck.create.chipMinutes', { m: minutes });
+  if (slides !== null) return plural(slides, 'next.deck.create.chipSlides', { n: slides });
+  return t('next.deck.create.settingsChip');
+};
+
+const DeckCreate = ({ machine, systems, onBack, onCreate }: IDeckCreateProps) => {
   const draft = useDraft(DECK_NEW_DRAFT);
   const brief = draft?.text ?? '';
   const uploads = useUploads(machine, DECK_NEW_DRAFT, draft?.attachments ?? []);
   const [settings, setSettings] = useState<IDeckCreateSettings>(DEFAULT_CREATE_SETTINGS);
   const [open, setOpen] = useState(false);
+  const [ds, setDs] = useState<string | null>(null);
+  const [box, setBox] = useState<HTMLElement | null>(null);
   const [reads, setReads] = useState<TStyleRead[]>([]);
   const [peek, setPeek] = useState(false);
   const [sending, setSending] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const templatePicker = useRef<HTMLInputElement>(null);
 
   const style = reads.find((r) => r.state === 'ok')?.style ?? null;
   const reading = reads.some((r) => r.state === 'reading');
   const styled = style !== null && settings.useStyle;
 
+  // A look comes from one place: a design system or the company template, the last one chosen.
+  const chooseSystem = (id: string | null) => {
+    setDs(id);
+    setSettings((now) => ({ ...now, useStyle: false }));
+  };
+  const chooseTemplate = () => {
+    if (style) {
+      setDs(null);
+      setSettings((now) => ({ ...now, useStyle: true }));
+    } else templatePicker.current?.click();
+  };
+  const changeSettings = (next: IDeckCreateSettings) => {
+    if (next.useStyle && !settings.useStyle) setDs(null);
+    setSettings(next);
+  };
+
   const addFiles = (files: File[]) => {
     uploads.onFiles(files);
+    if (files.some((f) => isPptx(f.name))) {
+      setDs(null);
+      setSettings((now) => ({ ...now, useStyle: true }));
+    }
     for (const file of files.filter((f) => isPptx(f.name))) {
       setReads((rows) => [
         ...rows.filter((r) => r.name !== file.name),
@@ -148,6 +186,7 @@ const DeckCreate = ({ machine, onBack, onCreate }: IDeckCreateProps) => {
       title: deckTitleOf(text),
       brief: text,
       deck: toWireDeck(settings, style),
+      designSystem: ds,
       attachmentIds: uploads.ready.map((a) => a.id),
     })
       .then(() => {
@@ -189,10 +228,11 @@ const DeckCreate = ({ machine, onBack, onCreate }: IDeckCreateProps) => {
 
       <div className="hx-deck-new__stage">
         <h2>{t('next.deck.create.title')}</h2>
-        <div className="hx-deck-box">
+        <div className="hx-deck-box" ref={setBox}>
           <textarea
             ref={field}
             aria-label={t('next.deck.create.brief')}
+            placeholder={t('next.deck.create.placeholder')}
             value={brief}
             disabled={sending}
             onChange={(event) => setDraftText(DECK_NEW_DRAFT, event.target.value)}
@@ -249,6 +289,17 @@ const DeckCreate = ({ machine, onBack, onCreate }: IDeckCreateProps) => {
                 event.target.value = '';
               }}
             />
+            <input
+              ref={templatePicker}
+              type="file"
+              accept=".pptx"
+              hidden
+              tabIndex={-1}
+              onChange={(event) => {
+                addFiles([...(event.target.files ?? [])]);
+                event.target.value = '';
+              }}
+            />
             <button
               type="button"
               className="hx-btn"
@@ -260,16 +311,31 @@ const DeckCreate = ({ machine, onBack, onCreate }: IDeckCreateProps) => {
             >
               <Icon name="paperclip" />
             </button>
+            <DsPicker
+              systems={systems}
+              value={ds}
+              shown
+              variant="chip"
+              emptyLabel={t('next.deck.create.dsChip')}
+              onChange={chooseSystem}
+              extra={{
+                label: t('next.deck.create.dsTemplate'),
+                desc: t('next.deck.create.dsTemplateDesc'),
+                active: styled,
+                name: style?.name ?? '',
+                onPick: chooseTemplate,
+              }}
+            />
             <button
               type="button"
               className="hx-deck-chip"
+              data-on={open ? '1' : '0'}
               aria-expanded={open}
               aria-haspopup="dialog"
               onClick={() => setOpen(true)}
             >
-              <Icon name="clock" size="sm" />
-              {t('next.deck.create.settingsChip', { m: settings.minutes, s: slidesOf(settings) })}
-              <Icon name="chevron-down" size="sm" />
+              <Icon name="sliders-horizontal" size="sm" />
+              {chipLabel(settings)}
             </button>
             <button
               type="button"
@@ -331,8 +397,9 @@ const DeckCreate = ({ machine, onBack, onCreate }: IDeckCreateProps) => {
         open={open}
         onClose={() => setOpen(false)}
         settings={settings}
-        onChange={setSettings}
+        onChange={changeSettings}
         styleName={style?.name ?? null}
+        anchor={box}
       />
     </section>
   );

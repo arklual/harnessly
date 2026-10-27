@@ -83,31 +83,25 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 USER agent
 
 # --- the hub ------------------------------------------------------------------------------------------------------
-# The hub page is its own bundle (web/dist-hub). `pnpm build` of the web stage builds it too; the hub takes it from here
-# so that it does not depend on what that script includes. The install layers are the same, so BuildKit shares them.
-FROM node:${NODE_VERSION}-${DEBIAN_VERSION}-slim AS web-hub
-WORKDIR /src/web
-RUN corepack enable
-COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
-RUN pnpm install --frozen-lockfile
-COPY web/ ./
-RUN pnpm build:hub
-
 # The hub with its page compiled in, and what it serves to machines: the runtime (with its page) and the agent for the
 # four systems a machine can be, and the installer. /dl/manifest.json is made by the hub from the files it finds.
 FROM build AS build-hub
 ARG VERSION=dev
-COPY --from=web-hub /src/web/dist-hub ./web/dist-hub
-RUN hubflags="-s -w -X github.com/ly-solutions/harnessly/internal/hub/buildinfo.Version=${VERSION}" \
- && ldflags="-s -w -X github.com/ly-solutions/harnessly/internal/agent.BuildVersion=${VERSION} -X github.com/ly-solutions/harnessly/internal/hlcli.Version=${VERSION}" \
- && go build -trimpath -tags hubui -ldflags "$hubflags" -o /out/hub ./cmd/hub \
- && mkdir -p /out/dist \
- && for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do \
+# `pnpm build` of the web stage builds the hub page too (web/dist-hub): one install and one type check for both.
+COPY --from=web /src/web/dist-hub ./web/dist-hub
+# The hub and the four systems a machine can be build side by side: one after another they took four minutes.
+RUN set -e; \
+    hubflags="-s -w -X github.com/ly-solutions/harnessly/internal/hub/buildinfo.Version=${VERSION}"; \
+    ldflags="-s -w -X github.com/ly-solutions/harnessly/internal/agent.BuildVersion=${VERSION} -X github.com/ly-solutions/harnessly/internal/hlcli.Version=${VERSION}"; \
+    mkdir -p /out/dist; \
+    go build -trimpath -tags hubui -ldflags "$hubflags" -o /out/hub ./cmd/hub & pids="$!"; \
+    for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do \
       os=${target%/*}; arch=${target#*/}; \
-      GOOS=$os GOARCH=$arch go build -trimpath -tags webui -ldflags "$ldflags" -o /out/dist/runtime-$os-$arch ./cmd/runtime || exit 1; \
-      GOOS=$os GOARCH=$arch go build -trimpath -ldflags "$ldflags" -o /out/dist/agent-$os-$arch ./cmd/agent || exit 1; \
-    done \
- && install -m 0755 deploy/install/install.sh /out/dist/install.sh
+      ( GOOS=$os GOARCH=$arch go build -trimpath -tags webui -ldflags "$ldflags" -o /out/dist/runtime-$os-$arch ./cmd/runtime \
+        && GOOS=$os GOARCH=$arch go build -trimpath -ldflags "$ldflags" -o /out/dist/agent-$os-$arch ./cmd/agent ) & pids="$pids $!"; \
+    done; \
+    for p in $pids; do wait "$p"; done; \
+    install -m 0755 deploy/install/install.sh /out/dist/install.sh
 
 # The hub: one static binary, CA certificates for the sign-in providers and the mail server, a user of its own, and the
 # data folder (SQLite, the SSH key) on a volume. Nothing else runs in it.
