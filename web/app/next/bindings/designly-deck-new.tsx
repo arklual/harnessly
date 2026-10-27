@@ -52,7 +52,14 @@ const DeckCreateView = ({ machine }: IDeckCreateViewProps) => {
     }
   };
 
-  return <DeckCreate machine={machine} onBack={() => goTo({ kind: ROUTE.designly })} systems={systems} onCreate={onCreate} />;
+  return (
+    <DeckCreate
+      machine={machine}
+      onBack={() => goTo({ kind: ROUTE.designly })}
+      systems={systems}
+      onCreate={onCreate}
+    />
+  );
 };
 
 export default DeckCreateView;

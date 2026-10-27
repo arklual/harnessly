@@ -25,7 +25,10 @@ vi.mock('@/next/features/designly/api', () => ({
   fetchSystems: () => Promise.resolve([]),
 }));
 vi.mock('@/next/bindings/design-conv', () => ({ bindDesignConv: () => undefined }));
-vi.mock('@/next/routes/routes', () => ({ goTo: () => undefined, ROUTE: { site: 'site', designly: 'designly' } }));
+vi.mock('@/next/routes/routes', () => ({
+  goTo: () => undefined,
+  ROUTE: { site: 'site', designly: 'designly' },
+}));
 vi.mock('@/next/ui/toast', () => ({ toast: () => undefined }));
 vi.mock('@/next/features/designly/deck/deck-create', () => ({
   default: (props: { onCreate: (input: IDeckCreateInput) => Promise<void> }) => (
@@ -64,7 +67,10 @@ describe('the create screen of a presentation', () => {
         provider: 'claude',
         version: '1',
         status: 'ready',
-        models: [model('fable'), model('opus'), model('sonnet')].map((m) => ({ ...m, efforts: [...m.efforts] })),
+        models: [model('fable'), model('opus'), model('sonnet')].map((m) => ({
+          ...m,
+          efforts: [...m.efforts],
+        })),
         canSwitchModel: true,
       },
     ];
