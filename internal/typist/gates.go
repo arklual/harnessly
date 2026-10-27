@@ -109,8 +109,9 @@ func withoutOwnCd(command, cwd string) (string, bool) {
 	return command[len(m[0]):], true
 }
 
-// dialogLines are the lines under the dialog's last solid rule and above its first option, gutters off.
-func dialogLines(plain string) []string {
+// commandBlock is the first run of gutter lines under the dialog's last solid rule and above its first option: the
+// box Claude draws the command in (the warnings and the timer come in a box of their own after it). Gutters are off.
+func commandBlock(plain string) []string {
 	lines := strings.Split(plain, "\n")
 	start := 0
 	for i := len(lines) - 1; i >= 0; i-- {
@@ -119,29 +120,31 @@ func dialogLines(plain string) []string {
 			break
 		}
 	}
-	end := len(lines)
-	for i := start; i < len(lines); i++ {
-		if firstOptRE.MatchString(lines[i]) {
-			end = i
+	var block []string
+	for _, l := range lines[start:] {
+		if firstOptRE.MatchString(l) {
 			break
 		}
+		if !gutterRE.MatchString(l) {
+			if len(block) > 0 {
+				break
+			}
+			continue
+		}
+		block = append(block, strings.TrimSpace(gutterRE.ReplaceAllString(l, "")))
 	}
-	out := make([]string, 0, end-start)
-	for _, l := range lines[start:end] {
-		out = append(out, strings.TrimSpace(gutterRE.ReplaceAllString(l, "")))
-	}
-	return out
+	return block
 }
 
-// drawnFrom: the command starts at lines[i] and the lines that follow draw it to its end, nothing else between.
-func drawnFrom(lines []string, i int, command string) bool {
+// unwraps: the lines of the block, joined as the dialog wraps them (a break eats a space or none), are exactly the
+// command — no line before, none after, no character more or less.
+func unwraps(block []string, command string) bool {
+	if len(block) == 0 {
+		return false
+	}
 	rest := command
-	for ; i < len(lines) && rest != ""; i++ {
-		line := lines[i]
-		if line == "" {
-			return false
-		}
-		if !strings.HasPrefix(rest, line) {
+	for _, line := range block {
+		if line == "" || !strings.HasPrefix(rest, line) {
 			return false
 		}
 		rest = strings.TrimLeftFunc(rest[len(line):], jscompat.IsSpace)
@@ -149,25 +152,18 @@ func drawnFrom(lines []string, i int, command string) bool {
 	return rest == ""
 }
 
-// shellDrawn: the dialog on the screen draws this shell command whole.
+// shellDrawn: the dialog on the screen draws this shell command, whole and alone in its box.
 func shellDrawn(plain, summary, cwd string) bool {
 	command := shellCommand(summary)
 	if command == "" {
 		return false
 	}
-	candidates := []string{command}
-	if rest, ok := withoutOwnCd(command, cwd); ok && rest != "" {
-		candidates = append(candidates, rest)
+	block := commandBlock(plain)
+	if unwraps(block, command) {
+		return true
 	}
-	lines := dialogLines(plain)
-	for _, c := range candidates {
-		for i := range lines {
-			if lines[i] != "" && strings.HasPrefix(c, lines[i]) && drawnFrom(lines, i, c) {
-				return true
-			}
-		}
-	}
-	return false
+	rest, ok := withoutOwnCd(command, cwd)
+	return ok && rest != "" && unwraps(block, rest)
 }
 
 // A summary that names its tool first ("Read /a/b.png") is not what the dialog draws. Claude 2.1.310 draws the
