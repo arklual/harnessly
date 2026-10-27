@@ -63,6 +63,8 @@ export interface IDesignlyCompose {
   picker: IModelPickerProps | null;
   /** Dictation into the brief; without onMic the microphone is not offered. */
   voice: IDesignlyVoice;
+  /** The Presentation tile: a deck is made on its own create screen, with the brief typed so far. */
+  onDeck?: () => void;
 }
 
 export interface IDesignlyHomeProps {
@@ -170,7 +172,7 @@ interface IHeroProps extends IDesignlyCompose {
 }
 
 /** «Что нарисуем?»: the field with its model, design system and microphone, and the kinds under it. */
-const Hero = ({ systems, onCreate, brief, onBrief, picker, voice, inputRef }: IHeroProps) => {
+const Hero = ({ systems, onCreate, brief, onBrief, picker, voice, onDeck, inputRef }: IHeroProps) => {
   const [kind, setKind] = useState<TDesignKind>(DESIGN_KIND.site);
   const [ds, setDs] = useState<string | null>(null);
   const { value: bar, state: barState } = usePresence(voice.recording, REC_EXIT_MS);
@@ -303,6 +305,10 @@ const Hero = ({ systems, onCreate, brief, onBrief, picker, voice, inputRef }: IH
               role="radio"
               aria-checked={k === kind}
               onClick={() => {
+                if (k === DESIGN_KIND.slides && onDeck) {
+                  onDeck();
+                  return;
+                }
                 setKind(k);
                 inputRef.current?.focus();
               }}

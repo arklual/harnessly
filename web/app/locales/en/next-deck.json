@@ -41,6 +41,9 @@
   "next.deck.comments.who": "{who} · slide {n}",
   "next.deck.create.attach": "Attach",
   "next.deck.create.brief": "What the presentation is about",
+  "next.deck.create.previewBody": "Slide text",
+  "next.deck.create.previewFonts": "{head} · {body}",
+  "next.deck.create.previewHead": "Slide title",
   "next.deck.create.script": "Prompter text",
   "next.deck.create.settingsChip": "≈ {m} min · {s} sl.",
   "next.deck.create.styleBody": {
@@ -49,6 +52,7 @@
   },
   "next.deck.create.styleChip": "style",
   "next.deck.create.styleTitle": "Company style from the template",
+  "next.deck.create.styleUnreadable": "Could not read the style from “{name}”",
   "next.deck.create.styleView": "View",
   "next.deck.create.submit": "Create",
   "next.deck.create.title": "New presentation",

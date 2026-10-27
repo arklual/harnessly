@@ -63,6 +63,7 @@ import { goTo, HOME, ROUTE, useRoute, type TRoute } from '@/next/routes/routes';
 import AppsScreen from '@/next/bindings/apps';
 import SettingsScreen from '@/next/bindings/settings';
 import DesignlyView from '@/next/bindings/designly';
+import DeckCreateView from '@/next/bindings/designly-deck-new';
 import DesignlySite from '@/next/bindings/designly-site';
 import InviteAccept from '@/next/features/designly/access/invite-accept';
 import { useProjectDialog, useResumeDialog } from '@/next/bindings/shell-dialogs';
@@ -135,7 +136,12 @@ const isConvId = (id: string): id is ConvId => id.startsWith('tab-');
 
 /** Which of the sidebar's screens is on: Designly and its designs, Settings, or the chats. */
 const sidebarView = (route: TRoute) => {
-  if (route.kind === ROUTE.designly || route.kind === ROUTE.site || route.kind === ROUTE.invite)
+  if (
+    route.kind === ROUTE.designly ||
+    route.kind === ROUTE.designlyNew ||
+    route.kind === ROUTE.site ||
+    route.kind === ROUTE.invite
+  )
     return SIDEBAR_VIEW.designly;
   return route.kind === ROUTE.settings ? SIDEBAR_VIEW.settings : SIDEBAR_VIEW.chat;
 };
@@ -694,6 +700,9 @@ const Shell = ({ owner }: IShellProps) => {
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.chat && pane.sideFloat}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.designly && model.active && (
         <DesignlyView key={model.active} machine={model.active} />
+      )}
+      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.designlyNew && model.active && (
+        <DeckCreateView key={model.active} machine={model.active} />
       )}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.apps && model.active && (
         <AppsScreen key={model.active} machine={model.active} onOpenDrawer={() => setDrawerOpen(true)} />
