@@ -623,6 +623,52 @@ done_message() {
 		"Управление: harnessly-agent status | off | on. Удалить: curl -fsSL $HUB_URL/install | sh -s -- --uninstall --profile $PROFILE"
 }
 
+# --- design tools (optional) --------------------------------------------------------------------------------------
+# The design library's checks, pictures and PDF exports drive a headless Chromium; video exports use ffmpeg. Profile dir
+# installs them (best effort: a failure is a warning, the machine works without them); the other profiles only say
+# what is missing. HARNESSLY_DESIGN_TOOLS=0 skips both. The board engine itself is never installed from here: the
+# owner fetches it with their own account (harnessly design engine fetch).
+
+has_chrome() {
+	for _c in chromium chromium-browser google-chrome google-chrome-stable; do
+		command -v "$_c" >/dev/null 2>&1 && return 0
+	done
+	[ -d "/Applications/Google Chrome.app" ] || [ -d "/Applications/Chromium.app" ]
+}
+
+design_tools() {
+	[ "${HARNESSLY_DESIGN_TOOLS:-1}" != 0 ] || return 0
+	_want=
+	has_chrome || _want="$_want chromium"
+	command -v ffmpeg >/dev/null 2>&1 || _want="$_want ffmpeg"
+	[ -n "$_want" ] || return 0
+	_want=${_want# }
+	if [ "$PROFILE" != dir ]; then
+		say "For designs (checks, pictures, video exports) install: $_want" \
+			"Для макетов (проверки, картинки, экспорт видео) поставьте: $_want"
+		return 0
+	fi
+	say "Installing for designs: $_want (HARNESSLY_DESIGN_TOOLS=0 skips)" "Ставим для макетов: $_want (HARNESSLY_DESIGN_TOOLS=0 — пропустить)"
+	if command -v apt-get >/dev/null 2>&1; then
+		# shellcheck disable=SC2086 # the names are words
+		{ X apt-get update && X env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $_want; } ||
+			warn "could not install $_want: designs work without it" "не удалось поставить $_want: макеты работают и без этого"
+	elif command -v dnf >/dev/null 2>&1; then
+		# shellcheck disable=SC2086
+		X dnf install -y $_want ||
+			warn "could not install $_want: designs work without it" "не удалось поставить $_want: макеты работают и без этого"
+	elif command -v pacman >/dev/null 2>&1; then
+		# shellcheck disable=SC2086
+		X pacman -S --noconfirm --needed $_want ||
+			warn "could not install $_want: designs work without it" "не удалось поставить $_want: макеты работают и без этого"
+	else
+		warn "install $_want for designs: checks, pictures and video exports need them" \
+			"для макетов поставьте $_want: без них нет проверок, картинок и экспорта видео"
+	fi
+}
+
+# --- end of design tools ------------------------------------------------------------------------------------------
+
 # --- profile dir --------------------------------------------------------------------------------------------------
 
 layout_dir() {
@@ -733,6 +779,7 @@ install_dir() {
 	check_root
 	check_systemd
 	ensure_tools
+	design_tools
 	check_resources "$HOME_DIR"
 	download_binaries
 	load_manifest
@@ -916,6 +963,7 @@ install_full() {
 	check_not_root
 	[ "$OS" = darwin ] || check_systemd
 	ensure_tools
+	design_tools
 	check_resources "$SVC_HOME"
 	download_binaries
 	load_manifest

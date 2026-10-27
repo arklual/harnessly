@@ -51,6 +51,19 @@ RUN apt-get update \
  && useradd --create-home --uid 10001 --user-group --shell /bin/bash agent \
  && mkdir -p /home/agent/work \
  && chown -R agent:agent /home/agent
+# --- design tools (optional) ----------------------------------------------------------------------------------------
+# The design library's checks, pictures and PDF/PPTX exports drive a headless Chromium; video exports and recordings use
+# ffmpeg. They are in the image by default; --build-arg DESIGN_TOOLS=0 leaves them out (about 400 MB less). The board
+# engine is never in the image: each machine fetches it with its owner's own account (docs/design-engine.md).
+ARG DESIGN_TOOLS=1
+RUN if [ "$DESIGN_TOOLS" = 1 ]; then \
+      apt-get update \
+   && apt-get install -y --no-install-recommends chromium ffmpeg fonts-liberation fonts-noto-color-emoji \
+   && rm -rf /var/lib/apt/lists/*; \
+    fi
+# A container gives an unprivileged user no namespaces for Chromium's own sandbox: the container is the boundary.
+ENV RUNTIME_DESIGN_CHROME_ARGS=--no-sandbox
+# --- end of design tools ---------------------------------------------------------------------------------------------
 COPY --from=build /out/runtime /out/agent /out/harnessly /usr/local/bin/
 ENV HOME=/home/agent \
     LANG=C.UTF-8 \
