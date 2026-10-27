@@ -192,6 +192,7 @@
   "next.deck.sheets.notesText": "Notes text",
   "next.deck.sheets.send": "Send",
   "next.deck.sheets.shorter": "Shorter",
+  "next.deck.sheets.shorterNotesAsk": "Shorten the notes of slide {n}",
   "next.deck.sheets.slide": "Slide {n}",
   "next.deck.sheets.stop": "Stop",
   "next.deck.show.back": "Back",

@@ -115,6 +115,8 @@ export interface IDockExtra {
   /** The message went: the host lets go of what it added. */
   onSent: () => void;
   tools?: ReactNode;
+  /** The field's placeholder in place of the usual one (a deck's: what to change on the slide). */
+  placeholder?: string;
 }
 
 interface IChatDockProps {
@@ -406,7 +408,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
         inputRef={field}
         onSubmit={onSubmit}
         mode={mode}
-        placeholder={hint}
+        placeholder={hint ?? extra?.placeholder}
         quiet={goneVendor !== null}
         onStop={() => settled(interrupt(machine, conv))}
         waiting={waitingAgents.length > 0}
