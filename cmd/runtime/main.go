@@ -372,6 +372,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	f.Add(githubRoutes(d, githubFromEnv())...)
 	f.Add(peerRoutes(d, ref.c)...)
 	f.Add(notifyBotRoutes(d)...)
+	f.Add(askRoutes(d, ref.c)...)
 	f.Add(v2Routes(d, ref.c)...)
 	if w := webConfigFromEnv(cfg.Standalone()); w != nil {
 		f.Add(gate.Route{Match: w.matches, Handler: w.handler()})

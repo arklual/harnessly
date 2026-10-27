@@ -74,6 +74,24 @@ Refusals are `{error, detail?}`: `not-found`, `ambiguous` (409), `not-bound`, `e
 most), `rate-limited` (429, 20 messages a minute through one bot), `chat-gone` (the bot was removed from the chat or
 blocked), `invalid-token`, `unreachable` (502), `rejected`. Use a bot only as its instruction says.
 
+## Asking a person
+
+`harnessly ask` is the client of these routes: a question or an approval goes through one of the same bots, with the
+person tagged and buttons to answer; the person answers in Telegram or in the page.
+
+| Route | What |
+| --- | --- |
+| `GET /api/cli/asks/people` | `{enabled, onlyContacts, defaultTimeoutMin, maxTimeoutMin, contacts: [{name, username?, note?, approver?}], bots: [{id, name, chat, bound}]}` |
+| `POST /api/cli/asks` | body `{kind: "question"\|"approval", question, details?, link?, options?: [≤6], to?, bot?, timeoutSec?, session}`: `to` is a contact's name or a Telegram `@username`. Answers `{ask}` |
+| `GET /api/cli/asks/<id>/wait?timeout=S` | holds up to 50 s; `{ask}` with `status` `waiting`, `answered`, `timeout`, `cancelled` or `failed`. A closed ask is marked as read by the agent |
+| `GET /api/cli/asks/<id>`, `GET /api/cli/asks` | one ask, every ask (newest first) |
+| `POST /api/cli/asks/<id>/cancel` | calls it off |
+
+An ask: `{id, kind, status, question, to: {name?, username?}, chat, deadline, decision: "approved"|"changes"|"comment"|"",
+answer: {from, text, choice, via}, replies: [...], seenReplies}`. Refusals are `{error, detail?}`: `disabled`, `no-bot`,
+`bot-not-found`, `unknown-person`, `bad-person`, `empty`, `too-long`, `rate-limited` (429), `not-found`, `closed` (409),
+and Telegram's own as for notify.
+
 ## The right pane of your own conversation
 
 `POST /api/cli/panel` with `{session: "<your tmux session>", command: {...}}`, from a tab that belongs to an agent
