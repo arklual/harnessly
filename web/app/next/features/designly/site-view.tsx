@@ -20,6 +20,7 @@ import {
   browserOf,
   DEVICES,
   deviceOf,
+  overviewBox,
   overviewOf,
   SCROLL_START,
   trackScroll,
@@ -397,16 +398,18 @@ const SiteView = ({
   const overview = vp?.kind === VP_KIND.overview;
   const phoneBrowser = framed && !vp.rot && chrome ? browserOf(device, browserId) : null;
   const browsers = phoneBrowser && device.os ? BROWSERS[device.os] : [];
-  const cards = vp && overview ? overviewOf({ w: vp.vw, h: vp.vh }, underField) : [];
+  // «Обзор» keeps room at the bottom for the field, or for a guest's list of comments.
+  const ovwRoom = underField || guest !== undefined;
+  const cards = vp && overview ? overviewOf({ w: vp.vw, h: vp.vh }, ovwRoom) : [];
   const qr = useMemo(() => (phoneUrl ? qrModules(phoneUrl) : null), [phoneUrl]);
   // The canvas: the page's box zooms and pans over its area; another device or size starts at the fit again.
   const canvas = useCanvasZoom(
     areaRef,
     sectionRef,
     vp?.fit ?? 1,
-    vp !== null && !overview && error === null && !full,
+    vp !== null && error === null && !full,
     `${device.id}|${size?.w ?? 0}x${size?.h ?? 0}|${rot}|${full}`,
-    { w: vp ? vp.bw * vp.fit : 0, h: vp ? vp.bh * vp.fit : 0 },
+    overview ? overviewBox(cards, ovwRoom) : { w: vp ? vp.bw * vp.fit : 0, h: vp ? vp.bh * vp.fit : 0 },
     { start: memory.initial, onChange: memory.save },
   );
   // What the device says is kept with the canvas's view; the page is restored once, then followed.
@@ -1371,12 +1374,10 @@ const SiteView = ({
                       </span>
                     </button>
                   </div>
-                  {!overview && (
-                    <div className="hx-devzoom">
-                      <span className="hx-devsize__label">{t('next.site.zoom')}</span>
-                      <ZoomControls zoom={canvas} />
-                    </div>
-                  )}
+                  <div className="hx-devzoom">
+                    <span className="hx-devsize__label">{t('next.site.zoom')}</span>
+                    <ZoomControls zoom={canvas} />
+                  </div>
                   {framed && !vp.rot && (
                     <button
                       type="button"
@@ -1548,6 +1549,7 @@ const SiteView = ({
               {overview && (
                 <Overview
                   cards={cards}
+                  room={ovwRoom}
                   src={loadedFor === frameKey ? plainSrc : null}
                   onPick={(id) => {
                     setDeviceId(id);
@@ -1645,7 +1647,7 @@ const SiteView = ({
                   ))}
                 </div>
               )}
-              {!failed && !overview && <div className="hx-vpshield" aria-hidden="true" />}
+              {!failed && <div className="hx-vpshield" aria-hidden="true" />}
             </div>
             {dockShown && !failed && (
               <PaneDock
@@ -1653,10 +1655,10 @@ const SiteView = ({
                 path={pagePath}
                 onGo={onNavigate}
                 tweaks={{ on: tweaksOpen, disabled: noTweaks && !tweaksOpen, onToggle: toggleTweaks }}
-                zoom={overview ? null : canvas}
+                zoom={canvas}
               />
             )}
-            {!pane && !phone && !failed && !overview && (
+            {!pane && !phone && !failed && (
               <div className="hx-vpzoom">
                 <ZoomControls zoom={canvas} />
               </div>

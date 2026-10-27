@@ -49,6 +49,14 @@ func (f *fakeRuntime) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case r.URL.Path == "/api/cli/notify/bots":
+		_, _ = w.Write([]byte(`{"bots":[{"id":"nb_1","name":"Алерты","username":"ping_bot","chat":"Сергей","bound":true,` +
+			`"instruction":"когда закончил\nили нужен ответ"},{"id":"nb_2","name":"Free","username":"free_bot","chat":"","bound":false,"instruction":""}]}`))
+	case r.URL.Path == "/api/cli/notify/send" && body["bot"] == "nobody":
+		w.WriteHeader(404)
+		_, _ = w.Write([]byte(`{"error":"not-found"}`))
+	case r.URL.Path == "/api/cli/notify/send":
+		_, _ = w.Write([]byte(`{"bot":"Алерты","chat":"Сергей","messages":2}`))
 	case r.URL.Path == "/api/cli/peers":
 		_, _ = w.Write([]byte(`{"chats":[{"ref":"dev-department/tab-rsk","title":"Модель по умолчанию","machine":"dev-department",` +
 			`"machineName":"dev-department","owner":"Иван","state":"busy"}],"errors":["no-relay"]}`))
@@ -395,6 +403,36 @@ func TestPeersListAndSend(t *testing.T) {
 	}
 	if r := f.run(t, "hs-me", "peers", "send", "only-ref"); r.code != 2 {
 		t.Fatalf("usage: %+v", r)
+	}
+}
+
+func TestNotifyListAndSend(t *testing.T) {
+	f := newFake(t)
+	r := f.run(t, "hs-me", "notify")
+	if r.code != 0 || !strings.Contains(r.out, "nb_1\tАлерты\t@ping_bot → Сергей\n\tкогда закончил\n\tили нужен ответ\n") ||
+		!strings.Contains(r.out, "nb_2\tFree\t@free_bot (no chat yet)\n\t(no instruction") {
+		t.Fatalf("list: %+v", r)
+	}
+	r = f.run(t, "hs-me", "notify", "send", "--bot", "алерты", "--silent", "готово,", "выкатил")
+	if r.code != 0 || r.out != "sent → Сергей (Алерты), 2 messages\n" {
+		t.Fatalf("send: %+v", r)
+	}
+	if c := f.last(); c.Path != "/api/cli/notify/send" || c.Body["bot"] != "алерты" || c.Body["text"] != "готово, выкатил" ||
+		c.Body["silent"] != true || c.Body["session"] != "hs-me" {
+		t.Fatalf("body: %+v", c.Body)
+	}
+	if r := f.run(t, "hs-me", "notify", "send", "--bot=Алерты", "-"); r.code != 0 || f.last().Body["text"] != "piped text" || f.last().Body["silent"] != false {
+		t.Fatalf("stdin: %+v %+v", r, f.last().Body)
+	}
+	r = f.run(t, "hs-me", "notify", "send", "--bot", "nobody", "x")
+	if r.code != 1 || !strings.Contains(r.errs, "refused: not-found — there is no bot by that name") {
+		t.Fatalf("refusal: %+v", r)
+	}
+	if r := f.run(t, "hs-me", "notify", "send", "text only"); r.code != 2 {
+		t.Fatalf("no bot is usage: %+v", r)
+	}
+	if r := f.run(t, "hs-me", "notify", "send", "--bot", "x"); r.code != 2 {
+		t.Fatalf("no text is usage: %+v", r)
 	}
 }
 

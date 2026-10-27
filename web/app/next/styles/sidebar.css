@@ -625,6 +625,22 @@ a.hx-brand__name:hover {
 .hx-sidebar__list {
   overflow-x: hidden;
 }
+/* The list's scrollbar shows only while the pointer is over the list or it scrolls: a bar standing by the chats is noise. */
+.hx-root .hx-sidebar__list::-webkit-scrollbar-thumb {
+  background: transparent;
+  transition: background 200ms var(--hx-ease-out);
+}
+.hx-root .hx-sidebar__list:hover::-webkit-scrollbar-thumb {
+  background: var(--hx-scrollbar);
+}
+@supports not selector(::-webkit-scrollbar) {
+  .hx-sidebar__list {
+    scrollbar-color: transparent transparent;
+  }
+  .hx-sidebar__list:hover {
+    scrollbar-color: var(--hx-scrollbar) transparent;
+  }
+}
 .hx-nav__label,
 .hx-brand__name,
 .hx-user__name {

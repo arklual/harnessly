@@ -49,8 +49,9 @@ import type {
   MachineLoad,
   Project,
 } from '@/next/protocol/v2';
-import { useConnection } from '@/next/stores/connection';
-import { conversationsStore, useConversationList } from '@/next/stores/conversations';
+import { connectionStore, useConnection } from '@/next/stores/connection';
+import { byActivity, conversationsStore, useConversationList } from '@/next/stores/conversations';
+import { sameItems, useAll } from '@/next/core/store';
 import { useActiveMachine, useMachines, type MachineView } from '@/next/stores/machines';
 import { useFavorites } from '@/next/stores/favorites';
 import { useProjects } from '@/next/stores/projects';
@@ -252,6 +253,55 @@ export const terminalStopText = (c: Pick<Conversation, 'state' | 'terminalStop'>
 const chatUrl = (id: string) =>
   `${window.location.origin}${appBasePath()}${routePath({ kind: ROUTE.chat, id })}`;
 
+/** A chat's status and what it waits for: the one reading of a conversation that the sidebar's row, the tab over the
+ *  window and the header all draw, so no two of them say different things about the same chat. */
+export const chatLookOf = (c: Conversation, online: boolean): Pick<ISidebarChat, 'status' | 'waitsFor'> => {
+  const status = chatStatusOf(c, online);
+  const waitsFor = statusNoteOf(c, status);
+  return waitsFor ? { status, waitsFor } : { status };
+};
+
+/** What a tab over the window shows of its chat. */
+export type ITabChat = Pick<ISidebarChat, 'id' | 'title' | 'status' | 'waitsFor'>;
+
+/**
+ * The chats of every machine for the tabs over the window: a tab may hold a chat of a machine other than the open one,
+ * and it shows that chat's own status, read against that machine's own link. (The sidebar lists only the open
+ * machine's chats; the tabs read them all, or a tab of another machine would lose its status on a switch.)
+ */
+export function useTabChats(): ReadonlyMap<string, ITabChat> {
+  const convs = useAll(conversationsStore, (s) => [...s.values()].sort(byActivity), sameItems);
+  const down = useAll(
+    connectionStore,
+    (s) =>
+      [...s.keys()]
+        .filter((m) => {
+          const k = s.get(m)?.k;
+          return k === 'stale' || k === 'offline';
+        })
+        .sort(),
+    sameItems,
+  );
+  return useMemo(() => {
+    const away = new Set(down);
+    return new Map(
+      convs.map((c): [string, ITabChat] => [
+        c.id,
+        {
+          id: c.id,
+          title: c.title || t('next.shellData.untitled'),
+          ...chatLookOf(c, !away.has(c.machineId)),
+        },
+      ]),
+    );
+  }, [convs, down]);
+}
+
+/** Picking another machine while a chat of the open one is on screen: the screen goes to the picked machine's start
+ *  page, so the sidebar, the machine card and the screen are of one machine (the chat stays in its tab). */
+export const machineSwitchLeavesChat = (chatMachine: MachineId | null, picked: string): boolean =>
+  chatMachine !== null && chatMachine !== picked;
+
 export interface IShellModel {
   active: MachineId | null;
   chats: readonly ISidebarChat[] | null;
@@ -286,13 +336,10 @@ export function useShellModel(): IShellModel {
       convs &&
       convs.map((c) => {
         const terminal = terminalRuns(c);
-        const status = chatStatusOf(c, !linkDown);
-        const waitsFor = statusNoteOf(c, status);
         return {
           id: c.id,
           title: c.title || t('next.shellData.untitled'),
-          status,
-          ...(waitsFor ? { waitsFor } : {}),
+          ...chatLookOf(c, !linkDown),
           ...(c.parentId ? { parentId: c.parentId } : {}),
           pinned: c.pinned,
           projectId: c.projectId,

@@ -1882,6 +1882,7 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
         onCancelRecording={() => setScene((current) => ({ ...current, recording: null }))}
         onFinishRecording={() => setScene((current) => ({ ...current, recording: null }))}
         maxText={20_000}
+        contextRing={{ used: 52_000, limit: 200_000, compacting: false }}
       />
     </>
   );

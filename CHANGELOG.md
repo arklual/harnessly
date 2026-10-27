@@ -44,6 +44,17 @@ All notable changes to this project are documented here. The format follows
 - Design: the show, record, done and montage scenes of a presentation (page side): the presenter's panel with the clock
   and the pace, the prompter that follows the voice, the recorder that uploads 5-second chunks and events, the finished
   recording's dialog and the transcript montage.
+- «Что нового»: after a release the page shows a card at the top once — two or three points in the person's words,
+  each with an icon, «Понятно» or Esc puts it away for good (remembered in this browser). It waits while «Вышла новая
+  версия» is up. A release adds its entry to `web/app/next/features/whats-new/releases.ts` and its texts to
+  `app/locales/<lang>/next-whats-new.json`; `?dev=whatsnew` shows the card.
+- Telegram notifications: in Settings → Notifications the person links any number of Telegram bots, each by its
+  @BotFather token, with a name and an instruction of when an agent should use it. A chat (private, group or channel)
+  is bound by a one-time code the person sends the bot with Start; the runtime finds it in the bot's updates. Agents
+  see the bound bots and their instructions in the system prompt of every Claude Code and Codex launch, list them with
+  `harnessly notify` and send with `harnessly notify send --bot NAME TEXT` (markdown-ish text as Telegram HTML, long
+  text split, at most 20 messages a minute per bot). The runtime keeps the tokens (`v2/notify-bots.json`, 0600) and
+  makes every call to Telegram; no answer to the page or the agents carries a token.
 - Design: the preview of the owner's own design records a timeline in the background (pages, clicks, scrolling, viewport,
   tweaks, console errors, failed or slow requests, long tasks, dropped frames, web vitals) and the runtime keeps the last
   six hours per design (at most 20000 events or 4 MB). Agents read it on demand with `design timeline` and
@@ -100,6 +111,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A long link in the agent's reply stays inside the chat column: its chip is never wider than the column and the address
+  ends with an ellipsis (TCK-3220).
+- Designly: «Обзор» (all devices side by side) is on the canvas like a single device: a drag of the empty area, the
+  wheel, a trackpad, Space or the middle button pan it, ⌘/Ctrl + wheel, a pinch and the zoom controls zoom it. It keeps
+  room at the bottom for a guest's list of comments, and that list sits inside the page in the window's frame instead
+  of on its edge.
 - A conversation keeps loading its transcript and older pages from its origin machine when another machine is selected;
   switching the execution view no longer replaces existing Codex history with a false “not on this machine” error.
 - A required first handoff prompt keeps its private priority without pretending to be a steered message, so it remains

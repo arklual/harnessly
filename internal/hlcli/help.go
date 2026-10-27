@@ -47,6 +47,14 @@ OTHER AGENTS (this machine and the fleet's other machines)
                                     or exits 1 with "refused: <reason> — <why>". The other agent reads it as a
                                     <peer-message> with your machine, owner and chat, and answers by building the same command from its ref.
 
+TELEGRAM NOTIFICATIONS (bots the person linked in Settings → Notifications)
+  harnessly notify                  the bots: id, name, @username → chat, and the person's instruction of when to use it
+  harnessly notify send --bot NAME [--silent] TEXT...
+                                    a message to that bot's chat ("-" reads it from stdin). **bold**, ` + "`code`" + `, code
+                                    blocks and [links](https://…) are kept; long text goes as several messages.
+                                    Use a bot only as its instruction says. Prints "sent → …", or exits 1 with
+                                    "refused: <reason> — <why>".
+
 DESIGN PROJECTS
   harnessly design page list <project>        the pages of a design project: id, title, board file
   harnessly design page create <project> --title TITLE [--file NAME.dc.html] [--route /path] [--variant-of PAGE]
@@ -180,6 +188,17 @@ REF is <machine>/<conversation id> as the list prints it (a bare conversation id
 as <peer-message person=… machine=… chat=… ref=…>…</peer-message>: build the answer yourself from its ref, as
 "harnessly peers send <ref> …"; the envelope carries no command to copy. The
 other side decides who may write to it (Settings → Machines → «Связь между агентами»); a refusal says why.
+`,
+	"notify": `harnessly notify [list] | harnessly notify send --bot NAME [--silent] TEXT...
+
+  harnessly notify
+  harnessly notify send --bot "Алерты" "Готово: миграция прошла, MR !231 ждёт вашего ревью"
+  printf '%s' "$REPORT" | harnessly notify send --bot alerts --silent -
+
+NAME is the bot's name as the list prints it (any case), its @username or its id. The runtime holds the bots' tokens
+and writes to the chat the person bound; the message is the bot's, not yours, so write it to the person: short, what
+happened and what is needed from them. Each bot comes with the person's instruction of when to use it: follow it, and
+never send routine progress. At most 20 messages a minute through one bot; 16000 characters at most.
 `,
 	"workspaces": "harnessly workspaces\n\nList the workspaces: id, name and folders. -w takes the id.\n",
 	"api-guide":  "harnessly api-guide\n\nPrint the runtime's HTTP API for agents: the /api/cli routes with their payloads.\n",

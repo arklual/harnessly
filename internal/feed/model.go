@@ -430,6 +430,14 @@ func (b *builder) tool(s *step, o *jsvalue.Object, typ, id string, at wire.Ms, o
 	if use == "" {
 		use = id
 	}
+	// A call the transcript logs again (a resumed or copied session) is the same step: one entry, and its result settles it.
+	if typ == "tool-call" {
+		if prev, again := b.tools[use]; again && prev != id {
+			if i, has := b.byID[prev]; has && b.entries[i].T == wire.EntryTool && b.entries[i].Tool == name {
+				return
+			}
+		}
+	}
 	if a, isAgent := o.Get("agent"); isAgent && typ == "tool-call" {
 		if call, isObj := a.(*jsvalue.Object); isObj {
 			b.subagent(s, call, id, use, at, offset)
