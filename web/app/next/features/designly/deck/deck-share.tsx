@@ -90,21 +90,29 @@ const DeckShare = ({ machine, project, title, closing, onAsGuest }: IDeckSharePr
   // The PDF is built by a headless Chrome: without one there is nothing to publish, so a new link carries no PDF.
   const canPdf = deck?.chrome === true;
 
-  const flags: IDeckLinkFlags = (link && readDeckLinkView(link.view)) || { ...draft, pdf: draft.pdf && canPdf };
+  const flags: IDeckLinkFlags = (link && readDeckLinkView(link.view)) || {
+    ...draft,
+    pdf: draft.pdf && canPdf,
+  };
   // «Видео» opens the published recording; until there is one guests get the slides, and the popover says so.
   const noVideo = flags.opens === DECK_OPENS.video && deck !== undefined && !deck.published.video;
   const comments = link ? link.rights === 'comment' : draft.comments;
   // Any live link opens the deck, so the audience is «Все по ссылке» while one is there, whatever it was made for.
-  const audience: TDeckAudience = live.length > 0
-    ? DECK_AUDIENCE.link
-    : team !== null && team !== 'none'
-      ? DECK_AUDIENCE.team
-      : DECK_AUDIENCE.me;
+  const audience: TDeckAudience =
+    live.length > 0
+      ? DECK_AUDIENCE.link
+      : team !== null && team !== 'none'
+        ? DECK_AUDIENCE.team
+        : DECK_AUDIENCE.me;
   const idle = action.busy === null;
 
   const takeAccess = (next: IProjectAccess) => access.apply(next);
   const putLink = (next: IGuestLink) =>
-    guests.put(links.some((l) => l.id === next.id) ? links.map((l) => (l.id === next.id ? next : l)) : [next, ...links]);
+    guests.put(
+      links.some((l) => l.id === next.id)
+        ? links.map((l) => (l.id === next.id ? next : l))
+        : [next, ...links],
+    );
   /** Builds the deck's PDF and keeps it as the one guests download; throws with the runtime's reason. */
   const publishPdf = async () => {
     toast(t('next.deck.menu.pdfToast'));
@@ -148,7 +156,10 @@ const DeckShare = ({ machine, project, title, closing, onAsGuest }: IDeckSharePr
     void action.run(key, async () => {
       if (merged.pdf && !flags.pdf) await publishPdf();
       putLink(
-        await changeGuestLink(project, link.id, { rights: rightsOf(merged.comments), view: deckViewOf(merged) }),
+        await changeGuestLink(project, link.id, {
+          rights: rightsOf(merged.comments),
+          view: deckViewOf(merged),
+        }),
       );
     });
   };
@@ -242,9 +253,7 @@ const DeckShare = ({ machine, project, title, closing, onAsGuest }: IDeckSharePr
           </Button>
         </div>
       )}
-      {others.length > 0 && (
-        <p className="hx-deck-share__note">{t('next.deck.share.otherLinks')}</p>
-      )}
+      {others.length > 0 && <p className="hx-deck-share__note">{t('next.deck.share.otherLinks')}</p>}
       {action.error && (
         <p className="hx-deck-share__error" role="alert">
           {action.error}

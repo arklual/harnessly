@@ -159,11 +159,18 @@ const DeckGuest = ({ title, slides, video, pdf, start, comments, onBack, onShown
     onShown?.(shown);
   }, [shown, onShown]);
 
-  const place = (message: { point: [number, number] | null; rect: { x: number; y: number; width: number; height: number }; label: string }) => {
+  const place = (message: {
+    point: [number, number] | null;
+    rect: { x: number; y: number; width: number; height: number };
+    label: string;
+  }) => {
     if (!slide || !slot.current || !root.current) return;
     const w = slide.w || SIZE_FALLBACK.w;
     const h = slide.h || SIZE_FALLBACK.h;
-    const [bx, by] = message.point ?? [message.rect.x + message.rect.width / 2, message.rect.y + message.rect.height / 2];
+    const [bx, by] = message.point ?? [
+      message.rect.x + message.rect.width / 2,
+      message.rect.y + message.rect.height / 2,
+    ];
     const x = Math.min(100, Math.max(0, (bx / w) * 100));
     const y = Math.min(100, Math.max(0, (by / h) * 100));
     const s = slot.current.getBoundingClientRect();
@@ -197,7 +204,10 @@ const DeckGuest = ({ title, slides, video, pdf, start, comments, onBack, onShown
     const bridge = readBridgeMessage(event.data);
     if (!bridge) return;
     if (bridge.k === 'lib-ready') sync();
-    else if (bridge.k === 'key') window.dispatchEvent(new KeyboardEvent('keydown', { key: bridge.key, code: GUEST_KEY_CODE[bridge.key] }));
+    else if (bridge.k === 'key')
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: bridge.key, code: GUEST_KEY_CODE[bridge.key] }),
+      );
     else if (bridge.k === 'pick-off') setPicking(false);
     else if (bridge.k === 'picked' && comments)
       place({
@@ -224,7 +234,8 @@ const DeckGuest = ({ title, slides, video, pdf, start, comments, onBack, onShown
 
   const askFull = () => {
     const el = document.documentElement;
-    if (!document.fullscreenElement && typeof el.requestFullscreen === 'function') el.requestFullscreen().catch(() => undefined);
+    if (!document.fullscreenElement && typeof el.requestFullscreen === 'function')
+      el.requestFullscreen().catch(() => undefined);
   };
   const leaveFull = () => {
     if (document.fullscreenElement && typeof document.exitFullscreen === 'function')
@@ -253,7 +264,8 @@ const DeckGuest = ({ title, slides, video, pdf, start, comments, onBack, onShown
   }, []);
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || typingIn(event.target)) return;
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || typingIn(event.target))
+      return;
     if (draft) {
       if (event.code === 'Escape') setDraft(null);
       return;
@@ -305,7 +317,11 @@ const DeckGuest = ({ title, slides, video, pdf, start, comments, onBack, onShown
   useEffect(() => {
     if (!menu) return;
     const close = (event: PointerEvent) => {
-      if (!(event.target instanceof Element) || !event.target.closest('.hx-deck-guest__menu, [data-menu-trigger]')) setMenu(false);
+      if (
+        !(event.target instanceof Element) ||
+        !event.target.closest('.hx-deck-guest__menu, [data-menu-trigger]')
+      )
+        setMenu(false);
     };
     document.addEventListener('pointerdown', close);
     return () => document.removeEventListener('pointerdown', close);
@@ -333,7 +349,13 @@ const DeckGuest = ({ title, slides, video, pdf, start, comments, onBack, onShown
   const bar = (
     <header className="hx-deck-guest__bar">
       {onBack && (
-        <Button variant="ghost" size="sm" className="hx-deck-guest__back" onClick={onBack} aria-label={t('next.deck.guest.back')}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="hx-deck-guest__back"
+          onClick={onBack}
+          aria-label={t('next.deck.guest.back')}
+        >
           <Icon name="arrow-left" />
         </Button>
       )}
@@ -345,16 +367,39 @@ const DeckGuest = ({ title, slides, video, pdf, start, comments, onBack, onShown
       <span className="hx-deck-guest__grow" />
       {video && (
         <div className="hx-deck-guest__seg" role="radiogroup" aria-label={t('next.deck.share.how')}>
-          <button type="button" role="radio" aria-checked={inSlides} data-on={inSlides ? '1' : '0'} onClick={() => setMode(MODE.slides)}>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={inSlides}
+            data-on={inSlides ? '1' : '0'}
+            onClick={() => setMode(MODE.slides)}
+          >
             {t('next.deck.bar.slides')}
           </button>
-          <button type="button" role="radio" aria-checked={!inSlides} data-on={inSlides ? '0' : '1'} onClick={() => { setMode(MODE.video); setFull(FULL.off); setPicking(false); }}>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={!inSlides}
+            data-on={inSlides ? '0' : '1'}
+            onClick={() => {
+              setMode(MODE.video);
+              setFull(FULL.off);
+              setPicking(false);
+            }}
+          >
             {t('next.deck.bar.video')}
           </button>
         </div>
       )}
       {comments && (
-        <Button variant="ghost" size="sm" className="hx-deck-guest__cm" onClick={startPick} aria-label={t('next.deck.bar.comment')} disabled={!inSlides}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="hx-deck-guest__cm"
+          onClick={startPick}
+          aria-label={t('next.deck.bar.comment')}
+          disabled={!inSlides}
+        >
           <Icon name="message-square-plus" size="sm" />
           <span className="hx-deck-guest__lbl">{t('next.deck.bar.comment')}</span>
           <span className="hx-deck-guest__kbd">C</span>
@@ -366,7 +411,14 @@ const DeckGuest = ({ title, slides, video, pdf, start, comments, onBack, onShown
         <span className="hx-deck-guest__kbd">F</span>
       </Button>
       {pdf !== null && (
-        <Button variant="ghost" size="sm" data-menu-trigger="1" onClick={() => setMenu(!menu)} aria-label={t('next.deck.bar.more')} aria-expanded={menu}>
+        <Button
+          variant="ghost"
+          size="sm"
+          data-menu-trigger="1"
+          onClick={() => setMenu(!menu)}
+          aria-label={t('next.deck.bar.more')}
+          aria-expanded={menu}
+        >
           <Icon name="ellipsis" />
         </Button>
       )}
@@ -386,7 +438,11 @@ const DeckGuest = ({ title, slides, video, pdf, start, comments, onBack, onShown
       {bar}
 
       <div className="hx-deck-guest__stage">
-        <div ref={slot} className="hx-deck-guest__slot" aria-label={slide ? t('next.deck.stage.slide', { n: index + 1 }) : undefined}>
+        <div
+          ref={slot}
+          className="hx-deck-guest__slot"
+          aria-label={slide ? t('next.deck.stage.slide', { n: index + 1 }) : undefined}
+        >
           {slide && (
             <iframe
               key={slide.id}
@@ -406,11 +462,23 @@ const DeckGuest = ({ title, slides, video, pdf, start, comments, onBack, onShown
           ))}
         </div>
         <div className="hx-deck-guest__pager">
-          <Button variant="ghost" size="sm" disabled={index === 0 && step === 0} onClick={back} aria-label={t('next.deck.pager.prev')}>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={index === 0 && step === 0}
+            onClick={back}
+            aria-label={t('next.deck.pager.prev')}
+          >
             <Icon name="chevron-left" />
           </Button>
           <span>{t('next.deck.pager.count', { n: index + 1, total })}</span>
-          <Button variant="ghost" size="sm" disabled={index === total - 1 && step >= steps} onClick={forward} aria-label={t('next.deck.pager.next')}>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={index === total - 1 && step >= steps}
+            onClick={forward}
+            aria-label={t('next.deck.pager.next')}
+          >
             <Icon name="chevron-right" />
           </Button>
         </div>
@@ -421,7 +489,11 @@ const DeckGuest = ({ title, slides, video, pdf, start, comments, onBack, onShown
           <DeckVideo
             src={videoView.value.src}
             chapters={chapters}
-            onPlaying={(chapter) => setVideoSlide(chapter === null ? null : (slides[video?.chapters[chapter]?.slide ?? -1]?.path ?? null))}
+            onPlaying={(chapter) =>
+              setVideoSlide(
+                chapter === null ? null : (slides[video?.chapters[chapter]?.slide ?? -1]?.path ?? null),
+              )
+            }
           />
         </div>
       )}
@@ -445,7 +517,10 @@ const DeckGuest = ({ title, slides, video, pdf, start, comments, onBack, onShown
         >
           <div className="hx-deck-guest__chip">
             <Icon name="locate" size="sm" />
-            {t('next.deck.comments.chip', { n: shownCard.slide + 1, label: shownCard.label || t('next.deck.comments.fallback') })}
+            {t('next.deck.comments.chip', {
+              n: shownCard.slide + 1,
+              label: shownCard.label || t('next.deck.comments.fallback'),
+            })}
           </div>
           <textarea
             ref={focusOnOpen}
@@ -458,7 +533,13 @@ const DeckGuest = ({ title, slides, video, pdf, start, comments, onBack, onShown
             <Button size="sm" onClick={() => setDraft(null)}>
               {t('next.deck.comments.cancel')}
             </Button>
-            <Button variant="primary" size="sm" busy={sending} disabled={(draft?.text.trim() ?? '') === ''} onClick={send}>
+            <Button
+              variant="primary"
+              size="sm"
+              busy={sending}
+              disabled={(draft?.text.trim() ?? '') === ''}
+              onClick={send}
+            >
               {t('next.deck.comments.send')}
             </Button>
           </div>
@@ -466,8 +547,20 @@ const DeckGuest = ({ title, slides, video, pdf, start, comments, onBack, onShown
       )}
 
       {menuView.value && pdf !== null && (
-        <div className="hx-deck-guest__menu" data-closing={menuView.state === 'closing' ? '1' : '0'} role="menu">
-          <a className="hx-deck-guest__item" role="menuitem" href={pdf} target="_blank" rel="noopener" download onClick={() => setMenu(false)}>
+        <div
+          className="hx-deck-guest__menu"
+          data-closing={menuView.state === 'closing' ? '1' : '0'}
+          role="menu"
+        >
+          <a
+            className="hx-deck-guest__item"
+            role="menuitem"
+            href={pdf}
+            target="_blank"
+            rel="noopener"
+            download
+            onClick={() => setMenu(false)}
+          >
             <Icon name="download" />
             <span>
               {t('next.deck.menu.pdf')}

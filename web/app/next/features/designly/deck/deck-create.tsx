@@ -39,7 +39,10 @@ interface IDeckCreateProps {
   onCreate: (input: IDeckCreateInput) => Promise<void>;
 }
 
-type TStyleRead = { name: string; state: 'reading' } | { name: string; state: 'failed' } | { name: string; state: 'ok'; style: IDeckPptxStyle };
+type TStyleRead =
+  | { name: string; state: 'reading' }
+  | { name: string; state: 'failed' }
+  | { name: string; state: 'ok'; style: IDeckPptxStyle };
 
 /** A colour dot: the colour goes in through a property set on the element, not an inline style attribute. */
 const Dot = ({ color }: { color: string }) => {
@@ -99,13 +102,20 @@ const DeckCreate = ({ machine, onBack, onCreate }: IDeckCreateProps) => {
   const addFiles = (files: File[]) => {
     uploads.onFiles(files);
     for (const file of files.filter((f) => isPptx(f.name))) {
-      setReads((rows) => [...rows.filter((r) => r.name !== file.name), { name: file.name, state: 'reading' }]);
+      setReads((rows) => [
+        ...rows.filter((r) => r.name !== file.name),
+        { name: file.name, state: 'reading' },
+      ]);
       void readPptxStyle(machine, file).then(
         (read) => {
           if (!read) toast(t('next.deck.create.styleUnreadable', { name: file.name }), { tone: 'error' });
           setReads((rows) =>
             rows.map((r) =>
-              r.name === file.name ? (read ? { name: r.name, state: 'ok', style: read } : { name: r.name, state: 'failed' }) : r,
+              r.name === file.name
+                ? read
+                  ? { name: r.name, state: 'ok', style: read }
+                  : { name: r.name, state: 'failed' }
+                : r,
             ),
           );
         },
@@ -194,7 +204,12 @@ const DeckCreate = ({ machine, onBack, onCreate }: IDeckCreateProps) => {
                 const template = isPptx(a.name);
                 const read = reads.find((r) => r.name === a.name);
                 return (
-                  <span key={a.id} className="hx-deck-file" data-state={a.status} title={a.error ?? undefined}>
+                  <span
+                    key={a.id}
+                    className="hx-deck-file"
+                    data-state={a.status}
+                    title={a.error ?? undefined}
+                  >
                     <Icon
                       name={a.status === 'uploading' ? 'loader-circle' : template ? 'layers' : 'file-text'}
                       size="sm"

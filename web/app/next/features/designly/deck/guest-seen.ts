@@ -52,7 +52,10 @@ export const sendSeen = (url: string, guestId: string, r: ISeenReport): void => 
   if (typeof navigator.sendBeacon === 'function') {
     if (navigator.sendBeacon(url, new Blob([body], { type: 'application/json' }))) return;
   }
-  void fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(
-    () => undefined,
-  );
+  void fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body,
+    keepalive: true,
+  }).catch(() => undefined);
 };

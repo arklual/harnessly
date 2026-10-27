@@ -124,10 +124,7 @@ export const GUEST_KEY_CODE = {
   c: 'KeyC',
   ArrowLeft: 'ArrowLeft',
   ArrowRight: 'ArrowRight',
-} as const satisfies Record<
-  TGuestKey,
-  string
->;
+} as const satisfies Record<TGuestKey, string>;
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const clip = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');

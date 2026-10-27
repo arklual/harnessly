@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { deckViewOf, pdfAllowed, readDeckLinkView, startOpens, statsOn } from '@/next/features/designly/deck/deck-link-view';
+import {
+  deckViewOf,
+  pdfAllowed,
+  readDeckLinkView,
+  startOpens,
+  statsOn,
+} from '@/next/features/designly/deck/deck-link-view';
 import { createSeenTracker } from '@/next/features/designly/deck/guest-seen';
 import { chaptersOf, clock, currentChapter } from '@/next/features/designly/deck/video-chapters';
 import { mediaBaseOf, readGuestConfig, seenUrlOf } from '@/next/features/designly/guest/guest-config';
@@ -25,7 +31,18 @@ const config = (extra: Record<string, unknown>) => {
 
 describe('guest config of a deck', () => {
   it('reads kind and deck', () => {
-    const c = config({ kind: 'slides', deck: { video: { chapters: [{ page: 'A', title: 'One', t: 0 }, { page: '', t: 1 }] }, pdf: true } });
+    const c = config({
+      kind: 'slides',
+      deck: {
+        video: {
+          chapters: [
+            { page: 'A', title: 'One', t: 0 },
+            { page: '', t: 1 },
+          ],
+        },
+        pdf: true,
+      },
+    });
     expect(c?.kind).toBe('slides');
     expect(c?.deck).toEqual({ video: { chapters: [{ page: 'A', title: 'One', t: 0 }] }, pdf: true });
     expect(c?.mediaBase).toBe('/s/tok/m/');
@@ -65,10 +82,20 @@ describe('deck link view', () => {
 describe('chapters', () => {
   it('ties chapters to slides and finds the current', () => {
     const list = chaptersOf(
-      [{ page: 'B', title: '', t: 4000 }, { page: 'A', title: 'Intro', t: 0 }, { page: 'X', title: 'gone', t: 9 }],
-      [{ id: 'A', title: 'One' }, { id: 'B', title: 'Two' }],
+      [
+        { page: 'B', title: '', t: 4000 },
+        { page: 'A', title: 'Intro', t: 0 },
+        { page: 'X', title: 'gone', t: 9 },
+      ],
+      [
+        { id: 'A', title: 'One' },
+        { id: 'B', title: 'Two' },
+      ],
     );
-    expect(list).toEqual([{ slide: 0, title: 'Intro', t: 0 }, { slide: 1, title: 'Two', t: 4000 }]);
+    expect(list).toEqual([
+      { slide: 0, title: 'Intro', t: 0 },
+      { slide: 1, title: 'Two', t: 4000 },
+    ]);
     expect(currentChapter([0, 4000], 3999)).toBe(0);
     expect(currentChapter([0, 4000], 4000)).toBe(1);
     expect(currentChapter([], 5)).toBeNull();
@@ -80,13 +107,20 @@ describe('seen tracker', () => {
   it('reports a board when it changes, in pieces of at most two minutes', () => {
     let now = 0;
     const sent: { board: string; ms: number }[] = [];
-    const tr = createSeenTracker(() => now, (r) => sent.push(r));
+    const tr = createSeenTracker(
+      () => now,
+      (r) => sent.push(r),
+    );
     tr.show('a');
     now = 500;
     tr.show('b');
     expect(sent).toEqual([]);
     now = 500 + 250_000;
     tr.show(null);
-    expect(sent).toEqual([{ board: 'b', ms: 120_000 }, { board: 'b', ms: 120_000 }, { board: 'b', ms: 10_000 }]);
+    expect(sent).toEqual([
+      { board: 'b', ms: 120_000 },
+      { board: 'b', ms: 120_000 },
+      { board: 'b', ms: 10_000 },
+    ]);
   });
 });

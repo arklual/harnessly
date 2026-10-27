@@ -86,7 +86,9 @@ const DeckSettings = ({ open, onClose, settings, onChange, styleName }: IDeckSet
         <div className="hx-deck-set__label">{t('next.deck.settings.length')}</div>
         <div className="hx-deck-set__big">
           <b>{settings.minutes}</b> {t('next.deck.settings.minutes')}
-          <span>{plural(wordsOf(settings.minutes), 'next.deck.settings.words', { n: wordsOf(settings.minutes) })}</span>
+          <span>
+            {plural(wordsOf(settings.minutes), 'next.deck.settings.words', { n: wordsOf(settings.minutes) })}
+          </span>
         </div>
         <div className="hx-deck-set__steps" role="radiogroup" aria-label={t('next.deck.settings.length')}>
           {DECK_DURATIONS.map((m) => (
@@ -134,7 +136,10 @@ const DeckSettings = ({ open, onClose, settings, onChange, styleName }: IDeckSet
         <Segmented
           label={t('next.deck.settings.tone')}
           value={settings.tone}
-          options={DECK_TONES.map((tone) => ({ value: tone, label: t(`next.deck.settings.${TONE_KEY[tone]}`) }))}
+          options={DECK_TONES.map((tone) => ({
+            value: tone,
+            label: t(`next.deck.settings.${TONE_KEY[tone]}`),
+          }))}
           onChange={(tone) => onChange({ ...settings, tone })}
         />
 

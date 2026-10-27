@@ -29,7 +29,7 @@ import {
   type TDeckTab,
 } from '@/next/features/designly/deck/types';
 import type { MachineId } from '@/next/protocol/v2';
-import { setDeck } from '@/next/stores/deck';
+import { setDeck, useDeck } from '@/next/stores/deck';
 import { usePhone } from '@/next/ui/use-media';
 
 const MACHINE = 'gallery' as MachineId;
@@ -157,7 +157,6 @@ const DeckPanelGallery = () => {
   pinLocale(query.lang === 'en' ? 'en' : 'ru');
   const phone = usePhone();
   const narrow = typeof window !== 'undefined' && window.matchMedia('(max-width: 560px)').matches;
-  const [ready, setReady] = useState(false);
   const [mode, setMode] = useState<TDeckPanelMode>(
     query.mode === 'float' || query.mode === 'off' ? query.mode : DECK_PANEL.dock,
   );
@@ -170,7 +169,6 @@ const DeckPanelGallery = () => {
   useEffect(() => {
     playRuntime();
     setDeck(ART, stateOf(query.empty === '1'));
-    setReady(true);
   }, [query.empty]);
   useEffect(() => {
     const el = document.documentElement;
@@ -178,10 +176,12 @@ const DeckPanelGallery = () => {
     el.classList.toggle('dark', dark);
     el.style.colorScheme = dark ? 'dark' : 'light';
   }, [dark]);
+  const deck = useDeck(ART);
   const comments = useDeckComments(MACHINE, ART);
   const dict = useDeckDictation(MACHINE, ART);
   const pick = useDeckPick(ART);
-  if (!ready) return null;
+  // The fake deck lands in the store from the effect above; until then there is nothing to show.
+  if (!deck) return null;
   return (
     <div className="hx-root">
       <div

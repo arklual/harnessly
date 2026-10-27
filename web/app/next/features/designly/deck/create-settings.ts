@@ -38,8 +38,7 @@ export const slidesOf = (s: IDeckCreateSettings): number => s.slides ?? autoSlid
 
 export const wordsOf = (minutes: number): number => minutes * DECK_WORDS_PER_MINUTE;
 
-export const secondsPerSlide = (s: IDeckCreateSettings): number =>
-  Math.round((s.minutes * 60) / slidesOf(s));
+export const secondsPerSlide = (s: IDeckCreateSettings): number => Math.round((s.minutes * 60) / slidesOf(s));
 
 const clampSlides = (n: number): number => Math.min(DECK_SLIDES_MAX, Math.max(DECK_SLIDES_MIN, n));
 
@@ -55,8 +54,7 @@ export const toWireDeck = (s: IDeckCreateSettings, style: IDeckPptxStyle | null)
   slides: s.slides,
   tone: s.tone,
   script: s.script,
-  style:
-    style && s.useStyle ? { source: style.name, vars: style.vars, layouts: style.layouts } : null,
+  style: style && s.useStyle ? { source: style.name, vars: style.vars, layouts: style.layouts } : null,
 });
 
 export const isPptx = (name: string): boolean => name.toLowerCase().endsWith('.pptx');

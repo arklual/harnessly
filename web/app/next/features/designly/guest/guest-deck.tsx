@@ -108,12 +108,9 @@ const GuestDeck = ({ config }: { config: IGuestConfig }) => {
   const counting = statsOn(config.view);
   const tracker = useMemo(
     () =>
-      createSeenTracker(
-        clock,
-        (report) => {
-          if (counting) sendSeen(config.seenUrl, who.guestId, report);
-        },
-      ),
+      createSeenTracker(clock, (report) => {
+        if (counting) sendSeen(config.seenUrl, who.guestId, report);
+      }),
     [counting, config.seenUrl, who.guestId],
   );
   const current = useRef<string | null>(null);

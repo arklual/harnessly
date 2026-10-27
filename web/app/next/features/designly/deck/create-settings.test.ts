@@ -39,7 +39,13 @@ describe('create settings', () => {
   });
 
   it('sends the template only when it is attached and in use', () => {
-    const style = { name: 'acme.pptx', colors: ['#111', '#222', '#333'], fonts: { head: 'A', body: 'B' }, layouts: 9, vars: { '--deck-bg': '#fff' } };
+    const style = {
+      name: 'acme.pptx',
+      colors: ['#111', '#222', '#333'],
+      fonts: { head: 'A', body: 'B' },
+      layouts: 9,
+      vars: { '--deck-bg': '#fff' },
+    };
     expect(toWireDeck(base, null).style).toBeNull();
     expect(toWireDeck(base, style).style).toEqual({ source: 'acme.pptx', vars: style.vars, layouts: 9 });
     expect(toWireDeck({ ...base, useStyle: false }, style).style).toBeNull();

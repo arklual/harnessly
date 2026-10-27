@@ -45,9 +45,7 @@ const Mini = ({ chapter }: { chapter: IDeckVideoChapter }) => {
   }, [chapter.w, chapter.h]);
   return (
     <div ref={box} className="hx-deck-chap__mini" aria-hidden="true">
-      {chapter.frame !== null && (
-        <iframe src={chapter.frame} title="" tabIndex={-1} loading="lazy" />
-      )}
+      {chapter.frame !== null && <iframe src={chapter.frame} title="" tabIndex={-1} loading="lazy" />}
     </div>
   );
 };
@@ -87,7 +85,9 @@ const DeckVideo = ({ src, chapters, onPlaying }: IDeckVideoProps) => {
       </div>
       <div className="hx-deck-chaps">
         <div className="hx-deck-chaps__h">
-          {t('next.deck.guest.chapters', { len: length !== null && Number.isFinite(length) ? clock(length * 1000) : '' })}
+          {t('next.deck.guest.chapters', {
+            len: length !== null && Number.isFinite(length) ? clock(length * 1000) : '',
+          })}
         </div>
         {chapters.map((chapter, i) => (
           <button
