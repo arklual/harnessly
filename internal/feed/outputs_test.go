@@ -129,7 +129,7 @@ func TestAHandedOverFileIsACard(t *testing.T) {
 	text := `{"type":"user","timestamp":"2026-10-12T10:00:00.000Z","message":{"role":"user","content":"собери zip"}}` + "\n" +
 		toolPair(t, 1, "Write", map[string]any{"file_path": "/w/out/notes.txt", "content": "x"}, "ok") +
 		toolPair(t, 2, "Bash", map[string]any{"command": "harnessly deliver /w/out/report.zip --title Отчёт"}, record) +
-		toolPair(t, 3, "mcp__ticksly-preview__deliver_file", map[string]any{"path": "/w/out/report.zip"}, record) +
+		toolPair(t, 3, "mcp__preview__deliver_file", map[string]any{"path": "/w/out/report.zip"}, record) +
 		toolPair(t, 4, "Bash", map[string]any{"command": "harnessly deliver /w/out/gone.zip"}, "refused") +
 		toolPair(t, 5, "Bash", map[string]any{"command": "harnessly deliver /w/out/fake.zip"}, "Delivered fake.zip https://example.com/fake")
 	f := New("c1", wire.ProviderClaude, &ClaudeSource{Path: write(t, text)})

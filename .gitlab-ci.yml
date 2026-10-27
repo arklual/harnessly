@@ -223,6 +223,20 @@ gitleaks:
     - mkdir /tmp/tree && git archive HEAD | tar -x -C /tmp/tree
     - cd /tmp/tree && /tmp/gitleaks dir . --no-banner --redact --verbose
 
+# What the public export would refuse: the same excludes, tracker-key stripping and leak check as tools/oss-export.sh
+# (the sync commit lands in a throwaway local branch of the job's clone, nothing is pushed). Keeps internal names from
+# piling up in main until the next export finds them (27.10, TCK-3182).
+oss-leak-check:
+  extends: .hl-go
+  stage: verify
+  cache: []
+  variables:
+    GITLEAKS_VERSION: "8.30.1"
+    GIT_DEPTH: "1"
+  script:
+    - curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar -xz -C /tmp gitleaks
+    - OSS_BASE=HEAD OSS_BRANCH=oss/ci-check OSS_AUTHOR_NAME=ci OSS_AUTHOR_EMAIL=ci@example.com GITLEAKS=/tmp/gitleaks tools/oss-export.sh HEAD
+
 # The web page: lint, types, tests and the build of both bundles (what GitHub Actions does). The hub image builds the
 # page itself; this job keeps a red page from reaching the candidate.
 web:

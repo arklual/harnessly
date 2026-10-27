@@ -158,7 +158,7 @@ export const en: Record<Key, Entry> = {
   'space.lead':
     'Colleagues will see the name in the invitation. You can create more spaces later, for another team or project.',
   'space.name': 'Space name',
-  'space.namePlaceholder': 'For example, Ticksly',
+  'space.namePlaceholder': 'For example, Acme',
   'space.nameEmpty': 'Name the space.',
   'space.nameLong': 'No longer than {n} characters.',
   'space.invite': 'Invite colleagues',

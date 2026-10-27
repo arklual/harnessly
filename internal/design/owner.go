@@ -22,7 +22,7 @@ const OwnerFile = ".owner.json"
 //
 // Person is the stable key of the person (the owner's whole address, lower case) and beats User: one
 // person has a runtime, so a different Unix user, on every machine, and several machines share one Unix user name
-// (a self-hosted profile runs everything as "harnessly"). A file without Person (made before TCK-3195, or by a
+// (a self-hosted profile runs everything as "harnessly"). A file without Person (made before the owner file had a person, or by a
 // runtime that does not know its person's address) is compared by the Unix user as it always was.
 type Owner struct {
 	User, Name, Person string
@@ -93,7 +93,7 @@ func (l *Library) ReadOwner(id string) (Owner, bool) {
 	return out, true
 }
 
-// BackfillOwners adds the person to the owner files made before TCK-3195, on the word of the gateway only: the
+// BackfillOwners adds the person to the owner files made before the owner file had a person, on the word of the gateway only: the
 // snapshot enforces access and lists the project with this runtime's person (the whole address) as its owner, the
 // file names no person yet, and its user is this runtime's Unix user. Reading never writes: on a self-hosted library
 // every person shares one Unix user, so a file alone cannot say whose it is. A file of another Unix user is never

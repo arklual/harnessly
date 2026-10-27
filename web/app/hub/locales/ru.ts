@@ -161,7 +161,7 @@ export const ru = {
   'space.lead':
     'Название увидят коллеги в приглашении. Позже можно завести ещё пространства, например для другой команды или проекта.',
   'space.name': 'Название пространства',
-  'space.namePlaceholder': 'Например, Ticksly',
+  'space.namePlaceholder': 'Например, Acme',
   'space.nameEmpty': 'Назовите пространство.',
   'space.nameLong': 'Не длиннее {n} символов.',
   'space.invite': 'Пригласите коллег',

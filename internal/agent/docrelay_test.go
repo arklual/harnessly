@@ -50,9 +50,9 @@ func TestDocRoutesNeedTheTokenAndALink(t *testing.T) {
 
 func TestDocAclIsRelayedToTheCluster(t *testing.T) {
 	a := testAgent(t)
-	rec, ev := relayed(t, a, "/docs/acl", `{"slug":"plan","method":"put","route":"/agents/api/ticksly/docs/plan/acl/team","body":{"level":"view"}}`,
+	rec, ev := relayed(t, a, "/docs/acl", `{"slug":"plan","method":"put","route":"/agents/api/example/docs/plan/acl/team","body":{"level":"view"}}`,
 		DocResult{Status: 200, Body: json.RawMessage(`{"team":"view"}`)})
-	if ev["event"] != "doc.acl" || ev["slug"] != "plan" || ev["method"] != "PUT" || ev["route"] != "/agents/api/ticksly/docs/plan/acl/team" {
+	if ev["event"] != "doc.acl" || ev["slug"] != "plan" || ev["method"] != "PUT" || ev["route"] != "/agents/api/example/docs/plan/acl/team" {
 		t.Errorf("event: %v", ev)
 	}
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"status":200`) || !strings.Contains(rec.Body.String(), `"team":"view"`) {

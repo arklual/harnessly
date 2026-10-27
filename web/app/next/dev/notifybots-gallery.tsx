@@ -41,14 +41,14 @@ const SAMPLE: INotifyBot[] = [
     title: 'Harnessly',
     tokenSet: true,
     tokenTail: 'x9Qk',
-    chat: { title: 'Сергей', type: 'private' },
+    chat: { title: 'Анна', type: 'private' },
     instruction: 'Пиши сюда, когда закончил долгую задачу или нужен мой ответ',
     binding: null,
   },
   {
     id: 'nb_2',
     name: 'Релизы',
-    username: 'ticksly_release_bot',
+    username: 'acme_release_bot',
     title: 'Release',
     tokenSet: true,
     tokenTail: 'a7Lm',
@@ -102,7 +102,7 @@ const Gallery = () => {
         setBots((now) =>
           (now ?? []).map((bot) =>
             ids.includes(bot.id)
-              ? { ...bot, binding: null, chat: { title: 'Сергей', type: 'private' } }
+              ? { ...bot, binding: null, chat: { title: 'Анна', type: 'private' } }
               : bot,
           ),
         ),

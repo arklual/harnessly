@@ -121,7 +121,7 @@ func TestOwnerIsMatchedByPersonOverUnixUser(t *testing.T) {
 	}
 }
 
-// An owner file made before TCK-3195 gets its person only on the gateway's word (TCK-3195): two people share one
+// An owner file made before the owner file had a person gets its person only on the gateway's word (TCK-3195): two people share one
 // Unix user, and reading a file never writes it.
 func TestOwnerFileIsBackfilledOnlyOnGatewayWord(t *testing.T) {
 	const body = `{"v":2,"user":"harnessly","name":"harnessly","private":true}`

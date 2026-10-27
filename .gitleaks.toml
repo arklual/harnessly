@@ -42,7 +42,7 @@ regexes = [
   '''^13b2048f7d6b0de7660fa170f8f2cdde48a57ff7a3447cf88eeeef942671ff55$''',
   '''^glpat-abcdefgh12345678$''',
   '''^tok_12345678$''',
-  # The hub (TCK-3182): made-up credentials the config test checks are never printed, the agent and relay tests' link
+  # The hub: made-up credentials the config test checks are never printed, the agent and relay tests' link
   # secrets, and the X25519 keys of the published envelope test vectors (internal/hubproto/testdata/envelope.json).
   '''^gh-secret-1234$''',
   '''^oidc-secret-1234$''',

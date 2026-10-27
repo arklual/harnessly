@@ -19,7 +19,7 @@ const SPACE = (
   machines: ReturnType<typeof machineOf>[],
   role: 'owner' | 'member' = 'owner',
 ) => ({
-  name: 'Ticksly',
+  name: 'Acme',
   role,
   step,
   machines,
@@ -67,12 +67,12 @@ export const SCENARIOS: Record<string, Entry> = {
   },
   'machines-empty': {
     title: 'Машины, пока нет ни одной',
-    path: '/s/ticksly/setup/machines',
+    path: '/s/acme/setup/machines',
     scenario: { signedIn: true, spaces: [SPACE('machines', [])] },
   },
   'machines-cloud': {
     title: 'Машины, облачная редакция',
-    path: '/s/ticksly/setup/machines',
+    path: '/s/acme/setup/machines',
     scenario: {
       signedIn: true,
       spaces: [SPACE('machines', [])],
@@ -89,12 +89,12 @@ export const SCENARIOS: Record<string, Entry> = {
   },
   'machines-one': {
     title: 'Машины, одна подключена',
-    path: '/s/ticksly/setup/machines',
+    path: '/s/acme/setup/machines',
     scenario: { signedIn: true, spaces: [SPACE('machines', [online()])] },
   },
   'agents-none': {
     title: 'Агенты, ничего не стоит',
-    path: '/s/ticksly/setup/agents',
+    path: '/s/acme/setup/agents',
     scenario: {
       signedIn: true,
       spaces: [
@@ -104,12 +104,12 @@ export const SCENARIOS: Record<string, Entry> = {
   },
   'agents-half': {
     title: 'Агенты, Claude стоит, но не вошёл',
-    path: '/s/ticksly/setup/agents',
+    path: '/s/acme/setup/agents',
     scenario: { signedIn: true, spaces: [SPACE('agents', [online({ agents: half })])] },
   },
   'agents-blocked': {
     title: 'Агенты, серверы провайдера недоступны',
-    path: '/s/ticksly/setup/agents',
+    path: '/s/acme/setup/agents',
     scenario: {
       signedIn: true,
       blocked: ['claude'],
@@ -120,7 +120,7 @@ export const SCENARIOS: Record<string, Entry> = {
   },
   'agents-two': {
     title: 'Агенты, две машины',
-    path: '/s/ticksly/setup/agents',
+    path: '/s/acme/setup/agents',
     scenario: {
       signedIn: true,
       spaces: [
@@ -130,12 +130,12 @@ export const SCENARIOS: Record<string, Entry> = {
   },
   access: {
     title: 'Доступы',
-    path: '/s/ticksly/setup/access',
+    path: '/s/acme/setup/access',
     scenario: { signedIn: true, spaces: [SPACE('access', [online({ agents: readyAgents })])] },
   },
   done: {
     title: 'Всё готово',
-    path: '/s/ticksly/setup/done',
+    path: '/s/acme/setup/done',
     scenario: {
       signedIn: true,
       spaces: [SPACE('done', [online({ agents: readyAgents, env: ['GITHUB_TOKEN', 'GH_TOKEN'] })])],
@@ -143,7 +143,7 @@ export const SCENARIOS: Record<string, Entry> = {
   },
   home: {
     title: 'Пространство, владелец',
-    path: '/s/ticksly',
+    path: '/s/acme',
     scenario: {
       signedIn: true,
       spaces: [
@@ -156,23 +156,23 @@ export const SCENARIOS: Record<string, Entry> = {
   },
   'home-member': {
     title: 'Пространство, участник',
-    path: '/s/ticksly',
+    path: '/s/acme',
     scenario: { signedIn: true, spaces: [SPACE('done', [online({ agents: readyAgents })], 'member')] },
   },
   'home-empty': {
     title: 'Пространство без машин',
-    path: '/s/ticksly',
+    path: '/s/acme',
     scenario: { signedIn: true, spaces: [SPACE('done', [])] },
   },
   settings: {
     title: 'Настройки пространства',
-    path: '/s/ticksly/settings',
+    path: '/s/acme/settings',
     scenario: { signedIn: true, spaces: [SPACE('done', [online({ agents: readyAgents })])] },
   },
   account: { title: 'Аккаунт', path: '/settings', scenario: { signedIn: true, spaces: [SPACE('done', [])] } },
   slow: {
     title: 'Медленные ответы (состояния загрузки)',
-    path: '/s/ticksly',
+    path: '/s/acme',
     scenario: { signedIn: true, latency: 2500, spaces: [SPACE('done', [online({ agents: readyAgents })])] },
   },
   down: { title: 'Hub не отвечает', path: '/', scenario: { signedIn: false, spaces: [], down: true } },

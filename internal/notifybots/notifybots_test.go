@@ -254,7 +254,7 @@ func bound(t *testing.T) (*Service, *fakeTelegram, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Store.Update(v.ID, func(b *Bot) error { b.Chat = &Chat{ID: 77, Title: "Сергей", Type: "private"}; return nil }); err != nil {
+	if _, err := s.Store.Update(v.ID, func(b *Bot) error { b.Chat = &Chat{ID: 77, Title: "Анна", Type: "private"}; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	return s, fake, v.ID
@@ -264,7 +264,7 @@ func TestSendEscapesAndSplits(t *testing.T) {
 	s, fake, _ := bound(t)
 	ctx := context.Background()
 	sent, err := s.Send(ctx, "alerts", "**Готово**: <b>не тег</b> & `x<y`", true)
-	if err != nil || sent.Messages != 1 || sent.Chat != "Сергей" {
+	if err != nil || sent.Messages != 1 || sent.Chat != "Анна" {
 		t.Fatalf("send: %+v %v", sent, err)
 	}
 	fake.mu.Lock()
@@ -380,10 +380,10 @@ func TestPromptBlock(t *testing.T) {
 		t.Fatal("no bound bots, no block")
 	}
 	got := PromptBlock([]Bot{
-		{Name: "Alerts", Chat: &Chat{Title: "Сергей"}, Instruction: "когда закончил\nдолгую задачу", Token: goodToken},
+		{Name: "Alerts", Chat: &Chat{Title: "Анна"}, Instruction: "когда закончил\nдолгую задачу", Token: goodToken},
 		{Name: "Unbound"},
 	})
-	if !strings.Contains(got, "- **Alerts** (→ Сергей): когда закончил долгую задачу\n") || strings.Contains(got, "Unbound") ||
+	if !strings.Contains(got, "- **Alerts** (→ Анна): когда закончил долгую задачу\n") || strings.Contains(got, "Unbound") ||
 		!strings.Contains(got, "harnessly notify send --bot") || strings.Contains(got, "AAH-") {
 		t.Fatalf("block:\n%s", got)
 	}

@@ -1,7 +1,7 @@
 // Package docshare turns a file of the workspace into a document of the cluster's catalog (TCK-3202) and keeps the two
 // bound: every save of a linked file, by the person in the editor or by an agent, becomes a new version of the document,
 // no more often than once in Debounce. The file stays the working copy; the document is private to its owner until the
-// person opens it (the access dialog, or `ticksly-artifact share`). The way to the cluster is the machine agent's
+// person opens it (the access dialog, or the artifact CLI). The way to the cluster is the machine agent's
 // loopback route /docs/publish (internal/agent/docrelay.go).
 package docshare
 
