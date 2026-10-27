@@ -68,6 +68,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Designly: «Обзор» (all devices side by side) is on the canvas like a single device: a drag of the empty area, the
+  wheel, a trackpad, Space or the middle button pan it, ⌘/Ctrl + wheel, a pinch and the zoom controls zoom it. It keeps
+  room at the bottom for a guest's list of comments, and that list sits inside the page in the window's frame instead
+  of on its edge.
 - A conversation keeps loading its transcript and older pages from its origin machine when another machine is selected;
   switching the execution view no longer replaces existing Codex history with a false “not on this machine” error.
 - A required first handoff prompt keeps its private priority without pretending to be a steered message, so it remains

@@ -48,6 +48,12 @@ body,
 .hx-guest__dock > * {
   pointer-events: auto;
 }
+/* In the window's frame the page ends 23 px above the window's edge: the list stays whole inside it. */
+@media (min-width: 701px) {
+  .hx-guest:not([data-full='true']) .hx-guest__dock {
+    bottom: calc(32px + env(safe-area-inset-bottom));
+  }
+}
 .hx-guest__go {
   display: inline-flex;
   gap: 8px;
