@@ -17,11 +17,14 @@ import { useTheme } from '@/platform/theme';
 import { useAgentTerminal } from '@/next/bindings/agent-terminal';
 import { useRightPane } from '@/next/bindings/right-pane';
 import { useChatBackground } from '@/next/bindings/chat-background';
+import { useCentralHistory } from '@/next/bindings/use-central';
 import ChatView from '@/next/bindings/chat-view';
 import HomeComposer from '@/next/bindings/home-composer';
 import { machineSwitchLeavesChat, useShellModel, useTabChats } from '@/next/bindings/shell-model';
 import { bootNext, shutdownNext, useBoot } from '@/next/boot';
 import { markSeen, setGoal } from '@/next/commands';
+import { connectionStore } from '@/next/stores/connection';
+import { useAll } from '@/next/core/store';
 import { hub } from '@/next/core/realtime/hub';
 import ChatHeader from '@/next/features/header/chat-header';
 import type { IHeaderGoal } from '@/next/features/header/goal-dialog';
@@ -116,6 +119,17 @@ const RailSite = (props: Omit<ComponentProps<typeof DesignlySite>, 'maxed'>) => 
   <DesignlySite {...props} maxed={useRail()} />
 );
 
+/** TCK-3194: the cluster's copy of the chats follows the links: asked again when one goes down or comes back. */
+const useCentralList = () => {
+  const links = useAll(connectionStore, (c) =>
+    [...c.keys()]
+      .map((m) => `${m}:${c.get(m)?.k}`)
+      .sort()
+      .join(','),
+  );
+  useCentralHistory(links);
+};
+
 const useClock = () => {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -182,6 +196,7 @@ const Shell = ({ owner }: IShellProps) => {
   const route = useRoute();
   const me = useMe();
   const now = useClock();
+  useCentralList();
   const update = useAppUpdate();
   const currentId = route.kind === ROUTE.chat ? route.id : null;
   const [drawerOpen, setDrawerOpen] = useState(false);

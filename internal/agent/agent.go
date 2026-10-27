@@ -60,6 +60,11 @@ type Agent struct {
 	statusMu sync.Mutex
 	status   *websocket.Conn
 
+	// TCK-3194: the chats of the runtime, forwarded to the cluster.
+	replica     *replica
+	replicaMu   sync.Mutex
+	replicaConn *websocket.Conn
+
 	localToken string
 }
 
@@ -81,7 +86,7 @@ func New(cfg Config) (*Agent, error) {
 	hostname, _ := os.Hostname()
 	features := []string{"transcripts", "state", "machine", "automations", "docs"}
 	if cfg.RuntimePort != 0 {
-		features = append(features, "status", "sync", "tunnel")
+		features = append(features, "status", "sync", "tunnel", "v2events")
 	}
 	a := &Agent{
 		cfg:              cfg,
@@ -100,6 +105,7 @@ func New(cfg Config) (*Agent, error) {
 	if cfg.Machine != nil {
 		a.hub = newHub(a)
 	}
+	a.replica = newReplica(a)
 	return a, nil
 }
 
@@ -404,6 +410,19 @@ func (a *Agent) handle(l *link, req map[string]json.RawMessage) (any, func(), er
 	case "status.send":
 		res, err := a.sendStatus(req["message"])
 		return res, nil, err
+	case "v2.start":
+		enabled, _ := field[bool](req, "enabled")
+		cursors, _ := field[map[string]cursor](req, "cursors")
+		known, _ := field[map[string]int64](req, "known")
+		a.replica.start(enabled, cursors, known)
+		return map[string]bool{"ok": true}, nil, nil
+	case "v2.ack":
+		ch, _ := field[string](req, "ch")
+		epoch, _ := field[string](req, "epoch")
+		ackSeq, _ := field[int64](req, "ackSeq")
+		gap, _ := field[bool](req, "gap")
+		a.replica.ack(ch, epoch, ackSeq, gap)
+		return map[string]bool{"ok": true}, nil, nil
 	case "eval.stop":
 		runID, _ := field[string](req, "runId")
 		if !evalRunID.MatchString(runID) {
@@ -547,6 +566,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	if a.cfg.RuntimePort != 0 {
 		go every(ctx, machineEvery, false, a.machineSnapshot)
 		a.startRelays(ctx)
+		a.startReplica(ctx)
 	}
 	if a.cfg.ClusterURL != "" && a.cfg.RuntimeID != "" {
 		go a.dialCluster(ctx)

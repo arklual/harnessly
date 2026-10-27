@@ -1830,6 +1830,23 @@ export interface TurnsPage {
   entries: Entry[]; // their answer entries
   beforeTurnId: TurnId | null;
 }
+/**
+ * TCK-3194. The cluster's own copy of the person's chats, read from the gateway (not from a machine): the list with whether
+ * each machine is on, and one chat as the turns page gives it, with the state of the machine it ran on.
+ */
+export const CENTRAL_STATES = ['online', 'offline'] as const;
+export type CentralState = (typeof CENTRAL_STATES)[number];
+export interface CentralList {
+  /** false: the copy is off for this person (nothing is stored, nothing is served). */
+  enabled: boolean;
+  machines: { id: MachineId; name: string; state: CentralState }[];
+  conversations: Conversation[];
+}
+export interface CentralChat extends TurnsPage {
+  machine: CentralState;
+  machineId: MachineId;
+  conversation: Conversation;
+}
 export interface EntriesPage {
   turnId: TurnId;
   entries: Entry[];
@@ -3075,7 +3092,24 @@ export function parseFileRefusal(v: unknown): FileRefusal {
 }
 
 /** Readers of the answers of the v2 HTTP pages. */
+const centralState: Decoder<CentralState> = oneOf(CENTRAL_STATES);
+const centralList: Decoder<CentralList> = object({
+  enabled: bool,
+  machines: array(object({ id, name: str, state: centralState })),
+  conversations: array(conversation),
+});
+const centralChat: Decoder<CentralChat> = object({
+  machine: centralState,
+  machineId: id,
+  conversation,
+  turns: array(turn),
+  entries: array(entry),
+  beforeTurnId: nullable(turnId),
+});
+
 export const parsePage = {
+  central: (v: unknown): CentralList => centralList(v, '$'),
+  centralChat: (v: unknown): CentralChat => centralChat(v, '$'),
   hello: (v: unknown): Hello => object({ proto: int, version: str, features: array(feature) })(v, '$'),
   turns: (v: unknown): TurnsPage =>
     object({ turns: array(turn), entries: array(entry), beforeTurnId: nullable(turnId) })(v, '$'),

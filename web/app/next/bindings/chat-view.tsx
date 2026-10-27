@@ -23,6 +23,7 @@ import {
 import { machineNow } from '@/next/core/clock';
 import { deviceId } from '@/next/core/device';
 import { pageText, settled } from '@/next/bindings/outcome';
+import { useCentralFeed } from '@/next/bindings/use-central';
 import ChatDock, { type IDockExtra } from '@/next/bindings/chat-dock';
 import { uploadSrc } from '@/next/commands/uploads';
 import { AttachmentSrc } from '@/next/ui/attachment-thumb';
@@ -129,6 +130,7 @@ const ChatView = ({
   onOpenTerminal = null,
 }: IChatViewProps) => {
   useConversationChannel(machine, conv);
+  useCentralFeed(machine, conv);
   const read = useFeedItems(conv, machine);
   const feed = useFeed(conv);
   const connection = useConnection(machine);
