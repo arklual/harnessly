@@ -85,7 +85,18 @@ func TestPublicPagesHideTheOthersEverywhere(t *testing.T) {
 
 func TestPublicPinnedVersionIsTheSnapshot(t *testing.T) {
 	a, root := scopeAPI(t)
-	w := publicGet(a, "GET", "p1/"+PublicRevDir, scopeToken(t, nil))
+	for name, claims := range map[string]map[string]any{
+		"guest":         nil,
+		"pin and rev":   {"pin": true, "rev": strings.Repeat("a", 40)},
+		"pin and pages": {"pin": true, "pages": []string{"One.dc.html"}},
+		"pin not bool":  {"pin": "yes"},
+	} {
+		code := publicGet(a, "GET", "p1/"+PublicRevDir, scopeToken(t, claims)).Code
+		if code != 403 && code != 401 {
+			t.Fatalf("%s on __rev: %d", name, code)
+		}
+	}
+	w := publicGet(a, "GET", "p1/"+PublicRevDir, scopeToken(t, map[string]any{"pin": true}))
 	if w.Code != 200 {
 		t.Fatalf("rev: %d %s", w.Code, w.Body.String())
 	}
@@ -131,5 +142,39 @@ func TestPublicPinnedVersionIsTheSnapshot(t *testing.T) {
 	}
 	if w := publicGet(a, "GET", "p1", scopeToken(t, map[string]any{"rev": "--all"})); w.Code != 401 {
 		t.Fatalf("malformed version: %d", w.Code)
+	}
+}
+
+func TestPublicRevAsksAreDeduped(t *testing.T) {
+	a, _ := scopeAPI(t)
+	pin := scopeToken(t, map[string]any{"pin": true})
+	first := publicGet(a, "GET", "p1/"+PublicRevDir, pin).Body.String()
+	if second := publicGet(a, "GET", "p1/"+PublicRevDir, pin).Body.String(); second != first {
+		t.Fatalf("repeated ask: %s then %s", first, second)
+	}
+}
+
+func TestPublicLimitedLinkServesOnlyChosenMarkup(t *testing.T) {
+	a, root := scopeAPI(t)
+	writeFile(t, filepath.Join(root, "p1", "project", "notes.html"), `<html>secret notes</html>`)
+	writeFile(t, filepath.Join(root, "p1", "project", "extra.HTM"), `<html>extra</html>`)
+	token := scopeToken(t, map[string]any{"pages": []string{"One.dc.html"}})
+	for _, p := range []string{
+		"Two.dc.html", "TWO.DC.HTML", "two.dc.html", "./Two.dc.html", "assets/%2e%2e/Two.dc.html",
+		"%54wo.dc.html", "notes.html", "NOTES.HTML", "extra.HTM",
+	} {
+		if w := publicGet(a, "GET", "p1/"+p, token); w.Code != http.StatusNotFound {
+			t.Errorf("%s: %d", p, w.Code)
+		}
+	}
+	if w := publicGet(a, "GET", "p1/One.dc.html", token); w.Code != 200 {
+		t.Fatalf("chosen: %d", w.Code)
+	}
+	if w := publicGet(a, "GET", "p1/assets/a.css", token); w.Code != 200 {
+		t.Fatalf("asset: %d", w.Code)
+	}
+	// Without a limit nothing changes.
+	if w := publicGet(a, "GET", "p1/notes.html", scopeToken(t, nil)); w.Code != 200 {
+		t.Fatalf("unlimited: %d", w.Code)
 	}
 }

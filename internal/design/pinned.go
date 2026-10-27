@@ -28,6 +28,8 @@ const (
 	pinnedKeep = 12
 	// pinnedBytes caps what one snapshot may take on disk.
 	pinnedBytes = 1 << 30
+	// pinRecent is how long a taken revision answers a repeated ask.
+	pinRecent = 2 * time.Second
 )
 
 var errPinnedTooBig = errors.New("pinned snapshot exceeds its size limit")
@@ -41,6 +43,20 @@ type pinnedState struct {
 // PinRevision saves what the owner has now as a snapshot (the history waits for the files to be quiet for a while, a
 // link must not) and returns the revision to pin a link to.
 func (l *Library) PinRevision() (string, error) {
+	// Asked again at once, the answer is the one just given: nothing is walked or saved twice in a row.
+	l.pinMu.Lock()
+	defer l.pinMu.Unlock()
+	if l.lastPin != "" && time.Since(l.lastPinAt) < pinRecent {
+		return l.lastPin, nil
+	}
+	rev, err := l.pinRevision()
+	if err == nil {
+		l.lastPin, l.lastPinAt = rev, time.Now()
+	}
+	return rev, err
+}
+
+func (l *Library) pinRevision() (string, error) {
 	h := &l.hist
 	h.mu.Lock()
 	runtime := h.runtime

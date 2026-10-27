@@ -69,6 +69,8 @@ func b64url(s string) ([]byte, bool) {
 // open. limited tells "these pages only" from "all of them", so a list that came out empty hides everything instead
 // of opening everything.
 type publicScope struct {
+	// pin is the gateway's own claim, for the one call that takes a new snapshot; a guest's token never has it.
+	pin     bool
 	rev     string
 	pages   map[string]bool
 	limited bool
@@ -87,6 +89,13 @@ func scopeOf(payload map[string]any) (publicScope, bool) {
 		}
 		s.rev = rev
 	}
+	if v, has := payload["pin"]; has {
+		pin, ok := v.(bool)
+		if !ok {
+			return s, false
+		}
+		s.pin = pin
+	}
 	if v, has := payload["pages"]; has && v != nil {
 		list, ok := v.([]any)
 		if !ok {
@@ -100,6 +109,10 @@ func scopeOf(payload map[string]any) (publicScope, bool) {
 			}
 			s.pages[page] = true
 		}
+	}
+	// A pin token is for taking the version of a link, never for reading one.
+	if s.pin && (s.rev != "" || s.limited) {
+		return s, false
 	}
 	return s, true
 }
@@ -128,6 +141,31 @@ func (s publicScope) hides(boards []Board, file string) bool {
 		isBoard = true
 	}
 	return isBoard
+}
+
+// isMarkup: a file a browser would run as a page, by its extension in any case.
+func isMarkup(file string) bool {
+	switch strings.ToLower(filepath.Ext(file)) {
+	case ".html", ".htm", ".xhtml", ".xht", ".shtml":
+		return true
+	}
+	return false
+}
+
+// isChosenBoard: the opened file is the very file of one of the chosen boards. It is the opened file that is compared
+// (os.SameFile), not its spelling, so a case, a "./" or a link cannot name another page as a chosen one.
+func (a *API) isChosenBoard(lib *Library, project string, boards []Board, scope publicScope, opened os.FileInfo) bool {
+	dir := lib.ProjectDirOf(project)
+	for _, b := range boards {
+		if !scope.allows(b) {
+			continue
+		}
+		st, err := os.Stat(filepath.Join(dir, filepath.FromSlash(boardFile(b.Path))))
+		if err == nil && os.SameFile(opened, st) {
+			return true
+		}
+	}
+	return false
 }
 
 // verify checks the token for one project: 0 when it is good, 401 for no, forged, expired or overlong token, 403 for a
@@ -337,6 +375,11 @@ func (a *API) Public(w http.ResponseWriter, r *http.Request) {
 			publicText(w, 404, "Not found")
 			return
 		}
+		// A guest's file path reaches this route too, so it takes the gateway's own claim to snapshot anything.
+		if !scope.pin {
+			publicText(w, 403, "Forbidden")
+			return
+		}
 		rev, err := a.L.PinRevision()
 		if err != nil {
 			a.warn("could not take the version for a guest link", err)
@@ -377,6 +420,10 @@ func (a *API) Public(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer f.Close()
+	if scope.limited && isMarkup(file) && !a.isChosenBoard(lib, project, art.Boards, scope, st) {
+		publicText(w, 404, "Not found")
+		return
+	}
 	if st.Size() > PublicFileLimit {
 		publicText(w, 404, "Not found")
 		return
