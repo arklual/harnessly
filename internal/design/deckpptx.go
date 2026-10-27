@@ -328,19 +328,16 @@ func writePPTX(out io.Writer, d pptxDeck) error {
 	scale := float64(pptxWidthEMU) / float64(d.W)
 	cy := d.heightEMU()
 	zw := zip.NewWriter(out)
-	put := func(name string, data []byte, store bool) error {
-		method := zip.Deflate
-		if store {
-			method = zip.Store
-		}
-		w, err := zw.CreateHeader(&zip.FileHeader{Name: name, Method: method, Modified: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)})
+	// Every part is deflated: LibreOffice cannot read a stored part whose size is only in a trailing descriptor.
+	put := func(name string, data []byte) error {
+		w, err := zw.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate, Modified: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)})
 		if err != nil {
 			return err
 		}
 		_, err = w.Write(data)
 		return err
 	}
-	str := func(name, data string) error { return put(name, []byte(data), false) }
+	str := func(name, data string) error { return put(name, []byte(data)) }
 
 	var ct strings.Builder
 	ct.WriteString(pptxXMLHeader + `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
@@ -474,7 +471,7 @@ func writePPTX(out io.Writer, d pptxDeck) error {
 		if err := str(fmt.Sprintf("ppt/slides/_rels/slide%d.xml.rels", n), relsXML(rels)); err != nil {
 			return err
 		}
-		if err := put(fmt.Sprintf("ppt/media/image%d.png", n), s.Picture, true); err != nil {
+		if err := put(fmt.Sprintf("ppt/media/image%d.png", n), s.Picture); err != nil {
 			return err
 		}
 	}

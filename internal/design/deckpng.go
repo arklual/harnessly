@@ -62,8 +62,7 @@ func runDeckPNG(ctx context.Context, run DeckExportRun) error {
 		if err != nil {
 			return fmt.Errorf("%s: %w", sl.Title, err)
 		}
-		// A picture does not shrink under compression: store it.
-		w, err := zw.CreateHeader(&zip.FileHeader{Name: deckSlideFile(i, sl.Title, "png"), Method: zip.Store, Modified: time.Now()})
+		w, err := zw.CreateHeader(&zip.FileHeader{Name: deckSlideFile(i, sl.Title, "png"), Method: zip.Deflate, Modified: time.Now()})
 		if err != nil {
 			return err
 		}
