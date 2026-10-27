@@ -332,7 +332,10 @@ const (
 // DeckPatchRequest is the body of POST /design/deck/patch. Tpl is the element's data-dc-tpl (preorder index of the
 // template's start tags). text: Was is the element's inner HTML as the page saw it, HTML the new one (b strong i em u
 // s br and text only). style: Style sets (a value) or removes (null) CSS properties of the style attribute. move:
-// X and Y in board pixels become `translate: Xpx Ypx`. reset: removes translate.
+// X and Y in board pixels become `translate` (in cqw of the board's width; in px when Unit is "px", which the board
+// asks for a block inside its own size container). reset: removes translate. For style, move and reset Was is the
+// element's fingerprint as the board gave it (`was` of tk:deck-hover, -select, -drag): its source tag, style attribute
+// and words; the edit lands on that element or is refused as changed.
 type DeckPatchRequest struct {
 	Artifact string             `json:"artifact"`
 	Page     string             `json:"page"`
@@ -343,6 +346,7 @@ type DeckPatchRequest struct {
 	Style    map[string]*string `json:"style,omitempty"`
 	X        *float64           `json:"x,omitempty"`
 	Y        *float64           `json:"y,omitempty"`
+	Unit     string             `json:"unit,omitempty"`
 }
 
 // The codes a refused patch answers with: 409 changed (the source is not what the page saw), 422 dynamic (the

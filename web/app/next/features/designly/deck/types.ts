@@ -230,14 +230,18 @@ export interface IDeckTidied {
 export const DECK_PATCH_OP = { text: 'text', style: 'style', move: 'move', reset: 'reset' } as const;
 export type TDeckPatchOp = (typeof DECK_PATCH_OP)[keyof typeof DECK_PATCH_OP];
 
-/** A hand edit written into the board's source; `tpl` is the element's `data-dc-tpl`. */
+/**
+ * A hand edit written into the board's source; `tpl` is the element's `data-dc-tpl`. A text op's `was` is the text
+ * the person saw; a style, move or reset op's `was` is the element's fingerprint from the board's hover, select or
+ * drag message. A mismatch is refused as `changed` unless exactly one element matches.
+ */
 export type TDeckPatch =
   | { op: 'text'; tpl: number; was: string; html: string }
   /** null removes the property. */
-  | { op: 'style'; tpl: number; style: Record<string, string | null> }
-  /** Board pixels, written as `translate`. */
-  | { op: 'move'; tpl: number; x: number; y: number }
-  | { op: 'reset'; tpl: number };
+  | { op: 'style'; tpl: number; was: string; style: Record<string, string | null> }
+  /** Board pixels, written as `translate` in cqw; in px when the board says the block sits in a container (`px`). */
+  | { op: 'move'; tpl: number; was: string; x: number; y: number; unit?: 'px' }
+  | { op: 'reset'; tpl: number; was: string };
 
 /** What a refused patch says: the source changed under the page, or the element is interpolated. */
 export const DECK_PATCH_REFUSAL = { changed: 'changed', dynamic: 'dynamic' } as const;

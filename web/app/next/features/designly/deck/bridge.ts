@@ -38,7 +38,10 @@ export interface IDeckGuide {
 /** Board → host, as read. */
 export type TDeckBoardMessage =
   | { k: 'ready'; w: number; h: number; steps: number }
-  /** `tx`, `ty`: the block's hand move so far (its `translate`, board px), 0 when it was not moved. */
+  /**
+   * `was` is the element's fingerprint for a style, move or reset patch; `px`: a move is written in px. `tx`, `ty`: the
+   * block's hand move so far (its `translate`, board px), 0 when it was not moved.
+   */
   | {
       k: 'hover';
       tpl: number | null;
@@ -46,16 +49,35 @@ export type TDeckBoardMessage =
       rect: TDeckRect | null;
       moved: boolean;
       movable: boolean;
+      was: string;
+      px: boolean;
       tx: number;
       ty: number;
     }
-  | { k: 'select'; tpl: number; label: string; kind: TDeckSelectKind; size: number; rect: TDeckRect }
+  | {
+      k: 'select';
+      tpl: number;
+      label: string;
+      kind: TDeckSelectKind;
+      size: number;
+      rect: TDeckRect;
+      was: string;
+    }
   | { k: 'deselect' }
   /** `html` is already limited by the board to b strong i em u s br and text; it is limited again here. */
   | { k: 'text'; tpl: number; was: string; html: string }
   /** The person tried to edit interpolated text. */
   | { k: 'dynamic'; tpl: number }
-  | { k: 'drag'; tpl: number; x: number; y: number; guides: IDeckGuide[]; end: boolean }
+  | {
+      k: 'drag';
+      tpl: number;
+      x: number;
+      y: number;
+      guides: IDeckGuide[];
+      end: boolean;
+      was: string;
+      px: boolean;
+    }
   | { k: 'hit'; req: number; label: string; tpl: number | null }
   | { k: 'pointer'; x: number; y: number; down: boolean }
   /** A tap on text on a phone: the edit sheet opens. */
@@ -67,6 +89,7 @@ export type TDeckBoardMessage =
 
 const HTML_MAX = 20_000;
 const LABEL_MAX = 120;
+const FINGERPRINT_MAX = 64;
 const TPL_MAX = 1_000_000;
 const COORD_MAX = 100_000;
 const STEPS_MAX = 200;
@@ -127,6 +150,8 @@ export const readDeckMessage = (data: unknown): TDeckBoardMessage | null => {
         rect: tpl === null ? null : readRect(m.rect),
         moved: m.moved === true,
         movable: m.movable === true,
+        was: clip(m.was, FINGERPRINT_MAX),
+        px: m.px === true,
         tx: coord(m.tx) ?? 0,
         ty: coord(m.ty) ?? 0,
       };
@@ -141,6 +166,7 @@ export const readDeckMessage = (data: unknown): TDeckBoardMessage | null => {
         kind: m.kind === 'title' ? 'title' : 'text',
         size: size !== null && size > 0 ? size : 0,
         rect,
+        was: clip(m.was, FINGERPRINT_MAX),
       };
     }
     case 'tk:deck-deselect':
@@ -154,7 +180,16 @@ export const readDeckMessage = (data: unknown): TDeckBoardMessage | null => {
       const x = coord(m.x);
       const y = coord(m.y);
       if (tpl === null || x === null || y === null) return null;
-      return { k: 'drag', tpl, x, y, guides: readGuides(m.guides), end: m.end === true };
+      return {
+        k: 'drag',
+        tpl,
+        x,
+        y,
+        guides: readGuides(m.guides),
+        end: m.end === true,
+        was: clip(m.was, FINGERPRINT_MAX),
+        px: m.px === true,
+      };
     }
     case 'tk:deck-hit':
       if (!Number.isInteger(m.req)) return null;

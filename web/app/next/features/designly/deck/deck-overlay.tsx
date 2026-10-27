@@ -19,14 +19,20 @@ export interface IDeckHover {
   /** Its hand move so far, board px. */
   tx: number;
   ty: number;
+  /** The board's fingerprint of the element: a move or reset patch carries it. */
+  was: string;
+  /** The block sits in a container of its own: its move is written in px. */
+  px: boolean;
 }
 
-/** A block being dragged: its translate now (board px) and the guides it stuck to. */
+/** A block being dragged: its translate now (board px), the guides it stuck to, and what its move patch carries. */
 export interface IDeckDrag {
   tpl: number;
   x: number;
   y: number;
   guides: IDeckGuide[];
+  was: string;
+  px: boolean;
 }
 
 export interface IDeckOverlayProps {
@@ -37,7 +43,7 @@ export interface IDeckOverlayProps {
   h: number;
   onDrag: (drag: IDeckDrag) => void;
   onDrop: (drag: IDeckDrag) => void;
-  onReset: (tpl: number) => void;
+  onReset: (hover: IDeckHover) => void;
   /** The pointer is on the frame's own buttons (over the board, which then says it is over nothing). */
   onHot: (hot: boolean) => void;
   children?: ReactNode;
@@ -128,7 +134,7 @@ const DeckOverlay = ({ hover, drag, w, h, onDrag, onDrop, onReset, onHot, childr
     const at = hover;
     const handle = event.currentTarget;
     handle.setPointerCapture(event.pointerId);
-    let last: IDeckDrag = { tpl: at.tpl, x: at.tx, y: at.ty, guides: [] };
+    let last: IDeckDrag = { tpl: at.tpl, x: at.tx, y: at.ty, guides: [], was: at.was, px: at.px };
     const move = (e: PointerEvent) => {
       const snap = deckSnap(
         at.rect,
@@ -143,6 +149,8 @@ const DeckOverlay = ({ hover, drag, w, h, onDrag, onDrop, onReset, onHot, childr
         x: deckRound(at.tx + snap.dx),
         y: deckRound(at.ty + snap.dy),
         guides: snap.guides,
+        was: at.was,
+        px: at.px,
       };
       onDrag(last);
     };
@@ -166,7 +174,7 @@ const DeckOverlay = ({ hover, drag, w, h, onDrag, onDrop, onReset, onHot, childr
           rect={rect}
           dragging={live !== null}
           onGrip={grip}
-          onReset={() => onReset(hover.tpl)}
+          onReset={() => onReset(hover)}
           onHot={onHot}
         />
       )}

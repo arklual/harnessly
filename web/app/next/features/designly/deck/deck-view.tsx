@@ -334,6 +334,12 @@ const DeckView = (props: IDeckViewProps) => {
     );
   };
 
+  /** A block's move as written: board px, in px where the block sits in a container of its own. */
+  const movePatch = (d: IDeckDrag): TDeckPatch =>
+    d.px
+      ? { op: 'move', tpl: d.tpl, was: d.was, x: d.x, y: d.y, unit: 'px' }
+      : { op: 'move', tpl: d.tpl, was: d.was, x: d.x, y: d.y };
+
   const styleBlock = (prop: string, value: string | null) => {
     if (!sel || !slide) return;
     const key = `${slide.id}:${sel.tpl}`;
@@ -351,7 +357,7 @@ const DeckView = (props: IDeckViewProps) => {
       if (font) next.font = font[0] as IDeckTextLook['font'];
     }
     setLooks({ ...looks, [key]: next });
-    patch({ op: 'style', tpl: sel.tpl, style: { [prop]: value } });
+    patch({ op: 'style', tpl: sel.tpl, was: sel.was, style: { [prop]: value } });
   };
 
   const onBoard = (message: TDeckBoardMessage) => {
@@ -375,6 +381,8 @@ const DeckView = (props: IDeckViewProps) => {
           movable: message.movable,
           tx: message.tx,
           ty: message.ty,
+          was: message.was,
+          px: message.px,
         });
         return;
       case 'select':
@@ -385,6 +393,7 @@ const DeckView = (props: IDeckViewProps) => {
           kind: message.kind,
           size: message.size,
           rect: message.rect,
+          was: message.was,
         });
         if (phone) setSheet(DECK_SHEET.edit);
         return;
@@ -403,13 +412,20 @@ const DeckView = (props: IDeckViewProps) => {
         toast(t('next.deck.edit.dynamic'));
         return;
       case 'drag': {
-        const moved: IDeckDrag = { tpl: message.tpl, x: message.x, y: message.y, guides: message.guides };
+        const moved: IDeckDrag = {
+          tpl: message.tpl,
+          x: message.x,
+          y: message.y,
+          guides: message.guides,
+          was: message.was,
+          px: message.px,
+        };
         if (!message.end) {
           setDrag(moved);
           return;
         }
         setDrag(null);
-        patch({ op: 'move', tpl: moved.tpl, x: moved.x, y: moved.y });
+        patch(movePatch(moved));
         return;
       }
       case 'hit':
@@ -643,16 +659,16 @@ const DeckView = (props: IDeckViewProps) => {
                   setGrip(false);
                   setDrag(null);
                   setHover(null);
-                  patch({ op: 'move', tpl: d.tpl, x: d.x, y: d.y });
+                  patch(movePatch(d));
                 }}
                 onHot={(on) => {
                   hot.current = on;
                   if (!on && lostHover.current && drag === null) setHover(null);
                 }}
-                onReset={(tpl) => {
-                  post({ type: 'tk:deck-move', tpl, x: 0, y: 0 });
+                onReset={(at) => {
+                  post({ type: 'tk:deck-move', tpl: at.tpl, x: 0, y: 0 });
                   setHover(null);
-                  patch({ op: 'reset', tpl });
+                  patch({ op: 'reset', tpl: at.tpl, was: at.was });
                 }}
               />
             )}

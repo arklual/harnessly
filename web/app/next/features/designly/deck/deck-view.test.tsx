@@ -210,9 +210,16 @@ describe('deck shell', () => {
     });
     fromBoard({ type: 'tk:deck-drag', tpl: 9, x: 40, y: 0, guides: [{ v: 1, at: 960 }], end: false });
     expect(root().dataset.drag).toBe('1');
-    fromBoard({ type: 'tk:deck-drag', tpl: 9, x: 42, y: 0, guides: [], end: true });
+    fromBoard({ type: 'tk:deck-drag', tpl: 9, x: 42, y: 0, guides: [], end: true, was: 'div:9a', px: true });
     expect(root().dataset.drag).toBe('0');
-    expect(patchDeck).toHaveBeenLastCalledWith('m1', 'acme', 'P2', { op: 'move', tpl: 9, x: 42, y: 0 });
+    expect(patchDeck).toHaveBeenLastCalledWith('m1', 'acme', 'P2', {
+      op: 'move',
+      tpl: 9,
+      was: 'div:9a',
+      x: 42,
+      y: 0,
+      unit: 'px',
+    });
   });
 
   it('frames a hovered block with its grip, and offers to put a moved one back', () => {
@@ -226,10 +233,11 @@ describe('deck shell', () => {
       movable: true,
       tx: 20,
       ty: 0,
+      was: 'ul:3b',
     });
     expect(document.querySelector('.hx-deck-grip')).not.toBeNull();
     fireEvent.pointerDown(document.querySelector('.hx-deck-bx__reset')!);
-    expect(patchDeck).toHaveBeenLastCalledWith('m1', 'acme', 'P2', { op: 'reset', tpl: 3 });
+    expect(patchDeck).toHaveBeenLastCalledWith('m1', 'acme', 'P2', { op: 'reset', tpl: 3, was: 'ul:3b' });
     fromBoard({ type: 'tk:deck-hover', tpl: null });
     expect(document.querySelector('.hx-deck-bx')).toBeNull();
   });

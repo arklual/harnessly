@@ -1791,6 +1791,26 @@
     var parts = String(getComputedStyle(el).translate || '').split(/\s+/).map(parseFloat);
     return { x: isFinite(parts[0]) ? parts[0] : 0, y: isFinite(parts[1]) ? parts[1] : 0 };
   }
+  // What the template says the element is (its name, then the engine's contentKey hash of its style attribute and its
+  // words): the host sends it back as `was` of a style, move or reset, and the runtime finds the same element by it
+  // (deckpatch.go deckFingerprint).
+  function deckFingerprint(el) {
+    var source = deckSourceOf(el);
+    if (!source) return '';
+    var text = source.localName === 'template' ? '' : String(source.textContent || '');
+    var s = (source.getAttribute('style') || '') + '\n' + text.replace(/[\t\n\f\r ]+/g, ' ').trim();
+    var h = 5381;
+    for (var i = 0; i < s.length; i += 1) h = (h << 5) + h + s.charCodeAt(i) | 0;
+    return source.localName + ':' + (h >>> 0).toString(36);
+  }
+  // A block inside a size container of its own (narrower than the board) moves in px: cqw there is the container's.
+  function deckInContainer(el) {
+    for (var node = el.parentElement; node && node !== document.documentElement; node = node.parentElement) {
+      var type = getComputedStyle(node).containerType;
+      if (type && type !== 'normal' && Math.abs(node.getBoundingClientRect().width - innerWidth) > 1) return true;
+    }
+    return false;
+  }
   function deckSame(n) { return Array.prototype.slice.call(document.querySelectorAll('[data-dc-tpl="' + n + '"]')); }
   function deckClean(markup) {
     return String(markup).slice(0, DECK_HTML_MAX).replace(/<\/?([a-zA-Z][a-zA-Z0-9-]*)\b[^>]*>/g, function (tag, name) {
@@ -1911,7 +1931,8 @@
     var title = /^h[1-3]$/.test(el.localName) || size >= innerWidth * 0.025;
     var block = deckBlockAt(el);
     var label = block && block.getAttribute('data-block') ? deckName(block) : deckName(el);
-    tellDeck({ type: 'tk:deck-select', tpl: deckEditing.tpl, label: label, kind: title ? 'title' : 'text', size: deckRound(size), rect: deckRect(el) });
+    tellDeck({ type: 'tk:deck-select', tpl: deckEditing.tpl, label: label, kind: title ? 'title' : 'text', size: deckRound(size), rect: deckRect(el),
+      was: deckFingerprint(el) });
   }
   function deckCommit() {
     if (!deckEditing || deckEditing.cancel) return;
@@ -1963,9 +1984,10 @@
     var signature = n === null ? 'none' : n + ':' + rect.join(',');
     if (signature === deckHovered) return;
     deckHovered = signature;
-    if (n === null) { tellDeck({ type: 'tk:deck-hover', tpl: null, name: '', rect: null, moved: false, movable: false, tx: 0, ty: 0 }); return; }
+    if (n === null) { tellDeck({ type: 'tk:deck-hover', tpl: null, name: '', rect: null, moved: false, movable: false, was: '', px: false, tx: 0, ty: 0 }); return; }
     var shift = deckShift(block);
-    tellDeck({ type: 'tk:deck-hover', tpl: n, name: deckName(block), rect: rect, moved: shift.x !== 0 || shift.y !== 0, movable: deckMovable(block), tx: deckRound(shift.x), ty: deckRound(shift.y) });
+    tellDeck({ type: 'tk:deck-hover', tpl: n, name: deckName(block), rect: rect, moved: shift.x !== 0 || shift.y !== 0, movable: deckMovable(block),
+      was: deckFingerprint(block), px: deckInContainer(block), tx: deckRound(shift.x), ty: deckRound(shift.y) });
   }
   // Dragging a free block: pointer px become the block's translate, snapped to the slide's centre and 7% field.
   function deckDragStart(block, event) {
@@ -1973,7 +1995,7 @@
     var box = slide ? slide.getBoundingClientRect() : { left: 0, top: 0, width: innerWidth, height: innerHeight };
     var r = block.getBoundingClientRect();
     var base = deckShift(block);
-    deckDrag = { el: block, tpl: deckNumber(block), id: event.pointerId, sx: event.clientX, sy: event.clientY, base: base, live: false,
+    deckDrag = { el: block, tpl: deckNumber(block), was: deckFingerprint(block), px: deckInContainer(block), id: event.pointerId, sx: event.clientX, sy: event.clientY, base: base, live: false,
       r: { x: r.left - box.left, y: r.top - box.top, w: r.width, h: r.height }, box: box, x: base.x, y: base.y, frame: 0, guides: [] };
   }
   function deckDragTo(event) {
@@ -2002,7 +2024,7 @@
     if (!d.frame) {
       d.frame = requestAnimationFrame(function () {
         d.frame = 0;
-        if (deckDrag === d) tellDeck({ type: 'tk:deck-drag', tpl: d.tpl, x: d.x, y: d.y, guides: d.guides, end: false });
+        if (deckDrag === d) tellDeck({ type: 'tk:deck-drag', tpl: d.tpl, x: d.x, y: d.y, guides: d.guides, end: false, was: d.was, px: d.px });
       });
     }
   }
@@ -2015,7 +2037,7 @@
     if (!d.live) return;
     deckSwallowClick = Date.now() + 400;
     if (quiet) return;
-    tellDeck({ type: 'tk:deck-drag', tpl: d.tpl, x: d.x, y: d.y, guides: [], end: true });
+    tellDeck({ type: 'tk:deck-drag', tpl: d.tpl, x: d.x, y: d.y, guides: [], end: true, was: d.was, px: d.px });
     deckHovered = undefined;
     deckHover(d.el);
   }

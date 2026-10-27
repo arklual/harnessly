@@ -45,6 +45,8 @@ export interface IDeckSelection {
   /** Its font size, board px; 0 when unknown. */
   size: number;
   rect: TDeckRect;
+  /** The board's fingerprint of the element: a style patch carries it. */
+  was: string;
 }
 
 /** What the person set on a block in this session: Ж and К switch back off. */
