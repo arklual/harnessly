@@ -47,6 +47,8 @@ export interface QueueRow {
 
 /** A one-line notice over the field: the machine stopped answering, or the subscription's limit ran out. */
 export type DockNotice =
+  /** TCK-3194. The machine of the chat is switched off: the chat is a read-only copy. */
+  | { kind: 'off' }
   | { kind: 'machine'; machine: string; onStop: () => Promise<unknown> }
   /** The key of the chat's vendor was removed: it can be added again or the chat continued in another model. */
   | { kind: 'key'; vendor: string; onOpen: () => void; onContinue: (() => void) | null }

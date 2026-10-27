@@ -463,5 +463,6 @@
   "next.dockBar.keyGone": "The {vendor} key was removed — add it in Models and keys or continue in another model",
   "next.dockBar.keyOpen": "Models and keys",
   "next.outputs.kind.delivery": "File",
-  "next.delivered.save": "Download"
+  "next.delivered.save": "Download",
+  "next.dockBar.off": "The machine is off — a message cannot be sent"
 }

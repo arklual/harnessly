@@ -46,7 +46,9 @@ type Config struct {
 	StateChangedPath string
 	StatusPath       string
 	SyncPath         string
-	RuntimeCookie    string
+	// V2Path is the runtime's v2 API (TCK-3194): <prefix>/replica, <prefix>/conversations/<id>/turns.
+	V2Path        string
+	RuntimeCookie string
 	// CLITokenHeaders carry the runtime's cli-token when the agent tells it a state file changed.
 	CLITokenHeaders []string
 
@@ -175,6 +177,7 @@ func LoadConfig() (Config, error) {
 	c.PolicyFile = env("AGENT_POLICY_FILE", "")
 	c.EnvDir = env("AGENT_ENV_DIR", filepath.Join(c.DataDir, agents.EnvDirName))
 	c.WorkDir = env("AGENT_WORK_DIR", env("RUNTIME_WORKSPACE_DIR", home))
+	c.V2Path = strings.TrimRight(env("AGENT_RUNTIME_V2", base+"/api/v2"), "/")
 	c.RuntimeCookie = env("AGENT_RUNTIME_COOKIE", "session-token")
 	for _, h := range strings.Split(env("AGENT_RUNTIME_CLI_HEADERS", "x-cli-token"), ",") {
 		if h = strings.TrimSpace(h); h != "" {

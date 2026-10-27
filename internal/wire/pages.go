@@ -63,6 +63,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.meSettings(w, r)
 	case p == "socket":
 		s.Socket(w, r)
+	case p == "replica":
+		s.Replica(w, r)
 	case strings.HasPrefix(p, "cmd/"):
 		s.Cmd(w, r, Op(strings.TrimPrefix(p, "cmd/")))
 	case p == "uploads":

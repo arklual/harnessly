@@ -477,5 +477,6 @@
   "next.dockBar.keyGone": "Ключ {vendor} удалён — добавьте его в «Модели и ключи» или продолжите в другой модели",
   "next.dockBar.keyOpen": "Модели и ключи",
   "next.outputs.kind.delivery": "Файл",
-  "next.delivered.save": "Скачать"
+  "next.delivered.save": "Скачать",
+  "next.dockBar.off": "Машина выключена — сообщение отправить нельзя"
 }
