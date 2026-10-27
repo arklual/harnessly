@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ly-solutions/harnessly/internal/agent"
+	"github.com/ly-solutions/harnessly/internal/jsonlog"
 )
 
 // Hub numbers the events of every channel, keeps their rings and hands each event to the sockets subscribed to it.
@@ -93,7 +93,7 @@ func (h *Hub) channel(ch Channel) *hubChannel {
 // that does not go on ch, or does not encode, is a bug of the caller: it is logged and dropped, and the seq is 0.
 func (h *Hub) Publish(ch Channel, e Event) (seq int64) {
 	if e == nil || !slices.Contains(ChannelEvents(ch), e.EventType()) {
-		agent.Log("error", "v2: event dropped, not of its channel", agent.F{K: "ch", V: string(ch)}, agent.F{K: "event", V: fmt.Sprintf("%T", e)})
+		jsonlog.Log("error", "v2: event dropped, not of its channel", jsonlog.F{K: "ch", V: string(ch)}, jsonlog.F{K: "event", V: fmt.Sprintf("%T", e)})
 		return 0
 	}
 	h.mu.Lock()
@@ -101,7 +101,7 @@ func (h *Hub) Publish(ch Channel, e Event) (seq int64) {
 	c := h.channel(ch)
 	frame, err := Marshal(EvFrame{Ch: ch, Seq: c.seq + 1, E: e})
 	if err != nil {
-		agent.Log("error", "v2: event dropped, does not encode", agent.F{K: "ch", V: string(ch)}, agent.F{K: "error", V: err.Error()})
+		jsonlog.Log("error", "v2: event dropped, does not encode", jsonlog.F{K: "ch", V: string(ch)}, jsonlog.F{K: "error", V: err.Error()})
 		return 0
 	}
 	var older map[Caps][]byte
@@ -112,7 +112,7 @@ func (h *Hub) Publish(ch Channel, e Event) (seq int64) {
 		}
 		b, err := Marshal(EvFrame{Ch: ch, Seq: c.seq + 1, E: old})
 		if err != nil {
-			agent.Log("error", "v2: event dropped, its older form does not encode", agent.F{K: "ch", V: string(ch)}, agent.F{K: "error", V: err.Error()})
+			jsonlog.Log("error", "v2: event dropped, its older form does not encode", jsonlog.F{K: "ch", V: string(ch)}, jsonlog.F{K: "error", V: err.Error()})
 			return 0
 		}
 		if older == nil {

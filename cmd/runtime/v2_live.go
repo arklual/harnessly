@@ -18,6 +18,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/convo"
 	"github.com/ly-solutions/harnessly/internal/delegation"
 	"github.com/ly-solutions/harnessly/internal/design"
+	"github.com/ly-solutions/harnessly/internal/handoff"
 	"github.com/ly-solutions/harnessly/internal/launch"
 	"github.com/ly-solutions/harnessly/internal/limits"
 	"github.com/ly-solutions/harnessly/internal/locale"
@@ -73,6 +74,10 @@ type attachedAs struct{ transcript, agentSession string }
 
 func newV2Live(d deps, c *core) *v2Live {
 	v := &v2Live{c: c, d: d, kick: make(chan struct{}, 1), attached: map[string]attachedAs{}}
+	handoffs, err := handoff.NewArtifactStore(d.DataDir)
+	if err != nil {
+		agent.Log("warn", "v2: handoff artifacts are unavailable", agent.F{K: "error", V: err.Error()})
+	}
 	version := env("AGENT_VERSION", agent.BuildVersion)
 	features := slices.Clone(v2Features)
 	if c.cfg.Term != nil && c.cfg.Tmux != nil {
@@ -109,7 +114,7 @@ func newV2Live(d deps, c *core) *v2Live {
 		dictation = dv
 		features = append(features, wire.FeatureVoice)
 	}
-	v.profiles = &providers.Store{Dir: filepath.Join(d.DataDir, "providers")}
+	v.profiles = &providers.Store{Dir: filepath.Join(d.DataDir, "providers"), Logins: profileLogins(d.Home)}
 	if c.agents != nil && c.agents.profiles != nil {
 		// One store for the launch lines and the pages: a key saved on a page is the one the next launch reads.
 		v.profiles = c.agents.profiles
@@ -140,7 +145,7 @@ func newV2Live(d deps, c *core) *v2Live {
 			return v.rt.ChatDigest(ctx, conv, budget)
 		}
 	}
-	v.rt = convo.New(convo.Deps{Index: index, Digest: digest, ExportDir: filepath.Join(d.DataDir, "v2", "chat-exports"), AgentSession: ses.Find, MachineID: v2Machine, Publisher: publisher, Machine: v.tm, Launcher: v.starter,
+	v.rt = convo.New(convo.Deps{Index: index, Digest: digest, ExportDir: filepath.Join(d.DataDir, "v2", "chat-exports"), AgentSession: ses.Find, MachineID: v2Machine, Publisher: publisher, Machine: v.tm, Launcher: v.starter, Handoffs: handoffs,
 		Uploads: v2Uploads{uploads}, Refs: v2Refs{v}, Store: convo.NewStore(filepath.Join(d.DataDir, "v2")), Log: v2Log{}, Limits: wire.DefaultLimits, Models: v.machine.modelsOf, Background: v2Background{reader: c.bg, flows: &workflows.Reader{}}, Meta: &sessionmeta.Reader{}, Shots: &shots.Reader{}, PictureRoots: []string{shots.ScratchRoot(), uploadsDir(d), uploads.Dir}, Titler: newV2Titler(os.Getenv("RUNTIME_SIDE_CHAT_CONFIG"), agentEnvDir(d.DataDir)).Title, Closer: v2Closer{v}, DefaultCwd: d.WorkspaceRoot,
 		Terminals: terminals, IdleStop: func() time.Duration { return runtimeSettings.RuntimeSettings().IdleStop.After() },
 		TerminalOff: chatGuard.Off,
@@ -565,10 +570,14 @@ func (l *v2Launcher) Launch(req convo.LaunchRequest) error {
 	var chosen *agents.Launch
 	switch {
 	case req.Model != nil && req.Model.Profile != "":
-		// A vendor's model is no model of this machine's catalog, so the catalog does not check it: the conversation
-		// checked it against the profile when it was asked for. It runs with the vendor's own model and no effort.
+		// A vendor's model is no model of this machine's catalog, so the conversation checked the choice against the
+		// profile when it was asked for. The launch keeps the model and the effort the vendor accepts.
 		model := req.Model.ID
 		chosen = &agents.Launch{Model: &model, Profile: req.Model.Profile}
+		if req.Model.Effort != nil {
+			effort := string(*req.Model.Effort)
+			chosen.Effort = &effort
+		}
 		if err := agents.CheckLaunch(chosen); err != nil {
 			return err
 		}
@@ -680,14 +689,15 @@ func (cl v2Closer) Close(conv wire.Conversation) error {
 	return nil
 }
 
-// profileOffers lists, per agent CLI, the vendor presets that run through it, each with whether its key is saved.
+// profileOffers lists, per agent CLI, the vendor presets that run through it, each with whether it is ready: a key is
+// saved, or the vendor CLI is signed in.
 func profileOffers(store *providers.Store) func(wire.Provider) []wire.ProfileOffer {
 	return func(p wire.Provider) []wire.ProfileOffer {
 		var out []wire.ProfileOffer
 		for _, pr := range providers.Presets() {
 			if pr.Via == p {
 				out = append(out, wire.ProfileOffer{ID: pr.ID, Label: pr.Label, Vendor: pr.Vendor,
-					Configured: store.Configured(pr.ID), Models: pr.AgentModels()})
+					Configured: store.Ready(pr.ID), Models: pr.AgentModels()})
 			}
 		}
 		return out
@@ -701,7 +711,7 @@ var errProfileKeyGone = errors.New("the key of the conversation's profile was re
 // profileKeyGone is the reason a conversation on a backend profile can not be resumed: its key is not there. Resumed,
 // the agent would start and fail on every request.
 func profileKeyGone(store *providers.Store, conv wire.Conversation) error {
-	if conv.Model == nil || conv.Model.Profile == "" || store == nil || store.Configured(conv.Model.Profile) {
+	if conv.Model == nil || conv.Model.Profile == "" || store == nil || store.Ready(conv.Model.Profile) {
 		return nil
 	}
 	return errProfileKeyGone

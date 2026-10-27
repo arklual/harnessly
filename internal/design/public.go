@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"math"
 	"net/http"
@@ -32,8 +33,9 @@ const (
 	PublicFileLimit = 32 << 20
 	// PublicAppDir and PublicGuestDir are first segments of a public path that are not project files: the guest page's
 	// bundle, and the script the boards load.
-	PublicAppDir   = "_app"
-	PublicGuestDir = "__guest"
+	PublicAppDir    = "_app"
+	PublicGuestDir  = "__guest"
+	PublicVendorDir = "__vendor"
 )
 
 // PublicConfig names how the public token is checked: the pair's secret, the HKDF salt (the share salt), the audience
@@ -237,13 +239,20 @@ func (a *API) Public(w http.ResponseWriter, r *http.Request) {
 		}
 		publicText(w, 404, "Not found")
 		return
+	case PublicVendorDir:
+		if len(segments) == 2 {
+			a.L.serveVendor(w, r, vendorPrefix+segments[1], head)
+			return
+		}
+		publicText(w, 404, "Not found")
+		return
 	}
 	typ := ContentType(extname(segments[len(segments)-1]))
 	if typ == "" {
 		publicText(w, 404, "Not found")
 		return
 	}
-	f, st, ok := a.openPublic(project, segments)
+	f, st, file, ok := a.openPublic(project, segments)
 	if !ok {
 		publicText(w, 404, "Not found")
 		return
@@ -260,12 +269,23 @@ func (a *API) Public(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(typ, "text/html") {
 		// A board gets the library's board script in guest mode: the bridge to the framing page (picking a block, the
 		// board's settings, the canvas keys) without the owner's tools.
-		src, err := io.ReadAll(io.LimitReader(f, PublicFileLimit))
+		src, err := readPublicFile(f, PublicFileLimit)
 		if err != nil {
 			publicText(w, 404, "Not found")
 			return
 		}
-		body := []byte(withGuestClient(jscompat.DecodeUTF8(src), project, strings.Repeat("../", len(segments)-1)+PublicGuestDir+"/client.js"))
+		root, err := filepath.EvalSymlinks(a.L.ProjectDirOf(project))
+		if err != nil {
+			publicText(w, 404, "Not found")
+			return
+		}
+		prefix := strings.Repeat("../", len(segments)-1)
+		versioned := withAssetVersions(jscompat.DecodeUTF8(src), filepath.Dir(file), root, a.L.engineSwap(project), nil)
+		body := []byte(withGuestClient(versioned, project, prefix+PublicGuestDir+"/client.js", prefix+PublicVendorDir+"/"))
+		if len(body) > PublicFileLimit {
+			publicText(w, 404, "Not found")
+			return
+		}
 		h.Set("Content-Length", strconv.Itoa(len(body)))
 		w.WriteHeader(200)
 		if !head {
@@ -273,46 +293,59 @@ func (a *API) Public(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	h.Set("Content-Length", strconv.FormatInt(st.Size(), 10))
-	w.WriteHeader(200)
-	if !head {
-		_, _ = io.Copy(w, io.LimitReader(f, PublicFileLimit))
+	if !a.L.servePublicStatic(w, r, f, st, file, typ, strings.ToLower(extname(file)), publicCachePolicy(r, FileVersion(st)), head) {
+		publicText(w, 404, "Not found")
 	}
 }
 
 // withGuestClient puts the board script in guest mode at the head of a board; src is relative to the board, so it
 // resolves under whatever address the board is served at.
-func withGuestClient(source, project, src string) string {
-	tag := `<script data-artifact="` + project + `" data-guest="1" src="` + src + `"></script>`
+func withGuestClient(source, project, src, vendor string) string {
+	tag := `<script data-artifact="` + project + `" data-guest="1" src="` + src + `"></script>` + resourcesScriptAt(vendor)
 	if m := headTag.FindString(source); m != "" {
 		return strings.Replace(source, m, m+tag, 1)
 	}
 	return tag + source
 }
 
-// openPublic opens a file of the project folder without leaving it, symlinks included; the project's own support.js
-// is the engine of its release when it is on one, as the board server serves it.
-func (a *API) openPublic(project string, segments []string) (*os.File, os.FileInfo, bool) {
+func publicCachePolicy(r *http.Request, version string) string {
+	if v, ok := search(r.URL.Query(), versionParam); ok && v == version {
+		return "private, max-age=31536000, immutable"
+	}
+	return "private, no-cache"
+}
+
+// openPublic opens one stable handle inside the project. The Root keeps every path lookup confined while it runs, and
+// the returned handle keeps serving the same inode if an attacker swaps a path after the lookup. A release engine is
+// trusted runtime state outside the project, but is likewise opened once and served from that handle.
+func (a *API) openPublic(project string, segments []string) (*os.File, os.FileInfo, string, bool) {
 	if len(segments) == 1 && segments[0] == EngineFile {
 		if engine := a.L.EngineFor(project); engine != "" {
-			return openRegular(engine)
+			f, st, ok := openRegular(engine)
+			return f, st, engine, ok
 		}
 	}
-	root, err := os.OpenRoot(a.L.ProjectDirOf(project))
+	dir := a.L.ProjectDirOf(project)
+	library := a.L.Root()
+	if dir == "" || library == "" {
+		return nil, nil, "", false
+	}
+	root, err := os.OpenRoot(library)
 	if err != nil {
-		return nil, nil, false
+		return nil, nil, "", false
 	}
 	defer root.Close()
-	f, err := root.Open(filepath.Join(segments...))
+	rel := filepath.Join(append([]string{project, ProjectDirname}, segments...)...)
+	f, err := root.Open(rel)
 	if err != nil {
-		return nil, nil, false
+		return nil, nil, "", false
 	}
 	st, err := f.Stat()
 	if err != nil || !st.Mode().IsRegular() {
 		f.Close()
-		return nil, nil, false
+		return nil, nil, "", false
 	}
-	return f, st, true
+	return f, st, filepath.Join(append([]string{dir}, segments...)...), true
 }
 
 func openRegular(path string) (*os.File, os.FileInfo, bool) {
@@ -326,4 +359,21 @@ func openRegular(path string) (*os.File, os.FileInfo, bool) {
 		return nil, nil, false
 	}
 	return f, st, true
+}
+
+var errPublicFileLimit = errors.New("public file exceeds limit")
+
+// readPublicFile reads at most one byte over limit from an already validated handle.
+func readPublicFile(f *os.File, limit int64) ([]byte, error) {
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return nil, err
+	}
+	body, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(body)) > limit {
+		return nil, errPublicFileLimit
+	}
+	return body, nil
 }

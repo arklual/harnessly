@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/feed"
+	"github.com/ly-solutions/harnessly/internal/handoff"
 	"github.com/ly-solutions/harnessly/internal/msgindex"
 	"github.com/ly-solutions/harnessly/internal/sessionmeta"
 	"github.com/ly-solutions/harnessly/internal/shots"
@@ -43,6 +44,8 @@ type Profiles interface {
 	// Lookup says which CLI a profile runs through, whether a key is saved for it and which models it has; ok is false
 	// for a profile the machine does not know.
 	Lookup(id string) (via wire.Provider, configured bool, models []string, ok bool)
+	// Model is the capability record a choice's effort is checked against.
+	Model(profile, model string) (wire.AgentModel, bool)
 	// OwnsModel says whether the id is a model of some profile: a conversation on the CLI's own account is not started on
 	// it or switched to it.
 	OwnsModel(model string) bool
@@ -186,6 +189,8 @@ type Deps struct {
 	Log   Logger
 	// Store keeps the conversations and the op answers; nil keeps nothing (tests).
 	Store *Store
+	// Handoffs keeps private full-history and oversized-text artifacts; nil does not support those handoffs.
+	Handoffs *handoff.ArtifactStore
 	// Source opens a conversation's transcript; nil reads the files of internal/transcript.
 	Source func(c wire.Conversation) feed.Source
 	// Closer closes the pane and tab of a deleted conversation; nil leaves them.

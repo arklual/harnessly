@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A handoff can send the complete conversation history without putting it in the browser or command line. The runtime
+  streams it into a private provider-neutral file, gives the new agent a short first prompt that points to it, and
+  keeps that handoff ahead of messages sent while the new agent starts. Source account, model, session and machine
+  metadata do not cross the handoff boundary; private artifacts are removed after use and expire after a crash.
+- A non-retryable provider quota response now ends the turn immediately instead of leaving the CLI in a retry loop.
+  The chat shows one durable notice and waits for the person to choose another available model or profile; it never
+  resends the prompt or switches an account by itself. Transient 429 responses remain retryable.
 - Runtime: a message is never left waiting for ever. A typed message the agent does not take within 30 s goes back to
   the head of the queue as `queued{stalled}` (its text taken out of the agent's input box) and waits for the person's
   retry instead of a red failure or a bubble that spins; a steered message, held in Claude's own queue, is not touched.
@@ -40,6 +47,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- A completed goal leaves the composer but remains in the conversation history, where it can be continued explicitly.
+- Public Designly boards open in a clean guest tab and load versioned local vendor assets with ETag, gzip and private
+  caching instead of repeatedly transferring the full vendor payload.
 - The interface opens faster on a phone and typing in it no longer stutters. It comes as one file instead of about 80
   (124 requests at start become 42, which counts on HTTP/1.1), loads a single language, and the terminal, the right
   pane's tabs, sign-in and docs load when first opened. On an emulated iPhone 14 the home screen is ready in about 4 s
@@ -49,6 +59,11 @@ All notable changes to this project are documented here. The format follows
 - Enter pressed on the start page before the list of machines arrives waits and sends instead of being dropped.
 
 ### Fixed
+
+- A conversation keeps loading its transcript and older pages from its origin machine when another machine is selected;
+  switching the execution view no longer replaces existing Codex history with a false “not on this machine” error.
+- A required first handoff prompt keeps its private priority without pretending to be a steered message, so it remains
+  first after a failed launch while the visible queue and timeline preserve their normal FIFO order.
 
 - A message with a picture Claude does not show as «[Image #1]» in 8 s (5 s before) no longer fails try after try: it goes
   with the picture's path as text, path and text under one Enter, and Claude reads the file by its path.

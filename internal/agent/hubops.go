@@ -297,7 +297,7 @@ func (h *hub) opKeyDeliver(req map[string]json.RawMessage, pol hubproto.Policy) 
 	defer cancel()
 	res := h.keyCheck(ctx, p, key)
 	res.Saved = true
-	go h.refreshAgents(true)
+	h.goBG(func() { h.refreshAgents(true) })
 	return res, nil, nil
 }
 

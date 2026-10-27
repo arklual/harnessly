@@ -69,6 +69,19 @@ type hub struct {
 	// state is agent-link.json, for `harnessly-agent status`.
 	stateMu sync.Mutex
 	state   LinkState
+
+	// bg counts the goroutines the link starts (loops, probes, refreshes): stop waits for them, so nothing writes into
+	// the data folder after Run has returned.
+	bg sync.WaitGroup
+}
+
+// goBG runs f on its own goroutine, counted in bg.
+func (h *hub) goBG(f func()) {
+	h.bg.Add(1)
+	go func() {
+		defer h.bg.Done()
+		f()
+	}()
 }
 
 func newHub(a *Agent) *hub {
@@ -121,16 +134,16 @@ func (h *hub) start(ctx context.Context) error {
 			return h.checkProvider(ctx, provider, nil, true)
 		},
 		Emit: func(j hubproto.Job) { h.emit(hubproto.EventJob, "job", j) },
-		Done: func(string, bool) { go h.refreshAgents(true) },
+		Done: func(string, bool) { h.goBG(func() { h.refreshAgents(true) }) },
 	})
 	h.logins = agentlogin.New(ctx, agentlogin.Config{
 		Shell: h.shell, EnvDir: cfg.EnvDir, Dir: filepath.Join(cfg.DataDir, "agent-login"), Version: cfg.Version,
 		Status:   h.oneStatus,
 		Console:  h.openConsole,
 		Emit:     func(l hubproto.Login) { h.emit(hubproto.EventLogin, "login", l) },
-		Finished: func(string) { go h.refreshAgents(true) },
+		Finished: func(string) { h.goBG(func() { h.refreshAgents(true) }) },
 	})
-	go func() {
+	h.goBG(func() {
 		t := time.NewTicker(switchPoll)
 		defer t.Stop()
 		for {
@@ -141,18 +154,20 @@ func (h *hub) start(ctx context.Context) error {
 				h.policy.Reload(false)
 			}
 		}
-	}()
+	})
 	h.setLink(false, "dialling the hub")
 	if cfg.RuntimePort != 0 {
-		go h.keepRuntimePolicy(ctx)
+		h.goBG(func() { h.keepRuntimePolicy(ctx) })
 	}
-	go every(ctx, linkStateEvery, false, h.heartbeat)
-	go every(ctx, agentsEvery, false, func() { h.refreshAgents(false) })
-	go every(ctx, preflightEvery, false, h.sendPreflight)
+	h.goBG(func() { every(ctx, linkStateEvery, false, h.heartbeat) })
+	h.goBG(func() { every(ctx, agentsEvery, false, func() { h.refreshAgents(false) }) })
+	h.goBG(func() { every(ctx, preflightEvery, false, h.sendPreflight) })
 	return nil
 }
 
+// stop runs after the link's context is done: the loops have returned or are about to.
 func (h *hub) stop() {
+	h.bg.Wait()
 	_ = os.Remove(LinkStatePath(h.a.cfg.DataDir))
 	if h.filter != nil {
 		h.filter.Close()
@@ -228,8 +243,8 @@ func (h *hub) linkUp(l *link) {
 	h.setLink(true, "")
 	h.audit.Record("link.up", true, nil)
 	Log("info", "linked to the hub", F{"machine", h.machine.MachineID})
-	go h.sendPreflight()
-	go h.refreshAgents(true)
+	h.goBG(h.sendPreflight)
+	h.goBG(func() { h.refreshAgents(true) })
 }
 
 func (h *hub) linkDown(l *link) {

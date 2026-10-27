@@ -132,11 +132,12 @@ func (m *fakeMachine) Probe(session string) Probe { return m.probes[session] }
 type fakeLauncher struct {
 	launched []LaunchRequest
 	resumed  []string
+	err      error
 }
 
 func (l *fakeLauncher) Launch(req LaunchRequest) error {
 	l.launched = append(l.launched, req)
-	return nil
+	return l.err
 }
 func (l *fakeLauncher) Resume(c wire.Conversation) error {
 	l.resumed = append(l.resumed, c.ID)

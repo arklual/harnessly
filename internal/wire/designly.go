@@ -9,7 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/ly-solutions/harnessly/internal/agent"
+	"github.com/ly-solutions/harnessly/internal/jsonlog"
 )
 
 // Designly: the machine's design library over v2. A project is made from the library's template and a v2 conversation
@@ -318,7 +318,7 @@ func (s *Server) designlyRefusal(w http.ResponseWriter, r *http.Request, err err
 		if errors.Is(err, context.DeadlineExceeded) {
 			de = &DesignlyError{Code: RefuseTimeout, Message: "timeout"}
 		} else {
-			agent.Log("warn", "v2: designly failed", agent.F{K: "path", V: r.URL.Path}, agent.F{K: "error", V: err.Error()})
+			jsonlog.Log("warn", "v2: designly failed", jsonlog.F{K: "path", V: r.URL.Path}, jsonlog.F{K: "error", V: err.Error()})
 			de = &DesignlyError{Code: RefuseInternal, Message: "internal"}
 		}
 	}

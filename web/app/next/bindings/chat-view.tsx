@@ -17,6 +17,7 @@ import {
   retryMessage,
   rewind,
   sendMessage,
+  setGoal,
   undoRewind,
 } from '@/next/commands';
 import { machineNow } from '@/next/core/clock';
@@ -32,6 +33,7 @@ import { terminalStopText } from '@/next/bindings/shell-model';
 import { modelName, pickerAgentOf } from '@/next/features/composer/agents';
 import Feed from '@/next/features/chat/feed';
 import LimitCard from '@/next/features/chat/limit-card';
+import TerminalFailureCard from '@/next/features/chat/terminal-failure';
 import type { FeedItem } from '@/next/features/chat/types';
 import GateCard from '@/next/features/questions/gate-card';
 import type { PermissionScope } from '@/next/features/questions/types';
@@ -57,6 +59,7 @@ import { doneReveal, useReveal } from '@/next/stores/reveal';
 import { t } from '@/next/i18n';
 import { toast } from '@/next/ui/toast';
 import { useDeadline } from '@/next/ui/use-deadline';
+import { requestContinue } from '@/next/stores/ui-requests';
 
 interface IChatViewProps {
   conv: ConvId;
@@ -305,6 +308,15 @@ const ChatView = ({
     [machine, conv],
   );
 
+  const metGoal = record?.goal?.status === 'met' ? record.goal : null;
+  const goalReached =
+    metGoal === null
+      ? null
+      : {
+          text: metGoal.text,
+          onContinue: () => settled(setGoal(machine, conv, metGoal.text)),
+        };
+
   return (
     <AttachmentSrc.Provider value={srcOf}>
       <ChatLinks.Provider value={handoff.links}>
@@ -334,13 +346,19 @@ const ChatView = ({
                     machineName={machineView?.machine.name ?? machine}
                     workingSince={workingSince}
                     terminalStop={terminalStop}
-                    goalReached={record?.goal?.status === 'met' ? record.goal.text : null}
+                    goalReached={goalReached}
                     limit={
                       <LimitCard
                         limited={limited}
                         clock={machineClock}
                         controls={machineView?.features.includes('auto-continue') ?? false}
                         onDecide={(action) => settled(decideLimit(machine, conv, action))}
+                      />
+                    }
+                    terminalFailure={
+                      <TerminalFailureCard
+                        failure={record?.terminalFailure ?? null}
+                        onChooseTarget={handoff.handoff ? () => requestContinue(conv) : null}
                       />
                     }
                     waiting={
