@@ -44,6 +44,7 @@ import {
 } from '@/next/features/designly/site-drag';
 import {
   GUEST_KEY_CODE,
+  guestKeyValue,
   readBridgeMessage,
   type IPicked,
   type ITweak,
@@ -657,7 +658,10 @@ const SiteView = ({
         // The guest page listens for its keys on its window: one pressed over the board comes there the same.
         if (guest)
           window.dispatchEvent(
-            new KeyboardEvent('keydown', { key: message.key, code: GUEST_KEY_CODE[message.key] }),
+            new KeyboardEvent('keydown', {
+              key: guestKeyValue(message.key),
+              code: GUEST_KEY_CODE[message.key],
+            }),
           );
         return;
       }

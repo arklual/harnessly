@@ -125,6 +125,17 @@ describe('readDeckMessage', () => {
       y: 2,
       text: 'Hi',
     });
+    expect(readDeckMessage({ type: 'tk:deck-press', x: 10, y: 20, phase: 'ring' })).toEqual({
+      k: 'press',
+      x: 10,
+      y: 20,
+      phase: 'ring',
+    });
+    expect(readDeckMessage({ type: 'tk:picked', selector: 'p', tag: 'p', point: [30, 40] })).toEqual({
+      k: 'held',
+      x: 30,
+      y: 40,
+    });
   });
 
   it('ignores what is not a deck message', () => {
@@ -132,6 +143,7 @@ describe('readDeckMessage', () => {
     expect(readDeckMessage({ type: 'tk:deck-unknown' })).toBeNull();
     expect(readDeckMessage(null)).toBeNull();
     expect(readDeckMessage({ type: 'tk:deck-pointer', x: Infinity, y: 0 })).toBeNull();
+    expect(readDeckMessage({ type: 'tk:deck-press', x: 1, y: 2, phase: 'hold' })).toBeNull();
   });
 });
 

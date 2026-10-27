@@ -15,7 +15,13 @@ import { goTo, ROUTE } from '@/next/routes/routes';
 import { putDeckSettingsLocal, putDeckSlide, useDeck } from '@/next/stores/deck';
 import { thumbPath } from '@/next/features/designly/api';
 import { patchDeck, putDeckNotes, putDeckSettings } from '@/next/features/designly/deck/api';
-import type { TDeckBoardMessage, TDeckMode } from '@/next/features/designly/deck/bridge';
+import {
+  DECK_PRESS,
+  postDeck,
+  type TDeckBoardMessage,
+  type TDeckHostMessage,
+  type TDeckMode,
+} from '@/next/features/designly/deck/bridge';
 import {
   DECK_OPENS,
   DECK_PANEL,
@@ -58,7 +64,8 @@ import { DeckCommentLayer } from '@/next/features/designly/deck/deck-comments';
 import {
   closeDeckDraft,
   escapeDeckComment,
-  feedDeckPointer,
+  feedDeckRing,
+  openDeckDraft,
   startDeckPick,
   stopDeckPick,
   useDeckPick,
@@ -164,6 +171,8 @@ const DeckView = (props: IDeckViewProps) => {
   const shownPop = usePresence(pop, POP_EXIT_MS);
   const [sheet, setSheet] = useState<TDeckSheet | null>(null);
   const shownSheet = usePresence(sheet, DECK_SHEET_EXIT_MS);
+  /** Sends to the board on screen (to its frame's origin only). */
+  const post = (message: TDeckHostMessage) => postDeck(frameRef.current, src, message);
   const pick = useDeckPick(id);
   const picking = pick.picking;
   const comments = useDeckComments(machine, id);
@@ -271,6 +280,13 @@ const DeckView = (props: IDeckViewProps) => {
     openPanel(DECK_TAB.chat);
     focusDeckChat();
   };
+  /** A point of the board (its px) in percent of the slide, and on the screen. */
+  const percentOf = (x: number, y: number) => ({ px: (x / w) * 100, py: (y / h) * 100 });
+  const screenOf = (x: number, y: number) => {
+    const box = frameRef.current?.getBoundingClientRect();
+    if (!box) return { left: 0, top: 0 };
+    return { left: box.left + (x / w) * box.width, top: box.top + (y / h) * box.height };
+  };
   /** Which block the board has at a point (percent of the slide); '' when it does not answer in time. */
   const hit = (x: number, y: number) =>
     new Promise<string>((resolve) => {
@@ -279,7 +295,7 @@ const DeckView = (props: IDeckViewProps) => {
         hits.current.delete(req);
         resolve(label);
       });
-      bridge.post({ type: 'tk:deck-hit', req, x: (x / 100) * w, y: (y / 100) * h });
+      post({ type: 'tk:deck-hit', req, x: (x / 100) * w, y: (y / 100) * h });
       window.setTimeout(() => hits.current.get(req)?.(''), HIT_MS);
     });
   const shorter = () => {
@@ -288,7 +304,16 @@ const DeckView = (props: IDeckViewProps) => {
     ask(t('next.deck.toolbar.shorterAsk', { n, label: sel.label }));
   };
 
-  /** Writes a hand edit into the board on screen; the refusals are said, the board redraws itself on success. */
+  /** The board shows its source again: a hand edit's live preview the source did not take is gone. */
+  const reloadBoard = () => {
+    // The plain address of the open slot (the first frame's ticket address is spent).
+    const plain = path === null ? null : props.frameSrc(path);
+    if (frameRef.current && plain !== null) frameRef.current.src = plain;
+  };
+  /**
+   * Writes a hand edit into the board on screen; the board redraws itself on success. A refusal or a failure is said
+   * and the board is read anew, so the live preview of the text, style or move does not stay as if it were written.
+   */
   const patch = (change: TDeckPatch) => {
     if (!slide) return;
     patchDeck(machine, id, slide.id, change).then(
@@ -297,18 +322,22 @@ const DeckView = (props: IDeckViewProps) => {
           setEdits((v) => v + 1);
           return;
         }
+        reloadBoard();
         toast(t(result.code === 'dynamic' ? 'next.deck.edit.dynamic' : 'next.deck.edit.changed'), {
           tone: 'warning',
         });
       },
-      (failure: Error) => toast(t('next.deck.edit.failed'), { tone: 'error', description: failure.message }),
+      (failure: Error) => {
+        reloadBoard();
+        toast(t('next.deck.edit.failed'), { tone: 'error', description: failure.message });
+      },
     );
   };
 
   const styleBlock = (prop: string, value: string | null) => {
     if (!sel || !slide) return;
     const key = `${slide.id}:${sel.tpl}`;
-    bridge.post({ type: 'tk:deck-style', tpl: sel.tpl, prop, value });
+    post({ type: 'tk:deck-style', tpl: sel.tpl, prop, value });
     const look = looks[key] ?? {};
     const next: IDeckTextLook = { ...look };
     if (prop === 'font-weight') next.bold = value !== null;
@@ -386,9 +415,17 @@ const DeckView = (props: IDeckViewProps) => {
       case 'hit':
         hits.current.get(message.req)?.(message.label);
         return;
-      case 'pointer':
-        feedDeckPointer(id, { x: message.x, y: message.y, down: message.down });
+      case 'press':
+        feedDeckRing(id, message.phase === DECK_PRESS.ring ? percentOf(message.x, message.y) : null);
         return;
+      case 'held': {
+        feedDeckRing(id, null);
+        if (!commentable) return;
+        const at = percentOf(message.x, message.y);
+        const near = screenOf(message.x, message.y);
+        void hit(at.px, at.py).then((label) => openDeckDraft(id, { x: at.px, y: at.py, label, at: near }));
+        return;
+      }
       default:
         return;
     }
@@ -430,31 +467,28 @@ const DeckView = (props: IDeckViewProps) => {
           setSheet(null);
           return;
         }
+        if (sel) post({ type: 'tk:deck-done' });
         setPop(null);
         setSel(null);
     }
   };
 
-  const bridge = useDeckBridge(frameRef, src, onBoard, (key) => {
+  useDeckBridge(frameRef, src, onBoard, (key) => {
     const action = deckKeyAction(key, screen);
     if (action !== null) onKey(action);
   });
   useDeckKeys(true, screen, onKey);
 
   // The board on screen is in the deck's mode of the screen; a board loaded later is told when it loads.
-  // A phone's finger on the board is fed to the comments (a held finger leaves one) in the editor and on the link.
   const mode = MODE_OF[screen] ?? null;
-  const feedPointer = phone && commentable;
   const tellMode = () => {
-    if (mode !== null) bridge.post({ type: 'tk:deck', on: true, mode });
-    bridge.post({ type: 'tk:deck-pointer', on: feedPointer });
+    if (mode !== null) post({ type: 'tk:deck', on: true, mode });
   };
   useEffect(() => {
-    if (mode !== null) bridge.post({ type: 'tk:deck', on: true, mode });
-    bridge.post({ type: 'tk:deck-pointer', on: feedPointer });
-    // bridge.post reads the frame on screen through a ref; only the mode or the feed changing must send it again.
+    if (mode !== null) post({ type: 'tk:deck', on: true, mode });
+    // post reads the frame on screen through a ref; only the mode changing must send it again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, feedPointer]);
+  }, [mode]);
 
   const saveNotes = async (text: string) => {
     if (!slide) return;
@@ -587,7 +621,6 @@ const DeckView = (props: IDeckViewProps) => {
                 artifact={id}
                 slideIndex={index}
                 comments={comments}
-                board={board}
                 hit={hit}
                 phone={phone}
                 onAdded={() => {
@@ -604,7 +637,7 @@ const DeckView = (props: IDeckViewProps) => {
                 onDrag={(d) => {
                   setGrip(true);
                   setDrag(d);
-                  bridge.post({ type: 'tk:deck-move', tpl: d.tpl, x: d.x, y: d.y });
+                  post({ type: 'tk:deck-move', tpl: d.tpl, x: d.x, y: d.y });
                 }}
                 onDrop={(d) => {
                   setGrip(false);
@@ -617,7 +650,7 @@ const DeckView = (props: IDeckViewProps) => {
                   if (!on && lostHover.current && drag === null) setHover(null);
                 }}
                 onReset={(tpl) => {
-                  bridge.post({ type: 'tk:deck-move', tpl, x: 0, y: 0 });
+                  post({ type: 'tk:deck-move', tpl, x: 0, y: 0 });
                   setHover(null);
                   patch({ op: 'reset', tpl });
                 }}
@@ -722,6 +755,7 @@ const DeckView = (props: IDeckViewProps) => {
           onStyle={styleBlock}
           onShorter={shorter}
           onDone={() => {
+            post({ type: 'tk:deck-done' });
             setSheet(null);
             setSel(null);
           }}

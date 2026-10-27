@@ -170,6 +170,8 @@ const DeckPanelGallery = () => {
   useEffect(() => {
     playRuntime();
     setDeck(ART, stateOf(query.empty === '1'));
+    // The gallery's store is filled here, once: the panel shows after it.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setReady(true);
   }, [query.empty]);
   useEffect(() => {
@@ -227,7 +229,6 @@ const DeckPanelGallery = () => {
               artifact={ART}
               slideIndex={index}
               comments={comments}
-              board={{ w: 1920, h: 1080 }}
               hit={() => Promise.resolve('Схема')}
               phone={narrow}
               onAdded={() => {
