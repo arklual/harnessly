@@ -39,6 +39,9 @@ const (
 	PublicVendorDir = "__vendor"
 	// PublicRevDir answers the revision a new pinned link should hold (see PinRevision).
 	PublicRevDir = "__rev"
+	// PublicRevHeader and PublicPagesHeader say on an answer which version and whether a page list it served.
+	PublicRevHeader   = "X-Design-Rev"
+	PublicPagesHeader = "X-Design-Pages"
 )
 
 // PublicConfig names how the public token is checked: the pair's secret, the HKDF salt (the share salt), the audience
@@ -168,14 +171,8 @@ func (a *API) isChosenBoard(lib *Library, project string, boards []Board, scope 
 	return false
 }
 
-// verify checks the token for one project: 0 when it is good, 401 for no, forged, expired or overlong token, 403 for a
-// valid token of another project.
-func (c PublicConfig) verify(token, project string) int {
-	code, _ := c.check(token, project)
-	return code
-}
-
-// check is verify with the scope the token gives the guest.
+// check verifies the token for one project and returns the scope it gives the guest: 0 when it is good, 401 for no,
+// forged, expired or overlong token, 403 for a valid token of another project.
 func (c PublicConfig) check(token, project string) (int, publicScope) {
 	none := publicScope{}
 	if token == "" || len(c.Secret) == 0 {
@@ -311,6 +308,14 @@ func (a *API) Public(w http.ResponseWriter, r *http.Request) {
 			publicText(w, 404, "Not found")
 			return
 		}
+	}
+	// The gateway refuses an answer that does not say it kept the scope: a runtime too old to know the claims would
+	// serve the latest version and every page, and these headers are how it tells the two apart.
+	if scope.rev != "" {
+		w.Header().Set(PublicRevHeader, scope.rev)
+	}
+	if scope.limited {
+		w.Header().Set(PublicPagesHeader, "limited")
 	}
 	art := lib.ReadArtifact(project)
 	if art == nil {

@@ -107,10 +107,13 @@ func TestPublicPinnedVersionIsTheSnapshot(t *testing.T) {
 	// The owner keeps editing: a page changes, a page is added.
 	writeFile(t, filepath.Join(root, "p1", "project", "One.dc.html"), `<html><head></head><body>one v2</body></html>`)
 	writeFile(t, filepath.Join(root, "p1", "project", "Three.dc.html"), `<html><head></head><body>three</body></html>`)
-	a.L.listing = listingCache{}
+	a.L.listing.invalidateAll()
 
 	pinned := scopeToken(t, map[string]any{"rev": pin.Rev})
 	body := publicGet(a, "GET", "p1/One.dc.html", pinned)
+	if got := body.Header().Get(PublicRevHeader); got != pin.Rev {
+		t.Fatalf("pinned answer says rev %q", got)
+	}
 	if body.Code != 200 || !strings.Contains(body.Body.String(), "one v1") || strings.Contains(body.Body.String(), "one v2") {
 		t.Fatalf("pinned page: %d %s", body.Code, body.Body.String())
 	}
