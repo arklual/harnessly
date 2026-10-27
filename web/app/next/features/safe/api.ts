@@ -118,8 +118,8 @@ const readOne = orRefusal((o) => readSecret(o.secret));
 const readRemoved = orRefusal((o) => str(o.removed, 'removed'));
 const readDeclined = orRefusal((o) => str(o.declined, 'declined'));
 
-const path = (machine: MachineId, rest: string) => runtimePath(platformPath(rest), machine);
-const one = (name: string) => `/secrets/${encodeURIComponent(name)}`;
+const path = (machine: MachineId, rest: `/${string}`) => runtimePath(platformPath(rest), machine);
+const one = (name: string): `/${string}` => `/secrets/${encodeURIComponent(name)}`;
 
 export const loadSafe = (machine: MachineId): Promise<TSafeOutcome<ISafeList>> =>
   getPage(path(machine, '/secrets'), readList, TIMEOUT_MS);
