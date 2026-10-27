@@ -21,6 +21,12 @@ All notable changes to this project are documented here. The format follows
 - Design: a deck's recordings (chunks appended by sequence, events, finish, the transcript with pauses and fillers,
   the montage, retakes where the last take wins) and the MP4 render of a recording with the camera circle, subtitles
   and chapters, published for guests.
+- Design: hand edits of a slide are written into its board: `POST /design/deck/patch` finds the element by the engine's
+  `data-dc-tpl` (the same HTML parse, held against Chrome by a parity test), checks the text the page saw (409 when the
+  board changed, 422 for text the code fills), replaces only that text or `style` (a move is `translate` in `cqw`,
+  "back in place" removes it) and saves a history version named "Hand edit". The board script gets the deck bridge:
+  in-place editing of plain texts, block hover, dragging free blocks with snapping, hit tests, steps, the pointer,
+  a touch hold that picks a place, and the deck's keys.
 - Design: the preview of the owner's own design records a timeline in the background (pages, clicks, scrolling, viewport,
   tweaks, console errors, failed or slow requests, long tasks, dropped frames, web vitals) and the runtime keeps the last
   six hours per design (at most 20000 events or 4 MB). Agents read it on demand with `design timeline` and
