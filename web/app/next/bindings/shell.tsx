@@ -81,6 +81,8 @@ import { addDraftRef } from '@/next/stores/drafts';
 import { isUnread, useConversation, useConvsAnswered } from '@/next/stores/conversations';
 import { linkReason, useConnection } from '@/next/stores/connection';
 import { useMe } from '@/next/stores/me';
+import { useHomeMachine } from '@/next/stores/machines';
+import { useCentral } from '@/next/stores/central';
 import { useFeed } from '@/next/stores/conversation';
 import { newChatProjectStore, useNewChatProject } from '@/next/stores/new-chat';
 import { UI_REQUEST, useUiRequest } from '@/next/stores/ui-requests';
@@ -262,10 +264,14 @@ const Shell = ({ owner }: IShellProps) => {
   const bg = useChatBackground(stageId && isConvId(stageId) ? stageId : null, chatMachine, now);
   const present = stageId !== null && chatMachine !== null;
 
-  // The machine of the open chat holds the open conversation's channel.
+  // The machine of the open chat holds the open conversation's channel. TCK-3194: with the one list of every machine,
+  // the start page is the machine the person works on again, so a new chat starts there and not on the last one opened.
+  const home = useHomeMachine();
+  const oneList = useCentral().enabled;
   useEffect(() => {
     if (chatMachine) hub.setActive(chatMachine);
-  }, [chatMachine]);
+    else if (currentId === null && oneList && home) hub.setActive(home);
+  }, [chatMachine, currentId, oneList, home]);
 
   // A machine picked in the sidebar while a chat of another one is on screen: the screen goes to the picked machine's
   // start page (its tab, or a new one), so the list, the machine card and the screen are of one machine. Else the open

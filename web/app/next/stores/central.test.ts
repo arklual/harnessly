@@ -4,7 +4,7 @@ const page = vi.hoisted(() => ({ getPage: vi.fn() }));
 vi.mock('@/next/core/net/http', () => ({ getPage: page.getPage }));
 vi.mock('@/next/core/net/machine', () => ({ gatewayPath: (p: string) => `/agents/api/x${p}` }));
 
-import { asOffline, centralStore, isMachineOff, refreshCentral } from '@/next/stores/central';
+import { asOffline, centralStore, isMachineOff, movedKey, refreshCentral } from '@/next/stores/central';
 import { connectionStore } from '@/next/stores/connection';
 import { conversationsStore, convsCachedStore } from '@/next/stores/conversations';
 import type { Conversation } from '@/next/protocol/v2';
@@ -33,7 +33,7 @@ const answer = (enabled: boolean, off: string[], conversations: Conversation[]) 
 describe('central history', () => {
   beforeEach(() => {
     page.getPage.mockReset();
-    centralStore.set({ enabled: false, off: new Set() });
+    centralStore.set({ enabled: false, off: new Set(), moved: new Set(), names: new Map() });
     for (const id of [...conversationsStore.keys()]) conversationsStore.delete(id);
     for (const m of [...connectionStore.keys()]) connectionStore.delete(m);
     for (const m of [...convsCachedStore.keys()]) convsCachedStore.delete(m);
@@ -68,6 +68,27 @@ describe('central history', () => {
     await refreshCentral();
     expect(conversationsStore.get('tab-1')).toBeUndefined();
     expect(isMachineOff('a')).toBe(false);
+  });
+
+  it('knows the chats continued elsewhere and the machines by name', async () => {
+    page.getPage.mockResolvedValue({
+      ok: true,
+      value: {
+        enabled: true,
+        machines: [{ id: 'a', name: 'Ромина ВМ', state: 'offline' }],
+        conversations: [],
+        moved: [{ machineId: 'a', convId: 'tab-1', toMachineId: 'b', toConvId: 'tab-9' }],
+      },
+    });
+    await refreshCentral();
+    expect(centralStore.get().moved.has(movedKey('a', 'tab-1'))).toBe(true);
+    expect(centralStore.get().names.get('a')).toBe('Ромина ВМ');
+  });
+
+  it('reads an older gateway without the moves', async () => {
+    answer(true, [], []);
+    await refreshCentral();
+    expect(centralStore.get().moved.size).toBe(0);
   });
 
   it('keeps the page state when the gateway fails', async () => {

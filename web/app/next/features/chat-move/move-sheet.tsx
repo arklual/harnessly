@@ -29,6 +29,8 @@ export interface IMoveSheetProps {
   load: () => Promise<IMoveTargets>;
   /** Moves the chat; rejects with the reason and leaves the sheet open. */
   onMove: (choice: IMoveChoice) => Promise<void>;
+  /** The machine chosen at first («Продолжить здесь» that needs the person's word on the files). */
+  prefer?: string | null;
 }
 
 type TLoad = { k: 'loading' } | { k: 'failed'; reason: string } | { k: 'ready'; data: IMoveTargets };
@@ -43,22 +45,22 @@ const REASON: Record<string, string> = {
   unsupported: 'next.moveVm.reason.unsupported',
 };
 
-const reasonOf = (target: IMoveTarget): string | null => {
+export const reasonOf = (target: IMoveTarget): string | null => {
   const code = target.checks.find((c) => !c.ok)?.code ?? (target.ok ? undefined : target.code);
   if (!code) return target.ok ? null : t('next.moveVm.reason.agent');
   return t(REASON[code] ?? 'next.moveVm.reason.agent');
 };
 
-const newOpId = (): string =>
+export const newOpId = (): string =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
 
 const agentKey = (a: IMoveAgent): string => `${a.provider}/${a.profile}`;
 
-const SheetBody = ({ load, onMove, onClose }: Omit<IMoveSheetProps, 'open'>) => {
+const SheetBody = ({ load, onMove, onClose, prefer = null }: Omit<IMoveSheetProps, 'open'>) => {
   const [state, setState] = useState<TLoad>({ k: 'loading' });
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(prefer);
   const [agentPick, setAgentPick] = useState<{ machine: string; key: string; model: string } | null>(null);
   const [skipFiles, setSkipFiles] = useState(false);
   const [sending, setSending] = useState(false);
@@ -88,7 +90,7 @@ const SheetBody = ({ load, onMove, onClose }: Omit<IMoveSheetProps, 'open'>) => 
 
   const data = state.k === 'ready' ? state.data : null;
   const targets = data?.targets ?? [];
-  const target = targets.find((x) => x.machineId === picked) ?? targets.find((x) => x.ok) ?? null;
+  const target = targets.find((x) => x.machineId === picked && x.ok) ?? targets.find((x) => x.ok) ?? null;
 
   const agent: IMoveAgent | null = useMemo(() => {
     if (!target) return null;

@@ -21,9 +21,15 @@ export interface CentralView {
   enabled: boolean;
   /** Machines the cluster sees switched off. */
   off: ReadonlySet<MachineId>;
+  /** The chats continued on another machine, by `movedKey`: the one list shows where they went on, not them. */
+  moved: ReadonlySet<string>;
+  /** The person's machines by the cluster's names, for a chat of a machine the page has no record of. */
+  names: ReadonlyMap<MachineId, string>;
 }
 
-const NONE: CentralView = { enabled: false, off: new Set() };
+const NONE: CentralView = { enabled: false, off: new Set(), moved: new Set(), names: new Map() };
+
+export const movedKey = (machine: MachineId, conv: string): string => `${machine}/${conv}`;
 export const centralStore = createStore<CentralView>(NONE);
 
 /** Whether the machine is off by the cluster's word and the page has no live link to it. */
@@ -46,10 +52,15 @@ export const asOffline = (c: Conversation): Conversation => ({
 export async function refreshCentral(): Promise<void> {
   const res = await getPage(gatewayPath('/history/conversations'), parseCentral.list, TIMEOUT_MS);
   if (!('ok' in res)) return;
-  const { enabled, machines, conversations } = res.value;
+  const { enabled, machines, conversations, moved = [] } = res.value;
   const off = new Set(machines.filter((m) => m.state === 'offline').map((m) => m.id));
   batch(() => {
-    centralStore.set({ enabled, off });
+    centralStore.set({
+      enabled,
+      off,
+      moved: new Set(moved.map((m) => movedKey(m.machineId, m.convId))),
+      names: new Map(machines.map((m) => [m.id, m.name])),
+    });
     if (!enabled) return;
     const byMachine = new Map<MachineId, Conversation[]>();
     for (const c of conversations) {
