@@ -115,10 +115,16 @@ export type TBridgeMessage =
   | { k: 'key'; key: TGuestKey };
 
 /** The keys a guest's board passes to the page that frames it. */
-export const GUEST_KEYS = ['Escape', 'f', 'c'] as const;
+export const GUEST_KEYS = ['Escape', 'f', 'c', 'ArrowLeft', 'ArrowRight'] as const;
 export type TGuestKey = (typeof GUEST_KEYS)[number];
 /** The key's place on the keyboard, which the guest page reads (a Russian layout gives other letters). */
-export const GUEST_KEY_CODE = { Escape: 'Escape', f: 'KeyF', c: 'KeyC' } as const satisfies Record<
+export const GUEST_KEY_CODE = {
+  Escape: 'Escape',
+  f: 'KeyF',
+  c: 'KeyC',
+  ArrowLeft: 'ArrowLeft',
+  ArrowRight: 'ArrowRight',
+} as const satisfies Record<
   TGuestKey,
   string
 >;

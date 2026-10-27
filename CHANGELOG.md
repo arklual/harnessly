@@ -32,6 +32,9 @@ All notable changes to this project are documented here. The format follows
 - Design: the Presentation tile of Designly's start opens a create screen (`/designly/new/slides`): the brief, files that
   come along, a company .pptx whose colours, fonts and layouts are read as the deck's style, and the settings (length
   5–45 min, slides, tone, prompter text) as a popover, or a bottom sheet on a phone.
+- Design: a deck's share popover (who opens it, how a link opens, comments, PDF, views) and its guest page: slides, full
+  screen or the recording with chapters, comments at a place on a slide, views reported per slide; the public index
+  carries `kind` and `deck`, and `__media/<file>` serves the published video and PDF with Range.
 - Design: the preview of the owner's own design records a timeline in the background (pages, clicks, scrolling, viewport,
   tweaks, console errors, failed or slow requests, long tasks, dropped frames, web vitals) and the runtime keeps the last
   six hours per design (at most 20000 events or 4 MB). Agents read it on demand with `design timeline` and

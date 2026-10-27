@@ -103,6 +103,8 @@ export interface IGuestLink {
   version?: TGuestVersion;
   /** The pages (board paths) the guest may open; null or absent is all of them. */
   pages?: string[] | null;
+  /** What the link carries as it was made, where the gateway hands it back (a deck's flags are read from it). */
+  view?: Record<string, unknown> | null;
 }
 
 /** How the owner looks at the design, for a guest link to open the same way (the contract is in access/guest-view.ts). */
@@ -122,12 +124,21 @@ export interface IGuestView {
   page: string | null;
 }
 
+/** A deck link's `view`: how it opens and the flags its files and counting are gated by (deck/deck-link-view.ts). */
+export interface IGuestDeckView {
+  v: 1;
+  deck: 'slides' | 'full' | 'video';
+  pdf: boolean;
+  video: boolean;
+  stats: boolean;
+}
+
 export interface IGuestLinkInput {
   title: string;
   rights: TGuestRights;
   ttl: TTtlValue;
-  /** The owner's remembered look; absent when the design has none. */
-  view?: IGuestView;
+  /** The owner's remembered look (a design) or the deck's flags; absent when there is none. */
+  view?: IGuestView | IGuestDeckView;
   version?: TGuestVersion;
   /** Board paths; null is all of the pages. */
   pages?: string[] | null;
