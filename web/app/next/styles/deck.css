@@ -90,6 +90,19 @@
 .hx-deck__bar .hx-btn[aria-pressed='true'][data-variant='ghost'] {
   background: var(--hx-bg-active);
 }
+/* The panel's toggle says its state by the panel itself, as on the board. */
+.hx-deck__bar .hx-btn[data-k='panel'][aria-pressed='true'][data-variant='ghost'] {
+  background: none;
+}
+/* The board's 32 px buttons; a finger still gets the app's 44 px (the area grows, not the button). */
+.hx-root .hx-deck__bar .hx-btn {
+  min-height: 0;
+}
+.hx-deck__bar .hx-btn::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}
 .hx-deck__addr {
   display: flex;
   align-items: center;

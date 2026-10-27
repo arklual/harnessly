@@ -525,6 +525,7 @@ const DeckView = (props: IDeckViewProps) => {
   const mode = MODE_OF[screen] ?? null;
   // The show and the recording uncover a slide's steps one by one; the editor shows them all.
   const tellMode = () => {
+    post({ type: 'tk:tweaks-host', on: true, open: false });
     if (mode !== null) post({ type: 'tk:deck', on: true, mode });
     if (playing) post({ type: 'tk:deck-step', n: playStep });
   };

@@ -21,7 +21,9 @@ export type TDeckHostMessage =
   | { type: 'tk:deck-move'; tpl: number; x: number; y: number }
   | { type: 'tk:deck-pointer'; on: boolean }
   /** Ends the edit in place (the phone sheet's «Готово», the host's Esc): the board says the text and deselects. */
-  | { type: 'tk:deck-done' };
+  | { type: 'tk:deck-done' }
+  /** The host draws its own bars: the library's boards bar and tweaks inside the board stay hidden. */
+  | { type: 'tk:tweaks-host'; on: true; open: false };
 
 export const DECK_PRESS = { ring: 'ring', cancel: 'cancel' } as const;
 export type TDeckPress = (typeof DECK_PRESS)[keyof typeof DECK_PRESS];
