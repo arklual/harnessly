@@ -58,7 +58,8 @@ const owner: IProjectAccess = {
 };
 
 const SLUG = 'plan-abc';
-const urls = (mock: ReturnType<typeof vi.fn>) => (mock.mock.calls as unknown as [string][]).map(([url]) => url);
+const urls = (mock: ReturnType<typeof vi.fn>) =>
+  (mock.mock.calls as unknown as [string][]).map(([url]) => url);
 
 describe('a catalog document in the access dialog', () => {
   it('is told from a design by its reference', () => {
@@ -67,7 +68,7 @@ describe('a catalog document in the access dialog', () => {
     expect(isDocRef('ostrovok-dossier')).toBe(false);
   });
 
-  it('changes the team level on the document\'s acl route', async () => {
+  it("changes the team level on the document's acl route", async () => {
     const fetchMock = vi.fn(() => json(owner));
     vi.stubGlobal('fetch', fetchMock);
     await putTeam(docRef(SLUG), 'view');
@@ -83,7 +84,15 @@ describe('a catalog document in the access dialog', () => {
       vi.fn(() =>
         json({
           shares: [
-            { id: 'g1', title: 'Customer', rights: 'view', expiresAt: null, revokedAt: null, opens: 1, comments: 0 },
+            {
+              id: 'g1',
+              title: 'Customer',
+              rights: 'view',
+              expiresAt: null,
+              revokedAt: null,
+              opens: 1,
+              comments: 0,
+            },
           ],
         }),
       ),
@@ -98,7 +107,15 @@ describe('a catalog document in the access dialog', () => {
       url.includes('/shares')
         ? json({
             shares: [
-              { id: 'g1', title: 'Customer', rights: 'view', expiresAt: null, revokedAt: null, opens: 1, comments: 0 },
+              {
+                id: 'g1',
+                title: 'Customer',
+                rights: 'view',
+                expiresAt: null,
+                revokedAt: null,
+                opens: 1,
+                comments: 0,
+              },
             ],
           })
         : json(owner),
@@ -132,6 +149,8 @@ describe('a catalog document in the access dialog', () => {
     // Only the links without sign-in: no choice of who, no invitations.
     expect(screen.queryByRole('radiogroup', { name: t('next.access.linkWho') })).toBeNull();
     expect(screen.queryByPlaceholderText(t('next.access.places'))).toBeNull();
-    await waitFor(() => expect(urls(fetchMock).some((u) => u.includes('/docs/plan-abc/acl/shares'))).toBe(true));
+    await waitFor(() =>
+      expect(urls(fetchMock).some((u) => u.includes('/docs/plan-abc/acl/shares'))).toBe(true),
+    );
   });
 });

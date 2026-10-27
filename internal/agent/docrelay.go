@@ -85,11 +85,6 @@ func (a *Agent) askCluster(id string, ev any) DocResult {
 	}
 }
 
-func errorBody(msg string) json.RawMessage {
-	raw, _ := json.Marshal(map[string]string{"error": msg})
-	return raw
-}
-
 // docRelayRoute serves /docs/publish and /docs/acl.
 func (a *Agent) docRelayRoute(w http.ResponseWriter, r *http.Request) {
 	if !tokenMatches(r.Header.Get(a.cfg.LocalTokenHeader), a.localToken) {
