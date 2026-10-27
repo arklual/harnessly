@@ -2,10 +2,8 @@ package design
 
 import (
 	"context"
-	"net/http"
 	"sync"
 
-	"github.com/ly-solutions/harnessly/internal/jsvalue"
 	"github.com/ly-solutions/harnessly/internal/locale"
 )
 
@@ -465,12 +463,3 @@ func DeckExportersRegistered() []DeckExportFormat {
 	}
 	return out
 }
-
-// deckNotYet is the answer of a deck route whose part is not built yet.
-func deckNotYet(r *http.Request) Answer {
-	return JSON(r, http.StatusNotImplemented, jsvalue.NewObject("error", locale.Pick("Not built yet", "Ещё не сделано"),
-		"code", "not-implemented"), noStore())
-}
-
-// deckNotYetBody is deckNotYet for a body route.
-func deckNotYetBody(w http.ResponseWriter, r *http.Request) { writeAnswer(w, deckNotYet(r)) }
