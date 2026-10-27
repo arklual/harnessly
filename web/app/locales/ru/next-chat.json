@@ -474,5 +474,7 @@
   "next.composer.placeholderLimited": "Отправится после сброса лимита {at}",
   "next.composer.placeholderLimitedUnknown": "Отправится после сброса лимита",
   "next.dockBar.keyGone": "Ключ {vendor} удалён — добавьте его в «Модели и ключи» или продолжите в другой модели",
-  "next.dockBar.keyOpen": "Модели и ключи"
+  "next.dockBar.keyOpen": "Модели и ключи",
+  "next.outputs.kind.delivery": "Файл",
+  "next.delivered.save": "Скачать"
 }

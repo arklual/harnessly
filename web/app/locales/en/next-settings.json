@@ -282,5 +282,7 @@
   "next.settings.accounts.method.key": "API key",
   "next.settings.accounts.keyHint.claude": "A key from console.anthropic.com, paid from the balance",
   "next.settings.accounts.keyHint.codex": "An OpenAI API key, paid from the balance",
-  "next.settings.accounts.method.console": "API billing"
+  "next.settings.accounts.method.console": "API billing",
+  "next.settings.general.feed.delivery": "Files",
+  "next.settings.general.feed.delivery.hint": "Files the agent handed over"
 }

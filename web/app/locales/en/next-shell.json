@@ -842,5 +842,9 @@
   "next.sidebar.retitleFailed": "Could not update the title",
   "next.chatStatus.limited": "Waiting for the limit to reset",
   "next.chatStatus.limitedUntil": "Waiting for the limit to reset until {when}",
-  "next.rowMenu.continue": "Continue in another model"
+  "next.rowMenu.continue": "Continue in another model",
+  "next.delivered.loading": "Reading the archive",
+  "next.delivered.zipFailed": "The archive did not open",
+  "next.delivered.zipEmpty": "The archive is empty",
+  "next.delivered.saveOnly": "This file opens in its own program: download it."
 }

@@ -177,6 +177,8 @@ func (c *cli) run(args []string) error {
 		return c.open(rest)
 	case "panel":
 		return c.panel(rest)
+	case "deliver":
+		return c.deliver(rest)
 	case "status":
 		return c.status()
 	case "api-guide":
@@ -869,6 +871,38 @@ func (c *cli) open(args []string) error {
 		return err
 	}
 	c.printPane(raw)
+	return nil
+}
+
+// deliver hands a file to the person: a card in the conversation, to open on the right and to download.
+func (c *cli) deliver(args []string) error {
+	f, err := parseFlags(args, map[string]string{"title": "title", "t": "title"})
+	if err != nil {
+		return err
+	}
+	if len(f.pos) != 1 {
+		return usageErr("deliver <path> [--title TITLE]")
+	}
+	session := c.session()
+	if session == "" {
+		return errNoPane
+	}
+	raw, err := c.request("POST", "/api/cli/deliver", nil, map[string]any{"session": session, "path": c.absPath(f.pos[0]), "title": f.values["title"]})
+	if err != nil {
+		return err
+	}
+	if c.json {
+		c.printRaw(raw)
+		return nil
+	}
+	var out struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(raw, &out) != nil || out.Message == "" {
+		c.printRaw(raw)
+		return nil
+	}
+	c.out("%s\n", out.Message)
 	return nil
 }
 

@@ -237,7 +237,7 @@
     "TurnStatus": {"enum": ["live", "done", "interrupted", "failed"]},
     "TurnFailureCode": {"enum": ["api-error", "rate-limit", "context-overflow", "agent-exited", "unknown"]},
     "FileOp": {"enum": ["created", "edited", "read"]},
-    "OutputKind": {"enum": ["artifact", "design", "doc", "mr", "stand"]},
+    "OutputKind": {"enum": ["artifact", "design", "doc", "mr", "stand", "delivery"]},
     "OutputOp": {"enum": ["created", "changed"]},
     "EntryKind": {
       "enum": ["user", "say", "think", "tool", "subagent", "answers", "gate", "compaction", "notice", "interrupt", "peer"]
@@ -1331,7 +1331,11 @@
         "kind": {"$ref": "#/$defs/OutputKind"},
         "op": {"$ref": "#/$defs/OutputOp"},
         "title": {"type": "string", "minLength": 1},
-        "ref": {"type": "string", "minLength": 1}
+        "ref": {"type": "string", "minLength": 1},
+        "name": {"type": "string", "minLength": 1},
+        "mime": {"type": "string", "minLength": 1},
+        "size": {"type": "integer", "minimum": 1},
+        "sha256": {"type": "string", "minLength": 1}
       }
     },
     "Turn": {

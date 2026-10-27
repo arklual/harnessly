@@ -81,6 +81,8 @@ func (f *fakeRuntime) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_, _ = w.Write([]byte(`{"ok":true,"applied":true,"message":"opened for the person"}`))
+	case r.URL.Path == "/api/cli/deliver":
+		_, _ = w.Write([]byte(`{"ok":true,"message":"Delivered notes.md\nhttps://delivered.harnessly.invalid/file"}`))
 	case r.URL.Path == "/api/cli/api-guide":
 		w.Header().Set("Content-Type", "text/markdown")
 		_, _ = w.Write([]byte("# API\n"))
@@ -393,5 +395,26 @@ func TestPeersListAndSend(t *testing.T) {
 	}
 	if r := f.run(t, "hs-me", "peers", "send", "only-ref"); r.code != 2 {
 		t.Fatalf("usage: %+v", r)
+	}
+}
+
+func TestDeliverSendsTheAbsolutePathAndTheTitle(t *testing.T) {
+	f := newFake(t)
+	r := f.run(t, "hs-me", "deliver", "notes/todo.md", "--title", "Plan")
+	if r.code != 0 {
+		t.Fatalf("exit %d: %s", r.code, r.errs)
+	}
+	got := f.last()
+	if got.Path != "/api/cli/deliver" || got.Method != "POST" || got.Body["session"] != "hs-me" || got.Body["path"] != "/home/a/work/notes/todo.md" || got.Body["title"] != "Plan" {
+		t.Fatalf("sent %+v", got)
+	}
+	if !strings.Contains(r.out, "Delivered notes.md") || !strings.Contains(r.out, "delivered.harnessly.invalid") {
+		t.Fatalf("output %q", r.out)
+	}
+	if r := f.run(t, "hs-me", "deliver"); r.code != 2 {
+		t.Fatalf("no path: exit %d", r.code)
+	}
+	if r := f.run(t, "", "deliver", "x.zip"); r.code == 0 {
+		t.Fatal("outside a pane there is nobody to hand a file to")
 	}
 }

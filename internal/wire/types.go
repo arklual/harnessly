@@ -662,6 +662,11 @@ type TurnOutput struct {
 	Op    OutputOp   `json:"op"`
 	Title string     `json:"title"`
 	Ref   string     `json:"ref"`
+	// A delivered file (kind delivery): Ref is its path; its name, type, size in bytes and sha256 as the platform read them.
+	Name   string `json:"name,omitempty"`
+	Mime   string `json:"mime,omitempty"`
+	Size   int64  `json:"size,omitempty"`
+	SHA256 string `json:"sha256,omitempty"`
 }
 
 // TurnSummary is a turn as the sidebar row and the notifications need it.
@@ -2250,10 +2255,12 @@ const (
 	OutputDoc      OutputKind = "doc"
 	OutputMR       OutputKind = "mr"
 	OutputStand    OutputKind = "stand"
+	// OutputDelivery is a file the agent handed to the person on purpose (harnessly deliver).
+	OutputDelivery OutputKind = "delivery"
 )
 
 // OutputKinds is every OutputKind, in the schema's order.
-var OutputKinds = []OutputKind{OutputArtifact, OutputDesign, OutputDoc, OutputMR, OutputStand}
+var OutputKinds = []OutputKind{OutputArtifact, OutputDesign, OutputDoc, OutputMR, OutputStand, OutputDelivery}
 
 // OutputOp is whether the turn made the thing or changed one there was.
 type OutputOp string

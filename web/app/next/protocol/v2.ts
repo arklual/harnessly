@@ -125,17 +125,22 @@ export const TURN_FAILURE_CODES = [
 export type TurnFailureCode = (typeof TURN_FAILURE_CODES)[number];
 export const FILE_OPS = ['created', 'edited', 'read'] as const;
 export type FileOp = (typeof FILE_OPS)[number];
-/** What a turn made that the person opens: a published page, a design, a document, a merge request, a stand. */
-export const OUTPUT_KINDS = ['artifact', 'design', 'doc', 'mr', 'stand'] as const;
+/** What a turn made that the person opens: a published page, a design, a document, a merge request, a stand, a file handed over. */
+export const OUTPUT_KINDS = ['artifact', 'design', 'doc', 'mr', 'stand', 'delivery'] as const;
 export type OutputKind = (typeof OUTPUT_KINDS)[number];
 export const OUTPUT_OPS = ['created', 'changed'] as const;
 export type OutputOp = (typeof OUTPUT_OPS)[number];
-/** ref is a link (artifact, mr, stand), a design's id, or a file's path (doc). */
+/** ref is a link (artifact, mr, stand), a design's id, or a file's path (doc, delivery). */
 export interface TurnOutput {
   kind: OutputKind;
   op: OutputOp;
   title: string;
   ref: string;
+  /** A delivered file: its name, type, size in bytes and sha256 as the platform read them. */
+  name?: string;
+  mime?: string;
+  size?: number;
+  sha256?: string;
 }
 export const ENTRY_KINDS = [
   'user',
@@ -2138,7 +2143,12 @@ const turn: Decoder<Turn> = (v, p) => {
       files: array(object({ path: str, op: oneOf(FILE_OPS) })),
     },
     {
-      outputs: array(object({ kind: oneOf(OUTPUT_KINDS), op: oneOf(OUTPUT_OPS), title: str, ref: str })),
+      outputs: array(
+        object(
+          { kind: oneOf(OUTPUT_KINDS), op: oneOf(OUTPUT_OPS), title: str, ref: str },
+          { name: str, mime: str, size: int, sha256: str },
+        ),
+      ),
     },
   )(v, p);
   if ((t.status === 'failed') !== (t.failure !== null))

@@ -1502,6 +1502,53 @@ html[data-theme='dark'] .hx-ref[data-type='link'] {
   color: var(--hx-fg-3);
 }
 
+/* A file handed over: the card opens it, the icon beside saves it. */
+.hx-file--delivery {
+  padding: 0 var(--hx-space-1) 0 0;
+  gap: 0;
+}
+.hx-file__open {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--hx-space-3);
+  padding: var(--hx-space-2) var(--hx-space-2) var(--hx-space-2) var(--hx-space-3);
+  border: 0;
+  border-radius: var(--hx-radius-md);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.hx-file__open:focus-visible,
+.hx-file__save:focus-visible {
+  outline: 2px solid var(--hx-focus);
+  outline-offset: 1px;
+}
+.hx-file--delivery:has(.hx-file__open:hover) {
+  box-shadow:
+    0 0 0 1px var(--hx-border-strong),
+    var(--hx-shadow-sm);
+}
+.hx-file__save {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--hx-fg-3);
+  transition:
+    background 160ms ease,
+    color 160ms ease;
+}
+.hx-file__save:hover {
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-1);
+}
+
 /* The turn's end: «Turn interrupted · reason» with Continue / Retry, or «Stopped by you». */
 .hx-turnend {
   display: grid;

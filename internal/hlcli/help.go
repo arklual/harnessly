@@ -22,6 +22,9 @@ SHOW THINGS TO THE PERSON
     files|changes|terminal [path]   a tab by kind; other kinds: overview tools browser disk artifacts gitlab
                                     subagents economics plan peers design side-chat gallery task
 
+  harnessly deliver <path> [--title T]  hand a file to the person (zip, docx, pdf, md ...): a card in the chat that
+                                    opens it on the right and downloads it. Only files the person asked to receive.
+
   Documents and boards you publish usually open by themselves once your answer names their address; use open
   for everything else, or when the person asks to see something again.
 
@@ -97,6 +100,19 @@ closed: each request opens once.
 
 Only the addresses of the workspace's own documents and boards, ports of this machine and feature stands open in the
 pane's browser; the runtime says what it refused and why.
+`,
+	"deliver": `harnessly deliver <path> [--title TITLE]
+
+Hand a file to the person. The conversation gets a card with the file's name and size: a tap opens it in the right pane
+(a zip shows what is inside, with each file to download; md and html open as documents; pdf and pictures as they are),
+the icon beside it downloads the file. The right pane opens it by itself once.
+
+  harnessly deliver ./report.zip
+  harnessly deliver /tmp/contract.docx --title "Contract, final"
+
+Deliver only a file the person asked to receive ("put it in a zip", "send me the docx"), not every file you wrote or
+changed: those stay in the Files tab and make no card. The file must lie inside the workspace (or /tmp).
+Run it again after you change the file, to hand over the new version.
 `,
 	"tab": `harnessly tab list|create|send|status|result|close
 

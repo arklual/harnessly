@@ -40,6 +40,7 @@ import type { PermissionScope } from '@/next/features/questions/types';
 import { useConversationChannel } from '@/next/core/realtime/hub';
 import type { ConvId, MachineId, TurnOutput } from '@/next/protocol/v2';
 import { useFeedKinds } from '@/next/stores/feed-kinds';
+import { downloadUrl } from '@/next/features/pane/delivered';
 import { linkReason, useConnection, useLinkRestored } from '@/next/stores/connection';
 import { useBackground, useFeed, useGates, usePictures } from '@/next/stores/conversation';
 import { runsByCall, WorkflowRuns } from '@/next/features/workflows/run';
@@ -368,6 +369,7 @@ const ChatView = ({
                     onOpenFile={onOpenFile}
                     onOpenOutput={onOpenOutput}
                     shown={shown}
+                    downloadUrl={(path) => downloadUrl(machine, path)}
                     onOpenRef={(kind, label, href) => {
                       if (kind === 'file' && !href) onOpenFile?.(label.replace(/:\d+$/, ''));
                       else onOpenRef?.(href ?? label);
