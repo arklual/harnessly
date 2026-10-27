@@ -28,6 +28,7 @@ import {
   DECK_SCREEN,
   DECK_TAB,
   type IDeckContext,
+  type IDeckRecording,
   type IDeckSettings,
   type TDeckExport,
   type TDeckLayout,
@@ -57,6 +58,11 @@ import { DeckNotesLine, DeckPager, type IDeckSubsDictation } from '@/next/featur
 import DeckStyle, { DECK_THEMES, deckTheme, useThemeVars } from '@/next/features/designly/deck/deck-style';
 import DeckMenu, { exportDeck, lastRecording } from '@/next/features/designly/deck/deck-menu';
 import DeckMdock from '@/next/features/designly/deck/deck-mdock';
+import DeckShow from '@/next/features/designly/deck/deck-show';
+import DeckRec from '@/next/features/designly/deck/deck-rec';
+import DeckDone from '@/next/features/designly/deck/deck-done';
+import DeckCut from '@/next/features/designly/deck/deck-cut';
+import type { IDeckPlayHost, IDeckPointer } from '@/next/features/designly/deck/deck-play';
 import DeckToast, { deckToast } from '@/next/features/designly/deck/deck-toast';
 import { DECK_SHEET_EXIT_MS, EditSheet, NotesSheet } from '@/next/features/designly/deck/deck-sheets';
 import { DeckPanel, focusDeckChat } from '@/next/features/designly/deck/deck-panel';
@@ -191,6 +197,13 @@ const DeckView = (props: IDeckViewProps) => {
   const [layouts, setLayouts] = useState<Record<string, TDeckLayout>>({});
   /** Bumped by every own write to a board: the strip's pictures are drawn anew. */
   const [edits, setEdits] = useState(0);
+  /** The steps of the slide on screen (the board's ready) and the one the show or the recording stands at. */
+  const [steps, setSteps] = useState(0);
+  const [playStep, setPlayStep] = useState(0);
+  /** The recording just made: «Готово» and the montage show it. */
+  const [rec, setRec] = useState<IDeckRecording | null>(null);
+  const [paused, setPaused] = useState(false);
+  const pointerListeners = useRef(new Set<(pointer: IDeckPointer) => void>());
   const heldAt = useRef(0);
   /** The board's answers to «which block is here», by request. */
   const hits = useRef(new Map<number, (label: string) => void>());
@@ -223,6 +236,8 @@ const DeckView = (props: IDeckViewProps) => {
     setSel(null);
     setHover(null);
     setDrag(null);
+    setSteps(0);
+    setPlayStep(0);
     if (sheet === DECK_SHEET.edit) setSheet(null);
   }
   // Leaving the editor drops what belongs to it.
@@ -233,6 +248,7 @@ const DeckView = (props: IDeckViewProps) => {
     setHover(null);
     setPop(null);
     setSheet(null);
+    setPlayStep(0);
   }
   // A comment is left in the editor and on the guest's link; the other screens drop the one being started.
   const commentable = edit || screen === DECK_SCREEN.link;
@@ -364,6 +380,7 @@ const DeckView = (props: IDeckViewProps) => {
     switch (message.k) {
       case 'ready':
         setBoard({ w: message.w, h: message.h });
+        setSteps(message.steps);
         return;
       case 'hover':
         if (drag !== null || !edit || picking) return;
@@ -431,6 +448,9 @@ const DeckView = (props: IDeckViewProps) => {
       case 'hit':
         hits.current.get(message.req)?.(message.label);
         return;
+      case 'pointer':
+        pointerListeners.current.forEach((fn) => fn({ x: message.x, y: message.y, down: message.down }));
+        return;
       case 'press':
         feedDeckRing(id, message.phase === DECK_PRESS.ring ? percentOf(message.x, message.y) : null);
         return;
@@ -489,22 +509,51 @@ const DeckView = (props: IDeckViewProps) => {
     }
   };
 
+  // The show and the recording take their keys themselves (on the window): a key pressed over the board goes there too.
+  const playing = screen === DECK_SCREEN.show || screen === DECK_SCREEN.rec;
   useDeckBridge(frameRef, src, onBoard, (key) => {
+    if (playing) {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key }));
+      return;
+    }
     const action = deckKeyAction(key, screen);
     if (action !== null) onKey(action);
   });
-  useDeckKeys(true, screen, onKey);
+  useDeckKeys(!playing, screen, onKey);
 
   // The board on screen is in the deck's mode of the screen; a board loaded later is told when it loads.
   const mode = MODE_OF[screen] ?? null;
+  // The show and the recording uncover a slide's steps one by one; the editor shows them all.
   const tellMode = () => {
     if (mode !== null) post({ type: 'tk:deck', on: true, mode });
+    if (playing) post({ type: 'tk:deck-step', n: playStep });
   };
   useEffect(() => {
     if (mode !== null) post({ type: 'tk:deck', on: true, mode });
+    if (playing) post({ type: 'tk:deck-step', n: 0 });
     // post reads the frame on screen through a ref; only the mode changing must send it again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
+
+  const host: IDeckPlayHost = {
+    slides: deck?.slides ?? [],
+    index,
+    onGo: go,
+    steps,
+    step: playStep,
+    onStep: (n) => {
+      setPlayStep(n);
+      post({ type: 'tk:deck-step', n });
+    },
+    slideRect: () => frameRef.current?.getBoundingClientRect() ?? null,
+    onPointer: (listener) => {
+      pointerListeners.current.add(listener);
+      return () => pointerListeners.current.delete(listener);
+    },
+    setPointer: (on) => post({ type: 'tk:deck-pointer', on }),
+    frameSrc: props.frameSrc,
+  };
+  const toEditor = () => setScreen(DECK_SCREEN.edit);
 
   const saveNotes = async (text: string) => {
     if (!slide) return;
@@ -518,10 +567,11 @@ const DeckView = (props: IDeckViewProps) => {
     setLayouts({ ...layouts, [slide.id]: layout });
     ask(t('next.deck.style.layoutAsk', { n, layout: t(LAYOUT_KEYS[layout]) }));
   };
-  const runExport = (format: TDeckExport) => {
+  /** An export; an MP4 is of `recId`, else of the last finished recording. */
+  const runExport = (format: TDeckExport, recId?: string) => {
     setPop(null);
-    const rec = format === 'mp4' && deck ? (lastRecording(deck) ?? undefined) : undefined;
-    void exportDeck(machine, id, format, rec);
+    const of = format === 'mp4' && deck ? (recId ?? lastRecording(deck) ?? undefined) : undefined;
+    void exportDeck(machine, id, format, of);
   };
   const listensTo = dict.state.phase === DICT.listening ? dict.state.target : null;
   const dictation: IDeckSubsDictation = {
@@ -566,7 +616,7 @@ const DeckView = (props: IDeckViewProps) => {
       data-es={sheetUp !== null ? '1' : '0'}
       data-sheet={sheetUp ?? undefined}
       data-embed={embed ? '1' : '0'}
-      data-paused="0"
+      data-paused={screen === DECK_SCREEN.rec && paused ? '1' : '0'}
     >
       <DeckBar
         screen={screen}
@@ -591,7 +641,7 @@ const DeckView = (props: IDeckViewProps) => {
         }}
         onFull={() => onKey(DECK_KEY.full)}
         onVideoLink={() => onShare?.()}
-        onDownloadMp4={() => runExport('mp4')}
+        onDownloadMp4={() => runExport('mp4', rec?.summary.id)}
       />
 
       {!embed && (
@@ -721,6 +771,58 @@ const DeckView = (props: IDeckViewProps) => {
           </>
         }
       />
+
+      {screen === DECK_SCREEN.show && (
+        <DeckShow
+          host={host}
+          minutes={deck?.settings.minutes ?? 0}
+          onExit={toEditor}
+          onRecord={() => onKey(DECK_KEY.rec)}
+        />
+      )}
+      {screen === DECK_SCREEN.rec && (
+        <DeckRec
+          host={host}
+          machine={machine}
+          artifact={id}
+          onFinished={(made) => {
+            setRec(made);
+            setPaused(false);
+            setScreen(DECK_SCREEN.done);
+          }}
+          onExit={() => {
+            setPaused(false);
+            toEditor();
+          }}
+          onPaused={setPaused}
+        />
+      )}
+      {screen === DECK_SCREEN.done && rec && (
+        <DeckDone
+          machine={machine}
+          artifact={id}
+          recId={rec.summary.id}
+          initial={rec}
+          slides={deck?.slides ?? []}
+          frameSrc={props.frameSrc}
+          onClose={toEditor}
+          onMontage={() => setScreen(DECK_SCREEN.cut)}
+          onDownload={(recId) => {
+            runExport('mp4', recId);
+            toEditor();
+          }}
+        />
+      )}
+      {screen === DECK_SCREEN.cut && rec && (
+        <DeckCut
+          machine={machine}
+          artifact={id}
+          recId={rec.summary.id}
+          initial={rec}
+          slides={deck?.slides ?? []}
+          frameSrc={props.frameSrc}
+        />
+      )}
 
       {shownPop.value === POP.style && (
         <DeckStyle
