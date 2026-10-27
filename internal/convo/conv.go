@@ -4,6 +4,7 @@ import (
 	"math"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -1020,9 +1021,12 @@ func (c *conv) permissionOnScreen(look typist.Screen, now time.Time) {
 		}
 	}
 	if id := c.rec.State.PermissionID; id != "" {
-		if g := c.openGate(id); g != nil && g.p != nil && len(g.p.Options) == 0 {
-			g.p.Options = permissionOptions(look.Options, false)
-			c.dirty = true
+		if g := c.openGate(id); g != nil && g.p != nil {
+			if len(g.p.Options) == 0 {
+				g.p.Options = permissionOptions(look.Options, false)
+				c.dirty = true
+			}
+			c.gateOnScreen(g, look, now)
 		}
 		return
 	}
@@ -1049,8 +1053,56 @@ func (c *conv) permissionOnScreen(look typist.Screen, now time.Time) {
 	if g := c.gates[p.ID]; g != nil {
 		return
 	}
-	c.addGate(&gate{p: &p})
+	g := &gate{p: &p}
+	c.addGate(g)
 	c.input(agentstate.Input{K: agentstate.PermissionPrompt, GateID: p.ID}, now)
+	c.gateOnScreen(g, look, now)
+}
+
+// autoDenyDrift is how far the countdown on the screen may differ from the one the gate carries before it is said again.
+const autoDenyDrift = 3 * time.Second
+
+// gateOnScreen keeps an open permission's state true to the screen: «refused» while the menu on it is not the one the
+// card shows (no key would go in, so the card offers the terminal at once), and the moment Claude denies the request by
+// itself when its prompt says so.
+func (c *conv) gateOnScreen(g *gate, look typist.Screen, now time.Time) {
+	st := *g.state()
+	if st.K != wire.GateStateOpen || g.p == nil || g.p.Kind != wire.PermTool {
+		return
+	}
+	next := wire.GateState{K: wire.GateStateOpen}
+	for i, o := range g.p.Options {
+		want := typist.PickWant{N: i + 1, Label: o.Label}
+		if n, err := strconv.Atoi(o.ID); err == nil {
+			want.N = n
+		}
+		if g.p.Command != nil {
+			want.Command = *g.p.Command
+		}
+		if err := typist.Shows(look, want); err != nil {
+			refused := wire.GateRefusedMenuUnmatched
+			next.Refused = &refused
+			break
+		}
+	}
+	if secs, ok := screen.AutoDenySeconds(look.Plain); ok {
+		at := ms(now.Add(time.Duration(secs) * time.Second))
+		if st.AutoDenyAt != nil && absMs(*st.AutoDenyAt-at) < wire.Ms(autoDenyDrift/time.Millisecond) {
+			at = *st.AutoDenyAt
+		}
+		next.AutoDenyAt = &at
+	}
+	if (st.Refused == nil) != (next.Refused == nil) || (st.AutoDenyAt == nil) != (next.AutoDenyAt == nil) ||
+		st.AutoDenyAt != nil && *st.AutoDenyAt != *next.AutoDenyAt {
+		c.setGateState(g, next, now)
+	}
+}
+
+func absMs(d wire.Ms) wire.Ms {
+	if d < 0 {
+		return -d
+	}
+	return d
 }
 
 func (c *conv) updateNow(now time.Time) {

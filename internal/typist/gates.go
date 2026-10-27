@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/jscompat"
 	"github.com/ly-solutions/harnessly/internal/screen"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
@@ -81,17 +82,54 @@ func optionOf(options []string, n int) (string, bool) {
 
 // commandKeys are the pieces of a tool call's summary a dialog shows: the start of its first line, and, for a path the
 // dialog shortens from the left, its end. A dialog that wraps or truncates a long command still carries one of them.
+// They are spaceless (see squash), and a leading «cd <dir> &&» is also tried without: Claude 2.1.311 leaves out the
+// one that goes nowhere.
 func commandKeys(summary string) []string {
 	line, _, _ := strings.Cut(strings.TrimSpace(summary), "\n")
-	rs := []rune(strings.Join(strings.Fields(strings.TrimPrefix(strings.TrimSpace(line), "$ ")), " "))
-	if len(rs) == 0 {
-		return nil
+	line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "$ "))
+	var keys []string
+	add := func(text string, least int) {
+		rs := []rune(squash(text))
+		if len(rs) < least {
+			return
+		}
+		keys = append(keys, string(rs[:min(len(rs), 40)]))
+		if len(rs) > 40 {
+			keys = append(keys, string(rs[len(rs)-25:]))
+		}
 	}
-	head := string(rs[:min(len(rs), 40)])
-	if len(rs) <= 40 {
-		return []string{head}
+	add(line, 1)
+	if rest := cdPrefixRE.ReplaceAllString(line, ""); rest != line {
+		add(rest, 8)
 	}
-	return []string{head, string(rs[len(rs)-25:])}
+	return keys
+}
+
+// cdPrefixRE is a leading «cd <dir> &&» of a shell command.
+var cdPrefixRE = regexp.MustCompile(`^cd` + sp + `+(?:"[^"]*"|'[^']*'|[^\s&;]+)` + sp + `*(?:&&|;)` + sp + `*`)
+
+// squash drops what a dialog adds around a command: whitespace (it wraps a command anywhere, a word too, and indents
+// the lines) and the gutter of its box («│», «⎿»).
+func squash(s string) string {
+	return strings.Map(func(r rune) rune {
+		if jscompat.IsSpace(r) || r == '│' || r == '⎿' {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+// dialogText is the plain screen from the dialog's own rule down: what the dialog draws, not the scrollback above it
+// (an earlier call of the same command must not vouch for the one asked about now). A screen without a rule is taken
+// whole.
+func dialogText(plain string) string {
+	lines := strings.Split(plain, "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if solidRuleRE.MatchString(lines[i]) {
+			return strings.Join(lines[i+1:], "\n")
+		}
+	}
+	return plain
 }
 
 // A summary that names its tool first ("Read /a/b.png") is not what the dialog draws. Claude 2.1.310 draws the
@@ -180,13 +218,18 @@ func (w PickWant) matches(s Screen) error {
 			return ErrMenuChanged
 		}
 	} else if keys := commandKeys(w.Command); len(keys) > 0 {
-		plain := strings.Join(strings.Fields(s.Plain), " ")
-		if !slices.ContainsFunc(keys, func(k string) bool { return strings.Contains(plain, k) }) {
+		shown := squash(dialogText(s.Plain))
+		if !slices.ContainsFunc(keys, func(k string) bool { return strings.Contains(shown, k) }) {
 			return ErrMenuChanged
 		}
 	}
 	return nil
 }
+
+// Shows reports whether the screen shows the menu the person decided on — the check Pick makes before it presses a key
+// (ErrMenuChanged when it does not). The runtime asks it of an open gate as the screen changes, so a card whose menu
+// cannot be matched says so at once and not after a press that did nothing.
+func Shows(s Screen, want PickWant) error { return want.matches(s) }
 
 // Pick presses the chosen option of a permission or a plan menu and waits for the menu to go. It looks at the screen
 // first, under the lock the caller holds: a menu that changed since the person decided (another tool call, other

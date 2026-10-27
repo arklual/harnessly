@@ -996,6 +996,9 @@ type GateState struct {
 	// Refused: an open gate the page decided on whose menu the machine could not match on the agent's screen; no key
 	// went in, the person decides in the terminal. Absent otherwise.
 	Refused *GateRefusal `json:"refused"`
+	// AutoDenyAt: an open permission whose prompt says Claude denies it by itself (an unattended session) — when it
+	// does (epoch ms), read off the screen. Absent otherwise.
+	AutoDenyAt *Ms `json:"autoDenyAt"`
 }
 
 // BgWait is what an agent whose prompt is free still waits for, by kind; the counts that are 0 are absent. Its parts
