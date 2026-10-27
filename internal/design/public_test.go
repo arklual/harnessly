@@ -214,7 +214,7 @@ func TestPublicOpenHandleSurvivesPathSwap(t *testing.T) {
 	want := strings.Repeat("body { color: green; }\n", 200)
 	writeFile(t, public, want)
 
-	f, st, path, ok := a.openPublic("p1", []string{"assets", "a.css"})
+	f, st, path, ok := a.openPublic(a.L, "p1", []string{"assets", "a.css"})
 	if !ok {
 		t.Fatal("open public file")
 	}
@@ -268,7 +268,7 @@ func TestPublicProjectRootSymlinkCannotEscapeLibrary(t *testing.T) {
 func TestPublicHTMLReadStaysBoundedAfterOpen(t *testing.T) {
 	a, root := publicAPI(t, "")
 	path := filepath.Join(root, "p1", "project", "index.html")
-	f, _, _, ok := a.openPublic("p1", []string{"index.html"})
+	f, _, _, ok := a.openPublic(a.L, "p1", []string{"index.html"})
 	if !ok {
 		t.Fatal("open public html")
 	}

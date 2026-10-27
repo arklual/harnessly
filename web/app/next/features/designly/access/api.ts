@@ -84,6 +84,10 @@ export interface IInviteMade {
 
 export type TGuestRights = 'view' | 'comment';
 
+/** Which design a guest link shows: the one as its owner has it now, or the one it was made (or last updated) at. */
+export const GUEST_VERSION = { latest: 'latest', pinned: 'pinned' } as const;
+export type TGuestVersion = (typeof GUEST_VERSION)[keyof typeof GUEST_VERSION];
+
 /** A link that opens the design without signing in (`…/shares`); `comments` is how many guests wrote under it. */
 export interface IGuestLink {
   id: string;
@@ -95,6 +99,10 @@ export interface IGuestLink {
   createdAt: string;
   url: string;
   comments: number;
+  /** An older gateway, and every link made before the setting, has none: it shows the latest version. */
+  version?: TGuestVersion;
+  /** The pages (board paths) the guest may open; null or absent is all of them. */
+  pages?: string[] | null;
 }
 
 /** How the owner looks at the design, for a guest link to open the same way (the contract is in access/guest-view.ts). */
@@ -120,6 +128,14 @@ export interface IGuestLinkInput {
   ttl: TTtlValue;
   /** The owner's remembered look; absent when the design has none. */
   view?: IGuestView;
+  version?: TGuestVersion;
+  /** Board paths; null is all of the pages. */
+  pages?: string[] | null;
+}
+
+/** What a change of a link may carry: `refresh` moves a pinned link to the design as it is now. */
+export interface IGuestLinkChange extends Partial<IGuestLinkInput> {
+  refresh?: true;
 }
 
 export interface IPersonHit {
@@ -275,7 +291,7 @@ export const createGuestLink = async (project: string, input: IGuestLinkInput): 
 export const changeGuestLink = async (
   project: string,
   id: string,
-  change: Partial<IGuestLinkInput>,
+  change: IGuestLinkChange,
 ): Promise<IGuestLink> =>
   guestLink(await send('PATCH', `${at(project)}/shares/${encodeURIComponent(id)}`, change));
 
