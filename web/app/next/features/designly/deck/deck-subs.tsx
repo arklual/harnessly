@@ -15,6 +15,8 @@ export interface IDeckSubsDictation {
   /** What was heard so far; '' before the first words. */
   said: string;
   onMic: (page: string) => void;
+  /** The machine can recognize speech here; without it no mic is offered. */
+  available: boolean;
 }
 
 export interface IDeckNotesLineProps {
@@ -101,16 +103,18 @@ export const DeckNotesLine = ({
       <div className="hx-deck-subs__meta">
         <span>{t('next.deck.subs.meta', { s: slide.seconds })}</span>
         {slide.voice && <span>{t('next.deck.subs.fromVoice')}</span>}
-        <button
-          type="button"
-          className="hx-deck-mic"
-          data-on={listening ? '1' : '0'}
-          aria-label={t('next.deck.subs.mic')}
-          aria-pressed={listening}
-          onClick={() => dictation.onMic(slide.id)}
-        >
-          <Icon name={listening ? 'square' : 'mic'} size="sm" />
-        </button>
+        {dictation.available && (
+          <button
+            type="button"
+            className="hx-deck-mic"
+            data-on={listening ? '1' : '0'}
+            aria-label={t('next.deck.subs.mic')}
+            aria-pressed={listening}
+            onClick={() => dictation.onMic(slide.id)}
+          >
+            <Icon name={listening ? 'square' : 'mic'} size="sm" />
+          </button>
+        )}
         <button type="button" className="hx-deck-subs__lnk" onClick={onAll}>
           {t('next.deck.subs.all')}
         </button>

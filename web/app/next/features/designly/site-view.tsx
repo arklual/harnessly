@@ -237,7 +237,9 @@ export interface ISiteStage {
    * A deck's context for the chat: one transient chip («Слайд 3 · Заголовок») sent with the next message as an
    * `<annotation>`; null takes it away. Absent from a stage that has no chat field.
    */
-  context?: (ctx: { label: string; text: string } | null) => void;
+  context?: (ctx: { label: string; text: string; selected?: boolean } | null) => void;
+  /** The chat alone, without the window it stands in (a deck's panel hosts it); absent where the stage has no chat. */
+  deckChat?: ReactNode;
   /** Sends a message on the person's behalf (a deck's «Короче», a layout change, «＋ слайд»). */
   ask?: (text: string) => void;
 }

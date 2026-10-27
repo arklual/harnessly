@@ -10,7 +10,7 @@ import type { MachineId } from '@/next/protocol/v2';
 import { t } from '@/next/i18n';
 import { toast } from '@/next/ui/toast';
 import { useMedia } from '@/next/ui/use-media';
-import { usePresence, usePresentFlag, PRESENCE, type TPresenceState } from '@/next/ui/presence';
+import { usePresence, PRESENCE } from '@/next/ui/presence';
 import { goTo, ROUTE } from '@/next/routes/routes';
 import { putDeckSettingsLocal, putDeckSlide, useDeck } from '@/next/stores/deck';
 import { thumbPath } from '@/next/features/designly/api';
@@ -22,7 +22,6 @@ import {
   DECK_SCREEN,
   DECK_TAB,
   type IDeckContext,
-  type IDeckPanelProps,
   type IDeckSettings,
   type TDeckExport,
   type TDeckLayout,
@@ -53,7 +52,20 @@ import DeckStyle, { DECK_THEMES, deckTheme, useThemeVars } from '@/next/features
 import DeckMenu, { exportDeck, lastRecording } from '@/next/features/designly/deck/deck-menu';
 import DeckMdock from '@/next/features/designly/deck/deck-mdock';
 import DeckToast, { deckToast } from '@/next/features/designly/deck/deck-toast';
-import { DECK_SHEET_EXIT_MS, EditSheet } from '@/next/features/designly/deck/deck-sheets';
+import { DECK_SHEET_EXIT_MS, EditSheet, NotesSheet } from '@/next/features/designly/deck/deck-sheets';
+import { DeckPanel, focusDeckChat } from '@/next/features/designly/deck/deck-panel';
+import { DeckCommentLayer } from '@/next/features/designly/deck/deck-comments';
+import {
+  closeDeckDraft,
+  escapeDeckComment,
+  feedDeckPointer,
+  startDeckPick,
+  stopDeckPick,
+  useDeckPick,
+} from '@/next/features/designly/deck/comment-ui';
+import { useDeckComments } from '@/next/features/designly/deck/use-deck-comments';
+import { useDeckDictation } from '@/next/features/designly/deck/dictation';
+import { DICT } from '@/next/features/designly/deck/dictation-state';
 
 export interface IDeckBoard {
   path: string;
@@ -100,16 +112,16 @@ const POP = { style: 'style', menu: 'menu' } as const;
 type TPop = (typeof POP)[keyof typeof POP];
 const POP_EXIT_MS = 160;
 
-/** The phone's sheets; the comment's and the notes' are the panel's (WP4), the edit sheet is the shell's. */
+/** The phone's sheets under the slide: a text's edit sheet, the notes sheet, the comment being written. */
 export const DECK_SHEET = { edit: 'edit', notes: 'notes', comment: 'comment' } as const;
 export type TDeckSheet = (typeof DECK_SHEET)[keyof typeof DECK_SHEET];
 
 /** A press on the toolbar takes the focus out of the board: the deselect it causes within this time is ignored. */
 const HOLD_MS = 400;
-/** The composer of a panel opening takes this long to be there, ms. */
+/** The host chat's field in the sidebar takes this long to be there, ms. */
 const FOCUS_DELAY_MS = 60;
-/** The panel's exit, ms (docked; a phone's sheet takes 240). */
-const PANEL_EXIT_MS = 170;
+/** The board answers which block is at a point within this time; later the comment goes without a label. */
+const HIT_MS = 800;
 
 const MODE_OF: Partial<Record<TDeckScreen, TDeckMode>> = {
   edit: 'edit',
@@ -125,43 +137,18 @@ const LAYOUT_KEYS = {
   cards: 'next.deck.style.layoutCards',
 } as const satisfies Record<TDeckLayout, string>;
 
-/** Focuses the chat's field: the panel's in the shell, the host chat's in the sidebar. */
+/** Focuses the host chat's field (the deck in a chat's sidebar has no panel of its own). */
 const focusComposer = (scope: ParentNode | null) =>
   setTimeout(
     () => scope?.querySelector<HTMLTextAreaElement>('.hx-composer__input')?.focus({ preventScroll: true }),
     FOCUS_DELAY_MS,
   );
 
-/**
- * The left panel's place until the panel (WP4's deck-panel.tsx) is wired in: the same props, the site's chat in its
- * body, and the dock/float/off modes with their exit.
- */
-const DeckPanel = ({ mode, stage, phone }: IDeckPanelProps) => {
-  const { mounted, state } = usePresentFlag(
-    mode !== DECK_PANEL.off,
-    phone ? DECK_SHEET_EXIT_MS : PANEL_EXIT_MS,
-  );
-  if (!mounted) return null;
-  return (
-    <section
-      className="hx-deck-panel-slot"
-      data-closing={state === PRESENCE.closing ? '1' : undefined}
-      aria-label={t('next.deck.bar.panel')}
-    >
-      {stage}
-    </section>
-  );
-};
-
-/** The notes sheet's place until WP4's NotesSheet is wired in. */
-const NotesSheetSlot = (_: { state: TPresenceState; onDone: () => void }) => null;
-
 const DeckView = (props: IDeckViewProps) => {
   const { machine, id, title, boards, path, onGo, src, stage, pane, access, deckError = null } = props;
   const deck = useDeck(id) ?? null;
   const phone = useMedia(DECK_PHONE_QUERY);
   const embed = pane !== undefined;
-  const rootRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
 
   const [screen, setScreen] = useState<TDeckScreen>(DECK_SCREEN.edit);
@@ -177,7 +164,10 @@ const DeckView = (props: IDeckViewProps) => {
   const shownPop = usePresence(pop, POP_EXIT_MS);
   const [sheet, setSheet] = useState<TDeckSheet | null>(null);
   const shownSheet = usePresence(sheet, DECK_SHEET_EXIT_MS);
-  const [picking, setPicking] = useState(false);
+  const pick = useDeckPick(id);
+  const picking = pick.picking;
+  const comments = useDeckComments(machine, id);
+  const dict = useDeckDictation(machine, id);
   const [sel, setSel] = useState<IDeckSelection | null>(null);
   const [hover, setHover] = useState<IDeckHover | null>(null);
   const [drag, setDrag] = useState<IDeckDrag | null>(null);
@@ -193,6 +183,9 @@ const DeckView = (props: IDeckViewProps) => {
   /** Bumped by every own write to a board: the strip's pictures are drawn anew. */
   const [edits, setEdits] = useState(0);
   const heldAt = useRef(0);
+  /** The board's answers to «which block is here», by request. */
+  const hits = useRef(new Map<number, (label: string) => void>());
+  const hitReq = useRef(0);
   /** The pointer is on the block frame's buttons; the board said «over nothing» meanwhile. */
   const hot = useRef(false);
   const lostHover = useRef(false);
@@ -209,8 +202,6 @@ const DeckView = (props: IDeckViewProps) => {
   const ctxLabel = sel
     ? `${t('next.deck.stage.slide', { n })} · ${sel.label}`
     : t('next.deck.stage.slide', { n });
-  // The team's open comments; the guests' are merged in by the panel (WP4).
-  const openComments = deck ? deck.comments.filter((c) => !c.resolved).length : 0;
   const themeRef = useThemeVars<HTMLDivElement>(
     deck ? deckTheme(deck.settings).vars : DECK_THEMES[0].vars,
     deck?.settings.font,
@@ -233,8 +224,14 @@ const DeckView = (props: IDeckViewProps) => {
     setHover(null);
     setPop(null);
     setSheet(null);
-    setPicking(false);
   }
+  // A comment is left in the editor and on the guest's link; the other screens drop the one being started.
+  const commentable = edit || screen === DECK_SCREEN.link;
+  useEffect(() => {
+    if (commentable) return;
+    stopDeckPick(id);
+    closeDeckDraft(id);
+  }, [commentable, id]);
 
   const go = (to: number) => {
     const target = boards[to];
@@ -261,7 +258,7 @@ const DeckView = (props: IDeckViewProps) => {
   const startPick = () => {
     setPop(null);
     setSel(null);
-    setPicking(true);
+    startDeckPick(id);
   };
   const ask = (words: string) => stage?.ask?.(words);
   /** «Попросить…»: the chat about the block, its field in focus. */
@@ -272,8 +269,19 @@ const DeckView = (props: IDeckViewProps) => {
       return;
     }
     openPanel(DECK_TAB.chat);
-    focusComposer(rootRef.current);
+    focusDeckChat();
   };
+  /** Which block the board has at a point (percent of the slide); '' when it does not answer in time. */
+  const hit = (x: number, y: number) =>
+    new Promise<string>((resolve) => {
+      const req = (hitReq.current += 1);
+      hits.current.set(req, (label) => {
+        hits.current.delete(req);
+        resolve(label);
+      });
+      bridge.post({ type: 'tk:deck-hit', req, x: (x / 100) * w, y: (y / 100) * h });
+      window.setTimeout(() => hits.current.get(req)?.(''), HIT_MS);
+    });
   const shorter = () => {
     if (!sel) return;
     deckToast(t('next.deck.toolbar.shorterToast'));
@@ -375,8 +383,13 @@ const DeckView = (props: IDeckViewProps) => {
         patch({ op: 'move', tpl: moved.tpl, x: moved.x, y: moved.y });
         return;
       }
+      case 'hit':
+        hits.current.get(message.req)?.(message.label);
+        return;
+      case 'pointer':
+        feedDeckPointer(id, { x: message.x, y: message.y, down: message.down });
+        return;
       default:
-        // hit, pointer: the comments' and the show's (WP4, WP8).
         return;
     }
   };
@@ -404,8 +417,8 @@ const DeckView = (props: IDeckViewProps) => {
         go(0);
         return;
       case DECK_KEY.escape:
-        if (picking || lfull) {
-          setPicking(false);
+        if (escapeDeckComment(id)) return;
+        if (lfull) {
           setLfull(false);
           return;
         }
@@ -429,15 +442,19 @@ const DeckView = (props: IDeckViewProps) => {
   useDeckKeys(true, screen, onKey);
 
   // The board on screen is in the deck's mode of the screen; a board loaded later is told when it loads.
+  // A phone's finger on the board is fed to the comments (a held finger leaves one) in the editor and on the link.
   const mode = MODE_OF[screen] ?? null;
+  const feedPointer = phone && commentable;
   const tellMode = () => {
     if (mode !== null) bridge.post({ type: 'tk:deck', on: true, mode });
+    bridge.post({ type: 'tk:deck-pointer', on: feedPointer });
   };
   useEffect(() => {
     if (mode !== null) bridge.post({ type: 'tk:deck', on: true, mode });
-    // bridge.post reads the frame on screen through a ref; only the mode changing must send it again.
+    bridge.post({ type: 'tk:deck-pointer', on: feedPointer });
+    // bridge.post reads the frame on screen through a ref; only the mode or the feed changing must send it again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode]);
+  }, [mode, feedPointer]);
 
   const saveNotes = async (text: string) => {
     if (!slide) return;
@@ -456,8 +473,13 @@ const DeckView = (props: IDeckViewProps) => {
     const rec = format === 'mp4' && deck ? (lastRecording(deck) ?? undefined) : undefined;
     void exportDeck(machine, id, format, rec);
   };
-  // Until WP4's dictation is wired in, the notes' mic opens the notes, where the panel's own dictation is.
-  const dictation: IDeckSubsDictation = { page: null, said: '', onMic: () => openPanel(DECK_TAB.notes) };
+  const listensTo = dict.state.phase === DICT.listening ? dict.state.target : null;
+  const dictation: IDeckSubsDictation = {
+    page: listensTo?.kind === 'slide' ? listensTo.page : null,
+    said: dict.said,
+    available: dict.available,
+    onMic: (page) => dict.toggle({ kind: 'slide', page }, t('next.deck.subs.doneToast')),
+  };
 
   const crumbs: Record<TDeckScreen, string> = {
     create: t('next.deck.bar.crumbCreate'),
@@ -470,16 +492,19 @@ const DeckView = (props: IDeckViewProps) => {
   };
   const panelMode = edit && !embed ? panel : DECK_PANEL.off;
   const look = sel && slide ? (looks[`${slide.id}:${sel.tpl}`] ?? {}) : {};
-  const esOpen = phone && edit && sheet !== null && shownSheet.state === PRESENCE.open;
-  const mdock = phone && edit && panel === DECK_PANEL.off && sheet === null;
+  // The sheet the slide rises above (`--esh` by data-sheet); it comes down as the sheet starts to leave.
+  const sheetUp = ((): TDeckSheet | null => {
+    if (!phone) return null;
+    if (pick.draft) return DECK_SHEET.comment;
+    if (edit && sheet !== null && shownSheet.state === PRESENCE.open) return sheet;
+    return null;
+  })();
+  const mdock = phone && edit && panel === DECK_PANEL.off && sheet === null && !pick.draft;
   const onShare = access ? () => access.onOpen() : undefined;
 
   return (
     <div
-      ref={(el) => {
-        rootRef.current = el;
-        themeRef.current = el;
-      }}
+      ref={themeRef}
       className="hx-deck"
       data-screen={screen}
       data-panel={panelMode}
@@ -488,8 +513,8 @@ const DeckView = (props: IDeckViewProps) => {
       data-drag={drag !== null ? '1' : '0'}
       data-grip={grip ? '1' : undefined}
       data-lmode={screen === DECK_SCREEN.link ? lmode : DECK_OPENS.slides}
-      data-es={esOpen ? '1' : '0'}
-      data-sheet={esOpen ? sheet : undefined}
+      data-es={sheetUp !== null ? '1' : '0'}
+      data-sheet={sheetUp ?? undefined}
       data-embed={embed ? '1' : '0'}
       data-paused="0"
     >
@@ -519,17 +544,22 @@ const DeckView = (props: IDeckViewProps) => {
         onDownloadMp4={() => runExport('mp4')}
       />
 
-      {edit && !embed && (
+      {!embed && (
         <DeckPanel
-          mode={panel}
+          mode={panelMode}
           tab={tab}
           onMode={setPanel}
           onTab={setTab}
-          stage={stage?.chat ?? null}
+          stage={stage?.deckChat ?? null}
           slideIndex={index}
           onGo={go}
           ctx={ctx}
           phone={phone}
+          machine={machine}
+          artifact={id}
+          dict={dict}
+          comments={comments}
+          site={stage}
         />
       )}
 
@@ -552,6 +582,19 @@ const DeckView = (props: IDeckViewProps) => {
         onReload={props.onReload}
         overlay={
           <>
+            {commentable && (
+              <DeckCommentLayer
+                artifact={id}
+                slideIndex={index}
+                comments={comments}
+                board={board}
+                hit={hit}
+                phone={phone}
+                onAdded={() => {
+                  if (edit) openPanel(DECK_TAB.comments);
+                }}
+              />
+            )}
             {edit && !picking && (
               <DeckOverlay
                 hover={hover}
@@ -666,7 +709,7 @@ const DeckView = (props: IDeckViewProps) => {
       )}
 
       {mdock && (
-        <DeckMdock onAsk={askAgent} onComments={() => openPanel(DECK_TAB.comments)} count={openComments} />
+        <DeckMdock onAsk={askAgent} onComments={() => openPanel(DECK_TAB.comments)} count={comments.open} />
       )}
 
       {phone && edit && shownSheet.value === DECK_SHEET.edit && sel && (
@@ -692,9 +735,16 @@ const DeckView = (props: IDeckViewProps) => {
           }
         />
       )}
-      {phone && edit && shownSheet.value === DECK_SHEET.notes && (
-        <NotesSheetSlot state={shownSheet.state} onDone={() => setSheet(null)} />
-      )}
+      <NotesSheet
+        machine={machine}
+        artifact={id}
+        slide={slide}
+        slideIndex={index}
+        open={phone && edit && sheet === DECK_SHEET.notes}
+        onClose={() => setSheet(null)}
+        dict={dict}
+        ask={stage?.ask}
+      />
 
       <DeckToast />
     </div>

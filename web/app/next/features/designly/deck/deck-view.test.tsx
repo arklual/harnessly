@@ -10,6 +10,7 @@ const goTo = vi.fn();
 let deck: IDeckState | undefined;
 let phone = false;
 
+import { closeDeckDraft, stopDeckPick } from '@/next/features/designly/deck/comment-ui';
 vi.mock('@/next/stores/deck', () => ({
   useDeck: () => deck,
   putDeckSlide: vi.fn(),
@@ -131,7 +132,12 @@ beforeEach(() => {
   } as unknown as typeof ResizeObserver;
   Element.prototype.scrollIntoView = () => undefined;
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  // The comment being started is the page's, kept per deck: one test's pick must not reach the next.
+  stopDeckPick('acme');
+  closeDeckDraft('acme');
+});
 
 describe('deck shell', () => {
   it('shows the editor bar with the slide in the crumb and the panel docked', () => {
