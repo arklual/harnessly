@@ -62,7 +62,9 @@ if [ "$1" = -u ]; then shift 2; fi
 exec "$@"`,
 	"docker": `case "$1" in
 info) [ -z "$FAKE_NO_ENGINE" ] || exit 1; exit 0 ;;
-exec) [ ! -f "$FAKE_DIR/unlinked" ] || exit 1; echo "linked to https://hub.example.com as abcdefghijklmnopqrst"; exit 0 ;;
+volume) if [ "$2" = inspect ]; then [ -n "$FAKE_VOLUME_EXISTS" ] && exit 0; exit 1; fi ;;
+exec) if [ "$4" = unlink ]; then echo "agent unlink (container)" >> "$FAKE_CALLS"; [ -z "$FAKE_UNLINK_FAIL" ] || { echo "could not reach the hub" >&2; exit 1; }; exit 0; fi
+	[ ! -f "$FAKE_DIR/unlinked" ] || exit 1; echo "linked to https://hub.example.com as abcdefghijklmnopqrst"; exit 0 ;;
 esac
 ` + logLine + `
 for a in "$@"; do
@@ -83,6 +85,13 @@ register)
 	done
 	mkdir -p "$(dirname "$AGENT_MACHINE_FILE")"
 	printf '{\n  "machineId": "abcdefghijklmnopqrst",\n  "hubUrl": "https://hub.example.com",\n  "runtimeBasePath": "/m/abcdefghijklmnopqrst"\n}\n' > "$AGENT_MACHINE_FILE"
+	;;
+unlink)
+	echo "agent $*" >> "$FAKE_CALLS"
+	[ -z "$FAKE_UNLINK_FAIL" ] || { echo "harnessly-agent unlink: could not reach the hub" >&2; exit 1; }
+	;;
+gitkey-remove)
+	echo "agent $* HOME=$HOME" >> "$FAKE_CALLS"
 	;;
 status)
 	[ ! -f "$FAKE_DIR/unlinked" ] || { echo "registered, but the agent is not running"; exit 1; }
@@ -273,7 +282,11 @@ func TestInstallDirProfile(t *testing.T) {
 	if r.code != 0 {
 		t.Fatalf("exit %d\n%s\n%s", r.code, r.out, r.err)
 	}
-	mustContain(t, "output", r.out, "Готово: машина появится в harnessly", "Done: the machine will appear in harnessly.", "linked to https://hub.example.com as "+machineID)
+	mustContain(t, "output", r.out, "Done: the machine will appear in harnessly.", "linked to https://hub.example.com as "+machineID, "| sudo sh -s -- --uninstall --profile dir")
+	// One message, in one language.
+	if n := strings.Count(r.out, "machine will appear in harnessly") + strings.Count(r.out, "машина появится в harnessly"); n != 1 {
+		t.Errorf("the done message printed %d times:\n%s", n, r.out)
+	}
 
 	// The programs, owned by root and executable; the policy and the services.
 	for _, b := range []string{"harnessly-agent", "harnessly-runtime"} {
@@ -334,15 +347,15 @@ func TestInstallDirProfile(t *testing.T) {
 	if left, _ := filepath.Glob(filepath.Join(e.path("/var/lib/harnessly/.harnessly"), ".register-code.*")); len(left) != 0 {
 		t.Errorf("the code file stayed: %v", left)
 	}
-	if strings.Contains(calls, "--force") {
-		t.Errorf("a first registration forced:\n%s", calls)
-	}
+	// The registration keeps a machine that is registered with this hub already, and only asks the hub when there is none.
+	mustContain(t, "calls", calls, "--profile dir --via command --name Ada box --reuse")
+	mustNotContain(t, "calls", calls, "--force")
 
 	// The manifest says what to take away.
 	man := e.read(e.path("/etc/harnessly/install-manifest"))
 	mustContain(t, "manifest", man, "profile\tdir\n", "hub\t"+e.hub.URL+"\n", "version\t9.9.9\n", "file\t/usr/local/bin/harnessly-agent\n", "file\t/usr/local/bin/harnessly-runtime\n",
 		"file\t/etc/harnessly/policy.toml\n", "file\t/etc/harnessly/runtime.env\n", "unit\tharnessly-agent.service\t/etc/systemd/system/harnessly-agent.service\n",
-		"user\tharnessly\n", "purge\t/var/lib/harnessly\n", "purge\t/srv/harnessly\n", "data\t/var/lib/harnessly/.harnessly/machine.json\n", "dir\t/etc/harnessly\n")
+		"format\t2\n", "user\tharnessly\n", "purge\t/var/lib/harnessly\n", "purge\t/srv/harnessly\n", "data\t/var/lib/harnessly/.harnessly/machine.json\n", "dir\t/etc/harnessly\n")
 	mustNotContain(t, "manifest", man, "hx_secretcode42")
 }
 
@@ -367,8 +380,16 @@ func TestInstallAgainKeepsThePolicyAndTheManifest(t *testing.T) {
 	if got := strings.Count(e.calledWith(), "useradd "); got != 1 {
 		t.Errorf("useradd called %d times", got)
 	}
+	if !strings.Contains(e.calledWith(), "--profile dir --via command --reuse") || strings.Contains(e.calledWith(), "--force") {
+		t.Errorf("the second registration did not keep the machine:\n%s", e.calledWith())
+	}
+	// Only an explicit flag registers the machine anew.
+	_ = os.Truncate(e.calls, 0)
+	if r := e.run([]string{"FAKE_USER_HOME=/var/lib/harnessly", "FAKE_LISTEN=127.0.0.1:18022 127.0.0.1:18023"}, "--token", "hx_three", "--profile", "dir", "--wait", "2", "--re-register"); r.code != 0 {
+		t.Fatalf("%s\n%s", r.out, r.err)
+	}
 	if !strings.Contains(e.calledWith(), "--profile dir --via command --force") {
-		t.Errorf("the second registration did not force:\n%s", e.calledWith())
+		t.Errorf("--re-register did not force:\n%s", e.calledWith())
 	}
 	if !strings.Contains(e.read(e.path("/etc/harnessly/runtime.env")), "RUNTIME_GATE_LISTEN=127.0.0.1:18022\n") {
 		t.Errorf("the ports moved:\n%s", e.read(e.path("/etc/harnessly/runtime.env")))
@@ -653,14 +674,14 @@ func TestInstallContainerProfile(t *testing.T) {
 	}
 	calls := e.calledWith()
 	mustContain(t, "calls", calls, "docker pull registry.example.com/harnessly/machine:1.2\n", "docker volume create harnessly-machine-home\n",
-		"--entrypoint harnessly-agent registry.example.com/harnessly/machine:1.2 register --hub "+e.hub.URL+" --code-file /run/harnessly-register-code --profile container --via container --force --name Ada's Box\n",
+		"--entrypoint harnessly-agent registry.example.com/harnessly/machine:1.2 register --hub "+e.hub.URL+" --code-file /run/harnessly-register-code --profile container --via container --reuse --name Ada's Box\n",
 		"docker rm -f harnessly-machine\n",
 		"docker run -d --name harnessly-machine --hostname ada-s-box --restart unless-stopped -v harnessly-machine-home:/home/agent registry.example.com/harnessly/machine:1.2\n")
 	mustNotContain(t, "calls", calls, "hx_ctr")
 	if got := strings.TrimSpace(e.read(filepath.Join(e.dir, "code.log"))); got != "hx_ctr" {
 		t.Errorf("the code the container read: %q", got)
 	}
-	mustContain(t, "output", r.out, "linked to ", "Готово: машина появится в harnessly")
+	mustContain(t, "output", r.out, "linked to ", "Done: the machine will appear in harnessly.")
 	man := e.read(filepath.Join(e.root, e.home, ".harnessly/install-manifest-container"))
 	mustContain(t, "manifest", man, "profile\tcontainer\n", "volume\tharnessly-machine-home\n", "container\tharnessly-machine\n")
 
@@ -692,7 +713,7 @@ func TestInstallDoesNotWaitForeverForTheLink(t *testing.T) {
 		t.Fatalf("exit 0\n%s", r.out)
 	}
 	mustContain(t, "stderr", r.err, "did not link to the hub in 2 s", "journalctl -u harnessly-agent", "stopped during: Waiting")
-	mustNotContain(t, "output", r.out, "Готово")
+	mustNotContain(t, "output", r.out, "Done: the machine")
 	if !e.exists(e.path("/etc/systemd/system/harnessly-agent.service")) {
 		t.Error("the install was not left in place")
 	}
@@ -717,7 +738,7 @@ func TestDryRunChangesNothing(t *testing.T) {
 				t.Fatalf("exit %d\n%s\n%s", r.code, r.out, r.err)
 			}
 			mustContain(t, "output", r.out, "Dry run: nothing will be changed.", "would ", "Dry run finished")
-			mustNotContain(t, "output", r.out+r.err, "hx_dry", "Готово")
+			mustNotContain(t, "output", r.out+r.err, "hx_dry", "Done:")
 			if got := e.calledWith(); got != "" {
 				t.Errorf("a dry run called the system:\n%s", got)
 			}
@@ -897,8 +918,13 @@ func TestUninstallDir(t *testing.T) {
 	if c := e.calledWith(); !strings.Contains(c, "pkill -KILL -u harnessly\n") || strings.Index(c, "pkill -KILL") > strings.Index(c, "systemctl daemon-reload") {
 		t.Errorf("the account's processes are not ended first:\n%s", c)
 	}
-	mustContain(t, "output", r.out, "Removed. The machine stays in the hub's list", "Kept: the work folder")
+	mustContain(t, "output", r.out, "Removed, and the hub has forgotten the machine", "Kept: the work folder")
 	calls := e.calledWith()
+	// The hub is told first, by the installed agent as the service account, and the git key goes the same way.
+	mustContain(t, "calls", calls, "agent unlink\n", "agent gitkey-remove HOME=/var/lib/harnessly\n")
+	if strings.Index(calls, "agent unlink") > strings.Index(calls, "systemctl disable --now") {
+		t.Errorf("the hub was told after the services went:\n%s", calls)
+	}
 	mustContain(t, "calls", calls, "systemctl disable --now harnessly-runtime.service\n", "systemctl disable --now harnessly-agent.service\n",
 		"systemctl kill --kill-who=all harnessly-agent.service\n", "systemctl daemon-reload\n")
 	mustNotContain(t, "calls", calls, "userdel")
@@ -917,17 +943,28 @@ func TestUninstallDir(t *testing.T) {
 	if r = e.run([]string{"FAKE_UID=0"}, "--uninstall"); r.code != 0 || !strings.Contains(r.out, "Nothing to remove") {
 		t.Errorf("exit %d\n%s", r.code, r.out)
 	}
+	e2 := newEnv(t)
+	if r = e2.run(nil, "--token", "hx_a", "--profile", "dir", "--wait", "2"); r.code != 0 {
+		t.Fatalf("%s\n%s", r.out, r.err)
+	}
+	if r = e2.run([]string{"FAKE_UID=0"}, "--uninstall", "--purge"); r.code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", r.code, r.out, r.err)
+	}
+	mustContain(t, "calls", e2.calledWith(), "pkill -KILL -u harnessly\n", "userdel harnessly\n")
+	for _, gone := range []string{"/srv/harnessly", "/var/lib/harnessly"} {
+		if e2.exists(e2.path(gone)) {
+			t.Errorf("%s is still there after --purge", gone)
+		}
+	}
+	// The work folder was there before the second install, so --purge leaves it, and what is in it.
 	if r = e.run(nil, "--token", "hx_a", "--profile", "dir", "--wait", "2"); r.code != 0 {
 		t.Fatalf("%s\n%s", r.out, r.err)
 	}
 	if r = e.run([]string{"FAKE_UID=0"}, "--uninstall", "--purge"); r.code != 0 {
 		t.Fatalf("exit %d\n%s\n%s", r.code, r.out, r.err)
 	}
-	mustContain(t, "calls", e.calledWith(), "pkill -KILL -u harnessly\n", "userdel harnessly\n")
-	for _, gone := range []string{"/srv/harnessly", "/var/lib/harnessly"} {
-		if e.exists(e.path(gone)) {
-			t.Errorf("%s is still there after --purge", gone)
-		}
+	if !e.exists(e.path("/srv/harnessly/work/mine.txt")) {
+		t.Error("--purge removed a folder that was there before this install")
 	}
 }
 
@@ -940,7 +977,7 @@ func TestUninstallRefusesPathsItWouldNotMake(t *testing.T) {
 	precious := e.path("/etc/passwd")
 	_ = os.WriteFile(precious, []byte("root"), 0o644)
 	_ = os.MkdirAll(e.path("/home/ada/code"), 0o755)
-	man := "profile\tdir\nhub\thttps://h\nfile\t/etc\nfile\t/\nfile\t/etc/harnessly/../passwd\nfile\trelative/path\ndata\t/home\npurge\t/usr/local/../..\nfile\t/etc/harnessly/policy.toml\n"
+	man := "profile\tdir\nformat\t2\nhub\thttps://h\nfile\t/etc\nfile\t/\nfile\t/etc/harnessly/../passwd\nfile\trelative/path\ndata\t/home\npurge\t/usr/local/../..\nfile\t/etc/harnessly/policy.toml\n"
 	if err := os.WriteFile(e.path("/etc/harnessly/install-manifest"), []byte(man), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -1086,7 +1123,7 @@ func TestInstallRunsFromAPipe(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	mustContain(t, "output", string(out), "Готово: машина появится в harnessly")
+	mustContain(t, "output", string(out), "Done: the machine will appear in harnessly.")
 	mustContain(t, "calls", e.calledWith(), "sudo -n systemctl restart harnessly-agent.service\n")
 }
 
@@ -1202,4 +1239,117 @@ func TestUninstallDirStopsWithoutPgrep(t *testing.T) {
 	if !e.exists(e.path("/etc/harnessly/install-manifest")) {
 		t.Error("files were removed")
 	}
+}
+
+// A hub that cannot be reached does not keep the machine from being removed; the person is told what is left.
+func TestUninstallGoesOnWhenTheHubIsUnreachable(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	if r := e.run(nil, "--token", "hx_a", "--profile", "dir", "--wait", "2"); r.code != 0 {
+		t.Fatalf("%s\n%s", r.out, r.err)
+	}
+	r := e.run([]string{"FAKE_UID=0", "FAKE_UNLINK_FAIL=1"}, "--uninstall")
+	if r.code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", r.code, r.out, r.err)
+	}
+	mustContain(t, "stderr", r.err, "could not remove the machine from the hub", "could not reach the hub", "Remove the machine in the hub's list")
+	mustContain(t, "output", r.out, "Removed. The machine stays in the hub's list")
+	if e.exists(e.path("/usr/local/bin/harnessly-agent")) || e.exists(e.path("/etc/harnessly/install-manifest")) {
+		t.Error("the files stayed because the hub did not answer")
+	}
+}
+
+// --purge removes what the installer made and nothing that was there before it came.
+func TestPurgeKeepsWhatWasThereBefore(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	// Folders of the same names, with data of somebody else, and a user of that name: none of it is the installer's.
+	for f, body := range map[string]string{"/srv/harnessly/theirs.txt": "a", "/var/lib/harnessly/theirs.txt": "b", "/srv/harnessly/work/theirs.txt": "c"} {
+		if err := os.MkdirAll(filepath.Dir(e.path(f)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(e.path(f), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	existing := []string{"FAKE_USER_HOME=/var/lib/harnessly", "FAKE_SVC_USER=1", "FAKE_UID=0"}
+	if r := e.run(existing, "--token", "hx_a", "--profile", "dir", "--wait", "2"); r.code != 0 {
+		t.Fatalf("%s\n%s", r.out, r.err)
+	}
+	man := e.read(e.path("/etc/harnessly/install-manifest"))
+	mustNotContain(t, "manifest", man, "user\tharnessly", "purge\t/var/lib/harnessly\n", "purge\t/srv/harnessly\n", "purge\t/srv/harnessly/work\n")
+	mustContain(t, "manifest", man, "purge\t/var/lib/harnessly/.harnessly\n", "purge\t/var/lib/harnessly/tmux\n")
+	if r := e.run(existing, "--uninstall", "--purge"); r.code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", r.code, r.out, r.err)
+	}
+	mustNotContain(t, "calls", e.calledWith(), "userdel")
+	for _, kept := range []string{"/srv/harnessly/theirs.txt", "/var/lib/harnessly/theirs.txt", "/srv/harnessly/work/theirs.txt"} {
+		if !e.exists(e.path(kept)) {
+			t.Errorf("%s was removed", kept)
+		}
+	}
+	for _, gone := range []string{"/var/lib/harnessly/.harnessly", "/var/lib/harnessly/tmux"} {
+		if e.exists(e.path(gone)) {
+			t.Errorf("%s, made by the installer, is still there", gone)
+		}
+	}
+
+	// Only the work folder is new: that one goes, and the folder around it stays.
+	e2 := newEnv(t)
+	if err := os.MkdirAll(e2.path("/srv/harnessly"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(e2.path("/srv/harnessly/theirs.txt"), []byte("a"), 0o644)
+	if r := e2.run(existing, "--token", "hx_a", "--profile", "dir", "--wait", "2"); r.code != 0 {
+		t.Fatalf("%s\n%s", r.out, r.err)
+	}
+	_ = os.WriteFile(e2.path("/srv/harnessly/work/mine.txt"), []byte("a"), 0o644)
+	if r := e2.run(existing, "--uninstall", "--purge"); r.code != 0 {
+		t.Fatalf("%s\n%s", r.out, r.err)
+	}
+	if !e2.exists(e2.path("/srv/harnessly/theirs.txt")) || e2.exists(e2.path("/srv/harnessly/work")) {
+		t.Error("the work folder of the installer stayed, or the folder around it went")
+	}
+}
+
+// A manifest of an earlier installer marked its folders for --purge whether it had made them or not; those marks are
+// not trusted.
+func TestPurgeIgnoresTheMarksOfAnEarlierInstaller(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	for _, d := range []string{"/etc/harnessly", "/srv/harnessly", "/var/lib/harnessly"} {
+		if err := os.MkdirAll(e.path(d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = os.WriteFile(e.path("/srv/harnessly/theirs.txt"), []byte("a"), 0o644)
+	man := "profile\tdir\nhub\thttps://h\nuser\tharnessly\npurge\t/var/lib/harnessly\npurge\t/srv/harnessly\n"
+	if err := os.WriteFile(e.path("/etc/harnessly/install-manifest"), []byte(man), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := e.run([]string{"FAKE_UID=0"}, "--uninstall", "--purge")
+	if r.code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", r.code, r.out, r.err)
+	}
+	mustContain(t, "stderr", r.err, "earlier installer")
+	if !e.exists(e.path("/srv/harnessly/theirs.txt")) || !e.exists(e.path("/var/lib/harnessly")) {
+		t.Error("folders were removed on the word of an old manifest")
+	}
+}
+
+func TestPurgeKeepsAVolumeThatWasThereBefore(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	run := []string{"FAKE_UID=1000", "HARNESSLY_IMAGE=x/y:1", "FAKE_VOLUME_EXISTS=1"}
+	if r := e.runScript(Script, run, "--token", "hx_a", "--profile", "container", "--wait", "2"); r.code != 0 {
+		t.Fatalf("%s\n%s", r.out, r.err)
+	}
+	man := e.read(filepath.Join(e.root, e.home, ".harnessly/install-manifest-container"))
+	mustNotContain(t, "manifest", man, "volume\t")
+	_ = os.Truncate(e.calls, 0)
+	if r := e.runScript(Script, []string{"FAKE_UID=1000"}, "--uninstall", "--purge", "--profile", "container"); r.code != 0 {
+		t.Fatalf("%s\n%s", r.out, r.err)
+	}
+	mustContain(t, "calls", e.calledWith(), "agent unlink (container)\n")
+	mustNotContain(t, "calls", e.calledWith(), "volume rm")
 }

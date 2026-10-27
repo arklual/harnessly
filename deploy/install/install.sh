@@ -19,7 +19,9 @@ harnessly installer
                      full       services of this account; agents see everything it sees
   --name NAME        the name the machine shows in the hub (default: the host's name)
   --dry-run          print what would be done and change nothing
-  --uninstall        remove what an earlier run installed (--purge: also its user, home and work folder)
+  --uninstall        remove what an earlier run installed, and the machine from the hub's list (--purge: also the user,
+                     home and work folder the installer made; what was there before is never removed)
+  --re-register      register the machine anew; by default a machine already registered with this hub is kept
   --wait SECONDS     how long to wait for the machine to link to the hub (default 60)
   --hub URL          the hub's address (default: the one this script was served by)
   --image IMAGE      the machine image of the container profile (default: the hub's)
@@ -68,6 +70,7 @@ parse_args() {
 	DRY=0
 	UNINSTALL=0
 	PURGE=0
+	REREGISTER=0
 	WAIT=60
 	IMAGE=${HARNESSLY_IMAGE:-}
 	HUB_URL=${HARNESSLY_HUB_URL:-}
@@ -83,6 +86,7 @@ parse_args() {
 		--dry-run) DRY=1 ;;
 		--uninstall) UNINSTALL=1 ;;
 		--purge) PURGE=1 ;;
+		--re-register) REREGISTER=1 ;;
 		-h | --help)
 			usage
 			exit 0
@@ -176,11 +180,19 @@ X() {
 # service account can be swapped for a link by that account, and a chmod or chown that follows it would change a file
 # of root's.
 mkd() {
+	MKD_MADE=0
 	_real=$(rp "$1")
 	if [ -d "$_real" ]; then return 0; fi
+	MKD_MADE=1
 	track dir "$1"
 	X mkdir -p -m "$2" "$_real"
 	if [ -n "${3:-}" ]; then X chown -h "$3" "$_real"; fi
+}
+
+# purge_if_made marks the folder mkd has just made as one --uninstall --purge may remove with what is in it. A folder
+# that was there before the installer came is never marked: what it holds is not ours.
+purge_if_made() {
+	if [ "$MKD_MADE" = 1 ]; then track purge "$1"; fi
 }
 
 # not_link stops on a path that is a symbolic link. The folders in the home of the service account are the account's to
@@ -226,6 +238,7 @@ save_manifest() {
 		printf 'hub\t%s\n' "$HUB_URL"
 		printf 'os\t%s-%s\n' "$OS" "$ARCH"
 		printf 'version\t%s\n' "${VERSION:-unknown}"
+		printf 'format\t2\n'
 		printf '%s' "$MLINES"
 	} | put "$MANIFEST" "$MANIFEST_MODE"
 }
@@ -234,9 +247,13 @@ load_manifest() {
 	MLINES=
 	_m=$(rp "$MANIFEST")
 	[ -f "$_m" ] || return 0
+	# A manifest of an earlier installer marked its home and work folders for --purge whether it had made them or not;
+	# such marks are not taken over, so nothing that was not made by the installer is removed on their word.
+	_fmt=$(awk -F "$TAB" '$1=="format"{print $2}' "$_m")
 	while IFS=$TAB read -r _kind _a _b; do
 		case $_kind in
-		profile | hub | os | version | '') ;;
+		profile | hub | os | version | format | '') ;;
+		purge) if [ "$_fmt" = 2 ]; then track "$_kind" "$_a"; fi ;;
 		*) track "$_kind" "$_a" ${_b:+"$_b"} ;;
 		esac
 	done <"$_m"
@@ -548,8 +565,10 @@ as_service() {
 register_machine() {
 	step "Registering this machine with the hub" "Регистрируем машину в хабе"
 	MACHINE_FILE="$DATA_DIR/machine.json"
-	_force=
-	if [ -f "$(rp "$MACHINE_FILE")" ]; then _force=--force; fi
+	# A machine already registered with this hub is kept (the hub has it once, and the code is not even looked at); a new
+	# registration is made when there is none, or on --re-register.
+	_force=--reuse
+	if [ "$REREGISTER" = 1 ]; then _force=--force; fi
 	if [ "$DRY" = 1 ]; then
 		plan "run: harnessly-agent register --hub $HUB_URL --code-file <the code, in a private file> --profile $PROFILE --via command${NAME:+ --name \"$NAME\"} $_force"
 		BASE_PATH=/m/MACHINE_ID
@@ -562,7 +581,7 @@ register_machine() {
 	# shellcheck disable=SC2016 # the script is for sh -c to expand
 	printf '%s\n' "$TOKEN" | as_service sh -c 'umask 077 && set -C && cat > "$1"' sh "$CODE_FILE" ||
 		die "could not write the registration code into $DATA_DIR" "не удалось записать код регистрации в $DATA_DIR"
-	# shellcheck disable=SC2086 # $_force is a flag or nothing
+	# shellcheck disable=SC2086 # $_force is a flag
 	as_service env HOME="$SVC_HOME" AGENT_DATA_DIR="$(rp "$DATA_DIR")" AGENT_MACHINE_FILE="$(rp "$MACHINE_FILE")" AGENT_POLICY_FILE="$(rp "$POLICY")" \
 		"$(rp "$BIN_DIR")/harnessly-agent" register --hub "$HUB_URL" --code-file "$CODE_FILE" --profile "$PROFILE" --via command \
 		${NAME:+--name "$NAME"} $_force || die "the hub did not accept the registration (see above); get a new command in the hub" \
@@ -615,12 +634,11 @@ done_message() {
 		say "Dry run finished: nothing was changed." "Пробный запуск закончен: ничего не изменено."
 		return 0
 	fi
-	if [ "$RU" = 0 ]; then
-		printf 'Done: the machine will appear in harnessly.\n'
-	fi
-	printf 'Готово: машина появится в harnessly\n'
-	say "Control it with: harnessly-agent status | off | on. To remove it: curl -fsSL $HUB_URL/install | sh -s -- --uninstall --profile $PROFILE" \
-		"Управление: harnessly-agent status | off | on. Удалить: curl -fsSL $HUB_URL/install | sh -s -- --uninstall --profile $PROFILE"
+	_sh="sh"
+	if [ "$PROFILE" = dir ]; then _sh="sudo sh"; fi
+	say "Done: the machine will appear in harnessly." "Готово: машина появится в harnessly."
+	say "Control it with: harnessly-agent status | off | on. To remove it: curl -fsSL $HUB_URL/install | $_sh -s -- --uninstall --profile $PROFILE" \
+		"Управление: harnessly-agent status | off | on. Удалить: curl -fsSL $HUB_URL/install | $_sh -s -- --uninstall --profile $PROFILE"
 }
 
 # --- profile dir --------------------------------------------------------------------------------------------------
@@ -652,7 +670,9 @@ ensure_service_user() {
 		return 0
 	fi
 	X useradd --system --user-group --create-home --home-dir "$HOME_DIR" --shell /bin/bash "$SVC_USER"
+	# The user and its home are the installer's own from here on; a user that was there before is not.
 	track user "$SVC_USER"
+	track purge "$HOME_DIR"
 }
 
 dir_unit_runtime() {
@@ -740,15 +760,17 @@ install_dir() {
 	ensure_service_user
 	mkd "$CONF_DIR" 0755
 	mkd "$WORK_PARENT" 0755
+	purge_if_made "$WORK_PARENT"
 	mkd "$WORK_DIR" 0750 "$SVC_USER:$SVC_USER"
+	purge_if_made "$WORK_DIR"
 	not_link "$DATA_DIR"
 	not_link "$TMUX_DIR"
 	mkd "$DATA_DIR" 0700 "$SVC_USER:$SVC_USER"
+	purge_if_made "$DATA_DIR"
 	mkd "$TMUX_DIR" 0700 "$SVC_USER:$SVC_USER"
+	purge_if_made "$TMUX_DIR"
 	install_binaries
 	write_policy
-	track purge "$HOME_DIR"
-	track purge "$WORK_PARENT"
 	save_manifest
 	register_machine
 	pick_ports
@@ -921,8 +943,10 @@ install_full() {
 	load_manifest
 	step "Setting up the folders of $SVC_USER" "Готовим папки $SVC_USER"
 	mkd "$DATA_DIR" 0700
+	purge_if_made "$DATA_DIR"
 	mkd "$CONF_DIR" 0700
 	mkd "$WORK_DIR" 0755
+	purge_if_made "$WORK_DIR"
 	install_binaries
 	write_policy
 	save_manifest
@@ -1021,20 +1045,23 @@ install_container() {
 	if [ "$DRY" = 1 ]; then
 		plan "run: $ENGINE run --rm <the volume $VOLUME, the code in a private file> $IMAGE harnessly-agent register --hub $HUB_URL --profile container --via container"
 	else
+		_force=--reuse
+		if [ "$REREGISTER" = 1 ]; then _force=--force; fi
 		TMP=$(mktemp -d "${TMPDIR:-/tmp}/harnessly-install.XXXXXX")
 		printf '%s\n' "$TOKEN" >"$TMP/code"
 		chmod 0644 "$TMP/code" # the folder is private; the container's user must be able to read the file
+		# A volume that is there already is not the installer's to remove: only one it makes is recorded for --purge.
+		if ! eng volume inspect "$VOLUME" >/dev/null 2>&1; then track volume "$VOLUME"; fi
 		eng volume create "$VOLUME" >/dev/null
-		# shellcheck disable=SC2086 # NAME is optional
+		# shellcheck disable=SC2086 # _force is a flag
 		eng run --rm --hostname "$_host" -v "$VOLUME:/home/agent" -v "$TMP/code:/run/harnessly-register-code:ro,z" \
 			--entrypoint harnessly-agent "$IMAGE" register --hub "$HUB_URL" --code-file /run/harnessly-register-code \
-			--profile container --via container --force ${NAME:+--name "$NAME"} ||
+			--profile container --via container $_force ${NAME:+--name "$NAME"} ||
 			die "the hub did not accept the registration (see above); get a new command in the hub" \
 				"хаб не принял регистрацию (см. выше); возьмите в хабе новую команду"
 		rm -rf "$TMP"
 		TMP=
 	fi
-	track volume "$VOLUME"
 	track container "$CONTAINER"
 	step "Starting the machine" "Запускаем машину"
 	mkd "$DATA_DIR" 0700
@@ -1161,6 +1188,46 @@ stop_service_account() {
 	kill_service_processes
 }
 
+# agent_run runs the installed agent's command with the folders of this install: as the account the services run as,
+# or inside the container.
+agent_run() {
+	if [ "$PROFILE" = container ]; then
+		eng exec "$CONTAINER" harnessly-agent "$@"
+	else
+		as_service env HOME="$SVC_HOME" AGENT_DATA_DIR="$(rp "$DATA_DIR")" AGENT_MACHINE_FILE="$(rp "$DATA_DIR/machine.json")" \
+			AGENT_POLICY_FILE="$(rp "$POLICY")" "$(rp "$BIN_DIR")/harnessly-agent" "$@"
+	fi
+}
+
+# agent_cleanup asks the hub to forget this machine, and takes away the git key and the ssh config block the agent
+# made. Both are best effort: a hub that cannot be reached must not keep the machine from being cleaned, so it says
+# what is left to do by hand and goes on.
+agent_cleanup() {
+	step "Removing this machine from the hub" "Убираем машину из списка хаба"
+	if [ "$DRY" = 1 ]; then
+		plan "run: harnessly-agent unlink (the hub forgets this machine; signed with the machine's own key)"
+		if [ "$PROFILE" != container ]; then plan "run: harnessly-agent gitkey-remove (the git key and the ssh config block the agent made)"; fi
+		return 0
+	fi
+	if [ "$PROFILE" != container ] && [ ! -x "$(rp "$BIN_DIR")/harnessly-agent" ]; then
+		UNLINKED=0
+		warn "harnessly-agent is not installed here, so the hub was not told: remove the machine in the hub's list" \
+			"harnessly-agent здесь не установлен, поэтому хаб не уведомлён: удалите машину в списке хаба"
+		return 0
+	fi
+	if _out=$(agent_run unlink 2>&1); then
+		say "The hub has forgotten this machine." "Хаб удалил эту машину из списка."
+	else
+		UNLINKED=0
+		warn "could not remove the machine from the hub (${_out:-no answer}). The hub may be down or unreachable from here; the files are removed anyway. Remove the machine in the hub's list, where it shows as offline." \
+			"не удалось убрать машину из хаба (${_out:-нет ответа}). Возможно, хаб выключен или недоступен отсюда; файлы всё равно удаляются. Удалите машину в списке хаба, там она будет «не на связи»."
+	fi
+	if [ "$PROFILE" != container ]; then
+		agent_run gitkey-remove >/dev/null 2>&1 || warn "could not remove the git key of the agent from ~/.ssh: see ${SVC_HOME}/.ssh" \
+			"не удалось убрать git-ключ агента из ~/.ssh: смотрите ${SVC_HOME}/.ssh"
+	fi
+}
+
 uninstall_one() {
 	MANIFEST_FILE=$1
 	_prof=$(awk -F "$TAB" '$1=="profile"{print $2}' "$MANIFEST_FILE")
@@ -1172,6 +1239,7 @@ uninstall_one() {
 	dir)
 		layout_dir
 		check_root
+		agent_cleanup
 		for _u in $(manifest_lines unit | cut -f1); do
 			X systemctl disable --now "$_u" || true
 			X systemctl kill --kill-who=all "$_u" || true
@@ -1184,6 +1252,7 @@ uninstall_one() {
 	full)
 		layout_full
 		check_not_root
+		agent_cleanup
 		;;
 	container)
 		if ! find_engine; then
@@ -1191,6 +1260,7 @@ uninstall_one() {
 			fail "Docker or Podman is needed to remove the container" "для удаления контейнера нужен Docker или Podman"
 		fi
 		layout_container
+		agent_cleanup
 		;;
 	esac
 	if [ "$_prof" = full ] && [ "$OS" = linux ]; then
@@ -1226,7 +1296,14 @@ uninstall_one() {
 			X pkill -KILL -u "$_u" || true
 			X userdel "$_u" || true
 		done
-		manifest_lines purge | while IFS=$TAB read -r _f _x; do remove_path "$_f"; done
+		# Only what the installer made is marked for this: a folder that was there before is left as it is. A manifest of
+		# an earlier installer has no such marks it can be trusted with.
+		if [ "$(awk -F "$TAB" '$1=="format"{print $2}' "$MANIFEST_FILE")" = 2 ]; then
+			manifest_lines purge | while IFS=$TAB read -r _f _x; do remove_path "$_f"; done
+		else
+			warn "this install was made by an earlier installer, which did not record which folders it made: the home and work folders are kept; remove them by hand if they are only ours" \
+				"эта установка сделана прежним установщиком, который не записывал, какие папки создал сам: домашняя и рабочая папки оставлены; удалите их вручную, если там только наше"
+		fi
 		for _v in $(manifest_lines volume | cut -f1); do engx volume rm "$_v" || true; done
 	fi
 	recheck_service_account
@@ -1236,8 +1313,8 @@ uninstall_one() {
 		if [ -n "$_f" ] && safe_path "$_f"; then X rmdir "$(rp "$_f")" 2>/dev/null || true; fi
 	done
 	if [ "$PURGE" = 0 ]; then
-		say "Kept: the work folder and the home of the user (run again with --purge to remove them)." \
-			"Оставлено: рабочая папка и домашняя папка пользователя (для их удаления запустите с --purge)."
+		say "Kept: the work folder and the home of the user (run again with --purge to remove what the installer made)." \
+			"Оставлено: рабочая папка и домашняя папка пользователя (для удаления созданного установщиком запустите с --purge)."
 	fi
 }
 
@@ -1253,8 +1330,12 @@ do_uninstall() {
 		say "Nothing to remove: no install manifest on this machine." "Удалять нечего: на этой машине нет манифеста установки."
 		return 0
 	fi
-	say "Removed. The machine stays in the hub's list until you remove it there." \
-		"Удалено. Машина остаётся в списке хаба, пока вы не удалите её там."
+	if [ "$UNLINKED" = 1 ]; then
+		say "Removed, and the hub has forgotten the machine." "Удалено; хаб тоже удалил машину из списка."
+	else
+		say "Removed. The machine stays in the hub's list until you remove it there." \
+			"Удалено. Машина остаётся в списке хаба, пока вы не удалите её там."
+	fi
 }
 
 # --- main ---------------------------------------------------------------------------------------------------------
@@ -1285,6 +1366,9 @@ main() {
 	IS_ROOT=0
 	DRY=0
 	PURGE=0
+	REREGISTER=0
+	MKD_MADE=0
+	UNLINKED=1
 	UNINSTALL=0
 	PROFILE=
 	VERSION=
