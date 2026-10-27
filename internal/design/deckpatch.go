@@ -88,13 +88,6 @@ func dcEncode(s string) string {
 	})
 }
 
-// dcTag is a start tag of the source: its name and where it is in the template text.
-type dcTag struct {
-	name       string
-	start, end int
-	selfClose  bool
-}
-
 // dcTok is any token of the source, for finding an element's end tag.
 type dcTok struct {
 	kind       html.TokenType
@@ -117,6 +110,10 @@ func dcTokenize(s string) []dcTok {
 		if tt == html.StartTagToken || tt == html.SelfClosingTagToken || tt == html.EndTagToken {
 			name, _ := z.TagName()
 			t.name = string(name)
+			// A template's content belongs to no page that runs scripts: <noscript> holds markup there.
+			if tt == html.StartTagToken && t.name == "noscript" {
+				z.NextIsNotRawText()
+			}
 		}
 		out = append(out, t)
 		at += len(raw)
@@ -186,7 +183,7 @@ func parseDcBoard(src string) (*dcBoard, bool) {
 		b.mapped = false
 	}
 	context := &html.Node{Type: html.ElementNode, Data: "template", DataAtom: atom.Template}
-	nodes, err := html.ParseFragment(strings.NewReader(marked.String()), context)
+	nodes, err := html.ParseFragmentWithOptions(strings.NewReader(marked.String()), context, html.ParseOptionEnableScripting(false))
 	if err != nil {
 		return nil, false
 	}
@@ -246,12 +243,19 @@ func (b *dcBoard) tagTok(e *dcElem) dcTok { return b.toks[b.tags[e.tag]] }
 // abs is a place in the template as a place in the file.
 func (b *dcBoard) abs(at int) int { return b.start + at }
 
+// deckRawText are the elements whose content is text to the parser, never a text the deck edits.
+var deckRawText = map[string]bool{"script": true, "style": true, "textarea": true, "title": true, "xmp": true, "iframe": true,
+	"noembed": true, "noframes": true, "noscript": true, "plaintext": true}
+
 // deckInline are the tags a hand-edited text may hold.
 var deckInline = map[string]bool{"b": true, "strong": true, "i": true, "em": true, "u": true, "s": true, "br": true}
 
 // textStatic: an element whose content is text and b strong i em u s br without attributes, with no {{ }}: the deck
 // edits only those in place.
 func textStatic(n *html.Node) bool {
+	if deckRawText[n.Data] && n.Namespace == "" {
+		return false
+	}
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
 		switch c.Type {
 		case html.TextNode:
@@ -317,15 +321,29 @@ func (b *dcBoard) inner(e *dcElem) (start, end int, ok bool) {
 			if starts != descendants(e.node) {
 				return 0, 0, false
 			}
-			// The tags inside are the element's own descendants, in order.
+			// The tags inside are the element's own descendants, in order, each closed inside (misnested ones are not).
 			want := e.tag + 1
+			var unclosed []string
 			for j := ti + 1; j < i; j++ {
-				if k := b.toks[j].kind; k == html.StartTagToken || k == html.SelfClosingTagToken {
+				t := b.toks[j]
+				switch t.kind {
+				case html.StartTagToken, html.SelfClosingTagToken:
 					if b.tags[want] != j {
 						return 0, 0, false
 					}
 					want++
+					if t.kind == html.StartTagToken && t.name != "br" {
+						unclosed = append(unclosed, t.name)
+					}
+				case html.EndTagToken:
+					if len(unclosed) == 0 || unclosed[len(unclosed)-1] != t.name {
+						return 0, 0, false
+					}
+					unclosed = unclosed[:len(unclosed)-1]
 				}
+			}
+			if len(unclosed) > 0 {
+				return 0, 0, false
 			}
 			return open.end, t.start, true
 		}
