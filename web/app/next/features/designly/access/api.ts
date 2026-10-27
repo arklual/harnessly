@@ -284,6 +284,60 @@ export const fetchGuestLinks = async (
   }
 };
 
+/** A comment a guest left under one of the project's links, as the owner's route lists it. `x` and `y` are 0..1 of the
+ *  board, null for a comment on a block without a point. */
+export interface IGuestCommentOwned {
+  id: number;
+  linkId: string;
+  linkTitle: string;
+  /** The board's path. */
+  board: string;
+  x: number | null;
+  y: number | null;
+  text: string;
+  name: string;
+  at: string;
+  /** What the guest picked: the block's label ('' when there was none). */
+  label: string;
+}
+
+const fraction = (v: unknown): number | null => (typeof v === 'number' && v >= 0 && v <= 1 ? v : null);
+
+const guestCommentOf = (v: unknown): IGuestCommentOwned | null => {
+  if (typeof v !== 'object' || v === null) return null;
+  const c = v as Record<string, unknown>;
+  if (typeof c.id !== 'number' || typeof c.board !== 'string' || typeof c.text !== 'string') return null;
+  const anchor =
+    typeof c.anchor === 'object' && c.anchor !== null ? (c.anchor as Record<string, unknown>) : {};
+  return {
+    id: c.id,
+    linkId: typeof c.linkId === 'string' ? c.linkId : '',
+    linkTitle: typeof c.linkTitle === 'string' ? c.linkTitle : '',
+    board: c.board,
+    x: fraction(c.x),
+    y: fraction(c.y),
+    text: c.text,
+    name: typeof c.name === 'string' ? c.name : '',
+    at: typeof c.at === 'string' ? c.at : '',
+    label: typeof anchor.label === 'string' ? anchor.label : '',
+  };
+};
+
+/** What guests left under any link of the project (newest first), or null where the gateway has none (standalone, an
+ *  old one, no answer): the deck then lists only the team's comments. */
+export const fetchGuestComments = async (
+  project: string,
+  signal?: AbortSignal,
+): Promise<IGuestCommentOwned[] | null> => {
+  try {
+    const answer = await send('GET', `${at(project)}/guest-comments`, undefined, signal);
+    return Array.isArray(answer) ? answer.flatMap((item) => guestCommentOf(item) ?? []) : null;
+  } catch (failure) {
+    if (signal?.aborted) throw failure;
+    return null;
+  }
+};
+
 export const createGuestLink = async (project: string, input: IGuestLinkInput): Promise<IGuestLink> =>
   guestLink(await send('POST', `${at(project)}/shares`, input));
 

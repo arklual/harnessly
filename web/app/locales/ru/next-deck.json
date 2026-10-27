@@ -198,6 +198,7 @@
   "next.deck.sheets.notesText": "Текст заметок",
   "next.deck.sheets.send": "Отправить",
   "next.deck.sheets.shorter": "Короче",
+  "next.deck.sheets.shorterNotesAsk": "Сократи заметки к слайду {n}",
   "next.deck.sheets.slide": "Слайд {n}",
   "next.deck.sheets.stop": "Остановить",
   "next.deck.show.back": "Назад",

@@ -14,6 +14,8 @@ All notable changes to this project are documented here. The format follows
   `harnessly design notes get|set` (TCK-3206).
 - Presentations: exports of a deck as PDF (a page per slide), PNG pictures, PowerPoint (editable text, speaker notes) and
   one offline HTML file, built as jobs with progress, one at a time per machine (TCK-3206)
+- Design: the deck's left panel (chat, notes, comments; docked, floating or a phone sheet), notes by voice, comments with pins,
+  a picked place and a held finger, guest comments beside the team's, and the slide as context of the chat (TCK-3206).
 - Design: the contracts of presentations (projects of the kind `slides`): the deck's JSON shapes and files
   (`meta/deck.json`, `meta/notes`, `meta/comments`, `.media/`, which the history leaves out), the `/design/deck/*`
   routes (answering 501 until their parts land), `deck` settings and `attachmentIds` in `POST /api/v2/designly/create`,
