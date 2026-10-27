@@ -10,7 +10,7 @@ way to run a hub is [deploy.md](deploy.md); this page is what is different here.
 | --- | --- |
 | Code, CI, image | GitLab `harnessly/harnessly` (`.gitlab-ci.yml`), image `registry.ticksly.ru/harnessly/harnessly/hub` (Dockerfile target `hub`) |
 | Deploy | `ticksly/platform/k8s-infra`: `environments/harnessly-hub/prod/values.yaml` (chart `charts/microservice`) and the Argo CD application `manual/argocd-apps/prod/harnessly-hub.yaml` (listed in that folder's `kustomization.yaml`) |
-| Cluster | the main (Moscow) cluster, namespace `ticksly-prod`, release `harnessly-hub`; one replica, `Recreate`, no replica in Saint Petersburg |
+| Cluster | the main (Moscow) cluster, namespace `harnessly` (its own, fenced off from Ticksly, see [Isolation](#isolation)), release `harnessly-hub`; one replica, `Recreate`, no replica in Saint Petersburg |
 | Database | `harnessly-hub-postgres` (chart Postgres, Postgres 16, one copy on a Longhorn volume, nightly restic backup and a daily restore check), database `harnessly` |
 | Certificates | cert-manager, ClusterIssuer `letsencrypt-dns` (DNS-01 through the Selectel DNS webhook), secrets `harnessly-hub-tls` and `harnessly-hub-run-tls` |
 | Secrets | OpenBao, store `bao-prod`, via External Secrets (below) |
@@ -30,8 +30,30 @@ Production settings (all in the values file, none in the image):
 | `HUB_DATABASE_URL` | built by an ExternalSecret (template) from `harnessly-hub/postgres`, `sslmode=disable` inside the cluster |
 | `HUB_SECRET_KEY` | not set: it only seals the SSH keys of spaces, and SSH is off. Set it (`openssl rand -base64 32`, a fifth OpenBao path) before ever turning `HUB_SSH` on, because the pod has no data volume for a key file |
 
-The chart's `HUB_MAIL_FROM` is not set: mail comes from `harnessly <no-reply@app.harnessly.ru>`. Set `HUB_MAIL_FROM` in
-`env:` if the SMTP provider insists on another sender; do not use the apex `harnessly.ru` unless its owner agrees.
+Mail goes through the same Selectel SMTP account as Ticksly's own mail (`prod/selectel/smtp`, host
+`smtp.mail.selcloud.ru:1126`, STARTTLS) and from the same verified sender: `HUB_MAIL_FROM` is
+`Harnessly <report@ticksly.ru>`. `harnessly-hub/smtp` holds the URL built from that account.
+
+## Isolation
+
+The hub hosts strangers and their machines, so it must not reach anything of Ticksly. It lives in its own namespace
+`harnessly`, and the Argo CD application `harnessly-isolation` (`manual/harnessly/prod` in k8s-infra) puts one
+NetworkPolicy on every pod of it:
+
+- out: the cluster DNS, the namespace's own pods (the hub and its Postgres), and the internet as `0.0.0.0/0` minus the
+  private ranges and the public address of the ingress (`45.131.97.188`, which from inside the cluster leads straight
+  to Ticksly's sites). With Cilium, a CIDR rule never matches pods or nodes of the cluster, so no Ticksly pod, Service or
+  node is reachable;
+- in: `ingress-nginx`, `monitoring` (the Postgres exporter) and the namespace's own pods.
+
+The pod has no service account token. The only secrets in the namespace are the hub's own (`harnessly-hub/*`), the
+registry pull secret and the backup repository of its database. Check the fence after any change:
+
+```sh
+# a throwaway pod in the namespace: Ticksly must time out, the internet must answer
+kubectl -n harnessly run fence-check --rm -i --restart=Never --image=busybox:1.36 -- \
+  sh -c 'wget -qO- -T 3 http://email-service.ticksly-prod.svc.cluster.local || echo blocked; wget -qO- -T 5 https://ya.ru >/dev/null && echo internet'
+```
 
 ## The machines' domain is on the hub's site
 
@@ -108,9 +130,9 @@ Selectel API. Two things must already be true, check them before the first sync:
    Postgres, the hub and the ingress; cert-manager issues both certificates (a minute or two).
 6. **Check** (read-only):
    ```sh
-   kubectl -n ticksly-prod get pods,ingress,certificate | grep harnessly-hub
-   kubectl -n ticksly-prod get externalsecret | grep harnessly-hub          # all SecretSynced
-   kubectl -n ticksly-prod logs deploy/harnessly-hub | head                 # config accepted, database migrated
+   kubectl -n harnessly get pods,ingress,certificate | grep harnessly-hub
+   kubectl -n harnessly get externalsecret | grep harnessly-hub          # all SecretSynced
+   kubectl -n harnessly logs deploy/harnessly-hub | head                 # config accepted, database migrated
    curl -fsS https://app.harnessly.ru/healthz
    curl -fsS https://app.harnessly.ru/readyz
    curl -fsS https://app.harnessly.ru/dl/manifest.json | head -c 300
@@ -132,10 +154,6 @@ Selectel API. Two things must already be true, check them before the first sync:
 - **Yandex ID app** ([oauth.yandex.ru](https://oauth.yandex.ru), platform «Веб-сервисы»): Callback URI
   `https://app.harnessly.ru/api/auth/oauth/yandex/callback`; permissions: login and email. ID and password go to
   `harnessly-hub/yandex` as `client_id` and `client_secret`.
-- **SMTP**: a server and an account for `no-reply@app.harnessly.ru` (or the sender chosen in `HUB_MAIL_FROM`), with SPF
-  and DKIM set up by the provider for that sender's domain. The records live in the zone at Selectel; add them under
-  `app.harnessly.ru` or whatever the provider asks, but not at the apex without an explicit yes. The URL goes to
-  `harnessly-hub/smtp`.
 - **Terms link** (optional): a page for `HUB_TERMS_URL`.
 
 After a value changes in OpenBao the secret is refreshed within an hour and Reloader restarts the hub by itself (the four Secrets carry `ticksly.ru/reload` and the pod the `secret.reloader.stakater.com/reload` annotation); machines reconnect within seconds. Changing `username` or `password` of `harnessly-hub/postgres` does **not** change the database's own password (it is set on first start only): change it in Postgres first, or the hub stops connecting.
