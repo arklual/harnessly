@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf16"
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
@@ -409,7 +410,7 @@ func deckCleanHTML(s string) (out string, dynamic bool) {
 		case html.TextToken:
 			t := string(z.Text())
 			words.WriteString(t)
-			b.WriteString(strings.ReplaceAll(html.EscapeString(t), " ", "&nbsp;"))
+			b.WriteString(strings.ReplaceAll(html.EscapeString(t), "\xc2\xa0", "&nbsp;"))
 		case html.StartTagToken, html.SelfClosingTagToken, html.EndTagToken:
 			name, _ := z.TagName()
 			n := string(name)
@@ -566,7 +567,13 @@ func applyDeckPatch(src string, req DeckPatchRequest, w int) (string, error) {
 	if req.Op == DeckPatchText {
 		return b.patchText(req)
 	}
-	e := b.elem(req.Tpl)
+	if req.Was == nil || *req.Was == "" {
+		return "", patchBad(locale.Pick("No fingerprint of the block", "Нет отпечатка блока"))
+	}
+	if req.Unit != "" && req.Unit != "px" {
+		return "", patchBad(locale.Pick("Unknown unit", "Неизвестная единица"))
+	}
+	e := b.byFingerprint(req.Tpl, *req.Was)
 	if e == nil {
 		return "", patchChanged()
 	}
@@ -589,6 +596,9 @@ func applyDeckPatch(src string, req DeckPatchRequest, w int) (string, error) {
 		if req.X == nil || req.Y == nil || !finite(*req.X) || !finite(*req.Y) || math.Abs(*req.X) > 1e5 || math.Abs(*req.Y) > 1e5 {
 			return "", patchBad(locale.Pick("No place to move to", "Непонятно, куда двигать"))
 		}
+		if req.Unit == "px" {
+			w = 0
+		}
 		set["translate"] = deckTranslate(*req.X, *req.Y, w)
 	case DeckPatchReset:
 		set["translate"] = nil
@@ -596,6 +606,68 @@ func applyDeckPatch(src string, req DeckPatchRequest, w int) (string, error) {
 		return "", patchBad(locale.Pick("Unknown edit", "Неизвестная правка"))
 	}
 	return b.patchStyle(e, set)
+}
+
+// deckFingerprint is what the board says an element is, from the template's source of it: its name, then a hash (the
+// engine's contentKey hash, over UTF-16) of its style attribute and its words run together. The board computes it
+// from the engine's annotated template (client.js deckFingerprint), so a style, move or reset lands on the element
+// the person saw or on nothing.
+func deckFingerprint(n *html.Node) string {
+	style := ""
+	for _, a := range n.Attr {
+		if a.Key == "style" && a.Namespace == "" {
+			style = a.Val
+			break
+		}
+	}
+	var text strings.Builder
+	var walk func(n *html.Node)
+	walk = func(n *html.Node) {
+		if n.Type == html.TextNode {
+			text.WriteString(n.Data)
+			return
+		}
+		if n.Type == html.ElementNode && n.DataAtom == atom.Template && n.Namespace == "" {
+			return // a template's content is not its text in the browser
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	if n.DataAtom != atom.Template || n.Namespace != "" {
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	s := style + "\n" + strings.Trim(collapseSpace(text.String()), jsTrimSet)
+	h := int32(5381)
+	for _, u := range utf16.Encode([]rune(s)) {
+		h = h<<5 + h + int32(u)
+	}
+	return n.Data + ":" + strconv.FormatUint(uint64(uint32(h)), 36)
+}
+
+// jsTrimSet is what JavaScript's trim() takes off.
+var jsTrimSet = "\t\n\v\f\r " + string([]rune{0xa0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff})
+
+// byFingerprint is the element numbered tpl when it is still the one the board described; else the one element with
+// that fingerprint (the numbers moved); nil when there is none or more than one.
+func (b *dcBoard) byFingerprint(tpl int, was string) *dcElem {
+	if e := b.elem(tpl); e != nil && deckFingerprint(e.node) == was {
+		return e
+	}
+	var found *dcElem
+	for i := range b.elems {
+		e := &b.elems[i]
+		if e.tag < 0 || deckFingerprint(e.node) != was {
+			continue
+		}
+		if found != nil {
+			return nil
+		}
+		found = e
+	}
+	return found
 }
 
 // deckTranslate is a move as CSS: in cqw of the board's width (the slide keeps it at any size), or px when the width is

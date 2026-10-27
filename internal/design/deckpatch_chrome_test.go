@@ -83,12 +83,28 @@ func TestDeckPatchChromeParity(t *testing.T) {
 		srcs[i] = deckBoardOf(tpl)
 	}
 	in, _ := json.Marshal(srcs)
-	got := eval(`(() => {` + engineParts + `
+	// The board script's fingerprint of a template element (client.js deckFingerprint), cut out of it.
+	client, err := os.ReadFile("texts/client.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fpSrc := string(client)
+	fpAt := strings.Index(fpSrc, "  function deckFingerprint(el) {")
+	if fpAt < 0 {
+		t.Fatal("client.js has no deckFingerprint")
+	}
+	fpEnd := strings.Index(fpSrc[fpAt:], "\n  }\n")
+	if fpEnd < 0 {
+		t.Fatal("client.js deckFingerprint has no end")
+	}
+	fingerprint := strings.Replace(fpSrc[fpAt:fpAt+fpEnd+4], "var source = deckSourceOf(el);", "var source = el;", 1)
+	got := eval(`(() => {` + engineParts + fingerprint + `
+	  const fingerprint = deckFingerprint;
 	  return ` + string(in) + `.map((src) => {
 	    const p = parseDcText(src);
 	    if (!p) return null;
 	    return [...compileTemplate(p.template).content.querySelectorAll('[data-dc-tpl]')]
-	      .map((el) => [Number(el.getAttribute('data-dc-tpl')), el.localName, el.innerHTML]);
+	      .map((el) => [Number(el.getAttribute('data-dc-tpl')), el.localName, el.innerHTML, fingerprint(el)]);
 	  });
 	})()`)
 	rows, _ := got.([]any)
@@ -225,6 +241,12 @@ func deckParityCompare(t *testing.T, what, src string, row any, drawn bool) int 
 		if name != want {
 			t.Errorf("%s: number %d is <%s> in the browser, <%s> in the runtime", what, k, name, want)
 			continue
+		}
+		if !drawn {
+			if fp, _ := el[3].(string); fp != deckFingerprint(e.node) {
+				t.Errorf("%s: number %d has fingerprint %s in the browser, %s in the runtime", what, k, fp, deckFingerprint(e.node))
+				continue
+			}
 		}
 		if e.tag < 0 || !textStatic(e.node) {
 			continue
@@ -524,7 +546,11 @@ window.frameRect=function(sel){var r=document.getElementById('f').contentDocumen
 	if dx != -1165.6 || dy != 30 {
 		t.Fatalf("drag ended at %v, %v (want the left side on the 7%% field: -1165.6, 30)", dx, dy)
 	}
-	src, err = applyDeckPatch(deckBridgeBoard, DeckPatchRequest{Op: DeckPatchMove, Tpl: int(fig), X: &dx, Y: &dy}, 1920)
+	figWas, _ := drag["was"].(string)
+	if drag["px"] != false {
+		t.Fatalf("drag px %v", drag["px"])
+	}
+	src, err = applyDeckPatch(deckBridgeBoard, DeckPatchRequest{Op: DeckPatchMove, Tpl: int(fig), X: &dx, Y: &dy, Was: &figWas}, 1920)
 	if err != nil || !strings.Contains(src, `<div class="fig" data-block="Схема" data-free="1" style="translate: -60.71cqw 1.56cqw">`) {
 		t.Fatalf("move patch: %v\n%s", err, src)
 	}
