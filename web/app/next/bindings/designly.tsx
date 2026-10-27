@@ -19,11 +19,11 @@ import { designKey } from '@/next/features/designly/design-conv';
 import type { Conversation, MachineId } from '@/next/protocol/v2';
 import { goTo, ROUTE } from '@/next/routes/routes';
 import { toast } from '@/next/ui/toast';
-import { firstChoice, pickerAgents, type IModelChoice } from '@/next/features/composer/agents';
+import { useStartChoice } from '@/next/bindings/use-start-choice';
+import { rememberChoice } from '@/next/features/composer/start-choice';
 import { useVoice } from '@/next/bindings/use-voice';
 import { DECK_NEW_DRAFT } from '@/next/features/designly/deck/deck-create';
 import { setDraftText } from '@/next/stores/drafts';
-import { useMachine } from '@/next/stores/machines';
 import { t } from '@/next/i18n';
 
 /** How often the library is asked again while an agent draws. */
@@ -171,21 +171,16 @@ const DesignlyView = ({ machine }: IDesignlyViewProps) => {
     return () => abort.abort();
   }, [machine, restored]);
 
-  // The agent that draws: the person's pick, else the first ready agent's first model, as a new chat does.
-  const machineView = useMachine(machine);
-  // A design starts through its own request, which has no backend profile: only the CLIs' own groups are offered.
-  const agents = pickerAgents(machineView?.machine.agents ?? []).filter((a) => !a.profile);
-  const [picked, setPicked] = useState<IModelChoice | null>(null);
-  const ready = agents.filter((a) => a.available);
-  let choice: IModelChoice | null = null;
-  if (picked && ready.some((a) => a.provider === picked.provider)) choice = picked;
-  else if (ready.length > 0) choice = firstChoice(ready[0]);
+  // The agent that draws starts the way a new chat does: the person's pick, else the CLI settings file's model and
+  // effort, else the last pick. A design starts through its own request, which has no backend profile.
+  const { choice, agents, onPick } = useStartChoice(machine, true);
 
   const [brief, setBrief] = useState('');
   const voice = useVoice(machine, brief, setBrief);
 
   const onCreate = async (brief: string, kind: TDesignKind, designSystem: string | null) => {
     const title = titleOf(brief);
+    if (choice) rememberChoice(choice);
     try {
       const created = await createDesign(machine, {
         title,
@@ -224,7 +219,7 @@ const DesignlyView = ({ machine }: IDesignlyViewProps) => {
           agents,
           locked: false,
           offersUltracode: false,
-          onChange: setPicked,
+          onChange: onPick,
         },
         onDeck: () => {
           // The brief typed so far goes with the person to the deck's create screen.

@@ -90,6 +90,24 @@ func TestTheCreatePromptOfADeckCarriesTheSettingsAndTheRules(t *testing.T) {
 	if strings.Contains(task, "design notes set") || !strings.Contains(task, "Do not write notes") || !strings.Contains(task, "yours to pick") || strings.Contains(task, "Acme template") {
 		t.Errorf("no script:\n%s", task)
 	}
+	// A length and a count nobody asked for are left to the agent, with no number of words to hit.
+	c.Deck.Script, c.Deck.Minutes = true, 0
+	task = createTask(lib, "pitch", "Pitch", "About acme", c, "Build it on the kit.")
+	for _, want := range []string{"choose both yourself", "as long as each slide needs", "acme design notes set pitch", "carry them into the --deck-* variables"} {
+		if !strings.Contains(task, want) {
+			t.Errorf("an open deck lacks %q:\n%s", want, task)
+		}
+	}
+	for _, not := range []string{"0 minutes", "words for the whole deck", "exactly"} {
+		if strings.Contains(task, not) {
+			t.Errorf("an open deck says %q:\n%s", not, task)
+		}
+	}
+	nine := 9
+	c.Deck.Slides = &nine
+	if task = createTask(lib, "pitch", "Pitch", "x", c, ""); !strings.Contains(task, "exactly 9 slides, the length of the talk is yours to choose") {
+		t.Errorf("a count without a length:\n%s", task)
+	}
 	// A deck from a page that does not know decks, and other kinds, get no deck line.
 	c.Deck = nil
 	if task = createTask(lib, "pitch", "Pitch", "x", c, ""); strings.Contains(task, "meta/deck.json") || !strings.Contains(task, "16:9 slide") {

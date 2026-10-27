@@ -2368,7 +2368,9 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  /* The field stands in the upper part, so the settings popover has room under it. */
+  justify-content: flex-start;
+  padding-top: clamp(40px, 18vh, 180px);
   overflow-y: auto;
   animation: hx-deck-fade 300ms ease;
 }
@@ -2400,6 +2402,9 @@
   font-size: var(--hx-text-md);
   line-height: 1.5;
   color: var(--hx-fg-1);
+}
+.hx-deck-box textarea::placeholder {
+  color: var(--hx-fg-3);
 }
 .hx-deck-files {
   display: flex;
@@ -2567,6 +2572,42 @@
   display: flex;
 }
 
+/* The design system picker as a chip of the composer's bar (ds-picker.tsx, variant chip): it keeps its name on a phone. */
+.hx-dl-ds[data-variant='chip'] {
+  margin-right: 0;
+}
+.hx-dl-ds[data-variant='chip'] .hx-dl-ds__btn {
+  width: auto;
+  height: 30px;
+  padding: 0 11px;
+  gap: 6px;
+  justify-content: flex-start;
+  border-radius: 15px;
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-2);
+  font-weight: var(--hx-weight-regular, 400);
+}
+.hx-dl-ds[data-variant='chip'] .hx-dl-ds__btn:hover,
+.hx-dl-ds[data-variant='chip'] .hx-dl-ds__btn[aria-expanded='true'] {
+  background: var(--hx-bg-active);
+}
+.hx-dl-ds[data-variant='chip'] .hx-dl-ds__name {
+  display: inline;
+  max-width: 180px;
+}
+.hx-dl-ds[data-variant='chip'] .hx-dl-ds__btn [data-chev] {
+  display: inline-block;
+}
+.hx-dl-ds[data-variant='chip'] .hx-dl-ds__short {
+  display: none !important;
+}
+.hx-dl-ds[data-variant='chip'] .hx-dl-pop {
+  right: auto;
+  left: 0;
+  z-index: 12;
+  transform-origin: 24px 0;
+}
+
 /* ?dev=deck-create: the screen in a window of its own. */
 .hx-gallery-deck {
   display: flex;
@@ -2581,12 +2622,13 @@
   background: transparent;
 }
 .hx-deck-set {
-  position: absolute;
-  top: calc(50% + 40px);
-  left: 50%;
-  width: 380px;
-  max-width: calc(100% - 20px);
-  margin-left: -190px;
+  position: fixed;
+  top: var(--set-y, 50%);
+  left: var(--set-left, 50%);
+  width: var(--set-w, 380px);
+  max-height: var(--set-max, none);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 16px;
   box-sizing: border-box;
   border-radius: 20px;
@@ -2596,6 +2638,14 @@
     0 0 0 1px var(--hx-border);
   z-index: 9;
   animation: hx-deck-pop-in 240ms var(--hx-ease-out);
+}
+.hx-deck-set[data-side='top'] {
+  top: auto;
+  bottom: var(--set-y);
+  transform-origin: 0 100%;
+}
+.hx-deck-set[data-side='bottom'] {
+  transform-origin: 0 0;
 }
 .hx-deck-set[data-state='closing'] {
   animation: hx-deck-pop-out 160ms ease forwards;
@@ -2666,6 +2716,10 @@
     border-color 160ms ease,
     transform 160ms ease;
 }
+.hx-deck-set__steps button:first-child {
+  grid-column: 1 / -1;
+  height: 36px;
+}
 .hx-deck-set__steps button:active {
   transform: scale(0.96);
 }
@@ -2690,6 +2744,20 @@
 .hx-deck-set__tog small {
   font-size: var(--hx-text-xs);
   color: var(--hx-fg-3);
+}
+.hx-deck-set__reset {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--hx-accent);
+  font: inherit;
+  font-size: var(--hx-text-xs);
+  cursor: pointer;
+}
+.hx-deck-set__reset:hover {
+  text-decoration: underline;
 }
 .hx-deck-set__stepper {
   flex: none;

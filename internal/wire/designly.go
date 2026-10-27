@@ -89,8 +89,8 @@ func (s DesignlyDeckStyle) Validate() error {
 	return errors.Join(errs...)
 }
 
-// DesignlyDeck is what a new deck (kind slides) is asked to be: its length in minutes, its slide count (nil: the
-// agent picks), the tone of the notes, whether the agent writes notes at all, and the company template's style.
+// DesignlyDeck is what a new deck (kind slides) is asked to be: its length in minutes (0 or absent: the agent decides),
+// its slide count (nil: the agent picks), the tone of the notes, whether the agent writes notes at all, and the company template's style.
 type DesignlyDeck struct {
 	Minutes int                `json:"minutes"`
 	Slides  *int               `json:"slides"`
@@ -101,7 +101,7 @@ type DesignlyDeck struct {
 
 func (d DesignlyDeck) Validate() error {
 	errs := []error{in("tone", d.Tone, DesignDeckTones)}
-	if d.Minutes < DesignDeckMinutesMin || d.Minutes > DesignDeckMinutesMax {
+	if d.Minutes != 0 && (d.Minutes < DesignDeckMinutesMin || d.Minutes > DesignDeckMinutesMax) {
 		errs = append(errs, errors.New("minutes: out of range"))
 	}
 	if d.Slides != nil && (*d.Slides < DesignDeckSlidesMin || *d.Slides > DesignDeckSlidesMax) {

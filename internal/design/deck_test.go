@@ -154,7 +154,7 @@ func TestDeckSettingsAreMergedValidatedAndWrittenAsTheThemeCSS(t *testing.T) {
 		t.Error("an unchanged settings file was rewritten")
 	}
 	for name, body := range map[string]string{
-		"minutes 0":     `{"minutes":0}`,
+		"minutes -1":    `{"minutes":-1}`,
 		"minutes 181":   `{"minutes":181}`,
 		"slides 1":      `{"slides":1}`,
 		"slides 41":     `{"slides":41}`,
@@ -644,5 +644,19 @@ func TestAnOlderDeckReadsWithoutItsSettingsFileAndTheFirstWriteMakesIt(t *testin
 	}
 	if !strings.Contains(readFileT(t, file), `"minutes": 12`) {
 		t.Fatal("no file")
+	}
+}
+
+// A length nobody asked for is 0: the settings stay valid and the agent decides.
+func TestDeckSettingsMayLeaveTheLengthToTheAgent(t *testing.T) {
+	s := BuildDeckSettings(DeckInit{Tone: DeckToneTalk, Script: true})
+	if s.Minutes != 0 || s.Slides != nil {
+		t.Fatalf("%+v", s)
+	}
+	if err := ValidateDeckSettings(s); err != nil {
+		t.Fatal(err)
+	}
+	if seconds, _ := tidyBudget(s, 5); seconds != 120 {
+		t.Fatalf("a slide of an open deck gets %d s", seconds)
 	}
 }
