@@ -1,6 +1,8 @@
 // The camera and the microphone for a recording. With the camera refused or missing the recording is made with the
 // microphone alone, which the runtime is told (`camera: false`); with no microphone there is nothing to record.
 
+import type { IRecorderLike } from '@/next/features/designly/deck/recorder';
+
 export interface ICapture {
   stream: MediaStream;
   camera: boolean;
@@ -25,7 +27,9 @@ export const openCapture = async (): Promise<ICapture> => {
   }
 };
 
-export const stopStream = (stream: MediaStream | null): void => stream?.getTracks().forEach((track) => track.stop());
+export const stopStream = (stream: MediaStream | null): void =>
+  stream?.getTracks().forEach((track) => track.stop());
 
-export const makeRecorder = (stream: MediaStream, mime: string): MediaRecorder =>
-  new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+/** A BlobEvent is an `{ data }` and more; the recorder code reads only the data, so it is typed as the narrower. */
+export const makeRecorder = (stream: MediaStream, mime: string): IRecorderLike =>
+  new MediaRecorder(stream, mime ? { mimeType: mime } : undefined) as unknown as IRecorderLike;

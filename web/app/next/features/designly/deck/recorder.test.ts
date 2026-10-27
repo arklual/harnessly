@@ -7,6 +7,7 @@ import {
   RecSession,
   VoiceFeed,
   pickMime,
+  pickVoiceMime,
   type IRecApi,
   type IRecorderLike,
   type IVoiceEvents,
@@ -48,8 +49,16 @@ describe('pickMime', () => {
   it('takes the first the browser can write', () => {
     expect(pickMime(true, (m) => m === 'video/webm')).toBe('video/webm');
     expect(pickMime(true, (m) => m.startsWith('video/mp4'))).toBe('video/mp4');
-    expect(pickMime(false, (m) => m === 'audio/mp4')).toBe('audio/mp4');
     expect(pickMime(true, () => false)).toBe('');
+  });
+  it('only picks containers the runtime takes', () => {
+    // a mic-only recording on a browser that writes mp4 only goes as video/mp4, never audio/mp4
+    expect(pickMime(false, (m) => m === 'audio/mp4' || m === 'video/mp4')).toBe('video/mp4');
+    expect(pickMime(false, (m) => m === 'audio/mp4')).toBe('');
+    expect(pickMime(false, (m) => m.startsWith('audio/ogg'))).toBe('audio/ogg;codecs=opus');
+  });
+  it('lets the recognition take any audio container', () => {
+    expect(pickVoiceMime((m) => m === 'audio/mp4')).toBe('audio/mp4');
   });
 });
 

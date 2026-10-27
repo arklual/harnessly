@@ -12,6 +12,9 @@ All notable changes to this project are documented here. The format follows
   (`meta/deck.json`, `meta/notes`, `meta/comments`, `.media/`, which the history leaves out), the `/design/deck/*`
   routes (answering 501 until their parts land), `deck` settings and `attachmentIds` in `POST /api/v2/designly/create`,
   and the page's deck readers, calls, board messages, store and texts. A deck still opens in the site view.
+- Design: the show, record, done and montage scenes of a presentation (page side): the presenter's panel with the clock
+  and the pace, the prompter that follows the voice, the recorder that uploads 5-second chunks and events, the finished
+  recording's dialog and the transcript montage.
 - Design: the preview of the owner's own design records a timeline in the background (pages, clicks, scrolling, viewport,
   tweaks, console errors, failed or slow requests, long tasks, dropped frames, web vitals) and the runtime keeps the last
   six hours per design (at most 20000 events or 4 MB). Agents read it on demand with `design timeline` and

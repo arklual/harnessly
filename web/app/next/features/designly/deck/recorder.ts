@@ -31,13 +31,22 @@ export interface IRecorderLike {
 }
 export type TMakeRecorder = (stream: MediaStream, mime: string) => IRecorderLike;
 
-/** The container the browser can write, best first; video types for the camera, audio ones for the microphone alone. */
+/**
+ * The containers the runtime takes for a recording (video/webm, video/mp4, audio/webm, audio/ogg, codecs allowed), best
+ * first. A microphone alone on a browser that writes only mp4 records that as video/mp4.
+ */
 const VIDEO_MIMES = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
-const AUDIO_MIMES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/aac'];
+const AUDIO_MIMES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'video/mp4'];
+/** What the recognition is fed with never leaves the page, so any audio container does. */
+const VOICE_MIMES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/aac'];
 
-/** '' when the browser has no recorder for this kind of stream. */
+/** '' when the browser has no recorder the runtime can take (the recording is not started). */
 export const pickMime = (video: boolean, supported: (mime: string) => boolean): string =>
   (video ? VIDEO_MIMES : AUDIO_MIMES).find((m) => supported(m)) ?? '';
+
+/** The container for the audio sent to the speech recognition. */
+export const pickVoiceMime = (supported: (mime: string) => boolean): string =>
+  VOICE_MIMES.find((m) => supported(m)) ?? '';
 
 // ---- chunks
 
