@@ -1,7 +1,7 @@
 # harnessly: two pipelines in one file, kept apart by job name and by ref.
 #
 # The project's own pipeline (jobs without a prefix), each check run once (TCK-3219):
-#   MR          -> verify, golangci, gitleaks, web; security scans only for the paths each one reads
+#   MR          -> verify, test (three parts), golangci, gitleaks, web; security scans only for the paths each one reads
 #   merge main  -> no re-check: merges are fast-forward and need a green MR pipeline, so main's SHA is the one the MR
 #                  pipeline proved. `runtime-tag` cuts the next patch tag vX.Y.Z when runtime paths changed since the
 #                  last one, and only for a SHA with a successful MR pipeline (a direct push by a maintainer is not
@@ -14,9 +14,9 @@
 # `default:`, so they never reach the jobs of the shared ci-cd components below.
 #
 # The hub image (jobs `harnessly-hub-*`), whole from the shared ci-cd components like ai-landing and the other services:
-#   MR          -> harnessly-hub-go verify + candidate image sha-<SHA> of the Dockerfile target `hub`
+#   MR          -> harnessly-hub-go (only the hub binary fingerprint) + candidate image sha-<SHA> of the Dockerfile target `hub`
 #   merge main  -> semantic-release cuts a plain semver tag X.Y.Z from the conventional commits
-#   tag X.Y.Z   -> promotion of the same image; production is the manual gitops bridge (k8s-infra, service harnessly-hub)
+#   tag X.Y.Z   -> promotion of the same image, then the gitops bridge to production by itself (k8s-infra, service harnessly-hub)
 # The two never meet: a binary tag is `vX.Y.Z` (the build jobs), a plain `X.Y.Z` is the hub's (the components'
 # rules match only that regex; semantic-release runs on a push to the default branch only), and the project's verify
 # jobs do not run on a plain semver tag.
@@ -66,18 +66,9 @@ include:
       # Чарт, документы и GitHub-воркфлоу выпуска не требуют.
       runtime_paths_regex: '^(cmd/|internal/|skills/|web/|deploy/(install|container)/|go[.]mod|go[.]sum|Dockerfile|[.]gitlab-ci[.]yml)'
       verify_script:
-        # Часть тестов гоняет tmux и git и сама пропускается без них.
-        - command -v tmux >/dev/null || (apt-get update -qq && apt-get install -y -qq --no-install-recommends tmux unzip >/dev/null) || true
+        # Код проверяют задачи проекта verify, test и golangci (runner-4); второй прогон тех же тестов здесь стоял
+        # на пути образа кандидата и съедал шесть минут. Здесь — только отпечаток бинарника хаба для бандла.
         - go mod download
-        - test -z "$(gofmt -l cmd internal)"
-        - go vet ./...
-        - GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -o /dev/null ./cmd/...
-        # Тесты cmd/runtime гоняют настоящий tmux и поддельный claude и в голом контейнере сборки не находят его в PATH
-        # (agent-not-installed, строка запуска не набрана); их полный прогон идёт в GitHub Actions, здесь пакет только собирается.
-        - go test -race $(go list ./... | grep -v '/cmd/runtime$') -count=1
-        - go vet ./cmd/runtime
-        # Полезная нагрузка кандидата (образ собирается из исходников целью hub, этот файл — отпечаток
-        # проверенного коммита для бандла).
         - mkdir -p .ci/release/files
         - CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o /tmp/hub ./cmd/hub && sha256sum /tmp/hub > .ci/release/files/hub.sha256
 
@@ -159,6 +150,15 @@ include:
 # One cache per lockfile, not per branch: keyed by ref, every branch and tag left its own ~0.5 GB archive on the
 # runner, once per concurrent slot, and filled its disk (OPS-320). Go trims build cache entries unused for 5 days.
 
+# The hub goes to production by itself on every release tag, as ai.ticksly.ru does on every merge: app.harnessly.ru
+# always runs what main has (27.10.2026). The component makes the bridge manual; this override starts it at once.
+# A bad release is undone with the manual `harnessly-hub-gitops-rollback` of the same pipeline.
+harnessly-hub-gitops-production:
+  when: on_success
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
+      when: on_success
+
 # --- The project's own pipeline -------------------------------------------------------------------------------------
 
 .hl-job:
@@ -196,7 +196,18 @@ verify:
     - test -z "$(gofmt -l cmd internal)"
     - go vet ./...
     - GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -o /dev/null ./cmd/...
-    - go test -race -count=1 ./...
+
+# The tests with the race detector, split over three jobs by package: a job gets two CPUs on runner-4, and one job
+# for all of them took fourteen minutes.
+test:
+  extends: .hl-go
+  stage: verify
+  parallel: 3
+  script:
+    - command -v unzip >/dev/null || (apt-get update -qq && apt-get install -y -qq unzip >/dev/null) || true
+    - go mod download
+    - go list ./... | awk -v n="$CI_NODE_TOTAL" -v i="$CI_NODE_INDEX" 'NR % n == i - 1' > /tmp/pkgs
+    - go test -race -count=1 $(cat /tmp/pkgs)
 
 # The same linter and version as the public GitHub CI (.github/workflows/lint.yml), so its main stays green.
 golangci:
