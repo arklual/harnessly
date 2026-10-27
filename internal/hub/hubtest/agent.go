@@ -176,6 +176,38 @@ func (a *Agent) TryConnect() (int, string) {
 }
 
 // Connect dials the hub and waits for the connect routine (hello, subscribe, preflight, agents, proxy) to be saved.
+// Unlink asks the hub, signed with the agent's key, to remove the machine (DELETE /agent/v1) and returns the status.
+func (a *Agent) Unlink() int {
+	a.S.T.Helper()
+	host, err := hubproto.DialHost(a.S.Cfg.PublicURL)
+	if err != nil {
+		a.S.T.Fatal(err)
+	}
+	auth, err := hubproto.SignUnlink(a.Priv, a.MachineID, a.S.Clock.Now(), host)
+	if err != nil {
+		a.S.T.Fatal(err)
+	}
+	return a.unlinkWith(auth)
+}
+
+// UnlinkWith is Unlink with an Authorization header made by the caller.
+func (a *Agent) UnlinkWith(auth string) int { a.S.T.Helper(); return a.unlinkWith(auth) }
+
+func (a *Agent) unlinkWith(auth string) int {
+	a.S.T.Helper()
+	req, err := http.NewRequest(http.MethodDelete, a.S.URL+"/agent/v1", nil)
+	if err != nil {
+		a.S.T.Fatal(err)
+	}
+	req.Header.Set("Authorization", auth)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		a.S.T.Fatal(err)
+	}
+	defer res.Body.Close()
+	return res.StatusCode
+}
+
 func (a *Agent) Connect() {
 	a.S.T.Helper()
 	if code, body := a.TryConnect(); code != http.StatusSwitchingProtocols {

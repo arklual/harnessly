@@ -29,7 +29,7 @@ var subscribed = []string{hubproto.EventJob, hubproto.EventLogin, hubproto.Event
 
 // Hooks are what the hub does when an agent connects, reports and goes away. Give them to link.Dialer.
 func (s *Service) Hooks() link.Hooks {
-	return link.Hooks{Connected: s.connected, Event: s.onEvent, Disconnected: s.disconnected}
+	return link.Hooks{Connected: s.connected, Event: s.onEvent, Disconnected: s.disconnected, Unlink: s.unlinked}
 }
 
 func clamp(v string, n int) string {

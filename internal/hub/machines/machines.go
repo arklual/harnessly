@@ -343,11 +343,32 @@ func (s *Service) rename(w http.ResponseWriter, r *http.Request, p *auth.Princip
 }
 
 func (s *Service) remove(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
-	ctx := r.Context()
-	m, err := s.Authorize(ctx, p.User.ID, r.PathValue("machineId"), true)
+	m, err := s.Authorize(r.Context(), p.User.ID, r.PathValue("machineId"), true)
 	if err != nil {
 		return err
 	}
+	if err := s.revokeMachine(r.Context(), m); err != nil {
+		return err
+	}
+	s.auth.Audit(r.Context(), p.User.ID, "machine_revoked", r, m.ID)
+	httpx.NoContent(w)
+	return nil
+}
+
+// unlinked is a machine removing itself (Hooks.Unlink): its signature was checked, and a machine that was removed
+// already was refused before this.
+func (s *Service) unlinked(r *http.Request, m store.Machine) error {
+	if err := s.revokeMachine(r.Context(), m); err != nil {
+		return err
+	}
+	if m.CreatedBy != "" {
+		s.auth.Audit(r.Context(), m.CreatedBy, "machine_unlinked", r, m.ID)
+	}
+	return nil
+}
+
+// revokeMachine takes a machine away: its key stops working, its link closes, and the space is told.
+func (s *Service) revokeMachine(ctx context.Context, m store.Machine) error {
 	if _, err := s.db.S().RevokeMachine(ctx, m.ID, s.now().UTC()); err != nil {
 		return err
 	}
@@ -355,9 +376,9 @@ func (s *Service) remove(w http.ResponseWriter, r *http.Request, p *auth.Princip
 	if s.revoked != nil {
 		s.revoked(m.ID)
 	}
-	s.auth.Audit(ctx, p.User.ID, "machine_revoked", r, m.ID)
-	s.events.PublishJSON(m.SpaceID, "machineRemoved", map[string]string{"machineId": m.ID}, false)
-	httpx.NoContent(w)
+	if m.SpaceID != "" {
+		s.events.PublishJSON(m.SpaceID, "machineRemoved", map[string]string{"machineId": m.ID}, false)
+	}
 	return nil
 }
 
