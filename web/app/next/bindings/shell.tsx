@@ -46,6 +46,7 @@ import QuietChat from '@/next/bindings/quiet-chat';
 import { PHONE_QUERY } from '@/next/features/shell/gestures';
 import Greeting from '@/next/features/shell/greeting';
 import HomeTools, { type IHomeTool } from '@/next/features/shell/home-tools';
+import { PeopleBlock } from '@/next/bindings/asks';
 import RailChats from '@/next/features/sidebar/rail-chats';
 import { useShellTabs, wantsNewTab } from '@/next/bindings/tabs';
 import { useTopTabs } from '@/next/stores/tabs';
@@ -507,6 +508,7 @@ const Shell = ({ owner }: IShellProps) => {
       onCloseDrawer={() => setDrawerOpen(false)}
       onPickMachine={pickMachine}
       onManageMachines={() => openScreen({ kind: ROUTE.settings, section: 'machines' })}
+      people={<PeopleBlock machine={noV2 ? null : model.active} />}
       rail={
         <RailChats
           chats={noV2 ? NO_CHATS : model.chats}

@@ -157,6 +157,8 @@ export interface ISidebarProps {
   machineReveal?: number;
   /** What the folded rail lists in place of the projects (the live chats); shown only on the rail. */
   rail?: ReactNode;
+  /** The agents' questions to people («People»), under the favorites; hidden on the rail. */
+  people?: ReactNode;
   ref?: Ref<HTMLElement>;
 }
 
@@ -312,6 +314,7 @@ const Sidebar = ({
   onManageMachines,
   machineReveal = 0,
   rail,
+  people,
   ref,
 }: ISidebarProps) => {
   const { pending, run } = usePendingList();
@@ -781,6 +784,8 @@ const Sidebar = ({
             pending={pending}
           />
         )}
+
+        {people}
 
         {sections && (sections.projects.length > 0 || actions.onNewProject) && (
           <section aria-label={t('next.sidebar.projects')} data-empty={sections.projects.length === 0}>
