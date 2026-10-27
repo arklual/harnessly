@@ -23,6 +23,7 @@ import {
   readDeckLinkView,
   type IDeckLinkFlags,
 } from '@/next/features/designly/deck/deck-link-view';
+import { deckLinkOf, liveLinks, otherLinks, revokeAll } from '@/next/features/designly/deck/share-links';
 import {
   DECK_AUDIENCE,
   DECK_OPENS,
@@ -44,12 +45,6 @@ export interface IDeckShareProps {
   /** «Посмотреть как гость»: the host turns to the link scene with the flags as they are. */
   onAsGuest: (flags: IDeckLinkFlags) => void;
 }
-
-const NOW_SKIP = 0;
-
-/** A link that is still good: not revoked, not run out. */
-const alive = (link: IGuestLink, now: number): boolean =>
-  link.revokedAt === null && (link.expiresAt === null || new Date(link.expiresAt).getTime() > now + NOW_SKIP);
 
 const AUDIENCES: readonly TDeckAudience[] = [DECK_AUDIENCE.team, DECK_AUDIENCE.link, DECK_AUDIENCE.me];
 const OPENS: readonly TDeckOpens[] = [DECK_OPENS.slides, DECK_OPENS.full, DECK_OPENS.video];
@@ -79,13 +74,16 @@ const DeckShare = ({ project, title, closing, onAsGuest }: IDeckShareProps) => {
   const [now] = useState(() => Date.now());
 
   const links = guests.state.k === 'ready' ? guests.state.links : [];
-  const link = links.find((l) => alive(l, now) && readDeckLinkView(l.view) !== null) ?? null;
+  const live = liveLinks(links, now);
+  const link = deckLinkOf(live);
+  const others = otherLinks(live);
   const team = access.state.k === ACCESS.ready ? access.state.access.team : null;
   const ready = guests.state.k === 'ready' && access.state.k === ACCESS.ready;
 
   const flags: IDeckLinkFlags = (link && readDeckLinkView(link.view)) || draft;
   const comments = link ? link.rights === 'comment' : draft.comments;
-  const audience: TDeckAudience = link
+  // Any live link opens the deck, so the audience is «Все по ссылке» while one is there, whatever it was made for.
+  const audience: TDeckAudience = live.length > 0
     ? DECK_AUDIENCE.link
     : team !== null && team !== 'none'
       ? DECK_AUDIENCE.team
@@ -95,11 +93,11 @@ const DeckShare = ({ project, title, closing, onAsGuest }: IDeckShareProps) => {
   const takeAccess = (next: IProjectAccess) => access.apply(next);
   const putLink = (next: IGuestLink) =>
     guests.put(links.some((l) => l.id === next.id) ? links.map((l) => (l.id === next.id ? next : l)) : [next, ...links]);
-  const dropLink = (gone: IGuestLink) =>
-    guests.put(links.map((l) => (l.id === gone.id ? { ...l, revokedAt: new Date().toISOString() } : l)));
+  const dropLinks = (ids: readonly string[]) =>
+    guests.put(links.map((l) => (ids.includes(l.id) ? { ...l, revokedAt: new Date().toISOString() } : l)));
 
   const pickAudience = (next: TDeckAudience) => {
-    if (next === audience) return;
+    if (next === audience && (next !== DECK_AUDIENCE.link || link !== null)) return;
     void action.run(`who:${next}`, async () => {
       if (next === DECK_AUDIENCE.link) {
         // The link is made now; the team keeps what it has.
@@ -115,10 +113,10 @@ const DeckShare = ({ project, title, closing, onAsGuest }: IDeckShareProps) => {
         );
         return;
       }
-      if (link) {
-        await revokeGuestLink(project, link.id);
-        dropLink(link);
-      }
+      // Narrowing closes every link of the project, not only the deck's; the team level changes once all are closed.
+      const outcome = await revokeAll(live, (id) => revokeGuestLink(project, id));
+      dropLinks(outcome.revoked);
+      if (outcome.failed.length > 0) throw new Error(t('next.deck.share.revokeFailed'));
       takeAccess(await putTeam(project, next === DECK_AUDIENCE.team ? 'comment' : 'none'));
     });
   };
@@ -223,6 +221,9 @@ const DeckShare = ({ project, title, closing, onAsGuest }: IDeckShareProps) => {
             {t('next.deck.share.copy')}
           </Button>
         </div>
+      )}
+      {others.length > 0 && (
+        <p className="hx-deck-share__note">{t('next.deck.share.otherLinks')}</p>
       )}
       {action.error && (
         <p className="hx-deck-share__error" role="alert">

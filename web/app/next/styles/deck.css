@@ -178,3 +178,8 @@
   right: 8px;
   max-width: calc(100% - 16px);
 }
+.hx-deck-share__note {
+  margin: 8px 0 0;
+  font-size: var(--hx-text-xs);
+  color: var(--hx-fg-2);
+}
