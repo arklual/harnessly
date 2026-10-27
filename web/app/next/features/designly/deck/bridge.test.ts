@@ -27,6 +27,8 @@ describe('readDeckMessage', () => {
         rect: [10, 20, 300, 200],
         moved: true,
         movable: true,
+        tx: 40,
+        ty: -12.5,
       }),
     ).toEqual({
       k: 'hover',
@@ -35,6 +37,8 @@ describe('readDeckMessage', () => {
       rect: [10, 20, 300, 200],
       moved: true,
       movable: true,
+      tx: 40,
+      ty: -12.5,
     });
     expect(readDeckMessage({ type: 'tk:deck-hover', tpl: null, rect: [1, 2, 3, 4] })).toEqual({
       k: 'hover',
@@ -43,6 +47,8 @@ describe('readDeckMessage', () => {
       rect: null,
       moved: false,
       movable: false,
+      tx: 0,
+      ty: 0,
     });
   });
 

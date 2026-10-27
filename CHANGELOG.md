@@ -12,6 +12,9 @@ All notable changes to this project are documented here. The format follows
   (`meta/deck.json`, `meta/notes`, `meta/comments`, `.media/`, which the history leaves out), the `/design/deck/*`
   routes (answering 501 until their parts land), `deck` settings and `attachmentIds` in `POST /api/v2/designly/create`,
   and the page's deck readers, calls, board messages, store and texts. A deck still opens in the site view.
+- Design: a presentation opens in its own editor: the bar, the slide strip, the slide fitted to the stage, a frame and
+  a grip to move a block (with guides and a way back), the text toolbar, the notes as subtitles, the style and «More»
+  menus with downloads, and on a phone a dock to ask the agent and a sheet to edit a text above the slide.
 - Design: the preview of the owner's own design records a timeline in the background (pages, clicks, scrolling, viewport,
   tweaks, console errors, failed or slow requests, long tasks, dropped frames, web vitals) and the runtime keeps the last
   six hours per design (at most 20000 events or 4 MB). Agents read it on demand with `design timeline` and

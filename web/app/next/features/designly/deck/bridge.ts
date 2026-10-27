@@ -33,7 +33,17 @@ export interface IDeckGuide {
 /** Board → host, as read. */
 export type TDeckBoardMessage =
   | { k: 'ready'; w: number; h: number; steps: number }
-  | { k: 'hover'; tpl: number | null; name: string; rect: TDeckRect | null; moved: boolean; movable: boolean }
+  /** `tx`, `ty`: the block's hand move so far (its `translate`, board px), 0 when it was not moved. */
+  | {
+      k: 'hover';
+      tpl: number | null;
+      name: string;
+      rect: TDeckRect | null;
+      moved: boolean;
+      movable: boolean;
+      tx: number;
+      ty: number;
+    }
   | { k: 'select'; tpl: number; label: string; kind: TDeckSelectKind; size: number; rect: TDeckRect }
   | { k: 'deselect' }
   /** `html` is already limited by the board to b strong i em u s br and text; it is limited again here. */
@@ -108,6 +118,8 @@ export const readDeckMessage = (data: unknown): TDeckBoardMessage | null => {
         rect: tpl === null ? null : readRect(m.rect),
         moved: m.moved === true,
         movable: m.movable === true,
+        tx: coord(m.tx) ?? 0,
+        ty: coord(m.ty) ?? 0,
       };
     case 'tk:deck-select': {
       const rect = readRect(m.rect);
