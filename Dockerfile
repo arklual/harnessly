@@ -15,7 +15,9 @@ ARG GO_VERSION=1.26.5
 ARG NODE_VERSION=22
 ARG DEBIAN_VERSION=bookworm
 
-FROM node:${NODE_VERSION}-${DEBIAN_VERSION}-slim AS web
+# The page is the same for every platform: both web stages and the Go builds run on the builder's own platform, and the
+# Go builds cross-compile for the target (a multi-arch image is not built under emulation).
+FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-${DEBIAN_VERSION}-slim AS web
 WORKDIR /src/web
 RUN corepack enable
 COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
@@ -23,7 +25,7 @@ RUN pnpm install --frozen-lockfile
 COPY web/ ./
 RUN pnpm build
 
-FROM golang:${GO_VERSION}-${DEBIAN_VERSION} AS build
+FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-${DEBIAN_VERSION} AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -34,7 +36,9 @@ COPY deploy ./deploy
 COPY web/*.go ./web/
 COPY --from=web /src/web/dist ./web/dist
 ARG VERSION=dev
-ENV CGO_ENABLED=0
+ARG TARGETOS
+ARG TARGETARCH
+ENV CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH
 RUN ldflags="-s -w -X github.com/ly-solutions/harnessly/internal/agent.BuildVersion=${VERSION} -X github.com/ly-solutions/harnessly/internal/hlcli.Version=${VERSION}" \
  && go build -trimpath -tags webui -ldflags "$ldflags" -o /out/runtime ./cmd/runtime \
  && go build -trimpath -ldflags "$ldflags" -o /out/agent ./cmd/agent \
@@ -68,12 +72,15 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD curl -fsS http://127.0.0.1:8022/api/health >/dev/null || exit 1
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/runtime"]
 
+# Node.js for the image's own platform (the web stage runs on the builder's).
+FROM node:${NODE_VERSION}-${DEBIAN_VERSION}-slim AS node-target
+
 # Claude Code and Codex installed from their official npm packages, with the Node.js they need. Agents log in from a
 # terminal tab once; the logins live in the home volume.
 FROM base AS with-agents
 USER root
-COPY --from=web /usr/local/bin/node /usr/local/bin/node
-COPY --from=web /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+COPY --from=node-target /usr/local/bin/node /usr/local/bin/node
+COPY --from=node-target /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 ARG CLAUDE_CODE_VERSION=latest
 ARG CODEX_VERSION=latest
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
@@ -85,7 +92,7 @@ USER agent
 # --- the hub ------------------------------------------------------------------------------------------------------
 # The hub page is its own bundle (web/dist-hub). `pnpm build` of the web stage builds it too; the hub takes it from here
 # so that it does not depend on what that script includes. The install layers are the same, so BuildKit shares them.
-FROM node:${NODE_VERSION}-${DEBIAN_VERSION}-slim AS web-hub
+FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-${DEBIAN_VERSION}-slim AS web-hub
 WORKDIR /src/web
 RUN corepack enable
 COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
