@@ -31,9 +31,9 @@ const RELEASE = { version: '0.16.0', url: 'https://github.com/o/r/releases/tag/v
 
 describe('readRelease', () => {
   it('reads a newer release', () => {
-    expect(readRelease({ current: '0.15.0', latest: '0.16.0', url: RELEASE.url, updateAvailable: true })).toEqual(
-      RELEASE,
-    );
+    expect(
+      readRelease({ current: '0.15.0', latest: '0.16.0', url: RELEASE.url, updateAvailable: true }),
+    ).toEqual(RELEASE);
   });
   it('says nothing when there is no update or the answer is odd', () => {
     expect(readRelease({ current: '0.16.0', latest: '0.16.0', updateAvailable: false })).toBeNull();
@@ -42,7 +42,9 @@ describe('readRelease', () => {
     expect(readRelease('x')).toBeNull();
   });
   it('drops a link that is not https', () => {
-    expect(readRelease({ latest: '0.16.0', url: 'javascript:alert(1)', updateAvailable: true })?.url).toBe('');
+    expect(readRelease({ latest: '0.16.0', url: 'javascript:alert(1)', updateAvailable: true })?.url).toBe(
+      '',
+    );
   });
 });
 
