@@ -158,7 +158,7 @@ type fakeConvs struct {
 }
 
 func newFake(cwd string) *fakeConvs {
-	return &fakeConvs{info: map[string]Info{"tab-src": {Title: "Work", Cwd: cwd, HasHistory: true}}, history: `{"kind":"message","role":"user","content":"hi"}` + "\n", fence: "100"}
+	return &fakeConvs{info: map[string]Info{"tab-src": {Title: "Work", Cwd: cwd, HasHistory: true}}, history: `{"kind":"message","role":"user","content":"plain-history-marker"}` + "\n", fence: "100"}
 }
 
 func (f *fakeConvs) Info(id string) (Info, bool) {
@@ -537,7 +537,7 @@ func TestHandlerSteps(t *testing.T) {
 	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &e) != nil || e.BundleEnc.Enc != "aes-256-gcm" {
 		t.Fatalf("export %d %s", w.Code, w.Body)
 	}
-	if strings.Contains(w.Body.String(), "hi") {
+	if strings.Contains(w.Body.String(), "plain-history-marker") {
 		t.Fatal("the history travels in clear")
 	}
 	if w := call("POST", "/api/v2/move/hold", `{"opId":"op-x","conversationId":"tab-src","fence":"100"}`); w.Code != 200 {
