@@ -243,6 +243,8 @@ type publicBoard struct {
 
 type publicIndex struct {
 	Title  string        `json:"title"`
+	Kind   *string       `json:"kind"`
+	Deck   *publicDeck   `json:"deck"`
 	Boards []publicBoard `json:"boards"`
 }
 
@@ -324,7 +326,8 @@ func (a *API) Public(w http.ResponseWriter, r *http.Request) {
 	}
 	head := r.Method == http.MethodHead
 	if len(segments) == 0 {
-		idx := publicIndex{Title: art.Title, Boards: make([]publicBoard, 0, len(art.Boards))}
+		kind := a.publicKind(lib, project)
+		idx := publicIndex{Title: art.Title, Kind: kind, Deck: a.publicDeckOf(lib, project, scope, kind), Boards: make([]publicBoard, 0, len(art.Boards))}
 		for _, b := range art.Boards {
 			if !scope.allows(b) {
 				continue
@@ -401,6 +404,9 @@ func (a *API) Public(w http.ResponseWriter, r *http.Request) {
 		if !head {
 			_, _ = w.Write(body)
 		}
+		return
+	case PublicMediaDir:
+		a.publicMediaServe(w, r, lib, project, scope, segments[1:])
 		return
 	case PublicVendorDir:
 		if len(segments) == 2 {
