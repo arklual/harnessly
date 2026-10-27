@@ -312,7 +312,7 @@ func (a *API) Continue(r *http.Request, resolveCwd func(string, []string) (strin
 	if Has(body, "prompt") && (!isPrompt || jscompat.Len(prompt) > 12000) {
 		return JSON(r, 400, errorBody(locale.Pick("The task is too long", "Задача слишком длинная")), h)
 	}
-	res := a.StartProjectDialog(id, prompt, resolveCwd)
+	res := a.StartProjectDialog(id, prompt, "", resolveCwd)
 	if res.TabID == "" {
 		return JSON(r, res.Status, errorBody(res.Error), h)
 	}
@@ -591,7 +591,7 @@ func (a *API) Create(r *http.Request, resolveCwd func(string, []string) (string,
 		return JSON(r, 500, errorBody(locale.Pick("Could not create the project", "Не удалось создать проект")), h)
 	}
 	a.L.AnnounceNew(project.ID)
-	res := a.StartProjectDialog(project.ID, a.L.NewProjectPrompt(project.Title, brief)+"\n\n"+a.L.PagesHint(project.ID), resolveCwd)
+	res := a.StartProjectDialog(project.ID, brief, a.L.NewProjectPrompt(project.Title, WordsAbove())+"\n\n"+a.L.PagesHint(project.ID), resolveCwd)
 	if res.TabID == "" {
 		return JSON(r, res.Status, struct {
 			Error string `json:"error"`

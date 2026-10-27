@@ -93,6 +93,8 @@ export const readDeckSlide = (v: unknown): IDeckSlide | null => {
     notes: text(v.notes),
     voice: bool(v.voice),
     seconds: num(v.seconds),
+    version: text(v.version, 80),
+    blank: bool(v.blank),
   };
 };
 

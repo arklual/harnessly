@@ -226,6 +226,24 @@
   height: 100%;
   object-fit: cover;
 }
+/* A slide being made, and the places of the first slides: a shimmer on the app's surface. */
+.hx-deck-mini[data-making='1'] {
+  background: var(--hx-bg-raised);
+}
+.hx-deck-mini__sk {
+  position: absolute;
+  inset: 0;
+  border-radius: 0;
+}
+.hx-deck-th[data-pending='1'] {
+  cursor: default;
+}
+.hx-deck-mini img {
+  animation: hx-deck-hold-in 240ms ease both;
+}
+.hx-deck-mini img[data-failed='1'] {
+  visibility: hidden;
+}
 .hx-deck-th:hover .hx-deck-mini {
   box-shadow: 0 0 0 1px var(--hx-border-strong);
 }
@@ -376,6 +394,85 @@
 .hx-deck[data-grip='1'] .hx-deck__frame {
   pointer-events: none;
 }
+/* The slide being made, or none yet: the app's surface in place of a white slide, a shimmer while the agent works. */
+.hx-deck__slide[data-hold] {
+  background: var(--hx-bg-raised);
+  box-shadow: 0 0 0 1px var(--hx-border);
+}
+.hx-deck__slide[data-hold='blank'] {
+  background: var(--deck-bg, #fff);
+}
+.hx-deck__slide[data-hold] .hx-deck__frame {
+  visibility: hidden;
+}
+.hx-deck-hold {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 24px;
+  text-align: center;
+  background: var(--hx-bg-raised);
+  color: var(--hx-fg-1);
+  animation: hx-deck-hold-in 320ms var(--hx-ease-out) both;
+}
+.hx-deck-hold[data-closing='1'] {
+  animation: hx-deck-hold-out 320ms ease both;
+  pointer-events: none;
+}
+.hx-deck-hold[data-hold='blank'] {
+  background: transparent;
+  color: color-mix(in srgb, #000 70%, transparent);
+}
+.hx-deck-hold b {
+  font-size: var(--hx-text-md);
+  font-weight: 600;
+}
+.hx-deck-hold small {
+  max-width: 34ch;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+}
+.hx-deck-hold[data-hold='blank'] small {
+  color: color-mix(in srgb, #000 50%, transparent);
+}
+.hx-deck-hold__sk {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(46%, 320px);
+  margin-bottom: 14px;
+}
+.hx-deck-hold__sk .hx-sk {
+  height: 12px;
+}
+.hx-deck-hold__sk .hx-sk:first-child {
+  width: 72%;
+  height: 22px;
+}
+.hx-deck-hold__sk .hx-sk:last-child {
+  width: 54%;
+}
+@keyframes hx-deck-hold-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes hx-deck-hold-out {
+  to {
+    opacity: 0;
+  }
+}
+/* Show and record wait for the slides: hoverable for their hint, but quiet. */
+.hx-deck__bar .hx-btn[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .hx-deck__failed {
   position: absolute;
   inset: 0;
@@ -419,32 +516,37 @@
 .hx-deck-grip {
   position: absolute;
   left: 50%;
-  top: -9px;
-  width: 30px;
-  height: 16px;
-  margin-left: -15px;
-  padding: 3px 8px;
+  top: -11px;
+  width: 24px;
+  height: 20px;
+  margin-left: -12px;
+  padding: 0;
   box-sizing: border-box;
+  display: grid;
+  place-items: center;
   border: 1px solid var(--hx-border-strong);
-  border-radius: 8px;
-  background-color: var(--hx-bg-raised);
-  background-image: radial-gradient(circle, var(--hx-fg-3) 1.1px, transparent 1.4px);
-  background-size: 5px 5px;
-  background-position: center;
-  background-repeat: repeat;
-  background-clip: content-box;
+  border-radius: 10px;
+  background: var(--hx-bg-raised);
+  color: var(--hx-fg-2);
   box-shadow: var(--hx-shadow-sm);
   cursor: grab;
   pointer-events: auto;
   touch-action: none;
   transition:
     border-color 120ms ease,
-    background-color 120ms ease;
+    color 120ms ease;
+}
+.hx-deck-grip .hx-icon {
+  width: 12px;
+  height: 12px;
 }
 .hx-deck-grip:hover,
 .hx-deck[data-drag='1'] .hx-deck-grip {
   border-color: var(--hx-accent);
-  background-image: radial-gradient(circle, var(--hx-accent) 1.1px, transparent 1.4px);
+  color: var(--hx-accent);
+}
+.hx-deck[data-drag='1'] .hx-deck-grip {
+  cursor: grabbing;
 }
 .hx-deck-bx__reset {
   position: absolute;

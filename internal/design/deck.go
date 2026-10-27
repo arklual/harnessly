@@ -362,7 +362,43 @@ func (l *Library) slideOf(id string, p Page) DeckSlide {
 		h = *p.H
 	}
 	return DeckSlide{ID: p.ID, Path: p.File, Title: p.Title, W: w, H: h, Notes: notes, Voice: voice && notes != "",
-		Seconds: DeckNotesSeconds(DeckWords(notes))}
+		Seconds: DeckNotesSeconds(DeckWords(notes)), Version: l.thumbVersion(id, p.File), Blank: l.blankBoard(id, p.File)}
+}
+
+var (
+	boardMainRe    = regexp.MustCompile(`(?is)<main\b[^>]*\bclass\s*=\s*["'][^"']*\bboard\b[^"']*["'][^>]*>(.*)</main>`)
+	htmlCommentRe  = regexp.MustCompile(`(?s)<!--.*?-->`)
+	boardBodyRe    = regexp.MustCompile(`(?is)<body\b[^>]*>(.*)</body>`)
+	boardScriptsRe = regexp.MustCompile(`(?is)<script\b[^>]*>.*?</script>`)
+)
+
+// blankBoard says a slide's board has nothing drawn on it: the file is empty, or its <main class="board"> holds only
+// white space and comments (the template as the page command made it). A board without that main is blank only when
+// its body has nothing but scripts. An unreadable file is not called blank: the stage shows what the server serves.
+func (l *Library) blankBoard(id, boardPath string) bool {
+	real := l.ResolveProjectFile(id, strings.Split(pageFileOf(boardPath), "/"))
+	if real == "" {
+		return false
+	}
+	b, err := readFileLimited(real, maxDeckFileBytes)
+	if err != nil {
+		return false
+	}
+	return BlankBoardHTML(string(b))
+}
+
+// BlankBoardHTML is blankBoard on the board's text.
+func BlankBoardHTML(html string) bool {
+	if strings.TrimSpace(html) == "" {
+		return true
+	}
+	if m := boardMainRe.FindStringSubmatch(html); m != nil {
+		return strings.TrimSpace(htmlCommentRe.ReplaceAllString(m[1], "")) == ""
+	}
+	if m := boardBodyRe.FindStringSubmatch(html); m != nil {
+		return strings.TrimSpace(boardScriptsRe.ReplaceAllString(htmlCommentRe.ReplaceAllString(m[1], ""), "")) == ""
+	}
+	return false
 }
 
 // DeckSlides are the pages of the deck whose board file is there, in order.

@@ -183,13 +183,14 @@ func (d *v2Designly) Create(ctx context.Context, c wire.DesignlyCreate) (wire.De
 			return wire.DesignlyCreated{}, notStarted(err.Error())
 		}
 	}
-	task := createTask(lib, project.ID, project.Title, brief, c, systemLine)
-	prompt := design.ContinuePrompt(art, task)
-	files := []string{file}
+	// The chat shows the brief as the person typed it; the rest goes in the design's block the page folds.
+	task := createTask(lib, project.ID, project.Title, design.WordsAbove(), c, systemLine)
+	files, rules := []string{file}, ""
 	if c.Provider != wire.ProviderClaude {
 		// Only Claude takes instruction files; another agent gets the rules in its first message.
-		prompt, files = instructions+"\n\n"+prompt, nil
+		rules, files = instructions, nil
 	}
+	prompt := design.DialogMessage(art, brief, task, rules)
 	var model *wire.Model
 	if c.Model != nil {
 		model = &wire.Model{ID: *c.Model, Effort: c.Effort}

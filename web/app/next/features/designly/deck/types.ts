@@ -66,6 +66,10 @@ export interface IDeckSlide {
   /** The notes came from a dictation. */
   voice: boolean;
   seconds: number;
+  /** Moves with the board's file: the key of the slide's picture. '' when the file cannot be read. */
+  version: string;
+  /** The board has nothing drawn on it yet: the agent made the page but not the slide. */
+  blank: boolean;
 }
 
 export interface IDeckPerson {
