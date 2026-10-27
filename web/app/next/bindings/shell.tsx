@@ -68,6 +68,7 @@ import InviteAccept from '@/next/features/designly/access/invite-accept';
 import { useProjectDialog, useResumeDialog } from '@/next/bindings/shell-dialogs';
 import { useAppUpdate } from '@/next/bindings/use-app-update';
 import UpdateBanner from '@/next/features/update/update-banner';
+import WhatsNew from '@/next/features/whats-new/whats-new';
 import { REFS_MAX, type ConvId } from '@/next/protocol/v2';
 import { chatRef } from '@/next/features/composer/chat-sources';
 import { addDraftRef } from '@/next/stores/drafts';
@@ -584,6 +585,7 @@ const Shell = ({ owner }: IShellProps) => {
       />
       <ToastHost />
       <UpdateBanner available={update.available} onReload={update.reload} onDismiss={update.dismiss} />
+      <WhatsNew ready={boot.k === 'ready'} updating={update.available} />
     </>
   );
 

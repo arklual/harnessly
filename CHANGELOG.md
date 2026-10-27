@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- «Что нового»: after a release the page shows a card at the top once — two or three points in the person's words,
+  each with an icon, «Понятно» or Esc puts it away for good (remembered in this browser). It waits while «Вышла новая
+  версия» is up. A release adds its entry to `web/app/next/features/whats-new/releases.ts` and its texts to
+  `app/locales/<lang>/next-whats-new.json`; `?dev=whatsnew` shows the card.
 - Design: the preview of the owner's own design records a timeline in the background (pages, clicks, scrolling, viewport,
   tweaks, console errors, failed or slow requests, long tasks, dropped frames, web vitals) and the runtime keeps the last
   six hours per design (at most 20000 events or 4 MB). Agents read it on demand with `design timeline` and
