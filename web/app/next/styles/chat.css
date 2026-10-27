@@ -1304,6 +1304,15 @@
     background 220ms var(--hx-ease-out),
     box-shadow 220ms var(--hx-ease-out);
 }
+.hx-ref {
+  max-width: 100%;
+}
+/* A long address stays inside the column: the chip is never wider than it and the label ends with an ellipsis. */
+.hx-ref__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .hx-ref:hover {
   background: var(--hx-bg-active);
   box-shadow: inset 0 0 0 1px var(--hx-p-gray-300);

@@ -75,6 +75,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A long link in the agent's reply stays inside the chat column: its chip is never wider than the column and the address
+  ends with an ellipsis (TCK-3220).
 - Designly: «Обзор» (all devices side by side) is on the canvas like a single device: a drag of the empty area, the
   wheel, a trackpad, Space or the middle button pan it, ⌘/Ctrl + wheel, a pinch and the zoom controls zoom it. It keeps
   room at the bottom for a guest's list of comments, and that list sits inside the page in the window's frame instead
