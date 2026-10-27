@@ -76,7 +76,8 @@ const PAUSE_KEYS: Partial<Record<QueuePause['reason'], string>> = {
 
 const pauseNote = (pause: QueuePause | null, launchFailure: LaunchFailure | null): string => {
   // A launch that failed because the machine is overloaded says so: the person waits instead of hunting for a fault.
-  if (pause?.reason === 'launch-failed' && launchFailure === 'machine-busy') return t('next.queue.pausedBusy');
+  if (pause?.reason === 'launch-failed' && launchFailure === 'machine-busy')
+    return t('next.queue.pausedBusy');
   const key = pause ? PAUSE_KEYS[pause.reason] : undefined;
   return t(key ?? 'next.queue.paused');
 };
