@@ -155,7 +155,6 @@ include:
       toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.41
       container_image_repository: registry.ticksly.ru/harnessly/harnessly/hub
       container_needs_job: harnessly-hub-candidate-image-finalize
-      runner_tags: [ticksly-general-k8s]
 
 # One cache per lockfile, not per branch: keyed by ref, every branch and tag left its own ~0.5 GB archive on the
 # runner, once per concurrent slot, and filled its disk (OPS-320). Go trims build cache entries unused for 5 days.
@@ -163,7 +162,9 @@ include:
 # --- The project's own pipeline -------------------------------------------------------------------------------------
 
 .hl-job:
-  tags: [ticksly-general-k8s]
+  # The project's runner (RUNNER_TAG, runner-4): the cluster runner has two slots and its nodes hold the purchase path
+  # at ~90% memory, so the checks queued longer there (27.10, TCK-3219).
+  tags: [$RUNNER_TAG]
   interruptible: true
   rules:
     # The checks: on a merge request and nightly. Not on main (fast-forward: the MR pipeline checked this very SHA),
