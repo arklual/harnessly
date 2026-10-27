@@ -3107,9 +3107,13 @@ const centralChat: Decoder<CentralChat> = object({
   beforeTurnId: nullable(turnId),
 });
 
+/** The gateway's answers about the person's chats on every machine (TCK-3194): not runtime pages, so outside HttpKind. */
+export const parseCentral = {
+  list: (v: unknown): CentralList => centralList(v, '$'),
+  chat: (v: unknown): CentralChat => centralChat(v, '$'),
+};
+
 export const parsePage = {
-  central: (v: unknown): CentralList => centralList(v, '$'),
-  centralChat: (v: unknown): CentralChat => centralChat(v, '$'),
   hello: (v: unknown): Hello => object({ proto: int, version: str, features: array(feature) })(v, '$'),
   turns: (v: unknown): TurnsPage =>
     object({ turns: array(turn), entries: array(entry), beforeTurnId: nullable(turnId) })(v, '$'),

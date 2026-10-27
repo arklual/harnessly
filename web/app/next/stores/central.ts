@@ -6,7 +6,7 @@ import { gatewayPath } from '@/next/core/net/machine';
 import { getPage, type PageOutcome } from '@/next/core/net/http';
 import { connectionStore } from '@/next/stores/connection';
 import { conversationsStore, convsCachedStore, convsLoadedStore } from '@/next/stores/conversations';
-import { parsePage, type CentralChat, type Conversation, type MachineId, type Ms } from '@/next/protocol/v2';
+import { parseCentral, type CentralChat, type Conversation, type MachineId, type Ms } from '@/next/protocol/v2';
 
 const TIMEOUT_MS = 15_000;
 
@@ -38,7 +38,7 @@ export const asOffline = (c: Conversation): Conversation => ({
 });
 
 export async function refreshCentral(): Promise<void> {
-  const res = await getPage(gatewayPath('/history/conversations'), parsePage.central, TIMEOUT_MS);
+  const res = await getPage(gatewayPath('/history/conversations'), parseCentral.list, TIMEOUT_MS);
   if (!('ok' in res)) return;
   const { enabled, machines, conversations } = res.value;
   const off = new Set(machines.filter((m) => m.state === 'offline').map((m) => m.id));
@@ -70,7 +70,7 @@ export function loadCentralChat(
   if (before) q.set('before', before);
   return getPage(
     gatewayPath(`/history/conversations/${encodeURIComponent(conv)}?${q}`),
-    parsePage.centralChat,
+    parseCentral.chat,
     TIMEOUT_MS,
   );
 }

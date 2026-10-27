@@ -34,7 +34,7 @@ func newReplicaRig(t *testing.T) *replicaRig {
 		}
 		at := 0
 		if before != "" {
-			fmt.Sscanf(before, "b%d", &at)
+			_, _ = fmt.Sscanf(before, "b%d", &at)
 		}
 		if at >= len(list) {
 			return nil, fmt.Errorf("no such page")
