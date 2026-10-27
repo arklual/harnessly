@@ -71,5 +71,6 @@
   "next.moveVm.here.on": "Чат на «{machine}»",
   "next.moveVm.here.off": "«{machine}» выключена — история только для чтения. Продолжить здесь можно, когда она включится.",
   "next.moveVm.here.moving": "Переношу чат сюда…",
-  "next.moveVm.here.go": "Продолжить здесь"
+  "next.moveVm.here.go": "Продолжить здесь",
+  "next.moveVm.here.notTarget": "Этой машины нет среди ваших подключённых — перенести чат сюда нельзя."
 }

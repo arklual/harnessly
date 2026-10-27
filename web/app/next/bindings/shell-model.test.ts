@@ -167,14 +167,28 @@ describe("a chat's terminal", () => {
 describe('the one list of every machine (TCK-3194)', () => {
   const conv = (id: string, machineId: string) => ({ id, machineId }) as unknown as Conversation;
 
-  it('keeps every machine’s chats and drops the ones continued elsewhere', () => {
-    const list = [conv('tab-a', 'runner-2'), conv('tab-b', 'dev'), conv('tab-c', 'runner-2')];
+  const list = [
+    conv('tab-a', 'runner-2'),
+    conv('tab-b', 'dev'),
+    conv('tab-c', 'runner-2'),
+    conv('tab-d', 'off'),
+  ];
+  const on = new Set(['runner-2', 'dev']);
+
+  it('keeps the chats of the machines the copy is on for and drops the ones continued elsewhere', () => {
     const moved = new Set([movedKey('dev', 'tab-b')]);
-    expect(oneListOf(list, moved).map((c) => c.id)).toEqual(['tab-a', 'tab-c']);
-    expect(oneListOf(list, new Set([movedKey('runner-2', 'tab-b')])).map((c) => c.id)).toEqual([
+    expect(oneListOf(list, 'runner-2', { on, moved }).map((c) => c.id)).toEqual(['tab-a', 'tab-c']);
+    expect(
+      oneListOf(list, 'runner-2', { on, moved: new Set([movedKey('runner-2', 'tab-b')]) }).map((c) => c.id),
+    ).toEqual(['tab-a', 'tab-b', 'tab-c']);
+  });
+
+  it('a machine the copy is off for shows only when it is the one the person works on', () => {
+    expect(oneListOf(list, 'off', { on, moved: new Set() }).map((c) => c.id)).toEqual([
       'tab-a',
       'tab-b',
       'tab-c',
+      'tab-d',
     ]);
   });
 });

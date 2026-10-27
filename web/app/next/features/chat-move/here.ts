@@ -40,7 +40,7 @@ export const pickHere = (data: IMoveTargets, here: string, chat: IChatAgent): TH
   if (source.busy) return { k: HERE.refused, reason: t('next.moveVm.sourceBusy') };
   if (!source.ok) return { k: HERE.refused, reason: t('next.moveVm.noHistory') };
   const target = data.targets.find((x) => x.machineId === here);
-  if (!target) return { k: HERE.refused, reason: t('next.moveVm.failed') };
+  if (!target) return { k: HERE.refused, reason: t('next.moveVm.here.notTarget') };
   if (!target.ok) return { k: HERE.refused, reason: reasonOf(target) ?? t('next.moveVm.failed') };
   if (!target.filesOk || source.dirty) return { k: HERE.ask };
   const agent = agentFor(target, chat);

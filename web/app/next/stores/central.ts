@@ -25,9 +25,17 @@ export interface CentralView {
   moved: ReadonlySet<string>;
   /** The person's machines by the cluster's names, for a chat of a machine the page has no record of. */
   names: ReadonlyMap<MachineId, string>;
+  /** The machines the copy is on for: only their chats join the one list (their moves are the ones known). */
+  on: ReadonlySet<MachineId>;
 }
 
-const NONE: CentralView = { enabled: false, off: new Set(), moved: new Set(), names: new Map() };
+const NONE: CentralView = {
+  enabled: false,
+  off: new Set(),
+  moved: new Set(),
+  names: new Map(),
+  on: new Set(),
+};
 
 export const movedKey = (machine: MachineId, conv: string): string => `${machine}/${conv}`;
 export const centralStore = createStore<CentralView>(NONE);
@@ -60,6 +68,7 @@ export async function refreshCentral(): Promise<void> {
       off,
       moved: new Set(moved.map((m) => movedKey(m.machineId, m.convId))),
       names: new Map(machines.map((m) => [m.id, m.name])),
+      on: new Set(machines.map((m) => m.id)),
     });
     if (!enabled) return;
     const byMachine = new Map<MachineId, Conversation[]>();

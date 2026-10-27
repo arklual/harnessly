@@ -66,6 +66,9 @@ describe('«Продолжить здесь» in one press (TCK-3194)', () => {
     });
     expect(pickHere(data(target(), { ok: false }), 'runner-2', chat).k).toBe(HERE.refused);
     expect(pickHere(data(target({ ok: false, code: 'unsupported' })), 'runner-2', chat).k).toBe(HERE.refused);
-    expect(pickHere(data(target()), 'elsewhere', chat).k).toBe(HERE.refused);
+    expect(pickHere(data(target()), 'elsewhere', chat)).toEqual({
+      k: HERE.refused,
+      reason: 'This machine is not among your connected ones — the chat cannot move here.',
+    });
   });
 });

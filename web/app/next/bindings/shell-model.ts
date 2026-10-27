@@ -39,7 +39,7 @@ import {
 import { locale, plural, t } from '@/next/i18n';
 import { goTo, routePath, ROUTE } from '@/next/routes/routes';
 import { requestContinue, requestUi, UI_REQUEST } from '@/next/stores/ui-requests';
-import { requestMoveVm, useMoveEnabled } from '@/next/stores/chat-move';
+import { requestMoveVm, useMoveEnabledOn } from '@/next/stores/chat-move';
 import type {
   Conversation,
   HealthIssue,
@@ -59,7 +59,7 @@ import {
   useMachines,
   type MachineView,
 } from '@/next/stores/machines';
-import { movedKey, useCentral } from '@/next/stores/central';
+import { movedKey, useCentral, type CentralView } from '@/next/stores/central';
 import { useFavorites } from '@/next/stores/favorites';
 import { useProjects } from '@/next/stores/projects';
 
@@ -297,8 +297,16 @@ const useDownMachines = () =>
  * TCK-3194. The one list of the person's chats on every machine: a chat continued on another machine gives its place
  * to the chat it went on as (it stays reachable by its address, where it says where it went).
  */
-export const oneListOf = (convs: readonly Conversation[], moved: ReadonlySet<string>): Conversation[] =>
-  convs.filter((c) => !moved.has(movedKey(c.machineId, c.id)));
+export const oneListOf = (
+  convs: readonly Conversation[],
+  here: MachineId,
+  central: Pick<CentralView, 'on' | 'moved'>,
+): Conversation[] =>
+  convs.filter(
+    (c) =>
+      (c.machineId === here || central.on.has(c.machineId)) &&
+      !central.moved.has(movedKey(c.machineId, c.id)),
+  );
 
 export function useTabChats(): ReadonlyMap<string, ITabChat> {
   const convs = useEveryChat();
@@ -345,21 +353,23 @@ export function useShellModel(): IShellModel {
   const home = useHomeMachine();
   const central = useCentral();
   const machines = useMachines();
-  // TCK-3194: with the cluster's copy on, the list is the person's, not a machine's: every machine's chats, a chat of
-  // another machine than the one the person works on («здесь») named by its machine. The card stays this machine's.
+  // TCK-3194: with the cluster's copy on, the list is the person's, not a machine's: the chats of every machine the
+  // copy is on for, a chat of another machine than the one the person works on («здесь») named by its machine. The
+  // card, the projects and the favorites stay this machine's.
   const unified = central.enabled && home !== null;
   const here = unified ? home : active;
   const own = useConversationList(here);
   const every = useEveryChat();
   const convs = useMemo(
-    () => own && (unified ? oneListOf(every, central.moved) : own),
-    [own, unified, every, central.moved],
+    () => own && (unified && here ? oneListOf(every, here, central) : own),
+    [own, unified, here, every, central],
   );
+  const chatMachines = useMemo(() => [...new Set((convs ?? []).map((c) => c.machineId))].sort(), [convs]);
+  const moveOn = useMoveEnabledOn(chatMachines);
   const connection = useConnection(here);
   const linkDown = connection?.k === 'stale' || connection?.k === 'offline';
   const down = useDownMachines();
 
-  const moveVm = useMoveEnabled(here);
   const chats = useMemo<readonly ISidebarChat[] | null>(() => {
     if (!convs) return null;
     const away = new Set(down);
@@ -381,7 +391,8 @@ export function useShellModel(): IShellModel {
         ...(c.machineId !== here ? { machine: nameOf(c.machineId) } : {}),
         ...(c.parentId ? { parentId: c.parentId } : {}),
         pinned: c.pinned,
-        projectId: c.projectId,
+        // A project of another machine is not one of this machine's: its chat stands outside the groups.
+        projectId: c.machineId === here ? c.projectId : null,
         createdAt: c.createdAt,
         lastPromptAt: c.lastPromptAt,
         lastActivityAt: c.lastActivityAt,
@@ -399,13 +410,21 @@ export function useShellModel(): IShellModel {
         canFork: canFork && c.lastTurn !== null,
         canMerge: canFork && c.origin?.k === 'fork',
         canContinue: canHandoff && c.lastTurn !== null,
-        canMoveVm: moveVm && c.lastTurn !== null,
+        canMoveVm: moveOn.has(c.machineId) && c.lastTurn !== null,
       };
     });
-  }, [convs, here, linkDown, down, machines, central.names, moveVm]);
+  }, [convs, here, linkDown, down, machines, central.names, moveOn]);
   const favorites = useFavorites(here);
   const listedProjects = useProjects(here);
-  const projects = useMemo(() => convs && projectsOf(convs, listedProjects), [convs, listedProjects]);
+  const projects = useMemo(
+    () =>
+      convs &&
+      projectsOf(
+        convs.filter((c) => c.machineId === here),
+        listedProjects,
+      ),
+    [convs, here, listedProjects],
+  );
 
   const activeView = machines?.find((v) => v.machine.id === here) ?? null;
   const machine = useMemo(() => (activeView ? cardOf(activeView, linkDown) : null), [activeView, linkDown]);

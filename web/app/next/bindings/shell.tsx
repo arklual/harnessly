@@ -270,8 +270,8 @@ const Shell = ({ owner }: IShellProps) => {
   const oneList = useCentral().enabled;
   useEffect(() => {
     if (chatMachine) hub.setActive(chatMachine);
-    else if (currentId === null && oneList && home) hub.setActive(home);
-  }, [chatMachine, currentId, oneList, home]);
+    else if (route.kind === ROUTE.home && oneList && home) hub.setActive(home);
+  }, [chatMachine, route.kind, oneList, home]);
 
   // A machine picked in the sidebar while a chat of another one is on screen: the screen goes to the picked machine's
   // start page (its tab, or a new one), so the list, the machine card and the screen are of one machine. Else the open

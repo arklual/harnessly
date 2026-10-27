@@ -33,7 +33,7 @@ const answer = (enabled: boolean, off: string[], conversations: Conversation[]) 
 describe('central history', () => {
   beforeEach(() => {
     page.getPage.mockReset();
-    centralStore.set({ enabled: false, off: new Set(), moved: new Set(), names: new Map() });
+    centralStore.set({ enabled: false, off: new Set(), moved: new Set(), names: new Map(), on: new Set() });
     for (const id of [...conversationsStore.keys()]) conversationsStore.delete(id);
     for (const m of [...connectionStore.keys()]) connectionStore.delete(m);
     for (const m of [...convsCachedStore.keys()]) convsCachedStore.delete(m);
@@ -83,6 +83,7 @@ describe('central history', () => {
     await refreshCentral();
     expect(centralStore.get().moved.has(movedKey('a', 'tab-1'))).toBe(true);
     expect(centralStore.get().names.get('a')).toBe('Ромина ВМ');
+    expect([...centralStore.get().on]).toEqual(['a']);
   });
 
   it('reads an older gateway without the moves', async () => {

@@ -256,7 +256,7 @@ const ChatRow = ({
             pinned={chat.pinned}
             projectId={chat.projectId}
             projects={projects}
-            actions={actions}
+            actions={chat.machine ? { ...actions, onMove: undefined } : actions}
             favGroups={favGroups}
             slot={slot}
             onStartRename={() => {
