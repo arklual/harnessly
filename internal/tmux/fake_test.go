@@ -323,7 +323,7 @@ func TestBracketedPasteOfALongTextGoesInParts(t *testing.T) {
 	f, tm := sendRig(t)
 	var b strings.Builder
 	for i := 0; b.Len() < 3*literalChunk; i++ {
-		fmt.Fprintf(&b, "Строка %d: https://example.test/a%%2Fb%%2Fc?token=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig \"q\" 'x';\n", i)
+		fmt.Fprintf(&b, "Строка %d: https://example.test/a%%2Fb%%2Fc?page=one.two.three \"q\" 'x';\n", i)
 	}
 	text := b.String()
 	if err := tm.SendBracketedPasteOnly("nw-s", text); err != nil {
