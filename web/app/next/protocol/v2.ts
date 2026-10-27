@@ -1492,7 +1492,7 @@ export interface Permission {
   state: GateState;
 }
 export type GateState =
-  | { k: 'open'; refused?: GateRefusal } // refused: the page's decision did not reach the menu, decide in the terminal
+  | { k: 'open'; refused?: GateRefusal; autoDenyAt?: Ms } // refused: the menu on the screen is not the one the card shows, decide in the terminal; autoDenyAt: Claude denies the request by itself then
   | { k: 'answering'; opId: string; wait: Wait }
   | { k: 'answered'; at: Ms; byDevice: string } // «Вы ответили с другого устройства»
   | { k: 'closed'; reason: GateCloseReason };
@@ -2710,7 +2710,7 @@ const gateStateKinds = {
   closed: { reason: oneOf(GATE_CLOSE_REASONS) },
 } satisfies Record<GateStateKind, Shape>;
 const gateState: Decoder<GateState> = variants('k', gateStateKinds, undefined, {
-  open: { refused: oneOf(GATE_REFUSALS) },
+  open: { refused: oneOf(GATE_REFUSALS), autoDenyAt: ms },
 });
 const question: Decoder<Question> = object({
   id: questionId,

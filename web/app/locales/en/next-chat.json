@@ -80,6 +80,7 @@
   "next.outputs.changed": "updated",
   "next.files.edited": "changed",
   "next.files.read": "read",
+  "next.gate.autoDeny": "Claude will deny it by itself in {time}",
   "next.gate.closedChat": "You chose to answer in the chat",
   "next.gate.refused": "Could not match the request on the screen — decide in the terminal",
   "next.gate.openTerminal": "Open the terminal",

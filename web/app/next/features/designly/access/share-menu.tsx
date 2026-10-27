@@ -2,7 +2,7 @@
 // for the owner also «Правщики могут делиться», «Закрыть доступ всем» (the menu itself asks again before it does) and
 // «Передать владение…» (its own view, with a second step).
 import { useState } from 'react';
-import { revokeAll, setEditorsCanShare } from '@/next/features/designly/access/api';
+import { isDocRef, revokeAll, setEditorsCanShare } from '@/next/features/designly/access/api';
 import { change, type ISectionProps } from '@/next/features/designly/access/section';
 import Icon from '@/next/ui/icon';
 import Popover from '@/next/ui/popover';
@@ -20,6 +20,8 @@ const ShareMenu = (props: IShareMenuProps) => {
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false);
   const owner = access.role === 'owner';
+  // A document has no hand-over and no «close to all» yet: its links are revoked one by one in the link settings.
+  const wholeProject = !isDocRef(project);
   const idle = action.busy === null;
   const label = t('next.access.more');
   const close = () => {
@@ -107,20 +109,24 @@ const ShareMenu = (props: IShareMenuProps) => {
                   <Icon name="check" size="sm" />
                 </span>
               </button>
-              <span className="hx-acc-mi__sep" role="separator" />
-              <button type="button" role="menuitem" className="hx-acc-mi" onClick={() => setAsking(true)}>
-                <Icon name="ban" size="sm" className="hx-acc-mi__icon" />
-                <span className="hx-acc-mi__text">{t('next.access.revokeAll')}</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="hx-acc-mi"
-                onClick={() => go(SUB_VIEW.transfer)}
-              >
-                <Icon name="arrow-right-left" size="sm" className="hx-acc-mi__icon" />
-                <span className="hx-acc-mi__text">{t('next.access.transferItem')}</span>
-              </button>
+              {wholeProject && (
+                <>
+                  <span className="hx-acc-mi__sep" role="separator" />
+                  <button type="button" role="menuitem" className="hx-acc-mi" onClick={() => setAsking(true)}>
+                    <Icon name="ban" size="sm" className="hx-acc-mi__icon" />
+                    <span className="hx-acc-mi__text">{t('next.access.revokeAll')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="hx-acc-mi"
+                    onClick={() => go(SUB_VIEW.transfer)}
+                  >
+                    <Icon name="arrow-right-left" size="sm" className="hx-acc-mi__icon" />
+                    <span className="hx-acc-mi__text">{t('next.access.transferItem')}</span>
+                  </button>
+                </>
+              )}
             </>
           )}
         </div>

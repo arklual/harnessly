@@ -425,7 +425,7 @@ func (c *conv) decide(device string, m wire.DecideCmd, now time.Time) wire.CmdRe
 	if g.p == nil {
 		return wire.Refused(wire.RefuseGateClosed)
 	}
-	want := typist.PickWant{Plan: g.p.Kind == wire.PermPlan}
+	want := typist.PickWant{Plan: g.p.Kind == wire.PermPlan, Cwd: c.rec.Cwd}
 	if g.p.Command != nil {
 		want.Command = *g.p.Command
 	}

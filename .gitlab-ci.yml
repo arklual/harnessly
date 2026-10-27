@@ -1,11 +1,17 @@
 # harnessly: two pipelines in one file, kept apart by job name and by ref.
 #
-# The project's own pipeline (jobs without a prefix): verify with go test, golangci-lint and the web page on merge
-# requests and main; on a version tag `vX.Y.Z`, the agent / harnessly / runtime binaries published to this project's
-# generic package registry as agent/<version>/<binary>-<os>-<arch> with a SHA256SUMS file. RUNNER_TAG is a project CI/CD
-# variable: which runners take those jobs is the deployment's business, not the code's. Its image, tags, cache and
-# variables live in the hidden jobs `.hl-job` and `.hl-go`, not in `default:`, so they never reach the jobs of the
-# shared ci-cd components below.
+# The project's own pipeline (jobs without a prefix), each check run once (TCK-3219):
+#   MR          -> verify, golangci, gitleaks, web; security scans only for the paths each one reads
+#   merge main  -> no re-check: merges are fast-forward and need a green MR pipeline, so main's SHA is the one the MR
+#                  pipeline proved. `runtime-tag` cuts the next patch tag vX.Y.Z when runtime paths changed since the
+#                  last one, and only for a SHA with a successful MR pipeline (a direct push by a maintainer is not
+#                  released). Full security scans for the baseline.
+#   tag vX.Y.Z  -> only the release: web-dist + build publish the agent / harnessly / runtime binaries to this project's
+#                  generic package registry as agent/<version>/<binary>-<os>-<arch> with a SHA256SUMS file
+#   schedule    -> nightly: every check and every security scan on main (catches what a direct push skipped)
+# All of it runs on the cluster runner (ticksly-general-k8s), as the hub jobs do: the docker runner's queue was the
+# pipeline's length. Image, tags, cache and variables live in the hidden jobs `.hl-job` and `.hl-go`, not in
+# `default:`, so they never reach the jobs of the shared ci-cd components below.
 #
 # The hub image (jobs `harnessly-hub-*`), whole from the shared ci-cd components like ai-landing and the other services:
 #   MR          -> harnessly-hub-go verify + candidate image sha-<SHA> of the Dockerfile target `hub`
@@ -26,6 +32,7 @@ workflow:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
     - if: '$CI_COMMIT_TAG =~ /^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - when: never
 
 stages:
@@ -148,6 +155,7 @@ include:
       toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.41
       container_image_repository: registry.ticksly.ru/harnessly/harnessly/hub
       container_needs_job: harnessly-hub-candidate-image-finalize
+      runner_tags: [ticksly-general-k8s]
 
 # One cache per lockfile, not per branch: keyed by ref, every branch and tag left its own ~0.5 GB archive on the
 # runner, once per concurrent slot, and filled its disk (OPS-320). Go trims build cache entries unused for 5 days.
@@ -155,12 +163,13 @@ include:
 # --- The project's own pipeline -------------------------------------------------------------------------------------
 
 .hl-job:
-  tags: [$RUNNER_TAG]
+  tags: [ticksly-general-k8s]
+  interruptible: true
   rules:
-    # Not on the hub's plain semver tags: the image is promoted there, nothing is verified again.
-    - if: '$CI_COMMIT_TAG =~ /^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
-      when: never
-    - when: on_success
+    # The checks: on a merge request and nightly. Not on main (fast-forward: the MR pipeline checked this very SHA),
+    # not on a binary tag (cut from main), not on the hub's plain semver tags (the image is promoted there).
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
 
 .hl-go:
   extends: .hl-job
@@ -239,6 +248,7 @@ web:
 web-dist:
   extends: .hl-job
   stage: build
+  interruptible: false
   rules:
     - if: '$CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
   image: docker.io/node:22-bookworm
@@ -261,6 +271,7 @@ web-dist:
 build:
   extends: .hl-go
   stage: build
+  interruptible: false
   rules:
     - if: '$CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
   needs: [web-dist]
@@ -285,8 +296,87 @@ build:
         curl --fail --silent --show-error --header "JOB-TOKEN: $CI_JOB_TOKEN" --upload-file "$f" \
           "$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/agent/${CI_COMMIT_TAG#v}/$(basename "$f")"
       done
+    - echo "RUNTIME_VERSION=${CI_COMMIT_TAG#v}" > release.env
   artifacts:
     paths: [dist/]
+    reports:
+      dotenv: release.env
+
+# The next runtime release, cut on main: a patch tag vX.Y.Z when the runtime paths changed since the latest one. The tag
+# starts the tag pipeline above. Only a SHA a merge request pipeline passed: merges are fast-forward, so a merged MR's
+# head is main's SHA; a maintainer's direct push has no such pipeline and is not released (the nightly checks it).
+# The token is the same as the hub's semantic-release (ci-toolbox create-tag): RELEASE_GITLAB_TOKEN if set, else the
+# job token.
+runtime-tag:
+  stage: release
+  image: docker.io/golang:1.26.5-bookworm
+  tags: [ticksly-general-k8s]
+  resource_group: harnessly-runtime-tag
+  dependencies: []
+  variables:
+    GIT_DEPTH: "0"
+    RUNTIME_PATHS: '^(cmd/|internal/|skills/|web/|deploy/(install|container)/|go[.]mod|go[.]sum)'
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    # On a merge request the same steps without the tag: the next version it would cut and the API it needs.
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      variables:
+        DRY_RUN: "1"
+  script:
+    - |
+      set -eu
+      if [ -n "${RELEASE_GITLAB_TOKEN:-}" ]; then auth="PRIVATE-TOKEN: $RELEASE_GITLAB_TOKEN"; else auth="JOB-TOKEN: $CI_JOB_TOKEN"; fi
+      api="$CI_API_V4_URL/projects/$CI_PROJECT_ID"
+      git fetch --tags --force --quiet origin
+      # A newer main already moved on: its own pipeline releases it.
+      git fetch --quiet origin "$CI_DEFAULT_BRANCH"
+      if [ -z "${DRY_RUN:-}" ] && [ "$(git rev-parse FETCH_HEAD)" != "$CI_COMMIT_SHA" ] && git merge-base --is-ancestor "$CI_COMMIT_SHA" FETCH_HEAD; then
+        echo "main is ahead of $CI_COMMIT_SHA: its newer pipeline cuts the tag"; exit 0
+      fi
+      if git tag --points-at HEAD | grep -Eq '^v[0-9]+[.][0-9]+[.][0-9]+$'; then
+        echo "HEAD already released as $(git tag --points-at HEAD | grep -E '^v[0-9]')"; exit 0
+      fi
+      last="$(git tag -l 'v*' --sort=-v:refname | grep -E '^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$' | head -n1)"
+      test -n "$last"
+      if ! git diff --name-only "$last" HEAD | grep -Eq "$RUNTIME_PATHS"; then
+        echo "no runtime change since $last: no release"; exit 0
+      fi
+      mr="$(curl --fail --silent --show-error --header "$auth" "$api/pipelines?sha=$CI_COMMIT_SHA&source=merge_request_event&status=success&per_page=1")"
+      if [ "$mr" = "[]" ] && [ -z "${DRY_RUN:-}" ]; then
+        echo "no successful merge request pipeline for $CI_COMMIT_SHA (a direct push?): not released"; exit 0
+      fi
+      ver="${last#v}"; major="${ver%%.*}"; rest="${ver#*.}"; minor="${rest%%.*}"; patch="${rest#*.}"
+      next="v$major.$minor.$((patch + 1))"
+      echo "releasing $next (previous $last) at $CI_COMMIT_SHA"
+      if [ -n "${DRY_RUN:-}" ]; then echo "dry run: no tag"; exit 0; fi
+      curl --fail --silent --show-error --header "$auth" --request POST \
+        --data-urlencode "tag_name=$next" --data-urlencode "ref=$CI_COMMIT_SHA" \
+        --data-urlencode "message=Runtime $next
+
+      Source-SHA: $CI_COMMIT_SHA
+      Source-Pipeline: $CI_PIPELINE_ID
+      Previous: $last" \
+        "$api/repository/tags" >/dev/null
+      echo "tag $next created"
+
+# The machines take the new runtime: on a binary tag, once its binaries are published, a pipeline of llm-platform on main
+# with HARNESSLY_VERSION=X.Y.Z (and HARNESSLY_TAG=vX.Y.Z). Off until llm-platform reads it: the project variable
+# LLM_PLATFORM_TRIGGER=true turns it on. The bridge runs as the user of the tag pipeline.
+llm-platform-machines:
+  stage: deploy
+  needs:
+    - job: build
+      artifacts: true
+  rules:
+    - if: '$LLM_PLATFORM_TRIGGER == "true" && $CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
+  variables:
+    HARNESSLY_VERSION: $RUNTIME_VERSION
+    HARNESSLY_TAG: $CI_COMMIT_TAG
+  trigger:
+    project: harnessly/llm-platform
+    branch: main
+    forward:
+      pipeline_variables: false
 
 # --- The hub image ----------------------------------------------------------------------------------------------------
 # Образ хаба — цель hub Dockerfile, а не последняя (runtime): компонент candidate-image цель не выбирает.
@@ -309,3 +399,74 @@ harnessly-hub-gitops-candidate-test:
 harnessly-hub-gitops-stable-test:
   rules:
     - when: never
+
+# Security scans (the shared component skips schedules and scans every MR): on a merge request only what the change
+# touches, against main; in full on main and nightly. Secret detection reads the MR's commits, any file may hold a key,
+# and it takes seconds — every MR.
+.hl-security-mr-code: &hl-security-code
+  - cmd/**/*
+  - internal/**/*
+  - tools/**/*
+  - web/**/*.{ts,tsx,js,jsx,mjs,cjs}
+.hl-security-mr-iac: &hl-security-iac
+  - Dockerfile
+  - compose*.yaml
+  - deploy/**/*
+  - .gitlab-ci.yml
+.hl-security-mr-image: &hl-security-image
+  - cmd/**/*
+  - internal/**/*
+  - skills/**/*
+  - web/**/*
+  - deploy/install/**/*
+  - deploy/container/**/*
+  - go.mod
+  - go.sum
+  - Dockerfile
+
+security-sast:
+  rules:
+    - if: '$SAST_DISABLED == "true"'
+      when: never
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        paths: *hl-security-code
+        compare_to: refs/heads/main
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+
+security-secrets:
+  rules:
+    - if: '$SECRET_DETECTION_DISABLED == "true"'
+      when: never
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+
+security-iac:
+  rules:
+    - if: '$SAST_DISABLED == "true"'
+      when: never
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        paths: *hl-security-iac
+        compare_to: refs/heads/main
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+
+security-container:
+  rules:
+    - if: '$CONTAINER_SCANNING_DISABLED == "true"'
+      when: never
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        paths: *hl-security-image
+        compare_to: refs/heads/main
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+
+security-report:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'

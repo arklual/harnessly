@@ -11,6 +11,8 @@ import {
   type ReactNode,
 } from 'react';
 import PaneDrawer from '@/next/features/shell/pane-drawer';
+import { isShareable } from '@/next/features/filedoc/api';
+import { FileShareButton } from '@/next/features/filedoc/file-share';
 import ToolPane, { TOOLS_TAB, type IPaneTab } from '@/next/features/pane/tool-pane';
 import ToolsLauncher, { type ITool, type IToolGroup } from '@/next/features/pane/tools-launcher';
 import BrowserView from '@/next/features/pane/browser-view';
@@ -686,17 +688,25 @@ const PaneBody = (props: IPaneBodyProps) => {
           </button>
         </>
       );
-    if (!saveButton || !tab) return null;
+    if (!tab || tab.kind !== 'files') return null;
+    // «Поделиться» of a file that can be a document, next to «Сохранить».
+    const share = tab.file && isShareable(tab.path) && (
+      <FileShareButton key={tab.path} machine={conv.machineId} conv={conv.id} path={tab.path} />
+    );
+    if (!saveButton) return share || null;
     return (
-      <Button
-        variant="primary"
-        size="sm"
-        busy={edits.live?.saving}
-        disabled={!edits.unsaved.has(tab.id)}
-        onClick={() => void edits.save()}
-      >
-        {t('next.editor.save')}
-      </Button>
+      <>
+        {share}
+        <Button
+          variant="primary"
+          size="sm"
+          busy={edits.live?.saving}
+          disabled={!edits.unsaved.has(tab.id)}
+          onClick={() => void edits.save()}
+        >
+          {t('next.editor.save')}
+        </Button>
+      </>
     );
   };
   const actions = paneActions();

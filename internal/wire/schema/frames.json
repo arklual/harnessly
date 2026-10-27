@@ -1792,7 +1792,7 @@
           "type": "object",
           "required": ["k"],
           "additionalProperties": false,
-          "properties": {"k": {"const": "open"}, "refused": {"$ref": "#/$defs/GateRefusal"}}
+          "properties": {"k": {"const": "open"}, "refused": {"$ref": "#/$defs/GateRefusal"}, "autoDenyAt": {"type": "integer", "minimum": 0}}
         },
         {
           "type": "object",

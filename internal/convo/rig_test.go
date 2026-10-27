@@ -40,8 +40,9 @@ func withInput(t *testing.T, text string) string {
 const permissionScreen = `● Bash(rm -rf build)
 
  Bash command
-
-   rm -rf build
+ ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ │ rm -rf build
+ ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
 
  Do you want to proceed?
  ❯ 1. Yes

@@ -10,6 +10,7 @@ import {
   createInvite,
   fetchAccess,
   GUEST_VERSION,
+  isDocRef,
   revokeGuestLink,
   revokeInvite,
   type IGuestLink,
@@ -73,7 +74,9 @@ const AccessLinks = (props: IAccessLinksProps) => {
   const [places, setPlaces] = useState('');
   const idle = action.busy === null;
   // Without the gateway's links there is only the invite.
-  const mode: TWho = guests.state.k === 'ready' ? who : WHO.member;
+  // A document has the links without sign-in only (TCK-3202): no invitations yet.
+  const doc = isDocRef(project);
+  const mode: TWho = doc || guests.state.k === 'ready' ? who : WHO.member;
 
   // The list keeps its identity between renders: the leaving list compares it by reference.
   const items = useMemo<TLinkItem[]>(
@@ -171,6 +174,7 @@ const AccessLinks = (props: IAccessLinksProps) => {
               onGuestChange={changeGuest}
               onGuestRevoke={revokeGuest}
               onInviteRevoke={revokeMember}
+              editable={!isDocRef(project)}
             />
           ))}
         </ul>
@@ -183,7 +187,7 @@ const AccessLinks = (props: IAccessLinksProps) => {
           void (mode === WHO.guest ? makeGuest() : makeInvite());
         }}
       >
-        {guests.state.k === 'ready' && (
+        {guests.state.k === 'ready' && !doc && (
           <Segmented
             label={t('next.access.linkWho')}
             value={mode}

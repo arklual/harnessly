@@ -211,7 +211,16 @@ const send = async (
   );
 };
 
-const at = (project: string) => `${BASE}/${encodeURIComponent(project)}` as const;
+/** The resource the dialog is about, as one string: a design is its project id, a catalog document is `doc:<slug>`
+ *  (TCK-3202). The gateway's routes differ by kind, the rules and the screens are the same. */
+export const DOC_PREFIX = 'doc:';
+export const docRef = (slug: string): string => `${DOC_PREFIX}${slug}`;
+export const isDocRef = (project: string): boolean => project.startsWith(DOC_PREFIX);
+
+const at = (project: string) =>
+  (isDocRef(project)
+    ? `/docs/${encodeURIComponent(project.slice(DOC_PREFIX.length))}/acl`
+    : `${BASE}/${encodeURIComponent(project)}`) as `/${string}`;
 
 const isAccess = (v: unknown): v is IProjectAccess =>
   typeof v === 'object' && v !== null && 'team' in v && 'canManage' in v;
@@ -269,12 +278,13 @@ export const createInvite = async (project: string, input: IInviteInput): Promis
 export const revokeInvite = (project: string, id: string) =>
   fresh(send('DELETE', `${at(project)}/invites/${encodeURIComponent(id)}`));
 
+/** A link of a document has no address after it was made (the gateway keeps only a hash of it), so `url` may be absent
+ *  there; it is then empty and the row offers no copy. */
 const isGuestLink = (v: unknown): v is IGuestLink =>
-  typeof v === 'object' &&
-  v !== null &&
-  'id' in v &&
-  'rights' in v &&
-  typeof (v as IGuestLink).url === 'string';
+  typeof v === 'object' && v !== null && 'id' in v && 'rights' in v;
+
+const withUrl = (link: IGuestLink): IGuestLink =>
+  typeof link.url === 'string' ? link : { ...link, url: '' };
 
 const guestLink = (answer: unknown): IGuestLink => {
   if (!isGuestLink(answer)) throw new AccessError(t('next.failure.http'), 'unknown', 0);
@@ -288,7 +298,12 @@ export const fetchGuestLinks = async (
 ): Promise<IGuestLink[] | null> => {
   try {
     const answer = await send('GET', `${at(project)}/shares`, undefined, signal);
-    return Array.isArray(answer) ? answer.filter(isGuestLink) : null;
+    // A document's gateway answers {shares: [...]}, a design's a bare list.
+    const list =
+      typeof answer === 'object' && answer !== null && 'shares' in answer
+        ? (answer as { shares: unknown }).shares
+        : answer;
+    return Array.isArray(list) ? list.filter(isGuestLink).map(withUrl) : null;
   } catch (failure) {
     if (signal?.aborted) throw failure;
     return null;

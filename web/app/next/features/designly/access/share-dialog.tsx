@@ -48,6 +48,8 @@ export interface IShareDialogProps {
   onClaim: () => Promise<void>;
   /** The design's pages, for limiting a link without sign-in to some of them. */
   pages?: readonly IScopePage[];
+  /** What the foot carries after the link buttons: a document made of a file puts its «Отвязать» here (TCK-3202). */
+  footExtra?: ReactNode;
 }
 
 /** A view leaves in this long (styles/design-access.css, .hx-acc-view--sub[data-state='closing']). */
@@ -112,6 +114,7 @@ const ShareDialog = ({
   onCopyLink,
   onClaim,
   pages,
+  footExtra,
 }: IShareDialogProps) => {
   const action = useAction();
   const me = useMe();
@@ -231,6 +234,7 @@ const ShareDialog = ({
               </button>
             </Tooltip>
           )}
+          {footExtra}
         </div>
         <button type="button" className="hx-btn" data-variant="primary" data-size="sm" onClick={onClose}>
           {t('next.access.done')}
