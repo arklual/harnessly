@@ -31,18 +31,31 @@ type v2Titler struct {
 	run func(ctx context.Context, p wire.Provider, prompt string) (string, error)
 }
 
+// oneShotSlot is the machine's one turn for these calls, shared by every titler.
+var oneShotSlot = make(chan struct{}, 1)
+
 func newV2Titler(runtimeFile, envDir string) *v2Titler {
-	t := &v2Titler{runtimeFile: runtimeFile, envDir: envDir, slot: make(chan struct{}, 1)}
+	t := &v2Titler{runtimeFile: runtimeFile, envDir: envDir, slot: oneShotSlot}
 	t.run = t.runCLI
 	return t
 }
 
-func (t *v2Titler) Title(p wire.Provider, firstMessage, firstAnswer string) (string, error) {
-	t.slot <- struct{}{}
+// oneShot is one call of the agent's CLI with a prompt, in its turn: the titles of chats and a deck's notes made from a
+// dictation take the same slot, the machine is small.
+func (t *v2Titler) oneShot(ctx context.Context, p wire.Provider, prompt string) (string, error) {
+	select {
+	case t.slot <- struct{}{}:
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
 	defer func() { <-t.slot }()
+	return t.run(ctx, p, prompt)
+}
+
+func (t *v2Titler) Title(p wire.Provider, firstMessage, firstAnswer string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), titleCallTimeout)
 	defer cancel()
-	out, err := t.run(ctx, p, titlePrompt(firstMessage, firstAnswer))
+	out, err := t.oneShot(ctx, p, titlePrompt(firstMessage, firstAnswer))
 	if err != nil {
 		return "", err
 	}

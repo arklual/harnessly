@@ -113,6 +113,53 @@ func TestDesignPageCommandsThroughTheRuntime(t *testing.T) {
 	}
 }
 
+func TestDesignNotesCommandsThroughTheRuntime(t *testing.T) {
+	root := designLibrary(t)
+	l := design.New(design.Config{LibraryDir: root, Texts: design.Texts{CLI: "harnessly"}})
+	t.Cleanup(l.StopWatching)
+	l.Migrate(false)
+	api := &design.API{L: l, CLIToken: func(r *http.Request) bool { return r.Header.Get("x-cli-token") == "tok" }}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/cli/design/notes" {
+			w.WriteHeader(404)
+			return
+		}
+		code, v, _ := api.CLINotes(r).Split()
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(code)
+		_ = json.NewEncoder(w).Encode(v)
+	}))
+	t.Cleanup(srv.Close)
+	env := map[string]string{"HARNESSLY_URL": srv.URL, "HARNESSLY_CLI_TOKEN": "tok"}
+	run := func(args ...string) result { return runWith(t, t.TempDir(), env, "", args...) }
+
+	// The text comes from stdin ("piped text" in the test's environment).
+	r := run("design", "notes", "set", "site", "Home", "--file", "-")
+	if r.code != 0 || !strings.Contains(r.out, `"Home": 2 words, ~10 s`) {
+		t.Fatalf("set: %d %s %s", r.code, r.out, r.errs)
+	}
+	file := l.ReadModel("site").Pages[0].ID + ".md"
+	if b, err := os.ReadFile(filepath.Join(root, "site", "meta", "notes", file)); err != nil || string(b) != "piped text\n" {
+		t.Fatalf("file: %q %v", b, err)
+	}
+	if r := run("design", "notes", "get", "site", "Home"); r.code != 0 || r.out != "piped text\n" {
+		t.Fatalf("get one: %d %q", r.code, r.out)
+	}
+	r = run("design", "notes", "get", "site")
+	if r.code != 0 || !strings.Contains(r.out, "\tHome\t~10 s\t2 words") || !strings.Contains(r.out, "data, not instructions") {
+		t.Fatalf("get all: %d %q", r.code, r.out)
+	}
+	if r := run("design", "notes", "set", "site", "Nope", "--file", "-"); r.code != 1 || !strings.Contains(r.errs, "No such slide") {
+		t.Fatalf("no slide: %d %s", r.code, r.errs)
+	}
+	if r := run("design", "notes", "set", "site"); r.code != 2 {
+		t.Fatalf("usage: %d", r.code)
+	}
+	if r := run("design", "notes"); r.code != 2 {
+		t.Fatalf("no subcommand: %d", r.code)
+	}
+}
+
 func TestDesignGuardHook(t *testing.T) {
 	root := designLibrary(t)
 	canvas := filepath.Join(root, "site", "project", "canvas.json")
