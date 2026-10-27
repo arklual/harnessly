@@ -154,7 +154,12 @@ func (s *Shared) remember(st SharedState) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if have, err := os.ReadFile(s.CachePath); err == nil && string(have) == string(raw) {
+	have, err := os.ReadFile(s.CachePath)
+	if err == nil && string(have) == string(raw) {
+		return
+	}
+	// Nothing enabled and nothing cached: the missing file already reads as that.
+	if err != nil && !st.Enabled {
 		return
 	}
 	if err := os.MkdirAll(filepath.Dir(s.CachePath), 0o700); err != nil {

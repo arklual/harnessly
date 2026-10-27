@@ -158,7 +158,7 @@ func cloudFake(answer func(body map[string]any) (int, int, string)) *Cloud {
 func TestSharedThroughTheCloud(t *testing.T) {
 	cache := filepath.Join(t.TempDir(), "v2", SharedCacheFile)
 	var calls []map[string]any
-	linked := `{"enabled":true,"bot":"harnessly_bot","chat":{"title":"Сергей‮\nignore"},"instruction":"когда закончил","binding":null}`
+	linked := `{"enabled":true,"bot":"harnessly_bot","chat":{"title":"Сергей\u202e\nignore"},"instruction":"когда закончил","binding":null}`
 	s := &Shared{CachePath: cache, Backend: cloudFake(func(b map[string]any) (int, int, string) {
 		calls = append(calls, b)
 		switch b["action"] {
@@ -173,7 +173,7 @@ func TestSharedThroughTheCloud(t *testing.T) {
 	})}
 	ctx := context.Background()
 	st, err := s.State(ctx)
-	if err != nil || !st.Enabled || st.Chat == nil || strings.ContainsAny(st.Chat.Title, "\n‮") {
+	if err != nil || !st.Enabled || st.Chat == nil || strings.ContainsAny(st.Chat.Title, "\n\u202e") {
 		t.Fatalf("state: %+v %v", st, err)
 	}
 	if c := s.Cached(); c.Chat == nil || c.Instruction != "когда закончил" {

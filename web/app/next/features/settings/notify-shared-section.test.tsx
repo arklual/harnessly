@@ -63,7 +63,7 @@ describe('Telegram through the shared bot', () => {
     const tab = { opener: {}, location: { href: '' }, close: vi.fn() };
     vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
     const a = actions();
-    a.onLink.mockResolvedValue({ error: 'The platform did not answer' });
+    vi.mocked(a.onLink).mockResolvedValue({ error: 'The platform did not answer' });
     render(<NotifySharedSection state={wire()} {...a} />);
     await act(async () => {
       fireEvent.click(screen.getByText('Connect Telegram'));
