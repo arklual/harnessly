@@ -201,6 +201,7 @@ golangci:
 # The same secret scan as the public GitHub CI: a key-shaped literal (even a test fixture) is caught here, before the
 # open-source export refuses the tree.
 gitleaks:
+  extends: .hl-go
   stage: verify
   # Only the files of the commit: the shared cache restores the Go module cache into the checkout, and its
   # third-party test fixtures are not ours to scan.
