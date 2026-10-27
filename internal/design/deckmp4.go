@@ -324,9 +324,10 @@ func mp4Filter(p mp4Plan) string {
 }
 
 // mp4Args is the ffmpeg command line of the render (run in the folder of subs.ass and the text files).
-func mp4Args(in, frames, graph, out string, total int64) []string {
+func mp4Args(in, demuxer, frames, graph, out string, total int64) []string {
 	return []string{"-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-progress", "pipe:1", "-nostats",
-		"-i", in, "-f", "concat", "-safe", "0", "-i", frames,
+		"-protocol_whitelist", "file", "-f", demuxer, "-i", in,
+		"-protocol_whitelist", "file", "-f", "concat", "-safe", "0", "-i", frames,
 		"-filter_complex", graph, "-map", "[v]", "-map", "[a]",
 		"-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-r", strconv.Itoa(mp4FPS), "-pix_fmt", "yuv420p", "-threads", "2",
 		"-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", "-t", secs(total), out}
@@ -630,7 +631,7 @@ func runDeckMP4(ctx context.Context, run DeckExportRun) error {
 			}
 		}
 		tmp := filepath.Join(work, "out.mp4")
-		if err := runFFmpeg(ctx, bin, work, mp4Args(filepath.Join(dir, recMediaFile), "frames.txt", mp4Filter(plan), tmp, total), total,
+		if err := runFFmpeg(ctx, bin, work, mp4Args(filepath.Join(dir, recMediaFile), recDemuxer(meta.Mime), "frames.txt", mp4Filter(plan), tmp, total), total,
 			func(p float64) { progress(mp4FramesShare + (1-mp4FramesShare)*p*0.98) }); err != nil {
 			return err
 		}

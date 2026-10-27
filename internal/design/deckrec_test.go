@@ -42,6 +42,8 @@ func postJSON(a func(*http.Request) Answer, method, body string) (int, map[strin
 	return ans.Status, out
 }
 
+const ebml = "\x1a\x45\xdf\xa3"
+
 func TestRecChunksAreInOrderAndIdempotent(t *testing.T) {
 	l, _, id, pages := deckLibrary(t)
 	m, err := l.CreateRec(id, true, "video/webm")
@@ -52,7 +54,7 @@ func TestRecChunksAreInOrderAndIdempotent(t *testing.T) {
 		t.Fatalf("meta %+v", m)
 	}
 	put := func(seq int, s string) error { return l.AppendRecChunk(id, m.ID, seq, strings.NewReader(s)) }
-	if err := put(0, "aaa"); err != nil {
+	if err := put(0, ebml+"aaa"); err != nil {
 		t.Fatal(err)
 	}
 	if err := put(1, "bb"); err != nil {
@@ -75,7 +77,7 @@ func TestRecChunksAreInOrderAndIdempotent(t *testing.T) {
 	if err := put(2, "c"); err != nil {
 		t.Fatal(err)
 	}
-	if got := readFileT(t, filepath.Join(l.recDir(id, m.ID), recMediaFile)); got != "aaabbc" {
+	if got := readFileT(t, filepath.Join(l.recDir(id, m.ID), recMediaFile)); got != ebml+"aaabbc" {
 		t.Fatalf("av.webm = %q", got)
 	}
 	if _, err := l.FinishRec(id, m.ID, 1500); err != nil {
@@ -84,7 +86,7 @@ func TestRecChunksAreInOrderAndIdempotent(t *testing.T) {
 	if err := put(3, "d"); err != errRecFinished {
 		t.Fatalf("a chunk after the finish: %v", err)
 	}
-	if err := put(0, "zzz"); err != nil {
+	if err := put(0, ebml+"zzz"); err != nil {
 		t.Fatalf("a repeat after the finish is still a no-op: %v", err)
 	}
 }
@@ -105,13 +107,15 @@ func TestRecRoutes(t *testing.T) {
 	chunk := func(seq int, body string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest(http.MethodPost, "/x?artifact="+id+"&rec="+rec+"&seq="+strconv.Itoa(seq), strings.NewReader(body))
+		r.Header.Set("Content-Type", "video/webm;codecs=vp9,opus")
+		r.Header.Set("Content-Type", "video/webm;codecs=vp9,opus")
 		a.DeckRecChunk(w, r)
 		return w
 	}
-	if w := chunk(0, "0123456789"); w.Code != 204 {
+	if w := chunk(0, ebml+"0123456789"); w.Code != 204 {
 		t.Fatalf("chunk 0: %d %s", w.Code, w.Body)
 	}
-	if w := chunk(0, "0123456789"); w.Code != 204 {
+	if w := chunk(0, ebml+"0123456789"); w.Code != 204 {
 		t.Fatalf("chunk 0 again: %d", w.Code)
 	}
 	w := chunk(3, "x")
@@ -184,7 +188,7 @@ const missingRecID = "00000000000000000000000000"
 func TestRecMediaServesRanges(t *testing.T) {
 	l, a, id, _ := deckLibrary(t)
 	m, _ := l.CreateRec(id, false, "audio/webm")
-	body := bytes.Repeat([]byte("0123456789"), 10)
+	body := append([]byte(ebml), bytes.Repeat([]byte("0123456789"), 10)...)
 	if err := l.AppendRecChunk(id, m.ID, 0, bytes.NewReader(body)); err != nil {
 		t.Fatal(err)
 	}
@@ -197,11 +201,12 @@ func TestRecMediaServesRanges(t *testing.T) {
 		a.DeckRecMedia(w, r)
 		return w
 	}
-	w := get("bytes=10-19")
-	if w.Code != 206 || w.Body.String() != "0123456789" || w.Header().Get("Content-Range") != "bytes 10-19/100" || w.Header().Get("Content-Type") != "audio/webm" {
+	w := get("bytes=14-23")
+	if w.Code != 206 || w.Body.String() != "0123456789" || w.Header().Get("Content-Range") != "bytes 14-23/104" || w.Header().Get("Content-Type") != "audio/webm" || w.Header().Get("X-Content-Type-Options") != "nosniff" ||
+		w.Header().Get("Content-Security-Policy") != "default-src 'none'; sandbox" || w.Header().Get("Content-Disposition") != `inline; filename="recording.webm"` {
 		t.Fatalf("range: %d %q %v", w.Code, w.Body, w.Header())
 	}
-	if w := get(""); w.Code != 200 || w.Body.Len() != 100 || w.Header().Get("Accept-Ranges") != "bytes" {
+	if w := get(""); w.Code != 200 || w.Body.Len() != 104 || w.Header().Get("Accept-Ranges") != "bytes" {
 		t.Fatalf("whole: %d %d", w.Code, w.Body.Len())
 	}
 	w = httptest.NewRecorder()
@@ -245,7 +250,112 @@ func TestRecRetakeIsInTheSummary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The transcript is built behind the finish; the folder must not go while it is.
+	for end := time.Now().Add(20 * time.Second); time.Now().Before(end) && fileSize(filepath.Join(l.recDir(id, m.ID), recTranscriptFile)) == 0; {
+		time.Sleep(20 * time.Millisecond)
+	}
 	if len(got.Retaken) != 1 || got.Retaken[0] != 2 || len(got.Summary.Takes) != 3 {
 		t.Fatalf("retaken %v takes %+v", got.Retaken, got.Summary.Takes)
+	}
+}
+
+func TestRecMimeIsAllowlisted(t *testing.T) {
+	for in, want := range map[string]string{
+		"video/webm":                    "video/webm",
+		"VIDEO/WEBM;codecs=vp9,opus":    "video/webm;codecs=vp9,opus",
+		"video/mp4; codecs=avc1.42E01E": "video/mp4;codecs=avc1.42E01E",
+		"audio/ogg;codecs=opus":         "audio/ogg;codecs=opus",
+		"audio/webm":                    "audio/webm",
+	} {
+		if _, got, ok := cleanRecMime(in); !ok || got != want {
+			t.Errorf("%q -> %q %v, want %q", in, got, ok, want)
+		}
+	}
+	for _, bad := range []string{"text/html", "video/x-flv", "video/", "image/svg+xml", "video/webm;charset=utf-8", "video/webm;codecs=a b",
+		"video/webm;codecs=\"x;y\"", "video/webm;codecs=<script>", strings.Repeat("a", 200), ""} {
+		if _, got, ok := cleanRecMime(bad); ok {
+			t.Errorf("%q was taken as %q", bad, got)
+		}
+	}
+	// A stored mime that is not on the list is served as bytes.
+	l, a, id, _ := deckLibrary(t)
+	m, _ := l.CreateRec(id, false, "audio/webm")
+	m.Mime = "text/html"
+	if err := l.writeRecMeta(id, m); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.AppendRecChunk(id, m.ID, 0, strings.NewReader(ebml)); err != errRecFormat {
+		t.Fatalf("a mime off the list takes no bytes: %v", err)
+	}
+	m.Mime = "audio/webm"
+	_ = l.writeRecMeta(id, m)
+	_ = l.AppendRecChunk(id, m.ID, 0, strings.NewReader(ebml+"x"))
+	m.Mime = "text/html"
+	_ = l.writeRecMeta(id, m)
+	w := httptest.NewRecorder()
+	a.DeckRecMedia(w, httptest.NewRequest(http.MethodGet, "/x?artifact="+id+"&rec="+m.ID, nil))
+	if w.Header().Get("Content-Type") != "application/octet-stream" || w.Header().Get("Content-Disposition") != `inline; filename="recording.bin"` {
+		t.Errorf("served as %v", w.Header())
+	}
+}
+
+func TestRecChunkChecksTheContainer(t *testing.T) {
+	l, _, id, _ := deckLibrary(t)
+	for mime, good := range map[string]string{"video/mp4": "\x00\x00\x00\x18ftypisom", "audio/ogg": "OggS\x00", "video/webm": ebml} {
+		m, err := l.CreateRec(id, false, mime)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := l.AppendRecChunk(id, m.ID, 0, strings.NewReader("<html><script>alert(1)</script></html>")); err != errRecFormat {
+			t.Errorf("%s: html was taken: %v", mime, err)
+		}
+		if fileSize(filepath.Join(l.recDir(id, m.ID), recMediaFile)) != 0 {
+			t.Errorf("%s: bytes were kept", mime)
+		}
+		if err := l.AppendRecChunk(id, m.ID, 0, strings.NewReader(good)); err != nil {
+			t.Errorf("%s: %v", mime, err)
+		}
+		// The check is on the first chunk only; a later one is the rest of the stream.
+		if err := l.AppendRecChunk(id, m.ID, 1, strings.NewReader("tail")); err != nil {
+			t.Errorf("%s: %v", mime, err)
+		}
+	}
+	// A short first chunk is not a container either.
+	m, _ := l.CreateRec(id, false, "video/webm")
+	if err := l.AppendRecChunk(id, m.ID, 0, strings.NewReader("\x1a\x45")); err != errRecFormat {
+		t.Errorf("short chunk: %v", err)
+	}
+}
+
+func TestRecChunkRefusesWhatAFormCanSend(t *testing.T) {
+	l, a, id, _ := deckLibrary(t)
+	m, _ := l.CreateRec(id, false, "video/webm")
+	send := func(ct, site string) int {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(http.MethodPost, "/x?artifact="+id+"&rec="+m.ID+"&seq=0", strings.NewReader(ebml+"x"))
+		if ct != "" {
+			r.Header.Set("Content-Type", ct)
+		}
+		if site != "" {
+			r.Header.Set("Sec-Fetch-Site", site)
+		}
+		a.DeckRecChunk(w, r)
+		return w.Code
+	}
+	for _, ct := range []string{"", "text/plain", "multipart/form-data; boundary=x", "application/x-www-form-urlencoded", "text/html"} {
+		if code := send(ct, ""); code != 415 {
+			t.Errorf("content type %q: %d", ct, code)
+		}
+	}
+	if code := send("video/webm", "cross-site"); code != 403 {
+		t.Errorf("cross-site: %d", code)
+	}
+	if fileSize(filepath.Join(l.recDir(id, m.ID), recMediaFile)) != 0 {
+		t.Error("a refused chunk was kept")
+	}
+	for _, ct := range []string{"application/octet-stream", "video/webm;codecs=vp9", "audio/webm"} {
+		if code := send(ct, "same-origin"); code != 204 {
+			t.Errorf("content type %q: %d", ct, code)
+		}
 	}
 }

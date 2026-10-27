@@ -1,12 +1,14 @@
 package design
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -47,7 +49,66 @@ const (
 	recStale     = 20 * time.Minute // a recording nobody writes to for this long was abandoned
 )
 
-var recMimes = []string{"video/", "audio/"}
+// recMimeTypes are the containers a recording may be in, with what each one starts with and the demuxer ffmpeg is told
+// to read it with (the name is never guessed from the bytes).
+var recMimeTypes = map[string]struct {
+	Ext, Demuxer string
+	Magic        func(head []byte) bool
+}{
+	"video/webm": {"webm", "matroska", magicEBML},
+	"audio/webm": {"webm", "matroska", magicEBML},
+	"video/mp4":  {"mp4", "mp4", magicFtyp},
+	"audio/ogg":  {"ogg", "ogg", magicOgg},
+}
+
+func magicEBML(h []byte) bool {
+	return len(h) >= 4 && h[0] == 0x1A && h[1] == 0x45 && h[2] == 0xDF && h[3] == 0xA3
+}
+func magicFtyp(h []byte) bool { return len(h) >= 8 && string(h[4:8]) == "ftyp" }
+func magicOgg(h []byte) bool  { return len(h) >= 4 && string(h[:4]) == "OggS" }
+
+var recCodecsRe = regexp.MustCompile(`^[A-Za-z0-9.+_-]+(,[A-Za-z0-9.+_-]+)*$`)
+
+// cleanRecMime is the mime a recording is created with: one of recMimeTypes with, at most, a codecs parameter of plain
+// names. It returns the base type and the mime to keep (the base, then the codecs); false for anything else.
+func cleanRecMime(mime string) (base, keep string, ok bool) {
+	if len(mime) > 100 {
+		return "", "", false
+	}
+	// Not mime.ParseMediaType: a browser writes codecs=vp9,opus unquoted, which that refuses.
+	parts := strings.Split(mime, ";")
+	b := strings.ToLower(strings.TrimSpace(parts[0]))
+	if _, known := recMimeTypes[b]; !known {
+		return "", "", false
+	}
+	keep = b
+	for _, p := range parts[1:] {
+		k, v, found := strings.Cut(strings.TrimSpace(p), "=")
+		if !found || strings.ToLower(k) != "codecs" || !recCodecsRe.MatchString(v) || strings.Contains(keep, ";") {
+			return "", "", false
+		}
+		keep += ";codecs=" + v
+	}
+	return b, keep, true
+}
+
+// recBase is the allowlisted base type of a stored mime; "" when it is none (a recording from before the list).
+func recBase(mime string) string {
+	b, _, _ := strings.Cut(mime, ";")
+	b = strings.ToLower(strings.TrimSpace(b))
+	if _, ok := recMimeTypes[b]; ok {
+		return b
+	}
+	return ""
+}
+
+// recDemuxer is the ffmpeg input format of a recording.
+func recDemuxer(mime string) string {
+	if t, ok := recMimeTypes[recBase(mime)]; ok {
+		return t.Demuxer
+	}
+	return "matroska"
+}
 
 // errRecNext is a chunk out of order: the one wanted is Next.
 type errRecNext struct{ Next int }
@@ -58,6 +119,7 @@ var (
 	errRecGone     = errors.New("no such recording")
 	errRecFinished = errors.New("recording is finished")
 	errRecTooBig   = errors.New("recording is too big")
+	errRecFormat   = errors.New("not the format the recording was started in")
 )
 
 var recLocks sync.Map
@@ -181,6 +243,14 @@ func (l *Library) AppendRecChunk(id, rec string, seq int, body io.Reader) error 
 	}
 	if _, err := f.Seek(st.Size, io.SeekStart); err != nil {
 		return err
+	}
+	if st.Size == 0 {
+		var head [12]byte
+		got, _ := io.ReadFull(body, head[:])
+		if t := recMimeTypes[recBase(meta.Mime)]; t.Magic == nil || !t.Magic(head[:got]) {
+			return errRecFormat
+		}
+		body = io.MultiReader(bytes.NewReader(head[:got]), body)
 	}
 	n, err := io.Copy(f, io.LimitReader(body, recChunkMax+1))
 	if err != nil {
@@ -421,6 +491,9 @@ func recFailAnswer(r *http.Request, err error) Answer {
 	case errors.Is(err, errRecFinished):
 		return JSON(r, http.StatusConflict, jsvalue.NewObject("error", locale.Pick("The recording is finished", "Запись уже закончена"),
 			"code", "finished"), noStore())
+	case errors.Is(err, errRecFormat):
+		return JSON(r, http.StatusUnsupportedMediaType, errorBody(locale.Pick("The bytes are not in the format the recording was started in",
+			"Данные не в том формате, в котором начата запись")), noStore())
 	case errors.Is(err, errRecTooBig):
 		return JSON(r, http.StatusRequestEntityTooLarge, errorBody(locale.Pick("The recording is too big", "Запись слишком большая")), noStore())
 	}
@@ -467,15 +540,10 @@ func (a *API) DeckRec(r *http.Request) Answer {
 	camera, _ := Field(body, "camera").(bool)
 	mime, _ := Field(body, "mime").(string)
 	mime = strings.TrimSpace(mime)
-	okMime := len(mime) <= 100
-	if okMime {
-		okMime = false
-		for _, p := range recMimes {
-			okMime = okMime || strings.HasPrefix(mime, p)
-		}
-	}
+	_, mime, okMime := cleanRecMime(mime)
 	if !okMime {
-		return JSON(r, http.StatusBadRequest, errorBody(locale.Pick("A recording is video/* or audio/*", "Запись — video/* или audio/*")), noStore())
+		return JSON(r, http.StatusBadRequest, errorBody(locale.Pick("Not a recording format: video/webm, video/mp4, audio/webm or audio/ogg",
+			"Такой формат записи не поддерживается: нужен video/webm, video/mp4, audio/webm или audio/ogg")), noStore())
 	}
 	m, err := a.L.CreateRec(artifact, camera, mime)
 	if err != nil {
@@ -501,6 +569,15 @@ func (a *API) recBodyGuard(w http.ResponseWriter, r *http.Request, method string
 		writeAnswer(w, Empty(http.StatusMethodNotAllowed, h))
 		return "", "", false
 	}
+	if r.Method == http.MethodPost && !recSimpleSafe(r) {
+		writeAnswer(w, JSON(r, http.StatusUnsupportedMediaType, errorBody(locale.Pick("A recording chunk is sent as application/octet-stream, video/* or audio/*",
+			"Кусок записи отправляется как application/octet-stream, video/* или audio/*")), noStore()))
+		return "", "", false
+	}
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "same-site" && site != "none" {
+		writeAnswer(w, JSON(r, http.StatusForbidden, errorBody("Forbidden"), noStore()))
+		return "", "", false
+	}
 	artifact, rec = QueryString(r, "artifact"), QueryString(r, "rec")
 	if !IsLibraryID(artifact) || !IsPageID(rec) {
 		writeAnswer(w, badRecRequest(r))
@@ -511,6 +588,15 @@ func (a *API) recBodyGuard(w http.ResponseWriter, r *http.Request, method string
 		return "", "", false
 	}
 	return artifact, rec, true
+}
+
+// recSimpleSafe says the request has a Content-Type a page cannot send across sites without a preflight: the bytes of
+// a recording, or JSON. text/plain, forms and no type at all are what a cross-site form sends, so they are refused.
+func recSimpleSafe(r *http.Request) bool {
+	// Only the type counts; a recorder's own type has unquoted commas in its codecs, which a parser refuses.
+	ct, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";")
+	ct = strings.ToLower(strings.TrimSpace(ct))
+	return ct == "application/octet-stream" || ct == "application/json" || strings.HasPrefix(ct, "video/") || strings.HasPrefix(ct, "audio/")
 }
 
 // DeckRecChunk is POST ?artifact=&rec=&seq= with webm bytes (edit): 204, the same seq again changes nothing, a seq out
@@ -629,8 +715,15 @@ func (a *API) DeckRecMedia(w http.ResponseWriter, r *http.Request) {
 		writeAnswer(w, recGoneAnswer(r))
 		return
 	}
-	mime, _, _ := strings.Cut(meta.Mime, ";")
-	w.Header().Set("Content-Type", strings.TrimSpace(mime))
-	w.Header().Set("Cache-Control", "private, no-cache")
+	ctype, ext := "application/octet-stream", "bin"
+	if t, ok := recMimeTypes[recBase(meta.Mime)]; ok {
+		ctype, ext = recBase(meta.Mime), t.Ext
+	}
+	h := w.Header()
+	h.Set("Content-Type", ctype)
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	h.Set("Content-Disposition", `inline; filename="recording.`+ext+`"`)
+	h.Set("Cache-Control", "private, no-cache")
 	http.ServeContent(w, r, recMediaFile, st.ModTime(), f)
 }

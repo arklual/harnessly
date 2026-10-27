@@ -509,7 +509,7 @@ func (l *Library) buildRecTranscript(ctx context.Context, id, rec string) error 
 	if bin := DeckFFmpeg(); bin != "" && fileSize(filepath.Join(dir, recMediaFile)) > 0 {
 		cctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 		defer cancel()
-		cmd := recNice(cctx, bin, "-hide_banner", "-nostdin", "-i", filepath.Join(dir, recMediaFile), "-vn",
+		cmd := recNice(cctx, bin, "-hide_banner", "-nostdin", "-protocol_whitelist", "file", "-f", recDemuxer(meta.Mime), "-i", filepath.Join(dir, recMediaFile), "-vn",
 			"-af", "silencedetect=noise="+recSilenceNoise+":d="+recSilenceMinSec, "-f", "null", "-")
 		out, _ := cmd.CombinedOutput()
 		silences = parseSilences(string(out), meta.DurationMs)

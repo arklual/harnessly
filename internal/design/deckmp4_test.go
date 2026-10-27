@@ -119,9 +119,12 @@ func TestMP4FilterGraph(t *testing.T) {
 			t.Errorf("missing %q in\n%s", frag, got)
 		}
 	}
-	args := mp4Args("av.webm", "frames.txt", "G", "out.mp4", 7000)
+	args := mp4Args("av.webm", "matroska", "frames.txt", "G", "out.mp4", 7000)
 	if args[len(args)-1] != "out.mp4" || !reflect.DeepEqual(args[len(args)-3:len(args)-1], []string{"-t", "7.000"}) {
 		t.Errorf("args %v", args)
+	}
+	if j := strings.Join(args, " "); !strings.Contains(j, "-protocol_whitelist file -f matroska -i av.webm -protocol_whitelist file -f concat -safe 0 -i frames.txt") {
+		t.Errorf("inputs are not pinned: %s", j)
 	}
 }
 
