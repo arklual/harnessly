@@ -61,4 +61,32 @@ describe('the guest design screen', () => {
     expect(screen.queryByRole('menuitem', { name: 'Open in the browser' })).toBeNull();
     expect(open).not.toHaveBeenCalled();
   });
+
+  it('opens the design over the whole screen and leaves it by Esc or F', () => {
+    const { container } = render(<GuestApp config={config} />);
+    const root = container.querySelector('.hx-guest');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
+    expect(root?.getAttribute('data-full')).toBe('on');
+    expect(container.querySelector('.hx-site')?.getAttribute('data-full')).toBe('true');
+    expect(screen.getByRole('button', { name: /Exit/ })).toBeTruthy();
+
+    fireEvent.keyDown(window, { key: 'Escape', code: 'Escape' });
+    expect(root?.getAttribute('data-full')).toBe('left');
+    expect(container.querySelector('.hx-site')?.getAttribute('data-full')).toBe('false');
+
+    fireEvent.keyDown(window, { key: 'f', code: 'KeyF' });
+    expect(root?.getAttribute('data-full')).toBe('on');
+    fireEvent.keyDown(window, { key: 'а', code: 'KeyF' });
+    expect(root?.getAttribute('data-full')).toBe('left');
+  });
+
+  it('leaves the keys to a field the guest types in', () => {
+    const { container } = render(<GuestApp config={config} />);
+    const field = document.createElement('input');
+    document.body.appendChild(field);
+    fireEvent.keyDown(field, { key: 'f', code: 'KeyF' });
+    expect(container.querySelector('.hx-guest')?.getAttribute('data-full')).toBe('off');
+    field.remove();
+  });
 });
