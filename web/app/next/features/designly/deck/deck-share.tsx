@@ -1,5 +1,6 @@
-// «Поделиться» of a deck: who opens it (the team, everyone by link, only the person), how a link opens, what guests may
-// do, the link and «Посмотреть как гость». It sits on the project's access (the team's level, the deck's guest link) and
+// «Поделиться» of a deck: who opens it (the team, everyone by link, only the person), what the team may do with it
+// (look, comment, edit: an editor opens the same editor), the people invited by address with their roles, how a link
+// opens, what guests may do (a link without sign-in is never more than comments), the link and «Посмотреть как гость». It sits on the project's access (the team's level, the deck's guest link) and
 // changes nothing on screen until the gateway has answered. The deck's link is the first live link whose `view` carries
 // a deck mode; the flags are in that `view` (deck/deck-link-view.ts). Turning the PDF on publishes the deck's PDF for
 // guests first (an export with `publish`), and only then changes the link.
@@ -10,10 +11,13 @@ import {
   createGuestLink,
   putTeam,
   revokeGuestLink,
+  type TTeamLevel,
   type IGuestLink,
   type IProjectAccess,
   type TGuestRights,
 } from '@/next/features/designly/access/api';
+import AccessAdd from '@/next/features/designly/access/access-add';
+import AccessPeople from '@/next/features/designly/access/access-people';
 import { copyText } from '@/next/features/designly/access/copy-link';
 import { useAction } from '@/next/features/designly/access/use-action';
 import { useGuestLinks } from '@/next/features/designly/access/use-guest-links';
@@ -40,6 +44,9 @@ import { toast } from '@/next/ui/toast';
 import { t } from '@/next/i18n';
 import type { MachineId } from '@/next/protocol/v2';
 import { useDeck } from '@/next/stores/deck';
+import { useMe } from '@/next/stores/me';
+import '@/next/styles/design-access.css';
+import '@/next/styles/deck-share.css';
 
 export interface IDeckShareProps {
   /** The machine the deck lives on: the PDF for guests is built there. */
@@ -67,6 +74,17 @@ const OPENS_KEY = {
   video: 'next.deck.share.video',
 } as const satisfies Record<TDeckOpens, string>;
 
+/** What the team may do once the deck is open to it; «none» is the audience «Только я». */
+const TEAM_PICK = ['view', 'comment', 'edit'] as const satisfies readonly TTeamLevel[];
+type TTeamPick = (typeof TEAM_PICK)[number];
+const TEAM_KEY = {
+  view: 'next.deck.share.teamView',
+  comment: 'next.deck.share.teamComment',
+  edit: 'next.deck.share.teamEdit',
+} as const satisfies Record<TTeamPick, string>;
+/** The level a team gets when the deck is opened to it and it had none. */
+const TEAM_DEFAULT: TTeamPick = 'comment';
+
 const rightsOf = (comments: boolean): TGuestRights => (comments ? 'comment' : 'view');
 
 const DeckShare = ({ machine, project, title, closing, onAsGuest }: IDeckShareProps) => {
@@ -74,6 +92,7 @@ const DeckShare = ({ machine, project, title, closing, onAsGuest }: IDeckSharePr
   const access = useProjectAccess(project);
   const guests = useGuestLinks(project);
   const action = useAction();
+  const me = useMe();
   // What the toggles say while there is no link yet: they become the link's when it is made.
   const [draft, setDraft] = useState<IDeckLinkFlags & { comments: boolean }>({
     ...DECK_LINK_DEFAULT,
@@ -143,8 +162,15 @@ const DeckShare = ({ machine, project, title, closing, onAsGuest }: IDeckSharePr
       const outcome = await revokeAll(live, (id) => revokeGuestLink(project, id));
       dropLinks(outcome.revoked);
       if (outcome.failed.length > 0) throw new Error(t('next.deck.share.revokeFailed'));
-      takeAccess(await putTeam(project, next === DECK_AUDIENCE.team ? 'comment' : 'none'));
+      // The team keeps the level it has (an «edit» stays «edit»); one it had none of gets the default.
+      const level = team !== null && team !== 'none' ? team : TEAM_DEFAULT;
+      takeAccess(await putTeam(project, next === DECK_AUDIENCE.team ? level : 'none'));
     });
+  };
+
+  const pickTeam = (next: TTeamPick) => {
+    if (next === team) return;
+    void action.run(`team:${next}`, async () => takeAccess(await putTeam(project, next)));
   };
 
   const change = (key: string, next: Partial<IDeckLinkFlags & { comments: boolean }>) => {
@@ -163,6 +189,9 @@ const DeckShare = ({ machine, project, title, closing, onAsGuest }: IDeckSharePr
       );
     });
   };
+
+  /** What the project's access blocks (the add field, the people) take: the popover's one action and the fresh state. */
+  const section = (current: IProjectAccess) => ({ project, access: current, action, onNext: takeAccess });
 
   const copy = () => {
     if (!link) return;
@@ -198,6 +227,35 @@ const DeckShare = ({ machine, project, title, closing, onAsGuest }: IDeckSharePr
           </button>
         ))}
       </div>
+      {team !== null && team !== 'none' && (
+        <>
+          <div className="hx-deck-share__h">{t('next.deck.share.teamCan')}</div>
+          <div className="hx-deck-share__seg" role="radiogroup" aria-label={t('next.deck.share.teamCan')}>
+            {TEAM_PICK.map((level) => (
+              <button
+                key={level}
+                type="button"
+                role="radio"
+                aria-checked={team === level}
+                data-on={team === level ? '1' : '0'}
+                disabled={!ready || !idle}
+                onClick={() => pickTeam(level)}
+              >
+                {t(TEAM_KEY[level])}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {access.state.k === ACCESS.ready && (
+        <div className="hx-deck-share__people">
+          <div className="hx-deck-share__h">{t('next.deck.share.people')}</div>
+          <AccessAdd {...section(access.state.access)} compact />
+          {(access.state.access.people ?? []).length > 0 && (
+            <AccessPeople {...section(access.state.access)} me={me.k === 'ready' ? me.me.email : null} />
+          )}
+        </div>
+      )}
       <div className="hx-deck-share__h">{t('next.deck.share.how')}</div>
       <div className="hx-deck-share__seg" role="radiogroup" aria-label={t('next.deck.share.how')}>
         {OPENS.map((o) => (

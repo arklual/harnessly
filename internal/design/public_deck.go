@@ -42,7 +42,7 @@ type publicDeck struct {
 // publicKind is the index's `kind`: a project that keeps deck settings is a deck. Everything else is null, which the
 // guest page reads as an ordinary design.
 func (a *API) publicKind(lib *Library, project string) *string {
-	if isRealFile(filepath.Join(lib.ArtifactDir(project), filepath.FromSlash(DeckSettingsFile))) {
+	if lib.IsDeck(project) {
 		k := publicKindSlides
 		return &k
 	}

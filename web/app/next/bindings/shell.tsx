@@ -68,6 +68,7 @@ import SettingsScreen from '@/next/bindings/settings';
 import DesignlyView from '@/next/bindings/designly';
 import DeckCreateView from '@/next/bindings/designly-deck-new';
 import DesignlySite from '@/next/bindings/designly-site';
+import SiteWait from '@/next/features/designly/site-wait';
 import InviteAccept from '@/next/features/designly/access/invite-accept';
 import { useProjectDialog, useResumeDialog } from '@/next/bindings/shell-dialogs';
 import { useAppUpdate } from '@/next/bindings/use-app-update';
@@ -748,6 +749,7 @@ const Shell = ({ owner }: IShellProps) => {
       {route.kind === ROUTE.stats && <LegacyScreen screen={LEGACY_SCREEN.stats} />}
       {route.kind === ROUTE.efficiency && <LegacyScreen screen={LEGACY_SCREEN.efficiency} />}
       {route.kind === ROUTE.invite && <InviteAccept key={route.token} token={route.token} />}
+      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.site && !model.active && <SiteWait />}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.site && model.active && (
         <RailSite
           key={`${model.active}/${route.id}/${tabs.activeId}`}

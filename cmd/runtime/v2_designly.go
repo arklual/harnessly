@@ -106,7 +106,13 @@ func (d *v2Designly) state() designlyState {
 	return d.load()
 }
 
-func kindOf(st designlyState, id string) wire.DesignKind {
+// kindOf is a project's kind. A deck says so in its own folder (meta/deck.json, which every deck has): the library is
+// shared, so a deck another runtime made is a deck here too, though this runtime's state file never heard of it
+// (TCK-3206: a teammate's runtime listed a colleague's deck as a site and opened its slide as a plain page).
+func kindOf(st designlyState, lib *design.Library, id string) wire.DesignKind {
+	if lib.IsDeck(id) {
+		return wire.DesignSlides
+	}
 	if k, ok := st.Kinds[id]; ok && slicesContainsKind(k) {
 		return k
 	}
@@ -393,7 +399,7 @@ func (d *v2Designly) Library(ctx context.Context) (wire.DesignLibrary, error) {
 	now := time.Now()
 	for _, a := range arts {
 		dir := lib.ArtifactDir(a.ID)
-		item := wire.DesignArtifact{ID: a.ID, Title: a.Title, UpdatedAt: wire.Ms(a.UpdatedAt), Kind: kindOf(st, a.ID), Pinned: st.Pinned[a.ID],
+		item := wire.DesignArtifact{ID: a.ID, Title: a.Title, UpdatedAt: wire.Ms(a.UpdatedAt), Kind: kindOf(st, lib, a.ID), Pinned: st.Pinned[a.ID],
 			ProjectPath: a.ProjectPath, Boards: []wire.DesignBoard{}, Convs: []string{}, Role: wire.DesignRole(lib.RoleOf(a.ID, me, now))}
 		if a.Cover != nil && *a.Cover != "" {
 			item.Cover = a.Cover
