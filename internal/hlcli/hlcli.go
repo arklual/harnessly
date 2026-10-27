@@ -95,6 +95,15 @@ func Run(args []string, env Env) int {
 		return exitOK
 	case errors.Is(err, errHelp):
 		return exitOK
+	}
+	var code exitCode
+	if errors.As(err, &code) {
+		if code.msg != "" {
+			fmt.Fprintln(env.Stderr, "harnessly: "+code.msg)
+		}
+		return code.code
+	}
+	switch {
 	case errors.Is(err, errUsage):
 		fmt.Fprintln(env.Stderr, "harnessly: "+strings.TrimPrefix(err.Error(), errUsage.Error()+": "))
 		fmt.Fprintln(env.Stderr, "Run `harnessly --help` for the commands.")
@@ -189,6 +198,8 @@ func (c *cli) run(args []string) error {
 		return c.hook(rest)
 	case "notify":
 		return c.notify(rest)
+	case "ask":
+		return c.ask(rest)
 	case "peers", "peer":
 		return c.peers(rest)
 	}

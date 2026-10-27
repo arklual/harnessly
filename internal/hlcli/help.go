@@ -55,6 +55,15 @@ TELEGRAM NOTIFICATIONS (bots the person linked in Settings → Notifications)
                                     Use a bot only as its instruction says. Prints "sent → …", or exits 1 with
                                     "refused: <reason> — <why>".
 
+ASK A PERSON (through the same bots; the person sets who and where in Settings → Notifications)
+  harnessly ask people              the people you may tag, who may approve, the chats, the default wait
+  harnessly ask --to NAME [--option A --option B] [--details TEXT] [--timeout 30m] QUESTION...
+                                    asks in the chat with the person tagged and waits for the answer: prints
+                                    "asked ask_… → …" at once, then "answered by @x: …". Exit 4: no answer in time
+  harnessly ask approve --to NAME [--link URL] [--details TEXT] WHAT...
+                                    an approval with buttons: exit 0 approved, 3 changes requested or only a comment
+  harnessly ask wait|status|cancel ask_…   wait again, show the replies (new ones marked), call it off
+
 DESIGN PROJECTS
   harnessly design page list <project>        the pages of a design project: id, title, board file
   harnessly design page create <project> --title TITLE [--file NAME.dc.html] [--route /path] [--variant-of PAGE]
@@ -199,6 +208,27 @@ NAME is the bot's name as the list prints it (any case), its @username or its id
 and writes to the chat the person bound; the message is the bot's, not yours, so write it to the person: short, what
 happened and what is needed from them. Each bot comes with the person's instruction of when to use it: follow it, and
 never send routine progress. At most 20 messages a minute through one bot; 16000 characters at most.
+`,
+	"ask": `harnessly ask [approve] --to NAME [--bot BOT] [--option TEXT]... [--details TEXT] [--link URL] [--timeout D] QUESTION...
+harnessly ask people | list | wait ID | status ID | cancel ID
+
+  harnessly ask --to Anna "Which port does the staging API listen on? I see 8080 and 3000 in the configs"
+  harnessly ask --to @lead --option "Ship today" --option "Wait for QA" "The fix is ready, CI is green. Ship now?"
+  harnessly ask approve --to Lead --link https://example.com/rfc/42 "RFC: move sessions to the new store"
+
+Ask when you are truly stuck on something only a person knows or must decide: not for routine progress, not for
+what you can find out yourself. The question goes to a Telegram chat through a bot the person linked, with the person
+tagged (NAME is a contact from "harnessly ask people", or any @username unless the person allowed only contacts);
+they answer with a button, a reply, or in harnessly's page. Write it to them: one question, the context they need to
+answer without opening anything, the options you see.
+
+The command waits (up to --timeout: minutes or 30m/2h; the person's default otherwise) and prints the answer.
+In Claude Code run it as a background Bash command (run_in_background) and go on with what does not depend on it:
+you are told when it ends, and the person sees "waiting for an answer from …" beside the chat. Stopping that task
+calls the question off. --no-wait prints the id only; "harnessly ask wait ID" waits for it later.
+Exit codes: 0 answered / approved, 3 approval not given (read the comment), 4 no answer in time or called off,
+1 refused (the reason says why: rate limit, no bot, unknown person…). Without an answer, decide yourself if it is safe
+and say so, or stop and leave the question for the person.
 `,
 	"workspaces": "harnessly workspaces\n\nList the workspaces: id, name and folders. -w takes the id.\n",
 	"api-guide":  "harnessly api-guide\n\nPrint the runtime's HTTP API for agents: the /api/cli routes with their payloads.\n",
