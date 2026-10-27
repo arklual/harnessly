@@ -53,6 +53,8 @@ type PickWant struct {
 	Plan bool
 	// Command is the tool call the permission asks about ("" for a plan, or when the gate did not know it).
 	Command string
+	// Cwd is the session's working directory: the one a «cd <dir> &&» of the command may be left out for.
+	Cwd string
 }
 
 // OptionLabel is a menu line's text without its number: "2. Yes, and don't ask again" → "Yes, and don't ask again".
@@ -80,56 +82,92 @@ func optionOf(options []string, n int) (string, bool) {
 	return "", false
 }
 
-// commandKeys are the pieces of a tool call's summary a dialog shows: the start of its first line, and, for a path the
-// dialog shortens from the left, its end. A dialog that wraps or truncates a long command still carries one of them.
-// They are spaceless (see squash), and a leading «cd <dir> &&» is also tried without: Claude 2.1.311 leaves out the
-// one that goes nowhere.
-func commandKeys(summary string) []string {
-	line, _, _ := strings.Cut(strings.TrimSpace(summary), "\n")
-	line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "$ "))
-	var keys []string
-	add := func(text string, least int) {
-		rs := []rune(squash(text))
-		if len(rs) < least {
-			return
-		}
-		keys = append(keys, string(rs[:min(len(rs), 40)]))
-		if len(rs) > 40 {
-			keys = append(keys, string(rs[len(rs)-25:]))
-		}
-	}
-	add(line, 1)
-	if rest := cdPrefixRE.ReplaceAllString(line, ""); rest != line {
-		add(rest, 8)
-	}
-	return keys
+// The command of a shell call as the dialog draws it, checked whole. Claude 2.1.311 draws it under the dialog's solid
+// rule, in a gutter («│ » on every line) or indented, wrapped at the pane's width — at a space, which the break eats,
+// or inside a word — and above the question's options. Nothing else is vouched for: the command must be on the screen
+// from its first character to its last, line after line, every character equal; only where a line breaks may differ
+// from the summary (a space eaten or not, a newline). A command the dialog cuts or rewrites is the person's to decide
+// in the terminal. A leading «cd <dir> &&» is dropped from the summary only when <dir> is the session's own directory,
+// the one Claude leaves out.
+var (
+	gutterRE    = regexp.MustCompile(`^` + sp + `*│` + sp + `?`)
+	firstOptRE  = regexp.MustCompile(`^` + sp + `*(?:[❯›>]` + sp + `*)?1\.` + sp + `*\S`)
+	cdCommandRE = regexp.MustCompile(`^cd` + sp + `+("[^"]*"|'[^']*'|[^\s&;"']+)` + sp + `*&&` + sp + `*`)
+)
+
+// shellCommand is the command of a shell summary ("$ rm -rf build"), whole.
+func shellCommand(summary string) string {
+	return strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(summary), "$ "))
 }
 
-// cdPrefixRE is a leading «cd <dir> &&» of a shell command.
-var cdPrefixRE = regexp.MustCompile(`^cd` + sp + `+(?:"[^"]*"|'[^']*'|[^\s&;]+)` + sp + `*(?:&&|;)` + sp + `*`)
-
-// squash drops what a dialog adds around a command: whitespace (it wraps a command anywhere, a word too, and indents
-// the lines) and the gutter of its box («│», «⎿»).
-func squash(s string) string {
-	return strings.Map(func(r rune) rune {
-		if jscompat.IsSpace(r) || r == '│' || r == '⎿' {
-			return -1
-		}
-		return r
-	}, s)
+// withoutOwnCd drops a leading «cd <cwd> &&»; a cd anywhere else stays.
+func withoutOwnCd(command, cwd string) (string, bool) {
+	m := cdCommandRE.FindStringSubmatch(command)
+	if m == nil || cwd == "" || strings.Trim(m[1], `"'`) != cwd {
+		return "", false
+	}
+	return command[len(m[0]):], true
 }
 
-// dialogText is the plain screen from the dialog's own rule down: what the dialog draws, not the scrollback above it
-// (an earlier call of the same command must not vouch for the one asked about now). A screen without a rule is taken
-// whole.
-func dialogText(plain string) string {
+// dialogLines are the lines under the dialog's last solid rule and above its first option, gutters off.
+func dialogLines(plain string) []string {
 	lines := strings.Split(plain, "\n")
+	start := 0
 	for i := len(lines) - 1; i >= 0; i-- {
 		if solidRuleRE.MatchString(lines[i]) {
-			return strings.Join(lines[i+1:], "\n")
+			start = i + 1
+			break
 		}
 	}
-	return plain
+	end := len(lines)
+	for i := start; i < len(lines); i++ {
+		if firstOptRE.MatchString(lines[i]) {
+			end = i
+			break
+		}
+	}
+	out := make([]string, 0, end-start)
+	for _, l := range lines[start:end] {
+		out = append(out, strings.TrimSpace(gutterRE.ReplaceAllString(l, "")))
+	}
+	return out
+}
+
+// drawnFrom: the command starts at lines[i] and the lines that follow draw it to its end, nothing else between.
+func drawnFrom(lines []string, i int, command string) bool {
+	rest := command
+	for ; i < len(lines) && rest != ""; i++ {
+		line := lines[i]
+		if line == "" {
+			return false
+		}
+		if !strings.HasPrefix(rest, line) {
+			return false
+		}
+		rest = strings.TrimLeftFunc(rest[len(line):], jscompat.IsSpace)
+	}
+	return rest == ""
+}
+
+// shellDrawn: the dialog on the screen draws this shell command whole.
+func shellDrawn(plain, summary, cwd string) bool {
+	command := shellCommand(summary)
+	if command == "" {
+		return false
+	}
+	candidates := []string{command}
+	if rest, ok := withoutOwnCd(command, cwd); ok && rest != "" {
+		candidates = append(candidates, rest)
+	}
+	lines := dialogLines(plain)
+	for _, c := range candidates {
+		for i := range lines {
+			if lines[i] != "" && strings.HasPrefix(c, lines[i]) && drawnFrom(lines, i, c) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // A summary that names its tool first ("Read /a/b.png") is not what the dialog draws. Claude 2.1.310 draws the
@@ -217,11 +255,8 @@ func (w PickWant) matches(s Screen) error {
 		if !drawnCall(s.styled, tool, arg) {
 			return ErrMenuChanged
 		}
-	} else if keys := commandKeys(w.Command); len(keys) > 0 {
-		shown := squash(dialogText(s.Plain))
-		if !slices.ContainsFunc(keys, func(k string) bool { return strings.Contains(shown, k) }) {
-			return ErrMenuChanged
-		}
+	} else if strings.TrimSpace(w.Command) != "" && !shellDrawn(s.Plain, w.Command, w.Cwd) {
+		return ErrMenuChanged
 	}
 	return nil
 }

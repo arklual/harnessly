@@ -1072,7 +1072,7 @@ func (c *conv) gateOnScreen(g *gate, look typist.Screen, now time.Time) {
 	}
 	next := wire.GateState{K: wire.GateStateOpen}
 	for i, o := range g.p.Options {
-		want := typist.PickWant{N: i + 1, Label: o.Label}
+		want := typist.PickWant{N: i + 1, Label: o.Label, Cwd: c.rec.Cwd}
 		if n, err := strconv.Atoi(o.ID); err == nil {
 			want.N = n
 		}
