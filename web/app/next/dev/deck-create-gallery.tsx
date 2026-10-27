@@ -6,6 +6,8 @@ import '@/next/styles/base.css';
 import '@/next/styles/shell.css';
 import '@/next/styles/ui.css';
 import '@/next/styles/icons.css';
+import '@/next/styles/picker.css';
+import '@/next/styles/designly.css';
 import '@/next/styles/deck.css';
 
 import { useEffect } from 'react';
@@ -13,6 +15,12 @@ import { useRouter } from '@/platform/router';
 import { pinLocale } from '@/next/i18n';
 import DeckCreate from '@/next/features/designly/deck/deck-create';
 import type { MachineId } from '@/next/protocol/v2';
+
+const SYSTEMS = [
+  { id: 'acme', label: 'Acme', desc: 'Corporate design system' },
+  { id: 'kit:hx', label: 'hx-ui', desc: 'UI kit, version 2.4.0' },
+  { id: 'shop', label: 'Shop', desc: 'Storefront components' },
+];
 
 const DeckCreateGallery = () => {
   const { query } = useRouter();
@@ -28,6 +36,7 @@ const DeckCreateGallery = () => {
     <div className="hx-root hx-gallery-deck">
       <DeckCreate
         machine={'gallery' as MachineId}
+        systems={SYSTEMS}
         onBack={() => {}}
         onCreate={() => new Promise<void>(() => {})}
       />
