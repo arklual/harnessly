@@ -639,9 +639,5 @@ func TestExportersInChrome(t *testing.T) {
 func remoteResources(page string) []string {
 	page = strings.NewReplacer("&quot;", `"`, "&amp;", "&", "&lt;", "<", "&gt;", ">").Replace(page)
 	re := regexp.MustCompile(`(?i)(?:\b(?:src|poster|srcset)=["']?\s*|url\(\s*["']?)(?:https?:)?//[^\s"')]+`)
-	var out []string
-	for _, m := range re.FindAllString(page, -1) {
-		out = append(out, m)
-	}
-	return out
+	return re.FindAllString(page, -1)
 }
