@@ -25,6 +25,9 @@
 .hub-win {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(25rem, 31.25rem);
+  /* On a wide monitor the window stays a window: the step column and the picture do not stretch apart. */
+  max-width: 80rem;
+  margin: 0 auto;
   min-height: calc(100vh - 1.5rem);
   min-height: calc(100dvh - 1.5rem);
   border-radius: 1.75rem;
