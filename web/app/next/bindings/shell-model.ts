@@ -39,6 +39,7 @@ import {
 import { locale, plural, t } from '@/next/i18n';
 import { goTo, routePath, ROUTE } from '@/next/routes/routes';
 import { requestContinue, requestUi, UI_REQUEST } from '@/next/stores/ui-requests';
+import { requestMoveVm, useMoveEnabled } from '@/next/stores/chat-move';
 import type {
   Conversation,
   HealthIssue,
@@ -279,6 +280,7 @@ export function useShellModel(): IShellModel {
   const canStop = features?.includes('terminal-stop') ?? false;
   const canFork = features?.includes('fork') ?? false;
   const canHandoff = features?.includes('handoff') ?? false;
+  const moveVm = useMoveEnabled(active);
   const chats = useMemo<readonly ISidebarChat[] | null>(
     () =>
       convs &&
@@ -311,9 +313,10 @@ export function useShellModel(): IShellModel {
           canFork: canFork && c.lastTurn !== null,
           canMerge: canFork && c.origin?.k === 'fork',
           canContinue: canHandoff && c.lastTurn !== null,
+          canMoveVm: moveVm && c.lastTurn !== null,
         };
       }),
-    [convs, linkDown, canStop, canFork, canHandoff],
+    [convs, linkDown, canStop, canFork, canHandoff, moveVm],
   );
   const favorites = useFavorites(active);
   const listedProjects = useProjects(active);
@@ -379,6 +382,10 @@ export function useShellModel(): IShellModel {
       onContinue: (id) => {
         goTo({ kind: ROUTE.chat, id });
         requestContinue(id);
+      },
+      onMoveVm: (id) => {
+        goTo({ kind: ROUTE.chat, id });
+        requestMoveVm(id);
       },
     };
   }, [active, retitle]);

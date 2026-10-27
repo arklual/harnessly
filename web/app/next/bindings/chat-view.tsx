@@ -28,6 +28,8 @@ import { uploadSrc } from '@/next/commands/uploads';
 import { AttachmentSrc } from '@/next/ui/attachment-thumb';
 import { useFeedItems, withOrigin } from '@/next/bindings/feed-items';
 import { useChatHandoff } from '@/next/bindings/chat-handoff';
+import { useChatMove } from '@/next/bindings/chat-move';
+import MovedNote from '@/next/features/chat-move/moved-note';
 import { ChatLinks } from '@/next/features/chat/handoff';
 import { terminalStopText } from '@/next/bindings/shell-model';
 import { modelName, pickerAgentOf } from '@/next/features/composer/agents';
@@ -132,6 +134,7 @@ const ChatView = ({
   const machineView = useMachine(machine);
   const record = useConversation(conv);
   const handoff = useChatHandoff(machine, conv, record);
+  const move = useChatMove(machine, conv);
   const hasOlderTurns = (feed?.beforeTurnId ?? null) !== null;
   const items = useMemo(
     () => (read ? [...withOrigin(read, handoff.origin, handoff.originTurn, hasOlderTurns)] : pendingItems),
@@ -390,7 +393,11 @@ const ChatView = ({
                     renderGate={renderGate}
                     onForkTurn={handoff.onForkTurn}
                     dock={
-                      <ChatDock conv={conv} machine={machine} extra={dockExtra} handoff={handoff.handoff} />
+                      move.moved ? (
+                        <MovedNote moved={move.moved} onOpen={move.openMoved} />
+                      ) : (
+                        <ChatDock conv={conv} machine={machine} extra={dockExtra} handoff={handoff.handoff} />
+                      )
                     }
                   />
                 </WorkflowRuns>
@@ -400,6 +407,7 @@ const ChatView = ({
         </MessagePictures.Provider>
       </ChatLinks.Provider>
       {handoff.sheets}
+      {move.sheet}
       <SelBar onAdd={(text, note) => addQuote(conv, text, note)} />
     </AttachmentSrc.Provider>
   );

@@ -390,13 +390,14 @@ const Sidebar = ({
   useLayoutEffect(() => {
     latest.current = { actions, run, onOpen, renameEnd, favView, toggleKids };
   });
-  const { onCopyLink, onOpenInNewTab, onTerminal, onStopTerminal, onFork, onContinue } = actions;
+  const { onCopyLink, onOpenInNewTab, onTerminal, onStopTerminal, onFork, onContinue, onMoveVm } = actions;
   const hasCopyLink = onCopyLink !== undefined;
   const hasNewTab = onOpenInNewTab !== undefined;
   const hasTerminal = onTerminal !== undefined;
   const hasStopTerminal = onStopTerminal !== undefined;
   const hasFork = onFork !== undefined;
   const hasContinue = onContinue !== undefined;
+  const hasMoveVm = onMoveVm !== undefined;
   const handlers = useMemo<IRowHandlers>(() => {
     const act = (id: string, failure: string, action: (now: IChatActions) => Promise<unknown> | undefined) =>
       void latest.current.run(id, failure, () => action(latest.current.actions) ?? Promise.resolve());
@@ -429,9 +430,10 @@ const Sidebar = ({
         : undefined,
       fork: hasFork ? (id) => act(id, t('next.handoff.forkFailed'), (now) => now.onFork?.(id)) : undefined,
       continueIn: hasContinue ? (id) => latest.current.actions.onContinue?.(id) : undefined,
+      moveVm: hasMoveVm ? (id) => latest.current.actions.onMoveVm?.(id) : undefined,
       toggleKids: (id) => latest.current.toggleKids(id),
     };
-  }, [hasCopyLink, hasNewTab, hasTerminal, hasStopTerminal, hasFork, hasContinue]);
+  }, [hasCopyLink, hasNewTab, hasTerminal, hasStopTerminal, hasFork, hasContinue, hasMoveVm]);
 
   const renderRow = (chat: ISidebarChat, variant: TRowVariant, enter?: IRowEnter, open?: boolean) => (
     <ChatRow
