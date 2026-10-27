@@ -7,7 +7,7 @@ import (
 )
 
 // The command of the screen of TCK-3205 as the hook summarised it.
-const wrappedSummary = "$ cd /tmp/claude-995/-var-lib-ticksly-ai-profiles-sergey-projects/2f3c3409-3642-4b42-a945-ff3388519f95/scratchpad && rm -f food/* && sed -i \"s/^Q=.*/Q={'tapas':'tapas bar Barcelona counter','vermut':'vermut Barcelona','paella':'paella Barceloneta','xocolata':'xocolata amb melindros','bomba':'bomba Barceloneta tapa','pintxos':'pintxos Barcelona','cova':'La Cova Fumada'}/\" food_fetch.py && timeout 200 python3 -I food_fetch.py"
+const wrappedSummary = "$ cd /tmp/claude-995/-var-lib-ticksly-ai-profiles-sergey-projects/2f3c3409-3642-4b42-a945-ff3388519f95/scratchpad && rm -f food/* && sed -i \"s/^Q=.*/Q={'tapas':'tapas bar Barcelona counter','vermut':'vermut Barcelona','paella':'paella Barceloneta','xocolata':'xocolata amb melindros','bomba':'bomba Barceloneta tapa','pintxos':'pintxos Barcelona','cova':'La Cova Fumada'}/\" food_fetch.py && timeout 200 python3 -I food_fetch.py" //nolint:misspell // Barceloneta is the district in the captured screen
 
 const (
 	boxScreen  = "claude-2.1.311-bash-dangerous-rm-auto-deny.ansi.txt"
