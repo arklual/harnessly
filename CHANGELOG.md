@@ -111,6 +111,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Telegram notifications: a chat's title (set by whoever made the chat) reaches the agent as one quoted line of at most
+  64 characters, so it cannot add lines of its own to the agent's instructions (TCK-3208).
 - A long link in the agent's reply stays inside the chat column: its chip is never wider than the column and the address
   ends with an ellipsis (TCK-3220).
 - Designly: «Обзор» (all devices side by side) is on the canvas like a single device: a drag of the empty area, the
