@@ -1,4 +1,4 @@
-<!-- {{tag}}-library-guide v7 -->
+<!-- {{tag}}-library-guide v8 -->
 # Claude Design projects: how to edit them
 
 This folder is the shared library of the whole team's designs (on {{host}} it is `{{shared}}`): the agents of several
@@ -75,6 +75,30 @@ Agents of several people edit this folder, often at once. To avoid overwriting e
 - Write the texts in the language the project already uses and keep to its vocabulary. Numbers and names on a design are
   examples: do not present them as facts.
 - Publish nothing on claude.ai unless the person asks for it directly: the design lives in this folder.
+
+## Presentations (kind slides)
+
+A presentation is a project whose boards are slides (16:9, one board each, in the order of the pages). The person sees it in
+a deck editor with the slides beside the chat, speaker notes, comments, a show mode and a recording.
+
+- **Settings** are in `meta/deck.json` (minutes, number of slides, tone, whether notes are wanted, the theme and font).
+  The runtime owns that file and writes `project/deck-theme.css` from it; do not edit either. Keep to the slide count, the
+  tone and the length it says.
+- **Look.** Every board links `deck-theme.css` and takes colours from the `--deck-*` variables (`--deck-bg`, `--deck-ink`,
+  `--deck-mute`, `--deck-acc`, `--deck-on-acc`, `--deck-acc-soft`, `--deck-acc-ink`, `--deck-panel`, `--deck-line`) and the
+  font from `var(--deck-font)`. No hard-coded colours or fonts: a theme change then restyles every slide at once.
+- **Blocks.** Name the parts of a slide with `data-block="<Name>"` (the person points at a block, moves it, and comments on
+  it by that name). What appears on a click carries `data-step="1"`, `"2"`, and so on.
+- **Hand edits.** The person retypes text and moves blocks on the slide by hand; that lands in the board's source as changed
+  text and as `translate: Xpx Ypx` in a block's `style`, with a "Manual edit" entry in the history. Change such a block
+  only when asked, and keep its `translate`.
+- **Speaker notes** live in `meta/notes/<page id>.md`, one file per slide, plain text with `[pause]` and `[click]` markers.
+  Read and write them only with `{{cli}} design notes get <id> ["<slide>"]` and
+  `{{cli}} design notes set <id> "<slide>" --file -` (the text on stdin). A slide is named by its id, board file or title.
+  Speak at about 130 words a minute: the notes of the whole deck add up to the minutes in the settings. A `.raw.md` beside
+  a notes file is the person's dictation: do not edit it. When the settings say no notes, write none.
+- **Comments** of the team and the guests are pins on a slide, kept by the runtime in `meta/comments/`; they reach you as
+  `<annotation>` blocks when the person sends them. Recordings and exports are under `.media/`, which is not in the history.
 
 ## Check it yourself before you answer
 
