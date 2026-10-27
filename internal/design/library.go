@@ -92,6 +92,7 @@ type Library struct {
 	bg        background
 	bgStarts  sync.WaitGroup
 	live      liveState
+	timeline  timelineState
 	tabs      func() ([]Chat, bool)
 	identity  identityCache
 	hist      historyState
