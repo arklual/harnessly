@@ -227,7 +227,6 @@ const DeckPanelGallery = () => {
               artifact={ART}
               slideIndex={index}
               comments={comments}
-              board={{ w: 1920, h: 1080 }}
               hit={() => Promise.resolve('Схема')}
               phone={narrow}
               onAdded={() => {

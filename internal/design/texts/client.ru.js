@@ -1811,7 +1811,6 @@
     }
     return false;
   }
-  function deckMoved(el) { var at = deckShift(el); return at.x !== 0 || at.y !== 0; }
   function deckSame(n) { return Array.prototype.slice.call(document.querySelectorAll('[data-dc-tpl="' + n + '"]')); }
   function deckClean(markup) {
     return String(markup).slice(0, DECK_HTML_MAX).replace(/<\/?([a-zA-Z][a-zA-Z0-9-]*)\b[^>]*>/g, function (tag, name) {
@@ -1985,9 +1984,10 @@
     var signature = n === null ? 'none' : n + ':' + rect.join(',');
     if (signature === deckHovered) return;
     deckHovered = signature;
-    if (n === null) { tellDeck({ type: 'tk:deck-hover', tpl: null, name: '', rect: null, moved: false, movable: false, was: '', px: false }); return; }
-    tellDeck({ type: 'tk:deck-hover', tpl: n, name: deckName(block), rect: rect, moved: deckMoved(block), movable: deckMovable(block),
-      was: deckFingerprint(block), px: deckInContainer(block) });
+    if (n === null) { tellDeck({ type: 'tk:deck-hover', tpl: null, name: '', rect: null, moved: false, movable: false, was: '', px: false, tx: 0, ty: 0 }); return; }
+    var shift = deckShift(block);
+    tellDeck({ type: 'tk:deck-hover', tpl: n, name: deckName(block), rect: rect, moved: shift.x !== 0 || shift.y !== 0, movable: deckMovable(block),
+      was: deckFingerprint(block), px: deckInContainer(block), tx: deckRound(shift.x), ty: deckRound(shift.y) });
   }
   // Dragging a free block: pointer px become the block's translate, snapped to the slide's centre and 7% field.
   function deckDragStart(block, event) {

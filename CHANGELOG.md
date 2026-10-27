@@ -38,6 +38,12 @@ All notable changes to this project are documented here. The format follows
 - Design: a deck's share popover (who opens it, how a link opens, comments, PDF, views) and its guest page: slides, full
   screen or the recording with chapters, comments at a place on a slide, views reported per slide; the public index
   carries `kind` and `deck`, and `__media/<file>` serves the published video and PDF with Range.
+- Design: a presentation opens in its own editor: the bar, the slide strip, the slide fitted to the stage, a frame and
+  a grip to move a block (with guides and a way back), the text toolbar, the notes as subtitles, the style and «More»
+  menus with downloads, and on a phone a dock to ask the agent and a sheet to edit a text above the slide.
+- Design: the show, record, done and montage scenes of a presentation (page side): the presenter's panel with the clock
+  and the pace, the prompter that follows the voice, the recorder that uploads 5-second chunks and events, the finished
+  recording's dialog and the transcript montage.
 - Design: the preview of the owner's own design records a timeline in the background (pages, clicks, scrolling, viewport,
   tweaks, console errors, failed or slow requests, long tasks, dropped frames, web vitals) and the runtime keeps the last
   six hours per design (at most 20000 events or 4 MB). Agents read it on demand with `design timeline` and

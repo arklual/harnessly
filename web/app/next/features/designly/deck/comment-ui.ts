@@ -1,7 +1,8 @@
 // The state of leaving a comment, shared by the bar's «Комментировать» and the C key (the shell), the capture layer over
 // the slide and the popover (./deck-comments.tsx): picking a place, and the comment being written there. Kept per deck,
 // for the page only. The shell starts it with startDeckPick and reads useDeckPick for `data-pick` and the phone's
-// `data-es`; Esc goes through escapeDeckComment, which closes what is open and says whether something was.
+// `data-es`; Esc goes through escapeDeckComment, which closes what is open and says whether something was. A finger
+// held on the board is the board's own gesture: the shell feeds its ring through feedDeckRing and opens the draft.
 import { createKeyedStore, flush, useKey } from '@/next/core/store';
 
 /** Where a comment will stand: percent of the slide, the block's label under the point, and where the popover opens. */
@@ -57,29 +58,31 @@ export const escapeDeckComment = (artifact: string): boolean => {
   return true;
 };
 
-// ---- the finger on the board
+// ---- the finger held on the board
 
-/** The board's own pointer, as `tk:deck-pointer` says it (board px; `down` while a finger or button is pressed). */
-export interface IDeckPointer {
-  x: number;
-  y: number;
-  down: boolean;
+/** Where the board rings a held finger (percent of the slide); null when the finger moved or lifted. */
+export interface IDeckRing {
+  px: number;
+  py: number;
 }
 
-type TPointerListener = (p: IDeckPointer) => void;
-const pointerListeners = new Map<string, Set<TPointerListener>>();
+type TRingListener = (at: IDeckRing | null) => void;
+const ringListeners = new Map<string, Set<TRingListener>>();
 
-/** The shell hands every `tk:deck-pointer` of the board here; the capture layer turns a held finger into a comment. */
-export const feedDeckPointer = (artifact: string, p: IDeckPointer): void => {
-  pointerListeners.get(artifact)?.forEach((fn) => fn(p));
+/**
+ * The shell hands the board's long press here (`tk:deck-press`: the ring at 250 ms, or its cancel); the pick at 730 ms
+ * comes as `tk:picked` with its point and opens the draft. The capture layer draws the ring.
+ */
+export const feedDeckRing = (artifact: string, at: IDeckRing | null): void => {
+  ringListeners.get(artifact)?.forEach((fn) => fn(at));
 };
 
-export const onDeckPointer = (artifact: string, fn: TPointerListener): (() => void) => {
-  let set = pointerListeners.get(artifact);
-  if (!set) pointerListeners.set(artifact, (set = new Set()));
+export const onDeckRing = (artifact: string, fn: TRingListener): (() => void) => {
+  let set = ringListeners.get(artifact);
+  if (!set) ringListeners.set(artifact, (set = new Set()));
   set.add(fn);
   return () => {
     set.delete(fn);
-    if (set.size === 0) pointerListeners.delete(artifact);
+    if (set.size === 0) ringListeners.delete(artifact);
   };
 };

@@ -19,7 +19,14 @@ export type TDeckHostMessage =
   | { type: 'tk:deck-style'; tpl: number; prop: string; value: string | null }
   /** A live move from the host's grip, board px. */
   | { type: 'tk:deck-move'; tpl: number; x: number; y: number }
-  | { type: 'tk:deck-pointer'; on: boolean };
+  | { type: 'tk:deck-pointer'; on: boolean }
+  /** Ends the edit in place (the phone sheet's «Готово», the host's Esc): the board says the text and deselects. */
+  | { type: 'tk:deck-done' }
+  /** The host draws its own bars: the library's boards bar and tweaks inside the board stay hidden. */
+  | { type: 'tk:tweaks-host'; on: true; open: false };
+
+export const DECK_PRESS = { ring: 'ring', cancel: 'cancel' } as const;
+export type TDeckPress = (typeof DECK_PRESS)[keyof typeof DECK_PRESS];
 
 export const DECK_SELECT_KIND = { title: 'title', text: 'text' } as const;
 export type TDeckSelectKind = (typeof DECK_SELECT_KIND)[keyof typeof DECK_SELECT_KIND];
@@ -33,7 +40,10 @@ export interface IDeckGuide {
 /** Board → host, as read. */
 export type TDeckBoardMessage =
   | { k: 'ready'; w: number; h: number; steps: number }
-  /** `was` is the element's fingerprint for a style, move or reset patch; `px`: a move is written in px. */
+  /**
+   * `was` is the element's fingerprint for a style, move or reset patch; `px`: a move is written in px. `tx`, `ty`: the
+   * block's hand move so far (its `translate`, board px), 0 when it was not moved.
+   */
   | {
       k: 'hover';
       tpl: number | null;
@@ -43,6 +53,8 @@ export type TDeckBoardMessage =
       movable: boolean;
       was: string;
       px: boolean;
+      tx: number;
+      ty: number;
     }
   | {
       k: 'select';
@@ -71,7 +83,11 @@ export type TDeckBoardMessage =
   | { k: 'hit'; req: number; label: string; tpl: number | null }
   | { k: 'pointer'; x: number; y: number; down: boolean }
   /** A tap on text on a phone: the edit sheet opens. */
-  | { k: 'tap'; x: number; y: number; text: string };
+  | { k: 'tap'; x: number; y: number; text: string }
+  /** A touch held on the slide (board px): the ring shows at 250 ms; a move or a lift cancels it. */
+  | { k: 'press'; x: number; y: number; phase: TDeckPress }
+  /** The touch was held long enough (`tk:picked` with its `point`, board px): a comment opens there. */
+  | { k: 'held'; x: number; y: number };
 
 const HTML_MAX = 20_000;
 const LABEL_MAX = 120;
@@ -118,7 +134,7 @@ const readGuides = (v: unknown): IDeckGuide[] =>
 export const readDeckMessage = (data: unknown): TDeckBoardMessage | null => {
   if (!data || typeof data !== 'object') return null;
   const m = data as Record<string, unknown>;
-  if (typeof m.type !== 'string' || !m.type.startsWith('tk:deck')) return null;
+  if (typeof m.type !== 'string' || !(m.type.startsWith('tk:deck') || m.type === 'tk:picked')) return null;
   const tpl = tplOf(m.tpl);
   switch (m.type) {
     case 'tk:deck-ready': {
@@ -138,6 +154,8 @@ export const readDeckMessage = (data: unknown): TDeckBoardMessage | null => {
         movable: m.movable === true,
         was: clip(m.was, FINGERPRINT_MAX),
         px: m.px === true,
+        tx: coord(m.tx) ?? 0,
+        ty: coord(m.ty) ?? 0,
       };
     case 'tk:deck-select': {
       const rect = readRect(m.rect);
@@ -187,6 +205,17 @@ export const readDeckMessage = (data: unknown): TDeckBoardMessage | null => {
       const x = coord(m.x);
       const y = coord(m.y);
       return x === null || y === null ? null : { k: 'tap', x, y, text: clip(m.text, 400) };
+    }
+    case 'tk:deck-press': {
+      const x = coord(m.x);
+      const y = coord(m.y);
+      const phase = m.phase === DECK_PRESS.ring || m.phase === DECK_PRESS.cancel ? m.phase : null;
+      return x === null || y === null || phase === null ? null : { k: 'press', x, y, phase };
+    }
+    case 'tk:picked': {
+      // A pick the deck asked for has no point; only the held touch of the deck has one.
+      const point = readPickedPoint(m);
+      return point === null ? null : { k: 'held', x: point[0], y: point[1] };
     }
   }
   return null;

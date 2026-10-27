@@ -12,15 +12,14 @@ import {
 import { createPortal } from 'react-dom';
 import {
   closeDeckDraft,
-  deckPickOf,
-  onDeckPointer,
+  onDeckRing,
   openDeckDraft,
   stopDeckPick,
   useDeckPick,
   type IDeckDraft,
 } from '@/next/features/designly/deck/comment-ui';
 import { nextNumber, pinsOf, type IDeckCommentItem } from '@/next/features/designly/deck/comments-model';
-import { createPress, PRESS_VIBRATE_MS, type IPressPoint } from '@/next/features/designly/deck/press';
+import type { IPressPoint } from '@/next/features/designly/deck/press';
 import type { IDeckComments } from '@/next/features/designly/deck/use-deck-comments';
 import { useVars } from '@/next/features/designly/deck/use-vars';
 import { t } from '@/next/i18n';
@@ -250,8 +249,6 @@ export interface IDeckCommentLayerProps {
   /** 0-based slide on screen. */
   slideIndex: number;
   comments: IDeckComments;
-  /** The board's size in its pixels: percent of a held finger's place comes from it. Null before the board is ready. */
-  board: { w: number; h: number } | null;
   /** Which block the board has under a point (percent of the slide): the popover's chip. Absent: no label. */
   hit?: (x: number, y: number) => Promise<string>;
   /** ≤560: a comment is a sheet, and a finger held on the slide leaves one. */
@@ -264,14 +261,13 @@ export interface IDeckCommentLayerProps {
 
 /**
  * Mount inside the slide's slot, over the board: it fills the slot. It draws the pins of the slide, takes the click that
- * picks a place while `useDeckPick(artifact).picking`, and turns a finger held on the board (`feedDeckPointer`) into a
- * comment on a phone. The bar and the popover are drawn in the shell root (the closest `.hx-deck`).
+ * picks a place while `useDeckPick(artifact).picking`, and rings a finger held on the board (`feedDeckRing`; the shell
+ * opens the draft at the board's pick). The bar and the popover are drawn in the shell root (the closest `.hx-deck`).
  */
 export const DeckCommentLayer = ({
   artifact,
   slideIndex,
   comments,
-  board,
   hit,
   phone,
   onAdded,
@@ -288,52 +284,8 @@ export const DeckCommentLayer = ({
     setRoot(layer.current?.closest<HTMLElement>('.hx-deck') ?? null);
   }, []);
 
-  // A finger held on the board leaves a comment where it is (the board says where its pointer is).
-  const latest = useRef({ hit, board });
-  useLayoutEffect(() => {
-    latest.current = { hit, board };
-  });
-  useEffect(() => {
-    if (!phone) return;
-    const press = createPress(
-      {
-        onRing: setRing,
-        onFire: (point) => {
-          navigator.vibrate?.(PRESS_VIBRATE_MS);
-          if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-          void labelAt(latest.current.hit, point.px, point.py).then((label) =>
-            openDeckDraft(artifact, { x: point.px, y: point.py, label, at: { left: 0, top: 0 } }),
-          );
-        },
-        onTap: () => undefined,
-      },
-      {
-        setTimeout: (fn, ms) => window.setTimeout(fn, ms),
-        clearTimeout: (id) => window.clearTimeout(id as number),
-      },
-    );
-    let down = false;
-    const off = onDeckPointer(artifact, (m) => {
-      const size = latest.current.board;
-      const el = layer.current;
-      if (!size || !el || deckPickOf(artifact).draft) {
-        press.cancel();
-        down = m.down;
-        return;
-      }
-      const scale = el.clientWidth / size.w;
-      const at = { px: clamp((m.x / size.w) * 100, 0, 100), py: clamp((m.y / size.h) * 100, 0, 100) };
-      if (m.down && !down) press.down(m.x * scale, m.y * scale, at, false);
-      else if (m.down) press.move(m.x * scale, m.y * scale);
-      else if (down) press.up();
-      down = m.down;
-    });
-    return () => {
-      off();
-      press.cancel();
-      setRing(null);
-    };
-  }, [artifact, phone]);
+  // A finger held on the board is the board's gesture (phone, edit and link): its ring is drawn here where it says.
+  useEffect(() => onDeckRing(artifact, setRing), [artifact]);
 
   const onPick = async (event: ReactMouseEvent<HTMLDivElement>) => {
     const el = layer.current;
