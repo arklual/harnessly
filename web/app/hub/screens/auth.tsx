@@ -194,7 +194,7 @@ export const AuthScreen = ({ mode }: { mode: 'signin' | 'signup' }) => {
               >
                 {busy === 'passkey' ? t('auth.passkeyBusy') : t('auth.passkey')}
               </Button>
-              <Or>{t('common.or')}</Or>
+              {oauth.length > 0 && <Or>{t('common.or')}</Or>}
             </>
           )}
           {oauth.length > 0 && (
