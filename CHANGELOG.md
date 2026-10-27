@@ -12,6 +12,13 @@ All notable changes to this project are documented here. The format follows
   each with an icon, «Понятно» or Esc puts it away for good (remembered in this browser). It waits while «Вышла новая
   версия» is up. A release adds its entry to `web/app/next/features/whats-new/releases.ts` and its texts to
   `app/locales/<lang>/next-whats-new.json`; `?dev=whatsnew` shows the card.
+- Telegram notifications: in Settings → Notifications the person links any number of Telegram bots, each by its
+  @BotFather token, with a name and an instruction of when an agent should use it. A chat (private, group or channel)
+  is bound by a one-time code the person sends the bot with Start; the runtime finds it in the bot's updates. Agents
+  see the bound bots and their instructions in the system prompt of every Claude Code and Codex launch, list them with
+  `harnessly notify` and send with `harnessly notify send --bot NAME TEXT` (markdown-ish text as Telegram HTML, long
+  text split, at most 20 messages a minute per bot). The runtime keeps the tokens (`v2/notify-bots.json`, 0600) and
+  makes every call to Telegram; no answer to the page or the agents carries a token.
 - Design: the preview of the owner's own design records a timeline in the background (pages, clicks, scrolling, viewport,
   tweaks, console errors, failed or slow requests, long tasks, dropped frames, web vitals) and the runtime keeps the last
   six hours per design (at most 20000 events or 4 MB). Agents read it on demand with `design timeline` and

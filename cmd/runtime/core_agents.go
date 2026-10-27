@@ -18,6 +18,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
 	"github.com/ly-solutions/harnessly/internal/launch"
 	"github.com/ly-solutions/harnessly/internal/locale"
+	"github.com/ly-solutions/harnessly/internal/notifybots"
 	"github.com/ly-solutions/harnessly/internal/preflight"
 	"github.com/ly-solutions/harnessly/internal/providers"
 )
@@ -105,15 +106,18 @@ func newCoreAgents(c coreAgentsConfig) *coreAgents {
 		}
 		return script, nil
 	}
+	// The Telegram bots go into the prompt of every agent that starts (internal/notifybots).
+	bots, promptDir := notifybots.Open(c.DataDir), filepath.Join(c.DataDir, "launch-prompts")
 	return &coreAgents{
 		profiles: profiles,
 		checker:  preflight.New(c.Home),
 		envDir:   c.EnvDir,
 		options:  catalog.LaunchConfig{ClaudeDir: c.ClaudeDir, CodexDir: c.CodexDir, RuntimeConfig: c.ConfigFile, DefaultsKey: c.DefaultsKey},
 		claude: claude.LaunchConfig{
-			HooksPath:       filepath.Join(c.DataDir, "hooks.json"),
-			MCPConfigPath:   filepath.Join(c.DataDir, "preview-mcp.json"),
-			WorkspacePrompt: func(ws string) string { return filepath.Join(c.DataDir, "workspaces", ws, "claude-prompt.md") },
+			HooksPath:     filepath.Join(c.DataDir, "hooks.json"),
+			MCPConfigPath: filepath.Join(c.DataDir, "preview-mcp.json"),
+			WorkspacePrompt: withNotifyBots(bots, promptDir,
+				func(ws string) string { return filepath.Join(c.DataDir, "workspaces", ws, "claude-prompt.md") }),
 			PluginDir:       pluginDirOnce(c.SkillsPluginDir),
 			JoinDir:         filepath.Join(c.DataDir, "launch-prompts"),
 			Launcher:        c.Launcher,
@@ -125,9 +129,10 @@ func newCoreAgents(c coreAgentsConfig) *coreAgents {
 		codexLauncher:  filepath.Join(c.DataDir, "codex-launcher.js"),
 		launcherScript: launcherScriptConfig(c),
 		codexArgs: codex.LaunchConfig{
-			Hooks:            &codex.HookConfig{Script: filepath.Join(c.DataDir, "codex-hook.sh"), UserConfig: filepath.Join(c.Home, ".codex", "config.toml")},
-			MCP:              codexMCP(c),
-			WorkspacePrompt:  func(ws string) string { return filepath.Join(c.DataDir, "workspaces", ws, "codex-prompt.md") },
+			Hooks: &codex.HookConfig{Script: filepath.Join(c.DataDir, "codex-hook.sh"), UserConfig: filepath.Join(c.Home, ".codex", "config.toml")},
+			MCP:   codexMCP(c),
+			WorkspacePrompt: withNotifyBots(bots, promptDir,
+				func(ws string) string { return filepath.Join(c.DataDir, "workspaces", ws, "codex-prompt.md") }),
 			SkipPermissions:  skipPermissions(c.ConfigFile),
 			PassServiceEnv:   c.PassServiceEnv,
 			ContainerSandbox: c.CodexContainerSandbox,

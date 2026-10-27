@@ -59,6 +59,21 @@ Between machines the message goes through the fleet's gateway (`RUNTIME_PEER_REL
 the request with its own secret, the gateway checks it and forwards it signed with the receiving runtime's secret
 (`POST /api/peers/inbox`, `GET /api/peers/directory`). No other token exists, and an agent never sees one.
 
+## Telegram notifications
+
+The person links Telegram bots in Settings → Notifications, each with an instruction of when to use it.
+`harnessly notify` and `harnessly notify send --bot NAME TEXT` are clients of these routes. The runtime holds the bots'
+tokens and calls Telegram itself; no answer carries a token.
+
+| Route | What |
+| --- | --- |
+| `GET /api/cli/notify/bots` | `{bots: [{id, name, username, chat, bound, instruction}]}`: `chat` is the bound chat's title, `bound` false while the person has not bound one |
+| `POST /api/cli/notify/send` | body `{bot, text, silent?, session?}`: `bot` is a name (any case), an `@username` or an id. `text` is markdown-ish (`**bold**`, `` `code` ``, fenced blocks, `[links](https://…)`), sent as Telegram HTML, as several messages when it is long. Answers `{bot, chat, messages}` |
+
+Refusals are `{error, detail?}`: `not-found`, `ambiguous` (409), `not-bound`, `empty`, `too-long` (16000 characters at
+most), `rate-limited` (429, 20 messages a minute through one bot), `chat-gone` (the bot was removed from the chat or
+blocked), `invalid-token`, `unreachable` (502), `rejected`. Use a bot only as its instruction says.
+
 ## The right pane of your own conversation
 
 `POST /api/cli/panel` with `{session: "<your tmux session>", command: {...}}`, from a tab that belongs to an agent

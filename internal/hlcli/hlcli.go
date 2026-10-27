@@ -187,6 +187,8 @@ func (c *cli) run(args []string) error {
 		return c.design(rest)
 	case "hook":
 		return c.hook(rest)
+	case "notify":
+		return c.notify(rest)
 	case "peers", "peer":
 		return c.peers(rest)
 	}
