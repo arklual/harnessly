@@ -74,6 +74,9 @@ type coreAgentsConfig struct {
 	PassServiceEnv  bool
 	// CodexContainerSandbox: RUNTIME_CODEX_SANDBOX=container, Codex runs without its own sandbox (the container is one).
 	CodexContainerSandbox bool
+	// SafePrompt: every agent's prompt gets the safe's block (internal/secrets). The runtime turns it on; the launches
+	// the previous runtime's goldens recorded had no such block.
+	SafePrompt bool
 }
 
 // skipPermissions: the runtime config's dangerouslySkipPermissions, read at every launch as the old runtime did.
@@ -106,7 +109,7 @@ func newCoreAgents(c coreAgentsConfig) *coreAgents {
 		}
 		return script, nil
 	}
-	// The Telegram bots go into the prompt of every agent that starts (internal/notifybots).
+	// The Telegram bots and the safe go into the prompt of every agent that starts (internal/notifybots, internal/secrets).
 	bots, promptDir := notifybots.Open(c.DataDir), filepath.Join(c.DataDir, "launch-prompts")
 	shared := notifySharedFor(c.DataDir)
 	return &coreAgents{
@@ -118,7 +121,7 @@ func newCoreAgents(c coreAgentsConfig) *coreAgents {
 			HooksPath:     filepath.Join(c.DataDir, "hooks.json"),
 			MCPConfigPath: filepath.Join(c.DataDir, "preview-mcp.json"),
 			WorkspacePrompt: withNotifyBots(bots, shared, promptDir,
-				func(ws string) string { return filepath.Join(c.DataDir, "workspaces", ws, "claude-prompt.md") }),
+				withSafe(c.SafePrompt, promptDir, func(ws string) string { return filepath.Join(c.DataDir, "workspaces", ws, "claude-prompt.md") })),
 			PluginDir:       pluginDirOnce(c.SkillsPluginDir),
 			JoinDir:         filepath.Join(c.DataDir, "launch-prompts"),
 			Launcher:        c.Launcher,
@@ -133,7 +136,7 @@ func newCoreAgents(c coreAgentsConfig) *coreAgents {
 			Hooks: &codex.HookConfig{Script: filepath.Join(c.DataDir, "codex-hook.sh"), UserConfig: filepath.Join(c.Home, ".codex", "config.toml")},
 			MCP:   codexMCP(c),
 			WorkspacePrompt: withNotifyBots(bots, shared, promptDir,
-				func(ws string) string { return filepath.Join(c.DataDir, "workspaces", ws, "codex-prompt.md") }),
+				withSafe(c.SafePrompt, promptDir, func(ws string) string { return filepath.Join(c.DataDir, "workspaces", ws, "codex-prompt.md") })),
 			SkipPermissions:  skipPermissions(c.ConfigFile),
 			PassServiceEnv:   c.PassServiceEnv,
 			ContainerSandbox: c.CodexContainerSandbox,

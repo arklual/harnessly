@@ -125,6 +125,8 @@ and the kill switch are in [hub/machine.md](hub/machine.md).
 | `RUNTIME_UPLOAD_HEADER_PREFIXES` | prefixes of an upload's headers (`<prefix>filename` and the like), the current one first, comma-separated (default `x-harnessly-`) |
 | `RUNTIME_SESSION_MEMORY_DIRS` | folders whose `<entry>/memory` hold synced copies of memory notes, comma-separated (Claude Code's `projects` is always read) |
 | `RUNTIME_SECRET_CONFIG_DIRS` | home-relative folders holding credentials (`.config/<app>`), refused by the viewer like `.ssh`, comma-separated |
+| `RUNTIME_SECRETS_KEY_FILE` | the safe's key (32 bytes, created on the first secret): default `$XDG_STATE_HOME/harnessly/safe.key`, else `~/.local/state/harnessly/safe.key`, outside the data folder ([the safe](safe.md)) |
+| `RUNTIME_SECRETS_FILES_DIR` | where `harnessly secret file` writes its short-lived files (default `/dev/shm`, else the system temp folder; a `harnessly-safe-<uid>` folder inside) |
 | `RUNTIME_DATA_DIR_LABEL` | how messages name the data folder (default `~/` and its path under the home) |
 | `RUNTIME_CHECKPOINT_NAMESPACE`, `RUNTIME_CHECKPOINT_TMP_TAG` | the turn checkpoints' git refs (`refs/<ns>/checkpoints/`, `refs/<ns>/saved/`) and author (`<ns>@localhost`), default `harnessly`; and the tag of the files a rewind stages (`<file>.<tag>-<hex>.tmp`, default `hs`) |
 

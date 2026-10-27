@@ -8,6 +8,7 @@
 | [Configuration](configuration.md) | every `RUNTIME_*` and `AGENT_*` environment variable |
 | [Deploy](deploy.md) | plain commands, systemd, Docker, docker compose with boards and artifacts, Helm, Argo CD |
 | [Design pages](design-pages.md) | the page model of a design project (meta/), the page commands, the migration, the canvas.json guard |
+| [The safe](safe.md) | secrets for the agents without the chat: storage, the ask flow, the threat model |
 | [Integrations](integrations.md) | boards and artifacts beside the conversation, the agents' environment, the agent skills |
 | [The hub](hub/deploy.md) | running a hub with sign-in for a team: [deploy](hub/deploy.md) (compose, Caddy, systemd, Helm), [connecting a machine](hub/machine.md), [architecture](hub/architecture.md), [the contract of the hub, the agent link and the UI](hub/api.md) |
 

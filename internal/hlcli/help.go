@@ -56,6 +56,18 @@ TELEGRAM NOTIFICATIONS (the person's Telegram, connected in Settings → Notific
                                     long text goes as several messages. Write only as the instruction says. Prints
                                     "sent → …", or exits 1 with "refused: <reason> — <why>".
 
+SECRETS (the safe of this machine: tokens and keys the person put in, outside the chat)
+  harnessly secret list             the names in the safe and when each was put and last used (never a value)
+  harnessly secret ask NAME --why "what it is for" [--replace]
+                                    ask the person for a secret: they get a card to put it in the safe; waits and
+                                    prints "ready: NAME" ("waiting": run it again). Never ask for a secret in the chat.
+  harnessly secret run --env VAR=NAME [--file VAR=NAME]... -- COMMAND ARGS...
+                                    run a command with secrets in its environment (--file: VAR is the path of a
+                                    temporary file with the value); the values are masked in its output
+  harnessly secret file NAME [--ttl 15m]
+                                    print the path of a short-lived file (0600) with the value, for a tool that wants
+                                    a path. There is no command that prints a value.
+
 DESIGN PROJECTS
   harnessly design page list <project>        the pages of a design project: id, title, board file
   harnessly design page create <project> --title TITLE [--file NAME.dc.html] [--route /path] [--variant-of PAGE]
@@ -126,6 +138,24 @@ the icon beside it downloads the file. The right pane opens it by itself once.
 Deliver only a file the person asked to receive ("put it in a zip", "send me the docx"), not every file you wrote or
 changed: those stay in the Files tab and make no card. The file must lie inside the workspace (or /tmp).
 Run it again after you change the file, to hand over the new version.
+`,
+	"secret": `harnessly secret list|ask|run|file
+
+The safe keeps the tokens, passwords and keys the person gave the agents of this machine, encrypted, and hands them to
+commands by name. The person puts a secret in Settings → Safe, or on the card your ask puts on their screen.
+
+  harnessly secret list
+  harnessly secret ask github-token --why "push the release branch to GitHub"
+  harnessly secret ask openai-key --why "the old key is revoked" --replace
+  harnessly secret run --env GITHUB_TOKEN=github-token -- gh pr create --fill
+  harnessly secret run --env TOKEN=gitlab-token -- sh -c 'curl -sf -H "PRIVATE-TOKEN: $TOKEN" https://gitlab.example/api/v4/user'
+  harnessly secret run --file KUBECONFIG=kubeconfig -- kubectl get pods
+  harnessly secret file deploy-key --ttl 10m
+
+ask waits up to 100 seconds (--wait N, 0 to 600) and prints "ready: NAME", "waiting: ..." (run it again to keep
+waiting), or exits 1 with "declined". A name the safe already has is ready at once, unless --replace.
+run passes the command's exit code on and masks the values in its output; quote $VAR inside sh -c, never echo it.
+Never print a value, write it into the workspace or a commit, or ask the person to paste it into the chat.
 `,
 	"tab": `harnessly tab list|create|send|status|result|close
 
