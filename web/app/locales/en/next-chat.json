@@ -165,6 +165,7 @@
   "next.queue.sendNow": "Send now",
   "next.queue.paused": "paused",
   "next.queue.pausedLaunch": "the agent did not start",
+  "next.queue.pausedBusy": "the machine is overloaded · the agent did not start",
   "next.queue.pausedGone": "the agent is gone",
   "next.queue.pausedTarget": "waiting for another target",
   "next.queue.moveFailed": "Could not change the order",

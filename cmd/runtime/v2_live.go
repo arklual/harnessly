@@ -31,6 +31,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/sessionmeta"
 	"github.com/ly-solutions/harnessly/internal/shots"
 	"github.com/ly-solutions/harnessly/internal/state"
+	"github.com/ly-solutions/harnessly/internal/tmux"
 	"github.com/ly-solutions/harnessly/internal/voice"
 	"github.com/ly-solutions/harnessly/internal/wire"
 	"github.com/ly-solutions/harnessly/internal/workflows"
@@ -625,6 +626,12 @@ func (l *v2Launcher) start(req convo.LaunchRequest, chosen *agents.Launch, promp
 		reason := wire.LaunchFailedNoSession
 		if !res.OK && res.Status == http.StatusConflict {
 			reason = wire.LaunchFailedCliMissing
+		}
+		var slow *tmux.SlowError
+		if errors.As(err, &slow) {
+			reason = wire.LaunchFailedMachineBusy
+			agent.Log("warn", "v2: tmux too slow to start the agent", agent.F{K: "conversation", V: req.ID},
+				agent.F{K: "command", V: slow.Command}, agent.F{K: "ms", V: slow.After.Milliseconds()})
 		}
 		msg := ""
 		if err != nil {

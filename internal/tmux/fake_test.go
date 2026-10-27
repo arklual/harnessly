@@ -29,6 +29,7 @@ type fakeTmux struct {
 type call struct {
 	dir, program string
 	args         []string
+	write        bool // run with the write timeout
 }
 
 func newFake() *fakeTmux {
@@ -40,6 +41,13 @@ var fakeNames = Names{Socket: "main", LegacySocket: "old", Prefix: "nw-", Legacy
 func (f *fakeTmux) tmux(cfg Config) *Tmux {
 	t := NewConfig(cfg)
 	t.run = f.run
+	t.runWrite = func(dir, program string, args ...string) result {
+		r := f.run(dir, program, args...)
+		f.mu.Lock()
+		f.calls[len(f.calls)-1].write = true
+		f.mu.Unlock()
+		return r
+	}
 	t.sleep = func(d time.Duration) { f.mu.Lock(); f.sleeps = append(f.sleeps, d); f.mu.Unlock() }
 	return t
 }
@@ -47,11 +55,11 @@ func (f *fakeTmux) tmux(cfg Config) *Tmux {
 func (f *fakeTmux) run(dir, program string, args ...string) result {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.calls = append(f.calls, call{dir, program, append([]string(nil), args...)})
+	f.calls = append(f.calls, call{dir: dir, program: program, args: append([]string(nil), args...)})
 	i := slices.Index(args, "-L")
 	socket := args[i+1]
 	if f.silent[socket] {
-		return result{err: errors.New("signal: killed"), timedOut: true}
+		return result{err: errors.New("signal: killed"), timedOut: true, took: writeTimeout}
 	}
 	if f.broken[socket] {
 		return result{err: errors.New("exit status 1"), stderr: "protocol version mismatch\n"}
@@ -504,8 +512,8 @@ func TestCreateSessionCommandLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := f.calls[0]
-	want := append([]string{"-n", "10", "tmux", "-u", "-L", "main", "-f", "/app/tmux.conf", "new-session", "-d", "-s", "nw-x", "-x", "120", "-y", "40"}, tm.ShellLaunchCommand())
-	if c.program != "nice" || c.dir != "/work" || !reflect.DeepEqual(c.args, want) {
+	want := append([]string{"-u", "-L", "main", "-f", "/app/tmux.conf", "new-session", "-d", "-s", "nw-x", "-x", "120", "-y", "40"}, tm.ShellLaunchCommand())
+	if c.program != "tmux" || c.dir != "/work" || !reflect.DeepEqual(c.args, want) || !strings.HasPrefix(want[len(want)-1], "nice -n 10 env -i ") {
 		t.Fatalf("%s in %s: %q", c.program, c.dir, c.args)
 	}
 	if got := f.calls[1].args; !reflect.DeepEqual(got, []string{"-u", "-L", "main", "source-file", "/app/tmux.conf"}) {
@@ -514,8 +522,46 @@ func TestCreateSessionCommandLine(t *testing.T) {
 	f.reset()
 	plain := f.tmux(Config{Names: fakeNames, Env: []string{"HOME=/home/u"}})
 	_ = plain.CreateSession("nw-y", 80, 24, "")
-	if c := f.calls[0]; c.program != "tmux" || c.dir != "/home/u" || slices.Contains(c.args, "-f") || len(f.calls) != 1 {
+	if c := f.calls[0]; c.program != "tmux" || c.dir != "/home/u" || slices.Contains(c.args, "-f") || len(f.calls) != 1 || strings.HasPrefix(c.args[len(c.args)-1], "nice") {
 		t.Fatalf("%s in %s: %q (+%d)", c.program, c.dir, c.args, len(f.calls)-1)
+	}
+}
+
+// A new session and typed keys wait as long as a loaded tmux needs; a poll does not. A tmux that does not answer at all
+// is told apart from a broken one: SlowError, the command and how long it was given.
+func TestWritesGetTheLongTimeoutAndSayTheMachineIsSlow(t *testing.T) {
+	f := newFake()
+	tm := f.tmux(Config{Names: fakeNames, Env: []string{"HOME=/home/u"}})
+	f.silent["main"] = true
+	err := tm.CreateSession("nw-x", 80, 24, "")
+	var slow *SlowError
+	if !errors.As(err, &slow) || slow.Command != "new-session" || slow.After != writeTimeout || !f.calls[0].write {
+		t.Fatalf("create: %v, %+v", err, f.calls[0])
+	}
+	if !strings.Contains(err.Error(), "overloaded") {
+		t.Fatalf("message %q", err)
+	}
+	f.reset()
+	if err := tm.SendKeys("nw-x", "ls"); !errors.As(err, &slow) || slow.Command != "send-keys" {
+		t.Fatalf("send: %v", err)
+	}
+	f.reset()
+	f.silent["main"] = false
+	tm.ListSessions()
+	for _, c := range f.calls {
+		if c.write {
+			t.Fatalf("a read ran with the write timeout: %q", c.args)
+		}
+	}
+}
+
+func TestTimedRunnerKillsAtItsTimeout(t *testing.T) {
+	r := timedRunner(200*time.Millisecond)("", "sleep", "5")
+	if !r.timedOut || r.err == nil || r.took < 200*time.Millisecond || r.took > 3*time.Second {
+		t.Fatalf("%+v", r)
+	}
+	if r := timedRunner(5*time.Second)("", "true"); r.timedOut || r.err != nil {
+		t.Fatalf("%+v", r)
 	}
 }
 

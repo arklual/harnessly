@@ -167,6 +167,7 @@
   "next.queue.sendNow": "Отправить сейчас",
   "next.queue.paused": "на паузе",
   "next.queue.pausedLaunch": "агент не запустился",
+  "next.queue.pausedBusy": "машина перегружена · агент не запустился",
   "next.queue.pausedGone": "агента нет",
   "next.queue.pausedTarget": "ждёт выбора другой модели",
   "next.queue.moveFailed": "Не получилось поменять порядок",
