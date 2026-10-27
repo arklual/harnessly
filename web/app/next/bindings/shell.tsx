@@ -72,6 +72,8 @@ import SiteWait from '@/next/features/designly/site-wait';
 import InviteAccept from '@/next/features/designly/access/invite-accept';
 import { useProjectDialog, useResumeDialog } from '@/next/bindings/shell-dialogs';
 import { useAppUpdate } from '@/next/bindings/use-app-update';
+import { useRelease } from '@/next/bindings/use-release';
+import ReleaseNotice from '@/next/features/update/release-notice';
 import UpdateBanner from '@/next/features/update/update-banner';
 import WhatsNew from '@/next/features/whats-new/whats-new';
 import { REFS_MAX, type ConvId } from '@/next/protocol/v2';
@@ -205,6 +207,7 @@ const Shell = ({ owner }: IShellProps) => {
   const now = useClock();
   useCentralList();
   const update = useAppUpdate();
+  const release = useRelease(model.active);
   const currentId = route.kind === ROUTE.chat ? route.id : null;
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [notifications, setNotifications] = useState<INotificationsState | null>(null);
@@ -619,6 +622,7 @@ const Shell = ({ owner }: IShellProps) => {
       />
       <ToastHost />
       <UpdateBanner available={update.available} onReload={update.reload} onDismiss={update.dismiss} />
+      <ReleaseNotice release={update.available ? null : release.release} onDismiss={release.dismiss} />
       <WhatsNew ready={boot.k === 'ready'} updating={update.available} />
     </>
   );

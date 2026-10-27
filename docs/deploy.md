@@ -341,6 +341,29 @@ compose, keep the published slot ports on 127.0.0.1 and let only Caddy reach the
 The Helm chart does not route the slots yet: the pod listens on `8023`–`8030`, and a Service port and an Ingress host
 per slot, with `RUNTIME_PREVIEW_PUBLIC_ORIGINS` in `extraEnv`, are yours to add.
 
+## Updates
+
+A standalone runtime built from a release looks for a newer one: at start and then every 12 hours it makes one
+`GET https://api.github.com/repos/ly-solutions/harnessly/releases/latest` (unauthenticated, 10 seconds at most, with
+`If-None-Match`, through `HTTPS_PROXY` if you set it) and compares the tag with its own version. It sends nothing
+else: no identifier, no usage, no version of yours beyond the standard request headers. A failure is logged at debug
+level and changes nothing. When a newer release exists, the page shows a quiet "new version" notice with a link to
+its notes; closing it hides that version until the next one comes out.
+
+The check is skipped, and the notice never appears, for a `dev` build (`make run` from a clone), for a runtime a
+[hub](hub/machine.md) carries (the hub serves its machines' binaries), and when you set `RUNTIME_UPDATE_CHECK=0`.
+`RUNTIME_UPDATE_CHECK_URL` points the check at a mirror that answers like the GitHub API.
+
+Nothing updates itself: how you update is how you installed.
+
+| Installed with | Update |
+| --- | --- |
+| a release binary | download the new archive from the [releases page](https://github.com/ly-solutions/harnessly/releases), replace `runtime`, restart it |
+| `make install install-systemd` | `git pull`, `make install`, `systemctl --user restart harnessly` (the agents keep working through the restart) |
+| `docker compose` | `git pull`, `docker compose up -d --build` |
+| Docker | `git pull`, `docker build -t harnessly .`, then run the container again on the same volume |
+| Helm | set the new image tag in the chart's values and `helm upgrade` |
+
 ## Behind a proxy
 
 The page uses WebSockets (terminals, conversations, the status and sync sockets): give them a long read timeout

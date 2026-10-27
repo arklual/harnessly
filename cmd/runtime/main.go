@@ -25,6 +25,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/providers"
 	"github.com/ly-solutions/harnessly/internal/terminal"
 	"github.com/ly-solutions/harnessly/internal/tmux"
+	"github.com/ly-solutions/harnessly/internal/updatecheck"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
@@ -113,6 +114,8 @@ type runtimeGate struct {
 	core  *coreRef
 	tmux  *tmux.Tmux
 	home  string
+	// update looks for a newer release; nil when this runtime does not.
+	update *updatecheck.Checker
 }
 
 // configFileOf is the runtime's config (the pair's secret, the person's settings).
@@ -371,6 +374,8 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	f.Add(docShareRoutes(d, ref.c)...)
 	f.Add(githubRoutes(d, githubFromEnv())...)
 	f.Add(peerRoutes(d, ref.c)...)
+	checker, checkOn := newUpdateChecker(cfg.Standalone())
+	f.Add(updateRoutes(d, checker)...)
 	f.Add(notifyBotRoutes(d)...)
 	f.Add(v2Routes(d, ref.c)...)
 	if w := webConfigFromEnv(cfg.Standalone()); w != nil {
@@ -382,7 +387,11 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 		// The old runtime behind the gate does not get an install socket, or a socket of anyone without a session.
 		f.Add(upstreamGuard(func(r *http.Request) bool { return sessionOK(r) || cli.OK(r) }, previewOf(d).proxy.Matches))
 	}
-	return &runtimeGate{Gate: f, terms: terms, core: ref, tmux: tm, home: home}, nil
+	rg := &runtimeGate{Gate: f, terms: terms, core: ref, tmux: tm, home: home}
+	if checkOn {
+		rg.update = checker
+	}
+	return rg, nil
 }
 
 // defaultTmuxConf is the tmux.conf a standalone runtime writes when none is named: the page's terminals have tabs
@@ -466,6 +475,7 @@ func run(ctx context.Context, cfg gate.Config) error {
 		f.tmux.ApplyConfig("")
 		go alone.cleanUp(f.home, env("RUNTIME_UPLOADS_DIR", filepath.Join(cfg.DataDir, "uploads")))
 	}
+	f.startUpdateCheck(ctx)
 	terms := f.terms
 	var handler http.Handler = f
 	if cfg.Standalone() {

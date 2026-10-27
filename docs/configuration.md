@@ -239,6 +239,8 @@ the previous runtime the pages are someone else's and the gate leaves those path
 
 | Variable | Meaning |
 | --- | --- |
+| `RUNTIME_UPDATE_CHECK` | `0` (or `off`, `false`) turns off the check for a new release; see [updates](deploy.md#updates). A runtime a hub carries and a `dev` build never check |
+| `RUNTIME_UPDATE_CHECK_URL` | the address of the latest-release check (default: the project's GitHub releases API); for a mirror or a test |
 | `RUNTIME_WEB` | `on` serves the page in front of the previous runtime too, `off` never; unset: standalone only |
 | `RUNTIME_WEB_DIR` | a built page (`web/dist`) to serve instead of the one compiled in (`-tags webui`); without either there is no page; its files go out gzipped to browsers that accept it |
 Every page variable below is read the same way by `runtime web export <dir>`: it writes the page this runtime would serve
