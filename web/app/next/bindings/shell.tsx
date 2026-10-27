@@ -19,7 +19,7 @@ import { useRightPane } from '@/next/bindings/right-pane';
 import { useChatBackground } from '@/next/bindings/chat-background';
 import ChatView from '@/next/bindings/chat-view';
 import HomeComposer from '@/next/bindings/home-composer';
-import { useShellModel } from '@/next/bindings/shell-model';
+import { machineSwitchLeavesChat, useShellModel, useTabChats } from '@/next/bindings/shell-model';
 import { bootNext, shutdownNext, useBoot } from '@/next/boot';
 import { markSeen, setGoal } from '@/next/commands';
 import { hub } from '@/next/core/realtime/hub';
@@ -194,7 +194,7 @@ const Shell = ({ owner }: IShellProps) => {
   const login = owner.split('@')[0] ?? '';
   // The tabs over the window: a browser's, on a wide window, unless switched off in Settings.
   const phone = usePhone();
-  const tabs = useShellTabs(model.chats, useTopTabs() && !phone);
+  const tabs = useShellTabs(useTabChats(), useTopTabs() && !phone);
   const name = (me.k === 'ready' ? me.me.name : null) ?? appConfig().people[login] ?? null;
 
   // While the profile loads there is no name to show: the footer draws a placeholder, not the login.
@@ -243,6 +243,18 @@ const Shell = ({ owner }: IShellProps) => {
   useEffect(() => {
     if (chatMachine) hub.setActive(chatMachine);
   }, [chatMachine]);
+
+  // A machine picked in the sidebar while a chat of another one is on screen: the screen goes to the picked machine's
+  // start page (its tab, or a new one), so the list, the machine card and the screen are of one machine. Else the open
+  // chat would stay with the other machine's list beside it, and the next switch to it would swap the whole list back.
+  const { pickMachine: pickActive } = model;
+  const pickMachine = useCallback(
+    async (id: string) => {
+      await pickActive(id);
+      if (machineSwitchLeavesChat(chatMachine, id)) navigate({ kind: ROUTE.home });
+    },
+    [pickActive, chatMachine, navigate],
+  );
 
   // A chat the list does not have: wait for it, then say it is not there instead of a skeleton for ever.
   // (the list the browser kept draws at once, but only the machine's own answer says a chat is not in it)
@@ -472,7 +484,7 @@ const Shell = ({ owner }: IShellProps) => {
       onNotifications={(anchor) => toggleNotifications(anchor, 'right')}
       onToggleRail={toggleRail}
       onCloseDrawer={() => setDrawerOpen(false)}
-      onPickMachine={model.pickMachine}
+      onPickMachine={pickMachine}
       onManageMachines={() => openScreen({ kind: ROUTE.settings, section: 'machines' })}
       rail={
         <RailChats
