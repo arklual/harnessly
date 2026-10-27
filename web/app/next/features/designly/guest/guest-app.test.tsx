@@ -19,6 +19,10 @@ const config: IGuestConfig = {
   boards: [{ id: 'main', title: 'Main', path: 'lib/my page.html?Name=a b', w: 800, h: 600 }],
   filesBase: '/s/guest-token/f/',
   commentsUrl: '',
+  kind: null,
+  deck: null,
+  mediaBase: './m/',
+  seenUrl: './seen',
 };
 
 beforeEach(() => {

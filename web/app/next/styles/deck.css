@@ -10,3 +10,171 @@
 /* ---- create and settings (WP5) ---- */
 
 /* ---- share popover (WP9) ---- */
+/* «Поделиться»: who opens the deck, how a link opens, what guests may do, the link, «Посмотреть как гость». */
+.hx-deck-share {
+  position: absolute;
+  top: 52px;
+  right: 120px;
+  z-index: 8;
+  box-sizing: border-box;
+  width: 360px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--hx-bg-raised);
+  box-shadow:
+    var(--hx-shadow-overlay),
+    0 0 0 1px var(--hx-border);
+  animation: hx-deck-share-in 200ms var(--hx-ease-out);
+}
+.hx-deck-share[data-closing='1'] {
+  animation: hx-deck-share-out 160ms ease forwards;
+  pointer-events: none;
+}
+@keyframes hx-deck-share-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+@keyframes hx-deck-share-out {
+  to {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+.hx-deck-share__h {
+  margin: 12px 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--hx-fg-3);
+}
+.hx-deck-share__h[data-first='1'] {
+  margin-top: 0;
+}
+.hx-deck-share__seg {
+  display: flex;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--hx-bg-active);
+}
+.hx-deck-share__seg button {
+  flex: 1;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--hx-fg-2);
+  font: inherit;
+  font-size: var(--hx-text-sm);
+  cursor: pointer;
+  transition:
+    background 160ms ease,
+    color 160ms ease;
+}
+.hx-deck-share__seg button[data-on='1'] {
+  background: var(--hx-bg-raised);
+  color: var(--hx-fg-1);
+  box-shadow: var(--hx-shadow-sm);
+}
+.hx-deck-share__seg button:disabled,
+.hx-deck-share[data-busy='1'] .hx-switch {
+  opacity: 0.6;
+  cursor: default;
+}
+.hx-deck-share__opts {
+  margin: 8px 0 0;
+}
+.hx-deck-share__opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  font-size: var(--hx-text-sm);
+}
+.hx-deck-share__opt > span {
+  flex: 1;
+}
+/* The board's toggle is 34 by 20. */
+.hx-deck-share .hx-switch {
+  width: 34px;
+  height: 20px;
+}
+.hx-deck-share .hx-switch i {
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+}
+.hx-deck-share .hx-switch[aria-checked='true'] i {
+  transform: translateX(14px);
+}
+.hx-deck-share__link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  margin-top: 12px;
+  padding: 0 4px 0 12px;
+  border-radius: 10px;
+  background: var(--hx-bg-hover);
+  font-size: var(--hx-text-sm);
+  color: var(--hx-fg-2);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.hx-deck-share__link > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hx-deck-share__error {
+  margin: 8px 0 0;
+  font-size: var(--hx-text-xs);
+  color: var(--hx-danger);
+}
+.hx-deck-share__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 42px;
+  margin-top: 6px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--hx-fg-1);
+  font: inherit;
+  font-size: var(--hx-text-md);
+  text-align: left;
+  cursor: pointer;
+}
+.hx-deck-share__item:hover {
+  background: var(--hx-bg-hover);
+}
+.hx-deck-share__item .hx-icon {
+  color: var(--hx-fg-2);
+}
+.hx-deck-share__item > span {
+  flex: 1;
+}
+@media (max-width: 960px) {
+  .hx-deck-share {
+    right: 10px;
+    max-width: calc(100vw - 20px);
+  }
+}
+@media (max-width: 560px) {
+  .hx-deck-share {
+    top: 52px;
+    max-height: calc(100vh - 64px);
+    overflow-y: auto;
+  }
+}
+[data-embed='1'] .hx-deck-share {
+  right: 8px;
+  max-width: calc(100% - 16px);
+}

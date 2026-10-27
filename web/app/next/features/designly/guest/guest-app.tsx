@@ -21,13 +21,14 @@ import { boardUrl, sharedView, type IGuestConfig } from '@/next/features/designl
 import {
   anchorFor,
   cleanState,
-  fetchComments,
   keepWho,
   postComment,
   readWho,
   type IGuestWho,
   type IGuestComment,
 } from '@/next/features/designly/guest/guest-comments';
+import { useComments } from '@/next/features/designly/guest/use-guest-comments';
+import GuestDeck from '@/next/features/designly/guest/guest-deck';
 import GuestNameDialog from '@/next/features/designly/guest/guest-name-dialog';
 import GuestFull, { useTouch } from '@/next/features/designly/guest/guest-full';
 import type { IPicked } from '@/next/features/designly/page-bridge';
@@ -35,7 +36,6 @@ import { t } from '@/next/i18n';
 import Icon from '@/next/ui/icon';
 
 const SEED_TABS = 6;
-const COMMENTS_MS = 20_000;
 let tabSeq = 0;
 
 const newTab = (path: string): ISiteTab => ({
@@ -74,26 +74,6 @@ const noteOf = (c: IGuestComment): INote | null => {
     at: { x: 0, y: 0, right: false },
     style: NO_EDIT,
   };
-};
-
-const useComments = (config: IGuestConfig) => {
-  const [comments, setComments] = useState<IGuestComment[]>([]);
-  const on = config.rights === 'comment' && config.commentsUrl !== '';
-  useEffect(() => {
-    if (!on) return;
-    const abort = new AbortController();
-    const read = () =>
-      void fetchComments(config.commentsUrl, abort.signal).then((list) => {
-        if (list) setComments(list);
-      });
-    read();
-    const timer = window.setInterval(read, COMMENTS_MS);
-    return () => {
-      abort.abort();
-      window.clearInterval(timer);
-    };
-  }, [on, config.commentsUrl]);
-  return [comments, setComments] as const;
 };
 
 interface ICommentStage {
@@ -412,7 +392,11 @@ const GuestApp = ({ config }: { config: IGuestConfig | null }) => {
       <div className="hx-root hx-guest" data-full={full}>
         {config ? (
           <main className="hx-main">
-            <GuestBody config={config} full={full} onFull={setFull} />
+            {config.kind === 'slides' ? (
+              <GuestDeck config={config} />
+            ) : (
+              <GuestBody config={config} full={full} onFull={setFull} />
+            )}
           </main>
         ) : (
           <p className="hx-guest__empty">{t('next.guest.noLink')}</p>
