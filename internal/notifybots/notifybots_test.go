@@ -183,7 +183,10 @@ func TestBindingFindsTheCode(t *testing.T) {
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		v, _ = s.ViewOf(v.ID)
-		if v.Chat != nil || time.Now().After(deadline) {
+		fake.mu.Lock()
+		sent := len(fake.sent)
+		fake.mu.Unlock()
+		if (v.Chat != nil && v.Binding == nil && sent > 0) || time.Now().After(deadline) {
 			break
 		}
 		time.Sleep(20 * time.Millisecond)

@@ -444,6 +444,12 @@ func (s *Service) watch(ctx context.Context, b Bot, bd *Binding) {
 				s.fail(b.ID, bd, ReasonFailed)
 				return
 			}
+			// Bound: the page sees the chat and no wait from now on, in one step.
+			s.mu.Lock()
+			if s.bindings[b.ID] == bd {
+				delete(s.bindings, b.ID)
+			}
+			s.mu.Unlock()
 			// The updates read so far are confirmed, so the next wait does not see them again.
 			_, _ = s.Telegram.GetUpdates(context.Background(), b.Token, offset, 0)
 			if s.Confirm != "" {
@@ -451,11 +457,6 @@ func (s *Service) watch(ctx context.Context, b Bot, bd *Binding) {
 				_ = s.Telegram.SendMessage(cctx, b.Token, chat.ID, s.Confirm, false, false)
 				cancel()
 			}
-			s.mu.Lock()
-			if s.bindings[b.ID] == bd {
-				delete(s.bindings, b.ID)
-			}
-			s.mu.Unlock()
 			return
 		}
 	}

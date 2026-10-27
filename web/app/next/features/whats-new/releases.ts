@@ -15,9 +15,9 @@ export const RELEASES = [
   {
     id: '2026-10-27',
     items: [
+      { key: 'telegram', icon: 'send' },
       { key: 'full', icon: 'maximize-2' },
       { key: 'version', icon: 'link' },
-      { key: 'timeline', icon: 'activity' },
     ],
   },
 ] as const satisfies readonly IRelease[];
