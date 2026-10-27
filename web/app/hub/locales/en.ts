@@ -212,7 +212,8 @@ export const en: Record<Key, Entry> = {
   'machines.tip.command.t': 'Fits almost everyone',
   'machines.tip.command.1': 'A server, VM or laptop with internet access.',
   'machines.tip.command.2': 'No ports to open, it works behind NAT too.',
-  'machines.tip.command.3': 'Administrator rights are needed only for the installation.',
+  'machines.tip.command.3':
+    'Administrator rights are needed only for the installation: in the separate-folder mode the command runs through sudo.',
   'machines.tip.ssh.t': 'If you do not want to install by hand',
   'machines.tip.ssh.1': 'You need the address, the user and our key in authorized_keys.',
   'machines.tip.ssh.2': 'The SSH port must be open for harnessly.',
@@ -245,6 +246,7 @@ export const en: Record<Key, Entry> = {
   'machines.cmd.run':
     'Run it on the machine. No ports to open, it works behind NAT. The code is valid until {until}.',
   'machines.cmd.copy': 'Copy the command',
+  'machines.cmd.used': 'The code is used — the machine {name} is connected.',
   'machines.cmd.appears': 'The machine will appear here by itself.',
   'machines.cmd.waiting': 'Waiting for the connection…',
   'machines.cmd.joining': '{name} is connecting…',
