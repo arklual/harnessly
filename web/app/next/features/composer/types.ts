@@ -69,6 +69,8 @@ export interface Recording {
   startedAt: Ms;
   /** Stopped: the machine is turning it into text. */
   busy: boolean;
+  /** The machine is downloading its speech model (the first dictation on it): the words come once it is there. */
+  preparing?: boolean;
   /** The microphone's loudness now, 0..1, read once per frame; null when the browser gave no meter. */
   level: (() => number) | null;
 }

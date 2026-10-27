@@ -348,6 +348,25 @@ ensure_tools() {
 	fi
 }
 
+# --- voice input (optional) ---------------------------------------------------------------------------------------
+# The runtime brings its own speech recognition (a whisper.cpp server and a small model, fetched on the first
+# dictation); what it needs from the system is ffmpeg, which turns the browser's recording into samples. Without it the
+# microphone is simply not offered. Never fails the installation: dir installs the package when it can, the other
+# profiles say how.
+voice_tools() {
+	command -v ffmpeg >/dev/null 2>&1 && return 0
+	if [ "$PROFILE" = dir ]; then
+		say "Installing ffmpeg (voice input)" "Ставим ffmpeg (голосовой ввод)"
+		(install_packages ffmpeg) || warn "ffmpeg was not installed: voice input stays off until you install it" \
+			"ffmpeg не установился: голосовой ввод выключен, пока его не поставите"
+	elif [ "$OS" = darwin ]; then
+		say "Voice input: brew install ffmpeg whisper-cpp, then restart the runtime" "Голосовой ввод: brew install ffmpeg whisper-cpp, затем перезапустите runtime"
+	else
+		say "Voice input needs ffmpeg: sudo apt-get install ffmpeg (or your system's package), then restart the runtime" \
+			"Для голосового ввода нужен ffmpeg: sudo apt-get install ffmpeg (или пакет вашей системы), затем перезапустите runtime"
+	fi
+}
+
 # nearest_existing prints the closest folder above a path that exists.
 nearest_existing() {
 	_d=$1
@@ -733,6 +752,7 @@ install_dir() {
 	check_root
 	check_systemd
 	ensure_tools
+	voice_tools
 	check_resources "$HOME_DIR"
 	download_binaries
 	load_manifest
@@ -916,6 +936,7 @@ install_full() {
 	check_not_root
 	[ "$OS" = darwin ] || check_systemd
 	ensure_tools
+	voice_tools
 	check_resources "$SVC_HOME"
 	download_binaries
 	load_manifest

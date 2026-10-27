@@ -110,7 +110,7 @@ func newV2Live(d deps, c *core) *v2Live {
 	features = append(features, wire.FeatureAutoContinue)
 	// Dictation is announced when this machine is set up for it at start: ffmpeg and the recognition service's socket.
 	var dictation *voice.Server
-	if dv := newVoice(); dv.Available() {
+	if dv := newVoice(d.DataDir); dv.Available() {
 		dictation = dv
 		features = append(features, wire.FeatureVoice)
 	}

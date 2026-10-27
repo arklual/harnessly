@@ -40,6 +40,31 @@ RUN ldflags="-s -w -X github.com/ly-solutions/harnessly/internal/agent.BuildVers
  && go build -trimpath -ldflags "$ldflags" -o /out/agent ./cmd/agent \
  && go build -trimpath -ldflags "$ldflags" -o /out/harnessly ./cmd/harnessly
 
+# --- voice input: whisper.cpp's server --------------------------------------------------------------------------------
+# The speech recognition of the runtime's microphone (internal/voice/engine). Built on Debian 11 (glibc 2.31) so that
+# the same binary also runs on the older distributions the release workflow `whisper-server.yml` publishes it for;
+# libstdc++ is linked in, there is no OpenMP, and on amd64 the instruction set is AVX2 (the engine checks the processor
+# before it uses it). `docker build --target whisper-server -o out .` leaves the binary in out/. whisper.cpp is MIT.
+FROM debian:bullseye-slim AS whisper
+ARG TARGETARCH
+ARG WHISPER_VERSION=v1.9.5
+ARG WHISPER_COMMIT=d1be6fde11ac6e0407606b4e42fe72d34add8037
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends build-essential cmake git ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+RUN git clone --depth 1 --branch "${WHISPER_VERSION}" https://github.com/ggml-org/whisper.cpp /whisper \
+ && test "$(git -C /whisper rev-parse HEAD)" = "${WHISPER_COMMIT}"
+RUN cd /whisper \
+ && simd="" \
+ && if [ "${TARGETARCH}" = "amd64" ]; then simd="-DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON"; fi \
+ && cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF \
+      -DWHISPER_BUILD_TESTS=OFF -DWHISPER_SDL2=OFF -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc" $simd \
+ && cmake --build build -j"$(nproc)" --target whisper-server \
+ && install -D -s build/bin/whisper-server /out/whisper-server
+
+FROM scratch AS whisper-server
+COPY --from=whisper /out/whisper-server /whisper-server
+
 FROM debian:${DEBIAN_VERSION}-slim AS base
 LABEL org.opencontainers.image.title="harnessly" \
       org.opencontainers.image.description="A workspace for people and coding agents: terminals, conversations, documents and boards in one place" \
@@ -52,6 +77,12 @@ RUN apt-get update \
  && mkdir -p /home/agent/work \
  && chown -R agent:agent /home/agent
 COPY --from=build /out/runtime /out/agent /out/harnessly /usr/local/bin/
+# Voice input: ffmpeg decodes what the browser records, whisper-server recognizes it. The speech model itself is
+# fetched by the runtime on the first dictation into the home volume (docs/deploy.md, "Voice input").
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ffmpeg \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=whisper /out/whisper-server /usr/local/bin/whisper-server
 ENV HOME=/home/agent \
     LANG=C.UTF-8 \
     SHELL=/bin/bash \
