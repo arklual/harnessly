@@ -26,7 +26,12 @@ func tidyBudget(s DeckSettings, slides int) (seconds, words int) {
 	if slides < 1 {
 		slides = 1
 	}
-	seconds = s.Minutes * 60 / slides
+	minutes := s.Minutes
+	if minutes == 0 {
+		// No length asked for: a slide gets what a ten-minute talk would give it.
+		minutes = 10
+	}
+	seconds = minutes * 60 / slides
 	if seconds < 10 {
 		seconds = 10
 	}

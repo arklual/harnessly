@@ -73,7 +73,8 @@ type DeckTheme struct {
 
 // DeckSettings is meta/deck.json: written by the runtime, read by the agent and the page. V is 1.
 type DeckSettings struct {
-	V       int `json:"v"`
+	V int `json:"v"`
+	// Minutes 0: the length does not matter, the agent decides; otherwise DeckMinutesMin..DeckMinutesMax.
 	Minutes int `json:"minutes"`
 	// Slides nil: the agent picks the count ("Сам подберёт"); otherwise DeckSlidesMin..DeckSlidesMax.
 	Slides *int       `json:"slides"`

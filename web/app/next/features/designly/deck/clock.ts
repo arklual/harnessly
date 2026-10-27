@@ -20,10 +20,12 @@ export const formatMs = (ms: number): string => formatClock(Math.round(ms / 1000
 
 /**
  * Seconds planned for each slide: the minutes asked for, shared in proportion to the slides' own length (the notes'
- * seconds); equal when no slide has notes.
+ * seconds); equal when no slide has notes. Without minutes (the length was left to the agent) each slide keeps the
+ * time its own notes take.
  */
 export const slideBudgets = (seconds: readonly number[], minutes: number): number[] => {
   if (seconds.length === 0) return [];
+  if (minutes <= 0) return seconds.map((s) => Math.max(0, s));
   const total = Math.max(1, minutes) * 60;
   const sum = seconds.reduce((a, b) => a + Math.max(0, b), 0);
   return seconds.map((s) => (sum > 0 ? (Math.max(0, s) / sum) * total : total / seconds.length));

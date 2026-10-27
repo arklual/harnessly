@@ -18,6 +18,8 @@ func deckLibrary(t *testing.T) (*Library, *API, string, []string) {
 	t.Helper()
 	root := t.TempDir()
 	l := testLibrary(t, root)
+	// A finished take builds its transcript in the background; let it end before the temp dir goes.
+	t.Cleanup(func() { waitRecIdle(t) })
 	id := "talk"
 	writeFile(t, filepath.Join(root, id, ArtifactFile), `{"title":"Talk"}`)
 	writeFile(t, filepath.Join(root, id, MetaDirname, MetaProjectFile), `{"v":1,"title":"Talk"}`)
@@ -30,6 +32,21 @@ func deckLibrary(t *testing.T) (*Library, *API, string, []string) {
 		writeFile(t, filepath.Join(root, id, ProjectDirname, n+".dc.html"), "<html><body><h1>"+n+"</h1></body></html>")
 	}
 	return l, pagesAPI(l), id, pages
+}
+
+// waitRecIdle waits until no take is building its transcript.
+func waitRecIdle(t *testing.T) {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	for time.Now().Before(deadline) {
+		busy := false
+		recBuilding.Range(func(_, _ any) bool { busy = true; return false })
+		if !busy {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Error("a transcript build did not end")
 }
 
 func postJSON(a func(*http.Request) Answer, method, body string) (int, map[string]any) {
