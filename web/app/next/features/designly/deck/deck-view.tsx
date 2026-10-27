@@ -61,6 +61,7 @@ import DeckMdock from '@/next/features/designly/deck/deck-mdock';
 import DeckShow from '@/next/features/designly/deck/deck-show';
 import DeckRec from '@/next/features/designly/deck/deck-rec';
 import DeckDone from '@/next/features/designly/deck/deck-done';
+import DeckShare from '@/next/features/designly/deck/deck-share';
 import DeckCut from '@/next/features/designly/deck/deck-cut';
 import type { IDeckPlayHost, IDeckPointer } from '@/next/features/designly/deck/deck-play';
 import DeckToast, { deckToast } from '@/next/features/designly/deck/deck-toast';
@@ -121,7 +122,7 @@ export interface IDeckViewProps {
 /** The board's breakpoints (not the app's): ≤560 is a phone. */
 export const DECK_PHONE_QUERY = '(max-width: 560px)';
 
-const POP = { style: 'style', menu: 'menu' } as const;
+const POP = { style: 'style', menu: 'menu', share: 'share' } as const;
 type TPop = (typeof POP)[keyof typeof POP];
 const POP_EXIT_MS = 160;
 
@@ -601,7 +602,8 @@ const DeckView = (props: IDeckViewProps) => {
     return null;
   })();
   const mdock = phone && edit && panel === DECK_PANEL.off && sheet === null && !pick.draft;
-  const onShare = access ? () => access.onOpen() : undefined;
+  // A person who manages the project gets the deck's share popover; anyone else the access dialog (ask for edit).
+  const onShare = access ? () => (access.manage ? togglePop(POP.share) : access.onOpen()) : undefined;
 
   return (
     <div
@@ -632,7 +634,7 @@ const DeckView = (props: IDeckViewProps) => {
         onShow={() => setScreen(DECK_SCREEN.show)}
         onRec={() => onKey(DECK_KEY.rec)}
         onShare={onShare}
-        shareOn={false}
+        shareOn={pop === POP.share}
         onMore={() => togglePop(POP.menu)}
         moreOn={pop === POP.menu}
         lmode={lmode}
@@ -832,6 +834,20 @@ const DeckView = (props: IDeckViewProps) => {
           onSettings={saveSettings}
           layout={slide ? (layouts[slide.id] ?? null) : null}
           onLayout={pickLayout}
+        />
+      )}
+      {shownPop.value === POP.share && (
+        <DeckShare
+          machine={machine}
+          project={id}
+          title={title}
+          closing={shownPop.state === PRESENCE.closing}
+          onAsGuest={(flags) => {
+            setPop(null);
+            setLmode(flags.opens === DECK_OPENS.video ? DECK_OPENS.video : DECK_OPENS.slides);
+            setLfull(flags.opens === DECK_OPENS.full);
+            setScreen(DECK_SCREEN.link);
+          }}
         />
       )}
       {shownPop.value === POP.menu && (

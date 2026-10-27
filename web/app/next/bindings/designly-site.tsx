@@ -369,7 +369,8 @@ const DesignlySiteBody = ({
   const gated = gate.state.k === ACCESS.ready ? gate.state.access : null;
   const shareButton = ((): ISiteAccess | undefined => {
     if (gated === null) return undefined;
-    if (gated.canManage) return { label: t('next.pane.designShare'), onOpen: () => setShareOpen(true) };
+    if (gated.canManage)
+      return { label: t('next.pane.designShare'), onOpen: () => setShareOpen(true), manage: true };
     if (gated.role === 'view' || gated.role === 'comment')
       return { label: t('next.access.askEdit'), onOpen: () => setShareOpen(true) };
     if (isUnowned(gated) && atLeast(gated.role, 'edit'))

@@ -123,6 +123,8 @@ export interface ISiteAccess {
   /** «Поделиться» for a person who manages, «Запросить правку» for one who may only look. */
   label: string;
   onOpen: () => void;
+  /** The person manages the project: a deck opens its own share popover instead of the dialog. */
+  manage?: boolean;
 }
 
 /**

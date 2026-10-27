@@ -6,21 +6,16 @@ import { t } from '@/next/i18n';
 import Icon from '@/next/ui/icon';
 import { toast } from '@/next/ui/toast';
 import { PRESENCE, type TPresenceState } from '@/next/ui/presence';
-import { deckExportHref, fetchDeckExport, startDeckExport } from '@/next/features/designly/deck/api';
+import { deckExportHref, startDeckExport } from '@/next/features/designly/deck/api';
+import { downloadDeckFile, followDeckExport } from '@/next/features/designly/deck/exports';
 import { deckToast } from '@/next/features/designly/deck/deck-toast';
 import {
   DECK_EXPORTS,
-  DECK_JOB,
   DECK_REC_STATE,
   type IDeckState,
   type TDeckExport,
 } from '@/next/features/designly/deck/types';
 import type { MachineId } from '@/next/protocol/v2';
-
-/** How often a running export is asked about, ms. */
-const POLL_MS = 1500;
-/** An export that has not finished in this time is given up on, ms. */
-const GIVE_UP_MS = 30 * 60 * 1000;
 
 const ITEMS = {
   pdf: {
@@ -67,11 +62,9 @@ export const exportBlocked = (deck: IDeckState, format: TDeckExport): string | n
   return lastRecording(deck) === null ? t('next.deck.menu.noRecording') : null;
 };
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 /**
- * Builds an export and downloads it when it is done: the deck's toast says it started, a failure says why. Until the
- * export jobs' own module (deck/exports.ts) lands this is the deck's whole poller.
+ * Builds an export and follows its job (deck/exports.ts): the deck's toast says it started, a failure says why, and
+ * the file is downloaded when it is done (for an MP4 that download is the promised notice).
  */
 export const exportDeck = async (
   machine: MachineId,
@@ -80,20 +73,10 @@ export const exportDeck = async (
   rec?: string,
 ): Promise<void> => {
   try {
-    let job = await startDeckExport(machine, artifact, format, rec);
+    const first = await startDeckExport(machine, artifact, format, rec);
     deckToast(t(ITEMS[format].toast));
-    const until = Date.now() + GIVE_UP_MS;
-    while (job.state === DECK_JOB.queued || job.state === DECK_JOB.running) {
-      if (Date.now() > until) throw new Error(t('next.deck.menu.failed'));
-      await wait(POLL_MS);
-      job = await fetchDeckExport(machine, artifact, job.id);
-    }
-    if (job.state === DECK_JOB.failed) throw new Error(job.error ?? t('next.deck.menu.failed'));
-    const link = document.createElement('a');
-    link.href = deckExportHref(machine, artifact, job.id);
-    link.rel = 'noopener';
-    link.download = '';
-    link.click();
+    const job = await followDeckExport(machine, artifact, first);
+    downloadDeckFile(deckExportHref(machine, artifact, job.id));
   } catch (failure) {
     toast(t('next.deck.menu.failed'), {
       tone: 'error',
