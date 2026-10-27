@@ -112,7 +112,7 @@ func (l *Library) deckBinary(need string) error {
 			return errNoChrome()
 		}
 	case "ffmpeg":
-		if _, err := exec.LookPath("ffmpeg"); err != nil {
+		if DeckFFmpeg() == "" {
 			return errors.New(locale.Pick("ffmpeg is not installed on this machine", "На машине нет ffmpeg"))
 		}
 	default:

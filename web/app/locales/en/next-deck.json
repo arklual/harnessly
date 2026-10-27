@@ -176,6 +176,7 @@
   "next.deck.share.label": "Share",
   "next.deck.share.link": "Anyone with the link",
   "next.deck.share.me": "Only me",
+  "next.deck.share.noVideo": "No video is published yet: until there is one, guests see the slides",
   "next.deck.share.otherLinks": "Other links to the project also give access",
   "next.deck.share.pdf": "PDF can be downloaded",
   "next.deck.share.pdfLabel": "Downloads",

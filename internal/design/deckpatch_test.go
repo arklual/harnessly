@@ -221,7 +221,7 @@ func TestDeckPatchRoute(t *testing.T) {
 	}
 	file := "Slide 1.dc.html"
 	h, err := l.readHistory(project, &file, 5)
-	if err != nil || len(h.entries) == 0 || h.entries[0].Subject != locale.Pick("Hand edit: \"Обложка\"", "Правка вручную: «Обложка»") {
+	if err != nil || len(h.entries) == 0 || h.entries[0].Subject != locale.Pick("Manual edit: \"Обложка\"", "Правка вручную: «Обложка»") {
 		t.Fatalf("history: %+v %v", h.entries, err)
 	}
 	if code, out := post(map[string]any{"artifact": project, "page": page, "tpl": 1, "op": "text", "was": "Как агент ходит в ваши сервисы", "html": "x"}); code != 409 || out["code"] != "changed" {

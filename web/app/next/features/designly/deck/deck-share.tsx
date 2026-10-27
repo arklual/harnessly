@@ -1,7 +1,8 @@
 // «Поделиться» of a deck: who opens it (the team, everyone by link, only the person), how a link opens, what guests may
 // do, the link and «Посмотреть как гость». It sits on the project's access (the team's level, the deck's guest link) and
 // changes nothing on screen until the gateway has answered. The deck's link is the first live link whose `view` carries
-// a deck mode; the flags are in that `view` (deck/deck-link-view.ts).
+// a deck mode; the flags are in that `view` (deck/deck-link-view.ts). Turning the PDF on publishes the deck's PDF for
+// guests first (an export with `publish`), and only then changes the link.
 import { useState } from 'react';
 import {
   GUEST_VERSION,
@@ -24,8 +25,10 @@ import {
   type IDeckLinkFlags,
 } from '@/next/features/designly/deck/deck-link-view';
 import { deckLinkOf, liveLinks, otherLinks, revokeAll } from '@/next/features/designly/deck/share-links';
+import { runDeckExport } from '@/next/features/designly/deck/exports';
 import {
   DECK_AUDIENCE,
+  DECK_EXPORT,
   DECK_OPENS,
   type TDeckAudience,
   type TDeckOpens,
@@ -35,9 +38,13 @@ import Switch from '@/next/ui/switch';
 import { Button } from '@/next/ui/button';
 import { toast } from '@/next/ui/toast';
 import { t } from '@/next/i18n';
+import type { MachineId } from '@/next/protocol/v2';
+import { useDeck } from '@/next/stores/deck';
 
 export interface IDeckShareProps {
-  /** The project's id: the gateway's `project`. */
+  /** The machine the deck lives on: the PDF for guests is built there. */
+  machine: MachineId;
+  /** The project's id: the gateway's `project` and the deck routes' `artifact`. */
   project: string;
   title: string;
   /** The popover is leaving (its closing animation runs). */
@@ -62,7 +69,8 @@ const OPENS_KEY = {
 
 const rightsOf = (comments: boolean): TGuestRights => (comments ? 'comment' : 'view');
 
-const DeckShare = ({ project, title, closing, onAsGuest }: IDeckShareProps) => {
+const DeckShare = ({ machine, project, title, closing, onAsGuest }: IDeckShareProps) => {
+  const deck = useDeck(project);
   const access = useProjectAccess(project);
   const guests = useGuestLinks(project);
   const action = useAction();
@@ -78,9 +86,13 @@ const DeckShare = ({ project, title, closing, onAsGuest }: IDeckShareProps) => {
   const link = deckLinkOf(live);
   const others = otherLinks(live);
   const team = access.state.k === ACCESS.ready ? access.state.access.team : null;
-  const ready = guests.state.k === 'ready' && access.state.k === ACCESS.ready;
+  const ready = guests.state.k === 'ready' && access.state.k === ACCESS.ready && deck !== undefined;
+  // The PDF is built by a headless Chrome: without one there is nothing to publish, so a new link carries no PDF.
+  const canPdf = deck?.chrome === true;
 
-  const flags: IDeckLinkFlags = (link && readDeckLinkView(link.view)) || draft;
+  const flags: IDeckLinkFlags = (link && readDeckLinkView(link.view)) || { ...draft, pdf: draft.pdf && canPdf };
+  // «Видео» opens the published recording; until there is one guests get the slides, and the popover says so.
+  const noVideo = flags.opens === DECK_OPENS.video && deck !== undefined && !deck.published.video;
   const comments = link ? link.rights === 'comment' : draft.comments;
   // Any live link opens the deck, so the audience is «Все по ссылке» while one is there, whatever it was made for.
   const audience: TDeckAudience = live.length > 0
@@ -93,6 +105,11 @@ const DeckShare = ({ project, title, closing, onAsGuest }: IDeckShareProps) => {
   const takeAccess = (next: IProjectAccess) => access.apply(next);
   const putLink = (next: IGuestLink) =>
     guests.put(links.some((l) => l.id === next.id) ? links.map((l) => (l.id === next.id ? next : l)) : [next, ...links]);
+  /** Builds the deck's PDF and keeps it as the one guests download; throws with the runtime's reason. */
+  const publishPdf = async () => {
+    toast(t('next.deck.menu.pdfToast'));
+    await runDeckExport(machine, project, DECK_EXPORT.pdf, { publish: true, quiet: true });
+  };
   const dropLinks = (ids: readonly string[]) =>
     guests.put(links.map((l) => (ids.includes(l.id) ? { ...l, revokedAt: new Date().toISOString() } : l)));
 
@@ -100,7 +117,8 @@ const DeckShare = ({ project, title, closing, onAsGuest }: IDeckShareProps) => {
     if (next === audience && (next !== DECK_AUDIENCE.link || link !== null)) return;
     void action.run(`who:${next}`, async () => {
       if (next === DECK_AUDIENCE.link) {
-        // The link is made now; the team keeps what it has.
+        // The link is made now; the team keeps what it has. A PDF it offers is published before it exists.
+        if (flags.pdf) await publishPdf();
         putLink(
           await createGuestLink(project, {
             title,
@@ -108,7 +126,7 @@ const DeckShare = ({ project, title, closing, onAsGuest }: IDeckShareProps) => {
             ttl: null,
             version: GUEST_VERSION.latest,
             pages: null,
-            view: deckViewOf(draft),
+            view: deckViewOf(flags),
           }),
         );
         return;
@@ -127,11 +145,12 @@ const DeckShare = ({ project, title, closing, onAsGuest }: IDeckShareProps) => {
       setDraft(merged);
       return;
     }
-    void action.run(key, async () =>
+    void action.run(key, async () => {
+      if (merged.pdf && !flags.pdf) await publishPdf();
       putLink(
         await changeGuestLink(project, link.id, { rights: rightsOf(merged.comments), view: deckViewOf(merged) }),
-      ),
-    );
+      );
+    });
   };
 
   const copy = () => {
@@ -184,6 +203,7 @@ const DeckShare = ({ project, title, closing, onAsGuest }: IDeckShareProps) => {
           </button>
         ))}
       </div>
+      {noVideo && <p className="hx-deck-share__note">{t('next.deck.share.noVideo')}</p>}
       <div className="hx-deck-share__opts">
         <div className="hx-deck-share__opt">
           <span>{t('next.deck.share.guestComments')}</span>
@@ -199,7 +219,7 @@ const DeckShare = ({ project, title, closing, onAsGuest }: IDeckShareProps) => {
           <Switch
             label={t('next.deck.share.pdfLabel')}
             checked={flags.pdf}
-            disabled={!ready || !idle}
+            disabled={!ready || !idle || (!canPdf && !flags.pdf)}
             onChange={(on) => change('pdf', { pdf: on })}
           />
         </div>

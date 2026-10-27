@@ -828,7 +828,7 @@ func (l *Library) patchDeckBoard(req DeckPatchRequest, now time.Time) (int64, er
 		}
 	}
 	if next != string(before) {
-		l.deckSnapshot(runtime, editors, locale.Pick("Before a hand edit of \""+board+"\"", "Перед правкой вручную «"+board+"»"), now)
+		l.deckSnapshot(runtime, editors, locale.Pick("Before a manual edit of \""+board+"\"", "Перед правкой вручную «"+board+"»"), now)
 		// The agent may have written the board meanwhile: the edit goes over what it was made against only.
 		if again, err := readFileLimited(path, deckBoardMax); err != nil || string(again) != string(before) {
 			return 0, patchChanged()
@@ -836,7 +836,7 @@ func (l *Library) patchDeckBoard(req DeckPatchRequest, now time.Time) (int64, er
 		if _, err := writeIfChanged(path, []byte(next)); err != nil {
 			return 0, err
 		}
-		l.deckSnapshot(runtime, editors, locale.Pick("Hand edit: \""+board+"\"", "Правка вручную: «"+board+"»"), now)
+		l.deckSnapshot(runtime, editors, locale.Pick("Manual edit: \""+board+"\"", "Правка вручную: «"+board+"»"), now)
 	}
 	st, err := os.Stat(path)
 	if err != nil {

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -662,7 +661,7 @@ func (l *Library) ResolveDeckComment(id, commentID string, resolved bool) (any, 
 // ---- state
 
 // deckRev is the newest mtime (ms) of the deck's files and of the folders that hold them (a deleted file moves its
-// folder's), so a change anywhere in the deck moves it.
+// folder's), so a change anywhere in the deck moves it; recordings and what is published come from DeckRecsRev.
 func (l *Library) deckRev(id string) int64 {
 	var newest int64
 	touch := func(path string) {
@@ -682,58 +681,12 @@ func (l *Library) deckRev(id string) int64 {
 	scan(l.pagesDir(id))
 	scan(l.deckFile(id, DeckNotesDir))
 	scan(l.commentsDir(id))
-	scan(l.deckFile(id, DeckPublishedDir))
-	recs := l.deckFile(id, DeckRecDir)
-	touch(recs)
-	names, _ := readNames(recs)
-	for _, n := range names {
-		touch(filepath.Join(recs, n, "rec.json"))
+	touch(l.deckFile(id, DeckPublishedDir))
+	touch(l.deckFile(id, DeckRecDir))
+	if rev := l.DeckRecsRev(id); rev > newest {
+		newest = rev
 	}
 	return newest
-}
-
-// deckRecordings lists the recordings (newest first) from their rec.json; a recording whose file does not read is
-// left out.
-func (l *Library) deckRecordings(id string, slides []DeckSlide) []DeckRecordingInfo {
-	out := []DeckRecordingInfo{}
-	dir := l.deckFile(id, DeckRecDir)
-	names, _ := readNames(dir)
-	order := map[string]int{}
-	for i, s := range slides {
-		order[s.ID] = i + 1
-	}
-	for _, n := range names {
-		raw, err := readFileLimited(filepath.Join(dir, n, "rec.json"), maxDeckFileBytes)
-		if err != nil {
-			continue
-		}
-		var m DeckRecMeta
-		if json.Unmarshal(raw, &m) != nil || m.ID != n {
-			continue
-		}
-		retaken := []int{}
-		seen := map[int]bool{}
-		for _, t := range m.Takes {
-			if i := order[t.Page]; i > 0 && t.N > 1 && !seen[i] {
-				seen[i] = true
-				retaken = append(retaken, i)
-			}
-		}
-		sort.Ints(retaken)
-		out = append(out, DeckRecordingInfo{ID: m.ID, At: m.StartedAt, DurationMs: m.DurationMs, State: m.State, Retaken: retaken})
-	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].At > out[j].At })
-	return out
-}
-
-// deckFfmpeg: ffmpeg is on this machine (the voice's setting first, else the PATH).
-func deckFfmpeg() bool {
-	bin := os.Getenv("RUNTIME_VOICE_FFMPEG_BIN")
-	if bin == "" {
-		bin = "ffmpeg"
-	}
-	_, err := exec.LookPath(bin)
-	return err == nil
 }
 
 // DeckState is everything the deck page reads in one go.
@@ -747,10 +700,7 @@ func (l *Library) DeckState(id string) (DeckState, error) {
 	}
 	slides := l.DeckSlides(id)
 	comments, guests := l.ReadDeckComments(id)
-	st := DeckState{Rev: l.deckRev(id), Settings: settings, Ffmpeg: deckFfmpeg(), Slides: slides, Comments: comments,
-		GuestResolved: guests, Recordings: l.deckRecordings(id, slides)}
-	st.Chrome = l.findChrome() != ""
-	pub := l.deckFile(id, DeckPublishedDir)
-	st.Published = DeckPublished{Video: isRealFile(filepath.Join(pub, "video.mp4")), PDF: isRealFile(filepath.Join(pub, "deck.pdf"))}
-	return st, nil
+	return DeckState{Rev: l.deckRev(id), Settings: settings, Chrome: l.findChrome() != "", Ffmpeg: DeckFFmpeg() != "",
+		Slides: slides, Comments: comments, GuestResolved: guests, Recordings: l.DeckRecordings(id),
+		Published: l.DeckPublishedState(id)}, nil
 }

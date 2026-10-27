@@ -26,9 +26,9 @@ All notable changes to this project are documented here. The format follows
 - Design: hand edits of a slide are written into its board: `POST /design/deck/patch` finds the element by the engine's
   `data-dc-tpl` (the same HTML parse, held against Chrome by a parity test), checks the text the page saw (409 when the
   board changed, 422 for text the code fills), replaces only that text or `style` (a move is `translate` in `cqw`,
-  "back in place" removes it) and saves a history version named "Hand edit". The board script gets the deck bridge:
-  in-place editing of plain texts, block hover, dragging free blocks with snapping, hit tests, steps, the pointer,
-  a touch hold that picks a place, and the deck's keys.
+  "back in place" removes it) and saves a history version named "Manual edit" («Правка вручную»). The board script
+  gets the deck bridge: in-place editing of plain texts, block hover, dragging free blocks with snapping, hit tests,
+  steps, the pointer, a touch hold that picks a place, and the deck's keys.
 - Design: the Presentation tile of Designly's start opens a create screen (`/designly/new/slides`): the brief, files that
   come along, a company .pptx whose colours, fonts and layouts are read as the deck's style, and the settings (length
   5–45 min, slides, tone, prompter text) as a popover, or a bottom sheet on a phone.

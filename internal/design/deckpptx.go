@@ -163,7 +163,7 @@ func (t pptxText) alignment() string {
 	return "l"
 }
 
-var pptxColor = regexp.MustCompile(`^[0-9A-Fa-f]{6}$`)
+var pptxHexColor = regexp.MustCompile(`^[0-9A-Fa-f]{6}$`)
 
 func (t pptxText) xml(id int, scale float64, lang string) string {
 	var b strings.Builder
@@ -192,7 +192,7 @@ func (t pptxText) xml(id int, scale float64, lang string) string {
 	b.WriteString(`<a:spcBef><a:spcPts val="0"/></a:spcBef><a:spcAft><a:spcPts val="0"/></a:spcAft><a:buNone/></a:pPr>`)
 	var last pptxRun
 	for _, r := range t.Runs {
-		if !r.Br && !pptxColor.MatchString(r.Color) {
+		if !r.Br && !pptxHexColor.MatchString(r.Color) {
 			// A colour the format cannot hold is not written into it; the run is left out.
 			continue
 		}
