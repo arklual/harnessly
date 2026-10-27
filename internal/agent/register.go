@@ -39,6 +39,20 @@ type RegisterOptions struct {
 
 const registerTimeout = 30 * time.Second
 
+// Reusable returns the registration in machineFile when it is valid, belongs to hub and has the profile: running the
+// installer again on a registered machine then updates the programs and leaves the one machine the hub already has.
+// It asks nothing of the hub, so a code that was used already does not matter.
+func Reusable(machineFile, hub string, profile hubproto.Profile) (*MachineFile, bool) {
+	m, err := LoadMachine(machineFile)
+	if err != nil || m.Profile != profile {
+		return nil, false
+	}
+	same := func(a, b string) bool {
+		return strings.EqualFold(strings.TrimRight(strings.TrimSpace(a), "/"), strings.TrimRight(strings.TrimSpace(b), "/"))
+	}
+	return m, same(m.HubURL, hub)
+}
+
 // hubError is the hub's error body.
 type hubError struct {
 	Error   string `json:"error"`

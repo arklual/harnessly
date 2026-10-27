@@ -109,7 +109,7 @@ func (h *hub) handle(l *link, req map[string]json.RawMessage) (any, func(), erro
 		if err := h.allow(op, pol.Env, "the git key"); err != nil {
 			return nil, nil, err
 		}
-		pub, err := EnsureGitKey(h.a.cfg.Home, h.a.hello.Hostname)
+		pub, err := EnsureGitKeyIn(h.a.cfg.Home, h.a.cfg.DataDir, h.a.hello.Hostname)
 		h.audit.Record(op, err == nil, nil)
 		if err != nil {
 			return nil, nil, err

@@ -242,7 +242,7 @@ registration codes or invite tokens in clear, the machine's private keys.
 
 1. An owner asks for a registration code (`POST /api/spaces/<id>/machines/codes`, with the isolation profile). The hub
    returns `hx_` + 24 base32 characters (120 bits), valid 30 minutes, single use, and the install command:
-   `curl -fsSL https://<hub>/install | sh -s -- --token hx_… --profile dir`.
+   `curl -fsSL https://<hub>/install | sudo sh -s -- --token hx_… --profile dir` (`sudo` for `dir` only).
 2. The installer downloads `runtime` and `agent` for the machine's OS and architecture from the hub (`/dl/*`, checked
    against the SHA-256 in `/dl/manifest.json`), prepares the profile, then runs `harnessly-agent register`.
 3. `harnessly-agent register` makes two key pairs: **Ed25519** (identity: signs every dial) and **X25519** (receives sealed

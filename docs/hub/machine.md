@@ -23,8 +23,12 @@ runtime through it. How the link, the operations and the files are specified is 
 In the hub: **Machines, your own server**, choose a profile, copy the command and run it on the machine:
 
 ```sh
-curl -fsSL https://hub.example.com/install | sh -s -- --token <code> --profile dir
+curl -fsSL https://hub.example.com/install | sudo sh -s -- --token <code> --profile dir
 ```
+
+The command of `dir` runs the script with `sudo` (it makes a user and system services); the commands of `full` and
+`container` have no `sudo`, because they run as you. After the machine has used the code, the hub's page shows the code
+as used and the machine in its place, not the command again.
 
 The code is good for one registration and for a short time. The script is the hub's own `deploy/install/install.sh`;
 read it first with `curl -fsSL https://hub.example.com/install | less` if you like: it is one file, POSIX `sh`, and
@@ -35,11 +39,13 @@ the agents need tmux), checks for root or passwordless `sudo` where the profile 
 they are missing (profile `dir` only), downloads `harnessly-agent` and `harnessly-runtime` from the hub and checks their
 SHA-256 against the hub's `manifest.json`, sets up the profile, registers the machine (the code goes to the agent in a
 private file, never on a command line), writes the services, starts them and waits up to 60 seconds for
-`harnessly-agent status` to say the machine is linked. Then it prints «Готово: машина появится в harnessly».
+`harnessly-agent status` to say the machine is linked. Then it prints «Done: the machine will appear in harnessly.»
+(«Готово: машина появится в harnessly.» in Russian).
 
 Options: `--name NAME` (what the machine is called in the hub; default its host name), `--dry-run` (print the plan,
-change nothing), `--wait SECONDS`, `--hub URL` and `--image IMAGE` (when the hub did not fill them in), `--uninstall`
-(see [below](#upgrade-move-and-remove)). Messages are English, or Russian when `LANG`, `LC_ALL` or `HARNESSLY_LANG`
+change nothing), `--wait SECONDS`, `--hub URL` and `--image IMAGE` (when the hub did not fill them in), `--re-register` (register
+the machine anew even when it is registered already, see [below](#upgrade-move-and-remove)), `--uninstall` (see
+[below](#upgrade-move-and-remove)). Messages are English, or Russian when `LANG`, `LC_ALL` or `HARNESSLY_LANG`
 starts with `ru`.
 
 The runtime listens on `127.0.0.1:18022` and the agent on `127.0.0.1:18023` (the next free ports when those are taken;
@@ -65,7 +71,7 @@ Chosen with `--profile`; the choice is part of the command the hub shows.
 | `/etc/systemd/system/harnessly-runtime.service`, `harnessly-agent.service` | the units |
 | `/var/lib/harnessly` | the user's home: `.harnessly` (the runtime's data, `machine.json`, the env files), `tmux` (the tmux socket), the agents' own logins |
 | `/srv/harnessly/work` | the workspaces |
-| `/etc/harnessly/install-manifest` | what the installer made, for `--uninstall` |
+| `/etc/harnessly/install-manifest` | what the installer made, for `--uninstall`: it marks a folder, the user or the volume for `--purge` only when the installer itself made it |
 
 The runtime unit sets `ProtectSystem=strict` (only the home, the work folder and `/tmp` are writable), `ProtectHome`,
 `NoNewPrivileges` (no `sudo` for agents), `CapabilityBoundingSet=` and the kernel protections. It stops without taking
@@ -101,7 +107,9 @@ What the agent does for the hub, always on the machine's side of the policy:
   device code), in a [console](#the-console-page), or with an API key sealed in the browser to the machine's key and
   opened only here;
 - stores secrets the hub delivers as environment variables for agent launches;
-- creates the machine's SSH key for Git (`gitkey.ensure`, the public half goes back);
+- creates the machine's SSH key for Git (`gitkey.ensure`, the public half goes back): `~/.ssh/harnessly_ed25519`, offered
+  to `github.com`, `gitlab.com`, `bitbucket.org` and `codeberg.org` by a block between `# >>> harnessly >>>` and
+  `# <<< harnessly <<<` in `~/.ssh/config` (for a forge of your own, add a `Host` line with the same `IdentityFile`);
 - mints a session for a person the hub has signed in, and opens a tunnel from the hub to the runtime.
 
 What it does not do: it takes no command line from the hub, never lets the hub write a file or run a program of its
@@ -119,6 +127,8 @@ behaves, and every address (`…_URL`, `…_HOST`) ([api.md](api.md)).
 | `$AGENT_DATA_DIR/agent-env/proxy.json` | 0600 | the proxy with its credentials |
 | `$AGENT_DATA_DIR/agent-audit.log` | 0600 | one JSON line per change the hub made, never a secret |
 | `$AGENT_DATA_DIR/agent-link.json` | 0600 | what the running agent tells `harnessly-agent status` (linked or not, why); refreshed every 20 s |
+| `~/.ssh/harnessly_ed25519`, `.pub`, and the marked block in `~/.ssh/config` | 0600 / 0644 | the machine's git key, made once when the hub asks for it (never over a key that is there) |
+| `$AGENT_DATA_DIR/gitkey.json` | 0600 | which of those files the agent made itself (the key, the `.pub`, `~/.ssh/config`, `~/.ssh`), so `--uninstall` takes away only those |
 | `/etc/harnessly/policy.toml` or `~/.config/harnessly/policy.toml` | root 0644 / user 0600 | the local policy |
 | `disabled` next to the policy file, in `/etc/harnessly` or in `$AGENT_DATA_DIR` | | the kill switch |
 | `/etc/harnessly/agent.env` or `~/.config/harnessly/agent.env` | 0644 / 0600 | the folders the `harnessly-agent` commands use, so `sudo harnessly-agent status` looks where the service does |
@@ -223,7 +233,9 @@ Every change the hub makes (a login, a key, a secret, an install, a proxy, a run
 
 | Command | What |
 | --- | --- |
-| `harnessly-agent register --hub URL (--token CODE \| --code-file PATH) --profile P [--via command\|ssh\|local\|container] [--name NAME] [--force]` | registers the machine and writes `machine.json`; the installer runs it for you |
+| `harnessly-agent register --hub URL (--token CODE \| --code-file PATH) --profile P [--via command\|ssh\|local\|container] [--name NAME] [--force \| --reuse]` | registers the machine and writes `machine.json`; the installer runs it for you. `--reuse` keeps a registration with the same hub and profile that is in `machine.json` and sends nothing to the hub |
+| `harnessly-agent unlink` | asks the hub, signed with the machine's own key, to remove this machine (`DELETE /agent/v1`); exit 0 when the hub no longer has it. The files stay |
+| `harnessly-agent gitkey-remove` | takes the harnessly block out of `~/.ssh/config` and removes the git key files the agent made; a key or a file that was there before stays |
 | `harnessly-agent status` | one line, exit 0 only when linked: `linked to <hub> as <id>`, `not linked to <hub> as <id>: <reason>`, `off (<file>)`, `registered as <id> with <hub>, but the agent is not running`, `not registered` |
 | `harnessly-agent off` / `on` | the kill switch |
 | `harnessly-agent policy` | prints the policy in force |
@@ -271,16 +283,24 @@ To apply a policy to a container machine, mount a file at `/etc/harnessly/policy
 
 ## Upgrade, move and remove
 
-- **Upgrade**: run the install command again, with a new code. It replaces the programs, keeps the policy and the ports,
-  registers again (`--force`; the old record stays in the hub until you remove it there) and restarts the services. A
-  running agent, tmux and what is in it survive the runtime's restart.
-- **Move or re-register** a machine: the same, or `harnessly-agent register --force …` and a restart.
-- **Remove**: `curl -fsSL https://hub.example.com/install | sh -s -- --uninstall` (add `--profile P` to pick one when
-  several are installed, `--dry-run` to see the plan). It stops the services and takes away what the manifest lists: the
-  programs, units, env files, policy, `machine.json` and the agent's env files. **It keeps** the work folder and the
-  home of the `dir` user (your code, the agents' logins) unless you add `--purge`, which also removes the user, its home
-  and `/srv/harnessly`. A `full` install never removes `~/.harnessly` as a whole or `~/work`: they are the account's own.
-  Then remove the machine in the hub (that revokes its key: the hub closes the link with code 4010).
+- **Upgrade**: run the install command again (the one you used before is fine: its code is not asked for again). It
+  replaces the programs, keeps the policy, the ports and the machine, and restarts the services. A machine that is
+  registered with this hub (a `machine.json` of the same hub and profile) stays one machine in the hub: nothing is sent
+  to the hub and no second record appears. A running agent, tmux and what is in it survive the runtime's restart.
+- **Move or re-register** a machine: run the install command with a new code and `--re-register` (or
+  `harnessly-agent register --force …` and a restart). The old record stays in the hub until you remove it there.
+- **Remove**: `curl -fsSL https://hub.example.com/install | sudo sh -s -- --uninstall` (`sudo` for `dir` only; add
+  `--profile P` to pick one when several are installed, `--dry-run` to see the plan). It first asks the hub to forget the
+  machine (`harnessly-agent unlink`, signed with the machine's own key, so the machine disappears from the hub's list and
+  its key stops working); when the hub cannot be reached it says so, goes on, and you remove the machine in the hub's
+  list yourself. Then it stops the services and takes away what the manifest lists: the programs, units, env files,
+  policy, `machine.json`, the agents' env files, the git key and the block in `~/.ssh/config` that the agent made.
+  **It keeps** the work folder and the home of the `dir` user (your code, the agents' logins) unless you add `--purge`.
+  `--purge` removes only what the installer made: the user `harnessly` and its home, `/srv/harnessly` or the work
+  folder, the container volume, each only if the installer created it. A folder, a user or a volume that was there
+  before is never removed (the manifest says what was made; a manifest of an earlier installer has no such marks, and
+  its folders are kept). A `full` install never removes `~/.harnessly` as a whole or `~/work` unless the installer made
+  them and you give `--purge`; they are the account's own otherwise.
 
 ## When the machine does not appear
 

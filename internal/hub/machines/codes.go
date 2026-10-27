@@ -39,9 +39,14 @@ var errBadCode = httpx.New(http.StatusGone, "expired", "Код не подошё
 // newCode is a registration code: hx_ and 24 base32 characters (120 bits).
 func newCode() string { return "hx_" + store.RandomBase32(15) }
 
-// InstallCommand is the line a person pastes on the machine.
+// InstallCommand is the line a person pastes on the machine. The dir profile makes a user and system services, so its
+// command runs the script with sudo; full and container run as the person who pastes it.
 func (s *Service) InstallCommand(code, profile string) string {
-	return "curl -fsSL " + s.cfg.PublicURL + "/install | sh -s -- --token " + code + " --profile " + profile
+	shell := "sh"
+	if hubproto.Profile(profile) == hubproto.ProfileDir {
+		shell = "sudo sh"
+	}
+	return "curl -fsSL " + s.cfg.PublicURL + "/install | " + shell + " -s -- --token " + code + " --profile " + profile
 }
 
 func (s *Service) createCode(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {

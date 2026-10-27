@@ -157,6 +157,7 @@ func New(o Options) (*Hub, error) {
 	h.Dist.Mount(mux)
 	h.Proxy.Mount(mux)
 	mux.Handle("GET /agent/v1", h.Dialer)
+	mux.HandleFunc("DELETE /agent/v1", h.Dialer.ServeUnlink)
 	notFound := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { httpx.WriteError(w, r, httpx.ErrNotFound) })
 	mux.Handle("/api/", notFound)
 	mux.Handle("/agent/", notFound)

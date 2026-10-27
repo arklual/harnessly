@@ -214,8 +214,8 @@ Owners receive `job` and `login`; members receive `machine`, `machineRemoved`, `
 | `GET /api/machines/{machineId}/open` | member | `?redirect=1` answers 302 instead | `{ url }` — path mode: `/m/<id>/` (403 `machine_untrusted` unless an instance administrator connected the machine); subdomain mode: `https://<id>.<HUB_RUNTIME_DOMAIN>/m/<id>/?hl_ticket=<t>` (60 s, single use) |
 | `POST /api/machines/{machineId}/preflight` | owner | `{}` | `{ preflight: PreflightReport }` (runs it again) |
 
-`command` is exactly `curl -fsSL <publicUrl>/install | sh -s -- --token <code> --profile <profile>`; the UI shows and
-copies it as is.
+`command` is exactly `curl -fsSL <publicUrl>/install | sh -s -- --token <code> --profile <profile>`, with `sudo sh` in place
+of `sh` for the `dir` profile (it needs root); the UI shows and copies it as is.
 
 ### Agents on a machine (owner only)
 
@@ -264,6 +264,7 @@ HTML page «Машина не на связи» with status 502.
 | `GET /dl/{name}` | | the binary (`application/octet-stream`), from `HUB_DIST_DIR` |
 | `POST /agent/register` | `RegisterRequest` | 201 `RegisterResponse`; 410 `expired`, 400, 429 |
 | `GET /agent/v1` | WebSocket upgrade with the signed `Authorization` header | 101; 401 bad signature/unknown key/old time/replayed nonce; 403 revoked; 426 agent older than `HUB_MIN_AGENT_VERSION` |
+| `DELETE /agent/v1` | the machine removes itself: an `Authorization` header made like the dial's, signed under the domain `harnessly-agent-unlink-v1` (a dial's signature does not do) | 204 (revoked as `DELETE /api/machines/{id}` does: link closed with 4010, `machineRemoved` event); 401 bad signature/unknown key/old time/replayed nonce; 403 already revoked |
 
 ```ts
 type RegisterRequest = {
@@ -639,7 +640,8 @@ The `cmd/agent` binary is installed as `harnessly-agent` (and `cmd/runtime` as `
 
 | Command | What |
 | --- | --- |
-| `harnessly-agent register --hub <url> --token <hx_…> --profile <p> [--via command\|ssh\|local\|container] [--name <host name>] [--force]` | registers and writes `machine.json`; exits non-zero with the hub's message on failure. `--name` is the host name the machine reports (`RegisterRequest.hostname`); `--force` replaces an existing `machine.json` |
+| `harnessly-agent register --hub <url> --token <hx_…> --profile <p> [--via command\|ssh\|local\|container] [--name <host name>] [--force\|--reuse]` | registers and writes `machine.json`; exits non-zero with the hub's message on failure. `--name` is the host name the machine reports (`RegisterRequest.hostname`); `--force` replaces an existing `machine.json`; `--reuse` keeps a valid one of the same hub and profile and sends nothing |
+| `harnessly-agent unlink` / `gitkey-remove` | remove the machine from its hub (`DELETE /agent/v1`, signed) / take away the git key and the `~/.ssh/config` block the agent made |
 | `harnessly-agent register --code-file <path> …` | same, the code read from a file (the local machine in compose) |
 | `harnessly-agent off` / `on` / `status` | kill switch and a one-line state (`linked to <hub> as <machineId>`, `off`, `not registered`) |
 | `harnessly-agent policy` / `version` | print the policy in force / the version |
@@ -647,12 +649,12 @@ The `cmd/agent` binary is installed as `harnessly-agent` (and `cmd/runtime` as `
 
 ### install.sh
 
-`curl -fsSL <hub>/install | sh -s -- --token <code> --profile dir|container|full [--name <n>] [--dry-run] [--uninstall]`
+`curl -fsSL <hub>/install | sh -s -- --token <code> --profile dir|container|full [--name <n>] [--dry-run] [--re-register] [--uninstall [--purge]]` (`sudo sh` for `dir`)
 
 POSIX `sh`, everything inside `main()` called on the last line. Steps: detect OS and arch → refuse Windows and
 unsupported arch → (dir, container) check root or `sudo -n` → download binaries from `<hub>/dl/` and check SHA-256
 against `manifest.json` → set up the profile (user, folders, units, policy file; or the container) → `harnessly-agent register`
-→ start services → wait up to 60 s for the agent to report `linked` → print «Готово: машина появится в harnessly». It
+→ start services → wait up to 60 s for the agent to report `linked` → print «Done: the machine will appear in harnessly.» (in Russian when the locale is). It
 writes a manifest of everything it made that `--uninstall` removes: `/etc/harnessly/install-manifest` for `dir` (root-owned:
 root runs `--uninstall` and must not trust a file the service user can replace), `~/.harnessly/install-manifest-container`
 for `container`, `~/.harnessly/install-manifest` for `full`. `--uninstall` keeps the work folder and the `dir` user's home
