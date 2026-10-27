@@ -32,6 +32,9 @@ func (c *conv) do(device string, cmd wire.Command, now time.Time) wire.CmdResult
 	}
 	switch m := cmd.(type) {
 	case wire.SendCmd:
+		if c.d.Moves != nil && c.d.Moves.Blocked(c.rec.ID) {
+			return wire.Refused(wire.RefuseConflict)
+		}
 		return c.send(m, now)
 	case wire.CancelCmd:
 		ch, code := c.box.Cancel(m.ClientID, now)

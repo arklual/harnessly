@@ -191,6 +191,8 @@ type Deps struct {
 	Store *Store
 	// Handoffs keeps private full-history and oversized-text artifacts; nil does not support those handoffs.
 	Handoffs *handoff.ArtifactStore
+	// Moves names the conversations moved to another machine, which take no more messages; nil names none.
+	Moves Moves
 	// Source opens a conversation's transcript; nil reads the files of internal/transcript.
 	Source func(c wire.Conversation) feed.Source
 	// Closer closes the pane and tab of a deleted conversation; nil leaves them.

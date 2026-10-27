@@ -282,3 +282,30 @@ func cleanupBefore(root string, cutoff time.Time, kind string) error {
 		return nil
 	})
 }
+
+// ErrArtifactTooBig: the material is larger than the caller allows.
+var ErrArtifactTooBig = errors.New("handoff: artifact is too big")
+
+// Take reads a draft in full and removes it, for material that leaves the machine (a move to another one): it exists on
+// disk for as long as it takes to read it. A draft larger than max bytes is removed unread.
+func (s *ArtifactStore) Take(sourceID, artifactID, targetID string, max int64) ([]byte, error) {
+	if !wire.ValidConvID(sourceID) || !wire.ValidConvID(targetID) || !validArtifactPart(artifactID) {
+		return nil, ErrArtifactNotFound
+	}
+	path := s.draftPath(sourceID, artifactID, targetID)
+	defer func() {
+		_ = os.Remove(path)
+		_ = os.Remove(s.draftDir(sourceID, targetID))
+	}()
+	info, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, ErrArtifactNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if info.Size() > max {
+		return nil, ErrArtifactTooBig
+	}
+	return os.ReadFile(path)
+}

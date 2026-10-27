@@ -63,6 +63,9 @@ type Server struct {
 	// HandoffDraft writes the text a handoff or a merge of a conversation carries (an excerpt, a note, a fork's result);
 	// ErrDraftUnsupported when there is nothing to make it of. nil: POST …/handoff-draft is a 404.
 	HandoffDraft func(ctx context.Context, conv string, req HandoffDraftRequest) (HandoffDraft, error)
+	// Move serves /api/v2/move/*: a conversation carried to another machine of the person (TCK-3194). It is the cluster's
+	// to call, not the page's; nil answers not-found.
+	Move http.Handler
 	// Tasks is the agent's task list of a conversation; nil: .../tasks is a 404.
 	Tasks func(ctx context.Context, conv string) ([]Task, error)
 	// Context is how full a conversation's agent window is; nil: .../context is a 404.

@@ -95,6 +95,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.logins(w, r, strings.TrimPrefix(p, "agents/"))
 	case strings.HasPrefix(p, "machine/"):
 		s.machineTool(w, r, strings.TrimPrefix(p, "machine/"))
+	case strings.HasPrefix(p, "move/"):
+		if s.Move == nil {
+			refuse(w, RefuseNotFound)
+			return
+		}
+		s.Move.ServeHTTP(w, r)
 	case strings.HasPrefix(p, "conversations/"):
 		s.page(w, r, strings.Split(strings.TrimPrefix(p, "conversations/"), "/"))
 	default:
