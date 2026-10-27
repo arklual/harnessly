@@ -31,6 +31,7 @@ import type { ConvId, MachineId } from '@/next/protocol/v2';
 import { toast } from '@/next/ui/toast';
 import { t } from '@/next/i18n';
 import { onOpenNotePage, takeNoteBoard } from '@/next/features/designly/open-note';
+import DesignlyDeck from '@/next/bindings/designly-deck';
 
 /** The slot the open design's page lives in; «open outside» takes the next one so the two do not fight. */
 const PAGE_SLOT = 1;
@@ -417,68 +418,100 @@ const DesignlySiteBody = ({
     );
   }
 
+  const navigate = (page: string) => {
+    refreshSlot(page);
+    updateTab((x) =>
+      x.hist[x.hi] === page ? x : { ...x, hist: [...x.hist.slice(0, x.hi + 1), page], hi: x.hi + 1 },
+    );
+  };
+
+  const site = (
+    <SiteView
+      key={id}
+      title={project?.design.title ?? ''}
+      pages={project ? pagesOf(project.design) : []}
+      tabs={tabs}
+      tab={current?.id ?? ''}
+      src={src}
+      plainSrc={plainSrc}
+      phoneUrl={isPublicAddress(shareUrl) ? shareUrl : null}
+      error={slotError}
+      reloadKey={reloadKey}
+      onPickTab={(picked) => {
+        const target = tabs.find((x) => x.id === picked);
+        refreshSlot(target?.hist[target.hi]);
+        setTab(picked);
+      }}
+      onCloseTab={(closing) => {
+        const at = tabs.findIndex((x) => x.id === closing);
+        const next = tabs.filter((x) => x.id !== closing);
+        setTabs(next);
+        if (closing === current?.id && next.length > 0) setTab(next[Math.max(0, at - 1)].id);
+      }}
+      onNewTab={(page) => {
+        refreshSlot(page);
+        const added = newTab(page);
+        setTabs((list) => [...list, added]);
+        setTab(added.id);
+      }}
+      onNavigate={navigate}
+      onHistory={(step) => {
+        refreshSlot(
+          current && current.hist[Math.max(0, Math.min(current.hist.length - 1, current.hi + step))],
+        );
+        updateTab((x) => ({ ...x, hi: Math.max(0, Math.min(x.hist.length - 1, x.hi + step)) }));
+      }}
+      onReload={() => setReloadKey((n) => n + 1)}
+      onOpenOutside={() => {
+        if (port === null || path === null) return;
+        openPreview(machine, { kind: 'port', port }, outsideSlot, boardHref(id, path)).then(
+          (slot) => window.open(slot.enterUrl, '_blank', 'noopener'),
+          (failure: Error) =>
+            toast(t('next.site.openFailed'), { tone: 'error', description: failure.message }),
+        );
+      }}
+      onCopyLink={copyLink}
+      onRetry={() => setReloadKey((n) => n + 1)}
+      onOpenDrawer={onOpenDrawer}
+      onToggleMax={onToggleMax}
+      maxed={maxed}
+      stage={stage}
+      pane={pane && { onShare: copyLink, chat: paneChat }}
+      access={shareButton}
+      devtools={{ machine, slot: slotOrigin, artifact: id }}
+      memoryKey={id}
+    />
+  );
+
   return (
     <>
-      <SiteView
-        key={id}
-        title={project?.design.title ?? ''}
-        pages={project ? pagesOf(project.design) : []}
-        tabs={tabs}
-        tab={current?.id ?? ''}
-        src={src}
-        plainSrc={plainSrc}
-        phoneUrl={isPublicAddress(shareUrl) ? shareUrl : null}
-        error={slotError}
-        reloadKey={reloadKey}
-        onPickTab={(picked) => {
-          const target = tabs.find((x) => x.id === picked);
-          refreshSlot(target?.hist[target.hi]);
-          setTab(picked);
-        }}
-        onCloseTab={(closing) => {
-          const at = tabs.findIndex((x) => x.id === closing);
-          const next = tabs.filter((x) => x.id !== closing);
-          setTabs(next);
-          if (closing === current?.id && next.length > 0) setTab(next[Math.max(0, at - 1)].id);
-        }}
-        onNewTab={(page) => {
-          refreshSlot(page);
-          const added = newTab(page);
-          setTabs((list) => [...list, added]);
-          setTab(added.id);
-        }}
-        onNavigate={(page) => {
-          refreshSlot(page);
-          updateTab((x) =>
-            x.hist[x.hi] === page ? x : { ...x, hist: [...x.hist.slice(0, x.hi + 1), page], hi: x.hi + 1 },
-          );
-        }}
-        onHistory={(step) => {
-          refreshSlot(
-            current && current.hist[Math.max(0, Math.min(current.hist.length - 1, current.hi + step))],
-          );
-          updateTab((x) => ({ ...x, hi: Math.max(0, Math.min(x.hist.length - 1, x.hi + step)) }));
-        }}
-        onReload={() => setReloadKey((n) => n + 1)}
-        onOpenOutside={() => {
-          if (port === null || path === null) return;
-          openPreview(machine, { kind: 'port', port }, outsideSlot, boardHref(id, path)).then(
-            (slot) => window.open(slot.enterUrl, '_blank', 'noopener'),
-            (failure: Error) =>
-              toast(t('next.site.openFailed'), { tone: 'error', description: failure.message }),
-          );
-        }}
-        onCopyLink={copyLink}
-        onRetry={() => setReloadKey((n) => n + 1)}
-        onOpenDrawer={onOpenDrawer}
-        onToggleMax={onToggleMax}
-        maxed={maxed}
-        stage={stage}
-        pane={pane && { onShare: copyLink, chat: paneChat }}
-        access={shareButton}
-        devtools={{ machine, slot: slotOrigin, artifact: id }}
-        memoryKey={id}
-      />
+      {project?.design.kind === 'slides' ? (
+        <DesignlyDeck
+          machine={machine}
+          id={id}
+          title={project.design.title}
+          boards={project.design.boards.map((b) => ({ path: b.path, title: b.title || b.path }))}
+          path={path}
+          onGo={navigate}
+          src={src}
+          frameSrc={(page) =>
+            opened !== null && opened.origin !== null
+              ? new URL(boardHref(id, page), opened.origin).href
+              : null
+          }
+          slotError={slotError}
+          onReload={() => setReloadKey((n) => n + 1)}
+          stage={stage}
+          pane={pane && { onBack: pane.onBack }}
+          access={shareButton}
+          maxed={maxed}
+          onToggleMax={onToggleMax}
+          onOpenDrawer={onOpenDrawer}
+          fallback={site}
+        />
+      ) : (
+        site
+      )}
       {gated !== null && (
         <ShareDialog
           open={shareOpen}

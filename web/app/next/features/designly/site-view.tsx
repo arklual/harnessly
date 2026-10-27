@@ -233,6 +233,13 @@ export interface ISiteStage {
   onSview: (open: boolean) => void;
   /** Words from the page's tools (a console line, a request) go into the field. */
   onAttach: (words: string) => void;
+  /**
+   * A deck's context for the chat: one transient chip («Слайд 3 · Заголовок») sent with the next message as an
+   * `<annotation>`; null takes it away. Absent from a stage that has no chat field.
+   */
+  context?: (ctx: { label: string; text: string } | null) => void;
+  /** Sends a message on the person's behalf (a deck's «Короче», a layout change, «＋ слайд»). */
+  ask?: (text: string) => void;
 }
 
 interface IMoreItem {

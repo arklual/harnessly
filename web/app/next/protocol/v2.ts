@@ -617,6 +617,24 @@ export const DESIGN_KINDS: readonly DesignKind[] = ['site', 'slides', 'ds'];
 /** What a person may do in a project, weakest first. Absent from a runtime that does not restrict access. */
 export type DesignRole = 'view' | 'comment' | 'edit' | 'manage' | 'owner';
 export const DESIGN_ROLES: readonly DesignRole[] = ['view', 'comment', 'edit', 'manage', 'owner'];
+/** How a deck's speaker notes are written. */
+export type DesignDeckTone = 'talk' | 'biz' | 'short';
+export const DESIGN_DECK_TONES: readonly DesignDeckTone[] = ['talk', 'biz', 'short'];
+/** The company template a new deck takes its look from (POST /design/deck/pptx-style read it). */
+export interface DesignlyDeckStyle {
+  source: string;
+  /** `--deck-*` CSS variables. */
+  vars: Record<string, string>;
+  layouts: number;
+}
+/** What a new deck is asked to be: minutes 1..180, slides 2..40 or null for the agent's pick. */
+export interface DesignlyDeck {
+  minutes: number;
+  slides: number | null;
+  tone: DesignDeckTone;
+  script: boolean;
+  style: DesignlyDeckStyle | null;
+}
 /** The body of POST /api/v2/designly/create. */
 export interface DesignlyCreate {
   title: string;
@@ -626,6 +644,10 @@ export interface DesignlyCreate {
   model: string | null;
   effort: Effort | null;
   designSystem: string | null;
+  /** Only for the kind `slides`; an older runtime refuses the field, so it is sent only for a deck. */
+  deck?: DesignlyDeck;
+  /** Uploads (POST /api/v2/upload) the first message carries, at most 20. */
+  attachmentIds?: string[];
 }
 /** The project made and the conversation opened in its folder. */
 export interface DesignlyCreated {

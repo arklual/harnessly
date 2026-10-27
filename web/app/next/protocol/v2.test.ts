@@ -119,6 +119,7 @@ describe('v2 closed lists', () => {
     RefuseCode: v2.REFUSE_CODES,
     RetryableRefuseCode: v2.RETRYABLE_REFUSE_CODES,
     DesignKind: v2.DESIGN_KINDS,
+    DesignDeckTone: v2.DESIGN_DECK_TONES,
     DesignRole: v2.DESIGN_ROLES,
     FileKind: v2.FILE_KINDS,
     AppID: v2.APP_IDS,

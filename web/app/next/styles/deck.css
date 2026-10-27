@@ -1,0 +1,12 @@
+/* The deck: editor shell, left panel, sheets, create screen, share (features/designly/deck). The board's `pr-*`
+   classes are `hx-deck*` here; the state attributes (data-screen, data-panel, data-pick, data-full, data-drag,
+   data-lmode, data-es, data-embed, data-paused) are the board's. Breakpoints are the board's: 1180, 960, 560 px.
+   One block per part, each under its banner; a part writes only inside its own block. */
+
+/* ---- shell: bar, strip, stage, overlay, toolbar, notes line, style, menu, edit sheet, phone dock (WP3) ---- */
+
+/* ---- panel: chat, notes, comments, pins, pick, notes sheet (WP4) ---- */
+
+/* ---- create and settings (WP5) ---- */
+
+/* ---- share popover (WP9) ---- */

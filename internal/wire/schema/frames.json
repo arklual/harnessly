@@ -547,7 +547,32 @@
         "provider": {"$ref": "#/$defs/Provider"},
         "model": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
         "effort": {"oneOf": [{"$ref": "#/$defs/Effort"}, {"type": "null"}]},
-        "designSystem": {"oneOf": [{"type": "string", "minLength": 1, "maxLength": 200}, {"type": "null"}]}
+        "designSystem": {"oneOf": [{"type": "string", "minLength": 1, "maxLength": 200}, {"type": "null"}]},
+        "deck": {"$ref": "#/$defs/DesignlyDeck"},
+        "attachmentIds": {"type": "array", "maxItems": 20, "items": {"type": "string", "minLength": 1}}
+      }
+    },
+    "DesignDeckTone": {"enum": ["talk", "biz", "short"]},
+    "DesignlyDeck": {
+      "type": "object",
+      "required": ["minutes", "slides", "tone", "script", "style"],
+      "additionalProperties": false,
+      "properties": {
+        "minutes": {"type": "integer", "minimum": 1, "maximum": 180},
+        "slides": {"oneOf": [{"type": "integer", "minimum": 2, "maximum": 40}, {"type": "null"}]},
+        "tone": {"$ref": "#/$defs/DesignDeckTone"},
+        "script": {"type": "boolean"},
+        "style": {"oneOf": [{"$ref": "#/$defs/DesignlyDeckStyle"}, {"type": "null"}]}
+      }
+    },
+    "DesignlyDeckStyle": {
+      "type": "object",
+      "required": ["source", "vars", "layouts"],
+      "additionalProperties": false,
+      "properties": {
+        "source": {"type": "string", "minLength": 1, "maxLength": 200},
+        "vars": {"type": "object"},
+        "layouts": {"type": "integer", "minimum": 0, "maximum": 200}
       }
     },
     "DesignlyCreated": {

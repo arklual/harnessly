@@ -1,0 +1,7 @@
+/* The deck's full-screen scenes: show, record, done, montage, prompter, and the guest's link and video
+   (features/designly/deck). Loaded by the app and by the guest page. Breakpoints are the board's: 1180, 960, 560 px.
+   One block per part, each under its banner. */
+
+/* ---- show, record, done, montage, prompter (WP8) ---- */
+
+/* ---- guest link and video (WP9) ---- */

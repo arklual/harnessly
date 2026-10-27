@@ -33,6 +33,8 @@ import '@/next/styles/island.css';
 import '@/next/styles/vendor-devices.css';
 import '@/next/styles/site-tools.css';
 import '@/next/styles/site-pane.css';
+import '@/next/styles/deck.css';
+import '@/next/styles/deck-media.css';
 import '@/next/styles/connection.css';
 import '@/next/styles/design-access.css';
 import '@/next/styles/side-chat.css';
