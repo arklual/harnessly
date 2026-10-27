@@ -504,8 +504,8 @@ func TestCreateSessionCommandLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := f.calls[0]
-	want := append([]string{"-n", "10", "tmux", "-u", "-L", "main", "-f", "/app/tmux.conf", "new-session", "-d", "-s", "nw-x", "-x", "120", "-y", "40"}, tm.ShellLaunchCommand())
-	if c.program != "nice" || c.dir != "/work" || !reflect.DeepEqual(c.args, want) {
+	want := append([]string{"-u", "-L", "main", "-f", "/app/tmux.conf", "new-session", "-d", "-s", "nw-x", "-x", "120", "-y", "40"}, tm.ShellLaunchCommand())
+	if c.program != "tmux" || c.dir != "/work" || !reflect.DeepEqual(c.args, want) || !strings.HasPrefix(want[len(want)-1], "nice -n 10 env -i ") {
 		t.Fatalf("%s in %s: %q", c.program, c.dir, c.args)
 	}
 	if got := f.calls[1].args; !reflect.DeepEqual(got, []string{"-u", "-L", "main", "source-file", "/app/tmux.conf"}) {
@@ -514,7 +514,7 @@ func TestCreateSessionCommandLine(t *testing.T) {
 	f.reset()
 	plain := f.tmux(Config{Names: fakeNames, Env: []string{"HOME=/home/u"}})
 	_ = plain.CreateSession("nw-y", 80, 24, "")
-	if c := f.calls[0]; c.program != "tmux" || c.dir != "/home/u" || slices.Contains(c.args, "-f") || len(f.calls) != 1 {
+	if c := f.calls[0]; c.program != "tmux" || c.dir != "/home/u" || slices.Contains(c.args, "-f") || len(f.calls) != 1 || strings.HasPrefix(c.args[len(c.args)-1], "nice") {
 		t.Fatalf("%s in %s: %q (+%d)", c.program, c.dir, c.args, len(f.calls)-1)
 	}
 }
