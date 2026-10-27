@@ -15,6 +15,7 @@ import AccessRequests from '@/next/features/designly/access/access-requests';
 import AccessTransfer from '@/next/features/designly/access/access-transfer';
 import { atLeast, isUnowned, type IProjectAccess } from '@/next/features/designly/access/api';
 import { roleLabel } from '@/next/features/designly/access/labels';
+import type { IScopePage } from '@/next/features/designly/access/link-scope';
 import RequestForm from '@/next/features/designly/access/request-form';
 import ShareMenu, { SUB_VIEW, type TSubView } from '@/next/features/designly/access/share-menu';
 import { useAction } from '@/next/features/designly/access/use-action';
@@ -45,6 +46,8 @@ export interface IShareDialogProps {
   onCopyLink: () => void;
   /** The runtime takes the project for the person; resolves when the gateway knows the owner. */
   onClaim: () => Promise<void>;
+  /** The design's pages, for limiting a link without sign-in to some of them. */
+  pages?: readonly IScopePage[];
 }
 
 /** A view leaves in this long (styles/design-access.css, .hx-acc-view--sub[data-state='closing']). */
@@ -108,6 +111,7 @@ const ShareDialog = ({
   onNext,
   onCopyLink,
   onClaim,
+  pages,
 }: IShareDialogProps) => {
   const action = useAction();
   const me = useMe();
@@ -173,7 +177,7 @@ const ShareDialog = ({
                   <h3 className="hx-acc-back__title">{t(VIEW_TITLE[sub.value])}</h3>
                 </div>
                 {sub.value === SUB_VIEW.log && <AccessLog project={project} />}
-                {sub.value === SUB_VIEW.links && <AccessLinks {...section} />}
+                {sub.value === SUB_VIEW.links && <AccessLinks {...section} pages={pages} />}
                 {sub.value === SUB_VIEW.transfer && <AccessTransfer {...section} onDone={() => go(null)} />}
               </div>
             )}

@@ -101,6 +101,7 @@ type Library struct {
 	releases releasesState
 	osUser   func() string
 	hashed   *hashIndex
+	pinned   pinnedState
 	access   accessState
 	now      func() time.Time           // tests; nil is time.Now
 	emitFn   func(kind, project string) // tests; nil sends to the agent
