@@ -241,8 +241,12 @@ export const startDeckExport = async (
   artifact: string,
   format: TDeckExport,
   rec?: string,
+  /** A PDF only: also keep the finished file as the one guests may download (needs the edit role). */
+  publish?: boolean,
 ): Promise<IDeckExportJob> =>
-  must(readDeckExportJob(await runtimeJson(m, deck('/export'), postJson({ artifact, format, rec }))));
+  must(
+    readDeckExportJob(await runtimeJson(m, deck('/export'), postJson({ artifact, format, rec, publish }))),
+  );
 
 export const fetchDeckExport = async (
   m: MachineId,
