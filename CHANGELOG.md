@@ -29,6 +29,9 @@ All notable changes to this project are documented here. The format follows
   "back in place" removes it) and saves a history version named "Manual edit" («Правка вручную»). The board script
   gets the deck bridge: in-place editing of plain texts, block hover, dragging free blocks with snapping, hit tests,
   steps, the pointer, a touch hold that picks a place, and the deck's keys.
+- Design: a hand edit of a block's style, place or reset carries the fingerprint the board gave for it (source tag,
+  `style` and words) and lands only on that element, else it is refused as changed; a block inside its own size
+  container moves in `px` (`unit`), the rest in `cqw`. The Chrome parity test checks the fingerprints too (TCK-3206).
 - Design: the Presentation tile of Designly's start opens a create screen (`/designly/new/slides`): the brief, files that
   come along, a company .pptx whose colours, fonts and layouts are read as the deck's style, and the settings (length
   5–45 min, slides, tone, prompter text) as a popover, or a bottom sheet on a phone.
