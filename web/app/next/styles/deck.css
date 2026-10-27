@@ -2491,7 +2491,7 @@
 .hx-deck-found__dots {
   display: flex;
 }
-.hx-deck-dot {
+.hx-deck-found__dot {
   width: 22px;
   height: 22px;
   margin-left: -6px;
@@ -2499,7 +2499,7 @@
   background: var(--c);
   box-shadow: 0 0 0 2px var(--hx-bg-stage);
 }
-.hx-deck-dot:first-child {
+.hx-deck-found__dot:first-child {
   margin-left: 0;
 }
 .hx-deck-found > div {
@@ -2955,8 +2955,10 @@
   background: var(--hx-bg-active);
 }
 .hx-deck-share__seg button {
-  flex: 1;
+  flex: 1 1 auto;
   height: 28px;
+  padding: 0 10px;
+  white-space: nowrap;
   border: 0;
   border-radius: 8px;
   background: none;

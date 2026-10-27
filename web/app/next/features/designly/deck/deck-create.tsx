@@ -50,7 +50,7 @@ const Dot = ({ color }: { color: string }) => {
   useEffect(() => {
     ref.current?.style.setProperty('--c', color);
   }, [color]);
-  return <i ref={ref} className="hx-deck-dot" />;
+  return <i ref={ref} className="hx-deck-found__dot" />;
 };
 
 /** The look of a template as a small slide: its variables are set on the element, the fonts named under it. */
