@@ -12,6 +12,8 @@ All notable changes to this project are documented here. The format follows
   team and guest comments one file each, the deck, settings, notes, dictation-tidy, comments and company-template
   (`.pptx` colours, fonts, layouts) routes, the deck lines of the agent's create prompt and guide, and
   `harnessly design notes get|set` (TCK-3206).
+- Presentations: exports of a deck as PDF (a page per slide), PNG pictures, PowerPoint (editable text, speaker notes) and
+  one offline HTML file, built as jobs with progress, one at a time per machine (TCK-3206)
 - Design: the contracts of presentations (projects of the kind `slides`): the deck's JSON shapes and files
   (`meta/deck.json`, `meta/notes`, `meta/comments`, `.media/`, which the history leaves out), the `/design/deck/*`
   routes (answering 501 until their parts land), `deck` settings and `attachmentIds` in `POST /api/v2/designly/create`,
