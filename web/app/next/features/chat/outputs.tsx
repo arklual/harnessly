@@ -30,6 +30,8 @@ export interface IOutputsContext {
   onOpenFile?: (path: string) => void;
   /** Where a file the agent handed over is saved from; without it the card has only its viewer. */
   downloadUrl?: (path: string) => string;
+  /** «Поделиться» of a document of the turn that is a file of the chat's folder (TCK-3202). */
+  onShareFile?: (path: string) => void;
 }
 
 export const OutputsContext = createContext<IOutputsContext>({ shown: SHOWN_BY_DEFAULT });
@@ -55,11 +57,18 @@ interface ICard {
   title: string;
   meta: string;
   open: (() => void) | null;
+  /** Makes the card's file a shared document; only a Markdown or HTML file of the folder has it. */
+  share: (() => void) | null;
 }
 
-const outputCard = (output: TurnOutput, onOpen: IOutputsContext['onOpen']): ICard => {
+const SHAREABLE = /\.(md|markdown|html?)$/i;
+
+const outputCard = (output: TurnOutput, context: IOutputsContext): ICard => {
+  const { onOpen, onShareFile } = context;
   const kind = t(`next.outputs.kind.${output.kind}`);
+  const shareable = output.kind === 'doc' && !/^https?:\/\//.test(output.ref) && SHAREABLE.test(output.ref);
   return {
+    share: shareable && onShareFile ? () => onShareFile(output.ref) : null,
     key: `${output.kind}:${output.ref}`,
     icon: KIND_ICON[output.kind],
     accent: output.op === 'created',
@@ -73,6 +82,7 @@ const fileCard = (file: { path: string; op: FileOp }, onOpenFile: IOutputsContex
   const slash = file.path.lastIndexOf('/');
   const where = slash > 0 ? ` · ${file.path.slice(0, slash)}` : '';
   return {
+    share: null,
     key: `file:${file.path}`,
     icon: FILE_ICON[file.op],
     accent: file.op === 'created',
@@ -88,13 +98,13 @@ export const cardsOf = (item: TurnItem, context: IOutputsContext): ICard[] => {
   const outputs = (item.turn.outputs ?? []).filter((o) => shown[o.kind] && o.kind !== 'delivery');
   const files = shown.file ? item.turn.files.filter((f) => f.op !== 'read') : [];
   return [
-    ...outputs.map((o) => outputCard(o, context.onOpen)),
+    ...outputs.map((o) => outputCard(o, context)),
     ...files.map((f) => fileCard(f, context.onOpenFile)),
   ];
 };
 
 const Card = ({ card, index }: { card: ICard; index: number }) => {
-  const { open } = card;
+  const { open, share } = card;
   const body = (
     <>
       <span className="hx-file__ico" data-tone={card.accent ? 'accent' : undefined}>
@@ -110,6 +120,23 @@ const Card = ({ card, index }: { card: ICard; index: number }) => {
     return (
       <div className="hx-file" data-j={index}>
         {body}
+      </div>
+    );
+  // A card that can be shared is a row of two buttons: the card itself and «Поделиться» at its end.
+  if (share)
+    return (
+      <div className="hx-file hx-file--row" data-j={index}>
+        <button type="button" className="hx-file__open" data-open="true" onClick={open}>
+          {body}
+        </button>
+        <button
+          type="button"
+          className="hx-head-btn hx-file__share"
+          aria-label={t('next.share.button')}
+          onClick={share}
+        >
+          <Icon name="share" size="sm" />
+        </button>
       </div>
     );
   return (

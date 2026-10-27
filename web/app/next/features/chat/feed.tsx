@@ -133,6 +133,8 @@ export interface IFeedProps extends THandlers {
   onOpenFile?: (path: string) => void;
   /** A thing a turn made (a page, a design, a document, a merge request, a stand), in the right pane. */
   onOpenOutput?: (output: TurnOutput) => void;
+  /** A document file of a turn, shared (the dialog is the host's). */
+  onShareFile?: (path: string) => void;
   /** Which kinds of what a turn made get a card (Settings); everything but the plain files when not given. */
   shown?: TShownKinds;
   /** Where a file the agent handed over is saved from. */
@@ -598,14 +600,16 @@ const Feed = (props: IFeedProps) => {
   );
 
   const shown = props.shown ?? SHOWN_BY_DEFAULT;
+  const canShare = props.onShareFile !== undefined;
   const outputsContext = useMemo<IOutputsContext>(
     () => ({
       shown,
       onOpen: (output) => latest.current.onOpenOutput?.(output),
       onOpenFile: (path) => latest.current.onOpenFile?.(path),
       downloadUrl: (path) => latest.current.downloadUrl?.(path) ?? '',
+      onShareFile: canShare ? (path) => latest.current.onShareFile?.(path) : undefined,
     }),
-    [shown],
+    [shown, canShare],
   );
 
   const docs = useMemo(() => docPathsOf(items ?? []), [items]);

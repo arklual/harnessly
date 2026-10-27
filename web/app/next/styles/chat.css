@@ -1468,6 +1468,44 @@ html[data-theme='dark'] .hx-ref[data-type='link'] {
   outline: 2px solid var(--hx-focus);
   outline-offset: 1px;
 }
+/* A document card that can be shared: the card and «Поделиться» at its end, in one frame. */
+.hx-file--row {
+  padding: 0 var(--hx-space-2) 0 0;
+  gap: 0;
+}
+.hx-file__open {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--hx-space-3);
+  padding: var(--hx-space-2) var(--hx-space-2) var(--hx-space-2) var(--hx-space-3);
+  border: 0;
+  border-radius: var(--hx-radius-md);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.hx-file__open:focus-visible {
+  outline: 2px solid var(--hx-focus);
+  outline-offset: -2px;
+}
+.hx-file__share {
+  flex: none;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+.hx-file--row:hover .hx-file__share,
+.hx-file__share:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .hx-file__share {
+    opacity: 1;
+  }
+}
 .hx-file__ico {
   width: 36px;
   height: 36px;

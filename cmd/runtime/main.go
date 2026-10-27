@@ -368,6 +368,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	f.Add(unshadowed(f, append(automationRoutes(d, settingsStore), ref.c.browserTabRoutes(d)...))...)
 	f.Add(integrationRoutes(d, integ)...)
 	f.Add(docsRoutes(d, integ)...)
+	f.Add(docShareRoutes(d, ref.c)...)
 	f.Add(githubRoutes(d, githubFromEnv())...)
 	f.Add(peerRoutes(d, ref.c)...)
 	f.Add(v2Routes(d, ref.c)...)

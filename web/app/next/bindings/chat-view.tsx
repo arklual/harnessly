@@ -34,6 +34,7 @@ import { ChatLinks } from '@/next/features/chat/handoff';
 import { terminalStopText } from '@/next/bindings/shell-model';
 import { modelName, pickerAgentOf } from '@/next/features/composer/agents';
 import Feed from '@/next/features/chat/feed';
+import FileShare from '@/next/features/filedoc/file-share';
 import LimitCard from '@/next/features/chat/limit-card';
 import TerminalFailureCard from '@/next/features/chat/terminal-failure';
 import type { FeedItem } from '@/next/features/chat/types';
@@ -151,6 +152,8 @@ const ChatView = ({
   const me = useMe();
   const reveal = useReveal(conv);
   const shown = useFeedKinds();
+  // A document file of a turn that is being shared: its card's «Поделиться» opens the dialog here.
+  const [sharing, setSharing] = useState<{ path: string; open: boolean } | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [olderFailed, setOlderFailed] = useState<string | null>(null);
   const [openedAt] = useState(() => Date.now());
@@ -371,6 +374,7 @@ const ChatView = ({
                     modelLabel={modelLabel}
                     onOpenFile={onOpenFile}
                     onOpenOutput={onOpenOutput}
+                    onShareFile={(path) => setSharing({ path, open: true })}
                     shown={shown}
                     downloadUrl={(path) => downloadUrl(machine, path)}
                     onOpenRef={(kind, label, href) => {
@@ -408,6 +412,15 @@ const ChatView = ({
       </ChatLinks.Provider>
       {handoff.sheets}
       {move.sheet}
+      {sharing && (
+        <FileShare
+          machine={machine}
+          conv={conv}
+          path={sharing.path}
+          open={sharing.open}
+          onClose={() => setSharing({ path: sharing.path, open: false })}
+        />
+      )}
       <SelBar onAdd={(text, note) => addQuote(conv, text, note)} />
     </AttachmentSrc.Provider>
   );

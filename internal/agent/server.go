@@ -44,6 +44,10 @@ func (a *Agent) handler(w http.ResponseWriter, r *http.Request) {
 		a.docRoute(w, r)
 		return
 	}
+	if a.localToken != "" && r.Method == http.MethodPost && (r.URL.RequestURI() == "/docs/publish" || r.URL.RequestURI() == "/docs/acl") {
+		a.docRelayRoute(w, r)
+		return
+	}
 	if a.localToken != "" && r.Method == http.MethodPost && r.URL.RequestURI() == "/design/event" {
 		a.designEventRoute(w, r)
 		return
