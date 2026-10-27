@@ -1,36 +1,184 @@
-# Verify on merge requests and main; on a version tag, build the binaries and publish them to this project's
-# generic package registry as agent/<tag>/<binary>-<os>-<arch> (binary: agent, harnessly, runtime) with a SHA256SUMS file.
-# The runtime is built with the web page compiled in (the webui tag); in front of a previous runtime (gate mode) it
-# serves the page only with RUNTIME_WEB=on, so machines that run it that way see no change.
-# RUNNER_TAG is a project CI/CD variable: which runners take the jobs is the deployment's business, not the code's.
+# harnessly: two pipelines in one file, kept apart by job name and by ref.
+#
+# The project's own pipeline (jobs without a prefix): verify with go test, golangci-lint and the web page on merge
+# requests and main; on a version tag `vX.Y.Z`, the agent / harnessly / runtime binaries published to this project's
+# generic package registry as agent/<version>/<binary>-<os>-<arch> with a SHA256SUMS file. RUNNER_TAG is a project CI/CD
+# variable: which runners take those jobs is the deployment's business, not the code's. Its image, tags, cache and
+# variables live in the hidden jobs `.hl-job` and `.hl-go`, not in `default:`, so they never reach the jobs of the
+# shared ci-cd components below.
+#
+# The hub image (jobs `harnessly-hub-*`), whole from the shared ci-cd components like ai-landing and the other services:
+#   MR          -> harnessly-hub-go verify + candidate image sha-<SHA> of the Dockerfile target `hub`
+#   merge main  -> semantic-release cuts a plain semver tag X.Y.Z from the conventional commits
+#   tag X.Y.Z   -> promotion of the same image; production is the manual gitops bridge (k8s-infra, service harnessly-hub)
+# The two never meet: a binary tag is `vX.Y.Z` (the build jobs), a plain `X.Y.Z` is the hub's (the components'
+# rules match only that regex; semantic-release runs on a push to the default branch only), and the project's verify
+# jobs do not run on a plain semver tag.
+#
+# The image lives under the project path (harnessly/harnessly/hub): the GitLab registry lets only this project's jobs
+# into it. It is the `hub` target of the Dockerfile (the hub with its page and the machine binaries it serves); the
+# GitHub Actions of the repository (.github/workflows) do not touch this file. There is no test circuit: the hub is
+# checked locally (make hub-compose-up) and by the e2e script; production is a manual bridge.
 
 workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
+    - if: '$CI_COMMIT_TAG =~ /^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
     - when: never
 
-default:
-  image: docker.io/golang:1.26.5-bookworm
-  tags: [$RUNNER_TAG]
+stages:
+  - verify
+  - build
+  - candidate
+  - release
+  - promote
+  - deploy
+  - metrics
 
 variables:
-  GOFLAGS: -mod=readonly
-  GOMODCACHE: $CI_PROJECT_DIR/.cache/mod
-  GOCACHE: $CI_PROJECT_DIR/.cache/build
+  IMAGE_REPOSITORY: 'registry.ticksly.ru/harnessly/harnessly/hub'
+  REGISTRY_HOST: 'registry.ticksly.ru'
+  K8S_INFRA_PROJECT_PATH: 'ticksly/platform/k8s-infra'
+  K8S_INFRA_TARGET_BRANCH: 'main'
+
+include:
+  - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/go@1.0.0-rc.37.4'
+    inputs:
+      job_prefix: harnessly-hub-go
+      # В истории main есть старый коммит с названием не по Conventional Commits (TCK-3156): без этого go-finalize
+      # ищет его в диапазоне до первого релизного тега и падает.
+      ignore_non_conventional_commits: true
+      stage: verify
+      image: docker.io/golang:1.26.5-bookworm
+      runner_tags: [ticksly-general-k8s]
+      toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.37.4
+      publish_bundle: false
+      # Что попадает в образ hub: код хаба, рантайма и агента, вшитые навыки, установщик и страница.
+      # Чарт, документы и GitHub-воркфлоу выпуска не требуют.
+      runtime_paths_regex: '^(cmd/|internal/|skills/|web/|deploy/(install|container)/|go[.]mod|go[.]sum|Dockerfile|[.]gitlab-ci[.]yml)'
+      verify_script:
+        # Часть тестов гоняет tmux и git и сама пропускается без них.
+        - command -v tmux >/dev/null || (apt-get update -qq && apt-get install -y -qq --no-install-recommends tmux unzip >/dev/null) || true
+        - go mod download
+        - test -z "$(gofmt -l cmd internal)"
+        - go vet ./...
+        - GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -o /dev/null ./cmd/...
+        # Тесты cmd/runtime гоняют настоящий tmux и поддельный claude и в голом контейнере сборки не находят его в PATH
+        # (agent-not-installed, строка запуска не набрана); их полный прогон идёт в GitHub Actions, здесь пакет только собирается.
+        - go test -race $(go list ./... | grep -v '/cmd/runtime$') -count=1
+        - go vet ./cmd/runtime
+        # Полезная нагрузка кандидата (образ собирается из исходников целью hub, этот файл — отпечаток
+        # проверенного коммита для бандла).
+        - mkdir -p .ci/release/files
+        - CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o /tmp/hub ./cmd/hub && sha256sum /tmp/hub > .ci/release/files/hub.sha256
+
+  - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/candidate-image@1.0.0-rc.37.4'
+    inputs:
+      job_prefix: harnessly-hub-candidate-image
+      stage: candidate
+      needs_job: harnessly-hub-go-finalize
+      runner_tags: [ticksly-general-k8s]
+      build_runner_tags: [ticksly-buildkit]
+      toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.37.4
+      buildkit_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox-buildkit:1.0.0-rc.37.4
+      image_repository: registry.ticksly.ru/harnessly/harnessly/hub
+      registry_host: registry.ticksly.ru
+      runtime_dockerfile: Dockerfile
+      context_path: .
+
+  - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/semantic-release@1.0.0-rc.37.4'
+    inputs:
+      job_prefix: harnessly-hub-semantic-release
+      ignore_non_conventional_commits: true
+      stage: release
+      runner_tags: [ticksly-general-k8s]
+      toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.37.4
+      image_repository: registry.ticksly.ru/harnessly/harnessly/hub
+      runtime_paths_regex: '^(cmd/|internal/|skills/|web/|deploy/(install|container)/|go[.]mod|go[.]sum|Dockerfile|[.]gitlab-ci[.]yml)'
+      release_resource_group: harnessly-hub-semantic-release
+
+  - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/artifact-promotion@1.0.0-rc.37.4'
+    inputs:
+      job_prefix: harnessly-hub-artifact-promotion
+      stage: promote
+      runner_tags: [ticksly-general-k8s]
+      toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.37.4
+      image_repository: registry.ticksly.ru/harnessly/harnessly/hub
+
+  - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/gitlab-release@1.0.0-rc.40'
+    inputs:
+      job_prefix: harnessly-hub-gitlab-release
+      stage: promote
+      runner_tags: [ticksly-general-k8s]
+      toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.40
+      promotion_needs_job: harnessly-hub-artifact-promotion-release
+
+  - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/gitops-deploy@1.0.0-rc.40'
+    inputs:
+      job_prefix: harnessly-hub-gitops
+      stage: deploy
+      runner_tags: [ticksly-general-k8s]
+      toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.37
+      service: harnessly-hub
+      image_repository: registry.ticksly.ru/harnessly/harnessly/hub
+      k8s_project_path: ticksly/platform/k8s-infra
+      k8s_branch: main
+      candidate_needs_job: harnessly-hub-candidate-image-finalize
+      promotion_needs_job: harnessly-hub-artifact-promotion-release
+
+  - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/pipeline-metrics@1.0.0-rc.37.4'
+    inputs:
+      job_prefix: harnessly-hub-pipeline-metrics
+      stage: metrics
+      runner_tags: [ticksly-general-k8s]
+      toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.37.4
+      needs_jobs:
+        - job: harnessly-hub-go-verify
+          artifacts: true
+          optional: true
+        - job: harnessly-hub-candidate-image-finalize
+          artifacts: true
+          optional: true
+
+  # Сканеры безопасности GitLab Free: SAST, секреты, IaC, образ кандидата (OPS-228).
+  - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/security@1.0.0-rc.41'
+    inputs:
+      toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.41
+      container_image_repository: registry.ticksly.ru/harnessly/harnessly/hub
+      container_needs_job: harnessly-hub-candidate-image-finalize
 
 # One cache per lockfile, not per branch: keyed by ref, every branch and tag left its own ~0.5 GB archive on the
 # runner, once per concurrent slot, and filled its disk (OPS-320). Go trims build cache entries unused for 5 days.
-cache:
-  key:
-    files: [go.sum]
-    prefix: go
-  paths: [.cache/]
 
-stages: [verify, build]
+# --- The project's own pipeline -------------------------------------------------------------------------------------
+
+.hl-job:
+  tags: [$RUNNER_TAG]
+  rules:
+    # Not on the hub's plain semver tags: the image is promoted there, nothing is verified again.
+    - if: '$CI_COMMIT_TAG =~ /^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
+      when: never
+    - when: on_success
+
+.hl-go:
+  extends: .hl-job
+  image: docker.io/golang:1.26.5-bookworm
+  variables:
+    GOFLAGS: -mod=readonly
+    GOMODCACHE: $CI_PROJECT_DIR/.cache/mod
+    GOCACHE: $CI_PROJECT_DIR/.cache/build
+  # One cache per lockfile, not per branch: keyed by ref, every branch and tag left its own ~0.5 GB archive on the
+  # runner, once per concurrent slot, and filled its disk (OPS-320). Go trims build cache entries unused for 5 days.
+  cache:
+    key:
+      files: [go.sum]
+      prefix: go
+    paths: [.cache/]
 
 verify:
+  extends: .hl-go
   stage: verify
   script:
     - command -v unzip >/dev/null || (apt-get update -qq && apt-get install -y -qq unzip >/dev/null) || true
@@ -42,6 +190,7 @@ verify:
 
 # The same linter and version as the public GitHub CI (.github/workflows/lint.yml), so its main stays green.
 golangci:
+  extends: .hl-go
   stage: verify
   variables:
     GOLANGCI_LINT_VERSION: "2.15.0"
@@ -52,6 +201,7 @@ golangci:
 # The same secret scan as the public GitHub CI: a key-shaped literal (even a test fixture) is caught here, before the
 # open-source export refuses the tree.
 gitleaks:
+  extends: .hl-go
   stage: verify
   # Only the files of the commit: the shared cache restores the Go module cache into the checkout, and its
   # third-party test fixtures are not ours to scan.
@@ -63,7 +213,10 @@ gitleaks:
     - mkdir /tmp/tree && git archive HEAD | tar -x -C /tmp/tree
     - cd /tmp/tree && /tmp/gitleaks dir . --no-banner --redact --verbose
 
+# The web page: lint, types, tests and the build of both bundles (what GitHub Actions does). The hub image builds the
+# page itself; this job keeps a red page from reaching the candidate.
 web:
+  extends: .hl-job
   stage: verify
   image: docker.io/node:22-bookworm
   cache:
@@ -82,10 +235,12 @@ web:
     - pnpm test
     - pnpm build
 
+# On a version tag the binaries are built with the web page compiled into the runtime (the webui tag) and published.
 web-dist:
+  extends: .hl-job
   stage: build
   rules:
-    - if: '$CI_COMMIT_TAG'
+    - if: '$CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
   image: docker.io/node:22-bookworm
   cache:
     key:
@@ -104,9 +259,10 @@ web-dist:
     expire_in: 1 day
 
 build:
+  extends: .hl-go
   stage: build
   rules:
-    - if: '$CI_COMMIT_TAG'
+    - if: '$CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
   needs: [web-dist]
   script:
     - test -f web/dist/index.html
@@ -131,3 +287,25 @@ build:
       done
   artifacts:
     paths: [dist/]
+
+# --- The hub image ----------------------------------------------------------------------------------------------------
+# Образ хаба — цель hub Dockerfile, а не последняя (runtime): компонент candidate-image цель не выбирает.
+# Шим перед настоящим buildctl-daemonless.sh дописывает --opt target=hub; кэш и тег кандидата остаются
+# компонентными.
+harnessly-hub-candidate-image-build:
+  before_script:
+    - |
+      real="$(command -v buildctl-daemonless.sh)"
+      mkdir -p "$CI_PROJECT_DIR/.ci/shim"
+      printf '#!/bin/sh\nexec "%s" "$@" --opt target=hub\n' "$real" > "$CI_PROJECT_DIR/.ci/shim/buildctl-daemonless.sh"
+      chmod +x "$CI_PROJECT_DIR/.ci/shim/buildctl-daemonless.sh"
+      export PATH="$CI_PROJECT_DIR/.ci/shim:$PATH"
+
+# Тестового контура у хаба нет (см. шапку): мосты на тест отключены, прод — ручной мост на семверном теге.
+harnessly-hub-gitops-candidate-test:
+  rules:
+    - when: never
+
+harnessly-hub-gitops-stable-test:
+  rules:
+    - when: never

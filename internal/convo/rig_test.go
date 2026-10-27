@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -157,6 +158,8 @@ type rig struct {
 	id       string
 	// deps, when set, changes what the runtime is made with (and made again with on a restart).
 	deps func(*Deps)
+	// termOff is the machine's terminal policy the runtime is asked about (off: false, the usual).
+	termOff atomic.Bool
 }
 
 const convID = "tab-one"
@@ -178,7 +181,7 @@ func newRig(t *testing.T) *rig {
 
 func (r *rig) runtime() *Runtime {
 	d := Deps{MachineID: "m1", Publisher: r.pub, Machine: r.machine, Launcher: r.launcher, Clock: r.clock,
-		Store: NewStore(filepath.Join(r.dir, "v2")), Limits: wire.DefaultLimits}
+		Store: NewStore(filepath.Join(r.dir, "v2")), Limits: wire.DefaultLimits, TerminalOff: r.termOff.Load}
 	if r.deps != nil {
 		r.deps(&d)
 	}

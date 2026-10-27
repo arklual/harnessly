@@ -37,6 +37,18 @@ it stays with the previous runtime.
 | `AGENT_EXTRA_STATE_FILES` | — | more root files of the data directory to keep in step, comma-separated |
 | `AGENT_SCAN_MS` | `30000` | full transcript scan, the safety net under the file watcher |
 | `AGENT_VERSION` | build version | version the agent reports |
+| `AGENT_AUTH` | `auto` | `auto` signs the dial to a hub with the Ed25519 key when `AGENT_MACHINE_FILE` exists, else with the pair's secret (the closed-cluster way); `ed25519` and `hs256` force one |
+| `AGENT_MACHINE_FILE` | `$AGENT_DATA_DIR/machine.json` | this machine's registration with a hub: its id, the hub's address and its two private keys (0600) |
+| `AGENT_POLICY_FILE` | `/etc/harnessly/policy.toml` if it exists, else `~/.config/harnessly/policy.toml` | the local policy the hub cannot change |
+| `AGENT_ENV_DIR` | `$AGENT_DATA_DIR/agent-env` | the env files agent launches source: keys, delivered secrets, the proxy (the runtime reads the same variable) |
+| `AGENT_WORK_DIR` | `$RUNTIME_WORKSPACE_DIR`, else the home | the folder the agent's sign-in and status commands run in |
+
+Registered with a hub (`harnessly-agent register`), the agent dials it instead of a cluster: `AGENT_CLUSTER_URL` and
+`AGENT_RUNTIME_ID` are ignored, and the four `AGENT_RUNTIME_*` paths above start with the machine's base path
+(`/m/<id>/api/agent`, …) because the runtime serves its API under it. The commands `register`, `status`, `off`, `on` and
+`policy` read `AGENT_DATA_DIR`, `AGENT_MACHINE_FILE` and `AGENT_POLICY_FILE` from the environment, or from
+`/etc/harnessly/agent.env` / `~/.config/harnessly/agent.env` when the environment has none. Profiles, files, the policy
+and the kill switch are in [hub/machine.md](hub/machine.md).
 
 ## Runtime
 
@@ -72,6 +84,7 @@ it stays with the previous runtime.
 
 | Variable | Meaning |
 | --- | --- |
+| `AGENT_ENV_DIR` | the machine agent's env files (default `$AGENT_DATA_DIR/agent-env`): every Claude and Codex launch line, resume and the runtime's own side-chat and title calls get the variables in `all.env` and the provider's file |
 | `RUNTIME_TMUX_SOCKET`, `RUNTIME_TMUX_LEGACY_SOCKET` | the runtime's tmux servers (`-L`; default `harnessly`, no legacy one) |
 | `RUNTIME_SESSION_PREFIX`, `RUNTIME_LEGACY_SESSION_PREFIX` | tab session name prefixes (default `hs-`); a legacy one may live on either server |
 | `RUNTIME_TMUX_CONF` | the tmux.conf a new tmux server reads and is re-read after each new session (set but empty: tmux defaults; unset: none in front of the previous runtime, and standalone `tmux.conf` in the data directory, written with the status bar off when missing) |
@@ -242,6 +255,7 @@ can serve the same build while the machine behind it is down.
 | `RUNTIME_WEB_COPY_FILE` | a JSON file of product copy the page uses instead of its defaults (welcome line, suggested first prompts) |
 | `RUNTIME_PEOPLE` | `login=Name` pairs, comma separated: display names of the people of this installation (greeting, statistics, mentions) |
 | `RUNTIME_PANE_HOSTS` | extra hosts whose pages the side pane's browser tab may open |
+| `RUNTIME_HUB_URL` | the public address of the [hub](hub/machine.md) that carries this runtime (the installer sets it); the page gets it as `hubUrl`. It also closes the first-run password setup (the hub signs people in) and lets the machine agent open a login console at `<base>/console/<id>` |
 | `RUNTIME_SPEED_POSTHOG_HOST`, `RUNTIME_SPEED_POSTHOG_KEY` | a PostHog project the page reports its own speed to (load, long tasks); unset: nothing is sent |
 
 The runtime writes these into the page as `<meta name="hl-config">` when it serves `index.html`, together with the

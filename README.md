@@ -183,6 +183,10 @@ helm install ada deploy/helm/harnessly --set ownerName=Ada
 | Kubernetes | [deploy/helm/harnessly](deploy/helm/harnessly): a StatefulSet per person with a PVC for its home |
 | Argo CD | [deploy/argocd](deploy/argocd): one Application, or an app of apps with boards and artifacts |
 
+For a team there is the hub: people sign in, make a space, and connect machines with one command; the machines dial
+the hub, so they need no open port. `docker compose -f compose.hub.yaml up -d --build` starts a hub with a machine
+next to it on http://localhost:8040, [docs/hub/deploy.md](docs/hub/deploy.md) has the rest (Caddy, systemd, Helm).
+
 All of them, how to give the runtime the agent CLIs and how to put it on a public server (three hostnames, Caddy,
 automatic TLS) are in [docs/deploy.md](docs/deploy.md). Nothing is published as an image yet: compose and Docker
 build locally, `docker compose up -d --build`.
@@ -236,6 +240,7 @@ its hooks and files. The **machine agent** is the machine's only link to the clu
 | [Configuration](docs/configuration.md) | every `RUNTIME_*` and `AGENT_*` variable |
 | [Deploy](docs/deploy.md) | plain commands, systemd, Docker, docker compose, Helm, Argo CD |
 | [Integrations](docs/integrations.md) | boards, artifacts and the agent skills |
+| [The hub](docs/hub/deploy.md) | sign-in for a team (email code, passkeys, GitHub, Yandex ID, OIDC), spaces, machines that connect outbound; [connecting a machine](docs/hub/machine.md) |
 | [Contributing](CONTRIBUTING.md) | development setup, tests and golden files, commit convention |
 
 ## Status

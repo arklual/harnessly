@@ -425,6 +425,7 @@ const Shell = ({ owner }: IShellProps) => {
   const sidebar = (
     <Sidebar
       brand={appConfig().productName}
+      brandHref={appConfig().hubUrl ? `${appConfig().hubUrl}/` : null}
       chats={noV2 ? NO_CHATS : model.chats}
       projects={noV2 ? NO_PROJECTS : model.projects}
       favorites={model.favorites}

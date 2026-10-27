@@ -5,6 +5,8 @@
 #
 #   docker build -t harnessly .                          # the runtime image, without agent CLIs
 #   docker build --target with-agents -t harnessly .     # plus Claude Code and Codex from their npm packages
+#   docker build --target hub -t harnessly-hub .         # the hub (docs/hub/deploy.md): sign-in, spaces, machines
+#   docker build --target machine -t harnessly-machine . # a machine for a hub: registers at start, runs runtime and agent
 #
 # Claude Code and Codex are not part of the default image: install them with the with-agents target, mount the
 # binaries from the host, or install them into the home volume (docs/deploy.md).
@@ -28,6 +30,7 @@ RUN go mod download
 COPY cmd ./cmd
 COPY internal ./internal
 COPY skills ./skills
+COPY deploy ./deploy
 COPY web/*.go ./web/
 COPY --from=web /src/web/dist ./web/dist
 ARG VERSION=dev
@@ -79,4 +82,72 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
  && npm cache clean --force
 USER agent
 
+# --- the hub ------------------------------------------------------------------------------------------------------
+# The hub page is its own bundle (web/dist-hub). `pnpm build` of the web stage builds it too; the hub takes it from here
+# so that it does not depend on what that script includes. The install layers are the same, so BuildKit shares them.
+FROM node:${NODE_VERSION}-${DEBIAN_VERSION}-slim AS web-hub
+WORKDIR /src/web
+RUN corepack enable
+COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY web/ ./
+RUN pnpm build:hub
+
+# The hub with its page compiled in, and what it serves to machines: the runtime (with its page) and the agent for the
+# four systems a machine can be, and the installer. /dl/manifest.json is made by the hub from the files it finds.
+FROM build AS build-hub
+ARG VERSION=dev
+COPY --from=web-hub /src/web/dist-hub ./web/dist-hub
+RUN hubflags="-s -w -X github.com/ly-solutions/harnessly/internal/hub/buildinfo.Version=${VERSION}" \
+ && ldflags="-s -w -X github.com/ly-solutions/harnessly/internal/agent.BuildVersion=${VERSION} -X github.com/ly-solutions/harnessly/internal/hlcli.Version=${VERSION}" \
+ && go build -trimpath -tags hubui -ldflags "$hubflags" -o /out/hub ./cmd/hub \
+ && mkdir -p /out/dist \
+ && for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do \
+      os=${target%/*}; arch=${target#*/}; \
+      GOOS=$os GOARCH=$arch go build -trimpath -tags webui -ldflags "$ldflags" -o /out/dist/runtime-$os-$arch ./cmd/runtime || exit 1; \
+      GOOS=$os GOARCH=$arch go build -trimpath -ldflags "$ldflags" -o /out/dist/agent-$os-$arch ./cmd/agent || exit 1; \
+    done \
+ && install -m 0755 deploy/install/install.sh /out/dist/install.sh
+
+# The hub: one static binary, CA certificates for the sign-in providers and the mail server, a user of its own, and the
+# data folder (SQLite, the SSH key) on a volume. Nothing else runs in it.
+FROM debian:${DEBIAN_VERSION}-slim AS hub
+LABEL org.opencontainers.image.title="harnessly hub" \
+      org.opencontainers.image.description="The hub of harnessly: sign-in, spaces and invitations, and the machines people connect, reached through one address" \
+      org.opencontainers.image.source="https://github.com/ly-solutions/harnessly" \
+      org.opencontainers.image.licenses="Apache-2.0"
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --uid 10002 --user-group --no-create-home --shell /usr/sbin/nologin hub \
+ && mkdir -p /var/lib/harnessly-hub /run/harnessly \
+ && chown hub:hub /var/lib/harnessly-hub /run/harnessly
+COPY --from=build-hub /out/hub /usr/local/bin/hub
+COPY --from=build-hub /out/dist /opt/harnessly/dist
+ENV HUB_LISTEN=0.0.0.0:8040 \
+    HUB_DATA_DIR=/var/lib/harnessly-hub \
+    HUB_DIST_DIR=/opt/harnessly/dist
+USER hub
+WORKDIR /var/lib/harnessly-hub
+VOLUME ["/var/lib/harnessly-hub"]
+EXPOSE 8040
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD ["/usr/local/bin/hub", "healthcheck"]
+ENTRYPOINT ["/usr/local/bin/hub"]
+CMD ["serve"]
+
+# A machine for a hub: the with-agents image, the runtime and the agent under the names the entrypoint runs, and the
+# entrypoint, which registers the machine with its hub (AGENT_HUB_URL and AGENT_REGISTER_CODE or
+# AGENT_REGISTER_CODE_FILE) when it is not registered, then runs both. Nothing is published: the hub reaches the runtime
+# through the agent's outgoing link. The home folder (logins, workspaces, the machine's key) is the volume.
+FROM with-agents AS machine
+USER root
+COPY --from=build /out/agent /usr/local/bin/harnessly-agent
+COPY --from=build /out/runtime /usr/local/bin/harnessly-runtime
+COPY --chmod=0755 deploy/container/entrypoint.sh /usr/local/bin/harnessly-machine
+USER agent
+HEALTHCHECK NONE
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/harnessly-machine"]
+
+# The default target (the last stage): the runtime image.
 FROM base AS runtime

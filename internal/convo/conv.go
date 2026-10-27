@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/agentstate"
+	"github.com/ly-solutions/harnessly/internal/chatguard"
 	"github.com/ly-solutions/harnessly/internal/feed"
 	"github.com/ly-solutions/harnessly/internal/outbox"
 	"github.com/ly-solutions/harnessly/internal/screen"
@@ -1126,6 +1127,13 @@ func (c *conv) pumpWith(pane typist.Pane, look *typist.Screen, now time.Time) {
 	job.Message.HandOverOK = c.handable.Load
 	if pane == nil {
 		c.change(c.box.Typed(job.ClientID, typist.Result{Outcome: typist.Failed}, now), now)
+		return
+	}
+	if c.terminalOff() && chatguard.BashMode(job.Message.Text) {
+		// Queued before the terminal went off, or by something that does not go through send: not typed, and it fails
+		// as a message that cannot be typed does, after its tries.
+		c.d.Log.Warn("a queued message would start the agent's bash mode and the terminal is off; not typed", "conv", c.rec.ID)
+		c.change(c.box.Typed(job.ClientID, typist.Result{Outcome: typist.Failed, Err: chatguard.ErrTerminalOff}, now), now)
 		return
 	}
 	c.typing = true

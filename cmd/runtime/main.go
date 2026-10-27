@@ -172,6 +172,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 		Hooks:   hooks,
 		Push:    pusher,
 		Agents: newCoreAgents(coreAgentsConfig{DataDir: cfg.DataDir, Home: home, ConfigFile: configFile,
+			EnvDir:    agentEnvDir(cfg.DataDir),
 			ClaudeDir: env("CLAUDE_CONFIG_DIR", filepath.Join(home, ".claude")), CodexDir: env("CODEX_HOME", filepath.Join(home, ".codex")),
 			DefaultsKey: env("RUNTIME_LAUNCH_DEFAULTS_KEY", "launchDefaults"), Launcher: os.Getenv("RUNTIME_CLAUDE_LAUNCHER"),
 			EditorScript: promptEditorScript(cfg.DataDir), HumanEditorVar: promptHumanEditorVar(),
@@ -352,6 +353,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	if f.SliceOn("core") {
 		go ref.c.start()
 	}
+	f.Add(hubRoutes(d)...)
 	f.Add(f.AsRoutes(machineSliceRoutes(d, cfg.Listen, cfg.Upstream, pusher, hooks)...)...)
 	f.Add(voiceRoutes(d)...)
 	for _, group := range routeGroups {

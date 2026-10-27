@@ -39,6 +39,15 @@ All notable changes to this project are documented here. The format follows
   it at once, and a menu extends it by 7 days, changes what it allows or revokes it. The runtime answers the gateway
   at `design-public/<project>` (the board list, the project files, `support.js` of the project's release) for a
   60-second token only; hidden files, paths out of the project and symlinks out of it are not served.
+- The hub (`cmd/hub`, `docs/hub/`): sign-in for a team by email code, passkeys, GitHub, Yandex ID or any OpenID Connect
+  provider, spaces with invitations, and machines that connect outbound with a one-time code and are known by their
+  Ed25519 key. It serves the onboarding UI, the machine installer and the machine binaries, and carries each machine's
+  page over the agent's tunnel. SQLite by default, Postgres by a DSN. Deploy with `compose.hub.yaml`, the Helm chart in
+  `deploy/helm/harnessly-hub` or the systemd unit; see `docs/hub/deploy.md`.
+- On the machine: `harnessly-agent register`, `status`, `off`, `on` and `policy`; a local `policy.toml` and a kill
+  switch the hub cannot change; installs of Claude Code and Codex, sign-in to them by link, in a console or with a key
+  sealed in the browser, a provider network check and an optional proxy for agent launches; `deploy/install/install.sh`
+  with the `dir`, `container` and `full` profiles (`docs/hub/machine.md`).
 
 ### Changed
 

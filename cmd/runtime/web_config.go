@@ -35,6 +35,9 @@ type pageConfig struct {
 	UploadHeaderPrefix string            `json:"uploadHeaderPrefix"`
 	GithubHost         string            `json:"githubHost"`
 	Copy               map[string]any    `json:"copy,omitempty"`
+	// HubURL is the public address of the hub this machine is connected to (RUNTIME_HUB_URL), without a trailing slash;
+	// null for a runtime no hub carries. The page links back to the hub and signs out there.
+	HubURL *string `json:"hubUrl"`
 }
 
 // list is never null in the JSON: the page reads these as arrays.
@@ -91,6 +94,7 @@ func pageConfigFromEnv() pageConfig {
 		Features:          pageFeatures(os.Getenv("RUNTIME_WEB_FEATURES")),
 	}
 	c.GithubHost = githubFromEnv().Web
+	c.HubURL = optional(strings.TrimRight(strings.TrimSpace(os.Getenv("RUNTIME_HUB_URL")), "/"))
 	if prefixes := splitList(env("RUNTIME_UPLOAD_HEADER_PREFIXES", "x-harnessly-")); len(prefixes) > 0 {
 		c.UploadHeaderPrefix = prefixes[0]
 	}
