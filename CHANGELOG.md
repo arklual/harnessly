@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Video: rendering to MP4 — scenes become cached clips (ffmpeg, one tab pair, paused under load), joined without re-encoding, subtitles burned in on a second pass, published as `video.mp4` / `video-9x16.mp4` with `chapters.json` and `video.json` (TCK-3231).
 - Releases: a `vX.Y.Z` tag publishes archives for linux and macOS (amd64, arm64) with `checksums.txt` signed keyless with cosign
   (`checksums.txt.sigstore.json`) and a build provenance attestation, and a multi-arch container image
   `ghcr.io/ly-solutions/harnessly` (`X.Y.Z`, `X.Y`, `latest`, and `-with-agents`), signed and attested. `docs/deploy.md` starts
