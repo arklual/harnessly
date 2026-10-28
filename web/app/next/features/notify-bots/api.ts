@@ -24,6 +24,10 @@ export const NOTIFY_REASONS = [
   'bad-instruction',
   'expired',
   'failed',
+  'not-linked',
+  'no-shared',
+  'offline',
+  'disabled',
 ] as const;
 export type TNotifyReason = (typeof NOTIFY_REASONS)[number];
 
@@ -165,3 +169,80 @@ export const stopBinding = (machine: MachineId, id: string): Promise<TNotifyOutc
 
 export const testBot = (machine: MachineId, id: string): Promise<TNotifyOutcome<INotifyBot>> =>
   sendPage('POST', botsPath(machine, one(id, '/test')), readOne, TELEGRAM_TIMEOUT_MS);
+
+// TCK-3232. The shared bot (internal/notifybots/shared.go): the person's one Telegram, connected with a one-time code
+// the bot reads from their Start. The page never sees a token or a chat id, only the chat's title.
+
+export interface ISharedBinding {
+  /** Opens the shared bot with the code. */
+  link: string;
+  expiresAt: number;
+}
+
+export interface ISharedState {
+  /** There is a shared bot here; with none the page offers the person's own bots. */
+  enabled: boolean;
+  bot: string;
+  chat: { title: string } | null;
+  instruction: string;
+  binding: ISharedBinding | null;
+}
+
+export interface ISharedView {
+  shared: ISharedState;
+  /** Bots of the person's own are offered too. */
+  ownBots: boolean;
+  /** Why the state is the one last seen and not fresh ('' when it is fresh). */
+  problem: string;
+}
+
+export const readShared = (v: unknown): ISharedState => {
+  const o = obj(v, 'shared');
+  let chat: ISharedState['chat'] = null;
+  if (o.chat !== null && o.chat !== undefined) chat = { title: str(obj(o.chat, 'chat').title, 'chat title') };
+  let binding: ISharedBinding | null = null;
+  if (o.binding !== null && o.binding !== undefined) {
+    const b = obj(o.binding, 'binding');
+    const link = str(b.link, 'link');
+    if (!link.startsWith('https://t.me/')) throw new Error('notify-bots: link');
+    binding = { link, expiresAt: num(b.expiresAt, 'expiresAt') };
+  }
+  return {
+    enabled: o.enabled === true,
+    bot: str(o.bot, 'bot'),
+    chat,
+    instruction: str(o.instruction, 'instruction'),
+    binding,
+  };
+};
+
+const readView = orRefusal((o): ISharedView => ({
+  shared: readShared(o.shared),
+  ownBots: o.ownBots === true,
+  problem: typeof o.problem === 'string' ? o.problem : '',
+}));
+
+const sharedPath = (machine: MachineId, rest = '') =>
+  runtimePath(platformPath(`/notify-shared${rest}`), machine);
+
+/** The cloud may take a few seconds to answer; the runtime gives up on it first and shows what it saw last. */
+const SHARED_TIMEOUT_MS = 15_000;
+
+export const loadShared = (machine: MachineId): Promise<TNotifyOutcome<ISharedView>> =>
+  getPage(sharedPath(machine), readView, SHARED_TIMEOUT_MS);
+
+/** A new one-time code: the answer's binding links to the bot with it. */
+export const linkShared = (machine: MachineId): Promise<TNotifyOutcome<ISharedView>> =>
+  sendPage('POST', sharedPath(machine, '/link'), readView, TELEGRAM_TIMEOUT_MS);
+
+export const unlinkShared = (machine: MachineId): Promise<TNotifyOutcome<ISharedView>> =>
+  sendPage('DELETE', sharedPath(machine, '/link'), readView, TELEGRAM_TIMEOUT_MS);
+
+export const saveSharedInstruction = (
+  machine: MachineId,
+  instruction: string,
+): Promise<TNotifyOutcome<ISharedView>> =>
+  sendBody('PUT', sharedPath(machine), { instruction }, readView, TELEGRAM_TIMEOUT_MS);
+
+export const testShared = (machine: MachineId): Promise<TNotifyOutcome<ISharedView>> =>
+  sendPage('POST', sharedPath(machine, '/test'), readView, TELEGRAM_TIMEOUT_MS);

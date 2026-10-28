@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Telegram notifications through one shared bot: Settings → Notifications → «Connect Telegram» opens the bot with a
+  one-time code, Start links the person's chat, and agents write there with `harnessly notify send "<text>"` (no
+  `--bot`). The person has one instruction of when agents write, the same on all their machines; /stop in the bot or
+  «Disconnect» unlinks. The cloud's bot is reached through the machine agent (`POST /notify/call`, event `notify.call`,
+  op `notify.result`) and its token never reaches the machine; a self-hosted runtime may have its own installation bot
+  (`RUNTIME_NOTIFY_BOT_TOKEN`). Bots of the person's own by token are offered only while there is no shared bot,
+  unless `RUNTIME_NOTIFY_OWN_BOTS` is `on` (or `off`) (TCK-3232).
 - Design: the model of a presentation: settings in `meta/deck.json` with `deck-theme.css` written from them, speaker notes and
   team and guest comments one file each, the deck, settings, notes, dictation-tidy, comments and company-template
   (`.pptx` colours, fonts, layouts) routes, the deck lines of the agent's create prompt and guide, and
@@ -111,6 +118,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Telegram notifications: a chat's title (set by whoever made the chat) reaches the agent as one quoted line of at most
+  64 characters, so it cannot add lines of its own to the agent's instructions (TCK-3208).
 - A long link in the agent's reply stays inside the chat column: its chip is never wider than the column and the address
   ends with an ellipsis (TCK-3220).
 - Designly: «Обзор» (all devices side by side) is on the canvas like a single device: a drag of the empty area, the

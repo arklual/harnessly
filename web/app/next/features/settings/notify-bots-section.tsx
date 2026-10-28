@@ -28,7 +28,7 @@ export const reasonText = (code: string): string =>
     : t('next.notifyBots.reason.other', { code });
 
 /** Every action resolves null when the machine took it, else the words of why not. */
-type TDone = Promise<string | null>;
+export type TDone = Promise<string | null>;
 
 export interface INotifyBotsActions {
   onAdd: (token: string) => TDone;
@@ -50,7 +50,7 @@ export interface INotifyBotsSectionProps extends INotifyBotsActions {
 }
 
 /** A local action's wait and its error line, kept on screen while the line folds away. */
-const useAction = () => {
+export const useAction = () => {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [kept, setKept] = useState('');
@@ -74,7 +74,7 @@ const useAction = () => {
   return { busy, error, kept, run, clear: () => setError(null) };
 };
 
-const Reveal = ({ open, children }: { open: boolean; children: ReactNode }) => (
+export const Reveal = ({ open, children }: { open: boolean; children: ReactNode }) => (
   <div className="hx-reveal" data-open={open}>
     <div className="hx-reveal__in" inert={!open || undefined}>
       {children}

@@ -36,13 +36,16 @@ type Env struct {
 	Client *http.Client
 	// Now is the clock (the zone of its times is the zone times are read and written in); nil is time.Now.
 	Now func() time.Time
+	// Environ is the environment a command started by `secret run` inherits; nil is os.Environ.
+	Environ func() []string
 }
 
 // OSEnv is the process's own environment.
 func OSEnv() Env {
 	home, _ := os.UserHomeDir()
 	cwd, _ := os.Getwd()
-	return Env{Getenv: os.Getenv, Home: home, Session: tmuxSession, Cwd: cwd, Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr}
+	return Env{Getenv: os.Getenv, Home: home, Session: tmuxSession, Cwd: cwd, Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr,
+		Environ: os.Environ}
 }
 
 // tmuxSession asks tmux for the session of the pane this process runs in. $TMUX names the server's socket, so the
@@ -95,6 +98,12 @@ func Run(args []string, env Env) int {
 		return exitOK
 	case errors.Is(err, errHelp):
 		return exitOK
+	}
+	var exit exitCode
+	if errors.As(err, &exit) {
+		return int(exit)
+	}
+	switch {
 	case errors.Is(err, errUsage):
 		fmt.Fprintln(env.Stderr, "harnessly: "+strings.TrimPrefix(err.Error(), errUsage.Error()+": "))
 		fmt.Fprintln(env.Stderr, "Run `harnessly --help` for the commands.")
@@ -191,6 +200,8 @@ func (c *cli) run(args []string) error {
 		return c.notify(rest)
 	case "peers", "peer":
 		return c.peers(rest)
+	case "secret", "secrets":
+		return c.secret(rest)
 	}
 	return usageErr("unknown command %q", cmd)
 }
