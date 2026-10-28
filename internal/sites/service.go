@@ -55,6 +55,9 @@ type Config struct {
 	Limits Limits
 	// AbuseURL is where the 404 page of the bare domain sends a complaint.
 	AbuseURL string
+	// StripHeaderPrefixes are the lower-case prefixes of request headers the edge drops: the ones a gateway in front uses
+	// to carry identity must never reach a site, nor be forged by a visitor. Empty means the default, x-preview-.
+	StripHeaderPrefixes []string
 	// Key signs the sites' cookies; at least 32 bytes.
 	Key []byte
 	// SPAFallback is the default for a new site.
@@ -77,7 +80,6 @@ type Service struct {
 	mu        sync.Mutex
 	siteCache map[string]cachedSite
 	manifests map[string]loaded
-	hubHost   string
 }
 
 type cachedSite struct {
@@ -118,6 +120,9 @@ func New(d Deps) (*Service, error) {
 		return nil, fmt.Errorf("sites: the domain %q is not a domain name", d.Config.Domain)
 	}
 	d.Config.Domain = strings.ToLower(strings.Trim(d.Config.Domain, "."))
+	if len(d.Config.StripHeaderPrefixes) == 0 {
+		d.Config.StripHeaderPrefixes = []string{"x-preview-"}
+	}
 	d.Config.PublicURL = strings.TrimRight(d.Config.PublicURL, "/")
 	s := &Service{cfg: d.Config, blobs: d.Blobs, auth: d.Auth, log: d.Log, now: d.Now,
 		siteCache: map[string]cachedSite{}, manifests: map[string]loaded{}}

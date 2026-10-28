@@ -194,7 +194,9 @@ func TestSitesZipFromTheBrowser(t *testing.T) {
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	w, _ := zw.Create("index.html")
-	w.Write([]byte("zipped"))
+	if _, err := w.Write([]byte("zipped")); err != nil {
+		t.Fatal(err)
+	}
 	zw.Close()
 	// A form cannot make this request: it declares neither JSON nor the client header.
 	if r := owner.Do("POST", "/api/sites/"+slug+"/landing/upload", buf.Bytes(), "Content-Type", "application/zip"); r.Code != 403 {

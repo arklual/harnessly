@@ -21,7 +21,7 @@ var labelRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
 // reserved names are never a site: they are what a person would expect to find at the service's own address.
 var reserved = map[string]bool{
 	"www": true, "api": true, "admin": true, "login": true, "logout": true, "signin": true, "signup": true,
-	"harnessly": true, "sinopia": true, "ticksly": true, "app": true, "hub": true, "mail": true, "static": true,
+	"harnessly": true, "sinopia": true, "app": true, "hub": true, "mail": true, "static": true,
 	"assets": true, "cdn": true, "status": true, "docs": true, "help": true, "support": true, "root": true,
 	"sites": true, "site": true, "dashboard": true, "auth": true, "oauth": true, "account": true, "billing": true,
 }

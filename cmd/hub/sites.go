@@ -34,6 +34,8 @@ type sitesConfig struct {
 	GatewaySecret string
 	LoginURL      string
 	LogLevel      string
+	// StripHeaders are the prefixes of request headers a gateway in front uses for identity; the edge drops them.
+	StripHeaders []string
 }
 
 func loadSitesConfig(lookup func(string) (string, bool)) (*sitesConfig, error) {
@@ -68,6 +70,7 @@ func loadSitesConfig(lookup func(string) (string, bool)) (*sitesConfig, error) {
 		GatewaySecret: get("SITES_GATEWAY_SECRET"),
 		LoginURL:      get("SITES_LOGIN_URL"),
 		LogLevel:      strings.ToLower(def("SITES_LOG_LEVEL", "info")),
+		StripHeaders:  prefixes(get("SITES_STRIP_HEADER_PREFIXES")),
 	}
 	c.DatabaseURL = get("SITES_DATABASE_URL")
 	if c.DatabaseURL == "" {
@@ -141,7 +144,7 @@ func serveSites(ctx context.Context, cfg *sitesConfig, ready chan<- string, logO
 	key := []byte(cfg.GatewaySecret)
 	auth := &sites.GatewayAuthority{AdminToken: cfg.AdminToken, LoginURL: cfg.LoginURL, HMACTickets: sites.NewHMACTickets(key, nil)}
 	svc, err := sites.New(sites.Deps{DB: db, Blobs: blobs, Auth: auth, Log: log,
-		Config: sites.Config{Domain: cfg.Domain, Secure: cfg.Secure, Key: key, AbuseURL: cfg.AbuseURL}})
+		Config: sites.Config{Domain: cfg.Domain, Secure: cfg.Secure, Key: key, AbuseURL: cfg.AbuseURL, StripHeaderPrefixes: cfg.StripHeaders}})
 	if err != nil {
 		return err
 	}
@@ -252,4 +255,15 @@ func runSites(ctx context.Context, args []string, lookup func(string) (string, b
 	}
 	fmt.Fprintf(stderr, "hub sites: unknown command %q (serve, check-config, ticket)\n", sub)
 	return 2
+}
+
+// prefixes reads a comma-separated list of request header prefixes, lower-cased; empty gives the edge's default.
+func prefixes(list string) []string {
+	var out []string
+	for _, p := range strings.Split(list, ",") {
+		if p = strings.ToLower(strings.TrimSpace(p)); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }

@@ -85,7 +85,7 @@ sit under `HUB_RUNTIME_DOMAIN`. The only cookie the sites set is `__Host-hl_site
 | **Все, у кого есть ссылка** | anyone with the address | No sign-in. The address is not secret and not private, so do not put anything private there |
 
 Every response carries `X-Robots-Tag: noindex, nofollow`. The edge drops every cookie but its own and every
-`X-Ticksly-*` / `X-Preview-*` header from the request, and answers only `GET` and `HEAD`. Files are served with
+header with a configured prefix (`X-Preview-` by default; a gateway in front adds its own) from the request, and answers only `GET` and `HEAD`. Files are served with
 `ETag` = the content hash, `Cache-Control: max-age=0, must-revalidate` (`private` for a team site), and
 `max-age=31536000, immutable` for versioned addresses and for names a bundler hashed (`app-3f9a1c2b.js`). A site may
 have its own `404.html`; a folder's `index.html` and `name.html` answer for `/folder/` and `/name`; a site marked
@@ -173,6 +173,7 @@ hub sites                   # serve
 | `SITES_GATEWAY_SECRET` | required, ≥ 32 characters: shared with the gateway that signs people in |
 | `SITES_ADMIN_TOKEN` | ≥ 24 characters: manages every space's sites over the API (the space is whatever the path says) |
 | `SITES_LOGIN_URL` | the gateway's entry for a visitor who is not signed in; gets `?host=<site host>&return=<address>` |
+| `SITES_STRIP_HEADER_PREFIXES` | comma-separated prefixes of request headers the edge drops, for the ones the gateway uses to carry identity (default `x-preview-`) |
 | `SITES_LISTEN`, `SITES_DATA_DIR`, `SITES_DATABASE_URL` | `0.0.0.0:8050`, `/var/lib/harnessly-sites`, SQLite there or `postgres://…` |
 | `HARNESSLY_SITES_DIR`, `HARNESSLY_SITES_S3_*`, `HARNESSLY_SITES_ABUSE_URL` | as in the hub |
 

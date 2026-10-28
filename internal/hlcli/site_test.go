@@ -80,7 +80,9 @@ func TestSiteDeployListRollback(t *testing.T) {
 	if code != 0 || !strings.Contains(errOut, "0 to upload") {
 		t.Fatalf("again: %d %q", code, errOut)
 	}
-	os.WriteFile(filepath.Join(dir, "index.html"), []byte("two"), 0o644)
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("two"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	_, errOut, code = runSite(t, append([]string{"site", "deploy", dir}, conn...)...)
 	if code != 0 || !strings.Contains(errOut, "1 to upload") {
 		t.Fatalf("changed: %d %q", code, errOut)

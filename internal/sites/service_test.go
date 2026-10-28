@@ -549,14 +549,14 @@ func TestTeamAccessWithTickets(t *testing.T) {
 }
 
 func TestRequestSanitizing(t *testing.T) {
-	e := newEnv(t, nil)
+	e := newEnv(t, func(c *Config) { c.StripHeaderPrefixes = []string{"x-gw-", "x-preview-"} })
 	req := httptest.NewRequest("GET", "https://x--y.sites.test/", nil)
 	req.Header.Set("Cookie", "session=abc; __Host-hl_site=mine; other=1")
-	req.Header.Set("X-Ticksly-User", "admin")
+	req.Header.Set("X-Gw-User", "admin")
 	req.Header.Set("x-preview-bypass", "1")
 	req.Header.Set("X-Keep", "yes")
 	e.svc.sanitize(req)
-	if req.Header.Get("Cookie") != "__Host-hl_site=mine" || req.Header.Get("X-Ticksly-User") != "" || req.Header.Get("X-Preview-Bypass") != "" || req.Header.Get("X-Keep") != "yes" {
+	if req.Header.Get("Cookie") != "__Host-hl_site=mine" || req.Header.Get("X-Gw-User") != "" || req.Header.Get("X-Preview-Bypass") != "" || req.Header.Get("X-Keep") != "yes" {
 		t.Fatalf("headers after sanitizing: %v", req.Header)
 	}
 	req.Header.Set("Cookie", "a=b")
@@ -574,7 +574,7 @@ func makeZip(t *testing.T, files map[string]string) []byte {
 		if err != nil {
 			t.Fatal(err)
 		}
-		io.WriteString(w, body)
+		_, _ = io.WriteString(w, body)
 	}
 	zw.Close()
 	return buf.Bytes()
