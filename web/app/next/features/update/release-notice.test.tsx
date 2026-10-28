@@ -81,7 +81,14 @@ describe('ReleaseNotice', () => {
 
   it('puts itself away through the close button', () => {
     const onDismiss = vi.fn();
-    inRoot(<ReleaseNotice release={RELEASE} onDismiss={onDismiss} />);
+    // The host is set on the first commit; the notice shows on the next render, as in the app.
+    const { rerender } = inRoot(<ReleaseNotice release={RELEASE} onDismiss={onDismiss} />);
+    rerender(
+      <PortalContext.Provider value={host}>
+        <div className="hx-root" ref={host} />
+        <ReleaseNotice release={RELEASE} onDismiss={onDismiss} />
+      </PortalContext.Provider>,
+    );
     act(() => void vi.advanceTimersByTime(10));
     fireEvent.click(screen.getByRole('button', { name: 'Скрыть' }));
     expect(onDismiss).toHaveBeenCalledOnce();
