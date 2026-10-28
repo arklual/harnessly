@@ -7,6 +7,7 @@ import { parseAddress, type IAddress } from '@/next/features/pane/address';
 import { isPinned, pinLabel, type IPin } from '@/next/features/pane/pins';
 import type { IListeningPort } from '@/next/core/net/preview';
 import { t } from '@/next/i18n';
+import { SIGN_IN, type TSignIn } from '@/next/features/pane/stand-sign-in';
 import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
 
 export interface IBrowserViewProps {
@@ -33,6 +34,12 @@ export interface IBrowserViewProps {
   onPin: (pin: IPin) => void;
   onUnpin: (text: string) => void;
   reloadKey: number;
+  /** The iframe: the tab talks to the page in it (the stand's wall asks for «Войти»). */
+  onFrameLoad: (frame: HTMLIFrameElement) => void;
+  /** The stand wants a sign-in (asked), or the person is signing in elsewhere (waiting). */
+  signIn: TSignIn;
+  onSignIn: () => void;
+  onSignInRefresh: () => void;
   /** The app's theme: the page inside is told it (prefers-color-scheme). */
   theme: 'light' | 'dark';
   onGo: (address: IAddress) => void;
@@ -113,6 +120,22 @@ const BrowserView = (props: IBrowserViewProps) => {
             </span>
           </button>
         </div>
+        {props.signIn !== SIGN_IN.none && (
+          <div className="hx-tbrowser__offer" role="group" aria-label={t('next.pane.signInLabel')}>
+            <span className="hx-tbrowser__offer-text">
+              {props.signIn === SIGN_IN.asked ? t('next.pane.signInAsked') : t('next.pane.signInWaiting')}
+            </span>
+            {props.signIn === SIGN_IN.asked ? (
+              <button type="button" className="hx-tbrowser__offer-btn" data-primary onClick={props.onSignIn}>
+                {t('next.pane.signIn')}
+              </button>
+            ) : (
+              <button type="button" className="hx-tbrowser__offer-btn" onClick={props.onSignInRefresh}>
+                {t('next.pane.signInRefresh')}
+              </button>
+            )}
+          </div>
+        )}
         {address === '' && (
           <div className="hx-tbrowser__home">
             {pins !== null && pins.length > 0 && (
@@ -209,6 +232,7 @@ const BrowserView = (props: IBrowserViewProps) => {
         {address !== '' && src !== null && (
           <iframe
             key={reloadKey}
+            onLoad={(event) => props.onFrameLoad(event.currentTarget)}
             className="hx-tbrowser__frame"
             data-theme={props.theme}
             src={src}

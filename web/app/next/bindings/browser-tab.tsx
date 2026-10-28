@@ -1,10 +1,11 @@
 // One browser tab of the pane: the page in a preview slot of the machine, asked for again on every address and reload.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import BrowserView from '@/next/features/pane/browser-view';
 import { fetchPorts, openPreview, slotNonce, type IListeningPort } from '@/next/core/net/preview';
 import { neighboursOf } from '@/next/features/pane/neighbours';
 import { slotLeases } from '@/next/features/pane/slot-lease';
 import { useTheme } from '@/platform/theme';
+import { standSignInUrl, useStandSignIn } from '@/next/features/pane/stand-sign-in';
 import { useBrowserPins } from '@/next/stores/browser-pins';
 import { worthRemembering } from '@/next/features/pane/pins';
 import { useMe, personKey, type MeState } from '@/next/stores/me';
@@ -43,6 +44,7 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
     error: string | null;
     slot: number | null;
     nonce: string | null;
+    origin: string | null;
   } | null>(null);
   const [ports, setPorts] = useState<IListeningPort[] | null>(null);
   const [portsError, setPortsError] = useState<string | null>(null);
@@ -53,6 +55,7 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
   const person = personOf(me);
   const pins = useBrowserPins(person);
   const at = tab.hist[tab.hi] ?? null;
+  const frame = useRef<HTMLIFrameElement>(null);
   const key = at ? `${at.text}|${reloadKey}` : '';
 
   useEffect(() => {
@@ -60,7 +63,8 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
     let live = true;
     const { target } = at;
     const asked = `${at.text}|${reloadKey}`;
-    const failed = (error: string) => setSlot({ key: asked, src: null, error, slot: null, nonce: null });
+    const failed = (error: string) =>
+      setSlot({ key: asked, src: null, error, slot: null, nonce: null, origin: null });
     // Every tab holds a slot of its own: a second tab on the same one would take the first one's page over.
     const slotNo = slotLeases.lease(target.kind === 'port' ? 'port' : 'site', tab.id);
     // The machine's servers say whether a port is down and which other servers the page leans on (an MFE's remotes).
@@ -81,7 +85,14 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
         const neighbours = target.kind === 'port' && list !== null ? neighboursOf(list, target.port) : [];
         return openPreview(conv.machineId, target, slotNo, at.path, neighbours).then((opened) => {
           if (live)
-            setSlot({ key: asked, src: opened.enterUrl, error: null, slot: slotNo, nonce: opened.nonce });
+            setSlot({
+              key: asked,
+              src: opened.enterUrl,
+              error: null,
+              slot: slotNo,
+              nonce: opened.nonce,
+              origin: opened.origin,
+            });
         });
       })
       .catch((failure: Error) => live && failed(failure.message));
@@ -128,6 +139,13 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
     return () => abort.abort();
   }, [conv.machineId, conv.cwd, portsAttempt, restored]);
 
+  const stand = useStandSignIn({
+    frame,
+    origin: slot?.origin ?? null,
+    signInUrl: at?.target.kind === 'url' ? standSignInUrl(at.target.origin, at.path) : null,
+    onReload: () => setReloadKey((n) => n + 1),
+  });
+
   return (
     <BrowserView
       address={at?.text ?? ''}
@@ -148,6 +166,13 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
       onPin={(pin) => pins?.pin(pin)}
       onUnpin={(text) => pins?.unpin(text)}
       reloadKey={reloadKey}
+      onFrameLoad={(el) => {
+        frame.current = el;
+        stand.onFrameLoad();
+      }}
+      signIn={stand.state}
+      onSignIn={stand.start}
+      onSignInRefresh={stand.refresh}
       theme={resolvedTheme}
       onGo={(next) => {
         if (worthRemembering(next)) pins?.visit(next.text);

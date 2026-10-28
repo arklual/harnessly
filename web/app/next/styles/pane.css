@@ -535,6 +535,37 @@
 .hx-tbrowser__bar .hx-head-btn[data-pinned='true'] {
   color: var(--hx-accent);
 }
+.hx-tbrowser__offer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--hx-bg-active);
+  color: var(--hx-fg-2);
+  font-size: var(--hx-text-sm);
+  animation: hx-dl-pop-in 180ms var(--hx-ease-out) backwards;
+}
+.hx-tbrowser__offer-text {
+  flex: 1;
+  min-width: 0;
+}
+.hx-tbrowser__offer-btn {
+  flex: none;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-1);
+  font: inherit;
+  cursor: pointer;
+}
+.hx-tbrowser__offer-btn[data-primary] {
+  background: var(--hx-accent);
+  color: #fff;
+}
 .hx-omni {
   position: relative;
   flex: 1;

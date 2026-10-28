@@ -155,7 +155,7 @@ const tabInfo = (tab: TTab, machine: string, chat: string): IPaneTab & { sub: st
   return {
     id: tab.id,
     icon: 'globe',
-    name: at ? at.text.split('/')[0] : t('next.pane.newTab'),
+    name: at ? (at.title ?? at.text.split('/')[0]) : t('next.pane.newTab'),
     sub: at ? at.text : t('next.pane.browser'),
   };
 };

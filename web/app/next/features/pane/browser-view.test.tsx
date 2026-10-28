@@ -23,6 +23,10 @@ const props = (over: Partial<IBrowserViewProps> = {}): IBrowserViewProps => ({
   onPin: () => {},
   onUnpin: () => {},
   reloadKey: 0,
+  onFrameLoad: () => {},
+  signIn: 'none',
+  onSignIn: () => {},
+  onSignInRefresh: () => {},
   theme: 'dark',
   onGo: () => {},
   onHistory: () => {},
@@ -121,5 +125,18 @@ describe('BrowserView', () => {
       <BrowserView {...props({ address: 'a.org', src: '/enter', theme: 'dark' })} />,
     );
     expect(container.querySelector('iframe')?.getAttribute('data-theme')).toBe('dark');
+  });
+
+  it('offers «Sign in» when the stand asks for it, and «Refresh» while the person signs in elsewhere', () => {
+    const onSignIn = vi.fn();
+    const onSignInRefresh = vi.fn();
+    const { rerender } = render(<BrowserView {...props({ address: 'a.org', signIn: 'asked', onSignIn })} />);
+    fireEvent.click(screen.getByText('Sign in'));
+    expect(onSignIn).toHaveBeenCalled();
+    rerender(<BrowserView {...props({ address: 'a.org', signIn: 'waiting', onSignInRefresh })} />);
+    fireEvent.click(screen.getByText('Refresh'));
+    expect(onSignInRefresh).toHaveBeenCalled();
+    rerender(<BrowserView {...props({ address: 'a.org', signIn: 'none' })} />);
+    expect(screen.queryByRole('group')).toBeNull();
   });
 });
