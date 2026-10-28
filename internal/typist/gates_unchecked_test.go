@@ -12,7 +12,7 @@ import (
 // rule, the reason stands under it, two options and no «don't ask again» (TCK-3182, a background agent's prompt).
 const (
 	uncheckedScreen  = "claude-bash-shell-c-unchecked.txt"
-	uncheckedCommand = `S=/tmp/claude-995/-var-lib-ticksly-ai-profiles-sergey-projects/37e6e6ec-765c-4a13-bd6b-d7b85c6c4365/scratchpad; cd $S/qt; for sh in "$S/fish/fish --no-config" "bash --norc" "dash"; do rm -f got.txt; $sh -c "$(cat line.txt)"; cmp -s got.txt want.txt && echo "OK $sh" || { echo "FAIL $sh"; od -c got.txt | head -5; }; done`
+	uncheckedCommand = `S=/tmp/claude-995/-var-lib-example-ai-profiles-person-projects/37e6e6ec-765c-4a13-bd6b-d7b85c6c4365/scratchpad; cd $S/qt; for sh in "$S/fish/fish --no-config" "bash --norc" "dash"; do rm -f got.txt; $sh -c "$(cat line.txt)"; cmp -s got.txt want.txt && echo "OK $sh" || { echo "FAIL $sh"; od -c got.txt | head -5; }; done`
 )
 
 // The three-option dialog of an ordinary command: the command under the last rule, as before.
