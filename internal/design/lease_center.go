@@ -73,9 +73,6 @@ var errLeaseOffline = errors.New("the design center does not answer")
 type centerLeases struct {
 	cfg LeaseConfig
 	hc  *http.Client
-
-	mu       sync.Mutex
-	notified map[string]bool
 }
 
 // center is the lease backend of this library, nil for the folder one.
@@ -90,7 +87,7 @@ func (l *Library) center() *centerLeases {
 		if wait <= 0 {
 			wait = leaseCallWait
 		}
-		l.centerV = &centerLeases{cfg: cfg, hc: &http.Client{Timeout: wait}, notified: map[string]bool{}}
+		l.centerV = &centerLeases{cfg: cfg, hc: &http.Client{Timeout: wait}}
 	})
 	return l.centerV
 }
