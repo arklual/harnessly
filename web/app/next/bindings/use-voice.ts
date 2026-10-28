@@ -442,7 +442,7 @@ export const useVoice = (
     retrying.add(take.id);
     try {
       const said = (
-        await transcribe(take.machine, take.audio, locale(), new AbortController().signal)
+        await transcribe(take.machine, take.audio, dictationLang(), new AbortController().signal)
       ).text.trim();
       if (!said) {
         dropTake(take.id);
