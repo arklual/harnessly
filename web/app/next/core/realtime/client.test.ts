@@ -205,7 +205,7 @@ describe('RealtimeClient', () => {
     expect(turnEntries()).toContain('x:30002#0');
   });
 
-  it('TCK-3266: a held chat the runtime refused (a snapshot past its budget) is asked for again, its frames come back', async () => {
+  it('a held chat the runtime refused (a snapshot past its budget) is asked for again, its frames come back', async () => {
     const { rt, m } = await bootFake();
     const release = hub.openConversation(m, CONV);
     await settle();

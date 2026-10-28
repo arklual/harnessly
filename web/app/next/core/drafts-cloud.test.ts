@@ -138,7 +138,7 @@ describe('drafts on the machine', () => {
     expect(book.get(CONV)).toMatchObject({ text: '', rev: 2 });
   });
 
-  it('TCK-3266: a write whose answer was lost does not come back into the field after a send', async () => {
+  it('a write whose answer was lost does not come back into the field after a send', async () => {
     const { rt, book } = await start();
     // The machine takes the write, its answer is lost and its event comes late (a loaded machine).
     const takes = rt.handlers.get('draft.set')!;

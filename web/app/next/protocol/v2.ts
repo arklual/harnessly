@@ -1035,7 +1035,7 @@ export interface AgentSettings {
   env: AgentEnvVar[];
   mcp: AgentMcp[];
 }
-/** TCK-3242. An account an agent CLI was signed in with on one of the person's machines, as the cluster keeps it (the
+/** An account an agent CLI was signed in with on one of the person's machines, as the cluster keeps it (the
  *  CLI forgets an account once it signs out). */
 export interface AgentAccountNote {
   machineId: MachineId;

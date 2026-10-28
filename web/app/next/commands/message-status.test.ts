@@ -162,7 +162,7 @@ describe('the page asks the runtime where a late message is', () => {
     expect(ours(rt.statusAsks)).toEqual([['m-typed', 'm-steer'], ['m-steer']]);
   });
 
-  it('TCK-3266: a queued message whose frames the page missed is asked about too, and leaves the strip once done', async () => {
+  it('a queued message whose frames the page missed is asked about too, and leaves the strip once done', async () => {
     const { rt, m } = await openChat();
     const data = rt.convs.get(CONV)!;
     applyMessage(m, {

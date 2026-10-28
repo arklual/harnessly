@@ -106,7 +106,7 @@ export interface IComposerProps {
   attach?: IPlusAttach | null;
   /** Drafts put aside («Отложить черновик», ⌘⇧S); without it the field has no such thing. */
   stash?: IStash | null;
-  /** TCK-3244. The person's recordings in «+»; without it there is no «Записи». */
+  /** The person's recordings in «+»; without it there is no «Записи». */
   takes?: IPlusTakes | null;
   recording: Recording | null;
   /** Voice input; without it the microphone is not offered. `at`: the caret in the field, where the words go. */

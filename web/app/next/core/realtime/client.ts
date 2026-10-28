@@ -101,7 +101,7 @@ interface Sub {
   cursor: Cursor | null;
   /** A gap was seen and a sub with the cursor went out: drop events until the replay closes the gap. */
   resyncing: boolean;
-  /** TCK-3266. The runtime refused the channel this many times in a row; the sub goes again after a step of SUB_RETRY_MS. */
+  /** The runtime refused the channel this many times in a row; the sub goes again after a step of SUB_RETRY_MS. */
   refusals?: number;
   retry?: unknown;
 }
