@@ -546,6 +546,7 @@ func TestSitesMachineSessionDoesNotTrustThePerson(t *testing.T) {
 		}
 	}
 	m := owner.Machine(id, nil)
+	other := owner.Machine(id, nil)
 
 	madeBy := func(person, site string) string {
 		t.Helper()
@@ -582,6 +583,13 @@ func TestSitesMachineSessionDoesNotTrustThePerson(t *testing.T) {
 	b := machineSession(t, s, m, "nobody-at-all@example.com")
 	if a.Code != b.Code {
 		t.Errorf("unknown and non-member differ: %d / %d", a.Code, b.Code)
+	}
+
+	// Tickets for a site, or for another machine, vouch for nothing here.
+	s.Hub.Tickets.Issue(member.ID, "site:shop--"+slug+".sites.example.test")
+	s.Hub.Tickets.Issue(member.ID, other.MachineID)
+	if by := madeBy("member@example.com", "other-ticket"); by != machineName {
+		t.Errorf("a ticket for a site or another machine vouched: %q", by)
 	}
 
 	// A member the hub let into the machine is believed, for a while.
