@@ -69,7 +69,8 @@ var videoOpenTabs = func(l *Library, artifact string, n int) ([]*deckTab, func()
 	}
 	tabs := make([]*deckTab, 0, n)
 	for i := 0; i < n; i++ {
-		t, err := o.sh.tab()
+		// a browser at the lowest priority on a busy machine may take long to answer: the long waits
+		t, err := o.sh.videoNewTab()
 		if err != nil {
 			o.sh.close()
 			return nil, nil, err
