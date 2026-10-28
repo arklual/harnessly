@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"github.com/ly-solutions/harnessly/internal/hubproto"
+	"net/http"
 	"net/url"
 	"strings"
 	"testing"
@@ -258,5 +260,65 @@ func TestSiteCheckForOnDemandCertificates(t *testing.T) {
 		if c := ask(d); c != 404 {
 			t.Errorf("%q: %d", d, c)
 		}
+	}
+}
+
+// A machine of a space proves itself with its key and gets a session to publish in that space, and only there.
+func TestSitesMachinePublishingSession(t *testing.T) {
+	s := hubtest.New(t, hubtest.Env("HARNESSLY_SITES_DOMAIN", "sites.example.test"))
+	owner := s.SignIn("owner@example.com")
+	id, slug := owner.NewSpace("Acme")
+	_, other := owner.NewSpace("Beta")
+	m := owner.Machine(id, nil)
+
+	ask := func(auth string) hubtest.Resp {
+		return s.Browser().Do("POST", "/agent/sites", nil, "Authorization", auth)
+	}
+	host, _ := hubproto.DialHost(s.Cfg.PublicURL)
+	dial, _ := hubproto.SignDial(m.Priv, m.MachineID, s.Clock.Now(), host)
+	if r := ask(dial); r.Code != http.StatusUnauthorized {
+		t.Fatalf("a dial signature opened a session: %s", r)
+	}
+	auth, _ := hubproto.SignSites(m.Priv, m.MachineID, s.Clock.Now(), host)
+	r := ask(auth)
+	if r.Code != 200 {
+		t.Fatalf("session: %s", r)
+	}
+	var sess struct{ Space, Token, URL string }
+	r.JSON(&sess)
+	if sess.Space != slug || sess.Token == "" || sess.URL != s.Cfg.PublicURL {
+		t.Fatalf("session %+v", sess)
+	}
+	// The same signature is used once.
+	if r := ask(auth); r.Code != http.StatusUnauthorized {
+		t.Fatalf("a replayed signature: %s", r)
+	}
+
+	bearer := []string{"Authorization", "Bearer " + sess.Token}
+	web := s.Browser()
+	if r := web.Do("POST", "/api/sites/"+slug, map[string]any{"name": "mockup", "access": "link"}, bearer...); r.Code != 201 {
+		t.Fatalf("create with the session: %s", r)
+	}
+	body := "<h1>from a machine</h1>"
+	base := "/api/sites/" + slug + "/mockup"
+	var b struct {
+		ID      string
+		Missing []string
+	}
+	web.Do("POST", base+"/deploys", map[string]any{"files": map[string]any{"index.html": map[string]any{"hash": sum256(body), "size": len(body)}}}, bearer...).JSON(&b)
+	if len(b.Missing) != 1 {
+		t.Fatalf("missing %v", b.Missing)
+	}
+	if r := web.Do("PUT", base+"/deploys/"+b.ID+"/blobs/"+b.Missing[0], body, append(bearer, "Content-Type", "application/octet-stream")...); r.Code != 204 {
+		t.Fatalf("blob: %s", r)
+	}
+	if r := web.Do("POST", base+"/deploys/"+b.ID+"/commit", map[string]any{}, bearer...); r.Code != 201 {
+		t.Fatalf("commit: %s", r)
+	}
+	if r := web.Do("GET", "/api/sites/"+other, nil, bearer...); r.Code != http.StatusUnauthorized {
+		t.Fatalf("a session of one space listed another's sites: %s", r)
+	}
+	if r := web.Do("GET", "/api/sites/"+slug, nil, "Authorization", "Bearer hsm_forged"); r.Code != http.StatusUnauthorized {
+		t.Fatalf("forged session: %s", r)
 	}
 }

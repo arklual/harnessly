@@ -2,6 +2,8 @@
   "next.whatsNew.title": "What's new",
   "next.whatsNew.ok": "Got it",
   "next.whatsNew.close": "Close",
+  "next.whatsNew.2026-10-28e.publish.title": "Publish a site",
+  "next.whatsNew.2026-10-28e.publish.text": "The Publish button in a design's header sends the pages to the hub, and they open at their own address even when the machine is off.",
   "next.whatsNew.2026-10-28d.edit.title": "Edit while dictating",
   "next.whatsNew.2026-10-28d.edit.text": "Edit the text by hand while you speak — nothing is written over at the stop. A new dictation goes where the caret is.",
   "next.whatsNew.2026-10-28d.kept.title": "Recordings are not lost",

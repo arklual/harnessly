@@ -171,3 +171,20 @@ func (h *Hub) trusted(a netip.Addr) bool {
 	}
 	return false
 }
+
+// siteSession gives a machine, which proves itself with the signature of its own key, a publishing session of its space:
+// the token its runtime publishes sites with (a Sinopia project, a folder of the machine).
+func (h *Hub) siteSession(w http.ResponseWriter, r *http.Request) error {
+	m, err := h.Dialer.AdmitSites(r)
+	if err != nil {
+		return err
+	}
+	sp, err := h.db.S().SpaceByID(r.Context(), m.SpaceID)
+	if err != nil {
+		return err
+	}
+	token, exp := h.Sites.MachineSession(sp.Slug, m.Name)
+	w.Header().Set("Cache-Control", "no-store")
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"space": sp.Slug, "token": token, "expiresAt": httpx.Time(exp), "url": h.cfg.PublicURL})
+	return nil
+}
