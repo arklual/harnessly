@@ -32,6 +32,9 @@ type Authority interface {
 	Person(r *http.Request) (*Person, error)
 	// Role is the person's role in the space («owner», «member») and "" when they have none.
 	Role(ctx context.Context, personID, space string) (string, error)
+	// MachineOK says whether the machine is still one of the space's and, when the session names a person it publishes for,
+	// whether that person is still a member. A removed machine ends its sessions through this.
+	MachineOK(ctx context.Context, machineID, personID, space string) bool
 	// CanView says whether the person may open the space's team-only sites.
 	CanView(ctx context.Context, personID, space string) (bool, error)
 	// ViewerEntry is where an anonymous visitor of a team-only site is sent to sign in; the entry sends them back to
@@ -172,7 +175,7 @@ func (s *Service) invalidate(space, name string) {
 // ---- sites ----
 
 // CreateSite makes an empty site. A taken name in the space is a conflict.
-func (s *Service) CreateSite(ctx context.Context, space, name, access string, spa *bool, by string) (Site, error) {
+func (s *Service) CreateSite(ctx context.Context, space, name, access string, spa *bool, by, byID, origin string) (Site, error) {
 	if err := ValidSpaceLabel(space); err != nil {
 		return Site{}, httpx.Invalid("space", "Имя пространства не подходит для адреса сайта: "+err.Error()+". Переименуйте пространство")
 	}
@@ -192,7 +195,7 @@ func (s *Service) CreateSite(ctx context.Context, space, name, access string, sp
 	if n >= s.cfg.Limits.MaxSitesPerSpace {
 		return Site{}, httpx.Conflict("too_many_sites", fmt.Sprintf("В пространстве уже %d сайтов, это предел", s.cfg.Limits.MaxSitesPerSpace))
 	}
-	site := Site{Space: space, Name: name, Access: access, SPA: s.cfg.SPAFallback, CreatedBy: by}
+	site := Site{Space: space, Name: name, Access: access, SPA: s.cfg.SPAFallback, CreatedBy: by, CreatedByID: byID, Origin: origin}
 	if spa != nil {
 		site.SPA = *spa
 	}
@@ -224,8 +227,19 @@ func (s *Service) Exists(ctx context.Context, host string) bool {
 	if !ok {
 		return false
 	}
-	_, err := s.repo.site(ctx, a.Space, a.Site)
-	return err == nil
+	site, err := s.repo.site(ctx, a.Space, a.Site)
+	if err != nil {
+		return false
+	}
+	switch a.Kind {
+	case KindVersion:
+		// A name per version would let anyone ask for certificates without end: only versions that exist count.
+		_, err := s.repo.deployment(ctx, site.ID, a.N)
+		return err == nil
+	case KindPreview:
+		return false // previews are reserved: none exists yet
+	}
+	return true
 }
 
 // Sites are a space's sites, the latest changed first.
@@ -353,7 +367,8 @@ func (s *Service) Begin(ctx context.Context, site Site, m Manifest, source, by s
 	}
 	var missing []string
 	for _, h := range m.Hashes() {
-		known, err := s.repo.knownBlob(ctx, h)
+		// Only what this space has itself uploaded counts: a hash known from another space is not a proof of holding the bytes.
+		_, known, err := s.repo.spaceBlob(ctx, site.Space, h)
 		if err != nil {
 			return Pending{}, nil, err
 		}
@@ -416,11 +431,14 @@ func spool(r io.Reader, limit int64) (f *os.File, hash string, size int64, findi
 }
 
 // store puts a spooled file into the blob store and records it.
-func (s *Service) storeBlob(ctx context.Context, f *os.File, hash string, size int64) error {
+func (s *Service) storeBlob(ctx context.Context, space string, f *os.File, hash string, size int64) error {
 	if err := s.blobs.Put(ctx, hash, f, size); err != nil {
 		return err
 	}
-	return s.repo.addBlob(ctx, hash, size)
+	if err := s.repo.addBlob(ctx, hash, size); err != nil {
+		return err
+	}
+	return s.repo.linkBlob(ctx, space, hash)
 }
 
 // PutBlob takes the content of one file of a pending deployment. The content must hash to the announced sha256 and
@@ -450,7 +468,7 @@ func (s *Service) PutBlob(ctx context.Context, site Site, pendingID, hash string
 		}
 		return secretsHTTPError(fs)
 	}
-	return s.storeBlob(ctx, f, hash, size)
+	return s.storeBlob(ctx, site.Space, f, hash, size)
 }
 
 // Commit finishes a deployment: every blob must be in the store, then the manifest becomes the site's next version and,
@@ -462,6 +480,21 @@ func (s *Service) Commit(ctx context.Context, site Site, pendingID, by string, m
 	}
 	hashes := p.Manifest.Hashes()
 	var missing []string
+	// Every file must have come from this space, with the size the manifest said.
+	for pth, f := range p.Manifest {
+		size, ok, err := s.repo.spaceBlob(ctx, site.Space, f.Hash)
+		if err != nil {
+			return Deployment{}, err
+		}
+		if !ok {
+			missing = append(missing, f.Hash)
+		} else if size != f.Size {
+			return Deployment{}, httpx.Invalid("manifest", "Размер файла "+pth+" в манифесте не совпадает с загруженным")
+		}
+	}
+	if len(missing) > 0 {
+		return Deployment{}, httpx.Conflict("blobs_missing", fmt.Sprintf("Не все файлы загружены (%d)", len(missing))).With("missing", missing)
+	}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, 16)
@@ -610,13 +643,6 @@ func (s *Service) DeployZip(ctx context.Context, site Site, body io.Reader, by s
 		}
 	}
 	for hash, f := range spooled {
-		if ok, err := s.blobs.Has(ctx, hash); err != nil {
-			return Deployment{}, err
-		} else if ok {
-			if known, _ := s.repo.knownBlob(ctx, hash); known {
-				continue
-			}
-		}
 		if _, err := f.Seek(0, io.SeekStart); err != nil {
 			return Deployment{}, err
 		}
@@ -624,7 +650,7 @@ func (s *Service) DeployZip(ctx context.Context, site Site, body io.Reader, by s
 		if err != nil {
 			return Deployment{}, err
 		}
-		if err := s.storeBlob(ctx, f, hash, st.Size()); err != nil {
+		if err := s.storeBlob(ctx, site.Space, f, hash, st.Size()); err != nil {
 			return Deployment{}, err
 		}
 	}

@@ -32,6 +32,9 @@ func (g *GatewayAuthority) Role(context.Context, string, string) (string, error)
 	return RoleOwner, nil
 }
 
+// MachineOK: a standalone server has no machines.
+func (g *GatewayAuthority) MachineOK(context.Context, string, string, string) bool { return false }
+
 // CanView: the gateway decided before it made the ticket.
 func (g *GatewayAuthority) CanView(context.Context, string, string) (bool, error) { return true, nil }
 

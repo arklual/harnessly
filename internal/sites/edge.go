@@ -188,11 +188,9 @@ func (s *Service) viewer(w http.ResponseWriter, r *http.Request, site Site, host
 				if uid, ok := s.auth.Redeem(tk, host); ok {
 					if can, err := s.auth.CanView(ctx, uid, site.Space); err == nil && can {
 						s.sessions.Set(w, host, uid)
-						u := *r.URL
-						q := u.Query()
+						q := r.URL.Query()
 						q.Del(TicketParam)
-						u.RawQuery = q.Encode()
-						http.Redirect(w, r, u.RequestURI(), http.StatusFound)
+						http.Redirect(w, r, localURI(r.URL.Path, q.Encode()), http.StatusFound)
 						return false
 					}
 					s.denied(w, r)
@@ -204,9 +202,9 @@ func (s *Service) viewer(w http.ResponseWriter, r *http.Request, site Site, host
 	}
 	if userID == "" {
 		if nav && strings.Contains(r.Header.Get("Accept"), "text/html") || nav && r.Header.Get("Accept") == "" {
-			ret := s.scheme() + "://" + r.Host + r.URL.RequestURI()
+			ret := s.scheme() + "://" + r.Host + localURI(r.URL.Path, r.URL.RawQuery)
 			if pathMode {
-				ret = r.URL.RequestURI()
+				ret = localURI(r.URL.Path, r.URL.RawQuery)
 			}
 			w.Header().Set("Cache-Control", "no-store")
 			entryHost := host
@@ -291,11 +289,7 @@ func (s *Service) serve(w http.ResponseWriter, r *http.Request, addr Addr, urlPa
 	trailing := strings.HasSuffix(urlPath, "/") || rel == ""
 	file, name, status, redirect := s.pick(m, rel, trailing, site.SPA)
 	if redirect {
-		to := r.URL.Path + "/"
-		if r.URL.RawQuery != "" {
-			to += "?" + r.URL.RawQuery
-		}
-		http.Redirect(w, r, to, http.StatusMovedPermanently)
+		http.Redirect(w, r, localURI(r.URL.Path+"/", r.URL.RawQuery), http.StatusMovedPermanently)
 		return
 	}
 	if status == http.StatusNotFound && file.Hash == "" {
@@ -423,4 +417,15 @@ func (s *Service) notFoundPage(w http.ResponseWriter, r *http.Request, bare bool
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	s.page(w, http.StatusNotFound, "Такого сайта нет", "Адрес не ведёт ни на один сайт. Возможно, его удалили.", extra)
+}
+
+// localURI is a path (and query) that stays on this host when it is sent in a Location header: any run of slashes at
+// its start becomes one, so `//evil.example` can never read as another host, and a backslash is no slash a browser may
+// take for one.
+func localURI(p, rawQuery string) string {
+	out := "/" + strings.TrimLeft(strings.ReplaceAll(p, "\\", "/"), "/")
+	if rawQuery != "" {
+		out += "?" + rawQuery
+	}
+	return out
 }

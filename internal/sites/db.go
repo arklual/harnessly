@@ -25,7 +25,9 @@ type Site struct {
 	SPA             bool
 	CurrentVersion  int
 	NextVersion     int
-	CreatedBy       string
+	CreatedBy       string // the name shown
+	CreatedByID     string // who made it, for rights: a person's id or machine:<id>
+	Origin          string // what it was made from (sinopia:<project>), empty for the rest
 	UpdatedBy       string
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
@@ -86,13 +88,13 @@ type repo struct {
 	now func() time.Time
 }
 
-const siteCols = `id, space, name, access, spa, current_version, next_version, created_by, created_at, updated_at, updated_by`
+const siteCols = `id, space, name, access, spa, current_version, next_version, created_by, created_by_id, origin, created_at, updated_at, updated_by`
 
 func scanSite(row interface{ Scan(...any) error }) (Site, error) {
 	var s Site
 	var spa int
 	var created, updated int64
-	if err := row.Scan(&s.ID, &s.Space, &s.Name, &s.Access, &spa, &s.CurrentVersion, &s.NextVersion, &s.CreatedBy, &created, &updated, &s.UpdatedBy); err != nil {
+	if err := row.Scan(&s.ID, &s.Space, &s.Name, &s.Access, &spa, &s.CurrentVersion, &s.NextVersion, &s.CreatedBy, &s.CreatedByID, &s.Origin, &created, &updated, &s.UpdatedBy); err != nil {
 		return Site{}, err
 	}
 	s.SPA = spa != 0
@@ -106,8 +108,8 @@ func (r repo) createSite(ctx context.Context, s *Site) error {
 	}
 	now := r.now().UTC()
 	s.CreatedAt, s.UpdatedAt, s.NextVersion = now, now, 1
-	_, err := r.db.Exec(ctx, `INSERT INTO sites (`+siteCols+`) VALUES (?, ?, ?, ?, ?, 0, 1, ?, ?, ?, ?)`,
-		s.ID, s.Space, s.Name, s.Access, b2i(s.SPA), s.CreatedBy, store.Ms(now), store.Ms(now), s.CreatedBy)
+	_, err := r.db.Exec(ctx, `INSERT INTO sites (`+siteCols+`) VALUES (?, ?, ?, ?, ?, 0, 1, ?, ?, ?, ?, ?, ?)`,
+		s.ID, s.Space, s.Name, s.Access, b2i(s.SPA), s.CreatedBy, s.CreatedByID, s.Origin, store.Ms(now), store.Ms(now), s.CreatedBy)
 	return err
 }
 
@@ -392,17 +394,23 @@ func (r repo) deleteToken(ctx context.Context, siteID, id string) error {
 
 // ---- blobs ----
 
-func (r repo) knownBlob(ctx context.Context, hash string) (bool, error) {
-	var one int
-	err := r.db.QueryRow(ctx, `SELECT 1 FROM site_blobs WHERE hash = ?`, hash).Scan(&one)
+// spaceBlob says whether the space has itself uploaded the blob, and its size.
+func (r repo) spaceBlob(ctx context.Context, space, hash string) (int64, bool, error) {
+	var size int64
+	err := r.db.QueryRow(ctx, `SELECT b.size FROM site_space_blobs s JOIN site_blobs b ON b.hash = s.hash WHERE s.space = ? AND s.hash = ?`, space, hash).Scan(&size)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+		return 0, false, nil
 	}
-	return err == nil, err
+	return size, err == nil, err
+}
+
+func (r repo) linkBlob(ctx context.Context, space, hash string) error {
+	_, err := r.db.Exec(ctx, `INSERT INTO site_space_blobs (space, hash) VALUES (?, ?) ON CONFLICT (space, hash) DO NOTHING`, space, hash)
+	return err
 }
 
 func (r repo) addBlob(ctx context.Context, hash string, size int64) error {
-	_, err := r.db.Exec(ctx, `INSERT INTO site_blobs (hash, size, created_at) VALUES (?, ?, ?) ON CONFLICT (hash) DO NOTHING`, hash, size, store.Ms(r.now()))
+	_, err := r.db.Exec(ctx, `INSERT INTO site_blobs (hash, size, created_at) VALUES (?, ?, ?) ON CONFLICT (hash) DO UPDATE SET created_at = excluded.created_at`, hash, size, store.Ms(r.now()))
 	return err
 }
 
@@ -425,6 +433,9 @@ func (r repo) blobsBefore(ctx context.Context, t time.Time) ([]string, error) {
 }
 
 func (r repo) forgetBlob(ctx context.Context, hash string) error {
+	if _, err := r.db.Exec(ctx, `DELETE FROM site_space_blobs WHERE hash = ?`, hash); err != nil {
+		return err
+	}
 	_, err := r.db.Exec(ctx, `DELETE FROM site_blobs WHERE hash = ?`, hash)
 	return err
 }

@@ -718,3 +718,115 @@ func TestPathFallback(t *testing.T) {
 		t.Error("no domain, no subdomains")
 	}
 }
+
+// Redirects are built from the cleaned path: a path of slashes never names another host.
+func TestRedirectsStayOnTheHost(t *testing.T) {
+	e := newEnv(t, nil)
+	e.newSite("acme", "shop", "link")
+	e.deploy("acme", "shop", map[string]string{"index.html": "home", "docs/index.html": "docs"}, nil)
+	for _, p := range []string{"//docs", "///docs", "/\\docs", "//evil.example/../docs"} {
+		r := e.get("shop--acme.sites.test", p, nil)
+		if r.Code < 300 || r.Code > 399 {
+			continue // served or refused, never redirected: fine
+		}
+		loc := r.Header().Get("Location")
+		if !strings.HasPrefix(loc, "/") || strings.HasPrefix(loc, "//") || strings.HasPrefix(loc, "/\\") {
+			t.Errorf("%q redirects to %q", p, loc)
+		}
+	}
+	if got := localURI("//evil.example/x", "a=1"); got != "/evil.example/x?a=1" {
+		t.Errorf("localURI: %q", got)
+	}
+	if got := localURI("/\\evil.example", ""); strings.HasPrefix(got, "//") || strings.Contains(got, "\\") {
+		t.Errorf("localURI backslash: %q", got)
+	}
+	// The viewer-entry return path of a private site never begins with two slashes either.
+	e.newSite("acme", "inner", "team")
+	e.deploy("acme", "inner", map[string]string{"index.html": "x"}, nil)
+	req := httptest.NewRequest("GET", "https://inner--acme.sites.test//evil.example", nil)
+	req.Header.Set("Accept", "text/html")
+	w := httptest.NewRecorder()
+	e.edge.ServeHTTP(w, req)
+	if loc := w.Header().Get("Location"); strings.Contains(loc, "return=%2F%2F") || strings.Contains(loc, "return=//") {
+		t.Errorf("the entry carries a return of two slashes: %q", loc)
+	}
+}
+
+// What another space uploaded proves nothing: only a hash linked to this space can be left out of the upload.
+func TestBlobsBelongToTheirSpace(t *testing.T) {
+	e := newEnv(t, nil)
+	e.newSite("alpha", "a", "link")
+	e.newSite("beta", "b", "link")
+	e.deploy("alpha", "a", map[string]string{"index.html": "alpha-only"}, nil)
+
+	files := map[string]File{"index.html": {Hash: sha("alpha-only"), Size: int64(len("alpha-only"))}}
+	r := e.call("POST", "/api/sites/beta/b/deploys", map[string]any{"files": files}, nil)
+	if r.Code != 201 {
+		t.Fatalf("begin: %d %s", r.Code, r.Body)
+	}
+	var b struct {
+		ID      string   `json:"id"`
+		Missing []string `json:"missing"`
+	}
+	r.json(&b)
+	if len(b.Missing) != 1 {
+		t.Fatalf("another space's blob counted as held: %+v", b)
+	}
+	if r := e.call("POST", "/api/sites/beta/b/deploys/"+b.ID+"/commit", map[string]any{}, nil); r.Code != 409 {
+		t.Fatalf("commit without the bytes: %d %s", r.Code, r.Body)
+	}
+	// Bytes that do not match the hash are refused, and so is a blob of another size in the manifest.
+	if r := e.call("PUT", "/api/sites/beta/b/deploys/"+b.ID+"/blobs/"+sha("alpha-only"), "other bytes", nil); r.Code == 204 {
+		t.Fatalf("a blob of other bytes was taken")
+	}
+	// The same space can leave it out.
+	e.deploy("alpha", "a", map[string]string{"index.html": "alpha-only", "x.txt": "x"}, nil)
+	files = map[string]File{"index.html": {Hash: sha("alpha-only"), Size: int64(len("alpha-only"))}}
+	var again struct {
+		Missing []string `json:"missing"`
+	}
+	e.call("POST", "/api/sites/alpha/a/deploys", map[string]any{"files": files}, nil).json(&again)
+	if len(again.Missing) != 0 {
+		t.Fatalf("own blob asked for again: %+v", again)
+	}
+}
+
+// The manifest's size must be the blob's size when the version is committed.
+func TestCommitChecksSizes(t *testing.T) {
+	e := newEnv(t, nil)
+	e.newSite("acme", "shop", "link")
+	e.deploy("acme", "shop", map[string]string{"index.html": "abc"}, nil)
+	files := map[string]File{"index.html": {Hash: sha("abc"), Size: 999}}
+	r := e.call("POST", "/api/sites/acme/shop/deploys", map[string]any{"files": files}, nil)
+	if r.Code == 201 {
+		var b struct {
+			ID string `json:"id"`
+		}
+		r.json(&b)
+		if c := e.call("POST", "/api/sites/acme/shop/deploys/"+b.ID+"/commit", map[string]any{}, nil); c.Code < 400 {
+			t.Fatalf("a wrong size was committed: %d %s", c.Code, c.Body)
+		}
+	}
+}
+
+// On-demand certificates are for versions that exist, and for no preview.
+func TestCertificatesOnlyForExistingVersions(t *testing.T) {
+	e := newEnv(t, nil)
+	e.newSite("acme", "shop", "link")
+	e.deploy("acme", "shop", map[string]string{"index.html": "one"}, nil)
+	ctx := context.Background()
+	for host, want := range map[string]bool{
+		"shop--acme.sites.test":       true,
+		"shop--v1--acme.sites.test":   true,
+		"shop--v9--acme.sites.test":   false,
+		"shop--pr-3--acme.sites.test": false,
+		"nothing--acme.sites.test":    false,
+		"shop--v1--other.sites.test":  false,
+		"sites.test":                  true,
+		"shop--acme.elsewhere.test":   false,
+	} {
+		if got := e.svc.Exists(ctx, host); got != want {
+			t.Errorf("Exists(%s) = %v, want %v", host, got, want)
+		}
+	}
+}
