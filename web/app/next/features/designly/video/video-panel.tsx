@@ -31,6 +31,8 @@ export interface IVideoChatContext {
   label: string;
   text: string;
   selected: boolean;
+  /** `text` is a whole `<annotation kind="video">` block (a stretch sent to the chat). */
+  block: boolean;
 }
 
 export interface IVideoPanelProps {
@@ -98,14 +100,15 @@ const VideoPanel = ({ mode, tab, onMode, onTab, phone, chat, comments, context, 
   const label = chip?.label ?? null;
   const text = chip?.text ?? null;
   const selected = chip?.selected ?? false;
+  const block = chip?.block ?? false;
   const put = useRef(site?.context);
   useLayoutEffect(() => {
     put.current = site?.context;
   });
   useEffect(() => {
-    put.current?.(label === null || text === null ? null : { label, text, selected });
+    put.current?.(label === null || text === null ? null : { label, text, selected, block });
     return () => put.current?.(null);
-  }, [label, text, selected]);
+  }, [label, text, selected, block]);
 
   if (shown.value === null) return null;
   const closing = shown.state === PRESENCE.closing;

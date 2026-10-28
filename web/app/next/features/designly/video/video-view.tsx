@@ -140,7 +140,8 @@ const SceneList = ({ scenes, time, onPick }: ISceneListProps) => {
 const Empty = ({ children }: { children: ReactNode }) => <div className="hx-video__empty">{children}</div>;
 
 const chatContextOf = (video: IVideoState, time: number, sent: string | null): IVideoChatContext | null => {
-  if (sent !== null) return { label: t('next.video.shell.sentChip'), text: sent, selected: true };
+  if (sent !== null)
+    return { label: t('next.video.shell.sentChip'), text: sent, selected: true, block: true };
   const scene = sceneAt(video.scenes, time);
   if (scene === null) return null;
   const n = video.scenes.indexOf(scene) + 1;
@@ -148,6 +149,7 @@ const chatContextOf = (video: IVideoState, time: number, sent: string | null): I
     label: t('next.video.shell.chatContext', { n, time: clock(time) }),
     text: `scene ${n}, ${clock(time)}`,
     selected: false,
+    block: false,
   };
 };
 
@@ -230,7 +232,12 @@ const VideoView = (props: IVideoViewProps) => {
   const sendToChat = (annotation: string) => {
     setSent(annotation);
     if (embed) {
-      stage?.context?.({ label: t('next.video.shell.sentChip'), text: annotation, selected: true });
+      stage?.context?.({
+        label: t('next.video.shell.sentChip'),
+        text: annotation,
+        selected: true,
+        block: true,
+      });
       focusComposer();
       return;
     }
