@@ -34,7 +34,9 @@ export const neighboursOf = (all: readonly IListeningPort[], port: number): numb
   const near = (p: IListeningPort): boolean => {
     if (target.group === 'chat') return p.group === 'chat';
     if (target.group === 'agent')
-      return p.group === 'agent' && p.owner?.repo === target.owner?.repo && p.owner?.task === target.owner?.task;
+      return (
+        p.group === 'agent' && p.owner?.repo === target.owner?.repo && p.owner?.task === target.owner?.task
+      );
     // Servers started from a shared checkout belong to no chat: the same repository is what ties them.
     const mine = repoRootOf(target.cwd);
     const theirs = repoRootOf(p.cwd);

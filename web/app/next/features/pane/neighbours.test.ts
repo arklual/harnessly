@@ -70,7 +70,10 @@ describe('neighboursOf', () => {
   });
 
   it('gives at most seven', () => {
-    const all = [port(1, { group: 'chat' }), ...Array.from({ length: 10 }, (_, i) => port(10 + i, { group: 'chat' }))];
+    const all = [
+      port(1, { group: 'chat' }),
+      ...Array.from({ length: 10 }, (_, i) => port(10 + i, { group: 'chat' })),
+    ];
     expect(neighboursOf(all, 1)).toHaveLength(7);
   });
 });
