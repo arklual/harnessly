@@ -44,7 +44,6 @@ const props = (over: Partial<IVideoPlayerProps> = {}): IVideoPlayerProps => ({
   id: 'proj',
   video: state(),
   format: '16:9',
-  onFormat: vi.fn(),
   src: `${ORIGIN}/first/s1.dc.html`,
   frameSrc: (path) => `${ORIGIN}/open/${path}`,
   source: 'live',
@@ -143,25 +142,9 @@ describe('VideoPlayer', () => {
     expect(container.querySelector('.hx-video__sub')?.textContent).toBe('Two.');
   });
 
-  it('offers the formats the video has, and the MP4 only when it is published', () => {
-    const { getAllByRole, rerender } = render(<VideoPlayer {...props()} />);
-    expect(getAllByRole('radio').map((r) => r.textContent)).toEqual(['16:9', '9:16', 'Live', 'MP4']);
-    const mp4 = () => getAllByRole('radio').find((r) => r.textContent === 'MP4') as HTMLButtonElement;
-    expect(mp4().disabled).toBe(true);
-    const video = state();
-    video.renders = [
-      {
-        format: '16:9',
-        published: true,
-        key: 'k',
-        currentKey: 'k',
-        fresh: true,
-        durMs: 12_000,
-        at: null,
-      },
-    ];
-    rerender(<VideoPlayer {...props({ video })} />);
-    expect(mp4().disabled).toBe(false);
+  it('has no format or source switch of its own: the bar holds them', () => {
+    const { queryAllByRole } = render(<VideoPlayer {...props()} />);
+    expect(queryAllByRole('radio')).toEqual([]);
   });
 
   it('falls back to live when the MP4 is not there', () => {

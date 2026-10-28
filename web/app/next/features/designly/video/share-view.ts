@@ -2,6 +2,7 @@
 // config. `deck: 'video'` tells the guest page to open the player, `video: true` lets the gateway serve the MP4s,
 // `format` is the one the link starts in. Pure: the share popover writes it, the guest page reads it.
 import type { DesignVideoFormat } from '@/next/protocol/v2';
+import type { IGuestLink } from '@/next/features/designly/access/api';
 import { VIDEO_FORMATS, type TVideoFormat } from '@/next/features/designly/video/types';
 
 export interface IVideoLinkView {
@@ -45,4 +46,16 @@ export const startFormat = (view: unknown, published: readonly TVideoFormat[]): 
   const wanted = readVideoLinkView(view)?.format ?? null;
   if (wanted !== null && published.includes(wanted)) return wanted;
   return VIDEO_FORMATS.find((f) => published.includes(f)) ?? null;
+};
+
+/** The video's link among the project's live links: the first whose `view` is a video's. */
+export const videoLinkOf = (live: readonly IGuestLink[]): IGuestLink | null =>
+  live.find((l) => readVideoLinkView(l.view) !== null) ?? null;
+
+/** A video's formats for its share popover: null when it has none (the settings always have one). */
+export const shareFormatsOf = (
+  formats: readonly TVideoFormat[],
+): readonly [TVideoFormat, ...TVideoFormat[]] | null => {
+  const [first, ...rest] = formats;
+  return first === undefined ? null : [first, ...rest];
 };

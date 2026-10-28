@@ -1,6 +1,6 @@
 // The live player and its stage (WP3a): two frames (the scene on screen and the next), swapped at scene boundaries and
 // scaled to the format, driven through the bridge (tk:video-seek/-play/-pause) by the host's clock; or the published MP4
-// in a `<video>`. The playhead is the view's (`time`); the player reports where it is while it plays. Keys: play/pause,
+// in a `<video>`. The format and the source are switched in the bar (video-bar.tsx). The playhead is the view's (`time`); the player reports where it is while it plays. Keys: play/pause,
 // frame step, ±5 s / ±10 s, scenes, 0–9, I/O, C, F (use-video-keys.ts). A click on the picture pauses it while it plays
 // and, while it is paused, picks the block under the pointer for a comment.
 import { useEffect, useEffectEvent, useRef, useState, type MouseEvent } from 'react';
@@ -33,7 +33,6 @@ import {
 import VideoStage, { type TVideoSlotIndex } from '@/next/features/designly/video/video-stage';
 import { VIDEO_KEY, useVideoKeys, type TVideoKeyAction } from '@/next/features/designly/video/use-video-keys';
 import {
-  VIDEO_FORMATS,
   VIDEO_SOURCE,
   type IVideoPick,
   type IVideoRange,
@@ -49,7 +48,6 @@ export interface IVideoPlayerProps {
   video: IVideoState;
   /** The format on screen: one of the video's enabled formats. */
   format: TVideoFormat;
-  onFormat: (format: TVideoFormat) => void;
   /** The frame address of the first scene's board (the slot's ticket address); null while the slot opens. */
   src: string | null;
   /** The plain address of any board once the first frame loaded. */
@@ -85,7 +83,6 @@ const VideoPlayer = ({
   id,
   video,
   format,
-  onFormat,
   src,
   frameSrc,
   source,
@@ -183,6 +180,7 @@ const VideoPlayer = ({
         const frame = frameRefs[slot].current;
         const scene = sceneOf(slot);
         if (frame === null || scene === null) return;
+        postVideo(frame, address, { type: 'tk:video-scene', transition: scenes[scene].transition });
         push(slot, scene);
         return;
       }
@@ -427,7 +425,6 @@ const VideoPlayer = ({
     live && video.settings.subs && current !== undefined && at !== null
       ? subtitleAt(current.notes, at.local, current.dur)
       : '';
-  const formats = VIDEO_FORMATS.filter((f) => video.settings.formats.includes(f));
 
   return (
     <div ref={root} className="hx-video" data-full={full ? '1' : undefined} data-source={source}>
@@ -525,40 +522,6 @@ const VideoPlayer = ({
           </span>
         </div>
         <div className="hx-video__opts">
-          {formats.length > 1 && (
-            <div className="hx-segmented" role="radiogroup" aria-label={t('next.video.player.format')}>
-              {formats.map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  role="radio"
-                  aria-checked={f === format}
-                  onClick={() => onFormat(f)}
-                >
-                  {f}
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="hx-segmented" role="radiogroup" aria-label={t('next.video.player.source')}>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={live}
-              onClick={() => onSource(VIDEO_SOURCE.live)}
-            >
-              {t('next.video.player.live')}
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={!live}
-              disabled={!hasMp4}
-              onClick={() => onSource(VIDEO_SOURCE.mp4)}
-            >
-              {t('next.video.player.mp4')}
-            </button>
-          </div>
           <button
             type="button"
             className="hx-video__btn"

@@ -3,15 +3,11 @@
   "next.video.player.comment": "Comment",
   "next.video.player.enterFull": "Full screen",
   "next.video.player.exitFull": "Exit full screen",
-  "next.video.player.format": "Format",
   "next.video.player.forward5": "Forward 5 seconds",
-  "next.video.player.live": "Live",
-  "next.video.player.mp4": "MP4",
   "next.video.player.nextScene": "Next scene",
   "next.video.player.pause": "Pause",
   "next.video.player.play": "Play",
   "next.video.player.prevScene": "Previous scene",
   "next.video.player.scene": "Scene {n}",
-  "next.video.player.sceneFailed": "The scene did not play",
-  "next.video.player.source": "Source"
+  "next.video.player.sceneFailed": "The scene did not play"
 }

@@ -7,6 +7,8 @@
 // The headless side (the render, the check) talks to the same script through
 // `window.tkVideo = {v: 1, ready(): Promise, seek(ms): Promise<{same: boolean}>, audit(): Promise<issue[]>, moments()}`.
 
+import type { IVideoTransition } from '@/next/features/designly/video/types';
+
 /** The scene's pixels: x, y, width, height. */
 export type TVideoRect = [number, number, number, number];
 
@@ -16,7 +18,9 @@ export type TVideoHostMessage =
   | { type: 'tk:video-play'; t: number; rate: number }
   | { type: 'tk:video-pause' }
   /** Which block is at a point (scene px); answered by `tk:video-hit` with the same `id`. */
-  | { type: 'tk:video-hit'; id: number; x: number; y: number };
+  | { type: 'tk:video-hit'; id: number; x: number; y: number }
+  /** The scene's transition as the runtime has it (it wins over the board's own); null: the board's own. */
+  | { type: 'tk:video-scene'; transition: IVideoTransition | null };
 
 /** A moment as the scene's script tells it (ms from the scene's start). */
 export interface IVideoBoardMoment {
@@ -37,6 +41,7 @@ export const VIDEO_MSG = {
   play: 'tk:video-play',
   pause: 'tk:video-pause',
   hit: 'tk:video-hit',
+  scene: 'tk:video-scene',
   ready: 'tk:video-ready',
   time: 'tk:video-time',
   error: 'tk:video-error',

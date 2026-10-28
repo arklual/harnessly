@@ -12,8 +12,8 @@ import {
   type TVideoFormat,
 } from '@/next/features/designly/video/types';
 
-/** A guest's comment as the gateway lists it, with the anchor's `state` where the page reads it (any shape: checked here). */
-export type TGuestVideoComment = IGuestCommentOwned & { state?: unknown };
+/** A guest's comment as the gateway lists it; the anchor's `state` (any shape) is checked here. */
+export type TGuestVideoComment = IGuestCommentOwned;
 
 export interface IVideoCommentTime {
   /** ms from the scene's start. */

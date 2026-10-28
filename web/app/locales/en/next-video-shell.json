@@ -34,6 +34,8 @@
   "next.video.shell.scenes": "Scenes",
   "next.video.shell.sentChip": "Timeline selection",
   "next.video.shell.share": "Share",
+  "next.video.shell.shareFormat": "Opens in",
+  "next.video.shell.shareNoMp4": "No MP4 is rendered yet: until there is one, guests see a placeholder",
   "next.video.shell.source": "Source",
   "next.video.shell.style": "Style"
 }

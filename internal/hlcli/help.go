@@ -124,6 +124,7 @@ Exit codes: 0 done, 1 refused or failed (the reason is printed), 2 wrong usage.
 `
 
 var commandHelp = map[string]string{
+	"design video": videoHelp,
 	"open": `harnessly open <target>
 
 Open something in the right pane of your conversation. The request is kept with the conversation: it works while the

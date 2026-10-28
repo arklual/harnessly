@@ -39,8 +39,9 @@ const (
 
 // ---- seams: the scene list (WP1) and the browser (WP2a) come from other parts
 
-// videoScenesImpl is the project's scenes in order with Start, Dur, Title, Notes and Transition set; WP1 binds it.
-var videoScenesImpl = func(l *Library, id string) ([]VideoScene, error) { return nil, errVideoNotYet }
+// videoScenesImpl is the project's scenes in order with Start, Dur, Title, Notes and Transition set. It passes no
+// formats, so VideoScenes makes no keys (a key is built from these scenes and would recurse).
+var videoScenesImpl = func(l *Library, id string) ([]VideoScene, error) { return l.VideoScenes(id, VideoSettings{}) }
 
 // videoRuntimeNow and videoFPSNow are the constants the keys and the command lines use; tests move them.
 var (

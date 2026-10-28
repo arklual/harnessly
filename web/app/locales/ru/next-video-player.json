@@ -3,15 +3,11 @@
   "next.video.player.comment": "Комментарий",
   "next.video.player.enterFull": "На весь экран",
   "next.video.player.exitFull": "Выйти из полного экрана",
-  "next.video.player.format": "Формат",
   "next.video.player.forward5": "Вперёд на 5 секунд",
-  "next.video.player.live": "Живой",
-  "next.video.player.mp4": "MP4",
   "next.video.player.nextScene": "Следующая сцена",
   "next.video.player.pause": "Пауза",
   "next.video.player.play": "Смотреть",
   "next.video.player.prevScene": "Предыдущая сцена",
   "next.video.player.scene": "Сцена {n}",
-  "next.video.player.sceneFailed": "Сцена не проигралась",
-  "next.video.player.source": "Источник"
+  "next.video.player.sceneFailed": "Сцена не проигралась"
 }

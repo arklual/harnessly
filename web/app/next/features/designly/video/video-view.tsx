@@ -2,7 +2,7 @@
 // The view holds what the parts share — the format on screen, the playhead, the selected range, the source (live or MP4)
 // and what a comment is about — and hands it to the player (video-player.tsx), the timeline (video-timeline.tsx) and the
 // comments (video-comments.tsx). The deck's own parts serve a video too: «Стиль» is DeckStyle on /design/deck/settings,
-// «Поделиться» is DeckShare. A phone gets the player and a list of scenes instead of the timeline.
+// «Поделиться» is DeckShare in its video variant (the format the link opens in). A phone gets the player and a list of scenes instead of the timeline.
 import { useEffect, useState, type ReactNode } from 'react';
 import type { ISiteAccess, ISiteStage } from '@/next/features/designly/site-view';
 import type { MachineId } from '@/next/protocol/v2';
@@ -21,6 +21,7 @@ import {
 } from '@/next/features/designly/deck/types';
 import DeckStyle, { DECK_THEMES, deckTheme, useThemeVars } from '@/next/features/designly/deck/deck-style';
 import DeckShare from '@/next/features/designly/deck/deck-share';
+import { shareFormatsOf } from '@/next/features/designly/video/share-view';
 import VideoBar from '@/next/features/designly/video/video-bar';
 import VideoComments from '@/next/features/designly/video/video-comments';
 import VideoPanel, {
@@ -250,6 +251,7 @@ const VideoView = (props: IVideoViewProps) => {
     if (!now) return;
     ask?.(t('next.video.shell.layoutAsk', { n: scenes.indexOf(now) + 1, layout: t(LAYOUT_KEYS[layout]) }));
   };
+  const shareFormats = shareFormatsOf(video.settings.formats);
   const onShare = access ? () => (access.manage ? togglePop(POP.share) : access.onOpen()) : undefined;
 
   const stageBody = (): ReactNode => {
@@ -270,7 +272,6 @@ const VideoView = (props: IVideoViewProps) => {
         id={id}
         video={video}
         format={format}
-        onFormat={setChosen}
         src={src}
         frameSrc={frameSrc}
         source={source}
@@ -385,13 +386,14 @@ const VideoView = (props: IVideoViewProps) => {
       {shownPop.value === POP.render && (
         <VideoRender machine={machine} id={id} video={video} state={shownPop.state} />
       )}
-      {shownPop.value === POP.share && (
+      {shownPop.value === POP.share && shareFormats !== null && (
         <DeckShare
           machine={machine}
           project={id}
           title={title}
           closing={shownPop.state === PRESENCE.closing}
           onAsGuest={() => setPop(null)}
+          video={{ formats: shareFormats }}
         />
       )}
     </div>
