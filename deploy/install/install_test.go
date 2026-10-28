@@ -579,7 +579,8 @@ func TestInstallFullProfileOnLinux(t *testing.T) {
 	e := newEnv(t)
 	// A home of its own: the paths are the account's, no install root.
 	script := accountScript(e)
-	r := e.runScript([]byte(script), []string{"FAKE_UID=1000"}, "--token", "hx_full", "--profile", "full", "--wait", "2")
+	// An account without passwordless sudo: nothing goes through root.
+	r := e.runScript([]byte(script), []string{"FAKE_UID=1000", "FAKE_NO_SUDO=1"}, "--token", "hx_full", "--profile", "full", "--wait", "2")
 	if r.code != 0 {
 		t.Fatalf("exit %d\n%s\n%s", r.code, r.out, r.err)
 	}
@@ -1352,6 +1353,23 @@ func TestPurgeKeepsAVolumeThatWasThereBefore(t *testing.T) {
 	}
 	mustContain(t, "calls", e.calledWith(), "agent unlink (container)\n")
 	mustNotContain(t, "calls", e.calledWith(), "volume rm")
+}
+
+// An account's install with passwordless sudo puts ffmpeg there for voice input, and nothing else through root.
+func TestInstallFullProfileInstallsFFmpegWithSudo(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	r := e.runScript([]byte(accountScript(e)), []string{"FAKE_UID=1000"}, "--token", "hx_full", "--profile", "full", "--wait", "2")
+	if r.code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", r.code, r.out, r.err)
+	}
+	calls := e.calledWith()
+	mustContain(t, "calls", calls, "sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y ffmpeg\n")
+	for _, line := range strings.Split(calls, "\n") {
+		if strings.HasPrefix(line, "sudo") && !strings.Contains(line, "apt-get") {
+			t.Errorf("through root besides ffmpeg: %s", line)
+		}
+	}
 }
 
 func TestInstallDesignToolsWhereItCan(t *testing.T) {

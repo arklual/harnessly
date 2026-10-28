@@ -11,7 +11,8 @@ import type { Recording } from '@/next/features/composer/types';
 import { WordedError } from '@/next/core/net/worded';
 import { hasFeature, useMachine } from '@/next/stores/machines';
 import type { MachineId } from '@/next/protocol/v2';
-import { locale, t } from '@/next/i18n';
+import { t } from '@/next/i18n';
+import { dictationLang, voicePrefs } from '@/next/stores/voice';
 import { toast } from '@/next/ui/toast';
 
 /** How often the recorder hands over a chunk: the sooner, the sooner the first words are on the screen. */
@@ -163,7 +164,7 @@ export const useVoice = (
   const recognizeWhole = async (m: MachineId, session: ISession) => {
     try {
       const blob = new Blob(session.chunks, { type: session.rec.mimeType });
-      const said = (await transcribe(m, blob, locale(), session.abort.signal)).text;
+      const said = (await transcribe(m, blob, dictationLang(), session.abort.signal)).text;
       commit(session, said);
     } catch (failure) {
       if (!session.closed) fail(session, failureText(failure));
@@ -192,10 +193,16 @@ export const useVoice = (
     if (live.current || opening.current) return;
     opening.current = true;
     let stream: MediaStream;
+    const audio = { channelCount: 1, echoCancellation: true, noiseSuppression: true };
+    const { deviceId } = voicePrefs();
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
-      });
+      // The microphone chosen in Settings; one that is gone (unplugged) gives way to the system's.
+      stream = await navigator.mediaDevices
+        .getUserMedia({ audio: deviceId ? { ...audio, deviceId: { exact: deviceId } } : audio })
+        .catch((failure: unknown) => {
+          if (!deviceId) throw failure;
+          return navigator.mediaDevices.getUserMedia({ audio });
+        });
     } catch {
       toast(t('next.voice.denied'), { tone: 'error' });
       return;
@@ -226,7 +233,7 @@ export const useVoice = (
       written: latest.current.text,
       spoken: '',
     };
-    session.dictation = openDictation(m, locale(), {
+    session.dictation = openDictation(m, dictationLang(), {
       onPreparing: () => {
         if (session.closed || live.current !== session) return;
         setRecording((now) => (now && !now.preparing ? { ...now, preparing: true } : now));

@@ -376,6 +376,11 @@ voice_tools() {
 		say "Installing ffmpeg (voice input)" "Ставим ffmpeg (голосовой ввод)"
 		(install_packages ffmpeg) || warn "ffmpeg was not installed: voice input stays off until you install it" \
 			"ffmpeg не установился: голосовой ввод выключен, пока его не поставите"
+	elif [ "$OS" = linux ] && { [ "$IS_ROOT" = 1 ] || { command -v sudo >/dev/null 2>&1 && sudo -n true >/dev/null 2>&1; }; }; then
+		# An account's install where root is at hand without a password (root itself, or sudo -n): the same package.
+		say "Installing ffmpeg (voice input)" "Ставим ffmpeg (голосовой ввод)"
+		(PRIV=1 install_packages ffmpeg) || warn "ffmpeg was not installed: voice input stays off until you install it" \
+			"ffmpeg не установился: голосовой ввод выключен, пока его не поставите"
 	elif [ "$OS" = darwin ]; then
 		say "Voice input: brew install ffmpeg whisper-cpp, then restart the runtime" "Голосовой ввод: brew install ffmpeg whisper-cpp, затем перезапустите runtime"
 	else
