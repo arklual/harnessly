@@ -19,6 +19,7 @@ import { useSlashSource } from '@/next/bindings/slash-source';
 import { UI_REQUEST, requestUi } from '@/next/stores/ui-requests';
 import type { ISlashActions } from '@/next/features/composer/slash-model';
 import Composer from '@/next/features/composer/composer';
+import type { IModelPickerProps } from '@/next/features/composer/model-picker';
 import type { Conversation, ConvId, MachineId } from '@/next/protocol/v2';
 import { clearDraft, NEW_CHAT } from '@/next/stores/drafts';
 import { useDraftField } from '@/next/bindings/use-draft';
@@ -60,6 +61,8 @@ interface IHomeComposerProps {
    *  starts on, made there when it has none. Without it the project is the machine's own. */
   resolveProject?: (projectId: string, machine: MachineId) => Promise<string>;
   onCreated: (id: ConvId) => void;
+  /** The machine the chat starts on, picked in the model's popover; its agents are this machine's (TCK-3194). */
+  machines?: IModelPickerProps['machine'];
 }
 
 const noChat = () => undefined;
@@ -70,6 +73,7 @@ const HomeComposer = ({
   projectId = null,
   resolveProject,
   onCreated,
+  machines = null,
 }: IHomeComposerProps) => {
   const enterSends = useEnterSends();
   // Arriving with something taken from the Apps screen, the person goes on in the field.
@@ -266,7 +270,7 @@ const HomeComposer = ({
             onSubmit={onSubmit}
             mode="new"
             onStop={() => Promise.resolve()}
-            picker={choice && { value: choice, agents, locked: false, onChange: onPickOne, multi }}
+            picker={choice && { value: choice, agents, locked: false, onChange: onPickOne, multi, machine: machines }}
             slash={slash}
             quotes={mentions.map((m) => ({
               id: m.id,
