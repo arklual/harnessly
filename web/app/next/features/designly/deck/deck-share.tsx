@@ -2,9 +2,10 @@
 // (look, comment, edit: an editor opens the same editor), the people invited by address with their roles, how a link
 // opens, what guests may do (a link without sign-in is never more than comments), the link and «Посмотреть как гость». It sits on the project's access (the team's level, the deck's guest link) and
 // changes nothing on screen until the gateway has answered. The deck's link is the first live link whose `view` carries
-// a deck mode; the flags are in that `view` (deck/deck-link-view.ts). Turning the PDF on publishes the deck's PDF for
-// guests first (an export with `publish`), and only then changes the link.
-import { useState } from 'react';
+// a deck mode; the flags are in that `view` (deck/deck-link-view.ts). The link never waits for the PDF: it is made or
+// changed at once, and a PDF it offers is kept by the runtime (POST /design/deck/pdf), which builds it in the background,
+// again whenever the deck changes, and publishes each build for the guests. One quiet line says how the PDF is doing.
+import { useEffect, useRef, useState } from 'react';
 import {
   GUEST_VERSION,
   changeGuestLink,
@@ -28,11 +29,17 @@ import {
   readDeckLinkView,
   type IDeckLinkFlags,
 } from '@/next/features/designly/deck/deck-link-view';
-import { deckLinkOf, liveLinks, otherLinks, revokeAll } from '@/next/features/designly/deck/share-links';
-import { runDeckExport } from '@/next/features/designly/deck/exports';
+import {
+  deckLinkOf,
+  liveLinks,
+  otherLinks,
+  pdfLineOf,
+  revokeAll,
+  type TPdfLine,
+} from '@/next/features/designly/deck/share-links';
+import { putDeckPdfAuto } from '@/next/features/designly/deck/api';
 import {
   DECK_AUDIENCE,
-  DECK_EXPORT,
   DECK_OPENS,
   type TDeckAudience,
   type TDeckOpens,
@@ -42,8 +49,9 @@ import Switch from '@/next/ui/switch';
 import { Button } from '@/next/ui/button';
 import { toast } from '@/next/ui/toast';
 import { t } from '@/next/i18n';
+import { formatAgoFull } from '@/next/i18n/format';
 import type { MachineId } from '@/next/protocol/v2';
-import { useDeck } from '@/next/stores/deck';
+import { changeDeck, useDeck } from '@/next/stores/deck';
 import { useMe } from '@/next/stores/me';
 import '@/next/styles/design-access.css';
 
@@ -86,6 +94,19 @@ const TEAM_DEFAULT: TTeamPick = 'comment';
 
 const rightsOf = (comments: boolean): TGuestRights => (comments ? 'comment' : 'view');
 
+const pdfText = (line: TPdfLine, now: number): string => {
+  switch (line.k) {
+    case 'building':
+      return t('next.deck.share.pdfBuilding');
+    case 'updating':
+      return t('next.deck.share.pdfUpdating');
+    case 'ready':
+      return t('next.deck.share.pdfReady', { when: formatAgoFull(line.at, now) });
+    case 'failed':
+      return t('next.deck.share.pdfFailed', { reason: line.reason });
+  }
+};
+
 const DeckShare = ({ machine, project, title, closing, onAsGuest }: IDeckShareProps) => {
   const deck = useDeck(project);
   const access = useProjectAccess(project);
@@ -123,6 +144,7 @@ const DeckShare = ({ machine, project, title, closing, onAsGuest }: IDeckSharePr
         ? DECK_AUDIENCE.team
         : DECK_AUDIENCE.me;
   const idle = action.busy === null;
+  const pdfLine = link && flags.pdf && deck !== undefined ? pdfLineOf(deck.published) : null;
 
   const takeAccess = (next: IProjectAccess) => access.apply(next);
   const putLink = (next: IGuestLink) =>
@@ -131,10 +153,10 @@ const DeckShare = ({ machine, project, title, closing, onAsGuest }: IDeckSharePr
         ? links.map((l) => (l.id === next.id ? next : l))
         : [next, ...links],
     );
-  /** Builds the deck's PDF and keeps it as the one guests download; throws with the runtime's reason. */
-  const publishPdf = async () => {
-    toast(t('next.deck.menu.pdfToast'));
-    await runDeckExport(machine, project, DECK_EXPORT.pdf, { publish: true, quiet: true });
+  /** Starts or stops the PDF the runtime keeps for guests; the deck takes its answer. It returns at once. */
+  const keepPdf = async (on: boolean) => {
+    const published = await putDeckPdfAuto(machine, project, on);
+    changeDeck(project, (d) => ({ ...d, published }));
   };
   const dropLinks = (ids: readonly string[]) =>
     guests.put(links.map((l) => (ids.includes(l.id) ? { ...l, revokedAt: new Date().toISOString() } : l)));
@@ -143,8 +165,7 @@ const DeckShare = ({ machine, project, title, closing, onAsGuest }: IDeckSharePr
     if (next === audience && (next !== DECK_AUDIENCE.link || link !== null)) return;
     void action.run(`who:${next}`, async () => {
       if (next === DECK_AUDIENCE.link) {
-        // The link is made now; the team keeps what it has. A PDF it offers is published before it exists.
-        if (flags.pdf) await publishPdf();
+        // The link is made now; the team keeps what it has. A PDF it offers is built after it, in the background.
         putLink(
           await createGuestLink(project, {
             title,
@@ -155,12 +176,15 @@ const DeckShare = ({ machine, project, title, closing, onAsGuest }: IDeckSharePr
             view: deckViewOf(flags),
           }),
         );
+        if (flags.pdf) await keepPdf(true);
         return;
       }
       // Narrowing closes every link of the project, not only the deck's; the team level changes once all are closed.
       const outcome = await revokeAll(live, (id) => revokeGuestLink(project, id));
       dropLinks(outcome.revoked);
       if (outcome.failed.length > 0) throw new Error(t('next.deck.share.revokeFailed'));
+      // Without a link nobody downloads the PDF: the runtime stops building it.
+      if (deck?.published.pdfAuto === true) await keepPdf(false);
       // The team keeps the level it has (an «edit» stays «edit»); one it had none of gets the default.
       const level = team !== null && team !== 'none' ? team : TEAM_DEFAULT;
       takeAccess(await putTeam(project, next === DECK_AUDIENCE.team ? level : 'none'));
@@ -179,15 +203,24 @@ const DeckShare = ({ machine, project, title, closing, onAsGuest }: IDeckSharePr
       return;
     }
     void action.run(key, async () => {
-      if (merged.pdf && !flags.pdf) await publishPdf();
       putLink(
         await changeGuestLink(project, link.id, {
           rights: rightsOf(merged.comments),
           view: deckViewOf(merged),
         }),
       );
+      if (merged.pdf !== flags.pdf) await keepPdf(merged.pdf);
     });
   };
+
+  // A link that offered the PDF before the runtime kept it up to date: it is kept from now on, once per opening.
+  const adopted = useRef(false);
+  const adopt = ready && link !== null && flags.pdf && canPdf && deck?.published.pdfAuto === false;
+  useEffect(() => {
+    if (!adopt || adopted.current) return;
+    adopted.current = true;
+    void action.run('pdf', () => keepPdf(true));
+  });
 
   /** What the project's access blocks (the add field, the people) take: the popover's one action and the fresh state. */
   const section = (current: IProjectAccess) => ({ project, access: current, action, onNext: takeAccess });
@@ -291,6 +324,11 @@ const DeckShare = ({ machine, project, title, closing, onAsGuest }: IDeckSharePr
             onChange={(on) => change('pdf', { pdf: on })}
           />
         </div>
+        {pdfLine !== null && (
+          <p className="hx-deck-share__note" data-pdf={pdfLine.k} role="status">
+            {pdfText(pdfLine, now)}
+          </p>
+        )}
         <div className="hx-deck-share__opt">
           <span>{t('next.deck.share.stats')}</span>
           <Switch

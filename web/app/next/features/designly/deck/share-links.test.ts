@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { IGuestLink } from '@/next/features/designly/access/api';
-import { deckLinkOf, liveLinks, otherLinks, revokeAll } from '@/next/features/designly/deck/share-links';
+import {
+  deckLinkOf,
+  liveLinks,
+  otherLinks,
+  pdfLineOf,
+  revokeAll,
+} from '@/next/features/designly/deck/share-links';
+import type { IDeckPublished } from '@/next/features/designly/deck/types';
 
 const link = (id: string, extra: Partial<IGuestLink> = {}): IGuestLink => ({
   id,
@@ -39,5 +46,38 @@ describe('share links', () => {
     });
     expect(called).toEqual(['deck', 'site']);
     expect(out).toEqual({ revoked: ['deck'], failed: ['site'] });
+  });
+});
+
+describe('pdfLineOf', () => {
+  const none: IDeckPublished = {
+    video: false,
+    pdf: false,
+    pdfAuto: true,
+    pdfBuilding: false,
+    pdfAt: null,
+    pdfError: null,
+  };
+
+  it('says the first PDF is coming while the link already works', () => {
+    expect(pdfLineOf({ ...none, pdfBuilding: true })).toEqual({ k: 'building' });
+  });
+
+  it('says a published PDF is catching up while a newer one builds', () => {
+    expect(pdfLineOf({ ...none, pdf: true, pdfAt: '2026-10-28T10:00:00Z', pdfBuilding: true })).toEqual({
+      k: 'updating',
+    });
+  });
+
+  it('says when the published PDF was built, and why a build failed', () => {
+    expect(pdfLineOf({ ...none, pdf: true, pdfAt: '2026-10-28T10:00:00Z' })).toEqual({
+      k: 'ready',
+      at: Date.parse('2026-10-28T10:00:00Z'),
+    });
+    expect(pdfLineOf({ ...none, pdfError: 'No Chrome' })).toEqual({ k: 'failed', reason: 'No Chrome' });
+  });
+
+  it('says nothing while there is no PDF and none is coming', () => {
+    expect(pdfLineOf(none)).toBeNull();
   });
 });
