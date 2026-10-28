@@ -67,7 +67,7 @@ func TestRenderMakesAnMP4WithFFmpeg(t *testing.T) {
 			if withSubs && !ffmpegHas(ffmpeg, "subtitles") {
 				t.Skip("this ffmpeg cannot draw subtitles")
 			}
-			g := newVideoRig(t, withSubs)
+			g := newRenderRig(t, withSubs)
 			// Short scenes keep the encodes small.
 			var at int64
 			for i := range g.scenes {

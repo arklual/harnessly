@@ -2,11 +2,7 @@ package design
 
 import (
 	"context"
-	"net/http"
 	"time"
-
-	"github.com/ly-solutions/harnessly/internal/jsvalue"
-	"github.com/ly-solutions/harnessly/internal/locale"
 )
 
 // A video is a deck folder with one more file: meta/video.json (TCK-3231). It keeps everything a deck has (theme,
@@ -321,18 +317,6 @@ type videoShot struct {
 // it opens the scene's board in tab at f's size and seeks it to each of times (ms), calling each in order. WP2b's
 // tests swap in a fake.
 var videoFramesImpl = (*Library).videoFrames
-
-// videoNotYet is the answer of a video route whose part is not built yet.
-func videoNotYet(r *http.Request) Answer {
-	return JSON(r, http.StatusNotImplemented, jsvalue.NewObject("error", locale.Pick("Not built yet", "Ещё не сделано"),
-		"code", "not-implemented"), noStore())
-}
-
-// videoNotYetBody is videoNotYet for a body route.
-func videoNotYetBody(w http.ResponseWriter, r *http.Request) { writeAnswer(w, videoNotYet(r)) }
-
-// errVideoNotYet is what a stub of the engine returns until its part is built.
-var errVideoNotYet = deckErr(http.StatusNotImplemented, "Not built yet", "Ещё не сделано")
 
 // compile-time shape of the engine interface.
 var _ func(*Library, context.Context, *deckTab, string, VideoScene, VideoFormat, bool, []int64, func(videoShot) error) error = videoFramesImpl

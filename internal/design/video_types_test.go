@@ -2,7 +2,6 @@ package design
 
 import (
 	"encoding/json"
-	"net/http"
 	"testing"
 )
 
@@ -117,18 +116,5 @@ func TestDeckCommentVideoFieldsAreAdditive(t *testing.T) {
 	var back DeckComment
 	if err := json.Unmarshal(raw, &back); err != nil || back.View != "video" || *back.T0 != 1200 || back.T1 != nil || back.Format != VideoPortrait {
 		t.Fatalf("%s %+v", raw, back)
-	}
-}
-
-// Until their packages land, the video's routes say so.
-func TestVideoRoutesAnswerNotBuilt(t *testing.T) {
-	g := newDeckRig(t)
-	for name, h := range map[string]func(*http.Request) Answer{"Video": g.a.Video, "VideoSettings": g.a.VideoSettings,
-		"VideoScene": g.a.VideoScene, "VideoComments": g.a.VideoComments, "VideoRender": g.a.VideoRender, "CLIVideo": g.a.CLIVideo,
-		"CLIVideoScene": g.a.CLIVideoScene, "CLIVideoFrame": g.a.CLIVideoFrame, "CLIVideoCheck": g.a.CLIVideoCheck,
-		"CLIVideoRender": g.a.CLIVideoRender} {
-		if code, out := g.call(t, h, "GET", "/x?artifact=admin", ""); code != http.StatusNotImplemented || out["code"] != "not-implemented" {
-			t.Errorf("%s: %d %v", name, code, out)
-		}
 	}
 }

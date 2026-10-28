@@ -24,7 +24,7 @@ type vrig struct {
 	jpeg   []byte
 }
 
-func newVideoRig(t *testing.T, subs bool) *vrig {
+func newRenderRig(t *testing.T, subs bool) *vrig {
 	t.Helper()
 	g := &vrig{deckRig: newDeckRig(t), drawn: map[string]int{}, jpeg: []byte("jpeg")}
 	if err := g.l.InitDeck("admin", DeckInit{Minutes: 10, Tone: DeckToneTalk}); err != nil {
@@ -118,7 +118,7 @@ func bump(t *testing.T, path string) {
 
 // What a clip is drawn from changes its key; what it is not drawn from leaves it, and a neighbour's edit is not an edit.
 func TestSceneKeyFollowsItsInputs(t *testing.T) {
-	g := newVideoRig(t, false)
+	g := newRenderRig(t, false)
 	a, b := g.scenes[0], g.scenes[1]
 	key := func(sc VideoScene, f VideoFormat, draft bool) string {
 		t.Helper()
@@ -327,7 +327,7 @@ func TestKeepNewestRendersAndTheCacheLimit(t *testing.T) {
 }
 
 func TestStartRefusesWhatCannotBeRendered(t *testing.T) {
-	g := newVideoRig(t, false)
+	g := newRenderRig(t, false)
 	fakeFFmpeg(t)
 	statusOf := func(err error) int {
 		t.Helper()
@@ -366,7 +366,7 @@ func asDeckErr(err error, target **DeckError) bool {
 
 // Asked the same twice, a render is one job; a different draft flag or scene is another; they run one at a time.
 func TestRenderJobsAreDedupedAndRunOneAtATime(t *testing.T) {
-	g := newVideoRig(t, false)
+	g := newRenderRig(t, false)
 	fakeFFmpeg(t)
 	g.gate = make(chan struct{})
 	l := g.l
@@ -422,7 +422,7 @@ func TestRenderJobsAreDedupedAndRunOneAtATime(t *testing.T) {
 }
 
 func TestMissingFFmpegFailsTheJobInWords(t *testing.T) {
-	g := newVideoRig(t, false)
+	g := newRenderRig(t, false)
 	t.Setenv("RUNTIME_DESIGN_FFMPEG", filepath.Join(t.TempDir(), "no-ffmpeg"))
 	j, err := g.l.StartVideoRender("admin", VideoRenderRequest{Format: VideoLandscape})
 	if err != nil {
@@ -441,7 +441,7 @@ func TestMissingFFmpegFailsTheJobInWords(t *testing.T) {
 
 // An engine that fails fails the job with the scene's name, and leaves no half clip.
 func TestAnEngineErrorFailsTheJobAndLeavesNoClip(t *testing.T) {
-	g := newVideoRig(t, false)
+	g := newRenderRig(t, false)
 	fakeFFmpeg(t)
 	videoFramesImpl = func(*Library, context.Context, *deckTab, string, VideoScene, VideoFormat, bool, []int64, func(videoShot) error) error {
 		return context.DeadlineExceeded
@@ -461,7 +461,7 @@ func TestAnEngineErrorFailsTheJobAndLeavesNoClip(t *testing.T) {
 }
 
 func TestRendersStateAgainstTheCurrentKeys(t *testing.T) {
-	g := newVideoRig(t, true)
+	g := newRenderRig(t, true)
 	s, _ := g.l.ReadVideoSettings("admin")
 	infos := g.l.VideoRenders("admin", s, g.scenes)
 	if len(infos) != 2 || infos[0].Format != VideoLandscape || infos[1].Format != VideoPortrait {
@@ -495,7 +495,7 @@ func TestRendersStateAgainstTheCurrentKeys(t *testing.T) {
 }
 
 func TestRenderRoutes(t *testing.T) {
-	g := newVideoRig(t, false)
+	g := newRenderRig(t, false)
 	fakeFFmpeg(t)
 	g.a.CLIToken = func(*http.Request) bool { return true }
 	page := g.scenes[0].ID
