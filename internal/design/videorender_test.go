@@ -272,18 +272,17 @@ func TestFrameTimesAndSubtitleTiming(t *testing.T) {
 	if got := videoFrameTimes(1); len(got) != 1 {
 		t.Errorf("a scene has at least a frame: %v", got)
 	}
-	words := func(n int) string { return strings.TrimSpace(strings.Repeat("w ", n)) }
 	subs := videoSubs([]VideoScene{
-		{Start: 0, Dur: 2000, Notes: words(18)},   // two lines of nine
-		{Start: 2000, Dur: 3000, Notes: ""},       // none
-		{Start: 5000, Dur: 1000, Notes: words(3)}, // one line over the whole scene
+		{Start: 0, Dur: 3000, Notes: "One two. Three four!\nFive"}, // three lines
+		{Start: 3000, Dur: 3000, Notes: ""},                        // none
+		{Start: 6000, Dur: 1000, Notes: "Just one"},                // one line over the whole scene
 	})
-	want := []mp4Sub{{0, 1000, words(9)}, {1000, 2000, words(9)}, {5000, 6000, words(3)}}
+	want := []mp4Sub{{0, 1000, "One two."}, {1000, 2000, "Three four!"}, {2000, 3000, "Five"}, {6000, 7000, "Just one"}}
 	if !reflect.DeepEqual(subs, want) {
 		t.Fatalf("subs %+v, want %+v", subs, want)
 	}
 	ass := mp4ASS(1920, 1080, subs)
-	for _, line := range []string{"Dialogue: 0,0:00:00.00,0:00:01.00,Default", "Dialogue: 0,0:00:01.00,0:00:02.00,Default", "Dialogue: 0,0:00:05.00,0:00:06.00,Default"} {
+	for _, line := range []string{"Dialogue: 0,0:00:00.00,0:00:01.00,Default", "Dialogue: 0,0:00:01.00,0:00:02.00,Default", "Dialogue: 0,0:00:06.00,0:00:07.00,Default"} {
 		if !strings.Contains(ass, line) {
 			t.Errorf("the ASS lacks %q", line)
 		}
@@ -555,12 +554,12 @@ func TestRenderRoutes(t *testing.T) {
 	// The CLI names a scene by id, file or title and answers the job with the project.
 	title := g.scenes[0].Title
 	code, out = g.call(t, g.a.CLIVideoRender, "POST", "/x", `{"project":"admin","format":"16:9","page":"`+title+`"}`)
-	if code != 202 || out["project"] != "admin" || out["scene"] != page {
+	if code != 202 || out["scene"] != page {
 		t.Fatalf("cli start: %d %v", code, out)
 	}
 	waitVideoJob(t, g.l, "admin", out["id"].(string))
 	code, out = g.call(t, g.a.CLIVideoRender, "GET", "/x?project=admin&id="+out["id"].(string), "")
-	if code != 200 || out["project"] != "admin" || out["state"] != "done" {
+	if code != 200 || out["state"] != "done" {
 		t.Fatalf("cli job: %d %v", code, out)
 	}
 	if code, _ = g.call(t, g.a.CLIVideoRender, "POST", "/x", `{"project":"admin","format":"16:9","page":"no such scene"}`); code != 404 {
@@ -583,8 +582,11 @@ func TestRenderRoutesAskForTheRightRole(t *testing.T) {
 		t.Fatal(err)
 	}
 	fakeFFmpeg(t)
-	prevScenes, prevFrames, prevBrowser := videoScenesImpl, videoFramesImpl, videoUsesBrowser
-	defer func() { videoScenesImpl, videoFramesImpl, videoUsesBrowser = prevScenes, prevFrames, prevBrowser }()
+	prevScenes, prevFrames, prevBrowser, prevLoad := videoScenesImpl, videoFramesImpl, videoUsesBrowser, videoLoadOf
+	defer func() {
+		videoScenesImpl, videoFramesImpl, videoUsesBrowser, videoLoadOf = prevScenes, prevFrames, prevBrowser, prevLoad
+	}()
+	videoLoadOf = func() float64 { return 0 }
 	pg := l.ReadModel("p1").Pages[0]
 	videoScenesImpl = func(*Library, string) ([]VideoScene, error) {
 		return []VideoScene{{ID: pg.ID, Path: pg.File, Title: pg.Title, Dur: 1000}}, nil
@@ -609,10 +611,14 @@ func TestRenderRoutesAskForTheRightRole(t *testing.T) {
 		if err := l.SetAccess(snapshot(map[string]Grant{}, map[string]string{"p1": level})); err != nil {
 			t.Fatal(err)
 		}
-		if code, out := g.call(t, a.VideoRender, "POST", "/x", `{"artifact":"p1","format":"16:9","draft":true}`); code != want["start"][i] {
+		code, out := g.call(t, a.VideoRender, "POST", "/x", `{"artifact":"p1","format":"16:9","draft":true}`)
+		if code != want["start"][i] {
 			t.Errorf("start as %s: %d %v", level, code, out)
 		}
-		code, _ := g.call(t, a.VideoRender, "GET", "/x?artifact=p1&id=nope", "")
+		if id, ok := out["id"].(string); ok {
+			waitVideoJob(t, l, "p1", id)
+		}
+		code, _ = g.call(t, a.VideoRender, "GET", "/x?artifact=p1&id=nope", "")
 		if level == "none" && code != 404 || level != "none" && code != 404 {
 			t.Errorf("read as %s: %d", level, code)
 		}

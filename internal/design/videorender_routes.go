@@ -130,14 +130,7 @@ func (a *API) VideoFile(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, name, st.ModTime(), file)
 }
 
-// videoJobAnswer is a job with the project it belongs to.
-type videoJobAnswer struct {
-	Project string `json:"project"`
-	VideoRenderJob
-}
-
-// CLIVideoRender is POST {project, format, page?, draft} (edit) and GET ?project&id (view): as VideoRender, the job
-// with the project's id beside it. page is a scene's id, file or title.
+// CLIVideoRender is POST {project, format, page?, draft} (edit) and GET ?project&id (view): as VideoRender, the plain VideoRenderJob. page is a scene's id, file or title.
 func (a *API) CLIVideoRender(r *http.Request) Answer {
 	raw, no := a.CLIGuard(r)
 	if no != nil {
@@ -153,7 +146,7 @@ func (a *API) CLIVideoRender(r *http.Request) Answer {
 		if !ok {
 			return JSON(r, http.StatusNotFound, errorBody(locale.Pick("No such render: it may be older than a day", "Такого рендера нет: возможно, он старше суток")), h)
 		}
-		return JSON(r, http.StatusOK, videoJobAnswer{project, j}, h)
+		return JSON(r, http.StatusOK, j, h)
 	}
 	if r.Method != http.MethodPost {
 		h.Set("Allow", "GET, POST")
@@ -176,7 +169,7 @@ func (a *API) CLIVideoRender(r *http.Request) Answer {
 	if err != nil {
 		return a.videoRenderFail(r, err)
 	}
-	return JSON(r, http.StatusAccepted, videoJobAnswer{project, j}, h)
+	return JSON(r, http.StatusAccepted, j, h)
 }
 
 // ==== end WP2b ====

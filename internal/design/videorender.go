@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"sort"
 	"strconv"
@@ -582,17 +583,31 @@ func videoConcatList(keys []string) (string, error) {
 	return b.String(), nil
 }
 
-// videoSubs spreads each scene's text evenly over the scene, in lines of at most mp4SubWords words.
+var sentenceRe = regexp.MustCompile(`[^.!?…]+(?:[.!?…]+|$)`)
+
+// videoSubLines splits a scene's text into lines on line breaks and sentence ends (as the live player does).
+func videoSubLines(notes string) []string {
+	var out []string
+	for _, ln := range strings.Split(notes, "\n") {
+		for _, sent := range sentenceRe.FindAllString(ln, -1) {
+			if t := strings.Join(strings.Fields(sent), " "); t != "" {
+				out = append(out, t)
+			}
+		}
+	}
+	return out
+}
+
+// videoSubs spreads each scene's lines evenly over the scene.
 func videoSubs(scenes []VideoScene) []mp4Sub {
 	out := []mp4Sub{}
 	for _, sc := range scenes {
-		words := strings.Fields(sc.Notes)
-		n := (len(words) + mp4SubWords - 1) / mp4SubWords
-		for i := 0; i < n; i++ {
-			a := sc.Start + sc.Dur*int64(i)/int64(n)
-			b := sc.Start + sc.Dur*int64(i+1)/int64(n)
-			j := min((i+1)*mp4SubWords, len(words))
-			out = append(out, mp4Sub{A: a, B: b, Text: strings.Join(words[i*mp4SubWords:j], " ")})
+		lines := videoSubLines(sc.Notes)
+		n := int64(len(lines))
+		for i, text := range lines {
+			a := sc.Start + sc.Dur*int64(i)/n
+			b := sc.Start + sc.Dur*int64(i+1)/n
+			out = append(out, mp4Sub{A: a, B: b, Text: text})
 		}
 	}
 	return out
