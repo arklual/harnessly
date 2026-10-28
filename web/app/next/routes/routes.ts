@@ -21,6 +21,7 @@ export const SETTINGS_SECTIONS = [
   'voice',
   'notifications',
   'safe',
+  'takes',
   'accounts',
   'claude',
   'codex',

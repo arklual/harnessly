@@ -13,6 +13,7 @@ const SECTION_MARK: Readonly<Record<SettingsSection, { icon: string } | { agent:
   voice: { icon: 'mic' },
   notifications: { icon: 'bell' },
   safe: { icon: 'lock' },
+  takes: { icon: 'mic' },
   accounts: { icon: 'key-round' },
   claude: { agent: 'claude' },
   codex: { agent: 'codex' },

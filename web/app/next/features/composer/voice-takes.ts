@@ -1,15 +1,17 @@
-// TCK-3244. Every dictation is kept in the browser while it is recorded (IndexedDB, a database of its own), so a dropped
+// Every dictation is kept in the browser while it is recorded (IndexedDB, a database of its own), so a dropped
 // link, a release of the machine or F5 does not lose it: what could not be recognized stays as a failed take and is
 // recognized again later, by hand or by itself once the machine is back. A recognized take is kept a day (the «I erased
 // the text» case) and then forgotten. A take still being recorded in another tab writes `seen` every second; a page
 // that finds one silent for longer counts it as interrupted. Every storage call is in try/catch: without IndexedDB
 // dictation works the same, it only forgets on reload. Each person has a database of their own (hx-voice:<person>, as
 // the drafts' hx-next:<person>) and the page holds only the signed-in person's takes: another account in the same
-// browser never sees them.
+// browser never sees them. A take that is over (failed or recognized) goes to the cluster too (voice-cloud.ts), where
+// it outlives the browser and the machine: the audio for 30 days, the text for good.
 import { createKeyedStore, sameItems, useAll } from '@/next/core/store';
 import { uuidv7 } from '@/next/core/ids';
 import type { MachineId, Ms } from '@/next/protocol/v2';
 import { meStore, personKey, useMe } from '@/next/stores/me';
+import { deleteCloudTake, patchCloudTake, putCloudTake } from '@/next/features/composer/voice-cloud';
 
 export type TakeState = 'live' | 'failed' | 'done';
 
@@ -28,6 +30,8 @@ export interface VoiceTake {
   /** What was recognized; null until then. */
   text: string | null;
   audio: Blob;
+  /** The cluster has its audio (and its state and text as of the last write there). */
+  cloud?: boolean;
 }
 
 const DB = 'hx-voice';
@@ -93,6 +97,35 @@ const remove = (take: VoiceTake) => {
   void run(take.person, 'readwrite', (store) => store.delete(take.id));
 };
 
+/** Takes on their way to the cluster: one write at a time each. */
+const syncing = new Set<string>();
+
+/** A take that is over goes to the cluster once (its audio), and again with its text when that comes. */
+const sync = async (id: string) => {
+  const take = takesStore.get(id);
+  if (!take || !take.person || take.state === 'live' || syncing.has(id)) return;
+  syncing.add(id);
+  try {
+    if (!take.cloud) {
+      if (take.audio.size === 0) return;
+      const state = take.state;
+      if (!(await putCloudTake({ ...take, state }))) return;
+      const now = takesStore.get(id);
+      if (!now) {
+        // Dropped while it was uploading: it goes from the cluster too.
+        void deleteCloudTake(id);
+        return;
+      }
+      write({ ...now, cloud: true });
+      if (now.state === 'done' && now.text) await patchCloudTake(id, { state: 'done', text: now.text });
+      return;
+    }
+    await patchCloudTake(id, { state: take.state, text: take.text });
+  } finally {
+    syncing.delete(id);
+  }
+};
+
 let loaded: { person: string; done: Promise<void> } | null = null;
 
 /** Reads what the person's earlier pages left: interrupted recordings become failed takes, old recognized ones go. */
@@ -110,6 +143,8 @@ export const loadTakes = (): Promise<void> => {
       else if (take.state === 'live' && now - take.seen > SILENT_MS) write({ ...take, state: 'failed' });
       else takesStore.set(take.id, take);
     }
+    // What an earlier page could not hand over to the cluster goes now.
+    for (const take of takesStore.values()) if (!take.cloud && take.state !== 'live') void sync(take.id);
   })();
   loaded = { person, done };
   return done;
@@ -152,17 +187,23 @@ export const recordTake = (id: string, chunks: Blob[]) => {
 
 export const failTake = (id: string) => {
   const take = takesStore.get(id);
-  if (take && take.state !== 'done') write({ ...take, state: 'failed' });
+  if (!take || take.state === 'done') return;
+  write({ ...take, state: 'failed' });
+  void sync(id);
 };
 
 export const finishTake = (id: string, text: string) => {
   const take = takesStore.get(id);
-  if (take) write({ ...take, state: 'done', text });
+  if (!take) return;
+  write({ ...take, state: 'done', text });
+  void sync(id);
 };
 
 export const dropTake = (id: string) => {
   const take = takesStore.get(id);
-  if (take) remove(take);
+  if (!take) return;
+  remove(take);
+  if (take.cloud) void deleteCloudTake(id);
 };
 
 /** The signed-in person's takes of the machine that wait to be recognized, oldest first. */

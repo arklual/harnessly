@@ -16,22 +16,12 @@ export interface IGreetingProps {
   into?: { name: string; onClear: () => void } | null;
   /** The places to open, under the field. */
   tools?: ReactNode;
-  /** The machine the new chat starts on and the way to pick another (TCK-3194). */
-  machine?: ReactNode;
   /** The page opens from a chat: its field rises up under the greeting; from any other screen it stands in place. */
   fromChat?: boolean;
 }
 
 /** The start page (`/`): the question in the middle of the stage, the way to continue a terminal session, the field. */
-const Greeting = ({
-  name,
-  onResume,
-  composer,
-  into = null,
-  tools,
-  machine,
-  fromChat = false,
-}: IGreetingProps) => {
+const Greeting = ({ name, onResume, composer, into = null, tools, fromChat = false }: IGreetingProps) => {
   const chip = usePresence(into, INTO_EXIT_MS);
   return (
     <div
@@ -65,7 +55,6 @@ const Greeting = ({
               </button>
             </div>
           )}
-          {machine}
           {onResume && (
             <button type="button" className="hx-hello__resume" onClick={onResume}>
               <Icon name="history" size="sm" />

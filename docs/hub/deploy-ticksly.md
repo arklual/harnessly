@@ -167,3 +167,20 @@ After a value changes in OpenBao the secret is refreshed within an hour and Relo
 - **Image version** shows as `dev` in the hub's build info: the shared candidate build passes no `VERSION` build argument.
 - **Not monitored yet**: add `https://app.harnessly.ru/readyz` to `manual/monitoring/heartbeat.yml` of k8s-infra once DNS
   is live (adding it earlier pages the duty person for a name that does not exist).
+
+## Sites (waiting for the content domain)
+
+The cloud hub publishes sites only with its own content domain, so it ships with `HARNESSLY_SITES_DOMAIN` unset: the
+«Сайты» section and the «Опубликовать» button stay hidden and nothing is routed. Do not use `harnessly.ru` or
+`run.harnessly.ru` for it: the browser must keep site and hub on different registrable domains. When the domain is bought:
+
+1. **DNS**: `*.<sites domain>` A `45.131.97.188` (and the apex, which answers the 404 page with the complaint link).
+2. **Certificate**: a wildcard `*.<sites domain>` with the same DNS-01 issuer as `*.run.harnessly.ru` (the zone must be in
+   the Selectel account of `platform/selectel/dns`).
+3. **Bucket**: an S3 bucket for the sites' files (`sites.s3.*` in the chart; the keys go to OpenBao and the hub's Secret
+   as `HARNESSLY_SITES_S3_ACCESS_KEY` / `HARNESSLY_SITES_S3_SECRET_KEY`). Without it the files go to the data volume.
+4. **Values** in k8s-infra `environments/harnessly-hub/prod/values.yaml`: `sitesDomain: <sites domain>`,
+   `sites.abuseUrl`, the bucket. The chart adds the wildcard host to the ingress.
+5. **Check**: `hub check-config` prints `sites: subdomain …`; deploy a folder with `harnessly site deploy` and open it.
+
+This page is the preparation; nothing in k8s-infra changes until the domain exists.

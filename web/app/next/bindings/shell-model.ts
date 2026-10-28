@@ -381,7 +381,7 @@ export interface IShellModel {
   favorites: ISidebarFavorites;
   machine: IMachineCard | null;
   otherMachines: readonly IMachineChoice[];
-  /** Every machine a new chat may start on, the default (the picked one) first (TCK-3194). */
+  /** Every machine a new chat may start on, the default one first (TCK-3194). */
   startMachines: readonly IMachineChoice[];
   /** The projects and the favorites are the person's, kept by the cluster (TCK-3194). */
   personSidebar: boolean;
@@ -401,8 +401,10 @@ export function useShellModel(): IShellModel {
   const central = useCentral();
   const machines = useMachines();
   // TCK-3194: with the cluster's copy on, the list is the person's, not a machine's: the chats of every machine the
-  // copy is on for, a chat of another machine than the one the person works on («здесь») named by its machine. The
-  // card stays this machine's; the projects and the favorites are the person's once the cluster keeps them (below).
+  // copy is on for, the same list whichever machine the page goes through; a chat's machine is said in its menu only.
+  // No machine is picked in the sidebar then: the card is the open chat's machine (the default one on the start page),
+  // and a new chat's machine is picked in the model's popover. The projects and the favorites are the person's once
+  // the cluster keeps them (below).
   const unified = central.enabled && home !== null;
   const here = unified ? home : active;
   // TCK-3194: the projects and the favorites are the person's too when the cluster keeps them (profile-sidebar.ts):
@@ -491,11 +493,15 @@ export function useShellModel(): IShellModel {
     );
   }, [convs, sharedWaits, shared, here, listedProjects]);
 
-  const activeView = machines?.find((v) => v.machine.id === here) ?? null;
-  const machine = useMemo(() => (activeView ? cardOf(activeView, linkDown) : null), [activeView, linkDown]);
+  // The card is the machine the page works with now: the open chat's (the shell makes it the active one), else here.
+  const cardOn = active ?? here;
+  const cardConnection = useConnection(cardOn);
+  const cardDown = cardConnection?.k === 'stale' || cardConnection?.k === 'offline';
+  const activeView = machines?.find((v) => v.machine.id === cardOn) ?? null;
+  const machine = useMemo(() => (activeView ? cardOf(activeView, cardDown) : null), [activeView, cardDown]);
   const otherMachines = useMemo(
-    () => (machines ?? []).filter((v) => v.machine.id !== here).map(choiceOf),
-    [machines, here],
+    () => (unified ? [] : (machines ?? []).filter((v) => v.machine.id !== here).map(choiceOf)),
+    [unified, machines, here],
   );
   const startMachines = useMemo(
     () =>
@@ -509,11 +515,11 @@ export function useShellModel(): IShellModel {
     () =>
       [...(activeView ? [activeView] : []), ...(machines ?? []).filter((v) => v !== activeView)].flatMap(
         ({ machine: m }): IMachineNotice[] => {
-          const alert = alertOf(m, m.id === here && linkDown);
+          const alert = alertOf(m, (m.id === cardOn && cardDown) || (m.id === here && linkDown));
           return alert && m.health ? [{ id: m.id, name: machineName(m), alert, since: m.health.since }] : [];
         },
       ),
-    [machines, activeView, here, linkDown],
+    [machines, activeView, cardOn, cardDown, here, linkDown],
   );
 
   const actions = useMemo<IChatActions>(() => {
