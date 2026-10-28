@@ -11,6 +11,8 @@ const slide = (id: string): IDeckSlide => ({
   notes: '',
   voice: false,
   seconds: 10,
+  version: 'v1',
+  blank: false,
 });
 const team = (id: string, page: string, at: string, resolved = false): IDeckComment => ({
   id,

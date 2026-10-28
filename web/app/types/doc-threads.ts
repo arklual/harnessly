@@ -89,6 +89,14 @@ export interface IDocAccess {
   publicUrl: string | null;
 }
 
+/** The Markdown of the current version, for editing in place; `markdown` is null when the version has none. */
+export interface IDocSource {
+  markdown: string | null;
+  /** The number of the current version: the base an edit is saved against. */
+  version: number;
+  canEdit: boolean;
+}
+
 export interface IDocDetailResponse {
   doc: IDocSummary;
   threads: IDocThread[];
@@ -149,7 +157,9 @@ export type TDocFrameMessage =
   /** A press or Esc inside the document: cancels an open composer. */
   | { type: 'doc:dismiss' }
   /** Ctrl/Cmd+Alt+M inside the document. */
-  | { type: 'doc:comment-key' };
+  | { type: 'doc:comment-key' }
+  /** A double click on a block: its visible text, to find the block in the Markdown source and edit it. */
+  | { type: 'doc:edit-block'; text: string; tag: string; rect: IDocRect };
 
 export type TDocParentMessage =
   | { type: 'doc:threads'; threads: { id: string; anchor: IDocAnchor; status: TDocThreadStatus }[] }
