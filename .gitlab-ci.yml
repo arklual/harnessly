@@ -7,7 +7,9 @@
 #                  last one, and only for a SHA with a successful MR pipeline (a direct push by a maintainer is not
 #                  released). Full security scans for the baseline.
 #   tag vX.Y.Z  -> only the release: web-dist + build publish the agent / harnessly / runtime binaries to this project's
-#                  generic package registry as agent/<version>/<binary>-<os>-<arch> with a SHA256SUMS file
+#                  generic package registry as agent/<version>/<binary>-<os>-<arch> with a SHA256SUMS file, then
+#                  `llm-platform-machines` hands the version to llm-platform, which pins it and rolls it out by itself
+#                  (llm-platform docs/ticksly/releases.md: the chain and its off switch)
 #   schedule    -> nightly: every check and every security scan on main (catches what a direct push skipped)
 # All of it runs on the cluster runner (ticksly-general-k8s), as the hub jobs do: the docker runner's queue was the
 # pipeline's length. Image, tags, cache and variables live in the hidden jobs `.hl-job` and `.hl-go`, not in
@@ -273,9 +275,12 @@ web:
     - pnpm build
 
 # On a version tag the binaries are built with the web page compiled into the runtime (the webui tag) and published.
+# Both on the release runner (runner-5, protected refs only, TCK-3219): on the project runner a release build queued
+# behind every merge request's checks, 35 minutes and more on 28.10.
 web-dist:
   extends: .hl-job
   stage: build
+  tags: [ticksly-release]
   interruptible: false
   rules:
     - if: '$CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
@@ -299,6 +304,7 @@ web-dist:
 build:
   extends: .hl-go
   stage: build
+  tags: [ticksly-release]
   interruptible: false
   rules:
     - if: '$CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
@@ -333,8 +339,13 @@ build:
 # The next runtime release, cut on main: a patch tag vX.Y.Z when the runtime paths changed since the latest one. The tag
 # starts the tag pipeline above. Only a SHA a merge request pipeline passed: merges are fast-forward, so a merged MR's
 # head is main's SHA; a maintainer's direct push has no such pipeline and is not released (the nightly checks it).
-# The token is the same as the hub's semantic-release (ci-toolbox create-tag): RELEASE_GITLAB_TOKEN if set, else the
-# job token.
+# Nobody cuts these tags by hand any more (TCK-3219): every green merge with a runtime change is a release.
+#
+# The tag is made through the Releases API: the job token may create a release, and the release its tag (as the user of
+# this pipeline; v* is protected for Maintainers), but not a bare tag — POST repository/tags answered 404 with the job
+# token on every merge of 28.10. RELEASE_GITLAB_TOKEN, when set, is used instead, as by the hub's semantic-release.
+# Two pipelines never cut the same version: the resource group runs them one by one, and an older main sees the newer
+# one and leaves the release to it.
 runtime-tag:
   stage: release
   image: docker.io/golang:1.26.5-bookworm
@@ -343,7 +354,6 @@ runtime-tag:
   dependencies: []
   variables:
     GIT_DEPTH: "0"
-    RUNTIME_PATHS: '^(cmd/|internal/|skills/|web/|deploy/(install|container)/|go[.]mod|go[.]sum)'
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     # On a merge request the same steps without the tag: the next version it would cut and the API it needs.
@@ -353,6 +363,7 @@ runtime-tag:
   script:
     - |
       set -eu
+      runtime_paths='^(cmd/|internal/|skills/|web/|deploy/(install|container)/|go[.]mod|go[.]sum)'
       if [ -n "${RELEASE_GITLAB_TOKEN:-}" ]; then auth="PRIVATE-TOKEN: $RELEASE_GITLAB_TOKEN"; else auth="JOB-TOKEN: $CI_JOB_TOKEN"; fi
       api="$CI_API_V4_URL/projects/$CI_PROJECT_ID"
       git fetch --tags --force --quiet origin
@@ -366,7 +377,12 @@ runtime-tag:
       fi
       last="$(git tag -l 'v*' --sort=-v:refname | grep -E '^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$' | head -n1)"
       test -n "$last"
-      if ! git diff --name-only "$last" HEAD | grep -Eq "$RUNTIME_PATHS"; then
+      if ! git merge-base --is-ancestor "$last" HEAD; then
+        echo "the latest tag $last is not behind $CI_COMMIT_SHA: not releasing an older line"; exit 1
+      fi
+      changed="$(git diff --name-only "$last" HEAD)"
+      echo "since $last: $(printf '%s\n' "$changed" | grep -c .) files changed, $(printf '%s\n' "$changed" | grep -Ec "$runtime_paths" || true) in the runtime paths"
+      if ! printf '%s\n' "$changed" | grep -Eq "$runtime_paths"; then
         echo "no runtime change since $last: no release"; exit 0
       fi
       mr="$(curl --fail --silent --show-error --header "$auth" "$api/pipelines?sha=$CI_COMMIT_SHA&source=merge_request_event&status=success&per_page=1")"
@@ -377,32 +393,62 @@ runtime-tag:
       next="v$major.$minor.$((patch + 1))"
       echo "releasing $next (previous $last) at $CI_COMMIT_SHA"
       if [ -n "${DRY_RUN:-}" ]; then echo "dry run: no tag"; exit 0; fi
-      curl --fail --silent --show-error --header "$auth" --request POST \
-        --data-urlencode "tag_name=$next" --data-urlencode "ref=$CI_COMMIT_SHA" \
-        --data-urlencode "message=Runtime $next
+      notes="$(git log --no-merges --format='- %s (%h)' "$last..HEAD" | head -n 40)"
+      body="$(mktemp)"
+      code="$(curl --silent --show-error --output "$body" --write-out '%{http_code}' --header "$auth" --request POST \
+        --data-urlencode "tag_name=$next" --data-urlencode "ref=$CI_COMMIT_SHA" --data-urlencode "name=Runtime $next" \
+        --data-urlencode "tag_message=Runtime $next
 
       Source-SHA: $CI_COMMIT_SHA
       Source-Pipeline: $CI_PIPELINE_ID
       Previous: $last" \
-        "$api/repository/tags" >/dev/null
-      echo "tag $next created"
+        --data-urlencode "description=$notes" \
+        "$api/releases")"
+      if [ "$code" = 201 ]; then echo "tag $next created"; exit 0; fi
+      # Somebody cut the same version at the same moment: fine when it is this very commit.
+      git fetch --tags --force --quiet origin
+      if [ "$(git rev-parse -q --verify "refs/tags/$next^{commit}" || true)" = "$CI_COMMIT_SHA" ]; then
+        echo "tag $next already points at $CI_COMMIT_SHA"; exit 0
+      fi
+      echo "tag $next was not created (HTTP $code):" >&2; head -c 2000 "$body" >&2; echo >&2
+      exit 1
+  after_script:
+    - !reference [.hl-release-alert, after_script]
+
+# A failed release step puts one line into the team's alert chat (alerter, the Grafana webhook inside the cluster: the
+# job runs on the cluster runner); the next good run of the same step closes it. Best effort: an alerter that does not
+# answer never fails the job.
+.hl-release-alert:
+  after_script:
+    - |
+      [ -z "${DRY_RUN:-}" ] || exit 0
+      case "$CI_JOB_STATUS" in success) state=resolved ;; failed) state=firing ;; *) exit 0 ;; esac
+      printf '{"alerts":[{"status":"%s","fingerprint":"release:%s:%s","labels":{"alertname":"Release: %s %s","severity":"warning"},"annotations":{"summary":"%s %s failed on %s","description":"%s"}}]}' \
+        "$state" "$CI_PROJECT_PATH" "$CI_JOB_NAME" "$CI_PROJECT_PATH" "$CI_JOB_NAME" "$CI_PROJECT_PATH" "$CI_JOB_NAME" "${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}" "$CI_JOB_URL" > /tmp/alert.json
+      curl --max-time 5 --silent --fail --output /dev/null -H 'Content-Type: application/json' --data @/tmp/alert.json \
+        http://alerter.observability.svc.cluster.local:8080/grafana && echo "alerter: $state" || echo "alerter did not answer"
 
 # The machines take the new runtime: on a binary tag, once its binaries are published, a pipeline of llm-platform on main
-# with HARNESSLY_VERSION=X.Y.Z (and HARNESSLY_TAG=vX.Y.Z). Off until llm-platform reads it: the project variable
-# LLM_PLATFORM_TRIGGER=true turns it on. The bridge runs as the user of the tag pipeline.
+# with HARNESSLY_VERSION=vX.Y.Z and HARNESSLY_PIPELINE_ID (this pipeline): its job llm-platform-harnessly-bump checks
+# the tag and the package with GitLab, pins the version in machine-agent.env through a merge request that merges itself,
+# and from there llm-platform releases as on any merge. The bridge waits for that job (strategy: depend), so a failed
+# bump shows on this tag pipeline too. On while the project variable LLM_PLATFORM_TRIGGER=true; the one switch that
+# stops harnessly releases from reaching the machines is HARNESSLY_AUTOBUMP=false in llm-platform
+# (llm-platform docs/ticksly/releases.md). The bridge runs as the user of the tag pipeline.
 llm-platform-machines:
   stage: deploy
   needs:
     - job: build
-      artifacts: true
+      artifacts: false
   rules:
     - if: '$LLM_PLATFORM_TRIGGER == "true" && $CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
   variables:
-    HARNESSLY_VERSION: $RUNTIME_VERSION
-    HARNESSLY_TAG: $CI_COMMIT_TAG
+    HARNESSLY_VERSION: $CI_COMMIT_TAG
+    HARNESSLY_PIPELINE_ID: $CI_PIPELINE_ID
   trigger:
     project: harnessly/llm-platform
     branch: main
+    strategy: depend
     forward:
       pipeline_variables: false
 
