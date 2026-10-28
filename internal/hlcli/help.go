@@ -56,6 +56,11 @@ TELEGRAM NOTIFICATIONS (the person's Telegram, connected in Settings → Notific
                                     long text goes as several messages. Write only as the instruction says. Prints
                                     "sent → …", or exits 1 with "refused: <reason> — <why>".
 
+PUBLISH A SITE
+  harnessly site deploy <dir> --name NAME   upload a folder (a build's dist/) as a site and print its address
+  harnessly site list|versions|rollback    see the sites, their versions, go back to an earlier one
+                                    needs --url (the hub) and a deploy token; harnessly site --help has the rest
+
 SECRETS (the safe of this machine: tokens and keys the person put in, outside the chat)
   harnessly secret list             the names in the safe and when each was put and last used (never a value)
   harnessly secret ask NAME --why "what it is for" [--replace]
