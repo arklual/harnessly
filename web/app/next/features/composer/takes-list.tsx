@@ -1,4 +1,4 @@
-// TCK-3244. «Записи»: the person's recordings, newest first — when, how long, what was recognized. A take plays here
+// «Записи»: the person's recordings, newest first — when, how long, what was recognized. A take plays here
 // (one at a time) and downloads; in «+» a tap puts its text into the field, in Settings a take can be deleted. A take
 // whose audio is gone (kept 30 days) keeps its text; one the machine could not recognize says so.
 import '@/next/styles/composer.css';

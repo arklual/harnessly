@@ -1,4 +1,4 @@
-// TCK-3244. «Записи»: the person's recordings, those this browser keeps and those in the cluster, newest first. A take
+// «Записи»: the person's recordings, those this browser keeps and those in the cluster, newest first. A take
 // of this browser plays from its own bytes; one only in the cluster plays from there while its audio is kept (30 days),
 // after that only its text is left. The cluster's list is read when the list is opened.
 import { useEffect, useState } from 'react';

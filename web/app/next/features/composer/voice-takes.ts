@@ -1,4 +1,4 @@
-// TCK-3244. Every dictation is kept in the browser while it is recorded (IndexedDB, a database of its own), so a dropped
+// Every dictation is kept in the browser while it is recorded (IndexedDB, a database of its own), so a dropped
 // link, a release of the machine or F5 does not lose it: what could not be recognized stays as a failed take and is
 // recognized again later, by hand or by itself once the machine is back. A recognized take is kept a day (the «I erased
 // the text» case) and then forgotten. A take still being recorded in another tab writes `seen` every second; a page

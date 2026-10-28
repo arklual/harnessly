@@ -261,7 +261,7 @@ const Composer = (props: IComposerProps) => {
   // While it listens the layer over the field shows the same text: the newest words are in view, the layer scrolls with
   // the field and wraps where the field's scrollbar leaves room.
   const listening = bar !== null;
-  // TCK-3244. The caret follows the dictated words until the person puts it somewhere with a key or the pointer; then it
+  // The caret follows the dictated words until the person puts it somewhere with a key or the pointer; then it
   // stays where they put it (the browser would move it to the end with every new text). On a desktop the field takes
   // the focus when it starts listening, so the person can edit while speaking.
   const ownCaret = useRef<{ moved: boolean; start: number; end: number }>({ moved: false, start: 0, end: 0 });

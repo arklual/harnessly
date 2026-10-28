@@ -1,4 +1,4 @@
-// TCK-3244. Settings → «Записи»: the person's recordings from every machine — play, download, delete. Where the cluster
+// Settings → «Записи»: the person's recordings from every machine — play, download, delete. Where the cluster
 // keeps none (standalone) the list is this browser's own, and the page says so.
 import { useTakes } from '@/next/bindings/use-takes';
 import { Group } from '@/next/features/settings/rows';
