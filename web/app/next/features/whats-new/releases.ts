@@ -17,6 +17,7 @@ export const RELEASES = [
     items: [
       { key: 'same', icon: 'messages-square' },
       { key: 'machine', icon: 'server' },
+      { key: 'publish', icon: 'globe' },
     ],
   },
   {
