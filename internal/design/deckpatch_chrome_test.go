@@ -32,10 +32,7 @@ func TestDeckPatchChromeParity(t *testing.T) {
 		t.Skip("no browser on this machine")
 	}
 	defer l.StopWatching()
-	engine, err := os.ReadFile("newproject/project/support.js")
-	if err != nil {
-		t.Fatal(err)
-	}
+	engine := realEngine(t)
 	cut := func(from, to string) string {
 		s := string(engine)
 		i := strings.Index(s, from)
@@ -359,10 +356,7 @@ func TestDeckBridgeInChrome(t *testing.T) {
 		t.Skip("no browser on this machine")
 	}
 	defer l.StopWatching()
-	engine, err := os.ReadFile("newproject/project/support.js")
-	if err != nil {
-		t.Fatal(err)
-	}
+	engine := realEngine(t)
 	board := strings.Replace(deckBridgeBoard, "<head>", "<head>"+resourcesScript()+`<script data-artifact="demo" src="`+scriptPath+`"></script>`, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {

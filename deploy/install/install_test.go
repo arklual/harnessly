@@ -1353,3 +1353,20 @@ func TestPurgeKeepsAVolumeThatWasThereBefore(t *testing.T) {
 	mustContain(t, "calls", e.calledWith(), "agent unlink (container)\n")
 	mustNotContain(t, "calls", e.calledWith(), "volume rm")
 }
+
+func TestInstallDesignToolsWhereItCan(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	if r := e.run(nil, "--token", "hx_a", "--profile", "dir", "--wait", "2"); r.code != 0 {
+		t.Fatalf("%s\n%s", r.out, r.err)
+	}
+	mustContain(t, "calls", e.calledWith(), "apt-get install -y --no-install-recommends chromium ffmpeg\n")
+	// Asked not to, it installs nothing for designs.
+	e2 := newEnv(t)
+	if r := e2.run([]string{"HARNESSLY_DESIGN_TOOLS=0"}, "--token", "hx_a", "--profile", "dir", "--wait", "2"); r.code != 0 {
+		t.Fatalf("%s\n%s", r.out, r.err)
+	}
+	if strings.Contains(e2.calledWith(), "chromium") {
+		t.Errorf("design tools installed anyway:\n%s", e2.calledWith())
+	}
+}

@@ -5,13 +5,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import DesignlyHome, { type IDesignCard, type TDesignKind } from '@/next/features/designly/designly-home';
 import {
   createDesign,
+  fetchEngine,
   fetchLibrary,
   fetchSystems,
   pinDesign,
   thumbPath,
   type IDesign,
+  type IDesignEngine,
   type IDesignSystem,
 } from '@/next/features/designly/api';
+import type { IDesignlyNotice } from '@/next/features/designly/designly-home';
 import { useLinkRestored } from '@/next/stores/connection';
 import { useConversationList } from '@/next/stores/conversations';
 import { bindDesignConv } from '@/next/bindings/design-conv';
@@ -131,6 +134,37 @@ const useDesignLibrary = (machine: MachineId) => {
   return { cards, error, now, load, onPin, onRetry };
 };
 
+/** The machine's engine, browser and ffmpeg; null until (or unless) the machine answered. */
+const useDesignEngine = (machine: MachineId): IDesignEngine | null => {
+  const [engine, setEngine] = useState<IDesignEngine | null>(null);
+  const restored = useLinkRestored(machine);
+  useEffect(() => {
+    const abort = new AbortController();
+    // An older runtime has no such route: nothing is said then.
+    fetchEngine(machine, abort.signal).then(setEngine, () => undefined);
+    return () => abort.abort();
+  }, [machine, restored]);
+  return engine;
+};
+
+/** What the person is told is missing: the engine first (nothing can be made without it), then the tools. */
+const noticeOf = (engine: IDesignEngine | null): IDesignlyNotice | null => {
+  if (engine === null) return null;
+  if (!engine.ready)
+    return {
+      title: t('next.designly.engine.missing'),
+      text: t('next.designly.engine.missingText'),
+      command: engine.fetch,
+    };
+  const tools = [!engine.chrome && 'Chromium', !engine.ffmpeg && 'ffmpeg'].filter(Boolean).join(', ');
+  if (!tools) return null;
+  return {
+    title: t('next.designly.engine.tools', { tools }),
+    text: t('next.designly.engine.toolsText'),
+    command: null,
+  };
+};
+
 interface IDesignlyLibraryProps {
   machine: MachineId;
   onOpen: (id: string) => void;
@@ -139,8 +173,10 @@ interface IDesignlyLibraryProps {
 /** The library alone, for the right pane: its chat is the field that starts a design, so there is none here. */
 export const DesignlyLibrary = ({ machine, onOpen }: IDesignlyLibraryProps) => {
   const { cards, error, now, onPin, onRetry } = useDesignLibrary(machine);
+  const notice = noticeOf(useDesignEngine(machine));
   return (
     <DesignlyHome
+      notice={notice}
       cards={cards}
       error={error}
       now={now}
@@ -158,6 +194,7 @@ interface IDesignlyViewProps {
 
 const DesignlyView = ({ machine }: IDesignlyViewProps) => {
   const { cards, error, now, load, onPin, onRetry } = useDesignLibrary(machine);
+  const notice = noticeOf(useDesignEngine(machine));
   const [systems, setSystems] = useState<IDesignSystem[] | null>(null);
   const restored = useLinkRestored(machine);
 
@@ -203,6 +240,7 @@ const DesignlyView = ({ machine }: IDesignlyViewProps) => {
 
   return (
     <DesignlyHome
+      notice={notice}
       cards={cards}
       error={error}
       now={now}

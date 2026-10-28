@@ -6,7 +6,6 @@
 # The company, its products and services.
 ticksly
 neposvyat
-sinopia
 purplemux
 aphrodite
 sadist

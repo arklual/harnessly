@@ -79,6 +79,8 @@ DESIGN PROJECTS
                                     give every project of a library its meta/ (pages with ids); board files untouched
   harnessly design kit install ID VERSION TARBALL|URL    install a UI kit version for boards ("design kit --help")
   harnessly design kit list                              the installed kits
+  harnessly design engine fetch     fetch the board engine with your own Claude account ("design engine --help")
+  harnessly design engine status    what this machine has for designs: engine, browser, ffmpeg
   <page> is a page's id, its file or its title. project/canvas.json is built from meta/: do not edit it by hand.
 
 HTTP API
