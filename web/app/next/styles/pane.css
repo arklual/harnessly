@@ -749,6 +749,12 @@ input.hx-tbrowser__url:focus {
   background: #fff;
   animation: hx-tb-in 560ms var(--hx-ease-out) backwards;
 }
+.hx-tbrowser__frame[data-theme='dark'] {
+  color-scheme: dark;
+}
+.hx-tbrowser__frame[data-theme='light'] {
+  color-scheme: light;
+}
 .hx-tbrowser__note {
   padding: 28px 12px;
   color: var(--hx-fg-3);

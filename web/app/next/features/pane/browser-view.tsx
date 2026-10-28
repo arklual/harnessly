@@ -21,6 +21,8 @@ export interface IBrowserViewProps {
   /** Asks for the servers again. */
   onRetryPorts: () => void;
   reloadKey: number;
+  /** The app's theme: the page inside is told it (prefers-color-scheme). */
+  theme: 'light' | 'dark';
   onGo: (address: IAddress) => void;
   onHistory: (step: -1 | 1) => void;
   onReload: () => void;
@@ -158,6 +160,7 @@ const BrowserView = (props: IBrowserViewProps) => {
           <iframe
             key={reloadKey}
             className="hx-tbrowser__frame"
+            data-theme={props.theme}
             src={src}
             title={address}
             allow="clipboard-write"

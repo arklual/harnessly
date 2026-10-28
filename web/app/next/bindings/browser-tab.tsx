@@ -1,15 +1,14 @@
 // One browser tab of the pane: the page in a preview slot of the machine, asked for again on every address and reload.
 import { useEffect, useState } from 'react';
 import BrowserView from '@/next/features/pane/browser-view';
-import { fetchPorts, openPreview, type IListeningPort } from '@/next/core/net/preview';
+import { fetchPorts, openPreview, slotNonce, type IListeningPort } from '@/next/core/net/preview';
+import { neighboursOf } from '@/next/features/pane/neighbours';
+import { slotLeases } from '@/next/features/pane/slot-lease';
+import { useTheme } from '@/platform/theme';
 import { useLinkRestored } from '@/next/stores/connection';
 import { t } from '@/next/i18n';
 import type { Conversation } from '@/next/protocol/v2';
 import type { TTab } from '@/next/features/pane/pane-tabs';
-
-/** Browser tabs take these slots: ports one, sites another (the runtime keeps 1–6 for ports, 7–8 for sites). */
-const PORT_SLOT = 3;
-const SITE_SLOT = 7;
 
 interface IBrowserTabProps {
   conv: Conversation;
@@ -28,41 +27,77 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
     setHeard(asked);
     setReloadKey((n) => n + 1);
   }
-  const [slot, setSlot] = useState<{ key: string; src: string | null; error: string | null } | null>(null);
+  const [slot, setSlot] = useState<{
+    key: string;
+    src: string | null;
+    error: string | null;
+    slot: number | null;
+    nonce: string | null;
+  } | null>(null);
   const [ports, setPorts] = useState<IListeningPort[] | null>(null);
   const [portsError, setPortsError] = useState<string | null>(null);
   const [portsAttempt, setPortsAttempt] = useState(0);
   const restored = useLinkRestored(conv.machineId);
+  const { resolvedTheme } = useTheme();
   const at = tab.hist[tab.hi] ?? null;
   const key = at ? `${at.text}|${reloadKey}` : '';
 
   useEffect(() => {
     if (!at) return;
     let live = true;
-    const slotNo = at.target.kind === 'port' ? PORT_SLOT : SITE_SLOT;
-    const asked = `${at.text}|${reloadKey}`;
     const { target } = at;
-    // A port nobody listens on gets words, not the browser's broken page in the frame.
-    const down =
+    const asked = `${at.text}|${reloadKey}`;
+    const failed = (error: string) => setSlot({ key: asked, src: null, error, slot: null, nonce: null });
+    // Every tab holds a slot of its own: a second tab on the same one would take the first one's page over.
+    const slotNo = slotLeases.lease(target.kind === 'port' ? 'port' : 'site', tab.id);
+    // The machine's servers say whether a port is down and which other servers the page leans on (an MFE's remotes).
+    const listing =
       target.kind === 'port'
-        ? fetchPorts(conv.machineId, []).then(
-            (list) => !list.some((p) => p.port === target.port),
-            () => false,
+        ? fetchPorts(conv.machineId, [conv.cwd]).then(
+            (list) => list,
+            () => null,
           )
-        : Promise.resolve(false);
-    Promise.all([openPreview(conv.machineId, target, slotNo, at.path), down]).then(
-      ([opened, isDown]) => {
+        : Promise.resolve(null);
+    listing
+      .then((list) => {
         if (!live) return;
-        if (isDown && target.kind === 'port')
-          setSlot({ key: asked, src: null, error: t('next.pane.portDown', { port: target.port }) });
-        else setSlot({ key: asked, src: opened.enterUrl, error: null });
-      },
-      (failure: Error) => live && setSlot({ key: asked, src: null, error: failure.message }),
-    );
+        if (target.kind === 'port' && list !== null && !list.some((p) => p.port === target.port)) {
+          failed(t('next.pane.portDown', { port: target.port }));
+          return;
+        }
+        const neighbours = target.kind === 'port' && list !== null ? neighboursOf(list, target.port) : [];
+        return openPreview(conv.machineId, target, slotNo, at.path, neighbours).then((opened) => {
+          if (live)
+            setSlot({ key: asked, src: opened.enterUrl, error: null, slot: slotNo, nonce: opened.nonce });
+        });
+      })
+      .catch((failure: Error) => live && failed(failure.message));
     return () => {
       live = false;
     };
-  }, [conv.machineId, at, reloadKey]);
+  }, [conv.machineId, conv.cwd, tab.id, at, reloadKey]);
+
+  // The tab's slot went to a tab used less recently; it asks again, and gets another.
+  useEffect(
+    () =>
+      slotLeases.onTaken((taken) => {
+        if (taken === tab.id) setReloadKey((n) => n + 1);
+      }),
+    [tab.id],
+  );
+
+  // Another window (or the older panels) opened the slot: its cookie is not ours any more.
+  const heldSlot = slot?.slot ?? null;
+  const heldNonce = slot?.nonce ?? null;
+  useEffect(() => {
+    if (heldSlot === null) return;
+    const check = () => {
+      const now = slotNonce(heldSlot);
+      if (now !== null && now !== heldNonce) setReloadKey((n) => n + 1);
+    };
+    window.addEventListener('storage', check);
+    return () => window.removeEventListener('storage', check);
+  }, [heldSlot, heldNonce]);
 
   const empty = at === null;
   useEffect(() => {
@@ -95,6 +130,7 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
         setPortsAttempt((n) => n + 1);
       }}
       reloadKey={reloadKey}
+      theme={resolvedTheme}
       onGo={(next) => onChange({ ...tab, hist: [...tab.hist.slice(0, tab.hi + 1), next], hi: tab.hi + 1 })}
       onHistory={(step) =>
         onChange({ ...tab, hi: Math.max(0, Math.min(tab.hist.length - 1, tab.hi + step)) })
