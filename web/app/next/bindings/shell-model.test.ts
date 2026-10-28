@@ -164,7 +164,7 @@ describe("a chat's terminal", () => {
   });
 });
 
-describe('the one list of every machine (TCK-3194)', () => {
+describe('the one list of every machine', () => {
   const conv = (id: string, machineId: string) => ({ id, machineId }) as unknown as Conversation;
 
   const list = [

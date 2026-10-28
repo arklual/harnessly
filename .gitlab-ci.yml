@@ -240,6 +240,8 @@ gitleaks:
 oss-leak-check:
   extends: .hl-go
   stage: verify
+  # A warning on merge requests: the export runs the same check and refuses to publish a tree that fails it.
+  allow_failure: true
   cache: []
   variables:
     GITLEAKS_VERSION: "8.30.1"

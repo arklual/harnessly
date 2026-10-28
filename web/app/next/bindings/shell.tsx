@@ -268,7 +268,7 @@ const Shell = ({ owner }: IShellProps) => {
   const bg = useChatBackground(stageId && isConvId(stageId) ? stageId : null, chatMachine, now);
   const present = stageId !== null && chatMachine !== null;
 
-  // The machine of the open chat holds the open conversation's channel. TCK-3194: with the one list of every machine,
+  // The machine of the open chat holds the open conversation's channel. With the one list of every machine,
   // the start page is the machine the person works on again, so a new chat starts there and not on the last one opened.
   const home = useHomeMachine();
   const oneList = useCentral().enabled;
