@@ -923,5 +923,12 @@
   "next.delivered.zipEmpty": "Архив пуст",
   "next.delivered.saveOnly": "Этот файл открывается своей программой: скачайте его.",
   "next.rowMenu.onVm": "На ВМ {machine}",
-  "next.rowMenu.moveVm": "Продолжить на другой ВМ"
+  "next.rowMenu.moveVm": "Продолжить на другой ВМ",
+  "next.made.title": "Сделано в этом чате",
+  "next.made.doc": "Документ",
+  "next.made.board": "Доска",
+  "next.made.design": "Дизайн",
+  "next.made.site": "Сайт",
+  "next.made.slides": "Презентация",
+  "next.made.ds": "Дизайн-система"
 }

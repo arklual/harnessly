@@ -871,5 +871,12 @@
   "next.delivered.zipEmpty": "The archive is empty",
   "next.delivered.saveOnly": "This file opens in its own program: download it.",
   "next.rowMenu.onVm": "On {machine}",
-  "next.rowMenu.moveVm": "Continue on another machine"
+  "next.rowMenu.moveVm": "Continue on another machine",
+  "next.made.title": "Made in this chat",
+  "next.made.doc": "Document",
+  "next.made.board": "Board",
+  "next.made.design": "Design",
+  "next.made.site": "Site",
+  "next.made.slides": "Slides",
+  "next.made.ds": "Design system"
 }
