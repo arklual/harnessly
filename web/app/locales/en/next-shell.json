@@ -860,5 +860,6 @@
   "next.delivered.zipFailed": "The archive did not open",
   "next.delivered.zipEmpty": "The archive is empty",
   "next.delivered.saveOnly": "This file opens in its own program: download it.",
+  "next.rowMenu.onVm": "On {machine}",
   "next.rowMenu.moveVm": "Continue on another machine"
 }

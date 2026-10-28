@@ -2,6 +2,8 @@
   "next.whatsNew.title": "What's new",
   "next.whatsNew.ok": "Got it",
   "next.whatsNew.close": "Close",
+  "next.whatsNew.2026-10-28c.login.title": "Sign in right in the chat",
+  "next.whatsNew.2026-10-28c.login.text": "When the Claude or Codex sign-in expires, the chat shows a «Sign in with subscription» button — no terminal, no hunting through settings. Once signed in, one button sends the message again.",
   "next.whatsNew.2026-10-28b.folders.title": "Shared projects and favorites",
   "next.whatsNew.2026-10-28b.folders.text": "Folders and favorites are one for all your machines: nothing disappears when you switch.",
   "next.whatsNew.2026-10-28b.machine.title": "A chat on any machine",

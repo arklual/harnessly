@@ -2,6 +2,8 @@
   "next.whatsNew.title": "Что нового",
   "next.whatsNew.ok": "Понятно",
   "next.whatsNew.close": "Закрыть",
+  "next.whatsNew.2026-10-28c.login.title": "Вход прямо в чате",
+  "next.whatsNew.2026-10-28c.login.text": "Если вход в Claude или Codex истёк, в чате появится кнопка «Войти по подписке» — без терминала и поиска настроек. После входа сообщение отправляется ещё раз одной кнопкой.",
   "next.whatsNew.2026-10-28b.folders.title": "Общие проекты и избранное",
   "next.whatsNew.2026-10-28b.folders.text": "Папки и избранное одни на все ваши машины: при смене машины ничего не пропадает.",
   "next.whatsNew.2026-10-28b.machine.title": "Чат на любой машине",

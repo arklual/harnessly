@@ -432,6 +432,7 @@ export function useShellModel(): IShellModel {
       const view = views.get(m);
       return view ? machineName(view.machine) : (central.names.get(m) ?? m);
     };
+    const several = new Set([...views.keys(), ...convs.map((c) => c.machineId)]).size > 1;
     const projectOfChat = (c: Conversation): string | null => {
       if (projectIndex) return chatProjectOf(projectIndex, c.machineId, c.projectId);
       return c.machineId === here ? c.projectId : null;
@@ -446,7 +447,9 @@ export function useShellModel(): IShellModel {
         id: c.id,
         title: c.title || t('next.shellData.untitled'),
         ...chatLookOf(c, c.machineId === here ? !linkDown : !away.has(c.machineId)),
-        ...(c.machineId !== here ? { machine: nameOf(c.machineId) } : {}),
+        // Where the chat lives is said in its menu only; the row is its title.
+        ...(several ? { machine: nameOf(c.machineId) } : {}),
+        ...(!projectIndex && c.machineId !== here ? { projectsElsewhere: true } : {}),
         ...(c.parentId ? { parentId: c.parentId } : {}),
         pinned: c.pinned,
         // The person's projects hold the chats of every machine; a machine's own project (the person's sidebar off)
