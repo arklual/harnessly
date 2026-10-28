@@ -464,8 +464,11 @@ func (v *v2Live) importProjects() {
 func legacyTabOf(record func(string) (wire.Conversation, bool), parse func(string) (string, string, string, bool),
 	conv string) (wire.LegacyTab, error) {
 	rec, ok := record(conv)
-	if !ok || rec.Session == "" {
+	if !ok {
 		return wire.LegacyTab{}, convo.ErrNotFound
+	}
+	if rec.Session == "" {
+		return wire.LegacyTab{}, wire.ErrNoTab
 	}
 	// A tab taken over from Legacy is the conversation itself, whatever the prefix its session was named with.
 	ws, _, tab, ok := parse(rec.Session)

@@ -156,7 +156,7 @@ const useLegacyTab = (conv: Conversation | null): ITab | null => {
     if (!convId || !machineId || settled) return;
     let live = true;
     void loadLegacyTab(machineId, convId).then((res) => {
-      if (live && 'ok' in res) setGot({ conv: convId, legacy: res.value });
+      if (live && 'ok' in res && res.value) setGot({ conv: convId, legacy: res.value });
     });
     return () => {
       live = false;

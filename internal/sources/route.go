@@ -104,7 +104,8 @@ func (rt *Route) Answer(r *http.Request) (int, any, http.Header) {
 		return http.StatusInternalServerError, gate.Raw{ContentType: "text/plain", Body: []byte("Internal Server Error")}, h
 	}
 	if !found {
-		return nodejson.Answer(r, http.StatusNotFound, errorBody("Transcript not found"), h)
+		// No transcript yet (a chat that has not written its first line): nothing found, not an error.
+		return nodejson.Answer(r, http.StatusOK, jsvalue.NewObject("links", []any{}, "workPaths", []any{}, "complete", false), h)
 	}
 	return nodejson.Answer(r, http.StatusOK, res.Value(), h)
 }
