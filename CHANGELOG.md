@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Video: a guest link to a video plays the published MP4 in 16:9 or 9:16 with chapters, a comment strip and range select; the link index says `deck.type: video` with its formats and length (TCK-3231).
 - Releases: a `vX.Y.Z` tag publishes archives for linux and macOS (amd64, arm64) with `checksums.txt` signed keyless with cosign
   (`checksums.txt.sigstore.json`) and a build provenance attestation, and a multi-arch container image
   `ghcr.io/ly-solutions/harnessly` (`X.Y.Z`, `X.Y`, `latest`, and `-with-agents`), signed and attested. `docs/deploy.md` starts
