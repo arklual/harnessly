@@ -84,6 +84,9 @@ export type LimitWindow = (typeof LIMIT_WINDOWS)[number];
 /** Why the runtime went on by itself: the usage limit reset, or a restart cut a turn short. */
 export const AUTO_CONTINUE_WHYS = ['limit', 'restart'] as const;
 export type AutoContinueWhy = (typeof AUTO_CONTINUE_WHYS)[number];
+/** A screen the person left open in the agent's terminal (their /login, a picker) that was closed for a message. */
+export const TERMINAL_ASIDES = ['login', 'model', 'effort'] as const;
+export type TerminalAside = (typeof TERMINAL_ASIDES)[number];
 /** What `limit` asks of a chat held on its usage limit: go on now, do not go on by itself, go on by itself again. */
 export const LIMIT_ACTIONS = ['now', 'cancel', 'auto'] as const;
 export type LimitAction = (typeof LIMIT_ACTIONS)[number];
@@ -1442,6 +1445,8 @@ export interface Message {
   kind: MessageKind;
   /** Set on a message the runtime wrote itself to go on: drawn as a quiet line, not as the person's words. */
   auto?: AutoContinueWhy;
+  /** The screen of the terminal that was closed before the message went in; absent when nothing was in the way. */
+  cleared?: TerminalAside;
   createdAt: Ms;
   attempts: number;
   state: MessageState;
@@ -2745,7 +2750,7 @@ const message: Decoder<Message> = object(
     state: messageState,
     rev: seq,
   },
-  { refs: messageRefs, auto: oneOf(AUTO_CONTINUE_WHYS) },
+  { refs: messageRefs, auto: oneOf(AUTO_CONTINUE_WHYS), cleared: oneOf(TERMINAL_ASIDES) },
 );
 const messageHanded: Decoder<MessageHanded> = object({
   at: ms,

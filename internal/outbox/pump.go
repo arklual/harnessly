@@ -290,6 +290,12 @@ func (b *Box) Typed(clientID string, res typist.Result, now time.Time) Change {
 		return ch
 	}
 	b.typing = false
+	if res.Cleared != "" && r.Message.Cleared == "" {
+		// The chat says under the message that the person's screen in the terminal was closed for it.
+		r.Message.Cleared = wire.TerminalAside(res.Cleared)
+		r.Message.Rev++
+		ch.add(wire.MessageUpsertEv{Message: r.Message})
+	}
 	if r.recheck {
 		// Its Enter again for a message in-input: the message is still waiting for the agent. A try that pressed it
 		// restarts the wait; one that did not (the screen changed, a key failed) leaves it be; one whose Enters all

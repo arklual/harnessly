@@ -2,6 +2,8 @@
   "next.whatsNew.title": "What's new",
   "next.whatsNew.ok": "Got it",
   "next.whatsNew.close": "Close",
+  "next.whatsNew.2026-10-28h.terminal.title": "Messages get through an open terminal menu",
+  "next.whatsNew.2026-10-28h.terminal.text": "If the sign-in menu or the model picker was left open in the agent's terminal, the chat closes it, sends the message and says so under it.",
   "next.whatsNew.2026-10-28g.account.title": "Which account a machine has",
   "next.whatsNew.2026-10-28g.account.text": "Models and keys and the sign-in card show which account Claude and Codex signed in with on this machine. If there are two, you get a warning: that can get the subscription blocked.",
   "next.whatsNew.2026-10-28e.takes.title": "Recordings at hand",
