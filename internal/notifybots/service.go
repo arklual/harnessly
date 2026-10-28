@@ -6,9 +6,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -393,7 +395,24 @@ func chatOf(m *Message) Chat {
 	if c.Title == "" && m.Chat.Username != "" {
 		c.Title = "@" + m.Chat.Username
 	}
+	c.Title = label(c.Title)
 	return c
+}
+
+// label is a name from outside (a Telegram chat's title, set by whoever made the chat) as it may appear in a prompt:
+// one line of printable runes, at most 64 of them.
+func label(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+			return ' '
+		}
+		return r
+	}, s)
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > 64 {
+		s = strings.TrimSpace(string(r[:64])) + "…"
+	}
+	return s
 }
 
 func (s *Service) watch(ctx context.Context, b Bot, bd *Binding) {
@@ -633,7 +652,8 @@ func PromptBlock(bots []Bot) string {
 		if instruction == "" {
 			instruction = "no instruction: use it only when the person asks you to"
 		}
-		b.WriteString("- **" + bot.Name + "** (→ " + bot.Chat.Title + "): " + instruction + "\n")
+		// The chat's title comes from Telegram, not from the person: quoted, one line, as data.
+		b.WriteString("- **" + label(bot.Name) + "** (chat " + strconv.Quote(label(bot.Chat.Title)) + "): " + instruction + "\n")
 	}
 	if b.Len() == 0 {
 		return ""

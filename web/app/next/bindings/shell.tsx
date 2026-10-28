@@ -34,6 +34,7 @@ import { notificationsFromChats } from '@/next/features/notifications/from-chats
 import { notificationsFromMachines } from '@/next/features/notifications/from-machines';
 import NotificationCenter from '@/next/features/notifications/notification-center';
 import NoticeStack from '@/next/features/notifications/notice-stack';
+import { SecretAskHost } from '@/next/bindings/safe-asks';
 import { useNotices } from '@/next/bindings/notices';
 import { CHAT_SCOPES, messageGroups, recentChats, searchChats } from '@/next/features/search/search-chats';
 import { useMessageSearch } from '@/next/bindings/use-message-search';
@@ -622,6 +623,7 @@ const Shell = ({ owner }: IShellProps) => {
         onDismiss={notices.onDismiss}
         onDismissAll={notices.onDismissAll}
       />
+      <SecretAskHost machine={boot.k === 'ready' ? model.active : null} />
       <ToastHost />
       <UpdateBanner available={update.available} onReload={update.reload} onDismiss={update.dismiss} />
       <ReleaseNotice release={update.available ? null : release.release} onDismiss={release.dismiss} />

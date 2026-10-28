@@ -61,18 +61,21 @@ the request with its own secret, the gateway checks it and forwards it signed wi
 
 ## Telegram notifications
 
-The person links Telegram bots in Settings → Notifications, each with an instruction of when to use it.
-`harnessly notify` and `harnessly notify send --bot NAME TEXT` are clients of these routes. The runtime holds the bots'
-tokens and calls Telegram itself; no answer carries a token.
+The person connects their Telegram to harnessly's shared bot in Settings → Notifications, with one instruction of when
+agents should write; where allowed, they may also link bots of their own, each with its instruction.
+`harnessly notify` and `harnessly notify send [--bot NAME] TEXT` are clients of these routes. No answer carries a token,
+and the shared bot's token is never on the machine.
 
 | Route | What |
 | --- | --- |
-| `GET /api/cli/notify/bots` | `{bots: [{id, name, username, chat, bound, instruction}]}`: `chat` is the bound chat's title, `bound` false while the person has not bound one |
-| `POST /api/cli/notify/send` | body `{bot, text, silent?, session?}`: `bot` is a name (any case), an `@username` or an id. `text` is markdown-ish (`**bold**`, `` `code` ``, fenced blocks, `[links](https://…)`), sent as Telegram HTML, as several messages when it is long. Answers `{bot, chat, messages}` |
+| `GET /api/cli/notify/bots` | `{bots: [{id, name, username, chat, bound, instruction}], shared: {enabled, bot, linked, chat, instruction}}`: `shared` is the person's Telegram through the shared bot; `bots` are the person's own (empty while those are off), `chat` the bound chat's title, `bound` false while the person has not bound one |
+| `POST /api/cli/notify/send` | body `{bot?, text, silent?, session?}`: without `bot` the text goes to the person's Telegram through the shared bot; `bot` is a bot of their own by name (any case), `@username` or id. `text` is markdown-ish (`**bold**`, `` `code` ``, fenced blocks, `[links](https://…)`), sent as Telegram HTML, as several messages when it is long. Answers `{bot, chat, messages}` |
 
-Refusals are `{error, detail?}`: `not-found`, `ambiguous` (409), `not-bound`, `empty`, `too-long` (16000 characters at
-most), `rate-limited` (429, 20 messages a minute through one bot), `chat-gone` (the bot was removed from the chat or
-blocked), `invalid-token`, `unreachable` (502), `rejected`. Use a bot only as its instruction says.
+Refusals are `{error, detail?}`: `not-linked` (409, the person has not connected Telegram), `no-shared` (404, no shared
+bot here), `offline` (503, the platform did not answer), `disabled` (403, bots of the person's own are off), `not-found`,
+`ambiguous` (409), `not-bound`, `empty`, `too-long` (16000 characters at most), `rate-limited` (429, 20 messages a
+minute), `chat-gone` (the bot was removed from the chat or blocked), `invalid-token`, `unreachable` (502), `rejected`.
+Write only as the person's instruction says.
 
 ## Asking a person
 

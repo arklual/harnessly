@@ -21,13 +21,13 @@ const (
 	exitNoAnswer    = 4
 )
 
-// exitCode is an outcome that is not an error but needs its own exit code.
-type exitCode struct {
+// askExit is an outcome that is not an error but needs its own exit code.
+type askExit struct {
 	code int
 	msg  string
 }
 
-func (e exitCode) Error() string { return e.msg }
+func (e askExit) Error() string { return e.msg }
 
 type askReply struct {
 	From struct {
@@ -310,21 +310,21 @@ func (c *cli) askOutcome(a askView) error {
 		case "changes":
 			say("changes requested by %s%s\n", ans.who(), via)
 			others()
-			return exitCode{exitNotApproved, ""}
+			return askExit{exitNotApproved, ""}
 		case "comment":
 			say("not approved — %s commented%s: %s\n", ans.who(), via, ans.Text)
 			others()
-			return exitCode{exitNotApproved, ""}
+			return askExit{exitNotApproved, ""}
 		}
 		say("answered by %s%s: %s\n", ans.who(), via, ans.Text)
 		others()
 		return nil
 	case "timeout":
 		say("no answer in time from %s: decide yourself, or ask again later\n", a.who())
-		return exitCode{exitNoAnswer, ""}
+		return askExit{exitNoAnswer, ""}
 	case "cancelled":
 		say("the question was called off\n")
-		return exitCode{exitNoAnswer, ""}
+		return askExit{exitNoAnswer, ""}
 	}
 	return fail("the question could not be sent: %s", a.Error)
 }

@@ -19,6 +19,7 @@ export const ROUTE = {
 export const SETTINGS_SECTIONS = [
   'general',
   'notifications',
+  'safe',
   'accounts',
   'claude',
   'codex',

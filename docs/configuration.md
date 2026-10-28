@@ -126,6 +126,8 @@ and the kill switch are in [hub/machine.md](hub/machine.md).
 | `RUNTIME_UPLOAD_HEADER_PREFIXES` | prefixes of an upload's headers (`<prefix>filename` and the like), the current one first, comma-separated (default `x-harnessly-`) |
 | `RUNTIME_SESSION_MEMORY_DIRS` | folders whose `<entry>/memory` hold synced copies of memory notes, comma-separated (Claude Code's `projects` is always read) |
 | `RUNTIME_SECRET_CONFIG_DIRS` | home-relative folders holding credentials (`.config/<app>`), refused by the viewer like `.ssh`, comma-separated |
+| `RUNTIME_SECRETS_KEY_FILE` | the safe's key (32 bytes, created on the first secret): default `$XDG_STATE_HOME/harnessly/safe.key`, else `~/.local/state/harnessly/safe.key`, outside the data folder ([the safe](safe.md)) |
+| `RUNTIME_SECRETS_FILES_DIR` | where `harnessly secret file` writes its short-lived files (default `/dev/shm`, else the system temp folder; a `harnessly-safe-<uid>` folder inside) |
 | `RUNTIME_DATA_DIR_LABEL` | how messages name the data folder (default `~/` and its path under the home) |
 | `RUNTIME_CHECKPOINT_NAMESPACE`, `RUNTIME_CHECKPOINT_TMP_TAG` | the turn checkpoints' git refs (`refs/<ns>/checkpoints/`, `refs/<ns>/saved/`) and author (`<ns>@localhost`), default `harnessly`; and the tag of the files a rewind stages (`<file>.<tag>-<hex>.tmp`, default `hs`) |
 
@@ -139,6 +141,9 @@ and the kill switch are in [hub/machine.md](hub/machine.md).
 | `RUNTIME_GITLAB_API_ORIGIN` | for tests: the origin the GitLab API is read from instead of `https://<host>` |
 | `RUNTIME_TRACKER_URL`, `RUNTIME_TRACKER_HOSTS`, `RUNTIME_TRACKER_KEYS` | the issue tracker's origin, the hosts its issue links use (comma-separated) and its project keys (comma-separated; unset: the alternatives of `RUNTIME_TASK_KEY_RE` when it is the plain `^(KEY\|KEY)-…` form), by which the conversation sources tell issues apart |
 | `RUNTIME_ICON_USER_AGENT` | the User-Agent of site icon requests |
+| `RUNTIME_NOTIFY_BOT_TOKEN` | a self-hosted installation's own shared Telegram bot: the runtime reads its messages (a /start with the one-time code links the person's chat, /stop forgets it) and sends through it. Unset: the cloud's shared bot through the machine agent, if the cloud has one |
+| `RUNTIME_NOTIFY_OWN_BOTS` | bots of the person's own by token in Settings → Notifications: `auto` (default) only while there is no shared bot, `on` always, `off` never |
+| `RUNTIME_TELEGRAM_API_URL` | Telegram's Bot API (default `https://api.telegram.org`), for a proxy or a test |
 | `RUNTIME_ORGANIZER_FILE` | the person's organizer (projects, which project a conversation belongs to, pins), a JSON file (unset: those routes stay with the previous runtime) |
 | `GITLAB_SELF_TOKEN`, `GITLAB_TOKEN`, `YOUTRACK_TOKEN` | the person's tokens the `services` slice calls with: the first of `RUNTIME_GITLAB_HOSTS`, any other GitLab, the tracker; when unset, read from a file (`gitlab-self-token`; `gitlab-token` or `glab-token`; `youtrack-token`) in one of the `RUNTIME_SECRET_CONFIG_DIRS` of the home |
 
