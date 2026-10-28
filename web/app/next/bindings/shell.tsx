@@ -123,7 +123,7 @@ const RailSite = (props: Omit<ComponentProps<typeof DesignlySite>, 'maxed'>) => 
   <DesignlySite {...props} maxed={useRail()} />
 );
 
-/** TCK-3194: the cluster's copy of the chats follows the links: asked again when one goes down or comes back. */
+/** The cluster's copy of the chats follows the links: asked again when one goes down or comes back. */
 const useCentralList = () => {
   const links = useAll(connectionStore, (c) =>
     [...c.keys()]

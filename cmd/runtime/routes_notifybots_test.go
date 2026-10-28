@@ -113,13 +113,13 @@ func TestNotifyBotRoutes(t *testing.T) {
 
 	// A chat as a binding leaves it.
 	if _, err := notifybots.Open(dir).Update(id, func(b *notifybots.Bot) error {
-		b.Chat = &notifybots.Chat{ID: 77, Title: "Сергей", Type: "private"}
+		b.Chat = &notifybots.Chat{ID: 77, Title: "Анна", Type: "private"}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
 	code, body = call("GET", "/api/cli/notify/bots", "", cli)
-	if code != http.StatusOK || !strings.Contains(body, `"chat":"Сергей"`) || !strings.Contains(body, `"bound":true`) || strings.Contains(body, "abcdefghij") ||
+	if code != http.StatusOK || !strings.Contains(body, `"chat":"Анна"`) || !strings.Contains(body, `"bound":true`) || strings.Contains(body, "abcdefghij") ||
 		strings.Contains(body, "77") {
 		t.Fatalf("agents' list: %d %s", code, body)
 	}
@@ -162,7 +162,7 @@ func TestWithNotifyBotsPrompt(t *testing.T) {
 		t.Fatalf("no bots: the workspace's own file, got %s", got)
 	}
 	if err := store.Add(notifybots.Bot{ID: "nb_1", Name: "Алерты", Token: notifyToken, Instruction: "когда закончил",
-		Chat: &notifybots.Chat{ID: 1, Title: "Сергей"}}); err != nil {
+		Chat: &notifybots.Chat{ID: 1, Title: "Анна"}}); err != nil {
 		t.Fatal(err)
 	}
 	got := prompt("ws")
@@ -171,7 +171,7 @@ func TestWithNotifyBotsPrompt(t *testing.T) {
 		t.Fatalf("a file of its own: %s %v", got, err)
 	}
 	text := string(raw)
-	if !strings.HasPrefix(text, "# harnessly workspace\n\n## Telegram notifications") || !strings.Contains(text, "**Алерты** (→ Сергей): когда закончил") ||
+	if !strings.HasPrefix(text, "# harnessly workspace\n\n## Telegram notifications") || !strings.Contains(text, "**Алерты** (→ Анна): когда закончил") ||
 		strings.Contains(text, "AAH-") {
 		t.Fatalf("prompt:\n%s", text)
 	}

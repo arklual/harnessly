@@ -31,7 +31,7 @@ var (
 	// A dev server the agent shows: `harnessly open http://localhost:5173`.
 	openCmdRe = regexp.MustCompile(`(?:^|[\s;&|(])harnessly\s+open\s+['"]?(https?://[^\s'"]+)`)
 	// A file handed to the person: `harnessly deliver <path>`.
-	deliverCmdRe = regexp.MustCompile(`(?:^|[\s;&|(])(?:harnessly|ticksly|purplemux)\s+deliver\b`)
+	deliverCmdRe = regexp.MustCompile(`(?:^|[\s;&|(])(?:harnessly)\s+deliver\b`)
 	// --title "…", --title='…', -t "…".
 	titleFlagRe = regexp.MustCompile(`(?:--title|\s-t)[=\s]+(?:"([^"]+)"|'([^']+)'|(\S+))`)
 	// The folder of a design of the library: …/design-artifacts/<id>/….
