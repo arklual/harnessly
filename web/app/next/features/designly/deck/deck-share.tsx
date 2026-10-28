@@ -151,8 +151,10 @@ const DeckShare = ({ machine, project, title, closing, onAsGuest, video }: IDeck
     at === null ? deckViewOf(next) : videoViewOf({ stats: next.stats, format: at });
   // «Видео» opens the published recording; until there is one guests get the slides (a video's guests a placeholder),
   // and the popover says so.
-  const noDeckVideo = !video && flags.opens === DECK_OPENS.video && deck !== undefined && !deck.published.video;
-  const noVideoMp4 = video !== undefined && videoState !== undefined && !videoState.renders.some((r) => r.published);
+  const noDeckVideo =
+    !video && flags.opens === DECK_OPENS.video && deck !== undefined && !deck.published.video;
+  const noVideoMp4 =
+    video !== undefined && videoState !== undefined && !videoState.renders.some((r) => r.published);
   const comments = link ? link.rights === 'comment' : draft.comments;
   // Any live link opens the deck, so the audience is «Все по ссылке» while one is there, whatever it was made for.
   const audience: TDeckAudience =
@@ -214,7 +216,10 @@ const DeckShare = ({ machine, project, title, closing, onAsGuest, video }: IDeck
     void action.run(`team:${next}`, async () => takeAccess(await putTeam(project, next)));
   };
 
-  const change = (key: string, next: Partial<IDeckLinkFlags & { comments: boolean; format: TVideoFormat }>) => {
+  const change = (
+    key: string,
+    next: Partial<IDeckLinkFlags & { comments: boolean; format: TVideoFormat }>,
+  ) => {
     const merged = { ...flags, comments, format, ...next };
     if (!link) {
       setDraft(merged);
@@ -329,7 +334,11 @@ const DeckShare = ({ machine, project, title, closing, onAsGuest, video }: IDeck
       {video && video.formats.length > 1 && (
         <>
           <div className="hx-deck-share__h">{t('next.video.shell.shareFormat')}</div>
-          <div className="hx-deck-share__seg" role="radiogroup" aria-label={t('next.video.shell.shareFormat')}>
+          <div
+            className="hx-deck-share__seg"
+            role="radiogroup"
+            aria-label={t('next.video.shell.shareFormat')}
+          >
             {video.formats.map((f) => (
               <button
                 key={f}

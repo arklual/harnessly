@@ -54,7 +54,11 @@ const linkWith = (id: string, view: Record<string, unknown> | null): IGuestLink 
 
 describe('the video link of a project', () => {
   it('is the first live link whose view is a video one', () => {
-    const live = [linkWith('a', null), linkWith('b', { v: 1, deck: 'slides' }), linkWith('c', videoViewOf({ stats: false, format: '16:9' }))];
+    const live = [
+      linkWith('a', null),
+      linkWith('b', { v: 1, deck: 'slides' }),
+      linkWith('c', { ...videoViewOf({ stats: false, format: '16:9' }) }),
+    ];
     expect(videoLinkOf(live)?.id).toBe('c');
     expect(videoLinkOf(live.slice(0, 2))).toBeNull();
   });
