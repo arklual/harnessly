@@ -479,5 +479,10 @@
   "next.dockBar.keyOpen": "Модели и ключи",
   "next.outputs.kind.delivery": "Файл",
   "next.delivered.save": "Скачать",
-  "next.dockBar.off": "Машина выключена — сообщение отправить нельзя"
+  "next.dockBar.off": "Машина выключена — сообщение отправить нельзя",
+  "next.loginCard.title": "Вход в {agent} истёк",
+  "next.loginCard.lead": "Войдите заново прямо здесь — терминал не нужен. Потом сообщение можно отправить ещё раз.",
+  "next.loginCard.doneTitle": "Вход в {agent} выполнен",
+  "next.loginCard.doneLead": "Можно продолжать: отправьте сообщение ещё раз.",
+  "next.loginCard.retry": "Отправить ещё раз"
 }
