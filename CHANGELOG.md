@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A chat of another machine than the picked one is written to as it is, on its own machine: no bar over the field, no
+  «Продолжить здесь». The row is the chat's title alone; where the chat lives is the quiet first line of its menu, with
+  «Продолжить на другой ВМ» right under it (TCK-3194).
+
 - The sidebar is the person's, not a machine's: the projects (folders) and the favorites' layout are one document the
   cloud keeps per person (`GET/PUT …/history/sidebar`, written on its revision, a conflict taken and made again), the
   same whichever machine is picked; a project of the person stands for projects of the machines and gets its folder on a

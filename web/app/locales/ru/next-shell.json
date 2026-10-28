@@ -910,5 +910,6 @@
   "next.delivered.zipFailed": "Архив не открылся",
   "next.delivered.zipEmpty": "Архив пуст",
   "next.delivered.saveOnly": "Этот файл открывается своей программой: скачайте его.",
+  "next.rowMenu.onVm": "На ВМ {machine}",
   "next.rowMenu.moveVm": "Продолжить на другой ВМ"
 }

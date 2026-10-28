@@ -422,15 +422,12 @@ const ChatView = ({
                         move.moved ? (
                           <MovedNote moved={move.moved} onOpen={move.openMoved} />
                         ) : (
-                          <>
-                            {move.here}
-                            <ChatDock
-                              conv={conv}
-                              machine={machine}
-                              extra={dockExtra}
-                              handoff={handoff.handoff}
-                            />
-                          </>
+                          <ChatDock
+                            conv={conv}
+                            machine={machine}
+                            extra={dockExtra}
+                            handoff={handoff.handoff}
+                          />
                         )
                       }
                     />
