@@ -312,6 +312,13 @@ const GalleryPane = ({
           portsError={null}
           onRetryPorts={() => {}}
           reloadKey={0}
+          theme="light"
+          title={null}
+          pins={[{ text: 'my.test.ticksly.ru', name: 'Admin (test)' }]}
+          visits={[]}
+          onPin={() => {}}
+          onUnpin={() => {}}
+          onWantPorts={() => {}}
           onGo={() => {}}
           onHistory={() => {}}
           onReload={() => {}}

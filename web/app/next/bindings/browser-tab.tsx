@@ -5,6 +5,10 @@ import { fetchPorts, openPreview, slotNonce, type IListeningPort } from '@/next/
 import { neighboursOf } from '@/next/features/pane/neighbours';
 import { slotLeases } from '@/next/features/pane/slot-lease';
 import { useTheme } from '@/platform/theme';
+import { useBrowserPins } from '@/next/stores/browser-pins';
+import { worthRemembering } from '@/next/features/pane/pins';
+import { useMe, personKey, type MeState } from '@/next/stores/me';
+import { LOCAL_PERSON } from '@/next/core/persist';
 import { useLinkRestored } from '@/next/stores/connection';
 import { t } from '@/next/i18n';
 import type { Conversation } from '@/next/protocol/v2';
@@ -16,6 +20,12 @@ interface IBrowserTabProps {
   onChange: (tab: Extract<TTab, { kind: 'browser' }>) => void;
   onNewTab: () => void;
 }
+
+/** Whose pins these are: the account's, the local person's when nobody signs in; unknown while it loads or failed. */
+const personOf = (me: MeState): string | null => {
+  if (me.k === 'ready') return personKey(me.me);
+  return me.k === 'signed-out' ? LOCAL_PERSON : null;
+};
 
 /** One browser tab: the page in its slot, asked for again on every address and reload. */
 const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
@@ -39,6 +49,9 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
   const [portsAttempt, setPortsAttempt] = useState(0);
   const restored = useLinkRestored(conv.machineId);
   const { resolvedTheme } = useTheme();
+  const me = useMe();
+  const person = personOf(me);
+  const pins = useBrowserPins(person);
   const at = tab.hist[tab.hi] ?? null;
   const key = at ? `${at.text}|${reloadKey}` : '';
 
@@ -99,9 +112,8 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
     return () => window.removeEventListener('storage', check);
   }, [heldSlot, heldNonce]);
 
-  const empty = at === null;
+  // The servers are asked for on every tab: a new tab lists them, the omnibox suggests them.
   useEffect(() => {
-    if (!empty) return;
     const abort = new AbortController();
     fetchPorts(conv.machineId, [conv.cwd], abort.signal).then(
       (list) => {
@@ -114,7 +126,7 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
       },
     );
     return () => abort.abort();
-  }, [conv.machineId, conv.cwd, empty, portsAttempt, restored]);
+  }, [conv.machineId, conv.cwd, portsAttempt, restored]);
 
   return (
     <BrowserView
@@ -129,9 +141,18 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
         setPortsError(null);
         setPortsAttempt((n) => n + 1);
       }}
+      onWantPorts={() => setPortsAttempt((n) => n + 1)}
+      title={at?.title ?? null}
+      pins={pins?.pins ?? null}
+      visits={pins?.visits ?? []}
+      onPin={(pin) => pins?.pin(pin)}
+      onUnpin={(text) => pins?.unpin(text)}
       reloadKey={reloadKey}
       theme={resolvedTheme}
-      onGo={(next) => onChange({ ...tab, hist: [...tab.hist.slice(0, tab.hi + 1), next], hi: tab.hi + 1 })}
+      onGo={(next) => {
+        if (worthRemembering(next)) pins?.visit(next.text);
+        onChange({ ...tab, hist: [...tab.hist.slice(0, tab.hi + 1), next], hi: tab.hi + 1 });
+      }}
       onHistory={(step) =>
         onChange({ ...tab, hi: Math.max(0, Math.min(tab.hist.length - 1, tab.hi + step)) })
       }
