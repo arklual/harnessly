@@ -172,8 +172,8 @@ export const loadOpenTarget = (m: MachineId, conv: ConvId, ref: string): Promise
     limitsOf(m).cmdTimeoutMs,
   );
 
-/** The Legacy tab the conversation runs in; not found until its agent has a tmux session. */
-export const loadLegacyTab = (m: MachineId, conv: ConvId): Promise<PageOutcome<LegacyTab>> =>
+/** The Legacy tab the conversation runs in; null until its agent has a tmux session. */
+export const loadLegacyTab = (m: MachineId, conv: ConvId): Promise<PageOutcome<LegacyTab | null>> =>
   getPage(
     machineApi(m).http(`/conversations/${enc(conv)}/legacy`),
     parsePage.legacy,

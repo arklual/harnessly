@@ -3216,7 +3216,11 @@ export const parsePage = {
     object({ path: str, entries: array(fileEntry), truncated: bool })(v, '$'),
   file: (v: unknown): FileContent => object({ path: id, content: str, revision: id, bytes: int })(v, '$'),
   tasks: (v: unknown): Task[] => array(task)(v, '$'),
-  legacy: (v: unknown): LegacyTab => legacyTab(v, '$'),
+  legacy: (v: unknown): LegacyTab | null => {
+    // A conversation without a tmux session yet answers {"tab":null}.
+    if (typeof v === 'object' && v !== null && 'tab' in v && v.tab === null) return null;
+    return legacyTab(v, '$');
+  },
   open: (v: unknown): OpenTarget => openTarget(v, '$'),
   openRefs: (v: unknown): OpenedRefs => openedRefs(v, '$'),
   messageStatus: (v: unknown): MessageStatuses => object({ messages: array(messageStatus) })(v, '$'),
