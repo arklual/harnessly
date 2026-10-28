@@ -507,11 +507,13 @@ func (a *API) CLIClaims(r *http.Request) Answer {
 				Holder claimHolder `json:"holder"`
 			}{out.Message, claimHolder{o.User, o.Runtime, o.ChatTitle, out.Holder.Since, o.Machine, out.Holder.LastEdit, out.Holder.TurnRunning}}, h)
 		}
-		if out.Lost {
+		if out.Lost || out.Notice != nil {
 			return JSON(r, 409, struct {
-				Error string `json:"error"`
-				Lost  bool   `json:"lost"`
-			}{out.Message, true}, h)
+				Error   string `json:"error"`
+				Lost    bool   `json:"lost,omitempty"`
+				Notice  string `json:"notice,omitempty"`
+				Variant string `json:"variant,omitempty"`
+			}{Error: out.Message, Lost: out.Lost, Notice: noticeKind(out.Notice), Variant: noticeVariant(out.Notice)}, h)
 		}
 		if out.Offline {
 			return JSON(r, 200, struct {
@@ -666,4 +668,18 @@ func (a *API) cliTimeline(r *http.Request, q map[string][]string, h http.Header)
 		Artifact string          `json:"artifact"`
 		Events   []TimelineEvent `json:"events"`
 	}{id, a.L.Timeline(id, from, to)}, h)
+}
+
+func noticeKind(n *SyncNotice) string {
+	if n == nil {
+		return ""
+	}
+	return n.Kind
+}
+
+func noticeVariant(n *SyncNotice) string {
+	if n == nil {
+		return ""
+	}
+	return n.Variant
 }

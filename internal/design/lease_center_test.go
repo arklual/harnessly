@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -352,5 +354,25 @@ func TestLeasesRoute(t *testing.T) {
 	}
 	if ans := leasePost(a, `{"action":"release","project":"p1","board":"Main"}`); ans.Status != 200 {
 		t.Fatalf("release of the page's own: %d", ans.Status)
+	}
+}
+
+// A write that lost by revision (design-sync keeps it in .conflicts) is told to the chat once, before its next edit.
+func TestAChatIsToldItsEditLostByRevisionOnce(t *testing.T) {
+	rig := newLeaseRig(t)
+	dir := filepath.Join(rig.a.Root(), ".conflicts", "p1", "project")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	notice := `{"v":1,"kind":"variant","path":"p1/project/Main.dc.html","kept":".conflicts/p1/project/Main.dc.html.vm-a.20261018-214100","project":"p1","board":"Main.dc.html","variant":"p1-variant-vm-a-20261018-2141","current_rev":7,"by":"roma","by_machine":"runner-2","machine":"vm-a"}`
+	if err := os.WriteFile(filepath.Join(dir, "Main.dc.html.vm-a.20261018-214100.json"), []byte(notice), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := rig.a.ClaimForChat("s-1", "p1", "Main")
+	if err != nil || out.Notice == nil || out.Notice.Kind != "variant" || !strings.Contains(out.Message, "«p1-variant-vm-a-20261018-2141»") || !strings.Contains(out.Message, "roma (runner-2)") {
+		t.Fatalf("notice: %+v %v", out, err)
+	}
+	if again, err := rig.a.ClaimForChat("s-1", "p1", "Main"); err != nil || again.Notice != nil || again.Holder != nil {
+		t.Fatalf("told once, then the edit goes on: %+v %v", again, err)
 	}
 }

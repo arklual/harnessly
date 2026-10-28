@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/user"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -244,6 +245,8 @@ type ClaimOutcome struct {
 	Lost bool
 	// Offline: the design center did not answer; the edit goes on without a lease.
 	Offline bool
+	// Notice: this chat's earlier edit of the board lost to another version by revision (TCK-3254); told once.
+	Notice *SyncNotice
 }
 
 func (l *Library) ClaimForChat(session string, project, board any) (ClaimOutcome, error) {
@@ -266,6 +269,9 @@ func (l *Library) ClaimForChat(session string, project, board any) (ClaimOutcome
 	// A holder of this runtime whose turn has just ended is let go before the board is judged taken.
 	if _, err := l.SweepOwnClaims(l.keeperMissing()); err != nil {
 		return ClaimOutcome{}, err
+	}
+	if n := l.TakeSyncNotice(a.ID, boardFileOf(a, key)); n != nil {
+		return ClaimOutcome{Claim: Claim{Project: a.ID, Board: key}, Notice: n, Message: n.Message()}, nil
 	}
 	owner := ClaimOwner{User: id.Person, Runtime: id.Runtime, TabID: caller.TabID, ChatTitle: caller.ChatTitle}
 	// A runtime without meta/ claims the same page under its old key.
@@ -438,4 +444,12 @@ func (l *Library) shownClaims(claims []Claim) []Claim {
 		out = append(out, c)
 	}
 	return out
+}
+
+// boardFileOf is the file of the board a claim key names; the key itself when no board has it.
+func boardFileOf(a *Artifact, key string) string {
+	if b, ok := boardOfKey(a, key); ok && b.Path != "" {
+		return filepath.Base(b.Path)
+	}
+	return key + dcSuffix
 }
