@@ -81,7 +81,7 @@ func TestHubCheckConfigSaysHowSitesAreReached(t *testing.T) {
 	}
 }
 
-// TestStandaloneSites is the Ticksly way of running sites: no hub, an admin token for the deploy, a gateway's tickets for the viewers.
+// TestStandaloneSites is the gateway way of running sites: no hub, an admin token for the deploy, a gateway's tickets for the viewers.
 func TestStandaloneSites(t *testing.T) {
 	cfg, err := loadSitesConfig(env(sitesEnv(t, nil)))
 	if err != nil {
@@ -103,7 +103,10 @@ func TestStandaloneSites(t *testing.T) {
 	t.Cleanup(func() {
 		cancel()
 		select {
-		case <-done:
+		case err := <-done:
+			if err != nil {
+				t.Errorf("stopped with %v", err)
+			}
 		case <-time.After(10 * time.Second):
 			t.Error("did not stop")
 		}
@@ -141,30 +144,32 @@ func TestStandaloneSites(t *testing.T) {
 	if code, _, _ := do("GET", "/healthz", "", nil); code != 200 {
 		t.Fatalf("healthz %d", code)
 	}
-	if code, _, _ := do("POST", "/api/sites/ticksly", "", map[string]any{"name": "pitch"}); code != 401 {
+	if code, _, _ := do("POST", "/api/sites/acme", "", map[string]any{"name": "pitch"}); code != 401 {
 		t.Fatalf("anonymous create: %d", code)
 	}
-	if code, b, _ := do("POST", "/api/sites/ticksly", "", map[string]any{"name": "pitch", "access": "team"}, admin...); code != 201 {
+	if code, b, _ := do("POST", "/api/sites/acme", "", map[string]any{"name": "pitch", "access": "team"}, admin...); code != 201 {
 		t.Fatalf("create: %d %s", code, b)
 	}
 	html := "<h1>pitch</h1>"
 	sum := sha256.Sum256([]byte(html))
 	h := hex.EncodeToString(sum[:])
-	code, b, _ := do("POST", "/api/sites/ticksly/pitch/deploys", "", map[string]any{"files": map[string]any{"index.html": map[string]any{"hash": h, "size": len(html)}}}, admin...)
+	code, b, _ := do("POST", "/api/sites/acme/pitch/deploys", "", map[string]any{"files": map[string]any{"index.html": map[string]any{"hash": h, "size": len(html)}}}, admin...)
 	if code != 201 {
 		t.Fatalf("begin: %d %s", code, b)
 	}
 	var d struct{ ID string }
-	json.Unmarshal(b, &d)
-	if code, b, _ := do("PUT", "/api/sites/ticksly/pitch/deploys/"+d.ID+"/blobs/"+h, "", html, admin...); code != 204 {
+	if err := json.Unmarshal(b, &d); err != nil {
+		t.Fatal(err)
+	}
+	if code, b, _ := do("PUT", "/api/sites/acme/pitch/deploys/"+d.ID+"/blobs/"+h, "", html, admin...); code != 204 {
 		t.Fatalf("blob: %d %s", code, b)
 	}
-	code, b, _ = do("POST", "/api/sites/ticksly/pitch/deploys/"+d.ID+"/commit", "", map[string]any{}, admin...)
-	if code != 201 || !strings.Contains(string(b), "https://pitch--ticksly.sites.localhost") && !strings.Contains(string(b), "pitch--ticksly.sites.localhost") {
+	code, b, _ = do("POST", "/api/sites/acme/pitch/deploys/"+d.ID+"/commit", "", map[string]any{}, admin...)
+	if code != 201 || !strings.Contains(string(b), "https://pitch--acme.sites.localhost") && !strings.Contains(string(b), "pitch--acme.sites.localhost") {
 		t.Fatalf("commit: %d %s", code, b)
 	}
 
-	host := "pitch--ticksly.sites.localhost"
+	host := "pitch--acme.sites.localhost"
 	// Without a ticket: sent to the gateway.
 	code, _, hdr := do("GET", "/", host, nil, "Accept", "text/html")
 	if code != 302 || !strings.HasPrefix(hdr.Get("Location"), "https://gateway.example.com/enter?host=") {
@@ -185,7 +190,7 @@ func TestStandaloneSites(t *testing.T) {
 		t.Fatalf("with the cookie: %d %q", code, b)
 	}
 	// The management API does not answer on a site's address, and a site's page does not answer on the API's.
-	if code, _, _ := do("GET", "/api/sites/ticksly", host, nil, admin...); code == 200 {
+	if code, _, _ := do("GET", "/api/sites/acme", host, nil, admin...); code == 200 {
 		t.Fatal("the API answered on a site's origin")
 	}
 }

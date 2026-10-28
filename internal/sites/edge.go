@@ -59,8 +59,11 @@ func (s *Service) IsSiteHost(host string) bool {
 func (s *Service) sanitize(r *http.Request) {
 	for k := range r.Header {
 		l := strings.ToLower(k)
-		if strings.HasPrefix(l, "x-ticksly-") || strings.HasPrefix(l, "x-preview-") {
-			delete(r.Header, k)
+		for _, prefix := range s.cfg.StripHeaderPrefixes {
+			if strings.HasPrefix(l, prefix) {
+				delete(r.Header, k)
+				break
+			}
 		}
 	}
 	keep := ""

@@ -9,7 +9,7 @@ func TestValidSiteName(t *testing.T) {
 			t.Errorf("%q: %v", n, err)
 		}
 	}
-	bad := []string{"", "-a", "a-", "a--b", "A", "a_b", "a.b", "www", "api", "admin", "login", "harnessly", "sinopia", "ticksly",
+	bad := []string{"", "-a", "a-", "a--b", "A", "a_b", "a.b", "www", "api", "admin", "login", "harnessly", "sinopia",
 		"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "привет"}
 	for _, n := range bad {
 		if err := ValidSiteName(n); err == nil {

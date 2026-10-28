@@ -88,12 +88,12 @@ func fakeS3(t *testing.T) *httptest.Server {
 		noKey := func() {
 			w.Header().Set("Content-Type", "application/xml")
 			w.WriteHeader(http.StatusNotFound)
-			io.WriteString(w, `<?xml version="1.0"?><Error><Code>NoSuchKey</Code><Message>no</Message></Error>`)
+			_, _ = io.WriteString(w, `<?xml version="1.0"?><Error><Code>NoSuchKey</Code><Message>no</Message></Error>`)
 		}
 		if strings.TrimSuffix(key, "/") == "/sites" {
 			// bucket level: the client asks where the bucket lives
 			w.Header().Set("Content-Type", "application/xml")
-			io.WriteString(w, `<?xml version="1.0"?><LocationConstraint xmlns="http://s3.amazonaws.com/doc/2006-03-01/"></LocationConstraint>`)
+			_, _ = io.WriteString(w, `<?xml version="1.0"?><LocationConstraint xmlns="http://s3.amazonaws.com/doc/2006-03-01/"></LocationConstraint>`)
 			return
 		}
 		switch r.Method {
@@ -114,7 +114,7 @@ func fakeS3(t *testing.T) *httptest.Server {
 			w.Header().Set("ETag", `"x"`)
 			w.Header().Set("Last-Modified", "Mon, 02 Jan 2006 15:04:05 GMT")
 			if r.Method == http.MethodGet {
-				w.Write(b)
+				_, _ = w.Write(b)
 			}
 		case http.MethodDelete:
 			delete(objs, key)

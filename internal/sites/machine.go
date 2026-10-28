@@ -23,8 +23,8 @@ var machineEnc = base64.RawURLEncoding
 
 func (s *Service) machineMAC(payload string) []byte {
 	m := hmac.New(sha256.New, s.cfg.Key)
-	m.Write([]byte("harnessly-sites-machine/v1\x00"))
-	m.Write([]byte(payload))
+	_, _ = m.Write([]byte("harnessly-sites-machine/v1\x00"))
+	_, _ = m.Write([]byte(payload))
 	return m.Sum(nil)
 }
 

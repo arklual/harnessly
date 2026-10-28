@@ -132,7 +132,7 @@ func NewHashReader(r io.Reader) *HashReader { return &HashReader{r: r, h: sha256
 func (h *HashReader) Read(p []byte) (int, error) {
 	n, err := h.r.Read(p)
 	if n > 0 {
-		h.h.Write(p[:n])
+		_, _ = h.h.Write(p[:n]) // a hash never fails to take bytes
 		h.N += int64(n)
 	}
 	return n, err
