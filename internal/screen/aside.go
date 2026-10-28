@@ -13,34 +13,31 @@ const (
 	AsideEffort Aside = "effort" // the /effort slider
 )
 
-const asideLines = 25
+// asideLines is how far above the footer the dialog's own lines are looked for.
+const asideLines = 12
 
 // ClaudeAside reads which aside is up at the bottom of a plain screen. Only screens whose own footer says Esc cancels
 // them count, and only these: the trust dialog and the first-run login say «Esc to cancel» too, and there Esc quits
-// Claude or does nothing — those are never closed.
+// Claude or does nothing — those are never closed. The footer has to be the screen's last line: with the input box up
+// the last lines are the box and its status, so words the agent printed into the transcript never read as a dialog.
 func ClaudeAside(plain string) Aside {
-	lines := tail(trimEndLines(plain), asideLines)
-	var login, escOnly, modelFooter, effortFooter bool
-	for _, line := range lines {
-		text := trim(line)
-		switch {
-		case text == "Esc to cancel":
-			escOnly = true
-		case strings.Contains(text, "Enter to set as default") && strings.Contains(text, "Esc to cancel"):
-			modelFooter = true
-		case strings.Contains(text, "to adjust") && strings.Contains(text, "Esc to cancel"):
-			effortFooter = true
-		case strings.HasPrefix(text, "Select login method:") || strings.HasPrefix(text, "Paste code here if prompted"):
-			login = true
-		}
+	lines := trimmedNonEmpty(plain)
+	if len(lines) == 0 {
+		return NoAside
 	}
+	footer := lines[len(lines)-1]
 	switch {
-	case login && escOnly:
-		return AsideLogin
-	case modelFooter:
+	case strings.Contains(footer, "Enter to set as default") && strings.HasSuffix(footer, "Esc to cancel"):
 		return AsideModel
-	case effortFooter:
+	case strings.Contains(footer, "to adjust") && strings.HasSuffix(footer, "Esc to cancel"):
 		return AsideEffort
+	case footer != "Esc to cancel":
+		return NoAside
+	}
+	for _, text := range tail(lines[:len(lines)-1], asideLines) {
+		if strings.HasPrefix(text, "Select login method:") || strings.HasPrefix(text, "Paste code here if prompted") {
+			return AsideLogin
+		}
 	}
 	return NoAside
 }

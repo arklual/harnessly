@@ -117,7 +117,7 @@ func Decide(m Message, s Screen, provider wire.Provider) Plan {
 		return Plan{Decision: DecideWait}
 	}
 	// The person opened /login or a picker in the terminal and left it: it is closed, then the message goes in.
-	if s.Readable && s.Aside != screen.NoAside && provider != wire.ProviderCodex && !m.EnterOnly {
+	if s.Readable && !s.Busy && s.Aside != screen.NoAside && provider != wire.ProviderCodex && !m.EnterOnly {
 		return Plan{Decision: DecideSend, Dismiss: s.Aside}
 	}
 	// The agent asks a question and the person wrote instead of picking: «Chat about this» closes the dialog and the

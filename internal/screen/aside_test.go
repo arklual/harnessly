@@ -28,3 +28,15 @@ func TestClaudeAside(t *testing.T) {
 		}
 	}
 }
+
+func TestTheAgentsOwnWordsAboveTheBoxAreNoAside(t *testing.T) {
+	raw, err := os.ReadFile("testdata/tui/claude-idle-placeholder.ansi.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	idle := StripANSI(string(raw))
+	printed := "● The login screen reads:\n   Select login method:\n   ❯ 1. Claude account with subscription\n   Esc to cancel\n"
+	if got := ClaudeAside(printed + idle); got != NoAside {
+		t.Fatalf("%q", got)
+	}
+}
