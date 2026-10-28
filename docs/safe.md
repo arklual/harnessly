@@ -75,10 +75,10 @@ Removing a secret is immediate; a file already handed out lives until its time i
 
 ## Next steps (not in v1)
 
-- Sync between a person's machines through the cluster (llm-platform): the hub keeps the values in OpenBao under the
+- Sync between a person's machines through the hub: the hub keeps the values in OpenBao under the
   person's path (`kv/harnessly/<user>/<name>`), the machine fetches one by name over the machine agent's link when a
   command uses it, and Settings → Safe shows where each secret lives. The local safe stays the only store of a
   self-hosted runtime.
-- Telegram notification of a waiting ask (TCK-3232's bot) when the page is closed.
+- Telegram notification of a waiting ask (the shared bot) when the page is closed.
 - The runtime under its own user with the key readable only by it, and per-secret scopes (which conversations or
   folders may use a secret), with an approval prompt for a first use.
