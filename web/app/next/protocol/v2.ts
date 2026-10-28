@@ -1032,6 +1032,15 @@ export interface AgentSettings {
   env: AgentEnvVar[];
   mcp: AgentMcp[];
 }
+/** TCK-3242. An account an agent CLI was signed in with on one of the person's machines, as the cluster keeps it (the
+ *  CLI forgets an account once it signs out). */
+export interface AgentAccountNote {
+  machineId: MachineId;
+  provider: Provider;
+  who: string;
+  firstAt: Ms;
+  lastAt: Ms;
+}
 /** What a write changes; what it does not name stays as it is. A null option value unsets the option. */
 export interface AgentSettingsPatch {
   options?: AgentOption[];
@@ -3193,6 +3202,12 @@ export const parseCentral = {
     object({ enabled: bool, rev: int, doc: nullable(profileSidebar) })(v, '$'),
   sidebarWrite: (v: unknown): ProfileSidebarWrite =>
     object({ rev: int }, { conflict: bool, doc: nullable(profileSidebar) })(v, '$'),
+  agentAccounts: (v: unknown): AgentAccountNote[] =>
+    object({
+      accounts: array(
+        object({ machineId: id, provider: oneOf(PROVIDERS), who: id, firstAt: ms, lastAt: ms }),
+      ),
+    })(v, '$').accounts,
 };
 
 export const parsePage = {

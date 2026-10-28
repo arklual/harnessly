@@ -2,6 +2,8 @@
   "next.whatsNew.title": "What's new",
   "next.whatsNew.ok": "Got it",
   "next.whatsNew.close": "Close",
+  "next.whatsNew.2026-10-28g.account.title": "Which account a machine has",
+  "next.whatsNew.2026-10-28g.account.text": "Models and keys and the sign-in card show which account Claude and Codex signed in with on this machine. If there are two, you get a warning: that can get the subscription blocked.",
   "next.whatsNew.2026-10-28e.takes.title": "Recordings at hand",
   "next.whatsNew.2026-10-28e.takes.text": "«+» → «Recordings»: play, download or put the text into the field. All of them are in Settings → «Recordings».",
   "next.whatsNew.2026-10-28e.keep.title": "Recordings outlive the machine",

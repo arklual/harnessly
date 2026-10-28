@@ -3,6 +3,7 @@
 // find out where the sign-in lives or what «/login» means.
 import { useState } from 'react';
 import LoginPanel from '@/next/features/accounts/login-panel';
+import SeenAccounts from '@/next/features/accounts/seen-accounts';
 import type { ICredentialActions, LoginState } from '@/next/features/accounts/model';
 import { t } from '@/next/i18n';
 import type { AgentAccount, Provider } from '@/next/protocol/v2';
@@ -26,11 +27,13 @@ interface ILoginCardProps {
   actions: Pick<ICredentialActions, 'onLogin' | 'onSubmitCode' | 'onCancelLogin'>;
   /** The login went through on the machine. */
   done: boolean;
+  /** The accounts this machine was signed in with, newest first; undefined while not read. */
+  seen: readonly string[] | undefined;
   /** Sends the turn's message again; null when the turn had none. */
   onRetry: (() => Promise<void>) | null;
 }
 
-const LoginCard = ({ provider, login, actions, done, onRetry }: ILoginCardProps) => {
+const LoginCard = ({ provider, login, actions, done, seen, onRetry }: ILoginCardProps) => {
   const [sending, setSending] = useState(false);
   const agent = t(`next.settings.accounts.name.${provider}`);
   return (
@@ -43,6 +46,7 @@ const LoginCard = ({ provider, login, actions, done, onRetry }: ILoginCardProps)
         <span className="hx-terminalfailure__text">
           {done ? t('next.loginCard.doneLead') : t('next.loginCard.lead')}
         </span>
+        <SeenAccounts seen={seen} />
         {!done && (
           <LoginPanel
             via="subscription"
