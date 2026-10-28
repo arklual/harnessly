@@ -1,6 +1,7 @@
 package design
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/user"
@@ -156,10 +157,12 @@ func (l *Library) SweepOwnClaims(missing map[string]int64) (SweepResult, error) 
 	if missing == nil {
 		missing = map[string]int64{}
 	}
-	return l.SweepClaims(nowMs(), id.Runtime, func(tab string) (ChatView, bool) {
+	res := l.SweepClaims(nowMs(), id.Runtime, func(tab string) (ChatView, bool) {
 		c, ok := chats[tab]
 		return ChatView{State: c.State, Title: c.Title()}, ok
-	}, missing), nil
+	}, missing)
+	l.leaseMem.forget(res.Released)
+	return res, nil
 }
 
 func stem(v string) string { return strings.TrimSuffix(v, dcSuffix) }
@@ -236,6 +239,11 @@ type ClaimOutcome struct {
 	Refreshed bool
 	Holder    *Claim
 	Message   string
+	// Lost: the chat held this board before and the lease is not the one it had (it was taken off, or ran out): the
+	// lease is taken again, but the chat has to read the file anew before it writes.
+	Lost bool
+	// Offline: the design center did not answer; the edit goes on without a lease.
+	Offline bool
 }
 
 func (l *Library) ClaimForChat(session string, project, board any) (ClaimOutcome, error) {
@@ -270,6 +278,9 @@ func (l *Library) ClaimForChat(session string, project, board any) (ClaimOutcome
 		}
 	}
 	res, err := l.ClaimBoard(a.ID, key, owner, nowMs())
+	if errors.Is(err, errLeaseOffline) {
+		return ClaimOutcome{Claim: Claim{Project: a.ID, Board: key}, Offline: true}, nil
+	}
 	if err != nil {
 		return ClaimOutcome{}, err
 	}
@@ -278,6 +289,9 @@ func (l *Library) ClaimForChat(session string, project, board any) (ClaimOutcome
 	}
 	out := ClaimOutcome{Claim: res.Claim, Refreshed: res.Refreshed}
 	out.Claim.Board, out.Page = claimShown(a, res.Claim.Board)
+	if l.leaseMem.lost(caller.TabID, a.ID, key, res.Claim.Since) {
+		out.Lost, out.Message = true, leaseLostMessage(out.Claim.Board)
+	}
 	return out, nil
 }
 
@@ -290,6 +304,9 @@ func (l *Library) claimRefused(a *Artifact, held *Claim, id Identity) (ClaimOutc
 		if c, ok := l.agentChats()[held.Owner.TabID]; ok {
 			local, ws = true, c.WorkspaceID
 		}
+	}
+	if shown.Owner.Machine != "" {
+		return ClaimOutcome{Holder: &shown, Message: leaseHeldMessage(shown, nowMs())}, nil
 	}
 	return ClaimOutcome{Holder: &shown, Message: l.conflictMessage(shown, local, ws, nowMs())}, nil
 }
@@ -321,10 +338,13 @@ func (l *Library) ReleaseForChat(session string, project, board any) ([]Claim, e
 				f.Board = legacy
 				released = append(released, l.ReleaseClaims(f, nowMs())...)
 			}
+			l.leaseMem.forget(released)
 			return l.shownClaims(released), nil
 		}
 	}
-	return l.shownClaims(l.ReleaseClaims(f, nowMs())), nil
+	released := l.ReleaseClaims(f, nowMs())
+	l.leaseMem.forget(released)
+	return l.shownClaims(released), nil
 }
 
 // ClaimLine is a claim as `who` prints it.
