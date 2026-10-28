@@ -15,6 +15,9 @@ import { isShareable } from '@/next/features/filedoc/api';
 import { FileShareButton } from '@/next/features/filedoc/file-share';
 import ToolPane, { TOOLS_TAB, type IPaneTab } from '@/next/features/pane/tool-pane';
 import ToolsLauncher, { type ITool, type IToolGroup } from '@/next/features/pane/tools-launcher';
+import MadeBlock from '@/next/features/pane/made-block';
+import { heldTools, quietTools, toolOfRequest } from '@/next/features/pane/tools-order';
+import { useChatMade } from '@/next/bindings/chat-made';
 import BrowserView from '@/next/features/pane/browser-view';
 import { deliveredViewOf } from '@/next/features/pane/delivered-kind';
 import SideChat from '@/next/features/pane/side-chat';
@@ -23,7 +26,7 @@ import { onOpenSubagent, openSubagent } from '@/next/features/subagents/open';
 import { workflowsOf } from '@/next/features/workflows/run';
 import { onOpenNotePage } from '@/next/features/designly/open-note';
 import { onOpenAttached } from '@/next/features/pane/open-attached';
-import type { MessageRef } from '@/next/protocol/v2';
+import type { MadeItem, MessageRef } from '@/next/protocol/v2';
 import { useSubagents } from '@/next/bindings/subagents';
 import { setPaneOpen } from '@/next/bindings/pane-open';
 import LazyFileEditor from '@/next/features/pane/editor/lazy';
@@ -60,7 +63,7 @@ import { browserAt, placeRequest, type IPaneTabs, type TTab } from '@/next/featu
 import { requestOf, type IPaneIntent, type IPaneRequest } from '@/next/features/pane/intents';
 import { usePaneIntents } from '@/next/bindings/pane-intents';
 import { usePhone } from '@/next/ui/use-media';
-import { chatPaneOf, chatPanes, useChatPane, type IChatPane } from '@/next/stores/pane-state';
+import { chatPaneOf, chatPanes, markUsed, useChatPane, type IChatPane } from '@/next/stores/pane-state';
 import { conversationsStore, convsLoadedStore } from '@/next/stores/conversations';
 
 // The views a tab shows come in their own chunk the first time that tab opens, not with the page (a shell is xterm).
@@ -448,13 +451,20 @@ interface IPaneBodyProps {
   guard: (tabs: readonly string[], run: () => void) => void;
   /** The header's buttons that stand in the strip while the pane is open. */
   strip: ReactNode;
+  /** When each tool was last opened in this chat. */
+  used: Readonly<Record<string, number>>;
+  /** Tools were opened in this chat now. */
+  onUsed: (ids: readonly string[]) => void;
+  /** A thing the chat made is picked in the tools home. */
+  onOpenMade: (item: MadeItem) => void;
 }
 
 const PaneBody = (props: IPaneBodyProps) => {
   const { conv, machineName, tabs, setTabs, active, setActive, edits, guard } = props;
   const [opening, setOpening] = useState(false);
+  const subagents = useSubagents(conv.id);
   const running =
-    useSubagents(conv.id).filter((x) => x.status === 'running').length +
+    subagents.filter((x) => x.status === 'running').length +
     useBackground(conv.id).filter((x) => x.kind === 'workflow' && x.status === 'running').length;
   const shells = hasFeature(conv.machineId, 'terminal');
   const machineTool = hasFeature(conv.machineId, 'machine');
@@ -464,6 +474,8 @@ const PaneBody = (props: IPaneBodyProps) => {
   const tab = legacyTab ? undefined : tabs.find((x) => x.id === active);
   // A kept Legacy tab in front waits for Legacy's pane to come, rather than the tools showing for a moment.
   const launcher = !legacyTab && !tab && !(isLegacyTab(active) && !legacy.on);
+
+  const made = useChatMade(conv, launcher);
 
   const groups: IToolGroup[] = [
     { id: 'chat', label: t('next.pane.chatGroup') },
@@ -554,6 +566,17 @@ const PaneBody = (props: IPaneBodyProps) => {
   ];
   // The design's order inside a group: what the chat did first, then what it made, then what it cost.
   tools.sort((a, b) => rankOf(a.id) - rankOf(b.id));
+  // A chat that used some tools keeps the others in a quiet row: what it opened, and what it holds content for.
+  const held = heldTools({
+    subagents: subagents.length > 0,
+    side: props.side.messages.length > 0,
+    tabKinds: tabs.map((x) => x.kind),
+    pictures: made.holds?.pictures ?? false,
+    documents: made.holds?.documents ?? false,
+    designs: made.holds?.designs ?? false,
+  });
+  const quiet = quietTools(tools, new Set([...held, ...Object.keys(props.used)]));
+  const marked = tools.map((x) => (quiet.has(x.id) ? { ...x, quiet: true } : x));
 
   /** What was picked in the tools opens as a tab beside them, which the tools stay. */
   const add = (next: TTab) => {
@@ -562,6 +585,7 @@ const PaneBody = (props: IPaneBodyProps) => {
   };
 
   const openTool = (id: string) => {
+    props.onUsed([id]);
     if (isLegacyTab(id)) {
       setActive(legacy.open(id));
       return;
@@ -742,8 +766,19 @@ const PaneBody = (props: IPaneBodyProps) => {
       {legacyTab && legacy.render(legacyTab.id)}
       {launcher && (
         <ToolsLauncher
-          tools={tools}
+          tools={marked}
           groups={groups}
+          ready={made.holds !== null}
+          head={
+            <MadeBlock
+              pictures={made.pictures}
+              cards={made.cards}
+              onOpen={(card) => {
+                const item = made.open(card);
+                if (item) props.onOpenMade(item);
+              }}
+            />
+          }
           onOpen={openTool}
           onAddress={(address) => {
             // An address already open in a tab is that tab, not a second one.
@@ -1081,9 +1116,11 @@ export const useRightPane = (
       }
     }
     const active = front ?? tabs.active;
+    const opened = requests.flatMap((request) => toolOfRequest(request) ?? []);
     setState((s) => ({
       ...s,
       tabs: tabs.tabs,
+      used: opened.length > 0 ? markUsed(s.used, opened, Date.now()) : s.used,
       active,
       unread: tabs.unread.filter((x) => x !== active),
     }));
@@ -1220,6 +1257,12 @@ export const useRightPane = (
     else openRef(output.ref);
   };
 
+  // A thing the chat made opens where its kind lives: a design in Designly, a document or a board where the runtime says.
+  const openMade = (item: MadeItem) => {
+    if (item.kind === 'design') openDesign(item.ref);
+    else openRef(item.ref);
+  };
+
   // A place attached to a message (its chip in the field or the feed, a design as it is attached) opens where its kind
   // lives: a design in Designly, a file or a document of the project in the Files, the rest where the runtime says.
   const showAttached = useEffectEvent((ref: Pick<MessageRef, 'kind' | 'id'>) => {
@@ -1264,6 +1307,9 @@ export const useRightPane = (
         edits={edits}
         guard={guard}
         strip={strip}
+        used={state.used}
+        onUsed={(ids) => setState((s) => ({ ...s, used: markUsed(s.used, ids, Date.now()) }))}
+        onOpenMade={openMade}
       />
       {legacy.extras}
     </PaneDrawer>

@@ -34,6 +34,7 @@ export const FEATURES = [
   'fork',
   'handoff',
   'auto-continue',
+  'made',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 export const REACHES = ['online', 'unreachable', 'unknown'] as const;
@@ -619,6 +620,26 @@ export interface Terminal {
 /** `video` is a deck folder with meta/video.json: scenes on a time line rendered to MP4. */
 export type DesignKind = 'site' | 'slides' | 'ds' | 'video';
 export const DESIGN_KINDS: readonly DesignKind[] = ['site', 'slides', 'ds', 'video'];
+
+/** What a chat made, opened or changed that the tools home lists: a document, a board, a design. */
+export const MADE_KINDS = ['doc', 'board', 'design'] as const;
+export type MadeKind = (typeof MADE_KINDS)[number];
+/** ref is the link of a document or a board (a board's ?k= stays: it opens it) or a design's id; title is empty when
+ *  the runtime does not know it. cover and designKind belong to a design. */
+export interface MadeItem {
+  kind: MadeKind;
+  ref: string;
+  title: string;
+  op: OutputOp;
+  at: Ms;
+  cover: string | null;
+  designKind: DesignKind | null;
+}
+/** GET /api/v2/conversations/{id}/made, newest first; `complete` is false while the runtime still reads the transcript. */
+export interface ChatMade {
+  items: MadeItem[];
+  complete: boolean;
+}
 /** What a person may do in a project, weakest first. Absent from a runtime that does not restrict access. */
 export type DesignRole = 'view' | 'comment' | 'edit' | 'manage' | 'owner';
 export const DESIGN_ROLES: readonly DesignRole[] = ['view', 'comment', 'edit', 'manage', 'owner'];
@@ -2339,6 +2360,16 @@ const designArtifact: Decoder<DesignArtifact> = object(
   },
   { touchedBy: array(convId), owner: designOwner, role: designRole },
 );
+const madeItem: Decoder<MadeItem> = object({
+  kind: oneOf(MADE_KINDS),
+  ref: id,
+  title: str,
+  op: oneOf(OUTPUT_OPS),
+  at: ms,
+  cover: nullable(id),
+  designKind: nullable(designKind),
+});
+const chatMade: Decoder<ChatMade> = object({ items: array(madeItem), complete: bool });
 const designSystemInfo: Decoder<DesignSystemInfo> = object({ id, label: id, desc: str });
 const designlyPin: Decoder<DesignlyPin> = object({ id, pinned: bool });
 
@@ -3251,6 +3282,7 @@ export const parsePage = {
   legacy: (v: unknown): LegacyTab => legacyTab(v, '$'),
   open: (v: unknown): OpenTarget => openTarget(v, '$'),
   openRefs: (v: unknown): OpenedRefs => openedRefs(v, '$'),
+  made: (v: unknown): ChatMade => chatMade(v, '$'),
   messageStatus: (v: unknown): MessageStatuses => object({ messages: array(messageStatus) })(v, '$'),
   context: (v: unknown): ConvContext => convContext(v, '$'),
   search: (v: unknown): MessageSearch => messageSearch(v, '$'),

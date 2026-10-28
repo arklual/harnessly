@@ -82,6 +82,7 @@ describe('v2 closed lists', () => {
     FileOp: v2.FILE_OPS,
     OutputKind: v2.OUTPUT_KINDS,
     OutputOp: v2.OUTPUT_OPS,
+    MadeKind: v2.MADE_KINDS,
     EntryKind: v2.ENTRY_KINDS,
     SubagentStatus: v2.SUBAGENT_STATUSES,
     NoticeLevel: v2.NOTICE_LEVELS,

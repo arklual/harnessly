@@ -1452,3 +1452,192 @@ input.hx-tbrowser__url:focus {
   border-radius: var(--hx-radius-md);
   background: var(--hx-bg-window);
 }
+
+/* The tools a chat did not use, once it used others: small chips in a row after the group's tiles. */
+.hx-tl__quiet {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.hx-tl__tile[data-quiet] {
+  width: auto;
+  min-height: 30px;
+  gap: 6px;
+  padding: 2px 10px 2px 4px;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--hx-fg-3);
+}
+.hx-tl__tile[data-quiet]:hover,
+.hx-tl__tile[data-quiet][aria-selected='true'] {
+  color: var(--hx-fg-1);
+}
+.hx-tl__tile[data-quiet] .hx-tl__ico {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+}
+.hx-tl__tile[data-quiet] .hx-tl__ico .hx-icon {
+  --hx-icon-size: 13px;
+}
+
+/* «Сделано в этом чате»: above the tools, a row of pictures and the documents, boards and designs the chat made. It
+   opens and closes by height like the screenshots strip. */
+.hx-made {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  animation: hx-in-up var(--hx-dur-md) var(--hx-ease-out) backwards;
+  transition:
+    grid-template-rows 300ms cubic-bezier(0.4, 0, 1, 1),
+    opacity 240ms cubic-bezier(0.4, 0, 1, 1);
+}
+.hx-made[data-state='closing'] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+.hx-made__clip {
+  min-height: 0;
+  overflow: hidden;
+}
+.hx-made__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+}
+.hx-made__ttl {
+  margin: 0;
+  padding: 14px 4px 0;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+  font-weight: var(--hx-weight-medium);
+  letter-spacing: 0.02em;
+}
+.hx-made__pics {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  padding: 1px;
+}
+.hx-made__pics::-webkit-scrollbar {
+  display: none;
+}
+.hx-made__pic,
+.hx-made__sk {
+  flex: none;
+  position: relative;
+  width: 64px;
+  height: 64px;
+  overflow: hidden;
+  border-radius: 10px;
+  scroll-snap-align: start;
+}
+.hx-made__pic {
+  padding: 0;
+  border: 0;
+  background: var(--hx-bg-active);
+  box-shadow: inset 0 0 0 1px var(--hx-border);
+  cursor: zoom-in;
+  transition:
+    transform 240ms var(--hx-ease-out),
+    box-shadow 200ms var(--hx-ease-out);
+}
+.hx-made__pic:hover {
+  transform: translateY(-1px);
+  box-shadow: inset 0 0 0 1px var(--hx-border-strong);
+}
+.hx-made__pic:active {
+  transform: scale(0.97);
+}
+.hx-made__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+  opacity: 0;
+  transition: opacity 260ms var(--hx-ease-out);
+}
+.hx-made__pic[data-state='ready'] .hx-made__img {
+  opacity: 1;
+}
+.hx-made__pic[data-state='broken'] .hx-made__img {
+  display: none;
+}
+.hx-made__gone {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  color: var(--hx-fg-3);
+}
+.hx-made__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hx-made__card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 10px;
+  border: 1px solid var(--hx-border);
+  border-radius: 10px;
+  background: var(--hx-bg-raised);
+  color: var(--hx-fg-1);
+  font: inherit;
+  font-size: var(--hx-text-sm);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 160ms ease,
+    border-color 160ms ease,
+    transform 160ms var(--hx-ease-out);
+}
+.hx-made__card:hover {
+  background: var(--hx-bg-hover);
+  border-color: var(--hx-border-strong);
+}
+.hx-made__card:active {
+  transform: scale(0.985);
+  background: var(--hx-bg-active);
+}
+.hx-made__card:focus-visible {
+  outline: 2px solid var(--hx-accent);
+  outline-offset: -2px;
+}
+.hx-made__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.hx-made__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hx-made__about {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-made {
+    animation: none;
+  }
+}
