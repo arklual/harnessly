@@ -268,7 +268,16 @@ const HomeComposer = ({
             onSubmit={onSubmit}
             mode="new"
             onStop={() => Promise.resolve()}
-            picker={choice && { value: choice, agents, locked: false, onChange: onPickOne, multi, machine: machines }}
+            picker={
+              choice && {
+                value: choice,
+                agents,
+                locked: false,
+                onChange: onPickOne,
+                multi,
+                machine: machines,
+              }
+            }
             slash={slash}
             quotes={mentions.map((m) => ({
               id: m.id,
