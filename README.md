@@ -23,6 +23,7 @@
 </p>
 
 <p align="center">
+  <a href="#install">Install</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#ways-to-run">Ways to run</a> ·
   <a href="docs/README.md">Docs</a> ·
@@ -70,6 +71,17 @@
 | **Boards and documents** | Agents get `BOARDS_URL`, `ARTIFACTS_URL`, tokens and their conversation id; board and document links become chips that open in a side pane, which also lists the conversation's documents. |
 | **Ways to run** | Dockerfile, docker compose with boards and artifacts (MinIO optional), a Helm chart, Argo CD examples, a systemd unit and `make` targets. |
 | **Byte-for-byte compatible** | Status codes, JSON key order, headers and ETags pinned by golden tests recorded from the previous implementation. |
+
+## Install
+
+```sh
+docker run -d --name harnessly -p 127.0.0.1:8022:8022 -v harnessly-home:/home/agent ghcr.io/ly-solutions/harnessly:latest
+docker logs harnessly | grep -i password     # the one-time initial password; the page then asks you to choose your own
+```
+
+Open <http://127.0.0.1:8022>. The image is signed; every [release](https://github.com/ly-solutions/harnessly/releases) also has
+signed binaries for linux and macOS (amd64 and arm64). How to verify them, how to run without Docker and how to update:
+[docs/deploy.md](docs/deploy.md#quick-start).
 
 ## Quick start
 
