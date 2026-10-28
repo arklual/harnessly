@@ -6,23 +6,46 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/ly-solutions/harnessly/internal/agent"
 	"github.com/ly-solutions/harnessly/internal/notifybots"
 )
 
-// withNotifyBots gives an agent that starts the workspace prompt with the Telegram bots' block after it, as the bots
-// are at that moment: the text goes into a file of dir named by its hash. With no bot that has a chat it is the
-// workspace's own file. Agents already running learn of a change with `harnessly notify list`.
-func withNotifyBots(store *notifybots.Store, dir string, prompt func(string) string) func(string) string {
+// notifyRefreshEvery is how often an agent's start asks the shared bot again, so that a Telegram connected on another
+// machine reaches the prompts of this one.
+const notifyRefreshEvery = time.Minute
+
+// notifyPromptBlock is the Telegram part of an agent's prompt: the shared bot as it was last seen, and the person's own
+// bots while they are allowed.
+func notifyPromptBlock(store *notifybots.Store, shared *notifybots.Shared) string {
+	st := shared.Cached()
+	shared.RefreshSoon(notifyRefreshEvery)
+	block := notifybots.SharedPromptBlock(st)
+	if !notifybots.OwnBotsAllowed(notifyOwnBotsMode(), st.Enabled) {
+		return block
+	}
+	bots, err := store.List()
+	if err != nil {
+		agent.Log("warn", "notify bots: not read for the prompt", agent.F{K: "err", V: err.Error()})
+		return block
+	}
+	if own := notifybots.PromptBlock(bots); own != "" {
+		if block != "" {
+			block += "\n"
+		}
+		block += own
+	}
+	return block
+}
+
+// withNotifyBots gives an agent that starts the workspace prompt with the Telegram block after it, as it is at that
+// moment: the text goes into a file of dir named by its hash. With no Telegram to write to it is the workspace's own
+// file. Agents already running learn of a change with `harnessly notify list`.
+func withNotifyBots(store *notifybots.Store, shared *notifybots.Shared, dir string, prompt func(string) string) func(string) string {
 	return func(ws string) string {
 		file := prompt(ws)
-		bots, err := store.List()
-		if err != nil {
-			agent.Log("warn", "notify bots: not read for the prompt", agent.F{K: "err", V: err.Error()})
-			return file
-		}
-		block := notifybots.PromptBlock(bots)
+		block := notifyPromptBlock(store, shared)
 		if block == "" {
 			return file
 		}

@@ -54,7 +54,8 @@ type Agent struct {
 	automationTokens map[string]string
 	// pendingStates: a runtime's state commit or patch waiting for the cluster's state.result.
 	pendingStates map[string]chan StateResult
-	// pendingDocs: a doc.publish or doc.acl waiting for the cluster's doc.result (TCK-3202).
+	// pendingDocs: a doc.publish or doc.acl waiting for the cluster's doc.result (TCK-3202), a notify.call for its
+	// notify.result (TCK-3232).
 	pendingDocs map[string]chan DocResult
 
 	statusMu sync.Mutex
@@ -326,7 +327,7 @@ func (a *Agent) handle(l *link, req map[string]json.RawMessage) (any, func(), er
 		}
 		a.settleState(requestID, res)
 		return map[string]bool{"settled": true}, nil, nil
-	case "doc.result":
+	case "doc.result", "notify.result":
 		requestID, _ := field[string](req, "requestId")
 		status, _ := field[float64](req, "status")
 		a.settleDoc(requestID, DocResult{Status: int(status), Body: req["body"]})

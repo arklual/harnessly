@@ -51,7 +51,10 @@ func (f *fakeRuntime) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/api/cli/notify/bots":
 		_, _ = w.Write([]byte(`{"bots":[{"id":"nb_1","name":"Алерты","username":"ping_bot","chat":"Сергей","bound":true,` +
-			`"instruction":"когда закончил\nили нужен ответ"},{"id":"nb_2","name":"Free","username":"free_bot","chat":"","bound":false,"instruction":""}]}`))
+			`"instruction":"когда закончил\nили нужен ответ"},{"id":"nb_2","name":"Free","username":"free_bot","chat":"","bound":false,"instruction":""}],` +
+			`"shared":{"enabled":true,"bot":"harnessly_bot","linked":true,"chat":"Sergey","instruction":"когда нужен ответ"}}`))
+	case r.URL.Path == "/api/cli/notify/send" && body["bot"] == "":
+		_, _ = w.Write([]byte(`{"bot":"","chat":"Sergey","messages":1}`))
 	case r.URL.Path == "/api/cli/notify/send" && body["bot"] == "nobody":
 		w.WriteHeader(404)
 		_, _ = w.Write([]byte(`{"error":"not-found"}`))
@@ -409,7 +412,8 @@ func TestPeersListAndSend(t *testing.T) {
 func TestNotifyListAndSend(t *testing.T) {
 	f := newFake(t)
 	r := f.run(t, "hs-me", "notify")
-	if r.code != 0 || !strings.Contains(r.out, "nb_1\tАлерты\t@ping_bot → Сергей\n\tкогда закончил\n\tили нужен ответ\n") ||
+	if r.code != 0 || !strings.HasPrefix(r.out, "Telegram\t@harnessly_bot → Sergey\t(send without --bot)\n\tкогда нужен ответ\n") ||
+		!strings.Contains(r.out, "nb_1\tАлерты\t@ping_bot → Сергей\n\tкогда закончил\n\tили нужен ответ\n") ||
 		!strings.Contains(r.out, "nb_2\tFree\t@free_bot (no chat yet)\n\t(no instruction") {
 		t.Fatalf("list: %+v", r)
 	}
@@ -428,8 +432,8 @@ func TestNotifyListAndSend(t *testing.T) {
 	if r.code != 1 || !strings.Contains(r.errs, "refused: not-found — there is no bot by that name") {
 		t.Fatalf("refusal: %+v", r)
 	}
-	if r := f.run(t, "hs-me", "notify", "send", "text only"); r.code != 2 {
-		t.Fatalf("no bot is usage: %+v", r)
+	if r := f.run(t, "hs-me", "notify", "send", "text only"); r.code != 0 || r.out != "sent → Sergey\n" || f.last().Body["bot"] != "" {
+		t.Fatalf("no bot is the shared one: %+v %+v", r, f.last().Body)
 	}
 	if r := f.run(t, "hs-me", "notify", "send", "--bot", "x"); r.code != 2 {
 		t.Fatalf("no text is usage: %+v", r)
