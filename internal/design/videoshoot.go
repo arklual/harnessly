@@ -351,7 +351,7 @@ func (l *Library) VideoFrameFiles(ctx context.Context, id, page string, f VideoF
 	if err != nil {
 		return nil, err
 	}
-	sc, err := l.videoSceneOf(id, scenes, page)
+	sc, err := l.videoPickScene(id, scenes, page)
 	if err != nil {
 		return nil, err
 	}

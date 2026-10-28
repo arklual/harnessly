@@ -116,15 +116,15 @@ func (l *Library) videoPickScenes(id string, page *string) ([]VideoScene, error)
 	if page == nil {
 		return scenes, nil
 	}
-	sc, err := l.videoSceneOf(id, scenes, *page)
+	sc, err := l.videoPickScene(id, scenes, *page)
 	if err != nil {
 		return nil, err
 	}
 	return []VideoScene{sc}, nil
 }
 
-// videoSceneOf is the scene page names: its id, file or title.
-func (l *Library) videoSceneOf(id string, scenes []VideoScene, page string) (VideoScene, error) {
+// videoPickScene is the scene page names: its id, file or title.
+func (l *Library) videoPickScene(id string, scenes []VideoScene, page string) (VideoScene, error) {
 	pid := page
 	if p, err := l.deckPage(id, page); err == nil {
 		pid = p.ID

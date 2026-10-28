@@ -154,7 +154,7 @@ func videoMsParam(s string) (int64, bool) {
 	return n, err == nil && n >= 0 && n <= 3_600_000
 }
 
-// videoFrameTimes is at, or the times of strip=a:b:step (a to b inclusive, at most videoStripMax).
+// videoFrameTimes is at, or the times of strip=a:b:step (a to b inclusive, at most videoStripMax; at may repeat a).
 func videoFrameTimes(at, strip string) ([]int64, error) {
 	bad := errors.New("bad times")
 	if strip == "" {
@@ -165,10 +165,14 @@ func videoFrameTimes(at, strip string) ([]int64, error) {
 		return []int64{t}, nil
 	}
 	parts := strings.Split(strip, ":")
-	if len(parts) != 3 || at != "" {
+	if len(parts) != 3 {
 		return nil, bad
 	}
 	from, ok1 := videoMsParam(parts[0])
+	// The CLI also sends at = a; any other at is a mistake.
+	if a, ok := videoMsParam(at); at != "" && (!ok || a != from) {
+		return nil, bad
+	}
 	to, ok2 := videoMsParam(parts[1])
 	step, ok3 := videoMsParam(parts[2])
 	if !ok1 || !ok2 || !ok3 || step == 0 || to < from || (to-from)/step+1 > videoStripMax {
