@@ -1864,6 +1864,14 @@ export interface CentralList {
   enabled: boolean;
   machines: { id: MachineId; name: string; state: CentralState }[];
   conversations: Conversation[];
+  /** The chats continued on another machine: the source is held and the target goes on (absent from an older gateway). */
+  moved?: CentralMove[];
+}
+export interface CentralMove {
+  machineId: MachineId;
+  convId: ConvId;
+  toMachineId: MachineId;
+  toConvId: ConvId;
 }
 export interface CentralChat extends TurnsPage {
   machine: CentralState;
@@ -3116,11 +3124,14 @@ export function parseFileRefusal(v: unknown): FileRefusal {
 
 /** Readers of the answers of the v2 HTTP pages. */
 const centralState: Decoder<CentralState> = oneOf(CENTRAL_STATES);
-const centralList: Decoder<CentralList> = object({
-  enabled: bool,
-  machines: array(object({ id, name: str, state: centralState })),
-  conversations: array(conversation),
-});
+const centralList: Decoder<CentralList> = object(
+  {
+    enabled: bool,
+    machines: array(object({ id, name: str, state: centralState })),
+    conversations: array(conversation),
+  },
+  { moved: array(object({ machineId: id, convId, toMachineId: id, toConvId: convId })) },
+);
 const centralChat: Decoder<CentralChat> = object({
   machine: centralState,
   machineId: id,

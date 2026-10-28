@@ -26,6 +26,25 @@ export const useMoveVmRequest = (id: string, handler: () => void): void => {
   useEffect(take, [id]);
 };
 
+const NOTHING: ReadonlySet<string> = new Set();
+
+/** The machines «Продолжить на другой ВМ» is on for, of those asked; none until the gateway says so. */
+export const useMoveEnabledOn = (machines: readonly string[]): ReadonlySet<string> => {
+  const key = machines.join('\n');
+  const [on, setOn] = useState<{ key: string; set: ReadonlySet<string> }>({ key: '', set: new Set() });
+  useEffect(() => {
+    let alive = true;
+    const ids = key === '' ? [] : key.split('\n');
+    void Promise.all(ids.map(async (m) => ((await moveEnabled(m)) ? m : null))).then((list) => {
+      if (alive) setOn({ key, set: new Set(list.filter((m): m is string => m !== null)) });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [key]);
+  return on.key === key ? on.set : NOTHING;
+};
+
 /** Whether «Продолжить на другой ВМ» is on for the machine; false until the gateway says so. */
 export const useMoveEnabled = (machine: string | null): boolean => {
   const [on, setOn] = useState<{ machine: string; value: boolean } | null>(null);

@@ -67,5 +67,10 @@
   "next.moveVm.reason.offline": "Не в сети",
   "next.moveVm.reason.unsupported": "ВМ ещё не обновлена",
   "next.moveVm.moved": "Продолжено на {machine}",
-  "next.moveVm.open": "Открыть"
+  "next.moveVm.open": "Открыть",
+  "next.moveVm.here.on": "Чат на «{machine}»",
+  "next.moveVm.here.off": "«{machine}» выключена — история только для чтения. Продолжить здесь можно, когда она включится.",
+  "next.moveVm.here.moving": "Переношу чат сюда…",
+  "next.moveVm.here.go": "Продолжить здесь",
+  "next.moveVm.here.notTarget": "Этой машины нет среди ваших подключённых — перенести чат сюда нельзя."
 }
