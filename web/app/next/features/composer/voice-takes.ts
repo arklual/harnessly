@@ -3,15 +3,20 @@
 // recognized again later, by hand or by itself once the machine is back. A recognized take is kept a day (the «I erased
 // the text» case) and then forgotten. A take still being recorded in another tab writes `seen` every second; a page
 // that finds one silent for longer counts it as interrupted. Every storage call is in try/catch: without IndexedDB
-// dictation works the same, it only forgets on reload.
+// dictation works the same, it only forgets on reload. Each person has a database of their own (hx-voice:<person>, as
+// the drafts' hx-next:<person>) and the page holds only the signed-in person's takes: another account in the same
+// browser never sees them.
 import { createKeyedStore, sameItems, useAll } from '@/next/core/store';
 import { uuidv7 } from '@/next/core/ids';
 import type { MachineId, Ms } from '@/next/protocol/v2';
+import { meStore, personKey, useMe } from '@/next/stores/me';
 
 export type TakeState = 'live' | 'failed' | 'done';
 
 export interface VoiceTake {
   id: string;
+  /** Whose it is: personKey of the account that recorded it; '' while that was not known (kept in the page only). */
+  person: string;
   machine: MachineId;
   at: Ms;
   /** The last time the recording page wrote it. */
@@ -34,13 +39,20 @@ const SILENT_MS = 10_000;
 
 export const takesStore = createKeyedStore<string, VoiceTake>();
 
-let db: Promise<IDBDatabase | null> | null = null;
+const personNow = (): string | null => {
+  const me = meStore.get();
+  return me.k === 'ready' ? personKey(me.me) : null;
+};
 
-const open = (): Promise<IDBDatabase | null> => {
-  if (db) return db;
-  db = new Promise((resolve) => {
+let base: { person: string; db: Promise<IDBDatabase | null> } | null = null;
+
+/** The person's database; none for a take whose person is not known. */
+const open = (person: string): Promise<IDBDatabase | null> => {
+  if (!person) return Promise.resolve(null);
+  if (base?.person === person) return base.db;
+  const db = new Promise<IDBDatabase | null>((resolve) => {
     try {
-      const req = indexedDB.open(DB, 1);
+      const req = indexedDB.open(`${DB}:${person}`, 1);
       req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'id' });
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => resolve(null);
@@ -49,18 +61,20 @@ const open = (): Promise<IDBDatabase | null> => {
       resolve(null);
     }
   });
+  base = { person, db };
   return db;
 };
 
 const run = async <T>(
+  person: string,
   mode: IDBTransactionMode,
   fn: (store: IDBObjectStore) => IDBRequest<T>,
 ): Promise<T | undefined> => {
-  const base = await open();
-  if (!base) return undefined;
+  const db = await open(person);
+  if (!db) return undefined;
   return new Promise((resolve) => {
     try {
-      const req = fn(base.transaction(STORE, mode).objectStore(STORE));
+      const req = fn(db.transaction(STORE, mode).objectStore(STORE));
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => resolve(undefined);
     } catch {
@@ -71,34 +85,50 @@ const run = async <T>(
 
 const write = (take: VoiceTake) => {
   takesStore.set(take.id, take);
-  void run('readwrite', (store) => store.put(take));
+  void run(take.person, 'readwrite', (store) => store.put(take));
 };
 
-let loaded: Promise<void> | null = null;
+const remove = (take: VoiceTake) => {
+  takesStore.delete(take.id);
+  void run(take.person, 'readwrite', (store) => store.delete(take.id));
+};
 
-/** Reads what the earlier pages left: interrupted recordings become failed takes, old recognized ones go. */
+let loaded: { person: string; done: Promise<void> } | null = null;
+
+/** Reads what the person's earlier pages left: interrupted recordings become failed takes, old recognized ones go. */
 export const loadTakes = (): Promise<void> => {
-  if (loaded) return loaded;
-  loaded = (async () => {
-    const all = (await run<VoiceTake[]>('readonly', (store) => store.getAll())) ?? [];
+  const person = personNow();
+  if (!person) return Promise.resolve();
+  if (loaded?.person === person) return loaded.done;
+  const done = (async () => {
+    const all = (await run<VoiceTake[]>(person, 'readonly', (store) => store.getAll())) ?? [];
+    if (personNow() !== person) return;
     const now = Date.now();
     for (const take of all) {
       if (takesStore.has(take.id)) continue;
-      if (take.state === 'done' && now - take.at > KEEP_DONE_MS) {
-        void run('readwrite', (store) => store.delete(take.id));
-        continue;
-      }
-      if (take.state === 'live' && now - take.seen > SILENT_MS) write({ ...take, state: 'failed' });
+      if (take.state === 'done' && now - take.at > KEEP_DONE_MS) remove(take);
+      else if (take.state === 'live' && now - take.seen > SILENT_MS) write({ ...take, state: 'failed' });
       else takesStore.set(take.id, take);
     }
   })();
-  return loaded;
+  loaded = { person, done };
+  return done;
 };
+
+// Another account signed in, or nobody: the takes of the one before leave the page (they stay in their database).
+meStore.subscribe(() => {
+  const person = personNow();
+  for (const take of [...takesStore.values()]) {
+    if (take.person && take.person !== person) takesStore.delete(take.id);
+  }
+  if (person) void loadTakes();
+});
 
 export const startTake = (machine: MachineId, mime: string): VoiceTake => {
   const now = Date.now();
   const take: VoiceTake = {
     id: uuidv7(now),
+    person: personNow() ?? '',
     machine,
     at: now,
     seen: now,
@@ -131,17 +161,25 @@ export const finishTake = (id: string, text: string) => {
 };
 
 export const dropTake = (id: string) => {
-  takesStore.delete(id);
-  void run('readwrite', (store) => store.delete(id));
+  const take = takesStore.get(id);
+  if (take) remove(take);
 };
 
-/** The machine's takes that wait to be recognized, oldest first. */
-export const useFailedTakes = (machine: MachineId | null): VoiceTake[] =>
-  useAll(
+/** The signed-in person's takes of the machine that wait to be recognized, oldest first. */
+export const useFailedTakes = (machine: MachineId | null): VoiceTake[] => {
+  const me = useMe();
+  const person = me.k === 'ready' ? personKey(me.me) : null;
+  return useAll(
     takesStore,
     (s) =>
       [...s.values()]
-        .filter((take) => take.machine === machine && take.state === 'failed')
+        .filter(
+          (take) =>
+            (take.person === person || take.person === '') &&
+            take.machine === machine &&
+            take.state === 'failed',
+        )
         .sort((a, b) => a.at - b.at),
     sameItems,
   );
+};
