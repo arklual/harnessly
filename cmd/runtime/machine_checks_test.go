@@ -42,7 +42,7 @@ func fakeProbe(t *testing.T) (machineProbe, string) {
 	}, home
 }
 
-func byID(cs []machineCheck) map[string]machineCheck {
+func checksByID(cs []machineCheck) map[string]machineCheck {
 	m := map[string]machineCheck{}
 	for _, c := range cs {
 		m[c.ID] = c
@@ -58,7 +58,7 @@ func TestMachineChecksSayWhatIsMissingAndHow(t *testing.T) {
 	_ = os.MkdirAll(filepath.Join(home, ".harnessly"), 0o755)
 	_ = os.WriteFile(filepath.Join(home, ".harnessly", "install-manifest"), nil, 0o644)
 
-	got := byID(p.run(context.Background()))
+	got := checksByID(p.run(context.Background()))
 	for _, id := range []string{"tmux", "git", "agent_cli", "ffmpeg", "linger", "local_bin_path"} {
 		c, ok := got[id]
 		if !ok || c.OK || c.FixCommand == "" {
@@ -95,7 +95,7 @@ func TestMachineCheckOldTmuxAndDisk(t *testing.T) {
 	}
 	p.Free = func(string) (uint64, bool) { return 200 * mib, true }
 	p.GOOS = "darwin"
-	got := byID(p.run(context.Background()))
+	got := checksByID(p.run(context.Background()))
 	if c := got["tmux"]; c.OK || c.Detail != "tmux 2.6" || c.FixCommand != "brew install tmux" {
 		t.Errorf("tmux: %+v", c)
 	}
@@ -117,7 +117,7 @@ func TestMachineCheckVoiceDownload(t *testing.T) {
 		}
 		return nil
 	}
-	got := byID(p.run(context.Background()))
+	got := checksByID(p.run(context.Background()))
 	c := got["voice_download"]
 	if c.OK || !strings.Contains(c.Detail, "huggingface.co: connection refused") || !strings.Contains(c.FixCommand, "ggml-tiny-q5_1.bin") {
 		t.Fatalf("download: %+v", c)
@@ -127,7 +127,7 @@ func TestMachineCheckVoiceDownload(t *testing.T) {
 	}
 	// With the person's own server nothing is downloaded and whisper is not asked about.
 	eng.SetRemote(&engine.Remote{URL: "https://example.invalid/v1", Model: "whisper-1"})
-	got = byID(p.run(context.Background()))
+	got = checksByID(p.run(context.Background()))
 	if _, ok := got["voice_download"]; ok {
 		t.Fatal("a server of one's own needs no download")
 	}

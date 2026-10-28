@@ -319,12 +319,6 @@ func (p machineProbe) run(ctx context.Context) []machineCheck {
 	return out
 }
 
-func hostOf(raw string) string {
-	s := strings.TrimPrefix(strings.TrimPrefix(raw, "https://"), "http://")
-	host, _, _ := strings.Cut(s, "/")
-	return host
-}
-
 // fix runs the fix of a check; only the checks marked fixable have one.
 func (p machineProbe) fix(ctx context.Context, id string) error {
 	switch id {
@@ -404,7 +398,7 @@ func freeBytes(path string) (uint64, bool) {
 	return uint64(st.Bavail) * uint64(st.Bsize), true
 }
 
-func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
+func pathExists(p string) bool { _, err := os.Stat(p); return err == nil }
 
 // gitEmail is git's user.email for the account, "" when it has none.
 func gitEmail(path string) func() string {
@@ -453,7 +447,7 @@ func newMachineProbe(d deps, self *selfupdate.Updater) machineProbe {
 		GOOS: runtime.GOOS, Home: d.Home, DataDir: d.DataDir, BinDir: binDir, User: name, Shell: shell,
 		Tools: tools.Runtime, ShellPath: tools.ShellPath, HasDecoder: dictation.HasDecoder, Voice: ownVoice(d.DataDir),
 		Update: self, Free: freeBytes, Reach: reach, GitEmail: func() string { return gitEmail(tools.ShellPath())() },
-		LookPath: exec.LookPath, Exists: fileExists, Invalidate: tools.Invalidate,
+		LookPath: exec.LookPath, Exists: pathExists, Invalidate: tools.Invalidate,
 	}
 }
 
