@@ -324,3 +324,205 @@ func TestSitesMachinePublishingSession(t *testing.T) {
 		t.Fatalf("forged session: %s", r)
 	}
 }
+
+// Whoever made a site is told apart by id, not by the name shown: two people called alike are two people.
+func TestSitesDeleteIsByIdNotByName(t *testing.T) {
+	s := hubtest.New(t, hubtest.Env("HARNESSLY_SITES_DOMAIN", "sites.example.test"))
+	owner := s.SignIn("owner@example.com")
+	maker := s.SignIn("maker@example.com")
+	twin := s.SignIn("twin@example.com")
+	id, slug := owner.NewSpace("Acme")
+	owner.Join(id, maker)
+	owner.Join(id, twin)
+	for _, p := range []*hubtest.Person{maker, twin} {
+		if r := p.Do("PATCH", "/api/me", map[string]any{"name": "Sam"}); r.Code != 200 {
+			t.Fatalf("rename: %s", r)
+		}
+	}
+	if r := maker.Do("POST", "/api/sites/"+slug, map[string]any{"name": "shop"}); r.Code != 201 {
+		t.Fatalf("create: %s", r)
+	}
+	if r := twin.Do("DELETE", "/api/sites/"+slug+"/shop", nil); r.Code != 403 {
+		t.Fatalf("a member with the same name deleted the site: %s", r)
+	}
+	if r := maker.Do("DELETE", "/api/sites/"+slug+"/shop", nil); r.Code != 204 {
+		t.Fatalf("the maker: %s", r)
+	}
+}
+
+func machineSession(t *testing.T, s *hubtest.Stack, m *hubtest.Agent, person string) hubtest.Resp {
+	t.Helper()
+	host, _ := hubproto.DialHost(s.Cfg.PublicURL)
+	auth, _ := hubproto.SignSites(m.Priv, m.MachineID, s.Clock.Now(), host)
+	var body any
+	if person != "" {
+		body = map[string]any{"person": person}
+	}
+	return s.Browser().Do("POST", "/agent/sites", body, "Authorization", auth)
+}
+
+// A machine's session is not a member: it makes sites and deploys to its own, nothing of other people's, and it ends
+// with the machine.
+func TestSitesMachineSessionIsNarrow(t *testing.T) {
+	s := hubtest.New(t, hubtest.Env("HARNESSLY_SITES_DOMAIN", "sites.example.test"))
+	owner := s.SignIn("owner@example.com")
+	s.SignIn("stranger@example.com")
+	id, slug := owner.NewSpace("Acme")
+	m := owner.Machine(id, nil)
+
+	// A person who is no member cannot be the one a machine publishes for.
+	if r := machineSession(t, s, m, "stranger@example.com"); r.Code != 403 {
+		t.Fatalf("session for a non-member: %s", r)
+	}
+	r := machineSession(t, s, m, "owner@example.com")
+	if r.Code != 200 {
+		t.Fatalf("session: %s", r)
+	}
+	var sess struct{ Token string }
+	r.JSON(&sess)
+	bearer := []string{"Authorization", "Bearer " + sess.Token}
+	web := s.Browser()
+
+	// Somebody's own site, made by a person.
+	if r := owner.Do("POST", "/api/sites/"+slug, map[string]any{"name": "theirs", "access": "team"}); r.Code != 201 {
+		t.Fatalf("create: %s", r)
+	}
+	for _, c := range []struct{ method, path string }{
+		{"GET", "/api/sites/" + slug + "/theirs"},
+		{"PATCH", "/api/sites/" + slug + "/theirs"},
+		{"DELETE", "/api/sites/" + slug + "/theirs"},
+		{"POST", "/api/sites/" + slug + "/theirs/tokens"},
+		{"GET", "/api/sites/" + slug + "/theirs/tokens"},
+		{"POST", "/api/sites/" + slug + "/theirs/deploys"},
+		{"POST", "/api/sites/" + slug + "/theirs/current"},
+	} {
+		var body any
+		if c.method == "PATCH" {
+			body = map[string]any{"access": "link"}
+		} else if c.method != "GET" && c.method != "DELETE" {
+			body = map[string]any{"files": map[string]any{}}
+		}
+		if r := web.Do(c.method, c.path, body, bearer...); r.Code != 403 {
+			t.Errorf("machine %s %s on another's site: %d, want 403", c.method, c.path, r.Code)
+		}
+	}
+	// Its own site: made with an origin, deployed to, access changed; but no tokens and no delete.
+	if r := web.Do("POST", "/api/sites/"+slug, map[string]any{"name": "mine", "access": "team", "origin": "sinopia:p1"}, bearer...); r.Code != 201 {
+		t.Fatalf("machine creates: %s", r)
+	}
+	var list struct{ Sites []struct{ Name string } }
+	web.Do("GET", "/api/sites/"+slug, nil, bearer...).JSON(&list)
+	if len(list.Sites) != 1 || list.Sites[0].Name != "mine" {
+		t.Fatalf("a machine lists only its own sites: %+v", list)
+	}
+	if r := web.Do("PATCH", "/api/sites/"+slug+"/mine", map[string]any{"access": "link"}, bearer...); r.Code != 200 {
+		t.Fatalf("machine changes the access of its own site: %s", r)
+	}
+	if r := web.Do("POST", "/api/sites/"+slug+"/mine/tokens", map[string]any{"name": "x"}, bearer...); r.Code != 403 {
+		t.Fatalf("a session minted a persistent token: %s", r)
+	}
+	if r := web.Do("DELETE", "/api/sites/"+slug+"/mine", nil, bearer...); r.Code != 403 {
+		t.Fatalf("a machine deleted a site: %s", r)
+	}
+	var got struct{ Origin string }
+	owner.Do("GET", "/api/sites/"+slug+"/mine", nil).JSON(&got)
+	if got.Origin != "sinopia:p1" {
+		t.Fatalf("origin %q", got.Origin)
+	}
+
+	// A person cannot put an origin on a site, and a revoked machine's session ends at once.
+	if r := owner.Do("POST", "/api/sites/"+slug, map[string]any{"name": "plain", "origin": "sinopia:p1"}); r.Code != 201 {
+		t.Fatalf("create: %s", r)
+	}
+	got.Origin = ""
+	owner.Do("GET", "/api/sites/"+slug+"/plain", nil).JSON(&got)
+	if got.Origin != "" {
+		t.Fatalf("a person set an origin: %q", got.Origin)
+	}
+	if r := owner.Do("DELETE", "/api/machines/"+m.MachineID, nil); r.Code != 204 {
+		t.Fatalf("revoke: %s", r)
+	}
+	if r := web.Do("GET", "/api/sites/"+slug, nil, bearer...); r.Code != 401 {
+		t.Fatalf("a revoked machine's session still works: %s", r)
+	}
+}
+
+// A person leaving the space ends the session made for them.
+func TestSitesMachineSessionEndsWithThePerson(t *testing.T) {
+	s := hubtest.New(t, hubtest.Env("HARNESSLY_SITES_DOMAIN", "sites.example.test"))
+	owner := s.SignIn("owner@example.com")
+	member := s.SignIn("member@example.com")
+	id, slug := owner.NewSpace("Acme")
+	owner.Join(id, member)
+	m := owner.Machine(id, nil)
+	r := machineSession(t, s, m, "member@example.com")
+	if r.Code != 200 {
+		t.Fatalf("session: %s", r)
+	}
+	var sess struct{ Token string }
+	r.JSON(&sess)
+	if r := s.Browser().Do("GET", "/api/sites/"+slug, nil, "Authorization", "Bearer "+sess.Token); r.Code != 200 {
+		t.Fatalf("before: %s", r)
+	}
+	owner.Do("DELETE", "/api/spaces/"+id+"/members/"+member.ID, nil)
+	if r := s.Browser().Do("GET", "/api/sites/"+slug, nil, "Authorization", "Bearer "+sess.Token); r.Code != 401 {
+		t.Fatalf("after the person left: %s", r)
+	}
+}
+
+// A hash another space uploaded proves nothing: the bytes must come from the space that publishes them.
+func TestSitesBlobsAreNotSharedAcrossSpaces(t *testing.T) {
+	s := hubtest.New(t, hubtest.Env("HARNESSLY_SITES_DOMAIN", "sites.example.test"))
+	a := s.SignIn("a@example.com")
+	b := s.SignIn("b@example.com")
+	_, slugA := a.NewSpace("Alpha")
+	_, slugB := b.NewSpace("Beta")
+	a.Do("POST", "/api/sites/"+slugA, map[string]any{"name": "secret", "access": "team"})
+	publish(t, a, slugA, "secret", map[string]string{"index.html": "<h1>alpha only</h1>"})
+	b.Do("POST", "/api/sites/"+slugB, map[string]any{"name": "mine", "access": "link"})
+
+	h := sum256("<h1>alpha only</h1>")
+	base := "/api/sites/" + slugB + "/mine"
+	r := b.Do("POST", base+"/deploys", map[string]any{"files": map[string]any{"index.html": map[string]any{"hash": h, "size": len("<h1>alpha only</h1>")}}})
+	if r.Code != 201 {
+		t.Fatalf("begin: %s", r)
+	}
+	var begun struct {
+		ID      string
+		Missing []string
+	}
+	r.JSON(&begun)
+	if len(begun.Missing) != 1 || begun.Missing[0] != h {
+		t.Fatalf("the hash of another space was taken as held: %+v", begun)
+	}
+	if r := b.Do("POST", base+"/deploys/"+begun.ID+"/commit", map[string]any{}); r.Code != 409 {
+		t.Fatalf("commit without the bytes: %s", r)
+	}
+	// With the bytes it works.
+	publish(t, b, slugB, "mine", map[string]string{"index.html": "<h1>alpha only</h1>"})
+}
+
+// The return address of a site entry gives only its path: the origin is the hub's own, the port the sites domain's.
+func TestSiteEntryBuildsTheReturnOriginItself(t *testing.T) {
+	s := hubtest.New(t, hubtest.Env("HARNESSLY_SITES_DOMAIN", "sites.example.test"))
+	owner := s.SignIn("owner@example.com")
+	_, slug := owner.NewSpace("Acme")
+	host := "shop--" + slug + ".sites.example.test"
+	port := strings.Split(s.URL, ":")[2]
+	entry := func(ret string) hubtest.Resp {
+		return owner.Do("GET", "/api/site-entry?host="+url.QueryEscape(host)+"&return="+url.QueryEscape(ret), nil)
+	}
+	for _, bad := range []string{"//evil.example/x", "/\\evil.example", "https://evil.example/x", "x"} {
+		if r := entry(bad); r.Code != 400 {
+			t.Errorf("return %q: %d, want 400", bad, r.Code)
+		}
+	}
+	r := entry("https://" + host + "/docs/a?x=1")
+	if r.Code != 302 {
+		t.Fatalf("a good return: %s", r)
+	}
+	to, _ := url.Parse(r.Header.Get("Location"))
+	if to.Scheme != "http" || to.Host != host+":"+port || to.Path != "/docs/a" || to.Query().Get("x") != "1" || to.Query().Get("hl_site_ticket") == "" {
+		t.Fatalf("location %s", to)
+	}
+}

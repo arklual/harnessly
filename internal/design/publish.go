@@ -158,6 +158,9 @@ func publishIndex(title string, boards []Board) string {
 		html.EscapeString(title) + `</h1><ul>` + strings.Join(links, "") + `</ul></body></html>`
 }
 
+// PublishOrigin is what a site made from the project is marked with, so that only the project can publish onto it.
+func PublishOrigin(project string) string { return "sinopia:" + project }
+
 // publishRequest is the body of POST <platform>/design/publish.
 type publishRequest struct {
 	project, name, access string
@@ -218,7 +221,9 @@ func (a *API) Publish(r *http.Request) Answer {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), publishTimeout)
 	defer cancel()
-	sess, err := agent.FetchSitesSession(ctx, a.L.cfg.DataDir, a.L.cfg.AgentTokenHeader)
+	// The session is the machine's, asked for the person at this runtime; the hub checks the person is in the space.
+	who, _ := a.L.Identity()
+	sess, err := agent.FetchSitesSession(ctx, a.L.cfg.DataDir, a.L.cfg.AgentTokenHeader, who.PersonID)
 	if err != nil {
 		return JSON(r, 409, struct {
 			Error string `json:"error"`
@@ -226,7 +231,8 @@ func (a *API) Publish(r *http.Request) Answer {
 		}{locale.Pick("Publishing needs this machine to be connected to a hub that publishes sites", "Публикация работает, когда машина подключена к хабу с сайтами"), "no_hub"}, h)
 	}
 	c := &sitesclient.Client{Base: sess.URL, Token: sess.Token}
-	if err := c.EnsureSite(ctx, sess.Space, req.name, req.access); err != nil {
+	// The site is bound to this project: a name that is somebody else's, or another project's, is not overwritten.
+	if err := c.Claim(ctx, sess.Space, req.name, req.access, PublishOrigin(req.project)); err != nil {
 		return publishFailed(r, h, err)
 	}
 	if err := c.SetAccess(ctx, sess.Space, req.name, req.access); err != nil {
@@ -247,6 +253,12 @@ func (a *API) Publish(r *http.Request) Answer {
 
 // publishFailed passes on what the hub said when it refused (a name that is taken, a secret in a page, a limit).
 func publishFailed(r *http.Request, h http.Header, err error) Answer {
+	if errors.Is(err, sitesclient.ErrNameTaken) {
+		return JSON(r, 409, struct {
+			Error string `json:"error"`
+			Code  string `json:"code"`
+		}{locale.Pick("This name is taken: choose another", "Имя занято: выберите другое"), "name_taken"}, h)
+	}
 	var ce *sitesclient.ClientError
 	if errors.As(err, &ce) && ce.Message != "" {
 		return JSON(r, 422, errorBody(ce.Message), h)

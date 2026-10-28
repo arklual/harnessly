@@ -3,12 +3,15 @@ package api
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
 	"os"
+	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/sshinstall"
@@ -44,6 +47,25 @@ func (a siteAuthority) Role(ctx context.Context, personID, space string) (string
 		return "", err
 	}
 	return st.Role(ctx, sp.ID, personID)
+}
+
+// MachineOK: the machine is still the space's and not revoked, and the person it publishes for, if the session names
+// one, is still a member.
+func (a siteAuthority) MachineOK(ctx context.Context, machineID, personID, space string) bool {
+	st := a.h.db.S()
+	m, err := st.MachineByID(ctx, machineID)
+	if err != nil || m.RevokedAt != nil {
+		return false
+	}
+	sp, err := st.SpaceBySlug(ctx, space)
+	if err != nil || sp.ID != m.SpaceID {
+		return false
+	}
+	if personID == "" {
+		return true
+	}
+	role, err := st.Role(ctx, sp.ID, personID)
+	return err == nil && role != ""
 }
 
 func (a siteAuthority) CanView(ctx context.Context, personID, space string) (bool, error) {
@@ -123,8 +145,12 @@ func (h *Hub) siteEntry(w http.ResponseWriter, r *http.Request) error {
 		return nil
 	}
 	host := sites.HostName(r.URL.Query().Get("host"))
+	// Only the path and query of the return address are taken from the request: the scheme, host and port are the hub's
+	// own (https when it is secure, the port of the sites domain), so the ticket can go nowhere else, and never over http
+	// where the hub is on https.
 	ret, err := url.Parse(r.URL.Query().Get("return"))
-	if err != nil || (ret.Scheme != "https" && ret.Scheme != "http") || sites.HostName(ret.Host) != host || ret.User != nil {
+	if err != nil || ret.User != nil || (ret.Host != "" && sites.HostName(ret.Host) != host) ||
+		!strings.HasPrefix(ret.Path, "/") || strings.HasPrefix(ret.Path, "//") || strings.Contains(ret.Path, "\\") {
 		return httpx.Invalid("return", "Адрес возврата не подходит")
 	}
 	addr, ok := sites.ParseHost(host, h.cfg.SitesDomain)
@@ -140,10 +166,16 @@ func (h *Hub) siteEntry(w http.ResponseWriter, r *http.Request) error {
 	}
 	q := ret.Query()
 	q.Set(sites.TicketParam, h.Tickets.Issue(p.User.ID, siteScope(host)))
-	ret.RawQuery = q.Encode()
+	target := url.URL{Scheme: "http", Host: host, Path: ret.Path, RawQuery: q.Encode()}
+	if h.cfg.Secure {
+		target.Scheme = "https"
+	}
+	if _, port, err := net.SplitHostPort(h.cfg.SitesHost()); err == nil {
+		target.Host = net.JoinHostPort(host, port)
+	}
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Cache-Control", "no-store")
-	http.Redirect(w, r, ret.String(), http.StatusFound)
+	http.Redirect(w, r, target.String(), http.StatusFound)
 	return nil
 }
 
@@ -183,7 +215,30 @@ func (h *Hub) siteSession(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	token, exp := h.Sites.MachineSession(sp.Slug, m.Name)
+	ms := sites.MachineSession{Space: sp.Slug, MachineID: m.ID, Name: m.Name}
+	// The machine may say which person it publishes for (the runtime knows its owner's address); the hub then checks
+	// that they are a member of the space, and the session is theirs to the extent a member's right to publish goes.
+	var body struct {
+		Person string `json:"person"`
+	}
+	_ = json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body)
+	if email := strings.ToLower(strings.TrimSpace(body.Person)); email != "" {
+		u, err := h.db.S().UserByEmail(r.Context(), email)
+		if err != nil {
+			return httpx.ErrForbidden
+		}
+		role, err := h.db.S().Role(r.Context(), sp.ID, u.ID)
+		if err != nil || role == "" {
+			return httpx.New(http.StatusForbidden, "forbidden", "Этот человек не участник пространства машины")
+		}
+		ms.PersonID = u.ID
+		if u.Name != "" {
+			ms.Name = u.Name
+		} else {
+			ms.Name = u.Email
+		}
+	}
+	token, exp := h.Sites.NewMachineSession(ms)
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"space": sp.Slug, "token": token, "expiresAt": httpx.Time(exp), "url": h.cfg.PublicURL})
 	return nil

@@ -31,9 +31,14 @@ type caller struct {
 	role   string
 	token  *Token
 	site   *Site // set when the caller is a deploy token
+	// machine is set when the caller is a machine with a publishing session: it makes sites and deploys to its own.
+	machine *MachineSession
 }
 
 func (c caller) name() string {
+	if c.machine != nil {
+		return c.machine.Name
+	}
 	if c.token != nil {
 		return "токен «" + c.token.Name + "»"
 	}
@@ -42,15 +47,34 @@ func (c caller) name() string {
 
 func (c caller) owner() bool { return c.role == RoleOwner }
 
+// id is who the caller is for the rights over a site: a person's id, or machine:<id>. A deploy token has none.
+func (c caller) id() string {
+	switch {
+	case c.machine != nil:
+		return c.machine.ID()
+	case c.person != nil:
+		return c.person.ID
+	}
+	return ""
+}
+
+// ownSite says whether the site was made by this caller: the one right a machine has over a site.
+func (c caller) ownSite(site Site) bool { return c.id() != "" && site.CreatedByID == c.id() }
+
+// mayDelete: the space's owner, or the person who made the site (by id; names repeat). Never a machine or a token.
+func (c caller) mayDelete(site Site) bool {
+	return c.machine == nil && c.person != nil && (c.owner() || c.ownSite(site))
+}
+
 // who finds the caller of a request on a space: a person with a role in it. A deploy token, when allowed, is the other way.
 func (s *Service) who(r *http.Request, space string, tokenOK bool, siteName string) (caller, error) {
 	if b := bearer(r); strings.HasPrefix(b, machinePrefix) {
-		// A machine of the space, with the session the hub gave it: a member who has no name but the machine's.
-		sp, name, ok := s.machineOf(b)
-		if !ok || sp != space {
+		// A machine of the space with the session the hub gave it. It is not a member: it makes sites and deploys to its own.
+		ms, ok := s.machineOf(b)
+		if !ok || ms.Space != space || !s.auth.MachineOK(r.Context(), ms.MachineID, ms.PersonID, space) {
 			return caller{}, httpx.ErrUnauthenticated
 		}
-		return caller{person: &Person{ID: "machine:" + name, Name: name}, role: RoleMember}, nil
+		return caller{machine: &ms}, nil
 	}
 	if b := bearer(r); b != "" && strings.HasPrefix(b, tokenPrefix) {
 		if !tokenOK {
@@ -89,6 +113,7 @@ type SiteView struct {
 	SPA            bool          `json:"spa"`
 	CurrentVersion int           `json:"currentVersion"`
 	CreatedBy      string        `json:"createdBy"`
+	Origin         string        `json:"origin,omitempty"`
 	UpdatedBy      string        `json:"updatedBy"`
 	CreatedAt      string        `json:"createdAt"`
 	UpdatedAt      string        `json:"updatedAt"`
@@ -120,7 +145,7 @@ type TokenView struct {
 
 func (s *Service) siteView(site Site, versions []Deployment) SiteView {
 	v := SiteView{ID: site.ID, Space: site.Space, Name: site.Name, Address: s.SiteURL(site), Access: site.Access, SPA: site.SPA,
-		CurrentVersion: site.CurrentVersion, CreatedBy: site.CreatedBy, UpdatedBy: site.UpdatedBy,
+		CurrentVersion: site.CurrentVersion, CreatedBy: site.CreatedBy, Origin: site.Origin, UpdatedBy: site.UpdatedBy,
 		CreatedAt: httpx.Time(site.CreatedAt), UpdatedAt: httpx.Time(site.UpdatedAt)}
 	for _, d := range versions {
 		v.Versions = append(v.Versions, VersionView{Version: d.Version, URL: s.URL(Addr{Site: site.Name, Space: site.Space, Kind: KindVersion, N: d.Version}),
@@ -175,7 +200,8 @@ func (s *Service) apiTokenInfo(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Service) apiList(w http.ResponseWriter, r *http.Request) error {
 	space := r.PathValue("space")
-	if _, err := s.who(r, space, false, ""); err != nil {
+	c, err := s.who(r, space, false, "")
+	if err != nil {
 		return err
 	}
 	list, err := s.Sites(r.Context(), space)
@@ -184,6 +210,9 @@ func (s *Service) apiList(w http.ResponseWriter, r *http.Request) error {
 	}
 	out := make([]SiteView, 0, len(list))
 	for _, site := range list {
+		if c.machine != nil && !c.ownSite(site) {
+			continue
+		}
 		out = append(out, s.siteView(site, nil))
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"sites": out})
@@ -194,6 +223,15 @@ type createBody struct {
 	Name   string `json:"name"`
 	Access string `json:"access"`
 	SPA    *bool  `json:"spa"`
+	// Origin is what the site is made from (sinopia:<project>); only a machine says it.
+	Origin string `json:"origin"`
+}
+
+func originOf(c caller, origin string) string {
+	if c.machine == nil || len(origin) > 200 {
+		return ""
+	}
+	return origin
 }
 
 func (s *Service) apiCreate(w http.ResponseWriter, r *http.Request) error {
@@ -206,7 +244,7 @@ func (s *Service) apiCreate(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.Decode(r, &b); err != nil {
 		return err
 	}
-	site, err := s.CreateSite(r.Context(), space, strings.TrimSpace(b.Name), b.Access, b.SPA, c.name())
+	site, err := s.CreateSite(r.Context(), space, strings.TrimSpace(b.Name), b.Access, b.SPA, c.name(), c.id(), originOf(c, b.Origin))
 	if err != nil {
 		return err
 	}
@@ -224,6 +262,9 @@ func (s *Service) siteFor(r *http.Request, tokenOK bool) (Site, caller, error) {
 	site, err := s.Site(r.Context(), space, name)
 	if err != nil {
 		return Site{}, caller{}, err
+	}
+	if c.machine != nil && !c.ownSite(site) {
+		return Site{}, caller{}, httpx.ErrForbidden
 	}
 	return site, c, nil
 }
@@ -268,7 +309,7 @@ func (s *Service) apiDelete(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if !c.owner() && site.CreatedBy != c.name() {
+	if !c.mayDelete(site) {
 		return httpx.New(http.StatusForbidden, "forbidden", "Удалить сайт может владелец пространства или тот, кто его создал")
 	}
 	if err := s.Delete(r.Context(), site); err != nil {
@@ -410,9 +451,12 @@ func lastUsed(t Token) *string {
 }
 
 func (s *Service) apiTokens(w http.ResponseWriter, r *http.Request) error {
-	site, _, err := s.siteFor(r, false)
+	site, c, err := s.siteFor(r, false)
 	if err != nil {
 		return err
+	}
+	if c.machine != nil {
+		return httpx.ErrForbidden
 	}
 	list, err := s.Tokens(r.Context(), site)
 	if err != nil {
@@ -431,6 +475,10 @@ func (s *Service) apiNewToken(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	// A session of a machine is short; a token outlives it, so a machine cannot make one.
+	if c.machine != nil {
+		return httpx.ErrForbidden
+	}
 	var b struct {
 		Name string `json:"name"`
 	}
@@ -446,9 +494,12 @@ func (s *Service) apiNewToken(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Service) apiDeleteToken(w http.ResponseWriter, r *http.Request) error {
-	site, _, err := s.siteFor(r, false)
+	site, c, err := s.siteFor(r, false)
 	if err != nil {
 		return err
+	}
+	if c.machine != nil {
+		return httpx.ErrForbidden
 	}
 	if err := s.RevokeToken(r.Context(), site, r.PathValue("id")); err != nil {
 		return err

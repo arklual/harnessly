@@ -12,6 +12,10 @@ CREATE TABLE sites (
     current_version INTEGER NOT NULL DEFAULT 0,
     next_version    INTEGER NOT NULL DEFAULT 1,
     created_by      TEXT NOT NULL DEFAULT '',
+    -- The stable id of whoever made the site (a person's id, or machine:<id>); created_by is only the name shown.
+    created_by_id   TEXT NOT NULL DEFAULT '',
+    -- What the site was made from, so that a second source cannot take it over (sinopia:<project>); empty for the rest.
+    origin          TEXT NOT NULL DEFAULT '',
     created_at      BIGINT NOT NULL,
     updated_at      BIGINT NOT NULL,
     updated_by      TEXT NOT NULL DEFAULT '',
@@ -61,4 +65,12 @@ CREATE TABLE site_blobs (
     hash       TEXT PRIMARY KEY,
     size       BIGINT NOT NULL,
     created_at BIGINT NOT NULL
+);
+
+-- The blobs a space has itself uploaded. A hash seen in another space proves nothing: whoever names it in a manifest
+-- must send the bytes, or one space could publish another's files by guessing a hash.
+CREATE TABLE site_space_blobs (
+    space TEXT NOT NULL,
+    hash  TEXT NOT NULL,
+    PRIMARY KEY (space, hash)
 );

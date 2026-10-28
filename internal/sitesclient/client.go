@@ -107,14 +107,34 @@ func sitePath(space, name string) string {
 	return "/api/sites/" + url.PathEscape(space) + "/" + url.PathEscape(name)
 }
 
-// EnsureSite makes the site when it is not there yet; access is used for a new one only.
-func (c *Client) EnsureSite(ctx context.Context, space, name, access string) error {
-	err := c.do(ctx, http.MethodGet, sitePath(space, name), nil, "", nil)
+// ErrNameTaken: the name belongs to a site this caller did not make for this origin.
+var ErrNameTaken = errors.New("the site name is taken")
+
+// Claim gets the site ready for a deployment of the thing named origin: it makes the site when there is none, and
+// takes it over only when it was made for the same origin by this caller. A site of anybody else, or of another origin,
+// is ErrNameTaken, and nothing of it is touched. access is used for a new site only.
+func (c *Client) Claim(ctx context.Context, space, name, access, origin string) error {
+	var have struct {
+		Origin string `json:"origin"`
+	}
+	err := c.do(ctx, http.MethodGet, sitePath(space, name), nil, "", &have)
 	var ce *ClientError
-	if !errors.As(err, &ce) || ce.Status != http.StatusNotFound {
+	switch {
+	case err == nil:
+		if origin == "" || have.Origin != origin {
+			return ErrNameTaken
+		}
+		return nil
+	case errors.As(err, &ce) && ce.Status == http.StatusForbidden:
+		return ErrNameTaken // somebody else's site: the server shows a caller its own sites only
+	case errors.As(err, &ce) && ce.Status == http.StatusNotFound:
+		err = c.json(ctx, http.MethodPost, "/api/sites/"+url.PathEscape(space), map[string]string{"name": name, "access": access, "origin": origin}, nil)
+		if errors.As(err, &ce) && ce.Status == http.StatusConflict {
+			return ErrNameTaken
+		}
 		return err
 	}
-	return c.json(ctx, http.MethodPost, "/api/sites/"+url.PathEscape(space), map[string]string{"name": name, "access": access}, nil)
+	return err
 }
 
 // SetAccess changes who may open the site.

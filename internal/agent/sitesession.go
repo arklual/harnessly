@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -26,7 +27,7 @@ type SitesSession struct {
 
 // RequestSitesSession asks the hub (POST /agent/sites on the host the dial URL points at) for a publishing session of
 // the machine's space, signed with the machine's own key.
-func RequestSitesSession(ctx context.Context, m *MachineFile, client *http.Client, now time.Time) (SitesSession, error) {
+func RequestSitesSession(ctx context.Context, m *MachineFile, client *http.Client, now time.Time, person string) (SitesSession, error) {
 	host, err := hubproto.DialHost(m.DialURL)
 	if err != nil {
 		return SitesSession{}, err
@@ -48,11 +49,13 @@ func RequestSitesSession(ctx context.Context, m *MachineFile, client *http.Clien
 	}
 	ctx, cancel := context.WithTimeout(ctx, sitesSessionTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), nil)
+	body, _ := json.Marshal(map[string]string{"person": person})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(body))
 	if err != nil {
 		return SitesSession{}, err
 	}
 	req.Header.Set("Authorization", auth)
+	req.Header.Set("Content-Type", "application/json")
 	if client == nil {
 		client = &http.Client{Timeout: sitesSessionTimeout}
 	}
@@ -92,7 +95,11 @@ func (a *Agent) sitesSessionRoute(w http.ResponseWriter, r *http.Request) {
 		reply(w, 409, map[string]string{"error": "this machine is not in a hub", "code": "no_hub"})
 		return
 	}
-	s, err := RequestSitesSession(r.Context(), a.cfg.Machine, nil, time.Now())
+	var in struct {
+		Person string `json:"person"`
+	}
+	_ = json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&in)
+	s, err := RequestSitesSession(r.Context(), a.cfg.Machine, nil, time.Now(), in.Person)
 	if err != nil {
 		reply(w, 502, map[string]string{"error": err.Error(), "code": "hub"})
 		return
@@ -102,7 +109,7 @@ func (a *Agent) sitesSessionRoute(w http.ResponseWriter, r *http.Request) {
 
 // FetchSitesSession is what a runtime does to publish: it asks the machine agent whose agent.json lies in dataDir for a
 // session. The error says what to tell the person (no agent, no hub, a hub that does not publish).
-func FetchSitesSession(ctx context.Context, dataDir, tokenHeader string) (SitesSession, error) {
+func FetchSitesSession(ctx context.Context, dataDir, tokenHeader, person string) (SitesSession, error) {
 	port, token, ok := localAgent(dataDir)
 	if !ok {
 		return SitesSession{}, errors.New("no machine agent runs here")
@@ -110,9 +117,10 @@ func FetchSitesSession(ctx context.Context, dataDir, tokenHeader string) (SitesS
 	if tokenHeader == "" {
 		tokenHeader = "x-agent-local-token"
 	}
+	body, _ := json.Marshal(map[string]string{"person": person})
 	ctx, cancel := context.WithTimeout(ctx, 2*sitesSessionTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://127.0.0.1:"+port+"/sites/session", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://127.0.0.1:"+port+"/sites/session", bytes.NewReader(body))
 	if err != nil {
 		return SitesSession{}, err
 	}
