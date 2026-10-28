@@ -285,5 +285,20 @@
   "next.settings.accounts.keyHint.codex": "Ключ API OpenAI, оплата с баланса",
   "next.settings.accounts.method.console": "API-оплата",
   "next.settings.general.feed.delivery": "Файлы",
-  "next.settings.general.feed.delivery.hint": "Файлы, которые агент отдал"
+  "next.settings.general.feed.delivery.hint": "Файлы, которые агент отдал",
+  "next.settings.update.title": "Обновления",
+  "next.settings.update.applying": "Обновляем…",
+  "next.settings.update.failed": "Не удалось обновить: {error}",
+  "next.settings.update.unknown": "Проверка ещё не прошла",
+  "next.settings.update.latest": "Стоит последняя версия",
+  "next.settings.update.available": "Есть новая версия",
+  "next.settings.update.autoFoot": "Машина обновляется сама раз в час. Чаты и терминалы при обновлении не прерываются.",
+  "next.settings.update.manualFoot": "Эта машина не может обновить себя сама: выполните команду в её терминале.",
+  "next.settings.update.now": "Обновить",
+  "next.settings.update.check": "Проверить",
+  "next.settings.update.command": "Команда обновления",
+  "next.settings.update.copy": "Скопировать",
+  "next.settings.update.copied": "Команда скопирована",
+  "next.settings.update.noAnswer": "Машина не ответила",
+  "next.settings.update.done": "Обновлено, машина перезапускается"
 }

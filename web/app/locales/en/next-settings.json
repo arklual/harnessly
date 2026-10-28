@@ -283,5 +283,20 @@
   "next.settings.accounts.keyHint.codex": "An OpenAI API key, paid from the balance",
   "next.settings.accounts.method.console": "API billing",
   "next.settings.general.feed.delivery": "Files",
-  "next.settings.general.feed.delivery.hint": "Files the agent handed over"
+  "next.settings.general.feed.delivery.hint": "Files the agent handed over",
+  "next.settings.update.title": "Updates",
+  "next.settings.update.applying": "Updating…",
+  "next.settings.update.failed": "Could not update: {error}",
+  "next.settings.update.unknown": "Not checked yet",
+  "next.settings.update.latest": "Up to date",
+  "next.settings.update.available": "A new version is available",
+  "next.settings.update.autoFoot": "The machine updates itself every hour. Chats and terminals keep running through an update.",
+  "next.settings.update.manualFoot": "This machine cannot update itself: run the command in its terminal.",
+  "next.settings.update.now": "Update",
+  "next.settings.update.check": "Check",
+  "next.settings.update.command": "Update command",
+  "next.settings.update.copy": "Copy",
+  "next.settings.update.copied": "Command copied",
+  "next.settings.update.noAnswer": "The machine did not answer",
+  "next.settings.update.done": "Updated, the machine is restarting"
 }

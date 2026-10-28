@@ -43,7 +43,7 @@ func TestUpdateCheckOn(t *testing.T) {
 func TestUpdateRoute(t *testing.T) {
 	c := &updatecheck.Checker{Current: "0.15.46"}
 	signed := false
-	routes := updateRoutes(deps{SessionOK: func(*http.Request) bool { return signed }}, c)
+	routes := updateRoutes(deps{SessionOK: func(*http.Request) bool { return signed }}, c, nil)
 	h := routes[0].Handler
 	req := func(method string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, platformAPI+"/update", nil)
