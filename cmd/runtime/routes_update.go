@@ -50,10 +50,12 @@ func (f *runtimeGate) startUpdateCheck(ctx context.Context) {
 // updateAnswer is the release check's answer, with the hub machine's state when there is one.
 type updateAnswer struct {
 	updatecheck.Status
-	Machine *selfupdate.Status `json:"machine,omitempty"`
+	// Checking: this runtime looks for releases (a standalone one built from a release), so the page may show them.
+	Checking bool               `json:"checking"`
+	Machine  *selfupdate.Status `json:"machine,omitempty"`
 }
 
-func updateRoutes(d deps, c *updatecheck.Checker, self *selfupdate.Updater) []gate.Route {
+func updateRoutes(d deps, c *updatecheck.Checker, checking bool, self *selfupdate.Updater) []gate.Route {
 	return append(selfUpdateRoutes(d, self), gate.Route{
 		Match: func(r *http.Request) bool { return pathIs(r, platformAPI+"/update") },
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -66,7 +68,7 @@ func updateRoutes(d deps, c *updatecheck.Checker, self *selfupdate.Updater) []ga
 				peerJSON(w, http.StatusUnauthorized, map[string]string{"error": "Unauthorized"})
 				return
 			}
-			answer := updateAnswer{Status: c.Status()}
+			answer := updateAnswer{Status: c.Status(), Checking: checking}
 			if self != nil {
 				st := self.Status()
 				answer.Machine = &st

@@ -380,7 +380,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	f.Add(peerRoutes(d, ref.c)...)
 	checker, checkOn := newUpdateChecker(cfg.Standalone())
 	self := newSelfUpdater()
-	f.Add(updateRoutes(d, checker, self)...)
+	f.Add(updateRoutes(d, checker, checkOn, self)...)
 	f.Add(notifyBotRoutes(d)...)
 	f.Add(askRoutes(d, ref.c)...)
 	f.Add(secretRoutes(d, ref.c)...)
