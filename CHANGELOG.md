@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Video: the model behind the «Видео» type — state with scenes on a time line (moments read from `data-tk-at` / `data-tk-out` /
+  `data-build-in`, automatic length), settings, a scene's length and transition, comments on a moment or a stretch (TCK-3231).
 - Releases: a `vX.Y.Z` tag publishes archives for linux and macOS (amd64, arm64) with `checksums.txt` signed keyless with cosign
   (`checksums.txt.sigstore.json`) and a build provenance attestation, and a multi-arch container image
   `ghcr.io/ly-solutions/harnessly` (`X.Y.Z`, `X.Y`, `latest`, and `-with-agents`), signed and attested. `docs/deploy.md` starts
