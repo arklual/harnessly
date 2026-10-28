@@ -211,6 +211,13 @@ and the kill switch are in [hub/machine.md](hub/machine.md).
 | --- | --- |
 | `RUNTIME_VOICE_SOCKET` | the machine's speech recognition service, a Unix socket (default `/run/harnessly-voice/asr.sock`) |
 | `RUNTIME_VOICE_FFMPEG_BIN` | ffmpeg's absolute path (unset: the usual places) |
+| `RUNTIME_VOICE_ENGINE` | `off` keeps the built-in speech recognition from starting ([voice.md](voice.md)) |
+| `RUNTIME_VOICE_MODEL` | the built-in engine's model: `tiny`, `base` or `small` (unset: `small` from 4 processors up, `base` below) |
+| `RUNTIME_VOICE_MODEL_FILE` | a ggml model file of your own for the built-in engine (no download, no checksum) |
+| `RUNTIME_VOICE_WHISPER_BIN` | a `whisper-server` of your own for the built-in engine |
+| `RUNTIME_VOICE_THREADS` | processors the built-in engine may use (default: up to 4) |
+| `RUNTIME_VOICE_DOWNLOAD` | `off` never touches the network: only files that are already in place are used |
+| `RUNTIME_VOICE_PREFETCH` | `1` fetches the model when the runtime starts, not at the first dictation |
 
 ### Environment of the process
 

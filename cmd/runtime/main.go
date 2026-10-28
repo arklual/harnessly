@@ -512,6 +512,7 @@ func run(ctx context.Context, cfg gate.Config) error {
 		defer cancel()
 		_ = srv.Shutdown(shutdown)
 		f.core.c.stop()
+		closeVoiceEngines()
 	}
 	return nil
 }
