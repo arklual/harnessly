@@ -14,6 +14,7 @@ All notable changes to this project are documented here. The format follows
 - Design video: `harnessly design video get|scene|frame|check|render|comments` for agents, the «Video (kind video)» section of the library guide (v9) and the first-message lines of a new video (TCK-3231).
 - Design, Video: the live player — two scene frames swapped at scene boundaries, play/pause, ±5/10 s, frame step, scene and tenth jumps, I/O range, live or MP4 source, subtitle overlay (TCK-3231).
 - Design: the Video shell and create screen — bar, stage and timeline slots, a panel with the chat and comments, style, render of MP4 per format with a current/outdated mark and download, and a create screen with formats, length and subtitles (TCK-3231).
+- Video: a guest link to a video plays the published MP4 in 16:9 or 9:16 with chapters, a comment strip and range select; the link index says `deck.type: video` with its formats and length (TCK-3231).
 - Releases: a `vX.Y.Z` tag publishes archives for linux and macOS (amd64, arm64) with `checksums.txt` signed keyless with cosign
   (`checksums.txt.sigstore.json`) and a build provenance attestation, and a multi-arch container image
   `ghcr.io/ly-solutions/harnessly` (`X.Y.Z`, `X.Y`, `latest`, and `-with-agents`), signed and attested. `docs/deploy.md` starts
