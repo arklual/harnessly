@@ -280,6 +280,7 @@ const VideoView = (props: IVideoViewProps) => {
         video={video}
         format={format}
         src={src}
+        path={path}
         frameSrc={frameSrc}
         source={source}
         onSource={setWant}

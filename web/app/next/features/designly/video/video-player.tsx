@@ -48,8 +48,10 @@ export interface IVideoPlayerProps {
   video: IVideoState;
   /** The format on screen: one of the video's enabled formats. */
   format: TVideoFormat;
-  /** The frame address of the first scene's board (the slot's ticket address); null while the slot opens. */
+  /** The slot's ticket address of the board on screen (`path`); null while the slot opens. It opens one frame, once. */
   src: string | null;
+  /** The board `src` opens (the site's page on screen). */
+  path: string | null;
   /** The plain address of any board once the first frame loaded. */
   frameSrc: (path: string) => string | null;
   source: TVideoSource;
@@ -84,6 +86,7 @@ const VideoPlayer = ({
   video,
   format,
   src,
+  path,
   frameSrc,
   source,
   onSource,
@@ -125,9 +128,14 @@ const VideoPlayer = ({
     if (slot === currentSlot) return index;
     return index + 1 < scenes.length ? index + 1 : null;
   };
+  // The ticket address sets the frames' cookie and is spent once its frame has loaded: only its own scene takes it, and
+  // only while that scene stays in its slot; any later load of it is the plain address.
+  const [spent, setSpent] = useState(false);
+  const ticketScene = scenes.findIndex((s) => s.path === path);
   const addressOf = (i: number | null): string | null => {
     if (i === null) return null;
-    return i === 0 ? src : frameSrc(scenes[i].path);
+    if (!spent && i === ticketScene) return src;
+    return frameSrc(scenes[i].path);
   };
   const slotSrc = (slot: TVideoSlotIndex) => addressOf(sceneOf(slot));
   const slots = [
@@ -138,6 +146,14 @@ const VideoPlayer = ({
     return i === null ? '' : t('next.video.player.scene', { n: i + 1 });
   }
   const isReady = (slot: TVideoSlotIndex) => slots[slot].src !== null && ready[slot] === slots[slot].src;
+  if (
+    !spent &&
+    src !== null &&
+    ready.includes(src) &&
+    sceneOf(0) !== ticketScene &&
+    sceneOf(1) !== ticketScene
+  )
+    setSpent(true);
 
   // The frame that shows is the current scene's once it is ready; until then the one that was.
   if (live && isReady(currentSlot) && front !== currentSlot) setFront(currentSlot);

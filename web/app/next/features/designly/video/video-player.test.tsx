@@ -45,6 +45,7 @@ const props = (over: Partial<IVideoPlayerProps> = {}): IVideoPlayerProps => ({
   video: state(),
   format: '16:9',
   src: `${ORIGIN}/first/s1.dc.html`,
+  path: 's1.dc.html',
   frameSrc: (path) => `${ORIGIN}/open/${path}`,
   source: 'live',
   onSource: vi.fn(),
@@ -113,6 +114,26 @@ describe('VideoPlayer', () => {
     say(a.contentWindow, { type: 'tk:video-ready', moments: [] });
     expect(toA).toHaveBeenCalledWith({ type: 'tk:video-pause' }, ORIGIN);
     expect(toA).toHaveBeenCalledWith({ type: 'tk:video-seek', t: 0 }, ORIGIN);
+  });
+
+  it('opens the ticket address once: back on its scene after it left, the frame takes the plain address', () => {
+    const { container, rerender } = render(<VideoPlayer {...props()} />);
+    const [a] = frames(container);
+    say(a.contentWindow, { type: 'tk:video-ready', moments: [] });
+    rerender(<VideoPlayer {...props({ time: 11_000 })} />);
+    // scene 3 is in the first frame, no frame holds scene 1: the ticket is spent
+    expect(a.src).toBe(`${ORIGIN}/open/s3.dc.html`);
+    rerender(<VideoPlayer {...props({ time: 500 })} />);
+    expect(frames(container)[0].src).toBe(`${ORIGIN}/open/s1.dc.html`);
+  });
+
+  it('gives the ticket address to the scene of the board it was made for', () => {
+    const { container } = render(
+      <VideoPlayer {...props({ path: 's2.dc.html', src: `${ORIGIN}/first/s2.dc.html` })} />,
+    );
+    const [a, b] = frames(container);
+    expect(a.src).toBe(`${ORIGIN}/open/s1.dc.html`);
+    expect(b.src).toBe(`${ORIGIN}/first/s2.dc.html`);
   });
 
   it('shows the frame of the current scene only when it is ready', () => {
