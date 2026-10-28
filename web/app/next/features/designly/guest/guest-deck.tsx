@@ -5,7 +5,7 @@ import DeckGuest, {
   type IDeckGuestComments,
   type IDeckGuestSlide,
 } from '@/next/features/designly/deck/deck-guest';
-import { pdfAllowed, startOpens, statsOn } from '@/next/features/designly/deck/deck-link-view';
+import { startOpens, statsOn } from '@/next/features/designly/deck/deck-link-view';
 import { createSeenTracker, sendSeen } from '@/next/features/designly/deck/guest-seen';
 import { chaptersOf } from '@/next/features/designly/deck/video-chapters';
 import { boardUrl, type IGuestConfig } from '@/next/features/designly/guest/guest-config';
@@ -17,6 +17,7 @@ import {
 } from '@/next/features/designly/guest/guest-comments';
 import GuestNameDialog from '@/next/features/designly/guest/guest-name-dialog';
 import { useComments } from '@/next/features/designly/guest/use-guest-comments';
+import { useGuestPdf } from '@/next/features/designly/guest/use-guest-pdf';
 import { toast } from '@/next/ui/toast';
 import { t } from '@/next/i18n';
 
@@ -65,7 +66,7 @@ const GuestDeck = ({ config }: { config: IGuestConfig }) => {
         chapters: chaptersOf(published?.video?.chapters ?? [], config.boards),
       }
     : null;
-  const pdf = pdfAllowed(config.view, published?.pdf === true) ? `${config.mediaBase}deck.pdf` : null;
+  const pdf = useGuestPdf(config);
 
   const commenting = config.rights === 'comment' && config.commentsUrl !== '';
   const comments: IDeckGuestComments | null = commenting

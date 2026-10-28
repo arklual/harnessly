@@ -15,7 +15,7 @@ func TestDeckRoutesAreRegistered(t *testing.T) {
 	json, body := designDeckRoutes(d), designDeckBodyRoutes(d)
 	want := map[string]string{
 		"": "json", "/settings": "json", "/notes": "json", "/tidy": "json", "/patch": "json", "/comments": "json",
-		"/rec": "json", "/rec/events": "json", "/rec/finish": "json", "/rec/edit": "json", "/export": "json",
+		"/rec": "json", "/rec/events": "json", "/rec/finish": "json", "/rec/edit": "json", "/export": "json", "/pdf": "json",
 		"/pptx-style": "body", "/rec/chunk": "body", "/rec/media": "body", "/export/file": "body",
 	}
 	for p, kind := range want {

@@ -191,6 +191,9 @@ func (l *Library) runDeckJob(j *deckJob, exp DeckExporter, turn chan struct{}) {
 		s.mu.Unlock()
 	}
 	set(func() { j.State = DeckJobRunning })
+	// What the export reads is the deck as of now: a published PDF carries this time, so a change made while it was
+	// built leaves it behind the deck (deckpdfauto.go).
+	began := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), deckJobTimeout)
 	defer cancel()
 	tmp := j.path + ".part"
@@ -222,6 +225,10 @@ func (l *Library) runDeckJob(j *deckJob, exp DeckExporter, turn chan struct{}) {
 	}
 	if err == nil && j.publish && j.Format == DeckExportPDF {
 		err = l.publishDeckFile(j.artifact, j.path, "deck.pdf")
+		if err == nil {
+			pub := filepath.Join(l.ArtifactDir(j.artifact), filepath.FromSlash(DeckPublishedDir), "deck.pdf")
+			err = os.Chtimes(pub, began, began)
+		}
 	}
 	if err != nil {
 		_ = os.Remove(tmp)

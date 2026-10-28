@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Presentations: sharing a deck never waits for its PDF. The link is made and can be copied at once; the runtime keeps
+  the guests' PDF (`POST /design/deck/pdf`, a marker in `.media/pdf-auto`), builds it in the background, again a few
+  seconds after the deck stops changing, and publishes each build the usual way. The share sheet says how the PDF is
+  doing in one quiet line, and an open guest page offers the PDF as soon as it is there (TCK-3206).
 - Telegram notifications through one shared bot: Settings → Notifications → «Connect Telegram» opens the bot with a
   one-time code, Start links the person's chat, and agents write there with `harnessly notify send "<text>"` (no
   `--bot`). The person has one instruction of when agents write, the same on all their machines; /stop in the bot or

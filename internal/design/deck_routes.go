@@ -70,6 +70,26 @@ func (a *API) Deck(r *http.Request) Answer {
 	return JSON(r, http.StatusOK, st, noStore())
 }
 
+// DeckPdf is POST {artifact, auto} (edit): starts or stops keeping the deck's PDF for guests; answers {published} at
+// once, the build runs in the background.
+func (a *API) DeckPdf(r *http.Request) Answer {
+	body, id, no := a.deckGuarded(r, RoleEdit, http.MethodPost)
+	if no != nil {
+		return *no
+	}
+	auto, ok := Field(body, "auto").(bool)
+	if !ok {
+		return JSON(r, http.StatusBadRequest, errorBody(locale.Pick("auto is expected", "Нужно auto")), noStore())
+	}
+	p, err := a.L.SetDeckPdfAuto(id, auto)
+	if err != nil {
+		return a.deckFail(r, err, "keep the PDF")
+	}
+	return JSON(r, http.StatusOK, struct {
+		Published DeckPublished `json:"published"`
+	}{p}, noStore())
+}
+
 // DeckSettings is PUT {artifact, settings: part of DeckSettings} (edit): {settings}; rewrites DeckThemeCSS.
 func (a *API) DeckSettings(r *http.Request) Answer {
 	body, id, no := a.deckGuarded(r, RoleEdit, http.MethodPut)

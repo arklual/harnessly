@@ -448,7 +448,9 @@ func (l *Library) DeckRecordings(id string) []DeckRecordingInfo {
 // DeckPublishedState says what is under DeckPublishedDir for guests.
 func (l *Library) DeckPublishedState(id string) DeckPublished {
 	dir := filepath.Join(l.ArtifactDir(id), filepath.FromSlash(DeckPublishedDir))
-	return DeckPublished{Video: fileSize(filepath.Join(dir, "video.mp4")) > 0, PDF: fileSize(filepath.Join(dir, "deck.pdf")) > 0}
+	p := DeckPublished{Video: fileSize(filepath.Join(dir, "video.mp4")) > 0, PDF: fileSize(filepath.Join(dir, "deck.pdf")) > 0}
+	l.deckPdfStatus(id, &p)
+	return p
 }
 
 // DeckRecsRev is the newest mtime (ms) of the files of the deck's recordings and of what it published, a part of the

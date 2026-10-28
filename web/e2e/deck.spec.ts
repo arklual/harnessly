@@ -3,260 +3,29 @@
 // link is a small stand-in of its own (it signs the runtime's public token the way the gateway does and serves the
 // guest app with its config); the share links are answered by a stand-in of the gateway's access routes.
 import { execFileSync } from 'node:child_process';
-import { createHmac, hkdfSync, randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { createServer, request, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { expect, type Frame, type Page, test } from '@playwright/test';
 
-import { freePort, type Runtime, startRuntime } from './runtime';
+import { deckGateway, pageId, SLIDES, slideFile } from './deck-rig';
+import { type Runtime, startRuntime } from './runtime';
 
 const PASSWORD = 'correct horse';
-/** The pair's secret of the runtime: the guest gateway's stand-in signs the public token with a key derived from it. */
-const SECRET = randomBytes(24).toString('hex');
-const TAG = 'harnessly-design';
-
-const SLIDES = [
-  { title: 'Cover', head: 'Acme quarterly review', body: 'Where we are and where we go' },
-  { title: 'Statement', head: 'One protocol for every service', body: 'Keys stay with the team' },
-  { title: 'List one', head: 'What changed', body: 'Faster builds, fewer steps' },
-  { title: 'List two', head: 'What is next', body: 'Exports, sharing, recording' },
-  { title: 'Cards', head: 'Thank you', body: 'Questions welcome' },
-];
-
-const slideFile = (s: (typeof SLIDES)[number]) => `<!doctype html>
-<html><head><meta charset="utf-8"><script src="./support.js"></script></head>
-<body>
-<x-dc>
-<helmet><link rel="stylesheet" href="deck-theme.css"><style>
-html,body{margin:0}
-.slide{position:relative;width:1920px;height:1080px;background:var(--deck-bg);color:var(--deck-ink);font-family:var(--deck-font)}
-.slide>h1{position:absolute;left:134px;top:192px;width:1400px;font-size:88px;line-height:1.08;margin:0}
-.slide>p{position:absolute;left:134px;top:480px;width:1200px;font-size:40px;margin:0;color:var(--deck-mute)}
-</style></helmet>
-<main class="slide">
-  <h1 data-block="Title">${s.head}</h1>
-  <p data-block="Body">${s.body}</p>
-</main>
-</x-dc>
-</body></html>
-`;
-
-const ULID = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-const pageId = (i: number) => `01JDECK0000000000000000${ULID[i + 1]}${ULID[i + 1]}Z`.slice(0, 26);
-
-const b64url = (b: Buffer | string) => Buffer.from(b).toString('base64url');
-
-/** The token the gateway signs for a link's read of the project (HS256 under the derived key, 60 s). */
-const publicToken = (project: string) => {
-  const key = Buffer.from(hkdfSync('sha256', SECRET, 'harnessly', 'design-public/v1', 32));
-  const now = Math.floor(Date.now() / 1000);
-  const head = b64url(JSON.stringify({ alg: 'HS256' }));
-  const body = b64url(JSON.stringify({ prj: project, aud: `${TAG}-public`, iat: now, exp: now + 60 }));
-  const sig = b64url(createHmac('sha256', key).update(`${head}.${body}`).digest());
-  return `${head}.${body}.${sig}`;
-};
 
 test.describe.configure({ mode: 'serial' });
 
 let rt: Runtime;
 let page: Page;
 let project = '';
-/** The guest gateway's stand-in: /s/<token>[/app|/f|/m|/comments|/seen]. */
-let gateway: Server;
-let gatewayUrl = '';
-/** The links the share popover made (the gateway's access routes, stubbed in the page). */
-const links: Record<string, unknown>[] = [];
-const guestComments: Record<string, unknown>[] = [];
-
-const runtimePath = (path: string) =>
-  `/agents/api/platform/design-public/${encodeURIComponent(project)}${path}`;
-
-/** One request to the runtime's public read with a fresh token; the answer piped to `res` (or its body returned). */
-const fromRuntime = (path: string, headers: Record<string, string> = {}) =>
-  new Promise<{ status: number; headers: Record<string, string | string[] | undefined>; body: Buffer }>(
-    (ok, fail) => {
-      const u = new URL(rt.url);
-      const req = request(
-        {
-          hostname: u.hostname,
-          port: u.port,
-          path: runtimePath(path),
-          headers: { ...headers, 'x-harnessly-design-token': publicToken(project) },
-        },
-        (res) => {
-          const parts: Buffer[] = [];
-          res.on('data', (c: Buffer) => parts.push(c));
-          res.on('end', () =>
-            ok({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(parts) }),
-          );
-        },
-      );
-      req.on('error', fail);
-      req.end();
-    },
-  );
-
-const startGateway = async () => {
-  const port = await freePort();
-  gateway = createServer(async (req, res) => {
-    const url = new URL(req.url ?? '/', 'http://gateway.test');
-    const m = /^\/s\/([^/]+)(?:\/(app|f|m|comments|seen|index\.json)(\/.*)?)?$/.exec(url.pathname);
-    if (!m) {
-      res.statusCode = 404;
-      res.end('not found');
-      return;
-    }
-    const [, token, section, rest] = m;
-    const link = links.find((l) => l.token === token);
-    if (!link) {
-      res.statusCode = 404;
-      res.end('no link');
-      return;
-    }
-    const pipe = async (path: string) => {
-      const range = req.headers.range;
-      const got = await fromRuntime(path, range ? { range } : {});
-      const type = got.headers['content-type'];
-      res.writeHead(got.status, {
-        ...(typeof type === 'string' ? { 'Content-Type': type } : {}),
-        ...(typeof got.headers['content-range'] === 'string'
-          ? { 'Content-Range': got.headers['content-range'] }
-          : {}),
-        ...(typeof got.headers['accept-ranges'] === 'string'
-          ? { 'Accept-Ranges': got.headers['accept-ranges'] }
-          : {}),
-        // The runtime gzips text even for `identity` (the gateway passes the coding on, as here).
-        ...(typeof got.headers['content-encoding'] === 'string'
-          ? { 'Content-Encoding': got.headers['content-encoding'] }
-          : {}),
-      });
-      res.end(got.body);
-    };
-    if (section === 'app') return pipe(`/_app${rest ?? '/'}`);
-    if (section === 'f') return pipe(rest ?? '/');
-    if (section === 'm') return pipe(`/__media${rest ?? '/'}`);
-    if (section === 'seen') {
-      res.statusCode = 204;
-      res.end();
-      return;
-    }
-    if (section === 'comments') {
-      res.setHeader('Content-Type', 'application/json');
-      if (req.method === 'POST') {
-        const parts: Buffer[] = [];
-        for await (const c of req) parts.push(c as Buffer);
-        const input = JSON.parse(Buffer.concat(parts).toString('utf8')) as Record<string, unknown>;
-        const made = {
-          id: guestComments.length + 1,
-          ...input,
-          at: new Date().toISOString(),
-          resolved: false,
-        };
-        guestComments.push(made);
-        res.statusCode = 201;
-        res.end(JSON.stringify(made));
-        return;
-      }
-      res.end(JSON.stringify({ comments: guestComments }));
-      return;
-    }
-    const index = await fromRuntime('');
-    if (section === 'index.json') {
-      res.setHeader('Content-Type', 'application/json');
-      res.end(index.body);
-      return;
-    }
-    const shell = await fromRuntime('/_app/index.html');
-    const html = shell.body.toString('utf8');
-    const idx = JSON.parse(index.body.toString('utf8')) as Record<string, unknown>;
-    const config = {
-      v: 1,
-      token,
-      title: idx.title,
-      rights: link.rights,
-      expiresAt: null,
-      view: link.view ?? null,
-      kind: idx.kind ?? null,
-      deck: idx.deck ?? null,
-      boards: idx.boards,
-      filesBase: `/s/${token}/f/`,
-      commentsUrl: `/s/${token}/comments`,
-    };
-    const head = /<head(?:\s[^>]*)?>/i.exec(html);
-    if (!head) throw new Error('the guest shell has no head');
-    const at = head.index + head[0].length;
-    const close = html.search(/<\/head\s*>/i);
-    const data = `<script id="guest-config" type="application/json">${JSON.stringify(config).replace(/</g, '\\u003c')}</script>`;
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    res.end(
-      `${html.slice(0, at)}<base href="/s/${token}/app/">${html.slice(at, close)}${data}${html.slice(close)}`,
-    );
-  });
-  await new Promise<void>((ok) => gateway.listen(port, '127.0.0.1', ok));
-  gatewayUrl = `http://127.0.0.1:${port}`;
-};
-
-/** The gateway's access routes of the owner (the project's access, its share links), answered in the page. */
-const stubAccess = async (p: Page) => {
-  await p.route('**/design/access/**', async (route) => {
-    const req = route.request();
-    const url = new URL(req.url());
-    const json = (status: number, body: unknown) =>
-      route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-    const path = url.pathname.replace(/\/$/, '');
-    if (path.endsWith('/guest-comments')) return json(200, []);
-    if (path.endsWith('/shares') && req.method() === 'GET') return json(200, links);
-    if (path.endsWith('/shares') && req.method() === 'POST') {
-      const input = (req.postDataJSON() ?? {}) as Record<string, unknown>;
-      const token = randomBytes(12).toString('base64url');
-      const link = {
-        id: `l${links.length + 1}`,
-        token,
-        title: input.title ?? '',
-        url: `${gatewayUrl}/s/${token}`,
-        rights: input.rights ?? 'view',
-        expiresAt: null,
-        revokedAt: null,
-        createdAt: new Date().toISOString(),
-        opens: 0,
-        comments: 0,
-        view: input.view ?? null,
-        pages: input.pages ?? null,
-        version: input.version ?? 'latest',
-      };
-      links.push(link);
-      return json(201, link);
-    }
-    const one = /\/shares\/([^/]+)$/.exec(path);
-    if (one && req.method() === 'PATCH') {
-      const link = links.find((l) => l.id === one[1]);
-      if (!link) return json(404, { error: 'no link' });
-      Object.assign(link, req.postDataJSON() ?? {});
-      return json(200, link);
-    }
-    if (one && req.method() === 'DELETE') {
-      const link = links.find((l) => l.id === one[1]);
-      if (link) link.revokedAt = new Date().toISOString();
-      return route.fulfill({ status: 204 });
-    }
-    if (path.endsWith('/log')) return json(200, []);
-    return json(200, {
-      role: 'owner',
-      owner: 'ann@example.org',
-      ownerName: 'Ann',
-      team: 'none',
-      canManage: true,
-      editorsCanShare: false,
-      request: null,
-      people: [],
-      invites: [],
-      requests: [],
-    });
-  });
-};
+/** The guest gateway's stand-in (/s/<token>[/app|/f|/m|/comments|/seen]) and the owner's access routes. */
+const gw = deckGateway(
+  () => rt,
+  () => project,
+);
+const links = gw.links;
+const stubAccess = gw.stubAccess;
 
 const frameOf = async (p: Page, slot = 'iframe.hx-deck__frame'): Promise<Frame> => {
   const handle = await p.locator(slot).last().elementHandle({ timeout: 30_000 });
@@ -268,7 +37,7 @@ const frameOf = async (p: Page, slot = 'iframe.hx-deck__frame'): Promise<Frame> 
 test.beforeAll(async ({ browser }) => {
   const root = mkdtempSync(join(tmpdir(), 'hs-deck-e2e-'));
   const secretFile = join(root, 'secret');
-  writeFileSync(secretFile, SECRET);
+  writeFileSync(secretFile, gw.secret);
   rt = await startRuntime({
     root,
     env: {
@@ -277,14 +46,14 @@ test.beforeAll(async ({ browser }) => {
       RUNTIME_DESIGN_CHROME: process.env.RUNTIME_DESIGN_CHROME ?? '/usr/bin/google-chrome',
     },
   });
-  await startGateway();
+  await gw.start();
   page = await browser.newPage({ acceptDownloads: true });
   await stubAccess(page);
 });
 
 test.afterAll(async () => {
   await page?.close();
-  await new Promise((ok) => gateway?.close(ok));
+  await gw.stop();
   await rt?.stop();
 });
 
@@ -332,6 +101,9 @@ test('1. a deck made over the API opens in the editor with its five slides', asy
   await expect(page.locator('.hx-deck')).toBeVisible({ timeout: 30_000 });
   const frame = await frameOf(page);
   await expect(frame.locator('h1')).toHaveText(SLIDES[0].head, { timeout: 30_000 });
+  // The release notes the page shows once would cover the stage.
+  const news = page.getByRole('button', { name: 'Got it' });
+  if (await news.isVisible()) await news.click();
   await page.screenshot({ path: join(process.env.E2E_SHOTS ?? tmpdir(), 'deck-1-editor.png') });
 });
 
@@ -425,15 +197,15 @@ test('5. the show steps through the slides and goes back to the editor', async (
 
 let guestUrl = '';
 
-test('6. the share popover makes a link for anyone, with the PDF published for guests', async () => {
+test('6. the share popover makes a link for anyone at once, and the PDF for guests follows', async () => {
   await bar('share').click();
   const pop = page.getByRole('dialog', { name: 'Share' });
   await expect(pop).toBeVisible();
   await pop.getByRole('radio', { name: 'Anyone with the link' }).click();
-  await expect(pop.locator('.hx-deck-share__link')).toBeVisible({ timeout: 90_000 });
+  await expect(pop.locator('.hx-deck-share__link')).toBeVisible({ timeout: 15_000 });
   expect(links).toHaveLength(1);
   guestUrl = String(links[0].url);
-  expect(guestUrl).toContain(`${gatewayUrl}/s/`);
+  expect(guestUrl).toContain(`${gw.url()}/s/`);
   await page.screenshot({ path: join(shots(), 'deck-6-share.png') });
   // The PDF a guest may download is published beside the deck.
   await expect

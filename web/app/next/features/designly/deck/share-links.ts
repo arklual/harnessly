@@ -1,6 +1,8 @@
-// Which guest links of a project give access now, and revoking them all. Pure but for the revoke call, given.
+// Which guest links of a project give access now, revoking them all, and how the PDF they offer is doing. Pure but
+// for the revoke call, given.
 import type { IGuestLink } from '@/next/features/designly/access/api';
 import { readDeckLinkView } from '@/next/features/designly/deck/deck-link-view';
+import type { IDeckPublished } from '@/next/features/designly/deck/types';
 
 /** A link that is still good: not revoked, not run out. */
 export const isLive = (link: IGuestLink, now: number): boolean =>
@@ -34,4 +36,16 @@ export const revokeAll = async (
   const out: IRevokeOutcome = { revoked: [], failed: [] };
   results.forEach((r, i) => (r.status === 'fulfilled' ? out.revoked : out.failed).push(live[i].id));
   return out;
+};
+
+/** How the PDF guests download is doing, as one quiet line says it. */
+export type TPdfLine =
+  { k: 'building' } | { k: 'updating' } | { k: 'ready'; at: number } | { k: 'failed'; reason: string };
+
+/** The line for the deck's published state; null while there is nothing to say (no PDF and none coming). */
+export const pdfLineOf = (p: IDeckPublished): TPdfLine | null => {
+  if (p.pdfBuilding) return p.pdf ? { k: 'updating' } : { k: 'building' };
+  if (p.pdfError !== null) return { k: 'failed', reason: p.pdfError };
+  if (p.pdf && p.pdfAt !== null) return { k: 'ready', at: Date.parse(p.pdfAt) };
+  return null;
 };

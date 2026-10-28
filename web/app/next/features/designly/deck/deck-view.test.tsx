@@ -83,7 +83,7 @@ const state = (): IDeckState => ({
   ],
   guestResolved: [],
   recordings: [],
-  published: { video: false, pdf: false },
+  published: { video: false, pdf: false, pdfAuto: false, pdfBuilding: false, pdfAt: null, pdfError: null },
 });
 
 interface IViewExtra {
