@@ -13,7 +13,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -33,7 +32,6 @@ const (
 	videoJobTTL       = 24 * time.Hour
 	videoJobKeep      = 100
 	videoFramesShare  = 0.9
-	videoLoadPause    = 2 * time.Second
 	videoStalePartAge = time.Hour
 )
 
@@ -84,20 +82,6 @@ var videoOpenTabs = func(l *Library, artifact string, n int) ([]*deckTab, func()
 		}
 		o.sh.close()
 	}, nil
-}
-
-// videoLoadOf is the machine's one-minute load average.
-var videoLoadOf = func() float64 {
-	raw, err := os.ReadFile("/proc/loadavg")
-	if err != nil {
-		return 0
-	}
-	f := strings.Fields(string(raw))
-	if len(f) == 0 {
-		return 0
-	}
-	v, _ := strconv.ParseFloat(f[0], 64)
-	return v
 }
 
 // ---- keys
@@ -629,19 +613,6 @@ func videoFrameTimes(dur int64) []int64 {
 
 func (l *Library) videoCacheDir(id, rel string) string { return l.deckFile(id, rel) }
 
-// waitLoad holds the render while the machine is busier than VideoLoadPerCPUPause per CPU.
-func waitLoad(ctx context.Context) error {
-	limit := VideoLoadPerCPUPause * float64(runtime.NumCPU())
-	for videoLoadOf() > limit {
-		select {
-		case <-time.After(videoLoadPause):
-		case <-ctx.Done():
-			return ctx.Err()
-		}
-	}
-	return ctx.Err()
-}
-
 // renderClip draws one scene into its clip file and moves it into place whole.
 func (l *Library) renderClip(ctx context.Context, bin string, tab *deckTab, id string, sc VideoScene, f VideoFormat, draft bool,
 	key, dir string, frame func()) error {
@@ -660,10 +631,8 @@ func (l *Library) renderClip(ctx context.Context, bin string, tab *deckTab, id s
 	if err := cmd.Start(); err != nil {
 		return err
 	}
+	// The engine's frame loop waits for a busy machine (videoWaitLoad), within a budget per scene.
 	ferr := videoFramesImpl(l, cctx, tab, id, sc, f, draft, videoFrameTimes(sc.Dur), func(s videoShot) error {
-		if err := waitLoad(cctx); err != nil {
-			return err
-		}
 		if _, err := stdin.Write(s.JPEG); err != nil {
 			return err
 		}

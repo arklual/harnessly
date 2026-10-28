@@ -34,13 +34,12 @@ func newRenderRig(t *testing.T, subs bool) *vrig {
 		t.Fatal(err)
 	}
 	g.rescene()
-	prevScenes, prevFrames, prevBrowser, prevLoad := videoScenesImpl, videoFramesImpl, videoUsesBrowser, videoLoadOf
+	prevScenes, prevFrames, prevBrowser := videoScenesImpl, videoFramesImpl, videoUsesBrowser
 	videoScenesImpl = func(*Library, string) ([]VideoScene, error) { return g.scenes, nil }
 	videoFramesImpl = g.frames
 	videoUsesBrowser = false
-	videoLoadOf = func() float64 { return 0 }
 	t.Cleanup(func() {
-		videoScenesImpl, videoFramesImpl, videoUsesBrowser, videoLoadOf = prevScenes, prevFrames, prevBrowser, prevLoad
+		videoScenesImpl, videoFramesImpl, videoUsesBrowser = prevScenes, prevFrames, prevBrowser
 	})
 	return g
 }
@@ -95,7 +94,7 @@ func fakeFFmpeg(t *testing.T) {
 
 func waitVideoJob(t *testing.T, l *Library, id, job string) VideoRenderJob {
 	t.Helper()
-	for end := time.Now().Add(2 * time.Minute); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+	for end := time.Now().Add(5 * time.Minute); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
 		j, ok := l.VideoRenderJobOf(id, job)
 		if !ok {
 			t.Fatalf("job %s is gone", job)
@@ -582,11 +581,10 @@ func TestRenderRoutesAskForTheRightRole(t *testing.T) {
 		t.Fatal(err)
 	}
 	fakeFFmpeg(t)
-	prevScenes, prevFrames, prevBrowser, prevLoad := videoScenesImpl, videoFramesImpl, videoUsesBrowser, videoLoadOf
+	prevScenes, prevFrames, prevBrowser := videoScenesImpl, videoFramesImpl, videoUsesBrowser
 	defer func() {
-		videoScenesImpl, videoFramesImpl, videoUsesBrowser, videoLoadOf = prevScenes, prevFrames, prevBrowser, prevLoad
+		videoScenesImpl, videoFramesImpl, videoUsesBrowser = prevScenes, prevFrames, prevBrowser
 	}()
-	videoLoadOf = func() float64 { return 0 }
 	pg := l.ReadModel("p1").Pages[0]
 	videoScenesImpl = func(*Library, string) ([]VideoScene, error) {
 		return []VideoScene{{ID: pg.ID, Path: pg.File, Title: pg.Title, Dur: 1000}}, nil

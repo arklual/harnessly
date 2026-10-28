@@ -26,8 +26,9 @@ const (
 	videoRuntimePath = "/__lib/video-runtime.js"
 	// videoReadyWait bounds a board's load and first draw.
 	videoReadyWait = 60 * time.Second
-	// videoLoadPoll is how often a frame loop looks at the machine's load while it waits; videoLoadWaitMax is the longest
-	// it waits before one frame, so a machine that is always busy slows a render down but never stops it.
+	// videoLoadPoll is how often a frame loop looks at the machine's load while it waits; videoLoadWaitMax is the most one
+	// scene's frames wait for it in all, so a machine that is always busy slows a render down but never stops it (past
+	// that the frames go on at the browser's and ffmpeg's idle priority).
 	videoLoadPoll    = 500 * time.Millisecond
 	videoLoadWaitMax = 30 * time.Second
 	// videoLoadMinFrames: a run of this many frames or fewer (a look at a frame, the check) is someone waiting for it
@@ -190,12 +191,14 @@ func (l *Library) videoFrames(ctx context.Context, tab *deckTab, artifact string
 		return err
 	}
 	var prev []byte
+	budget := videoLoadWaitMax
 	for i, ms := range times {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		if i > 0 && len(times) > videoLoadMinFrames {
-			if err := videoWaitLoad(ctx); err != nil {
+			var err error
+			if budget, err = videoWaitLoad(ctx, budget); err != nil {
 				return err
 			}
 		}
@@ -230,21 +233,22 @@ var videoLoad = func() (float64, bool) {
 	return v, err == nil
 }
 
-// videoWaitLoad waits while the load is above VideoLoadPerCPUPause per CPU, at most videoLoadWaitMax.
-func videoWaitLoad(ctx context.Context) error {
+// videoWaitLoad waits while the load is above VideoLoadPerCPUPause per CPU, no longer than budget; it returns what is
+// left of the budget.
+func videoWaitLoad(ctx context.Context, budget time.Duration) (time.Duration, error) {
 	limit := VideoLoadPerCPUPause * float64(runtime.NumCPU())
-	deadline := time.Now().Add(videoLoadWaitMax)
-	for {
-		load, ok := videoLoad()
-		if !ok || load <= limit || time.Now().After(deadline) {
-			return nil
+	for budget > 0 {
+		if load, ok := videoLoad(); !ok || load <= limit {
+			return budget, nil
 		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return budget, ctx.Err()
 		case <-time.After(videoLoadPoll):
+			budget -= videoLoadPoll
 		}
 	}
+	return 0, nil
 }
 
 // videoFrameIdle is how long the frame route's browser stays up after its last frame.
