@@ -1329,7 +1329,20 @@
 .td-editor-foot {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
+}
+/* A page edited in place: the text is typed on the page itself, the card only says how to finish or why a block is not offered. */
+.td-editor[data-scope='inline'] {
+  width: min(520px, calc(100% - 16px));
+}
+.td-editor[data-scope='inline'] .td-editor-title {
+  flex: 1 1 auto;
+}
+.td-editor[data-scope='inline'] .td-editor-note {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--td-text);
 }
 .td-editor-keys {
   flex: 1 1 auto;
