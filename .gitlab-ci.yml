@@ -102,6 +102,9 @@ include:
   - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/artifact-promotion@1.0.0-rc.37.4'
     inputs:
       job_prefix: harnessly-hub-artifact-promotion
+      # The promotion recomputes the release plan over the same commits as semantic-release: the same exception for
+      # old subjects without a Conventional Commits type, or a tag cut over them is never promoted.
+      ignore_non_conventional_commits: true
       stage: promote
       runner_tags: [ticksly-general-k8s]
       toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.37.4
