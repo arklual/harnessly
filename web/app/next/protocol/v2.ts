@@ -1873,6 +1873,38 @@ export interface CentralMove {
   toMachineId: MachineId;
   toConvId: ConvId;
 }
+/**
+ * TCK-3194. The person's sidebar the cluster keeps (not a machine's): the projects of the profile, each standing for
+ * projects of the machines (`members`), and where the favorites stand, by chat id. Which chats are favorites stays each
+ * chat's own `pinned`. `merged`: the machines whose own favorites' layout is already in.
+ */
+export interface ProfileMember {
+  machineId: MachineId;
+  projectId: string;
+}
+export interface ProfileProject {
+  id: string;
+  name: string;
+  createdAt: Ms;
+  members: ProfileMember[];
+}
+export interface ProfileSidebar {
+  projects: ProfileProject[];
+  favorites: Favorites;
+  merged: MachineId[];
+}
+/** The gateway's sidebar: off when the cluster keeps none for the person; revision 0 and no document before the first write. */
+export interface ProfileSidebarPage {
+  enabled: boolean;
+  rev: number;
+  doc: ProfileSidebar | null;
+}
+/** The answer to a write: its revision, or `conflict` with the document that stands now. */
+export interface ProfileSidebarWrite {
+  rev: number;
+  conflict?: boolean;
+  doc?: ProfileSidebar | null;
+}
 export interface CentralChat extends TurnsPage {
   machine: CentralState;
   machineId: MachineId;
@@ -3141,10 +3173,26 @@ const centralChat: Decoder<CentralChat> = object({
   beforeTurnId: nullable(turnId),
 });
 
+const profileProject: Decoder<ProfileProject> = object({
+  id,
+  name: str,
+  createdAt: ms,
+  members: array(object({ machineId: id, projectId: id })),
+});
+const profileSidebar: Decoder<ProfileSidebar> = object({
+  projects: array(profileProject),
+  favorites,
+  merged: array(id),
+});
+
 /** The gateway's answers about the person's chats on every machine (TCK-3194): not runtime pages, so outside HttpKind. */
 export const parseCentral = {
   list: (v: unknown): CentralList => centralList(v, '$'),
   chat: (v: unknown): CentralChat => centralChat(v, '$'),
+  sidebar: (v: unknown): ProfileSidebarPage =>
+    object({ enabled: bool, rev: int, doc: nullable(profileSidebar) })(v, '$'),
+  sidebarWrite: (v: unknown): ProfileSidebarWrite =>
+    object({ rev: int }, { conflict: bool, doc: nullable(profileSidebar) })(v, '$'),
 };
 
 export const parsePage = {

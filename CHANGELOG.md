@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The sidebar is the person's, not a machine's: the projects (folders) and the favorites' layout are one document the
+  cloud keeps per person (`GET/PUT …/history/sidebar`, written on its revision, a conflict taken and made again), the
+  same whichever machine is picked; a project of the person stands for projects of the machines and gets its folder on a
+  machine when a chat moves in or starts there. Each machine's own projects and favorites are merged in by name on first
+  sight, nothing lost. The start page picks the machine of a new chat (the default one is the machine picked in the
+  sidebar). Projects of two machines with the same id no longer take each other's place on the page (TCK-3194).
+
 - Releases: a `vX.Y.Z` tag publishes archives for linux and macOS (amd64, arm64) with `checksums.txt` signed keyless with cosign
   (`checksums.txt.sigstore.json`) and a build provenance attestation, and a multi-arch container image
   `ghcr.io/ly-solutions/harnessly` (`X.Y.Z`, `X.Y`, `latest`, and `-with-agents`), signed and attested. `docs/deploy.md` starts
