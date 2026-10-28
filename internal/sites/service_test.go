@@ -798,14 +798,26 @@ func TestCommitChecksSizes(t *testing.T) {
 	e.deploy("acme", "shop", map[string]string{"index.html": "abc"}, nil)
 	files := map[string]File{"index.html": {Hash: sha("abc"), Size: 999}}
 	r := e.call("POST", "/api/sites/acme/shop/deploys", map[string]any{"files": files}, nil)
-	if r.Code == 201 {
-		var b struct {
-			ID string `json:"id"`
-		}
-		r.json(&b)
-		if c := e.call("POST", "/api/sites/acme/shop/deploys/"+b.ID+"/commit", map[string]any{}, nil); c.Code < 400 {
-			t.Fatalf("a wrong size was committed: %d %s", c.Code, c.Body)
-		}
+	if r.Code != 201 {
+		// The size is only known to be wrong once the bytes are held: begin must accept and commit must decide.
+		t.Fatalf("begin: %d %s", r.Code, r.Body)
+	}
+	var b struct {
+		ID      string   `json:"id"`
+		Missing []string `json:"missing"`
+	}
+	r.json(&b)
+	if len(b.Missing) != 0 {
+		t.Fatalf("the blob is held by the space, nothing should be missing: %+v", b)
+	}
+	c := e.call("POST", "/api/sites/acme/shop/deploys/"+b.ID+"/commit", map[string]any{}, nil)
+	if c.Code < 400 || c.Code >= 500 {
+		t.Fatalf("a wrong size must be refused at commit with a client error, got %d %s", c.Code, c.Body)
+	}
+	var site SiteView
+	e.call("GET", "/api/sites/acme/shop", nil, nil).json(&site)
+	if site.CurrentVersion != 1 || len(site.Versions) != 1 {
+		t.Fatalf("a refused commit left a version behind: %+v", site)
 	}
 }
 
