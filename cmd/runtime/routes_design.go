@@ -153,6 +153,7 @@ func designRoutes(d deps) []gate.JSONRoute {
 		designRoute(platformAPI+"/design/access", a.PostAccess),
 		designRoute(platformAPI+"/design/publish", a.Publish),
 		designRoute(platformAPI+"/design/library/claim", a.ClaimProject),
+		designRoute(platformAPI+"/design/library/delete", a.DeleteProject),
 		designRoute(platformAPI+"/design/engine", a.EngineStatus),
 	}
 }
