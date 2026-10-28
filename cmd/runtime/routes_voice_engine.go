@@ -131,7 +131,8 @@ func voiceEngineRoutes(d deps, dictation *voice.Server) []gate.Route {
 					return
 				}
 				path := voiceModelFile(d.DataDir)
-				if err := os.MkdirAll(filepath.Dir(path), 0o755); err == nil {
+				err = os.MkdirAll(filepath.Dir(path), 0o755)
+				if err == nil {
 					err = os.WriteFile(path, []byte(body.Model+"\n"), 0o644)
 				}
 				if err != nil {
