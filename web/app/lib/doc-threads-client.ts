@@ -141,3 +141,16 @@ export const saveDocSource = async (
       body: JSON.stringify({ markdown, baseVersion }),
     }),
   );
+
+/** Saves one block of a page edited in place as a new version; `before` is its text as the page showed it. */
+export const saveDocBlock = async (
+  slug: string,
+  edit: { index: number; before: string; html: string; baseVersion: number },
+): Promise<{ version: number }> =>
+  asJson(
+    await appFetch(`${BASE}/${encodeURIComponent(slug)}/source/block`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(edit),
+    }),
+  );

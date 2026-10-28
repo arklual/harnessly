@@ -1,11 +1,30 @@
 // The blocks of a Markdown document with their place in the source, so a block the person double-clicked on the
-// rendered page can be edited as Markdown: the page tells the block's visible text, the source is searched for the block
-// whose text, with the Markdown marks taken away, is the same. Only the block's own lines are replaced on save.
+// rendered page can be edited as Markdown. The page tells the block's kind, its place among the blocks of that kind and its
+// visible text; the source's block of the same kind and place is taken when it reads the same (or when the page and the
+// source have as many tables, code blocks or headings of that level), else the one block of that kind with exactly that
+// text. Nothing is guessed: a block not found so is not offered, the whole text is. Only the block's own lines are replaced.
+
+export const MD_KIND = {
+  h1: 'h1',
+  h2: 'h2',
+  h3: 'h3',
+  h4: 'h4',
+  h5: 'h5',
+  h6: 'h6',
+  para: 'para',
+  item: 'item',
+  table: 'table',
+  code: 'code',
+  quote: 'quote',
+  rule: 'rule',
+} as const;
+export type TMdKind = (typeof MD_KIND)[keyof typeof MD_KIND];
 
 export interface IMdBlock {
   /** Offsets in the source: `source.slice(start, end)` is the block, without its trailing line break. */
   start: number;
   end: number;
+  kind: TMdKind;
   /** What the block reads as on the page: no marks, whitespace collapsed, lower case. Empty for a rule. */
   text: string;
 }
@@ -16,6 +35,16 @@ const ITEM = /^\s*(?:[-*+]|\d{1,9}[.)])\s+/;
 const RULE = /^\s{0,3}([-*_])(\s*\1){2,}\s*$/;
 const TABLE = /^\s*\|/;
 const BLANK = /^\s*$/;
+const QUOTE = /^\s{0,3}>/;
+const SETEXT = /^\s{0,3}(=+|-+)\s*$/;
+const HEADING_KINDS: readonly TMdKind[] = [
+  MD_KIND.h1,
+  MD_KIND.h2,
+  MD_KIND.h3,
+  MD_KIND.h4,
+  MD_KIND.h5,
+  MD_KIND.h6,
+];
 
 /** The visible text of Markdown, as the browser's textContent of its HTML reads, normalized for comparison. */
 export const plainText = (markdown: string): string =>
@@ -73,7 +102,18 @@ export const mdBlocks = (source: string): IMdBlock[] => {
     if (!open) return;
     const start = lines[open.first].start;
     const end = lines[open.last].end;
-    blocks.push({ start, end, text: plainText(source.slice(start, end)) });
+    const first = lines[open.first].text;
+    const last = lines[open.last].text;
+    let kind: TMdKind = MD_KIND.para;
+    let text = plainText(source.slice(start, end));
+    if (open.kind === 'item') kind = MD_KIND.item;
+    else if (open.kind === 'table') kind = MD_KIND.table;
+    else if (QUOTE.test(first)) kind = MD_KIND.quote;
+    else if (open.last > open.first && SETEXT.test(last)) {
+      kind = last.trim().startsWith('=') ? MD_KIND.h1 : MD_KIND.h2;
+      text = plainText(source.slice(start, lines[open.last - 1].end));
+    }
+    blocks.push({ start, end, kind, text });
     open = null;
   };
 
@@ -94,7 +134,7 @@ export const mdBlocks = (source: string): IMdBlock[] => {
         .slice(i + 1, last)
         .map((l) => l.text)
         .join(' ');
-      blocks.push({ start, end, text: normalizeShown(code) });
+      blocks.push({ start, end, kind: MD_KIND.code, text: normalizeShown(code) });
       i = last;
       continue;
     }
@@ -104,12 +144,18 @@ export const mdBlocks = (source: string): IMdBlock[] => {
     }
     if (RULE.test(line) && !(open && open.kind === 'para' && /^\s*-+\s*$/.test(line))) {
       close();
-      blocks.push({ start: lines[i].start, end: lines[i].end, text: '' });
+      blocks.push({ start: lines[i].start, end: lines[i].end, kind: MD_KIND.rule, text: '' });
       continue;
     }
     if (HEADING.test(line)) {
       close();
-      blocks.push({ start: lines[i].start, end: lines[i].end, text: plainText(line) });
+      const level = /#{1,6}/.exec(line)?.[0].length ?? 1;
+      blocks.push({
+        start: lines[i].start,
+        end: lines[i].end,
+        kind: HEADING_KINDS[level - 1],
+        text: plainText(line),
+      });
       continue;
     }
     if (TABLE.test(line)) {
@@ -131,42 +177,45 @@ export const mdBlocks = (source: string): IMdBlock[] => {
   return blocks;
 };
 
-const words = (text: string): Set<string> => new Set(text.split(' ').filter((word) => word.length > 1));
-
-const dice = (a: string, b: string): number => {
-  const left = words(a);
-  const right = words(b);
-  if (!left.size || !right.size) return 0;
-  let shared = 0;
-  for (const word of left) if (right.has(word)) shared++;
-  return (2 * shared) / (left.size + right.size);
+/** The kind of Markdown block a tag of the page is made from. */
+const TAG_KIND: Record<string, TMdKind> = {
+  table: MD_KIND.table,
+  pre: MD_KIND.code,
+  h1: MD_KIND.h1,
+  h2: MD_KIND.h2,
+  h3: MD_KIND.h3,
+  h4: MD_KIND.h4,
+  h5: MD_KIND.h5,
+  h6: MD_KIND.h6,
+  li: MD_KIND.item,
+  blockquote: MD_KIND.quote,
+  p: MD_KIND.para,
+  dt: MD_KIND.para,
+  dd: MD_KIND.para,
 };
 
-const MIN_CONTAINED = 8;
-const MIN_DICE = 0.6;
+/** Kinds every renderer makes one element of, one for one: their count on the page is their count in the source. */
+const STRUCTURAL = new Set<TMdKind>([MD_KIND.table, MD_KIND.code, ...HEADING_KINDS]);
 
-/** The block whose text is the shown text; failing that, the closest one that contains it or is contained, then by words. */
-export const findBlock = (blocks: readonly IMdBlock[], shown: string): IMdBlock | null => {
-  const target = normalizeShown(shown);
-  if (!target) return null;
-  const candidates = blocks.filter((block) => block.text);
-  const exact = candidates.find((block) => block.text === target);
-  if (exact) return exact;
-  let best: IMdBlock | null = null;
-  let bestScore = 0;
-  for (const block of candidates) {
-    const shorter = Math.min(block.text.length, target.length);
-    const contained =
-      shorter >= MIN_CONTAINED && (block.text.includes(target) || target.includes(block.text));
-    const score = contained
-      ? 1 + shorter / Math.max(block.text.length, target.length)
-      : dice(block.text, target);
-    if (score > bestScore) {
-      best = block;
-      bestScore = score;
-    }
-  }
-  return bestScore >= MIN_DICE ? best : null;
+/** A block of the page, as the bridge tells it: its tag, its text, its place among the page's blocks of its kind. */
+export interface IShownBlock {
+  tag: string;
+  text: string;
+  ordinal: number;
+  total: number;
+}
+
+/** The source's block the page's block is made from; null when it cannot be told for sure. */
+export const findBlock = (blocks: readonly IMdBlock[], shown: IShownBlock): IMdBlock | null => {
+  const kind = TAG_KIND[shown.tag];
+  const target = normalizeShown(shown.text);
+  if (!kind || !target) return null;
+  const same = blocks.filter((block) => block.kind === kind);
+  const placed = same[shown.ordinal];
+  if (placed && placed.text === target) return placed;
+  if (placed && STRUCTURAL.has(kind) && same.length === shown.total) return placed;
+  const exact = same.filter((block) => block.text === target);
+  return exact.length === 1 ? exact[0] : null;
 };
 
 /** The source with one block replaced by new Markdown. */

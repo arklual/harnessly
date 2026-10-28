@@ -55,7 +55,7 @@ export interface IShareDialogProps {
   pages?: readonly IScopePage[];
   /** What the foot carries after the link buttons: a document made of a file puts its «Отвязать» here (TCK-3202). */
   footExtra?: ReactNode;
-  /** What a link without sign-in may allow; empty where there are no such links (a board, TCK-3233). Both by default. */
+  /** What a link without sign-in may allow; empty where there are no such links. Both by default (TCK-3233). */
   guestRights?: readonly TGuestRights[];
   /** A block after «Общий доступ» for whoever manages: a document's old public link, while it is open (TCK-3233). */
   extra?: ReactNode;

@@ -206,9 +206,9 @@ const LegacyShareMenu = ({ slug }: { slug: string }) => {
   );
 };
 
-/** What a guest link may allow: a document's guest page shows it read-only for now, a board has no guest page. */
-const DOC_RIGHTS: readonly TGuestRights[] = ['view'];
-const NO_RIGHTS: readonly TGuestRights[] = [];
+/** What a guest link may allow: a document is read or commented by a guest, a board is shown read-only. */
+const DOC_RIGHTS: readonly TGuestRights[] = ['view', 'comment'];
+const BOARD_RIGHTS: readonly TGuestRights[] = ['view'];
 
 type TLegacy =
   { status: 'loading' } | { status: 'ready'; access: IDocAccess } | { status: 'failed'; message: string };
@@ -286,7 +286,7 @@ interface IDocShareProps {
 
 /**
  * «Поделиться» of a document or a board: the same dialog as a design's — people with their roles, what the team may
- * do («Только приглашённые» is «only me»), and links without sign-in with a term, for a document only. Where the gateway
+ * do («Только приглашённые» is «only me»), and links without sign-in with a term. Where the gateway
  * has no access model (a standalone runtime) a document keeps its old one-link menu and a board has no button.
  */
 export const DocShare = ({ slug, title, kind }: IDocShareProps) => {
@@ -318,7 +318,7 @@ export const DocShare = ({ slug, title, kind }: IDocShareProps) => {
       onNext={gate.apply}
       onCopyLink={copyLink}
       onClaim={() => Promise.resolve()}
-      guestRights={kind === 'artifact' ? DOC_RIGHTS : NO_RIGHTS}
+      guestRights={kind === 'artifact' ? DOC_RIGHTS : BOARD_RIGHTS}
       extra={kind === 'artifact' && open ? <LegacyPublicLink slug={slug} /> : null}
     />
   );

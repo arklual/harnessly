@@ -60,27 +60,49 @@ describe('mdBlocks', () => {
 
 describe('findBlock', () => {
   const blocks = mdBlocks(DOC);
-  const sourceOf = (shown: string) => {
-    const block = findBlock(blocks, shown);
+  const sourceOf = (tag: string, text: string, ordinal = 0, total = 1) => {
+    const block = findBlock(blocks, { tag, text, ordinal, total });
     return block && DOC.slice(block.start, block.end);
   };
 
-  it('finds the block by the text the page shows', () => {
-    expect(sourceOf('Первый абзац со ссылкой и кодом,\n  переносится на вторую строку.')).toContain(
+  it('takes the block of the same kind and place when it reads the same', () => {
+    expect(sourceOf('p', 'Первый абзац со ссылкой и кодом,\n  переносится на вторую строку.')).toContain(
       'Первый абзац',
     );
-    expect(sourceOf('пункт два с продолжением')).toBe('- пункт *два*\n  с продолжением');
-    expect(sourceOf('Цитата важная')).toBe('> Цитата **важная**');
+    expect(sourceOf('li', 'пункт два с продолжением', 1, 2)).toBe('- пункт *два*\n  с продолжением');
+    expect(sourceOf('blockquote', 'Цитата важная')).toBe('> Цитата **важная**');
+    expect(sourceOf('h1', 'План выката')).toBe('# План **выката**');
   });
 
-  it('takes the closest block when the page shows a little more or less', () => {
-    expect(sourceOf('Сервис Порт шлюз 8022 ')).toContain('| шлюз | 8022 |');
-    expect(sourceOf('План выката ¶')).toBe('# План **выката**');
+  it('maps a table by its place exactly, whatever its cells read like on the page', () => {
+    expect(sourceOf('table', 'Сервис Порт шлюз 8022')).toBe(
+      '| Сервис | Порт |\n| --- | --- |\n| шлюз | 8022 |',
+    );
+    expect(sourceOf('table', 'Service Port gateway 8022 (rendered differently)')).toBe(
+      '| Сервис | Порт |\n| --- | --- |\n| шлюз | 8022 |',
+    );
   });
 
-  it('finds nothing for a text that is not in the source', () => {
-    expect(findBlock(blocks, 'совсем другой текст без общих слов')).toBeNull();
-    expect(findBlock(blocks, '   ')).toBeNull();
+  it('finds the one block with exactly that text when the places differ, and nothing when it is not sure', () => {
+    expect(sourceOf('li', 'пункт один', 5, 9)).toBe('- пункт один');
+    expect(sourceOf('p', 'Первый абзац со ссылкой')).toBeNull();
+    expect(sourceOf('table', 'другая таблица', 1, 2)).toBeNull();
+    expect(sourceOf('div', 'План выката')).toBeNull();
+    expect(sourceOf('p', '   ')).toBeNull();
+  });
+
+  it('tells two tables apart by their place', () => {
+    const two = '| a | b |\n| - | - |\n| 1 | 2 |\n\nтекст\n\n| a | b |\n| - | - |\n| 1 | 2 |';
+    const second = findBlock(mdBlocks(two), { tag: 'table', text: 'a b 1 2', ordinal: 1, total: 2 });
+    expect(second && second.start).toBe(two.lastIndexOf('| a | b |'));
+  });
+
+  it('reads a setext heading as a heading of its level', () => {
+    const source = 'Заголовок\n===\n\nПодзаголовок\n---';
+    expect(mdBlocks(source).map((block) => `${block.kind}:${block.text}`)).toEqual([
+      'h1:заголовок',
+      'h2:подзаголовок',
+    ]);
   });
 });
 

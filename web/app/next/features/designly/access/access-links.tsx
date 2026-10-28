@@ -53,7 +53,7 @@ const useNow = (every: number) => {
 interface IAccessLinksProps extends ISectionProps {
   /** The design's pages, to limit a new link to some of them; fewer than two and there is nothing to choose. */
   pages?: readonly IScopePage[];
-  /** What a link without sign-in may allow here; a document's guest page has no comments yet, so only «view» (TCK-3233). */
+  /** What a link without sign-in may allow here; a board's guest page is read-only, so only «view» (TCK-3233). */
   guestRights?: readonly TGuestRights[];
 }
 
