@@ -101,9 +101,7 @@ const Gallery = () => {
       () =>
         setBots((now) =>
           (now ?? []).map((bot) =>
-            ids.includes(bot.id)
-              ? { ...bot, binding: null, chat: { title: 'Анна', type: 'private' } }
-              : bot,
+            ids.includes(bot.id) ? { ...bot, binding: null, chat: { title: 'Анна', type: 'private' } } : bot,
           ),
         ),
       BOUND_AFTER_MS,

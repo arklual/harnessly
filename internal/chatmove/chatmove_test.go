@@ -103,8 +103,8 @@ func TestNormalizeRemote(t *testing.T) {
 		"git@gitlab.example.com:harnessly/harnessly.git":         "gitlab.example.com/harnessly/harnessly",
 		"https://gitlab.example.com/harnessly/harnessly.git":     "gitlab.example.com/harnessly/harnessly",
 		"ssh://git@gitlab.example.com:2222/Harnessly/Harnessly/": "gitlab.example.com/harnessly/harnessly",
-		"https://user:pw@github.com/a/b":                        "github.com/a/b",
-		"":                                                      "",
+		"https://user:pw@github.com/a/b":                         "github.com/a/b",
+		"":                                                       "",
 	} {
 		if got := NormalizeRemote(in); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)
