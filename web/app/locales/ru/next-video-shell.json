@@ -1,0 +1,7 @@
+{
+  "next.video.shell.current": "Актуально",
+  "next.video.shell.failed": "Не удалось прочитать видео",
+  "next.video.shell.noScenes": "Агент ещё не сделал ни одной сцены",
+  "next.video.shell.outdated": "Устарело",
+  "next.video.shell.render": "Собрать MP4"
+}

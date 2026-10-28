@@ -1,0 +1,7 @@
+{
+  "next.video.shell.current": "Current",
+  "next.video.shell.failed": "Could not read the video",
+  "next.video.shell.noScenes": "The agent has not made a scene yet",
+  "next.video.shell.outdated": "Outdated",
+  "next.video.shell.render": "Render MP4"
+}

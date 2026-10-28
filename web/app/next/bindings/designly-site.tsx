@@ -33,6 +33,7 @@ import { toast } from '@/next/ui/toast';
 import { t } from '@/next/i18n';
 import { onOpenNotePage, takeNoteBoard } from '@/next/features/designly/open-note';
 import DesignlyDeck from '@/next/bindings/designly-deck';
+import DesignlyVideo from '@/next/bindings/designly-video';
 
 /** The slot the open design's page lives in; «open outside» takes the next one so the two do not fight. */
 const PAGE_SLOT = 1;
@@ -491,36 +492,39 @@ const DesignlySiteBody = ({
     />
   );
 
+  // A deck and a video take the same host props: the boards, the board on screen, the slot's frames and the site view
+  // as their fallback. Anything else, and a project not read yet, is the site view.
+  const kindView = () => {
+    if (!project) return site;
+    const host = {
+      machine,
+      id,
+      title: project.design.title,
+      boards: project.design.boards.map((b) => ({ path: b.path, title: b.title || b.path })),
+      path,
+      onGo: navigate,
+      src,
+      frameSrc: (page: string) =>
+        opened !== null && opened.origin !== null ? new URL(boardHref(id, page), opened.origin).href : null,
+      slotError,
+      onReload: () => setReloadKey((n) => n + 1),
+      stage,
+      pane: pane && { onBack: pane.onBack },
+      access: shareButton,
+      maxed,
+      onToggleMax,
+      onOpenDrawer,
+      fallback: site,
+    };
+    if (project.design.kind === 'video') return <DesignlyVideo {...host} />;
+    if (project.design.kind === 'slides')
+      return <DesignlyDeck {...host} onStale={() => setAttempt((n) => n + 1)} />;
+    return site;
+  };
+
   return (
     <>
-      {project?.design.kind === 'slides' ? (
-        <DesignlyDeck
-          machine={machine}
-          id={id}
-          title={project.design.title}
-          boards={project.design.boards.map((b) => ({ path: b.path, title: b.title || b.path }))}
-          path={path}
-          onGo={navigate}
-          src={src}
-          frameSrc={(page) =>
-            opened !== null && opened.origin !== null
-              ? new URL(boardHref(id, page), opened.origin).href
-              : null
-          }
-          slotError={slotError}
-          onReload={() => setReloadKey((n) => n + 1)}
-          stage={stage}
-          pane={pane && { onBack: pane.onBack }}
-          access={shareButton}
-          maxed={maxed}
-          onToggleMax={onToggleMax}
-          onOpenDrawer={onOpenDrawer}
-          fallback={site}
-          onStale={() => setAttempt((n) => n + 1)}
-        />
-      ) : (
-        site
-      )}
+      {kindView()}
       {gated !== null && (
         <ShareDialog
           open={shareOpen}

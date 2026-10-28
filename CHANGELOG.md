@@ -12,6 +12,11 @@ All notable changes to this project are documented here. The format follows
   (`checksums.txt.sigstore.json`) and a build provenance attestation, and a multi-arch container image
   `ghcr.io/ly-solutions/harnessly` (`X.Y.Z`, `X.Y`, `latest`, and `-with-agents`), signed and attested. `docs/deploy.md` starts
   with a quick start (Docker, release binary, source), how to verify and how to update.
+- Design: the contracts of videos (projects of the kind `video`, a deck folder with `meta/video.json`): the video's
+  JSON shapes and files (`meta/video.json`, `meta/scenes`, `.media/video`, the time fields of a comment), the
+  `/design/video/*` and `/api/cli/design/video/*` routes (answering 501 until their parts land), `video` settings in
+  `POST /api/v2/designly/create`, the Video tile and its create route, and the page's video readers, calls, scene
+  messages, store and texts. A video still opens in the site view (TCK-3231).
 - Presentations: sharing a deck never waits for its PDF. The link is made and can be copied at once; the runtime keeps
   the guests' PDF (`POST /design/deck/pdf`, a marker in `.media/pdf-auto`), builds it in the background, again a few
   seconds after the deck stops changing, and publishes each build the usual way. The share sheet says how the PDF is

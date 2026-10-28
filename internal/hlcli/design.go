@@ -42,6 +42,8 @@ func (c *cli) design(args []string) error {
 		return c.designTimeline(args[1:])
 	case "moment":
 		return c.designMoment(args[1:])
+	case "video":
+		return c.designVideo(args[1:])
 	}
 	return usageErr("unknown design command %q", args[0])
 }
