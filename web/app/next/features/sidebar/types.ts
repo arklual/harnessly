@@ -52,7 +52,7 @@ export interface ISidebarChat {
   canMoveVm?: boolean;
   /** Set on a chat started with others by one prompt on several models: they stand together under the prompt. */
   launch?: ISidebarLaunch;
-  /** TCK-3194: the machine the chat lives on, when it is not the one the person works on (the one list of every machine). */
+  /** The machine the chat lives on, when it is not the one the person works on (the one list of every machine). */
   machine?: string;
 }
 

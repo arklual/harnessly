@@ -47,6 +47,7 @@ import QuietChat from '@/next/bindings/quiet-chat';
 import { PHONE_QUERY } from '@/next/features/shell/gestures';
 import Greeting from '@/next/features/shell/greeting';
 import HomeTools, { type IHomeTool } from '@/next/features/shell/home-tools';
+import { PeopleBlock } from '@/next/bindings/asks';
 import RailChats from '@/next/features/sidebar/rail-chats';
 import { useShellTabs, wantsNewTab } from '@/next/bindings/tabs';
 import { useTopTabs } from '@/next/stores/tabs';
@@ -73,6 +74,8 @@ import SiteWait from '@/next/features/designly/site-wait';
 import InviteAccept from '@/next/features/designly/access/invite-accept';
 import { useProjectDialog, useResumeDialog } from '@/next/bindings/shell-dialogs';
 import { useAppUpdate } from '@/next/bindings/use-app-update';
+import { useRelease } from '@/next/bindings/use-release';
+import ReleaseNotice from '@/next/features/update/release-notice';
 import UpdateBanner from '@/next/features/update/update-banner';
 import WhatsNew from '@/next/features/whats-new/whats-new';
 import { REFS_MAX, type ConvId } from '@/next/protocol/v2';
@@ -124,7 +127,7 @@ const RailSite = (props: Omit<ComponentProps<typeof DesignlySite>, 'maxed'>) => 
   <DesignlySite {...props} maxed={useRail()} />
 );
 
-/** TCK-3194: the cluster's copy of the chats follows the links: asked again when one goes down or comes back. */
+/** The cluster's copy of the chats follows the links: asked again when one goes down or comes back. */
 const useCentralList = () => {
   const links = useAll(connectionStore, (c) =>
     [...c.keys()]
@@ -208,6 +211,7 @@ const Shell = ({ owner }: IShellProps) => {
   const now = useClock();
   useCentralList();
   const update = useAppUpdate();
+  const release = useRelease(model.active);
   const currentId = route.kind === ROUTE.chat ? route.id : null;
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [notifications, setNotifications] = useState<INotificationsState | null>(null);
@@ -264,7 +268,7 @@ const Shell = ({ owner }: IShellProps) => {
   const bg = useChatBackground(stageId && isConvId(stageId) ? stageId : null, chatMachine, now);
   const present = stageId !== null && chatMachine !== null;
 
-  // The machine of the open chat holds the open conversation's channel. TCK-3194: with the one list of every machine,
+  // The machine of the open chat holds the open conversation's channel. With the one list of every machine,
   // the start page is the machine the person works on again, so a new chat starts there and not on the last one opened.
   const home = useHomeMachine();
   const oneList = useCentral().enabled;
@@ -515,6 +519,7 @@ const Shell = ({ owner }: IShellProps) => {
       onCloseDrawer={() => setDrawerOpen(false)}
       onPickMachine={pickMachine}
       onManageMachines={() => openScreen({ kind: ROUTE.settings, section: 'machines' })}
+      people={<PeopleBlock machine={noV2 ? null : model.active} />}
       rail={
         <RailChats
           chats={noV2 ? NO_CHATS : model.chats}
@@ -627,6 +632,7 @@ const Shell = ({ owner }: IShellProps) => {
       <SecretAskHost machine={boot.k === 'ready' ? model.active : null} />
       <ToastHost />
       <UpdateBanner available={update.available} onReload={update.reload} onDismiss={update.dismiss} />
+      <ReleaseNotice release={update.available ? null : release.release} onDismiss={release.dismiss} />
       <WhatsNew ready={boot.k === 'ready'} updating={update.available} />
     </>
   );

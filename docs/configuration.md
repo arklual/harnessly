@@ -68,7 +68,8 @@ and the kill switch are in [hub/machine.md](hub/machine.md).
 | `RUNTIME_CLI_TOKEN_HEADERS` | headers carrying the runtime's `cli-token` between the gate and the previous runtime |
 | `RUNTIME_PLATFORM_API` | prefix of the routes the platform's own pages call (default `/api/platform`) |
 | `RUNTIME_ACCESS_HOST` | the previous runtime's `HOST`: who may call the hook and agent routes (unset: the config's `networkAccess`; `HOST` itself is still read) |
-| `INIT_PASSWORD` | an initial password (4 characters or more) that guards the first-run setup: while no password is set, the page asks for it before it lets anyone choose one, and sign-in with it works until the real one is chosen. Unset, whoever opens the page first chooses the password ([deploy](deploy.md#the-first-visit)) |
+| `INIT_PASSWORD` | an initial password (4 characters or more) that guards the first-run setup: while no password is set, the page asks for it before it lets anyone choose one, and sign-in with it works until the real one is chosen. Unset, a runtime that listens beyond loopback makes a one-time one at start and prints it once (`Initial password: …` in its log); one on `127.0.0.1` leaves the first visitor to choose ([deploy](deploy.md#the-first-visit)) |
+| `RUNTIME_GENERATE_INIT_PASSWORD` | `1` makes the initial password at start even on loopback (a runtime behind a reverse proxy), `0` never does; unset decides by the listen address ([deploy](deploy.md#the-first-visit)) |
 | `HOST` | the hook route's network access rule, as the previous runtime read it (`localhost`, `tailscale`, `lan`, `all` or CIDRs, comma-separated); unset takes `networkAccess` of the runtime config (`localhost`, `tailscale` or `all`, default `all`) |
 | `RUNTIME_AGENT_TOKEN_HEADER` | header of the machine agent's loopback routes, for committing state to the cluster |
 | `RUNTIME_RELEASE_FILE` | the release file (`{"version", "commit"}`) the snapshot and `/api/health` report (unset: none; health then says `0.0.0-development`) |
@@ -181,15 +182,18 @@ and the kill switch are in [hub/machine.md](hub/machine.md).
 | `RUNTIME_DESIGN_HISTORY_DIR` | where the boards' private history repositories live (default the data directory) |
 | `RUNTIME_DESIGN_KITS_DIR` | where UI kits are installed by version (`<dir>/<id>/<version>/`), served by the library server at `/kit/<id>/<version>/<file>`; default `design-kits` in the data folder. Install with `harnessly design kit install` |
 | `RUNTIME_DESIGN_KIT_ORIGINS` | comma-separated origins (`https://host[:port]`) of pages that show boards: they may read kit files across origins, frame the library server's pages (its `frame-ancestors` names them besides itself and loopback) and talk to the board script; the library server's own loopback origins always may, any other origin gets no CORS header. Boards shown through a preview slot get the slot's own `frame-ancestors`. Default empty |
-| `RUNTIME_DESIGN_RELEASES_DIR` | a checkout of a design-upstream mirror: its `releases.json` lists the releases of the board format (Claude Design) with their engines and status; a project with `meta/` gets its release's engine (`"release"` in `meta/project.json`, default `legacy`) as `support.js`, new projects start on the newest stable one, and the panel offers newer stable releases. Unset: every project is served its own `support.js` as before |
+| `RUNTIME_DESIGN_RELEASES_DIR` | a checkout of a design-upstream mirror: its `releases.json` lists the releases of the board format (Claude Design) with their engines and status; a project with `meta/` gets its release's engine (`"release"` in `meta/project.json`, default `legacy`) as `support.js`, new projects start on the newest stable one, and the panel offers newer stable releases. Unset: the engine folder of this machine (`RUNTIME_DESIGN_ENGINE_DIR`), which `harnessly design engine fetch` keeps as such a mirror |
 | `RUNTIME_DESIGN_LIBRARY_PORT` | the library server's preferred loopback port |
-| `RUNTIME_DESIGN_CHROME` | the headless browser a check drives (unset: the usual places) |
+| `RUNTIME_DESIGN_ENGINE_DIR` | where the board engine fetched with the owner's own account is kept, laid out as a releases mirror (default `design-engine` in the data folder); see [the board engine](design-engine.md) |
+| `RUNTIME_DESIGN_CHROME` | the headless browser a check drives (unset: the usual places, then `chromium`, `google-chrome` and the like on `PATH`) |
+| `RUNTIME_DESIGN_CHROME_ARGS` | extra switches for that browser, space separated (the container image sets `--no-sandbox`) |
+| `RUNTIME_DESIGN_FFMPEG` | the ffmpeg of video exports and recordings (unset: `ffmpeg` on `PATH`) |
 | `RUNTIME_CLI_NAME` | the command agents are told to run (`<cli> design check …`, the DevTools hints; default `harnessly`) |
 | `RUNTIME_DESIGN_TAG`, `RUNTIME_DESIGN_HISTORY_EMAIL` | what this runtime writes into shared places (the history's author and markers, a check's temporary profile; default `harnessly-design`) and the history's author address (default `design@localhost`) |
 | `RUNTIME_DESIGN_SHARED_DIR` | the team's shared library on the machines, named in the library's rules file (default `/srv/design`) |
 | `RUNTIME_DESIGN_KIT_GLOBAL`, `RUNTIME_DESIGN_PAGES_GLOBAL`, `RUNTIME_DESIGN_ARGS_GLOBAL` | the window globals of a project's UI kit, its page renderer and the renderer's arguments (default `DesignKit`, `DesignPages`, `__DESIGN_ARGS`) |
 | `RUNTIME_DESIGN_CANVAS_KEY` | the key of a project's `project/canvas.json` under which the runtime keeps its page data (ids, routes); default `harnessly` (see [design pages](design-pages.md)) |
-| `RUNTIME_DESIGN_ENGINE_FILE` | the board engine (`support.js`) a new project gets when the library has no `.template/`; unset: the copy shipped with the runtime |
+| `RUNTIME_DESIGN_ENGINE_FILE` | the board engine (`support.js`) a new project gets when the library has no `.template/`; unset: the engine of the release new projects start on; none is shipped with the runtime (see [the board engine](design-engine.md)) |
 | `RUNTIME_PEOPLE` | names a claim shows, by the local part of the owner's address: `local=Name,local2=Name2` |
 
 ### Preview proxy
@@ -212,6 +216,13 @@ and the kill switch are in [hub/machine.md](hub/machine.md).
 | --- | --- |
 | `RUNTIME_VOICE_SOCKET` | the machine's speech recognition service, a Unix socket (default `/run/harnessly-voice/asr.sock`) |
 | `RUNTIME_VOICE_FFMPEG_BIN` | ffmpeg's absolute path (unset: the usual places) |
+| `RUNTIME_VOICE_ENGINE` | `off` keeps the built-in speech recognition from starting ([voice.md](voice.md)) |
+| `RUNTIME_VOICE_MODEL` | the built-in engine's model: `tiny`, `base` or `small` (unset: `small` from 4 processors up, `base` below) |
+| `RUNTIME_VOICE_MODEL_FILE` | a ggml model file of your own for the built-in engine (no download, no checksum) |
+| `RUNTIME_VOICE_WHISPER_BIN` | a `whisper-server` of your own for the built-in engine |
+| `RUNTIME_VOICE_THREADS` | processors the built-in engine may use (default: up to 4) |
+| `RUNTIME_VOICE_DOWNLOAD` | `off` never touches the network: only files that are already in place are used |
+| `RUNTIME_VOICE_PREFETCH` | `1` fetches the model when the runtime starts, not at the first dictation |
 
 ### Environment of the process
 
@@ -244,6 +255,8 @@ the previous runtime the pages are someone else's and the gate leaves those path
 
 | Variable | Meaning |
 | --- | --- |
+| `RUNTIME_UPDATE_CHECK` | `0` (or `off`, `false`) turns off the check for a new release; see [updates](deploy.md#updates). A runtime a hub carries and a `dev` build never check |
+| `RUNTIME_UPDATE_CHECK_URL` | the address of the latest-release check (default: the project's GitHub releases API); for a mirror or a test |
 | `RUNTIME_WEB` | `on` serves the page in front of the previous runtime too, `off` never; unset: standalone only |
 | `RUNTIME_WEB_DIR` | a built page (`web/dist`) to serve instead of the one compiled in (`-tags webui`); without either there is no page; its files go out gzipped to browsers that accept it |
 Every page variable below is read the same way by `runtime web export <dir>`: it writes the page this runtime would serve
@@ -256,7 +269,7 @@ can serve the same build while the machine behind it is down.
 | `RUNTIME_DESIGN_NAME` | the design tool's name in the page's texts: sidebar, pane, tab, hints (default `Designly`) |
 | `RUNTIME_APP_MARK_URL` | the URL of the product mark the page shows in place of the harnessly one and gives the browser as the tab icon (default: the harnessly mark) |
 | `RUNTIME_LOCALE` | the page's and the API's language: `en` (default) or `ru` |
-| `RUNTIME_WEB_FEATURES` | optional parts of the page, comma separated: `chats` (plain chats through an OpenWebUI next to the runtime), `efficiency` (the team report), `vault` (the password safe), `design` (Claude Design boards); none by default. Unknown names, including the retired `next-ui`, are ignored |
+| `RUNTIME_WEB_FEATURES` | optional parts of the page, comma separated: `chats` (plain chats through an OpenWebUI next to the runtime), `efficiency` (the team report), `vault` (the password safe), `design` (the design library tab of the old panel); none by default. Unknown names, including the retired `next-ui`, are ignored |
 | `RUNTIME_WEB_COPY_FILE` | a JSON file of product copy the page uses instead of its defaults (welcome line, suggested first prompts) |
 | `RUNTIME_PEOPLE` | `login=Name` pairs, comma separated: display names of the people of this installation (greeting, statistics, mentions) |
 | `RUNTIME_PANE_HOSTS` | extra hosts whose pages the side pane's browser tab may open |

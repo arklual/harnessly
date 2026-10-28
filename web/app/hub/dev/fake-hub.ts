@@ -383,7 +383,7 @@ export class FakeHub {
       const inv = sc.invite;
       const valid = inv?.token === r[1];
       return {
-        spaceName: 'Ticksly',
+        spaceName: 'Acme',
         inviterName: 'Anna',
         kind: inv?.kind ?? 'link',
         email: inv?.kind === 'email' ? 'anna@example.com' : null,
@@ -392,7 +392,7 @@ export class FakeHub {
     }
     if ((r = m(/^\/api\/invites\/([^/]+)\/accept$/)) && method === 'POST') {
       need();
-      const space = this.spaces[0] ?? this.addSpace('Ticksly', 'member', 'done');
+      const space = this.spaces[0] ?? this.addSpace('Acme', 'member', 'done');
       return { space: { id: space.id, slug: space.slug, name: space.name, role: 'member' } };
     }
 

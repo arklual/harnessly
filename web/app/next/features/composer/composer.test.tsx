@@ -63,6 +63,17 @@ describe('Composer while the agent works', () => {
   });
 });
 
+describe('Composer dictation', () => {
+  const rec = { startedAt: Date.now(), busy: false, level: null };
+
+  it('tells that the speech model is being downloaded while the machine prepares it, then asks to speak', () => {
+    const { rerender } = render(<Composer {...props({ recording: { ...rec, preparing: true } })} />);
+    expect(screen.getByPlaceholderText('Voice input is getting ready (downloading the model)…')).toBeTruthy();
+    rerender(<Composer {...props({ recording: rec })} />);
+    expect(screen.getByPlaceholderText('Speak — your words will appear here')).toBeTruthy();
+  });
+});
+
 describe('Queue rows', () => {
   const row: QueueRow = {
     clientId: 'c1',

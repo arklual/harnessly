@@ -11,6 +11,7 @@ import {
 } from '@/next/bindings/settings-agents';
 import { AppsPage, BetaPage, GeneralPage, MachinesPage } from '@/next/bindings/settings-general';
 import { NoticesPage } from '@/next/bindings/settings-notices';
+import { AsksSettingsPage } from '@/next/bindings/settings-asks';
 import { NotifyBotsPage } from '@/next/bindings/settings-notify-bots';
 import { PeersPage } from '@/next/bindings/settings-peers';
 import { SafePage } from '@/next/bindings/settings-safe';
@@ -73,6 +74,7 @@ const SettingsScreen = ({ machine, section, name, onOpenDrawer }: ISettingsScree
       <>
         <NoticesPage />
         <NotifyBotsPage machine={machine} />
+        <AsksSettingsPage machine={machine} />
       </>
     );
   else if (active === 'safe') body = <SafePage machine={machine} now={now} />;

@@ -134,7 +134,7 @@ func (f *fixture) sessionCalls() int { return len(f.a.Calls("runtime.session")) 
 
 func TestPathModeCarriesTheRuntimeAndReplacesTheCookies(t *testing.T) {
 	// Nobody is a trusted proxy here, so what the browser claims about its address is not believed.
-	f := setup(t, hubtest.Env("HUB_TRUSTED_PROXIES", "10.9.9.9/32"))
+	f := setup(t, hubtest.Env("HUB_TRUSTED_PROXIES", "10.0.0.9/32"))
 	member := f.s.SignIn("member@example.com")
 	f.owner.Join(f.spaceID, member)
 

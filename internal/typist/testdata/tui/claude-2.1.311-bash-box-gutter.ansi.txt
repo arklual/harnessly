@@ -3,7 +3,7 @@
 [38;5;174m ▝▝   ▝▝ [39m  [38;5;246m/…/scratchpad/rm[39m
 [38;5;220m⚠[39m [38;5;220m9 MCP servers need authentication[38;5;246m · run /mcp[39m
 [38;5;246m[48;5;237m❯ [38;5;231mRun exactly this bash command, nothing else: cd [39m
-  [38;5;231m/tmp/claude-995/-var-lib-ticksly-ai-profiles-sergey-projects[39m
+  [38;5;231m/tmp/claude-995/-var-lib-example-ai-profiles-sergey-projects[39m
   [38;5;231m/37e6e6ec-765c-4a13-bd6b-d7b85c6c4365/scratchpad/rm && rm -f[39m
   [38;5;231mfood/* && sed -i "s/^Q=.*/Q={'tapas':'tapas bar Barcelona [39m
   [38;5;231mcounter','vermut':'vermut Barcelona'}/" /dev/null && timeout[39m
@@ -30,7 +30,7 @@
       [1m\"s/^Q=.*/Q={'tapas':'tapas bar Barcelona [0m
       [1mcounter','vermut':'vermut Barcelona'}/\" /dev/null"[0m, and
       [1mtimeout 200 python3 -I -c pass[0m commands in
-      [1m/tmp/claude-995/-var-lib-ticksly-ai-profiles-sergey-proje
+      [1m/tmp/claude-995/-var-lib-example-ai-profiles-sergey-proje
 [0m      [1mcts/37e6e6ec-765c-4a13-bd6b-d7b85c6c4365/scratchpad/rm[0m
    [38;5;246m3. [39mYes, and switch to auto mode[38;5;246m · auto mode handles these [39m
       [38;5;246mprompts for you[39m

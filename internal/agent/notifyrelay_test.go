@@ -22,7 +22,7 @@ func TestNotifyRouteNeedsTheTokenAKnownActionAndALink(t *testing.T) {
 func TestNotifyCallIsRelayedToTheCluster(t *testing.T) {
 	a := testAgent(t)
 	rec, ev := relayed(t, a, "/notify/call", `{"action":"send","parts":[{"html":"<b>done</b>","text":"done"}],"silent":true,"person":"x@y"}`,
-		DocResult{Status: 200, Body: json.RawMessage(`{"chat":"Сергей","messages":1}`)})
+		DocResult{Status: 200, Body: json.RawMessage(`{"chat":"Анна","messages":1}`)})
 	if ev["event"] != "notify.call" || ev["action"] != "send" || ev["silent"] != true || ev["person"] != nil {
 		t.Errorf("event: %v", ev)
 	}

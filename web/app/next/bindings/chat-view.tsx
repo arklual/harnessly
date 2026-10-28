@@ -52,6 +52,7 @@ import { machineApi } from '@/next/core/net/machine';
 import { MessagePictures, type IMessagePictures } from '@/next/features/chat/pictures';
 import { conversationsStore, useConversation, useConversationList } from '@/next/stores/conversations';
 import { convOfRef, parsePeer, PeerActions, type IPeerActions } from '@/next/features/chat/peer';
+import { AskSource, type IAskSource } from '@/next/features/asks/parse';
 import { RewindActions, type IRewindActions } from '@/next/features/chat/rewind';
 import { DelegatedChats } from '@/next/features/chat/delegation';
 import { sendPeer } from '@/next/features/peers/api';
@@ -317,6 +318,9 @@ const ChatView = ({
     [machine, conv],
   );
 
+  // The agent's questions to people (`harnessly ask`) read from this machine's list of asks.
+  const askSource = useMemo<IAskSource>(() => ({ machine, conversation: conv }), [machine, conv]);
+
   const metGoal = record?.goal?.status === 'met' ? record.goal : null;
   const goalReached =
     metGoal === null
@@ -331,92 +335,96 @@ const ChatView = ({
       <ChatLinks.Provider value={handoff.links}>
         <MessagePictures.Provider value={pictures}>
           <PeerActions.Provider value={peerActions}>
-            <RewindActions value={rewindActions}>
-              <DelegatedChats.Provider value={delegated}>
-                <WorkflowRuns value={workflowRuns}>
-                  <Feed
-                    items={items}
-                    failed={notFound || wait.expired}
-                    failedReason={notFound ? null : failedReason}
-                    onRetryLoad={() => {
-                      onRetryLoad();
-                      wait.restart();
-                    }}
-                    olderFailed={olderFailed}
-                    hasOlder={before !== null}
-                    loadingOlder={loadingOlder}
-                    catchingUp={catchingUp}
-                    onLoadOlder={onLoadOlder}
-                    reveal={reveal}
-                    onRevealed={doneReveal}
-                    density={density}
-                    offline={connection !== undefined && connection.k !== 'live'}
-                    enterAfter={feed?.subscribedAt ?? openedAt}
-                    machineName={machineView?.machine.name ?? machine}
-                    workingSince={workingSince}
-                    terminalStop={terminalStop}
-                    goalReached={goalReached}
-                    limit={
-                      <LimitCard
-                        limited={limited}
-                        clock={machineClock}
-                        controls={machineView?.features.includes('auto-continue') ?? false}
-                        onDecide={(action) => settled(decideLimit(machine, conv, action))}
-                      />
-                    }
-                    terminalFailure={
-                      <TerminalFailureCard
-                        failure={record?.terminalFailure ?? null}
-                        onChooseTarget={handoff.handoff ? () => requestContinue(conv) : null}
-                      />
-                    }
-                    waiting={
-                      waitingAgents.length > 0 ? { agents: waitingAgents, onOpen: onShowBackground } : null
-                    }
-                    modelLabel={modelLabel}
-                    onOpenFile={onOpenFile}
-                    onOpenOutput={onOpenOutput}
-                    onShareFile={(path) => setSharing({ path, open: true })}
-                    shown={shown}
-                    downloadUrl={(path) => downloadUrl(machine, path)}
-                    onOpenRef={(kind, label, href) => {
-                      if (kind === 'file' && !href) onOpenFile?.(label.replace(/:\d+$/, ''));
-                      else onOpenRef?.(href ?? label);
-                    }}
-                    onLoadSteps={onLoadSteps}
-                    onContinueTurn={() => resend(t('next.turnEnd.continueText'))}
-                    onRetryTurn={(turnId) => resend(turnPrompt.get(turnId) ?? t('next.turnEnd.continueText'))}
-                    onRetryMessage={(clientId) => settled(retryMessage(clientId))}
-                    onResendMessage={(clientId) => {
-                      resendRefused(clientId);
-                      return Promise.resolve();
-                    }}
-                    onDeleteMessage={(clientId) => {
-                      const m = messagesStore.get(clientId);
-                      if (!m) return Promise.resolve();
-                      return settled(cancelMessage(clientId));
-                    }}
-                    renderGate={renderGate}
-                    onForkTurn={handoff.onForkTurn}
-                    dock={
-                      move.moved ? (
-                        <MovedNote moved={move.moved} onOpen={move.openMoved} />
-                      ) : (
-                        <>
-                          {move.here}
-                          <ChatDock
-                            conv={conv}
-                            machine={machine}
-                            extra={dockExtra}
-                            handoff={handoff.handoff}
-                          />
-                        </>
-                      )
-                    }
-                  />
-                </WorkflowRuns>
-              </DelegatedChats.Provider>
-            </RewindActions>
+            <AskSource.Provider value={askSource}>
+              <RewindActions value={rewindActions}>
+                <DelegatedChats.Provider value={delegated}>
+                  <WorkflowRuns value={workflowRuns}>
+                    <Feed
+                      items={items}
+                      failed={notFound || wait.expired}
+                      failedReason={notFound ? null : failedReason}
+                      onRetryLoad={() => {
+                        onRetryLoad();
+                        wait.restart();
+                      }}
+                      olderFailed={olderFailed}
+                      hasOlder={before !== null}
+                      loadingOlder={loadingOlder}
+                      catchingUp={catchingUp}
+                      onLoadOlder={onLoadOlder}
+                      reveal={reveal}
+                      onRevealed={doneReveal}
+                      density={density}
+                      offline={connection !== undefined && connection.k !== 'live'}
+                      enterAfter={feed?.subscribedAt ?? openedAt}
+                      machineName={machineView?.machine.name ?? machine}
+                      workingSince={workingSince}
+                      terminalStop={terminalStop}
+                      goalReached={goalReached}
+                      limit={
+                        <LimitCard
+                          limited={limited}
+                          clock={machineClock}
+                          controls={machineView?.features.includes('auto-continue') ?? false}
+                          onDecide={(action) => settled(decideLimit(machine, conv, action))}
+                        />
+                      }
+                      terminalFailure={
+                        <TerminalFailureCard
+                          failure={record?.terminalFailure ?? null}
+                          onChooseTarget={handoff.handoff ? () => requestContinue(conv) : null}
+                        />
+                      }
+                      waiting={
+                        waitingAgents.length > 0 ? { agents: waitingAgents, onOpen: onShowBackground } : null
+                      }
+                      modelLabel={modelLabel}
+                      onOpenFile={onOpenFile}
+                      onOpenOutput={onOpenOutput}
+                      onShareFile={(path) => setSharing({ path, open: true })}
+                      shown={shown}
+                      downloadUrl={(path) => downloadUrl(machine, path)}
+                      onOpenRef={(kind, label, href) => {
+                        if (kind === 'file' && !href) onOpenFile?.(label.replace(/:\d+$/, ''));
+                        else onOpenRef?.(href ?? label);
+                      }}
+                      onLoadSteps={onLoadSteps}
+                      onContinueTurn={() => resend(t('next.turnEnd.continueText'))}
+                      onRetryTurn={(turnId) =>
+                        resend(turnPrompt.get(turnId) ?? t('next.turnEnd.continueText'))
+                      }
+                      onRetryMessage={(clientId) => settled(retryMessage(clientId))}
+                      onResendMessage={(clientId) => {
+                        resendRefused(clientId);
+                        return Promise.resolve();
+                      }}
+                      onDeleteMessage={(clientId) => {
+                        const m = messagesStore.get(clientId);
+                        if (!m) return Promise.resolve();
+                        return settled(cancelMessage(clientId));
+                      }}
+                      renderGate={renderGate}
+                      onForkTurn={handoff.onForkTurn}
+                      dock={
+                        move.moved ? (
+                          <MovedNote moved={move.moved} onOpen={move.openMoved} />
+                        ) : (
+                          <>
+                            {move.here}
+                            <ChatDock
+                              conv={conv}
+                              machine={machine}
+                              extra={dockExtra}
+                              handoff={handoff.handoff}
+                            />
+                          </>
+                        )
+                      }
+                    />
+                  </WorkflowRuns>
+                </DelegatedChats.Provider>
+              </RewindActions>
+            </AskSource.Provider>
           </PeerActions.Provider>
         </MessagePictures.Provider>
       </ChatLinks.Provider>

@@ -134,7 +134,7 @@ const playRuntime = () => {
         y: body.y,
         label: body.label,
         text: body.text,
-        by: { name: 'Сергей', email: 'sergey@example.org' },
+        by: { name: 'Анна', email: 'sergey@example.org' },
         at: new Date().toISOString(),
         resolved: false,
         resolvedBy: null,

@@ -15,7 +15,9 @@ ARG GO_VERSION=1.26.5
 ARG NODE_VERSION=22
 ARG DEBIAN_VERSION=bookworm
 
-FROM node:${NODE_VERSION}-${DEBIAN_VERSION}-slim AS web
+# The page is the same for every platform: both web stages and the Go builds run on the builder's own platform, and the
+# Go builds cross-compile for the target (a multi-arch image is not built under emulation).
+FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-${DEBIAN_VERSION}-slim AS web
 WORKDIR /src/web
 RUN corepack enable
 COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
@@ -23,7 +25,7 @@ RUN pnpm install --frozen-lockfile
 COPY web/ ./
 RUN pnpm build
 
-FROM golang:${GO_VERSION}-${DEBIAN_VERSION} AS build
+FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-${DEBIAN_VERSION} AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -34,11 +36,38 @@ COPY deploy ./deploy
 COPY web/*.go ./web/
 COPY --from=web /src/web/dist ./web/dist
 ARG VERSION=dev
-ENV CGO_ENABLED=0
+ARG TARGETOS
+ARG TARGETARCH
+ENV CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH
 RUN ldflags="-s -w -X github.com/ly-solutions/harnessly/internal/agent.BuildVersion=${VERSION} -X github.com/ly-solutions/harnessly/internal/hlcli.Version=${VERSION}" \
  && go build -trimpath -tags webui -ldflags "$ldflags" -o /out/runtime ./cmd/runtime \
  && go build -trimpath -ldflags "$ldflags" -o /out/agent ./cmd/agent \
  && go build -trimpath -ldflags "$ldflags" -o /out/harnessly ./cmd/harnessly
+
+# --- voice input: whisper.cpp's server --------------------------------------------------------------------------------
+# The speech recognition of the runtime's microphone (internal/voice/engine). Built on Debian 11 (glibc 2.31) so that
+# the same binary also runs on the older distributions the release workflow `whisper-server.yml` publishes it for;
+# libstdc++ is linked in, there is no OpenMP, and on amd64 the instruction set is AVX2 (the engine checks the processor
+# before it uses it). `docker build --target whisper-server -o out .` leaves the binary in out/. whisper.cpp is MIT.
+FROM debian:bullseye-slim AS whisper
+ARG TARGETARCH
+ARG WHISPER_VERSION=v1.9.5
+ARG WHISPER_COMMIT=d1be6fde11ac6e0407606b4e42fe72d34add8037
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends build-essential cmake git ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+RUN git clone --depth 1 --branch "${WHISPER_VERSION}" https://github.com/ggml-org/whisper.cpp /whisper \
+ && test "$(git -C /whisper rev-parse HEAD)" = "${WHISPER_COMMIT}"
+RUN cd /whisper \
+ && simd="" \
+ && if [ "${TARGETARCH}" = "amd64" ]; then simd="-DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON"; fi \
+ && cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF \
+      -DWHISPER_BUILD_TESTS=OFF -DWHISPER_SDL2=OFF -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc" $simd \
+ && cmake --build build -j"$(nproc)" --target whisper-server \
+ && install -D -s build/bin/whisper-server /out/whisper-server
+
+FROM scratch AS whisper-server
+COPY --from=whisper /out/whisper-server /whisper-server
 
 FROM debian:${DEBIAN_VERSION}-slim AS base
 LABEL org.opencontainers.image.title="harnessly" \
@@ -51,7 +80,26 @@ RUN apt-get update \
  && useradd --create-home --uid 10001 --user-group --shell /bin/bash agent \
  && mkdir -p /home/agent/work \
  && chown -R agent:agent /home/agent
+# --- design tools (optional) ----------------------------------------------------------------------------------------
+# The design library's checks, pictures and PDF/PPTX exports drive a headless Chromium; video exports and recordings use
+# ffmpeg. They are in the image by default; --build-arg DESIGN_TOOLS=0 leaves them out (about 400 MB less). The board
+# engine is never in the image: each machine fetches it with its owner's own account (docs/design-engine.md).
+ARG DESIGN_TOOLS=1
+RUN if [ "$DESIGN_TOOLS" = 1 ]; then \
+      apt-get update \
+   && apt-get install -y --no-install-recommends chromium ffmpeg fonts-liberation fonts-noto-color-emoji \
+   && rm -rf /var/lib/apt/lists/*; \
+    fi
+# A container gives an unprivileged user no namespaces for Chromium's own sandbox: the container is the boundary.
+ENV RUNTIME_DESIGN_CHROME_ARGS=--no-sandbox
+# --- end of design tools ---------------------------------------------------------------------------------------------
 COPY --from=build /out/runtime /out/agent /out/harnessly /usr/local/bin/
+# Voice input: ffmpeg decodes what the browser records, whisper-server recognizes it. The speech model itself is
+# fetched by the runtime on the first dictation into the home volume (docs/deploy.md, "Voice input").
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ffmpeg \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=whisper /out/whisper-server /usr/local/bin/whisper-server
 ENV HOME=/home/agent \
     LANG=C.UTF-8 \
     SHELL=/bin/bash \
@@ -68,12 +116,15 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD curl -fsS http://127.0.0.1:8022/api/health >/dev/null || exit 1
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/runtime"]
 
+# Node.js for the image's own platform (the web stage runs on the builder's).
+FROM node:${NODE_VERSION}-${DEBIAN_VERSION}-slim AS node-target
+
 # Claude Code and Codex installed from their official npm packages, with the Node.js they need. Agents log in from a
 # terminal tab once; the logins live in the home volume.
 FROM base AS with-agents
 USER root
-COPY --from=web /usr/local/bin/node /usr/local/bin/node
-COPY --from=web /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+COPY --from=node-target /usr/local/bin/node /usr/local/bin/node
+COPY --from=node-target /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 ARG CLAUDE_CODE_VERSION=latest
 ARG CODEX_VERSION=latest
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \

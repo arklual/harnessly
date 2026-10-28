@@ -103,10 +103,11 @@ that write it (a redirect, `tee`, `sed -i`, `mv`/`cp`/`rm`, a script that writes
 ## New projects
 
 A new project is a copy of `<library>/.template/` when the library has one, else of the template the runtime ships:
-`project/_board-template.html` (a minimal board that pulls in `./support.js`) and `project/support.js`, the design
-tool's board engine (Anthropic's dc-runtime, shipped as is; `RUNTIME_DESIGN_ENGINE_FILE` points at another build). Every
-new project gets `meta/` with release `legacy`; a template's own `meta/project.json` settings (release, kits, tailwind)
-are kept, its pages never are.
+`project/_board-template.html` (a minimal board that pulls in `./support.js`), with the board engine this machine has as
+`project/support.js`: `RUNTIME_DESIGN_ENGINE_FILE`, else the engine of the release new projects start on. The engine is
+not shipped with the runtime; without one a new project is refused (see [the board engine](design-engine.md)). Every
+new project gets `meta/` with the release new projects start on (`legacy` without releases); a template's own
+`meta/project.json` settings (release, kits, tailwind) are kept, its pages never are.
 
 ## Speed
 

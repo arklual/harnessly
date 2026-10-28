@@ -114,13 +114,13 @@ func TestNotifyBotRoutes(t *testing.T) {
 
 	// A chat as a binding leaves it.
 	if _, err := notifybots.Open(dir).Update(id, func(b *notifybots.Bot) error {
-		b.Chat = &notifybots.Chat{ID: 77, Title: "Сергей", Type: "private"}
+		b.Chat = &notifybots.Chat{ID: 77, Title: "Анна", Type: "private"}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
 	code, body = call("GET", "/api/cli/notify/bots", "", cli)
-	if code != http.StatusOK || !strings.Contains(body, `"chat":"Сергей"`) || !strings.Contains(body, `"bound":true`) || strings.Contains(body, "abcdefghij") ||
+	if code != http.StatusOK || !strings.Contains(body, `"chat":"Анна"`) || !strings.Contains(body, `"bound":true`) || strings.Contains(body, "abcdefghij") ||
 		strings.Contains(body, "77") {
 		t.Fatalf("agents' list: %d %s", code, body)
 	}
@@ -164,7 +164,7 @@ func TestWithNotifyBotsPrompt(t *testing.T) {
 		t.Fatalf("no bots: the workspace's own file, got %s", got)
 	}
 	if err := store.Add(notifybots.Bot{ID: "nb_1", Name: "Алерты", Token: notifyToken, Instruction: "когда закончил",
-		Chat: &notifybots.Chat{ID: 1, Title: "Сергей"}}); err != nil {
+		Chat: &notifybots.Chat{ID: 1, Title: "Анна"}}); err != nil {
 		t.Fatal(err)
 	}
 	got := prompt("ws")
@@ -173,7 +173,7 @@ func TestWithNotifyBotsPrompt(t *testing.T) {
 		t.Fatalf("a file of its own: %s %v", got, err)
 	}
 	text := string(raw)
-	if !strings.HasPrefix(text, "# harnessly workspace\n\n## Telegram notifications") || !strings.Contains(text, `**Алерты** (chat "Сергей"): когда закончил`) ||
+	if !strings.HasPrefix(text, "# harnessly workspace\n\n## Telegram notifications") || !strings.Contains(text, `**Алерты** (chat "Анна"): когда закончил`) ||
 		strings.Contains(text, "AAH-") {
 		t.Fatalf("prompt:\n%s", text)
 	}
@@ -182,7 +182,7 @@ func TestWithNotifyBotsPrompt(t *testing.T) {
 	}
 
 	// The shared bot connected (as last seen): its block, and the person's own bots are off while it is there.
-	cache, _ := json.Marshal(notifybots.SharedState{Enabled: true, Bot: "harnessly_bot", Chat: &notifybots.SharedChat{Title: "Сергей"}, Instruction: "когда нужен ответ"})
+	cache, _ := json.Marshal(notifybots.SharedState{Enabled: true, Bot: "harnessly_bot", Chat: &notifybots.SharedChat{Title: "Анна"}, Instruction: "когда нужен ответ"})
 	if err := os.WriteFile(notifybots.SharedCachePath(dir), cache, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +241,7 @@ func TestNotifySharedRoutes(t *testing.T) {
 		t.Fatalf("send without a shared bot: %d %s", code, body)
 	}
 
-	linked := `{"enabled":true,"bot":"harnessly_bot","chat":{"title":"Сергей"},"instruction":"когда закончил","binding":null}`
+	linked := `{"enabled":true,"bot":"harnessly_bot","chat":{"title":"Анна"},"instruction":"когда закончил","binding":null}`
 	calls := fakeAgent(t, dir, func(b map[string]any) (int, string) {
 		switch b["action"] {
 		case "status", "instruction", "unlink":
@@ -249,7 +249,7 @@ func TestNotifySharedRoutes(t *testing.T) {
 		case "link":
 			return 200, `{"enabled":true,"bot":"harnessly_bot","chat":null,"instruction":"","binding":{"link":"https://t.me/harnessly_bot?start=c0de","expiresAt":1}}`
 		case "send":
-			return 200, `{"chat":"Сергей","messages":1}`
+			return 200, `{"chat":"Анна","messages":1}`
 		}
 		return 400, `{"error":"bad"}`
 	})
@@ -272,7 +272,7 @@ func TestNotifySharedRoutes(t *testing.T) {
 	if code, _ := call("POST", "/agents/api/platform/notify-shared/test", "", session); code != http.StatusOK {
 		t.Fatalf("test: %d", code)
 	}
-	if code, body := call("POST", "/api/cli/notify/send", `{"text":"**done**","silent":true}`, cli); code != http.StatusOK || !strings.Contains(body, `"chat":"Сергей"`) {
+	if code, body := call("POST", "/api/cli/notify/send", `{"text":"**done**","silent":true}`, cli); code != http.StatusOK || !strings.Contains(body, `"chat":"Анна"`) {
 		t.Fatalf("send: %d %s", code, body)
 	}
 	code, body = call("GET", "/api/cli/notify/bots", "", cli)

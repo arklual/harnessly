@@ -78,6 +78,14 @@ export interface IDesignlyHomeProps {
   onRetry: () => void;
   /** Where a project is started; null is the library alone (the right pane's: its chat is the field). */
   compose: IDesignlyCompose | null;
+  /** What the machine lacks for designs, with the command that fixes it; null when nothing is missing. */
+  notice?: IDesignlyNotice | null;
+}
+
+export interface IDesignlyNotice {
+  title: string;
+  text: string;
+  command: string | null;
 }
 
 export interface IDesignlyVoice {
@@ -328,7 +336,16 @@ const Hero = ({ systems, onCreate, brief, onBrief, picker, voice, onDeck, inputR
   );
 };
 
-const DesignlyHome = ({ cards, error, now, onPin, onOpen, onRetry, compose }: IDesignlyHomeProps) => {
+const DesignlyHome = ({
+  cards,
+  error,
+  now,
+  onPin,
+  onOpen,
+  onRetry,
+  compose,
+  notice = null,
+}: IDesignlyHomeProps) => {
   const [pinning, setPinning] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState<TDesignScope>(DESIGN_SCOPE.all);
@@ -430,6 +447,13 @@ const DesignlyHome = ({ cards, error, now, onPin, onOpen, onRetry, compose }: ID
   return (
     <section className="hx-dl" ref={rootRef} data-library={compose === null}>
       {compose && <Hero {...compose} inputRef={inputRef} />}
+      {notice && (
+        <div className="hx-dl__notice" role="status">
+          <div className="hx-dl__notice-title">{notice.title}</div>
+          <div className="hx-dl__notice-text">{notice.text}</div>
+          {notice.command && <code className="hx-dl__notice-cmd">{notice.command}</code>}
+        </div>
+      )}
 
       <div className="hx-dl__body">
         <div className="hx-dl__toolbar">

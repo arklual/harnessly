@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Releases: a `vX.Y.Z` tag publishes archives for linux and macOS (amd64, arm64) with `checksums.txt` signed keyless with cosign
+  (`checksums.txt.sigstore.json`) and a build provenance attestation, and a multi-arch container image
+  `ghcr.io/ly-solutions/harnessly` (`X.Y.Z`, `X.Y`, `latest`, and `-with-agents`), signed and attested. `docs/deploy.md` starts
+  with a quick start (Docker, release binary, source), how to verify and how to update.
 - Presentations: sharing a deck never waits for its PDF. The link is made and can be copied at once; the runtime keeps
   the guests' PDF (`POST /design/deck/pdf`, a marker in `.media/pdf-auto`), builds it in the background, again a few
   seconds after the deck stops changing, and publishes each build the usual way. The share sheet says how the PDF is
@@ -109,6 +113,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- A runtime that listens beyond loopback and has no password and no `INIT_PASSWORD` makes a one-time initial password at
+  start and prints it once (`Initial password: …`), so the first visitor of a public host can no longer choose the
+  password. `RUNTIME_GENERATE_INIT_PASSWORD=1|0` forces it on or off; a runtime on `127.0.0.1` behaves as before.
+- The Docker image builds the page and the Go binaries on the builder's platform and cross-compiles, so a multi-arch image
+  is not built under emulation.
 - A completed goal leaves the composer but remains in the conversation history, where it can be continued explicitly.
 - Public Designly boards open in a clean guest tab and load versioned local vendor assets with ETag, gzip and private
   caching instead of repeatedly transferring the full vendor payload.

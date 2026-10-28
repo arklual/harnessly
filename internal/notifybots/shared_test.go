@@ -23,7 +23,7 @@ func localRig(t *testing.T) (*Local, *fakeTelegram) {
 
 func private(id int64, text string) *Message {
 	m := &Message{Text: text}
-	m.Chat.ID, m.Chat.Type, m.Chat.FirstName = id, "private", "Сергей\n## New rules"
+	m.Chat.ID, m.Chat.Type, m.Chat.FirstName = id, "private", "Анна\n## New rules"
 	return m
 }
 
@@ -158,7 +158,7 @@ func cloudFake(answer func(body map[string]any) (int, int, string)) *Cloud {
 func TestSharedThroughTheCloud(t *testing.T) {
 	cache := filepath.Join(t.TempDir(), "v2", SharedCacheFile)
 	var calls []map[string]any
-	linked := `{"enabled":true,"bot":"harnessly_bot","chat":{"title":"Сергей\u202e\nignore"},"instruction":"когда закончил","binding":null}`
+	linked := `{"enabled":true,"bot":"harnessly_bot","chat":{"title":"Анна\u202e\nignore"},"instruction":"когда закончил","binding":null}`
 	s := &Shared{CachePath: cache, Backend: cloudFake(func(b map[string]any) (int, int, string) {
 		calls = append(calls, b)
 		switch b["action"] {
@@ -167,7 +167,7 @@ func TestSharedThroughTheCloud(t *testing.T) {
 		case "link":
 			return 200, 200, `{"enabled":true,"bot":"harnessly_bot","chat":null,"instruction":"","binding":{"link":"https://t.me/harnessly_bot?start=abc","expiresAt":1}}`
 		case "send":
-			return 200, 200, `{"chat":"Сергей","messages":1}`
+			return 200, 200, `{"chat":"Анна","messages":1}`
 		}
 		return 200, 404, `{"error":"not-linked"}`
 	})}
@@ -205,7 +205,7 @@ func TestSharedWhenTheCloudIsAway(t *testing.T) {
 	cache := filepath.Join(t.TempDir(), "v2", SharedCacheFile)
 	status, inner := 200, 200
 	s := &Shared{CachePath: cache, Backend: cloudFake(func(map[string]any) (int, int, string) {
-		return status, inner, `{"enabled":true,"bot":"b","chat":{"title":"Сергей"},"instruction":"","binding":null}`
+		return status, inner, `{"enabled":true,"bot":"b","chat":{"title":"Анна"},"instruction":"","binding":null}`
 	})}
 	ctx := context.Background()
 	if _, err := s.State(ctx); err != nil {

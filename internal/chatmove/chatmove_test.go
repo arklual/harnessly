@@ -100,11 +100,11 @@ func TestBundleValidation(t *testing.T) {
 
 func TestNormalizeRemote(t *testing.T) {
 	for in, want := range map[string]string{
-		"git@gitlab.ticksly.ru:harnessly/harnessly.git":         "gitlab.ticksly.ru/harnessly/harnessly",
-		"https://gitlab.ticksly.ru/harnessly/harnessly.git":     "gitlab.ticksly.ru/harnessly/harnessly",
-		"ssh://git@gitlab.ticksly.ru:2222/Harnessly/Harnessly/": "gitlab.ticksly.ru/harnessly/harnessly",
-		"https://user:pw@github.com/a/b":                        "github.com/a/b",
-		"":                                                      "",
+		"git@gitlab.example.com:harnessly/harnessly.git":         "gitlab.example.com/harnessly/harnessly",
+		"https://gitlab.example.com/harnessly/harnessly.git":     "gitlab.example.com/harnessly/harnessly",
+		"ssh://git@gitlab.example.com:2222/Harnessly/Harnessly/": "gitlab.example.com/harnessly/harnessly",
+		"https://user:pw@github.com/a/b":                         "github.com/a/b",
+		"":                                                       "",
 	} {
 		if got := NormalizeRemote(in); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)

@@ -1,5 +1,5 @@
 // Package docsecret finds a secret in a document before it leaves the machine (TCK-3202). The shapes are the exact token
-// formats the cluster cuts out of transcripts (llm-platform src/lib/efficiency/redact-line.ts); there is no entropy
+// formats the cluster cuts out of transcripts (the redaction of an internal service); there is no entropy
 // rule, so ordinary hashes and ids are not taken for secrets. A document is not cut silently: it is refused, with the
 // line of the first token, so the person removes it knowingly.
 package docsecret

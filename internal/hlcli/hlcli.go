@@ -99,6 +99,13 @@ func Run(args []string, env Env) int {
 	case errors.Is(err, errHelp):
 		return exitOK
 	}
+	var ask askExit
+	if errors.As(err, &ask) {
+		if ask.msg != "" {
+			fmt.Fprintln(env.Stderr, "harnessly: "+ask.msg)
+		}
+		return ask.code
+	}
 	var exit exitCode
 	if errors.As(err, &exit) {
 		return int(exit)
@@ -198,6 +205,8 @@ func (c *cli) run(args []string) error {
 		return c.hook(rest)
 	case "notify":
 		return c.notify(rest)
+	case "ask":
+		return c.ask(rest)
 	case "peers", "peer":
 		return c.peers(rest)
 	case "secret", "secrets":

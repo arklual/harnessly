@@ -25,7 +25,7 @@ const (
 
 func (c *cli) design(args []string) error {
 	if len(args) == 0 {
-		return usageErr("design needs a subcommand: page, notes, migrate, kit, timeline, moment")
+		return usageErr("design needs a subcommand: page, notes, migrate, kit, engine, timeline, moment")
 	}
 	switch args[0] {
 	case "page", "pages":
@@ -36,6 +36,8 @@ func (c *cli) design(args []string) error {
 		return c.designMigrate(args[1:])
 	case "kit":
 		return c.designKit(args[1:])
+	case "engine":
+		return c.designEngine(args[1:])
 	case "timeline":
 		return c.designTimeline(args[1:])
 	case "moment":

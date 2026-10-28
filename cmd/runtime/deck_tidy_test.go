@@ -142,7 +142,11 @@ func TestADeckIsRefusedBeforeAnythingIsMadeWhenItsTemplateIsNotPlain(t *testing.
 func TestInitDeckWritesTheSettingsTheAgentAndThePageRead(t *testing.T) {
 	t.Setenv("RUNTIME_LOCALE", "")
 	root := t.TempDir()
-	lib := design.New(design.Config{LibraryDir: root, DataDir: t.TempDir(), Texts: design.Texts{Tag: "test-design", CLI: "acme"}})
+	engine := filepath.Join(t.TempDir(), "engine.js")
+	if err := os.WriteFile(engine, []byte("/* engine */"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	lib := design.New(design.Config{LibraryDir: root, DataDir: t.TempDir(), EngineFile: engine, Texts: design.Texts{Tag: "test-design", CLI: "acme"}})
 	t.Cleanup(lib.StopWatching)
 	p, err := lib.CreateProject("Pitch")
 	if err != nil {

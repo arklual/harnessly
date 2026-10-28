@@ -39,7 +39,7 @@ const data = (t: IMoveTarget, source: Partial<IMoveTargets['source']> = {}): IMo
 
 const chat = { provider: 'claude', model: 'sonnet' };
 
-describe('«Продолжить здесь» in one press (TCK-3194)', () => {
+describe('«Продолжить здесь» in one press', () => {
   it('moves to this machine with the chat’s own agent and model', () => {
     const pick = pickHere(data(target()), 'runner-2', chat);
     expect(pick.k).toBe(HERE.move);
