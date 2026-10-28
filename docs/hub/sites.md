@@ -125,7 +125,8 @@ A project without an `index.html` gets one that opens its only page, or lists th
 The runtime does not hold a credential. It asks the machine agent on the loopback, and the agent asks the hub with the
 signature of the machine's own key (`POST /agent/sites`, a signature made for the dial or an unlink is not accepted
 here). The hub answers with a **publishing session**: a token naming the machine, its space and the person it publishes for
-(who must be a member), signed with the sites key, kept nowhere and good for 30 minutes. On every use the hub checks that
+(only the person who registered the machine, or a member the hub let into it in the last 12 hours; anyone else, known or
+not, gives a session of the machine alone, with the same answer), signed with the sites key, kept nowhere and good for 30 minutes. On every use the hub checks that
 the machine is not unlinked and still belongs to the space, and that the person is still a member, so unlinking the machine
 ends the session at once. The session is its own kind of caller, not a member: it lists, makes and deploys **only the sites
 it made** (marked with the origin they were made for, such as a Sinopia project), and may change the access of those. It

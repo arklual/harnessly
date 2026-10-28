@@ -10,8 +10,10 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ly-solutions/harnessly/internal/hub/hubtest"
+	"github.com/ly-solutions/harnessly/internal/hub/ticket"
 )
 
 func sum256(s string) string {
@@ -370,8 +372,8 @@ func TestSitesMachineSessionIsNarrow(t *testing.T) {
 	id, slug := owner.NewSpace("Acme")
 	m := owner.Machine(id, nil)
 
-	// A person who is no member cannot be the one a machine publishes for.
-	if r := machineSession(t, s, m, "stranger@example.com"); r.Code != 403 {
+	// A person who is no member is not believed: the session is the machine's, with no person, and says nothing more.
+	if r := machineSession(t, s, m, "stranger@example.com"); r.Code != 200 {
 		t.Fatalf("session for a non-member: %s", r)
 	}
 	r := machineSession(t, s, m, "owner@example.com")
@@ -455,6 +457,7 @@ func TestSitesMachineSessionEndsWithThePerson(t *testing.T) {
 	id, slug := owner.NewSpace("Acme")
 	owner.Join(id, member)
 	m := owner.Machine(id, nil)
+	s.Hub.Tickets.Issue(member.ID, m.MachineID) // the hub let the member into the machine
 	r := machineSession(t, s, m, "member@example.com")
 	if r.Code != 200 {
 		t.Fatalf("session: %s", r)
@@ -524,5 +527,70 @@ func TestSiteEntryBuildsTheReturnOriginItself(t *testing.T) {
 	to, _ := url.Parse(r.Header.Get("Location"))
 	if to.Scheme != "http" || to.Host != host+":"+port || to.Path != "/docs/a" || to.Query().Get("x") != "1" || to.Query().Get("hl_site_ticket") == "" {
 		t.Fatalf("location %s", to)
+	}
+}
+
+// The machine says whom it publishes for; the hub believes it only for the machine's owner, or for a member the hub
+// itself let into this machine lately. A stranger's address, a member's who never opened it, or an unknown one all end
+// the same way: a session of the machine without a person, and no difference in the answer.
+func TestSitesMachineSessionDoesNotTrustThePerson(t *testing.T) {
+	s := hubtest.New(t, hubtest.Env("HARNESSLY_SITES_DOMAIN", "sites.example.test"))
+	owner := s.SignIn("owner@example.com")
+	member := s.SignIn("member@example.com")
+	s.SignIn("stranger@example.com")
+	id, slug := owner.NewSpace("Acme")
+	owner.Join(id, member)
+	for p, name := range map[*hubtest.Person]string{owner: "Olga Owner", member: "Mark Member"} {
+		if r := p.Do("PATCH", "/api/me", map[string]any{"name": name}); r.Code != 200 {
+			t.Fatalf("rename: %s", r)
+		}
+	}
+	m := owner.Machine(id, nil)
+
+	madeBy := func(person, site string) string {
+		t.Helper()
+		r := machineSession(t, s, m, person)
+		if r.Code != 200 {
+			t.Fatalf("session for %q: %s", person, r)
+		}
+		var sess struct{ Token string }
+		r.JSON(&sess)
+		if r := s.Browser().Do("POST", "/api/sites/"+slug, map[string]any{"name": site, "origin": "sinopia:" + site}, "Authorization", "Bearer "+sess.Token); r.Code != 201 {
+			t.Fatalf("create: %s", r)
+		}
+		var got struct {
+			CreatedBy string `json:"createdBy"`
+		}
+		owner.Do("GET", "/api/sites/"+slug+"/"+site, nil).JSON(&got)
+		return got.CreatedBy
+	}
+
+	if by := madeBy("owner@example.com", "by-owner"); by != "Olga Owner" {
+		t.Errorf("the machine's owner is believed, got %q", by)
+	}
+	machineName := madeBy("", "by-nobody")
+	if machineName == "Olga Owner" || machineName == "Mark Member" {
+		t.Fatalf("a session without a person carries a person: %q", machineName)
+	}
+	for i, who := range []string{"stranger@example.com", "nobody-at-all@example.com", "member@example.com"} {
+		if by := madeBy(who, "spoof"+string(rune('a'+i))); by != machineName {
+			t.Errorf("%s was taken for a person (%q), the session should be the machine's alone (%q)", who, by, machineName)
+		}
+	}
+	// The answers do not tell an unknown address from a stranger.
+	a := machineSession(t, s, m, "stranger@example.com")
+	b := machineSession(t, s, m, "nobody-at-all@example.com")
+	if a.Code != b.Code {
+		t.Errorf("unknown and non-member differ: %d / %d", a.Code, b.Code)
+	}
+
+	// A member the hub let into the machine is believed, for a while.
+	s.Hub.Tickets.Issue(member.ID, m.MachineID)
+	if by := madeBy("member@example.com", "by-member"); by != "Mark Member" {
+		t.Errorf("a member who opened the machine: %q", by)
+	}
+	s.Clock.Advance(ticket.OpenedFor + time.Minute)
+	if by := madeBy("member@example.com", "stale"); by != machineName {
+		t.Errorf("an old ticket still vouches: %q", by)
 	}
 }
