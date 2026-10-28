@@ -28,7 +28,7 @@ const fav = (groups: [string, string, `tab-${string}`[]][], loose: `tab-${string
 let n = 0;
 const ids = { project: () => `pp-${++n}`, group: () => `fg-new${++n}` };
 
-describe('the person sidebar (TCK-3194)', () => {
+describe('the person sidebar', () => {
   it('merges the projects of two machines by name, nothing lost', () => {
     const a = mergeMachine(
       EMPTY_PROFILE,

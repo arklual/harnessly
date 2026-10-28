@@ -54,8 +54,8 @@ interface IHomeComposerProps {
   conversations: readonly Conversation[] | null;
   /** The project the chat starts in (picked in the sidebar); without one it starts in the usual folder. */
   projectId?: string | null;
-  /** TCK-3194: the project is the person's; this gives its project on the machine the chat starts on (made there when
-   *  it has none). Without it the project is the machine's own. */
+  /** The project is the person's (the cluster keeps the sidebar): this gives its project on the machine the chat
+   *  starts on, made there when it has none. Without it the project is the machine's own. */
   resolveProject?: (projectId: string, machine: MachineId) => Promise<string>;
   onCreated: (id: ConvId) => void;
 }

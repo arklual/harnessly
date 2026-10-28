@@ -208,7 +208,7 @@ describe('projects come with the convs channel', () => {
     expect(projectsStore.get(projectKey(M, 'p3'))).toBeDefined();
   });
 
-  it('keeps alike-named projects of two machines apart (TCK-3194)', () => {
+  it('keeps alike-named projects of two machines apart', () => {
     const A = 'm-a' as never;
     const B = 'm-b' as never;
     const same = { id: 'prj-same', machineId: 'x', path: '/w/admin', name: 'admin', git: true, createdAt: 1 };

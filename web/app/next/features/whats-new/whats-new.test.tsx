@@ -58,7 +58,7 @@ describe('WhatsNew', () => {
     );
     settle();
     expect(screen.getByRole('dialog', { name: 'Что нового' })).toBeTruthy();
-    expect(screen.getByText('Продолжить здесь')).toBeTruthy();
+    expect(screen.getByText('Общие проекты и избранное')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Понятно' }));
     expect(screen.getByRole('dialog').getAttribute('data-state')).toBe('closing');
