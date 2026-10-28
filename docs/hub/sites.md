@@ -118,7 +118,15 @@ From a CI job without the CLI, a zip is one request:
 ```
 
 **From Sinopia.** «Опубликовать» in a project's header builds a snapshot of the project (the pages you pick, as for a guest
-link) and uploads it the same way; the published site does not depend on the machine afterwards.
+link; hidden files and pages that are not picked never leave the machine) and uploads it the same way; the published site
+does not depend on the machine afterwards. Publishing again with the same name makes the next version of that site.
+A project without an `index.html` gets one that opens its only page, or lists the pages.
+
+The runtime does not hold a credential. It asks the machine agent on the loopback, and the agent asks the hub with the
+signature of the machine's own key (`POST /agent/sites`, a signature made for the dial or an unlink is not accepted
+here). The hub answers with a **publishing session**: a token for the machine's space, signed with the sites key, kept
+nowhere and good for 30 minutes. It can make and deploy sites of that space and nothing else; it is not a person, so it
+cannot delete a site or change who is a member.
 
 ### What is refused
 
@@ -145,6 +153,8 @@ Under `/api/sites`, with the hub's session (the browser) or `Authorization: Bear
 | `POST …/upload` (`application/zip`) | begin, upload and commit in one request |
 | `POST …/current` `{version}` | make a version current (rollback) |
 | `GET/POST …/tokens`, `DELETE …/tokens/{id}` | deploy tokens; the secret is in the answer to `POST` only |
+
+`Authorization: Bearer hsm_…` (a publishing session) works on the same routes for the space it was given for.
 
 A browser upload of raw bytes is not JSON, so it declares itself with `X-Harnessly-Client`, as a plain HTML form cannot.
 

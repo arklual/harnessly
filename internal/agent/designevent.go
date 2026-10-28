@@ -54,27 +54,8 @@ func EmitDesignEvent(dataDir, tokenHeader, kind, project string) {
 }
 
 func emitDesignEvent(dataDir, tokenHeader, kind, project string) {
-	raw, err := os.ReadFile(filepath.Join(dataDir, "agent.json"))
-	if err != nil {
-		return
-	}
-	var info struct {
-		Port  any    `json:"port"`
-		Token string `json:"token"`
-	}
-	if json.Unmarshal(raw, &info) != nil || info.Token == "" {
-		return
-	}
-	port := ""
-	switch p := info.Port.(type) {
-	case float64:
-		if p != 0 {
-			port = strconv.FormatFloat(p, 'f', -1, 64)
-		}
-	case string:
-		port = p
-	}
-	if port == "" {
+	port, token, ok := localAgent(dataDir)
+	if !ok {
 		return
 	}
 	body, _ := json.Marshal(map[string]string{"kind": kind, "project": project})
@@ -88,11 +69,36 @@ func emitDesignEvent(dataDir, tokenHeader, kind, project string) {
 	if tokenHeader == "" {
 		tokenHeader = "x-agent-local-token"
 	}
-	req.Header.Set(tokenHeader, info.Token)
+	req.Header.Set(tokenHeader, token)
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		Log("warn", "design event not handed to the agent", F{"kind", kind}, F{"error", err.Error()})
 		return
 	}
 	res.Body.Close()
+}
+
+// localAgent reads where the machine agent whose agent.json lies in dataDir listens on the loopback and the token that
+// opens its local routes.
+func localAgent(dataDir string) (port, token string, ok bool) {
+	raw, err := os.ReadFile(filepath.Join(dataDir, "agent.json"))
+	if err != nil {
+		return "", "", false
+	}
+	var info struct {
+		Port  any    `json:"port"`
+		Token string `json:"token"`
+	}
+	if json.Unmarshal(raw, &info) != nil || info.Token == "" {
+		return "", "", false
+	}
+	switch p := info.Port.(type) {
+	case float64:
+		if p != 0 {
+			port = strconv.FormatFloat(p, 'f', -1, 64)
+		}
+	case string:
+		port = p
+	}
+	return port, info.Token, port != ""
 }

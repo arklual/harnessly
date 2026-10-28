@@ -44,6 +44,14 @@ func (c caller) owner() bool { return c.role == RoleOwner }
 
 // who finds the caller of a request on a space: a person with a role in it. A deploy token, when allowed, is the other way.
 func (s *Service) who(r *http.Request, space string, tokenOK bool, siteName string) (caller, error) {
+	if b := bearer(r); strings.HasPrefix(b, machinePrefix) {
+		// A machine of the space, with the session the hub gave it: a member who has no name but the machine's.
+		sp, name, ok := s.machineOf(b)
+		if !ok || sp != space {
+			return caller{}, httpx.ErrUnauthenticated
+		}
+		return caller{person: &Person{ID: "machine:" + name, Name: name}, role: RoleMember}, nil
+	}
 	if b := bearer(r); b != "" && strings.HasPrefix(b, tokenPrefix) {
 		if !tokenOK {
 			return caller{}, httpx.ErrForbidden
