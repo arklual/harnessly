@@ -317,13 +317,16 @@
   "next.designly.hint.site": "For example: a ticket refund page, mobile version",
   "next.designly.hint.slides": "For example: quarter results for the team, about eight slides",
   "next.designly.hint.ds": "For example: a design system for festival landings — colors, fonts, buttons",
+  "next.designly.hint.video": "For example: a 30-second teaser of checkout in two clicks, for stories too",
   "next.designly.kind": "What we make",
   "next.designly.kinds.site": "Site mockup",
   "next.designly.kinds.slides": "Slides",
   "next.designly.kinds.ds": "Design system",
+  "next.designly.kinds.video": "Video",
   "next.designly.kindsDesc.site": "Pages and transitions",
   "next.designly.kindsDesc.slides": "A 16:9 deck",
   "next.designly.kindsDesc.ds": "Colors, fonts, components",
+  "next.designly.kindsDesc.video": "Scenes to MP4, 16:9 and 9:16",
   "next.designly.send": "Draw",
   "next.designly.library": "Library",
   "next.designly.scope": "Whose mockups to show",
@@ -349,6 +352,10 @@
   "next.designly.units.ds": {
     "one": "{n} component",
     "other": "{n} components"
+  },
+  "next.designly.units.video": {
+    "one": "{n} scene",
+    "other": "{n} scenes"
   },
   "next.designly.notFound": "Nothing found",
   "next.designly.empty": "Your mockups will show up here",

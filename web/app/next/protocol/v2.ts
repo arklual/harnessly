@@ -616,8 +616,9 @@ export interface Terminal {
   id: string;
   createdAt: Ms;
 }
-export type DesignKind = 'site' | 'slides' | 'ds';
-export const DESIGN_KINDS: readonly DesignKind[] = ['site', 'slides', 'ds'];
+/** `video` is a deck folder with meta/video.json: scenes on a time line rendered to MP4. */
+export type DesignKind = 'site' | 'slides' | 'ds' | 'video';
+export const DESIGN_KINDS: readonly DesignKind[] = ['site', 'slides', 'ds', 'video'];
 /** What a person may do in a project, weakest first. Absent from a runtime that does not restrict access. */
 export type DesignRole = 'view' | 'comment' | 'edit' | 'manage' | 'owner';
 export const DESIGN_ROLES: readonly DesignRole[] = ['view', 'comment', 'edit', 'manage', 'owner'];
@@ -639,6 +640,15 @@ export interface DesignlyDeck {
   script: boolean;
   style: DesignlyDeckStyle | null;
 }
+/** A video's aspect. */
+export type DesignVideoFormat = '16:9' | '9:16';
+export const DESIGN_VIDEO_FORMATS: readonly DesignVideoFormat[] = ['16:9', '9:16'];
+/** What a new video is asked to be: one or both formats, seconds 15..300 or null (the agent decides), subtitles. */
+export interface DesignlyVideo {
+  formats: DesignVideoFormat[];
+  seconds: number | null;
+  subs: boolean;
+}
 /** The body of POST /api/v2/designly/create. */
 export interface DesignlyCreate {
   title: string;
@@ -650,6 +660,8 @@ export interface DesignlyCreate {
   designSystem: string | null;
   /** Only for the kind `slides`; an older runtime refuses the field, so it is sent only for a deck. */
   deck?: DesignlyDeck;
+  /** Only for the kind `video`; an older runtime refuses the field, so it is sent only for a video. */
+  video?: DesignlyVideo;
   /** Uploads (POST /api/v2/upload) the first message carries, at most 20. */
   attachmentIds?: string[];
 }
