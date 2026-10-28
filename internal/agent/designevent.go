@@ -17,11 +17,12 @@ import (
 const (
 	DesignCreated = "design.created"
 	DesignClaim   = "design.claim"
+	DesignDeleted = "design.deleted"
 
 	designEventTO = 3 * time.Second
 )
 
-var designEventKinds = map[string]bool{DesignCreated: true, DesignClaim: true}
+var designEventKinds = map[string]bool{DesignCreated: true, DesignClaim: true, DesignDeleted: true}
 
 // designEventRoute is POST /design/event {kind, project}: the event goes to every cluster link. With no link it is
 // dropped (the gateway learns of the project when it lists them), and the answer says so.
@@ -34,7 +35,7 @@ func (a *Agent) designEventRoute(w http.ResponseWriter, r *http.Request) {
 	kind, _ := field[string](obj, "kind")
 	project := str(obj, "project", 128)
 	if obj == nil || !designEventKinds[kind] || project == nil {
-		reply(w, 400, map[string]string{"error": "kind (design.created or design.claim) and project are required"})
+		reply(w, 400, map[string]string{"error": "kind (design.created, design.claim or design.deleted) and project are required"})
 		return
 	}
 	sent := a.connected()
