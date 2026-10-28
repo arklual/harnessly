@@ -520,6 +520,169 @@
   display: flex;
   align-items: center;
   gap: 2px;
+  padding: 8px 8px 0;
+}
+.hx-tbrowser__home {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 0 16px 28px;
+  box-sizing: border-box;
+}
+.hx-tbrowser__home > .hx-tv__label {
+  margin-top: 12px;
+}
+.hx-tbrowser__bar .hx-head-btn[data-pinned='true'] {
+  color: var(--hx-accent);
+}
+.hx-tbrowser__offer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--hx-bg-active);
+  color: var(--hx-fg-2);
+  font-size: var(--hx-text-sm);
+  animation: hx-dl-pop-in 180ms var(--hx-ease-out) backwards;
+}
+.hx-tbrowser__offer-text {
+  flex: 1;
+  min-width: 0;
+}
+.hx-tbrowser__offer-btn {
+  flex: none;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-1);
+  font: inherit;
+  cursor: pointer;
+}
+.hx-tbrowser__offer-btn[data-primary] {
+  background: var(--hx-accent);
+  color: #fff;
+}
+.hx-omni {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+.hx-omni > .hx-tbrowser__url {
+  width: 100%;
+  box-sizing: border-box;
+}
+.hx-omni__list {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 6px;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--hx-border);
+  border-radius: 12px;
+  background: var(--hx-bg-raised);
+  box-shadow: var(--hx-shadow-overlay);
+  transform-origin: top center;
+  animation: hx-dl-pop-in 180ms var(--hx-ease-out) backwards;
+}
+.hx-omni__list[data-state='closing'] {
+  pointer-events: none;
+  animation: hx-dl-pop-out 160ms ease-out forwards;
+}
+.hx-omni__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--hx-fg-1);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+.hx-omni__row .hx-icon {
+  flex: none;
+  color: var(--hx-fg-3);
+}
+.hx-omni__row:hover,
+.hx-omni__row[data-active='true'] {
+  background: var(--hx-bg-hover);
+}
+.hx-omni__label {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hx-omni__hint {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+  font-family: var(--hx-font-mono);
+}
+.hx-srv__row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  animation: hx-in-up var(--hx-dur-md) var(--hx-ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 40ms);
+}
+.hx-srv__row > .hx-srv__card {
+  flex: 1;
+  min-width: 0;
+  animation: none;
+}
+.hx-srv__off {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--hx-fg-3);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 140ms ease,
+    background 140ms ease;
+}
+.hx-srv__row:hover > .hx-srv__off,
+.hx-srv__off:focus-visible {
+  opacity: 1;
+}
+.hx-srv__off:hover {
+  background: var(--hx-bg-hover);
+}
+@media (hover: none) {
+  .hx-srv__off {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-omni__list,
+  .hx-omni__list[data-state='closing'] {
+    animation: none;
+  }
 }
 .hx-tbrowser__url {
   flex: 1;
@@ -538,8 +701,8 @@
 .hx-tbrowser__page {
   flex: 1;
   min-height: 420px;
-  border-radius: 10px;
-  border: 1px solid var(--hx-border);
+  border-radius: 0;
+  border: 0;
   background: var(--hx-bg-active) var(--img) center top / 100% auto no-repeat;
   animation: hx-tb-in 560ms var(--hx-ease-out) backwards;
 }
@@ -597,6 +760,10 @@ input.hx-tbrowser__url:focus {
 .hx-tv[data-tool='browser'] {
   min-height: 100%;
   box-sizing: border-box;
+  /* The browser takes the pane whole: the page is the content, not a column of text. */
+  max-width: none;
+  margin: 0;
+  padding: 0;
 }
 .hx-tv[data-tool='browser'] > .hx-tbrowser {
   flex: 1;
@@ -744,10 +911,17 @@ input.hx-tbrowser__url:focus {
   flex: 1;
   min-height: 420px;
   width: 100%;
-  border: 1px solid var(--hx-border);
-  border-radius: 10px;
-  background: #fff;
+  border: 0;
+  border-radius: 0;
+  /* Transparent: the page paints its own canvas, in the theme it was told (color-scheme below), not a white frame. */
+  background: transparent;
   animation: hx-tb-in 560ms var(--hx-ease-out) backwards;
+}
+.hx-tbrowser__frame[data-theme='dark'] {
+  color-scheme: dark;
+}
+.hx-tbrowser__frame[data-theme='light'] {
+  color-scheme: light;
 }
 .hx-tbrowser__note {
   padding: 28px 12px;
