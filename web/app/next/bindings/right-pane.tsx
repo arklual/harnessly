@@ -15,7 +15,7 @@ import { isShareable } from '@/next/features/filedoc/api';
 import { FileShareButton } from '@/next/features/filedoc/file-share';
 import ToolPane, { TOOLS_TAB, type IPaneTab } from '@/next/features/pane/tool-pane';
 import ToolsLauncher, { type ITool, type IToolGroup } from '@/next/features/pane/tools-launcher';
-import BrowserView from '@/next/features/pane/browser-view';
+import BrowserTab from '@/next/bindings/browser-tab';
 import { deliveredViewOf } from '@/next/features/pane/delivered-kind';
 import SideChat from '@/next/features/pane/side-chat';
 import { SideFloat } from '@/next/features/pane/side-float';
@@ -39,7 +39,6 @@ import { CLIENT_ID } from '@/next/bindings/agent-terminal';
 import { pageText } from '@/next/bindings/outcome';
 import { closeTerminal, loadOpenTarget, loadTasks, loadTerminals, openTerminal } from '@/next/commands/pages';
 import { machineApi } from '@/next/core/net/machine';
-import { fetchPorts, openPreview, type IListeningPort } from '@/next/core/net/preview';
 import { useLinkRestored } from '@/next/stores/connection';
 import { useBackground } from '@/next/stores/conversation';
 import { hasFeature, useMachines } from '@/next/stores/machines';
@@ -100,10 +99,6 @@ const rankOf = (id: string): number => {
   return at < 0 ? TOOL_ORDER.length : at;
 };
 
-/** Browser tabs take these slots: ports one, sites another (the runtime keeps 1–6 for ports, 7–8 for sites). */
-const PORT_SLOT = 3;
-const SITE_SLOT = 7;
-
 /** The side chat's window: its exit, and the pause between the tab going and the window coming. */
 const FLOAT_OUT_MS = 200;
 const FLOAT_SWAP_MS = 120;
@@ -163,100 +158,6 @@ const tabInfo = (tab: TTab, machine: string, chat: string): IPaneTab & { sub: st
     name: at ? at.text.split('/')[0] : t('next.pane.newTab'),
     sub: at ? at.text : t('next.pane.browser'),
   };
-};
-
-interface IBrowserTabProps {
-  conv: Conversation;
-  tab: Extract<TTab, { kind: 'browser' }>;
-  onChange: (tab: Extract<TTab, { kind: 'browser' }>) => void;
-  onNewTab: () => void;
-}
-
-/** One browser tab: the page in its slot, asked for again on every address and reload. */
-const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
-  const [reloadKey, setReloadKey] = useState(0);
-  // A reload asked from outside the tab (the agent published the page again) is one more press of «Обновить».
-  const asked = tab.reload ?? 0;
-  const [heard, setHeard] = useState(asked);
-  if (asked !== heard) {
-    setHeard(asked);
-    setReloadKey((n) => n + 1);
-  }
-  const [slot, setSlot] = useState<{ key: string; src: string | null; error: string | null } | null>(null);
-  const [ports, setPorts] = useState<IListeningPort[] | null>(null);
-  const [portsError, setPortsError] = useState<string | null>(null);
-  const [portsAttempt, setPortsAttempt] = useState(0);
-  const restored = useLinkRestored(conv.machineId);
-  const at = tab.hist[tab.hi] ?? null;
-  const key = at ? `${at.text}|${reloadKey}` : '';
-
-  useEffect(() => {
-    if (!at) return;
-    let live = true;
-    const slotNo = at.target.kind === 'port' ? PORT_SLOT : SITE_SLOT;
-    const asked = `${at.text}|${reloadKey}`;
-    const { target } = at;
-    // A port nobody listens on gets words, not the browser's broken page in the frame.
-    const down =
-      target.kind === 'port'
-        ? fetchPorts(conv.machineId, []).then(
-            (list) => !list.some((p) => p.port === target.port),
-            () => false,
-          )
-        : Promise.resolve(false);
-    Promise.all([openPreview(conv.machineId, target, slotNo, at.path), down]).then(
-      ([opened, isDown]) => {
-        if (!live) return;
-        if (isDown && target.kind === 'port')
-          setSlot({ key: asked, src: null, error: t('next.pane.portDown', { port: target.port }) });
-        else setSlot({ key: asked, src: opened.enterUrl, error: null });
-      },
-      (failure: Error) => live && setSlot({ key: asked, src: null, error: failure.message }),
-    );
-    return () => {
-      live = false;
-    };
-  }, [conv.machineId, at, reloadKey]);
-
-  const empty = at === null;
-  useEffect(() => {
-    if (!empty) return;
-    const abort = new AbortController();
-    fetchPorts(conv.machineId, [conv.cwd], abort.signal).then(
-      (list) => {
-        const shown = list.filter((p) => p.responding && p.kind === 'site');
-        setPorts([...shown.filter((p) => p.group === 'chat'), ...shown.filter((p) => p.group !== 'chat')]);
-        setPortsError(null);
-      },
-      (failure: Error) => {
-        if (!abort.signal.aborted) setPortsError(failure.message);
-      },
-    );
-    return () => abort.abort();
-  }, [conv.machineId, conv.cwd, empty, portsAttempt, restored]);
-
-  return (
-    <BrowserView
-      address={at?.text ?? ''}
-      canBack={tab.hi > 0}
-      canForward={tab.hi < tab.hist.length - 1}
-      src={slot?.key === key ? slot.src : null}
-      error={slot?.key === key ? slot.error : null}
-      ports={ports}
-      portsError={ports === null ? portsError : null}
-      onRetryPorts={() => {
-        setPortsError(null);
-        setPortsAttempt((n) => n + 1);
-      }}
-      reloadKey={reloadKey}
-      onGo={(next) => onChange({ ...tab, hist: [...tab.hist.slice(0, tab.hi + 1), next], hi: tab.hi + 1 })}
-      onHistory={(step) =>
-        onChange({ ...tab, hi: Math.max(0, Math.min(tab.hist.length - 1, tab.hi + step)) })
-      }
-      onReload={() => setReloadKey((n) => n + 1)}
-      onNewTab={onNewTab}
-    />
-  );
 };
 
 /** How long the plan waits after the agent's state moved before it asks again (there is no event for the plan). */
