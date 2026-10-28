@@ -602,6 +602,18 @@
   "next.voice.failed": "Не удалось распознать запись",
   "next.voice.unsupported": "Машина сейчас не распознаёт речь",
   "next.voice.denied": "Браузер не дал доступ к микрофону",
+  "next.voice.kept": "Запись сохранена — распознаем позже",
+  "next.voice.offline": "Нет связи с машиной",
+  "next.dockBar.voice": "Запись {length} не распознана",
+  "next.dockBar.voiceSub": "Распознаем сами, когда машина будет на связи",
+  "next.dockBar.voiceMore": {
+    "one": "И ещё {n} запись",
+    "few": "И ещё {n} записи",
+    "many": "И ещё {n} записей",
+    "other": "И ещё {n} записи"
+  },
+  "next.dockBar.voiceRetry": "Распознать",
+  "next.dockBar.voiceDrop": "Удалить",
   "next.site.modes": "Где чат",
   "next.site.mode.island": "Остров",
   "next.site.mode.float": "Окно",

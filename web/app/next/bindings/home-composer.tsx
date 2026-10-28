@@ -32,6 +32,7 @@ import {
 } from '@/next/stores/mentions';
 import { limitsOf } from '@/next/stores/machines';
 import { useVoice } from '@/next/bindings/use-voice';
+import DockBar from '@/next/features/composer/dock-bar';
 import { useEnterSends } from '@/next/stores/me';
 import { useDefaultCwd } from '@/next/stores/projects';
 import { t } from '@/next/i18n';
@@ -76,7 +77,7 @@ const HomeComposer = ({
   const mentions = useMentions(NEW_CHAT);
   const stash = useFieldStash(NEW_CHAT);
   const uploads = useUploads(machine, NEW_CHAT, files);
-  const voice = useVoice(machine, text, setText, read);
+  const { notice: voiceNotice, ...voice } = useVoice(machine, text, setText, read);
   const [creating, setCreating] = useState(false);
   // Enter pressed before the machine's list arrives waits for it and then sends, instead of being lost.
   const waiting = useRef<(() => void) | null>(null);
@@ -255,6 +256,7 @@ const HomeComposer = ({
     <AttachmentSrc.Provider value={srcOf}>
       <div className="hx-dock" data-creating={creating || undefined}>
         <div className="hx-enter" data-enter="up" data-eb="520" data-ed="700">
+          <DockBar notice={voiceNotice} />
           <Composer
             enterSends={enterSends}
             value={text}
