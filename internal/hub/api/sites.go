@@ -1,0 +1,146 @@
+package api
+
+import (
+	"context"
+	"crypto/sha256"
+	"fmt"
+	"net/http"
+	"net/url"
+	"os"
+
+	"github.com/ly-solutions/harnessly/internal/hub/httpx"
+	"github.com/ly-solutions/harnessly/internal/hub/sshinstall"
+	"github.com/ly-solutions/harnessly/internal/hub/store"
+	"github.com/ly-solutions/harnessly/internal/sites"
+)
+
+// siteAuthority backs the sites module with the hub's sessions and spaces: a space's slug is the space part of a site's
+// address, its members are the people a team-only site opens for, and the visitor's ticket is the hub's own ticket store.
+type siteAuthority struct {
+	h *Hub
+}
+
+func (a siteAuthority) Person(r *http.Request) (*sites.Person, error) {
+	p, err := a.h.Auth.Authenticate(r)
+	if err != nil || p == nil {
+		return nil, err
+	}
+	name := p.User.Name
+	if name == "" {
+		name = p.User.Email
+	}
+	return &sites.Person{ID: p.User.ID, Name: name}, nil
+}
+
+func (a siteAuthority) Role(ctx context.Context, personID, space string) (string, error) {
+	st := a.h.db.S()
+	sp, err := st.SpaceBySlug(ctx, space)
+	if err != nil {
+		if err == store.ErrNotFound {
+			return "", nil
+		}
+		return "", err
+	}
+	return st.Role(ctx, sp.ID, personID)
+}
+
+func (a siteAuthority) CanView(ctx context.Context, personID, space string) (bool, error) {
+	role, err := a.Role(ctx, personID, space)
+	return role != "", err
+}
+
+// ViewerEntry: a visitor of a team-only site goes through the hub, which knows who they are. On the hub's own origin
+// (the path fallback, host "") the hub's session is the credential and the sign-in page is all that is needed.
+func (a siteAuthority) ViewerEntry(host, returnURL string) string {
+	if host == "" {
+		return "/signin?next=" + url.QueryEscape(returnURL)
+	}
+	return a.h.cfg.PublicURL + "/api/site-entry?host=" + url.QueryEscape(host) + "&return=" + url.QueryEscape(returnURL)
+}
+
+func siteScope(host string) string { return "site:" + sites.HostName(host) }
+
+func (a siteAuthority) Redeem(tk, host string) (string, bool) {
+	return a.h.Tickets.Redeem(tk, siteScope(host))
+}
+
+func (a siteAuthority) IssueTicket(personID, host string) string {
+	return a.h.Tickets.Issue(personID, siteScope(host))
+}
+
+var _ sites.Authority = siteAuthority{}
+
+// newSites builds the sites module when the configuration switches it on. Blobs, when set, replace the configured store
+// (tests).
+func (h *Hub) newSites(o Options) error {
+	cfg := h.cfg
+	if cfg.SitesMode() == "off" {
+		return nil
+	}
+	blobs := o.SiteBlobs
+	if blobs == nil {
+		var err error
+		if cfg.SitesS3.Endpoint != "" {
+			s3, e := sites.NewS3Blobs(sites.S3Config{Endpoint: cfg.SitesS3.Endpoint, Region: cfg.SitesS3.Region, Bucket: cfg.SitesS3.Bucket,
+				Prefix: cfg.SitesS3.Prefix, AccessKey: cfg.SitesS3.AccessKey, SecretKey: cfg.SitesS3.SecretKey})
+			blobs, err = s3, e
+		} else {
+			if err = os.MkdirAll(cfg.SitesDir, 0o700); err == nil {
+				blobs, err = sites.NewFolderBlobs(cfg.SitesDir)
+			}
+		}
+		if err != nil {
+			return fmt.Errorf("sites: %w", err)
+		}
+	}
+	master, err := sshinstall.MasterKey(cfg.DataDir, cfg.SecretKey)
+	if err != nil {
+		return fmt.Errorf("sites: %w", err)
+	}
+	key := sha256.Sum256(append([]byte("harnessly-hub/sites-cookie/v1\x00"), master...))
+	svc, err := sites.New(sites.Deps{
+		DB: h.db, Blobs: blobs, Auth: siteAuthority{h: h}, Log: h.log, Now: o.Now,
+		Config: sites.Config{Domain: cfg.SitesHost(), PublicURL: cfg.PublicURL, Secure: cfg.Secure, Key: key[:], AbuseURL: cfg.SitesAbuseURL},
+	})
+	if err != nil {
+		return err
+	}
+	h.Sites = svc
+	return nil
+}
+
+// siteEntry is where a visitor of a team-only site is sent to prove who they are: it checks that the person is signed
+// in to the hub and a member of the site's space, and sends them back to the site with a one-time ticket.
+func (h *Hub) siteEntry(w http.ResponseWriter, r *http.Request) error {
+	p, err := h.Auth.Authenticate(r)
+	if err != nil {
+		return err
+	}
+	if p == nil {
+		http.Redirect(w, r, "/signin?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
+		return nil
+	}
+	host := sites.HostName(r.URL.Query().Get("host"))
+	ret, err := url.Parse(r.URL.Query().Get("return"))
+	if err != nil || (ret.Scheme != "https" && ret.Scheme != "http") || sites.HostName(ret.Host) != host || ret.User != nil {
+		return httpx.Invalid("return", "Адрес возврата не подходит")
+	}
+	addr, ok := sites.ParseHost(host, h.cfg.SitesDomain)
+	if !ok {
+		return httpx.Invalid("host", "Это не адрес сайта")
+	}
+	can, err := siteAuthority{h: h}.CanView(r.Context(), p.User.ID, addr.Space)
+	if err != nil {
+		return err
+	}
+	if !can {
+		return httpx.New(http.StatusForbidden, "forbidden", "Этот сайт открыт только участникам пространства")
+	}
+	q := ret.Query()
+	q.Set(sites.TicketParam, h.Tickets.Issue(p.User.ID, siteScope(host)))
+	ret.RawQuery = q.Encode()
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Cache-Control", "no-store")
+	http.Redirect(w, r, ret.String(), http.StatusFound)
+	return nil
+}

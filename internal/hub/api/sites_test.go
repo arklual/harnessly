@@ -1,0 +1,234 @@
+package api_test
+
+import (
+	"archive/zip"
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/ly-solutions/harnessly/internal/hub/hubtest"
+)
+
+func sum256(s string) string {
+	h := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(h[:])
+}
+
+// publish runs the upload protocol as a signed-in person.
+func publish(t *testing.T, p *hubtest.Person, space, site string, files map[string]string) map[string]any {
+	t.Helper()
+	m := map[string]any{}
+	by := map[string]string{}
+	for path, c := range files {
+		m[path] = map[string]any{"hash": sum256(c), "size": len(c)}
+		by[sum256(c)] = c
+	}
+	base := "/api/sites/" + space + "/" + site
+	r := p.Do("POST", base+"/deploys", map[string]any{"files": m, "source": "test"})
+	if r.Code != 201 {
+		t.Fatalf("begin: %s", r)
+	}
+	var b struct {
+		ID      string
+		Missing []string
+	}
+	r.JSON(&b)
+	for _, h := range b.Missing {
+		if r := p.Do("PUT", base+"/deploys/"+b.ID+"/blobs/"+h, by[h], "Content-Type", "application/octet-stream", "X-Harnessly-Client", "web"); r.Code != 204 {
+			t.Fatalf("blob: %s", r)
+		}
+	}
+	r = p.Do("POST", base+"/deploys/"+b.ID+"/commit", map[string]any{})
+	if r.Code != 201 {
+		t.Fatalf("commit: %s", r)
+	}
+	var out map[string]any
+	r.JSON(&out)
+	return out
+}
+
+func TestSitesInTheHubSubdomains(t *testing.T) {
+	s := hubtest.New(t, hubtest.Env("HARNESSLY_SITES_DOMAIN", "sites.example.test"))
+	owner := s.SignIn("owner@example.com")
+	member := s.SignIn("member@example.com")
+	stranger := s.SignIn("stranger@example.com")
+	id, slug := owner.NewSpace("Acme")
+	owner.Join(id, member)
+
+	var cfg struct {
+		Sites struct {
+			Enabled        bool
+			Scheme, Domain string
+		}
+	}
+	s.Browser().Do("GET", "/api/config", nil).JSON(&cfg)
+	if !cfg.Sites.Enabled || cfg.Sites.Scheme != "subdomain" || cfg.Sites.Domain != "sites.example.test" {
+		t.Fatalf("config: %+v", cfg)
+	}
+
+	// Members create and deploy; a stranger and an anonymous visitor do not.
+	if r := stranger.Do("POST", "/api/sites/"+slug, map[string]any{"name": "shop"}); r.Code != 403 {
+		t.Fatalf("stranger creates: %s", r)
+	}
+	if r := s.Browser().Do("GET", "/api/sites/"+slug, nil); r.Code != 401 {
+		t.Fatalf("anonymous lists: %s", r)
+	}
+	r := member.Do("POST", "/api/sites/"+slug, map[string]any{"name": "shop"})
+	if r.Code != 201 {
+		t.Fatalf("create: %s", r)
+	}
+	out := publish(t, member, slug, "shop", map[string]string{"index.html": "<h1>shop</h1>"})
+	wantURL := "http://shop--" + slug + ".sites.example.test:" + strings.Split(s.URL, ":")[2] + "/"
+	if out["url"] != wantURL {
+		t.Fatalf("url %v, want %v", out["url"], wantURL)
+	}
+	host := "shop--" + slug + ".sites.example.test:" + strings.Split(s.URL, ":")[2] // a browser sends the port
+
+	// The site is on its own origin and answers nothing of the hub.
+	anon := s.Browser()
+	r = anon.DoAt(s.URL, host, "GET", "/", nil)
+	if r.Code != 302 || !strings.HasPrefix(r.Header.Get("Location"), s.URL+"/api/site-entry?host=") {
+		t.Fatalf("anonymous on a team site: %s %v", r, r.Header)
+	}
+	if r := anon.DoAt(s.URL, host, "GET", "/api/config", nil); r.Code == 200 && strings.Contains(string(r.Body), "edition") {
+		t.Fatalf("the hub's API answered on a site's origin: %s", r)
+	}
+
+	// The entry needs a hub session: anonymous goes to sign in; a stranger is refused; a member gets a ticket.
+	entry := strings.TrimPrefix(anon.DoAt(s.URL, host, "GET", "/", nil).Header.Get("Location"), s.URL)
+	if r := anon.Do("GET", entry, nil); r.Code != 302 || !strings.HasPrefix(r.Header.Get("Location"), "/signin?next=") {
+		t.Fatalf("entry, anonymous: %s %v", r, r.Header)
+	}
+	if r := stranger.Do("GET", entry, nil); r.Code != 403 {
+		t.Fatalf("entry, stranger: %s", r)
+	}
+	r = member.Do("GET", entry, nil)
+	if r.Code != 302 {
+		t.Fatalf("entry, member: %s", r)
+	}
+	back, _ := url.Parse(r.Header.Get("Location"))
+	if back.Query().Get("hl_site_ticket") == "" || back.Host != host {
+		t.Fatalf("back to the site: %s", back)
+	}
+	// An address that is not a site is not a place to send a ticket to.
+	if r := member.Do("GET", "/api/site-entry?host=evil.example.net&return="+url.QueryEscape("http://evil.example.net/"), nil); r.Code != 400 {
+		t.Fatalf("open redirect: %s", r)
+	}
+	if r := member.Do("GET", "/api/site-entry?host="+url.QueryEscape(host)+"&return="+url.QueryEscape("http://evil.example.net/"), nil); r.Code != 400 {
+		t.Fatalf("open redirect to another host: %s", r)
+	}
+
+	// The ticket opens the site once, and the cookie keeps it open; the member's hub cookie never reaches the page.
+	r = member.DoAt(s.URL, host, "GET", back.RequestURI(), nil)
+	if r.Code != 302 || r.Header.Get("Location") != "/" {
+		t.Fatalf("ticket: %s %v", r, r.Header)
+	}
+	r = member.DoAt(s.URL, host, "GET", "/", nil)
+	if r.Code != 200 || string(r.Body) != "<h1>shop</h1>" || r.Header.Get("X-Robots-Tag") != "noindex, nofollow" || r.Header.Get("X-Frame-Options") != "" {
+		t.Fatalf("with the cookie: %s %v", r, r.Header)
+	}
+	if r := s.Browser().DoAt(s.URL, host, "GET", back.RequestURI(), nil); r.Code != 302 || !strings.Contains(r.Header.Get("Location"), "/api/site-entry") {
+		t.Fatalf("a spent ticket: %s %v", r, r.Header)
+	}
+
+	// Leaving the space ends access at once, cookie or not.
+	if r := owner.Do("DELETE", "/api/spaces/"+id+"/members/"+member.ID, nil); r.Code != 204 {
+		t.Fatalf("remove member: %s", r)
+	}
+	if r := member.DoAt(s.URL, host, "GET", "/", nil); r.Code != 403 {
+		t.Fatalf("after leaving: %s", r)
+	}
+
+	// «Все, у кого есть ссылка».
+	if r := owner.Do("PATCH", "/api/sites/"+slug+"/shop", map[string]any{"access": "link"}); r.Code != 200 {
+		t.Fatalf("patch: %s", r)
+	}
+	s.Clock.Advance(3_000_000_000)
+	if r := s.Browser().DoAt(s.URL, host, "GET", "/", nil); r.Code != 200 {
+		t.Fatalf("open by link: %s", r)
+	}
+}
+
+func TestSitesPathFallback(t *testing.T) {
+	s := hubtest.New(t)
+	owner := s.SignIn("owner@example.com")
+	_, slug := owner.NewSpace("Acme")
+	if r := owner.Do("POST", "/api/sites/"+slug, map[string]any{"name": "shop", "access": "link"}); r.Code != 201 {
+		t.Fatalf("create: %s", r)
+	}
+	out := publish(t, owner, slug, "shop", map[string]string{"index.html": "<script>1</script>"})
+	if out["url"] != s.URL+"/sites/shop--"+slug+"/" {
+		t.Fatalf("url %v", out["url"])
+	}
+	r := s.Browser().Do("GET", "/sites/shop--"+slug+"/", nil)
+	if r.Code != 200 || string(r.Body) != "<script>1</script>" {
+		t.Fatalf("%s", r)
+	}
+	csp := r.Header.Get("Content-Security-Policy")
+	if csp != "sandbox allow-scripts allow-forms allow-popups allow-modals" || r.Header.Get("X-Frame-Options") != "" {
+		t.Fatalf("headers %v", r.Header)
+	}
+	// Team-only on the hub's own origin: the hub session decides.
+	if r := owner.Do("PATCH", "/api/sites/"+slug+"/shop", map[string]any{"access": "team"}); r.Code != 200 {
+		t.Fatalf("patch: %s", r)
+	}
+	s.Clock.Advance(3_000_000_000)
+	if r := s.Browser().Do("GET", "/sites/shop--"+slug+"/", nil, "Accept", "text/html"); r.Code != 302 || !strings.HasPrefix(r.Header.Get("Location"), "/signin?next=") {
+		t.Fatalf("anonymous: %s %v", r, r.Header)
+	}
+	if r := owner.Do("GET", "/sites/shop--"+slug+"/", nil); r.Code != 200 {
+		t.Fatalf("owner: %s", r)
+	}
+}
+
+func TestSitesZipFromTheBrowser(t *testing.T) {
+	s := hubtest.New(t)
+	owner := s.SignIn("owner@example.com")
+	_, slug := owner.NewSpace("Acme")
+	owner.Do("POST", "/api/sites/"+slug, map[string]any{"name": "landing", "access": "link"})
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, _ := zw.Create("index.html")
+	w.Write([]byte("zipped"))
+	zw.Close()
+	// A form cannot make this request: it declares neither JSON nor the client header.
+	if r := owner.Do("POST", "/api/sites/"+slug+"/landing/upload", buf.Bytes(), "Content-Type", "application/zip"); r.Code != 403 {
+		t.Fatalf("without the client header: %s", r)
+	}
+	r := owner.Do("POST", "/api/sites/"+slug+"/landing/upload", buf.Bytes(), "Content-Type", "application/zip", "X-Harnessly-Client", "web")
+	if r.Code != 201 {
+		t.Fatalf("zip: %s", r)
+	}
+	if r := s.Browser().Do("GET", "/sites/landing--"+slug+"/", nil); string(r.Body) != "zipped" {
+		t.Fatalf("%s", r)
+	}
+}
+
+func TestSitesDeployTokenOnTheHubAPI(t *testing.T) {
+	s := hubtest.New(t)
+	owner := s.SignIn("owner@example.com")
+	_, slug := owner.NewSpace("Acme")
+	owner.Do("POST", "/api/sites/"+slug, map[string]any{"name": "shop", "access": "link"})
+	var tk struct{ Token string }
+	owner.Do("POST", "/api/sites/"+slug+"/shop/tokens", map[string]any{"name": "ci"}).JSON(&tk)
+	ci := s.Browser() // no cookies: only the token
+	auth := []string{"Authorization", "Bearer " + tk.Token}
+	// The CLI sends plain JSON from a process that is not a browser; no cross-site headers, no cookies.
+	r := ci.Do("GET", "/api/sites-token", nil, auth...)
+	if r.Code != 200 || !strings.Contains(string(r.Body), `"site":"shop"`) {
+		t.Fatalf("token info: %s", r)
+	}
+	r = ci.Do("POST", "/api/sites/"+slug+"/shop/deploys", map[string]any{"files": map[string]any{"index.html": map[string]any{"hash": sum256("x"), "size": 1}}}, auth...)
+	if r.Code != 201 {
+		t.Fatalf("begin with a token: %s", r)
+	}
+	var b struct{ ID string }
+	r.JSON(&b)
+	// Raw bytes with a token need neither the JSON type nor the client header.
+	if r := ci.Do("PUT", "/api/sites/"+slug+"/shop/deploys/"+b.ID+"/blobs/"+sum256("x"), "x", append([]string{"Content-Type", "application/octet-stream"}, auth...)...); r.Code != 204 {
+		t.Fatalf("blob with a token: %s", r)
+	}
+}
