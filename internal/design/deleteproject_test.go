@@ -30,7 +30,8 @@ func TestDeleteProjectMovesItToTrashForItsOwnerOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := pagesAPI(l)
-	if c := deleteCall(a, "nothing"); c != 404 {
+	// a project the gateway has no row for is nobody's to delete: even the role of the legacy "everyone edits" is not enough
+	if c := deleteCall(a, "nothing"); c != 403 {
 		t.Errorf("missing: %d", c)
 	}
 	if c := deleteCall(a, "theirs"); c != 403 {
@@ -61,7 +62,7 @@ func TestDeleteProjectMovesItToTrashForItsOwnerOnly(t *testing.T) {
 	if _, has := snap.Team["mine"]; has {
 		t.Errorf("team level kept in the snapshot")
 	}
-	if c := deleteCall(a, "mine"); c != 404 {
+	if c := deleteCall(a, "mine"); c != 403 {
 		t.Errorf("twice: %d", c)
 	}
 }
