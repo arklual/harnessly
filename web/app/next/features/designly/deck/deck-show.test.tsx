@@ -14,6 +14,8 @@ const slide = (n: number, notes: string, seconds: number): IDeckSlide => ({
   notes,
   voice: false,
   seconds,
+  version: `v${n}`,
+  blank: false,
 });
 
 const host = (over: Partial<IDeckPlayHost> = {}): IDeckPlayHost => ({

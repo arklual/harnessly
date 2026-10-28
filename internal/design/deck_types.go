@@ -129,6 +129,12 @@ type DeckSlide struct {
 	// Voice: the notes came from a dictation (meta/notes/<id>.raw.md is there).
 	Voice   bool `json:"voice"`
 	Seconds int  `json:"seconds"`
+	// Version moves with the board file (its mtime and size): the page keys the slide's picture on it, so a picture
+	// drawn while the board was empty is not kept once the agent writes it.
+	Version string `json:"version"`
+	// Blank: the board has nothing on it yet (the template's empty <main class="board">) — the agent has made the page
+	// but not drawn the slide.
+	Blank bool `json:"blank"`
 }
 
 // DeckPerson is who wrote or resolved something.

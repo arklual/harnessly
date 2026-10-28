@@ -97,7 +97,9 @@ const Frame = ({
           aria-label={t('next.deck.overlay.gripLabel', { name: hover.name })}
           title={t('next.deck.overlay.grip')}
           onPointerDown={onGrip}
-        />
+        >
+          <Icon name="grip-horizontal" size="sm" />
+        </button>
       )}
       {hover.moved && !dragging && (
         <button

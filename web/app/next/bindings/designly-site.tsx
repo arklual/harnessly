@@ -283,6 +283,7 @@ const DesignlySiteBody = ({
 
   // The slot opens for the page on screen at the time; the pages after it reuse it (see the effect on the path).
   const pathRef = useRef(path);
+  const hasPath = path !== null;
   useEffect(() => {
     pathRef.current = path;
   }, [path]);
@@ -320,8 +321,9 @@ const DesignlySiteBody = ({
     return () => {
       live = false;
     };
-    // The path is read once through the ref: a page switch inside an open slot must not open another.
-  }, [machine, port, id, reloadKey, reopen, pageSlot]);
+    // The path is read once through the ref: a page switch inside an open slot must not open another. A project that
+    // had no page yet (a deck whose agent is still making it) opens the slot when its first page comes.
+  }, [machine, port, id, reloadKey, reopen, pageSlot, hasPath]);
 
   /**
    * Called where the page on screen may change, with the page it will be (nothing changes when it is the same one).
@@ -514,6 +516,7 @@ const DesignlySiteBody = ({
           onToggleMax={onToggleMax}
           onOpenDrawer={onOpenDrawer}
           fallback={site}
+          onStale={() => setAttempt((n) => n + 1)}
         />
       ) : (
         site

@@ -4,6 +4,7 @@
 import type { ReactNode } from 'react';
 import { t } from '@/next/i18n';
 import Icon from '@/next/ui/icon';
+import Tooltip from '@/next/ui/tooltip';
 import {
   DECK_OPENS,
   DECK_SCREEN,
@@ -25,6 +26,8 @@ export interface IDeckBarProps {
   styleOn: boolean;
   onShow: () => void;
   onRec: () => void;
+  /** Why «Показать» and «Записать» cannot start now (no slides yet, the agent is making them); null when they can. */
+  playBlocked: string | null;
   /** Absent: the person may not share this deck. */
   onShare?: () => void;
   shareOn: boolean;
@@ -53,6 +56,8 @@ interface IBarButtonProps {
   dot?: boolean;
   pressed?: boolean;
   disabled?: boolean;
+  /** Unavailable for this reason: the button stays hoverable (aria-disabled) so the reason shows as its hint. */
+  blocked?: string | null;
   onClick?: () => void;
 }
 
@@ -66,26 +71,31 @@ const BarButton = ({
   dot,
   pressed,
   disabled,
+  blocked = null,
   onClick,
-}: IBarButtonProps) => (
-  <button
-    type="button"
-    className="hx-btn"
-    data-variant={primary ? 'primary' : 'ghost'}
-    data-size="sm"
-    data-shape={text ? undefined : 'icon'}
-    data-k={k}
-    aria-label={label}
-    aria-pressed={pressed}
-    disabled={disabled}
-    onClick={onClick}
-  >
-    {dot && <span className="hx-deck-dot" />}
-    {icon && <Icon name={icon} />}
-    {text && <span className="hx-deck-lbl">{label}</span>}
-    {kbd && <Kbd>{kbd}</Kbd>}
-  </button>
-);
+}: IBarButtonProps) => {
+  const button = (
+    <button
+      type="button"
+      className="hx-btn"
+      data-variant={primary ? 'primary' : 'ghost'}
+      data-size="sm"
+      data-shape={text ? undefined : 'icon'}
+      data-k={k}
+      aria-label={label}
+      aria-pressed={pressed}
+      aria-disabled={blocked !== null ? true : undefined}
+      disabled={disabled}
+      onClick={blocked !== null ? undefined : onClick}
+    >
+      {dot && <span className="hx-deck-dot" />}
+      {icon && <Icon name={icon} />}
+      {text && <span className="hx-deck-lbl">{label}</span>}
+      {kbd && <Kbd>{kbd}</Kbd>}
+    </button>
+  );
+  return blocked !== null ? <Tooltip label={blocked}>{button}</Tooltip> : button;
+};
 
 const DeckBar = (p: IDeckBarProps) => {
   const edit = p.screen === DECK_SCREEN.edit;
@@ -106,8 +116,12 @@ const DeckBar = (p: IDeckBarProps) => {
       )}
       <div className="hx-deck__addr">
         <b>{p.title}</b>
-        <span>/</span>
-        <em className="hx-deck__crumb">{p.crumb}</em>
+        {p.crumb !== '' && (
+          <>
+            <span>/</span>
+            <em className="hx-deck__crumb">{p.crumb}</em>
+          </>
+        )}
       </div>
       <span className="hx-deck-grow" />
       {edit && (
@@ -126,8 +140,23 @@ const DeckBar = (p: IDeckBarProps) => {
             pressed={p.styleOn}
             onClick={p.onStyle}
           />
-          <BarButton k="show" icon="play" label={t('next.deck.bar.show')} kbd="P" onClick={p.onShow} />
-          <BarButton k="rec" label={t('next.deck.bar.record')} kbd="R" primary dot onClick={p.onRec} />
+          <BarButton
+            k="show"
+            icon="play"
+            label={t('next.deck.bar.show')}
+            kbd="P"
+            blocked={p.playBlocked}
+            onClick={p.onShow}
+          />
+          <BarButton
+            k="rec"
+            label={t('next.deck.bar.record')}
+            kbd="R"
+            primary
+            dot
+            blocked={p.playBlocked}
+            onClick={p.onRec}
+          />
           <BarButton
             k="share"
             icon="link"

@@ -4,7 +4,7 @@
 // screen, the panel's mode and tab, the selected and hovered block, the open popover or sheet — and talks to the board
 // on screen through the deck bridge: it turns the board's deck mode on, writes hand edits (text, style, move) into the
 // board's source through the patch route, and shows the frame, grip and guides of the blocks.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { ISiteAccess, ISiteStage } from '@/next/features/designly/site-view';
 import type { MachineId } from '@/next/protocol/v2';
 import { t } from '@/next/i18n';
@@ -47,8 +47,9 @@ import {
 } from '@/next/features/designly/deck/use-deck-keys';
 import { useDeckBridge } from '@/next/features/designly/deck/use-deck-bridge';
 import DeckBar from '@/next/features/designly/deck/deck-bar';
-import DeckStrip from '@/next/features/designly/deck/deck-strip';
+import DeckStrip, { DECK_PENDING_THUMBS } from '@/next/features/designly/deck/deck-strip';
 import DeckStage from '@/next/features/designly/deck/deck-stage';
+import { deckHold, deckPlayBlock, slideOfBoard } from '@/next/features/designly/deck/deck-making';
 import DeckOverlay, { type IDeckDrag, type IDeckHover } from '@/next/features/designly/deck/deck-overlay';
 import DeckToolbar, {
   type IDeckSelection,
@@ -130,6 +131,12 @@ const POP_EXIT_MS = 160;
 export const DECK_SHEET = { edit: 'edit', notes: 'notes', comment: 'comment' } as const;
 export type TDeckSheet = (typeof DECK_SHEET)[keyof typeof DECK_SHEET];
 
+/**
+ * Where a press keeps the selected block: its toolbar, its frame's grip and reset, the phone's edit sheet, and the
+ * chat's field («Попросить…» asks about the block there).
+ */
+const DECK_SEL_TOOLS = '.hx-deck-tb, .hx-deck-overlay, .hx-deck-esheet, .hx-composer';
+
 /** A press on the toolbar takes the focus out of the board: the deselect it causes within this time is ignored. */
 const HOLD_MS = 400;
 /** The host chat's field in the sidebar takes this long to be there, ms. */
@@ -200,6 +207,8 @@ const DeckView = (props: IDeckViewProps) => {
   const [edits, setEdits] = useState(0);
   /** The steps of the slide on screen (the board's ready) and the one the show or the recording stands at. */
   const [steps, setSteps] = useState(0);
+  /** Moves with each `ready` of the board on screen: the stage fades a new slide in once it is drawn. */
+  const [painted, setPainted] = useState(0);
   const [playStep, setPlayStep] = useState(0);
   /** The recording just made: «Готово» and the montage show it. */
   const [rec, setRec] = useState<IDeckRecording | null>(null);
@@ -218,10 +227,17 @@ const DeckView = (props: IDeckViewProps) => {
   const current = boards[index] ?? null;
   const slide = deck?.slides.find((s) => s.path === current?.path) ?? deck?.slides[index] ?? null;
   const n = index + 1;
+  // The agent of the deck's chat at work: blank slides are being made, not left empty.
+  const busy = stage?.busy === true;
+  const slides = deck?.slides ?? null;
+  const hold = deckHold({ total, slide, busy });
+  const playBlock = deckPlayBlock({ total, slides, busy });
+  /** A slide to talk about: the chip «Слайд N» goes with it, not with a placeholder. */
+  const drawn = hold === null && current !== null;
   const w = board?.w ?? slide?.w ?? DECK_BOARD_W;
   const h = board?.h ?? slide?.h ?? DECK_BOARD_H;
   const edit = screen === DECK_SCREEN.edit;
-  const ctx: IDeckContext = { slide: n, label: sel?.label ?? null };
+  const ctx: IDeckContext | null = drawn ? { slide: n, label: sel?.label ?? null } : null;
   const ctxLabel = sel
     ? `${t('next.deck.stage.slide', { n })} · ${sel.label}`
     : t('next.deck.stage.slide', { n });
@@ -258,6 +274,25 @@ const DeckView = (props: IDeckViewProps) => {
     stopDeckPick(id);
     closeDeckDraft(id);
   }, [commentable, id]);
+
+  // A press anywhere in the app outside the selection's own tools ends the edit in place (the board saves the text): the
+  // board hears only presses inside its frame, and its focus leaving the frame keeps the edit for those tools.
+  const hasSel = sel !== null;
+  const postRef = useRef(post);
+  useLayoutEffect(() => {
+    postRef.current = post;
+  });
+  useEffect(() => {
+    if (!hasSel) return;
+    const down = (event: PointerEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest(DECK_SEL_TOOLS)) return;
+      postRef.current({ type: 'tk:deck-done' });
+      setSel(null);
+    };
+    document.addEventListener('pointerdown', down, true);
+    return () => document.removeEventListener('pointerdown', down, true);
+  }, [hasSel]);
 
   const go = (to: number) => {
     const target = boards[to];
@@ -327,6 +362,17 @@ const DeckView = (props: IDeckViewProps) => {
     const plain = path === null ? null : props.frameSrc(path);
     if (frameRef.current && plain !== null) frameRef.current.src = plain;
   };
+  // The slide on screen the agent has just drawn (blank a moment ago): its frame is read again, the drawing is not left
+  // to the board's own live update.
+  const drawnAt = useRef<{ id: string; blank: boolean } | null>(null);
+  useEffect(() => {
+    const was = drawnAt.current;
+    drawnAt.current = slide ? { id: slide.id, blank: slide.blank } : null;
+    if (slide && was?.id === slide.id && was.blank && !slide.blank) reloadBoard();
+    // reloadBoard reads the frame through a ref; only the slide turning from blank to drawn matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slide?.id, slide?.blank]);
+
   /**
    * Writes a hand edit into the board on screen; the board redraws itself on success. A refusal or a failure is said
    * and the board is read anew, so the live preview of the text, style or move does not stay as if it were written.
@@ -382,6 +428,7 @@ const DeckView = (props: IDeckViewProps) => {
       case 'ready':
         setBoard({ w: message.w, h: message.h });
         setSteps(message.steps);
+        setPainted((v) => v + 1);
         return;
       case 'hover':
         if (drag !== null || !edit || picking) return;
@@ -484,9 +531,11 @@ const DeckView = (props: IDeckViewProps) => {
         setLfull(true);
         return;
       case DECK_KEY.show:
+        if (playBlock !== null) return;
         setScreen(DECK_SCREEN.show);
         return;
       case DECK_KEY.rec:
+        if (playBlock !== null) return;
         setScreen(DECK_SCREEN.rec);
         go(0);
         return;
@@ -631,8 +680,9 @@ const DeckView = (props: IDeckViewProps) => {
         onComment={startPick}
         onStyle={() => togglePop(POP.style)}
         styleOn={pop === POP.style}
-        onShow={() => setScreen(DECK_SCREEN.show)}
+        onShow={() => onKey(DECK_KEY.show)}
         onRec={() => onKey(DECK_KEY.rec)}
+        playBlocked={playBlock === null ? null : t(playBlock)}
         onShare={onShare}
         shareOn={pop === POP.share}
         onMore={() => togglePop(POP.menu)}
@@ -670,7 +720,14 @@ const DeckView = (props: IDeckViewProps) => {
         boards={boards}
         index={index}
         onGo={go}
-        thumb={(board) => thumbPath(machine, id, board, (deck?.rev ?? 0) + edits)}
+        thumb={(board) => {
+          const of = slideOfBoard(slides, board);
+          // A slide's picture is keyed on its file's version: a picture of the empty board is never kept.
+          if (of === null || of.blank) return null;
+          return thumbPath(machine, id, board, `${of.version}.${edits}`, true);
+        }}
+        making={(board) => busy && slideOfBoard(slides, board)?.blank === true}
+        pending={busy && total === 0 ? DECK_PENDING_THUMBS : 0}
         onAdd={stage?.ask ? () => ask(t('next.deck.strip.addAsk', { n })) : undefined}
       />
 
@@ -679,13 +736,15 @@ const DeckView = (props: IDeckViewProps) => {
         w={w}
         h={h}
         n={n}
+        hold={hold}
         frameRef={frameRef}
         onLoad={tellMode}
+        painted={painted}
         error={props.slotError}
         onReload={props.onReload}
         overlay={
           <>
-            {commentable && (
+            {commentable && hold === null && (
               <DeckCommentLayer
                 artifact={id}
                 slideIndex={index}
@@ -697,7 +756,7 @@ const DeckView = (props: IDeckViewProps) => {
                 }}
               />
             )}
-            {edit && !picking && (
+            {edit && !picking && hold === null && (
               <DeckOverlay
                 hover={hover}
                 drag={drag}
@@ -742,7 +801,7 @@ const DeckView = (props: IDeckViewProps) => {
         }
         below={
           <>
-            {edit && subsOn && (
+            {edit && subsOn && drawn && (
               <DeckNotesLine
                 slide={slide}
                 n={n}
@@ -762,7 +821,7 @@ const DeckView = (props: IDeckViewProps) => {
                 <small>{deckError}</small>
               </div>
             )}
-            {(edit || screen === DECK_SCREEN.link) && (
+            {(edit || screen === DECK_SCREEN.link) && total > 0 && (
               <DeckPager
                 n={n}
                 total={total}
