@@ -55,6 +55,8 @@ const slide = (n: number, title: string, notes: string, voice = false): IDeckSli
   notes,
   voice,
   seconds: Math.max(10, Math.round(notes.split(' ').length / 2.2 / 5) * 5),
+  version: `v${n}`,
+  blank: false,
 });
 
 const SLIDES = [

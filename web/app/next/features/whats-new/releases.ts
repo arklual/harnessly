@@ -13,6 +13,21 @@ export interface IRelease {
 
 export const RELEASES = [
   {
+    id: '2026-10-28',
+    items: [
+      { key: 'one', icon: 'messages-square' },
+      { key: 'here', icon: 'arrow-right-left' },
+      { key: 'off', icon: 'history' },
+    ],
+  },
+  {
+    id: '2026-10-27b',
+    items: [
+      { key: 'safe', icon: 'lock' },
+      { key: 'safeSettings', icon: 'key-round' },
+    ],
+  },
+  {
     id: '2026-10-27',
     items: [
       { key: 'telegram', icon: 'send' },

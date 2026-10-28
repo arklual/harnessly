@@ -18,6 +18,8 @@ const slide = {
   notes: 'Hello',
   voice: true,
   seconds: 10,
+  version: 'lq3k-4f',
+  blank: true,
 };
 const comment = {
   id: '01JCOMMENT',

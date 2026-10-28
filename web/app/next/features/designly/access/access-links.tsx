@@ -35,7 +35,7 @@ import { t } from '@/next/i18n';
 
 const OUT_MS = 200;
 const INVITE_STEPS = ['1h', '1d', '7d'] as const;
-const GUEST_RIGHTS = ['view', 'comment'] as const satisfies readonly TGuestRights[];
+const GUEST_RIGHTS: readonly TGuestRights[] = ['view', 'comment'];
 const NOW_MS = 30_000;
 const WHO = { guest: 'guest', member: 'member' } as const;
 type TWho = (typeof WHO)[keyof typeof WHO];
@@ -53,12 +53,14 @@ const useNow = (every: number) => {
 interface IAccessLinksProps extends ISectionProps {
   /** The design's pages, to limit a new link to some of them; fewer than two and there is nothing to choose. */
   pages?: readonly IScopePage[];
+  /** What a link without sign-in may allow here; a document's guest page has no comments yet, so only «view» (TCK-3233). */
+  guestRights?: readonly TGuestRights[];
 }
 
 const NO_PAGES: readonly IScopePage[] = [];
 
 const AccessLinks = (props: IAccessLinksProps) => {
-  const { project, access, action, pages = NO_PAGES } = props;
+  const { project, access, action, pages = NO_PAGES, guestRights = GUEST_RIGHTS } = props;
   const now = useNow(NOW_MS);
   const guests = useGuestLinks(project);
   const [who, setWho] = useState<TWho>(WHO.guest);
@@ -218,7 +220,7 @@ const AccessLinks = (props: IAccessLinksProps) => {
               <RoleMenu
                 label={t('next.access.linkRole')}
                 role={rights}
-                roles={GUEST_RIGHTS}
+                roles={guestRights}
                 onRole={setRights}
                 disabled={!idle}
               />

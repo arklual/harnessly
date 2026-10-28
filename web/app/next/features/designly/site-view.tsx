@@ -200,6 +200,8 @@ export interface ISiteStage {
   /** The island is folded into its pill. */
   min: boolean;
   run: 'idle' | 'run' | 'done';
+  /** The agent of the design's chat is starting or working on a turn (the chat's own «Собираю контекст…»). */
+  busy?: boolean;
   float: IFloat | null;
   /** The side of the docked chat, and its width. */
   dock: TDock;

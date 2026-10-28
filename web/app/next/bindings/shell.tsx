@@ -34,6 +34,7 @@ import { notificationsFromChats } from '@/next/features/notifications/from-chats
 import { notificationsFromMachines } from '@/next/features/notifications/from-machines';
 import NotificationCenter from '@/next/features/notifications/notification-center';
 import NoticeStack from '@/next/features/notifications/notice-stack';
+import { SecretAskHost } from '@/next/bindings/safe-asks';
 import { useNotices } from '@/next/bindings/notices';
 import { CHAT_SCOPES, messageGroups, recentChats, searchChats } from '@/next/features/search/search-chats';
 import { useMessageSearch } from '@/next/bindings/use-message-search';
@@ -80,6 +81,8 @@ import { addDraftRef } from '@/next/stores/drafts';
 import { isUnread, useConversation, useConvsAnswered } from '@/next/stores/conversations';
 import { linkReason, useConnection } from '@/next/stores/connection';
 import { useMe } from '@/next/stores/me';
+import { useHomeMachine } from '@/next/stores/machines';
+import { useCentral } from '@/next/stores/central';
 import { useFeed } from '@/next/stores/conversation';
 import { newChatProjectStore, useNewChatProject } from '@/next/stores/new-chat';
 import { UI_REQUEST, useUiRequest } from '@/next/stores/ui-requests';
@@ -261,10 +264,14 @@ const Shell = ({ owner }: IShellProps) => {
   const bg = useChatBackground(stageId && isConvId(stageId) ? stageId : null, chatMachine, now);
   const present = stageId !== null && chatMachine !== null;
 
-  // The machine of the open chat holds the open conversation's channel.
+  // The machine of the open chat holds the open conversation's channel. TCK-3194: with the one list of every machine,
+  // the start page is the machine the person works on again, so a new chat starts there and not on the last one opened.
+  const home = useHomeMachine();
+  const oneList = useCentral().enabled;
   useEffect(() => {
     if (chatMachine) hub.setActive(chatMachine);
-  }, [chatMachine]);
+    else if (route.kind === ROUTE.home && oneList && home) hub.setActive(home);
+  }, [chatMachine, route.kind, oneList, home]);
 
   // A machine picked in the sidebar while a chat of another one is on screen: the screen goes to the picked machine's
   // start page (its tab, or a new one), so the list, the machine card and the screen are of one machine. Else the open
@@ -617,6 +624,7 @@ const Shell = ({ owner }: IShellProps) => {
         onDismiss={notices.onDismiss}
         onDismissAll={notices.onDismissAll}
       />
+      <SecretAskHost machine={boot.k === 'ready' ? model.active : null} />
       <ToastHost />
       <UpdateBanner available={update.available} onReload={update.reload} onDismiss={update.dismiss} />
       <WhatsNew ready={boot.k === 'ready'} updating={update.available} />

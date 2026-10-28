@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MachineId } from '@/next/protocol/v2';
 import type { IDeckState } from '@/next/features/designly/deck/types';
+import type { ISiteStage } from '@/next/features/designly/site-view';
 
 const patchDeck = vi.fn();
 const putDeckNotes = vi.fn();
@@ -24,7 +25,10 @@ vi.mock('@/next/features/designly/deck/api', () => ({
   fetchDeckExport: vi.fn(),
   deckExportHref: () => '#',
 }));
-vi.mock('@/next/features/designly/api', () => ({ thumbPath: () => 'thumb.png' }));
+vi.mock('@/next/features/designly/api', () => ({
+  thumbPath: (_m: string, _id: string, board: string, v: string, fresh?: boolean) =>
+    `thumb/${board}?v=${v}${fresh ? '&fresh=1' : ''}`,
+}));
 vi.mock('@/next/routes/routes', () => ({
   goTo: (...args: unknown[]) => goTo(...args),
   ROUTE: { designly: 'designly' },
@@ -59,6 +63,8 @@ const state = (): IDeckState => ({
     notes: `Notes of ${b.title}`,
     voice: i === 1,
     seconds: 20,
+    version: `v${i}`,
+    blank: false,
   })),
   comments: [
     {
@@ -80,26 +86,39 @@ const state = (): IDeckState => ({
   published: { video: false, pdf: false, pdfAuto: false, pdfBuilding: false, pdfAt: null, pdfError: null },
 });
 
-const view = (extra: { pane?: boolean; onGo?: (path: string) => void } = {}) =>
+interface IViewExtra {
+  pane?: boolean;
+  onGo?: (path: string) => void;
+  boards?: { path: string; title: string }[];
+  path?: string | null;
+  /** The agent of the deck's chat is working. */
+  busy?: boolean;
+}
+
+const view = (extra: IViewExtra = {}) =>
   render(
     <DeckView
       machine={'m1' as MachineId}
       id="acme"
       title="Acme deck"
-      boards={boards}
-      path="s2.dc.html"
+      boards={extra.boards ?? boards}
+      path={extra.path === undefined ? 's2.dc.html' : extra.path}
       onGo={extra.onGo ?? (() => undefined)}
-      src="https://slot.example/s2.dc.html"
+      src={extra.path === null ? null : `https://slot.example/${extra.path ?? 's2.dc.html'}`}
       frameSrc={(p) => `https://slot.example/${p}`}
       slotError={null}
       onReload={() => undefined}
       pane={extra.pane ? { onBack: () => undefined } : undefined}
+      stage={extra.busy === undefined ? undefined : stageOf(extra.busy)}
       maxed={false}
       onToggleMax={() => undefined}
       onOpenDrawer={() => undefined}
       fallback={null}
     />,
   );
+
+/** The site's stage as far as the deck reads it: the chat's agent at work, nothing else. */
+const stageOf = (busy: boolean) => ({ busy, run: busy ? 'run' : 'idle' }) as unknown as ISiteStage;
 
 /** A message from the board on screen. */
 const fromBoard = (data: Record<string, unknown>) => {
@@ -199,6 +218,30 @@ describe('deck shell', () => {
     expect(document.querySelector('.hx-deck-tb')).toBeNull();
   });
 
+  it('ends the edit in place on a press outside the block’s tools, not on its toolbar', () => {
+    view();
+    const frame = document.querySelector<HTMLIFrameElement>('.hx-deck__frame')!;
+    const posted: unknown[] = [];
+    Object.defineProperty(frame, 'contentWindow', {
+      configurable: true,
+      value: { postMessage: (m: unknown) => posted.push(m) },
+    });
+    fromBoard({
+      type: 'tk:deck-select',
+      tpl: 7,
+      label: 'Title',
+      kind: 'title',
+      size: 88,
+      rect: [100, 200, 900, 120],
+    });
+    const toolbar = document.querySelector<HTMLElement>('.hx-deck-tb')!;
+    act(() => void fireEvent.pointerDown(toolbar));
+    expect(document.querySelector('.hx-deck-tb')).not.toBeNull();
+    act(() => void fireEvent.pointerDown(document.querySelector('.hx-deck__strip')!));
+    expect(document.querySelector('.hx-deck-tb')).toBeNull();
+    expect(posted).toContainEqual({ type: 'tk:deck-done' });
+  });
+
   it('writes an edited text and a move into the board', () => {
     view();
     fromBoard({ type: 'tk:deck-text', tpl: 7, was: 'Old', html: 'New <b>words</b>' });
@@ -266,5 +309,63 @@ describe('deck shell', () => {
     expect(root().dataset.embed).toBe('1');
     expect(root().dataset.panel).toBe('off');
     expect(document.querySelector('.hx-deck-panel-slot')).toBeNull();
+  });
+});
+
+describe('a deck being made', () => {
+  const show = () => document.querySelector<HTMLButtonElement>('.hx-deck__bar [data-k="show"]')!;
+
+  it('holds a deck with no slides on the app surface while the agent works: skeletons, no pager, no crumb', () => {
+    deck = { ...state(), slides: [] };
+    view({ boards: [], path: null, busy: true });
+    expect(document.querySelector('.hx-deck-hold')?.getAttribute('data-hold')).toBe('making');
+    expect(document.querySelector('.hx-deck__frame')).toBeNull();
+    expect(document.querySelectorAll('.hx-deck-th[data-pending="1"]')).toHaveLength(3);
+    expect(document.querySelector('.hx-deck-pager')).toBeNull();
+    expect(document.querySelector('.hx-deck-subs')).toBeNull();
+    expect(document.querySelector('.hx-deck__crumb')).toBeNull();
+    expect(document.querySelector('.hx-deck__addr')?.textContent).toBe('Acme deck');
+    expect(show().getAttribute('aria-disabled')).toBe('true');
+    key('p');
+    expect(root().dataset.screen).toBe('edit');
+  });
+
+  it('says there are no slides once the agent is idle, without skeletons', () => {
+    deck = { ...state(), slides: [] };
+    view({ boards: [], path: null, busy: false });
+    expect(document.querySelector('.hx-deck-hold')?.getAttribute('data-hold')).toBe('none');
+    expect(document.querySelectorAll('.hx-deck-th[data-pending="1"]')).toHaveLength(0);
+  });
+
+  it('shows the pages the agent made but has not drawn as being made, and keys a drawn one’s picture on its file', () => {
+    const made = state();
+    deck = { ...made, slides: made.slides.map((s, i) => ({ ...s, blank: i > 0, version: `ver${i}` })) };
+    view({ path: 's2.dc.html', busy: true });
+    expect(document.querySelector('.hx-deck-hold')?.getAttribute('data-hold')).toBe('making');
+    const minis = [...document.querySelectorAll('.hx-deck-th .hx-deck-mini')];
+    expect(minis.map((m) => m.getAttribute('data-making'))).toEqual([null, '1', '1']);
+    expect(minis[0].querySelector('img')?.getAttribute('src')).toBe('thumb/s1.dc.html?v=ver0.0&fresh=1');
+    expect(show().getAttribute('aria-disabled')).toBe('true');
+    expect(document.querySelector('.hx-deck-subs')).toBeNull();
+  });
+
+  it('shows a blank slide as an empty slide with a hint when the agent has stopped', () => {
+    const made = state();
+    deck = { ...made, slides: made.slides.map((s, i) => ({ ...s, blank: i === 1 })) };
+    view({ path: 's2.dc.html', busy: false });
+    expect(document.querySelector('.hx-deck-hold')?.getAttribute('data-hold')).toBe('blank');
+    expect(document.querySelectorAll('.hx-deck-mini [data-making], .hx-deck-mini__sk')).toHaveLength(0);
+    expect(show().getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('draws a slide’s picture anew when its file changes', () => {
+    view({ busy: false });
+    const first = document.querySelector('.hx-deck-th img')?.getAttribute('src');
+    deck = { ...state(), slides: state().slides.map((s, i) => (i === 0 ? { ...s, version: 'v-new' } : s)) };
+    cleanup();
+    view({ busy: false });
+    const next = document.querySelector('.hx-deck-th img')?.getAttribute('src');
+    expect(first).toBe('thumb/s1.dc.html?v=v0.0&fresh=1');
+    expect(next).toBe('thumb/s1.dc.html?v=v-new.0&fresh=1');
   });
 });

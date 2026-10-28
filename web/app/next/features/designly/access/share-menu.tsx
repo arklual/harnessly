@@ -12,11 +12,13 @@ export const SUB_VIEW = { log: 'log', links: 'links', transfer: 'transfer' } as 
 export type TSubView = (typeof SUB_VIEW)[keyof typeof SUB_VIEW];
 
 interface IShareMenuProps extends ISectionProps {
+  /** False where there are no links to set up (a board). */
+  links: boolean;
   onView: (view: TSubView) => void;
 }
 
 const ShareMenu = (props: IShareMenuProps) => {
-  const { project, access, action, onView } = props;
+  const { project, access, action, links, onView } = props;
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false);
   const owner = access.role === 'owner';
@@ -86,10 +88,12 @@ const ShareMenu = (props: IShareMenuProps) => {
             <Icon name="history" size="sm" className="hx-acc-mi__icon" />
             <span className="hx-acc-mi__text">{t('next.access.history')}</span>
           </button>
-          <button type="button" role="menuitem" className="hx-acc-mi" onClick={() => go(SUB_VIEW.links)}>
-            <Icon name="link" size="sm" className="hx-acc-mi__icon" />
-            <span className="hx-acc-mi__text">{t('next.access.linkSettings')}</span>
-          </button>
+          {links && (
+            <button type="button" role="menuitem" className="hx-acc-mi" onClick={() => go(SUB_VIEW.links)}>
+              <Icon name="link" size="sm" className="hx-acc-mi__icon" />
+              <span className="hx-acc-mi__text">{t('next.access.linkSettings')}</span>
+            </button>
+          )}
           {owner && (
             <>
               <span className="hx-acc-mi__sep" role="separator" />

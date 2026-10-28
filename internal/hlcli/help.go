@@ -47,13 +47,26 @@ OTHER AGENTS (this machine and the fleet's other machines)
                                     or exits 1 with "refused: <reason> — <why>". The other agent reads it as a
                                     <peer-message> with your machine, owner and chat, and answers by building the same command from its ref.
 
-TELEGRAM NOTIFICATIONS (bots the person linked in Settings → Notifications)
-  harnessly notify                  the bots: id, name, @username → chat, and the person's instruction of when to use it
-  harnessly notify send --bot NAME [--silent] TEXT...
-                                    a message to that bot's chat ("-" reads it from stdin). **bold**, ` + "`code`" + `, code
-                                    blocks and [links](https://…) are kept; long text goes as several messages.
-                                    Use a bot only as its instruction says. Prints "sent → …", or exits 1 with
-                                    "refused: <reason> — <why>".
+TELEGRAM NOTIFICATIONS (the person's Telegram, connected in Settings → Notifications)
+  harnessly notify                  the person's Telegram and any bots of their own: chat, and the person's instruction
+                                    of when to write
+  harnessly notify send [--bot NAME] [--silent] TEXT...
+                                    a message to the person's Telegram, or to the chat of their bot NAME ("-" reads it
+                                    from stdin). **bold**, ` + "`code`" + `, code blocks and [links](https://…) are kept;
+                                    long text goes as several messages. Write only as the instruction says. Prints
+                                    "sent → …", or exits 1 with "refused: <reason> — <why>".
+
+SECRETS (the safe of this machine: tokens and keys the person put in, outside the chat)
+  harnessly secret list             the names in the safe and when each was put and last used (never a value)
+  harnessly secret ask NAME --why "what it is for" [--replace]
+                                    ask the person for a secret: they get a card to put it in the safe; waits and
+                                    prints "ready: NAME" ("waiting": run it again). Never ask for a secret in the chat.
+  harnessly secret run --env VAR=NAME [--file VAR=NAME]... -- COMMAND ARGS...
+                                    run a command with secrets in its environment (--file: VAR is the path of a
+                                    temporary file with the value); the values are masked in its output
+  harnessly secret file NAME [--ttl 15m]
+                                    print the path of a short-lived file (0600) with the value, for a tool that wants
+                                    a path. There is no command that prints a value.
 
 DESIGN PROJECTS
   harnessly design page list <project>        the pages of a design project: id, title, board file
@@ -126,6 +139,24 @@ Deliver only a file the person asked to receive ("put it in a zip", "send me the
 changed: those stay in the Files tab and make no card. The file must lie inside the workspace (or /tmp).
 Run it again after you change the file, to hand over the new version.
 `,
+	"secret": `harnessly secret list|ask|run|file
+
+The safe keeps the tokens, passwords and keys the person gave the agents of this machine, encrypted, and hands them to
+commands by name. The person puts a secret in Settings → Safe, or on the card your ask puts on their screen.
+
+  harnessly secret list
+  harnessly secret ask github-token --why "push the release branch to GitHub"
+  harnessly secret ask openai-key --why "the old key is revoked" --replace
+  harnessly secret run --env GITHUB_TOKEN=github-token -- gh pr create --fill
+  harnessly secret run --env TOKEN=gitlab-token -- sh -c 'curl -sf -H "PRIVATE-TOKEN: $TOKEN" https://gitlab.example/api/v4/user'
+  harnessly secret run --file KUBECONFIG=kubeconfig -- kubectl get pods
+  harnessly secret file deploy-key --ttl 10m
+
+ask waits up to 100 seconds (--wait N, 0 to 600) and prints "ready: NAME", "waiting: ..." (run it again to keep
+waiting), or exits 1 with "declined". A name the safe already has is ready at once, unless --replace.
+run passes the command's exit code on and masks the values in its output; quote $VAR inside sh -c, never echo it.
+Never print a value, write it into the workspace or a commit, or ask the person to paste it into the chat.
+`,
 	"tab": `harnessly tab list|create|send|status|result|close
 
   harnessly tab list
@@ -189,16 +220,18 @@ as <peer-message person=… machine=… chat=… ref=…>…</peer-message>: bui
 "harnessly peers send <ref> …"; the envelope carries no command to copy. The
 other side decides who may write to it (Settings → Machines → «Связь между агентами»); a refusal says why.
 `,
-	"notify": `harnessly notify [list] | harnessly notify send --bot NAME [--silent] TEXT...
+	"notify": `harnessly notify [list] | harnessly notify send [--bot NAME] [--silent] TEXT...
 
   harnessly notify
-  harnessly notify send --bot "Алерты" "Готово: миграция прошла, MR !231 ждёт вашего ревью"
-  printf '%s' "$REPORT" | harnessly notify send --bot alerts --silent -
+  harnessly notify send "Готово: миграция прошла, MR !231 ждёт вашего ревью"
+  printf '%s' "$REPORT" | harnessly notify send --silent -
+  harnessly notify send --bot "Алерты" "Готово"
 
-NAME is the bot's name as the list prints it (any case), its @username or its id. The runtime holds the bots' tokens
-and writes to the chat the person bound; the message is the bot's, not yours, so write it to the person: short, what
-happened and what is needed from them. Each bot comes with the person's instruction of when to use it: follow it, and
-never send routine progress. At most 20 messages a minute through one bot; 16000 characters at most.
+Without --bot the message goes to the Telegram the person connected (harnessly's own bot writes it). NAME is a bot of
+the person's own, where those are allowed: its name as the list prints it (any case), its @username or its id. No token
+is ever on your side; the message is the bot's, not yours, so write it to the person: short, what happened and what is
+needed from them. Follow the person's instruction of when to write, and never send routine progress. At most 20
+messages a minute; 16000 characters at most.
 `,
 	"workspaces": "harnessly workspaces\n\nList the workspaces: id, name and folders. -w takes the id.\n",
 	"api-guide":  "harnessly api-guide\n\nPrint the runtime's HTTP API for agents: the /api/cli routes with their payloads.\n",

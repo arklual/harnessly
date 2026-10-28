@@ -10,6 +10,7 @@ import {
   FileText,
   MessageSquare,
   MessageSquarePlus,
+  Pencil,
   RotateCcw,
   Search,
   Shapes,
@@ -23,6 +24,7 @@ import {
   docContentSrc,
   fetchDocDetail,
   fetchDocDiff,
+  fetchDocSource,
   fetchDocVersions,
   markDocRead,
   replyToDocThread,
@@ -31,7 +33,8 @@ import {
 import { DOC_THREAD_STATUS } from '@/types/doc-threads';
 import { MessageText, Pill } from '@/components/agents/docs/mention-field';
 import { plainMentions } from '@/lib/doc-mentions';
-import { ShareMenu } from '@/components/agents/docs/doc-share';
+import { DocShare } from '@/components/agents/docs/doc-share';
+import { DocEditorCard, useDocEditor } from '@/components/agents/docs/doc-editor';
 import { DiffPanel, VersionMenu, VersionNotice } from '@/components/agents/docs/doc-versions';
 import type { TDiffState } from '@/components/agents/docs/doc-versions';
 import { currentVersion, findVersion, orderedPair, previousVersion, versionId } from '@/lib/doc-versions';
@@ -270,6 +273,11 @@ const DocViewer = ({
   const [diff, setDiff] = useState<{ from: IDocVersion; to: IDocVersion } | null>(null);
   const [diffState, setDiffState] = useState<TDiffState>({ status: 'loading' });
   const diffTokenRef = useRef(0);
+  /** Whether the person may edit the current version's Markdown; null until the gateway has said. */
+  const [editable, setEditable] = useState<boolean | null>(null);
+  /** Bumped by a saved edit: the page and the versions are read again. */
+  const [round, setRound] = useState(0);
+  const editableRef = useRef(false);
   const lockedRef = useRef(false);
   const leavingRef = useRef(false);
 
@@ -308,7 +316,26 @@ const DocViewer = ({
     selectionRef.current = selection;
     draftRef.current = draft;
     lockedRef.current = isOld;
-  }, [selection, draft, isOld]);
+    editableRef.current = editable === true;
+  }, [selection, draft, isOld, editable]);
+
+  const refresh = useCallback(() => setRound((n) => n + 1), []);
+  const editor = useDocEditor(slug, refresh, refresh);
+  const openEditor = editor.open;
+
+  // Who may edit is asked once per version on screen: a new version may have no Markdown, a changed role no rights.
+  const currentN = current?.n ?? null;
+  useEffect(() => {
+    if (!slug || !hasVersions) return undefined;
+    let cancelled = false;
+    fetchDocSource(slug).then(
+      (source) => !cancelled && setEditable(source.canEdit && source.markdown !== null),
+      () => !cancelled && setEditable(false),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [slug, hasVersions, currentN]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage is invisible to the prerender; applied after hydration
@@ -377,7 +404,7 @@ const DocViewer = ({
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [slug, hasVersions]);
+  }, [slug, hasVersions, round]);
 
   const postToFrame = useCallback((message: TDocParentMessage) => {
     iframeRef.current?.contentWindow?.postMessage(message, '*');
@@ -437,7 +464,11 @@ const DocViewer = ({
       } else if (data.type === 'doc:selection-cleared') setSelection(null);
       else if (data.type === 'doc:dismiss') cancelDraft();
       else if (data.type === 'doc:comment-key') startDraft();
-      else if (data.type === 'doc:open') {
+      else if (data.type === 'doc:edit-block') {
+        if (!editableRef.current || lockedRef.current) return;
+        setSelection(null);
+        openEditor(data.text);
+      } else if (data.type === 'doc:open') {
         setOpenThreadId(data.threadId);
         setSelection(null);
       } else if (data.type === 'doc:anchors') {
@@ -451,7 +482,7 @@ const DocViewer = ({
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [focusParam, postToFrame, cancelDraft, startDraft]);
+  }, [focusParam, postToFrame, cancelDraft, startDraft, openEditor]);
 
   // Keys and presses outside the frame: the same shortcut and the same «click away cancels».
   useEffect(() => {
@@ -591,20 +622,30 @@ const DocViewer = ({
             />
           )}
           <div className="td-bar-actions">
-            {detail &&
-              (isBoard ? (
-                <a
-                  className="td-icon"
-                  href={detail.doc.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  title={t('docs.docViewer.openInCatalog')}
-                >
-                  <ExternalLink />
-                </a>
-              ) : (
-                <ShareMenu slug={detail.doc.slug} />
-              ))}
+            {hasVersions && editable && !isOld && (
+              <button
+                type="button"
+                className="td-icon"
+                data-on={editor.editing !== null || undefined}
+                aria-pressed={editor.editing !== null}
+                title={t('docs.docEditor.edit')}
+                onClick={() => openEditor(null)}
+              >
+                <Pencil />
+              </button>
+            )}
+            {detail && isBoard && (
+              <a
+                className="td-icon"
+                href={detail.doc.url}
+                target="_blank"
+                rel="noreferrer"
+                title={t('docs.docViewer.openInCatalog')}
+              >
+                <ExternalLink />
+              </a>
+            )}
+            {detail && <DocShare slug={detail.doc.slug} title={detail.doc.title} kind={detail.doc.kind} />}
             <button
               type="button"
               className="td-comments-toggle"
@@ -665,7 +706,7 @@ const DocViewer = ({
                 {/* No sandbox attribute: the runtime redirects to the catalog's read link, which sandboxes the document
                     itself; a sandboxed parent gives that page an opaque origin and its document frame is refused. */}
                 <iframe
-                  key={contentVersion ?? 'current'}
+                  key={`${contentVersion ?? 'current'}:${round}`}
                   ref={iframeRef}
                   src={docContentSrc(slug, contentVersion)}
                   allow="fullscreen"
@@ -765,7 +806,9 @@ const DocViewer = ({
                     </div>
                   )}
 
-                  {selection && !draft && (
+                  <DocEditorCard editor={editor} />
+
+                  {selection && !draft && !editor.editing && (
                     <button
                       type="button"
                       className="td-selbtn"

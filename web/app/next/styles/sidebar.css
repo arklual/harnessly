@@ -158,6 +158,17 @@ a.hx-brand__name:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* TCK-3194: the machine of a chat that lives elsewhere, quiet beside its title; the title gives way first. */
+.hx-item__vm {
+  flex: none;
+  max-width: 40%;
+  margin-left: 8px;
+  overflow: hidden;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .hx-nav__group[aria-expanded='true'] .hx-nav__kid {
   opacity: 1;
   transition-delay: calc(60ms + var(--j, 0) * 30ms), 0s, 0s;

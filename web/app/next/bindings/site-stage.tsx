@@ -597,6 +597,7 @@ export const useSiteStage = ({
     },
     min: mode === 'island' && min,
     run: runOf(status),
+    busy: status?.k === ISLAND_STATUS.run,
     // «Правки» pick all the time, but not while a note is being written.
     pick: bridged && noteDraft === null && (mode === 'notes' || picking),
     // The browser bar's «Выделить» and the field's button are one switch; null until the page has its bridge.
