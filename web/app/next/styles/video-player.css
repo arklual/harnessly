@@ -1,5 +1,5 @@
 /* The video player (TCK-3231), written by WP3a only: hx-video-* classes. */
-.hx-video {
+.hx-video-player {
   display: flex;
   flex-direction: column;
   gap: var(--hx-space-3);
@@ -115,8 +115,8 @@
   font-size: var(--hx-text-xs);
 }
 
-/* The bar under the picture */
-.hx-video__bar {
+/* The controls under the picture */
+.hx-video__controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -170,11 +170,11 @@
   font-size: var(--hx-text-sm);
   font-variant-numeric: tabular-nums;
 }
-.hx-video[data-full='1'] {
+.hx-video-player[data-full='1'] {
   background: #000;
   justify-content: center;
 }
-.hx-video[data-full='1'] .hx-video__slide {
+.hx-video-player[data-full='1'] .hx-video__slide {
   border-radius: 0;
   box-shadow: none;
 }

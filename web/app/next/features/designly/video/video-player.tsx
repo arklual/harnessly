@@ -443,7 +443,7 @@ const VideoPlayer = ({
       : '';
 
   return (
-    <div ref={root} className="hx-video" data-full={full ? '1' : undefined} data-source={source}>
+    <div ref={root} className="hx-video-player" data-full={full ? '1' : undefined} data-source={source}>
       <div className="hx-video__picture">
         {live ? (
           <VideoStage
@@ -485,7 +485,7 @@ const VideoPlayer = ({
           </div>
         )}
       </div>
-      <div className="hx-video__bar">
+      <div className="hx-video__controls">
         <div className="hx-video__transport">
           <button
             type="button"
