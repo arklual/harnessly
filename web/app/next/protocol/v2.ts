@@ -109,6 +109,7 @@ export const LAUNCH_FAILURES = [
   'no-session',
   'cli-missing',
   'login-required',
+  'machine-busy',
 ] as const;
 export type LaunchFailure = (typeof LAUNCH_FAILURES)[number];
 export const GONE_REASONS = ['tab-closed', 'tmux-lost'] as const;

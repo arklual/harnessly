@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Composer, { type IComposerProps } from '@/next/features/composer/composer';
 import Queue from '@/next/features/composer/queue';
 import type { QueueRow } from '@/next/features/composer/types';
+import type { LaunchFailure } from '@/next/protocol/v2';
 
 beforeEach(() => {
   window.matchMedia = ((query: string) => ({
@@ -154,11 +155,12 @@ describe('A paused queue row', () => {
     attachments: [],
     state: { k: 'queued', position: 1, reason: 'paused' },
   };
-  const paused = (reason: 'launch-failed' | 'user') =>
+  const paused = (reason: 'launch-failed' | 'user', launchFailure: LaunchFailure | null = null) =>
     render(
       <Queue
         rows={[row]}
         paused={{ reason, at: 1 }}
+        launchFailure={launchFailure}
         waitingLimit={false}
         onRemove={vi.fn()}
         onResume={vi.fn()}
@@ -169,6 +171,11 @@ describe('A paused queue row', () => {
   it('says the agent did not start when a failed launch holds it', () => {
     paused('launch-failed');
     expect(screen.getByText('the agent did not start')).toBeTruthy();
+  });
+
+  it('says the machine is overloaded when tmux was too slow to start the agent', () => {
+    paused('launch-failed', 'machine-busy');
+    expect(screen.getByText('the machine is overloaded · the agent did not start')).toBeTruthy();
   });
 
   it('is only paused when the person paused it', () => {
