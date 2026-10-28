@@ -137,6 +137,14 @@ test.beforeAll(async ({ browser }) => {
   page = await browser.newPage({ acceptDownloads: true });
   // The release notes the page shows once would cover the player.
   await page.addLocatorHandler(page.getByRole('button', { name: 'Got it' }), (b) => b.click());
+  // the notices of the fake agent's replies come down over the bar: they are taken away like a person would
+  await page.addLocatorHandler(
+    page.locator('.hx-notices .hx-notice__x').first(),
+    async (x) => {
+      await x.click();
+    },
+    { noWaitAfter: true },
+  );
   await gw.stubAccess(page);
   await stubGuestComments(page, gw);
 });
@@ -412,7 +420,7 @@ test('8. on a phone the editor shows the player and the scenes', async ({ browse
     await gw.stubAccess(p);
     await stubGuestComments(p, gw);
     await p.goto(`${rt.url}/agents/designly/${project}`);
-    await expect(p.locator('.hx-video')).toBeVisible({ timeout: 180_000 });
+    await expect(p.locator('.hx-video-player')).toBeVisible({ timeout: 180_000 });
     await shownFrame(p);
     const box = await p.locator('.hx-video__slide').boundingBox();
     expect(box?.width ?? 0).toBeLessThanOrEqual(390);
