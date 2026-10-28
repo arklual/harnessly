@@ -364,7 +364,7 @@ func (e *Engine) startServer(ctx context.Context) (*server, error) {
 		return nil, err
 	}
 	args := []string{"-m", model, "--host", "127.0.0.1", "--port", strconv.Itoa(port), "-t", strconv.Itoa(e.cfg.Threads),
-		"-nt", "-sns", "-nc", "-nf", "-bo", "1"}
+		"-nt", "-sns", "-mc", "0", "-nf", "-bo", "1"}
 	var stderr tail
 	cmd := exec.Command(bin, args...)
 	cmd.Stderr = &stderr
