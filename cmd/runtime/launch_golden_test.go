@@ -421,7 +421,7 @@ func TestLaunchRoutesMatchThePreviousRuntime(t *testing.T) {
 	tm.mu.Unlock()
 	for _, c := range calls {
 		for j := range c {
-			c[j] = scrub(c[j])
+			c[j] = previousLine(scrub(c[j]))
 		}
 	}
 	gc, wc := normalCalls(calls), normalCalls(golden.Resume.Calls)
