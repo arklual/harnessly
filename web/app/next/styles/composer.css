@@ -154,8 +154,8 @@
   overflow-wrap: break-word;
   pointer-events: none;
 }
-/* Inline, as the field's own glyphs are: a word of its own box would wrap elsewhere than the field and leave the caret
-   behind the words it shows (TCK-3244). */
+/* Inline, as the field's own glyphs are (TCK-3244): a word of its own box would wrap elsewhere than the field and leave
+   the caret behind the words it shows. */
 .hx-voice-word {
   display: inline;
 }

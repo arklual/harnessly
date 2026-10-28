@@ -12,6 +12,12 @@ All notable changes to this project are documented here. The format follows
   the queue's order, a blank line between them, every attachment kept; the queue is empty after it. Commands («/…»,
   «! …») still go alone (TCK-3266).
 
+- No machine is picked in the sidebar any more while the cloud keeps the list: the chats, the projects and the favorites
+  are the person's whichever machine the page goes through, and the machine card at the bottom is the open chat's
+  machine (the default one on the start page) with its load. A new chat starts on the default machine; another is
+  picked in the model's popover («ВМ …» under the depth), which brings that machine's agents and models. The start
+  page's machine pill is gone (TCK-3194).
+
 - A chat of another machine than the picked one is written to as it is, on its own machine: no bar over the field, no
   «Продолжить здесь». The row is the chat's title alone; where the chat lives is the quiet first line of its menu, with
   «Продолжить на другой ВМ» right under it (TCK-3194).

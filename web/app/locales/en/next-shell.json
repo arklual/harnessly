@@ -827,8 +827,6 @@
   "next.groupMenu.delete": "Delete group",
   "next.newChat.inProject": "In “{project}”",
   "next.newChat.inProjectClear": "Start outside a project",
-  "next.newChat.onMachine": "On {machine}",
-  "next.newChat.onMachinePick": "Machine for the new chat",
   "next.profileSidebar.notReady": "Projects and favorites are still loading — try again in a moment",
   "next.profileSidebar.failed": "Could not save projects and favorites — check the connection and try again",
   "next.profileSidebar.conflict": "Projects and favorites just changed on another device — try again",

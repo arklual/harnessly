@@ -1656,52 +1656,6 @@ html:has(.hx-app) body {
   margin-left: 8px;
 }
 
-/* The machine the new chat starts on (TCK-3194): a pill like «Продолжить сессию», its menu the sidebar's. */
-.hx-hello__on {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  max-width: 100%;
-  margin-top: 18px;
-  height: 32px;
-  padding: 0 10px 0 14px;
-  border: 1px solid var(--hx-border);
-  border-radius: var(--hx-radius-full);
-  background: none;
-  color: var(--hx-fg-2);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-  transition:
-    background 160ms ease,
-    color 160ms ease,
-    border-color 160ms ease;
-}
-.hx-hello__on:hover,
-.hx-hello__on[data-popup-open] {
-  border-color: var(--hx-border-strong);
-  background: var(--hx-bg-hover);
-  color: var(--hx-fg-1);
-}
-.hx-hello__on-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.hx-hello__on-chev {
-  color: var(--hx-fg-3);
-}
-.hx-hello__on-note {
-  color: var(--hx-fg-3);
-  font-size: 12px;
-  white-space: nowrap;
-}
-.hx-hello__into + .hx-hello__on,
-.hx-hello__on + .hx-hello__resume {
-  margin-left: 8px;
-}
-
 /* The notification centre on the phone: a bottom sheet (ui/sheet.tsx). The title is the largest line, each
    section says how many it holds, a row is a finger tall with its whole name and two lines of what happened, an unread
    row is tinted besides its dot, and the machines' section (a machine about to fail its work) stands first, in red. */
