@@ -210,7 +210,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
   );
   const canMove = machineView?.features.includes('queue-move') ?? false;
 
-  const voice = useVoice(machine, text, onChange, read);
+  const { notice: voiceNotice, ...voice } = useVoice(machine, text, onChange, read);
   const window = useContextWindow(machine, conv, working);
   // The usage meter is Anthropic's (or Codex's) own: a chat on a vendor's profile has none.
   const limits = useAgentLimits(
@@ -391,6 +391,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
         }}
       />
       <DockBar notice={keyNotice} />
+      <DockBar notice={voiceNotice} />
       <DockStatus pending={status.pending} steps={status.steps} />
       <GoalBar
         goal={provider === 'claude' ? (record?.goal ?? null) : null}
