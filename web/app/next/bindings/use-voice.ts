@@ -5,7 +5,7 @@
 // as a message. Cancel drops the recording and the recognition and leaves the field as it was; Esc stops.
 // Without the voice feature or a recorder in the browser the microphone is not offered.
 //
-// TCK-3244. A dictation goes in where the caret was when it began. The person may edit the field while it listens: what
+// A dictation goes in where the caret was when it began. The person may edit the field while it listens: what
 // was recognized so far becomes their text at that moment and is never written over again, the words heard after it
 // are added at the end. Every recording is kept in the browser (voice-takes.ts) while it is made: one that could not be
 // recognized stays over the field as a failed take, recognized again by hand or by itself when the link is back.

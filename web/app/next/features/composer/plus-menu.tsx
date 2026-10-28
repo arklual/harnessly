@@ -50,7 +50,7 @@ export const ATTACH_ITEMS: readonly { kind: TAttachKind; icon: string; name: str
   },
 ] as const;
 
-/** TCK-3244. «Записи»: the person's recordings; `onShow` says when the pane is on screen (its list is read then). */
+/** «Записи»: the person's recordings; `onShow` says when the pane is on screen (its list is read then). */
 export interface IPlusTakes {
   rows: readonly ITakeRow[];
   loading: boolean;
