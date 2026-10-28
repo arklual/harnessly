@@ -65,6 +65,31 @@ func (r Remote) Check() error {
 	return nil
 }
 
+// SameOrigin says two server addresses are the same origin: scheme, host name (any case) and port, the scheme's
+// default port when none is written. A saved key goes only to the origin it was saved for.
+func SameOrigin(a, b string) bool {
+	origin := func(raw string) (string, bool) {
+		u, err := url.Parse(strings.TrimSpace(raw))
+		if err != nil || u.Host == "" {
+			return "", false
+		}
+		scheme := strings.ToLower(u.Scheme)
+		port := u.Port()
+		if port == "" {
+			switch scheme {
+			case "http":
+				port = "80"
+			case "https":
+				port = "443"
+			}
+		}
+		return scheme + "://" + strings.ToLower(u.Hostname()) + ":" + port, true
+	}
+	oa, okA := origin(a)
+	ob, okB := origin(b)
+	return okA && okB && oa == ob
+}
+
 // MaskKey is how a key is shown back: its last four characters, the rest dots; "" for no key.
 func MaskKey(key string) string {
 	if key == "" {

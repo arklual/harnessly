@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/gate"
+	"github.com/ly-solutions/harnessly/internal/locale"
 	"github.com/ly-solutions/harnessly/internal/voice"
 	"github.com/ly-solutions/harnessly/internal/voice/engine"
 )
@@ -173,6 +174,9 @@ type voiceChange struct {
 	Key    *string `json:"key"`
 }
 
+var msgNewOriginKey = locale.T("Enter the key for the new address: the saved key belongs to the previous server.",
+	"Введите ключ для нового адреса: сохранённый ключ принадлежит прежнему серверу.")
+
 var errVoiceChange = errors.New("model: auto, " + strings.Join(voiceModels[1:], ", ") + "; or engine: builtin, remote")
 
 func voiceEngineRoutes(d deps, dictation *voice.Server) []gate.Route {
@@ -247,12 +251,22 @@ func voiceEngineRoutes(d deps, dictation *voice.Server) []gate.Route {
 			useVoiceServer(d.DataDir, nil)
 			return http.StatusOK, nil
 		}
-		next := engine.Remote{URL: strings.TrimSpace(c.URL), Model: strings.TrimSpace(c.Model), Key: s.Key}
-		if c.Key != nil {
-			next.Key = strings.TrimSpace(*c.Key)
-		}
+		next := engine.Remote{URL: strings.TrimSpace(c.URL), Model: strings.TrimSpace(c.Model)}
 		if err := next.Check(); err != nil {
 			return http.StatusBadRequest, err
+		}
+		switch {
+		case c.Key != nil:
+			next.Key = strings.TrimSpace(*c.Key)
+			if err := next.Check(); err != nil {
+				return http.StatusBadRequest, err
+			}
+		case s.Key == "":
+		case engine.SameOrigin(s.URL, next.URL):
+			next.Key = s.Key
+		default:
+			// The saved key is the old server's: it never goes to another address unless it is typed again.
+			return http.StatusBadRequest, errors.New(msgNewOriginKey.String())
 		}
 		s = voiceServer{Engine: "remote", Remote: next}
 		if err := saveVoiceServer(d.DataDir, s); err != nil {

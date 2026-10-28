@@ -112,3 +112,21 @@ func TestBackToBuiltinAfterRemote(t *testing.T) {
 		t.Fatalf("needs %+v", n)
 	}
 }
+
+func TestSameOrigin(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		same bool
+	}{
+		{"https://api.openai.com/v1", "https://API.OpenAI.com:443/other", true},
+		{"http://h/v1", "http://h:80", true},
+		{"https://h/v1", "http://h/v1", false},
+		{"https://h/v1", "https://h:8443/v1", false},
+		{"https://h/v1", "https://h.evil/v1", false},
+		{"https://h/v1", "not a url", false},
+	} {
+		if got := SameOrigin(c.a, c.b); got != c.same {
+			t.Errorf("%s vs %s: %v", c.a, c.b, got)
+		}
+	}
+}

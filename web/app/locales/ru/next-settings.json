@@ -403,5 +403,6 @@
   "next.settings.voice.model.large-v3-turbo": "Самая точная",
   "next.settings.voice.model.auto.sub": "По числу процессоров",
   "next.settings.voice.size.mb": "{n} МБ",
-  "next.settings.voice.size.gb": "{n} ГБ"
+  "next.settings.voice.size.gb": "{n} ГБ",
+  "next.settings.voice.remote.keyNew": "Введите ключ для нового адреса"
 }

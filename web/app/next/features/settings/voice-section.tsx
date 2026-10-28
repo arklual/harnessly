@@ -9,6 +9,8 @@ import {
   type IVoiceRemote,
   type TVoiceEngineKind,
   type TVoiceModel,
+  needsNewKey,
+  originOf,
 } from '@/next/features/settings/voice-api';
 import { t } from '@/next/i18n';
 import { VOICE_LANGS, type IVoicePrefs, type TVoiceLang } from '@/next/stores/voice';
@@ -70,6 +72,12 @@ const shownEngine = (engine: IVoiceEngine | null, drafting: boolean): TVoiceEngi
   return engine.engine;
 };
 
+const keyPlaceholder = (remote: IVoiceRemote | null, newOrigin: boolean): string => {
+  if (newOrigin) return t('next.settings.voice.remote.keyNew');
+  if (remote?.keyMask) return remote.keyMask;
+  return t('next.settings.voice.remote.keyNone');
+};
+
 interface IServerFormProps {
   remote: IVoiceRemote | null;
   busy: boolean;
@@ -83,7 +91,13 @@ const ServerForm = ({ remote, busy, onSave }: IServerFormProps) => {
   const [model, setModel] = useState(remote?.model ?? 'whisper-1');
   const [key, setKey] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const ready = url.trim() !== '' && model.trim() !== '';
+  const newOrigin = needsNewKey(remote, url);
+  const ready = url.trim() !== '' && model.trim() !== '' && (!newOrigin || key.trim() !== '');
+  const onUrl = (next: string) => {
+    // Another server: what was typed as a key for the old one is not sent to it.
+    if (originOf(next) !== originOf(url)) setKey('');
+    setUrl(next);
+  };
   const save = () => {
     if (!ready) return;
     const form: IRemoteForm = { url: url.trim(), model: model.trim() };
@@ -105,7 +119,7 @@ const ServerForm = ({ remote, busy, onSave }: IServerFormProps) => {
           autoComplete="off"
           spellCheck={false}
           placeholder="https://api.openai.com/v1"
-          onChange={(e) => setUrl(e.target.value)}
+          onChange={(e) => onUrl(e.target.value)}
         />
       </label>
       <label className="hx-voice-server__field" htmlFor={`${ids}-model`}>
@@ -129,7 +143,9 @@ const ServerForm = ({ remote, busy, onSave }: IServerFormProps) => {
           value={key}
           autoComplete="new-password"
           spellCheck={false}
-          placeholder={remote?.keyMask || t('next.settings.voice.remote.keyNone')}
+          required={newOrigin}
+          aria-invalid={newOrigin && key.trim() === '' ? true : undefined}
+          placeholder={keyPlaceholder(remote, newOrigin)}
           onChange={(e) => setKey(e.target.value)}
         />
       </label>

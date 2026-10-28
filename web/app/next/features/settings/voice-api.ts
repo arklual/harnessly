@@ -96,6 +96,19 @@ const readChange = (v: unknown): IVoiceEngine | IVoiceRefusal | null => {
   return null;
 };
 
+/** An address's origin (scheme, host, port), null when it is not an address. */
+export const originOf = (raw: string): string | null => {
+  try {
+    return new URL(raw.trim()).origin.toLowerCase();
+  } catch {
+    return null;
+  }
+};
+
+/** The saved key is kept only for the server it was saved for: another origin needs its key typed. */
+export const needsNewKey = (remote: IVoiceRemote | null, url: string): boolean =>
+  remote !== null && remote.keyMask !== '' && originOf(remote.url) !== originOf(url);
+
 const enginePath = (machine: MachineId) => runtimePath(platformPath('/voice/engine'), machine);
 
 export const loadVoiceEngine = async (machine: MachineId): Promise<IVoiceEngine | null> => {

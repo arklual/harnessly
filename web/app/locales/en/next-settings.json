@@ -401,5 +401,6 @@
   "next.settings.voice.model.large-v3-turbo": "Most accurate",
   "next.settings.voice.model.auto.sub": "By the processor count",
   "next.settings.voice.size.mb": "{n} MB",
-  "next.settings.voice.size.gb": "{n} GB"
+  "next.settings.voice.size.gb": "{n} GB",
+  "next.settings.voice.remote.keyNew": "Enter the key for the new address"
 }

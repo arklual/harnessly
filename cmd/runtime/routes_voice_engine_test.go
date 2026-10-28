@@ -91,3 +91,55 @@ func TestVoiceServerIsKeptAndItsKeyStaysOnTheMachine(t *testing.T) {
 		t.Fatalf("models: %s", body)
 	}
 }
+
+func TestVoiceServerKeyStaysWithItsOrigin(t *testing.T) {
+	if isSocket(defaultVoiceSocket) {
+		t.Skip("a recognition service is listening at the usual place on this machine")
+	}
+	dir := t.TempDir()
+	t.Cleanup(closeVoiceEngines)
+	t.Setenv("RUNTIME_VOICE_SOCKET", "")
+	t.Setenv("RUNTIME_VOICE_ENGINE", "")
+	t.Setenv("RUNTIME_VOICE_WHISPER_BIN", "/bin/true")
+	t.Setenv("RUNTIME_VOICE_FFMPEG_BIN", "/bin/true")
+	routes := voiceEngineRoutes(deps{DataDir: dir, SessionOK: func(*http.Request) bool { return true }}, newVoice(dir))
+	put := func(body string) (int, string) {
+		w := httptest.NewRecorder()
+		routes[0].Handler.ServeHTTP(w, httptest.NewRequest(http.MethodPut, platformAPI+"/voice/engine", strings.NewReader(body)))
+		return w.Code, w.Body.String()
+	}
+	const key = "sk-proj-0123456789abcdefWXYZ"
+	if c, b := put(`{"engine":"remote","url":"https://api.openai.com/v1","model":"whisper-1","key":"` + key + `"}`); c != http.StatusOK {
+		t.Fatalf("first: %d %s", c, b)
+	}
+	// Another host without a key: refused, and the key is not moved there.
+	for _, u := range []string{"https://evil.example/v1", "http://api.openai.com/v1", "https://api.openai.com:8443/v1"} {
+		if c, _ := put(`{"engine":"remote","url":"` + u + `","model":"whisper-1"}`); c != http.StatusBadRequest {
+			t.Fatalf("%s without a key: %d", u, c)
+		}
+		if s := loadVoiceServer(dir); s.URL != "https://api.openai.com/v1" || s.Key != key {
+			t.Fatalf("%s: saved %+v", u, s)
+		}
+	}
+	// The same origin (case, explicit default port, another path): the key goes along.
+	if c, b := put(`{"engine":"remote","url":"https://API.openai.com:443/v2","model":"whisper-1"}`); c != http.StatusOK {
+		t.Fatalf("same origin: %d %s", c, b)
+	}
+	if s := loadVoiceServer(dir); s.Key != key || s.URL != "https://API.openai.com:443/v2" {
+		t.Fatalf("same origin: %+v", s)
+	}
+	// A new key with a new host: the new key is taken.
+	if c, _ := put(`{"engine":"remote","url":"https://other.example/v1","model":"m","key":"sk-new-key-0000001111"}`); c != http.StatusOK {
+		t.Fatalf("new key: %d", c)
+	}
+	if s := loadVoiceServer(dir); s.Key != "sk-new-key-0000001111" || s.URL != "https://other.example/v1" {
+		t.Fatalf("new key: %+v", s)
+	}
+	// An explicit empty key on another host: saved without a key.
+	if c, _ := put(`{"engine":"remote","url":"http://127.0.0.1:8000/v1","model":"m","key":""}`); c != http.StatusOK {
+		t.Fatalf("no key: %d", c)
+	}
+	if s := loadVoiceServer(dir); s.Key != "" {
+		t.Fatalf("no key: %+v", s)
+	}
+}
