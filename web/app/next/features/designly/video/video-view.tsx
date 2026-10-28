@@ -340,6 +340,7 @@ const VideoView = (props: IVideoViewProps) => {
               onTarget={setTarget}
               onSeek={seek}
               stage={stage}
+              onSendToChat={sendToChat}
             />
           }
           context={chatContextOf(video, time, sent)}
