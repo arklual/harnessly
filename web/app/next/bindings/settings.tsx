@@ -11,6 +11,7 @@ import {
 } from '@/next/bindings/settings-agents';
 import { AppsPage, BetaPage, GeneralPage, MachinesPage } from '@/next/bindings/settings-general';
 import { NoticesPage } from '@/next/bindings/settings-notices';
+import { AsksSettingsPage } from '@/next/bindings/settings-asks';
 import { NotifyBotsPage } from '@/next/bindings/settings-notify-bots';
 import { PeersPage } from '@/next/bindings/settings-peers';
 import SettingsShell from '@/next/features/settings/settings-shell';
@@ -72,6 +73,7 @@ const SettingsScreen = ({ machine, section, name, onOpenDrawer }: ISettingsScree
       <>
         <NoticesPage />
         <NotifyBotsPage machine={machine} />
+        <AsksSettingsPage machine={machine} />
       </>
     );
   else if (active === 'accounts') body = <AccountsPage machine={machine} pages={pages} pending={pending} />;

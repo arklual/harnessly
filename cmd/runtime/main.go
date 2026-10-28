@@ -377,6 +377,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	checker, checkOn := newUpdateChecker(cfg.Standalone())
 	f.Add(updateRoutes(d, checker)...)
 	f.Add(notifyBotRoutes(d)...)
+	f.Add(askRoutes(d, ref.c)...)
 	f.Add(v2Routes(d, ref.c)...)
 	if w := webConfigFromEnv(cfg.Standalone()); w != nil {
 		f.Add(gate.Route{Match: w.matches, Handler: w.handler()})

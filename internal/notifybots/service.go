@@ -641,6 +641,9 @@ func PromptBlock(bots []Bot) string {
 	b.WriteString("\nSend with `harnessly notify send --bot \"<name>\" \"<text>\"` (add `--silent` for a message without a sound; " +
 		"`-` reads the text from stdin). Write as to a person: short, what happened and what you need from them; " +
 		"**bold**, `code` and links work. Use a bot only as its instruction says, never for routine progress, and not twice for " +
-		"the same thing. `harnessly notify list` shows the bots as they are now.\n")
+		"the same thing. `harnessly notify list` shows the bots as they are now.\n" +
+		"\nWhen you are stuck on something only a person knows or must decide, ask them through the same chats and wait for " +
+		"the answer: `harnessly ask --to <name> \"<question>\"`, or `harnessly ask approve` for an approval with buttons " +
+		"(`harnessly help ask` tells how; `harnessly ask people` lists whom you may tag).\n")
 	return b.String()
 }
