@@ -41,8 +41,8 @@ const isDrawing = (design: IDesign, working: ReadonlySet<string>) =>
 const workingOf = (list: Conversation[] | null) =>
   new Set((list ?? []).filter((c) => c.state.k === 'starting' || c.state.k === 'working').map((c) => c.id));
 
-/** Who may delete a project: the ones who may edit it; a runtime that restricts nobody names no role. */
-const DELETERS: ReadonlySet<string> = new Set(['edit', 'manage', 'owner']);
+/** Only the owner deletes a project; a runtime that restricts nobody names no role, and then the owner is who made it. */
+const DELETERS: ReadonlySet<string> = new Set(['owner']);
 
 const titleOf = (brief: string) => (brief.length > TITLE_MAX ? `${brief.slice(0, TITLE_MAX)}…` : brief);
 
@@ -58,7 +58,7 @@ const cardOf = (m: MachineId, design: IDesign, working: ReadonlySet<string>): ID
     pinned: design.pinned,
     drawing: isDrawing(design, working),
     owner: design.owner ?? null,
-    canDelete: design.role === undefined || DELETERS.has(design.role),
+    canDelete: design.role === undefined ? design.owner?.me === true : DELETERS.has(design.role),
   };
 };
 
