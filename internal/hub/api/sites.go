@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 
@@ -143,4 +145,29 @@ func (h *Hub) siteEntry(w http.ResponseWriter, r *http.Request) error {
 	w.Header().Set("Cache-Control", "no-store")
 	http.Redirect(w, r, ret.String(), http.StatusFound)
 	return nil
+}
+
+// siteCheck answers a reverse proxy that issues certificates on demand (Caddy's on_demand_tls ask): 200 when the host is
+// the sites domain or a site that exists, 404 otherwise, so that nobody can make the proxy order certificates for
+// names of their choosing. Only the hub's own host and trusted proxies may ask.
+func (h *Hub) siteCheck(w http.ResponseWriter, r *http.Request) error {
+	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	addr, err := netip.ParseAddr(ip)
+	if err != nil || !(addr.IsLoopback() || h.trusted(addr)) {
+		return httpx.ErrForbidden
+	}
+	if h.Sites.Exists(r.Context(), r.URL.Query().Get("domain")) {
+		w.WriteHeader(http.StatusOK)
+		return nil
+	}
+	return httpx.ErrNotFound
+}
+
+func (h *Hub) trusted(a netip.Addr) bool {
+	for _, p := range h.cfg.TrustedProxies {
+		if p.Contains(a) {
+			return true
+		}
+	}
+	return false
 }

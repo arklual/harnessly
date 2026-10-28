@@ -209,6 +209,20 @@ func (s *Service) Site(ctx context.Context, space, name string) (Site, error) {
 	return site, err
 }
 
+// Exists says whether the host is the bare sites domain or the address of a site that exists: what a certificate may be
+// issued for on demand.
+func (s *Service) Exists(ctx context.Context, host string) bool {
+	if HostName(host) == s.cfg.domainHost() {
+		return s.cfg.Domain != ""
+	}
+	a, ok := ParseHost(host, s.cfg.Domain)
+	if !ok {
+		return false
+	}
+	_, err := s.repo.site(ctx, a.Space, a.Site)
+	return err == nil
+}
+
 // Sites are a space's sites, the latest changed first.
 func (s *Service) Sites(ctx context.Context, space string) ([]Site, error) {
 	return s.repo.listSites(ctx, space)

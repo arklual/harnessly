@@ -232,3 +232,31 @@ func TestSitesDeployTokenOnTheHubAPI(t *testing.T) {
 		t.Fatalf("blob with a token: %s", r)
 	}
 }
+
+func TestSiteCheckForOnDemandCertificates(t *testing.T) {
+	s := hubtest.New(t, hubtest.Env("HARNESSLY_SITES_DOMAIN", "sites.example.test"))
+	owner := s.SignIn("owner@example.com")
+	_, slug := owner.NewSpace("Acme")
+	owner.Do("POST", "/api/sites/"+slug, map[string]any{"name": "shop"})
+	ask := func(domain string) int {
+		return s.Browser().Do("GET", "/api/site-check?domain="+url.QueryEscape(domain), nil).Code
+	}
+	// httptest connects from loopback, which is who may ask.
+	if c := ask("shop--" + slug + ".sites.example.test"); c != 200 {
+		t.Errorf("a site that exists: %d", c)
+	}
+	for _, d := range []string{"sites.example.test", "nosuch--" + slug + ".sites.example.test"} {
+		want := 404
+		if d == "sites.example.test" {
+			want = 200
+		}
+		if c := ask(d); c != want {
+			t.Errorf("%s: %d, want %d", d, c, want)
+		}
+	}
+	for _, d := range []string{"evil.example.net", "shop--" + slug + ".other.example.test", ""} {
+		if c := ask(d); c != 404 {
+			t.Errorf("%q: %d", d, c)
+		}
+	}
+}

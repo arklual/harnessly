@@ -168,6 +168,7 @@ func New(o Options) (*Hub, error) {
 	if h.Sites != nil {
 		h.Sites.Mount(mux)
 		mux.Handle("GET /api/site-entry", httpx.Handler(h.siteEntry))
+		mux.Handle("GET /api/site-check", httpx.Handler(h.siteCheck))
 		if !h.Sites.Subdomains() {
 			mux.Handle("/sites/", h.Sites.PathEdge())
 		}
