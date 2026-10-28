@@ -366,7 +366,9 @@ const ModelPicker = ({
               {machine && startsOn && (
                 <button type="button" className="hx-picker__vm" onClick={() => setView(VIEW.machines)}>
                   <Icon name="server" size="sm" className="hx-picker__vm-ic" />
-                  <span className="hx-picker__vm-name">{t('next.picker.machineOn', { machine: startsOn.name })}</span>
+                  <span className="hx-picker__vm-name">
+                    {t('next.picker.machineOn', { machine: startsOn.name })}
+                  </span>
                   <Icon name="chevron-right" size="sm" className="hx-picker__vm-chev" />
                 </button>
               )}
