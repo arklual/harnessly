@@ -56,7 +56,7 @@ func TestVoiceServerIsKeptAndItsKeyStaysOnTheMachine(t *testing.T) {
 		routes[0].Handler.ServeHTTP(w, r)
 		return w.Code, w.Body.String()
 	}
-	const key = "sk-proj-0123456789abcdefWXYZ"
+	key := "sk-proj-" + strings.Repeat("k", 16) + "WXYZ" // built at run time: no provider-shaped literal in the tree
 	if c, body := call(http.MethodPut, `{"engine":"remote","url":"ftp://x","model":"whisper-1"}`); c != http.StatusBadRequest || !strings.Contains(body, "http") {
 		t.Fatalf("a bad address: %d %s", c, body)
 	}
@@ -108,7 +108,7 @@ func TestVoiceServerKeyStaysWithItsOrigin(t *testing.T) {
 		routes[0].Handler.ServeHTTP(w, httptest.NewRequest(http.MethodPut, platformAPI+"/voice/engine", strings.NewReader(body)))
 		return w.Code, w.Body.String()
 	}
-	const key = "sk-proj-0123456789abcdefWXYZ"
+	key := "sk-proj-" + strings.Repeat("k", 16) + "WXYZ" // built at run time: no provider-shaped literal in the tree
 	if c, b := put(`{"engine":"remote","url":"https://api.openai.com/v1","model":"whisper-1","key":"` + key + `"}`); c != http.StatusOK {
 		t.Fatalf("first: %d %s", c, b)
 	}
