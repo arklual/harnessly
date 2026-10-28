@@ -36,6 +36,7 @@ func designDeckRoutes(d deps) []gate.JSONRoute {
 		designRoute(deckPath("/rec/finish"), a.DeckRecFinish),
 		designRoute(deckPath("/rec/edit"), a.DeckRecEdit),
 		designRoute(deckPath("/export"), a.DeckExport),
+		designRoute(deckPath("/pdf"), a.DeckPdf),
 	}
 }
 

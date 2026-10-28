@@ -110,7 +110,7 @@ const stateOf = (empty: boolean): IDeckState => ({
       ],
   guestResolved: [],
   recordings: [],
-  published: { video: false, pdf: false },
+  published: { video: false, pdf: false, pdfAuto: false, pdfBuilding: false, pdfAt: null, pdfError: null },
 });
 
 /** The runtime's deck routes, played in the page. */

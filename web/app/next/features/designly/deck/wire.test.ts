@@ -3,6 +3,7 @@ import {
   readDeckExportJob,
   readDeckPptxStyle,
   readDeckRecording,
+  readDeckPdfAnswer,
   readDeckState,
   readDeckTidied,
 } from '@/next/features/designly/deck/wire';
@@ -54,7 +55,14 @@ describe('readDeckState', () => {
       recordings: [
         { id: '01JREC', at: '2026-10-27T10:00:00Z', durationMs: 372000, state: 'done', retaken: [3] },
       ],
-      published: { video: true, pdf: false },
+      published: {
+        video: true,
+        pdf: true,
+        pdfAuto: true,
+        pdfBuilding: false,
+        pdfAt: '2026-10-27T10:00:00Z',
+        pdfError: null,
+      },
     });
     expect(state).toEqual({
       rev: 1761559200000,
@@ -76,7 +84,14 @@ describe('readDeckState', () => {
       recordings: [
         { id: '01JREC', at: '2026-10-27T10:00:00Z', durationMs: 372000, state: 'done', retaken: [3] },
       ],
-      published: { video: true, pdf: false },
+      published: {
+        video: true,
+        pdf: true,
+        pdfAuto: true,
+        pdfBuilding: false,
+        pdfAt: '2026-10-27T10:00:00Z',
+        pdfError: null,
+      },
     });
   });
 
@@ -99,7 +114,14 @@ describe('readDeckState', () => {
       script: true,
       minutes: 10,
     });
-    expect(state?.published).toEqual({ video: false, pdf: false });
+    expect(state?.published).toEqual({
+      video: false,
+      pdf: false,
+      pdfAuto: false,
+      pdfBuilding: false,
+      pdfAt: null,
+      pdfError: null,
+    });
   });
 
   it('leaves out malformed items and clamps a pin into the slide', () => {
@@ -127,6 +149,24 @@ describe('readDeckState', () => {
     expect(readDeckState(null)).toBeNull();
     expect(readDeckState([1])).toBeNull();
     expect(readDeckState('deck')).toBeNull();
+  });
+});
+
+describe('readDeckPdfAnswer', () => {
+  it('reads the published state the PDF route answers', () => {
+    expect(readDeckPdfAnswer({ published: { pdf: false, pdfAuto: true, pdfBuilding: true } })).toEqual({
+      video: false,
+      pdf: false,
+      pdfAuto: true,
+      pdfBuilding: true,
+      pdfAt: null,
+      pdfError: null,
+    });
+  });
+
+  it('is null for an answer without the published state', () => {
+    expect(readDeckPdfAnswer({ ok: true })).toBeNull();
+    expect(readDeckPdfAnswer(null)).toBeNull();
   });
 });
 

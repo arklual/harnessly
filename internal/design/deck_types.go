@@ -297,10 +297,16 @@ type DeckChapter struct {
 	T     int64  `json:"t"`
 }
 
-// DeckPublished says what guests may read: .media/published/video.mp4 and deck.pdf.
+// DeckPublished says what guests may read: .media/published/video.mp4 and deck.pdf. PDFAuto: the PDF is kept up to
+// date for guests (deckpdfauto.go); PDFBuilding: a newer one is being built or is about to be; PDFAt: when the
+// published one was built from (RFC 3339), null without one; PDFError: why the last build failed, null when it did not.
 type DeckPublished struct {
-	Video bool `json:"video"`
-	PDF   bool `json:"pdf"`
+	Video       bool    `json:"video"`
+	PDF         bool    `json:"pdf"`
+	PDFAuto     bool    `json:"pdfAuto"`
+	PDFBuilding bool    `json:"pdfBuilding"`
+	PDFAt       *string `json:"pdfAt"`
+	PDFError    *string `json:"pdfError"`
 }
 
 // DeckState is the answer of GET /design/deck. Rev is the newest mtime (ms) of the deck's files: the page polls every

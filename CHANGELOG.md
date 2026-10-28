@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Presentations: sharing a deck never waits for its PDF. The link is made and can be copied at once; the runtime keeps
+  the guests' PDF (`POST /design/deck/pdf`, a marker in `.media/pdf-auto`), builds it in the background, again a few
+  seconds after the deck stops changing, and publishes each build the usual way. The share sheet says how the PDF is
+  doing in one quiet line, and an open guest page offers the PDF as soon as it is there (TCK-3206).
 - Design: the model of a presentation: settings in `meta/deck.json` with `deck-theme.css` written from them, speaker notes and
   team and guest comments one file each, the deck, settings, notes, dictation-tidy, comments and company-template
   (`.pptx` colours, fonts, layouts) routes, the deck lines of the agent's create prompt and guide, and

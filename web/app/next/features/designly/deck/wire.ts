@@ -15,6 +15,7 @@ import {
   type IDeckEdit,
   type IDeckExportJob,
   type IDeckPptxStyle,
+  type IDeckPublished,
   type IDeckRecMeta,
   type IDeckRecording,
   type IDeckRecordingInfo,
@@ -128,10 +129,26 @@ const readRecInfo = (r: TRecord): IDeckRecordingInfo | null => {
   };
 };
 
+/** What guests may read of a deck (GET /design/deck's `published`, POST /design/deck/pdf's answer). */
+export const readDeckPublished = (v: unknown): IDeckPublished => {
+  const p = isRecord(v) ? v : {};
+  return {
+    video: bool(p.video),
+    pdf: bool(p.pdf),
+    pdfAuto: bool(p.pdfAuto),
+    pdfBuilding: bool(p.pdfBuilding),
+    pdfAt: textOrNull(p.pdfAt, 40),
+    pdfError: textOrNull(p.pdfError),
+  };
+};
+
+/** POST /design/deck/pdf: `{published}`; null when the answer is not that. */
+export const readDeckPdfAnswer = (v: unknown): IDeckPublished | null =>
+  isRecord(v) && isRecord(v.published) ? readDeckPublished(v.published) : null;
+
 /** GET /design/deck; null when the answer is not a deck. */
 export const readDeckState = (v: unknown): IDeckState | null => {
   if (!isRecord(v)) return null;
-  const published = isRecord(v.published) ? v.published : {};
   return {
     rev: num(v.rev),
     settings: readDeckSettings(v.settings),
@@ -141,7 +158,7 @@ export const readDeckState = (v: unknown): IDeckState | null => {
     comments: (Array.isArray(v.comments) ? v.comments : []).flatMap((x) => readDeckComment(x) ?? []),
     guestResolved: strings(v.guestResolved, 80),
     recordings: records(v.recordings).flatMap((x) => readRecInfo(x) ?? []),
-    published: { video: bool(published.video), pdf: bool(published.pdf) },
+    published: readDeckPublished(v.published),
   };
 };
 

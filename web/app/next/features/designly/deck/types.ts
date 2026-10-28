@@ -175,6 +175,14 @@ export interface IDeckChapter {
 export interface IDeckPublished {
   video: boolean;
   pdf: boolean;
+  /** The PDF is kept up to date for guests: the runtime builds it again when the deck changes. */
+  pdfAuto: boolean;
+  /** A newer PDF is being built (or is about to be: the deck changed since the published one). */
+  pdfBuilding: boolean;
+  /** When the published PDF was built from (ISO); null without one. */
+  pdfAt: string | null;
+  /** Why the last build failed, in the runtime's words; null when it did not. */
+  pdfError: string | null;
 }
 
 /** GET /design/deck. `rev` moves whenever a deck file changes. */

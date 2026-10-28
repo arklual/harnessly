@@ -9,6 +9,7 @@ import {
   readDeckComment,
   readDeckExportJob,
   readDeckPptxStyle,
+  readDeckPdfAnswer,
   readDeckRecording,
   readDeckSettings,
   readDeckSlide,
@@ -20,6 +21,7 @@ import type {
   IDeckEdit,
   IDeckExportJob,
   IDeckPptxStyle,
+  IDeckPublished,
   IDeckRecording,
   IDeckSettings,
   IDeckSlide,
@@ -259,6 +261,17 @@ export const fetchDeckExport = async (
       await runtimeJson(m, deck(`/export?${q({ artifact, job })}`), { signal, cache: 'no-store' }),
     ),
   );
+
+/**
+ * Starts or stops keeping the deck's PDF for guests (needs the edit role). It answers at once: the runtime builds the
+ * PDF in the background and again whenever the deck changes, and publishes each build for the guests.
+ */
+export const putDeckPdfAuto = async (
+  m: MachineId,
+  artifact: string,
+  auto: boolean,
+): Promise<IDeckPublished> =>
+  must(readDeckPdfAnswer(await runtimeJson(m, deck('/pdf'), postJson({ artifact, auto }))));
 
 /** Where a finished export downloads from (an attachment named after the deck). */
 export const deckExportHref = (m: MachineId, artifact: string, job: string) =>
