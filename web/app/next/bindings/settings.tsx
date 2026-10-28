@@ -15,6 +15,7 @@ import { AsksSettingsPage } from '@/next/bindings/settings-asks';
 import { NotifyBotsPage } from '@/next/bindings/settings-notify-bots';
 import { PeersPage } from '@/next/bindings/settings-peers';
 import { SafePage } from '@/next/bindings/settings-safe';
+import { TakesPage } from '@/next/bindings/settings-takes';
 import SettingsShell from '@/next/features/settings/settings-shell';
 import { t } from '@/next/i18n';
 import type { MachineId } from '@/next/protocol/v2';
@@ -78,6 +79,7 @@ const SettingsScreen = ({ machine, section, name, onOpenDrawer }: ISettingsScree
       </>
     );
   else if (active === 'safe') body = <SafePage machine={machine} now={now} />;
+  else if (active === 'takes') body = <TakesPage now={now} />;
   else if (active === 'accounts') body = <AccountsPage machine={machine} pages={pages} pending={pending} />;
   else if (active === 'claude' || active === 'codex')
     body = (

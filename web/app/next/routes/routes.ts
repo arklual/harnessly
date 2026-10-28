@@ -20,6 +20,7 @@ export const SETTINGS_SECTIONS = [
   'general',
   'notifications',
   'safe',
+  'takes',
   'accounts',
   'claude',
   'codex',

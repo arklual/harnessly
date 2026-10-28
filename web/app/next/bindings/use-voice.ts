@@ -485,5 +485,7 @@ export const useVoice = (
         : undefined,
     onCancelRecording: cancel,
     onFinishRecording: finish,
+    /** Puts a text after what is in the field (a take's text from «Записи»). */
+    insert: (said: string) => latest.current.setText(join(fieldNow(), said)),
   };
 };

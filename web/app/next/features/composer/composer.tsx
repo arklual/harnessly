@@ -19,7 +19,7 @@ import { isStashKey, KEY_ACTION, keyAction } from '@/next/features/composer/keys
 import LimitsChip from '@/next/features/limits/limits-chip';
 import type { LimitsView } from '@/next/features/limits/model';
 import ModelPicker, { type IModelPickerProps } from '@/next/features/composer/model-picker';
-import PlusMenu, { type IPlusAttach } from '@/next/features/composer/plus-menu';
+import PlusMenu, { type IPlusAttach, type IPlusTakes } from '@/next/features/composer/plus-menu';
 import type { IStash } from '@/next/features/composer/stash-list';
 import { RefChips, type IRefChip } from '@/next/features/chat/ref-chips';
 import { usePromptHistory } from '@/next/features/composer/prompt-history';
@@ -106,6 +106,8 @@ export interface IComposerProps {
   attach?: IPlusAttach | null;
   /** Drafts put aside («Отложить черновик», ⌘⇧S); without it the field has no such thing. */
   stash?: IStash | null;
+  /** TCK-3244. The person's recordings in «+»; without it there is no «Записи». */
+  takes?: IPlusTakes | null;
   recording: Recording | null;
   /** Voice input; without it the microphone is not offered. `at`: the caret in the field, where the words go. */
   onMic?: (at?: number) => void;
@@ -675,6 +677,7 @@ const Composer = (props: IComposerProps) => {
               onPrompts={history.show}
               attach={props.attach}
               stash={props.stash}
+              takes={props.takes}
             />
             {picker && <ModelPicker {...picker} />}
             {props.limits && <LimitsChip view={props.limits} />}

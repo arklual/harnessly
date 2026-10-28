@@ -13,6 +13,13 @@ export interface IRelease {
 
 export const RELEASES = [
   {
+    id: '2026-10-28e',
+    items: [
+      { key: 'takes', icon: 'mic' },
+      { key: 'keep', icon: 'history' },
+    ],
+  },
+  {
     id: '2026-10-28d',
     items: [
       { key: 'edit', icon: 'pencil' },

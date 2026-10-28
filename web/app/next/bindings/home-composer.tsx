@@ -32,6 +32,7 @@ import {
 } from '@/next/stores/mentions';
 import { limitsOf } from '@/next/stores/machines';
 import { useVoice } from '@/next/bindings/use-voice';
+import { useTakesMenu } from '@/next/bindings/use-takes';
 import DockBar from '@/next/features/composer/dock-bar';
 import { useEnterSends } from '@/next/stores/me';
 import { useDefaultCwd } from '@/next/stores/projects';
@@ -77,7 +78,8 @@ const HomeComposer = ({
   const mentions = useMentions(NEW_CHAT);
   const stash = useFieldStash(NEW_CHAT);
   const uploads = useUploads(machine, NEW_CHAT, files);
-  const { notice: voiceNotice, ...voice } = useVoice(machine, text, setText, read);
+  const { notice: voiceNotice, insert, ...voice } = useVoice(machine, text, setText, read);
+  const takes = useTakesMenu(insert);
   const [creating, setCreating] = useState(false);
   // Enter pressed before the machine's list arrives waits for it and then sends, instead of being lost.
   const waiting = useRef<(() => void) | null>(null);
@@ -275,6 +277,7 @@ const HomeComposer = ({
             onRemoveQuote={(id) => removeMention(NEW_CHAT, id)}
             inputRef={field}
             stash={stash}
+            takes={voice.onMic ? takes : null}
             attachments={uploads.attachments}
             onFiles={uploads.onFiles}
             onRemoveAttachment={uploads.onRemove}
