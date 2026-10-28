@@ -103,6 +103,11 @@ DESIGN PROJECTS
   harnessly design kit list                              the installed kits
   harnessly design engine fetch     fetch the board engine with your own Claude account ("design engine --help")
   harnessly design engine status    what this machine has for designs: engine, browser, ffmpeg
+  harnessly design video get <project>        a video: scenes with start, length, transition, moments, open comments
+  harnessly design video scene add|set ...    a scene's title and length (8s, 1.5s, auto), the fade into it
+  harnessly design video frame <project> <scene> --at 2.4s | --strip 0:6:1s
+                                    jpg files of a scene at a time, to open with Read
+  harnessly design video check|render|comments ...   lint the scenes, render the mp4, read the comments ("design video --help")
   <page> is a page's id, its file or its title. project/canvas.json is built from meta/: do not edit it by hand.
 
 HTTP API
@@ -213,6 +218,14 @@ artifact.json, never a board or an asset, and gives the same ids however often i
 
   harnessly design migrate --dry-run --library /srv/design
   harnessly design migrate --library /srv/design
+
+A video (a project of the kind video) is a deck whose boards are scenes; its commands are in "harnessly design video --help":
+
+  harnessly design video get shop-video
+  harnessly design video scene set shop-video "Intro" --dur 8s
+  harnessly design video frame shop-video "Intro" --strip 0:6:1s --format 9:16
+  harnessly design video check shop-video --scene "Intro"
+  harnessly design video render shop-video --draft --wait
 `,
 	"hook": `harnessly hook design-guard
 
