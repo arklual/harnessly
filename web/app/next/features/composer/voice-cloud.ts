@@ -1,4 +1,4 @@
-// TCK-3244. The person's recordings in the cluster (…/voice on the gateway, llm-platform's ai_voice_takes): what the
+// TCK-3244. The person's recordings in the cluster (…/voice on the gateway, the cloud's ai_voice_takes): what the
 // browser keeps goes there once it is over, so a recording outlives the browser and the machine. The audio is kept 30
 // days, the text for good. Standalone there is no such route: the answer reads as «not here» and the takes stay in
 // the browser only.
