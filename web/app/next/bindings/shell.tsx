@@ -52,7 +52,6 @@ import ChatStage from '@/next/features/shell/chat-stage';
 import QuietChat from '@/next/bindings/quiet-chat';
 import { PHONE_QUERY } from '@/next/features/shell/gestures';
 import Greeting from '@/next/features/shell/greeting';
-import StartMachine from '@/next/features/shell/start-machine';
 import HomeTools, { type IHomeTool } from '@/next/features/shell/home-tools';
 import { PeopleBlock } from '@/next/bindings/asks';
 import RailChats from '@/next/features/sidebar/rail-chats';
@@ -456,10 +455,22 @@ const Shell = ({ owner }: IShellProps) => {
   // «/resume» in the field opens the same list of earlier sessions as the start page's link.
   useUiRequest(UI_REQUEST.resume, resumeDialog.show);
   const newChatProject = useNewChatProject();
-  // TCK-3194: the machine the next chat starts on, the default (the picked one) unless another was picked for it; a
+  // TCK-3194: the machine the next chat starts on, the default one unless another was picked for it; a
   // pick of a machine that cannot take a chat now is no pick.
   const newChatMachine = useNewChatMachine();
   const startOn = model.startMachines.find((m) => m.id === newChatMachine && !m.off)?.id ?? model.active;
+  // Picked in the model's popover, for a person with several machines; the default one is no pick.
+  const startPick = useMemo(
+    () =>
+      startOn && model.startMachines.length > 1
+        ? {
+            current: startOn,
+            choices: model.startMachines,
+            onPick: (id: string) => newChatMachineStore.set(id === model.startMachines[0]?.id ? null : id),
+          }
+        : null,
+    [startOn, model.startMachines],
+  );
   // A project picked for the next chat that the list no longer has is no pick.
   const newChatInto = model.projects?.find((project) => project.id === newChatProject) ?? null;
   const newChatName = newChatInto?.name ?? null;
@@ -717,21 +728,13 @@ const Shell = ({ owner }: IShellProps) => {
           onResume={resumeDialog.show}
           into={into}
           tools={<HomeTools tools={homeTools} />}
-          machine={
-            startOn && (
-              <StartMachine
-                choices={model.startMachines}
-                current={startOn}
-                onPick={(id) => newChatMachineStore.set(id === model.active ? null : id)}
-              />
-            )
-          }
           composer={
             <HomeComposer
               machine={startOn}
               conversations={model.conversations}
               projectId={newChatInto?.id ?? null}
               resolveProject={model.personSidebar ? machineProjectOf : undefined}
+              machines={startPick}
               onCreated={(id) => {
                 newChatProjectStore.set(null);
                 newChatMachineStore.set(null);

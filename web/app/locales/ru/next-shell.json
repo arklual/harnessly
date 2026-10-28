@@ -879,8 +879,6 @@
   "next.groupMenu.delete": "Удалить группу",
   "next.newChat.inProject": "В проекте «{project}»",
   "next.newChat.inProjectClear": "Начать вне проекта",
-  "next.newChat.onMachine": "На машине {machine}",
-  "next.newChat.onMachinePick": "Машина для нового чата",
   "next.profileSidebar.notReady": "Проекты и избранное ещё загружаются — попробуйте через пару секунд",
   "next.profileSidebar.failed": "Не удалось сохранить проекты и избранное — проверьте связь и повторите",
   "next.profileSidebar.conflict": "Проекты и избранное только что изменились на другом устройстве — повторите действие",
