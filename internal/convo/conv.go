@@ -637,8 +637,8 @@ func (c *conv) feedUpdateOf(u feed.Update, live, past bool, now time.Time) {
 			// A transcript read whole does not know where its entries began; the message in flight takes the first.
 			offset = math.MaxInt64
 		}
-		text := ""
-		if e, ok := c.fd.Entry(s.EntryID); ok {
+		text := s.Text
+		if e, ok := c.fd.Entry(s.EntryID); ok && text == "" {
 			text = e.Text
 		}
 		client, ch := c.box.UserEntryText(s.EntryID, text, offset, turn, now)

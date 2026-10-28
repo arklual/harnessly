@@ -477,6 +477,10 @@ func (b *Box) UserEntryText(entryID, text string, offset int64, turn *string, no
 		if !ours || offset < r.TypedOffset {
 			continue
 		}
+		if prefixed(text) && !takes(text, r.Message.Text) {
+			// A command line in the transcript («/compact», «! ls») is the message that was typed as it, nobody else's.
+			continue
+		}
 		if st.K == wire.MsgTyping {
 			r.Submitted = true
 			b.typing = false

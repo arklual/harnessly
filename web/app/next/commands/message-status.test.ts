@@ -158,6 +158,21 @@ describe('the page asks the runtime where a late message is', () => {
     expect(rt.statusAsks).toEqual([['m-typed', 'm-steer'], ['m-steer']]);
   });
 
+  it('TCK-3266: a queued message whose frames the page missed is asked about too, and leaves the strip once done', async () => {
+    const { rt, m } = await openChat();
+    const data = rt.convs.get(CONV)!;
+    applyMessage(m, {
+      ...record('m-q', { k: 'queued', position: 1, reason: 'blocked-text', wait: null }, 2),
+    });
+    expect(waitsInQueue(msg('m-q'), 'working')).toBe(true);
+    // The agent took it and answered; the frames that said so never came (the chat's channel was refused).
+    data.messages = [record('m-q', { k: 'done', turnId: 'c:0f0e0d0c-0000-4000-8000-000000000003#0' }, 6)];
+    await vi.advanceTimersByTimeAsync(35_100);
+    expect(rt.statusAsks).toEqual([['m-q']]);
+    expect(msg('m-q')).toMatchObject({ rev: 6, state: { k: 'done' } });
+    expect(waitsInQueue(msg('m-q'), 'working')).toBe(false);
+  });
+
   it('an older runtime without the status page decides nothing: the message waits and is asked about again later', async () => {
     const { rt, m } = await openChat();
     rt.statusPage = false;
