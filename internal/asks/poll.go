@@ -15,13 +15,20 @@ import (
 
 const defaultPollWait = 25 * time.Second
 
-var errPause = 2 * time.Second
+const defaultErrPause = 2 * time.Second
 
 func (s *Service) pollWait() time.Duration {
 	if s.PollWait > 0 {
 		return s.PollWait
 	}
 	return defaultPollWait
+}
+
+func (s *Service) errPause() time.Duration {
+	if s.ErrPause > 0 {
+		return s.ErrPause
+	}
+	return defaultErrPause
 }
 
 // Start resumes the pollers of the asks that wait (after a restart of the runtime).
@@ -121,11 +128,11 @@ func (s *Service) poll(ctx context.Context, botID string) {
 				continue
 			}
 			// The binding reads now, the webhook is set, a network hiccup or Telegram's 429: later.
-			pause(errPause)
+			pause(s.errPause())
 			continue
 		}
 		if len(updates) == 0 && time.Since(asked) < s.pollWait()/10 {
-			pause(errPause)
+			pause(s.errPause())
 		}
 		next := offset
 		for _, u := range updates {
