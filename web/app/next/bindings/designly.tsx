@@ -27,7 +27,6 @@ import { useStartChoice } from '@/next/bindings/use-start-choice';
 import { rememberChoice } from '@/next/features/composer/start-choice';
 import { useVoice } from '@/next/bindings/use-voice';
 import { DECK_NEW_DRAFT } from '@/next/features/designly/deck/deck-create';
-import { VIDEO_NEW_DRAFT } from '@/next/features/designly/video/video-create';
 import { setDraftText } from '@/next/stores/drafts';
 import { t } from '@/next/i18n';
 
@@ -282,12 +281,6 @@ const DesignlyView = ({ machine }: IDesignlyViewProps) => {
           if (brief.trim()) setDraftText(DECK_NEW_DRAFT, brief);
           setBrief('');
           goTo({ kind: ROUTE.designlyNew });
-        },
-        onVideo: () => {
-          // The brief typed so far goes with the person to the video's create screen.
-          if (brief.trim()) setDraftText(VIDEO_NEW_DRAFT, brief);
-          setBrief('');
-          goTo({ kind: ROUTE.videoNew });
         },
         voice: {
           recording: voice.recording,

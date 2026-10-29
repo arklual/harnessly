@@ -30,7 +30,6 @@ import (
 	"github.com/ly-solutions/harnessly/internal/providers"
 	"github.com/ly-solutions/harnessly/internal/sessionmeta"
 	"github.com/ly-solutions/harnessly/internal/shots"
-	"github.com/ly-solutions/harnessly/internal/sources"
 	"github.com/ly-solutions/harnessly/internal/state"
 	"github.com/ly-solutions/harnessly/internal/tmux"
 	"github.com/ly-solutions/harnessly/internal/voice"
@@ -110,8 +109,6 @@ func newV2Live(d deps, c *core) *v2Live {
 	}
 	// A chat held on its usage limit goes on at the reset, and one a restart cut short goes on (runtime-settings).
 	features = append(features, wire.FeatureAutoContinue)
-	// What a chat made (docs, boards, designs) is read off its transcript: GET .../made.
-	features = append(features, wire.FeatureMade)
 	// Dictation is announced when this machine is set up for it at start: ffmpeg and the recognition service's socket.
 	var dictation *voice.Server
 	if dv := newVoice(d.DataDir); dv.Available() {
@@ -197,16 +194,8 @@ func newV2Live(d deps, c *core) *v2Live {
 	v.srv.MachineTool = v2MachineTool{ref: d.MachineKit}
 	v.srv.Apps = v2Apps{d: d}
 	handlers, _ := handlersFor(d)
-	// One index of each transcript serves the merge request links of a message and what the chat made.
-	chatSources := &sources.Route{Links: sourceLinks(), Home: d.Home}
-	v.srv.Made = v2Made{record: v.rt.Record, read: chatSources.ReadBudget, designs: func() madeDesigns {
-		if v.designly == nil {
-			return nil
-		}
-		return madeLibrary{d: v.designly}
-	}}.Made
 	checker := newMRChecker(handlers.S)
-	open := v2Open{record: v.rt.Record, targets: panelTargets(), mrLinks: transcriptMRs(chatSources), mr: checker.lookup, projects: checker.projects, state: &mrState{}}
+	open := v2Open{record: v.rt.Record, targets: panelTargets(), mrLinks: transcriptMRs(d.Home), mr: checker.lookup, projects: checker.projects, state: &mrState{}}
 	v.srv.Open = open.Open
 	v.srv.OpenAll = open.OpenAll
 	v.srv.AgentSettings = newV2AgentSettings(d)
@@ -464,11 +453,8 @@ func (v *v2Live) importProjects() {
 func legacyTabOf(record func(string) (wire.Conversation, bool), parse func(string) (string, string, string, bool),
 	conv string) (wire.LegacyTab, error) {
 	rec, ok := record(conv)
-	if !ok {
+	if !ok || rec.Session == "" {
 		return wire.LegacyTab{}, convo.ErrNotFound
-	}
-	if rec.Session == "" {
-		return wire.LegacyTab{}, wire.ErrNoTab
 	}
 	// A tab taken over from Legacy is the conversation itself, whatever the prefix its session was named with.
 	ws, _, tab, ok := parse(rec.Session)

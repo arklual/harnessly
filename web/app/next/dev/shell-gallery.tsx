@@ -189,8 +189,6 @@ const PANE_GROUPS = [
 const PANE_PORTS = [
   {
     port: 9150,
-    pid: null,
-    owner: null,
     command: 'python3',
     cwd: null,
     group: 'other',
@@ -202,8 +200,6 @@ const PANE_PORTS = [
   },
   {
     port: 5173,
-    pid: null,
-    owner: null,
     command: 'node',
     cwd: null,
     group: 'chat',
@@ -215,8 +211,6 @@ const PANE_PORTS = [
   },
   {
     port: 3000,
-    pid: null,
-    owner: null,
     command: 'node',
     cwd: null,
     group: 'other',
@@ -318,17 +312,6 @@ const GalleryPane = ({
           portsError={null}
           onRetryPorts={() => {}}
           reloadKey={0}
-          onFrameLoad={() => {}}
-          signIn="none"
-          onSignIn={() => {}}
-          onSignInRefresh={() => {}}
-          theme="light"
-          title={null}
-          pins={[{ text: 'my.test.ticksly.ru', name: 'Admin (test)' }]}
-          visits={[]}
-          onPin={() => {}}
-          onUnpin={() => {}}
-          onWantPorts={() => {}}
           onGo={() => {}}
           onHistory={() => {}}
           onReload={() => {}}

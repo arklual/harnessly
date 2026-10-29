@@ -47,7 +47,7 @@ import { formatAnnotation, withAnnotations } from '@/next/features/designly/anno
 import {
   DECK_CTX_ID,
   deckContextQuote,
-  formatChatContext,
+  formatDeckContext,
   type IDeckChatContext,
 } from '@/next/features/designly/deck/chat-context';
 import { anchorItems } from '@/next/features/designly/note-anchor';
@@ -428,7 +428,7 @@ export const useSiteStage = ({
           port: port ?? 0,
         }),
       ),
-      ...(deckCtx ? [formatChatContext(notes.length + 1, deckCtx)] : []),
+      ...(deckCtx ? [formatDeckContext(notes.length + 1, deckCtx.text)] : []),
     ]);
   const afterSend = () => {
     setSawRun(false);
@@ -670,10 +670,7 @@ export const useSiteStage = ({
     chatW,
     context: (ctx) =>
       setDeckCtx((have) =>
-        have?.label === ctx?.label &&
-        have?.text === ctx?.text &&
-        have?.selected === ctx?.selected &&
-        have?.block === ctx?.block
+        have?.label === ctx?.label && have?.text === ctx?.text && have?.selected === ctx?.selected
           ? have
           : ctx && { ...ctx, selected: ctx.selected === true },
       ),

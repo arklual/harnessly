@@ -8,7 +8,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
-	"github.com/ly-solutions/harnessly/internal/outputs"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
@@ -525,7 +524,7 @@ func (b *builder) touch(o *jsvalue.Object, tool string) {
 		return
 	}
 	if op != wire.FileRead {
-		if out, made := outputs.Wrote(p, op == wire.FileCreated); made {
+		if out, made := wrote(p, op == wire.FileCreated); made {
 			addOutput(cur, out)
 		}
 	}

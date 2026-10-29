@@ -476,7 +476,5 @@
   "next.loginCard.retry": "Send again",
   "next.cleared.login": "The sign-in menu was open in the terminal — closed it to send the message",
   "next.cleared.model": "The model picker was open in the terminal — closed it to send the message",
-  "next.cleared.effort": "The effort setting was open in the terminal — closed it to send the message",
-  "next.message.copy": "Copy",
-  "next.message.copied": "Copied"
+  "next.cleared.effort": "The effort setting was open in the terminal — closed it to send the message"
 }

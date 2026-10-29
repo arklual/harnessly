@@ -727,10 +727,3 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
     reads who is signed in from `GET /api/v2/agent-settings/{provider}` (`account`), as before. Writes are same-origin
     only; no answer carries a code or a key, and the code and the key are not logged. Claude takes no API key this way:
     `console` is its sign-in for API billing.
-67. **What the chat made.** `GET /api/v2/conversations/{id}/made` answers `{items, complete}`: the docs, boards and
-    designs the chat made, opened or changed, newest first, at most 60. An item is `{kind: doc|board|design, ref,
-    title, op: created|changed, at, cover, designKind}`; `ref` is the page's URL for a doc or a board (a board keeps its
-    `?k=` key, which opens it: never draw it) and the design's id for a design; `title` is "" when unknown; `cover` and
-    `designKind` are null unless the item is a design. Designs are only those the person may see. `complete: false`
-    means the runtime is still reading a long transcript: ask again soon. An unknown conversation is `refused{not-found}`.
-    A runtime that serves it announces `made`; without it the route is a 404.

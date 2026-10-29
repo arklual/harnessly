@@ -15,7 +15,7 @@
       "enum": [
         "queue", "steer", "questions", "permissions", "background", "model", "voice", "files", "checkpoints",
         "designly", "search", "vault", "push", "terminal", "machine", "apps", "settings", "drafts", "queue-move", "apps-hub", "terminal-stop", "rewind", "fork", "handoff",
-        "auto-continue", "made"
+        "auto-continue"
       ]
     },
     "Reach": {"enum": ["online", "unreachable", "unknown"]},
@@ -304,7 +304,7 @@
       ]
     },
     "RetryableRefuseCode": {"enum": ["machine-offline", "rate-limited", "internal", "timeout"]},
-    "HttpKind": {"enum": ["hello", "turns", "entries", "output", "upload", "dirs", "sessions", "terminals", "terminal", "voice", "designlyCreate", "designlyLibrary", "designlySystems", "designlyPin", "files", "file", "tasks", "legacy", "open", "openRefs", "made", "messageStatus", "context", "search", "digest", "machineStats", "machineStop", "apps", "agentSettings", "runtimeSettings", "rewindPlan", "handoffDraft", "profiles", "profileKey", "profileTest", "login", "loginOK"]},
+    "HttpKind": {"enum": ["hello", "turns", "entries", "output", "upload", "dirs", "sessions", "terminals", "terminal", "voice", "designlyCreate", "designlyLibrary", "designlySystems", "designlyPin", "files", "file", "tasks", "legacy", "open", "openRefs", "messageStatus", "context", "search", "digest", "machineStats", "machineStop", "apps", "agentSettings", "runtimeSettings", "rewindPlan", "handoffDraft", "profiles", "profileKey", "profileTest", "login", "loginOK"]},
     "Channel": {"type": "string", "pattern": "^(machine|convs|conv:tab-[A-Za-z0-9_-]+)$"},
     "EntryId": {"type": "string", "pattern": "^((c:[0-9a-f-]+|x:[0-9]+)#[0-9]+|live:(c:[0-9a-f-]+|x:[0-9]+)#[0-9]+)$"},
     "TurnId": {"type": "string", "pattern": "^(c:[0-9a-f-]+|x:[0-9]+)#[0-9]+$"},
@@ -536,7 +536,7 @@
         "createdAt": {"type": "integer", "minimum": 0}
       }
     },
-    "DesignKind": {"enum": ["site", "slides", "ds", "video"]},
+    "DesignKind": {"enum": ["site", "slides", "ds"]},
     "DesignlyCreate": {
       "type": "object",
       "required": ["title", "brief", "kind", "provider", "model", "effort", "designSystem"],
@@ -550,7 +550,6 @@
         "effort": {"oneOf": [{"$ref": "#/$defs/Effort"}, {"type": "null"}]},
         "designSystem": {"oneOf": [{"type": "string", "minLength": 1, "maxLength": 200}, {"type": "null"}]},
         "deck": {"$ref": "#/$defs/DesignlyDeck"},
-        "video": {"$ref": "#/$defs/DesignlyVideo"},
         "attachmentIds": {"type": "array", "maxItems": 20, "items": {"type": "string", "minLength": 1}}
       }
     },
@@ -565,17 +564,6 @@
         "tone": {"$ref": "#/$defs/DesignDeckTone"},
         "script": {"type": "boolean"},
         "style": {"oneOf": [{"$ref": "#/$defs/DesignlyDeckStyle"}, {"type": "null"}]}
-      }
-    },
-    "DesignVideoFormat": {"enum": ["16:9", "9:16"]},
-    "DesignlyVideo": {
-      "type": "object",
-      "required": ["formats", "seconds", "subs"],
-      "additionalProperties": false,
-      "properties": {
-        "formats": {"type": "array", "minItems": 1, "maxItems": 2, "items": {"$ref": "#/$defs/DesignVideoFormat"}},
-        "seconds": {"oneOf": [{"type": "integer", "minimum": 15, "maximum": 300}, {"type": "null"}]},
-        "subs": {"type": "boolean"}
       }
     },
     "DesignlyDeckStyle": {
@@ -1153,30 +1141,6 @@
             }
           }
         }
-      }
-    },
-    "MadeKind": {"enum": ["doc", "board", "design"]},
-    "MadeItem": {
-      "type": "object",
-      "required": ["kind", "ref", "title", "op", "at", "cover", "designKind"],
-      "additionalProperties": false,
-      "properties": {
-        "kind": {"$ref": "#/$defs/MadeKind"},
-        "ref": {"type": "string", "minLength": 1},
-        "title": {"type": "string"},
-        "op": {"$ref": "#/$defs/OutputOp"},
-        "at": {"type": "integer", "minimum": 0},
-        "cover": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
-        "designKind": {"oneOf": [{"$ref": "#/$defs/DesignKind"}, {"type": "null"}]}
-      }
-    },
-    "ChatMade": {
-      "type": "object",
-      "required": ["items", "complete"],
-      "additionalProperties": false,
-      "properties": {
-        "items": {"type": "array", "maxItems": 60, "items": {"$ref": "#/$defs/MadeItem"}},
-        "complete": {"type": "boolean"}
       }
     },
     "FileKind": {"enum": ["file", "directory"]},
@@ -3807,15 +3771,6 @@
           "properties": {
             "http": {"const": "openRefs"},
             "response": {"oneOf": [{"$ref": "#/$defs/OpenedRefs"}, {"$ref": "#/$defs/Refusal"}]}
-          }
-        },
-        {
-          "type": "object",
-          "required": ["http", "response"],
-          "additionalProperties": false,
-          "properties": {
-            "http": {"const": "made"},
-            "response": {"oneOf": [{"$ref": "#/$defs/ChatMade"}, {"$ref": "#/$defs/Refusal"}]}
           }
         },
         {
