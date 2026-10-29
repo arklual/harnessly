@@ -20,7 +20,7 @@ const show = (comments: IDeckGuestComments) =>
     />,
   );
 
-/** A pick as the board sends it since TCK-3206: with the point it was made at. */
+/** A pick as the board sends it now: with the point it was made at. */
 const picked = {
   type: 'tk:picked',
   selector: 'h1',
