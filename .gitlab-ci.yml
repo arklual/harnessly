@@ -260,6 +260,8 @@ oss-leak-check:
     GIT_DEPTH: "1"
   script:
     - curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar -xz -C /tmp gitleaks
+    # The runner keeps its clone between jobs, and the branch of the last run with it: the export refuses one that exists.
+    - git branch -D oss/ci-check 2>/dev/null || true
     - OSS_BASE=HEAD OSS_BRANCH=oss/ci-check OSS_AUTHOR_NAME=ci OSS_AUTHOR_EMAIL=ci@example.com GITLEAKS=/tmp/gitleaks tools/oss-export.sh HEAD
 
 # The web page: lint, types, tests and the build of both bundles (what GitHub Actions does). The hub image builds the
