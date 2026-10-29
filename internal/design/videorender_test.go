@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -625,5 +627,43 @@ func TestRenderRoutesAskForTheRightRole(t *testing.T) {
 		if w.Code != 404 {
 			t.Errorf("file as %s: %d", level, w.Code)
 		}
+	}
+}
+
+// A project that is not a library id, or not a video, is refused before anything is read or drawn.
+func TestCLIVideoRoutesRefuseNonVideoProjects(t *testing.T) {
+	g := newRenderRig(t, false)
+	g.a.CLIToken = func(*http.Request) bool { return true }
+	if err := os.MkdirAll(g.l.ProjectDir("plain"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, project := range []string{"../x", "..", "", "plain", "nope"} {
+		q := url.QueryEscape(project)
+		calls := []struct {
+			name           string
+			h              func(*http.Request) Answer
+			method, target string
+			body           string
+		}{
+			{"frame", g.a.CLIVideoFrame, "GET", "/x?project=" + q + "&page=p&at=0", ""},
+			{"check", g.a.CLIVideoCheck, "POST", "/x", `{"project":` + strconv.Quote(project) + `}`},
+			{"render post", g.a.CLIVideoRender, "POST", "/x", `{"project":` + strconv.Quote(project) + `,"format":"16:9"}`},
+			{"render get", g.a.CLIVideoRender, "GET", "/x?project=" + q + "&id=x", ""},
+		}
+		for _, c := range calls {
+			if code, _ := g.call(t, c.h, c.method, c.target, c.body); code < 400 || code >= 500 {
+				t.Errorf("%s with project %q: %d", c.name, project, code)
+			}
+		}
+	}
+	if _, err := g.l.ReadVideoSettings("../x"); err == nil {
+		t.Error("ReadVideoSettings accepted a path")
+	}
+	if len(g.drawn) != 0 {
+		t.Errorf("the engine drew %v", g.drawn)
+	}
+	// A real video still works.
+	if code, out := g.call(t, g.a.CLIVideoFrame, "GET", "/x?project=admin&page="+g.scenes[0].ID+"&at=0", ""); code != 200 || out["frames"] == nil {
+		t.Errorf("video frame: %d %v", code, out)
 	}
 }

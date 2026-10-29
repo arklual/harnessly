@@ -69,6 +69,9 @@ func (a *API) CLIVideoFrame(r *http.Request) Answer {
 	if no := a.gate(r, project, RoleView); no != nil {
 		return *no
 	}
+	if err := a.L.requireVideo(project); err != nil {
+		return a.deckFail(r, err, "read the video")
+	}
 	page := QueryString(r, "page")
 	times, err := videoStripTimes(QueryString(r, "at"), QueryString(r, "strip"))
 	if err != nil || page == "" {
@@ -120,6 +123,9 @@ func (a *API) CLIVideoCheck(r *http.Request) Answer {
 	project, _ := strField(body, "project")
 	if no := a.gate(r, project, RoleView); no != nil {
 		return *no
+	}
+	if err := a.L.requireVideo(project); err != nil {
+		return a.deckFail(r, err, "check the video")
 	}
 	var page *string
 	if p, ok := strField(body, "page"); ok && p != "" {
@@ -306,6 +312,9 @@ func (a *API) CLIVideoRender(r *http.Request) Answer {
 		if gated := a.gate(r, project, RoleView); gated != nil {
 			return *gated
 		}
+		if err := a.L.requireVideo(project); err != nil {
+			return a.deckFail(r, err, "read the render")
+		}
 		j, ok := a.L.VideoRenderJobOf(project, QueryString(r, "id"))
 		if !ok {
 			return JSON(r, http.StatusNotFound, errorBody(locale.Pick("No such render: it may be older than a day", "Такого рендера нет: возможно, он старше суток")), h)
@@ -320,6 +329,9 @@ func (a *API) CLIVideoRender(r *http.Request) Answer {
 	project, _ := strField(body, "project")
 	if gated := a.gate(r, project, RoleEdit); gated != nil {
 		return *gated
+	}
+	if err := a.L.requireVideo(project); err != nil {
+		return a.deckFail(r, err, "render the video")
 	}
 	req, page := videoRenderRequest(body)
 	if page != "" {

@@ -61,6 +61,9 @@ func orderedFormats(in []VideoFormat) []VideoFormat {
 // ReadVideoSettings is meta/video.json. A project without the file is not a video (404); a file that does not parse is
 // an error: the settings are not guessed.
 func (l *Library) ReadVideoSettings(id string) (VideoSettings, error) {
+	if !IsLibraryID(id) {
+		return VideoSettings{}, deckErr(http404, "No such design", "Нет такого макета")
+	}
 	raw, err := readFileLimited(l.deckFile(id, VideoSettingsFile), maxDeckFileBytes)
 	if errors.Is(err, os.ErrNotExist) {
 		return VideoSettings{}, deckErr(http404, "Not a video", "Это не видео")
@@ -77,6 +80,9 @@ func (l *Library) ReadVideoSettings(id string) (VideoSettings, error) {
 
 // WriteVideoSettings validates and writes meta/video.json, the formats in their fixed order.
 func (l *Library) WriteVideoSettings(id string, s VideoSettings) error {
+	if !IsLibraryID(id) {
+		return deckErr(http404, "No such design", "Нет такого макета")
+	}
 	s.Formats = orderedFormats(s.Formats)
 	if err := ValidateVideoSettings(s); err != nil {
 		return err
