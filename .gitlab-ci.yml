@@ -31,10 +31,11 @@
 workflow:
   rules:
     # A tag cut by the merge queue's bot (it merged the merge request, so runtime-tag and semantic-release ran as it)
-    # is not released as the bot: the hub goes out through k8s-infra and the runtime through llm-platform, neither of
-    # which a project bot may join. llm-platform's schedule «harnessly release sweep» starts the tag's pipeline as its
-    # owner (llm-platform deploy/ticksly/ci/release-bot-tag.sh, TCK-3219).
-    - if: '$CI_COMMIT_TAG && $CI_PIPELINE_SOURCE == "push" && $GITLAB_USER_LOGIN =~ /^project_79_bot_/'
+    # is not released as the bot: llm-platform's schedule «harnessly release sweep» starts the tag's pipeline as its
+    # owner, a founder (llm-platform deploy/ticksly/ci/release-bot-tag.sh, TCK-3219). The queue's bot is the service
+    # user ticksly-bot (TCK-3285): a project's own bot cannot even start a pipeline here, because GitLab keeps it out
+    # of every other project, the private ci-cd components included. The old project bot stays in the rule.
+    - if: '$CI_COMMIT_TAG && $CI_PIPELINE_SOURCE == "push" && $GITLAB_USER_LOGIN =~ /^(project_79_bot_.*|ticksly-bot)$/'
       when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
