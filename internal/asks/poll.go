@@ -44,14 +44,16 @@ func (s *Service) Start() {
 	}
 }
 
-// Stop ends every poller (tests; the process ends with the runtime otherwise).
+// Stop ends every poller and waits until they are gone, so nothing writes to the store after it returns (tests; the
+// process ends with the runtime otherwise).
 func (s *Service) Stop() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	for id, cancel := range s.pollers {
 		cancel()
 		delete(s.pollers, id)
 	}
+	s.mu.Unlock()
+	s.running.Wait() // outside the lock: a poller takes it on its way out
 }
 
 func (s *Service) ensurePoller(bot string) {
@@ -65,7 +67,11 @@ func (s *Service) ensurePoller(bot string) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s.pollers[bot] = cancel
-	go s.poll(ctx, bot)
+	s.running.Add(1)
+	go func() {
+		defer s.running.Done()
+		s.poll(ctx, bot)
+	}()
 }
 
 // waitingOn are the asks through a bot that wait, the overdue ones closed on the way.

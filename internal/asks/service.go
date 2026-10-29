@@ -95,6 +95,7 @@ type Service struct {
 	mu      sync.Mutex
 	waiters map[string][]chan struct{}
 	pollers map[string]context.CancelFunc
+	running sync.WaitGroup // the poller goroutines, for Stop
 }
 
 func (s *Service) now() time.Time {
