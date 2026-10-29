@@ -72,7 +72,7 @@ type Config struct {
 	// SitesDir holds the sites' files when no bucket is set.
 	SitesDir string
 	SitesS3  SitesS3
-	// FleetSites lets llm-platform mint narrow publishing sessions without registering its machines in the hub.
+	// FleetSites lets a fleet gateway mint narrow publishing sessions without registering its machines in the hub.
 	FleetSitesSecret string
 	FleetSitesSpace  string
 	// Warnings are what the hub starts with although its operator should look at it again: the binary logs each at

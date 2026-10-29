@@ -20,10 +20,10 @@ func TestSitesSessionUsesFleetWhenNoHub(t *testing.T) {
 			t.Errorf("person: %#v", body)
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"url":"https://hub.example.com","space":"ticksly-team","token":"hsm_test","expiresAt":"2026-10-29T00:00:00Z"}`))
+		_, _ = w.Write([]byte(`{"url":"https://hub.example.com","space":"acme-team","token":"hsm_test","expiresAt":"2026-10-29T00:00:00Z"}`))
 	}))
 	defer upstream.Close()
-	a := &Agent{cfg: Config{ClusterURL: "ws" + strings.TrimPrefix(upstream.URL, "http"), RuntimeID: "runner-2-coder", DialAudience: "llm-platform-ingest", LocalTokenHeader: "x-agent-local-token"}, secret: secret, localToken: "local"}
+	a := &Agent{cfg: Config{ClusterURL: "ws" + strings.TrimPrefix(upstream.URL, "http"), RuntimeID: "runner-2-coder", DialAudience: "fleet-ingest", LocalTokenHeader: "x-agent-local-token"}, secret: secret, localToken: "local"}
 	req := httptest.NewRequest(http.MethodPost, "/sites/session", strings.NewReader(`{"person":"person@example.com"}`))
 	req.Header.Set("x-agent-local-token", "local")
 	res := httptest.NewRecorder()

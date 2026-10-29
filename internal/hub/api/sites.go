@@ -247,7 +247,7 @@ func (h *Hub) siteSession(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// fleetSiteSession lets llm-platform publish for its authenticated runtimes without making them hub machines.
+// fleetSiteSession lets a fleet gateway publish for its authenticated runtimes without making them hub machines.
 func (h *Hub) fleetSiteSession(w http.ResponseWriter, r *http.Request) error {
 	secret, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok || subtle.ConstantTimeCompare([]byte(secret), []byte(h.cfg.FleetSitesSecret)) != 1 {

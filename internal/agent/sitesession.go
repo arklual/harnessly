@@ -84,7 +84,7 @@ func RequestSitesSession(ctx context.Context, m *MachineFile, client *http.Clien
 	return SitesSession{}, fmt.Errorf("the hub did not give a session: HTTP %d", res.StatusCode)
 }
 
-// fleetSitesSession asks llm-platform for the same short-lived session when this agent is not a hub machine.
+// fleetSitesSession asks the fleet gateway for the same short-lived session when this agent is not a hub machine.
 func (a *Agent) fleetSitesSession(ctx context.Context, person string) (SitesSession, error) {
 	u, err := url.Parse(a.cfg.ClusterURL)
 	if err != nil {
@@ -111,17 +111,17 @@ func (a *Agent) fleetSitesSession(ctx context.Context, person string) (SitesSess
 	defer res.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(res.Body, 1<<16))
 	if res.StatusCode != http.StatusOK {
-		return SitesSession{}, fmt.Errorf("llm-platform did not give a session: HTTP %d", res.StatusCode)
+		return SitesSession{}, fmt.Errorf("the fleet gateway did not give a session: HTTP %d", res.StatusCode)
 	}
 	var out SitesSession
 	if err := json.Unmarshal(raw, &out); err != nil || out.Token == "" || out.Space == "" {
-		return SitesSession{}, errors.New("llm-platform gave an answer that is not a publishing session")
+		return SitesSession{}, errors.New("the fleet gateway gave an answer that is not a publishing session")
 	}
 	return out, nil
 }
 
 // sitesSessionRoute is POST /sites/session on the loopback: the runtime of this machine asks for a publishing session.
-// The signature is made by the hub agent, or the request is authenticated to llm-platform with the fleet pair's secret.
+// The signature is made by the hub agent, or the request is authenticated to the fleet gateway with the fleet pair's secret.
 func (a *Agent) sitesSessionRoute(w http.ResponseWriter, r *http.Request) {
 	if !tokenMatches(r.Header.Get(a.cfg.LocalTokenHeader), a.localToken) {
 		reply(w, 403, map[string]string{"error": "no local agent token (agent.json in the data directory)"})
