@@ -52,8 +52,6 @@ func isIdent(c byte) bool { return isWord(c) || c == '$' || c >= 0x80 }
 
 func isJSSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\r' }
 
-func isQuote(c byte) bool { return c == '"' || c == '\'' || c == '`' }
-
 const (
 	noMatch = iota
 	matched
