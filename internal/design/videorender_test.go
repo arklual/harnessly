@@ -662,8 +662,11 @@ func TestCLIVideoRoutesRefuseNonVideoProjects(t *testing.T) {
 	if len(g.drawn) != 0 {
 		t.Errorf("the engine drew %v", g.drawn)
 	}
-	// A real video still works.
-	if code, out := g.call(t, g.a.CLIVideoFrame, "GET", "/x?project=admin&page="+g.scenes[0].ID+"&at=0", ""); code != 200 || out["frames"] == nil {
-		t.Errorf("video frame: %d %v", code, out)
+	// A real video still works (the frame route draws in a browser, which CI does not have: the check route does not).
+	if code, out := g.call(t, g.a.CLIVideo, "GET", "/x?project=admin&what=state", ""); code != 200 || out["project"] != "admin" {
+		t.Errorf("video state: %d %v", code, out)
+	}
+	if code, out := g.call(t, g.a.CLIVideoRender, "GET", "/x?project=admin&id=nope", ""); code != 404 || out["error"] == nil {
+		t.Errorf("video render job: %d %v", code, out)
 	}
 }
