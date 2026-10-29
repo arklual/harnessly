@@ -75,6 +75,7 @@ import AppsScreen from '@/next/bindings/apps';
 import SettingsScreen from '@/next/bindings/settings';
 import DesignlyView from '@/next/bindings/designly';
 import DeckCreateView from '@/next/bindings/designly-deck-new';
+import VideoCreateView from '@/next/bindings/designly-video-new';
 import DesignlySite from '@/next/bindings/designly-site';
 import SiteWait from '@/next/features/designly/site-wait';
 import InviteAccept from '@/next/features/designly/access/invite-accept';
@@ -173,6 +174,7 @@ const sidebarView = (route: TRoute) => {
   if (
     route.kind === ROUTE.designly ||
     route.kind === ROUTE.designlyNew ||
+    route.kind === ROUTE.videoNew ||
     route.kind === ROUTE.site ||
     route.kind === ROUTE.invite
   )
@@ -782,6 +784,9 @@ const Shell = ({ owner }: IShellProps) => {
       )}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.designlyNew && model.active && (
         <DeckCreateView key={model.active} machine={model.active} />
+      )}
+      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.videoNew && model.active && (
+        <VideoCreateView key={model.active} machine={model.active} />
       )}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.apps && model.active && (
         <AppsScreen key={model.active} machine={model.active} onOpenDrawer={() => setDrawerOpen(true)} />
