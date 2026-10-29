@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-const hotelPath = "/var/lib/ticksly-ai/profiles/sergey/home/.ticksly-ai/v2/uploads/up_2BF4KAWQ4REIRK36.png"
+const hotelPath = "/home/u/.harnessly/v2/uploads/up_2BF4KAWQ4REIRK36.png"
 
 const hotelText = "Вот смотри, семь отелей здесь непонятно где они здесь. Вот, не видно. У нас, помнишь, был прикол, " +
 	"что мы их веером раскрывали и можно было их проскроллить. Типа, видно было, какие, где эмэры.\n\nСлушай, ещё вот я " +
@@ -109,7 +109,7 @@ func TestNoEnterWhileThePasteIsReadOrCutShort(t *testing.T) {
 	pasting := tui(t, "claude-2.1.310-pasting-pictures.ansi.txt")
 	var imgs []string
 	for _, id := range []string{"FQ5I5U64QSREFY7F", "7U2GTAMEOMWOHD3N", "VS5I6ZJ7WL7IDGZZ", "3U253NUDBIPYO65V", "A", "B"} {
-		imgs = append(imgs, "/var/lib/ticksly-ai/profiles/sergey/home/.ticksly-ai/v2/uploads/up_"+id+".png")
+		imgs = append(imgs, "/home/u/.harnessly/v2/uploads/up_"+id+".png")
 	}
 	m := Message{Text: "посмотри дизайн сайта", Images: imgs}
 
