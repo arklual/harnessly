@@ -181,7 +181,7 @@ describe('the page asks the runtime where a late message is', () => {
     const { rt, m } = await openChat();
     const data = rt.convs.get(CONV)!;
     applyMessage(m, {
-      ...record('m-f', { k: 'failed', code: 'returned', retryable: true, at: 1792600000000 }, 3),
+      ...record('m-f', { k: 'failed', code: 'returned-to-input', retryable: true, at: 1792600000000 }, 3),
     });
     // Retried on the runtime, held by the pause a Stop left; the frame that said so never came.
     data.messages = [record('m-f', { k: 'queued', position: 1, reason: 'paused', wait: null }, 5)];
