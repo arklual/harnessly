@@ -90,6 +90,8 @@ export interface IDesignlySiteProps {
   onMissing: () => void;
   /** `?access=` of the address: the share dialog opens on that block. */
   access?: TAccessFocus | null;
+  /** The right pane of the design's chat, as a chat has it: its button in the design's strip; null without a chat. */
+  toolPane?: { open: boolean; onToggle: () => void } | null;
 }
 
 /** The design in the right pane: the chat it sits beside edits it; the way back is to the library. */
@@ -119,6 +121,7 @@ const DesignlySiteBody = ({
   onOpenDrawer,
   onMissing,
   access: accessFocus = null,
+  toolPane = null,
   pane,
 }: IBodyProps) => {
   // The library the home has just read starts the design: its page is asked for at once, the library is read anew behind.
@@ -488,6 +491,7 @@ const DesignlySiteBody = ({
       maxed={maxed}
       stage={stage}
       pane={pane && { onShare: copyLink, chat: paneChat }}
+      toolPane={toolPane}
       access={shareButton}
       publish={gated?.canManage ? { onOpen: () => setPublishOpen(true) } : undefined}
       devtools={{ machine, slot: slotOrigin, artifact: id }}

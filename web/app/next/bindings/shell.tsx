@@ -75,6 +75,8 @@ import AppsScreen from '@/next/bindings/apps';
 import SettingsScreen from '@/next/bindings/settings';
 import DesignlyView from '@/next/bindings/designly';
 import { useWorkingDesigns } from '@/next/bindings/working-designs';
+import { useDesignBound } from '@/next/bindings/design-conv';
+import { designKey } from '@/next/features/designly/design-conv';
 import DeckCreateView from '@/next/bindings/designly-deck-new';
 import VideoCreateView from '@/next/bindings/designly-video-new';
 import DesignlySite from '@/next/bindings/designly-site';
@@ -86,7 +88,7 @@ import { useRelease } from '@/next/bindings/use-release';
 import ReleaseNotice from '@/next/features/update/release-notice';
 import UpdateBanner from '@/next/features/update/update-banner';
 import WhatsNew from '@/next/features/whats-new/whats-new';
-import { REFS_MAX, type ConvId } from '@/next/protocol/v2';
+import { REFS_MAX, type Conversation, type ConvId } from '@/next/protocol/v2';
 import { chatRef } from '@/next/features/composer/chat-sources';
 import { addDraftRef } from '@/next/stores/drafts';
 import { isUnread, useConversation, useConvsAnswered } from '@/next/stores/conversations';
@@ -169,6 +171,17 @@ const legacyChatId = (search: string): string | null => {
 };
 
 const isConvId = (id: string): id is ConvId => id.startsWith('tab-');
+
+/** The chat whose right pane is beside the screen: the open chat, or the open design's chat. */
+const paneConvOf = (
+  route: TRoute,
+  chat: Conversation | null,
+  design: Conversation | null,
+): Conversation | null => {
+  if (route.kind === ROUTE.chat) return chat;
+  if (route.kind === ROUTE.site) return design;
+  return null;
+};
 
 /** Which of the sidebar's screens is on: Designly and its designs, Settings, or the chats. */
 const sidebarView = (route: TRoute) => {
@@ -445,11 +458,18 @@ const Shell = ({ owner }: IShellProps) => {
         {bg.header && <BackgroundButton background={bg.header} />}
       </>
     ) : null;
+  // An open design has the right pane of its chat, as a chat has: the chat it came from, else its last one here.
+  const designBound = useDesignBound(
+    route.kind === ROUTE.site && model.active ? designKey(model.active, route.id) : null,
+  );
+  const designChat = route.kind === ROUTE.site ? (route.chat ?? designBound) : null;
+  const designRecord = useConversation(designChat && isConvId(designChat) ? designChat : null);
   const pane = useRightPane(
-    route.kind === ROUTE.chat ? (record ?? null) : null,
+    paneConvOf(route, record ?? null, designRecord ?? null),
     machineName,
     term.reveal,
     paneStrip,
+    route.kind === ROUTE.site,
   );
   const projectDialog = useProjectDialog(model.active, model.personSidebar);
   const projectSettings = useProjectSettingsDialog(model.active, model.personSidebar);
@@ -718,7 +738,11 @@ const Shell = ({ owner }: IShellProps) => {
       onDrawerChange={setDrawerOpen}
       sidebar={sidebar}
       tabs={tabs.strip}
-      aside={boot.k !== 'failed' && !noV2 && route.kind === ROUTE.chat ? pane.drawer : null}
+      aside={
+        boot.k !== 'failed' && !noV2 && (route.kind === ROUTE.chat || route.kind === ROUTE.site)
+          ? pane.drawer
+          : null
+      }
       overlays={overlays}
       textSize={me.k === 'ready' ? me.me.settings.textSize : undefined}
     >
@@ -837,6 +861,7 @@ const Shell = ({ owner }: IShellProps) => {
           id={route.id}
           chat={route.chat ?? null}
           access={route.access ?? null}
+          toolPane={pane.header}
           onToggleMax={toggleRail}
           onOpenDrawer={() => setDrawerOpen(true)}
           onMissing={() => goTo({ kind: ROUTE.designly }, { replace: true })}

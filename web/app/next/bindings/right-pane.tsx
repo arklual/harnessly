@@ -359,10 +359,13 @@ interface IPaneBodyProps {
   onUsed: (ids: readonly string[]) => void;
   /** A thing the chat made is picked in the tools home. */
   onOpenMade: (item: MadeItem) => void;
+  /** The pane stands beside an open design: its Designly tab and tool are left out (the design is the screen). */
+  besideDesign: boolean;
 }
 
 const PaneBody = (props: IPaneBodyProps) => {
-  const { conv, machineName, tabs, setTabs, active, setActive, edits, guard } = props;
+  const { conv, machineName, setTabs, active, setActive, edits, guard } = props;
+  const tabs = props.besideDesign ? props.tabs.filter((x) => x.kind !== 'designly') : props.tabs;
   const [opening, setOpening] = useState(false);
   const subagents = useSubagents(conv.id);
   const running =
@@ -458,13 +461,17 @@ const PaneBody = (props: IPaneBodyProps) => {
       live: running > 0 ? plural(running, 'next.bg.agentsRun') : undefined,
     },
     ...legacy.tools.map((x) => ({ ...x, hint: LEGACY_HINTS[x.id] ? t(LEGACY_HINTS[x.id]) : '' })),
-    {
-      id: 'designly',
-      group: 'links',
-      icon: 'palette',
-      name: t('next.pane.designly'),
-      hint: t('next.pane.designlyHint'),
-    },
+    ...(props.besideDesign
+      ? []
+      : [
+          {
+            id: 'designly',
+            group: 'links',
+            icon: 'palette',
+            name: t('next.pane.designly'),
+            hint: t('next.pane.designlyHint'),
+          },
+        ]),
   ];
   // The design's order inside a group: what the chat did first, then what it made, then what it cost.
   tools.sort((a, b) => rankOf(a.id) - rankOf(b.id));
@@ -766,6 +773,8 @@ export const useRightPane = (
   machineName: string,
   revealAgentTerminal: (() => void) | null,
   strip: ReactNode = null,
+  /** The pane stands beside an open design, not a chat. */
+  besideDesign = false,
 ) => {
   useMachines();
   const side = useSideChat(conv?.machineId ?? null, conv?.id ?? null);
@@ -1217,6 +1226,7 @@ export const useRightPane = (
         used={state.used}
         onUsed={(ids) => setState((s) => ({ ...s, used: markUsed(s.used, ids, Date.now()) }))}
         onOpenMade={openMade}
+        besideDesign={besideDesign}
       />
       {legacy.extras}
     </PaneDrawer>

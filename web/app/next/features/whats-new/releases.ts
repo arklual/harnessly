@@ -15,6 +15,7 @@ export const RELEASES = [
   {
     id: '2026-10-30b',
     items: [
+      { key: 'designs', icon: 'palette' },
       { key: 'folders', icon: 'folder' },
       { key: 'designMachine', icon: 'server' },
     ],
