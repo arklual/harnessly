@@ -611,9 +611,7 @@ const Sidebar = ({
 
   // A folder's first chats, then «Дальше» for the rest; opened once, it shows them all.
   const renderFolder = (id: string, list: readonly ISidebarChat[]) => {
-    const { shown, hidden } = longFolders.has(id)
-      ? { shown: list, hidden: 0 }
-      : folderRows(list, currentId);
+    const { shown, hidden } = longFolders.has(id) ? { shown: list, hidden: 0 } : folderRows(list, currentId);
     return (
       <>
         {renderRows(shown, ROW_VARIANT.kid)}
