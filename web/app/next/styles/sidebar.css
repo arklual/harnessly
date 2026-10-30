@@ -131,6 +131,28 @@ a.hx-brand__name:hover {
 .hx-nav__group[aria-expanded='true'] .hx-nav__kids {
   grid-template-rows: 1fr;
 }
+/* «Дальше» under a folder's first chats: a quiet row of its own, the rest of the folder behind it. */
+.hx-folder-more {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 var(--hx-space-2);
+  border: 0;
+  border-radius: var(--hx-radius-sm);
+  background: none;
+  color: var(--hx-fg-3);
+  font: inherit;
+  font-size: var(--hx-text-xs);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--hx-dur-sm),
+    color var(--hx-dur-sm);
+}
+.hx-folder-more:hover {
+  background: var(--hx-shell-hover);
+  color: var(--hx-fg-1);
+}
 .hx-nav__kid {
   display: flex;
   align-items: center;

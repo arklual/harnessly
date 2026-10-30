@@ -446,6 +446,11 @@ const seedChats = (now: number): ISidebarChat[] => {
       projectId: 'p-harnessly',
       parentId: 'c-sidebar',
     }),
+    // Past the folder's first five: «Дальше» under them.
+    chat('c-hub', 'Хаб: вход по ссылке', 3 * HOUR, { projectId: 'p-harnessly' }),
+    chat('c-voice', 'Голос в поле', 5 * HOUR, { projectId: 'p-harnessly' }),
+    chat('c-pane', 'Правая панель: вкладки', DAY, { projectId: 'p-harnessly' }),
+    chat('c-oss', 'Экспорт на GitHub', 2 * DAY, { projectId: 'p-harnessly' }),
     chat('c-images', 'Пропажа картинок S3', 25 * MIN, { status: CHAT_STATUS.done }),
     chat('c-images-logs', 'Логи S3 за неделю', 20 * MIN, { status: CHAT_STATUS.done, parentId: 'c-images' }),
     chat('c-deploy', 'Выкат на прод упал на миграции', 70 * MIN, {
