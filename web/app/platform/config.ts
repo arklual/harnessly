@@ -57,7 +57,7 @@ export interface IAppConfig {
   productName: string;
   /** The design tool's name in the page's texts, `{design}` (RUNTIME_DESIGN_NAME). */
   designName: string;
-  /** The product's mark as an image URL (RUNTIME_APP_MARK_URL); none: the harnessly mark. */
+  /** The product's mark as an image URL (RUNTIME_APP_MARK_URL); none: the klodik mark. */
   markUrl: string | null;
   /** The hub this machine is connected to (RUNTIME_HUB_URL), no trailing slash: the page links back to it and signing out
    *  goes through it. null: the runtime is reached directly. */
@@ -107,7 +107,7 @@ const DEFAULTS: IAppConfig = {
   connectionHosts: [],
   taskKeyPattern: '[A-Z][A-Z0-9]{1,9}-\\d{1,6}',
   gitlabHosts: ['gitlab.com'],
-  productName: 'harnessly',
+  productName: 'klodik.tech',
   designName: 'Sinopia Studio',
   markUrl: null,
   hubUrl: null,
