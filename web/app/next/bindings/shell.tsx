@@ -498,7 +498,12 @@ const Shell = ({ owner }: IShellProps) => {
   // Sinopia Design makes a design on the open machine (its library is that machine's): picking another one in the
   // create screen's model popover opens that machine, so the new design shows up where the person is.
   // The designs at work under «Sinopia Design»: read again whenever the person moves between screens.
-  const workingDesigns = useWorkingDesigns(noV2 ? null : model.active, route.kind);
+  const workingDesigns = useWorkingDesigns(
+    noV2 ? null : model.active,
+    model.conversations,
+    route.kind === ROUTE.site ? route.id : null,
+    route.kind,
+  );
   const designMachine = useMemo(
     () =>
       model.active && model.startMachines.length > 1
