@@ -114,7 +114,7 @@ func pageConfigFromEnv() pageConfig {
 		docsOrigin = "https://" + host
 	}
 	c := pageConfig{
-		ProductName: env("RUNTIME_APP_NAME", "harnessly"),
+		ProductName: env("RUNTIME_APP_NAME", "klodik.tech"),
 		DesignName:  env("RUNTIME_DESIGN_NAME", "Sinopia Studio"),
 		MarkURL:     optional(appMark()),
 		// Empty while RUNTIME_LOCALE is not set: the page then speaks the person's browser language.
