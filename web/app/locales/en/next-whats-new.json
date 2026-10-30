@@ -2,6 +2,8 @@
   "next.whatsNew.title": "What's new",
   "next.whatsNew.ok": "Got it",
   "next.whatsNew.close": "Close",
+  "next.whatsNew.2026-10-30.browser.title": "A browser on your machine",
+  "next.whatsNew.2026-10-30.browser.text": "A separate page shows a browser running on your machine and using its IP address. Tabs, cookies and sign-ins survive restarts.",
   "next.whatsNew.2026-10-28i.publish.title": "Publish a site",
   "next.whatsNew.2026-10-28i.publish.text": "The Publish button in a design's header sends the pages to the hub, and they open at their own address even when the machine is off.",
   "next.whatsNew.2026-10-28h.terminal.title": "Messages get through an open terminal menu",
