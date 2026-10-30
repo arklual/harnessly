@@ -1512,6 +1512,7 @@ input.hx-tbrowser__url:focus {
 }
 /* The pane is narrow: the library's search takes a row of its own, as on the phone. */
 .hx-pane__body > .hx-dl {
+  --dl-surface: var(--hx-bg-pane);
   padding-inline: var(--hx-space-4);
 }
 .hx-pane__body > .hx-dl .hx-dl__toolbar {
