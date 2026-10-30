@@ -27,6 +27,7 @@ import { workflowsOf } from '@/next/features/workflows/run';
 import { onOpenNotePage } from '@/next/features/designly/open-note';
 import { onOpenAttached } from '@/next/features/pane/open-attached';
 import type { MadeItem, MessageRef } from '@/next/protocol/v2';
+import { goTo, ROUTE } from '@/next/routes/routes';
 import { useSubagents } from '@/next/bindings/subagents';
 import { setPaneOpen } from '@/next/bindings/pane-open';
 import LazyFileEditor from '@/next/features/pane/editor/lazy';
@@ -654,7 +655,12 @@ const PaneBody = (props: IPaneBodyProps) => {
         setActive(id);
       }}
       onCloseTab={closeTab}
-      onToggleMax={props.onToggleMax}
+      onToggleMax={() => {
+        // A design opened beside the chat goes full screen as Sinopia Design, with this chat as its chat.
+        if (tab?.kind === 'designly' && tab.design !== null && !props.maxed)
+          goTo({ kind: ROUTE.site, id: tab.design, chat: conv.id });
+        else props.onToggleMax();
+      }}
       onClose={() =>
         guard(
           tabs.map((x) => x.id),
