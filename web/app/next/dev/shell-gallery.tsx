@@ -813,6 +813,19 @@ const Gallery = () => {
         setSearchOpen(true);
       }}
       onDesignly={() => toast('Designly — отдельная фича', { tone: 'info' })}
+      designs={{
+        rows: [
+          { id: 'ostrovok', title: 'Досье отеля — хакатон Островка', kind: 'site' },
+          { id: 'q3', title: 'Три месяца, которые изменили Ticksly', kind: 'slides' },
+          { id: 'promo', title: 'Ролик к запуску', kind: 'video' },
+          { id: 'admin', title: 'Ticksly Admin — страницы', kind: 'site' },
+          { id: 'ds', title: 'Ticksly DS', kind: 'ds' },
+          { id: 'pitch', title: 'Питч-дек', kind: 'slides' },
+          { id: 'landing', title: 'Лендинг организатора', kind: 'site' },
+        ],
+        current: null,
+        onOpen: (id) => toast(`Открыть дизайн ${id}`, { tone: 'info' }),
+      }}
       onNotifications={(anchor) => setNotif((current) => (current ? null : { anchor, side: 'right' }))}
       onToggleRail={() => setRail((current) => !current)}
       onCloseDrawer={() => setDrawerOpen(false)}

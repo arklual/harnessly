@@ -1813,3 +1813,9 @@ button.hx-project__add {
 .hx-item[data-launch] {
   margin-left: 10px;
 }
+
+/* The design on screen among the designs at work under «Sinopia Design». */
+.hx-nav__kid[aria-current='page'] {
+  background: var(--hx-shell-active);
+  color: var(--hx-fg-1);
+}

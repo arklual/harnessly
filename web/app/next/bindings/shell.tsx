@@ -74,6 +74,7 @@ import { goTo, HOME, ROUTE, useRoute, type TRoute } from '@/next/routes/routes';
 import AppsScreen from '@/next/bindings/apps';
 import SettingsScreen from '@/next/bindings/settings';
 import DesignlyView from '@/next/bindings/designly';
+import { useWorkingDesigns } from '@/next/bindings/working-designs';
 import DeckCreateView from '@/next/bindings/designly-deck-new';
 import VideoCreateView from '@/next/bindings/designly-video-new';
 import DesignlySite from '@/next/bindings/designly-site';
@@ -476,10 +477,16 @@ const Shell = ({ owner }: IShellProps) => {
   );
   // Sinopia Design makes a design on the open machine (its library is that machine's): picking another one in the
   // create screen's model popover opens that machine, so the new design shows up where the person is.
+  // The designs at work under «Sinopia Design»: read again whenever the person moves between screens.
+  const workingDesigns = useWorkingDesigns(noV2 ? null : model.active, route.kind);
   const designMachine = useMemo(
     () =>
       model.active && model.startMachines.length > 1
-        ? { current: model.active, choices: model.startMachines, onPick: (id: string) => void pickMachine(id) }
+        ? {
+            current: model.active,
+            choices: model.startMachines,
+            onPick: (id: string) => void pickMachine(id),
+          }
         : null,
     [model.active, model.startMachines, pickMachine],
   );
@@ -562,6 +569,16 @@ const Shell = ({ owner }: IShellProps) => {
       onPickMachine={pickMachine}
       onManageMachines={() => openScreen({ kind: ROUTE.settings, section: 'machines' })}
       people={<PeopleBlock machine={noV2 ? null : model.active} />}
+      designs={
+        workingDesigns && {
+          rows: workingDesigns,
+          current: route.kind === ROUTE.site ? route.id : null,
+          onOpen: (id) => {
+            navigate({ kind: ROUTE.site, id });
+            setDrawerOpen(false);
+          },
+        }
+      }
       rail={
         <RailChats
           chats={noV2 ? NO_CHATS : model.chats}

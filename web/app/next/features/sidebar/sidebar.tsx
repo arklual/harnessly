@@ -48,6 +48,8 @@ import {
   type TDropPlan,
 } from '@/next/features/sidebar/favorites';
 import { childrenOf, DAY_GROUP, folderRows, sectionsOf, type TDayGroup } from '@/next/features/sidebar/group';
+import type { IWorkingDesign } from '@/next/features/designly/working';
+import type { DesignKind } from '@/next/protocol/v2';
 import MenuPanel, { useMenuActions } from '@/next/ui/menu-panel';
 import useDrag, { afterTouchClick } from '@/next/ui/use-drag';
 import MachineAlert from '@/next/features/sidebar/machine-alert';
@@ -159,8 +161,24 @@ export interface ISidebarProps {
   rail?: ReactNode;
   /** The agents' questions to people («People»), under the favorites; hidden on the rail. */
   people?: ReactNode;
+  /** The designs at work under «Sinopia Design»: the first five, then «Дальше»; null or empty shows none. */
+  designs?: ISidebarDesigns | null;
   ref?: Ref<HTMLElement>;
 }
+
+export interface ISidebarDesigns {
+  rows: readonly IWorkingDesign[];
+  /** The design on screen; it is never hidden behind «Дальше». */
+  current: string | null;
+  onOpen: (id: string) => void;
+}
+
+const DESIGN_ICON: Record<DesignKind, string> = {
+  site: 'app-window',
+  slides: 'presentation',
+  video: 'clapperboard',
+  ds: 'palette',
+};
 
 interface INavItemProps {
   icon: string;
@@ -172,9 +190,11 @@ interface INavItemProps {
   index: number;
   onClick: (anchor: HTMLElement) => void;
   children?: ReactNode;
+  /** The rows under it are a list of its own, always shown: no chevron, the click goes where the item goes. */
+  list?: boolean;
 }
 
-const NavItem = ({ icon, label, current, dot, expanded, index, onClick, children }: INavItemProps) => (
+const NavItem = ({ icon, label, current, dot, expanded, index, onClick, children, list }: INavItemProps) => (
   <div
     className="hx-nav__group hx-enter"
     data-enter="up"
@@ -195,7 +215,7 @@ const NavItem = ({ icon, label, current, dot, expanded, index, onClick, children
         {dot && <span className="hx-nav__dot" />}
       </span>
       <span className="hx-nav__label">{label}</span>
-      {children && <Icon name="chevron-right" size="sm" className="hx-nav__chev" />}
+      {children && !list && <Icon name="chevron-right" size="sm" className="hx-nav__chev" />}
     </button>
     {children && (
       <div className="hx-nav__kids" inert={!expanded}>
@@ -204,6 +224,42 @@ const NavItem = ({ icon, label, current, dot, expanded, index, onClick, children
     )}
   </div>
 );
+
+/** The designs at work under «Sinopia Design»: five, then «Дальше» for the rest. */
+const DesignRows = ({
+  designs,
+  all,
+  onAll,
+}: {
+  designs: ISidebarDesigns;
+  all: boolean;
+  onAll: () => void;
+}) => {
+  const { shown, hidden } = all
+    ? { shown: designs.rows, hidden: 0 }
+    : folderRows(designs.rows, designs.current);
+  return (
+    <>
+      {shown.map((d) => (
+        <button
+          key={d.id}
+          type="button"
+          className="hx-nav__kid"
+          aria-current={d.id === designs.current ? 'page' : undefined}
+          onClick={() => designs.onOpen(d.id)}
+        >
+          <Icon name={DESIGN_ICON[d.kind]} size="sm" className="hx-nav__kid-icon" />
+          <span className="hx-item__title">{d.title}</span>
+        </button>
+      ))}
+      {hidden > 0 && (
+        <button type="button" className="hx-folder-more" onClick={onAll}>
+          {t('next.sidebar.folderMore')}
+        </button>
+      )}
+    </>
+  );
+};
 
 /** The theme's switch of the footer: the moon in a light page, the sun in a dark one. */
 const ThemeButton = ({ theme }: { theme: ISidebarTheme }) => {
@@ -315,6 +371,7 @@ const Sidebar = ({
   machineReveal = 0,
   rail,
   people,
+  designs = null,
   ref,
 }: ISidebarProps) => {
   const { pending, run } = usePendingList();
@@ -323,6 +380,7 @@ const Sidebar = ({
   const [projectChoice, setProjectChoice] = useState<ReadonlyMap<string, boolean>>(new Map());
   // Folders whose «Дальше» was pressed: they show all their chats.
   const [longFolders, setLongFolders] = useState<ReadonlySet<string>>(new Set());
+  const [allDesigns, setAllDesigns] = useState(false);
   const [foldedDays, setFoldedDays] = useState<ReadonlySet<TDayGroup>>(new Set());
   // The person's choice of showing the chats a chat delegated; without one they show while one of them is at work.
   const [kidsChoice, setKidsChoice] = useState<ReadonlyMap<string, boolean>>(new Map());
@@ -733,7 +791,13 @@ const Sidebar = ({
             current={view === SIDEBAR_VIEW.designly}
             index={2}
             onClick={onDesignly}
-          />
+            expanded={designs !== null && designs.rows.length > 0}
+            list
+          >
+            {designs !== null && designs.rows.length > 0 && (
+              <DesignRows designs={designs} all={allDesigns} onAll={() => setAllDesigns(true)} />
+            )}
+          </NavItem>
         )}
         <NavItem
           icon="bell"
