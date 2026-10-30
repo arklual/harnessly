@@ -76,9 +76,9 @@ afterEach(() => {
 });
 
 describe('VideoView', () => {
-  it('renders nothing while the video is loading', () => {
+  it('says the video is on its way while it is read, never an empty screen', () => {
     const { container } = render(<VideoView {...props()} />);
-    expect(container.firstChild).toBeNull();
+    expect(container.textContent).toContain('Opening the video');
   });
 
   it('says why when the video could not be read at all', () => {

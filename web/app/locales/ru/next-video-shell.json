@@ -17,6 +17,7 @@
   "next.video.shell.hide": "Скрыть",
   "next.video.shell.layoutAsk": "Перестрой сцену {n} макетом «{layout}»",
   "next.video.shell.live": "Сцены",
+  "next.video.shell.loading": "Открываем видео…",
   "next.video.shell.mp4": "MP4",
   "next.video.shell.needsChrome": "На этой машине нет Chrome, чтобы рисовать сцены",
   "next.video.shell.needsFfmpeg": "На этой машине нет ffmpeg, чтобы собрать видео",

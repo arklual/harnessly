@@ -4,12 +4,15 @@ import { pinLocale } from '@/next/i18n';
 import {
   aboutOf,
   cachedMade,
+  dedupeMade,
   hostOf,
   iconOf,
   kindWord,
   mergeImages,
   rememberMade,
   resetMade,
+  sameKey,
+  whereOf,
 } from '@/next/features/pane/made-model';
 import type { MadeItem, Ms, Picture, Shot } from '@/next/protocol/v2';
 
@@ -86,5 +89,36 @@ describe('the kept list', () => {
     const kept = Object.keys(JSON.parse(localStorage.getItem('hx-next:made:v1') ?? '{}'));
     expect(kept).toHaveLength(12);
     expect(kept).not.toContain('c0');
+  });
+});
+
+describe('the same thing met twice', () => {
+  it('is one by its slug whatever address named it', () => {
+    const a = item({ ref: 'https://a.example.com/a/spec' });
+    const b = item({ ref: 'https://ai.example.com/agents/docs/spec' });
+    expect(sameKey(a)).toBe(sameKey(b));
+    expect(sameKey(item({ ref: 'https://a.example.com/a/other' }))).not.toBe(sameKey(a));
+    expect(sameKey(item({ kind: 'board', ref: 'https://b.example.com/b/spec?k=x' }))).not.toBe(sameKey(a));
+  });
+
+  it('shows each once, keeping the newest time, a name once known and a board key once seen', () => {
+    const out = dedupeMade([
+      item({ ref: 'https://ai.example.com/agents/docs/spec', at: 30 as Ms, op: 'changed' }),
+      item({ ref: 'https://a.example.com/a/spec', at: 10 as Ms, title: 'The spec', op: 'created' }),
+      item({ kind: 'board', ref: 'https://b.example.com/b/flow', at: 20 as Ms }),
+      item({ kind: 'board', ref: 'https://b.example.com/b/flow?k=abc', at: 5 as Ms }),
+      item({ kind: 'design', ref: 'landing', designKind: 'site' }),
+    ]);
+    expect(out).toHaveLength(3);
+    expect(out[0]).toMatchObject({ title: 'The spec', at: 30, op: 'created' });
+    expect(out[1].ref).toBe('https://b.example.com/b/flow?k=abc');
+  });
+
+  it('tells two unnamed pages apart by where they live, never by a key', () => {
+    expect(whereOf(item({ ref: 'https://ai.example.com/agents/docs/one' }))).toBe('ai.example.com/one');
+    expect(whereOf(item({ kind: 'board', ref: 'https://b.example.com/b/two?k=secret' }))).toBe(
+      'b.example.com/two',
+    );
+    expect(whereOf(item({ kind: 'design', ref: 'landing', designKind: 'site' }))).toBe('');
   });
 });

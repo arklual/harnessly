@@ -83,14 +83,17 @@
 .hx-tl__search {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: 3;
   display: flex;
   align-items: center;
   gap: 8px;
   height: 38px;
   padding: 0 12px;
   border-radius: 10px;
-  background: var(--hx-bg-active);
+  /* The field's own tone is see-through (--hx-bg-active): laid over the pane's surface it is one opaque colour, so what
+     scrolls under it never shows. The band under it keeps the cards off the field's edge. */
+  background: linear-gradient(var(--hx-bg-active), var(--hx-bg-active)), var(--hx-bg-raised);
+  box-shadow: 0 8px 0 0 var(--hx-bg-raised);
   color: var(--hx-fg-3);
 }
 .hx-tl__search input {
@@ -111,7 +114,9 @@
   letter-spacing: 1px;
 }
 .hx-tl__search:focus-within {
-  box-shadow: 0 0 0 2px var(--hx-accent-soft);
+  box-shadow:
+    0 0 0 2px var(--hx-accent-soft),
+    0 8px 0 0 var(--hx-bg-raised);
 }
 .hx-tl__group {
   animation: hx-in-up var(--hx-dur-md) var(--hx-ease-out) backwards;
@@ -292,21 +297,7 @@
     align-items: center;
     gap: 6px;
     flex: none;
-    height: 34px;
-    margin-right: 4px;
-    padding: 0 12px 0 10px;
-    border: 0;
-    border-radius: var(--hx-radius-full);
-    background: var(--hx-bg-active);
-    color: var(--hx-fg-1);
-    font: inherit;
-    font-size: 14px;
-    font-weight: var(--hx-weight-medium);
     cursor: pointer;
-    transition: background 200ms ease-out;
-  }
-  .hx-tochat:active {
-    background: var(--hx-bg-hover);
   }
   .hx-pane__body {
     overscroll-behavior: contain;
@@ -1330,6 +1321,18 @@ input.hx-tbrowser__url:focus {
 .hx-legacy {
   height: 100%;
 }
+.hx-legacy__wait {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+}
+.hx-legacy__sk {
+  height: 18px;
+}
+.hx-legacy__sk:first-child {
+  width: 60%;
+}
 /* A tab the agent opened behind the one on screen: a dot by its name until it is looked at. */
 .hx-tab[data-unread] .hx-tab__name::after {
   content: '';
@@ -1758,13 +1761,25 @@ input.hx-tbrowser__url:focus {
   padding: 0;
   list-style: none;
 }
+.hx-made__wait {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+/* A card has one height whatever it holds (a bar, a title, no line under it), so a name arriving moves nothing. */
+.hx-made__card-sk,
+.hx-made__card {
+  height: 52px;
+}
+.hx-made__card-sk {
+  border-radius: 10px;
+}
 .hx-made__card {
   display: flex;
   align-items: center;
   gap: 10px;
   width: 100%;
   min-width: 0;
-  min-height: 44px;
   padding: 4px 10px;
   border: 1px solid var(--hx-border);
   border-radius: 10px;
@@ -1798,12 +1813,21 @@ input.hx-tbrowser__url:focus {
   gap: 1px;
   min-width: 0;
 }
+.hx-made__name-sk {
+  width: 62%;
+  height: 14px;
+  margin: 3px 0;
+}
 .hx-made__name {
+  height: 20px;
+  line-height: 20px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .hx-made__about {
+  height: 16px;
+  line-height: 16px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

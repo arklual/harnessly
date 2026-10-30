@@ -7,18 +7,19 @@ import { loadMade } from '@/next/commands/pages';
 import { formatAgo } from '@/next/i18n/format';
 import { t } from '@/next/i18n';
 import { machineApi } from '@/next/core/net/machine';
-import { ARTIFACT_KIND, type IArtifactItem } from '@/next/features/artifacts/model';
-import { useArtifactMetas } from '@/next/features/artifacts/meta-store';
+import { ARTIFACT_KIND, LOOK, type IArtifactItem } from '@/next/features/artifacts/model';
+import { retryMetas, useArtifactMetas } from '@/next/features/artifacts/meta-store';
 import type { IMadeCard, IMadePicture } from '@/next/features/pane/made-block';
 import {
   aboutOf,
   cachedMade,
-  hostOf,
+  dedupeMade,
   iconOf,
   kindWord,
   madeKey,
   mergeImages,
   rememberMade,
+  whereOf,
 } from '@/next/features/pane/made-model';
 import type { Conversation, MadeItem } from '@/next/protocol/v2';
 import { useLinkRestored } from '@/next/stores/connection';
@@ -34,6 +35,11 @@ export const MADE_RETRY_MAX_MS = 16_000;
 export const retryPause = (tries: number): number =>
   Math.min(MADE_RETRY_MS * 2 ** Math.max(0, tries - 1), MADE_RETRY_MAX_MS);
 
+/** A title the runtime did not answer (a slow phone network) is asked for again this many times, with growing pauses. */
+export const TITLE_TRIES = 5;
+/** The names still being read are shown together after this long at the latest, ms. */
+export const TITLES_BATCH_MS = 900;
+
 export interface IChatMade {
   pictures: IMadePicture[] | null;
   cards: IMadeCard[] | null;
@@ -48,7 +54,7 @@ const metaItem = (item: MadeItem): IArtifactItem => ({
   key: null,
   label: null,
   fallback: kindWord(item),
-  where: hostOf(item),
+  where: whereOf(item),
   github: false,
   readable: true,
   at: item.at,
@@ -103,7 +109,7 @@ export const useChatMade = (conv: Conversation, on: boolean): IChatMade => {
   const made = announced ? cachedMade(conv.id) : null;
   const items = useMemo<MadeItem[] | null>(() => {
     if (!announced) return [];
-    if (made) return made.items;
+    if (made) return dedupeMade(made.items);
     return failedFor === conv.id ? [] : null;
   }, [announced, made, failedFor, conv.id]);
 
@@ -119,10 +125,49 @@ export const useChatMade = (conv: Conversation, on: boolean): IChatMade => {
     [items],
   );
   const metas = useArtifactMetas(conv.machineId, metaItems);
-  const titleOf = (item: MadeItem): string => {
-    if (item.title !== '') return item.title;
+  // A title the runtime did not answer is asked again, a few times, as the phone's network allows.
+  const titleTries = useRef(0);
+  const [round, again] = useReducer((n: number) => n + 1, 0);
+  const unanswered = metas.failed;
+  useEffect(() => {
+    if (unanswered === 0) {
+      titleTries.current = 0;
+      return;
+    }
+    if (titleTries.current >= TITLE_TRIES) return;
+    const timer = window.setTimeout(
+      () => {
+        titleTries.current += 1;
+        retryMetas(conv.machineId, metaItems);
+        again();
+      },
+      retryPause(titleTries.current + 1),
+    );
+    return () => window.clearTimeout(timer);
+  }, [unanswered, metaItems, conv.machineId, round]);
+  // The names come together: what the browser kept shows at once, and what has to be read is held (a bar in its slot)
+  // until every answer is in or a short time has passed, then it all shows in one update — not one name at a time.
+  // Only the names that had to be read wait; the ones the browser already kept (known when the block first stood) show at once.
+  const [kept] = useState<ReadonlySet<string>>(
+    () => new Set(metaItems.filter((x) => metas.of(x).meta !== null).map((x) => x.url)),
+  );
+  const [late, setLate] = useState(false);
+  const holding = metas.waiting > 0 && !late;
+  useEffect(() => {
+    if (metas.waiting === 0) return;
+    const timer = window.setTimeout(() => setLate(true), TITLES_BATCH_MS);
+    return () => window.clearTimeout(timer);
+  }, [metas.waiting]);
+  /** The name of a thing: its own, the one read for its link, a bar while it is read, the kind's word when it is not to be had. */
+  const titleOf = (item: MadeItem): { title: string; pending: boolean; known: boolean } => {
+    if (item.title !== '') return { title: item.title, pending: false, known: true };
     const found = metaItems.find((x) => x.url === item.ref);
-    return (found && metas.of(found).meta?.title) || kindWord(item);
+    if (!found) return { title: kindWord(item), pending: false, known: false };
+    const read = metas.of(found);
+    if (read.meta && (!holding || kept.has(found.url)))
+      return { title: read.meta.title, pending: false, known: true };
+    const waiting = read.look === LOOK.wait || (read.meta !== null && holding);
+    return { title: kindWord(item), pending: waiting, known: false };
   };
 
   // When the tools home opened: the pictures' ages are told from it.
@@ -140,7 +185,17 @@ export const useChatMade = (conv: Conversation, on: boolean): IChatMade => {
   const drawn =
     items === null
       ? null
-      : items.map((x) => ({ id: madeKey(x), icon: iconOf(x), title: titleOf(x), about: aboutOf(x) }));
+      : items.map((x) => {
+          const name = titleOf(x);
+          return {
+            id: madeKey(x),
+            icon: iconOf(x),
+            title: name.title,
+            pending: name.pending,
+            // Two pages with no name between them are told apart by where they live.
+            about: name.known ? aboutOf(x) : whereOf(x),
+          };
+        });
   // The same cards while their words did not change: the block keeps what it shows by identity.
   const sig = drawn === null ? null : JSON.stringify(drawn);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `sig` is `drawn` in words

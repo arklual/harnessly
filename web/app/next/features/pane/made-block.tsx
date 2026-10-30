@@ -11,6 +11,8 @@ import { Skeleton, useDelayed } from '@/next/ui/skeleton';
 
 const EXIT_MS = 300;
 const SKELETON_PICS = [0, 1, 2] as const;
+/** The cards a block stands in for while the chat has not said what it made: the slots keep the final size. */
+const SKELETON_CARDS = [0, 1, 2] as const;
 
 export interface IMadePicture {
   id: string;
@@ -25,6 +27,8 @@ export interface IMadeCard {
   /** The icon of its kind. */
   icon: string;
   title: string;
+  /** Its name is still being read: a bar stands in for it. */
+  pending: boolean;
   /** Where it lives, short: the host of a link, the kind of a design. */
   about: string;
 }
@@ -97,7 +101,11 @@ const Content = ({ shown, onOpen }: { shown: IShown; onOpen: IMadeBlockProps['on
                   <Icon name={x.icon} />
                 </span>
                 <span className="hx-made__text">
-                  <span className="hx-made__name">{x.title}</span>
+                  {x.pending ? (
+                    <Skeleton className="hx-made__name-sk" />
+                  ) : (
+                    <span className="hx-made__name">{x.title}</span>
+                  )}
                   {x.about && <span className="hx-made__about">{x.about}</span>}
                 </span>
               </button>
@@ -131,10 +139,19 @@ const MadeBlock = ({ pictures, cards, onOpen }: IMadeBlockProps) => {
           {value ? (
             <Content shown={value} onOpen={onOpen} />
           ) : (
-            <div className="hx-made__pics" aria-busy="true">
-              {SKELETON_PICS.map((i) => (
-                <Skeleton key={i} className="hx-made__sk" />
-              ))}
+            <div className="hx-made__wait" aria-busy="true">
+              <div className="hx-made__pics">
+                {SKELETON_PICS.map((i) => (
+                  <Skeleton key={i} className="hx-made__sk" />
+                ))}
+              </div>
+              <ul className="hx-made__list">
+                {SKELETON_CARDS.map((i) => (
+                  <li key={i}>
+                    <Skeleton className="hx-made__card-sk" />
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
         </div>

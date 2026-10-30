@@ -11,6 +11,10 @@ const mocks = vi.hoisted(() => ({
   features: true,
   shots: null as unknown,
   pictures: null as unknown,
+  /** What the meta store answers for a url: a title, or null with the look (wait, none). */
+  metas: new Map<string, { title: string | null; look: string }>(),
+  failed: 0,
+  retryMetas: vi.fn(),
 }));
 vi.mock('@/next/commands/pages', () => ({ loadMade: mocks.loadMade }));
 vi.mock('@/next/stores/machines', () => ({ hasFeature: () => mocks.features }));
@@ -20,11 +24,28 @@ vi.mock('@/next/stores/conversation', () => ({
   usePictures: () => mocks.pictures,
 }));
 vi.mock('@/next/features/artifacts/meta-store', () => ({
-  useArtifactMetas: () => ({ of: () => ({ meta: null, look: 'wait' }), failed: 0, waiting: 0 }),
+  retryMetas: mocks.retryMetas,
+  useArtifactMetas: () => ({
+    of: (x: { url: string }) => {
+      const got = mocks.metas.get(x.url) ?? { title: null, look: 'wait' };
+      return {
+        meta: got.title ? { kind: 'artifact', title: got.title, description: null } : null,
+        look: got.look,
+      };
+    },
+    failed: mocks.failed,
+    waiting: 0,
+  }),
 }));
 vi.mock('@/next/core/net/machine', () => ({ machineApi: () => ({ http: (p: string) => `/api/v2${p}` }) }));
 
-import { MADE_DEBOUNCE_MS, MADE_RETRY_MS, retryPause, useChatMade } from '@/next/bindings/chat-made';
+import {
+  MADE_DEBOUNCE_MS,
+  MADE_RETRY_MS,
+  TITLE_TRIES,
+  retryPause,
+  useChatMade,
+} from '@/next/bindings/chat-made';
 import { resetMade } from '@/next/features/pane/made-model';
 
 beforeAll(() => pinLocale('en'));
@@ -34,6 +55,9 @@ beforeEach(() => {
   mocks.features = true;
   mocks.shots = [];
   mocks.pictures = [];
+  mocks.metas = new Map();
+  mocks.failed = 0;
+  mocks.retryMetas.mockReset();
   resetMade();
 });
 afterEach(() => {
@@ -161,6 +185,58 @@ describe('useChatMade', () => {
     mocks.loadMade.mockReturnValue(new Promise(() => undefined));
     const second = renderHook(() => useChatMade(conv(), true));
     expect(second.result.current.cards?.map((x) => x.title)).toEqual(['Spec']);
+  });
+});
+
+describe('the names of what the chat made', () => {
+  const unnamed = (ref: string) => item('doc', ref, '');
+
+  it('shows a page once however many addresses named it', async () => {
+    mocks.loadMade.mockReturnValue(
+      ok({
+        items: [unnamed('https://ai.example.com/agents/docs/spec'), unnamed('https://a.example.com/a/spec')],
+        complete: true,
+      }),
+    );
+    const { result } = renderHook(() => useChatMade(conv(), true));
+    await flush();
+    expect(result.current.cards).toHaveLength(1);
+  });
+
+  it('keeps a bar for a name that is being read, then the title that was read', async () => {
+    const ref = 'https://a.example.com/a/spec';
+    mocks.loadMade.mockReturnValue(ok({ items: [unnamed(ref)], complete: true }));
+    const { result, rerender } = renderHook(() => useChatMade(conv(), true));
+    await flush();
+    expect(result.current.cards?.[0]).toMatchObject({ pending: true });
+    mocks.metas.set(ref, { title: 'Spec of the clip', look: 'got' });
+    rerender();
+    expect(result.current.cards?.[0]).toMatchObject({ title: 'Spec of the clip', pending: false });
+  });
+
+  it('says the kind and where it lives, apart from its neighbour, when nothing names it', async () => {
+    const one = 'https://ai.example.com/agents/docs/one';
+    const two = 'https://ai.example.com/agents/docs/two';
+    mocks.metas.set(one, { title: null, look: 'none' });
+    mocks.metas.set(two, { title: null, look: 'none' });
+    mocks.loadMade.mockReturnValue(ok({ items: [unnamed(one), unnamed(two)], complete: true }));
+    const { result } = renderHook(() => useChatMade(conv(), true));
+    await flush();
+    expect(result.current.cards?.map((x) => [x.title, x.pending, x.about])).toEqual([
+      ['Document', false, 'ai.example.com/one'],
+      ['Document', false, 'ai.example.com/two'],
+    ]);
+  });
+
+  it('asks again for the names that did not come, a few times and no more', async () => {
+    mocks.failed = 1;
+    mocks.loadMade.mockReturnValue(ok({ items: [unnamed('https://a.example.com/a/spec')], complete: true }));
+    renderHook(() => useChatMade(conv(), true));
+    await flush();
+    await flush(retryPause(1));
+    expect(mocks.retryMetas).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < TITLE_TRIES + 3; i += 1) await flush(60_000);
+    expect(mocks.retryMetas).toHaveBeenCalledTimes(TITLE_TRIES);
   });
 });
 

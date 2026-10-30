@@ -82,6 +82,15 @@
 .hx-video__empty p {
   margin: 0;
 }
+.hx-video__wait {
+  width: min(280px, 70%);
+  height: 160px;
+  border-radius: 14px;
+}
+.hx-video__wait-text {
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-sm);
+}
 .hx-video__empty small {
   color: var(--hx-fg-3);
 }

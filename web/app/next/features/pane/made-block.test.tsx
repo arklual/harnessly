@@ -18,8 +18,8 @@ const PICS: IMadePicture[] = [
   { id: 'b', name: 'form.png', src: '/shot/b' },
 ];
 const CARDS: IMadeCard[] = [
-  { id: 'doc:https://d/a/spec', icon: 'file-text', title: 'Spec', about: 'd' },
-  { id: 'design:landing', icon: 'palette', title: 'Landing', about: 'Site' },
+  { id: 'doc:https://d/a/spec', icon: 'file-text', title: 'Spec', pending: false, about: 'd' },
+  { id: 'design:landing', icon: 'palette', title: 'Landing', pending: false, about: 'Site' },
 ];
 
 describe('MadeBlock', () => {
@@ -27,7 +27,7 @@ describe('MadeBlock', () => {
     const { container } = render(<MadeBlock pictures={null} cards={null} onOpen={vi.fn()} />);
     expect(container.querySelector('.hx-made')).toBeNull();
     act(() => void vi.advanceTimersByTime(200));
-    expect(container.querySelectorAll('.hx-sk')).toHaveLength(3);
+    expect(container.querySelectorAll('.hx-sk')).toHaveLength(6);
     expect(screen.getByText('Made in this chat')).toBeTruthy();
   });
 
@@ -62,6 +62,18 @@ describe('MadeBlock', () => {
     expect(container.querySelector('.hx-made')?.getAttribute('data-state')).toBe('closing');
     act(() => void vi.advanceTimersByTime(400));
     expect(container.querySelector('.hx-made')).toBeNull();
+  });
+
+  it('stands a bar in for a name that is still being read, and the name once it is', () => {
+    const wait: IMadeCard[] = [{ ...CARDS[0], title: 'Document', pending: true }];
+    const { container, rerender } = render(<MadeBlock pictures={[]} cards={wait} onOpen={vi.fn()} />);
+    expect(container.querySelectorAll('.hx-made__name-sk')).toHaveLength(1);
+    expect(screen.queryByText('Document')).toBeNull();
+    rerender(
+      <MadeBlock pictures={[]} cards={[{ ...wait[0], title: 'Spec', pending: false }]} onOpen={vi.fn()} />,
+    );
+    expect(container.querySelectorAll('.hx-made__name-sk')).toHaveLength(0);
+    expect(screen.getByText('Spec')).toBeTruthy();
   });
 
   it('opens a picture full size', () => {

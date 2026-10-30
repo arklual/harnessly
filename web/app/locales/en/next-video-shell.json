@@ -17,6 +17,7 @@
   "next.video.shell.hide": "Hide",
   "next.video.shell.layoutAsk": "Lay scene {n} out as «{layout}»",
   "next.video.shell.live": "Scenes",
+  "next.video.shell.loading": "Opening the video…",
   "next.video.shell.mp4": "MP4",
   "next.video.shell.needsChrome": "This machine has no Chrome to draw the scenes",
   "next.video.shell.needsFfmpeg": "This machine has no ffmpeg to make the video",

@@ -53,11 +53,71 @@ export const hostOf = (item: MadeItem): string => {
   }
 };
 
+// A page is one thing whatever address it was met by: the portal's `/a/<slug>`, a board's `/b/<slug>?k=…`, the platform's
+// reader `/…/docs/<slug>`. The slug (with the kind) names it; any other address is itself without its query and hash.
+const PAGE_PATH = /^\/(?:.*\/)?(a|b|docs)\/([\w-]+)\/?$/;
+
+/** What makes two items one: the same page by its slug, the same address, the same design. */
+export const sameKey = (item: MadeItem): string => {
+  if (item.kind === 'design') return `design:${item.ref}`;
+  try {
+    const url = new URL(item.ref);
+    const page = PAGE_PATH.exec(url.pathname);
+    if (page) return `${item.kind}:${page[1] === 'b' ? 'b' : 'a'}:${page[2]}`;
+    return `${item.kind}:${url.host}${url.pathname.replace(/\/+$/, '')}`;
+  } catch {
+    return `${item.kind}:${item.ref}`;
+  }
+};
+
+/**
+ * Each thing once, in the order it first stands (newest first, as the runtime sends it). Of two that are one, the
+ * newest time, a title once known and a board's key once seen are kept.
+ */
+export const dedupeMade = (items: readonly MadeItem[]): MadeItem[] => {
+  const at = new Map<string, number>();
+  const out: MadeItem[] = [];
+  for (const item of items) {
+    const key = sameKey(item);
+    const had = at.get(key);
+    if (had === undefined) {
+      at.set(key, out.length);
+      out.push(item);
+      continue;
+    }
+    const have = out[had];
+    const keyed = (ref: string) => ref.includes('?k=');
+    out[had] = {
+      ...have,
+      at: Math.max(have.at, item.at) as MadeItem['at'],
+      title: have.title !== '' ? have.title : item.title,
+      ref: keyed(item.ref) && !keyed(have.ref) ? item.ref : have.ref,
+      op: item.op === 'created' ? item.op : have.op,
+    };
+  }
+  return out;
+};
+
 /** The word for a kind of thing made, when it has no name. */
 export const kindWord = (item: MadeItem): string => {
   if (item.kind === 'doc') return t('next.made.doc');
   if (item.kind === 'board') return t('next.made.board');
   return t('next.made.design');
+};
+
+/** Where a page lives, short: its host and, for a page named by a slug, the slug (what tells two unnamed ones apart). */
+export const whereOf = (item: MadeItem): string => {
+  const host = hostOf(item);
+  const slug = item.kind === 'design' ? null : PAGE_PATH.exec(pathOf(item.ref))?.[2];
+  return slug ? `${host}/${slug}` : host;
+};
+
+const pathOf = (ref: string): string => {
+  try {
+    return new URL(ref).pathname;
+  } catch {
+    return '';
+  }
 };
 
 /** Under a card's name: the host of a link, the kind of a design. */

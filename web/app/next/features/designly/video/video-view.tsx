@@ -7,6 +7,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { ISiteAccess, ISiteStage } from '@/next/features/designly/site-view';
 import type { MachineId } from '@/next/protocol/v2';
 import { t } from '@/next/i18n';
+import { Skeleton } from '@/next/ui/skeleton';
 import { useMedia } from '@/next/ui/use-media';
 import { PRESENCE, usePresence } from '@/next/ui/presence';
 import { goTo, ROUTE } from '@/next/routes/routes';
@@ -195,13 +196,23 @@ const VideoView = (props: IVideoViewProps) => {
   }, [sharing, machine, id]);
 
   if (video === undefined) {
-    if (videoError === null) return null;
+    // Never an empty screen: the video is on its way (a bar stands in) or its read failed (the words and a way on).
     return (
       <div ref={themeRef} className="hx-deck hx-video" data-screen="edit" data-panel="off">
-        <Empty>
-          <p>{t('next.video.shell.failed')}</p>
-          <small>{videoError}</small>
-        </Empty>
+        {videoError === null ? (
+          <Empty>
+            <Skeleton className="hx-video__wait" />
+            <span className="hx-video__wait-text">{t('next.video.shell.loading')}</span>
+          </Empty>
+        ) : (
+          <Empty>
+            <p>{t('next.video.shell.failed')}</p>
+            <small>{videoError}</small>
+            <button type="button" className="hx-btn" data-variant="ghost" data-size="sm" onClick={onReload}>
+              {t('next.video.shell.reload')}
+            </button>
+          </Empty>
+        )}
       </div>
     );
   }
