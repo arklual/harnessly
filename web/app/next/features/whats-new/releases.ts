@@ -18,6 +18,7 @@ export const RELEASES = [
       { key: 'activeDesigns', icon: 'palette' },
       { key: 'video', icon: 'play' },
       { key: 'rail', icon: 'panel-left' },
+      { key: 'layout', icon: 'palette' },
     ],
   },
   {

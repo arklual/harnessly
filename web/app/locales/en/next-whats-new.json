@@ -8,6 +8,8 @@
   "next.whatsNew.2026-10-30c.video.text": "The video player takes the whole stage instead of shrinking to the width of its buttons.",
   "next.whatsNew.2026-10-30c.rail.title": "The folded menu no longer sticks",
   "next.whatsNew.2026-10-30c.rail.text": "A menu opened by hovering folds when the pointer leaves, even with a design screen's own window open.",
+  "next.whatsNew.2026-10-30c.layout.title": "A design remembers its chat",
+  "next.whatsNew.2026-10-30c.layout.text": "The chat beside a design stays where you left it: a column on either side, a window or the field below. Go to another chat and back, and it is all in place.",
   "next.whatsNew.2026-10-30b.designs.title": "Design and chat as one",
   "next.whatsNew.2026-10-30b.designs.text": "The designs at work are under «Sinopia Design» in the menu. «Full width» on a design in a chat's pane opens it whole with the same chat, and the design's screen has the same right pane: browser, files, terminal.",
   "next.whatsNew.2026-10-30b.folders.title": "Shorter folders",
