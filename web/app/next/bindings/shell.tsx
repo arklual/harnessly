@@ -474,6 +474,15 @@ const Shell = ({ owner }: IShellProps) => {
         : null,
     [startOn, model.startMachines],
   );
+  // Sinopia Design makes a design on the open machine (its library is that machine's): picking another one in the
+  // create screen's model popover opens that machine, so the new design shows up where the person is.
+  const designMachine = useMemo(
+    () =>
+      model.active && model.startMachines.length > 1
+        ? { current: model.active, choices: model.startMachines, onPick: (id: string) => void pickMachine(id) }
+        : null,
+    [model.active, model.startMachines, pickMachine],
+  );
   // A project picked for the next chat that the list no longer has is no pick.
   const newChatInto = model.projects?.find((project) => project.id === newChatProject) ?? null;
   const newChatName = newChatInto?.name ?? null;
@@ -780,13 +789,13 @@ const Shell = ({ owner }: IShellProps) => {
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.chat && term.panel}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.chat && pane.sideFloat}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.designly && model.active && (
-        <DesignlyView key={model.active} machine={model.active} />
+        <DesignlyView key={model.active} machine={model.active} machines={designMachine} />
       )}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.designlyNew && model.active && (
-        <DeckCreateView key={model.active} machine={model.active} />
+        <DeckCreateView key={model.active} machine={model.active} machines={designMachine} />
       )}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.videoNew && model.active && (
-        <VideoCreateView key={model.active} machine={model.active} />
+        <VideoCreateView key={model.active} machine={model.active} machines={designMachine} />
       )}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.apps && model.active && (
         <AppsScreen key={model.active} machine={model.active} onOpenDrawer={() => setDrawerOpen(true)} />

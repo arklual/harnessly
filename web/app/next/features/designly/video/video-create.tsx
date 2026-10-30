@@ -5,6 +5,7 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import { useUploads } from '@/next/bindings/use-uploads';
 import { deckTitleOf } from '@/next/features/designly/deck/create-settings';
 import DsPicker from '@/next/features/designly/ds-picker';
+import ModelPicker, { type IModelPickerProps } from '@/next/features/composer/model-picker';
 import type { IDesignSystem } from '@/next/features/designly/api';
 import {
   DEFAULT_VIDEO_SETTINGS,
@@ -37,6 +38,8 @@ export interface IVideoCreateProps {
   /** The design systems the machine has (the same offer as a site's start). */
   systems: readonly IDesignSystem[];
   onBack: () => void;
+  /** The agent that draws and the machine it runs on, as a new chat picks them; null until the machine's agents are read. */
+  model?: IModelPickerProps | null;
   /** Sends the brief; resolves once the runtime made the project, rejects when it did not (the screen stays). */
   onCreate: (input: IVideoCreateInput) => Promise<void>;
 }
@@ -66,7 +69,7 @@ const secondsLabel = (seconds: number | null): string => {
   return t(SECONDS_KEY[seconds as keyof typeof SECONDS_KEY]);
 };
 
-const VideoCreate = ({ machine, systems, onBack, onCreate }: IVideoCreateProps) => {
+const VideoCreate = ({ machine, systems, model = null, onBack, onCreate }: IVideoCreateProps) => {
   const draft = useDraft(VIDEO_NEW_DRAFT);
   const brief = draft?.text ?? '';
   const uploads = useUploads(machine, VIDEO_NEW_DRAFT, draft?.attachments ?? []);
@@ -212,6 +215,7 @@ const VideoCreate = ({ machine, systems, onBack, onCreate }: IVideoCreateProps) 
               {t('next.video.create.subs')}
             </button>
             <span className="hx-deck-boxrow__grow" />
+            {model && <ModelPicker {...model} />}
             <button
               type="button"
               className="hx-btn"

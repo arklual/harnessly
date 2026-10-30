@@ -15,6 +15,7 @@ import {
   type IDeckCreateSettings,
 } from '@/next/features/designly/deck/create-settings';
 import DsPicker from '@/next/features/designly/ds-picker';
+import ModelPicker, { type IModelPickerProps } from '@/next/features/composer/model-picker';
 import type { IDesignSystem } from '@/next/features/designly/api';
 import DeckSettings from '@/next/features/designly/deck/deck-settings';
 import type { IDeckPptxStyle } from '@/next/features/designly/deck/types';
@@ -42,6 +43,8 @@ interface IDeckCreateProps {
   /** The design systems the machine has (the same offer as a site's start). */
   systems: readonly IDesignSystem[];
   onBack: () => void;
+  /** The agent that draws and the machine it runs on, as a new chat picks them; null until the machine's agents are read. */
+  model?: IModelPickerProps | null;
   /** Sends the brief; resolves once the runtime made the project, rejects when it did not (the screen stays). */
   onCreate: (input: IDeckCreateInput) => Promise<void>;
 }
@@ -98,7 +101,7 @@ const chipLabel = ({ minutes, slides }: IDeckCreateSettings): string => {
   return t('next.deck.create.settingsChip');
 };
 
-const DeckCreate = ({ machine, systems, onBack, onCreate }: IDeckCreateProps) => {
+const DeckCreate = ({ machine, systems, model = null, onBack, onCreate }: IDeckCreateProps) => {
   const draft = useDraft(DECK_NEW_DRAFT);
   const brief = draft?.text ?? '';
   const uploads = useUploads(machine, DECK_NEW_DRAFT, draft?.attachments ?? []);
@@ -348,6 +351,7 @@ const DeckCreate = ({ machine, systems, onBack, onCreate }: IDeckCreateProps) =>
               {t('next.deck.create.script')}
             </button>
             <span className="hx-deck-boxrow__grow" />
+            {model && <ModelPicker {...model} />}
             <button
               type="button"
               className="hx-btn"
