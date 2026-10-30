@@ -32,6 +32,22 @@
   min-width: 0;
   min-height: 0;
 }
+/* The player takes the stage, and the picture is as large as the stage lets it be, by its width and by its height (the
+   controls under it keep their room); a player that only hugged its content shrank to the width of its controls. */
+.hx-video__stage {
+  container-type: size;
+}
+.hx-video__stage > .hx-video-player:not([data-full='1']) {
+  width: 100%;
+  padding: var(--hx-space-6);
+  box-sizing: border-box;
+}
+.hx-video__stage .hx-video-player:not([data-full='1']) .hx-video__slot {
+  width: min(100%, (100cqh - 2 * var(--hx-space-6) - 72px) * 16 / 9);
+}
+.hx-video__stage .hx-video-player:not([data-full='1']) .hx-video__slot[data-format='9:16'] {
+  width: min(100%, (100cqh - 2 * var(--hx-space-6) - 72px) * 9 / 16);
+}
 .hx-video__timeline {
   flex: none;
   border-radius: 14px;
