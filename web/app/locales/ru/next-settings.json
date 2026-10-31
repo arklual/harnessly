@@ -216,7 +216,7 @@
   "next.settings.accounts.proxyAria": "Адрес прокси",
   "next.settings.accounts.proxyBad": "Нужен адрес вида https://llm.example.ru",
   "next.settings.accounts.gets": "Агент получит",
-  "next.settings.accounts.foot": "Подписка тратит свои лимиты, ключ — деньги с баланса. Через прокси запросы считаются и ограничиваются на его стороне. Модели Kimi, GLM и Grok работают в отдельных чатах: остальные чаты не меняются.",
+  "next.settings.accounts.foot": "Подписка тратит свои лимиты, ключ — деньги с баланса. Через прокси запросы считаются и ограничиваются на его стороне. Модели Kimi, GLM, Grok и ChatGPT работают в отдельных чатах: остальные чаты не меняются.",
   "next.settings.skills.agent": "Агент",
   "next.settings.skills.show": "Показать",
   "next.settings.skills.tab.skills": "Скиллы",
