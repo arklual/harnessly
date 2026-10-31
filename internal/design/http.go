@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/ly-solutions/harnessly/internal/gate"
+	"github.com/ly-solutions/harnessly/internal/imagegen"
 	"github.com/ly-solutions/harnessly/internal/jscompat"
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
 	"github.com/ly-solutions/harnessly/internal/locale"
@@ -39,6 +40,8 @@ type API struct {
 	// OneShot is one tool-less, session-less call of the agent's model (a deck's dictation tidied into notes); nil
 	// while none is wired, and the tidy route then answers 503.
 	OneShot func(ctx context.Context, prompt string) (string, error)
+	// Images draws pictures for a design (nil while none is wired: the image route then answers 503).
+	Images *imagegen.Service
 	// PublicToken checks the tokens of the public read (design-public).
 	PublicToken PublicConfig
 	// GuestApp is the built web page (web/dist): the guest page of a link without sign-in is served from it.

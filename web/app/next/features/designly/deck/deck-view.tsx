@@ -49,9 +49,21 @@ import DeckStage from '@/next/features/designly/deck/deck-stage';
 import { deckHold, deckPlayBlock, slideOfBoard } from '@/next/features/designly/deck/deck-making';
 import DeckOverlay, { type IDeckDrag, type IDeckHover } from '@/next/features/designly/deck/deck-overlay';
 import DeckToolbar, {
+  isVisualSelection,
+  type IDeckImageHost,
   type IDeckSelection,
   type IDeckTextLook,
 } from '@/next/features/designly/deck/deck-toolbar';
+import {
+  genKey,
+  latestGenWas,
+  noteGenWas,
+  reloadIfOnScreen,
+  showBoardOnScreen,
+  useGenRuns,
+  type IGenApplied,
+  type TGenApply,
+} from '@/next/features/designly/image-gen/gen-store';
 import { DeckNotesLine, DeckPager, type IDeckSubsDictation } from '@/next/features/designly/deck/deck-subs';
 import DeckStyle, { DECK_THEMES, deckTheme, useThemeVars } from '@/next/features/designly/deck/deck-style';
 import DeckMenu, { exportDeck, lastRecording } from '@/next/features/designly/deck/deck-menu';
@@ -374,25 +386,89 @@ const DeckView = (props: IDeckViewProps) => {
    * Writes a hand edit into the board on screen; the board redraws itself on success. A refusal or a failure is said
    * and the board is read anew, so the live preview of the text, style or move does not stay as if it were written.
    */
-  const patch = (change: TDeckPatch) => {
-    if (!slide) return;
-    patchDeck(machine, id, slide.id, change).then(
+  // A picture is written long after the render that started it: what it needs of the screen is read when it lands.
+  useEffect(() => {
+    showBoardOnScreen(slide?.id ?? null, reloadBoard);
+  });
+  const write = (change: TDeckPatch, slideId: string): Promise<IGenApplied | null> => {
+    const reload = () => {
+      reloadIfOnScreen(slideId);
+    };
+    return patchDeck(machine, id, slideId, change).then(
       (result) => {
         if (result.ok) {
           setEdits((v) => v + 1);
-          return;
+          return { was: result.was };
         }
-        reloadBoard();
+        reload();
         toast(t(result.code === 'dynamic' ? 'next.deck.edit.dynamic' : 'next.deck.edit.changed'), {
           tone: 'warning',
         });
+        return null;
       },
       (failure: Error) => {
-        reloadBoard();
+        reload();
         toast(t('next.deck.edit.failed'), { tone: 'error', description: failure.message });
+        return null;
       },
     );
   };
+  const patch = (change: TDeckPatch) => {
+    if (!slide) return;
+    void write(change, slide.id);
+  };
+
+  /** Writes a drawn picture into the element a run was started on; true once the machine confirmed it. */
+  const imageApply =
+    (slideId: string, tpl: number, started: string): TGenApply =>
+    (pic, drawn) =>
+      write(
+        {
+          op: 'image',
+          tpl,
+          // The latest fingerprint the board gave the element: the first picture changes its style, and with it this.
+          was: latestGenWas(genKey(id, slideId, tpl)) ?? started,
+          src: pic.src,
+          job: drawn.job,
+          prompt: drawn.prompt,
+        },
+        slideId,
+      );
+  const imageHost: IDeckImageHost | undefined =
+    slide && sel && isVisualSelection(sel)
+      ? {
+          machine,
+          artifact: id,
+          board: slide.id,
+          apply: imageApply(slide.id, sel.tpl, sel.was),
+        }
+      : undefined;
+
+  // The veil over each element a picture is being drawn into: told to the board on screen, and again when it reloads.
+  const runs = useGenRuns();
+  const veiled = useRef(new Set<number>());
+  const veilFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!slide) return;
+    // Another slide, or a board that loaded anew, has no veils yet: they are all told again.
+    const board = `${slide.id}:${painted}`;
+    if (veilFor.current !== board) {
+      veilFor.current = board;
+      veiled.current.clear();
+    }
+    const want = new Set(
+      runs.filter((run) => run.key === genKey(id, slide.id, run.tpl)).map((run) => run.tpl),
+    );
+    for (const tpl of want) {
+      if (!veiled.current.has(tpl)) post({ type: 'tk:gen', tpl, on: true });
+    }
+    for (const tpl of veiled.current) {
+      if (!want.has(tpl)) post({ type: 'tk:gen', tpl, on: false });
+    }
+    veiled.current = want;
+    // post reads the frame on screen through a ref; the runs and the slide say when to tell the board.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runs, slide?.id, id, painted]);
 
   /** A block's move as written: board px, in px where the block sits in a container of its own. */
   const movePatch = (d: IDeckDrag): TDeckPatch =>
@@ -435,6 +511,7 @@ const DeckView = (props: IDeckViewProps) => {
           return;
         }
         lostHover.current = false;
+        if (slide) noteGenWas(genKey(id, slide.id, message.tpl), message.was);
         setHover({
           tpl: message.tpl,
           name: message.name,
@@ -449,6 +526,7 @@ const DeckView = (props: IDeckViewProps) => {
         return;
       case 'select':
         if (!edit || picking) return;
+        if (slide) noteGenWas(genKey(id, slide.id, message.tpl), message.was);
         setSel({
           tpl: message.tpl,
           label: message.label,
@@ -456,6 +534,8 @@ const DeckView = (props: IDeckViewProps) => {
           size: message.size,
           rect: message.rect,
           was: message.was,
+          ratio: message.ratio,
+          gen: message.gen,
         });
         if (phone) setSheet(DECK_SHEET.edit);
         return;
@@ -783,6 +863,7 @@ const DeckView = (props: IDeckViewProps) => {
             )}
             {edit && sel && !picking && drag === null && !phone && (
               <DeckToolbar
+                image={imageHost}
                 sel={sel}
                 look={look}
                 onStyle={styleBlock}
@@ -938,6 +1019,7 @@ const DeckView = (props: IDeckViewProps) => {
 
       {phone && edit && shownSheet.value === DECK_SHEET.edit && sel && (
         <EditSheet
+          image={imageHost}
           state={shownSheet.state}
           machine={machine}
           n={n}

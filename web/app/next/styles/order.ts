@@ -38,6 +38,7 @@ import '@/next/styles/vendor-devices.css';
 import '@/next/styles/site-tools.css';
 import '@/next/styles/site-pane.css';
 import '@/next/styles/deck.css';
+import '@/next/styles/image-gen.css';
 import '@/next/styles/deck-media.css';
 import '@/next/styles/deck-share.css';
 import '@/next/styles/video-player.css';

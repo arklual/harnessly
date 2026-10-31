@@ -1525,13 +1525,15 @@
     // point: where the block was clicked or held, in the board's pixels.
     var tellPicked = function (el, x, y) {
       var box = el.getBoundingClientRect();
-      tellHostDom({
+      var message = {
         type: 'tk:picked', pick: rememberPicked(el), look: readLook(el), selector: pickSelector(el), tag: String(el.tagName).toLowerCase(),
         text: String(el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 120),
         rect: { x: Math.round(box.left), y: Math.round(box.top), width: Math.round(box.width), height: Math.round(box.height) },
         outerHTML: String(el.outerHTML || '').slice(0, 2048), component: null, url: location.href, viewport: { w: innerWidth, h: innerHeight },
         point: [Math.round(x + scrollX), Math.round(y + scrollY)]
-      });
+      };
+      genTell(message, el);
+      tellHostDom(message);
     };
     var swallowPick = function (event) {
       if (!picking) return;
@@ -1688,6 +1690,8 @@
   var deckTimer = 0;
   var deckReady = '';
   var deckPointerAt = 0;
+  // The picture or empty block selected for drawing into (`tk:deck-select` of kind image or block).
+  var deckVisual = null;
   function tellDeck(message) { tellHostDom(message); }
   function deckRound(v) { return Math.round(v * 10) / 10; }
   function deckRect(el) {
@@ -1865,10 +1869,12 @@
     deckApplySteps();
     deckMark();
     deckTellReady();
+    deckVisualSync();
   }
   function deckSoon() { if (!deckTimer) deckTimer = setTimeout(deckRefresh, 120); }
   function deckStyle() {
     var css = 'html[data-tk-deck="edit"] [data-tk-deck-text]{cursor:text}'
+      + '[data-tk-deck-pick]{outline:2px solid rgba(123,97,255,.9) !important;outline-offset:-2px}'
       + 'html[data-tk-deck="edit"] [data-free],html[data-tk-deck="edit"] [data-block-free]{cursor:grab}'
       + 'html[data-tk-deck-drag] *{cursor:grabbing !important;user-select:none !important}'
       + '[data-tk-deck-text][contenteditable="true"]{outline:none;-webkit-user-modify:read-write}'
@@ -1887,6 +1893,7 @@
       deckLeave(true);
       deckEnd(null, true);
       deckPressEnd();
+      deckVisualEnd(false);
       deckOn = false;
       deckStep = null;
       deckPointer = false;
@@ -1917,6 +1924,7 @@
   function deckEdit(el, x, y) {
     if (deckEditing && deckEditing.el === el) return;
     deckLeave(false);
+    deckVisualEnd(false);
     var n = deckNumber(el);
     el.setAttribute('data-tk-deck-text', '');
     el.setAttribute('contenteditable', 'true');
@@ -2059,13 +2067,15 @@
   }
   function deckPick(el, x, y) {
     var box = el.getBoundingClientRect();
-    tellDeck({
+    var message = {
       type: 'tk:picked', pick: rememberPicked(el), look: readLook(el), selector: pickSelector(el), tag: String(el.tagName).toLowerCase(),
       text: String(el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 120),
       rect: { x: Math.round(box.left), y: Math.round(box.top), width: Math.round(box.width), height: Math.round(box.height) },
       outerHTML: String(el.outerHTML || '').slice(0, 2048), component: null, url: location.href, viewport: { w: innerWidth, h: innerHeight },
       point: [deckRound(x + scrollX), deckRound(y + scrollY)]
-    });
+    };
+    genTell(message, el);
+    tellDeck(message);
   }
   window.addEventListener('pointerdown', function (event) {
     if (!deckOn || picking || !event.isPrimary) return;
@@ -2146,6 +2156,9 @@
       return;
     }
     deckLeave(false);
+    var visual = deckVisualAt(target);
+    if (visual) { deckVisualSelect(visual); return; }
+    deckVisualEnd(true);
     var el = target && target.closest ? target.closest('[data-dc-tpl]') : null;
     var source = el && deckOwnWords(el) ? deckSourceOf(el) : null;
     if (source && String(source.textContent).indexOf('{{') >= 0) tellDeck({ type: 'tk:deck-dynamic', tpl: deckNumber(el) });
@@ -2194,6 +2207,138 @@
     }
     if (data.type === 'tk:deck-pointer' && typeof data.on === 'boolean') deckPointer = data.on;
     if (data.type === 'tk:deck-done') deckLeave(false);
+  });
+  // Drawing a picture into an element (Sinopia's picture generation). A pick tells what the host needs to write
+  // one into the board's source: the element's template number and fingerprint (null when the source does not name it),
+  // its shape, whether it is an <img>, and what it was drawn from (data-gen-prompt, data-gen-job).
+  function genInfo(el) {
+    var n = deckNumber(el);
+    var source = n === null ? null : deckSourceOf(el);
+    if (!source) return { tpl: null, was: '', ratio: 0, image: false, gen: null };
+    var box = el.getBoundingClientRect();
+    var prompt = el.getAttribute('data-gen-prompt');
+    var job = el.getAttribute('data-gen-job');
+    return {
+      tpl: n, was: deckFingerprint(el), ratio: box.height > 0 ? Math.round(box.width / box.height * 100) / 100 : 0,
+      image: el.localName === 'img' || deckBackdrop(el),
+      gen: prompt && job ? { prompt: prompt.slice(0, 1000), job: job.slice(0, 40) } : null
+    };
+  }
+  function genTell(message, el) {
+    var g = genInfo(el);
+    message.tpl = g.tpl;
+    message.was = g.was;
+    message.ratio = g.ratio;
+    message.gen = g.gen;
+  }
+  function deckBackdrop(el) {
+    var image = getComputedStyle(el).backgroundImage;
+    return !!image && image !== 'none';
+  }
+  // The picture, or the empty block, under a click that is not a text.
+  function deckVisualAt(node) {
+    var slide = deckSlide();
+    var el = node && node.nodeType === 1 ? node : node && node.parentElement;
+    el = el && el.closest ? el.closest('[data-dc-tpl]') : null;
+    var found = null;
+    for (var up = el; up && up !== slide && up !== document.body && !domOurs(up); up = up.parentElement) {
+      if (deckNumber(up) === null) break;
+      if (up.localName === 'img' || deckBackdrop(up)) { found = up; break; }
+    }
+    found = found || deckBlockAt(node);
+    return found && genInfo(found).tpl !== null ? found : null;
+  }
+  function deckVisualTell(force) {
+    var el = deckVisual.el;
+    var g = genInfo(el);
+    var message = {
+      type: 'tk:deck-select', tpl: g.tpl, label: deckName(el), kind: g.image ? 'image' : 'block', size: 0, rect: deckRect(el),
+      was: g.was, ratio: g.ratio, gen: g.gen
+    };
+    var signature = JSON.stringify(message);
+    if (!force && deckVisual.sig === signature) return;
+    deckVisual.sig = signature;
+    tellDeck(message);
+  }
+  function deckVisualSelect(el) {
+    if (deckVisual && deckVisual.el === el) { deckVisualTell(true); return; }
+    deckVisualEnd(false);
+    el.setAttribute('data-tk-deck-pick', '');
+    deckVisual = { el: el, tpl: deckNumber(el), sig: '' };
+    deckVisualTell(true);
+  }
+  function deckVisualEnd(tell) {
+    if (!deckVisual) return;
+    deckVisual.el.removeAttribute('data-tk-deck-pick');
+    deckVisual = null;
+    if (tell) tellDeck({ type: 'tk:deck-deselect' });
+  }
+  // The engine draws again on a change of the board (a picture written into it): the selection follows its element and
+  // tells the host the new fingerprint and what the element was drawn from.
+  function deckVisualSync() {
+    if (!deckVisual) return;
+    var el = deckSame(deckVisual.tpl)[0];
+    if (!el) { deckVisualEnd(true); return; }
+    if (el !== deckVisual.el) {
+      deckVisual.el.removeAttribute('data-tk-deck-pick');
+      deckVisual.el = el;
+    }
+    if (!el.hasAttribute('data-tk-deck-pick')) el.setAttribute('data-tk-deck-pick', '');
+    deckVisualTell(false);
+  }
+  // While a picture is being drawn the element shows a soft, blurred, moving veil (`tk:gen {tpl, on}` from the host).
+  var genVeils = {};
+  var genCss = null;
+  var genFrame = 0;
+  function genStyle() {
+    if (genCss) return;
+    genCss = document.createElement('style');
+    genCss.setAttribute('data-tk-library-mark', '');
+    genCss.textContent = '[data-tk-gen-veil]{position:fixed;z-index:2147483000;pointer-events:none;overflow:hidden;opacity:0;transition:opacity 320ms cubic-bezier(.22,1,.36,1);'
+      + 'backdrop-filter:blur(14px) saturate(1.2);-webkit-backdrop-filter:blur(14px) saturate(1.2);background:rgba(255,255,255,.28)}'
+      + '[data-tk-gen-veil][data-on]{opacity:1}'
+      + '[data-tk-gen-veil]::after{content:"";position:absolute;inset:-40%;background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.55) 50%,transparent 65%);'
+      + 'animation:tk-gen-sweep 1.8s cubic-bezier(.45,0,.2,1) infinite}'
+      + '@keyframes tk-gen-sweep{from{transform:translateX(-60%)}to{transform:translateX(60%)}}'
+      + '@media (prefers-reduced-motion:reduce){[data-tk-gen-veil]::after{animation:none}}';
+    document.documentElement.appendChild(genCss);
+  }
+  function genPlace() {
+    genFrame = 0;
+    var keys = Object.keys(genVeils);
+    keys.forEach(function (key) {
+      var veil = genVeils[key];
+      var el = deckSame(Number(key))[0];
+      if (!el) { veil.setAttribute('hidden', ''); return; }
+      veil.removeAttribute('hidden');
+      var r = el.getBoundingClientRect();
+      var radius = getComputedStyle(el).borderRadius;
+      veil.style.cssText = 'left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px;border-radius:' + radius;
+    });
+    if (keys.length) genFrame = requestAnimationFrame(genPlace);
+  }
+  function genVeil(tpl, on) {
+    var veil = genVeils[tpl];
+    if (on && !veil) {
+      genStyle();
+      veil = document.createElement('div');
+      veil.setAttribute('data-tk-gen-veil', '');
+      document.documentElement.appendChild(veil);
+      genVeils[tpl] = veil;
+      if (!genFrame) genFrame = requestAnimationFrame(genPlace);
+      genPlace();
+      requestAnimationFrame(function () { veil.setAttribute('data-on', ''); });
+    }
+    if (!on && veil) {
+      delete genVeils[tpl];
+      veil.removeAttribute('data-on');
+      setTimeout(function () { veil.remove(); }, 340);
+    }
+  }
+  window.addEventListener('message', function (event) {
+    var data = event.data;
+    if (!parentWin || event.source !== parentWin || event.origin !== hostOrigin || !data || typeof data !== 'object') return;
+    if (data.type === 'tk:gen' && typeof data.tpl === 'number' && data.tpl >= 0 && data.tpl % 1 === 0 && typeof data.on === 'boolean') genVeil(data.tpl, data.on);
   });
   function showTweaks(open) {
     if (hosted) { try { parentWin.postMessage({ type: 'tk:tweaks-panel', open: open }, hostOrigin); } catch (e) {} return; }

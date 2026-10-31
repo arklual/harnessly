@@ -1,0 +1,20 @@
+{
+  "next.imagegen.again": "Перегенерировать",
+  "next.imagegen.cancel": "Отменить",
+  "next.imagegen.choose": "Выберите картинку",
+  "next.imagegen.close": "Закрыть",
+  "next.imagegen.drawing": "Рисую картинку",
+  "next.imagegen.failed": "Не получилось нарисовать картинку",
+  "next.imagegen.generate": "Сгенерировать картинку",
+  "next.imagegen.make": "Создать",
+  "next.imagegen.noOthers": "Других вариантов у этой картинки нет",
+  "next.imagegen.others": "Другие варианты",
+  "next.imagegen.othersFailed": "Не удалось найти другие варианты",
+  "next.imagegen.pick": "Вариант {n}",
+  "next.imagegen.placeholder": "Что нарисовать",
+  "next.imagegen.prompt": "Описание картинки",
+  "next.imagegen.regenerate": "Перегенерировать",
+  "next.imagegen.retry": "Ещё раз",
+  "next.imagegen.strip": "Варианты картинки",
+  "next.imagegen.variants": "Вариантов"
+}

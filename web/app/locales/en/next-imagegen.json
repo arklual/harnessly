@@ -1,0 +1,20 @@
+{
+  "next.imagegen.again": "Draw again",
+  "next.imagegen.cancel": "Cancel",
+  "next.imagegen.choose": "Choose a picture",
+  "next.imagegen.close": "Close",
+  "next.imagegen.drawing": "Drawing the picture",
+  "next.imagegen.failed": "The picture could not be drawn",
+  "next.imagegen.generate": "Generate a picture",
+  "next.imagegen.make": "Create",
+  "next.imagegen.noOthers": "This picture has no other variants",
+  "next.imagegen.others": "Other variants",
+  "next.imagegen.othersFailed": "Could not find the other variants",
+  "next.imagegen.pick": "Variant {n}",
+  "next.imagegen.placeholder": "What to draw",
+  "next.imagegen.prompt": "Description of the picture",
+  "next.imagegen.regenerate": "Draw again",
+  "next.imagegen.retry": "Try again",
+  "next.imagegen.strip": "Variants of the picture",
+  "next.imagegen.variants": "Variants"
+}

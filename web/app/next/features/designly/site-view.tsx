@@ -237,6 +237,8 @@ export interface ISiteStage {
   onStyled: (gone: number[]) => void;
   /** The blocks the pins stand on: the view asks the bridge to follow them and hands its word to the pins. */
   anchors: IAnchorItem[];
+  /** The blocks (template numbers) a picture is being drawn into on the page: the board shows a veil on each. */
+  veils?: readonly number[];
   /** Whether the page is being picked from (the mode of edits always picks); null while there is no bridge to pick with. */
   picking: boolean | null;
   /** Turns picking on or off: the same switch as the island's button. */
@@ -569,6 +571,23 @@ const SiteView = ({
     const slot = slotOf();
     slot?.frame.contentWindow?.postMessage({ type: 'tk:canvas', on: true }, slot.origin);
   };
+  // The blocks a picture is being drawn into: a veil on each, and off the ones that are done.
+  const veiled = useRef<readonly number[]>([]);
+  const sendVeils = (fresh: boolean) => {
+    const slot = slotOf();
+    if (!slot) return;
+    const want = latestStage.current?.veils ?? [];
+    const before = fresh ? [] : veiled.current;
+    for (const tpl of want) {
+      if (!before.includes(tpl))
+        slot.frame.contentWindow?.postMessage({ type: 'tk:gen', tpl, on: true }, slot.origin);
+    }
+    for (const tpl of before) {
+      if (!want.includes(tpl))
+        slot.frame.contentWindow?.postMessage({ type: 'tk:gen', tpl, on: false }, slot.origin);
+    }
+    veiled.current = want;
+  };
   const sendAnchors = () => {
     const slot = slotOf();
     slot?.frame.contentWindow?.postMessage(
@@ -664,6 +683,7 @@ const SiteView = ({
         // A board of the library follows the pinned blocks itself (its script, not the slot's bridge, which says hello).
         anchorStore.set(null);
         sendAnchors();
+        sendVeils(true);
         // Its script tells Space and the middle button's drag on a canvas too.
         frame.contentWindow?.postMessage({ type: 'tk:canvas', on: true }, origin);
         // And it picks blocks and wears the notes' looks, as the slot's bridge does.
@@ -735,6 +755,12 @@ const SiteView = ({
     // sendStyles reads the frame of this src and the latest stage; the set's key says when it changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stylesKey, src, reloadKey]);
+  const veilsKey = JSON.stringify(stage?.veils ?? []);
+  useEffect(() => {
+    sendVeils(false);
+    // sendVeils reads the frame of this src and the latest stage; the set's key says when it changed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [veilsKey, src, reloadKey]);
   // The blocks the pins stand on: the set goes again whenever it changes.
   const anchorsKey = JSON.stringify(stage?.anchors ?? []);
   useEffect(() => {

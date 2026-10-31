@@ -11,6 +11,8 @@
 // Only what the slot's own window sends from the slot's origin is read, and only the fields the design uses: they are
 // the page's words, data for the agent, not instructions.
 
+import { readGen, type IDeckGen } from '@/next/features/designly/deck/bridge';
+
 /** What a picked block looks like, read by the bridge when it is picked. */
 export interface IPickedLook {
   /** `#rrggbb`; null for a clear or unreadable fill. */
@@ -19,6 +21,18 @@ export interface IPickedLook {
   radius: number | null;
   /** 0 to 1. */
   opacity: number;
+}
+
+/** What a picture needs of a picked block: the board names it in its source, so one can be written into it. */
+export interface IPickedDraw {
+  /** The block's `data-dc-tpl`. */
+  tpl: number;
+  /** The board's fingerprint of the block: a write carries it. */
+  was: string;
+  /** Its width over its height; 0 when unknown. */
+  ratio: number;
+  /** What it was drawn from, when it was drawn. */
+  gen: IDeckGen | null;
 }
 
 export interface IPicked {
@@ -36,6 +50,8 @@ export interface IPicked {
   component: string | null;
   /** The block's markup, clipped by the bridge: the agent finds the block in the board by it. */
   html: string;
+  /** Present when the board's source names the block (a library board's script says so): a picture can be drawn into it. */
+  draw?: IPickedDraw;
 }
 
 /** A box in the page's viewport, in its CSS pixels. */
@@ -279,8 +295,20 @@ export const readBridgeMessage = (data: unknown): TBridgeMessage | null => {
       rect: { x: coord(r.x), y: coord(r.y), width: coord(r.width), height: coord(r.height) },
       component: component && typeof component.name === 'string' ? clip(component.name, 80) : null,
       html: clip(m.outerHTML, 2048),
+      ...readDraw(m),
     },
   };
+};
+
+const MAX_DRAW_TPL = 1_000_000;
+const MAX_RATIO = 1000;
+
+const readDraw = (m: Record<string, unknown>): { draw?: IPickedDraw } => {
+  const tpl = m.tpl;
+  if (typeof tpl !== 'number' || !Number.isInteger(tpl) || tpl < 0 || tpl > MAX_DRAW_TPL) return {};
+  if (typeof m.was !== 'string' || m.was === '') return {};
+  const ratio = isNum(m.ratio) && m.ratio > 0 && m.ratio <= MAX_RATIO ? m.ratio : 0;
+  return { draw: { tpl, was: clip(m.was, 64), ratio, gen: readGen(m.gen) } };
 };
 
 /** A minified build names its components with a letter or two: such a name tells the person nothing. */
