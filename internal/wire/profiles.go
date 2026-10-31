@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/ly-solutions/harnessly/internal/jsonlog"
@@ -35,10 +36,11 @@ const (
 	VendorKimi ProfileVendor = "kimi"
 	VendorGLM  ProfileVendor = "glm"
 	VendorGrok ProfileVendor = "grok"
+	VendorGPT  ProfileVendor = "gpt"
 )
 
 // ProfileVendors is every ProfileVendor, in the schema's order.
-var ProfileVendors = []ProfileVendor{VendorKimi, VendorGLM, VendorGrok}
+var ProfileVendors = []ProfileVendor{VendorKimi, VendorGLM, VendorGrok, VendorGPT}
 
 // ProfileOffer is a profile a machine can start a conversation on, as MachineAgent.Profiles lists it under the agent
 // CLI the profile runs through. Models are the profile's own (ids of the vendor), and a conversation of the profile
@@ -101,10 +103,84 @@ type ProfileInfo struct {
 	Hint   string        `json:"hint"`
 	Key    ProfileKey    `json:"key"`
 	Models []AgentModel  `json:"models"`
-	// Login is the vendor CLI's own sign-in the profile runs on while no key is saved (the Grok CLI's for xai); absent
-	// while the CLI is not signed in, and from a runtime that does not read it.
+	// Login is the vendor CLI's own sign-in the profile runs on while no key is saved (the Grok CLI's for xai, the Codex
+	// CLI's for gpt); absent while the CLI is not signed in, and from a runtime that does not read it.
 	Login *ProfileLogin `json:"login,omitempty"`
+	// Switch is present on a profile that takes no key but is turned on and off (gpt: a local proxy over the Codex
+	// CLI's ChatGPT sign-in); absent on the others.
+	Switch *ProfileSwitch `json:"switch,omitempty"`
 }
+
+// ProfileSwitch is whether the person turned a switched profile on. On says nothing of whether it can run now: the
+// offer's `configured` does (on, the CLI signed in, the proxy up).
+type ProfileSwitch struct {
+	On bool `json:"on"`
+}
+
+// ProfileSwitchEdit is the body of PUT /api/v2/providers/<id>/switch; `on` is required.
+type ProfileSwitchEdit struct {
+	On *bool `json:"on"`
+}
+
+// MaxProfileSwitchBody is the largest PUT .../switch body.
+const MaxProfileSwitchBody = 256
+
+func (e ProfileSwitchEdit) Validate() error {
+	if e.On == nil {
+		return errors.New("on: missing")
+	}
+	return nil
+}
+
+// ProfileSwitchReason is why a switch could not be turned on.
+type ProfileSwitchReason string
+
+const (
+	// SwitchNoLogin: the vendor CLI is not signed in by a subscription (gpt: no ChatGPT sign-in of Codex).
+	SwitchNoLogin ProfileSwitchReason = "no-login"
+	// SwitchDownload: the proxy could not be downloaded or did not match its pinned digest.
+	SwitchDownload ProfileSwitchReason = "download"
+	// SwitchStart: the proxy did not start or did not answer in time.
+	SwitchStart ProfileSwitchReason = "start"
+)
+
+// ProfileSwitchReasons is every ProfileSwitchReason, in the schema's order.
+var ProfileSwitchReasons = []ProfileSwitchReason{SwitchNoLogin, SwitchDownload, SwitchStart}
+
+// ProfileSwitchError is what a ProfileSwitcher refuses to turn a switch on with; the switch stays off.
+type ProfileSwitchError struct {
+	Reason  ProfileSwitchReason
+	Message string
+}
+
+func (e *ProfileSwitchError) Error() string { return e.Message }
+
+// switchRefusal is the code a reason is refused with.
+var switchRefusal = map[ProfileSwitchReason]RefuseCode{SwitchNoLogin: RefuseConflict, SwitchDownload: RefuseInternal, SwitchStart: RefuseInternal}
+
+// ProfileSwitchRefusal is the answer of a switch that did not go on: the code of the protocol, why, and a message in
+// the runtime's words (English, for the log; the page words the reason itself).
+type ProfileSwitchRefusal struct {
+	R       ResultKind          `json:"r"`
+	Code    RefuseCode          `json:"code"`
+	Reason  ProfileSwitchReason `json:"reason"`
+	Message string              `json:"message"`
+}
+
+func (m ProfileSwitchRefusal) Validate() error {
+	return errors.Join(in("r", m.R, []ResultKind{ResultRefused}), in("code", m.Code, RefuseCodes),
+		in("reason", m.Reason, ProfileSwitchReasons), need("message", m.Message))
+}
+
+// ProfileSwitcher is a ProfilesSource whose switched profiles can be turned on and off. SwitchProfile answers the
+// profile as GET lists it once the switch took: turned on, it waits for the proxy to answer (the first time also for
+// its download), so the caller gives it SwitchTimeout. It refuses with a *ProfileSwitchError.
+type ProfileSwitcher interface {
+	SwitchProfile(ctx context.Context, id string, on bool) (ProfileInfo, error)
+}
+
+// SwitchTimeout bounds a PUT .../switch: the first one downloads the proxy.
+const SwitchTimeout = 45 * time.Second
 
 // ProfileLogin is a sign-in of the vendor's CLI on the machine: whom it is of (an email; "" when the CLI does not say).
 // The credential stays with the CLI.
@@ -115,6 +191,9 @@ type ProfileLogin struct {
 func (p ProfileInfo) Validate() error {
 	errs := []error{profileIDErr(p.ID), need("label", p.Label), in("vendor", p.Vendor, ProfileVendors), in("via", p.Via, Providers),
 		need("host", p.Host), under("key", p.Key.Validate())}
+	if p.Switch != nil && p.Key.Configured {
+		errs = append(errs, errors.New("switch: a switched profile takes no key"))
+	}
 	for i, m := range p.Models {
 		errs = append(errs, under("models["+strconv.Itoa(i)+"]", m.Validate()))
 	}
@@ -252,7 +331,7 @@ func (s *Server) profiles(w http.ResponseWriter, r *http.Request, rest string) {
 		return
 	}
 	parts := strings.Split(rest, "/")
-	if len(parts) != 2 || !ValidProfileID(parts[0]) || (parts[1] != "key" && parts[1] != "test") {
+	if len(parts) != 2 || !ValidProfileID(parts[0]) || (parts[1] != "key" && parts[1] != "test" && parts[1] != "switch") {
 		refuse(w, RefuseNotFound)
 		return
 	}
@@ -278,6 +357,34 @@ func (s *Server) profiles(w http.ResponseWriter, r *http.Request, rest string) {
 		s.profileAnswer(w, r, got, err)
 	case parts[1] == "test" && r.Method == http.MethodPost:
 		got, err := s.Profiles.TestProfile(r.Context(), id)
+		s.profileAnswer(w, r, got, err)
+	case parts[1] == "switch" && r.Method == http.MethodPut:
+		sw, ok := s.Profiles.(ProfileSwitcher)
+		if !ok {
+			refuse(w, RefuseNotFound)
+			return
+		}
+		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxProfileSwitchBody))
+		var edit ProfileSwitchEdit
+		if err == nil {
+			err = decodeStrict(raw, &edit)
+		}
+		if err == nil {
+			err = edit.Validate()
+		}
+		if err != nil {
+			refuse(w, RefuseBadRequest)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), SwitchTimeout)
+		defer cancel()
+		got, err := sw.SwitchProfile(ctx, id, *edit.On)
+		var se *ProfileSwitchError
+		if errors.As(err, &se) {
+			code := switchRefusal[se.Reason]
+			writeJSON(w, refusalStatus[code], ProfileSwitchRefusal{R: ResultRefused, Code: code, Reason: se.Reason, Message: se.Message})
+			return
+		}
 		s.profileAnswer(w, r, got, err)
 	default:
 		w.WriteHeader(http.StatusMethodNotAllowed)
