@@ -14,6 +14,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/agent"
 	"github.com/ly-solutions/harnessly/internal/delegation"
 	"github.com/ly-solutions/harnessly/internal/delivery"
+	"github.com/ly-solutions/harnessly/internal/imagegen"
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
 	"github.com/ly-solutions/harnessly/internal/mcpserver"
 	"github.com/ly-solutions/harnessly/internal/paneauto"
@@ -69,14 +70,16 @@ func (v *v2Live) serveDelegation(done <-chan struct{}) {
 		id, why := callers.of(r)
 		t := delegation.Tools{S: v.delegation, Caller: id, Why: why}
 		hand := delivery.Tools{Access: access}
+		pics := imagegen.Tools{S: imageJobs(v.d), Caller: id, Why: why, Allowed: func(p string) bool { return insideAny(p, v.d.WorkspaceRoot, sharedProjects, "/tmp") }}
 		if id != "" {
 			hand.Handed = func(info delivery.Info) { v.openDelivered(id, info) }
 		}
 		if rec, ok := v.rt.Record(id); ok {
 			t.Provider = rec.Provider
 			hand.Cwd = rec.Cwd
+			pics.Cwd, pics.Codex = rec.Cwd, rec.Provider == wire.ProviderCodex
 		}
-		return toolsets{t, hand}
+		return toolsets{t, hand, pics}
 	}
 	set := previewOf(v.d)
 	set.agentTools.Store(&tools)
