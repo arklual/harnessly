@@ -3,7 +3,7 @@
   "name": "Ревью MR",
   "description": "Ревью мерж-реквеста в чате: читает дифф, ничего не правит и не пушит",
   "version": "0.1.0",
-  "harnessly": ">=0.17",
+  "harnessly": ">=0.16.36",
   "trust": "declarative",
   "targets": ["chat"],
   "activation": { "on": ["manual", "command:/review"] },

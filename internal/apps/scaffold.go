@@ -12,6 +12,9 @@ import (
 
 // harnessly app new: a package that passes validate as it is, for the author (or the agent) to fill in.
 
+// FirstVersion is the first host version with apps: the range a new package starts with.
+const FirstVersion = "0.16.36"
+
 // Templates are the starting points of `harnessly app new --template`.
 var Templates = []string{"chat", "pane-chat"}
 
@@ -42,7 +45,7 @@ func Scaffold(dir, id, name, template string) error {
 		Name:        name,
 		Description: "What " + name + " does, in one line",
 		Version:     "0.1.0",
-		Harnessly:   ">=0.17",
+		Harnessly:   ">=" + FirstVersion,
 		Trust:       TrustDeclarative,
 		Targets:     []string{TargetChat},
 		Activation:  &Activation{On: []string{OnManual}},
