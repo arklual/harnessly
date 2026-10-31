@@ -124,6 +124,7 @@ func newV2Live(d deps, c *core) *v2Live {
 		// One store for the launch lines and the pages: a key saved on a page is the one the next launch reads.
 		v.profiles = c.agents.profiles
 	}
+	shareProviders(d.DataDir, v.profiles)
 	v.machine = newLiveMachine(v2Machine, version, features, d.DataDir, func() int { return v.rt.Busy() }, c.preflight, c.v2Models)
 	v.machine.offers = profileOffers(v.profiles)
 	v.hub = wire.NewHub(v.machine)

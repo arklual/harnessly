@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/providers"
@@ -25,14 +26,28 @@ import (
 
 const voiceKeysPath = "/voice/keys"
 
+// sharedStores are the key stores the runtime opened, by data dir. The speech keys go through the very store whose masks
+// the wire redactor holds, so a key saved on the page is masked in what an agent prints the moment it is saved.
+var sharedStores sync.Map
+
+// shareProviders makes st the store of dataDir's keys for the dictation as well.
+func shareProviders(dataDir string, st *providers.Store) {
+	sharedStores.Store(dataDir, st)
+}
+
+// voiceStore is the store of dataDir's keys: the runtime's own when it is up, else one on the same directory.
 func voiceStore(dataDir string) *providers.Store {
-	return &providers.Store{Dir: filepath.Join(dataDir, "providers")}
+	if st, ok := sharedStores.Load(dataDir); ok {
+		return st.(*providers.Store)
+	}
+	st, _ := sharedStores.LoadOrStore(dataDir, &providers.Store{Dir: filepath.Join(dataDir, "providers")})
+	return st.(*providers.Store)
 }
 
 // voiceCredentials gives the dictation the saved key (and folder) of a cloud engine.
 func voiceCredentials(dataDir string) func(engine string) (string, string, error) {
-	st := voiceStore(dataDir)
 	return func(engine string) (string, string, error) {
+		st := voiceStore(dataDir)
 		switch engine {
 		case "openai":
 			key, err := st.Key(providers.SpeechOpenAI)
@@ -53,8 +68,8 @@ func voiceCredentials(dataDir string) func(engine string) (string, string, error
 }
 
 func voiceKeysRoutes(d deps, _ *voice.Server) []gate.Route {
-	st := voiceStore(d.DataDir)
 	list := func() map[string]map[string]wire.ProfileKey {
+		st := voiceStore(d.DataDir)
 		keys := map[string]wire.ProfileKey{}
 		for _, id := range providers.SpeechKeys {
 			keys[id] = st.State(id)
@@ -84,7 +99,7 @@ func voiceKeysRoutes(d deps, _ *voice.Server) []gate.Route {
 					err = json.Unmarshal(raw, &body)
 				}
 				if err == nil {
-					_, err = st.Set(id, body.Key)
+					_, err = voiceStore(d.DataDir).Set(id, body.Key)
 				}
 				if err != nil {
 					peerJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
@@ -92,7 +107,7 @@ func voiceKeysRoutes(d deps, _ *voice.Server) []gate.Route {
 				}
 				peerJSON(w, http.StatusOK, list())
 			case id != "" && r.Method == http.MethodDelete:
-				if _, err := st.Remove(id); err != nil {
+				if _, err := voiceStore(d.DataDir).Remove(id); err != nil {
 					peerJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 					return
 				}

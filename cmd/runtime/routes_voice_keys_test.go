@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ly-solutions/harnessly/internal/providers"
 )
 
 func TestVoiceKeysAreKeptLikeTheVendorsKeys(t *testing.T) {
@@ -56,5 +58,29 @@ func TestVoiceKeysAreKeptLikeTheVendorsKeys(t *testing.T) {
 	}
 	if _, _, err := voiceCredentials(dir)("openai"); err == nil {
 		t.Fatal("the key is gone")
+	}
+}
+
+func TestVoiceKeyIsMaskedByTheRuntimesStore(t *testing.T) {
+	dir := t.TempDir()
+	runtime := &providers.Store{Dir: filepath.Join(dir, "providers")}
+	shareProviders(dir, runtime)
+	routes := voiceKeysRoutes(deps{DataDir: dir, SessionOK: func(*http.Request) bool { return true }}, nil)
+	key := "sk-proj-" + strings.Repeat("m", 16) + "QRST" // built at run time: no provider-shaped literal in the tree
+	put := func(method string) {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(method, platformAPI+"/voice/keys/openai", strings.NewReader(`{"key":"`+key+`"}`))
+		routes[0].Handler.ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", method, w.Code, w.Body)
+		}
+	}
+	put(http.MethodPut)
+	if out := string(runtime.Redact([]byte("env: " + key))); strings.Contains(out, key) {
+		t.Fatalf("key leaked past the redactor: %s", out)
+	}
+	put(http.MethodDelete)
+	if out := string(runtime.Redact([]byte("env: " + key))); !strings.Contains(out, key) {
+		t.Fatalf("a removed key is still masked: %s", out)
 	}
 }
