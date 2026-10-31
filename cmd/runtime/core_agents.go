@@ -98,8 +98,7 @@ func skipPermissions(configFile string) func() bool {
 }
 
 func newCoreAgents(c coreAgentsConfig) *coreAgents {
-	checker := preflight.New(c.Home)
-	profiles := profileStore(c.DataDir, c.Home, cachedPath(checker.ShellPath))
+	profiles := &providers.Store{Dir: filepath.Join(c.DataDir, "providers"), Logins: profileLogins(c.Home)}
 	launcher := providers.Launcher{Store: profiles, Relay: codexRelay(c)}
 	editor := func() (string, error) {
 		script := c.EditorScript
@@ -116,7 +115,7 @@ func newCoreAgents(c coreAgentsConfig) *coreAgents {
 	shared := notifySharedFor(c.DataDir)
 	return &coreAgents{
 		profiles: profiles,
-		checker:  checker,
+		checker:  preflight.New(c.Home),
 		envDir:   c.EnvDir,
 		options:  catalog.LaunchConfig{ClaudeDir: c.ClaudeDir, CodexDir: c.CodexDir, RuntimeConfig: c.ConfigFile, DefaultsKey: c.DefaultsKey},
 		claude: claude.LaunchConfig{
@@ -172,26 +171,12 @@ func codexMCP(c coreAgentsConfig) codex.MCP {
 	return m
 }
 
-// profileLogins are the vendor CLIs' sign-ins of the person a profile can run on: the Grok CLI's for xai, and
-// claude-code-proxy's of ChatGPT for chatgpt.
+// profileLogins are the vendor CLIs' sign-ins of the person a profile can run on: the Grok CLI's for xai.
 func profileLogins(home string) map[string]providers.Login {
 	if home == "" {
 		return nil
 	}
-	return map[string]providers.Login{
-		"xai":     &providers.GrokLogin{Path: filepath.Join(providers.GrokHome(home), "auth.json")},
-		"chatgpt": &providers.ChatGPTLogin{Path: providers.ChatGPTAuthFile(home, os.Getenv)},
-	}
-}
-
-// profileStore is the store of the profiles: their keys in <DataDir>/providers, the vendor CLIs' sign-ins and the
-// proxy the ChatGPT profile runs through. path is the PATH the person's login shell builds.
-func profileStore(dataDir, home string, path func() string) *providers.Store {
-	return &providers.Store{Dir: filepath.Join(dataDir, "providers"), Logins: profileLogins(home), Proxy: &providers.Proxy{
-		Bin: func() (string, error) { return providers.FindProxy(path(), home) },
-		Env: func() []string { return personEnv(home, path(), proxyEnvNames) },
-		Log: filepath.Join(dataDir, "providers", providers.ProxyName+".log"),
-	}}
+	return map[string]providers.Login{"xai": &providers.GrokLogin{Path: filepath.Join(providers.GrokHome(home), "auth.json")}}
 }
 
 // codexRelay is the runtime's relay as Codex is told about it: on the runtime's port, behind the CLI token Codex
