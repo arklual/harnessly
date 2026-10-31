@@ -170,9 +170,10 @@ const vendorsOf = ({
   onSave,
   onRemove,
   onTest,
+  onSwitch,
   retry,
 }: ReturnType<typeof useProviders>): VendorCards => {
-  if (state.k === 'ready') return { k: 'ready', presets: state.presets, onSave, onRemove, onTest };
+  if (state.k === 'ready') return { k: 'ready', presets: state.presets, onSave, onRemove, onTest, onSwitch };
   if (state.k === 'failed') return { k: 'failed', text: state.text, onRetry: retry };
   return { k: 'loading' };
 };

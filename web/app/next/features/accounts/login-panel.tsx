@@ -82,15 +82,7 @@ const LoginPanel = ({ via, account, login, onLogin, onSubmitCode, onCancel, onLo
     <div className="hx-preset">
       <div className="hx-reveal" data-open={shown === 'connected'}>
         <div className="hx-reveal__in" inert={shown !== 'connected' || undefined}>
-          <div className="hx-preset__saved">
-            <Icon name="circle-check" size="sm" />
-            <span>
-              {t(via === 'console' ? 'next.login.connectedConsole' : 'next.login.connected', {
-                plan: account.plan ?? '',
-              }).trim()}
-              {account.who ? ` · ${account.who}` : ''}
-            </span>
-          </div>
+          {/* Whom it is signed in as is on the card's line; here is only the way out. */}
           <div className="hx-preset__row">
             <SetButton tone="ghost" busy={leaving} onClick={() => void leave()}>
               {sure ? t('next.login.leaveSure') : t('next.login.leave')}

@@ -84,26 +84,26 @@ describe('a saved key', () => {
     expect(screen.getByText('A key from platform.kimi.ai')).toBeTruthy();
   });
 
-  it('shows only its last digits and never a field holding it', () => {
+  it('never holds the key in a field', () => {
     setup(ON);
-    expect(screen.getByText('Key saved · …3456')).toBeTruthy();
     expect(field().value).toBe('');
+    expect(screen.queryByText(/3456/)).toBeNull();
   });
 
-  it('says plainly what the check found', async () => {
+  it('says what the check found on its button, and a failure’s reason under it', async () => {
     const { onTest } = setup(ON);
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Check connection' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Check' }));
     });
-    expect(screen.getByRole('status').textContent).toBe('The connection works');
+    expect(screen.getByRole('button', { name: 'Works' })).toBeTruthy();
     onTest.mockResolvedValueOnce({ k: 'failed', reason: 'unauthorized' });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Check connection' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Works' }));
     });
     expect(screen.getByRole('status').textContent).toContain('did not accept the key');
     onTest.mockResolvedValueOnce({ k: 'failed', reason: 'rate-limited' });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Check connection' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
     });
     expect(screen.getByRole('status').textContent).toContain('limited the requests');
   });
@@ -145,10 +145,10 @@ describe('a CLI sign-in', () => {
     const { onTest } = setup(SIGNED);
     expect(screen.getByText('Runs on the subscription: CLI sign-in · me@example.com')).toBeTruthy();
     await act(async () => {
-      fireEvent.click(screen.getAllByRole('button', { name: 'Check connection' })[0]);
+      fireEvent.click(screen.getAllByRole('button', { name: 'Check' })[0]);
     });
     expect(onTest).toHaveBeenCalledWith('kimi');
-    expect(screen.getByRole('status').textContent).toBe('The connection works');
+    expect(screen.getAllByRole('button', { name: 'Works' }).length).toBeGreaterThan(0);
     expect(field()).toBeTruthy();
   });
 
