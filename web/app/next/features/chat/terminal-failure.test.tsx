@@ -24,7 +24,7 @@ it('shows the terminal state and only opens target selection after the explicit 
     />,
   );
 
-  expect(screen.getByRole('alert').textContent).toContain('Provider quota exhausted');
+  expect(screen.getByRole('alert').textContent).toContain('Model limit reached');
   expect(screen.getByRole('alert').textContent).toContain('Quota exhausted for this account');
   expect(choose).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Choose another model' }));

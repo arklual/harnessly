@@ -1,5 +1,6 @@
 // A terminal provider failure at the end of a chat. It never starts work by itself: the person retries the current
 // model or opens the existing manual handoff picker.
+import { useState } from 'react';
 import type { FeedItem } from '@/next/features/chat/types';
 import type { TerminalFailure } from '@/next/protocol/v2';
 import { Button } from '@/next/ui/button';
@@ -27,6 +28,7 @@ export const retryText = (items: readonly FeedItem[] | null, queued: number): st
 
 const TerminalFailureCard = ({ failure, onChooseTarget, onRetry }: ITerminalFailureCardProps) => {
   const action = usePending();
+  const [open, setOpen] = useState(false);
   if (!failure || !failure.terminal || !failure.needsTarget) return null;
   const busy = isBusy(action.phase);
   return (
@@ -35,7 +37,18 @@ const TerminalFailureCard = ({ failure, onChooseTarget, onRetry }: ITerminalFail
       <span className="hx-terminalfailure__body">
         <strong className="hx-terminalfailure__title">{t('next.terminalFailure.quota.title')}</strong>
         <span className="hx-terminalfailure__text">{t('next.terminalFailure.quota.lead')}</span>
-        {failure.detail && <span className="hx-terminalfailure__detail">{failure.detail}</span>}
+        {failure.detail && (
+          <button
+            type="button"
+            className="hx-terminalfailure__detail"
+            data-open={open}
+            aria-expanded={open}
+            title={open ? undefined : failure.detail}
+            onClick={() => setOpen((was) => !was)}
+          >
+            {failure.detail}
+          </button>
+        )}
         <span className="hx-terminalfailure__actions">
           <Button size="sm" busy={busy} disabled={busy} onClick={() => action.run('retry', onRetry)}>
             {t('next.terminalFailure.retry')}
