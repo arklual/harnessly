@@ -14,7 +14,6 @@ import (
 // bindings of a board's elements to the app's fields, checks, import and export entries, templates of new boards. It is
 // read here and checked with the manifest (Manifest.Check) and with the package's files (Package.checkFiles).
 
-
 // Sinopia is the manifest's `sinopia`.
 type Sinopia struct {
 	Panels    []SinopiaPanel     `json:"panels,omitempty"`
