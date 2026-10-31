@@ -149,6 +149,8 @@ func (p *Package) checkFiles() Problems {
 		for name, s := range doc.MCPServers {
 			path := ".mcp.json:" + name
 			switch {
+			case name == hostServer:
+				add(path, "%s is the host's own server: name yours otherwise", hostServer)
 			case s.Command != "" && m.Trust != TrustTrusted:
 				add(path, "a local server (command) needs trust trusted; a %s app uses remote servers (url)", m.Trust)
 			case s.Command == "" && !strings.HasPrefix(s.URL, "https://"):

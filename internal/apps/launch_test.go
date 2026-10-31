@@ -53,8 +53,14 @@ func TestLauncherClaude(t *testing.T) {
 		t.Fatal(err)
 	}
 	pre := s.Hooks["PreToolUse"]
-	if len(pre) != 2 || pre[0].Matcher != "*" || pre[0].Hooks[0].Command != "/bin/harnessly hook app-guard" || pre[0].Hooks[0].Timeout != GuardTimeoutSeconds || pre[1].Matcher != "Edit" {
+	if len(pre) != 2 || pre[0].Matcher != "*" || !strings.HasPrefix(pre[0].Hooks[0].Command, "/bin/harnessly hook app-guard --policy ") || pre[0].Hooks[0].Timeout != GuardTimeoutSeconds || pre[1].Matcher != "Edit" {
 		t.Fatalf("PreToolUse: %+v", pre)
+	}
+	policy := strings.Trim(strings.TrimPrefix(pre[0].Hooks[0].Command, "/bin/harnessly hook app-guard --policy "), "'")
+	var snap Snapshot
+	rawSnap, _ := os.ReadFile(policy)
+	if json.Unmarshal(rawSnap, &snap) != nil || len(snap.Apps) != 1 || snap.Apps[0].Name != "Ревью" || len(snap.Protected) != 2 || snap.Protected[1] != pkg {
+		t.Fatalf("snapshot: %s", rawSnap)
 	}
 	if s.Env["A"] != "1" {
 		t.Fatalf("the base settings were lost: %s", raw)

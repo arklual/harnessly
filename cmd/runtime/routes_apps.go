@@ -19,7 +19,7 @@ import (
 // The apps installed on this machine (internal/apps). Who may call what:
 //
 //	GET <platform>/installed-apps        the person's page: a page session
-//	GET /api/cli/apps, POST /api/cli/apps/install|remove|enable|guard
+//	GET /api/cli/apps, POST /api/cli/apps/install|remove|enable
 //	                                     an agent of this machine or the person's shell: the cli-token (harnessly app)
 //
 // An install reads a folder of this machine, so only the cli-token installs: a page cannot name a path.
@@ -200,15 +200,14 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 		secretJSON(w, http.StatusOK, map[string]any{"removed": b.ID})
 	}
 
-	// enable turns an app on or off in the chat of the calling tab (or the conversation named), through the same
-	// command the page sends.
+	// enable turns an app on or off in the chat of the calling tab, through the same command the page sends; a tab
+	// changes its own chat only. The agent of a chat with apps is kept from running it by its guard.
 	enable := func(w http.ResponseWriter, r *http.Request) {
 		if !cliOK(w, r, http.MethodPost) {
 			return
 		}
 		var b struct {
 			Session string `json:"session"`
-			Conv    string `json:"conversation"`
 			ID      string `json:"id"`
 			On      bool   `json:"on"`
 		}
@@ -216,10 +215,7 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 			secretJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-request"})
 			return
 		}
-		conv := b.Conv
-		if conv == "" {
-			conv = chats.ofSession(b.Session)
-		}
+		conv := chats.ofSession(b.Session)
 		if conv == "" {
 			secretJSON(w, http.StatusNotFound, map[string]string{"error": "no-chat"})
 			return
@@ -248,50 +244,6 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 		secretJSON(w, http.StatusOK, map[string]any{"conversation": conv, "apps": next})
 	}
 
-	// guard is the app-guard hook's question (internal/apps policy.go): the verdict of the apps on in the chat of the
-	// calling tab for one tool call. A chat the runtime cannot find, or an app on in it that is gone, refuses the call:
-	// the hook is there only because the chat's launch had apps, and their rules must hold.
-	guard := func(w http.ResponseWriter, r *http.Request) {
-		if !cliOK(w, r, http.MethodPost) {
-			return
-		}
-		var b struct {
-			Session string         `json:"session"`
-			Tool    string         `json:"tool"`
-			Input   map[string]any `json:"input"`
-		}
-		if !readSecretBody(r, &b) || b.Tool == "" {
-			secretJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-request"})
-			return
-		}
-		deny := func(reason string) {
-			secretJSON(w, http.StatusOK, map[string]string{"decision": string(apps.DecideDeny), "reason": reason})
-		}
-		conv := chats.ofSession(b.Session)
-		rec, ok := chats.record(conv)
-		if conv == "" || !ok {
-			deny("The app guard cannot find this chat, so the apps turned on in it cannot let this call through.")
-			return
-		}
-		manifests := make([]*apps.Manifest, 0, len(rec.Apps))
-		names := map[string]string{}
-		for _, id := range rec.Apps {
-			a, err := reg.Get(id)
-			if err != nil || a.Manifest == nil {
-				deny("The app " + id + " is on in this chat but no longer installed. Ask the person to turn it off or install it again.")
-				return
-			}
-			manifests = append(manifests, a.Manifest)
-			names[id] = a.Manifest.Name
-		}
-		v := apps.Decide(manifests, apps.Call{Tool: b.Tool, Input: b.Input})
-		if v.Decision != apps.DecideNone {
-			agent.Log("info", "apps: guard", agent.F{K: "conversation", V: conv}, agent.F{K: "tool", V: b.Tool},
-				agent.F{K: "decision", V: string(v.Decision)}, agent.F{K: "app", V: v.App})
-		}
-		secretJSON(w, http.StatusOK, map[string]string{"decision": string(v.Decision), "reason": v.Reason(names[v.App])})
-	}
-
 	return []gate.Route{
 		{Match: is(platformAPI + "/installed-apps"), Handler: http.HandlerFunc(page)},
 		{Match: is("/agents" + platformAPI + "/installed-apps"), Handler: http.HandlerFunc(page)},
@@ -299,6 +251,5 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 		{Match: is("/api/cli/apps/install"), Handler: http.HandlerFunc(install)},
 		{Match: is("/api/cli/apps/remove"), Handler: http.HandlerFunc(remove)},
 		{Match: is("/api/cli/apps/enable"), Handler: http.HandlerFunc(enable)},
-		{Match: is("/api/cli/apps/guard"), Handler: http.HandlerFunc(guard)},
 	}
 }

@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/apps"
-	"github.com/ly-solutions/harnessly/internal/design"
 )
 
 // harnessly app: write, check and install apps (internal/apps), and turn them on in the chat the command runs in.
@@ -244,32 +243,15 @@ func (c *cli) appRemove(args []string) error {
 }
 
 func (c *cli) appEnable(args []string, on bool) error {
-	id, conv := "", ""
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		switch {
-		case a == "--chat":
-			if i+1 >= len(args) {
-				return usageErr("--chat needs a conversation id")
-			}
-			i++
-			conv = args[i]
-		case strings.HasPrefix(a, "-"):
-			return usageErr("unknown flag %s", a)
-		case id == "":
-			id = a
-		default:
-			return usageErr("takes one app id")
-		}
+	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
+		return usageErr("takes the app's id")
 	}
-	if id == "" {
-		return usageErr("needs the app's id")
-	}
+	id := args[0]
 	session := c.session()
-	if conv == "" && session == "" {
-		return fail("not in a chat's tab: pass --chat <conversation id>")
+	if session == "" {
+		return fail("not in a chat's tab: run it in the chat the app is for")
 	}
-	status, raw, err := c.call("POST", "/api/cli/apps/enable", nil, map[string]any{"session": session, "conversation": conv, "id": id, "on": on})
+	status, raw, err := c.call("POST", "/api/cli/apps/enable", nil, map[string]any{"session": session, "id": id, "on": on})
 	if err != nil {
 		return err
 	}
@@ -279,7 +261,7 @@ func (c *cli) appEnable(args []string, on bool) error {
 		}
 		_ = json.Unmarshal(raw, &r)
 		if r.Error == "no-chat" {
-			return fail("no chat runs in this tab: pass --chat <conversation id>")
+			return fail("no chat runs in this tab")
 		}
 		return fail("%s is not installed, or does not work in a chat (harnessly app list)", id)
 	}
@@ -298,54 +280,42 @@ func (c *cli) appEnable(args []string, on bool) error {
 	return nil
 }
 
-// appGuard is the PreToolUse hook of a chat with apps (internal/apps policy.go): the call goes to the runtime, which
-// knows the chat's apps, and its answer becomes Claude's. A call the guard cannot check is refused: the apps of the chat
-// asked for their rules to hold.
-func (c *cli) appGuard() error {
+// appGuard is the PreToolUse hook of a chat with apps (internal/apps policy.go): it decides the call by the snapshot of
+// the apps' rules the chat's launch wrote, alone, so a guard never waits on the runtime. A call it cannot check is
+// refused: the apps of the chat asked for their rules to hold.
+func (c *cli) appGuard(policyPath string) error {
 	in := c.env.Stdin
 	if in == nil {
 		in = os.Stdin
 	}
-	deny := func(reason string) error {
-		_, _ = c.env.Stdout.Write(design.DenyAnswer(reason))
+	answer := func(decision, reason string) error {
+		out, _ := json.Marshal(map[string]any{"hookSpecificOutput": map[string]any{
+			"hookEventName": "PreToolUse", "permissionDecision": decision, "permissionDecisionReason": reason,
+		}})
+		_, _ = c.env.Stdout.Write(append(out, '\n'))
 		return nil
 	}
 	raw, err := io.ReadAll(io.LimitReader(in, 4<<20))
-	if err != nil {
-		return deny("The app guard could not read the tool call, so the apps of this chat cannot let it through.")
-	}
 	var call struct {
 		Tool  string         `json:"tool_name"`
 		Input map[string]any `json:"tool_input"`
 	}
-	if json.Unmarshal(raw, &call) != nil || call.Tool == "" {
-		return deny("The app guard could not read the tool call, so the apps of this chat cannot let it through.")
+	if err != nil || json.Unmarshal(raw, &call) != nil || call.Tool == "" {
+		return answer("deny", "The app guard could not read the tool call, so the apps of this chat cannot let it through.")
 	}
-	session := c.hookSession()
-	status, body, err := c.call("POST", "/api/cli/apps/guard", nil, map[string]any{"session": session, "tool": call.Tool, "input": call.Input})
-	if err != nil || status != 200 {
-		return deny("The harnessly runtime did not answer the app guard, so the apps of this chat cannot let this call through. Try again in a moment.")
+	var snap apps.Snapshot
+	rawSnap, err := os.ReadFile(policyPath)
+	if err != nil || json.Unmarshal(rawSnap, &snap) != nil {
+		return answer("deny", "The app guard could not read the rules of this chat's apps, so it cannot let this call through. "+
+			"Ask the person to turn the apps off and on again.")
 	}
-	var answer struct {
-		Decision string `json:"decision"`
-		Reason   string `json:"reason"`
+	v, reason := snap.Decide(apps.Call{Tool: call.Tool, Input: call.Input})
+	switch v.Decision {
+	case apps.DecideDeny:
+		return answer("deny", reason)
+	case apps.DecideConfirm:
+		return answer("ask", reason)
 	}
-	if json.Unmarshal(body, &answer) != nil {
-		return deny("The app guard got an answer it cannot read; the call is refused.")
-	}
-	var decision string
-	switch answer.Decision {
-	case "deny":
-		decision = "deny"
-	case "confirm":
-		decision = "ask"
-	default:
-		// No rule of the apps, or one that allows: the chat's own permissions decide.
-		return nil
-	}
-	out, _ := json.Marshal(map[string]any{"hookSpecificOutput": map[string]any{
-		"hookEventName": "PreToolUse", "permissionDecision": decision, "permissionDecisionReason": answer.Reason,
-	}})
-	_, _ = c.env.Stdout.Write(append(out, '\n'))
+	// No rule of the apps, or one that allows: the chat's own permissions decide.
 	return nil
 }

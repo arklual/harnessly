@@ -58,8 +58,8 @@ what it had until its terminal stops. The launch then gets:
 
 - the package as a Claude Code plugin (`--plugin-dir`): its skills, commands and `.mcp.json` servers;
 - the instructions files of all its apps in the system prompt, under `# Apps on in this chat`;
-- the chat's own settings plus the `harnessly hook app-guard` PreToolUse hook, which asks the runtime about each tool
-  call (`POST /api/cli/apps/guard`).
+- a snapshot of the apps' tool rules (`<data>/apps/launch/policy-*.json`) and the chat's own settings plus the
+  `harnessly hook app-guard --policy <snapshot>` PreToolUse hook, which decides each tool call by it, locally.
 
 ## Tool policy
 
@@ -70,8 +70,16 @@ MCP tool or `*`.
 
 Within one app the most specific rule wins: an exact name beats a mask, a longer mask beats a shorter one, `mcp:*` and
 `*` lose to everything; on a tie `deny` beats `confirm`, `confirm` beats `allow`. Across the apps of a chat a `deny` of
-any app wins, then a `confirm`. A call no rule names is left to the chat's own permissions. The guard fails closed: if
-the runtime does not answer, or an app on in the chat is no longer installed, the call is refused.
+any app wins, then a `confirm`. A call no rule names is left to the chat's own permissions.
+
+A `Bash(...)` rule is matched against each simple command of the line (`a && b`, `a; b`, a subshell, with variable
+assignments and the program's path cut off). A line the guard cannot see into (`eval`, `sh -c`, `xargs`) is confirmed
+by the person instead of passing a deny silently, and an `allow` holds only when every command matches. An app's
+allow reaches only its own MCP servers. The rules are a guardrail for the agent, not a sandbox.
+
+The guard holds the rules the launch was given: editing a manifest, or running `harnessly app enable|disable|install|
+dev|remove` from inside the chat, is refused, and so is writing into `<data>/apps` or an app's folder. A snapshot the
+guard cannot read refuses every call.
 
 ## Examples
 

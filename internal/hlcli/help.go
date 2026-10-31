@@ -69,7 +69,7 @@ APPS (an app is a Claude Code plugin plus harnessly/app.json: instructions, skil
   harnessly app dev [DIR]           install the folder itself for development: a chat started after an edit gets it
   harnessly app install [DIR]       install a copy of the package on this machine
   harnessly app list | remove ID    the installed apps; uninstall one
-  harnessly app enable|disable ID [--chat CONV]
+  harnessly app enable|disable ID
                                     turn an app on or off in this chat (the agent gets it when it starts next)
 
 SECRETS (the safe of this machine: tokens and keys the person put in, outside the chat)

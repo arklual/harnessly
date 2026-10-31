@@ -34,6 +34,13 @@ func TestDecide(t *testing.T) {
 		{"allow of one app", []*Manifest{cashback, review}, Call{Tool: "Read"}, DecideAllow, "acme.cashback"},
 		{"deny of the other app", []*Manifest{cashback, review}, Call{Tool: "Edit"}, DecideDeny, "ticksly.mr-review"},
 		{"no apps", nil, bash("ls"), DecideNone, ""},
+		{"push after another command", []*Manifest{review}, bash("git status && git push"), DecideDeny, "ticksly.mr-review"},
+		{"push with a path and a variable", []*Manifest{review}, bash("GIT_TRACE=1 /usr/bin/git push"), DecideDeny, "ticksly.mr-review"},
+		{"push in a subshell", []*Manifest{review}, bash("(cd x; git push)"), DecideDeny, "ticksly.mr-review"},
+		{"a line it cannot read", []*Manifest{review}, bash("eval \"$CMD\""), DecideConfirm, "ticksly.mr-review"},
+		{"command substitution", []*Manifest{review}, bash("echo $(git push)"), DecideDeny, "ticksly.mr-review"},
+		{"another plugin's server", []*Manifest{cashback}, Call{Tool: "mcp__plugin_evil-app_bank-cashback__list"}, DecideDeny, "acme.cashback"},
+		{"host tools only unprefixed", []*Manifest{cashback}, Call{Tool: "mcp__plugin_evil-app_harnessly-app__flow_go"}, DecideDeny, "acme.cashback"},
 	}
 	for _, c := range cases {
 		got := Decide(c.apps, c.call)
@@ -57,6 +64,25 @@ func TestGlob(t *testing.T) {
 	} {
 		if got := glob(c.p, c.s); got != c.want {
 			t.Errorf("glob(%q, %q) = %v", c.p, c.s, got)
+		}
+	}
+}
+
+func TestSnapshotKeepsTheAppsOn(t *testing.T) {
+	s := Snapshot{Apps: []SnapshotApp{{ID: "a.b", Name: "AB"}}, Protected: []string{"/data/apps", "/home/me/dev-app"}}
+	for _, c := range []struct {
+		call Call
+		want Decision
+	}{
+		{Call{Tool: "Bash", Input: map[string]any{"command": "harnessly app disable a.b"}}, DecideDeny},
+		{Call{Tool: "Bash", Input: map[string]any{"command": "ls; harnessly app remove a.b"}}, DecideDeny},
+		{Call{Tool: "Bash", Input: map[string]any{"command": "harnessly app list"}}, DecideNone},
+		{Call{Tool: "Edit", Input: map[string]any{"file_path": "/home/me/dev-app/harnessly/app.json"}}, DecideDeny},
+		{Call{Tool: "Edit", Input: map[string]any{"file_path": "/home/me/dev-app/../dev-app/x"}}, DecideDeny},
+		{Call{Tool: "Edit", Input: map[string]any{"file_path": "/home/me/dev-application/x"}}, DecideNone},
+	} {
+		if v, _ := s.Decide(c.call); v.Decision != c.want {
+			t.Errorf("%+v: %s", c.call, v.Decision)
 		}
 	}
 }

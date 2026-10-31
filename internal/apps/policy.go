@@ -1,6 +1,7 @@
 package apps
 
 import (
+	"path/filepath"
 	"strings"
 )
 
@@ -70,7 +71,7 @@ func Decide(apps []*Manifest, call Call) Verdict {
 		if m == nil || m.Agent == nil || m.Agent.Tools == nil {
 			continue
 		}
-		d, rule := decideOne(m.Agent.Tools, call)
+		d, rule := decideOne(m.Agent.Tools, PluginName(m.ID), call)
 		if d.rank() > best.Decision.rank() {
 			best = Verdict{Decision: d, App: m.ID, Rule: rule}
 		}
@@ -79,16 +80,16 @@ func Decide(apps []*Manifest, call Call) Verdict {
 }
 
 // decideOne is one app's decision: the most specific matching rule.
-func decideOne(t *ToolPolicy, call Call) (Decision, string) {
+func decideOne(t *ToolPolicy, plugin string, call Call) (Decision, string) {
 	bestScore, bestDecision, bestRule := -1, DecideNone, ""
 	try := func(rules []string, d Decision) {
 		for _, rule := range rules {
-			score := match(rule, call)
+			score, got := match(rule, d, plugin, call)
 			if score < 0 {
 				continue
 			}
-			if score > bestScore || (score == bestScore && d.rank() > bestDecision.rank()) {
-				bestScore, bestDecision, bestRule = score, d, rule
+			if score > bestScore || (score == bestScore && got.rank() > bestDecision.rank()) {
+				bestScore, bestDecision, bestRule = score, got, rule
 			}
 		}
 	}
@@ -98,73 +99,152 @@ func decideOne(t *ToolPolicy, call Call) (Decision, string) {
 	return bestDecision, bestRule
 }
 
-// match says how specifically a rule names the call: -1 when it does not, otherwise a score that grows with the
-// literal part of the rule (an exact name beats a mask, a mask with a longer prefix beats a shorter one, mcp:* and *
-// are the least specific).
-func match(rule string, call Call) int {
+// match says how specifically a rule of decision d names the call, and what it decides: -1 when it does not name it,
+// otherwise a score that grows with the literal part of the rule (an exact name beats a mask, a mask with a longer
+// prefix beats a shorter one, mcp:* and * are the least specific). plugin is the rule's app as a plugin: an allow names
+// an MCP server of a plugin only when the plugin is the app's own, so one app cannot open another's tools.
+func match(rule string, d Decision, plugin string, call Call) (int, Decision) {
 	switch rule {
 	case "*":
-		return 0
+		return 0, d
 	case "mcp:*":
 		if strings.HasPrefix(call.Tool, "mcp__") {
-			return 1
+			return 1, d
 		}
-		return -1
+		return -1, d
 	}
 	if name, arg, ok := strings.Cut(rule, "("); ok && strings.HasSuffix(arg, ")") {
 		if name != call.Tool {
-			return -1
+			return -1, d
 		}
 		pattern := strings.TrimSuffix(arg, ")")
-		value := ruleInput(call)
-		if !glob(pattern, value) {
-			return -1
+		score := 1000 + len(strings.TrimRight(pattern, "*"))
+		if call.Tool != "Bash" {
+			if !glob(pattern, ruleInput(call)) {
+				return -1, d
+			}
+			return score, d
 		}
-		return 1000 + len(strings.TrimRight(pattern, "*"))
+		return matchCommand(pattern, d, score, ruleInput(call))
 	}
-	server, tool, isMCP := mcpParts(call.Tool)
+	server, tool, from, isMCP := mcpParts(call.Tool)
 	var name string
-	if isMCP {
-		name = server + "." + tool
-		if server == hostServer {
-			name = "app." + tool
-		}
-	} else {
+	switch {
+	case !isMCP:
 		name = call.Tool
+	case server == hostServer && from == "":
+		name = "app." + tool
+	case from != "" && from != plugin && d == DecideAllow:
+		// Another plugin's server: this app's allow does not reach it.
+		return -1, d
+	default:
+		name = server + "." + tool
 	}
 	if !strings.HasSuffix(rule, "*") {
 		if rule == name {
-			return 500 + len(rule)
+			return 500 + len(rule), d
 		}
-		return -1
+		return -1, d
 	}
 	prefix := strings.TrimSuffix(rule, "*")
 	if strings.HasPrefix(name, prefix) {
-		return 10 + len(prefix)
+		return 10 + len(prefix), d
 	}
-	return -1
+	return -1, d
+}
+
+// matchCommand matches a Bash rule against each simple command of the line, so `git status && git push` meets
+// Bash(git push*). A deny or a confirm holds when any command matches; an allow only when all do. A line the guard
+// cannot see into (eval, sh -c, a command substitution) does not get a deny's silence: the person confirms it instead.
+// This is a guardrail for the agent, not a sandbox: the shell has more ways to run a command than a guard can read.
+func matchCommand(pattern string, d Decision, score int, line string) (int, Decision) {
+	parts, opaque := commands(line)
+	if d == DecideAllow {
+		if opaque || len(parts) == 0 {
+			return -1, d
+		}
+		for _, p := range parts {
+			if !glob(pattern, p) {
+				return -1, d
+			}
+		}
+		return score, d
+	}
+	for _, p := range parts {
+		if glob(pattern, p) {
+			return score, d
+		}
+	}
+	if opaque {
+		return score - 1, DecideConfirm
+	}
+	return -1, d
+}
+
+// commands splits a shell line into its simple commands (on ;, &, |, newlines and the parentheses of a subshell),
+// each without its leading variable assignments and with a path to the program cut to its name; opaque is true when
+// a part runs text the split cannot read.
+func commands(line string) (parts []string, opaque bool) {
+	if strings.ContainsAny(line, "`") || strings.Contains(line, "$(") {
+		opaque = true
+	}
+	split := strings.FieldsFunc(line, func(r rune) bool {
+		switch r {
+		case ';', '&', '|', '\n', '(', ')', '{', '}':
+			return true
+		}
+		return false
+	})
+	for _, p := range split {
+		words := strings.Fields(p)
+		for len(words) > 0 && isAssignment(words[0]) {
+			words = words[1:]
+		}
+		for len(words) > 0 && (words[0] == "command" || words[0] == "exec" || words[0] == "env" || words[0] == "nohup" ||
+			words[0] == "time" || words[0] == "nice" || words[0] == "sudo" || isAssignment(words[0])) {
+			words = words[1:]
+		}
+		if len(words) == 0 {
+			continue
+		}
+		if i := strings.LastIndex(words[0], "/"); i >= 0 {
+			words[0] = words[0][i+1:]
+		}
+		switch words[0] {
+		case "eval", "sh", "bash", "zsh", "xargs", "source", ".":
+			opaque = true
+		}
+		parts = append(parts, strings.Join(words, " "))
+	}
+	return parts, opaque
+}
+
+func isAssignment(w string) bool {
+	i := strings.IndexByte(w, '=')
+	return i > 0 && !strings.ContainsAny(w[:i], "-/.")
 }
 
 // hostServer is the MCP server of the host's app.* tools.
 const hostServer = "harnessly-app"
 
-// mcpParts reads an MCP tool name: mcp__<server>__<tool>, where a plugin's server is plugin_<plugin>_<server>.
-func mcpParts(tool string) (server, name string, ok bool) {
+// mcpParts reads an MCP tool name: mcp__<server>__<tool>, where a plugin's server is plugin_<plugin>_<server> and
+// plugin names it.
+func mcpParts(tool string) (server, name, plugin string, ok bool) {
 	rest, ok := strings.CutPrefix(tool, "mcp__")
 	if !ok {
-		return "", "", false
+		return "", "", "", false
 	}
 	server, name, ok = strings.Cut(rest, "__")
 	if !ok {
-		return "", "", false
+		return "", "", "", false
 	}
 	if p, ok := strings.CutPrefix(server, "plugin_"); ok {
 		// plugin_<plugin>_<server>: a plugin name is the app's id with '.' as '-', which has no '_'.
-		if _, s, found := strings.Cut(p, "_"); found {
-			server = s
+		if pl, s, found := strings.Cut(p, "_"); found {
+			server, plugin = s, pl
 		}
 	}
-	return server, name, true
+	return server, name, plugin, true
 }
 
 // ruleInput is what a rule in parentheses is matched against: Bash's command, a file tool's path, a fetch's address.
@@ -196,4 +276,64 @@ func glob(pattern, s string) bool {
 		s = s[j+len(parts[i]):]
 	}
 	return strings.HasSuffix(s, parts[len(parts)-1])
+}
+
+// Snapshot is the tool policy a chat's launch was given: its apps' rules as they were at the launch, and the folders
+// the agent must not write (the registry and the apps' packages), so editing a manifest or turning an app off from
+// inside the chat does not loosen the rules of the agent that runs. The launch writes it next to its settings and the
+// guard reads it there: the hook decides alone, with nothing to wait for.
+type Snapshot struct {
+	Apps      []SnapshotApp `json:"apps"`
+	Protected []string      `json:"protected"`
+}
+
+// SnapshotApp is one app of a snapshot.
+type SnapshotApp struct {
+	ID    string      `json:"id"`
+	Name  string      `json:"name"`
+	Tools *ToolPolicy `json:"tools,omitempty"`
+}
+
+// The commands of `harnessly app` that change what is on: the agent of a chat with apps does not run them.
+var selfCommands = []string{"harnessly app enable*", "harnessly app disable*", "harnessly app install*",
+	"harnessly app dev*", "harnessly app remove*"}
+
+// Decide is the snapshot's verdict for one call, with the reason the agent reads.
+func (s Snapshot) Decide(call Call) (Verdict, string) {
+	if rule := s.selfChange(call); rule != "" {
+		v := Verdict{Decision: DecideDeny, Rule: rule}
+		return v, "The apps of this chat are turned on and off by the person, and their files are not edited from " +
+			"inside it (" + rule + "). Ask the person to do it."
+	}
+	manifests := make([]*Manifest, 0, len(s.Apps))
+	names := map[string]string{}
+	for _, a := range s.Apps {
+		manifests = append(manifests, &Manifest{ID: a.ID, Agent: &Agent{Tools: a.Tools}})
+		names[a.ID] = a.Name
+	}
+	v := Decide(manifests, call)
+	return v, v.Reason(names[v.App])
+}
+
+// selfChange is the rule a call breaks when it would change the apps of the chat from inside it; "" for none.
+func (s Snapshot) selfChange(call Call) string {
+	switch call.Tool {
+	case "Bash":
+		parts, _ := commands(ruleInput(call))
+		for _, p := range parts {
+			for _, rule := range selfCommands {
+				if glob(rule, p) {
+					return "Bash(" + rule + ")"
+				}
+			}
+		}
+	case "Edit", "Write", "MultiEdit", "NotebookEdit":
+		path := filepath.Clean(ruleInput(call))
+		for _, dir := range s.Protected {
+			if dir != "" && (path == dir || strings.HasPrefix(path, dir+string(filepath.Separator))) {
+				return call.Tool + "(" + dir + ")"
+			}
+		}
+	}
+	return ""
 }
