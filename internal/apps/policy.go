@@ -294,9 +294,30 @@ type SnapshotApp struct {
 	Tools *ToolPolicy `json:"tools,omitempty"`
 }
 
-// The commands of `harnessly app` that change what is on: the agent of a chat with apps does not run them.
-var selfCommands = []string{"harnessly app enable*", "harnessly app disable*", "harnessly app install*",
-	"harnessly app dev*", "harnessly app remove*"}
+// The subcommands of `harnessly app` (with their aliases, internal/hlcli app.go) that change what is on: the agent of a
+// chat with apps does not run them.
+var selfCommands = map[string]bool{"enable": true, "on": true, "disable": true, "off": true, "install": true,
+	"dev": true, "remove": true, "rm": true, "uninstall": true}
+
+// selfCommand says whether one simple command is `harnessly [flags] app <a subcommand that changes the apps>`.
+func selfCommand(part string) bool {
+	words := strings.Fields(part)
+	if len(words) < 3 || words[0] != "harnessly" {
+		return false
+	}
+	i := 1
+	for i < len(words) && strings.HasPrefix(words[i], "-") {
+		i++
+	}
+	if i+1 >= len(words) || words[i] != "app" {
+		return false
+	}
+	i++
+	for i < len(words) && strings.HasPrefix(words[i], "-") {
+		i++
+	}
+	return i < len(words) && selfCommands[strings.Trim(words[i], `"'`)]
+}
 
 // Decide is the snapshot's verdict for one call, with the reason the agent reads.
 func (s Snapshot) Decide(call Call) (Verdict, string) {
@@ -321,10 +342,8 @@ func (s Snapshot) selfChange(call Call) string {
 	case "Bash":
 		parts, _ := commands(ruleInput(call))
 		for _, p := range parts {
-			for _, rule := range selfCommands {
-				if glob(rule, p) {
-					return "Bash(" + rule + ")"
-				}
+			if selfCommand(p) {
+				return "Bash(harnessly app …)"
 			}
 		}
 	case "Edit", "Write", "MultiEdit", "NotebookEdit":
