@@ -107,6 +107,15 @@ func (a *API) DesignImage(r *http.Request) Answer {
 	snap, err := a.Images.Start(imagegen.Request{
 		Prompt: body.String("prompt"), Count: count, Shape: shape,
 		Owner: "design:" + artifact, CopyTo: folder, Name: name,
+		// Checked right before each copy: the folder, its links followed, must still lie inside the project.
+		SaveOK: func(real string) bool {
+			root, err := filepath.EvalSymlinks(a.L.ProjectDir(artifact))
+			if err != nil {
+				return false
+			}
+			rel, err := filepath.Rel(root, real)
+			return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+		},
 	})
 	if err != nil {
 		status := http.StatusInternalServerError
