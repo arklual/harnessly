@@ -15,16 +15,42 @@ const (
 	MadeDoc    MadeKind = "doc"
 	MadeBoard  MadeKind = "board"
 	MadeDesign MadeKind = "design"
+	// MadeTask is a tracker task or epic the chat created or touched. It is only sent to a page that asked for tasks
+	// (?tasks=1): a page that does not know the kind is never shown it.
+	MadeTask MadeKind = "task"
 )
 
 // MadeKinds is every MadeKind, in the schema's order.
-var MadeKinds = []MadeKind{MadeDoc, MadeBoard, MadeDesign}
+var MadeKinds = []MadeKind{MadeDoc, MadeBoard, MadeDesign, MadeTask}
 
 // MadeMax is the most items one answer holds.
 const MadeMax = 60
 
+// MadeTaskRef is a task named by another one: its epic, or a subtask of an epic.
+type MadeTaskRef struct {
+	Key      string `json:"key"`
+	Title    string `json:"title"`
+	URL      string `json:"url"`
+	State    string `json:"state"`
+	Resolved bool   `json:"resolved"`
+}
+
+// MadeTaskInfo is what the tracker says of a task the chat touched: its kind («Epic»), state, the epic it belongs to
+// and, for an epic, its subtasks. Type and State are "" when the tracker does not say.
+type MadeTaskInfo struct {
+	Key      string        `json:"key"`
+	Type     string        `json:"type"`
+	State    string        `json:"state"`
+	Resolved bool          `json:"resolved"`
+	Parent   *MadeTaskRef  `json:"parent"`
+	Children []MadeTaskRef `json:"children"`
+}
+
+// MadeTaskChildrenMax is the most subtasks of one epic an item carries.
+const MadeTaskChildrenMax = 50
+
 // MadeItem is one thing the chat made or touched. Ref is the page's URL for a doc or a board (a board keeps its ?k=
-// key, it is what opens it; never show it), the design's id for a design. Title is "" when the runtime does not know
+// key, it is what opens it; never show it), the design's id for a design, the task's address for a task. Title is "" when the runtime does not know
 // it. Op is "created" or "changed" (opening counts as changed). Cover and DesignKind are set for a design only.
 type MadeItem struct {
 	Kind       MadeKind    `json:"kind"`
@@ -34,6 +60,8 @@ type MadeItem struct {
 	At         Ms          `json:"at"`
 	Cover      *string     `json:"cover"`
 	DesignKind *DesignKind `json:"designKind"`
+	// Task is set for a task only, and only when the tracker could be read; it is left out otherwise.
+	Task *MadeTaskInfo `json:"task,omitempty"`
 }
 
 func (m MadeItem) Validate() error {
@@ -46,6 +74,16 @@ func (m MadeItem) Validate() error {
 		}
 	} else if m.Cover != nil || m.DesignKind != nil {
 		errs = append(errs, errors.New("cover and designKind are for a design"))
+	}
+	if m.Task != nil {
+		if m.Kind != MadeTask {
+			errs = append(errs, errors.New("task is for a task"))
+		} else {
+			errs = append(errs, need("task.key", m.Task.Key))
+			if len(m.Task.Children) > MadeTaskChildrenMax {
+				errs = append(errs, errors.New("task.children: over MadeTaskChildrenMax"))
+			}
+		}
 	}
 	return errors.Join(errs...)
 }
@@ -65,11 +103,28 @@ func (c ChatMade) Validate() error {
 	return errors.Join(errs...)
 }
 
+type madeTasksKey struct{}
+
+// WithMadeTasks is ctx as the made handler gives it for a request with ?tasks=1.
+func WithMadeTasks(ctx context.Context) context.Context {
+	return context.WithValue(ctx, madeTasksKey{}, true)
+}
+
+// MadeWantsTasks is whether the page asked for tasks among what the chat made (?tasks=1); the runtime's answer to a page
+// that did not ask has none.
+func MadeWantsTasks(ctx context.Context) bool {
+	v, _ := ctx.Value(madeTasksKey{}).(bool)
+	return v
+}
+
 // made serves GET /api/v2/conversations/{id}/made. It reads and changes nothing.
 func (s *Server) made(ctx context.Context, w http.ResponseWriter, r *http.Request, conv string) {
 	if s.Made == nil {
 		refuse(w, RefuseNotFound)
 		return
+	}
+	if r.URL.Query().Get("tasks") == "1" {
+		ctx = WithMadeTasks(ctx)
 	}
 	out, err := s.Made(ctx, conv)
 	switch {

@@ -1,15 +1,12 @@
 // «Сделано в этом чате» off the runtime: GET …/made asked when the tools home opens and again a second after the chat's
 // state moves (the same pace as the plan), again with a growing pause while the runtime still reads the transcript or
-// could not answer. Pictures are the snapshot's own. The result is what the block draws and what says which tools
+// could not answer. The pictures only decide whether the Gallery has content. The result is what the block draws and what says which tools
 // the chat has content for.
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { loadMade } from '@/next/commands/pages';
-import { formatAgo } from '@/next/i18n/format';
-import { t } from '@/next/i18n';
-import { machineApi } from '@/next/core/net/machine';
 import { ARTIFACT_KIND, LOOK, type IArtifactItem } from '@/next/features/artifacts/model';
 import { retryMetas, useArtifactMetas } from '@/next/features/artifacts/meta-store';
-import type { IMadeCard, IMadePicture } from '@/next/features/pane/made-block';
+import type { IMadeCard } from '@/next/features/pane/made-block';
 import {
   aboutOf,
   cachedMade,
@@ -19,7 +16,9 @@ import {
   madeKey,
   mergeImages,
   rememberMade,
+  taskEntries,
   whereOf,
+  type MadeTarget,
 } from '@/next/features/pane/made-model';
 import type { Conversation, MadeItem } from '@/next/protocol/v2';
 import { useLinkRestored } from '@/next/stores/connection';
@@ -41,11 +40,11 @@ export const TITLE_TRIES = 5;
 export const TITLES_BATCH_MS = 900;
 
 export interface IChatMade {
-  pictures: IMadePicture[] | null;
   cards: IMadeCard[] | null;
   /** The pictures, documents and boards, designs the chat holds; null until known. */
   holds: { pictures: boolean; documents: boolean; designs: boolean } | null;
-  open: (card: IMadeCard) => MadeItem | undefined;
+  /** Where a card, or a task inside one, opens. */
+  open: (card: IMadeCard) => MadeTarget | undefined;
 }
 
 const metaItem = (item: MadeItem): IArtifactItem => ({
@@ -121,7 +120,8 @@ export const useChatMade = (conv: Conversation, on: boolean): IChatMade => {
   );
 
   const metaItems = useMemo(
-    () => (items ?? []).filter((x) => x.kind !== 'design' && x.title === '').map(metaItem),
+    () =>
+      (items ?? []).filter((x) => (x.kind === 'doc' || x.kind === 'board') && x.title === '').map(metaItem),
     [items],
   );
   const metas = useArtifactMetas(conv.machineId, metaItems);
@@ -170,32 +170,32 @@ export const useChatMade = (conv: Conversation, on: boolean): IChatMade => {
     return { title: kindWord(item), pending: waiting, known: false };
   };
 
-  // When the tools home opened: the pictures' ages are told from it.
-  const [now] = useState(Date.now);
-  const pictures = useMemo<IMadePicture[] | null>(() => {
-    if (images === null) return null;
-    return images.map((x) => ({
-      id: x.id,
-      name: x.name,
-      src: machineApi(conv.machineId).http(`/conversations/${conv.id}/shot?id=${encodeURIComponent(x.id)}`),
-      caption: x.at === null ? undefined : `${x.agent ?? t('next.shots.byAgent')} · ${formatAgo(x.at, now)}`,
-    }));
-  }, [images, now, conv.machineId, conv.id]);
-
+  // The tasks are told by the tracker and come with their own names: they join the cards by the time they were touched.
+  const entries = useMemo(() => (items === null ? null : taskEntries(items)), [items]);
   const drawn =
-    items === null
+    items === null || entries === null
       ? null
-      : items.map((x) => {
-          const name = titleOf(x);
-          return {
-            id: madeKey(x),
-            icon: iconOf(x),
-            title: name.title,
-            pending: name.pending,
-            // Two pages with no name between them are told apart by where they live.
-            about: name.known ? aboutOf(x) : whereOf(x),
-          };
-        });
+      : [
+          ...items
+            .filter((x) => x.kind !== 'task')
+            .map((x) => {
+              const name = titleOf(x);
+              return {
+                at: x.at,
+                card: {
+                  id: madeKey(x),
+                  icon: iconOf(x),
+                  title: name.title,
+                  pending: name.pending,
+                  // Two pages with no name between them are told apart by where they live.
+                  about: name.known ? aboutOf(x) : whereOf(x),
+                } satisfies IMadeCard,
+              };
+            }),
+          ...entries,
+        ]
+          .sort((a, b) => b.at - a.at)
+          .map((x) => x.card);
   // The same cards while their words did not change: the block keeps what it shows by identity.
   const sig = drawn === null ? null : JSON.stringify(drawn);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `sig` is `drawn` in words
@@ -205,9 +205,14 @@ export const useChatMade = (conv: Conversation, on: boolean): IChatMade => {
       ? null
       : {
           pictures: images.length > 0,
-          documents: items.some((x) => x.kind !== 'design'),
+          documents: items.some((x) => x.kind === 'doc' || x.kind === 'board'),
           designs: items.some((x) => x.kind === 'design'),
         };
-  const open = useCallback((card: IMadeCard) => items?.find((x) => madeKey(x) === card.id), [items]);
-  return { pictures, cards, holds, open };
+  const open = useCallback(
+    (card: IMadeCard): MadeTarget | undefined =>
+      entries?.flatMap((x) => x.targets).find(([id]) => id === card.id)?.[1] ??
+      items?.find((x) => x.kind !== 'task' && madeKey(x) === card.id),
+    [items, entries],
+  );
+  return { cards, holds, open };
 };

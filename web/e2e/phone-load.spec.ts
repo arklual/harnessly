@@ -180,8 +180,6 @@ const measure = async (
       cards: document.querySelectorAll('.hx-made__card').length,
       named: [...document.querySelectorAll('.hx-made__name')].map((x) => x.textContent).length,
       bars: document.querySelectorAll('.hx-made__name-sk').length,
-      pics: document.querySelectorAll('.hx-made__pic').length,
-      picsReady: document.querySelectorAll('.hx-made__pic[data-state="ready"]').length,
     }));
   }
   await p.waitForTimeout(6000);

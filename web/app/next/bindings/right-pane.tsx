@@ -358,7 +358,7 @@ interface IPaneBodyProps {
   /** Tools were opened in this chat now. */
   onUsed: (ids: readonly string[]) => void;
   /** A thing the chat made is picked in the tools home. */
-  onOpenMade: (item: MadeItem) => void;
+  onOpenMade: (item: Pick<MadeItem, 'kind' | 'ref'>) => void;
   /** The pane stands beside an open design: its Designly tab and tool are left out (the design is the screen). */
   besideDesign: boolean;
 }
@@ -685,7 +685,6 @@ const PaneBody = (props: IPaneBodyProps) => {
           ready={made.holds !== null}
           head={
             <MadeBlock
-              pictures={made.pictures}
               cards={made.cards}
               onOpen={(card) => {
                 const item = made.open(card);
@@ -1174,7 +1173,7 @@ export const useRightPane = (
   };
 
   // A thing the chat made opens where its kind lives: a design in Designly, a document or a board where the runtime says.
-  const openMade = (item: MadeItem) => {
+  const openMade = (item: Pick<MadeItem, 'kind' | 'ref'>) => {
     if (item.kind === 'design') openDesign(item.ref);
     else openRef(item.ref);
   };

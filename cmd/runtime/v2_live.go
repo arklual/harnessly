@@ -206,7 +206,7 @@ func newV2Live(d deps, c *core) *v2Live {
 			return nil
 		}
 		return madeLibrary{d: v.designly}
-	}}.Made
+	}, task: madeTaskOf(handlers.S)}.Made
 	checker := newMRChecker(handlers.S)
 	open := v2Open{record: v.rt.Record, targets: panelTargets(), mrLinks: transcriptMRs(chatSources), mr: checker.lookup, projects: checker.projects, state: &mrState{}}
 	v.srv.Open = open.Open

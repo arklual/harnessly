@@ -1,26 +1,19 @@
-// «Сделано в этом чате» (.hx-made): above the tools, what the chat made, opened or changed. A row of pictures the agent
-// looked at, then a card for each document, board and design, newest first. It says nothing of counts or marks. Until
-// the chat has said what there is nothing shows (a skeleton only for a slow answer); with nothing made the block is not
-// there at all, and it leaves with an exit when what it shows goes.
+// «Сделано в этом чате» (.hx-made): above the tools, what the chat made, opened or changed: documents, boards and designs,
+// newest first, one quiet line each. The first few show, the rest sit behind «ещё N» so the tools stay on the screen.
+// The pictures the agent looked at are the Gallery's. Until the chat has said what there is nothing shows (a skeleton
+// only for a slow answer); with nothing made the block is not there at all, and it leaves with an exit when what it
+// shows goes. It comes in as one piece, never row by row.
 import { useMemo, useState } from 'react';
 import { t } from '@/next/i18n';
 import Icon from '@/next/ui/icon';
-import ImageView, { type IImageViewItem } from '@/next/ui/image-view';
 import { usePresence } from '@/next/ui/presence';
 import { Skeleton, useDelayed } from '@/next/ui/skeleton';
 
 const EXIT_MS = 300;
-const SKELETON_PICS = [0, 1, 2] as const;
 /** The cards a block stands in for while the chat has not said what it made: the slots keep the final size. */
 const SKELETON_CARDS = [0, 1, 2] as const;
-
-export interface IMadePicture {
-  id: string;
-  name: string;
-  src: string;
-  /** Who looked at it and when, a line under it in the full view. */
-  caption?: string;
-}
+/** How many show before «ещё»: the block and the first tools fit one screen of a usual pane. */
+export const MADE_VISIBLE = 4;
 
 export interface IMadeCard {
   id: string;
@@ -31,102 +24,119 @@ export interface IMadeCard {
   pending: boolean;
   /** Where it lives, short: the host of a link, the kind of a design. */
   about: string;
+  /** An epic's tasks: the card opens into them, one line each. */
+  kids?: readonly IMadeKid[];
+}
+
+/** A task of an epic's card: the line it takes when the epic is opened. */
+export interface IMadeKid {
+  /** What a press on it names to the pane. */
+  id: string;
+  key: string;
+  title: string;
+  /** The tracker's state in words; empty when it does not say. */
+  state: string;
+  done: boolean;
 }
 
 export interface IMadeBlockProps {
-  /** Newest first; null until the chat has said. */
-  pictures: readonly IMadePicture[] | null;
   /** Newest first; null until the chat has said. */
   cards: readonly IMadeCard[] | null;
   onOpen: (card: IMadeCard) => void;
 }
 
-interface IShown {
-  pictures: readonly IMadePicture[];
-  cards: readonly IMadeCard[];
-}
+const Kids = ({ kids, onOpen }: { kids: readonly IMadeKid[]; onOpen: (id: string) => void }) => (
+  <ul className="hx-made__kids">
+    {kids.map((x) => (
+      <li key={x.id}>
+        <button
+          type="button"
+          className="hx-made__kid"
+          data-done={x.done ? 'true' : undefined}
+          onClick={() => onOpen(x.id)}
+        >
+          <Icon name={x.done ? 'circle-check' : 'circle'} size="sm" className="hx-made__dot" />
+          <span className="hx-made__key">{x.key}</span>
+          <span className="hx-made__kid-name">{x.title}</span>
+          {x.state && <span className="hx-made__about">{x.state}</span>}
+        </button>
+      </li>
+    ))}
+  </ul>
+);
 
-const Pic = ({ picture, onOpen }: { picture: IMadePicture; onOpen: () => void }) => {
-  const [state, setState] = useState<'loading' | 'ready' | 'broken'>('loading');
+/** A card; one with tasks opens into them (the grid animates its height, nothing is drawn only while it is open). */
+const Card = ({ card, onOpen }: { card: IMadeCard; onOpen: IMadeBlockProps['onOpen'] }) => {
+  const [open, setOpen] = useState(false);
+  const kids = card.kids;
   return (
-    <button
-      type="button"
-      className="hx-made__pic"
-      data-state={state}
-      aria-label={picture.name}
-      onClick={onOpen}
-    >
-      <img
-        className="hx-made__img"
-        src={picture.src}
-        alt=""
-        loading="lazy"
-        decoding="async"
-        draggable={false}
-        onLoad={() => setState('ready')}
-        onError={() => setState('broken')}
-      />
-      {state === 'broken' && <Icon name="image" className="hx-made__gone" />}
-    </button>
-  );
-};
-
-const Content = ({ shown, onOpen }: { shown: IShown; onOpen: IMadeBlockProps['onOpen'] }) => {
-  const { pictures, cards } = shown;
-  const [viewing, setViewing] = useState<string | null>(null);
-  const at = viewing === null ? -1 : pictures.findIndex((x) => x.id === viewing);
-  const current = at >= 0 ? pictures[at] : null;
-  const item: IImageViewItem | null = current
-    ? { src: current.src, name: current.name, caption: current.caption }
-    : null;
-  const step = (delta: 1 | -1) => {
-    if (at < 0) return;
-    setViewing(pictures[(at + delta + pictures.length) % pictures.length].id);
-  };
-  return (
-    <>
-      {pictures.length > 0 && (
-        <div className="hx-made__pics">
-          {pictures.map((x) => (
-            <Pic key={x.id} picture={x} onOpen={() => setViewing(x.id)} />
-          ))}
+    <li className="hx-made__item" data-open={open ? 'true' : undefined}>
+      <div className="hx-made__row">
+        <button type="button" className="hx-made__card" title={card.title} onClick={() => onOpen(card)}>
+          <span className="hx-tl__ico">
+            <Icon name={card.icon} />
+          </span>
+          {card.pending ? (
+            <Skeleton className="hx-made__name-sk" />
+          ) : (
+            <span className="hx-made__name">{card.title}</span>
+          )}
+          {card.about && <span className="hx-made__about">{card.about}</span>}
+        </button>
+        {kids && kids.length > 0 && (
+          <button
+            type="button"
+            className="hx-made__toggle"
+            aria-expanded={open}
+            aria-label={card.title}
+            onClick={() => setOpen((v) => !v)}
+          >
+            <Icon name="chevron-down" size="sm" className="hx-made__chev" />
+          </button>
+        )}
+      </div>
+      {kids && kids.length > 0 && (
+        <div className="hx-made__fold" inert={!open}>
+          <div className="hx-made__fold-in">
+            <Kids kids={kids} onOpen={(id) => onOpen({ ...card, id })} />
+          </div>
         </div>
       )}
-      {cards.length > 0 && (
-        <ul className="hx-made__list">
-          {cards.map((x) => (
-            <li key={x.id}>
-              <button type="button" className="hx-made__card" onClick={() => onOpen(x)}>
-                <span className="hx-tl__ico">
-                  <Icon name={x.icon} />
-                </span>
-                <span className="hx-made__text">
-                  {x.pending ? (
-                    <Skeleton className="hx-made__name-sk" />
-                  ) : (
-                    <span className="hx-made__name">{x.title}</span>
-                  )}
-                  {x.about && <span className="hx-made__about">{x.about}</span>}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <ImageView
-        item={item}
-        onClose={() => setViewing(null)}
-        position={at >= 0 ? { at: at + 1, of: pictures.length } : undefined}
-        onStep={step}
-      />
-    </>
+    </li>
   );
 };
 
-const MadeBlock = ({ pictures, cards, onOpen }: IMadeBlockProps) => {
-  const loading = pictures === null || cards === null;
-  const has = !loading && (pictures.length > 0 || cards.length > 0);
-  const content = useMemo<IShown | null>(() => (has ? { pictures, cards } : null), [has, pictures, cards]);
+const Content = ({ cards, onOpen }: { cards: readonly IMadeCard[]; onOpen: IMadeBlockProps['onOpen'] }) => {
+  const [all, setAll] = useState(false);
+  // One more than the limit is never hidden behind a button that would only reveal one line.
+  const fold = cards.length > MADE_VISIBLE + 1;
+  const shown = fold && !all ? cards.slice(0, MADE_VISIBLE) : cards;
+  return (
+    <ul className="hx-made__list">
+      {shown.map((x) => (
+        <Card key={x.id} card={x} onOpen={onOpen} />
+      ))}
+      {fold && (
+        <li>
+          <button
+            type="button"
+            className="hx-made__more"
+            aria-expanded={all}
+            onClick={() => setAll((v) => !v)}
+          >
+            {all ? t('next.made.less') : t('next.made.more', { n: cards.length - MADE_VISIBLE })}
+            <Icon name="chevron-down" size="sm" className="hx-made__chev" />
+          </button>
+        </li>
+      )}
+    </ul>
+  );
+};
+
+const MadeBlock = ({ cards, onOpen }: IMadeBlockProps) => {
+  const loading = cards === null;
+  const has = !loading && cards.length > 0;
+  const content = useMemo<readonly IMadeCard[] | null>(() => (has ? cards : null), [has, cards]);
   // What is shown stays while the block leaves.
   const { value, state } = usePresence(content, EXIT_MS);
   const waited = useDelayed(loading);
@@ -137,22 +147,15 @@ const MadeBlock = ({ pictures, cards, onOpen }: IMadeBlockProps) => {
         <div className="hx-made__body">
           <h3 className="hx-made__ttl">{t('next.made.title')}</h3>
           {value ? (
-            <Content shown={value} onOpen={onOpen} />
+            <Content cards={value} onOpen={onOpen} />
           ) : (
-            <div className="hx-made__wait" aria-busy="true">
-              <div className="hx-made__pics">
-                {SKELETON_PICS.map((i) => (
-                  <Skeleton key={i} className="hx-made__sk" />
-                ))}
-              </div>
-              <ul className="hx-made__list">
-                {SKELETON_CARDS.map((i) => (
-                  <li key={i}>
-                    <Skeleton className="hx-made__card-sk" />
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <ul className="hx-made__list" aria-busy="true">
+              {SKELETON_CARDS.map((i) => (
+                <li key={i}>
+                  <Skeleton className="hx-made__card-sk" />
+                </li>
+              ))}
+            </ul>
           )}
         </div>
       </div>
