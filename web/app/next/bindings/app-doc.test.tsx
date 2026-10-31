@@ -64,6 +64,13 @@ const runtime = (open: Record<string, unknown>) =>
   asked.mockImplementation(async (_m, path) => (String(path).endsWith('/kinds/docs') ? docs : open));
 
 beforeEach(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
   asked.mockReset();
   window.matchMedia = ((query: string) => ({
     matches: false,
