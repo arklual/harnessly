@@ -75,11 +75,13 @@ any app wins, then a `confirm`. A call no rule names is left to the chat's own p
 A `Bash(...)` rule is matched against each simple command of the line (`a && b`, `a; b`, a subshell, with variable
 assignments and the program's path cut off). A line the guard cannot see into (`eval`, `sh -c`, `xargs`) is confirmed
 by the person instead of passing a deny silently, and an `allow` holds only when every command matches. An app's
-allow reaches only its own MCP servers. The rules are a guardrail for the agent, not a sandbox.
+allow reaches only its own MCP servers. The rules are a guardrail for the agent, not a sandbox: the agent runs as the
+same user as the runtime, and a determined one has ways around any check of its command lines.
 
 The guard holds the rules the launch was given: editing a manifest, or running `harnessly app enable|disable|install|
-dev|remove` from inside the chat, is refused, and so is writing into `<data>/apps` or an app's folder. A snapshot the
-guard cannot read refuses every call.
+dev|remove` (and their aliases) from inside the chat, is refused, and so is writing into `<data>/apps` or an app's
+folder. A snapshot the guard cannot read, or one whose content no longer matches the hash in its name, refuses every
+call.
 
 ## Examples
 

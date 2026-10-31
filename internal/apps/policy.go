@@ -200,12 +200,19 @@ func commands(line string) (parts []string, opaque bool) {
 		for len(words) > 0 && isAssignment(words[0]) {
 			words = words[1:]
 		}
-		for len(words) > 0 && (words[0] == "command" || words[0] == "exec" || words[0] == "env" || words[0] == "nohup" ||
-			words[0] == "time" || words[0] == "nice" || words[0] == "sudo" || isAssignment(words[0])) {
+		for len(words) > 0 && (wrappers[words[0]] || isAssignment(words[0])) {
+			if wrappers[words[0]] && len(words) > 1 && strings.HasPrefix(words[1], "-") {
+				// A wrapper's own flags (nice -n 10, env -i) hide where the program starts.
+				opaque = true
+			}
 			words = words[1:]
 		}
 		if len(words) == 0 {
 			continue
+		}
+		if strings.ContainsAny(words[0], `"'\`) {
+			// A quoted or escaped program name ("git", g\it) is not the name the rules are written with.
+			opaque = true
 		}
 		if i := strings.LastIndex(words[0], "/"); i >= 0 {
 			words[0] = words[0][i+1:]
@@ -218,6 +225,10 @@ func commands(line string) (parts []string, opaque bool) {
 	}
 	return parts, opaque
 }
+
+// wrappers are the programs that run the rest of their line.
+var wrappers = map[string]bool{"command": true, "exec": true, "env": true, "nohup": true, "time": true, "nice": true,
+	"sudo": true, "timeout": true, "stdbuf": true}
 
 func isAssignment(w string) bool {
 	i := strings.IndexByte(w, '=')
@@ -340,10 +351,19 @@ func (s Snapshot) Decide(call Call) (Verdict, string) {
 func (s Snapshot) selfChange(call Call) string {
 	switch call.Tool {
 	case "Bash":
-		parts, _ := commands(ruleInput(call))
+		line := ruleInput(call)
+		parts, opaque := commands(line)
 		for _, p := range parts {
 			if selfCommand(p) {
 				return "Bash(harnessly app …)"
+			}
+		}
+		if opaque && strings.Contains(line, "harnessly") {
+			return "Bash(harnessly …)"
+		}
+		for _, dir := range s.Protected {
+			if dir != "" && strings.Contains(line, dir) {
+				return "Bash(" + dir + ")"
 			}
 		}
 	case "Edit", "Write", "MultiEdit", "NotebookEdit":

@@ -137,6 +137,13 @@ func guardSettings(path, command string) ([]byte, error) {
 	return json.MarshalIndent(settings, "", "  ")
 }
 
+// SnapshotIntact says whether a snapshot's bytes are the ones its name was made from (writeByContent): a snapshot
+// changed after the launch is not one the guard decides by.
+func SnapshotIntact(path string, body []byte) bool {
+	sum := sha256.Sum256(body)
+	return filepath.Base(path) == "policy-"+hex.EncodeToString(sum[:8])+".json"
+}
+
 // writeByContent writes body to <dir>/<prefix>-<hash><ext> unless it is there, and gives the path.
 func writeByContent(dir, prefix, ext string, body []byte) (string, error) {
 	sum := sha256.Sum256(body)

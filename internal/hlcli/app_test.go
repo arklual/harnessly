@@ -2,6 +2,8 @@ package hlcli
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -13,12 +15,13 @@ import (
 
 func TestAppGuardHook(t *testing.T) {
 	dir := t.TempDir()
-	policy := filepath.Join(dir, "policy.json")
 	snap := apps.Snapshot{
 		Apps:      []apps.SnapshotApp{{ID: "acme.review", Name: "Ревью", Tools: &apps.ToolPolicy{Deny: []string{"Bash(git push*)"}, Confirm: []string{"Edit"}}}},
 		Protected: []string{"/data/apps"},
 	}
 	raw, _ := json.Marshal(snap)
+	sum := sha256.Sum256(raw)
+	policy := filepath.Join(dir, "policy-"+hex.EncodeToString(sum[:8])+".json")
 	if err := os.WriteFile(policy, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -51,6 +54,11 @@ func TestAppGuardHook(t *testing.T) {
 		if code != 0 || decision(out) != c.want || (c.want == "" && out != "") {
 			t.Errorf("%s: %d %q", c.name, code, out)
 		}
+	}
+	tampered := filepath.Join(dir, "policy-0000000000000000.json")
+	_ = os.WriteFile(tampered, []byte(`{"apps":[]}`), 0o600)
+	if code, out := run(tampered, `{"tool_name":"Bash","tool_input":{"command":"git push"}}`); code != 0 || decision(out) != "deny" {
+		t.Fatalf("a changed snapshot refuses: %d %q", code, out)
 	}
 	if code, out := run(filepath.Join(dir, "gone.json"), `{"tool_name":"Read","tool_input":{}}`); code != 0 || decision(out) != "deny" {
 		t.Fatalf("no snapshot refuses: %d %q", code, out)

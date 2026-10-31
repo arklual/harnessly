@@ -305,7 +305,7 @@ func (c *cli) appGuard(policyPath string) error {
 	}
 	var snap apps.Snapshot
 	rawSnap, err := os.ReadFile(policyPath)
-	if err != nil || json.Unmarshal(rawSnap, &snap) != nil {
+	if err != nil || !apps.SnapshotIntact(policyPath, rawSnap) || json.Unmarshal(rawSnap, &snap) != nil {
 		return answer("deny", "The app guard could not read the rules of this chat's apps, so it cannot let this call through. "+
 			"Ask the person to turn the apps off and on again.")
 	}
