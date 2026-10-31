@@ -1,8 +1,10 @@
 package providers
 
 import (
+	"context"
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/ly-solutions/harnessly/internal/agents"
 	"github.com/ly-solutions/harnessly/internal/wire"
@@ -29,9 +31,24 @@ func RelayPath(prefix, profile string) string { return prefix + "/" + profile + 
 
 var _ agents.ProfileLauncher = Launcher{}
 
-// ClaudeSettings is the settings file of a Claude Code chat on a profile and a model (Store.SettingsFile).
+// ClaudeSettings is the settings file of a Claude Code chat on a profile and a model (Store.SettingsFile). A Proxied
+// profile's proxy is started first, so the chat finds it listening.
 func (l Launcher) ClaudeSettings(profile, model, hooksPath string) (string, error) {
-	return l.Store.SettingsFile(profile, model, hooksPath)
+	path, err := l.Store.SettingsFile(profile, model, hooksPath)
+	if err != nil {
+		return "", err
+	}
+	if p, _ := Find(profile); p.Proxied {
+		if l.Store.Proxy == nil {
+			return "", ErrProxyMissing
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), ProxyStartTimeout+5*time.Second)
+		defer cancel()
+		if err := l.Store.Proxy.Ensure(ctx); err != nil {
+			return "", err
+		}
+	}
+	return path, nil
 }
 
 // Codex points Codex at the profile's provider: the address, the variable the key is read from, the Responses API. The

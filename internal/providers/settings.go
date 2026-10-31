@@ -26,9 +26,13 @@ var (
 	slugRe = regexp.MustCompile(`[^a-z0-9]+`)
 )
 
+// ProxyToken is the token Claude Code sends the local proxy of a Proxied profile: Claude Code wants one, the proxy
+// reads none (it holds the vendor's sign-in itself).
+const ProxyToken = "unused"
+
 // ClaudeEnv is the environment block of a profile's Claude Code settings for a chat on model. Every variable that could
 // carry an Anthropic credential to the vendor is blanked or stubbed; the vendor's key is not here, it is read from a
-// file by apiKeyHelper.
+// file by apiKeyHelper. A Proxied profile has no key: its token is ProxyToken.
 func (p Preset) ClaudeEnv(model Model) map[string]string {
 	env := map[string]string{
 		"ANTHROPIC_BASE_URL":                       strings.TrimRight(p.BaseURL, "/"),
@@ -43,6 +47,9 @@ func (p Preset) ClaudeEnv(model Model) map[string]string {
 		"ANTHROPIC_API_KEY":                        "",
 		"CLAUDE_CODE_OAUTH_TOKEN":                  OAuthStub,
 	}
+	if p.Proxied {
+		env["ANTHROPIC_AUTH_TOKEN"] = ProxyToken
+	}
 	for k, v := range p.Env {
 		env[k] = v
 	}
@@ -51,8 +58,8 @@ func (p Preset) ClaudeEnv(model Model) map[string]string {
 
 // SettingsFile writes (rewritten only when its content changes) the `--settings` file of a Claude Code chat on a
 // profile and a model, and gives its path. It is a copy of the hooks settings file (hooksPath) with the profile's
-// environment and an apiKeyHelper that reads the key from its file; a variable the hooks file already had in `env` is
-// kept unless the profile sets it. The key itself is never written here. The file is named after the profile and the
+// environment and an apiKeyHelper that reads the key from its file (none for a Proxied profile, which has no key); a
+// variable the hooks file already had in `env` is kept unless the profile sets it. The key itself is never written here. The file is named after the profile and the
 // model, because the context window is the model's.
 func (s *Store) SettingsFile(id, model, hooksPath string) (string, error) {
 	p, ok := Find(id)
@@ -84,7 +91,11 @@ func (s *Store) SettingsFile(id, model, hooksPath string) (string, error) {
 		env[k] = v
 	}
 	settings["env"] = env
-	settings["apiKeyHelper"] = "cat " + shellQuote(s.KeyFile(id))
+	if p.Proxied {
+		delete(settings, "apiKeyHelper")
+	} else {
+		settings["apiKeyHelper"] = "cat " + shellQuote(s.KeyFile(id))
+	}
 	body, err := json.MarshalIndent(settings, "", "  ")
 	if err != nil {
 		return "", err
