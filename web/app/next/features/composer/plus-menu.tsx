@@ -2,7 +2,7 @@
 // mention (project, task, design), and — in a chat — what the machine and the team have: a file of the project, a
 // design, a document, a board, a merge request or a task. Each of those opens its picker in the same panel (back with
 // ←). On a computer it is a small menu over the button; on a phone a sheet from the bottom with large tiles.
-import { useCallback, useEffect, useState, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useState, type ChangeEvent, type Ref } from 'react';
 import AttachPicker from '@/next/features/composer/attach-picker';
 import {
   ATTACH_KIND,
@@ -66,7 +66,14 @@ export interface IPlusAttach {
   onAttach: (row: IAttachRow) => void;
 }
 
+/** What the field can ask of «+» from outside (a shortcut). */
+export interface IPlusMenuHandle {
+  /** Opens the system's file picker. */
+  openFiles: () => void;
+}
+
 interface IPlusMenuProps {
+  ref?: Ref<IPlusMenuHandle>;
   contexts: ComposerContext[];
   /** The files the person picked; the pickers are in this component, so they stay in the page while the menu closes. */
   onFiles: (files: File[]) => void;
@@ -83,6 +90,7 @@ interface IPlusMenuProps {
 }
 
 const PlusMenu = ({
+  ref,
   contexts,
   onFiles,
   onContext,
@@ -139,6 +147,7 @@ const PlusMenu = ({
   const attachFile = (kind: TFileKind) => {
     pickers[kind]?.click();
   };
+  useImperativeHandle(ref, () => ({ openFiles: () => attachFile('file') }));
   const picked = (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget;
     const files = [...(input.files ?? [])];

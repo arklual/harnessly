@@ -4,6 +4,7 @@
 
 export const KEY_SCOPE = {
   global: 'global',
+  composer: 'composer',
   deck: 'deck',
   video: 'video',
   pictures: 'pictures',
@@ -44,6 +45,15 @@ export const KEY_COMMANDS = [
   cmd('global', 'settings', 'Mod+Comma'),
   cmd('global', 'stepBack', 'Alt+ArrowLeft'),
   cmd('global', 'stepOn', 'Alt+ArrowRight'),
+
+  // Dictation and the field's own actions. ⌘⇧Space is free in the browsers and the systems; ⌃C is the Mac's own ⌃
+  // (on another system Ctrl+C stays the copy), ⌘⇧U is «upload».
+  cmd('composer', 'dictate', 'Mod+Shift+Space'),
+  // Esc stops a dictation and keeps the text (it is not a command here); cancelling it has no key until one is given.
+  cmd('composer', 'cancelDictation'),
+  cmd('composer', 'send', 'Mod+Enter'),
+  cmd('composer', 'stopAgent', 'Ctrl+KeyC', 'Mod+Period'),
+  cmd('composer', 'attach', 'Mod+Shift+KeyU'),
 
   cmd('deck', 'next', 'ArrowRight', 'ArrowDown', 'PageDown', 'Space'),
   cmd('deck', 'prev', 'ArrowLeft', 'ArrowUp', 'PageUp'),
