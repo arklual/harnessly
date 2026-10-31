@@ -145,6 +145,18 @@ const PRESETS: readonly IPresetState[] = [
     key: { configured: false, tail: null },
     models: [model('grok-build-0.1', 'Grok Build')],
   },
+  {
+    id: 'gpt',
+    label: 'GPT · подписка ChatGPT',
+    vendor: 'gpt',
+    via: 'claude',
+    host: 'chatgpt.com',
+    hint: '',
+    key: { configured: false, tail: null },
+    models: [model('gpt-6.1-sol', 'GPT-6.1 Sol'), model('gpt-6-luna', 'GPT-6 Luna')],
+    login: { account: 'sergey@example.test' },
+    switch: { on: false },
+  },
 ];
 
 const startStates = (state: string | undefined): IPresetState[] =>
@@ -223,7 +235,7 @@ const SettingsScene = ({ state, check, login }: { state?: string; check?: string
         <AccountsSection
           cards={[
             { provider: 'claude', k: 'ready', settings: settingsOf('claude', login === 'connected') },
-            { provider: 'codex', k: 'ready', settings: settingsOf('codex', false) },
+            { provider: 'codex', k: 'ready', settings: settingsOf('codex', login === 'connected') },
           ]}
           credentials={{
             claude: credentials({ configured: false, tail: null }),
@@ -243,6 +255,14 @@ const SettingsScene = ({ state, check, login }: { state?: string; check?: string
               return null;
             },
             onTest: async () => later(result(), 900),
+            // ?gpt=fail: the proxy does not start.
+            onSwitch: async (id, on) => {
+              await later(null, 1400);
+              if (on && new URLSearchParams(window.location.search).get('gpt') === 'fail')
+                return 'Прокси не запустился';
+              change(id, { switch: { on } });
+              return null;
+            },
           }}
           open={open}
           busy={new Set()}

@@ -20,12 +20,10 @@ const isMissing = (res: Exclude<Awaited<ReturnType<typeof loadProviders>>, { ok:
   res.r === 'refused' ? res.code === 'not-found' : res.code === 'http' && res.status === 404;
 
 /** What a refused switch says: the runtime's reason in the person's words, or that the machine did not answer. */
-const switchFailure = (res: Exclude<Awaited<ReturnType<typeof putProviderSwitch>>, { ok: true }>): string => {
-  if (res.r === 'refused' && SWITCH_REASONS.some((reason) => reason === res.code))
-    return t(`next.providers.gpt.failed.${res.code}`);
-  return t('next.providers.gpt.failed.page');
-};
-const SWITCH_REASONS = ['no-login', 'download', 'start'] as const;
+const switchFailure = (res: Exclude<Awaited<ReturnType<typeof putProviderSwitch>>, { ok: true }>): string =>
+  res.r === 'refused' && 'reason' in res
+    ? t(`next.providers.gpt.failed.${res.reason}`)
+    : t('next.providers.gpt.failed.page');
 
 /** The presets of a machine and the actions on them; the first-run step uses the same hook. */
 export const useProviders = (machine: MachineId, enabled = true) => {
