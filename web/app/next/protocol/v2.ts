@@ -427,7 +427,7 @@ export interface MachineAgent {
 }
 /** A profile id: lower case, `^[a-z][a-z0-9-]{0,31}$`. The runtime owns the list (`kimi`, `glm`, `xai`…). */
 export type ProfileId = string;
-export const PROFILE_VENDORS = ['kimi', 'glm', 'grok', 'chatgpt'] as const;
+export const PROFILE_VENDORS = ['kimi', 'glm', 'grok'] as const;
 export type ProfileVendor = (typeof PROFILE_VENDORS)[number];
 /** A backend profile a machine can start a conversation on: another vendor's models behind this CLI. */
 export interface ProfileOffer {
@@ -459,17 +459,10 @@ export interface ProfileInfo {
   /** The vendor CLI's own sign-in on the machine (a subscription) the profile runs on when no key is saved; absent
    *  when there is none. */
   login?: ProfileLogin;
-  /** The program on the machine the profile runs through (claude-code-proxy for ChatGPT); absent for one that goes to
-   *  the vendor itself. Such a profile takes no key: it signs the program in (POST /api/v2/providers/{id}/login). */
-  proxy?: ProfileProxy;
 }
 /** A sign-in of the vendor's CLI: whom it is of (an email). */
 export interface ProfileLogin {
   account: string;
-}
-/** The local program a profile runs through: whether it is installed. */
-export interface ProfileProxy {
-  installed: boolean;
 }
 export interface ProfileList {
   profiles: ProfileInfo[];
@@ -523,8 +516,6 @@ export type LoginReason = (typeof LOGIN_REASONS)[number];
 export interface LoginFlow {
   id: string;
   provider: Provider;
-  /** Set on the sign-in of a profile's proxy: `provider` is then the CLI the profile runs through, the mode `device`. */
-  profile?: ProfileId;
   mode: LoginMode;
   state: LoginState;
   input: LoginInput;
@@ -2206,7 +2197,7 @@ const profileList: Decoder<ProfileList> = object({
         key: profileKey,
         models: array(agentModel),
       },
-      { login: object({ account: str }), proxy: object({ installed: bool }) },
+      { login: object({ account: str }) },
     ),
   ),
 });
@@ -2216,21 +2207,18 @@ const profileTest: Decoder<ProfileTest> = object({
   status: nullable(int),
   ms: int,
 });
-const loginFlow: Decoder<LoginFlow> = object(
-  {
-    id: str,
-    provider,
-    mode: oneOf(LOGIN_MODES),
-    state: oneOf(LOGIN_STATES),
-    input: oneOf(LOGIN_INPUTS),
-    url: nullable(str),
-    userCode: nullable(str),
-    startedAt: ms,
-    expiresAt: ms,
-    reason: nullable(oneOf(LOGIN_REASONS)),
-  },
-  { profile: profileId },
-);
+const loginFlow: Decoder<LoginFlow> = object({
+  id: str,
+  provider,
+  mode: oneOf(LOGIN_MODES),
+  state: oneOf(LOGIN_STATES),
+  input: oneOf(LOGIN_INPUTS),
+  url: nullable(str),
+  userCode: nullable(str),
+  startedAt: ms,
+  expiresAt: ms,
+  reason: nullable(oneOf(LOGIN_REASONS)),
+});
 const loginStatus: Decoder<LoginStatus> = object({ flow: nullable(loginFlow) });
 const loginOK: Decoder<LoginOK> = object({ ok: bool });
 const machineLoad: Decoder<MachineLoad> = object({
