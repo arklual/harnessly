@@ -12,9 +12,10 @@ import {
   rememberMade,
   resetMade,
   sameKey,
+  taskEntries,
   whereOf,
 } from '@/next/features/pane/made-model';
-import type { MadeItem, Ms, Picture, Shot } from '@/next/protocol/v2';
+import type { MadeItem, MadeTaskRef, Ms, Picture, Shot } from '@/next/protocol/v2';
 
 beforeAll(() => pinLocale('en'));
 afterEach(resetMade);
@@ -114,11 +115,98 @@ describe('the same thing met twice', () => {
     expect(out[1].ref).toBe('https://b.example.com/b/flow?k=abc');
   });
 
+  it("leaves out a bare address: the portal's front door is not something made", () => {
+    const out = dedupeMade([
+      item({ ref: 'https://a.example.com/' }),
+      item({ ref: 'https://a.example.com' }),
+      item({ ref: 'https://a.example.com/a/spec' }),
+    ]);
+    expect(out.map((x) => x.ref)).toEqual(['https://a.example.com/a/spec']);
+  });
+
   it('tells two unnamed pages apart by where they live, never by a key', () => {
     expect(whereOf(item({ ref: 'https://ai.example.com/agents/docs/one' }))).toBe('ai.example.com/one');
     expect(whereOf(item({ kind: 'board', ref: 'https://b.example.com/b/two?k=secret' }))).toBe(
       'b.example.com/two',
     );
     expect(whereOf(item({ kind: 'design', ref: 'landing', designKind: 'site' }))).toBe('');
+  });
+});
+
+const TRACKER = 'https://tracker.example.com/issue';
+const taskRef = (key: string, over: Partial<MadeTaskRef> = {}): MadeTaskRef => ({
+  key,
+  title: `Title ${key}`,
+  url: `${TRACKER}/${key}`,
+  state: '',
+  resolved: false,
+  ...over,
+});
+const task = (key: string, at: number, over: Partial<MadeItem['task']> = {}): MadeItem =>
+  item({
+    kind: 'task',
+    ref: `${TRACKER}/${key}`,
+    title: `Title ${key}`,
+    at: at as Ms,
+    task: {
+      key,
+      type: 'Feature',
+      state: 'In Progress',
+      resolved: false,
+      parent: null,
+      children: [],
+      ...over,
+    },
+  });
+
+describe('taskEntries', () => {
+  it('is a row for each task while there are few, an epic opening into its tasks', () => {
+    const epic = task('HRN-1', 30, {
+      type: 'Epic',
+      children: [taskRef('HRN-2'), taskRef('HRN-3', { resolved: true })],
+    });
+    const out = taskEntries([epic, task('HRN-9', 10)]);
+    expect(out.map((x) => x.card.title)).toEqual(['Title HRN-1', 'Title HRN-9']);
+    expect(out[0].card).toMatchObject({ icon: 'layers', about: '2 tasks' });
+    expect(out[0].card.kids?.map((x) => [x.key, x.done])).toEqual([
+      ['HRN-2', false],
+      ['HRN-3', true],
+    ]);
+    expect(out[0].targets.map(([id]) => id)).toContain(`task:${TRACKER}/HRN-3`);
+    expect(out[1].card.kids).toBeUndefined();
+  });
+
+  it('tells many tasks by their epic: one row for the epic, the tasks of it inside, the rest alone', () => {
+    const parent = taskRef('HRN-1', { title: 'The epic' });
+    const out = taskEntries([
+      task('HRN-2', 40, { parent }),
+      task('HRN-3', 30, { parent }),
+      task('HRN-4', 20, { parent }),
+      task('HRN-9', 10),
+    ]);
+    expect(out).toHaveLength(2);
+    expect(out[0].card).toMatchObject({ title: 'The epic', icon: 'layers', about: '3 tasks' });
+    expect(out[0].card.kids?.map((x) => x.key)).toEqual(['HRN-2', 'HRN-3', 'HRN-4']);
+    // The epic opens by its own address, though the chat never touched it.
+    expect(out[0].targets[0]).toEqual([`task:${TRACKER}/HRN-1`, { kind: 'task', ref: `${TRACKER}/HRN-1` }]);
+    expect(out[1].card.title).toBe('Title HRN-9');
+  });
+
+  it("puts all of an epic's tasks in its row when the chat touched the epic itself", () => {
+    const epic = task('HRN-1', 50, { type: 'Epic', children: [taskRef('HRN-2'), taskRef('HRN-5')] });
+    const out = taskEntries([
+      epic,
+      task('HRN-2', 40, { parent: taskRef('HRN-1') }),
+      task('HRN-3', 30),
+      task('HRN-4', 20),
+    ]);
+    const row = out.find((x) => x.card.title === 'Title HRN-1');
+    expect(row?.card.kids?.map((x) => x.key)).toEqual(['HRN-2', 'HRN-5']);
+  });
+
+  it('names a task the tracker did not answer for by its key', () => {
+    const lone = item({ kind: 'task', ref: `${TRACKER}/HRN-7`, title: '' });
+    expect(taskEntries([lone])[0].card).toMatchObject({ title: 'HRN-7', about: '' });
+    expect(whereOf(lone)).toBe('HRN-7');
   });
 });

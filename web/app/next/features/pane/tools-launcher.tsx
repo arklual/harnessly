@@ -39,9 +39,6 @@ export interface IToolsLauncherProps {
 
 const NO_QUIET: ReadonlySet<string> = new Set();
 
-/** The rows come in one after another; past this many they come together. */
-const STAGGER_MAX = 11;
-
 const ToolsLauncher = ({ tools, groups, onOpen, onAddress, head, ready = true }: IToolsLauncherProps) => {
   const [query, setQuery] = useState('');
   const [cursor, setCursor] = useState<number | null>(null);
@@ -90,7 +87,6 @@ const ToolsLauncher = ({ tools, groups, onOpen, onAddress, head, ready = true }:
         role="option"
         tabIndex={-1}
         className="hx-tl__tile"
-        data-i={Math.min(flat.indexOf(x), STAGGER_MAX)}
         data-live={x.live ? 'true' : undefined}
         data-quiet={quiet ? 'true' : undefined}
         aria-selected={current === x}

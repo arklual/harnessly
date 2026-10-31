@@ -7,6 +7,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/ly-solutions/harnessly/internal/convo"
 	"github.com/ly-solutions/harnessly/internal/sources"
@@ -24,7 +26,19 @@ type v2Made struct {
 	read func(path, cwd string, budget int64) (res sources.Result, found, failed, complete bool)
 	// designs is the design library; nil when this runtime has none.
 	designs func() madeDesigns
+	// task reads a task of the tracker (its key); nil when this runtime has no tracker.
+	task madeTaskReader
 }
+
+// madeTaskReader is what the tracker says of one task: its title and its place among epics and subtasks. ok is false
+// when it cannot be read (no token, not found, the tracker is down).
+type madeTaskReader func(ctx context.Context, key string) (title string, info wire.MadeTaskInfo, ok bool)
+
+const (
+	// madeTasksWait is how long the answer waits for the tracker; a task not read by then is listed by its key.
+	madeTasksWait = 4 * time.Second
+	madeTasksPar  = 6
+)
 
 // madeDesigns is the design library as the made block reads it.
 type madeDesigns interface {
@@ -42,7 +56,7 @@ type madeDesign struct {
 	UpdatedAt wire.Ms
 }
 
-func (m v2Made) Made(_ context.Context, conv string) (wire.ChatMade, error) {
+func (m v2Made) Made(ctx context.Context, conv string) (wire.ChatMade, error) {
 	rec, ok := m.record(conv)
 	if !ok {
 		return wire.ChatMade{}, convo.ErrNotFound
@@ -62,6 +76,10 @@ func (m v2Made) Made(_ context.Context, conv string) (wire.ChatMade, error) {
 				touched[l.Ref] = l
 				continue
 			}
+			// A page that did not ask for tasks does not know the kind.
+			if l.Kind == wire.MadeTask && !wire.MadeWantsTasks(ctx) {
+				continue
+			}
 			out.Items = append(out.Items, wire.MadeItem{Kind: l.Kind, Ref: l.Ref, Title: l.Title, Op: l.Op, At: l.At})
 		}
 	}
@@ -74,7 +92,63 @@ func (m v2Made) Made(_ context.Context, conv string) (wire.ChatMade, error) {
 	if len(out.Items) > wire.MadeMax {
 		out.Items = out.Items[:wire.MadeMax]
 	}
+	m.readTasks(ctx, out.Items)
 	return out, nil
+}
+
+// readTasks gives each task its title and place from the tracker, a few at a time and within madeTasksWait; one the
+// tracker did not answer keeps no title (the page words it by its key).
+func (m v2Made) readTasks(ctx context.Context, items []wire.MadeItem) {
+	if m.task == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, madeTasksWait)
+	defer cancel()
+	var wg sync.WaitGroup
+	gate := make(chan struct{}, madeTasksPar)
+	for i := range items {
+		if items[i].Kind != wire.MadeTask {
+			continue
+		}
+		wg.Add(1)
+		go func(it *wire.MadeItem) {
+			defer wg.Done()
+			select {
+			case gate <- struct{}{}:
+				defer func() { <-gate }()
+			case <-ctx.Done():
+				return
+			}
+			key := it.Ref[strings.LastIndex(it.Ref, "/")+1:]
+			type read struct {
+				title string
+				info  wire.MadeTaskInfo
+				ok    bool
+			}
+			done := make(chan read, 1)
+			go func() {
+				title, info, ok := m.task(ctx, key)
+				done <- read{title, info, ok}
+			}()
+			select {
+			case r := <-done:
+				if !r.ok {
+					return
+				}
+				base := strings.TrimSuffix(it.Ref, "/"+key)
+				if r.info.Parent != nil && r.info.Parent.URL == "" {
+					r.info.Parent.URL = base + "/" + r.info.Parent.Key
+				}
+				for j := range r.info.Children {
+					r.info.Children[j].URL = base + "/" + r.info.Children[j].Key
+				}
+				it.Title = r.title
+				it.Task = &r.info
+			case <-ctx.Done():
+			}
+		}(&items[i])
+	}
+	wg.Wait()
 }
 
 var errMadeRead = errors.New("made: the transcript could not be read")

@@ -623,10 +623,27 @@ export interface Terminal {
 export type DesignKind = 'site' | 'slides' | 'ds' | 'video';
 export const DESIGN_KINDS: readonly DesignKind[] = ['site', 'slides', 'ds', 'video'];
 
-/** What a chat made, opened or changed that the tools home lists: a document, a board, a design. */
-export const MADE_KINDS = ['doc', 'board', 'design'] as const;
+/** What a chat made, opened or changed that the tools home lists: a document, a board, a design, a tracker task. */
+export const MADE_KINDS = ['doc', 'board', 'design', 'task'] as const;
 export type MadeKind = (typeof MADE_KINDS)[number];
-/** ref is the link of a document or a board (a board's ?k= stays: it opens it) or a design's id; title is empty when
+/** A task named by another: its epic, or a subtask of an epic. */
+export interface MadeTaskRef {
+  key: string;
+  title: string;
+  url: string;
+  state: string;
+  resolved: boolean;
+}
+/** What the tracker says of a task the chat touched; type is «Epic» for an epic, whose subtasks are children. */
+export interface MadeTaskInfo {
+  key: string;
+  type: string;
+  state: string;
+  resolved: boolean;
+  parent: MadeTaskRef | null;
+  children: MadeTaskRef[];
+}
+/** ref is the link of a document, a board or a task (a board's ?k= stays: it opens it) or a design's id; title is empty when
  *  the runtime does not know it. cover and designKind belong to a design. */
 export interface MadeItem {
   kind: MadeKind;
@@ -636,6 +653,8 @@ export interface MadeItem {
   at: Ms;
   cover: string | null;
   designKind: DesignKind | null;
+  /** A task's place in the tracker; absent for the rest and for a task the tracker did not answer for. */
+  task?: MadeTaskInfo;
 }
 /** GET /api/v2/conversations/{id}/made, newest first; `complete` is false while the runtime still reads the transcript. */
 export interface ChatMade {
@@ -2366,16 +2385,47 @@ const designArtifact: Decoder<DesignArtifact> = object(
   },
   { touchedBy: array(convId), owner: designOwner, role: designRole },
 );
-const madeItem: Decoder<MadeItem> = object({
-  kind: oneOf(MADE_KINDS),
-  ref: id,
+const madeTaskRef: Decoder<MadeTaskRef> = object({
+  key: id,
   title: str,
-  op: oneOf(OUTPUT_OPS),
-  at: ms,
-  cover: nullable(id),
-  designKind: nullable(designKind),
+  url: str,
+  state: str,
+  resolved: bool,
 });
-const chatMade: Decoder<ChatMade> = object({ items: array(madeItem), complete: bool });
+const madeTaskInfo: Decoder<MadeTaskInfo> = object({
+  key: id,
+  type: str,
+  state: str,
+  resolved: bool,
+  parent: nullable(madeTaskRef),
+  children: array(madeTaskRef),
+});
+const madeItem: Decoder<MadeItem> = object(
+  {
+    kind: oneOf(MADE_KINDS),
+    ref: id,
+    title: str,
+    op: oneOf(OUTPUT_OPS),
+    at: ms,
+    cover: nullable(id),
+    designKind: nullable(designKind),
+  },
+  { task: madeTaskInfo },
+);
+// A kind of thing this page does not know (a runtime newer than it) is left out of the list, not a reason to refuse it.
+const madeItems: Decoder<MadeItem[]> = (v, p) => {
+  if (!Array.isArray(v)) return fail(p, 'not an array');
+  const out: MadeItem[] = [];
+  v.forEach((x, i) => {
+    try {
+      out.push(madeItem(x, `${p}[${i}]`));
+    } catch (e) {
+      if (!(e instanceof ProtocolError)) throw e;
+    }
+  });
+  return out;
+};
+const chatMade: Decoder<ChatMade> = object({ items: madeItems, complete: bool });
 const designSystemInfo: Decoder<DesignSystemInfo> = object({ id, label: id, desc: str });
 const designlyPin: Decoder<DesignlyPin> = object({ id, pinned: bool });
 

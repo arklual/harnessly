@@ -118,3 +118,63 @@ func TestMadeIsCapped(t *testing.T) {
 		t.Fatal("not newest first")
 	}
 }
+
+func madeTasksFixture(t *testing.T, lines ...string) v2Made {
+	t.Helper()
+	m, rec := madeFixture(t, lines...)
+	home := filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(rec.TranscriptPath))))
+	rt := &sources.Route{Home: home, Links: &sources.Links{
+		TrackerURL: "https://tracker.example.com", TrackerHosts: []string{"tracker.example.com"}, IssueKeys: []string{"HRN"},
+	}}
+	m.read = rt.ReadBudget
+	return m
+}
+
+func TestMadeListsTrackerTasksOnlyForAPageThatAsksAndGroupsThemByTheTracker(t *testing.T) {
+	lines := append(
+		pairLines(1, "mcp__plugin_tracker_youtrack__create_issue", `{"project":"HRN","summary":"Epic"}`, `{\"id\":\"HRN-7\",\"url\":\"https://tracker.example.com/issue/HRN-7\"}`),
+		pairLines(2, "mcp__plugin_tracker_youtrack__update_issue", `{"issueId":"HRN-8","summary":"x"}`, "ok")...,
+	)
+	lines = append(lines, pairLines(3, "mcp__plugin_tracker_youtrack__search_issues", `{"query":"HRN-9"}`, "none")...)
+	m := madeTasksFixture(t, lines...)
+	m.task = func(_ context.Context, key string) (string, wire.MadeTaskInfo, bool) {
+		if key == "HRN-7" {
+			return "Epic", wire.MadeTaskInfo{Key: key, Type: "Epic", Children: []wire.MadeTaskRef{{Key: "HRN-8", Title: "Sub"}}}, true
+		}
+		return "", wire.MadeTaskInfo{}, false
+	}
+
+	old, err := m.Made(context.Background(), "tab-1")
+	if err != nil || len(old.Items) != 0 {
+		t.Fatalf("a page that did not ask: %+v %v", old, err)
+	}
+
+	ctx := wire.WithMadeTasks(context.Background())
+	got, err := m.Made(ctx, "tab-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Items) != 2 {
+		t.Fatalf("tasks: %+v", got.Items)
+	}
+	if err := got.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	by := map[string]wire.MadeItem{}
+	for _, it := range got.Items {
+		if it.Kind != wire.MadeTask {
+			t.Fatalf("kind: %+v", it)
+		}
+		by[it.Ref] = it
+	}
+	epic := by["https://tracker.example.com/issue/HRN-7"]
+	if epic.Title != "Epic" || epic.Task == nil || epic.Task.Type != "Epic" || epic.Op != wire.OutputCreated {
+		t.Fatalf("epic: %+v", epic)
+	}
+	if epic.Task.Children[0].URL != "https://tracker.example.com/issue/HRN-8" {
+		t.Fatalf("child url: %+v", epic.Task.Children)
+	}
+	if lone := by["https://tracker.example.com/issue/HRN-8"]; lone.Title != "" || lone.Task != nil {
+		t.Fatalf("a task the tracker did not answer keeps only its key: %+v", lone)
+	}
+}

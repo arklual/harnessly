@@ -173,9 +173,13 @@ export const loadOpenTarget = (m: MachineId, conv: ConvId, ref: string): Promise
     limitsOf(m).cmdTimeoutMs,
   );
 
-/** What the chat made, opened or changed (documents, boards, designs), newest first. */
+/** What the chat made, opened or changed (documents, boards, designs, tracker tasks), newest first. */
 export const loadMade = (m: MachineId, conv: ConvId): Promise<PageOutcome<ChatMade>> =>
-  getPage(machineApi(m).http(`/conversations/${enc(conv)}/made`), parsePage.made, limitsOf(m).cmdTimeoutMs);
+  getPage(
+    machineApi(m).http(`/conversations/${enc(conv)}/made?tasks=1`),
+    parsePage.made,
+    limitsOf(m).cmdTimeoutMs,
+  );
 
 /** The Legacy tab the conversation runs in; null until its agent has a tmux session. */
 export const loadLegacyTab = (m: MachineId, conv: ConvId): Promise<PageOutcome<LegacyTab | null>> =>

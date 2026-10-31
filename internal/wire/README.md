@@ -737,3 +737,8 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
     `designKind` are null unless the item is a design. Designs are only those the person may see. `complete: false`
     means the runtime is still reading a long transcript: ask again soon. An unknown conversation is `refused{not-found}`.
     A runtime that serves it announces `made`; without it the route is a 404.
+    Tracker tasks are only sent to a page that asks with `?tasks=1` (a page that does not know the kind is never shown
+    it): `{kind: task, ref: the task's URL, title, task: {key, type, state, resolved, parent, children}}`, the chat's
+    tracker calls (create, update, comment, read of one task) read with the person's own token. `title` and `task` are
+    from the tracker and left off when it could not be read; `type` is `Epic` for an epic, whose subtasks are
+    `children` (at most 50), a task's epic is `parent`. A page leaves out a kind it does not know.

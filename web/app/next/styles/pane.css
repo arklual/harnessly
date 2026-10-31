@@ -919,40 +919,6 @@ input.hx-tbrowser__url:focus {
   color: var(--hx-fg-3);
   text-align: center;
 }
-/* The tiles come in one after another (the design's --i, set from data-i: no inline styles). */
-.hx-tl__tile[data-i='1'] {
-  --i: 1;
-}
-.hx-tl__tile[data-i='2'] {
-  --i: 2;
-}
-.hx-tl__tile[data-i='3'] {
-  --i: 3;
-}
-.hx-tl__tile[data-i='4'] {
-  --i: 4;
-}
-.hx-tl__tile[data-i='5'] {
-  --i: 5;
-}
-.hx-tl__tile[data-i='6'] {
-  --i: 6;
-}
-.hx-tl__tile[data-i='7'] {
-  --i: 7;
-}
-.hx-tl__tile[data-i='8'] {
-  --i: 8;
-}
-.hx-tl__tile[data-i='9'] {
-  --i: 9;
-}
-.hx-tl__tile[data-i='10'] {
-  --i: 10;
-}
-.hx-tl__tile[data-i='11'] {
-  --i: 11;
-}
 /* The feed and the composer step aside for the pane. Their columns change at once and use-pane-motion.ts moves them
    from the old place to the new one with the pane's edge (the design transitions `right`, which lays the chat out
    again on every frame). */
@@ -1694,83 +1660,18 @@ input.hx-tbrowser__url:focus {
   font-weight: var(--hx-weight-medium);
   letter-spacing: 0.02em;
 }
-.hx-made__pics {
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scroll-snap-type: x proximity;
-  scrollbar-width: none;
-  padding: 1px;
-}
-.hx-made__pics::-webkit-scrollbar {
-  display: none;
-}
-.hx-made__pic,
-.hx-made__sk {
-  flex: none;
-  position: relative;
-  width: 64px;
-  height: 64px;
-  overflow: hidden;
-  border-radius: 10px;
-  scroll-snap-align: start;
-}
-.hx-made__pic {
-  padding: 0;
-  border: 0;
-  background: var(--hx-bg-active);
-  box-shadow: inset 0 0 0 1px var(--hx-border);
-  cursor: zoom-in;
-  transition:
-    transform 240ms var(--hx-ease-out),
-    box-shadow 200ms var(--hx-ease-out);
-}
-.hx-made__pic:hover {
-  transform: translateY(-1px);
-  box-shadow: inset 0 0 0 1px var(--hx-border-strong);
-}
-.hx-made__pic:active {
-  transform: scale(0.97);
-}
-.hx-made__img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: top;
-  opacity: 0;
-  transition: opacity 260ms var(--hx-ease-out);
-}
-.hx-made__pic[data-state='ready'] .hx-made__img {
-  opacity: 1;
-}
-.hx-made__pic[data-state='broken'] .hx-made__img {
-  display: none;
-}
-.hx-made__gone {
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  color: var(--hx-fg-3);
-}
 .hx-made__list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.hx-made__wait {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-/* A card has one height whatever it holds (a bar, a title, no line under it), so a name arriving moves nothing. */
+/* A row has one height whatever it holds (a bar, a title, no host), so a name arriving moves nothing. */
 .hx-made__card-sk,
 .hx-made__card {
-  height: 52px;
+  height: 40px;
 }
 .hx-made__card-sk {
   border-radius: 10px;
@@ -1781,10 +1682,10 @@ input.hx-tbrowser__url:focus {
   gap: 10px;
   width: 100%;
   min-width: 0;
-  padding: 4px 10px;
-  border: 1px solid var(--hx-border);
+  padding: 0 10px 0 6px;
+  border: 0;
   border-radius: 10px;
-  background: var(--hx-bg-raised);
+  background: transparent;
   color: var(--hx-fg-1);
   font: inherit;
   font-size: var(--hx-text-sm);
@@ -1792,51 +1693,183 @@ input.hx-tbrowser__url:focus {
   cursor: pointer;
   transition:
     background 160ms ease,
-    border-color 160ms ease,
     transform 160ms var(--hx-ease-out);
 }
 .hx-made__card:hover {
   background: var(--hx-bg-hover);
-  border-color: var(--hx-border-strong);
 }
 .hx-made__card:active {
   transform: scale(0.985);
   background: var(--hx-bg-active);
 }
-.hx-made__card:focus-visible {
+.hx-made__card:focus-visible,
+.hx-made__more:focus-visible {
   outline: 2px solid var(--hx-accent);
   outline-offset: -2px;
 }
-.hx-made__text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
 .hx-made__name-sk {
-  width: 62%;
+  flex: 1;
+  max-width: 55%;
   height: 14px;
-  margin: 3px 0;
 }
 .hx-made__name {
-  height: 20px;
-  line-height: 20px;
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .hx-made__about {
-  height: 16px;
-  line-height: 16px;
+  flex: 0 1 38%;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: right;
   color: var(--hx-fg-3);
   font-size: var(--hx-text-xs);
+}
+.hx-made__item {
+  display: flex;
+  flex-direction: column;
+}
+.hx-made__row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.hx-made__row .hx-made__card {
+  flex: 1;
+}
+.hx-made__toggle {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--hx-fg-3);
+  cursor: pointer;
+  transition:
+    color 160ms ease,
+    background 160ms ease;
+}
+.hx-made__toggle:hover {
+  color: var(--hx-fg-1);
+  background: var(--hx-bg-hover);
+}
+.hx-made__toggle:focus-visible {
+  outline: 2px solid var(--hx-accent);
+  outline-offset: -2px;
+}
+.hx-made__toggle[aria-expanded='true'] .hx-made__chev {
+  transform: rotate(180deg);
+}
+/* An epic opens into its tasks by height, and closes the same way. */
+.hx-made__fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 240ms var(--hx-ease-out),
+    opacity 160ms ease;
+}
+.hx-made__item[data-open='true'] .hx-made__fold {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.hx-made__fold-in {
+  min-height: 0;
+  overflow: hidden;
+}
+.hx-made__kids {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 4px 22px;
+  padding: 0 0 0 10px;
+  border-left: 1px solid var(--hx-border);
+  list-style: none;
+}
+.hx-made__kid {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--hx-fg-1);
+  font: inherit;
+  font-size: var(--hx-text-sm);
+  text-align: left;
+  cursor: pointer;
+  transition: background 160ms ease;
+}
+.hx-made__kid:hover {
+  background: var(--hx-bg-hover);
+}
+.hx-made__kid:focus-visible {
+  outline: 2px solid var(--hx-accent);
+  outline-offset: -2px;
+}
+.hx-made__kid[data-done='true'] .hx-made__kid-name {
+  color: var(--hx-fg-3);
+}
+.hx-made__dot {
+  flex: none;
+  color: var(--hx-fg-3);
+}
+.hx-made__key {
+  flex: none;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.hx-made__kid-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hx-made__more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 10px 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--hx-fg-3);
+  font: inherit;
+  font-size: var(--hx-text-xs);
+  cursor: pointer;
+  transition:
+    color 160ms ease,
+    background 160ms ease;
+}
+.hx-made__more:hover {
+  color: var(--hx-fg-1);
+  background: var(--hx-bg-hover);
+}
+.hx-made__chev {
+  transition: transform 200ms var(--hx-ease-out);
+}
+.hx-made__more[aria-expanded='true'] .hx-made__chev {
+  transform: rotate(180deg);
 }
 @media (prefers-reduced-motion: reduce) {
   .hx-made {
     animation: none;
+  }
+  .hx-made__fold {
+    transition: none;
   }
 }

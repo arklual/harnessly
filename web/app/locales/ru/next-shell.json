@@ -964,5 +964,15 @@
   "next.made.design": "Дизайн",
   "next.made.site": "Сайт",
   "next.made.slides": "Презентация",
-  "next.made.ds": "Дизайн-система"
+  "next.made.ds": "Дизайн-система",
+  "next.made.task": "Задача",
+  "next.made.epic": "Эпик",
+  "next.made.tasks": {
+    "one": "{n} задача",
+    "few": "{n} задачи",
+    "many": "{n} задач",
+    "other": "{n} задачи"
+  },
+  "next.made.more": "Ещё {n}",
+  "next.made.less": "Свернуть"
 }

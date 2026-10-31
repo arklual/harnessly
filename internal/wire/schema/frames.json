@@ -1155,7 +1155,32 @@
         }
       }
     },
-    "MadeKind": {"enum": ["doc", "board", "design"]},
+    "MadeKind": {"enum": ["doc", "board", "design", "task"]},
+    "MadeTaskRef": {
+      "type": "object",
+      "required": ["key", "title", "url", "state", "resolved"],
+      "additionalProperties": false,
+      "properties": {
+        "key": {"type": "string", "minLength": 1},
+        "title": {"type": "string"},
+        "url": {"type": "string"},
+        "state": {"type": "string"},
+        "resolved": {"type": "boolean"}
+      }
+    },
+    "MadeTaskInfo": {
+      "type": "object",
+      "required": ["key", "type", "state", "resolved", "parent", "children"],
+      "additionalProperties": false,
+      "properties": {
+        "key": {"type": "string", "minLength": 1},
+        "type": {"type": "string"},
+        "state": {"type": "string"},
+        "resolved": {"type": "boolean"},
+        "parent": {"oneOf": [{"$ref": "#/$defs/MadeTaskRef"}, {"type": "null"}]},
+        "children": {"type": "array", "maxItems": 50, "items": {"$ref": "#/$defs/MadeTaskRef"}}
+      }
+    },
     "MadeItem": {
       "type": "object",
       "required": ["kind", "ref", "title", "op", "at", "cover", "designKind"],
@@ -1167,7 +1192,8 @@
         "op": {"$ref": "#/$defs/OutputOp"},
         "at": {"type": "integer", "minimum": 0},
         "cover": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
-        "designKind": {"oneOf": [{"$ref": "#/$defs/DesignKind"}, {"type": "null"}]}
+        "designKind": {"oneOf": [{"$ref": "#/$defs/DesignKind"}, {"type": "null"}]},
+        "task": {"oneOf": [{"$ref": "#/$defs/MadeTaskInfo"}, {"type": "null"}]}
       }
     },
     "ChatMade": {

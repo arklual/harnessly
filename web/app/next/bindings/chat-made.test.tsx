@@ -105,20 +105,33 @@ describe('useChatMade', () => {
     expect(result.current.open(result.current.cards![1])?.ref).toBe('landing');
   });
 
+  it('lists a tracker task by its own name, among the cards, and it does not make the chat hold documents', async () => {
+    mocks.loadMade.mockReturnValue(
+      ok({ items: [item('task', 'https://tracker.example.com/issue/HRN-7', 'Fix it')], complete: true }),
+    );
+    const { result } = renderHook(() => useChatMade(conv(), true));
+    await flush();
+    expect(result.current.cards?.map((x) => [x.title, x.icon])).toEqual([['Fix it', 'square-check-big']]);
+    expect(result.current.holds?.documents).toBe(false);
+    expect(result.current.open(result.current.cards![0])).toMatchObject({
+      kind: 'task',
+      ref: 'https://tracker.example.com/issue/HRN-7',
+    });
+    expect(mocks.retryMetas).not.toHaveBeenCalled();
+  });
+
   it('asks nothing while the tools home is not on screen', async () => {
     renderHook(() => useChatMade(conv(), false));
     await flush(5000);
     expect(mocks.loadMade).not.toHaveBeenCalled();
   });
 
-  it('merges the snapshot pictures and gives each its bytes address', async () => {
+  it('knows the Gallery has content from the snapshot pictures', async () => {
     mocks.shots = [{ id: 's1', name: 'a.png', at: Date.now() as Ms }] as Shot[];
     mocks.pictures = [{ id: 'p1', text: '/tmp/b.png' }] as Picture[];
     mocks.loadMade.mockReturnValue(ok({ items: [], complete: true }));
     const { result } = renderHook(() => useChatMade(conv(), true));
     await flush();
-    expect(result.current.pictures?.map((x) => x.id)).toEqual(['s1', 'p1']);
-    expect(result.current.pictures?.[0].src).toBe('/api/v2/conversations/c1/shot?id=s1');
     expect(result.current.holds?.pictures).toBe(true);
   });
 
@@ -127,7 +140,6 @@ describe('useChatMade', () => {
     mocks.loadMade.mockReturnValue(ok({ items: [], complete: true }));
     const { result } = renderHook(() => useChatMade(conv(), true));
     await flush();
-    expect(result.current.pictures).toBeNull();
     expect(result.current.holds).toBeNull();
   });
 
