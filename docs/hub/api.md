@@ -12,6 +12,11 @@ Conventions:
 - `?` in a type means optional (may be absent); `| null` means present and maybe null.
 - Human texts in errors are Russian (the UI may show them as is); the UI decides by `error`, never by `message`.
 
+The new hub (organizations, money, limits, analytics) has its parts in files of their own, each with TS types and mock
+fixtures in `web/app/hub-api/`: [orgs.md](orgs.md) — organizations, tenants, teams, roles, the journal;
+[usage.md](usage.md) — what a machine reports to the hub about spend; [analytics.md](analytics.md) — overview, spend,
+KPI, signals, changes, `/api/me/*`; [limits.md](limits.md) — limits and how a machine applies them.
+
 ## Hub HTTP API
 
 ### Errors
