@@ -286,6 +286,8 @@
   "next.shots.title": "Screenshots",
   "next.shots.byAgent": "Agent",
   "next.pictures.open": "Open the picture {name}",
+  "next.images.drawing": "Drawing the picture",
+  "next.images.failed": "Could not draw: {why}",
   "next.bg.countDone": {
     "one": "{n} done",
     "other": "{n} done"

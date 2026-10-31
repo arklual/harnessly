@@ -1,6 +1,6 @@
 // The agent's work inside a turn, compact (not a log): a thought, one line per tool with its output
 // on a click, a run of tools folded into «K actions», subagents, dynamic workflows, a compaction divider and notices.
-import { memo, useState, type ReactNode } from 'react';
+import { memo, useContext, useState, type ReactNode } from 'react';
 import Md from '@/next/features/chat/md';
 import type {
   AnswersEntry,
@@ -11,6 +11,7 @@ import type {
   ThinkEntry,
   ToolEntry,
 } from '@/next/features/chat/types';
+import { ImageCard, ImageHost, imageEntryOf } from '@/next/features/chat/image-card';
 import SubsBlock from '@/next/features/subagents/subs-block';
 import WorkflowCard from '@/next/features/workflows/workflow-card';
 import PeerNotes from '@/next/features/chat/peer-note';
@@ -277,6 +278,7 @@ export const dedupeTools = (steps: Entry[]): Entry[] => {
       ok: entry.ok ?? kept.ok,
       output: entry.output ?? kept.output,
       summary: kept.summary || entry.summary,
+      images: entry.images ?? kept.images,
     };
   }
   return out;
@@ -298,7 +300,8 @@ export const groupSteps = (rawSteps: Entry[], live: boolean): TStepNode[] => {
       return;
     }
     // A message to another agent stays in view: it is not folded into «K actions».
-    if (entry.t === 'tool' && !peerOutOf(entry) && !askCallOf(entry)) {
+    // A picture card stays in view too: the pictures are the content.
+    if (entry.t === 'tool' && !peerOutOf(entry) && !askCallOf(entry) && !imageEntryOf(entry)) {
       run.push(entry);
       return;
     }
@@ -322,6 +325,14 @@ interface IStepsProps {
   renderGate?: (permissionId: string) => ReactNode;
 }
 
+/** A call that draws pictures is a card where the chat knows its machine, else a plain step. */
+const ToolOrImages = ({ entry }: { entry: ToolEntry }) => {
+  const host = useContext(ImageHost);
+  const images = imageEntryOf(entry);
+  if (host !== null && images !== null) return <ImageCard entry={images} />;
+  return <ToolStep entry={entry} />;
+};
+
 /** One step of the work, by kind; answers and the messages steered into the turn are drawn by the turn (see splitAtMessages). */
 const Step = ({ entry, renderGate }: { entry: Entry; renderGate?: (permissionId: string) => ReactNode }) => {
   switch (entry.t) {
@@ -333,7 +344,8 @@ const Step = ({ entry, renderGate }: { entry: Entry; renderGate?: (permissionId:
       const out = peerOutOf(entry);
       if (out) return <PeerOutStep out={out} />;
       const ask = askCallOf(entry);
-      return ask ? <AskStep call={ask} ran={entry.ok !== false} /> : <ToolStep entry={entry} />;
+      if (ask) return <AskStep call={ask} ran={entry.ok !== false} />;
+      return <ToolOrImages entry={entry} />;
     }
     case 'compaction':
       return <Compaction entry={entry} />;
