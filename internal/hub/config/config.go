@@ -97,10 +97,13 @@ type Config struct {
 	MinAgentVersion string
 	// Orgs (HUB_ORGS) is how far organizations are switched on: OrgsOff (the schema is there, the hub behaves as before),
 	// OrgsShadow (the new endpoints answer instance administrators only: checking and seeding), OrgsOn (everyone).
-	Orgs     string
-	TermsURL string
-	WebDir   string
-	LogLevel string
+	Orgs string
+	// UsageIngest (HUB_USAGE_INGEST=on) lets the hub pull the machines' spend facts (docs/hub/usage.md); off: it never
+	// asks, and the spend tables stay empty.
+	UsageIngest bool
+	TermsURL    string
+	WebDir      string
+	LogLevel    string
 }
 
 // SitesS3 is an S3-compatible bucket for the sites' files (MinIO, Selectel). Endpoint empty: a folder.
@@ -314,6 +317,13 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	case OrgsOff, OrgsShadow, OrgsOn:
 	default:
 		bad("HUB_ORGS must be off, shadow or on, got %q", c.Orgs)
+	}
+	switch strings.ToLower(def("HUB_USAGE_INGEST", "off")) {
+	case "on", "true", "1", "yes":
+		c.UsageIngest = true
+	case "off", "false", "0", "no":
+	default:
+		bad("HUB_USAGE_INGEST must be on or off")
 	}
 	switch strings.ToLower(def("HUB_SSH_ALLOW_PRIVATE", "off")) {
 	case "on", "true", "1", "yes":

@@ -50,7 +50,8 @@ type UsageCallFact = {
   ts: number;                    // epoch ms UTC
   model: string;                 // as the transcript names it
   baseUrlHost: string;           // where the call went: 'api.anthropic.com', 'api.kimi.com', …; '' = the CLI's default
-  input: number; output: number; cacheRead: number; cacheWrite5m: number; cacheWrite1h: number;
+  input: number;                 // tokens not read from the cache (Codex: its input minus its cached input)
+  output: number; cacheRead: number; cacheWrite5m: number; cacheWrite1h: number;
 };
 
 type UsageSessionFact = {
@@ -130,3 +131,16 @@ minutes (`at` against the time the batch arrived), the hub shifts the batch's ti
 
 **Flag.** `HUB_USAGE_INGEST=off|on` (default `off`): with `off` the hub never calls `usage.read`, and the tables stay
 empty.
+
+## Where it is kept
+
+`0005_usage.sql`: `usage_calls` (unique `org_key, provider, msg_key`), `agent_sessions`, `accounts`, `account_grants`,
+`account_windows`, `account_balances`, `prices`, `usage_rollup_hour`, `ingest_cursors`. Money is integer micro-dollars.
+`org_key` is the organization's id, or `space:<id>` for a space of the implicit organization.
+
+The price list (`prices`) has one row per provider, price key and `effective_from` (epoch ms); a call is priced by the row
+in effect at its time and keeps that row's `effective_from` as `price_ver`. The key is the Claude family
+(`opus-4-6`) for Anthropic, the table's model for OpenAI, the model name for the rest (`internal/hub/usage.PriceKey`).
+The hub seeds the rows of `internal/pricing` (the runtime's numbers, so the two agree) and never overwrites a row that is
+there. Prices of other providers are added as rows with their own `effective_from` once confirmed; until then their calls
+have no price.
