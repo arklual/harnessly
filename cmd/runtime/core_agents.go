@@ -188,9 +188,10 @@ func profileLogins(home string) map[string]providers.Login {
 // proxy the ChatGPT profile runs through. path is the PATH the person's login shell builds.
 func profileStore(dataDir, home string, path func() string) *providers.Store {
 	return &providers.Store{Dir: filepath.Join(dataDir, "providers"), Logins: profileLogins(home), Proxy: &providers.Proxy{
-		Bin: func() (string, error) { return providers.FindProxy(path(), home) },
-		Env: func() []string { return personEnv(home, path(), proxyEnvNames) },
-		Log: filepath.Join(dataDir, "providers", providers.ProxyName+".log"),
+		Bin:   func() (string, error) { return providers.FindProxy(path(), home) },
+		Env:   func() []string { return personEnv(home, path(), proxyEnvNames) },
+		Log:   filepath.Join(dataDir, "providers", providers.ProxyName+".log"),
+		State: filepath.Join(dataDir, "providers", providers.ProxyName+".json"),
 	}}
 }
 

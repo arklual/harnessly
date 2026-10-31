@@ -47,8 +47,9 @@ type Preset struct {
 	// Relayed: Codex reaches the vendor through the runtime's Relay, which holds the credential and turns Codex's
 	// requests into what the vendor takes. Without a relay on the launcher it goes straight to BaseURL with the key.
 	Relayed bool
-	// Proxied: Claude Code reaches the vendor through the proxy on this machine (Store.Proxy, BaseURL is its address),
-	// which holds the person's sign-in of the vendor. The preset takes no key; Host is where the proxy sends the requests.
+	// Proxied: Claude Code reaches the vendor through the runtime's own proxy on this machine (Store.Proxy), which holds
+	// the person's sign-in of the vendor. BaseURL is empty: the address is the proxy's, known once it runs. The preset
+	// takes no key; Host is where the proxy sends the requests.
 	Proxied bool
 }
 
@@ -119,7 +120,7 @@ var presets = []Preset{
 	},
 	{
 		ID: "chatgpt", Label: "ChatGPT (подписка)", Vendor: wire.VendorChatGPT, Via: wire.ProviderClaude,
-		BaseURL: "http://" + ProxyAddr, Host: "chatgpt.com",
+		Host: "chatgpt.com",
 		Hint: "Подписка ChatGPT Plus или Pro. Неофициальный клиент: OpenAI может ограничить аккаунт",
 		Models: []Model{
 			{ID: "gpt-6-sol", Label: "GPT-6 Sol", Window: chatgptWindow},

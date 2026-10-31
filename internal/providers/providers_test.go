@@ -37,8 +37,8 @@ func TestPresetsAreWithinTheContract(t *testing.T) {
 		u, err := url.Parse(p.BaseURL)
 		switch {
 		case p.Proxied:
-			// The proxy on the loopback; Host is where it sends the requests.
-			if err != nil || u.Scheme != "http" || u.Host != ProxyAddr || p.Via != wire.ProviderClaude || p.Host == "" {
+			// No address of its own: the runtime's proxy's. Host is where the proxy sends the requests.
+			if p.BaseURL != "" || p.Via != wire.ProviderClaude || p.Host == "" {
 				t.Errorf("%s: address %q host %q", p.ID, p.BaseURL, p.Host)
 			}
 		case err != nil || u.Scheme != "https" || u.Host != p.Host:
