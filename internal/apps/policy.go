@@ -200,8 +200,17 @@ func commands(line string) (parts []string, opaque bool) {
 		for len(words) > 0 && isAssignment(words[0]) {
 			words = words[1:]
 		}
-		for len(words) > 0 && (wrappers[words[0]] || isAssignment(words[0])) {
-			if wrappers[words[0]] {
+		for i, w := range words {
+			// A path to a program is the program: /usr/bin/timeout is timeout.
+			if !isAssignment(w) {
+				if j := strings.LastIndex(w, "/"); j >= 0 && i == 0 {
+					words[0] = w[j+1:]
+				}
+				break
+			}
+		}
+		for len(words) > 0 && (wrappers[base(words[0])] || isAssignment(words[0])) {
+			if wrappers[base(words[0])] {
 				// A wrapper's own arguments (nice -n 10, timeout 5) hide where the program starts.
 				opaque = true
 			}
@@ -214,9 +223,7 @@ func commands(line string) (parts []string, opaque bool) {
 			// A quoted, escaped, expanded or globbed program name ("git", g\it, $G) is not the name the rules name.
 			opaque = true
 		}
-		if i := strings.LastIndex(words[0], "/"); i >= 0 {
-			words[0] = words[0][i+1:]
-		}
+		words[0] = base(words[0])
 		switch words[0] {
 		case "eval", "sh", "bash", "zsh", "xargs", "source", ".":
 			opaque = true
@@ -228,7 +235,16 @@ func commands(line string) (parts []string, opaque bool) {
 
 // wrappers are the programs that run the rest of their line.
 var wrappers = map[string]bool{"command": true, "exec": true, "env": true, "nohup": true, "time": true, "nice": true,
-	"sudo": true, "timeout": true, "stdbuf": true}
+	"sudo": true, "doas": true, "timeout": true, "stdbuf": true, "setsid": true, "ionice": true, "chrt": true,
+	"taskset": true, "flock": true, "unbuffer": true, "busybox": true, "script": true, "watch": true, "chroot": true}
+
+// base is a program word without its path.
+func base(w string) string {
+	if i := strings.LastIndex(w, "/"); i >= 0 {
+		return w[i+1:]
+	}
+	return w
+}
 
 func isAssignment(w string) bool {
 	i := strings.IndexByte(w, '=')
@@ -323,12 +339,11 @@ func selfCommand(part string) bool {
 			return r
 		}, w)
 	}
-	if len(words) == 0 || !strings.HasSuffix(words[0], "harnessly") {
-		return false
-	}
-	app := false
-	for _, w := range words[1:] {
+	seen, app := false, false
+	for _, w := range words {
 		switch {
+		case !seen:
+			seen = strings.HasSuffix(w, "harnessly")
 		case w == "app" || w == "apps":
 			app = true
 		case app && selfCommands[w]:
