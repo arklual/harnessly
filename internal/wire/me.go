@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"unicode/utf8"
 )
@@ -25,7 +26,49 @@ type PersonSettings struct {
 	QuickPrompts   []string       `json:"quickPrompts"`
 	// Keys are the shortcuts the person changed: an action's id to its shortcuts («Mod+Shift+KeyO»); an empty list
 	// turns the action off.
-	Keys map[string][]string `json:"keys"`
+	Keys  map[string][]string `json:"keys"`
+	Voice VoiceSettings       `json:"voice"`
+}
+
+// VoiceEngines are the recognition models a person may pick for dictation: the machine's own, OpenAI's, Yandex's.
+const (
+	VoiceEngineLocal  = "local"
+	VoiceEngineOpenAI = "openai"
+	VoiceEngineYandex = "yandex"
+)
+
+// VoiceEngines is every recognition model, in the order Settings lists them.
+var VoiceEngines = []string{VoiceEngineLocal, VoiceEngineOpenAI, VoiceEngineYandex}
+
+// VoiceSettings are the dictation's: which model recognizes and the person's own words.
+type VoiceSettings struct {
+	Engine string      `json:"engine"`
+	Words  []VoiceWord `json:"words"`
+}
+
+// VoiceWord is a word the recognizer gets wrong: how it is written and, optionally, how it is heard.
+type VoiceWord struct {
+	Word  string   `json:"word"`
+	Heard []string `json:"heard"`
+}
+
+// Limits of the dictionary.
+const (
+	MaxVoiceWords    = 200
+	MaxVoiceWordLen  = 64
+	MaxVoiceHeard    = 10
+	maxVoiceHeardLen = 64
+)
+
+func validVoice(v VoiceSettings) bool {
+	ok := slices.Contains(VoiceEngines, v.Engine) && v.Words != nil && len(v.Words) <= MaxVoiceWords
+	for _, w := range v.Words {
+		ok = ok && w.Word != "" && utf8.RuneCountInString(w.Word) <= MaxVoiceWordLen && w.Heard != nil && len(w.Heard) <= MaxVoiceHeard
+		for _, h := range w.Heard {
+			ok = ok && h != "" && utf8.RuneCountInString(h) <= maxVoiceHeardLen
+		}
+	}
+	return ok
 }
 
 // NotifySettings: which events notify, with a sound, and the do-not-disturb switch.
@@ -48,7 +91,7 @@ type Me struct {
 func DefaultSettings() PersonSettings {
 	return PersonSettings{UIVersion: "next", Locale: "ru", Density: "compact", TextSize: "m", EnterSends: true,
 		Notify:       NotifySettings{Types: []string{"turn-finished", "question", "permission"}},
-		QuickPrompts: []string{}, Keys: map[string][]string{}}
+		QuickPrompts: []string{}, Keys: map[string][]string{}, Voice: VoiceSettings{Engine: VoiceEngineLocal, Words: []VoiceWord{}}}
 }
 
 // Limits of the settings a page may write.
@@ -90,6 +133,10 @@ func (f *FileMe) load() Me {
 		if json.Unmarshal(raw, &saved) == nil && saved.Rev > 0 {
 			me = saved
 		}
+	}
+	// A record from before the dictation settings has none of them.
+	if me.Settings.Voice.Engine == "" {
+		me.Settings.Voice = DefaultSettings().Voice
 	}
 	// Finished turns fold; «full» was the old default, written with every other setting, and no
 	// page offers the switch yet: a saved «full» is that default. Goes when the settings get the switch.
@@ -204,6 +251,10 @@ func applySettingsPatch(cur PersonSettings, patch json.RawMessage) (PersonSettin
 				}
 			}
 			next.Keys = m
+		case "voice":
+			var v VoiceSettings
+			ok = one(raw, &v) && validVoice(v)
+			next.Voice = v
 		}
 		if !ok {
 			return cur, ErrMeBadPatch

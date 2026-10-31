@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Dictation: Settings → Voice input has «My words» (a personal dictionary kept with the account: a word, optionally how it
+  is heard; the runtime puts it over every partial and final text of any model, and finds a word by sound when no
+  variant is given) and a choice of the recognition model: the machine's own, OpenAI gpt-4o-transcribe (Realtime API) or
+  Yandex SpeechKit v3 (streaming). Their keys are saved in Models and keys; a model without a key cannot be picked, and the
+  audio leaves the machine only for the picked cloud model (HRN-562).
+
 - «Сразу» (⌃↵ in the field, ↑ on a queued message) while several messages wait sends them all as one message now, in
   the queue's order, a blank line between them, every attachment kept; the queue is empty after it. Commands («/…»,
   «! …») still go alone (TCK-3266).

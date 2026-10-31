@@ -77,3 +77,33 @@ func TestMeOfARuntimeOnItsOwn(t *testing.T) {
 		t.Fatalf("no store: %d %v", code, res)
 	}
 }
+
+// The dictation's settings: a model and the person's words, replaced whole; an unknown model or a bad word refuses the patch.
+func TestMeVoiceSettings(t *testing.T) {
+	srv := &wire.Server{Me: &wire.FileMe{Path: filepath.Join(t.TempDir(), "v2", "me.json")}}
+	_, me := meCall(t, srv, "GET", "/api/v2/me", "")
+	voice, _ := me["settings"].(map[string]any)["voice"].(map[string]any)
+	if voice["engine"] != "local" || len(voice["words"].([]any)) != 0 {
+		t.Fatalf("default voice: %v", voice)
+	}
+	good := `{"rev":1,"patch":{"voice":{"engine":"openai","words":[{"word":"Sinopia","heard":["синопия"]},{"word":"harnessly","heard":[]}]}}}`
+	if code, res := meCall(t, srv, "PATCH", "/api/v2/me/settings", good); code != 200 || res["r"] != "accepted" {
+		t.Fatalf("voice patch: %d %v", code, res)
+	}
+	_, me = meCall(t, srv, "GET", "/api/v2/me", "")
+	voice, _ = me["settings"].(map[string]any)["voice"].(map[string]any)
+	if voice["engine"] != "openai" || len(voice["words"].([]any)) != 2 {
+		t.Fatalf("saved voice: %v", voice)
+	}
+	for _, bad := range []string{
+		`{"rev":2,"patch":{"voice":{"engine":"whisper","words":[]}}}`,
+		`{"rev":2,"patch":{"voice":{"engine":"local","words":[{"word":"","heard":[]}]}}}`,
+		`{"rev":2,"patch":{"voice":{"engine":"local","words":[{"word":"a","heard":[""]}]}}}`,
+		`{"rev":2,"patch":{"voice":{"engine":"local"}}}`,
+		`{"rev":2,"patch":{"voice":{"engine":"local","words":[],"extra":1}}}`,
+	} {
+		if code, res := meCall(t, srv, "PATCH", "/api/v2/me/settings", bad); code != http.StatusBadRequest || res["code"] != "bad-request" {
+			t.Fatalf("%s: %d %v", bad, code, res)
+		}
+	}
+}
