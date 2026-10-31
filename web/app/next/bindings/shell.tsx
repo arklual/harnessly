@@ -58,6 +58,7 @@ import HomeTools, { type IHomeTool } from '@/next/features/shell/home-tools';
 import { PeopleBlock } from '@/next/bindings/asks';
 import RailChats from '@/next/features/sidebar/rail-chats';
 import { useShellTabs, wantsNewTab } from '@/next/bindings/tabs';
+import { useShellKeys } from '@/next/bindings/shell-keys';
 import { useTopTabs } from '@/next/stores/tabs';
 import { usePhone } from '@/next/ui/use-media';
 import Sidebar from '@/next/features/sidebar/sidebar';
@@ -348,19 +349,21 @@ const Shell = ({ owner }: IShellProps) => {
   }, []);
 
   useEffect(() => {
+    if (!drawerOpen) return;
     const onKey = (event: KeyboardEvent) => {
-      const mod = (event.metaKey || event.ctrlKey) && !event.altKey;
-      if (mod && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        setSearchOpen((current) => !current);
-      } else if (mod && event.key.toLowerCase() === 'b') {
-        event.preventDefault();
-        toggleRail();
-      } else if (event.key === 'Escape' && drawerOpen) setDrawerOpen(false);
+      if (event.key === 'Escape') setDrawerOpen(false);
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [drawerOpen]);
+  const keysHelp = useShellKeys({
+    chats: model.chats,
+    currentId,
+    navigate,
+    openChat,
+    toggleSearch: () => setSearchOpen((current) => !current),
+    toggleRail,
+  });
 
   const notices = useNotices({ person: owner || 'local', currentId, onOpenChat: openChat });
   const notify = useNotify();
@@ -731,6 +734,7 @@ const Shell = ({ owner }: IShellProps) => {
       <UpdateBanner available={update.available} onReload={update.reload} onDismiss={update.dismiss} />
       <ReleaseNotice release={update.available ? null : release.release} onDismiss={release.dismiss} />
       <WhatsNew ready={boot.k === 'ready'} updating={update.available} />
+      {keysHelp}
     </>
   );
 

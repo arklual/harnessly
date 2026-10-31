@@ -1,6 +1,9 @@
 // An open design as the design draws it (.hx-site): a browser with the design's pages in tabs, its bar — history,
 // the address with the pages, the device and size, more — and the page itself in the chosen viewport, in a case when
 // the device has one. The page is the board on the machine's library server, opened in a preview slot of its own.
+import { KEY_SCOPE } from '@/next/features/keys/commands';
+import { useKeyHint } from '@/next/features/keys/keys-help';
+import { useKeys } from '@/next/features/keys/use-keys';
 import {
   Fragment,
   useCallback,
@@ -338,6 +341,11 @@ const SiteView = ({
   guest,
   full = false,
 }: ISiteViewProps) => {
+  const devKey = useKeyHint('site.devtools');
+  const inspectKey = useKeyHint('site.inspect');
+  const hardKey = useKeyHint('site.hardReload');
+  const reloadHint = useKeyHint('site.reload');
+  const pickKey = useKeyHint('site.pick');
   const pop = usePop();
   // A phone has one column: the chat docked to the right is stacked like the left one there.
   const phone = usePhone();
@@ -758,51 +766,26 @@ const SiteView = ({
     };
   });
 
-  // «V» turns picking on and off, as the tip of the bar's button says; typing in a field is not for it.
+  // The page's keys (features/keys): «V» turns picking on and off; ⌥⌘I turns DevTools on and off, ⇧⌘C inspects an
+  // element on the page, Esc stops that; ⌘R reloads the page of the design, ⇧⌘R clears the cache first (the browser's own
+  // reload is not wanted here). The tips of the buttons say the shortcuts as they are now.
   const canPick = keys && stage !== undefined && stage.picking !== null;
-  useEffect(() => {
-    if (!canPick) return;
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.code !== 'KeyV' || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-      if ((event.target as Element | null)?.closest('input, textarea, select, [contenteditable]')) return;
-      event.preventDefault();
-      latestPick.current();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [canPick]);
-
-  // ⌥⌘I turns DevTools on and off, ⇧⌘C inspects an element on the page, Esc stops that; as the tips of the buttons say.
   const canDev = keys && devtools !== undefined;
-  useEffect(() => {
-    if (!canDev) return;
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      const mod = event.metaKey || event.ctrlKey;
-      if (event.code === 'KeyI' && event.altKey && mod) {
-        event.preventDefault();
-        setDev((on) => !on);
-      } else if (event.code === 'KeyC' && event.shiftKey && mod && !event.altKey) {
-        event.preventDefault();
-        latestInspect.current();
-      } else if (event.key === 'Escape') {
-        if (latestDom.current.inspect) latestDom.current.setInspect(false);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [canDev]);
-
-  // ⌘R reloads the page of the design, ⇧⌘R clears the cache first, as the tips say; the browser's own reload is not wanted here.
-  useEffect(() => {
-    if (!keys) return;
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.code !== 'KeyR' || !(event.metaKey || event.ctrlKey) || event.altKey) return;
-      event.preventDefault();
-      latestReload.current(event.shiftKey);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [keys]);
+  useKeys(
+    KEY_SCOPE.site,
+    {
+      'site.pick': canPick ? () => latestPick.current() : undefined,
+      'site.devtools': canDev ? () => setDev((on) => !on) : undefined,
+      'site.inspect': canDev ? () => latestInspect.current() : undefined,
+      'site.stopInspect': () => {
+        if (!latestDom.current.inspect) return false;
+        latestDom.current.setInspect(false);
+      },
+      'site.reload': () => latestReload.current(false),
+      'site.hardReload': () => latestReload.current(true),
+    },
+    keys,
+  );
 
   const closeTab = (id: string) => {
     setClosing(id);
@@ -939,7 +922,7 @@ const SiteView = ({
       sep: true,
       icon: 'panel-bottom',
       label: t('next.site.devtools'),
-      kbd: '⌥⌘I',
+      kbd: devKey ?? undefined,
       on: dev,
       pick: () => {
         pop.close();
@@ -950,7 +933,7 @@ const SiteView = ({
       id: 'inspect',
       icon: 'square-mouse-pointer',
       label: t('next.site.inspect'),
-      kbd: '⇧⌘C',
+      kbd: inspectKey ?? undefined,
       on: dom.inspect,
       disabled: inspectDisabled,
       pick: () => {
@@ -974,7 +957,7 @@ const SiteView = ({
       sep: true,
       icon: 'eraser',
       label: t('next.site.hardReload'),
-      kbd: '⇧⌘R',
+      kbd: hardKey ?? undefined,
       pick: () => {
         pop.close();
         onReload(true);
@@ -1240,7 +1223,7 @@ const SiteView = ({
               <Icon name="rotate-cw" />
               <span className="hx-tip" data-pos="below">
                 {t('next.site.reload')}
-                {keys && <kbd>⌘R</kbd>}
+                {keys && reloadHint && <kbd>{reloadHint}</kbd>}
               </span>
             </button>
             <div className="hx-browser__addr">
@@ -1298,7 +1281,7 @@ const SiteView = ({
                 <span className="hx-browser__tool-label">{guest?.pickLabel ?? t('next.site.pick')}</span>
                 <span className="hx-tip" data-pos="below">
                   {guest?.pickTip ?? t('next.site.pickTip')}
-                  {keys && <kbd>{guest ? 'C' : 'V'}</kbd>}
+                  {keys && <kbd>{guest ? 'C' : (pickKey ?? 'V')}</kbd>}
                 </span>
               </button>
             )}
@@ -1490,7 +1473,7 @@ const SiteView = ({
                 <Icon name="panel-bottom" />
                 <span className="hx-tip" data-pos="below" data-align="end">
                   {t('next.site.devtools')}
-                  {keys && <kbd>⌥⌘I</kbd>}
+                  {keys && devKey && <kbd>{devKey}</kbd>}
                 </span>
               </button>
             )}

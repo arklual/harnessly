@@ -53,6 +53,7 @@ import '@/next/styles/tabs.css';
 import '@/next/styles/health.css';
 import '@/next/styles/row-card.css';
 import '@/next/styles/settings.css';
+import '@/next/styles/keys.css';
 import '@/next/styles/providers.css';
 import '@/next/styles/notify-bots.css';
 import '@/next/styles/asks.css';

@@ -40,6 +40,8 @@ import usePending, { isBusy, PENDING } from '@/next/ui/use-pending';
 import { t } from '@/next/i18n';
 import { usePresence } from '@/next/ui/presence';
 import { DictationMirror, RecordingTime, RecordingWave } from '@/next/features/composer/recording';
+import { KEY_SCOPE } from '@/next/features/keys/commands';
+import { useKeys } from '@/next/features/keys/use-keys';
 import '@/next/styles/ui.css';
 import '@/next/styles/composer.css';
 
@@ -192,6 +194,15 @@ const Composer = (props: IComposerProps) => {
   const rootRef = useRef<HTMLDivElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
   const fieldRef = useRef<HTMLTextAreaElement | null>(null);
+  // ⇧Esc (features/keys): the cursor to the end of the latest field on screen.
+  useKeys(KEY_SCOPE.global, {
+    'global.focusField': () => {
+      const field = fieldRef.current;
+      if (!field) return;
+      field.focus();
+      field.setSelectionRange(field.value.length, field.value.length);
+    },
+  });
   const mirrorRef = useRef<HTMLDivElement | null>(null);
   /** What was sent from the field a moment ago: the text and where it stood, until the field shows it is empty. */
   const sentRef = useRef<{ text: string; at: number } | null>(null);

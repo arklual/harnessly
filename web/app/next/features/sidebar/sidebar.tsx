@@ -1,4 +1,5 @@
 import { Menu } from '@base-ui/react/menu';
+import { useKeyHint } from '@/next/features/keys/keys-help';
 import Logo from '@/next/ui/logo';
 import {
   cloneElement,
@@ -417,6 +418,7 @@ const Sidebar = ({
   designs = null,
   ref,
 }: ISidebarProps) => {
+  const railKey = useKeyHint('global.rail');
   const { pending, run } = usePendingList();
   const [renaming, setRenaming] = useState<{ id: string; saving: boolean } | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -775,7 +777,7 @@ const Sidebar = ({
             className="hx-brand__open"
             aria-label={t('next.sidebar.expand')}
             data-tip={t('next.sidebar.expand')}
-            data-kbd="⌘B"
+            data-kbd={railKey ?? undefined}
             onClick={onToggleRail}
           >
             <Icon name="panel-left" />
@@ -801,7 +803,7 @@ const Sidebar = ({
           <Icon name="panel-left" />
           <span className="hx-tip" data-pos="below" data-align="end">
             {t('next.sidebar.collapse')}
-            <kbd>⌘B</kbd>
+            {railKey && <kbd>{railKey}</kbd>}
           </span>
         </button>
         <button

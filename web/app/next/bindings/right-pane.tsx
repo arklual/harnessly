@@ -63,6 +63,9 @@ import { browserAt, placeRequest, type IPaneTabs, type TTab } from '@/next/featu
 import { requestOf, type IPaneIntent, type IPaneRequest } from '@/next/features/pane/intents';
 import { usePaneIntents } from '@/next/bindings/pane-intents';
 import { usePhone } from '@/next/ui/use-media';
+import { KEY_SCOPE } from '@/next/features/keys/commands';
+import { useKeys } from '@/next/features/keys/use-keys';
+import { useKeyHint } from '@/next/features/keys/keys-help';
 import { chatPaneOf, chatPanes, markUsed, useChatPane, type IChatPane } from '@/next/stores/pane-state';
 import { conversationsStore, convsLoadedStore } from '@/next/stores/conversations';
 
@@ -364,6 +367,7 @@ interface IPaneBodyProps {
 }
 
 const PaneBody = (props: IPaneBodyProps) => {
+  const sideKey = useKeyHint('global.sideChat');
   const { conv, machineName, setTabs, active, setActive, edits, guard } = props;
   const tabs = props.besideDesign ? props.tabs.filter((x) => x.kind !== 'designly') : props.tabs;
   const [opening, setOpening] = useState(false);
@@ -397,7 +401,7 @@ const PaneBody = (props: IPaneBodyProps) => {
             icon: 'message-square-text',
             name: t('next.pane.side'),
             hint: t('next.pane.sideHint'),
-            kbd: '⌥⌘S',
+            kbd: sideKey ?? undefined,
           },
         ]
       : []),
@@ -950,24 +954,22 @@ export const useRightPane = (
   };
 
   // ⌥⌘S: the side chat where it lives, docked or over the window; again, the window goes.
-  const onSideKey = useEffectEvent(() => {
+  const onSideKey = () => {
     if (docked) dockSide();
     else if (float === 'open') {
       side.stop();
       leaveFloat();
     } else openFloat();
-  });
-  const sideKeyOn = conv?.provider === 'claude';
-  useEffect(() => {
-    if (!sideKeyOn) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (!(event.altKey && (event.metaKey || event.ctrlKey) && event.code === 'KeyS')) return;
-      event.preventDefault();
-      onSideKey();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [sideKeyOn]);
+  };
+  // The pane's shortcuts (features/keys): the pane itself, and the side chat of a Claude chat.
+  useKeys(
+    KEY_SCOPE.global,
+    {
+      'global.pane': () => (open ? closePane() : show()),
+      'global.sideChat': conv?.provider === 'claude' ? onSideKey : undefined,
+    },
+    conv !== null,
+  );
 
   // What Legacy's pane got for the tools this pane has of its own comes here: an address to a browser tab, the plan
   // and the side chat to theirs.

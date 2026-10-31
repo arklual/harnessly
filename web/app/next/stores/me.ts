@@ -17,6 +17,8 @@ export interface PersonSettings {
   defaultMachine: MachineId | null;
   notify: { types: string[]; sound: boolean; dnd: boolean };
   quickPrompts: string[];
+  /** The shortcuts the person changed: an action's id to its shortcuts (features/keys); an empty list turns it off. */
+  keys: Record<string, string[]>;
 }
 
 export interface Me {
@@ -44,6 +46,7 @@ export const DEFAULT_SETTINGS: PersonSettings = {
   defaultMachine: null,
   notify: { types: ['turn-finished', 'question', 'permission'], sound: false, dnd: false },
   quickPrompts: [],
+  keys: {},
 };
 
 export type PatchResult =

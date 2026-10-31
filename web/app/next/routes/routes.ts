@@ -21,6 +21,7 @@ export const ROUTE = {
 export const SETTINGS_SECTIONS = [
   'general',
   'appearance',
+  'keys',
   'notifications',
   'voice',
   'takes',

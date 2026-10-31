@@ -4,6 +4,8 @@
 // screen, the panel's mode and tab, the selected and hovered block, the open popover or sheet — and talks to the board
 // on screen through the deck bridge: it turns the board's deck mode on, writes hand edits (text, style, move) into the
 // board's source through the patch route, and shows the frame, grip and guides of the blocks.
+import { placeOf } from '@/next/features/keys/chord';
+import { runChord } from '@/next/features/keys/use-keys';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { ISiteAccess, ISiteStage } from '@/next/features/designly/site-view';
 import type { MachineId } from '@/next/protocol/v2';
@@ -39,12 +41,7 @@ import {
   type TDeckTab,
 } from '@/next/features/designly/deck/types';
 import { DECK_BOARD_H, DECK_BOARD_W, deckIndexOf, deckStep } from '@/next/features/designly/deck/layout';
-import {
-  DECK_KEY,
-  deckKeyAction,
-  useDeckKeys,
-  type TDeckKey,
-} from '@/next/features/designly/deck/use-deck-keys';
+import { DECK_KEY, useDeckKeys, type TDeckKey } from '@/next/features/designly/deck/use-deck-keys';
 import { useDeckBridge } from '@/next/features/designly/deck/use-deck-bridge';
 import DeckBar from '@/next/features/designly/deck/deck-bar';
 import DeckStrip, { DECK_PENDING_THUMBS } from '@/next/features/designly/deck/deck-strip';
@@ -523,6 +520,12 @@ const DeckView = (props: IDeckViewProps) => {
       case DECK_KEY.prev:
         step(-1);
         return;
+      case DECK_KEY.first:
+        go(0);
+        return;
+      case DECK_KEY.last:
+        go(total - 1);
+        return;
       case DECK_KEY.comment:
         startPick();
         return;
@@ -561,14 +564,8 @@ const DeckView = (props: IDeckViewProps) => {
 
   // The show and the recording take their keys themselves (on the window): a key pressed over the board goes there too.
   const playing = screen === DECK_SCREEN.show || screen === DECK_SCREEN.rec;
-  useDeckBridge(frameRef, src, onBoard, (key) => {
-    if (playing) {
-      window.dispatchEvent(new KeyboardEvent('keydown', { key }));
-      return;
-    }
-    const action = deckKeyAction(key, screen);
-    if (action !== null) onKey(action);
-  });
+  // A key pressed over the board is the deck's (or the show's) as if pressed on the page.
+  useDeckBridge(frameRef, src, onBoard, (key) => runChord(placeOf(key, ''), false));
   useDeckKeys(!playing, screen, onKey);
 
   // The board on screen is in the deck's mode of the screen; a board loaded later is told when it loads.

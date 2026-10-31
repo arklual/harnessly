@@ -23,6 +23,9 @@ type PersonSettings struct {
 	DefaultMachine *string        `json:"defaultMachine"`
 	Notify         NotifySettings `json:"notify"`
 	QuickPrompts   []string       `json:"quickPrompts"`
+	// Keys are the shortcuts the person changed: an action's id to its shortcuts («Mod+Shift+KeyO»); an empty list
+	// turns the action off.
+	Keys map[string][]string `json:"keys"`
 }
 
 // NotifySettings: which events notify, with a sound, and the do-not-disturb switch.
@@ -45,7 +48,7 @@ type Me struct {
 func DefaultSettings() PersonSettings {
 	return PersonSettings{UIVersion: "next", Locale: "ru", Density: "compact", TextSize: "m", EnterSends: true,
 		Notify:       NotifySettings{Types: []string{"turn-finished", "question", "permission"}},
-		QuickPrompts: []string{}}
+		QuickPrompts: []string{}, Keys: map[string][]string{}}
 }
 
 // Limits of the settings a page may write.
@@ -53,6 +56,8 @@ const (
 	MaxQuickPrompts   = 50
 	MaxQuickPromptLen = 2000
 	MaxNotifyTypes    = 32
+	MaxKeyActions     = 200
+	MaxKeysPerAction  = 8
 	MaxSettingsBody   = 128 << 10
 )
 
@@ -90,6 +95,10 @@ func (f *FileMe) load() Me {
 	// page offers the switch yet: a saved «full» is that default. Goes when the settings get the switch.
 	if me.Settings.Density == "full" {
 		me.Settings.Density = "compact"
+	}
+	// A record from before the shortcuts has none of them.
+	if me.Settings.Keys == nil {
+		me.Settings.Keys = map[string][]string{}
 	}
 	me.Email = nil
 	if f.Name != "" {
@@ -185,12 +194,48 @@ func applySettingsPatch(cur PersonSettings, patch json.RawMessage) (PersonSettin
 				ok = ok && p != "" && utf8.RuneCountInString(p) <= MaxQuickPromptLen
 			}
 			next.QuickPrompts = q
+		case "keys":
+			var m map[string][]string
+			ok = one(raw, &m) && m != nil && len(m) <= MaxKeyActions
+			for id, chords := range m {
+				ok = ok && validKeyAction(id) && chords != nil && len(chords) <= MaxKeysPerAction
+				for _, c := range chords {
+					ok = ok && validChord(c)
+				}
+			}
+			next.Keys = m
 		}
 		if !ok {
 			return cur, ErrMeBadPatch
 		}
 	}
 	return next, nil
+}
+
+// validKeyAction: an action's id is «scope.name», as the page's list has them.
+func validKeyAction(id string) bool {
+	if id == "" || len(id) > 64 {
+		return false
+	}
+	for _, r := range id {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.') {
+			return false
+		}
+	}
+	return true
+}
+
+// validChord: a shortcut is its modifiers (Mod, Ctrl, Alt, Shift) and a key's place, joined by «+».
+func validChord(c string) bool {
+	if c == "" || len(c) > 64 {
+		return false
+	}
+	for _, r := range c {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '+') {
+			return false
+		}
+	}
+	return true
 }
 
 // ValidMachineID: a machine id is a short token, not a path or a sentence.

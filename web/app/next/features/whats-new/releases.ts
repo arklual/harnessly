@@ -14,7 +14,11 @@ export interface IRelease {
 export const RELEASES = [
   {
     id: '2026-10-31g',
-    items: [{ key: 'quotaRetry', icon: 'rotate-ccw' }],
+    items: [
+      { key: 'quotaRetry', icon: 'rotate-ccw' },
+      { key: 'keys', icon: 'keyboard' },
+      { key: 'step', icon: 'arrow-right-left' },
+    ],
   },
   {
     id: '2026-10-31f',

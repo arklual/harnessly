@@ -2,6 +2,8 @@
 // With its neighbours (the other pictures of the same message) ← and →, the side buttons and a swipe sideways step
 // through them (a swipe is a touch or a pen moving mostly sideways by at least SWIPE_PX, and only while the picture
 // is fitted). The picture zooms: wheel, pinch, double click or tap, and a drag pans it (ui/use-image-zoom.ts).
+import { KEY_SCOPE } from '@/next/features/keys/commands';
+import { useKeys } from '@/next/features/keys/use-keys';
 import { useEffect, useRef, type MouseEvent, type PointerEvent } from 'react';
 import { t } from '@/next/i18n';
 import Icon from '@/next/ui/icon';
@@ -41,17 +43,21 @@ const ImageView = ({ item, onClose, position, onStep }: IImageViewProps) => {
   // The click that ends a swipe is not a tap on the scrim.
   const swiped = useRef(false);
 
+  // The picture's keys (features/keys): Esc closes, the arrows (and ⌥← ⌥→, even from the field) step through the pictures.
+  useKeys(
+    KEY_SCOPE.pictures,
+    {
+      'pictures.close': onClose,
+      'pictures.next': () => onStep?.(1),
+      'pictures.prev': () => onStep?.(-1),
+      'global.stepOn': () => onStep?.(1),
+      'global.stepBack': () => onStep?.(-1),
+    },
+    open,
+  );
   useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-      if (event.key === 'ArrowRight') onStep?.(1);
-      if (event.key === 'ArrowLeft') onStep?.(-1);
-    };
-    document.addEventListener('keydown', onKey);
-    ref.current?.focus();
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose, onStep]);
+    if (open) ref.current?.focus();
+  }, [open]);
   const many = position !== undefined && position.of > 1 && onStep !== undefined;
 
   if (!value) return null;
