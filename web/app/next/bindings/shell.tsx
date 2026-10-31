@@ -2,6 +2,7 @@
 // components take props; the models in this folder turn the stores into them. A conversation is drawn from the
 // moment its id is in the address — its feed is the store's, whatever the sockets do.
 import '@/next/styles/tokens.css';
+import '@/next/styles/palettes.css';
 import '@/next/styles/motion.css';
 import '@/next/styles/base.css';
 import '@/next/styles/icons.css';
@@ -42,6 +43,7 @@ import NotificationCenter from '@/next/features/notifications/notification-cente
 import NoticeStack from '@/next/features/notifications/notice-stack';
 import { SecretAskHost } from '@/next/bindings/safe-asks';
 import { useNotices } from '@/next/bindings/notices';
+import { useNotify } from '@/next/stores/notices';
 import { CHAT_SCOPES, messageGroups, recentChats, searchChats } from '@/next/features/search/search-chats';
 import { useMessageSearch } from '@/next/bindings/use-message-search';
 import { revealMessage } from '@/next/stores/reveal';
@@ -360,6 +362,7 @@ const Shell = ({ owner }: IShellProps) => {
   }, [drawerOpen]);
 
   const notices = useNotices({ person: owner || 'local', currentId, onOpenChat: openChat });
+  const notify = useNotify();
 
   const chat = useMemo(
     () => (currentId === null ? null : (model.chats?.find((item) => item.id === currentId) ?? null)),
@@ -707,13 +710,17 @@ const Shell = ({ owner }: IShellProps) => {
           }}
         />
       )}
-      <NoticeStack
-        notices={notices.notices}
-        now={now}
-        onOpen={notices.onOpen}
-        onDismiss={notices.onDismiss}
-        onDismissAll={notices.onDismissAll}
-      />
+      {notify.cards && (
+        <NoticeStack
+          notices={notices.notices}
+          now={now}
+          onOpen={notices.onOpen}
+          onDismiss={notices.onDismiss}
+          onDismissAll={notices.onDismissAll}
+          place={notify.place}
+          hideAfterMs={notify.hideAfter * 1000}
+        />
+      )}
       <SecretAskHost machine={boot.k === 'ready' ? model.active : null} />
       <ToastHost />
       <UpdateBanner available={update.available} onReload={update.reload} onDismiss={update.dismiss} />
