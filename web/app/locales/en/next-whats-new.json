@@ -6,6 +6,8 @@
   "next.whatsNew.2026-10-31.share.text": "In a design, a deck and a video, on their own page and in a chat's right pane, «Share» opens the access window: managers grant access, everyone else sees their role, asks for more or copies the link.",
   "next.whatsNew.2026-10-31.boardError.title": "A failed board's buttons work",
   "next.whatsNew.2026-10-31.boardError.text": "When a board fails, «Send to the chat», «Copy», «Next board» and «Hide» respond, and a hidden error does not pop up again.",
+  "next.whatsNew.2026-10-31.designsFold.title": "The designs list folds",
+  "next.whatsNew.2026-10-31.designsFold.text": "The chevron beside «Sinopia Design» hides and shows the designs. Only what is open is highlighted: the design or the chat.",
   "next.whatsNew.2026-10-30c.activeDesigns.title": "Only active designs",
   "next.whatsNew.2026-10-30c.activeDesigns.text": "Under «Sinopia Design» in the menu: the designs a chat works on now or did in the last day, and the open one.",
   "next.whatsNew.2026-10-30c.video.title": "A full-size video",

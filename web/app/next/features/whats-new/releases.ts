@@ -17,6 +17,7 @@ export const RELEASES = [
     items: [
       { key: 'share', icon: 'share' },
       { key: 'boardError', icon: 'triangle-alert' },
+      { key: 'designsFold', icon: 'chevron-right' },
     ],
   },
   {
