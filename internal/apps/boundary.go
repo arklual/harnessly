@@ -116,8 +116,7 @@ func runProbe(name string, args ...string) ([]byte, []byte, error) {
 		return out.Bytes(), errOut.Bytes(), err
 	case <-time.After(10 * time.Second):
 		_ = cmd.Process.Kill()
-		<-done
-		return nil, nil, errors.New("the probe did not end in 10s")
+		return nil, nil, fmt.Errorf("the probe did not end in 10s (%v)", <-done)
 	}
 }
 

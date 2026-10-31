@@ -26,7 +26,10 @@ describe('parseLayout', () => {
       placement: 'float',
       float: { x: 1, y: 2, w: 300, h: 400 },
     });
-    expect(parseLayout('{"placement":"float","float":{"x":"1"}}')).toEqual({ placement: 'float', float: null });
+    expect(parseLayout('{"placement":"float","float":{"x":"1"}}')).toEqual({
+      placement: 'float',
+      float: null,
+    });
   });
 });
 
@@ -62,6 +65,8 @@ describe('withPlacement', () => {
   });
 
   it('does not make a window for the column', () => {
-    expect(withPlacement({ placement: PLACEMENT.float, float: null }, PLACEMENT.left, SECTION).float).toBeNull();
+    expect(
+      withPlacement({ placement: PLACEMENT.float, float: null }, PLACEMENT.left, SECTION).float,
+    ).toBeNull();
   });
 });

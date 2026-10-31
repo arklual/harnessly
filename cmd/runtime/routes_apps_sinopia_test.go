@@ -13,7 +13,7 @@ import (
 )
 
 const sinLint = `{
-  "id": "ticksly.deck-lint", "name": "Валидатор презентаций", "description": "Находит слайды с лишним текстом",
+  "id": "harnessly.deck-lint", "name": "Валидатор презентаций", "description": "Находит слайды с лишним текстом",
   "version": "0.1.0", "harnessly": ">=0.1", "trust": "sandboxed",
   "targets": ["sinopia.slides"], "activation": { "on": ["document"] },
   "permissions": ["sinopia.read", "sinopia.write"],
@@ -112,13 +112,13 @@ func TestSinopiaRoutes(t *testing.T) {
 	}
 
 	// A view of the panel is shown in the deck: its session names the document, and the library answers it.
-	if code, _ := post("/apps/session", map[string]any{"app": "ticksly.deck-lint", "view": "panel", "target": "sinopia.site", "document": sinProject}, page); code == 200 {
+	if code, _ := post("/apps/session", map[string]any{"app": "harnessly.deck-lint", "view": "panel", "target": "sinopia.site", "document": sinProject}, page); code == 200 {
 		t.Error("a site view for a deck")
 	}
-	if code, _ := post("/apps/session", map[string]any{"app": "ticksly.deck-lint", "view": "panel", "target": "sinopia.slides"}, page); code == 200 {
+	if code, _ := post("/apps/session", map[string]any{"app": "harnessly.deck-lint", "view": "panel", "target": "sinopia.slides"}, page); code == 200 {
 		t.Error("a Sinopia view with no document")
 	}
-	code, sess := post("/apps/session", map[string]any{"app": "ticksly.deck-lint", "view": "panel", "target": "sinopia.slides", "document": sinProject}, page)
+	code, sess := post("/apps/session", map[string]any{"app": "harnessly.deck-lint", "view": "panel", "target": "sinopia.slides", "document": sinProject}, page)
 	if code != 200 {
 		t.Fatalf("session: %d %v", code, sess)
 	}

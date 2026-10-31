@@ -184,7 +184,7 @@ func TestLauncherHostMCP(t *testing.T) {
 	base := filepath.Join(t.TempDir(), "hooks.json")
 	_ = os.WriteFile(base, []byte(`{}`), 0o600)
 	mcp := filepath.Join(t.TempDir(), "preview-mcp.json")
-	_ = os.WriteFile(mcp, []byte(`{"mcpServers":{"ticksly-preview":{"type":"http","url":"http://127.0.0.1:1/api/cli/preview/mcp","headers":{"x-cli-token":"tok"}}}}`), 0o600)
+	_ = os.WriteFile(mcp, []byte(`{"mcpServers":{"host-preview":{"type":"http","url":"http://127.0.0.1:1/api/cli/preview/mcp","headers":{"x-cli-token":"tok"}}}}`), 0o600)
 	l := &Launcher{Registry: reg, MCPConfigPath: mcp}
 	got, err := l.Claude([]string{"acme.review"}, base)
 	if err != nil {
@@ -192,7 +192,7 @@ func TestLauncherHostMCP(t *testing.T) {
 	}
 	raw, _ := os.ReadFile(got.MCPConfig)
 	s := string(raw)
-	if !strings.Contains(s, `"harnessly-app"`) || !strings.Contains(s, "preview/mcp?server=harnessly-app") || !strings.Contains(s, `"tok"`) || strings.Contains(s, "ticksly-preview") {
+	if !strings.Contains(s, `"harnessly-app"`) || !strings.Contains(s, "preview/mcp?server=harnessly-app") || !strings.Contains(s, `"tok"`) || strings.Contains(s, "host-preview") {
 		t.Fatalf("config: %s", s)
 	}
 	if st, _ := os.Stat(got.MCPConfig); st.Mode().Perm() != 0o600 {
@@ -243,7 +243,7 @@ func TestHostToolsSinopia(t *testing.T) {
 	if text, bad := call(t, h, "sinopia_mark", "nodes", []any{pg + ":2"}, "note", "mind this"); bad {
 		t.Fatalf("mark: %q", text)
 	}
-	if m := state.Marks("p1"); len(m) != 1 || m[0].Source != "app:ticksly.deck-lint" {
+	if m := state.Marks("p1"); len(m) != 1 || m[0].Source != "app:harnessly.deck-lint" {
 		t.Errorf("marks: %+v", m)
 	}
 	// A site is not a slides document: the validator does not work there.

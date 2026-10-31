@@ -8,7 +8,17 @@ import type { ISinopia } from '@/next/features/app-views/sinopia/use-sinopia';
 
 // The frame is the bridge's business (app-frame.test.ts); here it is a mark that says which view is in it.
 vi.mock('@/next/features/app-views/app-frame', () => ({
-  default: ({ app, view, target, document: doc }: { app: { id: string }; view: { id: string }; target: string; document: string }) => (
+  default: ({
+    app,
+    view,
+    target,
+    document: doc,
+  }: {
+    app: { id: string };
+    view: { id: string };
+    target: string;
+    document: string;
+  }) => (
     <div data-testid="frame" data-view={`${app.id}/${view.id}`} data-target={target} data-document={doc} />
   ),
 }));
@@ -57,7 +67,7 @@ describe('SinopiaStage', () => {
   it('puts the panel of «Валидатор презентаций» beside a presentation, in a view of its document', () => {
     stage(base({ active: activeApps([lint], [lint.id], 'slides') }));
     const frame = screen.getByTestId('frame');
-    expect(frame.dataset.view).toBe('ticksly.deck-lint/panel');
+    expect(frame.dataset.view).toBe('harnessly.deck-lint/panel');
     expect(frame.dataset.target).toBe('sinopia.slides');
     expect(frame.dataset.document).toBe('proj1');
   });
@@ -66,7 +76,7 @@ describe('SinopiaStage', () => {
     const active = activeApps([cashback], [cashback.id], 'site');
     const view = cashback.views[0];
     stage(base({ active, focus: { app: cashback, view, field: 'amount' } }), 'site');
-    expect(screen.getByTestId('frame').dataset.view).toBe('ticksly.cashback/inspector');
+    expect(screen.getByTestId('frame').dataset.view).toBe('harnessly.cashback/inspector');
   });
 
   it('hides the panel on the person’s word, and the editor stays where it was', () => {

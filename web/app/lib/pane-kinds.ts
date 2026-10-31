@@ -27,4 +27,10 @@ export const PANE_TAB_KINDS = [
 export type TPaneTabKind = (typeof PANE_TAB_KINDS)[number];
 
 /** One of these per conversation: the target of a browser is where it goes, not which browser it is. */
-export const SINGLE_PANE_KINDS: readonly TPaneTabKind[] = ['overview', 'tools', 'browser', 'terminal', 'vault'];
+export const SINGLE_PANE_KINDS: readonly TPaneTabKind[] = [
+  'overview',
+  'tools',
+  'browser',
+  'terminal',
+  'vault',
+];

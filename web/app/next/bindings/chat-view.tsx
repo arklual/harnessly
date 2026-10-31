@@ -350,109 +350,111 @@ const ChatView = ({
             <PeerActions.Provider value={peerActions}>
               <AskSource.Provider value={askSource}>
                 <AppViewHost value={appViewHost}>
-                <RewindActions value={rewindActions}>
-                  <DelegatedChats.Provider value={delegated}>
-                    <WorkflowRuns value={workflowRuns}>
-                      <Feed
-                        items={items}
-                        failed={notFound || wait.expired}
-                        failedReason={notFound ? null : failedReason}
-                        onRetryLoad={() => {
-                          onRetryLoad();
-                          wait.restart();
-                        }}
-                        olderFailed={olderFailed}
-                        hasOlder={before !== null}
-                        loadingOlder={loadingOlder}
-                        catchingUp={catchingUp}
-                        onLoadOlder={onLoadOlder}
-                        reveal={reveal}
-                        onRevealed={doneReveal}
-                        density={density}
-                        offline={connection !== undefined && connection.k !== 'live'}
-                        enterAfter={feed?.subscribedAt ?? openedAt}
-                        machineName={machineView?.machine.name ?? machine}
-                        workingSince={workingSince}
-                        terminalStop={terminalStop}
-                        goalReached={goalReached}
-                        limit={
-                          <LimitCard
-                            limited={limited}
-                            clock={machineClock}
-                            controls={machineView?.features.includes('auto-continue') ?? false}
-                            onDecide={(action) => settled(decideLimit(machine, conv, action))}
-                          />
-                        }
-                        terminalFailure={
-                          <>
-                            <PostedCards />
-                            <TerminalFailureCard
-                              failure={record?.terminalFailure ?? null}
-                              onChooseTarget={handoff.handoff ? () => requestContinue(conv) : null}
-                              onRetry={() => {
-                                const text = retryText(items, queue?.items.length ?? 0);
-                                if (text) sendMessage(machine, { conversationId: conv, text });
-                                return settled(resumeQueue(machine, conv));
-                              }}
+                  <RewindActions value={rewindActions}>
+                    <DelegatedChats.Provider value={delegated}>
+                      <WorkflowRuns value={workflowRuns}>
+                        <Feed
+                          items={items}
+                          failed={notFound || wait.expired}
+                          failedReason={notFound ? null : failedReason}
+                          onRetryLoad={() => {
+                            onRetryLoad();
+                            wait.restart();
+                          }}
+                          olderFailed={olderFailed}
+                          hasOlder={before !== null}
+                          loadingOlder={loadingOlder}
+                          catchingUp={catchingUp}
+                          onLoadOlder={onLoadOlder}
+                          reveal={reveal}
+                          onRevealed={doneReveal}
+                          density={density}
+                          offline={connection !== undefined && connection.k !== 'live'}
+                          enterAfter={feed?.subscribedAt ?? openedAt}
+                          machineName={machineView?.machine.name ?? machine}
+                          workingSince={workingSince}
+                          terminalStop={terminalStop}
+                          goalReached={goalReached}
+                          limit={
+                            <LimitCard
+                              limited={limited}
+                              clock={machineClock}
+                              controls={machineView?.features.includes('auto-continue') ?? false}
+                              onDecide={(action) => settled(decideLimit(machine, conv, action))}
                             />
-                            {loginLost && provider && (
-                              <ChatLogin
-                                key={loginLost.key}
-                                machine={machine}
-                                provider={provider}
-                                onRetry={loginLost.prompt ? () => resend(loginLost.prompt?.text ?? '') : null}
+                          }
+                          terminalFailure={
+                            <>
+                              <PostedCards />
+                              <TerminalFailureCard
+                                failure={record?.terminalFailure ?? null}
+                                onChooseTarget={handoff.handoff ? () => requestContinue(conv) : null}
+                                onRetry={() => {
+                                  const text = retryText(items, queue?.items.length ?? 0);
+                                  if (text) sendMessage(machine, { conversationId: conv, text });
+                                  return settled(resumeQueue(machine, conv));
+                                }}
                               />
-                            )}
-                          </>
-                        }
-                        waiting={
-                          waitingAgents.length > 0
-                            ? { agents: waitingAgents, onOpen: onShowBackground }
-                            : null
-                        }
-                        modelLabel={modelLabel}
-                        onOpenFile={onOpenFile}
-                        onOpenOutput={onOpenOutput}
-                        onShareFile={(path) => setSharing({ path, open: true })}
-                        shown={shown}
-                        downloadUrl={(path) => downloadUrl(machine, path)}
-                        onOpenRef={(kind, label, href) => {
-                          if (kind === 'file' && !href) onOpenFile?.(label.replace(/:\d+$/, ''));
-                          else onOpenRef?.(href ?? label);
-                        }}
-                        onLoadSteps={onLoadSteps}
-                        onContinueTurn={() => resend(t('next.turnEnd.continueText'))}
-                        onRetryTurn={(turnId) =>
-                          resend(turnPrompt.get(turnId) ?? t('next.turnEnd.continueText'))
-                        }
-                        onRetryMessage={(clientId) => settled(retryMessage(clientId))}
-                        onResendMessage={(clientId) => {
-                          resendRefused(clientId);
-                          return Promise.resolve();
-                        }}
-                        onDeleteMessage={(clientId) => {
-                          const m = messagesStore.get(clientId);
-                          if (!m) return Promise.resolve();
-                          return settled(cancelMessage(clientId));
-                        }}
-                        renderGate={renderGate}
-                        onForkTurn={handoff.onForkTurn}
-                        dock={
-                          move.moved ? (
-                            <MovedNote moved={move.moved} onOpen={move.openMoved} />
-                          ) : (
-                            <ChatDock
-                              conv={conv}
-                              machine={machine}
-                              extra={dockExtra}
-                              handoff={handoff.handoff}
-                            />
-                          )
-                        }
-                      />
-                    </WorkflowRuns>
-                  </DelegatedChats.Provider>
-                </RewindActions>
+                              {loginLost && provider && (
+                                <ChatLogin
+                                  key={loginLost.key}
+                                  machine={machine}
+                                  provider={provider}
+                                  onRetry={
+                                    loginLost.prompt ? () => resend(loginLost.prompt?.text ?? '') : null
+                                  }
+                                />
+                              )}
+                            </>
+                          }
+                          waiting={
+                            waitingAgents.length > 0
+                              ? { agents: waitingAgents, onOpen: onShowBackground }
+                              : null
+                          }
+                          modelLabel={modelLabel}
+                          onOpenFile={onOpenFile}
+                          onOpenOutput={onOpenOutput}
+                          onShareFile={(path) => setSharing({ path, open: true })}
+                          shown={shown}
+                          downloadUrl={(path) => downloadUrl(machine, path)}
+                          onOpenRef={(kind, label, href) => {
+                            if (kind === 'file' && !href) onOpenFile?.(label.replace(/:\d+$/, ''));
+                            else onOpenRef?.(href ?? label);
+                          }}
+                          onLoadSteps={onLoadSteps}
+                          onContinueTurn={() => resend(t('next.turnEnd.continueText'))}
+                          onRetryTurn={(turnId) =>
+                            resend(turnPrompt.get(turnId) ?? t('next.turnEnd.continueText'))
+                          }
+                          onRetryMessage={(clientId) => settled(retryMessage(clientId))}
+                          onResendMessage={(clientId) => {
+                            resendRefused(clientId);
+                            return Promise.resolve();
+                          }}
+                          onDeleteMessage={(clientId) => {
+                            const m = messagesStore.get(clientId);
+                            if (!m) return Promise.resolve();
+                            return settled(cancelMessage(clientId));
+                          }}
+                          renderGate={renderGate}
+                          onForkTurn={handoff.onForkTurn}
+                          dock={
+                            move.moved ? (
+                              <MovedNote moved={move.moved} onOpen={move.openMoved} />
+                            ) : (
+                              <ChatDock
+                                conv={conv}
+                                machine={machine}
+                                extra={dockExtra}
+                                handoff={handoff.handoff}
+                              />
+                            )
+                          }
+                        />
+                      </WorkflowRuns>
+                    </DelegatedChats.Provider>
+                  </RewindActions>
                 </AppViewHost>
               </AskSource.Provider>
             </PeerActions.Provider>

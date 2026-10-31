@@ -136,7 +136,9 @@ const placeApp = (state: IPaneTabs, target: string | null, ctx: IPlaceContext): 
   const named = parseAppTarget(target);
   // «open app» with no app, or with a name that is not one, only brings the pane out.
   if (named === null) return { next: state, effect: null, show: true };
-  const have = state.tabs.find((x) => x.kind === 'app' && x.app === named.app && (named.view === null || x.view === named.view));
+  const have = state.tabs.find(
+    (x) => x.kind === 'app' && x.app === named.app && (named.view === null || x.view === named.view),
+  );
   if (have) return { next: front(state, have.id, ctx.busy), effect: null, show: true };
   return {
     next: added(state, { id: ctx.nextId(), kind: 'app', app: named.app, view: named.view }, ctx.busy),

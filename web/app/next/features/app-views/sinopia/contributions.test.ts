@@ -19,7 +19,7 @@ describe('activeApps: «Валидатор презентаций» is on in sli
   it('shows its panel in a presentation', () => {
     const active = activeApps(all, [lint.id], 'slides');
     expect(active.map((a) => a.app.id)).toEqual([lint.id]);
-    expect(panelsOf(active).map((p) => p.key)).toEqual(['ticksly.deck-lint/issues']);
+    expect(panelsOf(active).map((p) => p.key)).toEqual(['harnessly.deck-lint/issues']);
   });
 
   it('shows nothing of it in a site, a video or a design system', () => {
@@ -51,7 +51,7 @@ describe('activeApps: «Валидатор презентаций» is on in sli
 
   it('lists the selection items of the apps on in the document', () => {
     const actions = selectionActions(activeApps(all, [cashback.id], 'site'));
-    expect(actions.map((a) => a.key)).toEqual(['ticksly.cashback/explain']);
+    expect(actions.map((a) => a.key)).toEqual(['harnessly.cashback/explain']);
   });
 });
 
@@ -84,7 +84,8 @@ describe('the board of an address and the marks on it', () => {
 
   it('reads a node id', () => {
     expect(parseNodeId('01HQ:12')).toEqual({ page: '01HQ', tpl: 12 });
-    for (const bad of ['01HQ', ':3', '01HQ:x', '01HQ:-1', '01HQ:1.5']) expect(parseNodeId(bad), bad).toBeNull();
+    for (const bad of ['01HQ', ':3', '01HQ:x', '01HQ:-1', '01HQ:1.5'])
+      expect(parseNodeId(bad), bad).toBeNull();
   });
 
   it('gives a board its own marks, one per element, the worst level first', () => {

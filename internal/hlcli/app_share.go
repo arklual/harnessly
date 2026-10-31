@@ -384,7 +384,7 @@ func (c *cli) appUpdate(args []string) error {
 		return err
 	}
 	for _, m := range out.Moved {
-		if rest != nil && len(rest) == 1 && m.ID != rest[0] {
+		if len(rest) == 1 && m.ID != rest[0] {
 			continue
 		}
 		if m.Applied {

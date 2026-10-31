@@ -375,7 +375,11 @@ const Shell = ({ owner }: IShellProps) => {
   });
 
   // The chat in sight, the open one or the one beside an app's page: its replies are no news.
-  const notices = useNotices({ person: owner || 'local', currentId: besideId ?? currentId, onOpenChat: openChat });
+  const notices = useNotices({
+    person: owner || 'local',
+    currentId: besideId ?? currentId,
+    onOpenChat: openChat,
+  });
   const notify = useNotify();
 
   const chat = useMemo(

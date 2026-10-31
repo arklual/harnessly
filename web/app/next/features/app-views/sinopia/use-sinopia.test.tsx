@@ -27,8 +27,12 @@ const MACHINE = 'm1' as never;
 /** A board's window: it posts to the page the way a frame does, and the page answers it. */
 const board = () => {
   const posted: { data: Record<string, any>; origin: string }[] = []; // eslint-disable-line @typescript-eslint/no-explicit-any
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return { posted, postMessage: (data: unknown, origin: string) => void posted.push({ data: data as Record<string, any>, origin }) };
+  return {
+    posted,
+    postMessage: (data: unknown, origin: string) =>
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      void posted.push({ data: data as Record<string, any>, origin }),
+  };
 };
 
 const fromBoard = (source: unknown, data: unknown, origin = SLOT) =>
@@ -61,7 +65,12 @@ afterEach(cleanup);
 describe('the apps of a presentation', () => {
   it('turns «Валидатор презентаций» on in slides and marks the elements the checks found', async () => {
     const marks: ISinopiaState['marks'] = [
-      { node: `${boards[0].id}:3`, level: 'error', note: 'Слишком много слов', source: 'app:ticksly.deck-lint' },
+      {
+        node: `${boards[0].id}:3`,
+        level: 'error',
+        note: 'Слишком много слов',
+        source: 'app:harnessly.deck-lint',
+      },
     ];
     api.syncSinopia.mockResolvedValue(stateOf({ kind: 'slides', apps: [lint.id], marks }));
     render(<Probe kind="slides" />);
@@ -187,7 +196,11 @@ describe('the share gate', () => {
 
   it('lets it go when the checks pass', async () => {
     api.syncSinopia.mockResolvedValue(stateOf({ kind: 'slides', apps: [lint.id] }));
-    api.runSinopiaChecks.mockResolvedValue({ results: [{ ...finding, findings: [], blocks: false }], blocked: false, marks: [] });
+    api.runSinopiaChecks.mockResolvedValue({
+      results: [{ ...finding, findings: [], blocks: false }],
+      blocked: false,
+      marks: [],
+    });
     render(<Probe kind="slides" />);
     await flush();
     const proceed = vi.fn();

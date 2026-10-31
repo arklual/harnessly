@@ -25,7 +25,11 @@ const AppsCatalog = ({ team }: { team: ITeamState }) => {
       {rows.length === 0 && <p className="hx-appteam__none">{t('next.appteam.none')}</p>}
       <div className="hx-appteam__rows">
         {rows.map((row) => (
-          <div key={`${row.entry.id}/${row.entry.channel}`} className="hx-appteam__row" data-muted={row.muted || undefined}>
+          <div
+            key={`${row.entry.id}/${row.entry.channel}`}
+            className="hx-appteam__row"
+            data-muted={row.muted || undefined}
+          >
             <span className="hx-appteam__text">
               <span className="hx-appteam__name">{row.entry.name}</span>
               {row.entry.description && <span className="hx-appteam__desc">{row.entry.description}</span>}

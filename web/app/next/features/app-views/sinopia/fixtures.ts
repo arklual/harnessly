@@ -15,10 +15,10 @@ const base = {
 /** «Валидатор презентаций»: slides only, a panel and one check. */
 export const lint: IInstalledApp = {
   ...base,
-  id: 'ticksly.deck-lint',
+  id: 'harnessly.deck-lint',
   name: 'Валидатор презентаций',
   targets: ['sinopia.slides'],
-  views: [{ id: 'panel', targets: ['sinopia.slides'], path: '/ticksly.deck-lint/panel.html' }],
+  views: [{ id: 'panel', targets: ['sinopia.slides'], path: '/harnessly.deck-lint/panel.html' }],
   sinopia: {
     panels: [{ id: 'issues', view: 'panel', title: 'Проверка' }],
     checks: [{ id: 'rules', on: ['save', 'share'], blockShare: 'error' }],
@@ -28,12 +28,12 @@ export const lint: IInstalledApp = {
 /** Cashback: its inspector opens on a click on a bound element of a site. */
 export const cashback: IInstalledApp = {
   ...base,
-  id: 'ticksly.cashback',
+  id: 'harnessly.cashback',
   name: 'Кэшбэк',
   targets: ['chat', 'sinopia.site'],
   views: [
-    { id: 'inspector', targets: ['sinopia.site'], path: '/ticksly.cashback/inspector.html' },
-    { id: 'card', targets: ['chat'], path: '/ticksly.cashback/card.html' },
+    { id: 'inspector', targets: ['sinopia.site'], path: '/harnessly.cashback/inspector.html' },
+    { id: 'card', targets: ['chat'], path: '/harnessly.cashback/card.html' },
   ],
   sinopia: {
     bindings: { schema: 'schema/cashback.json', inspector: 'inspector', lockUnbound: true },

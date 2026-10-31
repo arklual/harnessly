@@ -30,7 +30,9 @@ export const pluginToolOf = (tool: string): { plugin: string; server: string } |
   const owner = rest.slice(0, cut);
   if (!owner.startsWith('plugin_')) return null;
   const [plugin, ...server] = owner.slice(7).split('_');
-  return plugin !== '' && server.length > 0 && server.join('_') !== '' ? { plugin, server: server.join('_') } : null;
+  return plugin !== '' && server.length > 0 && server.join('_') !== ''
+    ? { plugin, server: server.join('_') }
+    : null;
 };
 
 /**

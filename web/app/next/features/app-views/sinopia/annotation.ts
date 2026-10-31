@@ -61,7 +61,13 @@ export const selectionMessage = ({ document, app, task, nodes }: ISelectionTask)
 };
 
 /** The note a view's `comment` sends the chat: the app's name, the comment, the element it is on. */
-export const commentMessage = (document: string, app: string, node: ISelectedNode | null, nodeId: string, text: string) =>
+export const commentMessage = (
+  document: string,
+  app: string,
+  node: ISelectedNode | null,
+  nodeId: string,
+  text: string,
+) =>
   selectionMessage({
     document,
     app,

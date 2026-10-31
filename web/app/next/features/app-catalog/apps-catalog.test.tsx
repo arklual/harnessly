@@ -40,7 +40,10 @@ const machine = (start: ITeamInfo) => {
       posts.push({ path, body });
       if (path.endsWith('/install')) {
         if (info.role !== 'owner') throw new RuntimeError('not-owner');
-        info = { ...info, catalog: info.catalog.map((e) => (e.id === body.id ? { ...e, installed: true } : e)) };
+        info = {
+          ...info,
+          catalog: info.catalog.map((e) => (e.id === body.id ? { ...e, installed: true } : e)),
+        };
       }
       if (path.endsWith('/mute')) info = { ...info, muted: body.mute ? [body.id] : [] };
       return {};
@@ -65,7 +68,9 @@ describe('AppsCatalog', () => {
     const posts = machine({ space: 'sp1', role: 'owner', catalog: [entry()], muted: [] });
     const changed = vi.fn();
     render(<Page onChanged={changed} />);
-    const install = await screen.findByRole('button', { name: /Установить для команды|Install for the team/ });
+    const install = await screen.findByRole('button', {
+      name: /Установить для команды|Install for the team/,
+    });
     expect(screen.getByText('Демо')).toBeTruthy();
 
     // Hold the machine's answer: the row is busy and shows no change yet.
@@ -83,25 +88,37 @@ describe('AppsCatalog', () => {
 
     await act(async () => release());
     await screen.findByRole('button', { name: /Убрать у команды|Remove from the team/ });
-    expect(posts).toEqual([{ path: expect.stringContaining('/apps/team/install'), body: { id: 'acme.demo', channel: 'stable' } }]);
+    expect(posts).toEqual([
+      { path: expect.stringContaining('/apps/team/install'), body: { id: 'acme.demo', channel: 'stable' } },
+    ]);
     expect(changed).toHaveBeenCalledTimes(1);
   });
 
   it('gives a member no install, and a switch for themselves once the team has the app', async () => {
-    const posts = machine({ space: 'sp1', role: 'member', catalog: [entry(), entry({ id: 'acme.two', name: 'Два', installed: true })], muted: [] });
+    const posts = machine({
+      space: 'sp1',
+      role: 'member',
+      catalog: [entry(), entry({ id: 'acme.two', name: 'Два', installed: true })],
+      muted: [],
+    });
     render(<Page onChanged={vi.fn()} />);
     await screen.findByText('Два');
     expect(screen.queryByRole('button', { name: /Установить для команды|Install for the team/ })).toBeNull();
     const off = screen.getByRole('button', { name: /Выключить у меня|Turn off for me/ });
     fireEvent.click(off);
     await screen.findByRole('button', { name: /Включить у меня|Turn on for me/ });
-    expect(posts[0]).toEqual({ path: expect.stringContaining('/apps/team/mute'), body: { id: 'acme.two', mute: true } });
+    expect(posts[0]).toEqual({
+      path: expect.stringContaining('/apps/team/mute'),
+      body: { id: 'acme.two', mute: true },
+    });
   });
 
   it('says why a change was refused and leaves the row as it was', async () => {
     machine({ space: 'sp1', role: 'owner', catalog: [entry()], muted: [] });
     render(<Page onChanged={vi.fn()} />);
-    const install = await screen.findByRole('button', { name: /Установить для команды|Install for the team/ });
+    const install = await screen.findByRole('button', {
+      name: /Установить для команды|Install for the team/,
+    });
     const was = asked.getMockImplementation()!;
     asked.mockImplementation(async (m, path, init) => {
       if (init?.method === 'POST') throw new RuntimeError('trusted');

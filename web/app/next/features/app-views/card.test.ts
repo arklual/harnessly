@@ -9,10 +9,20 @@ const TOOL = 'mcp__plugin_acme-cashback_bank__create';
 describe('pluginToolOf', () => {
   it('reads the plugin and the server as the runtime does', () => {
     expect(pluginToolOf(TOOL)).toEqual({ plugin: 'acme-cashback', server: 'bank' });
-    expect(pluginToolOf('mcp__plugin_acme-cashback_bank_eu__create')).toEqual({ plugin: 'acme-cashback', server: 'bank_eu' });
+    expect(pluginToolOf('mcp__plugin_acme-cashback_bank_eu__create')).toEqual({
+      plugin: 'acme-cashback',
+      server: 'bank_eu',
+    });
   });
   it('is null for a tool that is not a plugin’s', () => {
-    for (const tool of ['Bash', 'mcp__bank__create', 'mcp__plugin_acme__create', 'mcp__plugin__x__y', 'plugin_a_b__c']) expect(pluginToolOf(tool)).toBeNull();
+    for (const tool of [
+      'Bash',
+      'mcp__bank__create',
+      'mcp__plugin_acme__create',
+      'mcp__plugin__x__y',
+      'plugin_a_b__c',
+    ])
+      expect(pluginToolOf(tool)).toBeNull();
   });
 });
 
@@ -30,7 +40,12 @@ describe('parseAppCard', () => {
   it('ignores whatever is not a card', () => {
     for (const out of [null, '', 'plain text', '{', '[1]', '{"a":1}', '{"_meta":{"ui":{"resourceUri":5}}}'])
       expect(parseAppCard(TOOL, out)).toBeNull();
-    for (const uri of ['ui://acme.cashback', 'ui://acme.cashback/../x', 'https://acme.cashback/card', 'ui://Acme.cashback/card'])
+    for (const uri of [
+      'ui://acme.cashback',
+      'ui://acme.cashback/../x',
+      'https://acme.cashback/card',
+      'ui://Acme.cashback/card',
+    ])
       expect(parseAppCard(TOOL, result(uri))).toBeNull();
     expect(parseAppCard('mcp__bank__create', result('ui://acme.cashback/card'))).toBeNull();
   });
@@ -54,6 +69,8 @@ describe('isOwnTool: only the app’s own server may name the app’s view', () 
   it('does not take a plugin name that two ids share for the other app', () => {
     // ab.c-d and ab-c.d are both ab-c-d to the agent; the runtime installs only one, and a card names one id.
     const other = { id: 'ab-c.d', mcpServers: ['s'] };
-    expect(isOwnTool(parseAppCard('mcp__plugin_ab-c-d_s__t', result('ui://ab.c-d/card'))!, other)).toBe(false);
+    expect(isOwnTool(parseAppCard('mcp__plugin_ab-c-d_s__t', result('ui://ab.c-d/card'))!, other)).toBe(
+      false,
+    );
   });
 });

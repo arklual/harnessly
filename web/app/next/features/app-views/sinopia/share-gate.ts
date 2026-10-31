@@ -3,7 +3,8 @@
 import type { ISinopiaChecked } from '@/next/features/app-views/api';
 import type { ISinopiaCheckResult } from '@/next/features/app-views/sinopia/types';
 
-export type TGate = { ok: true } | { ok: false; results: ISinopiaCheckResult[] } | { ok: false; error: string };
+export type TGate =
+  { ok: true } | { ok: false; results: ISinopiaCheckResult[] } | { ok: false; error: string };
 
 /**
  * Asks the checks and lets `proceed` run only when none blocks. A check that cannot run is not a block (the person is

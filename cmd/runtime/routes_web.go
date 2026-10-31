@@ -130,7 +130,7 @@ func (c *webConfig) handler() http.HandlerFunc {
 			if c.serveStatic(w, r, name) {
 				return
 			}
-			// An app's page carries its id, and ids are dotted (ticksly.cashback): not a file.
+			// An app's page carries its id, and ids are dotted (harnessly.cashback): not a file.
 			if path.Ext(name) != "" && !strings.HasPrefix(name, "apps/") {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusNotFound)

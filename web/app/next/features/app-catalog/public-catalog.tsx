@@ -27,19 +27,30 @@ const PublicCatalog = ({ catalog, installed }: { catalog: IPublicState; installe
         aria-label={t('next.apppublic.search')}
         onChange={(e) => setQuery(e.target.value)}
       />
-      {entries !== null && entries.length === 0 && <p className="hx-appteam__none">{t('next.apppublic.none')}</p>}
+      {entries !== null && entries.length === 0 && (
+        <p className="hx-appteam__none">{t('next.apppublic.none')}</p>
+      )}
       <div className="hx-appteam__rows">
         {(entries ?? []).map((entry) => {
           const have = installed.includes(entry.id);
           return (
-            <div key={entry.id} className="hx-appteam__row hx-appteam__row--stack" data-open={asking === entry.id || undefined}>
+            <div
+              key={entry.id}
+              className="hx-appteam__row hx-appteam__row--stack"
+              data-open={asking === entry.id || undefined}
+            >
               <span className="hx-appteam__line">
                 <span className="hx-appteam__text">
                   <span className="hx-appteam__name">{entry.name}</span>
                   {entry.description && <span className="hx-appteam__desc">{entry.description}</span>}
                 </span>
                 {!have && asking !== entry.id && (
-                  <Button size="sm" variant="primary" disabled={busy !== null} onClick={() => setAsking(entry.id)}>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={busy !== null}
+                    onClick={() => setAsking(entry.id)}
+                  >
                     {t('next.apppublic.install')}
                   </Button>
                 )}
@@ -54,7 +65,12 @@ const PublicCatalog = ({ catalog, installed }: { catalog: IPublicState; installe
                   <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => setAsking(null)}>
                     {t('next.apppublic.cancel')}
                   </Button>
-                  <Button size="sm" variant="primary" busy={busy === entry.id} onClick={() => void confirm(entry)}>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    busy={busy === entry.id}
+                    onClick={() => void confirm(entry)}
+                  >
                     {t('next.apppublic.confirm')}
                   </Button>
                 </span>

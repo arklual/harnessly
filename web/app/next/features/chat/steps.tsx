@@ -306,7 +306,13 @@ export const groupSteps = (rawSteps: Entry[], live: boolean): TStepNode[] => {
     }
     // A message to another agent stays in view: it is not folded into «K actions».
     // A picture card stays in view too: the pictures are the content.
-    if (entry.t === 'tool' && !peerOutOf(entry) && !askCallOf(entry) && !imageEntryOf(entry) && !appCardOf(entry)) {
+    if (
+      entry.t === 'tool' &&
+      !peerOutOf(entry) &&
+      !askCallOf(entry) &&
+      !imageEntryOf(entry) &&
+      !appCardOf(entry)
+    ) {
       run.push(entry);
       return;
     }

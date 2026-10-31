@@ -301,7 +301,9 @@ const AppFrame = ({
   useEffect(() => {
     const b = bridge.current;
     if (!b) return;
-    const id = requestAnimationFrame(() => b.setContext({ ...context, theme: viewTheme(context.theme.mode) }));
+    const id = requestAnimationFrame(() =>
+      b.setContext({ ...context, theme: viewTheme(context.theme.mode) }),
+    );
     return () => cancelAnimationFrame(id);
   }, [context]);
 

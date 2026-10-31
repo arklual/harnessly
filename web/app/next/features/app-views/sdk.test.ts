@@ -1,9 +1,12 @@
 // The SDK the runtime serves (internal/apps/sdk/app-sdk.js) in a frame of the page, in one process: a real DOM for the
 // view, the real bridge for the host and the real bridge shim between them (see frame-rig.ts).
 import { describe, expect, it, vi } from 'vitest';
-import { connect } from '../../../../../internal/apps/sdk/app-sdk.js';
 import { AppBridge, type IBridgeHandlers, type IViewContext } from '@/next/features/app-views/bridge';
 import { classicSdk, FrameRig, NONCE, settle, SLOT } from '@/next/features/app-views/frame-rig';
+// Loaded by its address, not imported: the interface's image is built from web/ alone, without the SDK's folder.
+const { connect } = (await import(
+  /* @vite-ignore */ new URL('../../../../../internal/apps/sdk/app-sdk.js', import.meta.url).href
+)) as { connect: () => Promise<unknown> };
 
 const context: IViewContext = {
   app: { id: 'acme.demo', version: '1' },

@@ -500,7 +500,7 @@ func TestDetectThroughTheAppsSandbox(t *testing.T) {
 	put(t, filepath.Join(home, ".claude", "sessions", "32.json"), `{"pid":32,"sessionId":"`+id1+`","cwd":"/w"}`)
 	f := fakeProcs{
 		30: {args: "/usr/bin/bwrap --dev-bind / / --ro-bind /d /d -- /opt/runtime sandbox-exec -- claude --settings /s.json", children: []int{31}},
-		31: {args: "/usr/bin/python3 /opt/profile/ticksly-claude --settings /s.json", children: []int{32}},
+		31: {args: "/usr/bin/python3 /opt/profile/acme-claude --settings /s.json", children: []int{32}},
 		32: {args: "claude --settings /s.json"},
 		40: {args: "/usr/bin/bwrap --dev-bind / / -- claude", children: []int{41}},
 		41: {args: "claude"},

@@ -5,6 +5,13 @@ import AppMain, { type IAppMainProps } from '@/next/features/app-main/app-main';
 import { PLACEMENT, type TPlacement } from '@/next/features/app-main/placement';
 
 beforeEach(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
   window.matchMedia = ((query: string) => ({
     matches: false,
     media: query,

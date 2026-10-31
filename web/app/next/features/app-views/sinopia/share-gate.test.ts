@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { gateShare } from '@/next/features/app-views/sinopia/share-gate';
 
 const result = (blocks: boolean) => ({
-  app: 'ticksly.deck-lint',
+  app: 'harnessly.deck-lint',
   appName: 'Валидатор презентаций',
   check: 'rules',
   findings: [{ node: 'p:1', level: 'error', message: 'Слишком много слов: 80 из 40' }],
@@ -12,7 +12,10 @@ const result = (blocks: boolean) => ({
 describe('gateShare', () => {
   it('lets the share go when no check blocks it', async () => {
     const proceed = vi.fn();
-    const got = await gateShare(async () => ({ results: [result(false)], blocked: false, marks: [] }), proceed);
+    const got = await gateShare(
+      async () => ({ results: [result(false)], blocked: false, marks: [] }),
+      proceed,
+    );
     expect(got).toEqual({ ok: true });
     expect(proceed).toHaveBeenCalledOnce();
   });
@@ -20,7 +23,11 @@ describe('gateShare', () => {
   it('stops the share a check blocks and hands back what the blocking checks found', async () => {
     const proceed = vi.fn();
     const got = await gateShare(
-      async () => ({ results: [result(true), { ...result(false), check: 'other' }], blocked: true, marks: [] }),
+      async () => ({
+        results: [result(true), { ...result(false), check: 'other' }],
+        blocked: true,
+        marks: [],
+      }),
       proceed,
     );
     expect(proceed).not.toHaveBeenCalled();

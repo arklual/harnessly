@@ -14,7 +14,7 @@ import (
 )
 
 const lintManifest = `{
-  "id": "ticksly.deck-lint",
+  "id": "harnessly.deck-lint",
   "name": "Валидатор презентаций",
   "description": "Находит слайды, где слишком много текста или мелкий шрифт",
   "version": "0.1.0",
@@ -177,7 +177,7 @@ func TestChecksMarkViolations(t *testing.T) {
 		t.Errorf("fix: %s", fix)
 	}
 	marks := state.Marks("p1")
-	if len(marks) != 3 || marks[0].Source != "check:ticksly.deck-lint:deck" || marks[0].Level != "error" {
+	if len(marks) != 3 || marks[0].Source != "check:harnessly.deck-lint:deck" || marks[0].Level != "error" {
 		t.Fatalf("marks: %+v", marks)
 	}
 	// A run replaces the check's earlier marks, it does not pile up.
@@ -208,8 +208,8 @@ func TestChecksRunOnTheirTrigger(t *testing.T) {
 }
 
 func TestActiveInDocumentIsPerKind(t *testing.T) {
-	list := []Installed{installed(t, lintManifest), installed(t, strings.Replace(review, "x", "x", 0))}
-	if got := ActiveInDocument(list, "slides"); len(got) != 1 || got[0].ID != "ticksly.deck-lint" {
+	list := []Installed{installed(t, lintManifest), installed(t, review)}
+	if got := ActiveInDocument(list, "slides"); len(got) != 1 || got[0].ID != "harnessly.deck-lint" {
 		t.Fatalf("slides: %v", got)
 	}
 	for _, kind := range []string{"site", "video", "ds"} {
@@ -331,7 +331,7 @@ func TestDocumentAPIReadsAndWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	marks := c.State.Marks("p1")
-	if len(marks) != 2 || marks[0].Level != "warning" || marks[1].Level != "comment" || marks[1].Source != "comment:ticksly.deck-lint" {
+	if len(marks) != 2 || marks[0].Level != "warning" || marks[1].Level != "comment" || marks[1].Source != "comment:harnessly.deck-lint" {
 		t.Fatalf("marks: %+v", marks)
 	}
 	// replace with no nodes clears the app's own marks, not the comments.

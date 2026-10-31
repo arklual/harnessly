@@ -31,7 +31,11 @@ export interface IActiveApp {
  * target once more so that a list from an older runtime cannot put an app where it does not work. A panel is shown
  * only if its view is the app's and made for this kind of document.
  */
-export const activeApps = (apps: readonly IInstalledApp[], on: readonly string[], kind: string): IActiveApp[] => {
+export const activeApps = (
+  apps: readonly IInstalledApp[],
+  on: readonly string[],
+  kind: string,
+): IActiveApp[] => {
   const out: IActiveApp[] = [];
   for (const app of apps) {
     if (!on.includes(app.id) || !targetAllowed(app.targets, `sinopia.${kind}`)) continue;
@@ -83,7 +87,9 @@ export const inspectorFor = (
   active: readonly IActiveApp[],
   hl: Record<string, string> | undefined,
 ): { app: IInstalledApp; view: string } | null => {
-  const withBindings = active.filter((a): a is IActiveApp & { bindings: ISinopiaBindings } => a.bindings !== null);
+  const withBindings = active.filter(
+    (a): a is IActiveApp & { bindings: ISinopiaBindings } => a.bindings !== null,
+  );
   const named = hl?.app === undefined ? undefined : withBindings.find((a) => a.app.id === hl.app);
   const chosen = named ?? withBindings[0];
   return chosen ? { app: chosen.app, view: chosen.bindings.inspector } : null;
@@ -118,7 +124,9 @@ export const parseNodeId = (id: string): { page: string; tpl: number } | null =>
   const at = id.lastIndexOf(':');
   if (at <= 0) return null;
   const tpl = Number(id.slice(at + 1));
-  return Number.isInteger(tpl) && tpl >= 0 && /^\d+$/.test(id.slice(at + 1)) ? { page: id.slice(0, at), tpl } : null;
+  return Number.isInteger(tpl) && tpl >= 0 && /^\d+$/.test(id.slice(at + 1))
+    ? { page: id.slice(0, at), tpl }
+    : null;
 };
 
 export interface IBoardMark {
@@ -161,7 +169,8 @@ export interface IHlClick {
   url: string;
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 const readHl = (raw: unknown): Record<string, string> => {
@@ -195,7 +204,9 @@ export const readHlClick = (data: unknown): IHlClick | null => {
 
 /** The board's `tk:hl-hello` address, or null. */
 export const readHlHello = (data: unknown): string | null =>
-  isRecord(data) && data.type === 'tk:hl-hello' && typeof data.url === 'string' ? data.url.slice(0, 2048) : null;
+  isRecord(data) && data.type === 'tk:hl-hello' && typeof data.url === 'string'
+    ? data.url.slice(0, 2048)
+    : null;
 
 /** The selection a click makes: the element, named by the page it is on. */
 export const selectedOf = (click: IHlClick, board: ISinopiaBoard | null): ISelectedNode => ({

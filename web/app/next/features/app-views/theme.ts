@@ -16,7 +16,10 @@ export const THEME_TOKENS = {
   '--t-success': '--hx-success',
 } as const;
 
-export const viewTheme = (mode: 'light' | 'dark', root: Element | null = document.documentElement): IViewContext['theme'] => {
+export const viewTheme = (
+  mode: 'light' | 'dark',
+  root: Element | null = document.documentElement,
+): IViewContext['theme'] => {
   const tokens: Record<string, string> = {};
   if (root) {
     const style = getComputedStyle(root);

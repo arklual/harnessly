@@ -91,7 +91,13 @@ const AppMenu = ({ items }: { items: readonly IAppMenuItem[] }) => {
           </button>
         }
       />
-      <MenuPanel actions={actions} className="hx-cmenu" label={t('next.appmain.menu')} side="bottom" align="end">
+      <MenuPanel
+        actions={actions}
+        className="hx-cmenu"
+        label={t('next.appmain.menu')}
+        side="bottom"
+        align="end"
+      >
         {items.map((item) => (
           <Menu.Item
             key={item.id}
@@ -141,7 +147,9 @@ const FloatWindow = ({ title, float, section, state, onFloat, onLive, children }
       const dx = e.clientX - from.x;
       const dy = e.clientY - from.y;
       last = clampFloat(
-        mode === 'move' ? { ...float, x: float.x + dx, y: float.y + dy } : { ...float, w: float.w + dx, h: float.h + dy },
+        mode === 'move'
+          ? { ...float, x: float.x + dx, y: float.y + dy }
+          : { ...float, w: float.w + dx, h: float.h + dy },
         section,
       );
       onLive(last);
@@ -203,7 +211,21 @@ const AppMain = (props: IAppMainProps) => {
     const box = bodyRef.current?.getBoundingClientRect();
     return { width: box?.width ?? window.innerWidth, height: box?.height ?? window.innerHeight };
   }, []);
-  const floatNow = props.float ?? firstFloat(size());
+  // The body's size for rendering: measured after layout and kept up as it changes (a ref is not read in render).
+  const [section, setSection] = useState<ISection>(() => ({
+    width: window.innerWidth,
+    height: window.innerHeight,
+  }));
+  useLayoutEffect(() => {
+    const el = bodyRef.current;
+    if (!el) return;
+    const measure = () => setSection(size());
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [size]);
+  const floatNow = props.float ?? firstFloat(section);
   const shownFloat = live ?? floatNow;
 
   return (
@@ -218,7 +240,12 @@ const AppMain = (props: IAppMainProps) => {
           <Icon name="menu" />
         </button>
         {props.onBack && (
-          <button type="button" className="hx-head-btn hx-tipped" aria-label={t('next.appmain.back')} onClick={props.onBack}>
+          <button
+            type="button"
+            className="hx-head-btn hx-tipped"
+            aria-label={t('next.appmain.back')}
+            onClick={props.onBack}
+          >
             <Icon name="arrow-left" />
             <span className="hx-tip" data-pos="below" data-align="start">
               {t('next.appmain.back')}
@@ -235,7 +262,11 @@ const AppMain = (props: IAppMainProps) => {
       </header>
       <div className="hx-appmain__body" ref={bodyRef}>
         {col.mounted && (
-          <aside className="hx-appmain__col" data-state={col.state} aria-label={props.chatTitle ?? props.title}>
+          <aside
+            className="hx-appmain__col"
+            data-state={col.state}
+            aria-label={props.chatTitle ?? props.title}
+          >
             {chat}
           </aside>
         )}
@@ -254,7 +285,7 @@ const AppMain = (props: IAppMainProps) => {
             <FloatWindow
               title={props.chatTitle ?? props.title}
               float={shownFloat}
-              section={size()}
+              section={section}
               state={win.state}
               onFloat={props.onFloat}
               onLive={setLive}

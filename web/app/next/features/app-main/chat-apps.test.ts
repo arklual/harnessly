@@ -27,11 +27,7 @@ describe('activeApps', () => {
   const installed = [app('a.one'), app('b.two')];
 
   it('lists each app once with the most recent chat it is on in', () => {
-    const chats = [
-      { id: 'c1', apps: ['b.two'] },
-      { id: 'c2' },
-      { id: 'c3', apps: ['a.one', 'b.two'] },
-    ];
+    const chats = [{ id: 'c1', apps: ['b.two'] }, { id: 'c2' }, { id: 'c3', apps: ['a.one', 'b.two'] }];
     expect(activeApps(chats, installed).map((x) => [x.app.id, x.chat])).toEqual([
       ['b.two', 'c1'],
       ['a.one', 'c3'],

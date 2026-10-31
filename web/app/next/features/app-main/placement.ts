@@ -90,7 +90,5 @@ export const clampFloat = (f: IFloat, section: ISection): IFloat => {
 export const withPlacement = (layout: IAppLayout, placement: TPlacement, section: ISection): IAppLayout => ({
   placement,
   float:
-    placement === PLACEMENT.float
-      ? clampFloat(layout.float ?? firstFloat(section), section)
-      : layout.float,
+    placement === PLACEMENT.float ? clampFloat(layout.float ?? firstFloat(section), section) : layout.float,
 });

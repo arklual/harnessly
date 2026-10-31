@@ -91,7 +91,8 @@ export const useSinopia = ({ machine, id, kind, conversation, slotOrigin }: ISin
   const [blocked, setBlocked] = useState<ISinopiaCheckResult[] | null>(null);
 
   const active = useMemo(
-    () => (wants && state !== null && apps !== null && kind !== null ? activeApps(apps, state.apps, kind) : NONE),
+    () =>
+      wants && state !== null && apps !== null && kind !== null ? activeApps(apps, state.apps, kind) : NONE,
     [wants, state, apps, kind],
   );
   // A focus whose app is no longer on in the document is not shown.
@@ -119,7 +120,8 @@ export const useSinopia = ({ machine, id, kind, conversation, slotOrigin }: ISin
         },
         (e: Error) => {
           // Said once for a run of failures: the page keeps asking, and a machine that is away is not a toast a second.
-          if (live && !failing) toast(t('next.sinopia.syncFailed'), { description: e.message, tone: 'error' });
+          if (live && !failing)
+            toast(t('next.sinopia.syncFailed'), { description: e.message, tone: 'error' });
           failing = true;
         },
       );
@@ -142,7 +144,10 @@ export const useSinopia = ({ machine, id, kind, conversation, slotOrigin }: ISin
       try {
         setState(await syncSinopia(machine, id, latest.current.conversation, next));
       } catch (e) {
-        toast(t('next.sinopia.syncFailed'), { description: e instanceof Error ? e.message : undefined, tone: 'error' });
+        toast(t('next.sinopia.syncFailed'), {
+          description: e instanceof Error ? e.message : undefined,
+          tone: 'error',
+        });
       }
     },
     [machine, id],
@@ -186,7 +191,12 @@ export const useSinopia = ({ machine, id, kind, conversation, slotOrigin }: ISin
               tag: message.picked.tag,
               ...(message.picked.text ? { text: message.picked.text } : {}),
               rect: message.picked.rect,
-              ...(message.picked.hl ? { hl: message.picked.hl, ...(message.picked.hl.field ? { field: message.picked.hl.field } : {}) } : {}),
+              ...(message.picked.hl
+                ? {
+                    hl: message.picked.hl,
+                    ...(message.picked.hl.field ? { field: message.picked.hl.field } : {}),
+                  }
+                : {}),
             },
           ]);
       }

@@ -4,7 +4,10 @@ import { boards, SLOT } from '@/next/features/app-views/sinopia/fixtures';
 
 const frame = (): IHlFrame & { posted: { data: Record<string, unknown>; origin: string }[] } => {
   const posted: { data: Record<string, unknown>; origin: string }[] = [];
-  return { posted, postMessage: (data, origin) => void posted.push({ data: data as Record<string, unknown>, origin }) };
+  return {
+    posted,
+    postMessage: (data, origin) => void posted.push({ data: data as Record<string, unknown>, origin }),
+  };
 };
 
 const hello = (url: string) => ({ type: 'tk:hl-hello', url });
@@ -54,7 +57,9 @@ describe('HlHub', () => {
   it('does not take a hello that names an address of another origin', () => {
     const hub = new HlHub(SLOT);
     const f = frame();
-    expect(hub.onMessage({ source: f, origin: SLOT, data: hello('https://evil.example/x') }, boards)).toBeNull();
+    expect(
+      hub.onMessage({ source: f, origin: SLOT, data: hello('https://evil.example/x') }, boards),
+    ).toBeNull();
     expect(hub.size).toBe(0);
   });
 
@@ -79,8 +84,14 @@ describe('HlHub', () => {
       ],
       boards,
     );
-    expect(a.posted[0].data).toEqual({ type: 'tk:hl-marks', items: [{ tpl: 5, level: 'error', note: 'мелкий шрифт' }] });
-    expect(b.posted[0].data).toEqual({ type: 'tk:hl-marks', items: [{ tpl: 1, level: 'warning', note: 'много слов' }] });
+    expect(a.posted[0].data).toEqual({
+      type: 'tk:hl-marks',
+      items: [{ tpl: 5, level: 'error', note: 'мелкий шрифт' }],
+    });
+    expect(b.posted[0].data).toEqual({
+      type: 'tk:hl-marks',
+      items: [{ tpl: 1, level: 'warning', note: 'много слов' }],
+    });
     expect(a.posted[0].origin).toBe(SLOT);
   });
 

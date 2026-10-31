@@ -18,9 +18,14 @@ let parent: Window;
 let slot = false;
 
 /** Each boot adds listeners to the window; they are taken off after the test so that the boards of earlier tests are not heard. */
-const added: [string, EventListenerOrEventListenerObject, boolean | AddEventListenerOptions | undefined][] = [];
+const added: [string, EventListenerOrEventListenerObject, boolean | AddEventListenerOptions | undefined][] =
+  [];
 const realAdd = window.addEventListener.bind(window);
-window.addEventListener = ((type: string, fn: EventListenerOrEventListenerObject, options?: boolean | AddEventListenerOptions) => {
+window.addEventListener = ((
+  type: string,
+  fn: EventListenerOrEventListenerObject,
+  options?: boolean | AddEventListenerOptions,
+) => {
   added.push([type, fn, options]);
   realAdd(type, fn, options);
 }) as typeof window.addEventListener;
@@ -98,7 +103,14 @@ describe('the board’s bindings', () => {
     sent.length = 0;
     document.getElementById('amount')?.click();
     const click = sent.find((m) => m.type === 'tk:hl-click');
-    expect(click).toMatchObject({ field: 'amount', hl: { field: 'amount', attr: 'text' }, tpl: 4, fp: 'fp-4', tag: 'span', text: '5%' });
+    expect(click).toMatchObject({
+      field: 'amount',
+      hl: { field: 'amount', attr: 'text' },
+      tpl: 4,
+      fp: 'fp-4',
+      tag: 'span',
+      text: '5%',
+    });
     expect(reached).toBe(false);
   });
 
@@ -125,13 +137,25 @@ describe('the board’s bindings', () => {
     boot();
     // jsdom lays nothing out: the element is given a box.
     (document.getElementById('free') as Element).getBoundingClientRect = () =>
-      ({ left: 10, top: 20, width: 200, height: 40, right: 210, bottom: 60, x: 10, y: 20, toJSON: () => ({}) }) as DOMRect;
+      ({
+        left: 10,
+        top: 20,
+        width: 200,
+        height: 40,
+        right: 210,
+        bottom: 60,
+        x: 10,
+        y: 20,
+        toJSON: () => ({}),
+      }) as DOMRect;
     fromHost({ type: 'tk:hl', on: false });
     fromHost({ type: 'tk:hl-marks', items: [{ tpl: 5, level: 'error', note: 'Слишком много слов' }] });
     const badge = document.querySelector('[data-tk-library-mark] [title]');
     expect(badge?.getAttribute('title')).toBe('Слишком много слов');
     // The board's overlay does not take clicks: the page under it stays as it was.
-    expect((document.querySelector('[data-tk-library-mark]') as HTMLElement).style.pointerEvents).toBe('none');
+    expect((document.querySelector('[data-tk-library-mark]') as HTMLElement).style.pointerEvents).toBe(
+      'none',
+    );
     // A list that is not one is not drawn.
     fromHost({ type: 'tk:hl-marks', items: 'broken' });
     expect(document.querySelector('[data-tk-library-mark] [title]')).not.toBeNull();

@@ -46,7 +46,9 @@ describe('ChatAppsRow', () => {
   it('lets a gone app leave through its closing phase, then removes it', async () => {
     vi.useFakeTimers();
     const { rerender } = render(<ChatAppsRow apps={APPS} busy={null} onOpen={vi.fn()} onOff={vi.fn()} />);
-    rerender(<ChatAppsRow apps={[APPS[1] as (typeof APPS)[number]]} busy={null} onOpen={vi.fn()} onOff={vi.fn()} />);
+    rerender(
+      <ChatAppsRow apps={[APPS[1] as (typeof APPS)[number]]} busy={null} onOpen={vi.fn()} onOff={vi.fn()} />,
+    );
     const leaving = screen.getByText('Кешбэки').closest('.hx-chatapps__chip');
     expect(leaving?.getAttribute('data-leaving')).toBe('true');
     await act(async () => {

@@ -117,7 +117,8 @@ const postSinopia = async <T>(m: MachineId, path: `/${string}`, body: unknown): 
   const answer: unknown = await res.json().catch(() => null);
   const record = typeof answer === 'object' && answer !== null ? (answer as Record<string, unknown>) : {};
   if (!res.ok) {
-    const code = typeof record.error === 'string' && isBridgeCode(record.error) ? record.error : 'host_unavailable';
+    const code =
+      typeof record.error === 'string' && isBridgeCode(record.error) ? record.error : 'host_unavailable';
     throw new BridgeError(code, typeof record.message === 'string' ? record.message : undefined);
   }
   return answer as T;
@@ -129,7 +130,8 @@ export const callSinopia = async (
   session: string,
   method: string,
   params: Record<string, unknown>,
-): Promise<unknown> => (await postSinopia<{ result: unknown }>(m, '/apps/sinopia', { session, method, params })).result;
+): Promise<unknown> =>
+  (await postSinopia<{ result: unknown }>(m, '/apps/sinopia', { session, method, params })).result;
 
 /**
  * Tells the runtime which document is open beside which chat and what is picked (when it is given), and gets what it
@@ -156,8 +158,11 @@ export interface ISinopiaChecked {
 }
 
 /** Runs the checks that run on `save` or `share` and answers what they found. */
-export const runSinopiaChecks = (m: MachineId, document: string, on: 'save' | 'share'): Promise<ISinopiaChecked> =>
-  postSinopia<ISinopiaChecked>(m, '/apps/sinopia/checks', { document, on });
+export const runSinopiaChecks = (
+  m: MachineId,
+  document: string,
+  on: 'save' | 'share',
+): Promise<ISinopiaChecked> => postSinopia<ISinopiaChecked>(m, '/apps/sinopia/checks', { document, on });
 
 export interface IStorageCall {
   session: string;

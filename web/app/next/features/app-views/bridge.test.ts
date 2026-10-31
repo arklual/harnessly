@@ -472,7 +472,9 @@ describe('AppBridge: the Document API of Sinopia', () => {
 
   it('works in the kind of the target only: sinopia.slides is not sinopia.site, sinopia.* is every kind', async () => {
     const sinopia = vi.fn(async () => ({}));
-    const site = rig(['sinopia.read'], { sinopia }, { target: 'sinopia.site' }, undefined, ['sinopia.slides']);
+    const site = rig(['sinopia.read'], { sinopia }, { target: 'sinopia.site' }, undefined, [
+      'sinopia.slides',
+    ]);
     await site.call('ui/initialize');
     expect(site.last()?.error.data.code).toBe('not_in_target');
     const any = rig(['sinopia.read'], { sinopia }, { target: 'sinopia.site' }, undefined, ['sinopia.*']);

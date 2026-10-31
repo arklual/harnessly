@@ -5,11 +5,7 @@
 import { useState, type ReactNode } from 'react';
 import type { IAppView, IInstalledApp } from '@/next/features/app-views/api';
 import AppFrame from '@/next/features/app-views/app-frame';
-import {
-  panelsOf,
-  selectionActions,
-  type IPanelRef,
-} from '@/next/features/app-views/sinopia/contributions';
+import { panelsOf, selectionActions, type IPanelRef } from '@/next/features/app-views/sinopia/contributions';
 import type { ISinopia } from '@/next/features/app-views/sinopia/use-sinopia';
 import type { ISinopiaCheckResult } from '@/next/features/app-views/sinopia/types';
 import Modal from '@/next/features/shell/modal';
@@ -70,7 +66,8 @@ const SinopiaStage = ({ machine, kind, id, conversation, sinopia, children }: IS
   // The presence holds a value that stays the same object while it is the same view (a new one each render would swap
   // forever), and the last view while it leaves. State adjusted while rendering, as usePresence does.
   const [last, setLast] = useState<IShown | null>(null);
-  if (target !== null && (last === null || last.app !== target.app || last.view !== target.view)) setLast(target);
+  if (target !== null && (last === null || last.app !== target.app || last.view !== target.view))
+    setLast(target);
   const presence = usePresence(open ? last : null, EXIT_MS);
   const aside = presence.value;
   const bar = usePresence(selection.length > 0 && actions.length > 0 ? 'bar' : null, EXIT_MS);

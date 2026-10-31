@@ -12,5 +12,5 @@ CORS-загрузками (`fetch` без учётных данных).
 ```sh
 harnessly app validate docs/apps/cashback --strict
 harnessly app dev docs/apps/cashback
-harnessly app enable ticksly.cashback
+harnessly app enable harnessly.cashback
 ```

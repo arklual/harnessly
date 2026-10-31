@@ -81,7 +81,8 @@ export type TBridgeMethod = keyof typeof METHOD_PERMISSION;
 
 type TSend = (message: unknown, transfer?: Transferable[]) => void;
 
-const isSinopiaMethod = (m: string): m is TSinopiaMethod => (SINOPIA_METHODS as readonly string[]).includes(m);
+const isSinopiaMethod = (m: string): m is TSinopiaMethod =>
+  (SINOPIA_METHODS as readonly string[]).includes(m);
 
 const isMethod = (m: string): m is TBridgeMethod => Object.hasOwn(METHOD_PERMISSION, m);
 
