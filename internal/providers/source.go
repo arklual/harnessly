@@ -90,22 +90,20 @@ func (s *Source) TestProfile(ctx context.Context, id string) (wire.ProfileTest, 
 	if err != nil {
 		return wire.ProfileTest{}, err
 	}
-	base := p.BaseURL
 	if p.Proxied {
 		if s.Store.Proxy == nil {
 			r := wire.TestUnreachable
 			return wire.ProfileTest{Reason: &r}, nil
 		}
-		proxied, err := s.Store.Proxy.Ensure(ctx)
-		if err != nil {
+		if err := s.Store.Proxy.Ensure(ctx); err != nil {
 			if ctx.Err() != nil {
 				return wire.ProfileTest{}, ctx.Err()
 			}
 			r := wire.TestUnreachable
 			return wire.ProfileTest{Reason: &r}, nil
 		}
-		base = proxied
 	}
+	base := p.BaseURL
 	if s.BaseURL != nil {
 		base = s.BaseURL(p)
 	}
