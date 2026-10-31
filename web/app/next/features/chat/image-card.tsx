@@ -25,6 +25,8 @@ import ImageView, { type IImageViewItem } from '@/next/ui/image-view';
 export interface IImageHost {
   machine: MachineId;
   conv: ConvId;
+  /** Where a picture's bytes are; absent: the machine's file viewer (the gallery has no machine). */
+  srcOf?: (path: string) => string;
 }
 export const ImageHost = createContext<IImageHost | null>(null);
 
@@ -68,6 +70,9 @@ const useLiveJob = (host: IImageHost, entry: ImageEntry): IImageJob | null => {
   }, [active, machine, conv, images, at]);
   return active ? job : null;
 };
+
+const srcOfPath = (host: IImageHost, path: string): string =>
+  host.srcOf ? host.srcOf(path) : previewUrl(host.machine, path);
 
 const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
 
@@ -128,7 +133,7 @@ const Card = ({ host, entry }: { host: IImageHost; entry: ImageEntry }) => {
   const cols = columnsOf(view.tiles.length);
   const current = viewing === null ? undefined : files[viewing];
   const item: IImageViewItem | null =
-    current === undefined ? null : { src: previewUrl(host.machine, current), name: nameOf(current) };
+    current === undefined ? null : { src: srcOfPath(host, current), name: nameOf(current) };
   const step = (delta: 1 | -1) => {
     if (viewing === null) return;
     setViewing((viewing + delta + files.length) % files.length);
@@ -140,7 +145,7 @@ const Card = ({ host, entry }: { host: IImageHost; entry: ImageEntry }) => {
           {view.tiles.map((path, i) => (
             <Tile
               key={i}
-              src={path === null ? null : previewUrl(host.machine, path)}
+              src={path === null ? null : srcOfPath(host, path)}
               name={path === null ? '' : nameOf(path)}
               shape={shape}
               tone={i}
