@@ -41,6 +41,7 @@ func TestDecide(t *testing.T) {
 		{"a wrapper's flags", []*Manifest{review}, bash("nice -n 10 git push"), DecideConfirm, "ticksly.mr-review"},
 		{"a wrapper's arguments", []*Manifest{review}, bash("timeout 5 git push"), DecideConfirm, "ticksly.mr-review"},
 		{"a wrapper by its path", []*Manifest{review}, bash("/usr/bin/timeout 5 git push"), DecideConfirm, "ticksly.mr-review"},
+		{"a program under a variable's folder", []*Manifest{review}, bash("$D/git push"), DecideDeny, "ticksly.mr-review"},
 		{"a program in a variable", []*Manifest{review}, bash("G=git; $G push"), DecideConfirm, "ticksly.mr-review"},
 		{"a quoted program", []*Manifest{review}, bash(`"git" push`), DecideConfirm, "ticksly.mr-review"},
 		{"command substitution", []*Manifest{review}, bash("echo $(git push)"), DecideDeny, "ticksly.mr-review"},

@@ -200,16 +200,10 @@ func commands(line string) (parts []string, opaque bool) {
 		for len(words) > 0 && isAssignment(words[0]) {
 			words = words[1:]
 		}
-		for i, w := range words {
-			// A path to a program is the program: /usr/bin/timeout is timeout.
-			if !isAssignment(w) {
-				if j := strings.LastIndex(w, "/"); j >= 0 && i == 0 {
-					words[0] = w[j+1:]
-				}
-				break
-			}
-		}
 		for len(words) > 0 && (wrappers[base(words[0])] || isAssignment(words[0])) {
+			if strings.ContainsAny(words[0], programMeta) {
+				opaque = true
+			}
 			if wrappers[base(words[0])] {
 				// A wrapper's own arguments (nice -n 10, timeout 5) hide where the program starts.
 				opaque = true
@@ -219,7 +213,7 @@ func commands(line string) (parts []string, opaque bool) {
 		if len(words) == 0 {
 			continue
 		}
-		if strings.ContainsAny(words[0], `"'\$*?[~{`) {
+		if strings.ContainsAny(words[0], programMeta) {
 			// A quoted, escaped, expanded or globbed program name ("git", g\it, $G) is not the name the rules name.
 			opaque = true
 		}
@@ -237,6 +231,10 @@ func commands(line string) (parts []string, opaque bool) {
 var wrappers = map[string]bool{"command": true, "exec": true, "env": true, "nohup": true, "time": true, "nice": true,
 	"sudo": true, "doas": true, "timeout": true, "stdbuf": true, "setsid": true, "ionice": true, "chrt": true,
 	"taskset": true, "flock": true, "unbuffer": true, "busybox": true, "script": true, "watch": true, "chroot": true}
+
+// programMeta are the characters that make a program word other than what it reads: quotes, escapes, expansions and
+// globs. A word with one is checked as written, before its path is cut.
+const programMeta = `"'\$*?[~{`
 
 // base is a program word without its path.
 func base(w string) string {
