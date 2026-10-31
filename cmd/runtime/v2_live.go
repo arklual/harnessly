@@ -211,6 +211,10 @@ func newV2Live(d deps, c *core) *v2Live {
 	v.srv.OpenAll = open.OpenAll
 	v.srv.AgentSettings = newV2AgentSettings(d)
 	v.srv.Profiles = &providers.Source{Store: v.profiles, OnChange: v.machine.republishProfiles}
+	if c.agents != nil && c.agents.gpt != nil {
+		// The proxy that comes up or goes down by itself changes whether the gpt profile is offered.
+		c.agents.gpt.Notify(v.machine.republishProfiles)
+	}
 	// A key an agent printed (a `cat` of its file, an environment dump) leaves the machine masked.
 	wire.SetRedactor(v.profiles.Redact)
 	if c.agents != nil && c.agents.checker != nil {

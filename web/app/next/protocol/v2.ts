@@ -426,7 +426,7 @@ export interface MachineAgent {
 }
 /** A profile id: lower case, `^[a-z][a-z0-9-]{0,31}$`. The runtime owns the list (`kimi`, `glm`, `xai`…). */
 export type ProfileId = string;
-export const PROFILE_VENDORS = ['kimi', 'glm', 'grok'] as const;
+export const PROFILE_VENDORS = ['kimi', 'glm', 'grok', 'gpt'] as const;
 export type ProfileVendor = (typeof PROFILE_VENDORS)[number];
 /** A backend profile a machine can start a conversation on: another vendor's models behind this CLI. */
 export interface ProfileOffer {
@@ -458,6 +458,28 @@ export interface ProfileInfo {
   /** The vendor CLI's own sign-in on the machine (a subscription) the profile runs on when no key is saved; absent
    *  when there is none. */
   login?: ProfileLogin;
+  /** Present on a profile that takes no key but is turned on and off (`gpt`: a local proxy over the Codex CLI's
+   *  ChatGPT sign-in); absent on the others. */
+  switch?: ProfileSwitch;
+}
+/** Whether the person turned a switched profile on. Whether it can run now is the offer's `configured`. */
+export interface ProfileSwitch {
+  on: boolean;
+}
+/** The body of PUT /api/v2/providers/{id}/switch. */
+export interface ProfileSwitchEdit {
+  on: boolean;
+}
+/** Why a switch did not go on: Codex not signed in by a ChatGPT subscription, the proxy not downloaded, not started. */
+export const PROFILE_SWITCH_REASONS = ['no-login', 'download', 'start'] as const;
+export type ProfileSwitchReason = (typeof PROFILE_SWITCH_REASONS)[number];
+/** What PUT .../switch answers when the switch stays off: the protocol's code, why, and the runtime's own words
+ *  (English, for the log). */
+export interface ProfileSwitchRefusal {
+  r: 'refused';
+  code: RefuseCode;
+  reason: ProfileSwitchReason;
+  message: string;
 }
 /** A sign-in of the vendor's CLI: whom it is of (an email). */
 export interface ProfileLogin {
@@ -2162,23 +2184,20 @@ const profileKey: Decoder<ProfileKey> = object({
   configured: bool,
   tail: nullable((v, p) => (PROFILE_TAIL.test(str(v, p)) ? (v as string) : fail(p, 'not a key tail'))),
 });
-const profileList: Decoder<ProfileList> = object({
-  profiles: array(
-    object(
-      {
-        id: profileId,
-        label: id,
-        vendor: profileVendor,
-        via: provider,
-        host: id,
-        hint: str,
-        key: profileKey,
-        models: array(agentModel),
-      },
-      { login: object({ account: str }) },
-    ),
-  ),
-});
+const profileInfo: Decoder<ProfileInfo> = object(
+  {
+    id: profileId,
+    label: id,
+    vendor: profileVendor,
+    via: provider,
+    host: id,
+    hint: str,
+    key: profileKey,
+    models: array(agentModel),
+  },
+  { login: object({ account: str }), switch: object({ on: bool }) },
+);
+const profileList: Decoder<ProfileList> = object({ profiles: array(profileInfo) });
 const profileTest: Decoder<ProfileTest> = object({
   ok: bool,
   reason: nullable(oneOf(PROFILE_TEST_REASONS)),
@@ -3210,6 +3229,16 @@ export function parseMachineRefusal(v: unknown): MachineRefusal {
   })(v, '$');
 }
 
+/** Reads the refusal of a switch that did not go on. */
+export function parseProfileSwitchRefusal(v: unknown): ProfileSwitchRefusal {
+  return object({
+    r: constant('refused'),
+    code: oneOf(REFUSE_CODES),
+    reason: oneOf(PROFILE_SWITCH_REASONS),
+    message: id,
+  })(v, '$');
+}
+
 /** Reads the refusal of a files page. */
 export function parseFileRefusal(v: unknown): FileRefusal {
   return object({ r: constant('refused'), code: oneOf(REFUSE_CODES), message: id })(v, '$');
@@ -3305,6 +3334,7 @@ export const parsePage = {
   profiles: (v: unknown): ProfileList => profileList(v, '$'),
   profileKey: (v: unknown): ProfileKey => profileKey(v, '$'),
   profileTest: (v: unknown): ProfileTest => profileTest(v, '$'),
+  profileSwitch: (v: unknown): ProfileInfo => profileInfo(v, '$'),
   login: (v: unknown): LoginStatus => loginStatus(v, '$'),
   loginOK: (v: unknown): LoginOK => loginOK(v, '$'),
 };
