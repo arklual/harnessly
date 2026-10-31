@@ -15,6 +15,7 @@ export const RELEASES = [
   {
     id: '2026-10-31d',
     items: [
+      { key: 'chatgpt', icon: 'key-round' },
       { key: 'looks', icon: 'palette' },
       { key: 'notices', icon: 'bell' },
       { key: 'settings', icon: 'sliders-horizontal' },
