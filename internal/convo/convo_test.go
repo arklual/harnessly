@@ -1505,7 +1505,7 @@ func TestAppsCommand(t *testing.T) {
 	r.deps = func(d *Deps) {
 		d.AppsOK = func(ids []string) string {
 			for _, id := range ids {
-				if id != "acme.cashback" && id != "ticksly.mr-review" {
+				if id != "acme.cashback" && id != "acme.mr-review" {
 					return id
 				}
 			}
@@ -1518,10 +1518,10 @@ func TestAppsCommand(t *testing.T) {
 		cs, _ := r.rt.Conversations(context.Background())
 		return cs.Conversations[0]
 	}
-	if res := r.do(wire.ConversationAppsCmd{OpID: "a1", ID: r.id, Apps: []string{"acme.cashback", "ticksly.mr-review"}}); res.R != wire.ResultAccepted {
+	if res := r.do(wire.ConversationAppsCmd{OpID: "a1", ID: r.id, Apps: []string{"acme.cashback", "acme.mr-review"}}); res.R != wire.ResultAccepted {
 		t.Fatalf("apps: %+v", res)
 	}
-	if got := record().Apps; !slices.Equal(got, []string{"acme.cashback", "ticksly.mr-review"}) {
+	if got := record().Apps; !slices.Equal(got, []string{"acme.cashback", "acme.mr-review"}) {
 		t.Fatalf("record: %v", got)
 	}
 	if res := r.do(wire.ConversationAppsCmd{OpID: "a2", ID: r.id, Apps: []string{"acme.nope"}}); res.Code != wire.RefuseNotFound {

@@ -33,7 +33,7 @@ const cashback = `{
 }`
 
 const review = `{
-  "id": "ticksly.mr-review",
+  "id": "acme.mr-review",
   "name": "Ревью MR",
   "description": "Ревью по чек-листу команды, только чтение",
   "version": "0.1.0",

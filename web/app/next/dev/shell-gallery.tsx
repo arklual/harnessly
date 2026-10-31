@@ -324,7 +324,7 @@ const GalleryPane = ({
           onSignInRefresh={() => {}}
           theme="light"
           title={null}
-          pins={[{ text: 'my.test.ticksly.ru', name: 'Admin (test)' }]}
+          pins={[{ text: 'admin.example.com', name: 'Admin (test)' }]}
           visits={[]}
           onPin={() => {}}
           onUnpin={() => {}}
@@ -816,10 +816,10 @@ const Gallery = () => {
       designs={{
         rows: [
           { id: 'ostrovok', title: 'Досье отеля — хакатон Островка', kind: 'site' },
-          { id: 'q3', title: 'Три месяца, которые изменили Ticksly', kind: 'slides' },
+          { id: 'q3', title: 'Три месяца, которые изменили Acme', kind: 'slides' },
           { id: 'promo', title: 'Ролик к запуску', kind: 'video' },
-          { id: 'admin', title: 'Ticksly Admin — страницы', kind: 'site' },
-          { id: 'ds', title: 'Ticksly DS', kind: 'ds' },
+          { id: 'admin', title: 'Acme Admin — страницы', kind: 'site' },
+          { id: 'ds', title: 'Acme DS', kind: 'ds' },
           { id: 'pitch', title: 'Питч-дек', kind: 'slides' },
           { id: 'landing', title: 'Лендинг организатора', kind: 'site' },
         ],

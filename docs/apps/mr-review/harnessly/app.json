@@ -1,5 +1,5 @@
 {
-  "id": "ticksly.mr-review",
+  "id": "harnessly.mr-review",
   "name": "Ревью MR",
   "description": "Ревью мерж-реквеста в чате: читает дифф, ничего не правит и не пушит",
   "version": "0.1.0",

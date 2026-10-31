@@ -19,7 +19,7 @@ const port = (n: number, over: Partial<IListeningPort> = {}): IListeningPort => 
 
 const sources = (over: Partial<ISuggestSources> = {}): ISuggestSources => ({
   ports: [port(4400, { title: 'Admin dev' }), port(4401, { responding: false }), port(5000, { kind: 'api' })],
-  pins: [{ text: 'my.test.ticksly.ru', key: 'k' }],
+  pins: [{ text: 'admin.example.com', key: 'k' }],
   visits: ['example.org/docs', 'localhost:4400'],
   translate: () => 'Test admin',
   ...over,
