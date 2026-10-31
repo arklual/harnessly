@@ -1,5 +1,6 @@
 // The pages a person keeps one tap away in the browser tab, and the ones they went to lately. Pure: the store keeps them.
 import type { IAddress } from '@/next/features/pane/address';
+import { appConfig } from '@/platform/config';
 
 export interface IPin {
   /** The address as the bar shows it; it is also the pin's identity. */
@@ -10,12 +11,11 @@ export interface IPin {
   key?: string;
 }
 
-/** The test environments' fronts, as the repos name them (neposvyat-ui: my.test / my.e; the client's test host). */
-export const DEFAULT_PINS: readonly IPin[] = [
-  { text: 'my.test.ticksly.ru', key: 'next.pane.pinAdminTest' },
-  { text: 'my.e.ticksly.ru', key: 'next.pane.pinAdminExp' },
-  { text: 'test.ticksly.ru', key: 'next.pane.pinClientTest' },
-];
+/** The pages every person starts with: the installation names them (RUNTIME_DEFAULT_PINS), none by default. */
+export const defaultPins = (): readonly IPin[] =>
+  appConfig()
+    .defaultPins.filter((pin) => typeof pin?.text === 'string' && pin.text !== '')
+    .map((pin) => (pin.name ? { text: pin.text, name: pin.name } : { text: pin.text }));
 
 export const MAX_PINS = 30;
 export const MAX_VISITS = 30;

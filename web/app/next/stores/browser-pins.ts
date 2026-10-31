@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import {
   addPin,
-  DEFAULT_PINS,
+  defaultPins,
   parsePins,
   parseVisits,
   pushVisit,
@@ -43,7 +43,7 @@ export const pinsOf = (person: string): IPinsState => {
   const kept = states.get(person);
   if (kept) return kept;
   const loaded: IPinsState = {
-    pins: parsePins(read(`${PINS_KEY}:${person}`)) ?? DEFAULT_PINS,
+    pins: parsePins(read(`${PINS_KEY}:${person}`)) ?? defaultPins(),
     visits: parseVisits(read(`${VISITS_KEY}:${person}`)),
   };
   states.set(person, loaded);

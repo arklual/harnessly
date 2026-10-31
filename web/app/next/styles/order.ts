@@ -3,6 +3,7 @@
 // them by when a module first asks for them, which differs from the order they had as separate files. This module is
 // the first thing the interface imports, so this list is the cascade: the base first, the features after it.
 import '@/next/styles/tokens.css';
+import '@/next/styles/palettes.css';
 import '@/next/styles/base.css';
 import '@/next/styles/icons.css';
 import '@/next/styles/ui.css';

@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   addPin,
-  DEFAULT_PINS,
+  defaultPins,
   isPinned,
   MAX_VISITS,
   parsePins,
@@ -11,6 +11,20 @@ import {
   removePin,
   worthRemembering,
 } from '@/next/features/pane/pins';
+
+vi.mock('@/platform/config', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/platform/config')>();
+  return {
+    ...real,
+    appConfig: () => ({
+      ...real.appConfig(),
+      defaultPins: [
+        { text: 'admin.example.com', name: 'Admin' },
+        { text: 'shop.example.com', name: '' },
+      ],
+    }),
+  };
+});
 import { searchAddress } from '@/next/features/pane/address';
 
 describe('pins', () => {
@@ -28,8 +42,11 @@ describe('pins', () => {
     expect(pinLabel({ text: 'x.org' }, translate)).toBe('x.org');
   });
 
-  it('starts with the test fronts', () => {
-    expect(DEFAULT_PINS.map((p) => p.text)).toContain('my.test.ticksly.ru');
+  it('starts with the pages the installation names', () => {
+    expect(defaultPins()).toEqual([
+      { text: 'admin.example.com', name: 'Admin' },
+      { text: 'shop.example.com' },
+    ]);
   });
 
   it('reads what was saved, and nothing for a broken or absent record', () => {

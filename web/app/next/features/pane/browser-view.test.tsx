@@ -18,7 +18,7 @@ const props = (over: Partial<IBrowserViewProps> = {}): IBrowserViewProps => ({
   portsError: null,
   onRetryPorts: () => {},
   onWantPorts: () => {},
-  pins: [{ text: 'my.test.ticksly.ru', name: 'Test admin' }],
+  pins: [{ text: 'admin.example.com', name: 'Test admin' }],
   visits: ['example.org/docs'],
   onPin: () => {},
   onUnpin: () => {},
@@ -64,7 +64,7 @@ describe('BrowserView', () => {
     render(<BrowserView {...props({ onGo })} />);
     fireEvent.focus(field());
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
-      'Test adminmy.test.ticksly.ru',
+      'Test adminadmin.example.com',
       'example.org/docs',
     ]);
     fireEvent.keyDown(field(), { key: 'ArrowDown' });
@@ -93,7 +93,7 @@ describe('BrowserView', () => {
     render(<BrowserView {...props({ onGo })} />);
     fireEvent.click(screen.getByText('Test admin'));
     expect(onGo).toHaveBeenCalledWith(
-      expect.objectContaining({ text: 'my.test.ticksly.ru', title: 'Test admin' }),
+      expect.objectContaining({ text: 'admin.example.com', title: 'Test admin' }),
     );
   });
 
@@ -102,7 +102,7 @@ describe('BrowserView', () => {
     const onPin = vi.fn();
     const { rerender } = render(<BrowserView {...props({ onUnpin })} />);
     fireEvent.click(screen.getByLabelText('Unpin'));
-    expect(onUnpin).toHaveBeenCalledWith('my.test.ticksly.ru');
+    expect(onUnpin).toHaveBeenCalledWith('admin.example.com');
     rerender(<BrowserView {...props({ address: 'a.example.org', title: 'A', pins: [], onPin })} />);
     fireEvent.click(screen.getByLabelText('Pin this page'));
     expect(onPin).toHaveBeenCalledWith({ text: 'a.example.org', name: 'A' });

@@ -52,7 +52,7 @@ describe('guest config of a deck', () => {
     expect(c?.mediaBase).toBe('/s/tok/m/');
     expect(c?.seenUrl).toBe('/s/tok/seen');
   });
-  it('reads a video: its type, published formats and length (TCK-3231)', () => {
+  it('reads a video: its type, published formats and length', () => {
     const c = config({
       kind: 'slides',
       deck: {

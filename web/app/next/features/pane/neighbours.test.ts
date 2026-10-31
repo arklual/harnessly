@@ -19,8 +19,8 @@ const port = (n: number, over: Partial<IListeningPort> = {}): IListeningPort => 
 
 describe('repoRootOf', () => {
   it('cuts a monorepo app down to the repository', () => {
-    expect(repoRootOf('/home/u/ws/neposvyat-ui/apps/admin')).toBe('/home/u/ws/neposvyat-ui');
-    expect(repoRootOf('/home/u/ws/neposvyat-ui/')).toBe('/home/u/ws/neposvyat-ui');
+    expect(repoRootOf('/home/u/ws/shop-ui/apps/admin')).toBe('/home/u/ws/shop-ui');
+    expect(repoRootOf('/home/u/ws/shop-ui/')).toBe('/home/u/ws/shop-ui');
   });
   it('keeps a worktree as a root of its own', () => {
     expect(repoRootOf('/r/app/.worktrees/t1/apps/shell')).toBe('/r/app/.worktrees/t1');
@@ -55,11 +55,11 @@ describe('neighboursOf', () => {
 
   it('ties servers of one repository when they belong to no chat', () => {
     const all = [
-      port(6200, { cwd: '/ws/neposvyat-ui/apps/shell' }),
-      port(6201, { cwd: '/ws/neposvyat-ui/apps/admin' }),
+      port(6200, { cwd: '/ws/shop-ui/apps/shell' }),
+      port(6201, { cwd: '/ws/shop-ui/apps/admin' }),
       port(6300, { cwd: '/ws/other-repo' }),
       port(6400, { cwd: null }),
-      port(6500, { cwd: '/ws/neposvyat-ui/apps/x', group: 'chat' }),
+      port(6500, { cwd: '/ws/shop-ui/apps/x', group: 'chat' }),
     ];
     expect(neighboursOf(all, 6200)).toEqual([6201]);
   });
