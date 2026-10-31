@@ -367,6 +367,8 @@ Protocol 2 error strings start with a code and a colon. Codes and the hub's HTTP
 | `env.remove` | `{ name }` | `{ env: string[] }` |
 | `gitkey.ensure` | | `{ publicKey }` — `ssh-ed25519 … harnessly@<hostname>`; made once at `~/.ssh/harnessly_ed25519`, with a `Host *` `IdentityFile` entry added to `~/.ssh/config` |
 | `runtime.session` | `{ subject, name? }` (subject = the person's email) | `{ cookieName, token, expiresAt }` — a page session signed with the pair secret, 12 h |
+| `usage.read` | `{ epoch, after, max }` | `{ epoch, records, last, more }` — facts of spend, [usage.md](usage.md); only when `hello.features` has `usage` |
+| `usage.ack` | `{ epoch, seq }` | `{}` — [usage.md](usage.md) |
 | `tunnel.open` | v1, unchanged; target `runtime` only for the hub (passes the policy's route filter) | v1 |
 
 The v1 operations (`transcripts.*`, `state.*`, `conversations.start`, `docs.*`, `design.*`, `eval.*`, `status.send`)
@@ -380,6 +382,7 @@ stay for the closed cluster. The hub does not call them; on a hub link they answ
 | `login` | `{ login: Login }` | each state change of a login |
 | `agents` | `{ agents: AgentStatus[] }` | after an install, login, key change, and when a periodic check (every 5 min) differs |
 | `preflight` | `{ report: PreflightReport }` | after connect and every 30 min |
+| `usage.available` | `{ epoch, seq }` | new spend facts in the outbox ([usage.md](usage.md)), at most every 10 s, and after connect |
 | `policy` | `{ policy: Policy }` | the policy file or the kill switch changed (the kill switch then closes the link) |
 
 ### Types
