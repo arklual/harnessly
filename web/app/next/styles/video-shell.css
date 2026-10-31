@@ -230,15 +230,6 @@
   gap: 6px;
 }
 
-/* Create: the choices under the field */
-.hx-video-opts {
-  width: min(640px, 100%);
-  margin-top: 14px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 16px;
-}
-
 @media (max-width: 960px) {
   .hx-video-render {
     right: 14px;
@@ -257,9 +248,5 @@
   .hx-video__bar [data-k='format'],
   .hx-video__bar [data-k='source'] {
     flex: 0 1 auto;
-  }
-  .hx-video-opts .hx-segmented {
-    max-width: 100%;
-    overflow-x: auto;
   }
 }
