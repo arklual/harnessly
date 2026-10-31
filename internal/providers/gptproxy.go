@@ -458,11 +458,14 @@ func (s *proxySupervisor) runOnce(tell func(error)) (up bool, err error) {
 // terminate asks the proxy to stop, and kills it if it has not after proxyStopWait.
 func terminate(cmd *exec.Cmd, exited <-chan error) {
 	_ = cmd.Process.Signal(syscall.SIGTERM)
+	// The exit status of a proxy asked to stop says nothing the supervisor acts on.
 	select {
-	case <-exited:
+	case err := <-exited:
+		_ = err
 	case <-time.After(proxyStopWait):
 		_ = cmd.Process.Kill()
-		<-exited
+		err := <-exited
+		_ = err
 	}
 }
 
