@@ -1,4 +1,8 @@
 {
+  "next.whatsNew.2026-10-31c.createField.title": "A new deck's and video's field works like the chat's",
+  "next.whatsNew.2026-10-31c.createField.text": "The field grows with the text and sends with the round button on the right. The design system, length, tone, prompter and video formats are behind one «Settings» button that says what is picked.",
+  "next.whatsNew.2026-10-31c.shortMessage.title": "Short messages stay whole",
+  "next.whatsNew.2026-10-31c.shortMessage.text": "A message of a couple of letters no longer stacks one letter per line.",
   "next.whatsNew.2026-10-31b.apps.title": "Apps in a chat",
   "next.whatsNew.2026-10-31b.apps.text": "Ask the agent to turn an app on, such as MR review: it gets the app's instructions and skills, and cannot do what the app forbids.",
   "next.whatsNew.title": "What's new",

@@ -22,9 +22,16 @@ vi.mock('@/next/bindings/use-uploads', () => ({
     reset: vi.fn(),
   }),
 }));
-vi.mock('@/next/features/designly/ds-picker', () => ({ default: () => <div data-testid="ds" /> }));
 
 vi.setConfig({ testTimeout: 30000 });
+// The settings panel asks whether the window is a phone's (a sheet) or wide (a popover).
+window.matchMedia ??= ((query: string) =>
+  ({
+    matches: false,
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }) as unknown as MediaQueryList) as typeof window.matchMedia;
 
 const { default: VideoCreate } = await import('@/next/features/designly/video/video-create');
 
@@ -38,12 +45,13 @@ describe('VideoCreate', () => {
     text = 'A promo of the new tariff';
     const onCreate = vi.fn().mockResolvedValue(undefined);
     render(<VideoCreate machine={'m1' as MachineId} systems={[]} onBack={vi.fn()} onCreate={onCreate} />);
-    const groups = document.querySelectorAll('[role="radiogroup"]');
-    fireEvent.click(groups[0].querySelectorAll('button')[2]);
-    const lengths = groups[1];
-    fireEvent.click(lengths.querySelectorAll('button')[2]);
+    // Everything but the brief is in the settings: the design system, the formats, the length and the subtitles.
     fireEvent.click(document.querySelector('.hx-deck-chip') as HTMLElement);
-    fireEvent.click(document.querySelector('[data-variant="primary"]') as HTMLElement);
+    const groups = document.querySelectorAll('.hx-deck-set [role="radiogroup"]');
+    fireEvent.click(groups[1].querySelectorAll('button')[2]);
+    fireEvent.click(groups[2].querySelectorAll('button')[2]);
+    fireEvent.click(document.querySelector('.hx-deck-set [role="switch"]') as HTMLElement);
+    fireEvent.click(document.querySelector('.hx-round[data-variant="accent"]') as HTMLElement);
     await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(1));
     expect(onCreate.mock.calls[0][0]).toEqual({
       title: 'A promo of the new tariff',
@@ -57,7 +65,7 @@ describe('VideoCreate', () => {
   it('sends nothing for an empty brief', () => {
     const onCreate = vi.fn();
     render(<VideoCreate machine={'m1' as MachineId} systems={[]} onBack={vi.fn()} onCreate={onCreate} />);
-    fireEvent.click(document.querySelector('[data-variant="primary"]') as HTMLElement);
+    fireEvent.click(document.querySelector('.hx-round[data-variant="accent"]') as HTMLElement);
     expect(onCreate).not.toHaveBeenCalled();
   });
 });
