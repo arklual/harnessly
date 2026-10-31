@@ -310,6 +310,7 @@ export const OPS = [
   'conversation.create',
   'conversation.rename',
   'conversation.pin',
+  'conversation.apps',
   'conversation.move',
   'conversation.delete',
   'conversation.restore',
@@ -1253,6 +1254,7 @@ export interface Conversation {
   gate: { kind: GateKind; id: string } | null; // the open gate; its details are in the conv channel
   goal?: Goal; // the agent's /goal; absent when it has none
   launch?: Launch; // set on a chat started with others by one prompt on several models
+  apps?: string[]; // the installed apps turned on in this chat; absent when none is on
   recap?: Recap; // Claude's latest recap; absent when it has none
   bgAgents?: number; // background work it waits for, all kinds together (subagents, commands, monitors, a wakeup); absent when none — the chat is at work, not done
   bgWait?: BgWait; // what bgAgents is made of; absent when it waits for nothing
@@ -1837,6 +1839,7 @@ export interface CommandBodies {
   'conversation.rename': OpBody & { id: ConvId; title: string };
   'conversation.retitle': OpBody & { id: ConvId };
   'conversation.pin': OpBody & { id: ConvId; pinned: boolean };
+  'conversation.apps': OpBody & { id: ConvId; apps: string[] };
   'conversation.move': OpBody & { id: ConvId; projectId: string | null };
   'conversation.delete': OpBody & { id: ConvId; force?: boolean };
   'conversation.restore': OpBody & { id: ConvId };
@@ -2690,6 +2693,7 @@ const conversation: Decoder<Conversation> = object(
   {
     goal,
     launch,
+    apps: array(id),
     recap,
     pendingModel,
     modelLog: array(modelSwitch),
@@ -3134,6 +3138,7 @@ const commandBodies: { [K in Op]: Decoder<CommandBodies[K]> } = {
   'conversation.rename': object({ opId: id, id: convId, title: str }),
   'conversation.retitle': object({ opId: id, id: convId }),
   'conversation.pin': object({ opId: id, id: convId, pinned: bool }),
+  'conversation.apps': object({ opId: id, id: convId, apps: array(id) }),
   'conversation.move': object({ opId: id, id: convId, projectId: nullable(id) }),
   'conversation.delete': object({ opId: id, id: convId }, { force: bool }),
   'conversation.restore': object({ opId: id, id: convId }),

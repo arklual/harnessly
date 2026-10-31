@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"github.com/ly-solutions/harnessly/internal/apps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -136,6 +137,7 @@ func newCoreAgents(c coreAgentsConfig) *coreAgents {
 			EditorScript:    editor,
 			HumanEditorVar:  c.HumanEditorVar,
 			Profiles:        launcher,
+			Apps:            &apps.Launcher{Registry: apps.Open(c.DataDir), GuardCommand: appGuardCommand()},
 		},
 		codexLauncher:  filepath.Join(c.DataDir, "codex-launcher.js"),
 		launcherScript: launcherScriptConfig(c),

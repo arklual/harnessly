@@ -61,6 +61,17 @@ PUBLISH A SITE
   harnessly site list|versions|rollback    see the sites, their versions, go back to an earlier one
                                     needs --url (the hub) and a deploy token; harnessly site --help has the rest
 
+APPS (an app is a Claude Code plugin plus harnessly/app.json: instructions, skills, MCP, views; turned on per chat)
+  harnessly app new ID [--template chat|pane-chat] [--dir DIR]
+                                    write a new package that passes validate, e.g. harnessly app new acme.cashback
+  harnessly app validate [DIR] [--strict]
+                                    check the package; each problem names its field (--strict: warnings fail too)
+  harnessly app dev [DIR]           install the folder itself for development: a chat started after an edit gets it
+  harnessly app install [DIR]       install a copy of the package on this machine
+  harnessly app list | remove ID    the installed apps; uninstall one
+  harnessly app enable|disable ID
+                                    turn an app on or off in this chat (the agent gets it when it starts next)
+
 SECRETS (the safe of this machine: tokens and keys the person put in, outside the chat)
   harnessly secret list             the names in the safe and when each was put and last used (never a value)
   harnessly secret ask NAME --why "what it is for" [--replace]
@@ -160,6 +171,19 @@ the icon beside it downloads the file. The right pane opens it by itself once.
 Deliver only a file the person asked to receive ("put it in a zip", "send me the docx"), not every file you wrote or
 changed: those stay in the Files tab and make no card. The file must lie inside the workspace (or /tmp).
 Run it again after you change the file, to hand over the new version.
+`,
+	"app": `harnessly app new|validate|dev|install|list|remove|enable|disable
+
+An app is a package: a Claude Code plugin (instructions.md, skills/, commands/, .mcp.json) plus the manifest
+harnessly/app.json that says where it works (targets: chat, pane, app, sinopia.<kind>), what it may do (permissions)
+and what the agent of a chat gets while it is on (agent: instructions, skills, mcp, tools).
+
+  harnessly app new acme.cashback --template pane-chat
+  harnessly app validate ./cashback --strict
+  harnessly app dev ./cashback          # the folder itself, for writing it
+  harnessly app install ./cashback      # a copy: later edits do not reach it
+  harnessly app enable acme.cashback    # in the chat this tab runs
+  harnessly app list --json
 `,
 	"secret": `harnessly secret list|ask|run|file
 
