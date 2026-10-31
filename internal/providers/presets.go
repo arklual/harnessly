@@ -1,6 +1,7 @@
-// Package providers holds the backend profiles: another vendor's models (Kimi, GLM, Grok) behind an agent CLI the
+// Package providers holds the backend profiles: another vendor's models (Kimi, GLM, Grok, GPT) behind an agent CLI the
 // machine already runs. A profile is no Provider: Kimi and GLM run through Claude Code on a settings file of their own,
-// Grok through Codex with an `xai` provider. The presets here are data; the person picks one and gives a key, and never
+// Grok through Codex with an `xai` provider, GPT through Claude Code on a local CLIProxyAPI that turns its requests into
+// the ChatGPT backend's (GPTProxy). The presets here are data; the person picks one and gives a key, and never
 // types an address, so a key cannot be pointed at a host the runtime does not know.
 package providers
 
@@ -46,6 +47,9 @@ type Preset struct {
 	// Relayed: Codex reaches the vendor through the runtime's Relay, which holds the credential and turns Codex's
 	// requests into what the vendor takes. Without a relay on the launcher it goes straight to BaseURL with the key.
 	Relayed bool
+	// Switched: the profile takes no key. The person turns it on (Store.Switches), and Claude Code is pointed at the
+	// local proxy the switch keeps; BaseURL is where the proxy's requests end up.
+	Switched bool
 }
 
 const million = 1 << 20
@@ -53,6 +57,7 @@ const million = 1 << 20
 var (
 	lowHighMax  = []wire.Effort{wire.EffortLow, wire.EffortHigh, wire.EffortMax}
 	grokEfforts = []wire.Effort{wire.EffortLow, wire.EffortMedium, wire.EffortHigh, wire.EffortXHigh}
+	gptEfforts  = []wire.Effort{wire.EffortLow, wire.EffortMedium, wire.EffortHigh, wire.EffortXHigh, wire.EffortMax}
 )
 
 var presets = []Preset{
@@ -109,6 +114,20 @@ var presets = []Preset{
 		},
 		Small: "grok-build-0.1", Test: "grok-build-0.1",
 		KeyEnv: "XAI_API_KEY", Relayed: true,
+	},
+	{
+		// The models of a ChatGPT subscription as `codex debug models` lists them (10.2026). The windows are the 95% of
+		// the context Codex itself fills; the default efforts are the backend's own.
+		ID: "gpt", Label: "GPT · подписка ChatGPT", Vendor: wire.VendorGPT, Via: wire.ProviderClaude,
+		BaseURL: "https://chatgpt.com/backend-api/codex", Host: "chatgpt.com", Hint: "Через Claude Code: вход Codex CLI по подписке ChatGPT",
+		Models: []Model{
+			{ID: "gpt-6.1-sol", Label: "GPT-6.1 Sol", Hint: "Основная модель для кода", Window: 475_000, Efforts: gptEfforts, DefaultEffort: wire.EffortLow},
+			{ID: "gpt-6-astra", Label: "GPT-6 Astra", Hint: "Для самых сложных задач", Window: 258_400, Efforts: gptEfforts, DefaultEffort: wire.EffortMedium},
+			{ID: "gpt-6.1-terra", Label: "GPT-6.1 Terra", Window: 475_000, Efforts: gptEfforts, DefaultEffort: wire.EffortLow},
+			{ID: "gpt-6-luna", Label: "GPT-6 Luna", Hint: "Быстрая и дешёвая", Window: 258_400, Efforts: gptEfforts, DefaultEffort: wire.EffortMedium},
+		},
+		Small: "gpt-6-luna", Test: "gpt-6-luna",
+		Switched: true,
 	},
 }
 

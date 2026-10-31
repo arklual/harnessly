@@ -22,6 +22,8 @@ var (
 	ErrNotClaude = errors.New("providers: the profile does not run through Claude Code")
 	// ErrUnknownModel: the model is none of the preset's.
 	ErrUnknownModel = errors.New("providers: the preset has no such model")
+	// ErrSwitchOff: the profile's switch is off, or its proxy has no address yet.
+	ErrSwitchOff = errors.New("providers: the profile is switched off")
 
 	slugRe = regexp.MustCompile(`[^a-z0-9]+`)
 )
@@ -29,9 +31,12 @@ var (
 // ClaudeEnv is the environment block of a profile's Claude Code settings for a chat on model. Every variable that could
 // carry an Anthropic credential to the vendor is blanked or stubbed; the vendor's key is not here, it is read from a
 // file by apiKeyHelper.
-func (p Preset) ClaudeEnv(model Model) map[string]string {
+func (p Preset) ClaudeEnv(model Model) map[string]string { return p.claudeEnv(p.BaseURL, model) }
+
+// claudeEnv is ClaudeEnv with Claude Code sent to base: a switched profile's proxy.
+func (p Preset) claudeEnv(base string, model Model) map[string]string {
 	env := map[string]string{
-		"ANTHROPIC_BASE_URL":                       strings.TrimRight(p.BaseURL, "/"),
+		"ANTHROPIC_BASE_URL":                       strings.TrimRight(base, "/"),
 		"ANTHROPIC_MODEL":                          model.ID,
 		"ANTHROPIC_DEFAULT_OPUS_MODEL":             model.ID,
 		"ANTHROPIC_DEFAULT_SONNET_MODEL":           model.ID,
@@ -53,7 +58,7 @@ func (p Preset) ClaudeEnv(model Model) map[string]string {
 // profile and a model, and gives its path. It is a copy of the hooks settings file (hooksPath) with the profile's
 // environment and an apiKeyHelper that reads the key from its file; a variable the hooks file already had in `env` is
 // kept unless the profile sets it. The key itself is never written here. The file is named after the profile and the
-// model, because the context window is the model's.
+// model, because the context window is the model's. A switched profile's chat goes to its proxy, with the proxy's key.
 func (s *Store) SettingsFile(id, model, hooksPath string) (string, error) {
 	p, ok := Find(id)
 	if !ok {
@@ -65,6 +70,17 @@ func (s *Store) SettingsFile(id, model, hooksPath string) (string, error) {
 	m, ok := p.ModelOf(model)
 	if !ok {
 		return "", ErrUnknownModel
+	}
+	base, keyFile := p.BaseURL, s.KeyFile(id)
+	if p.Switched {
+		sw := s.SwitchOf(id)
+		var ok bool
+		if sw != nil {
+			base, keyFile, ok = sw.Endpoint()
+		}
+		if !ok {
+			return "", ErrSwitchOff
+		}
 	}
 	raw, err := os.ReadFile(hooksPath)
 	if err != nil {
@@ -80,11 +96,11 @@ func (s *Store) SettingsFile(id, model, hooksPath string) (string, error) {
 			env[k] = v
 		}
 	}
-	for k, v := range p.ClaudeEnv(m) {
+	for k, v := range p.claudeEnv(base, m) {
 		env[k] = v
 	}
 	settings["env"] = env
-	settings["apiKeyHelper"] = "cat " + shellQuote(s.KeyFile(id))
+	settings["apiKeyHelper"] = "cat " + shellQuote(keyFile)
 	body, err := json.MarshalIndent(settings, "", "  ")
 	if err != nil {
 		return "", err
