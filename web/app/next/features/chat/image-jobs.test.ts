@@ -25,7 +25,7 @@ const job = (over: Partial<IImageJob> = {}): IImageJob => ({
 
 describe('the picture card', () => {
   it('finds the job of a pending call by its brief and start, and of a later call by its id', () => {
-    const jobs = [job({ id: 'old', startedAt: 1 }), job({ id: 'mine', startedAt: 2000 })];
+    const jobs = [job({ id: 'old', startedAt: 1500 - 60_000 }), job({ id: 'mine', startedAt: 2000 })];
     expect(jobOf(jobs, images(), 1500)?.id).toBe('mine');
     expect(jobOf(jobs, images({ jobId: 'old' }), 1500)?.id).toBe('old');
     expect(jobOf(jobs, images({ prompt: 'a cat' }), 1500)).toBeNull();

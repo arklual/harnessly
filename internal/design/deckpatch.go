@@ -878,7 +878,7 @@ func (a *API) DeckPatch(r *http.Request) Answer {
 // what was there before is kept, and the edit is a version of its own. rev is the board's time after the edit.
 func (l *Library) patchDeckBoard(req DeckPatchRequest, now time.Time) (int64, string, error) {
 	var page Page
-	ok := true
+	var ok bool
 	if req.Page == "" {
 		// A board named by its file (the canvas): it must be a root board file of the project, not a path.
 		page, ok = Page{File: req.File}, !strings.ContainsAny(req.File, "\\\x00") && req.File != "." && req.File != ".."
