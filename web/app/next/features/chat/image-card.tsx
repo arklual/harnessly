@@ -139,7 +139,7 @@ const Card = ({ host, entry }: { host: IImageHost; entry: ImageEntry }) => {
     setViewing((viewing + delta + files.length) % files.length);
   };
   return (
-    <div className="hx-imgs" data-cols={cols} data-shape={shape ?? undefined}>
+    <div className="hx-imgs" data-cols={cols} data-count={view.tiles.length} data-shape={shape ?? undefined}>
       {view.tiles.length > 0 && (
         <div className="hx-imgs__grid">
           {view.tiles.map((path, i) => (
