@@ -263,8 +263,11 @@ func (c *cli) designMigrate(args []string) error {
 
 // hook runs a hook of an agent: its input on stdin, its answer on stdout.
 func (c *cli) hook(args []string) error {
-	if len(args) != 1 || (args[0] != "design-guard" && args[0] != "design-release") {
-		return usageErr("hook design-guard|design-release")
+	if len(args) != 1 || (args[0] != "design-guard" && args[0] != "design-release" && args[0] != "app-guard") {
+		return usageErr("hook design-guard|design-release|app-guard")
+	}
+	if args[0] == "app-guard" {
+		return c.appGuard()
 	}
 	if args[0] == "design-release" {
 		c.releaseLeases()

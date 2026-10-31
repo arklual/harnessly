@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/ly-solutions/harnessly/internal/apps"
 	"github.com/ly-solutions/harnessly/internal/history"
 	"net/http"
 	"os"
@@ -154,6 +155,7 @@ func newV2Live(d deps, c *core) *v2Live {
 		Uploads: v2Uploads{uploads}, Refs: v2Refs{v}, Store: convo.NewStore(filepath.Join(d.DataDir, "v2")), Log: v2Log{}, Limits: wire.DefaultLimits, Models: v.machine.modelsOf, Background: v2Background{reader: c.bg, flows: &workflows.Reader{}}, Meta: &sessionmeta.Reader{}, Shots: &shots.Reader{}, PictureRoots: []string{shots.ScratchRoot(), uploadsDir(d), uploads.Dir}, Titler: newV2Titler(os.Getenv("RUNTIME_SIDE_CHAT_CONFIG"), agentEnvDir(d.DataDir)).Title, Closer: v2Closer{v}, DefaultCwd: d.WorkspaceRoot,
 		Terminals: terminals, IdleStop: func() time.Duration { return runtimeSettings.RuntimeSettings().IdleStop.After() },
 		TerminalOff: chatGuard.Off,
+		AppsOK:      appsOK(apps.Open(d.DataDir)),
 		Rewinder:    v2Rewinder{c},
 		Window:      v2Window(&history.Stats{Dir: filepath.Join(d.DataDir, "session-stats")}),
 		AutoContinue: func() (bool, bool) {
@@ -615,6 +617,15 @@ func (l *v2Launcher) Launch(req convo.LaunchRequest) error {
 			chosen.Ultracode = true
 		}
 	}
+	if len(req.Apps) > 0 {
+		if req.Provider != wire.ProviderClaude {
+			return errors.New("apps run in Claude Code chats only")
+		}
+		if chosen == nil {
+			chosen = &agents.Launch{}
+		}
+		chosen.Apps = append([]string(nil), req.Apps...)
+	}
 	var files []string
 	if f, ok := l.promptFiles.Load(req.Cwd); ok {
 		files = f.([]string)
@@ -680,6 +691,10 @@ func (l *v2Launcher) Resume(conv wire.Conversation) error {
 		return errors.New("the tab does not remember the conversation's profile " + conv.Model.Profile)
 	}
 	if err := profileKeyGone(l.v.profiles, conv); err != nil {
+		return err
+	}
+	// The apps on in the chat come back with it: the tab's launch is what the resume reads (internal/apps).
+	if err := c.store.SetTabLaunchApps(conv.Session, conv.Apps); err != nil {
 		return err
 	}
 	switch got := c.resumeForQueue(tab); got {

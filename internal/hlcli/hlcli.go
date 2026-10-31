@@ -219,6 +219,8 @@ func (c *cli) run(args []string) error {
 		return c.secret(rest)
 	case "site", "sites":
 		return c.site(rest)
+	case "app", "apps":
+		return c.app(rest)
 	}
 	return usageErr("unknown command %q", cmd)
 }
