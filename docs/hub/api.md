@@ -369,6 +369,7 @@ Protocol 2 error strings start with a code and a colon. Codes and the hub's HTTP
 | `runtime.session` | `{ subject, name? }` (subject = the person's email) | `{ cookieName, token, expiresAt }` — a page session signed with the pair secret, 12 h |
 | `usage.read` | `{ epoch, after, max }` | `{ epoch, records, last, more }` — facts of spend, [usage.md](usage.md); only when `hello.features` has `usage` |
 | `usage.ack` | `{ epoch, seq }` | `{}` — [usage.md](usage.md) |
+| `budget.set` | `{ version, mode, issuedAt, entries }` | `{ version }` — the limits the machine applies, [limits.md](limits.md#on-the-machine); only when `hello.features` has `budget` |
 | `tunnel.open` | v1, unchanged; target `runtime` only for the hub (passes the policy's route filter) | v1 |
 
 The v1 operations (`transcripts.*`, `state.*`, `conversations.start`, `docs.*`, `design.*`, `eval.*`, `status.send`)
@@ -396,6 +397,7 @@ type Hello = {
   os: 'linux' | 'darwin'; arch: 'amd64' | 'arm64';
   profile: Profile;
   policy: Policy;
+  budgetVersion?: number;      // with "budget": the version of the limits list the machine holds (limits.md)
 };
 
 type Policy = {
@@ -719,6 +721,7 @@ requests already carry the base path and pass the route filter unchanged, `X-For
 | `HUB_SECRET_KEY` | | at least 32 characters: seals the spaces' SSH keys; empty: a `secret_key` file in `HUB_DATA_DIR` |
 | `HUB_ORGS` | `off` | organizations, tenants and teams ([orgs.md](orgs.md)): `off` — the schema is there, the hub behaves as before; `shadow` — the new endpoints answer instance administrators only (checking, `hub seed`); `on` — everyone |
 | `HUB_USAGE_INGEST` | `off` | `on`: the hub pulls the machines' spend facts ([usage.md](usage.md)) and keeps the price list; `off`: it never asks |
+| `HUB_LIMITS_ENFORCE` | `off` | limits on machines ([limits.md](limits.md#enforcement)): `off` — computed and shown only; `warn` — machines notify; `stop` — machines do not start chats past a limit |
 | `HUB_MIN_AGENT_VERSION` | | refuse older agents (426 / 4012) |
 | `HUB_TERMS_URL` | | shown under the sign-up |
 | `HUB_WEB_DIR` | | serve the UI from this folder instead of the embedded files (development) |

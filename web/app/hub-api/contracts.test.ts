@@ -7,6 +7,8 @@ import type * as A from './analytics';
 import * as as_ from './analytics.schema';
 import type * as C from './common';
 import * as cs from './common.schema';
+import type * as L from './limits';
+import * as ls from './limits.schema';
 import type * as O from './orgs';
 import * as os from './orgs.schema';
 import { assertType, type Equal, type Infer, type Schema } from './schema';
@@ -49,6 +51,15 @@ assertType<Equal<Infer<typeof as_.meUsageResponse>, A.MeUsageResponse>>(true);
 assertType<Equal<Infer<typeof as_.meSessionsResponse>, A.MeSessionsResponse>>(true);
 assertType<Equal<Infer<typeof as_.limitRequestResponse>, A.LimitRequestResponse>>(true);
 
+assertType<Equal<Infer<typeof ls.limitRule>, L.LimitRule>>(true);
+assertType<Equal<Infer<typeof ls.effectiveLimit>, L.EffectiveLimit>>(true);
+assertType<Equal<Infer<typeof ls.personLimits>, L.PersonLimits>>(true);
+assertType<Equal<Infer<typeof ls.limitsResponse>, L.LimitsResponse>>(true);
+assertType<Equal<Infer<typeof ls.putLimitRequest>, L.PutLimitRequest>>(true);
+assertType<Equal<Infer<typeof ls.putLimitResponse>, L.PutLimitResponse>>(true);
+assertType<Equal<Infer<typeof ls.machineBudget>, L.MachineBudget>>(true);
+assertType<Equal<Infer<typeof ls.meLimitsResponse>, L.MeLimitsResponse>>(true);
+
 const fixtures = import.meta.glob<unknown>('./fixtures/**/*.json', { eager: true, import: 'default' });
 
 // Which schema each fixture file is checked against, by its path under fixtures/.
@@ -74,6 +85,9 @@ const schemaOf: Record<string, Schema<unknown>> = {
   'analytics/me-sessions-member.json': as_.meSessionsResponse,
   'analytics/me-kpis-member.json': as_.kpisResponse,
   'analytics/limit-request.json': as_.limitRequestResponse,
+  'limits/vera.json': ls.meLimitsResponse,
+  'limits/team-lead.json': ls.limitsResponse,
+  'limits/put.json': ls.putLimitResponse,
 };
 
 describe('hub contract fixtures', () => {
@@ -81,6 +95,14 @@ describe('hub contract fixtures', () => {
     for (const f of ['analytics/kpis-admin.json', 'analytics/me-kpis-member.json']) {
       const kpis = (fixtures[`./fixtures/${f}`] as A.KpisResponse).kpis.map((k) => k.kpi);
       expect(new Set(kpis).size, f).toBe(12);
+    }
+  });
+  it('the effective limit names its binding rule first, and the rule exists', () => {
+    const me = fixtures['./fixtures/limits/vera.json'] as L.MeLimitsResponse;
+    const ids = new Set(me.rules.map((r) => r.id));
+    for (const e of me.effective) {
+      expect(e.ruleIds[0]).toBe(e.bindingRuleId);
+      expect(e.ruleIds.every((id) => ids.has(id))).toBe(true);
     }
   });
   it('every fixture has a schema', () => {
