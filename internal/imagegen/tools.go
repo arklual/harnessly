@@ -104,7 +104,7 @@ func (t Tools) Call(ctx context.Context, name string, args *jsvalue.Object) *jsv
 		if t.Allowed != nil && !t.Allowed(to) {
 			return mcpserver.TextResult("refused: save_to must be inside the workspace", true)
 		}
-		req.CopyTo = to
+		req.CopyTo, req.SaveOK = to, t.Allowed
 	}
 	snap, err := t.S.Start(req)
 	if err != nil {

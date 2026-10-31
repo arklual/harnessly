@@ -47,6 +47,7 @@ func imageJobs(d deps) *imagegen.Service {
 			CodexHome: env("CODEX_HOME", filepath.Join(d.Home, ".codex")),
 			Env:       func() []string { return withAgentEnv(os.Environ(), envDir, agents.Codex) },
 		}
+
 	})
 	return imageJobsSvc
 }
@@ -100,7 +101,7 @@ func serveImages(s *imagegen.Service, w http.ResponseWriter, r *http.Request) {
 			writeImagesJSON(w, http.StatusBadRequest, map[string]string{"error": "the body is not a picture request"})
 			return
 		}
-		req.CopyTo, req.Name = "", ""
+		req.CopyTo, req.Name, req.SaveOK = "", "", nil
 		snap, err := s.Start(req)
 		if err != nil {
 			status := http.StatusInternalServerError

@@ -31,7 +31,7 @@ func TestJobCollectsPicturesAsTheyAreDrawn(t *testing.T) {
 	s := &Service{Dir: t.TempDir(), CodexHome: home, Binary: fakeCodex(t, home, 2, "done"),
 		Changed: func(sn Snapshot) { seen = append(seen, len(sn.Images)) }}
 	copyTo := filepath.Join(t.TempDir(), "out")
-	snap, err := s.Start(Request{Prompt: "a cat", Count: 2, CopyTo: copyTo, Name: "cat pic"})
+	snap, err := s.Start(Request{Prompt: "a cat", Count: 2, CopyTo: copyTo, Name: "cat pic", SaveOK: func(string) bool { return true }})
 	if err != nil {
 		t.Fatal(err)
 	}

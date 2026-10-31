@@ -69,6 +69,9 @@ type Request struct {
 	Owner string `json:"owner,omitempty"`
 	// CopyTo is a folder the pictures are also copied into ("" for none), as <Name>-<n>.png.
 	CopyTo string `json:"copyTo,omitempty"`
+	// SaveOK says, right before each copy, whether CopyTo (its links followed) may still receive the pictures; a
+	// request with CopyTo and no SaveOK copies nothing.
+	SaveOK func(real string) bool `json:"-"`
 	Name   string `json:"name,omitempty"`
 }
 
@@ -155,22 +158,21 @@ func (s *Service) Start(r Request) (Snapshot, error) {
 		return Snapshot{}, err
 	}
 	id := newID()
-	s.mu.Lock()
-	running := 0
-	for _, j := range s.jobs {
-		if j.snap.State == Running {
-			running++
-		}
-	}
-	s.mu.Unlock()
-	if running >= MaxRunning {
-		return Snapshot{}, fmt.Errorf("%w: %d jobs are drawing already, wait for one to end", ErrBusy, running)
-	}
 	j := &job{done: make(chan struct{}), snap: Snapshot{
 		ID: id, Prompt: r.Prompt, Count: r.Count, Shape: r.Shape, Conv: r.Conv, Owner: r.Owner, State: Running,
 		Images: []Image{}, StartedAt: time.Now().UnixMilli(),
 	}}
 	s.mu.Lock()
+	running := 0
+	for _, other := range s.jobs {
+		if other.snap.State == Running {
+			running++
+		}
+	}
+	if running >= MaxRunning {
+		s.mu.Unlock()
+		return Snapshot{}, fmt.Errorf("%w: %d jobs are drawing already, wait for one to end", ErrBusy, running)
+	}
 	if s.jobs == nil {
 		s.jobs = map[string]*job{}
 	}
@@ -370,8 +372,8 @@ func (s *Service) run(j *job, r Request) {
 					name = "image-" + j.snap.ID[:6]
 				}
 				c := filepath.Join(r.CopyTo, fmt.Sprintf("%s-%d%s", name, n, filepath.Ext(f)))
-				if os.MkdirAll(r.CopyTo, 0o755) == nil && copyFile(f, c) == nil {
-					im.Copy = c
+				if dir, ok := saveDir(r.CopyTo, r.SaveOK); ok && copyFile(f, filepath.Join(dir, filepath.Base(c))) == nil {
+					im.Copy = filepath.Join(dir, filepath.Base(c))
 				}
 			}
 			s.update(j, func(sn *Snapshot) { sn.Images = append(sn.Images, im) })
@@ -501,6 +503,24 @@ func isPicture(name string) bool {
 		return true
 	}
 	return false
+}
+
+// saveDir makes the CopyTo folder and gives it with its links followed, when it may still receive the pictures.
+func saveDir(dir string, ok func(string) bool) (string, bool) {
+	if ok == nil {
+		return "", false
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", false
+	}
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", false
+	}
+	if !ok(real) {
+		return "", false
+	}
+	return real, true
 }
 
 func copyFile(src, dst string) error {
