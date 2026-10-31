@@ -19,6 +19,10 @@ import (
 )
 
 const (
+	OrgsOff    = "off"
+	OrgsShadow = "shadow"
+	OrgsOn     = "on"
+
 	EditionSelfHosted = "self-hosted"
 	EditionCloud      = "cloud"
 	SignupOpen        = "open"
@@ -91,9 +95,12 @@ type Config struct {
 	// the data folder.
 	SecretKey       string
 	MinAgentVersion string
-	TermsURL        string
-	WebDir          string
-	LogLevel        string
+	// Orgs (HUB_ORGS) is how far organizations are switched on: OrgsOff (the schema is there, the hub behaves as before),
+	// OrgsShadow (the new endpoints answer instance administrators only: checking and seeding), OrgsOn (everyone).
+	Orgs     string
+	TermsURL string
+	WebDir   string
+	LogLevel string
 }
 
 // SitesS3 is an S3-compatible bucket for the sites' files (MinIO, Selectel). Endpoint empty: a folder.
@@ -302,6 +309,11 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	case "off", "false", "0", "no":
 	default:
 		bad("HUB_SSH must be on or off")
+	}
+	switch c.Orgs = strings.ToLower(def("HUB_ORGS", OrgsOff)); c.Orgs {
+	case OrgsOff, OrgsShadow, OrgsOn:
+	default:
+		bad("HUB_ORGS must be off, shadow or on, got %q", c.Orgs)
 	}
 	switch strings.ToLower(def("HUB_SSH_ALLOW_PRIVATE", "off")) {
 	case "on", "true", "1", "yes":
