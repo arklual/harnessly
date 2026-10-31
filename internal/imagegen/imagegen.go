@@ -72,7 +72,7 @@ type Request struct {
 	// SaveOK says, right before each copy, whether CopyTo (its links followed) may still receive the pictures; a
 	// request with CopyTo and no SaveOK copies nothing.
 	SaveOK func(real string) bool `json:"-"`
-	Name   string `json:"name,omitempty"`
+	Name   string                 `json:"name,omitempty"`
 }
 
 // Image is one picture drawn.
