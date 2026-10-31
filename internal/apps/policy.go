@@ -201,8 +201,8 @@ func commands(line string) (parts []string, opaque bool) {
 			words = words[1:]
 		}
 		for len(words) > 0 && (wrappers[words[0]] || isAssignment(words[0])) {
-			if wrappers[words[0]] && len(words) > 1 && strings.HasPrefix(words[1], "-") {
-				// A wrapper's own flags (nice -n 10, env -i) hide where the program starts.
+			if wrappers[words[0]] {
+				// A wrapper's own arguments (nice -n 10, timeout 5) hide where the program starts.
 				opaque = true
 			}
 			words = words[1:]
@@ -210,8 +210,8 @@ func commands(line string) (parts []string, opaque bool) {
 		if len(words) == 0 {
 			continue
 		}
-		if strings.ContainsAny(words[0], `"'\`) {
-			// A quoted or escaped program name ("git", g\it) is not the name the rules are written with.
+		if strings.ContainsAny(words[0], `"'\$*?[~{`) {
+			// A quoted, escaped, expanded or globbed program name ("git", g\it, $G) is not the name the rules name.
 			opaque = true
 		}
 		if i := strings.LastIndex(words[0], "/"); i >= 0 {
@@ -366,7 +366,7 @@ func (s Snapshot) selfChange(call Call) string {
 				return "Bash(harnessly app …)"
 			}
 		}
-		if opaque && strings.Contains(line, "harnessly") {
+		if strings.Contains(line, "harnessly") && (opaque || strings.ContainsAny(line, "$*?[{")) {
 			return "Bash(harnessly …)"
 		}
 		for _, dir := range s.Protected {
