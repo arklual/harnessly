@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"mime"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -86,6 +87,14 @@ func serveImages(s *imagegen.Service, w http.ResponseWriter, r *http.Request) {
 		}
 		writeImagesJSON(w, http.StatusOK, map[string]any{"jobs": s.List(q.Get("conv"), q.Get("owner"))})
 	case http.MethodPost:
+		if site, present := fetchSite(r); present && site != "same-origin" && site != "none" {
+			writeImagesJSON(w, http.StatusForbidden, map[string]string{"error": "cross-site request"})
+			return
+		}
+		if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt != "application/json" {
+			writeImagesJSON(w, http.StatusUnsupportedMediaType, map[string]string{"error": "send JSON"})
+			return
+		}
 		var req imagegen.Request
 		if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&req); err != nil {
 			writeImagesJSON(w, http.StatusBadRequest, map[string]string{"error": "the body is not a picture request"})
@@ -95,8 +104,11 @@ func serveImages(s *imagegen.Service, w http.ResponseWriter, r *http.Request) {
 		snap, err := s.Start(req)
 		if err != nil {
 			status := http.StatusInternalServerError
-			if errors.Is(err, imagegen.ErrBadRequest) {
+			switch {
+			case errors.Is(err, imagegen.ErrBadRequest):
 				status = http.StatusBadRequest
+			case errors.Is(err, imagegen.ErrBusy):
+				status = http.StatusTooManyRequests
 			}
 			writeImagesJSON(w, status, map[string]string{"error": err.Error()})
 			return
@@ -113,15 +125,41 @@ func writeImagesJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// insideAny says whether a clean absolute path lies inside one of the roots.
-func insideAny(p string, roots ...string) bool {
+// saveFolderOK says whether the pictures may be copied into a folder: one inside the workspace or the shared projects,
+// its links followed (the deepest part that exists is resolved, the rest is still to be made), not a secret one.
+func saveFolderOK(access *files.Access, p string, roots ...string) bool {
+	real, ok := resolveExisting(p)
+	if !ok || access.Secret(real) || access.Secret(p) {
+		return false
+	}
 	for _, root := range roots {
 		if root == "" {
 			continue
 		}
-		if rel, err := filepath.Rel(root, p); err == nil && rel != ".." && !strings.HasPrefix(rel, "../") {
+		r, err := filepath.EvalSymlinks(root)
+		if err != nil {
+			continue
+		}
+		if rel, err := filepath.Rel(r, real); err == nil && rel != ".." && !strings.HasPrefix(rel, "../") {
 			return true
 		}
 	}
 	return false
+}
+
+// resolveExisting follows the links of the deepest part of p that exists and joins the rest to it.
+func resolveExisting(p string) (string, bool) {
+	p = filepath.Clean(p)
+	rest := ""
+	for {
+		if real, err := filepath.EvalSymlinks(p); err == nil {
+			return filepath.Join(real, rest), true
+		}
+		parent := filepath.Dir(p)
+		if parent == p {
+			return "", false
+		}
+		rest = filepath.Join(filepath.Base(p), rest)
+		p = parent
+	}
 }

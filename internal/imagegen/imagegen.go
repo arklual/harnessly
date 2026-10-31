@@ -31,6 +31,8 @@ const (
 	RunTimeout = 12 * time.Minute
 	// watchEvery is how often the Codex folder is looked at.
 	watchEvery = 400 * time.Millisecond
+	// MaxRunning is how many jobs draw at once on a machine.
+	MaxRunning = 4
 	// keepJobs is how many finished jobs are remembered.
 	keepJobs = 300
 	// maxPrompt bounds a brief.
@@ -116,8 +118,11 @@ type job struct {
 	done chan struct{}
 }
 
-// ErrBadRequest is a request that cannot be drawn.
-var ErrBadRequest = errors.New("bad request")
+// ErrBadRequest is a request that cannot be drawn; ErrBusy, one that waits for the jobs already drawing.
+var (
+	ErrBadRequest = errors.New("bad request")
+	ErrBusy       = errors.New("busy")
+)
 
 // Normalize checks and fills a request.
 func Normalize(r Request) (Request, error) {
@@ -150,6 +155,17 @@ func (s *Service) Start(r Request) (Snapshot, error) {
 		return Snapshot{}, err
 	}
 	id := newID()
+	s.mu.Lock()
+	running := 0
+	for _, j := range s.jobs {
+		if j.snap.State == Running {
+			running++
+		}
+	}
+	s.mu.Unlock()
+	if running >= MaxRunning {
+		return Snapshot{}, fmt.Errorf("%w: %d jobs are drawing already, wait for one to end", ErrBusy, running)
+	}
 	j := &job{done: make(chan struct{}), snap: Snapshot{
 		ID: id, Prompt: r.Prompt, Count: r.Count, Shape: r.Shape, Conv: r.Conv, Owner: r.Owner, State: Running,
 		Images: []Image{}, StartedAt: time.Now().UnixMilli(),
@@ -493,12 +509,19 @@ func copyFile(src, dst string) error {
 		return err
 	}
 	defer in.Close()
-	tmp := dst + ".part"
-	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	// A fresh temp file of a random name (O_EXCL) in the target folder, renamed over the target: a link planted
+	// at either name is never written through.
+	out, err := os.CreateTemp(filepath.Dir(dst), ".hl-image-*.part")
 	if err != nil {
 		return err
 	}
+	tmp := out.Name()
 	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		os.Remove(tmp)
+		return err
+	}
+	if err := out.Chmod(0o644); err != nil {
 		out.Close()
 		os.Remove(tmp)
 		return err
@@ -507,7 +530,11 @@ func copyFile(src, dst string) error {
 		os.Remove(tmp)
 		return err
 	}
-	return os.Rename(tmp, dst)
+	if err := os.Rename(tmp, dst); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 func newID() string {

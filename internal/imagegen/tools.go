@@ -17,7 +17,7 @@ const (
 	ToolWait     = "wait_images"
 	// WaitMax is how long a call waits for the pictures; CodexWaitMax is the most for a Codex caller, which ends a
 	// tool call at a minute.
-	WaitMax      = 10 * time.Minute
+	WaitMax      = 5 * time.Minute
 	CodexWaitMax = 55 * time.Second
 )
 
