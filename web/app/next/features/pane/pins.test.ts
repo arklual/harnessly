@@ -14,7 +14,16 @@ import {
 
 vi.mock('@/platform/config', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/platform/config')>();
-  return { ...real, appConfig: () => ({ ...real.appConfig(), defaultPins: [{ text: 'admin.example.com', name: 'Admin' }, { text: 'shop.example.com', name: '' }] }) };
+  return {
+    ...real,
+    appConfig: () => ({
+      ...real.appConfig(),
+      defaultPins: [
+        { text: 'admin.example.com', name: 'Admin' },
+        { text: 'shop.example.com', name: '' },
+      ],
+    }),
+  };
 });
 import { searchAddress } from '@/next/features/pane/address';
 
@@ -34,7 +43,10 @@ describe('pins', () => {
   });
 
   it('starts with the pages the installation names', () => {
-    expect(defaultPins()).toEqual([{ text: 'admin.example.com', name: 'Admin' }, { text: 'shop.example.com' }]);
+    expect(defaultPins()).toEqual([
+      { text: 'admin.example.com', name: 'Admin' },
+      { text: 'shop.example.com' },
+    ]);
   });
 
   it('reads what was saved, and nothing for a broken or absent record', () => {

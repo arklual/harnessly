@@ -5,7 +5,10 @@ import { defaultPins } from '@/next/features/pane/pins';
 
 vi.mock('@/platform/config', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/platform/config')>();
-  return { ...real, appConfig: () => ({ ...real.appConfig(), defaultPins: [{ text: 'admin.example.com', name: 'Admin' }] }) };
+  return {
+    ...real,
+    appConfig: () => ({ ...real.appConfig(), defaultPins: [{ text: 'admin.example.com', name: 'Admin' }] }),
+  };
 });
 
 beforeEach(() => {
