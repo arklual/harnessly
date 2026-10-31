@@ -385,6 +385,8 @@ type DeckPatchRequest struct {
 const (
 	DeckPatchChanged = "changed"
 	DeckPatchDynamic = "dynamic"
+	// DeckPatchLocked: an app bound the project's elements and keeps the rest from free edits (403).
+	DeckPatchLocked = "locked"
 )
 
 // DeckPptxStyle is the answer of POST /design/deck/pptx-style: what a company template gives a new deck.

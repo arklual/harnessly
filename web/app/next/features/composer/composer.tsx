@@ -19,6 +19,7 @@ import { isStashKey, KEY_ACTION, keyAction } from '@/next/features/composer/keys
 import LimitsChip from '@/next/features/limits/limits-chip';
 import type { LimitsView } from '@/next/features/limits/model';
 import ModelPicker, { type IModelPickerProps } from '@/next/features/composer/model-picker';
+import type { IPlusApps } from '@/next/features/composer/apps-pane';
 import PlusMenu, {
   type IPlusAttach,
   type IPlusMenuHandle,
@@ -117,6 +118,8 @@ export interface IComposerProps {
   stash?: IStash | null;
   /** The person's recordings in «+»; without it there is no «Записи». */
   takes?: IPlusTakes | null;
+  /** The installed apps «+» can turn on in this chat; without it there is no «Приложение». */
+  apps?: IPlusApps | null;
   recording: Recording | null;
   /** Voice input; without it the microphone is not offered. `at`: the caret in the field, where the words go. */
   onMic?: (at?: number) => void;
@@ -738,6 +741,7 @@ const Composer = (props: IComposerProps) => {
               attach={props.attach}
               stash={props.stash}
               takes={props.takes}
+              apps={props.apps}
             />
             {picker && <ModelPicker {...picker} />}
             {props.limits && <LimitsChip view={props.limits} />}

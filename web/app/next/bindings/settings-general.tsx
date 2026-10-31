@@ -300,7 +300,7 @@ export const AppsPage = ({ machine }: { machine: MachineId }) => {
     <AppsSection
       feed={feed.state.k === 'ready' ? feed.state.value : null}
       error={error}
-      onOpen={() => goTo({ kind: ROUTE.apps })}
+      onOpen={() => goTo({ kind: ROUTE.tasks })}
       onRetry={feed.retry}
     />
   );

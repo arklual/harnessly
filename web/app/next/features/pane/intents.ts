@@ -117,6 +117,7 @@ export type IPaneRequest = { reload: boolean } & (
   | { k: 'browser'; target: string | null }
   | { k: 'design'; target: string | null }
   | { k: 'files'; target: string | null }
+  | { k: 'app'; target: string | null }
   | { k: 'plan' }
   | { k: 'subagent' }
   | { k: 'terminal' }
@@ -141,6 +142,8 @@ export const requestOf = (command: TIntentCommand): IPaneRequest | null => {
       return { k: 'design', target, reload };
     case 'files':
       return { k: 'files', target, reload };
+    case 'app':
+      return { k: 'app', target, reload };
     case 'plan':
       return { k: 'plan', reload };
     case 'subagents':

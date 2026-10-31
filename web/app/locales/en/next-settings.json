@@ -382,6 +382,8 @@
   "next.settings.checks.voice_download.hint": "The machine cannot reach the download host. Download the model by hand, or name your own server in Voice input",
   "next.settings.checks.disk": "Low disk space",
   "next.settings.checks.disk.hint": "Models and updates will not fit. Free and needed:",
+  "next.settings.checks.apps_boundary": "The agent of a chat with apps is not walled off from their files",
+  "next.settings.checks.apps_boundary.hint": "Without bubblewrap only the chat's rules keep the agent of a chat with apps out: a script or python can write into the apps' folder. Install or allow it:",
   "next.settings.checks.https": "The page is not on https",
   "next.settings.checks.https.hint": "Browsers give a microphone only to https or localhost. Open the machine through the hub or put TLS in front",
   "next.settings.checks.mic": "The browser blocked the microphone for this page",

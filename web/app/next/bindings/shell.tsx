@@ -62,6 +62,11 @@ import { useShellKeys } from '@/next/bindings/shell-keys';
 import { useTopTabs } from '@/next/stores/tabs';
 import { usePhone } from '@/next/ui/use-media';
 import Sidebar from '@/next/features/sidebar/sidebar';
+import { useSidebarApps } from '@/next/bindings/use-sidebar-apps';
+import AppMainPage from '@/next/bindings/app-main';
+import AppDocPage from '@/next/bindings/app-doc';
+import AppsListPage from '@/next/bindings/apps-list';
+import { AppConfirmHost } from '@/next/features/app-views/confirm';
 import LegacyScreen, { LEGACY_SCREEN, ManageScreen } from '@/next/legacy/screens';
 import {
   SIDEBAR_VIEW,
@@ -194,6 +199,7 @@ const sidebarView = (route: TRoute) => {
     route.kind === ROUTE.designlyNew ||
     route.kind === ROUTE.videoNew ||
     route.kind === ROUTE.site ||
+    route.kind === ROUTE.appDoc ||
     route.kind === ROUTE.invite
   )
     return SIDEBAR_VIEW.designly;
@@ -331,12 +337,15 @@ const Shell = ({ owner }: IShellProps) => {
     return () => clearTimeout(timer);
   }, [currentId, present, listed]);
 
-  // Reading the chat reads it: what the agent finished while it is on screen is seen.
-  const unreadUpTo = record && isUnread(record) ? (record.lastTurn?.endedAt ?? null) : null;
+  // Reading the chat reads it: what the agent finished while it is on screen is seen, beside an app's page too.
+  const besideId = route.kind === ROUTE.app ? (route.chat ?? null) : null;
+  const beside = useConversation(besideId && isConvId(besideId) ? besideId : null);
+  const reading = route.kind === ROUTE.app ? beside : record;
+  const unreadUpTo = reading && isUnread(reading) ? (reading.lastTurn?.endedAt ?? null) : null;
   useEffect(() => {
-    if (!record || unreadUpTo === null || document.visibilityState !== 'visible') return;
-    void markSeen(record.machineId, record.id, unreadUpTo);
-  }, [record, unreadUpTo]);
+    if (!reading || unreadUpTo === null || document.visibilityState !== 'visible') return;
+    void markSeen(reading.machineId, reading.id, unreadUpTo);
+  }, [reading, unreadUpTo]);
 
   // Back on a wide window, the phone drawer's state would leave the window inert: it closes.
   useEffect(() => {
@@ -365,7 +374,8 @@ const Shell = ({ owner }: IShellProps) => {
     toggleRail,
   });
 
-  const notices = useNotices({ person: owner || 'local', currentId, onOpenChat: openChat });
+  // The chat in sight, the open one or the one beside an app's page: its replies are no news.
+  const notices = useNotices({ person: owner || 'local', currentId: besideId ?? currentId, onOpenChat: openChat });
   const notify = useNotify();
 
   const chat = useMemo(
@@ -418,11 +428,11 @@ const Shell = ({ owner }: IShellProps) => {
   ];
   const more: readonly IMoreItem[] = [
     {
-      id: 'apps',
-      icon: 'app-window',
-      label: t('next.sidebar.apps'),
-      current: route.kind === ROUTE.apps,
-      onSelect: () => openScreen({ kind: ROUTE.apps }),
+      id: 'tasks',
+      icon: 'list-checks',
+      label: t('next.sidebar.tasks'),
+      current: route.kind === ROUTE.tasks,
+      onSelect: () => openScreen({ kind: ROUTE.tasks }),
     },
     {
       id: 'manage',
@@ -516,6 +526,14 @@ const Shell = ({ owner }: IShellProps) => {
     route.kind === ROUTE.site ? route.id : null,
     route.kind,
   );
+  const openAppScreen = useCallback(
+    (to: TRoute) => {
+      navigate(to);
+      setDrawerOpen(false);
+    },
+    [navigate],
+  );
+  const sidebarApps = useSidebarApps(noV2 ? null : model.active, model.conversations, route, openAppScreen);
   const designMachine = useMemo(
     () =>
       model.active && model.startMachines.length > 1
@@ -606,6 +624,7 @@ const Shell = ({ owner }: IShellProps) => {
       onPickMachine={pickMachine}
       onManageMachines={() => openScreen({ kind: ROUTE.settings, section: 'machines' })}
       people={<PeopleBlock machine={noV2 ? null : model.active} />}
+      apps={sidebarApps}
       designs={
         workingDesigns && {
           rows: workingDesigns,
@@ -641,7 +660,7 @@ const Shell = ({ owner }: IShellProps) => {
   });
   const homeTools: readonly IHomeTool[] = [
     toolOf('designly', 'palette', t('next.sidebar.designly'), { kind: ROUTE.designly }),
-    toolOf('apps', 'app-window', t('next.sidebar.apps'), { kind: ROUTE.apps }),
+    toolOf('tasks', 'list-checks', t('next.sidebar.tasks'), { kind: ROUTE.tasks }),
     {
       id: 'search',
       icon: 'search',
@@ -656,6 +675,7 @@ const Shell = ({ owner }: IShellProps) => {
     <>
       {projectDialog.dialog}
       {projectSettings.dialog}
+      <AppConfirmHost />
       {resumeDialog.dialog}
       <NotificationCenter
         open={notifications !== null}
@@ -770,7 +790,10 @@ const Shell = ({ owner }: IShellProps) => {
       {/* The open design, the Apps screen and Settings have their own strip at the top: no header over them. */}
       {route.kind !== ROUTE.site &&
         route.kind !== ROUTE.invite &&
+        route.kind !== ROUTE.tasks &&
         route.kind !== ROUTE.apps &&
+        route.kind !== ROUTE.app &&
+        route.kind !== ROUTE.appDoc &&
         route.kind !== ROUTE.settings && (
           <ChatHeader
             chat={chat}
@@ -859,8 +882,28 @@ const Shell = ({ owner }: IShellProps) => {
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.videoNew && model.active && (
         <VideoCreateView key={model.active} machine={model.active} machines={designMachine} />
       )}
-      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.apps && model.active && (
+      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.tasks && model.active && (
         <AppsScreen key={model.active} machine={model.active} onOpenDrawer={() => setDrawerOpen(true)} />
+      )}
+      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.apps && model.active && (
+        <AppsListPage key={model.active} machine={model.active} onOpenDrawer={() => setDrawerOpen(true)} />
+      )}
+      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.app && model.active && (
+        <AppMainPage
+          key={`${route.id}/${route.chat ?? ''}/${tabs.activeId}`}
+          machine={model.active}
+          id={route.id}
+          chat={route.chat ?? null}
+          onOpenDrawer={() => setDrawerOpen(true)}
+        />
+      )}
+      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.appDoc && model.active && (
+        <AppDocPage
+          key={`${model.active}/${route.id}`}
+          machine={model.active}
+          id={route.id}
+          onOpenDrawer={() => setDrawerOpen(true)}
+        />
       )}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.settings && model.active && (
         <SettingsScreen

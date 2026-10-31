@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/apps"
 	"github.com/ly-solutions/harnessly/internal/design"
 	"github.com/ly-solutions/harnessly/internal/designkit"
 	"github.com/ly-solutions/harnessly/internal/locale"
@@ -29,6 +30,8 @@ type v2Designly struct {
 	v    *v2Live
 	api  *design.API
 	file string
+	// apps say which projects are documents of the types apps add; the library's list leaves them out. nil where there are none.
+	apps *apps.Registry
 	// links are the designs each conversation's transcript worked on, whatever its folder.
 	links *design.ChatLinks
 
@@ -441,7 +444,15 @@ func (d *v2Designly) Library(ctx context.Context) (wire.DesignLibrary, error) {
 	// Without an identity nobody is "me": the owners still show.
 	me, _ := lib.Identity()
 	now := time.Now()
+	// A document of a type an app adds is opened in the app's editor, not listed as a site, a deck or a video.
+	var appDocs map[string]string
+	if d.apps != nil {
+		appDocs = d.apps.DocKinds()
+	}
 	for _, a := range arts {
+		if _, ok := appDocs[a.ID]; ok {
+			continue
+		}
 		dir := lib.ArtifactDir(a.ID)
 		item := wire.DesignArtifact{ID: a.ID, Title: a.Title, UpdatedAt: wire.Ms(a.UpdatedAt), Kind: kindOf(st, lib, a.ID), Pinned: st.Pinned[a.ID],
 			ProjectPath: a.ProjectPath, Boards: []wire.DesignBoard{}, Convs: []string{}, Role: wire.DesignRole(lib.RoleOf(a.ID, me, now))}

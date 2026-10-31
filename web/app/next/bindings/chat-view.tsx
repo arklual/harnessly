@@ -56,6 +56,8 @@ import { MessagePictures, type IMessagePictures } from '@/next/features/chat/pic
 import { conversationsStore, useConversation, useConversationList } from '@/next/stores/conversations';
 import { convOfRef, parsePeer, PeerActions, type IPeerActions } from '@/next/features/chat/peer';
 import { AskSource, type IAskSource } from '@/next/features/asks/parse';
+import { AppViewHost, type IAppViewHost } from '@/next/features/app-views/host';
+import PostedCards from '@/next/features/app-views/posted';
 import { RewindActions, type IRewindActions } from '@/next/features/chat/rewind';
 import { DelegatedChats } from '@/next/features/chat/delegation';
 import { sendPeer } from '@/next/features/peers/api';
@@ -328,6 +330,8 @@ const ChatView = ({
 
   // The agent's questions to people (`harnessly ask`) read from this machine's list of asks.
   const askSource = useMemo<IAskSource>(() => ({ machine, conversation: conv }), [machine, conv]);
+  // The apps' cards in this feed work beside this chat.
+  const appViewHost = useMemo<IAppViewHost>(() => ({ machine, conversation: conv }), [machine, conv]);
 
   const metGoal = record?.goal?.status === 'met' ? record.goal : null;
   const goalReached =
@@ -345,6 +349,7 @@ const ChatView = ({
           <ImageHost.Provider value={imageHost}>
             <PeerActions.Provider value={peerActions}>
               <AskSource.Provider value={askSource}>
+                <AppViewHost value={appViewHost}>
                 <RewindActions value={rewindActions}>
                   <DelegatedChats.Provider value={delegated}>
                     <WorkflowRuns value={workflowRuns}>
@@ -380,6 +385,7 @@ const ChatView = ({
                         }
                         terminalFailure={
                           <>
+                            <PostedCards />
                             <TerminalFailureCard
                               failure={record?.terminalFailure ?? null}
                               onChooseTarget={handoff.handoff ? () => requestContinue(conv) : null}
@@ -447,6 +453,7 @@ const ChatView = ({
                     </WorkflowRuns>
                   </DelegatedChats.Provider>
                 </RewindActions>
+                </AppViewHost>
               </AskSource.Provider>
             </PeerActions.Provider>
           </ImageHost.Provider>

@@ -1528,6 +1528,7 @@
       var box = el.getBoundingClientRect();
       var message = {
         type: 'tk:picked', pick: rememberPicked(el), look: readLook(el), selector: pickSelector(el), tag: String(el.tagName).toLowerCase(),
+        hl: hlOf(el), tpl: hlTpl(el), fp: hlPrint(el),
         text: String(el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 120),
         rect: { x: Math.round(box.left), y: Math.round(box.top), width: Math.round(box.width), height: Math.round(box.height) },
         outerHTML: String(el.outerHTML || '').slice(0, 2048), component: null, url: location.href, viewport: { w: innerWidth, h: innerHeight },
@@ -1655,6 +1656,109 @@
         if (items) setStyles(items);
       }
     });
+  }
+  // The apps on in the document (internal/apps) mark elements of a board with data-hl-* attributes: data-hl-field binds
+  // one to a field of an app. The host turns this on (`tk:hl {on}`) when an app is on in the document. A click on a bound
+  // element is then the app's: it answers `tk:hl-click` with the element and its bindings instead of acting, and the host
+  // opens the app's inspector on that field. The host also sends the marks of the checks and of the apps (`tk:hl-marks
+  // {items: [{tpl, level, note}]}`, by the numbers of the engine); the board outlines the elements, whether or not an
+  // app binds fields here. A picked block says
+  // its bindings (`hl`), its number (`tpl`) and the board's fingerprint of it (`fp`) in `tk:picked`.
+  var HL_COLORS = { error: '#dc2626', warning: '#d97706', info: '#2563eb', comment: '#7c3aed' };
+  var HL_MAX = 12;
+  var hlOn = false;
+  var hlMarks = [];
+  var hlLayer = null;
+  function hlOf(el) {
+    var out = null;
+    var n = 0;
+    for (var i = 0; el && el.attributes && i < el.attributes.length && n < HL_MAX; i += 1) {
+      var attribute = el.attributes[i];
+      if (attribute.name.indexOf('data-hl-') !== 0) continue;
+      if (!out) out = {};
+      out[attribute.name.slice(8)] = String(attribute.value).slice(0, 200);
+      n += 1;
+    }
+    return out;
+  }
+  function hlTpl(el) {
+    var n = el && el.getAttribute ? Number(el.getAttribute('data-dc-tpl')) : NaN;
+    return isFinite(n) && n >= 0 && n % 1 === 0 && el.getAttribute('data-dc-tpl') !== '' ? n : null;
+  }
+  function hlPrint(el) {
+    return typeof deckFingerprint === 'function' && hlTpl(el) !== null ? deckFingerprint(el) : '';
+  }
+  function hlDraw() {
+    if (hlLayer) { hlLayer.remove(); hlLayer = null; }
+    if (!hlMarks.length) return;
+    hlLayer = document.createElement('div');
+    hlLayer.setAttribute('data-tk-library-mark', '');
+    hlLayer.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;z-index:2147483646';
+    hlMarks.forEach(function (mark) {
+      Array.prototype.forEach.call(document.querySelectorAll('[data-dc-tpl="' + mark.tpl + '"]'), function (el) {
+        var box = el.getBoundingClientRect();
+        if (!box.width && !box.height) return;
+        var color = HL_COLORS[mark.level] || HL_COLORS.info;
+        var frame = document.createElement('div');
+        frame.style.cssText = 'position:absolute;box-sizing:border-box;pointer-events:none;border:2px solid ' + color + ';border-radius:3px;background:' + color + '1a;' +
+          'left:' + (box.left + scrollX) + 'px;top:' + (box.top + scrollY) + 'px;width:' + box.width + 'px;height:' + box.height + 'px';
+        var badge = document.createElement('div');
+        badge.textContent = mark.level === 'comment' ? '✉' : '!';
+        badge.title = mark.note;
+        badge.style.cssText = 'position:absolute;right:-2px;top:-2px;transform:translateY(-100%);pointer-events:auto;cursor:default;min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;' +
+          'font:700 12px/18px system-ui,sans-serif;text-align:center;color:#fff;background:' + color + ';border-radius:9px';
+        frame.appendChild(badge);
+        hlLayer.appendChild(frame);
+      });
+    });
+    document.documentElement.appendChild(hlLayer);
+  }
+  function hlReadMarks(raw) {
+    if (!Array.isArray(raw) || raw.length > 400) return null;
+    var out = [];
+    for (var i = 0; i < raw.length; i += 1) {
+      var item = raw[i];
+      if (!item || typeof item !== 'object' || typeof item.tpl !== 'number' || item.tpl % 1 !== 0 || item.tpl < 0 || typeof item.note !== 'string') return null;
+      out.push({ tpl: item.tpl, level: typeof item.level === 'string' && HL_COLORS[item.level] ? item.level : 'info', note: item.note.slice(0, 300) });
+    }
+    return out;
+  }
+  // Through a preview slot too: the slot's bridge picks and follows blocks, but knows nothing of the apps' marks and
+  // bound elements.
+  if (parentWin) {
+    window.addEventListener('click', function (event) {
+      if (!hlOn || picking || event.button !== 0) return;
+      var target = pickTarget(event);
+      var el = target && target.closest ? target.closest('[data-hl-field]') : null;
+      if (!el) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.stopImmediatePropagation) event.stopImmediatePropagation();
+      var box = el.getBoundingClientRect();
+      tellHostDom({
+        type: 'tk:hl-click', field: String(el.getAttribute('data-hl-field')).slice(0, 80), hl: hlOf(el), tpl: hlTpl(el), fp: hlPrint(el),
+        selector: pickSelector(el), tag: String(el.tagName).toLowerCase(),
+        text: String(el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 120),
+        rect: { x: Math.round(box.left), y: Math.round(box.top), width: Math.round(box.width), height: Math.round(box.height) },
+        url: location.href
+      });
+    }, true);
+    window.addEventListener('message', function (event) {
+      var data = event.data;
+      if (event.source !== parentWin || event.origin !== hostOrigin || !data || typeof data !== 'object') return;
+      if (data.type === 'tk:hl' && typeof data.on === 'boolean') {
+        hlOn = data.on;
+        document.documentElement.toggleAttribute('data-tk-hl', hlOn);
+        hlDraw();
+      }
+      if (data.type === 'tk:hl-marks') {
+        var marks = hlReadMarks(data.items);
+        if (marks) { hlMarks = marks; hlDraw(); }
+      }
+    });
+    window.addEventListener('resize', function () { if (hlLayer) hlDraw(); });
+    // The host learns of the board and which one it is; it answers with `tk:hl` and the marks.
+    tellHostDom({ type: 'tk:hl-hello', url: location.href });
   }
   // A presentation's slide (the deck): the host that frames it turns the deck on (`tk:deck {on, mode}`) and the board
   // then tells what is under the pointer (`tk:deck-hover`: the block, its box, whether it was moved and may be), lets
@@ -2070,6 +2174,7 @@
     var box = el.getBoundingClientRect();
     var message = {
       type: 'tk:picked', pick: rememberPicked(el), look: readLook(el), selector: pickSelector(el), tag: String(el.tagName).toLowerCase(),
+      hl: hlOf(el), tpl: hlTpl(el), fp: hlPrint(el),
       text: String(el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 120),
       rect: { x: Math.round(box.left), y: Math.round(box.top), width: Math.round(box.width), height: Math.round(box.height) },
       outerHTML: String(el.outerHTML || '').slice(0, 2048), component: null, url: location.href, viewport: { w: innerWidth, h: innerHeight },

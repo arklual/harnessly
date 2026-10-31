@@ -25,7 +25,7 @@ var (
 	closedClusterOps = map[string]bool{
 		"transcripts.list": true, "transcripts.read": true, "state.list": true, "state.put": true, "state.mode": true,
 		"state.result": true, "conversations.start": true, "docs.deliver": true, "docs.notify": true, "design.access": true,
-		"design.notify": true, "eval.start": true, "eval.poll": true, "eval.stop": true, "status.send": true,
+		"design.notify": true, "apps.team": true, "apps.team.snapshot": true, "apps.public": true, "apps.public.snapshot": true, "eval.start": true, "eval.poll": true, "eval.stop": true, "status.send": true,
 	}
 
 	// keyVars are the variables the agents take their API key from.

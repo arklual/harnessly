@@ -258,7 +258,7 @@ func newV2Live(d deps, c *core) *v2Live {
 	}
 	if c.launcher != nil && c.agents != nil {
 		api := designAPI(d)
-		v.designly = &v2Designly{v: v, api: api, file: filepath.Join(d.DataDir, "v2", "designly.json"),
+		v.designly = &v2Designly{v: v, api: api, file: filepath.Join(d.DataDir, "v2", "designly.json"), apps: apps.Open(d.DataDir),
 			links: design.NewChatLinks(api.L, filepath.Join(d.DataDir, "v2", "designly-chats.json"))}
 		v.srv.Designly = v.designly
 	}
@@ -369,8 +369,9 @@ func (v *v2Live) start(ctx context.Context) {
 		v.wg.Add(1)
 		go func() { defer v.wg.Done(); v.designly.backfill(ctx) }()
 	}
-	v.wg.Add(1)
+	v.wg.Add(2)
 	go func() { defer v.wg.Done(); v.serveDelegation(ctx.Done()) }()
+	go func() { defer v.wg.Done(); v.serveAppTools(ctx.Done()) }()
 	agent.Log("info", "v2 started")
 }
 

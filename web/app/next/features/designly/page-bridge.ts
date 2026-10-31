@@ -52,6 +52,11 @@ export interface IPicked {
   html: string;
   /** Present when the board's source names the block (a library board's script says so): a picture can be drawn into it. */
   draw?: IPickedDraw;
+  /** Its `data-hl-*` attributes (name without the prefix): how an app's field is bound to it. Absent from a bridge that does not read them. */
+  hl?: Record<string, string>;
+  /** The block's `data-dc-tpl` number and the board's fingerprint of it, for a block of a `.dc.html` board that is itself a template node. */
+  tpl?: number;
+  fp?: string;
 }
 
 /** A box in the page's viewport, in its CSS pixels. */
@@ -204,6 +209,16 @@ const MAX_ANCHORS = 64;
 /** A page's pixels are clipped to a sane range: the page's word is data. */
 const MAX_COORD = 1e6;
 
+/** The `data-hl-*` map a page reports: a few short words; anything else is dropped. */
+const readHl = (raw: unknown): Record<string, string> | undefined => {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined;
+  const out: Record<string, string> = {};
+  for (const [name, value] of Object.entries(raw).slice(0, 12)) {
+    if (/^[a-z0-9-]{1,40}$/.test(name) && typeof value === 'string') out[name] = clip(value, 200);
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+};
+
 const readBox = (raw: unknown): IAnchorBox | null => {
   if (!Array.isArray(raw) || raw.length !== 4 || !raw.every(isNum)) return null;
   const [x, y, w, h] = raw.map((v: number) => Math.max(-MAX_COORD, Math.min(MAX_COORD, v)));
@@ -296,6 +311,9 @@ export const readBridgeMessage = (data: unknown): TBridgeMessage | null => {
       component: component && typeof component.name === 'string' ? clip(component.name, 80) : null,
       html: clip(m.outerHTML, 2048),
       ...readDraw(m),
+      ...(readHl(m.hl) ? { hl: readHl(m.hl) } : {}),
+      ...(Number.isInteger(m.tpl) && (m.tpl as number) >= 0 ? { tpl: m.tpl as number } : {}),
+      ...(typeof m.fp === 'string' && m.fp !== '' ? { fp: clip(m.fp, 64) } : {}),
     },
   };
 };

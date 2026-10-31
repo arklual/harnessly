@@ -26,6 +26,8 @@ import '@/next/styles/handoff.css';
 import '@/next/styles/limit.css';
 import '@/next/styles/chat.css';
 import '@/next/styles/chat-move.css';
+import '@/next/styles/app-views.css';
+import '@/next/styles/sinopia.css';
 import '@/next/styles/delegation.css';
 import '@/next/styles/artifacts.css';
 import '@/next/styles/designly.css';

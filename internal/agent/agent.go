@@ -37,10 +37,11 @@ type Agent struct {
 	cfg    Config
 	secret []byte
 	// secretMu guards secret for a hub-mode agent, which starts before the runtime has written it.
-	secretMu sync.Mutex
-	roots    Roots
-	hello    Hello
-	client   *http.Client
+	secretMu   sync.Mutex
+	roots      Roots
+	hello      Hello
+	appsGuests *appsGuests
+	client     *http.Client
 
 	tunnels     *tunnels
 	state       *stateFiles
@@ -164,6 +165,8 @@ func (a *Agent) serveLink(conn *websocket.Conn, heard chan<- struct{}, hub bool)
 	a.mu.Unlock()
 	if hub {
 		a.hub.linkUp(l)
+	} else {
+		a.replayAppsGuests(l)
 	}
 	defer func() {
 		a.mu.Lock()
@@ -385,6 +388,20 @@ func (a *Agent) handle(l *link, req map[string]json.RawMessage) (any, func(), er
 		return res, nil, err
 	case "design.notify":
 		res, err := a.callRuntime(route("design/notify"), body(req))
+		return res, nil, err
+	case "apps.team":
+		// The platform's snapshot of the team (role, catalog, installs): the member's registry merges it in.
+		res, err := a.callRuntime(route("apps/team/sync"), body(req))
+		return res, nil, err
+	case "apps.team.snapshot":
+		res, err := a.callRuntime(route("apps/team/snapshot"), body(req))
+		return res, nil, err
+	case "apps.public":
+		// The platform's reviewed list of the public catalog, with the archives.
+		res, err := a.callRuntime(route("apps/public/sync"), body(req))
+		return res, nil, err
+	case "apps.public.snapshot":
+		res, err := a.callRuntime(route("apps/public/snapshot"), body(req))
 		return res, nil, err
 	case "eval.start":
 		res, err := a.callRuntime(route("eval/start"), body(req))

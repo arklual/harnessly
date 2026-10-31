@@ -491,3 +491,28 @@ func TestDetectByPidFileOnThisMachine(t *testing.T) {
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
+
+// A chat with apps runs Claude under bwrap, which stays its parent (internal/apps/boundary.go), and on a machine with
+// the managed launcher under that: the detector looks through bwrap as if it were not there.
+func TestDetectThroughTheAppsSandbox(t *testing.T) {
+	home := t.TempDir()
+	d := &Detector{Dir: filepath.Join(home, ".claude"), Match: agents.MatchArgv}
+	put(t, filepath.Join(home, ".claude", "sessions", "32.json"), `{"pid":32,"sessionId":"`+id1+`","cwd":"/w"}`)
+	f := fakeProcs{
+		30: {args: "/usr/bin/bwrap --dev-bind / / --ro-bind /d /d -- /opt/runtime sandbox-exec -- claude --settings /s.json", children: []int{31}},
+		31: {args: "/usr/bin/python3 /opt/profile/ticksly-claude --settings /s.json", children: []int{32}},
+		32: {args: "claude --settings /s.json"},
+		40: {args: "/usr/bin/bwrap --dev-bind / / -- claude", children: []int{41}},
+		41: {args: "claude"},
+	}
+	d.Procs = f.procs()
+	if !d.IsRunning([]int{30}) || !d.IsRunning([]int{40}) {
+		t.Fatal("Claude under bwrap is the shell's child")
+	}
+	if info, err := d.Detect([]int{30}); err != nil || info.Status != agents.Running || info.PID != 32 || info.SessionID != id1 {
+		t.Fatalf("%+v %v", info, err)
+	}
+	if hooked, found := d.RunsWithHooks([]int{30}, "/s.json", "status.sh"); !hooked || !found {
+		t.Fatal("the hooks of a Claude under bwrap")
+	}
+}

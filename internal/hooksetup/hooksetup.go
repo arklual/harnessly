@@ -123,7 +123,7 @@ func dq(s string) string { return `"` + s + `"` }
 
 func (c Config) preamble() string {
 	return `PORT_FILE="` + c.ScriptDataDir + `/` + PortFile + `"
-TOKEN_FILE="` + c.ScriptDataDir + `/` + TokenFile + `"
+TOKEN_FILE="${HARNESSLY_CLI_TOKEN_FILE:-` + c.ScriptDataDir + `/` + TokenFile + `}"
 [ -f "$PORT_FILE" ] || exit 0
 [ -f "$TOKEN_FILE" ] || exit 0
 PORT=$(cat "$PORT_FILE")
@@ -148,7 +148,7 @@ if [ "$EVENT" = "notification" ]; then
 fi
 
 (
-  SESSION=$(tmux display-message -p '#{session_name}' 2>/dev/null) || SESSION=""
+  SESSION="${HARNESSLY_SESSION:-$(tmux display-message -p '#{session_name}' 2>/dev/null)}"
   PAYLOAD="{\"event\":\"${EVENT}\",\"session\":\"${SESSION}\""
   if [ -n "$NOTIFICATION_TYPE" ]; then
     PAYLOAD="${PAYLOAD},\"notificationType\":\"${NOTIFICATION_TYPE}\""
@@ -178,7 +178,7 @@ func (c Config) StatuslineScript() []byte {
 func (c Config) CodexHookScript() []byte {
 	return []byte(`#!/usr/bin/env bash
 set -u
-` + c.preamble() + `SESSION=$(tmux display-message -p '#{session_name}' 2>/dev/null) || SESSION=""
+` + c.preamble() + `SESSION="${HARNESSLY_SESSION:-$(tmux display-message -p '#{session_name}' 2>/dev/null)}"
 
 curl -sS -X POST -o /dev/null \
 ` + c.headerLines() + ` \

@@ -23,6 +23,7 @@ import {
   type IDesignLibrary,
 } from '@/next/features/designly/api';
 import { openPreview, slotNonce } from '@/next/core/net/preview';
+import { slotLeases } from '@/next/features/pane/slot-lease';
 import type { IStageOptions } from '@/next/bindings/site-stage';
 import { usePaneChatStage, useSiteOnlyStage, type IStageWithChat } from '@/next/bindings/pane-stage';
 import { useTabState, useTabTitle } from '@/next/stores/tabs';
@@ -35,6 +36,8 @@ import { t } from '@/next/i18n';
 import { onOpenNotePage, takeNoteBoard } from '@/next/features/designly/open-note';
 import DesignlyDeck from '@/next/bindings/designly-deck';
 import DesignlyVideo from '@/next/bindings/designly-video';
+import SinopiaStage from '@/next/features/app-views/sinopia/sinopia-stage';
+import { useSinopia } from '@/next/features/app-views/sinopia/use-sinopia';
 
 /** The slot the open design's page lives in; «open outside» takes the next one so the two do not fight. */
 const PAGE_SLOT = 1;
@@ -175,6 +178,15 @@ const DesignlySiteBody = ({
   useTabTitle(routePath({ kind: ROUTE.site, id }), pane ? null : (project?.design.title ?? null));
   const pageSlot = pane ? PANE_PAGE_SLOT : PAGE_SLOT;
   const outsideSlot = pane ? PANE_OUTSIDE_SLOT : OUTSIDE_SLOT;
+  // The board's slots are this page's: an app view or a browser tab leasing one would take the board's cookie over.
+  useEffect(() => {
+    const unpinPage = slotLeases.pin(pageSlot, `design:${pageSlot}`);
+    const unpinOutside = slotLeases.pin(outsideSlot, `design:${outsideSlot}`);
+    return () => {
+      unpinPage();
+      unpinOutside();
+    };
+  }, [pageSlot, outsideSlot]);
   // What a share and the phone's code give: the design's own page, not the chat the pane is in.
   const shareUrl = pane ? designAddress(id) : window.location.href;
 
@@ -286,6 +298,15 @@ const DesignlySiteBody = ({
   const src = mayShow ? (onFirstPage ? opened.enterUrl : plainSrc) : null;
   const slotOrigin = opened?.origin ?? null;
   const slotError = opened?.error ?? null;
+  // The apps on in this document (their panels, selection menu, marks on the boards, the gate before a share). The
+  // chat they send tasks to is the one the pane sits beside, or the one the person came from.
+  const sinopia = useSinopia({
+    machine,
+    id,
+    kind: project?.design.kind ?? null,
+    conversation: paneConv ?? (chat !== null && chat.startsWith('tab-') ? (chat as ConvId) : null),
+    slotOrigin,
+  });
 
   // The slot opens for the page on screen at the time; the pages after it reuse it (see the effect on the path).
   const pathRef = useRef(path);
@@ -390,10 +411,14 @@ const DesignlySiteBody = ({
   const shareButton = ((): ISiteAccess | undefined => {
     if (gated === null) return undefined;
     if (gated.canManage)
-      return { label: t('next.pane.designShare'), onOpen: () => setShareOpen(true), manage: true };
+      return {
+        label: t('next.pane.designShare'),
+        onOpen: () => sinopia.gate(() => setShareOpen(true)),
+        manage: true,
+      };
     if (gated.role === 'view' || gated.role === 'comment')
       return { label: t('next.access.askEdit'), onOpen: () => setShareOpen(true) };
-    return { label: t('next.pane.designShare'), onOpen: () => setShareOpen(true) };
+    return { label: t('next.pane.designShare'), onOpen: () => sinopia.gate(() => setShareOpen(true)) };
   })();
 
   const back = pane ? pane.onBack : () => goTo({ kind: ROUTE.designly });
@@ -493,7 +518,7 @@ const DesignlySiteBody = ({
       pane={pane && { onShare: copyLink, chat: paneChat }}
       toolPane={toolPane}
       access={shareButton}
-      publish={gated?.canManage ? { onOpen: () => setPublishOpen(true) } : undefined}
+      publish={gated?.canManage ? { onOpen: () => sinopia.gate(() => setPublishOpen(true)) } : undefined}
       devtools={{ machine, slot: slotOrigin, artifact: id }}
       memoryKey={id}
     />
@@ -531,7 +556,15 @@ const DesignlySiteBody = ({
 
   return (
     <>
-      {kindView()}
+      <SinopiaStage
+        machine={machine}
+        kind={project?.design.kind ?? null}
+        id={id}
+        conversation={paneConv ?? (chat !== null && chat.startsWith('tab-') ? (chat as ConvId) : null)}
+        sinopia={sinopia}
+      >
+        {kindView()}
+      </SinopiaStage>
       {gated?.canManage && project && project.design.kind !== 'slides' && (
         <PublishDialog
           open={publishOpen}

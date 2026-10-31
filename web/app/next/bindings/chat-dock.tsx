@@ -75,6 +75,10 @@ import { addDraftRef, clearDraft, draftsStore, removeDraftRef, setDraft } from '
 import { attachedOf, refKey } from '@/next/features/chat/attached';
 import { designThumb } from '@/next/features/composer/attach-sources';
 import type { IPlusAttach } from '@/next/features/composer/plus-menu';
+import type { IPlusApps } from '@/next/features/composer/apps-pane';
+import ChatAppsRow from '@/next/features/app-main/chat-apps-row';
+import { useInstalledApps } from '@/next/features/app-views/api';
+import { useChatApps } from '@/next/bindings/use-chat-apps';
 import { openAttached } from '@/next/features/pane/open-attached';
 import { REFS_MAX, type MessageRef } from '@/next/protocol/v2';
 import { limitPlaceholder } from '@/next/features/chat/limit';
@@ -341,6 +345,27 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
         : null,
     [record, machine, cwd, attachedKeys, conv],
   );
+  // The apps on in this chat: a quiet row over the field, and «+» → «Приложение» to turn one on. The installed list is
+  // read only once the chat has an app (the «+» pane reads it when it opens).
+  const chatApps = useChatApps(machine, conv);
+  const installedApps = useInstalledApps(machine, 0, chatApps.on.length > 0).list;
+  const appChips = useMemo(
+    () => chatApps.on.map((id) => ({ id, name: installedApps?.apps.find((a) => a.id === id)?.name ?? id })),
+    [chatApps.on, installedApps],
+  );
+  const plusApps = useMemo<IPlusApps | null>(
+    () =>
+      // Apps run in Claude Code chats for now.
+      record && provider === 'claude'
+        ? {
+            machine,
+            on: chatApps.on,
+            onPick: (id) => void chatApps.turn(id, true),
+            onAll: () => goTo({ kind: ROUTE.apps }),
+          }
+        : null,
+    [record, provider, machine, chatApps],
+  );
   const refChips = useMemo(
     () => refs.map((r) => ({ ...r, thumb: r.kind === 'design' ? designThumb(machine, r.id) : null })),
     [refs, machine],
@@ -411,6 +436,12 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
         onResume={() => settled(resumeQueue(machine, conv))}
         onRetry={(id) => settled(retryMessage(id))}
       />
+      <ChatAppsRow
+        apps={appChips}
+        busy={chatApps.busy}
+        onOpen={(id) => goTo({ kind: ROUTE.app, id, chat: conv })}
+        onOff={(id) => void chatApps.turn(id, false)}
+      />
       <Composer
         enterSends={enterSends}
         value={text}
@@ -452,6 +483,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
         attach={attach}
         stash={stash}
         takes={voice.onMic ? takes : null}
+        apps={plusApps}
         acceptsChats
         quotes={[
           ...quotes.map((q) => ({

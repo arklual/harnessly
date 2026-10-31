@@ -23,6 +23,9 @@ import { deliveredViewOf } from '@/next/features/pane/delivered-kind';
 import SideChat from '@/next/features/pane/side-chat';
 import { SideFloat } from '@/next/features/pane/side-float';
 import { onOpenSubagent, openSubagent } from '@/next/features/subagents/open';
+import AppTab from '@/next/features/app-views/app-tab';
+import { useInstalledApps } from '@/next/features/app-views/api';
+import { onOpenAppTab } from '@/next/features/app-views/open';
 import { workflowsOf } from '@/next/features/workflows/run';
 import { onOpenNotePage } from '@/next/features/designly/open-note';
 import { onOpenAttached } from '@/next/features/pane/open-attached';
@@ -134,7 +137,19 @@ const openCount = (tabs: readonly TTab[], kind: TTab['kind']): string | undefine
   return n > 0 ? t('next.pane.liveOpen', { n }) : undefined;
 };
 
-const tabInfo = (tab: TTab, machine: string, chat: string): IPaneTab & { sub: string } => {
+const tabInfo = (
+  tab: TTab,
+  machine: string,
+  chat: string,
+  appName: (id: string) => string | null,
+): IPaneTab & { sub: string } => {
+  if (tab.kind === 'app')
+    return {
+      id: tab.id,
+      icon: 'app-window',
+      name: appName(tab.app) ?? tab.app,
+      sub: t('next.appview.tabHint'),
+    };
   if (tab.kind === 'side')
     return {
       id: tab.id,
@@ -378,6 +393,7 @@ const PaneBody = (props: IPaneBodyProps) => {
   const shells = hasFeature(conv.machineId, 'terminal');
   const machineTool = hasFeature(conv.machineId, 'machine');
   const { legacy } = props;
+  const installed = useInstalledApps(conv.machineId);
   const legacyTab = isLegacyTab(active) ? legacy.tabs.find((x) => x.id === active) : undefined;
   // Neither is open: the tools, the permanent first tab (it is not among the pane's own).
   const tab = legacyTab ? undefined : tabs.find((x) => x.id === active);
@@ -594,6 +610,8 @@ const PaneBody = (props: IPaneBodyProps) => {
   };
 
   const { side } = props;
+  // The tabs of dev apps whose inspector is open (a section under the view, not a tab of its own).
+  const [inspecting, setInspecting] = useState<ReadonlySet<string>>(new Set());
   const saveButton = tab?.kind === 'files' && edits.live?.tab === tab.id;
   const paneActions = () => {
     if (tab?.kind === 'side')
@@ -625,6 +643,29 @@ const PaneBody = (props: IPaneBodyProps) => {
           </button>
         </>
       );
+    if (tab?.kind === 'app' && installed.list?.apps.find((a) => a.id === tab.app)?.dev) {
+      const on = inspecting.has(tab.id);
+      return (
+        <button
+          type="button"
+          className="hx-head-btn hx-tipped"
+          aria-label={t('next.appmain.debug')}
+          aria-pressed={on}
+          onClick={() =>
+            setInspecting((now) => {
+              const next = new Set(now);
+              if (!next.delete(tab.id)) next.add(tab.id);
+              return next;
+            })
+          }
+        >
+          <Icon name="bug" size="sm" />
+          <span className="hx-tip" data-pos="below" data-align="end">
+            {t('next.appmain.debug')}
+          </span>
+        </button>
+      );
+    }
     if (!tab || tab.kind !== 'files') return null;
     // «Поделиться» of a file that can be a document, next to «Сохранить».
     const share = tab.file && isShareable(tab.path) && (
@@ -652,7 +693,12 @@ const PaneBody = (props: IPaneBodyProps) => {
     <ToolPane
       tabs={[
         ...tabs.map((x) => ({
-          ...tabInfo(x, machineName, conv.title),
+          ...tabInfo(
+            x,
+            machineName,
+            conv.title,
+            (id) => installed.list?.apps.find((a) => a.id === id)?.name ?? null,
+          ),
           dirty: edits.unsaved.has(x.id),
           unread: props.unread.includes(x.id),
         })),
@@ -670,6 +716,8 @@ const PaneBody = (props: IPaneBodyProps) => {
         // A design opened beside the chat goes full screen as Sinopia Design, with this chat as its chat.
         if (tab?.kind === 'designly' && tab.design !== null && !props.maxed)
           goTo({ kind: ROUTE.site, id: tab.design, chat: conv.id });
+        // An app goes full screen as the app's own page, with this chat beside it.
+        else if (tab?.kind === 'app' && !props.maxed) goTo({ kind: ROUTE.app, id: tab.app, chat: conv.id });
         else props.onToggleMax();
       }}
       onClose={() =>
@@ -726,6 +774,16 @@ const PaneBody = (props: IPaneBodyProps) => {
           conv={conv.id}
           design={tab.design}
           onOpen={(design) => setTabs((list) => list.map((x) => (x.id === tab.id ? { ...tab, design } : x)))}
+        />
+      )}
+      {tab?.kind === 'app' && (
+        <AppTab
+          key={tab.id}
+          machine={conv.machineId}
+          conversation={conv.id}
+          app={tab.app}
+          view={tab.view}
+          inspect={inspecting.has(tab.id)}
         />
       )}
       {tab?.kind === 'files' && (
@@ -1077,6 +1135,10 @@ export const useRightPane = (
     });
   });
   useEffect(() => onOpenSubagent(showSubagent), []);
+
+  // A view's hl.pane.open and a card's «Открыть в панели» ask for an app's tab like the agent's `open app` does.
+  const showApp = useEffectEvent((target: string) => applyRequests([{ k: 'app', target, reload: false }]));
+  useEffect(() => onOpenAppTab(showApp), []);
 
   // A sent note's chip opens its design in the pane's Designly tab; the viewer turns to the note's page itself.
   const showNotePage = useEffectEvent((design: string) => {

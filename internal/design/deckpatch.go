@@ -778,6 +778,32 @@ func (b *dcBoard) patchStyle(e *dcElem, set map[string]*string) (string, error) 
 	if strings.Contains(current, "{{") {
 		return "", patchDynamic()
 	}
+	text := mergeStyle(current, set)
+	var next string
+	switch {
+	case style == nil && text == "":
+		return b.src, nil
+	case style == nil:
+		end := len(raw) - 1
+		if strings.HasSuffix(raw, "/>") {
+			end = len(raw) - 2
+		}
+		pre := strings.TrimRight(raw[:end], " \t\n\r\f")
+		next = pre + ` style="` + attrEscape(text) + `"` + raw[len(pre):]
+	case text == "":
+		from := style.start
+		for from > 0 && strings.ContainsRune(" \t\n\r\f", rune(raw[from-1])) {
+			from--
+		}
+		next = raw[:from] + raw[style.end:]
+	default:
+		next = raw[:style.start] + `style="` + attrEscape(text) + `"` + raw[style.end:]
+	}
+	return b.src[:b.abs(tok.start)] + next + b.src[b.abs(tok.end):], nil
+}
+
+// mergeStyle is a style attribute's text with the declarations in set put in (a nil value takes the property out).
+func mergeStyle(current string, set map[string]*string) string {
 	decls := parseStyle(current)
 	keys := make([]string, 0, len(set))
 	for p := range set {
@@ -804,28 +830,7 @@ func (b *dcBoard) patchStyle(e *dcElem, set map[string]*string) (string, error) 
 		}
 		decls = kept
 	}
-	text := styleText(decls)
-	var next string
-	switch {
-	case style == nil && text == "":
-		return b.src, nil
-	case style == nil:
-		end := len(raw) - 1
-		if strings.HasSuffix(raw, "/>") {
-			end = len(raw) - 2
-		}
-		pre := strings.TrimRight(raw[:end], " \t\n\r\f")
-		next = pre + ` style="` + attrEscape(text) + `"` + raw[len(pre):]
-	case text == "":
-		from := style.start
-		for from > 0 && strings.ContainsRune(" \t\n\r\f", rune(raw[from-1])) {
-			from--
-		}
-		next = raw[:from] + raw[style.end:]
-	default:
-		next = raw[:style.start] + `style="` + attrEscape(text) + `"` + raw[style.end:]
-	}
-	return b.src[:b.abs(tok.start)] + next + b.src[b.abs(tok.end):], nil
+	return styleText(decls)
 }
 
 func attrEscape(s string) string {
@@ -900,6 +905,11 @@ func (l *Library) patchDeckBoard(req DeckPatchRequest, now time.Time) (int64, st
 	if page.W != nil {
 		w = *page.W
 	}
+	if lock := l.LockUnbound; lock != nil && lock(req.Artifact) {
+		if b, ok := parseDcBoard(string(before)); !ok || !b.bound(req.Tpl) {
+			return 0, "", &deckPatchErr{http.StatusForbidden, DeckPatchLocked, locale.Pick("An app bound this slide's data: only the bound elements change by hand", "Приложение привязало данные этого слайда: вручную меняются только привязанные элементы")}
+		}
+	}
 	next, err := applyDeckPatch(string(before), req, w)
 	if err != nil {
 		return 0, "", err
@@ -932,6 +942,22 @@ func (l *Library) patchDeckBoard(req DeckPatchRequest, now time.Time) (int64, st
 		return 0, "", err
 	}
 	return st.ModTime().UnixMilli(), next, nil
+}
+
+// bound says whether the element numbered tpl, or one around it, is bound to a field of an app (data-hl-field).
+func (b *dcBoard) bound(tpl int) bool {
+	e := b.elem(tpl)
+	if e == nil {
+		return false
+	}
+	for n := e.node; n != nil; n = n.Parent {
+		if n.Type == html.ElementNode {
+			if _, ok := attrOf(n, "data-hl-field"); ok {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // deckSnapshot saves the history around a hand edit; a busy or failing history does not lose the edit (the next

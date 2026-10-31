@@ -20,6 +20,8 @@ import { parsePeerOut } from '@/next/features/chat/peer';
 import { PeerOutStep } from '@/next/features/chat/peer-card';
 import { parseAskCall } from '@/next/features/asks/parse';
 import { AskStep } from '@/next/features/asks/ask-step';
+import AppCard from '@/next/features/app-views/app-card';
+import { parseAppCard } from '@/next/features/app-views/card';
 import Icon, { type TIconName } from '@/next/ui/icon';
 import { useSeen } from '@/next/ui/presence';
 import { plural, t } from '@/next/i18n';
@@ -251,6 +253,9 @@ export const isWorkflowCall = (entry: Entry): entry is ToolEntry & { tool: 'Work
 const peerOutOf = (entry: ToolEntry) =>
   parsePeerOut(entry.tool, entry.summary, entry.ok, entry.output?.text ?? null);
 
+/** An app's card (MCP Apps) that a tool of the app's own server returned: drawn under its step, never folded away. */
+const appCardOf = (entry: ToolEntry) => parseAppCard(entry.tool, entry.output?.text ?? null);
+
 /** A question of the agent to a person (`harnessly ask`): its card, not a line among the tools. */
 const askCallOf = (entry: ToolEntry) => parseAskCall(entry.tool, entry.summary, entry.output?.text ?? null);
 
@@ -301,7 +306,7 @@ export const groupSteps = (rawSteps: Entry[], live: boolean): TStepNode[] => {
     }
     // A message to another agent stays in view: it is not folded into «K actions».
     // A picture card stays in view too: the pictures are the content.
-    if (entry.t === 'tool' && !peerOutOf(entry) && !askCallOf(entry) && !imageEntryOf(entry)) {
+    if (entry.t === 'tool' && !peerOutOf(entry) && !askCallOf(entry) && !imageEntryOf(entry) && !appCardOf(entry)) {
       run.push(entry);
       return;
     }
@@ -345,7 +350,15 @@ const Step = ({ entry, renderGate }: { entry: Entry; renderGate?: (permissionId:
       if (out) return <PeerOutStep out={out} />;
       const ask = askCallOf(entry);
       if (ask) return <AskStep call={ask} ran={entry.ok !== false} />;
-      return <ToolOrImages entry={entry} />;
+      const card = appCardOf(entry);
+      return card ? (
+        <>
+          <ToolOrImages entry={entry} />
+          <AppCard card={card} />
+        </>
+      ) : (
+        <ToolOrImages entry={entry} />
+      );
     }
     case 'compaction':
       return <Compaction entry={entry} />;

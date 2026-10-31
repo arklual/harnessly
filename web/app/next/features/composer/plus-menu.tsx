@@ -10,6 +10,7 @@ import {
   type IAttachScope,
   type TAttachKind,
 } from '@/next/features/composer/attach-sources';
+import AppsPane, { type IPlusApps } from '@/next/features/composer/apps-pane';
 import StashList, { type IStash } from '@/next/features/composer/stash-list';
 import TakesList, { type ITakeRow } from '@/next/features/composer/takes-list';
 import { stashHint } from '@/next/features/composer/keys';
@@ -86,6 +87,8 @@ interface IPlusMenuProps {
   stash?: IStash | null;
   /** The person's recordings; without it «+» has no «Записи». */
   takes?: IPlusTakes | null;
+  /** The installed apps a chat can turn on; without it «+» has no «Приложение». */
+  apps?: IPlusApps | null;
   disabled?: boolean;
 }
 
@@ -98,6 +101,7 @@ const PlusMenu = ({
   attach = null,
   stash = null,
   takes = null,
+  apps = null,
   disabled = false,
 }: IPlusMenuProps) => {
   const phone = usePhone();
@@ -108,6 +112,8 @@ const PlusMenu = ({
   const [stashOpen, setStashOpen] = useState(false);
   // The person's recordings, shown in the panel in the same place.
   const [takesOpen, setTakesOpen] = useState(false);
+  // The installed apps, shown in the panel in the same place.
+  const [appsOpen, setAppsOpen] = useState(false);
   const takesShown = open && takesOpen;
   const onShowTakes = takes?.onShow;
   useEffect(() => {
@@ -134,6 +140,7 @@ const PlusMenu = ({
       setView(null);
       setStashOpen(false);
       setTakesOpen(false);
+      setAppsOpen(false);
       setNow(Date.now());
     }
     setOpen(next);
@@ -301,7 +308,38 @@ const PlusMenu = ({
       </div>
     </div>
   );
+  const appsItem = apps && (
+    <button
+      type="button"
+      className="hx-plus__item"
+      role="menuitem"
+      data-apps="list"
+      onClick={() => setAppsOpen(true)}
+    >
+      <Icon name="layout-grid" size="sm" />
+      <span className="hx-plus__name">{t('next.chatapps.title')}</span>
+      {!phone && <span className="hx-plus__hint">{t('next.chatapps.hint')}</span>}
+      <Icon name="chevron-right" size="sm" className="hx-plus__chev" />
+    </button>
+  );
+  const appsPane = apps && appsOpen && (
+    <AppsPane
+      apps={{
+        ...apps,
+        onPick: (id) => {
+          setOpen(false);
+          apps.onPick(id);
+        },
+        onAll: () => {
+          setOpen(false);
+          apps.onAll();
+        },
+      }}
+      onBack={() => setAppsOpen(false)}
+    />
+  );
   const picker =
+    appsPane ||
     takesPane ||
     stashPane ||
     (attach && view && (
@@ -351,6 +389,7 @@ const PlusMenu = ({
           </button>
         </div>
         {placeItems}
+        {appsItem}
         <button type="button" className="hx-plus__item" role="menuitem" onClick={pick(onPrompts)}>
           <Icon name="history" size="sm" />
           <span className="hx-plus__name">{t('next.plus.prompts')}</span>
@@ -402,6 +441,7 @@ const PlusMenu = ({
       </button>
       {placeItems && <div className="hx-plus__sep" />}
       {placeItems}
+      {appsItem}
       <div className="hx-plus__sep" />
       <button type="button" className="hx-plus__item" role="menuitem" onClick={pick(onPrompts)}>
         <Icon name="history" size="sm" />
