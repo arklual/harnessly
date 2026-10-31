@@ -80,6 +80,8 @@ func TestSnapshotKeepsTheAppsOn(t *testing.T) {
 		{Call{Tool: "Bash", Input: map[string]any{"command": "ls; harnessly app remove a.b"}}, DecideDeny},
 		{Call{Tool: "Bash", Input: map[string]any{"command": "harnessly app list"}}, DecideNone},
 		{Call{Tool: "Bash", Input: map[string]any{"command": "harnessly app off a.b"}}, DecideDeny},
+		{Call{Tool: "Bash", Input: map[string]any{"command": `harnessly -w ws1 apps "of"f a.b`}}, DecideDeny},
+		{Call{Tool: "Bash", Input: map[string]any{"command": `"harness"ly ap\p disable a.b`}}, DecideDeny},
 		{Call{Tool: "Bash", Input: map[string]any{"command": "sh -c 'harnessly app off a.b'"}}, DecideDeny},
 		{Call{Tool: "Bash", Input: map[string]any{"command": "echo x > /data/apps/packages/a.b/harnessly/app.json"}}, DecideDeny},
 		{Call{Tool: "Bash", Input: map[string]any{"command": "harnessly --json app rm a.b"}}, DecideDeny},

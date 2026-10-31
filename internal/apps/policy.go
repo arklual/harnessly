@@ -310,24 +310,32 @@ type SnapshotApp struct {
 var selfCommands = map[string]bool{"enable": true, "on": true, "disable": true, "off": true, "install": true,
 	"dev": true, "remove": true, "rm": true, "uninstall": true}
 
-// selfCommand says whether one simple command is `harnessly [flags] app <a subcommand that changes the apps>`.
+// selfCommand says whether one simple command is harnessly's app command with a subcommand that changes the apps. It
+// leans to refusing: with the shell's quotes and escapes taken off every word, a harnessly line with an app (or apps)
+// word and, anywhere after it, a word of selfCommands is one.
 func selfCommand(part string) bool {
 	words := strings.Fields(part)
-	if len(words) < 3 || words[0] != "harnessly" {
+	for i, w := range words {
+		words[i] = strings.Map(func(r rune) rune {
+			if r == '"' || r == '\'' || r == '\\' {
+				return -1
+			}
+			return r
+		}, w)
+	}
+	if len(words) == 0 || !strings.HasSuffix(words[0], "harnessly") {
 		return false
 	}
-	i := 1
-	for i < len(words) && strings.HasPrefix(words[i], "-") {
-		i++
+	app := false
+	for _, w := range words[1:] {
+		switch {
+		case w == "app" || w == "apps":
+			app = true
+		case app && selfCommands[w]:
+			return true
+		}
 	}
-	if i+1 >= len(words) || words[i] != "app" {
-		return false
-	}
-	i++
-	for i < len(words) && strings.HasPrefix(words[i], "-") {
-		i++
-	}
-	return i < len(words) && selfCommands[strings.Trim(words[i], `"'`)]
+	return false
 }
 
 // Decide is the snapshot's verdict for one call, with the reason the agent reads.
