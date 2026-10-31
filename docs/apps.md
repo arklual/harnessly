@@ -36,7 +36,7 @@ install points at your folder and is never deleted by `remove`.
 | `id` | yes | `<publisher>.<name>`, lower case latin letters, digits and `-`; never changes |
 | `name`, `description` | yes | What people see |
 | `version` | yes | `1.2.0`; a published version never changes |
-| `harnessly` | yes | Host versions it works with: `>=0.17`, `^0.17`, `>=0.17 <1`, `0.16 \|\| >=0.18` |
+| `harnessly` | yes | Host versions it works with (apps came in 0.16.36): `>=0.16.36`, `>=0.17`, `^0.17`, `>=0.17 <1`, `0.16 \|\| >=0.18` |
 | `trust` | yes | `declarative` (text only), `sandboxed` (views run scripts in a sandbox), `trusted` (local processes; installed by hand) |
 | `targets` | yes | `chat`, `pane`, `app`, `sinopia.<kind>`, `sinopia.*` |
 | `activation` | no | `on`: `manual`, `command:/x`, `view`, `document`, `always`; `openView` |
