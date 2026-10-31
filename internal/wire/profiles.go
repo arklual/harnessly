@@ -180,7 +180,7 @@ type ProfileSwitcher interface {
 }
 
 // SwitchTimeout bounds a PUT .../switch: the first one downloads the proxy.
-const SwitchTimeout = 45 * time.Second
+const SwitchTimeout = 3 * time.Minute
 
 // ProfileLogin is a sign-in of the vendor's CLI on the machine: whom it is of (an email; "" when the CLI does not say).
 // The credential stays with the CLI.

@@ -90,7 +90,7 @@
   "next.seen.mixed": "Здесь входили под разными аккаунтами — за это могут заблокировать подписку. Оставьте на машине один аккаунт.",
   "next.providers.gpt.title": "GPT в Claude Code",
   "next.providers.gpt.hint": "Модели Codex появятся в выборе модели у чатов Claude Code. Обычный Codex остаётся как есть",
-  "next.providers.gpt.needLogin": "Нужен вход в Codex по подписке",
+  "next.providers.gpt.needLogin": "Нужен вход в Codex по подписке ChatGPT (codex login, файл не в связке ключей)",
   "next.providers.gpt.more": "Как это работает",
   "next.providers.gpt.less": "Скрыть",
   "next.providers.gpt.how": "На машине запускается небольшой прокси: Claude Code ходит в него, а он — в OpenAI с вашим входом Codex. Тратятся лимиты подписки ChatGPT. OpenAI официально так не подключается, поэтому подписку в теории могут ограничить.",
