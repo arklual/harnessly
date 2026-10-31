@@ -95,3 +95,17 @@ export function union<A, B>(a: Schema<A>, b: Schema<B>): Schema<A | B> {
 // Equal is true only when the two types are the same both ways; the tests assert it for each schema and its type.
 export type Equal<X, Y> = (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y ? 1 : 2 ? true : false;
 export const assertType = <T extends true>(_: T) => _;
+
+export function oneOf<const S extends readonly Schema<unknown>[]>(...schemas: S): Schema<Infer<S[number]>> {
+  return {
+    check: (v, p) => {
+      const errs: string[] = [];
+      for (const s of schemas) {
+        const e = s.check(v, p);
+        if (e.length === 0) return [];
+        errs.push(...e);
+      }
+      return [`${p}: matches none of ${schemas.length} shapes`, ...errs.slice(0, 4)];
+    },
+  };
+}

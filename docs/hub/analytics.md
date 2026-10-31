@@ -1,0 +1,119 @@
+# Overview, money, KPI, signals, changes: the contract
+
+Part of the [hub contract](api.md). Rights: [orgs.md](orgs.md); what machines send: [usage.md](usage.md); limits:
+[limits.md](limits.md). TS types: `web/app/hub-api/analytics.ts` and `common.ts`; mock fixtures for the three roles
+(organization admin, team lead, member): `web/app/hub-api/fixtures/analytics/*.json`, checked by
+`web/app/hub-api/contracts.test.ts`.
+
+All endpoints are under `/api/orgs/{org}` unless they start with `/api/me`, need a session and follow `HUB_ORGS`
+([orgs.md](orgs.md#flag)). `scope` is `kind:id`; the scope must be one the person may view (`403 forbidden_scope`
+otherwise), and money needs `Capabilities.money` on it.
+
+## Money and periods
+
+- Amounts are kept in USD (integer micro-dollars) and sent as `Money = { usd, shown }`: `shown` is in the organization's
+  currency at the month's rate. Every answer with money carries `currency: { code, perUsd, rateDate, source }`; the rate
+  is the Central Bank of Russia's on the 1st of the month, an admin may correct it (`source: 'manual'`); `'none'` while no
+  rate is known (`shown` = `usd`).
+- Two numbers per amount: **`list`** — the estimate at list prices (`prices`, by version); **`paid`** — what it costs:
+  on a key, the list price (reconciled daily with the provider's bill where an admin key exists); on a subscription, the
+  account's `monthlyFee` split between the people in proportion to their `list` on it in the month (preliminary until the
+  month closes, fixed on the 1st). A call of a model without a price adds tokens and `unpricedCalls`, never money.
+- **Who pays.** Organization budgets, limits and spend count only `funding: 'org'`. Personal accounts (a person's own
+  subscription or key, and any account the hub has not been told about) are not in the organization's money; an admin
+  sees their activity and KPI, not their money. The person sees their own money in `/api/me/usage`.
+- **Periods.** `period=month|week|day` (the current one) or `from`/`to` (`YYYY-MM-DD`, `to` exclusive), cut in
+  `orgs.timezone`. The comparison period defaults to the same length right before (`cmpFrom`/`cmpTo` move it).
+- A **session** belongs to one team: the machine's team when the person is in it, otherwise the person's primary team in
+  that tenant. Subagents' money goes to their parent session; `eval` and `automation` sessions count in money and never
+  in KPI.
+
+## KPI
+
+Twelve, each a function of `agent_sessions.metrics` (the machine's scanner fills them, `usage.md`) over the live,
+top-level sessions of the scope and period. `n` is the sessions behind a value; a value of fewer than 5 sessions is
+`null` with `verdict: 'too_few'`. A difference smaller than the noise (±2σ of the weekly values of the 8 weeks before)
+is `verdict: 'noise'`, shown as «не отличить от шума».
+
+| `kpi` | Name | One phrase | Formula | `metrics` fields | Unit, better |
+| --- | --- | --- | --- | --- | --- |
+| `money_per_mr` | Деньги на MR | what one merged MR cost | Σ `paid` of the sessions (with their subagents) ÷ Σ `mrsMerged` | `mrsMerged`; money from `usage_calls` | usd, down |
+| `completion` | Доходимость | how many sessions end in an MR | sessions with `mrs ≥ 1` ÷ sessions with `turns ≥ 3` | `mrs`, `turns` | share, up |
+| `time_to_mr` | Время до MR | from the start of a session to its first MR | median of `firstMrMs` over sessions with `mrs ≥ 1` | `firstMrMs` | ms, down |
+| `mrs_per_person` | MR на человека | merged MRs per active person per week | Σ `mrsMerged` ÷ active people ÷ weeks of the period | `mrsMerged` | count, up |
+| `autonomy` | Автономность | how much of the work the agent does on its own | Σ `agentMs` ÷ Σ (`agentMs` + `waitMs`) | `agentMs`, `waitMs` | share, up |
+| `waiting_human` | Ждёт человека | how long the agent waits for the person after it stops | median of `waitMs ÷ waits` over sessions with `waits ≥ 1` | `waitMs`, `waits` | ms, down |
+| `parallelism` | Параллельность | how many sessions a person runs at once | Σ `agentMs` of the person's sessions ÷ the union of their working intervals, averaged over people | `agentMs`, `activeIntervals` | count, up |
+| `tool_errors` | Ошибки инструментов | how often a tool call fails, hooks, blocks and gates aside | Σ `toolErrors` ÷ Σ `toolCalls` | `toolCalls`, `toolErrors` | share, down |
+| `reread_context` | Перечитанный контекст | the share of input that is context carried again | Σ `carryTokens` ÷ Σ (`inputTokens` + `cacheReadTokens` + `cacheWriteTokens`) | `carryTokens`, `inputTokens`, `cacheReadTokens`, `cacheWriteTokens` | share, down |
+| `session_start_ctx` | Старт сессии | how much context a session starts with | median of `firstCtx` | `firstCtx` | tokens, down |
+| `cache_hit` | Кэш | the share of input read from the cache | Σ `cacheReadTokens` ÷ Σ (`inputTokens` + `cacheReadTokens` + `cacheWriteTokens`) | `cacheReadTokens`, `inputTokens`, `cacheWriteTokens` | share, up |
+| `skills_in_use` | Скиллы в ходу | of the skills offered, how many are used | Σ `skillsLoaded` ÷ Σ `skillsListed` | `skillsListed`, `skillsLoaded` | share, up |
+
+`metrics` keys (numbers): `turns`, `agentMs`, `waitMs`, `waits`, `activeIntervals` (the session's working intervals,
+encoded as a count here and kept as pairs on the machine), `toolCalls`, `toolErrors`, `carryTokens`, `firstCtx`,
+`inputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `skillsListed`, `skillsLoaded`, `mrs`, `mrsMerged`, `firstMrMs`.
+Until the machine's scanner fills the MR fields, an installation may fill them from its own merge-request source.
+
+## Signals («Требует внимания»)
+
+A signal lives while its condition holds, deduplicated by `rule + subject`, can be snoozed, and is addressed to the lowest
+level that can act on it; after 48 hours without action it is raised one level (`escalated: true`). A lead sees their
+team's signals; a member only their own.
+
+| `rule` | When | `action.kind` |
+| --- | --- | --- |
+| `budget_runs_out` | at the pace of the last 7 days the budget ends before the period does | `raise_limit` |
+| `over_80` | a person or a team passed 80% of a limit | `raise_limit` |
+| `window_90` | a shared account's window is at 90% or more before its reset | `move_account` («Перекинуть на №N») |
+| `tool_errors_up` | `tool_errors` rose above the noise | `open_kpi` |
+| `invite_pending` | an invitation waits 3 days | `resend_invite` |
+| `machine_offline`, `machine_idle` | a machine is offline, or idle for a week | `open_machine` |
+| `unknown_account` | a machine of the organization used an account nobody registered | `register_account` |
+| `model_no_price` | calls of a model without a price | `open_prices` |
+| `invoice_mismatch` | the estimate differs from the provider's bill by more than 5% | `open_kpi` (money) |
+| `chat_waiting` | a chat waits for its person for more than an hour | `open_chat` |
+| `limit_request` | a person asked for more («Попросить больше») | `raise_limit` |
+
+## Endpoints
+
+| Method, path | Who | Request | Response |
+| --- | --- | --- | --- |
+| `GET …/overview?scope=&period=` | view (money parts need money) | | `OverviewResponse`: spend against the limit with the forecast, four tiles, «Требует внимания», spend by teams (org, tenant) or by people (team), subscriptions |
+| `GET …/signals?scope=&all=1` | view | | `SignalsResponse` — the person's open signals in the scope; `all=1` adds the snoozed |
+| `POST …/signals/{id}/snooze` | the addressee or above | `{ until }` (≤ 30 days) | `{ signal: Signal }` |
+| `GET …/spend?scope=&by=team\|person\|model\|account\|tenant&period=` | money | | `SpendResponse` — each row with its limit and forecast; sums of rows equal the total |
+| `GET …/subscriptions?scope=` | money | | `SubscriptionsResponse` — each subscription's fee split between people, its windows |
+| `GET …/kpis?scope=&from=&to=&cmpFrom=&cmpTo=&series=team` | view | | `KpisResponse` — all twelve with the comparison; `series=team` adds them per team («Команды рядом») |
+| `GET …/kpis/{kpi}/series?scope=&from=&to=&by=day\|week&split=team` | view | | `KpiSeriesResponse` — points, splits per team, markers of changes |
+| `GET …/changes?scope=&from=&to=` | view | | `ChangesResponse` — the scope's changes and its ancestors' (they touch it too) |
+| `POST …/changes` | manage of the scope | `{ scope, title, at }` | 201 `{ change: Change }`; journal `change.create` |
+| `GET …/changes/{id}/effect?scope=` | view | | `EffectResponse` — 7 days before against 7 after, live sessions, every KPI; `overlaps` lists other changes in the windows (then `verdict: 'mixed'`) |
+| `GET …/waste?scope=&period=` | money | | `WasteResponse` — «Куда уходят деньги впустую» |
+
+### Machines
+
+| Method, path | Who | Request | Response |
+| --- | --- | --- | --- |
+| `GET …/machines?scope=&problems=1` | view | | `MachinesResponse` — the scope's machines, those with problems first; `problems=1` only those |
+| `PATCH /api/machines/{id}` | manage of its tenant (team: the team's lead may change `access`) | `{ name?, teamId?, access? }` | `{ machine: HubMachine }`; journal `machine.team`, `machine.access` |
+| `POST /api/machines/{id}/restart` | manage | `{ what: 'runner' \| 'vm', when: 'now' \| 'after_chats' }` | 202 `{ jobId }`; `runner` is the agent operation `runtime.restart`, `vm` goes to the cloud (Selectel) |
+| `POST /api/machines/{id}/disable` | manage | `{}` | `{ machine }` — the link is closed, the key kept; the machine cannot be opened |
+| `POST /api/machines/{id}/enable` | manage | `{}` | `{ machine }` — it comes back with the same files |
+
+The existing `PATCH /api/machines/{id}` `{ name }` keeps working as it does.
+
+### The person: `/api/me/*`
+
+Every signed-in person, in any organization or none; only their own sessions.
+
+| Method, path | Request | Response |
+| --- | --- | --- |
+| `GET /api/me/usage?period=&org=` | | `MeUsageResponse` — their money on organization and personal accounts, by day, model and account; `accountedUntil` is «на сервере учтено до …» |
+| `GET /api/me/sessions?from=&to=&before=&limit=50` | | `MeSessionsResponse` — their sessions with price and result, no text |
+| `GET /api/me/kpis?from=&to=&cmpFrom=&cmpTo=` | | `KpisResponse` with `scope: 'me'` |
+| `GET /api/me/limits` | | [limits.md](limits.md) |
+| `POST /api/me/limit-requests` | `{ amountUsd, reason, scope }` | 201 `LimitRequestResponse` — a `limit_request` signal to those who may raise it |
+
+The agent app's «Управление» screen keeps its local history (`/api/platform/stats` of the runtime) and adds these with
+the «на сервере учтено до …» line.
