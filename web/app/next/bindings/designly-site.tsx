@@ -9,7 +9,7 @@ import SiteView, {
   type ISiteTab,
 } from '@/next/features/designly/site-view';
 import { ACCESS, useProjectAccess } from '@/next/features/designly/access/use-access';
-import { atLeast, claimOwnership, fetchAccess, isUnowned } from '@/next/features/designly/access/api';
+import { claimOwnership, fetchAccess } from '@/next/features/designly/access/api';
 import ShareDialog from '@/next/features/designly/access/share-dialog';
 import PublishDialog from '@/next/features/designly/publish/publish-dialog';
 import NoAccess from '@/next/features/designly/access/no-access';
@@ -385,15 +385,15 @@ const DesignlySiteBody = ({
   }, [id]);
 
   const gated = gate.state.k === ACCESS.ready ? gate.state.access : null;
+  // Wherever the gateway keeps the project's access, «Поделиться» opens its dialog, in the pane as on the page: who
+  // manages shares there, anyone else sees their role, asks for more or copies the link from it.
   const shareButton = ((): ISiteAccess | undefined => {
     if (gated === null) return undefined;
     if (gated.canManage)
       return { label: t('next.pane.designShare'), onOpen: () => setShareOpen(true), manage: true };
     if (gated.role === 'view' || gated.role === 'comment')
       return { label: t('next.access.askEdit'), onOpen: () => setShareOpen(true) };
-    if (isUnowned(gated) && atLeast(gated.role, 'edit'))
-      return { label: t('next.pane.designShare'), onOpen: () => setShareOpen(true) };
-    return undefined;
+    return { label: t('next.pane.designShare'), onOpen: () => setShareOpen(true) };
   })();
 
   const back = pane ? pane.onBack : () => goTo({ kind: ROUTE.designly });
