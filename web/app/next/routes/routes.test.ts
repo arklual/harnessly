@@ -17,6 +17,8 @@ describe('routes', () => {
   });
 
   it('reads the screens of «More» and writes them back the same', () => {
+    expect(parseRoute('/manage/')).toEqual({ kind: ROUTE.manage });
+    expect(routePath({ kind: ROUTE.manage })).toBe('/manage');
     expect(parseRoute('/stats')).toEqual({ kind: ROUTE.stats });
     expect(parseRoute('/efficiency/')).toEqual({ kind: ROUTE.efficiency });
     expect(routePath({ kind: ROUTE.stats })).toBe('/stats');

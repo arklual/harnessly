@@ -877,6 +877,7 @@ const Sidebar = ({
               >
                 <Icon name={item.icon} size="sm" className="hx-nav__kid-icon" />
                 <span className="hx-item__title">{item.label}</span>
+                {item.external && <Icon name="arrow-up-right" size="sm" className="hx-nav__kid-out" />}
               </button>
             ))}
           </NavItem>

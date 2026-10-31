@@ -10,6 +10,7 @@ export const ROUTE = {
   videoNew: 'videoNew',
   site: 'site',
   invite: 'invite',
+  manage: 'manage',
   stats: 'stats',
   efficiency: 'efficiency',
   apps: 'apps',
@@ -50,7 +51,8 @@ export type TRoute =
   | { kind: typeof ROUTE.site; id: string; chat?: string; access?: TAccessFocus }
   /** A link-invitation to a design, `/designly/invite/:token` (a push or a letter says `/design/invite/:token`). */
   | { kind: typeof ROUTE.invite; token: string }
-  /** The screens of «More»: `/stats`, `/efficiency`, `/apps`. */
+  /** The screens of «More»: `/manage` (personal history, with Statistics and Efficiency as its tabs), `/apps`. */
+  | { kind: typeof ROUTE.manage }
   | { kind: typeof ROUTE.stats }
   | { kind: typeof ROUTE.efficiency }
   | { kind: typeof ROUTE.apps }
@@ -65,6 +67,7 @@ const DESIGNLY_NEW_RE = /^\/designly\/new\/slides\/?$/;
 const VIDEO_NEW_RE = /^\/designly\/new\/video\/?$/;
 const SITE_RE = /^\/design(?:ly)?\/([a-z0-9][a-z0-9-]{0,62})\/?$/;
 const INVITE_RE = /^\/design(?:ly)?\/invite\/([A-Za-z0-9_-]{8,200})\/?$/;
+const MANAGE_RE = /^\/manage\/?$/;
 const STATS_RE = /^\/stats\/?$/;
 const EFFICIENCY_RE = /^\/efficiency\/?$/;
 const APPS_RE = /^\/apps\/?$/;
@@ -87,6 +90,7 @@ export const parseRoute = (path: string): TRoute => {
   if (DESIGNLY_RE.test(pathname)) return { kind: ROUTE.designly };
   if (DESIGNLY_NEW_RE.test(pathname)) return { kind: ROUTE.designlyNew };
   if (VIDEO_NEW_RE.test(pathname)) return { kind: ROUTE.videoNew };
+  if (MANAGE_RE.test(pathname)) return { kind: ROUTE.manage };
   if (STATS_RE.test(pathname)) return { kind: ROUTE.stats };
   if (EFFICIENCY_RE.test(pathname)) return { kind: ROUTE.efficiency };
   if (APPS_RE.test(pathname)) return { kind: ROUTE.apps };
@@ -140,6 +144,8 @@ export const routePath = (route: TRoute): string => {
     }
     case ROUTE.invite:
       return `/designly/invite/${route.token}`;
+    case ROUTE.manage:
+      return '/manage';
     case ROUTE.stats:
       return '/stats';
     case ROUTE.efficiency:

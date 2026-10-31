@@ -61,7 +61,7 @@ import { useShellTabs, wantsNewTab } from '@/next/bindings/tabs';
 import { useTopTabs } from '@/next/stores/tabs';
 import { usePhone } from '@/next/ui/use-media';
 import Sidebar from '@/next/features/sidebar/sidebar';
-import LegacyScreen, { LEGACY_SCREEN } from '@/next/legacy/screens';
+import LegacyScreen, { LEGACY_SCREEN, ManageScreen } from '@/next/legacy/screens';
 import {
   SIDEBAR_VIEW,
   type IMoreItem,
@@ -69,6 +69,7 @@ import {
   type ISidebarProject,
 } from '@/next/features/sidebar/types';
 import Icon from '@/next/ui/icon';
+import { hubHref } from '@/next/features/manage/api';
 import LazyView from '@/next/ui/lazy-view';
 import { usePresentFlag } from '@/next/ui/presence';
 import { t } from '@/next/i18n';
@@ -421,19 +422,24 @@ const Shell = ({ owner }: IShellProps) => {
       onSelect: () => openScreen({ kind: ROUTE.apps }),
     },
     {
-      id: 'efficiency',
-      icon: 'gauge',
-      label: t('next.sidebar.efficiency'),
-      current: route.kind === ROUTE.efficiency,
-      onSelect: () => openScreen({ kind: ROUTE.efficiency }),
+      id: 'manage',
+      icon: 'sliders-horizontal',
+      label: t('next.sidebar.manage'),
+      current: route.kind === ROUTE.manage || route.kind === ROUTE.stats || route.kind === ROUTE.efficiency,
+      onSelect: () => openScreen({ kind: ROUTE.manage }),
     },
-    {
-      id: 'stats',
-      icon: 'chart-column',
-      label: t('next.sidebar.stats'),
-      current: route.kind === ROUTE.stats,
-      onSelect: () => openScreen({ kind: ROUTE.stats }),
-    },
+    ...(hubHref()
+      ? [
+          {
+            id: 'hub',
+            icon: 'layout-dashboard',
+            label: t('next.sidebar.hub'),
+            external: true,
+            current: false,
+            onSelect: () => window.location.assign(hubHref() ?? '/'),
+          } satisfies IMoreItem,
+        ]
+      : []),
   ];
 
   // No machine runs the new runtime: nothing will load, the list is empty rather than a skeleton forever.
@@ -639,8 +645,7 @@ const Shell = ({ owner }: IShellProps) => {
       label: t('next.sidebar.search'),
       onOpen: () => setSearchOpen(true),
     },
-    toolOf('stats', 'chart-column', t('next.sidebar.stats'), { kind: ROUTE.stats }),
-    toolOf('efficiency', 'gauge', t('next.sidebar.efficiency'), { kind: ROUTE.efficiency }),
+    toolOf('manage', 'sliders-horizontal', t('next.sidebar.manage'), { kind: ROUTE.manage }),
     toolOf('settings', 'settings', t('next.shell.settings'), { kind: ROUTE.settings, section: null }),
   ];
 
@@ -862,8 +867,11 @@ const Shell = ({ owner }: IShellProps) => {
           onOpenDrawer={() => setDrawerOpen(true)}
         />
       )}
-      {route.kind === ROUTE.stats && <LegacyScreen screen={LEGACY_SCREEN.stats} />}
-      {route.kind === ROUTE.efficiency && <LegacyScreen screen={LEGACY_SCREEN.efficiency} />}
+      {route.kind === ROUTE.manage && <ManageScreen onOpen={navigate} />}
+      {route.kind === ROUTE.stats && <LegacyScreen screen={LEGACY_SCREEN.stats} onOpen={navigate} />}
+      {route.kind === ROUTE.efficiency && (
+        <LegacyScreen screen={LEGACY_SCREEN.efficiency} onOpen={navigate} />
+      )}
       {route.kind === ROUTE.invite && <InviteAccept key={route.token} token={route.token} />}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.site && !model.active && <SiteWait />}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.site && model.active && (

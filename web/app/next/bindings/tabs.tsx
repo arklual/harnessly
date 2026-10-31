@@ -42,6 +42,7 @@ const FIXED: Record<Exclude<TRoute['kind'], 'chat' | 'site'>, { icon: string; ti
   [ROUTE.invite]: { icon: 'palette', title: () => t('next.tabs.designly') },
   [ROUTE.apps]: { icon: 'app-window', title: () => t('next.sidebar.apps') },
   [ROUTE.settings]: { icon: 'settings', title: () => t('next.shell.settings') },
+  [ROUTE.manage]: { icon: 'sliders-horizontal', title: () => t('next.sidebar.manage') },
   [ROUTE.stats]: { icon: 'chart-column', title: () => t('next.sidebar.stats') },
   [ROUTE.efficiency]: { icon: 'gauge', title: () => t('next.sidebar.efficiency') },
 };
