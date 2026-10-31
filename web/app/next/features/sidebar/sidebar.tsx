@@ -190,11 +190,24 @@ interface INavItemProps {
   index: number;
   onClick: (anchor: HTMLElement) => void;
   children?: ReactNode;
-  /** The rows under it are a list of its own, always shown: no chevron, the click goes where the item goes. */
+  /** The rows under it are a list of its own: no chevron in the item, the click goes where the item goes. */
   list?: boolean;
+  /** A list's own chevron beside the item, that folds and unfolds the list. */
+  onFold?: () => void;
 }
 
-const NavItem = ({ icon, label, current, dot, expanded, index, onClick, children, list }: INavItemProps) => (
+const NavItem = ({
+  icon,
+  label,
+  current,
+  dot,
+  expanded,
+  index,
+  onClick,
+  children,
+  list,
+  onFold,
+}: INavItemProps) => (
   <div
     className="hx-nav__group hx-enter"
     data-enter="up"
@@ -217,6 +230,17 @@ const NavItem = ({ icon, label, current, dot, expanded, index, onClick, children
       <span className="hx-nav__label">{label}</span>
       {children && !list && <Icon name="chevron-right" size="sm" className="hx-nav__chev" />}
     </button>
+    {onFold && (
+      <button
+        type="button"
+        className="hx-nav__fold"
+        aria-label={expanded ? t('next.sidebar.foldList') : t('next.sidebar.unfoldList')}
+        aria-expanded={expanded}
+        onClick={onFold}
+      >
+        <Icon name="chevron-right" size="sm" className="hx-nav__chev" />
+      </button>
+    )}
     {children && (
       <div className="hx-nav__kids" inert={!expanded}>
         <div>{children}</div>
@@ -224,6 +248,25 @@ const NavItem = ({ icon, label, current, dot, expanded, index, onClick, children
     )}
   </div>
 );
+
+/** The designs under «Sinopia Design» folded by its chevron; per device. */
+const DESIGNS_FOLDED_KEY = 'hx-sidebar-designs-folded';
+
+const readDesignsFolded = (): boolean => {
+  try {
+    return localStorage.getItem(DESIGNS_FOLDED_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+
+const keepDesignsFolded = (folded: boolean) => {
+  try {
+    localStorage.setItem(DESIGNS_FOLDED_KEY, folded ? '1' : '0');
+  } catch {
+    // Blocked storage: the fold holds for this page.
+  }
+};
 
 /** The designs at work under «Sinopia Design»: five, then «Дальше» for the rest. */
 const DesignRows = ({
@@ -381,6 +424,11 @@ const Sidebar = ({
   // Folders whose «Дальше» was pressed: they show all their chats.
   const [longFolders, setLongFolders] = useState<ReadonlySet<string>>(new Set());
   const [allDesigns, setAllDesigns] = useState(false);
+  const [designsFolded, setDesignsFolded] = useState(readDesignsFolded);
+  const foldDesigns = () => {
+    keepDesignsFolded(!designsFolded);
+    setDesignsFolded(!designsFolded);
+  };
   const [foldedDays, setFoldedDays] = useState<ReadonlySet<TDayGroup>>(new Set());
   // The person's choice of showing the chats a chat delegated; without one they show while one of them is at work.
   const [kidsChoice, setKidsChoice] = useState<ReadonlyMap<string, boolean>>(new Map());
@@ -788,11 +836,12 @@ const Sidebar = ({
           <NavItem
             icon="palette"
             label={t('next.sidebar.designly')}
-            current={view === SIDEBAR_VIEW.designly}
+            current={view === SIDEBAR_VIEW.designly && !designs?.current}
             index={2}
             onClick={onDesignly}
-            expanded={designs !== null && designs.rows.length > 0}
+            expanded={designs !== null && designs.rows.length > 0 && !designsFolded}
             list
+            onFold={designs !== null && designs.rows.length > 0 ? foldDesigns : undefined}
           >
             {designs !== null && designs.rows.length > 0 && (
               <DesignRows designs={designs} all={allDesigns} onAll={() => setAllDesigns(true)} />
