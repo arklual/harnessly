@@ -95,6 +95,12 @@
   color: var(--hx-fg-3);
   font-size: var(--hx-text-xs);
 }
+.hx-terminalfailure__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hx-space-2);
+  margin-top: var(--hx-space-2);
+}
 .hx-autoline {
   display: flex;
   align-items: center;
