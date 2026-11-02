@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-02f.language.title": "Change the language in Settings",
+  "next.whatsNew.2026-11-02f.language.text": "In «Settings → General → Language» pick Русский or English: the interface switches at once, no reinstall. This browser remembers the choice.",
   "next.whatsNew.2026-11-02.manage.title": "Manage stops flickering",
   "next.whatsNew.2026-11-02.manage.text": "The page no longer vanishes behind a placeholder while chats are working. On a machine connected to a hub, the way there sits right in the page tabs.",
   "next.whatsNew.2026-10-31k.appsMain.title": "An app on the whole screen",
