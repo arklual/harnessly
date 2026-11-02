@@ -14,6 +14,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/agent"
 	"github.com/ly-solutions/harnessly/internal/delegation"
 	"github.com/ly-solutions/harnessly/internal/delivery"
+	"github.com/ly-solutions/harnessly/internal/design"
 	"github.com/ly-solutions/harnessly/internal/imagegen"
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
 	"github.com/ly-solutions/harnessly/internal/mcpserver"
@@ -79,7 +80,12 @@ func (v *v2Live) serveDelegation(done <-chan struct{}) {
 			hand.Cwd = rec.Cwd
 			pics.Cwd, pics.Codex = rec.Cwd, rec.Provider == wire.ProviderCodex
 		}
-		return toolsets{t, hand, pics}
+		// Only a chat that works in a video project carries the video's tools (HRN-580).
+		video := design.VideoTools{L: designAPI(v.d).L}
+		if rec, ok := v.rt.Record(id); ok {
+			video.Project = video.L.VideoProjectOf(rec.Cwd)
+		}
+		return toolsets{t, hand, pics, video}
 	}
 	set := previewOf(v.d)
 	set.agentTools.Store(&tools)
