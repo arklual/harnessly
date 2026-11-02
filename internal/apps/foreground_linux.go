@@ -2,6 +2,7 @@ package apps
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -22,6 +23,10 @@ func ForegroundExec(argv []string) error {
 	path, err := exec.LookPath(argv[0])
 	if err != nil {
 		return err
+	}
+	// A kernel without one of these says so at the machine check (Boundary.Gaps); the chat starts, as it does without the wall.
+	if err := harden(); err != nil {
+		fmt.Fprintln(os.Stderr, "sandbox-exec:", err)
 	}
 	if fg, err := unix.IoctlGetInt(0, unix.TIOCGPGRP); err == nil && fg == unix.Getpgrp() {
 		if err := unix.Setpgid(0, 0); err != nil {

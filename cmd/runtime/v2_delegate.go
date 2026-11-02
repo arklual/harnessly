@@ -79,6 +79,10 @@ func (v *v2Live) serveDelegation(done <-chan struct{}) {
 			hand.Cwd = rec.Cwd
 			pics.Cwd, pics.Codex = rec.Cwd, rec.Provider == wire.ProviderCodex
 		}
+		// The agent of a chat with apps stays in its wall: a chat it started or wrote to would run outside.
+		if _, walled := v.d.CLI.AgentOf(r); walled {
+			return toolsets{hand, pics}
+		}
 		return toolsets{t, hand, pics}
 	}
 	set := previewOf(v.d)

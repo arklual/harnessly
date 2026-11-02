@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-02.appsWall.title": "Apps stay behind the wall",
+  "next.whatsNew.2026-11-02.appsWall.text": "The agent of a chat with an app can no longer open a terminal or a new chat, read the runtime's keys or change your settings and shell profile. sudo and Docker are off in such a chat: use a chat without apps or a terminal for them.",
   "next.whatsNew.2026-11-02.manage.title": "Manage stops flickering",
   "next.whatsNew.2026-11-02.manage.text": "The page no longer vanishes behind a placeholder while chats are working. On a machine connected to a hub, the way there sits right in the page tabs.",
   "next.whatsNew.2026-10-31k.appsMain.title": "An app on the whole screen",

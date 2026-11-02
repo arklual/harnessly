@@ -343,6 +343,9 @@ func (p machineProbe) boundaryFix(err error) string {
 	if errors.Is(err, apps.ErrNoBwrap) {
 		return p.pkgInstall("bubblewrap")
 	}
+	if errors.Is(err, apps.ErrSelfSSH) {
+		return apps.SelfSSHFix
+	}
 	sysctl := func(name string) string {
 		if p.ReadFile == nil {
 			return ""
@@ -499,7 +502,10 @@ func newMachineProbe(d deps, self *selfupdate.Updater) machineProbe {
 			if _, err := os.Stat(root); err != nil {
 				return false, nil
 			}
-			return true, appBoundary().Ready(root)
+			if err := appBoundary().Ready(root); err != nil {
+				return true, err
+			}
+			return true, appBoundary().Gaps()
 		},
 	}
 }
