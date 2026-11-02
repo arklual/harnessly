@@ -24,7 +24,7 @@ const CopyCommand = ({ command }: { command: string }) => {
   return (
     <div className="hx-set__command">
       <code className="hx-set__command-text">{command}</code>
-      <SetButton icon={copied ? 'check' : 'copy'} onClick={copy}>
+      <SetButton tone="ghost" icon={copied ? 'check' : 'copy'} onClick={copy}>
         {t(copied ? 'next.settings.design.copied' : 'next.settings.design.copy')}
       </SetButton>
     </div>

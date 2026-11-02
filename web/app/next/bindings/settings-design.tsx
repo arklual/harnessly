@@ -85,10 +85,18 @@ export const DesignPage = ({ machine }: { machine: MachineId }) => {
             )}
           </Group>
           <Group title={t('next.settings.design.tools')}>
-            <Row type="link" label={t('next.settings.design.chrome')} hint={t('next.settings.design.chromeHint')}>
+            <Row
+              type="link"
+              label={t('next.settings.design.chrome')}
+              hint={t('next.settings.design.chromeHint')}
+            >
               <span className="hx-set__row-hint">{toolState(engine.chrome)}</span>
             </Row>
-            <Row type="link" label={t('next.settings.design.ffmpeg')} hint={t('next.settings.design.ffmpegHint')}>
+            <Row
+              type="link"
+              label={t('next.settings.design.ffmpeg')}
+              hint={t('next.settings.design.ffmpegHint')}
+            >
               <span className="hx-set__row-hint">{toolState(engine.ffmpeg)}</span>
             </Row>
           </Group>

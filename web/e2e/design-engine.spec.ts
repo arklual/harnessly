@@ -50,7 +50,10 @@ test('a board draws on the built-in engine', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('no notice on the design page; Settings says which engine and copies the command', async ({ page, context }) => {
+test('no notice on the design page; Settings says which engine and copies the command', async ({
+  page,
+  context,
+}) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto(process.env.E2E_URL ?? '');
   const setup = page.getByTestId('setup-form');
