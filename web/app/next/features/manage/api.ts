@@ -62,6 +62,6 @@ export const manageHub = (): ManageHub | null => {
 /** Where «Хаб ↗» leads, or null without a hub. */
 export const hubHref = (): string | null => {
   if (new URLSearchParams(location.search).get('hub') === 'mock') return '#hub';
-  const url = appConfig().hubUrl;
+  const url = appConfig().hubLink;
   return url ? `${url}/` : null;
 };

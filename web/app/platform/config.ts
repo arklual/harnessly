@@ -56,6 +56,8 @@ export interface IAppConfig {
   /** The hub this machine is connected to (RUNTIME_HUB_URL), no trailing slash: the page links back to it and signing out
    *  goes through it. null: the runtime is reached directly. */
   hubUrl: string | null;
+  /** Where the «Хаб» link leads (RUNTIME_HUB_LINK, else hubUrl), no trailing slash. It says nothing of who signs in. */
+  hubLink: string | null;
 }
 
 const DEFAULTS: IAppConfig = {
@@ -86,6 +88,7 @@ const DEFAULTS: IAppConfig = {
   layoutKey: 'layout',
   launchDefaultsKey: 'launchDefaults',
   hubUrl: null,
+  hubLink: null,
 };
 
 let cached: IAppConfig | null = null;
@@ -126,6 +129,7 @@ export const appConfig = (): IAppConfig => {
     basePath: (read.basePath ?? baseHref ?? DEFAULTS.basePath).replace(/\/+$/, ''),
     platformApi: (read.platformApi ?? platformMeta ?? DEFAULTS.platformApi).replace(/\/+$/, ''),
     hubUrl: typeof read.hubUrl === 'string' && read.hubUrl ? read.hubUrl.replace(/\/+$/, '') : null,
+    hubLink: typeof read.hubLink === 'string' && read.hubLink ? read.hubLink.replace(/\/+$/, '') : null,
   };
   return cached;
 };
