@@ -46,6 +46,14 @@
   var realRaf = window.requestAnimationFrame.bind(window);
   var realCaf = window.cancelAnimationFrame.bind(window);
 
+  // The deck's fonts: nothing is installed on a render machine. A @font-face costs nothing until text uses it.
+  (function () {
+    var link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = '/__lib/motion/fonts.css';
+    (document.head || document.documentElement).appendChild(link);
+  })();
+
   var vt = 0;
   var playing = null; // {t0, r0, rate}
   var transition = null; // {kind, ms}; null: the board's own
@@ -595,6 +603,8 @@
         if (document.readyState !== 'loading' && drawn() || tries > 600) {
           var bar = document.querySelectorAll('[data-tk-library-bar]');
           for (var i = 0; i < bar.length; i++) bar[i].remove();
+          // Layout first: a font starts loading only once text asks for it.
+          void document.documentElement.offsetHeight;
           var fonts = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
           fonts.then(images).then(function () {
             settled = true;

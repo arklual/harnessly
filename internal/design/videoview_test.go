@@ -166,9 +166,12 @@ func TestVideoSheetTimes(t *testing.T) {
 
 func TestMotionKitIsServed(t *testing.T) {
 	kit := motionKit()
-	for _, name := range []string{"gsap.min.js", "tk.js", "DrawSVGPlugin.min.js", "SplitText.min.js", "MorphSVGPlugin.min.js"} {
+	for _, name := range []string{"gsap.min.js", "tk.js", "DrawSVGPlugin.min.js", "SplitText.min.js", "MorphSVGPlugin.min.js", "fonts.css", "fonts/inter-latin-wght-normal.woff2", "fonts/inter-cyrillic-wght-normal.woff2"} {
 		if kit[name] == nil || len(kit[name].raw) == 0 {
 			t.Errorf("%s is missing", name)
 		}
+	}
+	if kit["fonts/inter-latin-wght-normal.woff2"].typ != "font/woff2" || kit["fonts.css"].typ != "text/css; charset=utf-8" {
+		t.Error("the kit's types")
 	}
 }
