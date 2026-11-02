@@ -19,6 +19,7 @@ import {
   loadTakes,
   recordTake,
   startTake,
+  syncTakes,
   useFailedTakes,
   type VoiceTake,
 } from '@/next/features/composer/voice-takes';
@@ -461,6 +462,7 @@ export const useVoice = (
 
   useEffect(() => {
     tried.current.clear();
+    syncTakes();
   }, [restored]);
   useEffect(() => {
     if (!machine || !linkLive || !hasFeature(machine, 'voice') || live.current) return;
