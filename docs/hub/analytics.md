@@ -120,8 +120,7 @@ the «на сервере учтено до …» line.
 
 As built (HRN-590):
 
-- Days are cut in the zone of `?org=`, of the person's only organization, or `Europe/Moscow`. With no rate table yet
-  every answer has `currency: { code: 'USD', perUsd: 1, source: 'none' }`.
+- Days are cut in the zone of `?org=`, of the person's only organization, or `Europe/Moscow`.
 - `paid` is computed at read time from the hourly rollup: a subscription's fee × the row's `list` ÷ everyone's `list` on
   that account in the calendar month; a key or prepaid balance is its `list`; an account the hub does not know is 0.
 - `accountedUntil` is the latest ack the hub gave on the `usage` stream of the machines that ran the person's sessions;
@@ -130,3 +129,28 @@ As built (HRN-590):
 - `/api/me/sessions` pages newest first: `next` is the start of the page's last session, sent back as `before`.
 - The endpoints follow `HUB_ORGS` like the rest of the organizations' API (404 when off, instance admins only in
   `shadow`).
+
+As built (HRN-613): the organization's `…/overview` and `…/spend`, and the rate.
+
+- **Rate.** The organization's `currency` (default `RUB`) is shown at the Central Bank's rate on the 1st of the period's
+  first month, read once from `HUB_RATES_URL` (default `https://www.cbr.ru/scripts/XML_daily.asp`, `off` never fetches)
+  and kept in `currency_rates`; a `manual` row there wins over the fetched one and is never overwritten. A month in the
+  future, or a rate that cannot be fetched (tried again after 10 minutes), is shown in dollars with `source: 'none'`.
+  The same rate is in `/api/me/*` and `…/limits`.
+- **Who.** `…/overview` needs view of the scope, `…/spend` money; both are a manager's (org or tenant admin, the
+  team's lead). `scope` is `kind:id`, the organization by default.
+- **Money** counts the hourly rollup of `funding: 'org'` in the scope (a tenant by the session's tenant, a team by its
+  team). `forecast` is `paid` plus the pace of `paid` over the last 7 days for the period's remaining days; `null` for a
+  period that has ended. Rows: `team` («Без команды» for sessions without one), `person`, `model`, `account`, `tenant`;
+  sorted by `paid`. `guessedShare` is 0 for now.
+- **Limit bars** are monthly money rules (not `forbid`): the total the scope's own rule (no person, account or model);
+  a team or tenant row that scope's own rule; a person the most used personal rule in the scope or under it; an account
+  the most used account rule in the scope; a model none. `setBy` is the person who set it.
+- **Tiles** take the live top-level sessions of the scope that started in the period (any funding) and the same for the
+  comparison period: `activePeople` distinct people, `sessions`, `mrs` Σ `mrsMerged`; `moneyPerMr` is Σ `paid` of the
+  organization's sessions ÷ their `mrsMerged`, `null` without MRs.
+- **«Требует внимания»** is computed from the limits as they stand (nothing kept yet, `snoozedUntil` always `null`,
+  `escalated` `false`, `firstAt` = `lastAt` = now): `over_80` for every rule of the scope or under it at 80% or more
+  (`critical` when it stops), `budget_runs_out` when the scope's own limit is below the forecast; at most 6,
+  `critical` first. `subscriptions` is `[]` until `…/subscriptions` is built.
+- `accountedUntil` is the latest ack on the `usage` stream of the machines of the scope's sessions.

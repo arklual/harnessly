@@ -198,6 +198,12 @@ func TestLimitsRights(t *testing.T) {
 	for _, e := range evs {
 		if e.Action == "limit.set" && e.Target != nil && e.Target.ID == org.ID && e.Self && e.Before != nil {
 			found = true
+			if e.Target.Label != "Acme" {
+				t.Errorf("org rule label = %q", e.Target.Label)
+			}
+		}
+		if e.Action == "limit.set" && e.Target != nil && e.Target.ID == v.veraRule && e.Target.Label == v.veraRule {
+			t.Errorf("vera's rule is labelled by its id")
 		}
 	}
 	if !found {

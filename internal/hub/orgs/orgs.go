@@ -17,6 +17,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/config"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/ratelimit"
+	"github.com/ly-solutions/harnessly/internal/hub/rates"
 	"github.com/ly-solutions/harnessly/internal/hub/spaces"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 )
@@ -38,6 +39,8 @@ type Deps struct {
 	Now func() time.Time
 	// LimitsChanged runs after a limit rule was set or removed (the machines' lists are recomputed); nil: nothing.
 	LimitsChanged func()
+	// Rates is the exchange rate money is shown in; nil shows dollars.
+	Rates *rates.Book
 }
 
 // Service is the organizations side of the hub.
@@ -50,11 +53,12 @@ type Service struct {
 	now  func() time.Time
 
 	onLimits func()
+	rates    *rates.Book
 }
 
 // New makes the service.
 func New(d Deps) *Service {
-	s := &Service{cfg: d.Config, db: d.DB, auth: d.Auth, lim: d.Limiter, log: d.Log, now: d.Now, onLimits: d.LimitsChanged}
+	s := &Service{cfg: d.Config, db: d.DB, auth: d.Auth, lim: d.Limiter, log: d.Log, now: d.Now, onLimits: d.LimitsChanged, rates: d.Rates}
 	if s.now == nil {
 		s.now = time.Now
 	}
