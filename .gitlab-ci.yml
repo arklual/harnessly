@@ -476,7 +476,8 @@ runtime-tag:
       fi
       changed="$(git diff --name-only "$last" HEAD)"
       echo "since $last: $(printf '%s\n' "$changed" | grep -c .) files changed, $(printf '%s\n' "$changed" | grep -Ec "$runtime_paths" || true) in the runtime paths"
-      if ! printf '%s\n' "$changed" | grep -Eq "$runtime_paths"; then
+      # Not grep -q: it closes the pipe at the first match, and under pipefail a long list reads as «no match» (HRN-614).
+      if ! printf '%s\n' "$changed" | grep -E "$runtime_paths" >/dev/null; then
         echo "no runtime change since $last: no release"; exit 0
       fi
       mr="$(curl --fail --silent --show-error --header "$auth" "$api/pipelines?sha=$CI_COMMIT_SHA&source=merge_request_event&status=success&per_page=1")"
