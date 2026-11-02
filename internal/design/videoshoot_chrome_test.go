@@ -153,7 +153,7 @@ func (g *shootRig) shoot(t *testing.T, s *deckShooter, sc VideoScene, f VideoFor
 		if v.I == 0 {
 			start = time.Now()
 		}
-		sum := sha256.Sum256(v.JPEG)
+		sum := sha256.Sum256(v.Image)
 		hashes = append(hashes, hex.EncodeToString(sum[:8]))
 		same = append(same, v.Same)
 		return nil
