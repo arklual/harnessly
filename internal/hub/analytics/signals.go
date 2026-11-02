@@ -123,7 +123,7 @@ func (s *Service) findSignals(ctx context.Context, st store.Store, m *money, tot
 			f.addressee = r.UserID
 			uid := r.UserID
 			f.action = SignalAction{Kind: "raise_limit", Label: "Поднять лимит", Scope: scope, UserID: &uid}
-			f.title = fmt.Sprintf("%s потратил(а) %d%% личного лимита", name, pct)
+			f.title = fmt.Sprintf("%s: потрачено %d%% личного лимита", name, pct)
 		} else {
 			f.subject = SignalSubject{Kind: r.ScopeKind, ID: r.ScopeID, Label: m.scopeLabel(r.ScopeKind, r.ScopeID)}
 			f.action = SignalAction{Kind: "raise_limit", Label: "Поднять лимит", Scope: scope}
