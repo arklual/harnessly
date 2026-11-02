@@ -395,7 +395,7 @@ const MediaPlayer = ({
         />
         <span className="hx-media__clock">{clock}</span>
         <Control
-          icon="locate"
+          icon="message-square-plus"
           label={t('next.media.mark')}
           keys={['S']}
           on={mark !== null}
