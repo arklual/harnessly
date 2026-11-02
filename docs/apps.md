@@ -562,6 +562,8 @@ loaded (Ubuntu 26.04's apparmor package carries it); elsewhere `user.max_user_na
 The runtime's unit must not set `RestrictNamespaces=`, `NoNewPrivileges=` is fine, and `ProtectHome=`/`ReadOnlyPaths=` of the
 unit already apply inside.
 
+`/etc/ssh/ssh_config.d` is empty inside: ssh refuses an included file it cannot see as root's, and in the namespace root's files belong to nobody. So ssh and git over ssh work in the wall by the person's `~/.ssh/config`, without the system's drop-ins.
+
 The wall also takes from the agent what would let it pass for the person, or have its code run outside later:
 
 - **The runtime's API.** A launch's token is refused on every route except a named list (`confineAgentToken` in

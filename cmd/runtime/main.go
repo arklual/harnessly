@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/agent"
+	"github.com/ly-solutions/harnessly/internal/agents"
 	"github.com/ly-solutions/harnessly/internal/agents/codex"
 	"github.com/ly-solutions/harnessly/internal/browser"
 	"github.com/ly-solutions/harnessly/internal/gate"
@@ -172,6 +173,8 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	})
 	tmuxNames = tm
 	hooks := hookConfigFromEnv(configFile)
+	// HRN-621: off the seal's list (internal/apps/seal.go), so no wall shows it.
+	agents.SetLineDir(filepath.Join(cfg.DataDir, "launch-lines"))
 	pusher := newSharedPusher(cfg.DataDir, hooks)
 	ref.c = newCore(coreConfig{DataDir: cfg.DataDir, Home: home, Tmux: tm, Term: terms,
 		MetaKey: os.Getenv("RUNTIME_TAB_META_KEY"), AgentHeader: os.Getenv("RUNTIME_AGENT_TOKEN_HEADER"),
