@@ -7,7 +7,7 @@ import Icon from '@/next/ui/icon';
 import Tooltip from '@/next/ui/tooltip';
 import { t } from '@/next/i18n';
 import MediaTrack from '@/next/features/pane/media/media-track';
-import { useAudioWave } from '@/next/features/pane/media/use-audio-wave';
+import { useAudioWave, WAVE_MAX_SECONDS } from '@/next/features/pane/media/use-audio-wave';
 import {
   clamp01,
   FRAME_SECONDS,
@@ -109,7 +109,7 @@ const MediaPlayer = ({ src, kind, name, saveHref }: IMediaPlayerProps) => {
   const [failed, setFailed] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
   const [previewOn, setPreviewOn] = useState(false);
-  const peaks = useAudioWave(src, !video);
+  const peaks = useAudioWave(src, !video && duration !== null && duration <= WAVE_MAX_SECONDS);
 
   const paint = (seconds: number, length: number | null) => {
     root.current?.style.setProperty('--p', length ? String(clamp01(seconds / length)) : '0');
