@@ -151,7 +151,14 @@ func kindRoutes(d deps, reg *apps.Registry) []gate.Route {
 		}
 		// A document of an older format is brought to the app's, all or nothing; one that cannot be is shown read-only with
 		// the reason.
-		opened := reg.OpenDocument(storage, b.Document, info, k)
+		// A person who may only view the project is shown the editor too, told the document is for reading; opening does
+		// not migrate it then, for a migration writes.
+		var opened apps.KindOpen
+		if designAPI(d).L.Can(b.Document, design.RoleEdit) {
+			opened = reg.OpenDocument(storage, b.Document, info, k)
+		} else {
+			opened = apps.KindOpen{ReadOnly: true, Code: apps.ReadOnlyViewOnly}
+		}
 		return http.StatusOK, map[string]any{"kind": kind, "needsApp": false, "app": info.App, "editor": info.Editor, "target": "sinopia." + kind,
 			"schema": opened, "readOnly": opened.ReadOnly, "code": opened.Code, "reason": opened.Reason}
 	})

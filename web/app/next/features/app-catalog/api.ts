@@ -102,7 +102,14 @@ export const loadKindDocs = async (m: MachineId): Promise<IKindDoc[]> =>
   (await runtimeJson<{ docs: IKindDoc[] }>(m, platformPath('/apps/kinds/docs'))).docs;
 
 /** Why a document opens read-only (the codes of internal/apps/kindopen.go). */
-export const READ_ONLY_CODES = ['newer', 'failed', 'no-room', 'unreadable', 'no-package'] as const;
+export const READ_ONLY_CODES = [
+  'newer',
+  'failed',
+  'no-room',
+  'unreadable',
+  'no-package',
+  'view-only',
+] as const;
 export type TReadOnlyCode = (typeof READ_ONLY_CODES)[number];
 
 /** What opening a document of an app's type found (POST <platform>/apps/kinds/open). */

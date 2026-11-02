@@ -39,6 +39,7 @@ const (
 	ReadOnlyNoRoom     = "no-room"    // no room to keep the old copy next to the new one
 	ReadOnlyUnreadable = "unreadable" // the version or the document cannot be read
 	ReadOnlyNoApp      = "no-package" // the app's package cannot be read, or names no key for the document
+	ReadOnlyViewOnly   = "view-only"  // the person may only view the project (its role is below edit)
 )
 
 // RecordDocVersion notes the format version a new document is made at.

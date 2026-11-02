@@ -8,6 +8,9 @@
 
   window.harnessly.connect().then(function (hl) {
     var board = { cards: [] };
+    // A document open for reading only is drawn without the way to change it.
+    var readOnly = hl.context.readOnly === true;
+    form.hidden = readOnly;
 
     function save() {
       return hl.storage.doc.set('board', board).catch(function (e) {
@@ -32,10 +35,12 @@
           render();
           save();
         });
-        li.append(p, rm);
+        if (readOnly) li.append(p);
+        else li.append(p, rm);
         list.append(li);
       });
-      note.textContent = board.cards.length ? '' : 'Пока пусто: добавьте первую идею.';
+      note.textContent = '';
+      if (board.cards.length === 0) note.textContent = readOnly ? 'Пока пусто.' : 'Пока пусто: добавьте первую идею.';
     }
 
     form.addEventListener('submit', function (e) {
