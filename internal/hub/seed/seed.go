@@ -1,6 +1,7 @@
 // Package seed makes organizations, tenants, teams, people and roles from a file (`hub seed`, docs/hub/orgs.md,
-// «Seeding»). It only adds and updates, by natural keys, in one transaction: a second run changes nothing, and a dry run
-// is the same run rolled back.
+// «Seeding»). It adds and updates by natural keys, in one transaction: a second run changes nothing, and a dry run is the
+// same run rolled back. The one thing it takes away is a person listed under offboard: every role, tenant, team and
+// session they have.
 package seed
 
 import (
@@ -22,6 +23,9 @@ import (
 // File is the seed file.
 type File struct {
 	Orgs []Org `yaml:"orgs"`
+	// Offboard lists people to take out of the installation: their roles, tenants, teams and sessions go, the user row
+	// stays (their history and audit point at it). Signing in afterwards finds nothing to open.
+	Offboard []string `yaml:"offboard"`
 }
 
 type Org struct {
@@ -63,6 +67,40 @@ func Parse(r io.Reader) (File, error) {
 }
 
 func (f *File) check() error {
+	var err error
+	if f.Offboard, err = emails("offboard", f.Offboard); err != nil {
+		return err
+	}
+	leaving := map[string]bool{}
+	for _, e := range f.Offboard {
+		leaving[e] = true
+	}
+	if err := f.checkOrgs(); err != nil {
+		return err
+	}
+	for _, o := range f.Orgs {
+		for _, e := range o.people() {
+			if leaving[e] {
+				return fmt.Errorf("offboard: %s is also given a role in org %s", e, o.Slug)
+			}
+		}
+	}
+	return nil
+}
+
+// people is every address the org's part of the file gives a role.
+func (o Org) people() []string {
+	out := append([]string{}, o.Admins...)
+	for _, t := range o.Tenants {
+		out = append(append(out, t.Owners...), t.Members...)
+		for _, m := range t.Teams {
+			out = append(append(out, m.Leads...), m.Members...)
+		}
+	}
+	return out
+}
+
+func (f *File) checkOrgs() error {
 	orgSlugs, spaceSlugs := map[string]bool{}, map[string]bool{}
 	for i := range f.Orgs {
 		o := &f.Orgs[i]
@@ -174,6 +212,11 @@ func Apply(ctx context.Context, db *store.DB, f File, dry bool, now time.Time) (
 		a := &applier{ctx: ctx, st: st, now: now.UTC(), users: map[string]store.User{}}
 		for _, o := range f.Orgs {
 			if err := a.org(o); err != nil {
+				return err
+			}
+		}
+		for _, e := range f.Offboard {
+			if err := a.offboard(e); err != nil {
 				return err
 			}
 		}
@@ -446,6 +489,113 @@ func (a *applier) firstTeamIn(spaceID, userID string) (bool, error) {
 		}
 	}
 	return true, nil
+}
+
+// offboard takes the person out of every tenant, team and role and ends their sessions. Someone who never signed in
+// and was never seeded is nothing to do. The last owner of a tenant is refused: the tenant would have no one to run it.
+func (a *applier) offboard(email string) error {
+	u, err := a.st.UserByEmail(a.ctx, email)
+	if store.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	teams, err := a.st.TeamsOfUser(a.ctx, u.ID)
+	if err != nil {
+		return err
+	}
+	for _, m := range teams {
+		t, err := a.st.TeamByID(a.ctx, m.TeamID)
+		if err != nil {
+			return err
+		}
+		orgID, err := a.orgOfSpace(t.SpaceID)
+		if err != nil {
+			return err
+		}
+		if err := a.st.RemoveTeamMember(a.ctx, t.ID, u.ID); err != nil {
+			return err
+		}
+		a.note("- %s from team %s", email, t.Slug)
+		if err := a.audit(orgID, t.SpaceID, t.ID, store.ScopeTeam, t.ID, "member.remove", "user", u.ID, nil); err != nil {
+			return err
+		}
+	}
+	spaces, err := a.st.SpacesByUser(a.ctx, u.ID)
+	if err != nil {
+		return err
+	}
+	for _, sp := range spaces {
+		if sp.Role == store.RoleOwner {
+			n, err := a.st.CountOwners(a.ctx, sp.ID)
+			if err != nil {
+				return err
+			}
+			if n <= 1 {
+				return fmt.Errorf("offboard: %s is the last owner of tenant %s, name another owner first", email, sp.Slug)
+			}
+		}
+		if err := a.st.RemoveMember(a.ctx, sp.ID, u.ID); err != nil {
+			return err
+		}
+		a.note("- %s %s of tenant %s", sp.Role, email, sp.Slug)
+		if err := a.audit(sp.OrgID, sp.ID, "", store.ScopeTenant, sp.ID, "member.remove", "user", u.ID, map[string]any{"role": sp.Role}); err != nil {
+			return err
+		}
+	}
+	grants, err := a.st.GrantsOfUser(a.ctx, u.ID)
+	if err != nil {
+		return err
+	}
+	for _, g := range grants {
+		removed, err := a.st.Revoke(a.ctx, u.ID, g.ScopeKind, g.ScopeID, g.Role)
+		if err != nil {
+			return err
+		}
+		if !removed {
+			continue
+		}
+		orgID, spaceID, teamID, err := a.chainOf(g.ScopeKind, g.ScopeID)
+		if err != nil {
+			return err
+		}
+		a.note("- %s %s of %s %s", g.Role, email, g.ScopeKind, g.ScopeID)
+		if err := a.audit(orgID, spaceID, teamID, g.ScopeKind, g.ScopeID, "grant.remove", "user", u.ID, map[string]any{"role": g.Role}); err != nil {
+			return err
+		}
+	}
+	if u.IsAdmin {
+		if err := a.st.SetUserAdmin(a.ctx, u.ID, false); err != nil {
+			return err
+		}
+		a.note("- instance admin %s", email)
+	}
+	return a.st.DeleteUserSessions(a.ctx, u.ID, "")
+}
+
+func (a *applier) orgOfSpace(spaceID string) (string, error) {
+	sp, err := a.st.SpaceByID(a.ctx, spaceID)
+	return sp.OrgID, err
+}
+
+// chainOf names the organization, tenant and team a scope sits in, for the audit line.
+func (a *applier) chainOf(kind, id string) (orgID, spaceID, teamID string, err error) {
+	switch kind {
+	case store.ScopeOrg:
+		return id, "", "", nil
+	case store.ScopeTenant:
+		orgID, err = a.orgOfSpace(id)
+		return orgID, id, "", err
+	case store.ScopeTeam:
+		t, err := a.st.TeamByID(a.ctx, id)
+		if err != nil {
+			return "", "", "", err
+		}
+		orgID, err = a.orgOfSpace(t.SpaceID)
+		return orgID, t.SpaceID, id, err
+	}
+	return "", "", "", nil
 }
 
 func jsonOf(v any) string {

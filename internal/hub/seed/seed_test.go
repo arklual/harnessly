@@ -144,3 +144,51 @@ func TestParseRefusesWhatItCannotMake(t *testing.T) {
 		}
 	}
 }
+
+func TestOffboardTakesThePersonOutOfEverything(t *testing.T) {
+	s := hubtest.New(t, hubtest.Env("HUB_ORGS", "on"))
+	ctx := t.Context()
+	if _, err := seed.Apply(ctx, s.DB, parse(t, twoOrgs), false, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	boris := s.SignIn("boris@example.com")
+
+	// The last owner of a tenant is refused, and nothing is written.
+	if _, err := seed.Apply(ctx, s.DB, parse(t, "offboard: [anna@example.com]\n"), false, time.Now()); err == nil ||
+		!strings.Contains(err.Error(), "last owner") {
+		t.Fatalf("anna, the only owner: %v", err)
+	}
+
+	// Boris is an admin of beta, a lead and a member there and a member of alpha: all of it goes.
+	f := parse(t, "offboard: [Boris@example.com, nobody@example.com]\n")
+	dry, err := seed.Apply(ctx, s.DB, f, true, time.Now())
+	if err != nil || len(dry) == 0 {
+		t.Fatalf("dry run: %v %v", dry, err)
+	}
+	done, err := seed.Apply(ctx, s.DB, f, false, time.Now())
+	if err != nil || strings.Join(done, "\n") != strings.Join(dry, "\n") {
+		t.Fatalf("run %v %v, dry run said %v", done, err, dry)
+	}
+	if again, err := seed.Apply(ctx, s.DB, f, false, time.Now()); err != nil || len(again) != 0 {
+		t.Errorf("second run: %v %v", again, err)
+	}
+	st := s.DB.S()
+	if g, _ := st.GrantsOfUser(ctx, boris.ID); len(g) != 0 {
+		t.Errorf("grants left: %+v", g)
+	}
+	if sp, _ := st.SpacesByUser(ctx, boris.ID); len(sp) != 0 {
+		t.Errorf("tenants left: %+v", sp)
+	}
+	if tm, _ := st.TeamsOfUser(ctx, boris.ID); len(tm) != 0 {
+		t.Errorf("teams left: %+v", tm)
+	}
+	if r := boris.Do("GET", "/api/orgs", nil); r.Code != 401 {
+		t.Errorf("boris's session still works: %d", r.Code)
+	}
+}
+
+func TestOffboardRefusesSomeoneTheFileAlsoSeeds(t *testing.T) {
+	if _, err := seed.Parse(strings.NewReader(twoOrgs + "offboard: [gleb@example.com]\n")); err == nil {
+		t.Error("parsed a person both seeded and offboarded")
+	}
+}

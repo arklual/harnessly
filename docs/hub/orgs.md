@@ -216,5 +216,13 @@ orgs:
             members: [anna@example.com, boris@example.com]   # the first team of a person in a tenant is primary
 ```
 
+`offboard:` takes people out: every role, tenant and team membership and every session of the listed addresses goes,
+the `users` row stays (usage and audit point at it), and signing in again opens nothing. The last owner of a tenant is
+refused (name another owner first), and an address both seeded and offboarded in one file is an error.
+
+```yaml
+offboard: [old-address@example.com]
+```
+
 The file of a real installation holds real names and addresses: it lives with the installation's secrets (OpenBao or
 the deploy values), never in this repository.
