@@ -14,6 +14,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/auth"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/orgs"
+	"github.com/ly-solutions/harnessly/internal/hub/rates"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hub/usage"
 )
@@ -36,19 +37,22 @@ type Deps struct {
 	Gate func(orgs.Handler) httpx.Handler
 	Log  *slog.Logger
 	Now  func() time.Time
+	// Rates is the exchange rate money is shown in; nil shows dollars.
+	Rates *rates.Book
 }
 
 // Service serves the analytics endpoints.
 type Service struct {
-	db   *store.DB
-	gate func(orgs.Handler) httpx.Handler
-	log  *slog.Logger
-	now  func() time.Time
+	db    *store.DB
+	gate  func(orgs.Handler) httpx.Handler
+	log   *slog.Logger
+	now   func() time.Time
+	rates *rates.Book
 }
 
 // New makes the service.
 func New(d Deps) *Service {
-	s := &Service{db: d.DB, gate: d.Gate, log: d.Log, now: d.Now}
+	s := &Service{db: d.DB, gate: d.Gate, log: d.Log, now: d.Now, rates: d.Rates}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -63,33 +67,34 @@ func (s *Service) Mount(mux *http.ServeMux) {
 	mux.Handle("GET /api/me/usage", s.gate(s.meUsage))
 	mux.Handle("GET /api/me/sessions", s.gate(s.meSessions))
 	mux.Handle("GET /api/me/kpis", s.gate(s.meKPIs))
+	s.mountOrg(mux)
 }
 
 // scopeOf is the organization of ?org= (orgKey "" for all) and the time zone the days are cut in: the organization's,
 // the only organization's of a person in one, or the default.
-func (s *Service) scopeOf(ctx context.Context, st store.Store, p *auth.Principal, ref string) (string, *time.Location, error) {
+func (s *Service) scopeOf(ctx context.Context, st store.Store, p *auth.Principal, ref string) (string, *time.Location, string, error) {
 	tz := defaultTZ
-	orgKey := ""
+	orgKey, code := "", "RUB"
 	if ref != "" {
 		o, err := orgs.Resolve(ctx, st, p, ref)
 		if err != nil {
-			return "", nil, err
+			return "", nil, "", err
 		}
-		orgKey, tz = o.ID, o.Timezone
+		orgKey, tz, code = o.ID, o.Timezone, o.Currency
 	} else {
 		mine, err := st.OrgsForUser(ctx, p.User.ID)
 		if err != nil {
-			return "", nil, err
+			return "", nil, "", err
 		}
 		if len(mine) == 1 {
-			tz = mine[0].Timezone
+			tz, code = mine[0].Timezone, mine[0].Currency
 		}
 	}
 	loc, err := time.LoadLocation(tz)
 	if err != nil || tz == "" {
 		loc = time.UTC
 	}
-	return orgKey, loc, nil
+	return orgKey, loc, code, nil
 }
 
 // MeUsageResponse is GET /api/me/usage.
@@ -129,7 +134,7 @@ type AccountMoney struct {
 func (s *Service) meUsage(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
 	ctx := r.Context()
 	st := s.db.S()
-	orgKey, loc, err := s.scopeOf(ctx, st, p, r.URL.Query().Get("org"))
+	orgKey, loc, code, err := s.scopeOf(ctx, st, p, r.URL.Query().Get("org"))
 	if err != nil {
 		return err
 	}
@@ -150,7 +155,7 @@ func (s *Service) meUsage(w http.ResponseWriter, r *http.Request, p *auth.Princi
 	if err != nil {
 		return err
 	}
-	cur := noRate(sp)
+	cur := s.currency(ctx, code, sp)
 	type pair struct{ list, paid int64 }
 	var total pair
 	byDay := map[string]*pair{}
@@ -186,14 +191,14 @@ func (s *Service) meUsage(w http.ResponseWriter, r *http.Request, p *auth.Princi
 		accFunding[x.AccountID] = fundingOf(x.Funding)
 	}
 	out := MeUsageResponse{Period: sp.period(), Currency: cur, ByDay: []DayMoney{}, ByModel: []ModelMoney{}, ByAccount: []AccountMoney{}}
-	out.Total.List, out.Total.Paid = cur.money(total.list), cur.money(total.paid)
+	out.Total.List, out.Total.Paid = cur.Micros(total.list), cur.Micros(total.paid)
 	for d := sp.from; d.Before(sp.to); d = d.AddDate(0, 0, 1) {
 		if v := byDay[d.Format(day)]; v != nil {
-			out.ByDay = append(out.ByDay, DayMoney{Day: d.Format(day), List: cur.money(v.list), Paid: cur.money(v.paid)})
+			out.ByDay = append(out.ByDay, DayMoney{Day: d.Format(day), List: cur.Micros(v.list), Paid: cur.Micros(v.paid)})
 		}
 	}
 	for m, v := range byModel {
-		out.ByModel = append(out.ByModel, ModelMoney{Model: m, List: cur.money(v.list), Calls: v.calls})
+		out.ByModel = append(out.ByModel, ModelMoney{Model: m, List: cur.Micros(v.list), Calls: v.calls})
 	}
 	slices.SortFunc(out.ByModel, func(a, b ModelMoney) int { return cmpDesc(a.List.USD, b.List.USD, a.Model, b.Model) })
 	for id, v := range byAccount {
@@ -203,7 +208,7 @@ func (s *Service) meUsage(w http.ResponseWriter, r *http.Request, p *auth.Princi
 			funding = fundingOf(a.Funding)
 		}
 		out.ByAccount = append(out.ByAccount, AccountMoney{AccountID: id, Label: accountLabel(a, ok), Funding: funding,
-			List: cur.money(v.list), Paid: cur.money(v.paid)})
+			List: cur.Micros(v.list), Paid: cur.Micros(v.paid)})
 	}
 	slices.SortFunc(out.ByAccount, func(a, b AccountMoney) int { return cmpDesc(a.List.USD, b.List.USD, a.AccountID, b.AccountID) })
 	until, err := st.UserAccountedUntil(ctx, p.User.ID, orgKey, usageStream)
@@ -337,7 +342,7 @@ func (s *Service) meSessions(w http.ResponseWriter, r *http.Request, p *auth.Pri
 	ctx := r.Context()
 	st := s.db.S()
 	q := r.URL.Query()
-	_, loc, err := s.scopeOf(ctx, st, p, "")
+	_, loc, code, err := s.scopeOf(ctx, st, p, "")
 	if err != nil {
 		return err
 	}
@@ -370,7 +375,7 @@ func (s *Service) meSessions(w http.ResponseWriter, r *http.Request, p *auth.Pri
 	if err != nil {
 		return err
 	}
-	cur := noRate(newSpan(midnight(now, loc), midnight(now, loc), loc))
+	cur := s.currency(ctx, code, newSpan(midnight(now, loc), midnight(now, loc), loc))
 	out := MeSessionsResponse{Currency: cur, Sessions: []MeSession{}}
 	if len(ss) > limit {
 		ss = ss[:limit]
@@ -400,7 +405,7 @@ func (s *Service) meSessions(w http.ResponseWriter, r *http.Request, p *auth.Pri
 		met := metricsOf(x.Metrics)
 		v := MeSession{
 			SessionKey: x.SessionKey, Provider: x.Provider, StartedAt: httpx.Time(time.UnixMilli(x.StartedAt)),
-			Models: []string{}, List: cur.money(m.list), Paid: cur.money(m.paid), Funding: fundingOf(x.Funding), Origin: x.Origin,
+			Models: []string{}, List: cur.Micros(m.list), Paid: cur.Micros(m.paid), Funding: fundingOf(x.Funding), Origin: x.Origin,
 			Turns: int64(met["turns"]), MRs: int64(met["mrs"]), Subagents: m.subagents,
 		}
 		if m.models != nil {
@@ -437,7 +442,7 @@ type KpiSeries struct {
 func (s *Service) meKPIs(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
 	ctx := r.Context()
 	st := s.db.S()
-	_, loc, err := s.scopeOf(ctx, st, p, "")
+	_, loc, _, err := s.scopeOf(ctx, st, p, "")
 	if err != nil {
 		return err
 	}

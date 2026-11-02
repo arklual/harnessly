@@ -12,6 +12,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/authz"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/limits"
+	"github.com/ly-solutions/harnessly/internal/hub/rates"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hub/usage"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
@@ -77,19 +78,11 @@ type PersonLimits struct {
 	Effective []EffectiveView `json:"effective"`
 }
 
-// LimitCurrency is the rate of the shown amounts (the hub knows no exchange rate yet: dollars).
-type LimitCurrency struct {
-	Code     string  `json:"code"`
-	PerUSD   float64 `json:"perUsd"`
-	RateDate string  `json:"rateDate"`
-	Source   string  `json:"source"`
-}
+// LimitCurrency is the rate of the shown amounts.
+type LimitCurrency = rates.Currency
 
 // LimitMoney is an amount in USD and in the shown currency.
-type LimitMoney struct {
-	USD   float64 `json:"usd"`
-	Shown float64 `json:"shown"`
-}
+type LimitMoney = rates.Money
 
 // LimitsResponse is GET /api/orgs/{org}/limits.
 type LimitsResponse struct {
@@ -136,8 +129,15 @@ func strPtr(v string) *string {
 	return &v
 }
 
-func currencyAt(now time.Time, loc *time.Location) LimitCurrency {
-	return LimitCurrency{Code: "USD", PerUSD: 1, RateDate: usage.MonthStart(now, loc).Format("2006-01-02"), Source: "none"}
+// currencyAt is the rate of the organization's currency for the month of now.
+func (s *Service) currencyAt(ctx context.Context, orgKey string, now time.Time, loc *time.Location) LimitCurrency {
+	code := "RUB"
+	if orgKey != "" && !strings.HasPrefix(orgKey, "space:") {
+		if o, err := s.db.S().OrgByID(ctx, orgKey); err == nil && o.Currency != "" {
+			code = o.Currency
+		}
+	}
+	return s.rates.For(ctx, code, usage.MonthStart(now, loc))
 }
 
 func (s *Service) mode() string {
@@ -264,7 +264,7 @@ func (s *Service) getLimits(w http.ResponseWriter, r *http.Request, p *auth.Prin
 		onChain[c.Key()] = true
 	}
 	ids := map[string]bool{}
-	resp := LimitsResponse{Scope: ScopeView{sc.Kind, sc.ID}, Currency: currencyAt(now, loc), Mode: s.mode(), Rules: []LimitRuleView{}, People: []PersonLimits{}}
+	resp := LimitsResponse{Scope: ScopeView{sc.Kind, sc.ID}, Currency: s.currencyAt(ctx, o.ID, now, loc), Mode: s.mode(), Rules: []LimitRuleView{}, People: []PersonLimits{}}
 	for _, m := range people {
 		ids[m.UserID] = true
 		person, err := book.PersonOf(ctx, st, m.UserID)
@@ -299,7 +299,8 @@ func (s *Service) getLimits(w http.ResponseWriter, r *http.Request, p *auth.Prin
 		}
 	}
 	if budget > 0 {
-		resp.Budget = &LimitMoney{USD: budget, Shown: budget}
+		b := resp.Currency.USD(budget)
+		resp.Budget = &b
 		if sc.Kind != store.ScopeOrg {
 			h := round3(handed / budget)
 			resp.HandedOutPct = &h
@@ -571,7 +572,11 @@ func (s *Service) meLimits(w http.ResponseWriter, r *http.Request, p *auth.Princ
 		}
 		resp.Effective = append(resp.Effective, effectiveViews(book, book.Effective(person))...)
 	}
-	resp.Currency = currencyAt(now, loc)
+	first := ""
+	if len(keys) > 0 {
+		first = keys[0]
+	}
+	resp.Currency = s.currencyAt(ctx, first, now, loc)
 	for _, sp := range mine {
 		ms, err := st.MachinesBySpace(ctx, sp.ID)
 		if err != nil {
@@ -592,4 +597,29 @@ func (s *Service) meLimits(w http.ResponseWriter, r *http.Request, p *auth.Princ
 	}
 	httpx.WriteJSON(w, http.StatusOK, resp)
 	return nil
+}
+
+// ScopeIn is the organization of ref and its scope ?scope= (the organization when ""), once the person may take action
+// on it (authz.View or authz.Money): 404 for an organization they cannot see, 403 forbidden_scope otherwise.
+func ScopeIn(ctx context.Context, st store.Store, p *auth.Principal, ref, scope string, action authz.Action) (store.Org, authz.Scope, error) {
+	o, err := Resolve(ctx, st, p, ref)
+	if err != nil {
+		return o, authz.Scope{}, err
+	}
+	sc, err := scopeParam(o, scope)
+	if err != nil {
+		return o, sc, err
+	}
+	if _, err := chainIn(ctx, st, o, sc); err != nil {
+		return o, sc, err
+	}
+	if _, err := authz.New(st).Can(ctx, Principal(p), authz.Check{Action: action, Scope: sc}); err != nil {
+		return o, sc, err
+	}
+	return o, sc, nil
+}
+
+// Members is the people of a scope (members).
+func Members(ctx context.Context, st store.Store, sc authz.Scope) ([]MemberView, error) {
+	return members(ctx, st, sc)
 }
