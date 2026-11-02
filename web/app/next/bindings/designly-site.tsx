@@ -300,11 +300,14 @@ const DesignlySiteBody = ({
   const slotError = opened?.error ?? null;
   // The apps on in this document (their panels, selection menu, marks on the boards, the gate before a share). The
   // chat they send tasks to is the one the pane sits beside, or the one the person came from.
+  // The design's own chat, when it has no pane or chat it was opened from, is the column's.
+  const appsChat =
+    paneConv ?? (chat !== null && chat.startsWith('tab-') ? (chat as ConvId) : null) ?? stage?.conv ?? null;
   const sinopia = useSinopia({
     machine,
     id,
     kind: project?.design.kind ?? null,
-    conversation: paneConv ?? (chat !== null && chat.startsWith('tab-') ? (chat as ConvId) : null),
+    conversation: appsChat,
     slotOrigin,
   });
 
@@ -557,7 +560,7 @@ const DesignlySiteBody = ({
     };
     if (project.design.kind === 'video') return <DesignlyVideo {...host} />;
     if (project.design.kind === 'slides')
-      return <DesignlyDeck {...host} onStale={() => setAttempt((n) => n + 1)} />;
+      return <DesignlyDeck {...host} onPick={sinopia.pickBlock} onStale={() => setAttempt((n) => n + 1)} />;
     return site;
   };
 
@@ -567,7 +570,7 @@ const DesignlySiteBody = ({
         machine={machine}
         kind={project?.design.kind ?? null}
         id={id}
-        conversation={paneConv ?? (chat !== null && chat.startsWith('tab-') ? (chat as ConvId) : null)}
+        conversation={appsChat}
         sinopia={sinopia}
       >
         {kindView()}

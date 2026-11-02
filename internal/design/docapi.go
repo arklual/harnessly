@@ -66,8 +66,10 @@ type DocNode struct {
 	Field string            `json:"field,omitempty"`
 	Attrs map[string]string `json:"attrs,omitempty"`
 	// Text is the element's words, clipped; Own the words that are its own (not a block child's), for checks.
-	Text  string `json:"text,omitempty"`
-	Own   string `json:"own,omitempty"`
+	Text string `json:"text,omitempty"`
+	Own  string `json:"own,omitempty"`
+	// Words counts the words of Own before it is clipped (what a maxWords rule counts), so a panel need not count a clipped text.
+	Words int    `json:"words,omitempty"`
 	Style string `json:"style,omitempty"`
 	// Editable: the element's words are plain static text a setText can change.
 	Editable bool `json:"editable,omitempty"`
@@ -161,7 +163,9 @@ func nodeOf(p Page, e dcElem) DocNode {
 	}
 	node.Field = node.Attrs["data-hl-field"]
 	node.Text = clipRunes(collapseSpace(strings.TrimSpace(nodeText(n, false))), docTextMax)
-	node.Own = clipRunes(collapseSpace(strings.TrimSpace(nodeText(n, true))), docOwnMax)
+	own := collapseSpace(strings.TrimSpace(nodeText(n, true)))
+	node.Words = len(strings.Fields(own))
+	node.Own = clipRunes(own, docOwnMax)
 	node.Editable = e.tag >= 0 && textStatic(n)
 	return node
 }

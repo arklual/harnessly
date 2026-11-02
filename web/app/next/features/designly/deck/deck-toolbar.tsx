@@ -53,6 +53,9 @@ export interface IDeckSelection {
   /** A picture or an empty block: its width over its height (0 when unknown) and what it was drawn from. */
   ratio: number;
   gen: IDeckGen | null;
+  /** The block's words, for an app's selection item. */
+  text?: string;
+  tag?: string;
 }
 
 /** Whether the selection is a picture or a block (not a text): the picture tools are for it. */

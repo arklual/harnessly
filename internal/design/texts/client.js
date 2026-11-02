@@ -2053,7 +2053,7 @@
     var block = deckBlockAt(el);
     var label = block && block.getAttribute('data-block') ? deckName(block) : deckName(el);
     tellDeck({ type: 'tk:deck-select', tpl: deckEditing.tpl, label: label, kind: title ? 'title' : 'text', size: deckRound(size), rect: deckRect(el),
-      was: deckFingerprint(el) });
+      was: deckFingerprint(el), tag: String(el.localName).slice(0, 32), text: String(el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 400) });
   }
   function deckCommit() {
     if (!deckEditing || deckEditing.cancel) return;

@@ -73,6 +73,9 @@ func TestDocReadsNodes(t *testing.T) {
 	if h1.Field != "title" || h1.Text != "Cashback" || !h1.Editable || h1.Selector != `[data-dc-tpl="1"]` || h1.BoardW != 1920 {
 		t.Errorf("h1: %+v", h1)
 	}
+	if h1.Words != 1 || nodes[0].Words != 1 {
+		t.Errorf("a node counts its own words: %d %d", h1.Words, nodes[0].Words)
+	}
 	if nodes[0].Own != "Open" {
 		t.Errorf("a block's own words leave out its block children: %q", nodes[0].Own)
 	}

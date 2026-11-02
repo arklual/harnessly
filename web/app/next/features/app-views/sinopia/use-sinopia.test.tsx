@@ -172,6 +172,54 @@ describe('a click on a bound element', () => {
   });
 });
 
+describe('a block picked in the presentation editor', () => {
+  const pick = {
+    path: 'index.dc.html',
+    tpl: 4,
+    was: 'p:1sj5ar9',
+    text: 'Слишком длинный текст слайда',
+    tag: 'p',
+    rect: [10, 20, 400, 60] as const,
+  };
+
+  it('selects the block with its words, tells the runtime, and clears it when none is picked', async () => {
+    api.syncSinopia.mockResolvedValue(stateOf({ kind: 'slides', apps: [lint.id] }));
+    render(<Probe kind="slides" />);
+    await flush();
+    await act(async () => sinopia().pickBlock(pick));
+    expect(sinopia().selection).toEqual([
+      expect.objectContaining({
+        id: `${boards[0].id}:4`,
+        page: boards[0].id,
+        fp: 'p:1sj5ar9',
+        tag: 'p',
+        text: 'Слишком длинный текст слайда',
+        rect: { x: 10, y: 20, width: 400, height: 60 },
+      }),
+    ]);
+    expect(api.syncSinopia.mock.calls.at(-1)?.[3]).toEqual([
+      expect.objectContaining({ id: `${boards[0].id}:4` }),
+    ]);
+
+    // The same block again says nothing to the runtime.
+    const calls = api.syncSinopia.mock.calls.length;
+    await act(async () => sinopia().pickBlock(pick));
+    expect(api.syncSinopia.mock.calls.length).toBe(calls);
+
+    await act(async () => sinopia().pickBlock(null));
+    expect(sinopia().selection).toEqual([]);
+    expect(api.syncSinopia.mock.calls.at(-1)?.[3]).toEqual([]);
+  });
+
+  it('ignores a board the document does not have', async () => {
+    api.syncSinopia.mockResolvedValue(stateOf({ kind: 'slides', apps: [lint.id] }));
+    render(<Probe kind="slides" />);
+    await flush();
+    await act(async () => sinopia().pickBlock({ ...pick, path: 'gone.dc.html' }));
+    expect(sinopia().selection).toEqual([]);
+  });
+});
+
 describe('the share gate', () => {
   const finding = {
     app: lint.id,

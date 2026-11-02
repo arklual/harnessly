@@ -22,6 +22,7 @@ import {
   postDeck,
   type TDeckBoardMessage,
   type TDeckHostMessage,
+  type TDeckRect,
   type TDeckMode,
 } from '@/next/features/designly/deck/bridge';
 import {
@@ -98,6 +99,16 @@ export interface IDeckBoard {
   title: string;
 }
 
+/** A block selected on a slide, as an app's selection item takes it: the board's file, its number, its fingerprint. */
+export interface IDeckPicked {
+  path: string;
+  tpl: number;
+  was: string;
+  text: string;
+  tag: string;
+  rect: TDeckRect;
+}
+
 export interface IDeckViewProps {
   machine: MachineId;
   /** The project's id: the deck routes' `artifact`. */
@@ -131,6 +142,8 @@ export interface IDeckViewProps {
   fallback: ReactNode;
   /** The deck's state could not be read: why (the shell still shows the boards). */
   deckError?: string | null;
+  /** The block selected on the slide (null once none is): the apps' selection bar works on it. */
+  onPick?: (picked: IDeckPicked | null) => void;
 }
 
 /** The board's breakpoints (not the app's): ≤560 is a phone. */
@@ -265,6 +278,24 @@ const DeckView = (props: IDeckViewProps) => {
   const w = board?.w ?? slide?.w ?? DECK_BOARD_W;
   const h = board?.h ?? slide?.h ?? DECK_BOARD_H;
   const edit = screen === DECK_SCREEN.edit;
+  // The apps' selection bar works on the block selected on the slide on screen.
+  const onPick = props.onPick;
+  const pickedPath = current?.path ?? null;
+  useEffect(() => {
+    if (!onPick) return;
+    onPick(
+      sel !== null && pickedPath !== null && edit
+        ? {
+            path: pickedPath,
+            tpl: sel.tpl,
+            was: sel.was,
+            text: sel.text ?? '',
+            tag: sel.tag ?? '',
+            rect: sel.rect,
+          }
+        : null,
+    );
+  }, [onPick, sel, pickedPath, edit]);
   const ctx: IDeckContext | null = drawn ? { slide: n, label: sel?.label ?? null } : null;
   const ctxLabel = sel
     ? `${t('next.deck.stage.slide', { n })} · ${sel.label}`
@@ -557,6 +588,8 @@ const DeckView = (props: IDeckViewProps) => {
           was: message.was,
           ratio: message.ratio,
           gen: message.gen,
+          text: message.text,
+          tag: message.tag,
         });
         if (phone) setSheet(DECK_SHEET.edit);
         return;
