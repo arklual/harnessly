@@ -19,6 +19,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/events"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/link"
+	"github.com/ly-solutions/harnessly/internal/hub/machaccess"
 	"github.com/ly-solutions/harnessly/internal/hub/provider"
 	"github.com/ly-solutions/harnessly/internal/hub/ratelimit"
 	"github.com/ly-solutions/harnessly/internal/hub/spaces"
@@ -85,6 +86,7 @@ type Service struct {
 	prov    provider.Provider
 	pub     Publisher
 	gate    FeatureGate
+	acc     *machaccess.Checker
 
 	// res is the state of the resources and operations side (resources.go).
 	res resState
@@ -115,6 +117,7 @@ func New(d Deps) *Service {
 	if s.tickets == nil {
 		s.tickets = ticket.New(s.now)
 	}
+	s.acc = &machaccess.Checker{Config: s.cfg, DB: s.db, Authz: s.spaces.Authz, IsAdmin: s.auth.IsInstanceAdmin, Log: s.log}
 	return s
 }
 
@@ -449,6 +452,10 @@ func (s *Service) open(w http.ResponseWriter, r *http.Request, p *auth.Principal
 	}
 	if m.DisabledAt != nil {
 		return errDisabledMachine
+	}
+	// The machine's access list (HUB_ACCESS_ENFORCE): the same rule the proxy applies to every request after this one.
+	if err := s.acc.Check(ctx, p.User.ID, m); err != nil {
+		return err
 	}
 	// Without HUB_RUNTIME_DOMAIN the page would run on the hub's origin: only a machine an administrator connected may.
 	if err := s.auth.RequireTrustedMachine(ctx, m.CreatedBy); err != nil {
