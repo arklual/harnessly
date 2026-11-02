@@ -88,6 +88,9 @@ const (
 	RouterModelFast = "auto-fast"
 )
 
+// routerClassifyTry is one light target's share of routerClassifyWait, so a slow one leaves time for the next.
+var routerClassifyTry = 7 * time.Second
+
 // RouterPath is where the runtime mounts the router.
 const RouterPath = "/api/cli/router"
 
@@ -641,21 +644,24 @@ func (m message) blocks() []block {
 	return bs
 }
 
-// startsTurn: the last message is the person's, not the results of tools.
+// startsTurn: the last message is the person's, not the results of tools. Claude Code puts its own notes after the
+// person's message as messages of role system; they do not end a turn, so they are passed over.
 func startsTurn(msgs []message) bool {
-	if len(msgs) == 0 {
+	last, ok := lastSaid(msgs)
+	if !ok {
 		return true
 	}
-	last := msgs[len(msgs)-1]
-	if last.Role != "user" {
-		return false
-	}
-	for _, b := range last.blocks() {
-		if b.Type == "tool_result" {
-			return false
+	return last.Role == "user" && startsTurnAt(last)
+}
+
+// lastSaid is the last message that is not a note of role system.
+func lastSaid(msgs []message) (message, bool) {
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if msgs[i].Role != "system" {
+			return msgs[i], true
 		}
 	}
-	return true
+	return message{}, false
 }
 
 // countTurns is how many messages of the person the conversation has.
@@ -680,11 +686,12 @@ func startsTurnAt(m message) bool {
 
 // turnText is the text of the person's last message, its end kept when it is long (the ask is usually at the end).
 func turnText(msgs []message) string {
-	if len(msgs) == 0 {
+	last, ok := lastSaid(msgs)
+	if !ok {
 		return ""
 	}
 	var parts []string
-	for _, b := range msgs[len(msgs)-1].blocks() {
+	for _, b := range last.blocks() {
 		if b.Type == "text" && strings.TrimSpace(b.Text) != "" {
 			parts = append(parts, b.Text)
 		}
@@ -778,13 +785,43 @@ light: a fast cheap model. Use it when the turn is small and clear: a short answ
 When unsure, choose heavy.
 Answer with one JSON object and nothing else: {"tier":"heavy"|"light","reason":"<at most 12 words>"}`
 
-// classifyByModel asks the first light target with a key.
+// classifyByModel asks the light targets with a key one by one: one that is slow or failing gives its time slice to
+// the next instead of sending the turn heavy.
 func (r *Router) classifyByModel(ctx context.Context, cr ClassifyRequest) (Tier, string, error) {
 	cands := r.candidates(TierLight, nil)
 	if len(cands) == 0 {
 		return "", "", errors.New("no light target")
 	}
-	t := cands[0]
+	var errs []string
+	for i, t := range cands {
+		wait := routerClassifyTry
+		if dl, ok := ctx.Deadline(); ok {
+			// The last candidate gets whatever is left.
+			if left := time.Until(dl); i == len(cands)-1 || left < wait {
+				wait = left
+			}
+		}
+		if wait <= 0 {
+			break
+		}
+		tctx, cancel := context.WithTimeout(ctx, wait)
+		tier, reason, err := r.classifyWith(tctx, t, cr)
+		cancel()
+		if err == nil {
+			if i > 0 {
+				reason += " (by " + t.Profile + ")"
+			}
+			return tier, reason, nil
+		}
+		errs = append(errs, t.Profile+": "+err.Error())
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	return "", "", errors.New(strings.Join(errs, "; "))
+}
+
+func (r *Router) classifyWith(ctx context.Context, t Target, cr ClassifyRequest) (Tier, string, error) {
 	user := fmt.Sprintf("Message %d of the conversation:\n<message>\n%s\n</message>", cr.Turns, cr.Text)
 	body, _ := json.Marshal(map[string]any{
 		"model":      t.Model,
@@ -805,7 +842,7 @@ func (r *Router) classifyByModel(ctx context.Context, cr ClassifyRequest) (Tier,
 		if retryable(res.StatusCode) {
 			r.putAside(t.Profile, res.StatusCode, res.Header)
 		}
-		return "", "", fmt.Errorf("%s answered %d", t.Profile, res.StatusCode)
+		return "", "", fmt.Errorf("answered %d", res.StatusCode)
 	}
 	var out struct {
 		Content []block `json:"content"`

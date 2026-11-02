@@ -21,9 +21,12 @@ import (
 type vendor struct {
 	mu     sync.Mutex
 	status int
-	got    []map[string]json.RawMessage
-	keys   []string
-	srv    *httptest.Server
+	// verdict answers the classifier's question (a request with the classifier's system prompt) after hold.
+	verdict string
+	hold    time.Duration
+	got     []map[string]json.RawMessage
+	keys    []string
+	srv     *httptest.Server
 }
 
 func newVendor(t *testing.T, status int) *vendor {
@@ -34,8 +37,19 @@ func newVendor(t *testing.T, status int) *vendor {
 		v.mu.Lock()
 		v.got = append(v.got, body)
 		v.keys = append(v.keys, r.Header.Get("X-Api-Key"))
-		status := v.status
+		status, verdict, hold := v.status, v.verdict, v.hold
 		v.mu.Unlock()
+		if rawString(body["system"]) == classifyPrompt && status == http.StatusOK {
+			select {
+			case <-time.After(hold):
+			case <-r.Context().Done():
+				return
+			}
+			out, _ := json.Marshal(map[string]any{"content": []map[string]string{{"type": "text", "text": verdict}}})
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write(out)
+			return
+		}
 		if status != http.StatusOK {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(status)
@@ -328,5 +342,54 @@ func TestParseVerdict(t *testing.T) {
 		if _, _, err := parseVerdict(text); err == nil {
 			t.Errorf("%q: no error", text)
 		}
+	}
+}
+
+// Claude Code puts a note of role system after the person's message; the turn is still a new one.
+func TestRouterSeesATurnPastATrailingSystemNote(t *testing.T) {
+	rig := newRouterRig(t, "glm", "kimi-code")
+	rig.verdict = TierLight
+	body := `{"model":"auto","metadata":{"user_id":"s1"},"messages":[` +
+		`{"role":"user","content":[{"type":"text","text":"<system-reminder>x</system-reminder>"},{"type":"text","text":"what is 2+2"}]},` +
+		`{"role":"system","content":[{"type":"text","text":"note"}]}]}`
+	rig.post(t, body)
+	if rig.asked != 1 || rig.vendors["glm"].calls() != 1 {
+		t.Fatalf("asked %d, glm %d", rig.asked, rig.vendors["glm"].calls())
+	}
+	msgs := []message{
+		{Role: "user", Content: json.RawMessage(`[{"type":"text","text":"what is 2+2"}]`)},
+		{Role: "system", Content: json.RawMessage(`"note"`)},
+	}
+	if got := turnText(msgs); got != "what is 2+2" {
+		t.Fatalf("turn text %q", got)
+	}
+	loop := append([]message{
+		{Role: "assistant", Content: json.RawMessage(`[{"type":"tool_use","id":"t1","name":"Read","input":{}}]`)},
+		{Role: "user", Content: json.RawMessage(`[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]`)},
+	}, message{Role: "system", Content: json.RawMessage(`"note"`)})
+	if startsTurn(loop) {
+		t.Fatal("tool results behind a note were taken for a new turn")
+	}
+}
+
+// The first light target is slow or failing: the classifier asks the next one rather than sending the turn heavy.
+func TestRouterClassifierFallsToTheNextLightTarget(t *testing.T) {
+	old := routerClassifyTry
+	routerClassifyTry = 200 * time.Millisecond
+	t.Cleanup(func() { routerClassifyTry = old })
+
+	rig := newRouterRig(t, "glm", "kimi-code")
+	rig.r.Classify = nil
+	rig.vendors["glm"].verdict = `{"tier":"light","reason":"slow"}`
+	rig.vendors["glm"].hold = 5 * time.Second
+	rig.vendors["kimi-code"].verdict = `{"tier":"light","reason":"small ask"}`
+	rig.post(t, turnBody)
+
+	j, err := os.ReadFile(filepath.Join(rig.r.Dir, "decisions.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(j), `"tier":"light"`) || !strings.Contains(string(j), "by kimi-code") {
+		t.Fatalf("journal: %s", j)
 	}
 }
