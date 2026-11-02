@@ -1,10 +1,10 @@
 {
+  "next.whatsNew.2026-11-02o.videoSeek.title": "Seeking a Sinopia video works the first time",
+  "next.whatsNew.2026-11-02o.videoSeek.text": "The video editor no longer freezes when first opened: the picture follows the playhead, and the next scene loads in time.",
   "next.whatsNew.2026-11-02o.designNoSetup.title": "{design} works right after install",
   "next.whatsNew.2026-11-02o.designNoSetup.text": "No account or command needed: boards run on the built-in engine with an API key or Codex too. The Anthropic engine is optional, in Settings.",
   "next.whatsNew.2026-11-02n.limitReset.title": "After a limit the chat goes on by itself",
   "next.whatsNew.2026-11-02n.limitReset.text": "Hit your plan's limit — the chat waits for the reset and sends your message, no need to pick another model.",
-  "next.whatsNew.2026-11-02m.player.title": "Video and sound play in the chat",
-  "next.whatsNew.2026-11-02m.player.text": "A file from the agent opens in the pane in its own player: seeking with a frame under the pointer, speed, full screen. Sound shows its wave.",
   "next.whatsNew.2026-11-02m.language.title": "Change the language in Settings",
   "next.whatsNew.2026-11-02m.language.text": "In «Settings → General → Language» pick Русский or English: the interface switches at once, no reinstall. This browser remembers the choice.",
   "next.whatsNew.2026-11-02m.longCommand.title": "Long commands get buttons in the chat",
