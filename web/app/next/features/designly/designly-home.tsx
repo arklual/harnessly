@@ -3,8 +3,10 @@
 // its text and its files stay, «Настройки» offers what the kind has. Scrolled, the field goes up and the library's row
 // sticks. A card opens the design; a brief sent starts a project and its agent, and its card draws while it works.
 import {
+  memo,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ChangeEvent,
@@ -29,7 +31,8 @@ import ModelPicker, { type IModelPickerProps } from '@/next/features/composer/mo
 import type { Recording } from '@/next/features/composer/types';
 import type { IUploads } from '@/next/bindings/use-uploads';
 import { RoundButton } from '@/next/ui/button';
-import { useFitField } from '@/next/ui/use-fit-field';
+import { useFieldEdges, useFitField } from '@/next/ui/use-fit-field';
+import { useStableFn } from '@/next/ui/use-stable-fn';
 import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
 import Swap from '@/next/ui/swap';
 import { usePresence } from '@/next/ui/presence';
@@ -292,6 +295,7 @@ const Hero = ({
     templatePicker,
   });
   useFitField(inputRef, brief);
+  useFieldEdges(inputRef, brief);
 
   const offered = systems ?? [];
   const system = offered.find((x) => x.id === ds)?.label ?? null;
@@ -596,6 +600,101 @@ const cardSub = (card: IDesignCard, now: number): string => {
   return `${plural(card.boards, `next.designly.units.${card.kind}`)} · ${ago}`;
 };
 
+interface IDesignCardProps {
+  card: IDesignCard;
+  index: number;
+  now: number;
+  pinning: boolean;
+  deletable: boolean;
+  onOpen: (id: string) => void;
+  onPin: (card: IDesignCard) => void;
+  onDelete: (card: IDesignCard) => void;
+}
+
+/** One card of the library. Memoized: a keystroke in the field above does not draw the library again. */
+const DesignCard = memo(
+  ({ card, index, now, pinning, deletable, onOpen, onPin, onDelete }: IDesignCardProps) => (
+    <div
+      data-id={card.id}
+      className="hx-dl-card"
+      data-state={card.drawing ? 'gen' : 'ready'}
+      data-pinned={card.pinned}
+      data-i={Math.min(index, 8)}
+      tabIndex={0}
+      role="button"
+      aria-label={card.title}
+      onClick={() => onOpen(card.id)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' && event.target === event.currentTarget) onOpen(card.id);
+      }}
+    >
+      <div className="hx-dl-card__shot">
+        <CardShot image={card.image} />
+        <span className="hx-dl-card__alt" />
+        {!card.appKind && (
+          <button
+            type="button"
+            className="hx-dl-card__pin hx-tipped"
+            aria-pressed={card.pinned}
+            aria-busy={pinning || undefined}
+            aria-label={card.pinned ? t('next.designly.unpin') : t('next.designly.pin')}
+            disabled={pinning}
+            onClick={(event) => {
+              event.stopPropagation();
+              onPin(card);
+            }}
+          >
+            <Icon name="pin" size="sm" />
+            <span className="hx-tip" data-pos="below" data-align="end">
+              {card.pinned ? t('next.designly.unpin') : t('next.designly.pin')}
+            </span>
+          </button>
+        )}
+        {deletable && (
+          <button
+            type="button"
+            className="hx-dl-card__del hx-tipped"
+            aria-label={t('next.designly.delete')}
+            onClick={(event) => {
+              event.stopPropagation();
+              onDelete(card);
+            }}
+          >
+            <Icon name="trash-2" size="sm" />
+            <span className="hx-tip" data-pos="below" data-align="start">
+              {t('next.designly.delete')}
+            </span>
+          </button>
+        )}
+        <span className="hx-dl-card__gen">
+          <Icon name="loader-circle" size="sm" />
+          {t('next.designly.drawing')}
+        </span>
+      </div>
+      <div className="hx-dl-card__meta">
+        <span className="hx-dl-card__text">
+          <span className="hx-dl-card__title">{card.title}</span>
+          <span className="hx-dl-card__sub">
+            <Icon name={card.appKind ? 'blocks' : KIND_ICON[card.kind]} size="sm" />
+            {cardSub(card, now)}
+          </span>
+        </span>
+        {card.owner && (
+          <span
+            className="hx-dl-card__who"
+            role="img"
+            aria-label={t('next.designly.owner', { name: card.owner.name })}
+            title={t('next.designly.owner', { name: card.owner.name })}
+          >
+            {initialOf(card.owner.name)}
+          </span>
+        )}
+      </div>
+    </div>
+  ),
+);
+DesignCard.displayName = 'DesignCard';
+
 const DesignlyHome = ({
   cards,
   error,
@@ -656,10 +755,13 @@ const DesignlyHome = ({
 
   const q = query.trim().toLowerCase();
   // Pinned first, then the latest change.
-  const shown =
-    cards
-      ?.filter((c) => inScope(scope, c.owner) && (!q || c.title.toLowerCase().includes(q)))
-      .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt) ?? null;
+  const shown = useMemo(
+    () =>
+      cards
+        ?.filter((c) => inScope(scope, c.owner) && (!q || c.title.toLowerCase().includes(q)))
+        .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt) ?? null,
+    [cards, scope, q],
+  );
 
   // Pinning: the cards were measured before the machine kept the pin; when the new order is on screen, each one
   // travels from its old place (FLIP: all reads first, then the animations). Not with reduced motion.
@@ -686,7 +788,8 @@ const DesignlyHome = ({
     });
   }, [order]);
 
-  const pin = (card: IDesignCard) => {
+  const open = useStableFn(onOpen);
+  const pin = useStableFn((card: IDesignCard) => {
     const grid = gridRef.current;
     const rects = new Map<string, DOMRect>();
     for (const el of grid?.children ?? []) {
@@ -704,7 +807,7 @@ const DesignlyHome = ({
           flipFrom.current = null;
         }, FLIP_KEEP_MS);
       });
-  };
+  });
 
   const confirmDelete = () => {
     if (!deleting || !onDelete || deleteBusy) return;
@@ -740,7 +843,7 @@ const DesignlyHome = ({
             ))}
           </div>
           <span className="hx-spacer" />
-          <label className="hx-dl__search">
+          <label className="hx-dl__search" data-filled={query !== ''}>
             <Icon name="search" size="sm" />
             <input
               type="search"
@@ -771,84 +874,17 @@ const DesignlyHome = ({
             {shown && shown.length > 0 && (
               <div className="hx-dl__grid" ref={gridRef}>
                 {shown.map((card, i) => (
-                  <div
+                  <DesignCard
                     key={card.id}
-                    data-id={card.id}
-                    className="hx-dl-card"
-                    data-state={card.drawing ? 'gen' : 'ready'}
-                    data-pinned={card.pinned}
-                    data-i={Math.min(i, 8)}
-                    tabIndex={0}
-                    role="button"
-                    aria-label={card.title}
-                    onClick={() => onOpen(card.id)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' && event.target === event.currentTarget) onOpen(card.id);
-                    }}
-                  >
-                    <div className="hx-dl-card__shot">
-                      <CardShot image={card.image} />
-                      <span className="hx-dl-card__alt" />
-                      {!card.appKind && (
-                        <button
-                          type="button"
-                          className="hx-dl-card__pin hx-tipped"
-                          aria-pressed={card.pinned}
-                          aria-busy={pinning === card.id || undefined}
-                          aria-label={card.pinned ? t('next.designly.unpin') : t('next.designly.pin')}
-                          disabled={pinning === card.id}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            pin(card);
-                          }}
-                        >
-                          <Icon name="pin" size="sm" />
-                          <span className="hx-tip" data-pos="below" data-align="end">
-                            {card.pinned ? t('next.designly.unpin') : t('next.designly.pin')}
-                          </span>
-                        </button>
-                      )}
-                      {onDelete && card.canDelete && (
-                        <button
-                          type="button"
-                          className="hx-dl-card__del hx-tipped"
-                          aria-label={t('next.designly.delete')}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setDeleting(card);
-                          }}
-                        >
-                          <Icon name="trash-2" size="sm" />
-                          <span className="hx-tip" data-pos="below" data-align="start">
-                            {t('next.designly.delete')}
-                          </span>
-                        </button>
-                      )}
-                      <span className="hx-dl-card__gen">
-                        <Icon name="loader-circle" size="sm" />
-                        {t('next.designly.drawing')}
-                      </span>
-                    </div>
-                    <div className="hx-dl-card__meta">
-                      <span className="hx-dl-card__text">
-                        <span className="hx-dl-card__title">{card.title}</span>
-                        <span className="hx-dl-card__sub">
-                          <Icon name={card.appKind ? 'blocks' : KIND_ICON[card.kind]} size="sm" />
-                          {cardSub(card, now)}
-                        </span>
-                      </span>
-                      {card.owner && (
-                        <span
-                          className="hx-dl-card__who"
-                          role="img"
-                          aria-label={t('next.designly.owner', { name: card.owner.name })}
-                          title={t('next.designly.owner', { name: card.owner.name })}
-                        >
-                          {initialOf(card.owner.name)}
-                        </span>
-                      )}
-                    </div>
-                  </div>
+                    card={card}
+                    index={i}
+                    now={now}
+                    pinning={pinning === card.id}
+                    deletable={onDelete !== undefined && card.canDelete === true}
+                    onOpen={open}
+                    onPin={pin}
+                    onDelete={setDeleting}
+                  />
                 ))}
               </div>
             )}
