@@ -25,6 +25,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/machines"
 	"github.com/ly-solutions/harnessly/internal/hub/mail"
 	"github.com/ly-solutions/harnessly/internal/hub/orgs"
+	"github.com/ly-solutions/harnessly/internal/hub/provider"
 	"github.com/ly-solutions/harnessly/internal/hub/proxy"
 	"github.com/ly-solutions/harnessly/internal/hub/ratelimit"
 	"github.com/ly-solutions/harnessly/internal/hub/rates"
@@ -60,6 +61,13 @@ type Options struct {
 	SiteBlobs sites.Blobs
 	// AgentTimeout shortens every wait for an agent's answer in the owner endpoints (tests).
 	AgentTimeout time.Duration
+	// Provider replaces the machines' provider that the settings (HUB_PROVIDER*) name (tests).
+	Provider provider.Provider
+	// Features says whether an organization has a feature on; nil keeps the resources, load and operations of machines
+	// dark (docs/hub/machines-resources.md).
+	Features machines.FeatureGate
+	// Publisher carries the machines' live events to the organization's channel; nil: the space's own stream.
+	Publisher machines.Publisher
 }
 
 // Hub is the assembled hub.
@@ -154,9 +162,16 @@ func New(o Options) (*Hub, error) {
 		h.Ingest = ingest.New(ingest.Deps{DB: db, Reg: h.Registry, Log: log, Now: o.Now})
 		usageSink = h.Ingest
 	}
+	prov := o.Provider
+	if prov == nil {
+		if prov, err = newProvider(cfg); err != nil {
+			return nil, err
+		}
+	}
 	h.Machines = machines.New(machines.Deps{
 		Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Limiter: o.Limiter, Log: log, Now: o.Now,
 		OnRevoked: func(machineID string) { px.Forget(machineID) }, Usage: usageSink, Budget: budgetSink,
+		Provider: prov, Features: o.Features, Publisher: o.Publisher,
 	})
 	h.Analytics.UseMachines(h.Machines)
 	h.Relay = relay.New(relay.Deps{Auth: h.Auth, DB: db, Machines: h.Machines, Reg: h.Registry, Log: log, Now: o.Now, Timeout: o.AgentTimeout})
@@ -282,6 +297,9 @@ func (h *Hub) readyz(w http.ResponseWriter, r *http.Request) {
 // expired (sessions, challenges, tickets, remembered nonces).
 func (h *Hub) Run(ctx context.Context) {
 	go h.Machines.RunLocalCode(ctx)
+	if h.Machines.Enabled() {
+		go h.runMachineOps(ctx)
+	}
 	if h.Sites != nil {
 		go h.Sites.Run(ctx)
 	}
@@ -300,6 +318,33 @@ func (h *Hub) Run(ctx context.Context) {
 		case <-tick.C:
 		}
 	}
+}
+
+// runMachineOps picks up the machines' unfinished operations and keeps their upkeep (docs/hub/machines-resources.md).
+func (h *Hub) runMachineOps(ctx context.Context) {
+	h.Machines.ResumeOps(ctx)
+	tick := time.NewTicker(time.Minute)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			h.Machines.Maintain(ctx)
+		}
+	}
+}
+
+// newProvider is the provider the settings name.
+func newProvider(cfg *config.Config) (provider.Provider, error) {
+	if cfg.Machines.Provider != "http" {
+		return provider.None{}, nil
+	}
+	p, err := provider.NewHTTP(provider.HTTPConfig{BaseURL: cfg.Machines.ProviderURL, TokenFile: cfg.Machines.ProviderTokenFile})
+	if err != nil {
+		return nil, fmt.Errorf("provider: %w", err)
+	}
+	return p, nil
 }
 
 // Shutdown ends the open event streams, agent links and SSH installs, which would otherwise hold the server from stopping.

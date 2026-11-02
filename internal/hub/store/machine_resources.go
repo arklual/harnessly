@@ -452,3 +452,85 @@ func (s Store) SetManaged(ctx context.Context, machineID, capability string, man
 		machineID, capability, boolInt(managed), Ms(at), by)
 	return err
 }
+
+// MachineWeek is what one machine's calls amount to over a span.
+type MachineWeek struct {
+	MachineID string
+	// Chats counts the distinct sessions that made a call.
+	Chats int
+	// Calls and Unpriced count the calls and those among them with no list price.
+	Calls, Unpriced int
+	// ListCostMicros is the list cost of the priced calls in micro-dollars.
+	ListCostMicros int64
+}
+
+// MachineWeeks sums the calls of the machines in [fromMs, toMs); a machine with none is absent from the map.
+func (s Store) MachineWeeks(ctx context.Context, ids []string, fromMs, toMs int64) (map[string]MachineWeek, error) {
+	out := map[string]MachineWeek{}
+	for i := 0; i < len(ids); i += chunk {
+		part := ids[i:min(i+chunk, len(ids))]
+		args := []any{fromMs, toMs}
+		for _, id := range part {
+			args = append(args, id)
+		}
+		rows, err := s.q.Query(ctx, `SELECT machine_id, COUNT(DISTINCT session_key), COUNT(*),
+			COALESCE(SUM(CASE WHEN list_cost_micros IS NULL THEN 1 ELSE 0 END), 0), COALESCE(SUM(list_cost_micros), 0)
+			FROM usage_calls WHERE ts >= ? AND ts < ? AND machine_id IN (`+placeholders(len(part))+`) GROUP BY machine_id`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var w MachineWeek
+			if err := rows.Scan(&w.MachineID, &w.Chats, &w.Calls, &w.Unpriced, &w.ListCostMicros); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			out[w.MachineID] = w
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// ManagedByMachines reads the explicit settings of the machines, by machine and capability; a machine with none is
+// absent from the map.
+func (s Store) ManagedByMachines(ctx context.Context, ids []string) (map[string]map[string]MachineManaged, error) {
+	out := map[string]map[string]MachineManaged{}
+	for i := 0; i < len(ids); i += chunk {
+		part := ids[i:min(i+chunk, len(ids))]
+		args := make([]any, len(part))
+		for j, id := range part {
+			args[j] = id
+		}
+		rows, err := s.q.Query(ctx, `SELECT machine_id, capability, managed, updated_at, updated_by FROM machine_managed WHERE machine_id IN (`+
+			placeholders(len(part))+`)`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var id string
+			var m MachineManaged
+			var managed int
+			var at int64
+			if err := rows.Scan(&id, &m.Capability, &managed, &at, &m.UpdatedBy); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			m.Managed, m.UpdatedAt = managed != 0, fromMs(at)
+			if out[id] == nil {
+				out[id] = map[string]MachineManaged{}
+			}
+			out[id][m.Capability] = m
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}

@@ -179,3 +179,65 @@ func TestMachineManaged(t *testing.T) {
 		t.Fatalf("got %+v err %v", got, err)
 	}
 }
+
+func TestMachineWeeks(t *testing.T) {
+	db := openTest(t)
+	ctx := context.Background()
+	s := db.S()
+	seedMachine(t, db, "m1")
+	seedMachine(t, db, "m2")
+	cost := int64(2500)
+	add := func(key, sess, machine string, ts int64, c *int64) {
+		t.Helper()
+		if _, err := s.AddCall(ctx, UsageCall{OrgKey: "o", Provider: "claude", MsgKey: key, SessionKey: sess, MachineID: machine, Ts: ts, Model: "m", ListCostMicros: c, ReceivedAt: ts}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("a", "s1", "m1", 1000, &cost)
+	add("b", "s1", "m1", 2000, &cost)
+	add("c", "s2", "m1", 3000, nil)
+	add("d", "s3", "m1", 99999, &cost) // out of the span
+	got, err := s.MachineWeeks(ctx, []string{"m1", "m2"}, 0, 10000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := got["m1"]
+	if w.Chats != 2 || w.Calls != 3 || w.Unpriced != 1 || w.ListCostMicros != 5000 {
+		t.Fatalf("%+v", w)
+	}
+	if _, ok := got["m2"]; ok {
+		t.Fatal("a machine with no calls is in the map")
+	}
+}
+
+func TestManagedByMachines(t *testing.T) {
+	db := openTest(t)
+	ctx := context.Background()
+	s := db.S()
+	seedMachine(t, db, "m1")
+	seedMachine(t, db, "m2")
+	at := time.Unix(1700000000, 0).UTC()
+	if err := s.SetManaged(ctx, "m1", CapResources, true, "u1", at); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetManaged(ctx, "m1", CapBudget, true, "u1", at); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetManaged(ctx, "m1", CapBudget, false, "u1", at); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ManagedByMachines(ctx, []string{"m1", "m2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got["m1"][CapResources].Managed || got["m1"][CapBudget].Managed || got["m1"][CapEnv].Managed {
+		t.Errorf("m1 = %+v", got["m1"])
+	}
+	if len(got["m2"]) != 0 {
+		t.Errorf("m2 = %+v, want nothing", got["m2"])
+	}
+	one, err := s.ManagedByMachine(ctx, "m1")
+	if err != nil || !one[CapResources].Managed {
+		t.Errorf("one = %+v %v", one, err)
+	}
+}

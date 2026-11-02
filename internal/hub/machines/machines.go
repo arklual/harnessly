@@ -19,6 +19,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/events"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/link"
+	"github.com/ly-solutions/harnessly/internal/hub/provider"
 	"github.com/ly-solutions/harnessly/internal/hub/ratelimit"
 	"github.com/ly-solutions/harnessly/internal/hub/spaces"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
@@ -45,6 +46,14 @@ type Deps struct {
 	Usage UsageSink
 	// Budget sends the machines their limit lists (HUB_LIMITS_ENFORCE); nil: off.
 	Budget BudgetSink
+	// Provider runs the machines' virtual servers (docs/hub/provider.md); nil means provider.None.
+	Provider provider.Provider
+	// Publisher carries machine.op and machine.status to the organization's live channel; nil: they go to the space's
+	// own stream (the broker of Spaces).
+	Publisher Publisher
+	// Features says whether an organization has a feature on. nil: every feature is off, which keeps the resources,
+	// load and operations of a machine dark (docs/hub/machines-resources.md).
+	Features FeatureGate
 }
 
 // BudgetSink is what keeps a machine's limit list current (internal/hub/limits).
@@ -73,6 +82,12 @@ type Service struct {
 	revoked func(machineID string)
 	usage   UsageSink
 	budget  BudgetSink
+	prov    provider.Provider
+	pub     Publisher
+	gate    FeatureGate
+
+	// res is the state of the resources and operations side (resources.go).
+	res resState
 
 	// infoMu serialises the read-modify-write of a machine's info document: the connect routine and the agent's events
 	// all update it.
@@ -83,9 +98,13 @@ type Service struct {
 
 // New makes the service.
 func New(d Deps) *Service {
-	s := &Service{cfg: d.Config, db: d.DB, auth: d.Auth, spaces: d.Spaces, reg: d.Reg, events: d.Spaces.Events(), tickets: d.Tickets, lim: d.Limiter, log: d.Log, now: d.Now, revoked: d.OnRevoked, usage: d.Usage, budget: d.Budget}
+	s := &Service{cfg: d.Config, db: d.DB, auth: d.Auth, spaces: d.Spaces, reg: d.Reg, events: d.Spaces.Events(), tickets: d.Tickets, lim: d.Limiter, log: d.Log, now: d.Now, revoked: d.OnRevoked, usage: d.Usage, budget: d.Budget, prov: d.Provider, pub: d.Publisher, gate: d.Features}
+	s.res.init()
 	if s.now == nil {
 		s.now = time.Now
+	}
+	if s.prov == nil {
+		s.prov = provider.None{}
 	}
 	if s.log == nil {
 		s.log = slog.Default()
