@@ -30,9 +30,12 @@ import (
 // the answer back as it came. Nothing of the person's Anthropic account goes anywhere: the chat's settings stub its
 // OAuth token like any vendor profile's.
 //
-// Which vendor takes a turn is decided once, when the person writes (a user message that is no tool result): a short
-// call to the light model reads the request and says whether it needs the heavy model or the light one. The tool calls
-// of that turn stay on the same target. A target that answers 429, 5xx or refuses the key before a byte was streamed
+// Which vendor takes a request is decided at every step of the agent: when the person writes (a user message that is
+// no tool result), a short call to the light model reads the ask and says whether it needs the heavy model or the
+// light one; at every step of the tool loop after it, the same call reads the ask, what the agent just did and what
+// the tools gave back, and says what the next step needs. A plan or a failing test can go to the heavy model and
+// reading files or running a given command to the light one within one task; when the step's classifier does not
+// answer, the step stays where the turn is. A target that answers 429, 5xx or refuses the key before a byte was streamed
 // is put aside for a while and the next one of the tier takes the request, so a used-up weekly quota of one
 // subscription moves the work to the other. Every decision is a line of Dir/decisions.jsonl.
 type Router struct {
@@ -101,6 +104,11 @@ const (
 	routerClassifyWait = 15 * time.Second
 	// routerClassifyText is how much of the request the classifier reads.
 	routerClassifyText = 6000
+	// routerStepAsk and routerStepDid are how much of the ask and of the last step a step's classifier reads;
+	// routerStepPart is the share of one tool call or result in it.
+	routerStepAsk  = 2000
+	routerStepDid  = 4000
+	routerStepPart = 600
 	// routerLogMax is the size past which decisions.jsonl is moved to decisions.jsonl.1.
 	routerLogMax = 4 << 20
 )
@@ -118,6 +126,9 @@ type routedConv struct {
 	tier   Tier
 	reason string
 	target Target
+	// step is the number of the request within the person's turn: 0 for the turn itself, 1 and on for its tool loop;
+	// since is the step at which the turn came onto its tier.
+	step, since int
 	// vendors are the profiles that answered in this conversation: more than one means the history mixes them.
 	vendors map[string]bool
 	seen    time.Time
@@ -286,10 +297,10 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	counting := strings.HasSuffix(rest, "/count_tokens")
 	started := r.clock()
 
-	tier, reason, newTurn, sticky := r.decide(req.Context(), conv, model, msgs, counting)
+	tier, reason, newTurn, sticky, step := r.decide(req.Context(), conv, model, msgs, counting)
 	cands := r.candidates(tier, sticky)
 	if len(cands) == 0 {
-		r.record(decision{Conv: conv, NewTurn: newTurn, Tier: tier, Reason: reason, Status: 0, Error: "no target with a key is up"})
+		r.record(decision{Conv: conv, NewTurn: newTurn, Step: step, Tier: tier, Reason: reason, Status: 0, Error: "no target with a key is up"})
 		relayError(w, http.StatusServiceUnavailable, "no subscription of the auto profile is available now (no key, or every one is resting after its limit)")
 		return
 	}
@@ -307,7 +318,7 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 		res, err := r.send(req.Context(), t, rest, out, headers)
-		d := decision{Conv: conv, NewTurn: newTurn, Tier: tier, Reason: reason, Target: t, Model: model}
+		d := decision{Conv: conv, NewTurn: newTurn, Step: step, Tier: tier, Reason: reason, Target: t, Model: model}
 		if err != nil {
 			d.Error = "no answer: " + err.Error()
 			d.Ms = r.clock().Sub(started).Milliseconds()
@@ -352,28 +363,36 @@ func retryable(status int) bool {
 
 // decide is the tier of a request: a new turn of model auto asks the classifier, a tool loop keeps its turn's tier,
 // auto-fast and count_tokens are light without asking. sticky is the target of the turn, when it has one.
-func (r *Router) decide(ctx context.Context, conv, model string, msgs []message, counting bool) (Tier, string, bool, *Target) {
+func (r *Router) decide(ctx context.Context, conv, model string, msgs []message, counting bool) (Tier, string, bool, *Target, int) {
 	newTurn := startsTurn(msgs)
 	if counting {
-		return TierLight, "count_tokens", false, nil
+		return TierLight, "count_tokens", false, nil, 0
 	}
 	if model == RouterModelFast {
-		return TierLight, "auto-fast", newTurn, nil
+		return TierLight, "auto-fast", newTurn, nil, 0
 	}
-	if !newTurn {
-		r.mu.Lock()
-		c := r.convs[conv]
-		var t *Target
-		if c != nil {
-			c.seen = r.clock()
+	cr := ClassifyRequest{Text: turnAsk(msgs), Turns: countTurns(msgs)}
+	r.mu.Lock()
+	c := r.convs[conv]
+	var sticky *Target
+	if !newTurn && c != nil {
+		c.step++
+		cr.Step = c.step
+		cr.Current = c.tier
+		cr.OnCurrent = c.step - c.since
+		if c.target.Profile != "" {
 			cp := c.target
-			t = &cp
+			sticky = &cp
 		}
-		r.mu.Unlock()
-		if c != nil {
-			return c.tier, "same turn", false, t
+	}
+	r.mu.Unlock()
+	if !newTurn {
+		cr.Did = stepText(msgs)
+		cr.Errors = failedSteps(msgs)
+		if cr.Step == 0 {
+			// A tool loop of a turn the router has not seen (the runtime restarted in it): decided as a step anyway.
+			cr.Step = 1
 		}
-		return TierHeavy, "turn not seen (restart): heavy", false, nil
 	}
 	classify := r.Classify
 	if classify == nil {
@@ -381,24 +400,47 @@ func (r *Router) decide(ctx context.Context, conv, model string, msgs []message,
 	}
 	cctx, cancel := context.WithTimeout(ctx, routerClassifyWait)
 	defer cancel()
-	tier, reason, err := classify(cctx, ClassifyRequest{Text: turnText(msgs), Turns: countTurns(msgs)})
+	tier, reason, err := classify(cctx, cr)
 	if err != nil || (tier != TierHeavy && tier != TierLight) {
-		why := "classifier failed: heavy"
+		why := "classifier failed"
 		if err != nil {
 			why += " (" + err.Error() + ")"
 		}
-		tier, reason = TierHeavy, why
+		if !newTurn && cr.Current != "" {
+			// A step keeps the turn's tier and target rather than jumping heavy on a slow classifier.
+			tier, reason = cr.Current, why+": stays "+string(cr.Current)
+		} else {
+			tier, reason = TierHeavy, why+": heavy"
+		}
+	}
+	if !newTurn {
+		reason = fmt.Sprintf("step %d: %s", cr.Step, reason)
+		if sticky != nil && tier != cr.Current {
+			sticky = nil
+		}
 	}
 	r.mu.Lock()
 	r.gcLocked()
-	c := r.convs[conv]
+	c = r.convs[conv]
 	if c == nil {
 		c = &routedConv{vendors: map[string]bool{}}
 		r.convs[conv] = c
 	}
-	c.tier, c.reason, c.target, c.seen = tier, reason, Target{}, r.clock()
+	if newTurn {
+		c.step, c.since = 0, 0
+		c.target = Target{}
+	} else {
+		if tier != cr.Current {
+			c.since = cr.Step
+		}
+		c.step = cr.Step
+		if sticky == nil {
+			c.target = Target{}
+		}
+	}
+	c.tier, c.reason, c.seen = tier, reason, r.clock()
 	r.mu.Unlock()
-	return tier, reason, true, nil
+	return tier, reason, newTurn, sticky, cr.Step
 }
 
 // candidates are the targets of the tier with a key and not put aside, the turn's own first; when every one of the
@@ -591,6 +633,7 @@ type decision struct {
 	At      string `json:"at"`
 	Conv    string `json:"conv"`
 	NewTurn bool   `json:"new_turn"`
+	Step    int    `json:"step,omitempty"`
 	Tier    Tier   `json:"tier"`
 	Reason  string `json:"reason"`
 	Model   string `json:"model,omitempty"`
@@ -684,14 +727,20 @@ func startsTurnAt(m message) bool {
 	return true
 }
 
-// turnText is the text of the person's last message, its end kept when it is long (the ask is usually at the end).
-func turnText(msgs []message) string {
-	last, ok := lastSaid(msgs)
-	if !ok {
-		return ""
+// turnAsk is the text of the person's last message (the last user message that is no tool result), its end kept when
+// it is long (the ask is usually at the end).
+func turnAsk(msgs []message) string {
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if msgs[i].Role == "user" && startsTurnAt(msgs[i]) {
+			return blockText(msgs[i])
+		}
 	}
+	return ""
+}
+
+func blockText(m message) string {
 	var parts []string
-	for _, b := range last.blocks() {
+	for _, b := range m.blocks() {
 		if b.Type == "text" && strings.TrimSpace(b.Text) != "" {
 			parts = append(parts, b.Text)
 		}
@@ -699,6 +748,108 @@ func turnText(msgs []message) string {
 	text := strings.Join(parts, "\n")
 	if r := []rune(text); len(r) > routerClassifyText {
 		text = "…" + string(r[len(r)-routerClassifyText:])
+	}
+	return text
+}
+
+// stepText is the agent's last step as the step's classifier reads it: its text and tool calls, then what the tools
+// answered, each cut short.
+func stepText(msgs []message) string {
+	end := len(msgs)
+	for end > 0 && msgs[end-1].Role == "system" {
+		end--
+	}
+	start := end
+	for start > 0 && msgs[start-1].Role == "user" {
+		start--
+	}
+	var parts []string
+	if start > 0 && msgs[start-1].Role == "assistant" {
+		for _, b := range msgs[start-1].stepBlocks() {
+			switch b.Type {
+			case "text":
+				if strings.TrimSpace(b.Text) != "" {
+					parts = append(parts, "agent: "+cutHead(b.Text, routerStepPart))
+				}
+			case "tool_use":
+				parts = append(parts, "call "+b.Name+": "+cutHead(string(b.Input), routerStepPart))
+			}
+		}
+	}
+	for _, m := range msgs[start:end] {
+		for _, b := range m.stepBlocks() {
+			if b.Type != "tool_result" {
+				continue
+			}
+			head := "result: "
+			if b.IsError {
+				head = "error result: "
+			}
+			parts = append(parts, head+cutHead(b.resultText(), routerStepPart))
+		}
+	}
+	return cutHead(strings.Join(parts, "\n"), routerStepDid)
+}
+
+// failedSteps is how many of the turn's last steps in a row got an error result from a tool.
+func failedSteps(msgs []message) int {
+	n := 0
+	for i := len(msgs) - 1; i >= 0; i-- {
+		m := msgs[i]
+		if m.Role != "user" {
+			continue
+		}
+		results, failed := 0, false
+		for _, b := range m.stepBlocks() {
+			if b.Type == "tool_result" {
+				results++
+				failed = failed || b.IsError
+			}
+		}
+		if results == 0 || !failed {
+			return n
+		}
+		n++
+	}
+	return n
+}
+
+// stepBlock is a block of a tool loop as the step's classifier reads it.
+type stepBlock struct {
+	Type    string          `json:"type"`
+	Text    string          `json:"text"`
+	Name    string          `json:"name"`
+	Input   json.RawMessage `json:"input"`
+	Content json.RawMessage `json:"content"`
+	IsError bool            `json:"is_error"`
+}
+
+func (m message) stepBlocks() []stepBlock {
+	var bs []stepBlock
+	_ = json.Unmarshal(m.Content, &bs)
+	return bs
+}
+
+func (b stepBlock) resultText() string {
+	var s string
+	if json.Unmarshal(b.Content, &s) == nil {
+		return s
+	}
+	var parts []string
+	for _, x := range (message{Content: b.Content}).blocks() {
+		if x.Type == "text" {
+			parts = append(parts, x.Text)
+		} else if x.Type != "" {
+			parts = append(parts, "["+x.Type+"]")
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
+// cutHead keeps the start of a text, n runes at most.
+func cutHead(text string, n int) string {
+	if r := []rune(text); len(r) > n {
+		return string(r[:n]) + "…"
 	}
 	return text
 }
@@ -775,6 +926,15 @@ type ClassifyRequest struct {
 	Text string
 	// Turns is how many messages of the person the conversation has, this one included.
 	Turns int
+	// Step is the step of the turn's tool loop the request is (1 and on); 0 is the turn itself.
+	Step int
+	// Current is the tier the turn is on now, for a step.
+	Current Tier
+	// Did is what the agent did at the step before and what the tools gave back (each part cut short), for a step.
+	Did string
+	// OnCurrent is how many steps the turn has been on Current; Errors is how many of the last steps in a row got an
+	// error back from a tool.
+	OnCurrent, Errors int
 }
 
 // classifyPrompt is the instruction of the light model that decides a turn. It describes the two tiers by what the
@@ -783,6 +943,13 @@ const classifyPrompt = `You route turns of a coding agent between two models.
 heavy: a strong slow model. Use it when the turn needs real reasoning or several steps: designing or changing code across files, debugging an unknown cause, reviewing, planning, migrations, infrastructure changes, anything risky or ambiguous, or a long task.
 light: a fast cheap model. Use it when the turn is small and clear: a short answer, a lookup, renaming, formatting, a one-line fix that is already spelled out, running a given command, a status question, a confirmation like "ok, go on" of work already planned.
 When unsure, choose heavy.
+Answer with one JSON object and nothing else: {"tier":"heavy"|"light","reason":"<at most 12 words>"}`
+
+// stepPrompt is the instruction of the light model that decides a step of a turn's tool loop.
+const stepPrompt = `You route the steps of a coding agent between two models while it works on a task.
+heavy: a strong slow model. The next step needs it when the agent has to think: plan or re-plan, design or write non-trivial code, find the cause of a failure or of an unexpected result, decide between options, review what was done, or write the final answer of a complex task.
+light: a fast cheap model. The next step needs only it when it is mechanical and already clear from what was done: read or search more files, run the next command of a plan, apply an edit already decided, re-run tests after a fix, report a plain result.
+The step is on the current model now. Moving to the other one drops its cached context and its reasoning, so move only when the next step clearly needs the other model. Tool errors several steps in a row or no progress on the light model mean it is stuck: move to heavy. Once the heavy model has decided what to do and the rest is plain execution, move to light.
 Answer with one JSON object and nothing else: {"tier":"heavy"|"light","reason":"<at most 12 words>"}`
 
 // classifyByModel asks the light targets with a key one by one: one that is slow or failing gives its time slice to
@@ -822,11 +989,17 @@ func (r *Router) classifyByModel(ctx context.Context, cr ClassifyRequest) (Tier,
 }
 
 func (r *Router) classifyWith(ctx context.Context, t Target, cr ClassifyRequest) (Tier, string, error) {
+	system := classifyPrompt
 	user := fmt.Sprintf("Message %d of the conversation:\n<message>\n%s\n</message>", cr.Turns, cr.Text)
+	if cr.Step > 0 {
+		system = stepPrompt
+		user = fmt.Sprintf("The person's task:\n<task>\n%s\n</task>\n\nStep %d of the agent's work on it. What the agent did last and what came back:\n<step>\n%s\n</step>\n\nThe current model is %s, for %d steps. Steps in a row that got a tool error: %d. What does the next step need?",
+			cutHead(cr.Text, routerStepAsk), cr.Step, cr.Did, cr.Current, cr.OnCurrent, cr.Errors)
+	}
 	body, _ := json.Marshal(map[string]any{
 		"model":      t.Model,
 		"max_tokens": 1024,
-		"system":     classifyPrompt,
+		"system":     system,
 		"thinking":   map[string]string{"type": "disabled"},
 		"messages":   []map[string]string{{"role": "user", "content": user}},
 	})

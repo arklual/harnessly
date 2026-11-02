@@ -224,21 +224,71 @@ func TestRouterPutsANewTurnOnItsTier(t *testing.T) {
 	}
 }
 
-func TestRouterKeepsAToolLoopOnItsTurnsTarget(t *testing.T) {
+// Every step of a turn's tool loop is decided on its own: the plan can go heavy and the reads after it light.
+func TestRouterDecidesEachStepOfATurn(t *testing.T) {
+	rig := newRouterRig(t, "glm", "kimi-code")
+	var got []ClassifyRequest
+	rig.r.Classify = func(_ context.Context, cr ClassifyRequest) (Tier, string, error) {
+		rig.mu.Lock()
+		defer rig.mu.Unlock()
+		got = append(got, cr)
+		return rig.verdict, "test", nil
+	}
+	rig.verdict = TierHeavy
+	rig.post(t, turnBody)
+	rig.verdict = TierLight
+	rig.post(t, loopBody)
+	if len(got) != 2 {
+		t.Fatalf("the classifier was asked %d times", len(got))
+	}
+	step := got[1]
+	if step.Step != 1 || step.Current != TierHeavy || step.Text != "rename the variable" ||
+		!strings.Contains(step.Did, "call Read") || !strings.Contains(step.Did, "result: ok") {
+		t.Fatalf("step request %+v", step)
+	}
+	kimi, glm := rig.vendors["kimi-code"], rig.vendors["glm"]
+	if kimi.calls() != 1 || glm.calls() != 1 || rawString(glm.last()["model"]) != "glm-5.3-flash" {
+		t.Fatalf("the plan went to kimi %d times, the read to glm %d", kimi.calls(), glm.calls())
+	}
+	// The history now mixes vendors: kimi's signed reasoning does not go to glm.
+	if strings.Contains(string(glm.last()["messages"]), `"thinking"`) {
+		t.Fatal("foreign reasoning sent to glm")
+	}
+	j, _ := os.ReadFile(rig.r.LogFile())
+	if !strings.Contains(string(j), `"step":1`) || !strings.Contains(string(j), "step 1: test") {
+		t.Fatalf("journal: %s", j)
+	}
+}
+
+// A step whose classifier fails stays where the turn is instead of jumping heavy.
+func TestRouterStepStaysWhenItsClassifierFails(t *testing.T) {
 	rig := newRouterRig(t, "glm", "kimi-code")
 	rig.verdict = TierLight
 	rig.post(t, turnBody)
-	rig.verdict = TierHeavy
+	rig.r.Classify = func(context.Context, ClassifyRequest) (Tier, string, error) {
+		return "", "", errors.New("slow")
+	}
 	rig.post(t, loopBody)
-	if rig.asked != 1 {
-		t.Fatalf("the classifier was asked %d times", rig.asked)
-	}
 	if rig.vendors["glm"].calls() != 2 || rig.vendors["kimi-code"].calls() != 0 {
-		t.Fatal("the tool loop left its turn's target")
+		t.Fatal("a step without a verdict left its turn's target")
 	}
-	// The history is one vendor's: its reasoning stays.
-	if !strings.Contains(string(rig.vendors["glm"].last()["messages"]), `"thinking"`) {
-		t.Fatal("thinking dropped though the history is one vendor's")
+}
+
+func TestFailedStepsCountsErrorsInARow(t *testing.T) {
+	msgs := []message{
+		{Role: "user", Content: json.RawMessage(`"fix the test"`)},
+		{Role: "assistant", Content: json.RawMessage(`[{"type":"tool_use","id":"a","name":"Bash","input":{}}]`)},
+		{Role: "user", Content: json.RawMessage(`[{"type":"tool_result","tool_use_id":"a","content":"ok"}]`)},
+		{Role: "assistant", Content: json.RawMessage(`[{"type":"tool_use","id":"b","name":"Bash","input":{}}]`)},
+		{Role: "user", Content: json.RawMessage(`[{"type":"tool_result","tool_use_id":"b","is_error":true,"content":"exit 1"}]`)},
+		{Role: "assistant", Content: json.RawMessage(`[{"type":"tool_use","id":"c","name":"Bash","input":{}}]`)},
+		{Role: "user", Content: json.RawMessage(`[{"type":"tool_result","tool_use_id":"c","is_error":true,"content":[{"type":"text","text":"exit 1"}]}]`)},
+	}
+	if n := failedSteps(msgs); n != 2 {
+		t.Fatalf("failed steps %d", n)
+	}
+	if d := stepText(msgs); !strings.Contains(d, "error result: exit 1") {
+		t.Fatalf("step text %q", d)
 	}
 }
 
@@ -360,7 +410,7 @@ func TestRouterSeesATurnPastATrailingSystemNote(t *testing.T) {
 		{Role: "user", Content: json.RawMessage(`[{"type":"text","text":"what is 2+2"}]`)},
 		{Role: "system", Content: json.RawMessage(`"note"`)},
 	}
-	if got := turnText(msgs); got != "what is 2+2" {
+	if got := turnAsk(msgs); got != "what is 2+2" {
 		t.Fatalf("turn text %q", got)
 	}
 	loop := append([]message{
