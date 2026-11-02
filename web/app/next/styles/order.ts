@@ -44,6 +44,7 @@ import '@/next/styles/image-gen.css';
 import '@/next/styles/deck-media.css';
 import '@/next/styles/deck-share.css';
 import '@/next/styles/video-player.css';
+import '@/next/styles/media-player.css';
 import '@/next/styles/video-timeline.css';
 import '@/next/styles/video-shell.css';
 import '@/next/styles/video-guest.css';
