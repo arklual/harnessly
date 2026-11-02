@@ -192,3 +192,64 @@ func TestOverviewInRoubles(t *testing.T) {
 		t.Errorf("limits currency: %s", r)
 	}
 }
+
+func TestOrgKPIs(t *testing.T) {
+	v := newVera(t)
+	v.paced(t)
+	// vera's own account merges three MRs: they are not the organization's money and stay out of money_per_mr.
+	ctx := context.Background()
+	when := time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC)
+	ended := when.Add(time.Hour).UnixMilli()
+	for key, mrs := range map[string]string{"own": "3", "own2": "0"} {
+		if _, err := v.s.DB.S().PutSession(ctx, store.AgentSession{OrgKey: v.org, Provider: "claude", SessionKey: key, UserID: v.vera.ID,
+			SpaceID: v.tenant, TeamID: v.team.ID, Funding: store.FundingPersonal, Origin: "live", Attribution: "exact",
+			StartedAt: when.UnixMilli(), EndedAt: &ended, Metrics: `{"mrsMerged":` + mrs + `}`, Seq: 1, UpdatedAt: ended}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kpi := func(kv []analytics.KpiValue, name string) *analytics.KpiValue {
+		for i := range kv {
+			if kv[i].Kpi == name {
+				return &kv[i]
+			}
+		}
+		return nil
+	}
+
+	r := v.anna.Do("GET", v.url("/kpis?series=team"), nil)
+	if r.Code != http.StatusOK {
+		t.Fatalf("kpis: %s", r)
+	}
+	var k struct {
+		Scope  struct{ Kind, ID string }
+		Period analytics.Period
+		Kpis   []analytics.KpiValue
+		Series []analytics.KpiSeries
+	}
+	r.JSON(&k)
+	if k.Scope.Kind != "org" || k.Period.From != "2026-10-01" || len(k.Kpis) != 12 {
+		t.Errorf("scope %+v period %+v kpis %d", k.Scope, k.Period, len(k.Kpis))
+	}
+	if m := kpi(k.Kpis, "money_per_mr"); m == nil || m.Value == nil || *m.Value != 630 {
+		t.Errorf("money_per_mr = %+v", m)
+	}
+	if len(k.Series) != 1 || k.Series[0].Key != v.team.ID || k.Series[0].Label != "Платформа" || len(k.Series[0].Kpis) != 12 {
+		t.Errorf("series = %+v", k.Series)
+	}
+
+	// Without ?series it is null; the lead sees his team; vera manages nothing; only team splits.
+	var plain analytics.KpisResponse
+	v.boris.Do("GET", v.url("/kpis?scope=team:"+v.team.ID), nil).JSON(&plain)
+	if plain.Series != nil || len(plain.Kpis) != 12 {
+		t.Errorf("lead kpis = %+v", plain)
+	}
+	for _, c := range []struct {
+		p    *hubtest.Person
+		url  string
+		code int
+	}{{v.vera, "/kpis", 403}, {v.boris, "/kpis", 403}, {v.anna, "/kpis?series=person", 400}} {
+		if r := c.p.Do("GET", v.url(c.url), nil); r.Code != c.code {
+			t.Errorf("%s %s: %s", c.p.Email, c.url, r)
+		}
+	}
+}
