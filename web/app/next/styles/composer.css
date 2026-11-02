@@ -327,6 +327,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Only the name gives way in a narrow pill: the mark, the depth and the arrow keep their size. */
+.hx-model > :not(.hx-model__name, .hx-tip) {
+  flex: none;
+}
 .hx-model__effort {
   color: var(--hx-fg-3);
   font-weight: var(--hx-weight-regular);
