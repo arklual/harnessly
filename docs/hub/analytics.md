@@ -130,7 +130,7 @@ As built (HRN-590):
 - The endpoints follow `HUB_ORGS` like the rest of the organizations' API (404 when off, instance admins only in
   `shadow`).
 
-As built (HRN-613): the organization's `…/overview` and `…/spend`, and the rate.
+As built (HRN-613): the organization's `…/overview`, `…/spend` and `…/kpis`, and the rate.
 
 - **Rate.** The organization's `currency` (default `RUB`) is shown at the Central Bank's rate on the 1st of the period's
   first month, read once from `HUB_RATES_URL` (default `https://www.cbr.ru/scripts/XML_daily.asp`, `off` never fetches)
@@ -154,3 +154,7 @@ As built (HRN-613): the organization's `…/overview` and `…/spend`, and the r
   (`critical` when it stops), `budget_runs_out` when the scope's own limit is below the forecast; at most 6,
   `critical` first. `subscriptions` is `[]` until `…/subscriptions` is built.
 - `accountedUntil` is the latest ack on the `usage` stream of the machines of the scope's sessions.
+- **`…/kpis`** (view) are the twelve KPI of `/api/me/kpis` over the scope's live top-level sessions (any funding), with
+  `scope` the `{kind, id}` object; `money_per_mr` counts only the organization's sessions, their `paid` ÷ their
+  `mrsMerged`, as `moneyPerMr` does. `series=team` adds them per team of the scope, sorted by name; without it `series`
+  is `null`. `…/kpis/{kpi}/series` is not built yet.
