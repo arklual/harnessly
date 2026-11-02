@@ -169,40 +169,49 @@ func prepareSource(r Request, work string) (string, error) {
 	return dst, os.WriteFile(dst, marked, 0o600)
 }
 
-// openChecked opens a picture that may be read now: the check runs right before the read, on the path with its links
-// followed, and what was opened must be the very file the check saw, so a link swapped in after the job started leads
-// nowhere. O_NONBLOCK: a FIFO in its place must not hang the job.
+// openChecked opens a picture and only then checks it, by where the opened file really is: nothing swapped in along the
+// path after the check can change what is read. O_NONBLOCK: a FIFO in its place must not hang the job. A system with no
+// /proc (a Mac, for a developer) resolves the path and holds the opened file to the one found there.
 func openChecked(path string, ok func(string) bool) (*os.File, os.FileInfo, error) {
-	real, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		return nil, nil, err
-	}
-	if ok == nil || !ok(real) {
+	if ok == nil {
 		return nil, nil, errors.New("refused")
 	}
-	in, err := os.OpenFile(real, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
+	in, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, nil, err
 	}
 	st, err := in.Stat()
+	if err == nil && !st.Mode().IsRegular() {
+		err = errors.New("not a file")
+	}
+	var real string
+	if err == nil {
+		real, err = openedPath(in, st, path)
+	}
+	if err == nil && (!isPicture(real) || !ok(real)) {
+		err = errors.New("refused")
+	}
 	if err != nil {
 		in.Close()
 		return nil, nil, err
-	}
-	again, err := filepath.EvalSymlinks(path)
-	if err == nil && again != real {
-		err = errors.New("the path changed")
-	}
-	if err != nil {
-		in.Close()
-		return nil, nil, err
-	}
-	at, err := os.Stat(real)
-	if err != nil || !os.SameFile(st, at) || !st.Mode().IsRegular() {
-		in.Close()
-		return nil, nil, errors.New("not the file that was checked")
 	}
 	return in, st, nil
+}
+
+func openedPath(in *os.File, st os.FileInfo, path string) (string, error) {
+	real, err := os.Readlink(fmt.Sprintf("/proc/self/fd/%d", in.Fd()))
+	if err == nil {
+		return real, nil
+	}
+	real, err = filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", err
+	}
+	at, err := os.Stat(real)
+	if err != nil || !os.SameFile(st, at) {
+		return "", errors.New("not the file that was found")
+	}
+	return real, nil
 }
 
 func decodeBounded(raw []byte, what string) (image.Image, error) {
