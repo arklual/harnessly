@@ -23,6 +23,8 @@ export const MAX_COLUMNS = 12;
 const MAX_TEXT = 4000;
 const MAX_LABEL = 28;
 
+const oneLine = (text: string) => text.replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, ' ').trim();
+
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
 export const seconds = (value: number): string => String(Math.round(value * 10) / 10);
@@ -114,6 +116,15 @@ export const textSelection = (pageWord: string, page: number, text: string): IFi
   content: clip(text.trim(), MAX_TEXT),
 });
 
+/** A passage of a document with no pages of its own: where it stands is its paragraph, from 1, and the heading above it. */
+export const passageSelection = (paragraph: number, heading: string | null, text: string): IFileSelection => ({
+  kind: FILE_SELECTION.text,
+  label: `«${clip(text.replace(/\s+/g, ' ').trim(), MAX_LABEL)}»`,
+  place: String(paragraph),
+  what: `a passage at paragraph ${paragraph}${heading ? `, under the heading «${oneLine(heading)}»` : ''}`,
+  content: clip(text.trim(), MAX_TEXT),
+});
+
 /** A region of a picture, in the picture's own pixels. */
 export const regionSelection = (x: number, y: number, width: number, height: number): IFileSelection => ({
   kind: FILE_SELECTION.region,
@@ -143,7 +154,6 @@ export const fileSelectionQuote = (path: string, selection: IFileSelection) => (
   icon: ICONS[selection.kind],
 });
 
-const oneLine = (text: string) => text.replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, ' ').trim();
 const keepInside = (text: string) => text.replace(/<(\/?)(annotation)/gi, '<\\$1$2');
 const attr = (text: string) =>
   oneLine(text).replace(

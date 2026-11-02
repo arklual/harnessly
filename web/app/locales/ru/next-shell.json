@@ -977,6 +977,8 @@
   "next.fileHistory.title": "Версии файла",
   "next.fileHistory.empty": "Других версий пока нет",
   "next.fileHistory.failed": "Версии не загрузились",
+  "next.docx.opening": "Открываем документ",
+  "next.docx.failed": "Документ не открылся. Скачайте его и откройте своей программой.",
   "next.sheet.opening": "Открываем таблицу",
   "next.sheet.formula": "Значение или формула",
   "next.sheet.saving": "Сохраняем",

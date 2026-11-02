@@ -48,6 +48,7 @@ import '@/next/styles/media-player.css';
 import '@/next/styles/pdf-view.css';
 import '@/next/styles/image-edit.css';
 import '@/next/styles/sheet-view.css';
+import '@/next/styles/docx-view.css';
 import '@/next/styles/video-timeline.css';
 import '@/next/styles/video-shell.css';
 import '@/next/styles/video-guest.css';

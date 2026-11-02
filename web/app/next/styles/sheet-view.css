@@ -42,16 +42,16 @@
 .hx-cells__formula:focus {
   box-shadow: 0 0 0 2px var(--hx-focus);
 }
-.hx-cells__state {
+.hx-filesave {
   flex: none;
   color: var(--hx-fg-3);
   font-size: var(--hx-text-xs);
   white-space: nowrap;
 }
-.hx-cells__state[data-bad='true'] {
+.hx-filesave[data-bad='true'] {
   color: var(--hx-danger, #e5484d);
 }
-.hx-cells__conflict {
+.hx-filesave__conflict {
   flex: none;
   display: flex;
   flex-wrap: wrap;
@@ -65,11 +65,11 @@
   font-size: var(--hx-text-xs);
   animation: hx-in-up var(--hx-dur-md) var(--hx-ease-out) backwards;
 }
-.hx-cells__conflict span {
+.hx-filesave__conflict span {
   flex: 1;
   min-width: 180px;
 }
-.hx-cells__conflict-btn {
+.hx-filesave__btn {
   height: 28px;
   padding: 0 12px;
   border: 0;

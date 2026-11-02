@@ -46,6 +46,23 @@ const PDF = () => {
   return `${body}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${table}\n%%EOF\n`;
 };
 
+const WORD = (body: string) =>
+  zipSync({
+    '[Content_Types].xml': strToU8('<Types/>'),
+    'word/document.xml': strToU8(
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr/></w:body></w:document>`,
+    ),
+    'word/styles.xml': strToU8(
+      '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:styleId="H1"><w:name w:val="heading 1"/><w:rPr><w:b/><w:sz w:val="36"/></w:rPr></w:style></w:styles>',
+    ),
+    'word/media/kept.bin': new Uint8Array([7, 8, 9]),
+  });
+
+const PARAGRAPHS =
+  '<w:p><w:pPr><w:pStyle w:val="H1"/></w:pPr><w:r><w:t>Terms</w:t></w:r></w:p>' +
+  '<w:p><w:r><w:t xml:space="preserve">Plain </w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>bold</w:t></w:r><w:r><w:t xml:space="preserve"> end</w:t></w:r></w:p>' +
+  '<w:p><w:r><w:t>Second clause</w:t></w:r></w:p>';
+
 const project = () => join(rt.home, 'project');
 const composer = () => page.locator('.hx-stage .hx-composer__input');
 const chip = () => page.locator('.hx-attach[data-kind="quote"]');
@@ -71,6 +88,25 @@ const show = async (file: string, place?: string) => {
   await tab.click();
 };
 
+const wordXml = () => strFromU8(unzipSync(readFileSync(join(project(), 'terms.docx')))['word/document.xml']);
+const paragraph = (index: number) => pane().locator(`.hx-docx__p[data-p="${index}"]`);
+
+/** The caret into a paragraph, at this many characters from its start. */
+const caretAt = (index: number, offset: number) =>
+  paragraph(index).evaluate((element, at) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    let left = at;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const size = node.textContent?.length ?? 0;
+      if (left <= size) {
+        (element.closest('[contenteditable]') as HTMLElement).focus();
+        document.getSelection()?.collapse(node, left);
+        return;
+      }
+      left -= size;
+    }
+  }, offset);
+
 const cell = (row: number, column: number) =>
   pane().locator(`.hx-cells__cell[data-row="${row}"][data-column="${column}"]`);
 
@@ -92,6 +128,7 @@ test.beforeAll(async ({ browser }) => {
   writeFileSync(join(project(), 'sales.xlsx'), WORKBOOK(rows.join('')));
   writeFileSync(join(project(), 'list.csv'), 'name;sum\r\nann;1\r\n');
   writeFileSync(join(project(), 'contract.pdf'), PDF());
+  writeFileSync(join(project(), 'terms.docx'), WORD(PARAGRAPHS));
   page = await browser.newPage();
   await page.goto(`${rt.url}/`);
   const setup = page.getByTestId('setup-form');
@@ -119,7 +156,7 @@ test('a spreadsheet opens in the pane, counts its formulas, and an edit reaches 
   await page.keyboard.type('15');
   await page.keyboard.press('Enter');
   await expect(cell(0, 1)).toHaveText('30');
-  await expect(pane().locator('.hx-cells__state')).toHaveText('Saved', { timeout: 15_000 });
+  await expect(pane().locator('.hx-filesave')).toHaveText('Saved', { timeout: 15_000 });
 
   const saved = unzipSync(readFileSync(join(project(), 'sales.xlsx')));
   const sheet = strFromU8(saved['xl/worksheets/sheet1.xml']);
@@ -149,10 +186,10 @@ test('the agent writes the file while it stands open: it shows, and the person�
   await cell(2, 0).click();
   await page.keyboard.type('44');
   await page.keyboard.press('Enter');
-  await expect(pane().locator('.hx-cells__state')).toHaveText('Saved', { timeout: 15_000 });
-  await expect(pane().locator('.hx-cells__conflict')).toHaveCount(0);
-  await expect.poll(written).toMatch(/<c r="A2"[^>]*><v>333<\/v>/);
-  expect(written()).toMatch(/<c r="A3"[^>]*><v>44<\/v>/);
+  await expect(pane().locator('.hx-filesave')).toHaveText('Saved', { timeout: 15_000 });
+  await expect(pane().locator('.hx-filesave__conflict')).toHaveCount(0);
+  await expect.poll(written, { timeout: 15_000 }).toMatch(/<c r="A3"[^>]*><v>44<\/v>/);
+  expect(written()).toMatch(/<c r="A2"[^>]*><v>333<\/v>/);
   await expect(cell(1, 0)).toHaveText('333');
 });
 
@@ -172,7 +209,7 @@ test('a CSV keeps how it was written', async () => {
   await cell(1, 1).click();
   await page.keyboard.type('2');
   await page.keyboard.press('Enter');
-  await expect(pane().locator('.hx-cells__state')).toHaveText('Saved', { timeout: 15_000 });
+  await expect(pane().locator('.hx-filesave')).toHaveText('Saved', { timeout: 15_000 });
   expect(readFileSync(join(project(), 'list.csv'), 'utf8')).toBe('name;sum\r\nann;2\r\n');
 });
 
@@ -234,4 +271,92 @@ test('a passage of a PDF goes with its page, and stays when the person goes to t
   await composer().fill('explain the clause');
   await composer().press('Enter');
   await expect.poll(toldAgent, { timeout: 60_000 }).toContain('A clause of the contract');
+});
+
+test('a Word file opens as paper, and what is typed reaches the disk with the rest of the file as it was', async () => {
+  await show('terms.docx');
+  await expect(paragraph(0)).toHaveText('Terms');
+  await expect(paragraph(0)).toHaveAttribute('role', 'heading');
+  await expect(paragraph(1).locator('[data-look]').nth(1)).toHaveCSS('font-weight', '700');
+
+  await caretAt(1, 8);
+  await page.keyboard.type('XY');
+  await expect(paragraph(1)).toHaveText('Plain boXYld end');
+  await expect.poll(wordXml, { timeout: 15_000 }).toContain('boXYld');
+  const saved = unzipSync(readFileSync(join(project(), 'terms.docx')));
+  expect([...saved['word/media/kept.bin']]).toEqual([7, 8, 9]);
+  expect(wordXml()).toMatch(/<w:b\/><\/w:rPr><w:t[^>]*>boXYld/);
+
+  await page.keyboard.press('Enter');
+  await expect(paragraph(2)).toHaveText('ld end');
+  await page.keyboard.type('Z');
+  await expect(paragraph(2)).toHaveText('Zld end');
+  await expect.poll(wordXml, { timeout: 15_000 }).toContain('Zld');
+
+  await caretAt(2, 0);
+  await page.keyboard.press('Backspace');
+  await expect(paragraph(1)).toHaveText('Plain boXYZld end');
+  await expect(paragraph(2)).toHaveText('Second clause');
+
+  await page.keyboard.press('Control+z');
+  await expect(paragraph(2)).toHaveText('Zld end');
+  await page.keyboard.press('Control+y');
+  await expect(paragraph(1)).toHaveText('Plain boXYZld end');
+  await expect
+    .poll(
+      () =>
+        wordXml()
+          .replace(/<\/w:p>/g, '\n')
+          .replace(/<[^>]+>/g, ''),
+      { timeout: 15_000 },
+    )
+    .toContain('Plain boXYZld end\n');
+});
+
+test('the agent writes the Word file while it stands open, and an edit goes on top of it', async () => {
+  await show('terms.docx');
+  await expect(paragraph(2)).toHaveText('Second clause');
+  // Written with no edit waiting: it shows by itself.
+  writeFileSync(
+    join(project(), 'terms.docx'),
+    WORD(
+      wordXml()
+        .match(/<w:body>(.*)<w:sectPr/s)?.[1]
+        ?.replace('Second clause', 'Agent clause') ?? '',
+    ),
+  );
+  await expect(paragraph(2)).toHaveText('Agent clause', { timeout: 15_000 });
+
+  // Written under an edit that has not reached the disk yet: both stay.
+  await caretAt(0, 5);
+  await page.keyboard.type('!');
+  writeFileSync(
+    join(project(), 'terms.docx'),
+    WORD(
+      wordXml()
+        .match(/<w:body>(.*)<w:sectPr/s)?.[1]
+        ?.replace('Agent clause', 'Agent again') ?? '',
+    ),
+  );
+  await expect.poll(wordXml, { timeout: 15_000 }).toContain('Terms!');
+  expect(wordXml()).toContain('Agent again');
+  await expect(paragraph(2)).toHaveText('Agent again');
+});
+
+test('a passage of a Word file goes with its paragraph, and the agent can point at one', async () => {
+  await show('terms.docx');
+  await expect(paragraph(2)).toBeVisible();
+  await paragraph(2).evaluate((element) => {
+    const text = element.querySelector('[data-look]')?.firstChild;
+    if (text) document.getSelection()?.setBaseAndExtent(text, 0, text, 5);
+  });
+  await expect(chip()).toContainText('terms.docx · «');
+  await composer().click();
+  await expect(chip()).toBeVisible();
+  await composer().fill('this');
+  await composer().press('Enter');
+  await expect.poll(toldAgent, { timeout: 30_000 }).toContain('paragraph 3');
+
+  await show('terms.docx', '1');
+  await expect(paragraph(0)).toBeInViewport();
 });

@@ -923,6 +923,8 @@
   "next.fileHistory.title": "File versions",
   "next.fileHistory.empty": "No other versions yet",
   "next.fileHistory.failed": "Versions did not load",
+  "next.docx.opening": "Opening the document",
+  "next.docx.failed": "The document did not open. Download it and open it in its own app.",
   "next.sheet.opening": "Opening the table",
   "next.sheet.formula": "Value or formula",
   "next.sheet.saving": "Saving",

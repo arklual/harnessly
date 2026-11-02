@@ -21,7 +21,8 @@ import FileHistory from '@/next/features/pane/file-history';
 import { addressOf, columnName } from '@/next/features/pane/sheet/sheet-names';
 import type { TSheetFile } from '@/next/features/pane/sheet/sheet-api';
 import { plainNumber } from '@/next/features/pane/sheet/sheet-format';
-import { SAVE, useSheetFile } from '@/next/features/pane/sheet/use-sheet-file';
+import { useSheetFile } from '@/next/features/pane/sheet/use-sheet-file';
+import { SAVE, SaveConflict, SaveWord } from '@/next/features/pane/file-save-state';
 import {
   clampPlace,
   columnAt,
@@ -69,13 +70,6 @@ interface IUndo {
 
 const REPORT_PAUSE_MS = 200;
 const START: ISelection = { anchor: { row: 0, column: 0 }, focus: { row: 0, column: 0 } };
-
-const SAVE_WORDS = {
-  [SAVE.dirty]: 'next.sheet.saving',
-  [SAVE.saving]: 'next.sheet.saving',
-  [SAVE.saved]: 'next.sheet.saved',
-  [SAVE.failed]: 'next.sheet.saveFailed',
-} as const;
 
 const SheetView = ({
   machine,
@@ -530,8 +524,6 @@ const SheetView = ({
   const frozenBlock: ReactNode[] = [];
   for (let row = 0; row < frozenRows; row += 1) frozenBlock.push(drawRow(row));
 
-  const saving = file.save in SAVE_WORDS ? SAVE_WORDS[file.save as keyof typeof SAVE_WORDS] : null;
-
   return (
     <div
       className="hx-cells"
@@ -567,33 +559,16 @@ const SheetView = ({
           onBlur={() => void commit()}
         />
         <FileHistory machine={machine} path={path} current={file.revision} onRestored={file.reload} />
-        {saving && (
-          <span
-            className="hx-cells__state"
-            data-bad={file.save === SAVE.failed ? 'true' : undefined}
-            role="status"
-          >
-            {t(saving)}
-          </span>
-        )}
+        <SaveWord save={file.save} />
       </div>
       {file.save === SAVE.conflict && (
-        <div className="hx-cells__conflict" role="alert">
-          <span>{t('next.sheet.conflict')}</span>
-          <button
-            type="button"
-            className="hx-cells__conflict-btn"
-            onClick={() => {
-              undo.current = [];
-              file.reload();
-            }}
-          >
-            {t('next.sheet.reload')}
-          </button>
-          <button type="button" className="hx-cells__conflict-btn" onClick={file.overwrite}>
-            {t('next.sheet.overwrite')}
-          </button>
-        </div>
+        <SaveConflict
+          onReload={() => {
+            undo.current = [];
+            file.reload();
+          }}
+          onOverwrite={file.overwrite}
+        />
       )}
       <div className="hx-cells__scroll" ref={scroller} onScroll={onScroll}>
         {shape === null && (

@@ -11,17 +11,8 @@ import {
 } from '@/next/features/pane/sheet/sheet-api';
 import { FileConflict, fileRevision, saveFileBytes } from '@/next/features/pane/sheet/file-bytes';
 import { useFileLook } from '@/next/features/pane/use-file-changes';
+import { SAVE, type TSave } from '@/next/features/pane/file-save-state';
 import { CHUNK_ROWS, type IRange, type IRangeStats } from '@/next/features/pane/sheet/sheet-model';
-
-export const SAVE = {
-  clean: 'clean',
-  dirty: 'dirty',
-  saving: 'saving',
-  saved: 'saved',
-  conflict: 'conflict',
-  failed: 'failed',
-} as const;
-export type TSave = (typeof SAVE)[keyof typeof SAVE];
 
 const SAVE_PAUSE_MS = 700;
 /** A file written again and again under the save: past this the person hears of it. */

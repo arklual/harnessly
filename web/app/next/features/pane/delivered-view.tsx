@@ -30,6 +30,7 @@ export interface IDeliveredViewProps {
 
 const loadPdfView = () => import('@/next/features/pane/pdf/pdf-view');
 const loadSheetView = () => import('@/next/features/pane/sheet/sheet-view');
+const loadDocxView = () => import('@/next/features/pane/docx/docx-view');
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
@@ -175,6 +176,14 @@ const DeliveredView = ({ conv, machine, path, view }: IDeliveredViewProps) => {
           }}
           fallback={<span className="hx-sk hx-pdf__wait-sheet" />}
           title={t('next.sheet.failed')}
+        />
+      )}
+      {view === DELIVERED_VIEW.docx && (
+        <LazyView
+          load={loadDocxView}
+          props={{ machine, path, src: previewUrl(machine, path), name, ...toFile }}
+          fallback={<span className="hx-sk hx-pdf__wait-sheet" />}
+          title={t('next.docx.failed')}
         />
       )}
       {view === DELIVERED_VIEW.save && <div className="hx-tv__note">{t('next.delivered.saveOnly')}</div>}
