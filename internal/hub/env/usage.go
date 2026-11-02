@@ -43,9 +43,22 @@ func loadUsage(ctx context.Context, st store.Store, orgID string, now time.Time)
 		return nil, err
 	}
 	u.has = len(rows) > 0
+	var items []store.CatalogItem
+	loaded := false
 	for _, r := range rows {
-		if r.ItemID != "" {
-			u.byItem[r.ItemID] = append(u.byItem[r.ItemID], r)
+		id := r.ItemID
+		if id == "" && (r.ToolKind == store.CatalogSkill || r.ToolKind == store.CatalogMCP) {
+			// The item may have joined the catalog after the calls were written: it is found by the tool's name now.
+			if !loaded {
+				if items, err = st.CatalogItems(ctx, orgID, true); err != nil {
+					return nil, err
+				}
+				loaded = true
+			}
+			id = store.ItemForTool(items, r.ToolKind, r.ToolName)
+		}
+		if id != "" {
+			u.byItem[id] = append(u.byItem[id], r)
 		}
 	}
 	return u, nil

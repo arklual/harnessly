@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"time"
 )
 
@@ -350,4 +351,47 @@ func (s Store) ToolUsageOf(ctx context.Context, orgKey, from string) ([]ToolUsag
 		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+// ItemForTool is the catalog item a tool call belongs to: a skill by its name (a plugin-qualified «plugin:skill» also
+// matches the bare name), an MCP server by its name. Names are compared without regard to case. The organization's own
+// item beats a built-in one, a live item beats an archived one. "" when the call is of no item: Bash and the built-in
+// tools have none.
+func ItemForTool(items []CatalogItem, toolKind, toolName string) string {
+	var kind string
+	switch toolKind {
+	case CatalogSkill:
+		kind = CatalogSkill
+	case CatalogMCP:
+		kind = CatalogMCP
+	default:
+		return ""
+	}
+	names := []string{toolName}
+	if i := strings.LastIndex(toolName, ":"); kind == CatalogSkill && i >= 0 && i+1 < len(toolName) {
+		names = append(names, toolName[i+1:])
+	}
+	best, bestRank := "", -1
+	for _, c := range items {
+		if c.Kind != kind {
+			continue
+		}
+		for i, n := range names {
+			if !strings.EqualFold(c.Name, n) {
+				continue
+			}
+			rank := 4 - 2*i // the full name beats the bare one
+			if c.OrgID != "" {
+				rank++
+			}
+			if c.ArchivedAt != nil {
+				rank -= 8
+			}
+			rank += 8
+			if rank > bestRank {
+				best, bestRank = c.ID, rank
+			}
+		}
+	}
+	return best
 }

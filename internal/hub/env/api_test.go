@@ -673,3 +673,19 @@ func keys(m map[string]any) string {
 	sort.Strings(ks)
 	return strings.Join(ks, ",")
 }
+
+// Calls written before their skill joined the catalog carry no item; they are found by the tool's name when read.
+func TestUsageMatchesACatalogItemAddedLater(t *testing.T) {
+	a := newAcme(t)
+	skill := a.item(t, "skill", "review", map[string]any{"body": "Be brief."})
+	a.entry(t, a.anna, "org", a.org, skill, nil)
+	err := a.s.DB.S().UpsertToolUsage(context.Background(), store.ToolUsage{OrgKey: a.org, SpaceID: a.tenant, TeamID: a.core, UserID: a.vera.ID,
+		MachineID: "m1", SessionKey: "s1", ToolKind: "skill", ToolName: "Acme:Review", Day: day(a.s, 1), Calls: 4, LastAt: a.s.Clock.Now().UnixMilli()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := a.layers(t, a.anna, "")
+	if ol := layer(all, "org", a.org); ol.Items[0].CallsWeek == nil || *ol.Items[0].CallsWeek != 4 {
+		t.Errorf("org layer = %+v", ol.Items[0])
+	}
+}

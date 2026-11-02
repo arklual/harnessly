@@ -138,3 +138,30 @@ func exerciseEnv(t *testing.T, db *DB) {
 		t.Fatalf("foreign usage %+v", rows)
 	}
 }
+
+func TestItemForTool(t *testing.T) {
+	gone := time.UnixMilli(1)
+	items := []CatalogItem{
+		{ID: "built", Kind: CatalogSkill, Name: "review"},
+		{ID: "own", OrgID: "org1", Kind: CatalogSkill, Name: "Review"},
+		{ID: "old", OrgID: "org1", Kind: CatalogSkill, Name: "deploy", ArchivedAt: &gone},
+		{ID: "live", Kind: CatalogSkill, Name: "deploy"},
+		{ID: "srv", OrgID: "org1", Kind: CatalogMCP, Name: "grafana"},
+		{ID: "repo", OrgID: "org1", Kind: CatalogRepo, Name: "grafana"},
+	}
+	for _, c := range []struct{ kind, name, want string }{
+		{"skill", "review", "own"},      // the organization's beats the built-in, whatever the case
+		{"skill", "acme:review", "own"}, // plugin-qualified
+		{"skill", "deploy", "live"},     // live beats archived
+		{"mcp", "grafana", "srv"},       // by kind
+		{"skill", "grafana", ""},        // another kind's name is not a match
+		{"bash", "Bash", ""},            // no item
+		{"other", "Read", ""},           //
+		{"skill", "unknown", ""},        //
+		{"skill", "acme:", ""},          // nothing after the colon
+	} {
+		if got := ItemForTool(items, c.kind, c.name); got != c.want {
+			t.Errorf("%s %q = %q, want %q", c.kind, c.name, got, c.want)
+		}
+	}
+}
