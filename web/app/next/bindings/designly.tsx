@@ -2,7 +2,12 @@
 // conversation in its folder works), starts a new project from a brief and waits for the runtime before the field
 // clears — the card comes from the library itself. A pin waits for the machine too.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import DesignlyHome, { type IDesignCard, type TDesignKind } from '@/next/features/designly/designly-home';
+import DesignlyHome, {
+  DESIGN_KIND,
+  type IDesignCard,
+  type IDesignStart,
+  type TDesignKind,
+} from '@/next/features/designly/designly-home';
 import {
   createDesign,
   deleteDesign,
@@ -24,9 +29,8 @@ import { useStartChoice } from '@/next/bindings/use-start-choice';
 import { rememberChoice } from '@/next/features/composer/start-choice';
 import type { IModelPickerProps } from '@/next/features/composer/model-picker';
 import { useVoice } from '@/next/bindings/use-voice';
-import { DECK_NEW_DRAFT } from '@/next/features/designly/deck/deck-create';
-import { VIDEO_NEW_DRAFT } from '@/next/features/designly/video/video-create';
-import { setDraftText } from '@/next/stores/drafts';
+import { useUploads } from '@/next/bindings/use-uploads';
+import { clearDraft, setDraftText, useDraft, type DesignDraftKey } from '@/next/stores/drafts';
 import {
   createKindDocument,
   loadKindDocs,
@@ -201,9 +205,15 @@ interface IDesignlyViewProps {
   machine: MachineId;
   /** The machines a design can be made on, for a person with several; picking one makes it the open machine. */
   machines?: IModelPickerProps['machine'];
+  /** The kind the field opens on; an address of its own can ask for one. */
+  initialKind?: TDesignKind;
 }
 
-const DesignlyView = ({ machine, machines = null }: IDesignlyViewProps) => {
+/** The draft of the start's field, one for every kind: the brief and its uploaded files survive a reload. */
+const START_DRAFT: DesignDraftKey = 'design:new-start';
+const setBrief = (value: string) => setDraftText(START_DRAFT, value);
+
+const DesignlyView = ({ machine, machines = null, initialKind }: IDesignlyViewProps) => {
   const { cards, error, now, load, onPin, onDelete, onRetry, appDocIds } = useDesignLibrary(machine, true);
   const [systems, setSystems] = useState<IDesignSystem[] | null>(null);
   const restored = useLinkRestored(machine);
@@ -222,7 +232,9 @@ const DesignlyView = ({ machine, machines = null }: IDesignlyViewProps) => {
   // effort, else the last pick. A design starts through its own request, which has no backend profile.
   const { choice, agents, onPick } = useStartChoice(machine, true);
 
-  const [brief, setBrief] = useState('');
+  const draft = useDraft(START_DRAFT);
+  const brief = draft?.text ?? '';
+  const uploads = useUploads(machine, START_DRAFT, draft?.attachments ?? []);
   const voice = useVoice(machine, brief, setBrief);
 
   // The document types installed apps add are only an offer: an older runtime, or none installed, shows no tile.
@@ -251,9 +263,10 @@ const DesignlyView = ({ machine, machines = null }: IDesignlyViewProps) => {
     goTo({ kind: ROUTE.appDoc, id: created.document });
   };
 
-  const onCreate = async (brief: string, kind: TDesignKind, designSystem: string | null) => {
+  const onCreate = async ({ brief, kind, designSystem, deck, video, attachmentIds }: IDesignStart) => {
     const title = titleOf(brief);
     if (choice) rememberChoice(choice);
+    let id: string;
     try {
       const created = await createDesign(machine, {
         title,
@@ -263,14 +276,25 @@ const DesignlyView = ({ machine, machines = null }: IDesignlyViewProps) => {
         model: choice?.model ?? null,
         effort: choice?.effort ?? null,
         designSystem,
+        ...(deck ? { deck } : {}),
+        ...(video ? { video } : {}),
+        ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
       });
+      id = created.id;
       // The chat that draws the new design is the one its page opens on.
       bindDesignConv(designKey(machine, created.id), { id: created.conv, fresh: true });
     } catch (failure) {
       toast(t('next.designly.createFailed'), { tone: 'error', description: (failure as Error).message });
       throw failure;
     }
+    clearDraft(START_DRAFT);
+    uploads.reset();
     toast(t('next.designly.started', { title }));
+    // A deck and a video are made inside their project; a site or a design system draws on its card here.
+    if (kind === DESIGN_KIND.slides || kind === DESIGN_KIND.video) {
+      goTo({ kind: ROUTE.site, id });
+      return;
+    }
     await load();
   };
 
@@ -284,10 +308,13 @@ const DesignlyView = ({ machine, machines = null }: IDesignlyViewProps) => {
       onOpen={(id) => goTo(appDocIds.has(id) ? { kind: ROUTE.appDoc, id } : { kind: ROUTE.site, id })}
       onRetry={onRetry}
       compose={{
+        machine,
+        initialKind,
         systems,
         onCreate,
         brief,
         onBrief: setBrief,
+        uploads,
         picker: choice && {
           value: choice,
           agents,
@@ -298,18 +325,6 @@ const DesignlyView = ({ machine, machines = null }: IDesignlyViewProps) => {
         },
         appKinds,
         onAppKind,
-        onDeck: () => {
-          // The brief typed so far goes with the person to the deck's create screen.
-          if (brief.trim()) setDraftText(DECK_NEW_DRAFT, brief);
-          setBrief('');
-          goTo({ kind: ROUTE.designlyNew });
-        },
-        onVideo: () => {
-          // The brief typed so far goes with the person to the video's create screen.
-          if (brief.trim()) setDraftText(VIDEO_NEW_DRAFT, brief);
-          setBrief('');
-          goTo({ kind: ROUTE.videoNew });
-        },
         voice: {
           recording: voice.recording,
           onMic: voice.onMic,

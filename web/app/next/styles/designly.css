@@ -54,6 +54,10 @@
   display: block;
   width: 100%;
   min-height: 52px;
+  /* It grows with its text (use-fit-field.ts) as the chat's field does, up to 40% of the screen and 320 px. */
+  max-height: min(40dvh, 320px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   resize: none;
   border: 0;
   outline: 0;
@@ -587,111 +591,6 @@
 .hx-dl[data-fly] .hx-dl__body {
   animation: hx-dl-in 620ms var(--dl-ease) 260ms backwards;
 }
-.hx-dl-ds {
-  display: grid;
-  grid-template-columns: 1fr;
-  margin-right: var(--hx-space-1);
-  transition:
-    grid-template-columns 420ms var(--dl-ease),
-    opacity 260ms ease,
-    margin 420ms var(--dl-ease);
-  position: relative;
-}
-.hx-dl-ds[data-on='false'] {
-  grid-template-columns: 0fr;
-  opacity: 0;
-  margin-right: 0;
-  pointer-events: none;
-}
-.hx-dl-ds__btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  height: 32px;
-  padding: 0 8px 0 10px;
-  overflow: hidden;
-  border: 0;
-  border-radius: var(--hx-radius-full);
-  background: none;
-  color: var(--hx-fg-1);
-  font: inherit;
-  font-size: var(--hx-text-sm);
-  font-weight: var(--hx-weight-medium);
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background var(--hx-dur-sm) var(--hx-ease-out);
-}
-.hx-dl-ds__btn:hover,
-.hx-dl-ds__btn[aria-expanded='true'] {
-  background: var(--hx-bg-hover);
-}
-.hx-dl-ds__name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.hx-dl-ds__short {
-  display: none;
-}
-.hx-dl-ds__btn [data-chev] {
-  flex: none;
-  color: var(--hx-fg-3);
-  transition: transform 420ms var(--hx-ease-out);
-}
-.hx-dl-ds__btn[aria-expanded='true'] [data-chev] {
-  transform: rotate(180deg);
-}
-.hx-dl-dot {
-  flex: none;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--hx-orb);
-}
-.hx-dl-dot[data-ds='shop'] {
-  background: linear-gradient(135deg, #ff7a59, #ffb547);
-}
-.hx-dl-dot[data-ds='charts'] {
-  background: linear-gradient(135deg, #34d399, #0ea5e9);
-}
-.hx-dl-dot[data-ds='hx'] {
-  background: linear-gradient(135deg, #a78bfa, #6366f1);
-}
-.hx-dl-dot[data-ds='marketing'] {
-  background: linear-gradient(135deg, #f472b6, #fb7185);
-}
-.hx-dl-dot[data-ds='legacy'] {
-  background: var(--hx-fg-3);
-}
-/* A system the design does not name: one of eight tones picked by a hash of its id (ds-recent.ts). */
-.hx-dl-dot[data-tone='0'] {
-  background: linear-gradient(135deg, #f59e0b, #ef4444);
-}
-.hx-dl-dot[data-tone='1'] {
-  background: linear-gradient(135deg, #22d3ee, #3b82f6);
-}
-.hx-dl-dot[data-tone='2'] {
-  background: linear-gradient(135deg, #84cc16, #10b981);
-}
-.hx-dl-dot[data-tone='3'] {
-  background: linear-gradient(135deg, #e879f9, #8b5cf6);
-}
-.hx-dl-dot[data-tone='4'] {
-  background: linear-gradient(135deg, #fb923c, #f43f5e);
-}
-.hx-dl-dot[data-tone='5'] {
-  background: linear-gradient(135deg, #2dd4bf, #6366f1);
-}
-.hx-dl-dot[data-tone='6'] {
-  background: linear-gradient(135deg, #facc15, #f97316);
-}
-.hx-dl-dot[data-tone='7'] {
-  background: linear-gradient(135deg, #60a5fa, #a78bfa);
-}
-.hx-dl-dot[data-ds='none'] {
-  background: none;
-  box-shadow: inset 0 0 0 1.5px var(--hx-fg-3);
-}
 .hx-dl-pop {
   display: flex;
   flex-direction: column;
@@ -738,9 +637,6 @@
   margin-top: 4px;
   padding-top: 4px;
   border-top: 1px solid var(--hx-border);
-}
-.hx-dl-pop .hx-option .hx-dl-dot {
-  margin: 0 4px 0 2px;
 }
 .hx-dl__hero:has(.hx-dl-pop) {
   position: relative;
@@ -815,25 +711,12 @@
   .hx-dl__bar .hx-model__effort {
     display: none;
   }
-  .hx-dl-ds__name,
-  .hx-dl-ds__btn [data-chev] {
-    display: none;
-  }
-  .hx-dl-ds__short {
-    display: block;
-    max-width: 96px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
   .hx-dl__model .hx-model > .hx-icon:last-child,
   .hx-dl__model .hx-model > [data-chev] {
     display: none;
   }
   .hx-dl__model .hx-model {
     padding-inline: 12px;
-  }
-  .hx-dl-ds {
-    margin-right: 0;
   }
   .hx-dl__starts {
     flex-wrap: nowrap;
@@ -918,15 +801,6 @@
     min-height: 44px;
     max-height: 40dvh;
     overflow-y: auto;
-  }
-  .hx-dl-ds__short {
-    display: none !important;
-  }
-  .hx-dl-ds__btn {
-    width: 36px;
-    height: 36px;
-    padding: 0;
-    justify-content: center;
   }
   .hx-dl__starts {
     display: flex;

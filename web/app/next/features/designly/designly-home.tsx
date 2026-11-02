@@ -1,15 +1,35 @@
-// Designly's start (the design's .hx-dl): «Что нарисуем?» with the field on top, what to make under it, and the
-// library below — the machine's designs as cards with their pictures. Scrolled, the field goes up and the library's
-// row sticks. A card opens the design; a brief sent starts a project and its agent, and its card draws while it works.
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+// Designly's start (the design's .hx-dl): «Что нарисуем?» with the one field on top, what to make under it, and the
+// library below — the machine's designs as cards with their pictures. A tile switches the kind in place: the field,
+// its text and its files stay, «Настройки» offers what the kind has. Scrolled, the field goes up and the library's row
+// sticks. A card opens the design; a brief sent starts a project and its agent, and its card draws while it works.
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type KeyboardEvent,
+  type RefObject,
+} from 'react';
 import Modal from '@/next/features/shell/modal';
 import { Button } from '@/next/ui/button';
 import Icon from '@/next/ui/icon';
-import DsPicker from '@/next/features/designly/ds-picker';
+import CreatePanel, { DsChoice } from '@/next/features/designly/create-panel';
+import { DeckFound, deckSettingsLabel, useDeckStart } from '@/next/features/designly/deck/deck-start';
+import DeckSettings from '@/next/features/designly/deck/deck-settings';
+import { isPptx } from '@/next/features/designly/deck/create-settings';
+import VideoSettings, { videoSettingsLabel } from '@/next/features/designly/video/video-settings';
+import {
+  DEFAULT_VIDEO_SETTINGS,
+  toWireVideo,
+  type IVideoCreateSettings,
+} from '@/next/features/designly/video/video-create-settings';
 import { RecordingTime, RecordingWave } from '@/next/features/composer/composer';
 import ModelPicker, { type IModelPickerProps } from '@/next/features/composer/model-picker';
 import type { Recording } from '@/next/features/composer/types';
+import type { IUploads } from '@/next/bindings/use-uploads';
 import { RoundButton } from '@/next/ui/button';
+import { useFitField } from '@/next/ui/use-fit-field';
 import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
 import Swap from '@/next/ui/swap';
 import { usePresence } from '@/next/ui/presence';
@@ -23,7 +43,7 @@ import {
   type TDesignScope,
 } from '@/next/features/designly/owners';
 import type { IAppKind } from '@/next/features/app-catalog/api';
-import type { DesignOwner } from '@/next/protocol/v2';
+import type { DesignlyDeck, DesignlyVideo, DesignOwner, MachineId } from '@/next/protocol/v2';
 import { plural, t } from '@/next/i18n';
 import { formatAgoFull } from '@/next/i18n/format';
 import '@/next/styles/designly.css';
@@ -58,23 +78,35 @@ export interface IDesignCard {
   appKind?: string;
 }
 
-/** The start of a project: the brief's field, the kinds, the model and the design system. */
+/** What the field sends: the brief with what its kind adds. */
+export interface IDesignStart {
+  brief: string;
+  kind: TDesignKind;
+  /** The machine's design system it is built on; null for none. */
+  designSystem: string | null;
+  deck: DesignlyDeck | null;
+  video: DesignlyVideo | null;
+  attachmentIds: string[];
+}
+
+/** The start of a project: the brief's field, the kinds, the model and the settings of each kind. */
 export interface IDesignlyCompose {
+  machine: MachineId;
+  /** The kind the field opens on; an address of its own can ask for one. */
+  initialKind?: TDesignKind;
   /** The design systems a new project can take; null while they load. */
   systems: readonly IDesignSystem[] | null;
-  /** Sending a brief: resolves once the project and its agent exist (the card is in the list then). */
-  onCreate: (brief: string, kind: TDesignKind, designSystem: string | null) => Promise<void>;
+  /** Sending a brief: resolves once the project and its agent exist; rejects (the caller says why) when they do not. */
+  onCreate: (start: IDesignStart) => Promise<void>;
   /** The brief in the field; the screen keeps it so dictation can write into it. */
   brief: string;
   onBrief: (value: string) => void;
+  /** The files going with the brief. */
+  uploads: IUploads;
   /** The agent, model and depth that draw, as in the chat; null while the machine's agents are unknown. */
   picker: IModelPickerProps | null;
   /** Dictation into the brief; without onMic the microphone is not offered. */
   voice: IDesignlyVoice;
-  /** The Presentation tile: a deck is made on its own create screen, with the brief typed so far. */
-  onDeck?: () => void;
-  /** The Video tile: a video is made on its own create screen, with the brief typed so far. */
-  onVideo?: () => void;
   /** The document types installed apps add; a tile each. null while they load or when the machine lists none. */
   appKinds?: readonly IAppKind[] | null;
   /** A new document of an app's type, named by the brief typed so far; resolves once it is made, rejects (the caller says why). */
@@ -223,68 +255,142 @@ interface IHeroProps extends IDesignlyCompose {
   inputRef: RefObject<HTMLTextAreaElement | null>;
 }
 
-/** «Что нарисуем?»: the field with its model, design system and microphone, and the kinds under it. */
+/** «Что нарисуем?»: the one field with its files, settings, model and microphone, and the kinds under it. */
 const Hero = ({
+  machine,
+  initialKind = DESIGN_KIND.site,
   systems,
   onCreate,
   brief,
   onBrief,
+  uploads,
   picker,
   voice,
-  onDeck,
-  onVideo,
   appKinds = null,
   onAppKind,
   inputRef,
 }: IHeroProps) => {
-  const [kind, setKind] = useState<TDesignKind>(DESIGN_KIND.site);
+  const [kind, setKind] = useState<TDesignKind>(initialKind);
   // The app type being made: one at a time, the tile waits for the machine's answer.
   const [making, setMaking] = useState<string | null>(null);
   const [ds, setDs] = useState<string | null>(null);
+  const [videoSettings, setVideoSettings] = useState<IVideoCreateSettings>(DEFAULT_VIDEO_SETTINGS);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [box, setBox] = useState<HTMLElement | null>(null);
   const { value: bar, state: barState } = usePresence(voice.recording, REC_EXIT_MS);
   const [sending, setSending] = useState(false);
   const startsRef = useRef<HTMLDivElement>(null);
+  const filePicker = useRef<HTMLInputElement>(null);
   const hsStep = useHScroll(startsRef);
+  const templatePicker = useRef<HTMLInputElement>(null);
+  const deck = useDeckStart({
+    machine,
+    uploads,
+    ds,
+    onDs: setDs,
+    active: kind === DESIGN_KIND.slides,
+    templatePicker,
+  });
+  useFitField(inputRef, brief);
+
+  const offered = systems ?? [];
+  const system = offered.find((x) => x.id === ds)?.label ?? null;
+  const isDeck = kind === DESIGN_KIND.slides;
+  const isVideo = kind === DESIGN_KIND.video;
+  const hasSettings = kind !== DESIGN_KIND.ds;
+  const busy = sending || uploads.uploading || (isDeck && deck.reading);
+
+  const settingsLabel = () => {
+    if (isDeck)
+      return deckSettingsLabel(deck.settings, system ?? (deck.styled ? deck.style?.name : null) ?? null);
+    if (isVideo) return videoSettingsLabel(videoSettings, system);
+    return system ?? t('next.deck.create.settingsChip');
+  };
+  const label = settingsLabel();
 
   const send = () => {
     const text = brief.trim();
-    if (sending) return;
+    if (busy) return;
     // An empty field is not an error: the button takes the person back to it, as the design does.
     if (!text) {
       inputRef.current?.focus();
       return;
     }
     setSending(true);
-    void onCreate(text, kind, kind === DESIGN_KIND.ds ? null : ds)
+    void onCreate({
+      brief: text,
+      kind,
+      designSystem: hasSettings ? ds : null,
+      deck: isDeck ? deck.wire() : null,
+      video: isVideo ? toWireVideo(videoSettings) : null,
+      attachmentIds: uploads.ready.map((a) => a.id),
+    })
+      .then(() => deck.reset())
       // A refusal is said by the caller; the brief stays in the field to send again.
-      .then(
-        () => onBrief(''),
-        () => undefined,
-      )
+      .catch(() => undefined)
       .finally(() => setSending(false));
   };
   const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === 'Enter' && !event.shiftKey) {
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       send();
     }
+  };
+  const pickFiles = (event: ChangeEvent<HTMLInputElement>) => {
+    deck.addFiles([...(event.target.files ?? [])]);
+    event.target.value = '';
   };
 
   return (
     <div className="hx-dl__hero">
       <div className="hx-dl__title">{t('next.designly.title')}</div>
       <div className="hx-dl__sub">{t('next.designly.sub')}</div>
-      <div className="hx-dl__composer">
+      <div className="hx-dl__composer" ref={setBox}>
         <textarea
           ref={inputRef}
           className="hx-dl__input"
           rows={2}
           value={brief}
+          aria-label={t('next.designly.brief')}
           placeholder={t(`next.designly.hint.${kind}`)}
           disabled={sending}
           onChange={(event) => onBrief(event.target.value)}
           onKeyDown={onKey}
         />
+        {uploads.attachments.length > 0 && (
+          <div className="hx-deck-files">
+            {uploads.attachments.map((a) => {
+              const template = isDeck && isPptx(a.name);
+              const read = deck.reads.find((r) => r.name === a.name);
+              return (
+                <span key={a.id} className="hx-deck-file" data-state={a.status} title={a.error ?? undefined}>
+                  <Icon
+                    name={a.status === 'uploading' ? 'loader-circle' : template ? 'layers' : 'file-text'}
+                    size="sm"
+                  />
+                  {a.name}
+                  {template && read?.state === 'ok' && <small>{t('next.deck.create.styleChip')}</small>}
+                  {a.status === 'error' && (
+                    <button
+                      type="button"
+                      aria-label={t('next.composer.retryAttachment', { name: a.name })}
+                      onClick={() => uploads.onRetry(a.id)}
+                    >
+                      <Icon name="rotate-ccw" size="sm" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    aria-label={t('next.composer.removeAttachment', { name: a.name })}
+                    onClick={() => deck.removeFile(a.id, a.name)}
+                  >
+                    <Icon name="x" size="sm" />
+                  </button>
+                </span>
+              );
+            })}
+          </div>
+        )}
         {bar && (
           <div className="hx-dl__bar hx-recbar" data-state={barState}>
             <RoundButton
@@ -315,27 +421,51 @@ const Hero = ({
           </div>
         )}
         <div className="hx-dl__bar" hidden={bar !== null}>
+          <input ref={filePicker} type="file" multiple hidden tabIndex={-1} onChange={pickFiles} />
+          <input ref={templatePicker} type="file" accept=".pptx" hidden tabIndex={-1} onChange={pickFiles} />
+          <button
+            type="button"
+            className="hx-btn"
+            data-variant="ghost"
+            data-size="sm"
+            data-shape="icon"
+            aria-label={t('next.designly.attach')}
+            onClick={() => filePicker.current?.click()}
+          >
+            <Icon name="paperclip" />
+          </button>
+          {hasSettings && (
+            <button
+              type="button"
+              className="hx-deck-chip"
+              data-on={settingsOpen || label !== t('next.deck.create.settingsChip') ? '1' : '0'}
+              aria-expanded={settingsOpen}
+              aria-haspopup="dialog"
+              onClick={() => setSettingsOpen(true)}
+            >
+              <Icon name="sliders-horizontal" size="sm" />
+              <span className="hx-deck-chip__text">{label}</span>
+            </button>
+          )}
+          <span className="hx-spacer" />
           {picker && (
             <div className="hx-dl__model">
               <ModelPicker {...picker} />
             </div>
           )}
-          <span className="hx-spacer" />
-          <DsPicker systems={systems ?? []} value={ds} shown={kind !== DESIGN_KIND.ds} onChange={setDs} />
           {voice.onMic && <RoundButton icon="mic" label={t('next.composer.voice')} onClick={voice.onMic} />}
-          <button
-            type="button"
-            className="hx-round"
-            data-variant="accent"
-            aria-label={t('next.designly.send')}
-            aria-busy={sending || undefined}
-            disabled={sending}
+          <RoundButton
+            icon="arrow-up"
+            variant="accent"
+            label={t('next.designly.send')}
+            keys={['↵']}
+            busy={busy}
+            disabled={busy}
             onClick={send}
-          >
-            <Icon name={sending ? 'loader-circle' : 'arrow-up'} />
-          </button>
+          />
         </div>
       </div>
+      {isDeck && deck.styled && deck.style && <DeckFound style={deck.style} />}
       <div className="hx-hs">
         <button
           type="button"
@@ -371,14 +501,6 @@ const Hero = ({
               role="radio"
               aria-checked={k === kind}
               onClick={() => {
-                if (k === DESIGN_KIND.slides && onDeck) {
-                  onDeck();
-                  return;
-                }
-                if (k === DESIGN_KIND.video && onVideo) {
-                  onVideo();
-                  return;
-                }
                 setKind(k);
                 inputRef.current?.focus();
               }}
@@ -421,6 +543,47 @@ const Hero = ({
             ))}
         </div>
       </div>
+      {isDeck && (
+        <DeckSettings
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          settings={deck.settings}
+          onChange={deck.changeSettings}
+          styleName={deck.style?.name ?? null}
+          anchor={box}
+          systems={offered}
+          ds={ds}
+          onDs={deck.chooseSystem}
+          template={{
+            label: t('next.deck.create.dsTemplate'),
+            desc: deck.style?.name ?? t('next.deck.create.dsTemplateDesc'),
+            active: deck.styled,
+            onPick: deck.chooseTemplate,
+          }}
+        />
+      )}
+      {isVideo && (
+        <VideoSettings
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          anchor={box}
+          settings={videoSettings}
+          onChange={setVideoSettings}
+          systems={offered}
+          ds={ds}
+          onDs={setDs}
+        />
+      )}
+      {kind === DESIGN_KIND.site && (
+        <CreatePanel
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          anchor={box}
+          label={t('next.deck.create.settingsChip')}
+        >
+          <DsChoice systems={offered} value={ds} onChange={setDs} />
+        </CreatePanel>
+      )}
     </div>
   );
 };
