@@ -34,6 +34,8 @@ export interface MyOverview {
   limit: MyLimit | null;
   /** This month, on the organization's accounts and the person's own. */
   spentRub: number;
+  /** The spend is at list prices: the accounts have no month's price, and money limits do not bind them. */
+  estimated: boolean;
   breakdown: MyLimit['breakdown'];
   chats: MyChat[];
   tiles: {

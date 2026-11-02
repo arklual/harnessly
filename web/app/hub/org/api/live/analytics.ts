@@ -35,6 +35,7 @@ import type {
   Week,
 } from '../analytics';
 import { formatValue } from '../../screens/analytics/format';
+import { spentOf } from '../../money';
 import { contractGet, http, orgPath } from './http';
 import { allSessions } from './member';
 
@@ -339,7 +340,7 @@ export const liveAnalytics = (ctx: () => AnalyticsCtx): AnalyticsApi => ({
       return {
         scopeLabel: 'Только твоя работа',
         summary: {
-          spendUsd: usage.total.paid.usd,
+          spendUsd: spentOf(usage.total).usd,
           sessions: live.length,
           mrs: live.reduce((n, s) => n + s.mrs, 0),
         },
@@ -373,7 +374,7 @@ export const liveAnalytics = (ctx: () => AnalyticsCtx): AnalyticsApi => ({
     return {
       scopeLabel: c.label,
       summary: {
-        spendUsd: overview.spend.paid.usd,
+        spendUsd: spentOf(overview.spend).usd,
         sessions: overview.tiles.sessions.value ?? 0,
         mrs: overview.tiles.mrs.value ?? 0,
       },

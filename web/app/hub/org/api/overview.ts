@@ -64,6 +64,8 @@ export interface PersonSpend {
 }
 
 export interface OverviewData {
+  /** The spend is at list prices: the accounts have no month's price, and money limits do not bind them. */
+  estimated: boolean;
   tiles: OverviewTiles;
   signals: Signal[];
   subscriptions: SubscriptionUse[];

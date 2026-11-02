@@ -16,6 +16,7 @@ export const memberMock = (_ctx: MockCtx): MemberApi => ({
       { label: 'Машина andrey-main', kind: 'machine', rub: 300 },
     ];
     const data: MyOverview = {
+      estimated: false,
       spentRub: 12700,
       breakdown,
       limit: {

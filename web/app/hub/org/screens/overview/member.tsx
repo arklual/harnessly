@@ -11,7 +11,7 @@ import { monthWord } from '../../dates';
 import { useAction, useLoad } from '../../hooks';
 import { Loading, LoadError, Page, PageHead, Seg } from '../../ui/page';
 import { MiniBars, ProgressLine, Tile } from '../../ui/tile';
-import { ago, num, resetText, rub, thousands } from './format';
+import { ago, num, resetText, rub, thousands, ESTIMATE_NOTE } from './format';
 import { shownSymbol } from '../../money';
 import { LimitBar } from './svg';
 
@@ -231,6 +231,7 @@ export const MemberOverview = () => {
           </div>
           <div className="mo-pair">
             {data.limit ? <Limit data={data.limit} /> : <NoLimit data={data} />}
+            {data.estimated && <p className="mo-note">{ESTIMATE_NOTE}</p>}
             <Chats chats={data.chats} />
           </div>
         </>

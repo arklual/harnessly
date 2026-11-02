@@ -60,3 +60,6 @@ export const resetText = (iso: string, now: number): string => {
 };
 
 export const toneOf = (pct: number): 'ok' | 'warn' | 'bad' => (pct >= 80 ? 'bad' : pct >= 60 ? 'warn' : 'ok');
+
+export const ESTIMATE_NOTE =
+  'Расход — оценка по ценам моделей: у этих аккаунтов нет месячной платы. Денежные лимиты на них пока не действуют, потому что организация их не оплачивает.';
