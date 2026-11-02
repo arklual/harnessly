@@ -17,7 +17,7 @@ export const PeopleSpend = ({
 }) => {
   const [now] = useState(() => Date.now());
   const scale = Math.max(...data.people.map((p) => Math.max(p.spentRub, p.limitRub ?? 0)), 1);
-  const teamPct = Math.round((data.spentRub / data.limitRub) * 100);
+  const teamPct = data.limitRub ? Math.round((data.spentRub / data.limitRub) * 100) : null;
   const people = [...data.people].sort((a, b) => (b.spentRub > 0 ? 1 : 0) - (a.spentRub > 0 ? 1 : 0));
   return (
     <section className="ov-card" aria-labelledby="ov-people">
@@ -28,14 +28,17 @@ export const PeopleSpend = ({
         Команда {data.teamName} за {monthWord()} · личные лимиты ставишь ты, нажми на человека
       </p>
       <p className="ov-teamline">
-        <b>{rub(data.spentRub)}</b> из {rub(data.limitRub)} лимита команды · {teamPct}%
+        <b>{rub(data.spentRub)}</b>
+        {data.limitRub ? ` из ${rub(data.limitRub)} лимита команды · ${teamPct}%` : ' · лимита команды нет'}
       </p>
-      <LimitBar
-        spent={data.spentRub}
-        limit={null}
-        scale={data.limitRub}
-        tone={teamPct >= 80 ? 'bad' : 'ok'}
-      />
+      {data.limitRub !== null && (
+        <LimitBar
+          spent={data.spentRub}
+          limit={null}
+          scale={data.limitRub}
+          tone={(teamPct ?? 0) >= 80 ? 'bad' : 'ok'}
+        />
+      )}
       <div className="ov-people" role="table" aria-label="Расход по людям">
         <div className="ov-people__head" role="row">
           <span>Человек</span>

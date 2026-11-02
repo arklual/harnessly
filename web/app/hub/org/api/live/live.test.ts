@@ -15,7 +15,7 @@ import { kpiOf, weeksUpTo } from './analytics';
 import { buildMyOverview, forecastOf } from './member';
 import { buildOverview } from './overview';
 import { resolveScope, roleIn, viewerTeam } from './shell';
-import { buildTeamsView, limitLabel, personalScope, toUsd, type TeamsInput } from './teams';
+import { buildTeamsView, personalScope, shownAmount, toUsd, type TeamsInput } from './teams';
 
 const fixture = (name: string): unknown =>
   JSON.parse(readFileSync(new URL(`../../../../hub-api/fixtures/${name}.json`, import.meta.url), 'utf8'));
@@ -98,6 +98,13 @@ describe('a limit keeps its money', () => {
     expect(toUsd(9000, RUB)).toBe(100);
   });
 
+  it('brings a typed amount back as it was typed, at a rate with a long tail', () => {
+    const rate: Currency = { code: 'RUB', perUsd: 80.5573, rateDate: '2026-11-01', source: 'cbr' };
+    for (const typed of [5000, 15000, 30000, 80000, 300000]) {
+      expect(shownAmount(toUsd(typed, rate), rate)).toBe(typed);
+    }
+  });
+
   it('shows the budget at the rate of the answer', () => {
     const tenant = admin.tenants[0];
     if (!tenant) throw new Error('fixture has no tenant');
@@ -131,29 +138,6 @@ describe('a limit keeps its money', () => {
     if (!inTeam) throw new Error('fixture has nobody in a team');
     expect(personalScope(i, inTeam.userId).kind).toBe('team');
     expect(() => personalScope(i, 'nobody')).toThrow();
-  });
-});
-
-describe('the journal', () => {
-  const event = (after: Record<string, unknown> | null) => ({
-    id: 'e',
-    at: '2026-11-02T00:00:00Z',
-    actor: null,
-    scope: { kind: 'org', id: 'o' } as const,
-    action: 'limit.set' as const,
-    target: { kind: 'limit' as const, id: 'rule-id', label: 'rule-id' },
-    before: null,
-    after,
-    self: false,
-  });
-
-  it('names a limit by whose it is, not by the id of its rule', () => {
-    const someone = people[0];
-    const team = admin.teams[0];
-    if (!someone || !team) throw new Error('fixture is empty');
-    expect(limitLabel(event({ userId: someone.userId }), admin, people)).toBe(someone.name || someone.email);
-    expect(limitLabel(event({ scope: `team:${team.id}` }), admin, people)).toBe(`команды ${team.name}`);
-    expect(limitLabel(event({ scope: 'org:o' }), admin, people)).toBe('организации');
   });
 });
 

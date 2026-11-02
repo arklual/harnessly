@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { ChartLine, KeyRound, ListChecks, Users } from 'lucide-react';
 
 import { useOrg } from '../context';
+import { inRubles } from '../money';
 import { monthWord } from '../dates';
 import { useLoad } from '../hooks';
 import type { OverviewData, OverviewPeriod } from '../api/overview';
@@ -32,34 +33,36 @@ const Tiles = ({ data, base }: { data: OverviewData; base: string }) => {
       <Tile
         tone="violet"
         icon={<ChartLine size={16} />}
-        title="Расход сегодня"
-        line={`${rub(tiles.spend.rub)} · ${usd(tiles.spend.usd)} · ${tokens(tiles.spend.tokens)} токенов`}
+        title="Расход"
+        line={`${inRubles() ? `${rub(tiles.spend.rub)} · ` : ''}${usd(tiles.spend.usd)} · ${tokens(tiles.spend.tokens)} токенов`}
         viz={<MiniBars values={tiles.spend.bars} />}
         to={`${base}/analytics`}
       />
       <Tile
         tone="teal"
         icon={<Users size={16} />}
-        title="Активны сегодня"
-        line={`${tiles.active.now} человека из ${tiles.active.total}`}
+        title="Активны"
+        line={`${tiles.active.now} из ${tiles.active.total}`}
         viz={<MiniBars values={tiles.active.bars} />}
         to={`${base}/teams`}
       />
       <Tile
         tone="green"
         icon={<ListChecks size={16} />}
-        title="Задачи сегодня"
-        line={`${tiles.tasks.closed} закрыто · ${tiles.tasks.inProgress} в работе`}
+        title="Результат"
+        line={`${tiles.tasks.closed} MR · ${tiles.tasks.inProgress} сессий`}
         viz={<MiniBars values={tiles.tasks.bars} />}
         to={`${base}/analytics`}
       />
-      <Tile
-        tone="amber"
-        icon={<KeyRound size={16} />}
-        title="Подписки"
-        line={`${tiles.subscriptions.accounts} общих аккаунта · ближе всех к лимиту ${tiles.subscriptions.worstName} — ${num(tiles.subscriptions.worstPct, 0)}%`}
-        viz={<ProgressLine value={tiles.subscriptions.worstPct / 100} />}
-      />
+      {tiles.subscriptions.accounts > 0 && (
+        <Tile
+          tone="amber"
+          icon={<KeyRound size={16} />}
+          title="Подписки"
+          line={`${tiles.subscriptions.accounts} общих аккаунта · ближе всех к лимиту ${tiles.subscriptions.worstName} — ${num(tiles.subscriptions.worstPct, 0)}%`}
+          viz={<ProgressLine value={tiles.subscriptions.worstPct / 100} />}
+        />
+      )}
     </div>
   );
 };
@@ -91,7 +94,7 @@ const TeamOverview = () => {
           <Attention signals={data.signals} base={base} />
           {data.byPerson && <PeopleSpend data={data.byPerson} base={base} />}
           {data.byTeam && <TeamSpend data={data.byTeam} base={base} />}
-          <Subscriptions items={data.subscriptions} />
+          {data.subscriptions.length > 0 && <Subscriptions items={data.subscriptions} />}
         </>
       )}
     </Page>

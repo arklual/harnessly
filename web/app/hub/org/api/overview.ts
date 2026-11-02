@@ -70,7 +70,7 @@ export interface OverviewData {
   /** An admin's: spend and efficiency by team. Null for a lead. */
   byTeam: { total: Money; teams: TeamSpend[]; efficiency: TeamEfficiency[] } | null;
   /** A lead's: the team's spend by person. Null for an admin. */
-  byPerson: { teamName: string; spentRub: number; limitRub: number; people: PersonSpend[] } | null;
+  byPerson: { teamName: string; spentRub: number; limitRub: number | null; people: PersonSpend[] } | null;
 }
 
 export interface OverviewApi {

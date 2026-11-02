@@ -94,7 +94,7 @@ export const buildOverview = (r: OverviewResponse, teamName: string | null, peop
         ? {
             teamName: teamName ?? '',
             spentRub: r.spend.paid.shown,
-            limitRub: r.spend.limit?.amount.shown ?? 0,
+            limitRub: r.spend.limit?.amount.shown ?? null,
             people: byPerson,
           }
         : null,

@@ -1,12 +1,12 @@
 // The participant's own view on /api/me/* (docs/hub/analytics.md, limits.md). The hub keeps no text of a chat, so a
 // chat is named by its model.
-import type { Currency } from '../../../../hub-api/common';
 import type { MeSession, MeSessionsResponse, MeUsageResponse } from '../../../../hub-api/analytics';
 import type { LimitRule, MeLimitsResponse } from '../../../../hub-api/limits';
 import { setShownCurrency } from '../../money';
 import type { MemberApi, MyChat, MyLimit, MyOverview } from '../member';
 import { OrgApiError } from '../errors';
 import { http } from './http';
+import { shownAmount } from './teams';
 
 const DAY = 86_400_000;
 const WEEK = 7 * DAY;
@@ -61,7 +61,7 @@ export interface MemberInput {
 }
 
 export const buildMyOverview = ({ limits, usage, sessions, now }: MemberInput): MyOverview => {
-  const shown = (usd: number, c: Currency = limits.currency) => usd * c.perUsd;
+  const shown = (usd: number) => shownAmount(usd, limits.currency);
   const breakdown = usage.byModel.map((m) => ({ label: m.model, kind: 'model' as const, rub: m.list.shown }));
   const rule = bindingMoneyRule(limits);
   const limit: MyLimit | null = rule && {

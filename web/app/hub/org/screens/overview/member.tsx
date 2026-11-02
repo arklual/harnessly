@@ -84,7 +84,7 @@ const Limit = ({ data }: { data: NonNullable<MyOverview['limit']> }) => {
         Мой лимит на {monthWord()}
       </h2>
       <p className="ov-card__sub">
-        Лимит ставит лид команды {data.setBy.name}. Сбросится {resetText(data.resetsAt, now)}
+        Лимит поставил {data.setBy.name}. Сбросится {resetText(data.resetsAt, now)}
       </p>
       <p className="mo-big">
         <b>{rub(data.spentRub)}</b>

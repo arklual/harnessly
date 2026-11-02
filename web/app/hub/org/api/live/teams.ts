@@ -4,7 +4,6 @@ import type { Currency } from '../../../../hub-api/common';
 import type { LimitRule as ApiRule, LimitsResponse, PutLimitRequest } from '../../../../hub-api/limits';
 import type { SpendResponse } from '../../../../hub-api/analytics';
 import type {
-  AuditEvent as ApiAuditEvent,
   AuditPage as ApiAuditPage,
   Member,
   Needs,
@@ -58,7 +57,7 @@ const nameOf = (m: Member): string => m.name || m.email;
 export const buildTeamsView = (input: TeamsInput): TeamsView => {
   const { view, scope, members, rules, currency, spend, now } = input;
   const { me } = view;
-  const shown = (usd: number): number => usd * currency.perUsd;
+  const shown = (usd: number): number => shownAmount(usd, currency);
   const tenantId =
     scope.kind === 'tenant'
       ? scope.id
@@ -227,6 +226,10 @@ export const personalScope = (input: TeamsInput, userId: string): ApiScope => {
   return { kind: 'tenant', id: tenant };
 };
 
+/** An amount in the shown currency. Rubles are whole: 372,40 $ at 80,5573 is the 30 000 ₽ someone typed, not 30 000,05. */
+export const shownAmount = (usd: number, currency: Currency): number =>
+  currency.code === 'RUB' ? Math.round(usd * currency.perUsd) : Math.round(usd * 100) / 100;
+
 /** A limit typed in the shown currency, as the hub keeps it: dollars. */
 export const toUsd = (shown: number, currency: Currency): number =>
   Math.round((shown / currency.perUsd) * 100) / 100;
@@ -248,26 +251,6 @@ const moneyRule = (
 });
 
 const spendOf = (r: SpendResponse) => new Map(r.rows.map((x) => [x.key, x.paid.shown]));
-
-/** The journal names a limit by its rule's id; a person reads whose limit it is. */
-export const limitLabel = (
-  e: Pick<ApiAuditEvent, 'target' | 'before' | 'after'>,
-  view: OrgView,
-  members: Member[],
-): string | null => {
-  if (e.target?.kind !== 'limit') return null;
-  const rule = e.after ?? e.before;
-  if (!rule) return null;
-  if (typeof rule.userId === 'string') {
-    const person = members.find((m) => m.userId === rule.userId);
-    return person ? nameOf(person) : 'человека';
-  }
-  const scope = typeof rule.scope === 'string' ? rule.scope.split(':') : [];
-  const id = scope[1];
-  if (scope[0] === 'team') return `команды ${view.teams.find((t) => t.id === id)?.name ?? ''}`.trim();
-  if (scope[0] === 'tenant') return `тенанта ${view.tenants.find((t) => t.id === id)?.name ?? ''}`.trim();
-  return 'организации';
-};
 
 export const liveTeams = (): TeamsApi => {
   let rate = 1;
@@ -402,9 +385,6 @@ export const liveTeams = (): TeamsApi => {
     teamsAudit: async (org, slug, before) => {
       const view = await http.get<OrgView>(orgPath(org));
       const scope = slug === ALL_SCOPE ? resolveScope(view, slug) : scopeOfViewer(view, slug);
-      const { members } = await http.get<{ members: Member[] }>(
-        orgPath(org, `/scopes/${scope.kind}/${scope.id}/members`),
-      );
       const page = await http.get<ApiAuditPage>(orgPath(org, '/audit'), {
         scope: `${scope.kind}:${scope.id}`,
         before: before ?? undefined,
@@ -417,7 +397,6 @@ export const liveTeams = (): TeamsApi => {
         next: page.next,
         events: page.events.map(({ scope: _scope, ...e }) => ({
           ...e,
-          target: e.target && { ...e.target, label: limitLabel(e, view, members) ?? e.target.label },
           before: amount(e.before),
           after: amount(e.after),
         })),
