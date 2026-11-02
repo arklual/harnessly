@@ -14,7 +14,10 @@ export interface IRelease {
 export const RELEASES = [
   {
     id: '2026-11-02c',
-    items: [{ key: 'player', icon: 'play' }],
+    items: [
+      { key: 'player', icon: 'play' },
+      { key: 'pdf', icon: 'file-text' },
+    ],
   },
   {
     id: '2026-11-02b',

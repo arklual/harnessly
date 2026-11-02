@@ -1584,17 +1584,24 @@ input.hx-tbrowser__url:focus {
   outline: 2px solid var(--hx-focus);
   outline-offset: 1px;
 }
+.hx-deliv__stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: var(--hx-radius-md);
+  touch-action: none;
+}
+.hx-deliv__stage[data-zoomed] {
+  cursor: grab;
+}
 .hx-deliv__image {
   max-width: 100%;
+  max-height: calc(100dvh - 170px);
   border-radius: var(--hx-radius-md);
-  align-self: flex-start;
-}
-.hx-deliv__pdf {
-  width: 100%;
-  height: 70vh;
-  border: 1px solid var(--hx-border-strong);
-  border-radius: var(--hx-radius-md);
-  background: var(--hx-bg-window);
+  user-select: none;
 }
 
 /* The tools a chat did not use, once it used others: small chips in a row after the group's tiles. */

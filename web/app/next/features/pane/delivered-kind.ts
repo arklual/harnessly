@@ -10,7 +10,7 @@ export const DELIVERED_VIEW = {
 } as const;
 export type DeliveredView = (typeof DELIVERED_VIEW)[keyof typeof DELIVERED_VIEW];
 
-const IMAGES = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg']);
+const IMAGES = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif', 'bmp', 'ico']);
 const VIDEOS = new Set(['mp4', 'm4v', 'webm', 'mov', 'mkv', 'ogv']);
 const SOUNDS = new Set(['mp3', 'wav', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'flac']);
 /** Files the pane cannot show as text and has no preview for: they are saved. */

@@ -19,8 +19,9 @@ const (
 	MaxDownloadBytes = 500 * 1024 * 1024
 )
 
-// VideoTypes are video and sound, read in ranges.
+// VideoTypes are read in ranges: video, sound, and a PDF, whose viewer asks for the pages it draws.
 var VideoTypes = map[string]string{
+	"pdf": "application/pdf",
 	"mp4": "video/mp4", "m4v": "video/mp4", "webm": "video/webm", "mov": "video/quicktime", "mkv": "video/x-matroska", "ogv": "video/ogg",
 	"mp3": "audio/mpeg", "wav": "audio/wav", "m4a": "audio/mp4", "aac": "audio/aac", "ogg": "audio/ogg", "oga": "audio/ogg", "opus": "audio/ogg", "flac": "audio/flac",
 }
@@ -28,6 +29,7 @@ var VideoTypes = map[string]string{
 // PreviewTypes are what the viewer shows, by extension.
 var PreviewTypes = map[string]string{
 	"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif", "webp": "image/webp", "svg": "image/svg+xml",
+	"avif": "image/avif", "bmp": "image/bmp", "ico": "image/x-icon",
 	"pdf": "application/pdf", "html": "text/html; charset=utf-8", "htm": "text/html; charset=utf-8",
 	"md": "text/markdown; charset=utf-8", "markdown": "text/markdown; charset=utf-8",
 	"mp4": "video/mp4", "m4v": "video/mp4", "webm": "video/webm", "mov": "video/quicktime", "mkv": "video/x-matroska", "ogv": "video/ogg",
