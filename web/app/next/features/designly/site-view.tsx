@@ -71,6 +71,9 @@ import { useViewMemory } from '@/next/features/designly/use-view-memory';
 import type { IViewMemory } from '@/next/features/designly/view-memory';
 import { useCanvasZoom } from '@/next/features/designly/use-canvas-zoom';
 import type { MachineId } from '@/next/protocol/v2';
+import ImageActions, { type IImageOpen } from '@/next/features/designly/image-gen/image-actions';
+import { fileWriter } from '@/next/features/designly/image-gen/canvas';
+import { screenBoxOf } from '@/next/features/designly/image-gen/image-act';
 import Icon from '@/next/ui/icon';
 import { SheetGrip, SheetScrim, useSheetDrag } from '@/next/ui/sheet';
 import Swap from '@/next/ui/swap';
@@ -188,6 +191,8 @@ export interface ISiteViewProps {
   viewSeed?: IViewMemory;
   /** Set for a visitor of a guest link. */
   guest?: ISiteGuest;
+  /** Set where the person may change the design: the pictures of its boards get «Изменить» / «Сгенерировать» on them. */
+  images?: { machine: MachineId; artifact: string };
   /** The page alone over the view's whole box: no bar, no device, no zoom (a guest's full screen). */
   full?: boolean;
   /** Set where the gateway keeps the project's access and the person has something to do there. */
@@ -343,6 +348,7 @@ const SiteView = ({
   memoryKey,
   viewSeed,
   guest,
+  images,
   full = false,
 }: ISiteViewProps) => {
   const devKey = useKeyHint('site.devtools');
@@ -512,6 +518,10 @@ const SiteView = ({
   // only from the slot's window and origin.
   const pick = stage?.pick ?? false;
   const latestStage = useRef(stage);
+  /** A button on a picture of the page was pressed: the editor or the generator is open for it. */
+  const [imageOpen, setImageOpen] = useState<IImageOpen | null>(null);
+  const imagesOn = images !== undefined && guest === undefined;
+  const latestImagesOn = useRef(imagesOn);
   // The keys of the page act on the latest of what they toggle (they listen once).
   const latestPick = useRef<() => void>(() => undefined);
   const latestInspect = useRef<() => void>(() => undefined);
@@ -519,6 +529,7 @@ const SiteView = ({
   const latestReload = useRef<(hard: boolean) => void>(() => undefined);
   useEffect(() => {
     latestStage.current = stage;
+    latestImagesOn.current = imagesOn;
   });
   // The page scrolls: the field narrows for a while, and a phone's bars fold or unfold by the direction.
   const track = useRef(SCROLL_START);
@@ -589,6 +600,11 @@ const SiteView = ({
         slot.frame.contentWindow?.postMessage({ type: 'tk:gen', tpl, on: false }, slot.origin);
     }
     veiled.current = want;
+  };
+  // Whether the page draws its buttons on pictures: only where the person may change the design.
+  const sendImages = () => {
+    const slot = slotOf();
+    slot?.frame.contentWindow?.postMessage({ type: 'tk:images', on: latestImagesOn.current }, slot.origin);
   };
   const sendAnchors = () => {
     const slot = slotOf();
@@ -680,8 +696,18 @@ const SiteView = ({
         setTweaksOpen(message.open);
         return;
       }
+      if (message?.k === 'images-hello') {
+        sendImages();
+        return;
+      }
+      if (message?.k === 'image-act') {
+        if (latestImagesOn.current && message.act.file !== '')
+          setImageOpen({ act: message.act, box: screenBoxOf(frame.getBoundingClientRect(), message.act) });
+        return;
+      }
       if (message?.k === 'lib-ready') {
         hostTweaks();
+        sendImages();
         // A board of the library follows the pinned blocks itself (its script, not the slot's bridge, which says hello).
         anchorStore.set(null);
         sendAnchors();
@@ -710,6 +736,7 @@ const SiteView = ({
       }
       if (message?.k === 'hello') {
         hostTweaks();
+        sendImages();
         // The page is on a canvas: its bridge tells Space, the middle button's drag and the wheel it cannot scroll by.
         frame.contentWindow?.postMessage({ type: 'tk:canvas', on: true }, origin);
       }
@@ -757,6 +784,11 @@ const SiteView = ({
     // sendStyles reads the frame of this src and the latest stage; the set's key says when it changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stylesKey, src, reloadKey]);
+  useEffect(() => {
+    sendImages();
+    // sendImages reads the frame of this src and the latest flag; the flag and the page say when to tell it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [imagesOn, src, reloadKey]);
   const veilsKey = JSON.stringify(stage?.veils ?? []);
   useEffect(() => {
     sendVeils(false);
@@ -1653,6 +1685,7 @@ const SiteView = ({
                                       anchorStore.set(null);
                                       sendAnchors();
                                       onCanvas();
+                                      sendImages();
                                       arm(latestStage.current?.pick === true);
                                       sendStyles();
                                     }}
@@ -1749,6 +1782,16 @@ const SiteView = ({
       </div>
       {stage?.island}
       {stage?.overlay}
+      {images !== undefined && (
+        <ImageActions
+          machine={images.machine}
+          artifact={images.artifact}
+          address={{ file: imageOpen?.act.file ?? '' }}
+          open={imagesOn ? imageOpen : null}
+          write={fileWriter(images.machine, images.artifact, imageOpen?.act.file ?? '')}
+          onClose={() => setImageOpen(null)}
+        />
+      )}
     </section>
   );
 };

@@ -245,6 +245,13 @@ export const noteGenWas = (key: string, was: string): void => {
   seen.set(key, was);
 };
 
+/** An element was drawn or changed from outside a run (the editor's choice): what it remembers and its fingerprint now. */
+export const recordGenDone = (key: string, drawn: IGenDone, was: string | null): void => {
+  if (was) seen.set(key, was);
+  state = { ...state, done: new Map(state.done).set(key, { ...drawn, was }) };
+  emit();
+};
+
 export const useGenDone = (key: string): IGenDoneNow | null =>
   useSyncExternalStore(
     subscribe,

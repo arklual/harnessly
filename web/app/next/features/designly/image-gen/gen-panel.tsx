@@ -40,6 +40,8 @@ export interface IImageTarget {
   ratio: number;
   /** What the board says it was drawn from (`data-gen-prompt`, `data-gen-job`). */
   gen: IGenDone | null;
+  /** What an empty place says it is for (`data-image-prompt`): the field starts with it. */
+  brief?: string;
 }
 
 /** The element a picture is drawn into, from what the board said of its selection. */
@@ -137,7 +139,7 @@ export const ImageGenPanel = ({ machine, target, apply, embedded = false }: IIma
   const run = useGenRun(target.key);
   const done = useGenDone(target.key);
   const gen = done ?? target.gen;
-  const [prompt, setPrompt] = useState(gen?.prompt ?? '');
+  const [prompt, setPrompt] = useState(gen?.prompt ?? target.brief ?? '');
   const [count, setCount] = useState(1);
   /** The variants of an earlier job are being fetched. */
   const [fetching, setFetching] = useState(false);

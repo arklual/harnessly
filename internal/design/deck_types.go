@@ -378,6 +378,10 @@ type DeckPatchRequest struct {
 	Src    string `json:"src,omitempty"`
 	Prompt string `json:"prompt,omitempty"`
 	Job    string `json:"job,omitempty"`
+	// From is the picture the job changed (a change of a picture, not a new one): the element remembers it as
+	// data-gen-from. A Src that is not a job's own picture (the original put back) comes with no Job and no Prompt:
+	// the element then forgets what it was drawn from.
+	From string `json:"from,omitempty"`
 }
 
 // The codes a refused patch answers with: 409 changed (the source is not what the page saw), 422 dynamic (the

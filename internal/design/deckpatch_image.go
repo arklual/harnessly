@@ -15,15 +15,41 @@ import (
 
 const (
 	genPromptMax = 1000
+	// genFromMax is how many earlier pictures of a changed one an element remembers.
+	genFromMax = 12
 	// GenAttrPrompt and GenAttrJob are the attributes an element drawn by a job carries.
 	GenAttrPrompt = "data-gen-prompt"
 	GenAttrJob    = "data-gen-job"
+	// GenAttrFrom is the picture a changed one was made from (a path of the project).
+	GenAttrFrom = "data-gen-from"
 )
 
 var (
 	// genSrcRe is a picture the job's copy makes: assets/<job>-<n>.<ext>, one folder deep.
 	genSrcRe = regexp.MustCompile(`^assets/(gen-[a-z0-9]{4,32})-[0-9]{1,2}\.(png|jpg|jpeg|webp)$`)
 	genJobRe = regexp.MustCompile(`^gen-[a-z0-9]{4,32}$`)
+	// pictureSrcRe is any picture of the project that can be put back (the original of a changed one): plain path
+	// characters only, since it goes into a url().
+	pictureSrcRe = regexp.MustCompile(`^[\p{L}\p{N}_./-]{1,300}\.(?i:png|jpg|jpeg|webp)$`)
+)
+
+// pictureSrcOK says whether a path is a picture of the project in a form that is safe to write into a board.
+func pictureSrcOK(src string) bool {
+	if !pictureSrcRe.MatchString(src) || strings.HasPrefix(src, "/") || strings.HasPrefix(src, ".") {
+		return false
+	}
+	for _, part := range strings.Split(src, "/") {
+		if part == "" || part == "." || part == ".." {
+			return false
+		}
+	}
+	return true
+}
+
+// SlotAttr marks an empty place for a picture (with an optional SlotPromptAttr, the brief it can be drawn from).
+const (
+	SlotAttr       = "data-image-slot"
+	SlotPromptAttr = "data-image-prompt"
 )
 
 // cleanPrompt is a brief fit for an attribute: one line, no template braces.
@@ -44,15 +70,40 @@ func cleanPrompt(s string) string {
 
 // patchImage puts req.Src into e. The picture's own file must be the job's (req.Job names it).
 func (b *dcBoard) patchImage(e *dcElem, req DeckPatchRequest) (string, error) {
-	m := genSrcRe.FindStringSubmatch(req.Src)
-	if m == nil || !genJobRe.MatchString(req.Job) || m[1] != req.Job {
-		return "", patchBad(locale.Pick("Unknown picture", "Неизвестная картинка"))
+	var attrs map[string]*string
+	if req.Job == "" && req.Prompt == "" {
+		// An original put back: any picture of the project, and the element forgets what it was drawn from.
+		if !pictureSrcOK(req.Src) {
+			return "", patchBad(locale.Pick("Unknown picture", "Неизвестная картинка"))
+		}
+		attrs = map[string]*string{GenAttrPrompt: nil, GenAttrJob: nil, GenAttrFrom: nil}
+	} else {
+		m := genSrcRe.FindStringSubmatch(req.Src)
+		if m == nil || !genJobRe.MatchString(req.Job) || m[1] != req.Job {
+			return "", patchBad(locale.Pick("Unknown picture", "Неизвестная картинка"))
+		}
+		prompt := cleanPrompt(req.Prompt)
+		if prompt == "" {
+			return "", patchBad(locale.Pick("No prompt", "Нет описания картинки"))
+		}
+		attrs = map[string]*string{GenAttrPrompt: &prompt, GenAttrJob: &req.Job, GenAttrFrom: nil}
+		if req.From != "" {
+			// The pictures this one was made from, the oldest first (what the editor shows as its versions).
+			trail := strings.Fields(req.From)
+			if len(trail) > genFromMax {
+				trail = trail[len(trail)-genFromMax:]
+			}
+			for _, from := range trail {
+				if !pictureSrcOK(from) {
+					return "", patchBad(locale.Pick("Unknown picture", "Неизвестная картинка"))
+				}
+			}
+			from := strings.Join(trail, " ")
+			attrs[GenAttrFrom] = &from
+		}
 	}
-	prompt := cleanPrompt(req.Prompt)
-	if prompt == "" {
-		return "", patchBad(locale.Pick("No prompt", "Нет описания картинки"))
-	}
-	attrs := map[string]*string{GenAttrPrompt: &prompt, GenAttrJob: &req.Job}
+	// The slot mark is spent once a picture is in.
+	attrs[SlotAttr] = nil
 	next := b.src
 	tpl := e.tpl
 	if e.name == "img" {

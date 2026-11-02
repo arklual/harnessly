@@ -9,7 +9,7 @@ import SiteView, {
   type ISiteTab,
 } from '@/next/features/designly/site-view';
 import { ACCESS, useProjectAccess } from '@/next/features/designly/access/use-access';
-import { claimOwnership, fetchAccess } from '@/next/features/designly/access/api';
+import { ROLE, claimOwnership, fetchAccess } from '@/next/features/designly/access/api';
 import ShareDialog from '@/next/features/designly/access/share-dialog';
 import PublishDialog from '@/next/features/designly/publish/publish-dialog';
 import NoAccess from '@/next/features/designly/access/no-access';
@@ -421,6 +421,11 @@ const DesignlySiteBody = ({
     return { label: t('next.pane.designShare'), onOpen: () => sinopia.gate(() => setShareOpen(true)) };
   })();
 
+  // Who may change pictures: where there is no gateway the design is as it was (its person edits); otherwise the owner and editors.
+  const mayEdit =
+    gate.state.k === ACCESS.absent ||
+    (gated !== null && (gated.role === ROLE.owner || gated.role === ROLE.manage || gated.role === ROLE.edit));
+
   const back = pane ? pane.onBack : () => goTo({ kind: ROUTE.designly });
   if (gated !== null && gated.role === null) {
     return <NoAccess project={id} access={gated} onAsked={gate.apply} onBack={back} />;
@@ -520,6 +525,7 @@ const DesignlySiteBody = ({
       access={shareButton}
       publish={gated?.canManage ? { onOpen: () => sinopia.gate(() => setPublishOpen(true)) } : undefined}
       devtools={{ machine, slot: slotOrigin, artifact: id }}
+      images={mayEdit && project ? { machine, artifact: id } : undefined}
       memoryKey={id}
     />
   );
@@ -543,6 +549,7 @@ const DesignlySiteBody = ({
       stage,
       pane: pane && { onBack: pane.onBack },
       access: shareButton,
+      mayEdit,
       maxed,
       onToggleMax,
       onOpenDrawer,
