@@ -103,10 +103,11 @@ export const auditEvent = obj({
     'machine.enable',
     'machine.restart',
     'change.create',
+    'signal.snooze',
   ),
   target: nullable(
     obj({
-      kind: lit('user', 'team', 'tenant', 'org', 'limit', 'account', 'machine', 'change'),
+      kind: lit('user', 'team', 'tenant', 'org', 'limit', 'account', 'machine', 'change', 'signal'),
       id: str,
       label: str,
     }),
