@@ -64,13 +64,13 @@ func (h *hub) startUsage() {
 	if cfg.UsageFeed == nil {
 		return
 	}
-	dir := filepath.Join(cfg.DataDir, usageOutboxDir)
+	dir := filepath.Join(h.dir, usageOutboxDir)
 	box, err := usageoutbox.Open(dir, nil)
 	if err != nil {
 		Log("warn", "usage outbox not opened; this machine reports no spend to the hub", F{"error", err.Error()})
 		return
 	}
-	feed, err := cfg.UsageFeed(UsageDeps{Box: box, Dir: dir, Home: cfg.Home, DataDir: cfg.DataDir, Hostname: h.a.hello.Hostname, Getenv: h.cliEnv})
+	feed, err := cfg.UsageFeed(UsageDeps{Box: box, Dir: dir, Home: cfg.Home, DataDir: h.dir, Hostname: h.a.hello.Hostname, Getenv: h.cliEnv})
 	if err != nil {
 		_ = box.Close()
 		Log("warn", "usage feed not started; this machine reports no spend to the hub", F{"error", err.Error()})
