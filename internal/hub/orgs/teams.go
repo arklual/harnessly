@@ -908,6 +908,10 @@ func (l labeler) get(ctx context.Context, kind, id string) string {
 		if c, err := l.st.ChangeByID(ctx, id); err == nil {
 			label = c.Title
 		}
+	case "signal":
+		if g, err := l.st.SignalByID(ctx, id); err == nil {
+			label = g.Title
+		}
 	}
 	l.cache[key] = label
 	return label

@@ -81,7 +81,7 @@ team's signals; a member only their own.
 | --- | --- | --- | --- |
 | `GET …/overview?scope=&period=` | view (money parts need money) | | `OverviewResponse`: spend against the limit with the forecast, four tiles, «Требует внимания», spend by teams (org, tenant) or by people (team), subscriptions |
 | `GET …/signals?scope=&all=1` | view | | `SignalsResponse` — the person's open signals in the scope; `all=1` adds the snoozed |
-| `POST …/signals/{id}/snooze` | the addressee or above | `{ until }` (≤ 30 days) | `{ signal: Signal }` |
+| `POST …/signals/{id}/snooze` | the addressee or above | `{ until }` (≤ 30 days) | `{ signal: Signal }`; journal `signal.snooze` |
 | `GET …/spend?scope=&by=team\|person\|model\|account\|tenant&period=` | money | | `SpendResponse` — each row with its limit and forecast; sums of rows equal the total |
 | `GET …/subscriptions?scope=` | money | | `SubscriptionsResponse` — each subscription's fee split between people, its windows |
 | `GET …/kpis?scope=&from=&to=&cmpFrom=&cmpTo=&series=team` | view | | `KpisResponse` — all twelve with the comparison; `series=team` adds them per team («Команды рядом») |
@@ -149,10 +149,44 @@ As built (HRN-613): the organization's `…/overview`, `…/spend`, `…/kpis`, 
 - **Tiles** take the live top-level sessions of the scope that started in the period (any funding) and the same for the
   comparison period: `activePeople` distinct people, `sessions`, `mrs` Σ `mrsMerged`; `moneyPerMr` is Σ `paid` of the
   organization's sessions ÷ their `mrsMerged`, `null` without MRs.
-- **«Требует внимания»** is computed from the limits as they stand (nothing kept yet, `snoozedUntil` always `null`,
-  `escalated` `false`, `firstAt` = `lastAt` = now): `over_80` for every rule of the scope or under it at 80% or more
-  (`critical` when it stops), `budget_runs_out` when the scope's own limit is below the forecast; at most 6,
-  `critical` first. `subscriptions` is the list of `…/subscriptions` for the same scope and period.
+- **«Требует внимания» and signals** are kept in `org_signals` (migration 0009, additive), one row per `rule + key`
+  (`over_80`: the limit rule's id, `budget_runs_out`: the scope, `limit_request`: person + scope). The overview's
+  attention block and `GET …/signals` run the same code: it computes the signals of the scope from the limits as they
+  stand, upserts them (a known one keeps `firstAt` and its snooze, `lastAt` is now) and resolves those whose condition no
+  longer holds (`resolved_at`; if the condition returns it is a new signal with a new `firstAt`). A signal that got
+  worse (to `critical`) loses its snooze. Signals are about now: they are always computed from the current month, in the
+  organization's zone, whatever period the overview shows, so a closed month shows the same signals as this one. The
+  overview takes the not snoozed ones, `critical` first, at most 6.
+  - **Computed rules.** `over_80` (every rule of the scope or under it at 80% or more, `critical` when it stops or is
+    spent; a personal rule is addressed to its person, a team's or tenant's to the managers of its scope) and
+    `budget_runs_out` (the scope's own limit is below the forecast; computed, and resolved, only for the scope that is
+    being looked at, as the forecast is its own), and `limit_request` (below). The other rules of the table
+    (`window_90`, `tool_errors_up`, `invite_pending`, `machine_offline`, `machine_idle`, `unknown_account`,
+    `model_no_price`, `invoice_mismatch`, `chat_waiting`) are not computed yet and never appear.
+  - **Who sees what.** A signal's `scope` is where it is dealt with (a personal limit's: the scope of the rule). `GET
+    …/signals?scope=&all=1` shows the open signals of the scope **and under it** to a manager of the scope (view, as
+    everywhere in this section); a member of the scope (view is refused) gets the same list cut to the signals about them
+    or addressed to them, not 403 (a contract deviation: the contract says «a member only their own»); somebody outside
+    the scope still gets 403. `all=1` adds the snoozed ones (`snoozedUntil` set).
+  - **Escalation** is computed on read, not stored: a signal that is not snoozed and has waited 48 hours since
+    `max(firstAt, last snooze)` has `escalated: true`, and escalated ones go before the others of their severity. Since
+    a manager sees the whole subtree, «raised one level» means the signal gets to the level above through this flag and
+    the order, not through a second row.
+  - **`POST …/signals/{id}/snooze`** (the addressee, or manage above the signal's scope) takes `until` as RFC 3339 or a
+    day (its midnight in the organization's zone); it must be in the future and at most 30 days ahead, otherwise 400 with
+    `details.field = 'until'`. It returns `{ signal }` and journals `signal.snooze` (target kind `signal`, labeled by the
+    signal's title; before `snoozedUntil`, after the rule, title and the new `snoozedUntil`) in the signal's scope. A
+    resolved signal is 404.
+  - **`POST /api/me/limit-requests`** (`{ amountUsd, reason, scope }`; the person must belong to the scope: be in the
+    team, in the tenant, in the organization) takes `amountUsd` > 0 and a `reason` of 1–500 characters (400 otherwise),
+    makes (or renews, one per person and scope: the new sum and reason, `firstAt` kept, the snooze lifted) a `limit_request`
+    signal, `warn`, `action: raise_limit` with the scope and `userId` = the person, and answers 201 `{ request: { id,
+    status: 'sent', to } }` with `id` the signal's. `to` is the lowest level that can raise the person's limit: a team's
+    lead(s), else the tenant's admins and owners, else the organization's admins; the person never asks themselves.
+    No such person is 409 `no_recipient`. The request is resolved when a money limit is set in its scope for the person
+    (or the scope's own) after the request was last made. There is no other state: a request is not «approved» or
+    «declined», it is answered by the limit.
+- The overview's `subscriptions` is the list of `…/subscriptions` for the same scope and period.
 - `accountedUntil` is the latest ack on the `usage` stream of the machines of the scope's sessions.
 - **`…/subscriptions`** (money) lists the organization's subscription accounts (`funding: 'org'`, kind `subscription`),
   highest `monthlyFee` first, then by label. An organization sees all of them; a tenant or a team the ones that belong

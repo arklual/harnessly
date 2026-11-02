@@ -3,9 +3,6 @@ package analytics
 import (
 	"cmp"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
 	"maps"
 	"math"
 	"net/http"
@@ -29,8 +26,6 @@ const (
 	paceDays = 7
 	// maxAttention is the most signals the overview shows.
 	maxAttention = 6
-	// overPct is the share of a limit from which a person or a scope gets an over_80 signal.
-	overPct = 0.8
 )
 
 func (s *Service) mountOrg(mux *http.ServeMux) {
@@ -39,6 +34,7 @@ func (s *Service) mountOrg(mux *http.ServeMux) {
 	mux.Handle("GET /api/orgs/{org}/kpis", s.gate(s.orgKPIs))
 	mux.Handle("GET /api/orgs/{org}/kpis/{kpi}/series", s.gate(s.kpiSeries))
 	s.mountChanges(mux)
+	s.mountSignals(mux)
 	mux.Handle("GET /api/orgs/{org}/waste", s.gate(s.waste))
 	s.mountSubscriptions(mux)
 }
@@ -169,6 +165,11 @@ func (s *Service) orgScope(ctx context.Context, st store.Store, p *auth.Principa
 	if err != nil {
 		return nil, err
 	}
+	return s.loadScope(ctx, st, o, sc)
+}
+
+// loadScope is a scope of the organization with what its screens are cut in, the person's right to it checked already.
+func (s *Service) loadScope(ctx context.Context, st store.Store, o store.Org, sc authz.Scope) (*orgScope, error) {
 	loc, err := limits.Location(ctx, st, o.ID)
 	if err != nil {
 		return nil, err
@@ -635,7 +636,7 @@ func (s *Service) overview(w http.ResponseWriter, r *http.Request, p *auth.Princ
 	if out.Subscriptions, err = s.subscriptionsOf(ctx, st, x, sp, m.cur); err != nil {
 		return err
 	}
-	if out.Attention, err = s.attention(ctx, st, m, out.Spend); err != nil {
+	if out.Attention, err = s.attention(ctx, st, p, x, m, out.Spend); err != nil {
 		return err
 	}
 	if out.AccountedUntil, err = s.accountedUntil(ctx, st, x); err != nil {
@@ -643,82 +644,6 @@ func (s *Service) overview(w http.ResponseWriter, r *http.Request, p *auth.Princ
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
 	return nil
-}
-
-func signalID(rule, kind, id string) string {
-	h := sha256.Sum256([]byte(rule + "|" + kind + "|" + id))
-	return "sig" + hex.EncodeToString(h[:])[:17]
-}
-
-var severityRank = map[string]int{"critical": 0, "warn": 1, "info": 2}
-
-// attention is «Требует внимания» of the scope, computed from the limits as they stand: a person or a scope past 80% of
-// a limit (over_80), and a budget that runs out before the period ends at the pace of the last 7 days (budget_runs_out).
-func (s *Service) attention(ctx context.Context, st store.Store, m *money, total SpendTotal) ([]Signal, error) {
-	now := httpx.Time(m.x.now)
-	out := []Signal{}
-	type ranked struct {
-		Signal
-		pct float64
-	}
-	var all []ranked
-	for _, x := range m.book.States {
-		r := x.Rule
-		if r.Forbid || r.Unit == store.UnitWindowPct || x.Pct < overPct || !m.x.owns(r) {
-			continue
-		}
-		sev := "warn"
-		if x.Status == limits.Stop || x.Pct >= 1 {
-			sev = "critical"
-		}
-		scope := orgs.ScopeView{Kind: r.ScopeKind, ID: r.ScopeID}
-		var subj SignalSubject
-		var userID *string
-		var title string
-		pct := int(math.Round(x.Pct * 100))
-		if r.UserID != "" {
-			p, err := m.person(ctx, st, r.UserID)
-			if err != nil {
-				return nil, err
-			}
-			name := "Неизвестно"
-			if p != nil {
-				name = p.Name
-			}
-			subj = SignalSubject{Kind: "user", ID: r.UserID, Label: name}
-			uid := r.UserID
-			userID = &uid
-			title = fmt.Sprintf("%s потратил(а) %d%% личного лимита", name, pct)
-		} else {
-			subj = SignalSubject{Kind: r.ScopeKind, ID: r.ScopeID, Label: m.scopeLabel(r.ScopeKind, r.ScopeID)}
-			title = fmt.Sprintf("%s: потрачено %d%% лимита", subj.Label, pct)
-		}
-		all = append(all, ranked{Signal{ID: signalID("over_80", r.ID, ""), Rule: "over_80", Severity: sev, Scope: scope, Subject: subj, Title: title,
-			Detail: x.Reason, FirstAt: now, LastAt: now,
-			Action: &SignalAction{Kind: "raise_limit", Label: "Поднять лимит", Scope: scope, UserID: userID}}, x.Pct})
-	}
-	if l := total.Limit; l != nil && total.Forecast != nil && total.Forecast.USD > l.Amount.USD && l.Pct < 1 {
-		scope := orgs.ScopeView{Kind: m.x.sc.Kind, ID: m.x.sc.ID}
-		label := m.scopeLabel(m.x.sc.Kind, m.x.sc.ID)
-		all = append(all, ranked{Signal{ID: signalID("budget_runs_out", m.x.sc.Kind, m.x.sc.ID), Rule: "budget_runs_out", Severity: "warn",
-			Scope: scope, Subject: SignalSubject{Kind: m.x.sc.Kind, ID: m.x.sc.ID, Label: label},
-			Title:  fmt.Sprintf("%s: бюджета не хватит до конца периода", label),
-			Detail: fmt.Sprintf("Прогноз %.0f $ при лимите %.0f $", total.Forecast.USD, l.Amount.USD), FirstAt: now, LastAt: now,
-			Action: &SignalAction{Kind: "raise_limit", Label: "Поднять лимит", Scope: scope}}, total.Forecast.USD / l.Amount.USD})
-	}
-	slices.SortFunc(all, func(a, b ranked) int {
-		if c := cmp.Compare(severityRank[a.Severity], severityRank[b.Severity]); c != 0 {
-			return c
-		}
-		return cmpDesc(a.pct, b.pct, a.ID, b.ID)
-	})
-	for i, v := range all {
-		if i == maxAttention {
-			break
-		}
-		out = append(out, v.Signal)
-	}
-	return out, nil
 }
 
 func (m *money) scopeLabel(kind, id string) string {

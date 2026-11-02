@@ -111,9 +111,10 @@ export type AuditAction =
   | 'machine.disable'
   | 'machine.enable'
   | 'machine.restart'
-  | 'change.create';
+  | 'change.create'
+  | 'signal.snooze';
 
-export type AuditTargetKind = 'user' | 'team' | 'tenant' | 'org' | 'limit' | 'account' | 'machine' | 'change';
+export type AuditTargetKind = 'user' | 'team' | 'tenant' | 'org' | 'limit' | 'account' | 'machine' | 'change' | 'signal';
 
 export type AuditEvent = {
   id: string;

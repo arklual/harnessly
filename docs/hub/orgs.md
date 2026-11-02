@@ -150,7 +150,7 @@ type AuditAction =
   | 'limit.set' | 'limit.remove'
   | 'account.create' | 'account.update' | 'account.grant' | 'account.revoke'
   | 'machine.team' | 'machine.access' | 'machine.disable' | 'machine.enable' | 'machine.restart'
-  | 'change.create';
+  | 'change.create' | 'signal.snooze';
 
 type AuditEvent = {
   id: string;
@@ -158,7 +158,7 @@ type AuditEvent = {
   actor: { userId: string; name: string } | null;  // null: the hub itself (seed, a job)
   scope: Scope;
   action: AuditAction;
-  target: { kind: 'user' | 'team' | 'tenant' | 'org' | 'limit' | 'account' | 'machine' | 'change'; id: string; label: string } | null;
+  target: { kind: 'user' | 'team' | 'tenant' | 'org' | 'limit' | 'account' | 'machine' | 'change' | 'signal'; id: string; label: string } | null;
   before: Record<string, unknown> | null;     // «было»
   after: Record<string, unknown> | null;      // «стало»
   self: boolean;                              // a change of one's own scope (only an org admin on the org's limit)
