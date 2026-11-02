@@ -26,6 +26,8 @@ export interface HarnesslyContext {
   chat: { id: string } | null;
   /** The name and role the host shows; not a proof of identity. */
   user: { name: string; role: string } | null;
+  /** True when the document the view is shown in may only be read: draw it, offer no edit (the host refuses writes to it). */
+  readOnly?: boolean;
   /** For a card: the data the tool returned. */
   data?: unknown;
 }

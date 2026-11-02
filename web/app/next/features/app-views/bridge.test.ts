@@ -335,6 +335,36 @@ describe('AppBridge: what the manifest grants', () => {
     expect(storage).toHaveBeenCalledWith('set', 'space', 'k', 1);
   });
 
+  it('a document open for reading is read, not changed: its storage and boards refuse writes, the rest works', async () => {
+    const storage = vi.fn(async () => 'v');
+    const sinopia = vi.fn(async () => ({}));
+    const r = rig(
+      ['storage', 'sinopia.read', 'sinopia.write'],
+      { storage, sinopia },
+      { readOnly: true, target: 'sinopia.acme.moodboard' },
+      undefined,
+      ['sinopia.acme.moodboard'],
+    );
+    await r.start();
+    await r.call('harnessly/storage.set', { scope: 'doc', key: 'board', value: 1 });
+    expect(r.last()?.error.data.code).toBe('permission_denied');
+    await r.call('harnessly/storage.delete', { scope: 'doc', key: 'board' }, 2);
+    expect(r.last()?.error.data.code).toBe('permission_denied');
+    await r.call('harnessly/sinopia.patch', { ops: [] }, 3);
+    expect(r.last()?.error.data.code).toBe('permission_denied');
+    expect(storage).not.toHaveBeenCalled();
+    expect(sinopia).not.toHaveBeenCalled();
+    // Reading goes on, and the view's other storage is its own.
+    await r.call('harnessly/storage.get', { scope: 'doc', key: 'board' }, 4);
+    expect(r.last()?.result).toEqual({ value: 'v' });
+    await r.call('harnessly/storage.set', { scope: 'user', key: 'zoom', value: 2 }, 5);
+    expect(r.last()?.result).toEqual({});
+    // The view is told at the handshake.
+    const fresh = rig([], {}, { readOnly: true });
+    await fresh.call('ui/initialize', {}, 'init');
+    expect(fresh.last()?.result.hostContext.harnessly.readOnly).toBe(true);
+  });
+
   it('refuses a view shown where the app does not work', async () => {
     const r = rig(['storage'], { storage: async () => 1 }, { target: 'app' });
     await r.call('ui/initialize');

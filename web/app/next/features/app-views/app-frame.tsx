@@ -86,6 +86,8 @@ export interface IAppFrameProps {
   onBridgeCall?: (entry: IBridgeLogEntry) => void;
   /** For a view of target `sinopia.<kind>`: the document it is shown in. */
   document?: string;
+  /** The document may only be read: the view is told (`hl.context.readOnly`) and the bridge refuses what would change it. */
+  readOnly?: boolean;
   /** A notification to send the view when `seq` changes (the Sinopia selection): the host's word, not the view's. */
   notice?: IViewNotice | null;
   /** A Document API call of the view that went through (the host may do more: a comment also goes to the chat). */
@@ -121,6 +123,7 @@ const AppFrame = ({
   reloadToken = 0,
   onBridgeCall,
   document: doc,
+  readOnly = false,
   notice = null,
   onSinopiaCall,
 }: IAppFrameProps) => {
@@ -183,9 +186,10 @@ const AppFrame = ({
       locale: locale(),
       chat: chat ? { id: chat } : null,
       user: null,
+      ...(readOnly ? { readOnly } : {}),
       ...(data === undefined ? {} : { data }),
     }),
-    [app.id, app.version, target, view.id, resolvedTheme, chat, data],
+    [app.id, app.version, target, view.id, resolvedTheme, chat, data, readOnly],
   );
   const latest = useRef({ context, onBridgeCall, onSinopiaCall });
   useEffect(() => {

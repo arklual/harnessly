@@ -30,6 +30,7 @@ import { workflowsOf } from '@/next/features/workflows/run';
 import { onOpenNotePage } from '@/next/features/designly/open-note';
 import { onOpenAttached } from '@/next/features/pane/open-attached';
 import type { MadeItem, MessageRef } from '@/next/protocol/v2';
+import { loadKindDocs } from '@/next/features/app-catalog/api';
 import { goTo, ROUTE } from '@/next/routes/routes';
 import { useSubagents } from '@/next/bindings/subagents';
 import { setPaneOpen } from '@/next/bindings/pane-open';
@@ -51,6 +52,7 @@ import { useBackground } from '@/next/stores/conversation';
 import { hasFeature, useMachines } from '@/next/stores/machines';
 import type {
   ConvId,
+  MachineId,
   Conversation,
   DirListing,
   FileContent,
@@ -81,6 +83,16 @@ const PlanView = later(() => import('@/next/features/pane/plan-view'));
 const SubagentView = later(() => import('@/next/features/pane/subagent-view'));
 const MachineTab = later(() => import('@/next/bindings/machine-tab'));
 const DesignlyPane = later(() => import('@/next/bindings/designly-pane'));
+
+/** A design opened beside the chat, full screen: Sinopia Design with this chat; a document of an app's type, its own page. */
+const openDesignFull = async (machine: MachineId, design: string, chat: ConvId) => {
+  const docs = await loadKindDocs(machine).catch(() => []);
+  goTo(
+    docs.some((d) => d.document === design)
+      ? { kind: ROUTE.appDoc, id: design }
+      : { kind: ROUTE.site, id: design, chat },
+  );
+};
 const FilesView = later(() => import('@/next/features/pane/files-view'));
 const DeliveredView = later(() => import('@/next/features/pane/delivered-view'));
 
@@ -715,7 +727,7 @@ const PaneBody = (props: IPaneBodyProps) => {
       onToggleMax={() => {
         // A design opened beside the chat goes full screen as Sinopia Design, with this chat as its chat.
         if (tab?.kind === 'designly' && tab.design !== null && !props.maxed)
-          goTo({ kind: ROUTE.site, id: tab.design, chat: conv.id });
+          void openDesignFull(conv.machineId, tab.design, conv.id);
         // An app goes full screen as the app's own page, with this chat beside it.
         else if (tab?.kind === 'app' && !props.maxed) goTo({ kind: ROUTE.app, id: tab.app, chat: conv.id });
         else props.onToggleMax();

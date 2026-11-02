@@ -103,7 +103,7 @@ One dependency-free file the runtime serves to every view at `/__hl/app-sdk.js` 
 <script src="/__hl/app-sdk.js"></script>           <!-- a classic script: window.harnessly -->
 <script>
   harnessly.connect().then(async (hl) => {         // rejects with host_unavailable outside Harnessly
-  hl.context                                        // app, target, view, theme, locale, chat, user, data (a card)
+  hl.context                                        // app, target, view, theme, locale, chat, user, readOnly, data (a card)
   await hl.chat.send('Make a draft')
   await hl.storage.install.set('last', { id: 7 })
   })
@@ -349,10 +349,15 @@ permission `sinopia.kind`, a target `sinopia.<type>`, and a view that edits the 
   workspace within its masks. `GET <platform>/apps/kinds` lists the types of the apps that are on; Designly's start shows a
   tile for each next to Site, Presentation and Video, and a click makes the document (named by the brief typed so far, else
   by the type's title) and opens it at once. The library lists such documents with the others (`GET <platform>/apps/kinds/docs`:
-  title, type and date, no pin or delete), and a click opens `/designly/doc/<id>`: the page calls `kinds/open` and shows the
-  app's editor view in a frame with the target `sinopia.<type>` and the document. A document the app cannot edit shows why in
-  plain words (`code` of `kinds/open`: `newer`, `failed`, `no-room`, `unreadable`, `no-package`) with the detail small and no
-  editor; an app that is not installed shows «Нужно приложение» with the way to the apps.
+  title, type and date, no pin or delete) — in the full library and in the Designly tab of a chat's right pane alike — and a
+  click opens `/designly/doc/<id>` (in the pane, in the pane): the page calls `kinds/open` and shows the app's editor view in a
+  frame with the target `sinopia.<type>` and the document. A document that may only be read still shows the editor, in
+  **read-only mode**: `kinds/open` answers `readOnly: true` with a `code` (`newer`, `failed`, `no-room`, `unreadable`,
+  `no-package`, or `view-only` when the person's role in the project is below edit; such a document is not migrated), the
+  frame carries `hl.context.readOnly === true`, and a line above it says why. A view reads `hl.context.readOnly` (also in the
+  `context` event) and offers no way to change the document; as a safeguard the host refuses, with `permission_denied`,
+  `hl.storage.doc.set/delete` and `hl.sinopia.patch/setFields/boards.add` while the document is open for reading. An app that
+  is not installed shows «Нужно приложение» with the way to the apps.
 - **An old document is migrated when it is opened.** `dataKey` names the key of `hl.storage.doc` that holds the document. The
   host records the format version beside it (the key `@schema`, written when the document is made) and, in `kinds/open`, runs
   the steps from that version to the app's. The old value is kept under `<dataKey>@v<N>` in the same write as the new one,
