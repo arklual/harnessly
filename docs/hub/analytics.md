@@ -152,8 +152,22 @@ As built (HRN-613): the organization's `…/overview`, `…/spend`, `…/kpis`, 
 - **«Требует внимания»** is computed from the limits as they stand (nothing kept yet, `snoozedUntil` always `null`,
   `escalated` `false`, `firstAt` = `lastAt` = now): `over_80` for every rule of the scope or under it at 80% or more
   (`critical` when it stops), `budget_runs_out` when the scope's own limit is below the forecast; at most 6,
-  `critical` first. `subscriptions` is `[]` until `…/subscriptions` is built.
+  `critical` first. `subscriptions` is the list of `…/subscriptions` for the same scope and period.
 - `accountedUntil` is the latest ack on the `usage` stream of the machines of the scope's sessions.
+- **`…/subscriptions`** (money) lists the organization's subscription accounts (`funding: 'org'`, kind `subscription`),
+  highest `monthlyFee` first, then by label. An organization sees all of them; a tenant or a team the ones that belong
+  or are granted to it, above it or in it (`account_grants`), and any it has spent through in the period. An account with
+  no use in the period is there with `shares: []`. `shares` are the people of the scope who spent on the account in the
+  period: `share` is their `list` ÷ everyone's `list` on the account in the period (4 decimals; in a team the shares add
+  up to less than 1), `amount` is the `paid` that `…/spend?by=person` counts for them on this account (the fee × the
+  row's `list` ÷ everyone's, hour by hour), so the amounts of everyone add up to the fee for a whole month; biggest
+  amount first. `preliminary` is true while the last month of the period is open. `windows` are all the account's
+  measured windows (`account_windows`, [usage.md](usage.md)); `usedPct` is as measured (or `used` ÷ `limit` for a
+  provider that counts in units), `waiting` is true once `resetsAt` has passed with no new measurement (the old value is
+  kept), `forecastFullAt` is when the window fills at the pace it has had since it began, `null` if it would not before
+  the reset. `windowPct` is the person's part of the shortest still-open window of all models: its `usedPct` × their
+  share of the account's `list` over that window's hours (percent, «примерно», as `window_pct` in [limits.md](limits.md)),
+  `null` with no such window or no use in its hours. The overview fills its `subscriptions` the same way.
 - **`…/kpis`** (view) are the twelve KPI of `/api/me/kpis` over the scope's live top-level sessions (any funding), with
   `scope` the `{kind, id}` object; `money_per_mr` counts only the organization's sessions, their `paid` ÷ their
   `mrsMerged`, as `moneyPerMr` does. `series=team` adds them per team of the scope, sorted by name; without it `series`

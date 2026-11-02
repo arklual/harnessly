@@ -40,6 +40,7 @@ func (s *Service) mountOrg(mux *http.ServeMux) {
 	mux.Handle("GET /api/orgs/{org}/kpis/{kpi}/series", s.gate(s.kpiSeries))
 	s.mountChanges(mux)
 	mux.Handle("GET /api/orgs/{org}/waste", s.gate(s.waste))
+	s.mountSubscriptions(mux)
 }
 
 // LimitBar is the limit a row is held to.
@@ -147,8 +148,8 @@ type OverviewResponse struct {
 		By   string     `json:"by"`
 		Rows []SpendRow `json:"rows"`
 	} `json:"spendBy"`
-	Subscriptions  []any   `json:"subscriptions"`
-	AccountedUntil *string `json:"accountedUntil"`
+	Subscriptions  []Subscription `json:"subscriptions"`
+	AccountedUntil *string        `json:"accountedUntil"`
 }
 
 // orgScope is a scope of an organization with what its screens are cut in.
@@ -611,7 +612,7 @@ func (s *Service) overview(w http.ResponseWriter, r *http.Request, p *auth.Princ
 	if err != nil {
 		return err
 	}
-	out := OverviewResponse{Scope: orgs.ScopeView{Kind: x.sc.Kind, ID: x.sc.ID}, Period: sp.period(), Currency: m.cur, Subscriptions: []any{}}
+	out := OverviewResponse{Scope: orgs.ScopeView{Kind: x.sc.Kind, ID: x.sc.ID}, Period: sp.period(), Currency: m.cur}
 	if out.Spend, err = m.total(ctx, st); err != nil {
 		return err
 	}
@@ -631,6 +632,9 @@ func (s *Service) overview(w http.ResponseWriter, r *http.Request, p *auth.Princ
 	out.Tiles.Sessions = Tile{Value: num(cur.sessions), CmpValue: num(prev.sessions), Unit: "count"}
 	out.Tiles.MRs = Tile{Value: num(cur.mrs), CmpValue: num(prev.mrs), Unit: "count"}
 	out.Tiles.MoneyPerMR = Tile{Value: cur.perMR, CmpValue: prev.perMR, Unit: "usd"}
+	if out.Subscriptions, err = s.subscriptionsOf(ctx, st, x, sp, m.cur); err != nil {
+		return err
+	}
 	if out.Attention, err = s.attention(ctx, st, m, out.Spend); err != nil {
 		return err
 	}
