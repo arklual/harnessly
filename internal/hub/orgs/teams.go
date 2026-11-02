@@ -904,6 +904,10 @@ func (l labeler) get(ctx context.Context, kind, id string) string {
 		if o, err := l.st.OrgByID(ctx, id); err == nil {
 			label = o.Name
 		}
+	case "change":
+		if c, err := l.st.ChangeByID(ctx, id); err == nil {
+			label = c.Title
+		}
 	}
 	l.cache[key] = label
 	return label

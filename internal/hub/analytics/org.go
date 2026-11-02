@@ -37,6 +37,9 @@ func (s *Service) mountOrg(mux *http.ServeMux) {
 	mux.Handle("GET /api/orgs/{org}/overview", s.gate(s.overview))
 	mux.Handle("GET /api/orgs/{org}/spend", s.gate(s.spend))
 	mux.Handle("GET /api/orgs/{org}/kpis", s.gate(s.orgKPIs))
+	mux.Handle("GET /api/orgs/{org}/kpis/{kpi}/series", s.gate(s.kpiSeries))
+	s.mountChanges(mux)
+	mux.Handle("GET /api/orgs/{org}/waste", s.gate(s.waste))
 }
 
 // LimitBar is the limit a row is held to.

@@ -619,6 +619,16 @@ func ScopeIn(ctx context.Context, st store.Store, p *auth.Principal, ref, scope 
 	return o, sc, nil
 }
 
+// Chain is the scope with its ancestors, the organization first; not found when the scope is not the organization's.
+func Chain(ctx context.Context, st store.Store, o store.Org, sc authz.Scope) ([]authz.Scope, error) {
+	return chainIn(ctx, st, o, sc)
+}
+
+// Journal is an audit event on the last scope of chain, for another package to add.
+func Journal(chain []authz.Scope, actor, action, targetKind, targetID string, before, after any, at time.Time) *store.AuditEvent {
+	return event(chain, actor, action, targetKind, targetID, before, after, at)
+}
+
 // Members is the people of a scope (members).
 func Members(ctx context.Context, st store.Store, sc authz.Scope) ([]MemberView, error) {
 	return members(ctx, st, sc)
