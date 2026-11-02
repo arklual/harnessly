@@ -17,6 +17,7 @@ type kSession struct {
 	Start, End int64 // epoch ms; End is the end, or the last update of a running session
 	M          map[string]float64
 	PaidMicros int64 // its money and its subagents'
+	NoMoney    bool  // its money is not the scope's (a personal account in an organization's KPI): not in money_per_mr
 }
 
 // KpiValue is one KPI with its comparison.
@@ -98,10 +99,14 @@ var input = []string{"inputTokens", "cacheReadTokens", "cacheWriteTokens"}
 var kpis = []kpiDef{
 	{"money_per_mr", "usd", "down", func(ss []kSession, _ float64) *float64 {
 		var paid int64
+		var mrs float64
 		for _, s := range ss {
-			paid += s.PaidMicros
+			if !s.NoMoney {
+				paid += s.PaidMicros
+				mrs += s.M["mrsMerged"]
+			}
 		}
-		return ratio(float64(paid)/1e6, sum(ss, "mrsMerged"))
+		return ratio(float64(paid)/1e6, mrs)
 	}},
 	{"completion", "share", "up", func(ss []kSession, _ float64) *float64 {
 		var done, all float64

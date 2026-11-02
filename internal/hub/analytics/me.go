@@ -426,7 +426,7 @@ func (s *Service) meSessions(w http.ResponseWriter, r *http.Request, p *auth.Pri
 
 // KpisResponse is GET /api/me/kpis (scope 'me') and the organization's KPI.
 type KpisResponse struct {
-	Scope     string      `json:"scope"`
+	Scope     any         `json:"scope"` // "me" or the organization's scope
 	Period    Period      `json:"period"`
 	CmpPeriod Period      `json:"cmpPeriod"`
 	Kpis      []KpiValue  `json:"kpis"`
@@ -458,20 +458,36 @@ func (s *Service) meKPIs(w http.ResponseWriter, r *http.Request, p *auth.Princip
 	if err != nil {
 		return err
 	}
-	noiseFrom := sp.from.AddDate(0, 0, -7*noiseWeeks)
-	from := min(cmp.from.UnixMilli(), noiseFrom.UnixMilli())
-	to := max(sp.to.UnixMilli(), cmp.to.UnixMilli())
+	from, to := kpiRange(sp, cmp)
 	ss, err := st.UserSessions(ctx, store.SessionFilter{UserID: p.User.ID, From: from, To: to, LiveOnly: true})
 	if err != nil {
 		return err
 	}
-	pay, err := usage.NewPayer(ctx, st, loc, accountIDs(ss))
+	kv, err := kpisOf(ctx, st, loc, ss, sp, cmp, false)
 	if err != nil {
 		return err
 	}
+	out := KpisResponse{Scope: "me", Period: sp.period(), CmpPeriod: cmp.period(), Kpis: kv}
+	httpx.WriteJSON(w, http.StatusOK, out)
+	return nil
+}
+
+// kpiRange is what sessions the KPI of a period need: the period, its comparison and the noise's weeks before it.
+func kpiRange(sp, cmp span) (int64, int64) {
+	noiseFrom := sp.from.AddDate(0, 0, -7*noiseWeeks)
+	return min(cmp.from.UnixMilli(), noiseFrom.UnixMilli()), max(sp.to.UnixMilli(), cmp.to.UnixMilli())
+}
+
+// kpisOf are the twelve KPI of the live top-level sessions ss (those of kpiRange). orgMoney counts only the
+// organization's money in money_per_mr: a personal account's sessions are left out of it.
+func kpisOf(ctx context.Context, st store.Store, loc *time.Location, ss []store.AgentSession, sp, cmp span, orgMoney bool) ([]KpiValue, error) {
+	pay, err := usage.NewPayer(ctx, st, loc, accountIDs(ss))
+	if err != nil {
+		return nil, err
+	}
 	money, err := moneyOf(ctx, st, pay, ss)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	ks := make([]kSession, len(ss))
 	for i, x := range ss {
@@ -480,7 +496,8 @@ func (s *Service) meKPIs(w http.ResponseWriter, r *http.Request, p *auth.Princip
 			end = *x.EndedAt
 		}
 		m := money[store.SessionRef{OrgKey: x.OrgKey, Provider: x.Provider, SessionKey: x.SessionKey}]
-		ks[i] = kSession{UserID: x.UserID, Start: x.StartedAt, End: end, M: metricsOf(x.Metrics), PaidMicros: m.paid}
+		ks[i] = kSession{UserID: x.UserID, Start: x.StartedAt, End: end, M: metricsOf(x.Metrics), PaidMicros: m.paid,
+			NoMoney: orgMoney && x.Funding != store.FundingOrg}
 	}
 	in := func(a, b time.Time) []kSession {
 		var out []kSession
@@ -496,8 +513,5 @@ func (s *Service) meKPIs(w http.ResponseWriter, r *http.Request, p *auth.Princip
 		end := sp.from.AddDate(0, 0, -7*i)
 		weeks[i] = in(end.AddDate(0, 0, -7), end)
 	}
-	out := KpisResponse{Scope: "me", Period: sp.period(), CmpPeriod: cmp.period(),
-		Kpis: computeKPIs(in(sp.from, sp.to), sp.days(), in(cmp.from, cmp.to), cmp.days(), weeks)}
-	httpx.WriteJSON(w, http.StatusOK, out)
-	return nil
+	return computeKPIs(in(sp.from, sp.to), sp.days(), in(cmp.from, cmp.to), cmp.days(), weeks), nil
 }

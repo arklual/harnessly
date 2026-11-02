@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"math"
 	"net/http"
 	"slices"
@@ -35,6 +36,7 @@ const (
 func (s *Service) mountOrg(mux *http.ServeMux) {
 	mux.Handle("GET /api/orgs/{org}/overview", s.gate(s.overview))
 	mux.Handle("GET /api/orgs/{org}/spend", s.gate(s.spend))
+	mux.Handle("GET /api/orgs/{org}/kpis", s.gate(s.orgKPIs))
 }
 
 // LimitBar is the limit a row is held to.
@@ -726,4 +728,57 @@ func (m *money) scopeLabel(kind, id string) string {
 		return "Тенант"
 	}
 	return "Организация «" + m.x.org.Name + "»"
+}
+
+// orgKPIs are the twelve KPI of the scope's live sessions; money_per_mr counts the organization's money only.
+// ?series=team adds them per team of the scope, by name.
+func (s *Service) orgKPIs(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
+	ctx := r.Context()
+	st := s.db.S()
+	x, err := s.orgScope(ctx, st, p, r, authz.View)
+	if err != nil {
+		return err
+	}
+	q := r.URL.Query()
+	if v := q.Get("series"); v != "" && v != "team" {
+		return httpx.Invalid("series", "series — только team")
+	}
+	sp, err := parsePeriod(q, x.loc, x.now)
+	if err != nil {
+		return err
+	}
+	cmpSp, err := comparison(q, sp)
+	if err != nil {
+		return err
+	}
+	from, to := kpiRange(sp, cmpSp)
+	ss, err := st.ScopeSessions(ctx, x.filter(from, to))
+	if err != nil {
+		return err
+	}
+	out := KpisResponse{Scope: orgs.ScopeView{Kind: x.sc.Kind, ID: x.sc.ID}, Period: sp.period(), CmpPeriod: cmpSp.period()}
+	if out.Kpis, err = kpisOf(ctx, st, x.loc, ss, sp, cmpSp, true); err != nil {
+		return err
+	}
+	if q.Get("series") == "team" {
+		out.Series = []KpiSeries{}
+		teams := slices.SortedFunc(maps.Values(x.teams), func(a, b store.Team) int {
+			return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID))
+		})
+		for _, t := range teams {
+			var mine []store.AgentSession
+			for _, v := range ss {
+				if v.TeamID == t.ID {
+					mine = append(mine, v)
+				}
+			}
+			kv, err := kpisOf(ctx, st, x.loc, mine, sp, cmpSp, true)
+			if err != nil {
+				return err
+			}
+			out.Series = append(out.Series, KpiSeries{Key: t.ID, Label: t.Name, Kpis: kv})
+		}
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
+	return nil
 }
