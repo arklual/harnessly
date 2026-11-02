@@ -130,7 +130,7 @@ As built (HRN-590):
 - The endpoints follow `HUB_ORGS` like the rest of the organizations' API (404 when off, instance admins only in
   `shadow`).
 
-As built (HRN-613): the organization's `…/overview`, `…/spend`, `…/kpis` and `…/changes`, and the rate.
+As built (HRN-613): the organization's `…/overview`, `…/spend`, `…/kpis`, `…/changes` and `…/waste`, and the rate.
 
 - **Rate.** The organization's `currency` (default `RUB`) is shown at the Central Bank's rate on the 1st of the period's
   first month, read once from `HUB_RATES_URL` (default `https://www.cbr.ru/scripts/XML_daily.asp`, `off` never fetches)
@@ -166,3 +166,11 @@ As built (HRN-613): the organization's `…/overview`, `…/spend`, `…/kpis` a
   (view; `scope` the change's own by default, else one the change touches) compares the 7 days before the change's day
   with the 7 days from it, by the KPI of `…/kpis` (`before` = `cmpValue`, `after` = `value`); any other change of the
   scope's chain in those 14 days goes to `overlaps` and turns each verdict but `too_few` into `mixed`.
+- **`…/waste`** (money) is where the organization's list money went to waste, over the live top-level sessions of the
+  scope that started in the period with `funding: 'org'` only; each session counts at its list money (subagents'
+  calls included). Three kinds: `reread_context` is Σ list × min(1, `carryTokens` ÷ (`inputTokens` + `cacheReadTokens` +
+  `cacheWriteTokens`)); `failed_tools` is Σ list × min(1, `toolErrors` ÷ `toolCalls`); `abandoned_sessions` is the whole
+  list of the ended sessions with 3 turns or more and no MR (the `completion` KPI's rule). `sessions` is how many
+  contributed, `share` the item's part of the scope's whole list spend (0 when it is 0, 3 decimals). Items of zero are
+  left out, the rest are sorted by amount; `items` is `[]` when none. `long_waits` and `oversized_model` are not
+  computed yet and are not in the answer.
