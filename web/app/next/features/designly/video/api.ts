@@ -61,7 +61,11 @@ export const reportVideoView = async (
   artifact: string,
   report: { t: number; playing: boolean; format: TVideoFormat; touchedAgo: number; acked: number },
 ): Promise<readonly IVideoViewCmd[]> => {
-  const answer = await runtimeJson<{ cmds: readonly IVideoViewCmd[] }>(m, video('/view'), postJson({ artifact, ...report }));
+  const answer = await runtimeJson<{ cmds: readonly IVideoViewCmd[] }>(
+    m,
+    video('/view'),
+    postJson({ artifact, ...report }),
+  );
   return answer.cmds;
 };
 

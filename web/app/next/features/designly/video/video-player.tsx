@@ -336,8 +336,11 @@ const VideoPlayer = ({
   const commandSeq = command?.seq ?? 0;
   useEffect(() => {
     if (command === null) return;
-    if (command.kind === 'play') playNow();
-    else pauseNow();
+    const timer = setTimeout(() => {
+      if (command.kind === 'play') playNow();
+      else pauseNow();
+    }, 0);
+    return () => clearTimeout(timer);
     // one command, one action
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [commandSeq]);

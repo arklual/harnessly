@@ -390,7 +390,13 @@ const VideoView = (props: IVideoViewProps) => {
       <div className="hx-video__main">
         {shownOffer.value && (
           <div className="hx-video__offer" data-state={shownOffer.state}>
-            <button type="button" className="hx-btn" data-variant="ghost" data-size="sm" onClick={view.takeOffer}>
+            <button
+              type="button"
+              className="hx-btn"
+              data-variant="ghost"
+              data-size="sm"
+              onClick={view.takeOffer}
+            >
               {t('next.video.shell.offerShow')}
               {shownOffer.value.t !== undefined ? ` ${clock(shownOffer.value.t)}` : ''}
             </button>
