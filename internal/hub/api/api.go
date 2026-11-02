@@ -4,6 +4,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/dist"
 	"github.com/ly-solutions/harnessly/internal/hub/events"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
+	"github.com/ly-solutions/harnessly/internal/hub/ingest"
 	"github.com/ly-solutions/harnessly/internal/hub/link"
 	"github.com/ly-solutions/harnessly/internal/hub/machines"
 	"github.com/ly-solutions/harnessly/internal/hub/mail"
@@ -28,6 +30,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/sshinstall"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hub/ticket"
+	"github.com/ly-solutions/harnessly/internal/hub/usage"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
 	"github.com/ly-solutions/harnessly/internal/sites"
 )
@@ -64,6 +67,8 @@ type Hub struct {
 	Spaces   *spaces.Service
 	Orgs     *orgs.Service
 	Machines *machines.Service
+	// Ingest pulls the machines' spend facts; nil unless HUB_USAGE_INGEST=on.
+	Ingest   *ingest.Service
 	Relay    *relay.Service
 	Proxy    *proxy.Service
 	Dist     *dist.Handler
@@ -109,9 +114,24 @@ func New(o Options) (*Hub, error) {
 		OnMemberGone: func(spaceID, userID string) { px.Kick(spaceID, userID) },
 	})
 	h.Orgs = orgs.New(orgs.Deps{Config: cfg, DB: db, Auth: h.Auth, Limiter: o.Limiter, Log: log, Now: o.Now})
+	var usageSink machines.UsageSink
+	if cfg.UsageIngest {
+		// The price list starts from the runtime's own numbers; a row an administrator corrected is never overwritten.
+		sctx, scancel := context.WithTimeout(context.Background(), 30*time.Second)
+		n, err := usage.Seed(sctx, db.S())
+		scancel()
+		if err != nil {
+			return nil, fmt.Errorf("price list: %w", err)
+		}
+		if n > 0 {
+			log.Info("price list seeded", "rows", n)
+		}
+		h.Ingest = ingest.New(ingest.Deps{DB: db, Reg: h.Registry, Log: log, Now: o.Now})
+		usageSink = h.Ingest
+	}
 	h.Machines = machines.New(machines.Deps{
 		Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Limiter: o.Limiter, Log: log, Now: o.Now,
-		OnRevoked: func(machineID string) { px.Forget(machineID) },
+		OnRevoked: func(machineID string) { px.Forget(machineID) }, Usage: usageSink,
 	})
 	h.Relay = relay.New(relay.Deps{Auth: h.Auth, DB: db, Machines: h.Machines, Reg: h.Registry, Log: log, Now: o.Now, Timeout: o.AgentTimeout})
 	px = proxy.New(proxy.Deps{Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Log: log, Now: o.Now})
@@ -259,6 +279,9 @@ func (h *Hub) Run(ctx context.Context) {
 func (h *Hub) Shutdown() {
 	h.Events.Close()
 	h.Registry.CloseAll()
+	if h.Ingest != nil {
+		h.Ingest.Close()
+	}
 	if h.SSH != nil {
 		h.SSH.Close()
 	}

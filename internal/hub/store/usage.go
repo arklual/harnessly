@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"time"
 )
 
@@ -517,4 +518,140 @@ func (s Store) SetCursor(ctx context.Context, c Cursor) error {
 		ON CONFLICT (machine_id, stream) DO UPDATE SET epoch = excluded.epoch, seq = excluded.seq, acked_at = excluded.acked_at`,
 		c.MachineID, c.Stream, c.Epoch, c.Seq, nullI(c.AckedAt))
 	return err
+}
+
+// EnsureAccount returns the account of (org, provider, ref), inserting a when there is none. It never fails on a
+// concurrent insert of the same account (two machines on one subscription), so it is safe inside a transaction.
+func (s Store) EnsureAccount(ctx context.Context, a Account) (Account, error) {
+	if a.ID == "" {
+		a.ID = NewID()
+	}
+	if a.CreatedAt.IsZero() {
+		a.CreatedAt = time.Now().UTC()
+	}
+	if a.Funding == "" {
+		a.Funding = FundingPersonal
+	}
+	if _, err := s.q.Exec(ctx, `INSERT INTO accounts (`+accountCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (org_key, provider, account_ref) DO NOTHING`,
+		a.ID, a.OrgKey, a.ScopeKind, a.ScopeID, a.Provider, a.Kind, a.Plan, a.AccountRef, a.BaseURLHost, a.Label, a.Funding,
+		nullStr(a.OwnerUserID), a.MonthlyFeeMicros, boolInt(a.Discovered), nullStr(a.CreatedBy), Ms(a.CreatedAt)); err != nil {
+		return Account{}, err
+	}
+	return s.AccountByRef(ctx, a.OrgKey, a.Provider, a.AccountRef)
+}
+
+// ResetSessionSeqs forgets the outbox seqs of a machine's sessions: its outbox was made anew and counts from 1 again,
+// so the next record of each session must win over the one kept from the old epoch.
+func (s Store) ResetSessionSeqs(ctx context.Context, machineID string) error {
+	_, err := s.q.Exec(ctx, `UPDATE agent_sessions SET seq = 0 WHERE machine_id = ?`, machineID)
+	return err
+}
+
+// HourMs is the start of the UTC hour ts falls in, the key of usage_rollup_hour.
+func HourMs(ts int64) int64 { return ts - ((ts%3600000)+3600000)%3600000 }
+
+// CallHours are the hours (HourMs) in which the calls of these sessions, or of their subagents, fell.
+func (s Store) CallHours(ctx context.Context, orgKey string, sessionKeys []string) ([]int64, error) {
+	var out []int64
+	for len(sessionKeys) > 0 {
+		n := min(len(sessionKeys), 200)
+		chunk := sessionKeys[:n]
+		sessionKeys = sessionKeys[n:]
+		in := strings.Repeat("?, ", n-1) + "?"
+		args := []any{orgKey}
+		for _, k := range chunk {
+			args = append(args, k)
+		}
+		args = append(args, orgKey)
+		for _, k := range chunk {
+			args = append(args, k)
+		}
+		rows, err := s.q.Query(ctx, `SELECT DISTINCT ts - ts % 3600000 FROM usage_calls WHERE org_key = ? AND (session_key IN (`+in+`)
+			OR session_key IN (SELECT session_key FROM agent_sessions WHERE org_key = ? AND parent_key IN (`+in+`)))`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var h int64
+			if err := rows.Scan(&h); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			out = append(out, h)
+		}
+		if err := rows.Close(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// rollupSelect sums an organization's calls of one hour by every cut. A subagent's call is money of its parent session:
+// the parent's person, team, space and account. paid is the list price on a key; on a subscription it is the monthly
+// fee, split when the screens read (analytics.md), so 0 here.
+const rollupSelect = `SELECT org_key, CAST(? AS BIGINT), user_id, team_id, space_id, account_id, funding, model, COUNT(*),
+	SUM(CASE WHEN list_cost_micros IS NULL THEN 1 ELSE 0 END), SUM(input), SUM(output), SUM(cache_read), SUM(cache_write_5m + cache_write_1h),
+	COALESCE(SUM(list_cost_micros), 0), COALESCE(SUM(CASE WHEN kind IN ('api_key', 'prepaid') THEN list_cost_micros ELSE 0 END), 0)
+	FROM (SELECT c.org_key, c.model, c.input, c.output, c.cache_read, c.cache_write_5m, c.cache_write_1h, c.list_cost_micros,
+		COALESCE(CASE WHEN p.session_key IS NULL THEN s.user_id ELSE p.user_id END, '') AS user_id,
+		COALESCE(CASE WHEN p.session_key IS NULL THEN s.team_id ELSE p.team_id END, '') AS team_id,
+		COALESCE(CASE WHEN p.session_key IS NULL THEN s.space_id ELSE p.space_id END, '') AS space_id,
+		COALESCE(CASE WHEN p.session_key IS NULL THEN s.account_id ELSE p.account_id END, '') AS account_id,
+		COALESCE(CASE WHEN p.session_key IS NULL THEN s.funding ELSE p.funding END, '') AS funding,
+		COALESCE(a.kind, '') AS kind
+		FROM usage_calls c
+		LEFT JOIN agent_sessions s ON s.org_key = c.org_key AND s.provider = c.provider AND s.session_key = c.session_key
+		LEFT JOIN agent_sessions p ON s.parent_key <> '' AND p.org_key = s.org_key AND p.provider = s.provider AND p.session_key = s.parent_key
+		LEFT JOIN accounts a ON a.id = CASE WHEN p.session_key IS NULL THEN s.account_id ELSE p.account_id END
+		WHERE c.org_key = ? AND c.ts >= ? AND c.ts < ?) x
+	GROUP BY org_key, user_id, team_id, space_id, account_id, funding, model`
+
+// Rollup sums the organization's calls of these hours (HourMs) anew. It is a pure function of usage_calls and
+// agent_sessions, so it is right whatever came first: a call before its session, a session that changed person.
+func (s Store) Rollup(ctx context.Context, orgKey string, hours []int64) error {
+	seen := map[int64]bool{}
+	for _, h := range hours {
+		if seen[h] {
+			continue
+		}
+		seen[h] = true
+		if _, err := s.q.Exec(ctx, `DELETE FROM usage_rollup_hour WHERE org_key = ? AND hour = ?`, orgKey, h); err != nil {
+			return err
+		}
+		if _, err := s.q.Exec(ctx, `INSERT INTO usage_rollup_hour (org_key, hour, user_id, team_id, space_id, account_id, funding, model, calls,
+			unpriced_calls, input, output, cache_read, cache_write, list_cost_micros, paid_cost_micros) `+rollupSelect, h, orgKey, h, h+3600000); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// RollupRow is one row of usage_rollup_hour.
+type RollupRow struct {
+	Hour                                                  int64
+	UserID, TeamID, SpaceID, AccountID, Funding, Model    string
+	Calls, Unpriced, Input, Output, CacheRead, CacheWrite int64
+	ListCostMicros, PaidCostMicros                        int64
+}
+
+// RollupRows reads an organization's hourly sums in [from, to) (epoch ms).
+func (s Store) RollupRows(ctx context.Context, orgKey string, from, to int64) ([]RollupRow, error) {
+	rows, err := s.q.Query(ctx, `SELECT hour, user_id, team_id, space_id, account_id, funding, model, calls, unpriced_calls, input, output,
+		cache_read, cache_write, list_cost_micros, paid_cost_micros FROM usage_rollup_hour WHERE org_key = ? AND hour >= ? AND hour < ?
+		ORDER BY hour, user_id, team_id, space_id, account_id, funding, model`, orgKey, from, to)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []RollupRow
+	for rows.Next() {
+		var r RollupRow
+		if err := rows.Scan(&r.Hour, &r.UserID, &r.TeamID, &r.SpaceID, &r.AccountID, &r.Funding, &r.Model, &r.Calls, &r.Unpriced, &r.Input,
+			&r.Output, &r.CacheRead, &r.CacheWrite, &r.ListCostMicros, &r.PaidCostMicros); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
 }
