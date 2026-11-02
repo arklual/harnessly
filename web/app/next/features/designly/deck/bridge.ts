@@ -22,6 +22,8 @@ export type TDeckHostMessage =
   | { type: 'tk:deck-pointer'; on: boolean }
   /** A veil over the element while a picture is drawn into it (works on a canvas board too). */
   | { type: 'tk:gen'; tpl: number; on: boolean }
+  /** Whether the page draws its buttons on pictures («Изменить», «Сгенерировать»): on while the person may change them. */
+  | { type: 'tk:images'; on: boolean; scale: number }
   /** Ends the edit in place (the phone sheet's «Готово», the host's Esc): the board says the text and deselects. */
   | { type: 'tk:deck-done' }
   /** The host draws its own bars: the library's boards bar and tweaks inside the board stay hidden. */

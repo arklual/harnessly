@@ -77,6 +77,29 @@ export const startDesignImage = async (m: MachineId, request: IGenRequest): Prom
   return { name, job: must(readJob(isRecord(body) ? body.job : null, name)) };
 };
 
+export interface IEditRequest {
+  artifact: string;
+  /** The picture to change, a path of the project. */
+  source: string;
+  mode: string;
+  prompt: string;
+  format?: string;
+  /** What the person drew, a base64 PNG. */
+  overlay?: string;
+}
+
+/** Starts a change of a picture of the project (the editor's); one picture comes back, as a new file of the project. */
+export const startDesignEdit = async (m: MachineId, request: IEditRequest): Promise<IGenStarted> => {
+  const body = await runtimeJson<unknown>(
+    m,
+    platformPath('/design/image'),
+    postJson({ ...request, count: 1, shape: GEN_SHAPE.square }),
+  );
+  const name = isRecord(body) && typeof body.name === 'string' ? body.name : null;
+  if (name === null) throw new RuntimeError(t('next.failure.http'));
+  return { name, job: must(readJob(isRecord(body) ? body.job : null, name)) };
+};
+
 export const readGenJob = async (
   m: MachineId,
   id: string,
@@ -130,3 +153,33 @@ export const thumbUrl = (m: MachineId, artifact: string, src: string) =>
     ),
     m,
   );
+
+/** Any picture of the project by its path in it, for the editor: the route confines the path to the project. */
+export const projectPictureUrl = (m: MachineId, artifact: string, path: string) =>
+  runtimePath(
+    platformPath(`/design/image/file?artifact=${encodeURIComponent(artifact)}&path=${encodeURIComponent(path)}`),
+    m,
+  );
+
+/** The board an element is in: a deck's slide (its page id) or a board named by its file. */
+export type TBoardAddress = string | { file: string };
+
+/**
+ * The project's own picture of an element, from the board's source: the page sees a heavy file by its content address
+ * only, so the path of the file (`assets/a.jpg`) is asked of the machine, against the fingerprint the page gave.
+ */
+export const readDesignSource = async (
+  m: MachineId,
+  artifact: string,
+  address: TBoardAddress,
+  tpl: number,
+  was: string,
+  signal?: AbortSignal,
+): Promise<string> => {
+  const board = typeof address === 'string' ? `page=${encodeURIComponent(address)}` : `file=${encodeURIComponent(address.file)}`;
+  const q = `artifact=${encodeURIComponent(artifact)}&${board}&tpl=${tpl}&was=${encodeURIComponent(was)}`;
+  const body = await runtimeJson<unknown>(m, platformPath(`/design/image?${q}`), { signal, cache: 'no-store' });
+  const src = isRecord(body) ? body.src : null;
+  if (typeof src !== 'string' || src === '') throw new RuntimeError(t('next.failure.http'));
+  return src;
+};

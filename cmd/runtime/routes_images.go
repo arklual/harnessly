@@ -65,14 +65,15 @@ func imageRoutes(d deps) []gate.BodyRoute {
 				w.WriteHeader(http.StatusForbidden)
 				return
 			}
-			serveImages(imageJobs(d), w, r)
+			serveImages(imageJobs(d), pictureReadable(d, workspaceAccess(d)), w, r)
 		},
 	}}
 }
 
 // serveImages answers <platform>/images: GET ?id= one job, GET ?conv=&owner= the jobs of a chat or an owner, POST
-// {prompt, count, shape, transparent, conv, owner} a new job.
-func serveImages(s *imagegen.Service, w http.ResponseWriter, r *http.Request) {
+// {prompt, count, shape, transparent, conv, owner} a new job, and with {source, mode, format, overlay (a base64 PNG)} a
+// change of a picture.
+func serveImages(s *imagegen.Service, readable func(string) bool, w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	q := r.URL.Query()
 	switch r.Method {
@@ -97,11 +98,11 @@ func serveImages(s *imagegen.Service, w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var req imagegen.Request
-		if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&req); err != nil {
+		if err := json.NewDecoder(io.LimitReader(r.Body, 24<<20)).Decode(&req); err != nil {
 			writeImagesJSON(w, http.StatusBadRequest, map[string]string{"error": "the body is not a picture request"})
 			return
 		}
-		req.CopyTo, req.Name, req.SaveOK = "", "", nil
+		req.CopyTo, req.Name, req.SaveOK, req.SourceOK = "", "", nil, readable
 		snap, err := s.Start(req)
 		if err != nil {
 			status := http.StatusInternalServerError
@@ -124,6 +125,17 @@ func writeImagesJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+// pictureReadable says whether a picture may be changed: one the file viewer may show, its links followed.
+func pictureReadable(d deps, access *files.Access) func(string) bool {
+	return func(p string) bool {
+		real, err := filepath.EvalSymlinks(p)
+		if err != nil {
+			return false
+		}
+		return saveFolderOK(access, real, d.WorkspaceRoot, sharedProjects, imagesDir(d), codexImagesDir(d), files.NodeTempDir(), "/tmp")
+	}
 }
 
 // saveFolderOK says whether the pictures may be copied into a folder: one inside the workspace or the shared projects,

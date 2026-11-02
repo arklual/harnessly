@@ -15,6 +15,7 @@ import { useTheme } from '@/platform/theme';
 import { ImageCard, ImageHost, imageEntryOf, type IImageHost } from '@/next/features/chat/image-card';
 import type { ImageGen, ToolEntry } from '@/next/features/chat/types';
 import type { ConvId } from '@/next/protocol/v2';
+import type { IEditProgress, IImageEdit, IImageEditHost } from '@/next/features/image-edit/host';
 
 const params = new URLSearchParams(window.location.search);
 const SCENE = params.get('scene');
@@ -22,24 +23,62 @@ const SCENE = params.get('scene');
 const SIZES = { square: [512, 512], landscape: [768, 512], portrait: [512, 768] } as const;
 const HUES = [262, 200, 28, 150, 330, 60, 180, 300] as const;
 
-/** A picture for a path like /g/landscape-2: a gradient with a few soft shapes. */
+/**
+ * A picture for a path like /g/landscape-2: a gradient with a few soft shapes. What the fake editor made of it is
+ * named after it: /g/landscape-2~cut has no background, ~size-4-3 has that shape, each other change turns the hue.
+ */
 const pictureOf = (path: string): string => {
   const [, , name = 'square-0'] = path.split('/');
-  const [shape = 'square', n = '0'] = name.split('-');
-  const [w, h] = SIZES[shape as keyof typeof SIZES] ?? SIZES.square;
-  const hue = HUES[Number(n) % HUES.length];
+  const [base, ...changes] = name.split('~');
+  const [shape = 'square', n = '0'] = base.split('-');
+  const sized = changes.findLast((change) => change.startsWith('size-'));
+  const [w0, h0] = SIZES[shape as keyof typeof SIZES] ?? SIZES.square;
+  const [fw = 0, fh = 0] = sized ? sized.slice(5).split('-').map(Number) : [];
+  const [w, h] = sized ? [Math.round((h0 * fw) / fh), h0] : [w0, h0];
+  const clear = changes.includes('cut');
+  const hue = HUES[(Number(n) + changes.length) % HUES.length];
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">` +
     `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue} 80% 62%)"/>` +
     `<stop offset="1" stop-color="hsl(${hue + 50} 70% 30%)"/></linearGradient></defs>` +
-    `<rect width="${w}" height="${h}" fill="url(#g)"/>` +
+    (clear ? '' : `<rect width="${w}" height="${h}" fill="url(#g)"/>`) +
     `<circle cx="${w * 0.7}" cy="${h * 0.3}" r="${Math.min(w, h) * 0.16}" fill="hsl(${hue + 20} 90% 85%)" opacity="0.9"/>` +
     `<path d="M0 ${h} L${w * 0.35} ${h * 0.55} L${w * 0.6} ${h * 0.8} L${w * 0.8} ${h * 0.62} L${w} ${h} Z" fill="hsl(${hue} 60% 18%)" opacity="0.7"/>` +
     `</svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 };
 
-const host: IImageHost = { machine: 'local', conv: 'tab-gallery' as ConvId, srcOf: pictureOf };
+/** The editor on made-up data: a change takes 2.5 s; the words «fail» and «busy» show the failures. */
+const FAKE_RUN_MS = 2500;
+const runs = new Map<string, { edit: IImageEdit; at: number }>();
+const editHost: IImageEditHost = {
+  start: async (edit) => {
+    if (edit.prompt === 'busy')
+      throw new Error('Too many pictures are being drawn at once. Wait for one to finish.');
+    const id = `run-${runs.size + 1}`;
+    runs.set(id, { edit, at: Date.now() });
+    return id;
+  },
+  read: async (id): Promise<IEditProgress> => {
+    const run = runs.get(id);
+    if (!run) throw new Error('no such run');
+    if (Date.now() - run.at < FAKE_RUN_MS) return { state: 'running', versions: [] };
+    const { edit } = run;
+    if (edit.prompt === 'fail')
+      return { state: 'failed', versions: [], error: 'The picture was refused by the model.' };
+    const suffix = edit.mode === 'size' ? `size-${edit.format?.replace(':', '-')}` : edit.mode;
+    const path = `${edit.from.id}~${suffix}`;
+    return { state: 'done', versions: [{ id: path, src: pictureOf(path), clear: edit.mode === 'cut' }] };
+  },
+  versions: async (original) => [original],
+};
+
+const host: IImageHost = {
+  machine: 'local',
+  conv: 'tab-gallery' as ConvId,
+  srcOf: pictureOf,
+  edit: editHost,
+};
 
 let serial = 0;
 const call = (over: Partial<ImageGen>, brief = over.prompt ?? ''): ToolEntry => {

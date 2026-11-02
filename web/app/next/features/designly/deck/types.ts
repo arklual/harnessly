@@ -265,7 +265,17 @@ export type TDeckPatch =
    * the job's files, `prompt` the brief the element remembers. An img takes it as its src, any other element as a
    * covering background.
    */
-  | { op: 'image'; tpl: number; was: string; src: string; job: string; prompt: string };
+  | {
+      op: 'image';
+      tpl: number;
+      was: string;
+      src: string;
+      /** Absent when the original is put back: the element forgets what it was drawn from. */
+      job?: string;
+      prompt?: string;
+      /** The pictures this one was changed from (paths of the project, space apart), oldest first. */
+      from?: string;
+    };
 
 /** What a refused patch says: the source changed under the page, or the element is interpolated. */
 export const DECK_PATCH_REFUSAL = { changed: 'changed', dynamic: 'dynamic' } as const;

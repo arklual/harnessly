@@ -19,7 +19,10 @@ import {
 import type { ToolEntry } from '@/next/features/chat/types';
 import type { ConvId, ImageGen, MachineId } from '@/next/protocol/v2';
 import { t } from '@/next/i18n';
-import ImageView, { type IImageViewItem } from '@/next/ui/image-view';
+import { useChatEditing } from '@/next/features/image-edit/chat-host';
+import type { IImageEditHost } from '@/next/features/image-edit/host';
+import ImageEditView from '@/next/features/image-edit/image-editor';
+import type { IImageViewItem } from '@/next/ui/image-view';
 
 /** Where the chat is: its pictures are read from this machine, its running jobs asked about in this conversation. */
 export interface IImageHost {
@@ -27,6 +30,8 @@ export interface IImageHost {
   conv: ConvId;
   /** Where a picture's bytes are; absent: the machine's file viewer (the gallery has no machine). */
   srcOf?: (path: string) => string;
+  /** Where the pictures are changed from; absent: this machine's `<platform>/images` (a gallery brings its own). */
+  edit?: IImageEditHost;
 }
 export const ImageHost = createContext<IImageHost | null>(null);
 
@@ -138,6 +143,10 @@ const Card = ({ host, entry }: { host: IImageHost; entry: ImageEntry }) => {
     if (viewing === null) return;
     setViewing((viewing + delta + files.length) % files.length);
   };
+  const editing = useChatEditing(
+    host,
+    current === undefined ? null : { id: current, src: srcOfPath(host, current) },
+  );
   return (
     <div className="hx-imgs" data-cols={cols} data-count={view.tiles.length} data-shape={shape ?? undefined}>
       {view.tiles.length > 0 && (
@@ -169,8 +178,9 @@ const Card = ({ host, entry }: { host: IImageHost; entry: ImageEntry }) => {
           {images.prompt}
         </button>
       )}
-      <ImageView
+      <ImageEditView
         item={item}
+        editing={editing}
         onClose={() => setViewing(null)}
         position={viewing === null ? undefined : { at: viewing + 1, of: files.length }}
         onStep={step}

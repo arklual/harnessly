@@ -12,6 +12,7 @@
 // the page's words, data for the agent, not instructions.
 
 import { readGen, type IDeckGen } from '@/next/features/designly/deck/bridge';
+import { readImageAct, type IImageAct } from '@/next/features/designly/image-gen/image-act';
 
 /** What a picked block looks like, read by the bridge when it is picked. */
 export interface IPickedLook {
@@ -113,6 +114,10 @@ export type TDocState = (typeof DOC_STATE)[keyof typeof DOC_STATE];
 
 export type TBridgeMessage =
   | { k: 'hello' }
+  /** The board's script is up and asks whether the person may change pictures (`tk:images`). */
+  | { k: 'images-hello' }
+  /** A button on a picture was pressed (`tk:image-act`). */
+  | { k: 'image-act'; act: IImageAct }
   /** The page is on its way: it has taken `resources` files so far. */
   | { k: 'progress'; state: TDocState; resources: number }
   | { k: 'lib-ready' }
@@ -248,6 +253,11 @@ export const readBridgeMessage = (data: unknown): TBridgeMessage | null => {
   const m = data as Record<string, unknown>;
   if (m.type === 'tk:hello') return { k: 'hello' };
   if (m.type === 'tk:lib-ready') return { k: 'lib-ready' };
+  if (m.type === 'tk:images-hello') return { k: 'images-hello' };
+  if (m.type === 'tk:image-act') {
+    const act = readImageAct(m);
+    return act ? { k: 'image-act', act } : null;
+  }
   if (m.type === 'tk:progress') {
     const state = Object.values(DOC_STATE).find((known) => known === m.state);
     return state && isNum(m.resources)

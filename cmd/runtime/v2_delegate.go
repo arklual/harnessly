@@ -70,7 +70,7 @@ func (v *v2Live) serveDelegation(done <-chan struct{}) {
 		id, why := callers.of(r)
 		t := delegation.Tools{S: v.delegation, Caller: id, Why: why}
 		hand := delivery.Tools{Access: access}
-		pics := imagegen.Tools{S: imageJobs(v.d), Caller: id, Why: why, Allowed: func(p string) bool { return saveFolderOK(access, p, v.d.WorkspaceRoot, sharedProjects) }}
+		pics := imagegen.Tools{S: imageJobs(v.d), Caller: id, Why: why, Allowed: func(p string) bool { return saveFolderOK(access, p, v.d.WorkspaceRoot, sharedProjects) }, Readable: pictureReadable(v.d, access)}
 		if id != "" {
 			hand.Handed = func(info delivery.Info) { v.openDelivered(id, info) }
 		}

@@ -1,4 +1,4 @@
-<!-- {{tag}}-library-guide v9 -->
+<!-- {{tag}}-library-guide v10 -->
 # Claude Design projects: how to edit them
 
 This folder is the shared library of the whole team's designs (on {{host}} it is `{{shared}}`): the agents of several
@@ -66,6 +66,9 @@ Agents of several people edit this folder, often at once. To avoid overwriting e
   not draw look-alikes.
 - A wrapper board that shows `lib/page.html?id=…` in a nested iframe is a screen built from `lib/pages.js`. Its sources
   are not here: tell the person and offer a native board next to it instead of editing the bundle.
+- A place for a picture that you leave empty (no photo yet) is a block marked `data-image-slot`, with the brief in
+  `data-image-prompt="<what to draw>"`; a `<img>` with no real `src` counts too. The person draws it right on the board
+  with «Generate». Never fill such a place with a grey rectangle or a stock link, and do not mark pictures you have put in.
 
 ## How to edit
 

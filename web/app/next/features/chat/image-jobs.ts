@@ -16,6 +16,9 @@ export interface IImageJob {
   paths: string[];
   error: string | null;
   startedAt: number;
+  /** For a change of a picture: the picture it changes and how (absent for a new picture). */
+  source?: string;
+  mode?: string;
 }
 
 /** How often a running job is asked about. */
@@ -39,7 +42,18 @@ const decodeJob = (v: unknown): IImageJob | null => {
   if (typeof id !== 'string' || typeof prompt !== 'string' || typeof count !== 'number') return null;
   if (!isState(state) || !Array.isArray(images) || typeof startedAt !== 'number') return null;
   const paths = images.map(pathOf).filter((path): path is string => path !== null);
-  return { id, prompt, count, state, paths, error: typeof error === 'string' ? error : null, startedAt };
+  const job: IImageJob = {
+    id,
+    prompt,
+    count,
+    state,
+    paths,
+    error: typeof error === 'string' ? error : null,
+    startedAt,
+  };
+  if (typeof v.source === 'string' && v.source !== '') job.source = v.source;
+  if (typeof v.mode === 'string' && v.mode !== '') job.mode = v.mode;
+  return job;
 };
 
 /** The jobs of a chat as the machine lists them. A malformed answer is an error, never an empty list. */

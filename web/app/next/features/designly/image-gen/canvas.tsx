@@ -11,12 +11,14 @@ import { toast } from '@/next/ui/toast';
 import { patchDeck } from '@/next/features/designly/deck/api';
 import type { IPickedDraw } from '@/next/features/designly/page-bridge';
 import ImageGenPanel, { imageTargetOf } from '@/next/features/designly/image-gen/gen-panel';
+import type { IImageChange } from '@/next/features/designly/image-gen/design-host';
 import {
   genKey,
   latestGenWas,
   useGenDone,
   useGenRun,
   useGenRuns,
+  type IGenApplied,
   type TGenApply,
 } from '@/next/features/designly/image-gen/gen-store';
 
@@ -48,22 +50,11 @@ export const useBoardVeils = (artifact: string, pageUrl: string): readonly numbe
   return runs.filter((run) => run.key === genKey(artifact, file, run.tpl)).map((run) => run.tpl);
 };
 
-const applyOn =
-  (machine: MachineId, artifact: string, file: string, draw: IPickedDraw): TGenApply =>
-  (pic, drawn) =>
-    patchDeck(
-      machine,
-      artifact,
-      { file },
-      {
-        op: 'image',
-        tpl: draw.tpl,
-        was: latestGenWas(genKey(artifact, file, draw.tpl)) ?? draw.was,
-        src: pic.src,
-        job: drawn.job,
-        prompt: drawn.prompt,
-      },
-    ).then(
+/** Writes a change of a picture into a board named by its file; null once refused (the person was told). */
+export const fileWriter =
+  (machine: MachineId, artifact: string, file: string) =>
+  (change: IImageChange): Promise<IGenApplied | null> =>
+    patchDeck(machine, artifact, { file }, change).then(
       (result) => {
         if (result.ok) return { was: result.was };
         toast(t(result.code === 'dynamic' ? 'next.deck.edit.dynamic' : 'next.deck.edit.changed'), {
@@ -76,6 +67,22 @@ const applyOn =
         return null;
       },
     );
+
+const applyOn =
+  (machine: MachineId, artifact: string, file: string, draw: IPickedDraw): TGenApply =>
+  (pic, drawn) =>
+    fileWriter(
+      machine,
+      artifact,
+      file,
+    )({
+      op: 'image',
+      tpl: draw.tpl,
+      was: latestGenWas(genKey(artifact, file, draw.tpl)) ?? draw.was,
+      src: pic.src,
+      job: drawn.job,
+      prompt: drawn.prompt,
+    });
 
 export interface ICardImageGenProps {
   machine: MachineId;

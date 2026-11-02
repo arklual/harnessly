@@ -2445,6 +2445,363 @@
     if (!parentWin || event.source !== parentWin || event.origin !== hostOrigin || !data || typeof data !== 'object') return;
     if (data.type === 'tk:gen' && typeof data.tpl === 'number' && data.tpl >= 0 && data.tpl % 1 === 0 && typeof data.on === 'boolean') genVeil(data.tpl, data.on);
   });
+  // Pictures on the page, where the host says the person may change them (`tk:images {on}`; a guest's or a shared link's
+  // page is never told). A picture under the pointer (an <img>, or a block with a background image the board's source
+  // names) shows a small button inside it, «Edit»; a touch on one shows it too (there is no hover). An empty place for a
+  // picture (a block with data-image-slot, or an <img> with no real src) shows «Generate» inside it, always. A press
+  // tells the host (`tk:image-act`) which block, what it holds and where it is; the host opens the editor or the generator.
+  // A picture whose source is filled in by {{ }} says nothing: a write into it would be refused. A remote picture
+  // (another site's) offers only «Generate», which replaces it. The button keeps inside the block and off its text.
+  var IMG_TEXT = { edit: 'Изменить', gen: 'Сгенерировать' };
+  var IMG_PATHS = {
+    edit: 'M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3zM13.5 8.5l3 3',
+    gen: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z'
+  };
+  var IMG_MIN = 40;
+  var IMG_ROOM = 8;
+  var IMG_WIDE = 150;
+  var IMG_TALL = 64;
+  var IMG_PICTURE_EXT = /\.(png|jpe?g|webp)$/i;
+  var imgOn = false;
+  // The scale the host shows this page at (a deck's slide is the page shrunk to the stage): the buttons are drawn at 1 / it, so
+  // they are the same size on the screen at any scale.
+  var imgScale = 1;
+  var imgCss = null;
+  var imgHover = null;
+  var imgSlots = {};
+  var imgFrame = 0;
+  var imgPointer = null;
+  var imgTap = null;
+  var imgObserver = null;
+  var imgPinned = false;
+  function imgStyle() {
+    if (imgCss) return;
+    imgCss = document.createElement('style');
+    imgCss.setAttribute('data-tk-library-mark', '');
+    imgCss.textContent = '[data-tk-img-grp]{position:fixed;z-index:2147482900;display:flex;gap:calc(4px*var(--k,1));opacity:0;transform:scale(.94);pointer-events:none;'
+      + 'transition:opacity 150ms cubic-bezier(.22,1,.36,1),transform 150ms cubic-bezier(.22,1,.36,1)}'
+      + '[data-tk-img-grp][data-on]{opacity:1;transform:none}[data-tk-img-grp][data-on] [data-tk-img-btn]{pointer-events:auto}'
+      + '[data-tk-img-btn]{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:calc(6px*var(--k,1));height:calc(28px*var(--k,1));padding:0 calc(11px*var(--k,1)) 0 calc(9px*var(--k,1));'
+      + 'margin:0;border:0;border-radius:calc(14px*var(--k,1));background:rgba(18,18,20,.76);color:#fff;font:500 calc(12px*var(--k,1))/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:0;cursor:pointer;'
+      + 'white-space:nowrap;-webkit-backdrop-filter:blur(calc(8px*var(--k,1)));backdrop-filter:blur(calc(8px*var(--k,1)));box-shadow:0 calc(1px*var(--k,1)) calc(5px*var(--k,1)) rgba(0,0,0,.28);pointer-events:none;'
+      + 'transition:background-color 120ms;-webkit-tap-highlight-color:transparent;touch-action:manipulation}'
+      + '[data-tk-img-btn]:hover{background:rgba(18,18,20,.92)}'
+      + '[data-tk-img-btn]:focus-visible{outline:calc(2px*var(--k,1)) solid #fff;outline-offset:calc(1px*var(--k,1))}'
+      + '[data-tk-img-btn] svg{width:calc(15px*var(--k,1));height:calc(15px*var(--k,1));flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}'
+      + '[data-tk-img-btn][data-more],[data-tk-img-grp][data-icon] [data-tk-img-btn]{width:calc(28px*var(--k,1));padding:0}[data-tk-img-btn][data-more] span,[data-tk-img-grp][data-icon] [data-tk-img-btn] span{display:none}'
+      + '@media (pointer:coarse){[data-tk-img-btn]{height:calc(36px*var(--k,1));border-radius:calc(18px*var(--k,1));font-size:calc(13px*var(--k,1))}[data-tk-img-btn][data-more],[data-tk-img-grp][data-icon] [data-tk-img-btn]{width:calc(36px*var(--k,1))}}'
+      + '@media (prefers-reduced-motion:reduce){[data-tk-img-grp],[data-tk-img-btn]{transition:none}}';
+    document.documentElement.appendChild(imgCss);
+  }
+  function imgPill(act, more) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('data-tk-img-btn', act);
+    btn.setAttribute('data-tk-library-mark', '');
+    if (more) btn.setAttribute('data-more', '');
+    btn.setAttribute('aria-label', IMG_TEXT[act]);
+    btn.title = IMG_TEXT[act];
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    var path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', IMG_PATHS[act]);
+    svg.appendChild(path);
+    var label = document.createElement('span');
+    label.textContent = IMG_TEXT[act];
+    btn.appendChild(svg);
+    btn.appendChild(label);
+    return btn;
+  }
+  // A group of buttons over a picture: «Edit» for a picture of the project, «Generate» for an empty place or a remote
+  // picture; a picture drawn from a brief also keeps a small «Generate» beside «Edit» (it can be drawn again).
+  // `press(act)` is told which one was pressed.
+  function imgButton(acts, press) {
+    imgStyle();
+    var grp = document.createElement('div');
+    grp.setAttribute('data-tk-img-grp', '');
+    grp.setAttribute('data-tk-library-mark', '');
+    acts.forEach(function (act, at) {
+      var pill = imgPill(act, at > 0);
+      pill.addEventListener('click', function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        press(act);
+      });
+      grp.appendChild(pill);
+    });
+    document.documentElement.appendChild(grp);
+    return grp;
+  }
+  function imgDrop(btn) {
+    if (!btn) return;
+    btn.removeAttribute('data-on');
+    setTimeout(function () { btn.remove(); }, 180);
+  }
+  // What the board's source says the picture of an element is; null when a write into it would be refused or there is
+  // nothing to offer. kind: 'slot' (empty place), 'own' (a picture of the project: «Edit»), 'remote' (only «Generate»).
+  function imgSrcPath(value) {
+    var v = String(value || '').trim();
+    if (!v) return { empty: true, path: '' };
+    // A heavy file of the project is served by its content (/__h/<hash>/<name>): it is the project's own, its path is in the board's file.
+    if (/^\/__h\/[0-9a-f]{32}\//.test(v)) return { empty: false, path: '', hashed: true };
+    if (/^[a-z][a-z0-9+.-]*:/i.test(v) || v.charAt(0) === '/' || v.indexOf('//') === 0) return { empty: false, path: '' };
+    v = v.replace(/^\.\//, '').replace(/[?#].*$/, '');
+    try { v = decodeURIComponent(v); } catch (e) { return { empty: false, path: '' }; }
+    if (!IMG_PICTURE_EXT.test(v) || v.split('/').some(function (part) { return part === '' || part === '.' || part === '..'; })) return { empty: false, path: '' };
+    return { empty: false, path: v };
+  }
+  function imgInfo(el) {
+    if (!el || el.nodeType !== 1 || domOurs(el)) return null;
+    var g = genInfo(el);
+    if (g.tpl === null) return null;
+    // Only a board at the root of the project can be written (a wrapper's page, a file in a folder, cannot).
+    if (!/^[^\/\\]+\.dc\.html$/.test(projectPath(location.href) || '')) return null;
+    var source = deckSourceOf(el);
+    if (!source) return null;
+    var slotMark = el.hasAttribute('data-image-slot');
+    var prompt = String(el.getAttribute('data-image-prompt') || '').trim().slice(0, 1000);
+    var kind;
+    var src = '';
+    if (el.localName === 'img') {
+      var raw = source.getAttribute('src');
+      if (raw !== null && String(raw).indexOf('{{') >= 0) return null;
+      if (source.hasAttribute('srcset') && String(source.getAttribute('srcset')).indexOf('{{') >= 0) return null;
+      var parsed = imgSrcPath(raw);
+      if (parsed.empty || /placeholder/i.test(String(raw))) kind = 'slot';
+      else if (parsed.path || parsed.hashed) { kind = 'own'; src = parsed.path; }
+      else kind = 'remote';
+    } else {
+      var style = String(source.getAttribute('style') || '');
+      if (style.indexOf('{{') >= 0) return null;
+      var url = /background(?:-image)?\s*:[^;]*url\(\s*(["']?)([^"')]+)\1\s*\)/i.exec(style);
+      var computed = getComputedStyle(el).backgroundImage;
+      var painted = !!computed && computed.indexOf('url(') >= 0;
+      if (url && painted) {
+        var own = imgSrcPath(url[2]);
+        if (own.path || own.hashed) { kind = 'own'; src = own.path; } else kind = 'remote';
+      } else if (painted) kind = 'remote';
+      else if (slotMark) kind = 'slot';
+      else return null;
+    }
+    if (slotMark && kind !== 'slot') slotMark = false;
+    var trail = String(el.getAttribute('data-gen-from') || '').split(/\s+/).map(function (part) { return imgSrcPath(part).path; }).filter(Boolean);
+    return { el: el, kind: kind, src: src, slot: kind === 'slot', brief: prompt, tpl: g.tpl, was: g.was, ratio: g.ratio, gen: g.gen, from: trail.slice(-12).join(' ') };
+  }
+  function imgIsPicture(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (el.localName === 'img') return true;
+    if (el.hasAttribute('data-image-slot')) return true;
+    var image = getComputedStyle(el).backgroundImage;
+    return !!image && image.indexOf('url(') >= 0;
+  }
+  function imgVisible(el) {
+    var r = el.getBoundingClientRect();
+    var left = Math.max(0, r.left);
+    var top = Math.max(0, r.top);
+    var right = Math.min(innerWidth, r.right);
+    var bottom = Math.min(innerHeight, r.bottom);
+    return (right - left) * imgScale >= IMG_MIN && (bottom - top) * imgScale >= IMG_MIN ? { left: left, top: top, width: right - left, height: bottom - top } : null;
+  }
+  // The button's room is free when what is on top of its corners and middle is the picture itself or something with no
+  // words and nothing to press.
+  function imgFree(el, left, top, w, h, btn) {
+    var e = 2 / imgScale;
+    var points = [[left + e, top + e], [left + w - e, top + e], [left + e, top + h - e], [left + w - e, top + h - e], [left + w / 2, top + h / 2]];
+    for (var i = 0; i < points.length; i += 1) {
+      var stack = document.elementsFromPoint(points[i][0], points[i][1]);
+      var top1 = null;
+      for (var j = 0; j < stack.length; j += 1) if (stack[j] !== btn && !domOurs(stack[j])) { top1 = stack[j]; break; }
+      if (!top1 || top1 === el) continue;
+      if (/^(A|BUTTON|INPUT|TEXTAREA|SELECT|LABEL)$/.test(top1.tagName)) return false;
+      for (var c = top1.firstChild; c; c = c.nextSibling) if (c.nodeType === 3 && String(c.nodeValue).trim()) return false;
+    }
+    return true;
+  }
+  function imgPlaceButton(btn, el, slot) {
+    var vis = imgVisible(el);
+    if (!vis) { btn.removeAttribute('data-on'); return false; }
+    var small = vis.width * imgScale < IMG_WIDE || vis.height * imgScale < IMG_TALL;
+    btn.style.setProperty('--k', String(1 / imgScale));
+    var room = IMG_ROOM / imgScale;
+    if (small) btn.setAttribute('data-icon', ''); else btn.removeAttribute('data-icon');
+    var w = btn.offsetWidth || 90 / imgScale;
+    var h = btn.offsetHeight || 28 / imgScale;
+    var left;
+    var top;
+    if (slot) {
+      left = vis.left + (vis.width - w) / 2;
+      top = vis.top + (vis.height - h) / 2;
+    } else {
+      var corners = [[vis.left + vis.width - w - room, vis.top + room], [vis.left + room, vis.top + room],
+        [vis.left + vis.width - w - room, vis.top + vis.height - h - room], [vis.left + room, vis.top + vis.height - h - room]];
+      var chosen = corners[0];
+      for (var i = 0; i < corners.length; i += 1) {
+        if (imgFree(el, corners[i][0], corners[i][1], w, h, btn)) { chosen = corners[i]; break; }
+      }
+      left = chosen[0];
+      top = chosen[1];
+    }
+    btn.style.left = Math.round(left) + 'px';
+    btn.style.top = Math.round(top) + 'px';
+    return true;
+  }
+  function imgTell(act, info) {
+    var r = info.el.getBoundingClientRect();
+    tellDeck({
+      type: 'tk:image-act', act: act, tpl: info.tpl, was: info.was, ratio: info.ratio, gen: info.gen, from: info.from, src: info.src, slot: info.slot,
+      brief: info.brief, label: deckName(info.el), file: projectPath(location.href) || '', rect: [deckRound(r.left), deckRound(r.top), deckRound(r.width), deckRound(r.height)], vw: innerWidth, vh: innerHeight
+    });
+  }
+  function imgActsOf(info) {
+    // A remote picture and an empty place can only be drawn; a picture of the project is changed.
+    if (info.kind !== 'own') return ['gen'];
+    return info.gen ? ['edit', 'gen'] : ['edit'];
+  }
+  function imgShowHover(info) {
+    if (imgHover && imgHover.info.el === info.el && imgHover.info.tpl === info.tpl) {
+      imgHover.info = info;
+      imgPlaceButton(imgHover.btn, info.el, false);
+      return;
+    }
+    imgHideHover();
+    var btn = imgButton(imgActsOf(info), function (act) {
+      var now = imgHover && imgHover.btn === btn ? imgHover.info : info;
+      imgTell(act, imgInfo(now.el) || now);
+    });
+    imgHover = { btn: btn, info: info };
+    if (imgPlaceButton(btn, info.el, false)) requestAnimationFrame(function () { btn.setAttribute('data-on', ''); });
+  }
+  function imgHideHover() {
+    if (!imgHover) return;
+    imgDrop(imgHover.btn);
+    imgHover = null;
+    imgPinned = false;
+  }
+  // The topmost picture at a point of the page, with what is known of it; the button itself counts as "stay".
+  function imgAt(x, y) {
+    var stack = document.elementsFromPoint(x, y);
+    for (var i = 0; i < stack.length; i += 1) {
+      var el = stack[i];
+      if (el.hasAttribute && (el.hasAttribute('data-tk-img-btn') || el.hasAttribute('data-tk-img-grp'))) return 'keep';
+      if (domOurs(el)) continue;
+      if (el === document.documentElement || el === document.body) continue;
+      if (!imgIsPicture(el)) continue;
+      var info = imgInfo(el);
+      if (info && !info.slot && imgVisible(el)) return info;
+      if (info && info.slot) return null;
+    }
+    return null;
+  }
+  function imgBusy() {
+    return picking || deckDrag || deckEditing || document.documentElement.hasAttribute('data-tk-deck-drag') || (deckOn && deckMode !== 'edit');
+  }
+  function imgMove() {
+    imgFrame = 0;
+    if (!imgOn || !imgPointer || imgBusy()) { if (imgHover && !imgPinned) imgHideHover(); return; }
+    if (imgPointer.touch) return;
+    var found = imgAt(imgPointer.x, imgPointer.y);
+    if (found === 'keep') return;
+    if (found) imgShowHover(found); else if (!imgPinned) imgHideHover();
+  }
+  function imgSlotInfos() {
+    var found = [];
+    Array.prototype.forEach.call(document.querySelectorAll('[data-image-slot], img'), function (el) {
+      var info = imgInfo(el);
+      if (info && info.slot) found.push(info);
+    });
+    return found;
+  }
+  function imgSyncSlots() {
+    var want = {};
+    if (imgOn && !imgBusy()) imgSlotInfos().forEach(function (info) { if (!genVeils[info.tpl]) want[info.tpl] = info; });
+    Object.keys(imgSlots).forEach(function (key) {
+      if (!want[key]) { imgDrop(imgSlots[key].btn); delete imgSlots[key]; }
+    });
+    Object.keys(want).forEach(function (key) {
+      var info = want[key];
+      var held = imgSlots[key];
+      if (!held || held.info.el !== info.el) {
+        if (held) imgDrop(held.btn);
+        var btn = imgButton(['gen'], function (act) {
+          var cur = imgSlots[key];
+          imgTell(act, cur ? imgInfo(cur.info.el) || cur.info : info);
+        });
+        held = imgSlots[key] = { btn: btn, info: info };
+      }
+      held.info = info;
+      if (imgPlaceButton(held.btn, info.el, true)) {
+        if (!held.btn.hasAttribute('data-on')) requestAnimationFrame(function () { held.btn.setAttribute('data-on', ''); });
+      }
+    });
+  }
+  function imgPlaceAll() {
+    imgFrame = 0;
+    if (!imgOn) return;
+    imgSyncSlots();
+    if (imgHover) {
+      if (!document.contains(imgHover.info.el) || !imgPlaceButton(imgHover.btn, imgHover.info.el, false)) imgHideHover();
+    }
+  }
+  function imgSchedule() { if (!imgFrame) imgFrame = requestAnimationFrame(imgPlaceAll); }
+  function imgSet(on) {
+    if (on === imgOn) { if (on) imgSchedule(); return; }
+    imgOn = on;
+    if (!on) {
+      imgHideHover();
+      Object.keys(imgSlots).forEach(function (key) { imgDrop(imgSlots[key].btn); });
+      imgSlots = {};
+      if (imgObserver) { imgObserver.disconnect(); imgObserver = null; }
+      return;
+    }
+    imgObserver = new MutationObserver(function (records) {
+      for (var i = 0; i < records.length; i += 1) if (!domOurs(records[i].target)) { imgSchedule(); return; }
+    });
+    imgObserver.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'style', 'class', 'data-image-slot'] });
+    imgSchedule();
+  }
+  window.addEventListener('pointermove', function (event) {
+    if (!imgOn || event.pointerType === 'touch') return;
+    imgPointer = { x: event.clientX, y: event.clientY, touch: false };
+    if (!imgFrame) imgFrame = requestAnimationFrame(imgMove);
+  }, true);
+  window.addEventListener('mouseout', function (event) {
+    if (!event.relatedTarget && imgHover && !imgPinned) imgHideHover();
+  });
+  window.addEventListener('scroll', function () { if (imgOn) { if (imgHover && !imgPinned) imgHideHover(); imgSchedule(); } }, true);
+  window.addEventListener('resize', function () { if (imgOn) imgSchedule(); });
+  window.addEventListener('load', function () { if (imgOn) imgSchedule(); });
+  // A touch has no hover: a tap on a picture shows the button on it (and stays), a tap elsewhere takes it away.
+  window.addEventListener('pointerdown', function (event) {
+    if (!imgOn || event.pointerType !== 'touch') return;
+    imgTap = { x: event.clientX, y: event.clientY, at: Date.now(), id: event.pointerId };
+  }, true);
+  window.addEventListener('pointerup', function (event) {
+    var tap = imgTap;
+    imgTap = null;
+    if (!imgOn || event.pointerType !== 'touch' || !tap || tap.id !== event.pointerId) return;
+    if (Math.abs(event.clientX - tap.x) + Math.abs(event.clientY - tap.y) > 10 || Date.now() - tap.at > 500 || imgBusy()) return;
+    var found = imgAt(event.clientX, event.clientY);
+    if (found === 'keep') return;
+    imgPointer = { x: event.clientX, y: event.clientY, touch: true };
+    if (found) { imgShowHover(found); imgPinned = true; }
+    else { imgPinned = false; imgHideHover(); }
+  }, true);
+  window.addEventListener('message', function (event) {
+    var data = event.data;
+    if (!parentWin || event.source !== parentWin || event.origin !== hostOrigin || !data || typeof data !== 'object') return;
+    if (data.type === 'tk:images' && typeof data.on === 'boolean') {
+      var k = Number(data.scale);
+      var next = isFinite(k) && k >= 0.05 && k <= 8 ? k : 1;
+      var moved = next !== imgScale;
+      imgScale = next;
+      imgSet(data.on);
+      if (moved && imgOn) imgSchedule();
+    }
+    // The veil over a place being drawn takes its «Generate» away; when it is gone the place is looked at again.
+    if (data.type === 'tk:gen') setTimeout(imgSchedule, 0);
+  });
+  if (parentWin) { try { parentWin.postMessage({ type: 'tk:images-hello' }, hostOrigin); } catch (e) {} }
   function showTweaks(open) {
     if (hosted) { try { parentWin.postMessage({ type: 'tk:tweaks-panel', open: open }, hostOrigin); } catch (e) {} return; }
     tweaksOpen = open;

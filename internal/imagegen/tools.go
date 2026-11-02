@@ -32,6 +32,8 @@ type Tools struct {
 	Codex bool
 	// Allowed says whether a folder may receive the pictures (inside the workspace).
 	Allowed func(path string) bool
+	// Readable says whether a picture may be changed (source).
+	Readable func(path string) bool
 }
 
 var _ mcpserver.Toolset = Tools{}
@@ -39,7 +41,7 @@ var _ mcpserver.Toolset = Tools{}
 func (Tools) Instructions() string {
 	return "Pictures: generate_images draws raster images (illustrations, photos, icons, covers) with Codex's image model; the " +
 		"chat shows them as they are drawn. Ask for several variants with count. The answer lists the files; save_to copies them " +
-		"into a folder of the project."
+		"into a folder of the project. To change an existing picture, pass it as source."
 }
 
 func (Tools) Tools() []any {
@@ -60,6 +62,7 @@ func (Tools) Tools() []any {
 					"transparent", jsvalue.NewObject("type", "boolean", "description", "Transparent background (icons, stickers)."),
 					"save_to", jsvalue.NewObject("type", "string", "description", "A folder to copy the pictures into: absolute, or relative to this chat's folder. Omit to keep them in harnessly's own store."),
 					"name", jsvalue.NewObject("type", "string", "description", "The files' name stem in save_to (default image-<id>); they get -1, -2 … ."),
+					"source", jsvalue.NewObject("type", "string", "description", "A picture file to change instead of drawing a new one: absolute, or relative to this chat's folder. The prompt then says what to change; the original stays as it is."),
 				),
 				"required", []any{"prompt"},
 			),
@@ -92,6 +95,15 @@ func (t Tools) Call(ctx context.Context, name string, args *jsvalue.Object) *jsv
 	req := Request{
 		Prompt: str(args, "prompt"), Count: num(args, "count"), Shape: Shape(str(args, "shape")),
 		Transparent: flag(args, "transparent"), Conv: t.Caller, Name: str(args, "name"),
+	}
+	if from := strings.TrimSpace(str(args, "source")); from != "" {
+		if !filepath.IsAbs(from) {
+			if t.Cwd == "" {
+				return mcpserver.TextResult("refused: give source as an absolute path (the machine could not tell this chat's folder)", true)
+			}
+			from = filepath.Join(t.Cwd, from)
+		}
+		req.Source, req.Mode, req.SourceOK = filepath.Clean(from), ModeText, t.Readable
 	}
 	if to := strings.TrimSpace(str(args, "save_to")); to != "" {
 		if !filepath.IsAbs(to) {
