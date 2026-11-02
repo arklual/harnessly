@@ -176,6 +176,7 @@
     m.last = clamped;
     m.tl.time(m.t0 + clamped, false);
     for (var i = 0; i < m.more.length; i++) m.more[i].time(m.t0 + clamped, false);
+    window.gsap.ticker.sleep(); // rendering wakes it: its frames are not the scene's
     return true;
   }
 
