@@ -20,6 +20,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/link"
 	"github.com/ly-solutions/harnessly/internal/hub/machines"
 	"github.com/ly-solutions/harnessly/internal/hub/mail"
+	"github.com/ly-solutions/harnessly/internal/hub/orgs"
 	"github.com/ly-solutions/harnessly/internal/hub/proxy"
 	"github.com/ly-solutions/harnessly/internal/hub/ratelimit"
 	"github.com/ly-solutions/harnessly/internal/hub/relay"
@@ -61,6 +62,7 @@ type Hub struct {
 
 	Auth     *auth.Service
 	Spaces   *spaces.Service
+	Orgs     *orgs.Service
 	Machines *machines.Service
 	Relay    *relay.Service
 	Proxy    *proxy.Service
@@ -106,6 +108,7 @@ func New(o Options) (*Hub, error) {
 		Config: cfg, DB: db, Auth: h.Auth, Mailer: o.Mailer, Events: h.Events, Limiter: o.Limiter, Log: log, Now: o.Now,
 		OnMemberGone: func(spaceID, userID string) { px.Kick(spaceID, userID) },
 	})
+	h.Orgs = orgs.New(orgs.Deps{Config: cfg, DB: db, Auth: h.Auth, Limiter: o.Limiter, Log: log, Now: o.Now})
 	h.Machines = machines.New(machines.Deps{
 		Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Limiter: o.Limiter, Log: log, Now: o.Now,
 		OnRevoked: func(machineID string) { px.Forget(machineID) },
@@ -153,6 +156,7 @@ func New(o Options) (*Hub, error) {
 	mux.Handle("GET /api/config", httpx.Handler(h.config))
 	h.Auth.Mount(mux)
 	h.Spaces.Mount(mux)
+	h.Orgs.Mount(mux)
 	h.Machines.Mount(mux)
 	if h.SSH != nil {
 		h.SSH.Mount(h.Spaces.Sub())

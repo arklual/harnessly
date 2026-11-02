@@ -154,6 +154,8 @@ type Hello struct {
 	Arch         string   `json:"arch"`
 	Profile      Profile  `json:"profile"`
 	Policy       Policy   `json:"policy"`
+	// BudgetVersion is the version of the last budget.set the agent holds (0: none); only with the "budget" feature.
+	BudgetVersion int64 `json:"budgetVersion,omitempty"`
 }
 
 // Policy is what the machine's own policy file allows. The hub reads it and cannot change it.
