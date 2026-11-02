@@ -229,6 +229,7 @@ func newV2Live(d deps, c *core) *v2Live {
 	}
 	v.srv.Context = v.rt.Context
 	v.srv.MessageStatus = v.rt.MessageStatus
+	v.srv.FileBytes = http.HandlerFunc(workspaceAccess(v.d).ServeFileBytes)
 	v.srv.Shot = func(ctx context.Context, conv, id string) (wire.ShotFile, error) {
 		var f shots.File
 		path, err := v.rt.ShotPath(ctx, conv, id)

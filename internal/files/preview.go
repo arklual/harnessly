@@ -21,7 +21,9 @@ const (
 
 // VideoTypes are read in ranges: video, sound, and a PDF, whose viewer asks for the pages it draws.
 var VideoTypes = map[string]string{
-	"pdf": "application/pdf",
+	"pdf":  "application/pdf",
+	"xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsm": "application/vnd.ms-excel.sheet.macroEnabled.12",
+	"csv": "text/csv; charset=utf-8", "tsv": "text/tab-separated-values; charset=utf-8",
 	"mp4": "video/mp4", "m4v": "video/mp4", "webm": "video/webm", "mov": "video/quicktime", "mkv": "video/x-matroska", "ogv": "video/ogg",
 	"mp3": "audio/mpeg", "wav": "audio/wav", "m4a": "audio/mp4", "aac": "audio/aac", "ogg": "audio/ogg", "oga": "audio/ogg", "opus": "audio/ogg", "flac": "audio/flac",
 }
@@ -34,6 +36,8 @@ var PreviewTypes = map[string]string{
 	"md": "text/markdown; charset=utf-8", "markdown": "text/markdown; charset=utf-8",
 	"mp4": "video/mp4", "m4v": "video/mp4", "webm": "video/webm", "mov": "video/quicktime", "mkv": "video/x-matroska", "ogv": "video/ogg",
 	"mp3": "audio/mpeg", "wav": "audio/wav", "m4a": "audio/mp4", "aac": "audio/aac", "ogg": "audio/ogg", "oga": "audio/ogg", "opus": "audio/ogg", "flac": "audio/flac",
+	"xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsm": "application/vnd.ms-excel.sheet.macroEnabled.12",
+	"csv": "text/csv; charset=utf-8", "tsv": "text/tab-separated-values; charset=utf-8",
 }
 
 // inheritedTypes are extensions the old runtime's type tables answered from their object prototype: such a file

@@ -11,6 +11,7 @@ import { DELIVERED_VIEW, type DeliveredView } from '@/next/features/pane/deliver
 import ImageStage from '@/next/features/pane/image-stage';
 import LazyView from '@/next/ui/lazy-view';
 import MediaPlayer from '@/next/features/pane/media/media-player';
+import { SHEET_FILE } from '@/next/features/pane/sheet/sheet-api';
 import { MEDIA_KIND } from '@/next/features/pane/media/media-model';
 import { downloadUrl, listZip, previewUrl, zipEntryUrl, type IZipList } from '@/next/features/pane/delivered';
 
@@ -22,6 +23,7 @@ export interface IDeliveredViewProps {
 }
 
 const loadPdfView = () => import('@/next/features/pane/pdf/pdf-view');
+const loadSheetView = () => import('@/next/features/pane/sheet/sheet-view');
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
@@ -128,6 +130,21 @@ const DeliveredView = ({ machine, path, view }: IDeliveredViewProps) => {
           kind={MEDIA_KIND.audio}
           name={name}
           saveHref={downloadUrl(machine, path)}
+        />
+      )}
+      {view === DELIVERED_VIEW.sheet && (
+        <LazyView
+          load={loadSheetView}
+          props={{
+            machine,
+            path,
+            src: previewUrl(machine, path),
+            name,
+            kind: /\.(?:csv|tsv)$/i.test(path) ? SHEET_FILE.csv : SHEET_FILE.xlsx,
+            saveHref: downloadUrl(machine, path),
+          }}
+          fallback={<span className="hx-sk hx-pdf__wait-sheet" />}
+          title={t('next.sheet.failed')}
         />
       )}
       {view === DELIVERED_VIEW.save && <div className="hx-tv__note">{t('next.delivered.saveOnly')}</div>}
