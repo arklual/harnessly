@@ -368,6 +368,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	f.Add(ref.c.layoutRoutes(f, d)...)
 	f.Add(ref.c.checkpointRoutes(f, d)...)
 	f.Add(ref.c.hookRoutes(cliTokenFirst(cfg.DataDir, cli.Headers), apiRefusal)...)
+	f.Add(ref.c.budgetRoutes(cliTokenFirst(cfg.DataDir, cli.Headers))...)
 	f.Add(ref.c.timelineSocketRoutes(sessionOK)...)
 	f.Add(ref.c.timelineRoutes(f, d)...)
 	f.Add(ref.c.transcriptRoutes(f, d)...)

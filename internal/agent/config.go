@@ -32,6 +32,10 @@ type Config struct {
 	RuntimePort int
 	FilesPort   int
 
+	// UsageFeed builds what fills the usage outbox for a hub (HRN-588). It is a function handed in by cmd/agent because
+	// the usage report that reads the transcripts imports this package. nil: the machine reports no spend.
+	UsageFeed func(UsageDeps) (UsageFeed, error)
+
 	// ClusterURL and RuntimeID make the agent dial the cluster itself; without both it only listens.
 	ClusterURL string
 	RuntimeID  string

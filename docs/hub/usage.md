@@ -127,10 +127,31 @@ neighbour's price and never 0.
 **Time.** Every time on the link is epoch milliseconds UTC, and the hub stores UTC. Days and months are cut in the
 organization's time zone (`orgs.timezone`, default `Europe/Moscow`) when the hub rolls up; a space without an
 organization is cut in `Europe/Moscow`. If the machine's clock differs from the hub's receiving time by more than 5
-minutes (`at` against the time the batch arrived), the hub shifts the batch's times by the difference and marks the rows.
+minutes (`at` against the time the batch arrived), the hub shifts the batch's times by the difference and marks the rows
+(`usage_calls.ts_shifted`). Only a clock **ahead** can be told this way (a record «from the future»): a record of a clock
+behind looks the same as a backlog written earlier, so such a batch is kept as the machine wrote it.
 
-**Flag.** `HUB_USAGE_INGEST=off|on` (default `off`): with `off` the hub never calls `usage.read`, and the tables stay
-empty.
+**Flag.** `HUB_USAGE_INGEST=off|on` (default `off`): with `off` the hub never calls `usage.read`, does not subscribe to
+`usage.available`, and the tables stay empty. With `on` the hub seeds the price list on start and pulls each machine whose
+`hello` has `usage` on connect and on every `usage.available`, one pull per machine at a time (`internal/hub/ingest`).
+
+**How the hub stores a batch** (one transaction with the cursor; `usage.ack` after the commit):
+
+- A machine nobody claimed (the local machine before an admin takes it) is not read: it has no organization.
+- `call` → `usage_calls`, priced by `prices` at its time; a call already there adds nothing.
+- `session` → `agent_sessions`. The person is the hub user of `subject`; an unknown or empty `subject` makes it the
+  machine creator's, `guessed`. The team is the machine's when the person is in it, otherwise the person's primary team in
+  the machine's tenant, otherwise their first one there. On a new epoch the machine's sessions forget their seq, so the
+  new outbox's records win.
+- `accountRef` of a session, window or balance → the organization's account of that provider and ref; an unknown one is
+  made `discovered`, personal, owned by the person it came with (the machine creator for windows and balances), kind
+  `api_key` for a `key:` ref and `subscription` otherwise, until an admin registers it.
+- `window` and `balance` → `account_windows`, `account_balances` (only a newer measurement replaces).
+- A kind the hub does not know is skipped, so an agent newer than the hub never stops the cursor.
+- `usage_rollup_hour` (key: the UTC hour start in epoch ms) is summed anew for every hour the batch touched: the hours of
+  new calls and of every call of a session that changed. A subagent's call is summed under its parent session's person,
+  team, space, account and funding. `paid` is the list price on an `api_key` or `prepaid` account and 0 on a
+  subscription (its fee is split when the screens read, analytics.md).
 
 ## Where it is kept
 

@@ -101,9 +101,12 @@ type Config struct {
 	// UsageIngest (HUB_USAGE_INGEST=on) lets the hub pull the machines' spend facts (docs/hub/usage.md); off: it never
 	// asks, and the spend tables stay empty.
 	UsageIngest bool
-	TermsURL    string
-	WebDir      string
-	LogLevel    string
+	// LimitsEnforce (HUB_LIMITS_ENFORCE) is what the machines do with the limits (docs/hub/limits.md): off sends them
+	// nothing (the hub still shows the limits), warn makes a stop only a notice, stop stops new chats.
+	LimitsEnforce string
+	TermsURL      string
+	WebDir        string
+	LogLevel      string
 }
 
 // SitesS3 is an S3-compatible bucket for the sites' files (MinIO, Selectel). Endpoint empty: a folder.
@@ -324,6 +327,11 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	case "off", "false", "0", "no":
 	default:
 		bad("HUB_USAGE_INGEST must be on or off")
+	}
+	switch c.LimitsEnforce = strings.ToLower(def("HUB_LIMITS_ENFORCE", "off")); c.LimitsEnforce {
+	case "off", "warn", "stop":
+	default:
+		bad("HUB_LIMITS_ENFORCE must be off, warn or stop, got %q", c.LimitsEnforce)
 	}
 	switch strings.ToLower(def("HUB_SSH_ALLOW_PRIVATE", "off")) {
 	case "on", "true", "1", "yes":

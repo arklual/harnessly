@@ -309,6 +309,49 @@ func TestHookSettings(t *testing.T) {
 	}
 }
 
+func TestHookSettingsWithTheBudgetHook(t *testing.T) {
+	plain := HookSettingsConfig{StatusHook: "/h/s.sh", Statusline: "/h/l.sh"}
+	with := plain
+	with.BudgetHook = "/h/budget-hook.sh"
+	var got struct {
+		Hooks map[string][]struct {
+			Matcher string
+			Hooks   []struct {
+				Command string
+				Timeout int
+			}
+		}
+	}
+	if err := json.Unmarshal(HookSettings(with), &got); err != nil {
+		t.Fatal(err)
+	}
+	cmds := func(event string) []string {
+		var out []string
+		for _, e := range got.Hooks[event] {
+			for _, h := range e.Hooks {
+				out = append(out, h.Command)
+			}
+		}
+		return out
+	}
+	// The prompt hook runs beside the status hook, and every tool call asks too; no other event does.
+	if c := cmds("UserPromptSubmit"); len(c) != 2 || c[0] != `sh "/h/s.sh" prompt-submit` || c[1] != `sh "/h/budget-hook.sh" claude UserPromptSubmit` {
+		t.Errorf("%q", c)
+	}
+	if c := cmds("PreToolUse"); len(c) != 1 || c[0] != `sh "/h/budget-hook.sh" claude PreToolUse` || got.Hooks["PreToolUse"][0].Matcher != "" {
+		t.Errorf("%q", c)
+	}
+	for _, event := range []string{"SessionStart", "Notification", "Stop"} {
+		if c := cmds(event); len(c) != 1 || strings.Contains(c[0], "budget") {
+			t.Errorf("%s: %q", event, c)
+		}
+	}
+	// Without the option the settings are what they always were.
+	if strings.Contains(string(HookSettings(plain)), "budget") || strings.Contains(string(HookSettings(plain)), "PreToolUse") {
+		t.Error("the plain settings changed")
+	}
+}
+
 func TestPaneTitleAndProcess(t *testing.T) {
 	if got := ParsePaneTitle("⠋ Fix the build  "); got == nil || *got != "Fix the build" {
 		t.Fatalf("%v", got)

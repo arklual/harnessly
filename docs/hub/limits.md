@@ -88,3 +88,25 @@ What the machine does with an entry, by `mode`:
 | --- | --- | --- |
 | `warn` | a notice in the chat once per entry version | the same |
 | `stop` | a notice; the chat starts | a new chat does not start (the reason and the reset time are shown); a running chat gets the reason at its next prompt or tool call (hook UserPromptSubmit / PreToolUse); a Codex tab is paused through tmux |
+
+## As built (HRN-591)
+
+- Rules live in `limit_rules`. `PUT` upserts on the natural key (scope, person, account, model, period, unit). What each
+  machine was last sent lives in `machine_budgets` (version, hash of the list, time).
+- States are computed when someone reads them, and by the pusher, from the hourly rollup (`usage_rollup_hour`). Only
+  rows paid by the organization (`funding = org`) count. Money is `paid`, the same as in analytics
+  ([analytics.md](analytics.md)). Tokens are input + output + cache read and write. Months and days follow the
+  organization's time zone, or `Europe/Moscow` for an implicit organization.
+- `window_pct` takes the account's last measured window (statusline and the like), so its value is `estimated`. A
+  window that has reset since that measurement counts as 0 until the next one. A person's `window_pct` is the window ×
+  their share of the account's `list` over the window's hours.
+- When a tenant moves to another organization, its rules and its teams' rules are deleted. When a team is deleted, its
+  rules go with it.
+- With `HUB_LIMITS_ENFORCE=off` the hub keeps no pusher and sends nothing. The endpoints still answer, following
+  `HUB_ORGS`.
+- The pusher checks every 60 s, after a rule changes, and after a machine's `hello` if the machine has the `budget`
+  feature. It sends a list when the list's hash changed or when the machine holds an older version. The version is
+  `max(now in ms, last + 1)`. Accounts with no `accountRef` are left out of a machine's list, because a machine cannot
+  tell them apart.
+- `GET /api/me/limits` shows only the rules that bind the person, for each organization of their spaces (or only
+  `?org=`). `machines` lists the version each of their machines holds.

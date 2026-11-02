@@ -24,6 +24,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/spaces"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hub/ticket"
+	"github.com/ly-solutions/harnessly/internal/hubproto"
 )
 
 // Deps are what the service is built from.
@@ -40,6 +41,22 @@ type Deps struct {
 	Now func() time.Time
 	// OnRevoked runs after a machine was revoked: whatever is held for it must go.
 	OnRevoked func(machineID string)
+	// Usage pulls the machines' spend facts (HUB_USAGE_INGEST); nil: the hub neither subscribes to usage.available nor
+	// reads any outbox.
+	Usage UsageSink
+	// Budget sends the machines their limit lists (HUB_LIMITS_ENFORCE); nil: off.
+	Budget BudgetSink
+}
+
+// BudgetSink is what keeps a machine's limit list current (internal/hub/limits).
+type BudgetSink interface {
+	Connected(machineID string, hello hubproto.Hello)
+}
+
+// UsageSink is what reads a machine's spend outbox (internal/hub/ingest).
+type UsageSink interface {
+	Connected(machineID string, features []string)
+	Trigger(machineID string)
 }
 
 // Service is the machine side of the hub.
@@ -55,6 +72,8 @@ type Service struct {
 	log     *slog.Logger
 	now     func() time.Time
 	revoked func(machineID string)
+	usage   UsageSink
+	budget  BudgetSink
 
 	// infoMu serialises the read-modify-write of a machine's info document: the connect routine and the agent's events
 	// all update it.
@@ -65,7 +84,7 @@ type Service struct {
 
 // New makes the service.
 func New(d Deps) *Service {
-	s := &Service{cfg: d.Config, db: d.DB, auth: d.Auth, spaces: d.Spaces, reg: d.Reg, events: d.Spaces.Events(), tickets: d.Tickets, lim: d.Limiter, log: d.Log, now: d.Now, revoked: d.OnRevoked}
+	s := &Service{cfg: d.Config, db: d.DB, auth: d.Auth, spaces: d.Spaces, reg: d.Reg, events: d.Spaces.Events(), tickets: d.Tickets, lim: d.Limiter, log: d.Log, now: d.Now, revoked: d.OnRevoked, usage: d.Usage, budget: d.Budget}
 	if s.now == nil {
 		s.now = time.Now
 	}

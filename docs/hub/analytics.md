@@ -117,3 +117,16 @@ Every signed-in person, in any organization or none; only their own sessions.
 
 The agent app's «Управление» screen keeps its local history (`/api/platform/stats` of the runtime) and adds these with
 the «на сервере учтено до …» line.
+
+As built (HRN-590):
+
+- Days are cut in the zone of `?org=`, of the person's only organization, or `Europe/Moscow`. With no rate table yet
+  every answer has `currency: { code: 'USD', perUsd: 1, source: 'none' }`.
+- `paid` is computed at read time from the hourly rollup: a subscription's fee × the row's `list` ÷ everyone's `list` on
+  that account in the calendar month; a key or prepaid balance is its `list`; an account the hub does not know is 0.
+- `accountedUntil` is the latest ack the hub gave on the `usage` stream of the machines that ran the person's sessions;
+  `null` until one has been read.
+- `parallelism` takes each session's span from start to end (the working intervals stay on the machine).
+- `/api/me/sessions` pages newest first: `next` is the start of the page's last session, sent back as `before`.
+- The endpoints follow `HUB_ORGS` like the rest of the organizations' API (404 when off, instance admins only in
+  `shadow`).
