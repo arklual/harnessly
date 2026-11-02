@@ -220,6 +220,23 @@ Owners receive `job` and `login`; members receive `machine`, `machineRemoved`, `
 | `GET /api/machines/{machineId}/open` | member | `?redirect=1` answers 302 instead | `{ url }` — path mode: `/m/<id>/` (403 `machine_untrusted` unless an instance administrator connected the machine); subdomain mode: `https://<id>.<HUB_RUNTIME_DOMAIN>/m/<id>/?hl_ticket=<t>` (60 s, single use) |
 | `POST /api/machines/{machineId}/preflight` | owner | `{}` | `{ preflight: PreflightReport }` (runs it again) |
 
+Resources, load and operations of a machine (only with the organization's `machine.resources` feature, 404 `not_enabled`
+otherwise; [machines-resources.md](machines-resources.md)):
+
+| Method, path | Who | Request | Response |
+| --- | --- | --- | --- |
+| `GET /api/machines/{machineId}/resources` | view of the tenant | | `ResourcesResponse` — size, price, plans, hardware, console link, active operations; 200 with `provider.supported: false` without a provider |
+| `POST /api/machines/{machineId}/resources/quote` | manage | `{ cpu, ramGB, diskGB }` | `{ machineId, want, price, current, delta }` |
+| `POST /api/machines/{machineId}/resize` | manage | `{ cpu, ramGB, diskGB }` | 202 `{ op }`; 409 `not_managed`, `current_unknown`, `no_change`, `op_busy`; 422 `not_supported`, `disk_shrink` |
+| `GET /api/machines/{machineId}/ops` | view | `?active=1` | `{ machineId, ops: Op[] }` — the last 50 |
+| `POST /api/machines/{machineId}/ops/{opId}/cancel` | manage | | `{ op }`; 409 `not_cancellable`, `op_finished` |
+| `GET /api/machines/{machineId}/metrics` | view | `?range=1h\|6h\|24h\|7d` | `MetricsResponse` — five-minute buckets of CPU, memory, disk and chats |
+| `PUT /api/machines/{machineId}/managed` | manage | `{ capability: 'budget'\|'env'\|'resources'\|'access', managed }` | `{ machineId, managed: { budget, env, resources, access } }` |
+| `POST /api/machines/{machineId}/restart` | manage | `{ what: 'runner'\|'machine'\|'vm', when?: 'now'\|'drain'\|'after_chats' }` | 202 `{ jobId, op }` (see [analytics.md](analytics.md#machines)) |
+
+With `HUB_ACCESS_ENFORCE=on`, `GET /api/machines/{machineId}/open` and every request through the proxy answer 403
+`machine_access` to a member who is not on the machine's access list.
+
 `command` is exactly `curl -fsSL <publicUrl>/install | sh -s -- --token <code> --profile <profile>`, with `sudo sh` in place
 of `sh` for the `dir` profile (it needs root); the UI shows and copies it as is.
 

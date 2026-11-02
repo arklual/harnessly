@@ -97,7 +97,8 @@ team's signals; a member only their own.
 | --- | --- | --- | --- |
 | `GET …/machines?scope=&problems=1` | view | | `MachinesResponse` — the scope's machines, those with problems first; `problems=1` only those |
 | `PATCH /api/machines/{id}` | manage of its tenant (team: the team's lead may change `access`) | `{ name?, teamId?, access? }` | `{ machine: HubMachine }`; journal `machine.team`, `machine.access` |
-| `POST /api/machines/{id}/restart` | manage | `{ what: 'runner' \| 'vm', when: 'now' \| 'after_chats' }` | 202 `{ jobId }`; `runner` is the agent operation `runtime.restart`, `vm` goes to the cloud (Selectel) |
+| `POST /api/machines/{id}/restart` | manage | `{ what: 'runner' \| 'machine' \| 'vm', when: 'now' \| 'drain' \| 'after_chats' }` | 202 `{ jobId, op }`; `runner` is the agent operation `runtime.restart`; `machine` (also `vm`) restarts the server through the provider, and `drain` stops new chats first. Without the `machine.resources` feature only `runner`/`vm` and `now`/`after_chats` work, and `vm` answers 501. See [machines-resources.md](machines-resources.md) |
+| `GET /api/machines/{id}/resources`, `POST …/resources/quote`, `POST …/resize`, `GET …/ops`, `POST …/ops/{opId}/cancel`, `GET …/metrics`, `PUT …/managed` | view / manage | | the machine's server, load and operations, only with the `machine.resources` feature (404 `not_enabled` otherwise); [machines-resources.md](machines-resources.md) |
 | `POST /api/machines/{id}/disable` | manage | `{}` | `{ machine }` — the link is closed, the key kept; the machine cannot be opened |
 | `POST /api/machines/{id}/enable` | manage | `{}` | `{ machine }` — it comes back with the same files |
 
@@ -143,9 +144,17 @@ As built (HRN-613, machines):
   chat for 7 days; not for a machine that never connected), `agent_old` (below `HUB_MIN_AGENT_VERSION`), `disk_low`
   (the last preflight reported less than 10% or 5 GiB free), `login_expired` (an installed agent reports
   `logged_out`).
-- `cloud` is always `null` and `currency` is only the organization's: no cloud provider is connected to the hub, so
-  there is no flavor and no price.
-- `access` is stored and shown, not enforced: opening and the proxy still follow the tenant's membership.
+- `cloud` is `null` unless the organization has the `machine.resources` feature on and the hub knows the server of the
+  machine (from a provider, [provider.md](provider.md)); then it is `{ provider, plan, cpu, ramGB, diskGB, price,
+  externalId }`, each part `null` when unknown, and `price` is `{ amount, currency, period }` with `amount` in minor
+  units. The hub never makes a price up. With the feature on the row also carries `hardware` (what the machine said of
+  itself), `load` (`{ cpuPct, ramPct, diskPct, at }`, the last reading, dropped after 3 minutes), `week` (`{ chats, calls,
+  unpriced, spend }` of the last seven days, `spend` a `Money` of the priced calls, `null` when none was priced),
+  `managed` (`{ budget, env, resources, access }`) and `activeOps` (the unfinished operations). With it off these are
+  `null` and `[]`.
+- `access` is stored and shown. Whether it is kept when someone opens the machine is `HUB_ACCESS_ENFORCE`: `off`
+  (default) follows the tenant's membership only, `warn` logs who would be refused, `on` answers 403 `machine_access`
+  ([machines-resources.md](machines-resources.md#access)).
 - `PATCH` with `teamId` or `access` answers `{ machine: HubMachine }`; a name alone keeps the old answer (the machine as
   the space sees it). The team and every entry of `access` must belong to the machine's tenant. A lead of the machine's
   team may send `access` alone. Journal: `machine.team`, `machine.access`, and `machine.disable`, `machine.enable`.
@@ -154,7 +163,9 @@ As built (HRN-613, machines):
   `restart` too.
 - `restart` with `what: 'runner'` sends the agent operation `runtime.restart` `{ jobId, when }` and answers 202
   `{ jobId }`; an agent that does not know it gives 422 `restart_unsupported`. `what: 'vm'` answers 501
-  `not_implemented` («Перезапуск ВМ пока недоступен»): the hub has no cloud provider to ask.
+  `not_implemented` («Перезапуск ВМ пока недоступен») while the organization's `machine.resources` feature is off; with
+  it on, `vm` is `machine`: a reboot through the provider (422 `not_supported` without one), and `when: 'drain'` is
+  accepted. The answer then also carries `op`, and the restart is a stored operation ([machines-resources.md](machines-resources.md#operations)).
 - All of it follows `HUB_ORGS` (404 when off, instance administrators only in `shadow`).
 
 - **Rate.** The organization's `currency` (default `RUB`) is shown at the Central Bank's rate on the 1st of the period's
