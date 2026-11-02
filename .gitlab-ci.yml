@@ -178,6 +178,14 @@ harnessly-hub-gitops-production:
   # at ~90% memory, so the checks queued longer there (27.10, TCK-3219).
   tags: [$RUNNER_TAG]
   interruptible: true
+  # A cache download from S3 sometimes stalls and never ends (02.11: two test shards hung 18 min on it while the other
+  # two got the same archive in 1-2 min). CACHE_REQUEST_TIMEOUT caps the download, then the job runs without the cache;
+  # the check templates' 15 min timeout catches a stall the runner does not cut, and the retry runs it again at once.
+  retry:
+    max: 1
+    when: [stuck_or_timeout_failure, runner_system_failure, scheduler_failure]
+  variables:
+    CACHE_REQUEST_TIMEOUT: '4'
   rules:
     # The checks: on a merge request and nightly. Not on main (fast-forward: the MR pipeline checked this very SHA),
     # not on a binary tag (cut from main), not on the hub's plain semver tags (the image is promoted there).
@@ -187,6 +195,7 @@ harnessly-hub-gitops-production:
 .hl-go:
   extends: .hl-job
   image: docker.io/golang:1.26.5-bookworm
+  timeout: 15m # the longest check took 6 min (test 3/4); a longer one is a stalled cache download
   variables:
     GOFLAGS: -mod=readonly
     GOMODCACHE: $CI_PROJECT_DIR/.cache/mod
@@ -203,6 +212,7 @@ harnessly-hub-gitops-production:
 .hl-web:
   extends: .hl-job
   image: docker.io/node:22-bookworm
+  timeout: 15m
   # The pnpm store is content-addressed, so one key serves every lockfile; the jobs only read it (`web-cache` saves it).
   cache:
     key: web-pnpm
@@ -223,6 +233,7 @@ go-cache:
   interruptible: false
   allow_failure: true
   resource_group: harnessly-go-cache
+  timeout: 30m # compiles the whole tree twice
   cache:
     key: go-1.26
     paths: [.cache/]
