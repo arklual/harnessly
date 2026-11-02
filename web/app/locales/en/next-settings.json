@@ -39,7 +39,7 @@
   "next.settings.general.textSize.m": "Normal",
   "next.settings.general.textSize.l": "Larger",
   "next.settings.general.language": "Language",
-  "next.settings.general.language.hint": "The language is set when the app is installed, and changed there",
+  "next.settings.general.language.hint": "The choice is kept in this browser; until it is made, the installation's language holds",
   "next.settings.general.work": "Work",
   "next.settings.general.editor": "Open files in",
   "next.settings.general.editor.hint": "Not available yet: a browser cannot open a file on the machine",
