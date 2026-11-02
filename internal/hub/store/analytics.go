@@ -333,3 +333,54 @@ func (s Store) UserAccountedUntil(ctx context.Context, userID, orgKey, stream st
 	}
 	return &v.Int64, nil
 }
+
+// ScopeFilter picks the top-level sessions of an organization, or of one of its tenants or teams.
+type ScopeFilter struct {
+	OrgKey  string
+	SpaceID string // "" for every tenant
+	TeamID  string // "" for every team
+	From    int64  // started_at >= From
+	To      int64  // started_at < To
+	// LiveOnly leaves out eval and automation sessions.
+	LiveOnly bool
+}
+
+func (f ScopeFilter) where() (string, []any) {
+	q := ` WHERE org_key = ? AND parent_key = ''`
+	args := []any{f.OrgKey}
+	if f.SpaceID != "" {
+		q += ` AND space_id = ?`
+		args = append(args, f.SpaceID)
+	}
+	if f.TeamID != "" {
+		q += ` AND team_id = ?`
+		args = append(args, f.TeamID)
+	}
+	return q, args
+}
+
+// ScopeSessions reads the top-level sessions of a scope, oldest first.
+func (s Store) ScopeSessions(ctx context.Context, f ScopeFilter) ([]AgentSession, error) {
+	w, args := f.where()
+	q := `SELECT ` + agentSessionCols + ` FROM agent_sessions` + w + ` AND started_at >= ? AND started_at < ?`
+	args = append(args, f.From, f.To)
+	if f.LiveOnly {
+		q += ` AND origin = 'live'`
+	}
+	return s.sessions(ctx, q+` ORDER BY started_at, session_key`, args...)
+}
+
+// ScopeAccountedUntil is the last time the hub took a batch from a machine the scope's sessions ran on. Nil when none
+// has been read.
+func (s Store) ScopeAccountedUntil(ctx context.Context, f ScopeFilter, stream string) (*int64, error) {
+	w, args := f.where()
+	var v sql.NullInt64
+	if err := s.q.QueryRow(ctx, `SELECT MAX(c.acked_at) FROM ingest_cursors c WHERE c.stream = ? AND c.machine_id IN
+		(SELECT DISTINCT machine_id FROM agent_sessions`+w+` AND machine_id IS NOT NULL)`, append([]any{stream}, args...)...).Scan(&v); err != nil {
+		return nil, err
+	}
+	if !v.Valid {
+		return nil, nil
+	}
+	return &v.Int64, nil
+}

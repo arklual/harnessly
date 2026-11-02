@@ -857,6 +857,9 @@ func (s *Service) audit(w http.ResponseWriter, r *http.Request, p *auth.Principa
 		}
 		if e.TargetKind != "" {
 			v.Target = &TargetView{Kind: e.TargetKind, ID: e.TargetID, Label: labels.get(ctx, e.TargetKind, e.TargetID)}
+			if e.TargetKind == "limit" {
+				v.Target.Label = labels.limit(ctx, v.After, v.Before, e.TargetID)
+			}
 		}
 		out.Events = append(out.Events, v)
 	}
@@ -904,4 +907,24 @@ func (l labeler) get(ctx context.Context, kind, id string) string {
 	}
 	l.cache[key] = label
 	return label
+}
+
+// limit names a limit rule of the journal by whom it holds: the person of a personal limit, otherwise the scope's name.
+func (l labeler) limit(ctx context.Context, after, before map[string]any, id string) string {
+	rule := after
+	if rule == nil {
+		rule = before
+	}
+	if rule == nil {
+		return id
+	}
+	if uid, _ := rule["userId"].(string); uid != "" {
+		return l.get(ctx, "user", uid)
+	}
+	if sc, _ := rule["scope"].(string); sc != "" {
+		if kind, sid, ok := strings.Cut(sc, ":"); ok {
+			return l.get(ctx, kind, sid)
+		}
+	}
+	return id
 }
