@@ -35,6 +35,7 @@ export const SETTINGS_SECTIONS = [
   'safe',
   'machines',
   'apps',
+  'design',
   'beta',
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];

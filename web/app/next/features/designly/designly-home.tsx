@@ -95,13 +95,6 @@ export interface IDesignlyHomeProps {
   /** Where a project is started; null is the library alone (the right pane's: its chat is the field). */
   compose: IDesignlyCompose | null;
   /** What the machine lacks for designs, with the command that fixes it; null when nothing is missing. */
-  notice?: IDesignlyNotice | null;
-}
-
-export interface IDesignlyNotice {
-  title: string;
-  text: string;
-  command: string | null;
 }
 
 export interface IDesignlyVoice {
@@ -449,7 +442,6 @@ const DesignlyHome = ({
   onOpen,
   onRetry,
   compose,
-  notice = null,
 }: IDesignlyHomeProps) => {
   const [pinning, setPinning] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<IDesignCard | null>(null);
@@ -566,13 +558,6 @@ const DesignlyHome = ({
   return (
     <section className="hx-dl" ref={rootRef} data-library={compose === null}>
       {compose && <Hero {...compose} inputRef={inputRef} />}
-      {notice && (
-        <div className="hx-dl__notice" role="status">
-          <div className="hx-dl__notice-title">{notice.title}</div>
-          <div className="hx-dl__notice-text">{notice.text}</div>
-          {notice.command && <code className="hx-dl__notice-cmd">{notice.command}</code>}
-        </div>
-      )}
 
       <div className="hx-dl__body">
         <div className="hx-dl__toolbar">

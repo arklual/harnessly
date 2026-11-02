@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-02o.designNoSetup.title": "{design} works right after install",
+  "next.whatsNew.2026-11-02o.designNoSetup.text": "No account or command needed: boards run on the built-in engine with an API key or Codex too. The Anthropic engine is optional, in Settings.",
   "next.whatsNew.2026-11-02n.limitReset.title": "After a limit the chat goes on by itself",
   "next.whatsNew.2026-11-02n.limitReset.text": "Hit your plan's limit — the chat waits for the reset and sends your message, no need to pick another model.",
   "next.whatsNew.2026-11-02m.player.title": "Video and sound play in the chat",
